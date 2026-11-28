@@ -1,6 +1,7 @@
 import { lazyCredentials } from './credentials.mjs';
 import { deferAutomaticConfirmation } from './fixtures';
 import { readRecord } from './fixtures';
+import { select } from './bu-support';
 import {readCurrentDate,  test, expect, openMoreActions, expectCurrentDate, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -48,8 +49,18 @@ async function save(page:Page,kind:"DEACTIVATE"|"REACTIVATE") {
  const result=await response;expect(result.status()).toBe(201);const body=await result.json();await expect(page.locator(".object-form")).toHaveCount(0);await expect(page.getByRole("button",{name:"更多操作",exact:true})).toBeEnabled();return body;
 }
 async function read(page: Page, date?: string, source?: string) { return readRecord(page, date, source); }
-async function correct(page:Page,date:string,name:string) {
- await page.getByRole("button",{name:dateLabel(date),exact:true}).click();await openMoreActions(page);await page.getByRole("menuitem",{name:"更正记录",exact:true}).click();await page.getByRole("textbox",{name:"中文名称",exact:true}).fill(name);await expect(page.getByRole('button', {name:'预览',exact:true})).toHaveCount(0);await page.getByRole("button",{name:"保存",exact:true}).click();await expect(page.locator(".object-form")).toHaveCount(0);await expect(page.getByRole("button",{name:"更多操作",exact:true})).toBeEnabled();
+async function correct(page: Page, date: string, name: string) {
+  await select(page, date);
+  const effectiveDate = page.locator('.object-detail-field').filter({ has: page.getByText('生效日期', { exact: true }) });
+  await expect(effectiveDate).toContainText(date);
+  await openMoreActions(page);
+  await page.getByRole('menuitem', { name: '更正记录', exact: true }).click();
+  await expect(page.getByLabel('生效日期').and(page.locator('input'))).toHaveValue(date);
+  await page.getByRole('textbox', { name: '中文名称', exact: true }).fill(name);
+  await expect(page.getByRole('button', { name: '预览', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.locator('.object-form')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeEnabled();
 }
 
 test("正常菜单今日启用安排未来多轮启停、准确继承、独立恢复快照及旧来源",async({page})=>{

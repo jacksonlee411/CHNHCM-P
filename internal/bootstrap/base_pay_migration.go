@@ -16,11 +16,13 @@ const (
 	basePayFile        = "00063_assignment_base_pay.sql"
 )
 
+const basePayRelations = `ARRAY['access.base_pay_grant','compensation.award_revision','compensation.award_period',
+ 'compensation.award_timeline','compensation.award_receipt','compensation.award_recovery','compensation.award_outbox']`
+
 // The salary branch shipped these tables with revision, grant and range guards at
 // version 61. Recognize the complete published layout before adopting its facts.
 const basePayLayout = `(NOT EXISTS (
- SELECT FROM unnest(ARRAY['access.base_pay_grant','compensation.award_revision','compensation.award_period',
- 'compensation.award_timeline','compensation.award_receipt','compensation.award_recovery','compensation.award_outbox']) rel
+ SELECT FROM unnest(` + basePayRelations + `) rel
  WHERE to_regclass(rel) IS NULL)
  AND NOT EXISTS (
  SELECT FROM (VALUES ('access.base_pay_grant','guard_base_pay','access.person_grant_guard()'),
