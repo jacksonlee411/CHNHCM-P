@@ -310,6 +310,7 @@ export function StaffingEditor({
         variant="contained"
         type="submit"
         form={formId}
+        sx={{ transitionProperty: 'box-shadow' }}
         disabled={disabled || reasonsPending || !!reasonError || (submission.pending && !flow.attempt)}
       >
         {flow.inFlight ? '正在保存…' : deleting ? '确认删除' : '保存'}
