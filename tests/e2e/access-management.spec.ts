@@ -605,6 +605,9 @@ test('027 T04 从角色页单独发布范围、字段策略并停用指定版本
     await menu(page, '角色', 'roles');
     await more(page, '新建' + kind);
     const name = kind + tag;
+    const identity = page.locator('.object-identity-layout').filter({
+      has: page.getByRole('heading', { name, exact: true }),
+    });
     await page.getByLabel(kind + '名称').fill(name);
     if (kind === '范围策略') {
       await page
@@ -646,7 +649,8 @@ test('027 T04 从角色页单独发布范围、字段策略并停用指定版本
     await expect(page.locator('.record-control-name')).toContainText('V1');
     await more(page, '停用版本');
     await save(page);
-    await expect(page.getByText('已停用', { exact: true })).toBeVisible();
+    await expect(identity).toContainText(kind + ' · V1');
+    await expect(identity.getByText('已停用', { exact: true })).toBeVisible();
     await page.getByRole('tab', { name: '变更日志' }).click();
     await expect(page.locator('.change-operation').first()).toContainText(
       '停用版本',
@@ -668,7 +672,8 @@ test('027 T04 从角色页单独发布范围、字段策略并停用指定版本
     await page.getByLabel('搜索版本名称').fill(name);
     await click(page, '查询');
     await page.getByRole('link', { name: name + ' · V2', exact: true }).click();
-    await expect(page.getByText('可用', { exact: true })).toBeVisible();
+    await expect(identity).toContainText(kind + ' · V2');
+    await expect(identity.getByText('可用', { exact: true })).toBeVisible();
   }
 });
 

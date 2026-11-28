@@ -27931,6 +27931,41 @@
         "purpose": "retest",
         "conclusion": "完整旧库可前向升级并重试。原回执和逐份授权保留。4627 原卷更新后的管理与只读入口符合当前权限。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/027-policy-version-pr-retest.md",
+        "related_documents": [
+          "CHNHCM-027",
+          "CHNHCM-028",
+          "CHNHCM-029",
+          "CHNHCM-137"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-28",
+        "base_commit": "7749811bca97641c5c028789e0a156b5cea75ae0",
+        "working_tree": "dirty",
+        "change_description": "修正安全管理策略版本验收的定位，绑定指定名称、策略类型、版本详情和状态。",
+        "environment": "PR #45 的 GitHub 托管 Chromium 分片，本地独立 PostgreSQL 与实际前端构建。",
+        "scope": "范围及字段策略的 V1 停用、V2 保留可用，原变更日志仍可查询。",
+        "results": [
+          {
+            "check": "首次远程第 9 片点开 V2 时全页“可用”匹配 15 行，唯一性断言失败。",
+            "result": "failed",
+            "evidence": "docs/verification/027-policy-version-pr-retest.md"
+          },
+          {
+            "check": "绑定目标策略详情后，在同一隔离库独立运行两遍，两个不同名称的范围及字段策略均按各自版本和变更日志通过。",
+            "result": "passed",
+            "evidence": "docs/verification/027-policy-version-pr-retest.md"
+          }
+        ],
+        "limitations": [
+          "定向本地复验执行同一条业务用例两遍。最终远程门禁按新候选的 GitHub 运行核对。"
+        ],
+        "purpose": "retest",
+        "conclusion": "目标详情按策略名称、版本和状态逐项匹配，隔离库同一用例重复两遍通过。",
+        "evidence_access": "mixed"
       }
     ]
   },
