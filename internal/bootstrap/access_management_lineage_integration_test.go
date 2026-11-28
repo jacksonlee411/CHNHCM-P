@@ -88,14 +88,33 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 	if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
 		t.Fatal("runtime accepted an interrupted upgrade")
 	}
+	securityRelease := hireMigrationSet(t, func(n string) bool { return n <= "00062" || n == "00064" })
+	must(t, bootstrap.Migrate(ctx, pool, securityRelease))
+	checkLedger(4)
+	if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
+		t.Fatal("runtime accepted security 64 without base pay 63")
+	}
+	_, err = pool.Exec(ctx, "CREATE TABLE compensation.award_timeline (partial integer)")
+	must(t, err)
+	if bootstrap.Migrate(ctx, pool, migrations.Files) == nil {
+		t.Fatal("upgrader adopted a partially installed salary layout at the 63 gap")
+	}
+	checkLedger(4)
+	_, err = pool.Exec(ctx, "DROP TABLE compensation.award_timeline")
+	must(t, err)
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
-		checkLedger(4)
+		checkLedger(5)
 	}
 	replay, err := bootstrap.RecoverManagement(ctx, pool, init.Instance, cmd)
 	must(t, err)
 	if replay.Request != receipt.Request || replay.Target != receipt.Target || !replay.At.Equal(receipt.At) {
 		t.Fatal("original deployment request did not return its original result")
+	}
+	_, err = pool.Exec(ctx, "DELETE FROM public.goose_db_version WHERE version_id = 63")
+	must(t, err)
+	if bootstrap.Migrate(ctx, pool, migrations.Files) == nil {
+		t.Fatal("upgrader reconstructed a missing 63 ledger entry for an installed salary layout")
 	}
 }
