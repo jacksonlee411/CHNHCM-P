@@ -123,10 +123,35 @@ test('法律实体206 完整时间线、启停、固定期间和查询者菜单'
     await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
     expect((await detail(page)).selectedRecord.adoptionDate).toBe('2021-01-01');
     await remove();await select(page,'2020-01-01');expect((await detail(page)).timeline).toHaveLength(1);
-    await page.getByRole('tab',{name:'变更日志',exact:true}).click();await page.getByRole('button',{name:'变更字段列菜单',exact:true}).click();await page.getByRole('menuitem',{name:'筛选…',exact:true}).click();
-    await page.getByRole('dialog').getByRole('combobox',{name:'值',exact:true}).click();await expect(page.getByRole('option',{name:'状态',exact:true})).toHaveCount(1);await page.getByRole('option',{name:'状态',exact:true}).click();
-    const filtered=page.waitForResponse(r=>r.request().method()==='GET'&&r.url().includes('/changes?')&&new URL(r.url()).searchParams.get('filterValue')==='status');
-    await page.getByRole('dialog').getByRole('button',{name:'应用',exact:true}).click();expect((await filtered).status()).toBe(200);
+    await page.getByRole('tab', { name: '变更日志', exact: true }).click();
+    await page.getByRole('button', { name: '变更字段列菜单', exact: true }).click();
+    await page.getByRole('menuitem', { name: '筛选…', exact: true }).click();
+    const filter = page.getByRole('dialog', { name: '列筛选', exact: true });
+    const value = filter.getByRole('combobox', { name: '值', exact: true });
+    await value.press('ArrowDown');
+    const options = page.getByRole('listbox');
+    const statusOption = options.getByRole('option', { name: '状态', exact: true });
+    await expect(statusOption).toBeVisible();
+    await page.keyboard.press('Home');
+    for (const label of await options.getByRole('option').allTextContents()) {
+      if (label === '状态') break;
+      await page.keyboard.press('ArrowDown');
+    }
+    await expect(statusOption).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(options).toBeHidden();
+    await expect(value).toHaveText('状态');
+    const [filtered] = await Promise.all([
+      page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return response.request().method() === 'GET' && url.pathname === `/api/v1/legal-entities/${after.id}/changes`
+          && url.searchParams.get('filterField') === 'changedField' && url.searchParams.get('filterOperator') === 'is'
+          && url.searchParams.get('filterValue') === 'status';
+      }),
+      filter.getByRole('button', { name: '应用', exact: true }).click(),
+    ]);
+    expect(filtered.status()).toBe(200);
+    await expect(page.getByRole('button', { name: '变更字段 等于 状态', exact: true })).toBeVisible();
 
 });
 for (const role of ['admin', 'reader'])

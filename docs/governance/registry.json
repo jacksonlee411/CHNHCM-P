@@ -27966,6 +27966,45 @@
         "purpose": "retest",
         "conclusion": "目标详情按策略名称、版本和状态逐项匹配，隔离库同一用例重复两遍通过。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/027-pr-legal-entity-filter.md",
+        "related_documents": [
+          "CHNHCM-027",
+          "CHNHCM-137",
+          "CHNHCM-206"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-28",
+        "base_commit": "847a8ba5dfd1701e5fccb6f0ec54871c881bab52",
+        "working_tree": "dirty",
+        "change_description": "修订法律实体变更日志的筛选用例，核对实际键盘焦点、选值、请求与页面结果。",
+        "environment": "GitHub 托管 Chromium 和两个独立的本地临时 PostgreSQL、固定前端构建。",
+        "scope": "管理员从普通菜单完成法律实体时间线维护后，按变更字段等于状态筛选本对象的日志。",
+        "results": [
+          {
+            "check": "首轮远程浏览器第 15 片选项菜单仍展开，应用超时。",
+            "result": "failed",
+            "evidence": "docs/verification/027-pr-legal-entity-filter.md"
+          },
+          {
+            "check": "原鼠标流程在独立环境连续三遍通过。",
+            "result": "passed",
+            "evidence": "docs/verification/027-pr-legal-entity-filter.md"
+          },
+          {
+            "check": "修订后的键盘流程在另一独立环境连续三遍通过，服务端请求与页面已应用条件一致。",
+            "result": "passed",
+            "evidence": "docs/verification/027-pr-legal-entity-filter.md"
+          }
+        ],
+        "limitations": [
+          "本地鼠标复验未重现远程超时。原始失败的具体指针事件未被记录。"
+        ],
+        "purpose": "retest",
+        "conclusion": "原鼠标流程与修订后的键盘流程分别完成三遍真实办理。",
+        "evidence_access": "mixed"
       }
     ]
   },
