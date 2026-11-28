@@ -28227,6 +28227,48 @@
         "purpose": "retest",
         "conclusion": "开户回执绑定原身份，账号返回原查询，更正前核对所选记录。三个正式用例共六次通过。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/027-main-00063-00064.md",
+        "related_documents": [
+          "CHNHCM-027",
+          "CHNHCM-028",
+          "CHNHCM-029",
+          "CHNHCM-142",
+          "CHNHCM-214",
+          "CHNHCM-215"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-29",
+        "base_commit": "3499339dac86b996ed46464af3ec4e061985ca42",
+        "working_tree": "clean",
+        "change_description": "合入已经使用 00063 的薪酬主线，验证安全管理原 00059、已装 00064 两种现场布局。",
+        "environment": "独立 PostgreSQL、正式构建的 Chromium、原 4627 的两份备份及固定原容器原卷。",
+        "scope": "统一升级、存储准入、任期薪酬与安全管理浏览器办理，以及固定 4627 原件。",
+        "results": [
+          {
+            "check": "两份真实备份各连续升级两次，原账本及受保护表逐表一致。",
+            "result": "passed",
+            "evidence": "docs/verification/027-main-00063-00064.md"
+          },
+          {
+            "check": "旧版准入、部分安装或丢失 00063 的失败拒绝，以及七项数据库业务用例。",
+            "result": "passed",
+            "evidence": "docs/verification/027-main-00063-00064.md"
+          },
+          {
+            "check": "合流候选 16 项 Chromium 完成，4627 实际账号目录及只读权限复查通过。",
+            "result": "passed",
+            "evidence": "docs/verification/027-main-00063-00064.md"
+          }
+        ],
+        "limitations": [
+          "开发者固定实站复查使用只读业务操作，写入办理在独立数据库执行。"
+        ],
+        "purpose": "retest",
+        "conclusion": "00063 与 00064 在两种 4627 旧版合流，原 18 份安全管理回执保留。",
+        "evidence_access": "mixed"
       }
     ]
   },
