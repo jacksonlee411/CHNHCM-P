@@ -2,3 +2,4 @@
 {"number":"00064","branch":"wt-dev-a","name":"access_management","purpose":"CHNHCM-027 T04 账号管理归属、委派上限与受控恢复","depends_on":["00058"],"status":"reserved","main":"ed11f04156e7909bc3f02e865b625d365e7a132d"}
 {"number":"00063","branch":"wt-dev-c","name":"assignment_base_pay","purpose":"CHNHCM-214 员工按任期定薪、调薪、更正与撤去","depends_on":["00060"],"status":"merged","main":"fe3ea35222fe72a866b482a57dfee70904fbfb47","blob":"09e2106136282794c29f9de76c896dfcbdb0a53e"}
 {"number":"00064","branch":"wt-dev-a","name":"access_management","purpose":"CHNHCM-027 T04 账号管理归属、委派上限与受控恢复","depends_on":["00058"],"status":"merged","main":"e0814f764c75358245bab00b79f464b90394a8b0","blob":"d037b33d034e77e6516069b1113fa93666096e88"}
+{"number":"00065","branch":"wt-dev-f","name":"person_address_type_revision_links","purpose":"CHNHCM-316 保存地址类型实际前一修订，保留旧目录原件及逐行采用","depends_on":["00062"],"status":"reserved","main":"e0814f764c75358245bab00b79f464b90394a8b0"}
