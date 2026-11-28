@@ -83,15 +83,33 @@ async function journey(p: Page, adopt = false) {
   await p.getByLabel('管理归属').selectOption({ label: '实例直管' });
   await p.getByLabel('初始凭据').fill(devPassword);
   // Drop the acknowledged HTTP response. The original request must resolve to the same account exactly once.
-  await p.route(
-    '**/api/v1/access/commands',
-    async (route) => {
-      await route.fetch();
-      await route.abort('failed');
-    },
-    { times: 1 },
-  );
-  await p.getByLabel('初始凭据').press('Enter');
+  await p.evaluate(() => {
+    const send = window.fetch;
+    window.fetch = async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      if (request.method !== 'POST' || new URL(request.url).pathname !== '/api/v1/access/commands')
+        return send(input, init);
+      window.fetch = send;
+      const response = await send(input, init);
+      if (!response.ok) return response;
+      await response.arrayBuffer();
+      throw new TypeError('Failed to fetch');
+    };
+  });
+  const [posted, recovered] = await Promise.all([
+    p.waitForResponse(response => response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/api/v1/access/commands'),
+    p.waitForResponse(response => response.request().method() === 'POST'
+      && /^\/api\/v1\/access\/submissions\/[^/]+\/resolve$/.test(new URL(response.url()).pathname)),
+    p.getByLabel('初始凭据').press('Enter'),
+  ]);
+  expect(posted.status()).toBe(200);
+  const requestId = posted.request().postDataJSON().requestId;
+  const receipt = await posted.json();
+  expect(receipt).toMatchObject({ requestId, operation: 'account.create', target: expect.any(String) });
+  expect(new URL(recovered.url()).pathname).toBe(`/api/v1/access/submissions/${requestId}/resolve`);
+  expect(recovered.status()).toBe(200);
+  expect(await recovered.json()).toMatchObject({ requestId, operation: 'account.create', target: receipt.target });
   await expect(
     p.getByRole('heading', { name: user, exact: true }),
   ).toBeVisible();
@@ -682,9 +700,20 @@ test('029 从账号资料检索存量授予并恢复返回位置', async ({ page
   bootstrap();
   await login(page, loginName);
   await menu(page, '账号', 'accounts');
-  await page.getByLabel('搜索登录名或显示名').fill('admin');
-  await click(page, '查询');
-  await page.getByRole('link', { name: /^admin(?: ·|$)/ }).click();
+  const search = page.getByLabel('搜索登录名或显示名');
+  await search.fill('admin');
+  const [accounts] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && url.pathname === '/api/v1/access/accounts'
+        && url.searchParams.get('q') === 'admin';
+    }),
+    search.press('Enter'),
+  ]);
+  expect(accounts.status()).toBe(200);
+  const admin = page.getByRole('link', { name: /^admin(?: ·|$)/ });
+  await expect(admin).toHaveAttribute('href', /[?&]q=admin(?:&|$)/);
+  await admin.click();
   await page.getByRole('link', { name: '查看账号授权' }).click();
   const table = page.locator('.grant-table tbody tr');
   await expect(table).toHaveCount(20);

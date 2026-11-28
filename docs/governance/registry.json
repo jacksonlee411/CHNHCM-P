@@ -28005,6 +28005,47 @@
         "purpose": "retest",
         "conclusion": "原鼠标流程与修订后的键盘流程分别完成三遍真实办理。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/027-pr-account-return-and-lifecycle.md",
+        "related_documents": [
+          "CHNHCM-027",
+          "CHNHCM-028",
+          "CHNHCM-029",
+          "CHNHCM-012",
+          "CHNHCM-137"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-29",
+        "base_commit": "955b4e0f03c42c7aa4cf1e02e4910108ff14f89e",
+        "working_tree": "dirty",
+        "change_description": "核对开户丢响应后的原回执、账号查询的返回链接以及已选业务单元记录。",
+        "environment": "PR #45 托管 Chromium，本地独立 PostgreSQL、固定前端与真实 Chromium。",
+        "scope": "管理员开户和自动查回、账号授权返回原查询、未来启停记录更正及旧来源。",
+        "results": [
+          {
+            "check": "第二轮远程第 9 片两项失败，第 15 片一项失败。上一轮两处问题在远程通过。",
+            "result": "failed",
+            "evidence": "docs/verification/027-pr-account-return-and-lifecycle.md"
+          },
+          {
+            "check": "延迟投递真实开户回执时，原用例在标题出现前超时。",
+            "result": "failed",
+            "evidence": "docs/verification/027-pr-account-return-and-lifecycle.md"
+          },
+          {
+            "check": "同样受控延迟下三项均通过。去掉注入后，三个正式用例各重复两遍通过。",
+            "result": "passed",
+            "evidence": "docs/verification/027-pr-account-return-and-lifecycle.md"
+          }
+        ],
+        "limitations": [
+          "远程未记录原查回耗时及丢失搜索词、菜单移除的完整事件顺序。"
+        ],
+        "purpose": "retest",
+        "conclusion": "开户回执绑定原身份，账号返回原查询，更正前核对所选记录。三个正式用例共六次通过。",
+        "evidence_access": "mixed"
       }
     ]
   },
