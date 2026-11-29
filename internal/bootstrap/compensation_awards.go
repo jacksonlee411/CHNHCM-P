@@ -19,11 +19,29 @@ func (a *API) compensationAwardRoutes(mux *http.ServeMux) {
 		ok, e := a.Runtime.Compensation.PayAccess(r.Context(), credentials(r), r.PathValue("assignmentId"), q.Get("businessAt"))
 		respond(w, 200, map[string]bool{"available": ok}, e)
 	})
+	handleAward := func(pattern string, handler http.HandlerFunc) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("X-Base-Pay-Format") != "2" {
+				writeError(w, foundation.Fail(400, "M09_AWARD_FORMAT", "薪酬页面已更新，请刷新后继续。"))
+				return
+			}
+			w.Header().Set("X-Base-Pay-Format", "2")
+			handler(w, r)
+		})
+	}
 	read := func(prepare bool) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			q, e := queryValues(r, "businessAt", "candidatePage", "planId")
+			keys := []string{"businessAt", "candidatePage", "planId"}
+			if prepare {
+				keys = append(keys, "comparisonMonths")
+			}
+			q, e := queryValues(r, keys...)
 			if e != nil {
 				writeError(w, e)
+				return
+			}
+			if months := q.Get("comparisonMonths"); months != "" && months != "12" {
+				writeError(w, foundation.Fail(400, "M09_INVALID_INPUT", "折算参考支持十二个等额月"))
 				return
 			}
 			page, e := number(q.Get("candidatePage"), 1)
@@ -31,13 +49,13 @@ func (a *API) compensationAwardRoutes(mux *http.ServeMux) {
 				writeError(w, e)
 				return
 			}
-			v, e := a.Runtime.Compensation.BasePay(r.Context(), credentials(r), r.PathValue("assignmentId"), c.PayQuery{Day: q.Get("businessAt"), Page: page, Plan: q.Get("planId"), Prepare: prepare})
+			v, e := a.Runtime.Compensation.BasePay(r.Context(), credentials(r), r.PathValue("assignmentId"), c.PayQuery{Day: q.Get("businessAt"), Page: page, Plan: q.Get("planId"), Prepare: prepare, CompareTwelveMonths: q.Get("comparisonMonths") == "12"})
 			respond(w, 200, v, e)
 		}
 	}
-	mux.HandleFunc("GET "+base, read(false))
-	mux.HandleFunc("GET "+base+"/context", read(true))
-	mux.HandleFunc("POST "+base, func(w http.ResponseWriter, r *http.Request) {
+	handleAward("GET "+base, read(false))
+	handleAward("GET "+base+"/context", read(true))
+	handleAward("POST "+base, func(w http.ResponseWriter, r *http.Request) {
 		var in c.ConfirmAward
 		if e := decodeAward(r, &in); e != nil {
 			writeError(w, e)
@@ -46,15 +64,15 @@ func (a *API) compensationAwardRoutes(mux *http.ServeMux) {
 		v, e := a.Runtime.Compensation.ConfirmAward(r.Context(), credentials(r), r.PathValue("assignmentId"), r.Header.Get("Idempotency-Key"), r.Header.Get("X-Award-Confirmation"), in)
 		respond(w, 200, v, e)
 	})
-	mux.HandleFunc("GET /api/v1/compensation/awards/{awardId}/revisions/{revision}", func(w http.ResponseWriter, r *http.Request) {
+	handleAward("GET /api/v1/compensation/awards/{awardId}/revisions/{revision}", func(w http.ResponseWriter, r *http.Request) {
 		v, e := a.Runtime.Compensation.AwardOriginal(r.Context(), credentials(r), r.PathValue("awardId"), r.PathValue("revision"))
 		respond(w, 200, v, e)
 	})
-	mux.HandleFunc("GET /api/v1/compensation/award-receipts/{submissionId}", func(w http.ResponseWriter, r *http.Request) {
+	handleAward("GET /api/v1/compensation/award-receipts/{submissionId}", func(w http.ResponseWriter, r *http.Request) {
 		v, e := a.Runtime.Compensation.AwardReceipt(r.Context(), credentials(r), r.PathValue("submissionId"))
 		respond(w, 200, v, e)
 	})
-	mux.HandleFunc("POST /api/v1/compensation/award-receipts/{submissionId}/resolve", func(w http.ResponseWriter, r *http.Request) {
+	handleAward("POST /api/v1/compensation/award-receipts/{submissionId}/resolve", func(w http.ResponseWriter, r *http.Request) {
 		var input c.RecoveryInput
 		if e := decodeAward(r, &input); e != nil {
 			writeError(w, e)

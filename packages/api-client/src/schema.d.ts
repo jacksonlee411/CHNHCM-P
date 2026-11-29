@@ -6319,6 +6319,12 @@ export interface components {
             amount: string;
         };
         PayBasis: {
+            /** @enum {string} */
+            currency: "CNY";
+            /** @enum {string} */
+            frequency: "MONTH" | "YEAR";
+            /** @enum {string} */
+            unit: "PER_MONTH" | "PER_YEAR";
             planId?: string;
             planName?: string;
             planCode?: string;
@@ -6336,10 +6342,22 @@ export interface components {
             minimum?: string;
             guidance?: string;
             maximum?: string;
+            fixed?: string;
+            targets?: {
+                name: string;
+                percentage: string;
+                amount: string;
+            }[];
             allowances?: components["schemas"]["PayAllowance"][];
             token?: string;
         };
         PayAward: {
+            /** @enum {string} */
+            currency: "CNY";
+            /** @enum {string} */
+            frequency: "MONTH" | "YEAR";
+            /** @enum {string} */
+            unit: "PER_MONTH" | "PER_YEAR";
             awardId: string;
             revision: string;
             assignmentId: string;
@@ -6353,11 +6371,21 @@ export interface components {
             basis?: components["schemas"]["PayBasis"];
             previous?: string;
             restoration?: {
+                /** @enum {string} */
+                currency?: "CNY";
+                /** @enum {string} */
+                frequency?: "MONTH" | "YEAR";
+                /** @enum {string} */
+                unit?: "PER_MONTH" | "PER_YEAR";
+                /** Format: date */
+                nextEffectiveDate?: string;
                 amount?: string;
             };
             current: boolean;
         };
         PayDetail: {
+            /** @description Previous annual base divided across twelve equal months */
+            monthlyEquivalent?: string;
             candidateCount: number;
             candidatePage: number;
             candidatePageSize: number;
@@ -28858,8 +28886,11 @@ export interface operations {
                 businessAt?: string;
                 candidatePage?: number;
                 planId?: string;
+                comparisonMonths?: 12;
             };
-            header?: never;
+            header: {
+                "X-Base-Pay-Format": "2";
+            };
             path: {
                 assignmentId: string;
             };
@@ -28870,6 +28901,7 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
+                    "X-Base-Pay-Format": "2";
                     [name: string]: unknown;
                 };
                 content: {
@@ -28894,7 +28926,9 @@ export interface operations {
                 candidatePage?: number;
                 planId?: string;
             };
-            header?: never;
+            header: {
+                "X-Base-Pay-Format": "2";
+            };
             path: {
                 assignmentId: string;
             };
@@ -28905,6 +28939,7 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
+                    "X-Base-Pay-Format": "2";
                     [name: string]: unknown;
                 };
                 content: {
@@ -28926,6 +28961,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                "X-Base-Pay-Format": "2";
                 "X-CSRF-Token": string;
                 "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
                 "X-Award-Confirmation"?: string;
@@ -28944,6 +28980,7 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
+                    "X-Base-Pay-Format": "2";
                     [name: string]: unknown;
                 };
                 content: {
@@ -28964,7 +29001,9 @@ export interface operations {
     getAwardOriginal: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Base-Pay-Format": "2";
+            };
             path: {
                 awardId: string;
                 revision: string;
@@ -28976,6 +29015,7 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
+                    "X-Base-Pay-Format": "2";
                     [name: string]: unknown;
                 };
                 content: {
@@ -28996,7 +29036,9 @@ export interface operations {
     getAwardReceipt: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Base-Pay-Format": "2";
+            };
             path: {
                 submissionId: components["schemas"]["AwardSubmissionId"];
             };
@@ -29007,6 +29049,7 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
+                    "X-Base-Pay-Format": "2";
                     [name: string]: unknown;
                 };
                 content: {
@@ -29028,6 +29071,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                "X-Base-Pay-Format": "2";
                 "X-CSRF-Token": string;
             };
             path: {
@@ -29044,6 +29088,7 @@ export interface operations {
             /** @description Authorized recovery of the original submission */
             200: {
                 headers: {
+                    "X-Base-Pay-Format": "2";
                     [name: string]: unknown;
                 };
                 content: {

@@ -17,12 +17,12 @@ export async function reference(page: Page, label: string, text: string) {
   await field.click(); await field.fill(text);
   await page.getByRole('option').filter({ hasText: text }).first().click();
 }
-export async function request(page: Page, method: string, path: string, body?: object, key?: string) {
-  return page.evaluate(async ({method,path,body,key}) => {
+export async function request(page: Page, method: string, path: string, body?: object, key?: string, headers?: Record<string, string>) {
+  return page.evaluate(async ({method,path,body,key,headers}) => {
     const session = await (await fetch('/api/v1/session')).json();
-    const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf, ...(key ? { 'Idempotency-Key': key } : {}) }, ...(body ? {body:JSON.stringify(body)} : {}) });
+    const response = await fetch(path, { method, headers: { ...headers, 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf, ...(key ? { 'Idempotency-Key': key } : {}) }, ...(body ? {body:JSON.stringify(body)} : {}) });
     return { status:response.status, body:await response.json() };
-  }, {method,path,body,key});
+  }, {method,path,body,key,headers});
 }
 export async function readObject(page: Page, kind: ObjectKind) {
   const url=new URL(page.url()),q=new URLSearchParams();

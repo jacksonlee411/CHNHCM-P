@@ -19,7 +19,7 @@ async function payJourney(page: Page) {
   await button('取消').click();
   await button('放弃修改').click();
   const root = '/api/v1/compensation/assignments/' + sample.assignment + '/base-pay';
-  expect((await request(page, 'GET', root)).body.items).toHaveLength(0);
+  expect((await request(page, 'GET', root, undefined, undefined, { 'X-Base-Pay-Format': '2' })).body.items).toHaveLength(0);
   await button('首次定薪').click();
   await page.getByLabel('生效日期').fill(first);
   await expect(page.getByText('生效日制度', { exact: true })).toBeVisible();
@@ -43,8 +43,8 @@ async function payJourney(page: Page) {
   });
   const [recovered] = await Promise.all([
     page.waitForResponse(
-      (r) => r.request().method() === 'POST'
-        && new URL(r.url()).pathname === '/api/v1/compensation/award-receipts/' + key + '/resolve',
+      (r) => r.request().method() === 'GET'
+        && new URL(r.url()).pathname === '/api/v1/compensation/award-receipts/' + key,
       { timeout: 25000 },
     ),
     button('保存').click(),
@@ -55,7 +55,6 @@ async function payJourney(page: Page) {
   expect(recovered.status()).toBe(200);
   expect(await recovered.json()).toMatchObject({
     submissionId: key,
-    outcome: 'accepted',
     award: { revision: originalReceipt?.award.revision },
   });
   await expect(page.getByText('已保存 · 申请号 ' + key, { exact: true })).toBeVisible({ timeout: 25000 });
@@ -77,7 +76,7 @@ async function payJourney(page: Page) {
   await expect(records).toContainText('13,000.00');
   await page.getByLabel('工资查询日').fill('2026-12-31');
   await button('查询').click();
-  await expect(page.getByText('12,000.00 元/月', { exact: true })).toBeVisible();
+  await expect(page.locator('.object-detail-field').getByText('12,000.00 元/月', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: /16,000.00/ })).toBeVisible();
   const original = records
     .getByRole('row')

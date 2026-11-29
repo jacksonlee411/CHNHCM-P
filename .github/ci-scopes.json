@@ -65,7 +65,8 @@
       "browser_files": [
         "compensation210.spec.ts",
         "compensation-plans210.spec.ts",
-        "compensation214.spec.ts"
+        "compensation214.spec.ts",
+        "compensation217.spec.ts"
       ],
       "backend_prefixes": [
         "internal/contexts/compensation/",

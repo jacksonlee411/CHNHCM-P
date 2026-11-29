@@ -43,10 +43,10 @@ export function grantPay(instance: string, actor: string, term: string, actions:
     `INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT '${instance}','${actor}','${term}',unnest(ARRAY[${actions.map((a) => "'" + a + "'").join(',')}]) ON CONFLICT DO NOTHING`,
   );
 }
-export async function preparePay(page: Page) {
+export async function preparePay(page: Page, guidance = '12500', familyId?: string, gradeName?: string) {
   const code = 'P' + randomUUID().slice(0, 7);
-  const grade = await seed308(page, 'grade', undefined, { code });
-  const term = await prepareTerm(page, grade.id);
+  const grade = await seed308(page, 'grade', undefined, { code, name: gradeName });
+  const term = await prepareTerm(page, grade.id, undefined, familyId);
   const rate = await postAwardFixture(page, 'compensation/grade-rates', {
     action: 'CREATE',
     gradeId: grade.id,
@@ -55,7 +55,7 @@ export async function preparePay(page: Page) {
     unit: 'PER_MONTH',
     effectiveDate: entry,
     reason: '建立标准',
-    changes: { form: 'RANGE', minimum: '10000', maximum: '15000', guidance: '12500' },
+    changes: { form: 'RANGE', minimum: '10000', maximum: '15000', guidance },
   });
   await postAwardFixture(page, 'compensation/grade-rates/' + rate.objectId, {
     action: 'ADD',
@@ -116,7 +116,7 @@ export async function preparePay(page: Page) {
     'withdraw',
     'use',
   ]);
-  return term;
+  return { ...term, gradeId: grade.id, monthlyCode: code };
 }
 export async function openPay(page: Page, sample: { name: string; assignment: string }) {
   await openPersonnel(page);

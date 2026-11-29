@@ -54,6 +54,16 @@ export function PayBasisFacts({
       )}
       {basis.grade && <ObjectDetailField label="实际职级">{basis.grade}</ObjectDetailField>}
       {basis.componentName && <ObjectDetailField label="基本工资项">{basis.componentName}</ObjectDetailField>}
+      {basis.fixed && (
+        <ObjectDetailField label="职级年定额">
+          {link(ratePath, basis.rateId, basis.rateSource, basis.rateRecord, money(basis.fixed) + ' 元/年')}
+        </ObjectDetailField>
+      )}
+      {basis.targets?.map((target, i) => (
+        <ObjectDetailField key={i} label={target.name + '（制度参考）'}>
+          {target.percentage}% · {money(target.amount)} 元/年
+        </ObjectDetailField>
+      ))}
       {(basis.minimum || basis.maximum) && (
         <ObjectDetailField label="月薪带">
           {link(

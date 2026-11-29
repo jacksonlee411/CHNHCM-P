@@ -14159,6 +14159,7 @@ paths:
       security:
       - session: []
       parameters:
+      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["2"]}}
       - in: path
         name: assignmentId
         required: true
@@ -14172,9 +14173,12 @@ paths:
           format: date
       - {in: query, name: candidatePage, schema: {type: integer, minimum: 1}}
       - {in: query, name: planId, schema: {type: string, format: uuid}}
+      - {in: query, name: comparisonMonths, schema: {type: integer, enum: [12]}}
       responses:
         '200':
           description: Authorized base pay result
+          headers:
+            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["2"]}}
           content:
             application/json:
               schema:
@@ -14191,6 +14195,7 @@ paths:
       security:
       - session: []
       parameters:
+      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["2"]}}
       - in: path
         name: assignmentId
         required: true
@@ -14207,6 +14212,8 @@ paths:
       responses:
         '200':
           description: Authorized base pay result
+          headers:
+            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["2"]}}
           content:
             application/json:
               schema:
@@ -14222,6 +14229,7 @@ paths:
       security:
       - session: []
       parameters:
+      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["2"]}}
       - in: path
         name: assignmentId
         required: true
@@ -14250,6 +14258,8 @@ paths:
       responses:
         '200':
           description: Authorized base pay result
+          headers:
+            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["2"]}}
           content:
             application/json:
               schema:
@@ -14266,6 +14276,7 @@ paths:
       security:
       - session: []
       parameters:
+      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["2"]}}
       - in: path
         name: awardId
         required: true
@@ -14281,6 +14292,8 @@ paths:
       responses:
         '200':
           description: Authorized base pay result
+          headers:
+            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["2"]}}
           content:
             application/json:
               schema:
@@ -14297,6 +14310,7 @@ paths:
       security:
       - session: []
       parameters:
+      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["2"]}}
       - in: path
         name: submissionId
         required: true
@@ -14305,6 +14319,8 @@ paths:
       responses:
         '200':
           description: Authorized base pay result
+          headers:
+            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["2"]}}
           content:
             application/json:
               schema:
@@ -14320,6 +14336,7 @@ paths:
       operationId: resolveAwardReceipt
       security: [{session: []}]
       parameters:
+        - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["2"]}}
         - {in: path, name: submissionId, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
         - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
       requestBody:
@@ -14330,6 +14347,8 @@ paths:
       responses:
         '200':
           description: Authorized recovery of the original submission
+          headers:
+            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["2"]}}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AwardResolution'}
@@ -14357,9 +14376,13 @@ components:
       - name
       - amount
     PayBasis:
+      required: [currency, frequency, unit]
       type: object
       additionalProperties: false
       properties:
+        currency: {type: string, enum: [CNY]}
+        frequency: {type: string, enum: [MONTH, YEAR]}
+        unit: {type: string, enum: [PER_MONTH, PER_YEAR]}
         planId:
           type: string
         planName:
@@ -14394,6 +14417,17 @@ components:
           type: string
         maximum:
           type: string
+        fixed: {type: string}
+        targets:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, percentage, amount]
+            properties:
+              name: {type: string}
+              percentage: {type: string}
+              amount: {type: string}
         allowances:
           type: array
           items:
@@ -14404,6 +14438,9 @@ components:
       type: object
       additionalProperties: false
       properties:
+        currency: {type: string, enum: [CNY]}
+        frequency: {type: string, enum: [MONTH, YEAR]}
+        unit: {type: string, enum: [PER_MONTH, PER_YEAR]}
         awardId:
           type: string
         revision:
@@ -14432,10 +14469,17 @@ components:
           type: object
           additionalProperties: false
           properties:
+            currency: {type: string, enum: [CNY]}
+            frequency: {type: string, enum: [MONTH, YEAR]}
+            unit: {type: string, enum: [PER_MONTH, PER_YEAR]}
+            nextEffectiveDate: {type: string, format: date}
             amount: {type: string}
         current:
           type: boolean
       required:
+      - currency
+      - frequency
+      - unit
       - awardId
       - revision
       - assignmentId
@@ -14449,6 +14493,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        monthlyEquivalent: {type: string, description: Previous annual base divided across twelve equal months}
         candidateCount: {type: integer}
         candidatePage: {type: integer}
         candidatePageSize: {type: integer}

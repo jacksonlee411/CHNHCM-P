@@ -9,7 +9,20 @@ type PayAllowance struct {
 	Name   string `json:"name"`
 	Amount string `json:"amount"`
 }
+type PayMeasure struct {
+	Currency  string `json:"currency,omitempty"`
+	Frequency string `json:"frequency,omitempty"`
+	Unit      string `json:"unit,omitempty"`
+}
+type PayTarget struct {
+	Name       string `json:"name"`
+	Percentage string `json:"percentage"`
+	Amount     string `json:"amount"`
+}
 type PayBasis struct {
+	PayMeasure
+	Fixed         string         `json:"fixed,omitempty"`
+	Targets       []PayTarget    `json:"targets,omitempty"`
 	PlanID        string         `json:"planId,omitempty"`
 	PlanName      string         `json:"planName,omitempty"`
 	PlanCode      string         `json:"planCode,omitempty"`
@@ -31,6 +44,7 @@ type PayBasis struct {
 	Token         string         `json:"token,omitempty"`
 }
 type PayAward struct {
+	PayMeasure
 	ID          string            `json:"awardId"`
 	Revision    string            `json:"revision"`
 	Assignment  string            `json:"assignmentId"`
@@ -47,15 +61,19 @@ type PayAward struct {
 	Restoration *AwardRestoration `json:"restoration,omitempty"`
 }
 type AwardRestoration struct {
-	Amount string `json:"amount,omitempty"`
+	PayMeasure
+	NextDate string `json:"nextEffectiveDate,omitempty"`
+	Amount   string `json:"amount,omitempty"`
 }
 type PayQuery struct {
-	Day     string
-	Page    int
-	Plan    string
-	Prepare bool
+	Day                 string
+	Page                int
+	Plan                string
+	Prepare             bool
+	CompareTwelveMonths bool
 }
 type PayDetail struct {
+	MonthlyEquivalent string     `json:"monthlyEquivalent,omitempty"`
 	CandidateCount    int        `json:"candidateCount"`
 	CandidatePage     int        `json:"candidatePage"`
 	CandidatePageSize int        `json:"candidatePageSize"`

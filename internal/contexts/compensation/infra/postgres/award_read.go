@@ -26,6 +26,7 @@ const awardSelect = `SELECT r.award_id::text,r.revision::text,r.assignment_id::t
 func scanAward(row pgx.Row) (v awardRow, err error) {
 	var stamp time.Time
 	err = row.Scan(&v.ID, &v.Revision, &v.Assignment, &v.Day, &v.Action, &v.Amount, &v.Reason, &v.Note, &stamp, &v.Operator, &v.Previous, &v.adoption, &v.Current)
+	v.PayMeasure = v.adoption.measure()
 	v.RecordedAt = stamp.UTC().Format(time.RFC3339Nano)
 	return
 }
@@ -83,7 +84,7 @@ func (s *Store) awardDetails(ctx context.Context, u *unit, r awardRow, history b
 		if e != nil {
 			return out, e
 		}
-		out.Basis = v.project(r.adoption.Basis)
+		out.Basis = v.project(&r.adoption)
 	} else {
 		out.Operator, out.Note, out.Previous, out.RecordedAt, out.Reason = "", "", "", "", ""
 	}
@@ -176,6 +177,9 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 					return e
 				}
 				out.Current = &current
+				if query.Prepare && query.CompareTwelveMonths && current.Frequency == "YEAR" {
+					out.MonthlyEquivalent = d.MonthlyEquivalent(current.Amount)
+				}
 				policyID = r.adoption.Basis.PlanID
 			} else if !errors.Is(e, pgx.ErrNoRows) {
 				return e
@@ -207,12 +211,12 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 				return e
 			}
 			if current != nil {
-				out.Policy = v.project(current.Basis)
+				out.Policy = v.project(current)
 			} else {
-				out.Message = "原计划或薪带在查询日已不适用"
+				out.Message = "原计划或薪标在查询日已不适用"
 			}
 		case len(out.Candidates) == 0 && (rights.UseAll || len(rights.Plans) > 0):
-			out.Message = "该日没有可采用的基本月薪计划"
+			out.Message = "该日没有可采用的基本工资计划"
 		}
 		if query.Prepare || !rights.History {
 			return nil
@@ -234,19 +238,25 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		if e = rows.Err(); e != nil {
 			return e
 		}
-		for _, r := range records {
-			item := r.PayAward
-			item.Basis = nil
-			if rights.Withdraw && item.Current {
-				var amount string
-				if e := u.tx.QueryRow(ctx, `SELECT coalesce((SELECT prev.amount::text FROM compensation.award_period p JOIN compensation.award_revision prev
-                      ON (prev.instance_id,prev.award_id,prev.revision)=(p.instance_id,p.award_id,p.revision)
-                      WHERE p.instance_id=$1 AND p.assignment_id=$2 AND p.start_date<$3 ORDER BY p.start_date DESC LIMIT 1),'')`, s.Instance, id, item.Day).Scan(&amount); e != nil {
-					return e
+		if rights.Withdraw {
+			// The log is newest first. Only effective revisions can be neighbours.
+			var previous *c.PayAward
+			for i := len(records) - 1; i >= 0; i-- {
+				item := &records[i].PayAward
+				if !item.Current {
+					continue
 				}
-				item.Restoration = &c.AwardRestoration{Amount: amount}
+				item.Restoration = &c.AwardRestoration{}
+				if previous != nil {
+					item.Restoration.Amount = previous.Amount
+					item.Restoration.PayMeasure = previous.PayMeasure
+					previous.Restoration.NextDate = item.Day
+				}
+				previous = item
 			}
-			out.Items = append(out.Items, item)
+		}
+		for _, r := range records {
+			out.Items = append(out.Items, r.PayAward)
 		}
 		return nil
 	})

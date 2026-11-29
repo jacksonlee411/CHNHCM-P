@@ -1,7 +1,37 @@
 package domain
 
+import "math/big"
+
+// MonthlyEquivalent compares an agreed annual amount over twelve equal months.
+func MonthlyEquivalent(annual string) string {
+	value, ok := new(big.Rat).SetString(annual)
+	if !ok {
+		return ""
+	}
+	return roundReference(value.Quo(value, big.NewRat(12, 1)), 2)
+}
+
+func AwardAmount(input *string, standard Amounts) (string, error) {
+	if standard.Form == "FIXED" {
+		if input != nil {
+			confirmed, _, err := Decimal("amount", *input, 2)
+			if err != nil {
+				return "", err
+			}
+			if confirmed != standard.Amount {
+				return "", Invalid("amount", "基本年薪须等于生效日职级定额")
+			}
+		}
+		return standard.Amount, nil
+	}
+	if input == nil {
+		return "", Invalid("amount", "请填写个人基本月薪")
+	}
+	return monthlyAwardAmount(*input, standard)
+}
+
 // A monthly award uses the exact contract amount on its effective day.
-func MonthlyAwardAmount(input string, band Amounts) (string, error) {
+func monthlyAwardAmount(input string, band Amounts) (string, error) {
 	amount, value, err := Decimal("amount", input, 2)
 	if err != nil {
 		return "", err
@@ -22,7 +52,7 @@ func MonthlyAwardAmount(input string, band Amounts) (string, error) {
 	}
 	return amount, nil
 }
-func MonthlyBasic(rows []Component, grade string) (Component, string, bool) {
+func AwardBasic(rows []Component, grade string) (Component, string, bool) {
 	var basic *Component
 	for i := range rows {
 		if rows[i].Nature == "BASIC" {
@@ -32,7 +62,11 @@ func MonthlyBasic(rows []Component, grade string) (Component, string, bool) {
 			basic = &rows[i]
 		}
 	}
-	if basic == nil || basic.Method != "GRADE_RATE" || basic.Currency != "CNY" || basic.Frequency != "MONTH" || basic.Unit != "PER_MONTH" || basic.Precision != 2 {
+	if basic == nil || basic.Method != "GRADE_RATE" || basic.Currency != "CNY" || basic.Precision != 2 {
+		return Component{}, "", false
+	}
+	unit, ok := FrequencyUnit(basic.Frequency)
+	if !ok || basic.Unit != unit || (basic.Frequency != "MONTH" && basic.Frequency != "YEAR") {
 		return Component{}, "", false
 	}
 	for _, r := range basic.Rates {

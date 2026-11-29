@@ -147,6 +147,7 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 		must(t, e)
 		r, e := http.NewRequest("POST", f.server.URL+path, bytes.NewReader(raw))
 		must(t, e)
+		r.Header.Set("X-Base-Pay-Format", "2")
 		r.Header.Set("Origin", f.server.URL)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("X-CSRF-Token", b.csrf)

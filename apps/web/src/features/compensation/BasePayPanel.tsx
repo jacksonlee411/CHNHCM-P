@@ -24,8 +24,7 @@ import {
 } from '@chnhcm/ui';
 import type { Models } from '@chnhcm/api-client';
 import { useRead } from '../../shared/useRead';
-import { awardLabels, awardOriginal, payDetail, type Award } from './basePay';
-import { money } from './rates';
+import { awardLabels, awardOriginal, payDetail, payMoney, type Award } from './basePay';
 import { PayBasisFacts } from './BasePayFacts';
 import { BasePayEditor } from './BasePayEditor';
 
@@ -160,7 +159,7 @@ export function BasePayPanel({
           <>
             <ObjectDetailSection title={awardLabels[record.action] + '原件'}>
               <ObjectDetailField label="生效日期">{record.effectiveDate}</ObjectDetailField>
-              <ObjectDetailField label="个人基本工资">{money(record.amount)} 元/月</ObjectDetailField>
+              <ObjectDetailField label="个人基本工资">{payMoney(record)}</ObjectDetailField>
               {record.reason && <ObjectDetailField label="业务原因">{record.reason}</ObjectDetailField>}
               {record.note && <ObjectDetailField label="本次缘由">{record.note}</ObjectDetailField>}
               <ObjectDetailField label="记录时刻">
@@ -220,7 +219,7 @@ export function BasePayPanel({
         </form>
         {data.current ? (
           <>
-            <ObjectDetailField label="基本月薪">{money(data.current.amount)} 元/月</ObjectDetailField>
+            <ObjectDetailField label="个人基本工资">{payMoney(data.current)}</ObjectDetailField>
             <ObjectDetailField label="生效日期">{data.current.effectiveDate}</ObjectDetailField>
           </>
         ) : (
@@ -247,7 +246,7 @@ export function BasePayPanel({
             <Table size="small" aria-label="按日核定记录">
               <TableHead>
                 <TableRow>
-                  {['生效日期', '办理', '基本月薪（元）', '操作'].map((h) => (
+                  {['生效日期', '办理', '个人基本工资', '操作'].map((h) => (
                     <TableCell key={h}>{h}</TableCell>
                   ))}
                 </TableRow>
@@ -257,7 +256,7 @@ export function BasePayPanel({
                   <TableRow key={r.revision}>
                     <TableCell>{r.effectiveDate}</TableCell>
                     <TableCell>{awardLabels[r.action]}</TableCell>
-                    <TableCell>{money(r.amount)}</TableCell>
+                    <TableCell>{payMoney(r)}</TableCell>
                     <TableCell>
                       <Button
                         id={'award-' + r.revision}

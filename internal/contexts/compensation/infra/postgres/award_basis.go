@@ -25,8 +25,8 @@ type awardAdoption struct {
 	Sources   map[string]c.Reference `json:"sources"`
 }
 type awardVisibility struct {
-	plans, rates []string
-	grade        bool
+	plans, rates         []string
+	grade, rateReference bool
 }
 
 func (u *unit) awardVisibility(ctx context.Context, history bool) (v awardVisibility, err error) {
@@ -50,6 +50,11 @@ func (u *unit) awardVisibility(ctx context.Context, history bool) (v awardVisibi
 	if v.rates, err = fields("graderate"); err != nil {
 		return
 	}
+	reference, e := u.decision(ctx, "graderate.reference", nil)
+	if e != nil {
+		return v, e
+	}
+	v.rateReference = reference.Allowed && has(reference.ReadFields, "gradeId")
 	grade, e := u.decision(ctx, "grade.read", nil)
 	v.grade = grade.Allowed && has(grade.ReadFields, "name")
 	if e == nil && history && v.grade {
@@ -61,10 +66,17 @@ func (u *unit) awardVisibility(ctx context.Context, history bool) (v awardVisibi
 	}
 	return v, e
 }
-func (v awardVisibility) canChoose() bool {
-	return has(v.plans, "components") && has(v.plans, "rates") && has(v.plans, "scope") && v.grade && has(v.rates, "minimum") && has(v.rates, "maximum")
+func (v awardVisibility) canChoose(frequency string) bool {
+	return has(v.plans, "components") && has(v.plans, "rates") && has(v.plans, "scope") && v.grade &&
+		((frequency == "MONTH" && has(v.rates, "minimum") && has(v.rates, "maximum")) || (frequency == "YEAR" && has(v.rates, "amount")))
 }
-func (v awardVisibility) project(b c.PayBasis) *c.PayBasis {
+func (a awardAdoption) measure() c.PayMeasure {
+	return c.PayMeasure{Currency: a.Currency, Frequency: a.Frequency, Unit: a.Unit}
+}
+
+func (v awardVisibility) project(adoption *awardAdoption) *c.PayBasis {
+	b := adoption.Basis
+	b.PayMeasure = adoption.measure()
 	if len(v.plans) == 0 && len(v.rates) == 0 {
 		return nil
 	}
@@ -88,6 +100,12 @@ func (v awardVisibility) project(b c.PayBasis) *c.PayBasis {
 	}
 	if !has(v.plans, "rates") || len(v.rates) == 0 {
 		b.RateID, b.RateRecord, b.RateRevision, b.RateSource, b.Minimum, b.Guidance, b.Maximum = "", "", "", "", "", "", ""
+	}
+	if !has(v.rates, "amount") || !has(v.plans, "rates") {
+		b.Fixed = ""
+	}
+	if b.Fixed == "" || !v.rateReference || !has(v.plans, "components") || !has(v.plans, "amount") || !has(v.plans, "percentage") {
+		b.Targets = nil
 	}
 	if !has(v.rates, "minimum") {
 		b.Minimum = ""
@@ -118,7 +136,7 @@ func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment
 		return nil, nil
 	}
 	pr := plan.Records[pi]
-	basic, rateID, ok := d.MonthlyBasic(pr.Data.Components, term.Grade)
+	basic, rateID, ok := d.AwardBasic(pr.Data.Components, term.Grade)
 	if !ok {
 		return nil, nil
 	}
@@ -142,12 +160,12 @@ func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment
 		return nil, e
 	}
 	ri := rate.Records.At(day)
-	if ri < 0 || !rate.Records[ri].Active || rate.Key.GradeID != term.Grade || rate.Key.Currency != "CNY" || rate.Key.Frequency != "MONTH" || rate.Key.Unit != "PER_MONTH" || rate.Places != 2 {
+	if ri < 0 || !rate.Records[ri].Active || rate.Key.GradeID != term.Grade || rate.Key.Currency != "CNY" || rate.Key.Frequency != basic.Frequency || rate.Key.Unit != basic.Unit || rate.Places != 2 {
 		return nil, nil
 	}
 	rr := rate.Records[ri]
 	band := rr.Data.Amounts
-	if band.Form != "RANGE" {
+	if (basic.Frequency == "MONTH" && band.Form != "RANGE") || (basic.Frequency == "YEAR" && band.Form != "FIXED") {
 		return nil, nil
 	}
 	adoption := awardAdoption{Day: day, Term: term, Currency: rate.Key.Currency, Frequency: rate.Key.Frequency, Unit: rate.Key.Unit, Precision: 2, Sources: map[string]c.Reference{}}
@@ -187,7 +205,7 @@ func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment
 	b := &adoption.Basis
 	b.PlanID, b.PlanCode, b.PlanName, b.PlanRecord, b.PlanRevision, b.ScopeVersion = id, plan.Code, pr.Data.Name, pr.ID, pr.Revision, policy.Version
 	b.ComponentID, b.ComponentName, b.RateID, b.RateRecord, b.RateRevision = basic.ID, basic.Name, rateID, rr.ID, rr.Revision
-	b.Minimum, b.Guidance, b.Maximum = band.Minimum, band.Guidance, band.Maximum
+	b.Minimum, b.Guidance, b.Maximum, b.Fixed = band.Minimum, band.Guidance, band.Maximum, band.Amount
 	e = u.tx.QueryRow(ctx, `SELECT p.id::text,r.id::text FROM compensation.plan_version p,compensation.grade_rate_version r
  WHERE p.instance_id=$1 AND p.plan_id=$2 AND p.record_id=$3 AND p.revision=$4 AND p.action<>'DELETE'
  AND r.instance_id=$1 AND r.rate_id=$5 AND r.record_id=$6 AND r.revision=$7 AND r.action<>'DELETE'`, s.Instance, id, pr.ID, pr.Revision, rateID, rr.ID, rr.Revision).Scan(&b.PlanSource, &b.RateSource)
@@ -195,6 +213,14 @@ func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment
 		return nil, e
 	}
 	for _, row := range pr.Data.Components {
+		if (row.Nature == "BONUS" || row.Nature == "PERFORMANCE") && row.Method == "PERCENT" && row.Currency == basic.Currency && row.Frequency == "YEAR" && basic.Frequency == "YEAR" {
+			amount, ok := d.TargetQuote(pr.Data.Components, row.ID, term.Grade, func(link d.RateLink) (string, bool) {
+				return band.Amount, link.RateID == rateID
+			})
+			if ok {
+				b.Targets = append(b.Targets, c.PayTarget{Name: row.Name, Percentage: row.Percent, Amount: amount})
+			}
+		}
 		if row.Nature == "ALLOWANCE" && row.Method == "FIXED" && row.Currency == "CNY" && row.Frequency == "MONTH" {
 			b.Allowances = append(b.Allowances, c.PayAllowance{Name: row.Name, Amount: row.Amount})
 		}
@@ -221,7 +247,7 @@ func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment
 
 func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignment, day string, rights access.BasePayRights, v awardVisibility) ([]c.PayBasis, error) {
 	out := []c.PayBasis{}
-	if !term.Active || term.Grade == "" || !v.canChoose() || !rights.UseAll && len(rights.Plans) == 0 {
+	if !term.Active || term.Grade == "" || (!v.canChoose("MONTH") && !v.canChoose("YEAR")) || (!rights.UseAll && len(rights.Plans) == 0) {
 		return out, nil
 	}
 	rows, e := u.tx.Query(ctx, `SELECT p.plan_id::text FROM compensation.plan_period p JOIN compensation.plan h ON (h.instance_id,h.id)=(p.instance_id,p.plan_id) WHERE p.instance_id=$1 AND h.enterprise_id=$2 AND p.active AND p.valid_period @> $3::date ORDER BY h.code,h.id`, s.Instance, u.enterprise.ID, day)
@@ -248,8 +274,8 @@ func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignm
 		if e != nil {
 			return nil, e
 		}
-		if adopt != nil {
-			b := v.project(adopt.Basis)
+		if adopt != nil && v.canChoose(adopt.Frequency) {
+			b := v.project(adopt)
 			b.Token = adopt.Basis.Token
 			out = append(out, *b)
 		}
