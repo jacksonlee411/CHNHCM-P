@@ -22,7 +22,9 @@
 
 ## 待启动计划
 
-当前登记为零。
+| 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
+| --- | --- | --- | --- |
+| [217 员工基本年薪核定实施建议](../../plans/217-assignment-pay-next-stage.md) | in_review | not_started | 原位 |
 
 <a id="catalog-review"></a>
 
@@ -36,6 +38,7 @@
 | [028 X03 客户管理员首批账号与授权合同](../../specs/x03/028-local-account-and-authorization.md) | in_review | — | 原位 | — |
 | [132 交互查询与必要校验边界纠正决定](../../adr/132-query-and-validation-boundary.md) | in_review | — | 原位 | [§7.2 部门选择与固定身份草稿 → 120 §4.6](../../specs/m02/120-dated-maintenance-technical-contract.md#46-r133-m1部门选择游标与锚点协议) · [§7.3 单请求游标与读取一致性 → 120 §11](../../specs/m02/120-dated-maintenance-technical-contract.md#11-r133主线读取协议的实施输入) · [§10 BU 完整预览的削减期间检查 → 120 §12](../../specs/m02/120-dated-maintenance-technical-contract.md#12-r129共用边界与日志按页装配) · [§15 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) · [§16 部门大范围写入的阶段目标 → 120](../../specs/m02/120-dated-maintenance-technical-contract.md#department-broad-write-stage-target) |
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
+| [217 员工基本年薪核定实施建议](../../plans/217-assignment-pay-next-stage.md) | in_review | not_started | 原位 | — |
 
 <a id="catalog-closed"></a>
 
@@ -124,7 +127,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（86）](#evidence-acceptance) · [问题复验（62）](#evidence-retest) · [方案评审（109）](#evidence-review) · [实施评审与问题排查（4）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（86）](#evidence-acceptance) · [问题复验（63）](#evidence-retest) · [方案评审（110）](#evidence-review) · [实施评审与问题排查（5）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -227,6 +230,7 @@
 | --- | --- | --- | --- | --- |
 | 316、120、128、026、202、505、317、313、401、403、506、507 | [CHNHCM-316 日期、修订与原采用复评](../../verification/316-dates-and-original-adoption.md) | 2026-11-29 定稿 | 四项采纳及履职补录整改已实测并更新固定 4386。办理所需的岗位和实际日期可独立登记，辅助资料按需引用，满编差额和原修订可查。一次性要求按事项发生日、持续条件按适用期间的通用标准已采纳。 | 本仓报告，部分原件需权限 |
 | 308、310 | [CHNHCM-308 重选职务菜单后的搜索草稿复验](../../verification/308-staffing-menu-search-draft.md) | 2026-11-29 定稿 | 首次 CI 丢失职务搜索编码。复现并修复同址菜单重入时的草稿覆盖，降速重现流程连续 12 轮通过，7 项浏览器专项通过。 | 本仓报告及公开 CI |
+| 217、215、216、211、025 | [CHNHCM-217 员工基本年薪核定方案修订核对](../../verification/217-assignment-pay-design-revision.md) | 2026-11-29 定稿 | 首轮五项意见已进入办理规则及验收样本。已独立复算月薪、两种目标参考额与时间轴边界。修订稿待复审，产品实施尚未启动。 | 本仓报告 |
 | 128、316 | [CHNHCM-128 审计与地址修订的旧库升级复验](../../verification/128-audit-address-upgrade.md) | 2026-11-29 定稿 | 先装审计的库只补 00065，连续 00065 库追加 00066。六项升级准入和五项 DB/API 回归通过，原账本、审计及地址修订保留。 | 本仓报告 |
 | 027、028、029、012、137 | [CHNHCM-027 开户回执、账号返回和业务单元更正的 PR 复验](../../verification/027-pr-account-return-and-lifecycle.md) | 2026-11-29 定稿 | 开户回执绑定原身份，账号返回原查询，更正前核对所选记录。三个正式用例共六次通过。 | 本仓报告，部分原件需权限 |
 | 027、028、029、142、214、215 | [CHNHCM-027 安全管理与任期基本月薪合流复验](../../verification/027-main-00063-00064.md) | 2026-11-29 定稿 | 00063 与 00064 在两种 4627 旧版合流，原 18 份安全管理回执保留。 | 本仓报告，部分原件需权限 |
@@ -294,6 +298,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 217、215、216、211、025 | [CHNHCM-217 员工基本年薪核定方案评审](../../verification/217-assignment-pay-design-review.md) | 2026-11-29 定稿 | 方案退回修改。两项高优先级问题为年转月取值、旧页面可能将年额显示为月额。另需补齐追溯更正、跨单位撤去和目标奖金的按日验收。产品实施待启动。 [后续记录](../../verification/217-assignment-pay-design-revision.md) | 本仓报告 |
 | 213、009、015、401、501、502、313 | [CHNHCM-213 业务规则、术语与办理入口复审](../../verification/213-business-rules-and-terminology-review.md) | 2026-11-29 定稿 | 文档复审通过。对象合同及正常菜单可定位，4 项数据库与 HTTP 回归、9 项浏览器业务用例通过，覆盖未来生效、撤销、后继和原件查回。 | 本仓报告 |
 | 214、215、216、211、213、506 | [CHNHCM-214 员工首次定薪与按日调薪方案评审](../../verification/214-assignment-base-pay-design-review.md) | 2026-11-28 定稿 | 二期方案评审通过。补齐更早决定及同日冲突处置，收敛候选重核范围。按 4380 留数复算薪带与七个日期预期，产品实施待启动。 | 本仓报告 |
 | 316 | [CHNHCM-316 业务对象与配置数据建模规范评审记录](../../verification/316-object-and-configuration-review.md) | 2026-11-27 定稿 | 三轮评审通过，完成对象与配置选型、按日选用、并发维护及原采用的场景走查。 | 本仓报告 |
@@ -410,6 +415,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 217、210、214、216、028 | [CHNHCM-217 任期工资授权与管理年薪现状核查](../../verification/217-assignment-pay-baseline.md) | 2026-11-29 定稿 | 五项既有 DB/API 及三项浏览器业务回归通过。同一 P5 任期可选月薪带而不能选年定额。后续分工为 wt-dev-c 推进 M09 年薪核定，wt-dev-a 负责 X03 授权管理。 [后续记录](../../verification/217-assignment-pay-design-review.md) | 本仓报告 |
 | 012、121、402、500、501、502、505、506、507、509 | [CHNHCM-500 人员页面布局与交互问题登记](../../verification/500-personnel-page-review.md) | 2026-11-26 定稿 | 首轮实页评审发现 500-UI-01 至 11 共 11 项问题，保留截图与关闭条件，后续逐项复验见 510。 [后续记录](../../verification/510-personnel-page-remediation-implementation.md) | 本仓报告 |
 | 012、121、123、124、313、402、500、501、502、506、507、509 | [CHNHCM-500 人员入口、职务信息与日期交互补充评审](../../verification/500-personnel-entry-and-date-review.md) | 2026-11-26 定稿 | 第二轮实页评审发现 500-UI-12 至 20 共 9 项问题，限已有样本的浏览与取消，后续逐项复验见 510。 [后续记录](../../verification/510-personnel-page-remediation-implementation.md) | 本仓报告 |
 | 012、026、106、121、313、401、403、500、506、507、508 | [CHNHCM-500 T04 在职变动、结束与再聘实施复评](../../verification/500-t04-implementation-rereview.md) | 2026-11-25 定稿 | 在职变动、结束与再聘的复评复现跨任职、并发和导航等问题，末轮去重新发现为零。原生 400% 未执行，修复另查 509。 [后续记录](../../verification/509-t04-remediation-implementation.md) | 本仓报告 |

@@ -35,6 +35,8 @@
 
 [待审文稿](governance/catalog/README.md#catalog-review)按文稿状态检索，计划是否已关闭另见执行状态。
 
+薪酬下一阶段拟在首次定薪和调薪中支持职级基本年薪。修订稿已送复审，列明个人约定月薪、旧页面升级、原日更正、撤去后恢复的工资，以及调标前后的两种奖金参考额。[实施建议与验收样本](plans/217-assignment-pay-next-stage.md) · [修订核对](verification/217-assignment-pay-design-revision.md) · [首轮评审](verification/217-assignment-pay-design-review.md) · [主线现状核查](verification/217-assignment-pay-baseline.md)
+
 薪酬管理员从「设置 → 薪酬配置」维护薪酬计划和职级标准。管理员与查询者可查看当日有效的企业通用月薪计划，再按日期核对专业月薪、运营月薪和管理年薪。[业务方案](specs/m09/211-compensation-configuration.md) · [后台页面](specs/m09/212-compensation-configuration-pages.md) · [实施路线图](archive/plans/210-compensation-configuration-roadmap.md) · [八组联合验收](verification/210-compensation-i3.md) · [固定环境当日样例](verification/210-compensation-list-retest.md)
 
 ## 历次设计与实施记录

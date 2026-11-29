@@ -3079,6 +3079,24 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-217",
+      "title": "员工基本年薪核定实施建议",
+      "path": "docs/plans/217-assignment-pay-next-stage.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "薪酬业务、Compensation 及员工薪酬页面维护者",
+      "owner": null,
+      "status": "in_review",
+      "type": "plan",
+      "modules": ["M09"],
+      "scope": "按实际任期办理首次定薪、调薪和原笔处置，明确年定额与个人约定月薪的取值、按日制度和原采用、接口升级及混合单位历史的验收条件。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": "not_started",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-300",
       "title": "部门列表左侧部门树实施计划",
       "path": "docs/archive/plans/300-department-tree-implementation.md",
@@ -4258,6 +4276,112 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/217-assignment-pay-design-revision.md",
+        "related_documents": ["CHNHCM-217", "CHNHCM-215", "CHNHCM-216", "CHNHCM-211", "CHNHCM-025"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-29",
+        "base_commit": "35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43",
+        "working_tree": "dirty",
+        "change_description": "保全首轮受评原稿，修订 217 的办理规则、接口升级方案和案例，同步方案登记及导航。",
+        "environment": "wt-dev-c 工作树，现行 Go、OpenAPI、生成客户端及员工薪酬页面，4380 既有合成快照。",
+        "scope": "逐项核对首轮五条意见与新版条款，对照原件并独立复算案例金额和日期。",
+        "purpose": "retest",
+        "conclusion": "首轮五项意见已进入办理规则及验收样本。已独立复算月薪、两种目标参考额与时间轴边界。修订稿待复审，产品实施尚未启动。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "对照首轮五项意见及受评原稿，核对定薪和调薪、个人约定金额、原笔处置、奖金和接口升级的预期。",
+            "result": "passed",
+            "evidence": "docs/verification/217-assignment-pay-design-revision.md"
+          },
+          {
+            "check": "独立复算 4380 合成快照与新增案例，核对撤去和后继的日期边界、现行路由和旧版单位，确认受评原稿摘要。",
+            "result": "passed",
+            "evidence": "docs/verification/217-assignment-pay-design-revision.md"
+          }
+        ],
+        "limitations": ["本次核对方案文字、案例及现行合同。新增年薪的实库、浏览器、升级演练及客户验收待实施。"]
+      },
+      {
+        "path": "docs/verification/217-assignment-pay-design-review.md",
+        "related_documents": ["CHNHCM-217", "CHNHCM-215", "CHNHCM-216", "CHNHCM-211", "CHNHCM-025"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-29",
+        "base_commit": "35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43",
+        "working_tree": "dirty",
+        "change_description": "受评对象为未提交的 217 计划草稿，正文摘要见报告。基线外另有前次现状评估及其登记、导航。",
+        "environment": "wt-dev-c 工作树，现行 Go 和 OpenAPI、员工薪酬页面源码，4380 既有合成数据快照。",
+        "scope": "沿薪酬经办人和查询者的正常入口核对按日年薪、月年转换、修订、撤去、原号查回和制度参考额。",
+        "purpose": "review",
+        "follow_up": "docs/verification/217-assignment-pay-design-revision.md",
+        "conclusion": "方案退回修改。两项高优先级问题为年转月取值、旧页面可能将年额显示为月额。另需补齐追溯更正、跨单位撤去和目标奖金的按日验收。产品实施待启动。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "核对年度与月度两种取值及旧页面读取新年薪的交付条件。",
+            "result": "failed",
+            "evidence": "docs/verification/217-assignment-pay-design-review.md"
+          },
+          {
+            "check": "核对同计划追溯更正、撤去年薪恢复月薪、当期及原件的目标参考额。",
+            "result": "failed",
+            "evidence": "docs/verification/217-assignment-pay-design-review.md"
+          },
+          {
+            "check": "用既有快照复算独立样本，核对当前 OpenAPI 字段并执行现行 API 与薪酬领域 Go 单测。",
+            "result": "passed",
+            "evidence": "docs/verification/217-assignment-pay-design-review.md"
+          }
+        ],
+        "limitations": ["书面评审。年薪新功能的实库、浏览器及客户验收尚待实施后执行。"]
+      },
+      {
+        "path": "docs/verification/217-assignment-pay-baseline.md",
+        "related_documents": ["CHNHCM-217", "CHNHCM-210", "CHNHCM-214", "CHNHCM-216", "CHNHCM-028"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-29",
+        "base_commit": "35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43",
+        "working_tree": "dirty",
+        "change_description": "在同步后的产品基线上核对授权目录、个人核定及配置留数。基线外为 217 计划、评估登记和一次性年薪候选核对用例。",
+        "environment": "wt-dev-c，Go 1.26.8，隔离 PostgreSQL 18.6，临时浏览器固定构建。",
+        "scope": "确定新增任期如何取得个人工资权、现有月薪办理及管理年定额的实际可用范围，为下一阶段排期提供依据。",
+        "purpose": "assessment",
+        "follow_up": "docs/verification/217-assignment-pay-design-review.md",
+        "conclusion": "五项既有 DB/API 及三项浏览器业务回归通过。同一 P5 任期可选月薪带而不能选年定额。后续分工为 wt-dev-c 推进 M09 年薪核定，wt-dev-a 负责 X03 授权管理。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "核对可授动作、任期工资权限读取及样本授权来源。",
+            "result": "passed",
+            "evidence": "docs/verification/217-assignment-pay-baseline.md"
+          },
+          {
+            "check": "两套历史留数摘要、年目标奖金复算及 OpenAPI 提交号和 Go 金额规则。",
+            "result": "passed",
+            "evidence": "docs/verification/217-assignment-pay-baseline.md"
+          },
+          {
+            "check": "五项既有实库回归通过，覆盖历史工资按今日授权、委派上限、月薪核定与恢复、固定额及共享薪标原采用。",
+            "result": "passed",
+            "evidence": "docs/verification/217-assignment-pay-baseline.md"
+          },
+          {
+            "check": "实库对照同一 P5、日期与权限。只有年定额时个人候选为零，加入月薪带后只出现一份月薪候选。",
+            "result": "passed",
+            "evidence": "docs/verification/217-assignment-pay-baseline.md"
+          },
+          {
+            "check": "固定构建 8 项通过，包括 5 项前置、现行安全管理菜单办理、1440×900 及原生 200% 的月薪断线查回与原件返回。临时资源已回收。",
+            "result": "passed",
+            "evidence": "docs/verification/217-assignment-pay-baseline.md"
+          }
+        ],
+        "limitations": ["使用合成制度。客户制度签收、全仓集成及新增功能的产品验收另行记录。"]
+      },
       {
         "path": "docs/verification/004-domain-contracts-and-replay.md",
         "related_documents": ["CHNHCM-002", "CHNHCM-004", "CHNHCM-025", "CHNHCM-214", "CHNHCM-216", "CHNHCM-505"],
