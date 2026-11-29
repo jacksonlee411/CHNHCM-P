@@ -485,9 +485,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,64)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,65)::bigint)
           OR ($1 AND (
-            (cardinality(versions) BETWEEN 2 AND 63 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            (cardinality(versions) BETWEEN 2 AND 64 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
             -- The security installation reached 64 before the salary release at 63.
             OR (versions=ARRAY(SELECT generate_series(1,62)::bigint) || ARRAY[64::bigint]
                 AND NOT EXISTS (SELECT FROM unnest(`+basePayRelations+`) rel WHERE to_regclass(rel) IS NOT NULL))
@@ -600,6 +600,10 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
            AND to_regclass('personnel.contact_channel_primary') IS NOT NULL AND to_regclass('access.person_profile_fixture') IS NOT NULL
            AND EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.person_grant') AND attname='item_id' AND NOT attisdropped)
            AND EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('personnel.identity_payload') AND attname='basic' AND NOT attisdropped)))
+       AND (NOT EXISTS(SELECT FROM public.goose_db_version WHERE version_id=65 AND is_applied) OR (
+           EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('personnel.address_type_revision') AND attname='previous_revision' AND atttypid='uuid'::regtype AND NOT attisdropped)
+           AND (SELECT count(*)=3 FROM pg_constraint WHERE conrelid=to_regclass('personnel.address_type_revision') AND convalidated
+             AND conname IN ('address_type_previous_revision','address_type_distinct_previous','address_type_single_successor'))))
        AND (NOT EXISTS(SELECT FROM public.goose_db_version WHERE version_id=63 AND is_applied) OR `+basePayLayout+`)
        AND (NOT EXISTS(SELECT FROM public.goose_db_version WHERE version_id=62 AND is_applied) OR (
            EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('personnel.address_type') AND attname='valid_during' AND atttypid='daterange'::regtype AND attgenerated='s' AND NOT attisdropped)

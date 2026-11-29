@@ -8262,8 +8262,21 @@ export interface components {
             confirmedFrom?: string;
             undatedStop?: boolean;
             dated: boolean;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description 本次更正直接承接的确切修订
+             */
             previousRevision?: string;
+            /**
+             * Format: uuid
+             * @description 旧原件按记录时刻浏览的前一份，修订先后未留存
+             */
+            archiveBefore?: string;
+            /**
+             * Format: uuid
+             * @description 旧原件按记录时刻浏览的后一份，修订先后未留存
+             */
+            archiveAfter?: string;
             /** Format: uuid */
             actorId?: string;
             /** Format: date-time */

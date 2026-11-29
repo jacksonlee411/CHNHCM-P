@@ -34,13 +34,13 @@ async function sample(page: Page) {
   return { name, path };
 }
 
-for (const mode of ['1440×900', '原生200%']) {
+for (const mode of ['1440×900', '1440×540', '原生200%']) {
   test('317 地址类型配置与个人资料整页保存 ' + mode, async ({ page: standard }) => {
     test.setTimeout(180000);
     const zoom = mode === '原生200%' ? await nativeZoomBrowser() : undefined;
     const page = zoom?.page || standard;
     try {
-      if (!zoom) await page.setViewportSize({ width: 1440, height: 900 });
+      if (!zoom) await page.setViewportSize({ width: 1440, height: mode === '1440×540' ? 540 : 900 });
       const { path, name } = await sample(page);
       if (zoom) await zoom.setZoom(2);
       await reference308(page, 'admin');
@@ -166,6 +166,11 @@ for (const mode of ['1440×900', '原生200%']) {
       await page.getByRole('tab', { name: '变更日志' }).click();
       await button('上一条修订').click();
       await expect(detailPage).toContainText('2001-01-01');
+      const rawTime = detailPage.locator('time');
+      const originalTime = await rawTime.getAttribute('datetime');
+      expect(originalTime).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      await detailPage.getByText('原始记录时刻', { exact: true }).click();
+      await expect(detailPage.locator('details[open]')).toContainText(originalTime!);
       await button('返回当前修订').click();
       await expect(detailPage).toContainText('未安排');
       expect(

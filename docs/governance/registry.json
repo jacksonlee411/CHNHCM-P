@@ -27460,6 +27460,11 @@
         "related_documents": [
           "CHNHCM-316",
           "CHNHCM-120",
+          "CHNHCM-128",
+          "CHNHCM-026",
+          "CHNHCM-202",
+          "CHNHCM-505",
+          "CHNHCM-317",
           "CHNHCM-313",
           "CHNHCM-401",
           "CHNHCM-403",
@@ -27471,10 +27476,35 @@
         "date": "2026-11-29",
         "base_commit": "e0814f764c75358245bab00b79f464b90394a8b0",
         "working_tree": "dirty",
-        "change_description": "将按发生日或持续期间选用规则纳入共享标准，修正原任职履职补录，登记两条保存路径都强制出勤原件的设计反例。",
+        "change_description": "统一本人原回执、修订顺序、逐行原采用及历史时区显示，明确事件日与持续期间的规则采用。修正实际履职登记，把两条保存路径都强制出勤原件纳入设计反例。",
         "environment": "wt-dev-f，Go 1.26、PostgreSQL 18.6、Chromium。",
-        "scope": "真实 PostgreSQL 和 HTTP 的同笔跨期入职、材料及编制采用，原任职补录、更正及原值查回。正常菜单及固定验收样例。",
+        "scope": "四项已采纳修订的真实数据库、HTTP、正常菜单及存量升级验证。HR 已采纳每项规则分别取发生日或持续期间，复验同一笔跨期入职。复验现有任职的无资料补录、引用派岗或出勤资料、满编差额、更正与原值查回。",
         "results": [
+          {
+            "check": "回拨时钟后，原实现把首次修订指向后来更名的原件",
+            "result": "failed",
+            "evidence": "docs/verification/316-dates-and-original-adoption.md"
+          },
+          {
+            "check": "同秒更正、回拨、逐行原采用、旧原件可达及精度",
+            "result": "passed",
+            "evidence": "docs/verification/316-dates-and-original-adoption.md"
+          },
+          {
+            "check": "16 项真实 DB/API，包括旧库多条升级路径、本人回执、按到岗日及跨任期规则",
+            "result": "passed",
+            "evidence": "docs/verification/316-dates-and-original-adoption.md"
+          },
+          {
+            "check": "13 项 Chromium 用例，另由正常菜单双向查看顺序未知的两份早期原件",
+            "result": "passed",
+            "evidence": "docs/verification/316-dates-and-original-adoption.md"
+          },
+          {
+            "check": "固定环境 57 至 65 备份还原试升、原 9 张业务表摘要、运行构建及两行合成地址核对",
+            "result": "passed",
+            "evidence": "docs/verification/316-dates-and-original-adoption.md"
+          },
           {
             "check": "修正前，有权 HR 已提供派岗决定和实际日期，表单和直接接口仍要求出勤原件。",
             "result": "failed",
@@ -27497,10 +27527,11 @@
           }
         ],
         "limitations": [
+          "旧地址类型原件未记录前版时只能按留存事实浏览。",
           "跨期入职的两份材料规则为独立测试库中的合成客户配置。"
         ],
         "purpose": "retest",
-        "conclusion": "规则日期口径已采纳。已发生的履职可由有权人事按实际岗位和期间登记，资料按需引用。跨期拟安排按各段名额处理，原采用可查。",
+        "conclusion": "四项采纳及履职补录整改已实测并更新固定 4386。办理所需的岗位和实际日期可独立登记，辅助资料按需引用，满编差额和原修订可查。一次性要求按事项发生日、持续条件按适用期间的通用标准已采纳。",
         "evidence_access": "mixed"
       },
       {

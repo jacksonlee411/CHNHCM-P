@@ -1326,19 +1326,20 @@ type PersonnelAddressTypeNotApplied struct {
 }
 
 type PersonnelAddressTypeRevision struct {
-	InstanceID   string
-	ItemID       string
-	Revision     string
-	Name         string
-	SortOrder    int32
-	Selectable   bool
-	ActorID      *string
-	RecordedAt   pgtype.Timestamptz
-	SubmissionID *string
-	Digest       *string
-	Dated        bool
-	StopDay      pgtype.Date
-	UndatedStop  bool
+	InstanceID       string
+	ItemID           string
+	Revision         string
+	Name             string
+	SortOrder        int32
+	Selectable       bool
+	ActorID          *string
+	RecordedAt       pgtype.Timestamptz
+	SubmissionID     *string
+	Digest           *string
+	Dated            bool
+	StopDay          pgtype.Date
+	UndatedStop      bool
+	PreviousRevision *string
 }
 
 type PersonnelBankAccount struct {
