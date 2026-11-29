@@ -14237,7 +14237,7 @@ paths:
         name: Idempotency-Key
         required: true
         schema:
-          type: string
+          $ref: '#/components/schemas/AwardSubmissionId'
       - in: header
         name: X-Award-Confirmation
         schema: {type: string, format: uuid}
@@ -14301,8 +14301,7 @@ paths:
         name: submissionId
         required: true
         schema:
-          type: string
-          format: uuid
+          $ref: '#/components/schemas/AwardSubmissionId'
       responses:
         '200':
           description: Authorized base pay result
@@ -14321,7 +14320,7 @@ paths:
       operationId: resolveAwardReceipt
       security: [{session: []}]
       parameters:
-        - {in: path, name: submissionId, required: true, schema: {type: string, format: uuid}}
+        - {in: path, name: submissionId, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
         - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
       requestBody:
         required: true
@@ -14521,12 +14520,18 @@ components:
       - action
       - effectiveDate
       - expectedVersion
+    AwardSubmissionId:
+      type: string
+      format: uuid
+      description: Lowercase hyphenated submission UUID, version 1 through 5 with variant digit 8, 9, a or b. Reuse it to retrieve the original receipt.
+      maxLength: 36
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
     AwardReceipt:
       type: object
       additionalProperties: false
       properties:
         submissionId:
-          type: string
+          $ref: '#/components/schemas/AwardSubmissionId'
         award:
           $ref: '#/components/schemas/PayAward'
       required:
@@ -14543,7 +14548,7 @@ components:
       additionalProperties: false
       required: [submissionId, outcome]
       properties:
-        submissionId: {type: string, format: uuid}
+        submissionId: {$ref: '#/components/schemas/AwardSubmissionId'}
         outcome: {type: string, enum: [accepted, not_applied]}
         award: {$ref: '#/components/schemas/PayAward'}
         confirmation: {type: string, format: uuid}

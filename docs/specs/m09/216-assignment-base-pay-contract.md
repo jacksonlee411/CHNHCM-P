@@ -34,7 +34,7 @@
 <a id="pay-commit"></a>
 ## 4 读写、并发及结果恢复
 
-以下公开入口及客户端类型由同一份 OpenAPI 描述。路径以 `/api/v1/compensation` 为前缀，使用当前会话，写入沿用 CSRF 防护和 `Idempotency-Key`。
+以下公开入口及客户端类型由同一份 OpenAPI 描述。路径以 `/api/v1/compensation` 为前缀，使用当前会话和写请求 CSRF 防护。个人核定写入的 `Idempotency-Key`、回执路径及结果里的 `submissionId` 使用同一个提交号。客户端可生成 UUID v4，服务端接受 36 字符、小写、带连字符的 UUID，版本位为 1 至 5，变体位为 8、9、a 或 b。提交号格式无效时，写入返回 422，错误字段为 `submissionId`。[公开合同](../../../api/openapi.yaml)
 
 | 操作 | 请求、响应及失败合同 |
 | --- | --- |

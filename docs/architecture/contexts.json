@@ -299,6 +299,16 @@
           "entry_source": "apps/web/src/features/compensation/plans.ts",
           "source": "internal/contexts/compensation/infra/postgres/plan_write.go",
           "evidence": "docs/verification/210-compensation-i2.md"
+        },
+        {
+          "module": "M09",
+          "capability": "任期个人基本月薪核定",
+          "state": "verified_slice",
+          "scope": "从「人员 → 人员名录」选定 M04 实际任期，在薪酬页签首次定薪、调薪、更正或撤去。M09 保存个人核定（CompensationAward）、原采用、修订、回执及 Outbox。214 已验实库、授权、原号查回和三个浏览器场景，全仓集成当批超时，用户人工签收另记。",
+          "entry": "/api/v1/compensation/assignments/{assignmentId}/base-pay",
+          "entry_source": "apps/web/src/features/compensation/basePay.ts",
+          "source": "internal/contexts/compensation/infra/postgres/award_write.go",
+          "evidence": "docs/verification/214-assignment-base-pay-implementation.md"
         }
       ]
     },

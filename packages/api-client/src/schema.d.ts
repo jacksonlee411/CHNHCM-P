@@ -6386,8 +6386,13 @@ export interface components {
             reason?: string;
             note?: string;
         };
+        /**
+         * Format: uuid
+         * @description Lowercase hyphenated submission UUID, version 1 through 5 with variant digit 8, 9, a or b. Reuse it to retrieve the original receipt.
+         */
+        AwardSubmissionId: string;
         AwardReceipt: {
-            submissionId: string;
+            submissionId: components["schemas"]["AwardSubmissionId"];
             award: components["schemas"]["PayAward"];
         };
         AwardRecoveryInput: {
@@ -6396,8 +6401,7 @@ export interface components {
             command?: components["schemas"]["ConfirmAward"];
         };
         AwardResolution: {
-            /** Format: uuid */
-            submissionId: string;
+            submissionId: components["schemas"]["AwardSubmissionId"];
             /** @enum {string} */
             outcome: "accepted" | "not_applied";
             award?: components["schemas"]["PayAward"];
@@ -28868,7 +28872,7 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
-                "Idempotency-Key": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
                 "X-Award-Confirmation"?: string;
             };
             path: {
@@ -28939,7 +28943,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                submissionId: string;
+                submissionId: components["schemas"]["AwardSubmissionId"];
             };
             cookie?: never;
         };
@@ -28972,7 +28976,7 @@ export interface operations {
                 "X-CSRF-Token": string;
             };
             path: {
-                submissionId: string;
+                submissionId: components["schemas"]["AwardSubmissionId"];
             };
             cookie?: never;
         };
