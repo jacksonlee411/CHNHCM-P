@@ -31,6 +31,7 @@ import { PositionReference } from './PositionReference';
 import { GradeMemberList, GradeMembersEditor } from './GradeMembers';
 export type StaffingDraft = {
   values: Record<string, string>;
+  gradeIds?: string[];
   code?: string;
   date?: string;
   stop?: string;
@@ -44,6 +45,7 @@ export type StaffingDraft = {
 export function permittedDraft(draft: StaffingDraft, fields: string[]): StaffingDraft {
   return {
     values: Object.fromEntries(Object.entries(draft.values).filter(([key]) => fields.includes(key))),
+    ...(fields.includes('gradeIds') && { gradeIds: draft.gradeIds }),
     ...(fields.includes('code') && { code: draft.code }),
     ...(fields.includes('effectiveDate') && { date: draft.date, stop: draft.stop, start: draft.start }),
     ...(fields.includes('operationType') && { type: draft.type }),
@@ -63,6 +65,8 @@ type Props = {
   onClose: () => void;
   onSaved: (r: staff.Result) => void;
   onAccessChanged: (cause: 'denied' | 'period', draft?: StaffingDraft) => void;
+  onRechecked: (detail: staff.Detail, context: Models['StaffingContext'], draft: StaffingDraft) => void;
+  rechecked: boolean;
   onGradesRestricted: () => void;
 };
 const text = (r: staff.RecordView | undefined, k: string) => String(r?.[k as keyof staff.RecordView] ?? '');
@@ -77,6 +81,8 @@ export function StaffingEditor({
   onSaved,
   actionsContainer,
   onAccessChanged,
+  onRechecked,
+  rechecked,
   onGradesRestricted,
 }: Props) {
   const pair = action.includes('LIFECYCLE_PAIR'),
@@ -89,8 +95,8 @@ export function StaffingEditor({
     ),
     [touched, setTouched] = useState<string[]>(Object.keys(draft?.values ?? {})),
     [code, setCode] = useState(draft?.code ?? '');
-  const [gradeIds, setGradeIds] = useState<string[]>(baseline?.gradeIds ?? []);
-  const [gradesTouched, setGradesTouched] = useState(false);
+  const [gradeIds, setGradeIds] = useState<string[]>(draft?.gradeIds ?? baseline?.gradeIds ?? []);
+  const [gradesTouched, setGradesTouched] = useState(draft?.gradeIds !== undefined);
   const [gradesRestricted, setGradesRestricted] = useState(baseline?.gradesRestricted ?? false);
   const gradesDirty = gradesTouched && JSON.stringify(gradeIds) !== JSON.stringify(baseline?.gradeIds ?? []);
   const initialDate =
@@ -114,10 +120,13 @@ export function StaffingEditor({
         : action === 'REACTIVATE' || action === 'DEACTIVATE'
           ? action
           : (baseline?.operationType ?? 'CHANGE');
+  const initialReason = action === 'CORRECT' ? baseline?.operationReason ?? '' : '';
+  const initialStopReason = maintain ? detail?.pairContext?.deactivation.operationReason ?? '' : '';
+  const initialStartReason = maintain ? baseline?.operationReason ?? '' : '';
   const [type, setType] = useState(draft?.type ?? initialType),
-    [reason, setReason] = useState(draft?.reason ?? (action === 'CORRECT' ? (baseline?.operationReason ?? '') : '')),
-    [stopReason, setStopReason] = useState(draft?.stopReason ?? (maintain ? (detail?.pairContext?.deactivation.operationReason ?? '') : '')),
-    [startReason, setStartReason] = useState(draft?.startReason ?? (maintain ? (baseline?.operationReason ?? '') : ''));
+    [reason, setReason] = useState(draft?.reason ?? initialReason),
+    [stopReason, setStopReason] = useState(draft?.stopReason ?? initialStopReason),
+    [startReason, setStartReason] = useState(draft?.startReason ?? initialStartReason);
   const [reasons, setReasons] = useState<Models['StaffingReasons']['items']>([]),
     [stopReasons, setStopReasons] = useState<Models['StaffingReasons']['items']>([]),
     [startReasons, setStartReasons] = useState<Models['StaffingReasons']['items']>([]),
@@ -129,6 +138,18 @@ export function StaffingEditor({
   const [error, setError] = useState(''),
     [preview, setPreview] = useState<Models['StaffingPreview']>(),
     [previewBusy, setPreviewBusy] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [reloading, setReloading] = useState(false);
+  const reloadRequest = useRef<AbortController | undefined>(undefined);
+  const recheckButton = useRef<HTMLButtonElement>(null);
+  const currentValues = useRef<HTMLDivElement>(null);
+  useEffect(() => () => reloadRequest.current?.abort(), []);
+  useEffect(() => {
+    if (conflict && !reloading) recheckButton.current?.focus();
+  }, [conflict, reloading]);
+  useEffect(() => {
+    if (rechecked) currentValues.current?.focus();
+  }, [rechecked]);
   const reasonGeneration = useRef(0),
     saved = useRef(false),
     form = useRef<HTMLFormElement>(null);
@@ -136,6 +157,48 @@ export function StaffingEditor({
     values: Object.fromEntries(touched.map(key => [key, values[key]])),
     code, date, stop, start, type, reason, stopReason, startReason, reasonTouched,
   });
+  const recheck = async () => {
+    if (!detail || reloadRequest.current) return;
+    const abort = new AbortController(), same = sessionGuard();
+    reloadRequest.current = abort;
+    setReloading(true);
+    try {
+      const ctx = await staff.context(k, abort.signal);
+      const latest = await staff.detail(k, detail.id, { selectedRecordId: detail.selectedRecord.recordId }, abort.signal);
+      if (abort.signal.aborted || !same()) return;
+      const keptReason = reasonTouched && reason !== initialReason;
+      const keptStopReason = reasonTouched && stopReason !== initialStopReason;
+      const keptStartReason = reasonTouched && startReason !== initialStartReason;
+      onRechecked(latest, ctx, {
+        values: Object.fromEntries(touched.filter(f => values[f] !== text(baseline, f)).map(f => [f, values[f]])),
+        ...(gradesDirty && !gradesRestricted && { gradeIds }),
+        ...(date !== initialDate && { date }),
+        ...(stop !== initialStop && { stop }),
+        ...(start !== initialStart && { start }),
+        ...(type !== initialType && { type, reason }),
+        ...(keptReason && { reason }),
+        ...(keptStopReason && { stopReason }),
+        ...(keptStartReason && { startReason }),
+        reasonTouched: keptReason || keptStopReason || keptStartReason,
+      });
+    } catch (e) {
+      if (abort.signal.aborted || !same()) return;
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+        onAccessChanged('denied');
+      } else {
+        setError(e instanceof ApiError ? e.message : '暂时无法读取当前资料，请重试。');
+      }
+    } finally {
+      reloadRequest.current = undefined;
+      if (!abort.signal.aborted && same()) setReloading(false);
+    }
+  };
+  const versionConflict = (status?: number, code?: string) => !!detail && status === 409 && code === 'M03_CONFLICT';
+  const showConflict = () => {
+    setConflict(true);
+    setFieldError('');
+    setError('资料已变化，请重新核对。');
+  };
   const period = JSON.stringify([date, stop, start, type]);
   const lastPeriod = useRef(period);
   useEffect(() => {
@@ -152,6 +215,8 @@ export function StaffingEditor({
     if (r.outcome === 'accepted' || r.outcome === 'no_change') {
       saved.current = true;
       onSaved(r);
+    } else if (versionConflict(r.failureStatus, r.failure?.code)) {
+      showConflict();
     } else if (r.failureStatus === 403) {
       onAccessChanged('denied', scalarDraft());
     } else {
@@ -280,6 +345,7 @@ export function StaffingEditor({
     }
   };
   const submit = async () => {
+    if (conflict || reloading) return;
     setError('');
     setFieldError('');
     if (reasonsPending || reasonError || !form.current?.reportValidity()) return;
@@ -288,6 +354,7 @@ export function StaffingEditor({
     else if (v.kind === 'failed') {
       setError(v.error instanceof Error ? v.error.message : '暂时无法确认提交结果，请查看保存结果。');
       if (v.error instanceof ApiError) {
+        if (versionConflict(v.error.status, v.error.code)) { showConflict(); return; }
         if ([401, 403].includes(v.error.status)) {
           onAccessChanged('denied', v.error.status === 403 ? scalarDraft() : undefined);
           return;
@@ -301,7 +368,7 @@ export function StaffingEditor({
   useEffect(() => {
     if (deleting) void requestPreview();
   }, [signature]);
-  const disabled = flow.inFlight || flow.unknown || submission.sessionBlocked;
+  const disabled = reloading || flow.inFlight || flow.unknown || submission.sessionBlocked;
   const readOnlyData = deleting || action === 'DEACTIVATE' || action === 'REDATE' || type === 'DEACTIVATE';
   const formId = `staffing-${k}-form`;
   const actions = (
@@ -311,11 +378,11 @@ export function StaffingEditor({
         type="submit"
         form={formId}
         sx={{ transitionProperty: 'box-shadow' }}
-        disabled={disabled || reasonsPending || !!reasonError || (submission.pending && !flow.attempt)}
+        disabled={disabled || conflict || reasonsPending || !!reasonError || (submission.pending && !flow.attempt)}
       >
         {flow.inFlight ? '正在保存…' : deleting ? '确认删除' : '保存'}
       </Button>
-      <Button onClick={() => exit.request(onClose)}>取消</Button>
+      <Button onClick={action === 'CREATE' ? onClose : () => exit.request(onClose)}>取消</Button>
     </>
   );
   const dataInputs = (
@@ -409,7 +476,24 @@ export function StaffingEditor({
           id="staffing-error"
           message={error}
           issues={fieldError ? [{ id: `staffing-${fieldError}`, message: error }] : []}
-        />
+        >
+          {conflict && <Button ref={recheckButton} disabled={reloading} onClick={() => void recheck()}>重新核对当前资料</Button>}
+        </ObjectFormError>
+        {rechecked && baseline && <Box ref={currentValues} role="region" aria-label="当前已保存资料" tabIndex={-1}><ObjectDetailSection title="当前已保存资料">
+          {Object.keys(draft?.values ?? {}).filter(f => detail?.capabilities.readFields.includes(f)).map(f => (
+            <ObjectDetailField key={f} label={staff.fieldLabels[f]}>
+              {staff.isPositionField(f) ? staff.positionName(baseline, f) ?? '未指定'
+                : staff.isJobClassification(f) ? staff.classificationName(baseline, f) ?? '未提供' : text(baseline, f) || '未提供'}
+            </ObjectDetailField>
+          ))}
+          {draft?.gradeIds && <GradeMemberList members={baseline.gradeMembers} restricted={baseline.gradesRestricted} ordered={k === 'gradeladder'} />}
+          {baseline.effectiveDate && <ObjectDetailField label="生效日期">{businessDate(baseline.effectiveDate)}</ObjectDetailField>}
+          {baseline.operationType && <ObjectDetailField label="操作类型">{staff.operationLabel[baseline.operationType]}</ObjectDetailField>}
+          {baseline.reasonLabel && <ObjectDetailField label="操作原因">{baseline.reasonLabel}</ObjectDetailField>}
+          {maintain && detail?.pairContext?.deactivation.effectiveDate && (
+            <ObjectDetailField label="停用记录">{[businessDate(detail.pairContext.deactivation.effectiveDate), detail.pairContext.deactivation.reasonLabel].filter(Boolean).join(' · ')}</ObjectDetailField>
+          )}
+        </ObjectDetailSection></Box>}
         {reasonError && (
           <Alert severity="error" action={<Button onClick={() => setRetry((n) => n + 1)}>重试</Button>}>
             {reasonError}
