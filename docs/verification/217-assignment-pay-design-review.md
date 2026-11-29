@@ -2,7 +2,7 @@
 
 ## 1 审阅范围与结论
 
-2026-11-29，Codex 从薪酬经办人和查询者在「人员 → 人员名录 → 所选任职 → 薪酬」的办理路径评审 217。产品基线为 `wt-dev-c` 的 `35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43`。受评草稿尚未提交，文件 SHA-256 为 `0a39f503bfc419c72ecc911f7ca5b09e938054694d672c148fa33352b5e3fae7`。本次记录的是该版草稿的结论。[受评方案](../plans/217-assignment-pay-next-stage.md) · [前次基线核查](217-assignment-pay-baseline.md)
+2026-11-29，Codex 从薪酬经办人和查询者在「人员 → 人员名录 → 所选任职 → 薪酬」的办理路径评审 217。产品基线为 `wt-dev-c` 的 `35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43`。受评草稿尚未提交，文件 SHA-256 为 `0a39f503bfc419c72ecc911f7ca5b09e938054694d672c148fa33352b5e3fae7`。本次记录的是该版草稿的结论。[受评方案](../archive/plans/217-assignment-pay-next-stage.md) · [前次基线核查](217-assignment-pay-baseline.md)
 
 **结论为修改后复审。** M09 按员工实际任期核定职级基本年薪，制度调标和个人调薪分别生效，方向成立。授予、调整和收回经办权限已交由 X03 分支负责。工资期换算留在 M10。以下五项影响薪酬专员能否录对、看懂和查回员工的约定工资，均在 M09 的交付范围。[授权分工事项 #52](https://github.com/jacksonlee411/CHNHCM-P/issues/52) · [薪酬与工资域边界](../architecture/target/10-ddd-and-state-contracts.md#212-薪酬口径转换与期间分摊)
 
@@ -10,7 +10,7 @@
 
 ### 2.1 高优先级　年转月时必须保留个人约定金额
 
-方案第 3 节要求 Go 从所选来源确定金额，第 4 节只列了月转年的验收样本。设员工原为 180,000 元/年，调回适用 PRO-M 的任职，双方约定自 2027-01-01 起为 13,200 元/月。当天月薪带为 11,000–16,000 元。若把旧年薪除以 12，可得 15,000 元，也能通过区间校验。若直接取制度指导值，同样可能存成另一笔合法但未经约定的金额。[方案实施任务](../plans/217-assignment-pay-next-stage.md#3-本分支实施任务) · [月薪取值合同](../specs/m09/215-assignment-base-pay.md#m09-br-010) · [当前表单](../../apps/web/src/features/compensation/BasePayEditor.tsx)
+方案第 3 节要求 Go 从所选来源确定金额，第 4 节只列了月转年的验收样本。设员工原为 180,000 元/年，调回适用 PRO-M 的任职，双方约定自 2027-01-01 起为 13,200 元/月。当天月薪带为 11,000–16,000 元。若把旧年薪除以 12，可得 15,000 元，也能通过区间校验。若直接取制度指导值，同样可能存成另一笔合法但未经约定的金额。[方案实施任务](../archive/plans/217-assignment-pay-next-stage.md#3-本分支实施任务) · [月薪取值合同](../specs/m09/215-assignment-base-pay.md#m09-br-010) · [当前表单](../../apps/web/src/features/compensation/BasePayEditor.tsx)
 
 **复审条件。** 年定额由 Go 取生效日标准，月薪带由 HR 填写个人决定、Go 校验上下限。换到月薪计划时显示前笔年额及其单位，个人月薪待填写。用这笔调薪核对新回执为 13,200 元/月，原回执仍为 180,000 元/年。两种方式按所用来源筛选候选，已具备其余办理条件的年薪经办人只需年定额字段读权，月薪经办人沿用上下限读权。现行候选在读取各计划前统一检查上下限，扩展时要按口径区分。[月薪金额校验](../../internal/contexts/compensation/domain/award.go) · [现行候选筛选](../../internal/contexts/compensation/infra/postgres/award_basis.go)
 

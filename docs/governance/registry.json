@@ -3040,14 +3040,14 @@
       "status": "active",
       "type": "business_spec",
       "modules": ["M09", "M04", "M03", "M02", "X02", "X03"],
-      "scope": "按实际任期和业务日选择月薪计划，办理首次定薪、调薪、更正与撤去，解释按日金额、原采用、页面和验收场景。",
+      "scope": "按实际任期办理人民币月薪带和职级年定额，明确个人约定、单位、追溯更正、撤去恢复、当日制度及原件。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-28",
-        "reviewer": "Codex 按用户委托评审二期方案并复核修订",
-        "scope": "人民币基本月薪的选计划、首次定薪与调薪、补录与撤去、页面、六组场景和薪带边界反例。",
+        "date": "2026-11-29",
+        "reviewer": "Codex 按用户委托实施后复审",
+        "scope": "按实际任期办理人民币月薪带和职级年定额，明确个人约定、单位、追溯更正、撤去恢复、当日制度及原件。",
         "result": "accepted",
-        "evidence": "docs/verification/214-assignment-base-pay-design-review.md"
+        "evidence": "docs/verification/217-assignment-pay-implementation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3064,14 +3064,14 @@
       "status": "active",
       "type": "technical_design",
       "modules": ["M09", "M04", "M03", "M02", "X02", "X03"],
-      "scope": "定义个人核定、真实任职与制度采用、按日投影、原件、当前授权及同笔提交恢复的实现合同。",
+      "scope": "覆盖两种口径的按日候选、原采用及权限、并发核定与回执、格式升级和原号恢复。",
       "format": "numbered",
       "review": {
         "date": "2026-11-29",
-        "reviewer": "Codex 按用户委托分轮复核",
-        "scope": "任期定薪的提交号格式、非法提交的字段错误、并发重试以及按原提交号查回原修订。",
+        "reviewer": "Codex 按用户委托实施后复审",
+        "scope": "覆盖两种口径的按日候选、原采用及权限、并发核定与回执、格式升级和原号恢复。",
         "result": "accepted",
-        "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+        "evidence": "docs/verification/217-assignment-pay-implementation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3080,21 +3080,34 @@
     },
     {
       "id": "CHNHCM-217",
-      "title": "员工基本年薪核定实施建议",
-      "path": "docs/plans/217-assignment-pay-next-stage.md",
+      "title": "员工基本年薪核定实施计划",
+      "path": "docs/archive/plans/217-assignment-pay-next-stage.md",
       "owner_branch": "wt-dev-c",
       "owner_role": "薪酬业务、Compensation 及员工薪酬页面维护者",
       "owner": null,
-      "status": "in_review",
+      "status": "active",
       "type": "plan",
       "modules": ["M09"],
       "scope": "按实际任期办理首次定薪、调薪和原笔处置，明确年定额与个人约定月薪的取值、按日制度和原采用、接口升级及混合单位历史的验收条件。",
       "format": "numbered",
-      "review": null,
-      "execution_status": "not_started",
+      "review": {
+        "date": "2026-11-29",
+        "reviewer": "Codex 按用户委托实施后复审",
+        "scope": "逐项复验五项意见、管理任期、两种单位、原修订与回执及持久环境交接。",
+        "result": "accepted",
+        "evidence": "docs/verification/217-assignment-pay-implementation.md"
+      },
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-11-29",
+        "reason": "M09 年薪核定、原月薪回归、跨版恢复及 4380 交接已完成。"
+      },
+      "archive": {
+        "date": "2026-11-29",
+        "previous_path": "docs/plans/217-assignment-pay-next-stage.md",
+        "reason": "215、216 承接现行合同，217 实施记录承接按日对照、复审和环境责任。"
+      }
     },
     {
       "id": "CHNHCM-300",
@@ -4276,6 +4289,39 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/217-assignment-pay-implementation.md",
+        "related_documents": ["CHNHCM-217", "CHNHCM-215", "CHNHCM-216"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-29",
+        "base_commit": "d770908cc66c3cd74a6806542412595437a661e4",
+        "working_tree": "dirty",
+        "change_description": "产品提交已固定，执行期间补记验证与归档材料。",
+        "environment": "Go、PostgreSQL、真实 HTTP、固定构建 Chromium 和 4380 合成数据。",
+        "scope": "年定额、个人月薪、升级、历史修订、权限、制度参考及环境交接。",
+        "purpose": "acceptance",
+        "conclusion": "五项评审意见已复验。年薪、月薪、旧页升级、数据库并发及 4380 保留样本通过开发验收。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "隔离实库核定与原件查回，固定环境升级前的十二个按日值、八份制度原件和回执及四份工资原件和回执。",
+            "result": "passed",
+            "evidence": "docs/verification/217-assignment-pay-implementation.md"
+          },
+          {
+            "check": "真实数据库核对目标奖金双来源、同计划更正、撤去恢复和同版并发，一笔成功、一笔冲突。",
+            "result": "passed",
+            "evidence": "docs/verification/217-assignment-pay-implementation.md"
+          },
+          {
+            "check": "桌面及原生 200% 办理，跨版本旧页和原号回执恢复，持久 4380 复验与只读账号核对。",
+            "result": "passed",
+            "evidence": "docs/verification/217-assignment-pay-implementation.md"
+          }
+        ],
+        "limitations": ["开发验收与客户签收分别记录。"]
+      },
       {
         "path": "docs/verification/217-assignment-pay-design-revision.md",
         "related_documents": ["CHNHCM-217", "CHNHCM-215", "CHNHCM-216", "CHNHCM-211", "CHNHCM-025"],

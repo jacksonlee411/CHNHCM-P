@@ -13,7 +13,7 @@
 
 ## 当前交付与规格
 
-员工详情的「薪酬」页签按任期办理首次定薪、调薪、更正与撤去。参见[业务与页面](specs/m09/215-assignment-base-pay.md)、[二期归档计划](archive/plans/214-assignment-base-pay-rollout.md)与[固定环境验收](verification/214-assignment-base-pay-implementation.md)。
+薪酬专员从人员名录的所选任职办理基本月薪和职级基本年薪，可以分别查询当日制度、核定时依据及原回执。4380 已保留可复查的主岗月薪、兼岗年薪和按日调薪样本。[业务与页面](specs/m09/215-assignment-base-pay.md) · [月薪验收](verification/214-assignment-base-pay-implementation.md) · [年薪验收与固定环境](verification/217-assignment-pay-implementation.md) · [217 归档计划](archive/plans/217-assignment-pay-next-stage.md)
 
 按[在办计划](governance/catalog/README.md#catalog-in-progress)查询交付，按[模块规格](specs/README.md)查业务边界与验收条件。设计决策、采用范围及替代关系见[编号登记](governance/registry.json)。跨域开发从[模块化单体与领域边界](architecture/004-repository-layout.md)、[上下文登记](architecture/contexts.json)及[目标架构](architecture/target/README.md)进入。
 
@@ -34,8 +34,6 @@
 ## 待评审草案
 
 [待审文稿](governance/catalog/README.md#catalog-review)按文稿状态检索，计划是否已关闭另见执行状态。
-
-薪酬下一阶段拟在首次定薪和调薪中支持职级基本年薪。修订稿已送复审，列明个人约定月薪、旧页面升级、原日更正、撤去后恢复的工资，以及调标前后的两种奖金参考额。[实施建议与验收样本](plans/217-assignment-pay-next-stage.md) · [修订核对](verification/217-assignment-pay-design-revision.md) · [首轮评审](verification/217-assignment-pay-design-review.md) · [主线现状核查](verification/217-assignment-pay-baseline.md)
 
 薪酬管理员从「设置 → 薪酬配置」维护薪酬计划和职级标准。管理员与查询者可查看当日有效的企业通用月薪计划，再按日期核对专业月薪、运营月薪和管理年薪。[业务方案](specs/m09/211-compensation-configuration.md) · [后台页面](specs/m09/212-compensation-configuration-pages.md) · [实施路线图](archive/plans/210-compensation-configuration-roadmap.md) · [八组联合验收](verification/210-compensation-i3.md) · [固定环境当日样例](verification/210-compensation-list-retest.md)
 

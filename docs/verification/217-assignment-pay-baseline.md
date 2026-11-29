@@ -2,7 +2,7 @@
 
 ## 1 受评基线与角色
 
-2026-11-29，工作树 `wt-dev-c` 从 `eba4e85` 快进到 `35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43`。同步后核对远端 `main` 和 `wt-dev-c` 指向该提交。受评对象是该提交的产品代码。问题有两个，客户安全管理员能否给指定任期安排工资经办人，已有管理年薪制度能否直接用于个人核定。[实施建议](../plans/217-assignment-pay-next-stage.md) · [登记表](../governance/registry.json)
+2026-11-29，工作树 `wt-dev-c` 从 `eba4e85` 快进到 `35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43`。同步后核对远端 `main` 和 `wt-dev-c` 指向该提交。受评对象是该提交的产品代码。问题有两个，客户安全管理员能否给指定任期安排工资经办人，已有管理年薪制度能否直接用于个人核定。[实施建议](../archive/plans/217-assignment-pay-next-stage.md) · [登记表](../governance/registry.json)
 
 薪酬合同 PR #50 的最终提交为 `61af7ae`，quality、integration、browser 三项汇总成功。同步基线的 main 推送也成功，该轮 integration 和 browser 执行范围汇总，分片均跳过。214 当批的本地全仓集成曾触及包时限，人工签收仍由使用方办理。本次本地复验选取以下业务路径。[薪酬合同 PR](https://github.com/jacksonlee411/CHNHCM-P/pull/50) · [本次主线运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/46244992366) · [214 原批记录](214-assignment-base-pay-implementation.md)
 
@@ -52,10 +52,10 @@ python3 scripts/local-bu.py smoke --fixed-web -- \
 
 ## 6 评估结论
 
-对已具备任职和制度前置权的经办人，补上按任期授撤个人工资权，能直接扩大现有月薪功能的可用范围。管理年薪已有制度、职级来源和可复算金额，实库对照将下一项产品改动定位到个人核定、金额单位和相应权限。个人津贴尚需明确授予与调标的关系，工资期采用则需要 M10 的实际消费者。本次采用合成数据，新增能力的验收见[217 拟议样本](../plans/217-assignment-pay-next-stage.md)，客户人工签收另记。
+对已具备任职和制度前置权的经办人，补上按任期授撤个人工资权，能直接扩大现有月薪功能的可用范围。管理年薪已有制度、职级来源和可复算金额，实库对照将下一项产品改动定位到个人核定、金额单位和相应权限。个人津贴尚需明确授予与调标的关系，工资期采用则需要 M10 的实际消费者。本次采用合成数据，新增能力的验收见[217 拟议样本](../archive/plans/217-assignment-pay-next-stage.md)，客户人工签收另记。
 
 ## 7 评估后的实施分工
 
 2026-11-29，用户将薪酬经办职责及管理范围的授权设计交给负责 X03 的 `wt-dev-a`，已登记交接事项。第 4 节为单个任期准备权限是为了固定实库对照的条件。日常经办以薪酬专员负责某个组织或一组员工为例，具体授权方式由 X03 确定。[X03 交接事项 #52](https://github.com/jacksonlee411/CHNHCM-P/issues/52)
 
-`wt-dev-c` 的下一项交付聚焦 M09 员工基本年薪核定，沿用已有授权判定办理和读取工资。第 6 节记录原评估建议，实施顺序以[修订后的 217 计划](../plans/217-assignment-pay-next-stage.md)为准。
+`wt-dev-c` 的下一项交付聚焦 M09 员工基本年薪核定，沿用已有授权判定办理和读取工资。第 6 节记录原评估建议，实施顺序以[修订后的 217 计划](../archive/plans/217-assignment-pay-next-stage.md)为准。

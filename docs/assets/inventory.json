@@ -2478,6 +2478,18 @@
           "verified": true,
           "complete_asset_verified": false,
           "evidence": "docs/verification/210-compensation-i2.md"
+        },
+        {
+          "document": "CHNHCM-216",
+          "scope": "从员工的确切工资修订读取年额或月额，分别核对原采用的目标奖金、撤去后恢复的工资及独立后继的日期。",
+          "target_files": [
+            "internal/contexts/compensation/infra/postgres/award_read.go",
+            "internal/bootstrap/compensation_annual_award_integration_test.go"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/217-assignment-pay-implementation.md"
         }
       ],
       "planned_adoptions": [
@@ -7563,6 +7575,18 @@
           "verified": true,
           "complete_asset_verified": false,
           "evidence": "docs/verification/210-compensation-i2.md"
+        },
+        {
+          "document": "CHNHCM-215",
+          "scope": "从所选任职的工资记录查原件，月薪与年薪分别显示自己的单位，返回时恢复查询日和原行焦点。",
+          "target_files": [
+            "apps/web/src/features/compensation/BasePayPanel.tsx",
+            "tests/e2e/compensation217.spec.ts"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/217-assignment-pay-implementation.md"
         }
       ],
       "planned_adoptions": [
