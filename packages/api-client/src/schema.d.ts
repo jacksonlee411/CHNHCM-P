@@ -7187,6 +7187,18 @@ export interface components {
             lastDay?: string;
             previous?: components["schemas"]["DutyRef"];
         };
+        DutyPaperInput: {
+            dispatch: components["schemas"]["DecisionRef"];
+            issuer?: string;
+            number?: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            observedThrough?: string;
+            /** Format: date */
+            lastDay?: string;
+            previous?: components["schemas"]["DutyRef"];
+        };
         DutyEvidence: {
             dispatch: components["schemas"]["DecisionRef"];
             issuer: string;
@@ -7206,15 +7218,45 @@ export interface components {
             position: string;
             positionName: string;
         };
+        RecordedDuty: {
+            dispatch?: components["schemas"]["DecisionRef"];
+            issuer?: string;
+            number?: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            observedThrough: string;
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            version?: string;
+            /** Format: date */
+            until?: string;
+            dispatchNumber?: string;
+            /** Format: uuid */
+            position: string;
+            positionName: string;
+        };
         DutySources: {
             decisions: components["schemas"]["DecisionOption"][];
             observations: components["schemas"]["DutyEvidence"][];
         };
+        DutyDetails: {
+            /** Format: uuid */
+            position: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            lastDay?: string;
+            dispatch?: components["schemas"]["DecisionRef"];
+        };
+        /** @description 有事实更正权的人事按实际岗位和期间补录。可选引用已有资料。既有出勤原件仍可按准确版本采用。 */
         DutyCommand: {
+            actual?: components["schemas"]["DutyDetails"];
             /** Format: uuid */
             expectedSourceVersion: string;
             action?: components["schemas"]["EmploymentActionRef"];
-            paper?: components["schemas"]["DutyObservation"];
+            paper?: components["schemas"]["DutyPaperInput"];
             observation?: components["schemas"]["DutyRef"];
         };
         SuccessionSearch: {
@@ -7459,7 +7501,7 @@ export interface components {
         };
         EmploymentTransferSearch: {
             /** @enum {string} */
-            kind: "department" | "job" | "position";
+            kind: "department" | "job" | "position" | "actualPosition";
             /** Format: uuid */
             department?: string;
             /** Format: uuid */
@@ -7482,7 +7524,7 @@ export interface components {
             beforePositionName?: string;
             beforeJobName?: string;
             after: {
-                duty?: components["schemas"]["DutyEvidence"];
+                duty?: components["schemas"]["RecordedDuty"];
                 succession?: components["schemas"]["SuccessionEvidence"];
                 /** Format: uuid */
                 department?: string;
@@ -8224,8 +8266,21 @@ export interface components {
             confirmedFrom?: string;
             undatedStop?: boolean;
             dated: boolean;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description 本次更正直接承接的确切修订
+             */
             previousRevision?: string;
+            /**
+             * Format: uuid
+             * @description 旧原件按记录时刻浏览的前一份，修订先后未留存
+             */
+            archiveBefore?: string;
+            /**
+             * Format: uuid
+             * @description 旧原件按记录时刻浏览的后一份，修订先后未留存
+             */
+            archiveAfter?: string;
             /** Format: uuid */
             actorId?: string;
             /** Format: date-time */

@@ -51,6 +51,82 @@ func TestPersonnelAddressTypeAuthorizationDependencies(t *testing.T) {
 	}
 }
 
+func TestPersonnelAddressTypeRevisionAndRowAdoption(t *testing.T) {
+	type M = map[string]any
+	f := personnelFixture(t)
+	hr := f.login("admin", f.password)
+	const catalog = "/api/v1/person-address-types"
+	_, err := f.admin.Exec(f.ctx, "alter table personnel.address_type_revision alter recorded_at set default '1990-07-01T00:00:01.123456Z'")
+	must(t, err)
+	first := hr.call("POST", catalog, M{"submissionId": foundation.NewID(), "code": "CAMPUS", "firstDay": "1900-01-01", "name": "校区", "sortOrder": 5, "stopDay": ""}, "", 200)
+	id := first["id"].(string)
+	person := hr.call("POST", persons, M{"submissionId": foundation.NewID(), "name": "合成双地址"}, "", 200)
+	path := persons + "/" + person["id"].(string)
+	correct := func(address M) M {
+		t.Helper()
+		detail := hr.call("GET", path, nil, "", 200)
+		return hr.call("POST", path+"/corrections", M{"submissionId": foundation.NewID(), "expectedSourceVersion": detail["sourceVersion"], "addresses": []M{address}}, "", 200)
+	}
+	addAddress := func(option M, street string) M {
+		return correct(M{"addressTypeChoice": M{"id": id, "revision": option["revision"]}, "fields": M{"addressCountry": "合成地区", "street": street}})
+	}
+	rename := func(current M, name string) M {
+		return hr.call("POST", catalog, M{"submissionId": foundation.NewID(), "id": id, "expectedRevision": current["revision"], "name": name, "sortOrder": 5, "stopDay": ""}, "", 200)
+	}
+	addAddress(first, "一号")
+	_, err = f.admin.Exec(f.ctx, "alter table personnel.address_type_revision alter recorded_at set default '1990-07-01T00:00:00.123456Z'")
+	must(t, err)
+	second := rename(first, "东校区")
+	both := addAddress(second, "二号")
+	third := rename(second, "东区")
+	source := func(version M) M {
+		return hr.call("GET", catalog+"/"+id+"/revisions/"+version["revision"].(string), nil, "", 200)
+	}
+	a, b, c := source(first), source(second), source(third)
+	if a["previousRevision"] != nil || a["archiveBefore"] != nil || a["archiveAfter"] != nil ||
+		b["previousRevision"] != a["revision"] || c["previousRevision"] != b["revision"] ||
+		b["recordedAt"] != c["recordedAt"] || b["recordedAt"].(string) >= a["recordedAt"].(string) ||
+		a["name"] != "校区" || b["name"] != "东校区" || c["name"] != "东区" {
+		t.Fatal("lost actual predecessors or original snapshots across a clock rollback and tie", a, b, c)
+	}
+	historyPath := path + "/sources/" + both["sourceVersion"].(string)
+	rows := hr.call("GET", path, nil, "", 200)["addresses"].([]any)
+	if len(rows) != 2 {
+		t.Fatalf("expected two addresses, got %d", len(rows))
+	}
+	for i, option := range []M{first, second} {
+		row := rows[i].(M)
+		adoption := row["addressTypeAdoption"].(M)
+		if adoption["id"] != id || adoption["revision"] != option["revision"] || !foundation.ValidDate(adoption["date"].(string)) || row["fields"].(M)["addressType"] != option["name"] {
+			t.Fatal("address did not retain its own choice", row)
+		}
+	}
+	left, right := rows[0].(M), rows[1].(M)
+	correct(M{"itemId": left["itemId"], "expectedRevision": left["revision"], "fields": M{"street": "新一号"}})
+	current := hr.call("GET", path, nil, "", 200)["addresses"].([]any)
+	updated := current[0].(M)
+	if left["itemId"] == right["itemId"] || updated["itemId"] != left["itemId"] || updated["fields"].(M)["addressType"] != first["name"] ||
+		updated["fields"].(M)["street"] != "新一号" || !reflect.DeepEqual(updated["addressTypeAdoption"], left["addressTypeAdoption"]) ||
+		!reflect.DeepEqual(current[1], right) {
+		t.Fatal("street correction mixed the two adoptions or altered the original document")
+	}
+	// The original personnel receipt does not expose address contents (505).
+	// Verify the retained source itself, with its original row and field identities.
+	if hr.call("GET", historyPath, nil, "", 200)["addresses"] != nil {
+		t.Fatal("personnel receipt disclosed protected profile details")
+	}
+	for _, value := range rows {
+		row := value.(M)
+		adoption, fields := row["addressTypeAdoption"].(M), row["fields"].(M)
+		if f.scalar(`select count(*) from personnel.profile_item_payload where instance_id=$1 and person_id=$2 and version=$3
+			and section='addresses' and item_id=$4 and revision=$5 and address_type_id=$6 and address_type_revision=$7
+			and address_type_day=$8::date and fields->>'addressType'=$9 and fields->>'street'=$10`,
+			f.instance, person["id"], both["sourceVersion"], row["itemId"], row["revision"], id, adoption["revision"], adoption["date"], fields["addressType"], fields["street"]) != 1 {
+			t.Fatal("original personnel source lost the row or field adoption", row["itemId"])
+		}
+	}
+}
+
 func TestPersonnelAddressTypes(t *testing.T) {
 	f := personnelFixture(t)
 	hr, manager := f.login("admin", f.password), f.login("reader", f.readPassword)

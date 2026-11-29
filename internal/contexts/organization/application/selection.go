@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/hex"
+	"errors"
 	"strings"
 )
 
@@ -60,13 +61,20 @@ func (s Service) ResolveSelection(ctx context.Context, c access.Credentials, in 
 		}
 		can := len(rows) > 0
 		for _, row := range rows {
-			can = can && allowed(u.Access().Grants(), "bu.export", ent.ID, row.ID)
+			d, err := u.Access().Decide(ctx, access.Intent{Action: "bu.export", EnterpriseID: ent.ID, BUID: row.ID, Kind: "export", PermissionOnly: true})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed {
+				can = false
+				break
+			}
 		}
 		out = org.SelectionResult{QueryKey: list.QueryKey, SelectionVersion: list.SelectionVersion, TotalCount: list.Count, SelectedCount: len(rows), CanExport: can}
 		return nil
 	})
 	if err != nil {
-		return org.SelectionResult{}, err
+		return org.SelectionResult{}, selectionReadError(err)
 	}
 	return
 }
@@ -100,7 +108,7 @@ func (s Service) ExportSelection(ctx context.Context, c access.Credentials, in o
 			return RejectRead(foundation.Fail(400, "M02_EMPTY_SELECTION", "请先选择业务单元"))
 		}
 		for _, row := range rows {
-			d, e := u.Access().Decide(ctx, access.Intent{Action: "bu.export", EnterpriseID: ent.ID, BUID: row.ID, Kind: "export", Fields: []string{}})
+			d, e := u.Access().Decide(ctx, access.Intent{Action: "bu.export", EnterpriseID: ent.ID, BUID: row.ID, Kind: "export", PermissionOnly: true})
 			if e != nil {
 				return e
 			}
@@ -112,14 +120,45 @@ func (s Service) ExportSelection(ctx context.Context, c access.Credentials, in o
 		if e != nil {
 			return e
 		}
+		if e = u.Access().RecordExport(ctx, c.RequestID, "bu.export", "business_unit", exportedBUFields(rows), len(rows)); e != nil {
+			return e
+		}
 		out = org.Export{Data: data, Count: len(rows), BusinessAt: query.BusinessAt}
 		return nil
 	})
 	if err != nil {
-		return org.Export{}, err
+		return org.Export{}, selectionReadError(err)
 	}
 	return
 }
+func selectionReadError(err error) error {
+	if errors.Is(err, access.ErrReadScopeChanged) {
+		return foundation.Fail(409, "M02_SELECTION_CHANGED", "列表已变化，请重新选择")
+	}
+	return err
+}
+
+func exportedBUFields(rows []org.Summary) []string {
+	var code, name, date bool
+	for _, row := range rows {
+		code = code || row.Code != ""
+		name = name || row.Name != nil
+		date = date || row.EffectiveDate != ""
+	}
+	fields := []string{}
+	if code {
+		fields = append(fields, "code")
+	}
+	if name {
+		fields = append(fields, "name")
+	}
+	fields = append(fields, "status")
+	if date {
+		fields = append(fields, "effectiveDate")
+	}
+	return fields
+}
+
 func csvText(value string) string { return sharedselection.CSVText(value) }
 func selectionCSV(ctx context.Context, rows []org.Summary) ([]byte, error) {
 	var buffer bytes.Buffer

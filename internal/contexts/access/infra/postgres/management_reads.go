@@ -130,6 +130,7 @@ func (m *manager) controls(a access.ManagedAccount, right string) (bool, error) 
 	var outside bool
 	if e := m.tx.QueryRow(m.ctx, `SELECT EXISTS(SELECT FROM access.person_grant WHERE instance_id=$1 AND principal_id=$2 AND NOT denied AND (expires_at IS NULL OR expires_at>clock_timestamp())
  UNION ALL SELECT FROM access.employment_grant WHERE instance_id=$1 AND principal_id=$2 AND (expires_at IS NULL OR expires_at>clock_timestamp())
+ UNION ALL SELECT FROM access.base_pay_grant WHERE instance_id=$1 AND principal_id=$2
  UNION ALL SELECT FROM access.offer_grant WHERE instance_id=$1 AND principal_id=$2 AND (expires_at IS NULL OR expires_at>clock_timestamp()))`, m.instance, a.ID).Scan(&outside); e != nil || outside {
 		return false, e
 	}

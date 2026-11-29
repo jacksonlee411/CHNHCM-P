@@ -13,11 +13,12 @@ export function businessPeriod(start?: string | null, endExclusive?: string | nu
 
 const shanghai = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'longOffset',
 });
 export function recordedTime(value?: string | null) {
   const date = value ? new Date(value) : null;
   if (!date || Number.isNaN(date.getTime())) return '记录时间不可用';
   const parts = Object.fromEntries(shanghai.formatToParts(date).map(p => [p.type, p.value]));
-  return `${parts.year.padStart(4, '0')}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}（北京时间 UTC+08:00）`;
+  const offset = parts.timeZoneName.replace(/^GMT/, 'UTC');
+  return `${parts.year.padStart(4, '0')}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}（北京时间 ${offset}）`;
 }

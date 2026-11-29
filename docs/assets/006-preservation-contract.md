@@ -41,6 +41,6 @@ Repository maintainer 负责来源保存及台账结构；目标领域维护者�
 
 ## 5 检查与交接
 
-来源包、逐项摘要、台账及新证据链接通过 `make docs` 检查其结构与保存关系；该检查不证明体验、金额或业务行为正确。实际验收仍遵循 [003](../adr/003-implementation-stages.md) 和具体切片合同。
+台账在整项资产下登记已采用的具体范围、目标和证据。后续补验追加到对应采用项，保留原报告中的失败、中断和未运行结果。仓内证据填写随本仓交付的可读文件路径，原件受限时填写仓内已登记的受限报告或私有原仓固定提交的文件指针。已迁移的实施文件可按原批次的固定提交查回。`make docs` 核对仓内文件与指针格式，原件按原权限查证。实际验收遵循 [003](../adr/003-implementation-stages.md) 和对象合同。[来源保管](../guides/134-parallel-development-baseline.md#6-组织来源与公开范围)
 
-M02 资产扩充及差异提炼由 [008](../archive/plans/008-next-steps.md) 组织，011—013 的正文入口见[规格入口](../specs/README.md)。本轮文档流程完善不改变 inventory 中任何资产的 implemented/verified 状态。
+M02 新增来源由提取者按第 3 节写入[资产台账](inventory.json)，Organization lead 协调体验、业务和验证维护者把差异交给对应的[现行对象合同](../specs/README.md)。首批四份文稿的编写经过见 [008 归档交接](../archive/plans/008-next-steps.md#5-交付与后续交接)。

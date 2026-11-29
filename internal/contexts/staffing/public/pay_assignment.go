@@ -25,5 +25,5 @@ type PayAssignment struct {
 	Active        bool   `json:"active"`
 }
 type PayAssignments interface {
-	PayAssignment(context.Context, string, string, string, string, bool) (PayAssignment, error)
+	PayAssignment(ctx context.Context, enterprise, subject, assignment, businessDay, currentDay string, writing bool) (PayAssignment, error)
 }

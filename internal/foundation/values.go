@@ -11,6 +11,7 @@ import (
 // Credentials is transport-neutral authentication material; only Access interprets it.
 type Credentials struct {
 	Token, CSRF string
+	RequestID   string // Server-issued correlation for the current operation.
 	Write       bool
 }
 

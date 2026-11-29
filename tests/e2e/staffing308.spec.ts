@@ -29,6 +29,32 @@ async function queryFamilies(page: Page, value: string) {
   await expect(page.locator('.standard-page[aria-busy]')).toHaveAttribute('aria-busy', 'false');
 }
 
+test('308 重选当前职务菜单保留搜索草稿，浏览器后退恢复地址中的关键词', async ({ page }) => {
+  await open(page, 'reader');
+  await page.setViewportSize({ width: 640, height: 450 });
+  await menu308(page, 'job');
+  const search = searchBox(page);
+  const keyword = 'DRAFT-' + randomUUID().slice(0, 7);
+  await search.fill(keyword);
+  const listResponse = (q: string | null) => page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.request().method() === 'GET' && url.pathname === base308.job && url.searchParams.get('q') === q;
+  });
+  const reopened = listResponse(null);
+  await menu308(page, 'job');
+  expect((await reopened).status()).toBe(200);
+  await expect(page.locator('.standard-page[aria-busy]')).toHaveAttribute('aria-busy', 'false');
+  await expect(search).toHaveValue(keyword);
+  const applied = listResponse(keyword);
+  await click308(page, page.getByRole('button', { name: '查询', exact: true }));
+  expect((await applied).status()).toBe(200);
+  await expect(page).toHaveURL(url => url.searchParams.get('q') === keyword);
+  const restored = listResponse(null);
+  await page.goBack();
+  expect((await restored).status()).toBe(200);
+  await expect(search).toHaveValue('');
+});
+
 test('308 查询重查最新匹配，前进后退恢复已应用关键词', async ({ page }) => {
   await open(page);
   const tag = 'QUERY' + randomUUID().slice(0, 7), a = tag + 'A', b = tag + 'B';

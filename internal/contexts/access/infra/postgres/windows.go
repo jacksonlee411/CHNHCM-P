@@ -1,12 +1,19 @@
 package postgres
 
 import (
+	"maps"
+	"slices"
 	"time"
 
 	"chnhcm.local/chnhcm/internal/contexts/access/domain"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 )
+
+type buQueryUse struct {
+	access.ReadPlan
+	sameResult func(access.ReadPlan) bool
+}
 
 type timedGrant struct {
 	permission  access.Grant
@@ -55,6 +62,19 @@ func (g *guard) ValidateUse() error {
 	if !g.changedWindow {
 		return nil
 	}
+	// A BU selection binds the effective membership and field projection. An
+	// equivalent grant or a change to a different action leaves it valid.
+	for _, used := range g.buReadPlans {
+		live, _ := g.projectReads(used.Enterprise, used.At, used.Action, false)
+		if sameReadSet(used.Allowed, live.Allowed) && maps.EqualFunc(used.Fields, live.Fields, sameReadSet) {
+			continue
+		}
+		// An expanded BU scope may include rows outside the captured snapshot.
+		// For the captured scope, only actual query membership and fields matter.
+		if !used.Allowed.All && (live.Allowed.All || !domain.ContainsAll(used.Allowed.BUs, live.Allowed.BUs)) || !used.sameResult(live) {
+			return access.ErrReadScopeChanged
+		}
+	}
 	for _, check := range g.checks {
 		if !check(g) {
 			return foundation.Fail(403, "ACCESS_DENIED", "当前授权已到期")
@@ -92,4 +112,11 @@ func (g *guard) retainProjection(used []access.Grant) {
 		}
 		return true
 	})
+}
+
+func sameReadSet(a, b access.ReadSet) bool {
+	if a.All || b.All {
+		return a.All && b.All
+	}
+	return slices.Equal(a.BUs, b.BUs) && slices.Equal(a.Departments, b.Departments)
 }
