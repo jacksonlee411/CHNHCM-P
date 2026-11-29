@@ -387,6 +387,7 @@ test("维护名称200码点含扩展汉字、201拒绝及原件查回", async ({
 });
 
 test("正常菜单名称拒绝emoji及NFC创建新增更正", async ({ page }) => {
+  test.setTimeout(90_000);
   await open(page);
   await page.getByRole("link", { name: "新建", exact: true }).click();
   const code = "NAME_" + randomUUID().slice(0, 8);

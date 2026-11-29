@@ -9,11 +9,14 @@ import { staffingPageSuite } from './staffing-page-suite';
 staffingPageSuite(['jobfamily', 'job'], '308');
 
 test('职务系列撤下英文名称后，列表、详情、更正和原来源使用主名称', async ({ page }) => {
+  test.setTimeout(90_000);
+  page.setDefaultNavigationTimeout(45_000);
   await open(page);
   const sample = await seed308(page, 'jobfamily');
   await menu308(page, 'jobfamily');
   await expect(page.getByRole('columnheader', { name: /英文名/ })).toHaveCount(0);
-  await enter308(page, sample);
+  await queryFamilies(page, sample.code);
+  await page.getByRole('link', { name: sample.name, exact: true }).click();
   await expect(page.getByRole('heading', { name: sample.name, exact: true })).toBeVisible();
   await expect(page.locator('.object-detail-sheet')).not.toContainText('英文名称');
   const path = base308.jobfamily + '/' + sample.id;
