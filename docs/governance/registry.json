@@ -4259,6 +4259,52 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/012-mainland-english-name-fields.md",
+        "related_documents": [
+          "CHNHCM-012",
+          "CHNHCM-028",
+          "CHNHCM-118",
+          "CHNHCM-120",
+          "CHNHCM-201",
+          "CHNHCM-207",
+          "CHNHCM-308",
+          "CHNHCM-310",
+          "CHNHCM-312",
+          "CHNHCM-505"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-29",
+        "base_commit": "35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43",
+        "working_tree": "clean",
+        "change_description": "受评产品为已同步的主线提交，本次提交登记英文名称字段的实现、来源覆盖和大陆使用建议。",
+        "environment": "公共 P 仓 wt-dev-d，仓内固定目录，45317 合成样本及 Chromium 140.0.7339.186，1440×900。",
+        "scope": "M01 人员、M02 组织与地理、M03 职务配置的独立英文名，以及详情、查询、导出、字段权限和安全管理详情里的英文代码。",
+        "results": [
+          {
+            "check": "对照对象合同、页面、OpenAPI 和 Go 所有者，归并 13 类业务对象并核对固定 CSV 的英文列依赖。",
+            "result": "passed",
+            "evidence": "docs/verification/012-mainland-english-name-fields.md"
+          },
+          {
+            "check": "逐条统计 251 条国家/地区及 3,209 条大陆行政区划来源的英文名覆盖。",
+            "result": "passed",
+            "evidence": "docs/verification/012-mainland-english-name-fields.md"
+          },
+          {
+            "check": "管理员和查询者从正常菜单打开职务、职务系列和个人基本信息，分别核对列表或详情中的英文名。",
+            "result": "passed",
+            "evidence": "docs/verification/012-mainland-english-name-fields.md"
+          }
+        ],
+        "limitations": [
+          "实站为本机合成样本，其余对象依据实现与合同核对。安全管理的角色和字段策略查询均返回零个版本，存量资料的英文代码回退按源码核对。客户实际使用频率、境外总部接口和申报对接需按客户业务取证。"
+        ],
+        "purpose": "assessment",
+        "conclusion": "12 类主数据和个人基本信息各有独立的可选英文名。建议保留全球国家目录的英文检索，优先调整职务配置的默认列，并将员工惯用名与证件原文分开使用。",
+        "evidence_access": "repository"
+      },
+      {
         "path": "docs/verification/004-domain-contracts-and-replay.md",
         "related_documents": ["CHNHCM-002", "CHNHCM-004", "CHNHCM-025", "CHNHCM-214", "CHNHCM-216", "CHNHCM-505"],
         "format": "numbered",
