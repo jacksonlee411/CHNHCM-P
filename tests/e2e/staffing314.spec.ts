@@ -114,10 +114,13 @@ for (const width of [1440, 899]) {
     await count(1);
     const manager = page.getByRole('link',{name:'人力资源经理'+tag,exact:true});
     await expect(manager).toBeVisible();
-    await expect(page.getByText('职务系列：'+hr.name+' · 职类：'+management.name,{exact:true})).toBeVisible();
+    const byFamily = button('职务系列 等于 ' + hr.name);
+    const byFunction = button('职类 等于 ' + management.name);
+    await expect(byFamily).toBeVisible();
+    await expect(byFunction).toBeVisible();
     await page.screenshot({path: test.info().outputPath('classification-intersection.png'),
       mask: [page.locator('.app-account-name')]});
-    await openFilter('职务系列');
+    await byFamily.click();
     await choose(page,'职务系列',finance.name);
     await button('取消').click();
     await count(1);
@@ -125,7 +128,7 @@ for (const width of [1440, 899]) {
     await expect(page.getByText('1 / 1',{exact:true})).toBeVisible();
     await page.getByRole('link',{name:'返回列表',exact:true}).click();
     await expect(page.locator('.list-return-selected')).toContainText('人力资源经理'+tag);
-    await openFilter('职类');
+    await byFunction.click();
     await button('清除条件').click();
     await button('应用').click();
     await count(2);

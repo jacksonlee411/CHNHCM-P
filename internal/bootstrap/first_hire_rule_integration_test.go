@@ -5,16 +5,96 @@ package bootstrap_test
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	staffing "chnhcm.local/chnhcm/internal/contexts/staffing/application"
 	"chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
 	staffingdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 )
+
+func TestLateHireUsesArrivalRuleAndWholeTermQuota(t *testing.T) {
+	type M = map[string]any
+	const arrival, july, last = "2026-06-15", "2026-07-01", "2026-08-31"
+	first := bootstrap.FirstHireRuleInput{Version: "T02-employee-1", From: "2026-06-01", Until: july}
+	x := setupAssignmentWithHireRule(t, "基础任职", first)
+	db, b := x.h.f, x.h.b
+	db.runtime.Staffing.(staffing.Service).Store.(*staffingdb.Store).Clock = func() time.Time {
+		return time.Date(2026, 7, 20, 12, 0, 0, 0, f.Shanghai)
+	}
+	// Seed the synthetic customer's stricter edition alongside its immutable June rule.
+	db.exec(`INSERT INTO staffing.hire_rule_source
+		(instance_id,version,period,relationship,action,initial_state,primary_purpose,reasons,accepted_documents,require_known_expiry,require_inspection,subject_id)
+		SELECT instance_id,'JULY-known-expiry',daterange($3::date,NULL,'[)'),relationship,action,initial_state,primary_purpose,reasons,accepted_documents,true,require_inspection,subject_id
+		FROM staffing.hire_rule_source WHERE instance_id=$1 AND version=$2`, db.instance, first.Version, july)
+	path := "/api/v1/assignment-policies"
+	policies := b.call("GET", path, nil, "", 200)
+	earlyID := policies["rows"].([]any)[0].(M)["id"].(string)
+	countedID := f.NewID()
+	published := b.call("POST", path, M{"expectedVersion": policies["version"], "insertAfter": earlyID,
+		"row": M{"id": countedID, "category": "Employee", "purpose": "hire", "mode": "PositionCounted", "from": july}}, f.NewID(), 200)
+	edition := b.call("GET", path+"?sourceVersion="+published["version"].(string), nil, "", 200)
+	revisions := map[string]string{}
+	for _, raw := range edition["rows"].([]any) {
+		row := raw.(M)
+		revisions[row["id"].(string)] = row["revision"].(string)
+	}
+	pos := b.call("POST", "/api/v1/positions", M{"code": "JULY316", "name": "七月占编岗", "operationType": "CREATE", "operationReason": "NEW_POSITION",
+		"effectiveDate": first.From, "departmentId": x.dep, "jobId": x.job, "locationId": x.locations[0]}, f.NewID(), 201)["objectId"].(string)
+	b.call("POST", "/api/v1/staffing-quotas", M{"positionId": pos, "effectiveDate": first.From, "quota": 1, "reason": "该岗核定一编"}, f.NewID(), 200)
+	command := func(name, day string) M {
+		person := b.call("POST", "/api/v1/persons", M{"submissionId": f.NewID(), "name": name,
+			"primaryDocument": M{"kind": "passport", "number": f.NewID()}}, "", 200)["id"]
+		return M{"person": person, "employer": x.entity, "department": x.dep, "job": x.job, "position": pos,
+			"arrival": day, "lastDay": last, "notice": "核实到岗后登记"}
+	}
+	hires := "/api/v1/hires"
+	newcomer := command("七月到岗", july)
+	missing := b.call("POST", hires+"/preview", newcomer, "", 200)["missing"].([]any)
+	if !reflect.DeepEqual(missing, []any{"expiryDate"}) || b.call("POST", hires, newcomer, f.NewID(), 409)["code"] != "HIRE_IDENTITY" {
+		t.Fatal("七月到岗应按新材料要求办理", missing)
+	}
+	backdated := command("六月到岗", arrival)
+	adopted := b.call("POST", hires+"/preview", backdated, "", 200)["adoption"].(M)
+	backdated["expected"] = adopted
+	saved := b.call("POST", hires, backdated, f.NewID(), 200)
+	original := b.call("GET", "/api/v1/employment-actions/"+saved["action"].(string)+"?adoptedRef="+saved["revision"].(string), nil, "", 200)
+	sources := original["sources"].(M)
+	if sources["rule"] != first.Version || !reflect.DeepEqual(sources, adopted) {
+		t.Fatal("七月补录未保留六月到岗时采用的规则和各段原采用", sources)
+	}
+	segments := sources["segments"].([]any)
+	if len(segments) != 2 {
+		t.Fatal(segments)
+	}
+	june, later := segments[0].(M), segments[1].(M)
+	if june["from"] != arrival || june["until"] != july || june["policyVersion"] != published["version"] || june["policy"] != revisions[earlyID] || june["seats"] != 0. ||
+		later["from"] != july || later["until"] != "2026-09-01" || later["policyVersion"] != published["version"] || later["policy"] != revisions[countedID] || later["position"] != pos || later["seats"] != 1. {
+		t.Fatal("首任职须在政策生效日切换占编", segments)
+	}
+	other := command("同岗另一人", arrival)
+	rejected := b.call("POST", hires, other, f.NewID(), 409)
+	if rejected["code"] != "M03_QUOTA_SHORTAGE" || !strings.Contains(rejected["message"].(string), july+" 起缺 1 编") ||
+		db.scalar("SELECT count(*) FROM staffing.employment WHERE person_id IN ($1,$2)", other["person"], newcomer["person"]) != 0 {
+		t.Fatal("后段缺额应指出第一天并整笔拒绝", rejected)
+	}
+	juneView := b.call("GET", "/api/v1/assignments/"+saved["assignment"].(string)+"?businessAt=2026-06-30", nil, "", 200)
+	if juneView["state"].(M)["seats"] != 0. {
+		t.Fatal("六月的首任职不占岗位名额")
+	}
+	for day, want := range map[string]float64{july: 1, last: 1, "2026-09-01": 0} {
+		got := b.call("GET", "/api/v1/positions/"+pos+"/replenishment?businessAt="+day, nil, "", 200)
+		if got["occupied"] != want {
+			t.Fatal(day, got)
+		}
+	}
+}
 
 func TestHire400CustomerRule(t *testing.T) {
 	h := fresh(t)

@@ -26,10 +26,16 @@ func setupAssignment(t *testing.T) assignmentFixture {
 
 func setupDatedAssignment(t *testing.T, entry, name string) assignmentFixture {
 	t.Helper()
+	return setupAssignmentWithHireRule(t, name, bootstrap.FirstHireRuleInput{Version: "T02-employee-1", From: entry})
+}
+
+func setupAssignmentWithHireRule(t *testing.T, name string, rule bootstrap.FirstHireRuleInput) assignmentFixture {
+	t.Helper()
 	type M = map[string]any
+	entry := rule.From
 	h := legalSetup206(t)
 	b := h.b
-	init := bootstrap.InitInput{Instance: h.f.instance, EnterpriseCode: "LOCAL", EnterpriseName: "本地验证企业", Login: "admin", Password: h.f.password, PersonnelProfile: "registrar", PersonalProfileFixture: true, HireIdentityFixture: true, EmploymentFixture: true, FirstHireRule: &bootstrap.FirstHireRuleInput{Version: "T02-employee-1", From: entry}}
+	init := bootstrap.InitInput{Instance: h.f.instance, EnterpriseCode: "LOCAL", EnterpriseName: "本地验证企业", Login: "admin", Password: h.f.password, PersonnelProfile: "registrar", PersonalProfileFixture: true, HireIdentityFixture: true, EmploymentFixture: true, FirstHireRule: &rule}
 	must(t, bootstrap.Initialize(h.f.ctx, h.f.admin, init))
 	entity := h.create("LOC42", "CN", "legal_person")["id"].(string)
 	b.call("POST", "/api/v1/legal-entities/"+entity+"/purposes", M{"expectedVersion": "", "row": M{"id": f.NewID(), "role": "employer", "kind": "declaration", "basis": "工作地点试办用人资格", "from": entry}}, f.NewID(), 200)

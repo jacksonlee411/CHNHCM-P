@@ -375,13 +375,7 @@ func (u *unit) assignmentView(ctx context.Context, c f.Credentials, id, day, ver
 					}
 					return u.employmentAllowed(ctx, permission, item.Person, item.Employer, read.before, false)
 				}
-				var duty bool
-				if item.Kind == "Transfer" {
-					if e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM staffing.duty_application WHERE instance_id=$1 AND action_id=$2)`, st.Instance, item.ID).Scan(&duty); e != nil {
-						return e
-					}
-				}
-				if duty {
+				if read.actualDuty {
 					if item.CanCorrectDuty, e = permitted("duty.correct"); e != nil {
 						return e
 					}
@@ -547,7 +541,7 @@ func (st *Store) LocationOptions(ctx context.Context, c f.Credentials, id string
 }
 
 func (st *Store) TransferOptions(ctx context.Context, c f.Credentials, id string, in h.TransferSearch) (items []org.EligibleEntity, err error) {
-	field := map[string]string{"department": "departmentId", "job": "jobId", "position": "positionId"}[in.Kind]
+	field := map[string]string{"department": "departmentId", "job": "jobId", "position": "positionId", "actualPosition": "positionId"}[in.Kind]
 	if field == "" || in.Job != "" && !f.ValidID(in.Job) || !f.ValidDate(in.BusinessDate) || in.Page < 1 || in.Page > 1000000 || utf8.RuneCountInString(in.Search) > 400 || (in.Department != "" && !f.ValidID(in.Department)) {
 		return nil, f.Fail(400, "TRANSFER_INPUT", "调入目标查询无效")
 	}
@@ -557,8 +551,23 @@ func (st *Store) TransferOptions(ctx context.Context, c f.Credentials, id string
 		if e != nil {
 			return e
 		}
-		if e = u.requireEmployment(ctx, "transfer", a.Person, a.Employer, a.Department); e != nil {
+		permission := "transfer"
+		if in.Kind == "actualPosition" {
+			permission = "duty.correct"
+		}
+		if e = u.requireEmployment(ctx, permission, a.Person, a.Employer, a.Department); e != nil {
 			return e
+		}
+		if in.Kind == "actualPosition" {
+			if in.BusinessDate > u.now.In(f.Shanghai).Format(time.DateOnly) || !a.Includes(in.BusinessDate) || a.Cancelled {
+				return nil
+			}
+			day, err := hireDates(in.BusinessDate, in.BusinessDate)
+			if err != nil {
+				return err
+			}
+			query := h.TargetSearch{Person: a.Person, Employer: a.Employer, Search: in.Search, Page: in.Page}
+			return u.positionTargets(ctx, day, query, permission, "transfer", &a, &items)
 		}
 		if in.Department != "" {
 			if e = u.requireEmployment(ctx, "transfer", a.Person, a.Employer, in.Department); e != nil {

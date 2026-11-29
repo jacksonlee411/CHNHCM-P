@@ -66,6 +66,8 @@ type AddressTypeSource struct {
 	AddressType
 	Dated            bool      `json:"dated"`
 	PreviousRevision string    `json:"previousRevision,omitempty"`
+	ArchiveBefore    string    `json:"archiveBefore,omitempty"`
+	ArchiveAfter     string    `json:"archiveAfter,omitempty"`
 	ActorID          *string   `json:"actorId,omitempty"`
 	RecordedAt       time.Time `json:"recordedAt"`
 }

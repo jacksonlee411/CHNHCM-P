@@ -5,11 +5,13 @@ CommonMark. Code fences are excluded from document headings, links and anchors.
 """
 
 from datetime import date
+import json
 import os
 from pathlib import Path, PurePosixPath
+import posixpath
 import re
+import subprocess
 from urllib.parse import unquote, urlsplit
-from design_revisions import historical_source_exists
 
 
 DOCUMENT_ID = re.compile(r'CHNHCM-[0-9]{3}\Z')
@@ -20,6 +22,7 @@ STABLE_ANCHOR_CANDIDATE = re.compile(r'[mx][0-9]{2}-(?:br|scn|ac)-[0-9]{3}\Z', r
 HEADINGS = re.compile(r'^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$', re.MULTILINE)
 ANCHORS = re.compile(r'<a\s+[^>]*?id=["\']([^"\']+)["\'][^>]*>', re.IGNORECASE)
 IGNORED_DIRS = {'.git', '.local', 'node_modules', 'dist', '__pycache__'}
+ASSET_STATES = {'registered', 'extracted', 'implemented', 'verified'}
 TYPE_DIRECTORIES = {
     'governance': 'docs/governance/', 'decision': 'docs/adr/',
     'architecture': 'docs/architecture/', 'preservation': 'docs/assets/',
@@ -144,7 +147,7 @@ def heading_errors(text, label, numbered=True):
 
 
 def safe_path(root, value):
-    if not isinstance(value, str) or not value or '\\' in value:
+    if not isinstance(value, str) or not value or '\x00' in value or '\\' in value:
         return None
     path = PurePosixPath(value)
     if path.is_absolute() or '..' in path.parts or str(path) != value:
@@ -153,6 +156,155 @@ def safe_path(root, value):
     if not candidate.resolve().is_relative_to(root.resolve()):
         return None
     return candidate
+
+
+def private_blob_member(reference):
+    """Return the file within a pinned custodial repository URL, without fetching it."""
+    if not isinstance(reference, str):
+        return None
+    match = re.fullmatch(r'https://github\.com/jacksonlee411/CHNHCM/blob/[0-9a-f]{40}/([^?#]+)', reference)
+    if not match:
+        return None
+    member = unquote(match[1])
+    path = PurePosixPath(member)
+    if path.is_absolute() or not path.parts or '..' in path.parts or '\x00' in member or '\\' in member or str(path) != member:
+        return None
+    return member
+
+
+def asset_reference_exists(root, reference, checkout_files):
+    if private_blob_member(reference) is not None:
+        return True
+    path = safe_path(root, reference)
+    if path is None or reference not in checkout_files or not path.is_file():
+        return False
+    resolved = path.resolve().relative_to(root.resolve())
+    return (str(resolved) in checkout_files
+            and IGNORED_DIRS.isdisjoint((*PurePosixPath(reference).parts, *resolved.parts)))
+
+
+def inventory_evidence_errors(root, inventory):
+    errors = []
+    listed = subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], cwd=root)
+    checkout_files = set(os.fsdecode(listed).split('\0'))
+
+    def inspect(record, label, check_targets=False):
+        state = record.get('state', record)
+        if not isinstance(state, dict):
+            errors.append(f'{label}: asset state must be an object')
+            return
+        if 'state' in record and not ASSET_STATES <= state.keys():
+            errors.append(f'{label}: four asset states required')
+        for key in state.keys() & (ASSET_STATES | {'complete_asset_verified'}):
+            if type(state[key]) is not bool:
+                errors.append(f'{label}.{key}: asset state must be boolean')
+        if state.get('verified') and not any(record.get(key) for key in (
+                'new_evidence', 'evidence', 'adoption_evidence', 'delivery_evidence')):
+            errors.append(f'{label}: verified adoption requires evidence')
+        for key, value in record.items():
+            if key == 'state':
+                continue
+            field = f'{label}.{key}'
+            if key == 'new_evidence' or (key == 'target_files' and (check_targets or state.get('implemented'))):
+                if not isinstance(value, list):
+                    errors.append(f'{field}: file references must be an array')
+                    continue
+                for ref in value:
+                    if not asset_reference_exists(root, ref, checkout_files):
+                        errors.append(f'{field}: missing or invalid reference: {ref}')
+            elif key in {'source_record', 'evidence'} or key.endswith('_evidence'):
+                if not asset_reference_exists(root, value, checkout_files):
+                    errors.append(f'{field}: missing or invalid reference: {value}')
+            elif isinstance(value, dict):
+                inspect(value, field)
+            elif isinstance(value, list):
+                for index, entry in enumerate(value):
+                    if isinstance(entry, dict):
+                        inspect(entry, f'{field}[{index}]')
+
+    for section in ('assets', 'external_verification_sources', 'native_verification_assets',
+                    'experience_templates', 'third_party_dependencies'):
+        for entry in inventory.get(section, []):
+            label = entry.get('id') or entry.get('document') or entry.get('name')
+            if section in ('assets', 'native_verification_assets') and 'state' not in entry:
+                errors.append(f'{label}: missing asset states')
+            if section in ('assets', 'native_verification_assets', 'external_verification_sources'):
+                state = entry.get('state')
+                if not isinstance(entry.get('new_evidence'), list) or (
+                        isinstance(state, dict) and state.get('verified') and not entry['new_evidence']):
+                    errors.append(f'{label}: new_evidence array required with references for a verified asset')
+            if section == 'experience_templates' and 'source_record' not in entry:
+                errors.append(f'{label}: missing source_record')
+            if section == 'native_verification_assets' and 'target_files' not in entry:
+                errors.append(f'{label}: missing target_files')
+            inspect(entry, label, check_targets=section == 'native_verification_assets')
+    return errors
+
+
+def original_dirty_report_commit(git, base, path):
+    registry = 'docs/governance/registry.json'
+    history = git('log', '--full-history', '--reverse', '--topo-order', '--ancestry-path',
+                  '--format=%H', f'{base}..HEAD', '--', registry, path).decode().splitlines()
+    first_saved = None
+    saw_draft = False
+    for commit in [base, *history]:
+        data = git('show', f'{commit}:{registry}')
+        records = json.loads(data).get('governance', {}).get('verification_records', []) if data else []
+        entry = next((r for r in records if r.get('path') == path), None)
+        if entry is None:
+            if first_saved is None and git('cat-file', '-t', f'{commit}:{path}').strip() == b'blob':
+                first_saved = commit
+        elif entry.get('status') == 'draft':
+            saw_draft = True
+        elif entry.get('status') == 'final':
+            if entry.get('base_commit') != base or entry.get('working_tree') != 'dirty':
+                return None
+            # Older reports can predate their ledger entry. A later import or
+            # erratum cannot supply source that was absent in the original.
+            return commit if saw_draft or first_saved is None else first_saved
+    return None if saw_draft else first_saved
+
+
+def historical_source_exists(root, record, relative):
+    """Resolve a retired source at the tested base or the original dirty report."""
+    if not record or record.get('status') != 'final':
+        return False
+    base = record.get('base_commit')
+    if not isinstance(base, str) or not re.fullmatch(r'[0-9a-f]{40}', base):
+        return False
+    if safe_path(root, relative) is None or relative.split('/')[0] not in {
+            'internal', 'tests', 'scripts', 'api', 'apps', 'packages', 'db', 'cmd'}:
+        return False
+
+    def git(*args):
+        result = subprocess.run(['git', *args], cwd=root, capture_output=True)
+        return result.stdout if result.returncode == 0 else b''
+
+    def contains_source(commit):
+        return git('cat-file', '-t', f'{commit}:{relative}').strip() in {b'blob', b'tree'}
+
+    if git('cat-file', '-t', base).strip() != b'commit':
+        return False
+    if contains_source(base):
+        return True
+    if record.get('working_tree') != 'dirty':
+        return False
+    path = record.get('path')
+    report = safe_path(root, path)
+    if report is None or not path.startswith('docs/verification/') or not report.is_file():
+        return False
+
+    commit = original_dirty_report_commit(git, base, path)
+    if commit is None or not contains_source(commit):
+        return False
+    original = git('show', f'{commit}:{path}').decode()
+    for target in markdown_links(original):
+        url = urlsplit(target)
+        if not url.scheme and not url.netloc and url.path:
+            resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), unquote(url.path)))
+            if resolved == relative:
+                return True
+    return False
 
 
 def is_date(value):

@@ -100,7 +100,7 @@ func (u *unit) arrangementMode(ctx context.Context, term f.Period, person, emplo
 		if e != nil {
 			return e
 		}
-		segments, e := u.checkPositionAssignment(ctx, s.AssignmentCheck{Period: term, Enterprise: ent, Category: "Employee", Purpose: purpose, Position: position}, head, policies, false, retained, assignmentOwner(purpose), prior, false)
+		segments, e := u.checkPositionAssignment(ctx, s.AssignmentCheck{Period: term, Enterprise: ent, Category: "Employee", Purpose: purpose, Position: position}, head, policies, false, retained, assignmentOwner(purpose), prior, "")
 		if e != nil {
 			return e
 		}
@@ -128,6 +128,10 @@ func (st *Store) TransferArrangement(ctx context.Context, c f.Credentials, id st
 	return
 }
 func (u *unit) positionTargets(ctx context.Context, term f.Period, in h.TargetSearch, permission, purpose string, assignment *h.Action, out *[]org.EligibleEntity) error {
+	listingPermission := ""
+	if purpose == "transfer" {
+		listingPermission = permission
+	}
 	head, policies, e := u.arrangementRules(ctx)
 	if e != nil {
 		return e
@@ -166,7 +170,7 @@ func (u *unit) positionTargets(ctx context.Context, term f.Period, in h.TargetSe
 					return e
 				}
 			}
-			seg, e := u.checkPositionAssignment(ctx, s.AssignmentCheck{Period: term, Enterprise: ent, Category: "Employee", Purpose: purpose, Position: id, Job: in.Job, Department: in.Department}, head, policies, false, retained, assignmentOwner(purpose), prior, purpose == "transfer")
+			seg, e := u.checkPositionAssignment(ctx, s.AssignmentCheck{Period: term, Enterprise: ent, Category: "Employee", Purpose: purpose, Position: id, Job: in.Job, Department: in.Department}, head, policies, false, retained, assignmentOwner(purpose), prior, listingPermission)
 			if e != nil {
 				var fault *f.Fault
 				if !errors.As(e, &fault) || fault.Status >= 500 {

@@ -109,7 +109,7 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
-		checkLedger(6)
+		checkLedger(7)
 	}
 	replay, err := bootstrap.RecoverManagement(ctx, pool, init.Instance, cmd)
 	must(t, err)

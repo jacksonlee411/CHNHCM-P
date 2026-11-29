@@ -12,7 +12,7 @@ import {
 } from '@chnhcm/ui';
 import { RelationshipContracts } from './RelationshipContracts';
 import { adoptedOfferURL } from './jobLinks';
-import { DutyOriginal, DutyUsage, lastDutyDay } from './ActualDutyFields';
+import { DutyOriginal, DutyUsage, lastDutyDay, originalDutySource } from './ActualDutyFields';
 import {ExchangeOriginal} from './ExchangeFields';
 import {managerPurposes} from './LifecycleFields';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
@@ -306,8 +306,8 @@ export function JobInformation({
     const position = after ? after.position : state?.position;
     const next: JobDraft = {
       mode,
-      originalDuty:after?.duty,
-      paper:after?.duty && data.canVerifyDuty ? {dispatch:after.duty.dispatch,issuer:after.duty.issuer,number:after.duty.number,from:after.duty.from,lastDay:lastDutyDay(after.duty.until)||undefined,observedThrough:after.duty.observedThrough,previous:{id:after.duty.id,version:after.duty.version}}:undefined,
+      dutySource: originalDutySource(after?.duty),
+      dutyLastDay: lastDutyDay(after?.duty?.until) || undefined,
       handover:after?.succession?true:undefined,
       incumbent:after?.succession?{...after.succession,departmentName:adoptedPosition?.departmentName??'',jobName:adoptedPosition?.jobName??''}:undefined,
       exchange:evidence?.exchange,
@@ -359,8 +359,8 @@ export function JobInformation({
     const latest = makeDraft(latestMode, target, successor, latestView);
     if (!latest) return;
     const edited = Object.entries(draft).filter(([key, value]) =>
-      !['mode', 'source', 'action', 'successor', 'exchange', 'originalDuty', 'originalGrade'].includes(key) &&
-      (key !== 'paper' || latestView.canVerifyDuty) && (!['handover', 'incumbent'].includes(key) || latestView.canHandover) &&
+      !['mode', 'source', 'action', 'successor', 'exchange', 'originalGrade'].includes(key) &&
+      (!['handover', 'incumbent'].includes(key) || latestView.canHandover) &&
       JSON.stringify(value) !== JSON.stringify(initial.current?.[key as keyof JobDraft]));
     initial.current = latest;
     setDraft({...latest, ...Object.fromEntries(edited)});
@@ -368,11 +368,14 @@ export function JobInformation({
     setError('');
   }
   function save(record: JobDraft) {
-    if(record.kind==='ActualDuty'){
-      const p=record.paper;
-      const paper=p?.dispatch && p.from && p.observedThrough && p.issuer && p.number ? {dispatch:p.dispatch,issuer:p.issuer,number:p.number,from:p.from,observedThrough:p.observedThrough,lastDay:p.lastDay||undefined,previous:p.previous}:undefined;
-      const o=record.observation;
-      void submit.submit({kind:'duty',input:{expectedSourceVersion:record.source,action:record.action?{action:record.action.id,revision:record.action.revision}:undefined,observation:o?{id:o.id,version:o.version}:undefined,paper}});
+    if (record.kind === 'ActualDuty') {
+      if (!record.position) return;
+      void submit.submit({kind: 'duty', input: {
+        expectedSourceVersion: record.source,
+        action: record.action ? {action: record.action.id, revision: record.action.revision} : undefined,
+        actual: {position: record.position.id, from: record.day, lastDay: record.dutyLastDay, dispatch: record.dutySource?.dispatch},
+        observation: record.dutySource?.observation,
+      }});
       return;
     }
     if(record.kind==='PositionExchange'){
