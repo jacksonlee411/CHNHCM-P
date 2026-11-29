@@ -124,7 +124,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（86）](#evidence-acceptance) · [问题复验（58）](#evidence-retest) · [方案评审（108）](#evidence-review) · [实施评审与问题排查（4）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（86）](#evidence-acceptance) · [问题复验（59）](#evidence-retest) · [方案评审（108）](#evidence-review) · [实施评审与问题排查（4）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -225,6 +225,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 308、310 | [CHNHCM-308 重选职务菜单后的搜索草稿复验](../../verification/308-staffing-menu-search-draft.md) | 2026-11-29 定稿 | 首次 CI 丢失职务搜索编码。复现并修复同址菜单重入时的草稿覆盖，降速重现流程连续 12 轮通过，7 项浏览器专项通过。 | 本仓报告及公开 CI |
 | 027、028、029、012、137 | [CHNHCM-027 开户回执、账号返回和业务单元更正的 PR 复验](../../verification/027-pr-account-return-and-lifecycle.md) | 2026-11-29 定稿 | 开户回执绑定原身份，账号返回原查询，更正前核对所选记录。三个正式用例共六次通过。 | 本仓报告，部分原件需权限 |
 | 027、028、029、142、214、215 | [CHNHCM-027 安全管理与任期基本月薪合流复验](../../verification/027-main-00063-00064.md) | 2026-11-29 定稿 | 00063 与 00064 在两种 4627 旧版合流，原 18 份安全管理回执保留。 | 本仓报告，部分原件需权限 |
 | 317、316、505 | [CHNHCM-317 个人资料地址类型主线容量复验](../../verification/317-main-address-types.md) | 2026-11-28 定稿 | 合并候选整页办理超限。批量读取后两轮通过，最终 20 并发保留、改选 P95 为 1383.20、1321.42 毫秒，3200 次 HTTP 零失败。 | 本仓报告及公开 CI |

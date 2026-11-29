@@ -4259,6 +4259,39 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/308-staffing-menu-search-draft.md",
+        "related_documents": [
+          "CHNHCM-308",
+          "CHNHCM-310"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-29",
+        "base_commit": "99d8fee75fe4660f3b0179d789fde775d5dfbb5c",
+        "working_tree": "dirty",
+        "change_description": "职务配置列表在重选同一菜单时保留未应用的搜索输入，增加只读职务菜单回归。",
+        "environment": "PR #51 的 GitHub Actions，独立临时 profile 的固定前端构建、真实 PostgreSQL/API 和 Chromium。",
+        "scope": "同一职务列表重入、未提交关键词、真实查询及浏览器后退，复验 310 只读原生 200% 缩放。",
+        "results": [
+          {
+            "check": "首次远程浏览器第 16 分片失去已输入的职务编码，本地减慢渲染后复现同一断言。",
+            "result": "failed",
+            "evidence": "docs/verification/308-staffing-menu-search-draft.md"
+          },
+          {
+            "check": "相同降速条件下 12 轮、24 次真实查询均带目标编码。新增和既有共 7 项 Chromium 用例通过，含原失败的只读者 200% 与 1440×900 标准桌面。",
+            "result": "passed",
+            "evidence": "docs/verification/308-staffing-menu-search-draft.md"
+          }
+        ],
+        "limitations": [
+          "本次复验聚焦职务配置列表的搜索草稿和路由。"
+        ],
+        "purpose": "retest",
+        "conclusion": "首次 CI 丢失职务搜索编码。复现并修复同址菜单重入时的草稿覆盖，降速重现流程连续 12 轮通过，7 项浏览器专项通过。",
+        "evidence_access": "public_ci"
+      },
+      {
         "path": "docs/verification/014-document-and-asset-governance.md",
         "related_documents": ["CHNHCM-014", "CHNHCM-005", "CHNHCM-006", "CHNHCM-134"],
         "format": "numbered",
