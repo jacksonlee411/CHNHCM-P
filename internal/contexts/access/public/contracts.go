@@ -96,6 +96,9 @@ type Guard interface {
 	PolicyVersion() int64
 	Principal() Principal
 	Grants() []Grant
+	// PlanBUQuery revalidates a change in effective read rights against the original query facts.
+	PlanBUQuery(ctx context.Context, enterprise string, at time.Time, sameResult func(ReadPlan) bool) (ReadPlan, error)
+	RecordExport(ctx context.Context, requestID, action, objectType string, fields []string, rows int) error
 	Decide(context.Context, Intent) (Decision, error)
 	// DecideReads evaluates read-only projections under this same guarded policy.
 	// It does not persist authorization calculations.

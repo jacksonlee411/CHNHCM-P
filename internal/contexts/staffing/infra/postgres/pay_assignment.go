@@ -12,7 +12,7 @@ import (
 )
 
 // Uses the caller's transaction and the same person and job guards as staffing maintenance.
-func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day string, writing bool) (out st.PayAssignment, err error) {
+func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day, currentDay string, writing bool) (out st.PayAssignment, err error) {
 	if !foundation.ValidID(id) {
 		return out, unknownAssignment()
 	}
@@ -34,6 +34,23 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day 
 			return out, e
 		}
 	}
+	// The current head owns the security scope. A dated segment below supplies salary facts only.
+	var currentDepartment string
+	if !a.Cancelled && a.Period.Includes(currentDay) {
+		e = tx.QueryRow(ctx, `SELECT coalesce((SELECT department_id::text FROM staffing.assignment_segment
+ WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date),'')`,
+			s.Instance, id, a.SourceVersion, currentDay).Scan(&currentDepartment)
+		if e != nil {
+			return out, e
+		}
+	}
+	allowed, e := s.EmploymentAllowed(ctx, tx, subject, "read", a.Person, a.Employer, currentDepartment, false)
+	if e != nil {
+		return out, e
+	}
+	if !allowed {
+		return st.PayAssignment{}, unknownAssignment()
+	}
 	out = st.PayAssignment{Person: a.Person, Assignment: id, Employment: a.Employment, Employer: a.Employer, Source: a.SourceVersion, Department: a.Department, Job: a.Job, From: a.From, Until: a.Until}
 	var grade *h.GradeRef
 	e = tx.QueryRow(ctx, `SELECT department_id,job_id,grade_ref,lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.Department, &out.Job, &grade, &out.SegmentFrom, &out.SegmentUntil)
@@ -41,13 +58,6 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day 
 		return out, e
 	}
 	out.Active = e == nil && !a.Cancelled && a.Period.Includes(day)
-	allowed, e := s.EmploymentAllowed(ctx, tx, subject, "read", a.Person, a.Employer, out.Department, false)
-	if e != nil {
-		return out, e
-	}
-	if !allowed {
-		return st.PayAssignment{}, unknownAssignment()
-	}
 	if !out.Active {
 		return out, nil
 	}

@@ -30,17 +30,19 @@ type Store struct {
 	AfterLogout  func(context.Context, access.Principal)
 }
 type guard struct {
-	policyVersion int64
-	tx            pgx.Tx
-	p             access.Principal
-	grants        []access.Grant
-	readActions   map[string][]access.Grant
-	windows       []timedGrant
-	boundary      time.Time
-	checks        []func(*guard) bool
-	dependents    []*guard
-	changedWindow bool
-	now           time.Time
+	policyVersion  int64
+	tx             pgx.Tx
+	p              access.Principal
+	grants         []access.Grant
+	readActions    map[string][]access.Grant
+	windows        []timedGrant
+	boundary       time.Time
+	checks         []func(*guard) bool
+	dependents     []*guard
+	changedWindow  bool
+	buReadPlans    []buQueryUse
+	exportRecorded bool
+	now            time.Time
 }
 
 type guardContextKey struct{}
@@ -53,11 +55,33 @@ func (g *guard) PolicyVersion() int64        { return g.policyVersion }
 func (g *guard) Principal() access.Principal { return g.p }
 
 func (g *guard) RecordSessionActivity(ctx context.Context) error {
+	var expires time.Time
+	if g.exportRecorded {
+		// Another request may have extended this session. Lock its live row before
+		// touching it so this export cannot revive an idle or expired session.
+		err := g.tx.QueryRow(ctx, `SELECT least(idle_expires_at,absolute_expires_at) FROM access.session
+ WHERE instance_id=$1 AND session_id=$2 AND revoked_at IS NULL FOR UPDATE`, g.p.InstanceID, g.p.SessionID).Scan(&expires)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return denied()
+		}
+		if err != nil {
+			return err
+		}
+	}
 	err := generated.New(g.tx).TouchSession(ctx, generated.TouchSessionParams{
 		InstanceID: g.p.InstanceID, SessionID: g.p.SessionID, AccessedAt: stamp(g.now),
 	})
 	if err != nil {
 		return err
+	}
+	if g.exportRecorded {
+		var live bool
+		if err := g.tx.QueryRow(ctx, "SELECT clock_timestamp() < $1::timestamptz", expires).Scan(&live); err != nil {
+			return err
+		}
+		if !live {
+			return denied()
+		}
 	}
 	return g.ValidateUse()
 }
@@ -539,6 +563,12 @@ func (s *Store) Logout(ctx context.Context, c access.Credentials) error {
 		return e
 	}
 	if e = q.EndSession(ctx, generated.EndSessionParams{InstanceID: s.Instance, SessionID: g.Principal().SessionID}); e != nil {
+		return e
+	}
+	if _, e = tx.Exec(ctx, `INSERT INTO access.security_event
+ (instance_id,event_id,event_kind,occurred_at,action,decision,reason_code,actor_subject_id,target_subject_id,session_ref,request_id)
+ VALUES ($1,$2,'authentication',clock_timestamp(),'session.logout','allow','SESSION_ENDED',$3,$3,$4,$5)`,
+		s.Instance, foundation.NewID(), id, g.Principal().SessionID, operationRequestID(c.RequestID)); e != nil {
 		return e
 	}
 	if _, e = tx.Exec(ctx, "UPDATE access.policy_guard SET policy_no=policy_no+1 WHERE instance_id=$1 AND principal_id=$2", s.Instance, id); e != nil {

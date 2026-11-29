@@ -12,12 +12,34 @@ import (
 )
 
 func (g *guard) PlanReads(ctx context.Context, enterprise string, at time.Time, action access.ReadAction) (access.ReadPlan, error) {
+	return g.planReads(ctx, enterprise, at, action, nil)
+}
+
+func (g *guard) PlanBUQuery(ctx context.Context, enterprise string, at time.Time, sameResult func(access.ReadPlan) bool) (access.ReadPlan, error) {
+	if sameResult == nil {
+		return access.ReadPlan{}, errors.New("BU query requires result validation")
+	}
+	return g.planReads(ctx, enterprise, at, access.BURead, sameResult)
+}
+
+func (g *guard) planReads(ctx context.Context, enterprise string, at time.Time, action access.ReadAction, sameResult func(access.ReadPlan) bool) (access.ReadPlan, error) {
 	if err := ctx.Err(); err != nil {
 		return access.ReadPlan{}, err
 	}
 	if !foundation.ValidID(enterprise) || at.IsZero() || !slices.Contains([]access.ReadAction{access.DepartmentRead, access.DepartmentReference, access.DepartmentHistory, access.DepartmentExport, access.BURead, access.BUReference}, action) {
 		return access.ReadPlan{}, errors.New("invalid read plan purpose")
 	}
+	g.refresh()
+	p, used := g.projectReads(enterprise, at, action, sameResult == nil && !g.boundary.IsZero())
+	if sameResult != nil && !g.boundary.IsZero() {
+		g.buReadPlans = append(g.buReadPlans, buQueryUse{p, sameResult})
+	} else {
+		g.retainProjection(used)
+	}
+	return p, nil
+}
+
+func (g *guard) projectReads(enterprise string, at time.Time, action access.ReadAction, collectGrants bool) (access.ReadPlan, []access.Grant) {
 	p := access.ReadPlan{Origin: g, Instance: g.p.InstanceID, Enterprise: enterprise, Subject: g.p.ID, Session: g.p.SessionID, Day: at.In(foundation.Shanghai).Format("2006-01-02"), At: at, Action: action, Fields: map[string]access.ReadSet{}}
 	add := func(s access.ReadSet, grant access.Grant) access.ReadSet {
 		switch grant.ScopeKind {
@@ -30,7 +52,6 @@ func (g *guard) PlanReads(ctx context.Context, enterprise string, at time.Time, 
 		}
 		return s
 	}
-	g.refresh()
 	var used []access.Grant
 	for _, grant := range g.grants {
 		if grant.Action != string(action) {
@@ -42,7 +63,7 @@ func (g *guard) PlanReads(ctx context.Context, enterprise string, at time.Time, 
 		if !slices.Contains([]string{"enterprise", "bu", "department"}, grant.ScopeKind) || grant.ScopeKind == "department" && !strings.HasPrefix(string(action), "department.") {
 			continue
 		}
-		if !g.boundary.IsZero() {
+		if collectGrants {
 			used = append(used, grant)
 		}
 		p.Allowed = add(p.Allowed, grant)
@@ -61,8 +82,7 @@ func (g *guard) PlanReads(ctx context.Context, enterprise string, at time.Time, 
 	for k, v := range p.Fields {
 		p.Fields[k] = canonical(v)
 	}
-	g.retainProjection(used)
-	return p, nil
+	return p, used
 }
 
 func (g *guard) DecidePlan(ctx context.Context, p access.ReadPlan, r access.ReadIntent) (access.Decision, error) {

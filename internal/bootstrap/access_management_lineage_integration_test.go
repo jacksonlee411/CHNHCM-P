@@ -40,7 +40,11 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 		digests := map[string]string{}
 		for _, name := range []string{"principal", "credential", "grant_assignment", "grant_revision", "policy_version", "management_root", "management_receipt", "security_event"} {
 			var digest string
-			must(t, pool.QueryRow(ctx, "SELECT md5(jsonb_agg(row ORDER BY row)::text) FROM (SELECT to_jsonb(t) row FROM access."+name+" t) rows").Scan(&digest))
+			row := "to_jsonb(t)"
+			if name == "security_event" {
+				row += " - ARRAY['session_ref','export_object_type','export_fields','export_rows']"
+			}
+			must(t, pool.QueryRow(ctx, "SELECT md5(jsonb_agg(row ORDER BY row)::text) FROM (SELECT "+row+" row FROM access."+name+" t) rows").Scan(&digest))
 			digests[name] = digest
 		}
 		return digests
@@ -105,7 +109,7 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
-		checkLedger(6)
+		checkLedger(7)
 	}
 	replay, err := bootstrap.RecoverManagement(ctx, pool, init.Instance, cmd)
 	must(t, err)

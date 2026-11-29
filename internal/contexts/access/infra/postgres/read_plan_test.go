@@ -124,3 +124,26 @@ func TestQuery131ReadPlanCurrentScopeAndRequestBinding(t *testing.T) {
 		t.Fatal("write accepted")
 	}
 }
+
+func TestBUReadScopeTracksEffectiveFieldsAcrossGrantWindows(t *testing.T) {
+	at := time.Now()
+	enterprise, bu := "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"
+	read := access.Grant{Action: "bu.read", ScopeKind: "enterprise", ScopeID: enterprise, ReadFields: []string{"name", "code"}}
+	extra := access.Grant{Action: "bu.read", ScopeKind: "bu", ScopeID: bu, ReadFields: []string{"code"}}
+	create := access.Grant{Action: "bu.create", ScopeKind: "enterprise", ScopeID: enterprise}
+	g := &guard{grants: []access.Grant{read, extra, create}, boundary: at.Add(time.Hour)}
+	_, err := g.PlanBUQuery(t.Context(), enterprise, at, func(access.ReadPlan) bool { return false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.grants = []access.Grant{read}
+	g.changedWindow = true
+	if err := g.ValidateUse(); err != nil {
+		t.Fatal("equivalent coverage or unrelated expiry invalidated the list", err)
+	}
+	g.grants = []access.Grant{extra}
+	g.changedWindow = true
+	if err := g.ValidateUse(); err != access.ErrReadScopeChanged {
+		t.Fatal("narrower BU coverage did not invalidate selection", err)
+	}
+}
