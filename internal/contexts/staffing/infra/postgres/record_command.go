@@ -16,7 +16,8 @@ import (
 
 type recordEdit struct {
 	h.RecordMaintenance
-	duty                              *h.DutyEvidence
+	duty                              *h.ActualDuty
+	paperBased                        bool
 	checkRecordOperation              bool
 	kind, operation, location, action string
 }
@@ -151,9 +152,9 @@ func (u *unit) editRecord(ctx context.Context, id string, edit recordEdit) (out 
 			return out, assignmentConflict()
 		}
 		if (target.Transfer != nil && target.Transfer.Duty != nil) != (edit.duty != nil) {
-			return out, f.Fail(409, "DUTY_OPERATION", "实际履职请凭原出勤材料更正")
+			return out, f.Fail(409, "DUTY_OPERATION", "请从原实际履职办理更正")
 		}
-		if edit.duty != nil && target.Transfer.Duty.ID != edit.duty.ID {
+		if edit.paperBased && (target.Transfer.Duty.DutyRef == nil || target.Transfer.Duty.ID != edit.duty.ID) {
 			return out, f.Fail(409, "DUTY_EVIDENCE", "请使用原出勤材料的准确修订")
 		}
 		if edit.operation == "Correct" && edit.duty == nil && edit.BusinessDate != target.Day {
@@ -276,7 +277,7 @@ func (u *unit) editRecord(ctx context.Context, id string, edit recordEdit) (out 
 				}
 			}
 		}
-		if edit.action == "" && strings.TrimSpace(edit.Notice) == "" {
+		if edit.duty == nil && edit.action == "" && strings.TrimSpace(edit.Notice) == "" {
 			return out, f.Fail(400, "TRANSFER_NOTICE", "请填写调动依据")
 		}
 		if target.Transfer != nil && target.Transfer.Succession != nil {
@@ -295,7 +296,7 @@ func (u *unit) editRecord(ctx context.Context, id string, edit recordEdit) (out 
 			return out, f.Fail(409, "TRANSFER_UNCHANGED", "任职安排和调动依据均未改变")
 		}
 
-		if edit.Notice != "" {
+		if edit.duty != nil || edit.Notice != "" {
 			target.Notice = strings.TrimSpace(edit.Notice)
 		}
 		target.Transfer = &h.JobTransfer{Duty: edit.duty, Department: edit.Department, Job: edit.Job, Position: edit.Position}
@@ -325,7 +326,7 @@ func (u *unit) editRecord(ctx context.Context, id string, edit recordEdit) (out 
 		target.Evidence.LocationChange = &locEvidence
 		records[index] = target
 	}
-	if edit.duty != nil {
+	if edit.duty != nil && edit.duty.DutyRef != nil {
 		if _, e = u.tx.Exec(ctx, `INSERT INTO staffing.duty_application VALUES($1,$2,$3) ON CONFLICT(instance_id,observation_id) DO NOTHING`, u.store.Instance, edit.duty.ID, target.ID); e != nil {
 			return out, e
 		}
@@ -534,7 +535,7 @@ func (u *unit) adoptRecordPeriods(ctx context.Context, a h.Action, records []sav
 		if r.Transfer != nil && r.Transfer.Duty != nil {
 			span = r.Transfer.Duty.Period
 			if span.From != r.Day || a.Until != "" && span.Until != "" && span.Until > a.Until {
-				return f.Fail(409, "DUTY_TERM", "出勤原件超出该任期")
+				return f.Fail(409, "DUTY_TERM", "实际履职期间超出该任期")
 			}
 			if span.Until == "" {
 				span.Until = a.Until
@@ -575,7 +576,7 @@ func (u *unit) adoptRecordPeriods(ctx context.Context, a h.Action, records []sav
 			check := staff.AssignmentCheck{Period: span, Enterprise: ent.ID, Category: "Employee", Purpose: "transfer", Department: department, Job: job, Position: next.Position}
 			admit := ctx
 			if next.Duty != nil {
-				admit = context.WithValue(ctx, dutyContext{}, dutyAdmission{a.Assignment, *next.Duty})
+				admit = context.WithValue(ctx, dutyContext{}, dutyAdmission{a.Assignment, next.Position, next.Duty.Period})
 			}
 			if next.Succession != nil {
 				next.Succession, e = u.adoptSuccession(ctx, a, r.ID, next.Position, span, next.Succession.IncumbentRef)

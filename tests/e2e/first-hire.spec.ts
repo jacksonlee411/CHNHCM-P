@@ -1721,11 +1721,16 @@ async function dutyJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>){
   await expect(page.getByText(new RegExp(store.name+'.*缺 1 编')).last()).toBeVisible();
   await expect(button('保存')).toBeDisabled();
   await button('取消').click();await page.getByRole('dialog').getByRole('button',{name:/放弃/}).click();
-  const enter=async()=>{
-    await button('新增记录').click();await select('办理类型','补录实际履职');await select('履职资料','登记出勤原件');
-    await select('派岗决定',number+' · '+store.name);
-    await page.getByLabel(/出勤出具方/).fill('门店考勤');await page.getByLabel(/出勤原件编号/).fill('考勤'+sample.name);
-    await date('最后履职日',last);await date('出勤核实至',after);
+  const enter = async () => {
+    await button('新增记录').click();
+    await select('办理类型','补录实际履职');
+    await date('实际履职开始日',first);
+    const position = page.getByRole('combobox',{name:/实际履职岗位/});
+    await position.fill(store.name);
+    await page.getByRole('option',{name:store.name,exact:true}).click();
+    await date('最后履职日',last);
+    await expect(page.getByLabel(/出勤原件编号|出勤出具方/)).toHaveCount(0);
+    await expect(button('保存')).toBeEnabled();
   };
   await enter();await button('取消').click();await page.getByRole('dialog').getByRole('button',{name:/放弃/}).click();
   const usage=async(day:string)=>(await request(page,'GET','/api/v1/positions/'+store.id+'/replenishment?businessAt='+day)).body;
@@ -1733,14 +1738,27 @@ async function dutyJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>){
   await enter();await button('保存').focus();await page.keyboard.press('Enter');
   await expect(page.getByText('核定 3 · 实占 4 · 超编 1',{exact:true})).toBeVisible();
   await button('调动 · '+first).click();
-  await expect(page.getByText('门店考勤 · 考勤'+sample.name,{exact:true})).toBeVisible();
   await expect(page.getByText(first+' 至 '+last,{exact:true})).toBeVisible();
   for(const day of [first,'2026-04-06',last,after]){const v=await usage(day);expect([v.quota,v.occupied,v.excess]).toEqual(day===after?[3,3,0]:[3,4,1])}
+  await chooseRecordAction(page,'更正记录');
+  await expect(page.getByRole('combobox',{name:/实际履职岗位/})).toHaveValue(store.name);
+  await date('实际履职开始日','2026-04-06');
+  await select('引用已有资料',number);
+  await button('保存').click();
+  await expect(page.getByText('核定 3 · 实占 4 · 超编 1',{exact:true})).toBeVisible();
+  expect((await usage(first)).occupied).toBe(3);
+  await button('调动 · 2026-04-06').click();
+  await expect(page.getByText(number,{exact:true})).toBeVisible();
+  const revisions=page.getByRole('button',{name:/查看修订/});
+  await expect(revisions).toHaveCount(2);
+  await revisions.last().click();
+  await expect(page.getByText(first+' 至 '+last,{exact:true})).toBeVisible();
+  await button('返回当前职务信息').click();
   await chooseEffectiveDate(page,after);await expect(page.getByText(home.name+' · 占编',{exact:true})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 }
 const seedDuty=(page:Page)=>seed(page,true,'2026-04-01');
-for(const [width,height] of desktopViewports){
+for(const [width,height] of [...desktopViewports,[1440,540] as const]){
   test(`M04 满编门店的三天实况补录 ${width}x${height}`,async({page})=>{
     test.setTimeout(150000);await signIn(page);const sample=await seedDuty(page);await page.setViewportSize({width,height});await dutyJourney(page,sample);
   });

@@ -32,7 +32,7 @@ func (u *unit) positionReadable(ctx context.Context, enterprise string) (bool, e
 	return true, nil
 }
 
-func (u *unit) checkPositionAssignment(ctx context.Context, in s.AssignmentCheck, head string, rows []s.AssignmentPolicy, locked bool, retained []f.Period, owner, prior string, listFull bool) ([]s.AssignmentSegment, error) {
+func (u *unit) checkPositionAssignment(ctx context.Context, in s.AssignmentCheck, head string, rows []s.AssignmentPolicy, locked bool, retained []f.Period, owner, prior string, listingPermission string) ([]s.AssignmentSegment, error) {
 	if !f.ValidID(in.Position) || !in.Period.Valid() || in.Category == "" || in.Purpose == "" {
 		return nil, f.Fail(400, "M03_INVALID_INPUT", "请核对岗位、任期、人员类别与用途")
 	}
@@ -122,8 +122,8 @@ func (u *unit) checkPositionAssignment(ctx context.Context, in s.AssignmentCheck
 	if hasSuccession {
 		boundaries = append(boundaries, succession.source.From, succession.source.Until)
 	}
-	proof, hasDuty := ctx.Value(dutyContext{}).(dutyAdmission)
-	hasDuty = hasDuty && owner == "M04" && prior == proof.assignment && in.Position == proof.evidence.Position && in.Purpose == "transfer"
+	duty, hasDuty := ctx.Value(dutyContext{}).(dutyAdmission)
+	hasDuty = hasDuty && owner == "M04" && prior == duty.assignment && in.Position == duty.position && in.Purpose == "transfer"
 	for _, p := range promised {
 		boundaries = append(boundaries, p.From, p.Until)
 	}
@@ -170,7 +170,7 @@ func (u *unit) checkPositionAssignment(ctx context.Context, in s.AssignmentCheck
 				return s.Seats == 0 && s.Position == in.Position && s.Includes(p.From)
 			})
 		}
-		actual := hasDuty && proof.evidence.Includes(p.From)
+		actual := hasDuty && duty.Includes(p.From)
 		if actual && rule.Mode != "PositionManaged" {
 			return nil, f.Fail(409, "DUTY_POLICY", p.From+" 起没有可采用的按岗位任职规则")
 		}
@@ -210,7 +210,7 @@ func (u *unit) checkPositionAssignment(ctx context.Context, in s.AssignmentCheck
 				if !errors.As(e, &fault) || fault.Code != "M03_QUOTA_SHORTAGE" {
 					return nil, e
 				}
-				if !listFull && !actual && !fulfilling {
+				if listingPermission == "" && !actual && !fulfilling {
 					return nil, f.Fail(409, fault.Code, record.Data["name"]+"："+fault.Message)
 				}
 			}
@@ -232,7 +232,7 @@ func (u *unit) checkPositionAssignment(ctx context.Context, in s.AssignmentCheck
 			intake = coverage
 			if r := replenishmentAt(settings, p.From); r != nil {
 				intake = r.Revision
-				if r.Paused && !actual && !fulfilling && !slices.ContainsFunc(retained, func(v f.Period) bool { return v.Includes(p.From) }) {
+				if r.Paused && listingPermission != "duty.correct" && !actual && !fulfilling && !slices.ContainsFunc(retained, func(v f.Period) bool { return v.Includes(p.From) }) {
 					return nil, f.Fail(409, "POSITION_PAUSED", p.From+" 起岗位暂停补员")
 				}
 			}
@@ -313,6 +313,9 @@ func (u *unit) positionEmploymentScope(ctx context.Context, id string, term f.Pe
 			continue
 		}
 		ok, e := u.employmentAllowed(ctx, permission, person, employer, pos.Records[i].Data["departmentId"], employer == "")
+		if e == nil && ok && permission == "duty.correct" {
+			ok, e = u.employmentAllowed(ctx, "read", person, employer, pos.Records[i].Data["departmentId"], false)
+		}
 		if e != nil || !ok {
 			return false, e
 		}

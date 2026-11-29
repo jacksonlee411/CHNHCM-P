@@ -37,7 +37,7 @@ type SuccessionOption struct {
 	Job        string `json:"jobName"`
 }
 type JobTransfer struct {
-	Duty       *DutyEvidence             `json:"duty,omitempty"`
+	Duty       *ActualDuty               `json:"duty,omitempty"`
 	Succession *Succession               `json:"succession,omitempty"`
 	Position   string                    `json:"position,omitempty"`
 	Department string                    `json:"department,omitempty"`

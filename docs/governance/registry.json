@@ -3591,7 +3591,7 @@
       "status": "active",
       "type": "architecture",
       "modules": [],
-      "scope": "跨模块选择业务对象、受控参考对象、轻量词表、规则配置与产品枚举，约定轻量配置的维护、采用、成本验证及演进。",
+      "scope": "跨模块选择业务对象、受控参考对象、轻量词表、规则配置与产品枚举，区分事实登记、辅助资料与业务决定，按单项要求确定发生日或持续期间，约定轻量配置的维护、采用、成本验证及演进。",
       "format": "numbered",
       "review": {
         "date": "2026-11-28",
@@ -27454,6 +27454,54 @@
         "purpose": "review",
         "conclusion": "三轮评审通过，完成对象与配置选型、按日选用、并发维护及原采用的场景走查。",
         "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/316-dates-and-original-adoption.md",
+        "related_documents": [
+          "CHNHCM-316",
+          "CHNHCM-120",
+          "CHNHCM-313",
+          "CHNHCM-401",
+          "CHNHCM-403",
+          "CHNHCM-506",
+          "CHNHCM-507"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-29",
+        "base_commit": "e0814f764c75358245bab00b79f464b90394a8b0",
+        "working_tree": "dirty",
+        "change_description": "将按发生日或持续期间选用规则纳入共享标准，修正原任职履职补录，登记两条保存路径都强制出勤原件的设计反例。",
+        "environment": "wt-dev-f，Go 1.26、PostgreSQL 18.6、Chromium。",
+        "scope": "真实 PostgreSQL 和 HTTP 的同笔跨期入职、材料及编制采用，原任职补录、更正及原值查回。正常菜单及固定验收样例。",
+        "results": [
+          {
+            "check": "修正前，有权 HR 已提供派岗决定和实际日期，表单和直接接口仍要求出勤原件。",
+            "result": "failed",
+            "evidence": "docs/verification/316-dates-and-original-adoption.md"
+          },
+          {
+            "check": "有权 HR 无资料或仅有派岗决定均可补录。真实数据库核对满编且暂停补员、持续在岗、未来与越权拒绝、原件版本和更正前用量。",
+            "result": "passed",
+            "evidence": "docs/verification/316-dates-and-original-adoption.md"
+          },
+          {
+            "check": "桌面两种高度及原生 200% 三条履职流程通过。固定 4386 从原任职无资料保存、仅引派岗决定更正，按日核对人数并通过链接查回首版。",
+            "result": "passed",
+            "evidence": "docs/verification/316-dates-and-original-adoption.md"
+          },
+          {
+            "check": "跨期入职在同一原单按到岗日取材料规则，按整段取任职政策。7 月补录 6 月到岗、7 月到岗缺材料、后段缺编及两次拒绝零写入均经真实 HTTP 复验。",
+            "result": "passed",
+            "evidence": "docs/verification/316-dates-and-original-adoption.md"
+          }
+        ],
+        "limitations": [
+          "跨期入职的两份材料规则为独立测试库中的合成客户配置。"
+        ],
+        "purpose": "retest",
+        "conclusion": "规则日期口径已采纳。已发生的履职可由有权人事按实际岗位和期间登记，资料按需引用。跨期拟安排按各段名额处理，原采用可查。",
+        "evidence_access": "mixed"
       },
       {
         "path": "docs/verification/317-person-address-types.md",

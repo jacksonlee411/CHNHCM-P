@@ -29,6 +29,8 @@ Go唯一裁决业务不变量，前端仅布局、输入辅助及类型API调用
 
 ### 2.1 资料与关系引用
 
+消费域在合同中指定政策或关系取哪一天、需要覆盖哪段期间。按日对象提供该日或该段的准确来源。一次性要求和持续条件的选择、补录与原采用遵循[共享建模规范](../../architecture/316-object-and-configuration-models.md#rule-date-basis)。
+
 BU资料保持现有name/nameEn。DepartmentData含name、shortName、managementBuId及不可变行政成员采用引用；编码属于稳定身份。行政父边只归Hierarchy，部门修订不再存另一份可写parentId。公开parentDepartmentId是关系命令面，由应用服务委托Hierarchy；关系引用变化参与部门候选的数据/结构比较，即使名称不变也不是no_change。
 
 同部门同日一个当前成员；统一更正仍指向准确记录/修订。停用继承前序全部资料及准确修订引用，重新启用保存独立资料快照。显式null、缺失、空值、声明字段权及NFC等价保持沿013；新字段不能被`map[string]any`吞掉或被名称专用比较遗漏。资料Clone不共享可变slice/map/指针。
