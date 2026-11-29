@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Box, Button, Stack, Tabs, Tab } from '@mui/material';
+import { Alert, Box, Button, Stack, Tabs, Tab, Typography } from '@mui/material';
 import HomeWorkOutlined from '@mui/icons-material/HomeWorkOutlined';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useGridApiRef, type GridColDef } from '@mui/x-data-grid';
@@ -396,7 +396,10 @@ function AddressTypeHistory({ item, refresh }: { item: Item; refresh: () => void
       )}
       {value && (
         <>
-          <ObjectDetailField label="记录时刻">{recordedTime(value.recordedAt)}</ObjectDetailField>
+          <ObjectDetailField label="记录时刻">
+            <time dateTime={value.recordedAt}>{recordedTime(value.recordedAt)}</time>
+            <details><summary>原始记录时刻</summary>{value.recordedAt}</details>
+          </ObjectDetailField>
           <ObjectDetailField label="名称">{value.name}</ObjectDetailField>
           <ObjectDetailField label="排序">{value.sortOrder}</ObjectDetailField>
           {value.dated ? (
@@ -410,6 +413,13 @@ function AddressTypeHistory({ item, refresh }: { item: Item; refresh: () => void
           )}
           {value.previousRevision && (
             <Button onClick={() => setRevision(value.previousRevision!)}>上一条修订</Button>
+          )}
+          {(value.archiveBefore || value.archiveAfter) && (
+            <Box>
+              <Typography>以下旧原件按记录时刻排列，修订先后未留存。</Typography>
+              {value.archiveBefore && <Button onClick={() => setRevision(value.archiveBefore!)}>前一份原件</Button>}
+              {value.archiveAfter && <Button onClick={() => setRevision(value.archiveAfter!)}>后一份原件</Button>}
+            </Box>
           )}
           {revision !== item.revision && (
             <Button onClick={() => setRevision(item.revision)}>返回当前修订</Button>

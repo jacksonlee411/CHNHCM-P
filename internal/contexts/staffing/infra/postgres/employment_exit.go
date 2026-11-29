@@ -101,7 +101,7 @@ func (st *Store) ExitAssignment(ctx context.Context, c f.Credentials, id, key st
 			if clipped, err := u.exitConflictsWithDuty(ctx, term.ID, exit.FirstInactive); err != nil {
 				return "", err
 			} else if clipped {
-				return "", f.Fail(409, "EXIT_DUTY", "退出日期与已核实的履职日冲突，请核对退出日期或更正出勤原件")
+				return "", f.Fail(409, "EXIT_DUTY", "退出日期与已核实的履职日冲突，请核对退出日期和实际履职记录")
 			}
 			var successor bool
 			if e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM staffing.assignment_member m JOIN staffing.employment_action_revision r USING(instance_id,action_id,revision)

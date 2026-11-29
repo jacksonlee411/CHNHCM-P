@@ -158,8 +158,8 @@ func (u *unit) assignmentPlacement(ctx context.Context, a h.Action, day string) 
 }
 
 type actionDisclosure struct {
-	from, to          bool
-	before, beforeJob string
+	from, to, actualDuty bool
+	before, beforeJob    string
 }
 
 func (u *unit) actionDisclosure(ctx context.Context, a h.Action, history bool) (v actionDisclosure, err error) {
@@ -178,9 +178,9 @@ func (u *unit) actionDisclosure(ctx context.Context, a h.Action, history bool) (
 		return
 	}
 	var before, after string
-	err = u.tx.QueryRow(ctx, `SELECT adoption#>>'{transfer,beforeDepartment}',adoption#>>'{transfer,after,department}',adoption#>>'{transfer,beforeJob}'
+	err = u.tx.QueryRow(ctx, `SELECT adoption#>>'{transfer,beforeDepartment}',adoption#>>'{transfer,after,department}',adoption#>>'{transfer,beforeJob}',coalesce(jsonb_typeof(adoption#>'{transfer,after,duty}')='object',false)
         FROM staffing.employment_action_revision WHERE instance_id=$1 AND action_id=$2 AND revision=$3`,
-		u.store.Instance, a.ID, a.Revision).Scan(&before, &after, &v.beforeJob)
+		u.store.Instance, a.ID, a.Revision).Scan(&before, &after, &v.beforeJob, &v.actualDuty)
 	v.before = before
 	if err != nil {
 		return

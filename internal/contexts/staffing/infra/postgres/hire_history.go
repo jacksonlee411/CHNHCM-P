@@ -607,6 +607,7 @@ func (st *Store) OriginalAction(ctx context.Context, c f.Credentials, id, revisi
 				}
 				if !slices.ContainsFunc(transfer.After.Segments, func(v staff.AssignmentSegment) bool { return v.Position != "" }) {
 					transfer.After.Position = ""
+					transfer.After.Duty = nil
 				}
 			}
 			if !disclosure.from {
