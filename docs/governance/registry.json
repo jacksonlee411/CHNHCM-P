@@ -183,15 +183,15 @@
       "status": "active",
       "type": "governance",
       "modules": [],
-      "scope": "固定分支、工作树及文档编号分配",
+      "scope": "固定分支、文档号段、开放 PR 和跨分支公共变更的协作及交付。",
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-16",
-        "reviewer": "Codex主代理发布与验证复核，非独立代理或人工评审",
-        "scope": "CI当前实现、生效边界与PR #19首失败及整改记录；最终门禁和运行更新按发布记录接续。",
+        "date": "2026-11-29",
+        "reviewer": "Codex 主代理（本次逐项自审）",
+        "scope": "第 5 节同源分支的草稿与开放 PR、分阶段累计交付和多目标例外。对照第 6 节公共变更分工。",
         "result": "accepted",
-        "evidence": "docs/verification/136-actions-publication.md"
+        "evidence": "docs/verification/014-document-and-asset-governance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -211,11 +211,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-10-30",
-        "reviewer": "/root（Codex 主代理实施后复核，非独立评审或人工批准）",
-        "scope": "复核数字章节、资产采用角色/流程/独立状态与失败证据；正文和台账保持，不提升任何资产完成状态。",
+        "date": "2026-11-29",
+        "reviewer": "Codex 主代理（本次逐项自审）",
+        "scope": "第 3、5 节的整项与限定采用、首败及补验、公开和受限证据定位，M02 新来源与 008 归档交接。",
         "result": "accepted",
-        "evidence": "docs/verification/014-numbered-format-migration.md"
+        "evidence": "docs/verification/014-document-and-asset-governance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -551,11 +551,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 主代理",
-        "scope": "现行规范适用范围的写法、历史批次的查证入口，以及部分替代在正文、登记和生成目录的一致性。",
+        "date": "2026-11-29",
+        "reviewer": "Codex 主代理（本次逐项自审）",
+        "scope": "第 2 节干净基线与脏工作区定稿原件、受限来源归属，第 8.1 节实质修订的当次审阅登记。",
         "result": "accepted",
-        "evidence": "docs/verification/014-128-scope-and-replacement.md"
+        "evidence": "docs/verification/014-document-and-asset-governance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -2349,15 +2349,15 @@
         "M02",
         "X03"
       ],
-      "scope": "跨主机固定分支、独立运行环境、公共变更协作及万科组织来源版本共享；不代表其他主机已部署或容量通过。",
+      "scope": "跨主机固定工作树、独立环境、公共变更接续、项目技能分发及私有组织原件的仓外保管。",
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-16",
-        "reviewer": "Codex主代理发布与验证复核，非独立代理或人工评审",
-        "scope": "CI当前实现、生效边界与PR #19首失败及整改记录；最终门禁和运行更新按发布记录接续。",
+        "date": "2026-11-29",
+        "reviewer": "Codex 主代理（本次逐项自审）",
+        "scope": "第 2 节 P 仓检出，第 5.1 节本树项目技能入口、快进或引入指定提交，第 6 节私有组织原件和重放账本的仓外边界。",
         "result": "accepted",
-        "evidence": "docs/verification/136-actions-publication.md"
+        "evidence": "docs/verification/014-document-and-asset-governance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4258,6 +4258,44 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/014-document-and-asset-governance.md",
+        "related_documents": ["CHNHCM-014", "CHNHCM-005", "CHNHCM-006", "CHNHCM-134"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-29",
+        "base_commit": "3c312acc73f5205d1f7ec27e55a7ba4ebf6bf0bf",
+        "working_tree": "dirty",
+        "change_description": "复核四份治理合同及登记，修正资产采用范围、证据定位和定稿报告的源码检查。",
+        "environment": "wt-dev-e，本地 make check、独立 Git 检出、临时 Git 历史及私仓固定提交的对象元数据。",
+        "scope": "协作条款审阅，资产采用与补验，公开及私有证据入口，源码受测版本和 008 归档交接。",
+        "results": [
+          {
+            "check": "原检查接受缺失的字体证据、勘误后才出现的源码，七个受限附件有 19 处无效仓内引用。",
+            "result": "failed",
+            "evidence": "docs/verification/014-document-and-asset-governance.md"
+          },
+          {
+            "check": "复评发现两项人员资产整项状态超出原报告、30 处旧目标已迁移，检查器还漏判临时文件、状态类型及补登记原件。",
+            "result": "failed",
+            "evidence": "docs/verification/014-document-and-asset-governance.md"
+          },
+          {
+            "check": "四份合同当次审阅、008 交接、限定采用及补验逐项查证。比对 233 项 CubeBox 来源、348 份旧验证登记和 599 个固定文件指针。",
+            "result": "passed",
+            "evidence": "docs/verification/014-document-and-asset-governance.md"
+          },
+          {
+            "check": "隔离检出拒绝失效证据，恢复后通过。两处真实历史源码可查回。最终 make check 含 205 项 Python 测试，固定分支检查通过，末轮复评未发现新增问题。",
+            "result": "passed",
+            "evidence": "docs/verification/014-document-and-asset-governance.md"
+          }
+        ],
+        "limitations": ["私有附件只查对象元数据。产品行为按原报告的受测范围查阅。"],
+        "purpose": "governance",
+        "conclusion": "五项初评问题及后续同类问题已修复。四轮自审核对了合同、来源、采用范围及历史证据，末轮未发现新增问题。私有附件按对象元数据查证。",
+        "evidence_access": "mixed"
+      },
       {
         "path": "docs/verification/214-assignment-base-pay-implementation.md",
         "related_documents": [

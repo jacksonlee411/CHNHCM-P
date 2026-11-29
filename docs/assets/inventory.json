@@ -145,7 +145,7 @@
           "scope": "全部已接BU维护直接保存；保留当前Go规则、原来源/终态/日志及导航，移除手动预览，自动提供必要表单辅助。仅覆盖本批维护，不提升整资产完成。",
           "target_files": [
             "apps/web/src/features/organization/TimelineEditor.tsx",
-            "apps/web/src/features/organization/JointTimelineEditor.tsx",
+            "https://github.com/jacksonlee411/CHNHCM/blob/83b4a903ee836a0f53ca0dd406560d7c3289e3a5/apps/web/src/features/organization/JointTimelineEditor.tsx",
             "tests/e2e/direct-save.spec.ts"
           ],
           "implemented": true,
@@ -1463,7 +1463,7 @@
           "target_files": [
             "docs/guides/124-dated-object-admission-and-capacity.md",
             "docs/templates/dated-object-admission.md",
-            "tests/capacity/r6/main.go"
+            "https://github.com/jacksonlee411/CHNHCM/blob/253756b7409b1271b72ca4de28425067ed6c34d8/tests/capacity/r6/main.go"
           ],
           "implemented": true,
           "verified": false,
@@ -1556,7 +1556,7 @@
           "target_files": [
             "docs/guides/124-dated-object-admission-and-capacity.md",
             "docs/templates/dated-object-admission.md",
-            "tests/capacity/r6/main.go"
+            "https://github.com/jacksonlee411/CHNHCM/blob/253756b7409b1271b72ca4de28425067ed6c34d8/tests/capacity/r6/main.go"
           ],
           "implemented": true,
           "verified": false,
@@ -1637,7 +1637,7 @@
           "target_files": [
             "docs/guides/124-dated-object-admission-and-capacity.md",
             "docs/templates/dated-object-admission.md",
-            "tests/capacity/r6/main.go"
+            "https://github.com/jacksonlee411/CHNHCM/blob/253756b7409b1271b72ca4de28425067ed6c34d8/tests/capacity/r6/main.go"
           ],
           "implemented": true,
           "verified": false,
@@ -1731,7 +1731,7 @@
           "target_files": [
             "docs/guides/124-dated-object-admission-and-capacity.md",
             "docs/templates/dated-object-admission.md",
-            "tests/capacity/r6/main.go"
+            "https://github.com/jacksonlee411/CHNHCM/blob/253756b7409b1271b72ca4de28425067ed6c34d8/tests/capacity/r6/main.go"
           ],
           "implemented": true,
           "verified": false,
@@ -1824,7 +1824,7 @@
           "target_files": [
             "docs/guides/124-dated-object-admission-and-capacity.md",
             "docs/templates/dated-object-admission.md",
-            "tests/capacity/r6/main.go"
+            "https://github.com/jacksonlee411/CHNHCM/blob/253756b7409b1271b72ca4de28425067ed6c34d8/tests/capacity/r6/main.go"
           ],
           "implemented": true,
           "verified": false,
@@ -1918,7 +1918,7 @@
           "target_files": [
             "docs/guides/124-dated-object-admission-and-capacity.md",
             "docs/templates/dated-object-admission.md",
-            "tests/capacity/r6/main.go"
+            "https://github.com/jacksonlee411/CHNHCM/blob/253756b7409b1271b72ca4de28425067ed6c34d8/tests/capacity/r6/main.go"
           ],
           "implemented": true,
           "verified": false,
@@ -2747,7 +2747,7 @@
           "scope": "Go新增/普通更正的日期/快照/授权/真实DB预期；不沿用旧算法及其通过结论",
           "target_files": [
             "internal/contexts/organization/domain/timeline_test.go",
-            "tests/integration/record_maintenance_test.go"
+            "https://github.com/jacksonlee411/CHNHCM/blob/f5cf6ecee414f445fe7cd8c53e51ebd5ff1e7f31/tests/integration/record_maintenance_test.go"
           ],
           "implemented": true,
           "verified": true,
@@ -2882,7 +2882,7 @@
           "scope": "按011重写普通资料新增/更正、独立后继及完整候选公共基础；启停/删除/改日/联合仅领域基础，未开放纵向写入",
           "target_files": [
             "internal/contexts/organization/domain/timeline.go",
-            "internal/contexts/organization/application/maintenance.go"
+            "https://github.com/jacksonlee411/CHNHCM/blob/f5cf6ecee414f445fe7cd8c53e51ebd5ff1e7f31/internal/contexts/organization/application/maintenance.go"
           ],
           "implemented": true,
           "verified": true,
@@ -2922,7 +2922,7 @@
           "scope": "全部已接BU维护直接保存；保留当前Go规则、原来源/终态/日志及导航，移除手动预览，自动提供必要表单辅助。仅覆盖本批维护，不提升整资产完成。",
           "target_files": [
             "apps/web/src/features/organization/TimelineEditor.tsx",
-            "apps/web/src/features/organization/JointTimelineEditor.tsx",
+            "https://github.com/jacksonlee411/CHNHCM/blob/83b4a903ee836a0f53ca0dd406560d7c3289e3a5/apps/web/src/features/organization/JointTimelineEditor.tsx",
             "tests/e2e/direct-save.spec.ts"
           ],
           "implemented": true,
@@ -2985,8 +2985,8 @@
           "document": "CHNHCM-010",
           "scope": "原来源、准确修订及原结果回读保护，当前权限及多来源读取；源资产全场景未覆盖",
           "target_files": [
-            "tests/integration/record_maintenance_test.go",
-            "tests/integration/schema_admission_test.go"
+            "https://github.com/jacksonlee411/CHNHCM/blob/f5cf6ecee414f445fe7cd8c53e51ebd5ff1e7f31/tests/integration/record_maintenance_test.go",
+            "https://github.com/jacksonlee411/CHNHCM/blob/f5cf6ecee414f445fe7cd8c53e51ebd5ff1e7f31/tests/integration/schema_admission_test.go"
           ],
           "implemented": true,
           "verified": true,
@@ -3834,7 +3834,7 @@
           "target_files": [
             "docs/guides/124-dated-object-admission-and-capacity.md",
             "docs/templates/dated-object-admission.md",
-            "tests/capacity/r6/main.go"
+            "https://github.com/jacksonlee411/CHNHCM/blob/253756b7409b1271b72ca4de28425067ed6c34d8/tests/capacity/r6/main.go"
           ],
           "implemented": true,
           "verified": false,
@@ -4071,7 +4071,7 @@
           "scope": "今日部门树样式、范围、固定成员导出及导航限定阶段通过；完整万科6份CSV、800浏览器和132290来源保护补齐。容量遗留交125，完整源资产及全容量不在本条通过范围。",
           "target_files": [
             "apps/web/src/features/organization/DepartmentTree.tsx",
-            "apps/web/src/features/organization/DepartmentTreePanel.tsx",
+            "https://github.com/jacksonlee411/CHNHCM/blob/ee296223a3bfaaa8db6c9421ad4a4008b873b8aa/apps/web/src/features/organization/DepartmentTreePanel.tsx",
             "apps/web/src/features/organization/DatedPages.tsx"
           ],
           "implemented": true,
@@ -4440,7 +4440,7 @@
           "document": "CHNHCM-010",
           "scope": "当前详情到新增/更正表单、预览、保存、错误恢复及历史只读；其余对象/维护未采用",
           "target_files": [
-            "apps/web/src/features/organization/MaintainBusinessUnit.tsx",
+            "https://github.com/jacksonlee411/CHNHCM/blob/f5cf6ecee414f445fe7cd8c53e51ebd5ff1e7f31/apps/web/src/features/organization/MaintainBusinessUnit.tsx",
             "apps/web/src/features/organization/BusinessUnits.tsx"
           ],
           "implemented": true,
@@ -4520,7 +4520,7 @@
           "scope": "全部已接BU维护直接保存；保留当前Go规则、原来源/终态/日志及导航，移除手动预览，自动提供必要表单辅助。仅覆盖本批维护，不提升整资产完成。",
           "target_files": [
             "apps/web/src/features/organization/TimelineEditor.tsx",
-            "apps/web/src/features/organization/JointTimelineEditor.tsx",
+            "https://github.com/jacksonlee411/CHNHCM/blob/83b4a903ee836a0f53ca0dd406560d7c3289e3a5/apps/web/src/features/organization/JointTimelineEditor.tsx",
             "tests/e2e/direct-save.spec.ts"
           ],
           "implemented": true,
@@ -4534,7 +4534,7 @@
           "target_files": [
             "apps/web/src/features/organization/BusinessUnitColumnFilter.tsx",
             "apps/web/src/features/organization/BusinessUnitListControls.tsx",
-            "apps/web/src/features/organization/useBusinessUnitNavigation.ts"
+            "https://github.com/jacksonlee411/CHNHCM/blob/1009a93f6d5384b737d0516520b8ff01c8333c87/apps/web/src/features/organization/useBusinessUnitNavigation.ts"
           ],
           "implemented": true,
           "verified": true,
@@ -4560,7 +4560,7 @@
           "scope": "仅BU普通维护取消通用查看日期：列表按服务端今日、未来首条可发现；详情按所选记录，返回/来源/保存定位保持。部门及源资产其余范围未实施。",
           "target_files": [
             "apps/web/src/features/organization/BusinessUnits.tsx",
-            "apps/web/src/features/organization/useBusinessUnitNavigation.ts",
+            "https://github.com/jacksonlee411/CHNHCM/blob/833e71e852a188bea5a49c3a22664a817621c8f6/apps/web/src/features/organization/useBusinessUnitNavigation.ts",
             "packages/ui/src/components/RecordControl.tsx"
           ],
           "implemented": true,
@@ -4672,7 +4672,7 @@
           "document": "CHNHCM-010",
           "scope": "显式字段选择、英文清空、原日期/分类只读和就地错误；由Go决定业务资格",
           "target_files": [
-            "apps/web/src/features/organization/MaintainBusinessUnit.tsx"
+            "https://github.com/jacksonlee411/CHNHCM/blob/f5cf6ecee414f445fe7cd8c53e51ebd5ff1e7f31/apps/web/src/features/organization/MaintainBusinessUnit.tsx"
           ],
           "implemented": true,
           "verified": true,
@@ -5464,7 +5464,7 @@
           "scope": "全部已接BU维护直接保存；保留当前Go规则、原来源/终态/日志及导航，移除手动预览，自动提供必要表单辅助。仅覆盖本批维护，不提升整资产完成。",
           "target_files": [
             "apps/web/src/features/organization/TimelineEditor.tsx",
-            "apps/web/src/features/organization/JointTimelineEditor.tsx",
+            "https://github.com/jacksonlee411/CHNHCM/blob/83b4a903ee836a0f53ca0dd406560d7c3289e3a5/apps/web/src/features/organization/JointTimelineEditor.tsx",
             "tests/e2e/direct-save.spec.ts"
           ],
           "implemented": true,
@@ -5516,7 +5516,7 @@
           "scope": "对象序号/前后导航；采用服务端分页和首尾禁用",
           "target_files": [
             "packages/ui/src/components/RecordNavigation.tsx",
-            "apps/web/src/features/organization/useBusinessUnitNavigation.ts"
+            "https://github.com/jacksonlee411/CHNHCM/blob/889bcd91ebd8c187bf278de6daa06a9bf8f17fec/apps/web/src/features/organization/useBusinessUnitNavigation.ts"
           ],
           "implemented": true,
           "verified": true,
@@ -5659,7 +5659,7 @@
           "document": "CHNHCM-010",
           "scope": "复用现有详情/表单双列和窄屏布局，补验新增/更正七组视口",
           "target_files": [
-            "apps/web/src/features/organization/MaintainBusinessUnit.tsx"
+            "https://github.com/jacksonlee411/CHNHCM/blob/f5cf6ecee414f445fe7cd8c53e51ebd5ff1e7f31/apps/web/src/features/organization/MaintainBusinessUnit.tsx"
           ],
           "implemented": true,
           "verified": true,
@@ -5848,7 +5848,7 @@
           "document": "CHNHCM-010",
           "scope": "复用固定控制区及短屏文档滚动；新增/更正键盘预览保存可达",
           "target_files": [
-            "apps/web/src/features/organization/MaintainBusinessUnit.tsx"
+            "https://github.com/jacksonlee411/CHNHCM/blob/f5cf6ecee414f445fe7cd8c53e51ebd5ff1e7f31/apps/web/src/features/organization/MaintainBusinessUnit.tsx"
           ],
           "implemented": true,
           "verified": true,
@@ -5904,7 +5904,7 @@
           "document": "CHNHCM-019",
           "scope": "仅保留返回查询上下文语义；当前授权集合从Go重读",
           "target_files": [
-            "apps/web/src/features/organization/useBusinessUnitNavigation.ts"
+            "https://github.com/jacksonlee411/CHNHCM/blob/889bcd91ebd8c187bf278de6daa06a9bf8f17fec/apps/web/src/features/organization/useBusinessUnitNavigation.ts"
           ],
           "implemented": true,
           "verified": true,
@@ -5940,7 +5940,7 @@
           "document": "CHNHCM-010",
           "scope": "新增/更正保存和取消保留查看日、所选记录及原返回参数；范围集合由Go读取",
           "target_files": [
-            "apps/web/src/features/organization/MaintainBusinessUnit.tsx"
+            "https://github.com/jacksonlee411/CHNHCM/blob/f5cf6ecee414f445fe7cd8c53e51ebd5ff1e7f31/apps/web/src/features/organization/MaintainBusinessUnit.tsx"
           ],
           "implemented": true,
           "verified": true,
@@ -5980,7 +5980,7 @@
           "scope": "111基础列表计划采用；Pro/List view/分页/返回目标按110；仅实施前文档，未实现未验证。",
           "target_files": [
             "apps/web/src/shared/navigation.ts",
-            "apps/web/src/features/organization/useBusinessUnitNavigation.ts"
+            "https://github.com/jacksonlee411/CHNHCM/blob/3aac1c238d01c4a59621793c0a1025409fbef87f/apps/web/src/features/organization/useBusinessUnitNavigation.ts"
           ],
           "implemented": false,
           "verified": false,
@@ -6062,7 +6062,7 @@
           "target_files": [
             "apps/web/src/features/organization/BusinessUnitColumnFilter.tsx",
             "apps/web/src/features/organization/BusinessUnitListControls.tsx",
-            "apps/web/src/features/organization/useBusinessUnitNavigation.ts"
+            "https://github.com/jacksonlee411/CHNHCM/blob/1009a93f6d5384b737d0516520b8ff01c8333c87/apps/web/src/features/organization/useBusinessUnitNavigation.ts"
           ],
           "implemented": true,
           "verified": true,
@@ -6088,7 +6088,7 @@
           "scope": "仅BU普通维护取消通用查看日期：列表按服务端今日、未来首条可发现；详情按所选记录，返回/来源/保存定位保持。部门及源资产其余范围未实施。",
           "target_files": [
             "apps/web/src/features/organization/BusinessUnits.tsx",
-            "apps/web/src/features/organization/useBusinessUnitNavigation.ts",
+            "https://github.com/jacksonlee411/CHNHCM/blob/833e71e852a188bea5a49c3a22664a817621c8f6/apps/web/src/features/organization/useBusinessUnitNavigation.ts",
             "packages/ui/src/components/RecordControl.tsx"
           ],
           "implemented": true,
@@ -6301,7 +6301,7 @@
           "document": "CHNHCM-019",
           "scope": "跨页对象导航语义重新接线；不采用旧客户端对象快照",
           "target_files": [
-            "apps/web/src/features/organization/useBusinessUnitNavigation.ts"
+            "https://github.com/jacksonlee411/CHNHCM/blob/889bcd91ebd8c187bf278de6daa06a9bf8f17fec/apps/web/src/features/organization/useBusinessUnitNavigation.ts"
           ],
           "implemented": true,
           "verified": true,
@@ -7416,7 +7416,7 @@
           "scope": "今日部门树样式、范围、固定成员导出及导航限定阶段通过；完整万科6份CSV、800浏览器和132290来源保护补齐。容量遗留交125，完整源资产及全容量不在本条通过范围。",
           "target_files": [
             "apps/web/src/features/organization/DepartmentTree.tsx",
-            "apps/web/src/features/organization/DepartmentTreePanel.tsx",
+            "https://github.com/jacksonlee411/CHNHCM/blob/ee296223a3bfaaa8db6c9421ad4a4008b873b8aa/apps/web/src/features/organization/DepartmentTreePanel.tsx",
             "apps/web/src/features/organization/DatedPages.tsx"
           ],
           "implemented": true,
@@ -8049,22 +8049,33 @@
       "state": {
         "registered": true,
         "extracted": true,
-        "implemented": true,
-        "verified": true
+        "implemented": false,
+        "verified": false
       },
       "new_evidence": [
         "docs/verification/200-geography-plan.md",
         "docs/verification/200-g0-source-admission.md",
         "docs/verification/200-g2-country-catalog.md",
-        "docs/verification/200-country-resource-simplification.md"
+        "docs/verification/200-country-resource-simplification.md",
+        "docs/verification/203-g3-implementation.md",
+        "docs/verification/204-g4-plan-review.md",
+        "docs/verification/205-g5-implementation.md"
       ],
       "country_adoption": {
         "scope": "251 country entries only; no region adoption claimed",
+        "implemented": true,
+        "verified": true,
+        "complete_asset_verified": false,
         "runtime_input": "internal/contexts/organization/infra/countryseed/countries.json",
         "sha256": "536a26b726bfd1c0c17052defe9f93bb039cf1bd01a130c9f9cbc64d1d8e3e48",
         "package_version": "chnhcm-geography-g0-v1",
         "evidence": "docs/verification/200-g2-country-catalog.md",
-        "verification_scope": "251 source entries and actual API/browser maintenance verified; G2 capacity and native-zoom acceptance remain open",
+        "verification_scope": "G2 核验 251 条国家和地区资料及实际 API、页面维护。当轮三条原生缩放失败，国家列表正式容量未运行。G3 补验缩放，204 核对原三条，205 完成国家列表两组共 400 次请求。",
+        "new_evidence": [
+          "docs/verification/203-g3-implementation.md",
+          "docs/verification/204-g4-plan-review.md",
+          "docs/verification/205-g5-implementation.md"
+        ],
         "notice": "internal/contexts/organization/infra/countryseed/NOTICE.txt",
         "version_control": "251 entries are tracked as readable JSON; offline attribution stays with the versioned input, not the HTTP resource or page.",
         "resource_evidence": "docs/verification/200-country-resource-simplification.md"
@@ -8921,8 +8932,8 @@
       "state": {
         "registered": true,
         "extracted": true,
-        "implemented": true,
-        "verified": true
+        "implemented": false,
+        "verified": false
       },
       "new_evidence": [
         "docs/specs/m01/502-person-directory-interactions.md",
@@ -8930,12 +8941,32 @@
         "docs/verification/500-t01-personnel-registration.md",
         "docs/verification/405-personnel-directory.md"
       ],
-      "target_files": [
-        "apps/web/src/features/personnel/List.tsx",
-        "tests/e2e/personnel.spec.ts",
-        "apps/web/src/features/hire/EmployeeDirectory.tsx",
-        "apps/web/src/shared/DepartmentTreePanel.tsx",
-        "tests/e2e/first-hire.spec.ts"
+      "adoptions": [
+        {
+          "document": "CHNHCM-502",
+          "scope": "T01 按获权人员计数、按编号查回和返回名录原行。",
+          "target_files": [
+            "apps/web/src/features/personnel/List.tsx",
+            "tests/e2e/personnel.spec.ts"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/500-t01-personnel-registration.md"
+        },
+        {
+          "document": "CHNHCM-405",
+          "scope": "按部门与获权任职定位任职行，分别统计任职份数和人数，核对勾选、排除与返回。",
+          "target_files": [
+            "apps/web/src/features/hire/EmployeeDirectory.tsx",
+            "apps/web/src/shared/DepartmentTreePanel.tsx",
+            "tests/e2e/first-hire.spec.ts"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/405-personnel-directory.md"
+        }
       ]
     },
     {
@@ -8956,19 +8987,32 @@
       "state": {
         "registered": true,
         "extracted": true,
-        "implemented": true,
-        "verified": true
+        "implemented": false,
+        "verified": false
       },
       "new_evidence": [
         "docs/specs/m01/501-person-registration-requirements.md",
         "docs/verification/500-t00-personnel-specifications.md",
-        "docs/verification/500-t01-personnel-registration.md"
-      ],
-      "target_files": [
-        "internal/contexts/personnel/infra/postgres/write.go",
-        "apps/web/src/features/personnel/Editor.tsx"
+        "docs/verification/500-t01-personnel-registration.md",
+        "docs/verification/504-personal-profile-fourth-batch.md",
+        "docs/verification/504-personal-profile-first-batch.md",
+        "docs/verification/504-personal-profile-second-batch.md",
+        "docs/verification/504-personal-profile-third-batch.md",
+        "docs/verification/317-person-address-types.md"
       ],
       "adoptions": [
+        {
+          "document": "CHNHCM-501",
+          "scope": "T01 的多条联系方式、更正单项、保留其他项原修订以及整页取消。",
+          "target_files": [
+            "internal/contexts/personnel/infra/postgres/write.go",
+            "apps/web/src/features/personnel/Editor.tsx"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/500-t01-personnel-registration.md"
+        },
         {
           "document": "CHNHCM-504",
           "scope": "采用九组个人资料、七个多值集合及整页草稿的设计。七类记录的查看、新增、编辑布局按 4180 指定构建逐窗对照。查看个人信息变更和导出个人资料在本批范围外。",
@@ -9156,7 +9200,7 @@
     },
     {
       "document": "CHNHCM-138",
-      "source_record": "docs/verification/data/138-geo-area-interactions/reference.json",
+      "source_record": "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/138-geo-area-interactions/reference.json",
       "source_repository": "本机 Odoo 20 Enterprise、CubeBox 地理目录与已采用的 CubeBox 部门列表样板",
       "scope": "采用地理目录的地区层级名称与记录语义、标准列筛选、可见的下钻范围及基本资料与子集合分开呈现的交互；目录查询和日期语义由 CHNHCM 持有。",
       "implemented": true,
@@ -9245,9 +9289,28 @@
       },
       "target_owner": "M03-staffing",
       "preservation": "CubeBox 指定提交中的 303 原文。采用依据、样本和本仓验收条件分别保存在 308 评审与合同。",
-      "disposition": "对照第 2 节及 JA02 的并列分类和候选独立性，转为 CHNHCM 的交叉筛选、双向编辑及候选验收。产品实施时另采验证证据。",
+      "disposition": "保留第 2 节及 JA02 的并列分类和候选独立性。本仓按 308 的职类与系列合同采用，产品实测见 314 T04、T05。",
+      "state": {"registered": true, "extracted": false, "implemented": false, "verified": false},
       "new_evidence": [
-        "docs/verification/308-job-function-contract-review.md"
+        "docs/verification/308-job-function-contract-review.md",
+        "docs/verification/314-job-function-t04-query-export.md",
+        "docs/verification/314-job-function-t05-acceptance.md"
+      ],
+      "adoptions": [
+        {
+          "document": "CHNHCM-308",
+          "scope": "AC083 的职类与系列交集以及 AC089 的双向选用、更正一维后保留另一维原采用。",
+          "target_files": [
+            "apps/web/src/features/staffing/JobClassificationReference.tsx",
+            "internal/bootstrap/staffing314_job_function_integration_test.go",
+            "tests/e2e/staffing314.spec.ts"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/314-job-function-t04-query-export.md",
+          "delivery_evidence": "docs/verification/314-job-function-t05-acceptance.md"
+        }
       ]
     },
     {
@@ -9266,12 +9329,13 @@
       "target_owner": "M02-capacity-verification",
       "disposition": "Private verification source. Public checks use synthetic fixtures.",
       "new_evidence": [
-        "docs/verification/data/127-vanke-history/full-source-roundtrip.json",
-        "docs/verification/data/127-vanke-history/full-import-summary.json",
-        "docs/verification/data/127-vanke-history/full-history-verification.json",
-        "docs/verification/data/127-vanke-history/fixed-full-source-roundtrip.json",
-        "docs/verification/data/127-vanke-history/fixed-full-history-verification.json",
-        "docs/verification/data/127-vanke-history/fixed-retained-resources.json"
+        "docs/verification/127-vanke-full-history.md",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/full-source-roundtrip.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/full-import-summary.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/full-history-verification.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/fixed-full-source-roundtrip.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/fixed-full-history-verification.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/fixed-retained-resources.json"
       ],
       "product_import_complete": false,
       "all_source_rows_processed": true,
@@ -9295,12 +9359,13 @@
       "target_owner": "M02-capacity-verification",
       "disposition": "Private verification source. Public checks use synthetic fixtures.",
       "new_evidence": [
-        "docs/verification/data/127-vanke-history/full-source-roundtrip.json",
-        "docs/verification/data/127-vanke-history/full-import-summary.json",
-        "docs/verification/data/127-vanke-history/full-history-verification.json",
-        "docs/verification/data/127-vanke-history/fixed-full-source-roundtrip.json",
-        "docs/verification/data/127-vanke-history/fixed-full-history-verification.json",
-        "docs/verification/data/127-vanke-history/fixed-retained-resources.json"
+        "docs/verification/127-vanke-full-history.md",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/full-source-roundtrip.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/full-import-summary.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/full-history-verification.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/fixed-full-source-roundtrip.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/fixed-full-history-verification.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/fixed-retained-resources.json"
       ],
       "product_import_complete": false,
       "all_source_rows_processed": true,
@@ -9324,12 +9389,13 @@
       "target_owner": "M02-capacity-verification",
       "disposition": "Private verification source. Public checks use synthetic fixtures.",
       "new_evidence": [
-        "docs/verification/data/127-vanke-history/full-source-roundtrip.json",
-        "docs/verification/data/127-vanke-history/full-import-summary.json",
-        "docs/verification/data/127-vanke-history/full-history-verification.json",
-        "docs/verification/data/127-vanke-history/fixed-full-source-roundtrip.json",
-        "docs/verification/data/127-vanke-history/fixed-full-history-verification.json",
-        "docs/verification/data/127-vanke-history/fixed-retained-resources.json"
+        "docs/verification/127-vanke-full-history.md",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/full-source-roundtrip.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/full-import-summary.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/full-history-verification.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/fixed-full-source-roundtrip.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/fixed-full-history-verification.json",
+        "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/127-vanke-history/fixed-retained-resources.json"
       ],
       "product_import_complete": false,
       "all_source_rows_processed": true,

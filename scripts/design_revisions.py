@@ -1,34 +1,7 @@
 """Resolve local design revisions without rewriting the imported baseline."""
 import re
-import subprocess
 
-
-def historical_source_exists(root, record, relative):
-    """Final evidence may name code removed after its recorded baseline."""
-    if not record or record.get('status') != 'final':
-        return False
-    commit = record.get('base_commit', '')
-    parts = relative.split('/')
-    if not re.fullmatch(r'[0-9a-f]{40}', commit) or '..' in parts or parts[0] not in {'internal', 'tests', 'scripts', 'api', 'apps', 'packages', 'db', 'cmd'}:
-        return False
-    def exists(snapshot):
-        result = subprocess.run(['git', 'cat-file', '-t', f'{snapshot}:{relative}'], cwd=root, capture_output=True, text=True)
-        return result.returncode == 0 and result.stdout.strip() in {'blob', 'tree'}
-    kind = subprocess.run(['git', 'cat-file', '-t', commit], cwd=root, capture_output=True, text=True)
-    if kind.returncode != 0 or kind.stdout.strip() != 'commit':
-        return False
-    if exists(commit):
-        return True
-    # A report made against a dirty tree may describe code committed with the
-    # report after base_commit. Use that snapshot only if the report is unchanged.
-    path = record.get('path', '')
-    if not path.startswith('docs/verification/') or '..' in path.split('/') or not (root / path).is_file():
-        return False
-    saved = subprocess.run(['git', 'log', '-1', '--format=%H', '--', path], cwd=root, capture_output=True, text=True).stdout.strip()
-    if not re.fullmatch(r'[0-9a-f]{40}', saved):
-        return False
-    content = subprocess.run(['git', 'show', f'{saved}:{path}'], cwd=root, capture_output=True)
-    return content.returncode == 0 and content.stdout == (root / path).read_bytes() and exists(saved)
+from document_governance import historical_source_exists
 
 
 def resolve_hashes(adopted_files, revisions):
