@@ -310,16 +310,20 @@ type AccessPrincipal struct {
 }
 
 type AccessSecurityEvent struct {
-	InstanceID      string
-	EventID         string
-	EventKind       string
-	OccurredAt      pgtype.Timestamptz
-	Action          string
-	Decision        string
-	ReasonCode      string
-	ActorSubjectID  *string
-	TargetSubjectID *string
-	RequestID       *string
+	InstanceID       string
+	EventID          string
+	EventKind        string
+	OccurredAt       pgtype.Timestamptz
+	Action           string
+	Decision         string
+	ReasonCode       string
+	ActorSubjectID   *string
+	TargetSubjectID  *string
+	RequestID        *string
+	SessionRef       *string
+	ExportObjectType *string
+	ExportFields     []string
+	ExportRows       *int32
 }
 
 type AccessSession struct {

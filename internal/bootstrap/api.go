@@ -189,7 +189,7 @@ func (a *API) Handler() http.Handler {
 }
 
 func credentials(r *http.Request) access.Credentials {
-	c := access.Credentials{CSRF: r.Header.Get("X-CSRF-Token"), Write: r.Method != "GET" && r.Method != "HEAD"}
+	c := access.Credentials{RequestID: r.Header.Get("X-CHNHCM-Request-ID"), CSRF: r.Header.Get("X-CSRF-Token"), Write: r.Method != "GET" && r.Method != "HEAD"}
 	if v, e := r.Cookie(cookieName); e == nil {
 		c.Token = v.Value
 	}

@@ -6,36 +6,21 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"slices"
 )
 
-// Both the page and this entire-set basis come from the same SQL snapshot.
-func selectionVersion(in org.ListInput, ent org.Enterprise, guard access.Guard, raw []byte) (string, string, error) {
-	p := guard.Principal()
-	predicate := []any{p.InstanceID, ent.ID, in.BusinessAt, in.Q, in.Status, in.Filter}
-	key := hashJSON(predicate)
-	var members [][2]string
-	if err := json.Unmarshal(raw, &members); err != nil {
-		return "", "", err
-	}
-	rows := make([]any, 0, len(members))
-	for _, m := range members {
-		fields := map[string]bool{}
-		for _, g := range guard.Grants() {
-			if g.Action == "bu.read" && (g.ScopeKind == "enterprise" && g.ScopeID == ent.ID || g.ScopeKind == "bu" && g.ScopeID == m[0]) {
-				for _, f := range g.ReadFields {
-					fields[f] = true
-				}
-			}
+// The caller supplies the complete authorized matches in stable BU identity order.
+func selectionVersion(in org.ListInput, ent org.Enterprise, p access.Principal, matches []buListEntry) (string, string) {
+	key := hashJSON([]any{p.InstanceID, ent.ID, in.BusinessAt, in.Q, in.Status, in.Filter})
+	// Preserve the published digest encoding, including an empty field array.
+	rows := make([][3]any, 0, len(matches))
+	for _, m := range matches {
+		names := m.readFields
+		if names == nil {
+			names = []string{}
 		}
-		names := make([]string, 0, len(fields))
-		for f := range fields {
-			names = append(names, f)
-		}
-		slices.Sort(names)
-		rows = append(rows, []any{m[0], m[1], names})
+		rows = append(rows, [3]any{m.summary.ID, m.source, names})
 	}
-	return key, hashJSON([]any{p.InstanceID, ent.ID, p.ID, p.SessionID, key, rows}), nil
+	return key, hashJSON([]any{p.InstanceID, ent.ID, p.ID, p.SessionID, key, rows})
 }
 func hashJSON(v any) string {
 	b, _ := json.Marshal(v)

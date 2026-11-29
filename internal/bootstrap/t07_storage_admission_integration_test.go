@@ -20,7 +20,10 @@ func restoreGrantPredecessor(f *fixture) {
 	}
 	// Restore the original 00057 tables in this test-owned database, removing
 	// later foreign keys before the prior grants are loaded.
-	f.exec(`DROP TABLE IF EXISTS access.management_mandate,access.management_publication,access.management_receipt,access.management_root;
+	f.exec(`ALTER TABLE access.security_event DROP CONSTRAINT security_event_kind,
+ DROP COLUMN session_ref, DROP COLUMN export_object_type, DROP COLUMN export_fields, DROP COLUMN export_rows,
+ ADD CONSTRAINT security_event_event_kind_check CHECK(event_kind IN ('authentication','security_change'));
+ DROP TABLE IF EXISTS access.management_mandate,access.management_publication,access.management_receipt,access.management_root;
  DROP FUNCTION IF EXISTS access.protect_management_mandate();
  ALTER TABLE access.principal DROP COLUMN IF EXISTS management_owner;
  DROP SCHEMA IF EXISTS configuration CASCADE;
@@ -38,7 +41,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id IN (58,59,60,61,62,63,64)`)
+ DELETE FROM public.goose_db_version WHERE version_id IN (58,59,60,61,62,63,64,66)`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
@@ -48,14 +51,15 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		addressVersion string
 		missing        int
 	}{
-		{"address_types_release", "00058", "00061", 5},
-		{"address_types_retry_after_grade_rates", "00059", "00061", 4},
-		{"compensation_plans_release", "00060", "", 4},
-		{"address_periods_release", "00058", "00062", 4},
-		{"address_periods_retry_after_grade_rates", "00059", "00062", 3},
-		{"combined_release_before_periods", "00061", "", 3},
-		{"combined_address_periods", "00062", "", 2},
-		{"main_before_security_management", "00063", "", 1},
+		{"address_types_release", "00058", "00061", 6},
+		{"address_types_retry_after_grade_rates", "00059", "00061", 5},
+		{"compensation_plans_release", "00060", "", 5},
+		{"address_periods_release", "00058", "00062", 5},
+		{"address_periods_retry_after_grade_rates", "00059", "00062", 4},
+		{"combined_release_before_periods", "00061", "", 4},
+		{"combined_address_periods", "00062", "", 3},
+		{"main_before_security_management", "00063", "", 2},
+		{"main_before_operation_audit", "00064", "", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := newStaffingMigrationPool(t)
@@ -122,7 +126,7 @@ func TestCompensationUpgradeFromSalary61(t *testing.T) {
 		var ok bool
 		must(t, pool.QueryRow(ctx, `SELECT
 		 NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-		 AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*)+3 FROM public.prior_ledger)
+		 AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*)+4 FROM public.prior_ledger)
 		 AND (SELECT to_jsonb(r)=a.original AND r.xmin::text=a.tx FROM compensation.award_revision r CROSS JOIN public.prior_award a)
 		 AND NOT EXISTS(TABLE public.prior_receipt EXCEPT ALL TABLE compensation.award_receipt)
 		 AND (SELECT count(*)=1 FROM compensation.award_receipt)
@@ -142,6 +146,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_export_count", `ALTER TABLE access.security_event RENAME COLUMN export_rows TO absent_rows`, `ALTER TABLE access.security_event RENAME COLUMN absent_rows TO export_rows`},
+		{"missing_operation_ledger", `DELETE FROM public.goose_db_version WHERE version_id=66`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(66,true)`},
 		{"mutable_management_receipt", `ALTER TABLE access.management_receipt DISABLE TRIGGER immutable_management_receipt`, `ALTER TABLE access.management_receipt ENABLE TRIGGER immutable_management_receipt`},
 		{"missing_management_root", `ALTER TABLE access.management_root RENAME TO t04_hidden_root`, `ALTER TABLE access.t04_hidden_root RENAME TO management_root`},
 		{"missing_address_period", `ALTER TABLE personnel.address_type RENAME COLUMN valid_during TO hidden_period`, `ALTER TABLE personnel.address_type RENAME COLUMN hidden_period TO valid_during`},
