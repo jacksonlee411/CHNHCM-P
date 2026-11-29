@@ -198,6 +198,9 @@ type AdoptedCountry struct{ ID, SourceVersion, RecordID, Revision, Date, Name st
 // ProfileCatalog resolves published address references under the caller's current
 // permissions and holds their source locks through the profile submission.
 type ProfileCatalog interface {
+	// AdoptCountry checks the candidate's expected source before returning the record.
 	AdoptCountry(ctx context.Context, credentials foundation.Credentials, id, expectedSource, day string) (AdoptedCountry, error)
+	// AdoptProfileArea returns the locked path. The caller compares each node's
+	// ID and source version with the path the user selected before saving it.
 	AdoptProfileArea(ctx context.Context, credentials foundation.Credentials, id, day string) ([]GeoAreaPathNode, error)
 }

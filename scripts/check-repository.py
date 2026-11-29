@@ -13,7 +13,9 @@ import zipfile
 from context_registry import slice_errors
 from design_revisions import resolve_hashes, historical_source_exists
 from document_catalog import catalog_matches
-from document_governance import markdown_anchors, markdown_links, validate_governance
+from document_governance import (
+    inventory_evidence_errors, markdown_anchors, markdown_links, private_blob_member, validate_governance,
+)
 from project_skills import project_skill_errors
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,7 +89,7 @@ require(len({source['archive'] for source in all_packages}) == len(all_packages)
 for source in all_packages:
     package = local_file(source['archive'])
     if source.get('private_url'):
-        require(source['private_url'].startswith('https://github.com/jacksonlee411/CHNHCM/blob/')
+        require(private_blob_member(source['private_url']) == source['archive']
                 and not package.exists(), 'private source archive must remain outside the public checkout')
         continue
     require(digest(package.read_bytes()) == source['archive_sha256'], f'archive drift: {package}')
@@ -118,6 +120,7 @@ if baseline['architecture']['current_integration_status'] != 'pending':
     require(bool(evidence) and all(local_file(p).is_file() for p in evidence), 'integration completion requires new local evidence')
 
 inventory = read_json('docs/assets/inventory.json')
+errors.extend(inventory_evidence_errors(ROOT, inventory))
 require({a['category'] for a in inventory['assets']} == {'experience', 'business', 'verification'}, 'three asset classes required')
 cube_sources = {s['archive']: s for s in [baseline['cubebox'], *supplemental_sources]}
 require(all(s.get('repository') == 'CubeBox' for s in supplemental_sources), 'unexpected supplemental source')
@@ -134,7 +137,6 @@ for asset in inventory['assets']:
     require(source['commit'] == package['commit'], f'asset baseline mismatch: {asset["id"]}')
     require(source_members.get(source['path']) == source['sha256'], f'asset source hash mismatch: {asset["id"]}')
     require(asset['preserved_in']['member'] == source['path'], f'asset preservation location mismatch: {asset["id"]}')
-    require(not asset['state']['verified'] or bool(asset['new_evidence']), f'verified asset without new evidence: {asset["id"]}')
 
 # Native validation assets keep their source snapshot separately from imported
 # CubeBox archives; neither an old pass nor a registered file proves adoption.
@@ -145,15 +147,10 @@ for asset in inventory.get('native_verification_assets', []):
     require(asset['category'] == 'verification' and asset['source']['repository'] == 'CHNHCM', 'invalid native verification owner')
     preserved = local_file(asset['preserved_in']['file'])
     if 'private_url' in asset['preserved_in']:
-        require(not preserved.exists() and asset['preserved_in']['private_url'].startswith('https://github.com/jacksonlee411/CHNHCM/blob/'),
+        require(not preserved.exists() and private_blob_member(asset['preserved_in']['private_url']) == asset['preserved_in']['file'],
                 f'private evidence cannot be versioned: {asset["id"]}')
     else:
         require(preserved.is_file() and digest(preserved.read_bytes()) == asset['source']['sha256'], f'native source hash mismatch: {asset["id"]}')
-    require(not asset['state']['verified'] or bool(asset['new_evidence']), f'verified native asset lacks evidence: {asset["id"]}')
-    for path in [*asset['target_files'], *asset['new_evidence']]:
-        if path.startswith('https://github.com/jacksonlee411/CHNHCM/blob/'):
-            continue
-        require(local_file(path).is_file(), f'native verification target/evidence missing: {path}')
 
 # Customer workbooks may not be staged, even through git add -f.
 private_blobs = {
@@ -207,4 +204,4 @@ for folder in ['apps/web/src', 'packages/ui/src', 'internal', 'cmd']:
 if errors:
     print('\n'.join(errors))
     raise SystemExit(1)
-print(json.dumps({'status': 'passed', 'read_only': True, 'markdown_files': markdown_count, 'local_links': link_count, 'historical_source_links': historical_source_links, 'target_diagrams': 53, 'preserved_assets': len(asset_ids), 'fixed_branch_ranges': 6, 'git_refs_checked': args.check_refs, 'limits': 'Historical source links require the final report baseline or unchanged committed report snapshot; no external URL, full heading slug, domain semantics, database or product acceptance validation'}, ensure_ascii=False))
+print(json.dumps({'status': 'passed', 'read_only': True, 'markdown_files': markdown_count, 'local_links': link_count, 'historical_source_links': historical_source_links, 'target_diagrams': 53, 'preserved_assets': len(asset_ids), 'fixed_branch_ranges': 6, 'git_refs_checked': args.check_refs, 'limits': 'Historical sources use the tested base or the original dirty final report. Private pointers checked offline. No external URL, full heading slug, domain semantics, database or product acceptance validation'}, ensure_ascii=False))

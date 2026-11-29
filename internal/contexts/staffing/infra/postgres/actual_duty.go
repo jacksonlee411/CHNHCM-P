@@ -1,38 +1,39 @@
 package postgres
 
 import (
-	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
-	d "chnhcm.local/chnhcm/internal/contexts/staffing/domain"
-	f "chnhcm.local/chnhcm/internal/foundation"
 	"context"
 	"errors"
-	"github.com/jackc/pgx/v5"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
+	d "chnhcm.local/chnhcm/internal/contexts/staffing/domain"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
 )
 
 type dutyContext struct{}
 type dutyAdmission struct {
-	assignment string
-	evidence   h.DutyEvidence
+	assignment, position string
+	f.Period
 }
 
-func (u *unit) dutyScope(ctx context.Context, a h.Action, position string, period f.Period, right string) error {
+func (u *unit) dutyPositionName(ctx context.Context, a h.Action, position string, period f.Period, right string) (string, error) {
 	ent, e := u.Enterprise(ctx, false)
 	if e != nil {
-		return e
+		return "", e
 	}
 	visible, e := u.positionReadable(ctx, ent.ID)
 	if e != nil {
-		return e
+		return "", e
 	}
 	if !visible {
-		return f.Fail(403, "DUTY_DENIED", "当前权限不能读取该岗位的履职资料")
+		return "", f.Fail(403, "DUTY_DENIED", "当前权限不能读取该岗位的履职资料")
 	}
 	p, e := u.Load(ctx, d.Position, position, "")
 	if e != nil {
-		return e
+		return "", e
 	}
 	var bounds []string
 	for _, row := range p.Records {
@@ -41,16 +42,17 @@ func (u *unit) dutyScope(ctx context.Context, a h.Action, position string, perio
 	for _, span := range period.Split(bounds) {
 		i := d.At(p, span.From)
 		if i < 0 || !p.Records[i].Active() {
-			return f.Fail(409, "DUTY_POSITION", "实际履职期间没有有效岗位")
+			return "", f.Fail(409, "DUTY_POSITION", "实际履职期间没有有效岗位")
 		}
 		for _, grant := range []string{"read", right} {
 			if e = u.requireEmployment(ctx, grant, a.Person, a.Employer, p.Records[i].Data["departmentId"]); e != nil {
-				return e
+				return "", e
 			}
 		}
 	}
-	return nil
+	return p.Records[d.At(p, period.From)].Data["name"], nil
 }
+
 func (u *unit) dutyDecision(ctx context.Context, a h.Action, ref h.DecisionRef) (h.DecisionOption, error) {
 	if !validDecisionRef(ref) {
 		return h.DecisionOption{}, appointmentConflict()
@@ -85,7 +87,7 @@ func (st *Store) DutySources(ctx context.Context, c f.Credentials, id string) (o
 			return unknownAssignment()
 		}
 		permit := func(pos string, period f.Period, right string) (bool, error) {
-			e := u.dutyScope(ctx, a, pos, period, right)
+			_, e := u.dutyPositionName(ctx, a, pos, period, right)
 			var fault *f.Fault
 			if errors.As(e, &fault) && (fault.Status == 403 || fault.Status == 409) {
 				return false, nil
@@ -120,21 +122,26 @@ func (st *Store) DutySources(ctx context.Context, c f.Credentials, id string) (o
 				}
 				return e
 			}
-			ok, e := u.employmentAllowed(ctx, "duty.verify", at.Person, at.Employer, at.Department, false)
-			if e != nil {
-				return e
-			}
-			if !ok {
-				continue
-			}
 			period, e := hireDates(opt.Arrival, opt.LastDay)
 			if e != nil {
 				return e
 			}
-			if ok, e := permit(opt.Position.ID, period, "duty.verify"); e != nil {
-				return e
-			} else if ok {
-				out.Decisions = append(out.Decisions, h.DecisionOption{Ref: opt.Ref, Number: opt.Number, DecisionRow: h.DecisionRow{Position: opt.Position, Person: a.Person, Arrival: opt.Arrival, LastDay: opt.LastDay}})
+			for _, right := range []string{"duty.correct", "duty.verify"} {
+				ok, e := u.employmentAllowed(ctx, right, at.Person, at.Employer, at.Department, false)
+				if e != nil {
+					return e
+				}
+				if !ok {
+					continue
+				}
+				ok, e = permit(opt.Position.ID, period, right)
+				if e != nil {
+					return e
+				}
+				if ok {
+					out.Decisions = append(out.Decisions, h.DecisionOption{Ref: opt.Ref, Number: opt.Number, DecisionRow: h.DecisionRow{Position: opt.Position, Person: a.Person, Arrival: opt.Arrival, LastDay: opt.LastDay}})
+					break
+				}
 			}
 		}
 		rows, e = u.tx.Query(ctx, `SELECT r.fact FROM staffing.duty_observation o JOIN staffing.duty_observation_head x ON (o.instance_id,o.id)=(x.instance_id,x.observation_id) JOIN staffing.duty_observation_revision r ON (r.instance_id,r.observation_id,r.version)=(x.instance_id,x.observation_id,x.version)
@@ -232,7 +239,8 @@ func (u *unit) receiveDuty(ctx context.Context, id, key string, in h.DutyObserva
 		if digest != priorDigest {
 			return out, assignmentConflict()
 		}
-		return out, u.dutyScope(ctx, a, out.Position, out.Period, "duty.verify")
+		_, e = u.dutyPositionName(ctx, a, out.Position, out.Period, "duty.verify")
+		return out, e
 	}
 	if !errors.Is(e, pgx.ErrNoRows) {
 		return out, e
@@ -244,16 +252,9 @@ func (u *unit) receiveDuty(ctx context.Context, id, key string, in h.DutyObserva
 	if dispatch.Arrival == "" || dispatch.Arrival > in.ObservedThrough {
 		return out, f.Fail(409, "DUTY_DISPATCH", "派岗原件须记载已到的派岗日期")
 	}
-	if e = u.dutyScope(ctx, a, dispatch.Position.ID, term, "duty.verify"); e != nil {
-		return out, e
-	}
-	p, e := u.Load(ctx, d.Position, dispatch.Position.ID, "")
+	name, e := u.dutyPositionName(ctx, a, dispatch.Position.ID, term, "duty.verify")
 	if e != nil {
 		return out, e
-	}
-	at := d.At(p, in.From)
-	if at < 0 || !p.Records[at].Active() {
-		return out, f.Fail(409, "DUTY_POSITION", "实际履职期间没有有效岗位")
 	}
 	var proof, previous string
 	e = u.tx.QueryRow(ctx, `SELECT o.id,x.version FROM staffing.duty_observation o JOIN staffing.duty_observation_head x ON (o.instance_id,o.id)=(x.instance_id,x.observation_id) WHERE o.instance_id=$1 AND o.assignment_id=$2 AND o.issuer=$3 AND o.number=$4`, u.store.Instance, id, in.Issuer, in.Number).Scan(&proof, &previous)
@@ -275,7 +276,7 @@ func (u *unit) receiveDuty(ctx context.Context, id, key string, in h.DutyObserva
 		if e = u.requireEmployment(ctx, "duty.verify", was.Person, was.Employer, was.Department); e != nil {
 			return out, e
 		}
-		if e = u.dutyScope(ctx, was, old.Position, old.Period, "duty.verify"); e != nil {
+		if _, e = u.dutyPositionName(ctx, was, old.Position, old.Period, "duty.verify"); e != nil {
 			return out, e
 		}
 	}
@@ -285,58 +286,218 @@ func (u *unit) receiveDuty(ctx context.Context, id, key string, in h.DutyObserva
 			return out, e
 		}
 	}
-	out = h.DutyEvidence{DutyRef: h.DutyRef{ID: proof, Version: key}, Period: term, Dispatch: dispatch.Ref, DispatchNumber: dispatch.Number, Number: in.Number, Issuer: in.Issuer, ObservedThrough: in.ObservedThrough, Position: dispatch.Position.ID, PositionName: p.Records[at].Data["name"]}
+	out = h.DutyEvidence{DutyRef: h.DutyRef{ID: proof, Version: key}, Period: term, Dispatch: dispatch.Ref, DispatchNumber: dispatch.Number, Number: in.Number, Issuer: in.Issuer, ObservedThrough: in.ObservedThrough, Position: dispatch.Position.ID, PositionName: name}
 	_, e = u.tx.Exec(ctx, `INSERT INTO staffing.duty_observation_revision(instance_id,observation_id,version,previous,actor,digest,dispatch,dispatch_version,fact) VALUES($1,$2,$3,nullif($4,'')::uuid,$5,$6,$7,$8,$9)`, u.store.Instance, proof, key, previous, u.guard.Principal().ID, digest, dispatch.Ref.Source, dispatch.Ref.Version, out)
 	if e == nil {
 		_, e = u.tx.Exec(ctx, `INSERT INTO staffing.duty_observation_head VALUES($1,$2,$3) ON CONFLICT(instance_id,observation_id) DO UPDATE SET version=excluded.version`, u.store.Instance, proof, key)
 	}
 	return out, e
 }
+func (u *unit) currentDutyObservation(ctx context.Context, id string, ref h.DutyRef) (h.DutyEvidence, error) {
+	var proof h.DutyEvidence
+	if !f.ValidID(ref.ID) || !f.ValidID(ref.Version) {
+		return proof, assignmentConflict()
+	}
+	err := u.tx.QueryRow(ctx, `SELECT r.fact FROM staffing.duty_observation o
+		JOIN staffing.duty_observation_head x ON (o.instance_id,o.id)=(x.instance_id,x.observation_id)
+		JOIN staffing.duty_observation_revision r ON (r.instance_id,r.observation_id,r.version)=(x.instance_id,x.observation_id,x.version)
+		WHERE o.instance_id=$1 AND o.assignment_id=$2 AND o.id=$3 AND x.version=$4 FOR SHARE OF x`,
+		u.store.Instance, id, ref.ID, ref.Version).Scan(&proof)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return proof, assignmentConflict()
+	}
+	return proof, err
+}
+
+func (u *unit) priorActualDuty(ctx context.Context, assignment string, action h.ActionRef) (*h.ActualDuty, error) {
+	var prior *h.ActualDuty
+	err := u.tx.QueryRow(ctx, `SELECT adoption#>'{transfer,after,duty}' FROM staffing.employment_action_revision
+		WHERE instance_id=$1 AND assignment_id=$2 AND action_id=$3 AND revision=$4`, u.store.Instance, assignment, action.Action, action.Revision).Scan(&prior)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && prior == nil {
+		return nil, assignmentConflict()
+	}
+	return prior, err
+}
+
+func (u *unit) dutyObservation(ctx context.Context, id string, in h.DutyCommand) (h.DutyEvidence, error) {
+	if in.Paper != nil {
+		return u.receiveDuty(ctx, id, f.NewID(), *in.Paper)
+	}
+	return u.currentDutyObservation(ctx, id, *in.Observation)
+}
+
+func citeObservation(duty *h.ActualDuty, proof h.DutyEvidence) {
+	duty.DutyRef, duty.Issuer, duty.Number = &proof.DutyRef, proof.Issuer, proof.Number
+	duty.Dispatch, duty.DispatchNumber = &proof.Dispatch, proof.DispatchNumber
+}
+
+func (u *unit) checkDutyCitationScope(ctx context.Context, a h.Action, position string, period f.Period) error {
+	if !a.Includes(period.From) {
+		return appointmentConflict()
+	}
+	origin, err := u.assignmentAt(ctx, a.Assignment, period.From, "")
+	if err != nil {
+		return err
+	}
+	if err = u.requireEmployment(ctx, "duty.correct", a.Person, a.Employer, origin.Department); err != nil {
+		return err
+	}
+	_, err = u.dutyPositionName(ctx, origin, position, period, "duty.correct")
+	return err
+}
+
+// New adoptions use the current source. A correction can keep its original
+// citation even if the source owner subsequently issued another edition.
+func (u *unit) citeDuty(ctx context.Context, a h.Action, duty *h.ActualDuty, in h.DutyCommand, prior *h.ActualDuty) error {
+	if in.Observation != nil && in.Actual != nil {
+		if prior != nil && prior.DutyRef != nil && *prior.DutyRef == *in.Observation {
+			duty.DutyRef, duty.Issuer, duty.Number = prior.DutyRef, prior.Issuer, prior.Number
+			duty.Dispatch, duty.DispatchNumber = prior.Dispatch, prior.DispatchNumber
+			return nil
+		}
+		proof, err := u.currentDutyObservation(ctx, a.Assignment, *in.Observation)
+		if err != nil {
+			return err
+		}
+		if proof.Position != duty.Position {
+			return f.Fail(409, "DUTY_SOURCE", "所引出勤资料与实际岗位不同")
+		}
+		if err = u.checkDutyCitationScope(ctx, a, duty.Position, proof.Period); err != nil {
+			return err
+		}
+		citeObservation(duty, proof)
+		return nil
+	}
+	if duty.Dispatch == nil {
+		return nil
+	}
+	if prior != nil && prior.Dispatch != nil && *prior.Dispatch == *duty.Dispatch && duty.DutyRef == nil {
+		duty.DispatchNumber = prior.DispatchNumber
+		return nil
+	}
+	opt, err := u.dutyDecision(ctx, a, *duty.Dispatch)
+	if err != nil {
+		return err
+	}
+	if opt.Position.ID != duty.Position {
+		return f.Fail(409, "DUTY_SOURCE", "所引派岗决定与实际岗位不同")
+	}
+	if in.Actual != nil && duty.DutyRef == nil {
+		period, err := hireDates(opt.Arrival, opt.Arrival)
+		if err != nil {
+			return err
+		}
+		if err = u.checkDutyCitationScope(ctx, a, duty.Position, period); err != nil {
+			return err
+		}
+	}
+	duty.DispatchNumber = opt.Number
+	return nil
+}
+
+func (u *unit) actualDuty(ctx context.Context, id string, in h.DutyCommand) (h.ActualDuty, error) {
+	var duty h.ActualDuty
+	today := u.now.In(f.Shanghai).Format(time.DateOnly)
+	if in.Actual != nil {
+		details := in.Actual
+		period, err := hireDates(details.From, details.LastDay)
+		if err != nil {
+			return duty, err
+		}
+		if !f.ValidID(details.Position) {
+			return duty, f.Fail(400, "DUTY_POSITION", "请选择实际履职岗位")
+		}
+		if period.From > today || details.LastDay > today {
+			return duty, f.Fail(409, "DUTY_PERIOD", "实际履职日期不能晚于办理当日")
+		}
+		duty.Period, duty.Position, duty.ObservedThrough = period, details.Position, details.LastDay
+		if duty.ObservedThrough == "" {
+			duty.ObservedThrough = today
+		}
+		duty.Dispatch = details.Dispatch
+	} else {
+		// Previously submitted commands carry the dates in the adopted observation.
+		proof, err := u.dutyObservation(ctx, id, in)
+		if err != nil {
+			return duty, err
+		}
+		duty.Period, duty.Position, duty.ObservedThrough = proof.Period, proof.Position, proof.ObservedThrough
+		citeObservation(&duty, proof)
+	}
+	a, err := u.assignmentAt(ctx, id, duty.From, "")
+	if err != nil {
+		return duty, err
+	}
+	if err = u.requireEmployment(ctx, "duty.correct", a.Person, a.Employer, a.Department); err != nil {
+		return duty, err
+	}
+	var prior *h.ActualDuty
+	if in.Action != nil && in.Actual != nil {
+		prior, err = u.priorActualDuty(ctx, id, *in.Action)
+		if err != nil {
+			return duty, err
+		}
+		if prior.Position != duty.Position {
+			prior = nil
+		} else if prior.Period == duty.Period {
+			duty.ObservedThrough = prior.ObservedThrough
+		}
+	}
+	if a.Cancelled || !a.Includes(duty.From) || duty.Until == "" && !a.Includes(duty.ObservedThrough) || a.Until != "" && duty.Until > a.Until {
+		return duty, f.Fail(409, "DUTY_TERM", "实际履职须在该任期内")
+	}
+	scope := duty.Period
+	if scope.Until == "" {
+		scope.Until = a.Until
+	}
+	duty.PositionName, err = u.dutyPositionName(ctx, a, duty.Position, scope, "duty.correct")
+	if err != nil {
+		return duty, err
+	}
+	err = u.citeDuty(ctx, a, &duty, in, prior)
+	return duty, err
+}
+
 func (st *Store) RecordDuty(ctx context.Context, c f.Credentials, id, key string, in h.DutyCommand) (h.Receipt, error) {
-	return st.employmentCommand(ctx, c, key, []any{"actual-duty", id, in}, func(u *unit) (out employmentResult, err error) {
-		if (in.Paper == nil) == (in.Observation == nil) || !in.Action.Valid() {
-			return out, f.Fail(400, "DUTY_EVIDENCE", "请选择已核实原件或登记本次出勤原件")
+	return st.employmentCommand(ctx, c, key, []any{"actual-duty", id, in}, func(u *unit) (employmentResult, error) {
+		if !in.Action.Valid() || in.Actual == nil && in.Paper == nil && in.Observation == nil ||
+			in.Paper != nil && (in.Observation != nil || in.Actual != nil) ||
+			in.Actual != nil && in.Actual.Dispatch != nil && in.Observation != nil {
+			return employmentResult{}, f.Fail(400, "DUTY_INPUT", "请填写实际岗位和履职期间，引用资料时选择一份来源")
 		}
-		var proof h.DutyEvidence
-		if in.Paper != nil {
-			proof, err = u.receiveDuty(ctx, id, f.NewID(), *in.Paper)
+		if err := u.lockDutyAssignment(ctx, id); err != nil {
+			return employmentResult{}, err
+		}
+		// The old form supplied the chosen position via its dispatch. If its
+		// attendance fields are blank, record the HR-entered dates directly.
+		if p := in.Paper; p != nil && p.Previous == nil && strings.TrimSpace(p.Issuer) == "" && strings.TrimSpace(p.Number) == "" {
+			if _, err := hireDates(p.From, p.LastDay); err != nil {
+				return employmentResult{}, err
+			}
+			a, err := u.assignmentAt(ctx, id, p.From, "")
 			if err != nil {
-				return out, err
+				return employmentResult{}, err
 			}
-		} else {
-			if !f.ValidID(in.Observation.ID) || !f.ValidID(in.Observation.Version) {
-				return out, assignmentConflict()
+			if err = u.requireEmployment(ctx, "duty.correct", a.Person, a.Employer, a.Department); err != nil {
+				return employmentResult{}, err
 			}
-			if err = u.lockDutyAssignment(ctx, id); err != nil {
-				return out, err
-			}
-			err = u.tx.QueryRow(ctx, `SELECT r.fact FROM staffing.duty_observation o JOIN staffing.duty_observation_head x ON (o.instance_id,o.id)=(x.instance_id,x.observation_id) JOIN staffing.duty_observation_revision r ON (r.instance_id,r.observation_id,r.version)=(x.instance_id,x.observation_id,x.version)
-       WHERE o.instance_id=$1 AND o.assignment_id=$2 AND o.id=$3 AND x.version=$4 FOR SHARE OF x`, u.store.Instance, id, in.Observation.ID, in.Observation.Version).Scan(&proof)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return out, assignmentConflict()
-			}
+			opt, err := u.dutyDecision(ctx, a, p.Dispatch)
 			if err != nil {
-				return out, err
+				return employmentResult{}, err
 			}
+			in.Actual = &h.DutyDetails{Position: opt.Position.ID, From: p.From, LastDay: p.LastDay, Dispatch: &p.Dispatch}
+			in.Paper = nil
 		}
-		a, e := u.assignmentAt(ctx, id, proof.From, "")
-		if e != nil {
-			return out, e
+		duty, err := u.actualDuty(ctx, id, in)
+		if err != nil {
+			return employmentResult{}, err
 		}
-		if e = u.requireEmployment(ctx, "duty.correct", a.Person, a.Employer, a.Department); e != nil {
-			return out, e
+		edit := recordEdit{kind: "Transfer", duty: &duty, paperBased: in.Actual == nil, RecordMaintenance: h.RecordMaintenance{ExpectedSource: in.Expected, BusinessDate: duty.From, Position: duty.Position}}
+		if in.Actual == nil {
+			edit.Notice = "派岗决定及核实的实际出勤原件"
 		}
-		if e = u.dutyScope(ctx, a, proof.Position, proof.Period, "duty.correct"); e != nil {
-			return out, e
-		}
-		if _, e = u.dutyDecision(ctx, a, proof.Dispatch); e != nil {
-			return out, e
-		}
-		edit := recordEdit{kind: "Transfer", duty: &proof, RecordMaintenance: h.RecordMaintenance{ExpectedSource: in.Expected, BusinessDate: proof.From, Position: proof.Position, Notice: "派岗决定及核实的实际出勤原件"}}
 		if in.Action != nil {
-			edit.action = in.Action.Action
-			edit.ExpectedRevision = in.Action.Revision
-			edit.operation = "Correct"
+			edit.action, edit.ExpectedRevision, edit.operation = in.Action.Action, in.Action.Revision, "Correct"
 		}
 		return u.editRecord(ctx, id, edit)
 	})

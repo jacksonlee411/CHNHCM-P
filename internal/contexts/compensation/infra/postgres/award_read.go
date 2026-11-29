@@ -52,7 +52,7 @@ func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bo
 		err = unavailable()
 		return
 	}
-	term, err = s.Assignments.PayAssignment(ctx, u.enterprise.ID, u.guard.Principal().ID, id, day, write)
+	term, err = s.Assignments.PayAssignment(ctx, u.enterprise.ID, u.guard.Principal().ID, id, day, u.today, write)
 	return
 }
 func (s *Store) PayAccess(ctx context.Context, cred foundation.Credentials, id, day string) (ok bool, err error) {
@@ -234,30 +234,19 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		if e = rows.Err(); e != nil {
 			return e
 		}
-		visible := map[string]bool{day: true}
 		for _, r := range records {
-			if _, known := visible[r.Day]; !known {
-				_, e := s.Assignments.PayAssignment(ctx, u.enterprise.ID, u.guard.Principal().ID, id, r.Day, false)
-				f, yes := fault(e)
-				if e != nil && (!yes || f.Status != 404 && f.Status != 403) {
-					return e
-				}
-				visible[r.Day] = e == nil
-			}
-			if visible[r.Day] {
-				item := r.PayAward
-				item.Basis = nil
-				if rights.Withdraw && item.Current {
-					var amount string
-					if e := u.tx.QueryRow(ctx, `SELECT coalesce((SELECT prev.amount::text FROM compensation.award_period p JOIN compensation.award_revision prev
+			item := r.PayAward
+			item.Basis = nil
+			if rights.Withdraw && item.Current {
+				var amount string
+				if e := u.tx.QueryRow(ctx, `SELECT coalesce((SELECT prev.amount::text FROM compensation.award_period p JOIN compensation.award_revision prev
                       ON (prev.instance_id,prev.award_id,prev.revision)=(p.instance_id,p.award_id,p.revision)
                       WHERE p.instance_id=$1 AND p.assignment_id=$2 AND p.start_date<$3 ORDER BY p.start_date DESC LIMIT 1),'')`, s.Instance, id, item.Day).Scan(&amount); e != nil {
-						return e
-					}
-					item.Restoration = &c.AwardRestoration{Amount: amount}
+					return e
 				}
-				out.Items = append(out.Items, item)
+				item.Restoration = &c.AwardRestoration{Amount: amount}
 			}
+			out.Items = append(out.Items, item)
 		}
 		return nil
 	})

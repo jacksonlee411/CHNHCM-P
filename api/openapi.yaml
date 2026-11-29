@@ -14237,7 +14237,7 @@ paths:
         name: Idempotency-Key
         required: true
         schema:
-          type: string
+          $ref: '#/components/schemas/AwardSubmissionId'
       - in: header
         name: X-Award-Confirmation
         schema: {type: string, format: uuid}
@@ -14301,8 +14301,7 @@ paths:
         name: submissionId
         required: true
         schema:
-          type: string
-          format: uuid
+          $ref: '#/components/schemas/AwardSubmissionId'
       responses:
         '200':
           description: Authorized base pay result
@@ -14321,7 +14320,7 @@ paths:
       operationId: resolveAwardReceipt
       security: [{session: []}]
       parameters:
-        - {in: path, name: submissionId, required: true, schema: {type: string, format: uuid}}
+        - {in: path, name: submissionId, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
         - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
       requestBody:
         required: true
@@ -14521,12 +14520,18 @@ components:
       - action
       - effectiveDate
       - expectedVersion
+    AwardSubmissionId:
+      type: string
+      format: uuid
+      description: Lowercase hyphenated submission UUID, version 1 through 5 with variant digit 8, 9, a or b. Reuse it to retrieve the original receipt.
+      maxLength: 36
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
     AwardReceipt:
       type: object
       additionalProperties: false
       properties:
         submissionId:
-          type: string
+          $ref: '#/components/schemas/AwardSubmissionId'
         award:
           $ref: '#/components/schemas/PayAward'
       required:
@@ -14543,7 +14548,7 @@ components:
       additionalProperties: false
       required: [submissionId, outcome]
       properties:
-        submissionId: {type: string, format: uuid}
+        submissionId: {$ref: '#/components/schemas/AwardSubmissionId'}
         outcome: {type: string, enum: [accepted, not_applied]}
         award: {$ref: '#/components/schemas/PayAward'}
         confirmation: {type: string, format: uuid}
@@ -15777,9 +15782,35 @@ components:
         observedThrough: {type: string, format: date}
         lastDay: {type: string, format: date}
         previous: {$ref: '#/components/schemas/DutyRef'}
+    DutyPaperInput:
+      type: object
+      required: [dispatch, from]
+      properties:
+        dispatch: {$ref: '#/components/schemas/DecisionRef'}
+        issuer: {type: string}
+        number: {type: string}
+        from: {type: string, format: date}
+        observedThrough: {type: string, format: date}
+        lastDay: {type: string, format: date}
+        previous: {$ref: '#/components/schemas/DutyRef'}
     DutyEvidence:
       type: object
       required: [id, version, dispatch, issuer, number, from, observedThrough, dispatchNumber, position, positionName]
+      properties:
+        dispatch: {$ref: '#/components/schemas/DecisionRef'}
+        issuer: {type: string}
+        number: {type: string}
+        from: {type: string, format: date}
+        observedThrough: {type: string, format: date}
+        id: {type: string, format: uuid}
+        version: {type: string, format: uuid}
+        until: {type: string, format: date}
+        dispatchNumber: {type: string}
+        position: {type: string, format: uuid}
+        positionName: {type: string}
+    RecordedDuty:
+      type: object
+      required: [from, observedThrough, position, positionName]
       properties:
         dispatch: {$ref: '#/components/schemas/DecisionRef'}
         issuer: {type: string}
@@ -15798,13 +15829,24 @@ components:
       properties:
         decisions: {type: array, items: {$ref: '#/components/schemas/DecisionOption'}}
         observations: {type: array, items: {$ref: '#/components/schemas/DutyEvidence'}}
+    DutyDetails:
+      type: object
+      additionalProperties: false
+      required: [position, from]
+      properties:
+        position: {type: string, format: uuid}
+        from: {type: string, format: date}
+        lastDay: {type: string, format: date}
+        dispatch: {$ref: '#/components/schemas/DecisionRef'}
     DutyCommand:
       type: object
+      description: 有事实更正权的人事按实际岗位和期间补录。可选引用已有资料。既有出勤原件仍可按准确版本采用。
       required: [expectedSourceVersion]
       properties:
+        actual: {$ref: '#/components/schemas/DutyDetails'}
         expectedSourceVersion: {type: string, format: uuid}
         action: {$ref: '#/components/schemas/EmploymentActionRef'}
-        paper: {$ref: '#/components/schemas/DutyObservation'}
+        paper: {$ref: '#/components/schemas/DutyPaperInput'}
         observation: {$ref: '#/components/schemas/DutyRef'}
     SuccessionSearch:
       type: object
@@ -16029,7 +16071,7 @@ components:
       additionalProperties: false
       required: [businessDate, page, kind]
       properties:
-        kind: {type: string, enum: [department, job, position]}
+        kind: {type: string, enum: [department, job, position, actualPosition]}
         department: {type: string, format: uuid}
         job: {type: string, format: uuid}
         businessDate: {type: string, format: date}
@@ -16050,7 +16092,7 @@ components:
         after:
           type: object
           properties:
-            duty: {$ref: '#/components/schemas/DutyEvidence'}
+            duty: {$ref: '#/components/schemas/RecordedDuty'}
             succession: {$ref: '#/components/schemas/SuccessionEvidence'}
             department: {type: string, format: uuid}
             position: {type: string, format: uuid}
@@ -16943,7 +16985,9 @@ components:
         confirmedFrom: {type: string, format: date}
         undatedStop: {type: boolean}
         dated: {type: boolean}
-        previousRevision: {type: string, format: uuid}
+        previousRevision: {type: string, format: uuid, description: 本次更正直接承接的确切修订}
+        archiveBefore: {type: string, format: uuid, description: 旧原件按记录时刻浏览的前一份，修订先后未留存}
+        archiveAfter: {type: string, format: uuid, description: 旧原件按记录时刻浏览的后一份，修订先后未留存}
         actorId: {type: string, format: uuid}
         recordedAt: {type: string, format: date-time}
     PersonAddressTypeReceipt:

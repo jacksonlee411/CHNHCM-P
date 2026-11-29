@@ -58,10 +58,13 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 		b.call("POST", path, draft("FIRST", first, amount), foundation.NewID(), 422)
 	}
 	b.call("POST", path, draft("FIRST", dec, "16250"), foundation.NewID(), 422)
+	one := draft("FIRST", first, "12100")
+	if fault := b.call("POST", path, one, "pay-001", 422); fault["code"] != "M09_INVALID_CONFIGURATION" || fault["field"] != "submissionId" {
+		t.Fatal("invalid submission key", fault)
+	}
 	if n := f.scalar("SELECT count(*) FROM compensation.award_revision WHERE assignment_id=$1", id); n != 0 {
 		t.Fatalf("invalid submissions created %d revisions", n)
 	}
-	one := draft("FIRST", first, "12100")
 	key := foundation.NewID()
 	// Two authenticated sessions race their exact same timeline expectation.
 	other := f.login("admin", f.password)
@@ -98,7 +101,13 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	}
 	mismatch := draft("ADJUST", dec, "14500")
 	b.call("POST", path, mismatch, key, 409)
-	b.call("POST", path, one, key, 200)
+	replay := b.call("POST", path, one, key, 200)
+	if replay["submissionId"] != key || replay["award"].(planBody)["revision"] != original["revision"] {
+		t.Fatal("retry must return the original submission and revision", replay)
+	}
+	if n := f.scalar("SELECT count(*) FROM compensation.award_outbox WHERE instance_id=$1 AND assignment_id=$2", f.instance, id); n != 1 {
+		t.Fatalf("expected one source event after retry, got %d", n)
+	}
 	b.call("POST", path, one, foundation.NewID(), 409)
 	two := draft("CORRECT", first, "12000")
 	two["awardId"], two["expectedRevision"], two["note"] = original["awardId"], original["revision"], "与原通知核对"

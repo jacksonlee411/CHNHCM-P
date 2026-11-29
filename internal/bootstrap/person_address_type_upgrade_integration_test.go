@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"reflect"
 	"testing"
+	"time"
 
 	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
@@ -80,8 +81,8 @@ func TestPersonnelAddressTypePeriodUpgrade(t *testing.T) {
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(originalJSON)))
 	_, err := pool.Exec(ctx, `with changed as (update personnel.address_type set selectable=false,head=gen_random_uuid()
  where instance_id=$1 and code='MAILING' returning *)
- insert into personnel.address_type_revision(instance_id,item_id,revision,name,sort_order,selectable,actor_id,submission_id,digest)
- select c.instance_id,item_id,head,name,sort_order,false,p.principal_id,$2,$3 from changed c
+ insert into personnel.address_type_revision(instance_id,item_id,revision,name,sort_order,selectable,actor_id,submission_id,digest,recorded_at)
+ select c.instance_id,item_id,head,name,sort_order,false,p.principal_id,$2,$3,'1990-07-01T00:00:00.123456Z' from changed c
  join access.principal p using(instance_id)`, instance, submission, digest)
 	must(t, err)
 	_, err = pool.Exec(ctx, `create schema expected;
@@ -100,7 +101,7 @@ func TestPersonnelAddressTypePeriodUpgrade(t *testing.T) {
    or t.valid_during @> (t.confirmed_from-1))
  and not exists(select from expected.revisions e where not exists
    (select from personnel.address_type_revision v where not v.dated and e.tx=v.xmin::text
-    and e.original=(to_jsonb(v)-'dated'-'stop_day'-'undated_stop')))`).Scan(&ok))
+    and v.previous_revision is null and e.original=(to_jsonb(v)-'dated'-'stop_day'-'undated_stop'-'previous_revision')))`).Scan(&ok))
 	if !ok {
 		t.Fatal("migration changed identities, receipts, original revisions or invented past availability")
 	}
@@ -136,5 +137,17 @@ func TestPersonnelAddressTypePeriodUpgrade(t *testing.T) {
 	if history["previousRevision"] != receipt["revision"] || history["dated"] != true {
 		t.Fatal("correction does not point to prior evidence", history)
 	}
-
+	source := func(revision string) map[string]any {
+		return admin.call("GET", catalog+"/"+id+"/revisions/"+revision, nil, "", 200)
+	}
+	old := source(history["previousRevision"].(string))
+	initial := source(oldHead)
+	stamp, err := time.Parse(time.RFC3339Nano, old["recordedAt"].(string))
+	must(t, err)
+	if old["previousRevision"] != nil || old["archiveBefore"] != nil || old["archiveAfter"] != oldHead ||
+		initial["previousRevision"] != nil || initial["archiveBefore"] != old["revision"] || initial["archiveAfter"] != nil ||
+		stamp.UTC().Format(time.RFC3339Nano) != "1990-07-01T00:00:00.123456Z" || old["selectable"] != false || initial["selectable"] != true ||
+		history["archiveBefore"] != nil || history["archiveAfter"] != nil {
+		t.Fatal("old originals must remain reachable without inventing a predecessor", old, initial)
+	}
 }

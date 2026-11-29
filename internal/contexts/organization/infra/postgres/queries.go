@@ -3,8 +3,8 @@ package postgres
 import (
 	"chnhcm.local/chnhcm/internal/contexts/organization/application/buauth"
 	"context"
-	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -30,17 +30,9 @@ func (u *unit) list(ctx context.Context, in org.ListInput, ent org.Enterprise, c
 	if err != nil {
 		return out, err
 	}
+	slices.SortFunc(matches, func(a, b buListEntry) int { return strings.Compare(a.summary.ID, b.summary.ID) })
+	out.QueryKey, out.SelectionVersion = selectionVersion(in, ent, u.guard.Principal(), matches)
 	slices.SortFunc(matches, func(a, b buListEntry) int { return compareBUEntry(a, b, in.Sort) })
-	basis := make([][2]string, 0, len(matches))
-	for _, v := range matches {
-		basis = append(basis, [2]string{v.summary.ID, v.source})
-	}
-	slices.SortFunc(basis, func(a, b [2]string) int { return strings.Compare(a[0], b[0]) })
-	raw, _ := json.Marshal(basis)
-	out.QueryKey, out.SelectionVersion, err = selectionVersion(in, ent, u.guard, raw)
-	if err != nil {
-		return out, err
-	}
 	out.Count = len(matches)
 	out.Page = min(in.Page, max(1, (out.Count+in.PageSize-1)/in.PageSize))
 	out.Items = []org.Summary{}
@@ -60,58 +52,66 @@ func (u *unit) list(ctx context.Context, in org.ListInput, ent org.Enterprise, c
 type buListEntry struct {
 	summary                org.Summary
 	source, sortCode, name string
+	readFields             []string
 }
 
 func (u *unit) buListMatches(ctx context.Context, in org.ListInput, ent org.Enterprise, navigation bool) ([]buListEntry, error) {
-	var err error
-	grants := []access.Grant{}
-	for _, g := range u.guard.Grants() {
-		if g.Action == "bu.read" {
-			grants = append(grants, g)
+	var facts map[string]d.BusinessUnit
+	var matches []buListEntry
+	plan, err := u.guard.PlanBUQuery(ctx, ent.ID, time.Now(), func(live access.ReadPlan) bool {
+		rechecked, err := matchBUList(in, live, facts)
+		if err != nil || len(matches) != len(rechecked) {
+			return false
 		}
-	}
-	_, err = u.guard.Decide(ctx, access.Intent{Action: "bu.read", EnterpriseID: ent.ID, Kind: "list", Fields: []string{}})
+		fields := make(map[string][]string, len(matches))
+		for _, m := range matches {
+			fields[m.summary.ID] = m.readFields
+		}
+		for _, m := range rechecked {
+			old, ok := fields[m.summary.ID]
+			if !ok || !slices.Equal(old, m.readFields) {
+				return false
+			}
+		}
+		return true
+	})
 	if err != nil {
 		return nil, err
 	}
-	if len(grants) == 0 {
+	if !plan.Allowed.All && len(plan.Allowed.BUs) == 0 {
 		return nil, application.RejectRead(foundation.Fail(403, "ACCESS_DENIED", "当前没有业务单元读取权限"))
 	}
-	wanted := map[string]string{}
-	for _, g := range grants {
-		if g.ScopeKind == "enterprise" && g.ScopeID == ent.ID {
-			wanted = nil
-			break
-		}
-		if g.ScopeKind == "bu" {
-			wanted[g.ScopeID] = ""
+	var wanted map[string]string
+	if !plan.Allowed.All {
+		wanted = make(map[string]string, len(plan.Allowed.BUs))
+		for _, id := range plan.Allowed.BUs {
+			wanted[id] = ""
 		}
 	}
-	var facts map[string]d.BusinessUnit
-	var e error
 	if navigation {
-		facts, e = u.buNavigationFacts(ctx, wanted, ent.ID, in.BusinessAt)
+		facts, err = u.buNavigationFacts(ctx, wanted, ent.ID, in.BusinessAt)
 	} else {
-		facts, e = u.buListFacts(ctx, wanted, in.BusinessAt)
+		facts, err = u.buListFacts(ctx, wanted, in.BusinessAt)
 	}
-	if e != nil {
-		return nil, e
+	if err != nil {
+		return nil, err
 	}
+	matches, err = matchBUList(in, plan, facts)
+	return matches, err
+}
+
+func matchBUList(in org.ListInput, plan access.ReadPlan, facts map[string]d.BusinessUnit) ([]buListEntry, error) {
 	matches := []buListEntry{}
 	canSort := true
 	for id, tl := range facts {
-		fields := map[string]bool{}
-		visible := false
-		for _, g := range grants {
-			if g.ScopeKind == "enterprise" && g.ScopeID == ent.ID || g.ScopeKind == "bu" && g.ScopeID == id {
-				visible = true
-				for _, f := range g.ReadFields {
-					fields[f] = true
-				}
-			}
-		}
-		if !visible {
+		if !plan.Allowed.Contains(id, "") {
 			continue
+		}
+		fields := map[string]bool{}
+		for field, scope := range plan.Fields {
+			if scope.Contains(id, "") {
+				fields[field] = true
+			}
 		}
 		if !fields["name"] {
 			canSort = false
@@ -188,7 +188,7 @@ func (u *unit) buListMatches(ctx context.Context, in org.ListInput, ent org.Ente
 		if fields["effectiveDate"] {
 			item.EffectiveDate = fact.Date
 		}
-		matches = append(matches, buListEntry{item, tl.Source, sortCode, fact.Name})
+		matches = append(matches, buListEntry{item, tl.Source, sortCode, fact.Name, slices.Sorted(maps.Keys(fields))})
 	}
 	if in.Sort != "code" && in.Sort != "" && !canSort {
 		return nil, application.RejectRead(foundation.Fail(403, "ACCESS_DENIED", "当前字段权限不允许按名称排序"))

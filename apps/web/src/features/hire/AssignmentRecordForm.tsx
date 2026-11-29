@@ -4,7 +4,7 @@ import { Autocomplete, Box, Button, MenuItem, Stack, TextField, Typography } fro
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectTextField } from '@chnhcm/ui';
 import { useRead } from '../personnel/api';
-import { ActualDutyFields } from './ActualDutyFields';
+import { ActualDutyFields, type DutySource } from './ActualDutyFields';
 import {SuccessionFields} from './SuccessionFields';
 import { ExchangeFields } from './ExchangeFields';
 import { LifecycleFields } from './LifecycleFields';
@@ -19,9 +19,8 @@ export type JobDraft = {
   purpose?: 'direct' | 'functional';
   manager?: Option;
   contracts?:Models['ContractRef'][];
-  originalDuty?: Models['DutyEvidence'];
-  observation?: Models['DutyEvidence'];
-  paper?: Partial<Models['DutyObservation']>;
+  dutySource?: DutySource;
+  dutyLastDay?: string;
   handover?: boolean;
   incumbent?: Models['SuccessionOption'];
   peer?: Models['PositionExchangeOption'];
@@ -85,7 +84,7 @@ const operations = { add: '新增记录', insert: '插入记录', correct: '更�
 export function draftChanged(draft: JobDraft, initial: JobDraft) {
   return (
     JSON.stringify(draft.contracts)!==JSON.stringify(initial.contracts) ||
-    draft.observation?.version !== initial.observation?.version || JSON.stringify(draft.paper)!==JSON.stringify(initial.paper) ||
+    draft.dutyLastDay !== initial.dutyLastDay || JSON.stringify(draft.dutySource) !== JSON.stringify(initial.dutySource) ||
     draft.day !== initial.day ||
     draft.handover !== initial.handover || draft.incumbent?.assignment!==initial.incumbent?.assignment || draft.kind !== initial.kind || draft.peer?.assignment!==initial.peer?.assignment || draft.manager?.id!==initial.manager?.id ||
     draft.purpose!==initial.purpose || draft.endReporting!==initial.endReporting ||
@@ -120,8 +119,9 @@ export function TransferTarget({
   change: (value?: Option) => void;
 }) {
   const [search, setSearch] = useState('');
+  const actual = draft.kind === 'ActualDuty';
   const query = {
-    kind,
+    kind: actual ? 'actualPosition' as const : kind,
     businessDate: draft.day,
     department: kind === 'job' || mixed ? draft.department?.id : undefined,
     job: mixed ? draft.job?.id : undefined,
@@ -136,7 +136,7 @@ export function TransferTarget({
       }),
     ),
   );
-  const label = kind === 'department' ? '调入部门' : kind === 'position' ? '调入岗位' : '拟任职务';
+  const label = actual ? '实际履职岗位' : kind === 'department' ? '调入部门' : kind === 'position' ? '调入岗位' : '拟任职务';
   return (
     <ObjectDetailField label={label} inputId={'transfer-' + kind} required>
       <Autocomplete
@@ -242,11 +242,9 @@ export function AssignmentRecordForm({
     (draft.handover ? !!draft.incumbent : targets.jobRequired || !!derived.data?.department && !!derived.data.job);
   const options = availableRecordTypes(view);
   const duty=draft.kind==='ActualDuty';
-  const proof=draft.paper;
-  const actualReady=!!draft.observation || !!(proof?.dispatch && proof.from && proof.observedThrough && proof.issuer?.trim() && proof.number?.trim());
   const valid =
     !!draft.day && (draft.kind !== 'Leave' || !!leaveImpact.data && (!requiredContracts.length || contractsConfirmed)) &&
-    (duty ? actualReady : draft.kind==='PositionExchange' ? (draft.mode==='redate' ? !!draft.exchange?.peerSourceVersion : !!draft.peer && !!draft.notice.trim()) : lifecycle ? (draft.kind === 'SetManager' ? !!draft.manager || !!draft.endReporting : !!draft.notice.trim()) : draft.mode === 'withdraw' ? !!draft.basis || !!draft.withdrawal?.trim() : draft.mode === 'redate' ||
+    (duty ? !!draft.position : draft.kind==='PositionExchange' ? (draft.mode==='redate' ? !!draft.exchange?.peerSourceVersion : !!draft.peer && !!draft.notice.trim()) : lifecycle ? (draft.kind === 'SetManager' ? !!draft.manager || !!draft.endReporting : !!draft.notice.trim()) : draft.mode === 'withdraw' ? !!draft.basis || !!draft.withdrawal?.trim() : draft.mode === 'redate' ||
       ((grade ? !!draft.grade && !!draft.notice.trim() && (draft.kind!=='PromotionTransfer'||targetReady) : relation
         ? !!draft.notice.trim()
         : location
@@ -298,7 +296,7 @@ export function AssignmentRecordForm({
             select
             label="办理类型"
             value={draft.kind}
-            onChange={(e) => update({ ...draft, kind: e.target.value as JobDraft['kind'], handover:undefined, incumbent:undefined, paper:undefined, observation:undefined, predecessor:undefined, occurrence:undefined, contracts:undefined })}
+            onChange={(e) => update({ ...draft, kind: e.target.value as JobDraft['kind'], handover:undefined, incumbent:undefined, position: e.target.value === 'ActualDuty' || draft.kind === 'ActualDuty' ? undefined : draft.position, dutySource:undefined, dutyLastDay:undefined, predecessor:undefined, occurrence:undefined, contracts:undefined })}
           >
             {options.map((kind) => (
               <MenuItem key={kind} value={kind}>
@@ -318,7 +316,7 @@ export function AssignmentRecordForm({
         </Stack>
         <Stack spacing={1}>
         {draft.mode !== 'redate' &&
-          (duty ? <ActualDutyFields draft={draft} update={update} view={view}/> : draft.kind==='PositionExchange' ? <ExchangeFields draft={draft} update={update} assignment={view.assignment} csrf={csrf}/> : lifecycle ? <LifecycleFields view={view} draft={draft} csrf={csrf} update={update} impact={leaveImpact} contractsConfirmed={contractsConfirmed}/> : grade ? <PromotionFields view={view} draft={draft} csrf={csrf} update={update} mode={targets} derived={derived.data} arrangementError={derived.error} /> : relation ? (
+          (duty ? <ActualDutyFields draft={draft} update={update} view={view} csrf={csrf}/> : draft.kind==='PositionExchange' ? <ExchangeFields draft={draft} update={update} assignment={view.assignment} csrf={csrf}/> : lifecycle ? <LifecycleFields view={view} draft={draft} csrf={csrf} update={update} impact={leaveImpact} contractsConfirmed={contractsConfirmed}/> : grade ? <PromotionFields view={view} draft={draft} csrf={csrf} update={update} mode={targets} derived={derived.data} arrangementError={derived.error} /> : relation ? (
             <ProbationFields view={view} draft={draft} csrf={csrf} update={update} />
           ) : location ? (
             <>

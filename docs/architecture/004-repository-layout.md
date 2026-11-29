@@ -4,7 +4,7 @@
 
 ## 1 目标与上下文归属
 
-17 个上下文及其领域责任见[上下文登记](contexts.json)。Personnel、Organization、Staffing、Recruiting、Compensation、Configuration 和 Access 已接入组合根。登记中的每个切片分别列出所属模块、实际入口和签收范围。Staffing 的 M03 已接入[岗位核编首批](../verification/313-quota-implementation.md)。M04 已接入按职务或按岗首聘、任职维护和人事事务办理记录，M05 已接入招聘录用及预留。M09 从 M03 采用职级并维护共享薪标及薪酬计划。X02 持有计划的适用范围版本，M02 和 M03 分别提供法律实体、职务系列与职级的准确来源。[计划实施验证](../verification/210-compensation-i2.md) · [薪标实施验证](../verification/210-compensation-i1.md)
+17 个上下文及其领域责任见[上下文登记](contexts.json)。Personnel、Organization、Staffing、Recruiting、Compensation、Configuration 和 Access 已接入组合根。登记中的每个切片分别列出所属模块、实际入口和签收范围。Staffing 的 M03 已接入[岗位核编首批](../verification/313-quota-implementation.md)。M04 已接入按职务或按岗首聘、任职维护和人事事务办理记录，M05 已接入招聘录用及预留。M09 从 M03 采用职级，维护共享薪标及薪酬计划，并按 M04 的实际任期办理个人基本月薪核定。X02 持有计划的适用范围版本，M02 和 M03 分别提供法律实体、职务系列与职级的准确来源。[计划实施验证](../verification/210-compensation-i2.md) · [薪标实施验证](../verification/210-compensation-i1.md) · [个人定薪及原号查回](../verification/214-assignment-base-pay-implementation.md)
 
 修改事实归属时，同步核对上下文登记、对象合同、目标图的节点和箭头，以及实际写表和消费端口。各入口及合成样本见[分阶段验收](../verification/500-job-information-delivery-review.md#stage-delivery-results)。
 
@@ -67,15 +67,17 @@ Staffing不导入或复制Organization的dated/submission聚合。两域分别�
 
 前端`shared/dated/submission.ts`与`useDraftExit.ts`只承载提交身份互斥、响应归属与离开草稿保护，M02/M03各自提供请求、结果及业务页面，不从staffing导入organization控制器。
 
-跨域引用使用稳定 ID/来源版本及公开 DTO，不共享聚合或可写表；下游自己声明端口，组合根/适配器接上游。source Outbox 与消费者 Inbox/采用分别归所属域。需要共同守卫的合同可在模块化单体中通过公开应用端口共享短事务，禁止私自写别域表。
+跨域引用使用稳定 ID、来源版本及公开 DTO。下游应用层声明办理所需的端口，基础设施适配器可直接使用上游的 public 接口并将结果转为本域值，由组合根接线。源域持有事实与 Outbox，消费域持有 Inbox 和采用。需要共同守卫的合同可通过公开应用端口共享短事务，各域只读写自己的聚合与表。
 
 同一业务经多个域办理时，对象合同分别写明谁写原始事实、谁核验条件、谁保存采用。例如 M05 写招聘预留、释放及转换，M04 写任职及实际占编，M03 维护额度并从两者的来源计算岗位可用数。经录用入职时，各域在同一事务内提交，原录用、任职和回执均可定位。已接通的场景以登记表中的切片及验证范围为准。[岗位核编合同](../specs/m03/313-position-capacity-contract.md#5-正常入口与应用合同)
 
-下游在事务中采用上游资料时，组合根只注入公开端口。端口传入办理身份、业务日期和来源引用，返回可采用的业务值。物理事务由两端的基础设施适配器共用。人员保存地址时，M02 在此事务中核对目录权限和准确来源，M01 保存采用。来源失效或撤权时整笔处理失败。[个人资料合同](../specs/m01/505-personal-profile-contract.md)
+下游在事务中采用上游资料时，组合根注入公开端口，两端的基础设施适配器共用物理事务。人员新选住址目录项时，M02 核对经办人的当前目录读权，锁定业务日所用来源直至本笔事务结束。选国家时，M02 比对 M01 传入的预期来源版本。选行政区时，M02 返回含各级身份和来源版本的当日路径，M01 逐级比对经办人所选的地区及祖先，全部相符才保存采用。新选来源失效、撤权或上级换版时整笔拒绝。更正其他字段时沿用住址原采用。[目录公开端口](../../internal/contexts/organization/public/country.go) · [个人资料合同](../specs/m01/505-personal-profile-contract.md)
 
 ## 4 SQL 与迁移约束
 
-sqlc 从全局 goose 迁移读取结构，按域查询输出到 `internal/contexts/<context>/infra/postgres/generated`。不得另手写一份 schema 与 migrations 分叉；迁移补零全局排序，由upgrader独占执行。按[025](../adr/025-greenfield-implementation-policy.md)，未对外交付的开发迁移可随当前模型整理；开发提交/合并不等于发布，正式对外交付的迁移不得原地改写。
+sqlc 以全局 goose 迁移为唯一结构来源，按域查询输出到 `internal/contexts/<context>/infra/postgres/generated`。责任工作树在公共登记表领号，迁移补零并全局排序，由 upgrader 独占执行。开发提交或合并与正式对外交付分别判定。未对外交付的开发迁移可按 025 整理，已正式交付的迁移保留原文件。[公共领号](../../db/migrations/README.md) · [025 历史保护](../adr/025-greenfield-implementation-policy.md)
+
+两个已交付分支曾用同一 00061 分别保存地址类型和基本月薪。合流时 upgrader 同时核对账本、实际表及保护约束，只对已识别的布局执行对应的前向迁移，保留原账本行、业务修订、采用和回执。[00061 合流](../../db/migrations/README.md#assignment-base-pay-convergence)
 
 ## 5 资金与业务编排边界
 

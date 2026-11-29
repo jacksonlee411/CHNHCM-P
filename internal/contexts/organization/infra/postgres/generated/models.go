@@ -310,16 +310,20 @@ type AccessPrincipal struct {
 }
 
 type AccessSecurityEvent struct {
-	InstanceID      string
-	EventID         string
-	EventKind       string
-	OccurredAt      pgtype.Timestamptz
-	Action          string
-	Decision        string
-	ReasonCode      string
-	ActorSubjectID  *string
-	TargetSubjectID *string
-	RequestID       *string
+	InstanceID       string
+	EventID          string
+	EventKind        string
+	OccurredAt       pgtype.Timestamptz
+	Action           string
+	Decision         string
+	ReasonCode       string
+	ActorSubjectID   *string
+	TargetSubjectID  *string
+	RequestID        *string
+	SessionRef       *string
+	ExportObjectType *string
+	ExportFields     []string
+	ExportRows       *int32
 }
 
 type AccessSession struct {
@@ -1326,19 +1330,20 @@ type PersonnelAddressTypeNotApplied struct {
 }
 
 type PersonnelAddressTypeRevision struct {
-	InstanceID   string
-	ItemID       string
-	Revision     string
-	Name         string
-	SortOrder    int32
-	Selectable   bool
-	ActorID      *string
-	RecordedAt   pgtype.Timestamptz
-	SubmissionID *string
-	Digest       *string
-	Dated        bool
-	StopDay      pgtype.Date
-	UndatedStop  bool
+	InstanceID       string
+	ItemID           string
+	Revision         string
+	Name             string
+	SortOrder        int32
+	Selectable       bool
+	ActorID          *string
+	RecordedAt       pgtype.Timestamptz
+	SubmissionID     *string
+	Digest           *string
+	Dated            bool
+	StopDay          pgtype.Date
+	UndatedStop      bool
+	PreviousRevision *string
 }
 
 type PersonnelBankAccount struct {

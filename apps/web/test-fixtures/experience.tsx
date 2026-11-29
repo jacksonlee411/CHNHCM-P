@@ -13,6 +13,8 @@ function DateFixture() {
     <ObjectTextField label="禁用日期" type="date" value="2026-01-13" disabled />
     <Typography role="status">输入值：{date}</Typography>
     <Typography>{recordedTime('2026-01-12T16:30:05.123456Z')}</Typography>
+    <Typography>{recordedTime('1990-07-01T00:00:00.123456Z')}</Typography>
+    <Typography>{recordedTime('1990-01-01T00:00:00.123456Z')}</Typography>
   </ObjectForm></Box></AppShell>;
 }
 

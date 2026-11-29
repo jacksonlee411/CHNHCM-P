@@ -40,7 +40,14 @@ func TestAccessManagementUpgradeRetainsRevokedAssignments(t *testing.T) {
 		for _, table := range []string{"principal", "credential", "policy_guard", "grant_assignment", "grant_revision", "policy_version", "security_event", "bound_permission"} {
 			var sum string
 			// The complete set and all pre-existing columns are compared inside PostgreSQL.
-			must(t, pool.QueryRow(ctx, "SELECT md5(coalesce(jsonb_agg(row ORDER BY row)::text,'[]')) FROM (SELECT to_jsonb(t)-'management_owner' AS row FROM access."+table+" t) s").Scan(&sum))
+			row := "to_jsonb(t)"
+			switch table {
+			case "principal":
+				row += " - 'management_owner'"
+			case "security_event":
+				row += " - ARRAY['session_ref','export_object_type','export_fields','export_rows']"
+			}
+			must(t, pool.QueryRow(ctx, "SELECT md5(coalesce(jsonb_agg(row ORDER BY row)::text,'[]')) FROM (SELECT "+row+" AS row FROM access."+table+" t) s").Scan(&sum))
 			out[table] = sum
 		}
 		return out
@@ -67,6 +74,7 @@ func TestAccessManagementUpgradeRetainsRevokedAssignments(t *testing.T) {
 	must(t, bootstrap.Initialize(ctx, pool, init))
 	must(t, pool.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM access.management_root)
 	 AND NOT EXISTS(SELECT FROM access.principal WHERE management_owner IS NOT NULL)
+ AND NOT EXISTS(SELECT FROM access.security_event WHERE session_ref IS NOT NULL OR export_object_type IS NOT NULL OR export_fields IS NOT NULL OR export_rows IS NOT NULL)
 	 AND NOT EXISTS(SELECT FROM access.bound_permission WHERE action='department.read')
 	 AND EXISTS(SELECT FROM access.bound_permission WHERE action='bu.read')`).Scan(&intact))
 	if !intact || !maps.Equal(before, snapshot()) {

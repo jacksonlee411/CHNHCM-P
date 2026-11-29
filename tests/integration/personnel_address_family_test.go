@@ -232,16 +232,35 @@ func TestPersonnelAddressDirectory(t *testing.T) {
 	provincePath := "/api/v1/geo-areas/" + province["id"].(string)
 	pd := hr.call("GET", provincePath, nil, "", 200)
 	pr := pd["selectedRecord"].(M)
-	hr.call("POST", provincePath+"/records/"+pr["recordId"].(string)+"/correct", M{"expectedSourceVersion": pd["headSourceVersion"], "expectedRecordRevision": pr["revision"], "changes": M{"nameEn": "Revised province"}}, fnd.NewID(), 200)
+	provinceChange := hr.call("POST", provincePath+"/records/"+pr["recordId"].(string)+"/correct", M{"expectedSourceVersion": pd["headSourceVersion"], "expectedRecordRevision": pr["revision"], "changes": M{"nameEn": "Revised province"}}, fnd.NewID(), 200)
 	edit := M{"itemId": address.(M)["itemId"], "expectedRevision": address.(M)["revision"], "choices": M{"area": choices["area"]}}
 	reselect := M{"addresses": []M{edit}}
-	post(reselect, 409)
-	if get()["sourceVersion"] != data["sourceVersion"] {
-		t.Fatal("stale ancestor partially saved")
+	fault = post(reselect, 409)
+	if fault["code"] != "PERSON_PLACE_CHANGED" || fault["field"] != "addresses.0.area" || get()["sourceVersion"] != data["sourceVersion"] {
+		t.Fatal("stale ancestor must reject the selected area and preserve the profile", fault)
 	}
 	edit["choices"] = M{"area": choice(candidate("&parentAreaId=" + province["id"].(string) + "&q=440305"))}
 	post(reselect, 200)
-	updated := get()["addresses"].([]any)[0].(M)
+	reselected := get()
+	updated := reselected["addresses"].([]any)[0].(M)
+	adoptedArea := updated["adoptions"].(M)["area"].(M)
+	if _, exposed := adoptedArea["parents"]; exposed || adoptedArea["sourceVersion"] != a["sourceVersion"] {
+		t.Fatal("profile must return the unchanged area source without its internal ancestry", adoptedArea)
+	}
+	storedProvince := func(version string) string {
+		t.Helper()
+		var source string
+		must(t, f.admin.QueryRow(f.ctx, `SELECT adoptions #>> '{area,parents,1,sourceVersion}'
+			FROM personnel.profile_item_payload
+			WHERE instance_id=$1 AND person_id=$2 AND item_id=$3 AND version=$4 AND section='addresses'`,
+			f.instance, root["id"], updated["itemId"], version).Scan(&source))
+		return source
+	}
+	before := storedProvince(data["sourceVersion"].(string))
+	after := storedProvince(reselected["sourceVersion"].(string))
+	if before != pd["headSourceVersion"] || after != provinceChange["sourceVersion"] || before == after {
+		t.Fatalf("stored area must retain the original province and adopt the corrected one on reselect: %s, %s", before, after)
+	}
 	if updated["revision"] == address.(M)["revision"] || !reflect.DeepEqual(updated["adoptions"].(M)["province"], address.(M)["adoptions"].(M)["province"]) {
 		t.Fatal("reselect must update the area ancestry and preserve the stored province")
 	}

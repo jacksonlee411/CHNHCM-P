@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Box, Button, IconButton, Menu, MenuItem, Stack, Tabs, Tab, Typography } from '@mui/material';
 import WorkOutlineIcon from '@mui/icons-material/WorkOutline';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
@@ -72,6 +72,7 @@ export function StaffingDetail({
     draft: StaffingDraft;
   } | undefined>(undefined);
   const [draft, setDraft] = useState<StaffingDraft>();
+  const [recheckCount, setRecheckCount] = useState(0);
   const [nav, setNav] = useState<Models['StaffingNavigation']>(),
     [navError, setNavError] = useState(''),
     [navRetry, setNavRetry] = useState(0);
@@ -81,8 +82,11 @@ export function StaffingDetail({
   const current = data?.selectedRecord,
     actions = data?.capabilities.actions ?? {},
     formActive = creating || !!editing,
-    // Match the standard dated page: show the editor while retaining the view tab for cancellation.
-    tab = !formActive && params.get('tab') === 'relations' && k==='position' ? 'relations' : !formActive && !structureVersion && params.get('tab')==='history' ? 'history' : 'basic';
+    hasRelations = k === 'position' && (!data?.readOnly || !!structureVersion) && !!context?.capabilities.actions.positionRelations,
+    hasHistory = !structureVersion && !!actions['history.read'],
+    hasTabs = !creating && (hasRelations || hasHistory || !!data?.canReadQuota),
+    tab = !formActive && hasRelations && params.get('tab') === 'relations' ? 'relations'
+      : !formActive && hasHistory && params.get('tab') === 'history' ? 'history' : 'basic';
   const relations=useStructure({mode:'relation',businessAt:structureDate,sourceVersion:structureVersion,nodeId:id,page:childrenPage},
     k==='position' && !creating && (tab==='relations'||arranging) && (!source || !!structureVersion),relationRetry);
   const openAdjustment=!source && !structureVersion && !!context?.capabilities.actions.adjustSuperior && data && !data.readOnly;
@@ -95,6 +99,7 @@ export function StaffingDetail({
     const a = new AbortController(),
       same = sessionGuard();
     if (pendingDraft.current?.identity !== identity) pendingDraft.current = undefined;
+    setRecheckCount(0);
     setDraft(undefined);
     setArranging(false);
     setLoading(true);
@@ -173,14 +178,15 @@ export function StaffingDetail({
     return () => window.removeEventListener('chnhcm-session-invalidated', clear);
   }, []);
   useEffect(() => {
-    if (data && tab === 'history' && !data.capabilities.actions['history.read']) {
+    if (data && params.get('tab') === 'history' && !hasHistory && !formActive) {
       const next = new URLSearchParams(params);
       next.set('tab', 'basic');
       logKeys.forEach((key) => next.delete(key));
       setParams(next, { replace: true });
     }
-  }, [data, tab]);
+  }, [data, params, hasHistory, formActive]);
   const close = () => {
+    setRecheckCount(0);
     setDraft(undefined);
     setEditing(undefined);
     requestAnimationFrame(() => more.current?.focus());
@@ -213,14 +219,7 @@ export function StaffingDetail({
     'INSERT_LIFECYCLE_PAIR',
     'MAINTAIN_LIFECYCLE_PAIR',
     'DELETE_LIFECYCLE_PAIR',
-  ].filter(
-    (a) =>
-      actions[a] &&
-      (a !== 'DELETE' || current?.recordId !== data?.timeline[0].recordId) &&
-      (!['DEACTIVATE', 'REACTIVATE'].includes(a) || data?.lifecycleContext?.operationType === a) &&
-      (a !== 'INSERT_LIFECYCLE_PAIR' || data?.pairInsertion) &&
-      (!a.includes('LIFECYCLE_PAIR') || a === 'INSERT_LIFECYCLE_PAIR' || data?.pairContext),
-  );
+  ].filter(op => data && actionAvailable(data, op));
   const move = (dir: 'previous' | 'next') => {
     const target = dir === 'previous' ? nav?.previousId : nav?.nextId;
     if (target && nav) {
@@ -238,7 +237,7 @@ export function StaffingDetail({
   const edit =
     context && (creating ? context.capabilities.actions.CREATE : data) && formActive ? (
       <StaffingEditor
-        key={`${id}:${editing ?? 'CREATE'}:${data?.headSourceVersion ?? ''}`}
+        key={`${id}:${editing ?? 'CREATE'}:${data?.headSourceVersion ?? ''}:${recheckCount}`}
         kind={k}
         draft={draft}
         session={session}
@@ -248,6 +247,28 @@ export function StaffingDetail({
         actionsContainer={editorActions}
         onClose={() => (creating ? navigate(back) : close())}
         onSaved={saved}
+        rechecked={recheckCount > 0}
+        onRechecked={(latest, ctx, input) => {
+          const op = editing!;
+          const pair = data?.pairContext;
+          const samePair = op !== 'MAINTAIN_LIFECYCLE_PAIR' && op !== 'DELETE_LIFECYCLE_PAIR' ||
+            !!pair && pair.deactivation.recordId === latest.pairContext?.deactivation.recordId &&
+            pair.reactivation.recordId === latest.pairContext?.reactivation.recordId;
+          const available = !latest.selectionMissing && latest.selectedRecord.recordId === current?.recordId &&
+            samePair && actionAvailable(latest, op);
+          setContext(ctx);
+          setData(latest);
+          if (!available) {
+            close();
+            setNotice('原记录或办理条件已变化，请在当前资料中重新选择操作。');
+            return;
+          }
+          const record = op === 'MAINTAIN_LIFECYCLE_PAIR' ? latest.pairContext?.reactivation : latest.selectedRecord;
+          const allowed = (latest.capabilities.actionFields[op] ?? []).filter(field => field !== 'gradeIds' || !record?.gradesRestricted);
+          setDraft(permittedDraft(input, allowed));
+          setRecheckCount(n => n + 1);
+          setNotice('已重新读取当前资料，请核对后保存。');
+        }}
         onGradesRestricted={() => {
           // Preserve the authorized scalar draft, but also clear the parent's
           // snapshots so cancellation or a read-only form cannot reveal old members.
@@ -396,7 +417,7 @@ export function StaffingDetail({
               />
             }
             tabs={
-              !creating && (
+              hasTabs && (
                 <Tabs
                   value={tab}
                   variant="scrollable"
@@ -423,8 +444,8 @@ export function StaffingDetail({
                   {data?.canReadQuota && (
                     <Tab value="quota" label="岗位编制" disabled={formActive} />
                   )}
-                  {k==='position' && (!data?.readOnly || structureVersion) && context?.capabilities.actions.positionRelations && <Tab value="relations" id="staffing-relations-tab" aria-controls="staffing-relations-panel" label="岗位关系" disabled={formActive}/>}
-                  {!structureVersion && actions['history.read'] && (
+                  {hasRelations && <Tab value="relations" id="staffing-relations-tab" aria-controls="staffing-relations-panel" label="岗位关系" disabled={formActive}/>}
+                  {hasHistory && (
                     <Tab
                       value="history"
                       id="staffing-history-tab"
@@ -456,7 +477,7 @@ export function StaffingDetail({
               )
             }
           >
-            <ObjectTabPanel prefix="staffing" value="basic" selected={creating ? 'basic' : tab}>
+            <BasicPanel tabs={hasTabs} selected={tab}>
               {edit}
               {!formActive && current && (
                 <>
@@ -530,7 +551,7 @@ export function StaffingDetail({
                   )}
                 </>
               )}
-            </ObjectTabPanel>
+            </BasicPanel>
             {tab==='relations' && <ObjectTabPanel prefix="staffing" value="relations" selected={tab}>
               <StructureControls key={JSON.stringify([id,structureVersion])} day={structureDate||context?.currentDate||''} change={day=>{
                 const q=new URLSearchParams(params);
@@ -572,4 +593,22 @@ export function StaffingDetail({
       </Box>
     </Box>
   );
+}
+
+function actionAvailable(detail: staff.Detail, action: string) {
+  if (detail.readOnly || !detail.capabilities.actions[action]) return false;
+  switch (action) {
+    case 'ADD': return !!detail.additionContext?.available;
+    case 'DELETE': return detail.selectedRecord.recordId !== detail.timeline[0]?.recordId;
+    case 'DEACTIVATE':
+    case 'REACTIVATE': return detail.lifecycleContext?.operationType === action;
+    case 'INSERT_LIFECYCLE_PAIR': return !!detail.pairInsertion;
+    case 'MAINTAIN_LIFECYCLE_PAIR':
+    case 'DELETE_LIFECYCLE_PAIR': return !!detail.pairContext;
+    default: return true;
+  }
+}
+
+function BasicPanel({ tabs, selected, children }: { tabs: boolean; selected: string; children: ReactNode }) {
+  return tabs ? <ObjectTabPanel prefix="staffing" value="basic" selected={selected}>{children}</ObjectTabPanel> : <>{children}</>;
 }

@@ -76,6 +76,8 @@ for (const locale of ['zh-CN', 'en-US']) {
       await expect(page.getByRole('textbox', {name:'禁用日期',exact:true})).toBeDisabled();
       await expect(page.getByRole('button', {name:'选择日期',exact:true}).nth(2)).toBeDisabled();
       await expect(page.getByText('2026-01-13 00:30:05（北京时间 UTC+08:00）', {exact:true})).toBeVisible();
+      await expect(page.getByText('1990-07-01 09:00:00（北京时间 UTC+09:00）', {exact:true})).toBeVisible();
+      await expect(page.getByText('1990-01-01 08:00:00（北京时间 UTC+08:00）', {exact:true})).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       for (const [width, height] of desktopViewports) {
         await page.setViewportSize({width, height});

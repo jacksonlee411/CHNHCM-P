@@ -103,13 +103,18 @@ func (s *Store) AddressTypeSource(ctx context.Context, c f.Credentials, id, revi
 		if !f.ValidID(id) || !f.ValidID(revision) {
 			return x, d.Missing()
 		}
-		err := r.tx.QueryRow(ctx, "select "+typeSourceColumns+`,v.actor_id,v.recorded_at,v.dated,
-   coalesce((select prev.revision::text from personnel.address_type_revision prev
-     where (prev.instance_id,prev.item_id)=(v.instance_id,v.item_id) and (prev.recorded_at,prev.revision)<(v.recorded_at,v.revision)
-     order by prev.recorded_at desc,prev.revision desc limit 1),'')
+		// Multiple revisions without a predecessor belong to the pre-link archive.
+		// Its neighbours support browsing by recorded time, never a claim of succession.
+		err := r.tx.QueryRow(ctx, "select "+typeSourceColumns+`,v.actor_id,v.recorded_at,v.dated,coalesce(v.previous_revision::text,''),
+   coalesce((select a.revision::text from personnel.address_type_revision a
+     where v.previous_revision is null and a.previous_revision is null and (a.instance_id,a.item_id)=(v.instance_id,v.item_id)
+       and (a.recorded_at,a.revision)<(v.recorded_at,v.revision) order by a.recorded_at desc,a.revision desc limit 1),''),
+   coalesce((select a.revision::text from personnel.address_type_revision a
+     where v.previous_revision is null and a.previous_revision is null and (a.instance_id,a.item_id)=(v.instance_id,v.item_id)
+       and (a.recorded_at,a.revision)>(v.recorded_at,v.revision) order by a.recorded_at,a.revision limit 1),'')
    from personnel.address_type_revision v join personnel.address_type t using(instance_id,item_id)
    where v.instance_id=$1 and v.item_id=$2 and v.revision=$3`, r.instance, id, revision).Scan(
-			&x.ID, &x.Revision, &x.Code, &x.Name, &x.Order, &x.FirstDay, &x.Selectable, &x.StopDay, &x.ConfirmedFrom, &x.UndatedStop, &x.ActorID, &x.RecordedAt, &x.Dated, &x.PreviousRevision)
+			&x.ID, &x.Revision, &x.Code, &x.Name, &x.Order, &x.FirstDay, &x.Selectable, &x.StopDay, &x.ConfirmedFrom, &x.UndatedStop, &x.ActorID, &x.RecordedAt, &x.Dated, &x.PreviousRevision, &x.ArchiveBefore, &x.ArchiveAfter)
 		return x, noRows(err)
 	})
 }
@@ -344,8 +349,8 @@ func (s *Store) SaveAddressType(ctx context.Context, c f.Credentials, in p.Addre
 		if !r.allowed("address-type.read", "") || !r.allowed("address-type.maintain", "") {
 			return zero, d.Denied()
 		}
-		_, err = r.tx.Exec(ctx, `insert into personnel.address_type_revision(instance_id,item_id,revision,name,sort_order,selectable,actor_id,submission_id,digest,stop_day,undated_stop)
-    values($1,$2,$3,$4,$5,$6,$7,$8,$9,nullif($10,'')::date,$11)`, r.instance, x.ID, x.Revision, x.Name, x.Order, x.Selectable, r.a.Principal.ID, in.SubmissionID, digest, x.StopDay, x.UndatedStop)
+		_, err = r.tx.Exec(ctx, `insert into personnel.address_type_revision(instance_id,item_id,revision,name,sort_order,selectable,actor_id,submission_id,digest,stop_day,undated_stop,previous_revision)
+    values($1,$2,$3,$4,$5,$6,$7,$8,$9,nullif($10,'')::date,$11,nullif($12,'')::uuid)`, r.instance, x.ID, x.Revision, x.Name, x.Order, x.Selectable, r.a.Principal.ID, in.SubmissionID, digest, x.StopDay, x.UndatedStop, in.ExpectedRevision)
 		return x, err
 	})
 }

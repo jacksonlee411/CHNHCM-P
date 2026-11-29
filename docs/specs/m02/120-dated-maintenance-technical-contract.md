@@ -17,7 +17,7 @@ R1起始实施基线为4f4fc0e，继承[122评审修复](../../verification/122-
 
 R4实施设计以0307814及当前未提交合同为基线。原[首轮记录](../../verification/116-r4-contract-review.md)、[关系版本简化](../../verification/116-r4-relation-simplification.md)保持；当前[评审修订](../../verification/116-r4-review-fixes.md)补齐引用查询拟分类、授权与诊断先后顺序。上轮三项问题均已落实设计修订，随后以5fa3275为产品实施基线；真实DB/API结果另见R4报告，原设计报告保持。
 
-第 6、7.1 节按[128 第 5 节](../../adr/128-authorization-evidence-removal.md#authorization-evidence-replacement)撤除逐次授权过程存档、`READ_PROJECTION_SET` 完整档案及业务终态对 X03 历史判定的依赖。部门关联快捷跳转的 `canOpen`、`reference-link` 及专属摘要、缓存和公开路径节点也一并撤除。当前判权、范围事实、操作者身份、原结果恢复及准确的业务路径来源仍受保护。当批删除、验证及容量测量见[2026-11-08 实施记录](../../verification/128-implementation.md)。
+第 3.2、6、7.1 节按[128 第 5 节](../../adr/128-authorization-evidence-removal.md#authorization-evidence-replacement)撤除逐次授权过程存档、`READ_PROJECTION_SET` 完整档案及业务终态对 X03 历史判定的依赖。部门关联快捷跳转的 `canOpen`、`reference-link` 及专属摘要、缓存和公开路径节点也一并撤除。当前判权、范围事实、操作者身份、原结果恢复及准确的业务路径来源仍受保护。当批删除、验证及容量测量见[2026-11-08 实施记录](../../verification/128-implementation.md)。
 
 ## 1 交付与依赖
 
@@ -28,6 +28,8 @@ Go唯一裁决业务不变量，前端仅布局、输入辅助及类型API调用
 ## 2 对象、关系与候选
 
 ### 2.1 资料与关系引用
+
+消费域在合同中指定政策或关系取哪一天、需要覆盖哪段期间。按日对象提供该日或该段的准确来源。一次性要求和持续条件的选择、补录与原采用遵循[共享建模规范](../../architecture/316-object-and-configuration-models.md#rule-date-basis)。
 
 BU资料保持现有name/nameEn。DepartmentData含name、shortName、managementBuId及不可变行政成员采用引用；编码属于稳定身份。行政父边只归Hierarchy，部门修订不再存另一份可写parentId。公开parentDepartmentId是关系命令面，由应用服务委托Hierarchy；关系引用变化参与部门候选的数据/结构比较，即使名称不变也不是no_change。
 
@@ -112,7 +114,7 @@ DepartmentPolicy的EqualData比较name/shortName/managementBuId和解析后的�
 | 日期、状态及继承 | 原Go完整候选验证，并在解码后核对连续范围、启停及准确继承；不再宣称块内具有逐行EXCLUDE或复合FK |
 | 关系成员、BU与父归属及资格 | 保存前在共同守卫下取得准确依赖快照，由Go验证同企业/BU、有效边、父路径、期间覆盖及无环；依赖数组不能替代这些资格判定 |
 | 历史路径采用事实 | Go验证每段覆盖、节点/边归属、准确记录/修订和停用采用日；编码封套及不可变根防止保存后错配。历史读取不访问今天的树重算 |
-| 终态与来源/事件/X03决定 | 原完整提交锁、短标签预筛选后的完整UUID/主体核对、accepted与非accepted互斥；Go检查请求摘要、声明、原结果、事件及X03决定绑定；一次提交只形成一个来源及至多一个关系来源 |
+| 终态、来源与业务事件 | M02 以提交锁及完整实例、主体、提交身份核对结果，accepted 与其他终态互斥。Go 在本域核对原请求已有的摘要与声明、原结果、来源及对应业务事件。一次提交只形成一个资料来源及至多一个关系来源。查回本人原结果按当前会话及适用的对象、历史和字段读权投影。[128 业务终态](../../adr/128-authorization-evidence-removal.md#23-业务终态自行解释原提交) |
 | 不可改写历史 | 尾块只增后缀、原根与UUID/值前缀不可变；封口后禁止更新/删除；头/当前投影/关系头与所属新来源事务完成；来源保护不得靠可伪造客户端标识 |
 
 强类型终态仍保留accepted/no_change/rejected/not_applied四种语义、部门request_format_version=1的规范摘要、字段声明、固定两条项、诊断和办理日；不是增加第二种HTTP请求格式。accepted/no_change保存一次执行采样；不存在目标的拒绝不得伪造事实引用。损坏详情读取保持当前权限优先，不把解码失败解释为not_applied。

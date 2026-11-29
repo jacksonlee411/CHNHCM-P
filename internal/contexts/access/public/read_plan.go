@@ -1,10 +1,13 @@
 package public
 
 import (
+	"chnhcm.local/chnhcm/internal/foundation"
 	"context"
 	"slices"
 	"time"
 )
+
+var ErrReadScopeChanged = foundation.Fail(409, "ACCESS_READ_SCOPE_CHANGED", "读取范围已变化，请重新选择")
 
 // ReadAction admits only guarded read projections; it cannot authorize writes.
 type ReadAction string

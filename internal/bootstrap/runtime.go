@@ -485,9 +485,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,64)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,66)::bigint)
           OR ($1 AND (
-            (cardinality(versions) BETWEEN 2 AND 63 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            (cardinality(versions) BETWEEN 2 AND 65 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            -- The audit release shipped 66 on 64 before address revision links at 65.
+            OR versions=ARRAY(SELECT generate_series(1,64)::bigint) || ARRAY[66::bigint]
             -- The security installation reached 64 before the salary release at 63.
             OR (versions=ARRAY(SELECT generate_series(1,62)::bigint) || ARRAY[64::bigint]
                 AND NOT EXISTS (SELECT FROM unnest(`+basePayRelations+`) rel WHERE to_regclass(rel) IS NOT NULL))
@@ -515,6 +517,23 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND (CASE WHEN 65=ANY(versions) THEN
+            EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('personnel.address_type_revision') AND attname='previous_revision' AND atttypid='uuid'::regtype AND NOT attisdropped)
+            AND (SELECT count(*)=3 FROM pg_constraint WHERE conrelid=to_regclass('personnel.address_type_revision') AND convalidated
+              AND conname IN ('address_type_previous_revision','address_type_distinct_previous','address_type_single_successor'))
+            ELSE NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('personnel.address_type_revision') AND attname='previous_revision' AND NOT attisdropped)
+              AND NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('personnel.address_type_revision')
+                AND conname IN ('address_type_previous_revision','address_type_distinct_previous','address_type_single_successor')) END)
+          AND (CASE WHEN 66=ANY(versions) THEN
+            (SELECT count(*)=4 FROM pg_attribute WHERE attrelid=to_regclass('access.security_event') AND NOT attisdropped
+              AND (attname,atttypid) IN (('session_ref','uuid'::regtype),('export_object_type','text'::regtype),
+                 ('export_fields','text[]'::regtype),('export_rows','integer'::regtype)))
+            AND (SELECT count(*)=3 FROM pg_constraint WHERE conrelid=to_regclass('access.security_event')
+              AND conname IN ('security_event_kind','security_event_operation_summary','security_event_session_ref') AND convalidated)
+            AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.security_event') AND tgname='immutable_security_event'
+              AND tgfoid=to_regprocedure('access.protect_security_event()') AND tgenabled='O')
+            ELSE NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.security_event') AND NOT attisdropped
+              AND attname IN ('session_ref','export_object_type','export_fields','export_rows')) END)
           AND (NOT (57=ANY(versions)) OR (EXISTS(SELECT FROM pg_index WHERE indexrelid=to_regclass('staffing.manager_start_per_purpose') AND NOT indisunique AND indisvalid)
             AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.assignment_publication') AND tgname='check_reporting_starts' AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.check_reporting_starts()'))))
           AND (NOT (56=ANY(versions)) OR to_regclass('staffing.probation_receipt_assignment') IS NOT NULL)

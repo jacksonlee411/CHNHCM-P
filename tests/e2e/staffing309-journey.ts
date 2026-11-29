@@ -9,18 +9,31 @@ import { seed308, enter308, action308, click308, date308, reach308, evidence308,
 export async function matrixJourney309(...args: Parameters<typeof matrixJourney308>) {
   await matrixJourney308(...args);
   const [page, sample, , role] = args;
+  const search = page.getByRole('textbox', { name: '搜索编码或名称', exact: true });
+  const gradesResponse = (query: string | null) => page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.request().method() === 'GET' && url.pathname === '/api/v1/grades' && url.searchParams.get('q') === query;
+  });
+  const querySample = async () => {
+    await search.fill(sample.code);
+    const response = gradesResponse(sample.code);
+    await click308(page, page.getByRole('button', { name: '查询', exact: true }));
+    expect((await response).status()).toBe(200);
+    await expect(page.getByText('1–20 / 21', { exact: true })).toBeVisible();
+  };
   await menu308(page, 'grade');
-  await page.getByRole('textbox', { name: '搜索编码或名称', exact: true }).fill(sample.code);
-  await click308(page, page.getByRole('button', { name: '查询', exact: true }));
-  await expect(page.getByText('1–20 / 21', { exact: true })).toBeVisible();
+  await querySample();
   await click308(page, page.getByRole('button', { name: '更多操作', exact: true }));
   await click308(page, page.getByRole('menuitem', { name: '列筛选…', exact: true }));
-  const reread = page.waitForRequest(r => r.method() === 'GET' && new URL(r.url()).pathname === '/api/v1/grades');
+  const reread = gradesResponse(null);
   await page.goBack();
-  await reread;
+  expect((await reread).status()).toBe(200);
   await expect(page.getByRole('dialog', { name: '列筛选', exact: true })).toHaveCount(0);
   await expect(page.locator('.standard-page[aria-busy]')).toHaveAttribute('aria-busy', 'false');
-  await enter308(page, sample);
+  await expect(search).toHaveValue('');
+  await querySample();
+  await click308(page, page.getByRole('link', { name: sample.name, exact: true }).first());
+  await expect(page.getByRole('heading', { level: 1, name: sample.name, exact: true })).toBeVisible();
   await click308(page, page.getByRole('tab', { name: '变更日志', exact: true }));
   if (role === 'reader') {
     await expect(page.getByRole('button', { name: '更多操作', exact: true })).toHaveCount(0);
