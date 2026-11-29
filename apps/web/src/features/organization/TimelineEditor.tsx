@@ -440,7 +440,7 @@ export function TimelineEditor({
         {assistanceError && <Alert severity="error" action={<Button onClick={() => retryAssistance(n => n + 1)}>重试加载</Button>}>{assistanceError}</Alert>}
         {assistance && (isDelete || action === 'CORRECT' && dateChanged) && <Box aria-label="操作影响">
           {assistance.previousCurrentStatus !== assistance.currentStatus && <Typography variant="body2">今日状态：{assistance.previousCurrentStatus === 'inactive' ? '停用' : assistance.previousCurrentStatus === 'active' ? '启用' : '未生效'} → {assistance.currentStatus === 'inactive' ? '停用' : assistance.currentStatus === 'active' ? '启用' : '未生效'}</Typography>}
-          {isDelete && assistance.afterRecord && <Typography variant="body2">删除后适用资料：{assistance.afterRecord.name ?? '无读取权限'}{assistance.afterRecord.values.nameEn ? ` / ${assistance.afterRecord.values.nameEn}` : ''}{can('effectiveDate') ? `；${businessDate(assistance.afterRecord.effectiveDate)}` : ''}</Typography>}
+          {isDelete && assistance.afterRecord && <Typography variant="body2">删除后适用资料：{assistance.afterRecord.name ?? '无读取权限'}{can('effectiveDate') ? `；${businessDate(assistance.afterRecord.effectiveDate)}` : ''}</Typography>}
           {can("effectiveDate") && assistance.newNoFactRange && <Typography variant="body2">无适用资料：{businessPeriod(assistance.newNoFactRange.start, assistance.newNoFactRange.endExclusive, assistance.newNoFactRange.endInclusive)}</Typography>}
           {action === "CORRECT" && dateChanged && can("effectiveDate") && <Typography variant="body2">生效日期：{businessDate(target?.effectiveDate)} → {businessDate(date)}</Typography>}
         </Box>}

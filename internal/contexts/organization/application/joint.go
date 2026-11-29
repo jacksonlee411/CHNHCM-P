@@ -129,9 +129,6 @@ func trimJointResult(r *org.Result, fields []string) {
 			if !slices.Contains(fields, "name") {
 				p.Name = nil
 			}
-			if !slices.Contains(fields, "nameEn") {
-				p.NameEn = nil
-			}
 			if !slices.Contains(fields, "effectiveDate") {
 				p.EffectiveDate = ""
 				p.EndExclusive = nil

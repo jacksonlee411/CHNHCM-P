@@ -6,12 +6,12 @@ import (
 )
 
 type CreateInput struct {
-	Code            string  `json:"code"`
-	Name            string  `json:"name"`
-	NameEn          *string `json:"nameEn,omitempty"`
-	EffectiveDate   string  `json:"effectiveDate"`
-	OperationType   string  `json:"operationType"`
-	OperationReason string  `json:"operationReason"`
+	Code string `json:"code"`
+	Name string `json:"name"`
+
+	EffectiveDate   string `json:"effectiveDate"`
+	OperationType   string `json:"operationType"`
+	OperationReason string `json:"operationReason"`
 }
 type CreateCommand struct {
 	Input        CreateInput
@@ -65,12 +65,13 @@ type Record struct {
 	EndInclusive     *string           `json:"endInclusive"`
 	EffectiveDate    string            `json:"effectiveDate,omitempty"`
 	Name             *string           `json:"name,omitempty"`
-	NameEn           *string           `json:"nameEn,omitempty"`
-	State            string            `json:"state"`
-	OperationType    string            `json:"operationType"`
-	OperationReason  string            `json:"operationReason"`
-	TypeLabel        string            `json:"typeLabel"`
-	ReasonLabel      string            `json:"reasonLabel"`
+	// Historical BU operation payloads encode this slot in their original binary layout.
+	NameEn          *string `json:"-" history:"preserve"`
+	State           string  `json:"state"`
+	OperationType   string  `json:"operationType"`
+	OperationReason string  `json:"operationReason"`
+	TypeLabel       string  `json:"typeLabel"`
+	ReasonLabel     string  `json:"reasonLabel"`
 }
 type Summary struct {
 	ID            string  `json:"id"`

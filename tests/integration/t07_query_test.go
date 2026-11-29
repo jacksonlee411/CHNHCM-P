@@ -21,7 +21,6 @@ func TestT07LiteralSearchStablePaginationAndFields(t *testing.T) {
 		code := fmt.Sprintf("T07_ORDER_%02d", i)
 		in := createBody(code, "2026-01-01")
 		in["name"] = "相同名称"
-		in["nameEn"] = "OnlyEnglishSecret"
 		b.call("POST", "/api/v1/business-units", in, foundation.NewID(), 201)
 		expected = append(expected, code)
 	}
@@ -75,36 +74,34 @@ func TestT07FutureFirstAndFourExactHistoricalAnswers(t *testing.T) {
 	b := f.login("admin", f.password)
 	in := createBody("T07_FUTURE_HISTORY", "2026-06-01")
 	in["name"] = "乙"
-	in["nameEn"] = "Beta"
 	id := b.call("POST", "/api/v1/business-units", in, foundation.NewID(), 201)["buId"].(string)
 	path := "/api/v1/business-units/" + id
 	old := b.getOnDay("2026-03-01", path)
 	r := recordOn(t, old, "2026-06-01")
-	b.call("POST", path+"/records/"+r["recordId"].(string)+"/correct", correctBody(old, r, map[string]any{"name": "丙", "nameEn": "Gamma"}), foundation.NewID(), 200)
+	b.call("POST", path+"/records/"+r["recordId"].(string)+"/correct", correctBody(old, r, map[string]any{"name": "丙"}), foundation.NewID(), 200)
 	now := b.getOnDay("2026-03-01", path)
 	for _, v := range []struct {
-		d        map[string]any
-		name, en string
-	}{{old, "乙", "Beta"}, {now, "丙", "Gamma"}} {
+		d    map[string]any
+		name string
+	}{{old, "乙"}, {now, "丙"}} {
 		got := b.getOnDay("2026-03-01", path+"?sourceVersion="+v.d["headSourceVersion"].(string))
 		if got["status"] != "not_effective" || got["viewFact"] != nil || !reflect.DeepEqual(got["timeline"], v.d["timeline"]) {
 			t.Fatal("future history became current fact", got)
 		}
 		rr := recordOn(t, got, "2026-06-01")
-		if rr["name"] != v.name || rr["nameEn"] != v.en {
+		if rr["name"] != v.name || rr["nameEn"] != nil {
 			t.Fatal("future display did not use exact source", rr)
 		}
 	}
 	in = createBody("T07_FOUR_HISTORY", "2026-01-01")
 	in["name"] = "甲"
-	in["nameEn"] = "Alpha"
 	id = b.call("POST", "/api/v1/business-units", in, foundation.NewID(), 201)["buId"].(string)
 	path = "/api/v1/business-units/" + id
 	history := []map[string]any{detail(b, id)}
-	b.call("POST", path+"/records", addBody(history[0], "2026-03-01", map[string]any{"name": "乙", "nameEn": "Beta"}), foundation.NewID(), 201)
+	b.call("POST", path+"/records", addBody(history[0], "2026-03-01", map[string]any{"name": "乙"}), foundation.NewID(), 201)
 	history = append(history, detail(b, id))
 	r = recordOn(t, history[1], "2026-03-01")
-	b.call("POST", path+"/records/"+r["recordId"].(string)+"/correct", correctBody(history[1], r, map[string]any{"name": "丙", "nameEn": "Gamma"}), foundation.NewID(), 200)
+	b.call("POST", path+"/records/"+r["recordId"].(string)+"/correct", correctBody(history[1], r, map[string]any{"name": "丙"}), foundation.NewID(), 200)
 	history = append(history, detail(b, id))
 	r = recordOn(t, history[2], "2026-03-01")
 	b.call("POST", path+"/records/"+r["recordId"].(string)+"/delete", deleteBody(history[2], r), foundation.NewID(), 200)
@@ -119,7 +116,7 @@ func TestT07FutureFirstAndFourExactHistoricalAnswers(t *testing.T) {
 	for i, v := range history {
 		got := b.getOnDay("2026-04-01", path+"?sourceVersion="+v["headSourceVersion"].(string))
 		fact := got["viewFact"].(map[string]any)
-		if fact["name"] != []string{"甲", "乙", "丙", "甲"}[i] || fact["nameEn"] != []string{"Alpha", "Beta", "Gamma", "Alpha"}[i] || !reflect.DeepEqual(got["timeline"], v["timeline"]) {
+		if fact["name"] != []string{"甲", "乙", "丙", "甲"}[i] || fact["nameEn"] != nil || !reflect.DeepEqual(got["timeline"], v["timeline"]) {
 			t.Fatal("four source answers", i, got)
 		}
 	}

@@ -7,12 +7,12 @@ import (
 
 func TestGradeValueAndDatedSnapshots(t *testing.T) {
 	ptr := func(s string) *string { return &s }
-	create := Command{Action: "CREATE", Code: " g-01 ", Type: "CREATE", Reason: "NEW_GRADE", Changes: map[string]*string{"name": ptr(" 初级 "), "nameEn": ptr("e\u0301"), "description": ptr("第一行\r\n第二行")}}
+	create := Command{Action: "CREATE", Code: " g-01 ", Type: "CREATE", Reason: "NEW_GRADE", Changes: map[string]*string{"name": ptr(" 初级 "), "description": ptr("第一行\r\n第二行")}}
 	p, err := Build(Grade, "enterprise", Timeline{}, create)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.After.Code != "G-01" || p.After.Records[0].Date != "1900-01-01" || p.After.Records[0].Data["nameEn"] != "é" || p.After.Records[0].Data["description"] != "第一行\n第二行" {
+	if p.After.Code != "G-01" || p.After.Records[0].Date != "1900-01-01" || p.After.Records[0].Data["name"] != "初级" || p.After.Records[0].Data["description"] != "第一行\n第二行" {
 		t.Fatalf("unexpected Grade: %+v", p.After)
 	}
 	before := p.After
@@ -21,7 +21,7 @@ func TestGradeValueAndDatedSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := add.After.Records[0]
-	correct, err := Build(Grade, "enterprise", add.After, Command{Action: "CORRECT", ExpectedSource: add.After.Source, RecordID: first.ID, ExpectedRevision: first.Revision, Changes: map[string]*string{"name": ptr("修正首项"), "nameEn": nil}})
+	correct, err := Build(Grade, "enterprise", add.After, Command{Action: "CORRECT", ExpectedSource: add.After.Source, RecordID: first.ID, ExpectedRevision: first.Revision, Changes: map[string]*string{"name": ptr("修正首项")}})
 	if err != nil {
 		t.Fatal(err)
 	}

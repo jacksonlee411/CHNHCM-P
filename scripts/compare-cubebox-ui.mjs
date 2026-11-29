@@ -64,7 +64,6 @@ try {
   await target.getByRole('link', { name: '新建', exact: true }).click();
   await target.getByRole('textbox', { name: '编码', exact: true }).fill(`${prefix}_0`);
   await target.getByLabel('中文名称').fill('青禾研发业务单元');
-  await target.getByLabel('英文名称').fill('Qinghe Research');
   await target.getByRole('combobox', { name: '操作原因', exact: true }).click();
   await target.getByRole('option', { name: '新设组织', exact: true }).click();
   await expect(target.getByRole('listbox')).toHaveCount(0);

@@ -62,11 +62,11 @@ func TestT07BUConcurrencyMatrixRealSeparateSessions(t *testing.T) {
 		for order := 0; order < orders; order++ {
 			t.Run(fmt.Sprintf("%s_order_%d", kind, order), func(t *testing.T) {
 				create := createBody("T07_RACE_"+foundation.NewID()[:8], "2026-01-01")
-				create["name"], create["nameEn"] = "甲", "Alpha"
+				create["name"] = "甲"
 				id := a.call("POST", "/api/v1/business-units", create, foundation.NewID(), 201)["buId"].(string)
 				base := "/api/v1/business-units/" + id
-				a.call("POST", base+"/records", addBody(detail(a, id), "2026-06-01", map[string]any{"name": "乙", "nameEn": "Beta"}), foundation.NewID(), 201)
-				a.call("POST", base+"/records", addBody(detail(a, id), "2026-10-01", map[string]any{"name": "丙", "nameEn": "Gamma"}), foundation.NewID(), 201)
+				a.call("POST", base+"/records", addBody(detail(a, id), "2026-06-01", map[string]any{"name": "乙"}), foundation.NewID(), 201)
+				a.call("POST", base+"/records", addBody(detail(a, id), "2026-10-01", map[string]any{"name": "丙"}), foundation.NewID(), 201)
 				d := detail(a, id)
 				r := d["timeline"].([]any)[1].(map[string]any)
 				rp := base + "/records/" + r["recordId"].(string)
@@ -81,11 +81,11 @@ func TestT07BUConcurrencyMatrixRealSeparateSessions(t *testing.T) {
 				switch kind {
 				case "add":
 					pb = base + "/records"
-					ib = addBody(d, "2026-08-01", map[string]any{"name": "新", "nameEn": "Zulu"})
+					ib = addBody(d, "2026-08-01", map[string]any{"name": "新"})
 					wb = 201
 				case "correct":
 					pb = c2p + "/correct"
-					ib = map[string]any{"expectedSourceVersion": d["headSourceVersion"], "expectedRecordRevision": c2["revision"], "changes": map[string]any{"name": "新", "nameEn": "Zulu"}}
+					ib = map[string]any{"expectedSourceVersion": d["headSourceVersion"], "expectedRecordRevision": c2["revision"], "changes": map[string]any{"name": "新"}}
 				case "redate":
 					pb = rp + "/redate"
 					ib = map[string]any{"expectedSourceVersion": d["headSourceVersion"], "expectedRecordRevision": r["revision"], "newEffectiveDate": "2026-09-01"}

@@ -2,7 +2,7 @@ import { test, expect, openMoreActions } from './fixtures';
 import { withPolicy } from './grants';
 import { open, create, read, enter, choose, add, life } from './bu-support';
 
-test('普通更正直接保存：非法名称不落库，合法更正及清空英文不依赖辅助接口', async ({page}) => {
+test('普通更正直接保存：非法名称不落库，合法更正只提交名称', async ({page}) => {
   await open(page); await create(page);
   const before = await read(page);
   let assistanceRequests = 0;
@@ -19,10 +19,10 @@ test('普通更正直接保存：非法名称不落库，合法更正及清空�
   await expect(name).toHaveAttribute('aria-invalid','true');
   expect((await read(page)).headSourceVersion).toBe(before.headSourceVersion);
   await name.fill('测试1-1');
-  await page.getByRole('textbox', {name:'英文名称',exact:true}).fill('');
+
   const request = page.waitForRequest(r => r.method()==='POST' && r.url().endsWith('/correct'));
   await page.getByRole('button', {name:'保存',exact:true}).click();
-  expect((await request).postDataJSON().changes).toEqual({name:'测试1-1',nameEn:null});
+  expect((await request).postDataJSON().changes).toEqual({name:'测试1-1'});
   await expect(page.locator('.object-form')).toHaveCount(0);
   const after = await read(page);
   expect(after.timeline).toHaveLength(1);
@@ -68,18 +68,18 @@ test('直接新增仍须用户选择业务原因，不借固定目录值绕过�
 for(const action of ['ADD','DEACTIVATE','REACTIVATE','DELETE'])test(`TL164 ${action}自动辅助503仍可直接提交，由Go完成最后校验`,async({page})=>{
  await open(page);await create(page);
  if(action==='REACTIVATE')await life(page,'DEACTIVATE','2026-04-01');
- if(action==='DELETE')await add(page,'2026-06-01','乙','Beta');
+ if(action==='DELETE')await add(page,'2026-06-01','乙');
  const before=await read(page);let writes=0;
  await page.route('**/api/v1/business-units/*/preview',route=>route.fulfill({status:503,json:{code:'M02_DEPENDENCY_UNAVAILABLE',message:'辅助暂不可用'}}));
  if(action==='ADD')await page.getByRole('button',{name:'新增记录',exact:true}).click();else{await openMoreActions(page);await page.getByRole('menuitem',{name:action==='DEACTIVATE'?'停用业务单元':action==='REACTIVATE'?'重新启用业务单元':'删除此记录',exact:true}).click()}
  if(action!=='DELETE'){
   await page.getByLabel('生效日期').and(page.locator('input')).fill(action==='REACTIVATE'?'2026-05-01':'2026-03-01');await choose(page,'操作原因',action==='ADD'?'名称调整':action==='DEACTIVATE'?'业务终止':'业务恢复');
-  if(action!=='DEACTIVATE'){await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('直接办理');await page.getByRole('textbox',{name:'英文名称',exact:true}).fill('Direct')}
+  if(action!=='DEACTIVATE'){await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('直接办理');}
  }
  await expect(page.getByText('操作影响暂时无法加载',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'预览',exact:true})).toHaveCount(0);
  const label=action==='DEACTIVATE'?'确认停用':action==='REACTIVATE'?'确认重新启用':action==='DELETE'?'确认删除':'保存';await expect(page.getByRole('button',{name:label,exact:true})).toBeEnabled();
  const suffix=action==='DEACTIVATE'?'/deactivate':action==='REACTIVATE'?'/reactivate':action==='DELETE'?'/delete':'/records';page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith(suffix))writes++});const response=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(suffix));await page.getByRole('button',{name:label,exact:true}).click();expect((await response).status()).toBe(action==='DELETE'?200:201);await expect(page.locator('.object-form')).toHaveCount(0);expect(writes).toBe(1);
- const after=await read(page);if(action==='DELETE')expect(after.timeline).toHaveLength(1);else expect(after.timeline.at(-1)).toMatchObject({operationType:action==='ADD'?'CHANGE':action,...(action!=='DEACTIVATE'?{name:'直接办理',nameEn:'Direct'}:{})});expect((await read(page,undefined,before.headSourceVersion)).timeline).toEqual(before.timeline);
+ const after=await read(page);if(action==='DELETE')expect(after.timeline).toHaveLength(1);else expect(after.timeline.at(-1)).toMatchObject({operationType:action==='ADD'?'CHANGE':action,...(action!=='DEACTIVATE'?{name:'直接办理'}:{})});expect((await read(page,undefined,before.headSourceVersion)).timeline).toEqual(before.timeline);
 });
 
 for(const action of ['DEACTIVATE','REACTIVATE'] as const)test(`启停日期权限边界 ${action}可写新日期但不可读历史日期时仍可办理`,async({page})=>{
@@ -91,5 +91,5 @@ for(const action of ['DEACTIVATE','REACTIVATE'] as const)test(`启停日期权�
   await page.getByLabel('生效日期').and(page.locator('input')).fill(date);await choose(page,'操作原因',action==='DEACTIVATE'?'业务终止':'业务恢复');await expect(page.getByText('操作影响暂时无法加载',{exact:true})).toBeVisible();
   const response=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(action==='DEACTIVATE'?'/deactivate':'/reactivate'));await page.getByRole('button',{name:action==='DEACTIVATE'?'确认停用':'确认重新启用',exact:true}).click();expect((await response).status()).toBe(201);await expect(page.locator('.object-form')).toHaveCount(0);
  });
- const after=await read(page);expect(after.timeline.at(-1)).toMatchObject({operationType:action,effectiveDate:date,name:'甲',nameEn:'Alpha'});expect((await read(page,undefined,before.headSourceVersion)).timeline).toEqual(before.timeline);
+ const after=await read(page);expect(after.timeline.at(-1)).toMatchObject({operationType:action,effectiveDate:date,name:'甲'});expect((await read(page,undefined,before.headSourceVersion)).timeline).toEqual(before.timeline);
 });

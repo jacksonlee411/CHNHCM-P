@@ -25,11 +25,10 @@ func TestRedateJourneyOriginalSourcesAndExactResults(t *testing.T) {
 	b := f.login("admin", f.password)
 	body := createBody("REDATE_JOURNEY", "2026-01-01")
 	body["name"] = "甲"
-	body["nameEn"] = "Alpha"
 	id := b.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)["buId"].(string)
 	path := "/api/v1/business-units/" + id
-	b.call("POST", path+"/records", addBody(detail(b, id), "2026-06-01", map[string]any{"name": "乙", "nameEn": "Beta"}), foundation.NewID(), 201)
-	b.call("POST", path+"/records", addBody(detail(b, id), "2026-10-01", map[string]any{"name": "丙", "nameEn": "Gamma"}), foundation.NewID(), 201)
+	b.call("POST", path+"/records", addBody(detail(b, id), "2026-06-01", map[string]any{"name": "乙"}), foundation.NewID(), 201)
+	b.call("POST", path+"/records", addBody(detail(b, id), "2026-10-01", map[string]any{"name": "丙"}), foundation.NewID(), 201)
 	d := detail(b, id)
 	r := recordOn(t, d, "2026-06-01")
 	old := d["headSourceVersion"].(string)
@@ -48,7 +47,7 @@ func TestRedateJourneyOriginalSourcesAndExactResults(t *testing.T) {
 	}
 	for _, tc := range []struct{ date, name, en string }{{"2026-06-15", "甲", "Alpha"}, {"2026-10-15", "丙", "Gamma"}, {"2026-09-01", "乙", "Beta"}} {
 		v := b.getOnDay(tc.date, path)["viewFact"].(map[string]any)
-		if v["name"] != tc.name || v["nameEn"] != tc.en {
+		if v["name"] != tc.name || v["nameEn"] != nil {
 			t.Fatal(tc, v)
 		}
 	}
@@ -57,7 +56,7 @@ func TestRedateJourneyOriginalSourcesAndExactResults(t *testing.T) {
 	}
 	current := detail(b, id)
 	moved := recordOn(t, current, "2026-09-01")
-	if moved["operationType"] != r["operationType"] || moved["operationReason"] != r["operationReason"] || moved["name"] != "乙" || moved["nameEn"] != "Beta" {
+	if moved["operationType"] != r["operationType"] || moved["operationReason"] != r["operationReason"] || moved["name"] != "乙" || moved["nameEn"] != nil {
 		t.Fatal(moved)
 	}
 	// Compare preview and persisted impact without using either as the oracle for
@@ -113,7 +112,7 @@ func TestRedateCategoryRightsMatrixNoChangeAndReadRecovery(t *testing.T) {
 			lifeSave(admin, id, date, "DEACTIVATE", nil)
 			if kind == "REACTIVATE" {
 				date = "2026-05-01"
-				lifeSave(admin, id, date, "REACTIVATE", map[string]any{"name": "恢复", "nameEn": "Restored"})
+				lifeSave(admin, id, date, "REACTIVATE", map[string]any{"name": "恢复"})
 			}
 		}
 		d := detail(reader, id)

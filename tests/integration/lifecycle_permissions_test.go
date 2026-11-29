@@ -51,7 +51,6 @@ func TestLifecycleDedicatedPermissionsFieldsAndReadableOriginalResult(t *testing
 	reader := f.login("reader", f.readPassword)
 	body := createBody("LIFE_FIELDS", "2026-01-01")
 	body["name"] = "甲"
-	body["nameEn"] = "Alpha"
 	id := admin.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)["buId"].(string)
 	path := "/api/v1/business-units/" + id
 	// Read/create/ordinary correction are never lifecycle permission.
@@ -64,8 +63,8 @@ func TestLifecycleDedicatedPermissionsFieldsAndReadableOriginalResult(t *testing
 	if d["capabilities"].(map[string]any)["correct"] != false || d["readOnly"] != false {
 		t.Fatal("lifecycle actor gained correction")
 	}
-	// Same-value explicit English still needs write permission.
-	reader.call("POST", path+"/reactivate", lifeBody(d, "2026-05-01", "REACTIVATE", map[string]any{"nameEn": "Alpha"}), foundation.NewID(), 403)
+	// An explicit name still needs write permission.
+	reader.call("POST", path+"/reactivate", lifeBody(d, "2026-05-01", "REACTIVATE", map[string]any{"name": "甲"}), foundation.NewID(), 403)
 	same := lifeSave(reader, id, "2026-05-01", "REACTIVATE", nil)
 	if same["outcome"] != "accepted" {
 		t.Fatal("same-name resume is a business fact", same)
@@ -84,7 +83,7 @@ func TestLifecycleDedicatedPermissionsFieldsAndReadableOriginalResult(t *testing
 	key := foundation.NewID()
 	saved := reader.call("POST", path+"/reactivate", in, key, 201)
 	fact := detail(admin, id)["selectedRecord"].(map[string]any)
-	if fact["name"] != "新" || fact["nameEn"] != "Alpha" {
+	if fact["name"] != "新" || fact["nameEn"] != nil {
 		t.Fatal("hidden inherited field damaged", fact)
 	}
 	// Snapshot the business terminal, revoke write, and recover under current read rights.

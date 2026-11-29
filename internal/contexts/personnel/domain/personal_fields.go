@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-var BasicFields = []string{"formerName", "englishName", "birthDate", "gender", "maritalStatus", "nationality", "ethnicity", "nativePlace", "birthPlace", "householdCategory", "householdNature", "politicalStatus"}
+var BasicFields = []string{"formerName", "birthDate", "gender", "maritalStatus", "nationality", "ethnicity", "nativePlace", "birthPlace", "householdCategory", "householdNature", "politicalStatus"}
 var DocumentFields = []string{"documentKind", "documentNumber", "documentName", "issuingCountry", "issuer", "issueDate", "expiryDate"}
 
 func ProfileText(field, value string) (string, error) {

@@ -167,7 +167,7 @@ func (b *browser) call(method, path string, body any, key string, status int) ma
 	return v
 }
 func createBody(code, date string) map[string]any {
-	return map[string]any{"code": code, "name": "未来业务单元", "nameEn": "Future unit", "effectiveDate": date, "operationType": "CREATE", "operationReason": "NEW_ORGANIZATION"}
+	return map[string]any{"code": code, "name": "未来业务单元", "effectiveDate": date, "operationType": "CREATE", "operationReason": "NEW_ORGANIZATION"}
 }
 func (f *fixture) scalar(query string, args ...any) int {
 	f.t.Helper()
@@ -365,16 +365,16 @@ func TestBUCurrentAuthorizationAndSession(t *testing.T) {
 	if _, ok := res["effectiveDate"]; ok {
 		t.Fatal("resolve leaked masked date")
 	}
-	a.call("POST", "/api/v1/business-units", createBody("BAD_FIELD", today), foundation.NewID(), 403)
+	badBody := createBody("BAD_FIELD", today)
+	badBody["nameEn"] = "Retired"
+	a.call("POST", "/api/v1/business-units", badBody, foundation.NewID(), 400)
 	allowedBody := createBody("ALLOWED_FIELD", today)
-	delete(allowedBody, "nameEn")
 	a.call("POST", "/api/v1/business-units", allowedBody, foundation.NewID(), 201)
 	must(t, bootstrap.ChangeAccess(f.ctx, f.admin, bootstrap.AccessChange{Instance: f.instance, Login: "admin", Operation: "revoke", Action: "bu.history.read"}))
 	a.call("POST", "/api/v1/organization/submissions/"+key+"/resolve", nil, "", 403)
-	// Request body still lacks current field-write authorization; use the accepted body without English.
+	// New submissions use the active fields.
 	secondKey := foundation.NewID()
 	secondBody := createBody("HISTORY_REPLAY", today)
-	delete(secondBody, "nameEn")
 	a.call("POST", "/api/v1/business-units", secondBody, secondKey, 201)
 	a.call("POST", "/api/v1/business-units", secondBody, secondKey, 403)
 	if after := f.buSource(saved["sourceVersion"].(string)).Operation.Terminal; !reflect.DeepEqual(after, originalTerminal) {

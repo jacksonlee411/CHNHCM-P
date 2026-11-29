@@ -83,7 +83,6 @@ func TestOperationSummaryRevisionAndDeletionOracle(t *testing.T) {
 	a, b := operationActors(f)
 	body := createBody("OP_S", "2026-01-01")
 	body["name"] = "华东一"
-	body["nameEn"] = nil
 	s1 := a.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)
 	id := s1["buId"].(string)
 	path := "/api/v1/business-units/" + id
@@ -95,7 +94,7 @@ func TestOperationSummaryRevisionAndDeletionOracle(t *testing.T) {
 	r12 := recordOn(t, d2, "2026-01-01")
 	r2 := recordOn(t, d2, "2026-06-01")
 	s3 := a.call("POST", path+"/records", addBody(d2, "2026-10-01", map[string]any{"name": "华东三"}), foundation.NewID(), 201)
-	s4 := correctOperation(b, id, "2026-10-01", map[string]any{"name": "华东三新", "nameEn": "East Three"})
+	s4 := correctOperation(b, id, "2026-10-01", map[string]any{"name": "华东三新"})
 	s5 := correctOperation(a, id, "2026-06-01", map[string]any{"name": "华东二新"})
 	d5 := detail(a, id)
 	r23 := recordOn(t, d5, "2026-06-01")
@@ -257,7 +256,6 @@ func TestChangeLogPaginationFiltersPrivacyAndBudget(t *testing.T) {
 	a, b := operationActors(f)
 	body := createBody("OP_H", "2026-01-01")
 	body["name"] = "样本1"
-	body["nameEn"] = nil
 	initial := a.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)
 	id := initial["buId"].(string)
 	path := "/api/v1/business-units/" + id
@@ -273,9 +271,6 @@ func TestChangeLogPaginationFiltersPrivacyAndBudget(t *testing.T) {
 			who = b
 		}
 		changes := map[string]any{"name": fmt.Sprintf("样本%d", n)}
-		if n%3 == 0 {
-			changes["nameEn"] = fmt.Sprintf("EN%d", n)
-		}
 		saved := who.call("POST", path+"/records/"+record+"/correct", map[string]any{"expectedSourceVersion": sources[len(sources)-1], "expectedRecordRevision": revision, "changes": changes}, foundation.NewID(), 200)
 		sources = append(sources, saved["sourceVersion"].(string))
 		revision = saved["targetRevision"]
@@ -311,7 +306,7 @@ func TestChangeLogPaginationFiltersPrivacyAndBudget(t *testing.T) {
 	for _, tc := range []struct {
 		field, op, value string
 		want             int
-	}{{"actor", "equals", " ADMIN ", 23}, {"actor", "contains", "乙操作", 22}, {"changedField", "is", "nameEn", 15}, {"changedField", "isAnyOf", "name,nameEn", 45}, {"action", "is", "CORRECT", 44}, {"action", "is", "CREATE", 1}, {"action", "isAnyOf", "CREATE,CORRECT", 45}, {"effectiveDate", "is", "2026-01-01", 45}, {"actor", "contains", "%_\\", 0}} {
+	}{{"actor", "equals", " ADMIN ", 23}, {"actor", "contains", "乙操作", 22}, {"changedField", "is", "name", 45}, {"changedField", "isAnyOf", "name,effectiveDate", 45}, {"action", "is", "CORRECT", 44}, {"action", "is", "CREATE", 1}, {"action", "isAnyOf", "CREATE,CORRECT", 45}, {"effectiveDate", "is", "2026-01-01", 45}, {"actor", "contains", "%_\\", 0}} {
 		r := logRead(a, path, upper+"&"+logFilter(tc.field, tc.op, tc.value))
 		if r["total"] != float64(tc.want) {
 			t.Fatalf("filter %s %s: total %v", tc.field, tc.value, r["total"])
@@ -345,7 +340,7 @@ func TestChangeLogPaginationFiltersPrivacyAndBudget(t *testing.T) {
 	// Current and history field permissions are intersected before filters/counts.
 	mutateLifeGrants(f, b.subject, `UPDATE access.subject_grant SET read_fields=ARRAY['code'] WHERE principal_id=$1 AND action='bu.history.read'`, b.subject)
 	restricted := logRead(b, path, "")
-	if !strings.Contains(fmt.Sprint(restricted["detailReadFields"]), "nameEn") {
+	if !strings.Contains(fmt.Sprint(restricted["detailReadFields"]), "name") {
 		t.Fatal("ordinary detail fields incorrectly narrowed to history intersection")
 	}
 	historical := logRead(b, path, "contextSourceVersion="+sources[44])
@@ -363,22 +358,19 @@ func TestChangeLogPaginationFiltersPrivacyAndBudget(t *testing.T) {
 	if restricted["total"] != float64(45) || len(directChange(t, restricted["items"].([]any)[0].(map[string]any))["diffs"].([]any)) != 0 {
 		t.Fatal("generic operation row missing")
 	}
-	for _, q := range []string{logFilter("changedField", "is", "nameEn"), logFilter("changedField", "isAnyOf", "state,period"), logFilter("effectiveDate", "is", "2026-01-01")} {
+	for _, q := range []string{logFilter("changedField", "is", "name"), logFilter("changedField", "isAnyOf", "state,period"), logFilter("effectiveDate", "is", "2026-01-01")} {
 		b.call("GET", path+"/changes?"+q, nil, "", 403)
 	}
 	// Grow the same real API history to 1000. Budgets are independent of list/export.
 	started := time.Now()
 	for n := 46; n <= 1000; n++ {
 		changes := map[string]any{"name": fmt.Sprintf("样本%d", n)}
-		if n%3 == 0 {
-			changes["nameEn"] = fmt.Sprintf("EN%d", n)
-		}
 		saved := a.call("POST", path+"/records/"+record+"/correct", map[string]any{"expectedSourceVersion": sources[len(sources)-1], "expectedRecordRevision": revision, "changes": changes}, foundation.NewID(), 200)
 		sources = append(sources, saved["sourceVersion"].(string))
 		revision = saved["targetRevision"]
 	}
 	t.Logf("H1000 fixture writes: %s", time.Since(started))
-	for _, q := range []string{"page=1", "page=50", "pageSize=100", logFilter("actor", "equals", "admin"), logFilter("changedField", "is", "nameEn")} {
+	for _, q := range []string{"page=1", "page=50", "pageSize=100", logFilter("actor", "equals", "admin"), logFilter("changedField", "is", "name")} {
 		start := time.Now()
 		result := logRead(a, path, q)
 		elapsed := time.Since(start)
@@ -388,8 +380,8 @@ func TestChangeLogPaginationFiltersPrivacyAndBudget(t *testing.T) {
 		}
 		t.Logf("H1000 %s: total=%v elapsed=%s bytes=%d", q, result["total"], elapsed, len(encoded))
 	}
-	if logRead(a, path, logFilter("changedField", "is", "nameEn"))["total"] != float64(333) {
-		t.Fatal("H1000 English oracle")
+	if logRead(a, path, logFilter("changedField", "is", "name"))["total"] != float64(1000) {
+		t.Fatal("H1000 main-name oracle")
 	}
 	// One cold connection-pool pass followed by two warm 20-reader waves.
 	f.runtime.Pool.Reset()

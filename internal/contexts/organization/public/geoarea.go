@@ -49,14 +49,14 @@ type GeoAreaRecord struct {
 	Level           *string           `json:"level,omitempty"`
 	GeoAreaPath     []GeoAreaPathNode `json:"geoAreaPath,omitempty"`
 
-	ID               string            `json:"recordId"`
-	Revision         string            `json:"revision"`
-	Deleted          bool              `json:"deleted"`
-	EffectiveDate    *string           `json:"effectiveDate,omitempty"`
-	EndExclusive     **string          `json:"endExclusive,omitempty"`
-	EndInclusive     **string          `json:"endInclusive,omitempty"`
-	Name             *string           `json:"name,omitempty"`
-	NameEn           **string          `json:"nameEn,omitempty"`
+	ID            string   `json:"recordId"`
+	Revision      string   `json:"revision"`
+	Deleted       bool     `json:"deleted"`
+	EffectiveDate *string  `json:"effectiveDate,omitempty"`
+	EndExclusive  **string `json:"endExclusive,omitempty"`
+	EndInclusive  **string `json:"endInclusive,omitempty"`
+	Name          *string  `json:"name,omitempty"`
+
 	State            *string           `json:"state,omitempty"`
 	OperationType    *string           `json:"operationType,omitempty"`
 	OperationReason  *string           `json:"operationReason,omitempty"`
@@ -73,10 +73,10 @@ type GeoAreaSummary struct {
 	Level             *string           `json:"level,omitempty"`
 	GeoAreaPath       []GeoAreaPathNode `json:"geoAreaPath,omitempty"`
 
-	ID            string  `json:"id"`
-	Code          *string `json:"code,omitempty"`
-	Name          *string `json:"name,omitempty"`
-	NameEn        *string `json:"nameEn,omitempty"`
+	ID   string  `json:"id"`
+	Code *string `json:"code,omitempty"`
+	Name *string `json:"name,omitempty"`
+
 	Status        *string `json:"status,omitempty"`
 	EffectiveDate *string `json:"effectiveDate,omitempty"`
 }
@@ -166,7 +166,6 @@ type GeoAreaImport struct {
 	Origin        GeoAreaOrigin
 	EffectiveDate string
 	Name          string
-	NameEn        *string
 }
 type GeoAreaCommand struct {
 	Action, GeoAreaID, RecordID, SubmissionID string
@@ -261,13 +260,13 @@ type GeoAreaCandidateInput struct {
 	Cursor          string `json:"cursor"`
 }
 type GeoAreaCandidate struct {
-	ID       string            `json:"id"`
-	Code     string            `json:"code"`
-	Name     string            `json:"name"`
-	Level    string            `json:"level"`
-	Nature   *string           `json:"nature,omitempty"`
-	Scheme   *string           `json:"scheme,omitempty"`
-	NameEn   *string           `json:"nameEn,omitempty"`
+	ID     string  `json:"id"`
+	Code   string  `json:"code"`
+	Name   string  `json:"name"`
+	Level  string  `json:"level"`
+	Nature *string `json:"nature,omitempty"`
+	Scheme *string `json:"scheme,omitempty"`
+
 	Path     []GeoAreaPathNode `json:"path"`
 	Terminal bool              `json:"terminal"`
 }

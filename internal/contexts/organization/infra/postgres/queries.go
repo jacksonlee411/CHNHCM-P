@@ -344,9 +344,6 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 						v := window.Anchor.Data.Name
 						c.Defaults.Name = &v
 					}
-					if slices.Contains(fields, "nameEn") {
-						c.Defaults.NameEn = window.Anchor.Data.NameEn
-					}
 					out.LifecycleContext = c
 				}
 			}
@@ -366,7 +363,7 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 		if e != nil {
 			return out, e
 		}
-		out.Capabilities.Add = add.Allowed && (slices.Contains(add.WriteFields, "name") || slices.Contains(add.WriteFields, "nameEn"))
+		out.Capabilities.Add = add.Allowed && (slices.Contains(add.WriteFields, "name"))
 		selectedType := ""
 		if out.SelectedRecord != nil {
 			for _, r := range rows {
@@ -375,7 +372,7 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 				}
 			}
 		}
-		out.Capabilities.Correct = correct.Allowed && out.SelectedRecord != nil && selectedType != "DEACTIVATE" && (slices.Contains(correct.WriteFields, "name") || slices.Contains(correct.WriteFields, "nameEn"))
+		out.Capabilities.Correct = correct.Allowed && out.SelectedRecord != nil && selectedType != "DEACTIVATE" && (slices.Contains(correct.WriteFields, "name"))
 		if out.Capabilities.Add && slices.Contains(fields, "effectiveDate") && out.SelectedRecord != nil {
 			base := make([]domain.Record, 0, len(rows))
 			for _, r := range rows {
@@ -386,12 +383,7 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 				return out, e
 			}
 			c := &org.AdditionContext{AnchorRecordID: out.SelectedRecord.ID, Mode: window.Mode, NextRecordID: window.Next, Available: window.Available}
-			editable := false
-			for _, field := range []string{"name", "nameEn"} {
-				if slices.Contains(fields, field) && slices.Contains(add.WriteFields, field) {
-					editable = true
-				}
-			}
+			editable := slices.Contains(fields, "name") && slices.Contains(add.WriteFields, "name")
 			c.Available = c.Available && editable
 			if c.Available {
 				c.MinEffectiveDate, c.MaxEffectiveDate, c.DefaultEffectiveDate = window.Min, window.Max, window.Default
@@ -399,9 +391,6 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 				if slices.Contains(fields, "name") {
 					v := window.Anchor.Data.Name
 					c.Defaults.Name = &v
-				}
-				if slices.Contains(fields, "nameEn") {
-					c.Defaults.NameEn = window.Anchor.Data.NameEn
 				}
 			}
 			out.AdditionContext = c

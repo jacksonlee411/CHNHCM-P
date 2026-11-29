@@ -76,7 +76,7 @@ func optional(v *string, field string, limit int) (*string, error) {
 	return &s, nil
 }
 func (p Policy) Normalize(v Data) (Data, error) {
-	fields := Patch{"name": &v.Name, "nameEn": v.NameEn, "countryRegionId": &v.CountryID, "geoAreaId": v.AreaID, "addressLine": &v.AddressLine, "postalCode": v.PostalCode}
+	fields := Patch{"name": &v.Name, "countryRegionId": &v.CountryID, "geoAreaId": v.AreaID, "addressLine": &v.AddressLine, "postalCode": v.PostalCode}
 	return p.Apply(v, &fields)
 }
 func (p Policy) Apply(v Data, patch *Patch) (Data, error) {
@@ -99,15 +99,6 @@ func (p Policy) Apply(v Data, patch *Patch) (Data, error) {
 		switch k {
 		case "name":
 			v.Name, e = org.NormalizeName(*raw, true)
-		case "nameEn":
-			v.NameEn = nil
-			if raw != nil {
-				var s string
-				s, e = org.NormalizeName(*raw, false)
-				if s != "" {
-					v.NameEn = &s
-				}
-			}
 		case "countryRegionId":
 			if !foundation.ValidID(*raw) {
 				return v, invalid(field, "国家身份无效")
@@ -137,7 +128,7 @@ func (p Policy) Apply(v Data, patch *Patch) (Data, error) {
 func (Policy) EmptyPatch(p Patch) bool { return len(p) == 0 }
 func SameAddress(a, b Data) bool       { return a.CountryID == b.CountryID && equal(a.AreaID, b.AreaID) }
 func (Policy) EqualData(a, b Data) bool {
-	return a.Name == b.Name && equal(a.NameEn, b.NameEn) && SameAddress(a, b) && a.AddressLine == b.AddressLine && equal(a.PostalCode, b.PostalCode)
+	return a.Name == b.Name && SameAddress(a, b) && a.AddressLine == b.AddressLine && equal(a.PostalCode, b.PostalCode)
 }
 func (Policy) EqualRevision(a, b Data) bool {
 	return a.Adoption.Date == b.Adoption.Date && a.Adoption.Country == b.Adoption.Country && slices.Equal(a.Adoption.Parents, b.Adoption.Parents)

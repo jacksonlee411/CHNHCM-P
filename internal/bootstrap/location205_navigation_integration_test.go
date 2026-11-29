@@ -20,7 +20,7 @@ func TestLocation205NavigationConsumers(t *testing.T) {
 	}
 	before := locationBusinessSnapshot204(t, f)
 	for _, b := range []*browser{h.b, f.login("reader", f.readPassword)} {
-		for _, field := range []string{"code", "name", "nameEn", "addressLine", "postalCode", "status", "effectiveDate"} {
+		for _, field := range []string{"code", "name", "addressLine", "postalCode", "status", "effectiveDate"} {
 			for _, suffix := range []string{"", "_desc"} {
 				order := field + suffix
 				list := b.call("GET", "/api/v1/locations?q=NAV205-&sort="+order, nil, "", 200)

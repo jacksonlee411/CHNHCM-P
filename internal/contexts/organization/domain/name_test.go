@@ -65,7 +65,7 @@ func TestNameChangesDoNotRewriteInheritedOrHistoricalText(t *testing.T) {
 		t.Fatal("undeclared fields, old source or successor changed", got)
 	}
 	base[0].Data.Name = "e\u0301事业部"
-	got, err = Calculate(context.Background(), base, "first", "2020-01-01", []Item{{ID: "same", Action: "CORRECT", RecordID: "first", ExpectedRevision: "r1", Changes: PatchFromFields(map[string]*string{"name": textValue("é事业部"), "nameEn": textValue("é")})}})
+	got, err = Calculate(context.Background(), base, "first", "2020-01-01", []Item{{ID: "same", Action: "CORRECT", RecordID: "first", ExpectedRevision: "r1", Changes: PatchFromFields(map[string]*string{"name": textValue("é事业部")})}})
 	if err != nil || !got.NoChange || got.Records[0].Data.Name != "e\u0301事业部" || *got.Records[0].Data.NameEn != "e\u0301" {
 		t.Fatal("canonical equality must not rewrite old text", got, err)
 	}

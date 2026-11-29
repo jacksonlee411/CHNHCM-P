@@ -150,4 +150,4 @@ func (a PersonAccess) scope(version, item, action string, fields ...string) Pers
 }
 
 // Explicit synthetic profile grants use the same field identifiers as the command and projection.
-var PersonalProfileFields = []string{"formerName", "englishName", "birthDate", "gender", "maritalStatus", "nationality", "ethnicity", "nativePlace", "birthPlace", "householdCategory", "householdNature", "politicalStatus", "documentKind", "documentName", "issuingCountry", "issuer", "issueDate", "expiryDate", "longTerm", "documentPrimary", "contactPurpose", "contactPrimary"}
+var PersonalProfileFields = []string{"formerName", "birthDate", "gender", "maritalStatus", "nationality", "ethnicity", "nativePlace", "birthPlace", "householdCategory", "householdNature", "politicalStatus", "documentKind", "documentName", "issuingCountry", "issuer", "issueDate", "expiryDate", "longTerm", "documentPrimary", "contactPurpose", "contactPrimary"}

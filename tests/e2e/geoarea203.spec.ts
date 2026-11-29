@@ -240,8 +240,8 @@ test('区划203 桌面显示字段和更正表单', async ({ page }) => {
     await expect(geoField(page, '代码方案').filter({hasText: 'CN-MCA'})).toBeVisible();
     await openMoreActions(page);
     await page.getByRole('menuitem', { name: '更正记录', exact: true }).click();
-    await page.getByRole('textbox', { name: '英文名称', exact: true }).scrollIntoViewIfNeeded();
-    await expect(page.getByRole('textbox', { name: '英文名称', exact: true })).toBeVisible();
+    await page.getByRole('textbox', { name: '显示名称', exact: true }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('textbox', { name: '显示名称', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '保存', exact: true }).scrollIntoViewIfNeeded();
     await expect(page.getByRole('button', { name: '保存', exact: true })).toBeInViewport();
     await page.getByRole('button', { name: '取消编辑', exact: true }).click();

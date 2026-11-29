@@ -29,7 +29,7 @@ func TestStaffing308LogSourcesPagingAndFilters(t *testing.T) {
 			path := base307(kind) + "/" + id + "/changes"
 			first := v["headSourceVersion"].(string)
 			for i := 1; i <= 24; i++ {
-				h.correct(kind, v, map[string]any{"name": fmt.Sprintf("日志名称%02d", i), "nameEn": fmt.Sprintf("Log %02d", i)}, nil, 200)
+				h.correct(kind, v, map[string]any{"name": fmt.Sprintf("日志名称%02d", i)}, nil, 200)
 				v = h.refresh(kind, v)
 			}
 			now = time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
@@ -69,10 +69,10 @@ func TestStaffing308LogSourcesPagingAndFilters(t *testing.T) {
 			for _, q := range []string{"unknown=x", "page=1&page=2", "pageSize=19", "throughSourceVersion=", "filterField=actor", "filterField=recordedAt&filterOperator=is&filterValue=0000-01-01", "filterField=effectiveDate&filterOperator=is&filterValue=2026-1-01", "filterField=action&filterOperator=isAnyOf&filterValue=CORRECT,CORRECT", "filterField=action&filterOperator=is&filterValue=REVISE_TIMELINE"} {
 				h.b.call("GET", path+"?"+q, nil, "", 400)
 			}
-			for _, q := range []string{"filterField=action&filterOperator=is&filterValue=CORRECT", "filterField=recordedAt&filterOperator=is&filterValue=2026-01-15", "filterField=changedField&filterOperator=is&filterValue=nameEn"} {
+			for _, q := range []string{"filterField=action&filterOperator=is&filterValue=CORRECT", "filterField=recordedAt&filterOperator=is&filterValue=2026-01-15", "filterField=changedField&filterOperator=is&filterValue=name"} {
 				got := h.b.call("GET", path+"?throughSourceVersion="+upper+"&"+q, nil, "", 200)
 				want := float64(24)
-				if strings.Contains(q, "recordedAt") || strings.Contains(q, "nameEn") {
+				if strings.Contains(q, "recordedAt") || strings.Contains(q, "filterValue=name") {
 					want = 25
 				}
 				if got["total"] != want {
@@ -95,7 +95,7 @@ func TestStaffing308LogCurrentGrantsAndDeletedOriginal(t *testing.T) {
 			v := h.create(kind, "PRIVATE308", f["id"].(string))
 			id := v["id"].(string)
 			path := base307(kind) + "/" + id
-			h.add(kind, v, "ADD", "2020-01-01", map[string]any{"name": "待删除原件", "nameEn": "original"}, 200)
+			h.add(kind, v, "ADD", "2020-01-01", map[string]any{"name": "待删除原件"}, 200)
 			v = h.refresh(kind, v)
 			record := rec307(v)
 			originalSummary := record["operationSummary"].(map[string]any)

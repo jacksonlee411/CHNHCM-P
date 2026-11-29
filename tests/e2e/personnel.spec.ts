@@ -956,7 +956,7 @@ async function open504(page: Page, role = 'admin') {
   const saved = await request(page, 'POST', '/api/v1/persons/' + id + '/corrections', {
     submissionId: randomUUID(),
     expectedSourceVersion: root.body.sourceVersion,
-    basic: { englishName: 'Alexandria'.repeat(8) },
+    basic: { formerName: 'Alexandria'.repeat(8) },
     documents: [
       {
         fields: {
@@ -1063,8 +1063,8 @@ for (const [width, height] of desktopViewports)
         const basic = page.locator('#profile-basic');
         if (mode === '编辑') await expect(basic.getByRole('textbox', { name: '姓名', exact: true })).toBeVisible();
         const labels = basic.locator('.object-field-label');
-        await expect(labels).toHaveCount(14);
-        await expect(labels.nth(7)).toBeVisible();
+        await expect(labels).toHaveCount(13);
+        await expect(labels.nth(6)).toBeVisible();
         const layout = await labels.evaluateAll((nodes) =>
           nodes.map((label) => {
             const r = label.getBoundingClientRect(),
@@ -1076,7 +1076,6 @@ for (const [width, height] of desktopViewports)
           '工号',
           '姓名',
           '曾用名',
-          '英文名',
           '出生日期',
           '性别',
           '婚姻状况',
@@ -1088,8 +1087,8 @@ for (const [width, height] of desktopViewports)
           '户口性质',
           '政治面貌',
         ]);
-        expect(layout[0].y).toBe(layout[7].y);
-        expect(layout[7].x).toBeGreaterThan(layout[0].x);
+        expect(layout[0].y).toBe(layout[6].y);
+        expect(layout[6].x).toBeGreaterThan(layout[0].x);
         expect(layout[1].y - layout[0].y).toBeLessThanOrEqual(40);
         for (const f of layout) {
           expect(f.valueX).toBeGreaterThan(f.x + 90);

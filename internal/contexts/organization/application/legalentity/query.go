@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-var queryFields = []string{"code", "name", "nameEn", "subjectType", "registrationType", "registrationNumber", "establishingOrganization", "status", "effectiveDate"}
+var queryFields = []string{"code", "name", "subjectType", "registrationType", "registrationNumber", "establishingOrganization", "status", "effectiveDate"}
 
 func queryInput(v org.LegalEntitySelectionQuery, sort string) org.LegalEntityQuery {
 	q := org.LegalEntityQuery{ListInput: org.ListInput{Q: v.Q, Status: v.Status, Sort: sort, Page: 1, PageSize: 100}, CountryRegionID: v.CountryRegionID}

@@ -15,14 +15,14 @@ type EnterpriseContext struct {
 	Capabilities         Capabilities `json:"capabilities"`
 }
 type EnterpriseRecord struct {
-	ID               string            `json:"recordId"`
-	Revision         string            `json:"revision"`
-	Deleted          bool              `json:"deleted"`
-	EffectiveDate    *string           `json:"effectiveDate,omitempty"`
-	EndExclusive     **string          `json:"endExclusive,omitempty"`
-	EndInclusive     **string          `json:"endInclusive,omitempty"`
-	Name             *string           `json:"name,omitempty"`
-	NameEn           **string          `json:"nameEn,omitempty"`
+	ID            string   `json:"recordId"`
+	Revision      string   `json:"revision"`
+	Deleted       bool     `json:"deleted"`
+	EffectiveDate *string  `json:"effectiveDate,omitempty"`
+	EndExclusive  **string `json:"endExclusive,omitempty"`
+	EndInclusive  **string `json:"endInclusive,omitempty"`
+	Name          *string  `json:"name,omitempty"`
+
 	State            *string           `json:"state,omitempty"`
 	OperationType    *string           `json:"operationType,omitempty"`
 	OperationReason  *string           `json:"operationReason,omitempty"`

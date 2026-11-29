@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var changeFields = []string{"name", "nameEn", "countryRegionId", "geoAreaId", "addressLine", "postalCode", "effectiveDate", "period", "status", "operationType", "operationReason"}
+var changeFields = []string{"name", "countryRegionId", "geoAreaId", "addressLine", "postalCode", "effectiveDate", "period", "status", "operationType", "operationReason"}
 
 func changeAllowed(field string, fields []string) bool {
 	if field == "period" {
@@ -34,10 +34,6 @@ func changeValue(r *org.LocationRecord, field string) org.ChangeValue {
 	switch field {
 	case "name":
 		return text(r.Name)
-	case "nameEn":
-		if r.NameEn != nil {
-			return text(*r.NameEn)
-		}
 	case "postalCode":
 		if r.PostalCode != nil {
 			return text(*r.PostalCode)

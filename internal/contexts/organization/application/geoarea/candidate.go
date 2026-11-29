@@ -23,7 +23,7 @@ func candidate(ctx context.Context, t d.Timeline, cmd org.GeoAreaCommand, adopti
 		if e := d.ValidateStructure(origin(cmd.Import.Origin).Structure); e != nil {
 			return d.Candidate{}, e
 		}
-		return d.Kernel.Create(ctx, t.First, cmd.Import.EffectiveDate, d.MinDate, "SOURCE_INITIALIZATION", d.Data{Name: cmd.Import.Name, NameEn: cmd.Import.NameEn, Structure: t.Origin.Structure, Adoption: adoption})
+		return d.Kernel.Create(ctx, t.First, cmd.Import.EffectiveDate, d.MinDate, "SOURCE_INITIALIZATION", d.Data{Name: cmd.Import.Name, Structure: t.Origin.Structure, Adoption: adoption})
 	}
 	item := d.Item{ID: "direct", RecordID: cmd.RecordID}
 	switch cmd.Action {
@@ -75,7 +75,7 @@ func metadata(cmd org.GeoAreaCommand) (Terminal, []string, error) {
 	switch cmd.Action {
 	case "CREATE":
 		t.ObjectID = cmd.Import.ID
-		fields = []string{"code", "name", "nameEn", "effectiveDate", "operationType", "operationReason"}
+		fields = []string{"code", "name", "effectiveDate", "operationType", "operationReason"}
 		if !foundation.ValidID(t.ObjectID) {
 			return t, nil, fault("M02_INVALID_INPUT", "", "来源对象标识无效")
 		}
@@ -97,7 +97,7 @@ func metadata(cmd org.GeoAreaCommand) (Terminal, []string, error) {
 		return t, nil, fault("M02_INVALID_INPUT", "", "对象或来源标识无效")
 	}
 	for k, v := range patch {
-		if !slices.Contains([]string{"name", "nameEn"}, k) {
+		if k != "name" {
 			return t, nil, fault("M02_FORBIDDEN_INPUT", "changes."+k, "字段不允许修改")
 		}
 		if k == "name" && v == nil {

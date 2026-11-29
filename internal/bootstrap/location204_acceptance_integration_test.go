@@ -230,11 +230,11 @@ func TestLocation204Acceptance(t *testing.T) {
 	})
 	run("seven_sorts_and_complete_navigation", func(t *testing.T) {
 		a := h.create("QUERY204-A", "MO", "", "2000-01-01")
-		h.correct(a, map[string]any{"name": "Alpha", "nameEn": "Alpha", "addressLine": "Query address A", "postalCode": "00001"}, nil, 200)
+		h.correct(a, map[string]any{"name": "Alpha", "addressLine": "Query address A", "postalCode": "00001"}, nil, 200)
 		b := h.create("QUERY204-B", "MO", "", "2001-01-01")
-		h.correct(b, map[string]any{"name": "Beta", "nameEn": "Beta", "addressLine": "Query address B", "postalCode": "00002"}, nil, 200)
+		h.correct(b, map[string]any{"name": "Beta", "addressLine": "Query address B", "postalCode": "00002"}, nil, 200)
 		h.add(h.refresh(b), "DEACTIVATE", "2002-01-01", nil, 200)
-		for _, field := range []string{"code", "name", "nameEn", "addressLine", "postalCode", "status", "effectiveDate"} {
+		for _, field := range []string{"code", "name", "addressLine", "postalCode", "status", "effectiveDate"} {
 			for _, suffix := range []string{"", "_desc"} {
 				got := h.b.call("GET", "/api/v1/locations?q=QUERY204-&sort="+field+suffix+"&pageSize=20", nil, "", 200)
 				rows := got["items"].([]any)
@@ -255,10 +255,10 @@ func TestLocation204Acceptance(t *testing.T) {
 	run("fields_and_date_authority", func(t *testing.T) {
 		defer h.restore()
 		v := h.create("FIELDS", "MO", "", "")
-		h.correct(v, map[string]any{"postalCode": nil, "addressLine": "　详细地址 楼层房间　", "nameEn": "e\u0301"}, nil, 200)
+		h.correct(v, map[string]any{"postalCode": nil, "addressLine": "　详细地址 楼层房间　"}, nil, 200)
 		v = h.refresh(v)
 		r := locRecord(v)
-		if r["postalCode"] != nil || r["addressLine"] != "详细地址 楼层房间" || r["nameEn"] != "é" {
+		if r["postalCode"] != nil || r["addressLine"] != "详细地址 楼层房间" || r["nameEn"] != nil {
 			t.Fatal("normalization", r)
 		}
 		for _, c := range []map[string]any{{"addressLine": strings.Repeat("字", 1002)}, {"postalCode": strings.Repeat("0", 21)}, {"addressLine": "\n一号"}, {"countryRegionId": nil}, {"managementBuId": foundation.NewID()}, {"addressExtra": "已删除"}} {
@@ -411,7 +411,7 @@ func TestLocation204Acceptance(t *testing.T) {
 		}
 		rows, e := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(data), "\xef\xbb\xbf"))).ReadAll()
 		must(t, e)
-		if len(rows) != 137 || len(rows[0]) != 9 {
+		if len(rows) != 137 || len(rows[0]) != 8 {
 			t.Fatal("CSV dimensions", len(rows))
 		}
 		for _, r := range rows[1:] {

@@ -68,7 +68,7 @@ func optional(v *string, field string, limit int) (*string, error) {
 	return &s, nil
 }
 func (p Policy) Normalize(v Data) (Data, error) {
-	fields := Patch{"name": &v.Name, "nameEn": v.NameEn, "countryRegionId": &v.CountryID, "subjectType": &v.SubjectType, "registrationType": v.RegistrationType, "registrationNumber": v.RegistrationNumber, "establishingOrganization": v.EstablishingOrganization}
+	fields := Patch{"name": &v.Name, "countryRegionId": &v.CountryID, "subjectType": &v.SubjectType, "registrationType": v.RegistrationType, "registrationNumber": v.RegistrationNumber, "establishingOrganization": v.EstablishingOrganization}
 	return p.Apply(v, &fields)
 }
 func (p Policy) Apply(v Data, patch *Patch) (Data, error) {
@@ -91,15 +91,6 @@ func (p Policy) Apply(v Data, patch *Patch) (Data, error) {
 		switch k {
 		case "name":
 			v.Name, e = org.NormalizeName(*raw, true)
-		case "nameEn":
-			v.NameEn = nil
-			if raw != nil {
-				var s string
-				s, e = org.NormalizeName(*raw, false)
-				if s != "" {
-					v.NameEn = &s
-				}
-			}
 		case "countryRegionId":
 			if !foundation.ValidID(*raw) {
 				return v, invalid(field, "国家身份无效")
@@ -136,7 +127,7 @@ func (p Policy) Apply(v Data, patch *Patch) (Data, error) {
 func (Policy) EmptyPatch(p Patch) bool { return len(p) == 0 }
 func SameCountry(a, b Data) bool       { return a.CountryID == b.CountryID }
 func (Policy) EqualData(a, b Data) bool {
-	return a.Name == b.Name && equal(a.NameEn, b.NameEn) && SameCountry(a, b) && a.SubjectType == b.SubjectType && equal(a.RegistrationType, b.RegistrationType) && equal(a.RegistrationNumber, b.RegistrationNumber) && equal(a.EstablishingOrganization, b.EstablishingOrganization)
+	return a.Name == b.Name && SameCountry(a, b) && a.SubjectType == b.SubjectType && equal(a.RegistrationType, b.RegistrationType) && equal(a.RegistrationNumber, b.RegistrationNumber) && equal(a.EstablishingOrganization, b.EstablishingOrganization)
 }
 func (Policy) EqualRevision(a, b Data) bool { return a.Adoption == b.Adoption }
 func (Policy) OperationReasons(kind string) map[string]string {

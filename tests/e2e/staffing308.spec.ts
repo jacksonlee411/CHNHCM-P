@@ -8,6 +8,32 @@ import { staffingPageSuite } from './staffing-page-suite';
 
 staffingPageSuite(['jobfamily', 'job'], '308');
 
+test('职务系列撤下英文名称后，列表、详情、更正和原来源使用主名称', async ({ page }) => {
+  await open(page);
+  const sample = await seed308(page, 'jobfamily');
+  await menu308(page, 'jobfamily');
+  await expect(page.getByRole('columnheader', { name: /英文名/ })).toHaveCount(0);
+  await enter308(page, sample);
+  await expect(page.getByRole('heading', { name: sample.name, exact: true })).toBeVisible();
+  await expect(page.locator('.object-detail-sheet')).not.toContainText('英文名称');
+  const path = base308.jobfamily + '/' + sample.id;
+  const current = (await request(page, 'GET', path)).body;
+  const original = (await request(page, 'GET', path + '?sourceVersion=' + current.headSourceVersion)).body;
+  expect(original.selectedRecord.name).toBe(sample.name);
+  expect(original.selectedRecord).not.toHaveProperty('nameEn');
+  expect(current.capabilities.readFields).not.toContain('nameEn');
+  const rejected = await request(page, 'POST', path + '/records/' + current.selectedRecord.recordId + '/correct', {
+    expectedSourceVersion: current.headSourceVersion,
+    expectedRecordRevision: current.selectedRecord.revision,
+    changes: { name: '不得部分保存', nameEn: null },
+  }, randomUUID());
+  expect(rejected.status).toBe(400);
+  expect((await request(page, 'GET', path)).body.headSourceVersion).toBe(current.headSourceVersion);
+  await action308(page, '更正记录');
+  await expect(page.getByRole('textbox', { name: '名称', exact: true })).toHaveValue(sample.name);
+  await expect(page.getByRole('textbox', { name: '英文名称', exact: true })).toHaveCount(0);
+});
+
 const familyList = base308.jobfamily;
 const searchBox = (page: Page) => page.getByRole('textbox', { name: '搜索编码或名称' });
 async function tabTo(page: Page, target: Locator) {
@@ -225,7 +251,7 @@ test('308 冲突重读时字段失权只保留其余获权输入', async ({ page
   await enter308(page, sample);
   await action308(page, '更正记录');
   await page.getByRole('textbox', { name: '说明', exact: true }).fill('即将失权的说明');
-  await page.getByRole('textbox', { name: '英文名称', exact: true }).fill('Authorized draft');
+  await page.getByRole('textbox', { name: '名称', exact: true }).fill('有权保存的名称');
   const original = (await request(page, 'GET', path)).body;
   const result = await request(page, 'POST', path + '/records/' + original.selectedRecord.recordId + '/correct', {
     expectedSourceVersion: original.headSourceVersion, expectedRecordRevision: original.selectedRecord.revision,
@@ -240,15 +266,15 @@ test('308 冲突重读时字段失权只保留其余获权输入', async ({ page
     await recheck.click();
     await expect(page.getByRole('textbox', { name: '说明', exact: true })).toHaveCount(0);
     await expect(page.getByText('即将失权的说明', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('textbox', { name: '英文名称', exact: true })).toHaveValue('Authorized draft');
+    await expect(page.getByRole('textbox', { name: '名称', exact: true })).toHaveValue('有权保存的名称');
     const sent = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/correct'));
     await page.getByRole('button', { name: '保存', exact: true }).click();
-    expect((await sent).postDataJSON().changes).toEqual({ nameEn: 'Authorized draft' });
+    expect((await sent).postDataJSON().changes).toEqual({ name: '有权保存的名称' });
     await expect(page.locator('.object-form')).toHaveCount(0);
   });
   const saved = (await request(page, 'GET', path)).body.selectedRecord;
   expect(saved.description).toBe(original.selectedRecord.description);
-  expect(saved.nameEn).toBe('Authorized draft');
+  expect(saved.name).toBe('有权保存的名称');
 });
 
 test('308 冲突重读时原记录已删除，草稿不会落到回退记录', async ({ page }) => {

@@ -10,7 +10,7 @@ import {
 
 export const legalEntitySubjectTypes = [{ value: 'legal_person', label: '法人组织' }, { value: 'branch', label: '分支机构' }, { value: 'unincorporated', label: '非法人组织' }, { value: 'other', label: '其他组织' }];
 export const columnStatuses = [{ value: 'active', label: '启用' }, { value: 'inactive', label: '停用' }, { value: 'not_effective', label: '未生效' }];
-const fieldNames: Record<string, string> = { subjectType: '主体类别', registrationType: '登记类型', registrationNumber: '登记号码', establishingOrganization: '设立单位说明', nameEn: '英文名称', addressLine: '详细地址', postalCode: '邮政编码', shortName: '简称', managementBuId: '管理业务单元', departmentPath: '部门路径', code: '编码', name: '名称', status: '状态', effectiveDate: '生效日期' };
+const fieldNames: Record<string, string> = { subjectType: '主体类别', registrationType: '登记类型', registrationNumber: '登记号码', establishingOrganization: '设立单位说明', addressLine: '详细地址', postalCode: '邮政编码', shortName: '简称', managementBuId: '管理业务单元', departmentPath: '部门路径', code: '编码', name: '名称', status: '状态', effectiveDate: '生效日期' };
 const operatorNames: Record<string, string> = { contains: '包含', equals: '等于', is: '等于', isAnyOf: '属于任一', before: '早于', after: '晚于', onOrBefore: '不晚于', onOrAfter: '不早于' };
 export const filterKeys = ['filterField', 'filterOperator', 'filterValue'] as const;
 export function columnFilterQuery(params: URLSearchParams) {
@@ -50,7 +50,7 @@ export function operatorsFor(field: string) {
   }
   if (['status', 'subjectType', 'action', 'changedField'].includes(field)) return getGridSingleSelectOperators().filter(op => ['is', 'isAnyOf'].includes(op.value)).map(op => ({ ...op, label: operatorNames[op.value] }));
   const operators = ['effectiveDate', 'recordedAt'].includes(field) ? getGridDateOperators().filter(op => ['is', 'before', 'after', 'onOrBefore', 'onOrAfter'].includes(op.value))
-    : ['code', 'name', 'nameEn', 'registrationType', 'registrationNumber', 'establishingOrganization', 'addressLine', 'postalCode', 'actor', 'shortName', 'departmentPath', 'managementBuId'].includes(field) ? getGridStringOperators().filter(op => (field === 'managementBuId' ? ['equals'] : ['contains', 'equals']).includes(op.value)) : [];
+    : ['code', 'name', 'registrationType', 'registrationNumber', 'establishingOrganization', 'addressLine', 'postalCode', 'actor', 'shortName', 'departmentPath', 'managementBuId'].includes(field) ? getGridStringOperators().filter(op => (field === 'managementBuId' ? ['equals'] : ['contains', 'equals']).includes(op.value)) : [];
   return operators.map(op => ({ ...op, label: operatorNames[op.value], InputComponent: LiteralInput }));
 }
 import {ColumnFilterDialog as SharedColumnFilterDialog} from '../../shared/dated/ColumnFilter';

@@ -17,13 +17,17 @@ func TestChangeProjectionPermissionAndEmptySemantics(t *testing.T) {
 	after.Date = "2026-07-01"
 	after.End = ""
 	after.Data.Name = "乙"
+	archived := "旧译名"
+	after.Data.NameEn = &archived
 	full := BuildChangeItem("r", "direct", "s1", "s2", &before, &after, []string{"name", "nameEn", "effectiveDate", "operationType", "operationReason"})
 	if len(full.Diffs) != 3 || full.Diffs[0].Field != "name" || full.Diffs[1].Field != "effectiveDate" || full.Diffs[2].Field != "period" {
 		t.Fatal("contexts must not become extra differences", full.Diffs)
 	}
-	if *full.BeforeContext.EndInclusive == nil || **full.BeforeContext.EndInclusive != "2026-09-30" || full.AfterContext.EndExclusive == nil || *full.AfterContext.EndExclusive != nil || full.AfterContext.NameEn == nil || *full.AfterContext.NameEn != nil {
+	if *full.BeforeContext.EndInclusive == nil || **full.BeforeContext.EndInclusive != "2026-09-30" || full.AfterContext.EndExclusive == nil || *full.AfterContext.EndExclusive != nil {
 		t.Fatal("authorized null and Go inclusive bound")
 	}
+	raw, _ := json.Marshal(full)
+	if strings.Contains(string(raw), "nameEn") || strings.Contains(string(raw), archived) { t.Fatal("archived name exposed", string(raw)) }
 	for _, date := range []string{"2026-06-01", "2026-07-01"} {
 		if !ChangeMatches(org.Change{Items: []org.ChangeItem{full}}, &org.ColumnFilter{Field: "effectiveDate", Operator: "is", Value: date}, "") {
 			t.Fatal("redate must match either side")

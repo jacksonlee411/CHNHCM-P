@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 test.setTimeout(150_000);
 const basic = (page: Page) => page.getByRole('tab', { name: '基本资料', exact: true });
 // Positive reads target the active basic panel; revocation checks remain page-wide.
-const basicEnglishName = (page: Page) => page.getByRole('tabpanel', { name: '基本资料', exact: true }).getByText('Alpha', { exact: true });
+const basicName = (page: Page) => page.getByRole('tabpanel', { name: '基本资料', exact: true }).getByText('甲', { exact: true }).first();
 async function logs(page: Page) {
   await page.getByRole('tab', { name: '变更日志', exact: true }).click();
   await expect(page.locator('.change-operation').first()).toBeVisible();
@@ -69,34 +69,34 @@ async function deniedOriginals(page: Page, rights: Awaited<ReturnType<typeof acc
 test('122复修 TL375/380 成功200收窄权限清除详情缓存，普通与历史读权独立', async ({ page }) => {
   await open(page); await create(page, '9998-11-10'); const rights = await accessFixture(page);
   try {
-    await expect(basicEnglishName(page)).toBeVisible(); await logs(page);
-    rights.mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'nameEn') WHERE ${rights.where} AND action='bu.history.read'`);
+    await expect(basicName(page)).toBeVisible(); await logs(page);
+    rights.mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'name') WHERE ${rights.where} AND action='bu.history.read'`);
     const narrowedLog = page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/business-units/' + new URL(page.url()).pathname.split('/').at(-1) + '/changes');
     await page.getByRole('button', { name: '刷新日志', exact: true }).click();
     const narrowedResponse = await narrowedLog; expect(narrowedResponse.status()).toBe(200); await narrowedResponse.finished();
     await expect(page.getByRole('region', { name: '业务单元详情正文' })).toHaveAttribute('data-page-scroll-ready', 'true');
     await expect(page.locator('.change-operation')).toHaveCount(1);
-    await basic(page).click(); await expect(basicEnglishName(page)).toBeVisible();
+    await basic(page).click(); await expect(basicName(page)).toBeVisible();
     await logs(page);
     // The intersection is unchanged here; using only log.readFields would miss this revocation.
-    rights.mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'nameEn') WHERE ${rights.where} AND action='bu.read'`);
+    rights.mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'name') WHERE ${rights.where} AND action='bu.read'`);
     const reloaded = page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/business-units/' + new URL(page.url()).pathname.split('/').at(-1));
     await page.getByRole('button', { name: '刷新日志', exact: true }).click(); expect((await reloaded).status()).toBe(200);
     await expect(page.locator('.change-operation')).toHaveCount(1);
-    await expect(page.getByText('Alpha', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('甲', { exact: true })).toHaveCount(0);
     await basic(page).click(); await expect(basic(page)).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByText('英文名称', { exact: true })).toHaveCount(0); await expect(page.locator('.operation-summary')).toBeVisible();
+    await expect(page.getByText('中文名称', { exact: true })).toHaveCount(0); await expect(page.locator('.operation-summary')).toBeVisible();
     await logs(page); const old = await page.getByRole('link', { name: '查看当次资料', exact: true }).getAttribute('href');
-    rights.restore(); await page.goto(old!); await expect(basicEnglishName(page)).toBeVisible(); await logs(page);
-    rights.mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'nameEn') WHERE ${rights.where} AND action='bu.history.read'`);
+    rights.restore(); await page.goto(old!); await expect(basicName(page)).toBeVisible(); await logs(page);
+    rights.mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'name') WHERE ${rights.where} AND action='bu.history.read'`);
     // A count of one can still be the pre-refresh row. Wait for the actual
     // narrowed historical detail and the subsequent log read to settle.
     const historyReloaded = page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/business-units/' + new URL(page.url()).pathname.split('/').at(-1) && new URL(r.url()).searchParams.has('sourceVersion'));
     await page.getByRole('button', { name: '刷新日志', exact: true }).click(); expect((await historyReloaded).status()).toBe(200);
     await expect(page.getByRole('region', { name: '业务单元详情正文' })).toHaveAttribute('data-page-scroll-ready', 'true');
     await expect(page.locator('.change-operation')).toHaveCount(1);
-    await basic(page).click(); await expect(basic(page)).toHaveAttribute('aria-selected', 'true'); await expect(page.getByText('Alpha', { exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: '返回当前资料', exact: true }).click(); await expect(basicEnglishName(page)).toBeVisible();
+    await basic(page).click(); await expect(basic(page)).toHaveAttribute('aria-selected', 'true'); await expect(page.getByText('甲', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: '返回当前资料', exact: true }).click(); await expect(basicName(page)).toBeVisible();
   } finally { rights.restore(); }
 });
 
@@ -237,7 +237,7 @@ test('122复修 TL373/381 S同日新身份不串两类旧原件，空变化不�
 test('R4 历史日志切回基本资料后立即返回当前，保留最后选择的页签', async ({ page }) => {
   await open(page); await create(page, '9998-11-10'); await logs(page);
   const old = await page.getByRole('link', { name: '查看当次资料', exact: true }).getAttribute('href');
-  await page.goto(old!); await expect(basicEnglishName(page)).toBeVisible(); await logs(page);
+  await page.goto(old!); await expect(basicName(page)).toBeVisible(); await logs(page);
   // Two actions can arrive while React Router's transition has not rendered.
   // Use real DOM actions to make the navigation ordering deterministic.
   const observed = await page.evaluate(() => {
@@ -249,6 +249,6 @@ test('R4 历史日志切回基本资料后立即返回当前，保留最后选�
   expect(new URLSearchParams(observed.afterTab).get('tab')).toBe('basic');
   await expect(page).not.toHaveURL(/sourceVersion=/);
   await expect(basic(page)).toHaveAttribute('aria-selected', 'true');
-  await expect(basicEnglishName(page)).toBeVisible();
+  await expect(basicName(page)).toBeVisible();
   console.log(JSON.stringify({ event: 'r4_current_navigation', ...observed }));
 });

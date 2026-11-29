@@ -70,10 +70,10 @@ func (u *unit) pairContexts(ctx context.Context, out *org.Detail, first string, 
 	result := &org.PairDeletionContext{Deactivation: application.PublicRecord(stop, fields), Reactivation: application.PublicRecord(resume, fields), NameChanges: []org.PairNameChange{}}
 	for _, v := range changes {
 		b, a := application.PublicRecord(v.Before, fields), application.PublicRecord(v.After, fields)
-		if reflect.DeepEqual(b.Name, a.Name) && reflect.DeepEqual(b.NameEn, a.NameEn) {
+		if reflect.DeepEqual(b.Name, a.Name) {
 			continue
 		}
-		p := org.PairNameChange{BeforeName: b.Name, BeforeNameEn: b.NameEn, AfterName: a.Name, AfterNameEn: a.NameEn}
+		p := org.PairNameChange{BeforeName: b.Name, AfterName: a.Name}
 		if slices.Contains(fields, "effectiveDate") {
 			p.Start = v.Start
 			if v.End != "" {

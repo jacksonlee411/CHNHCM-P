@@ -6,8 +6,8 @@ import (
 )
 
 func initializeLegalEntityGrants(batch *pgx.Batch, instance, enterprise, subject string, readOnly bool) {
-	fields := []string{"code", "name", "nameEn", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization", "status", "effectiveDate", "operationType", "operationReason"}
-	writable := []string{"name", "nameEn", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization", "effectiveDate", "operationType", "operationReason"}
+	fields := []string{"code", "name", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization", "status", "effectiveDate", "operationType", "operationReason"}
+	writable := []string{"name", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization", "effectiveDate", "operationType", "operationReason"}
 	actions := []string{"legalentity.read", "legalentity.history.read", "legalentity.export"}
 	if !readOnly {
 		actions = append(actions, "legalentity.create", "legalentity.record.add", "legalentity.record.correct", "legalentity.record.delete", "legalentity.record.redate", "legalentity.deactivate", "legalentity.reactivate", "legalentity.lifecycle.pair")

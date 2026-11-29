@@ -210,8 +210,9 @@ func recordView(ctx context.Context, u Unit, t d.Timeline, r d.Record, fields []
 		v["operationReason"] = r.Reason
 		v["reasonLabel"] = r.ReasonLabel
 	}
-	for key, value := range r.Data {
-		if has(fields, key) && key != "jobFamilyId" && key != "jobFunctionId" && !(t.Kind == d.Position && slices.Contains(d.PositionFields(), key)) {
+	for _, key := range d.Fields(t.Kind) {
+		value, present := r.Data[key]
+		if present && has(fields, key) && key != "jobFamilyId" && key != "jobFunctionId" && !(t.Kind == d.Position && slices.Contains(d.PositionFields(), key)) {
 			v[key] = value
 		}
 	}
@@ -473,7 +474,7 @@ func queryCheck(ctx context.Context, u Unit, k d.Kind, ent string, q s.Query, fi
 		}
 	}
 
-	if strings.TrimSpace(q.Q) != "" && !has(fields, "code") && !has(fields, "name") && !has(fields, "nameEn") {
+	if strings.TrimSpace(q.Q) != "" && !has(fields, "code") && !has(fields, "name") {
 		return foundation.Fail(403, "M03_FILTER_FORBIDDEN", "关键字筛选权限已变化，请清除筛选后重试")
 	}
 	if q.Status != "" && q.Status != "all" && q.Status != "active" && q.Status != "inactive" && q.Status != "not_effective" {
@@ -512,10 +513,10 @@ func queryCheck(ctx context.Context, u Unit, k d.Kind, ent string, q s.Query, fi
 			return denied
 		}
 	}
-	sortable := []string{"code", "name", "nameEn", "description", "responsibilities", "requirements", "status", "effectiveDate"}
+	sortable := []string{"code", "name", "description", "responsibilities", "requirements", "status", "effectiveDate"}
 	filterable := slices.Clone(sortable)
 	if k == d.Grade || k == d.Ladder {
-		sortable = []string{"code", "name", "nameEn"}
+		sortable = []string{"code", "name"}
 		if q.Sort == "-code" {
 			return foundation.Fail(400, "M03_INVALID_INPUT", "职级编码仅支持升序")
 		}
@@ -539,7 +540,7 @@ func matches(v s.View, q s.Query) bool {
 	if q.Q != "" {
 		needle := strings.ToLower(strings.TrimSpace(q.Q))
 		found := false
-		for _, field := range []string{"code", "name", "nameEn"} {
+		for _, field := range []string{"code", "name"} {
 			found = found || strings.Contains(strings.ToLower(value(field)), needle)
 		}
 		if !found {

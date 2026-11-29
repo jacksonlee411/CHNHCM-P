@@ -8,7 +8,6 @@ import (
 
 type Create struct {
 	Code, Name, EffectiveDate, OperationType, OperationReason string
-	NameEn                                                    *string
 }
 
 var codePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`)
@@ -27,11 +26,11 @@ func ValidateCreate(in Create, enterpriseStart string) (Create, error) {
 	if err != nil {
 		return in, err
 	}
-	data, err := (buPolicy{}).Normalize(BUData{in.Name, in.NameEn})
+	data, err := (buPolicy{}).Normalize(BUData{Name: in.Name})
 	if err != nil {
 		return in, err
 	}
-	in.Name, in.NameEn = data.Name, data.NameEn
+	in.Name = data.Name
 	if !foundation.ValidDate(in.EffectiveDate) || in.EffectiveDate < enterpriseStart {
 		return in, &foundation.Fault{Status: 400, Code: "M02_INVALID_INPUT", Field: "effectiveDate", Message: "生效日期须在所属企业有效范围内"}
 	}

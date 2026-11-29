@@ -59,7 +59,7 @@ export async function seed(page) {
     const code = prefix + '_' + String(i).padStart(3, '0') + (i === 22 ? '_LONG_RESPONSIVE_CODE' : '');
     const name = (i < 20 ? prefix + 'G20 ' : '') + (i < 21 ? prefix + 'G21 ' : '') + '列表样本 ' + String(73 - i).padStart(3, '0') + (i === 22 ? '长名称换行验证'.repeat(18) : '');
     const effectiveDate = i === 72 ? future : '2026-01-01';
-    const response = await page.request.post('/api/v1/business-units', { headers: headers(), data: { code, name, nameEn: 'PrivateEnglish' + i, effectiveDate, operationType: 'CREATE', operationReason: 'NEW_ORGANIZATION' } });
+    const response = await page.request.post('/api/v1/business-units', { headers: headers(), data: { code, name, effectiveDate, operationType: 'CREATE', operationReason: 'NEW_ORGANIZATION' } });
     expect(response.status(), JSON.stringify(await response.json())).toBe(201);
     const result = await response.json();
     items.push({ id: result.buId, code, name, effectiveDate });

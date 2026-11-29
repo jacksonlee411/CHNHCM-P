@@ -136,7 +136,7 @@ func metadata(cmd org.EnterpriseCommand) (Terminal, []string, error) {
 		return t, nil, fault("M02_FORBIDDEN_INPUT", "action", "此操作不可用")
 	}
 	for k, v := range patch {
-		if !slices.Contains([]string{"name", "nameEn"}, k) {
+		if k != "name" {
 			return t, nil, fault("M02_FORBIDDEN_INPUT", "changes."+k, "字段不允许修改")
 		}
 		if k == "name" && v == nil {

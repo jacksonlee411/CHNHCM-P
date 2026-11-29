@@ -15,11 +15,11 @@ func TestPositionedAdditionStrictGapSameDataAndOriginalRecovery(t *testing.T) {
 	f := fresh(t)
 	b := f.login("admin", f.password)
 	body := createBody("POSITIONED_GAP", "2026-01-01")
-	body["name"], body["nameEn"] = "甲", "Alpha"
+	body["name"] = "甲"
 	id := b.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)["buId"].(string)
 	path := "/api/v1/business-units/" + id
-	b.call("POST", path+"/records", addBody(detail(b, id), "2026-06-01", map[string]any{"name": "乙", "nameEn": "Beta"}), foundation.NewID(), 201)
-	b.call("POST", path+"/records", addBody(detail(b, id), "2026-10-01", map[string]any{"name": "丙", "nameEn": "Gamma"}), foundation.NewID(), 201)
+	b.call("POST", path+"/records", addBody(detail(b, id), "2026-06-01", map[string]any{"name": "乙"}), foundation.NewID(), 201)
+	b.call("POST", path+"/records", addBody(detail(b, id), "2026-10-01", map[string]any{"name": "丙"}), foundation.NewID(), 201)
 	d := detail(b, id)
 	anchor := recordOn(t, d, "2026-06-01")
 	selected := b.call("GET", path+"?selectedRecordId="+anchor["recordId"].(string), nil, "", 200)
@@ -45,7 +45,7 @@ func TestPositionedAdditionStrictGapSameDataAndOriginalRecovery(t *testing.T) {
 	if no["outcome"] != "no_change" || no["selectedRecordId"] != anchor["recordId"] || detail(b, id)["headSourceVersion"] != d["headSourceVersion"] {
 		t.Fatal("initial defaults made an empty record", no)
 	}
-	acceptedBody := addBody(d, "2026-06-02", map[string]any{"name": "乙2", "nameEn": nil})
+	acceptedBody := addBody(d, "2026-06-02", map[string]any{"name": "乙2"})
 	acceptedKey := foundation.NewID()
 	saved := b.call("POST", path+"/records", acceptedBody, acceptedKey, 201)
 	after := detail(b, id)
@@ -147,7 +147,6 @@ func TestPositionedAdditionPartialReadDefaultsAndFinalAuthorization(t *testing.T
 	a := f.login("admin", f.password)
 	r := f.login("reader", f.readPassword)
 	body := createBody("POSITION_READ", "2026-01-01")
-	body["nameEn"] = "Secret inherited English"
 	id := a.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)["buId"].(string)
 	path := "/api/v1/business-units/" + id
 	mutateLifeGrants(f, r.subject, `INSERT INTO access.subject_grant VALUES($1,$2,$3,'bu',$4,'bu.record.add',ARRAY[]::text[],ARRAY['name','effectiveDate','operationType','operationReason'])`, f.instance, foundation.NewID(), r.subject, id)
@@ -160,20 +159,21 @@ func TestPositionedAdditionPartialReadDefaultsAndFinalAuthorization(t *testing.T
 	in := addBody(d, "2026-02-01", map[string]any{"name": "中文变更"})
 	aBefore := detail(a, id)
 	b := r.call("POST", path+"/records", in, foundation.NewID(), 201)
-	if b["targetRecordId"] == nil || recordOn(t, detail(a, id), "2026-02-01")["nameEn"] != "Secret inherited English" {
-		t.Fatal("hidden field lost on inheritance")
+	if b["targetRecordId"] == nil || recordOn(t, detail(a, id), "2026-02-01")["nameEn"] != nil {
+		t.Fatal("creation exposed a retired field")
 	}
 	mutateLifeGrants(f, r.subject, `UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'effectiveDate') WHERE principal_id=$1 AND action IN ('bu.read','bu.history.read')`, r.subject)
 	if detail(r, id)["additionContext"] != nil {
 		t.Fatal("unread dates leaked position context")
 	}
 	d = detail(a, id)
-	in = addBody(d, "2026-03-01", map[string]any{"name": "无权修改", "nameEn": "disallowed"})
+	mutateLifeGrants(f, r.subject, "UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'name') WHERE principal_id=$1 AND action='bu.record.add'", r.subject)
+	in = addBody(d, "2026-03-01", map[string]any{"name": "无权修改"})
 	r.call("POST", path+"/records", in, foundation.NewID(), 403)
 	if detail(a, id)["headSourceVersion"] != d["headSourceVersion"] {
 		t.Fatal("denied fields changed source")
 	}
 	if !reflect.DeepEqual(aBefore["timeline"], a.call("GET", path+"?sourceVersion="+aBefore["headSourceVersion"].(string), nil, "", 200)["timeline"]) {
-		t.Fatal("old English snapshot changed")
+		t.Fatal("original snapshot changed")
 	}
 }

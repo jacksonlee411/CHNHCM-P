@@ -57,9 +57,9 @@ test('314 AC082 从职类菜单建立管理类和专业类，只读者直接提�
   const chunks: Buffer[] = [];
   for await (const chunk of file!) chunks.push(chunk);
   expect(Buffer.concat(chunks).toString('utf8').trim().split(/\r?\n/)).toEqual([
-    '编码,名称,英文名称,说明,状态,生效日期',
-    code.toUpperCase() + ',管理类,,,启用,1900-01-01',
-    code.toUpperCase() + '-P,专业类,,,启用,1900-01-01',
+    '编码,名称,说明,状态,生效日期',
+    code.toUpperCase() + ',管理类,,启用,1900-01-01',
+    code.toUpperCase() + '-P,专业类,,启用,1900-01-01',
   ]);
   const write = await request(page, 'POST', base308.jobfunction, {
     code: code + '-R', name: '只读者提交', operationType: 'CREATE', operationReason: 'NEW_JOB_FUNCTION',
@@ -161,8 +161,8 @@ for (const width of [1440, 899]) {
     const chunks = [];
     for await (const chunk of stream!) chunks.push(chunk);
     expect(Buffer.concat(chunks).toString('utf8').trim().split(/\r?\n/)).toEqual([
-      '编码,名称,英文名称,职务系列,主要职责,任职要求,状态,生效日期,职类',
-      [tag.toUpperCase()+'0','人力资源经理'+tag,'',hr.name,'','','启用','2026-01-01',management.name].join(','),
+      '编码,名称,职务系列,主要职责,任职要求,状态,生效日期,职类',
+      [tag.toUpperCase()+'0','人力资源经理'+tag,hr.name,'','','启用','2026-01-01',management.name].join(','),
     ]);
     await withPolicy(page, async (where, mutate) => {
       mutate(`DELETE FROM access.subject_grant WHERE ${where} AND action='jobfunction.read'`);

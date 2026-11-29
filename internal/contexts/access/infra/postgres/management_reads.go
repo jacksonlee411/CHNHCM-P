@@ -449,6 +449,16 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 	if e != nil {
 		return v, e
 	}
+	// This management catalog publishes department and staffing-quota field
+	// policies. Keep archived policy versions intact when projecting their fields.
+	for i := range v.Versions {
+		def := &v.Versions[i]
+		if def.Kind == "fields" {
+			retired := func(field string) bool { return field == "nameEn" || field == "englishName" }
+			def.Read = slices.DeleteFunc(slices.Clone(def.Read), retired)
+			def.Write = slices.DeleteFunc(slices.Clone(def.Write), retired)
+		}
+	}
 	return v, m.finish(g)
 }
 func areaFor(op string) string {

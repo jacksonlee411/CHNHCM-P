@@ -22,7 +22,7 @@ func localCandidate(ctx context.Context, cmd org.LegalEntityCommand, t d.Timelin
 	defer foundation.BeginStage(ctx, "legalentity.candidate")()
 	var work dated.WorkingCandidate[d.Data, d.Patch]
 	if cmd.Action == "CREATE" {
-		w, e := kernel.PrepareCreate(ctx, t.First, cmd.Create.EffectiveDate, enterpriseStart, cmd.Create.OperationReason, d.Data{Name: cmd.Create.Name, NameEn: cmd.Create.NameEn, CountryID: cmd.Create.CountryRegionID, SubjectType: cmd.Create.SubjectType, RegistrationType: cmd.Create.RegistrationType, RegistrationNumber: cmd.Create.RegistrationNumber, EstablishingOrganization: cmd.Create.EstablishingOrganization})
+		w, e := kernel.PrepareCreate(ctx, t.First, cmd.Create.EffectiveDate, enterpriseStart, cmd.Create.OperationReason, d.Data{Name: cmd.Create.Name, CountryID: cmd.Create.CountryRegionID, SubjectType: cmd.Create.SubjectType, RegistrationType: cmd.Create.RegistrationType, RegistrationNumber: cmd.Create.RegistrationNumber, EstablishingOrganization: cmd.Create.EstablishingOrganization})
 		return w, nil, e
 	}
 	item := d.Item{ID: "candidate", RecordID: cmd.RecordID}
@@ -180,8 +180,8 @@ func authorizeDataChanges(ctx context.Context, u Unit, before, after []d.Record,
 			if old.ID != r.ID {
 				continue
 			}
-			oldValues := []any{old.Data.Name, old.Data.NameEn, old.Data.CountryID, old.Data.SubjectType, old.Data.RegistrationType, old.Data.RegistrationNumber, old.Data.EstablishingOrganization}
-			newValues := []any{r.Data.Name, r.Data.NameEn, r.Data.CountryID, r.Data.SubjectType, r.Data.RegistrationType, r.Data.RegistrationNumber, r.Data.EstablishingOrganization}
+			oldValues := []any{old.Data.Name, old.Data.CountryID, old.Data.SubjectType, old.Data.RegistrationType, old.Data.RegistrationNumber, old.Data.EstablishingOrganization}
+			newValues := []any{r.Data.Name, r.Data.CountryID, r.Data.SubjectType, r.Data.RegistrationType, r.Data.RegistrationNumber, r.Data.EstablishingOrganization}
 			for i, f := range dataFields {
 				if !reflect.DeepEqual(oldValues[i], newValues[i]) {
 					implicit = append(implicit, f)

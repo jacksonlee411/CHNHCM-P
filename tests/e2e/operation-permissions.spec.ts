@@ -20,7 +20,7 @@ test('TL367/374/375/380/381 真实撤权、字段裁剪、旧链接和摘要分�
   await page.reload();await expect(page.locator('.operation-summary')).toContainText('合成操作员（admin）');
   await enter(page,'更正记录');await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('服务主体资料');await save(page);await expect(page.locator('.operation-summary')).toContainText('更名后的账号（admin）（服务主体）');
   const saved=await currentDetail(page);
-  rights.mutate(`UPDATE access.subject_grant SET read_fields=ARRAY['code','name','nameEn'] WHERE ${rights.where} AND action IN ('bu.read','bu.history.read')`);
+  rights.mutate(`UPDATE access.subject_grant SET read_fields=ARRAY['code','name'] WHERE ${rights.where} AND action IN ('bu.read','bu.history.read')`);
   await page.reload();await expect(page.locator('.operation-summary')).toBeVisible();await expect(page.getByText('所选记录尚未生效。',{exact:true})).toHaveCount(0);await expect(page.getByText('原适用期间',{exact:true})).toHaveCount(0);
   await page.getByRole('tab',{name:'变更日志',exact:true}).click();await expect(page.locator('.change-operation').first()).toBeVisible();await expect(page.locator('.change-log')).not.toContainText('9998-11-10');await expect(page.locator('.change-log')).not.toContainText('新设组织');
   await page.getByRole('button',{name:'列筛选…',exact:true}).click();await page.getByRole('dialog').getByRole('combobox',{name:'列',exact:true}).click();await expect(page.getByRole('option',{name:'生效记录',exact:true})).toHaveCount(0);await page.keyboard.press('Escape');await expect(page.getByRole('listbox')).toHaveCount(0);await page.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).click();

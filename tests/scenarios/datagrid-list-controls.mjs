@@ -42,7 +42,7 @@ try {
     if (url.pathname === '/api/v1/session') return json({ subjectId: 'synthetic-subject', login: 'UI合成角色', csrf: 'synthetic-only', instanceId: 'synthetic-instance' });
     if (url.pathname === '/api/v1/organization/context') {
       if (holdContext) { holdContext = false; await new Promise(resolve => { releaseContext = resolve; }); }
-      return json({ currentDate: '2026-11-03', timezone: 'Asia/Shanghai', enterprise: { id: 'synthetic-enterprise', code: 'UI', name: '合成企业', validFrom: '2020-01-01' }, capabilities: { create: canCreate, readFields: ['code','name','status','effectiveDate'], writeFields: ['code','name','nameEn','effectiveDate','operationReason'] } });
+      return json({ currentDate: '2026-11-03', timezone: 'Asia/Shanghai', enterprise: { id: 'synthetic-enterprise', code: 'UI', name: '合成企业', validFrom: '2020-01-01' }, capabilities: { create: canCreate, readFields: ['code','name','status','effectiveDate'], writeFields: ['code','name','effectiveDate','operationReason'] } });
     }
     if (url.pathname === '/api/v1/organization/operation-reasons') return reasonFailure ? route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: '合成原因目录失败' } }) : json([{ code: 'NEW_ORGANIZATION', name: '新设组织' }]);
     if (url.pathname === '/api/v1/business-units') {

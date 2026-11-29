@@ -252,8 +252,8 @@ for (const kind of kinds) {
     for (let n = 2; n <= 41; n++) expect(csv).toContain(`${tag}-${String(n).padStart(3, '0')}`);
     expect(csv.split('\n')[0].replace('\ufeff', '').trim()).toBe(
       kind !== 'job'
-        ? '编码,名称,英文名称,说明,状态,生效日期'
-        : '编码,名称,英文名称,职务系列,主要职责,任职要求,状态,生效日期,职类',
+        ? '编码,名称,说明,状态,生效日期'
+        : '编码,名称,职务系列,主要职责,任职要求,状态,生效日期,职类',
     );
     const csvRows = JSON.parse(
       execFileSync('python3', ['-c', 'import sys,csv,json; print(json.dumps(list(csv.reader(sys.stdin))))'], {
@@ -267,7 +267,6 @@ for (const kind of kinds) {
       expect(csvRows[i]).toEqual([
         object.code.toUpperCase(),
         object.name,
-        'English ' + object.code,
         ...(kind === 'job'
           ? [references[i].name, '职责第一行\n职责第二行', '任职要求']
           : ['说明第一行\n说明第二行']),
@@ -420,7 +419,7 @@ for (const kind of kinds) {
         {
           expectedSourceVersion: d.headSourceVersion,
           expectedRecordRevision: d.selectedRecord.revision,
-          changes: { name: `原件${i}`, nameEn: `Revision ${i}` },
+          changes: { name: `原件${i}` },
         },
         randomUUID(),
       );
@@ -432,7 +431,7 @@ for (const kind of kinds) {
     await expect(page.locator('.change-operation').first()).toContainText('原件22');
     await expect(page.locator('.change-operation').first()).toContainText('原件23');
     await expect(
-      page.locator('.change-operation').first().getByText('英文名称', { exact: true }),
+      page.locator('.change-operation').first().getByText('名称', { exact: true }),
     ).toBeVisible();
     const upper = new URL(page.url()).searchParams.get('logThrough');
     expect(upper).toBeTruthy();

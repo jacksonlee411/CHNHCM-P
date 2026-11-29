@@ -54,9 +54,9 @@ func TestLifecycleMultiRoundAndExplicitFields(t *testing.T) {
 	current[0].End = ""
 	for _, it := range []Item{
 		lifeItem("s1", "2026-04-01", "DEACTIVATE", "ORG_RESTRUCTURING", nil),
-		lifeItem("r1", "2026-05-01", "REACTIVATE", "BUSINESS_RESUMPTION", map[string]*string{"name": textValue("乙"), "nameEn": textValue("Beta")}),
+		lifeItem("r1", "2026-05-01", "REACTIVATE", "BUSINESS_RESUMPTION", map[string]*string{"name": textValue("乙")}),
 		lifeItem("s2", "2026-08-01", "DEACTIVATE", "BUSINESS_CLOSURE", nil),
-		lifeItem("r2", "2026-09-01", "REACTIVATE", "BUSINESS_RESUMPTION", map[string]*string{"name": textValue("丙"), "nameEn": nil}),
+		lifeItem("r2", "2026-09-01", "REACTIVATE", "BUSINESS_RESUMPTION", map[string]*string{"name": textValue("丙")}),
 		lifeItem("c", "2026-11-01", "CHANGE", "NAME_ADJUSTMENT", map[string]*string{"name": textValue("丁")}),
 	} {
 		c, e := Calculate(context.Background(), current, "first", "2020-01-01", []Item{it})
@@ -65,7 +65,7 @@ func TestLifecycleMultiRoundAndExplicitFields(t *testing.T) {
 		}
 		current = c.Records
 	}
-	want := []struct{ date, end, state, name, en string }{{"2026-01-01", "2026-04-01", "active", "甲", "Alpha"}, {"2026-04-01", "2026-05-01", "inactive", "甲", "Alpha"}, {"2026-05-01", "2026-08-01", "active", "乙", "Beta"}, {"2026-08-01", "2026-09-01", "inactive", "乙", "Beta"}, {"2026-09-01", "2026-11-01", "active", "丙", ""}, {"2026-11-01", "", "active", "丁", ""}}
+	want := []struct{ date, end, state, name, en string }{{"2026-01-01", "2026-04-01", "active", "甲", "Alpha"}, {"2026-04-01", "2026-05-01", "inactive", "甲", "Alpha"}, {"2026-05-01", "2026-08-01", "active", "乙", "Alpha"}, {"2026-08-01", "2026-09-01", "inactive", "乙", "Alpha"}, {"2026-09-01", "2026-11-01", "active", "丙", "Alpha"}, {"2026-11-01", "", "active", "丁", "Alpha"}}
 	for i, w := range want {
 		r := current[i]
 		en := ""

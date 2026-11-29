@@ -6,8 +6,8 @@ import (
 )
 
 func initializeLocationGrants(batch *pgx.Batch, instance, enterprise, subject string, readOnly bool) {
-	fields := []string{"code", "name", "nameEn", "countryRegionId", "geoAreaId", "geoAreaPath", "addressLine", "postalCode", "status", "effectiveDate", "operationType", "operationReason"}
-	writable := []string{"name", "nameEn", "countryRegionId", "geoAreaId", "addressLine", "postalCode", "effectiveDate", "operationType", "operationReason"}
+	fields := []string{"code", "name", "countryRegionId", "geoAreaId", "geoAreaPath", "addressLine", "postalCode", "status", "effectiveDate", "operationType", "operationReason"}
+	writable := []string{"name", "countryRegionId", "geoAreaId", "addressLine", "postalCode", "effectiveDate", "operationType", "operationReason"}
 	actions := []string{"location.read", "location.history.read", "location.export"}
 	if !readOnly {
 		actions = append(actions, "location.create", "location.record.add", "location.record.correct", "location.record.delete", "location.record.redate", "location.deactivate", "location.reactivate", "location.lifecycle.pair")

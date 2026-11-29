@@ -61,7 +61,7 @@ func TestTimelineRuleMatrix(t *testing.T) {
 		{"before-first", "2025-12-31", "CHANGE", "NAME_ADJUSTMENT", "name", textValue("新"), "M02_FIRST_RECORD_PROTECTED", false},
 		{"outside-enterprise", "2024-12-31", "CHANGE", "NAME_ADJUSTMENT", "name", textValue("新"), "M02_INVALID_INPUT", false},
 		{"nochange", "2026-03-01", "CHANGE", "NAME_ADJUSTMENT", "name", textValue("甲"), "", true},
-		{"clear-english", "2026-03-01", "CHANGE", "NAME_ADJUSTMENT", "nameEn", nil, "", false},
+		{"retired-field", "2026-03-01", "CHANGE", "NAME_ADJUSTMENT", "nameEn", nil, "M02_FORBIDDEN_INPUT", false},
 		{"null-name", "2026-03-01", "CHANGE", "NAME_ADJUSTMENT", "name", nil, "M02_INVALID_INPUT", false},
 		{"forbidden", "2026-03-01", "CHANGE", "NAME_ADJUSTMENT", "state", textValue("active"), "M02_FORBIDDEN_INPUT", false},
 		{"bad-reason", "2026-03-01", "CHANGE", "NEW_ORGANIZATION", "name", textValue("x"), "M02_INVALID_INPUT", false},
@@ -80,9 +80,6 @@ func TestTimelineRuleMatrix(t *testing.T) {
 			}
 			if e != nil || c.NoChange != v.nochange {
 				t.Fatalf("%v nochange=%v", e, c.NoChange)
-			}
-			if v.field == "nameEn" && c.Records[1].Data.NameEn != nil {
-				t.Fatal("explicit null not cleared")
 			}
 		})
 	}
@@ -164,7 +161,7 @@ func TestTimelineLongCancellationBudget(t *testing.T) {
 func TestTimelineThreeBusinessDaysIndependentExpected(t *testing.T) {
 	for _, tc := range []struct{ suffix, day, initialStatus, addedName string }{{"P", "2026-03-02", "active", "新"}, {"T", "2026-03-01", "active", "新"}, {"F", "2026-02-28", "not_effective", "甲"}} {
 		t.Run(tc.suffix, func(t *testing.T) {
-			_, first, e := CreateTimeline(context.Background(), Create{Code: "DAY", Name: "甲", NameEn: textValue("Alpha"), EffectiveDate: "2026-03-01", OperationType: "CREATE", OperationReason: "NEW_ORGANIZATION"}, "2025-01-01")
+			_, first, e := CreateTimeline(context.Background(), Create{Code: "DAY", Name: "甲", EffectiveDate: "2026-03-01", OperationType: "CREATE", OperationReason: "NEW_ORGANIZATION"}, "2025-01-01")
 			if e != nil {
 				t.Fatal(e)
 			}

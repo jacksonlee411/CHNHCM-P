@@ -19,7 +19,7 @@ func command(c s.Command) d.Command {
 	changes := maps.Clone(in.Changes)
 	if in.Action == "CREATE" {
 		changes = map[string]*string{}
-		for k, v := range map[string]*string{"name": in.Name, "nameEn": in.NameEn, "description": in.Description, "jobFamilyId": in.JobFamilyID, "responsibilities": in.Responsibilities, "requirements": in.Requirements, "departmentId": in.DepartmentID, "jobId": in.JobID, "locationId": in.LocationID, "gradeId": in.GradeID} {
+		for k, v := range map[string]*string{"name": in.Name, "description": in.Description, "jobFamilyId": in.JobFamilyID, "responsibilities": in.Responsibilities, "requirements": in.Requirements, "departmentId": in.DepartmentID, "jobId": in.JobID, "locationId": in.LocationID, "gradeId": in.GradeID} {
 			if v != nil {
 				changes[k] = v
 			}
