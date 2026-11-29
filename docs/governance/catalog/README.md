@@ -16,7 +16,6 @@
 
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
-| [027 X03 本地账号与首批业务授权实施计划](../../plans/027-x03-local-access-rollout.md) | in_review | in_progress | 原位 |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
@@ -33,7 +32,7 @@
 
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 | 已单独采用的现行条款 |
 | --- | --- | --- | --- | --- |
-| [027 X03 本地账号与首批业务授权实施计划](../../plans/027-x03-local-access-rollout.md) | in_review | in_progress | 原位 | [§3 主体与角色版本在业务事务内的加锁顺序 → 013 §6.1.2](../../specs/m02/013-m02-technical-design.md#612-守卫粒度与事务顺序) |
+| [027 X03 本地账号与首批业务授权实施计划](../../archive/plans/027-x03-local-access-rollout.md) | in_review | completed | 物理归档 | [§3 主体与角色版本在业务事务内的加锁顺序 → 013 §6.1.2](../../specs/m02/013-m02-technical-design.md#612-守卫粒度与事务顺序) |
 | [028 X03 客户管理员首批账号与授权合同](../../specs/x03/028-local-account-and-authorization.md) | in_review | — | 原位 | — |
 | [132 交互查询与必要校验边界纠正决定](../../adr/132-query-and-validation-boundary.md) | in_review | — | 原位 | [§7.2 部门选择与固定身份草稿 → 120 §4.6](../../specs/m02/120-dated-maintenance-technical-contract.md#46-r133-m1部门选择游标与锚点协议) · [§7.3 单请求游标与读取一致性 → 120 §11](../../specs/m02/120-dated-maintenance-technical-contract.md#11-r133主线读取协议的实施输入) · [§10 BU 完整预览的削减期间检查 → 120 §12](../../specs/m02/120-dated-maintenance-technical-contract.md#12-r129共用边界与日志按页装配) · [§15 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) · [§16 部门大范围写入的阶段目标 → 120](../../specs/m02/120-dated-maintenance-technical-contract.md#department-broad-write-stage-target) |
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
@@ -48,6 +47,8 @@
 | [008 下一步：M02 四份详细文档](../../archive/plans/008-next-steps.md) | active | completed | 物理归档 |
 | [010 本版实施范围与计划](../../archive/plans/010-m02-scope-and-plan.md) | active | completed | 物理归档 |
 | [019 CubeBox共享体验迁移与页面对比计划](../../archive/plans/019-cubebox-experience-migration.md) | active | completed | 物理归档 |
+| [027 X03 本地账号与首批业务授权实施计划](../../archive/plans/027-x03-local-access-rollout.md) | in_review | completed | 物理归档 |
+| [029 X03 授权页面优化方案](../../archive/plans/029-grant-management-experience.md) | active | completed | 物理归档 |
 | [100 页面体验优化实施计划](../../archive/plans/100-ui-experience-improvement.md) | active | completed | 物理归档 |
 | [102 M02维护日志与专用表单体验修订](../../archive/plans/102-bu-maintenance-usability.md) | active | completed | 物理归档 |
 | [104 统一更正记录入口实施](../../archive/plans/104-unified-record-correction.md) | active | completed | 物理归档 |
@@ -70,12 +71,14 @@
 | [139 岗位列表、岗位关系与结构视图实施方案](../../archive/plans/139-position-workspace.md) | active | completed | 物理归档 |
 | [140 模块边界、日期显示与实施登记收敛路线图](../../archive/plans/140-module-cohesion-roadmap.md) | active | completed | 物理归档 |
 | [141 本地预检结果与生成物核对优化计划](../../archive/plans/141-local-preflight.md) | active | completed | 物理归档 |
+| [142 桌面短屏与原生 400% 开发内容清理计划](../../archive/plans/142-retired-desktop-conditions.md) | active | completed | 物理归档 |
 | [200 国家地区行政区划与地点实施路线图](../../archive/plans/200-geography-and-location-roadmap.md) | active | completed | 物理归档 |
 | [203 G3必要行政区划接入实施方案](../../archive/plans/203-g3-geo-area-admission.md) | active | completed | 物理归档 |
 | [204 G4地点纵向交付实施方案](../../archive/plans/204-g4-location-implementation.md) | active | completed | 物理归档 |
 | [205 G5地理联合验收与固定运行交付](../../archive/plans/205-g5-geography-acceptance-and-runtime.md) | active | completed | 物理归档 |
 | [206 法律实体分阶段实施计划](../../archive/plans/206-legal-entity-implementation.md) | active | completed | 物理归档 |
 | [210 薪酬体系配置实施路线图](../../archive/plans/210-compensation-configuration-roadmap.md) | active | completed | 物理归档 |
+| [214 员工首次定薪与按日调薪实施计划](../../archive/plans/214-assignment-base-pay-rollout.md) | active | completed | 物理归档 |
 | [300 部门列表左侧部门树实施计划](../../archive/plans/300-department-tree-implementation.md) | active | completed | 物理归档 |
 | [301 用户提示与异常恢复整改方案](../../archive/plans/301-user-feedback-and-recovery.md) | superseded | completed | 物理归档 |
 | [302 详情对象导航位置与响应整改](../../archive/plans/302-detail-navigation.md) | active | completed | 物理归档 |
@@ -121,7 +124,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（82）](#evidence-acceptance) · [问题复验（49）](#evidence-retest) · [方案评审（108）](#evidence-review) · [实施评审与问题排查（4）](#evidence-assessment) · [技术验证（47）](#evidence-technical) · [环境与交付交接（22）](#evidence-handoff) · [治理检查（20）](#evidence-governance)
+[业务验收（86）](#evidence-acceptance) · [问题复验（58）](#evidence-retest) · [方案评审（109）](#evidence-review) · [实施评审与问题排查（4）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（20）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -131,8 +134,12 @@
 | --- | --- | --- | --- | --- |
 | 317、316、505 | [CHNHCM-317 个人资料地址类型验证](../../verification/317-person-address-types.md) | 2026-11-28 定稿 | 个人资料地址类型维护、员工选用和历史回显通过。20 并发下整页保留及改选的 P95 分别为 1241.89 和 995.46 毫秒，均在临时 1500 毫秒内。 [后续记录](../../verification/317-main-address-types.md) | 本仓报告 |
 | 317、316、505 | [CHNHCM-317 地址类型单个启用区间实施与验证](../../verification/317-address-type-periods.md) | 2026-11-28 定稿 | 按日启停、误停更正、旧回执和原住址通过。整合薪酬主线后六种实库路径通过，45317 八组原事实相同。20 会话四条链路 P95 最高 1009.80 ms。 | 本仓报告 |
+| 028、013 | [CHNHCM-028 内置 admin 安全管理权限验证](../../verification/028-builtin-security-admin.md) | 2026-11-28 定稿 | 内置 admin 的六项管理权限和四笔回执通过，4627 同卷重启对账通过。 | 本仓报告，部分原件需权限 |
+| 027、028、013、118、313 | [CHNHCM-027 T05 开放前验收](../../verification/027-t05-opening-acceptance.md) | 2026-11-28 定稿 | 三组菜单场景和旧账号撤权后的同卷重启通过，11 张表的 906 行数据摘要一致。 | 本仓报告，部分原件需权限 |
 | 210、211、212、213 | [CHNHCM-210 I2 薪酬计划与组成实施验证](../../verification/210-compensation-i2.md) | 2026-11-27 定稿 | 三份计划在 4521 录入，实库和浏览器验证共享标准、计划内津贴、目标比例和原采用。容量与八组联合场景见 I3。 [后续记录](../../verification/210-compensation-i3.md) | 本仓报告 |
 | 210、211、212、213 | [CHNHCM-210 I1 职级薪酬标准实施验证](../../verification/210-compensation-i1.md) | 2026-11-27 定稿 | 定额、连续薪带、按日调整和原件现权读取经实库与浏览器验证，4521 可查 P5 月标和年标；跨计划引用留到 I2。 [后续记录](../../verification/210-compensation-i2.md) | 本仓报告 |
+| 027、028、013 | [CHNHCM-027 T04 客户管理入口与受控恢复](../../verification/027-t04-access-management.md) | 2026-11-27 定稿 | 432 个 DB/API 根和 16 条浏览器用例分批通过。22 个 DB/API 根条件跳过，初次超时已留证。 | 本仓报告，部分原件需权限 |
+| 027、028、119、313 | [CHNHCM-027 T03 部门与指定岗位的业务授权验收](../../verification/027-t03-department-and-position-access.md) | 2026-11-27 定稿 | 跨 BU、单岗历史及授权隔离通过。单岗首轮读权与观察时序失败，后续用原组和两类授权变更复验。 | 本仓报告，部分原件需权限 |
 | 027、028、137 | [CHNHCM-027 公共 00057 升至逐份授予 00058](../../verification/027-public-00058-grant-upgrade.md) | 2026-11-26 定稿 | 00057 升至 00058 的 273 份授权逐值相符。录用提交前到期修复后返回 403，25 个实库根和 7 个浏览器专项通过，远程未跑。 | 本仓报告 |
 | 106、313、400、401、403、500、506、507 | [CHNHCM-500 职务信息实施步骤与依赖复核](../../verification/500-job-information-delivery-review.md) | 2026-11-25 定稿 | 职务信息分阶段验了办理、旧单查回、4386 原库和各候选及主线门禁，范围限 500 第 6.3 节。 | 本仓报告及公开 CI |
 | 003、012、502、504、505 | [CHNHCM-504 M01 教育经历与专业凭证实施验收](../../verification/504-personal-profile-third-batch.md) | 2026-11-24 定稿 | 教育和凭证首败修复后原仓 34 项浏览器通过，公共基线另过 17 个实库根及 12 项 Chromium，九栏容量另验。 | 本仓报告，部分原件需权限 |
@@ -218,8 +225,17 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 027、028、029、012、137 | [CHNHCM-027 开户回执、账号返回和业务单元更正的 PR 复验](../../verification/027-pr-account-return-and-lifecycle.md) | 2026-11-29 定稿 | 开户回执绑定原身份，账号返回原查询，更正前核对所选记录。三个正式用例共六次通过。 | 本仓报告，部分原件需权限 |
+| 027、028、029、142、214、215 | [CHNHCM-027 安全管理与任期基本月薪合流复验](../../verification/027-main-00063-00064.md) | 2026-11-29 定稿 | 00063 与 00064 在两种 4627 旧版合流，原 18 份安全管理回执保留。 | 本仓报告，部分原件需权限 |
 | 317、316、505 | [CHNHCM-317 个人资料地址类型主线容量复验](../../verification/317-main-address-types.md) | 2026-11-28 定稿 | 合并候选整页办理超限。批量读取后两轮通过，最终 20 并发保留、改选 P95 为 1383.20、1321.42 毫秒，3200 次 HTTP 零失败。 | 本仓报告及公开 CI |
 | 210、211、212、012、003 | [CHNHCM-210 薪酬列表、按日来源及当日样本复验](../../verification/210-compensation-list-retest.md) | 2026-11-28 定稿 | 两个薪酬菜单的 15 项浏览器场景通过，短屏列恢复和来源按日返回均已复验。4521 七个对象的原件、回执和按日资料一致，人工签收另记。 [后续记录](../../verification/210-compensation-default-port.md) | 本仓报告 |
+| 142、012、023、121、210、212、405 | [CHNHCM-142 桌面旧视口清理实施与复验](../../verification/142-retired-desktop-conditions.md) | 2026-11-28 定稿 | 移除薪酬原型及两份脚本的旧视口入口。标准桌面、原生 200%、九组参数反例及正式菜单四项复验通过，历史原件可追溯。 [后续记录](../../verification/142-main-sync.md) | 本仓报告 |
+| 142、012、317、137 | [CHNHCM-142 主线同步及日期键盘复验](../../verification/142-main-sync.md) | 2026-11-28 定稿 | 修复共享日期条的延迟焦点回移。八项正式菜单同组复验通过，4490 读者核对地点键盘换日与历史返回。 | 本仓报告，部分原件需权限 |
+| 029、028、012 | [CHNHCM-029 安全管理列表、详情与变更日志复核](../../verification/029-security-layout-recheck.md) | 2026-11-28 定稿 | 修复后可从已建立版本的日志核对准确新值。三类目录、历史、焦点和 4627 原样例通过。 | 本仓报告，部分原件需权限 |
+| 029、028、012 | [CHNHCM-029 授权页面评审与实施复验](../../verification/029-grant-management-experience.md) | 2026-11-28 定稿 | 验证逐份撤销、角色换版、引用限制和查询返回。4627 三个账号的授权及管理记录摘要一致。 | 本仓报告，部分原件需权限 |
+| 027、137、206 | [CHNHCM-027 法律实体变更日志筛选的 PR 复验](../../verification/027-pr-legal-entity-filter.md) | 2026-11-28 定稿 | 原鼠标流程与修订后的键盘流程分别完成三遍真实办理。 | 本仓报告，部分原件需权限 |
+| 027、028、029、137 | [CHNHCM-027 策略版本状态的 PR 复验](../../verification/027-policy-version-pr-retest.md) | 2026-11-28 定稿 | 目标详情按策略名称、版本和状态逐项匹配，隔离库同一用例重复两遍通过。 | 本仓报告，部分原件需权限 |
+| 027、028、029、142、137 | [CHNHCM-027 安全管理旧库与主线迁移合流复验](../../verification/027-main-00064-convergence.md) | 2026-11-28 定稿 | 完整旧库可前向升级并重试。原回执和逐份授权保留。4627 原卷更新后的管理与只读入口符合当前权限。 | 本仓报告，部分原件需权限 |
 | 405、502、507、012、119 | [CHNHCM-405 人员名录整改问题记录、评审及复验](../../verification/405-personnel-directory.md) | 2026-11-27 定稿 | 人员名录七项问题复验通过。4496 原库保留原人员、办理和回执，并补验五级部门、在任及未来样本。实测业务日为 2026-11-27。 [后续记录](../../verification/405-list-standards-review.md) | 本仓报告，部分原件需权限 |
 | 404、507、012、137 | [CHNHCM-404 PR #30 浏览器首败复验与 4496 更新](../../verification/404-pr30-browser-recheck.md) | 2026-11-27 定稿 | PR #30 远程首轮 4 项失败。修复后本地 5 项前置、8 项 Chromium 业务用例通过，4496 已更新。远程终验另查 PR。 | 本仓报告及公开 CI |
 | 140、004、013、026、120、201、207、014 | [CHNHCM-140 地点与法律实体删除回执验证及计划交接](../../verification/140-history-receipt-closeout.md) | 2026-11-27 定稿 | 地点和法律实体的删除回执首轮均指错记录，修复后两对象、原号查回、升级前原件和 4490 菜单复验通过。原有回执按原样保留。 | 本仓报告，部分原件需权限 |
@@ -227,7 +243,7 @@
 | 004、002、025、313、505 | [CHNHCM-004 架构、技术栈与数据归属整改复验](../../verification/004-architecture-review-remediation.md) | 2026-11-27 定稿 | 越界 SQL 反例、录用与核编接口、七张架构图已复验。远期招聘需求和交接能力未在本批验收。 | 本仓报告 |
 | 012、123、500、502、507、510 | [CHNHCM-510 人员页面整改实施与实页复验](../../verification/510-personnel-page-remediation-implementation.md) | 2026-11-26 定稿 | 500 的 20 项页面问题逐项复验，4386 原 131 表对账相符。本地全量曾中断，按影响补验，后续固定版本已核对全量 CI 的产品输入。 [后续记录](../../verification/012-desktop-page-acceptance.md) | 本仓报告，部分原件需权限 |
 | 404、400、401、402、403、500、137 | [CHNHCM-404 主线同步后直接入职复评](../../verification/404-main-sync-reassessment.md) | 2026-11-26 定稿 | 主线合入后 8 个实库根及 3 个首单页面场景复验，覆盖暂停竞争和旧岗升级，4496 原卷更新留给后续签收。 [后续记录](../../verification/404-4496-acceptance.md) | 本仓报告及公开 CI |
-| 012、023、121、124、308、310、312、315、402、500、501、502、505、507 | [CHNHCM-012 桌面页面验收范围调整](../../verification/012-desktop-page-acceptance.md) | 2026-11-26 定稿 | 桌面和缩放调整后按用例名去重有 47 项实测通过。678 项为收集清单，全套浏览器及远程 CI 未运行。 | 本仓报告及公开 CI |
+| 012、023、121、124、308、310、312、315、402、500、501、502、505、507 | [CHNHCM-012 桌面页面验收范围调整](../../verification/012-desktop-page-acceptance.md) | 2026-11-26 定稿 | 桌面和缩放调整后按用例名去重有 47 项实测通过。678 项为收集清单，全套浏览器及远程 CI 未运行。 [后续记录](../../verification/012-standard-desktop-validation.md) | 本仓报告及公开 CI |
 | 012、403、500、506、507、508、509 | [CHNHCM-509 在职变动、结束与再聘产品修复验证](../../verification/509-t04-remediation-implementation.md) | 2026-11-25 定稿 | 27 项在职、结束与再聘整改完成验证，49 项实库回归及 4386 原库对账通过，原生 400% 未测。 | 本仓报告，部分原件需权限 |
 | 403、500、506、507、508 | [CHNHCM-508 人员职务信息修复实施验证](../../verification/508-job-information-implementation.md) | 2026-11-25 定稿 | 六项职务信息反例完成修复，末轮 136 项菜单通过，固定 f 的 29 张表对账一致。首轮失败保留，原生 400% 未测。 | 本仓报告，部分原件需权限 |
 | 140、004、013、201、207 | [CHNHCM-140 阶段评审修复与复验](../../verification/140-module-cohesion-review-fixes.md) | 2026-11-22 定稿 | SQL 归属漏报、误报及成对删除缺名称已复现修复，实库及窄屏名称专项通过，未验全量和容量。 [后续记录](../../verification/140-history-receipt-closeout.md) | 本仓报告，部分原件需权限 |
@@ -275,6 +291,7 @@
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
 | 213、009、015、401、501、502、313 | [CHNHCM-213 业务规则、术语与办理入口复审](../../verification/213-business-rules-and-terminology-review.md) | 2026-11-29 定稿 | 文档复审通过。对象合同及正常菜单可定位，4 项数据库与 HTTP 回归、9 项浏览器业务用例通过，覆盖未来生效、撤销、后继和原件查回。 | 本仓报告 |
+| 214、215、216、211、213、506 | [CHNHCM-214 员工首次定薪与按日调薪方案评审](../../verification/214-assignment-base-pay-design-review.md) | 2026-11-28 定稿 | 二期方案评审通过。补齐更早决定及同日冲突处置，收敛候选重核范围。按 4380 留数复算薪带与七个日期预期，产品实施待启动。 | 本仓报告 |
 | 316 | [CHNHCM-316 业务对象与配置数据建模规范评审记录](../../verification/316-object-and-configuration-review.md) | 2026-11-27 定稿 | 三轮评审通过，完成对象与配置选型、按日选用、并发维护及原采用的场景走查。 | 本仓报告 |
 | 213、210、211、212、003、012 | [CHNHCM-213 管理员维护生效与薪酬首期范围核对](../../verification/213-administrator-maintenance-and-compensation.md) | 2026-11-27 定稿 | 阶段规范明确单人维护、按日生效；原型核实计划内津贴、定额及连续薪带。持久化和真实授权由产品阶段验证。 [后续记录](../../verification/210-compensation-i3.md) | 本仓报告 |
 | 210、211、212 | [CHNHCM-210 薪酬体系业务方案与页面原型走查](../../verification/210-compensation-design-walkthrough.md) | 2026-11-27 定稿 | 两套合成制度完成桌面和键盘原型走查，记录金额、来源及日期切换；当时尚待业务决定和产品实测。 [后续记录](../../verification/210-compensation-design-review.md) | 本仓报告 |
@@ -400,6 +417,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 012、023、124、137 | [CHNHCM-012 标准桌面与关键流程放大验收](../../verification/012-standard-desktop-validation.md) | 2026-11-28 定稿 | 已取消短屏和 400% 专项。标准桌面与关键流程原生 200% 分批实测，18 项去重通过，4490 只读历史往返通过。 [后续记录](../../verification/142-retired-desktop-conditions.md) | 本仓报告，部分原件需权限 |
 | 141、137、136 | [CHNHCM-141 本地预检设施验证](../../verification/141-local-preflight.md) | 2026-11-23 定稿 | 本地预检能区分候选、首败与复验，空分片和目标遮蔽反例保留。远程门禁及托管成本未验。 | 本仓报告，部分原件需权限 |
 | 136、137 | [CHNHCM-136 正常交付的 Actions 成本观察](../../verification/136-actions-observation.md) | 2026-11-23 定稿 | 10 次交付、34 次运行共估算 5693 runner 分钟。可比业务样本不足以确认整体节省 25% 至 33%，无实付账单。 | 本仓报告，部分原件需权限 |
 | 136、137 | [CHNHCM-136 一次性 runner 与 GitHub 托管分钟试点](../../verification/136-hosted-minutes-pilot.md) | 2026-11-22 草稿 | 试点分区和逐片复用以历史运行回放核对，保留当轮未选中的一次偶发失败。80% 目标仍待自然交付测量。 [后续记录](../../verification/136-206-plan-archive.md) | 本仓报告，部分原件需权限 |
@@ -454,7 +472,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
-| 210、211、212、213、017 | [CHNHCM-210 默认端口薪酬配置实页维护与留数验收](../../verification/210-compensation-default-port.md) | 2026-11-28 定稿 | 管理员从网页完成 12 次保存。重启整套服务后，三份计划的 12 个按日页面结果、八份薪酬原修订和八份原回执均与重启前一致。4380 保留运行供试用。 | 本仓报告 |
+| 214、215、216、507 | [CHNHCM-214 员工薪酬页签与基本月薪实施验证](../../verification/214-assignment-base-pay-implementation.md) | 2026-11-28 定稿 | 员工详情同级薪酬页签按实际任期办理。实库、三个视口、两角色正常菜单及 4380 重启比对通过。 | 本仓报告 |
+| 210、211、212、213、017 | [CHNHCM-210 默认端口薪酬配置实页维护与留数验收](../../verification/210-compensation-default-port.md) | 2026-11-28 定稿 | 管理员从网页完成 12 次保存。重启整套服务后，三份计划的 12 个按日页面结果、八份薪酬原修订和八份原回执均与重启前一致。4380 保留运行供试用。 [后续记录](../../verification/142-retired-desktop-conditions.md) | 本仓报告 |
 | 210、211、212、213 | [CHNHCM-210 I3 薪酬体系联合验收与交接](../../verification/210-compensation-i3.md) | 2026-11-27 定稿 | 八组业务场景联验，768 次容量请求零错误，重启后 408 份原修订及回执一致。4521 已交接，业务签收及客户容量另记。 [后续记录](../../verification/210-compensation-list-retest.md) | 本仓报告 |
 | 400、401、402、403、404、137 | [CHNHCM-404　4496 原库升级与首单签收](../../verification/404-4496-acceptance.md) | 2026-11-26 定稿 | 4496 原库 162 表还原并升级至 00057，固定构建上完成限定日期的合成首单。占编竞争使用独立实库证据。 [后续记录](../../verification/404-pr30-browser-recheck.md) | 本仓报告，部分原件需权限 |
 | 005、014、307、308 | [CHNHCM-005 三份M03历史stash处置](../../verification/005-stash-disposition.md) | 2026-11-17 定稿 | 三份历史 stash 的 24 个差异路径逐项核对并保留仓外恢复副本，本轮未重验产品或数据库。 | 本仓报告，部分原件需权限 |
@@ -483,7 +502,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
-| 405、012、119、003、502、124 | [CHNHCM-405 从人员名录提炼列表标准的评审与复验](../../verification/405-list-standards-review.md) | 2026-11-27 定稿 | 从人员名录提炼列表、部门树和验收样本标准。勾选时序及跨页返回两轮首败均保留。第 21 人及第 21 份任职返回经隔离实库复验，4496 已更新。 | 本仓报告，部分原件需权限 |
+| 405、012、119、003、502、124 | [CHNHCM-405 从人员名录提炼列表标准的评审与复验](../../verification/405-list-standards-review.md) | 2026-11-27 定稿 | 从人员名录提炼列表、部门树和验收样本标准。勾选时序及跨页返回两轮首败均保留。第 21 人及第 21 份任职返回经隔离实库复验，4496 已更新。 [后续记录](../../verification/142-retired-desktop-conditions.md) | 本仓报告，部分原件需权限 |
 | 400、404、401、402、403、313、014 | [CHNHCM-400、CHNHCM-404 首次入职计划归档与主线复验](../../verification/400-404-plan-archive.md) | 2026-11-27 定稿 | 400、404 归档后条款与责任可追溯，主线 5 项实库测试通过。4496 持久卷与页面沿用原签收基线。 | 本仓报告 |
 | 014 | [CHNHCM-014 验收记录目录与历史接续复验](../../verification/014-verification-catalog.md) | 2026-11-27 定稿 | 312 份原记录已补齐用途、结论及证据位置，原报告和原有字段保留。默认检索仍仅命中现行规范，本轮只验文档。 | 本仓报告 |
 | 014、308、310、312、313、012、026、121、123 | [CHNHCM-014 M03 模块合同与共享条款导航复核](../../verification/014-m03-shared-clause-navigation.md) | 2026-11-27 定稿 | 5 类办理对象可从 M03 入口查到 4 份对象合同及共享条款。41 处链接均可定位，默认检索仍为 55 份现行规范。本次只验文档。 | 本仓报告 |

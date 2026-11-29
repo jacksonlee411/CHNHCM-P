@@ -869,6 +869,17 @@
           "implemented": false,
           "verified": false,
           "evidence": "docs/verification/210-compensation-design-walkthrough.md"
+        },
+        {
+          "document": "CHNHCM-214",
+          "scope": "沿用从正常菜单找到原件再返回的验证方法，新增跨日边界、原笔更正及原回执的独立验收条件。",
+          "target_contracts": [
+            "CHNHCM-215",
+            "CHNHCM-216"
+          ],
+          "implemented": false,
+          "verified": false,
+          "evidence": "docs/verification/214-assignment-base-pay-design-review.md"
         }
       ]
     },
@@ -2493,6 +2504,17 @@
           "implemented": false,
           "verified": false,
           "evidence": "docs/verification/210-compensation-design-walkthrough.md"
+        },
+        {
+          "document": "CHNHCM-215",
+          "scope": "将原笔前后值和准确来源用于同一任期的工资更正、插入与撤去，分别查询约定金额和制度依据。",
+          "target_contracts": [
+            "CHNHCM-215",
+            "CHNHCM-216"
+          ],
+          "implemented": true,
+          "verified": true,
+          "evidence": "docs/verification/214-assignment-base-pay-implementation.md"
         }
       ]
     },
@@ -4546,6 +4568,19 @@
           "complete_asset_verified": false,
           "evidence": "docs/verification/123-current-maintenance.md",
           "verification_limit": "仅123报告所列当前BU样本及分层复验；不把旧日期交互、未运行部门路径或整个来源资产计为通过。"
+        },
+        {
+          "document": "CHNHCM-029",
+          "scope": "授权目录、逐份办理及按原查询返回；Go 按当前权限裁剪。",
+          "target_files": [
+            "apps/web/src/features/access/SecurityManagement.tsx",
+            "apps/web/src/features/access/GrantWorkspace.tsx",
+            "tests/e2e/access-management.spec.ts"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/029-grant-management-experience.md"
         }
       ]
     },
@@ -5235,6 +5270,7 @@
         "verified": false
       },
       "new_evidence": [
+        "docs/verification/027-t04-access-management.md",
         "docs/verification/019-cubebox-experience-migration.md",
         "docs/verification/012-record-form-consistency.md",
         "docs/verification/012-ui-expression-simplification.md",
@@ -6098,6 +6134,19 @@
           "complete_asset_verified": false,
           "evidence": "docs/verification/302-detail-navigation.md",
           "verification_limit": "仅302限定结果，不计整体容量P1或整个来源资产完成。"
+        },
+        {
+          "document": "CHNHCM-029",
+          "scope": "授权目录、逐份办理及按原查询返回；Go 按当前权限裁剪。",
+          "target_files": [
+            "apps/web/src/features/access/SecurityManagement.tsx",
+            "apps/web/src/features/access/GrantWorkspace.tsx",
+            "tests/e2e/access-management.spec.ts"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/029-grant-management-experience.md"
         }
       ]
     },
@@ -7527,6 +7576,17 @@
           "implemented": false,
           "verified": false,
           "evidence": "docs/verification/210-compensation-design-walkthrough.md"
+        },
+        {
+          "document": "CHNHCM-215",
+          "scope": "任职内的日期轴定位一笔个人核定，按工资查询日查看独立薪带，查完原件返回原日和链接。",
+          "target_contracts": [
+            "CHNHCM-215",
+            "CHNHCM-216"
+          ],
+          "implemented": true,
+          "verified": true,
+          "evidence": "docs/verification/214-assignment-base-pay-implementation.md"
         }
       ]
     },
@@ -9105,6 +9165,21 @@
       "complete_asset_verified": false
     },
     {
+      "id": "EXTERNAL-E215-COMPENSATION-TAB",
+      "document": "CHNHCM-215",
+      "source_record": "docs/verification/214-assignment-base-pay-design-review.md",
+      "source_repository": "Workday Worker Profile 与 Oracle PeopleSoft HCM Employee Snapshot",
+      "scope": "员工详情的薪酬入口与职务信息并列，主岗、兼岗及再聘按各自任期办理。",
+      "registered": true,
+      "extracted": false,
+      "implemented": true,
+      "verified": true,
+      "complete_asset_verified": false,
+      "design_evidence": "docs/verification/214-assignment-base-pay-design-review.md",
+      "adoption_scope": "从真实名录行进入同级薪酬，验证主兼岗、原件返回和再聘任期。",
+      "adoption_evidence": "docs/verification/214-assignment-base-pay-implementation.md"
+    },
+    {
       "id": "EXTERNAL-E507-JOB-DATA",
       "document": "CHNHCM-507",
       "source_record": "docs/reference/506-job-information-sources.json",
@@ -10264,7 +10339,8 @@
         "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/300-closeout/current-capacity-summary.json",
         "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/300-closeout/history-comparison.json",
         "https://github.com/jacksonlee411/CHNHCM/blob/061d28105966bd10eb1e3b0032cf2976a6448de4/docs/verification/data/300-closeout/resource-closeout.json",
-        "docs/verification/125-path-stage-target-adoption.md"
+        "docs/verification/125-path-stage-target-adoption.md",
+        "docs/verification/027-t03-department-and-position-access.md"
       ],
       "target_files": [
         "internal/bootstrap/department_tree300_prototype_integration_test.go",
@@ -11110,7 +11186,8 @@
         "verified": true
       },
       "new_evidence": [
-        "docs/verification/315-department-quota-allocation.md"
+        "docs/verification/315-department-quota-allocation.md",
+        "docs/verification/027-t03-department-and-position-access.md"
       ],
       "target_files": [
         "internal/contexts/staffing/domain/allocation_test.go",
@@ -11144,7 +11221,8 @@
         "verified": true
       },
       "new_evidence": [
-        "docs/verification/315-position-quota-implementation.md"
+        "docs/verification/315-position-quota-implementation.md",
+        "docs/verification/027-t03-department-and-position-access.md"
       ],
       "target_files": [
         "internal/contexts/staffing/domain/quota_test.go",
@@ -11435,6 +11513,37 @@
         "internal/bootstrap/first_hire_integration_test.go",
         "internal/bootstrap/appointment_decision_integration_test.go",
         "tests/e2e/first-hire.spec.ts"
+      ]
+    },
+    {
+      "id": "NATIVE-V029-GRANTS",
+      "category": "verification",
+      "document": "CHNHCM-029",
+      "source": {
+        "repository": "CHNHCM",
+        "commit": "44145442c415b107dd21a3aad33d802ae44196e8",
+        "path": "docs/verification/data/027-t04-access-management/results.json",
+        "excerpt": "原 027 T04 账号及逐份授权办理、取消、撤销和真实业务复验记录（完整文件）",
+        "file_sha256": "2583ea751967b294a34e43bfe12e9874bc779f519ed6013b7783b0ee8923c63d",
+        "sha256": "2583ea751967b294a34e43bfe12e9874bc779f519ed6013b7783b0ee8923c63d"
+      },
+      "preserved_in": {
+        "file": "docs/verification/data/027-t04-access-management/results.json"
+      },
+      "target_owner": "X03-access",
+      "disposition": "沿用原实办路径与回执预期，增加逐份撤权焦点、可见计数、跨页日志和版本影响冲突。",
+      "state": {
+        "registered": true,
+        "extracted": true,
+        "implemented": true,
+        "verified": true
+      },
+      "new_evidence": [
+        "docs/verification/029-grant-management-experience.md"
+      ],
+      "target_files": [
+        "tests/e2e/access-management.spec.ts",
+        "internal/bootstrap/access_management_integration_test.go"
       ]
     }
   ]

@@ -8,7 +8,7 @@
 
 ## X03 本地账号与授权
 
-028 拟定首位客户管理员的引导与恢复、可委派范围和逐份授予规则，并以部门与单岗位核编给出正常菜单、例外处理和验收样例。当前处于文档评审阶段。[028 客户管理员合同](x03/028-local-account-and-authorization.md) · [027 分阶段实施计划](../plans/027-x03-local-access-rollout.md)
+028 拟定首位客户管理员的引导与恢复、可委派范围和逐份授予规则，并以部门与单岗位核编给出正常菜单、例外处理和验收样例。当前处于文档评审阶段。[028 客户管理员合同](x03/028-local-account-and-authorization.md) · [027 分阶段实施计划](../archive/plans/027-x03-local-access-rollout.md)
 
 ## M03职务基础
 
@@ -37,6 +37,10 @@
 ## M09 薪酬体系配置设计
 
 [薪酬体系配置业务方案与制度样例](m09/211-compensation-configuration.md) · [后台页面与交互设计](m09/212-compensation-configuration-pages.md) · [可点击桌面原型](m09/prototype/compensation-configuration.html) · [设计及实施路线图](../archive/plans/210-compensation-configuration-roadmap.md)
+
+## M09 员工首次定薪与按日调薪
+
+[个人基本工资办理与页面](m09/215-assignment-base-pay.md) · [准确采用、权限和并发合同](m09/216-assignment-base-pay-contract.md) · [二期实施计划](../archive/plans/214-assignment-base-pay-rollout.md)
 
 ## 实施与验证去向
 

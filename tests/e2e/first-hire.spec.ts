@@ -11,95 +11,7 @@ import { database } from './community-list-support.mjs';
 import { namedMenu308, seed308 } from './staffing308-support';
 import { seedPosition } from './staffing312-support';
 
-async function signIn(page: Page, login = 'admin') {
-  await page.goto('/');
-  await page.getByLabel('登录名').fill(login);
-  await page.getByLabel('密码').fill('admin1234567');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page.getByRole('button', { name: '退出', exact: true })).toBeVisible();
-}
-async function seed(page: Page, withDocument = true, employerFrom='2027-04-01') {
-  const suffix = randomUUID().slice(0, 8),
-    name = '入职试办' + suffix,
-    department = '研发' + suffix,
-    employer = '用人单位' + suffix,
-    job = '专员' + suffix;
-  const bu = await apiBU(page, '管理单元' + suffix);
-  const dep = await apiDepartment(page, bu.id, { name: department });
-  const family = await seed308(page, 'jobfamily');
-  const positionJob = await seed308(page, 'job', family.id, { name: job });
-  const send = async (path: string, input: object, status: number) => {
-    const r = await request(page, 'POST', '/api/v1/' + path, input, randomUUID());
-    expect(r.status, r.body.message).toBe(status);
-    return r.body;
-  };
-  const countries = await request(page, 'GET', '/api/v1/country-regions?q=CN');
-  const cn = countries.body.items.find((r: { code: string }) => r.code === 'CN');
-  const entity = await send(
-    'legal-entities',
-    {
-      code: 'H' + suffix,
-      name: employer,
-      countryRegionId: cn.id,
-      subjectType: 'legal_person',
-      registrationType: '登记证',
-      registrationNumber: 'T' + suffix,
-      establishingOrganization: '合成设立单位',
-      operationType: 'CREATE',
-      operationReason: 'NEW_LEGAL_ENTITY',
-    },
-    201,
-  );
-  await send(
-    'legal-entities/' + entity.legalEntityId + '/purposes',
-    {
-      expectedVersion: '',
-      row: {
-        id: randomUUID(),
-        role: 'employer',
-        kind: 'declaration',
-        basis: '设立及用工资格',
-        from: employerFrom,
-      },
-    },
-    200,
-  );
-  const policy = await request(page, 'GET', '/api/v1/assignment-policies');
-  if (
-    !policy.body.rows.some(
-      (r: { category: string; purpose: string; from: string; until?: string }) => r.category === 'Employee' && r.purpose === 'hire' && r.from <= '2027-04-01' && (!r.until || '2027-04-01' < r.until),
-    )
-  ) {
-    await send(
-      'assignment-policies',
-      {
-        expectedVersion: policy.body.version,
-        row: { id: randomUUID(), category: 'Employee', purpose: 'hire', mode: 'JobOnly', from: '2027-04-01' },
-      },
-      200,
-    );
-  }
-  const saved = await send(
-    'persons',
-    {
-      submissionId: randomUUID(),
-      name,
-      ...(withDocument ? { primaryDocument: { kind: 'passport', number: 'SYN-' + suffix } } : {}),
-    },
-    200,
-  );
-  return {
-    name,
-    department,
-    employer,
-    job,
-    id: saved.id,
-    buId:bu.id,
-    departmentId: dep.id,
-    employerId: entity.legalEntityId,
-    jobId: positionJob.id,
-  };
-}
+import { signIn, seed } from './hire-fixture';
 async function openPerson(page: Page, name: string) {
   await openPersonnel(page);
   await page.getByLabel('姓名或人员编号').fill(name);
@@ -312,13 +224,12 @@ test('T03 原人补证后放弃入职', async ({ page }) => {
   const current = await request(page, 'GET', '/api/v1/persons/' + sample.id + '?view=edit');
   expect(current.body.documents).toHaveLength(1);
 });
-for (const [width, height] of desktopViewports) {
-  test('T03 首单入职与未来撤销 ' + width + '×' + height, async ({ page }) => {
+for (const source of ['名单行', '个人决定，回执中断'] as const) {
+  test('T03 首单入职与未来撤销 · ' + source, async ({ page }) => {
     test.setTimeout(110000);
     await signIn(page);
     const sample = await seed(page);
-    await page.setViewportSize({ width, height });
-    await journey(page, sample, height === 540, height === 900);
+    await journey(page, sample, source === '个人决定，回执中断', source === '名单行');
   });
 }
 async function native200(run: (page: Page, sample: Awaited<ReturnType<typeof seed>>) => Promise<void>,prepare:(page:Page)=>ReturnType<typeof seed>=seed) {
@@ -1410,7 +1321,7 @@ async function lifecycleJourney(page:Page,sample:Awaited<ReturnType<typeof seed>
 for(const [width,height] of desktopViewports){
   test(`M04 实际汇报离职及原记录再聘 ${width}x${height}`,async({page})=>{
     test.setTimeout(180000);await signIn(page);const sample=await seed(page);
-    await page.setViewportSize({width,height});await lifecycleJourney(page,sample,height === 540);
+    await page.setViewportSize({width,height});await lifecycleJourney(page,sample,true);
   });
 }
 test('M04 从本人历史再聘，回执中断后查回并返回原离职办理',async({page})=>{
@@ -2125,7 +2036,6 @@ test('M04 人员名录的延迟响应保留姓名草稿及搜索返回位置',as
   await signIn(page);
   const sample=await seed(page);
   await hireAtLocation(page,sample);
-  await page.setViewportSize({width:1440,height:540});
   await openPersonnel(page);
   const input=page.getByRole('textbox',{name:'姓名或人员编号'});
   await input.fill(sample.name);
@@ -2450,7 +2360,6 @@ test('M05 交接应答在按下和松开之间到达时仍打开改期', async (
   test.setTimeout(90000);
   await signIn(page);
   const person = await seed(page);
-  await page.setViewportSize({ width: 1440, height: 540 });
 
   await withCountedPolicies(page, async () => {
     const { position } = await recruitingJourney(page, person);

@@ -115,6 +115,166 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/access/{area}:
+    get:
+      operationId: accessManagementView
+      security:
+      - session: []
+      parameters:
+      - in: path
+        name: area
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: owner
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: state
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: subject
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: object
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: panel
+        schema: {type: string}
+      - in: query
+        name: versionKind
+        description: 角色目录按版本类型筛选
+        schema: {type: string, enum: [role, scope, fields]}
+      - in: query
+        name: logField
+        description: 在变更日志中用 q 匹配操作者、操作代码或北京时间日期
+        schema: {type: string, enum: [actor, action, recordedAt]}
+      - in: query
+        name: source
+        schema: {type: string}
+      - in: query
+        name: version
+        schema: {type: string}
+      - in: query
+        name: record
+        schema: {type: string}
+      - in: query
+        name: choices
+        schema: {type: string}
+      - in: query
+        name: page
+        schema: {type: integer}
+      - in: query
+        name: pageSize
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Authorized management result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessManagementView'
+        default:
+          description: Access, input or revision rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/access/commands:
+    post:
+      operationId: accessManagementCommand
+      security:
+      - session: []
+      parameters:
+      - in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Authorized management result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessManagementResult'
+        default:
+          description: Access, input or revision rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessManagementCommand'
+  /api/v1/access/submissions/{id}:
+    get:
+      operationId: accessManagementResult
+      security:
+      - session: []
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Authorized management result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessManagementResult'
+        default:
+          description: Access, input or revision rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/access/submissions/{id}/resolve:
+    post:
+      operationId: resolveAccessManagement
+      security:
+      - session: []
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: X-CSRF-Token
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: Authorized management result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessManagementResult'
+        default:
+          description: Access, input or revision rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/organization/context:
     get:
       operationId: organizationContext
@@ -13963,6 +14123,222 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/compensation/assignments/{assignmentId}/base-pay/access:
+    get:
+      operationId: getBasePayAccess
+      security:
+      - session: []
+      parameters:
+      - in: path
+        name: assignmentId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: businessAt
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Authorized base pay result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BasePayAccess'
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/compensation/assignments/{assignmentId}/base-pay/context:
+    get:
+      operationId: prepareBasePay
+      security:
+      - session: []
+      parameters:
+      - in: path
+        name: assignmentId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: businessAt
+        schema:
+          type: string
+          format: date
+      - {in: query, name: candidatePage, schema: {type: integer, minimum: 1}}
+      - {in: query, name: planId, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized base pay result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayDetail'
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/compensation/assignments/{assignmentId}/base-pay:
+    get:
+      operationId: getBasePay
+      security:
+      - session: []
+      parameters:
+      - in: path
+        name: assignmentId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: businessAt
+        schema:
+          type: string
+          format: date
+      - {in: query, name: candidatePage, schema: {type: integer, minimum: 1}}
+      - {in: query, name: planId, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized base pay result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayDetail'
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: confirmAward
+      security:
+      - session: []
+      parameters:
+      - in: path
+        name: assignmentId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: X-Award-Confirmation
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmAward'
+      responses:
+        '200':
+          description: Authorized base pay result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AwardReceipt'
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/compensation/awards/{awardId}/revisions/{revision}:
+    get:
+      operationId: getAwardOriginal
+      security:
+      - session: []
+      parameters:
+      - in: path
+        name: awardId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: revision
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Authorized base pay result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayAward'
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/compensation/award-receipts/{submissionId}:
+    get:
+      operationId: getAwardReceipt
+      security:
+      - session: []
+      parameters:
+      - in: path
+        name: submissionId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Authorized base pay result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AwardReceipt'
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/compensation/award-receipts/{submissionId}/resolve:
+    post:
+      operationId: resolveAwardReceipt
+      security: [{session: []}]
+      parameters:
+        - {in: path, name: submissionId, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AwardRecoveryInput'}
+      responses:
+        '200':
+          description: Authorized recovery of the original submission
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AwardResolution'}
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
 components:
   securitySchemes:
     session:
@@ -13970,6 +14346,215 @@ components:
       in: cookie
       name: chnhcm_session
   schemas:
+    PayAllowance:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        amount:
+          type: string
+      required:
+      - name
+      - amount
+    PayBasis:
+      type: object
+      additionalProperties: false
+      properties:
+        planId:
+          type: string
+        planName:
+          type: string
+        planCode:
+          type: string
+        planSource:
+          type: string
+        planRecord:
+          type: string
+        planRevision:
+          type: string
+        scopeVersion:
+          type: string
+        componentId:
+          type: string
+        componentName:
+          type: string
+        rateId:
+          type: string
+        rateSource:
+          type: string
+        rateRecord:
+          type: string
+        rateRevision:
+          type: string
+        grade:
+          type: string
+        minimum:
+          type: string
+        guidance:
+          type: string
+        maximum:
+          type: string
+        allowances:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayAllowance'
+        token:
+          type: string
+    PayAward:
+      type: object
+      additionalProperties: false
+      properties:
+        awardId:
+          type: string
+        revision:
+          type: string
+        assignmentId:
+          type: string
+        effectiveDate:
+          type: string
+        action:
+          type: string
+        amount:
+          type: string
+        reason:
+          type: string
+        note:
+          type: string
+        recordedAt:
+          type: string
+        operator:
+          type: string
+        basis:
+          $ref: '#/components/schemas/PayBasis'
+        previous:
+          type: string
+        restoration:
+          type: object
+          additionalProperties: false
+          properties:
+            amount: {type: string}
+        current:
+          type: boolean
+      required:
+      - awardId
+      - revision
+      - assignmentId
+      - effectiveDate
+      - action
+      - amount
+      - reason
+      - recordedAt
+      - current
+    PayDetail:
+      type: object
+      additionalProperties: false
+      properties:
+        candidateCount: {type: integer}
+        candidatePage: {type: integer}
+        candidatePageSize: {type: integer}
+        selectedBasis: {$ref: '#/components/schemas/PayBasis'}
+        assignmentId:
+          type: string
+        businessAt:
+          type: string
+        active:
+          type: boolean
+        version:
+          type: string
+        actions:
+          type: array
+          items:
+            type: string
+        current:
+          $ref: '#/components/schemas/PayAward'
+        policy:
+          $ref: '#/components/schemas/PayBasis'
+        message:
+          type: string
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayBasis'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayAward'
+      required:
+      - candidateCount
+      - candidatePage
+      - candidatePageSize
+      - assignmentId
+      - businessAt
+      - active
+      - version
+      - actions
+      - candidates
+      - items
+    ConfirmAward:
+      type: object
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        effectiveDate:
+          type: string
+        expectedVersion:
+          type: string
+        awardId:
+          type: string
+        expectedRevision:
+          type: string
+        planId:
+          type: string
+        componentId:
+          type: string
+        basisToken:
+          type: string
+        amount:
+          type: string
+        reason:
+          type: string
+        note:
+          type: string
+      required:
+      - action
+      - effectiveDate
+      - expectedVersion
+    AwardReceipt:
+      type: object
+      additionalProperties: false
+      properties:
+        submissionId:
+          type: string
+        award:
+          $ref: '#/components/schemas/PayAward'
+      required:
+      - submissionId
+      - award
+    AwardRecoveryInput:
+      type: object
+      additionalProperties: false
+      properties:
+        assignmentId: {type: string, format: uuid}
+        command: {$ref: '#/components/schemas/ConfirmAward'}
+    AwardResolution:
+      type: object
+      additionalProperties: false
+      required: [submissionId, outcome]
+      properties:
+        submissionId: {type: string, format: uuid}
+        outcome: {type: string, enum: [accepted, not_applied]}
+        award: {$ref: '#/components/schemas/PayAward'}
+        confirmation: {type: string, format: uuid}
+    BasePayAccess:
+      type: object
+      additionalProperties: false
+      properties:
+        available:
+          type: boolean
+      required:
+      - available
     CompensationScopeChoice:
       type: object
       additionalProperties: false
@@ -18323,6 +18908,396 @@ components:
       required:
       - code
       - message
+    AccessTarget:
+      type: object
+      additionalProperties: false
+      properties:
+        options:
+          type: array
+          items: {type: string}
+        kind:
+          type: string
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+      required:
+      - kind
+      - id
+      - code
+      - name
+    AccessDefinition:
+      type: object
+      additionalProperties: false
+      properties:
+        actionNames: {type: array, items: {type: string}, readOnly: true}
+        options:
+          type: array
+          items: {type: string}
+        kind:
+          type: string
+        name:
+          type: string
+        id:
+          type: string
+        definitionId:
+          type: string
+        number:
+          type: integer
+        actions:
+          type: array
+          items:
+            type: string
+        targetKind:
+          type: string
+        targetId:
+          type: string
+        readFields:
+          type: array
+          items:
+            type: string
+        writeFields:
+          type: array
+          items:
+            type: string
+        scope:
+          type: string
+        fields:
+          type: string
+        disabled:
+          type: boolean
+      required:
+      - kind
+      - name
+    AccessManagementLimit:
+      type: object
+      additionalProperties: false
+      properties:
+        owner:
+          type: string
+        rights:
+          type: array
+          items:
+            type: string
+        role:
+          type: string
+        scope:
+          type: string
+        fields:
+          type: string
+        maxProxyDays:
+          type: integer
+        until:
+          type: string
+          format: date-time
+      required:
+      - owner
+      - rights
+      - role
+      - scope
+      - fields
+      - maxProxyDays
+    AccessMandate:
+      type: object
+      additionalProperties: false
+      properties:
+        state: {type: string}
+        canRevoke: {type: boolean}
+        id:
+          type: string
+        limit:
+          $ref: '#/components/schemas/AccessManagementLimit'
+        revoked:
+          type: boolean
+      required:
+      - id
+      - limit
+      - revoked
+    AccessManagedAccount:
+      type: object
+      additionalProperties: false
+      properties:
+        grantReadable: {type: boolean}
+        activeGrants: {type: integer, minimum: 0}
+        builtinSecurityAdmin:
+          type: boolean
+          description: 部署初始化的内置安全管理员，长期拥有本实例全部安全管理职责。
+        id:
+          type: string
+        login:
+          type: string
+        displayName:
+          type: string
+        owner:
+          type: string
+        state:
+          type: string
+        revision:
+          type: integer
+        options:
+          type: array
+          items:
+            type: string
+      required:
+      - id
+      - login
+      - displayName
+      - owner
+      - state
+      - revision
+    AccessGrantAdoption:
+      type: object
+      additionalProperties: false
+      properties:
+        role: {type: string}
+        scope: {type: string}
+        fields: {type: string}
+      required: [role, scope, fields]
+    AccessVersionReference:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string}
+        subject: {type: string}
+        account: {type: string}
+        kind: {type: string}
+        summary: {type: string}
+        state: {type: string}
+      required: [id, subject, account, kind, summary, state]
+    AccessVersionImpact:
+      type: object
+      additionalProperties: false
+      properties:
+        references: {type: array, items: {$ref: '#/components/schemas/AccessVersionReference'}}
+        accounts: {type: integer}
+        grants: {type: integer}
+        mandates: {type: integer}
+        token: {type: string}
+      required: [accounts, grants, mandates]
+    AccessManagedGrant:
+      type: object
+      additionalProperties: false
+      properties:
+        distinguish: {type: boolean}
+        canRevoke: {type: boolean}
+        adoption: {$ref: '#/components/schemas/AccessGrantAdoption'}
+        id:
+          type: string
+        subject:
+          type: string
+        role:
+          type: string
+        scope:
+          type: string
+        fields:
+          type: string
+        revision:
+          type: integer
+        source:
+          type: string
+        purpose:
+          type: string
+        from:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
+        state:
+          type: string
+      required:
+      - id
+      - subject
+      - role
+      - scope
+      - fields
+      - revision
+      - source
+      - purpose
+      - state
+    AccessCatalogAction:
+      type: object
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        menu:
+          type: string
+        api:
+          type: string
+      required:
+      - key
+      - name
+      - menu
+      - api
+    AccessManagementEvent:
+      type: object
+      additionalProperties: false
+      properties:
+        summary: {type: string}
+        before: {type: string}
+        after: {type: string}
+        previousOwner: {type: string, format: uuid}
+        assignedOwner: {type: string, format: uuid}
+        id:
+          type: string
+        actor:
+          type: string
+        target:
+          type: string
+        operation:
+          type: string
+        reason:
+          type: string
+        at:
+          type: string
+          format: date-time
+        request:
+          type: string
+      required:
+      - id
+      - actor
+      - target
+      - operation
+      - reason
+      - at
+      - request
+    AccessManagementView:
+      type: object
+      additionalProperties: false
+      properties:
+        panel: {type: string}
+        panels: {type: array, items: {type: string}}
+        page: {type: integer}
+        impact: {$ref: '#/components/schemas/AccessVersionImpact'}
+        proxyDays: {type: integer, minimum: 0}
+        suggestedProxyDays: {type: integer, minimum: 0, description: 当前委派职责可采用的代理天数初值}
+        total: {type: integer}
+        rights:
+          type: array
+          items:
+            type: string
+        owners:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessTarget'
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessTarget'
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessCatalogAction'
+        readFields:
+          type: array
+          items:
+            type: string
+        writeFields:
+          type: array
+          items:
+            type: string
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessManagedAccount'
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessDefinition'
+        grants:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessManagedGrant'
+        mandates:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessMandate'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessManagementEvent'
+      required: [page, total]
+    AccessManagementCommand:
+      type: object
+      additionalProperties: false
+      properties:
+        impactToken: {type: string}
+        requestId:
+          type: string
+        instanceId:
+          type: string
+        operation:
+          type: string
+        subject:
+          type: string
+        id:
+          type: string
+        revision:
+          type: integer
+        login:
+          type: string
+        displayName:
+          type: string
+        password:
+          type: string
+          writeOnly: true
+        owner:
+          type: string
+        reason:
+          type: string
+        version:
+          $ref: '#/components/schemas/AccessDefinition'
+        newScope:
+          $ref: '#/components/schemas/AccessDefinition'
+        newFields:
+          $ref: '#/components/schemas/AccessDefinition'
+        role:
+          type: string
+        scope:
+          type: string
+        fields:
+          type: string
+        source:
+          type: string
+        purpose:
+          type: string
+        from:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
+        limit:
+          $ref: '#/components/schemas/AccessManagementLimit'
+      required:
+      - requestId
+      - instanceId
+      - operation
+    AccessManagementResult:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          type: string
+        operation:
+          type: string
+        target:
+          type: string
+        subject:
+          type: string
+        at:
+          type: string
+          format: date-time
+      required:
+      - requestId
+      - operation
+      - target
+      - at
     Principal:
       type: object
       additionalProperties: false
@@ -27796,6 +28771,12 @@ components:
           description: Visible groups for positions, department quotas and the selected department
           type: array
           items: {$ref: '#/components/schemas/StaffingQuotaDepartment'}
+        positionSummary:
+          description: Matching authorized positions across all pages when a department group cannot represent the selection or a scoped user searches positions. Department identities are omitted. The subtotal requires quota and status read access for every matching position.
+          type: object
+          additionalProperties: false
+          properties:
+            total: {type: integer, minimum: 0}
         totalCount: {type: integer}
     PositionStructureNode:
       type: object
