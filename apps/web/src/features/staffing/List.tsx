@@ -6,7 +6,7 @@ import {
   type FilterColumn,
   type FilterRequest,
 } from '../../shared/dated/ColumnFilter';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -22,7 +22,7 @@ import {
   Typography,
   useMediaQuery,
 } from '@mui/material';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useGridApiRef, type GridSortModel, type GridColDef } from '@mui/x-data-grid';
 import { DataGridPage, ListControl, ListPager, SearchControl, StatusChip, businessDate } from '@chnhcm/ui';
 import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
@@ -35,6 +35,9 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
   const [params, setParams] = useMaintenanceSearchParams(staff.paths[k]),
     query = staff.queryFrom(params),
     queryKey = JSON.stringify(query);
+  const location = useLocation();
+  const navigation = useNavigationType();
+  const localSearch = useRef<string | undefined>(undefined);
   const [dataKey, setDataKey] = useState('');
   const pendingQuery = useRef<string | undefined>(undefined);
   const [menu, setMenu] = useState<HTMLElement | null>(null),
@@ -76,22 +79,33 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
   const key = `chnhcm-staffing-selection:${session.instanceId}:${session.subjectId}:${k}`;
   const controller = useRef<AbortController | undefined>(undefined),
     choosing = useRef(false);
+  useLayoutEffect(() => {
+    if (navigation === 'POP' || localSearch.current !== location.search) setSearch(query.q ?? '');
+    localSearch.current = undefined;
+  }, [location.key]);
   const patch = (v: Record<string, string>) => {
     // The address can already contain a newly applied department while the
     // toolbar that initiated the next action still belongs to the prior render.
-    const next = new URLSearchParams(window.location.search);
+    const current = new URLSearchParams(window.location.search);
+    const next = new URLSearchParams(current);
+    next.delete('selected');
     for (const [key, value] of Object.entries(v)) {
       if (value) next.set(key, value);
       else next.delete(key);
     }
     const nextKey = JSON.stringify(staff.queryFrom(next));
-    if (nextKey !== queryKey) {
-      pendingQuery.current = nextKey;
-      setDataKey('');
-      setData(undefined);
-      setLoading(true);
+    returned.clearReturn();
+    pendingQuery.current = nextKey;
+    setDataKey('');
+    setData(undefined);
+    setError('');
+    setLoading(true);
+    if (next.toString() === current.toString()) {
+      setRetry(n => n + 1);
+    } else {
+      localSearch.current = next.size ? '?' + next : '';
+      setParams(next, { replace: nextKey === queryKey, flushSync: true });
     }
-    setParams(next, { flushSync: true });
   };
   useEffect(() => {
     const abort = new AbortController(),
@@ -112,7 +126,10 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
       })
       .catch((e) => {
         if (!abort.signal.aborted && same()) {
-          if (e instanceof ApiError && [401, 403].includes(e.status)) clear();
+          if (e instanceof ApiError && [401, 403].includes(e.status)) {
+            clear();
+            setSearch('');
+          }
           setError(e instanceof Error ? e.message : '查询失败');
         }
       })
@@ -120,7 +137,7 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
         if (!abort.signal.aborted && same()) setLoading(false);
       });
     return () => abort.abort();
-  }, [k, queryKey, retry]);
+  }, [k, location.key, queryKey, retry]);
   const [scopeContext,setScopeContext] = useState<Awaited<ReturnType<typeof staff.context>>>();
   const [scopeLabel,setScopeLabel] = useState<string>();
   useEffect(() => {
@@ -335,6 +352,17 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
           String(row[field as keyof staff.Row] ?? '')
         ),
     }));
+  if (data && !read.includes('name')) {
+    columns.unshift({
+      field: 'detail',
+      headerName: '详情',
+      width: 120,
+      sortable: false,
+      filterable: false,
+      disableColumnMenu: true,
+      renderCell: ({ row }) => nameLink(row),
+    });
+  }
   const ids = selection?.members.filter((id) => !selection.excludedIds.includes(id)) ?? [];
   const filterFields = read.filter((f) =>
     [
@@ -349,9 +377,26 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
       ...(k === 'job' ? ['jobFamilyId', 'jobFunctionId'] : []),
     ].includes(f),
   );
+  const filters = [
+    ...(query.jobFamilyId ? [{ field: 'jobFamilyId', operator: 'equals', value: query.jobFamilyId }] : []),
+    ...(query.jobFunctionId || query.jobFunctionMissing ? [{
+      field: 'jobFunctionId', operator: query.jobFunctionMissing ? 'isEmpty' : 'equals', value: query.jobFunctionId,
+    }] : []),
+    ...(query.filterField ? [{ field: query.filterField, operator: query.filterOperator ?? '', value: query.filterValue }]
+      : query.status && query.status !== 'all' ? [{ field: 'status', operator: 'equals', value: query.status }] : []),
+  ].filter(item => filterFields.includes(item.field));
+  const filterLabel = ({field, operator, value}: typeof filters[number]) => {
+    const op = filterOperators(field).find(item => item.value === operator)?.label;
+    if (field === 'jobFunctionId' && operator === 'isEmpty') return '职类：未登记';
+    const label = field === 'jobFamilyId' ? data?.jobFamilyFilterName ?? '已选择'
+      : field === 'jobFunctionId' ? data?.jobFunctionFilterName ?? '已选择'
+      : field === 'status' ? staff.statusLabel(value) : value;
+    return [staff.fieldLabels[field], op, label].filter(Boolean).join(' ');
+  };
+  const listLoading = !error && (loading || dataKey !== queryKey);
   return (
     <ColumnFilterEditor.Provider value={setFilter}>
-      <div className="standard-page" aria-busy={selectionBusy || (!error && (loading || dataKey !== queryKey))}>
+      <div className="standard-page" aria-busy={selectionBusy || listLoading}>
         <DataGridPage
           sidebar={k === 'position' ? <>{scopeContext?.capabilities.actions.departmentRange &&
             <DepartmentTree scopeId={query.scopeDepartmentId} includeDescendants={query.includeDescendants ?? true}
@@ -378,7 +423,7 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
                 <Typography variant="body2">
                   {[
                     row.code,
-                    staff.statusLabel(row.status),
+                    read.includes('status') ? staff.statusLabel(row.status) : '',
                     row.jobFamilyName,
                     row.jobFunctionName,
                     row.effectiveDate ? businessDate(row.effectiveDate) : '',
@@ -391,7 +436,7 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
           }}
           label={`${staff.labels[k]}列表`}
           selected={params.get('selected')}
-          loading={loading || dataKey !== queryKey}
+          loading={listLoading}
           ready={!!data && dataKey === queryKey}
           empty={`没有符合条件的${staff.labels[k]}`}
           paginationModel={{ page: (query.page ?? 1) - 1, pageSize: query.pageSize ?? 20 }}
@@ -618,34 +663,19 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
                   </form>
                 </Dialog>
               )}
-              {(query.filterField || query.jobFamilyId || query.jobFunctionId || query.jobFunctionMissing || (query.status && query.status !== 'all')) && (
-                <Typography variant="body2" sx={{ py: 1 }}>
-                  {query.jobFamilyId || query.jobFunctionId || query.jobFunctionMissing
-                    ? [query.jobFamilyId && '职务系列：' + (data?.jobFamilyFilterName ?? '已选择'), query.jobFunctionId && '职类：' + (data?.jobFunctionFilterName ?? '已选择'), query.jobFunctionMissing && '职类：未登记'].filter(Boolean).join(' · ')
-                    : `${staff.fieldLabels[query.filterField ?? 'status']}：${query.filterValue ?? staff.statusLabel(query.status)}`}
-                </Typography>
+              {filters.length > 0 && (
+                <Stack className="list-applied-summary" direction="row" useFlexGap flexWrap="wrap">
+                  {filters.map(item => (
+                    <Button key={item.field} size="small" onClick={event => setFilter({field: item.field, source: event.currentTarget})}>
+                      {filterLabel(item)}
+                    </Button>
+                  ))}
+                </Stack>
               )}
               {filter && filterFields.length > 0 && (
                 <ColumnFilterDialog
                   request={filter}
-                  applied={{
-                    items: query.jobFamilyId || query.jobFunctionId || query.jobFunctionMissing
-                      ? [
-                        ...(query.jobFamilyId ? [{field: 'jobFamilyId', operator: 'equals', value: query.jobFamilyId}] : []),
-                        ...(query.jobFunctionId || query.jobFunctionMissing ? [{field: 'jobFunctionId', operator: query.jobFunctionMissing ? 'isEmpty' : 'equals', value: query.jobFunctionId ?? ''}] : []),
-                      ]
-                      : query.filterField
-                        ? [
-                            {
-                              field: query.filterField,
-                              operator: query.filterOperator ?? '',
-                              value: query.filterValue,
-                            },
-                          ]
-                        : query.status && query.status !== 'all'
-                          ? [{ field: 'status', operator: 'equals', value: query.status }]
-                          : [],
-                  }}
+                  applied={{items: filters}}
                   columns={filterFields.map(
                     (field) =>
                       ({
