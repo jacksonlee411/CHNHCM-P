@@ -298,11 +298,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-10-31",
-        "reviewer": "/root/m02_plan_contract_review（独立只读回验），/root（修订与检查）；用户要求落实系列评审建议",
-        "scope": "仅复核后续规格承接：010—013限本批M02 BU，M04关系字段/事务/RegisterAssociation交后续专项；原角色、entityId、任职及法律/Oracle概念保持，不重验外部事实。原评审及受测范围保留在历史报告和修订前快照。",
+        "date": "2026-11-29",
+        "reviewer": "Codex（本地文档复审）",
+        "scope": "核对组织用途、入职和付款职责的指引，以及 401、402、403 承接的范围。法律与 Oracle 依据沿用原核对记录。",
         "result": "accepted",
-        "evidence": "docs/verification/013-series-review-fixes.md"
+        "evidence": "docs/verification/213-business-rules-and-terminology-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -2908,14 +2908,14 @@
       "status": "active",
       "type": "decision",
       "modules": [],
-      "scope": "全项目现阶段的业务由具备相应权限的管理员直接办理，按日维护的记录一次保存、按生效日采用，涵盖授权、期间和历史处理。",
+      "scope": "现阶段由一名获权管理员直接办理。按日记录保存成功即形成，自指定生效日起采用。其他动作按对象条件生效，更正、撤销及回执查回受对象规则和当前权限约束。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "用户明确本阶段实施决定，Codex 核对规范及相关合同",
-        "scope": "采纳现阶段项目内全部业务维护和发布由有相应权限的管理员直接办理、按业务生效条件执行的决定。仅核对规则及合同衔接。",
+        "date": "2026-11-29",
+        "reviewer": "Codex（本地文档复审与业务回归）",
+        "scope": "按已采纳的管理员直接办理决定，复核保存与生效时点、资料更正与改日、对象撤销条件及旧修订、原采用和回执归属。",
         "result": "accepted",
-        "evidence": "docs/verification/213-administrator-maintenance-and-compensation.md"
+        "evidence": "docs/verification/213-business-rules-and-terminology-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3541,11 +3541,11 @@
       "scope": "直接及未来入职的材料、主体、岗位模式、主选择、同日动作，以及从已接受录用转入职、撤销和重送的跨域验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-26",
-        "reviewer": "Codex 主代理（按已采纳合同、实测及用户本轮授权复核）",
-        "scope": "两种入职来源的边界、分模式直接与未来入职、录用的准确采用、名额转换及撤销重送。",
+        "date": "2026-11-29",
+        "reviewer": "Codex（按正常菜单及对象合同复核）",
+        "scope": "直接入职的正常菜单、同次核对已有任用依据、未来首聘撤销及后继、按当前权限查回原办理。录用转入职的原交接另见 500 关闭记录。",
         "result": "accepted",
-        "evidence": "docs/verification/500-personnel-roadmap-closeout.md"
+        "evidence": "docs/verification/213-business-rules-and-terminology-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4421,6 +4421,59 @@
         "conclusion": "阶段规范明确单人维护、按日生效；原型核实计划内津贴、定额及连续薪带。持久化和真实授权由产品阶段验证。",
         "evidence_access": "repository",
         "follow_up": "docs/verification/210-compensation-i3.md"
+      },
+      {
+        "path": "docs/verification/213-business-rules-and-terminology-review.md",
+        "related_documents": [
+          "CHNHCM-213",
+          "CHNHCM-009",
+          "CHNHCM-015",
+          "CHNHCM-401",
+          "CHNHCM-501",
+          "CHNHCM-502",
+          "CHNHCM-313"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-29",
+        "base_commit": "d474520538c1523835a1c1a97bb0fcf0cce98a3d",
+        "working_tree": "dirty",
+        "change_description": "补齐业务规则与术语的方案评审入口，更新 009 的专项指引与 213 的生效和撤销说明，按现行人员菜单校正对象规格。",
+        "environment": "wt-dev-e，Git、Python 3.14.4、Go 1.26.0、一次性 PostgreSQL 18.6 和本地 Chromium。",
+        "scope": "对象合同、经办菜单、保存与生效日、原笔更正、未来首聘撤销、后继保护和历史查回。",
+        "results": [
+          {
+            "check": "基线语义评审发现 009 的两处 M04 待立项说明及四处已退出的人员菜单路径。",
+            "result": "failed",
+            "evidence": "docs/verification/213-business-rules-and-terminology-review.md"
+          },
+          {
+            "check": "从规范导航和业务需求模板追到对象合同，核对现行菜单与原有锚点。",
+            "result": "passed",
+            "evidence": "docs/verification/213-business-rules-and-terminology-review.md"
+          },
+          {
+            "check": "四项 PostgreSQL 与 HTTP 集成回归，核对生效日前后、未来首条、授权、后继和原办理。",
+            "result": "passed",
+            "evidence": "docs/verification/213-business-rules-and-terminology-review.md"
+          },
+          {
+            "check": "两组浏览器共九项业务用例，含入职、只读、取消、撤销、原笔更正、按岗调动和人员登记。各组五项企业前置均通过。",
+            "result": "passed",
+            "evidence": "docs/verification/213-business-rules-and-terminology-review.md"
+          },
+          {
+            "check": "make docs、目录生成一致性、差异格式及两个临时环境的资源回收。",
+            "result": "passed",
+            "evidence": "docs/verification/213-business-rules-and-terminology-review.md"
+          }
+        ],
+        "limitations": [
+          "产品回归使用合成的 M02 和 M04 样例。外部法律依据沿用 009 的原核对范围。"
+        ],
+        "purpose": "review",
+        "conclusion": "文档复审通过。对象合同及正常菜单可定位，4 项数据库与 HTTP 回归、9 项浏览器业务用例通过，覆盖未来生效、撤销、后继和原件查回。",
+        "evidence_access": "repository"
       },
       {
         "path": "docs/verification/210-compensation-design-walkthrough.md",

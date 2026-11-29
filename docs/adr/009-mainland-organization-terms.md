@@ -1,6 +1,6 @@
 # CHNHCM-009 M02 大陆组织角色与工作关系术语
 
-登记信息：[registry.json](../governance/registry.json)。适用范围：M02 及其直接关联的 M04 工作关系、M14 付款主体、概念映射和设计图。CHNHCM-010—013 仅承接本批 M02 BU 后台维护，正文入口见[规格入口](../specs/README.md)；其他组织对象及 M04/M14 的具体业务、物理设计分别由后续所属领域专项规格承接，待立项明确文档编号。
+本决定适用于 M02 及直接关联的 M04 工作关系、M14 付款主体、概念映射和设计图。010 至 013 承接最初的 M02 业务单元维护。组织用途由 M02 声明，人事在 M04 办理直接入职，付款职责见 M14 目标设计。[207 主体用途与绑定](../specs/m02/207-legal-entity-design.md#legal-entity-purpose-handoff) · [401 入职权限及入口](../specs/m04/401-direct-hire-requirements.md#m04-br-001) · [402 入职页面](../specs/m04/402-hire-interactions.md#1-从哪一页办理) · [M14 工资支付与银行用途](../architecture/target/modules/m14.md) · [登记表](../governance/registry.json)
 
 ## 1 背景与适用问题
 
@@ -26,7 +26,7 @@
 
 `Work Relationship` 定义为人与组织之间按类型记录的一段系统关系，可承载劳动关系、非劳动工作关系及非工作关联。`Employment` 保留英文和身份，中文明确为“工作关系记录”，旧名“用工关系”保留为检索别名。
 
-`Employment.entityId` 是本段关系关联的 M02 组织身份引用，不能仅凭此字段认定用人、用工、付款或扣缴角色。建立关系时记录实际关系性质及依据：劳动关系明确用人单位，派遣事实另外记录派遣单位和接收方，非劳动关联使用对应角色。实际用工方可以随具体派遣/任职事实变化，不强制压成工作关系上的单一永恒角色；这些人员关系的物理字段和事务设计由后续 M04 专项规格承接，待立项明确文档编号，不交给本批 M02 的 CHNHCM-013。
+`Employment.entityId` 是本段关系关联的 M02 组织身份引用。用人、用工、付款和扣缴角色各按实际依据确定。M04 建立工作关系时记录关系性质和依据。劳动关系明确用人单位，派遣分别记录派遣单位和接收方，非劳动关联使用对应角色。实际用工方可以随具体派遣或任职期间变化。401 规定直接入职采用哪些依据、形成哪些事实，403 规定工作关系、首任职及必要主选择怎样一并保存。[入职依据与结果](../specs/m04/401-direct-hire-requirements.md#m04-br-002) · [入职事务](../specs/m04/403-hire-technical-contract.md#hire-transaction)
 
 M02 声明组织可承担的用途及资格，不据此宣告某人与该单位已建立劳动关系；具体人员关系由 M04 维护。M11/M12/M14 通过自己的合同确定扣缴、参缴和付款责任，M04 不接管这些运营账户或资金事实。用人单位变化与仅用工地点、接收方变化分别办理，不能统一当作“换公司”。
 
@@ -77,4 +77,4 @@ Oracle 将 Legal Employer 记录在工作关系层；其工作关系同时覆盖
 
 原术语修订结果见[009 验证记录](../verification/009-m02-terminology.md)，外部事实及项目解释见[来源核对](../reference/m02-terminology-sources.json)，采用文件的前后摘要见[本仓修订链](../reference/local-revisions.json)。原报告保留其受测范围，本次格式与内容保留情况的审阅证据由登记表链接。
 
-Organization lead 协同 M04、M14 及受影响消费域维护者维护角色映射和下游影响；本批 M02 文档准备由 [008](../archive/plans/008-next-steps.md) 组织，其他领域任务随所属专项立项承接。2026-10-31 的[系列评审修订](../verification/013-series-review-fixes.md)仅澄清上述交接，原组织角色、关系语义及外部事实依据保持。本次未替代其他 ADR 或反转原决定；后续重要决定反转按 [014](../governance/014-document-management.md) 新增 ADR 并记录替代关系，外部依据有变化时另行核验并保留旧证据。
+Organization lead 协同 M04、M14 及受影响消费域维护者维护角色映射和下游影响。008 组织了最初的 M02 文档准备，2026-10-31 的系列评审将其他领域的业务与物理设计交给所属专项。后续重要决定反转时按 014 新增 ADR 并记录替代关系，外部依据有变化时另行核验并保留旧证据。[008 原计划](../archive/plans/008-next-steps.md) · [当时的系列评审](../verification/013-series-review-fixes.md) · [014 文档管理](../governance/014-document-management.md)
