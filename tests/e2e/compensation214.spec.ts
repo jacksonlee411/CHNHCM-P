@@ -24,21 +24,41 @@ async function payJourney(page: Page) {
   await page.getByLabel('生效日期').fill(first);
   await expect(page.getByText('生效日制度', { exact: true })).toBeVisible();
   await amount.fill('15500');
-  await button('保存').click();
+  const [invalid] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === root),
+    button('保存').click(),
+  ]);
+  expect(invalid.status()).toBe(422);
+  expect((await invalid.json()).field).toBe('amount');
   await expect(amount).toBeFocused();
   await amount.fill('12100');
-  await page.route(
-    '**' + root,
-    async (route) => {
-      if (route.request().method() === 'POST') {
-        await route.fetch();
-        await route.abort('failed');
-      } else await route.continue();
-    },
-    { times: 1 },
-  );
-  await button('保存').click();
-  await expect(page.getByText(/已保存 · 申请号/)).toBeVisible({ timeout: 25000 });
+  let key = '';
+  let originalReceipt: { submissionId: string; award: { revision: string } } | undefined;
+  await page.route('**' + root, async (route) => {
+    if (route.request().method() !== 'POST' || key) return route.continue();
+    key = route.request().headers()['idempotency-key'];
+    const applied = await route.fetch();
+    originalReceipt = await applied.json();
+    await route.abort('failed');
+  });
+  const [recovered] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.request().method() === 'POST'
+        && new URL(r.url()).pathname === '/api/v1/compensation/award-receipts/' + key + '/resolve',
+      { timeout: 25000 },
+    ),
+    button('保存').click(),
+  ]);
+  await page.unroute('**' + root);
+  expect(originalReceipt?.submissionId).toBe(key);
+  expect(originalReceipt?.award?.revision).toBeTruthy();
+  expect(recovered.status()).toBe(200);
+  expect(await recovered.json()).toMatchObject({
+    submissionId: key,
+    outcome: 'accepted',
+    award: { revision: originalReceipt?.award.revision },
+  });
+  await expect(page.getByText('已保存 · 申请号 ' + key, { exact: true })).toBeVisible({ timeout: 25000 });
   const records = page.getByRole('table', { name: '按日核定记录' });
   await records.getByRole('button', { name: '更正' }).click();
   await expect(amount).toHaveValue('12100.00');

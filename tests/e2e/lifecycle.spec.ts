@@ -222,7 +222,7 @@ test("单条入口按末条生效后状态，进入带值边界与真实编辑�
  await form(page,'REACTIVATE',resume,'恢复草稿');await page.getByRole('button',{name:'取消编辑',exact:true}).click();
  await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('button',{name:'继续编辑',exact:true}).click();await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('恢复草稿');
  await page.getByRole('button',{name:'取消编辑',exact:true}).click();await page.getByRole('button',{name:'放弃修改',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
- await page.getByRole('button',{name:dateLabel('2026-01-01'),exact:true}).click();
+ await select(page, '2026-01-01');
  await openMoreActions(page);await expect(page.getByRole('menuitem',{name:'停用业务单元',exact:true})).toHaveCount(0);await expect(page.getByRole('menuitem',{name:'重新启用业务单元',exact:true})).toHaveCount(0);
  await expect(page.getByRole('menuitem',{name:'插入停用与重新启用',exact:true})).toBeVisible();await page.keyboard.press('Escape');
  const d=await read(page,today);expect(d.timeline).toHaveLength(2);expect(d.timeline.at(-1)).toMatchObject({effectiveDate:stop,state:'inactive',name:'甲'});

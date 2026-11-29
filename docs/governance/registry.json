@@ -115,11 +115,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 按原评审逐项复核标准、实际写入点及验证证据",
-        "scope": "开发锁定组合、OpenAPI 类型生成及运行客户端、X03 本地会话与生产交付边界。",
+        "date": "2026-11-29",
+        "reviewer": "Codex 按用户委托分轮复核",
+        "scope": "薪酬核定的幂等请求头、回执路径和两个响应共用 UUID 定义，生成客户端及 Go 对合法与非法输入的一致性。",
         "result": "accepted",
-        "evidence": "docs/verification/004-architecture-review-remediation.md"
+        "evidence": "docs/verification/004-domain-contracts-and-replay.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -163,11 +163,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 按原评审逐项复核标准、实际写入点及验证证据",
-        "scope": "登记域的 SQL 检查、跨域资料采用及同事务原始事实归属。含三个漏检反例与七张图面复核。",
+        "date": "2026-11-29",
+        "reviewer": "Codex 按用户委托分轮复核",
+        "scope": "M02 国家与行政区公开端口、M01 路径复核及原采用，M09 任期定薪的唯一写者和 214 验证边界，以及两种 00061 的前向升级入口。",
         "result": "accepted",
-        "evidence": "docs/verification/004-architecture-review-remediation.md"
+        "evidence": "docs/verification/004-domain-contracts-and-replay.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -1004,11 +1004,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 按原评审逐项复核标准、实际写入点及验证证据",
-        "scope": "全新实施唯一性、旧接口退出与原结果查回见 025 专项报告。本次复核业务单元首批安排、固定启停、首条两步及单条分类更正。",
+        "date": "2026-11-29",
+        "reviewer": "Codex 按用户委托分轮复核",
+        "scope": "已有实际消费者时的旧格式退出条件、连续水位、缺失撤销事件、按原身份补拉及重复投递的验收。",
         "result": "accepted",
-        "evidence": "docs/verification/004-architecture-review-remediation.md"
+        "evidence": "docs/verification/004-domain-contracts-and-replay.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3067,11 +3067,11 @@
       "scope": "定义个人核定、真实任职与制度采用、按日投影、原件、当前授权及同笔提交恢复的实现合同。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-28",
-        "reviewer": "Codex 按用户委托评审二期方案并复核修订",
-        "scope": "Go 跨域来源与准确采用、任期按日唯一、修订与回执、并发、撤权和历史保护。",
+        "date": "2026-11-29",
+        "reviewer": "Codex 按用户委托分轮复核",
+        "scope": "任期定薪的提交号格式、非法提交的字段错误、并发重试以及按原提交号查回原修订。",
         "result": "accepted",
-        "evidence": "docs/verification/214-assignment-base-pay-design-review.md"
+        "evidence": "docs/verification/004-domain-contracts-and-replay.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3975,11 +3975,11 @@
       "scope": "九栏字段和多条资料、同人共享、敏感字段授权、整页办理、事务边界与独立验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-28",
-        "reviewer": "Codex 主代理按模型、日期、迁移及正常办理入口分轮复核",
-        "scope": "地址类型按北京办理日选用、同日边界、停用更正、旧修订与原采用。",
+        "date": "2026-11-29",
+        "reviewer": "Codex 按用户委托分轮复核",
+        "scope": "住址新选国家和行政区时的职责分工，只有祖先换版时整笔拒绝、重选后的新路径与单独沿用的省份原采用。",
         "result": "accepted",
-        "evidence": "docs/verification/317-address-type-periods.md"
+        "evidence": "docs/verification/004-domain-contracts-and-replay.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4258,6 +4258,72 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/004-domain-contracts-and-replay.md",
+        "related_documents": ["CHNHCM-002", "CHNHCM-004", "CHNHCM-025", "CHNHCM-214", "CHNHCM-216", "CHNHCM-505"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-29",
+        "base_commit": "e0814f764c75358245bab00b79f464b90394a8b0",
+        "working_tree": "dirty",
+        "change_description": "定薪提交号的公开声明及生成类型、住址采用分工、旧事件退出与迁移规则、M09 交付登记，以及 HTTP、实库和浏览器回归断言。",
+        "environment": "wt-dev-c，Go 1.26.8、PostgreSQL 18.6 隔离库、Chromium 临时固定构建。",
+        "scope": "定薪提交、原号查回，行政区仅上级换版，事件补拉的规范走查以及同号旧库升级。",
+        "results": [
+          {
+            "check": "基线 OpenAPI 接受 pay-001，Go 定薪命令以提交号格式拒绝。",
+            "result": "failed",
+            "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+          },
+          {
+            "check": "修订后五处提交号声明、20 个合法与 8 个非法格式、生成类型一致性。",
+            "result": "passed",
+            "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+          },
+          {
+            "check": "定薪实际 HTTP 的 422、原号重送同一修订与单个源事件，以及两类 00061 前向升级。",
+            "result": "passed",
+            "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+          },
+          {
+            "check": "首轮住址实库和临时浏览器环境在装载完整行政区目录时分别到达 20 分钟时限。",
+            "result": "interrupted",
+            "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+          },
+          {
+            "check": "第二轮住址旧路径已拒绝，重选断言误从公开详情读取仅保存在住址修订中的祖先来源。",
+            "result": "failed",
+            "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+          },
+          {
+            "check": "第三轮实库按人员详情和两份住址修订分别核对，撤权、整笔拒绝、重选及原采用通过。",
+            "result": "passed",
+            "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+          },
+          {
+            "check": "原生 200% 首次在回执提示处超时，同轮其余七项通过。",
+            "result": "failed",
+            "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+          },
+          {
+            "check": "原生 200% 单独复验通过。加强逐号比对后，1440×900 定薪、原生 200% 定薪及同名区县连续两轮六次全部通过。",
+            "result": "passed",
+            "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+          },
+          {
+            "check": "旧事件退役条件按缺号、补拉和重复撤销走查，核对 M09 切片入口、写者及历史验收范围，make check 通过。",
+            "result": "passed",
+            "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+          }
+        ],
+        "limitations": [
+          "M09 个人定薪当前实测至源域 Outbox。旧格式补拉为规则走查，M10 消费尚未接入。",
+          "本次实库与浏览器按影响范围执行，214 的全仓集成超时和用户人工签收仍按原报告区分。"
+        ],
+        "purpose": "retest",
+        "conclusion": "定薪提交与查回、住址上级换版、旧库合流和浏览器两轮复验通过。旧事件退出条件经规范走查。",
+        "evidence_access": "repository"
+      },
       {
         "path": "docs/verification/128-audit-address-upgrade.md",
         "related_documents": [
@@ -5350,7 +5416,8 @@
         ],
         "purpose": "retest",
         "conclusion": "越界 SQL 反例、录用与核编接口、七张架构图已复验。远期招聘需求和交接能力未在本批验收。",
-        "evidence_access": "repository"
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/004-domain-contracts-and-replay.md"
       },
       {
         "path": "docs/verification/025-position-quota-interface-retirement.md",
