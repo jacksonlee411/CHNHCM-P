@@ -4261,15 +4261,19 @@
       {
         "path": "docs/verification/012-country-only-english-name.md",
         "related_documents": [
+          "CHNHCM-003",
           "CHNHCM-012",
+          "CHNHCM-017",
           "CHNHCM-028",
           "CHNHCM-118",
           "CHNHCM-120",
           "CHNHCM-201",
           "CHNHCM-207",
           "CHNHCM-308",
+          "CHNHCM-309",
           "CHNHCM-310",
           "CHNHCM-312",
+          "CHNHCM-504",
           "CHNHCM-505"
         ],
         "format": "numbered",
@@ -4303,6 +4307,16 @@
           },
           {
             "check": "固定环境的升级前后原来源、现权，管理员与查询者桌面 100% 和原生 200% 的正常菜单。",
+            "result": "passed",
+            "evidence": "docs/verification/012-country-only-english-name.md"
+          },
+          {
+            "check": "从 0056463 多轮复查，17 项数据库/API 和 8 项浏览器回归，实测旧程序产生的原值、拒绝回执以及共用字段策略的原授予。",
+            "result": "passed",
+            "evidence": "docs/verification/012-country-only-english-name.md"
+          },
+          {
+            "check": "固定入口三个旧脚本按脚本请求全部返回 404，五份现有文件与独立生产构建一致，两个账号重新从正常菜单验收。",
             "result": "passed",
             "evidence": "docs/verification/012-country-only-english-name.md"
           }
