@@ -410,3 +410,5 @@ M03的[308继承表](../m03/308-job-foundation-contract.md#m03-page-inheritance)
 ## 25 薪酬体系配置接入映射
 
 职级薪酬标准对照职级，薪酬计划对照含成员的职级阶梯。两类对象共用按日维护、独立修订和回执原则，分别验证金额权限、跨计划共享、适用范围、当日标准和保存时依据。八项业务预期由 211 持有，桌面及原生缩放的页面继承由 212 持有。合成容量、重启恢复和实际菜单结果可按对象复查。[业务场景](../m09/211-compensation-configuration.md#design-cases) · [页面继承](../m09/212-compensation-configuration-pages.md#reference-pages) · [两类对象联验](../../verification/210-compensation-i3.md)
+
+同一员工的每份实际任职各有一条个人工资生效日期轴。详情继承部门路径的期间展示方式，员工决定列在轴上，公司制度变化显示在该核定正文内。个人历史修订和原采用可按现权从日志查回。[员工薪酬页签](../m09/215-assignment-base-pay.md#pay-page) · [核定期间和来源](../m09/216-assignment-base-pay-contract.md#pay-adoption)

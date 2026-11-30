@@ -39,9 +39,21 @@ function validDetail(detail: Models['PayDetail']) {
     (!detail.selectedBasis || measured(detail.selectedBasis))
   );
 }
-function unwrapPay<T>(response: Parameters<typeof unwrap<T>>[0], valid: (value: T) => boolean): T {
+function validTimeline(v: Models['PayTimeline']) {
+  return (
+    Array.isArray(v.dates) &&
+    Array.isArray(v.items) && v.items.every(validAward) &&
+    (!v.current || Boolean(v.from && validAward(v.current))) &&
+    Array.isArray(v.policyPeriods) && v.policyPeriods.every((part) => !part.basis || measured(part.basis))
+  );
+}
+function unwrapPay<T>(
+  response: Parameters<typeof unwrap<T>>[0],
+  valid: (value: T) => boolean,
+  format = '2',
+): T {
   const result = unwrap(response);
-  if (response.response.headers.get('X-Base-Pay-Format') !== '2' || !valid(result)) {
+  if (response.response.headers.get('X-Base-Pay-Format') !== format || !valid(result)) {
     throw new ApiError('M09_AWARD_FORMAT', '薪酬页面已更新，请刷新后继续。', 503);
   }
   return result;
@@ -65,16 +77,12 @@ export const payAccess = (assignmentId: string, businessAt?: string) =>
       params: { path: { assignmentId }, query: { businessAt } },
     })
     .then(unwrap);
-export const payDetail = (assignmentId: string, businessAt?: string, candidatePage?: number) =>
+export const payDetail = (assignmentId: string, selectedAwardId?: string) =>
   api
     .GET(base, {
-      params: {
-        header: formatHeader,
-        path: { assignmentId },
-        query: { businessAt, candidatePage: candidatePage === 1 ? undefined : candidatePage },
-      },
+      params: { header: { 'X-Base-Pay-Format': '3' }, path: { assignmentId }, query: { selectedAwardId } },
     })
-    .then((result) => unwrapPay(result, validDetail));
+    .then((result) => unwrapPay(result, validTimeline, '3'));
 export const payContext = (
   assignmentId: string,
   businessAt: string,

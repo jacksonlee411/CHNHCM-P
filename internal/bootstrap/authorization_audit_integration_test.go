@@ -106,13 +106,14 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 	b.call("POST", root+"/transfers", planBody{"businessDate": future, "expectedSourceVersion": source, "department": x.dep, "job": x.job, "notice": "已排期调动"}, foundation.NewID(), 200)
 	original := "/api/v1/compensation/awards/" + award["awardId"].(string) + "/revisions/" + award["revision"].(string)
 	receipt := "/api/v1/compensation/award-receipts/" + key
+	selected := path + "?selectedAwardId=" + award["awardId"].(string)
 	for _, c := range []struct {
 		department string
 		status     int
 	}{{x.dep, 404}, {next, 200}} {
 		f.exec("DELETE FROM access.employment_grant WHERE instance_id=$1 AND principal_id=$2 AND action='read'", f.instance, b.subject)
 		f.exec("INSERT INTO access.employment_grant(instance_id,principal_id,action,department_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", f.instance, b.subject, c.department)
-		for _, route := range []string{path + "?businessAt=" + entry, path + "?businessAt=" + future, original, receipt} {
+		for _, route := range []string{selected, path + "/context?businessAt=" + future, original, receipt} {
 			status, response, err := b.response("GET", route, nil, "")
 			must(t, err)
 			if status != c.status {
@@ -135,11 +136,11 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 	}
 	// On a service day before this employment starts, no dated department covers the term.
 	f.runtime.Compensation.(*compdb.Store).Clock = func() time.Time { return today.AddDate(0, -2, 0) }
-	for _, route := range []string{path + "?businessAt=" + entry, original, receipt} {
+	for _, route := range []string{selected, original, receipt} {
 		b.call("GET", route, nil, "", 404)
 	}
 	f.exec("INSERT INTO access.employment_grant(instance_id,principal_id,action,person_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", f.instance, b.subject, x.person)
-	for _, route := range []string{path + "?businessAt=" + entry, original, receipt} {
+	for _, route := range []string{selected, original, receipt} {
 		b.call("GET", route, nil, "", 200)
 	}
 }

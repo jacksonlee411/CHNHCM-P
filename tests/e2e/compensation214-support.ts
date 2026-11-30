@@ -136,5 +136,19 @@ export async function openPay(page: Page, sample: { name: string; assignment: st
   await pay.press('Enter');
   await expect(pay).toHaveAttribute('aria-selected', 'true');
   await expect(pay).toBeFocused();
-  await expect(page.getByLabel('工资查询日')).toBeVisible();
+  await expect(page.getByText('尚未定薪', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('工资查询日')).toHaveCount(0);
+}
+
+export async function selectPayDate(page: Page, day: string) {
+  const rail = page.getByRole('navigation', { name: '生效日期' });
+  const button = rail.locator('[data-day="' + day + '"]');
+  if (await rail.locator('[data-date-menu="all"]').isVisible()) {
+    await rail.locator('[data-date-menu="all"]').click();
+    await page.getByRole('menuitem', { name: day, exact: true }).click();
+  } else {
+    await button.focus();
+    await button.press('Enter');
+  }
+  await expect(rail.locator('[aria-current="date"]')).toContainText(day);
 }

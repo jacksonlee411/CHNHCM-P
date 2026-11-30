@@ -49,6 +49,7 @@ function AssignmentDetail({
 
   const navigate = useNavigate();
   const [actionSlot, setActionSlot] = useState<HTMLSpanElement | null>(null);
+  const [payTimelineSlot, setPayTimelineSlot] = useState<HTMLDivElement | null>(null);
   const [historySlot, setHistorySlot] = useState<HTMLDivElement | null>(null);
   const [pageMode, setPageMode] = useState<JobPageMode>('browse');
   const [params, setParams] = useSearchParams();
@@ -130,7 +131,7 @@ function AssignmentDetail({
   const hasPay = !!payRight.data?.available;
   const tabs = showRelatedTabs && (!!profile.data || hasPay);
   const jobQuery = new URLSearchParams(params);
-  for (const key of ['tab','payDay','award','awardRevision','payFocus']) jobQuery.delete(key);
+  for (const key of ['tab','payDay','selectedAwardId','award','awardRevision','payFocus']) jobQuery.delete(key);
   const payQuery = new URLSearchParams(jobQuery);
   payQuery.set('tab', 'pay');
   const waitingForTabs = showRelatedTabs && data?.primaryJob && !profile.data && !profile.error;
@@ -231,7 +232,7 @@ function AssignmentDetail({
               )
             }
             timeline={
-              browsing &&
+              pay ? <div ref={setPayTimelineSlot} /> : browsing &&
               dates.length > 0 && (
                 <EffectiveDates
                   dates={dates}
@@ -288,7 +289,7 @@ function AssignmentDetail({
                 />
               </ObjectForm>}
             </Box>
-            {hasPay && <ObjectTabPanel prefix="person" value="pay" selected={tab}>{pay && <BasePayPanel assignment={assignment} day={day} session={session} host={actionSlot} onDenied={payRight.refresh}/>}</ObjectTabPanel>}
+            {hasPay && <ObjectTabPanel prefix="person" value="pay" selected={tab}>{pay && <BasePayPanel assignment={assignment} session={session} host={actionSlot} timelineHost={payTimelineSlot} onDenied={payRight.refresh}/>}</ObjectTabPanel>}
             {pay && payRight.error && <Alert severity="error" action={<Button onClick={payRight.refresh}>重试</Button>}>{payRight.error}</Alert>}
             {pay && payRight.data && !hasPay && <Alert severity="info">所选任职的薪酬不可用</Alert>}
             {tabs && (

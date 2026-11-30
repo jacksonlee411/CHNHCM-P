@@ -69,7 +69,6 @@ type PayQuery struct {
 	Day                 string
 	Page                int
 	Plan                string
-	Prepare             bool
 	CompareTwelveMonths bool
 }
 type PayDetail struct {
@@ -88,6 +87,29 @@ type PayDetail struct {
 	Message           string     `json:"message,omitempty"`
 	Candidates        []PayBasis `json:"candidates"`
 	Items             []PayAward `json:"items"`
+}
+type AwardDate struct {
+	ID  string `json:"awardId"`
+	Day string `json:"effectiveDate"`
+}
+type PayPolicyPeriod struct {
+	RateUnavailable bool      `json:"rateUnavailable,omitempty"`
+	From            string    `json:"from"`
+	EndInclusive    string    `json:"endInclusive,omitempty"`
+	Basis           *PayBasis `json:"basis,omitempty"`
+}
+type PayTimeline struct {
+	Future        bool              `json:"future,omitempty"`
+	Assignment    string            `json:"assignmentId"`
+	Version       string            `json:"version"`
+	Dates         []AwardDate       `json:"dates"`
+	Current       *PayAward         `json:"current,omitempty"`
+	From          string            `json:"from,omitempty"`
+	EndInclusive  string            `json:"endInclusive,omitempty"`
+	PolicyPeriods []PayPolicyPeriod `json:"policyPeriods"`
+	Actions       []string          `json:"actions"`
+	Items         []PayAward        `json:"items"`
+	Message       string            `json:"message,omitempty"`
 }
 type ConfirmAward struct {
 	Action          string  `json:"action"`
@@ -118,6 +140,7 @@ type AwardResolution struct {
 }
 type AwardService interface {
 	PayAccess(context.Context, foundation.Credentials, string, string) (bool, error)
+	AwardTimeline(context.Context, foundation.Credentials, string, string) (PayTimeline, error)
 	BasePay(context.Context, foundation.Credentials, string, PayQuery) (PayDetail, error)
 	ConfirmAward(context.Context, foundation.Credentials, string, string, string, ConfirmAward) (AwardReceipt, error)
 	AwardOriginal(context.Context, foundation.Credentials, string, string) (PayAward, error)

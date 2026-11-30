@@ -9,9 +9,11 @@ export function PayBasisFacts({
   title,
   day,
   original = false,
+  selectedAwardId,
 }: {
   basis: Basis;
-  title: string;
+  title?: string;
+  selectedAwardId?: string;
   day: string;
   original?: boolean;
 }) {
@@ -28,19 +30,18 @@ export function PayBasisFacts({
     else if (path === planPath) query.set('referenceDate', day);
     else if (record) query.set('selectedRecordId', record);
     const back = new URLSearchParams(location.search);
-    back.set('payFocus', path === planPath ? 'plan' : 'rate');
+    const focusId = ['pay-basis', path === planPath ? 'plan' : 'rate', id, day].join('-');
+    if (selectedAwardId) back.set('selectedAwardId', selectedAwardId);
+    back.set('payFocus', focusId);
     query.set('back', location.pathname + '?' + back);
     return (
-      <Link
-        id={'pay-basis-' + (path === planPath ? 'plan' : 'rate') + '-' + id}
-        to={path + '/' + id + '?' + query}
-      >
+      <Link id={focusId} to={path + '/' + id + '?' + query}>
         {text}
       </Link>
     );
   };
-  return (
-    <ObjectDetailSection title={title}>
+  const fields = (
+    <>
       {(basis.planName || basis.planCode) && (
         <ObjectDetailField label="薪酬计划">
           {link(
@@ -83,6 +84,7 @@ export function PayBasisFacts({
           {money(a.amount)} 元/月
         </ObjectDetailField>
       ))}
-    </ObjectDetailSection>
+    </>
   );
+  return title ? <ObjectDetailSection title={title}>{fields}</ObjectDetailSection> : fields;
 }

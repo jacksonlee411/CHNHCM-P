@@ -6383,6 +6383,35 @@ export interface components {
             };
             current: boolean;
         };
+        PayTimeline: {
+            /** Format: uuid */
+            assignmentId: string;
+            version: string;
+            dates: {
+                /** Format: uuid */
+                awardId: string;
+                /** Format: date */
+                effectiveDate: string;
+            }[];
+            current?: components["schemas"]["PayAward"];
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            endInclusive?: string;
+            /** @description The selected award period starts after the server business day */
+            future?: boolean;
+            policyPeriods: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                endInclusive?: string;
+                basis?: components["schemas"]["PayBasis"];
+                rateUnavailable?: boolean;
+            }[];
+            actions: string[];
+            items: components["schemas"]["PayAward"][];
+            message?: string;
+        };
         PayDetail: {
             /** @description Previous annual base divided across twelve equal months */
             monthlyEquivalent?: string;
@@ -28922,12 +28951,10 @@ export interface operations {
     getBasePay: {
         parameters: {
             query?: {
-                businessAt?: string;
-                candidatePage?: number;
-                planId?: string;
+                selectedAwardId?: string;
             };
             header: {
-                "X-Base-Pay-Format": "2";
+                "X-Base-Pay-Format": "3";
             };
             path: {
                 assignmentId: string;
@@ -28939,11 +28966,11 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
-                    "X-Base-Pay-Format": "2";
+                    "X-Base-Pay-Format": "3";
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PayDetail"];
+                    "application/json": components["schemas"]["PayTimeline"];
                 };
             };
             /** @description Request rejected or unavailable */

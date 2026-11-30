@@ -44,7 +44,7 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	input["effectiveDate"] = entry
 	plan := b.call("POST", plans210, input, foundation.NewID(), 200)
 	allowance["amount"] = "350"
-	b.call("POST", resultPath210(plans210, plan), command210("ADD", plan, jan, planBody{"components": []planBody{basic, allowance}}), foundation.NewID(), 200)
+	janPlan := b.call("POST", resultPath210(plans210, plan), command210("ADD", plan, jan, planBody{"components": []planBody{basic, allowance}}), foundation.NewID(), 200)
 	draft := func(action, day, amount string) planBody {
 		v := get(day)
 		items := v["candidates"].([]any)
@@ -112,7 +112,31 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	two := draft("CORRECT", first, "12000")
 	two["awardId"], two["expectedRevision"], two["note"] = original["awardId"], original["revision"], "与原通知核对"
 	corrected := b.call("POST", path, two, foundation.NewID(), 200)["award"].(planBody)
-	b.call("POST", path, draft("ADJUST", jan, "13000"), foundation.NewID(), 200)
+	timeline := func(id any) planBody {
+		return b.call("GET", path+"?selectedAwardId="+id.(string), nil, "", 200)
+	}
+	readFirst := func() planBody { return timeline(original["awardId"]) }
+	// The plan-only January change is visible even before anyone decides a new salary.
+	open := readFirst()
+	parts := open["policyPeriods"].([]any)
+	if len(parts) != 3 || open["endInclusive"] != nil || len(open["dates"].([]any)) != 1 ||
+		parts[2].(planBody)["from"] != jan || parts[2].(planBody)["basis"].(planBody)["allowances"].([]any)[0].(planBody)["amount"] != "350.00" {
+		t.Fatal(open)
+	}
+	later := b.call("POST", path, draft("ADJUST", jan, "13000"), foundation.NewID(), 200)["award"].(planBody)
+	closed := readFirst()
+	parts = closed["policyPeriods"].([]any)
+	if len(parts) != 2 || closed["endInclusive"] != "2026-12-31" || len(closed["dates"].([]any)) != 2 ||
+		closed["dates"].([]any)[0].(planBody)["awardId"] != corrected["awardId"] ||
+		closed["current"].(planBody)["revision"] != corrected["revision"] ||
+		parts[0].(planBody)["from"] != first || parts[0].(planBody)["endInclusive"] != first ||
+		parts[1].(planBody)["from"] != dec || parts[1].(planBody)["endInclusive"] != "2026-12-31" ||
+		parts[0].(planBody)["basis"].(planBody)["maximum"] != "15000.00" || parts[1].(planBody)["basis"].(planBody)["maximum"] != "16000.00" {
+		t.Fatal(closed)
+	}
+	b.call("GET", path+"?businessAt="+dec, nil, "", 400)
+	b.call("GET", path+"?selectedAwardId="+foundation.NewID(), nil, "", 404)
+
 	for _, sample := range []struct{ day, sum, max string }{{first, "12000.00", "15000.00"}, {dec, "12000.00", "16000.00"}, {jan, "13000.00", "16000.00"}} {
 		v := get(sample.day)
 		if v["current"].(planBody)["amount"] != sample.sum || v["policy"].(planBody)["maximum"] != sample.max {
@@ -128,7 +152,14 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	}
 	inserted := b.call("POST", path, draft("ADJUST", dec, "15500"), foundation.NewID(), 200)["award"].(planBody)
 	del := planBody{"action": "WITHDRAW", "expectedVersion": get(dec)["version"], "effectiveDate": dec, "awardId": inserted["awardId"], "expectedRevision": inserted["revision"], "note": "该笔误建"}
+	if v := readFirst(); v["endInclusive"] != first || len(v["policyPeriods"].([]any)) != 1 {
+		t.Fatal("插入独立工资后未截断前段", v)
+	}
 	b.call("POST", path, del, foundation.NewID(), 200)
+	b.call("GET", path+"?selectedAwardId="+inserted["awardId"].(string), nil, "", 404)
+	if v := readFirst(); v["endInclusive"] != "2026-12-31" || len(v["policyPeriods"].([]any)) != 2 || timeline(later["awardId"])["current"].(planBody)["revision"] != later["revision"] {
+		t.Fatal("撤去后未恢复相邻范围", v)
+	}
 	if v := get(dec); v["current"].(planBody)["revision"] != corrected["revision"] {
 		t.Fatal(v)
 	}
@@ -172,7 +203,7 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	prior := draft("ADJUST", "2026-12-20", "16000")
 	another := newPlan210("DUAL-M", planBody{"mode": "ENTERPRISE"}, basic)
 	another["effectiveDate"] = entry
-	b.call("POST", plans210, another, foundation.NewID(), 200)
+	otherPlan := b.call("POST", plans210, another, foundation.NewID(), 200)
 	onlyAllowance := newPlan210("ONLY-A", planBody{"mode": "ENTERPRISE"}, allowance)
 	onlyAllowance["effectiveDate"] = entry
 	b.call("POST", plans210, onlyAllowance, foundation.NewID(), 200)
@@ -240,10 +271,11 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	reader := f.login("reader", f.readPassword)
 	f.exec("INSERT INTO access.employment_grant(instance_id,principal_id,action,person_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", f.instance, reader.subject, x.person)
 	f.exec("INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'read')", f.instance, reader.subject, secondary)
-	if v := reader.call("GET", secondaryPath+"?businessAt="+dec, nil, "", 200); v["current"] != nil || len(v["actions"].([]any)) != 0 {
+	if v := reader.call("GET", secondaryPath, nil, "", 200); v["current"] != nil || len(v["actions"].([]any)) != 0 {
 		t.Fatal(v)
 	}
-	reader.call("GET", path+"?businessAt="+dec, nil, "", 404)
+	reader.call("GET", path, nil, "", 404)
+	reader.call("GET", secondaryPath+"?selectedAwardId="+original["awardId"].(string), nil, "", 404)
 	reader.call("GET", origPath, nil, "", 404)
 	reader.call("GET", "/api/v1/compensation/award-receipts/"+key, nil, "", 404)
 	secondaryRoot := "/api/v1/assignments/" + secondary
@@ -283,6 +315,9 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	}
 	b.call("POST", "/api/v1/assignments/"+secondary+"/end", planBody{"expectedSourceVersion": head(secondary, jan), "date": jan, "meaning": "last-active", "notice": "兼任届满"}, foundation.NewID(), 200)
 	left := b.call("POST", root+"/leave", planBody{"expectedSourceVersion": head(id, "2027-02-01"), "date": "2027-02-01", "meaning": "last-active", "notice": "聘期届满"}, foundation.NewID(), 200)
+	if v := timeline(later["awardId"]); v["endInclusive"] != "2027-02-01" || v["policyPeriods"].([]any)[0].(planBody)["endInclusive"] != "2027-02-01" {
+		t.Fatal("末段越过实际任期", v)
+	}
 	if v := get("2027-02-02"); v["active"] != false || v["current"] != nil {
 		t.Fatal(v)
 	}
@@ -292,8 +327,49 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 		t.Fatal(rehire)
 	}
 	f.exec("INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'read')", f.instance, b.subject, newTerm)
-	if v := b.call("GET", "/api/v1/compensation/assignments/"+newTerm+"/base-pay?businessAt=2027-03-01", nil, "", 200); v["active"] != true || v["current"] != nil {
+	if v := b.call("GET", "/api/v1/compensation/assignments/"+newTerm+"/base-pay", nil, "", 200); v["message"] != "尚未定薪" || v["current"] != nil {
 		t.Fatal(v)
+	}
+	// Only source objects receive these three policy decisions. Their dates never enter the salary ledger.
+	countFacts := func(table string) int {
+		return f.scalar("SELECT count(*) FROM compensation."+table+" WHERE instance_id=$1", f.instance)
+	}
+	revisions, receipts, events := countFacts("award_revision"), countFacts("award_receipt"), countFacts("award_outbox")
+	planPath := resultPath210(plans210, plan)
+	plan["sourceVersion"] = janPlan["sourceVersion"]
+	renamed := b.call("POST", planPath, command210("ADD", plan, dec, planBody{"name": "专业新计划条款"}), foundation.NewID(), 200)
+	firstPeriods := readFirst()["policyPeriods"].([]any)
+	if len(firstPeriods) != 2 || firstPeriods[1].(planBody)["from"] != dec ||
+		firstPeriods[1].(planBody)["basis"].(planBody)["planName"] != "专业新计划条款" ||
+		firstPeriods[1].(planBody)["basis"].(planBody)["maximum"] != "15800.00" {
+		t.Fatal("同日换计划条款和薪带应为一条制度分段", firstPeriods)
+	}
+	janPlan["sourceVersion"] = renamed["sourceVersion"]
+	stopped := b.call("POST", planPath, command210("DEACTIVATE", janPlan, "2027-01-10", nil), foundation.NewID(), 200)
+	resumed := b.call("POST", planPath, command210("REACTIVATE", stopped, "2027-01-20", nil), foundation.NewID(), 200)
+	janPeriods := timeline(later["awardId"])["policyPeriods"].([]any)
+	if len(janPeriods) != 3 || janPeriods[1].(planBody)["basis"] != nil || janPeriods[1].(planBody)["from"] != "2027-01-10" ||
+		janPeriods[1].(planBody)["endInclusive"] != "2027-01-19" || janPeriods[2].(planBody)["basis"] == nil {
+		t.Fatal("停用和恢复未按原核定期间分段", janPeriods)
+	}
+	if revisions != countFacts("award_revision") || receipts != countFacts("award_receipt") || events != countFacts("award_outbox") {
+		t.Fatal("制度维护或分段读取写入了个人账本")
+	}
+	// Even replacing the basic component on the same plan cannot create an otherwise identical decision.
+	replacement := sourceRow210(grade, rate, "MONTH")
+	b.call("POST", planPath, command210("ADD", resumed, "2027-01-25", planBody{"components": []planBody{replacement, allowance}}), foundation.NewID(), 200)
+	adjustSameAmount := func(planID any) planBody {
+		choices := b.call("GET", path+"/context?businessAt=2027-01-26&planId="+planID.(string), nil, "", 200)
+		choice := choices["selectedBasis"].(planBody)
+		return planBody{"action": "ADJUST", "effectiveDate": "2027-01-26", "expectedVersion": choices["version"], "amount": "13000",
+			"planId": planID, "componentId": choice["componentId"], "basisToken": choice["token"], "reason": "复核本人所用计划"}
+	}
+	if fault := b.call("POST", path, adjustSameAmount(plan["objectId"]), foundation.NewID(), 422); fault["field"] != "amount" {
+		t.Fatal(fault)
+	}
+	decision := b.call("POST", path, adjustSameAmount(otherPlan["objectId"]), foundation.NewID(), 200)["award"].(planBody)
+	if decision["awardId"] == later["awardId"] || decision["basis"].(planBody)["planId"] != otherPlan["objectId"] {
+		t.Fatal(decision)
 	}
 	f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action IN ('compplan.history.read','graderate.history.read')", b.subject)
 	if v := b.call("GET", origPath, nil, "", 200); v["basis"] != nil || v["amount"] != "12100.00" {

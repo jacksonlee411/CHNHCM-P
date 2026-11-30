@@ -33,7 +33,7 @@ import { money } from './rates';
 
 type Props = {
   session: Models['Principal'];
-  detail: Models['PayDetail'];
+  detail: Models['PayTimeline'];
   action: string;
   award?: Award;
   initialDay: string;

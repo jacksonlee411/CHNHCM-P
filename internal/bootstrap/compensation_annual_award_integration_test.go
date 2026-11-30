@@ -62,7 +62,8 @@ func TestCompensationAnnualBasePayThroughHTTP(t *testing.T) {
 	receipt := func(key string) planBody {
 		return b.call("GET", "/api/v1/compensation/award-receipts/"+key, nil, "", 200)["award"].(planBody)
 	}
-	detail := func(day string) planBody { return b.call("GET", path+"?businessAt="+day, nil, "", 200) }
+	atDecisionDay := func(day string) planBody { return b.call("GET", path+"/context?businessAt="+day, nil, "", 200) }
+	timeline := func(id any) planBody { return b.call("GET", path+"?selectedAwardId="+id.(string), nil, "", 200) }
 	checkTarget := func(basis planBody, amount string) {
 		t.Helper()
 		targets, ok := basis["targets"].([]any)
@@ -93,15 +94,21 @@ func TestCompensationAnnualBasePayThroughHTTP(t *testing.T) {
 	oldKey, old := save(draft("FIRST", december, annual))
 	checkAmount(old, "180000.00", "YEAR")
 	checkTarget(old["basis"].(planBody), "22500.00")
-	if detail("2026-11-30")["current"] != nil {
+	if atDecisionDay("2026-11-30")["current"] != nil {
 		t.Fatal("首笔生效前出现工资")
 	}
 	janRate := b.call("POST", resultPath210(rates210, yearRate), command210("ADD", decRate, january, planBody{"amount": "192000"}), foundation.NewID(), 200)
 	for _, day := range []string{january, "2027-01-14"} {
-		v := detail(day)
+		v := atDecisionDay(day)
 		checkAmount(v["current"].(planBody), "180000.00", "YEAR")
 		checkTarget(v["policy"].(planBody), "24000.00")
 	}
+	segments := timeline(old["awardId"])["policyPeriods"].([]any)
+	if len(segments) != 2 || segments[0].(planBody)["endInclusive"] != "2026-12-31" || segments[1].(planBody)["from"] != january {
+		t.Fatal(segments)
+	}
+	checkTarget(segments[0].(planBody)["basis"].(planBody), "22500.00")
+	checkTarget(segments[1].(planBody)["basis"].(planBody), "24000.00")
 	// Two sessions submit the same legal new decision against the same old timeline.
 	raise := draft("ADJUST", "2027-01-15", annual)
 	type reply struct {
@@ -170,14 +177,14 @@ func TestCompensationAnnualBasePayThroughHTTP(t *testing.T) {
 		t.Fatal(updated)
 	}
 	checkAmount(receipt(oldKey), "180000.00", "YEAR")
-	checkAmount(detail("2027-01-15")["current"].(planBody), "192000.00", "YEAR")
+	checkAmount(atDecisionDay("2027-01-15")["current"].(planBody), "192000.00", "YEAR")
 	// Insert a monthly predecessor and a successor, then withdraw only the erroneous annual award.
 	pre := draft("ADJUST", "2026-12-14", monthly)
 	pre["amount"] = "12000"
 	save(pre)
 	mistKey, mist := save(draft("ADJUST", "2026-12-15", annual))
 	find := func() planBody {
-		for _, raw := range detail("2026-12-15")["items"].([]any) {
+		for _, raw := range timeline(mist["awardId"])["items"].([]any) {
 			v := raw.(planBody)
 			if v["revision"] == mist["revision"] {
 				return v["restoration"].(planBody)
@@ -191,10 +198,10 @@ func TestCompensationAnnualBasePayThroughHTTP(t *testing.T) {
 	if restore["nextEffectiveDate"] != january {
 		t.Fatal(restore)
 	}
-	checkAmount(detail("2026-12-15")["current"].(planBody), "186000.00", "YEAR")
+	checkAmount(atDecisionDay("2026-12-15")["current"].(planBody), "186000.00", "YEAR")
 	save(planBody{"action": "WITHDRAW", "effectiveDate": "2026-12-15", "expectedVersion": ctx("2026-12-15", annual)["version"], "awardId": mist["awardId"], "expectedRevision": mist["revision"], "note": "撤去误建"})
-	checkAmount(detail("2026-12-31")["current"].(planBody), "12000.00", "MONTH")
-	checkAmount(detail(january)["current"].(planBody), "13200.00", "MONTH")
+	checkAmount(atDecisionDay("2026-12-31")["current"].(planBody), "12000.00", "MONTH")
+	checkAmount(atDecisionDay(january)["current"].(planBody), "13200.00", "MONTH")
 	checkAmount(receipt(mistKey), "186000.00", "YEAR")
 	// Both annual plans use the same P5 rate. The decision still records the chosen plan.
 	other := newPlan210("MGT-Y2", planBody{"mode": "ENTERPRISE"}, sourceRow210(grade, yearRate, "YEAR"))
@@ -208,13 +215,18 @@ func TestCompensationAnnualBasePayThroughHTTP(t *testing.T) {
 		t.Fatal("没有采用明确选择的年薪计划")
 	}
 	f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'percentage') WHERE principal_id=$1 AND action='compplan.read'", b.subject)
-	if detail(december)["policy"].(planBody)["targets"] != nil || receipt(oldKey)["basis"].(planBody)["targets"] != nil {
+	if timeline(old["awardId"])["policyPeriods"].([]any)[0].(planBody)["basis"].(planBody)["targets"] != nil || receipt(oldKey)["basis"].(planBody)["targets"] != nil {
 		t.Fatal("目标参考未按现权裁剪")
 	}
+	f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'effectiveDate') WHERE principal_id=$1 AND action='graderate.read'", b.subject)
+	limited := timeline(old["awardId"])["policyPeriods"].([]any)
+	if len(limited) == 0 || limited[0].(planBody)["basis"].(planBody)["planName"] == nil || limited[0].(planBody)["basis"].(planBody)["rateId"] != nil || limited[0].(planBody)["basis"].(planBody)["fixed"] != nil {
+		t.Fatal("薪标日期受限时只列可见计划", limited)
+	}
 	f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action IN ('compplan.read','graderate.read')", b.subject)
-	v = detail(december)
+	v = timeline(old["awardId"])
 	checkAmount(v["current"].(planBody), "186000.00", "YEAR")
-	if v["policy"] != nil || receipt(oldKey)["basis"] != nil {
+	if len(v["policyPeriods"].([]any)) != 0 || receipt(oldKey)["basis"] != nil {
 		t.Fatal("来源必须按现权裁剪")
 	}
 	// Use the previous client's wire format on all six routes, including the recovery fence.

@@ -3,6 +3,9 @@ package public
 import "context"
 
 type PayAssignment struct {
+	// Read-time bounds from the current head. They are independent of the frozen adoption.
+	Cancelled     bool   `json:"-"`
+	NextChange    string `json:"-"`
 	Person        string `json:"personId"`
 	Assignment    string `json:"assignmentId"`
 	Employment    string `json:"employmentId"`

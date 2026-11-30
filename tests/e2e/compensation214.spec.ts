@@ -4,7 +4,7 @@ import { desktopViewports } from './desktop-viewports.mjs';
 import { signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { request } from './dated-object-support';
-import { preparePay, openPay, first, january } from './compensation214-support';
+import { preparePay, openPay, selectPayDate, first, january } from './compensation214-support';
 
 async function payJourney(page: Page) {
   const sample = await preparePay(page);
@@ -19,7 +19,7 @@ async function payJourney(page: Page) {
   await button('取消').click();
   await button('放弃修改').click();
   const root = '/api/v1/compensation/assignments/' + sample.assignment + '/base-pay';
-  expect((await request(page, 'GET', root, undefined, undefined, { 'X-Base-Pay-Format': '2' })).body.items).toHaveLength(0);
+  expect((await request(page, 'GET', root, undefined, undefined, { 'X-Base-Pay-Format': '3' })).body.items).toHaveLength(0);
   await button('首次定薪').click();
   await page.getByLabel('生效日期').fill(first);
   await expect(page.getByText('生效日制度', { exact: true })).toBeVisible();
@@ -74,8 +74,15 @@ async function payJourney(page: Page) {
   await page.getByLabel('业务原因').fill('新年度聘任决定');
   await button('保存').click();
   await expect(records).toContainText('13,000.00');
-  await page.getByLabel('工资查询日').fill('2026-12-31');
-  await button('查询').click();
+  await selectPayDate(page, first);
+  const policy = page.getByRole('heading', { name: '适用制度', exact: true }).locator('..');
+  await expect(policy.getByRole('heading', { level: 3 })).toHaveText([first, '2026-12-01 至 2026-12-31']);
+  await expect(policy.getByRole('region', { name: first })).toContainText('15,000.00');
+  const decemberRate = policy.getByRole('region', { name: '2026-12-01 至 2026-12-31' }).getByRole('link', { name: /16,000.00/ });
+  await decemberRate.click();
+  await page.getByRole('link', { name: '返回员工薪酬' }).click();
+  await expect(decemberRate).toBeFocused();
+  await expect(page.getByLabel('工资查询日')).toHaveCount(0);
   await expect(page.locator('.object-detail-field').getByText('12,000.00 元/月', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: /16,000.00/ })).toBeVisible();
   const original = records

@@ -17,6 +17,7 @@
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
+| [218 任职工资核定生效日期与适用制度分段实施计划](../../plans/218-assignment-pay-policy-periods.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 

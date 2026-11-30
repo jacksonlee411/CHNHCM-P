@@ -14195,29 +14195,23 @@ paths:
       security:
       - session: []
       parameters:
-      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["2"]}}
+      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["3"]}}
       - in: path
         name: assignmentId
         required: true
         schema:
           type: string
           format: uuid
-      - in: query
-        name: businessAt
-        schema:
-          type: string
-          format: date
-      - {in: query, name: candidatePage, schema: {type: integer, minimum: 1}}
-      - {in: query, name: planId, schema: {type: string, format: uuid}}
+      - {in: query, name: selectedAwardId, schema: {type: string, format: uuid}}
       responses:
         '200':
           description: Authorized base pay result
           headers:
-            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["2"]}}
+            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["3"]}}
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PayDetail'
+                $ref: '#/components/schemas/PayTimeline'
         default:
           description: Request rejected or unavailable
           content:
@@ -14489,6 +14483,40 @@ components:
       - reason
       - recordedAt
       - current
+    PayTimeline:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, version, dates, actions, items, policyPeriods]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        version: {type: string}
+        dates:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [awardId, effectiveDate]
+            properties:
+              awardId: {type: string, format: uuid}
+              effectiveDate: {type: string, format: date}
+        current: {$ref: '#/components/schemas/PayAward'}
+        from: {type: string, format: date}
+        endInclusive: {type: string, format: date}
+        future: {type: boolean, description: The selected award period starts after the server business day}
+        policyPeriods:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [from]
+            properties:
+              from: {type: string, format: date}
+              endInclusive: {type: string, format: date}
+              basis: {$ref: '#/components/schemas/PayBasis'}
+              rateUnavailable: {type: boolean}
+        actions: {type: array, items: {type: string}}
+        items: {type: array, items: {$ref: '#/components/schemas/PayAward'}}
+        message: {type: string}
     PayDetail:
       type: object
       additionalProperties: false

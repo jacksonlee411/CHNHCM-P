@@ -124,6 +124,12 @@ func (v awardVisibility) project(adoption *awardAdoption) *c.PayBasis {
 }
 
 func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment, day, id string, write bool) (*awardAdoption, error) {
+	return s.awardBasisAt(ctx, u, term, day, id, write, nil)
+}
+
+// next collects the first future boundary of the sources actually consulted, including
+// an inactive source's next start. The write path only resolves its decision day.
+func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment, day, id string, write bool, next *policyWindow) (*awardAdoption, error) {
 	if !term.Active || term.Grade == "" {
 		return nil, nil
 	}
@@ -132,6 +138,9 @@ func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment
 		return nil, e
 	}
 	pi := plan.Records.At(day)
+	if next != nil && pi+1 < len(plan.Records) {
+		cutPeriod(&next.Period, plan.Records[pi+1].Start)
+	}
 	if pi < 0 || !plan.Records[pi].Active {
 		return nil, nil
 	}
@@ -155,20 +164,30 @@ func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment
 	if !s.Scopes.Matches(policy, values) {
 		return nil, nil
 	}
-	rate, e := s.loadRate(ctx, u, rateID, write)
-	if e != nil {
-		return nil, e
+	var rr d.Record[d.RateTerms]
+	if next == nil || next.showRate {
+		rate, e := s.loadRate(ctx, u, rateID, write)
+		if e != nil {
+			return nil, e
+		}
+		ri := rate.Records.At(day)
+		if next != nil && ri+1 < len(rate.Records) {
+			cutPeriod(&next.Period, rate.Records[ri+1].Start)
+		}
+		if ri >= 0 && rate.Records[ri].Active && rate.Key.GradeID == term.Grade && rate.Key.Currency == basic.Currency && rate.Key.Frequency == basic.Frequency && rate.Key.Unit == basic.Unit && rate.Places == 2 {
+			candidate := rate.Records[ri]
+			if basic.Frequency == "MONTH" && candidate.Data.Amounts.Form == "RANGE" || basic.Frequency == "YEAR" && candidate.Data.Amounts.Form == "FIXED" {
+				rr = candidate
+			}
+		}
+		if rr.ID == "" {
+			if next == nil {
+				return nil, nil
+			}
+			next.rateUnavailable = true
+		}
 	}
-	ri := rate.Records.At(day)
-	if ri < 0 || !rate.Records[ri].Active || rate.Key.GradeID != term.Grade || rate.Key.Currency != "CNY" || rate.Key.Frequency != basic.Frequency || rate.Key.Unit != basic.Unit || rate.Places != 2 {
-		return nil, nil
-	}
-	rr := rate.Records[ri]
-	band := rr.Data.Amounts
-	if (basic.Frequency == "MONTH" && band.Form != "RANGE") || (basic.Frequency == "YEAR" && band.Form != "FIXED") {
-		return nil, nil
-	}
-	adoption := awardAdoption{Day: day, Term: term, Currency: rate.Key.Currency, Frequency: rate.Key.Frequency, Unit: rate.Key.Unit, Precision: 2, Sources: map[string]c.Reference{}}
+	adoption := awardAdoption{Day: day, Term: term, Currency: basic.Currency, Frequency: basic.Frequency, Unit: basic.Unit, Precision: 2, Sources: map[string]c.Reference{}}
 	for _, dim := range []string{"legalEntity", "jobFamily", "grade"} {
 		if !used[dim] {
 			continue
@@ -177,7 +196,10 @@ func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment
 		if err != nil {
 			return nil, err
 		}
-		if !g.Allowed || !has(g.ReadFields, "name") {
+		if !g.Allowed || !has(g.ReadFields, "name") || next != nil && !has(g.ReadFields, "effectiveDate") {
+			if next != nil {
+				next.restricted = true
+			}
 			return nil, nil
 		}
 		var src foundation.CatalogSource
@@ -192,6 +214,12 @@ func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment
 		if e != nil {
 			return nil, e
 		}
+		if next != nil {
+			for _, seg := range src.Segments {
+				cutPeriod(&next.Period, seg.From)
+				cutPeriod(&next.Period, seg.Until)
+			}
+		}
 		ix := slices.IndexFunc(src.Segments, func(seg foundation.CatalogSegment) bool { return seg.Active && seg.Includes(day) })
 		if ix < 0 {
 			return nil, nil
@@ -204,16 +232,23 @@ func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment
 	}
 	b := &adoption.Basis
 	b.PlanID, b.PlanCode, b.PlanName, b.PlanRecord, b.PlanRevision, b.ScopeVersion = id, plan.Code, pr.Data.Name, pr.ID, pr.Revision, policy.Version
-	b.ComponentID, b.ComponentName, b.RateID, b.RateRecord, b.RateRevision = basic.ID, basic.Name, rateID, rr.ID, rr.Revision
-	b.Minimum, b.Guidance, b.Maximum, b.Fixed = band.Minimum, band.Guidance, band.Maximum, band.Amount
-	e = u.tx.QueryRow(ctx, `SELECT p.id::text,r.id::text FROM compensation.plan_version p,compensation.grade_rate_version r
+	b.ComponentID, b.ComponentName = basic.ID, basic.Name
+	band := rr.Data.Amounts
+	if rr.ID != "" {
+		b.RateID, b.RateRecord, b.RateRevision = rateID, rr.ID, rr.Revision
+		b.Minimum, b.Guidance, b.Maximum, b.Fixed = band.Minimum, band.Guidance, band.Maximum, band.Amount
+		e = u.tx.QueryRow(ctx, `SELECT p.id::text,r.id::text FROM compensation.plan_version p,compensation.grade_rate_version r
  WHERE p.instance_id=$1 AND p.plan_id=$2 AND p.record_id=$3 AND p.revision=$4 AND p.action<>'DELETE'
  AND r.instance_id=$1 AND r.rate_id=$5 AND r.record_id=$6 AND r.revision=$7 AND r.action<>'DELETE'`, s.Instance, id, pr.ID, pr.Revision, rateID, rr.ID, rr.Revision).Scan(&b.PlanSource, &b.RateSource)
+	} else {
+		e = u.tx.QueryRow(ctx, `SELECT id::text FROM compensation.plan_version
+ WHERE instance_id=$1 AND plan_id=$2 AND record_id=$3 AND revision=$4 AND action<>'DELETE'`, s.Instance, id, pr.ID, pr.Revision).Scan(&b.PlanSource)
+	}
 	if e != nil {
 		return nil, e
 	}
 	for _, row := range pr.Data.Components {
-		if (row.Nature == "BONUS" || row.Nature == "PERFORMANCE") && row.Method == "PERCENT" && row.Currency == basic.Currency && row.Frequency == "YEAR" && basic.Frequency == "YEAR" {
+		if rr.ID != "" && (row.Nature == "BONUS" || row.Nature == "PERFORMANCE") && row.Method == "PERCENT" && row.Currency == basic.Currency && row.Frequency == "YEAR" && basic.Frequency == "YEAR" {
 			amount, ok := d.TargetQuote(pr.Data.Components, row.ID, term.Grade, func(link d.RateLink) (string, bool) {
 				return band.Amount, link.RateID == rateID
 			})
@@ -224,6 +259,9 @@ func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment
 		if row.Nature == "ALLOWANCE" && row.Method == "FIXED" && row.Currency == "CNY" && row.Frequency == "MONTH" {
 			b.Allowances = append(b.Allowances, c.PayAllowance{Name: row.Name, Amount: row.Amount})
 		}
+	}
+	if next != nil {
+		return &adoption, nil
 	}
 	// Keep the complete source snapshots above. The editor token compares only the facts
 	// used on this day, so changing a later source segment does not invalidate this decision.

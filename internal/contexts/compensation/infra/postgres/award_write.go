@@ -193,7 +193,7 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 			if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 				return e
 			}
-			if e == nil && prior.Amount == r.Amount && prior.Frequency == r.adoption.Frequency && prior.adoption.Basis.PlanID == r.adoption.Basis.PlanID && prior.adoption.Basis.ComponentID == r.adoption.Basis.ComponentID {
+			if e == nil && prior.Amount == r.Amount && prior.PayMeasure == r.adoption.measure() && prior.adoption.Basis.PlanID == r.adoption.Basis.PlanID {
 				return d.Invalid("amount", "与前一份核定相比没有变化")
 			}
 		}

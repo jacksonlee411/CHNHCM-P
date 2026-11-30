@@ -4,7 +4,7 @@ import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support
 import { seed308 } from './staffing308-support';
 import { signIn } from './hire-fixture';
 import { openPersonnel } from './app-navigation';
-import { december, entry, january, openPay, postAwardFixture, preparePay } from './compensation214-support';
+import { december, entry, january, openPay, selectPayDate, postAwardFixture, preparePay } from './compensation214-support';
 
 async function prepareAnnual(page: Page) {
   const family = await seed308(page, 'jobfamily', undefined, { name: '管理系列' + randomUUID().slice(0, 7) });
@@ -114,11 +114,10 @@ async function crossUnitJourney(page: Page) {
   await button(page, '确认撤去').click();
   await expect(page.locator('#pay-award-form')).toHaveCount(0);
   for (const [day, expected] of [
-    ['2026-12-15', '12,000.00 元/月'],
+    [december, '12,000.00 元/月'],
     [january, '13,200.00 元/月'],
   ]) {
-    await page.getByLabel('工资查询日').fill(day);
-    await button(page, '查询').click();
+    await selectPayDate(page, day);
     await expect(fields(page).filter({ hasText: '个人基本工资' })).toContainText(expected);
   }
   const original = records

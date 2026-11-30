@@ -152,18 +152,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		if e = u.tx.QueryRow(ctx, "SELECT count(*) FROM compensation.award_period WHERE instance_id=$1 AND assignment_id=$2", s.Instance, id).Scan(&live); e != nil {
 			return e
 		}
-		if rights.First && live == 0 && term.Active {
-			out.Actions = append(out.Actions, "FIRST")
-		}
-		if rights.Adjust && live > 0 && term.Active {
-			out.Actions = append(out.Actions, "ADJUST")
-		}
-		if rights.History && rights.Correct {
-			out.Actions = append(out.Actions, "CORRECT")
-		}
-		if rights.History && rights.Withdraw {
-			out.Actions = append(out.Actions, "WITHDRAW")
-		}
+		out.Actions = awardActions(rights, live, term.Active)
 		v, e := u.awardVisibility(ctx, false)
 		if e != nil {
 			return e
@@ -177,7 +166,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 					return e
 				}
 				out.Current = &current
-				if query.Prepare && query.CompareTwelveMonths && current.Frequency == "YEAR" {
+				if query.CompareTwelveMonths && current.Frequency == "YEAR" {
 					out.MonthlyEquivalent = d.MonthlyEquivalent(current.Amount)
 				}
 				policyID = r.adoption.Basis.PlanID
@@ -185,21 +174,19 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 				return e
 			}
 		}
-		if query.Prepare || policyID == "" {
-			if out.Candidates, e = s.awardCandidates(ctx, u, term, day, rights, v); e != nil {
-				return e
-			}
-			out.CandidateCount = len(out.Candidates)
-			for i := range out.Candidates {
-				if query.Plan == out.Candidates[i].PlanID {
-					out.SelectedBasis = &out.Candidates[i]
-					break
-				}
-			}
-			out.CandidatePage = min(query.Page, max(1, (out.CandidateCount+out.CandidatePageSize-1)/out.CandidatePageSize))
-			start := (out.CandidatePage - 1) * out.CandidatePageSize
-			out.Candidates = out.Candidates[start:min(start+out.CandidatePageSize, out.CandidateCount)]
+		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, rights, v); e != nil {
+			return e
 		}
+		out.CandidateCount = len(out.Candidates)
+		for i := range out.Candidates {
+			if query.Plan == out.Candidates[i].PlanID {
+				out.SelectedBasis = &out.Candidates[i]
+				break
+			}
+		}
+		out.CandidatePage = min(query.Page, max(1, (out.CandidateCount+out.CandidatePageSize-1)/out.CandidatePageSize))
+		start := (out.CandidatePage - 1) * out.CandidatePageSize
+		out.Candidates = out.Candidates[start:min(start+out.CandidatePageSize, out.CandidateCount)]
 		switch {
 		case !term.Active:
 			out.Message = "该日无有效任职"
@@ -213,54 +200,59 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			if current != nil {
 				out.Policy = v.project(current)
 			} else {
-				out.Message = "原计划或薪标在查询日已不适用"
+				out.Message = "原计划或薪标在拟生效日已不适用"
 			}
 		case len(out.Candidates) == 0 && (rights.UseAll || len(rights.Plans) > 0):
 			out.Message = "该日没有可采用的基本工资计划"
 		}
-		if query.Prepare || !rights.History {
-			return nil
-		}
-		rows, e := u.tx.Query(ctx, awardSelect+"WHERE r.instance_id=$1 AND r.assignment_id=$2 ORDER BY r.effective_date DESC,r.recorded_at DESC,r.revision", s.Instance, id)
-		if e != nil {
-			return e
-		}
-		var records []awardRow
-		for rows.Next() {
-			r, e := scanAward(rows)
-			if e != nil {
-				rows.Close()
-				return e
-			}
-			records = append(records, r)
-		}
-		rows.Close()
-		if e = rows.Err(); e != nil {
-			return e
-		}
-		if rights.Withdraw {
-			// The log is newest first. Only effective revisions can be neighbours.
-			var previous *c.PayAward
-			for i := len(records) - 1; i >= 0; i-- {
-				item := &records[i].PayAward
-				if !item.Current {
-					continue
-				}
-				item.Restoration = &c.AwardRestoration{}
-				if previous != nil {
-					item.Restoration.Amount = previous.Amount
-					item.Restoration.PayMeasure = previous.PayMeasure
-					previous.Restoration.NextDate = item.Day
-				}
-				previous = item
-			}
-		}
-		for _, r := range records {
-			out.Items = append(out.Items, r.PayAward)
-		}
 		return nil
 	})
 	return
+}
+
+func (s *Store) awardLog(ctx context.Context, u *unit, id string, rights access.BasePayRights) ([]c.PayAward, error) {
+	items := []c.PayAward{}
+	if !rights.History {
+		return items, nil
+	}
+	rows, e := u.tx.Query(ctx, awardSelect+"WHERE r.instance_id=$1 AND r.assignment_id=$2 ORDER BY r.effective_date DESC,r.recorded_at DESC,r.revision", s.Instance, id)
+	if e != nil {
+		return nil, e
+	}
+	var records []awardRow
+	for rows.Next() {
+		r, e := scanAward(rows)
+		if e != nil {
+			rows.Close()
+			return nil, e
+		}
+		records = append(records, r)
+	}
+	rows.Close()
+	if e = rows.Err(); e != nil {
+		return nil, e
+	}
+	if rights.Withdraw {
+		// The log is newest first. Only effective revisions can be neighbours.
+		var previous *c.PayAward
+		for i := len(records) - 1; i >= 0; i-- {
+			item := &records[i].PayAward
+			if !item.Current {
+				continue
+			}
+			item.Restoration = &c.AwardRestoration{}
+			if previous != nil {
+				item.Restoration.Amount = previous.Amount
+				item.Restoration.PayMeasure = previous.PayMeasure
+				previous.Restoration.NextDate = item.Day
+			}
+			previous = item
+		}
+	}
+	for _, r := range records {
+		items = append(items, r.PayAward)
+	}
+	return items, nil
 }
 
 func (s *Store) readAwardReceipt(ctx context.Context, u *unit, key string) (v c.AwardReceipt, err error) {
