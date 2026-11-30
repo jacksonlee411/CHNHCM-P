@@ -95,7 +95,7 @@ class PreviewTests(unittest.TestCase):
         self.write(self.sql, INDEX)
         plan = self.report()['shadow']
         self.assertEqual((plan['scope'], plan['integration_filter'], plan['integration_shards'],
-                          plan['browser_files']), ('selected', '^Test', 5, ['staffing.spec.ts']))
+                          plan['browser_files']), ('selected', '^Test', 9, ['staffing.spec.ts']))
         for bad in [INDEX.replace('staffing.job_read (', 'access.grants ('),
                     INDEX.replace('CREATE INDEX', 'CREATE UNIQUE INDEX'), INDEX + 'DELETE FROM staffing.job;',
                     INDEX.replace('active, start_date', 'lower(name)'), INDEX.replace('DROP INDEX staffing.', 'DROP INDEX access.')]:

@@ -124,7 +124,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（86）](#evidence-acceptance) · [问题复验（66）](#evidence-retest) · [方案评审（109）](#evidence-review) · [实施评审与问题排查（4）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（86）](#evidence-acceptance) · [问题复验（66）](#evidence-retest) · [方案评审（109）](#evidence-review) · [实施评审与问题排查（4）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -226,7 +226,7 @@
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
 | 137、134、014 | [CHNHCM-137 项目技能 CI 与规范入口复验](../../verification/137-project-skill-ci.md) | 2026-11-30 定稿 | 纯技能说明进入文档检查，配套脚本和可执行入口仍触发全量。验收交接和现行薪酬规格均可从公开入口定位。 [后续记录](../../verification/137-candidate-modes-and-handover.md) | 本仓报告 |
-| 137 | [CHNHCM-137 PR 54 集成分片超时复验](../../verification/137-pr54-integration-shard-timings.md) | 2026-11-30 定稿 | 两次超时已定位到累计包耗时。校准后完整清单无遗漏、重复或空片。 | 本仓报告及公开 CI |
+| 137 | [CHNHCM-137 PR 54 集成分片超时复验](../../verification/137-pr54-integration-shard-timings.md) | 2026-11-30 定稿 | 两次超时已定位到累计包耗时。校准后完整清单无遗漏、重复或空片。 [后续记录](../../verification/137-pr54-full-integration-capacity.md) | 本仓报告及公开 CI |
 | 137、014、017、134、005 | [CHNHCM-137 候选选测与运行指南多轮复评](../../verification/137-candidate-multiround-review.md) | 2026-11-30 定稿 | 文档和受测输入的误判已复验，预检与正式选测读取同一候选，运行入口和历史章节可定位。 [后续记录](../../verification/137-pr54-integration-shard-timings.md) | 本仓报告 |
 | 137、017、134、014 | [CHNHCM-137 候选文件模式与验收入口复验](../../verification/137-candidate-modes-and-handover.md) | 2026-11-30 定稿 | 两种 Git 执行位反例均已通过，4490 与原 4390 的责任可区分，仓内受限报告章节可查回。 [后续记录](../../verification/137-candidate-multiround-review.md) | 本仓报告 |
 | 316、120、128、026、202、505、317、313、401、403、506、507 | [CHNHCM-316 日期、修订与原采用复评](../../verification/316-dates-and-original-adoption.md) | 2026-11-29 定稿 | 四项采纳及履职补录整改已实测并更新固定 4386。办理所需的岗位和实际日期可独立登记，辅助资料按需引用，满编差额和原修订可查。一次性要求按事项发生日、持续条件按适用期间的通用标准已采纳。 | 本仓报告，部分原件需权限 |
@@ -425,6 +425,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 137 | [CHNHCM-137 完整 DB/API 分片容量复验](../../verification/137-pr54-full-integration-capacity.md) | 2026-11-30 定稿 | 仅校准权重仍触及包预算。九片方案按逐根耗时回放进入 15 分钟目标范围，清单覆盖全部根。 | 本仓报告及公开 CI |
 | 012、023、124、137 | [CHNHCM-012 标准桌面与关键流程放大验收](../../verification/012-standard-desktop-validation.md) | 2026-11-28 定稿 | 已取消短屏和 400% 专项。标准桌面与关键流程原生 200% 分批实测，18 项去重通过，4490 只读历史往返通过。 [后续记录](../../verification/142-retired-desktop-conditions.md) | 本仓报告，部分原件需权限 |
 | 141、137、136 | [CHNHCM-141 本地预检设施验证](../../verification/141-local-preflight.md) | 2026-11-23 定稿 | 本地预检能区分候选、首败与复验，空分片和目标遮蔽反例保留。远程门禁及托管成本未验。 | 本仓报告，部分原件需权限 |
 | 136、137 | [CHNHCM-136 正常交付的 Actions 成本观察](../../verification/136-actions-observation.md) | 2026-11-23 定稿 | 10 次交付、34 次运行共估算 5693 runner 分钟。可比业务样本不足以确认整体节省 25% 至 33%，无实付账单。 | 本仓报告，部分原件需权限 |

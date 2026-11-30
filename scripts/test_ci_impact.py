@@ -118,6 +118,7 @@ class ImpactTests(unittest.TestCase):
 
     def test_backend_country_includes_geo_location_and_legal_consumers(self):
         p = self.select('internal/contexts/organization/domain/country/catalog.go')
+        self.assertIn(p['integration_shards'], range(1, 6))
         for test in ['TestCountryCatalog', 'TestGeoAreaCreation', 'TestLocationAddress', 'TestLegalEntitySources', 'TestEnterpriseReferences', 'TestGeographyJoint']:
             self.assertRegex(test, p['integration_filter'])
         self.assertIsNone(re.search(p['integration_filter'], 'TestDepartmentExport'))
@@ -153,7 +154,7 @@ class ImpactTests(unittest.TestCase):
         self.assertEqual((browser['integration_shards'], browser['browser_shards']), (0, 1))
         self.assertEqual(browser['browser_files'], ['department-journeys.spec.ts'])
         integration = self.select('tests/integration/department_contract_test.go')
-        self.assertEqual((integration['integration_shards'], integration['browser_shards']), (5, 0))
+        self.assertEqual((integration['integration_shards'], integration['browser_shards']), (9, 0))
         unit = self.select('internal/contexts/organization/domain/department/path_test.go')
         self.assertEqual((unit['scope'], unit['integration_shards'], unit['browser_shards']), ('selected', 0, 0))
 
@@ -168,7 +169,7 @@ class ImpactTests(unittest.TestCase):
                      'tests/e2e/fixtures.ts', 'api/openapi.yaml', 'unknown.file']:
             with self.subTest(path=path):
                 p = self.select(path)
-                self.assertEqual((p['scope'], p['integration_shards'], p['browser_shards']), ('full', 5, 16))
+                self.assertEqual((p['scope'], p['integration_shards'], p['browser_shards']), ('full', 9, 16))
         self.assertEqual(impact.select(['docs/README.md'], self.policy, False, ci.ROOT)['scope'], 'full')
 
     def test_deleted_frontend_keeps_consumer_tests_and_unknown_test_delete_widens(self):

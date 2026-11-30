@@ -2450,9 +2450,9 @@
       "review": {
         "date": "2026-11-30",
         "reviewer": "Codex（本次自审）",
-        "scope": "第 4.1、13 节候选内的消费者、附件及生成输入，核对隔离索引、提交回放和正式 PR 计划。",
+        "scope": "第 7、13 节完整 DB/API 层的分片与限定集合上限，核对 PR #54 实际超时、编译清单和历史用量识别。",
         "result": "accepted",
-        "evidence": "docs/verification/137-candidate-multiround-review.md"
+        "evidence": "docs/verification/137-pr54-full-integration-capacity.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -28691,6 +28691,35 @@
         "limitations": ["回放是按已记录测试根时间作的预算估算。新提交的正式用时与门禁结果见 PR。"],
         "purpose": "retest",
         "conclusion": "两次超时已定位到累计包耗时。校准后完整清单无遗漏、重复或空片。",
+        "follow_up": "docs/verification/137-pr54-full-integration-capacity.md",
+        "evidence_access": "public_ci"
+      },
+      {
+        "path": "docs/verification/137-pr54-full-integration-capacity.md",
+        "related_documents": ["CHNHCM-137"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "ec716c3517e87970e68b06647c1e96fcc8520a20",
+        "working_tree": "dirty",
+        "change_description": "根据第二个托管候选实测，将完整 DB/API 套件配置为九片，并保留历史矩阵识别。",
+        "environment": "PR #54 两个公开合并候选、托管 PostgreSQL 运行日志及本树实际编译清单。",
+        "scope": "完整 DB/API 层、限定集合、用量记录及远程汇总。",
+        "results": [
+          {
+            "check": "五片校准候选第 1、3 片触及 Go 包 20 分钟预算，其余三个 DB 分片及 16 个浏览器分片通过。",
+            "result": "failed",
+            "evidence": "docs/verification/137-pr54-full-integration-capacity.md"
+          },
+          {
+            "check": "逐根回放 5 至 9 片并核对编译清单，2 个前置与 9 个后续分片完整覆盖 486 个测试根。",
+            "result": "passed",
+            "evidence": "docs/verification/137-pr54-full-integration-capacity.md"
+          }
+        ],
+        "limitations": ["按历史逐根耗时回放只用于分片预算。远程通过状态、真实作业时长及用量以对应候选运行记录为准。"],
+        "purpose": "technical",
+        "conclusion": "仅校准权重仍触及包预算。九片方案按逐根耗时回放进入 15 分钟目标范围，清单覆盖全部根。",
         "evidence_access": "public_ci"
       }
     ]
