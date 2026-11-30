@@ -1,0 +1,31 @@
+批次,406类型键,实测位置,4497稳定入口,桌面卡宽CSSpx,桌面控制区高CSSpx,桌面横溢出CSSpx,200%内宽CSSpx,200%内高CSSpx,200%DPR,200%纵向可滚距离CSSpx,200%横溢出CSSpx,查询账号实测,键盘与返回实测
+1,enterprise,本页资料卡,http://127.0.0.1:4497/settings/organization/enterprise/83d3f75d-765e-4d8c-a1a0-de0e3331887b,1260,64,0,640,450,2,373,0,获权只读,唯一直达；原件返回当前
+1,bu,本页资料卡,http://127.0.0.1:4497/settings/organization/business-units/f2317e42-83fd-4617-9b70-8ac7ceaae222,1260,64,0,640,450,2,384,0,获权只读,列表原行链接还焦
+1,role,本页资料卡,http://127.0.0.1:4497/settings/security/roles/19137e3a-dfc6-437e-94d2-2c10c7147207,1260,64,0,640,450,2,74,0,直达详情及 API 403,列表原行链接还焦
+2,document,本人资料卡及本行弹框,http://127.0.0.1:4497/personnel/employees/a3704578-c98d-4ff3-9bd0-ebed697e5464,1260,64,0,640,450,2,1641,0,逐项查看后回到原行,弹框 Escape 后原行按钮；应用回本人草稿
+2,address,本人资料卡及本行弹框,http://127.0.0.1:4497/personnel/employees/a3704578-c98d-4ff3-9bd0-ebed697e5464,1260,64,0,640,450,2,1641,0,逐项查看后回到原行,弹框 Escape 后原行按钮；应用回本人草稿
+2,contact,本人资料卡及本行弹框,http://127.0.0.1:4497/personnel/employees/a3704578-c98d-4ff3-9bd0-ebed697e5464,1260,64,0,640,450,2,1641,0,逐项查看后回到原行,弹框 Escape 后原行按钮；应用回本人草稿
+2,relative,本人资料卡及本行弹框,http://127.0.0.1:4497/personnel/employees/a3704578-c98d-4ff3-9bd0-ebed697e5464,1260,64,0,640,450,2,1641,0,逐项查看后回到原行,弹框 Escape 后原行按钮；应用回本人草稿
+2,education,本人资料卡及本行弹框,http://127.0.0.1:4497/personnel/employees/a3704578-c98d-4ff3-9bd0-ebed697e5464,1260,64,0,640,450,2,1641,0,逐项查看后回到原行,弹框 Escape 后原行按钮；应用回本人草稿
+2,credential,本人资料卡及本行弹框,http://127.0.0.1:4497/personnel/employees/a3704578-c98d-4ff3-9bd0-ebed697e5464,1260,64,0,640,450,2,1641,0,逐项查看后回到原行,弹框 Escape 后原行按钮；应用回本人草稿
+2,bank,本人资料卡及本行弹框,http://127.0.0.1:4497/personnel/employees/a3704578-c98d-4ff3-9bd0-ebed697e5464,1260,64,0,640,450,2,1641,0,无银行栏目；掩码另于隔离分片验,弹框 Escape 后原行按钮；应用回本人草稿
+3,addrtype,本页资料卡,http://127.0.0.1:4497/settings/personnel/address-types/1b7a82b4-75ae-4dbb-bcae-b6e161015de0,1260,64,0,640,450,2,119,0,直达详情及 API 403,列表原行链接还焦
+3,country,本页资料卡,http://127.0.0.1:4497/settings/basic-data/country-regions/b0666d69-c3c0-5a3d-87ff-307e8b440bdf,1260,64,0,640,450,2,449,0,获权只读,列表原行链接还焦
+3,location,本页资料卡,http://127.0.0.1:4497/settings/organization/locations/0b511663-ca23-428e-be33-daad0be5844d,1260,64,0,640,450,2,563,0,获权只读,列表原行链接还焦
+3,legal,本页资料卡,http://127.0.0.1:4497/settings/organization/legal-entities/80a1954b-ca4e-4593-ae82-9e1bccba42b8,1260,64,0,640,450,2,612,0,获权只读,列表原行链接还焦
+3,purpose,本页资料卡,http://127.0.0.1:4497/settings/organization/legal-entities/80a1954b-ca4e-4593-ae82-9e1bccba42b8/purposes,1260,64,0,640,450,2,255,0,获权只读,返回法律实体用途页签还焦
+4,function,本页资料卡,http://127.0.0.1:4497/settings/staffing/job-functions/358a9e3b-96a3-4412-9e5b-9933775e1f39,1260,64,0,640,450,2,411,0,获权只读,列表原行链接还焦
+4,family,本页资料卡,http://127.0.0.1:4497/settings/staffing/job-families/82b961ed-085c-4bd7-8c05-71e5c8940927,1260,64,0,640,450,2,411,0,获权只读,列表原行链接还焦
+4,job,本页资料卡,http://127.0.0.1:4497/settings/staffing/jobs/c038e2c9-51b3-4ba5-b9d2-c211428654d9,1260,64,0,640,450,2,563,0,获权只读,列表原行链接还焦
+4,grade,本页资料卡,http://127.0.0.1:4497/settings/staffing/grades/962fd9d9-ab2c-421e-8a32-480ee53b3350,1260,64,0,640,450,2,411,0,获权只读,列表原行链接还焦
+4,ladder,本页资料卡,http://127.0.0.1:4497/settings/staffing/grade-ladders/06ce5f6f-fd73-41b0-bcb5-dc53e68cf161,1260,64,0,640,450,2,473,0,获权只读,列表原行链接还焦
+4,position,本页资料卡,http://127.0.0.1:4497/settings/staffing/positions/2663e5a6-e470-4e64-b5c1-5e67bc5a3e30,1260,64,0,640,450,2,686,0,获权只读,列表原行链接还焦
+4,hierarchy,本页资料卡,http://127.0.0.1:4497/settings/staffing/position-hierarchies,1260,65,0,640,450,2,12,0,获权只读,封存结构返回当前，保留岗位节点
+4,quota,本页资料卡,http://127.0.0.1:4497/settings/staffing/positions/2663e5a6-e470-4e64-b5c1-5e67bc5a3e30/quota,1260,64,0,640,450,2,321,0,获权只读,岗位定义页签与原定额、未来定额可定位
+4,staffrule,本页资料卡,http://127.0.0.1:4497/settings/staffing/assignment-policies,1260,64,0,640,450,2,507,0,获权只读,返回当前资料，保留行筛选
+5,rate,本页资料卡,http://127.0.0.1:4497/settings/compensation/grade-rates/8b378a5a-659d-4479-8ec8-5027c9d7c909,1260,64,0,640,450,2,791,0,获权只读,列表原行链接还焦
+5,plan,本页资料卡,http://127.0.0.1:4497/settings/compensation/plans/fb6ec208-3a5e-49ee-854d-09156d5920be,1260,64,0,640,450,2,684,0,获权只读,列表原行链接还焦
+5,component,计划资料卡及本节,http://127.0.0.1:4497/settings/compensation/plans/fb6ec208-3a5e-49ee-854d-09156d5920be,1260,64,0,640,450,2,684,0,获权只读,随计划返回列表原行链接
+5,scope,计划资料卡及本节,http://127.0.0.1:4497/settings/compensation/plans/fb6ec208-3a5e-49ee-854d-09156d5920be,1260,64,0,640,450,2,684,0,获权只读,随计划返回列表原行链接
+6,scopeDef,本页资料卡,http://127.0.0.1:4497/settings/security/roles/43622938-da59-4700-a64d-69eb2e933cdd,1260,64,0,640,450,2,1,0,直达详情及 API 403,列表原行链接还焦
+6,fieldDef,本页资料卡,http://127.0.0.1:4497/settings/security/roles/c018d89b-c401-489d-a1c7-77ace8f83ff6,1260,64,0,640,450,2,12,0,直达详情及 API 403,列表原行链接还焦

@@ -10925,7 +10925,8 @@
         "verified": true
       },
       "new_evidence": [
-        "docs/verification/206-legal-entity-implementation.md"
+        "docs/verification/206-legal-entity-implementation.md",
+        "docs/verification/407-detail-templates-phase2.md"
       ],
       "target_files": [
         "internal/bootstrap/legal_entity206_integration_test.go",
@@ -11027,7 +11028,8 @@
         "verified": true
       },
       "new_evidence": [
-        "docs/verification/308-job-page-standard-implementation.md"
+        "docs/verification/308-job-page-standard-implementation.md",
+        "docs/verification/407-detail-templates-phase2.md"
       ],
       "target_files": [
         "tests/e2e/staffing308.spec.ts",
@@ -11206,7 +11208,8 @@
         "verified": true
       },
       "new_evidence": [
-        "docs/verification/139-position-workspace-implementation.md"
+        "docs/verification/139-position-workspace-implementation.md",
+        "docs/verification/407-detail-templates-phase2.md"
       ],
       "target_files": [
         "internal/bootstrap/staffing139_workspace_integration_test.go",
@@ -11313,7 +11316,8 @@
       },
       "new_evidence": [
         "docs/verification/315-position-quota-implementation.md",
-        "docs/verification/027-t03-department-and-position-access.md"
+        "docs/verification/027-t03-department-and-position-access.md",
+        "docs/verification/407-detail-templates-phase2.md"
       ],
       "target_files": [
         "internal/contexts/staffing/domain/quota_test.go",
@@ -11630,7 +11634,8 @@
         "verified": true
       },
       "new_evidence": [
-        "docs/verification/029-grant-management-experience.md"
+        "docs/verification/029-grant-management-experience.md",
+        "docs/verification/407-detail-templates-phase2.md"
       ],
       "target_files": [
         "tests/e2e/access-management.spec.ts",

@@ -127,7 +127,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（89）](#evidence-acceptance) · [问题复验（68）](#evidence-retest) · [方案评审（113）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（90）](#evidence-acceptance) · [问题复验（68）](#evidence-retest) · [方案评审（113）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -135,6 +135,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 407 | [CHNHCM-407 三套详情维护模板第二阶段验收](../../verification/407-detail-templates-phase2.md) | 2026-12-01 定稿 | 第二阶段 30 类通过，累计 36/45。最终完整复评未发现新增主要问题，两个手工环境保留运行。 | 本仓报告 |
 | 407 | [CHNHCM-407 三套详情维护模板第一阶段验收](../../verification/407-detail-templates-phase1.md) | 2026-11-30 定稿 | 第一阶段通过。修订后完整复评未发现新增主要问题，六个入口和原记录返回可复查。 | 本仓报告 |
 | 030、028、501、507、215、216 | [CHNHCM-030 指定任期的个人基本工资查询授权实施验证](../../verification/030-assignment-base-pay-access.md) | 2026-11-30 定稿 | 指定任期的查询授权及 T01 至 T04 本地交接完成，4627 原卷升级对账通过。 | 本仓报告 |
 | 003、012、017、028、118、120、201、207、308、309、310、312、504、505 | [CHNHCM-012 仅国家/地区保留英文名称](../../verification/012-country-only-english-name.md) | 2026-11-30 定稿 | 国家/地区保留英文名与英文检索，其他 12 类对象撤下独立英文名，原来源可按现权查回。 | 本仓报告 |

@@ -29372,6 +29372,49 @@
         "purpose": "acceptance",
         "conclusion": "指定任期的查询授权及 T01 至 T04 本地交接完成，4627 原卷升级对账通过。",
         "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/407-detail-templates-phase2.md",
+        "related_documents": [
+          "CHNHCM-407"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "94781cb687ca74d5fc5951878e5283480022181e",
+        "working_tree": "clean",
+        "change_description": "固定构建取自第二阶段产品提交，验收登记另行提交。",
+        "environment": "wt-dev-e 的 4496、4497，独立 PostgreSQL 和有界面 Chromium。",
+        "scope": "30 类对象的逐类实页及历史、权限、键盘、保存边界。",
+        "results": [
+          {
+            "check": "按原 406 类型键从菜单或父详情逐项复验 30 类，两个同构建参考及三个角色。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase2.md"
+          },
+          {
+            "check": "仓库文档、边界、Go 单元及 vet、TypeScript；22 项真实 DB/API 集成测试根。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase2.md"
+          },
+          {
+            "check": "首轮 43/45，两项焦点首败已修复；最终 39/39。30 类实页在 1440×900 及原生 200% 逐项核查。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase2.md"
+          },
+          {
+            "check": "4496、4497 升级演练和实址核对，每环境 227 张表及定向查询授权对账。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase2.md"
+          }
+        ],
+        "limitations": [
+          "4497 提供合成经办及受限样本，4496 按原权只读复核。",
+          "当前资料的历史输出按 501–505 合同；余九类办理对象列入第三阶段。"
+        ],
+        "conclusion": "第二阶段 30 类通过，累计 36/45。最终完整复评未发现新增主要问题，两个手工环境保留运行。",
+        "evidence_access": "repository"
       }
     ]
   },
