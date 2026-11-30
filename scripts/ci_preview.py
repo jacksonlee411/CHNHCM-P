@@ -8,30 +8,14 @@ import subprocess
 import tarfile
 import tempfile
 
+from ci_candidate import working_candidate
 from ci_shards import FULL_BROWSER, FULL_INTEGRATION
-from ci_coverage import regular_input, special_tree_paths
 from ci_impact import full, select
 from ci_policy import POLICY, ROOT, changed_paths, git, run, validate_mapping
 
 
 def names(*args, root):
     return run('git', *args, cwd=root).decode().split('\0')[:-1]
-
-
-def working_changes(base, root):
-    tracked = names('diff', '--no-renames', '--name-only', '-z', base, '--', root=root)
-    untracked = names('ls-files', '--others', '--exclude-standard', '-z', root=root)
-    paths = sorted(set(tracked + untracked))
-    if not special_tree_paths(base, root).isdisjoint(paths):
-        return paths, False
-    for path in paths:
-        try:
-            mode = (root / path).lstat().st_mode
-        except (FileNotFoundError, NotADirectoryError):
-            continue
-        if not regular_input(path, mode):
-            return paths, False
-    return paths, True
 
 
 API_SPEC = 'api/openapi.yaml'
@@ -131,16 +115,12 @@ def report(base, paths, regular, tree, repo):
     return dict(changed_files=len(paths), current=current, shadow=shadow, shadow_inputs=admitted)
 
 
-def preview(base_ref='origin/main', head_ref=None, repo=ROOT):
-    def resolve(ref):
-        return git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}', root=repo)
-    target, head = resolve(base_ref), resolve(head_ref or 'HEAD')
+def compare_candidate(target, head, repo, *, working_tree=None, env=None):
     base = git('merge-base', target, head, root=repo)
-    if head_ref is None:
-        paths, regular = working_changes(base, repo)
+    paths, regular = changed_paths(base, working_tree or head, repo, env=env)
+    if working_tree is not None:
         result = report(base, paths, regular, repo, repo)
     else:
-        paths, regular = changed_paths(base, head, repo)
         # Replay the candidate's mappings and consumer source, including files
         # since removed or renamed. No branch or worktree registration is needed.
         folders = {'apps', 'packages', 'cmd', 'internal', 'api', 'deploy', 'tests', 'db', '.github'}
@@ -158,8 +138,18 @@ def preview(base_ref='origin/main', head_ref=None, repo=ROOT):
                         else:
                             regular = False
             result = report(base, paths, regular, tree, repo)
-    return dict(target=target, merge_base=base, head=head, working_tree=head_ref is None,
+    return dict(target=target, merge_base=base, head=head, working_tree=working_tree is not None,
                 needs_base_sync=base != target, **result)
+
+
+def preview(base_ref='origin/main', head_ref=None, repo=ROOT):
+    if head_ref is None:
+        with working_candidate(base_ref, repo) as (candidate, env):
+            return compare_candidate(candidate['base'], candidate['head'], repo, working_tree=candidate['tree'], env=env)
+
+    def resolve(ref):
+        return git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}', root=repo)
+    return compare_candidate(resolve(base_ref), resolve(head_ref), repo)
 
 
 def main():

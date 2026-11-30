@@ -19,8 +19,8 @@ POLICY = '.github/ci-scopes.json'
 SHA = re.compile(r'^[0-9a-f]{40}$')
 
 
-def run(*args, cwd=ROOT):
-    return subprocess.check_output(args, cwd=cwd, stderr=subprocess.PIPE)
+def run(*args, cwd=ROOT, env=None):
+    return subprocess.check_output(args, cwd=cwd, env=env, stderr=subprocess.PIPE)
 
 
 def git(*args, root=ROOT):
@@ -31,8 +31,8 @@ def regular_input(path, mode):
     return stat.S_ISREG(mode) and not (mode & stat.S_IXUSR and project_skill_entry(PurePosixPath(path)))
 
 
-def special_tree_paths(ref, root):
-    entries = run('git', 'ls-tree', '-rz', ref, cwd=root).decode().split('\0')[:-1]
+def special_tree_paths(ref, root, env=None):
+    entries = run('git', 'ls-tree', '-rz', ref, cwd=root, env=env).decode().split('\0')[:-1]
     special = set()
     for entry in entries:
         metadata, path = entry.split('\t', 1)
@@ -42,14 +42,14 @@ def special_tree_paths(ref, root):
     return special
 
 
-def changed_paths(base, head, root=ROOT):
+def changed_paths(base, head, root=ROOT, *, env=None):
     if not SHA.fullmatch(base) or not SHA.fullmatch(head):
         raise ValueError('invalid diff endpoints')
     # Disabling rename detection deliberately includes BOTH old and new names.
-    raw = run('git', 'diff', '--no-renames', '--name-only', '-z', base, head, '--', cwd=root)
+    raw = run('git', 'diff', '--no-renames', '--name-only', '-z', base, head, '--', cwd=root, env=env)
     paths = raw.decode().split('\0')[:-1]
     for ref in [base, head]:
-        if not special_tree_paths(ref, root).isdisjoint(paths):
+        if not special_tree_paths(ref, root, env).isdisjoint(paths):
             return paths, False
     return paths, True
 

@@ -120,6 +120,18 @@ def markdown_anchors(text):
     return ANCHORS.findall(markdown_prose(text))
 
 
+def markdown_sections(text):
+    sections = {fragment: " " + fragment.upper() if re.fullmatch(r"[mx]\d\d-(br|ac|scn|tl)-\d{3}", fragment) else ""
+                for fragment in markdown_anchors(text)}
+    for level, title in HEADINGS.findall(markdown_body(text)):
+        # Plain numbered headings have a GitHub fragment. Use an explicit anchor for richer Markdown.
+        number = re.match(r"(\d+(?:\.\d+)*) ", title)
+        if len(level) > 1 and number and re.fullmatch(r"[\w .、，：/（）()\-]+", title):
+            fragment = re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-")
+            sections[fragment] = " §" + number[1]
+    return sections
+
+
 def heading_errors(text, label, numbered=True):
     errors = []
     headings = HEADINGS.findall(markdown_body(text))
@@ -494,6 +506,7 @@ def validate_governance(root, registry):
 
     reports = governance.get('verification_records')
     report_paths = {}
+    private_report_sections = {}
     if not isinstance(reports, list):
         errors.append('governance verification_records must be an array')
         reports = []
@@ -552,6 +565,8 @@ def validate_governance(root, registry):
             report_text = path.read_text(encoding='utf-8')
             if PRIVATE_REPORT_NOTICE in report_text.splitlines():
                 require(access == 'restricted', f'{label}: private report pointer requires restricted access')
+            if access == 'restricted':
+                private_report_sections[value] = markdown_sections(report_text)
             errors.extend(heading_errors(report_text, value, numbered=not legacy_report))
             for level, title in HEADINGS.findall(markdown_body(report_text)):
                 if len(level) == 1:
@@ -631,6 +646,8 @@ def validate_governance(root, registry):
             if relative in markdown:
                 graph[value].append(relative)
                 fragment = unquote(url.fragment)
+                if fragment and relative in private_report_sections:
+                    require(fragment in private_report_sections[relative], f'{value}: missing public report section: {target}')
                 if STABLE_ANCHOR_CANDIDATE.fullmatch(fragment):
                     require(bool(STABLE_ANCHOR.fullmatch(fragment)), f'{value}: invalid stable ID target: {target}')
                 if fragment.startswith(('term-', 'source-')) or STABLE_ANCHOR_CANDIDATE.fullmatch(fragment):

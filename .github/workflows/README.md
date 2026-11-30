@@ -15,7 +15,7 @@
 
 提交前优先使用本地预检发现问题、修复并复验，再集中推送。远程集成可按需全量。公共仓库自动运行选中的浏览器分片并核对结果。私有仓库默认本地实测浏览器，显式要求远程时核对所选分片。后续候选自动核对原始成功 job、两次合并树的变化和实际分片清单。补文档时可仅运行文档检查与汇总。局部修复只派发受影响和仍欠验证的分片，quality 摘要列出本次派发数和来源。最终候选和 main 汇总复核原件。[逐片复用规则](../../docs/governance/137-actions-and-validation.md#14-同一-pr-的后续全量候选)
 
-开发和修复可在草稿中进行，quality 摘要显示正式 PR 需要覆盖的分片数。实际派发数见正式候选的 quality 摘要。本地用 `make ci-preview` 查看完整差异，转为正式 PR 前用 `make ci-ready` 核对生成物并运行对应的前置回归。[候选准备与分组回放](../../docs/governance/137-actions-and-validation.md#13-减少正式候选的全量启动次数)
+开发和修复可在草稿中进行，quality 摘要显示正式 PR 需要覆盖的分片数。实际派发数见正式候选的 quality 摘要。本地用 `make ci-preview` 查看完整差异，转为正式 PR 前用 `make ci-ready` 核对生成物并运行对应的前置回归。两条命令都按将要提交的 Git 文件树判断执行位。[候选准备与分组回放](../../docs/governance/137-actions-and-validation.md#13-减少正式候选的全量启动次数)
 
 本地可用 `make ci-preflight` 复验前置流程。全量的其他分片执行各自余集，限定计划保留原范围。试点默认全部使用托管 Linux。独立一次性 runner 池就绪后，可分别设置仓库变量 `CI_BROWSER_SELF_HOSTED_SHARDS` 和 `CI_INTEGRATION_SELF_HOSTED_SHARDS`，按分片数逐步扩大。两个变量的边界、宿主和撤回步骤见 [137 资源约定](../../docs/governance/137-actions-and-validation.md#12-全量前置回归与一次性-runner-试点)。覆盖与成本数据见 [136 试点记录](../../docs/verification/136-hosted-minutes-pilot.md)。
 

@@ -551,11 +551,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
-        "reviewer": "Codex 主代理（本次逐项自审）",
-        "scope": "第 2 节干净基线与脏工作区定稿原件、受限来源归属，第 8.1 节实质修订的当次审阅登记。",
+        "date": "2026-11-30",
+        "reviewer": "Codex（本次自审）",
+        "scope": "第 9 节受限报告章节在公开检出中的定位、原件权限及治理检查范围。",
         "result": "accepted",
-        "evidence": "docs/verification/014-document-and-asset-governance.md"
+        "evidence": "docs/verification/137-candidate-modes-and-handover.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -638,11 +638,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-26",
-        "reviewer": "Codex 主代理（依用户决定及原采纳记录复核）",
-        "scope": "固定验证环境 V127-I01—07 及已获采纳的并发重建、续跑与普通服务边界。",
+        "date": "2026-11-30",
+        "reviewer": "Codex（本次自审）",
+        "scope": "公共仓 B 的 4490 入口、原私有仓 4390 的交接范围和历史环境章节链接。",
         "result": "accepted",
-        "evidence": "docs/verification/511-physical-archive.md"
+        "evidence": "docs/verification/137-candidate-modes-and-handover.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -2353,11 +2353,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
-        "reviewer": "Codex 主代理（本次逐项自审）",
-        "scope": "第 2 节 P 仓检出，第 5.1 节本树项目技能入口、快进或引入指定提交，第 6 节私有组织原件和重放账本的仓外边界。",
+        "date": "2026-11-30",
+        "reviewer": "Codex（本次自审）",
+        "scope": "第 1 节公共仓 B 与原私有仓的环境归属、端口和独立初始化。",
         "result": "accepted",
-        "evidence": "docs/verification/014-document-and-asset-governance.md"
+        "evidence": "docs/verification/137-candidate-modes-and-handover.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -2450,9 +2450,9 @@
       "review": {
         "date": "2026-11-30",
         "reviewer": "Codex（本次自审）",
-        "scope": "第 4.1 节项目技能说明的路径、文件模式和混合改动选测。按真实技能提交与临时 Git 候选复核。",
+        "scope": "第 4.1、13 节项目技能执行位的双向反例，以及两条本地命令、提交回放与正式分类器对同一 Git 树的选择。",
         "result": "accepted",
-        "evidence": "docs/verification/137-project-skill-ci.md"
+        "evidence": "docs/verification/137-candidate-modes-and-handover.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -28604,6 +28604,35 @@
         "limitations": ["分片数来自本地预检。托管运行时间与用户手工环境的在线状态未测。"],
         "purpose": "retest",
         "conclusion": "纯技能说明进入文档检查，配套脚本和可执行入口仍触发全量。验收交接和现行薪酬规格均可从公开入口定位。",
+        "follow_up": "docs/verification/137-candidate-modes-and-handover.md",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/137-candidate-modes-and-handover.md",
+        "related_documents": ["CHNHCM-137", "CHNHCM-017", "CHNHCM-134", "CHNHCM-014"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "6d4c820ebc0e094b4ec46af3b6234575a6ab32f5",
+        "working_tree": "dirty",
+        "change_description": "统一 Git 候选树的文件模式选测，更正公共仓 B 的验收入口并修复受限报告的章节定位。",
+        "environment": "wt-dev-f 本地工作树、临时 Git 仓库和公开检出的 Markdown。",
+        "scope": "技能入口的 Git 执行位、4490 和 4390 的交接归属、受限报告的仓内章节引用。",
+        "results": [
+          {
+            "check": "core.fileMode=false 下的两种反向误判已复现。修复后本地预览、预检、提交回放和正式分类器一致，原索引及工作文件保持。",
+            "result": "passed",
+            "evidence": "docs/verification/137-candidate-modes-and-handover.md"
+          },
+          {
+            "check": "两份指南均定位到 4490 的公开交接。16 份受限报告的 23 个缺失章节可在公开检出定位，私有链接沿用各自固定原件。",
+            "result": "passed",
+            "evidence": "docs/verification/137-candidate-modes-and-handover.md"
+          }
+        ],
+        "limitations": ["按仓内资料核对环境归属和私有原件地址。未访问用户验收服务或原仓私有附件。"],
+        "purpose": "retest",
+        "conclusion": "两种 Git 执行位反例均已通过，4490 与原 4390 的责任可区分，仓内受限报告章节可查回。",
         "evidence_access": "repository"
       }
     ]

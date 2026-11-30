@@ -492,6 +492,17 @@ class DocumentGovernanceTests(unittest.TestCase):
         report['evidence_access'] = 'restricted'
         self.assertEqual([], self.errors())
 
+    def test_private_report_chapter_links_resolve_in_the_public_pointer(self):
+        report = self.add_report()
+        report['evidence_access'] = 'restricted'
+        pointer = '# CHNHCM-014 原件\n\n原附件由原仓保管。\n\n## 1 公开摘要\n'
+        self.write(report['path'], pointer + '\n`<a id="9-历史结果"></a>`\n')
+        self.link(report['path'] + '#1-公开摘要')
+        self.link(report['path'] + '#9-历史结果')
+        self.assert_rejected('missing public report section')
+        self.write(report['path'], pointer + '\n<a id="9-历史结果"></a>\n\n当次核对了历史记录。\n')
+        self.assertEqual([], self.errors())
+
     def test_follow_up_must_identify_a_different_registered_report(self):
         report = self.add_report()
         for target in (report['path'], self.policy['path'], 'docs/verification/missing.md'):

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from ci_policy import POLICY
+from ci_policy import POLICY, selection_for
 from ci_preview import API_CLIENT, preview, response_texts
 from ci_ready import ReadyRun, candidate, check_generated, check_ready, execute_ready
 
@@ -141,6 +141,37 @@ class PreviewTests(unittest.TestCase):
         self.git('add', name)
         self.git('commit', '-qm', 'link')
         self.assertEqual(self.report('HEAD')['current']['scope'], 'full')
+
+    def test_skill_scope_matches_candidate_tree_when_git_ignores_worktree_modes(self):
+        name = '.agents/skills/chnhcm-p-example/SKILL.md'
+        self.git('config', 'core.fileMode', 'false')
+        for mode, indexed, scope in ((0o644, '+x', 'full'), (0o755, '-x', 'docs')):
+            with self.subTest(mode=oct(mode), indexed=indexed):
+                self.write(name, 'staged')
+                (self.root / name).chmod(mode)
+                self.git('add', '--chmod=' + indexed, name)
+                staged = self.git('ls-files', '--stage', name)
+                self.write(name, 'working ' + indexed)
+                local = self.report()['current']
+                with patch('ci_ready.check_ready') as check:
+                    folder = execute_ready(self.base, self.root)
+                ready = json.loads((folder / 'result.json').read_text())
+                self.assertEqual(staged, self.git('ls-files', '--stage', name))
+                self.assertEqual((self.root / name).stat().st_mode & 0o777, mode)
+                tree = ready['candidate']['tree']
+                for oid in (tree, self.git('hash-object', name)):
+                    lookup = subprocess.run(['git', 'cat-file', '-e', oid], cwd=self.root, stderr=subprocess.DEVNULL)
+                    self.assertNotEqual(lookup.returncode, 0)
+                self.git('add', '-A')
+                self.git('commit', '-qm', 'candidate ' + indexed)
+                self.assertEqual(tree, self.git('rev-parse', 'HEAD^{tree}'))
+                replay = self.report('HEAD')['current']
+                formal = selection_for(self.base, self.git('rev-parse', 'HEAD'), self.root)
+                self.assertEqual(formal['scope'], scope)
+                self.assertEqual(replay, formal)
+                self.assertEqual(local, formal)
+                self.assertEqual(ready['scope'], scope)
+                self.assertEqual(check.call_args.args[0], formal)
 
     def test_copy_detects_new_and_different_generated_files_without_mutating_candidate(self):
         self.write('Makefile', 'generate:\n\tcp input output\n\tcp input new-output\n')

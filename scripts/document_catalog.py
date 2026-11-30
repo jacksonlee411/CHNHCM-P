@@ -7,8 +7,8 @@ from pathlib import Path
 import re
 from urllib.parse import unquote, urlsplit
 
-from document_governance import (EVIDENCE_ACCESS, HEADINGS, REPORT_PURPOSES, link_definitions,
-                                 link_occurrences, markdown_anchors, markdown_body, markdown_prose)
+from document_governance import (EVIDENCE_ACCESS, REPORT_PURPOSES, link_definitions,
+                                 link_occurrences, markdown_prose, markdown_sections)
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "docs/governance/registry.json"
@@ -48,16 +48,7 @@ def link(label, path, directory=None):
 
 
 def section_numbers(path):
-    text = path.read_text(encoding="utf-8")
-    sections = {fragment: " " + fragment.upper() if re.fullmatch(r"[mx]\d\d-(br|ac|scn|tl)-\d{3}", fragment) else ""
-                for fragment in markdown_anchors(text)}
-    for level, title in HEADINGS.findall(markdown_body(text)):
-        # Plain numbered headings have a GitHub fragment. Use an explicit anchor for richer Markdown.
-        number = re.match(r"(\d+(?:\.\d+)*) ", title)
-        if len(level) > 1 and number and re.fullmatch(r"[\w .、，：/（）()\-]+", title):
-            fragment = re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-")
-            sections[fragment] = " §" + number[1]
-    return sections
+    return markdown_sections(path.read_text(encoding="utf-8"))
 
 
 def clause_navigation(documents):
