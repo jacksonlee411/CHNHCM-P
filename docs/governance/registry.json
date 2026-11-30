@@ -29151,22 +29151,40 @@
         ],
         "format": "numbered",
         "purpose": "acceptance",
-        "status": "draft",
+        "status": "final",
         "date": "2026-11-30",
-        "base_commit": "466c310240f02b42fd9202400d0b91479363891d",
+        "base_commit": "a0468fb2d76ac4d0ff95089cf7ea2cbba1d500b4",
         "working_tree": "dirty",
-        "change_description": "实施三套详情维护模板的首批对象。",
-        "environment": "wt-dev-e 固定工作树。",
-        "scope": "第一阶段代码复评、隔离实页及固定环境验收。",
+        "change_description": "六个详情入口复用共享资料页，统一办理控件、原件和直接返回；受测产品对应提交，工作区另有验收文档。",
+        "environment": "wt-dev-e，固定构建 Chromium / PostgreSQL。4496 原业务库，4497 隔离手工样本，另有两次自动冒烟和独立数据库集成。",
+        "scope": "六类详情的三轮实现复评、按日期和来源读取、授权、操作、滚动及返回，两个端口交接。",
         "results": [
           {
-            "check": "第一阶段代码复评、隔离实页及固定环境验收。",
-            "result": "not_run",
+            "check": "make check，全套 Go 单元、vet、前端类型、文档和边界。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase1.md"
+          },
+          {
+            "check": "五个受影响的真实数据库/API 集成测试根。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase1.md"
+          },
+          {
+            "check": "最终固定构建 18/18 浏览器场景，同一构建的六页 100% 与原生 200% 复验。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase1.md"
+          },
+          {
+            "check": "4496 升级排演、历史对账和现权；4497 精确 09007 三日样本及原件。",
+            "result": "passed",
             "evidence": "docs/verification/407-detail-templates-phase1.md"
           }
         ],
-        "limitations": [],
-        "conclusion": "待执行。",
+        "limitations": [
+          "4496 管理员无跨人员登记簿查询权，招聘目录为空；4497 具权合成样本覆盖两项。",
+          "第二、三阶段的其余 39 类尚待逐类验收。"
+        ],
+        "conclusion": "第一阶段通过。修订后完整复评未发现新增主要问题，六个入口和原记录返回可复查。",
         "evidence_access": "repository"
       }
     ]
