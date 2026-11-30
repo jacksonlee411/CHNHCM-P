@@ -94,6 +94,7 @@
 | [400 M04 T02 入职规则与准备实施方案](../../archive/plans/400-hire-readiness.md) | active | completed | 物理归档 |
 | [404 T03 按岗位免占编首次入职实施方案](../../archive/plans/404-position-exempt-first-hire.md) | active | completed | 物理归档 |
 | [405 人员名录交互、部门层级与验收样本整改](../../archive/plans/405-personnel-directory.md) | active | completed | 物理归档 |
+| [406 全量详情对象实现情况调查计划](../../archive/plans/406-detail-object-survey.md) | active | completed | 物理归档 |
 | [500 人员模块实施路线图](../../archive/plans/500-personnel-roadmap.md) | active | completed | 物理归档 |
 | [504 M01 个人资料扩展实施方案](../../archive/plans/504-personal-profile-extension.md) | active | completed | 物理归档 |
 | [508 人员职务信息评审问题修复实施方案](../../archive/plans/508-job-information-remediation.md) | active | completed | 物理归档 |
@@ -124,7 +125,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（87）](#evidence-acceptance) · [问题复验（66）](#evidence-retest) · [方案评审（109）](#evidence-review) · [实施评审与问题排查（5）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（87）](#evidence-acceptance) · [问题复验（68）](#evidence-retest) · [方案评审（111）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -226,6 +227,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 406 | [CHNHCM-406 全量详情对象调查计划整改复评](../../verification/406-detail-object-survey-rereview.md) | 2026-11-30 定稿 | 406 修订稿四项整改复评通过，采纳调查计划。全量调查待启动。 [后续记录](../../verification/406-detail-object-survey-additional-review.md) | 本仓报告 |
+| 406 | [CHNHCM-406 调查计划修订与多轮复评](../../verification/406-detail-object-survey-plan-acceptance.md) | 2026-11-30 定稿 | 第三轮完整复核未发现新增主要问题，调查方法采纳。 [后续记录](../../verification/406-detail-object-survey-results.md) | 本仓报告 |
 | 137、134、014 | [CHNHCM-137 项目技能 CI 与规范入口复验](../../verification/137-project-skill-ci.md) | 2026-11-30 定稿 | 纯技能说明进入文档检查，配套脚本和可执行入口仍触发全量。验收交接和现行薪酬规格均可从公开入口定位。 [后续记录](../../verification/137-candidate-modes-and-handover.md) | 本仓报告 |
 | 137 | [CHNHCM-137 PR 54 集成分片超时复验](../../verification/137-pr54-integration-shard-timings.md) | 2026-11-30 定稿 | 两次超时已定位到累计包耗时。校准后完整清单无遗漏、重复或空片。 [后续记录](../../verification/137-pr54-full-integration-capacity.md) | 本仓报告及公开 CI |
 | 137、014、017、134、005 | [CHNHCM-137 候选选测与运行指南多轮复评](../../verification/137-candidate-multiround-review.md) | 2026-11-30 定稿 | 文档和受测输入的误判已复验，预检与正式选测读取同一候选，运行入口和历史章节可定位。 [后续记录](../../verification/137-pr54-integration-shard-timings.md) | 本仓报告 |
@@ -299,6 +302,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 406 | [CHNHCM-406 全量详情对象调查计划评审](../../verification/406-detail-object-survey-review.md) | 2026-11-30 定稿 | 要求修改对象计数、分项证据、变更来源和频率分母。09007 的传播实例成立，计划待启动。 [后续记录](../../verification/406-detail-object-survey-rereview.md) | 本仓报告 |
+| 406 | [CHNHCM-406 全量详情对象调查计划再次评审](../../verification/406-detail-object-survey-additional-review.md) | 2026-11-30 定稿 | 原四项整改仍成立。新增三项要求修改，分别涉及同一子对象来源的两种路径读法、存量资料的历史未知和同笔业务按规则取日。全量调查待启动。 [后续记录](../../verification/406-detail-object-survey-plan-acceptance.md) | 本仓报告 |
 | 213、009、015、401、501、502、313 | [CHNHCM-213 业务规则、术语与办理入口复审](../../verification/213-business-rules-and-terminology-review.md) | 2026-11-29 定稿 | 文档复审通过。对象合同及正常菜单可定位，4 项数据库与 HTTP 回归、9 项浏览器业务用例通过，覆盖未来生效、撤销、后继和原件查回。 | 本仓报告 |
 | 214、215、216、211、213、506 | [CHNHCM-214 员工首次定薪与按日调薪方案评审](../../verification/214-assignment-base-pay-design-review.md) | 2026-11-28 定稿 | 二期方案评审通过。补齐更早决定及同日冲突处置，收敛候选重核范围。按 4380 留数复算薪带与七个日期预期，产品实施待启动。 | 本仓报告 |
 | 316 | [CHNHCM-316 业务对象与配置数据建模规范评审记录](../../verification/316-object-and-configuration-review.md) | 2026-11-27 定稿 | 三轮评审通过，完成对象与配置选型、按日选用、并发维护及原采用的场景走查。 | 本仓报告 |
@@ -415,6 +420,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 406 | [CHNHCM-406 全量详情对象调查结果](../../verification/406-detail-object-survey-results.md) | 2026-11-30 定稿 | 45 类对象及关键字段调查完成。最后一轮完整复评未发现新增主要问题；受控目录纠错及维护简化建议已交付。 | 本仓报告 |
 | 012、028、118、120、201、207、308、310、312、505 | [CHNHCM-012 中国大陆 HCM 英文名称字段评估](../../verification/012-mainland-english-name-fields.md) | 2026-11-29 定稿 | 12 类主数据和个人基本信息各有独立的可选英文名。建议保留全球国家目录的英文检索，优先调整职务配置的默认列，并将员工惯用名与证件原文分开使用。 | 本仓报告 |
 | 012、121、402、500、501、502、505、506、507、509 | [CHNHCM-500 人员页面布局与交互问题登记](../../verification/500-personnel-page-review.md) | 2026-11-26 定稿 | 首轮实页评审发现 500-UI-01 至 11 共 11 项问题，保留截图与关闭条件，后续逐项复验见 510。 [后续记录](../../verification/510-personnel-page-remediation-implementation.md) | 本仓报告 |
 | 012、121、123、124、313、402、500、501、502、506、507、509 | [CHNHCM-500 人员入口、职务信息与日期交互补充评审](../../verification/500-personnel-entry-and-date-review.md) | 2026-11-26 定稿 | 第二轮实页评审发现 500-UI-12 至 20 共 9 项问题，限已有样本的浏览与取消，后续逐项复验见 510。 [后续记录](../../verification/510-personnel-page-remediation-implementation.md) | 本仓报告 |

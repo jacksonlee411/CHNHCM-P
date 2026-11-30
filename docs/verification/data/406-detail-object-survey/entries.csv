@@ -1,0 +1,629 @@
+核查渠道,候选或入口,归属类型键（空格分隔）,计数处置,归类理由或入口用途,证据路径
+公开 API,GET /healthz,,排除,运行探针或会话协议，自身无业务详情。 health,api/openapi.yaml#L7
+公开 API,GET /readyz,,排除,运行探针或会话协议，自身无业务详情。 ready,api/openapi.yaml#L35
+公开 API,POST /api/v1/session/login,,排除,运行探针或会话协议，自身无业务详情。 login,api/openapi.yaml#L57
+公开 API,GET /api/v1/session,,排除,运行探针或会话协议，自身无业务详情。 session,api/openapi.yaml#L80
+公开 API,DELETE /api/v1/session,,排除,运行探针或会话协议，自身无业务详情。 logout,api/openapi.yaml#L80
+公开 API,GET /api/v1/access/{area},account role scopeDef fieldDef grant mandate,映射至对象,按 area 和操作分派账号、版本或逐份授予／职责；共享命令与回执不另计。 accessManagementView,api/openapi.yaml#L118
+公开 API,POST /api/v1/access/commands,account role scopeDef fieldDef grant mandate,映射至对象,按 area 和操作分派账号、版本或逐份授予／职责；共享命令与回执不另计。 accessManagementCommand,api/openapi.yaml#L196
+公开 API,GET /api/v1/access/submissions/{id},account role scopeDef fieldDef grant mandate,并入支撑入口,按 area 和操作分派账号、版本或逐份授予／职责；共享命令与回执不另计。 accessManagementResult,api/openapi.yaml#L226
+公开 API,POST /api/v1/access/submissions/{id}/resolve,account role scopeDef fieldDef grant mandate,并入支撑入口,按 area 和操作分派账号、版本或逐份授予／职责；共享命令与回执不另计。 resolveAccessManagement,api/openapi.yaml#L250
+公开 API,GET /api/v1/organization/context,bu,并入支撑入口,组织初始切片的上下文、原因或原提交回执；办理对象为业务单元。 organizationContext,api/openapi.yaml#L278
+公开 API,GET /api/v1/organization/operation-reasons,bu,并入支撑入口,组织初始切片的上下文、原因或原提交回执；办理对象为业务单元。 operationReasons,api/openapi.yaml#L296
+公开 API,GET /api/v1/business-units,bu,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 businessUnits,api/openapi.yaml#L327
+公开 API,POST /api/v1/business-units,bu,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 createBusinessUnit,api/openapi.yaml#L327
+公开 API,POST /api/v1/business-units/selection/resolve,bu,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveSelection,api/openapi.yaml#L439
+公开 API,POST /api/v1/business-units/export,bu,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 exportSelection,api/openapi.yaml#L465
+公开 API,GET /api/v1/business-units/{id},bu,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 businessUnit,api/openapi.yaml#L497
+公开 API,GET /api/v1/business-units/{id}/changes,bu,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 businessUnitChanges,api/openapi.yaml#L535
+公开 API,POST /api/v1/organization/submissions/{id}/resolve,bu,并入支撑入口,组织初始切片的上下文、原因或原提交回执；办理对象为业务单元。 resolveSubmission,api/openapi.yaml#L612
+公开 API,POST /api/v1/business-units/{id}/records,bu,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 addEffectiveRecord,api/openapi.yaml#L639
+公开 API,POST /api/v1/business-units/{id}/records/{recordId}/correct,bu,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 correctRecord,api/openapi.yaml#L687
+公开 API,POST /api/v1/business-units/{id}/records/{recordId}/delete,bu,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deleteRecord,api/openapi.yaml#L731
+公开 API,POST /api/v1/business-units/{id}/records/{recordId}/redate,bu,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 redateRecord,api/openapi.yaml#L775
+公开 API,POST /api/v1/business-units/{id}/deactivate,bu,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deactivateBusinessUnit,api/openapi.yaml#L819
+公开 API,POST /api/v1/business-units/{id}/reactivate,bu,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 reactivateBusinessUnit,api/openapi.yaml#L867
+公开 API,POST /api/v1/business-units/{id}/preview,bu,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 previewTimeline,api/openapi.yaml#L915
+公开 API,POST /api/v1/business-units/{id}/lifecycle-pairs,bu,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 insertLifecyclePair,api/openapi.yaml#L949
+公开 API,POST /api/v1/business-units/{id}/lifecycle-pairs/delete,bu,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deleteLifecyclePair,api/openapi.yaml#L991
+公开 API,GET /api/v1/departments/context,dept,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentOrganizationContext,api/openapi.yaml#L1033
+公开 API,GET /api/v1/departments/operation-reasons,dept,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentOperationReasons,api/openapi.yaml#L1051
+公开 API,GET /api/v1/departments,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentDepartments,api/openapi.yaml#L1082
+公开 API,POST /api/v1/departments,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentCreateDepartment,api/openapi.yaml#L1082
+公开 API,POST /api/v1/departments/navigation,dept,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentNavigate,api/openapi.yaml#L1224
+公开 API,POST /api/v1/business-units/navigation,bu,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 businessUnitNavigate,api/openapi.yaml#L1254
+公开 API,POST /api/v1/departments/selection/start,dept,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentStartSelection,api/openapi.yaml#L1284
+公开 API,POST /api/v1/departments/selection/resolve,dept,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentResolveSelection,api/openapi.yaml#L1314
+公开 API,POST /api/v1/departments/selection/cancel,dept,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentCancelSelection,api/openapi.yaml#L1344
+公开 API,POST /api/v1/departments/export,dept,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentExportSelection,api/openapi.yaml#L1370
+公开 API,GET /api/v1/departments/{id},dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentDepartment,api/openapi.yaml#L1409
+公开 API,GET /api/v1/departments/{id}/changes,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentDepartmentChanges,api/openapi.yaml#L1446
+公开 API,POST /api/v1/departments/submissions/{id}/resolve,dept,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentResolveSubmission,api/openapi.yaml#L1528
+公开 API,POST /api/v1/departments/{id}/records,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentAddEffectiveRecord,api/openapi.yaml#L1564
+公开 API,POST /api/v1/departments/{id}/records/{recordId}/correct,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentCorrectRecord,api/openapi.yaml#L1612
+公开 API,POST /api/v1/departments/{id}/records/{recordId}/delete,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentDeleteRecord,api/openapi.yaml#L1660
+公开 API,POST /api/v1/departments/{id}/records/{recordId}/redate,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentRedateRecord,api/openapi.yaml#L1708
+公开 API,POST /api/v1/departments/{id}/deactivate,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentDeactivateDepartment,api/openapi.yaml#L1756
+公开 API,POST /api/v1/departments/{id}/reactivate,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentReactivateDepartment,api/openapi.yaml#L1804
+公开 API,POST /api/v1/departments/{id}/preview,dept,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentPreviewTimeline,api/openapi.yaml#L1852
+公开 API,POST /api/v1/departments/{id}/lifecycle-pairs,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentInsertLifecyclePair,api/openapi.yaml#L1888
+公开 API,POST /api/v1/departments/{id}/lifecycle-pairs/delete,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentDeleteLifecyclePair,api/openapi.yaml#L1930
+公开 API,POST /api/v1/departments/references/business-units,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentDepartmentReferences,api/openapi.yaml#L1972
+公开 API,POST /api/v1/departments/references/parents,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentParentReferences,api/openapi.yaml#L2002
+公开 API,GET /api/v1/country-regions/context,country,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 countryContextGet,api/openapi.yaml#L2032
+公开 API,GET /api/v1/country-regions/operation-reasons,country,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 countryOperationReasonsGet,api/openapi.yaml#L2050
+公开 API,GET /api/v1/country-regions,country,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 countryListGet,api/openapi.yaml#L2081
+公开 API,GET /api/v1/country-regions/{id},country,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 countryIdGet,api/openapi.yaml#L2174
+公开 API,GET /api/v1/country-regions/{id}/changes,country,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 countryIdChangesGet,api/openapi.yaml#L2211
+公开 API,POST /api/v1/country-regions/navigation,country,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 countryNavigationPost,api/openapi.yaml#L2293
+公开 API,POST /api/v1/country-regions/{id}/preview,country,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 countryIdPreviewPost,api/openapi.yaml#L2323
+公开 API,POST /api/v1/country-regions/{id}/records,country,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 countryIdRecordsPost,api/openapi.yaml#L2359
+公开 API,POST /api/v1/country-regions/{id}/records/{recordId}/correct,country,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 countryIdRecordsRecordidCorrectPost,api/openapi.yaml#L2407
+公开 API,POST /api/v1/country-regions/{id}/deactivate,country,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 countryIdDeactivatePost,api/openapi.yaml#L2455
+公开 API,POST /api/v1/country-regions/{id}/reactivate,country,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 countryIdReactivatePost,api/openapi.yaml#L2503
+公开 API,POST /api/v1/country-regions/submissions/{id}/resolve,country,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 countrySubmissionsIdResolvePost,api/openapi.yaml#L2551
+公开 API,GET /api/v1/geo-areas/context,geo,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaContextGet,api/openapi.yaml#L2587
+公开 API,GET /api/v1/geo-areas/operation-reasons,geo,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaOperationReasonsGet,api/openapi.yaml#L2605
+公开 API,GET /api/v1/geo-areas,geo,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaListGet,api/openapi.yaml#L2636
+公开 API,GET /api/v1/geo-areas/{id},geo,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaIdGet,api/openapi.yaml#L2738
+公开 API,GET /api/v1/geo-areas/{id}/changes,geo,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaIdChangesGet,api/openapi.yaml#L2775
+公开 API,POST /api/v1/geo-areas/navigation,geo,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaNavigationPost,api/openapi.yaml#L2857
+公开 API,POST /api/v1/geo-areas/{id}/preview,geo,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaIdPreviewPost,api/openapi.yaml#L2887
+公开 API,POST /api/v1/geo-areas/{id}/records,geo,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaIdRecordsPost,api/openapi.yaml#L2923
+公开 API,POST /api/v1/geo-areas/{id}/records/{recordId}/correct,geo,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaIdRecordsRecordidCorrectPost,api/openapi.yaml#L2971
+公开 API,POST /api/v1/geo-areas/{id}/deactivate,geo,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaIdDeactivatePost,api/openapi.yaml#L3019
+公开 API,POST /api/v1/geo-areas/{id}/reactivate,geo,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaIdReactivatePost,api/openapi.yaml#L3067
+公开 API,POST /api/v1/geo-areas/submissions/{id}/resolve,geo,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaSubmissionsIdResolvePost,api/openapi.yaml#L3115
+公开 API,GET /api/v1/geo-areas/candidates,geo,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 geoAreaCandidatesGet,api/openapi.yaml#L3151
+公开 API,GET /api/v1/departments/tree/nodes,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentTreeNodes,api/openapi.yaml#L3204
+公开 API,GET /api/v1/departments/tree/search,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentTreeSearch,api/openapi.yaml#L3237
+公开 API,GET /api/v1/departments/{id}/tree-location,dept,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 departmentTreeLocation,api/openapi.yaml#L3266
+公开 API,GET /api/v1/locations/context,location,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationContextGet,api/openapi.yaml#L3287
+公开 API,GET /api/v1/locations/operation-reasons,location,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationOperationReasonsGet,api/openapi.yaml#L3305
+公开 API,GET /api/v1/locations,location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationListGet,api/openapi.yaml#L3336
+公开 API,POST /api/v1/locations,location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationApiV1LocationsPost,api/openapi.yaml#L3336
+公开 API,GET /api/v1/locations/{id},location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationIdGet,api/openapi.yaml#L3486
+公开 API,GET /api/v1/locations/{id}/changes,location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationIdChangesGet,api/openapi.yaml#L3523
+公开 API,POST /api/v1/locations/navigation,location,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationNavigationPost,api/openapi.yaml#L3605
+公开 API,POST /api/v1/locations/{id}/preview,location,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationIdPreviewPost,api/openapi.yaml#L3635
+公开 API,POST /api/v1/locations/{id}/records,location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationIdRecordsPost,api/openapi.yaml#L3671
+公开 API,POST /api/v1/locations/{id}/records/{recordId}/correct,location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationIdRecordsRecordidCorrectPost,api/openapi.yaml#L3719
+公开 API,POST /api/v1/locations/{id}/deactivate,location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationIdDeactivatePost,api/openapi.yaml#L3767
+公开 API,POST /api/v1/locations/{id}/reactivate,location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationIdReactivatePost,api/openapi.yaml#L3815
+公开 API,POST /api/v1/locations/submissions/{id}/resolve,location,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationSubmissionsIdResolvePost,api/openapi.yaml#L3863
+公开 API,POST /api/v1/locations/{id}/records/{recordId}/delete,location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationApiV1LocationsRecordsDeletePost,api/openapi.yaml#L3899
+公开 API,POST /api/v1/locations/{id}/records/{recordId}/redate,location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationApiV1LocationsRecordsRedatePost,api/openapi.yaml#L3947
+公开 API,POST /api/v1/locations/{id}/lifecycle-pairs/insert,location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationApiV1LocationsLifecycle-PairsInsertPost,api/openapi.yaml#L3995
+公开 API,POST /api/v1/locations/{id}/lifecycle-pairs/delete,location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationApiV1LocationsLifecycle-PairsDeletePost,api/openapi.yaml#L4037
+公开 API,POST /api/v1/locations/{id}/lifecycle-pairs/maintain,location,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationApiV1LocationsLifecycle-PairsMaintainPost,api/openapi.yaml#L4079
+公开 API,POST /api/v1/locations/selection/start,location,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationStartSelection,api/openapi.yaml#L4121
+公开 API,POST /api/v1/locations/selection/resolve,location,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationResolveSelection,api/openapi.yaml#L4151
+公开 API,POST /api/v1/locations/selection/cancel,location,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationCancelSelection,api/openapi.yaml#L4181
+公开 API,POST /api/v1/locations/export,location,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationExportSelection,api/openapi.yaml#L4207
+公开 API,POST /api/v1/locations/reference-context,location,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 locationReferenceContext,api/openapi.yaml#L4246
+公开 API,GET /api/v1/enterprise/context,enterprise,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseContextGet,api/openapi.yaml#L4276
+公开 API,GET /api/v1/enterprise/operation-reasons,enterprise,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseOperation-ReasonsGet,api/openapi.yaml#L4295
+公开 API,GET /api/v1/enterprise/{id},enterprise,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseIdGet,api/openapi.yaml#L4327
+公开 API,GET /api/v1/enterprise/{id}/changes,enterprise,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseIdChangesGet,api/openapi.yaml#L4365
+公开 API,POST /api/v1/enterprise/{id}/preview,enterprise,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseIdPreviewPost,api/openapi.yaml#L4448
+公开 API,POST /api/v1/enterprise/{id}/records,enterprise,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseIdRecordsPost,api/openapi.yaml#L4485
+公开 API,POST /api/v1/enterprise/{id}/records/{recordId}/correct,enterprise,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseIdRecordsRecordidCorrectPost,api/openapi.yaml#L4534
+公开 API,POST /api/v1/enterprise/{id}/deactivate,enterprise,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseIdDeactivatePost,api/openapi.yaml#L4583
+公开 API,POST /api/v1/enterprise/{id}/reactivate,enterprise,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseIdReactivatePost,api/openapi.yaml#L4632
+公开 API,POST /api/v1/enterprise/submissions/{id}/resolve,enterprise,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseSubmissionsIdResolvePost,api/openapi.yaml#L4681
+公开 API,POST /api/v1/enterprise/{id}/records/{recordId}/delete,enterprise,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseIdRecordsRecordidDeletePost,api/openapi.yaml#L4718
+公开 API,POST /api/v1/enterprise/{id}/lifecycle-pairs,enterprise,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseIdLifecycle-PairsPost,api/openapi.yaml#L4767
+公开 API,POST /api/v1/enterprise/{id}/lifecycle-pairs/delete,enterprise,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 enterpriseIdLifecycle-PairsDeletePost,api/openapi.yaml#L4810
+公开 API,GET /api/v1/legal-entities/context,legal,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityContextGet,api/openapi.yaml#L4853
+公开 API,GET /api/v1/legal-entities/operation-reasons,legal,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityOperationReasonsGet,api/openapi.yaml#L4871
+公开 API,GET /api/v1/legal-entities,legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityListGet,api/openapi.yaml#L4902
+公开 API,POST /api/v1/legal-entities,legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityApiV1LegalEntitysPost,api/openapi.yaml#L4902
+公开 API,GET /api/v1/legal-entities/{id},legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalEntityIdGet,api/openapi.yaml#L5058
+公开 API,GET /api/v1/legal-entities/{id}/changes,legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalEntityIdChangesGet,api/openapi.yaml#L5095
+公开 API,POST /api/v1/legal-entities/navigation,legal,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityNavigationPost,api/openapi.yaml#L5177
+公开 API,POST /api/v1/legal-entities/{id}/preview,legal,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalEntityIdPreviewPost,api/openapi.yaml#L5207
+公开 API,POST /api/v1/legal-entities/{id}/records,legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalEntityIdRecordsPost,api/openapi.yaml#L5243
+公开 API,POST /api/v1/legal-entities/{id}/records/{recordId}/correct,legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalEntityIdRecordsRecordidCorrectPost,api/openapi.yaml#L5291
+公开 API,POST /api/v1/legal-entities/{id}/deactivate,legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalEntityIdDeactivatePost,api/openapi.yaml#L5339
+公开 API,POST /api/v1/legal-entities/{id}/reactivate,legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalEntityIdReactivatePost,api/openapi.yaml#L5387
+公开 API,POST /api/v1/legal-entities/submissions/{id}/resolve,legal,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentitySubmissionsIdResolvePost,api/openapi.yaml#L5435
+公开 API,POST /api/v1/legal-entities/{id}/records/{recordId}/delete,legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityApiV1LegalEntitysRecordsDeletePost,api/openapi.yaml#L5471
+公开 API,POST /api/v1/legal-entities/{id}/records/{recordId}/redate,legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityApiV1LegalEntitysRecordsRedatePost,api/openapi.yaml#L5519
+公开 API,POST /api/v1/legal-entities/{id}/lifecycle-pairs/insert,legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityApiV1LegalEntitysLifecycle-PairsInsertPost,api/openapi.yaml#L5567
+公开 API,POST /api/v1/legal-entities/{id}/lifecycle-pairs/delete,legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityApiV1LegalEntitysLifecycle-PairsDeletePost,api/openapi.yaml#L5609
+公开 API,POST /api/v1/legal-entities/{id}/lifecycle-pairs/maintain,legal,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityApiV1LegalEntitysLifecycle-PairsMaintainPost,api/openapi.yaml#L5651
+公开 API,POST /api/v1/legal-entities/selection/start,legal,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityStartSelection,api/openapi.yaml#L5693
+公开 API,POST /api/v1/legal-entities/selection/resolve,legal,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityResolveSelection,api/openapi.yaml#L5723
+公开 API,POST /api/v1/legal-entities/selection/cancel,legal,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityCancelSelection,api/openapi.yaml#L5753
+公开 API,POST /api/v1/legal-entities/export,legal,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityExportSelection,api/openapi.yaml#L5779
+公开 API,POST /api/v1/legal-entities/reference-context,legal,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 legalentityReferenceContext,api/openapi.yaml#L5818
+公开 API,GET /api/v1/job-families,family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 listJobFamily,api/openapi.yaml#L5848
+公开 API,POST /api/v1/job-families,family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 createJobFamily,api/openapi.yaml#L5848
+公开 API,GET /api/v1/job-families/context,family,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobFamilyContext,api/openapi.yaml#L5939
+公开 API,GET /api/v1/job-families/operation-reasons,family,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobFamilyReasons,api/openapi.yaml#L5956
+公开 API,GET /api/v1/job-families/{id},family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getJobFamily,api/openapi.yaml#L5977
+公开 API,GET /api/v1/job-families/{id}/changes,family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobFamilyChanges,api/openapi.yaml#L6007
+公开 API,GET /api/v1/job-families/{id}/navigation,family,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobFamilyNavigation,api/openapi.yaml#L6057
+公开 API,POST /api/v1/job-families/{id}/preview,family,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobFamilyPreview,api/openapi.yaml#L6115
+公开 API,POST /api/v1/job-families/{id}/records,family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 addJobFamily,api/openapi.yaml#L6148
+公开 API,POST /api/v1/job-families/{id}/records/{recordId}/correct,family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 correctJobFamily,api/openapi.yaml#L6192
+公开 API,POST /api/v1/job-families/{id}/records/{recordId}/redate,family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 redateJobFamily,api/openapi.yaml#L6241
+公开 API,POST /api/v1/job-families/{id}/records/{recordId}/delete,family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deleteJobFamily,api/openapi.yaml#L6290
+公开 API,POST /api/v1/job-families/{id}/deactivate,family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deactivateJobFamily,api/openapi.yaml#L6339
+公开 API,POST /api/v1/job-families/{id}/reactivate,family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 reactivateJobFamily,api/openapi.yaml#L6383
+公开 API,POST /api/v1/job-families/{id}/lifecycle-pairs/insert,family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 insertPairJobFamily,api/openapi.yaml#L6427
+公开 API,POST /api/v1/job-families/{id}/lifecycle-pairs/maintain,family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 maintainPairJobFamily,api/openapi.yaml#L6471
+公开 API,POST /api/v1/job-families/{id}/lifecycle-pairs/delete,family,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deletePairJobFamily,api/openapi.yaml#L6515
+公开 API,POST /api/v1/job-families/submissions/{id}/resolve,family,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveJobFamily,api/openapi.yaml#L6559
+公开 API,POST /api/v1/job-families/selection/start,family,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 startJobFamilySelection,api/openapi.yaml#L6586
+公开 API,POST /api/v1/job-families/selection/resolve,family,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveJobFamilySelection,api/openapi.yaml#L6614
+公开 API,POST /api/v1/job-families/selection/cancel,family,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 cancelJobFamilySelection,api/openapi.yaml#L6642
+公开 API,POST /api/v1/job-families/export,family,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 exportJobFamily,api/openapi.yaml#L6670
+公开 API,GET /api/v1/jobs,job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 listJob,api/openapi.yaml#L6699
+公开 API,POST /api/v1/jobs,job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 createJob,api/openapi.yaml#L6699
+公开 API,GET /api/v1/jobs/context,job,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobContext,api/openapi.yaml#L6796
+公开 API,GET /api/v1/jobs/operation-reasons,job,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobReasons,api/openapi.yaml#L6813
+公开 API,GET /api/v1/jobs/{id},job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getJob,api/openapi.yaml#L6834
+公开 API,GET /api/v1/jobs/{id}/changes,job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobChanges,api/openapi.yaml#L6864
+公开 API,GET /api/v1/jobs/{id}/navigation,job,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobNavigation,api/openapi.yaml#L6914
+公开 API,POST /api/v1/jobs/{id}/preview,job,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobPreview,api/openapi.yaml#L6978
+公开 API,POST /api/v1/jobs/{id}/records,job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 addJob,api/openapi.yaml#L7011
+公开 API,POST /api/v1/jobs/{id}/records/{recordId}/correct,job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 correctJob,api/openapi.yaml#L7055
+公开 API,POST /api/v1/jobs/{id}/records/{recordId}/redate,job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 redateJob,api/openapi.yaml#L7104
+公开 API,POST /api/v1/jobs/{id}/records/{recordId}/delete,job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deleteJob,api/openapi.yaml#L7153
+公开 API,POST /api/v1/jobs/{id}/deactivate,job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deactivateJob,api/openapi.yaml#L7202
+公开 API,POST /api/v1/jobs/{id}/reactivate,job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 reactivateJob,api/openapi.yaml#L7246
+公开 API,POST /api/v1/jobs/{id}/lifecycle-pairs/insert,job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 insertPairJob,api/openapi.yaml#L7290
+公开 API,POST /api/v1/jobs/{id}/lifecycle-pairs/maintain,job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 maintainPairJob,api/openapi.yaml#L7334
+公开 API,POST /api/v1/jobs/{id}/lifecycle-pairs/delete,job,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deletePairJob,api/openapi.yaml#L7378
+公开 API,POST /api/v1/jobs/submissions/{id}/resolve,job,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveJob,api/openapi.yaml#L7422
+公开 API,POST /api/v1/jobs/selection/start,job,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 startJobSelection,api/openapi.yaml#L7449
+公开 API,POST /api/v1/jobs/selection/resolve,job,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveJobSelection,api/openapi.yaml#L7477
+公开 API,POST /api/v1/jobs/selection/cancel,job,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 cancelJobSelection,api/openapi.yaml#L7505
+公开 API,POST /api/v1/jobs/export,job,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 exportJob,api/openapi.yaml#L7533
+公开 API,POST /api/v1/jobs/reference-context,job,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 jobReferenceContext,api/openapi.yaml#L7562
+公开 API,POST /api/v1/jobs/function-reference-context,job,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 jobFunctionReferenceContext,api/openapi.yaml#L7590
+公开 API,GET /api/v1/grades,grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 listGrade,api/openapi.yaml#L7618
+公开 API,POST /api/v1/grades,grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 createGrade,api/openapi.yaml#L7618
+公开 API,GET /api/v1/grades/context,grade,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 GradeContext,api/openapi.yaml#L7705
+公开 API,GET /api/v1/grades/operation-reasons,grade,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 GradeReasons,api/openapi.yaml#L7722
+公开 API,GET /api/v1/grades/{id},grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getGrade,api/openapi.yaml#L7743
+公开 API,GET /api/v1/grades/{id}/changes,grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 GradeChanges,api/openapi.yaml#L7773
+公开 API,GET /api/v1/grades/{id}/navigation,grade,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 GradeNavigation,api/openapi.yaml#L7823
+公开 API,POST /api/v1/grades/{id}/preview,grade,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 GradePreview,api/openapi.yaml#L7877
+公开 API,POST /api/v1/grades/{id}/records,grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 addGrade,api/openapi.yaml#L7910
+公开 API,POST /api/v1/grades/{id}/records/{recordId}/correct,grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 correctGrade,api/openapi.yaml#L7954
+公开 API,POST /api/v1/grades/{id}/records/{recordId}/redate,grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 redateGrade,api/openapi.yaml#L8003
+公开 API,POST /api/v1/grades/{id}/records/{recordId}/delete,grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deleteGrade,api/openapi.yaml#L8052
+公开 API,POST /api/v1/grades/{id}/deactivate,grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deactivateGrade,api/openapi.yaml#L8101
+公开 API,POST /api/v1/grades/{id}/reactivate,grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 reactivateGrade,api/openapi.yaml#L8145
+公开 API,POST /api/v1/grades/{id}/lifecycle-pairs/insert,grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 insertPairGrade,api/openapi.yaml#L8189
+公开 API,POST /api/v1/grades/{id}/lifecycle-pairs/maintain,grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 maintainPairGrade,api/openapi.yaml#L8233
+公开 API,POST /api/v1/grades/{id}/lifecycle-pairs/delete,grade,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deletePairGrade,api/openapi.yaml#L8277
+公开 API,POST /api/v1/grades/submissions/{id}/resolve,grade,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveGrade,api/openapi.yaml#L8321
+公开 API,POST /api/v1/grades/selection/start,grade,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 startGradeSelection,api/openapi.yaml#L8348
+公开 API,POST /api/v1/grades/selection/resolve,grade,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveGradeSelection,api/openapi.yaml#L8376
+公开 API,POST /api/v1/grades/selection/cancel,grade,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 cancelGradeSelection,api/openapi.yaml#L8404
+公开 API,POST /api/v1/grades/export,grade,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 exportGrade,api/openapi.yaml#L8432
+公开 API,GET /api/v1/grade-ladders,ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 listGradeLadder,api/openapi.yaml#L8461
+公开 API,POST /api/v1/grade-ladders,ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 createGradeLadder,api/openapi.yaml#L8461
+公开 API,GET /api/v1/grade-ladders/context,ladder,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 GradeLadderContext,api/openapi.yaml#L8549
+公开 API,GET /api/v1/grade-ladders/operation-reasons,ladder,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 GradeLadderReasons,api/openapi.yaml#L8567
+公开 API,GET /api/v1/grade-ladders/{id},ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getGradeLadder,api/openapi.yaml#L8589
+公开 API,GET /api/v1/grade-ladders/{id}/changes,ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 GradeLadderChanges,api/openapi.yaml#L8620
+公开 API,GET /api/v1/grade-ladders/{id}/navigation,ladder,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 GradeLadderNavigation,api/openapi.yaml#L8671
+公开 API,POST /api/v1/grade-ladders/{id}/preview,ladder,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 GradeLadderPreview,api/openapi.yaml#L8726
+公开 API,POST /api/v1/grade-ladders/{id}/records,ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 addGradeLadder,api/openapi.yaml#L8760
+公开 API,POST /api/v1/grade-ladders/{id}/records/{recordId}/correct,ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 correctGradeLadder,api/openapi.yaml#L8805
+公开 API,POST /api/v1/grade-ladders/{id}/records/{recordId}/redate,ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 redateGradeLadder,api/openapi.yaml#L8855
+公开 API,POST /api/v1/grade-ladders/{id}/records/{recordId}/delete,ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deleteGradeLadder,api/openapi.yaml#L8905
+公开 API,POST /api/v1/grade-ladders/{id}/deactivate,ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deactivateGradeLadder,api/openapi.yaml#L8955
+公开 API,POST /api/v1/grade-ladders/{id}/reactivate,ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 reactivateGradeLadder,api/openapi.yaml#L9000
+公开 API,POST /api/v1/grade-ladders/{id}/lifecycle-pairs/insert,ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 insertPairGradeLadder,api/openapi.yaml#L9045
+公开 API,POST /api/v1/grade-ladders/{id}/lifecycle-pairs/maintain,ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 maintainPairGradeLadder,api/openapi.yaml#L9090
+公开 API,POST /api/v1/grade-ladders/{id}/lifecycle-pairs/delete,ladder,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deletePairGradeLadder,api/openapi.yaml#L9135
+公开 API,POST /api/v1/grade-ladders/submissions/{id}/resolve,ladder,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveGradeLadder,api/openapi.yaml#L9180
+公开 API,POST /api/v1/grade-ladders/selection/start,ladder,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 startGradeLadderSelection,api/openapi.yaml#L9208
+公开 API,POST /api/v1/grade-ladders/selection/resolve,ladder,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveGradeLadderSelection,api/openapi.yaml#L9237
+公开 API,POST /api/v1/grade-ladders/selection/cancel,ladder,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 cancelGradeLadderSelection,api/openapi.yaml#L9266
+公开 API,POST /api/v1/grade-ladders/export,ladder,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 exportGradeLadder,api/openapi.yaml#L9295
+公开 API,POST /api/v1/jobs/grade-reference-context,job,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 jobGradeReferenceContext,api/openapi.yaml#L9325
+公开 API,POST /api/v1/grade-ladders/grade-reference-context,ladder,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 gradeLadderGradeReferenceContext,api/openapi.yaml#L9354
+公开 API,GET /api/v1/positions,position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 listPosition,api/openapi.yaml#L9383
+公开 API,POST /api/v1/positions,position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 createPosition,api/openapi.yaml#L9383
+公开 API,GET /api/v1/positions/context,position,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 PositionContext,api/openapi.yaml#L9476
+公开 API,GET /api/v1/positions/operation-reasons,position,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 PositionReasons,api/openapi.yaml#L9493
+公开 API,GET /api/v1/positions/{id},position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getPosition,api/openapi.yaml#L9514
+公开 API,GET /api/v1/positions/{id}/changes,position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 PositionChanges,api/openapi.yaml#L9544
+公开 API,GET /api/v1/positions/{id}/navigation,position,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 PositionNavigation,api/openapi.yaml#L9594
+公开 API,POST /api/v1/positions/{id}/preview,position,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 PositionPreview,api/openapi.yaml#L9654
+公开 API,POST /api/v1/positions/{id}/records,position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 addPosition,api/openapi.yaml#L9687
+公开 API,POST /api/v1/positions/{id}/records/{recordId}/correct,position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 correctPosition,api/openapi.yaml#L9731
+公开 API,POST /api/v1/positions/{id}/records/{recordId}/redate,position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 redatePosition,api/openapi.yaml#L9780
+公开 API,POST /api/v1/positions/{id}/records/{recordId}/delete,position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deletePosition,api/openapi.yaml#L9829
+公开 API,POST /api/v1/positions/{id}/deactivate,position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deactivatePosition,api/openapi.yaml#L9878
+公开 API,POST /api/v1/positions/{id}/reactivate,position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 reactivatePosition,api/openapi.yaml#L9922
+公开 API,POST /api/v1/positions/{id}/lifecycle-pairs/insert,position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 insertPairPosition,api/openapi.yaml#L9966
+公开 API,POST /api/v1/positions/{id}/lifecycle-pairs/maintain,position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 maintainPairPosition,api/openapi.yaml#L10010
+公开 API,POST /api/v1/positions/{id}/lifecycle-pairs/delete,position,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deletePairPosition,api/openapi.yaml#L10054
+公开 API,POST /api/v1/positions/submissions/{id}/resolve,position,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolvePosition,api/openapi.yaml#L10098
+公开 API,POST /api/v1/positions/selection/start,position,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 startPositionSelection,api/openapi.yaml#L10125
+公开 API,POST /api/v1/positions/selection/resolve,position,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolvePositionSelection,api/openapi.yaml#L10153
+公开 API,POST /api/v1/positions/selection/cancel,position,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 cancelPositionSelection,api/openapi.yaml#L10181
+公开 API,POST /api/v1/positions/export,position,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 exportPosition,api/openapi.yaml#L10209
+公开 API,POST /api/v1/positions/reference-context,position,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 positionReferenceContext,api/openapi.yaml#L10238
+公开 API,GET /api/v1/staffing-quotas/statistics,quota,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getStaffingQuotaStatistics,api/openapi.yaml#L10261
+公开 API,POST /api/v1/staffing-quotas,quota,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 saveStaffingQuotaCreate,api/openapi.yaml#L10278
+公开 API,POST /api/v1/staffing-quotas/preview,quota,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 previewStaffingQuotaCreate,api/openapi.yaml#L10294
+公开 API,GET /api/v1/staffing-quotas/department-options,quota,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 searchStaffingQuotaDepartments,api/openapi.yaml#L10309
+公开 API,POST /api/v1/staffing-quotas/{quotaId}/adjust,quota,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 saveStaffingQuotaAdjust,api/openapi.yaml#L10324
+公开 API,POST /api/v1/staffing-quotas/{quotaId}/adjust/preview,quota,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 previewStaffingQuotaAdjust,api/openapi.yaml#L10341
+公开 API,POST /api/v1/staffing-quotas/{quotaId}/withdraw,quota,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 saveStaffingQuotaWithdraw,api/openapi.yaml#L10357
+公开 API,POST /api/v1/staffing-quotas/{quotaId}/withdraw/preview,quota,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 previewStaffingQuotaWithdraw,api/openapi.yaml#L10374
+公开 API,POST /api/v1/staffing-quotas/{quotaId}/records/{recordId}/correct,quota,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 saveStaffingQuotaCorrect,api/openapi.yaml#L10390
+公开 API,POST /api/v1/staffing-quotas/{quotaId}/records/{recordId}/correct/preview,quota,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 previewStaffingQuotaCorrect,api/openapi.yaml#L10408
+公开 API,POST /api/v1/staffing-quotas/{quotaId}/records/{recordId}/redate,quota,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 saveStaffingQuotaRedate,api/openapi.yaml#L10425
+公开 API,POST /api/v1/staffing-quotas/{quotaId}/records/{recordId}/redate/preview,quota,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 previewStaffingQuotaRedate,api/openapi.yaml#L10443
+公开 API,POST /api/v1/staffing-quotas/{quotaId}/records/{recordId}/delete,quota,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 saveStaffingQuotaDelete,api/openapi.yaml#L10460
+公开 API,POST /api/v1/staffing-quotas/{quotaId}/records/{recordId}/delete/preview,quota,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 previewStaffingQuotaDelete,api/openapi.yaml#L10478
+公开 API,GET /api/v1/staffing-quotas/departments/{departmentId},quota,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 readDepartmentAllocation,api/openapi.yaml#L10495
+公开 API,POST /api/v1/staffing-quotas/departments/{departmentId}/allocations,quota,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 saveDepartmentAllocation,api/openapi.yaml#L10506
+公开 API,GET /api/v1/staffing-quotas/statistics/positions/{positionId},quota,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getStaffingQuotaStatisticsPosition,api/openapi.yaml#L10519
+公开 API,GET /api/v1/staffing-quotas/positions/{positionId},quota,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getStaffingQuotaPosition,api/openapi.yaml#L10533
+公开 API,GET /api/v1/staffing-quotas/history/{id}/changes,quota,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getStaffingQuotaChanges,api/openapi.yaml#L10547
+公开 API,POST /api/v1/staffing-quotas/submissions/{id}/resolve,quota,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveStaffingQuota,api/openapi.yaml#L10597
+公开 API,GET /api/v1/position-hierarchies/reporting,hierarchy,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 positionHierarchyAt,api/openapi.yaml#L10611
+公开 API,GET /api/v1/position-hierarchies/reporting/structure,hierarchy,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 readPositionStructure,api/openapi.yaml#L10624
+公开 API,POST /api/v1/position-hierarchies/reporting/publish,hierarchy,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 publishPositionHierarchy,api/openapi.yaml#L10642
+公开 API,POST /api/v1/position-hierarchies/submissions/{id}/resolve,hierarchy,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolvePositionHierarchy,api/openapi.yaml#L10658
+公开 API,GET /api/v1/job-functions,function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 listJobFunction,api/openapi.yaml#L10672
+公开 API,POST /api/v1/job-functions,function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 createJobFunction,api/openapi.yaml#L10672
+公开 API,GET /api/v1/job-functions/context,function,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobFunctionContext,api/openapi.yaml#L10759
+公开 API,GET /api/v1/job-functions/operation-reasons,function,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobFunctionReasons,api/openapi.yaml#L10776
+公开 API,GET /api/v1/job-functions/{id},function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getJobFunction,api/openapi.yaml#L10797
+公开 API,GET /api/v1/job-functions/{id}/changes,function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobFunctionChanges,api/openapi.yaml#L10827
+公开 API,GET /api/v1/job-functions/{id}/navigation,function,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobFunctionNavigation,api/openapi.yaml#L10877
+公开 API,POST /api/v1/job-functions/{id}/preview,function,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 JobFunctionPreview,api/openapi.yaml#L10931
+公开 API,POST /api/v1/job-functions/{id}/records,function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 addJobFunction,api/openapi.yaml#L10964
+公开 API,POST /api/v1/job-functions/{id}/records/{recordId}/correct,function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 correctJobFunction,api/openapi.yaml#L11008
+公开 API,POST /api/v1/job-functions/{id}/records/{recordId}/redate,function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 redateJobFunction,api/openapi.yaml#L11057
+公开 API,POST /api/v1/job-functions/{id}/records/{recordId}/delete,function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deleteJobFunction,api/openapi.yaml#L11106
+公开 API,POST /api/v1/job-functions/{id}/deactivate,function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deactivateJobFunction,api/openapi.yaml#L11155
+公开 API,POST /api/v1/job-functions/{id}/reactivate,function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 reactivateJobFunction,api/openapi.yaml#L11199
+公开 API,POST /api/v1/job-functions/{id}/lifecycle-pairs/insert,function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 insertPairJobFunction,api/openapi.yaml#L11243
+公开 API,POST /api/v1/job-functions/{id}/lifecycle-pairs/maintain,function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 maintainPairJobFunction,api/openapi.yaml#L11287
+公开 API,POST /api/v1/job-functions/{id}/lifecycle-pairs/delete,function,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 deletePairJobFunction,api/openapi.yaml#L11331
+公开 API,POST /api/v1/job-functions/submissions/{id}/resolve,function,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveJobFunction,api/openapi.yaml#L11375
+公开 API,POST /api/v1/job-functions/selection/start,function,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 startJobFunctionSelection,api/openapi.yaml#L11402
+公开 API,POST /api/v1/job-functions/selection/resolve,function,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveJobFunctionSelection,api/openapi.yaml#L11430
+公开 API,POST /api/v1/job-functions/selection/cancel,function,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 cancelJobFunctionSelection,api/openapi.yaml#L11458
+公开 API,POST /api/v1/job-functions/export,function,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 exportJobFunction,api/openapi.yaml#L11486
+公开 API,GET /api/v1/person-address-types,addrtype,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 listPersonAddressTypes,api/openapi.yaml#L11515
+公开 API,POST /api/v1/person-address-types,addrtype,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 savePersonAddressType,api/openapi.yaml#L11515
+公开 API,GET /api/v1/person-address-types/{typeId},addrtype,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getPersonAddressType,api/openapi.yaml#L11549
+公开 API,GET /api/v1/person-address-types/{typeId}/revisions/{revision},addrtype,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getPersonAddressTypeRevision,api/openapi.yaml#L11565
+公开 API,POST /api/v1/person-address-types/submissions/{submission}/resolve,addrtype,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 getPersonAddressTypeReceipt,api/openapi.yaml#L11582
+公开 API,GET /api/v1/persons/{id}/address-type-candidates,address addrtype,并入支撑入口,本人的地址类型候选。 getPersonAddressTypeCandidates,api/openapi.yaml#L11599
+公开 API,GET /api/v1/persons/context,person,并入支撑入口,人员登记、编号、目录或导航。 personEntry,api/openapi.yaml#L11616
+公开 API,GET /api/v1/persons,person,映射至对象,人员登记、编号、目录或导航。 listPersons,api/openapi.yaml#L11632
+公开 API,POST /api/v1/persons,person,映射至对象,人员登记、编号、目录或导航。 registerPerson,api/openapi.yaml#L11632
+公开 API,POST /api/v1/persons/queries,person,并入支撑入口,人员登记、编号、目录或导航。 createPersonQuery,api/openapi.yaml#L11693
+公开 API,GET /api/v1/persons/{id}/navigation,person,并入支撑入口,人员登记、编号、目录或导航。 navigatePerson,api/openapi.yaml#L11721
+公开 API,GET /api/v1/persons/{id},person document address contact relative education credential bank,映射至对象,档案当前／历史、整份更正或其原提交；各页内明细列在所属人内。 getPerson,api/openapi.yaml#L11761
+公开 API,GET /api/v1/persons/{id}/sources/{version},person document address contact relative education credential bank,映射至对象,档案当前／历史、整份更正或其原提交；各页内明细列在所属人内。 getPersonSource,api/openapi.yaml#L11789
+公开 API,GET /api/v1/persons/{id}/changes/{version},person document address contact relative education credential bank,映射至对象,档案当前／历史、整份更正或其原提交；各页内明细列在所属人内。 personDifferences,api/openapi.yaml#L11823
+公开 API,POST /api/v1/persons/{id}/changes,person document address contact relative education credential bank,映射至对象,档案当前／历史、整份更正或其原提交；各页内明细列在所属人内。 personChanges,api/openapi.yaml#L11854
+公开 API,POST /api/v1/persons/{id}/renumber,person,映射至对象,人员登记、编号、目录或导航。 renumberPerson,api/openapi.yaml#L11876
+公开 API,POST /api/v1/persons/{id}/corrections,person document address contact relative education credential bank,映射至对象,档案当前／历史、整份更正或其原提交；各页内明细列在所属人内。 correctPerson,api/openapi.yaml#L11910
+公开 API,POST /api/v1/persons/submissions/{submission}/resolve,person document address contact relative education credential bank,并入支撑入口,档案当前／历史、整份更正或其原提交；各页内明细列在所属人内。 resolvePersonSubmission,api/openapi.yaml#L11944
+公开 API,GET /api/v1/legal-entities/{id}/purposes,purpose,映射至对象,法律实体用途／绑定行及其候选、保存、回执。 readLegalPurpose,api/openapi.yaml#L11972
+公开 API,POST /api/v1/legal-entities/{id}/purposes,purpose,映射至对象,法律实体用途／绑定行及其候选、保存、回执。 saveLegalPurpose,api/openapi.yaml#L11972
+公开 API,POST /api/v1/legal-entities/purpose-submissions/{sub}/resolve,purpose,并入支撑入口,法律实体用途／绑定行及其候选、保存、回执。 resolveLegalPurposeSubmission,api/openapi.yaml#L12040
+公开 API,POST /api/v1/legal-entities/{id}/purposes/check,purpose,映射至对象,法律实体用途／绑定行及其候选、保存、回执。 checkLegalPurpose,api/openapi.yaml#L12069
+公开 API,GET /api/v1/assignment-policies,staffrule,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 readAssignmentPolicy,api/openapi.yaml#L12106
+公开 API,POST /api/v1/assignment-policies,staffrule,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 saveAssignmentPolicy,api/openapi.yaml#L12106
+公开 API,POST /api/v1/assignment-policies/submissions/{sub}/resolve,staffrule,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveAssignmentPolicySubmission,api/openapi.yaml#L12164
+公开 API,POST /api/v1/assignment-policies/check,staffrule,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 checkAssignmentPolicy,api/openapi.yaml#L12193
+公开 API,POST /api/v1/legal-entities/purpose-candidates,purpose,并入支撑入口,法律实体用途／绑定行及其候选、保存、回执。 eligibleLegalEntities,api/openapi.yaml#L12225
+公开 API,POST /api/v1/appointment-decisions,appoint appointrow,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 publishAppointmentDecision,api/openapi.yaml#L12257
+公开 API,GET /api/v1/persons/{id}/appointment-decisions,appoint appointrow,映射至对象,按本人读取适用原单及人员行。 listPersonAppointmentDecisions,api/openapi.yaml#L12292
+公开 API,POST /api/v1/hires/preview,employment assignment action,并入支撑入口,入职准备、选项、正式办理及其回执共享一笔提交。 previewHire,api/openapi.yaml#L12317
+公开 API,POST /api/v1/hires,employment assignment action,映射至对象,入职准备、选项、正式办理及其回执共享一笔提交。 submitHire,api/openapi.yaml#L12347
+公开 API,POST /api/v1/hires/submissions/{sub}/resolve,employment assignment action,并入支撑入口,入职准备、选项、正式办理及其回执共享一笔提交。 recoverHire,api/openapi.yaml#L12382
+公开 API,POST /api/v1/employment-actions/{id}/cancel,action employment,映射至对象,取消未来办理，保留原件及关系。 cancelFutureHire,api/openapi.yaml#L12411
+公开 API,GET /api/v1/persons/{id}/employment,employment assignment action,映射至对象,按本人返回工作关系和办理。 personEmployment,api/openapi.yaml#L12451
+公开 API,GET /api/v1/employment-actions,action,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 listEmploymentRegister,api/openapi.yaml#L12480
+公开 API,GET /api/v1/employment-actions/context,action,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 employmentRegisterContext,api/openapi.yaml#L12507
+公开 API,GET /api/v1/employment-actions/{id},action,映射至对象,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 readEmploymentAction,api/openapi.yaml#L12518
+公开 API,GET /api/v1/assignments/context,assignment action,并入支撑入口,任职读模型、候选、专项办理或原动作维护。 employeeDirectoryContext,api/openapi.yaml#L12532
+公开 API,POST /api/v1/personnel/directory/query,person assignment,映射至对象,跨域人员名录及任职入口，行转入对应事实。 listPersonnelDirectory,api/openapi.yaml#L12543
+公开 API,POST /api/v1/assignments/query,assignment action,并入支撑入口,任职读模型、候选、专项办理或原动作维护。 listEmployeeAssignments,api/openapi.yaml#L12559
+公开 API,GET /api/v1/assignments/{id},assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 readAssignmentInfo,api/openapi.yaml#L12575
+公开 API,POST /api/v1/assignments/{id}/location-options,assignment action,并入支撑入口,任职读模型、候选、专项办理或原动作维护。 assignmentLocationOptions,api/openapi.yaml#L12590
+公开 API,POST /api/v1/assignments/{id}/location-changes,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 changeAssignmentLocation,api/openapi.yaml#L12607
+公开 API,POST /api/v1/assignments/{id}/location-changes/{action}/correct,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 correctAssignmentLocation,api/openapi.yaml#L12625
+公开 API,POST /api/v1/assignments/{id}/additional-arrangement,assignment action employment,映射至对象,任职读模型、候选、专项办理或原动作维护。 assignmentSecondaryArrangement,api/openapi.yaml#L12644
+公开 API,POST /api/v1/assignments/{id}/additional-options,assignment action employment,并入支撑入口,任职读模型、候选、专项办理或原动作维护。 assignmentSecondaryOptions,api/openapi.yaml#L12661
+公开 API,POST /api/v1/assignments/{id}/additional-assignments,assignment action employment,映射至对象,任职读模型、候选、专项办理或原动作维护。 addSecondaryAssignment,api/openapi.yaml#L12678
+公开 API,POST /api/v1/assignments/{id}/probation-departments,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 probationDepartments,api/openapi.yaml#L12696
+公开 API,GET /api/v1/assignments/{id}/probation-predecessors,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 probationPredecessors,api/openapi.yaml#L12713
+公开 API,POST /api/v1/assignments/{id}/grade-options,assignment action,并入支撑入口,任职读模型、候选、专项办理或原动作维护。 assignmentGradeOptions,api/openapi.yaml#L12727
+公开 API,GET /api/v1/assignments/{id}/leave-impact,assignment action employment,映射至对象,任职读模型、候选、专项办理或原动作维护。 assignmentLeaveImpact,api/openapi.yaml#L12744
+公开 API,POST /api/v1/assignments/{id}/managers,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 setActualManager,api/openapi.yaml#L12759
+公开 API,POST /api/v1/assignments/{id}/end,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 endEmploymentAssignment,api/openapi.yaml#L12777
+公开 API,POST /api/v1/assignments/{id}/leave,assignment action employment,映射至对象,任职读模型、候选、专项办理或原动作维护。 leaveEmployment,api/openapi.yaml#L12795
+公开 API,POST /api/v1/assignments/{id}/grade-records,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 recordOriginalGrade,api/openapi.yaml#L12813
+公开 API,POST /api/v1/assignments/{id}/promotions,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 promoteAssignment,api/openapi.yaml#L12831
+公开 API,POST /api/v1/assignments/{id}/promotions/{action}/correct,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 correctPromotion,api/openapi.yaml#L12849
+公开 API,POST /api/v1/assignments/{id}/promotion-transfers,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 promoteAndTransfer,api/openapi.yaml#L12868
+公开 API,POST /api/v1/employment-actions/submissions/{sub}/resolve,action,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveEmploymentAction,api/openapi.yaml#L12886
+公开 API,POST /api/v1/assignments/{id}/trial-start,assignment action employment,映射至对象,任职读模型、候选、专项办理或原动作维护。 startRelationshipProbation,api/openapi.yaml#L12915
+公开 API,POST /api/v1/assignments/{id}/confirm-employment,assignment action employment,映射至对象,任职读模型、候选、专项办理或原动作维护。 confirmEmployment,api/openapi.yaml#L12933
+公开 API,POST /api/v1/assignments/{id}/transfer-arrangement,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 assignmentTransferArrangement,api/openapi.yaml#L12951
+公开 API,POST /api/v1/assignments/{id}/transfer-options,assignment action,并入支撑入口,任职读模型、候选、专项办理或原动作维护。 assignmentTransferOptions,api/openapi.yaml#L12968
+公开 API,GET /api/v1/assignments/{id}/contracts,contract,映射至对象,按任职入口处理所属工作关系合同。 getEmploymentContracts,api/openapi.yaml#L12985
+公开 API,POST /api/v1/assignments/{id}/contracts,contract,映射至对象,按任职入口处理所属工作关系合同。 recordEmploymentContract,api/openapi.yaml#L12985
+公开 API,POST /api/v1/employment-contracts/submissions/{sub}/resolve,contract,并入支撑入口,该对象的公开查询或维护；各详情、历史、提交仍归同一类型。 resolveEmploymentContract,api/openapi.yaml#L13018
+公开 API,GET /api/v1/recruiting/offers/{id}/hire-handoff,offer employment assignment action,映射至对象,录用通知、承诺及其入职交接。 getOfferHireHandoff,api/openapi.yaml#L13047
+公开 API,POST /api/v1/recruiting/offers/{id}/hire,offer employment assignment action,映射至对象,录用通知、承诺及其入职交接。 hireFromAcceptedOffer,api/openapi.yaml#L13061
+公开 API,GET /api/v1/assignments/{id}/duty-sources,observation action,映射至对象,核实原件或选择履职依据。 assignmentDutySources,api/openapi.yaml#L13079
+公开 API,POST /api/v1/assignments/{id}/duty-observations,observation action,映射至对象,核实原件或选择履职依据。 verifyDutyObservation,api/openapi.yaml#L13092
+公开 API,POST /api/v1/assignments/{id}/actual-duty,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 recordActualDuty,api/openapi.yaml#L13110
+公开 API,POST /api/v1/assignments/{id}/position-exchanges,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 exchangeAssignmentPositions,api/openapi.yaml#L13128
+公开 API,POST /api/v1/assignments/{id}/succession-options,assignment action,并入支撑入口,任职读模型、候选、专项办理或原动作维护。 assignmentSuccessionOptions,api/openapi.yaml#L13146
+公开 API,POST /api/v1/assignments/{id}/exchange-options,assignment action,并入支撑入口,任职读模型、候选、专项办理或原动作维护。 exchangeAssignmentOptions,api/openapi.yaml#L13163
+公开 API,POST /api/v1/assignments/{id}/transfers,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 transferAssignment,api/openapi.yaml#L13180
+公开 API,POST /api/v1/assignments/{id}/transfers/{action}/correct,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 correctAssignmentTransfer,api/openapi.yaml#L13198
+公开 API,POST /api/v1/assignments/{id}/actions/{action}/redate,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 redateAssignmentAction,api/openapi.yaml#L13217
+公开 API,POST /api/v1/assignments/{id}/actions/{action}/delete,assignment action,映射至对象,任职读模型、候选、专项办理或原动作维护。 deleteAssignmentAction,api/openapi.yaml#L13236
+公开 API,GET /api/v1/positions/{id}/replenishment,position,映射至对象,岗位字段补员，按岗位及决定日定位。 getPositionReplenishment,api/openapi.yaml#L13255
+公开 API,POST /api/v1/positions/{id}/replenishment,position,映射至对象,岗位字段补员，按岗位及决定日定位。 changePositionReplenishment,api/openapi.yaml#L13255
+公开 API,POST /api/v1/positions/{id}/replenishment/submissions/{sub}/resolve,position,并入支撑入口,岗位字段补员，按岗位及决定日定位。 resolveReplenishment,api/openapi.yaml#L13286
+公开 API,POST /api/v1/hires/arrangement,employment assignment action,映射至对象,入职准备、选项、正式办理及其回执共享一笔提交。 getHireArrangement,api/openapi.yaml#L13304
+公开 API,POST /api/v1/hires/targets,employment assignment action,映射至对象,入职准备、选项、正式办理及其回执共享一笔提交。 selectHireTargets,api/openapi.yaml#L13320
+公开 API,POST /api/v1/hires/employers,employment assignment action,映射至对象,入职准备、选项、正式办理及其回执共享一笔提交。 selectHireEmployers,api/openapi.yaml#L13336
+公开 API,GET /api/v1/recruiting/context,offer,并入支撑入口,录用通知、承诺及其入职交接。 recruitingContext,api/openapi.yaml#L13352
+公开 API,GET /api/v1/recruiting/offers,offer,映射至对象,录用通知、承诺及其入职交接。 listOffers,api/openapi.yaml#L13365
+公开 API,POST /api/v1/recruiting/offers,offer,映射至对象,录用通知、承诺及其入职交接。 issueOffer,api/openapi.yaml#L13365
+公开 API,GET /api/v1/recruiting/offers/{id},offer,映射至对象,录用通知、承诺及其入职交接。 getOffer,api/openapi.yaml#L13394
+公开 API,POST /api/v1/recruiting/offers/{id}/changes,offer,映射至对象,录用通知、承诺及其入职交接。 changeOffer,api/openapi.yaml#L13408
+公开 API,POST /api/v1/recruiting/submissions/{sub}/resolve,offer,并入支撑入口,录用通知、承诺及其入职交接。 resolveOfferSubmission,api/openapi.yaml#L13426
+公开 API,POST /api/v1/recruiting/targets,offer,映射至对象,录用通知、承诺及其入职交接。 recruitingTargets,api/openapi.yaml#L13443
+公开 API,POST /api/v1/recruiting/arrangement,offer,映射至对象,录用通知、承诺及其入职交接。 recruitingArrangement,api/openapi.yaml#L13459
+公开 API,GET /api/v1/compensation/access,rate plan,映射至对象,配置菜单可见性。 compensationMenu,api/openapi.yaml#L13475
+公开 API,GET /api/v1/compensation/grade-rates,rate,映射至对象,薪标身份、适用资料或原回执。 listCompensationRates,api/openapi.yaml#L13493
+公开 API,POST /api/v1/compensation/grade-rates,rate,映射至对象,薪标身份、适用资料或原回执。 createCompensationRate,api/openapi.yaml#L13493
+公开 API,GET /api/v1/compensation/grade-rates/create-context,rate,并入支撑入口,薪标身份、适用资料或原回执。 createCompensationRateContext,api/openapi.yaml#L13590
+公开 API,GET /api/v1/compensation/grade-rates/{id},rate,映射至对象,薪标身份、适用资料或原回执。 readCompensationRate,api/openapi.yaml#L13608
+公开 API,POST /api/v1/compensation/grade-rates/{id},rate,映射至对象,薪标身份、适用资料或原回执。 amendCompensationRate,api/openapi.yaml#L13608
+公开 API,GET /api/v1/compensation/grade-rates/{id}/history,rate,映射至对象,薪标身份、适用资料或原回执。 compensationRateHistory,api/openapi.yaml#L13686
+公开 API,GET /api/v1/compensation/grade-rate-receipts/{submissionId},rate,并入支撑入口,薪标身份、适用资料或原回执。 compensationRateReceipt,api/openapi.yaml#L13717
+公开 API,POST /api/v1/compensation/grade-rate-receipts/{submissionId}/resolve,rate,并入支撑入口,薪标身份、适用资料或原回执。 resolveCompensationRateReceipt,api/openapi.yaml#L13742
+公开 API,GET /api/v1/compensation/plans,plan component scope,映射至对象,同份计划读写、范围、组成及其历史或回执。 listCompensationPlans,api/openapi.yaml#L13768
+公开 API,POST /api/v1/compensation/plans,plan component scope,映射至对象,同份计划读写、范围、组成及其历史或回执。 createCompensationPlan,api/openapi.yaml#L13768
+公开 API,GET /api/v1/compensation/plans/create-context,plan component scope,并入支撑入口,同份计划读写、范围、组成及其历史或回执。 getCompensationPlanContext,api/openapi.yaml#L13844
+公开 API,GET /api/v1/compensation/plans/{id},plan component scope,映射至对象,同份计划读写、范围、组成及其历史或回执。 getCompensationPlan,api/openapi.yaml#L13862
+公开 API,POST /api/v1/compensation/plans/{id},plan component scope,映射至对象,同份计划读写、范围、组成及其历史或回执。 maintainCompensationPlan,api/openapi.yaml#L13862
+公开 API,GET /api/v1/compensation/plans/{id}/history,plan component scope,映射至对象,同份计划读写、范围、组成及其历史或回执。 getCompensationPlanHistory,api/openapi.yaml#L13940
+公开 API,GET /api/v1/compensation/plan-receipts/{submissionId},plan component scope,并入支撑入口,同份计划读写、范围、组成及其历史或回执。 getCompensationPlanReceipt,api/openapi.yaml#L13971
+公开 API,POST /api/v1/compensation/plan-receipts/{submissionId}/resolve,plan component scope,并入支撑入口,同份计划读写、范围、组成及其历史或回执。 resolveCompensationPlanReceipt,api/openapi.yaml#L13996
+公开 API,GET /api/v1/compensation/plans/rate-candidates,rate component,并入支撑入口,项目选择可用薪标。 compensationPlanRateCandidates,api/openapi.yaml#L14026
+公开 API,GET /api/v1/compensation/plans/{id}/applicability,plan scope,映射至对象,按计划校验 X02 范围。 compensationPlanApplicability,api/openapi.yaml#L14071
+公开 API,GET /api/v1/compensation/assignments/{assignmentId}/base-pay/access,award,映射至对象,任职月薪、核定修订及其回执。 getBasePayAccess,api/openapi.yaml#L14126
+公开 API,GET /api/v1/compensation/assignments/{assignmentId}/base-pay/context,award,并入支撑入口,任职月薪、核定修订及其回执。 prepareBasePay,api/openapi.yaml#L14156
+公开 API,GET /api/v1/compensation/assignments/{assignmentId}/base-pay,award,映射至对象,任职月薪、核定修订及其回执。 getBasePay,api/openapi.yaml#L14188
+公开 API,POST /api/v1/compensation/assignments/{assignmentId}/base-pay,award,映射至对象,任职月薪、核定修订及其回执。 confirmAward,api/openapi.yaml#L14188
+公开 API,GET /api/v1/compensation/awards/{awardId}/revisions/{revision},award,映射至对象,任职月薪、核定修订及其回执。 getAwardOriginal,api/openapi.yaml#L14263
+公开 API,GET /api/v1/compensation/award-receipts/{submissionId},award,并入支撑入口,任职月薪、核定修订及其回执。 getAwardReceipt,api/openapi.yaml#L14294
+公开 API,POST /api/v1/compensation/award-receipts/{submissionId}/resolve,award,并入支撑入口,任职月薪、核定修订及其回执。 resolveAwardReceipt,api/openapi.yaml#L14318
+前端路由,/settings/security/accounts/:id?,account,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L273
+前端路由,/settings/security/roles/:id?,role scopeDef fieldDef,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L273
+前端路由,/settings/security/grants/:id?,grant mandate,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L273
+前端路由,/settings/compensation/plans,plan component scope,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L274
+前端路由,/settings/compensation/plans/new,plan component scope,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L275
+前端路由,/settings/compensation/plans/:id,plan component scope,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L276
+前端路由,/settings/compensation/grade-rates,rate,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L277
+前端路由,/settings/compensation/grade-rates/new,rate,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L278
+前端路由,/settings/compensation/grade-rates/:id,rate,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L279
+前端路由,/recruiting/offers,offer,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L280
+前端路由,/recruiting/offers/new,offer,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L281
+前端路由,/recruiting/offers/:id,offer,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L282
+前端路由,/personnel/actions,action,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L283
+前端路由,/personnel/actions/:actionId,action,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L284
+前端路由,/personnel/actions/:actionId/cancel,action,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L285
+前端路由,/personnel/employees/:id/assignments/:assignment/additional,assignment action,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L286
+前端路由,/personnel/employees/:id/assignments/:assignment,assignment action,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L287
+前端路由,/personnel/employees,person,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L288
+前端路由,/personnel/employees/new,person,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L289
+前端路由,/personnel/employees/:id/employment,employment assignment action appoint appointrow,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L290
+前端路由,/personnel/employees/:id,person,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L291
+前端路由,/settings/staffing/positions/:id/replenishment,position,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L292
+前端路由,/settings/staffing/quotas,quota,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L292
+前端路由,/settings/staffing/quotas/departments/:id,quota,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L292
+前端路由,/settings/staffing/positions/:id/quota,quota,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L292
+前端路由,/settings/staffing/position-hierarchies,hierarchy,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L293
+前端路由,/settings/staffing/positions,position,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L294
+前端路由,/settings/staffing/job-functions,function,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L294
+前端路由,/settings/staffing/job-families,family,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L294
+前端路由,/settings/staffing/jobs,job,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L294
+前端路由,/settings/staffing/grades,grade,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L294
+前端路由,/settings/staffing/grade-ladders,ladder,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L294
+前端路由,/settings/staffing/positions/new,position,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L295
+前端路由,/settings/staffing/job-functions/new,function,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L295
+前端路由,/settings/staffing/job-families/new,family,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L295
+前端路由,/settings/staffing/jobs/new,job,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L295
+前端路由,/settings/staffing/grades/new,grade,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L295
+前端路由,/settings/staffing/grade-ladders/new,ladder,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L295
+前端路由,/settings/staffing/positions/:id,position,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L296
+前端路由,/settings/staffing/job-functions/:id,function,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L296
+前端路由,/settings/staffing/job-families/:id,family,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L296
+前端路由,/settings/staffing/jobs/:id,job,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L296
+前端路由,/settings/staffing/grades/:id,grade,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L296
+前端路由,/settings/staffing/grade-ladders/:id,ladder,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L296
+前端路由,/,,排除,首页跳转或未匹配回退。,apps/web/src/app/App.tsx#L297
+前端路由,/settings/personnel/address-types/:typeId?,addrtype,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L298
+前端路由,/settings/organization/business-units,bu,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L299
+前端路由,/settings/basic-data/geo-areas,geo,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L300
+前端路由,/settings/basic-data/geo-areas/:id,geo,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L300
+前端路由,/settings/organization/enterprise,enterprise,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L300
+前端路由,/settings/organization/enterprise/:id,enterprise,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L300
+前端路由,/settings/basic-data/country-regions,country,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L300
+前端路由,/settings/basic-data/country-regions/:id,country,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L301
+前端路由,/settings/staffing/assignment-policies,staffrule,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L302
+前端路由,/settings/organization/legal-entities/:id/purposes,purpose,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L302
+前端路由,/settings/organization/legal-entities,legal,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L302
+前端路由,/settings/organization/legal-entities/new,legal,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L302
+前端路由,/settings/organization/legal-entities/:id,legal,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L302
+前端路由,/settings/organization/locations,location,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L302
+前端路由,/settings/organization/locations/new,location,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L302
+前端路由,/settings/organization/locations/:id,location,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L302
+前端路由,/settings/organization/departments,dept,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L302
+前端路由,/settings/organization/departments/new,dept,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L303
+前端路由,/settings/organization/departments/:id,dept,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L304
+前端路由,/settings/organization/business-units/new,bu,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L305
+前端路由,/settings/organization/business-units/:id,bu,映射至对象,同一类型合并列表、新建、详情或办理入口。,apps/web/src/app/App.tsx#L309
+前端路由,*,,排除,首页跳转或未匹配回退。,apps/web/src/app/App.tsx#L310
+正常菜单,部门应用 → 部门,dept,映射至对象,部门应用 → 列表或部门树 → 详情；关联对象可定位,apps/web/src/app/App.tsx#L66
+正常菜单,设置／组织配置 → 业务单元,bu,映射至对象,设置 → 组织配置 → 业务单元；部门管理归属引用,apps/web/src/app/App.tsx#L68
+正常菜单,设置／组织配置 → 企业,enterprise,映射至对象,设置 → 组织配置 → 企业，入口直接定位本企业,apps/web/src/app/App.tsx#L68
+正常菜单,设置／组织配置 → 法律实体,legal,映射至对象,设置 → 组织配置 → 法律实体；入职和计划引用,apps/web/src/app/App.tsx#L68
+正常菜单,设置／组织配置 → 企业地点,location,映射至对象,设置 → 组织配置 → 地点；任职及岗位引用,apps/web/src/app/App.tsx#L68
+正常菜单,设置／职务配置 → 职类,function,映射至对象,设置 → 职务配置 → 职类；职务双维分类,apps/web/src/app/App.tsx#L69
+正常菜单,设置／职务配置 → 职务系列,family,映射至对象,设置 → 职务配置 → 职务系列；职务与薪酬范围引用,apps/web/src/app/App.tsx#L69
+正常菜单,设置／职务配置 → 职务,job,映射至对象,设置 → 职务配置 → 职务；岗位、任职选用,apps/web/src/app/App.tsx#L69
+正常菜单,设置／职务配置 → 职级,grade,映射至对象,设置 → 职务配置 → 职级；职务、阶梯、薪标选用,apps/web/src/app/App.tsx#L69
+正常菜单,设置／职务配置 → 职级阶梯,ladder,映射至对象,设置 → 职务配置 → 职级阶梯 → 成员,apps/web/src/app/App.tsx#L69
+正常菜单,设置／职务配置 → 岗位,position,映射至对象,设置 → 职务配置 → 岗位；汇报结构节点、部门编制、任职及录用可进入,apps/web/src/app/App.tsx#L69
+正常菜单,设置／职务配置 → 编制额度（部门、岗位）,quota,映射至对象,职务配置 → 部门编制分配 → 部门／岗位；岗位详情 → 岗位编制,apps/web/src/app/App.tsx#L69
+正常菜单,设置／职务配置 → 任职与占编规则行,staffrule,映射至对象,设置 → 职务配置 → 任职与占编规则 → 选期间,apps/web/src/app/App.tsx#L69
+正常菜单,设置／基础资料 → 国家／地区,country,映射至对象,设置 → 基础资料 → 国家／地区；地点、法律实体及人员表单候选,apps/web/src/app/App.tsx#L70
+正常菜单,设置／基础资料 → 行政区划／地址分区,geo,映射至对象,设置 → 基础资料 → 行政区划；下级筛选、地点／人员选区,apps/web/src/app/App.tsx#L70
+正常菜单,人员／人员 → 人员档案,person,映射至对象,人员名录 → 本人；0号主岗 → 个人资料,apps/web/src/app/App.tsx#L99
+正常菜单,人员／人事事务 → 人事办理记录,action,映射至对象,人员 → 人事事务 → 办理记录；任职日期节点、入职办理原件,apps/web/src/app/App.tsx#L100
+正常菜单,人员／招聘 → 招聘录用,offer,映射至对象,人员 → 招聘 → 招聘录用；任职及人事办理可按交接来源返回,apps/web/src/app/App.tsx#L101
+正常菜单,设置／人员配置 → 个人地址类型,addrtype,映射至对象,设置 → 人员配置 → 地址类型；人员地址行候选,apps/web/src/app/App.tsx#L105
+正常菜单,设置／薪酬配置 → 职级薪酬标准,rate,映射至对象,设置 → 薪酬配置 → 职级薪酬标准；计划选择薪标,apps/web/src/app/App.tsx#L92
+正常菜单,设置／薪酬配置 → 薪酬计划,plan,映射至对象,设置 → 薪酬配置 → 薪酬计划；任职核定可查看制度,apps/web/src/app/App.tsx#L92
+正常菜单,设置／安全管理 → 本地账号,account,映射至对象,设置 → 安全管理 → 账号；授权页选同一主体,apps/web/src/app/App.tsx#L90
+正常菜单,设置／安全管理 → 业务角色定义,role,映射至对象,设置 → 安全管理 → 角色 → 角色版本 → 引用,apps/web/src/app/App.tsx#L90
+正常菜单,设置／安全管理 → 数据范围策略定义,scopeDef,映射至对象,同一菜单各定义、各份授权由角色或账号页内进入。,apps/web/src/app/App.tsx#L90
+正常菜单,设置／安全管理 → 字段策略定义,fieldDef,映射至对象,同一菜单各定义、各份授权由角色或账号页内进入。,apps/web/src/app/App.tsx#L90
+正常菜单,设置／安全管理 → 业务授予,grant,映射至对象,同一菜单各定义、各份授权由角色或账号页内进入。,apps/web/src/app/App.tsx#L90
+正常菜单,设置／安全管理 → 管理职责委派,mandate,映射至对象,同一菜单各定义、各份授权由角色或账号页内进入。,apps/web/src/app/App.tsx#L90
+详情／办理内部入口,人员名录 → 本人；0号主岗 → 个人资料,person,计入类型,客户实例；人员身份终身稳定。合成人员已公开的两行地址样本,apps/web/src/features/personnel/Detail.tsx
+详情／办理内部入口,设置 → 人员配置 → 地址类型；人员地址行候选,addrtype,计入类型,实例共享的一项配置。RESIDENTIAL／居住地址,apps/web/src/features/personnel/AddressTypes.tsx
+详情／办理内部入口,个人资料 → 身份证件 → 查看或编辑一行,document,计入类型,本人＋证件行身份。隔离用例主证换补证，按本人和原行定位,apps/web/src/features/personnel/ProfileSections.tsx
+详情／办理内部入口,个人资料 → 地址明细；维护时逐行点选,address,计入类型,本人＋地址行身份。公开合成人员 → 地址 → 更名前后两行,apps/web/src/features/personnel/ProfileSections.tsx
+详情／办理内部入口,个人资料 → 联系方式 → 一行,contact,计入类型,本人＋联系行身份，电话和邮箱为渠道。隔离个人资料用例选择电话或邮箱行,apps/web/src/features/personnel/ProfileCollection.tsx
+详情／办理内部入口,个人资料 → 家庭成员与紧急联系人 → 明细,relative,计入类型,本人＋联系人行身份。隔离家庭资料用例按联系人行选中,apps/web/src/features/personnel/ProfileSections.tsx
+详情／办理内部入口,个人资料 → 教育经历 → 明细,education,计入类型,本人＋教育行，经历、学历、学位为类别。隔离教育用例的在读行与学位行,apps/web/src/features/personnel/ProfileSections.tsx
+详情／办理内部入口,个人资料 → 专业技术职称、职业资格与技能等级证书,credential,计入类型,本人＋凭证行身份。隔离资格用例按凭证类别选择原行,apps/web/src/features/personnel/ProfileSections.tsx
+详情／办理内部入口,个人资料 → 银行账户 → 选行,bank,计入类型,本人＋档案内银行账户身份。隔离银行用例按合成账户行定位,apps/web/src/features/personnel/ProfileSections.tsx
+详情／办理内部入口,设置 → 组织配置 → 企业，入口直接定位本企业,enterprise,计入类型,客户企业本体，每实例受维护的企业。当前认证企业,apps/web/src/features/organization/enterpriseAdapter.tsx
+详情／办理内部入口,设置 → 组织配置 → 业务单元；部门管理归属引用,bu,计入类型,企业内稳定 BU 身份。样本列表第一个获权业务单元,apps/web/src/features/organization/businessUnitAdapter.ts
+详情／办理内部入口,部门应用 → 列表或部门树 → 详情；关联对象可定位,dept,计入类型,企业内稳定部门，管理 BU 和行政上级分别处理。普通详情与同一子来源原件；隔离 CHILD133,apps/web/src/features/organization/departmentAdapter.ts
+详情／办理内部入口,设置 → 基础资料 → 国家／地区；地点、法律实体及人员表单候选,country,计入类型,客户实例受控国家目录，稳定来源编码。正常目录样本，受控发布条目,apps/web/src/features/organization/countryAdapter.tsx
+详情／办理内部入口,设置 → 基础资料 → 行政区划；下级筛选、地点／人员选区,geo,计入类型,实例内按国家、来源方案和编码定位。09007、2026-11-30、12-16、12-17,apps/web/src/features/organization/geoAreaAdapter.tsx
+详情／办理内部入口,设置 → 组织配置 → 地点；任职及岗位引用,location,计入类型,企业内工作地点，独立编码与业务身份。当前企业地点；隔离地点受控区域采用用例,apps/web/src/features/organization/locationAdapter.ts
+详情／办理内部入口,设置 → 组织配置 → 法律实体；入职和计划引用,legal,计入类型,企业内法律主体；按国家及主体区别。法律实体详情 → 查看当次资料,apps/web/src/features/organization/legalEntityAdapter.ts
+详情／办理内部入口,法律实体详情 → 用途与绑定 → 选记录；入职核对,purpose,计入类型,一法律实体下独立规则行，声明／BU绑定／地点绑定。用途、种类和行身份；可切换资料版本,apps/web/src/features/readiness/RulesPages.tsx
+详情／办理内部入口,设置 → 职务配置 → 职类；职务双维分类,function,计入类型,企业内职类身份。职类目录中一项；固定期间用例,apps/web/src/features/staffing/Detail.tsx
+详情／办理内部入口,设置 → 职务配置 → 职务系列；职务与薪酬范围引用,family,计入类型,企业内系列身份。样本系列；隔离职务系列日期维护用例,apps/web/src/features/staffing/Detail.tsx
+详情／办理内部入口,设置 → 职务配置 → 职务；岗位、任职选用,job,计入类型,企业内职务身份；系列、职类、可用职级另有来源。职务详情 → 两维分类及职级集合,apps/web/src/features/staffing/Detail.tsx
+详情／办理内部入口,设置 → 职务配置 → 职级；职务、阶梯、薪标选用,grade,计入类型,企业内职级定义；人员实际职级另归任职。职级详情；隔离职级引用用例,apps/web/src/features/staffing/Detail.tsx
+详情／办理内部入口,设置 → 职务配置 → 职级阶梯 → 成员,ladder,计入类型,企业内阶梯身份；引用同企业职级。隔离 G2 阶梯→有序成员，按来源版本回读,apps/web/src/features/staffing/GradeMembers.tsx
+详情／办理内部入口,设置 → 职务配置 → 岗位；汇报结构节点、部门编制、任职及录用可进入,position,计入类型,企业内岗位身份；部门、职务、地点为引用。岗位样本 → 关系／查看补员安排／岗位编制,apps/web/src/features/staffing/Detail.tsx
+详情／办理内部入口,岗位关系页签 → 汇报结构；层级节点可回岗位,hierarchy,计入类型,企业岗位汇报结构；一套层级有独立来源版本。结构日及版本；隔离岗位层级节点,apps/web/src/features/staffing/Hierarchy.tsx
+详情／办理内部入口,职务配置 → 部门编制分配 → 部门／岗位；岗位详情 → 岗位编制,quota,计入类型,额度身份绑定目标种类＋目标 ID。同栏分别打开部门分配与直属岗位额度,apps/web/src/features/staffing/QuotaDepartment.tsx
+详情／办理内部入口,设置 → 职务配置 → 任职与占编规则 → 选期间,staffrule,计入类型,企业＋人员类别、用途、适用期间；规则行有稳定身份。Employee／hire，按目标期间和版本选行,apps/web/src/features/readiness/RulesPages.tsx
+详情／办理内部入口,人员详情 → 办理入职／职务信息；从任职查看所属关系、试用与合同,employment,计入类型,本人＋实际用人单位下的一段关系身份。从选中任职、人事记录追到相同工作关系,apps/web/src/features/hire/HirePage.tsx
+详情／办理内部入口,统一人员名录 → 职务信息；办理明细、录用交接可回任职,assignment,计入类型,人、工作关系和任职 ID；记录号另行管理。办理记录 → 任职及业务日，核对任职 ID,apps/web/src/features/hire/AssignmentPage.tsx
+详情／办理内部入口,人员 → 人事事务 → 办理记录；任职日期节点、入职办理原件,action,计入类型,可独立定位的人事动作 ID／原修订。人员办理明细及该动作原修订,apps/web/src/features/hire/RegisterActionPage.tsx
+详情／办理内部入口,任职详情 → 工作关系合同 → 合同号／前任、后继,contract,计入类型,归属工作关系的合同身份；续订产生另一合同。主关系，业务日 2027-05-01，A-1→A-2,apps/web/src/features/hire/RelationshipContracts.tsx
+详情／办理内部入口,签发 API；本人办理入职 → 任用依据，或原办理 → 原单,appoint,计入类型,客户内系统签发的单人或名单原单，稳定编号。隔离任用决定测试中的单人原单及名单,apps/web/src/features/hire/HirePage.tsx
+详情／办理内部入口,本人入职 → 选任用单的本人行；原办理 → 采用原行,appointrow,计入类型,原单＋签发方的稳定行标识，绑定本人。隔离名单的两行，按签发源和稳定行号复查,apps/web/src/features/hire/HirePage.tsx
+详情／办理内部入口,核实原件 API；任职 → 已履职办理 → 引用已有资料／原办理,observation,计入类型,任职及出具方编号对应的出勤原件身份。任职已有资料按出具方、原编号和修订；隔离出勤用例,apps/web/src/features/hire/ActualDutyFields.tsx
+详情／办理内部入口,人员 → 招聘 → 招聘录用；任职及人事办理可按交接来源返回,offer,计入类型,客户内录用身份及通知版本。样本录用 → 办理历史／被采用版本,apps/web/src/features/recruiting/Offers.tsx
+详情／办理内部入口,设置 → 薪酬配置 → 职级薪酬标准；计划选择薪标,rate,计入类型,实例内职级、币种、频率、单位共同定位。隔离薪标生命周期的同一标准，在 09-30 和 10-01 回读,apps/web/src/features/compensation/RateDetail.tsx
+详情／办理内部入口,设置 → 薪酬配置 → 薪酬计划；任职核定可查看制度,plan,计入类型,实例内稳定计划编码；显式范围由 X02 持有。隔离 PRO-M、MGT-Y 及各版计划,apps/web/src/features/compensation/PlanDetail.tsx
+详情／办理内部入口,计划详情 → 薪酬组成；编辑计划 → 维护组成项,component,计入类型,计划内稳定项 ID 与编码。隔离样本 PRO-M 下岗位津贴，按项编码找行,apps/web/src/features/compensation/PlanComponents.tsx
+详情／办理内部入口,人员名录 → 任职 → 薪酬 → 核定记录／核定时依据,award,计入类型,实际任职＋核定记录身份，按本人任期。隔离月薪用例，任职＋选日＋核定身份及修订,apps/web/src/features/compensation/BasePayPanel.tsx
+详情／办理内部入口,计划详情 → 适用范围／适用性核对；随计划提交,scope,计入类型,每一计划的范围规则，按计划与范围版本定位。隔离薪酬计划范围用例，计划编码＋scope.version,apps/web/src/features/compensation/PlanScope.tsx
+详情／办理内部入口,设置 → 安全管理 → 账号；授权页选同一主体,account,计入类型,实例内主体，账号管理归属与业务授权独立。公开本地查询账号 reader 的管理详情,apps/web/src/features/access/SecurityManagement.tsx
+详情／办理内部入口,设置 → 安全管理 → 角色 → 角色版本 → 引用,role,计入类型,实例中的角色定义，每版可独立停用。隔离授权用例，以版本种类 role、定义及版本号定位,apps/web/src/features/access/SecurityManagement.tsx
+详情／办理内部入口,安全管理 → 角色 → 范围策略版本 → 引用,scopeDef,计入类型,实例内范围策略定义及各版。隔离范围策略，按 scope 和版本编号定位,apps/web/src/features/access/SecurityManagement.tsx
+详情／办理内部入口,安全管理 → 角色 → 字段策略版本 → 引用,fieldDef,计入类型,实例内字段策略定义及各版。隔离字段策略，按 fields 和版本编号定位,apps/web/src/features/access/SecurityManagement.tsx
+详情／办理内部入口,安全管理 → 授权 → 账号 → 业务授予；版本引用反查,grant,计入类型,主体下一份 grantId，同角色可有多份。公开 reader 的授权详情或隔离单份授予定位用例,apps/web/src/features/access/GrantWorkspace.tsx
+详情／办理内部入口,安全管理 → 授权 → 账号 → 管理职责；角色版本反查,mandate,计入类型,一份职责及目标主体、可委派上限。隔离职责用例按 mandateId 选明细,apps/web/src/features/access/GrantWorkspace.tsx
+页内候选／范围边界,健康、生物资料、个人基本信息,person,并入字段,每人一组资料，按资料栏目授权，随本人存档；无独立业务身份。,apps/web/src/features/personnel/Detail.tsx
+页内候选／范围边界,主要证号及普通使用期限,document,并入字段,证件行负责号码及其使用期限，现用号依该行角色决定。,apps/web/src/features/personnel/ProfileSections.tsx
+页内候选／范围边界,地址类型名称与采用日,address addrtype,并入字段,采用按具体地址行保存，类型本身另计。,apps/web/src/features/personnel/ProfileSections.tsx
+页内候选／范围边界,部门树、路径、同一子版本的显式原件,dept,并入字段,树路径是按日投影，原件按来源锁定。,apps/web/src/features/organization/departmentAdapter.ts
+页内候选／范围边界,日期时间轴、历次来源包、节点祖先,geo country,并入字段,目录身份、字段及来源版本分别记样本；祖先仍是区划类型。,apps/web/src/features/organization/geoAreaAdapter.tsx
+页内候选／范围边界,岗位补员安排、暂停／恢复决定、交接实占,position,并入字段,岗位＋决定日定位。补员状态有自己的办理动作。,apps/web/src/features/staffing/Detail.tsx
+页内候选／范围边界,部门分配页、直属岗位额度、统计、可招数,quota,并入已有类型,额度按部门或岗位目标保存；统计、待分配为计算，调剂是一次办理。,apps/web/src/features/staffing/QuotaDepartment.tsx
+页内候选／范围边界,汇报边、结构树／发布历史,hierarchy position,并入已有类型,上级安排从属于结构发布，节点仍是岗位，无另一个节点目录。,apps/web/src/features/staffing/Hierarchy.tsx
+页内候选／范围边界,职务允许职级集合及阶梯有序成员,job grade ladder,并入字段,成员身份归职级；集合和位置随本对象资料保存。,apps/web/src/features/staffing/Detail.tsx
+页内候选／范围边界,用人单位用途声明与绑定,purpose,并入已有类型,按同一行模型维护不同种类和绑定目标。,apps/web/src/features/readiness/RulesPages.tsx
+页内候选／范围边界,首聘材料规则、类别和任职占编规则采用,staffrule action,并入字段,首聘材料规则由初始化发布；已实现入口在办理原件核对采用版。任职占编可独立办理规则行。,apps/web/src/features/readiness/RulesPages.tsx
+页内候选／范围边界,主岗、兼岗、并行任职、再聘,employment assignment,并入已有类型,记录号与业务身份见所属关系、任职和办理。,apps/web/src/features/hire/HirePage.tsx
+页内候选／范围边界,工作地点变更、调动、晋升、联合调动晋升、岗位交换,action,并入已有类型,可按办理身份及原修订定位，不同类别同属人事动作。,apps/web/src/features/hire/RegisterActionPage.tsx
+页内候选／范围边界,任职结束、离职、实际履职、交接、试用、转正、主管、记录职级,action,并入已有类型,人事动作或其办理字段；实际出勤原件另计。,apps/web/src/features/hire/RegisterActionPage.tsx
+页内候选／范围边界,通知原文、离职指令、合同试用约定,action contract,并入字段,记录采用的依据及约定，实际转正由所属关系的一笔办理认定。,apps/web/src/features/hire/RegisterActionPage.tsx
+页内候选／范围边界,考勤原件与实际履职、核准手续,observation,并入已有类型,出勤原件和人事办理各有身份；无出勤仍可凭适用事实更正权办理。,apps/web/src/features/hire/ActualDutyFields.tsx
+页内候选／范围边界,任用决定原单与个人行、原提交回执,appoint appointrow,并入已有类型,两种身份分别计；回执按原签发或入职提交查。,apps/web/src/features/hire/HirePage.tsx
+页内候选／范围边界,预留、分段、转换、再次释放,offer,并入字段,本实现通过该录用及版本办理与回查；预留不另作详情类型。,apps/web/src/features/recruiting/Offers.tsx
+页内候选／范围边界,计价公式、基准项及引用的薪标,component plan,并入字段,组成项有稳定项身份，公式和基准是该项字段。,apps/web/src/features/compensation/PlanComponents.tsx
+页内候选／范围边界,包含与排除的范围成员,scope,并入字段,在范围版本中按维度及来源保存；成员身份归原业务域。,apps/web/src/features/compensation/PlanScope.tsx
+页内候选／范围边界,授权审计事件、部署侧恢复资格、会话,grant mandate account,并入已有类型,逐份职责和授权可定位；操作流水及部署流程随所属对象记录。,apps/web/src/features/access/GrantWorkspace.tsx
+页内候选／范围边界,定义版本、引用清单,role scopeDef fieldDef,并入已有类型,同名定义按业务种类分三类；每次发布为样本。,apps/web/src/features/access/SecurityManagement.tsx
+上下文切片,M01 person-registration,person document,映射至对象,/personnel/employees。按人员范围与字段授权登记、查找和更正人员，核对主要证件，按来源查回办理。,docs/verification/500-personnel-registration-trial.md
+上下文切片,M01 personal-profile,person document address contact relative education credential bank,映射至对象,/personnel/employees。同一人员的九栏个人资料按人员范围、用途及字段授权查看并一次更正保存。银行账户保留独立身份，健康摘要按客户用途收集。,docs/verification/504-personal-profile-fourth-batch.md
+上下文切片,M01 person-address-types,addrtype,映射至对象,/settings/personnel/address-types。按客户实例维护地址类型的单个启用区间，人员以北京办理日选用。人员住址保存所选项、确切修订、采用日和原名称。,docs/verification/317-person-address-types.md
+上下文切片,M02 业务单元,bu,映射至对象,/settings/organization/business-units。T07 按日维护、删除与历史查回,docs/verification/010-t07-acceptance.md
+上下文切片,M02 部门,dept,映射至对象,/settings/organization/departments。R5 按日维护、管理业务单元与层级，容量按 R6 等专项另验,docs/verification/116-r5-department-pages-and-acceptance.md
+上下文切片,M02 企业,enterprise,映射至对象,/settings/organization/enterprise。304 单实例企业按日维护与下游日期边界,docs/verification/304-enterprise-maintenance.md
+上下文切片,M02 国家/地区,country,映射至对象,/settings/basic-data/country-regions。G2 目录装载与按日维护,docs/verification/200-g2-country-catalog.md
+上下文切片,M02 行政区划,geo,映射至对象,/settings/basic-data/geo-areas。G3 区划、路径、候选及准确引用,docs/verification/203-g3-implementation.md
+上下文切片,M02 地点,location,映射至对象,/settings/organization/locations。G4/G5 四地地址、目录采用与历史查回,docs/verification/205-g5-implementation.md
+上下文切片,M02 法律实体,legal,映射至对象,/settings/organization/legal-entities。L1 基础维护，直接入职所需 L2 另见用途与绑定。L3 人事采用归 T03。,docs/verification/206-legal-entity-implementation.md
+上下文切片,M02 法律实体用途与绑定,purpose,映射至对象,/settings/organization/legal-entities。直接入职所需 L2 的主体资格、期间、必要 BU／地点绑定、候选及同事务来源重核。,docs/verification/400-hire-simplification.md
+上下文切片,M03 职类,function,映射至对象,/settings/staffing/job-functions。314 职类目录及职务双维分类；AC090 的 308 独立场景通过,docs/verification/314-job-function-t05-acceptance.md
+上下文切片,M03 职务系列,family,映射至对象,/settings/staffing/job-families。307/308 系列维护与职务引用,docs/verification/308-job-page-standard-implementation.md
+上下文切片,M03 职务,job,映射至对象,/settings/staffing/jobs。系列与职类双维、旧职务更正和查询导出,docs/verification/314-job-function-t05-acceptance.md
+上下文切片,M03 职级,grade,映射至对象,/settings/staffing/grades。309 G1 职级维护,docs/verification/309-grade-g1-implementation.md
+上下文切片,M03 职级阶梯,ladder,映射至对象,/settings/staffing/grade-ladders。309 G2 阶梯成员与职务可用职级,docs/verification/309-grade-g2-implementation.md
+上下文切片,M03 岗位,position hierarchy,映射至对象,/settings/staffing/positions。岗位维护、部门工作台、管理上级与发布历史,docs/verification/139-position-workspace-implementation.md
+上下文切片,M03 岗位核编,quota,映射至对象,/settings/staffing/quotas。岗位按日核编、部门额度与调剂、历史和准确来源。M03 按 M05 的招聘预留和 M04 的任职占编原件核验岗位可用数。,docs/verification/315-department-quota-allocation.md
+上下文切片,M03 任职与占编规则,staffrule,映射至对象,/settings/staffing/assignment-policies。企业分段政策维护及历史。仅按职务的部门、职务全期及零占编已验。按岗位办理的补员与使用来源见 M04 任职及 M05 录用切片。,docs/verification/400-hire-simplification.md
+上下文切片,M04 人事动作与任职,action employment assignment observation appoint appointrow,映射至对象,/api/v1/hires。普通劳动关系从已有单人任用决定、多人名单的本人行或无编号通知仅按职务办理首单。人员、主体及职务采用、两层主选择、按日任职、未来撤销、原号恢复与 L3 引用并发已验。,docs/verification/400-first-hire-integration.md
+上下文切片,M04 职务信息与任职办理,assignment action employment contract,映射至对象,/personnel/employees。本人任职与日状态、历史维护、关系转正、晋升调动、兼岗、实际汇报、退出再聘、按岗占用及工作关系合同。,docs/verification/500-job-information-delivery-review.md
+上下文切片,M04 人事事务办理记录,action,映射至对象,/personnel/actions。按当前人员、任职及部门权限检索真实办理，定位准确原件与历次修订，从原笔维护后返回原筛选。,docs/verification/500-job-information-delivery-review.md
+上下文切片,M05 招聘录用与岗位预留,offer,映射至对象,/recruiting/offers。向已有人员发出录用，绑定本人、到岗日。M05 按录用版本写逐段岗位预留，向 M03 提供用量来源。接受、放弃、释放及重新预留均按授权查历次原件。转入职仅转换该接受版本对应的预留，未来撤销后可查原转换。,docs/verification/500-job-information-delivery-review.md
+模块边界,worktime,,排除,上下文未登记现行详情交付切片，与应用路由及公开接口交叉核查。,docs/architecture/contexts.json
+上下文切片,M09 职级薪酬标准,rate,映射至对象,/settings/compensation/grade-rates。管理员按日维护共享职级定额或连续薪带，按现权查看来源、当期标准及历次修订。,docs/verification/210-compensation-i1.md
+上下文切片,M09 按日维护薪酬计划及组成,plan component,映射至对象,/settings/compensation/plans。企业通用或指定范围的计划，计划内固定额、共享职级标准及目标比例，按当前授权返回历史与原采用。,docs/verification/210-compensation-i2.md
+上下文切片,M09 任期个人基本月薪核定,award,映射至对象,/api/v1/compensation/assignments/{assignmentId}/base-pay。从「人员 → 人员名录」选定 M04 实际任期，在薪酬页签首次定薪、调薪、更正或撤去。M09 保存个人核定（CompensationAward）、原采用、修订、回执及 Outbox。214 已验实库、授权、原号查回和三个浏览器场景，全仓集成当批超时，用户人工签收另记。,docs/verification/214-assignment-base-pay-implementation.md
+模块边界,payroll,,排除,上下文未登记现行详情交付切片，与应用路由及公开接口交叉核查。,docs/architecture/contexts.json
+模块边界,tax,,排除,上下文未登记现行详情交付切片，与应用路由及公开接口交叉核查。,docs/architecture/contexts.json
+模块边界,contribution,,排除,上下文未登记现行详情交付切片，与应用路由及公开接口交叉核查。,docs/architecture/contexts.json
+模块边界,benefits,,排除,上下文未登记现行详情交付切片，与应用路由及公开接口交叉核查。,docs/architecture/contexts.json
+模块边界,payment,,排除,上下文未登记现行详情交付切片，与应用路由及公开接口交叉核查。,docs/architecture/contexts.json
+模块边界,cost,,排除,上下文未登记现行详情交付切片，与应用路由及公开接口交叉核查。,docs/architecture/contexts.json
+模块边界,talent,,排除,上下文未登记现行详情交付切片，与应用路由及公开接口交叉核查。,docs/architecture/contexts.json
+模块边界,service,,排除,上下文未登记现行详情交付切片，与应用路由及公开接口交叉核查。,docs/architecture/contexts.json
+上下文切片,X02 薪酬计划显式适用范围,scope,映射至对象,/settings/compensation/plans。在计划同笔保存企业通用或按法律实体、职务系列、职级允许及排除的版本，按维度判定适用性。,docs/verification/210-compensation-i2.md
+上下文切片,X03 本地身份、会话与授权,account grant,映射至对象,/api/v1/session。本地管理员和查询者的登录、会话及业务请求内按操作、字段与数据范围判权,docs/verification/116-r5-department-pages-and-acceptance.md
+上下文切片,X03 逐份授予与固定策略版本,grant role scopeDef fieldDef,映射至对象,POST /api/v1/business-units。隔离升级的存量授权对账与回执查回，真实 BU 保存与撤权、共享版本停用及到期的同事务顺序,docs/verification/027-public-main-grant-upgrade.md
+上下文切片,X03 部门与指定岗位的业务授权,scopeDef grant,映射至对象,/api/v1/staffing-quotas/statistics。部门跨 BU 维护、历史与导出，以及指定岗位核编、逐份收回、历史查回和可见小计。,docs/verification/027-t03-department-and-position-access.md
+上下文切片,X03 客户安全管理与部署侧恢复,account role scopeDef fieldDef grant mandate,映射至对象,POST /api/v1/access/commands。隔离库及实际页面的 T04 范围。覆盖管理分权、角色与策略发布、逐份授权、停用、恢复和交接。正式固定环境交接另记。,docs/verification/027-t04-access-management.md
+模块边界,analytics,,排除,上下文未登记现行详情交付切片，与应用路由及公开接口交叉核查。,docs/architecture/contexts.json
+模块边界,X01,,排除,共享值或平台设施，无用户业务详情。,docs/architecture/contexts.json
+模块边界,X04,,排除,共享值或平台设施，无用户业务详情。,docs/architecture/contexts.json
+模块边界,X05,,排除,共享值或平台设施，无用户业务详情。,docs/architecture/contexts.json
+页内候选／范围边界,招聘需求、职位、候选人、投递、面试及独立预留管理,offer,排除独立类型,M05 目标范围。当前前端和公开 API 的招聘详情为录用；没有这些对象的独立读写或详情入口。,docs/architecture/target/modules/m05.md
+页内候选／范围边界,考勤业务台账、排班,observation,排除独立类型,当前切片仅有核实的出勤原件；考勤模块没有独立详情交付入口。,docs/architecture/contexts.json
+页内候选／范围边界,工资单、发薪分配、缴税与支付,award,排除独立类型,现有工资核定为 M09；未发现这些结算对象可定位的现行详情。,docs/architecture/contexts.json
+页内候选／范围边界,派工通知及转岗通知,appoint action,并入已有类型,已实现的具名签发依据可为任用决定原件；人事动作另保存实际采用的原单、原修订和原办理。,internal/bootstrap/actual_duty_integration_test.go#L74
+页内候选／范围边界,用途政策、资料保存期、资料保全读取,person,并入字段,X03 提供政策，人员按项保留其采用；该切片没有政策独立维护详情。,docs/specs/m01/505-personal-profile-contract.md
+页内候选／范围边界,国籍、银行支行、院校、专业等候选,person,并入字段,有唯一来源时按所选目录采用；部分字段可按合同保存所填原文。尚无独立应用详情的候选不另计。,docs/specs/m01/505-personal-profile-contract.md

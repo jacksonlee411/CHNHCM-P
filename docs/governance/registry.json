@@ -4244,6 +4244,46 @@
         "reason": "规则由502、503、507接续，实页验收与环境责任由405验证记录接续。",
         "previous_path": "docs/plans/405-personnel-directory.md"
       }
+    },
+    {
+      "id": "CHNHCM-406",
+      "title": "全量详情对象实现情况调查计划",
+      "path": "docs/archive/plans/406-detail-object-survey.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "业务对象与详情页维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M09",
+        "X02",
+        "X03"
+      ],
+      "scope": "调查全项目具备详情的业务对象、嵌套记录及有独立生命周期的字段，核对日期、动作、引用和更正传播，形成实现差异与建议。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-11-30",
+        "reviewer": "Codex 主代理",
+        "scope": "逐轮审阅四阶段、八项调查内容及完成标准，核对当前与原件、迁入未知、逐规则取日、按时刻授权及嵌套对象归属。",
+        "result": "accepted",
+        "evidence": "docs/verification/406-detail-object-survey-plan-acceptance.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-11-30",
+        "reason": "计划经修订和三轮复评。45 类对象、入口、能力、字段、任务成本、现场与隔离证据及建议已完成，调查结果完整复核。"
+      },
+      "archive": {
+        "date": "2026-11-30",
+        "reason": "调查结果、适用边界和后续建议由 406 实施报告承接，长期规则归 316 和各对象现行合同。",
+        "previous_path": "docs/plans/406-detail-object-survey.md"
+      }
     }
   ],
   "first_slice": {
@@ -28838,6 +28878,211 @@
         "purpose": "technical",
         "conclusion": "仅校准权重仍触及包预算。九片方案按逐根耗时回放进入 15 分钟目标范围，清单覆盖全部根。",
         "evidence_access": "public_ci"
+      },
+      {
+        "path": "docs/verification/406-detail-object-survey-review.md",
+        "related_documents": [
+          "CHNHCM-406"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43",
+        "working_tree": "dirty",
+        "change_description": "评审时 406 正文尚未提交，登记表及生成目录已有建档改动。受评原文及 SHA-256 随报告保存。",
+        "environment": "本工作树、4386 本地验收环境的两个开发角色、桌面 Chromium 和两项隔离 PostgreSQL 用例。",
+        "scope": "406 调查范围、八个分析方面、阶段产出及完成标准。",
+        "results": [
+          {
+            "check": "从岗位补员、嵌套合同和修订记录得到一致的对象类型总数。",
+            "result": "failed",
+            "evidence": "docs/verification/406-detail-object-survey-review.md"
+          },
+          {
+            "check": "表达薪标的现场权限边界与隔离环境已核的动作，并据证据确定覆盖范围。",
+            "result": "failed",
+            "evidence": "docs/verification/406-detail-object-survey-review.md"
+          },
+          {
+            "check": "按计划约定的字段证据准确定位同一恢复记录前后两次的名称。",
+            "result": "failed",
+            "evidence": "docs/verification/406-detail-object-survey-review.md"
+          },
+          {
+            "check": "按建议排序所需的出现频率找到观察期、来源和分母。",
+            "result": "failed",
+            "evidence": "docs/verification/406-detail-object-survey-review.md"
+          },
+          {
+            "check": "4386 只读复查岗位补员、09007 两份来源、薪酬菜单权限，重跑工作关系合同与职级薪标两项隔离用例。",
+            "result": "passed",
+            "evidence": "docs/verification/406-detail-object-survey-review.md"
+          }
+        ],
+        "limitations": [
+          "评审取样用于检验计划的调查方法。全量对象及其实际使用频率、性能尚待调查。"
+        ],
+        "purpose": "review",
+        "conclusion": "要求修改对象计数、分项证据、变更来源和频率分母。09007 的传播实例成立，计划待启动。",
+        "follow_up": "docs/verification/406-detail-object-survey-rereview.md",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/406-detail-object-survey-rereview.md",
+        "related_documents": [
+          "CHNHCM-406"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43",
+        "working_tree": "dirty",
+        "change_description": "406 工作区修订稿按首次评审的四项问题整改。复评记录保留修订稿摘要，首次评审和受评原文保留。",
+        "environment": "wt-dev-e 工作树的两项隔离 PostgreSQL 用例，以及 m01-profile-f 的 4386 实页、8386 API 和两个本地开发角色。",
+        "scope": "复核调查计划与完成标准，在原评审样本上演练候选计数、分项判定、更正回读和优先级。",
+        "results": [
+          {
+            "check": "从岗位补员和合同续订样本重算类型数，分别定位附属字段、办理记录和两份合同。",
+            "result": "passed",
+            "evidence": "docs/verification/406-detail-object-survey-rereview.md"
+          },
+          {
+            "check": "分别登记两名现场角色的薪酬可见范围和隔离授权经办人的薪标停用、恢复结果。",
+            "result": "passed",
+            "evidence": "docs/verification/406-detail-object-survey-rereview.md"
+          },
+          {
+            "check": "从修订稿的三个来源链接读回同一条恢复记录，核对两次更正的直接、联动及对照记录。",
+            "result": "passed",
+            "evidence": "docs/verification/406-detail-object-survey-rereview.md"
+          },
+          {
+            "check": "用 09007 区分单例保存成本、已核类型的涉及面和需要观察期及办理分母的实际频率。",
+            "result": "passed",
+            "evidence": "docs/verification/406-detail-object-survey-rereview.md"
+          }
+        ],
+        "limitations": [
+          "仅复验计划方法。全量类型数、日常办理频率和性能未实测，4386 有权薪酬经办人的操作待后续调查。"
+        ],
+        "purpose": "retest",
+        "conclusion": "406 修订稿四项整改复评通过，采纳调查计划。全量调查待启动。",
+        "follow_up": "docs/verification/406-detail-object-survey-additional-review.md",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/406-detail-object-survey-additional-review.md",
+        "related_documents": [
+          "CHNHCM-406"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43",
+        "working_tree": "dirty",
+        "change_description": "受评对象为上次复评时的未提交 406 修订稿，本轮留存同字节副本，新增评审记录并更新登记和目录。",
+        "environment": "wt-dev-e 工作树及隔离 PostgreSQL，m01-profile-f 的 4386 桌面 Chromium 与业务 API。",
+        "scope": "406 调查计划的原四项整改，以及历史路径、历史未知状态和同笔多项规则的取日证据。",
+        "results": [
+          {
+            "check": "复核类型去重、按能力登记、09007 三份来源及频率分母的原整改。",
+            "result": "passed",
+            "evidence": "docs/verification/406-detail-object-survey-additional-review.md"
+          },
+          {
+            "check": "按计划规定的记录身份和前后来源，复查上级更名后子部门的当前路径和原件路径。",
+            "result": "failed",
+            "evidence": "docs/verification/406-detail-object-survey-additional-review.md"
+          },
+          {
+            "check": "按校准样本及完成标准区分地址类型迁移前已证实的历史未知和调查待核。",
+            "result": "failed",
+            "evidence": "docs/verification/406-detail-object-survey-additional-review.md"
+          },
+          {
+            "check": "按逐动作证据要求解释同笔入职的到岗材料采用与各段占编政策。",
+            "result": "failed",
+            "evidence": "docs/verification/406-detail-object-survey-additional-review.md"
+          },
+          {
+            "check": "正常菜单读回居住地址的两个状态，重跑三项数据库集成用例及一项期间边界用例。",
+            "result": "passed",
+            "evidence": "docs/verification/406-detail-object-survey-additional-review.md"
+          }
+        ],
+        "limitations": [
+          "取样用于评审调查方法。全量盘点、业务发生频率及性能均在后续调查范围内。"
+        ],
+        "purpose": "review",
+        "conclusion": "原四项整改仍成立。新增三项要求修改，分别涉及同一子对象来源的两种路径读法、存量资料的历史未知和同笔业务按规则取日。全量调查待启动。",
+        "follow_up": "docs/verification/406-detail-object-survey-plan-acceptance.md",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/406-detail-object-survey-plan-acceptance.md",
+        "related_documents": [
+          "CHNHCM-406"
+        ],
+        "format": "numbered",
+        "purpose": "retest",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43",
+        "working_tree": "dirty",
+        "change_description": "在前次定稿记录基础上修订 406 并逐轮复评。",
+        "environment": "wt-dev-e 工作树、当前领域合同及可复跑的隔离用例。",
+        "scope": "406 全文与七项历史意见，增加按时刻授权及整份保存的嵌套对象。",
+        "results": [
+          {
+            "check": "逐项整改及更换样本后的完整复核",
+            "result": "passed",
+            "evidence": "docs/verification/406-detail-object-survey-plan-acceptance.md"
+          }
+        ],
+        "limitations": [
+          "主代理顺序复核，同批实施结果另见调查报告。"
+        ],
+        "conclusion": "第三轮完整复核未发现新增主要问题，调查方法采纳。",
+        "follow_up": "docs/verification/406-detail-object-survey-results.md",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/406-detail-object-survey-results.md",
+        "related_documents": [
+          "CHNHCM-406"
+        ],
+        "format": "numbered",
+        "purpose": "assessment",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43",
+        "working_tree": "dirty",
+        "change_description": "按已审计划调查本分支详情对象。",
+        "environment": "wt-dev-e、受保护的 4386 手工验收环境及隔离数据库。",
+        "scope": "45 类详情对象，涵盖正常菜单、路由、页内入口、公开方法、现行切片和范围边界。",
+        "results": [
+          {
+            "check": "入口去重、能力与字段逐项落表，按业务键回查 45 类样本。",
+            "result": "passed",
+            "evidence": "docs/verification/406-detail-object-survey-results.md"
+          },
+          {
+            "check": "4386 只读观察及 38 项隔离数据库用例。",
+            "result": "passed",
+            "evidence": "docs/verification/406-detail-object-survey-results.md"
+          },
+          {
+            "check": "已修正证据归属并完整复评，目录、链接、附表交叉核对。",
+            "result": "passed",
+            "evidence": "docs/verification/406-detail-object-survey-results.md"
+          }
+        ],
+        "limitations": [
+          "4386 的薪酬等权限及部分空样本按类型列明，API 部署提交未确认。",
+          "无生产办理频率和同条件替代模型性能对照。"
+        ],
+        "conclusion": "45 类对象及关键字段调查完成。最后一轮完整复评未发现新增主要问题；受控目录纠错及维护简化建议已交付。",
+        "evidence_access": "repository"
       }
     ]
   },

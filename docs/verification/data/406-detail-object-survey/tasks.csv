@@ -1,0 +1,46 @@
+类型键,维护任务,可证实的办理成本,计数单位及影响,成本证据,该类型涉及的现场成功读取数,读取中位毫秒,读取最长毫秒,读取证据号（允许共享）,测量边界
+person,登记本人,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/500-personnel-registration-trial.md,2,15.8,17.3,H044 H045,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+addrtype,更正某一地址类型名称,1 次目录保存／每次更名，隔离实测,原地址采用跟随各自修订，无需逐个人员改已有两条地址。,tests/integration/personnel_address_type_test.go#L54,2,11.05,11.9,H042 H043,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+document,新增明细行,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/504-personal-profile-first-batch.md,0,,,,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+address,更正一条地址的门牌,1 次人员资料保存，隔离实测,原行沿用类型修订和采用日。,tests/integration/personnel_address_type_test.go#L54,0,,,,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+contact,新增明细行,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/504-personal-profile-first-batch.md,0,,,,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+relative,新增明细行,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/504-personal-profile-second-batch.md,0,,,,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+education,新增明细行,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/504-personal-profile-third-batch.md,0,,,,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+credential,新增明细行,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/504-personal-profile-third-batch.md,0,,,,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+bank,新增明细行,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/504-personal-profile-fourth-batch.md,0,,,,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+enterprise,按日查阅,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/304-enterprise-maintenance.md,3,13.6,19.5,H001 H002 H003,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+bu,按日查阅,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/010-t07-acceptance.md,3,22.8,23.0,H004 H005 H006,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+dept,把上级原名更正为现名,1 次父部门更正，无下级保存，隔离实测,同一子头版的普通路径和显式原件各读取一次。,tests/integration/department_rename133_test.go#L14,3,23.0,38.1,H007 H008 H009,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+country,按日查阅,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/200-g2-country-catalog.md,3,15.5,17.3,H010 H011 H012,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+geo,纠正 09007 跨停用、恢复的一处显示名称,2 次成功保存，实测已有日志,同一任务先更正 11-30，再更正 12-17。中间的 12-16 自动继承。,H116 H117 H118,9,20.9,159.6,H013 H014 H015 H116 H117 H118 H122 H123 H124,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+location,按日查阅,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/205-g5-implementation.md,3,26.3,41.7,H016 H017 H018,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+legal,按日查阅,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/206-legal-entity-implementation.md,3,19.6,27.7,H019 H020 H021,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+purpose,新增期间行,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/400-hire-simplification.md,1,28.6,28.6,H022,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+function,撤去一组误录的固定停用期间,1 次成组删除，隔离实测,两端从当前时间线移去，按旧版仍能定位当时恢复条。,internal/bootstrap/staffing314_integration_test.go#L133,3,30.8,35.5,H023 H024 H025,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+family,按日查阅,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/308-job-page-standard-implementation.md,3,28.2,30.8,H026 H027 H028,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+job,按日查阅,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/314-job-function-t05-acceptance.md,3,30.0,34.6,H029 H030 H031,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+grade,按日查阅,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/309-grade-g1-implementation.md,3,30.4,34.0,H032 H033 H034,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+ladder,按日查阅,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/309-grade-g2-implementation.md,1,26.1,26.1,H035,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+position,暂停补员后重新允许补员,2 项独立决定表达真实中断，按接口,两端分别输入原因及日期；同日已有决定会拒绝。,internal/contexts/staffing/infra/postgres/replenishment.go,4,34.1,35.8,H036 H037 H038 H051,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+hierarchy,查看结构日／历史发布,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/139-position-workspace-implementation.md,1,27.7,27.7,H052,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+quota,同日调剂直属岗位额度,1 次分配提交，隔离实测,相关额度共同保存，按统计日查合计。,internal/bootstrap/staffing315_allocation_integration_test.go#L17,3,39.8,113.6,H048 H049 H050,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+staffrule,新增或插入规则行,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/400-hire-simplification.md,1,32.8,32.8,H053,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+employment,同一关系中的任职办理转正,1 笔实际决定，隔离实测,各任职读取所属同一关系的决定。,internal/bootstrap/relationship_probation_integration_test.go#L10,1,59.4,59.4,H057,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+assignment,查看选定日职务信息,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/500-job-information-delivery-review.md,1,138.0,138.0,H056,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+action,补录 6 月 15 日入职、分段到 8 月 31 日,1 次正式入职提交，隔离实测,保存前另有一次预览，可在原件读两段占编结果。,internal/bootstrap/first_hire_rule_integration_test.go#L22,2,200.85,298.4,H054 H055,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+contract,续订 A-1 为 A-2,1 次续订保存，隔离实测,从后继可返回前合同；无需更正另一工作关系。,internal/bootstrap/employment_contract_integration_test.go#L12,1,36.6,36.6,H058,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+appoint,签发,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/400-first-hire-integration.md,1,36.8,36.8,H059,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+appointrow,读取与采用本人名单行,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/400-first-hire-integration.md,0,,,,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+observation,登记核实的出勤原件,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/313-backfill-and-handover-review.md,1,40.5,40.5,H060,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+offer,将已接受的录用转入职,1 笔成功转换，隔离实测,重送原请求未产生新的转换或占用。,internal/bootstrap/offer_hire_integration_test.go#L12,2,29.35,34.6,H046 H047,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+rate,真实停用一段后恢复,2 次分别办理停、启，隔离实测,09-30、10-01 按各自业务日回读，不把中断改成连续有效。,internal/bootstrap/compensation_grade_rate_integration_test.go#L93,1,23.7,23.7,H041,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+plan,维护计划及组成,1 次计划提交／该次变更，隔离实测,当日薪标与原采用分别读回。,internal/bootstrap/compensation_plan_integration_test.go#L109,1,23.7,23.7,H041,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+component,同次调整计划组成项,1 次计划提交，隔离实测,在同计划草稿改项目，同提交校验基准及额度；页面点击次数未计。,internal/bootstrap/compensation_plan_integration_test.go#L109,0,,,,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+award,首次核定,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/214-assignment-base-pay-implementation.md,1,25.0,25.0,H061,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+scope,设置企业通用或指定范围,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/210-compensation-i2.md,0,,,,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+account,将普通账号停用后重新启用,2 次状态提交，隔离实测,核旧会话、失败登录及启用后的新登录。,internal/bootstrap/access_management_integration_test.go#L187,2,22.35,26.2,H062 H063,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+role,发布定义版本,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/029-grant-management-experience.md,2,17.3,17.5,H064 H119,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+scopeDef,发布定义版本,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/029-grant-management-experience.md,2,16.95,17.1,H064 H120,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+fieldDef,发布定义版本,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/029-grant-management-experience.md,2,17.0,17.1,H064 H121,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+grant,发放授予,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/029-grant-management-experience.md,4,23.7,26.7,H065 H066 H111 H112,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
+mandate,委派职责,未独立计时计数,可按所列办理对象及条件重跑。采样未单独统计完整任务的点击、保存次数及耗时。,docs/verification/029-grant-management-experience.md,3,19.7,22.8,H065 H066 H113,4386 admin 的成功 GET，含该类型共享入口，所测动作见证据号。无成功样本时留空。
