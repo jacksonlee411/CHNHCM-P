@@ -19,17 +19,23 @@ import (
 func TestStaffing308LogSourcesPagingAndFilters(t *testing.T) {
 	h := staffingSetup307(t)
 	store := h.f.runtime.Staffing.(app.Service).Store.(*db.Store)
-	now := time.Date(2026, 1, 15, 0, 2, 3, 123456000, time.UTC)
+	start := time.Date(2026, 1, 15, 0, 2, 3, 123456000, time.UTC)
+	now := start
 	store.Clock = func() time.Time { return now }
 	family := h.create("jobfamily", "REFERENCE308", "")
 	for _, kind := range []string{"jobfamily", "job", "grade"} {
 		t.Run(kind, func(t *testing.T) {
+			now = start
 			v := h.create(kind, "LOG308", family["id"].(string))
 			id := v["id"].(string)
 			path := base307(kind) + "/" + id + "/changes"
 			first := v["headSourceVersion"].(string)
+			textField := "description"
+			if kind == "job" {
+				textField = "requirements"
+			}
 			for i := 1; i <= 24; i++ {
-				h.correct(kind, v, map[string]any{"name": fmt.Sprintf("日志名称%02d", i), "nameEn": fmt.Sprintf("Log %02d", i)}, nil, 200)
+				h.correct(kind, v, map[string]any{"name": fmt.Sprintf("日志名称%02d", i), textField: fmt.Sprintf("说明%02d", i)}, nil, 200)
 				v = h.refresh(kind, v)
 			}
 			now = time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
@@ -48,8 +54,16 @@ func TestStaffing308LogSourcesPagingAndFilters(t *testing.T) {
 			}
 			for _, entry := range diffs {
 				diff := entry.(map[string]any)
-				if diff["field"] == "name" && (diff["before"].(map[string]any)["text"] != "日志名称23" || diff["after"].(map[string]any)["text"] != "日志名称24") {
-					t.Fatal("incorrect immutable before/after")
+				prefix := "日志名称"
+				switch diff["field"] {
+				case textField:
+					prefix = "说明"
+				case "name":
+				default:
+					t.Fatalf("unexpected displayed change: %v", diff["field"])
+				}
+				if diff["before"].(map[string]any)["text"] != prefix+"23" || diff["after"].(map[string]any)["text"] != prefix+"24" {
+					t.Fatal("incorrect immutable before/after", diff)
 				}
 			}
 			next := h.b.call("GET", path+"?page=2&throughSourceVersion="+upper, nil, "", 200)
@@ -69,10 +83,10 @@ func TestStaffing308LogSourcesPagingAndFilters(t *testing.T) {
 			for _, q := range []string{"unknown=x", "page=1&page=2", "pageSize=19", "throughSourceVersion=", "filterField=actor", "filterField=recordedAt&filterOperator=is&filterValue=0000-01-01", "filterField=effectiveDate&filterOperator=is&filterValue=2026-1-01", "filterField=action&filterOperator=isAnyOf&filterValue=CORRECT,CORRECT", "filterField=action&filterOperator=is&filterValue=REVISE_TIMELINE"} {
 				h.b.call("GET", path+"?"+q, nil, "", 400)
 			}
-			for _, q := range []string{"filterField=action&filterOperator=is&filterValue=CORRECT", "filterField=recordedAt&filterOperator=is&filterValue=2026-01-15", "filterField=changedField&filterOperator=is&filterValue=nameEn"} {
+			for _, q := range []string{"filterField=action&filterOperator=is&filterValue=CORRECT", "filterField=recordedAt&filterOperator=is&filterValue=2026-01-15", "filterField=changedField&filterOperator=is&filterValue=name"} {
 				got := h.b.call("GET", path+"?throughSourceVersion="+upper+"&"+q, nil, "", 200)
 				want := float64(24)
-				if strings.Contains(q, "recordedAt") || strings.Contains(q, "nameEn") {
+				if strings.Contains(q, "recordedAt") || strings.Contains(q, "filterValue=name") {
 					want = 25
 				}
 				if got["total"] != want {
@@ -83,7 +97,6 @@ func TestStaffing308LogSourcesPagingAndFilters(t *testing.T) {
 			if literal["total"] != float64(0) {
 				t.Fatal("actor text interpreted as wildcard")
 			}
-			now = time.Date(2026, 1, 15, 0, 2, 3, 123456000, time.UTC)
 		})
 	}
 }
@@ -95,7 +108,7 @@ func TestStaffing308LogCurrentGrantsAndDeletedOriginal(t *testing.T) {
 			v := h.create(kind, "PRIVATE308", f["id"].(string))
 			id := v["id"].(string)
 			path := base307(kind) + "/" + id
-			h.add(kind, v, "ADD", "2020-01-01", map[string]any{"name": "待删除原件", "nameEn": "original"}, 200)
+			h.add(kind, v, "ADD", "2020-01-01", map[string]any{"name": "待删除原件"}, 200)
 			v = h.refresh(kind, v)
 			record := rec307(v)
 			originalSummary := record["operationSummary"].(map[string]any)

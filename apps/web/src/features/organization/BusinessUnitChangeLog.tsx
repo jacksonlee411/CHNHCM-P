@@ -12,7 +12,7 @@ export {OperationSummary, operatorText};
 
 export const logKeys = ['logPage', 'logPageSize', 'logThrough', 'logFilterField', 'logFilterOperator', 'logFilterValue', 'logReturn'];
 export const changeActions: Record<string, string> = { CREATE: '新建', ADD: '新增', CORRECT: '更正记录', REDATE: '改日', DELETE: '删除', DEACTIVATE: '停用', REACTIVATE: '重新启用', REVISE_TIMELINE: '联合修订' };
-const baseFieldLabels: Record<string, string> = { name: '中文名称', nameEn: '英文名称', effectiveDate: '生效日期', period: '适用期间', state: '状态', operationType: '操作类型', operationReason: '操作原因' };
+const baseFieldLabels: Record<string, string> = { name: '中文名称', effectiveDate: '生效日期', period: '适用期间', state: '状态', operationType: '操作类型', operationReason: '操作原因' };
 const returnPositions = new Map<string, { focus: string; top: number; left: number }>();
 function scrollNode() {
   const node = document.querySelector<HTMLElement>('[data-page-scroll]');

@@ -10,14 +10,13 @@ import (
 
 type buMemberRow struct {
 	RecordID, RevisionID, EffectiveDate, State, Name                string
-	NameEn                                                          *string
 	OperationType, OperationReason, TypeLabel, ReasonLabel, EndDate string
 }
 
 func buMembers(rows []domain.Record) []buMemberRow {
 	out := make([]buMemberRow, len(rows))
 	for i, r := range rows {
-		out[i] = buMemberRow{r.ID, r.Revision, r.Date, r.State, r.Data.Name, r.Data.NameEn, r.Type, r.Reason, r.TypeLabel, r.ReasonLabel, r.End}
+		out[i] = buMemberRow{r.ID, r.Revision, r.Date, r.State, r.Data.Name, r.Type, r.Reason, r.TypeLabel, r.ReasonLabel, r.End}
 	}
 	return out
 }

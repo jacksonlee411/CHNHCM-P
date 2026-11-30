@@ -51,12 +51,11 @@ func TestTimelineJourneyAndRecovery(t *testing.T) {
 	b := f.login("admin", f.password)
 	body := createBody("JOURNEY", "2026-01-01")
 	body["name"] = "甲"
-	body["nameEn"] = "Alpha"
 	created := b.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)
 	id := created["buId"].(string)
 	base := "/api/v1/business-units/" + id
 	for _, v := range []struct{ date, name, en string }{{"2026-06-01", "乙", "Beta"}, {"2026-10-01", "丙", "Gamma"}} {
-		b.call("POST", base+"/records", addBody(detail(b, id), v.date, map[string]any{"name": v.name, "nameEn": v.en}), foundation.NewID(), 201)
+		b.call("POST", base+"/records", addBody(detail(b, id), v.date, map[string]any{"name": v.name}), foundation.NewID(), 201)
 	}
 	before := detail(b, id)
 	oldSource := before["headSourceVersion"].(string)
@@ -68,7 +67,7 @@ func TestTimelineJourneyAndRecovery(t *testing.T) {
 	changed := b.call("POST", base+"/records/"+first["recordId"].(string)+"/correct", correctBody(detail(b, id), first, map[string]any{"name": "甲2"}), foundation.NewID(), 200)
 	for _, v := range []struct{ date, name, en string }{{"2026-01-01", "甲2", "Alpha"}, {"2026-03-01", "新", "Alpha"}, {"2026-06-01", "乙", "Beta"}, {"2026-10-01", "丙", "Gamma"}} {
 		r := b.getOnDay(v.date, base)["viewFact"].(map[string]any)
-		if r["name"] != v.name || r["nameEn"] != v.en {
+		if r["name"] != v.name || r["nameEn"] != nil {
 			t.Fatalf("snapshot %s: %v", v.date, r)
 		}
 	}
@@ -78,7 +77,7 @@ func TestTimelineJourneyAndRecovery(t *testing.T) {
 	}
 	newSource := added["sourceVersion"].(string)
 	mid := b.getOnDay("2026-03-01", base+"?sourceVersion="+newSource)
-	if mid["viewFact"].(map[string]any)["name"] != "新" || mid["viewFact"].(map[string]any)["nameEn"] != "Alpha" {
+	if mid["viewFact"].(map[string]any)["name"] != "新" || mid["viewFact"].(map[string]any)["nameEn"] != nil {
 		t.Fatal("new exact source wrong")
 	}
 	// Recover the actual original result after a newer correction and API connection reset.
@@ -116,7 +115,7 @@ func TestTimelineJourneyAndRecovery(t *testing.T) {
 	if nochange["outcome"] != "no_change" {
 		t.Fatal("correction same value")
 	}
-	b.call("POST", base+"/records/"+target["recordId"].(string)+"/correct", correctBody(d, target, map[string]any{"nameEn": nil}), foundation.NewID(), 200)
+	b.call("POST", base+"/records/"+target["recordId"].(string)+"/correct", correctBody(d, target, map[string]any{"nameEn": nil}), foundation.NewID(), 400)
 	r := b.getOnDay("2026-03-01", base)["viewFact"].(map[string]any)
 	if _, exists := r["nameEn"]; exists {
 		t.Fatal("English clear not persisted")
@@ -152,7 +151,7 @@ func TestTimelineRejectionsAndCurrentPermissions(t *testing.T) {
 	mutateLifeGrants(f, b.subject, `UPDATE access.subject_grant
 		SET write_fields=ARRAY['name','effectiveDate','operationType','operationReason']
 		WHERE instance_id=$1 AND principal_id=$2 AND action LIKE 'bu.%'`, f.instance, b.subject)
-	b.call("POST", path+"/records", addBody(detail(b, id), "2027-06-01", map[string]any{"nameEn": "Future unit"}), foundation.NewID(), 403)
+	b.call("POST", path+"/records", addBody(detail(b, id), "2027-06-01", map[string]any{"nameEn": "Future unit"}), foundation.NewID(), 400)
 	b.call("POST", path+"/records", addBody(detail(b, id), "2027-06-01", map[string]any{"name": "未来"}), foundation.NewID(), 201)
 	// CN field fixture: no English read/write, but omitted English remains a complete independent snapshot.
 	mutateLifeGrants(f, b.subject, `UPDATE access.subject_grant SET read_fields=ARRAY['name']
@@ -166,7 +165,7 @@ func TestTimelineRejectionsAndCurrentPermissions(t *testing.T) {
 			english = *r.Data.NameEn
 		}
 	}
-	if english != "Future unit" {
+	if english != "" {
 		t.Fatal("hidden English overwritten")
 	}
 	for _, r := range detail(b, id)["timeline"].([]any) {

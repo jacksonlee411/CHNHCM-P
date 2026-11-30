@@ -168,7 +168,7 @@ func (s Service) CancelSelection(ctx context.Context, c access.Credentials, in o
 	return s.read(ctx, c, func(u Unit) error { return u.CancelDraft(ctx, in.DraftID, in.ExpectedRevision) })
 }
 
-var exportFields = []string{"code", "name", "nameEn", "countryRegionId", "geoAreaId", "geoAreaPath", "addressLine", "postalCode", "status", "effectiveDate"}
+var exportFields = []string{"code", "name", "countryRegionId", "geoAreaId", "geoAreaPath", "addressLine", "postalCode", "status", "effectiveDate"}
 
 func (s Service) ExportSelection(ctx context.Context, c access.Credentials, in org.LocationExportInput) (out org.LocationExport, err error) {
 	q, e := selectionQuery(in.Query, in.Sort, 1, 20)
@@ -227,7 +227,7 @@ func (s Service) ExportSelection(ctx context.Context, c access.Credentials, in o
 		}
 		writer := csv.NewWriter(file)
 		writer.UseCRLF = true
-		if e = writer.Write([]string{"编码", "名称", "英文名", "国家/地区", "行政区划路径", "详细地址", "邮编", "状态", "生效日期"}); e != nil {
+		if e = writer.Write([]string{"编码", "名称", "国家/地区", "行政区划路径", "详细地址", "邮编", "状态", "生效日期"}); e != nil {
 			return e
 		}
 		text := func(p *string) string {
@@ -272,7 +272,7 @@ func (s Service) ExportSelection(ctx context.Context, c access.Credentials, in o
 				for _, node := range v.GeoAreaPath {
 					parts = append(parts, node.Name)
 				}
-				if e = writer.Write([]string{shared.CSVText(t.Code), shared.CSVText(r.Data.Name), text(r.Data.NameEn), text(v.CountryName), shared.CSVText(strings.Join(parts, " / ")), shared.CSVText(r.Data.AddressLine), text(r.Data.PostalCode), map[string]string{"active": "启用", "inactive": "停用", "not_effective": "未生效"}[state], r.Date}); e != nil {
+				if e = writer.Write([]string{shared.CSVText(t.Code), shared.CSVText(r.Data.Name), text(v.CountryName), shared.CSVText(strings.Join(parts, " / ")), shared.CSVText(r.Data.AddressLine), text(r.Data.PostalCode), map[string]string{"active": "启用", "inactive": "停用", "not_effective": "未生效"}[state], r.Date}); e != nil {
 					return e
 				}
 			}

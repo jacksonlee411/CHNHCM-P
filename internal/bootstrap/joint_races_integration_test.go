@@ -133,9 +133,9 @@ func TestJointThreeRequestDeterministicTerminalOrders(t *testing.T) {
 				id := strings.TrimPrefix(path, "/api/v1/business-units/")
 				initial := detail(b, id)
 				first := initial["timeline"].([]any)[0].(map[string]any)
-				b.call("POST", path+"/records/"+first["recordId"].(string)+"/correct", map[string]any{"expectedSourceVersion": initial["headSourceVersion"], "expectedRecordRevision": first["revision"], "changes": map[string]any{"name": "甲", "nameEn": "Alpha"}}, foundation.NewID(), 200)
+				b.call("POST", path+"/records/"+first["recordId"].(string)+"/correct", map[string]any{"expectedSourceVersion": initial["headSourceVersion"], "expectedRecordRevision": first["revision"], "changes": map[string]any{"name": "甲"}}, foundation.NewID(), 200)
 				for i, date := range []string{"2026-06-01", "2026-10-01"} {
-					b.call("POST", path+"/records", addBody(detail(b, id), date, map[string]any{"name": []string{"乙", "丙"}[i], "nameEn": []string{"Beta", "Gamma"}[i]}), foundation.NewID(), 201)
+					b.call("POST", path+"/records", addBody(detail(b, id), date, map[string]any{"name": []string{"乙", "丙"}[i]}), foundation.NewID(), 201)
 				}
 				d := detail(b, id)
 				input = map[string]any{"expectedSourceVersion": d["headSourceVersion"], "anchorRecordId": d["timeline"].([]any)[0].(map[string]any)["recordId"], "deactivationDate": "2026-03-01", "reactivationDate": "2026-04-01", "deactivationReason": "BUSINESS_CLOSURE", "reactivationReason": "BUSINESS_RESUMPTION"}

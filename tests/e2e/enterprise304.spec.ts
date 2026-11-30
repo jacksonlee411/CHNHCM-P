@@ -38,7 +38,7 @@ async function reset(page: Page) {
     expect(result.status).toBe(200);
   }
   d = (await request(page, 'GET', path)).body;
-  const result = await request(page, 'POST', path + '/records/' + d.timeline[0].recordId + '/correct', { expectedSourceVersion: d.headSourceVersion, expectedRecordRevision: d.timeline[0].revision, newEffectiveDate: '1900-01-01', changes: { name: '本地验证企业', nameEn: null } }, randomUUID());
+  const result = await request(page, 'POST', path + '/records/' + d.timeline[0].recordId + '/correct', { expectedSourceVersion: d.headSourceVersion, expectedRecordRevision: d.timeline[0].revision, newEffectiveDate: '1900-01-01', changes: { name: '本地验证企业' } }, randomUUID());
   expect(result.status).toBe(200);
   await page.goto(base); await expect(page).toHaveURL(new RegExp(`${base}/[0-9a-f-]+$`));
 }

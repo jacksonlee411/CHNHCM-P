@@ -9,7 +9,7 @@ const reasons: Record<string, string> = {
   ACCESS_DENIED: '没有操作权限',
 };
 const fields: Record<string, string> = {
-  code: '编码', name: '名称', nameEn: '英文名称', shortName: '简称',
+  code: '编码', name: '名称', shortName: '简称',
   effectiveDate: '生效日期', newEffectiveDate: '生效日期',
   operationType: '操作类型', operationReason: '操作原因',
   managementBuId: '管理业务单元', parentDepartmentId: '行政上级',

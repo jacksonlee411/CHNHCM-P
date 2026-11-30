@@ -82,7 +82,6 @@ func TestT07ExactReadonlyScopeAndJointFieldPermissions(t *testing.T) {
 	b := f.login("admin", f.password)
 	reader := f.login("reader", f.readPassword)
 	in := createBody("T07_SCOPE_ONE", "2026-01-01")
-	in["nameEn"] = "Alpha"
 	id := b.call("POST", "/api/v1/business-units", in, foundation.NewID(), 201)["buId"].(string)
 	path := "/api/v1/business-units/" + id
 	b.call("POST", path+"/records", addBody(detail(b, id), "2026-03-01", map[string]any{"name": "乙"}), foundation.NewID(), 201)
@@ -107,14 +106,13 @@ func TestT07ExactReadonlyScopeAndJointFieldPermissions(t *testing.T) {
 	it := correctBody(d, r, nil)
 	it["changes"] = map[string]any{"name": "丙"}
 	b.call("POST", path+"/records/"+r["recordId"].(string)+"/correct", it, foundation.NewID(), 200)
-	mutateLifeGrants(f, b.subject, `UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'nameEn') WHERE principal_id=$1 AND action LIKE 'bu.%'`, b.subject)
 	d = detail(b, id)
 	r = recordOn(t, d, "2026-03-01")
 	before := businessSnapshot(t, f)
 	for _, en := range []any{"Alpha", nil} {
 		it = correctBody(d, r, nil)
 		it["changes"] = map[string]any{"name": "丁", "nameEn": en}
-		b.call("POST", path+"/records/"+r["recordId"].(string)+"/correct", it, foundation.NewID(), 403)
+		b.call("POST", path+"/records/"+r["recordId"].(string)+"/correct", it, foundation.NewID(), 400)
 	}
 	for table, v := range businessSnapshot(t, f) {
 		if table != "terminals" && v != before[table] {
@@ -125,7 +123,7 @@ func TestT07ExactReadonlyScopeAndJointFieldPermissions(t *testing.T) {
 	it["changes"] = map[string]any{"name": "丁"}
 	b.call("POST", path+"/records/"+r["recordId"].(string)+"/correct", it, foundation.NewID(), 200)
 	got := recordOn(t, detail(b, id), "2026-03-01")
-	if got["name"] != "丁" || got["nameEn"] != "Alpha" {
-		t.Fatal("omitted English changed", got)
+	if _, retired := got["nameEn"]; retired || got["name"] != "丁" {
+		t.Fatal("incorrect public correction", got)
 	}
 }

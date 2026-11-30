@@ -124,7 +124,7 @@ func (u *unit) hydrateJointResult(ctx context.Context, out *org.Result, raw []by
 	records := map[string]*org.Record{}
 	members := map[string]bool{}
 	add := func(r domain.Record, deleted, member bool) {
-		p := application.PublicRecord(r, []string{"name", "nameEn", "effectiveDate", "operationType", "operationReason"})
+		p := application.PublicRecord(r, []string{"name", "effectiveDate", "operationType", "operationReason"})
 		p.Deleted = deleted
 		key := r.ID + "/" + r.Revision
 		records[key] = &p

@@ -246,7 +246,7 @@ func (u *geoareaUnit) Persist(ctx context.Context, w app.Write) (org.GeoAreaResu
 		return org.GeoAreaResult{}, e
 	}
 	for _, r := range t.Records {
-		_, e = u.tx.Exec(ctx, `INSERT INTO organization.geoarea_read(instance_id,object_id,record_id,valid_period,name,name_en,state,effective_date) VALUES($1,$2,$3,daterange($4::date,NULLIF($5,'')::date,'[)'),$6,$7,$8,$4::date)`, u.instance, t.ID, r.ID, r.Date, r.End, r.Data.Name, r.Data.NameEn, r.State)
+		_, e = u.tx.Exec(ctx, `INSERT INTO organization.geoarea_read(instance_id,object_id,record_id,valid_period,name,state,effective_date) VALUES($1,$2,$3,daterange($4::date,NULLIF($5,'')::date,'[)'),$6,$7,$4::date)`, u.instance, t.ID, r.ID, r.Date, r.End, r.Data.Name, r.State)
 		if e != nil {
 			return org.GeoAreaResult{}, e
 		}

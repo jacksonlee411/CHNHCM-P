@@ -835,7 +835,7 @@ func geoPermissions203(t *testing.T, f *fixture, svc app.Service, c access.Crede
 	id := geoID203(t, f, "KLN")
 	v := b.call("GET", "/api/v1/geo-areas/"+id, nil, "", 200)
 	r := v["selectedRecord"].(map[string]any)
-	saved := b.call("POST", "/api/v1/geo-areas/"+id+"/records/"+r["recordId"].(string)+"/correct", map[string]any{"expectedSourceVersion": v["headSourceVersion"], "expectedRecordRevision": r["revision"], "changes": map[string]any{"nameEn": "Historical English"}}, foundation.NewID(), 200)
+	saved := b.call("POST", "/api/v1/geo-areas/"+id+"/records/"+r["recordId"].(string)+"/correct", map[string]any{"expectedSourceVersion": v["headSourceVersion"], "expectedRecordRevision": r["revision"], "changes": map[string]any{"name": "历史区划名称"}}, foundation.NewID(), 200)
 	b.call("POST", "/api/v1/geo-areas/"+id+"/records", map[string]any{"expectedSourceVersion": saved["sourceVersion"], "anchorRecordId": r["recordId"], "effectiveDate": "1901-01-01", "operationType": "CHANGE", "operationReason": "DISPLAY_DATA_UPDATE", "changes": map[string]any{"name": "九龙现用名称"}}, foundation.NewID(), 201)
 	f.exec(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'nameEn') WHERE principal_id=$1 AND action='geoarea.history.read'`, reader.subject)
 	old := reader.call("GET", "/api/v1/geo-areas/candidates?countryRegionId="+country+"&adoptedDate=1900-01-01&q=KLN", nil, "", 200)
@@ -873,7 +873,7 @@ func geoPermissions203(t *testing.T, f *fixture, svc app.Service, c access.Crede
 	reader.call("GET", "/api/v1/geo-areas/candidates?countryRegionId="+mo+"&adoptedDate=1900-01-01", nil, "", 403)
 	current := b.call("GET", "/api/v1/geo-areas/"+id, nil, "", 200)
 	currentRecord := current["selectedRecord"].(map[string]any)
-	clearBody := map[string]any{"expectedSourceVersion": current["headSourceVersion"], "expectedRecordRevision": currentRecord["revision"], "changes": map[string]any{"nameEn": nil}}
+	clearBody := map[string]any{"expectedSourceVersion": current["headSourceVersion"], "expectedRecordRevision": currentRecord["revision"], "changes": map[string]any{"name": "区划现名"}}
 	b.call("POST", "/api/v1/geo-areas/"+id+"/records/"+currentRecord["recordId"].(string)+"/correct", clearBody, foundation.NewID(), 200)
 	current = b.call("GET", "/api/v1/geo-areas/"+id, nil, "", 200)
 	currentRecord = current["selectedRecord"].(map[string]any)

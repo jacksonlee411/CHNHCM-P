@@ -33,13 +33,13 @@ func TestT07EveryTerminalReadRevocationAndRestoration(t *testing.T) {
 		d := detail(b, id)
 		r := recordOn(t, d, "2026-01-01")
 		i := correctBody(d, r, nil)
-		en := "ProtectedEnglish"
+		en := "ProtectedName"
 		status := 200
 		if outcome == "rejected" {
 			en = "非法😀英文"
 			status = 400
 		}
-		i["changes"] = map[string]any{"nameEn": en}
+		i["changes"] = map[string]any{"name": en}
 		in := i
 		key := foundation.NewID()
 		saved := b.call("POST", path, in, key, status)
@@ -50,14 +50,14 @@ func TestT07EveryTerminalReadRevocationAndRestoration(t *testing.T) {
 		terminals = append(terminals, terminal{key, in, original, status})
 	}
 	before := businessSnapshot(t, f)
-	for _, mode := range []string{"English", "object", "history"} {
+	for _, mode := range []string{"name", "object", "history"} {
 		t.Run(mode, func(t *testing.T) {
 			restore()
 			// Reading an existing terminal never re-requires its original write grants.
 			mutateLifeGrants(f, b.subject, `DELETE FROM access.subject_grant WHERE principal_id=$1 AND action NOT IN ('bu.read','bu.history.read')`, b.subject)
 			switch mode {
-			case "English":
-				mutateLifeGrants(f, b.subject, `UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'nameEn') WHERE principal_id=$1`, b.subject)
+			case "name":
+				mutateLifeGrants(f, b.subject, `UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'name') WHERE principal_id=$1`, b.subject)
 			case "object":
 				mutateLifeGrants(f, b.subject, `DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='bu.read'`, b.subject)
 			case "history":
@@ -73,7 +73,7 @@ func TestT07EveryTerminalReadRevocationAndRestoration(t *testing.T) {
 					}
 					status, out, e := b.response("POST", route, in, key)
 					must(t, e)
-					if mode == "English" {
+					if mode == "name" {
 						want := v.status
 						if resolve {
 							want = 200
@@ -82,7 +82,7 @@ func TestT07EveryTerminalReadRevocationAndRestoration(t *testing.T) {
 							t.Fatal(mode, status, out)
 						}
 						raw, _ := json.Marshal(out)
-						if strings.Contains(string(raw), "ProtectedEnglish") || strings.Contains(string(raw), "nameEn") || strings.Contains(string(raw), "非法😀英文") {
+						if strings.Contains(string(raw), "ProtectedName") || strings.Contains(string(raw), "changes.name") || strings.Contains(string(raw), "非法😀英文") {
 							t.Fatal("revoked field or location leaked", string(raw))
 						}
 					} else if status != 403 && status != 404 {
@@ -114,12 +114,12 @@ func TestT07CorruptDiagnosticsKeepOriginalIdentity(t *testing.T) {
 	for _, action := range []string{"CREATE", "CORRECT"} {
 		path := "/api/v1/business-units"
 		in := createBody("T07_BAD_DIAG", "2026-01-01")
-		in["nameEn"] = "非法😀"
+		in["name"] = "非法😀"
 		if action == "CORRECT" {
 			d := detail(b, id)
 			r := recordOn(t, d, "2026-01-01")
 			path += "/" + id + "/records/" + r["recordId"].(string) + "/correct"
-			in = correctBody(d, r, map[string]any{"nameEn": "非法😀"})
+			in = correctBody(d, r, map[string]any{"name": "非法😀"})
 		}
 		key := foundation.NewID()
 		b.call("POST", path, in, key, 400)
@@ -135,7 +135,7 @@ func TestT07CorruptDiagnosticsKeepOriginalIdentity(t *testing.T) {
 				case "unknown_format":
 					v.Failure.FormatVersion = 999
 				case "foreign_item":
-					v.Failure.Issues[0].Locations = []org.Location{{ItemID: foundation.NewID(), FieldPath: "changes.nameEn"}}
+					v.Failure.Issues[0].Locations = []org.Location{{ItemID: foundation.NewID(), FieldPath: "changes.name"}}
 				}
 			})
 			for _, resolve := range []bool{true, false} {

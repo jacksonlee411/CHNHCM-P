@@ -16,23 +16,23 @@ async function save(page:Page,status=201){
 test('TL258261265266 最新按日排序追加，未来及闰日默认，不复制分类原因',async({page})=>{
  await open(page);await create(page,'2028-02-28');await start(page,'新增记录');
  await expect(page.getByLabel('生效日期').and(page.locator('input'))).toHaveValue('2028-02-29');
- await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('甲');await expect(page.getByRole('textbox',{name:'英文名称',exact:true})).toHaveValue('Alpha');
+ await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('甲');await expect(page.getByRole('textbox',{name:'英文名称',exact:true})).toHaveCount(0);
  await expect(page.getByRole('combobox',{name:'操作原因',exact:true}).locator('..').locator('input')).toHaveValue('');await expect(page.getByText('数据更改',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'取消编辑',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
- await add(page,'2028-06-01','乙','Beta');await select(page,'2028-02-28');
+ await add(page,'2028-06-01','乙');await select(page,'2028-02-28');
  await openMoreActions(page);await page.getByRole('menuitem',{name:'更正记录',exact:true}).click();await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('甲2');await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
  await expect(page.getByRole('button',{name:'插入记录',exact:true})).toBeEnabled();await start(page,'插入记录');await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('甲2');await page.getByRole('button',{name:'取消编辑',exact:true}).click();
  await select(page,'2028-06-01');await expect(page.getByRole('button',{name:'新增记录',exact:true})).toBeEnabled();
 });
 
 test('TL262268271280 中段从所选资料带值，默认次日且空变化不新增，真实插入保护后继',async({page})=>{
- await open(page);await create(page);await add(page,'2026-06-01','乙','Beta');await add(page,'2026-10-01','丙','Gamma');await select(page,'2026-06-01');const before=await read(page);
+ await open(page);await create(page);await add(page,'2026-06-01','乙');await add(page,'2026-10-01','丙');await select(page,'2026-06-01');const before=await read(page);
  await start(page,'插入记录');const date=page.getByLabel('生效日期').and(page.locator('input'));
- await expect(date).toHaveValue('2026-06-02');await expect(date).toHaveAttribute('min','2026-06-02');await expect(date).toHaveAttribute('max','2026-09-30');await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('乙');await expect(page.getByRole('textbox',{name:'英文名称',exact:true})).toHaveValue('Beta');
+ await expect(date).toHaveValue('2026-06-02');await expect(date).toHaveAttribute('min','2026-06-02');await expect(date).toHaveAttribute('max','2026-09-30');await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('乙');await expect(page.getByRole('textbox',{name:'英文名称',exact:true})).toHaveCount(0);
  await save(page,400);expect((await read(page)).headSourceVersion).toBe(before.headSourceVersion);await choose(page,'操作原因','名称调整');
  const request=page.waitForRequest(r=>r.method()==='POST'&&r.url().endsWith('/records'));const unchanged=await save(page,200);expect(unchanged.outcome).toBe('no_change');expect((await request).postDataJSON()).toMatchObject({anchorRecordId:before.timeline[1].recordId,changes:{},operationType:'CHANGE'});expect((await read(page)).headSourceVersion).toBe(before.headSourceVersion);
- await start(page,'插入记录');await choose(page,'操作原因','名称调整');await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('乙2');await page.getByRole('textbox',{name:'英文名称',exact:true}).fill('');await save(page);
- const after=await read(page);expect(after.timeline.map((r:{name:string})=>r.name)).toEqual(['甲','乙','乙2','丙']);expect(after.timeline[2].nameEn).toBeUndefined();expect(after.timeline[3].nameEn).toBe('Gamma');expect((await read(page,undefined,before.headSourceVersion)).timeline).toEqual(before.timeline);
+ await start(page,'插入记录');await choose(page,'操作原因','名称调整');await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('乙2');await save(page);
+ const after=await read(page);expect(after.timeline.map((r:{name:string})=>r.name)).toEqual(['甲','乙','乙2','丙']);expect(after.timeline[2].nameEn).toBeUndefined();expect(after.timeline[3].nameEn).toBeUndefined();expect((await read(page,undefined,before.headSourceVersion)).timeline).toEqual(before.timeline);
 });
 
 test('TL263264 无日期仅禁用插入，一天空档只允许该日',async({page})=>{
@@ -43,10 +43,10 @@ test('TL263264 无日期仅禁用插入，一天空档只允许该日',async({pa
 });
 
 test('TL260266280 当前停用仍可插入此前启用段，停用段不可隐式恢复',async({page})=>{
- await open(page);await create(page);await life(page,'DEACTIVATE','2026-04-01');await life(page,'REACTIVATE','2028-08-01','乙','Beta');
+ await open(page);await create(page);await life(page,'DEACTIVATE','2026-04-01');await life(page,'REACTIVATE','2028-08-01','乙');
  await select(page,'2026-04-01');await expect(page.getByRole('button',{name:'插入记录',exact:true})).toBeDisabled();
  await select(page,'2026-01-01');await start(page,'插入记录');await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('早期资料');await choose(page,'操作原因','名称调整');await save(page);
- const after=await read(page);expect(after.timeline[2]).toMatchObject({operationType:'DEACTIVATE',name:'早期资料'});expect(after.timeline[3]).toMatchObject({operationType:'REACTIVATE',name:'乙',nameEn:'Beta'});await select(page,'2028-08-01');await start(page,'新增记录');await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('乙');await expect(page.getByText('数据更改',{exact:true})).toBeVisible();await expect(page.getByRole('combobox',{name:'操作原因',exact:true}).locator('..').locator('input')).toHaveValue('');await page.getByRole('button',{name:'取消编辑',exact:true}).click();
+ const after=await read(page);expect(after.timeline[2]).toMatchObject({operationType:'DEACTIVATE',name:'早期资料'});expect(after.timeline[3]).toMatchObject({operationType:'REACTIVATE',name:'乙'});await select(page,'2028-08-01');await start(page,'新增记录');await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('乙');await expect(page.getByText('数据更改',{exact:true})).toBeVisible();await expect(page.getByRole('combobox',{name:'操作原因',exact:true}).locator('..').locator('input')).toHaveValue('');await page.getByRole('button',{name:'取消编辑',exact:true}).click();
 });
 
 test('TL268269 初始日期资料不脏，真实修改保护且还原基线直接取消',async({page})=>{
@@ -81,7 +81,7 @@ test('TL270 迟到辅助不覆盖已编辑名称，也不把初始带值变为�
 });
 
 test('TL258267268270 所选记录决定位置，初始返回退出不拦截，真实草稿离开受保护',async({page})=>{
- await open(page);const code=await create(page);await add(page,'2026-06-01','乙','Beta');await add(page,'2026-10-01','丙','Gamma');const before=await read(page);
+ await open(page);const code=await create(page);await add(page,'2026-06-01','乙');await add(page,'2026-10-01','丙');const before=await read(page);
  await select(page,'2026-06-01');await start(page,'插入记录');await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('乙');await expect(page.getByLabel('生效日期').and(page.locator('input'))).toHaveValue('2026-06-02');await page.getByRole('button',{name:'取消编辑',exact:true}).click();
  await start(page,'插入记录');await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('乙');await expect(page.getByLabel('生效日期').and(page.locator('input'))).toHaveValue('2026-06-02');await page.getByRole('link',{name:'返回列表',exact:true}).click();await expect(page.getByLabel('搜索编码或名称')).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);
  await page.getByLabel('搜索编码或名称').fill(code);await page.getByRole('button',{name:'查询',exact:true}).click();await page.getByRole('row').filter({hasText:code}).getByRole('link').click();await select(page,'2026-06-01');await start(page,'插入记录');await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('未保存名称');await page.getByRole('link',{name:'返回列表',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('未保存名称');await page.getByRole('link',{name:'返回列表',exact:true}).click();await page.getByRole('button',{name:'放弃修改',exact:true}).click();
@@ -94,25 +94,25 @@ test('TL277 锚点已删除时重读保留草稿并禁存，不自动改到其�
  const head=(await read(page)).headSourceVersion;await save(page,409);await page.getByRole('button',{name:'重新核对当前资料',exact:true}).click();await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('保留草稿');await expect(page.getByLabel('生效日期').and(page.locator('input'))).toHaveValue('2026-06-02');await expect(page.getByRole('button',{name:'保存',exact:true})).toBeDisabled();expect((await read(page)).headSourceVersion).toBe(head);await page.getByRole('button',{name:'取消编辑',exact:true}).click();await page.getByRole('button',{name:'放弃修改',exact:true}).click();
 });
 
-for(const field of ['nameEn','effectiveDate'])test(`TL272 新增表单撤回${field}读权清除输入和默认，保留仍可读名称`,async({page})=>{
- await open(page);await create(page);await add(page,'2026-06-01','乙','Beta');await add(page,'2026-10-01','丙','Gamma');await select(page,'2026-06-01');const original=await read(page);
+for(const field of ['code','effectiveDate'])test(`TL272 新增表单撤回${field}读权清除输入和默认，保留仍可读名称`,async({page})=>{
+ await open(page);await create(page);await add(page,'2026-06-01','乙');await add(page,'2026-10-01','丙');await select(page,'2026-06-01');const original=await read(page);
  await start(page,'插入记录');await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('我的资料');const ready=page.waitForResponse(r=>r.url().endsWith('/preview')&&r.request().postDataJSON()?.operationReason==='NAME_ADJUSTMENT');await choose(page,'操作原因','名称调整');expect((await ready).status()).toBe(200);
  await withPolicy(page,async(where,mutate)=>{
   mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'${field}') WHERE ${where} AND action IN ('bu.read','bu.history.read')`);
   await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('保留我的输入');
-  if(field==='nameEn'){
-   await expect(page.getByRole('textbox',{name:'英文名称',exact:true})).toHaveCount(0);await expect(page.locator('body')).not.toContainText('Beta');await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('保留我的输入');
+  if(field==='code'){
+   await expect(page.getByRole('textbox',{name:'英文名称',exact:true})).toHaveCount(0);await expect(page.locator('body')).not.toContainText(original.code);await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('保留我的输入');
    const request=page.waitForRequest(r=>r.method()==='POST'&&r.url().endsWith('/records'));await save(page);expect((await request).postDataJSON().changes).toEqual({name:'保留我的输入'});
   }else{
    await expect(page.getByLabel('生效日期').and(page.locator('input'))).toHaveCount(0);await expect(page.locator('input[type="date"]')).toHaveCount(0);await expect(page.locator('.object-form')).not.toContainText('2026-06-02');await expect(page.getByRole('button',{name:'保存',exact:true})).toBeDisabled();await expect(page.getByText('没有操作权限，可取消编辑',{exact:true})).toBeVisible();await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('保留我的输入');
    await page.getByRole('button',{name:'取消编辑',exact:true}).click();await page.getByRole('button',{name:'放弃修改',exact:true}).click();expect((await read(page)).headSourceVersion).toBe(original.headSourceVersion);
   }
  });
- const after=await read(page);if(field==='nameEn')expect(after.timeline.find((r:any)=>r.effectiveDate==='2026-06-02')).toMatchObject({name:'保留我的输入',nameEn:'Beta'});expect((await read(page,undefined,original.headSourceVersion)).timeline).toEqual(original.timeline);
+ const after=await read(page);if(field==='code')expect(after.timeline.find((r:any)=>r.effectiveDate==='2026-06-02')).toMatchObject({name:'保留我的输入'});expect((await read(page,undefined,original.headSourceVersion)).timeline).toEqual(original.timeline);
 });
 
 for(const move of ['anchor','next'])test(`TL277 并发改动${move}日期后重读保留锚点及草稿，按新位置验证`,async({page})=>{
- await open(page);await create(page);await add(page,'2026-06-01','乙','Beta');await add(page,'2026-10-01','丙','Gamma');await select(page,'2026-06-01');const original=await read(page);const anchor=original.timeline.find((r:any)=>r.effectiveDate==='2026-06-01');
+ await open(page);await create(page);await add(page,'2026-06-01','乙');await add(page,'2026-10-01','丙');await select(page,'2026-06-01');const original=await read(page);const anchor=original.timeline.find((r:any)=>r.effectiveDate==='2026-06-01');
  await start(page,'插入记录');const date=page.getByLabel('生效日期').and(page.locator('input'));const draft=move==='anchor'?'2026-06-02':'2026-09-01';await date.fill(draft);await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('我的草稿');const ready=page.waitForResponse(r=>r.url().endsWith('/preview')&&r.request().postDataJSON()?.operationReason==='NAME_ADJUSTMENT');await choose(page,'操作原因','名称调整');expect((await ready).status()).toBe(200);
  expect(await page.evaluate(async(move)=>{const base='/api/v1/business-units/'+location.pathname.split('/').at(-1),s=await(await fetch('/api/v1/session')).json(),d=await(await fetch(base)).json();const target=d.timeline.find((r:any)=>r.effectiveDate===(move==='anchor'?'2026-06-01':'2026-10-01'));return(await fetch(base+'/records/'+target.recordId+'/correct',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':s.csrf,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({expectedSourceVersion:d.headSourceVersion,expectedRecordRevision:target.revision,newEffectiveDate:move==='anchor'?'2026-07-01':'2026-08-01'})})).status},move)).toBe(200);
  const concurrent=await read(page);await save(page,409);await page.getByRole('button',{name:'重新核对当前资料',exact:true}).click();await expect(date).toHaveValue(draft);await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('我的草稿');await expect(date).toHaveAttribute(move==='anchor'?'min':'max',move==='anchor'?'2026-07-02':'2026-07-31');

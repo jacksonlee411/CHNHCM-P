@@ -28,8 +28,10 @@ for (const kind of ['job', 'gradeladder'] as const) {
     await picker.getByRole('textbox', { name: '查找职级', exact: true }).fill(extra.code);
     await click308(page, picker.getByRole('checkbox', { name: new RegExp(extra.code, 'i') }));
     await click308(page, picker.getByRole('button', { name: '完成选择', exact: true }));
+    const revokedField = kind === 'job' ? 'requirements' : 'description';
+    const revokedLabel = kind === 'job' ? '任职要求' : '说明';
     const draftName = '保存时保留名称 ' + sample.code;
-    await page.getByRole('textbox', { name: '英文名称', exact: true }).fill('withdrawn draft');
+    await page.getByRole('textbox', { name: revokedLabel, exact: true }).fill('withdrawn draft');
     const refreshed = page.waitForResponse(r => r.url().endsWith('/grade-reference-context') &&
       r.request().postDataJSON()?.changes?.name === draftName);
     await page.getByRole('textbox', { name: '名称', exact: true }).fill(draftName);
@@ -37,13 +39,13 @@ for (const kind of ['job', 'gradeladder'] as const) {
     await expect(page.locator('.object-form')).toContainText(extra.name);
     await withPolicy(page, async (where, mutate) => {
       mutate(`UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'gradeIds') WHERE ${where} AND action='${kind}.record.correct'`);
-      mutate(`UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'nameEn') WHERE ${where} AND action='${kind}.record.correct'`);
+      mutate(`UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'${revokedField}') WHERE ${where} AND action='${kind}.record.correct'`);
       const rejected = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.startsWith(path + '/records/') && r.url().endsWith('/correct'));
       await click308(page, page.getByRole('button', { name: '保存', exact: true }));
       expect((await rejected).status()).toBe(403);
       await expect(page.getByText('权限已变化，已重新读取当前可见资料。', { exact: true })).toBeVisible();
       await expect(page.getByRole('textbox', { name: '名称', exact: true })).toHaveValue(draftName);
-      await expect(page.getByRole('textbox', { name: '英文名称', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('textbox', { name: revokedLabel, exact: true })).toHaveCount(0);
       await expect(page.getByRole('button', { name: '选择职级', exact: true })).toHaveCount(0);
       const fresh = (await request(page, 'GET', path)).body;
       expect(fresh.headSourceVersion).toBe(sourceBeforeRevoke);
@@ -57,7 +59,7 @@ for (const kind of ['job', 'gradeladder'] as const) {
       await expect(page.locator('.object-form')).toHaveCount(0);
       const updated = (await request(page, 'GET', path)).body;
       expect(updated.selectedRecord.name).toBe(draftName);
-      expect(updated.selectedRecord.nameEn).toBe(fresh.selectedRecord.nameEn);
+      expect(updated.selectedRecord[revokedField]).toBe(fresh.selectedRecord[revokedField]);
       expect(updated.selectedRecord.gradeIds).toEqual([grade.id]);
       await test.info().attach('membership-write-revoked-before-save', { body: JSON.stringify({ kind, response: 403, sourceUnchanged: true, originalMembersUnchanged: true }), contentType: 'application/json' });
     });
@@ -180,12 +182,12 @@ test('310 gradeladder 固定选择跨页、成员CSV与源撤权', async ({ page
   let csv = '';
   for await (const chunk of (await (await download).createReadStream())!) csv += chunk;
   const rows = JSON.parse(execFileSync('python3', ['-c', 'import sys,csv,json; print(json.dumps(list(csv.reader(sys.stdin))))'], { input: csv.replace(/^\ufeff/, ''), encoding: 'utf8' }));
-  expect(rows[0]).toEqual(['编码', '名称', '英文名称', '说明', '状态', '生效日期', '职级成员']);
+  expect(rows[0]).toEqual(['编码', '名称', '说明', '状态', '生效日期', '职级成员']);
   expect(rows).toHaveLength(20);
   for (let i = 1; i <= 19; i++) {
     const expected = objects[i];
-    expect(rows[i].slice(0, 6)).toEqual([expected.code.toUpperCase(), expected.name, 'English ' + expected.code, '说明第一行\n说明第二行', '启用', '2026-01-01']);
-    expect(JSON.parse(rows[i][6])).toEqual([[b.code.toUpperCase(), b.name], [a.code.toUpperCase(), a.name]]);
+    expect(rows[i].slice(0, 5)).toEqual([expected.code.toUpperCase(), expected.name, '说明第一行\n说明第二行', '启用', '2026-01-01']);
+    expect(JSON.parse(rows[i][5])).toEqual([[b.code.toUpperCase(), b.name], [a.code.toUpperCase(), a.name]]);
   }
   await withPolicy(page, async (where, mutate) => {
     mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'code') WHERE ${where} AND action='grade.read'`);

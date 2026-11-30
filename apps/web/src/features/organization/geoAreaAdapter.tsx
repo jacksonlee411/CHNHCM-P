@@ -9,8 +9,8 @@ import { submissionChannel } from '../../shared/dated/submission';
 import { ColumnFilterEditor, columnFilterQuery, columnStatuses, operatorsFor } from './BusinessUnitColumnFilter';
 import { mapResponse, type Definition, type DataFields, type Result, type DetailView } from './dated/presentation';
 export const GEOAREA_PATH = '/settings/basic-data/geo-areas';
-const record = (r: Models['GeoAreaRecord']) => { const { nameEn, ...metadata } = r; return { ...metadata, values: { name: r.name, nameEn } }; };
-const changes = (c?: DataFields): Models['GeoAreaChangesInput'] => ({ name: c?.name ?? undefined, nameEn: c?.nameEn });
+const record = (r: Models['GeoAreaRecord']) => ({ ...r, values: { name: r.name } });
+const changes = (c?: DataFields): Models['GeoAreaChangesInput'] => ({ name: c?.name ?? undefined });
 const result = (r: Models['GeoAreaResult']): Result => ({ ...r, objectId: r.geoAreaId });
 const detail = (d: Models['GeoAreaDetail']): DetailView => ({ ...d,
     basicFields: (_record, fields, restricted) => {
@@ -40,7 +40,7 @@ async function header(signal: AbortSignal) {
 }
 export const geoArea: Definition = {
     kind: 'organization.geoArea', basePath: GEOAREA_PATH, label: '行政区划与地址分区', listLabel: '行政区划', prefix: 'geoArea', statusReadField: 'state',
-    fields: [{ key: 'name', label: '显示名称', required: true }, { key: 'nameEn', label: '英文名称' }],
+    fields: [{ key: 'name', label: '显示名称', required: true }],
     ListScope: GeoAreaScope,
     columnChoices: context => {
         const fields = context?.capabilities.readFields ?? [];

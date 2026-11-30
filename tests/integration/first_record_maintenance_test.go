@@ -16,12 +16,12 @@ func TestFirstRecordIndependentCorrectionAndAddition(t *testing.T) {
 	for _, later := range []bool{false, true} {
 		t.Run(fmt.Sprintf("successors_%t", later), func(t *testing.T) {
 			input := createBody(fmt.Sprintf("FIRST_STEPS_%t", later), "2026-06-01")
-			input["name"], input["nameEn"] = "乙", "Beta"
+			input["name"] = "乙"
 			id := b.call("POST", "/api/v1/business-units", input, foundation.NewID(), 201)["buId"].(string)
 			path := "/api/v1/business-units/" + id
 			if later {
 				lifeSave(b, id, "2026-07-01", "DEACTIVATE", nil)
-				lifeSave(b, id, "2026-08-01", "REACTIVATE", map[string]any{"name": "丙", "nameEn": "Gamma"})
+				lifeSave(b, id, "2026-08-01", "REACTIVATE", map[string]any{"name": "丙"})
 				b.call("POST", path+"/records", addBody(detail(b, id), "2026-10-01", map[string]any{"name": "丁"}), foundation.NewID(), 201)
 			}
 			// Both ordinary operations must work without a joint-entry grant.
@@ -29,7 +29,7 @@ func TestFirstRecordIndependentCorrectionAndAddition(t *testing.T) {
 			original := detail(b, id)
 			first := recordOn(t, original, "2026-06-01")
 			sources, events := f.scalar("SELECT coalesce(sum(cardinality(source_refs)),0) FROM organization.bu_history"), f.eventCount()
-			correction := correctBody(original, first, map[string]any{"name": "甲", "nameEn": "Alpha"})
+			correction := correctBody(original, first, map[string]any{"name": "甲"})
 			correction["newEffectiveDate"] = "2026-01-01"
 			key1 := foundation.NewID()
 			corrected := b.call("POST", path+"/records/"+first["recordId"].(string)+"/correct", correction, key1, 200)
@@ -66,12 +66,12 @@ func TestFirstRecordIndependentCorrectionAndAddition(t *testing.T) {
 			var writes []string
 			must(t, f.admin.QueryRow(f.ctx, `SELECT grant_id,write_fields FROM access.subject_grant WHERE principal_id=$1 AND action='bu.record.add' LIMIT 1`, b.subject).Scan(&grant, &writes))
 			mutateLifeGrants(f, b.subject, `UPDATE access.subject_grant SET write_fields='{}' WHERE grant_id=$1`, grant)
-			b.call("POST", path+"/records", addBody(intermediate, "2026-06-01", map[string]any{"name": "乙", "nameEn": "Beta"}), foundation.NewID(), 403)
+			b.call("POST", path+"/records", addBody(intermediate, "2026-06-01", map[string]any{"name": "乙"}), foundation.NewID(), 403)
 			if !reflect.DeepEqual(detail(b, id)["timeline"], intermediate["timeline"]) || detail(b, id)["headSourceVersion"] != corrected["sourceVersion"] {
 				t.Fatal("failed second step changed first result")
 			}
 			mutateLifeGrants(f, b.subject, `UPDATE access.subject_grant SET write_fields=$2 WHERE grant_id=$1`, grant, writes)
-			addition := addBody(intermediate, "2026-06-01", map[string]any{"name": "乙", "nameEn": "Beta"})
+			addition := addBody(intermediate, "2026-06-01", map[string]any{"name": "乙"})
 			key2 := foundation.NewID()
 			added := b.call("POST", path+"/records", addition, key2, 201)
 			final := detail(b, id)

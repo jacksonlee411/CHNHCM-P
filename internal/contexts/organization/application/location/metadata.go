@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-var dataFields = []string{"name", "nameEn", "countryRegionId", "geoAreaId", "addressLine", "postalCode"}
+var dataFields = []string{"name", "countryRegionId", "geoAreaId", "addressLine", "postalCode"}
 var dateFields = []string{"effectiveDate", "operationType", "operationReason"}
 
 func expected(c org.LocationCommand) string {
@@ -42,7 +42,7 @@ func metadata(c org.LocationCommand) (Terminal, []string, error) {
 		for _, v := range []struct {
 			key   string
 			value *string
-		}{{"nameEn", c.Create.NameEn}, {"geoAreaId", c.Create.GeoAreaID}, {"postalCode", c.Create.PostalCode}} {
+		}{{"geoAreaId", c.Create.GeoAreaID}, {"postalCode", c.Create.PostalCode}} {
 			if v.value != nil {
 				fields = append(fields, v.key)
 			}

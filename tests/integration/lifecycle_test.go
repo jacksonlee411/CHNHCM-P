@@ -33,7 +33,6 @@ func TestLifecycleFullJourneySourcesAndExactInheritance(t *testing.T) {
 	b := f.login("admin", f.password)
 	body := createBody("LIFECYCLE", "2026-01-01")
 	body["name"] = "甲"
-	body["nameEn"] = "Alpha"
 	created := b.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)
 	id := created["buId"].(string)
 	path := "/api/v1/business-units/" + id
@@ -48,13 +47,13 @@ func TestLifecycleFullJourneySourcesAndExactInheritance(t *testing.T) {
 		t.Fatal(p)
 	}
 	b.call("POST", path+"/reactivate", lifeBody(d, "2026-05-01", "REACTIVATE", map[string]any{"name": "研发😀"}), foundation.NewID(), 400)
-	resumed := lifeSave(b, id, "2026-05-01", "REACTIVATE", map[string]any{"name": "乙", "nameEn": "Beta"})
+	resumed := lifeSave(b, id, "2026-05-01", "REACTIVATE", map[string]any{"name": "乙"})
 	lifeSave(b, id, "2026-08-01", "DEACTIVATE", nil)
-	lifeSave(b, id, "2026-09-01", "REACTIVATE", map[string]any{"name": "丙", "nameEn": nil})
+	lifeSave(b, id, "2026-09-01", "REACTIVATE", map[string]any{"name": "丙"})
 	b.call("POST", path+"/records", addBody(detail(b, id), "2026-11-01", map[string]any{"name": "丁"}), foundation.NewID(), 201)
 	for _, v := range []struct{ date, state, name, en string }{{"2026-03-31", "active", "甲", "Alpha"}, {"2026-04-01", "inactive", "甲", "Alpha"}, {"2026-05-01", "active", "乙", "Beta"}, {"2026-08-01", "inactive", "乙", "Beta"}, {"2026-09-01", "active", "丙", ""}, {"2026-11-01", "active", "丁", ""}} {
 		fact := b.getOnDay(v.date, path)["viewFact"].(map[string]any)
-		if fact["name"] != v.name || fact["state"] != v.state || v.en != "" && fact["nameEn"] != v.en || v.en == "" && fact["nameEn"] != nil {
+		if fact["name"] != v.name || fact["state"] != v.state || fact["nameEn"] != nil {
 			t.Fatal(v, fact)
 		}
 	}

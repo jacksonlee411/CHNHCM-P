@@ -66,10 +66,6 @@ func project(r d.Record, fields []string, summary *org.OperationSummary) org.Ent
 	if has("name") {
 		out.Name = &r.Data.Name
 	}
-	if has("nameEn") {
-		v := (d.Policy{}).Clone(r.Data).NameEn
-		out.NameEn = &v
-	}
 	if has("state") {
 		out.State = ptr(r.State)
 	}

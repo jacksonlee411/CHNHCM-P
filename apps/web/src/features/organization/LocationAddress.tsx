@@ -10,12 +10,12 @@ const canReadFullAddress = (fields: string[]) => ['geoAreaId', 'geoAreaPath', 'a
 const fullAddress = (path: Models['GeoAreaPathNode'][] | undefined, address: string | null | undefined) =>
     path && address ? path.map(node => node.name).join('') + address : undefined;
 export const locationColumns: Pick<Definition, 'additionalColumns' | 'filterColumns' | 'hiddenColumns'> = {
-    hiddenColumns: ['nameEn', 'postalCode'],
+    hiddenColumns: ['postalCode'],
     additionalColumns: [
         { field: 'countryRegionId', headerName: '国家/地区', width: 150, sortable: false, filterable: false, valueGetter: (_, r) => r.values?.countryName ?? (r.values?.countryRegionId ? '名称无读取权限' : '') },
-        ...[{ key: 'nameEn', label: '英文名称' }, ...textFields].map(f => ({ field: f.key, headerName: f.label, width: f.key === 'addressLine' ? 260 : 160, sortable: true, filterOperators: operatorsFor(f.key), valueGetter: (_: unknown, r: SummaryView) => r.values?.[f.key] })),
+        ...textFields.map(f => ({ field: f.key, headerName: f.label, width: f.key === 'addressLine' ? 260 : 160, sortable: true, filterOperators: operatorsFor(f.key), valueGetter: (_: unknown, r: SummaryView) => r.values?.[f.key] })),
     ],
-    filterColumns: [{ field: 'code', label: '编码' }, { field: 'name', label: '名称' }, { field: 'nameEn', label: '英文名称' }, ...textFields.map(f => ({ field: f.key, label: f.label })), { field: 'status', label: '状态', values: columnStatuses }, { field: 'effectiveDate', label: '生效日期' }],
+    filterColumns: [{ field: 'code', label: '编码' }, { field: 'name', label: '名称' }, ...textFields.map(f => ({ field: f.key, label: f.label })), { field: 'status', label: '状态', values: columnStatuses }, { field: 'effectiveDate', label: '生效日期' }],
 };
 export function LocationAddressView({ record, fields, restricted }: {
     record: RecordView | null;

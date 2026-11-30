@@ -64,6 +64,6 @@ func CreateTimeline(ctx context.Context, input Create, enterpriseStart string) (
 	if err = ctx.Err(); err != nil {
 		return in, Candidate{}, err
 	}
-	c, err := buKernel.Create(ctx, "candidate", in.EffectiveDate, enterpriseStart, in.OperationReason, BUData{in.Name, in.NameEn})
+	c, err := buKernel.Create(ctx, "candidate", in.EffectiveDate, enterpriseStart, in.OperationReason, BUData{Name: in.Name})
 	return in, c, err
 }

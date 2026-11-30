@@ -1253,13 +1253,7 @@ function ManagementDetail({
                             <div className="object-detail-columns">
                               <div>
                                 <ObjectDetailField label="业务动作">
-                                  {def.actions
-                                    ?.map(
-                                      (a) =>
-                                        v.actions?.find((x) => x.key === a)
-                                          ?.name ?? a,
-                                    )
-                                    .join('、')}
+                                  {def.actionNames?.join('、') || '原动作名称未登记'}
                                 </ObjectDetailField>
                               </div>
                               <div>

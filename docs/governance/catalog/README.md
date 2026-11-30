@@ -124,7 +124,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（86）](#evidence-acceptance) · [问题复验（62）](#evidence-retest) · [方案评审（109）](#evidence-review) · [实施评审与问题排查（4）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（87）](#evidence-acceptance) · [问题复验（62）](#evidence-retest) · [方案评审（109）](#evidence-review) · [实施评审与问题排查（5）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -132,6 +132,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 003、012、017、028、118、120、201、207、308、309、310、312、504、505 | [CHNHCM-012 仅国家/地区保留英文名称](../../verification/012-country-only-english-name.md) | 2026-11-30 定稿 | 国家/地区保留英文名与英文检索，其他 12 类对象撤下独立英文名，原来源可按现权查回。 | 本仓报告 |
 | 317、316、505 | [CHNHCM-317 个人资料地址类型验证](../../verification/317-person-address-types.md) | 2026-11-28 定稿 | 个人资料地址类型维护、员工选用和历史回显通过。20 并发下整页保留及改选的 P95 分别为 1241.89 和 995.46 毫秒，均在临时 1500 毫秒内。 [后续记录](../../verification/317-main-address-types.md) | 本仓报告 |
 | 317、316、505 | [CHNHCM-317 地址类型单个启用区间实施与验证](../../verification/317-address-type-periods.md) | 2026-11-28 定稿 | 按日启停、误停更正、旧回执和原住址通过。整合薪酬主线后六种实库路径通过，45317 八组原事实相同。20 会话四条链路 P95 最高 1009.80 ms。 | 本仓报告 |
 | 028、013 | [CHNHCM-028 内置 admin 安全管理权限验证](../../verification/028-builtin-security-admin.md) | 2026-11-28 定稿 | 内置 admin 的六项管理权限和四笔回执通过，4627 同卷重启对账通过。 | 本仓报告，部分原件需权限 |
@@ -410,6 +411,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 012、028、118、120、201、207、308、310、312、505 | [CHNHCM-012 中国大陆 HCM 英文名称字段评估](../../verification/012-mainland-english-name-fields.md) | 2026-11-29 定稿 | 12 类主数据和个人基本信息各有独立的可选英文名。建议保留全球国家目录的英文检索，优先调整职务配置的默认列，并将员工惯用名与证件原文分开使用。 | 本仓报告 |
 | 012、121、402、500、501、502、505、506、507、509 | [CHNHCM-500 人员页面布局与交互问题登记](../../verification/500-personnel-page-review.md) | 2026-11-26 定稿 | 首轮实页评审发现 500-UI-01 至 11 共 11 项问题，保留截图与关闭条件，后续逐项复验见 510。 [后续记录](../../verification/510-personnel-page-remediation-implementation.md) | 本仓报告 |
 | 012、121、123、124、313、402、500、501、502、506、507、509 | [CHNHCM-500 人员入口、职务信息与日期交互补充评审](../../verification/500-personnel-entry-and-date-review.md) | 2026-11-26 定稿 | 第二轮实页评审发现 500-UI-12 至 20 共 9 项问题，限已有样本的浏览与取消，后续逐项复验见 510。 [后续记录](../../verification/510-personnel-page-remediation-implementation.md) | 本仓报告 |
 | 012、026、106、121、313、401、403、500、506、507、508 | [CHNHCM-500 T04 在职变动、结束与再聘实施复评](../../verification/500-t04-implementation-rereview.md) | 2026-11-25 定稿 | 在职变动、结束与再聘的复评复现跨任职、并发和导航等问题，末轮去重新发现为零。原生 400% 未执行，修复另查 509。 [后续记录](../../verification/509-t04-remediation-implementation.md) | 本仓报告 |

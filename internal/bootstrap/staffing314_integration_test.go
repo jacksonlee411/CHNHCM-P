@@ -58,7 +58,7 @@ func TestStaffing314Directory(t *testing.T) {
 	draft := reader.call("POST", base+"/selection/start", in, "", 200)
 	in["expectedRevision"] = draft["revision"]
 	rows := csv307(t, reader, base+"/export", in, 200)
-	if !reflect.DeepEqual(rows, [][]string{{"编码", "名称", "英文名称", "说明", "状态", "生效日期"}, {"FN-01", "管理职类", "", "", "启用", "2027-04-02"}}) {
+	if !reflect.DeepEqual(rows, [][]string{{"编码", "名称", "说明", "状态", "生效日期"}, {"FN-01", "管理职类", "", "启用", "2027-04-02"}}) {
 		t.Fatalf("CSV: %v", rows)
 	}
 	reader.call("POST", base, body, foundation.NewID(), 403)

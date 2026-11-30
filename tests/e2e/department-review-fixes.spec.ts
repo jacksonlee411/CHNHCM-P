@@ -127,7 +127,7 @@ for (const fault of ['503', '断连'] as const) test(`部门状态撤读权后�
   expect((await readObject(page, dep)).headSourceVersion).toBe(before.headSourceVersion);
 });
 
-test('BU撤英文读权且重读失败仍保留其无需独立字段授权的状态', async ({ page }) => {
+test('BU撤编码读权且重读失败仍保留其无需独立字段授权的状态', async ({ page }) => {
   await open(page);
   const bu = await apiBU(page), kind = objects[0], path = detailPath(kind.segment, bu.id), pattern = '**' + path + '?*';
   await page.goto('/settings/organization/business-units/' + bu.id);
@@ -135,14 +135,14 @@ test('BU撤英文读权且重读失败仍保留其无需独立字段授权的状
   await openMoreActions(page);
   await page.getByRole('menuitem', { name: '更正记录', exact: true }).click();
   await withPolicy(page, async (where, mutate) => {
-    mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'nameEn') WHERE ${where} AND action='bu.read'`);
+    mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'code') WHERE ${where} AND action='bu.read'`);
     await page.route(pattern, route => route.fulfill({ status: 503, json: { code: 'M02_EXECUTION_LIMIT', message: '测试详情暂不可用' } }));
     try {
       const preview = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path + '/preview');
       await page.locator('#record-date').fill('2026-02-01');
       const response = await preview;
       expect(response.status()).toBe(200);
-      expect((await response.json()).readFields).not.toContain('nameEn');
+      expect((await response.json()).readFields).not.toContain('code');
       await expect(page.locator('.object-form-error')).toContainText('测试详情暂不可用');
       await page.getByRole('button', { name: '取消编辑', exact: true }).click();
       await page.getByRole('button', { name: '放弃修改', exact: true }).click();
@@ -190,7 +190,7 @@ for (const operation of ['preview', 'correct'] as const) test(`部门${operation
 for (const kind of objects) test(`${kind.label}固定期间保存被撤权且重读失败，父详情按本对象状态读权投影`, async ({ page }) => {
   await open(page);
   const bu = await apiBU(page), object = kind === dep ? await apiDepartment(page, bu.id) : bu;
-  const actionPrefix = kind === dep ? 'department' : 'bu', revokedField = kind === dep ? 'status' : 'nameEn';
+  const actionPrefix = kind === dep ? 'department' : 'bu', revokedField = kind === dep ? 'status' : 'code';
   const path = detailPath(kind.segment, object.id), pattern = '**' + path + '?*';
   await page.goto('/settings/organization/' + kind.segment + '/' + object.id);
   const before = await readObject(page, kind);

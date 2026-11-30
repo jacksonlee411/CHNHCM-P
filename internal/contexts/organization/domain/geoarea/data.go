@@ -44,22 +44,12 @@ func (Policy) Clone(d Data) Data {
 	d.Adoption.Parents = slices.Clone(d.Adoption.Parents)
 	return d
 }
-func normalizeDisplay(d Data, name, english bool) (Data, error) {
+func normalizeDisplay(d Data, name bool) (Data, error) {
 	var e error
 	if name {
 		d.Name, e = org.NormalizeName(d.Name, true)
 		if e != nil {
 			return d, invalid("name", "名称不符合文字规则")
-		}
-	}
-	if english && d.NameEn != nil {
-		s, e := org.NormalizeName(*d.NameEn, false)
-		if e != nil {
-			return d, invalid("nameEn", "英文名称不符合文字规则")
-		}
-		d.NameEn = nil
-		if s != "" {
-			d.NameEn = &s
 		}
 	}
 	return (Policy{}).Clone(d), nil
@@ -71,7 +61,7 @@ func (Policy) Normalize(d Data) (Data, error) {
 	if e := ValidateAdoption(d.Structure, d.Adoption); e != nil {
 		return d, e
 	}
-	return normalizeDisplay(d, true, true)
+	return normalizeDisplay(d, true)
 }
 func (Policy) Apply(d Data, p *Patch) (Data, error) {
 	if p == nil || len(*p) == 0 {
@@ -90,19 +80,16 @@ func (Policy) Apply(d Data, p *Patch) (Data, error) {
 				return d, invalid("changes.name", "名称不能为空")
 			}
 			d.Name = *v
-		case "nameEn":
-			d.NameEn = v
 		default:
 			return d, &foundation.Fault{Status: 400, Code: "M02_FORBIDDEN_INPUT", Field: "changes." + k, Message: "区划结构和记录日期不允许通过显示资料更正修改"}
 		}
 	}
 	_, n := (*p)["name"]
-	_, en := (*p)["nameEn"]
-	return normalizeDisplay(d, n, en)
+	return normalizeDisplay(d, n)
 }
 func (Policy) EmptyPatch(p Patch) bool { return len(p) == 0 }
 func (Policy) EqualData(a, b Data) bool {
-	return a.Name == b.Name && (a.NameEn == nil && b.NameEn == nil || a.NameEn != nil && b.NameEn != nil && *a.NameEn == *b.NameEn) && a.Structure == b.Structure
+	return a.Name == b.Name && a.Structure == b.Structure
 }
 func (Policy) EqualRevision(a, b Data) bool {
 	return a.Adoption.Date == b.Adoption.Date && a.Adoption.Country == b.Adoption.Country && slices.Equal(a.Adoption.Parents, b.Adoption.Parents)

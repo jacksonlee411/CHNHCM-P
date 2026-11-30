@@ -116,7 +116,7 @@ func (g *generator) write(t reflect.Type, x string) {
 		start, end := rangeFields(t)
 		for i := 0; i < t.NumField(); i++ {
 			f := t.Field(i)
-			if f.Tag.Get("json") == "-" {
+			if f.Tag.Get("json") == "-" && f.Tag.Get("history") != "preserve" {
 				continue
 			}
 			if !f.IsExported() {
@@ -175,7 +175,7 @@ func (g *generator) read(t reflect.Type, x string) {
 		start, end := rangeFields(t)
 		for i := 0; i < t.NumField(); i++ {
 			f := t.Field(i)
-			if f.Tag.Get("json") == "-" {
+			if f.Tag.Get("json") == "-" && f.Tag.Get("history") != "preserve" {
 				continue
 			}
 			if !f.IsExported() {

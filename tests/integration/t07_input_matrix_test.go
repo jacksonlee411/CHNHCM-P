@@ -5,7 +5,6 @@ package integration_test
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -13,7 +12,7 @@ import (
 	"chnhcm.local/chnhcm/internal/foundation"
 )
 
-func TestT07SharedStrictWriteParserAndOptionalEnglish(t *testing.T) {
+func TestT07SharedStrictWriteParserAndRetiredEnglish(t *testing.T) {
 	f := fresh(t)
 	b := f.login("admin", f.password)
 	id := b.call("POST", "/api/v1/business-units", createBody("T07_STRICT", "2026-01-01"), foundation.NewID(), 201)["buId"].(string)
@@ -92,44 +91,21 @@ func TestT07SharedStrictWriteParserAndOptionalEnglish(t *testing.T) {
 			}
 		})
 	}
-	// TL012: absence and explicit emptiness normalize to actual SQL NULL, not
-	// an empty string whose UI happens to look the same.
-	for i, tc := range []struct {
-		name    string
-		present bool
-		value   any
-	}{{"absent", false, nil}, {"null", true, nil}, {"empty", true, ""}, {"Zs", true, " \u3000\u00a0 "}} {
-		t.Run("english_"+tc.name, func(t *testing.T) {
-			in := createBody(fmt.Sprintf("T07_EN_%d", i), "2026-01-01")
-			delete(in, "nameEn")
-			if tc.present {
-				in["nameEn"] = tc.value
-			}
-			saved := b.call("POST", "/api/v1/business-units", in, foundation.NewID(), 201)
-			revisions := f.buSource(saved["sourceVersion"].(string)).Operation.Revisions
-			if len(revisions) != 1 || revisions[0].Record.Data.NameEn != nil {
-				t.Fatal("optional English was not SQL NULL")
-			}
-			v := detail(b, saved["buId"].(string))
-			if v["viewFact"].(map[string]any)["nameEn"] != nil || v["viewFact"].(map[string]any)["name"] != "未来业务单元" {
-				t.Fatal("missing English lost Chinese fallback", v)
-			}
-		})
-	}
-	for _, value := range []string{"\n", "\t", "\u2028", "\u2029", "甲\n乙", "\u200b"} {
-		in := createBody("T07_BAD_EN_"+foundation.NewID()[:8], "2026-01-01")
+	// Retired input is rejected on presence, including null and empty values.
+	for _, value := range []any{nil, "", "　", "Legacy", "\n", "\u200b"} {
+		in := createBody("T07_RETIRED_"+foundation.NewID()[:8], "2026-01-01")
 		in["nameEn"] = value
-		out := b.call("POST", "/api/v1/business-units", in, foundation.NewID(), 400)
-		if out["outcome"] == "accepted" {
-			t.Fatal("illegal optional text accepted")
-		}
+		b.call("POST", "/api/v1/business-units", in, foundation.NewID(), 400)
 	}
-	// A decomposed valid name is accepted and stored in current NFC form.
-	in := createBody("T07_EN_NFC", "2026-01-01")
-	in["nameEn"] = strings.Repeat("e\u0301", 200)
+	in := createBody("T07_NFC", "2026-01-01")
+	in["name"] = strings.Repeat("e\u0301", 200)
 	saved := b.call("POST", "/api/v1/business-units", in, foundation.NewID(), 201)
-	if detail(b, saved["buId"].(string))["viewFact"].(map[string]any)["nameEn"] != strings.Repeat("é", 200) {
-		t.Fatal("English NFC mismatch")
+	fact := detail(b, saved["buId"].(string))["viewFact"].(map[string]any)
+	if fact["name"] != strings.Repeat("é", 200) {
+		t.Fatal("name NFC mismatch", fact)
+	}
+	if _, present := fact["nameEn"]; present {
+		t.Fatal("retired field returned")
 	}
 }
 

@@ -51,7 +51,6 @@ func TestLifecycleDedicatedPermissionsFieldsAndReadableOriginalResult(t *testing
 	reader := f.login("reader", f.readPassword)
 	body := createBody("LIFE_FIELDS", "2026-01-01")
 	body["name"] = "甲"
-	body["nameEn"] = "Alpha"
 	id := admin.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)["buId"].(string)
 	path := "/api/v1/business-units/" + id
 	// Read/create/ordinary correction are never lifecycle permission.
@@ -64,16 +63,19 @@ func TestLifecycleDedicatedPermissionsFieldsAndReadableOriginalResult(t *testing
 	if d["capabilities"].(map[string]any)["correct"] != false || d["readOnly"] != false {
 		t.Fatal("lifecycle actor gained correction")
 	}
-	// Same-value explicit English still needs write permission.
-	reader.call("POST", path+"/reactivate", lifeBody(d, "2026-05-01", "REACTIVATE", map[string]any{"nameEn": "Alpha"}), foundation.NewID(), 403)
+	// An explicit name still needs write permission.
+	reader.call("POST", path+"/reactivate", lifeBody(d, "2026-05-01", "REACTIVATE", map[string]any{"name": "甲"}), foundation.NewID(), 403)
 	same := lifeSave(reader, id, "2026-05-01", "REACTIVATE", nil)
 	if same["outcome"] != "accepted" {
 		t.Fatal("same-name resume is a business fact", same)
 	}
 	lifeSave(reader, id, "2026-06-01", "DEACTIVATE", nil)
 	mutateLifeGrants(f, reader.subject, `UPDATE access.subject_grant SET write_fields=array_append(write_fields,'name') WHERE instance_id=$1 AND principal_id=$2 AND action='bu.reactivate'`, f.instance, reader.subject)
-	mutateLifeGrants(f, reader.subject, `UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'nameEn') WHERE instance_id=$1 AND principal_id=$2 AND action IN ('bu.read','bu.history.read')`, f.instance, reader.subject)
+	mutateLifeGrants(f, reader.subject, `UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'name') WHERE instance_id=$1 AND principal_id=$2 AND action IN ('bu.read','bu.history.read')`, f.instance, reader.subject)
 	d = detail(reader, id)
+	if _, exposed := d["selectedRecord"].(map[string]any)["name"]; exposed {
+		t.Fatal("revoked name remained readable")
+	}
 	in := lifeBody(d, "2026-07-01", "REACTIVATE", map[string]any{"name": "新"})
 	preview := lifeBody(d, "2026-07-01", "REACTIVATE", nil)
 	preview["action"] = "REACTIVATE"
@@ -84,8 +86,8 @@ func TestLifecycleDedicatedPermissionsFieldsAndReadableOriginalResult(t *testing
 	key := foundation.NewID()
 	saved := reader.call("POST", path+"/reactivate", in, key, 201)
 	fact := detail(admin, id)["selectedRecord"].(map[string]any)
-	if fact["name"] != "新" || fact["nameEn"] != "Alpha" {
-		t.Fatal("hidden inherited field damaged", fact)
+	if _, retired := fact["nameEn"]; retired || fact["name"] != "新" {
+		t.Fatal("incorrect public reactivation", fact)
 	}
 	// Snapshot the business terminal, revoke write, and recover under current read rights.
 	terminal, e := bootstrap.InspectBUResult(f.ctx, f.admin, f.instance, reader.subject, key)

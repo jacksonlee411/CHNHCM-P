@@ -45,24 +45,14 @@ func (Policy) Clone(d Data) Data {
 	return d
 }
 func (Policy) EmptyPatch(p Patch) bool          { return len(p) == 0 }
-func (p Policy) Normalize(d Data) (Data, error) { return p.normalize(d, true, true) }
-func (p Policy) normalize(d Data, name, english bool) (Data, error) {
+func (p Policy) Normalize(d Data) (Data, error) { return p.normalize(d, true) }
+func (p Policy) normalize(d Data, name bool) (Data, error) {
 	if name {
 		v, e := org.NormalizeName(d.Name, true)
 		if e != nil {
 			return d, invalid("name", "名称不符合文字规则")
 		}
 		d.Name = v
-	}
-	if english && d.NameEn != nil {
-		v, e := org.NormalizeName(*d.NameEn, false)
-		if e != nil {
-			return d, invalid("nameEn", "英文名称不符合文字规则")
-		}
-		d.NameEn = nil
-		if v != "" {
-			d.NameEn = &v
-		}
 	}
 	return p.Clone(d), nil
 }
@@ -83,19 +73,15 @@ func (p Policy) Apply(d Data, patch *Patch) (Data, error) {
 				return d, invalid("changes.name", "名称不能为空")
 			}
 			d.Name = *v
-		case "nameEn":
-			d.NameEn = v
 		default:
 			return d, &foundation.Fault{Status: 400, Code: "M02_FORBIDDEN_INPUT", Field: "changes." + k, Message: "字段不允许通过资料维护修改"}
 		}
 	}
 	_, n := (*patch)["name"]
-	_, e := (*patch)["nameEn"]
-	return p.normalize(d, n, e)
+	return p.normalize(d, n)
 }
-func equal(a, b *string) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 func (Policy) EqualData(a, b Data) bool {
-	return a.Name == b.Name && equal(a.NameEn, b.NameEn)
+	return a.Name == b.Name
 }
 func (Policy) EqualRevision(a, b Data) bool                   { return true }
 func (Policy) OperationReasons(kind string) map[string]string { return org.OperationReasons(kind) }

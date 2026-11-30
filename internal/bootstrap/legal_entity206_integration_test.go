@@ -34,7 +34,7 @@ func legalSetup206(t *testing.T) *legal206 {
 }
 func legalRecord206(v map[string]any) map[string]any { return v["selectedRecord"].(map[string]any) }
 func (h *legal206) body(code, country, kind string) map[string]any {
-	return map[string]any{"code": code, "name": "合成法律实体 " + code, "nameEn": "Entity " + code, "countryRegionId": h.countries[country], "subjectType": kind, "registrationType": "登记证", "registrationNumber": "001Ab", "establishingOrganization": "设立单位原文", "operationType": "CREATE", "operationReason": "NEW_LEGAL_ENTITY"}
+	return map[string]any{"code": code, "name": "合成法律实体 " + code, "countryRegionId": h.countries[country], "subjectType": kind, "registrationType": "登记证", "registrationNumber": "001Ab", "establishingOrganization": "设立单位原文", "operationType": "CREATE", "operationReason": "NEW_LEGAL_ENTITY"}
 }
 func (h *legal206) create(code, country, kind string) map[string]any {
 	v := h.b.call("POST", legal206Path, h.body(code, country, kind), foundation.NewID(), 201)

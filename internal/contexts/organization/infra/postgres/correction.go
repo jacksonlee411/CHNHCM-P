@@ -49,12 +49,7 @@ func correctionCapabilities(ctx context.Context, selected, first, start string, 
 	if len(out.ClassificationTypes) > 0 {
 		out.Facets = append(out.Facets, "RECLASSIFY")
 	}
-	canNames := false
-	for _, f := range []string{"name", "nameEn"} {
-		if slices.Contains(read, f) && slices.Contains(names, f) {
-			canNames = true
-		}
-	}
+	canNames := slices.Contains(read, "name") && slices.Contains(names, "name")
 	if canNames && (target.OperationType != "DEACTIVATE" || slices.ContainsFunc(out.ClassificationTypes, func(t string) bool { return t != "DEACTIVATE" })) {
 		out.Facets = append(out.Facets, "CORRECT")
 	}

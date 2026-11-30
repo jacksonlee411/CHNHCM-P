@@ -16,16 +16,16 @@ async function open(page:Page) {
 async function create(page:Page) {
  const code='DEL_'+randomUUID().slice(0,8);
  await page.getByRole('link',{name:'新建',exact:true}).click();
- await page.getByRole('textbox',{name:'编码',exact:true}).fill(code);await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('甲');await page.getByRole('textbox',{name:'英文名称',exact:true}).fill('Alpha');
+ await page.getByRole('textbox',{name:'编码',exact:true}).fill(code);await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('甲');
  await page.getByLabel('生效日期').and(page.locator('input')).fill('2026-01-01');await page.getByRole('combobox',{name:'操作原因',exact:true}).click();await page.getByRole('option',{name:'新设组织',exact:true}).click();
  await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);await expect(page.getByRole('button',{name:'更多操作',exact:true})).toBeEnabled();return code;
 }
-async function add(page:Page,date:string,name:string,en?:string) {
+async function add(page:Page,date:string,name:string) {
  const d=await read(page), anchor=d.timeline.filter((r:{effectiveDate:string})=>r.effectiveDate<date).at(-1)??d.timeline[0];
  const [ay,am,ad]=anchor.effectiveDate.split('-');await page.getByRole('button',{name:`${ay}-${am}-${ad}`,exact:true}).click();await expect(page.getByRole('button',{name:'更多操作',exact:true})).toBeEnabled();
  await page.getByRole('button',{name:/^(新增记录|插入记录)$/,exact:true}).click();await page.getByLabel('生效日期').and(page.locator('input')).fill(date);
  await page.getByRole('combobox',{name:'操作原因',exact:true}).click();await page.getByRole('option',{name:'名称调整',exact:true}).click();await page.getByRole('textbox',{name:'中文名称',exact:true}).fill(name);
- if(en!==undefined)await page.getByRole('textbox',{name:'英文名称',exact:true}).fill(en);
+
  await expect(page.getByRole('button', {name:'预览',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);await expect(page.locator('.effective-dates')).toBeVisible();
 }
 async function life(page:Page,kind:'DEACTIVATE'|'REACTIVATE',date:string) {
@@ -54,7 +54,7 @@ async function confirm(page:Page) {
 test('正常菜单删除中段、保留查看和返回上下文、原件与新来源、同日新身份',async({page})=>{
  const today=await open(page);const code=await create(page);
  await openMoreActions(page);await expect(page.getByRole('menuitem',{name:'删除此记录',exact:true})).toHaveCount(0);await page.keyboard.press('Escape');
- await add(page,'2026-06-01','乙','Beta');await add(page,'2026-10-01','丙','Gamma');
+ await add(page,'2026-06-01','乙');await add(page,'2026-10-01','丙');
  await page.getByRole('link',{name:'返回列表',exact:true}).click();await page.getByLabel('搜索编码或名称').fill(code);
  const queried=page.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname==='/api/v1/business-units'&&new URL(response.url()).searchParams.get('q')===code);
  await page.getByRole('button',{name:'查询',exact:true}).click();const listResponse=await queried;expect(listResponse.status()).toBe(200);expect((await listResponse.json()).count).toBe(1);
@@ -73,7 +73,7 @@ test('正常菜单删除中段、保留查看和返回上下文、原件与新�
  const result=await confirm(page);expect(result.targetRecordId).toBe(target.recordId);expect(result.selectedRecordId).toBe(first.recordId);expect(result.targetRevision).not.toBe(target.revision);
  await expectCurrentDate(page,today);const current=await read(page,'2026-06-15');expect(current.timeline).toHaveLength(2);expect(current.selectedRecord.name).toBe('甲');expect(current.timeline[0].endExclusive).toBe('2026-10-01');
  expect((await read(page,'2026-06-15',old.headSourceVersion)).selectedRecord.name).toBe('乙');
- await page.getByRole('tab',{name:'变更日志',exact:true}).click();await expect(page.locator('.change-operation').first()).toContainText('乙');await expect(page.locator('.change-operation').first()).toContainText('Beta');
+ await page.getByRole('tab',{name:'变更日志',exact:true}).click();await expect(page.locator('.change-operation').first()).toContainText('乙');await expect(page.locator('.change-operation').first()).not.toContainText('英文名称');
  await page.getByRole('link',{name:'查看删除前原件',exact:true}).first().click();await expect(page.locator('.object-detail-field').filter({has:page.getByText('中文名称',{exact:true})})).toContainText('乙');
  await expect(page.getByRole('button',{name:'更多操作',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'返回当前资料',exact:true}).click();await add(page,'2026-06-01','新');expect((await read(page,'2026-06-15')).selectedRecord.recordId).not.toBe(target.recordId);
@@ -153,8 +153,8 @@ test('未来停用删除不提前改变今日状态，确认可达且取消恢�
 });
 
 test('同值前序删除仍显示期间变化并保存结构事实，查询者不开放删除入口',async({page})=>{
- await open(page);const code=await create(page);await add(page,'2026-03-01','乙','Beta');await life(page,'DEACTIVATE','2026-05-01');await life(page,'REACTIVATE','2026-07-01');
- await select(page,'2026-01-01');await openMoreActions(page);await page.getByRole('menuitem',{name:'更正记录',exact:true}).click();await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('乙');await page.getByRole('textbox',{name:'英文名称',exact:true}).fill('Beta');await readyToSave(page);await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
+ await open(page);const code=await create(page);await add(page,'2026-03-01','乙');await life(page,'DEACTIVATE','2026-05-01');await life(page,'REACTIVATE','2026-07-01');
+ await select(page,'2026-01-01');await openMoreActions(page);await page.getByRole('menuitem',{name:'更正记录',exact:true}).click();await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('乙');await readyToSave(page);await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
  const old=await read(page);await select(page,'2026-03-01');await enterDelete(page);await readyToSave(page);await expect(page.getByText('没有修改内容。',{exact:true})).toHaveCount(0);await expect(page.getByText('拟保存时间线',{exact:true})).toHaveCount(0);const result=await confirm(page);expect(result.outcome).toBe('accepted');expect(result.impact.dataAffectedRanges).toHaveLength(0);expect(result.impact.structuralChanges).toHaveLength(3);
  const current=await read(page);expect(current.timeline.find((r:any)=>r.effectiveDate==='2026-07-01')).toEqual(old.timeline.find((r:any)=>r.effectiveDate==='2026-07-01'));
  await page.getByRole('button',{name:'退出',exact:true}).click();await page.getByLabel('登录名').fill(credentials.reader_login);await page.getByLabel('密码').fill(credentials.reader_password);await page.getByRole('button',{name:'登录',exact:true}).click();

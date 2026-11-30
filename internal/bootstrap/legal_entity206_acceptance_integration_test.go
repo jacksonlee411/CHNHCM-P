@@ -228,7 +228,7 @@ func TestLegalEntity206SelectionNavigation(t *testing.T) {
 	h.correct(changed, map[string]any{"subjectType": "other", "registrationNumber": "000Z"}, nil, 200)
 	exportBody := map[string]any{"query": query, "draftId": sum["draftId"], "expectedRevision": sum["revision"], "sort": "code"}
 	rows := legalExport206(t, h, exportBody, 200)
-	if len(rows) != 25 || len(rows[0]) != 10 {
+	if len(rows) != 25 || len(rows[0]) != 9 {
 		t.Fatal("csv dimensions", len(rows), rows[0])
 	}
 	seen := false
@@ -238,7 +238,7 @@ func TestLegalEntity206SelectionNavigation(t *testing.T) {
 		}
 		if row[0] == "SELECT206-01" {
 			seen = true
-			if row[4] != "其他组织" || row[6] != "000Z" {
+			if row[3] != "其他组织" || row[5] != "000Z" {
 				t.Fatal("current values not exported", row)
 			}
 		}

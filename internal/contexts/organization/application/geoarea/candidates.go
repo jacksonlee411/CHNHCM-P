@@ -192,9 +192,6 @@ func (s Service) Candidates(ctx context.Context, c access.Credentials, in org.Ge
 				if slices.Contains(visible, "scheme") {
 					item.Scheme = ptr(st.Scheme)
 				}
-				if slices.Contains(visible, "nameEn") {
-					item.NameEn = r.Data.NameEn
-				}
 				out.Items = append(out.Items, item)
 				lastKey, lastID = key, id
 			}

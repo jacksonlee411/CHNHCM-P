@@ -28,16 +28,16 @@ type ChangeRef struct {
 	Revision      string `json:"revision"`
 }
 type ChangeRecordContext struct {
-	EffectiveDate   string   `json:"effectiveDate,omitempty"`
-	EndExclusive    **string `json:"endExclusive,omitempty"`
-	EndInclusive    **string `json:"endInclusive,omitempty"`
-	Name            *string  `json:"name,omitempty"`
-	NameEn          **string `json:"nameEn,omitempty"`
-	State           string   `json:"state"`
-	OperationType   string   `json:"operationType,omitempty"`
-	TypeLabel       string   `json:"typeLabel,omitempty"`
-	OperationReason string   `json:"operationReason,omitempty"`
-	ReasonLabel     string   `json:"reasonLabel,omitempty"`
+	EffectiveDate string   `json:"effectiveDate,omitempty"`
+	EndExclusive  **string `json:"endExclusive,omitempty"`
+	EndInclusive  **string `json:"endInclusive,omitempty"`
+	Name          *string  `json:"name,omitempty"`
+
+	State           string `json:"state"`
+	OperationType   string `json:"operationType,omitempty"`
+	TypeLabel       string `json:"typeLabel,omitempty"`
+	OperationReason string `json:"operationReason,omitempty"`
+	ReasonLabel     string `json:"reasonLabel,omitempty"`
 }
 
 // A missing record, an authorized empty value and an unreadable field are distinct.

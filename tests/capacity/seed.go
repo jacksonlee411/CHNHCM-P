@@ -25,7 +25,7 @@ func (r *runner) seed() (any, error) {
 			// Resume only exact completed API sources. A transport ambiguity is never
 			// replaced with a new identity in this process: it stops the run.
 			start := fmt.Sprintf("%d-01-01", 2024+2*(i%3))
-			v, e := c.call("POST", "/api/v1/business-units", object{"code": code, "name": fmt.Sprintf("容量资料%04d", (i*997)%2000), "nameEn": "Initial independent name", "effectiveDate": start, "operationType": "CREATE", "operationReason": "NEW_ORGANIZATION"}, foundation.NewID(), 201)
+			v, e := c.call("POST", "/api/v1/business-units", object{"code": code, "name": fmt.Sprintf("容量资料%04d", (i*997)%2000), "effectiveDate": start, "operationType": "CREATE", "operationReason": "NEW_ORGANIZATION"}, foundation.NewID(), 201)
 			if e != nil {
 				return e
 			}

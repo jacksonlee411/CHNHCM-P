@@ -38,11 +38,10 @@ func TestDeleteJourneyExactOriginalResultAndSameDayNewIdentity(t *testing.T) {
 	b := f.login("admin", f.password)
 	body := createBody("DELETE_JOURNEY", "2026-01-01")
 	body["name"] = "甲"
-	body["nameEn"] = "Alpha"
 	id := b.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)["buId"].(string)
 	path := "/api/v1/business-units/" + id
-	b.call("POST", path+"/records", addBody(detail(b, id), "2026-06-01", map[string]any{"name": "乙", "nameEn": "Beta"}), foundation.NewID(), 201)
-	b.call("POST", path+"/records", addBody(detail(b, id), "2026-10-01", map[string]any{"name": "丙", "nameEn": "Gamma"}), foundation.NewID(), 201)
+	b.call("POST", path+"/records", addBody(detail(b, id), "2026-06-01", map[string]any{"name": "乙"}), foundation.NewID(), 201)
+	b.call("POST", path+"/records", addBody(detail(b, id), "2026-10-01", map[string]any{"name": "丙"}), foundation.NewID(), 201)
 	d := detail(b, id)
 	target := recordOn(t, d, "2026-06-01")
 	first := recordOn(t, d, "2026-01-01")
@@ -155,7 +154,6 @@ func TestDeleteDedicatedCategoryRightsAndCurrentReadRecovery(t *testing.T) {
 	for i, kind := range []string{"CHANGE", "DEACTIVATE", "REACTIVATE"} {
 		body := createBody("DELETE_RIGHT_"+kind, "2026-01-01")
 		body["name"] = "甲"
-		body["nameEn"] = "Alpha"
 		id := admin.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)["buId"].(string)
 		path := "/api/v1/business-units/" + id
 		date := "2026-04-01"
@@ -205,13 +203,13 @@ func TestDeleteDedicatedCategoryRightsAndCurrentReadRecovery(t *testing.T) {
 		}
 		reader.call("POST", endpoint, deleteBody(detail(reader, id), r), foundation.NewID(), 403)
 		if i == 2 {
-			mutateLifeGrants(f, reader.subject, `UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'nameEn') WHERE instance_id=$1 AND principal_id=$2 AND action IN ('bu.read','bu.history.read')`, f.instance, reader.subject)
+			mutateLifeGrants(f, reader.subject, `UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'name') WHERE instance_id=$1 AND principal_id=$2 AND action IN ('bu.read','bu.history.read')`, f.instance, reader.subject)
 			cropped := reader.call("POST", "/api/v1/organization/submissions/"+key+"/resolve", nil, "", 200)
 			if cropped["impact"] != nil {
 				t.Fatal("hidden field impact exposed", cropped)
 			}
 			original := reader.call("GET", path+"?sourceVersion="+saved["sourceVersion"].(string)+"&selectedRecordId="+r["recordId"].(string), nil, "", 200)
-			if original["selectedRecord"].(map[string]any)["nameEn"] != nil || original["selectedRecord"].(map[string]any)["deleted"] != true {
+			if original["selectedRecord"].(map[string]any)["name"] != nil || original["selectedRecord"].(map[string]any)["deleted"] != true {
 				t.Fatal("tombstone bypassed current field rights", original)
 			}
 			mutateLifeGrants(f, reader.subject, `DELETE FROM access.subject_grant WHERE instance_id=$1 AND principal_id=$2 AND action='bu.history.read'`, f.instance, reader.subject)
@@ -228,7 +226,6 @@ func TestDeleteSameValuePredecessorExactInheritanceAndPureStructure(t *testing.T
 	b := f.login("admin", f.password)
 	body := createBody("DELETE_SAME", "2026-01-01")
 	body["name"] = "甲"
-	body["nameEn"] = "Beta"
 	id := b.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)["buId"].(string)
 	path := "/api/v1/business-units/" + id
 	b.call("POST", path+"/records", addBody(detail(b, id), "2026-03-01", map[string]any{"name": "乙"}), foundation.NewID(), 201)

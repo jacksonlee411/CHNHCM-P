@@ -50,7 +50,7 @@ func (s Service) InitializeCatalog(ctx context.Context, c access.Credentials, p 
 				return e
 			}
 		}
-		_, e := require(ctx, u, "create", []string{"code", "scheme", "nature", "level", "countryRegionId", "parentAreaId", "name", "nameEn", "effectiveDate", "operationType", "operationReason"})
+		_, e := require(ctx, u, "create", []string{"code", "scheme", "nature", "level", "countryRegionId", "parentAreaId", "name", "effectiveDate", "operationType", "operationReason"})
 		return e
 	}
 	complete := false

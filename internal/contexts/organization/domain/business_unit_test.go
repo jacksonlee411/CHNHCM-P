@@ -47,12 +47,6 @@ func TestCreateIndependentBoundaries(t *testing.T) {
 			}
 		})
 	}
-	blank := " 　"
-	base.NameEn = &blank
-	got, e := ValidateCreate(base, "2020-01-01")
-	if e != nil || got.NameEn != nil {
-		t.Fatal("explicit empty English should normalize to null")
-	}
 	for _, d := range []string{"0001-01-01", "9999-12-31"} {
 		if !foundation.ValidDate(d) {
 			t.Fatalf("supported boundary date rejected: %s", d)

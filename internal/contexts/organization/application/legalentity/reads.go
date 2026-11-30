@@ -93,10 +93,6 @@ func project(r d.Record, fields []string, summary *org.OperationSummary) org.Leg
 	if has("name") {
 		out.Name = &r.Data.Name
 	}
-	if has("nameEn") {
-		v := (d.Policy{}).Clone(r.Data).NameEn
-		out.NameEn = &v
-	}
 	if has("establishingOrganization") {
 		v := (d.Policy{}).Clone(r.Data).EstablishingOrganization
 		out.EstablishingOrganization = &v

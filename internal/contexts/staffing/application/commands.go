@@ -19,7 +19,7 @@ func command(c s.Command) d.Command {
 	changes := maps.Clone(in.Changes)
 	if in.Action == "CREATE" {
 		changes = map[string]*string{}
-		for k, v := range map[string]*string{"name": in.Name, "nameEn": in.NameEn, "description": in.Description, "jobFamilyId": in.JobFamilyID, "responsibilities": in.Responsibilities, "requirements": in.Requirements, "departmentId": in.DepartmentID, "jobId": in.JobID, "locationId": in.LocationID, "gradeId": in.GradeID} {
+		for k, v := range map[string]*string{"name": in.Name, "description": in.Description, "jobFamilyId": in.JobFamilyID, "responsibilities": in.Responsibilities, "requirements": in.Requirements, "departmentId": in.DepartmentID, "jobId": in.JobID, "locationId": in.LocationID, "gradeId": in.GradeID} {
 			if v != nil {
 				changes[k] = v
 			}
@@ -346,6 +346,9 @@ func (svc Service) Execute(ctx context.Context, c foundation.Credentials, cmd s.
 }
 func redactResult(ctx context.Context, u Unit, k d.Kind, out *s.Result) error {
 	out.Kind = s.Kind(k)
+	if failure := out.Failure; failure != nil && failure.Field == "nameEn" {
+		out.Failure = foundation.Fail(out.FailureStatus, failure.Code, "原提交未生效")
+	}
 	if out.ObjectID == "" {
 		return nil
 	}

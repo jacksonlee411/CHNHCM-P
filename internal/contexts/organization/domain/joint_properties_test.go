@@ -22,7 +22,7 @@ func TestJointSmallStateSpaceIndependentTable(t *testing.T) {
 			} else {
 				state = next
 			}
-			it := jadd(fmt.Sprint(i), fmt.Sprintf("%02d", i+2), kind, "", "")
+			it := jadd(fmt.Sprint(i), fmt.Sprintf("%02d", i+2), kind, "")
 			if kind == "CREATE" {
 				it.Reason = "NEW_ORGANIZATION"
 			}

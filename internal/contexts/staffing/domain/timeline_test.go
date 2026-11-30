@@ -169,3 +169,31 @@ func TestStaffing307ExplicitAndImplicitFieldSet(t *testing.T) {
 		t.Fatal("explicit field omitted")
 	}
 }
+
+func TestRetiredEnglishNameOnStoredStaffingRecords(t *testing.T) {
+	for _, kind := range []Kind{JobFunction, Family, Job, Grade, Ladder, Position} {
+		t.Run(string(kind), func(t *testing.T) {
+			original := map[string]string{"name": "原名称", "nameEn": "Legacy"}
+			switch kind {
+			case Job:
+				original["jobFamilyId"] = foundation.NewID()
+			case Position:
+				for _, field := range []string{"departmentId", "jobId", "locationId"} {
+					original[field] = foundation.NewID()
+				}
+			}
+			current, err := patch(kind, original, map[string]*string{"name": str("更正名称")})
+			if err != nil || original["name"] != "原名称" || current["nameEn"] != "Legacy" {
+				t.Fatalf("historical data changed: %v, %v", current, err)
+			}
+			if _, err := patch(kind, original, map[string]*string{"nameEn": nil}); err == nil {
+				t.Fatal("retired input accepted")
+			}
+			after := Timeline{Kind: kind, Records: []Record{{ID: "r1", Data: current}}}
+			fields := ChangedFields(Timeline{}, after, Command{Action: "CREATE"})
+			if !slices.Contains(fields, "name") || slices.Contains(fields, "nameEn") {
+				t.Fatal("changed fields include an archived value", fields)
+			}
+		})
+	}
+}
