@@ -11,7 +11,8 @@
 - 先核对当前用户指令、cwd、分支、HEAD、工作区、stash 及[登记表](docs/governance/registry.json)，保护已有修改和未跟踪文件。固定工作树不得切换分支，以本机检出路径为准。[005]
 - 一个源分支通常只保留一个开放 PR（含草稿）。[005]
 - 默认只检索现行规范。按需查计划及最新交接，区分文档状态、计划执行状态与实际验收结果。旧批次摘要不能重开已结事项或证明当前实现完成。
-- **保留用户验收环境**。`wt-dev-d` 日常使用[统一入口 4486](docs/verification/315-department-quota-allocation.md#6-统一验收环境-4486)（API 8486 / DB 54486）。原 45300 及岗位、部门专项库停机保留。`m03-manual-d` 的 4380（API 8380 / DB 54370）、`m03-grade-d` 的 4381（API 8381 / DB 54371）及 `m03-grade-g2-d` 的 4382（API 8382 / DB 54372）仍由本树负责，用户验收结束或下次更新时复查，禁止按自动测试结束回收。4383、4388、[4390](docs/verification/136-actions-publication.md#8-原4390固定环境更新与交接)、4627 等持久环境同样保护。[运行接续](docs/verification/307-m03-job-foundation-implementation.md#10-用户授权的独立页面验收环境)
+- **保留用户验收环境**（Web/API/DB）。`wt-dev-d` 维护[统一入口](docs/verification/315-department-quota-allocation.md#6-统一验收环境-4486) 4486/8486/54486、[m03-manual-d](docs/guides/017-local-bu-development.md#31-m03职务页面的4380独立验收) 4380/8380/54370、`m03-grade-d` 4381/8381/54371、`m03-grade-g2-d` 4382/8382/54372。原 45300 及岗位、部门专项库停机保留。
+- `wt-dev-f` 维护 [m01-profile-f](docs/verification/316-dates-and-original-adoption.md#4-固定验收与样本) 4386/8386/54376。4383、4388、[原私有仓 4390](docs/guides/017-local-bu-development.md#33-pr19合并后更新原4390)、公共仓 B 的 4490、4627 等也须保留。用户验收结束或下次更新时复查，禁止按自动测试结束回收。
 
 ## 页面与交互：实施前必读
 

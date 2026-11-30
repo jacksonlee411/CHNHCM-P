@@ -12,13 +12,13 @@ import zipfile
 
 import ci_coverage as coverage
 from ci_shards import FULL_BROWSER, TIMINGS, selected_browser_count, selected_integration_count
-from ci_coverage import (ROOT, WORKFLOW, POLICY, SHA, changed_paths, git, latest_jobs,
+from ci_coverage import (ROOT, WORKFLOW, POLICY, SHA, git, latest_jobs,
                          run, selection_for, unpack_evidence)
 from ci_impact import SELECTION_KEYS, full, select, validate_mapping
 
 CONTRACT_PATHS = (WORKFLOW, POLICY, TIMINGS, 'scripts/ci_shards.py', '.github/actions/browser-runtime/action.yml',
                   'scripts/ci_policy.py', 'scripts/ci_coverage.py', 'scripts/ci_impact.py', 'scripts/ci_browser.py',
-                  'scripts/ci_preview.py', 'scripts/integration-shard.py')
+                  'scripts/ci_preview.py', 'scripts/ci_candidate.py', 'scripts/integration-shard.py', 'scripts/project_skills.py')
 
 
 def digest_contract(root=ROOT):

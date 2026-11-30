@@ -1,11 +1,10 @@
 """Run the candidate's generators and the applicable local regression checks."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import signal
 import stat
 import subprocess
@@ -13,7 +12,8 @@ import tempfile
 from time import monotonic
 
 from ci_browser import PREFLIGHT_CASES, arguments, check_inventory, discover, title_args
-from ci_policy import ROOT, git, run
+from ci_candidate import ROOT, read_blobs, tree_entries, working_candidate
+from ci_preview import compare_candidate
 
 
 def run_check(command, *, cwd, env=None):
@@ -34,41 +34,8 @@ def run_check(command, *, cwd, env=None):
 
 
 def candidate(base_ref, root):
-    """Build the would-be commit tree without staging files or retaining Git objects."""
-    flags = run('git', 'ls-files', '-v', '-z', cwd=root).split(b'\0')
-    if any(item and (item[:1].islower() or item[:1] == b'S') for item in flags):
-        raise ValueError('索引隐藏了工作树文件，无法确认受测内容')
-    if run('git', 'ls-files', '--unmerged', '-z', cwd=root):
-        raise ValueError('请先解决候选中的合并冲突')
-    status = run('git', '--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', cwd=root)
-    head = git('rev-parse', 'HEAD', root=root)
-    target = git('rev-parse', '--verify', '--end-of-options', base_ref + '^{commit}', root=root)
-    tree = git('rev-parse', head + '^{tree}', root=root)
-    if status:
-        with tempfile.TemporaryDirectory(prefix='chnhcm-ci-index-') as folder:
-            index = Path(folder) / 'index'
-            objects = Path(folder) / 'objects'
-            objects.mkdir()
-            source = git('rev-parse', '--path-format=absolute', '--git-path', 'index', root=root)
-            shutil.copyfile(source, index)
-            alternates = git('rev-parse', '--path-format=absolute', '--git-path', 'objects', root=root)
-            if os.environ.get('GIT_ALTERNATE_OBJECT_DIRECTORIES'):
-                alternates += os.pathsep + os.environ['GIT_ALTERNATE_OBJECT_DIRECTORIES']
-            env = dict(os.environ, GIT_INDEX_FILE=str(index), GIT_OBJECT_DIRECTORY=str(objects),
-                       GIT_ALTERNATE_OBJECT_DIRECTORIES=alternates)
-            subprocess.run(['git', 'add', '-A', '--', '.'], cwd=root, env=env, check=True)
-            tree = subprocess.check_output(['git', 'write-tree'], cwd=root, env=env, text=True).strip()
-    return dict(base=target, head=head, tree=tree, dirty=bool(status))
-
-
-def copy_input(source, dest):
-    digest = hashlib.sha256()
-    with source.open('rb') as reader, dest.open('xb') as writer:
-        while chunk := reader.read(1024 * 1024):
-            writer.write(chunk)
-            digest.update(chunk)
-    shutil.copystat(source, dest)
-    return digest.digest()
+    with working_candidate(base_ref, root) as (identity, _):
+        return identity
 
 
 @contextmanager
@@ -80,30 +47,27 @@ def measure(timings, name):
         timings[name] = round(monotonic() - started, 3)
 
 
-def check_generated(root=ROOT, timings=None):
+def check_generated(root=ROOT, timings=None, snapshot=None):
     if timings is None:
         timings = {}
     temporary = tempfile.TemporaryDirectory(prefix='chnhcm-ci-generate-')
     tree = Path(temporary.name)
     try:
-        with measure(timings, 'prepare'):
-            files = run('git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', cwd=root)
-            parents = set()
-            copied = {}
-            for rel in os.fsdecode(files).split('\0')[:-1]:
-                src, dest = root / rel, tree / rel
-                try:
-                    mode = src.lstat().st_mode
-                except FileNotFoundError:
-                    continue
-                if not stat.S_ISREG(mode):
+        inputs = working_candidate('HEAD', root) if snapshot is None else nullcontext(snapshot)
+        with measure(timings, 'prepare'), inputs as (identity, git_env):
+            files = list(tree_entries(identity['tree'], root, git_env))
+            for rel, mode, _ in files:
+                if mode not in (b'100644', b'100755'):
                     raise ValueError('cannot isolate generation input: ' + rel)
-                if src.parent not in parents:
-                    if src.parent.resolve() != src.parent:
-                        raise ValueError('cannot isolate generation directory: ' + rel)
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    parents.add(src.parent)
-                copied[rel] = (copy_input(src, dest), mode & stat.S_IXUSR)
+            copied = {}
+            for rel, mode, data in read_blobs(files, root, git_env):
+                dest = tree / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(data)
+                executable = mode == b'100755'
+                if executable:
+                    dest.chmod(0o755)
+                copied[rel] = (hashlib.sha256(data).digest(), executable)
         env = dict(os.environ, PATH=str(root / 'node_modules/.bin') + os.pathsep + os.environ['PATH'])
         with measure(timings, 'generate'):
             run_check(['make', 'generate'], cwd=tree, env=env)
@@ -123,7 +87,7 @@ def check_generated(root=ROOT, timings=None):
                         drift.add(rel)
                         continue
                     with path.open('rb') as source:
-                        if (hashlib.file_digest(source, 'sha256').digest(), mode & stat.S_IXUSR) != expected:
+                        if (hashlib.file_digest(source, 'sha256').digest(), bool(mode & stat.S_IXUSR)) != expected:
                             drift.add(rel)
             drift.update(copied)
             if drift:
@@ -173,7 +137,7 @@ class ReadyRun:
             self.save()
 
 
-def check_ready(plan, record, root=ROOT, preflight_only=False):
+def check_ready(plan, record, root=ROOT, preflight_only=False, snapshot=None):
     if plan['scope'] == 'docs':
         with record.step('docs'):
             run_check(['make', 'docs'], cwd=root)
@@ -181,7 +145,7 @@ def check_ready(plan, record, root=ROOT, preflight_only=False):
     if not preflight_only:
         with record.step('generated') as step:
             step['timings_seconds'] = {}
-            check_generated(root, step['timings_seconds'])
+            check_generated(root, step['timings_seconds'], snapshot)
     files = plan['browser_files']
     affected = PREFLIGHT_CASES
     if plan['scope'] == 'full':
@@ -217,26 +181,24 @@ def read_cases(path):
 
 
 def execute_ready(base_ref, root=ROOT, preflight_only=False):
-    from ci_preview import preview
     record = ReadyRun(root)
     result = record.result
     result['command'] = 'ci-preflight' if preflight_only else 'ci-ready'
     started = monotonic()
     try:
-        initial = candidate(base_ref, root)
-        result['candidate'] = initial
-        plan = preview(initial['base'], repo=root)
-        result.update(merge_base=plan['merge_base'], needs_base_sync=plan['needs_base_sync'],
-                      changed_files=plan['changed_files'], scope=plan['current']['scope'])
-        if initial['tree'] == git('rev-parse', plan['merge_base'] + '^{tree}', root=root):
-            result.update(scope='none', changed_files=0)
-        if preflight_only:
-            result['scope'] = 'full'
-            check_ready(dict(scope='full', browser_files=[]), record, root, preflight_only=True)
-        elif result['changed_files']:
-            check_ready(plan['current'], record, root)
+        with working_candidate(base_ref, root) as snapshot:
+            initial, env = snapshot
+            result['candidate'] = initial
+            plan = compare_candidate(initial['base'], initial['head'], root, working_tree=initial['tree'], env=env)
+            result.update(merge_base=plan['merge_base'], needs_base_sync=plan['needs_base_sync'],
+                          changed_files=plan['changed_files'], scope=plan['current']['scope'])
+            if preflight_only:
+                result['scope'] = 'full'
+                check_ready(dict(scope='full', browser_files=[]), record, root, preflight_only=True)
+            elif result['changed_files']:
+                check_ready(plan['current'], record, root, snapshot=snapshot)
         final = candidate(base_ref, root)
-        if initial != final or plan['head'] != initial['head']:
+        if initial != final:
             result['candidate_after'] = final
             raise ValueError('预检期间基线或候选已变化，请对新候选重新验证')
         result['status'] = 'passed' if preflight_only or result['changed_files'] else 'no_candidate'

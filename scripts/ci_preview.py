@@ -4,28 +4,15 @@ import json
 from pathlib import Path
 import re
 import signal
-import subprocess
-import tarfile
-import tempfile
 
+from ci_candidate import selection_inputs, working_candidate
 from ci_shards import FULL_BROWSER, FULL_INTEGRATION
 from ci_impact import full, select
-from ci_policy import POLICY, ROOT, changed_paths, git, run, validate_mapping
+from ci_policy import POLICY, ROOT, git, run, validate_mapping
 
 
 def names(*args, root):
     return run('git', *args, cwd=root).decode().split('\0')[:-1]
-
-
-def working_changes(base, root):
-    tracked = names('diff', '--no-renames', '--name-only', '-z', base, '--', root=root)
-    untracked = names('ls-files', '--others', '--exclude-standard', '-z', root=root)
-    paths = sorted(set(tracked + untracked))
-    special = {e.split('\t', 1)[1] for e in names('ls-tree', '-rz', base, root=root)
-               if e.startswith(('120000 ', '160000 '))}
-    regular = all(path not in special and not (root / path).is_symlink()
-                  and (not (root / path).exists() or (root / path).is_file()) for path in paths)
-    return paths, regular
 
 
 API_SPEC = 'api/openapi.yaml'
@@ -125,35 +112,22 @@ def report(base, paths, regular, tree, repo):
     return dict(changed_files=len(paths), current=current, shadow=shadow, shadow_inputs=admitted)
 
 
+def compare_candidate(target, head, repo, *, working_tree=None, env=None):
+    base = git('merge-base', target, head, root=repo)
+    with selection_inputs(base, working_tree or head, repo, env=env) as (paths, regular, tree):
+        result = report(base, paths, regular, tree, repo)
+    return dict(target=target, merge_base=base, head=head, working_tree=working_tree is not None,
+                needs_base_sync=base != target, **result)
+
+
 def preview(base_ref='origin/main', head_ref=None, repo=ROOT):
+    if head_ref is None:
+        with working_candidate(base_ref, repo) as (candidate, env):
+            return compare_candidate(candidate['base'], candidate['head'], repo, working_tree=candidate['tree'], env=env)
+
     def resolve(ref):
         return git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}', root=repo)
-    target, head = resolve(base_ref), resolve(head_ref or 'HEAD')
-    base = git('merge-base', target, head, root=repo)
-    if head_ref is None:
-        paths, regular = working_changes(base, repo)
-        result = report(base, paths, regular, repo, repo)
-    else:
-        paths, regular = changed_paths(base, head, repo)
-        # Replay the candidate's mappings and consumer source, including files
-        # since removed or renamed. No branch or worktree registration is needed.
-        folders = {'apps', 'packages', 'cmd', 'internal', 'api', 'deploy', 'tests', 'db', '.github'}
-        entries = names('ls-tree', '-z', '--name-only', head, root=repo)
-        with tempfile.TemporaryDirectory() as folder:
-            tree = Path(folder)
-            with tempfile.TemporaryFile() as archive:
-                subprocess.run(['git', 'archive', head, '--', *sorted(folders.intersection(entries))],
-                               cwd=repo, stdout=archive, check=True)
-                archive.seek(0)
-                with tarfile.open(fileobj=archive) as tar:
-                    for entry in tar:
-                        if entry.isfile() or entry.isdir():
-                            tar.extract(entry, tree, filter='data')
-                        else:
-                            regular = False
-            result = report(base, paths, regular, tree, repo)
-    return dict(target=target, merge_base=base, head=head, working_tree=head_ref is None,
-                needs_base_sync=base != target, **result)
+    return compare_candidate(resolve(base_ref), resolve(head_ref), repo)
 
 
 def main():

@@ -1,12 +1,19 @@
 """Explicit impact selection. A missing mapping widens only the affected layer."""
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 
 from ci_shards import FULL_BROWSER, FULL_INTEGRATION, selected_browser_count, selected_integration_count
+from project_skills import SKILLS, SKILL_NAME
 
 SELECTION_KEYS = ('scope', 'reason', 'integration_filter', 'integration_shards',
                   'browser_files', 'browser_shards')
+
+
+def project_skill_entry(path):
+    return (path.name == 'SKILL.md' and path.parent.parent.parts == SKILLS.parts
+            and SKILL_NAME.fullmatch(path.parent.name) is not None)
 
 
 def docs_path(path):
@@ -14,6 +21,8 @@ def docs_path(path):
                 'docs/governance/registry.json', 'docs/assets/inventory.json'}:
         return True
     p = PurePosixPath(path)
+    if project_skill_entry(p):
+        return True
     return (p.suffix == '.md' and len(p.parts) >= 2 and p.parts[0] == 'docs'
             and (len(p.parts) == 2 or p.parts[1] in {'adr', 'governance', 'guides', 'plans', 'specs', 'templates', 'verification'})
             and 'data' not in p.parts and '..' not in p.parts)
@@ -26,8 +35,9 @@ def evidence_inputs(root):
     for folder in ('apps', 'packages', 'cmd', 'internal', 'api', 'deploy', 'tests/integration',
                    'tests/e2e', 'tests/fixtures', 'tests/capacity'):
         for p in (root / folder).rglob('*'):
-            if p.is_file() and p.suffix in {'.go', '.ts', '.tsx', '.mjs', '.py', '.json', '.yaml', '.yml'}:
-                found.update(re.findall(r'verification/data/([A-Za-z0-9_-]+)', p.read_text()))
+            if p.is_file():
+                groups = re.findall(rb"""verification/data/([^/'"`\\\r\n\x00]+)""", p.read_bytes())
+                found.update(os.fsdecode(group) for group in groups)
     return found
 
 
@@ -35,7 +45,7 @@ def passive_evidence(path, inputs):
     p = PurePosixPath(path)
     return (len(p.parts) >= 5 and p.parts[:3] == ('docs', 'verification', 'data')
             and p.parts[3] not in inputs and '..' not in p.parts
-            and p.suffix in {'.json', '.jsonl', '.png', '.txt', '.csv', '.gz'}
+            and (p.suffix in {'.json', '.jsonl', '.png', '.txt', '.csv'} or path.endswith('.log.gz'))
             and (p.suffix == '.txt' or not any(s in {'.py', '.mjs', '.js', '.go', '.sql', '.sh'} for s in p.suffixes)))
 
 
@@ -104,7 +114,7 @@ def selected(integration, browser, reasons, policy):
 
 def select(paths, policy, regular=True, root=Path('.'), *, backend_impacts=()):
     if (not paths and not backend_impacts) or not regular:
-        return full('empty diff or non-regular entry')
+        return full('empty diff or file mode requires full coverage')
     inputs = evidence_inputs(root) if any(p.startswith('docs/verification/data/') for p in paths) else set()
     domains = policy['domains']
     owners = {p: d for d, spec in domains.items() for p in spec['frontend']}

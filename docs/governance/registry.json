@@ -187,11 +187,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
-        "reviewer": "Codex 主代理（本次逐项自审）",
-        "scope": "第 5 节同源分支的草稿与开放 PR、分阶段累计交付和多目标例外。对照第 6 节公共变更分工。",
+        "date": "2026-11-30",
+        "reviewer": "Codex（本次自审）",
+        "scope": "第 2、4、6 节原建仓主机路径与公共 P 仓实际检出，核对 017、134 的开始工作入口。",
         "result": "accepted",
-        "evidence": "docs/verification/014-document-and-asset-governance.md"
+        "evidence": "docs/verification/137-candidate-multiround-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -551,11 +551,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
-        "reviewer": "Codex 主代理（本次逐项自审）",
-        "scope": "第 2 节干净基线与脏工作区定稿原件、受限来源归属，第 8.1 节实质修订的当次审阅登记。",
+        "date": "2026-11-30",
+        "reviewer": "Codex（本次自审）",
+        "scope": "第 9 节受限报告可定位的标题及真实 id，核对注释、代码示例和历史原件链接。",
         "result": "accepted",
-        "evidence": "docs/verification/014-document-and-asset-governance.md"
+        "evidence": "docs/verification/137-candidate-multiround-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -638,11 +638,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-26",
-        "reviewer": "Codex 主代理（依用户决定及原采纳记录复核）",
-        "scope": "固定验证环境 V127-I01—07 及已获采纳的并发重建、续跑与普通服务边界。",
+        "date": "2026-11-30",
+        "reviewer": "Codex（本次自审）",
+        "scope": "第 3.1 节公共工作树中的 4490 只读复查与独立 T07 启动，以及 307、308 两次 4380 运行交接。",
         "result": "accepted",
-        "evidence": "docs/verification/511-physical-archive.md"
+        "evidence": "docs/verification/137-candidate-multiround-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -2353,11 +2353,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
-        "reviewer": "Codex 主代理（本次逐项自审）",
-        "scope": "第 2 节 P 仓检出，第 5.1 节本树项目技能入口、快进或引入指定提交，第 6 节私有组织原件和重放账本的仓外边界。",
+        "date": "2026-11-30",
+        "reviewer": "Codex（本次自审）",
+        "scope": "第 3.2 节业务单元与部门的正常菜单，对照 119、应用路由和独立合成环境。",
         "result": "accepted",
-        "evidence": "docs/verification/014-document-and-asset-governance.md"
+        "evidence": "docs/verification/137-candidate-multiround-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -2448,11 +2448,11 @@
       "scope": "Actions 门禁、影响范围、分片与复用、每次交付成本，以及一次性 runner 试点的责任、观察窗口和收益判定。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-26",
-        "reviewer": "Codex 主代理（按用户归档要求、原采纳合同及验收证据复核）",
-        "scope": "136 原门禁与观察规则的现行归属、两个窗口的分母和结论、80% 试点责任与收口条件。",
+        "date": "2026-11-30",
+        "reviewer": "Codex（本次自审）",
+        "scope": "第 7、13 节完整 DB/API 层的分片与限定集合上限，核对 PR #54 实际超时、编译清单和历史用量识别。",
         "result": "accepted",
-        "evidence": "docs/verification/136-206-plan-archive.md"
+        "evidence": "docs/verification/137-pr54-full-integration-capacity.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -28694,6 +28694,150 @@
         "purpose": "retest",
         "conclusion": "00063 与 00064 在两种 4627 旧版合流，原 18 份安全管理回执保留。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/137-project-skill-ci.md",
+        "related_documents": ["CHNHCM-137", "CHNHCM-134", "CHNHCM-014"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43",
+        "working_tree": "dirty",
+        "change_description": "修复项目技能说明的 CI 分片、固定环境交接链接和薪酬规格的首页归类。",
+        "environment": "wt-dev-f 本地工作树、Git 提交回放及 Python 回归。",
+        "scope": "技能入口与配套文件的差异、链接及执行位、混合产品候选、历史交接定位和 210 至 212 的登记状态。",
+        "results": [
+          {
+            "check": "同一份只含两项技能说明的提交，修复前分配 5 个 DB/API 和 16 个浏览器分片，修复后两层均为零。混合改动按实际文件选测。",
+            "result": "passed",
+            "evidence": "docs/verification/137-project-skill-ci.md"
+          },
+          {
+            "check": "13 个根入口章节、两个原交接链接及薪酬规格所在栏目与登记核对通过。",
+            "result": "passed",
+            "evidence": "docs/verification/137-project-skill-ci.md"
+          }
+        ],
+        "limitations": ["分片数来自本地预检。托管运行时间与用户手工环境的在线状态未测。"],
+        "purpose": "retest",
+        "conclusion": "纯技能说明进入文档检查，配套脚本和可执行入口仍触发全量。验收交接和现行薪酬规格均可从公开入口定位。",
+        "follow_up": "docs/verification/137-candidate-modes-and-handover.md",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/137-candidate-modes-and-handover.md",
+        "related_documents": ["CHNHCM-137", "CHNHCM-017", "CHNHCM-134", "CHNHCM-014"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "6d4c820ebc0e094b4ec46af3b6234575a6ab32f5",
+        "working_tree": "dirty",
+        "change_description": "统一 Git 候选树的文件模式选测，更正公共仓 B 的验收入口并修复受限报告的章节定位。",
+        "environment": "wt-dev-f 本地工作树、临时 Git 仓库和公开检出的 Markdown。",
+        "scope": "技能入口的 Git 执行位、4490 和 4390 的交接归属、受限报告的仓内章节引用。",
+        "results": [
+          {
+            "check": "core.fileMode=false 下的两种反向误判已复现。修复后本地预览、预检、提交回放和正式分类器一致，原索引及工作文件保持。",
+            "result": "passed",
+            "evidence": "docs/verification/137-candidate-modes-and-handover.md"
+          },
+          {
+            "check": "两份指南均定位到 4490 的公开交接。16 份受限报告的 23 个缺失章节可在公开检出定位，私有链接沿用各自固定原件。",
+            "result": "passed",
+            "evidence": "docs/verification/137-candidate-modes-and-handover.md"
+          }
+        ],
+        "limitations": ["按仓内资料核对环境归属和私有原件地址。未访问用户验收服务或原仓私有附件。"],
+        "purpose": "retest",
+        "conclusion": "两种 Git 执行位反例均已通过，4490 与原 4390 的责任可区分，仓内受限报告章节可查回。",
+        "follow_up": "docs/verification/137-candidate-multiround-review.md",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/137-candidate-multiround-review.md",
+        "related_documents": ["CHNHCM-137", "CHNHCM-014", "CHNHCM-017", "CHNHCM-134", "CHNHCM-005"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "2fbba6df4da54e52fea8c81a07cbbdba96606879",
+        "working_tree": "dirty",
+        "change_description": "按同一 Git 树选测和核对生成物，修复被动附件判定、受限章节定位及运行指南的工作树和菜单入口。",
+        "environment": "wt-dev-f、本地 Git 合并夹具、独立生成副本、临时 Chromium 菜单环境和公共仓文档。",
+        "scope": "分支相对主线的项目技能 CI、治理检查、规范导航及验收交接。",
+        "results": [
+          {
+            "check": "复验候选消费者、附件、文件模式、真实索引隔离及文件与目录互换，核对预览、回放和正式计划。",
+            "result": "passed",
+            "evidence": "docs/verification/137-candidate-multiround-review.md"
+          },
+          {
+            "check": "核对受限报告可渲染的章节、原件入口、公共运行目录和部门一级菜单。",
+            "result": "passed",
+            "evidence": "docs/verification/137-candidate-multiround-review.md"
+          }
+        ],
+        "limitations": ["正式 PR 计划使用本地 Git 合并夹具。私有原件按已登记地址离线核对。"],
+        "purpose": "retest",
+        "conclusion": "文档和受测输入的误判已复验，预检与正式选测读取同一候选，运行入口和历史章节可定位。",
+        "follow_up": "docs/verification/137-pr54-integration-shard-timings.md",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/137-pr54-integration-shard-timings.md",
+        "related_documents": ["CHNHCM-137"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "3649dbc3ccb26f051876b72c4a00ad8a962c09da",
+        "working_tree": "dirty",
+        "change_description": "用公开托管作业的逐根耗时校准 DB/API 分片权重。",
+        "environment": "公共仓 PR #54 的两次托管运行、两次相同测试清单的托管对照及 wt-dev-f 本地。",
+        "scope": "两个 Go 测试包的超时、完整清单与五个后续分片。",
+        "results": [
+          {
+            "check": "原第 1 分片两次触及同一 Go 包 20 分钟上限，分别打断两个不同的测试根。",
+            "result": "failed",
+            "evidence": "docs/verification/137-pr54-integration-shard-timings.md"
+          },
+          {
+            "check": "校准 51 项权重后，从 Go 编译清单核对全部 486 个根的分配，并按实际逐根耗时回放包预算。",
+            "result": "passed",
+            "evidence": "docs/verification/137-pr54-integration-shard-timings.md"
+          }
+        ],
+        "limitations": ["回放是按已记录测试根时间作的预算估算。新提交的正式用时与门禁结果见 PR。"],
+        "purpose": "retest",
+        "conclusion": "两次超时已定位到累计包耗时。校准后完整清单无遗漏、重复或空片。",
+        "follow_up": "docs/verification/137-pr54-full-integration-capacity.md",
+        "evidence_access": "public_ci"
+      },
+      {
+        "path": "docs/verification/137-pr54-full-integration-capacity.md",
+        "related_documents": ["CHNHCM-137"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "ec716c3517e87970e68b06647c1e96fcc8520a20",
+        "working_tree": "dirty",
+        "change_description": "根据第二个托管候选实测，将完整 DB/API 套件配置为九片，并保留历史矩阵识别。",
+        "environment": "PR #54 两个公开合并候选、托管 PostgreSQL 运行日志及本树实际编译清单。",
+        "scope": "完整 DB/API 层、限定集合、用量记录及远程汇总。",
+        "results": [
+          {
+            "check": "五片校准候选第 1、3 片触及 Go 包 20 分钟预算，其余三个 DB 分片及 16 个浏览器分片通过。",
+            "result": "failed",
+            "evidence": "docs/verification/137-pr54-full-integration-capacity.md"
+          },
+          {
+            "check": "逐根回放 5 至 9 片并核对编译清单，2 个前置与 9 个后续分片完整覆盖 486 个测试根。",
+            "result": "passed",
+            "evidence": "docs/verification/137-pr54-full-integration-capacity.md"
+          }
+        ],
+        "limitations": ["按历史逐根耗时回放只用于分片预算。远程通过状态、真实作业时长及用量以对应候选运行记录为准。"],
+        "purpose": "technical",
+        "conclusion": "仅校准权重仍触及包预算。九片方案按逐根耗时回放进入 15 分钟目标范围，清单覆盖全部根。",
+        "evidence_access": "public_ci"
       }
     ]
   },

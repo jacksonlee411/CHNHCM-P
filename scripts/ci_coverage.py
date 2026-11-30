@@ -3,46 +3,22 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import io
 import json
-from pathlib import Path
 import re
 import subprocess
 from urllib.parse import urlencode
 import zipfile
 
+from ci_candidate import ROOT, SHA, git, run, selection_inputs
 from ci_impact import select
 from ci_shards import FULL_BROWSER, FULL_INTEGRATION
 
-ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = '.github/workflows/ci.yml'
 POLICY = '.github/ci-scopes.json'
-SHA = re.compile(r'^[0-9a-f]{40}$')
-
-
-def run(*args, cwd=ROOT):
-    return subprocess.check_output(args, cwd=cwd, stderr=subprocess.PIPE)
-
-
-def git(*args, root=ROOT):
-    return run('git', *args, cwd=root).decode().strip()
-
-
-def changed_paths(base, head, root=ROOT):
-    if not SHA.fullmatch(base) or not SHA.fullmatch(head):
-        raise ValueError('invalid diff endpoints')
-    # Disabling rename detection deliberately includes BOTH old and new names.
-    raw = run('git', 'diff', '--no-renames', '--name-only', '-z', base, head, '--', cwd=root)
-    paths = raw.decode().split('\0')[:-1]
-    for ref in [base, head]:
-        entries = run('git', 'ls-tree', '-r', '-z', ref, cwd=root).decode().split('\0')
-        if any(e.startswith(('120000 ', '160000 ')) and e.split('\t', 1)[-1] in paths for e in entries):
-            return paths, False
-    return paths, True
 
 
 def selection_for(base, checkout, root=ROOT):
-    policy = json.loads((root / POLICY).read_text())
-    paths, regular = changed_paths(base, checkout, root)
-    return select(paths, policy, regular, root)
+    with selection_inputs(base, checkout, root) as (paths, regular, tree):
+        return select(paths, json.loads((tree / POLICY).read_text()), regular, tree)
 
 
 def latest_jobs(jobs):

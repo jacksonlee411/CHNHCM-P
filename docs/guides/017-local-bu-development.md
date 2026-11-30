@@ -4,8 +4,9 @@
 
 当前交互依[101](../adr/101-direct-save-and-form-assistance.md)取消全部手动预览，以下第5节历史环境记录仍保留原时点。
 
-wt-dev-b当前日常开发与手工验证基准为[4390](http://127.0.0.1:4390)，采用模型5、profile `m02-current-vanke5-b`；2026-11-14最新模型5固定构建及维护边界见第22节。跨主机独立环境与共同基线见[134](134-parallel-development-baseline.md)。操作时显式指定profile。其余日期段中的环境状态保留为历史记录。
+公共仓 `wt-dev-b` 的手工验收使用 `m02-manual-public-b`，Web [4490](http://127.0.0.1:4490)、API 8490、DB 54490。操作时在该工作树显式指定这个 profile。[4490 样本与维护责任](../verification/140-history-receipt-closeout.md#4-管理员查询者与保留环境) · [4490 构建与页面复验](../verification/142-main-sync.md#3-合并候选复验及-4490)
 
+4390（`m02-current-vanke5-b`）由原私有仓的另一棵工作树保留。下文各日期段中的程序、数据库和维护操作对应当时的工作树。原环境交接与新环境初始化分别见[4390 历史记录](#33-pr19合并后更新原4390)和[134 独立环境约定](134-parallel-development-baseline.md#1-共同基线与开工边界)。
 
 当前[103位置新增/插入](../adr/103-positioned-record-addition.md)已由[105](../archive/plans/105-positioned-addition-and-coverage.md)接线：按所选记录决定新增或插入，带出该位置的资料及默认日期；无可插入日期只禁用按钮。分层验证见[105报告](../verification/105-positioned-addition-and-coverage.md)，第5节历史环境记录保留原时点。
 
@@ -33,8 +34,16 @@ wt-dev-b当前日常开发与手工验证基准为[4390](http://127.0.0.1:4390)�
 
 ### 3.1 启动独立环境
 
+在本机已检出的 P 仓固定工作树根目录操作。先用 `git rev-parse --show-toplevel`、`git branch --show-current` 和 `python3 scripts/local-bu.py list` 核对工作树及环境归属。公共仓 B 复查保留环境时，在 `wt-dev-b` 运行以下命令。
+
 ```bash
-cd /home/vivobook/projects/CHNHCM-wt-dev-a
+CHNHCM_LOCAL_PROFILE=m02-manual-public-b python3 scripts/local-bu.py connection
+CHNHCM_LOCAL_PROFILE=m02-manual-public-b python3 scripts/local-bu.py verify --origin http://127.0.0.1:4490
+```
+
+以下为独立 T07 环境的启动示例。首次配置时选用本树自己的 profile 与三个空闲端口。已登记的 profile 沿用原端口。[工作树准备](134-parallel-development-baseline.md#2-新主机准备代码工作树)
+
+```bash
 export CHNHCM_LOCAL_PROFILE=m02-t07-business
 python3 scripts/local-bu.py configure --web-port 4527 --api-port 8527 --db-port 54607
 make install
@@ -322,7 +331,9 @@ python3 tests/capacity/vanke127/fixed_check.py "$VANKE_CASE" .local/vanke-127/fi
 
 重建按父层推进，相关祖先、非叶子及同一对象保持顺序。跨阶段、跨日的独立叶子可并行，前提是全部来源的每对象序列及各行所见祖先的最近动作与原顺序逐项相同。若锁后发现新入边或来源变化，重新发现并取得对应保护。依赖前沿超过 128 个身份时仅为本次读取装载轻量邻接表。持久库专用导入运行器可使用 12—64 个数据库连接，从 32 路 HTTP / 32 个连接试跑，按实测吞吐与失败率调整。普通服务及正式容量测量沿用 12 个连接。重建完成后以普通入口复核真实 API、历史与冻结路径、重启及原提交结果，再交接持久环境。[关系守卫与依赖](../specs/m02/120-dated-maintenance-technical-contract.md)
 
-## 12 当前模型4390基准
+<a id="12-当前模型4390基准"></a>
+
+## 12 原私有仓的 4390 模型基准
 
 2026-11-12用户明确要求4390应用当时最新改动。入口为[4390](http://127.0.0.1:4390)，持久profile `m02-current-vanke5-b`、API8390/DB54392，当时固定构建b82a1027c35b2591aa8a9b86f10246c25f5f3e09（已合并PR #10），采用模型5/read-segment-4/query-seal /3及迁移00001—00007。原模型4完整快照导入独立新库，现场1BU、87343部门、132297来源全部保留；18张原表、全部历史、22表持久复制、数据库重启、实际构建、双角色菜单/历史及无搜索父候选核验见[原更新记录](../verification/131-4390-model5-refresh.md)。2026-11-13为完成用户指定更名而更新的当前构建见第16节，profile、端口和原库继续保留。开发账号仍为admin、reader，公开开发密码admin1234567。
 
@@ -537,4 +548,4 @@ CHNHCM_LOCAL_PROFILE=primary303-current-d python3 scripts/local-bu.py status
 
 原38张组织表、132299份BU/部门来源、身份及两份原回执完整保持；地点授权按两地址字段交集迁移，新增企业/法律实体授权和一份与原企业声明一致的初始来源。当前51张组织表，1BU、87343部门、251国家、3620区划，地点/法律实体为空。双角色16条菜单/历史/未保存草稿等页面旅程与4组返回定位通过，业务写入0；页面后全表摘要、身份、回执和构建再次核验通过。
 
-Web/API中断66.340秒，原数据库容器未重建或重启，53原容器及47原卷保持。更新前完整备份、角色快照、配置和旧构建仅保存在仓外136-actions-publication-20261116目录，已完整读取归档但未实际恢复；旧650db772程序不得直接连接当前16迁移数据库。当前供用户手工验收，责任wt-dev-b，下次固定更新或本次验收结束复查运行和备份。两处脚本首错及最终证据见[交接记录](../verification/136-actions-publication.md#8-原4390固定环境更新与交接)。后续文档收尾提交不改变实际固定构建；125容量P1保持。
+Web/API中断66.340秒，原数据库容器未重建或重启，53原容器及47原卷保持。更新前完整备份、角色快照、配置和旧构建仅保存在仓外136-actions-publication-20261116目录，已完整读取归档但未实际恢复；旧650db772程序不得直接连接当前16迁移数据库。当时供用户手工验收，由原私有仓 wt-dev-b 负责，下次固定更新或该次验收结束复查运行和备份。两处脚本首错及最终证据见[交接记录](../verification/136-actions-publication.md#8-原4390固定环境更新与交接)。后续文档收尾提交不改变实际固定构建；125容量P1保持。
