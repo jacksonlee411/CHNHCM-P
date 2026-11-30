@@ -18,7 +18,7 @@ from ci_impact import SELECTION_KEYS, full, select, validate_mapping
 
 CONTRACT_PATHS = (WORKFLOW, POLICY, TIMINGS, 'scripts/ci_shards.py', '.github/actions/browser-runtime/action.yml',
                   'scripts/ci_policy.py', 'scripts/ci_coverage.py', 'scripts/ci_impact.py', 'scripts/ci_browser.py',
-                  'scripts/ci_preview.py', 'scripts/integration-shard.py')
+                  'scripts/ci_preview.py', 'scripts/integration-shard.py', 'scripts/project_skills.py')
 
 
 def digest_contract(root=ROOT):

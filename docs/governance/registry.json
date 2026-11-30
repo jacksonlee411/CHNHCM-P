@@ -2448,11 +2448,11 @@
       "scope": "Actions 门禁、影响范围、分片与复用、每次交付成本，以及一次性 runner 试点的责任、观察窗口和收益判定。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-26",
-        "reviewer": "Codex 主代理（按用户归档要求、原采纳合同及验收证据复核）",
-        "scope": "136 原门禁与观察规则的现行归属、两个窗口的分母和结论、80% 试点责任与收口条件。",
+        "date": "2026-11-30",
+        "reviewer": "Codex（本次自审）",
+        "scope": "第 4.1 节项目技能说明的路径、文件模式和混合改动选测。按真实技能提交与临时 Git 候选复核。",
         "result": "accepted",
-        "evidence": "docs/verification/136-206-plan-archive.md"
+        "evidence": "docs/verification/137-project-skill-ci.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -28577,6 +28577,34 @@
         "purpose": "retest",
         "conclusion": "00063 与 00064 在两种 4627 旧版合流，原 18 份安全管理回执保留。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/137-project-skill-ci.md",
+        "related_documents": ["CHNHCM-137", "CHNHCM-134", "CHNHCM-014"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43",
+        "working_tree": "dirty",
+        "change_description": "修复项目技能说明的 CI 分片、固定环境交接链接和薪酬规格的首页归类。",
+        "environment": "wt-dev-f 本地工作树、Git 提交回放及 Python 回归。",
+        "scope": "技能入口与配套文件的差异、链接及执行位、混合产品候选、历史交接定位和 210 至 212 的登记状态。",
+        "results": [
+          {
+            "check": "同一份只含两项技能说明的提交，修复前分配 5 个 DB/API 和 16 个浏览器分片，修复后两层均为零。混合改动按实际文件选测。",
+            "result": "passed",
+            "evidence": "docs/verification/137-project-skill-ci.md"
+          },
+          {
+            "check": "13 个根入口章节、两个原交接链接及薪酬规格所在栏目与登记核对通过。",
+            "result": "passed",
+            "evidence": "docs/verification/137-project-skill-ci.md"
+          }
+        ],
+        "limitations": ["分片数来自本地预检。托管运行时间与用户手工环境的在线状态未测。"],
+        "purpose": "retest",
+        "conclusion": "纯技能说明进入文档检查，配套脚本和可执行入口仍触发全量。验收交接和现行薪酬规格均可从公开入口定位。",
+        "evidence_access": "repository"
       }
     ]
   },

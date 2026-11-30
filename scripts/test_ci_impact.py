@@ -27,6 +27,22 @@ class ImpactTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.select(path)['scope'], 'full')
 
+    def test_project_skill_descriptions_and_companion_files(self):
+        review = '.agents/skills/chnhcm-p-review/SKILL.md'
+        testing = '.agents/skills/chnhcm-p-testing/SKILL.md'
+        plan = self.select(review, testing)
+        self.assertEqual((plan['scope'], plan['integration_shards'], plan['browser_shards']), ('docs', 0, 0))
+        product = 'apps/web/src/features/organization/Countries.tsx'
+        mixed = self.select(review, product)
+        product_plan = self.select(product)
+        for key in ('scope', 'integration_filter', 'integration_shards', 'browser_files', 'browser_shards'):
+            self.assertEqual(mixed[key], product_plan[key])
+        for path in ('.agents/skills/chnhcm-p-review/check.py', '.agents/skills/chnhcm-p-review/guide.md',
+                     '.agents/skills/chnhcm-p-review/examples/SKILL.md', '.agents/skills/other/SKILL.md',
+                     'scripts/ci_impact.py', 'scripts/project_skills.py'):
+            with self.subTest(path=path):
+                self.assertEqual(self.select(review, path)['scope'], 'full')
+
     def test_new_evidence_input_reference_revokes_passive_classification(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

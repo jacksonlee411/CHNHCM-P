@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 
 from ci_shards import FULL_BROWSER, FULL_INTEGRATION
+from ci_coverage import regular_input, special_tree_paths
 from ci_impact import full, select
 from ci_policy import POLICY, ROOT, changed_paths, git, run, validate_mapping
 
@@ -21,11 +22,16 @@ def working_changes(base, root):
     tracked = names('diff', '--no-renames', '--name-only', '-z', base, '--', root=root)
     untracked = names('ls-files', '--others', '--exclude-standard', '-z', root=root)
     paths = sorted(set(tracked + untracked))
-    special = {e.split('\t', 1)[1] for e in names('ls-tree', '-rz', base, root=root)
-               if e.startswith(('120000 ', '160000 '))}
-    regular = all(path not in special and not (root / path).is_symlink()
-                  and (not (root / path).exists() or (root / path).is_file()) for path in paths)
-    return paths, regular
+    if not special_tree_paths(base, root).isdisjoint(paths):
+        return paths, False
+    for path in paths:
+        try:
+            mode = (root / path).lstat().st_mode
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        if not regular_input(path, mode):
+            return paths, False
+    return paths, True
 
 
 API_SPEC = 'api/openapi.yaml'

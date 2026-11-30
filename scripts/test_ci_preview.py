@@ -118,7 +118,29 @@ class PreviewTests(unittest.TestCase):
         self.write('notes.md', '')
         self.git('add', 'notes.md')
         (self.root / 'link').symlink_to('notes.md')
-        self.assertEqual(self.report()['current']['reason'], 'empty diff or non-regular entry')
+        self.assertEqual(self.report()['current']['reason'], 'empty diff or file mode requires full coverage')
+
+    def test_skill_entry_modes_in_worktree_and_committed_diffs(self):
+        name = '.agents/skills/chnhcm-p-example/SKILL.md'
+        self.write(name, '---\nname: chnhcm-p-example\ndescription: Example\n---\n')
+        entry = self.root / name
+        for mode, scope in ((0o644, 'docs'), (0o755, 'full')):
+            with self.subTest(mode=mode):
+                entry.chmod(mode)
+                self.assertEqual(self.report()['current']['scope'], scope)
+                self.git('add', name)
+                self.git('commit', '-qm', 'skill entry')
+                self.assertEqual(self.report('HEAD')['current']['scope'], scope)
+        original_base = self.base
+        self.base = self.git('rev-parse', 'HEAD')
+        entry.unlink()
+        self.assertEqual(self.report()['current']['scope'], 'full')
+        self.base = original_base
+        entry.symlink_to('../../../api/openapi.yaml')
+        self.assertEqual(self.report()['current']['scope'], 'full')
+        self.git('add', name)
+        self.git('commit', '-qm', 'link')
+        self.assertEqual(self.report('HEAD')['current']['scope'], 'full')
 
     def test_copy_detects_new_and_different_generated_files_without_mutating_candidate(self):
         self.write('Makefile', 'generate:\n\tcp input output\n\tcp input new-output\n')

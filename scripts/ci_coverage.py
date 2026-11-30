@@ -3,13 +3,14 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import io
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
+import stat
 import subprocess
 from urllib.parse import urlencode
 import zipfile
 
-from ci_impact import select
+from ci_impact import project_skill_entry, select
 from ci_shards import FULL_BROWSER, FULL_INTEGRATION
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +27,21 @@ def git(*args, root=ROOT):
     return run('git', *args, cwd=root).decode().strip()
 
 
+def regular_input(path, mode):
+    return stat.S_ISREG(mode) and not (mode & stat.S_IXUSR and project_skill_entry(PurePosixPath(path)))
+
+
+def special_tree_paths(ref, root):
+    entries = run('git', 'ls-tree', '-rz', ref, cwd=root).decode().split('\0')[:-1]
+    special = set()
+    for entry in entries:
+        metadata, path = entry.split('\t', 1)
+        mode = int(metadata.split(' ', 1)[0], 8)
+        if not regular_input(path, mode):
+            special.add(path)
+    return special
+
+
 def changed_paths(base, head, root=ROOT):
     if not SHA.fullmatch(base) or not SHA.fullmatch(head):
         raise ValueError('invalid diff endpoints')
@@ -33,8 +49,7 @@ def changed_paths(base, head, root=ROOT):
     raw = run('git', 'diff', '--no-renames', '--name-only', '-z', base, head, '--', cwd=root)
     paths = raw.decode().split('\0')[:-1]
     for ref in [base, head]:
-        entries = run('git', 'ls-tree', '-r', '-z', ref, cwd=root).decode().split('\0')
-        if any(e.startswith(('120000 ', '160000 ')) and e.split('\t', 1)[-1] in paths for e in entries):
+        if not special_tree_paths(ref, root).isdisjoint(paths):
             return paths, False
     return paths, True
 
