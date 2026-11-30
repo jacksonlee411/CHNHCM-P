@@ -28,7 +28,11 @@ export async function add(page: Page, date: string, name: string) {
     await page.getByRole('textbox', { name: '中文名称', exact: true }).fill(name);
 
     await readyToSave(page);
+    const saved = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/business-units/' + d.id + '/records'));
     await page.getByRole('button', { name: '保存', exact: true }).click();
+    const result = await saved;
+    expect(result.status()).toBe(201);
+    expect(await result.json()).toMatchObject({ outcome: 'accepted', effectiveDate: date });
     await expect(page.locator('.object-form')).toHaveCount(0);
 }
 export async function life(page: Page, type: 'DEACTIVATE' | 'REACTIVATE', date: string, name?: string) {

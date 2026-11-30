@@ -20,7 +20,7 @@ async function save(page: Parameters<typeof open>[0], status=200) {
 }
 
 test('统一入口一次保存名称日期分类，原日默认、旧来源及逐项日志准确',async({page})=>{
-  await open(page);await create(page,'2025-12-01');await add(page,'2026-01-01','甲');await add(page,'2026-06-01','乙');
+  await open(page);await create(page,'2025-12-01');await add(page,'2026-01-01','一月名称');await add(page,'2026-06-01','乙');
   await select(page,'2026-01-01');const before=await read(page);const first=before.timeline[1];
   await edit(page);
   await expect(page.getByLabel('生效日期',{exact:true}).and(page.locator('input'))).toHaveValue('2026-01-01');
@@ -35,7 +35,7 @@ test('统一入口一次保存名称日期分类，原日默认、旧来源及�
   expect(saved.previousEffectiveDate).toBe('2026-01-01');
   expect((await read(page,undefined,before.headSourceVersion)).timeline).toEqual(before.timeline);
   await page.getByRole('tab',{name:'变更日志',exact:true}).click();const log=page.locator('.change-operation').first();
-  await expectLogChange(page, '中文名称', '甲', '甲2');await expect(page.getByText('英文名称', {exact:true})).toHaveCount(0);
+  await expectLogChange(page, '中文名称', '一月名称', '甲2');await expect(page.getByText('英文名称', {exact:true})).toHaveCount(0);
   await expectLogChange(page, '生效日期', '2026-01-01', '2026-02-01');await expectLogChange(page, '操作原因', '名称调整', '其他数据调整');
 });
 
@@ -107,7 +107,7 @@ test('分类更正造成孤立恢复正常拒绝，无关联编排入口',async(
 
 test('统一更正响应丢失后按原引用恢复原日期与分类结果',async({page})=>{
   await deferAutomaticConfirmation(page);
-  await open(page);await create(page,'2025-12-01');await add(page,'2026-01-01','甲');await edit(page);await page.getByLabel('生效日期',{exact:true}).and(page.locator('input')).fill('2026-02-01');await choose(page,'操作原因','其他数据调整');
+  await open(page);await create(page,'2025-12-01');await add(page,'2026-01-01','一月名称');await edit(page);await page.getByLabel('生效日期',{exact:true}).and(page.locator('input')).fill('2026-02-01');await choose(page,'操作原因','其他数据调整');
   const pattern='**/api/v1/business-units/*/records/*/correct';await page.route(pattern,async route=>{await route.fetch();await route.abort('connectionfailed')});
   await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.getByText(/暂时无法确认保存结果/,{exact:false})).toBeVisible();await page.unroute(pattern);await page.reload();
   await page.getByRole('button',{name:'查看保存结果',exact:true}).click();await page.getByRole('link',{name:'查看保存结果',exact:true}).click();await expect(page.getByText('正在查看只读历史资料',{exact:true})).toBeVisible();
@@ -123,7 +123,7 @@ test('转为停用明确移除名称输入，原件保持，缺分类原因定�
 });
 
 test('冲突重读更新未编辑日期和分类，名称草稿不覆盖并发更正',async({page})=>{
-  await open(page);await create(page,'2025-12-01');await add(page,'2026-01-01','甲');await edit(page);
+  await open(page);await create(page,'2025-12-01');await add(page,'2026-01-01','一月名称');await edit(page);
   await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('我的名称');
   const status=await page.evaluate(async()=>{
     const s=await(await fetch('/api/v1/session')).json();const base='/api/v1/business-units/'+location.pathname.split('/').at(-1);const d=await(await fetch(base)).json();const r=d.selectedRecord;
