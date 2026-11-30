@@ -5,7 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from document_governance import PRIVATE_REPORT_NOTICE, heading_errors, markdown_anchors, markdown_links, validate_governance
+from document_governance import (PRIVATE_REPORT_NOTICE, heading_errors, markdown_anchors,
+                                 markdown_links, markdown_sections, validate_governance)
 
 
 class DocumentGovernanceTests(unittest.TestCase):
@@ -500,6 +501,15 @@ class DocumentGovernanceTests(unittest.TestCase):
         self.link(report['path'] + '#1-公开摘要')
         self.link(report['path'] + '#9-历史结果')
         self.assert_rejected('missing public report section')
+        for hidden in ('<!--\n<a id="9-历史结果"></a>\n-->', '    <a id="9-历史结果"></a>',
+                       '<a data-id="9-历史结果"></a>'):
+            with self.subTest(hidden=hidden):
+                self.write(report['path'], pointer + '\n' + hidden + '\n')
+                self.assert_rejected('missing public report section')
+        self.link(report['path'] + '#2-公开结果')
+        self.write(report['path'], pointer + '\n<a id="9-历史结果"></a>\n<!--\n## 2 公开结果\n-->\n')
+        self.assert_rejected('missing public report section')
+        pointer += '\n## 2 公开结果\n'
         self.write(report['path'], pointer + '\n<a id="9-历史结果"></a>\n\n当次核对了历史记录。\n')
         self.assertEqual([], self.errors())
 
@@ -544,6 +554,12 @@ class MarkdownConventionTests(unittest.TestCase):
         self.assertEqual([], heading_errors(text, 'fixture'))
         self.assertEqual([], markdown_links(text))
 
+    def test_comment_examples_do_not_hide_following_public_sections(self):
+        text = ('# Title\n\n    <!--\n    [Example](missing.md)\n\n## 1 Visible\n\n'
+                '<!-- omitted --> <a id="kept"></a>\n\n[Actual](visible.md)\n')
+        self.assertEqual({'1-visible', 'kept'}, set(markdown_sections(text)))
+        self.assertEqual(['visible.md'], markdown_links(text))
+
     def test_inline_reference_and_shortcut_links_are_supported(self):
         text = '[A](a.md)\n[B][b]\n[C][]\n[shortcut]\n\n[b]: b.md\n[C]: <c.md>\n[shortcut]: d.md\n'
         self.assertEqual(['a.md', 'b.md', 'c.md', 'd.md'], markdown_links(text))
@@ -552,6 +568,7 @@ class MarkdownConventionTests(unittest.TestCase):
         text = '`<a id="m02-br-001"></a>` and ``code with ` inside <a id="m02-br-002"></a>``\n<a id="m02-br-003"></a>\n'
         self.assertEqual(['m02-br-003'], markdown_anchors(text))
         self.assertEqual([], markdown_links('``[fake](missing.md) with ` inside``'))
+        self.assertEqual(['kept'], markdown_anchors('说明 `原样写出\n<!--`。\n\n<a class="section" id="kept"></a>'))
 
 
 if __name__ == '__main__':

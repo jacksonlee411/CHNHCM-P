@@ -5,6 +5,7 @@ CommonMark. Code fences are excluded from document headings, links and anchors.
 """
 
 from datetime import date
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -20,7 +21,6 @@ STABLE_ID_MENTION = re.compile(r'\b(?:M\d{2}|X\d{2})-(?:BR|SCN|AC)-\d{3}\b')
 STABLE_ANCHOR = re.compile(r'(?:m(?:0[1-9]|1[0-9]|20)|x0[1-6])-(?:br|scn|ac)-(?!000)[0-9]{3}\Z')
 STABLE_ANCHOR_CANDIDATE = re.compile(r'[mx][0-9]{2}-(?:br|scn|ac)-[0-9]{3}\Z', re.IGNORECASE)
 HEADINGS = re.compile(r'^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$', re.MULTILINE)
-ANCHORS = re.compile(r'<a\s+[^>]*?id=["\']([^"\']+)["\'][^>]*>', re.IGNORECASE)
 IGNORED_DIRS = {'.git', '.local', 'node_modules', 'dist', '__pycache__'}
 ASSET_STATES = {'registered', 'extracted', 'implemented', 'verified'}
 TYPE_DIRECTORIES = {
@@ -44,21 +44,50 @@ PRIVATE_REPORT_NOTICE = '本次验收使用私有组织样本。原报告和附�
 
 
 def markdown_body(text):
-    """Remove fenced blocks while preserving line numbers for diagnostics."""
+    """Remove code blocks and HTML comments, preserving line numbers."""
     output = []
     fence = None
-    for line in text.splitlines():
+    comment = False
+    inline_mask = mask_inline_code(text).split('\n') if '<!--' in text else []
+    for number, line in enumerate(text.split('\n')):
         marker = re.match(r'^ {0,3}(`{3,}|~{3,})(.*)$', line)
-        if fence is None and marker:
+        if fence is None and not comment and marker:
             fence = marker.group(1)
             output.append('')
         elif fence is not None:
             if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence) and not marker.group(2).strip():
                 fence = None
             output.append('')
+        elif not comment and line.startswith(('    ', '\t')):
+            output.append('')
         else:
+            if comment or '<!--' in line:
+                line, comment = visible_comment_text(line, inline_mask[number], comment)
             output.append(line)
     return '\n'.join(output)
+
+
+def visible_comment_text(line, inline_mask, comment):
+    visible = []
+    while line:
+        if comment:
+            close = line.find('-->')
+            if close < 0:
+                break
+            visible.append(' ' * (close + 3))
+            line = line[close + 3:]
+            inline_mask = inline_mask[close + 3:]
+            comment = False
+        else:
+            start = inline_mask.find('<!--')
+            if start < 0:
+                visible.append(line)
+                break
+            visible.append(line[:start])
+            line = line[start:]
+            inline_mask = inline_mask[start:]
+            comment = True
+    return ''.join(visible), comment
 
 
 def link_definitions(text):
@@ -92,7 +121,10 @@ def markdown_links(text):
 
 def markdown_prose(text):
     """Exclude fences and matched inline code, including longer backtick runs."""
-    body = markdown_body(text)
+    return mask_inline_code(markdown_body(text))
+
+
+def mask_inline_code(body):
     markers = list(re.finditer(r'`+', body))
     output, cursor, index = [], 0, 0
     while index < len(markers):
@@ -115,9 +147,26 @@ def markdown_prose(text):
     return ''.join(output)
 
 
+class AnchorParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.anchors = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'a':
+            anchor = next((value for key, value in attrs if key == 'id'), None)
+            if anchor:
+                self.anchors.append(anchor)
+
+
 def markdown_anchors(text):
-    """Return actual explicit anchors; examples in inline/fenced code are inert."""
-    return ANCHORS.findall(markdown_prose(text))
+    """Return the IDs on actual anchor elements, excluding code examples."""
+    if '<a' not in text.lower():
+        return []
+    parser = AnchorParser()
+    parser.feed(markdown_prose(text))
+    parser.close()
+    return parser.anchors
 
 
 def markdown_sections(text):

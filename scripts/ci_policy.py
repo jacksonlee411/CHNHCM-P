@@ -12,7 +12,7 @@ import zipfile
 
 import ci_coverage as coverage
 from ci_shards import FULL_BROWSER, TIMINGS, selected_browser_count, selected_integration_count
-from ci_coverage import (ROOT, WORKFLOW, POLICY, SHA, changed_paths, git, latest_jobs,
+from ci_coverage import (ROOT, WORKFLOW, POLICY, SHA, git, latest_jobs,
                          run, selection_for, unpack_evidence)
 from ci_impact import SELECTION_KEYS, full, select, validate_mapping
 

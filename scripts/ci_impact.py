@@ -1,5 +1,6 @@
 """Explicit impact selection. A missing mapping widens only the affected layer."""
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 
@@ -34,8 +35,9 @@ def evidence_inputs(root):
     for folder in ('apps', 'packages', 'cmd', 'internal', 'api', 'deploy', 'tests/integration',
                    'tests/e2e', 'tests/fixtures', 'tests/capacity'):
         for p in (root / folder).rglob('*'):
-            if p.is_file() and p.suffix in {'.go', '.ts', '.tsx', '.mjs', '.py', '.json', '.yaml', '.yml'}:
-                found.update(re.findall(r'verification/data/([A-Za-z0-9_-]+)', p.read_text()))
+            if p.is_file():
+                groups = re.findall(rb"""verification/data/([^/'"`\\\r\n\x00]+)""", p.read_bytes())
+                found.update(os.fsdecode(group) for group in groups)
     return found
 
 
@@ -43,7 +45,7 @@ def passive_evidence(path, inputs):
     p = PurePosixPath(path)
     return (len(p.parts) >= 5 and p.parts[:3] == ('docs', 'verification', 'data')
             and p.parts[3] not in inputs and '..' not in p.parts
-            and p.suffix in {'.json', '.jsonl', '.png', '.txt', '.csv', '.gz'}
+            and (p.suffix in {'.json', '.jsonl', '.png', '.txt', '.csv'} or path.endswith('.log.gz'))
             and (p.suffix == '.txt' or not any(s in {'.py', '.mjs', '.js', '.go', '.sql', '.sh'} for s in p.suffixes)))
 
 

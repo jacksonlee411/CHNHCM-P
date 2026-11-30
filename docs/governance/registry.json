@@ -187,11 +187,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
-        "reviewer": "Codex 主代理（本次逐项自审）",
-        "scope": "第 5 节同源分支的草稿与开放 PR、分阶段累计交付和多目标例外。对照第 6 节公共变更分工。",
+        "date": "2026-11-30",
+        "reviewer": "Codex（本次自审）",
+        "scope": "第 2、4、6 节原建仓主机路径与公共 P 仓实际检出，核对 017、134 的开始工作入口。",
         "result": "accepted",
-        "evidence": "docs/verification/014-document-and-asset-governance.md"
+        "evidence": "docs/verification/137-candidate-multiround-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -553,9 +553,9 @@
       "review": {
         "date": "2026-11-30",
         "reviewer": "Codex（本次自审）",
-        "scope": "第 9 节受限报告章节在公开检出中的定位、原件权限及治理检查范围。",
+        "scope": "第 9 节受限报告可定位的标题及真实 id，核对注释、代码示例和历史原件链接。",
         "result": "accepted",
-        "evidence": "docs/verification/137-candidate-modes-and-handover.md"
+        "evidence": "docs/verification/137-candidate-multiround-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -640,9 +640,9 @@
       "review": {
         "date": "2026-11-30",
         "reviewer": "Codex（本次自审）",
-        "scope": "公共仓 B 的 4490 入口、原私有仓 4390 的交接范围和历史环境章节链接。",
+        "scope": "第 3.1 节公共工作树中的 4490 只读复查与独立 T07 启动，以及 307、308 两次 4380 运行交接。",
         "result": "accepted",
-        "evidence": "docs/verification/137-candidate-modes-and-handover.md"
+        "evidence": "docs/verification/137-candidate-multiround-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -2355,9 +2355,9 @@
       "review": {
         "date": "2026-11-30",
         "reviewer": "Codex（本次自审）",
-        "scope": "第 1 节公共仓 B 与原私有仓的环境归属、端口和独立初始化。",
+        "scope": "第 3.2 节业务单元与部门的正常菜单，对照 119、应用路由和独立合成环境。",
         "result": "accepted",
-        "evidence": "docs/verification/137-candidate-modes-and-handover.md"
+        "evidence": "docs/verification/137-candidate-multiround-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -2450,9 +2450,9 @@
       "review": {
         "date": "2026-11-30",
         "reviewer": "Codex（本次自审）",
-        "scope": "第 4.1、13 节项目技能执行位的双向反例，以及两条本地命令、提交回放与正式分类器对同一 Git 树的选择。",
+        "scope": "第 4.1、13 节候选内的消费者、附件及生成输入，核对隔离索引、提交回放和正式 PR 计划。",
         "result": "accepted",
-        "evidence": "docs/verification/137-candidate-modes-and-handover.md"
+        "evidence": "docs/verification/137-candidate-multiround-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -28633,6 +28633,35 @@
         "limitations": ["按仓内资料核对环境归属和私有原件地址。未访问用户验收服务或原仓私有附件。"],
         "purpose": "retest",
         "conclusion": "两种 Git 执行位反例均已通过，4490 与原 4390 的责任可区分，仓内受限报告章节可查回。",
+        "follow_up": "docs/verification/137-candidate-multiround-review.md",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/137-candidate-multiround-review.md",
+        "related_documents": ["CHNHCM-137", "CHNHCM-014", "CHNHCM-017", "CHNHCM-134", "CHNHCM-005"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "2fbba6df4da54e52fea8c81a07cbbdba96606879",
+        "working_tree": "dirty",
+        "change_description": "按同一 Git 树选测和核对生成物，修复被动附件判定、受限章节定位及运行指南的工作树和菜单入口。",
+        "environment": "wt-dev-f、本地 Git 合并夹具、独立生成副本、临时 Chromium 菜单环境和公共仓文档。",
+        "scope": "分支相对主线的项目技能 CI、治理检查、规范导航及验收交接。",
+        "results": [
+          {
+            "check": "复验候选消费者、附件、文件模式、真实索引隔离及文件与目录互换，核对预览、回放和正式计划。",
+            "result": "passed",
+            "evidence": "docs/verification/137-candidate-multiround-review.md"
+          },
+          {
+            "check": "核对受限报告可渲染的章节、原件入口、公共运行目录和部门一级菜单。",
+            "result": "passed",
+            "evidence": "docs/verification/137-candidate-multiround-review.md"
+          }
+        ],
+        "limitations": ["正式 PR 计划使用本地 Git 合并夹具。私有原件按已登记地址离线核对。"],
+        "purpose": "retest",
+        "conclusion": "文档和受测输入的误判已复验，预检与正式选测读取同一候选，运行入口和历史章节可定位。",
         "evidence_access": "repository"
       }
     ]

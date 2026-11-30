@@ -3,61 +3,22 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import io
 import json
-from pathlib import Path, PurePosixPath
 import re
-import stat
 import subprocess
 from urllib.parse import urlencode
 import zipfile
 
-from ci_impact import project_skill_entry, select
+from ci_candidate import ROOT, SHA, git, run, selection_inputs
+from ci_impact import select
 from ci_shards import FULL_BROWSER, FULL_INTEGRATION
 
-ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = '.github/workflows/ci.yml'
 POLICY = '.github/ci-scopes.json'
-SHA = re.compile(r'^[0-9a-f]{40}$')
-
-
-def run(*args, cwd=ROOT, env=None):
-    return subprocess.check_output(args, cwd=cwd, env=env, stderr=subprocess.PIPE)
-
-
-def git(*args, root=ROOT):
-    return run('git', *args, cwd=root).decode().strip()
-
-
-def regular_input(path, mode):
-    return stat.S_ISREG(mode) and not (mode & stat.S_IXUSR and project_skill_entry(PurePosixPath(path)))
-
-
-def special_tree_paths(ref, root, env=None):
-    entries = run('git', 'ls-tree', '-rz', ref, cwd=root, env=env).decode().split('\0')[:-1]
-    special = set()
-    for entry in entries:
-        metadata, path = entry.split('\t', 1)
-        mode = int(metadata.split(' ', 1)[0], 8)
-        if not regular_input(path, mode):
-            special.add(path)
-    return special
-
-
-def changed_paths(base, head, root=ROOT, *, env=None):
-    if not SHA.fullmatch(base) or not SHA.fullmatch(head):
-        raise ValueError('invalid diff endpoints')
-    # Disabling rename detection deliberately includes BOTH old and new names.
-    raw = run('git', 'diff', '--no-renames', '--name-only', '-z', base, head, '--', cwd=root, env=env)
-    paths = raw.decode().split('\0')[:-1]
-    for ref in [base, head]:
-        if not special_tree_paths(ref, root, env).isdisjoint(paths):
-            return paths, False
-    return paths, True
 
 
 def selection_for(base, checkout, root=ROOT):
-    policy = json.loads((root / POLICY).read_text())
-    paths, regular = changed_paths(base, checkout, root)
-    return select(paths, policy, regular, root)
+    with selection_inputs(base, checkout, root) as (paths, regular, tree):
+        return select(paths, json.loads((tree / POLICY).read_text()), regular, tree)
 
 
 def latest_jobs(jobs):

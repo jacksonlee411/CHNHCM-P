@@ -23,7 +23,8 @@ class ImpactTests(unittest.TestCase):
         for path in ['docs/verification/data/116-r0-review-fixes/contract-fixtures.json',
                      'docs/verification/data/116-r4-review-fixes/review-case-oracles.json',
                      'docs/verification/data/100-ui-baseline/native-zoom.py',
-                     'docs/verification/data/new/setup.py.gz', 'docs/verification/data/new/query.sql']:
+                     'docs/verification/data/new/setup.py.gz', 'docs/verification/data/new/source.tar.gz',
+                     'docs/verification/data/new/unknown.gz', 'docs/verification/data/new/query.sql']:
             with self.subTest(path=path):
                 self.assertEqual(self.select(path)['scope'], 'full')
 

@@ -34,8 +34,16 @@
 
 ### 3.1 启动独立环境
 
+在本机已检出的 P 仓固定工作树根目录操作。先用 `git rev-parse --show-toplevel`、`git branch --show-current` 和 `python3 scripts/local-bu.py list` 核对工作树及环境归属。公共仓 B 复查保留环境时，在 `wt-dev-b` 运行以下命令。
+
 ```bash
-cd /home/vivobook/projects/CHNHCM-wt-dev-a
+CHNHCM_LOCAL_PROFILE=m02-manual-public-b python3 scripts/local-bu.py connection
+CHNHCM_LOCAL_PROFILE=m02-manual-public-b python3 scripts/local-bu.py verify --origin http://127.0.0.1:4490
+```
+
+以下为独立 T07 环境的启动示例。首次配置时选用本树自己的 profile 与三个空闲端口。已登记的 profile 沿用原端口。[工作树准备](134-parallel-development-baseline.md#2-新主机准备代码工作树)
+
+```bash
 export CHNHCM_LOCAL_PROFILE=m02-t07-business
 python3 scripts/local-bu.py configure --web-port 4527 --api-port 8527 --db-port 54607
 make install

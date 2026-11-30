@@ -4,14 +4,11 @@ import json
 from pathlib import Path
 import re
 import signal
-import subprocess
-import tarfile
-import tempfile
 
-from ci_candidate import working_candidate
+from ci_candidate import selection_inputs, working_candidate
 from ci_shards import FULL_BROWSER, FULL_INTEGRATION
 from ci_impact import full, select
-from ci_policy import POLICY, ROOT, changed_paths, git, run, validate_mapping
+from ci_policy import POLICY, ROOT, git, run, validate_mapping
 
 
 def names(*args, root):
@@ -117,27 +114,8 @@ def report(base, paths, regular, tree, repo):
 
 def compare_candidate(target, head, repo, *, working_tree=None, env=None):
     base = git('merge-base', target, head, root=repo)
-    paths, regular = changed_paths(base, working_tree or head, repo, env=env)
-    if working_tree is not None:
-        result = report(base, paths, regular, repo, repo)
-    else:
-        # Replay the candidate's mappings and consumer source, including files
-        # since removed or renamed. No branch or worktree registration is needed.
-        folders = {'apps', 'packages', 'cmd', 'internal', 'api', 'deploy', 'tests', 'db', '.github'}
-        entries = names('ls-tree', '-z', '--name-only', head, root=repo)
-        with tempfile.TemporaryDirectory() as folder:
-            tree = Path(folder)
-            with tempfile.TemporaryFile() as archive:
-                subprocess.run(['git', 'archive', head, '--', *sorted(folders.intersection(entries))],
-                               cwd=repo, stdout=archive, check=True)
-                archive.seek(0)
-                with tarfile.open(fileobj=archive) as tar:
-                    for entry in tar:
-                        if entry.isfile() or entry.isdir():
-                            tar.extract(entry, tree, filter='data')
-                        else:
-                            regular = False
-            result = report(base, paths, regular, tree, repo)
+    with selection_inputs(base, working_tree or head, repo, env=env) as (paths, regular, tree):
+        result = report(base, paths, regular, tree, repo)
     return dict(target=target, merge_base=base, head=head, working_tree=working_tree is not None,
                 needs_base_sync=base != target, **result)
 

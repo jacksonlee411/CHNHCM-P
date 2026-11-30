@@ -142,6 +142,63 @@ class PreviewTests(unittest.TestCase):
         self.git('commit', '-qm', 'link')
         self.assertEqual(self.report('HEAD')['current']['scope'], 'full')
 
+    def test_ignored_build_output_and_export_attributes_do_not_change_selection(self):
+        self.write('.gitignore', '.local/\ndist/\n')
+        self.write('.gitattributes', 'tests/e2e/country.spec.ts export-ignore\n')
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'checkout inputs')
+        self.base = self.git('rev-parse', 'HEAD')
+        self.write('apps/web/dist/report.mjs', '/* verification/data/验收.1/report.json */')
+        self.write('docs/verification/data/验收.1/report.json', '{}')
+        working = self.report()['current']
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'evidence')
+        head = self.git('rev-parse', 'HEAD')
+        formal = selection_for(self.base, head, self.root)
+        self.assertEqual(working['scope'], 'docs')
+        self.assertEqual(working, formal)
+        self.assertEqual(self.report('HEAD')['current'], formal)
+
+        self.write('tests/fixtures/consumer.cjs', "require('../../docs/verification/data/验收.1/report.json')")
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'fixture consumer')
+        self.base = self.git('rev-parse', 'HEAD')
+        self.write('docs/verification/data/验收.1/report.json', '{"updated":true}')
+        self.assertEqual(self.report()['current']['scope'], 'full')
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'consumed input')
+        self.assertEqual(self.report('HEAD')['current']['scope'], 'full')
+
+    def test_executable_evidence_and_removal_use_both_git_modes(self):
+        path = 'docs/verification/data/fixture/report.txt'
+        self.write(path, 'ordinary evidence')
+        (self.root / path).chmod(0o755)
+        self.assertEqual(self.report()['current']['scope'], 'full')
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'executable evidence')
+        head = self.git('rev-parse', 'HEAD')
+        self.assertEqual(selection_for(self.base, head, self.root)['scope'], 'full')
+        self.base = head
+        (self.root / path).unlink()
+        self.assertEqual(self.report()['current']['scope'], 'full')
+
+    def test_mapped_test_link_and_unrelated_skill_match_formal_scope(self):
+        spec = self.root / 'tests/e2e/country.spec.ts'
+        spec.unlink()
+        spec.symlink_to('staffing.spec.ts')
+        for scope in ('full', 'docs'):
+            if scope == 'docs':
+                self.write('.agents/skills/chnhcm-p-example/SKILL.md', 'Example')
+            local = self.report()['current']
+            self.git('add', '-A')
+            self.git('commit', '-qm', scope)
+            head = self.git('rev-parse', 'HEAD')
+            formal = selection_for(self.base, head, self.root)
+            self.assertEqual(formal['scope'], scope)
+            self.assertEqual(local, formal)
+            self.assertEqual(self.report('HEAD')['current'], formal)
+            self.base = head
+
     def test_skill_scope_matches_candidate_tree_when_git_ignores_worktree_modes(self):
         name = '.agents/skills/chnhcm-p-example/SKILL.md'
         self.git('config', 'core.fileMode', 'false')
@@ -215,12 +272,56 @@ class PreviewTests(unittest.TestCase):
         self.git('commit', '-qm', 'candidate')
         self.assertEqual(dirty['tree'], self.git('rev-parse', 'HEAD^{tree}'))
 
+    def test_split_index_preview_preserves_repository_indexes(self):
+        self.git('config', 'core.splitIndex', 'true')
+        self.git('config', 'splitIndex.maxPercentChange', '0')
+        self.git('update-index', '--split-index')
+        git_dir = self.root / '.git'
+        before = {p.name: p.read_bytes() for p in git_dir.glob('*index*') if p.is_file()}
+        hook = git_dir / 'hooks/post-index-change'
+        hook.write_text('#!/bin/sh\ntouch .git/index-notification\n')
+        hook.chmod(0o755)
+        self.write('docs/new.md', 'working input')
+        self.assertEqual(self.report()['current']['scope'], 'docs')
+        tree = candidate(self.base, self.root)['tree']
+        self.assertEqual(before, {p.name: p.read_bytes() for p in git_dir.glob('*index*') if p.is_file()})
+        self.assertFalse((git_dir / 'index-notification').exists())
+        self.git('add', '-A')
+        self.assertTrue((git_dir / 'index-notification').is_file())
+        self.assertEqual(tree, self.git('write-tree'))
+
+    def test_preview_with_no_existing_index_leaves_it_absent(self):
+        index = self.root / '.git/index'
+        index.unlink()
+        self.write('docs/new.md', 'included')
+        tree = candidate(self.base, self.root)['tree']
+        self.assertEqual(self.report()['current']['scope'], 'docs')
+        self.assertFalse(index.exists())
+        self.git('add', '-A')
+        self.assertEqual(tree, self.git('write-tree'))
+
+    def test_generation_uses_git_modes_and_directory_replacements(self):
+        self.write('previous-dir/child', 'old')
+        self.write('previous-file', 'old')
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'original shape')
+        (self.root / 'previous-dir/child').unlink()
+        (self.root / 'previous-dir').rmdir()
+        (self.root / 'previous-file').unlink()
+        self.write('previous-file/child', 'new')
+        self.write('previous-dir', 'new')
+        self.git('config', 'core.fileMode', 'false')
+        self.git('add', '--chmod=+x', 'previous-dir')
+        self.write('Makefile', 'generate:\n\ttest -x previous-dir && test -f previous-file/child\n')
+        check_generated(self.root)
+        self.assertFalse((self.root / 'previous-dir').stat().st_mode & 0o100)
+
     def test_no_candidate_and_changed_during_execution(self):
         folder = execute_ready(self.base, self.root)
         result = json.loads((folder / 'result.json').read_text())
         self.assertEqual((result['status'], result['scope'], result['steps']), ('no_candidate', 'none', []))
         self.write('docs/guides/notes.md', 'first')
-        with patch('ci_ready.check_ready', side_effect=lambda *_: self.write('docs/guides/notes.md', 'second')):
+        with patch('ci_ready.check_ready', side_effect=lambda *args, **kwargs: self.write('docs/guides/notes.md', 'second')):
             with self.assertRaisesRegex(ValueError, '候选已变化'):
                 execute_ready(self.base, self.root)
         reports = [json.loads(p.read_text()) for p in folder.parent.glob('*/result.json')]
