@@ -28662,7 +28662,36 @@
         "limitations": ["正式 PR 计划使用本地 Git 合并夹具。私有原件按已登记地址离线核对。"],
         "purpose": "retest",
         "conclusion": "文档和受测输入的误判已复验，预检与正式选测读取同一候选，运行入口和历史章节可定位。",
+        "follow_up": "docs/verification/137-pr54-integration-shard-timings.md",
         "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/137-pr54-integration-shard-timings.md",
+        "related_documents": ["CHNHCM-137"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "3649dbc3ccb26f051876b72c4a00ad8a962c09da",
+        "working_tree": "dirty",
+        "change_description": "用公开托管作业的逐根耗时校准 DB/API 分片权重。",
+        "environment": "公共仓 PR #54 的两次托管运行、两次相同测试清单的托管对照及 wt-dev-f 本地。",
+        "scope": "两个 Go 测试包的超时、完整清单与五个后续分片。",
+        "results": [
+          {
+            "check": "原第 1 分片两次触及同一 Go 包 20 分钟上限，分别打断两个不同的测试根。",
+            "result": "failed",
+            "evidence": "docs/verification/137-pr54-integration-shard-timings.md"
+          },
+          {
+            "check": "校准 51 项权重后，从 Go 编译清单核对全部 486 个根的分配，并按实际逐根耗时回放包预算。",
+            "result": "passed",
+            "evidence": "docs/verification/137-pr54-integration-shard-timings.md"
+          }
+        ],
+        "limitations": ["回放是按已记录测试根时间作的预算估算。新提交的正式用时与门禁结果见 PR。"],
+        "purpose": "retest",
+        "conclusion": "两次超时已定位到累计包耗时。校准后完整清单无遗漏、重复或空片。",
+        "evidence_access": "public_ci"
       }
     ]
   },
