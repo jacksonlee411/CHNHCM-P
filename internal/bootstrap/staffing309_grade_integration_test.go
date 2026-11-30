@@ -6,13 +6,48 @@ import (
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	staffapp "chnhcm.local/chnhcm/internal/contexts/staffing/application"
 	staffdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
+	staff "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"encoding/json"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestStaffing309OriginalReceiptFieldProjection(t *testing.T) {
+	f := fresh(t)
+	b := f.login("admin", f.password)
+	for _, field := range []string{"nameEn", "name"} {
+		t.Run(field, func(t *testing.T) {
+			id := foundation.NewID()
+			const detail = "名称应为 1 至 200 个字符"
+			original, err := json.Marshal(staff.Result{Kind: staff.Grade, SubmissionID: id, Action: "CORRECT", Outcome: "rejected",
+				FailureStatus: 400, Failure: &foundation.Fault{Code: "M03_INVALID_INPUT", Field: field, Message: detail}})
+			must(t, err)
+			f.exec(`INSERT INTO staffing.grade_terminal(instance_id,subject_id,submission_id,digest,result)
+				VALUES($1,$2,$3,decode(repeat('00',32),'hex'),$4::jsonb)`, f.instance, b.subject, id, string(original))
+			for range 2 {
+				got := b.call("POST", "/api/v1/grades/submissions/"+id+"/resolve", nil, "", 200)
+				if got["submissionId"] != id || got["outcome"] != "rejected" || got["action"] != "CORRECT" || got["failureStatus"] != float64(400) || got["replayed"] != true {
+					t.Fatalf("original outcome changed: %v", got)
+				}
+				failure := got["failure"].(map[string]any)
+				if failure["code"] != "M03_INVALID_INPUT" {
+					t.Fatalf("original error code changed: %v", failure)
+				}
+				value, present := failure["field"]
+				if field == "nameEn" && (present || failure["message"] != "原提交未生效") || field == "name" && (value != field || failure["message"] != detail) {
+					t.Fatalf("unexpected public failure: %v", failure)
+				}
+			}
+			if f.scalar(`SELECT count(*) FROM staffing.grade_terminal WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3 AND result=$4::jsonb`, f.instance, b.subject, id, string(original)) != 1 {
+				t.Fatal("resolving changed the archived terminal")
+			}
+		})
+	}
+}
 
 func TestStaffing309DefaultFloorAndInstanceIsolation(t *testing.T) {
 	f := freshWithEnterpriseStart(t, "1984-01-01")

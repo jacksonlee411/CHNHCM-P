@@ -341,11 +341,11 @@ func TestBUCurrentAuthorizationAndSession(t *testing.T) {
 	originalTerminal := f.buSource(saved["sourceVersion"].(string)).Operation.Terminal
 	// A controlled fixture narrows fields while holding the same exclusive guard used by the upgrader.
 	mutateLifeGrants(f, a.subject, `UPDATE access.subject_grant
-		SET read_fields=ARRAY['name'], write_fields=array_remove(write_fields,'nameEn')
+		SET read_fields=ARRAY['name']
 		WHERE instance_id=$1 AND principal_id=$2 AND action LIKE 'bu.%'`, f.instance, a.subject)
 	d := a.call("GET", "/api/v1/business-units/"+id, nil, "", 200)
 	raw, _ := json.Marshal(d)
-	if bytes.Contains(raw, []byte("SECRET_CODE")) || bytes.Contains(raw, []byte("Future unit")) {
+	if bytes.Contains(raw, []byte("SECRET_CODE")) || bytes.Contains(raw, []byte(`"nameEn"`)) {
 		t.Fatal("masked fields leaked in detail")
 	}
 	record := d["selectedRecord"].(map[string]any)

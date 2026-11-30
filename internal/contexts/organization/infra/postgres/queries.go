@@ -268,7 +268,7 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 	out.Result = "M02_NO_FACT"
 	out.Status = "not_effective"
 	for _, r := range rows {
-		record := application.PublicRecord(domain.Record{ID: r.RecordID, Revision: r.RevisionID, Date: r.EffectiveDate, End: r.EndDate, State: r.State, Type: r.OperationType, Reason: r.OperationReason, TypeLabel: r.TypeLabel, ReasonLabel: r.ReasonLabel, Data: domain.BUData{Name: r.Name, NameEn: r.NameEn}}, fields)
+		record := application.PublicRecord(domain.Record{ID: r.RecordID, Revision: r.RevisionID, Date: r.EffectiveDate, End: r.EndDate, State: r.State, Type: r.OperationType, Reason: r.OperationReason, TypeLabel: r.TypeLabel, ReasonLabel: r.ReasonLabel, Data: domain.BUData{Name: r.Name}}, fields)
 		out.Timeline = append(out.Timeline, record)
 		if r.EffectiveDate <= in.BusinessAt && (r.EndDate == "" || in.BusinessAt < r.EndDate) {
 			copy := record
@@ -320,7 +320,7 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 		}
 		base := make([]domain.Record, 0, len(rows))
 		for _, r := range rows {
-			base = append(base, domain.Record{ID: r.RecordID, Date: r.EffectiveDate, State: r.State, Data: domain.BUData{Name: r.Name, NameEn: r.NameEn}})
+			base = append(base, domain.Record{ID: r.RecordID, Date: r.EffectiveDate, State: r.State, Data: domain.BUData{Name: r.Name}})
 		}
 		for _, a := range []string{"DEACTIVATE", "REACTIVATE"} {
 			permission := map[string]string{"DEACTIVATE": "bu.deactivate", "REACTIVATE": "bu.reactivate"}[a]
@@ -376,7 +376,7 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 		if out.Capabilities.Add && slices.Contains(fields, "effectiveDate") && out.SelectedRecord != nil {
 			base := make([]domain.Record, 0, len(rows))
 			for _, r := range rows {
-				base = append(base, domain.Record{ID: r.RecordID, Date: r.EffectiveDate, State: r.State, Data: domain.BUData{Name: r.Name, NameEn: r.NameEn}})
+				base = append(base, domain.Record{ID: r.RecordID, Date: r.EffectiveDate, State: r.State, Data: domain.BUData{Name: r.Name}})
 			}
 			window, e := domain.PrepareAddition(base, out.SelectedRecord.ID, ent.ValidFrom, out.CurrentDate)
 			if e != nil {

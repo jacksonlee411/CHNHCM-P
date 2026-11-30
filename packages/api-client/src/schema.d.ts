@@ -9222,6 +9222,8 @@ export interface components {
             token?: string;
         };
         AccessManagedGrant: {
+            readFields?: string[];
+            writeFields?: string[];
             distinguish?: boolean;
             canRevoke?: boolean;
             adoption?: components["schemas"]["AccessGrantAdoption"];

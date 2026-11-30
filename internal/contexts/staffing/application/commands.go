@@ -346,6 +346,9 @@ func (svc Service) Execute(ctx context.Context, c foundation.Credentials, cmd s.
 }
 func redactResult(ctx context.Context, u Unit, k d.Kind, out *s.Result) error {
 	out.Kind = s.Kind(k)
+	if failure := out.Failure; failure != nil && failure.Field == "nameEn" {
+		out.Failure = foundation.Fail(out.FailureStatus, failure.Code, "原提交未生效")
+	}
 	if out.ObjectID == "" {
 		return nil
 	}

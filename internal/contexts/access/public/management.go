@@ -71,6 +71,8 @@ type GrantAdoption struct {
 	Fields string `json:"fields"`
 }
 type ManagedGrant struct {
+	Read        []string       `json:"readFields,omitempty"`
+	Write       []string       `json:"writeFields,omitempty"`
 	Distinguish bool           `json:"distinguish,omitempty"`
 	CanRevoke   bool           `json:"canRevoke,omitempty"`
 	Adoption    *GrantAdoption `json:"adoption,omitempty"`

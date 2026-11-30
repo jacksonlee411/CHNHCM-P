@@ -19121,6 +19121,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        readFields: {type: array, items: {type: string}}
+        writeFields: {type: array, items: {type: string}}
         distinguish: {type: boolean}
         canRevoke: {type: boolean}
         adoption: {$ref: '#/components/schemas/AccessGrantAdoption'}

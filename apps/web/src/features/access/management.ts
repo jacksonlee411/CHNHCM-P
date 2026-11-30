@@ -41,6 +41,7 @@ export const captions: Record<string, string> = {
   instance: '实例直管',
   code: '编码',
   name: '名称',
+  nameEn: '英文名称',
   shortName: '简称',
   managementBuId: '管理业务单元',
   parentDepartmentId: '上级部门',

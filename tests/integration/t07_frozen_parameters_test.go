@@ -106,7 +106,6 @@ func TestT07ExactReadonlyScopeAndJointFieldPermissions(t *testing.T) {
 	it := correctBody(d, r, nil)
 	it["changes"] = map[string]any{"name": "丙"}
 	b.call("POST", path+"/records/"+r["recordId"].(string)+"/correct", it, foundation.NewID(), 200)
-	mutateLifeGrants(f, b.subject, `UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'nameEn') WHERE principal_id=$1 AND action LIKE 'bu.%'`, b.subject)
 	d = detail(b, id)
 	r = recordOn(t, d, "2026-03-01")
 	before := businessSnapshot(t, f)
@@ -124,7 +123,7 @@ func TestT07ExactReadonlyScopeAndJointFieldPermissions(t *testing.T) {
 	it["changes"] = map[string]any{"name": "丁"}
 	b.call("POST", path+"/records/"+r["recordId"].(string)+"/correct", it, foundation.NewID(), 200)
 	got := recordOn(t, detail(b, id), "2026-03-01")
-	if got["name"] != "丁" || got["nameEn"] != nil {
-		t.Fatal("omitted English changed", got)
+	if _, retired := got["nameEn"]; retired || got["name"] != "丁" {
+		t.Fatal("incorrect public correction", got)
 	}
 }

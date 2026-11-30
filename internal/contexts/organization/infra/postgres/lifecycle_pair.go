@@ -18,7 +18,7 @@ func (u *unit) pairContexts(ctx context.Context, out *org.Detail, first string, 
 	}
 	base := make([]domain.Record, 0, len(rows))
 	for _, r := range rows {
-		base = append(base, domain.Record{ID: r.RecordID, Revision: r.RevisionID, Date: r.EffectiveDate, End: r.EndDate, Type: r.OperationType, Reason: r.OperationReason, TypeLabel: r.TypeLabel, ReasonLabel: r.ReasonLabel, State: r.State, Data: domain.BUData{Name: r.Name, NameEn: r.NameEn}})
+		base = append(base, domain.Record{ID: r.RecordID, Revision: r.RevisionID, Date: r.EffectiveDate, End: r.EndDate, Type: r.OperationType, Reason: r.OperationReason, TypeLabel: r.TypeLabel, ReasonLabel: r.ReasonLabel, State: r.State, Data: domain.BUData{Name: r.Name}})
 	}
 	fields := out.Capabilities.ReadFields
 	// Pair permissions are independent of single-append availability.

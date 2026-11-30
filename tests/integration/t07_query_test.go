@@ -52,10 +52,12 @@ func TestT07LiteralSearchStablePaginationAndFields(t *testing.T) {
 			t.Fatal("name ties lost code order or repeated a row", sort, codes)
 		}
 	}
-	mutateLifeGrants(f, reader.subject, `UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'nameEn') WHERE principal_id=$1`, reader.subject)
-	q := reader.call("GET", "/api/v1/business-units?q=OnlyEnglishSecret&sort=name", nil, "", 200)
-	if q["count"] != float64(0) {
-		t.Fatal("hidden English searched", q)
+	originalName := createBody("T07_ORIGINAL", "2026-01-01")
+	originalName["name"] = "Société R&D"
+	b.call("POST", "/api/v1/business-units", originalName, foundation.NewID(), 201)
+	q := reader.call("GET", "/api/v1/business-units?q="+url.QueryEscape("Société R&D")+"&sort=name", nil, "", 200)
+	if q["count"] != float64(1) {
+		t.Fatal("original name could not be found", q)
 	}
 	q = reader.call("GET", "/api/v1/business-units?q="+url.QueryEscape("相同名称")+"&sort=name", nil, "", 200)
 	if q["count"] != float64(23) {
@@ -89,7 +91,7 @@ func TestT07FutureFirstAndFourExactHistoricalAnswers(t *testing.T) {
 			t.Fatal("future history became current fact", got)
 		}
 		rr := recordOn(t, got, "2026-06-01")
-		if rr["name"] != v.name || rr["nameEn"] != nil {
+		if _, retired := rr["nameEn"]; retired || rr["name"] != v.name {
 			t.Fatal("future display did not use exact source", rr)
 		}
 	}
@@ -116,7 +118,7 @@ func TestT07FutureFirstAndFourExactHistoricalAnswers(t *testing.T) {
 	for i, v := range history {
 		got := b.getOnDay("2026-04-01", path+"?sourceVersion="+v["headSourceVersion"].(string))
 		fact := got["viewFact"].(map[string]any)
-		if fact["name"] != []string{"甲", "乙", "丙", "甲"}[i] || fact["nameEn"] != nil || !reflect.DeepEqual(got["timeline"], v["timeline"]) {
+		if _, retired := fact["nameEn"]; retired || fact["name"] != []string{"甲", "乙", "丙", "甲"}[i] || !reflect.DeepEqual(got["timeline"], v["timeline"]) {
 			t.Fatal("four source answers", i, got)
 		}
 	}

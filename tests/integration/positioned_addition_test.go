@@ -150,16 +150,22 @@ func TestPositionedAdditionPartialReadDefaultsAndFinalAuthorization(t *testing.T
 	id := a.call("POST", "/api/v1/business-units", body, foundation.NewID(), 201)["buId"].(string)
 	path := "/api/v1/business-units/" + id
 	mutateLifeGrants(f, r.subject, `INSERT INTO access.subject_grant VALUES($1,$2,$3,'bu',$4,'bu.record.add',ARRAY[]::text[],ARRAY['name','effectiveDate','operationType','operationReason'])`, f.instance, foundation.NewID(), r.subject, id)
-	mutateLifeGrants(f, r.subject, `UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'nameEn') WHERE principal_id=$1 AND action IN ('bu.read','bu.history.read')`, r.subject)
+	mutateLifeGrants(f, r.subject, `UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'name') WHERE principal_id=$1 AND action IN ('bu.read','bu.history.read')`, r.subject)
 	d := detail(r, id)
 	c := d["additionContext"].(map[string]any)
-	if c["defaults"].(map[string]any)["nameEn"] != nil {
-		t.Fatal("unread English leaked", c)
+	if _, defaults := c["defaults"]; defaults || c["available"] != false {
+		t.Fatal("addition offered an unreadable name", c)
+	}
+	mutateLifeGrants(f, r.subject, `UPDATE access.subject_grant SET read_fields=array_append(read_fields,'name') WHERE principal_id=$1 AND action IN ('bu.read','bu.history.read')`, r.subject)
+	d = detail(r, id)
+	defaults := d["additionContext"].(map[string]any)["defaults"].(map[string]any)
+	if _, retired := defaults["nameEn"]; retired || defaults["name"] != body["name"] {
+		t.Fatal("unexpected visible defaults", defaults)
 	}
 	in := addBody(d, "2026-02-01", map[string]any{"name": "中文变更"})
 	aBefore := detail(a, id)
 	b := r.call("POST", path+"/records", in, foundation.NewID(), 201)
-	if b["targetRecordId"] == nil || recordOn(t, detail(a, id), "2026-02-01")["nameEn"] != nil {
+	if _, retired := recordOn(t, detail(a, id), "2026-02-01")["nameEn"]; retired || b["targetRecordId"] == nil {
 		t.Fatal("creation exposed a retired field")
 	}
 	mutateLifeGrants(f, r.subject, `UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'effectiveDate') WHERE principal_id=$1 AND action IN ('bu.read','bu.history.read')`, r.subject)
