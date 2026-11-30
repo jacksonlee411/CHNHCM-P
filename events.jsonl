@@ -4,3 +4,4 @@
 {"number":"00064","branch":"wt-dev-a","name":"access_management","purpose":"CHNHCM-027 T04 账号管理归属、委派上限与受控恢复","depends_on":["00058"],"status":"merged","main":"e0814f764c75358245bab00b79f464b90394a8b0","blob":"d037b33d034e77e6516069b1113fa93666096e88"}
 {"number":"00065","branch":"wt-dev-f","name":"person_address_type_revision_links","purpose":"CHNHCM-316 保存地址类型实际前一修订，保留旧目录原件及逐行采用","depends_on":["00062"],"status":"reserved","main":"e0814f764c75358245bab00b79f464b90394a8b0"}
 {"number":"00066","branch":"wt-dev-a","name":"access_operation_audit","purpose":"CHNHCM-128 BU 导出最小摘要及主动退出的会话关联","depends_on":["00064"],"status":"reserved","main":"e0814f764c75358245bab00b79f464b90394a8b0"}
+{"number":"00067","branch":"wt-dev-c","name":"assignment_pay_history_comparison","purpose":"CHNHCM-219 核定当次工资比较修订及操作者快照","depends_on":["00066"],"status":"reserved","main":"35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43"}
