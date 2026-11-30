@@ -124,7 +124,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（86）](#evidence-acceptance) · [问题复验（62）](#evidence-retest) · [方案评审（109）](#evidence-review) · [实施评审与问题排查（5）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（87）](#evidence-acceptance) · [问题复验（62）](#evidence-retest) · [方案评审（109）](#evidence-review) · [实施评审与问题排查（5）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -132,6 +132,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 012、028、118、120、201、207、308、310、312、505 | [CHNHCM-012 仅国家/地区保留英文名称](../../verification/012-country-only-english-name.md) | 2026-11-30 定稿 | 国家/地区保留英文名与英文检索，其他 12 类对象撤下独立英文名，原来源可按现权查回。 | 本仓报告 |
 | 317、316、505 | [CHNHCM-317 个人资料地址类型验证](../../verification/317-person-address-types.md) | 2026-11-28 定稿 | 个人资料地址类型维护、员工选用和历史回显通过。20 并发下整页保留及改选的 P95 分别为 1241.89 和 995.46 毫秒，均在临时 1500 毫秒内。 [后续记录](../../verification/317-main-address-types.md) | 本仓报告 |
 | 317、316、505 | [CHNHCM-317 地址类型单个启用区间实施与验证](../../verification/317-address-type-periods.md) | 2026-11-28 定稿 | 按日启停、误停更正、旧回执和原住址通过。整合薪酬主线后六种实库路径通过，45317 八组原事实相同。20 会话四条链路 P95 最高 1009.80 ms。 | 本仓报告 |
 | 028、013 | [CHNHCM-028 内置 admin 安全管理权限验证](../../verification/028-builtin-security-admin.md) | 2026-11-28 定稿 | 内置 admin 的六项管理权限和四笔回执通过，4627 同卷重启对账通过。 | 本仓报告，部分原件需权限 |
