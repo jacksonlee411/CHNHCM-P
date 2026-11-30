@@ -666,6 +666,7 @@ async function registerJourney(page: Page, sample: Awaited<ReturnType<typeof see
   await row.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL((url) => url.pathname.endsWith('/' + created.body.action));
+  await expect(page.getByRole('region', {name:'办理明细'}).locator('.object-detail-identity h1')).toContainText('数据更改');
   await expect(page.getByRole('heading', { name: '数据更改原件', exact: true })).toBeVisible();
   await expect(page.getByText(sample.department, { exact: true })).toBeVisible();
   await chooseRecordAction(page, '更正记录');
@@ -1487,10 +1488,18 @@ async function recruitingJourney(page:Page,sample:Awaited<ReturnType<typeof seed
   await expect(button('保存')).toBeEnabled();await button('保存').focus();await page.keyboard.press('Enter');
   await expect(page.getByRole('heading',{name:number,exact:true})).toBeVisible();
   await expect(page.getByText(new RegExp(position.name+' · 预留 1 编'))).toBeVisible();
-  await button('登记接受').click();await day('业务日期','2027-04-03');await text('办理依据').fill('候选人本人已签收接受');
+  const controls=page.locator('.record-control-actions');
+  const body=page.getByRole('region',{name:'录用详情'});
+  await expect(body.locator('.object-detail-identity h1')).toHaveText(number);
+  await expect(body.getByRole('button',{name:'登记接受',exact:true})).toHaveCount(0);
+  const accept=controls.getByRole('button',{name:'登记接受',exact:true});
+  await accept.focus();await page.keyboard.press('Enter');
+  await controls.getByRole('button',{name:'取消',exact:true}).click();await expect(accept).toBeFocused();
+  await accept.click();await day('业务日期','2027-04-03');await text('办理依据').fill('候选人本人已签收接受');
   await button('保存').click();await expect(page.getByText('已接受',{exact:true})).toBeVisible();
   await button('2027-04-01 · 发出录用').click();await expect(page.getByText('已发出',{exact:true})).toBeVisible();
-  await button('返回当前录用').click();await expect(page.getByText('已接受',{exact:true})).toBeVisible();
+  await expect(controls.getByRole('button')).toHaveCount(0);
+  await page.getByRole('status').getByRole('button',{name:'返回当前录用'}).click();await expect(page.getByText('已接受',{exact:true})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   return {number,position};
 }
@@ -1841,7 +1850,7 @@ async function offerHireJourney(page:Page,sample:Awaited<ReturnType<typeof seed>
     await page.getByLabel(/办理依据/).fill('本人接受新的到岗日');await button('保存').click();
     await expect(page.getByText('已接受',{exact:true})).toBeVisible();
     expect(await usage(arrival)).toEqual([1,0]);
-    await button('按录用办理入职').focus();await page.keyboard.press('Enter');
+    await page.locator('.record-control-actions').getByRole('button',{name:'按录用办理入职',exact:true}).focus();await page.keyboard.press('Enter');
     await expect(page.getByText('已入职',{exact:true})).toBeVisible();
     await page.getByRole('link',{name:'查看入职任职'}).click();
     await expect(page.getByText(position.name+' · 占编',{exact:true})).toBeVisible();

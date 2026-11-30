@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Alert, Button, Stack } from '@mui/material';
 import { Link } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
@@ -15,11 +16,13 @@ export function OfferHireHandoff({
   item,
   session,
   historical,
+  actionSlot,
   refresh,
 }: {
   item: Models['RecruitingOffer'];
   session: Models['Principal'];
   historical: boolean;
+  actionSlot: HTMLElement | null;
   refresh: () => void;
 }) {
   const header = { 'X-CSRF-Token': session.csrf };
@@ -90,7 +93,7 @@ export function OfferHireHandoff({
           <Link to={people + '/' + item.person}>查看人员档案</Link>
         </Alert>
       )}
-      {!historical && state?.canHire && state.binding && (
+      {!historical && state?.canHire && state.binding && actionSlot && createPortal(
         <Button
           variant="contained"
           disabled={send.busy}
@@ -102,7 +105,7 @@ export function OfferHireHandoff({
           }}
         >
           按录用办理入职
-        </Button>
+        </Button>, actionSlot
       )}
       {state?.assignment && (
         <Button

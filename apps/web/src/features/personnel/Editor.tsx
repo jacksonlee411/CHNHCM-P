@@ -10,7 +10,7 @@ import {
   ObjectDetailSection,
   ObjectDetailField,
   ObjectFormError,
-  RecordControl,
+  RecordPage,
   UnsavedChangesDialog,
   focusObjectField,
 } from '@chnhcm/ui';
@@ -433,11 +433,10 @@ export function Editor({
     </ObjectTextField>
   );
   return (
-    <Box className="standard-page object-page">
-      <RecordControl
-        identity={basis?.number || '员工'}
-        navigation={null}
-        actions={
+    <RecordPage
+      bodyLabel={actionLabel[mode]}
+      identity={basis?.number || '员工'}
+      actions={
           <>
             <Button variant="contained" disabled={disabled || conflict} onClick={save}>
               保存
@@ -455,8 +454,7 @@ export function Editor({
             </Button>
           </>
         }
-      />
-      <Box className="page-scroll" data-page-scroll role="region" tabIndex={0} aria-label={actionLabel[mode]}>
+    >
         <ObjectDetailSheet
           identity={
             <ObjectDetailIdentity icon={<PersonIcon />} title={actionLabel[mode]} summary={basis?.name} />
@@ -602,8 +600,7 @@ export function Editor({
             )}
           </ObjectForm>
         </ObjectDetailSheet>
-      </Box>
       <UnsavedChangesDialog {...exit.dialog} />
-    </Box>
+    </RecordPage>
   );
 }

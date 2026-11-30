@@ -39,7 +39,7 @@ import {
   ObjectForm,
   ObjectTabPanel,
   RecordBackButton,
-  RecordControl,
+  RecordPage,
   UnsavedChangesDialog,
   recordedTime,
 } from '@chnhcm/ui';
@@ -911,9 +911,9 @@ function ManagementDetail({
     </>
   );
   return (
-    <Box className="standard-page object-page">
-      <RecordControl
-        identity={
+    <RecordPage
+      bodyLabel={areaNames[area] + '详情'}
+      identity={
           <>
             <RecordBackButton
               component={Link}
@@ -939,7 +939,7 @@ function ManagementDetail({
             )}
           </>
         }
-        actions={
+      actions={
           draft && v && !lost ? (
             <Stack direction="row" spacing={1}>
               <Button
@@ -979,7 +979,7 @@ function ManagementDetail({
             actions
           )
         }
-        navigation={
+      navigation={
           !creating &&
           !!v &&
           !fromAccount &&
@@ -994,14 +994,7 @@ function ManagementDetail({
             />
           )
         }
-      />
-      <div
-        className="page-scroll"
-        data-page-scroll
-        tabIndex={0}
-        role="region"
-        aria-label={areaNames[area] + '详情'}
-      >
+    >
         {!v && !data.error && <p role="status">正在读取资料…</p>}
         {data.error && (
           <Alert
@@ -1391,9 +1384,8 @@ function ManagementDetail({
             )}
           </ObjectDetailSheet>
         )}
-      </div>
       <UnsavedChangesDialog {...leave.dialog} />
-    </Box>
+    </RecordPage>
   );
 }
 export function SecurityManagement({

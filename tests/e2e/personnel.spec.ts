@@ -643,6 +643,12 @@ test('T01 变更日志跨页、筛选、查看敏感差异与撤权', async ({ p
     await originalTab.waitForURL(firstURL.href, { waitUntil: 'load' });
     await expect(originalTab.getByRole('heading', { name: prefix, exact: true })).toBeVisible();
     await expect(originalTab.getByRole('button', { name: '返回当前资料', exact: true })).toBeVisible();
+    const directSource = new URL(firstURL.pathname, firstURL.origin);
+    directSource.searchParams.set('source', first);
+    await originalTab.goto(directSource.href);
+    await originalTab.getByRole('button', { name: '返回当前资料', exact: true }).click();
+    await expect(originalTab).toHaveURL(url => url.pathname === firstURL.pathname && !url.searchParams.has('source'));
+    await expect(originalTab.getByRole('heading', { name: prefix + 22, exact: true })).toBeVisible();
     await expect(page).toHaveURL(logURL);
   } finally {
     await originalTab.close();

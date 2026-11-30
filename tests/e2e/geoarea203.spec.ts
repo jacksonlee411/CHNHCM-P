@@ -128,6 +128,16 @@ test('区划203 追加与停用恢复复用时间线并保留初始日期', asyn
     expect(restored.timeline.map((r: {
         effectiveDate: string;
     }) => r.effectiveDate)).toEqual(['1900-01-01', '1901-01-01', '1902-01-01', '1903-01-01']);
+    await select(page, '1901-01-01');
+    await openMoreActions(page);
+    await page.getByRole('menuitem', { name: '更正记录', exact: true }).click();
+    await page.getByRole('textbox', { name: '显示名称', exact: true }).fill('朝阳更正显示');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(page.locator('.object-form')).toHaveCount(0);
+    await select(page, '1902-01-01');
+    await expect(geoField(page, '显示名称')).toHaveText('朝阳更正显示');
+    await select(page, '1903-01-01');
+    await expect(geoField(page, '显示名称')).toHaveText('朝阳本地显示');
 });
 test('区划203 查询者可读当前和历史、无来源资料或维护按钮', async ({ page }) => {
     await open(page, 'reader');

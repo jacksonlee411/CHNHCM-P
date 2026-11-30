@@ -7,7 +7,7 @@ export { ListControl, SearchControl, ListPager, DataGridPage } from './component
 export { ObjectDetailSheet, ObjectDetailIdentity, ObjectDetailSection, ObjectDetailField } from './components/ObjectDetail';
 export { ObjectForm, ObjectTextField, ObjectFormSection, ObjectFormError, focusObjectField } from './components/ObjectForm';
 export { ObjectTabPanel, useObjectTabs } from './components/ObjectTabs';
-export { RecordControl } from './components/RecordControl';
+export { RecordControl, RecordPage } from './components/RecordControl';
 export { RecordBackButton, RecordPager } from './components/RecordNavigation';
 export { EffectiveDates } from './components/EffectiveDates';
 export { StatusChip } from './components/StatusChip';
