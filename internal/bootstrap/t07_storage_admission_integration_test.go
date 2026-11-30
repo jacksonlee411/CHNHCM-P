@@ -20,7 +20,14 @@ func restoreGrantPredecessor(f *fixture) {
 	}
 	// Restore the original 00057 tables in this test-owned database, removing
 	// later foreign keys before the prior grants are loaded.
-	f.exec(`ALTER TABLE access.security_event DROP CONSTRAINT security_event_kind,
+	f.exec(`DROP VIEW IF EXISTS access.fixture_person_grant,access.fixture_employment_grant,access.fixture_base_pay_grant;
+ DROP VIEW access.query_permission;
+ DROP TRIGGER check_query_binding ON access.grant_revision;
+ DROP FUNCTION access.check_query_binding(),access.import_query_grant(uuid,uuid,uuid,text,text,text[],uuid[],uuid,uuid,uuid,uuid,boolean,uuid,uuid,timestamptz);
+ DROP TABLE access.query_target;
+ ALTER TABLE access.person_grant DROP CONSTRAINT directory_grants_moved;
+ ALTER TABLE access.employment_grant DROP CONSTRAINT employment_query_grants_moved;
+ ALTER TABLE access.security_event DROP CONSTRAINT security_event_kind,
  DROP COLUMN session_ref, DROP COLUMN export_object_type, DROP COLUMN export_fields, DROP COLUMN export_rows,
  ADD CONSTRAINT security_event_event_kind_check CHECK(event_kind IN ('authentication','security_change'));
  DROP TABLE IF EXISTS access.management_mandate,access.management_publication,access.management_receipt,access.management_root;
@@ -35,13 +42,14 @@ func restoreGrantPredecessor(f *fixture) {
  ALTER TABLE access.person_grant DROP CONSTRAINT person_address_type_grant_scope;
  DROP VIEW IF EXISTS access.subject_grant;
  CREATE TABLE access.subject_grant (LIKE fixture.prefix_grant INCLUDING ALL);
- INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM access.bound_permission WHERE action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%';
+ INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM access.bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%';
  DROP VIEW access.bound_permission;
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.valid_object_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 66`)
+ DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 69`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
@@ -80,7 +88,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				var preserved bool
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-					AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*) FROM public.prior_ledger) + $1`, tc.missing).Scan(&preserved))
+					AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*) FROM public.prior_ledger) + $1`, tc.missing+1).Scan(&preserved))
 				if !preserved {
 					t.Fatal("upgrade changed a previous ledger row or recorded a migration more than once")
 				}
@@ -121,7 +129,7 @@ func TestOperationAuditUpgradeFillsAddressRevisionGap(t *testing.T) {
 		var preserved bool
 		must(t, pool.QueryRow(ctx, `SELECT
 			NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-			AND (SELECT count(*) FROM public.goose_db_version)=(SELECT count(*)+1 FROM public.prior_ledger)
+			AND (SELECT count(*) FROM public.goose_db_version)=(SELECT count(*)+2 FROM public.prior_ledger)
 			AND (SELECT count(*)=1 FROM public.prior_exports)
 			AND NOT EXISTS (TABLE public.prior_exports EXCEPT ALL
 				SELECT to_jsonb(e),e.xmin::text FROM access.security_event e WHERE event_kind='export')
@@ -173,7 +181,7 @@ func TestCompensationUpgradeFromSalary61(t *testing.T) {
 		var ok bool
 		must(t, pool.QueryRow(ctx, `SELECT
 		 NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-		 AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*)+5 FROM public.prior_ledger)
+		 AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*)+6 FROM public.prior_ledger)
 		 AND (SELECT to_jsonb(r)=a.original AND r.xmin::text=a.tx FROM compensation.award_revision r CROSS JOIN public.prior_award a)
 		 AND NOT EXISTS(TABLE public.prior_receipt EXCEPT ALL TABLE compensation.award_receipt)
 		 AND (SELECT count(*)=1 FROM compensation.award_receipt)

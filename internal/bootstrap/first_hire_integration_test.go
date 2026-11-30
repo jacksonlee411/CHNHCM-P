@@ -276,7 +276,7 @@ func TestFirstHireAndPurposeProtection(t *testing.T) {
 	if daily("2027-04-01", 0)["actions"].([]any)[0].(M)["canHistory"] != false {
 		t.Fatal("history still offered after revocation")
 	}
-	h.policy("DELETE FROM access.employment_grant WHERE principal_id=$1 AND action='read'", b.subject)
+	h.policy("DELETE FROM access.fixture_employment_grant WHERE principal_id=$1 AND action='read'", b.subject)
 	if got := resolve(key); got["action"] != nil || got["employment"] != nil || got["recordNumber"] != nil || got["outcome"] != "accepted" {
 		t.Fatal("receipt disclosed after revocation", got)
 	}

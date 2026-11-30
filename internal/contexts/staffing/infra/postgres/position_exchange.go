@@ -355,7 +355,7 @@ func (st *Store) ExchangeOptions(ctx context.Context, c f.Credentials, id string
 					}
 				}
 			}
-			ok, e := u.employmentAllowed(ctx, "directory", v.person, v.employer, v.dept, false)
+			ok, e := u.termQuery(ctx, "directory", v.assignment, v.person, v.employer, v.dept, false)
 			if e != nil {
 				return e
 			}

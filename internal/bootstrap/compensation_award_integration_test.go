@@ -29,7 +29,7 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 		t.Fatal(a)
 	}
 	b.call("GET", path, nil, "", 404)
-	f.exec("INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", f.instance, b.subject, id)
+	f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", f.instance, b.subject, id)
 	if got := get(first); len(got["candidates"].([]any)) != 0 {
 		t.Fatal(got)
 	}
@@ -237,8 +237,8 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	secondary := b.call("POST", root+"/additional-assignments", planBody{"expectedSourceVersion": head(id, first), "from": first, "parallel": false, "job": x.job, "department": x.dep, "notice": "另一份任职通知"}, foundation.NewID(), 200)["assignment"].(string)
 	secondaryPath := "/api/v1/compensation/assignments/" + secondary + "/base-pay"
 	reader := f.login("reader", f.readPassword)
-	f.exec("INSERT INTO access.employment_grant(instance_id,principal_id,action,person_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", f.instance, reader.subject, x.person)
-	f.exec("INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'read')", f.instance, reader.subject, secondary)
+	f.exec("INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", f.instance, reader.subject, x.person)
+	f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'read')", f.instance, reader.subject, secondary)
 	if v := reader.call("GET", secondaryPath+"?businessAt="+dec, nil, "", 200); v["current"] != nil || len(v["actions"].([]any)) != 0 {
 		t.Fatal(v)
 	}
@@ -247,7 +247,7 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	reader.call("GET", "/api/v1/compensation/award-receipts/"+key, nil, "", 404)
 	secondaryRoot := "/api/v1/assignments/" + secondary
 	b.call("POST", secondaryRoot+"/grade-records", planBody{"businessDate": first, "expectedSourceVersion": head(secondary, first), "grade": grade, "notice": "独立兼岗职级决定"}, foundation.NewID(), 200)
-	f.exec("INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','withdraw','use'])", f.instance, b.subject, secondary)
+	f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','withdraw','use'])", f.instance, b.subject, secondary)
 	secondaryView := func(day string) planBody {
 		return b.call("GET", secondaryPath+"/context?businessAt="+day, nil, "", 200)
 	}
@@ -273,6 +273,7 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	b.call("GET", "/api/v1/compensation/award-receipts/"+earlierKey, nil, "", 404)
 	f.exec("ALTER TABLE compensation.award_outbox DROP CONSTRAINT test_atomic_award")
 	earlier := b.call("POST", secondaryPath, earlierInput, earlierKey, 200)["award"].(planBody)
+	directed := checkDirectedSalary(x, id, secondary, origPath, receiptRoot, dec)
 	if v := secondaryView(dec); v["current"].(planBody)["amount"] != "10500.00" || v["policy"].(planBody)["minimum"] != "11000.00" {
 		t.Fatal(v)
 	}
@@ -281,7 +282,9 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 		t.Fatal("撤去早于首笔的补录篡改了独立后继")
 	}
 	b.call("POST", "/api/v1/assignments/"+secondary+"/end", planBody{"expectedSourceVersion": head(secondary, jan), "date": jan, "meaning": "last-active", "notice": "兼任届满"}, foundation.NewID(), 200)
-	left := b.call("POST", root+"/leave", planBody{"expectedSourceVersion": head(id, "2027-02-01"), "date": "2027-02-01", "meaning": "last-active", "notice": "聘期届满"}, foundation.NewID(), 200)
+	left := directed.checkDepartedAssignment(x, id, path+"?businessAt="+dec, "2027-02-02", func() planBody {
+		return b.call("POST", root+"/leave", planBody{"expectedSourceVersion": head(id, "2027-02-01"), "date": "2027-02-01", "meaning": "last-active", "notice": "聘期届满"}, foundation.NewID(), 200)
+	})
 	if v := get("2027-02-02"); v["active"] != false || v["current"] != nil {
 		t.Fatal(v)
 	}
@@ -290,7 +293,15 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	if newTerm == id || rehire["recordNumber"] != float64(0) {
 		t.Fatal(rehire)
 	}
-	f.exec("INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'read')", f.instance, b.subject, newTerm)
+	newSalary := "/api/v1/compensation/assignments/" + newTerm + "/base-pay?businessAt=2027-03-01"
+	directed.clerk.call("GET", newSalary, nil, "", 404)
+	directed.grant(directed.role("employment", "person", x.person), newTerm, "duty", nil)
+	directed.clerk.call("GET", newSalary, nil, "", 404)
+	directed.grant(directed.role("basepay", "person", x.person), newTerm, "duty", nil)
+	if empty := directed.clerk.call("GET", newSalary, nil, "", 200); empty["current"] != nil {
+		t.Fatal("rehire inherited earlier award")
+	}
+	f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'read')", f.instance, b.subject, newTerm)
 	if v := b.call("GET", "/api/v1/compensation/assignments/"+newTerm+"/base-pay?businessAt=2027-03-01", nil, "", 200); v["active"] != true || v["current"] != nil {
 		t.Fatal(v)
 	}
@@ -298,7 +309,21 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	if v := b.call("GET", origPath, nil, "", 200); v["basis"] != nil || v["amount"] != "12100.00" {
 		t.Fatal(v)
 	}
-	f.exec("DELETE FROM access.base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='read'", b.subject, id)
+	// The original author may recover a current effective revision, even after
+	// history is removed. A superseded revision and another author's receipt stay private.
+	f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", b.subject, id)
+	receipt := b.call("GET", receiptRoot, nil, "", 200)["award"].(planBody)
+	if receipt["basis"] != nil || receipt["operator"] != nil {
+		t.Fatal("current receipt exposed history", receipt)
+	}
+	b.call("GET", "/api/v1/compensation/award-receipts/"+key, nil, "", 404)
+	b.call("GET", origPath, nil, "", 404)
+	history := directed.role("basepay.history", "person", x.person)
+	directed.grant(history, id, "duty", nil)
+	directed.clerk.call("GET", origPath, nil, "", 200)
+	directed.clerk.call("GET", receiptRoot, nil, "", 404)
+	directed.clerk.call("GET", "/api/v1/compensation/award-receipts/"+key, nil, "", 404)
+	f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='read'", b.subject, id)
 	b.call("GET", path, nil, "", 404)
 	b.call("GET", origPath, nil, "", 404)
 	b.call("GET", "/api/v1/compensation/award-receipts/"+key, nil, "", 404)

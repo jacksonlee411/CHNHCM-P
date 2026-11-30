@@ -69,7 +69,7 @@ func (u *unit) reconcileExitDepartment(ctx context.Context, assignment string, p
 		if err := u.requireEmployment(ctx, permission, anchor.Person, anchor.Employer, dept); err != nil {
 			return nil, err
 		}
-		if err := u.requireEmployment(ctx, "read", anchor.Person, anchor.Employer, dept); err != nil {
+		if err := u.requireTerm(ctx, anchor.Assignment, anchor.Person, anchor.Employer, dept); err != nil {
 			return nil, err
 		}
 	}

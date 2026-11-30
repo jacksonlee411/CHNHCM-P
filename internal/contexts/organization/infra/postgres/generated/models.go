@@ -13,14 +13,6 @@ type AccessAppointmentIssuerFixture struct {
 	PrincipalID string
 }
 
-type AccessBasePayGrant struct {
-	InstanceID   string
-	PrincipalID  string
-	AssignmentID string
-	Action       string
-	PlanID       *string
-}
-
 type AccessBoundPermission struct {
 	InstanceID  string
 	GrantID     string
@@ -307,6 +299,43 @@ type AccessPrincipal struct {
 	DisplayName          *string
 	PrincipalKind        string
 	ManagementOwner      *string
+}
+
+type AccessQueryPermission struct {
+	InstanceID    string
+	GrantID       string
+	PrincipalID   string
+	ScopeKind     *string
+	ScopeID       *string
+	Action        interface{}
+	ReadFields    []string
+	WriteFields   []string
+	Purpose       string
+	ValidFrom     pgtype.Timestamptz
+	ValidUntil    pgtype.Timestamptz
+	PersonIds     []string
+	EmployerID    *string
+	DepartmentID  *string
+	AssignmentID  *string
+	PlanID        *string
+	Denied        bool
+	SourceVersion *string
+	ItemID        *string
+}
+
+type AccessQueryTarget struct {
+	InstanceID      string
+	GrantID         string
+	Purpose         string
+	PersonIds       []string
+	EmployerID      *string
+	DepartmentID    *string
+	AssignmentID    *string
+	PlanID          *string
+	Denied          bool
+	SourceVersion   *string
+	ItemID          *string
+	SelectedVersion *string
 }
 
 type AccessSecurityEvent struct {
@@ -1306,6 +1335,23 @@ type OrganizationLocationTerminal struct {
 type OrganizationStorageContract struct {
 	Singleton bool
 	Contract  string
+}
+
+type OriginalQueryGrant struct {
+	InstanceID    string
+	PrincipalID   string
+	GrantID       string
+	Op            string
+	Fields        []string
+	PersonIds     []string
+	EmployerID    *string
+	DepartmentID  *string
+	AssignmentID  *string
+	PlanID        *string
+	Denied        bool
+	SourceVersion *string
+	ItemID        *string
+	ExpiresAt     pgtype.Timestamptz
 }
 
 type PersonnelAddressType struct {

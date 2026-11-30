@@ -441,14 +441,14 @@ async function personFieldRestriction(page: Page, id: string) {
   const grant = randomUUID(),
     sql = personnelSQL();
   sql(
-    `insert into access.person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields,denied) select instance_id,principal_id,'${grant}','read','directory',array['${id}'::uuid],array['phone','phone.masked'],true from access.principal where principal_id='${principal}'`,
+    `insert into access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields,denied) select instance_id,principal_id,'${grant}','read','directory',array['${id}'::uuid],array['phone','phone.masked'],true from access.principal where principal_id='${principal}'`,
   );
   return {
-    clear: () => sql(`delete from access.person_grant where grant_id='${grant}'`),
+    clear: () => sql(`delete from access.fixture_person_grant where grant_id='${grant}'`),
     hideHistory: () =>
-      sql(`update access.person_grant set action='history.read',purpose='history',fields=array['name','number'] where grant_id='${grant}'`),
+      sql(`update access.fixture_person_grant set action='history.read',purpose='history',fields=array['name','number'] where grant_id='${grant}'`),
     hideIdentity: () =>
-      sql(`update access.person_grant set fields=array['name','number','phone'] where grant_id='${grant}'`),
+      sql(`update access.fixture_person_grant set fields=array['name','number','phone'] where grant_id='${grant}'`),
   };
 }
 test('T01 同名直接登记、本人改号、导航重试及撤去旧来源字段', async ({ page }) => {
@@ -824,7 +824,7 @@ test('人事试办：同名两人、两人同时登记同一证号、同一张�
       async () => (await (await fetch('/api/v1/session')).json()).subjectId,
     );
     expect(subject).toMatch(/^[0-9a-f-]{36}$/);
-    sql(`insert into access.person_grant(instance_id,principal_id,grant_id,action,purpose,fields)
+    sql(`insert into access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,fields)
       select instance_id,principal_id,g.id::uuid,g.action,'registration',array['name','number','document','evidence']
       from access.principal cross join (values ('${registerGrant}','register'),('${verifyGrant}','verify')) g(id,action) where principal_id='${subject}'`);
     const namesQueried: string[] = [];
@@ -909,7 +909,7 @@ test('人事试办：同名两人、两人同时登记同一证号、同一张�
     await expect(page.getByRole('link', { name: '李娜', exact: true })).toHaveCount(1);
     console.info('试办三：登记单 RS-018 两次办理均指向原档', originalNumber);
   } finally {
-    sql(`delete from access.person_grant where grant_id in ('${registerGrant}','${verifyGrant}')`);
+    sql(`delete from access.fixture_person_grant where grant_id in ('${registerGrant}','${verifyGrant}')`);
     await colleague.close();
   }
 });
@@ -1228,9 +1228,9 @@ test('504 受限字段重排、只读遮罩和原行焦点', async ({ page }) =>
     channelGrant = randomUUID(),
     sql = personnelSQL();
   sql(
-    `insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,denied) select instance_id,principal_id,'profile.read','personal-profile',array['issuer','issuingCountry','contactPurpose'],array['${id}'::uuid],'${grant}'::uuid,true from access.principal where principal_id='${principal}'`,
+    `insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,denied) select instance_id,principal_id,'profile.read','personal-profile',array['issuer','issuingCountry','contactPurpose'],array['${id}'::uuid],'${grant}'::uuid,true from access.principal where principal_id='${principal}'`,
   );
-  sql(`insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,denied)
+  sql(`insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,denied)
     select instance_id,principal_id,'read','directory',array['email','email.masked'],array['${id}'::uuid],'${channelGrant}'::uuid,true from access.principal where principal_id='${principal}'`);
   try {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -1260,7 +1260,7 @@ test('504 受限字段重排、只读遮罩和原行焦点', async ({ page }) =>
     await expect(page.getByRole('button', { name: '更正资料' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '添加一行' })).toHaveCount(0);
   } finally {
-    sql(`delete from access.person_grant where grant_id in ('${grant}','${channelGrant}')`);
+    sql(`delete from access.fixture_person_grant where grant_id in ('${grant}','${channelGrant}')`);
   }
 });
 test('504 原文、目录采用与跨栏错误定位后整页保存', async ({ page }) => {
@@ -1305,7 +1305,7 @@ test('504 证号字段隐藏时可以单独更正签发机关', async ({ page })
   expect(id).toMatch(/^[a-f0-9-]{36}$/);
   const grant = randomUUID(),
     sql = personnelSQL();
-  sql(`insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,denied)
+  sql(`insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,denied)
     select instance_id,principal_id,'profile.read','personal-profile',array['documentNumber','documentNumber.masked'],
       array['${id}'::uuid],'${grant}'::uuid,true from access.principal where login='admin'`);
   try {
@@ -1320,7 +1320,7 @@ test('504 证号字段隐藏时可以单独更正签发机关', async ({ page })
     await docs.getByRole('button', { name: '查看' }).first().click();
     await expect(page.getByRole('dialog')).toContainText('合成签发机关');
   } finally {
-    sql(`delete from access.person_grant where grant_id='${grant}'`);
+    sql(`delete from access.fixture_person_grant where grant_id='${grant}'`);
   }
 });
 
@@ -1485,7 +1485,7 @@ test('504 第二批只读和受限家庭明细重排与条数', async ({ page })
   expect(id).toMatch(/^[0-9a-f-]{36}$/);
   expect(data.family[1].itemId).toMatch(/^[0-9a-f-]{36}$/);
   try {
-    sql(`insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,item_id,denied)
+    sql(`insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,item_id,denied)
   select instance_id,principal_id,'family.read','family-contact',v.fields,array['${id}'::uuid],v.grant_id,v.item_id,true from access.principal cross join
   (values(array['familyName'],'${grants[0]}'::uuid,'${data.family[1].itemId}'::uuid),(array['familyBirthDate','familyEmail','familyEmail.masked'],'${grants[1]}'::uuid,null::uuid)) v(fields,grant_id,item_id) where login='reader'`);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -1517,7 +1517,7 @@ test('504 第二批只读和受限家庭明细重排与条数', async ({ page })
       await expect(row).toBeFocused();
     }
   } finally {
-    sql(`delete from access.person_grant where grant_id in ('${grants[0]}','${grants[1]}')`);
+    sql(`delete from access.fixture_person_grant where grant_id in ('${grants[0]}','${grants[1]}')`);
   }
 });
 
@@ -1578,7 +1578,7 @@ test('504 第二批保存前撤回家庭职务写权保留其余草稿', async (
     sql = personnelSQL();
   expect(id).toMatch(/^[0-9a-f-]{36}$/);
   try {
-    sql(`insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,denied)
+    sql(`insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,denied)
    select instance_id,principal_id,'family.correct','family-contact',array['familyJob'],array['${id}'::uuid],'${grant}',true from access.principal where login='admin'`);
     await btn('保存').click();
     await expect(page.getByText('没有本次办理权限', { exact: true }).first()).toBeVisible();
@@ -1596,7 +1596,7 @@ test('504 第二批保存前撤回家庭职务写权保留其余草稿', async (
     expect(result.family[0].fields.employer).toBe('获权单位');
     expect(result.basic.formerName).toBe('仍可保存');
   } finally {
-    sql(`delete from access.person_grant where grant_id='${grant}'`);
+    sql(`delete from access.fixture_person_grant where grant_id='${grant}'`);
   }
 });
 
@@ -1611,10 +1611,10 @@ test('504 复核已打开的家庭明细使用当前行和字段权限', async (
     grants = [randomUUID(), randomUUID(), randomUUID()];
   const item = (await request(page, 'GET', path)).body.family[0].itemId;
   const deny = (key: string, grant: string) =>
-    sql(`insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids,item_id,grant_id,denied)
+    sql(`insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids,item_id,grant_id,denied)
     select instance_id,principal_id,'family.read','family-contact',array['${key}'],array['${id}'::uuid],'${item}','${grant}',true from access.principal where login='admin'`);
   try {
-    sql(`insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id)
+    sql(`insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id)
       select instance_id,principal_id,'family.read','family-contact',array['familyPhone.masked'],array['${id}'::uuid],'${grants[2]}' from access.principal where login='admin'`);
     deny('familyPhone', grants[0]);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -1626,7 +1626,7 @@ test('504 复核已打开的家庭明细使用当前行和字段权限', async (
     await expect(family).toHaveAccessibleDescription('1 条');
     await expect(family).toBeFocused();
   } finally {
-    sql(`delete from access.person_grant where grant_id in ('${grants[0]}','${grants[1]}','${grants[2]}')`);
+    sql(`delete from access.fixture_person_grant where grant_id in ('${grants[0]}','${grants[1]}','${grants[2]}')`);
   }
 });
 
@@ -1641,7 +1641,7 @@ test('504 复核行内撤权时保留可写输入并应用同一草稿', async (
   const sql = personnelSQL(),
     grant = randomUUID();
   try {
-    sql(`insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids,item_id,grant_id,denied)
+    sql(`insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids,item_id,grant_id,denied)
       select instance_id,principal_id,'family.correct','family-contact',array['familyJob'],array['${id}'::uuid],'${item}','${grant}',true from access.principal where login='admin'`);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(page.locator('#row-familyJob')).toHaveCount(0);
@@ -1654,7 +1654,7 @@ test('504 复核行内撤权时保留可写输入并应用同一草稿', async (
     expect(detail.family[0].fields.employer).toBe('保留行内输入');
     expect(detail.basic.formerName).toBe('整页获权值');
   } finally {
-    sql(`delete from access.person_grant where grant_id='${grant}'`);
+    sql(`delete from access.fixture_person_grant where grant_id='${grant}'`);
   }
 });
 
@@ -1900,7 +1900,7 @@ for (const [width, height] of desktopViewports) {
       const sql = personnelSQL(), deny = randomUUID();
       const personId = path.split('/').at(-1)!;
       expect(personId).toMatch(/^[0-9a-f-]{36}$/);
-      sql(`insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,denied)
+      sql(`insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,denied)
         select instance_id,principal_id,'bank.read','personal-bank',array['accountNumber'],array['${personId}'::uuid],'${deny}',true from access.principal where login='admin'`);
       let resume!: () => void, entered!: () => void;
       const pending = new Promise<void>((resolve) => { resume = resolve; });
@@ -1919,7 +1919,7 @@ for (const [width, height] of desktopViewports) {
         await expect(dlg.getByText('银行账号', { exact: true })).toHaveCount(0);
       } finally {
         resume();
-        sql(`delete from access.person_grant where grant_id='${deny}'`);
+        sql(`delete from access.fixture_person_grant where grant_id='${deny}'`);
       }
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
       await expect(button('查看完整号码')).toBeVisible();
@@ -1974,7 +1974,7 @@ for (const [width, height] of desktopViewports) {
       const grant = randomUUID(), sql = personnelSQL();
       expect(saved.id).toMatch(/^[0-9a-f-]{36}$/);
       try {
-        sql(`insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id)
+        sql(`insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id)
           select instance_id,principal_id,'bank.read','personal-bank',${maskedNumberOnly ? "array['accountNumber.masked']" : "array['bankName','accountNumber.masked']"},array['${saved.id}'::uuid],'${grant}' from access.principal where login='reader'`);
         await page.reload();
         const restrictedOpener = maskedNumberOnly ? button('查看 · 银行账户') : opener;
@@ -1985,7 +1985,7 @@ for (const [width, height] of desktopViewports) {
         await expect(dlg).not.toContainText('000abc504');
         await page.keyboard.press('Escape');
         await expect(restrictedOpener).toBeFocused();
-      } finally { sql(`delete from access.person_grant where grant_id='${grant}'`); }
+      } finally { sql(`delete from access.fixture_person_grant where grant_id='${grant}'`); }
     }
   });
 }
@@ -2004,7 +2004,7 @@ test('504 第四批健康撤权时整页回滚并清理草稿', async ({ page })
     grant = randomUUID();
   expect(id).toMatch(/^[0-9a-f-]{36}$/);
   try {
-    sql(`insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,denied)
+    sql(`insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids,grant_id,denied)
       select instance_id,principal_id,'health.read','health-summary',array['healthSummary'],array['${id}'::uuid],'${grant}',true from access.principal where login='admin'`);
     await button('保存').click();
     await expect(page.locator('#person-error')).toContainText('没有本次办理权限');
@@ -2015,7 +2015,7 @@ test('504 第四批健康撤权时整页回滚并清理草稿', async ({ page })
     expect(detail.healthSummary).toBeUndefined();
     expect(detail.basic.formerName).toBe('');
   } finally {
-    sql(`delete from access.person_grant where grant_id='${grant}'`);
+    sql(`delete from access.fixture_person_grant where grant_id='${grant}'`);
   }
 });
 

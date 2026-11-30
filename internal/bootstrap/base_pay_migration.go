@@ -16,23 +16,24 @@ const (
 	basePayFile        = "00063_assignment_base_pay.sql"
 )
 
-const basePayRelations = `ARRAY['access.base_pay_grant','compensation.award_revision','compensation.award_period',
- 'compensation.award_timeline','compensation.award_receipt','compensation.award_recovery','compensation.award_outbox']`
+const salaryFactRelations = `'compensation.award_revision','compensation.award_period','compensation.award_timeline',
+ 'compensation.award_receipt','compensation.award_recovery','compensation.award_outbox'`
+const basePayRelations = `ARRAY['access.base_pay_grant',` + salaryFactRelations + `]`
 
-// The salary branch shipped these tables with revision, grant and range guards at
-// version 61. Recognize the complete published layout before adopting its facts.
-const basePayLayout = `(NOT EXISTS (
- SELECT FROM unnest(` + basePayRelations + `) rel
- WHERE to_regclass(rel) IS NULL)
+// Salary history keeps its original guards before and after the X03 conversion.
+const directedSalaryLayout = `(NOT EXISTS (SELECT FROM unnest(ARRAY[` + salaryFactRelations + `]) rel WHERE to_regclass(rel) IS NULL)
  AND NOT EXISTS (
- SELECT FROM (VALUES ('access.base_pay_grant','guard_base_pay','access.person_grant_guard()'),
- ('compensation.award_revision','immutable_revision','compensation.immutable_fact()'),
+ SELECT FROM (VALUES ('compensation.award_revision','immutable_revision','compensation.immutable_fact()'),
  ('compensation.award_receipt','immutable_receipt','compensation.immutable_fact()'),
  ('compensation.award_recovery','immutable_confirmation','compensation.immutable_fact()'),
  ('compensation.award_outbox','immutable_event','compensation.immutable_fact()')) expected(rel,name,fn)
  WHERE NOT EXISTS (SELECT FROM pg_trigger WHERE tgrelid=to_regclass(expected.rel) AND tgname=expected.name
  AND tgenabled='O' AND tgfoid=to_regprocedure(expected.fn)))
  AND EXISTS (SELECT FROM pg_constraint WHERE conrelid=to_regclass('compensation.award_period') AND contype='x' AND convalidated))`
+
+const basePayLayout = `(` + directedSalaryLayout + ` AND EXISTS(SELECT FROM pg_trigger
+ WHERE tgrelid=to_regclass('access.base_pay_grant') AND tgname='guard_base_pay' AND tgenabled='O'
+ AND tgfoid=to_regprocedure('access.person_grant_guard()')))`
 
 const legacyBasePay61 = `(ARRAY(SELECT version_id FROM (SELECT DISTINCT ON (version_id) version_id,is_applied
  FROM public.goose_db_version WHERE version_id>0 ORDER BY version_id,id DESC) latest WHERE is_applied ORDER BY version_id)

@@ -50,6 +50,7 @@
 | [019 CubeBox共享体验迁移与页面对比计划](../../archive/plans/019-cubebox-experience-migration.md) | active | completed | 物理归档 |
 | [027 X03 本地账号与首批业务授权实施计划](../../archive/plans/027-x03-local-access-rollout.md) | in_review | completed | 物理归档 |
 | [029 X03 授权页面优化方案](../../archive/plans/029-grant-management-experience.md) | active | completed | 物理归档 |
+| [030 指定任期的个人基本工资查询授权实施方案](../../archive/plans/030-assignment-base-pay-access.md) | active | completed | 物理归档 |
 | [100 页面体验优化实施计划](../../archive/plans/100-ui-experience-improvement.md) | active | completed | 物理归档 |
 | [102 M02维护日志与专用表单体验修订](../../archive/plans/102-bu-maintenance-usability.md) | active | completed | 物理归档 |
 | [104 统一更正记录入口实施](../../archive/plans/104-unified-record-correction.md) | active | completed | 物理归档 |
@@ -126,7 +127,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（88）](#evidence-acceptance) · [问题复验（68）](#evidence-retest) · [方案评审（112）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（89）](#evidence-acceptance) · [问题复验（68）](#evidence-retest) · [方案评审（113）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -135,6 +136,7 @@
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
 | 407 | [CHNHCM-407 三套详情维护模板第一阶段验收](../../verification/407-detail-templates-phase1.md) | 2026-11-30 定稿 | 第一阶段通过。修订后完整复评未发现新增主要问题，六个入口和原记录返回可复查。 | 本仓报告 |
+| 030、028、501、507、215、216 | [CHNHCM-030 指定任期的个人基本工资查询授权实施验证](../../verification/030-assignment-base-pay-access.md) | 2026-11-30 定稿 | 指定任期的查询授权及 T01 至 T04 本地交接完成，4627 原卷升级对账通过。 | 本仓报告 |
 | 003、012、017、028、118、120、201、207、308、309、310、312、504、505 | [CHNHCM-012 仅国家/地区保留英文名称](../../verification/012-country-only-english-name.md) | 2026-11-30 定稿 | 国家/地区保留英文名与英文检索，其他 12 类对象撤下独立英文名，原来源可按现权查回。 | 本仓报告 |
 | 317、316、505 | [CHNHCM-317 个人资料地址类型验证](../../verification/317-person-address-types.md) | 2026-11-28 定稿 | 个人资料地址类型维护、员工选用和历史回显通过。20 并发下整页保留及改选的 P95 分别为 1241.89 和 995.46 毫秒，均在临时 1500 毫秒内。 [后续记录](../../verification/317-main-address-types.md) | 本仓报告 |
 | 317、316、505 | [CHNHCM-317 地址类型单个启用区间实施与验证](../../verification/317-address-type-periods.md) | 2026-11-28 定稿 | 按日启停、误停更正、旧回执和原住址通过。整合薪酬主线后六种实库路径通过，45317 八组原事实相同。20 会话四条链路 P95 最高 1009.80 ms。 | 本仓报告 |
@@ -307,6 +309,7 @@
 | 407、012、316 | [CHNHCM-407 实施方案与标准多轮评审](../../verification/407-detail-templates-review.md) | 2026-11-30 定稿 | 修订后方案与相关标准增补条款通过三轮评审。 | 本仓报告 |
 | 406 | [CHNHCM-406 全量详情对象调查计划评审](../../verification/406-detail-object-survey-review.md) | 2026-11-30 定稿 | 要求修改对象计数、分项证据、变更来源和频率分母。09007 的传播实例成立，计划待启动。 [后续记录](../../verification/406-detail-object-survey-rereview.md) | 本仓报告 |
 | 406 | [CHNHCM-406 全量详情对象调查计划再次评审](../../verification/406-detail-object-survey-additional-review.md) | 2026-11-30 定稿 | 原四项整改仍成立。新增三项要求修改，分别涉及同一子对象来源的两种路径读法、存量资料的历史未知和同笔业务按规则取日。全量调查待启动。 [后续记录](../../verification/406-detail-object-survey-plan-acceptance.md) | 本仓报告 |
+| 030、028、029、501、507、216、128 | [CHNHCM-030 指定任期的个人基本工资查询授权方案评审](../../verification/030-assignment-base-pay-access-review.md) | 2026-11-30 定稿 | 四轮要求修改，第五轮方案通过。当时两项既有单元与两项 DB/API 专项通过，后续产品结果见同号实施验证。 | 本仓报告 |
 | 213、009、015、401、501、502、313 | [CHNHCM-213 业务规则、术语与办理入口复审](../../verification/213-business-rules-and-terminology-review.md) | 2026-11-29 定稿 | 文档复审通过。对象合同及正常菜单可定位，4 项数据库与 HTTP 回归、9 项浏览器业务用例通过，覆盖未来生效、撤销、后继和原件查回。 | 本仓报告 |
 | 214、215、216、211、213、506 | [CHNHCM-214 员工首次定薪与按日调薪方案评审](../../verification/214-assignment-base-pay-design-review.md) | 2026-11-28 定稿 | 二期方案评审通过。补齐更早决定及同日冲突处置，收敛候选重核范围。按 4380 留数复算薪带与七个日期预期，产品实施待启动。 | 本仓报告 |
 | 316 | [CHNHCM-316 业务对象与配置数据建模规范评审记录](../../verification/316-object-and-configuration-review.md) | 2026-11-27 定稿 | 三轮评审通过，完成对象与配置选型、按日选用、并发维护及原采用的场景走查。 | 本仓报告 |

@@ -53,9 +53,35 @@ func coversDecision(now, used access.Decision) bool {
 // ValidateUse runs after all waits in the original transaction. If a window
 // closed while a caller used a decision, the caller must roll back its writes.
 func (g *guard) ValidateUse() error {
-	for _, nested := range g.dependents {
-		if err := nested.ValidateUse(); err != nil {
+	now := time.Now()
+	if g.hasQueryUse() {
+		// Match the clock which established the session and the database windows.
+		// The outer request supplies one timestamp after all waits, including for nested guards.
+		if err := g.tx.QueryRow(g.requestContext, "SELECT clock_timestamp()").Scan(&now); err != nil {
 			return err
+		}
+	}
+	return g.validateUseAt(now)
+}
+
+func (g *guard) hasQueryUse() bool {
+	return g.queryLoaded || slices.ContainsFunc(g.dependents, (*guard).hasQueryUse)
+}
+
+func (g *guard) validateUseAt(now time.Time) error {
+	for _, nested := range g.dependents {
+		if err := nested.validateUseAt(now); err != nil {
+			return err
+		}
+	}
+	if g.queryLoaded {
+		if !now.Before(g.sessionUntil) {
+			return denied()
+		}
+		for _, check := range g.queryChecks {
+			if !check(now) {
+				return foundation.Fail(403, "ACCESS_DENIED", "查询授权已变化，请重新查询")
+			}
 		}
 	}
 	g.refresh()

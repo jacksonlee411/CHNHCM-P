@@ -64,7 +64,7 @@ func TestPersonnelAddressFamily(t *testing.T) {
 		if get()["sourceVersion"] != data["sourceVersion"] {
 			t.Fatal("unauthorized primary switch")
 		}
-		exec("delete from access.person_grant where grant_id=$1", grant)
+		exec("delete from access.fixture_person_grant where grant_id=$1", grant)
 	}
 	change := M{"addresses": []M{edit(rows[1], M{"addressPrimary": "yes"})}, "family": []M{edit(family[0], M{"familyPhone": ""})}}
 	post(change, 400)

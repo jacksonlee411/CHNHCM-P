@@ -144,7 +144,7 @@ func TestPositionHireAcrossJobModeAndFutureDepartment(t *testing.T) {
 		t.Fatal("各段实际岗位或部门")
 	}
 	staff.add("position", staff.detail("position", pos, moved["selectedRecordId"].(string)), "ADD", "2027-07-01", M{"departmentId": x.dep}, 409)
-	x.h.policy("UPDATE access.employment_grant SET department_id=$2 WHERE principal_id=$1 AND action IN ('hire','read','history')", b.subject, x.dep)
+	x.h.policy("UPDATE access.fixture_employment_grant SET department_id=$2 WHERE principal_id=$1 AND action IN ('hire','read','history')", b.subject, x.dep)
 	b.call("GET", "/api/v1/assignments/"+id+"?businessAt=2027-06-01", nil, "", 403)
 	original := b.call("GET", "/api/v1/employment-actions/"+saved["action"].(string), nil, "", 200)
 	if len(original["sources"].(M)["segments"].([]any)) != 2 {

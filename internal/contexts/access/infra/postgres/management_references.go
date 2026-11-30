@@ -35,37 +35,50 @@ func (m *manager) describeEvents(events []access.ManagementEvent, grants []acces
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var req, id, r, s, f, pr, ps, pf string
-		if err := rows.Scan(&req, &id, &r, &s, &f, &pr, &ps, &pf); err != nil {
-			return err
-		}
-		e := byRequest[req]
-		g, ok := terms[id]
-		if !ok || e.Target != id {
+	type bindingRevision struct{ Request, ID, Role, Scope, Fields, PreviousRole, PreviousScope, PreviousFields string }
+	revisions, err := pgx.CollectRows(rows, pgx.RowToStructByPos[bindingRevision])
+	if err != nil {
+		return err
+	}
+	for _, rev := range revisions {
+		e := byRequest[rev.Request]
+		original, ok := terms[rev.ID]
+		if !ok || e.Target != rev.ID {
 			continue
 		}
-		describe := func(r, s, f string) string {
+		describe := func(r, s, f string) (string, error) {
 			if r == "" {
-				return ""
+				return "", nil
 			}
+			g := original
 			g.Role, g.Scope, g.Fields = r, s, f
 			if !m.allowedTerm("assign", m.terms(g, owner)) {
-				return ""
+				return "", nil
 			}
-			role, scope, _ := m.binding(g.Role, g.Scope, g.Fields)
+			if err := m.describeQueryTarget(&g); err != nil {
+				return "", err
+			}
+			role, scope, _ := m.binding(r, s, f)
 			e.Summary = fmt.Sprintf("%s · V%d / %s / %s", role.Name, role.Number, m.targetLabel(scope.TargetID), grantSource(g.Source))
-			return m.grantLabel(g)
+			if g.Denied {
+				e.Summary = "显式拒绝 · " + e.Summary
+			}
+			return m.grantLabel(g), nil
 		}
-		e.Before = describe(pr, ps, pf)
-		e.After = describe(r, s, f)
+		e.Before, err = describe(rev.PreviousRole, rev.PreviousScope, rev.PreviousFields)
+		if err != nil {
+			return err
+		}
+		e.After, err = describe(rev.Role, rev.Scope, rev.Fields)
+		if err != nil {
+			return err
+		}
 		if e.Operation == "grant.revoke" && e.After != "" {
 			e.After = "已撤销"
+			if original.Denied {
+				e.After = "已移除拒绝"
+			}
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
 	}
 	for i := range events {
 		e := &events[i]
@@ -124,6 +137,9 @@ func (m *manager) versionImpact(d access.Definition, q access.ManagementQuery) (
 			}
 		}
 		if visible && (q.State != "impact" || live) {
+			if err := m.describeQueryTarget(&g); err != nil {
+				return nil, 0, 0, err
+			}
 			impact.References = append(impact.References, access.VersionReference{ID: g.ID, Subject: a.ID, Account: a.Login, Kind: "grant", State: g.State, Summary: m.grantLabel(g)})
 		}
 	}

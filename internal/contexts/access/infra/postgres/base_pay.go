@@ -1,48 +1,51 @@
 package postgres
 
 import (
-	access "chnhcm.local/chnhcm/internal/contexts/access/public"
-	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"context"
 	"errors"
+	"strings"
+	"time"
+
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 )
 
-func (s *Store) BasePayRights(ctx context.Context, subject, assignment string) (out access.BasePayRights, err error) {
+func (s *Store) BasePayRights(ctx context.Context, subject string, t access.QueryTerm) (out access.BasePayRights, err error) {
 	tx, ok := dbtx.From(ctx)
 	if !ok {
 		return out, errors.New("salary authorization requires guarded transaction")
 	}
-	rows, err := tx.Query(ctx, "SELECT action,coalesce(plan_id::text,'') FROM access.base_pay_grant WHERE instance_id=$1 AND principal_id=$2 AND assignment_id=$3", s.Instance, subject, assignment)
+	g, err := queryGuard(ctx, tx, subject)
 	if err != nil {
 		return out, err
 	}
-	defer rows.Close()
-	out.Plans = map[string]bool{}
-	for rows.Next() {
-		var action, plan string
-		if err = rows.Scan(&action, &plan); err != nil {
-			return out, err
-		}
-		switch action {
-		case "read":
-			out.Read = true
-		case "history":
-			out.History = true
-		case "first":
-			out.First = true
-		case "adjust":
-			out.Adjust = true
-		case "correct":
-			out.Correct = true
-		case "withdraw":
-			out.Withdraw = true
-		case "use":
-			if plan == "" {
-				out.UseAll = true
-			} else {
-				out.Plans[plan] = true
-			}
+	rules, err := g.queryRules(ctx)
+	if err != nil {
+		return out, err
+	}
+	var matched []queryRule
+	for _, r := range rules {
+		if strings.HasPrefix(r.action, "basepay.") && r.matches(t, false) {
+			matched = append(matched, r)
 		}
 	}
-	return out, rows.Err()
+	out = salaryRights(matched, g.now)
+	out.Retain = func(action, plan string) {
+		var used []queryRule
+		for _, r := range matched {
+			if r.action == "basepay."+action && (action != "use" || plan == "" || r.plan == "" || r.plan == plan) {
+				used = append(used, r)
+			}
+		}
+		g.rememberQuery(used, func(now time.Time) bool {
+			for _, r := range used {
+				if r.live(now) {
+					return true
+				}
+			}
+			return false
+		})
+	}
+
+	return out, nil
 }

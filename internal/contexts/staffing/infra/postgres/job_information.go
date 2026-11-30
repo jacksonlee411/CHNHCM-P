@@ -19,11 +19,13 @@ import (
 
 func unknownAssignment() error { return f.Fail(404, "ASSIGNMENT_UNAVAILABLE", "所选任职不可用") }
 
+const assignmentIdentitySQL = hireActionSQL + " WHERE a.instance_id=$1 AND a.assignment_id=$2 AND a.kind IN ('Hire','AdditionalAssignment','ParallelEmployment','Rehire')"
+
 func (u *unit) assignmentIdentity(ctx context.Context, id string) (h.Action, error) {
 	if !f.ValidID(id) {
 		return h.Action{}, unknownAssignment()
 	}
-	a, err := scanHireAction(u.tx.QueryRow(ctx, hireActionSQL+" WHERE a.instance_id=$1 AND a.assignment_id=$2 AND a.kind IN ('Hire','AdditionalAssignment','ParallelEmployment','Rehire')", u.store.Instance, id))
+	a, err := scanHireAction(u.tx.QueryRow(ctx, assignmentIdentitySQL, u.store.Instance, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, unknownAssignment()
 	}
@@ -47,7 +49,7 @@ func (u *unit) assignmentAt(ctx context.Context, id, day, source string) (h.Acti
       LEFT JOIN staffing.assignment_segment s ON s.instance_id=$1 AND s.assignment_id=$2 AND s.version=$3 AND s.period @> $4::date`,
 		u.store.Instance, id, source, day, a.Department, a.Job).Scan(&a.Department, &a.Job)
 	if e == nil {
-		e = u.requireEmployment(ctx, "read", a.Person, a.Employer, a.Department)
+		e = u.requireTerm(ctx, a.Assignment, a.Person, a.Employer, a.Department)
 	}
 	return a, e
 }
@@ -441,7 +443,7 @@ func (u *unit) effectiveDates(ctx context.Context, a h.Action, version string, p
 	for _, s := range segments {
 		allowed, known := permissions[s.Department]
 		if !known {
-			allowed, err = u.employmentAllowed(ctx, "read", a.Person, a.Employer, s.Department, false)
+			allowed, err = u.termQuery(ctx, "read", a.Assignment, a.Person, a.Employer, s.Department, false)
 			if err != nil {
 				return nil, err
 			}

@@ -81,7 +81,7 @@ func TestEarlierAssignmentEditRetainsRealLaterTransfer(t *testing.T) {
 	}{
 		{fixture.dep, "fromDepartment", "toDepartment", dep2, 0}, {dep2, "toDepartment", "fromDepartment", fixture.dep, 1},
 	} {
-		fixture.h.policy("UPDATE access.employment_grant SET department_id=$2 WHERE principal_id=$1 AND action IN ('read','history','register.read','transfer')", b.subject, side.department)
+		fixture.h.policy("UPDATE access.fixture_employment_grant SET department_id=$2 WHERE principal_id=$1 AND action IN ('read','history','register.read','transfer')", b.subject, side.department)
 		listed := reg("kind=Transfer")
 		if listed["total"] != 1.0 {
 			t.Fatal("单侧办理计数", listed)
@@ -109,7 +109,7 @@ func TestEarlierAssignmentEditRetainsRealLaterTransfer(t *testing.T) {
 			t.Fatal("调动后的可见任职人数", personView)
 		}
 	}
-	fixture.h.policy("UPDATE access.employment_grant SET department_id=NULL WHERE principal_id=$1 AND action='read'", b.subject)
+	fixture.h.policy("UPDATE access.fixture_employment_grant SET department_id=NULL WHERE principal_id=$1 AND action='read'", b.subject)
 	fixture.h.policy("UPDATE access.employment_grant SET department_id=$2 WHERE principal_id=$1 AND action='history'", b.subject, fixture.dep)
 	oldScope := b.call("GET", base+"?businessAt=2027-04-01&sourceVersion="+prior.(string), nil, "", 200)
 	if slices.Contains(oldScope["effectiveDates"].([]any), any("2027-07-01")) {
