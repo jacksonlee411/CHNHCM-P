@@ -695,6 +695,31 @@ test('027 T04 从角色页单独发布范围、字段策略并停用指定版本
   }
 });
 
+test('原授权的可读和可写字段仅在国家/地区显示英文名称', async ({ page }) => {
+  await login(page, 'admin');
+  await menu(page, '账号', 'accounts');
+  await page.getByLabel('搜索登录名或显示名').fill('admin');
+  await click(page, '查询');
+  await page.getByRole('link', { name: /^admin(?: ·|$)/ }).click();
+  await page.getByRole('link', { name: '查看账号授权' }).click();
+  for (const object of ['国家/地区', '行政区划']) {
+    const action = '更正' + object + '记录';
+    await page.getByLabel('搜索角色或业务范围').fill(action);
+    await click(page, '查询');
+    await page.locator('.grant-table tbody tr').filter({ hasText: action }).getByRole('link').click();
+    await expect(page.getByRole('heading', { name: '授予明细' })).toBeVisible();
+    for (const label of ['可读字段', '可写字段']) {
+      const value = page.locator('.grant-facts .object-detail-field')
+        .filter({ has: page.getByText(label, { exact: true }) }).locator('.object-field-value');
+      const fields = (await value.innerText()).split('、');
+      expect(fields).toContain('名称');
+      expect(fields.includes('英文名称')).toBe(object === '国家/地区');
+      expect(fields).not.toContain('nameEn');
+    }
+    await click(page, '返回业务授予');
+  }
+});
+
 test('029 从账号资料检索存量授予并恢复返回位置', async ({ page }) => {
   test.setTimeout(100000);
   bootstrap();

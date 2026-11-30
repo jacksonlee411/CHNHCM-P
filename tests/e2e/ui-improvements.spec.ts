@@ -30,7 +30,7 @@ async function seed(page: Page, count: number) {
     const code = prefix + '_' + String(i).padStart(2, '0');
     const response = await page.request.post('/api/v1/business-units', {
       headers: { Origin: origin, 'X-CSRF-Token': session.csrf, 'Idempotency-Key': randomUUID() },
-      data: { code, name: code + ' 青禾', nameEn: 'Qinghe ' + i, effectiveDate: date, operationType: 'CREATE', operationReason: 'NEW_ORGANIZATION' },
+      data: { code, name: code + ' 青禾', effectiveDate: date, operationType: 'CREATE', operationReason: 'NEW_ORGANIZATION' },
     });
     expect(response.status()).toBe(201);
   }
@@ -252,7 +252,7 @@ test('表单帮助、未保存提示、日志已有字段和时刻表达、历�
   await expect(page.getByRole('menuitem',{name:'查看日期…',exact:true})).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: '变更日志', exact: true }).click();
-  await expectLogChange(page, '英文名称', '未登记', 'Qinghe 0');
+  await expect(page.getByText('英文名称', {exact:true})).toHaveCount(0);
   await expect(page.locator('.change-operation').first().getByRole('row').filter({has: page.getByRole('cell', {name: '生效日期', exact: true})}).locator('[data-label="新值"]')).toHaveText(/\d{4}-\d{2}-\d{2}/);
   await expect(page.locator('.change-operation').getByText(/北京时间 UTC\+08:00/)).toBeVisible();
   await page.getByRole('link', { name: '查看当次资料', exact: true }).click();

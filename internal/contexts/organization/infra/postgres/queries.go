@@ -268,7 +268,7 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 	out.Result = "M02_NO_FACT"
 	out.Status = "not_effective"
 	for _, r := range rows {
-		record := application.PublicRecord(domain.Record{ID: r.RecordID, Revision: r.RevisionID, Date: r.EffectiveDate, End: r.EndDate, State: r.State, Type: r.OperationType, Reason: r.OperationReason, TypeLabel: r.TypeLabel, ReasonLabel: r.ReasonLabel, Data: domain.BUData{Name: r.Name, NameEn: r.NameEn}}, fields)
+		record := application.PublicRecord(domain.Record{ID: r.RecordID, Revision: r.RevisionID, Date: r.EffectiveDate, End: r.EndDate, State: r.State, Type: r.OperationType, Reason: r.OperationReason, TypeLabel: r.TypeLabel, ReasonLabel: r.ReasonLabel, Data: domain.BUData{Name: r.Name}}, fields)
 		out.Timeline = append(out.Timeline, record)
 		if r.EffectiveDate <= in.BusinessAt && (r.EndDate == "" || in.BusinessAt < r.EndDate) {
 			copy := record
@@ -320,7 +320,7 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 		}
 		base := make([]domain.Record, 0, len(rows))
 		for _, r := range rows {
-			base = append(base, domain.Record{ID: r.RecordID, Date: r.EffectiveDate, State: r.State, Data: domain.BUData{Name: r.Name, NameEn: r.NameEn}})
+			base = append(base, domain.Record{ID: r.RecordID, Date: r.EffectiveDate, State: r.State, Data: domain.BUData{Name: r.Name}})
 		}
 		for _, a := range []string{"DEACTIVATE", "REACTIVATE"} {
 			permission := map[string]string{"DEACTIVATE": "bu.deactivate", "REACTIVATE": "bu.reactivate"}[a]
@@ -344,9 +344,6 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 						v := window.Anchor.Data.Name
 						c.Defaults.Name = &v
 					}
-					if slices.Contains(fields, "nameEn") {
-						c.Defaults.NameEn = window.Anchor.Data.NameEn
-					}
 					out.LifecycleContext = c
 				}
 			}
@@ -366,7 +363,7 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 		if e != nil {
 			return out, e
 		}
-		out.Capabilities.Add = add.Allowed && (slices.Contains(add.WriteFields, "name") || slices.Contains(add.WriteFields, "nameEn"))
+		out.Capabilities.Add = add.Allowed && (slices.Contains(add.WriteFields, "name"))
 		selectedType := ""
 		if out.SelectedRecord != nil {
 			for _, r := range rows {
@@ -375,23 +372,18 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 				}
 			}
 		}
-		out.Capabilities.Correct = correct.Allowed && out.SelectedRecord != nil && selectedType != "DEACTIVATE" && (slices.Contains(correct.WriteFields, "name") || slices.Contains(correct.WriteFields, "nameEn"))
+		out.Capabilities.Correct = correct.Allowed && out.SelectedRecord != nil && selectedType != "DEACTIVATE" && (slices.Contains(correct.WriteFields, "name"))
 		if out.Capabilities.Add && slices.Contains(fields, "effectiveDate") && out.SelectedRecord != nil {
 			base := make([]domain.Record, 0, len(rows))
 			for _, r := range rows {
-				base = append(base, domain.Record{ID: r.RecordID, Date: r.EffectiveDate, State: r.State, Data: domain.BUData{Name: r.Name, NameEn: r.NameEn}})
+				base = append(base, domain.Record{ID: r.RecordID, Date: r.EffectiveDate, State: r.State, Data: domain.BUData{Name: r.Name}})
 			}
 			window, e := domain.PrepareAddition(base, out.SelectedRecord.ID, ent.ValidFrom, out.CurrentDate)
 			if e != nil {
 				return out, e
 			}
 			c := &org.AdditionContext{AnchorRecordID: out.SelectedRecord.ID, Mode: window.Mode, NextRecordID: window.Next, Available: window.Available}
-			editable := false
-			for _, field := range []string{"name", "nameEn"} {
-				if slices.Contains(fields, field) && slices.Contains(add.WriteFields, field) {
-					editable = true
-				}
-			}
+			editable := slices.Contains(fields, "name") && slices.Contains(add.WriteFields, "name")
 			c.Available = c.Available && editable
 			if c.Available {
 				c.MinEffectiveDate, c.MaxEffectiveDate, c.DefaultEffectiveDate = window.Min, window.Max, window.Default
@@ -399,9 +391,6 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 				if slices.Contains(fields, "name") {
 					v := window.Anchor.Data.Name
 					c.Defaults.Name = &v
-				}
-				if slices.Contains(fields, "nameEn") {
-					c.Defaults.NameEn = window.Anchor.Data.NameEn
 				}
 			}
 			out.AdditionContext = c

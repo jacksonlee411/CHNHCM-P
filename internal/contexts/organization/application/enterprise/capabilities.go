@@ -22,7 +22,7 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.EnterpriseDetail
 		return u.Access().Decide(ctx, intent(strings.TrimPrefix(action, "enterprise."), fields))
 	}
 	read := out.Capabilities.ReadFields
-	dataFields := []string{"name", "nameEn"}
+	dataFields := []string{"name"}
 	correct, e := decide("enterprise.record.correct", nil)
 	if e != nil {
 		return e
@@ -165,7 +165,7 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.EnterpriseDetail
 					b := project(ch.Before, read, nil)
 					a := project(ch.After, read, nil)
 					// Only differences in readable business fields belong in the summary.
-					if reflect.DeepEqual(b.Name, a.Name) && reflect.DeepEqual(b.NameEn, a.NameEn) {
+					if reflect.DeepEqual(b.Name, a.Name) {
 						continue
 					}
 					change := org.EnterpriseDataChange{Before: b, After: a}

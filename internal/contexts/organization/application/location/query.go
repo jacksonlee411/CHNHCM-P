@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-var queryFields = []string{"code", "name", "nameEn", "addressLine", "postalCode", "status", "effectiveDate"}
+var queryFields = []string{"code", "name", "addressLine", "postalCode", "status", "effectiveDate"}
 
 func queryInput(v org.LocationSelectionQuery, sort string) org.LocationQuery {
 	q := org.LocationQuery{ListInput: org.ListInput{Q: v.Q, Status: v.Status, Sort: sort, Page: 1, PageSize: 100}, CountryRegionID: v.CountryRegionID}

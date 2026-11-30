@@ -20,7 +20,7 @@ func (u *locationUnit) saveRead(ctx context.Context, t d.Timeline) error {
 		return e
 	}
 	for _, r := range t.Records {
-		_, e := u.tx.Exec(ctx, `INSERT INTO organization.location_read(instance_id,enterprise_id,object_id,record_id,valid_period,name,name_en,state,effective_date,country_id,area_id,address_line,postal_code) VALUES($1,$2,$3,$4,daterange($5::date,NULLIF($6,'')::date,'[)'),$7,$8,$9,$5::date,$10,$11,$12,$13)`, u.instance, t.Enterprise, t.ID, r.ID, r.Date, r.End, r.Data.Name, r.Data.NameEn, r.State, r.Data.CountryID, r.Data.AreaID, r.Data.AddressLine, r.Data.PostalCode)
+		_, e := u.tx.Exec(ctx, `INSERT INTO organization.location_read(instance_id,enterprise_id,object_id,record_id,valid_period,name,state,effective_date,country_id,area_id,address_line,postal_code) VALUES($1,$2,$3,$4,daterange($5::date,NULLIF($6,'')::date,'[)'),$7,$8,$5::date,$9,$10,$11,$12)`, u.instance, t.Enterprise, t.ID, r.ID, r.Date, r.End, r.Data.Name, r.State, r.Data.CountryID, r.Data.AreaID, r.Data.AddressLine, r.Data.PostalCode)
 		if e != nil {
 			return e
 		}
@@ -35,7 +35,7 @@ func locationSort(in string, fields []string) (string, bool) {
 		return "id", false
 	}
 	key := strings.TrimSuffix(in, "_desc")
-	return map[string]string{"code": "code", "name": "name", "nameEn": "name_en", "addressLine": "address_line", "postalCode": "postal_code", "status": "status", "effectiveDate": "effective_date"}[key], strings.HasSuffix(in, "_desc")
+	return map[string]string{"code": "code", "name": "name", "addressLine": "address_line", "postalCode": "postal_code", "status": "status", "effectiveDate": "effective_date"}[key], strings.HasSuffix(in, "_desc")
 }
 func locationQuery(instance, enterprise string, in org.LocationQuery, fields []string, today string) (string, []any) {
 	args := []any{instance, enterprise, today}
@@ -66,7 +66,7 @@ func locationQuery(instance, enterprise string, in org.LocationQuery, fields []s
 		}
 	}
 	if f := in.Filter; f != nil {
-		col := map[string]string{"code": "a.code", "name": "r.name", "nameEn": "coalesce(r.name_en,'')", "addressLine": "r.address_line", "postalCode": "coalesce(r.postal_code,'')", "status": status, "effectiveDate": "r.effective_date"}[f.Field]
+		col := map[string]string{"code": "a.code", "name": "r.name", "addressLine": "r.address_line", "postalCode": "coalesce(r.postal_code,'')", "status": status, "effectiveDate": "r.effective_date"}[f.Field]
 		switch {
 		case f.Field == "effectiveDate":
 			op := map[string]string{"is": "=", "before": "<", "after": ">", "onOrBefore": "<=", "onOrAfter": ">="}[f.Operator]
@@ -79,7 +79,7 @@ func locationQuery(instance, enterprise string, in org.LocationQuery, fields []s
 			add("lower("+col+")=lower(?)", f.Value)
 		}
 	}
-	query := `SELECT a.location_id::text AS id,a.code,r.name,coalesce(r.name_en,'') AS name_en,r.address_line,coalesce(r.postal_code,'') AS postal_code,r.effective_date,` + status + ` AS status FROM organization.location a
+	query := `SELECT a.location_id::text AS id,a.code,r.name,r.address_line,coalesce(r.postal_code,'') AS postal_code,r.effective_date,` + status + ` AS status FROM organization.location a
  JOIN LATERAL(SELECT * FROM organization.location_read x WHERE (x.instance_id,x.enterprise_id,x.object_id)=(a.instance_id,a.enterprise_id,a.location_id) AND (x.valid_period @> $3::date OR x.record_id=a.first_record_id) ORDER BY x.effective_date DESC LIMIT 1) r ON true WHERE ` + strings.Join(where, " AND ")
 	return query, args
 }
@@ -134,9 +134,6 @@ func (u *locationUnit) List(ctx context.Context, in org.LocationQuery, fields []
 		}
 		if has("name") {
 			v.Name = &r.Data.Name
-		}
-		if has("nameEn") {
-			v.NameEn = r.Data.NameEn
 		}
 		if has("countryRegionId") {
 			v.CountryRegionID = &r.Data.CountryID

@@ -55,7 +55,7 @@ func ManagementActionName(key string) string {
 	objects := map[string]string{"enterprise": "企业", "bu": "业务单元", "department": "部门", "legalentity": "法律实体", "location": "地点", "jobfunction": "职类", "jobfamily": "职务系列", "job": "职务", "grade": "职级", "gradeladder": "职级阶梯", "position": "岗位", "positionhierarchy": "岗位层级", "country": "国家/地区", "geoarea": "行政区划", "replenishment": "岗位补员", "assignmentpolicy": "任职与占编规则", "legalpurpose": "法律实体用途", "staffingquota": "岗位核编"}
 	name := objects[object]
 	if name == "" {
-		return key
+		return "原动作名称未登记"
 	}
 	verbs := map[string]string{"read": "查看", "export": "导出", "create": "新建", "deactivate": "停用", "reactivate": "启用", "maintain": "维护", "check": "核对", "publish": "发布"}
 	if verb := verbs[operation]; verb != "" {
@@ -83,7 +83,7 @@ func ManagementActionName(key string) string {
 			return "更正" + name + record + "分类"
 		}
 	}
-	return key
+	return "原动作名称未登记"
 }
 
 // A mandate is one complete ceiling. Authorization never forms a Cartesian product of different mandates.

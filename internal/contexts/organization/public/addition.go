@@ -1,8 +1,7 @@
 package public
 
 type AdditionDefaults struct {
-	Name   *string `json:"name,omitempty"`
-	NameEn *string `json:"nameEn,omitempty"`
+	Name *string `json:"name,omitempty"`
 }
 type AdditionContext struct {
 	AnchorRecordID       string            `json:"anchorRecordId"`

@@ -198,7 +198,7 @@ func TestPersonnelAddressDirectory(t *testing.T) {
 	province := candidate("&q=440000")
 	area := candidate("&parentAreaId=" + province["id"].(string) + "&q=440305")
 	choices := M{"addressCountry": M{"id": country, "sourceVersion": province["path"].([]any)[0].(M)["sourceVersion"]}, "province": choice(province), "area": choice(area)}
-	in := M{"basic": M{"englishName": "Catalog"}, "family": []M{{"fields": M{"familyName": "样本", "relationship": "其他"}}}, "addresses": []M{{"fields": M{"addressType": "通讯地址", "street": "合成地址"}, "choices": choices}}}
+	in := M{"basic": M{"formerName": "Catalog"}, "family": []M{{"fields": M{"familyName": "样本", "relationship": "其他"}}}, "addresses": []M{{"fields": M{"addressType": "通讯地址", "street": "合成地址"}, "choices": choices}}}
 	var original []string
 	must(t, f.admin.QueryRow(f.ctx, "select read_fields from access.subject_grant where principal_id=$1 and action='geoarea.read'", hr.subject).Scan(&original))
 	_, err := f.admin.Exec(f.ctx, "update access.subject_grant set read_fields='{}' where principal_id=$1 and action='geoarea.read'", hr.subject)
@@ -232,7 +232,7 @@ func TestPersonnelAddressDirectory(t *testing.T) {
 	provincePath := "/api/v1/geo-areas/" + province["id"].(string)
 	pd := hr.call("GET", provincePath, nil, "", 200)
 	pr := pd["selectedRecord"].(M)
-	provinceChange := hr.call("POST", provincePath+"/records/"+pr["recordId"].(string)+"/correct", M{"expectedSourceVersion": pd["headSourceVersion"], "expectedRecordRevision": pr["revision"], "changes": M{"nameEn": "Revised province"}}, fnd.NewID(), 200)
+	provinceChange := hr.call("POST", provincePath+"/records/"+pr["recordId"].(string)+"/correct", M{"expectedSourceVersion": pd["headSourceVersion"], "expectedRecordRevision": pr["revision"], "changes": M{"name": "修订后省名"}}, fnd.NewID(), 200)
 	edit := M{"itemId": address.(M)["itemId"], "expectedRevision": address.(M)["revision"], "choices": M{"area": choices["area"]}}
 	reselect := M{"addresses": []M{edit}}
 	fault = post(reselect, 409)

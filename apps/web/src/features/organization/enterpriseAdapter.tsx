@@ -3,8 +3,8 @@ import { submissionChannel } from '../../shared/dated/submission';
 import { mapResponse, type Definition, type DataFields, type Result, type DetailView } from './dated/presentation';
 
 export const ENTERPRISE_PATH = '/settings/organization/enterprise';
-const record = (r: Models['EnterpriseRecord']) => { const { nameEn, ...metadata } = r; return { ...metadata, values: { name: r.name, nameEn } }; };
-const changes = (c?: DataFields): Models['EnterpriseChangesInput'] => ({ name: c?.name ?? undefined, nameEn: c?.nameEn });
+const record = (r: Models['EnterpriseRecord']) => ({ ...r, values: { name: r.name } });
+const changes = (c?: DataFields): Models['EnterpriseChangesInput'] => ({ name: c?.name ?? undefined });
 const result = (r: Models['EnterpriseResult']): Result => ({ ...r, objectId: r.enterpriseId });
 const detail = (d: Models['EnterpriseDetail']): DetailView => ({ ...d,
   selectedRecord: d.selectedRecord && record(d.selectedRecord), timeline: d.timeline.map(record),
@@ -14,7 +14,7 @@ const detail = (d: Models['EnterpriseDetail']): DetailView => ({ ...d,
 });
 export const enterprise: Definition = {
   singleton: true, kind: 'organization.enterprise', basePath: ENTERPRISE_PATH, label: '企业', prefix: 'enterprise', statusReadField: 'state',
-  fields: [{ key: 'name', label: '中文名称', required: true }, { key: 'nameEn', label: '英文名称' }],
+  fields: [{ key: 'name', label: '中文名称', required: true }],
   submissions: submissionChannel<string, Result>('organization.enterprise', 'chnhcm-pending-enterprise-submissions'),
   resolve: (session, pending) => mapResponse(api.POST('/api/v1/enterprise/submissions/{id}/resolve', { params: { path: { id: pending.submissionId }, header: { 'X-CSRF-Token': session.csrf } } }), result),
   resultView: r => ({ kind: 'organization.enterprise', submissionId: r.submissionId, outcome: r.outcome, objectId: r.objectId ?? undefined, sourceVersion: r.sourceVersion ?? undefined, selectedRecordId: r.selectedRecordId ?? undefined, lines: [] }),

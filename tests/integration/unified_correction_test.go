@@ -15,16 +15,15 @@ func TestUnifiedCorrectionAtomicHistoryAndRecovery(t *testing.T) {
 	b := f.login("admin", f.password)
 	input := createBody("UNIFIED_COMBO", "2025-12-01")
 	input["name"] = "初始资料"
-	input["nameEn"] = "Alpha"
 	id := b.call("POST", "/api/v1/business-units", input, foundation.NewID(), 201)["buId"].(string)
 	base := "/api/v1/business-units/" + id
-	b.call("POST", base+"/records", addBody(detail(b, id), "2026-01-01", map[string]any{"name": "甲", "nameEn": "Alpha"}), foundation.NewID(), 201)
-	b.call("POST", base+"/records", addBody(detail(b, id), "2026-06-01", map[string]any{"name": "乙", "nameEn": "Beta"}), foundation.NewID(), 201)
+	b.call("POST", base+"/records", addBody(detail(b, id), "2026-01-01", map[string]any{"name": "甲"}), foundation.NewID(), 201)
+	b.call("POST", base+"/records", addBody(detail(b, id), "2026-06-01", map[string]any{"name": "乙"}), foundation.NewID(), 201)
 	before := detail(b, id)
 	first := before["timeline"].([]any)[1].(map[string]any)
 	source := before["headSourceVersion"].(string)
 	path := base + "/records/" + first["recordId"].(string) + "/correct"
-	body := correctBody(before, first, map[string]any{"name": "甲2", "nameEn": nil})
+	body := correctBody(before, first, map[string]any{"name": "甲2"})
 	body["newEffectiveDate"] = "2026-02-01"
 	body["classification"] = map[string]any{"operationType": "CHANGE", "operationReason": "OTHER_DATA_ADJUSTMENT"}
 	previewBody := map[string]any{}
@@ -44,7 +43,7 @@ func TestUnifiedCorrectionAtomicHistoryAndRecovery(t *testing.T) {
 	if len(rows) != 3 || got["recordId"] != first["recordId"] || got["effectiveDate"] != "2026-02-01" || got["name"] != "甲2" || got["nameEn"] != nil || got["operationReason"] != "OTHER_DATA_ADJUSTMENT" {
 		t.Fatal(got)
 	}
-	if rows[2].(map[string]any)["nameEn"] != "Beta" {
+	if rows[2].(map[string]any)["nameEn"] != nil {
 		t.Fatal("successor overwritten")
 	}
 	if result["previousEffectiveDate"] != "2026-01-01" || result["selectedRecordId"] != first["recordId"] {
@@ -139,7 +138,7 @@ func TestUnifiedCorrectionFacetPermissionsWithoutJointEntry(t *testing.T) {
 			b.call("POST", "/api/v1/business-units/"+id+"/records", addBody(detail(b, id), "2026-06-01", map[string]any{"name": "更改资料"}), foundation.NewID(), 201)
 			mutateLifeGrants(f, b.subject, "DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='bu.timeline.revise'", b.subject)
 			mutateLifeGrants(f, b.subject, "UPDATE access.subject_grant SET write_fields='{}' WHERE principal_id=$1 AND action LIKE 'bu.%'", b.subject)
-			action, fs := "bu.record.correct", `{"name","nameEn"}`
+			action, fs := "bu.record.correct", `{"name"}`
 			if facet == "date" {
 				action, fs = "bu.record.redate", `{"effectiveDate"}`
 			}

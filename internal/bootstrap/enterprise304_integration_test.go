@@ -62,7 +62,7 @@ func TestEnterprise304MaintenanceAndRecovery(t *testing.T) {
 		}
 		return r
 	}
-	body := correct304(first, map[string]any{"name": "企业更名", "nameEn": "Enterprise"})
+	body := correct304(first, map[string]any{"name": "企业更名"})
 	body["newEffectiveDate"] = "2019-01-01"
 	body["classification"] = map[string]any{"operationType": "CREATE", "operationReason": "NEW_ORGANIZATION"}
 	save("/records/"+firstID+"/correct", body, 200)
@@ -75,7 +75,7 @@ func TestEnterprise304MaintenanceAndRecovery(t *testing.T) {
 	inserted := save("/records", addition304(head, "2022-01-01", "CHANGE", "中间名称"), 201)
 	rid := inserted["selectedRecordId"].(string)
 	head = b.call("GET", path+"?selectedRecordId="+rid, nil, "", 200)
-	body = correct304(head, map[string]any{"name": "中间修订", "nameEn": nil})
+	body = correct304(head, map[string]any{"name": "中间修订"})
 	body["newEffectiveDate"] = "2023-01-01"
 	body["classification"] = map[string]any{"operationType": "CHANGE", "operationReason": "OTHER_DATA_ADJUSTMENT"}
 	save("/records/"+rid+"/correct", body, 200)

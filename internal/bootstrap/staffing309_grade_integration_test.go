@@ -6,13 +6,48 @@ import (
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	staffapp "chnhcm.local/chnhcm/internal/contexts/staffing/application"
 	staffdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
+	staff "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"encoding/json"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestStaffing309OriginalReceiptFieldProjection(t *testing.T) {
+	f := fresh(t)
+	b := f.login("admin", f.password)
+	for _, field := range []string{"nameEn", "name"} {
+		t.Run(field, func(t *testing.T) {
+			id := foundation.NewID()
+			const detail = "名称应为 1 至 200 个字符"
+			original, err := json.Marshal(staff.Result{Kind: staff.Grade, SubmissionID: id, Action: "CORRECT", Outcome: "rejected",
+				FailureStatus: 400, Failure: &foundation.Fault{Code: "M03_INVALID_INPUT", Field: field, Message: detail}})
+			must(t, err)
+			f.exec(`INSERT INTO staffing.grade_terminal(instance_id,subject_id,submission_id,digest,result)
+				VALUES($1,$2,$3,decode(repeat('00',32),'hex'),$4::jsonb)`, f.instance, b.subject, id, string(original))
+			for range 2 {
+				got := b.call("POST", "/api/v1/grades/submissions/"+id+"/resolve", nil, "", 200)
+				if got["submissionId"] != id || got["outcome"] != "rejected" || got["action"] != "CORRECT" || got["failureStatus"] != float64(400) || got["replayed"] != true {
+					t.Fatalf("original outcome changed: %v", got)
+				}
+				failure := got["failure"].(map[string]any)
+				if failure["code"] != "M03_INVALID_INPUT" {
+					t.Fatalf("original error code changed: %v", failure)
+				}
+				value, present := failure["field"]
+				if field == "nameEn" && (present || failure["message"] != "原提交未生效") || field == "name" && (value != field || failure["message"] != detail) {
+					t.Fatalf("unexpected public failure: %v", failure)
+				}
+			}
+			if f.scalar(`SELECT count(*) FROM staffing.grade_terminal WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3 AND result=$4::jsonb`, f.instance, b.subject, id, string(original)) != 1 {
+				t.Fatal("resolving changed the archived terminal")
+			}
+		})
+	}
+}
 
 func TestStaffing309DefaultFloorAndInstanceIsolation(t *testing.T) {
 	f := freshWithEnterpriseStart(t, "1984-01-01")
@@ -80,12 +115,12 @@ func TestStaffing309IdentityShapeAndRecovery(t *testing.T) {
 	b, f := h.b, h.f
 	before := businessSnapshot(t, f)
 	key := foundation.NewID()
-	body := map[string]any{"code": " g-01 ", "name": " 初级 ", "nameEn": "e\u0301", "description": "说明\r\n第二行", "operationType": "CREATE", "operationReason": "NEW_GRADE"}
+	body := map[string]any{"code": " g-01 ", "name": " 初级 ", "description": "说明\r\n第二行", "operationType": "CREATE", "operationReason": "NEW_GRADE"}
 	created := b.call("POST", "/api/v1/grades", body, key, 201)
 	id := created["objectId"].(string)
 	v := h.detail("grade", id, "")
 	r := rec307(v)
-	if v["code"] != "G-01" || r["name"] != "初级" || r["nameEn"] != "é" || r["description"] != "说明\n第二行" || r["effectiveDate"] != "1900-01-01" {
+	if v["code"] != "G-01" || r["name"] != "初级" || r["nameEn"] != nil || r["description"] != "说明\n第二行" || r["effectiveDate"] != "1900-01-01" {
 		t.Fatalf("normalization/default differs: %v", v)
 	}
 	for _, field := range []string{"jobFamilyId", "responsibilities", "requirements", "gradeIds", "rank", "salary"} {
@@ -222,7 +257,7 @@ func TestStaffing309FieldRightsSortAndCSV(t *testing.T) {
 	csv307(t, b, "/api/v1/grades/export", in, 403)
 	delete(in, "sort")
 	rows := csv307(t, b, "/api/v1/grades/export", in, 200)
-	want := [][]string{{"编码", "名称", "英文名称", "说明", "状态", "生效日期"}, {"CSV309-A", "资料 CSV309-A", "Definition CSV309-A", "'=1+1", "启用", "2000-01-01"}, {"CSV309-B", "资料 CSV309-B", "Definition CSV309-B", "原文,含逗号\n第二行\"引号\"", "启用", "2000-01-01"}}
+	want := [][]string{{"编码", "名称", "说明", "状态", "生效日期"}, {"CSV309-A", "资料 CSV309-A", "'=1+1", "启用", "2000-01-01"}, {"CSV309-B", "资料 CSV309-B", "原文,含逗号\n第二行\"引号\"", "启用", "2000-01-01"}}
 	if !reflect.DeepEqual(rows, want) {
 		t.Fatalf("CSV values differ: %v", rows)
 	}
@@ -246,23 +281,37 @@ func TestStaffing309FieldRightsSortAndCSV(t *testing.T) {
 	in = map[string]any{"draftId": foundation.NewID(), "query": query}
 	draft = b.call("POST", "/api/v1/grades/selection/start", in, "", 200)
 	in["expectedRevision"] = draft["revision"]
-	for _, sort := range []string{"code", "name", "-name", "nameEn", "-nameEn"} {
+	for _, sort := range []string{"code", "name", "-name"} {
 		b.call("GET", "/api/v1/grades?sort="+sort, nil, "", 200)
 	}
 	b.call("GET", "/api/v1/grades?sort=-code", nil, "", 400)
-	for _, sort := range []string{"status", "effectiveDate", "description"} {
+	for _, sort := range []string{"status", "effectiveDate", "description", "nameEn", "-nameEn"} {
 		b.call("GET", "/api/v1/grades?sort="+sort, nil, "", 403)
 	}
 	b.call("GET", "/api/v1/grades?jobFamilyId="+foundation.NewID(), nil, "", 400)
 	reader := f.login("reader", f.readPassword)
 	reader.call("GET", "/api/v1/grades/"+a["id"].(string), nil, "", 200)
 	reader.call("POST", "/api/v1/grades", map[string]any{"code": "DENIED", "name": "拒绝", "operationType": "CREATE", "operationReason": "NEW_GRADE"}, foundation.NewID(), 403)
+	// A pre-retirement grant can still exist in a persistent customer database.
+	f.exec("UPDATE access.subject_grant SET read_fields=array_append(read_fields,'nameEn') WHERE action IN ('grade.read','grade.history.read') AND principal_id=$1", b.subject)
+	legacy := h.refresh("grade", a)
+	for _, field := range legacy["capabilities"].(map[string]any)["readFields"].([]any) {
+		if field == "nameEn" {
+			t.Fatal("archived grant advertised the retired field")
+		}
+	}
+	h.correct("grade", legacy, map[string]any{"name": "不得部分保存", "nameEn": nil}, nil, 400)
+	if h.refresh("grade", a)["headSourceVersion"] != legacy["headSourceVersion"] {
+		t.Fatal("retired input changed the saved source")
+	}
 	f.exec(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'nameEn') WHERE action LIKE 'grade.%' AND principal_id=$1`, b.subject)
-	csv307(t, b, "/api/v1/grades/export", in, 403)
+	csv307(t, b, "/api/v1/grades/export", in, 200)
 	v := h.refresh("grade", a)
 	if _, ok := rec307(v)["nameEn"]; ok {
 		t.Fatal("hidden field leaked")
 	}
+	f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'description') WHERE action='grade.export' AND principal_id=$1", b.subject)
+	csv307(t, b, "/api/v1/grades/export", in, 403)
 	b.call("GET", "/api/v1/grades?sort=nameEn", nil, "", 403)
 	b.call("GET", "/api/v1/grades?filterField=nameEn&filterOperator=contains&filterValue=Definition", nil, "", 403)
 	f.exec(`UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'description') WHERE action='grade.record.correct' AND principal_id=$1`, b.subject)
@@ -286,7 +335,7 @@ func TestStaffing309DatedMaintenance(t *testing.T) {
 			first, oldsource := rec307(v)["recordId"].(string), v["headSourceVersion"].(string)
 			s.add(k, v, "ADD", "2010-01-01", map[string]any{"name": "独立后项"}, 200)
 			v = s.detail(k, id, first)
-			s.correct(k, v, map[string]any{"name": "更正首项", "nameEn": nil}, nil, 200)
+			s.correct(k, v, map[string]any{"name": "更正首项"}, nil, 200)
 			v = s.detail(k, id, "")
 			if rec307(v)["name"] != "独立后项" {
 				t.Fatal("successor changed")

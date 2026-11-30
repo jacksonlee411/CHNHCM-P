@@ -20,7 +20,7 @@ func TestLocation204HongKong(t *testing.T) {
 	b := f.login("admin", f.password)
 	reader := f.login("reader", f.readPassword)
 	country, area := geoCountry203(t, f, "HK"), geoID203(t, f, "CW")
-	body := map[string]any{"code": "HK-204", "name": "香港办公地点", "nameEn": "Hong Kong office", "countryRegionId": country, "geoAreaId": area, "addressLine": "中环一号", "postalCode": "00100", "operationType": "CREATE", "operationReason": "NEW_LOCATION"}
+	body := map[string]any{"code": "HK-204", "name": "香港办公地点", "countryRegionId": country, "geoAreaId": area, "addressLine": "中环一号", "postalCode": "00100", "operationType": "CREATE", "operationReason": "NEW_LOCATION"}
 	sid := foundation.NewID()
 	code, saved, err := b.response("POST", "/api/v1/locations", body, sid)
 	must(t, err)

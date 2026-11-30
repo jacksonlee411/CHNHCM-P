@@ -16,14 +16,14 @@ async function startAdd(page:Page,label='新增记录'){
 async function submitAdd(page:Page,status=201){const response=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/records'));await page.getByRole('button',{name:'保存',exact:true}).click();const r=await response;expect(r.status()).toBe(status);if(status<300)await expect(page.locator('.object-form')).toHaveCount(0);return r.json()}
 
 for(const later of [false,true])test(`TL302303 首条更正后独立${later?'插入':'新增'}原日期资料，每次保存可查且不自动复制`,async({page})=>{
- await open(page);await create(page,'2026-06-01');if(later){await life(page,'DEACTIVATE','2026-07-01');await life(page,'REACTIVATE','2026-08-01','丙','Gamma');await add(page,'2026-10-01','丁','Delta')}
+ await open(page);await create(page,'2026-06-01');if(later){await life(page,'DEACTIVATE','2026-07-01');await life(page,'REACTIVATE','2026-08-01','丙');await add(page,'2026-10-01','丁')}
  const original=await read(page);const corrected=await correctFirst(page);const intermediate=await read(page);
  expect(intermediate.timeline).toHaveLength(original.timeline.length);expect(intermediate.timeline[0]).toMatchObject({recordId:original.timeline[0].recordId,effectiveDate:'2026-01-01',name:'早',operationType:'CREATE'});expect(intermediate.timeline.some((r:any)=>r.effectiveDate==='2026-06-01')).toBe(false);
  expect((await read(page,'2026-06-01')).selectedRecord.name).toBe('早');await page.reload();await expect(page.getByRole('button',{name:'更多操作',exact:true})).toBeEnabled();await select(page,'2026-01-01');
  await startAdd(page,later?'插入记录':'新增记录');await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('甲');
  const added=await submitAdd(page);expect(added.submissionId).not.toBe(corrected.submissionId);expect(added.sourceVersion).not.toBe(corrected.sourceVersion);expect(added.targetRecordId).not.toBe(original.timeline[0].recordId);
  expect((await read(page,'2026-05-31')).selectedRecord.name).toBe('早');expect((await read(page,'2026-06-01')).selectedRecord.name).toBe('甲');
- if(later){expect((await read(page,'2026-07-01')).selectedRecord.name).toBe('甲');expect((await read(page,'2026-08-01')).selectedRecord.nameEn).toBe('Gamma');expect((await read(page,'2026-10-01')).selectedRecord.name).toBe('丁')}
+ if(later){expect((await read(page,'2026-07-01')).selectedRecord.name).toBe('甲');expect((await read(page,'2026-08-01')).selectedRecord.name).toBe('丙');expect((await read(page,'2026-10-01')).selectedRecord.name).toBe('丁')}
  expect((await read(page,undefined,original.headSourceVersion)).timeline).toEqual(original.timeline);expect((await read(page,undefined,corrected.sourceVersion)).timeline).toEqual(intermediate.timeline);
  await page.getByRole('tab',{name:'变更日志',exact:true}).click();await expect(page.locator('.change-operation').first()).toContainText('新增');await expect(page.locator('.change-operation').nth(1)).toContainText('更正记录');
 });

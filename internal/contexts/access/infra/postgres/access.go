@@ -327,6 +327,14 @@ func (g *guard) evaluate(in access.Intent) access.Decision {
 		}
 		d.Allowed = d.Allowed && complete
 	}
+	// Stored grants still authorize access to their original receipts. Only current
+	// field identifiers are advertised to callers and used to project data.
+	delete(read, "englishName")
+	delete(write, "englishName")
+	if !strings.HasPrefix(in.Action, "country.") {
+		delete(read, "nameEn")
+		delete(write, "nameEn")
+	}
 	for f := range read {
 		d.ReadFields = append(d.ReadFields, f)
 	}
@@ -699,7 +707,7 @@ func InitializePrincipal(ctx context.Context, tx pgx.Tx, instance, enterprise, i
 		return id, nil
 	}
 	var batch pgx.Batch
-	fields := []string{"code", "name", "nameEn", "effectiveDate", "operationType", "operationReason"}
+	fields := []string{"code", "name", "effectiveDate", "operationType", "operationReason"}
 	actions := []string{"bu.read", "bu.history.read"}
 	if !readOnly {
 		actions = append(actions, "bu.export", "bu.create", "bu.record.add", "bu.record.correct", "bu.deactivate", "bu.reactivate", "bu.first.reclassify", "bu.record.reclassify", "bu.deactivation.reclassify", "bu.reactivation.reclassify", "bu.record.delete", "bu.deactivation.delete", "bu.reactivation.delete", "bu.record.redate", "bu.first.redate", "bu.deactivation.redate", "bu.reactivation.redate")

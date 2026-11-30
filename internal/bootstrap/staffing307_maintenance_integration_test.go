@@ -49,7 +49,7 @@ func base307(k string) string {
 }
 func (s *staffing307) create(k, code, family string) map[string]any {
 	s.t.Helper()
-	body := map[string]any{"code": code, "name": "资料 " + code, "nameEn": "Definition " + code, "effectiveDate": "2000-01-01", "operationType": "CREATE", "operationReason": "NEW_JOB_FAMILY"}
+	body := map[string]any{"code": code, "name": "资料 " + code, "effectiveDate": "2000-01-01", "operationType": "CREATE", "operationReason": "NEW_JOB_FAMILY"}
 	if k == "job" {
 		body["jobFunctionId"] = s.b.functionForJobs("1900-01-01")
 		body["jobFamilyId"] = family
@@ -158,7 +158,7 @@ func TestStaffing307DatedMaintenance(t *testing.T) {
 			first, oldsource := rec307(v)["recordId"].(string), v["headSourceVersion"].(string)
 			s.add(k, v, "ADD", "2010-01-01", map[string]any{"name": "独立后项"}, 200)
 			v = s.detail(k, id, first)
-			s.correct(k, v, map[string]any{"name": "更正首项", "nameEn": nil}, nil, 200)
+			s.correct(k, v, map[string]any{"name": "更正首项"}, nil, 200)
 			v = s.detail(k, id, "")
 			if rec307(v)["name"] != "独立后项" {
 				t.Fatal("successor changed")

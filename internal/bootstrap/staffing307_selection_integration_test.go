@@ -78,16 +78,16 @@ func TestStaffing307SelectionCSVAndNavigation(t *testing.T) {
 			delete(in, "excludedIds")
 			in["sort"] = "-code"
 			cells := csv307(t, h.b, base307(k)+"/export", in, 200)
-			cols := 6
+			cols := 5
 			if k == "job" {
-				cols = 9
+				cols = 8
 			}
 			if len(cells) != 3 || len(cells[0]) != cols || cells[1][0] != "CSV307-B" || cells[2][0] != "CSV307-A" {
 				t.Fatal("CSV membership/order/columns wrong")
 			}
-			textcol := 3
+			textcol := 2
 			if k == "job" {
-				textcol = 4
+				textcol = 3
 			}
 			if cells[1][textcol] != "原文,含逗号\n第二行\"引号\"" || cells[2][textcol] != "'=1+1" {
 				t.Fatal("CSV literal content/formula guard wrong")

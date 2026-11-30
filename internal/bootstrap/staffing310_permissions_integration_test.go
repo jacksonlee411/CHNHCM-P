@@ -111,11 +111,11 @@ func TestStaffing310LadderExportAndLog(t *testing.T) {
 	draft := b.call("POST", base307("gradeladder")+"/selection/start", in, "", 200)
 	in["expectedRevision"] = draft["revision"]
 	rows := csv307(t, b, base307("gradeladder")+"/export", in, 200)
-	if len(rows) != 2 || len(rows[0]) != 7 || rows[0][6] != "职级成员" {
+	if len(rows) != 2 || len(rows[0]) != 6 || rows[0][5] != "职级成员" {
 		t.Fatal("wrong CSV shape")
 	}
 	var members [][2]string
-	must(t, json.Unmarshal([]byte(rows[1][6]), &members))
+	must(t, json.Unmarshal([]byte(rows[1][5]), &members))
 	if !reflect.DeepEqual(members, [][2]string{{"EB310", "资料 EB310"}, {"EA310", "原名,含逗号"}}) {
 		t.Fatalf("wrong CSV order/value: %v", members)
 	}

@@ -88,9 +88,9 @@ func TestStaffing307HTTPAdmissionIdentityAndConcurrentReads(t *testing.T) {
 	body["name"] = nil
 	b.call("POST", "/api/v1/jobs", body, foundation.NewID(), 400)
 	v := h.detail("job", jid, "")
-	h.correct("job", v, map[string]any{"nameEn": nil, "requirements": "说明\r\n后行"}, nil, 200)
+	h.correct("job", v, map[string]any{"requirements": "说明\r\n后行"}, nil, 200)
 	v = h.refresh("job", v)
-	if rec307(v)["requirements"] != "说明\n后行" || rec307(v)["nameEn"] != "" {
+	if rec307(v)["requirements"] != "说明\n后行" || rec307(v)["nameEn"] != nil {
 		t.Fatal("optional text semantics changed")
 	}
 	h.correct("job", v, map[string]any{"name": nil}, nil, 400)

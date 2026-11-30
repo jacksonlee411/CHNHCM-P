@@ -533,7 +533,7 @@
     "TestT07RealCommitCommunicationLossPreservesIdentity": 3,
     "TestT07RetiredReasonRetainsExactStoredSnapshot": 3,
     "TestT07SessionTouchDoesNotExtendAbsoluteExpiry": 5,
-    "TestT07SharedStrictWriteParserAndOptionalEnglish": 3,
+    "TestT07SharedStrictWriteParserAndRetiredEnglish": 3,
     "TestT07StorageCompositeRangesAndSourceChains": 3,
     "TestT07TerminalAndEventStorageShapes": 3,
     "TestT07UnsupportedBusinessEntrypointsRemainClosed": 3,

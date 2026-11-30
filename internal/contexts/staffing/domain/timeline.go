@@ -27,7 +27,7 @@ func (k Kind) Valid() bool {
 	return k == JobFunction || k == Family || k == Job || k == Grade || k == Ladder || k == Position
 }
 func Fields(k Kind) []string {
-	v := []string{"code", "name", "nameEn", "status", "effectiveDate", "operationType", "operationReason"}
+	v := []string{"code", "name", "status", "effectiveDate", "operationType", "operationReason"}
 	if k == Position {
 		return append(v, PositionFields()...)
 	}
@@ -231,8 +231,8 @@ func patch(k Kind, base map[string]string, changes map[string]*string) (map[stri
 		}
 		var err error
 		switch key {
-		case "name", "nameEn":
-			raw, err = foundation.NormalizeName(raw, key == "name")
+		case "name":
+			raw, err = foundation.NormalizeName(raw, true)
 		case "description":
 			if k != Family && k != JobFunction {
 				return nil, invalid("字段不适用于职务")
@@ -690,8 +690,10 @@ func ChangedFields(a, b Timeline, c Command) []string {
 		}
 	}
 	out := []string{}
-	for k := range set {
-		out = append(out, k)
+	for _, k := range Fields(b.Kind) {
+		if set[k] {
+			out = append(out, k)
+		}
 	}
 	slices.Sort(out)
 	return out

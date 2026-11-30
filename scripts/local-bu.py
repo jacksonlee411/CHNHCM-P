@@ -4,12 +4,14 @@ import argparse
 import hashlib
 import json
 import os
+from pathlib import Path
 import secrets
 import shutil
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 import uuid
@@ -21,6 +23,23 @@ from local_runtime import (ROOT, CONFIG, PROCESSES, PROJECT, read_private,
 BIN = runtime.BIN
 LOG = ROOT / ".local" / "runtime" / runtime.PROFILE
 DEVELOPMENT_LOGIN_PASSWORD = "admin1234567"
+
+
+def build_fixed_web(dist, web_env):
+    with tempfile.TemporaryDirectory(dir=dist.parent, prefix=".web-build-") as workspace:
+        staged = Path(workspace) / "web"
+        previous = Path(workspace) / "previous"
+        run(["corepack", "pnpm", "--filter", "@chnhcm/web", "exec", "vite", "build", "--outDir", str(staged)], web_env)
+        if not (staged / "index.html").is_file():
+            raise RuntimeError("Fixed Web build did not produce index.html")
+        if dist.exists():
+            dist.rename(previous)
+        try:
+            staged.rename(dist)
+        except OSError:
+            if previous.exists():
+                previous.rename(dist)
+            raise
 
 
 def configuration(create=False):
@@ -367,7 +386,7 @@ def execute(args):
             # A retained environment serves its own build, so later source edits
             # cannot silently change its frontend while its API stays frozen.
             dist = BIN / "web"
-            run(["corepack", "pnpm", "--filter", "@chnhcm/web", "exec", "vite", "build", "--outDir", str(dist)], web_env)
+            build_fixed_web(dist, web_env)
             sources = subprocess.check_output(["git", "ls-files", "--cached", "--others", "--exclude-standard", "--",
                 "cmd", "internal", "db", "api", "apps/web", "packages", "go.mod", "go.sum", "pnpm-lock.yaml"], cwd=ROOT, text=True).splitlines()
             manifest = dict(baseCommit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),

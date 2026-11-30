@@ -167,7 +167,7 @@ func (s Service) CancelSelection(ctx context.Context, c access.Credentials, in o
 	return s.read(ctx, c, func(u Unit) error { return u.CancelDraft(ctx, in.DraftID, in.ExpectedRevision) })
 }
 
-var exportFields = []string{"code", "name", "nameEn", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization", "status", "effectiveDate"}
+var exportFields = []string{"code", "name", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization", "status", "effectiveDate"}
 
 func (s Service) ExportSelection(ctx context.Context, c access.Credentials, in org.LegalEntityExportInput) (out org.LegalEntityExport, err error) {
 	q, e := selectionQuery(in.Query, in.Sort, 1, 20)
@@ -226,7 +226,7 @@ func (s Service) ExportSelection(ctx context.Context, c access.Credentials, in o
 		}
 		writer := csv.NewWriter(file)
 		writer.UseCRLF = true
-		if e = writer.Write([]string{"编码", "名称", "英文名", "国家/地区", "主体类别", "登记类型", "登记号码", "设立单位说明", "状态", "生效日期"}); e != nil {
+		if e = writer.Write([]string{"编码", "名称", "国家/地区", "主体类别", "登记类型", "登记号码", "设立单位说明", "状态", "生效日期"}); e != nil {
 			return e
 		}
 		text := func(p *string) string {
@@ -267,7 +267,7 @@ func (s Service) ExportSelection(ctx context.Context, c access.Credentials, in o
 				if v.CountryRestricted || v.CountryName == nil {
 					return denied()
 				}
-				if e = writer.Write([]string{shared.CSVText(t.Code), shared.CSVText(r.Data.Name), text(r.Data.NameEn), text(v.CountryName), d.SubjectTypeLabel(r.Data.SubjectType), text(r.Data.RegistrationType), text(r.Data.RegistrationNumber), text(r.Data.EstablishingOrganization), map[string]string{"active": "启用", "inactive": "停用", "not_effective": "未生效"}[state], r.Date}); e != nil {
+				if e = writer.Write([]string{shared.CSVText(t.Code), shared.CSVText(r.Data.Name), text(v.CountryName), d.SubjectTypeLabel(r.Data.SubjectType), text(r.Data.RegistrationType), text(r.Data.RegistrationNumber), text(r.Data.EstablishingOrganization), map[string]string{"active": "启用", "inactive": "停用", "not_effective": "未生效"}[state], r.Date}); e != nil {
 					return e
 				}
 			}

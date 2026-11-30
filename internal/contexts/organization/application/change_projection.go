@@ -13,9 +13,6 @@ func changeContext(r *domain.Record, fields []string) *org.ChangeRecordContext {
 	}
 	v := PublicRecord(*r, fields)
 	c := &org.ChangeRecordContext{EffectiveDate: v.EffectiveDate, Name: v.Name, State: v.State, OperationType: v.OperationType, TypeLabel: v.TypeLabel, OperationReason: v.OperationReason, ReasonLabel: v.ReasonLabel}
-	if slices.Contains(fields, "nameEn") {
-		c.NameEn = &v.NameEn
-	}
 	if slices.Contains(fields, "effectiveDate") {
 		c.EndExclusive = &v.EndExclusive
 		c.EndInclusive = &v.EndInclusive
@@ -30,13 +27,6 @@ func changeValue(c *org.ChangeRecordContext, field string) org.ChangeValue {
 	switch field {
 	case "name":
 		v.Text = c.Name
-	case "nameEn":
-		if c.NameEn != nil {
-			v.Text = *c.NameEn
-		}
-		if v.Text == nil {
-			v.Kind = "empty"
-		}
 	case "effectiveDate":
 		v.Kind = "date"
 		v.Text = &c.EffectiveDate
@@ -74,10 +64,6 @@ func BuildChangeItem(recordID, kind, previousSource, source string, before, afte
 			continue
 		}
 		a, b := changeValue(item.BeforeContext, field), changeValue(item.AfterContext, field)
-		// An absent optional value is not a material field change on creation/deletion.
-		if field == "nameEn" && (a.Kind == "missing" && b.Kind == "empty" || a.Kind == "empty" && b.Kind == "missing") {
-			continue
-		}
 		changed := !reflect.DeepEqual(a, b)
 		if field == "operationReason" && before != nil && after != nil && before.Type != after.Type {
 			changed = true

@@ -15,10 +15,10 @@ func TestT07PartialFieldsNoChangeAndRetiredReason(t *testing.T) {
 		wantEn   *string
 		noChange bool
 	}{
-		{"TL053_clear", map[string]*string{"nameEn": nil}, "乙", nil, false},
+
 		{"TL053_omit", map[string]*string{"name": textValue("新")}, "新", textValue("Beta"), false},
-		{"TL054_same", map[string]*string{"name": textValue("乙"), "nameEn": textValue("Beta")}, "乙", textValue("Beta"), true},
-		{"TL054_normalized_same", map[string]*string{"name": textValue("　乙 "), "nameEn": textValue(" Beta　")}, "乙", textValue("Beta"), true},
+		{"TL054_same", map[string]*string{"name": textValue("乙")}, "乙", textValue("Beta"), true},
+		{"TL054_normalized_same", map[string]*string{"name": textValue("　乙 ")}, "乙", textValue("Beta"), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := baseline()
@@ -66,7 +66,7 @@ func TestT07ReactivationPartialFieldsAndF10(t *testing.T) {
 		wantEn   *string
 	}{
 		{"TL062_Chinese_only", map[string]*string{"name": textValue("新")}, "新", textValue("Alpha")},
-		{"TL062_English_null", map[string]*string{"nameEn": nil}, "甲", nil},
+		{"TL062_inherit", nil, "甲", textValue("Alpha")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, e := Calculate(context.Background(), []Record{f, s}, "f", "2020-01-01", []Item{lifeItem("r", "2026-05-01", "REACTIVATE", "BUSINESS_RESUMPTION", tc.changes)})
@@ -110,7 +110,7 @@ func TestT07ReactivationPartialFieldsAndF10(t *testing.T) {
 	for i, r := range base[1:] {
 		var changes map[string]*string
 		if r.Type != "DEACTIVATE" {
-			changes = map[string]*string{"name": textValue(r.Data.Name), "nameEn": r.Data.NameEn}
+			changes = map[string]*string{"name": textValue(r.Data.Name)}
 		}
 		reason := "NAME_ADJUSTMENT"
 		if r.Type == "DEACTIVATE" {
@@ -129,7 +129,7 @@ func TestT07ReactivationPartialFieldsAndF10(t *testing.T) {
 			if j == len(next.Records)-1 {
 				end = ""
 			}
-			if a.Data.Name != want.Data.Name || !reflect.DeepEqual(a.Data.NameEn, want.Data.NameEn) || a.Date != want.Date || a.End != end || a.Type != want.Type || a.State != want.State {
+			if a.Data.Name != want.Data.Name || !reflect.DeepEqual(a.Data.NameEn, base[0].Data.NameEn) || a.Date != want.Date || a.End != end || a.Type != want.Type || a.State != want.State {
 				t.Fatal(i, j, a, want)
 			}
 		}

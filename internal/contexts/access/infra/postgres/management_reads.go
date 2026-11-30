@@ -449,8 +449,40 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 	if e != nil {
 		return v, e
 	}
+	// A migrated policy version can be shared by country and non-country roles.
+	// Grant details follow their own binding. A shared version shows common fields.
+	countryOnly := map[string]bool{}
+	registerBinding := func(role, fields string) bool {
+		actions := m.versions[definitionKey{"role", role}].Actions
+		country := slices.ContainsFunc(actions, func(a string) bool { return strings.HasPrefix(a, "country.") })
+		allCountry, seen := countryOnly[fields]
+		countryOnly[fields] = country && (!seen || allCountry)
+		return country
+	}
+	for i := range v.Grants {
+		grant := &v.Grants[i]
+		country := registerBinding(grant.Role, grant.Fields)
+		def := m.versions[definitionKey{"fields", grant.Fields}]
+		grant.Read, grant.Write = publicPolicyFields(def.Read, country), publicPolicyFields(def.Write, country)
+	}
+	for _, mandate := range v.Mandates {
+		registerBinding(mandate.Limit.Role, mandate.Limit.Fields)
+	}
+	for i := range v.Versions {
+		def := &v.Versions[i]
+		if def.Kind == "fields" {
+			def.Read, def.Write = publicPolicyFields(def.Read, countryOnly[def.ID]), publicPolicyFields(def.Write, countryOnly[def.ID])
+		}
+	}
 	return v, m.finish(g)
 }
+
+func publicPolicyFields(fields []string, country bool) []string {
+	return slices.DeleteFunc(slices.Clone(fields), func(field string) bool {
+		return field == "englishName" || field == "nameEn" && !country
+	})
+}
+
 func areaFor(op string) string {
 	switch strings.Split(op, ".")[0] {
 	case "version":

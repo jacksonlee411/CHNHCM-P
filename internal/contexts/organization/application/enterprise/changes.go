@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var changeFields = []string{"name", "nameEn", "effectiveDate", "period", "state", "operationType", "operationReason"}
+var changeFields = []string{"name", "effectiveDate", "period", "state", "operationType", "operationReason"}
 
 func changeAllowed(field string, fields []string) bool {
 	if field == "period" {
@@ -34,10 +34,6 @@ func changeValue(r *org.EnterpriseRecord, field string) org.ChangeValue {
 	switch field {
 	case "name":
 		return text(r.Name)
-	case "nameEn":
-		if r.NameEn != nil {
-			return text(*r.NameEn)
-		}
 	case "effectiveDate":
 		v := text(r.EffectiveDate)
 		v.Kind = "date"

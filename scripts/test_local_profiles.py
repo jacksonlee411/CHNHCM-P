@@ -49,6 +49,28 @@ class LocalProfilesTest(unittest.TestCase):
         self.assertFalse(runtime.PROFILE_INFO.exists())
         self.assertEqual(runtime.read_private(runtime.CONFIG), {"preserve": "business history"})
 
+    def test_fixed_web_replaces_generated_assets_only_after_a_complete_build(self):
+        dist = self.bin / "web"
+        dist.mkdir(parents=True)
+        (dist / "index.html").write_text("previous")
+        (dist / "old.js").write_text("previous")
+
+        def build(args, env):
+            output = Path(args[-1])
+            output.mkdir()
+            (output / "current.js").write_text("current")
+            if env["complete"]:
+                (output / "index.html").write_text("current")
+
+        with patch.object(bu, "run", side_effect=build):
+            with self.assertRaisesRegex(RuntimeError, "index.html"):
+                bu.build_fixed_web(dist, {"complete": False})
+            self.assertEqual((dist / "index.html").read_text(), "previous")
+            self.assertTrue((dist / "old.js").exists())
+            bu.build_fixed_web(dist, {"complete": True})
+        self.assertEqual({p.name for p in dist.iterdir()}, {"index.html", "current.js"})
+        self.assertEqual((dist / "index.html").read_text(), "current")
+
     def test_set_default_requires_a_persistent_profile_of_this_checkout(self):
         preference = self.state.parent / "checkout-default" / "preferred-profile.json"
         command = argparse.Namespace(command="set-default")

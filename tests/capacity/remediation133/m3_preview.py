@@ -13,6 +13,13 @@ from measure import Lane,parallel,measured,stats
 sys.path.insert(0,str(ROOT/'tests/capacity/storage130'))
 from growth import case,resource,sql,save
 
+def assert_restored_timeline(restored, original):
+    fields = ('recordId', 'effectiveDate', 'name', 'state', 'operationType', 'operationReason')
+    for got, want in zip(restored, original, strict=True):
+        assert 'nameEn' not in got and 'nameEn' not in want
+        for field in fields:
+            assert got[field] == want[field], field
+
 def run(a):
  assert not a.output.exists()
  case.BIN=a.binary.resolve(); name=resource(a.private)
@@ -58,9 +65,8 @@ def run(a):
   after,_=clients[0].call('GET',path);assert after['headSourceVersion']==head and after['timeline']==detail['timeline']
   key=str(uuid.uuid4());v,_=clients[0].call('POST',path+'/records/'+last['recordId']+'/delete',dict(expectedSourceVersion=head,expectedRecordRevision=last['revision']),key)
   assert v['outcome']=='accepted';receipts.append(v);result['fixtureWrites']+=1
-  restored,_=clients[0].call('GET',path);assert len(restored['timeline'])==len(original)
-  for got,want in zip(restored['timeline'],original):
-   for field in ['recordId','effectiveDate','name','nameEn','state','operationType','operationReason']:assert got.get(field)==want.get(field)
+  restored,_=clients[0].call('GET',path)
+  assert_restored_timeline(restored['timeline'],original)
   result['completed']=True
  finally:
   server.close();save(a.private/(a.output.stem+'-receipts.json'),receipts)

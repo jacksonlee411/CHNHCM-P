@@ -179,7 +179,7 @@ func (b *browser) call(method, path string, body any, key string, status int) ma
 	return v
 }
 func createBody(code, date string) map[string]any {
-	return map[string]any{"code": code, "name": "未来业务单元", "nameEn": "Future unit", "effectiveDate": date, "operationType": "CREATE", "operationReason": "NEW_ORGANIZATION"}
+	return map[string]any{"code": code, "name": "未来业务单元", "effectiveDate": date, "operationType": "CREATE", "operationReason": "NEW_ORGANIZATION"}
 }
 func (f *fixture) scalar(query string, args ...any) int {
 	f.t.Helper()

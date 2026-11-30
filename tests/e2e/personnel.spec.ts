@@ -956,7 +956,7 @@ async function open504(page: Page, role = 'admin') {
   const saved = await request(page, 'POST', '/api/v1/persons/' + id + '/corrections', {
     submissionId: randomUUID(),
     expectedSourceVersion: root.body.sourceVersion,
-    basic: { englishName: 'Alexandria'.repeat(8) },
+    basic: { formerName: 'Alexandria'.repeat(8) },
     documents: [
       {
         fields: {
@@ -1063,8 +1063,8 @@ for (const [width, height] of desktopViewports)
         const basic = page.locator('#profile-basic');
         if (mode === '编辑') await expect(basic.getByRole('textbox', { name: '姓名', exact: true })).toBeVisible();
         const labels = basic.locator('.object-field-label');
-        await expect(labels).toHaveCount(14);
-        await expect(labels.nth(7)).toBeVisible();
+        await expect(labels).toHaveCount(13);
+        await expect(labels.nth(6)).toBeVisible();
         const layout = await labels.evaluateAll((nodes) =>
           nodes.map((label) => {
             const r = label.getBoundingClientRect(),
@@ -1076,7 +1076,6 @@ for (const [width, height] of desktopViewports)
           '工号',
           '姓名',
           '曾用名',
-          '英文名',
           '出生日期',
           '性别',
           '婚姻状况',
@@ -1088,8 +1087,8 @@ for (const [width, height] of desktopViewports)
           '户口性质',
           '政治面貌',
         ]);
-        expect(layout[0].y).toBe(layout[7].y);
-        expect(layout[7].x).toBeGreaterThan(layout[0].x);
+        expect(layout[0].y).toBe(layout[6].y);
+        expect(layout[6].x).toBeGreaterThan(layout[0].x);
         expect(layout[1].y - layout[0].y).toBeLessThanOrEqual(40);
         for (const f of layout) {
           expect(f.valueX).toBeGreaterThan(f.x + 90);
@@ -1426,21 +1425,27 @@ test('504 第二批目录选择、错误归焦与跨栏保存', async ({ page })
   await family.getByRole('button', { name: '编辑 · 合成甲' }).click();
   await page.locator('#row-familyPhone').fill('');
   await btn('应用').click();
-  const area = (await request(page, 'GET', '/api/v1/geo-areas?q=440305')).body.items[0];
-  const geo = '/api/v1/geo-areas/' + area.id;
-  const seen = (await request(page, 'GET', geo)).body;
-  const revision = await request(
-    page,
-    'POST',
-    geo + '/records/' + seen.selectedRecord.recordId + '/correct',
-    {
-      expectedSourceVersion: seen.headSourceVersion,
-      expectedRecordRevision: seen.selectedRecord.revision,
-      changes: { nameEn: 'Test ' + randomUUID().slice(0, 8) },
-    },
-    randomUUID(),
+  const area = (await request(page, 'GET', '/api/v1/geo-areas?q=440305')).body.items.find(
+    (item: { code: string }) => item.code === '440305',
   );
-  expect(revision.status).toBe(200);
+  expect(area).toBeDefined();
+  const geo = '/api/v1/geo-areas/' + area.id;
+  const original = (await request(page, 'GET', geo)).body;
+  const correctionPath = geo + '/records/' + original.selectedRecord.recordId + '/correct';
+  const renameArea = async (name: string, expectedSourceVersion: string, expectedRecordRevision: string) => {
+    const body = { expectedSourceVersion, expectedRecordRevision, changes: { name } };
+    const result = await request(page, 'POST', correctionPath, body, randomUUID());
+    expect(result.status).toBe(200);
+    return result.body;
+  };
+  const changed = await renameArea(
+    '区划核验' + randomUUID().slice(0, 8), original.headSourceVersion, original.selectedRecord.revision,
+  );
+  const { sourceVersion: restoredSource } = await renameArea(
+    original.selectedRecord.name, changed.sourceVersion, changed.targetRevision,
+  );
+  expect(restoredSource).toBeTruthy();
+  expect(restoredSource).not.toBe(original.headSourceVersion);
   await btn('保存').click();
   await expect(page.locator('#row-area')).toBeFocused();
   await expect(page.locator('#row-postalCode')).toHaveValue('00009');
@@ -1459,7 +1464,7 @@ test('504 第二批目录选择、错误归焦与跨栏保存', async ({ page })
   const data = (await request(page, 'GET', path)).body;
   expect(data.basic.formerName).toBe('同笔更正');
   expect(data.addresses[1].fields.postalCode).toBe('00009');
-  expect(data.addresses[1].adoptions.area.id).toBeTruthy();
+  expect(data.addresses[1].adoptions.area).toMatchObject({ id: area.id, sourceVersion: restoredSource });
   expect(data.family[0].fields.familyEmail).toBe('family@example.test');
 });
 test('504 第二批只读和受限家庭明细重排与条数', async ({ page }) => {

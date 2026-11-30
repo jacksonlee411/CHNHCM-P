@@ -79,6 +79,9 @@ func TestPathAndAcceptedTerminalRoundTrip(t *testing.T) {
 	now := time.Date(2026, 11, 7, 1, 2, 3, 123456000, time.UTC)
 	sid := foundation.NewID()
 	op := model.BUOperation{Source: model.Source{ID: source, Previous: foundation.NewID(), Number: 50, Subject: foundation.NewID(), Submission: sid, Action: "CORRECT", RecordedAt: now}, Terminal: app.Terminal{ID: sid, Outcome: "accepted", Action: "CORRECT", Digest: bytes.Repeat([]byte{0xa5}, 32), Fields: []string{"name"}, EvaluatedAt: &now, Result: org.Result{SubmissionID: sid, Outcome: "accepted", BUID: &id, SourceVersion: &source, TargetRecordID: &record, TargetRevision: &revision}}, EventID: foundation.NewID()}
+	// Existing joint receipts include a binary field which is no longer public.
+	legacyName := "Retained original"
+	op.Terminal.ItemOutcomes = []org.ItemResult{{ItemID: id, BeforeRecord: &org.Record{NameEn: &legacyName}}}
 	b, e = EncodeBUOperation(ctx, p, op)
 	if e != nil {
 		t.Fatal(e)
@@ -86,6 +89,10 @@ func TestPathAndAcceptedTerminalRoundTrip(t *testing.T) {
 	back, e := DecodeBUOperation(ctx, p.Values, b)
 	if e != nil || !reflect.DeepEqual(back, op) {
 		t.Fatalf("terminal facts changed: %v", e)
+	}
+	projected, e := json.Marshal(back.Terminal.ItemOutcomes)
+	if e != nil || bytes.Contains(projected, []byte("nameEn")) || bytes.Contains(projected, []byte(legacyName)) {
+		t.Fatalf("retired field in receipt projection: %s, %v", projected, e)
 	}
 	for i := 0; i < len(b); i++ {
 		if _, e = DecodeBUOperation(ctx, p.Values, b[:i]); e == nil {

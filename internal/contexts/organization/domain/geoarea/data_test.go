@@ -18,14 +18,14 @@ func TestDisplayMaintenanceProtectsStructureAndAdoption(t *testing.T) {
 	p := Policy{}
 	before := sample()
 	name := "广东显示名称"
-	after, e := p.Apply(before, &Patch{"name": &name, "nameEn": nil})
+	after, e := p.Apply(before, &Patch{"name": &name})
 	if e != nil {
 		t.Fatal(e)
 	}
-	if after.Name != name || after.NameEn != nil || before.NameEn == nil || !p.EqualRevision(before, after) || before.Structure != after.Structure {
+	if after.Name != name || after.NameEn == nil || *after.NameEn != *before.NameEn || !p.EqualRevision(before, after) || before.Structure != after.Structure {
 		t.Fatal("display patch lost fixed evidence")
 	}
-	for _, field := range []string{"code", "countryRegionId", "parentAreaId", "nature", "level", "scheme", "effectiveDate", "adoption", "source"} {
+	for _, field := range []string{"nameEn", "code", "countryRegionId", "parentAreaId", "nature", "level", "scheme", "effectiveDate", "adoption", "source"} {
 		if _, e := p.Apply(before, &Patch{field: &name}); e == nil {
 			t.Fatal("protected field accepted", field)
 		}

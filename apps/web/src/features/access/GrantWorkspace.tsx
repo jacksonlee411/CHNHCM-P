@@ -131,10 +131,10 @@ export function GrantFacts({
             {r?.actions?.join('、')}
           </details>
           <ObjectDetailField label="可读字段">
-            {f?.readFields?.map(label).join('、') || '无'}
+            {g.readFields?.map(label).join('、') || '无'}
           </ObjectDetailField>
           <ObjectDetailField label="可写字段">
-            {f?.writeFields?.map(label).join('、') || '无'}
+            {g.writeFields?.map(label).join('、') || '无'}
           </ObjectDetailField>
         </>
       )}

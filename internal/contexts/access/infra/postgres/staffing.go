@@ -7,7 +7,7 @@ import (
 
 func initializeStaffingGrants(batch *pgx.Batch, instance, enterprise, subject string, readOnly bool) {
 	for _, kind := range []string{"jobfamily", "jobfunction", "job", "grade", "gradeladder", "position", "positionhierarchy", "staffingquota"} {
-		fields := []string{"code", "name", "nameEn", "status", "effectiveDate", "operationType", "operationReason"}
+		fields := []string{"code", "name", "status", "effectiveDate", "operationType", "operationReason"}
 		if kind == "position" {
 			fields = append(fields, "departmentId", "jobId", "locationId", "gradeId")
 		} else if kind == "jobfunction" || kind == "jobfamily" || kind == "grade" || kind == "gradeladder" {

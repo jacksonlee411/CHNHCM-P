@@ -178,15 +178,15 @@ func (svc Service) Select(ctx context.Context, c foundation.Credentials, k s.Kin
 }
 func csvFields(k d.Kind) ([]string, []string) {
 	if k == d.Position {
-		return []string{"code", "name", "nameEn", "departmentId", "jobId", "locationId", "gradeId", "status", "effectiveDate"}, []string{"编码", "名称", "英文名称", "所属部门", "职务", "工作地点", "职级", "状态", "生效日期"}
+		return []string{"code", "name", "departmentId", "jobId", "locationId", "gradeId", "status", "effectiveDate"}, []string{"编码", "名称", "所属部门", "职务", "工作地点", "职级", "状态", "生效日期"}
 	}
 	if k == d.Ladder {
-		return []string{"code", "name", "nameEn", "description", "status", "effectiveDate", "gradeIds"}, []string{"编码", "名称", "英文名称", "说明", "状态", "生效日期", "职级成员"}
+		return []string{"code", "name", "description", "status", "effectiveDate", "gradeIds"}, []string{"编码", "名称", "说明", "状态", "生效日期", "职级成员"}
 	}
 	if k == d.JobFunction || k == d.Family || k == d.Grade {
-		return []string{"code", "name", "nameEn", "description", "status", "effectiveDate"}, []string{"编码", "名称", "英文名称", "说明", "状态", "生效日期"}
+		return []string{"code", "name", "description", "status", "effectiveDate"}, []string{"编码", "名称", "说明", "状态", "生效日期"}
 	}
-	return []string{"code", "name", "nameEn", "jobFamilyId", "responsibilities", "requirements", "status", "effectiveDate", "jobFunctionId"}, []string{"编码", "名称", "英文名称", "职务系列", "主要职责", "任职要求", "状态", "生效日期", "职类"}
+	return []string{"code", "name", "jobFamilyId", "responsibilities", "requirements", "status", "effectiveDate", "jobFunctionId"}, []string{"编码", "名称", "职务系列", "主要职责", "任职要求", "状态", "生效日期", "职类"}
 }
 func csvText(s string) string {
 	v := strings.TrimLeft(s, " \t\r\n")

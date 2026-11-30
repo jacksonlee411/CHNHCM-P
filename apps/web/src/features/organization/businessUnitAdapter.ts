@@ -9,19 +9,19 @@ import { mapResponse, type Definition, type Result, type DetailView, type DataFi
 export const BU_PATH = '/settings/organization/business-units';
 type Header = { 'X-CSRF-Token': string; 'Idempotency-Key': string };
 export const businessUnitFields = {
-  code: { label: '编码' }, name: { label: '中文名称' }, nameEn: { label: '英文名称' },
+  code: { label: '编码' }, name: { label: '中文名称' },
   effectiveDate: { label: '生效日期' }, operationType: { label: '操作类型' }, operationReason: { label: '操作原因' },
 } satisfies FieldCatalog<Models['CreateInput']>;
-const changes = (c?: DataFields): Models['ChangesInput'] | undefined => c && ({ name: c.name ?? undefined, nameEn: c.nameEn });
+const changes = (c?: DataFields): Models['ChangesInput'] | undefined => c && ({ name: c.name ?? undefined });
 const result = (r: Models['Result']): Result => ({ ...r, objectId: r.buId });
-const record = <T extends { name?: string | null; nameEn?: string | null }>(r: T) => { const { nameEn, ...metadata } = r; return { ...metadata, values: { name: r.name, nameEn } }; };
+const record = <T extends { name?: string | null }>(r: T) => ({ ...r, values: { name: r.name } });
 const detail = (d: Models['Detail']): DetailView => ({ ...d,
   selectedRecord: d.selectedRecord && record(d.selectedRecord), timeline: d.timeline.map(record), viewFact: d.viewFact && record(d.viewFact),
   additionContext: d.additionContext && { ...d.additionContext, defaults: d.additionContext.defaults && record(d.additionContext.defaults) },
   lifecycleContext: d.lifecycleContext && { ...d.lifecycleContext, defaults: d.lifecycleContext.defaults && record(d.lifecycleContext.defaults) },
   pairDeletion: d.pairDeletion && {
     deactivation: record(d.pairDeletion.deactivation), reactivation: record(d.pairDeletion.reactivation),
-    changes: d.pairDeletion.nameChanges.map(c => ({ start: c.start, endExclusive: c.endExclusive, endInclusive: c.endInclusive, before: { values: { name: c.beforeName, nameEn: c.beforeNameEn } }, after: { values: { name: c.afterName, nameEn: c.afterNameEn } } })),
+    changes: d.pairDeletion.nameChanges.map(c => ({ start: c.start, endExclusive: c.endExclusive, endInclusive: c.endInclusive, before: { values: { name: c.beforeName } }, after: { values: { name: c.afterName } } })),
   },
 });
 
@@ -48,7 +48,7 @@ const businessUnitApi: Definition['api'] = {
     pageSize: Number(query.get('pageSize') ?? 20) as 20 | 50 | 100, ...columnFilterQuery(query), filterField: columnFilterQuery(query).filterField as Models['SelectionQuery']['filterField'],
   } }, signal }),
   detail: (id, query, signal) => mapResponse(api.GET('/api/v1/business-units/{id}', { params: { path: { id }, query }, signal }), detail),
-  create: (body, header) => mapResponse(api.POST('/api/v1/business-units', { params: { header }, body: { code: body.code, name: body.name, nameEn: body.nameEn, effectiveDate: body.effectiveDate, operationType: 'CREATE', operationReason: body.operationReason as Models['CreateInput']['operationReason'] } }), result),
+  create: (body, header) => mapResponse(api.POST('/api/v1/business-units', { params: { header }, body: { code: body.code, name: body.name, effectiveDate: body.effectiveDate, operationType: 'CREATE', operationReason: body.operationReason as Models['CreateInput']['operationReason'] } }), result),
   preview: (id, csrf, body) => mapResponse(api.POST('/api/v1/business-units/{id}/preview', { params: { path: { id }, header: { 'X-CSRF-Token': csrf } }, body: { ...body, changes: changes(body.changes), operationReason: body.operationReason as Models['PreviewInput']['operationReason'] } }), v => ({ ...v, afterRecord: v.afterRecord && record(v.afterRecord) })),
   changes: (id, query, signal) => mapResponse(api.GET('/api/v1/business-units/{id}/changes', { params: { path: { id }, query }, signal }), v => ({ ...v, items: v.items.map(c => ({ ...c, items: c.items.map(i => ({ ...i, beforeContext: i.beforeContext && record(i.beforeContext), afterContext: i.afterContext && record(i.afterContext) })) })) })),
   record(id: string, command: RecordCommand, header: Header) {
@@ -89,7 +89,7 @@ const businessUnitSelection: Definition['selection'] = {
 };
 
 export const businessUnit: Definition = { ...object, label: '业务单元', prefix: 'bu',
-  fields: [{ key: 'name', label: '中文名称', required: true }, { key: 'nameEn', label: '英文名称' }],
+  fields: [{ key: 'name', label: '中文名称', required: true }],
   api: businessUnitApi, selection: businessUnitSelection,
   navigation: async (params, anchorId, direction, signal) => api.POST('/api/v1/business-units/navigation', {
     params: { header: await selectionHeader(signal) }, signal,

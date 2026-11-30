@@ -94,7 +94,7 @@ func TestUnifiedCorrectionCompleteFacetMatrixAndDeclaredSameValues(t *testing.T)
 		if action == "bu.record.correct" {
 			body["changes"] = map[string]any{"name": r["name"]}
 			body["newEffectiveDate"] = "2026-02-01"
-			fields = []string{"name", "nameEn"}
+			fields = []string{"name"}
 		}
 		mutateLifeGrants(f, b.subject, `UPDATE access.subject_grant SET write_fields='{}' WHERE principal_id=$1 AND action=$2`, b.subject, action)
 		b.call("POST", path, body, foundation.NewID(), 403)

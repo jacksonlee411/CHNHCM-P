@@ -34,7 +34,7 @@ func staffingShape(raw []byte, kind s.Kind, action string, referenceOnly ...bool
 	allowed := []string{}
 	switch action {
 	case "CREATE":
-		allowed = []string{"code", "name", "nameEn", "effectiveDate", "operationType", "operationReason"}
+		allowed = []string{"code", "name", "effectiveDate", "operationType", "operationReason"}
 		required = []string{"code", "name", "operationType", "operationReason"}
 		if kind == s.Position {
 			allowed = append(allowed, "departmentId", "jobId", "locationId", "gradeId")

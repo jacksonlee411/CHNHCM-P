@@ -204,7 +204,7 @@ func geoQuery(instance string, in org.GeoAreaQuery, fields []string, today strin
 	}
 	if in.Q != "" {
 		parts := []string{}
-		for f, c := range map[string]string{"code": "a.code", "name": "r.name", "nameEn": "coalesce(r.name_en,'')"} {
+		for f, c := range map[string]string{"code": "a.code", "name": "r.name"} {
 			if has(f) {
 				parts = append(parts, c)
 			}
@@ -309,9 +309,6 @@ func (u *geoareaUnit) List(ctx context.Context, in org.GeoAreaQuery, fields []st
 		}
 		if has("name") {
 			v.Name = ptr(r.Data.Name)
-		}
-		if has("nameEn") {
-			v.NameEn = r.Data.NameEn
 		}
 		if has("state") {
 			v.Status = ptr(status)

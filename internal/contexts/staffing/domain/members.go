@@ -156,7 +156,7 @@ func applyMembership(p *Plan, c Command, referenceOnly bool) error {
 		if p.After.Kind == Ladder && !referenceOnly {
 			// The dated topology carries the already patched scalar value;
 			// the Ladder value applies its typed membership as one full value.
-			value, e := (GradeLadderPatch{Members: patch}).Apply(GradeLadderData{GradeData: GradeData{Name: r.Data["name"], NameEn: r.Data["nameEn"], Description: r.Data["description"]}, Members: base})
+			value, e := (GradeLadderPatch{Members: patch}).Apply(GradeLadderData{GradeData: GradeData{Name: r.Data["name"], Description: r.Data["description"]}, Members: base})
 			members, err = value.Members, e
 		} else {
 			members, err = patch.apply(p.After.Kind, base, referenceOnly)
