@@ -167,7 +167,7 @@ func (u *unit) actionDisclosure(ctx context.Context, a h.Action, history bool) (
 		if dept == "" && a.Kind != "Promotion" {
 			return false, nil
 		}
-		ok, e := u.employmentAllowed(ctx, "read", a.Person, a.Employer, dept, false)
+		ok, e := u.termQuery(ctx, "read", a.Assignment, a.Person, a.Employer, dept, false)
 		if !ok || e != nil || !history {
 			return ok, e
 		}

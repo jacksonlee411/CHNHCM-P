@@ -138,7 +138,7 @@ func TestPersonnelAddressTypes(t *testing.T) {
 	detail := func() M { return hr.call("GET", path, nil, "", 200) }
 	candidates := func() []any { return hr.call("GET", path+"/address-type-candidates", nil, "", 200)["items"].([]any) }
 	manager.call("GET", catalog, nil, "", 403)
-	exec("delete from access.person_grant where instance_id=$1 and principal_id=$2", f.instance, manager.subject)
+	exec("delete from access.fixture_person_grant where instance_id=$1 and principal_id=$2", f.instance, manager.subject)
 	exec("insert into access.person_grant(instance_id,principal_id,action,purpose,fields) values($1,$2,'address-type.read','address-types','{}')", f.instance, manager.subject)
 	manager.call("GET", path, nil, "", 404)
 	create := M{"submissionId": foundation.NewID(), "code": "DORM", "name": "宿舍地址", "sortOrder": 15, "firstDay": "1900-01-01", "selectable": true}

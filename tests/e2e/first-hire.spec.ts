@@ -937,7 +937,7 @@ test('M04 仅见兼岗的读者从员工目录直达获权职务信息', async (
   const reader = await browser.newContext({ baseURL: localConnection().webOrigin });
   try {
     for (const grant of grants)
-      sql(`INSERT INTO access.employment_grant(instance_id,principal_id,grant_id,action,person_id,department_id,fields)
+      sql(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,grant_id,action,person_id,department_id,fields)
       SELECT instance_id,principal_id,'${grant.id}','${grant.action}','${sample.id}','${issued.department}',ARRAY['arrangement','basis','location']
       FROM access.principal WHERE login='reader'`);
     const screen = await reader.newPage();
@@ -953,7 +953,7 @@ test('M04 仅见兼岗的读者从员工目录直达获权职务信息', async (
     );
     expect(hidden.status).toBe(403);
   } finally {
-    for (const grant of grants) sql(`DELETE FROM access.employment_grant WHERE grant_id='${grant.id}'`);
+    for (const grant of grants) sql(`DELETE FROM access.fixture_employment_grant WHERE grant_id='${grant.id}'`);
     await reader.close();
   }
 });
@@ -1005,7 +1005,7 @@ test('M04 从兼岗打开关系转正的获权任职来源并返回原岗', asyn
   const sql=database(), grants=['directory','read','history','employment.leave'].map(action=>({id:randomUUID(),action}));
   const reader=await browser.newContext({baseURL:localConnection().webOrigin});
   try {
-    for(const grant of grants) sql(`INSERT INTO access.employment_grant(instance_id,principal_id,grant_id,action,person_id,department_id,fields)
+    for(const grant of grants) sql(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,grant_id,action,person_id,department_id,fields)
       SELECT instance_id,principal_id,'${grant.id}','${grant.action}','${sample.id}','${other.id}',ARRAY['arrangement','basis','location']
       FROM access.principal WHERE login='reader'`);
     const screen=await reader.newPage();
@@ -1035,7 +1035,7 @@ test('M04 从兼岗打开关系转正的获权任职来源并返回原岗', asyn
     await expect(screen.getByText('正在查看只读历史资料')).toBeVisible();
     await expect(screen.getByText('获权关系转正通知',{exact:true})).toBeVisible();
     const historyGrant = grants.find(g=>g.action==='history')!;
-    sql(`DELETE FROM access.employment_grant WHERE grant_id='${historyGrant.id}'`);
+    sql(`DELETE FROM access.fixture_employment_grant WHERE grant_id='${historyGrant.id}'`);
     const denied = screen.waitForResponse(r => new URL(r.url()).pathname==='/api/v1/assignments/'+secondary.assignment &&
       new URL(r.url()).searchParams.has('sourceVersion'));
     await screen.reload();
@@ -1046,7 +1046,7 @@ test('M04 从兼岗打开关系转正的获权任职来源并返回原岗', asyn
     await expect(screen).toHaveURL(url => !url.searchParams.has('action') && !url.searchParams.has('sourceVersion'));
     await expect(screen.getByRole('button',{name:'新增记录',exact:true})).toBeFocused();
   } finally {
-    for (const grant of grants) sql(`DELETE FROM access.employment_grant WHERE grant_id='${grant.id}'`);
+    for (const grant of grants) sql(`DELETE FROM access.fixture_employment_grant WHERE grant_id='${grant.id}'`);
     await reader.close();
   }
 });
@@ -1900,7 +1900,7 @@ test('M04 采用录用的跨页返回按招聘和人事原件的现权读取', a
         SELECT instance_id,principal_id,'${offerGrant}','read','${sample.id}' FROM access.principal WHERE login='reader'`);
     }
     try {
-      for (const g of jobs) sql(`INSERT INTO access.employment_grant(instance_id,principal_id,grant_id,action,person_id,fields)
+      for (const g of jobs) sql(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,grant_id,action,person_id,fields)
         SELECT instance_id,principal_id,'${g.id}','${g.action}','${sample.id}',ARRAY['arrangement','basis','department','job']
         FROM access.principal WHERE login='reader'`);
       grantOffer();
@@ -1933,7 +1933,7 @@ test('M04 采用录用的跨页返回按招聘和人事原件的现权读取', a
       await screen.reload(); await source.click();
       await expect(screen.getByText('已接受',{exact:true})).toBeVisible();
       const historical = jobs.find(g => g.action === 'history')!;
-      sql(`DELETE FROM access.employment_grant WHERE grant_id='${historical.id}'`);
+      sql(`DELETE FROM access.fixture_employment_grant WHERE grant_id='${historical.id}'`);
       const deniedAction = screen.waitForResponse(r => new URL(r.url()).pathname === actionPath);
       await screen.getByRole('link',{name:'返回办理明细'}).click();
       expect((await deniedAction).status()).toBe(403);
@@ -1944,7 +1944,7 @@ test('M04 采用录用的跨页返回按招聘和人事原件的现权读取', a
       await expect(screen.getByRole('heading',{name:'办理记录',exact:true})).toBeVisible();
     } finally {
       sql(`DELETE FROM access.offer_grant WHERE grant_id='${offerGrant}'`);
-      for (const g of jobs) sql(`DELETE FROM access.employment_grant WHERE grant_id='${g.id}'`);
+      for (const g of jobs) sql(`DELETE FROM access.fixture_employment_grant WHERE grant_id='${g.id}'`);
       await reader.close();
     }
   }, ['hire']);
@@ -2322,17 +2322,17 @@ test('M04 主岗、个人日志和撤销原单各按当前授权重新读取', a
   const grants = ['directory', 'read', 'history'].map((action) => ({ id: randomUUID(), action }));
   function allowJob() {
     for (const grant of grants) {
-      sql(`INSERT INTO access.employment_grant(instance_id,principal_id,grant_id,action,person_id,fields)
+      sql(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,grant_id,action,person_id,fields)
         SELECT instance_id,principal_id,'${grant.id}','${grant.action}','${sample.id}',ARRAY['arrangement','basis','location']
         FROM access.principal WHERE login='reader'`);
     }
   }
   function removeJob() {
-    for (const grant of grants) sql(`DELETE FROM access.employment_grant WHERE grant_id='${grant.id}'`);
+    for (const grant of grants) sql(`DELETE FROM access.fixture_employment_grant WHERE grant_id='${grant.id}'`);
   }
   try {
     allowJob();
-    sql(`INSERT INTO access.person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields,denied)
+    sql(`INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields,denied)
       SELECT instance_id,principal_id,'${denied}','history.read','history',ARRAY['${sample.id}'::uuid],ARRAY['name','number'],true
       FROM access.principal WHERE login='reader'`);
     const screen = await reader.newPage();
@@ -2345,7 +2345,7 @@ test('M04 主岗、个人日志和撤销原单各按当前授权重新读取', a
     await expect(tab('变更日志')).toHaveCount(0);
     const profileURL = screen.url();
     removeJob();
-    sql(`DELETE FROM access.person_grant WHERE grant_id='${denied}'`);
+    sql(`DELETE FROM access.fixture_person_grant WHERE grant_id='${denied}'`);
     await screen.reload();
     await tab('变更日志').click();
     await expect(tab('变更日志')).toHaveAttribute('aria-selected', 'true');
@@ -2369,7 +2369,7 @@ test('M04 主岗、个人日志和撤销原单各按当前授权重新读取', a
     await expect(screen.getByText('首任职 ' + hire.assignment, { exact: true })).toBeVisible();
   } finally {
     removeJob();
-    sql(`DELETE FROM access.person_grant WHERE grant_id='${denied}'`);
+    sql(`DELETE FROM access.fixture_person_grant WHERE grant_id='${denied}'`);
     await reader.close();
   }
 });
@@ -2625,7 +2625,7 @@ test('M04 到期姓名引用可重新查询，暂时失败和撤权各按当前�
   const grants = ['read','register.read'].map(action => ({action,id:randomUUID()}));
   const reader = await browser.newContext({baseURL:localConnection().webOrigin});
   try {
-    for (const grant of grants) sql(`INSERT INTO access.employment_grant(instance_id,principal_id,grant_id,action,person_id,fields)
+    for (const grant of grants) sql(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,grant_id,action,person_id,fields)
       SELECT instance_id,principal_id,'${grant.id}','${grant.action}','${sample.id}',ARRAY['arrangement','basis','department','operator']
       FROM access.principal WHERE login='reader'`);
     const screen = await reader.newPage();
@@ -2673,7 +2673,7 @@ test('M04 到期姓名引用可重新查询，暂时失败和撤权各按当前�
     expect(created).toBe(2);
 
     sql(`UPDATE personnel.query SET expires_at=clock_timestamp()-interval '1 second' WHERE ref='${nextRef}'`);
-    sql(`DELETE FROM access.employment_grant WHERE grant_id='${grants[1].id}'`);
+    sql(`DELETE FROM access.fixture_employment_grant WHERE grant_id='${grants[1].id}'`);
     const denied = list(403,nextRef);
     await search.press('Enter');
     await denied;
@@ -2681,7 +2681,7 @@ test('M04 到期姓名引用可重新查询，暂时失败和撤权各按当前�
     await expect(screen.getByText(sample.name,{exact:true})).toHaveCount(0);
     expect(created).toBe(2);
   } finally {
-    for (const grant of grants) sql(`DELETE FROM access.employment_grant WHERE grant_id='${grant.id}'`);
+    for (const grant of grants) sql(`DELETE FROM access.fixture_employment_grant WHERE grant_id='${grant.id}'`);
     await reader.close();
   }
 });

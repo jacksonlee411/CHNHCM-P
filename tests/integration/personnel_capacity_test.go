@@ -34,7 +34,7 @@ func loadPersons(t *testing.T, f *fixture, actor, reader string) {
 		`insert into personnel.evidence_payload select $1,id,ver,'form','C-'||i from snapshots`,
 		`insert into personnel.contact_payload select $1,id,ver,('bc000000-0000-4000-'||to_hex(32768+k)||'-'||lpad(i::text,12,'0'))::uuid,ver,k,case when k=1 then 'phone' else 'email' end,case when k=1 then '10000'||lpad(i::text,5,'0') else 'demo'||i||'@example.test' end,'2036-01-01','2037-01-01','local-retention-1' from snapshots cross join generate_series(1,2)k where i%5=0`,
 		`insert into personnel.counter values($1,10000)`,
-		`update access.person_grant set person_ids=(select array_agg(id) from sample where i%4 in (0,1)) where instance_id=$1 and principal_id=$2`,
+		`update access.fixture_person_grant set person_ids=(select array_agg(id) from sample where i%4 in (0,1)) where instance_id=$1 and principal_id=$2`,
 	}
 	for i, sql := range queries {
 		args := []any{f.instance}

@@ -45,6 +45,12 @@ func ManagementCatalog() []access.CatalogAction {
 	for _, v := range [][3]string{{"read", "查看岗位核编", "readDepartmentAllocation, getStaffingQuotaPosition"}, {"history.read", "查看核编历史", "getStaffingQuotaChanges"}, {"create", "建立核编", "saveStaffingQuotaCreate"}, {"adjust", "调整核编", "saveStaffingQuotaAdjust, saveDepartmentAllocation"}, {"correct", "更正核编", "saveStaffingQuotaCorrect"}, {"redate", "调整核编日期", "saveStaffingQuotaRedate"}, {"delete", "删除核编记录", "saveStaffingQuotaDelete"}, {"withdraw", "撤销核编", "saveStaffingQuotaWithdraw"}} {
 		add("staffingquota."+v[0], v[1], quota, v[2])
 	}
+	const directory = "人员 → 人员名录"
+	add("directory.read", "识别人员姓名和现用编号", directory, "listPersonnelDirectory")
+	add("employment.directory", "在名录定位指定任期", directory, "employeeDirectoryContext, listEmployeeAssignments, listPersonnelDirectory")
+	add("employment.read", "查看指定任期职务信息", directory, "readAssignmentInfo")
+	add("basepay.read", "查看指定任期个人基本工资", directory+" → 薪酬", "getBasePayAccess, getBasePay, getAwardReceipt")
+	add("basepay.history", "查看个人工资核定历史", directory+" → 薪酬", "getAwardOriginal, getAwardReceipt")
 	return items
 }
 
@@ -117,9 +123,45 @@ func ProxyWithin(days int, source string, from, until *time.Time) bool {
 	}
 	return from != nil && until != nil && from.Before(*until) && (days == 0 || until.Sub(*from) <= time.Duration(days)*24*time.Hour)
 }
+
+var QueryFields = strings.Fields("name number arrangement basis amount awardHistory")
+
+func QueryPurpose(actions []string) string {
+	if len(actions) == 0 {
+		return ""
+	}
+	family, _, _ := strings.Cut(actions[0], ".")
+	if family != "directory" && family != "employment" && family != "basepay" {
+		return ""
+	}
+	return family
+}
 func ValidPublication(role, scope, fields access.Definition) bool {
 	if len(role.Actions) == 0 {
 		return false
+	}
+	if purpose := QueryPurpose(role.Actions); purpose != "" {
+		if !slices.Contains([]string{"enterprise", "person", "employer", "department"}, scope.TargetKind) || len(fields.Write) > 0 {
+			return false
+		}
+		actions := []string{purpose + ".read"}
+		required := []string{"amount"}
+		switch purpose {
+		case "directory":
+			if scope.TargetKind != "enterprise" && scope.TargetKind != "person" {
+				return false
+			}
+			required = []string{"name", "number"}
+		case "employment":
+			actions = append(actions, "employment.directory")
+			required = []string{"arrangement", "basis"}
+		case "basepay":
+			if slices.Contains(role.Actions, "basepay.history") {
+				actions = append(actions, "basepay.history")
+				required = append(required, "awardHistory")
+			}
+		}
+		return domain.ContainsAll(actions, role.Actions) && domain.ContainsAll(role.Actions, actions) && domain.ContainsAll(required, fields.Read) && domain.ContainsAll(fields.Read, required)
 	}
 	catalog := ManagementCatalog()
 	for _, a := range role.Actions {
@@ -127,6 +169,8 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 			return false
 		}
 		switch {
+		case QueryPurpose([]string{a}) != "":
+			return false
 		case strings.HasPrefix(a, "staffingquota."):
 			if scope.TargetKind != "position" || !domain.ContainsAll(QuotaFields, fields.Read) || !domain.ContainsAll(QuotaWrite, fields.Write) {
 				return false

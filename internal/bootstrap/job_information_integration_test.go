@@ -213,7 +213,7 @@ func TestAssignmentLocationChangesPreserveBusinessAndRevisionIdentity(t *testing
 	h.policy("DELETE FROM access.employment_grant WHERE principal_id=$1 AND action='history'", b.subject)
 	b.call("GET", orig+"?adoptedRef="+saved["revision"].(string), nil, "", 403)
 	b.call("GET", base+"?sourceVersion="+may["sourceVersion"].(string), nil, "", 403)
-	h.policy("DELETE FROM access.employment_grant WHERE principal_id=$1 AND action='read'", b.subject)
+	h.policy("DELETE FROM access.fixture_employment_grant WHERE principal_id=$1 AND action='read'", b.subject)
 	if after := list("2027-06-01"); after["total"] != 0.0 || len(after["departments"].([]any)) != 0 {
 		t.Fatal("撤权后名录或树泄露", after)
 	}

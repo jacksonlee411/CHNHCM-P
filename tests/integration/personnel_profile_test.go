@@ -71,7 +71,7 @@ func TestPersonnelWholeProfile(t *testing.T) {
 	if get()["sourceVersion"] != a["sourceVersion"] {
 		t.Fatal("indirect primary switch modified restricted row")
 	}
-	_, err = f.admin.Exec(f.ctx, "delete from access.person_grant where grant_id=$1", marker)
+	_, err = f.admin.Exec(f.ctx, "delete from access.fixture_person_grant where grant_id=$1", marker)
 	must(t, err)
 	a = post(M{"contacts": []M{row(contacts[1], M{"primary": true})}, "basic": M{"formerName": ""}}, 200)
 	data = get()

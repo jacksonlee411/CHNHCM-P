@@ -112,13 +112,13 @@ func TestPersonnelRegistration(t *testing.T) {
 	}
 	reg["submissionId"] = late
 	hr.call("POST", persons, reg, "", 409)
-	_, e := f.admin.Exec(f.ctx, "update access.person_grant set person_ids=array[$3::uuid],fields=array['name','number'] where instance_id=$1 and principal_id=$2", f.instance, reader.subject, id)
+	_, e := f.admin.Exec(f.ctx, "update access.fixture_person_grant set person_ids=array[$3::uuid],fields=array['name','number'] where instance_id=$1 and principal_id=$2", f.instance, reader.subject, id)
 	must(t, e)
 	if lookup(reader, "样本青")["total"] != 1.0 {
 		t.Fatal("scoped count")
 	}
 	// A separate history grant for the phone alone cannot be joined to the name/number history grant.
-	_, e = f.admin.Exec(f.ctx, "insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids) values($1,$2,'history.read','history',array['phone'],array[$3::uuid]),($1,$2,'read','directory',array['name','number','phone'],array[$3::uuid])", f.instance, reader.subject, id)
+	_, e = f.admin.Exec(f.ctx, "insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids) values($1,$2,'history.read','history',array['phone'],array[$3::uuid]),($1,$2,'read','directory',array['name','number','phone'],array[$3::uuid])", f.instance, reader.subject, id)
 	must(t, e)
 	if rows := differences(reader); len(rows) != 0 {
 		t.Fatal("withheld change disclosed", rows)
@@ -130,16 +130,16 @@ func TestPersonnelRegistration(t *testing.T) {
 	if status, _, _ := reader.response("POST", persons+"/candidates", M{"name": "样本青"}, ""); status != 404 && status != 405 {
 		t.Fatalf("retired route %d", status)
 	}
-	_, e = f.admin.Exec(f.ctx, "delete from access.person_grant where principal_id=$1", reader.subject)
+	_, e = f.admin.Exec(f.ctx, "delete from access.fixture_person_grant where principal_id=$1", reader.subject)
 	must(t, e)
 	reader.call("GET", persons, nil, "", 403)
 	reader.call("GET", path, nil, "", 404)
-	_, e = f.admin.Exec(f.ctx, "delete from access.person_grant where principal_id=$1 and action<>'read'", hr.subject)
+	_, e = f.admin.Exec(f.ctx, "delete from access.fixture_person_grant where principal_id=$1 and action<>'read'", hr.subject)
 	must(t, e)
 	if hr.call("POST", resolve, nil, "", 200)["id"] != id {
 		t.Fatal("read-only confirmation")
 	}
-	_, e = f.admin.Exec(f.ctx, "delete from access.person_grant where principal_id=$1", hr.subject)
+	_, e = f.admin.Exec(f.ctx, "delete from access.fixture_person_grant where principal_id=$1", hr.subject)
 	must(t, e)
 	if hr.call("POST", resolve, nil, "", 200)["id"] != nil {
 		t.Fatal("receipt after losing read")
@@ -165,7 +165,7 @@ func TestPersonnelRetentionAndFieldAccess(t *testing.T) {
 	path := persons + "/" + id
 	source := path + "/sources/" + version
 	exec := func(sql string, args ...any) { _, e := f.admin.Exec(f.ctx, sql, args...); must(t, e) }
-	exec("update access.person_grant set fields=array['name','number','phone','email.masked'] where principal_id=$1", reader.subject)
+	exec("update access.fixture_person_grant set fields=array['name','number','phone','email.masked'] where principal_id=$1", reader.subject)
 	exec("insert into access.person_grant(instance_id,principal_id,action,purpose,fields) values($1,$2,'correct','maintenance',array['phone'])", f.instance, reader.subject)
 	detail := reader.call("GET", source, nil, "", 200)
 	contacts := detail["contacts"].([]any)
@@ -495,7 +495,7 @@ func TestPersonnelMaintenanceAndQueryLifetime(t *testing.T) {
 	edit(a, M{"contacts": []M{{"kind": "phone", "value": "12345"}, {"kind": "email", "value": "a@example.test"}}}, 200)
 	v := a.call("GET", path, nil, "", 200)
 	contacts := v["contacts"].([]any)
-	_, err = f.admin.Exec(f.ctx, "update access.person_grant set fields=array['name','number'] where principal_id=$1", reader.subject)
+	_, err = f.admin.Exec(f.ctx, "update access.fixture_person_grant set fields=array['name','number'] where principal_id=$1", reader.subject)
 	must(t, err)
 	_, err = f.admin.Exec(f.ctx, "insert into access.person_grant(instance_id,principal_id,action,purpose,fields) values($1,$2,'correct','maintenance',array['name'])", f.instance, reader.subject)
 	must(t, err)
@@ -545,7 +545,7 @@ func TestPersonnelNameOnlyRegistrationGrant(t *testing.T) {
 	a := f.login("admin", f.password)
 	first := M{"submissionId": foundation.NewID(), "name": "核对样本", "evidence": M{"kind": "form", "reference": "VERIFY-1"}}
 	a.call("POST", persons, first, "", 200)
-	_, err := f.admin.Exec(f.ctx, "delete from access.person_grant where principal_id=$1 and action<>'register'", a.subject)
+	_, err := f.admin.Exec(f.ctx, "delete from access.fixture_person_grant where principal_id=$1 and action<>'register'", a.subject)
 	must(t, err)
 	entry := a.call("GET", persons+"/context", nil, "", 200)
 	if entry["canRead"] != false || entry["canRegister"] != true {

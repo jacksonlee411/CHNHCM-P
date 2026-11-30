@@ -66,8 +66,11 @@ func (m *manager) grants(subject, kind, version string) ([]access.ManagedGrant, 
 	return m.grantRows(subjects, kind, version)
 }
 func (m *manager) grantRows(subjects []string, kind, version string) ([]access.ManagedGrant, error) {
-	rows, e := m.tx.Query(m.ctx, `SELECT a.grant_id::text,a.principal_id::text,b.role_id::text,b.scope_id::text,b.fields_id::text,a.revision,a.source,a.purpose,a.valid_from,a.valid_until,b.operation
- FROM access.grant_assignment a JOIN access.grant_revision b USING(instance_id,grant_id,revision)
+	rows, e := m.tx.Query(m.ctx, `SELECT a.grant_id::text,a.principal_id::text,b.role_id::text,b.scope_id::text,b.fields_id::text,a.revision,a.source,a.purpose,a.valid_from,a.valid_until,b.operation,coalesce(t.assignment_id::text,CASE WHEN t.purpose='directory' AND cardinality(t.person_ids)=1 THEN t.person_ids[1]::text END,''),coalesce(t.denied,false), CASE WHEN t.purpose='directory' AND a.source IN ('migration','development') THEN
+ CASE WHEN t.person_ids IS NULL THEN '全部人员' WHEN cardinality(t.person_ids)=0 THEN '无适用人员'
+ WHEN cardinality(t.person_ids)>1 THEN '指定 '||cardinality(t.person_ids)||' 名人员' ELSE '' END ELSE '' END,coalesce(original.command->>'StartsOnIssue'='true',false)
+ FROM access.grant_assignment a JOIN access.grant_revision b USING(instance_id,grant_id,revision) LEFT JOIN access.query_target t USING(instance_id,grant_id)
+ JOIN access.grant_revision original ON (original.instance_id,original.grant_id,original.revision)=(a.instance_id,a.grant_id,1)
  WHERE a.instance_id=$1 AND ($2::uuid[] IS NULL OR a.principal_id=ANY($2)) AND ($3='' OR (CASE $3 WHEN 'role' THEN b.role_id WHEN 'scope' THEN b.scope_id WHEN 'fields' THEN b.fields_id END)=$4::uuid)
  ORDER BY a.grant_id`, m.instance, subjects, kind, nullable(version))
 	if e != nil {
@@ -77,7 +80,8 @@ func (m *manager) grantRows(subjects []string, kind, version string) ([]access.M
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (access.ManagedGrant, error) {
 		var g access.ManagedGrant
 		var op string
-		e := row.Scan(&g.ID, &g.Subject, &g.Role, &g.Scope, &g.Fields, &g.Revision, &g.Source, &g.Purpose, &g.From, &g.Until, &op)
+		var startsOnIssue bool
+		e := row.Scan(&g.ID, &g.Subject, &g.Role, &g.Scope, &g.Fields, &g.Revision, &g.Source, &g.Purpose, &g.From, &g.Until, &op, &g.BoundTarget, &g.Denied, &g.TargetLabel, &startsOnIssue)
 		r, s, f := m.binding(g.Role, g.Scope, g.Fields)
 		switch {
 		case op == "revoke":
@@ -86,7 +90,7 @@ func (m *manager) grantRows(subjects []string, kind, version string) ([]access.M
 			g.State = "expired"
 		case r.Disabled || s.Disabled || f.Disabled:
 			g.State = "disabled"
-		case g.From != nil && now.Before(*g.From):
+		case !startsOnIssue && g.From != nil && now.Before(*g.From):
 			g.State = "future"
 		default:
 			g.State = "active"
@@ -130,7 +134,7 @@ func (m *manager) controls(a access.ManagedAccount, right string) (bool, error) 
 	var outside bool
 	if e := m.tx.QueryRow(m.ctx, `SELECT EXISTS(SELECT FROM access.person_grant WHERE instance_id=$1 AND principal_id=$2 AND NOT denied AND (expires_at IS NULL OR expires_at>clock_timestamp())
  UNION ALL SELECT FROM access.employment_grant WHERE instance_id=$1 AND principal_id=$2 AND (expires_at IS NULL OR expires_at>clock_timestamp())
- UNION ALL SELECT FROM access.base_pay_grant WHERE instance_id=$1 AND principal_id=$2
+
  UNION ALL SELECT FROM access.offer_grant WHERE instance_id=$1 AND principal_id=$2 AND (expires_at IS NULL OR expires_at>clock_timestamp()))`, m.instance, a.ID).Scan(&outside); e != nil || outside {
 		return false, e
 	}
@@ -139,7 +143,7 @@ func (m *manager) controls(a access.ManagedAccount, right string) (bool, error) 
 		return false, e
 	}
 	for _, g := range gs {
-		if (g.State == "active" || g.State == "future") && !m.allowedTerm(right, m.terms(g, a.Owner)) {
+		if !g.Denied && (g.State == "active" || g.State == "future") && !m.allowedTerm(right, m.terms(g, a.Owner)) {
 			return false, nil
 		}
 	}
@@ -265,7 +269,7 @@ func (m *manager) view(q access.ManagementQuery) (v access.ManagementView, err e
 			all   []string
 			dst   *[]string
 			write bool
-		}{{append(slices.Clone(app.DepartmentFields), app.QuotaFields...), &v.Read, false}, {append(slices.Clone(app.DepartmentWrite), app.QuotaWrite...), &v.Write, true}} {
+		}{{append(append(slices.Clone(app.DepartmentFields), app.QuotaFields...), app.QueryFields...), &v.Read, false}, {append(slices.Clone(app.DepartmentWrite), app.QuotaWrite...), &v.Write, true}} {
 			for _, f := range fields.all {
 				if !slices.Contains(*fields.dst, f) && m.permits("policy", "", func(c app.ManagementCeiling) bool {
 					if fields.write {

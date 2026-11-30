@@ -22,6 +22,9 @@ import (
 )
 
 func (u *unit) employmentAllowed(ctx context.Context, action, person, employer, department string, anyTarget bool, fields ...string) (bool, error) {
+	if action == "directory" || action == "read" {
+		return u.termQuery(ctx, action, "", person, employer, department, anyTarget, fields...)
+	}
 	if right, ok := strings.CutPrefix(action, "offer."); ok {
 		return u.store.OfferAllowed(ctx, u.tx, u.guard.Principal().ID, right, person, employer, department, anyTarget)
 	}

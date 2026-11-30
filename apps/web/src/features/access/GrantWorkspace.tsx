@@ -44,6 +44,8 @@ export const grantState = (state: string) =>
     : state === 'disabled'
       ? '引用版本已停用'
       : label(state);
+export const revokeGrantLabel = (g?: Grant) =>
+  g?.denied ? '移除此条拒绝' : '撤销此份授予';
 const term = (g: Grant) =>
   (g.from ? recordedTime(g.from) : '原始起点未登记') +
   ' 至 ' +
@@ -104,8 +106,9 @@ export function GrantFacts({
         {r && versionName(r)}
       </ObjectDetailField>
       <ObjectDetailField label="业务范围">
-        {targetName(v, s?.targetId ?? '')}
+        {targetName(v, s?.targetId ?? '')}{g.targetLabel && <div>{g.targetLabel}</div>}
       </ObjectDetailField>
+      <ObjectDetailField label="授权效果">{g.denied ? '显式拒绝' : '允许'}</ObjectDetailField>
       <ObjectDetailField label="授予来源">{label(g.source)}</ObjectDetailField>
       <ObjectDetailField label="有效期（北京时间）">
         {term(g)}
@@ -117,6 +120,9 @@ export function GrantFacts({
         />
       </ObjectDetailField>
       <ObjectDetailField label="授予编号">{g.id}</ObjectDetailField>
+      {g.denied && <ObjectDetailField label="拒绝读取的字段">
+        {g.readFields?.map(label).join('、') || '全部名录字段'}
+      </ObjectDetailField>}
       {!compact && (
         <>
           <ObjectDetailField label="范围及字段版本">
@@ -130,9 +136,9 @@ export function GrantFacts({
             <summary>动作来源</summary>
             {r?.actions?.join('、')}
           </details>
-          <ObjectDetailField label="可读字段">
+          {!g.denied && <ObjectDetailField label="可读字段">
             {g.readFields?.map(label).join('、') || '无'}
-          </ObjectDetailField>
+          </ObjectDetailField>}
           <ObjectDetailField label="可写字段">
             {g.writeFields?.map(label).join('、') || '无'}
           </ObjectDetailField>
@@ -369,7 +375,7 @@ export function BusinessGrants({
             })
           }
         >
-          撤销此份授予
+          {revokeGrantLabel(g)}
         </Button>
       )}
     </>
@@ -478,10 +484,11 @@ export function BusinessGrants({
                     >
                       {r ? versionName(r) : '原角色'}
                     </Link>
+                    {g.denied && <strong>显式拒绝</strong>}
                     {g.distinguish && <small>授予编号 {g.id}</small>}
                   </td>
                   <td data-title="业务范围">
-                    {targetName(v, s?.targetId ?? '')}
+                    {targetName(v, s?.targetId ?? '')}{g.targetLabel && <div>{g.targetLabel}</div>}
                   </td>
                   <td data-title="来源">{label(g.source)}</td>
                   <td data-title="有效期">{term(g)}</td>

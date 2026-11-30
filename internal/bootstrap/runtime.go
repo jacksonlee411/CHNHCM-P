@@ -119,6 +119,8 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 
 	o.Staffing = st
 	people := &persondb.Store{Pool: p, Authorize: a.Personnel, AuthorizeDirectory: a.PersonnelDirectory, ProfileCatalog: o}
+	a.GrantPeople = people.GrantPeople
+	a.GrantTerms = st.GrantTerms
 	recruitment := &recruitdb.Store{Pool: p, Instance: instance, Guard: a.Guard, Allowed: a.OfferAllowed, Enterprise: o, Employers: o, Person: func(ctx context.Context, c foundation.Credentials, id string) (string, error) {
 		found, _, e := people.RecognizedPeople(ctx, c, []string{id}, "")
 		if e != nil {
@@ -136,6 +138,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	st.HirePeople = people
 	st.HirePurposes = o
 	st.EmploymentAllowed = a.EmploymentAllowed
+	st.EmploymentQuery = a.EmploymentQuery
 	o.EmploymentUses = st.EmploymentPurposeUses
 	a.AfterLogout = func(ctx context.Context, principal access.Principal) {
 		if err := people.DropSession(ctx, instance, principal.SessionID); err != nil {
@@ -485,9 +488,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,66)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
           OR ($1 AND (
-            (cardinality(versions) BETWEEN 2 AND 65 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            (cardinality(versions) BETWEEN 2 AND 66 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
             -- The audit release shipped 66 on 64 before address revision links at 65.
             OR versions=ARRAY(SELECT generate_series(1,64)::bigint) || ARRAY[66::bigint]
             -- The security installation reached 64 before the salary release at 63.
@@ -524,6 +527,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             ELSE NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('personnel.address_type_revision') AND attname='previous_revision' AND NOT attisdropped)
               AND NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('personnel.address_type_revision')
                 AND conname IN ('address_type_previous_revision','address_type_distinct_previous','address_type_single_successor')) END)
+          AND (CASE WHEN 69=ANY(versions) THEN (to_regclass('access.query_permission') IS NOT NULL AND to_regclass('access.base_pay_grant') IS NULL
+            AND EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='selected_version' AND atttypid='uuid'::regtype AND NOT attisdropped)
+            AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.query_target') AND tgname='immutable_query_target' AND tgenabled='O')
+            AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.grant_revision') AND tgname='check_query_binding' AND tgenabled='O')
+            AND (SELECT count(*)=2 FROM pg_constraint WHERE (conrelid,conname) IN ((to_regclass('access.person_grant'),'directory_grants_moved'),(to_regclass('access.employment_grant'),'employment_query_grants_moved')) AND convalidated))
+            ELSE to_regclass('access.query_target') IS NULL END)
           AND (CASE WHEN 66=ANY(versions) THEN
             (SELECT count(*)=4 FROM pg_attribute WHERE attrelid=to_regclass('access.security_event') AND NOT attisdropped
               AND (attname,atttypid) IN (('session_ref','uuid'::regtype),('export_object_type','text'::regtype),
@@ -619,7 +628,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
            AND to_regclass('personnel.contact_channel_primary') IS NOT NULL AND to_regclass('access.person_profile_fixture') IS NOT NULL
            AND EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.person_grant') AND attname='item_id' AND NOT attisdropped)
            AND EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('personnel.identity_payload') AND attname='basic' AND NOT attisdropped)))
-       AND (NOT EXISTS(SELECT FROM public.goose_db_version WHERE version_id=63 AND is_applied) OR `+basePayLayout+`)
+       AND (NOT EXISTS(SELECT FROM public.goose_db_version WHERE version_id=63 AND is_applied) OR (CASE WHEN EXISTS(SELECT FROM public.goose_db_version WHERE version_id=69 AND is_applied) THEN `+directedSalaryLayout+` ELSE `+basePayLayout+` END))
        AND (NOT EXISTS(SELECT FROM public.goose_db_version WHERE version_id=62 AND is_applied) OR (
            EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('personnel.address_type') AND attname='valid_during' AND atttypid='daterange'::regtype AND attgenerated='s' AND NOT attisdropped)
            AND EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('personnel.address_type') AND conname='address_type_period_bounds' AND convalidated)

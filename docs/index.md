@@ -21,6 +21,8 @@
 
 本地账号、部门授权与指定岗位核编的办理规则见 [028 客户管理员合同](specs/x03/028-local-account-and-authorization.md)。从管理页面授权到业务办理、共享角色停用及旧库账号同卷重启后的结果见 [T05 开放前验收](verification/027-t05-opening-acceptance.md)。[027 实施计划](archive/plans/027-x03-local-access-rollout.md) · [T04 管理入口及恢复](verification/027-t04-access-management.md) · [00058 存量授权升级](verification/027-public-00058-grant-upgrade.md)
 
+客户安全管理员可从授权页逐份授撤指定任期的个人基本工资查询，经办人从人员名录选择主岗或兼岗。固定 4627 入口、样例和验收证据见 [030 实施验证](verification/030-assignment-base-pay-access.md)，范围与后续工资办理任务见[归档方案](archive/plans/030-assignment-base-pay-access.md)。
+
 ## 验证与历史批次
 
 [已关闭计划](governance/catalog/README.md#catalog-closed)保留各份的执行及采纳状态，可按原编号打开归档正文。[全部验证记录](governance/catalog/README.md#catalog-evidence)可按关联编号查找原评审、实施和复验。归档依据见[511 首轮逐份评估](verification/511-project-standards-implementation.md#plan-dispositions)、[首批物理归档与交接](verification/511-physical-archive.md)、[500 人员场景交接](verification/500-personnel-roadmap-closeout.md)及[136 节流观察与 206 法律实体验收交接](verification/136-206-plan-archive.md)。

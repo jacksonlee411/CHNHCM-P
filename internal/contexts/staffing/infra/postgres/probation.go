@@ -71,7 +71,7 @@ func (st *Store) ProbationDepartments(ctx context.Context, c f.Credentials, id s
 				continue
 			}
 			seen[v.ID] = true
-			history, e := u.employmentAllowed(ctx, "read", a.Person, a.Employer, v.ID, false)
+			history, e := u.termQuery(ctx, "read", a.Assignment, a.Person, a.Employer, v.ID, false)
 			if e != nil {
 				return e
 			}
@@ -114,7 +114,7 @@ func (u *unit) probationAttribution(ctx context.Context, a h.Action, in h.Probat
 		if ev.Department == "" {
 			return ev, f.Fail(409, "PROBATION_DEPARTMENT", "通知记载的发生部门与该关系当日事实不符")
 		}
-		if e = u.requireEmployment(ctx, "read", a.Person, a.Employer, ev.Department); e != nil {
+		if e = u.requireTerm(ctx, a.Assignment, a.Person, a.Employer, ev.Department); e != nil {
 			return ev, e
 		}
 	}
@@ -319,7 +319,7 @@ func (u *unit) relationVisibleAssignment(ctx context.Context, a h.Action, requir
 		return a, false, e
 	}
 	for _, v := range choices {
-		visible, e := u.employmentAllowed(ctx, "read", a.Person, a.Employer, v.Department, false)
+		visible, e := u.termQuery(ctx, "read", a.Assignment, a.Person, a.Employer, v.Department, false)
 		if e != nil {
 			return a, false, e
 		}
@@ -405,7 +405,7 @@ func (u *unit) relationOriginal(ctx context.Context, a h.Action, revision string
 		}
 	}
 	if ev.Probation != nil && ev.Probation.Department != "" {
-		allowed, e := u.employmentAllowed(ctx, "read", a.Person, a.Employer, ev.Probation.Department, false)
+		allowed, e := u.termQuery(ctx, "read", a.Assignment, a.Person, a.Employer, ev.Probation.Department, false)
 		if e != nil {
 			return out, e
 		}
@@ -431,7 +431,7 @@ func (u *unit) relationOriginal(ctx context.Context, a h.Action, revision string
 			if err != nil {
 				return out, err
 			}
-			read, err := u.employmentAllowed(ctx, "read", a.Person, a.Employer, department, false)
+			read, err := u.termQuery(ctx, "read", a.Assignment, a.Person, a.Employer, department, false)
 			if err != nil {
 				return out, err
 			}
@@ -509,7 +509,7 @@ func (u *unit) relationshipTerms(ctx context.Context, a h.Action, onlyOpen bool)
 	}
 	terms := []h.TermLink{}
 	for _, v := range available {
-		ok, e := u.employmentAllowed(ctx, "read", a.Person, a.Employer, v.Department, false)
+		ok, e := u.termQuery(ctx, "read", a.Assignment, a.Person, a.Employer, v.Department, false)
 		if e != nil {
 			return nil, e
 		}

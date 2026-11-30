@@ -126,7 +126,7 @@ func TestRelationshipProbationSharesOneRealDecision(t *testing.T) {
 					t.Fatal(original, r)
 				}
 			}
-			x.h.policy("UPDATE access.employment_grant SET department_id=$2 WHERE principal_id=$1 AND action IN ('read','history','register.read')", b.subject, training)
+			x.h.policy("UPDATE access.fixture_employment_grant SET department_id=$2 WHERE principal_id=$1 AND action IN ('read','history','register.read')", b.subject, training)
 			if mode == "primary" {
 				restricted := reg("")
 				if restricted["total"] != 1.0 || restricted["rows"].([]any)[0].(M)["department"] != nil {

@@ -70,14 +70,13 @@ func (r *request) lock(key string) error {
 	return r.tx.QueryRow(r.ctx, "select clock_timestamp() from pg_advisory_xact_lock(hashtextextended($1,0))", r.instance+":"+key).Scan(&r.a.At)
 }
 func (r *request) allowed(action, id string, fields ...string) bool {
-	return r.a.Scope(action, fields...).Allows(id)
+	return r.a.Allows(action, id, fields...)
 }
 func (r *request) visible(id string) bool {
 	return requiredPolicy(r) == nil && r.allowed("read", id, "name", "number")
 }
 func (r *request) entry() p.Entry {
-	scope := r.a.Scope("read", "name", "number")
-	v := p.Entry{CanRead: requiredPolicy(r) == nil && scope.Available(), CanRegister: requiredPolicy(r) == nil && r.allowed("register", "", "name"), ContactKinds: []string{}}
+	v := p.Entry{CanRead: requiredPolicy(r) == nil && r.a.CanReadDirectory(), CanRegister: requiredPolicy(r) == nil && r.allowed("register", "", "name"), ContactKinds: []string{}}
 	v.CanReadAddressTypes = r.allowed("address-type.read", "")
 	v.CanRegisterDocument = v.CanRegister && r.allowed("register", "", "name", "document")
 	v.CanRegisterEvidence = v.CanRegister && r.allowed("register", "", "name", "evidence")

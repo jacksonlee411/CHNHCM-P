@@ -4581,6 +4581,19 @@
           "verified": true,
           "complete_asset_verified": false,
           "evidence": "docs/verification/029-grant-management-experience.md"
+        },
+        {
+          "document": "CHNHCM-030",
+          "scope": "指定目标下的直接授予、原表单取消及按份撤销。",
+          "target_files": [
+            "apps/web/src/features/access/GrantWorkspace.tsx",
+            "apps/web/src/features/access/QueryTargetPicker.tsx",
+            "tests/e2e/access-management.spec.ts"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/030-assignment-base-pay-access.md"
         }
       ]
     },
@@ -6147,6 +6160,18 @@
           "verified": true,
           "complete_asset_verified": false,
           "evidence": "docs/verification/029-grant-management-experience.md"
+        },
+        {
+          "document": "CHNHCM-030",
+          "scope": "从名录选择获权主兼岗、按实际范围切换详情和返回。",
+          "target_files": [
+            "internal/contexts/staffing/infra/postgres/employee_directory.go",
+            "tests/e2e/access-management.spec.ts"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/030-assignment-base-pay-access.md"
         }
       ]
     },
@@ -11610,6 +11635,68 @@
       "target_files": [
         "tests/e2e/access-management.spec.ts",
         "internal/bootstrap/access_management_integration_test.go"
+      ]
+    },
+    {
+      "id": "NATIVE-V030-GRANTS",
+      "category": "verification",
+      "document": "CHNHCM-030",
+      "source": {
+        "repository": "CHNHCM",
+        "commit": "baecd9af23e5010971333a69b27e70882a80cea6",
+        "path": "docs/verification/029-grant-management-experience.md",
+        "excerpt": "原实施验证记录（完整文件）",
+        "file_sha256": "7b6ac2bf61252e9d6a63597d18490c60b3040c49ebd36e13bdc33ce4f538555a",
+        "sha256": "7b6ac2bf61252e9d6a63597d18490c60b3040c49ebd36e13bdc33ce4f538555a"
+      },
+      "preserved_in": {
+        "file": "docs/verification/029-grant-management-experience.md"
+      },
+      "target_owner": "X03-access",
+      "disposition": "沿用逐份授撤、取消与版本反查，加入受限候选、人员与任期绑定、撤权和到期时序。",
+      "state": {
+        "registered": true,
+        "extracted": true,
+        "implemented": true,
+        "verified": true
+      },
+      "new_evidence": [
+        "docs/verification/030-assignment-base-pay-access.md"
+      ],
+      "target_files": [
+        "tests/e2e/access-management.spec.ts",
+        "internal/bootstrap/directed_query_integration_test.go"
+      ]
+    },
+    {
+      "id": "NATIVE-V030-PAY",
+      "category": "verification",
+      "document": "CHNHCM-030",
+      "source": {
+        "repository": "CHNHCM",
+        "commit": "baecd9af23e5010971333a69b27e70882a80cea6",
+        "path": "docs/verification/214-assignment-base-pay-implementation.md",
+        "excerpt": "原实施验证记录（完整文件）",
+        "file_sha256": "23cc46b8aa04eba46bd3f371406691d025991c3d1642495f79a0ed2ba6c33283",
+        "sha256": "23cc46b8aa04eba46bd3f371406691d025991c3d1642495f79a0ed2ba6c33283"
+      },
+      "preserved_in": {
+        "file": "docs/verification/214-assignment-base-pay-implementation.md"
+      },
+      "target_owner": "X03-access",
+      "disposition": "沿用主兼岗金额、准确原件、当前来源及原号查回的预期，增加按任期实时核权和存量切换。",
+      "state": {
+        "registered": true,
+        "extracted": true,
+        "implemented": true,
+        "verified": true
+      },
+      "new_evidence": [
+        "docs/verification/030-assignment-base-pay-access.md"
+      ],
+      "target_files": [
+        "internal/bootstrap/compensation_award_integration_test.go",
+        "internal/bootstrap/directed_query_upgrade_integration_test.go"
       ]
     }
   ]

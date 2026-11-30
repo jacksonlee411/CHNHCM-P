@@ -140,7 +140,7 @@ func TestPersonOwnsConcurrentAssignmentNumbersAcrossRelationships(t *testing.T) 
 		t.Fatal("回滚或并发破坏永久编号", numbers)
 	}
 	b.call("POST", "/api/v1/employment-actions/"+x.hire["action"].(string)+"/cancel", M{"revision": x.hire["revision"], "reason": "检查在任主岗覆盖"}, f.NewID(), 409)
-	x.h.policy("UPDATE access.employment_grant SET department_id=$2 WHERE principal_id=$1 AND action IN ('read','history','directory','register.read')", b.subject, dept)
+	x.h.policy("UPDATE access.fixture_employment_grant SET department_id=$2 WHERE principal_id=$1 AND action IN ('read','history','directory','register.read')", b.subject, dept)
 	if a := reg(""); a["total"] != 1.0 || a["people"] != 1.0 || a["rows"].([]any)[0].(M)["recordNumber"] != 2.0 {
 		t.Fatal("仅见兼岗", a)
 	}

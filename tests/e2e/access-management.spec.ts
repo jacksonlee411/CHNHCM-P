@@ -5,9 +5,10 @@ import { chromium } from '@playwright/test';
 import { test, expect, type Page } from './fixtures';
 import { namedMenu308 } from './staffing308-support';
 import { localConnection } from '../../scripts/local-runtime.mjs';
-import { calibrateDesktopWindow } from './native-zoom-support';
-import { apiBU, request } from './dated-object-support';
+import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
+import { apiBU, apiDepartment, request } from './dated-object-support';
 import { open as openBU } from './bu-support';
+import { database } from './community-list-support.mjs';
 
 const loginName = 't04-security',
   devPassword = 'admin1234567',
@@ -775,3 +776,565 @@ test('029 从账号资料检索存量授予并恢复返回位置', async ({ page
   await page.getByRole('link', { name: '返回列表' }).click();
   await expect(page.getByLabel('搜索登录名或显示名')).toHaveValue('admin');
 });
+
+for (const zoom of [1, 2])
+  test(
+    '030 安全管理员逐份开通同部门主兼岗的个人工资查询 ' + zoom * 100 + '%',
+    async ({ page, browser }) => {
+      test.setTimeout(240000);
+      bootstrap();
+      await login(page, 'admin');
+      const { preparePay, postAwardFixture, grantPay, openPay, first, entry } =
+        await import('./compensation214-support');
+      const tag = randomUUID().slice(0, 8);
+      const sample = await preparePay(page, {
+        name: '陈禾' + tag,
+        minimum: '7000',
+      });
+      const who = (await request(page, 'GET', '/api/v1/session')).body;
+      const rules = (await request(page, 'GET', '/api/v1/assignment-policies'))
+        .body;
+      if (
+        !rules.rows?.some((r: { purpose: string }) => r.purpose === 'secondary')
+      ) {
+        await postAwardFixture(page, 'assignment-policies', {
+          expectedVersion: rules.version,
+          row: {
+            id: randomUUID(),
+            category: 'Employee',
+            purpose: 'secondary',
+            mode: 'JobOnly',
+            from: entry,
+          },
+        });
+      }
+      const detail = async (id: string) =>
+        (
+          await request(
+            page,
+            'GET',
+            '/api/v1/assignments/' + id + '?businessAt=' + first,
+          )
+        ).body;
+      const secondary = (
+        await postAwardFixture(
+          page,
+          'assignments/' + sample.assignment + '/additional-assignments',
+          {
+            expectedSourceVersion: (await detail(sample.assignment))
+              .sourceVersion,
+            from: first,
+            parallel: false,
+            job: sample.jobId,
+            department: sample.departmentId,
+            notice: '同部门兼岗通知',
+          },
+        )
+      ).assignment;
+      await postAwardFixture(
+        page,
+        'assignments/' + secondary + '/grade-records',
+        {
+          businessDate: first,
+          expectedSourceVersion: (await detail(secondary)).sourceVersion,
+          grade: sample.gradeId,
+          notice: '兼岗职级',
+        },
+      );
+      grantPay(who.instanceId, who.subjectId, secondary, [
+        'read',
+        'first',
+        'use',
+        'history',
+      ]);
+      for (const [id, amount] of [
+        [sample.assignment, '12000'],
+        [secondary, '8000'],
+      ]) {
+        const path = 'compensation/assignments/' + id + '/base-pay';
+        const context = (
+          await request(
+            page,
+            'GET',
+            '/api/v1/' + path + '/context?businessAt=' + first,
+          )
+        ).body;
+        const basis = context.candidates.find(
+          (r: { planId: string }) => r.planId === sample.planId,
+        );
+        expect(basis).toBeTruthy();
+        await postAwardFixture(page, path, {
+          action: 'FIRST',
+          effectiveDate: first,
+          expectedVersion: context.version,
+          amount,
+          planId: basis.planId,
+          componentId: basis.componentId,
+          basisToken: basis.token,
+          reason: '任期个人月薪',
+        });
+      }
+      const nativeManager = zoom === 2 ? await nativeZoomBrowser() : undefined;
+      const nativeClerk = zoom === 2 ? await nativeZoomBrowser() : undefined;
+      try {
+        const manager =
+          nativeManager?.page ??
+          (await browser.newPage({ viewport: { width: 1440, height: 900 } }));
+        manager.setDefaultTimeout(14000);
+        await login(manager, loginName);
+        if (nativeManager)
+          await expect(async () => nativeManager.setZoom(2)).toPass({
+            timeout: 10000,
+          });
+        const user = 'pay-' + tag;
+        await menu(manager, '账号', 'accounts');
+        await click(manager, '开户');
+        await manager.locator('.object-form').getByLabel('登录名').fill(user);
+        await manager.getByLabel('管理归属').selectOption(sample.buId);
+        await manager.getByLabel('初始凭据').fill(devPassword);
+        await save(manager);
+        await expect(manager.locator('.object-form')).toHaveCount(0);
+        const identityRole = '识别-' + tag,
+          termRole = '任职-' + tag,
+          payRole = '工资-' + tag;
+        async function publish(
+          name: string,
+          actions: string[],
+          fields: string[],
+          target?: string,
+        ) {
+          await menu(manager, '角色', 'roles');
+          await click(manager, '新建角色');
+          await manager.getByLabel('角色名称').fill(name);
+          for (const action of actions)
+            await manager
+              .getByRole('checkbox', { name: new RegExp(' · ' + action + '$') })
+              .check();
+          await manager.getByLabel('范围策略').first().selectOption('new');
+          await manager
+            .getByLabel('业务目标')
+            .selectOption(target || { label: '企业 · LOCAL · 本地学习企业' });
+          await manager.getByLabel('字段策略').first().selectOption('new');
+          for (const field of fields)
+            await manager
+              .getByRole('group', { name: '可读字段', exact: true })
+              .getByRole('checkbox', { name: field, exact: true })
+              .check();
+          const [saved] = await Promise.all([
+            manager.waitForResponse(
+              (r) =>
+                r.request().method() === 'POST' &&
+                new URL(r.url()).pathname === '/api/v1/access/commands',
+            ),
+            save(manager),
+          ]);
+          expect(saved.status(), await saved.text()).toBe(200);
+          await expect(
+            manager.getByRole('heading', { name, exact: true }),
+          ).toBeVisible();
+          return (await saved.json()).target as string;
+        }
+        await publish(
+          identityRole,
+          ['识别人员姓名和现用编号'],
+          ['名称', '人员编号'],
+        );
+        await publish(
+          termRole,
+          ['在名录定位指定任期', '查看指定任期职务信息'],
+          ['任职安排', '任职依据'],
+        );
+        await publish(payRole, ['查看指定任期个人基本工资'], ['个人基本月薪']);
+        async function accountGrants(operator: Page) {
+          await menu(operator, '授权', 'grants');
+          const filter = operator.getByLabel('搜索登录名或显示名');
+          await filter.fill(user);
+          await filter.press('Enter');
+          await operator.getByRole('link', { name: user, exact: true }).click();
+        }
+        await accountGrants(manager);
+        async function issue(
+          role: string,
+          id: string,
+          proxy = false,
+          count = 2,
+        ) {
+          await click(manager, '授予权限');
+          await manager
+            .getByLabel('角色版本')
+            .selectOption({ label: role + ' · V1' });
+          const isPerson = role === identityRole;
+          const [candidates] = await Promise.all([
+            manager.waitForResponse(
+              (r) =>
+                new URL(r.url()).pathname === '/api/v1/access/query-targets' &&
+                new URL(r.url()).searchParams.get('q') === sample.name,
+            ),
+            manager.getByLabel('姓名或人员编号').fill(sample.name),
+          ]);
+          expect(candidates.status(), await candidates.text()).toBe(200);
+          const picker = manager.getByRole('combobox', {
+            name: isPerson ? /被查询人员/ : /指定任期/,
+          });
+          await expect(picker.locator('option')).toHaveCount(
+            isPerson ? 2 : count + 1,
+          );
+          await picker.selectOption(id);
+          if (proxy) {
+            await manager.getByLabel('授予来源').selectOption('proxy');
+            await manager
+              .getByLabel('代理到期')
+              .fill(
+                new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 16),
+              );
+          }
+          const [res] = await Promise.all([
+            manager.waitForResponse(
+              (r) =>
+                r.request().method() === 'POST' &&
+                new URL(r.url()).pathname === '/api/v1/access/commands',
+            ),
+            save(manager),
+          ]);
+          expect(res.status(), await res.text()).toBe(200);
+          await expect(manager.locator('.object-form')).toHaveCount(0);
+          return (await res.json()).target as string;
+        }
+        const clerk =
+          nativeClerk?.page ??
+          (await browser.newPage({ viewport: { width: 1440, height: 900 } }));
+        clerk.setDefaultTimeout(14000);
+        await login(clerk, user);
+        if (nativeClerk)
+          await expect(async () => nativeClerk.setZoom(2)).toPass({
+            timeout: 10000,
+          });
+        const directory = async () =>
+          await request(clerk, 'POST', '/api/v1/personnel/directory/query', {
+            page: 1,
+            pageSize: 20,
+          });
+        const pay = async (id: string) =>
+          await request(
+            clerk,
+            'GET',
+            '/api/v1/compensation/assignments/' +
+              id +
+              '/base-pay?businessAt=' +
+              first,
+          );
+        const expectAmount = async (term: string, amount: string) => {
+          const response = await pay(term);
+          expect(response.status, response.body.code ?? response.body.message).toBe(200);
+          expect(response.body.current?.amount, response.body.message).toBe(amount);
+        };
+        expect((await pay(secondary)).status).toBe(404);
+        await issue(identityRole, sample.id);
+        expect((await directory()).body).toMatchObject({
+          people: 1,
+          assignments: 0,
+          total: 1,
+        });
+        await issue(termRole, secondary);
+        const duty = await issue(payRole, secondary);
+        expect((await directory()).body).toMatchObject({
+          people: 1,
+          assignments: 1,
+          total: 1,
+        });
+        try {
+          await openPay(clerk, { name: sample.name, assignment: secondary });
+        } catch (error) {
+          throw new Error(
+            String(error) +
+              ' ' +
+              clerk.url() +
+              ' ' +
+              (await clerk.locator('main').innerText()).slice(0, 1800),
+          );
+        }
+        await expect(clerk.getByText(/8,?000\.00/).first()).toBeVisible();
+        const salaryPath = test.info().outputPath(`salary-${zoom * 100}.png`);
+        await clerk.screenshot({ path: salaryPath });
+        await test
+          .info()
+          .attach('工资', { path: salaryPath, contentType: 'image/png' });
+        expect((await pay(sample.assignment)).status).toBe(404);
+        await expectAmount(secondary, '8000.00');
+        await issue(termRole, sample.assignment);
+        expect((await directory()).body).toMatchObject({
+          people: 1,
+          assignments: 2,
+          total: 2,
+        });
+        const proxy = await issue(payRole, secondary, true);
+        async function revoke(id: string) {
+          await manager.locator('#revoke-' + id).click();
+          await save(manager);
+          await expect(manager.locator('.object-form')).toHaveCount(0);
+        }
+        await manager.locator('#revoke-' + proxy).click();
+        const selectedGrant = manager.locator('.object-form');
+        await expect(selectedGrant.getByText(/兼岗/).first()).toBeVisible();
+        const grantsPath = test.info().outputPath(`grants-${zoom * 100}.png`);
+        await manager.screenshot({ path: grantsPath });
+        await test
+          .info()
+          .attach('逐份授予', { path: grantsPath, contentType: 'image/png' });
+        await click(manager, '取消');
+        await expect(manager.locator('.object-form')).toHaveCount(0);
+        await revoke(proxy);
+        await expectAmount(secondary, '8000.00');
+        await clerk.bringToFront();
+        const salaryEndpoint = '/api/v1/compensation/assignments/' + secondary + '/base-pay';
+        const sameDay = clerk.getByRole('button', { name: '查询', exact: true });
+        const [allowed] = await Promise.all([
+          clerk.waitForResponse(r => new URL(r.url()).pathname === salaryEndpoint),
+          sameDay.click(),
+        ]);
+        expect(allowed.status()).toBe(200);
+        await expect(clerk.getByText(/8,?000\.00/).first()).toBeVisible();
+        const subject = (await request(clerk, 'GET', '/api/v1/session')).body.subjectId;
+        // Keep the clerk's window active while another authenticated session revokes.
+        const removal = await request(manager, 'POST', '/api/v1/access/commands', {
+          requestId: randomUUID(), instanceId: who.instanceId, subject,
+          operation: 'grant.revoke', id: duty, revision: 1,
+        });
+        expect(removal.status).toBe(200);
+        const [lostPay] = await Promise.all([
+          clerk.waitForResponse(r => new URL(r.url()).pathname === salaryEndpoint),
+          sameDay.click(),
+        ]);
+        expect(lostPay.status()).toBe(404);
+        await expect(clerk.getByText(/8,?000\.00/)).toHaveCount(0);
+        await clerk.reload();
+        await expect(
+          clerk.getByRole('tab', { name: '薪酬', exact: true }),
+        ).toHaveCount(0);
+        await expect(clerk.getByText(/8,?000\.00/)).toHaveCount(0);
+        expect((await pay(secondary)).status).toBe(404);
+        if (zoom === 1) {
+          const oldRole = '原部门工资-' + tag,
+            newRole = '现部门工资-' + tag;
+          const oldID = await publish(
+            oldRole,
+            ['查看指定任期个人基本工资'],
+            ['个人基本月薪'],
+            sample.departmentId,
+          );
+          await accountGrants(manager);
+          await issue(oldRole, secondary);
+          await expectAmount(secondary, '8000.00');
+          await click(manager, '授予权限');
+          const draft = manager.locator('#security-command-form');
+          await draft.getByLabel('角色版本').selectOption(oldID);
+          await draft.getByLabel('姓名或人员编号').fill(sample.name);
+          const termPicker = draft.getByRole('combobox', {name: /指定任期/});
+          await expect(termPicker.locator('option')).toHaveCount(3);
+          await termPicker.selectOption(secondary);
+          await draft.getByLabel('授予来源').selectOption('proxy');
+          const until = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 16);
+          await draft.getByLabel('代理到期').fill(until);
+          const destination = await apiDepartment(page, sample.buId, {
+            name: '调入部门' + tag,
+          });
+          const policies = (
+            await request(page, 'GET', '/api/v1/assignment-policies')
+          ).body;
+          if (
+            !policies.rows?.some(
+              (r: { purpose: string; mode: string }) =>
+                r.purpose === 'transfer' && r.mode === 'JobOnly',
+            )
+          )
+            await postAwardFixture(page, 'assignment-policies', {
+              expectedVersion: policies.version,
+              row: {
+                id: randomUUID(),
+                category: 'Employee',
+                purpose: 'transfer',
+                mode: 'JobOnly',
+                from: entry,
+              },
+            });
+          const source = (
+            await request(
+              page,
+              'GET',
+              '/api/v1/assignments/' + secondary + '?businessAt=' + first,
+            )
+          ).body.sourceVersion;
+          await postAwardFixture(
+            page,
+            'assignments/' + secondary + '/transfers',
+            {
+              businessDate: first,
+              expectedSourceVersion: source,
+              department: destination.id,
+              job: sample.jobId,
+              notice: '兼岗调入',
+            },
+          );
+          expect((await pay(secondary)).status).toBe(404);
+          const [stale] = await Promise.all([
+            manager.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/access/commands'),
+            save(manager),
+          ]);
+          expect(stale.status()).toBe(403);
+          expect((await stale.json()).code).toBe('ACCESS_QUERY_TARGET_UNAVAILABLE');
+          await expect(draft.getByLabel('角色版本')).toHaveValue(oldID);
+          await expect(draft.getByLabel('授予来源')).toHaveValue('proxy');
+          await expect(draft.getByLabel('代理到期')).toHaveValue(until);
+          await expect(termPicker).toHaveValue('');
+          await expect(termPicker.locator('option')).toHaveCount(2);
+          await termPicker.selectOption(sample.assignment);
+          await save(manager);
+          await expect(draft).toHaveCount(0);
+          await expectAmount(sample.assignment, '12000.00');
+          const limitedLogin = 'finite-' + tag;
+          const command = async (input: object) => {
+            const r = await request(
+              manager,
+              'POST',
+              '/api/v1/access/commands',
+              { ...input, requestId: randomUUID(), instanceId: who.instanceId },
+            );
+            expect(r.status, JSON.stringify(r.body)).toBe(200);
+            return r.body.target as string;
+          };
+          const limitedID = await command({
+            operation: 'account.create',
+            owner: sample.buId,
+            login: limitedLogin,
+            password: devPassword,
+          });
+          const published = (
+            await request(
+              manager,
+              'GET',
+              '/api/v1/access/roles?object=' + oldID,
+            )
+          ).body.versions.find((v: { id: string }) => v.id === oldID);
+          await command({
+            operation: 'mandate.issue',
+            subject: limitedID,
+            limit: {
+              owner: sample.buId,
+              rights: ['assign'],
+              role: oldID,
+              scope: published.scope,
+              fields: published.fields,
+              maxProxyDays: 7,
+            },
+          });
+          const limited = await browser.newPage({
+            viewport: { width: 1440, height: 900 },
+          });
+          try {
+            await login(limited, limitedLogin);
+            await accountGrants(limited);
+            await click(limited, '授予权限');
+            await limited.getByLabel('角色版本').selectOption(oldID);
+            await limited.getByLabel('姓名或人员编号').fill(sample.name);
+            const picker = limited.getByRole('combobox', { name: /指定任期/ });
+            await expect(picker.locator('option')).toHaveCount(2);
+            await expect(picker.locator('option').last()).toHaveAttribute(
+              'value',
+              sample.assignment,
+            );
+            await click(limited, '取消');
+          } finally {
+            await limited.close();
+          }
+          await publish(
+            newRole,
+            ['查看指定任期个人基本工资'],
+            ['个人基本月薪'],
+            destination.id,
+          );
+          await accountGrants(manager);
+          const movedDuty = await issue(newRole, secondary, false, 1);
+          await openPay(clerk, { name: sample.name, assignment: secondary });
+          await expect(clerk.getByText(/8,?000\.00/).first()).toBeVisible();
+
+          // Reproduce the legacy allow plus explicit deny produced by the upgrader.
+          const deny = randomUUID();
+          for (const id of [who.instanceId, subject, sample.id]) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+          database()(`SELECT access.import_query_grant('${who.instanceId}', '${subject}', '${deny}', 'migration',
+            'directory.read', ARRAY['name','number'], ARRAY['${sample.id}'::uuid], NULL,NULL,NULL,NULL,true,NULL,NULL,NULL)`);
+          const profile = () => request(clerk, 'GET', '/api/v1/persons/' + sample.id);
+          expect((await profile()).status).toBe(404);
+          await manager.reload();
+          const row = manager.locator('#row-' + deny);
+          await expect(row).toContainText('显式拒绝');
+          await expect(row).toContainText(sample.name);
+          await row.getByRole('button', {name: '移除此条拒绝'}).click();
+          await expect(draft.getByRole('alert')).toContainText('其他有效授予');
+          await click(manager, '取消');
+          expect((await profile()).status).toBe(404);
+          await row.getByRole('button', {name: '移除此条拒绝'}).click();
+          await save(manager);
+          await expect(draft).toHaveCount(0);
+          expect((await profile()).status).toBe(200);
+
+          // Return to a previously read day while both real salary requests are pending.
+          await clerk.bringToFront();
+          const salary = clerk.getByText(/8,?000\.00/);
+          await expect(salary.first()).toBeVisible();
+          const date = clerk.getByLabel('工资查询日');
+          const previousDay = await date.inputValue();
+          const alternate = previousDay === first ? '2026-12-01' : first;
+          const isSalary = (url: URL) => url.pathname === salaryEndpoint;
+          const [previous] = await Promise.all([
+            clerk.waitForResponse(r => isSalary(new URL(r.url())) && new URL(r.url()).searchParams.get('businessAt') === previousDay),
+            sameDay.click(),
+          ]);
+          const priorResult = await previous.json();
+          expect(previous.status(), priorResult.code ?? priorResult.message).toBe(200);
+          expect(priorResult.current?.amount, priorResult.message).toBe('8000.00');
+          await expect(salary.first()).toBeVisible();
+          let release!: () => void;
+          const delivery = new Promise<void>(resolve => { release = resolve; });
+          const pendingRequests: Promise<void>[] = [];
+          await clerk.route(isSalary, route => {
+            const pending = delivery.then(() => route.continue());
+            pendingRequests.push(pending);
+            return pending;
+          });
+          try {
+            await date.fill(alternate);
+            await Promise.all([
+              clerk.waitForRequest(r => isSalary(new URL(r.url()))),
+              sameDay.click(),
+            ]);
+            await expect(salary).toHaveCount(0);
+            expect((await request(manager, 'POST', '/api/v1/access/commands', {
+              requestId: randomUUID(), instanceId: who.instanceId, subject,
+              operation: 'grant.revoke', id: movedDuty, revision: 1,
+            })).status).toBe(200);
+            await Promise.all([
+              clerk.waitForRequest(r => isSalary(new URL(r.url()))),
+              clerk.goBack(),
+            ]);
+            await expect(salary).toHaveCount(0, { timeout: 2000 });
+            const result = clerk.waitForResponse(r => {
+              const url = new URL(r.url());
+              return isSalary(url) && url.searchParams.get('businessAt') === previousDay;
+            });
+            release();
+            expect((await result).status()).toBe(404);
+            await expect(salary).toHaveCount(0);
+          } finally {
+            release();
+            await Promise.all(pendingRequests);
+            await clerk.unroute(isSalary);
+          }
+        }
+        await clerk.close();
+        await manager.close();
+      } finally {
+        await nativeClerk?.close();
+        await nativeManager?.close();
+      }
+    },
+  );

@@ -115,6 +115,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/access/query-targets:
+    get:
+      operationId: listAccessQueryTargets
+      security:
+      - session: []
+      parameters:
+      - {in: query, name: subject, schema: {type: string}}
+      - {in: query, name: role, required: true, schema: {type: string}}
+      - {in: query, name: scope, schema: {type: string}}
+      - {in: query, name: fields, schema: {type: string}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前委派范围内的人员或实际任期，每页二十项。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccessQueryCandidates'}
+        default:
+          description: 查询不可用
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
   /api/v1/access/{area}:
     get:
       operationId: accessManagementView
@@ -212,7 +235,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AccessManagementResult'
         default:
-          description: Access, input or revision rejected
+          description: 目标不在可授范围时返回 403 ACCESS_QUERY_TARGET_UNAVAILABLE，所选来源版本改变时返回 409 ACCESS_QUERY_TARGET_CHANGED。管理权、输入或授予修订失效按各自错误返回。
           content:
             application/json:
               schema:
@@ -18949,6 +18972,28 @@ components:
       required:
       - code
       - message
+    AccessQueryCandidate:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string}
+        person: {type: string}
+        version: {type: string}
+        record: {type: integer}
+        from: {type: string}
+        last: {type: string}
+        departmentName: {type: string}
+        name: {type: string}
+        number: {type: string}
+      required: [id, person, version, record, name, number]
+    AccessQueryCandidates:
+      type: object
+      additionalProperties: false
+      properties:
+        page: {type: integer}
+        total: {type: integer}
+        rows: {type: array, items: {$ref: '#/components/schemas/AccessQueryCandidate'}}
+      required: [page, total, rows]
     AccessTarget:
       type: object
       additionalProperties: false
@@ -19121,6 +19166,12 @@ components:
       type: object
       additionalProperties: false
       properties:
+        denied: {type: boolean, description: 为真表示该规则显式拒绝读取}
+        adoptionOptions:
+          type: array
+          items: {$ref: '#/components/schemas/AccessGrantAdoption'}
+        queryTarget: {type: string}
+        targetLabel: {type: string}
         readFields: {type: array, items: {type: string}}
         writeFields: {type: array, items: {type: string}}
         distinguish: {type: boolean}
@@ -19151,6 +19202,7 @@ components:
         state:
           type: string
       required:
+      - denied
       - id
       - subject
       - role
@@ -19269,6 +19321,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        queryTarget: {type: string}
+        targetVersion: {type: string}
         impactToken: {type: string}
         requestId:
           type: string
