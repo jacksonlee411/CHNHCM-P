@@ -35,7 +35,7 @@ async function publish(page: Page, category: string) {
   await date(page, '首个不适用日').fill('2027-06-01');
   await date(page, '首个不适用日').press('Tab');
   await page.keyboard.press('Tab');
-  await expect(button(page, '保存')).toBeFocused();
+  await expect(page.locator('.record-control-actions').getByRole('button', { name: '保存', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByText('已保存。', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: category + ' · hire' })).toBeVisible();
@@ -158,14 +158,14 @@ test('400 原生 200% 规则维护、保存及返回', async () => {
     await date(page, '首个不适用日').fill('2027-03-31');
     await button(page, '保存').click();
     await expect(page.getByRole('alert').filter({ hasText: '有效期间' })).toBeFocused();
-    await button(page, '取消').click();
+    await button(page, '取消编辑').click();
     await button(page, '继续编辑').click();
     await expect(date(page, '首个不适用日')).toHaveValue('2027-03-31');
-    await button(page, '取消').click();
+    await button(page, '取消编辑').click();
     await button(page, '放弃修改').click();
     await expect(button(page, '更正期间')).toBeFocused();
     await page.getByRole('link', { name: /返回/ }).click();
-    await expect(page.getByRole('tab', { name: '用途与绑定' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: '用途与绑定' })).toBeFocused();
     await policyMenu(page);
     await publish(page, '原生' + randomUUID().slice(0, 8));
     console.log(
@@ -247,7 +247,7 @@ for (const type of ['政策', '用途'] as const) {
       await expect(page.getByRole('heading', { name: label + ' · hire' })).toHaveCount(1);
     } else {
       await expect(field(recoveryPage, '资格或绑定依据')).toHaveValue('独立的未保存草稿');
-      await button(recoveryPage, '取消').click();
+      await button(recoveryPage, '取消编辑').click();
       await button(recoveryPage, '放弃修改').click();
       await expect(recoveryPage.getByText(label, { exact: true })).toHaveCount(0);
       await purposeMenu(recoveryPage, entity);

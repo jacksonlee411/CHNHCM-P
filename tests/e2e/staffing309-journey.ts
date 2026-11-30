@@ -43,7 +43,7 @@ export async function matrixJourney309(...args: Parameters<typeof matrixJourney3
   const before = (await request(page, 'GET', '/api/v1/grades/' + sample.id)).body.headSourceVersion;
   await action308(page, '更正记录');
   await expect(page.getByRole('tab', { name: '基本资料', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await click308(page, page.getByRole('button', { name: '取消', exact: true }));
+  await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
   await expect(page.getByRole('tab', { name: '变更日志', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeFocused();
   expect((await request(page, 'GET', '/api/v1/grades/' + sample.id)).body.headSourceVersion).toBe(before);

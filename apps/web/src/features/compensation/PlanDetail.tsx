@@ -12,7 +12,7 @@ import {
   ObjectDetailIdentity,
   ObjectDetailSheet,
   RecordBackButton,
-  RecordControl,
+  RecordPage,
   recordedTime,
 } from '@chnhcm/ui';
 import { useMaintenanceSearchParams, usePageTitle } from '../../shared/navigation';
@@ -41,7 +41,8 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
     [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null),
     [notice, setNotice] = useState('');
-  const opener = useRef<HTMLButtonElement | null>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const editing = creating ? 'CREATE' : edit;
   const context = useRead(creating ? 'create' : undefined, planContext);
   const read = useRead(!creating && id && leaving !== location.key ? JSON.stringify([id, selected, referenceDate]) : undefined, () =>
@@ -77,8 +78,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
     setParams(next, { replace, flushSync: true });
   };
   const canEdit = !source && !!data && Object.keys(data.actions).length > 0;
-  const start = (action: Action, button?: HTMLButtonElement) => {
-    if (button) opener.current = button;
+  const start = (action: Action) => {
     setAnchor(null);
     setEdit(action);
     setNotice('');
@@ -89,7 +89,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
       return;
     }
     setEdit(undefined);
-    requestAnimationFrame(() => opener.current?.focus());
+    requestAnimationFrame(() => (edit === 'ADD' ? addButton : moreButton).current?.focus());
   };
   const reload = () => {
     setEdit(undefined);
@@ -176,196 +176,192 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
     </Stack>
   );
   return (
-    <Box className="standard-page object-page" aria-busy={!valid && !errors}>
-      <RecordControl
-        identity={
-          <>
-            <RecordBackButton component={Link} to={back} label={fromPay ? '返回员工薪酬' : undefined} />
-            {visibleCode && <Typography>{visibleCode}</Typography>}
-            {canEdit && !editing && (
-              <IconButton
-                aria-label="更多操作"
-                aria-haspopup="menu"
-                aria-expanded={!!anchor}
-                onClick={(e) => {
-                  opener.current = e.currentTarget;
-                  setAnchor(e.currentTarget);
-                }}
-              >
-                <MoreVertIcon />
-              </IconButton>
-            )}
-          </>
-        }
-        actions={
-          editing ? (
-            <Box ref={setHost} sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }} />
-          ) : (
-            canEdit &&
-            data.actions.ADD && (
-              <Button
-                variant="contained"
-                disabled={window?.available === false}
-                onClick={(e) => start('ADD', e.currentTarget)}
-              >
-                {addLabel}
-              </Button>
-            )
+    <RecordPage
+      identity={
+        <>
+          <RecordBackButton component={Link} to={back} label={fromPay ? '返回员工薪酬' : undefined} />
+          {visibleCode && <Typography>{visibleCode}</Typography>}
+          {canEdit && !editing && (
+            <IconButton size="small"
+              ref={moreButton} aria-label="更多操作"
+              aria-haspopup="menu"
+              aria-expanded={!!anchor}
+              onClick={(e) => {
+                setAnchor(e.currentTarget);
+              }}
+            >
+              <MoreVertIcon />
+            </IconButton>
+          )}
+        </>
+      }
+      actions={
+        editing ? (
+          <Box ref={setHost} sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }} />
+        ) : (
+          canEdit &&
+          data.actions.ADD && (
+            <Button size="small"
+              variant="contained"
+              disabled={window?.available === false}
+              ref={addButton} onClick={() => start('ADD')}
+            >
+              {addLabel}
+            </Button>
           )
-        }
-        navigation={null}
-      />
-      <Menu open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)}>
-        {data &&
-          Object.keys(data.actions)
-            .filter((a) => a !== 'ADD')
-            .map((a) => (
-              <MenuItem key={a} disabled={data.windows[a]?.available === false} onClick={() => start(a as Action)}>
-                {actionLabel[a as Action]}
-              </MenuItem>
-            ))}
-      </Menu>
-      <div
-        className="page-scroll"
-        data-page-scroll
-        tabIndex={0}
-        role="region"
-        aria-label="薪酬计划资料"
-        data-page-scroll-ready={valid ? 'true' : 'false'}
-      >
-        {notice && (
-          <Alert severity="info" onClose={() => setNotice('')}>
-            {notice}
-          </Alert>
-        )}
-        {errors && (
-          <Alert
-            severity="error"
-            action={
-              <Button
-                onClick={() => {
-                  read.refresh();
-                  log.refresh();
-                  context.refresh();
-                }}
+        )
+      }
+      navigation={null}
+      bodyLabel="薪酬计划资料"
+      ready={valid}
+      busy={!valid && !errors}
+      notices={
+        <>
+          <Menu open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)}>
+            {data &&
+              Object.keys(data.actions)
+                .filter((a) => a !== 'ADD')
+                .map((a) => (
+                  <MenuItem key={a} disabled={data.windows[a]?.available === false} onClick={() => start(a as Action)}>
+                    {actionLabel[a as Action]}
+                  </MenuItem>
+                ))}
+          </Menu>
+        </>
+      }
+    >
+      {notice && (
+        <Alert severity="info" onClose={() => setNotice('')}>
+          {notice}
+        </Alert>
+      )}
+      {errors && (
+        <Alert
+          severity="error"
+          action={
+            <Button
+              onClick={() => {
+                read.refresh();
+                log.refresh();
+                context.refresh();
+              }}
+            >
+              重试
+            </Button>
+          }
+        >
+          {errors}
+        </Alert>
+      )}
+      {read.error && referenceDate && dateQuery}
+      {!errors && !valid && <Typography role="status">正在读取…</Typography>}
+      {valid && (
+        <ObjectDetailSheet
+          identity={
+            <ObjectDetailIdentity
+              icon={<PaymentsOutlinedIcon />}
+              title={title}
+              summary={
+                creating
+                  ? planTitle
+                  : [
+                      planTitle,
+                      visibleCode,
+                      current?.effectiveDate && data && current.effectiveDate > data.today ? '尚未生效' : undefined,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+              }
+            />
+          }
+          tabs={
+            !editing &&
+            !source && (
+              <Tabs
+                aria-label="薪酬计划详情"
+                value={historyTab ? 'history' : 'basic'}
+                onChange={(_, value) => update({ tab: value === 'history' ? value : undefined })}
               >
-                重试
-              </Button>
-            }
-          >
-            {errors}
-          </Alert>
-        )}
-        {read.error && referenceDate && dateQuery}
-        {!errors && !valid && <Typography role="status">正在读取…</Typography>}
-        {valid && (
-          <ObjectDetailSheet
-            identity={
-              <ObjectDetailIdentity
-                icon={<PaymentsOutlinedIcon />}
-                title={title}
-                summary={
-                  creating
-                    ? planTitle
-                    : [
-                        planTitle,
-                        visibleCode,
-                        current?.effectiveDate && data && current.effectiveDate > data.today ? '尚未生效' : undefined,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')
+                <Tab label="基本资料" value="basic" />
+                {data?.history && <Tab label="变更日志" value="history" />}
+              </Tabs>
+            )
+          }
+          timeline={
+            !editing &&
+            !source &&
+            !historyTab &&
+            data &&
+            data.dates.length > 0 && (
+              <EffectiveDates
+                dates={data.dates.map((d) => d.effectiveDate)}
+                selected={current?.effectiveDate}
+                onSelect={(day) =>
+                  update({
+                    selectedRecordId: data.dates.find((d) => d.effectiveDate === day)?.recordId,
+                    referenceDate: undefined,
+                    focus: undefined,
+                  })
                 }
               />
-            }
-            tabs={
-              !editing &&
-              !source && (
-                <Tabs
-                  aria-label="薪酬计划详情"
-                  value={historyTab ? 'history' : 'basic'}
-                  onChange={(_, value) => update({ tab: value === 'history' ? value : undefined })}
-                >
-                  <Tab label="基本资料" value="basic" />
-                  {data?.history && <Tab label="变更日志" value="history" />}
-                </Tabs>
-              )
-            }
-            timeline={
-              !editing &&
-              !source &&
-              !historyTab &&
-              data &&
-              data.dates.length > 0 && (
-                <EffectiveDates
-                  dates={data.dates.map((d) => d.effectiveDate)}
-                  selected={current?.effectiveDate}
-                  onSelect={(day) =>
-                    update({
-                      selectedRecordId: data.dates.find((d) => d.effectiveDate === day)?.recordId,
-                      referenceDate: undefined,
-                      focus: undefined,
-                    })
-                  }
-                />
-              )
-            }
-          >
-            {readyToEdit ? (
-              <PlanEditor
-                recovered={recovery.input}
-                onDenied={recoverDenied}
-                key={JSON.stringify([id, editing, data?.record.recordId])}
-                session={session}
-                detail={data}
-                defaultDate={defaultDate ?? ''}
-                fields={fields}
-                action={editing}
-                units={context.data?.units ?? data?.units ?? {}}
-                scopeDimensions={context.data?.scopeDimensions ?? data?.scopeDimensions ?? []}
-                reasons={creating ? (context.data?.reasons ?? []) : (data?.reasons[editing] ?? [])}
-                host={host}
-                onCancel={cancel}
-                onReload={reload}
-                onRefresh={read.refresh}
-                onSaved={save}
+            )
+          }
+        >
+          {readyToEdit ? (
+            <PlanEditor
+              recovered={recovery.input}
+              onDenied={recoverDenied}
+              key={JSON.stringify([id, editing, data?.record.recordId])}
+              session={session}
+              detail={data}
+              defaultDate={defaultDate ?? ''}
+              fields={fields}
+              action={editing}
+              units={context.data?.units ?? data?.units ?? {}}
+              scopeDimensions={context.data?.scopeDimensions ?? data?.scopeDimensions ?? []}
+              reasons={creating ? (context.data?.reasons ?? []) : (data?.reasons[editing] ?? [])}
+              host={host}
+              onCancel={cancel}
+              onReload={reload}
+              onRefresh={read.refresh}
+              onSaved={save}
+            />
+          ) : source ? (
+            <>
+              <HistoryNotice
+                label="返回变更日志"
+                onReturn={() => update({ sourceVersion: undefined, side: undefined, tab: 'history' })}
               />
-            ) : source ? (
+              {time && (
+                <Typography component="p">
+                  <time dateTime={time}>{recordedTime(time)}</time>
+                </Typography>
+              )}
+              {current && <PlanFacts record={current} code={visibleCode} historical />}
+            </>
+          ) : historyTab ? (
+            <PlanLog
+              items={log.data?.items ?? []}
+              link={(version, side) => {
+                const next = new URLSearchParams(params);
+                next.set('sourceVersion', version);
+                if (side) next.set('side', side);
+                else next.delete('side');
+                return planPath + '/' + id + '?' + next;
+              }}
+            />
+          ) : (
+            current && (
               <>
-                <HistoryNotice
-                  label="返回变更日志"
-                  onReturn={() => update({ sourceVersion: undefined, side: undefined, tab: 'history' })}
-                />
-                {time && (
-                  <Typography component="p">
-                    <time dateTime={time}>{recordedTime(time)}</time>
-                  </Typography>
-                )}
-                {current && <PlanFacts record={current} code={visibleCode} historical />}
+                {data?.readable.includes('effectiveDate') &&
+                  current.components?.some((row) => row.method === 'GRADE_RATE') &&
+                  dateQuery}
+                <PlanFacts record={current} code={visibleCode} />
               </>
-            ) : historyTab ? (
-              <PlanLog
-                items={log.data?.items ?? []}
-                link={(version, side) => {
-                  const next = new URLSearchParams(params);
-                  next.set('sourceVersion', version);
-                  if (side) next.set('side', side);
-                  else next.delete('side');
-                  return planPath + '/' + id + '?' + next;
-                }}
-              />
-            ) : (
-              current && (
-                <>
-                  {data?.readable.includes('effectiveDate') &&
-                    current.components?.some((row) => row.method === 'GRADE_RATE') &&
-                    dateQuery}
-                  <PlanFacts record={current} code={visibleCode} />
-                </>
-              )
-            )}
-          </ObjectDetailSheet>
-        )}
-      </div>
-    </Box>
+            )
+          )}
+        </ObjectDetailSheet>
+      )}
+    </RecordPage>
   );
 }

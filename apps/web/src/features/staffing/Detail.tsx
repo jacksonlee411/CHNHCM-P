@@ -9,7 +9,7 @@ import {
   ObjectDetailSection,
   ObjectDetailField,
   ObjectTabPanel,
-  RecordControl,
+  RecordPage,
   RecordBackButton,
   RecordPager,
   EffectiveDates,
@@ -78,7 +78,8 @@ export function StaffingDetail({
     [navRetry, setNavRetry] = useState(0);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null),
     [editorActions, setEditorActions] = useState<HTMLDivElement | null>(null),
-    more = useRef<HTMLButtonElement>(null);
+    more = useRef<HTMLButtonElement>(null),
+    addButton = useRef<HTMLButtonElement>(null);
   const current = data?.selectedRecord,
     actions = data?.capabilities.actions ?? {},
     formActive = creating || !!editing,
@@ -189,7 +190,7 @@ export function StaffingDetail({
     setRecheckCount(0);
     setDraft(undefined);
     setEditing(undefined);
-    requestAnimationFrame(() => more.current?.focus());
+    requestAnimationFrame(() => (editing === 'ADD' ? addButton : more).current?.focus());
   };
   const saved = (r: staff.Result) => {
     setDraft(undefined);
@@ -305,293 +306,297 @@ export function StaffingDetail({
       }}/>
   }
   return (
-    <Box className="standard-page object-page" aria-busy={loading || (tab==='relations' && !relations)}>
-      <RecordControl
-        identity={
-          <>
-            <RecordBackButton component={Link} label={fromGradeRate ? "返回职级薪酬标准" : fromStructure ? "返回岗位上下级" : "返回列表"} to={back} />
-            {data?.code && <Typography>{data.code}</Typography>}
-            {!creating && !data?.readOnly && (!!operations.length || !!openAdjustment) && (
-              <IconButton
-                ref={more}
-                aria-label="更多操作"
-                aria-haspopup="menu"
-                aria-expanded={!!anchor}
-                disabled={formActive}
-                onClick={(e) => setAnchor(e.currentTarget)}
-              >
-                <MoreVertIcon />
-              </IconButton>
-            )}
-          </>
-        }
-        actions={
-          formActive ? (
-            <Box ref={setEditorActions} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }} />
-          ) : !data?.readOnly && actions.ADD && data?.additionContext ? (
-            <Button variant="contained" disabled={!data.additionContext.available} onClick={() => setEditing('ADD')}>
-              {data.additionContext.mode === 'INSERT' ? '插入记录' : '新增记录'}
-            </Button>
-          ) : null
-        }
-        navigation={
-          !creating && nav ? (
-            <RecordPager
-              previous={!!nav.previousId}
-              next={!!nav.nextId}
-              counter={nav.position ? { position: nav.position, count: nav.totalCount } : undefined}
+    <RecordPage
+      identity={
+        <>
+          <RecordBackButton component={Link} label={fromGradeRate ? "返回职级薪酬标准" : fromStructure ? "返回岗位上下级" : "返回列表"} to={back} />
+          {data?.code && <Typography>{data.code}</Typography>}
+          {!creating && !data?.readOnly && (!!operations.length || !!openAdjustment) && (
+            <IconButton size="small"
+              ref={more}
+              aria-label="更多操作"
+              aria-haspopup="menu"
+              aria-expanded={!!anchor}
               disabled={formActive}
-              onChange={move}
-            />
-          ) : null
-        }
-      />
-      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
-        {openAdjustment && <MenuItem onClick={()=>{
-          setAnchor(null);setArranging(true);
-        }}>调整上级</MenuItem>}
-        {operations.map((op) => (
-          <MenuItem
-            key={op}
-            onClick={() => {
-              setAnchor(null);
-              setEditing(op);
-            }}
-          >
-            {staff.operationLabel[op]}
-          </MenuItem>
-        ))}
-      </Menu>
-      {structureVersion && <HistoryNotice label="返回当前结构" onReturn={returnToCurrentStructure}/>}
-      {data?.readOnly && !structureVersion && (
-        <HistoryNotice
-          onReturn={() => {
-            const p = new URLSearchParams(params);
-            p.delete('sourceVersion');
-            p.delete('selectedRecordId');
-            logKeys.forEach((key) => p.delete(key));
-            p.set('tab', 'basic');
-            setParams(p);
-          }}
-        />
-      )}
-      {returnLog && (
-        <Box>
-          <Button component={Link} to={returnLog}>
-            返回变更日志
+              onClick={(e) => setAnchor(e.currentTarget)}
+            >
+              <MoreVertIcon />
+            </IconButton>
+          )}
+        </>
+      }
+      actions={
+        formActive ? (
+          <Box ref={setEditorActions} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }} />
+        ) : !data?.readOnly && actions.ADD && data?.additionContext ? (
+          <Button size="small" ref={addButton} variant="contained" disabled={!data.additionContext.available} onClick={() => setEditing('ADD')}>
+            {data.additionContext.mode === 'INSERT' ? '插入记录' : '新增记录'}
           </Button>
-        </Box>
-      )}
-      <Box className="page-scroll" data-page-scroll tabIndex={0} role="region" aria-label={`${staff.labels[k]}资料`}>
-        <Stack spacing={1}>
-          {notice && (
-            <Alert severity="success" onClose={() => setNotice('')}>
-              {notice}
-            </Alert>
+        ) : null
+      }
+      navigation={
+        !creating && nav ? (
+          <RecordPager
+            previous={!!nav.previousId}
+            next={!!nav.nextId}
+            counter={nav.position ? { position: nav.position, count: nav.totalCount } : undefined}
+            disabled={formActive}
+            onChange={move}
+          />
+        ) : null
+      }
+      bodyLabel={`${staff.labels[k]}资料`}
+      ready={!!data || (creating && !!context)}
+      busy={loading || (tab==='relations' && !relations)}
+      notices={
+        <>
+          <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+            {openAdjustment && <MenuItem onClick={()=>{
+              setAnchor(null);setArranging(true);
+            }}>调整上级</MenuItem>}
+            {operations.map((op) => (
+              <MenuItem
+                key={op}
+                onClick={() => {
+                  setAnchor(null);
+                  setEditing(op);
+                }}
+              >
+                {staff.operationLabel[op]}
+              </MenuItem>
+            ))}
+          </Menu>
+          {structureVersion && <HistoryNotice label="返回当前结构" onReturn={returnToCurrentStructure}/>}
+          {data?.readOnly && !structureVersion && (
+            <HistoryNotice
+              onReturn={() => {
+                const p = new URLSearchParams(params);
+                p.delete('sourceVersion');
+                p.delete('selectedRecordId');
+                logKeys.forEach((key) => p.delete(key));
+                p.set('tab', 'basic');
+                setParams(p);
+              }}
+            />
           )}
-          {error && (
-            <Alert severity="error" action={<Button onClick={() => setRetry((n) => n + 1)}>重试</Button>}>
-              {error}
-            </Alert>
+          {returnLog && (
+            <Box>
+              <Button component={Link} to={returnLog}>
+                返回变更日志
+              </Button>
+            </Box>
           )}
-          {arranging && relations?.error && <Alert severity="warning" action={<Button onClick={()=>{setArranging(false);const q=new URLSearchParams(params);q.set('tab','relations');setParams(q)}}>查看岗位关系</Button>}>{relations.error}</Alert>}
-          {navError && (
-            <Alert severity="info" action={<Button onClick={() => setNavRetry((n) => n + 1)}>重试导航</Button>}>
-              {navError}
-            </Alert>
-          )}
-          {nav && nav.position === 0 && <Alert severity="info">当前资料不在原查询结果中。</Alert>}
-          {loading && <Typography role="status">正在读取…</Typography>}
-          {data?.selectionMissing && <Alert severity="info">原定位记录已不在当前时间线，已显示当前可读记录。</Alert>}
-          {data?.selectedRecordIsFuture && <Alert severity="info">所选记录尚未生效。</Alert>}
-        </Stack>
-        {creating && context && !context.capabilities.actions.CREATE && (
-          <Alert severity="warning">当前没有新建权限，请返回列表查看获权资料。</Alert>
+        </>
+      }
+    >
+      <Stack spacing={1}>
+        {notice && (
+          <Alert severity="success" onClose={() => setNotice('')}>
+            {notice}
+          </Alert>
         )}
-        {context && (creating ? context.capabilities.actions.CREATE : data) && (
-          <ObjectDetailSheet
-            identity={
-              <ObjectDetailIdentity
-                icon={<WorkOutlineIcon />}
-                title={creating ? `新建${staff.labels[k]}` : (current?.name ?? staff.labels[k])}
-              />
-            }
-            tabs={
-              hasTabs && (
-                <Tabs
-                  value={tab}
-                  variant="scrollable"
-                  allowScrollButtonsMobile
-                  sx={k === 'position' ? {
-                    '@media (max-width:599px)': {
-                      '&& .MuiTabs-scrollButtons': { display: 'none' },
-                      '&& .MuiTab-root': { flex: '1 1 0', minWidth: 0, paddingInline: '4px' },
-                    },
-                  } : undefined}
-                  onChange={(_, value) => {
-                    if (value === 'quota') {
-                      const dest = new URLSearchParams({ back });
-                      if (selected) dest.set('positionRecordId', selected);
-                      navigate(positionQuotaPath(id, dest));
-                      return;
-                    }
+        {error && (
+          <Alert severity="error" action={<Button onClick={() => setRetry((n) => n + 1)}>重试</Button>}>
+            {error}
+          </Alert>
+        )}
+        {arranging && relations?.error && <Alert severity="warning" action={<Button onClick={()=>{setArranging(false);const q=new URLSearchParams(params);q.set('tab','relations');setParams(q)}}>查看岗位关系</Button>}>{relations.error}</Alert>}
+        {navError && (
+          <Alert severity="info" action={<Button onClick={() => setNavRetry((n) => n + 1)}>重试导航</Button>}>
+            {navError}
+          </Alert>
+        )}
+        {nav && nav.position === 0 && <Alert severity="info">当前资料不在原查询结果中。</Alert>}
+        {loading && <Typography role="status">正在读取…</Typography>}
+        {data?.selectionMissing && <Alert severity="info">原定位记录已不在当前时间线，已显示当前可读记录。</Alert>}
+        {data?.selectedRecordIsFuture && <Alert severity="info">所选记录尚未生效。</Alert>}
+      </Stack>
+      {creating && context && !context.capabilities.actions.CREATE && (
+        <Alert severity="warning">当前没有新建权限，请返回列表查看获权资料。</Alert>
+      )}
+      {context && (creating ? context.capabilities.actions.CREATE : data) && (
+        <ObjectDetailSheet
+          identity={
+            <ObjectDetailIdentity
+              icon={<WorkOutlineIcon />}
+              title={creating ? `新建${staff.labels[k]}` : (current?.name ?? staff.labels[k])}
+            />
+          }
+          tabs={
+            hasTabs && (
+              <Tabs
+                value={tab}
+                variant="scrollable"
+                allowScrollButtonsMobile
+                sx={k === 'position' ? {
+                  '@media (max-width:599px)': {
+                    '&& .MuiTabs-scrollButtons': { display: 'none' },
+                    '&& .MuiTab-root': { flex: '1 1 0', minWidth: 0, paddingInline: '4px' },
+                  },
+                } : undefined}
+                onChange={(_, value) => {
+                  if (value === 'quota') {
+                    const dest = new URLSearchParams({ back });
+                    if (selected) dest.set('positionRecordId', selected);
+                    navigate(positionQuotaPath(id, dest));
+                    return;
+                  }
+                  const p = new URLSearchParams(params);
+                  p.set('tab', value);
+                  setParams(p);
+                }}
+              >
+                <Tab value="basic" id="staffing-basic-tab" aria-controls="staffing-basic-panel" label="基本资料" />
+                {data?.canReadQuota && (
+                  <Tab value="quota" label="岗位编制" disabled={formActive} />
+                )}
+                {hasRelations && <Tab value="relations" id="staffing-relations-tab" aria-controls="staffing-relations-panel" label="岗位关系" disabled={formActive}/>}
+                {hasHistory && (
+                  <Tab
+                    value="history"
+                    id="staffing-history-tab"
+                    aria-controls="staffing-history-panel"
+                    label="变更日志"
+                    disabled={formActive}
+                  />
+                )}
+              </Tabs>
+            )
+          }
+          timeline={
+            !formActive &&
+            tab === 'basic' && !structureVersion &&
+            data &&
+            read.includes('effectiveDate') && (
+              <EffectiveDates
+                dates={data.timeline.flatMap((r) => (r.effectiveDate ? [r.effectiveDate] : []))}
+                selected={current?.effectiveDate}
+                onSelect={(date) => {
+                  const r = data.timeline.find((r) => r.effectiveDate === date);
+                  if (r) {
                     const p = new URLSearchParams(params);
-                    p.set('tab', value);
+                    p.set('selectedRecordId', r.recordId);
                     setParams(p);
-                  }}
-                >
-                  <Tab value="basic" id="staffing-basic-tab" aria-controls="staffing-basic-panel" label="基本资料" />
-                  {data?.canReadQuota && (
-                    <Tab value="quota" label="岗位编制" disabled={formActive} />
-                  )}
-                  {hasRelations && <Tab value="relations" id="staffing-relations-tab" aria-controls="staffing-relations-panel" label="岗位关系" disabled={formActive}/>}
-                  {hasHistory && (
-                    <Tab
-                      value="history"
-                      id="staffing-history-tab"
-                      aria-controls="staffing-history-panel"
-                      label="变更日志"
-                      disabled={formActive}
-                    />
-                  )}
-                </Tabs>
-              )
-            }
-            timeline={
-              !formActive &&
-              tab === 'basic' && !structureVersion &&
-              data &&
-              read.includes('effectiveDate') && (
-                <EffectiveDates
-                  dates={data.timeline.flatMap((r) => (r.effectiveDate ? [r.effectiveDate] : []))}
-                  selected={current?.effectiveDate}
-                  onSelect={(date) => {
-                    const r = data.timeline.find((r) => r.effectiveDate === date);
-                    if (r) {
-                      const p = new URLSearchParams(params);
-                      p.set('selectedRecordId', r.recordId);
-                      setParams(p);
-                    }
-                  }}
-                />
-              )
-            }
-          >
-            <BasicPanel tabs={hasTabs} selected={tab}>
-              {edit}
-              {!formActive && current && (
-                <>
-                  <Box className="object-detail-columns">
-                    <ObjectDetailSection title="基本资料">
-                      {data?.code && <ObjectDetailField label="编码">{data.code}</ObjectDetailField>}
-                      {staff
-                        .dataFields(k)
-                        .filter((f) => read.includes(f))
-                        .map((f) => (
-                          <ObjectDetailField key={f} label={staff.fieldLabels[f]}>
-                            <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                              {staff.isPositionField(f) ? staff.positionName(current,f) ?? '未指定' : staff.isJobClassification(f)
-                                ? (staff.classificationName(current, f) ?? '受限')
-                                : String(current[f as keyof staff.RecordView] ?? '未提供')}
-                            </Typography>
-                          </ObjectDetailField>
-                        ))}
-                      {(k === 'job' || k === 'gradeladder') && read.includes('gradeIds') && <ObjectDetailField label={k === 'job' ? '可用职级' : '职级成员（低至高）'}><GradeMemberList members={current.gradeMembers} restricted={current.gradesRestricted} ordered={k === 'gradeladder'} /></ObjectDetailField>}
-                    </ObjectDetailSection>
-                    <ObjectDetailSection title="记录信息">
-                      {current.effectiveDate && (
-                        <>
-                          <ObjectDetailField label="生效日期">{businessDate(current.effectiveDate)}</ObjectDetailField>
-                          <ObjectDetailField label="适用期间">
-                            {current.endInclusive
-                              ? `${businessDate(current.effectiveDate)} 至 ${businessDate(current.endInclusive)}`
-                              : `自 ${businessDate(current.effectiveDate)} 起`}
-                          </ObjectDetailField>
-                        </>
-                      )}
-                      {current.state && (
-                        <ObjectDetailField label="状态">{staff.statusLabel(current.state)}</ObjectDetailField>
-                      )}
-                      {current.operationType && (
-                        <ObjectDetailField label="操作类型">
-                          {staff.operationLabel[current.operationType]}
+                  }
+                }}
+              />
+            )
+          }
+        >
+          <BasicPanel tabs={hasTabs} selected={tab}>
+            {edit}
+            {!formActive && current && (
+              <>
+                <Box className="object-detail-columns">
+                  <ObjectDetailSection title="基本资料">
+                    {data?.code && <ObjectDetailField label="编码">{data.code}</ObjectDetailField>}
+                    {staff
+                      .dataFields(k)
+                      .filter((f) => read.includes(f))
+                      .map((f) => (
+                        <ObjectDetailField key={f} label={staff.fieldLabels[f]}>
+                          <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                            {staff.isPositionField(f) ? staff.positionName(current,f) ?? '未指定' : staff.isJobClassification(f)
+                              ? (staff.classificationName(current, f) ?? '受限')
+                              : String(current[f as keyof staff.RecordView] ?? '未提供')}
+                          </Typography>
                         </ObjectDetailField>
-                      )}
-                      {current.reasonLabel && (
-                        <ObjectDetailField label="操作原因">{current.reasonLabel}</ObjectDetailField>
-                      )}
-                    </ObjectDetailSection>
-                  </Box>
-                  {k==='position'&&!data?.readOnly&&!source&&!structureVersion&&<ReplenishmentLink id={id} day={current.effectiveDate ?? ''} back={staff.paths.position+'/'+id+'?'+params.toString()}/>}
-                  {data?.readOnly && current.positionAdoptions && <SourceExplanation>{Object.entries(current.positionAdoptions).map(([field,ref]) => <Typography key={field} sx={{overflowWrap:'anywhere'}}>{staff.fieldLabels[field]}：{ref.name}；采用日期：{businessDate(ref.businessAt)}；来源：{ref.sourceVersion}；记录：{ref.recordId}；修订：{ref.revision}</Typography>)}</SourceExplanation>}
-                  {data?.readOnly && (current.adoption || current.jobFunctionAdoption) && (
-                    <SourceExplanation>
-                      {([['职务系列', current.adoption], ['职类', current.jobFunctionAdoption]] as const).map(([label, ref]) =>
-                        ref && <Box key={label} sx={{ overflowWrap: 'anywhere' }}>
-                          <Typography>{label}采用日期：{businessDate(ref.date)}</Typography>
-                          <Typography>{label === '职务系列' ? '系列' : label}来源：{ref.sourceVersion}</Typography>
-                          <Typography>采用记录：{ref.recordId}；修订：{ref.revision}</Typography>
-                        </Box>
-                      )}
-                    </SourceExplanation>
-                  )}
-                  {current.operationSummary && (
-                    <OperationSummary
-                      summary={{
-                        recordedAt: current.operationSummary.recordedAt,
-                        operator: {
-                          subjectId: current.operationSummary.subjectId ?? '',
-                          displayName: current.operationSummary.displayName,
-                          login: current.operationSummary.login,
-                          kind: current.operationSummary.identityKind ?? 'human',
-                          identityEvidence: 'captured',
-                        },
-                      }}
-                    />
-                  )}
-                </>
-              )}
-            </BasicPanel>
-            {tab==='relations' && <ObjectTabPanel prefix="staffing" value="relations" selected={tab}>
-              <StructureControls key={JSON.stringify([id,structureVersion])} day={structureDate||context?.currentDate||''} change={day=>{
-                const q=new URLSearchParams(params);
-                q.set('structureDate',day);
-                setParams(q)
-              }}/>
-              {relations?.error && <Alert severity="warning" action={<Button onClick={()=>setRelationRetry(n=>n+1)}>重试</Button>}>{relations.error}</Alert>}
-              {relations?.data && <ObjectDetailSection title="岗位关系">
-                <ObjectDetailField label="上级岗位">{relations.data.parent?nodeLabel(relations.data.parent):'无上级'}</ObjectDetailField>
-                {relations.data.endInclusive && <ObjectDetailField label="适用至">{relations.data.endInclusive}</ObjectDetailField>}
-                {relations.data.nextStart && <ObjectDetailField label="下次安排">{relations.data.nextStart} 起</ObjectDetailField>}
-                <ObjectDetailField label="直接下级">{relations.data.nodes.length ? relations.data.nodes.map(n=><Typography key={n.id}>{nodeLabel(n)}</Typography>) : '无直接下级'}</ObjectDetailField>
-                {(childrenPage>1||relations.data.more) && <Stack direction="row">
-                  <Button disabled={childrenPage===1} onClick={()=>setChildrenPage(p=>p-1)}>上一页</Button>
-                  <Button disabled={!relations.data.more} onClick={()=>setChildrenPage(p=>p+1)}>下一页</Button>
-                </Stack>}
-              </ObjectDetailSection>}
-            </ObjectTabPanel>}
-            {actions['history.read'] && tab === 'history' && (
-              <ObjectTabPanel prefix="staffing" value="history" selected={tab}>
-                <StaffingChangeLog
-                  kind={k}
-                  id={id}
-                  onReadFields={(fields) => {
-                    if (fields.length !== read.length || fields.some((f) => !read.includes(f))) {
-                      setData(undefined);
-                      setRetry((n) => n + 1);
-                    }
-                  }}
-                  onDenied={() => {
+                      ))}
+                    {(k === 'job' || k === 'gradeladder') && read.includes('gradeIds') && <ObjectDetailField label={k === 'job' ? '可用职级' : '职级成员（低至高）'}><GradeMemberList members={current.gradeMembers} restricted={current.gradesRestricted} ordered={k === 'gradeladder'} /></ObjectDetailField>}
+                  </ObjectDetailSection>
+                  <ObjectDetailSection title="记录信息">
+                    {current.effectiveDate && (
+                      <>
+                        <ObjectDetailField label="生效日期">{businessDate(current.effectiveDate)}</ObjectDetailField>
+                        <ObjectDetailField label="适用期间">
+                          {current.endInclusive
+                            ? `${businessDate(current.effectiveDate)} 至 ${businessDate(current.endInclusive)}`
+                            : `自 ${businessDate(current.effectiveDate)} 起`}
+                        </ObjectDetailField>
+                      </>
+                    )}
+                    {current.state && (
+                      <ObjectDetailField label="状态">{staff.statusLabel(current.state)}</ObjectDetailField>
+                    )}
+                    {current.operationType && (
+                      <ObjectDetailField label="操作类型">
+                        {staff.operationLabel[current.operationType]}
+                      </ObjectDetailField>
+                    )}
+                    {current.reasonLabel && (
+                      <ObjectDetailField label="操作原因">{current.reasonLabel}</ObjectDetailField>
+                    )}
+                  </ObjectDetailSection>
+                </Box>
+                {k==='position'&&!data?.readOnly&&!source&&!structureVersion&&<ReplenishmentLink id={id} day={current.effectiveDate ?? ''} back={staff.paths.position+'/'+id+'?'+params.toString()}/>}
+                {data?.readOnly && current.positionAdoptions && <SourceExplanation>{Object.entries(current.positionAdoptions).map(([field,ref]) => <Typography key={field} sx={{overflowWrap:'anywhere'}}>{staff.fieldLabels[field]}：{ref.name}；采用日期：{businessDate(ref.businessAt)}；来源：{ref.sourceVersion}；记录：{ref.recordId}；修订：{ref.revision}</Typography>)}</SourceExplanation>}
+                {data?.readOnly && (current.adoption || current.jobFunctionAdoption) && (
+                  <SourceExplanation>
+                    {([['职务系列', current.adoption], ['职类', current.jobFunctionAdoption]] as const).map(([label, ref]) =>
+                      ref && <Box key={label} sx={{ overflowWrap: 'anywhere' }}>
+                        <Typography>{label}采用日期：{businessDate(ref.date)}</Typography>
+                        <Typography>{label === '职务系列' ? '系列' : label}来源：{ref.sourceVersion}</Typography>
+                        <Typography>采用记录：{ref.recordId}；修订：{ref.revision}</Typography>
+                      </Box>
+                    )}
+                  </SourceExplanation>
+                )}
+                {current.operationSummary && (
+                  <OperationSummary
+                    summary={{
+                      recordedAt: current.operationSummary.recordedAt,
+                      operator: {
+                        subjectId: current.operationSummary.subjectId ?? '',
+                        displayName: current.operationSummary.displayName,
+                        login: current.operationSummary.login,
+                        kind: current.operationSummary.identityKind ?? 'human',
+                        identityEvidence: 'captured',
+                      },
+                    }}
+                  />
+                )}
+              </>
+            )}
+          </BasicPanel>
+          {tab==='relations' && <ObjectTabPanel prefix="staffing" value="relations" selected={tab}>
+            <StructureControls key={JSON.stringify([id,structureVersion])} day={structureDate||context?.currentDate||''} change={day=>{
+              const q=new URLSearchParams(params);
+              q.set('structureDate',day);
+              setParams(q)
+            }}/>
+            {relations?.error && <Alert severity="warning" action={<Button onClick={()=>setRelationRetry(n=>n+1)}>重试</Button>}>{relations.error}</Alert>}
+            {relations?.data && <ObjectDetailSection title="岗位关系">
+              <ObjectDetailField label="上级岗位">{relations.data.parent?nodeLabel(relations.data.parent):'无上级'}</ObjectDetailField>
+              {relations.data.endInclusive && <ObjectDetailField label="适用至">{relations.data.endInclusive}</ObjectDetailField>}
+              {relations.data.nextStart && <ObjectDetailField label="下次安排">{relations.data.nextStart} 起</ObjectDetailField>}
+              <ObjectDetailField label="直接下级">{relations.data.nodes.length ? relations.data.nodes.map(n=><Typography key={n.id}>{nodeLabel(n)}</Typography>) : '无直接下级'}</ObjectDetailField>
+              {(childrenPage>1||relations.data.more) && <Stack direction="row">
+                <Button disabled={childrenPage===1} onClick={()=>setChildrenPage(p=>p-1)}>上一页</Button>
+                <Button disabled={!relations.data.more} onClick={()=>setChildrenPage(p=>p+1)}>下一页</Button>
+              </Stack>}
+            </ObjectDetailSection>}
+          </ObjectTabPanel>}
+          {actions['history.read'] && tab === 'history' && (
+            <ObjectTabPanel prefix="staffing" value="history" selected={tab}>
+              <StaffingChangeLog
+                kind={k}
+                id={id}
+                onReadFields={(fields) => {
+                  if (fields.length !== read.length || fields.some((f) => !read.includes(f))) {
                     setData(undefined);
                     setRetry((n) => n + 1);
-                  }}
-                />
-              </ObjectTabPanel>
-            )}
-          </ObjectDetailSheet>
-        )}
-      </Box>
-    </Box>
+                  }
+                }}
+                onDenied={() => {
+                  setData(undefined);
+                  setRetry((n) => n + 1);
+                }}
+              />
+            </ObjectTabPanel>
+          )}
+        </ObjectDetailSheet>
+      )}
+    </RecordPage>
   );
 }
 

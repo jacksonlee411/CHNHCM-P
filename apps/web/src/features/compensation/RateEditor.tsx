@@ -137,9 +137,10 @@ export function RateEditor(props: Props) {
       setIssue({ text: message(e), field: e instanceof ApiError ? e.field : undefined, duplicate: e instanceof ApiError && e.code === 'M09_DUPLICATE_RATE' });
     }
   };
-  const controls = <><Button onClick={() => exit.request(onCancel)} disabled={flow.inFlight}>取消</Button>
+  const controls = <>
     <Button variant="contained" color={deleting ? 'error' : 'primary'} type="submit" form="compensation-rate-form"
-      disabled={busy || stale || rereading}>{deleting ? '确认删除' : action === 'DEACTIVATE' ? '确认停用' : action === 'REACTIVATE' ? '确认重新启用' : '保存'}</Button></>;
+      disabled={busy || stale || rereading}>{deleting ? '确认删除' : action === 'DEACTIVATE' ? '确认停用' : action === 'REACTIVATE' ? '确认重新启用' : '保存'}</Button>
+    <Button onClick={() => exit.request(onCancel)} disabled={flow.inFlight}>{creating ? '取消' : '取消编辑'}</Button></>;
   const unitLabel = creating ? moneyUnit(draft.currency, draft.frequency) : moneyUnit(detail?.currency,detail?.frequency);
   const text = (key: keyof Draft, label: string, required = false, type = 'text') => <ObjectTextField key={key} id={'rate-' + key} label={label} required={required}
     value={draft[key]} type={type} onChange={e => set(key, e.target.value)} error={issue?.field === key} helperText={issue?.field === key ? issue.text : undefined}

@@ -4,7 +4,7 @@
 .record-control-identity > .MuiButton-root, .record-control-identity > .MuiIconButton-root { flex-shrink: 0; }
 .record-control-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .record-control-identity .MuiChip-root { flex-shrink: 0; }
-.record-control-actions { display: flex; align-items: center; min-width: 0; }
+.record-control-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .record-control-actions .MuiButton-root { white-space: nowrap; }
 .record-control-navigation { flex-shrink: 0; margin-left: auto; }
 .record-pager { display: flex; align-items: center; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }

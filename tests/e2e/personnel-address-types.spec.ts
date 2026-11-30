@@ -166,6 +166,8 @@ for (const mode of ['1440×900', '1440×540', '原生200%']) {
       await page.getByRole('tab', { name: '变更日志' }).click();
       await button('上一条修订').click();
       await expect(detailPage).toContainText('2001-01-01');
+      await expect(detailPage).toContainText('正在查看只读历史资料');
+      await expect(button('更正')).toHaveCount(0);
       const rawTime = detailPage.locator('time');
       const originalTime = await rawTime.getAttribute('datetime');
       expect(originalTime).toMatch(/^\d{4}-\d{2}-\d{2}T/);

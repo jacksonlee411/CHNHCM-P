@@ -73,7 +73,7 @@ export async function positionJourney(page: Page, sample: Awaited<ReturnType<typ
     await action308(page, '更正记录');
     await expect(page.locator('#staffing-gradeId')).toHaveText(sample.grade.name);
     await name.fill(sample.name + '放弃');
-    await click308(page, page.getByRole('button', {name:'取消', exact:true}));
+    await click308(page, page.getByRole('button', {name:'取消编辑', exact:true}));
     await click308(page, page.getByRole('button', {name:'放弃修改', exact:true}));
     await action308(page, '更正记录');
     await expect(name).toHaveValue(sample.name + '新');

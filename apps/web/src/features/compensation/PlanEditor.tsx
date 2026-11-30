@@ -191,9 +191,6 @@ export function PlanEditor(props: Props) {
   };
   const controls = (
     <>
-      <Button disabled={flow.inFlight} onClick={() => exit.request(props.onCancel)}>
-        取消
-      </Button>
       <Button
         variant="contained"
         type="submit"
@@ -208,6 +205,9 @@ export function PlanEditor(props: Props) {
             : action === 'REACTIVATE'
               ? '确认重新启用'
               : '保存'}
+      </Button>
+      <Button disabled={flow.inFlight} onClick={() => exit.request(props.onCancel)}>
+        {creating ? '取消' : '取消编辑'}
       </Button>
     </>
   );

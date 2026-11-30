@@ -137,7 +137,7 @@ for (const [width, height] of desktopViewports)
       await click('重读当前记录');
       await expect(inputAmount).toHaveValue('5');
       await expect(reason).toHaveValue('四月定额重核');
-      await click('取消');
+      await click('取消编辑');
       await click('放弃修改');
     }
     await date308(page, '2027-04-01');
@@ -149,7 +149,7 @@ for (const [width, height] of desktopViewports)
       await inputAmount.fill('3');
     };
     await correct();
-    await click('取消');
+    await click('取消编辑');
     await click('放弃修改');
     await expect(amount).toHaveText('1');
     await correct();

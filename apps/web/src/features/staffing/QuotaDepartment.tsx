@@ -11,7 +11,7 @@ import {
   ObjectDetailSheet,
   ObjectForm,
   ObjectTextField,
-  RecordControl,
+  RecordPage,
   recordedTime,
 } from '@chnhcm/ui';
 import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
@@ -246,181 +246,183 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
   }
   const label = (op: Operation) => (op === 'group' ? '调整编制' : departmentRecordLabels[op]);
   return (
-    <Box className="standard-page object-page">
-      <RecordControl
-        identity={view?.name ?? '部门编制'}
-        navigation={
-          <Button component={Link} state={{ restoreDepartment: id }} to={quotaPath + '?' + back}>
-            返回列表
-          </Button>
-        }
-        actions={
-          !log &&
-          !version &&
-          operations.length > 0 && (
-            <>
-              <Button variant="contained" onClick={() => setEdit(operations[0])}>
-                {label(operations[0])}
-              </Button>
-              {operations.length > 1 && (
-                <Button aria-haspopup="menu" onClick={(e) => setMenu(e.currentTarget)}>
-                  更多操作
-                </Button>
-              )}
-              <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
-                {operations.slice(1).map((op) => (
-                  <MenuItem
-                    key={op}
-                    onClick={() => {
-                      setMenu(null);
-                      setEdit(op);
-                    }}
-                  >
-                    {label(op)}
-                  </MenuItem>
-                ))}
-              </Menu>
-            </>
-          )
-        }
-      />
-      {version && (
-        <HistoryNotice
-          onReturn={() => patch({ sourceVersion: '', selectedRecordId: record, tab: 'basic', logReturn: '' })}
-        />
-      )}
-      {returnLog && (
-        <Box>
-          <Button component={Link} to={returnLog}>
-            返回变更日志
-          </Button>
-        </Box>
-      )}
-      <Box className="page-scroll" data-page-scroll role="region" aria-label="部门编制资料" tabIndex={0}>
-        {notice && <Alert onClose={() => setNotice('')}>{notice}</Alert>}
-        {view && record && !selected && (
-          <Alert
-            severity="warning"
-            action={<Button onClick={() => patch({ selectedRecordId: '' })}>查看默认记录</Button>}
-          >
-            {missingQuotaRecord}
-          </Alert>
-        )}
-        {error && (
+    <RecordPage
+      identity={view?.name ?? '部门编制'}
+      navigation={
+        <Button size="small" component={Link} state={{ restoreDepartment: id }} to={quotaPath + '?' + back}>
+          返回列表
+        </Button>
+      }
+      actions={
+        !log &&
+        !version &&
+        operations.length > 0 && (
           <>
-            <Alert severity="error" action={<Button onClick={() => setReload((n) => n + 1)}>重试</Button>}>{error}</Alert>
-            {!version && <DepartmentDates day={day} choose={chooseDay} />}
-          </>
-        )}
-        {!error && !view && <Typography role="status">正在读取…</Typography>}
-        {view && selected && (
-          <ObjectDetailSheet
-            identity={<ObjectDetailIdentity icon={<Business />} title={view.name} summary="部门编制" />}
-            tabs={
-              view.historyReadFields && (
-                <Tabs
-                  value={log ? 'history' : 'basic'}
-                  variant="scrollable"
-                  allowScrollButtonsMobile
-                  onChange={(_, v) => patch({ tab: v })}
-                >
-                  <Tab id="allocation-basic-tab" aria-controls="allocation-basic-panel" value="basic" label="部门分配" />
-                  <Tab id="allocation-history-tab" aria-controls="allocation-history-panel" value="history" label="变更日志" />
-                </Tabs>
-              )
-            }
-            timeline={!version && !log && (
-              <Box ref={dateControls}>
-                <DepartmentDates day={view.businessAt} dates={view.allocationDates} choose={chooseDay} />
-              </Box>
+            <Button size="small" variant="contained" onClick={() => setEdit(operations[0])}>
+              {label(operations[0])}
+            </Button>
+            {operations.length > 1 && (
+              <Button size="small" aria-haspopup="menu" onClick={(e) => setMenu(e.currentTarget)}>
+                更多操作
+              </Button>
             )}
-          >
-            <Box role={view.historyReadFields ? 'tabpanel' : undefined}
-              id={log ? 'allocation-history-panel' : 'allocation-basic-panel'}
-              aria-labelledby={view.historyReadFields ? (log ? 'allocation-history-tab' : 'allocation-basic-tab') : undefined}>
-              {log ? (
-                <StaffingChangeLog
-                  kind="staffingquota"
-                  quotaTarget="department"
-                  id={view.quotaId!}
-                  onReadFields={(fields) => {
-                    if (
-                      fields.length !== view.historyReadFields?.length ||
-                      fields.some((f) => !view.historyReadFields?.includes(f))
-                    ) {
-                      setData(undefined);
-                      setReload((n) => n + 1);
-                    }
+            <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
+              {operations.slice(1).map((op) => (
+                <MenuItem
+                  key={op}
+                  onClick={() => {
+                    setMenu(null);
+                    setEdit(op);
                   }}
-                  onDenied={() => {
+                >
+                  {label(op)}
+                </MenuItem>
+              ))}
+            </Menu>
+          </>
+        )
+      }
+      bodyLabel="部门编制资料"
+      notices={
+        <>
+          {version && (
+            <HistoryNotice
+              onReturn={() => patch({ sourceVersion: '', selectedRecordId: record, tab: 'basic', logReturn: '' })}
+            />
+          )}
+          {returnLog && (
+            <Box>
+              <Button component={Link} to={returnLog}>
+                返回变更日志
+              </Button>
+            </Box>
+          )}
+        </>
+      }
+    >
+      {notice && <Alert onClose={() => setNotice('')}>{notice}</Alert>}
+      {view && record && !selected && (
+        <Alert
+          severity="warning"
+          action={<Button onClick={() => patch({ selectedRecordId: '' })}>查看默认记录</Button>}
+        >
+          {missingQuotaRecord}
+        </Alert>
+      )}
+      {error && (
+        <>
+          <Alert severity="error" action={<Button onClick={() => setReload((n) => n + 1)}>重试</Button>}>{error}</Alert>
+          {!version && <DepartmentDates day={day} choose={chooseDay} />}
+        </>
+      )}
+      {!error && !view && <Typography role="status">正在读取…</Typography>}
+      {view && selected && (
+        <ObjectDetailSheet
+          identity={<ObjectDetailIdentity icon={<Business />} title={view.name} summary="部门编制" />}
+          tabs={
+            view.historyReadFields && (
+              <Tabs
+                value={log ? 'history' : 'basic'}
+                variant="scrollable"
+                allowScrollButtonsMobile
+                onChange={(_, v) => patch({ tab: v })}
+              >
+                <Tab id="allocation-basic-tab" aria-controls="allocation-basic-panel" value="basic" label="部门分配" />
+                <Tab id="allocation-history-tab" aria-controls="allocation-history-panel" value="history" label="变更日志" />
+              </Tabs>
+            )
+          }
+          timeline={!version && !log && (
+            <Box ref={dateControls}>
+              <DepartmentDates day={view.businessAt} dates={view.allocationDates} choose={chooseDay} />
+            </Box>
+          )}
+        >
+          <Box role={view.historyReadFields ? 'tabpanel' : undefined}
+            id={log ? 'allocation-history-panel' : 'allocation-basic-panel'}
+            aria-labelledby={view.historyReadFields ? (log ? 'allocation-history-tab' : 'allocation-basic-tab') : undefined}>
+            {log ? (
+              <StaffingChangeLog
+                kind="staffingquota"
+                quotaTarget="department"
+                id={view.quotaId!}
+                onReadFields={(fields) => {
+                  if (
+                    fields.length !== view.historyReadFields?.length ||
+                    fields.some((f) => !view.historyReadFields?.includes(f))
+                  ) {
                     setData(undefined);
                     setReload((n) => n + 1);
-                  }}
-                />
-              ) : (
-                <>
-                  <ObjectDetailSection title="部门额度">
-                    {view.scope === 'complete' && (
-                      <ObjectDetailField label="部门总额">
-                        {quotaLabel(selected, 'department')}
-                      </ObjectDetailField>
-                    )}
-                    {snapshot && (
-                      <ObjectDetailField
-                        label={quotaTotals[view.scope]}
-                      >
-                        {view.total ?? '受限'}
-                      </ObjectDetailField>
-                    )}
-                    {snapshot && view.unsetCount !== undefined && (
-                      <ObjectDetailField label="未核编岗位数">{view.unsetCount}</ObjectDetailField>
-                    )}
-                    {snapshot && view.remaining !== undefined && (
-                      <ObjectDetailField label="待分配">{view.remaining}</ObjectDetailField>
-                    )}
-                    {selected.effectiveDate && (
-                      <ObjectDetailField label="总额适用期间">{period(selected)}</ObjectDetailField>
-                    )}
-                    {selected.reason && (
-                      <ObjectDetailField label="调整原因">{selected.reason}</ObjectDetailField>
-                    )}
-                    {selected.operator && (
-                      <ObjectDetailField label="操作者">{selected.operator}</ObjectDetailField>
-                    )}
-                    {selected.recordedAt && (
-                      <ObjectDetailField label="操作时间">
-                        <time dateTime={selected.recordedAt}>{recordedTime(selected.recordedAt)}</time>
-                      </ObjectDetailField>
+                  }
+                }}
+                onDenied={() => {
+                  setData(undefined);
+                  setReload((n) => n + 1);
+                }}
+              />
+            ) : (
+              <>
+                <ObjectDetailSection title="部门额度">
+                  {view.scope === 'complete' && (
+                    <ObjectDetailField label="部门总额">
+                      {quotaLabel(selected, 'department')}
+                    </ObjectDetailField>
+                  )}
+                  {snapshot && (
+                    <ObjectDetailField
+                      label={quotaTotals[view.scope]}
+                    >
+                      {view.total ?? '受限'}
+                    </ObjectDetailField>
+                  )}
+                  {snapshot && view.unsetCount !== undefined && (
+                    <ObjectDetailField label="未核编岗位数">{view.unsetCount}</ObjectDetailField>
+                  )}
+                  {snapshot && view.remaining !== undefined && (
+                    <ObjectDetailField label="待分配">{view.remaining}</ObjectDetailField>
+                  )}
+                  {selected.effectiveDate && (
+                    <ObjectDetailField label="总额适用期间">{period(selected)}</ObjectDetailField>
+                  )}
+                  {selected.reason && (
+                    <ObjectDetailField label="调整原因">{selected.reason}</ObjectDetailField>
+                  )}
+                  {selected.operator && (
+                    <ObjectDetailField label="操作者">{selected.operator}</ObjectDetailField>
+                  )}
+                  {selected.recordedAt && (
+                    <ObjectDetailField label="操作时间">
+                      <time dateTime={selected.recordedAt}>{recordedTime(selected.recordedAt)}</time>
+                    </ObjectDetailField>
+                  )}
+                </ObjectDetailSection>
+                {snapshot && (
+                  <ObjectDetailSection title="直属启用岗位">
+                    {view.members.length === 0 ? (
+                      <Typography>当日没有可见的启用岗位</Typography>
+                    ) : (
+                      view.members.map((m) => {
+                        const parent = new URLSearchParams(params);
+                        parent.set('at', view.businessAt);
+                        const dest = new URLSearchParams({ back: location.pathname + '?' + parent });
+                        if (m.recordId) dest.set('selectedRecordId', m.recordId);
+                        const name = m.name ?? m.code ?? '岗位';
+                        return (
+                          <ObjectDetailField key={m.positionId} label={
+                            <Link to={positionQuotaPath(m.positionId, dest)}>{name}</Link>
+                          }>
+                            {quotaLabel(m)}
+                          </ObjectDetailField>
+                        );
+                      })
                     )}
                   </ObjectDetailSection>
-                  {snapshot && (
-                    <ObjectDetailSection title="直属启用岗位">
-                      {view.members.length === 0 ? (
-                        <Typography>当日没有可见的启用岗位</Typography>
-                      ) : (
-                        view.members.map((m) => {
-                          const parent = new URLSearchParams(params);
-                          parent.set('at', view.businessAt);
-                          const dest = new URLSearchParams({ back: location.pathname + '?' + parent });
-                          if (m.recordId) dest.set('selectedRecordId', m.recordId);
-                          const name = m.name ?? m.code ?? '岗位';
-                          return (
-                            <ObjectDetailField key={m.positionId} label={
-                              <Link to={positionQuotaPath(m.positionId, dest)}>{name}</Link>
-                            }>
-                              {quotaLabel(m)}
-                            </ObjectDetailField>
-                          );
-                        })
-                      )}
-                    </ObjectDetailSection>
-                  )}
-                </>
-              )}
-            </Box>
-          </ObjectDetailSheet>
-        )}
-      </Box>
-    </Box>
+                )}
+              </>
+            )}
+          </Box>
+        </ObjectDetailSheet>
+      )}
+    </RecordPage>
   );
 }

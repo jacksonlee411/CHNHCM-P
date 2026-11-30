@@ -138,7 +138,7 @@ async function journey(page: Page, sample: Awaited<ReturnType<typeof seed>>, _fa
     await editDay.fill(sep);
     await click('放弃修改');
     await expect(qa).toHaveValue('4');
-    await click('取消');
+    await click('取消编辑');
     await click('放弃修改');
     await expect(value(page, '待分配')).toHaveText('1');
     await click('调整编制');
@@ -352,7 +352,7 @@ test('315 空部门定额与原件、未来冲突及获权小计', async ({ page
   await date('调整原因').fill('预约减编');
   await click('保存');
   await expect(page.getByRole('alert').filter({ hasText: '2027-06-01' })).toContainText('1 编');
-  await click('取消');
+  await click('取消编辑');
   await click('放弃修改');
   await expect(value(page, '待分配')).toHaveText('1');
   await page.context().clearCookies();

@@ -12,7 +12,7 @@ import {
   ObjectDetailSheet,
   ObjectTabPanel,
   RecordBackButton,
-  RecordControl,
+  RecordPage,
   RecordPager,
   recordedTime,
 } from '@chnhcm/ui';
@@ -265,203 +265,206 @@ export function QuotaDetail({ session }: { session: Models['Principal'] }) {
   if (params.has('positionRecordId')) definition.set('selectedRecordId', params.get('positionRecordId')!);
   const tab = history ? 'history' : 'basic';
   return (
-    <Box className="standard-page object-page">
-      <RecordControl
-        identity={
-          <>
-            <RecordBackButton
-              component={Link}
-                label={departmentBack ? '返回部门编制' : '返回列表'}
-              to={
-                view?.canReadDefinition === false && back.split('?')[0] === staff.paths.position
-                  ? quotaPath
-                  : back
-              }
-            />
-            {view?.code && <Typography>{view.code}</Typography>}
-            {!version && !history && actions.length > 1 && (
-              <IconButton
-                ref={more}
-                aria-label="更多操作"
-                aria-haspopup="menu"
-                onClick={(e) => setMenu(e.currentTarget)}
-              >
-                <MoreVert />
-              </IconButton>
-            )}
-          </>
-        }
-        actions={
-          !version &&
-          !history &&
-          actions.length > 0 && (
-            <Button ref={primary} variant="contained" onClick={() => setEdit(actions[0])}>
-              {labels[actions[0]]}
-            </Button>
-          )
-        }
-        navigation={
-          nav && (
-            <RecordPager
-              previous={!!nav.previousId}
-              next={!!nav.nextId}
-              counter={nav.position ? { position: nav.position, count: nav.totalCount } : undefined}
-              onChange={move}
-            />
-          )
-        }
-      />
-      <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
-        {actions.slice(1).map((a) => (
-          <MenuItem
-            key={a}
-            onClick={() => {
-              setMenu(null);
-              setEdit(a);
-            }}
-          >
-            {labels[a]}
-          </MenuItem>
-        ))}
-      </Menu>
-      {version && <HistoryNotice onReturn={() => patch({ sourceVersion: '', tab: 'basic' }, true)} />}
-      {returnLog && (
-        <Box>
-          <Button component={Link} to={returnLog}>
-            返回变更日志
-          </Button>
-        </Box>
-      )}
-      <Box className="page-scroll" data-page-scroll role="region" tabIndex={0} aria-label="岗位编制资料">
-        {notice && <Alert onClose={() => setNotice('')}>{notice}</Alert>}
-        {error && (
-          <Alert severity="error" action={<Button onClick={() => setRetry((n) => n + 1)}>重试</Button>}>
-            {error}
-          </Alert>
-        )}
-        {navError && (
-          <Alert action={<Button onClick={() => setNavRetry((n) => n + 1)}>重试</Button>}>
-            暂时无法切换记录
-          </Alert>
-        )}
-        {nav?.position === 0 && <Alert>当前岗位不在原查询结果中。</Alert>}
-        {!view && !error && <Typography role="status">正在读取…</Typography>}
-        {view?.selectionMissing && (
-          <Alert
-            severity="warning"
-            action={<Button onClick={() => patch({ selectedRecordId: '' })}>查看默认记录</Button>}
-          >
-            {missingQuotaRecord}
-          </Alert>
-        )}
-        {view?.selectedRecordIsFuture && !history && <Alert severity="info">所选记录尚未生效。</Alert>}
-        {view && (
-          <ObjectDetailSheet
-            identity={
-              <ObjectDetailIdentity icon={<WorkOutline />} title={view.name ?? view.code ?? '岗位编制'} />
+    <RecordPage
+      identity={
+        <>
+          <RecordBackButton
+            component={Link}
+              label={departmentBack ? '返回部门编制' : '返回列表'}
+            to={
+              view?.canReadDefinition === false && back.split('?')[0] === staff.paths.position
+                ? quotaPath
+                : back
             }
-            tabs={
-              <Tabs
-                value={tab}
-                variant="scrollable"
-                allowScrollButtonsMobile
-                onChange={(_, value) => {
-                  if (value === 'position') {
-                    navigate(staff.paths.position + '/' + id + '?' + definition);
-                    return;
-                  }
-                  patch({ tab: value }, true);
+          />
+          {view?.code && <Typography>{view.code}</Typography>}
+          {!version && !history && actions.length > 1 && (
+            <IconButton size="small"
+              ref={more}
+              aria-label="更多操作"
+              aria-haspopup="menu"
+              onClick={(e) => setMenu(e.currentTarget)}
+            >
+              <MoreVert />
+            </IconButton>
+          )}
+        </>
+      }
+      actions={
+        !version &&
+        !history &&
+        actions.length > 0 && (
+          <Button size="small" ref={primary} variant="contained" onClick={() => setEdit(actions[0])}>
+            {labels[actions[0]]}
+          </Button>
+        )
+      }
+      navigation={
+        nav && (
+          <RecordPager
+            previous={!!nav.previousId}
+            next={!!nav.nextId}
+            counter={nav.position ? { position: nav.position, count: nav.totalCount } : undefined}
+            onChange={move}
+          />
+        )
+      }
+      bodyLabel="岗位编制资料"
+      ready={!!view}
+      notices={
+        <>
+          <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
+            {actions.slice(1).map((a) => (
+              <MenuItem
+                key={a}
+                onClick={() => {
+                  setMenu(null);
+                  setEdit(a);
                 }}
               >
-                {view.canReadDefinition && <Tab value="position" label="基本资料" />}
-                <Tab id="quota-basic-tab" aria-controls="quota-basic-panel" value="basic" label="岗位编制" />
-                {view.historyReadFields && (
-                  <Tab
-                    id="quota-history-tab"
-                    aria-controls="quota-history-panel"
-                    value="history"
-                    label="变更日志"
-                  />
-                )}
-              </Tabs>
-            }
-            timeline={
-              !history &&
-              !!view.records?.some((r) => r.effectiveDate) && (
-                <EffectiveDates
-                  dates={view.records.flatMap((r) => (r.effectiveDate ? [r.effectiveDate] : []))}
-                  selected={view.selectionMissing ? undefined : view.effectiveDate}
-                  onSelect={(day) =>
-                    patch({
-                      selectedRecordId: view.records?.find((r) => r.effectiveDate === day)?.recordId ?? '',
-                    })
-                  }
+                {labels[a]}
+              </MenuItem>
+            ))}
+          </Menu>
+          {version && <HistoryNotice onReturn={() => patch({ sourceVersion: '', tab: 'basic' }, true)} />}
+          {returnLog && (
+            <Box>
+              <Button component={Link} to={returnLog}>
+                返回变更日志
+              </Button>
+            </Box>
+          )}
+        </>
+      }
+    >
+      {notice && <Alert onClose={() => setNotice('')}>{notice}</Alert>}
+      {error && (
+        <Alert severity="error" action={<Button onClick={() => setRetry((n) => n + 1)}>重试</Button>}>
+          {error}
+        </Alert>
+      )}
+      {navError && (
+        <Alert action={<Button onClick={() => setNavRetry((n) => n + 1)}>重试</Button>}>
+          暂时无法切换记录
+        </Alert>
+      )}
+      {nav?.position === 0 && <Alert>当前岗位不在原查询结果中。</Alert>}
+      {!view && !error && <Typography role="status">正在读取…</Typography>}
+      {view?.selectionMissing && (
+        <Alert
+          severity="warning"
+          action={<Button onClick={() => patch({ selectedRecordId: '' })}>查看默认记录</Button>}
+        >
+          {missingQuotaRecord}
+        </Alert>
+      )}
+      {view?.selectedRecordIsFuture && !history && <Alert severity="info">所选记录尚未生效。</Alert>}
+      {view && (
+        <ObjectDetailSheet
+          identity={
+            <ObjectDetailIdentity icon={<WorkOutline />} title={view.name ?? view.code ?? '岗位编制'} />
+          }
+          tabs={
+            <Tabs
+              value={tab}
+              variant="scrollable"
+              allowScrollButtonsMobile
+              onChange={(_, value) => {
+                if (value === 'position') {
+                  navigate(staff.paths.position + '/' + id + '?' + definition);
+                  return;
+                }
+                patch({ tab: value }, true);
+              }}
+            >
+              {view.canReadDefinition && <Tab value="position" label="基本资料" />}
+              <Tab id="quota-basic-tab" aria-controls="quota-basic-panel" value="basic" label="岗位编制" />
+              {view.historyReadFields && (
+                <Tab
+                  id="quota-history-tab"
+                  aria-controls="quota-history-panel"
+                  value="history"
+                  label="变更日志"
                 />
-              )
-            }
-          >
-            <ObjectTabPanel prefix="quota" value="basic" selected={tab}>
-              {!view.selectionMissing && (
-                <>
-                  <Box className="object-detail-columns">
-                    <ObjectDetailSection title="编制资料">
-                      {view.departmentName && (
-                        <ObjectDetailField label="所属部门">{view.departmentName}</ObjectDetailField>
-                      )}
-                      {view.active !== undefined && (
-                        <ObjectDetailField label="岗位状态">
-                          {view.active ? '启用' : '停用'}
-                        </ObjectDetailField>
-                      )}
-                      <ObjectDetailField label="核定编制">{quotaLabel(view)}</ObjectDetailField>
-                    </ObjectDetailSection>
-                    <ObjectDetailSection title="记录信息">
-                      {view.effectiveDate && (
-                        <ObjectDetailField label="适用期间">{period(view)}</ObjectDetailField>
-                      )}
-                      {view.reason && <ObjectDetailField label="调整原因">{view.reason}</ObjectDetailField>}
-                    </ObjectDetailSection>
-                  </Box>
-                  {view.operator && (
-                    <Typography className="operation-summary" variant="body2">
-                      操作者 {view.operator}　操作时间{' '}
-                      {view.recordedAt && (
-                        <time dateTime={view.recordedAt}>{recordedTime(view.recordedAt)}</time>
-                      )}
-                    </Typography>
-                  )}
-                  {view.usageState && (
-                    <details>
-                      <summary>编制使用情况</summary>{view.usageState === 'known' ? '用量已核齐' : '用量未知'}
-                    </details>
-                  )}
-                </>
               )}
-            </ObjectTabPanel>
-            {history && view.quotaId && (
-              <ObjectTabPanel prefix="quota" value="history" selected={tab}>
-                <StaffingChangeLog
-                  kind="staffingquota"
-                  id={view.quotaId}
-                  onReadFields={(fields) => {
-                    if (
-                      fields.length !== view.historyReadFields?.length ||
-                      fields.some((f) => !view.historyReadFields?.includes(f))
-                    ) {
-                      setResponse(undefined);
-                      setRetry((n) => n + 1);
-                    }
-                  }}
-                  onDenied={() => {
+            </Tabs>
+          }
+          timeline={
+            !history &&
+            !!view.records?.some((r) => r.effectiveDate) && (
+              <EffectiveDates
+                dates={view.records.flatMap((r) => (r.effectiveDate ? [r.effectiveDate] : []))}
+                selected={view.selectionMissing ? undefined : view.effectiveDate}
+                onSelect={(day) =>
+                  patch({
+                    selectedRecordId: view.records?.find((r) => r.effectiveDate === day)?.recordId ?? '',
+                  })
+                }
+              />
+            )
+          }
+        >
+          <ObjectTabPanel prefix="quota" value="basic" selected={tab}>
+            {!view.selectionMissing && (
+              <>
+                <Box className="object-detail-columns">
+                  <ObjectDetailSection title="编制资料">
+                    {view.departmentName && (
+                      <ObjectDetailField label="所属部门">{view.departmentName}</ObjectDetailField>
+                    )}
+                    {view.active !== undefined && (
+                      <ObjectDetailField label="岗位状态">
+                        {view.active ? '启用' : '停用'}
+                      </ObjectDetailField>
+                    )}
+                    <ObjectDetailField label="核定编制">{quotaLabel(view)}</ObjectDetailField>
+                  </ObjectDetailSection>
+                  <ObjectDetailSection title="记录信息">
+                    {view.effectiveDate && (
+                      <ObjectDetailField label="适用期间">{period(view)}</ObjectDetailField>
+                    )}
+                    {view.reason && <ObjectDetailField label="调整原因">{view.reason}</ObjectDetailField>}
+                  </ObjectDetailSection>
+                </Box>
+                {view.operator && (
+                  <Typography className="operation-summary" variant="body2">
+                    操作者 {view.operator}　操作时间{' '}
+                    {view.recordedAt && (
+                      <time dateTime={view.recordedAt}>{recordedTime(view.recordedAt)}</time>
+                    )}
+                  </Typography>
+                )}
+                {view.usageState && (
+                  <details>
+                    <summary>编制使用情况</summary>{view.usageState === 'known' ? '用量已核齐' : '用量未知'}
+                  </details>
+                )}
+              </>
+            )}
+          </ObjectTabPanel>
+          {history && view.quotaId && (
+            <ObjectTabPanel prefix="quota" value="history" selected={tab}>
+              <StaffingChangeLog
+                kind="staffingquota"
+                id={view.quotaId}
+                onReadFields={(fields) => {
+                  if (
+                    fields.length !== view.historyReadFields?.length ||
+                    fields.some((f) => !view.historyReadFields?.includes(f))
+                  ) {
                     setResponse(undefined);
                     setRetry((n) => n + 1);
-                  }}
-                />
-              </ObjectTabPanel>
-            )}
-          </ObjectDetailSheet>
-        )}
-      </Box>
-    </Box>
+                  }
+                }}
+                onDenied={() => {
+                  setResponse(undefined);
+                  setRetry((n) => n + 1);
+                }}
+              />
+            </ObjectTabPanel>
+          )}
+        </ObjectDetailSheet>
+      )}
+    </RecordPage>
   );
 }

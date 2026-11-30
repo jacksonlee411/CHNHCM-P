@@ -62,10 +62,10 @@ export async function matrixJourney310(...args: Parameters<typeof matrixJourney3
     await click308(page, up); await expect(page.getByRole('button', { name: '上移第19个职级', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
   } else await click308(page, lastRemove);
-  await click308(page, page.getByRole('button', { name: '取消', exact: true }));
+  await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
   await expect(page.getByRole('dialog', { name: '尚有未保存修改', exact: true })).toBeVisible();
   await click308(page, page.getByRole('button', { name: '继续编辑', exact: true }));
-  await click308(page, page.getByRole('button', { name: '取消', exact: true }));
+  await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
   await click308(page, page.getByRole('button', { name: '放弃修改', exact: true }));
   await expect(page.getByRole('tab', { name: '变更日志', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeFocused();
@@ -82,7 +82,7 @@ export async function matrixJourney310(...args: Parameters<typeof matrixJourney3
   await click308(page, page.getByRole('tab', { name: '变更日志', exact: true }));
   await click308(page, page.getByRole('button', { name: '新增记录', exact: true }));
   await expect(page.locator('.object-form')).toHaveCount(1);
-  await click308(page, page.getByRole('button', { name: '取消', exact: true }));
+  await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
   await expect(page.getByRole('tab', { name: '变更日志', exact: true })).toHaveAttribute('aria-selected', 'true');
   // Commit a future independent membership and a fixed inactive interval.
   await click308(page, page.getByRole('button', { name: '新增记录', exact: true }));

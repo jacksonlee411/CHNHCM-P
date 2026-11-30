@@ -112,7 +112,7 @@ test('309 grade 保存前撤权及历史页撤权清除旧资料', async ({ page
     await expect(description).toHaveValue(allowedDraft);
     await expect(page.getByRole('textbox', { name: '名称', exact: true })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: '变更日志', exact: true })).toBeDisabled();
-    await click308(page, page.getByRole('button', { name: '取消', exact: true }));
+    await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
     await click308(page, page.getByRole('button', { name: '放弃修改', exact: true }));
     expect((await request(page, 'GET', path)).body.headSourceVersion).toBe(before.headSourceVersion);
   });
@@ -176,7 +176,7 @@ test('309 grade 未知结果离开刷新和换账号隔离后查回原提交', a
   const dialog = page.getByRole('dialog', { name: '保存结果尚未确认', exact: true });
   await expect(dialog).toContainText('离开不会撤销已提交的保存操作');
   await dialog.getByRole('button', { name: '留在此页', exact: true }).click();
-  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '取消编辑', exact: true }).click();
   await dialog.getByRole('button', { name: '离开此页', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('button', { name: '查看保存结果', exact: true })).toBeEnabled();

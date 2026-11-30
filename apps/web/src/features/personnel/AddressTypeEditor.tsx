@@ -11,7 +11,7 @@ import {
   ObjectForm,
   ObjectTextField,
   RecordBackButton,
-  RecordControl,
+  RecordPage,
   UnsavedChangesDialog,
 } from '@chnhcm/ui';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
@@ -174,121 +174,119 @@ export function AddressTypeEditor({
     />
   );
   return (
-    <Box className="standard-page object-page">
-      <RecordControl
-        identity={<RecordBackButton component={Link} to={back} />}
-        navigation={null}
-        actions={
-          <>
-            <Button
-              type="submit"
-              form="address-type-form"
-              variant="contained"
-              disabled={busy || stale || (!dirty && !uncertain)}
-            >
-              {uncertain ? '重试保存' : '保存'}
-            </Button>
-            <Button
-              disabled={busy}
-              onClick={() =>
-                exit.request(() => {
-                  leaving.current = true;
-                  cancel();
-                })
-              }
-            >
-              取消
-            </Button>
-          </>
-        }
-      />
-      <Box className="page-scroll" data-page-scroll role="region" tabIndex={0} aria-label={title}>
-        <form
-          id="address-type-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <ObjectDetailSheet
-            identity={
-              <ObjectDetailIdentity icon={<HomeWorkOutlined />} title={title} summary={basis?.name} />
+    <RecordPage
+      identity={<RecordBackButton component={Link} to={back} />}
+      navigation={null}
+      actions={
+        <>
+          <Button size="small"
+            type="submit"
+            form="address-type-form"
+            variant="contained"
+            disabled={busy || stale || (!dirty && !uncertain)}
+          >
+            {uncertain ? '重试保存' : '保存'}
+          </Button>
+          <Button size="small"
+            disabled={busy}
+            onClick={() =>
+              exit.request(() => {
+                leaving.current = true;
+                cancel();
+              })
             }
           >
-            <ObjectForm>
-              <div className="profile-grid">
-                {!stopping && (
-                  <ObjectDetailSection title="基本资料">
-                    {basis ? (
-                      <ObjectDetailField label="编码">{basis.code}</ObjectDetailField>
-                    ) : (
-                      <ObjectTextField
-                        id="type-code"
-                        label="编码"
-                        required
-                        value={draft.code}
-                        disabled={disabled}
-                        error={field === 'code'}
-                        onChange={(e) => change('code', e.target.value)}
-                      />
-                    )}
-                    <ObjectTextField
-                      id="type-name"
-                      label="名称"
-                      required
-                      value={draft.name}
-                      disabled={disabled}
-                      error={field === 'name'}
-                      onChange={(e) => change('name', e.target.value)}
-                    />
-                    <ObjectTextField
-                      id="type-order"
-                      label="排序"
-                      required
-                      type="number"
-                      value={draft.sortOrder}
-                      disabled={disabled}
-                      error={field === 'sortOrder'}
-                      onChange={(e) => change('sortOrder', e.target.value)}
-                    />
-                  </ObjectDetailSection>
-                )}
-                <ObjectDetailSection title="生效期间">
+            {basis ? '取消编辑' : '取消'}
+          </Button>
+        </>
+      }
+      bodyLabel={title}
+    >
+      <form
+        id="address-type-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <ObjectDetailSheet
+          identity={
+            <ObjectDetailIdentity icon={<HomeWorkOutlined />} title={title} summary={basis?.name} />
+          }
+        >
+          <ObjectForm>
+            <div className="profile-grid">
+              {!stopping && (
+                <ObjectDetailSection title="基本资料">
                   {basis ? (
-                    <ObjectDetailField label="首次生效日">{basis.firstDay}</ObjectDetailField>
+                    <ObjectDetailField label="编码">{basis.code}</ObjectDetailField>
                   ) : (
                     <ObjectTextField
-                      id="type-first"
-                      label="首次生效日"
+                      id="type-code"
+                      label="编码"
                       required
-                      type="date"
-                      value={draft.firstDay}
+                      value={draft.code}
                       disabled={disabled}
-                      error={field === 'firstDay'}
-                      onChange={(e) => change('firstDay', e.target.value)}
+                      error={field === 'code'}
+                      onChange={(e) => change('code', e.target.value)}
                     />
                   )}
-                  {dateField}
-                  {draft.undatedStop && (
-                    <ObjectDetailField label="既有状态">已停用，原日期未留存</ObjectDetailField>
-                  )}
-                  {!stopping && basis && (draft.stopDay || draft.undatedStop) && (
-                    <Button size="small" disabled={disabled} onClick={() => change('stopDay', '')}>
-                      更正为启用
-                    </Button>
-                  )}
+                  <ObjectTextField
+                    id="type-name"
+                    label="名称"
+                    required
+                    value={draft.name}
+                    disabled={disabled}
+                    error={field === 'name'}
+                    onChange={(e) => change('name', e.target.value)}
+                  />
+                  <ObjectTextField
+                    id="type-order"
+                    label="排序"
+                    required
+                    type="number"
+                    value={draft.sortOrder}
+                    disabled={disabled}
+                    error={field === 'sortOrder'}
+                    onChange={(e) => change('sortOrder', e.target.value)}
+                  />
                 </ObjectDetailSection>
-              </div>
-            </ObjectForm>
-            {error && (
-              <Alert severity="error" action={stale && <Button onClick={reload}>核对当前修订</Button>}>
-                {error}
-              </Alert>
-            )}
-          </ObjectDetailSheet>
-        </form>
-      </Box>
+              )}
+              <ObjectDetailSection title="生效期间">
+                {basis ? (
+                  <ObjectDetailField label="首次生效日">{basis.firstDay}</ObjectDetailField>
+                ) : (
+                  <ObjectTextField
+                    id="type-first"
+                    label="首次生效日"
+                    required
+                    type="date"
+                    value={draft.firstDay}
+                    disabled={disabled}
+                    error={field === 'firstDay'}
+                    onChange={(e) => change('firstDay', e.target.value)}
+                  />
+                )}
+                {dateField}
+                {draft.undatedStop && (
+                  <ObjectDetailField label="既有状态">已停用，原日期未留存</ObjectDetailField>
+                )}
+                {!stopping && basis && (draft.stopDay || draft.undatedStop) && (
+                  <Button size="small" disabled={disabled} onClick={() => change('stopDay', '')}>
+                    更正为启用
+                  </Button>
+                )}
+              </ObjectDetailSection>
+            </div>
+          </ObjectForm>
+          {error && (
+            <Alert severity="error" action={stale && <Button onClick={reload}>核对当前修订</Button>}>
+              {error}
+            </Alert>
+          )}
+        </ObjectDetailSheet>
+      </form>
       <UnsavedChangesDialog {...exit.dialog} />
-    </Box>
+    </RecordPage>
   );
 }

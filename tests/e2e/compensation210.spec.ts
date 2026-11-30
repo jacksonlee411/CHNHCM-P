@@ -57,8 +57,9 @@ for (const [, height] of desktopViewports) {
     await more(page,'更正记录');
     const maximum = page.getByRole('textbox',{name:'上限',exact:true});
     await expect(maximum).toHaveValue('16500.00'); await maximum.fill('16000');
-    await page.getByRole('button',{name:'取消',exact:true}).click();
+    await page.getByRole('button',{name:'取消编辑',exact:true}).click();
     await page.getByRole('button',{name:'放弃修改',exact:true}).click();
+    await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeFocused();
     await expect(page.getByText('16,500.00',{exact:true})).toBeVisible();
     await more(page,'更正记录'); await maximum.fill('16000'); await save(page);
     await expect(page.getByText('16,000.00',{exact:true})).toBeVisible();
@@ -166,7 +167,7 @@ test('210 重复建标返回原件、错误取消、仅目录角色及撤权后�
   expect((await invalid).status()).toBe(422);
   await expect(guide).toBeFocused();
   await expect(guide).toHaveAttribute('aria-invalid', 'true');
-  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '取消编辑', exact: true }).click();
   await page.getByRole('button', { name: '放弃修改', exact: true }).click();
   expect((await (await page.request.get(api)).json()).sourceVersion).toBe(before.sourceVersion);
   await more(page, '更正记录');

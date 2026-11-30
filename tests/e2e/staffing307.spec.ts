@@ -76,7 +76,7 @@ test('Staffing307 系列记录维护及取消草稿', async ({ page }) => {
   await expect(page.locator('.object-form')).toHaveCount(0);
   await action308(page, '更正记录');
   await page.getByRole('textbox', { name: '说明', exact: true }).fill('未保存草稿');
-  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '取消编辑', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByRole('button', { name: '继续编辑', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '说明', exact: true })).toHaveValue('未保存草稿');
@@ -453,7 +453,7 @@ for (const role of ['admin', 'reader']) {
             await expect
               .poll(() => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
               .toBe(true);
-            await p.getByRole('button', { name: '取消', exact: true }).click();
+            await p.getByRole('button', { name: '取消编辑', exact: true }).click();
             await expect(p.locator('.object-form')).toHaveCount(0);
             await expect(p.getByRole('dialog')).toHaveCount(0);
           }
@@ -500,7 +500,7 @@ for (const role of ['admin', 'reader']) {
             passed: true,
           });
           if (role === 'admin') {
-            await p.getByRole('button', { name: '取消', exact: true }).click();
+            await p.getByRole('button', { name: '取消编辑', exact: true }).click();
             await expect(p.locator('.object-form')).toHaveCount(0);
           }
         }
@@ -545,7 +545,7 @@ test('Staffing307 未知结果离开刷新和换账号隔离后查回原提交',
   const dialog = page.getByRole('dialog', { name: '保存结果尚未确认', exact: true });
   await expect(dialog).toContainText('离开不会撤销已提交的保存操作');
   await dialog.getByRole('button', { name: '留在此页', exact: true }).click();
-  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '取消编辑', exact: true }).click();
   await dialog.getByRole('button', { name: '离开此页', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('button', { name: '查看保存结果', exact: true })).toBeEnabled();
@@ -653,7 +653,7 @@ test('Staffing307 未来引用阻止系列停用且有限系列不进入开放�
       )
     ).status,
   ).toBe(200);
-  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '取消编辑', exact: true }).click();
   await page.getByRole('button', { name: '放弃修改', exact: true }).click();
   await menu308(page, 'job');
   await page.getByRole('link', { name: '新建', exact: true }).click();

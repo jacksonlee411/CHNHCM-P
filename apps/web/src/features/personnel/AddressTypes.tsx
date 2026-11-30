@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, Tabs, Tab, Typography } from '@mui/material';
 import HomeWorkOutlined from '@mui/icons-material/HomeWorkOutlined';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -14,11 +14,13 @@ import {
   ObjectDetailSection,
   ObjectDetailSheet,
   RecordBackButton,
-  RecordControl,
+  RecordPage,
   RecordPager,
   StatusChip,
+  HistoryNotice,
   recordedTime,
 } from '@chnhcm/ui';
+import { useListReturn } from '../../shared/navigation';
 import { AddressTypeEditor } from './AddressTypeEditor';
 import * as person from './api';
 import './profile.css';
@@ -40,7 +42,22 @@ export function AddressTypes({ session }: { session: person.Principal }) {
   const fromList = !!route.state?.fromList;
   const search = new URLSearchParams(route.search);
   const history = search.get('tab') === 'history';
-  const back = typeId && !creating ? path + '?selected=' + encodeURIComponent(typeId) : path;
+  const pageSize = [20, 50, 100].includes(Number(search.get('pageSize'))) ? Number(search.get('pageSize')) : 20;
+  const pageNumber = Number(search.get('page')) || 1;
+  const pager = { page: Number.isSafeInteger(pageNumber) && pageNumber > 0 ? pageNumber - 1 : 0, pageSize };
+  function listQuery(page = pager.page, size = pager.pageSize) {
+    const q = new URLSearchParams();
+    if (page) q.set('page', String(page + 1));
+    if (size !== 20) q.set('pageSize', String(size));
+    return q;
+  }
+  const listParams = listQuery();
+  if (typeId && !creating) listParams.set('selected', typeId);
+  const back = path + (listParams.size ? '?' + listParams : '');
+  const openItem = (id: string, page = pager.page) => {
+    const q = listQuery(page);
+    return path + '/' + id + (q.size ? '?' + q : '');
+  };
   const data = person.useRead(!typeId || creating || fromList ? owner : undefined, person.addressTypes);
   const detail = person.useRead(typeId && !creating ? owner + typeId : undefined, () =>
     person.addressTypeDetail(typeId!),
@@ -49,9 +66,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
   const info = denied ? undefined : detail.data,
     item = info?.item;
   const [edit, setEdit] = useState<{ id: string; stop: boolean }>();
-  const [selected, setSelected] = useState<{ id: string; day: string }>();
   const [notice, setNotice] = useState('');
-  const [pager, setPager] = useState({ page: 0, pageSize: 20 });
   const apiRef = useGridApiRef();
   const storageKey = 'chnhcm-address-type-submission:' + owner;
   const [pending, setPending] = useState(() => sessionStorage.getItem(storageKey) || '');
@@ -62,7 +77,6 @@ export function AddressTypes({ session }: { session: person.Principal }) {
   }, [item?.name]);
   useEffect(() => {
     setEdit(undefined);
-    setSelected(undefined);
     setNotice('');
   }, [typeId]);
   useEffect(() => {
@@ -97,7 +111,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
         setEdit(undefined);
         setNotice(result.item ? '已确认保存“' + result.item.name + '”' : '已确认上次提交未执行');
         if (creating)
-          navigate(result.item ? path + '/' + result.item.id : path, {
+          navigate(result.item ? openItem(result.item.id) : back, {
             replace: true,
             state: { fromList: true },
           });
@@ -139,12 +153,28 @@ export function AddressTypes({ session }: { session: person.Principal }) {
   );
   const rows = data.data?.items ?? [];
   const position = rows.findIndex((x) => x.id === typeId);
+  const pageRows = rows.slice(pager.page * pageSize, (pager.page + 1) * pageSize);
+  const selectedId = search.get('selected') || route.state?.selected || null;
+  const listReturn = useListReturn({
+    key: 'address-type-return:' + owner, ready: !typeId && !!data.data, apiRef,
+    selected: selectedId, rows: pageRows, pageOffset: pager.page * pageSize,
+  });
+  const actionFocus = useRef<'edit' | 'stop' | undefined>(undefined);
+  const editTrigger = useRef<HTMLButtonElement>(null);
+  const stopTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!edit && !history && info && actionFocus.current) {
+      (actionFocus.current === 'stop' ? stopTrigger.current : editTrigger.current)?.focus();
+      actionFocus.current = undefined;
+    }
+  }, [edit, history, info]);
   const link = (x: Item) => (
     <Button
       size="small"
       component={Link}
+      onClick={() => listReturn.rememberRow(x.id)}
       data-object-link
-      to={path + '/' + x.id}
+      to={openItem(x.id)}
       state={{ fromList: true }}
     >
       {x.name}
@@ -168,9 +198,10 @@ export function AddressTypes({ session }: { session: person.Principal }) {
       <div className="standard-page">
         <DataGridPage<Item>
           apiRef={apiRef}
+          scrollerRef={listReturn.scroller}
           label="地址类型列表"
-          rows={rows.slice(pager.page * pager.pageSize, (pager.page + 1) * pager.pageSize)}
-          selected={search.get('selected') || route.state?.selected}
+          rows={pageRows}
+          selected={listReturn.selected}
           rowCount={rows.length}
           columns={columns.map((c) => ({ ...c, sortable: false }))}
           summaryColumn={{
@@ -191,7 +222,10 @@ export function AddressTypes({ session }: { session: person.Principal }) {
           sortModel={[]}
           onSortModelChange={() => {}}
           paginationModel={pager}
-          onPaginationModelChange={setPager}
+          onPaginationModelChange={({ page, pageSize }) => {
+            const q = listQuery(page, pageSize);
+            navigate({ pathname: path, search: q.toString() });
+          }}
           toolbar={
             <ListControl
               title="地址类型"
@@ -201,7 +235,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
                   <Button
                     variant="contained"
                     component={Link}
-                    to={path + '/new'}
+                    to={openItem('new')}
                     state={{ fromList: true }}
                     disabled={!!pending}
                   >
@@ -216,7 +250,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
       </div>
     );
   const editing = !!(item && edit?.id === item.id && info?.canMaintain);
-  const onList = () => navigate(path, { state: { selected: typeId } });
+  const onList = () => navigate(back);
   if (
     (creating && data.data?.canMaintain && !pending) ||
     editing ||
@@ -245,138 +279,151 @@ export function AddressTypes({ session }: { session: person.Principal }) {
         }}
         saved={(x) => {
           setEdit(undefined);
-          setSelected(undefined);
           setNotice('已保存“' + x.name + '”');
           refresh();
-          if (creating) navigate(path + '/' + x.id, { replace: true, state: { fromList: true } });
+          if (creating) navigate(openItem(x.id), { replace: true, state: { fromList: true } });
         }}
       />
     );
   }
   const point =
-    info?.timeline.find((p) => p.day === (selected?.id === typeId ? selected?.day : undefined)) ??
+    info?.timeline.find((p) => p.day === search.get('day')) ??
     info?.timeline.find((p) => p.day === info.selectedDay);
   const move = (direction: 'previous' | 'next') => {
     const index = position + (direction === 'previous' ? -1 : 1),
       target = rows[index];
     if (target) {
-      setPager((p) => ({ ...p, page: Math.floor(index / p.pageSize) }));
-      navigate(path + '/' + target.id, { state: { fromList: true } });
+      navigate(openItem(target.id, Math.floor(index / pager.pageSize)), { state: { fromList: true } });
     }
   };
   return (
-    <Box className="standard-page object-page">
-      <RecordControl
-        identity={<RecordBackButton component={Link} to={back} />}
-        actions={
-          item &&
-          info?.canMaintain && (
-            <>
+    <RecordPage
+      identity={<RecordBackButton component={Link} to={back} state={{ restoreChildLink: true }} />}
+      actions={
+        item &&
+        info?.canMaintain && !history && (
+          <>
+            <Button
+              size="small"
+              variant="contained"
+              disabled={!!pending}
+              ref={editTrigger}
+              onClick={() => {
+                actionFocus.current = 'edit';
+                setEdit({ id: item.id, stop: false });
+              }}
+            >
+              更正
+            </Button>
+            {!item.stopDay && !item.undatedStop && (
               <Button
-                variant="contained"
+                size="small"
                 disabled={!!pending}
-                onClick={() => setEdit({ id: item.id, stop: false })}
-              >
-                更正
-              </Button>
-              {!item.stopDay && !item.undatedStop && (
-                <Button disabled={!!pending} onClick={() => setEdit({ id: item.id, stop: true })}>
-                  停用
-                </Button>
-              )}
-            </>
-          )
-        }
-        navigation={
-          fromList &&
-          position >= 0 && (
-            <RecordPager
-              previous={position > 0}
-              next={position < rows.length - 1}
-              counter={{ position: position + 1, count: rows.length }}
-              onChange={move}
-            />
-          )
-        }
-      />
-      <Box className="page-scroll" data-page-scroll role="region" tabIndex={0} aria-label="地址类型详情">
-        {messages}
-        {creating && data.data && !data.data.canMaintain && (
-          <Alert severity="warning">没有本次办理权限</Alert>
-        )}
-        {item && info && (
-          <ObjectDetailSheet
-            identity={
-              <ObjectDetailIdentity
-                icon={<HomeWorkOutlined />}
-                title={item.name}
-                summary={
-                  <>
-                    {item.code} · 今日状态{' '}
-                    <StatusChip
-                      label={labels[item.state]}
-                      color={item.state === 'active' ? 'success' : 'default'}
-                    />
-                  </>
-                }
-              />
-            }
-            tabs={
-              <Tabs
-                value={history ? 'history' : 'basic'}
-                aria-label="地址类型资料"
-                onChange={(_, value) => {
-                  if (value === 'history') search.set('tab', 'history');
-                  else search.delete('tab');
-                  navigate(
-                    { pathname: route.pathname, search: search.toString() },
-                    { replace: true, state: route.state },
-                  );
+                ref={stopTrigger}
+                onClick={() => {
+                  actionFocus.current = 'stop';
+                  setEdit({ id: item.id, stop: true });
                 }}
               >
-                <Tab value="basic" label="基本资料" />
-                <Tab value="history" label="变更日志" />
-              </Tabs>
-            }
-            timeline={
-              !history && (
-                <EffectiveDates
-                  dates={info.timeline.map((p) => p.day)}
-                  selected={point?.day}
-                  onSelect={(day) => setSelected({ id: item.id, day })}
-                />
-              )
-            }
-          >
-            {history ? (
-              <AddressTypeHistory key={item.revision} item={item} refresh={detail.invalidate} />
-            ) : (
-              <div className="profile-grid">
-                <ObjectDetailSection title="基本资料">
-                  <ObjectDetailField label="名称">{item.name}</ObjectDetailField>
-                  <ObjectDetailField label="编码">{item.code}</ObjectDetailField>
-                  <ObjectDetailField label="排序">{item.sortOrder}</ObjectDetailField>
-                </ObjectDetailSection>
-                <ObjectDetailSection title="生效期间">
-                  {point && (
-                    <ObjectDetailField label="所选日期状态">
-                      {point.day} · {labels[point.state]}
-                    </ObjectDetailField>
-                  )}
-                  <ObjectDetailField label="首次生效日">{item.firstDay}</ObjectDetailField>
-                  <ObjectDetailField label="停用生效日">
-                    {item.stopDay || (item.undatedStop ? '已停用，原日期未留存' : '未安排')}
-                  </ObjectDetailField>
-                  {item.confirmedFrom && (
-                    <ObjectDetailField label="状态可核实自">{item.confirmedFrom}</ObjectDetailField>
-                  )}
-                </ObjectDetailSection>
-              </div>
+                停用
+              </Button>
             )}
-          </ObjectDetailSheet>
-        )}
-      </Box>
-    </Box>
+          </>
+        )
+      }
+      navigation={
+        fromList &&
+        position >= 0 && (
+          <RecordPager
+            previous={position > 0}
+            next={position < rows.length - 1}
+            counter={{ position: position + 1, count: rows.length }}
+            onChange={move}
+          />
+        )
+      }
+      bodyLabel="地址类型详情"
+      ready={!!info}
+    >
+      {messages}
+      {creating && data.data && !data.data.canMaintain && (
+        <Alert severity="warning">没有本次办理权限</Alert>
+      )}
+      {item && info && (
+        <ObjectDetailSheet
+          identity={
+            <ObjectDetailIdentity
+              icon={<HomeWorkOutlined />}
+              title={item.name}
+              summary={
+                <>
+                  {item.code} · 今日状态{' '}
+                  <StatusChip
+                    label={labels[item.state]}
+                    color={item.state === 'active' ? 'success' : 'default'}
+                  />
+                </>
+              }
+            />
+          }
+          tabs={
+            <Tabs
+              value={history ? 'history' : 'basic'}
+              aria-label="地址类型资料"
+              onChange={(_, value) => {
+                if (value === 'history') search.set('tab', 'history');
+                else search.delete('tab');
+                navigate(
+                  { pathname: route.pathname, search: search.toString() },
+                  { replace: true, state: route.state },
+                );
+              }}
+            >
+              <Tab value="basic" label="基本资料" />
+              <Tab value="history" label="变更日志" />
+            </Tabs>
+          }
+          timeline={
+            !history && (
+              <EffectiveDates
+                dates={info.timeline.map((p) => p.day)}
+                selected={point?.day}
+                onSelect={(day) => {
+                  search.set('day', day);
+                  navigate({ pathname: route.pathname, search: search.toString() }, { replace: true, state: route.state });
+                }}
+              />
+            )
+          }
+        >
+          {history ? (
+            <AddressTypeHistory key={item.revision} item={item} refresh={detail.invalidate} />
+          ) : (
+            <div className="profile-grid">
+              <ObjectDetailSection title="基本资料">
+                <ObjectDetailField label="名称">{item.name}</ObjectDetailField>
+                <ObjectDetailField label="编码">{item.code}</ObjectDetailField>
+                <ObjectDetailField label="排序">{item.sortOrder}</ObjectDetailField>
+              </ObjectDetailSection>
+              <ObjectDetailSection title="生效期间">
+                {point && (
+                  <ObjectDetailField label="所选日期状态">
+                    {point.day} · {labels[point.state]}
+                  </ObjectDetailField>
+                )}
+                <ObjectDetailField label="首次生效日">{item.firstDay}</ObjectDetailField>
+                <ObjectDetailField label="停用生效日">
+                  {item.stopDay || (item.undatedStop ? '已停用，原日期未留存' : '未安排')}
+                </ObjectDetailField>
+                {item.confirmedFrom && (
+                  <ObjectDetailField label="状态可核实自">{item.confirmedFrom}</ObjectDetailField>
+                )}
+              </ObjectDetailSection>
+            </div>
+          )}
+        </ObjectDetailSheet>
+      )}
+    </RecordPage>
   );
 }
 
@@ -422,7 +469,7 @@ function AddressTypeHistory({ item, refresh }: { item: Item; refresh: () => void
             </Box>
           )}
           {revision !== item.revision && (
-            <Button onClick={() => setRevision(item.revision)}>返回当前修订</Button>
+            <HistoryNotice label="返回当前修订" onReturn={() => setRevision(item.revision)} />
           )}
         </>
       )}

@@ -423,6 +423,7 @@ export function ObjectDetail({ session }: { session: Session }) {
   const moreButton = useRef<HTMLButtonElement>(null);
   const restoreMore = useRef(false);
   const location = useLocation();
+  const purposeTab = useRef<HTMLAnchorElement>(null);
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const [response, setData] = useState<DetailView>();
@@ -483,6 +484,9 @@ export function ObjectDetail({ session }: { session: Session }) {
   const hasMoreActions = data && !history && (data.capabilities.correct || data.capabilities.delete || data.capabilities.redate || data.pairInsertion || data.pairDeletion || data.capabilities.deactivate || data.capabilities.reactivate);
   const title = data ? `${data.code ?? definition.label}${record?.name ? ` · ${record.name}` : ''}` : `${definition.label}详情`;
   usePageTitle(title);
+  useEffect(() => {
+    if (data?.canReadPurposes && location.state?.focusPurposeTab) purposeTab.current?.focus();
+  }, [data?.canReadPurposes, location.key, location.state]);
   return <RecordPage
     bodyLabel={`${definition.label}详情正文`}
     ready={!!error || (!!data && loadedKey === `${session.instanceId}/${session.subjectId}/${id}?${readKey}` && (tab !== 'history' || logsReady))}
@@ -533,7 +537,7 @@ export function ObjectDetail({ session }: { session: Session }) {
       {data && <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<BusinessIcon />} title={title} summary={data.enterprise && <Typography variant="body2">所属企业：{data.enterprise.name}</Typography>} />}
         tabs={<Tabs value={tab} variant="scrollable" allowScrollButtonsMobile onChange={(_, value: string) => { if (value === 'purposes') return; const p = new URLSearchParams(params); p.set('tab', value); setParams(p); }}>
           <Tab id={`${definition.prefix}-basic-tab`} value="basic" label="基本资料" aria-controls={`${definition.prefix}-basic-panel`} />
-          {data.canReadPurposes && !editing && !pairMode && <Tab label="用途与绑定" component={Link} to={`${BU_PATH}/${id}/purposes${location.search}`} value="purposes" onClick={event => event.stopPropagation()} />}
+          {data.canReadPurposes && !editing && !pairMode && <Tab label="用途与绑定" ref={purposeTab} component={Link} to={`${BU_PATH}/${id}/purposes${location.search}`} value="purposes" onClick={event => event.stopPropagation()} />}
           {data.capabilities.history && <Tab id={`${definition.prefix}-history-tab`} value="history" label="变更日志" disabled={!!editing} aria-controls={`${definition.prefix}-history-panel`} />}
         </Tabs>}
         timeline={!editing && tab === 'basic' && data.capabilities.readFields.includes('effectiveDate') && !!data.timeline.length && <EffectiveDates dates={data.timeline.flatMap(r => r.effectiveDate ? [r.effectiveDate] : [])} selected={record?.effectiveDate ?? undefined} onSelect={date => { const r = data.timeline.find(r => r.effectiveDate === date); if (r) { const p = new URLSearchParams(params); p.set('selectedRecordId', r.recordId); p.delete('saved'); setParams(p); } }} />}>

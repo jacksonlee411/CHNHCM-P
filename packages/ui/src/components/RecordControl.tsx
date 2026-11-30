@@ -14,14 +14,15 @@ export function RecordControl({ identity, actions, navigation, className = '' }:
   </Box>;
 }
 
-export function RecordPage({ identity, actions, navigation, bodyLabel, ready, notices, children }: RecordControls & {
+export function RecordPage({ identity, actions, navigation, bodyLabel, ready, busy, notices, children }: RecordControls & {
   bodyLabel: string;
   ready?: boolean;
+  busy?: boolean;
   notices?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="standard-page object-page">
+    <div className="standard-page object-page" aria-busy={busy}>
       <RecordControl identity={identity} actions={actions} navigation={navigation} />
       {notices}
       <div className="page-scroll" data-page-scroll data-page-scroll-ready={ready} tabIndex={0} role="region" aria-label={bodyLabel}>

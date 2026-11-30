@@ -382,7 +382,7 @@ export function StaffingEditor({
       >
         {flow.inFlight ? '正在保存…' : deleting ? '确认删除' : '保存'}
       </Button>
-      <Button onClick={action === 'CREATE' ? onClose : () => exit.request(onClose)}>取消</Button>
+      <Button onClick={action === 'CREATE' ? onClose : () => exit.request(onClose)}>{action === 'CREATE' ? '取消' : '取消编辑'}</Button>
     </>
   );
   const dataInputs = (

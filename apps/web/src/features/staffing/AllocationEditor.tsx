@@ -7,7 +7,7 @@ import {
   ObjectDetailSheet,
   ObjectForm,
   ObjectTextField,
-  RecordControl,
+  RecordPage,
   UnsavedChangesDialog,
 } from '@chnhcm/ui';
 import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
@@ -159,101 +159,99 @@ export function AllocationEditor({
       setError(r.error instanceof Error ? r.error.message : '暂时无法确认保存结果');
   };
   return (
-    <Box className="standard-page object-page">
-      <RecordControl
-        identity={view.name}
-        navigation={null}
-        actions={
-          <>
-            <Button variant="contained" disabled={!body || locked} onClick={() => void save()}>
-              保存
-            </Button>
-            <Button disabled={locked} onClick={() => exit.request(close)}>
-              取消
-            </Button>
-          </>
-        }
-      />
-      <Box className="page-scroll" data-page-scroll tabIndex={0}>
-        <ObjectDetailSheet
-          identity={<ObjectDetailIdentity icon={<Business />} title="调整编制" summary={view.name} />}
-        >
-          <ObjectForm>
-            <ObjectDetailSection title="记录信息">
-              <ObjectTextField
-                type="date"
-                label="生效日期"
-                required
-                value={dateInput}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  if (next && e.target.validity.valid && next !== day) {
-                    if (editedAmounts) {
-                      setDateInput(day);
-                      setPendingDay(next);
-                      return;
-                    }
-                    setDay(next);
+    <RecordPage
+      identity={view.name}
+      navigation={null}
+      actions={
+        <>
+          <Button size="small" variant="contained" disabled={!body || locked} onClick={() => void save()}>
+            保存
+          </Button>
+          <Button size="small" disabled={locked} onClick={() => exit.request(close)}>
+            取消编辑
+          </Button>
+        </>
+      }
+      bodyLabel="部门编制调整"
+    >
+      <ObjectDetailSheet
+        identity={<ObjectDetailIdentity icon={<Business />} title="调整编制" summary={view.name} />}
+      >
+        <ObjectForm>
+          <ObjectDetailSection title="记录信息">
+            <ObjectTextField
+              type="date"
+              label="生效日期"
+              required
+              value={dateInput}
+              onChange={(e) => {
+                const next = e.target.value;
+                if (next && e.target.validity.valid && next !== day) {
+                  if (editedAmounts) {
+                    setDateInput(day);
+                    setPendingDay(next);
+                    return;
                   }
-                  setDateInput(next);
-                }}
-                disabled={locked}
-              />
-              <ObjectTextField
-                label="调整原因"
-                required
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                disabled={locked}
-              />
+                  setDay(next);
+                }
+                setDateInput(next);
+              }}
+              disabled={locked}
+            />
+            <ObjectTextField
+              label="调整原因"
+              required
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              disabled={locked}
+            />
+          </ObjectDetailSection>
+          {loadError && <Alert severity="warning">{loadError}</Alert>}
+          {current && (
+            <ObjectDetailSection title="核定编制">
+              {fields.map((f) => (
+                <ObjectTextField
+                  key={f.id}
+                  label={f.label}
+                  type="number"
+                  slotProps={{ htmlInput: { min: 0, step: 1 } }}
+                  helperText={f.withdraw && f.amount != null ? '清空可撤去该项核定' : undefined}
+                  value={values[f.id] ?? String(f.amount ?? '')}
+                  disabled={locked}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setValues((old) => {
+                      const next = { ...old };
+                      if (v === String(f.amount ?? '')) delete next[f.id];
+                      else next[f.id] = v;
+                      return next;
+                    });
+                  }}
+                />
+              ))}
             </ObjectDetailSection>
-            {loadError && <Alert severity="warning">{loadError}</Alert>}
-            {current && (
-              <ObjectDetailSection title="核定编制">
-                {fields.map((f) => (
-                  <ObjectTextField
-                    key={f.id}
-                    label={f.label}
-                    type="number"
-                    slotProps={{ htmlInput: { min: 0, step: 1 } }}
-                    helperText={f.withdraw && f.amount != null ? '清空可撤去该项核定' : undefined}
-                    value={values[f.id] ?? String(f.amount ?? '')}
-                    disabled={locked}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setValues((old) => {
-                        const next = { ...old };
-                        if (v === String(f.amount ?? '')) delete next[f.id];
-                        else next[f.id] = v;
-                        return next;
-                      });
-                    }}
-                  />
-                ))}
-              </ObjectDetailSection>
-            )}
-          </ObjectForm>
-          {error && (
-            <Alert
-              severity="error"
-              action={
-                <Button disabled={locked} onClick={() => setRetry((n) => n + 1)}>
-                  重新查询
-                </Button>
-              }
-            >
-              {error}
-            </Alert>
           )}
-        </ObjectDetailSheet>
-      </Box>
+        </ObjectForm>
+        {error && (
+          <Alert
+            severity="error"
+            action={
+              <Button disabled={locked} onClick={() => setRetry((n) => n + 1)}>
+                重新查询
+              </Button>
+            }
+          >
+            {error}
+          </Alert>
+        )}
+      </ObjectDetailSheet>
       <UnsavedChangesDialog {...exit.dialog} pending={flow.unknown} />
       <UnsavedChangesDialog open={!!pendingDay} onContinue={() => setPendingDay('')} onDiscard={() => {
-        setValues({});
-        setDay(pendingDay);
-        setDateInput(pendingDay);
-        setPendingDay('');
-      }} />
-    </Box>
+      setValues({});
+      setDay(pendingDay);
+      setDateInput(pendingDay);
+      setPendingDay('');
+    }} />
+    </RecordPage>
   );
 }

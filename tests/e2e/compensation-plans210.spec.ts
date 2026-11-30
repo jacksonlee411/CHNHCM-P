@@ -173,7 +173,8 @@ test('210 计划并发重读和丢失响应查回', async ({ page }) => {
   await guard.getByRole('button', { name: '继续编辑' }).click();
   await expect(text(page, '固定金额')).toHaveValue('999');
   await dialog(page).getByRole('button', { name: '取消' }).click();
-  await button(page, '取消').click();
+  await button(page, '取消编辑').click();
+  await expect(button(page, '更多操作')).toBeFocused();
   await expect(page.getByRole('table', { name: '薪酬组成', exact: true })).toContainText('0.00');
   const path = base + '/' + new URL(page.url()).pathname.split('/').at(-1);
   await more(page, '更正记录');

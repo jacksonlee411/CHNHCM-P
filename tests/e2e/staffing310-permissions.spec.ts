@@ -74,7 +74,7 @@ for (const kind of ['job', 'gradeladder'] as const) {
       await expect(page.getByRole('button', { name: '移除第1个职级', exact: true })).toHaveCount(0);
       await expect(page.getByRole('textbox', { name: '名称', exact: true })).toHaveValue('保留仍获权输入');
       await expect(page.getByRole('button', { name: '选择职级', exact: true })).toHaveCount(0);
-      await click308(page, page.getByRole('button', { name: '取消', exact: true })); await click308(page, page.getByRole('button', { name: '放弃修改', exact: true }));
+      await click308(page, page.getByRole('button', { name: '取消编辑', exact: true })); await click308(page, page.getByRole('button', { name: '放弃修改', exact: true }));
       await expect(page.locator('.object-form')).toHaveCount(0);
       await expect(page.locator('.object-detail-sheet')).not.toContainText(grade.name);
       await expect(page.getByText('职级资料受限', { exact: true })).toBeVisible();
@@ -121,7 +121,7 @@ for (const kind of ['job', 'gradeladder'] as const) {
     await expect(page.getByRole('textbox', { name: '名称', exact: true })).toHaveValue('独立输入保留');
     await page.unroute(pattern); await click308(page, page.getByRole('button', { name: '重试', exact: true }));
     await expect(page.locator('.object-form')).toContainText('未来职级 ' + grade.code);
-    await click308(page, page.getByRole('button', { name: '取消', exact: true })); await click308(page, page.getByRole('button', { name: '放弃修改', exact: true }));
+    await click308(page, page.getByRole('button', { name: '取消编辑', exact: true })); await click308(page, page.getByRole('button', { name: '放弃修改', exact: true }));
     expect((await request(page, 'GET', base308[kind] + '/' + sample.id)).body.timeline).toHaveLength(1);
   });
 
@@ -137,7 +137,7 @@ for (const kind of ['job', 'gradeladder'] as const) {
     await page.route(resolvePattern, route => route.fulfill({ status: 202, json: { kind, submissionId: new URL(route.request().url()).pathname.split('/').at(-2), outcome: 'pending' } }));
     await click308(page, page.getByRole('button', { name: '保存', exact: true }));
     await expect(page.getByText('保存结果尚未确认，请使用“查看保存结果”。')).toBeVisible();
-    await click308(page, page.getByRole('button', { name: '取消', exact: true }));
+    await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
     const unknown = page.getByRole('dialog', { name: '保存结果尚未确认', exact: true });
     await expect(unknown).toContainText('离开不会撤销已提交的保存操作');
     await click308(page, unknown.getByRole('button', { name: '离开此页', exact: true }));

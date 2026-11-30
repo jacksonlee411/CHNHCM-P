@@ -52,7 +52,7 @@ test('139 草稿日期取消后回到原结构日', async ({page}) => {
   await structureMenu(page);await queryStructure(page,effectiveDate);await structureDetail(page,sample.child.name);await adjust(page);
   const date=page.getByRole('textbox',{name:/结构日期/});
   await page.getByRole('textbox', {name:/生效日期/}).fill('2027-05-01');
-  await page.getByRole('button', {name:'取消', exact:true}).click();
+  await page.getByRole('button', {name:'取消编辑', exact:true}).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByRole('button', {name:'放弃修改'}).click();
   await expect(date).toHaveValue(effectiveDate);
@@ -61,7 +61,7 @@ test('139 草稿日期取消后回到原结构日', async ({page}) => {
 test('139 办理岗位固定不因换岗丢失草稿', async ({page}) => {
   const {child, parent, sample} = await draftParentChange(page);
   await expect(child).toHaveCount(0);
-  await page.getByRole('button', {name:'取消', exact:true}).click();
+  await page.getByRole('button', {name:'取消编辑', exact:true}).click();
   await page.getByRole('button', {name:'继续编辑'}).click();
   await expect(parent).toHaveValue(new RegExp('^' + sample.second.name));
 });
@@ -208,10 +208,10 @@ test('139 从所属部门找到岗位并返回原行', async ({page})=>{
   await expect(page.locator('#staffing-relations-panel')).toContainText(sample.first.name);
   await adjust(page);
   await page.getByRole('textbox',{name:/生效日期/}).fill('2027-04-');
-  await page.getByRole('button',{name:'取消',exact:true}).click();
+  await page.getByRole('button',{name:'取消编辑',exact:true}).click();
   await page.getByRole('button',{name:'继续编辑'}).click();
   await expect(page.getByRole('textbox',{name:/生效日期/})).toHaveValue('2027-04-');
-  await page.getByRole('button',{name:'取消',exact:true}).click();
+  await page.getByRole('button',{name:'取消编辑',exact:true}).click();
   await page.getByRole('button',{name:'放弃修改'}).click();
   await expect(page.getByRole('textbox',{name:/结构日期/})).toHaveValue(effectiveDate);
   await page.getByRole('link',{name:'返回列表'}).click();
@@ -381,7 +381,7 @@ test('139 改日保留有效输入并要求重新选择已停用上级',async({p
   await date.fill('2027-06-01');
   await expect(page.getByText(/请重新选择上级岗位/)).toBeVisible();await expect(save).toBeDisabled();
   await chooseParent(page,sample.first.name);await expect(save).toBeEnabled();
-  await page.getByRole('button',{name:'取消',exact:true}).click();await page.getByRole('button',{name:'放弃修改'}).click();
+  await page.getByRole('button',{name:'取消编辑',exact:true}).click();await page.getByRole('button',{name:'放弃修改'}).click();
   await expect(page.getByRole('textbox',{name:/结构日期/})).toHaveValue(effectiveDate);
 });
 

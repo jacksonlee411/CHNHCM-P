@@ -11,7 +11,7 @@ import {
   ObjectFormError,
   focusObjectField,
   ObjectTextField,
-  RecordControl,
+  RecordPage,
   UnsavedChangesDialog,
 } from '@chnhcm/ui';
 import { SubmissionFlow } from '../../shared/dated/submission';
@@ -245,129 +245,127 @@ export function QuotaEditor({
   };
   const locked = flow.inFlight || flow.unknown || blocked;
   return (
-    <Box className="standard-page object-page">
-      <RecordControl
-        identity={view.name ?? view.code}
-        navigation={null}
-        actions={
-          <>
-            <Button
-              variant="contained"
-              disabled={!command || locked || suspended || (action === 'delete' && !proposed)}
-              onClick={() => void save()}
-            >
-              {action === 'delete' ? '确认删除' : '保存'}
-            </Button>
-            <Button disabled={locked} onClick={() => exit.request(close)}>
-              取消
-            </Button>
-          </>
+    <RecordPage
+      identity={view.name ?? view.code}
+      navigation={null}
+      actions={
+        <>
+          <Button size="small"
+            variant="contained"
+            disabled={!command || locked || suspended || (action === 'delete' && !proposed)}
+            onClick={() => void save()}
+          >
+            {action === 'delete' ? '确认删除' : '保存'}
+          </Button>
+          <Button size="small" disabled={locked} onClick={() => exit.request(close)}>
+            取消编辑
+          </Button>
+        </>
+      }
+      bodyLabel="编制维护"
+    >
+      <ObjectDetailSheet
+        identity={
+          <ObjectDetailIdentity
+            icon={<WorkOutline />}
+            title={view.targetKind === 'department' && (action === 'correct' || action === 'redate' || action === 'delete')
+              ? departmentRecordLabels[action] : labels[action]}
+            summary={view.name ?? view.code}
+          />
         }
-      />
-      <Box className="page-scroll" data-page-scroll tabIndex={0}>
-        <ObjectDetailSheet
-          identity={
-            <ObjectDetailIdentity
-              icon={<WorkOutline />}
-              title={view.targetKind === 'department' && (action === 'correct' || action === 'redate' || action === 'delete')
-                ? departmentRecordLabels[action] : labels[action]}
-              summary={view.name ?? view.code}
-            />
-          }
-        >
-          <ObjectForm>
-            <Box className="object-detail-columns">
-              <ObjectDetailSection title="基本资料">
-                <ObjectDetailField label={view.targetKind === 'department' ? '部门' : '岗位'}>
-                  {view.name ?? view.code}
-                </ObjectDetailField>
-                {editableAmount ? (
-                  <ObjectTextField
-                    id="quota-quota"
-                    label={amountLabel}
-                    required
-                    value={amount}
-                    type="number"
-                    error={field === 'quota' || (!!amount && amountInvalid)}
-                    helperText={amountInvalid ? '请输入非负整数' : undefined}
-                    disabled={locked}
-                    onChange={(e) => {
-                      setSuspended(false);
-                      setAmount(e.target.value);
-                    }}
-                    slotProps={{ htmlInput: { min: 0, step: 1 } }}
-                  />
-                ) : (
-                  <ObjectDetailField label={amountLabel}>{quotaLabel(record, target)}</ObjectDetailField>
-                )}
-              </ObjectDetailSection>
-              <ObjectDetailSection title="记录信息">
-                {['create', 'adjust', 'redate', 'withdraw'].includes(action) ? (
-                  <ObjectTextField
-                    id="quota-effectiveDate"
-                    label="生效日期"
-                    required
-                    type="date"
-                    value={day}
-                    error={field === 'effectiveDate'}
-                    disabled={locked}
-                    onChange={(e) => {
-                      setSuspended(false);
-                      setDay(e.target.value);
-                    }}
-                  />
-                ) : (
-                  record.effectiveDate && (
-                    <ObjectDetailField label="生效日期">{record.effectiveDate}</ObjectDetailField>
-                  )
-                )}
-                {editableReason ? (
-                  <ObjectTextField
-                    id="quota-reason"
-                    label="调整原因"
-                    required
-                    value={reason}
-                    error={field === 'reason' || (!!initialReason && reasonInvalid)}
-                    helperText={reasonInvalid ? '请填写调整原因' : undefined}
-                    disabled={locked}
-                    onChange={(e) => {
-                      setSuspended(false);
-                      setReason(e.target.value);
-                    }}
-                  />
-                ) : (
-                  record.reason && <ObjectDetailField label="调整原因">{record.reason}</ObjectDetailField>
-                )}
-                {proposed?.effectiveDate && (
-                  <ObjectDetailField label="适用期间">{period(proposed)}</ObjectDetailField>
-                )}
-              </ObjectDetailSection>
-            </Box>
-          </ObjectForm>
-          {error && (
-            <ObjectFormError
-              id="quota-error"
-              message={error}
-              issues={field ? [{ id: 'quota-' + field, message: error }] : []}
-            >
-              {suspended && (
-                <Button disabled={locked} onClick={() => setSuspended(false)}>
-                  按当前权限预览
-                </Button>
+      >
+        <ObjectForm>
+          <Box className="object-detail-columns">
+            <ObjectDetailSection title="基本资料">
+              <ObjectDetailField label={view.targetKind === 'department' ? '部门' : '岗位'}>
+                {view.name ?? view.code}
+              </ObjectDetailField>
+              {editableAmount ? (
+                <ObjectTextField
+                  id="quota-quota"
+                  label={amountLabel}
+                  required
+                  value={amount}
+                  type="number"
+                  error={field === 'quota' || (!!amount && amountInvalid)}
+                  helperText={amountInvalid ? '请输入非负整数' : undefined}
+                  disabled={locked}
+                  onChange={(e) => {
+                    setSuspended(false);
+                    setAmount(e.target.value);
+                  }}
+                  slotProps={{ htmlInput: { min: 0, step: 1 } }}
+                />
+              ) : (
+                <ObjectDetailField label={amountLabel}>{quotaLabel(record, target)}</ObjectDetailField>
               )}
-              {canReload && (
-                <Button disabled={locked} onClick={() => refresh(false)}>
-                  重读当前记录
-                </Button>
+            </ObjectDetailSection>
+            <ObjectDetailSection title="记录信息">
+              {['create', 'adjust', 'redate', 'withdraw'].includes(action) ? (
+                <ObjectTextField
+                  id="quota-effectiveDate"
+                  label="生效日期"
+                  required
+                  type="date"
+                  value={day}
+                  error={field === 'effectiveDate'}
+                  disabled={locked}
+                  onChange={(e) => {
+                    setSuspended(false);
+                    setDay(e.target.value);
+                  }}
+                />
+              ) : (
+                record.effectiveDate && (
+                  <ObjectDetailField label="生效日期">{record.effectiveDate}</ObjectDetailField>
+                )
               )}
-            </ObjectFormError>
-          )}
-          {action === 'delete' && proposed && (
-            <ObjectDetailField label={'删除后' + amountLabel}>{quotaLabel(proposed, target)}</ObjectDetailField>
-          )}
-        </ObjectDetailSheet>
-      </Box>
+              {editableReason ? (
+                <ObjectTextField
+                  id="quota-reason"
+                  label="调整原因"
+                  required
+                  value={reason}
+                  error={field === 'reason' || (!!initialReason && reasonInvalid)}
+                  helperText={reasonInvalid ? '请填写调整原因' : undefined}
+                  disabled={locked}
+                  onChange={(e) => {
+                    setSuspended(false);
+                    setReason(e.target.value);
+                  }}
+                />
+              ) : (
+                record.reason && <ObjectDetailField label="调整原因">{record.reason}</ObjectDetailField>
+              )}
+              {proposed?.effectiveDate && (
+                <ObjectDetailField label="适用期间">{period(proposed)}</ObjectDetailField>
+              )}
+            </ObjectDetailSection>
+          </Box>
+        </ObjectForm>
+        {error && (
+          <ObjectFormError
+            id="quota-error"
+            message={error}
+            issues={field ? [{ id: 'quota-' + field, message: error }] : []}
+          >
+            {suspended && (
+              <Button disabled={locked} onClick={() => setSuspended(false)}>
+                按当前权限预览
+              </Button>
+            )}
+            {canReload && (
+              <Button disabled={locked} onClick={() => refresh(false)}>
+                重读当前记录
+              </Button>
+            )}
+          </ObjectFormError>
+        )}
+        {action === 'delete' && proposed && (
+          <ObjectDetailField label={'删除后' + amountLabel}>{quotaLabel(proposed, target)}</ObjectDetailField>
+        )}
+      </ObjectDetailSheet>
       <UnsavedChangesDialog {...exit.dialog} pending={flow.unknown} />
-    </Box>
+    </RecordPage>
   );
 }
