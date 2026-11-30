@@ -142,6 +142,7 @@ export async function openPay(page: Page, sample: { name: string; assignment: st
 
 export async function selectPayDate(page: Page, day: string) {
   const rail = page.getByRole('navigation', { name: '生效日期' });
+  await expect(rail).toBeVisible();
   const button = rail.locator('[data-day="' + day + '"]');
   if (await rail.locator('[data-date-menu="all"]').isVisible()) {
     await rail.locator('[data-date-menu="all"]').click();
