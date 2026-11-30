@@ -6,3 +6,4 @@
 {"number":"00066","branch":"wt-dev-a","name":"access_operation_audit","purpose":"CHNHCM-128 BU 导出最小摘要及主动退出的会话关联","depends_on":["00064"],"status":"reserved","main":"e0814f764c75358245bab00b79f464b90394a8b0"}
 {"number":"00067","branch":"wt-dev-c","name":"assignment_pay_history_comparison","purpose":"CHNHCM-219 核定当次工资比较修订及操作者快照","depends_on":["00066"],"status":"reserved","main":"35fc1ef59b1a07bc08fa5e9d07c272a8db6b5c43"}
 {"number":"00068","branch":"wt-dev-c","name":"personnel_history_query","purpose":"CHNHCM-219 人员统一日志跨服务实例的会话分页上界","depends_on":["00067"],"status":"reserved","main":"0f4a546c4ef5d609187cf201536bd673eaca2029"}
+{"number":"00069","branch":"wt-dev-a","name":"directed_query_grants","purpose":"CHNHCM-030 指定任期查询授权、存量权限与逐份撤销","depends_on":["00066"],"status":"reserved","main":"baecd9af23e5010971333a69b27e70882a80cea6"}
