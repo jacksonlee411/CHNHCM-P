@@ -7587,6 +7587,19 @@
           "verified": true,
           "complete_asset_verified": false,
           "evidence": "docs/verification/217-assignment-pay-implementation.md"
+        },
+        {
+          "document": "CHNHCM-218",
+          "scope": "任职工资页签在统一生效日期选择个人决定，在正文展示制度期间，来源及核定原件返回原位置。",
+          "target_files": [
+            "apps/web/src/features/compensation/BasePayPanel.tsx",
+            "packages/ui/src/components/EffectiveDates.tsx",
+            "tests/e2e/compensation214.spec.ts"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
         }
       ],
       "planned_adoptions": [

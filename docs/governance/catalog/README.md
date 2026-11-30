@@ -17,7 +17,6 @@
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
-| [218 任职工资核定生效日期与适用制度分段实施计划](../../plans/218-assignment-pay-policy-periods.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
@@ -81,6 +80,7 @@
 | [210 薪酬体系配置实施路线图](../../archive/plans/210-compensation-configuration-roadmap.md) | active | completed | 物理归档 |
 | [214 员工首次定薪与按日调薪实施计划](../../archive/plans/214-assignment-base-pay-rollout.md) | active | completed | 物理归档 |
 | [217 员工基本年薪核定实施计划](../../archive/plans/217-assignment-pay-next-stage.md) | active | completed | 物理归档 |
+| [218 任职工资核定生效日期与适用制度分段实施计划](../../archive/plans/218-assignment-pay-policy-periods.md) | active | completed | 物理归档 |
 | [300 部门列表左侧部门树实施计划](../../archive/plans/300-department-tree-implementation.md) | active | completed | 物理归档 |
 | [301 用户提示与异常恢复整改方案](../../archive/plans/301-user-feedback-and-recovery.md) | superseded | completed | 物理归档 |
 | [302 详情对象导航位置与响应整改](../../archive/plans/302-detail-navigation.md) | active | completed | 物理归档 |
@@ -126,7 +126,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（87）](#evidence-acceptance) · [问题复验（63）](#evidence-retest) · [方案评审（110）](#evidence-review) · [实施评审与问题排查（5）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（88）](#evidence-acceptance) · [问题复验（63）](#evidence-retest) · [方案评审（110）](#evidence-review) · [实施评审与问题排查（5）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -134,6 +134,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 218、215、216、121、123 | [CHNHCM-218 任职工资生效日期与制度分段验收](../../verification/218-assignment-pay-policy-periods.md) | 2026-11-30 定稿 | 核定轴和制度分段通过开发验收，4380 保留原账本并完成双角色复查。 | 本仓报告 |
 | 217、215、216 | [CHNHCM-217 员工基本年薪核定实施与验证](../../verification/217-assignment-pay-implementation.md) | 2026-11-29 定稿 | 五项评审意见已复验。年薪、月薪、旧页升级、数据库并发及 4380 保留样本通过开发验收。 | 本仓报告 |
 | 317、316、505 | [CHNHCM-317 个人资料地址类型验证](../../verification/317-person-address-types.md) | 2026-11-28 定稿 | 个人资料地址类型维护、员工选用和历史回显通过。20 并发下整页保留及改选的 P95 分别为 1241.89 和 995.46 毫秒，均在临时 1500 毫秒内。 [后续记录](../../verification/317-main-address-types.md) | 本仓报告 |
 | 317、316、505 | [CHNHCM-317 地址类型单个启用区间实施与验证](../../verification/317-address-type-periods.md) | 2026-11-28 定稿 | 按日启停、误停更正、旧回执和原住址通过。整合薪酬主线后六种实库路径通过，45317 八组原事实相同。20 会话四条链路 P95 最高 1009.80 ms。 | 本仓报告 |

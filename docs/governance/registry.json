@@ -1931,14 +1931,14 @@
         "M02",
         "X03"
       ],
-      "scope": "规定 BU 与部门按日维护的分层验收条件，包括 R4 后端、R5 正常菜单和 R6 容量，以及其他对象适用的接入映射。第 11 节 R6-08 的逐次判权存档要求按 CHNHCM-128 第 5 节替代。验收覆盖当前范围和字段判权、撤权保护、原结果恢复及操作者身份快照。",
+      "scope": "规定 BU 与部门按日维护的分层验收条件，包括 R4 后端、R5 正常菜单和 R6 容量，以及其他对象适用的接入映射。第 11 节 R6-08 的逐次判权存档要求按 CHNHCM-128 第 5 节替代。验收覆盖当前范围和字段判权、撤权保护、原结果恢复及操作者身份快照。 员工工资详情按个人核定和所引制度的期间分段。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-26",
+        "date": "2026-11-30",
         "reviewer": "Codex 主代理（本批修订与复核）",
-        "scope": "BU/部门 17 项有效条件及逐项接入映射。",
+        "scope": "复核本次增加的员工工资日期轴和沿用部门路径的适用映射。",
         "result": "accepted",
-        "evidence": "docs/verification/511-project-standards-implementation.md"
+        "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
       },
       "execution_status": null,
       "superseded_by": [
@@ -2002,14 +2002,14 @@
         "M02",
         "X03"
       ],
-      "scope": "普通BU及规划部门维护取消通用查看日期；今日列表、未来首条可见、记录定位、跨日选择及专项按日查询边界。",
+      "scope": "普通BU及规划部门维护取消通用查看日期；今日列表、未来首条可见、记录定位、跨日选择及专项按日查询边界。 员工工资详情按个人核定和所引制度的期间分段。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-04",
+        "date": "2026-11-30",
         "reviewer": "Codex主代理依用户采纳原则复核，非独立评审或人工签收",
-        "scope": "123取消通用查看日期及未来首条/默认记录/跨日选择/部门分段路径合同；产品结果另记。",
+        "scope": "复核本次增加的员工工资日期轴和沿用部门路径的适用映射。",
         "result": "accepted",
-        "evidence": "docs/verification/123-current-maintenance.md"
+        "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3040,14 +3040,14 @@
       "status": "active",
       "type": "business_spec",
       "modules": ["M09", "M04", "M03", "M02", "X02", "X03"],
-      "scope": "按实际任期办理人民币月薪带和职级年定额，明确个人约定、单位、追溯更正、撤去恢复、当日制度及原件。",
+      "scope": "按实际任期办理月薪与年薪，按个人核定生效日查看期间内各版适用制度，分开维护个人决定、核定时依据和回执。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
+        "date": "2026-11-30",
         "reviewer": "Codex 按用户委托实施后复审",
-        "scope": "按实际任期办理人民币月薪带和职级年定额，明确个人约定、单位、追溯更正、撤去恢复、当日制度及原件。",
+        "scope": "按实际任期办理月薪与年薪，按个人核定生效日查看期间内各版适用制度，分开维护个人决定、核定时依据和回执。",
         "result": "accepted",
-        "evidence": "docs/verification/217-assignment-pay-implementation.md"
+        "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3064,14 +3064,14 @@
       "status": "active",
       "type": "technical_design",
       "modules": ["M09", "M04", "M03", "M02", "X02", "X03"],
-      "scope": "覆盖两种口径的按日候选、原采用及权限、并发核定与回执、格式升级和原号恢复。",
+      "scope": "规定有效工资轴、核定与任期交集、按可见来源边界分段、准确采用、字段权限、写入并发和原号恢复。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
+        "date": "2026-11-30",
         "reviewer": "Codex 按用户委托实施后复审",
-        "scope": "覆盖两种口径的按日候选、原采用及权限、并发核定与回执、格式升级和原号恢复。",
+        "scope": "规定有效工资轴、核定与任期交集、按可见来源边界分段、准确采用、字段权限、写入并发和原号恢复。",
         "result": "accepted",
-        "evidence": "docs/verification/217-assignment-pay-implementation.md"
+        "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3112,26 +3112,33 @@
     {
       "id": "CHNHCM-218",
       "title": "任职工资核定生效日期与适用制度分段实施计划",
-      "path": "docs/plans/218-assignment-pay-policy-periods.md",
+      "path": "docs/archive/plans/218-assignment-pay-policy-periods.md",
       "owner_branch": "wt-dev-c",
       "owner_role": "薪酬、任职和员工详情维护者",
       "owner": null,
       "status": "active",
       "type": "plan",
-      "modules": ["M09", "M04"],
+      "modules": ["M09", "M04", "M02"],
       "scope": "按个人核定选择日期，在同一详情列出实际任期与核定期间内的适用制度，保护原件与授权。",
       "format": "numbered",
       "review": {
         "date": "2026-11-30",
         "reviewer": "Codex 按用户指定的部门路径做法复核",
-        "scope": "源域登记、个人轴、期间边界、字段权限和 4380 验收出口。",
+        "scope": "对照 215、216 核验月薪、年薪、来源、历史、权限、统一生效日期和固定环境。",
         "result": "accepted",
-        "evidence": "docs/plans/218-assignment-pay-policy-periods.md"
+        "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-11-30",
+        "reason": "标准修订、期间投影、页面整改及 4380 历史和原号核对完成。"
+      },
+      "archive": {
+        "date": "2026-11-30",
+        "previous_path": "docs/plans/218-assignment-pay-policy-periods.md",
+        "reason": "215 和 216 承接长期合同，218 验收记录承接实库、浏览器和固定环境证据。"
+      }
     },
     {
       "id": "CHNHCM-300",
@@ -4313,6 +4320,47 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/218-assignment-pay-policy-periods.md",
+        "related_documents": [
+          "CHNHCM-218",
+          "CHNHCM-215",
+          "CHNHCM-216",
+          "CHNHCM-121",
+          "CHNHCM-123"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "f4f1408be7012fb9204b41cf25d86fab50b8810c",
+        "working_tree": "dirty",
+        "change_description": "产品提交固定后补记本次验证、环境交接及计划归档。",
+        "environment": "Go、隔离 PostgreSQL、真实 HTTP、生产构建 Chromium，固定 default profile 的 4380 合成档案。",
+        "scope": "个人核定生效日期、制度分段、同日变化、插撤、原件、权限及来源返回。",
+        "purpose": "acceptance",
+        "conclusion": "核定轴和制度分段通过开发验收，4380 保留原账本并完成双角色复查。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "隔离实库/API 核对月薪、年薪、制度变更、个人处置和获权范围。",
+            "result": "passed",
+            "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
+          },
+          {
+            "check": "生产构建实测桌面、原生 200%、办理取消、来源和原件返回。",
+            "result": "passed",
+            "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
+          },
+          {
+            "check": "4380 更新前后按原号查回，比较九张业务表摘要并从人员菜单复查。",
+            "result": "passed",
+            "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
+          }
+        ],
+        "limitations": [
+          "开发验收覆盖受影响业务，客户签收与正式发布另行记录。"
+        ]
+      },
       {
         "path": "docs/verification/217-assignment-pay-implementation.md",
         "related_documents": ["CHNHCM-217", "CHNHCM-215", "CHNHCM-216"],
