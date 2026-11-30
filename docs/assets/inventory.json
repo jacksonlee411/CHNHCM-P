@@ -7600,6 +7600,20 @@
           "verified": true,
           "complete_asset_verified": false,
           "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
+        },
+        {
+          "document": "CHNHCM-219",
+          "scope": "共用详情日志对照三类原件，工资日期仅维护所选决定；还原日志筛选与原链接焦点。",
+          "target_files": [
+            "apps/web/src/features/personnel/ChangeLog.tsx",
+            "apps/web/src/features/compensation/BasePayPanel.tsx",
+            "tests/e2e/compensation214.spec.ts",
+            "tests/e2e/compensation217.spec.ts"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/219-personnel-change-log-implementation.md"
         }
       ],
       "planned_adoptions": [

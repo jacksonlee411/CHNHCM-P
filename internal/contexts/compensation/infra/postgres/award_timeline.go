@@ -57,9 +57,6 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 			return e
 		}
 		out.Actions = awardActions(rights, len(nodes), !term.Cancelled)
-		if out.Items, e = s.awardLog(ctx, u, id, rights); e != nil {
-			return e
-		}
 		var chosen *node
 		for i := range nodes {
 			n := &nodes[i]

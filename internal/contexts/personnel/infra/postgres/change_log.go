@@ -241,7 +241,7 @@ func (a logAccess) differences(before, after logImage, reveal bool) []p.Differen
 
 // A page retains only the requested groups, or the last legal page when a filter
 // or grant change shrinks the result. Sensitive values are never cached.
-func (r *request) changePage(id string, q p.ChangeQuery, exact bool) (p.ChangePage, error) {
+func (r *request) changePage(id string, q p.ChangeQuery, exact, all bool) (p.ChangePage, error) {
 	out := p.ChangePage{Items: []p.ChangeGroup{}}
 	a, err := r.logAccess(id)
 	if err != nil {
@@ -264,7 +264,9 @@ func (r *request) changePage(id string, q p.ChangeQuery, exact bool) (p.ChangePa
 			return
 		}
 		current := out.Total/size + 1
-		if current <= page {
+		if all {
+			out.Items = append(out.Items, group)
+		} else if current <= page {
 			if current != out.Page {
 				out.Items = out.Items[:0]
 				out.Page = current
@@ -301,14 +303,27 @@ func (r *request) changePage(id string, q p.ChangeQuery, exact bool) (p.ChangePa
 	return out, nil
 }
 func (s *Store) Changes(ctx context.Context, c f.Credentials, id string, q p.ChangeQuery) (p.ChangePage, error) {
-	return run(ctx, s, c, func(r *request) (p.ChangePage, error) { return r.changePage(id, q, false) })
+	return run(ctx, s, c, func(r *request) (p.ChangePage, error) { return r.changePage(id, q, false, false) })
 }
 func (s *Store) Differences(ctx context.Context, c f.Credentials, id, version string) ([]p.Difference, error) {
 	return run(ctx, s, c, func(r *request) ([]p.Difference, error) {
-		page, err := r.changePage(id, p.ChangeQuery{Through: version}, true)
+		page, err := r.changePage(id, p.ChangeQuery{Through: version}, true, false)
 		if err != nil {
 			return nil, err
 		}
 		return page.Items[0].Diffs, nil
+	})
+}
+
+func (s *Store) ChangeAccess(ctx context.Context, c f.Credentials, id string) (bool, bool, error) {
+	flags, err := run(ctx, s, c, func(r *request) ([2]bool, error) {
+		ok, e := r.readable(id)
+		return [2]bool{ok, ok && r.allowed("history.read", id, "name", "number")}, e
+	})
+	return flags[0], flags[1], err
+}
+func (s *Store) HistoryChanges(ctx context.Context, c f.Credentials, id, through string) (p.ChangePage, error) {
+	return run(ctx, s, c, func(r *request) (p.ChangePage, error) {
+		return r.changePage(id, p.ChangeQuery{Through: through}, false, true)
 	})
 }

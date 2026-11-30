@@ -180,7 +180,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
       <RecordControl
         identity={
           <>
-            <RecordBackButton component={Link} to={back} label={fromPay ? '返回员工薪酬' : undefined} />
+            <RecordBackButton component={Link} to={back} state={fromPay && location.state?.logVisit ? {logVisit:location.state.logVisit} : undefined} label={fromPay ? '返回员工薪酬' : undefined} />
             {visibleCode && <Typography>{visibleCode}</Typography>}
             {canEdit && !editing && (
               <IconButton

@@ -70,8 +70,16 @@ func TestPersonnelLogPaginationAndFilters(t *testing.T) {
 		}
 	}
 
+	unified := hr.call("POST", path+"/changes", logBody{"mode": "unified"}, "", 200)
+	if unified["total"] != 22.0 || unified["throughSourceVersion"] != nil || unified["items"].([]any)[0].(logBody)["id"] != versions[21] {
+		t.Fatal(unified)
+	}
 	// A subsequent writer commits before the reader asks for page two.
 	appendEdit()
+	unifiedSecond := hr.call("POST", path+"/changes", logBody{"mode": "unified", "snapshotRef": unified["snapshotRef"], "page": 2}, "", 200)
+	if unifiedSecond["total"] != 22.0 || len(unifiedSecond["items"].([]any)) != 2 || unifiedSecond["items"].([]any)[1].(logBody)["id"] != versions[0] {
+		t.Fatal(unifiedSecond)
+	}
 	second := readPersonnelLog(t, hr, path, logBody{"throughSourceVersion": first.ThroughSourceVersion, "page": 2})
 	if second.Total != 22 || second.Page != 2 || len(second.Items) != 2 || second.Items[0].SourceVersion != versions[1] || second.Items[1].SourceVersion != versions[0] || second.Items[1].PreviousSourceVersion != "" {
 		t.Fatal("intervening write displaced an operation on the pinned second page")

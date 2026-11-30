@@ -13,7 +13,9 @@
 
 ## 当前交付与规格
 
-薪酬专员从人员名录的所选任职办理基本月薪和职级基本年薪，按核定生效日期查看个人工资、期间内各版制度、核定时依据及原回执。4380 已保留可复查的主岗月薪、兼岗年薪和按日调薪样本。[业务与页面](specs/m09/215-assignment-base-pay.md) · [月薪验收](verification/214-assignment-base-pay-implementation.md) · [年薪验收与固定环境](verification/217-assignment-pay-implementation.md) · [工资期间实施方案](archive/plans/218-assignment-pay-policy-periods.md) · [218 验收与样本](verification/218-assignment-pay-policy-periods.md) · [217 归档计划](archive/plans/217-assignment-pay-next-stage.md)
+人员详情 219 的四项实施评审问题已整改并复验。职务更正和撤去显示当次前后值，持有原件阅读权的人员可打开准确修订，同部门换职务可按字段查回。固定 4380 已复核操作者与来源的组合筛选、薪酬日期轴、所选核定和「生效期间」，保留原库供用户验收。[整改复验](verification/219-personnel-change-log-implementation-retest.md) · [原实施评审](verification/219-personnel-change-log-implementation-review.md) · [字段复验](verification/219-pay-effective-period-label.md) · [原实施验收](verification/219-personnel-change-log-implementation.md) · [归档方案](archive/plans/219-personnel-change-log-and-pay-decisions.md)
+
+薪酬专员从人员名录的所选任职办理基本月薪和职级基本年薪，按核定生效日期查看个人工资、期间内各版制度、核定时依据及原回执。4380 已保留可复查的主岗月薪、兼岗年薪和按日调薪样本。[业务与页面](specs/m09/215-assignment-base-pay.md) · [月薪验收](verification/214-assignment-base-pay-implementation.md) · [年薪验收与固定环境](verification/217-assignment-pay-implementation.md) · [核定生效日期与制度分段方案](archive/plans/218-assignment-pay-policy-periods.md) · [218 验收与样本](verification/218-assignment-pay-policy-periods.md) · [217 归档计划](archive/plans/217-assignment-pay-next-stage.md)
 
 按[在办计划](governance/catalog/README.md#catalog-in-progress)查询交付，按[模块规格](specs/README.md)查业务边界与验收条件。设计决策、采用范围及替代关系见[编号登记](governance/registry.json)。跨域开发从[模块化单体与领域边界](architecture/004-repository-layout.md)、[上下文登记](architecture/contexts.json)及[目标架构](architecture/target/README.md)进入。
 

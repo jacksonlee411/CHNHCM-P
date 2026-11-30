@@ -183,23 +183,18 @@ func TestCompensationAnnualBasePayThroughHTTP(t *testing.T) {
 	pre["amount"] = "12000"
 	save(pre)
 	mistKey, mist := save(draft("ADJUST", "2026-12-15", annual))
-	find := func() planBody {
-		for _, raw := range timeline(mist["awardId"])["items"].([]any) {
-			v := raw.(planBody)
-			if v["revision"] == mist["revision"] {
-				return v["restoration"].(planBody)
-			}
-		}
-		t.Fatal("未找到撤去预览")
-		return nil
-	}
-	restore := find()
+	prepared := b.call("GET", path+"/context?businessAt=2026-12-15&selectedAwardId="+mist["awardId"].(string)+"&expectedRevision="+mist["revision"].(string), nil, "", 200)
+	restore := prepared["target"].(planBody)["restoration"].(planBody)
 	checkAmount(restore, "12000.00", "MONTH")
 	if restore["nextEffectiveDate"] != january {
 		t.Fatal(restore)
 	}
 	checkAmount(atDecisionDay("2026-12-15")["current"].(planBody), "186000.00", "YEAR")
-	save(planBody{"action": "WITHDRAW", "effectiveDate": "2026-12-15", "expectedVersion": ctx("2026-12-15", annual)["version"], "awardId": mist["awardId"], "expectedRevision": mist["revision"], "note": "撤去误建"})
+	mixedReceipt, _ := save(planBody{"action": "WITHDRAW", "effectiveDate": "2026-12-15", "expectedVersion": ctx("2026-12-15", annual)["version"], "awardId": mist["awardId"], "expectedRevision": mist["revision"], "note": "撤去误建"})
+	comparison := receipt(mixedReceipt)["comparison"].(planBody)
+	if comparison["before"] != "186,000.00 元/年" || comparison["after"] != "12,000.00 元/月" {
+		t.Fatal(comparison)
+	}
 	checkAmount(atDecisionDay("2026-12-31")["current"].(planBody), "12000.00", "MONTH")
 	checkAmount(atDecisionDay(january)["current"].(planBody), "13200.00", "MONTH")
 	checkAmount(receipt(mistKey), "186000.00", "YEAR")

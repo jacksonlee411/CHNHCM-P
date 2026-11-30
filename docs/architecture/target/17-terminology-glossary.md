@@ -560,7 +560,7 @@
 | 术语 | 中文名称 | 定义 |
 | --- | --- | --- |
 | <a id="term-x01-identity"></a>Identity<br>别名／原称：稳定身份 | 稳定对象标识 | 在业务对象生命周期及修订中保持不变的标识，区别于名称、业务编号和版本号。 |
-| <a id="term-x01-effectiverange"></a>EffectiveRange<br>别名／原称：EffectiveRange Types | 有效期间 | 业务事实生效的日期区间，本设计使用前闭后开区间并明确粒度及时区。 |
+| <a id="term-x01-effectiverange"></a>EffectiveRange<br>别名／原称：EffectiveRange Types、有效期间 | 生效期间 | 业务事实生效的日期区间，本设计使用前闭后开区间并明确粒度及时区。 |
 | <a id="term-x01-dated-slice"></a>Dated Slice | 有效期切片 | 稳定对象在一段业务有效期间内的状态记录，与系统记录时间及修订次数分开。<br>来源说明：M02 BU 维护中的“生效记录”是场景用语，可包含未来记录，并非只指已经生效的记录。查看日期早于 BU 首条时，统一显示“未生效”，原“待生效”只作历史对照；它是按查看日期得到的读取结果，不是新增的持久状态或审批状态。 依据：[chnhcm-m02-terms-011](#source-chnhcm-m02-terms-011)、[chnhcm-m02-dated-maintenance-117](#source-chnhcm-m02-dated-maintenance-117)。 |
 | <a id="term-x01-effective-date-query"></a>Effective Date Query | 按生效日期查询 | 根据指定业务日期读取当时有效事实的查询方式，不等同于查询当时系统已经知道的信息。 |
 | <a id="term-x01-update"></a>Update | 有效期更新 | 通过新的生效日期段记录业务变化，保留旧期间的事实。 |

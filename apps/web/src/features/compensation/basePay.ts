@@ -8,6 +8,7 @@ export type Basis = Models['PayBasis'];
 export type Command = Models['ConfirmAward'];
 export type AwardResult = Models['AwardResolution'];
 export type SavedAward = Models['AwardReceipt'];
+const writeFormat = { 'X-Base-Pay-Format': '4' } as const;
 const formatHeader = { 'X-Base-Pay-Format': '2' } as const;
 type Measure = Pick<Award, 'currency' | 'frequency' | 'unit'>;
 function measured(value: Partial<Measure>) {
@@ -30,8 +31,7 @@ function validAward(award: Award) {
 }
 function validDetail(detail: Models['PayDetail']) {
   return (
-    Array.isArray(detail.items) &&
-    detail.items.every(validAward) &&
+    (!detail.target || validAward(detail.target)) &&
     Array.isArray(detail.candidates) &&
     detail.candidates.every(measured) &&
     (!detail.current || validAward(detail.current)) &&
@@ -42,7 +42,6 @@ function validDetail(detail: Models['PayDetail']) {
 function validTimeline(v: Models['PayTimeline']) {
   return (
     Array.isArray(v.dates) &&
-    Array.isArray(v.items) && v.items.every(validAward) &&
     (!v.current || Boolean(v.from && validAward(v.current))) &&
     Array.isArray(v.policyPeriods) && v.policyPeriods.every((part) => !part.basis || measured(part.basis))
   );
@@ -80,30 +79,32 @@ export const payAccess = (assignmentId: string, businessAt?: string) =>
 export const payDetail = (assignmentId: string, selectedAwardId?: string) =>
   api
     .GET(base, {
-      params: { header: { 'X-Base-Pay-Format': '3' }, path: { assignmentId }, query: { selectedAwardId } },
+      params: { header: writeFormat, path: { assignmentId }, query: { selectedAwardId } },
     })
-    .then((result) => unwrapPay(result, validTimeline, '3'));
+    .then((result) => unwrapPay(result, validTimeline, '4'));
 export const payContext = (
   assignmentId: string,
   businessAt: string,
   candidatePage: number,
   planId?: string,
   compare?: boolean,
+  target?: Award,
 ) =>
   api
     .GET('/api/v1/compensation/assignments/{assignmentId}/base-pay/context', {
       params: {
-        header: formatHeader,
+        header: writeFormat,
         path: { assignmentId },
         query: {
           businessAt,
+          selectedAwardId: target?.awardId, expectedRevision: target?.revision,
           candidatePage: candidatePage === 1 ? undefined : candidatePage,
           planId,
           comparisonMonths: compare ? 12 : undefined,
         },
       },
     })
-    .then((result) => unwrapPay(result, validDetail));
+    .then((result) => unwrapPay(result, validDetail, '4'));
 export const awardOriginal = (awardId: string, revision: string) =>
   api
     .GET('/api/v1/compensation/awards/{awardId}/revisions/{revision}', {
@@ -156,7 +157,7 @@ export function submitAward(
       params: {
         path: { assignmentId },
         header: {
-          ...formatHeader,
+          ...writeFormat,
           'X-CSRF-Token': session.csrf,
           'Idempotency-Key': key,
           'X-Award-Confirmation': confirmation,
@@ -164,7 +165,7 @@ export function submitAward(
       },
       body,
     })
-    .then((result) => unwrapPay(result, validReceipt))
+    .then((result) => unwrapPay(result, validReceipt, '4'))
     .then(accepted);
 }
 export function payReturn(path: string) {

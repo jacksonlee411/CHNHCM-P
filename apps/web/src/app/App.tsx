@@ -15,6 +15,7 @@ import { HirePage } from "../features/hire/HirePage";
 import { AddressTypes } from '../features/personnel/AddressTypes';
 import { PersonList } from '../features/personnel/List';
 import { PersonDetail } from "../features/personnel/Detail";
+import { JobLogOriginalRoute } from '../features/personnel/JobLogOriginalRoute';
 import { PersonRecovery } from "../features/personnel/Submission";
 import * as person from "../features/personnel/api";
 import { StaffingList } from '../features/staffing/List';
@@ -284,11 +285,11 @@ export function App() {
             <Route path={registerPath+'/:actionId'} element={<RegisterActionPage key={location.pathname} session={session}/>}/>
             <Route path={registerPath+'/:actionId/cancel'} element={<RegisterActionPage key={location.pathname} session={session} cancel/>}/>
             <Route path={person.path+"/:id/assignments/:assignment/additional"} element={<SecondaryAssignmentPage key={location.pathname} session={session}/>}/>
-            <Route path={person.path+"/:id/assignments/:assignment"} element={<AssignmentPage session={session}/>}/>
+            <Route path={person.path+"/:id/assignments/:assignment"} element={<JobLogOriginalRoute session={session}><AssignmentPage session={session}/></JobLogOriginalRoute>}/>
             <Route path={person.path} element={<PersonList session={session} />}/>
             <Route path={person.path+"/new"} element={<PersonDetail session={session} creating />}/>
             <Route path={person.path+"/:id/employment"} element={<HirePage session={session}/>}/>
-            <Route path={person.path+"/:id"} element={<PersonDetail session={session} />}/>
+            <Route path={person.path+"/:id"} element={<JobLogOriginalRoute session={session}><PersonDetail session={session}/></JobLogOriginalRoute>}/>
             <Route path={staffingPaths.position+'/:id/replenishment'} element={<PositionReplenishment session={session}/>}/><Route path={quotaPath} element={<QuotaList/>}/><Route path={quotaPath+'/departments/:id'} element={<QuotaDepartment session={session}/>}/><Route path={staffingPaths.position+'/:id/quota'} element={<QuotaDetail session={session}/>}/>
             <Route path={hierarchyPath} element={invalidHierarchyLink ? missingPage : <HierarchyPage session={session}/>}/>
             {staffingKinds.map(kind=><Route key={kind} path={staffingPaths[kind]} element={<StaffingList key={kind} kind={kind} session={session}/>}/>)}

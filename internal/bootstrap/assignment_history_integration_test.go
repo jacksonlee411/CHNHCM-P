@@ -4,9 +4,109 @@ package bootstrap_test
 
 import (
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"reflect"
 	"slices"
 	"testing"
 )
+
+func TestAssignmentChangeLogComparesIssuedRevisions(t *testing.T) {
+	type M = map[string]any
+	x := setupAssignment(t)
+	b := x.h.b
+	id := x.hire["assignment"].(string)
+	root, log := "/api/v1/assignments/"+id, "/api/v1/persons/"+x.person+"/changes"
+	state := func(day string) M { return b.call("GET", root+"?businessAt="+day, nil, "", 200) }
+	const day = "2027-05-01"
+	location := func() string { return state(day)["state"].(M)["location"].(M)["name"].(string) }
+	write := func(path, date string, body M) M {
+		body["expectedSourceVersion"] = state(date)["sourceVersion"]
+		return b.call("POST", root+path, body, f.NewID(), 200)
+	}
+	initial := location()
+	registered := write("/location-changes", day, M{"businessDate": day, "location": x.locations[1]})
+	first := location()
+	action := registered["action"].(string)
+	corrected := write("/location-changes/"+action+"/correct", day, M{"businessDate": day, "location": x.locations[2], "expectedRevision": registered["revision"]})
+	second := location()
+	removed := write("/actions/"+action+"/delete", day, M{"expectedRevision": corrected["revision"]})
+	if location() != initial || initial == first || first == second || second == initial {
+		t.Fatal("地点登记、更正、撤去后的实际地点不符")
+	}
+	fieldGroups := func(field string) []any {
+		return b.call("POST", log, M{"mode": "unified", "assignmentId": id, "source": "job",
+			"filterField": "changedField", "filterOperator": "is", "filterValue": field}, "", 200)["items"].([]any)
+	}
+	want := map[any][2]string{registered["revision"]: {initial, first}, corrected["revision"]: {first, second}, removed["revision"]: {second, initial}}
+	for _, raw := range fieldGroups("location") {
+		group := raw.(M)
+		original := group["originals"].([]any)[0].(M)
+		diff := group["diffs"].([]any)[0].(M)
+		values, ok := want[original["revision"]]
+		if !ok || original["id"] != action || diff["before"] != values[0] || diff["after"] != values[1] {
+			t.Fatal("地点日志未指向当次修订及其办理前后值", group)
+		}
+		delete(want, original["revision"])
+	}
+	if len(want) != 0 {
+		t.Fatal("缺少地点办理", want)
+	}
+
+	staff := staffing307{t, x.h.f, b}
+	family := staff.create("jobfamily", "LOGF", "")["id"].(string)
+	job := staff.create("job", "LOGJ", family)["id"].(string)
+	policy := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": policy["version"], "row": M{"id": f.NewID(), "category": "Employee", "purpose": "transfer", "mode": "JobOnly", "from": day}}, f.NewID(), 200)
+	const july = "2027-07-01"
+	oldJob := state(july)["state"].(M)["job"].(string)
+	local := write("/transfers", july, M{"businessDate": july, "department": x.dep, "job": job, "notice": "原部门更换职务"})
+	newJob := state(july)["state"].(M)["job"].(string)
+	groups := fieldGroups("job")
+	if len(groups) != 1 || oldJob == newJob {
+		t.Fatal("同部门换职务应能按职务筛到一次办理", groups)
+	}
+	diff := M{"fieldKey": "job", "field": "职务", "before": oldJob, "after": newJob}
+	if group := groups[0].(M); group["originals"].([]any)[0].(M)["revision"] != local["revision"] || !reflect.DeepEqual(group["diffs"], []any{diff}) {
+		t.Fatal("同部门调动应只列两侧职务", group)
+	}
+
+	other := staff.create("job", "LOGK", family)
+	staff.correct("job", other, M{"name": newJob}, nil, 200)
+	const midJuly = "2027-07-15"
+	sameName := write("/transfers", midJuly, M{"businessDate": midJuly, "department": x.dep, "job": other["id"], "notice": "调至同名的另一职务"})
+	diffs := M{"fieldKey": "job", "field": "职务", "before": newJob, "after": newJob}
+	groups = fieldGroups("job")
+	if len(groups) != 2 || groups[0].(M)["originals"].([]any)[0].(M)["revision"] != sameName["revision"] || !reflect.DeepEqual(groups[0].(M)["diffs"], []any{diffs}) {
+		t.Fatal("换至同名职务也应能按职务查到准确办理", groups)
+	}
+
+	const august = "2027-08-01"
+	dept := b.call("POST", "/api/v1/departments", departmentCreateBody("R219", x.bu), f.NewID(), 201)["departmentId"].(string)
+	move := write("/transfers", august, M{"businessDate": august, "department": dept, "job": x.job, "notice": "跨部门换职务"})
+	for _, side := range []struct{ department, visible, hidden, value string }{
+		{x.dep, "before", "after", newJob}, {dept, "after", "before", oldJob},
+	} {
+		x.h.policy("UPDATE access.employment_grant SET department_id=$2 WHERE principal_id=$1 AND action='register.read'", b.subject, side.department)
+		found := false
+		for _, raw := range fieldGroups("job") {
+			group := raw.(M)
+			if group["originals"].([]any)[0].(M)["revision"] != move["revision"] {
+				continue
+			}
+			for _, raw := range group["diffs"].([]any) {
+				v := raw.(M)
+				if v[side.hidden] != nil {
+					t.Fatal("单侧日志含另一侧的值", v)
+				}
+				if v["fieldKey"] == "job" && v[side.visible] == side.value {
+					found = true
+				}
+			}
+		}
+		if !found {
+			t.Fatal("缺少获权一侧的职务差异", side.visible)
+		}
+	}
+}
 
 func TestEarlierAssignmentEditRetainsRealLaterTransfer(t *testing.T) {
 	type M = map[string]any

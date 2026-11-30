@@ -202,6 +202,9 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 		if e != nil {
 			return e
 		}
+		if e = s.recordComparison(ctx, u, r, head); e != nil {
+			return e
+		}
 		if e = s.applyAwardPeriod(ctx, u, r); e != nil {
 			return e
 		}

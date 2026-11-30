@@ -419,11 +419,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 主代理（合同与实测复评）",
-        "scope": "第 3.1 节列表准入的行、计数、独立列、主要查询、勾选和错误恢复，以及第 6.2 节共享组件的消费者复验。",
+        "date": "2026-11-30",
+        "reviewer": "Codex 按用户术语决定与薪酬页实测核对",
+        "scope": "跨模块业务决定生效日期及生效期间的显示用语。",
         "result": "accepted",
-        "evidence": "docs/verification/405-list-standards-review.md"
+        "evidence": "docs/verification/219-pay-effective-period-label.md"
       },
       "execution_status": null,
       "superseded_by": [
@@ -1935,10 +1935,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-11-30",
-        "reviewer": "Codex 主代理（本批修订与复核）",
-        "scope": "复核本次增加的员工工资日期轴和沿用部门路径的适用映射。",
+        "reviewer": "Codex 按用户术语决定与薪酬页实测核对",
+        "scope": "个人基本工资时间轴所选决定的生效期间字段及起止日验收。",
         "result": "accepted",
-        "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
+        "evidence": "docs/verification/219-pay-effective-period-label.md"
       },
       "execution_status": null,
       "superseded_by": [
@@ -3044,10 +3044,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-11-30",
-        "reviewer": "Codex 按用户委托实施后复审",
-        "scope": "按实际任期办理月薪与年薪，按个人核定生效日查看期间内各版适用制度，分开维护个人决定、核定时依据和回执。",
+        "reviewer": "Codex 按用户术语决定与薪酬页实测核对",
+        "scope": "主兼岗基本工资核定的生效期间、末日与未来状态显示。",
         "result": "accepted",
-        "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
+        "evidence": "docs/verification/219-pay-effective-period-label.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3068,10 +3068,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-11-30",
-        "reviewer": "Codex 按用户委托实施后复审",
-        "scope": "规定有效工资轴、核定与任期交集、按可见来源边界分段、准确采用、字段权限、写入并发和原号恢复。",
+        "reviewer": "Codex 按用户实施授权与合成实库复核",
+        "scope": "格式 4 写入、存量原号恢复、工资修订的比较引用与独立授权。",
         "result": "accepted",
-        "evidence": "docs/verification/218-assignment-pay-policy-periods.md"
+        "evidence": "docs/verification/219-personnel-change-log-implementation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3138,6 +3138,37 @@
         "date": "2026-11-30",
         "previous_path": "docs/plans/218-assignment-pay-policy-periods.md",
         "reason": "215 和 216 承接长期合同，218 验收记录承接实库、浏览器和固定环境证据。"
+      }
+    },
+    {
+      "id": "CHNHCM-219",
+      "title": "人员详情薪酬核定与统一变更日志实施方案",
+      "path": "docs/archive/plans/219-personnel-change-log-and-pay-decisions.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "人员详情、任职、薪酬与共享体验维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": ["M01", "M04", "M09", "M02"],
+      "scope": "登记人员薪酬核定重复展示、跨日期维护及历史入口权限问题，安排按所选核定办理和三域共用变更日志的合同修订、实施与验收。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-11-30",
+        "reviewer": "Codex 主代理按用户实施指令核对第二轮修订稿",
+        "scope": "所选核定操作、三域历史授权、个人金额比较及旧窗口升级恢复。",
+        "result": "accepted",
+        "evidence": "docs/verification/219-personnel-change-log-design-second-revision.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-11-30",
+        "reason": "四项现场问题经三域实库、跨版本办理和原库 4380 两个账号验收。"
+      },
+      "archive": {
+        "date": "2026-11-30",
+        "previous_path": "docs/plans/219-personnel-change-log-and-pay-decisions.md",
+        "reason": "业务、页面及读写合同由 215、216、502、503、505、507、506、403、012、121 承接，实测与固定环境交接归 219 验收记录。"
       }
     },
     {
@@ -3819,11 +3850,11 @@
       "scope": "入职来源、分段采用、业务唯一性、主选择、动作修订与恢复、首单升级、跨人员办理查询及同日共同提交。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-24",
-        "reviewer": "Codex 主代理文档复核",
-        "scope": "核对旧首单接入 0 号、首笔在职写入的升级时点、动作修订及按能力衔接原回执与双入口。",
+        "date": "2026-11-30",
+        "reviewer": "Codex 按用户实施授权与合成实库复核",
+        "scope": "按办理发布和修订重建操作组及逐侧投影。",
         "result": "accepted",
-        "evidence": "docs/verification/500-job-information-delivery-review.md"
+        "evidence": "docs/verification/219-personnel-change-log-implementation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3949,11 +3980,11 @@
       "scope": "人员菜单、名录范围与行选择、查询重试、详情各面板授权、登记、个人资料与明细、证件维护、改号、人员历史与返回。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 主代理（合同与实测复评）",
-        "scope": "第 3 节按失败步骤重试，第 4 节同号三份任职的部门范围、勾选、列显隐、读权与原行返回。",
+        "date": "2026-11-30",
+        "reviewer": "Codex 按用户实施授权与合成实库复核",
+        "scope": "人员详情四页签、各来源的准入、筛选与还焦。",
         "result": "accepted",
-        "evidence": "docs/verification/405-list-standards-review.md"
+        "evidence": "docs/verification/219-personnel-change-log-implementation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3976,11 +4007,11 @@
       "scope": "领域与公开端口、当前授权、来源及回执、并发与故障、容量和产品验证设计。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-23",
-        "reviewer": "两轮独立 Codex 规格评审与首轮修订复核",
-        "scope": "复核授权投影、自准确来源固定查询上界、按办理分页及保留到期边界。",
+        "date": "2026-11-30",
+        "reviewer": "Codex 按用户实施授权与合成实库复核",
+        "scope": "旧 M01 查询和联合查询的授权、上界、差异及分页。",
         "result": "accepted",
-        "evidence": "docs/verification/500-personnel-change-log.md"
+        "evidence": "docs/verification/219-personnel-change-log-implementation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4037,11 +4068,11 @@
       "scope": "九栏字段和多条资料、同人共享、敏感字段授权、整页办理、事务边界与独立验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
-        "reviewer": "Codex 按用户委托分轮复核",
-        "scope": "住址新选国家和行政区时的职责分工，只有祖先换版时整笔拒绝、重选后的新路径与单独沿用的省份原采用。",
+        "date": "2026-11-30",
+        "reviewer": "Codex 按用户实施授权与合成实库复核",
+        "scope": "兼岗日志与当前扩展资料的披露边界。",
         "result": "accepted",
-        "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+        "evidence": "docs/verification/219-personnel-change-log-implementation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4065,11 +4096,11 @@
       "scope": "主兼岗与授权计数、调动离职再聘、经理与同日动作，以及记录操作、日状态、来源和发生部门。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-26",
-        "reviewer": "Codex 主代理（按已采纳合同、实测及用户本轮授权复核）",
-        "scope": "兼岗计数、调动离职再聘、同日动作及实际经理三个原场景与跨合同边界。",
+        "date": "2026-11-30",
+        "reviewer": "Codex 按用户实施授权与合成实库复核",
+        "scope": "共同及独立办理的分组与准确原件。",
         "result": "accepted",
-        "evidence": "docs/verification/500-personnel-roadmap-closeout.md"
+        "evidence": "docs/verification/219-personnel-change-log-implementation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4093,11 +4124,11 @@
       "scope": "部门树联动的任职行、主兼岗职务信息、日期轴、跨员工办理列表、原笔维护及两个入口的返回与验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-26",
-        "reviewer": "Codex 主代理（本批修订与复核）",
-        "scope": "主兼岗面板授权、正常菜单路径、路由与原行焦点。",
+        "date": "2026-11-30",
+        "reviewer": "Codex 按用户实施授权与合成实库复核",
+        "scope": "主兼岗日志矩阵及任职上下文。",
         "result": "accepted",
-        "evidence": "docs/verification/511-project-standards-implementation.md"
+        "evidence": "docs/verification/219-personnel-change-log-implementation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4320,6 +4351,326 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/219-personnel-change-log-implementation-retest.md",
+        "related_documents": ["CHNHCM-219", "CHNHCM-502", "CHNHCM-503", "CHNHCM-507", "CHNHCM-215", "CHNHCM-012"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "004a0fc3a6e405f22ce0ad16087f5e938c5d53ae",
+        "working_tree": "dirty",
+        "change_description": "职务办理按准确修订和获权两侧生成差异，独立读取原件，切换日志来源时保留合法筛选。",
+        "environment": "wt-dev-c，隔离 PostgreSQL 18.6、Go HTTP 与 Chromium，固定 default 使用 Web 4380、API 8380、DB 54370。",
+        "scope": "按实施评审的两项 P1 和两项 P2 复验，回归所选核定、生效期间、原件与回执。",
+        "purpose": "retest",
+        "conclusion": "两项 P1 和两项 P2 均按原场景复验通过。固定 4380 已更新，工资及制度历史样本通过复查。",
+        "evidence_access": "repository",
+        "results": [
+          {"check": "以逐次查询的实际地点核对登记、更正与撤去三组前后值及其准确修订。", "result": "passed", "evidence": "docs/verification/219-personnel-change-log-implementation-retest.md"},
+          {"check": "从人员与任职书签读取保留授权的原件，再撤去阅读权，核对拒读和返回焦点。", "result": "passed", "evidence": "docs/verification/219-personnel-change-log-implementation-retest.md"},
+          {"check": "同部门换职务按字段命中，单侧部门授权只呈现可见一侧。", "result": "passed", "evidence": "docs/verification/219-personnel-change-log-implementation-retest.md"},
+          {"check": "桌面与原生 200% 下交换操作者和薪酬来源的选择顺序，核对 0 组、清除后 3 组及查询快照。", "result": "passed", "evidence": "docs/verification/219-personnel-change-log-implementation-retest.md"},
+          {"check": "4380 两类账号的人员薪酬、制度与工资原件及回执，九张业务表内容摘要。", "result": "passed", "evidence": "docs/verification/219-personnel-change-log-implementation-retest.md"},
+          {"check": "全新隔离库 13 项桌面浏览器回归及本地仓库检查。", "result": "passed", "evidence": "docs/verification/219-personnel-change-log-implementation-retest.md"}
+        ],
+        "limitations": ["职务写入、撤去与授权变更在隔离数据库复验。旧窗口跨版本沿用原实施记录，全仓集成、全量浏览器及远程 CI 未重跑。"]
+      },
+      {
+        "path": "docs/verification/219-personnel-change-log-implementation-review.md",
+        "follow_up": "docs/verification/219-personnel-change-log-implementation-retest.md",
+        "related_documents": [
+          "CHNHCM-219",
+          "CHNHCM-502",
+          "CHNHCM-503",
+          "CHNHCM-507",
+          "CHNHCM-215",
+          "CHNHCM-216",
+          "CHNHCM-012"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "004a0fc3a6e405f22ce0ad16087f5e938c5d53ae",
+        "working_tree": "dirty",
+        "change_description": "以暂存的 77 个文件为受评候选，Git 树为 41edb05d2a60e059e6e917d15690f160a955f474。",
+        "environment": "wt-dev-c，固定 default Web 4380、API 8380、DB 54370 只读走查。职务写入及权限组合使用独立 PostgreSQL 18.6 和实际 Go 服务。",
+        "scope": "对照 219 采纳稿检查薪酬时间轴、所选核定、生效期间、统一日志的获权差异、准确原件与组合筛选。",
+        "purpose": "assessment",
+        "conclusion": "需整改后复评。薪酬主流程通过。职务更正与撤去的前后值、无列举权时的原件链接、同部门换职务的差异、来源与操作者组合筛选四项待修。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "4380 两类账号的选日和原件、月薪和年薪生效期间、制度分段、历史回执及原生 200% 键盘返回。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-implementation-review.md"
+          },
+          {
+            "check": "同一地点决定经新增、更正和撤去后，逐次对照实际生效地点和日志前后值。",
+            "result": "failed",
+            "evidence": "docs/verification/219-personnel-change-log-implementation-review.md"
+          },
+          {
+            "check": "保留准确职务原件读权且日志准入为空时，从日志复制的链接打开原修订。",
+            "result": "failed",
+            "evidence": "docs/verification/219-personnel-change-log-implementation-review.md"
+          },
+          {
+            "check": "同部门更换职务，核对准确原件、统一日志的可见差异和可筛字段。",
+            "result": "failed",
+            "evidence": "docs/verification/219-personnel-change-log-implementation-review.md"
+          },
+          {
+            "check": "在 4380 先按操作者筛选再选薪酬来源，保留两项仍合法的条件。",
+            "result": "failed",
+            "evidence": "docs/verification/219-personnel-change-log-implementation-review.md"
+          }
+        ],
+        "limitations": [
+          "本次重跑受影响的 DB/API 与浏览器流程。跨旧版本窗口沿用原实施记录，全仓集成、全量浏览器和远程 CI 未重跑。"
+        ]
+      },
+      {
+        "path": "docs/verification/219-pay-effective-period-label.md",
+        "follow_up": "docs/verification/219-personnel-change-log-implementation-review.md",
+        "related_documents": [
+          "CHNHCM-219",
+          "CHNHCM-012",
+          "CHNHCM-121",
+          "CHNHCM-215"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "004a0fc3a6e405f22ce0ad16087f5e938c5d53ae",
+        "working_tree": "dirty",
+        "change_description": "按用户指正确认业务决定的生效期间用语，并修正薪酬页字段。",
+        "environment": "wt-dev-c，default，Web 4380、API 8380、DB 54370。",
+        "scope": "按生效日期切换核定时的期间字段及制度分段。",
+        "purpose": "retest",
+        "conclusion": "月薪和年薪核定的起止范围显示为「生效期间」。4380 两类账号从名录及样本链接复核通过。",
+        "evidence_access": "repository",
+        "limitations": [
+          "覆盖字段命名、日期呈现及固定环境的只读流程。"
+        ],
+        "results": [
+          {
+            "check": "项目术语、共享页面规范、薪酬页、接入矩阵与 219 方案对齐。",
+            "result": "passed",
+            "evidence": "docs/verification/219-pay-effective-period-label.md"
+          },
+          {
+            "check": "主岗月薪的有末日和开放期间、兼岗年薪、原生 200% 的键盘切换及原件返回。",
+            "result": "passed",
+            "evidence": "docs/verification/219-pay-effective-period-label.md"
+          }
+        ]
+      },
+      {
+        "path": "docs/verification/219-personnel-change-log-implementation.md",
+        "follow_up": "docs/verification/219-pay-effective-period-label.md",
+        "related_documents": [
+          "CHNHCM-219",
+          "CHNHCM-215",
+          "CHNHCM-216",
+          "CHNHCM-502",
+          "CHNHCM-503",
+          "CHNHCM-505",
+          "CHNHCM-507",
+          "CHNHCM-506",
+          "CHNHCM-403",
+          "CHNHCM-012",
+          "CHNHCM-121"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "004a0fc3a6e405f22ce0ad16087f5e938c5d53ae",
+        "working_tree": "dirty",
+        "change_description": "实施所选核定办理、三域统一日志、格式升级、历史比较及验证。",
+        "environment": "wt-dev-c，隔离 PostgreSQL、Chromium、原生 200% 及 default（Web 4380、API 8380、DB 54370）。",
+        "scope": "所选工资、单位、历史保护、联合查询及原件返回。",
+        "purpose": "acceptance",
+        "conclusion": "四项原问题在实际人员名录、工资页与统一日志完成复核。固定环境的五份工资原件、回执与九张业务表核对一致。",
+        "evidence_access": "repository",
+        "limitations": [
+          "本次覆盖受影响的实库与浏览器流程，未运行全仓远程 CI。"
+        ],
+        "results": [
+          {
+            "check": "三域授权、空上界、跨页、新旧 M01 查询及敏感字段裁剪。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-implementation.md"
+          },
+          {
+            "check": "所选生效日办理、工资比较原件、月薪年薪计量、同笔竞争及失权。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-implementation.md"
+          },
+          {
+            "check": "共同晋升调动及分别办理、权限收窄和关系转正原件。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-implementation.md"
+          },
+          {
+            "check": "旧版更正、撤去、丢响应及迟到请求在四份原库副本上跨版本验证。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-implementation.md"
+          },
+          {
+            "check": "固定 4380 两个账号、原件回执、业务摘要、失效书签及桌面和原生 200% 下的键盘返回。",
+            "result": "passed",
+            "evidence": "docs/verification/data/219-personnel-change-log-implementation/4380.json"
+          }
+        ]
+      },
+      {
+        "path": "docs/verification/219-personnel-change-log-design-second-revision.md",
+        "follow_up": "docs/verification/219-personnel-change-log-implementation.md",
+        "related_documents": ["CHNHCM-219", "CHNHCM-215", "CHNHCM-216"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "004a0fc3a6e405f22ce0ad16087f5e938c5d53ae",
+        "working_tree": "dirty",
+        "change_description": "按第二轮评审修订未提交的 219 正文、验收样本与登记。两轮受评原稿已留存。",
+        "environment": "wt-dev-c，4380 既有合成样本与二轮走查记录。M09 月薪及年薪 HTTP 用例分别运行于隔离 PostgreSQL 18.6。",
+        "scope": "核对两份工资修订的个人金额及来源权限、旧表单跨版本写入和原号恢复。",
+        "purpose": "retest",
+        "conclusion": "已修订个人工资历史的取值与授权、旧表单写入及原号恢复，月薪和年薪实库基线用例通过。方案再次送审，产品实施待启动。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "核对两份十一月修订的个人金额、计量口径与来源披露，将仅撤制度历史权时的日志及原件读数列入验收。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-design-second-revision.md"
+          },
+          {
+            "check": "核对现行写入与恢复的格式和入口，将旧窗口直接提交、已受理丢响应及旧请求迟到逐项对到候选验收。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-design-second-revision.md"
+          },
+          {
+            "check": "在独立数据库复跑月薪与年薪 HTTP 用例，核对个人金额、来源撤权、原修订回执及格式拒绝。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-design-second-revision.md"
+          },
+          {
+            "check": "在 219 产品候选验证联合日志、格式 4 写入和旧浏览器窗口跨升级操作。",
+            "result": "not_run",
+            "evidence": "docs/archive/plans/219-personnel-change-log-and-pay-decisions.md"
+          }
+        ],
+        "limitations": ["联合日志和跨版本浏览器的产品验收在实施候选上执行。"]
+      },
+      {
+        "path": "docs/verification/219-personnel-change-log-design-rereview.md",
+        "related_documents": ["CHNHCM-219", "CHNHCM-215", "CHNHCM-216", "CHNHCM-502", "CHNHCM-503", "CHNHCM-505", "CHNHCM-506", "CHNHCM-403", "CHNHCM-507", "CHNHCM-012", "CHNHCM-121"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "004a0fc3a6e405f22ce0ad16087f5e938c5d53ae",
+        "working_tree": "dirty",
+        "change_description": "复审未提交的 219 修订稿，核对前轮记录、生成目录、登记和索引。受评正文原件与 SHA-256 见报告。",
+        "environment": "wt-dev-c，4380 固定构建 f4f1408，Chromium 140.0.7339.186，1440×900，经办人及合成主岗样本。月薪 HTTP 用例使用隔离 PostgreSQL 18.6。",
+        "scope": "核对五项首审条件、同薪标下的两笔个人金额、现权投影，以及升级前已打开的两个跨期表单。",
+        "purpose": "review",
+        "conclusion": "修改后复审。日志准入、505 历史披露及多原件分组已补齐。历史个人金额取值和旧窗口写入的升级处理仍需修订，产品实施待启动。",
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/219-personnel-change-log-design-second-revision.md",
+        "results": [
+          {
+            "check": "核对首审五项与送审条款及用例，确认零笔与失权、九栏历史边界、共同与独立办理的预期。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-design-rereview.md"
+          },
+          {
+            "check": "按第 4.5 节的原采用取值规则检验同一薪标能否得出 12,100 和 12,000 元/月，以及制度来源失权后的个人金额。",
+            "result": "failed",
+            "evidence": "docs/verification/219-personnel-change-log-design-rereview.md"
+          },
+          {
+            "check": "按第 4.1、6.1 节的详情升版及全新页面用例检验升级前已打开的跨期更正和撤去。",
+            "result": "failed",
+            "evidence": "docs/verification/219-personnel-change-log-design-rereview.md"
+          },
+          {
+            "check": "在 4380 读取两份原件并截断两个旧窗口的薪酬写请求，核对版本及三份修订。隔离实库复跑 TestCompensationAssignmentBasePayThroughHTTP 通过。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-design-rereview.md"
+          }
+        ],
+        "limitations": ["本次判定对象为修订方案。旧窗请求均在浏览器内截断，跨版本写入与统一日志的产品行为须在实施候选上验收。"]
+      },
+      {
+        "path": "docs/verification/219-personnel-change-log-design-revision.md",
+        "related_documents": ["CHNHCM-219", "CHNHCM-215", "CHNHCM-216", "CHNHCM-502", "CHNHCM-503", "CHNHCM-505", "CHNHCM-506", "CHNHCM-403", "CHNHCM-507", "CHNHCM-012", "CHNHCM-121"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "004a0fc3a6e405f22ce0ad16087f5e938c5d53ae",
+        "working_tree": "dirty",
+        "change_description": "按首审五项意见修订 219 正文、验收样本与登记，并保存未提交的首审原稿。",
+        "environment": "wt-dev-c，现行合同与 OpenAPI、4380 合成工资快照，隔离 PostgreSQL 18.6 运行两项 M01 基线用例。",
+        "scope": "核对联合日志准入、505 历史披露、工资当次取值、共同办理原件及旧表退出的方案与验收预期。",
+        "purpose": "retest",
+        "conclusion": "首审五项意见已落实到办理、读取和验收条款。已复算调薪与撤去的当次金额，并通过两项 M01 实库基线用例。修订稿已送复审，产品实施待启动。",
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/219-personnel-change-log-design-rereview.md",
+        "results": [
+          {
+            "check": "逐项核对五条首审意见的责任合同、办理规则、异常与反向验收，验证首审原稿和送审稿摘要。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-design-revision.md"
+          },
+          {
+            "check": "以 4380 合成快照核验两笔决定、三份修订及回执，按日复算插入、撤去和更正前笔的独立预期。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-design-revision.md"
+          },
+          {
+            "check": "隔离 PostgreSQL 运行 TestPersonnelBankHealth 与 TestPersonnelLogAuthorizedSourceDifferences，核对普通历史原件的披露限制、遮罩及零差异摘要。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-design-revision.md"
+          }
+        ],
+        "limitations": ["本次核对方案，产品候选的实库及浏览器验收待实施。"]
+      },
+      {
+        "path": "docs/verification/219-personnel-change-log-design-review.md",
+        "related_documents": ["CHNHCM-219", "CHNHCM-215", "CHNHCM-216", "CHNHCM-502", "CHNHCM-503", "CHNHCM-505", "CHNHCM-506", "CHNHCM-403", "CHNHCM-012"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "004a0fc3a6e405f22ce0ad16087f5e938c5d53ae",
+        "working_tree": "dirty",
+        "change_description": "评审未提交的 219 草案，正文 SHA-256 见报告。基线外已有计划登记、文档索引与生成目录。",
+        "environment": "wt-dev-c，4380 固定构建 f4f1408 的经办与查询角色走查，现行合同、Go 和 OpenAPI 对照。集成用例在独立测试库运行。",
+        "scope": "核对原问题和五项复审条件，包括无 M01 历史权的日志准入、505 披露范围、跨决定工资差异、M04 一次保存的多份原件和旧表退出。",
+        "purpose": "review",
+        "conclusion": "修改后复审。4380 两个日期及三笔修订已复核，统一日志的准入、个人资料披露、调薪及撤去的历史取值、共同办理原件和旧表退出验收需补齐。",
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/219-personnel-change-log-design-revision.md",
+        "results": [
+          {
+            "check": "4380 从正常菜单复核两个账号、两次选日、三行修订、十一月原件和跨日期更正后取消。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-design-review.md"
+          },
+          {
+            "check": "在独立 PostgreSQL 运行人员日志分页及授权差异、月薪和年薪 HTTP 用例，以及晋升并调动的 pair 子用例。五项均通过。",
+            "result": "passed",
+            "evidence": "docs/verification/219-personnel-change-log-design-review.md"
+          },
+          {
+            "check": "将五组业务反例逐项对照 219 的合同修订、读取方案及验收条件。",
+            "result": "failed",
+            "evidence": "docs/verification/219-personnel-change-log-design-review.md"
+          }
+        ],
+        "limitations": [
+          "本次结论针对受评草案。4380 和隔离用例验证现行产品，219 统一视图的实施及验收待后续候选。"
+        ]
+      },
       {
         "path": "docs/verification/218-assignment-pay-policy-periods.md",
         "related_documents": [

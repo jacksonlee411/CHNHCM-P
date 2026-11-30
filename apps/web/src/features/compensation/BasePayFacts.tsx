@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ObjectDetailSection, ObjectDetailField } from '@chnhcm/ui';
 import type { Basis } from './basePay';
 import { money, ratePath } from './rates';
@@ -17,6 +17,7 @@ export function PayBasisFacts({
   day: string;
   original?: boolean;
 }) {
+  const origin=useLocation();
   const link = (
     path: string,
     id: string | undefined,
@@ -35,7 +36,7 @@ export function PayBasisFacts({
     back.set('payFocus', focusId);
     query.set('back', location.pathname + '?' + back);
     return (
-      <Link id={focusId} to={path + '/' + id + '?' + query}>
+      <Link state={origin.state?.logVisit ? {logVisit:origin.state.logVisit} : undefined} id={focusId} to={path + '/' + id + '?' + query}>
         {text}
       </Link>
     );

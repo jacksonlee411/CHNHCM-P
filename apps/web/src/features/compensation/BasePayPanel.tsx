@@ -1,16 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Button,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
+  IconButton, Menu, MenuItem,
   Typography,
 } from '@mui/material';
 import {
@@ -21,10 +16,12 @@ import {
   HistoryNotice,
   recordedTime,
 } from '@chnhcm/ui';
+import MoreVertIcon from '@mui/icons-material/MoreVert';
 import type { Models } from '@chnhcm/api-client';
 import { useRead } from '../../shared/useRead';
 import { awardLabels, awardOriginal, payDetail, payMoney, type Award } from './basePay';
 import { PayBasisFacts } from './BasePayFacts';
+import { logPositions } from '../personnel/historyVisits';
 import { BasePayEditor } from './BasePayEditor';
 
 export function BasePayPanel({
@@ -41,6 +38,8 @@ export function BasePayPanel({
   onDenied: () => void;
 }) {
   const [params, setParams] = useSearchParams();
+  const route = useLocation(), navigate = useNavigate();
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
   const selectedAwardId = params.get('selectedAwardId') || undefined;
   const originalId = params.get('award') ?? '';
   const rev = params.get('awardRevision') ?? '';
@@ -152,7 +151,7 @@ export function BasePayPanel({
         }}
         onSaved={(receipt) => {
           setEdit(undefined);
-          opener.current = 'award-' + receipt.award.revision;
+          opener.current = 'pay-more';
           setNotice('已保存 · 申请号 ' + receipt.submissionId);
           const index = data.dates.findIndex((node) => node.awardId === receipt.award.awardId);
           const adjacent = index >= 0 ? data.dates[index - 1] ?? data.dates[index + 1] : undefined;
@@ -167,16 +166,33 @@ export function BasePayPanel({
     );
   if (originalId && rev) {
     const record = original.data?.assignmentId === assignment ? original.data : undefined;
+    function salarySource(value: string | undefined, ref: Models['AwardRevisionRef'] | undefined, label: string) {
+      if (!ref || ref.revision === rev) return value;
+      const next = new URLSearchParams(params);
+      next.set('award', ref.awardId);
+      next.set('awardRevision', ref.revision);
+      next.delete('payFocus');
+      return <Link to={route.pathname+'?'+next} aria-label={label+' · '+value}
+        state={{logVisit:route.state?.logVisit, comparisonParent:true}}>{value}</Link>;
+    }
     return (
       <>
         <HistoryNotice
-          label="返回核定记录"
+          label={route.state?.comparisonParent ? '返回核定原件' : params.has('returnLog') ? '返回变更日志' : '返回工资核定'}
           onReturn={() => {
+            if (route.state?.comparisonParent) { navigate(-1); return; }
+            if (params.has('returnLog')) {
+              const saved=logPositions(session).get(route.state?.logVisit);
+              if (saved && sourceFocus) navigate(saved.href,{replace:true,state:{logVisit:route.state.logVisit,enteredFrom:saved.enteredFrom}});
+              else if (route.state?.logVisit) navigate(-1);
+              else setQueryParams({tab:'history',award:undefined,awardRevision:undefined,returnLog:undefined});
+              return;
+            }
             setQueryParams({
               award: undefined, awardRevision: undefined, payFocus: undefined,
               selectedAwardId: data.dates.some((node) => node.awardId === selectedAwardId) ? selectedAwardId : undefined,
             });
-            setFocusTarget('award-' + rev);
+            setFocusTarget('pay-more');
           }}
         />
         {original.error && <Alert severity="error">{original.error}</Alert>}
@@ -185,12 +201,13 @@ export function BasePayPanel({
             <ObjectDetailSection title={awardLabels[record.action] + '原件'}>
               <ObjectDetailField label="生效日期">{record.effectiveDate}</ObjectDetailField>
               <ObjectDetailField label="个人基本工资">{payMoney(record)}</ObjectDetailField>
+              {record.comparison && <ObjectDetailField label="办理前后工资">{salarySource(record.comparison.before,record.comparison.beforeOriginal,'查看办理前的工资原件')} → {salarySource(record.comparison.after,record.comparison.afterOriginal,'查看办理后的工资原件')}</ObjectDetailField>}
               {record.reason && <ObjectDetailField label="业务原因">{record.reason}</ObjectDetailField>}
               {record.note && <ObjectDetailField label="本次缘由">{record.note}</ObjectDetailField>}
               <ObjectDetailField label="记录时刻">
                 <time dateTime={record.recordedAt}>{recordedTime(record.recordedAt)}</time>
               </ObjectDetailField>
-              {record.operator && <ObjectDetailField label="办理人">{record.operator}</ObjectDetailField>}
+              {record.operator && <ObjectDetailField label={record.operatorIdentified ? "办理人" : "操作者标识"}>{record.operator}</ObjectDetailField>}
             </ObjectDetailSection>
             {record.basis && (
               <PayBasisFacts basis={record.basis} title="核定时依据" day={record.effectiveDate} original />
@@ -222,6 +239,15 @@ export function BasePayPanel({
                   {awardLabels[a]}
                 </Button>
               ))}
+            {data.current && data.actions.some(a => a === 'CORRECT' || a === 'WITHDRAW') && <>
+              <IconButton id="pay-more" aria-label={'更多操作 · '+data.current.effectiveDate} aria-haspopup="menu" aria-expanded={!!menu} onClick={e => setMenu(e.currentTarget)}><MoreVertIcon /></IconButton>
+              <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
+                {['CORRECT','WITHDRAW'].filter(a => data.actions.includes(a)).map(a => <MenuItem key={a} onClick={() => {
+                  if (menu && data.current) start(a, menu, data.current);
+                  setMenu(null);
+                }}>{a === 'CORRECT' ? '更正本次核定' : '撤去本次核定'}</MenuItem>)}
+              </Menu>
+            </>}
           </>,
           host,
         )}
@@ -242,7 +268,7 @@ export function BasePayPanel({
       {data.current && data.from && (
         <ObjectDetailSection title="个人基本工资">
           <ObjectDetailField label="个人基本工资">{payMoney(data.current)}</ObjectDetailField>
-          <ObjectDetailField label="工资期间">
+          <ObjectDetailField label="生效期间">
             {periodLabel(data.from, data.endInclusive)}{data.future && '（尚未生效）'}
           </ObjectDetailField>
         </ObjectDetailSection>
@@ -261,52 +287,6 @@ export function BasePayPanel({
               </section>
             ))}
           </Stack>
-        </ObjectDetailSection>
-      )}
-      {data.items.length > 0 && (
-        <ObjectDetailSection title="按日核定记录">
-          <TableContainer>
-            <Table size="small" aria-label="按日核定记录">
-              <TableHead>
-                <TableRow>
-                  {['生效日期', '办理', '个人基本工资', '操作'].map((h) => (
-                    <TableCell key={h}>{h}</TableCell>
-                  ))}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {data.items.map((r) => (
-                  <TableRow key={r.revision}>
-                    <TableCell>{r.effectiveDate}</TableCell>
-                    <TableCell>{awardLabels[r.action]}</TableCell>
-                    <TableCell>{payMoney(r)}</TableCell>
-                    <TableCell>
-                      <Button
-                        id={'award-' + r.revision}
-                        onClick={() =>
-                          setQueryParams({ selectedAwardId: data.current?.awardId, award: r.awardId, awardRevision: r.revision, payFocus: undefined })
-                        }
-                      >
-                        查看原件
-                      </Button>
-                      {r.current &&
-                        ['CORRECT', 'WITHDRAW']
-                          .filter((a) => data.actions.includes(a))
-                          .map((a) => (
-                            <Button
-                              id={'pay-action-' + a + '-' + r.revision}
-                              key={a}
-                              onClick={(e) => start(a, e.currentTarget, r)}
-                            >
-                              {awardLabels[a]}
-                            </Button>
-                          ))}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
         </ObjectDetailSection>
       )}
     </ObjectForm>

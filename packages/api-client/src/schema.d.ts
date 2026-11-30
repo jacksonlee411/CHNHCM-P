@@ -6351,6 +6351,12 @@ export interface components {
             allowances?: components["schemas"]["PayAllowance"][];
             token?: string;
         };
+        AwardRevisionRef: {
+            /** Format: uuid */
+            awardId: string;
+            /** Format: uuid */
+            revision: string;
+        };
         PayAward: {
             /** @enum {string} */
             currency: "CNY";
@@ -6369,6 +6375,13 @@ export interface components {
             recordedAt: string;
             operator?: string;
             basis?: components["schemas"]["PayBasis"];
+            operatorIdentified?: boolean;
+            comparison?: {
+                before?: string;
+                after?: string;
+                beforeOriginal?: components["schemas"]["AwardRevisionRef"];
+                afterOriginal?: components["schemas"]["AwardRevisionRef"];
+            };
             previous?: string;
             restoration?: {
                 /** @enum {string} */
@@ -6409,10 +6422,10 @@ export interface components {
                 rateUnavailable?: boolean;
             }[];
             actions: string[];
-            items: components["schemas"]["PayAward"][];
             message?: string;
         };
         PayDetail: {
+            target?: components["schemas"]["PayAward"];
             /** @description Previous annual base divided across twelve equal months */
             monthlyEquivalent?: string;
             candidateCount: number;
@@ -6428,7 +6441,6 @@ export interface components {
             policy?: components["schemas"]["PayBasis"];
             message?: string;
             candidates: components["schemas"]["PayBasis"][];
-            items: components["schemas"]["PayAward"][];
         };
         ConfirmAward: {
             action: string;
@@ -8209,6 +8221,70 @@ export interface components {
             filterField?: "recordedAt" | "actor" | "action" | "changedField";
             filterOperator?: string;
             filterValue?: string;
+        };
+        /** @enum {string} */
+        HistorySource: "profile" | "job" | "pay";
+        HistoryAccessQuery: {
+            /** @enum {string} */
+            mode: "access";
+            /** Format: uuid */
+            assignmentId?: string;
+        };
+        UnifiedHistoryQuery: {
+            /** @enum {string} */
+            mode: "unified";
+            /** Format: uuid */
+            assignmentId?: string;
+            source?: components["schemas"]["HistorySource"];
+            /** Format: uuid */
+            snapshotRef?: string;
+            page?: number;
+            /** @enum {integer} */
+            pageSize?: 20 | 50 | 100;
+            /** @enum {string} */
+            filterField?: "recordedAt" | "actor" | "action" | "changedField";
+            filterOperator?: string;
+            filterValue?: string;
+        };
+        HistoryAccess: {
+            /** @enum {string} */
+            mode: "access";
+            sources: components["schemas"]["HistorySource"][];
+        };
+        UnifiedHistoryEntry: {
+            /** Format: uuid */
+            id: string;
+            source: components["schemas"]["HistorySource"];
+            action: string;
+            /** Format: uuid */
+            previousSourceVersion?: string;
+            /** Format: date */
+            effectiveDate?: string;
+            /** Format: date-time */
+            recordedAt: string;
+            operator: string;
+            diffs: components["schemas"]["PersonDifference"][];
+            originals: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                revision: string;
+                label: string;
+            }[];
+        };
+        UnifiedHistoryPage: {
+            /** @enum {string} */
+            mode: "unified";
+            sources: components["schemas"]["HistorySource"][];
+            /** Format: uuid */
+            snapshotRef: string;
+            items: components["schemas"]["UnifiedHistoryEntry"][];
+            total: number;
+            page: number;
+            /** @enum {integer} */
+            pageSize: 20 | 50 | 100;
+            readFields: string[];
+            actions: string[];
         };
         PersonChangeGroup: {
             /** Format: uuid */
@@ -25445,7 +25521,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PersonChangeQuery"];
+                "application/json": components["schemas"]["PersonChangeQuery"] | components["schemas"]["HistoryAccessQuery"] | components["schemas"]["UnifiedHistoryQuery"];
             };
         };
         responses: {
@@ -25455,7 +25531,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonChangePage"];
+                    "application/json": components["schemas"]["PersonChangePage"] | components["schemas"]["HistoryAccess"] | components["schemas"]["UnifiedHistoryPage"];
                 };
             };
             /** @description 请求未获受理 */
@@ -28916,9 +28992,11 @@ export interface operations {
                 candidatePage?: number;
                 planId?: string;
                 comparisonMonths?: 12;
+                selectedAwardId?: string;
+                expectedRevision?: string;
             };
             header: {
-                "X-Base-Pay-Format": "2";
+                "X-Base-Pay-Format": "4";
             };
             path: {
                 assignmentId: string;
@@ -28930,7 +29008,7 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
-                    "X-Base-Pay-Format": "2";
+                    "X-Base-Pay-Format": "4";
                     [name: string]: unknown;
                 };
                 content: {
@@ -28954,7 +29032,7 @@ export interface operations {
                 selectedAwardId?: string;
             };
             header: {
-                "X-Base-Pay-Format": "3";
+                "X-Base-Pay-Format": "4";
             };
             path: {
                 assignmentId: string;
@@ -28966,7 +29044,7 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
-                    "X-Base-Pay-Format": "3";
+                    "X-Base-Pay-Format": "4";
                     [name: string]: unknown;
                 };
                 content: {
@@ -28988,7 +29066,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                "X-Base-Pay-Format": "2";
+                "X-Base-Pay-Format": "4";
                 "X-CSRF-Token": string;
                 "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
                 "X-Award-Confirmation"?: string;
@@ -29007,7 +29085,7 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
-                    "X-Base-Pay-Format": "2";
+                    "X-Base-Pay-Format": "4";
                     [name: string]: unknown;
                 };
                 content: {

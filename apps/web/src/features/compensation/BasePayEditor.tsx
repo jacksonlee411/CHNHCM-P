@@ -17,7 +17,6 @@ import { useRead, message } from '../../shared/useRead';
 import {
   awardChannel,
   awardLabels,
-  awardOriginal,
   payContext,
   payMoney,
   recoverAward,
@@ -58,12 +57,18 @@ export function BasePayEditor({
   const target = award ?? detail.current,
     correction = action === 'CORRECT',
     withdrawing = action === 'WITHDRAW';
-  const original = useRead(award?.revision, () => awardOriginal(award!.awardId, award!.revision));
+  const original = useRead(award?.revision, async () => {
+    const prepared = await payContext(detail.assignmentId, award!.effectiveDate, 1, undefined, false, award);
+    if (!prepared.target) throw new Error('所选核定不可用');
+    return prepared.target;
+  }, 'fresh');
   const [day, setDay] = useState(initialDay);
   const [editedAmount, setEditedAmount] = useState<string>();
   const [rateRevision, setRateRevision] = useState<string>();
   const [compare, setCompare] = useState(false);
-  const [reason, setReason] = useState(correction ? (award?.reason ?? '') : '');
+  const [editedReason, setReason] = useState<string>();
+  const originalReason = correction ? (original.data?.reason ?? '') : '';
+  const reason = editedReason ?? originalReason;
   const [note, setNote] = useState('');
   const [plan, setPlan] = useState<string>();
   const [version, setVersion] = useState(detail.version);
@@ -104,7 +109,7 @@ export function BasePayEditor({
     day !== initialDay ||
     (editedAmount !== undefined && editedAmount !== (target?.amount ?? '')) ||
     rateRevision !== undefined ||
-    reason !== (correction ? (award?.reason ?? '') : '') ||
+    reason !== originalReason ||
     note !== '' ||
     plan !== undefined;
   const sent = useRef<{ key: string; body: Command } | undefined>(undefined);
@@ -148,7 +153,7 @@ export function BasePayEditor({
   );
   const [reloading, setReloading] = useState(false);
   const targetChanged =
-    !!award && !detail.items.some((item) => item.revision === award.revision && item.current);
+    !!award && (detail.current?.awardId !== award.awardId || detail.current.revision !== award.revision || original.status === 409);
   const refreshSource = () => {
     setReloading(true);
     setIssue(undefined);
@@ -186,7 +191,7 @@ export function BasePayEditor({
       reloading ||
       targetChanged ||
       (rateRevision && rateRevision !== candidate?.rateRevision) ||
-      (day && !basis.data) ||
+      (day && !basis.data) || (award && !original.data) ||
       version !== detail.version
     )
       return;
@@ -197,7 +202,7 @@ export function BasePayEditor({
       command.note = note;
     }
     if (!withdrawing) {
-      if (!correction || reason !== award?.reason) command.reason = reason;
+      if (!correction || reason !== originalReason) command.reason = reason;
       if (!correction || !keepOriginal || (editedAmount !== undefined && amount !== award?.amount)) {
         if (!day) {
           setIssue({ text: '请填写决定生效日期', field: 'effectiveDate' });
@@ -263,7 +268,7 @@ export function BasePayEditor({
         color={withdrawing ? 'error' : 'primary'}
         disabled={
           disabled ||
-          readingBasis ||
+          readingBasis || (!!award && !original.data) ||
           !!basis.error ||
           conflict ||
           reloading ||
@@ -275,13 +280,14 @@ export function BasePayEditor({
       </Button>
     </>
   );
-  const restoration = award?.restoration;
+  const restoration = original.data?.restoration;
   return (
     <ObjectForm>
       <form id="pay-award-form" onSubmit={submit} noValidate>
         {host ? createPortal(controls, host) : controls}
         <UnsavedChangesDialog {...exit.dialog} />
         {issue && <ObjectFormError id="pay-error" message={issue.text} />}
+        {original.error && !targetChanged && <Alert severity="error" action={<Button onClick={original.refresh}>重试</Button>}>{original.error}</Alert>}
         {targetChanged && <Alert severity="warning">原笔已更正或撤去，请返回核定记录选择最新修订。</Alert>}
         {!targetChanged && (conflict || version !== detail.version) && (
           <Alert severity="warning" action={<Button onClick={refreshSource}>重读依据</Button>}>

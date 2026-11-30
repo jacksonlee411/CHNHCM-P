@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -65,7 +66,6 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	if n := f.scalar("SELECT count(*) FROM compensation.award_revision WHERE assignment_id=$1", id); n != 0 {
 		t.Fatalf("invalid submissions created %d revisions", n)
 	}
-	key := foundation.NewID()
 	// Two authenticated sessions race their exact same timeline expectation.
 	other := f.login("admin", f.password)
 	type result struct {
@@ -74,33 +74,39 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 		value  planBody
 		err    error
 	}
-	results := make(chan result, 2)
-	start := make(chan struct{})
-	for _, actor := range []*browser{b, other} {
-		go func(actor *browser) {
-			<-start
-			k := foundation.NewID()
-			status, value, e := actor.response("POST", path, one, k)
-			results <- result{k, status, value, e}
-		}(actor)
-	}
-	close(start)
-	var original planBody
-	codes := map[int]int{}
-	for range 2 {
-		r := <-results
-		must(t, r.err)
-		codes[r.status]++
-		if r.status == 200 {
-			key = r.key
-			original = r.value["award"].(planBody)
+	raceSameRevision := func(command planBody) (string, planBody) {
+		t.Helper()
+		results := make(chan result, 2)
+		start := make(chan struct{})
+		for _, actor := range []*browser{b, other} {
+			go func(actor *browser) {
+				<-start
+				k := foundation.NewID()
+				status, value, e := actor.response("POST", path, command, k)
+				results <- result{k, status, value, e}
+			}(actor)
 		}
+		close(start)
+		var original planBody
+		var key string
+		codes := map[int]int{}
+		for range 2 {
+			r := <-results
+			must(t, r.err)
+			codes[r.status]++
+			if r.status == 200 {
+				key = r.key
+				original = r.value["award"].(planBody)
+			}
+		}
+		if codes[200] != 1 || codes[409] != 1 {
+			t.Fatalf("concurrent first %v", codes)
+		}
+		mismatch := draft("ADJUST", dec, "14500")
+		b.call("POST", path, mismatch, key, 409)
+		return key, original
 	}
-	if codes[200] != 1 || codes[409] != 1 {
-		t.Fatalf("concurrent first %v", codes)
-	}
-	mismatch := draft("ADJUST", dec, "14500")
-	b.call("POST", path, mismatch, key, 409)
+	key, original := raceSameRevision(one)
 	replay := b.call("POST", path, one, key, 200)
 	if replay["submissionId"] != key || replay["award"].(planBody)["revision"] != original["revision"] {
 		t.Fatal("retry must return the original submission and revision", replay)
@@ -111,7 +117,7 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	b.call("POST", path, one, foundation.NewID(), 409)
 	two := draft("CORRECT", first, "12000")
 	two["awardId"], two["expectedRevision"], two["note"] = original["awardId"], original["revision"], "与原通知核对"
-	corrected := b.call("POST", path, two, foundation.NewID(), 200)["award"].(planBody)
+	_, corrected := raceSameRevision(two)
 	timeline := func(id any) planBody {
 		return b.call("GET", path+"?selectedAwardId="+id.(string), nil, "", 200)
 	}
@@ -124,8 +130,76 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 		t.Fatal(open)
 	}
 	later := b.call("POST", path, draft("ADJUST", jan, "13000"), foundation.NewID(), 200)["award"].(planBody)
+	logPath := "/api/v1/persons/" + x.person + "/changes"
+	readLog := func() planBody {
+		return b.call("POST", logPath, planBody{"mode": "unified", "assignmentId": id, "source": "pay"}, "", 200)
+	}
+	checkDifference := func(page planBody, revision any, before, after string) {
+		t.Helper()
+		for _, raw := range page["items"].([]any) {
+			row := raw.(planBody)
+			if row["id"] != revision {
+				continue
+			}
+			for _, item := range row["diffs"].([]any) {
+				diff := item.(planBody)
+				if diff["fieldKey"] == "salary" && diff["before"] == before && diff["after"] == after {
+					return
+				}
+			}
+		}
+		t.Fatalf("missing salary difference %v %s → %s in %v", revision, before, after, page)
+	}
+	firstPage := readLog()
+	if firstPage["total"] != 3.0 {
+		t.Fatal(firstPage)
+	}
+	checkDifference(firstPage, corrected["revision"], "12,100.00 元/月", "12,000.00 元/月")
+	checkDifference(firstPage, later["revision"], "12,000.00 元/月", "13,000.00 元/月")
+	other.call("POST", logPath, planBody{"mode": "unified", "assignmentId": id, "snapshotRef": firstPage["snapshotRef"]}, "", 404)
+	for _, q := range []planBody{{"mode": "access", "page": 1}, {"mode": "unified", "throughSourceVersion": corrected["revision"]}, {"snapshotRef": firstPage["snapshotRef"]}} {
+		b.call("POST", logPath, q, "", 400)
+	}
+	rejectOld := func(input planBody, key string) {
+		t.Helper()
+		raw, err := json.Marshal(input)
+		must(t, err)
+		r, err := http.NewRequest("POST", f.server.URL+path, bytes.NewReader(raw))
+		must(t, err)
+		r.Header.Set("Origin", f.server.URL)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-CSRF-Token", b.csrf)
+		r.Header.Set("Idempotency-Key", key)
+		r.Header.Set("X-Base-Pay-Format", "2")
+		response, err := b.client.Do(r)
+		must(t, err)
+		defer response.Body.Close()
+		var fault planBody
+		must(t, json.NewDecoder(response.Body).Decode(&fault))
+		if response.StatusCode != 400 || fault["code"] != "M09_AWARD_FORMAT" {
+			t.Fatalf("old write %d %v", response.StatusCode, fault)
+		}
+	}
+	for _, action := range []string{"CORRECT", "WITHDRAW"} {
+		old := draft(action, first, "12150")
+		old["awardId"] = corrected["awardId"]
+		old["expectedRevision"] = corrected["revision"]
+		old["note"] = "旧窗口"
+		rejectOld(old, foundation.NewID())
+	}
+	for _, table := range []string{"award_revision", "award_receipt", "award_outbox", "award_comparison"} {
+		if count := f.scalar("SELECT count(*) FROM compensation."+table+" WHERE instance_id=$1", f.instance); count != 3 {
+			t.Fatalf("%s after old forms %d", table, count)
+		}
+	}
+	mismatch := draft("CORRECT", first, "12150")
+	mismatch["awardId"], mismatch["expectedRevision"], mismatch["note"] = original["awardId"], later["revision"], "错配修订"
+	b.call("POST", path, mismatch, foundation.NewID(), 404)
 	closed := readFirst()
 	parts = closed["policyPeriods"].([]any)
+	if _, exists := closed["items"]; exists {
+		t.Fatal("salary detail included full history")
+	}
 	if len(parts) != 2 || closed["endInclusive"] != "2026-12-31" || len(closed["dates"].([]any)) != 2 ||
 		closed["dates"].([]any)[0].(planBody)["awardId"] != corrected["awardId"] ||
 		closed["current"].(planBody)["revision"] != corrected["revision"] ||
@@ -172,13 +246,14 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	if resolution["outcome"] != "not_applied" {
 		t.Fatal(resolution)
 	}
+	rejectOld(retryInput, retryID)
 	b.call("POST", path, retryInput, retryID, 409)
 	resend := func(body planBody, want int) {
 		raw, e := json.Marshal(body)
 		must(t, e)
 		r, e := http.NewRequest("POST", f.server.URL+path, bytes.NewReader(raw))
 		must(t, e)
-		r.Header.Set("X-Base-Pay-Format", "2")
+		r.Header.Set("X-Base-Pay-Format", "4")
 		r.Header.Set("Origin", f.server.URL)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("X-CSRF-Token", b.csrf)
@@ -198,6 +273,37 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	saved := b.call("POST", receiptRoot+"/resolve", planBody{}, "", 200)
 	if saved["award"].(planBody)["amount"] != "12800.00" {
 		t.Fatal(saved)
+	}
+	middle := saved["award"].(planBody)
+	withdrawn := b.call("POST", path, planBody{"action": "WITHDRAW", "effectiveDate": "2026-12-15", "expectedVersion": get(dec)["version"], "awardId": middle["awardId"], "expectedRevision": middle["revision"], "note": "误建的十二月决定"}, foundation.NewID(), 200)["award"].(planBody)
+	fix := draft("CORRECT", first, "12200")
+	fix["awardId"], fix["expectedRevision"], fix["note"] = corrected["awardId"], corrected["revision"], "核对十一月原件"
+	b.call("POST", path, fix, foundation.NewID(), 200)
+	for _, day := range []string{"2026-12-15", "2026-12-31"} {
+		if get(day)["current"].(planBody)["amount"] != "12200.00" {
+			t.Fatal("incorrect current salary after predecessor correction", day)
+		}
+	}
+	for _, pair := range []struct {
+		original      planBody
+		before, after string
+	}{{middle, "12,000.00 元/月", "12,800.00 元/月"}, {withdrawn, "12,800.00 元/月", "12,000.00 元/月"}} {
+		checkDifference(readLog(), pair.original["revision"], pair.before, pair.after)
+		url := "/api/v1/compensation/awards/" + pair.original["awardId"].(string) + "/revisions/" + pair.original["revision"].(string)
+		values := b.call("GET", url, nil, "", 200)["comparison"].(planBody)
+		side := "beforeOriginal"
+		if pair.original["action"] == "WITHDRAW" {
+			side = "afterOriginal"
+		}
+		if values[side].(planBody)["revision"] != corrected["revision"] {
+			t.Fatal("original did not locate the salary in effect at the time", values)
+		}
+		if values["before"] != pair.before || values["after"] != pair.after {
+			t.Fatal("comparison changed retroactively", values)
+		}
+	}
+	if get(jan)["current"].(planBody)["revision"] != later["revision"] || b.call("GET", receiptRoot, nil, "", 200)["award"].(planBody)["revision"] != middle["revision"] {
+		t.Fatal("independent successor or original receipt changed")
 	}
 	// Validate selection against the chosen plan only. A second suitable plan does not invalidate an old draft.
 	prior := draft("ADJUST", "2026-12-20", "16000")
@@ -278,6 +384,21 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	reader.call("GET", secondaryPath+"?selectedAwardId="+original["awardId"].(string), nil, "", 404)
 	reader.call("GET", origPath, nil, "", 404)
 	reader.call("GET", "/api/v1/compensation/award-receipts/"+key, nil, "", 404)
+	scopeQuery := planBody{"mode": "access", "assignmentId": secondary}
+	if sources := reader.call("POST", logPath, scopeQuery, "", 200)["sources"].([]any); len(sources) != 0 {
+		t.Fatal(sources)
+	}
+	reader.call("POST", logPath, planBody{"mode": "unified", "assignmentId": secondary}, "", 404)
+	f.exec("INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'history')", f.instance, reader.subject, secondary)
+	if sources := reader.call("POST", logPath, scopeQuery, "", 200)["sources"].([]any); len(sources) != 1 || sources[0] != "pay" {
+		t.Fatal(sources)
+	}
+	emptyQuery := planBody{"mode": "unified", "assignmentId": secondary}
+	emptyPage := reader.call("POST", logPath, emptyQuery, "", 200)
+	if emptyPage["total"] != 0.0 || emptyPage["throughSourceVersion"] != nil {
+		t.Fatal(emptyPage)
+	}
+	emptyQuery["snapshotRef"] = emptyPage["snapshotRef"]
 	secondaryRoot := "/api/v1/assignments/" + secondary
 	b.call("POST", secondaryRoot+"/grade-records", planBody{"businessDate": first, "expectedSourceVersion": head(secondary, first), "grade": grade, "notice": "独立兼岗职级决定"}, foundation.NewID(), 200)
 	f.exec("INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','withdraw','use'])", f.instance, b.subject, secondary)
@@ -296,6 +417,14 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 		return nil
 	}
 	future := b.call("POST", secondaryPath, secDraft("FIRST", jan, "13000"), foundation.NewID(), 200)["award"].(planBody)
+	if empty := reader.call("POST", logPath, emptyQuery, "", 200); empty["total"] != 0.0 {
+		t.Fatal(empty)
+	}
+	if fresh := reader.call("POST", logPath, planBody{"mode": "unified", "assignmentId": secondary}, "", 200); fresh["total"] != 1.0 {
+		t.Fatal(fresh)
+	}
+	f.exec("DELETE FROM access.base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", reader.subject, secondary)
+	reader.call("POST", logPath, emptyQuery, "", 404)
 	earlierInput := secDraft("ADJUST", first, "10500")
 	earlierKey := foundation.NewID()
 	f.exec("ALTER TABLE compensation.award_outbox ADD CONSTRAINT test_atomic_award CHECK(false) NOT VALID")
@@ -372,10 +501,48 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 		t.Fatal(decision)
 	}
 	f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action IN ('compplan.history.read','graderate.history.read')", b.subject)
+	checkDifference(readLog(), corrected["revision"], "12,100.00 元/月", "12,000.00 元/月")
 	if v := b.call("GET", origPath, nil, "", 200); v["basis"] != nil || v["amount"] != "12100.00" {
 		t.Fatal(v)
 	}
+	// Pin more than one page across all three domains, then revoke one source.
+	f.exec("INSERT INTO access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids) VALUES($1,$2,'history.read','history',array['name','number'],array[$3::uuid])", f.instance, b.subject, x.person)
+	personPath := "/api/v1/persons/" + x.person
+	personVersion := b.call("GET", personPath, nil, "", 200)["sourceVersion"]
+	for i := 0; i < 21; i++ {
+		personVersion = b.call("POST", personPath+"/corrections", planBody{"expectedSourceVersion": personVersion, "name": fmt.Sprintf("工资联合分页样本%d", i), "submissionId": foundation.NewID()}, "", 200)["sourceVersion"]
+	}
+	all := planBody{"mode": "unified", "assignmentId": id}
+	pageOne := b.call("POST", logPath, all, "", 200)
+	if len(pageOne["sources"].([]any)) != 3 || len(pageOne["items"].([]any)) != 20 {
+		t.Fatal("three sources in first page", pageOne)
+	}
+	all["snapshotRef"], all["page"] = pageOne["snapshotRef"], 2
+	pageTwo := b.call("POST", logPath, all, "", 200)
+	seen := map[any]bool{}
+	sourceSet := map[any]bool{}
+	for _, page := range []planBody{pageOne, pageTwo} {
+		for _, raw := range page["items"].([]any) {
+			item := raw.(planBody)
+			if seen[item["id"]] {
+				t.Fatal("duplicate group")
+			}
+			seen[item["id"]] = true
+			sourceSet[item["source"]] = true
+		}
+	}
+	if float64(len(seen)) != pageOne["total"] || len(sourceSet) != 3 {
+		t.Fatal("mixed pages", len(seen), pageOne["total"], sourceSet)
+	}
 	f.exec("DELETE FROM access.base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='read'", b.subject, id)
+	all["source"] = "pay"
+	b.call("POST", logPath, all, "", 400)
+	delete(all, "source")
+	remaining := b.call("POST", logPath, all, "", 200)
+	if remaining["total"].(float64) >= pageOne["total"].(float64) {
+		t.Fatal("lost pay source still counted", remaining)
+	}
+
 	b.call("GET", path, nil, "", 404)
 	b.call("GET", origPath, nil, "", 404)
 	b.call("GET", "/api/v1/compensation/award-receipts/"+key, nil, "", 404)

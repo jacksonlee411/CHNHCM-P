@@ -426,275 +426,277 @@ func (st *Store) OriginalAction(ctx context.Context, c f.Credentials, id, revisi
 	if !f.ValidID(id) || revision != "" && !f.ValidID(revision) {
 		return out, f.Fail(404, "HIRE_UNAVAILABLE", "所选办理不可用")
 	}
-	err = st.within(ctx, c, false, true, func(u *unit) error {
-		a, e := u.action(ctx, id)
-		if e != nil {
-			return e
+	err = st.within(ctx, c, false, true, func(u *unit) error { return u.readActionOriginal(ctx, c, id, revision, &out) })
+	return
+}
+func (u *unit) readActionOriginal(ctx context.Context, c f.Credentials, id, revision string, out *h.Original) error {
+	st := u.store
+	a, e := u.action(ctx, id)
+	if e != nil {
+		return e
+	}
+	if h.RelationAction(a.Kind) {
+		*out, e = u.relationOriginal(ctx, a, revision)
+		if e == nil {
+			e = u.identifyOriginal(ctx, c, a, out)
 		}
-		if h.RelationAction(a.Kind) {
-			out, e = u.relationOriginal(ctx, a, revision)
-			if e == nil {
-				e = u.identifyOriginal(ctx, c, a, &out)
-			}
-			return e
-		}
+		return e
+	}
 
-		current, e := u.actionDisclosure(ctx, a, true)
-		if e != nil {
-			return e
-		}
-		if !current.from && !current.to {
-			return f.Fail(403, "HIRE_DENIED", "当前权限不允许读取原件")
-		}
-		currentView := revision == ""
-		if currentView {
-			revision = a.Revision
-		}
-		var version string
-		e = u.tx.QueryRow(ctx, `SELECT version FROM staffing.employment_revision_publication WHERE instance_id=$1 AND assignment_id=$2 AND action_id=$3 AND revision=$4`, st.Instance, a.Assignment, id, revision).Scan(&version)
-		if errors.Is(e, pgx.ErrNoRows) {
-			return f.Fail(404, "ACTION_REVISION_UNAVAILABLE", "所选修订不可用")
-		}
-		if e != nil {
-			return e
-		}
-		issued, e := scanHireAction(u.tx.QueryRow(ctx, assignmentActionAtSourceSQL+" WHERE a.instance_id=$1 AND a.id=$2", st.Instance, id, version))
-		if e != nil {
-			return e
-		}
-		if currentView {
-			// A later cancellation is visible on the current action, but not on its issued revision.
-			issued.Cancelled = a.Cancelled
-		}
-		a = issued
-		disclosure, e := u.actionDisclosure(ctx, a, true)
-		if e != nil {
-			return e
-		}
-		if !disclosure.from && !disclosure.to {
-			return f.Fail(403, "HIRE_DENIED", "当前权限不允许读取本次修订")
-		}
-		rows, e := u.tx.Query(ctx, `WITH RECURSIVE revisions AS (
+	current, e := u.actionDisclosure(ctx, a, true)
+	if e != nil {
+		return e
+	}
+	if !current.from && !current.to {
+		return f.Fail(403, "HIRE_DENIED", "当前权限不允许读取原件")
+	}
+	currentView := revision == ""
+	if currentView {
+		revision = a.Revision
+	}
+	var version string
+	e = u.tx.QueryRow(ctx, `SELECT version FROM staffing.employment_revision_publication WHERE instance_id=$1 AND assignment_id=$2 AND action_id=$3 AND revision=$4`, st.Instance, a.Assignment, id, revision).Scan(&version)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return f.Fail(404, "ACTION_REVISION_UNAVAILABLE", "所选修订不可用")
+	}
+	if e != nil {
+		return e
+	}
+	issued, e := scanHireAction(u.tx.QueryRow(ctx, assignmentActionAtSourceSQL+" WHERE a.instance_id=$1 AND a.id=$2", st.Instance, id, version))
+	if e != nil {
+		return e
+	}
+	if currentView {
+		// A later cancellation is visible on the current action, but not on its issued revision.
+		issued.Cancelled = a.Cancelled
+	}
+	a = issued
+	disclosure, e := u.actionDisclosure(ctx, a, true)
+	if e != nil {
+		return e
+	}
+	if !disclosure.from && !disclosure.to {
+		return f.Fail(403, "HIRE_DENIED", "当前权限不允许读取本次修订")
+	}
+	rows, e := u.tx.Query(ctx, `WITH RECURSIVE revisions AS (
  SELECT r.*, 1 AS depth FROM staffing.employment_action_revision r
  WHERE r.instance_id=$1 AND r.action_id=$2 AND r.previous_revision IS NULL
  UNION ALL SELECT r.*, prev.depth+1 FROM revisions prev
  JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.previous_revision)=(prev.instance_id,prev.action_id,prev.revision))
  SELECT coalesce(nullif(operator_snapshot->>'displayName',''),operator_snapshot->>'login',actor::text),revision,actor,
  to_char(recorded_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') FROM revisions ORDER BY depth DESC,recorded_at DESC,revision`, st.Instance, id)
-		if e != nil {
-			return e
+	if e != nil {
+		return e
+	}
+	revisions, e := pgx.CollectRows(rows, pgx.RowToStructByPos[h.Revision])
+	if e != nil {
+		return e
+	}
+	e = u.tx.QueryRow(ctx, "SELECT adoption FROM staffing.employment_action_revision WHERE instance_id=$1 AND action_id=$2 AND revision=$3", st.Instance, id, a.Revision).Scan(out)
+	if e == nil && out.Manager != nil && out.Manager.Manager != "" {
+		ok, err := u.discloseManager(ctx, out.Manager, a.BusinessDate)
+		if err != nil {
+			return err
 		}
-		revisions, e := pgx.CollectRows(rows, pgx.RowToStructByPos[h.Revision])
-		if e != nil {
-			return e
+		if !ok {
+			out.Manager = nil
 		}
-		e = u.tx.QueryRow(ctx, "SELECT adoption FROM staffing.employment_action_revision WHERE instance_id=$1 AND action_id=$2 AND revision=$3", st.Instance, id, a.Revision).Scan(&out)
-		if e == nil && out.Manager != nil && out.Manager.Manager != "" {
-			ok, err := u.discloseManager(ctx, out.Manager, a.BusinessDate)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				out.Manager = nil
-			}
+	}
+	if e == nil && out.Sources != nil && out.Sources.Offer != nil {
+		ref := out.Sources.Offer
+		_, readErr := st.OfferHandoffs.OfferForHire(dbtx.With(ctx, u.tx), c, ref.Offer, ref.Version, false)
+		var fault *f.Fault
+		if errors.As(readErr, &fault) && (fault.Status == 403 || fault.Status == 404) {
+			out.Sources.Offer = nil
+		} else if readErr != nil {
+			return readErr
 		}
-		if e == nil && out.Sources != nil && out.Sources.Offer != nil {
-			ref := out.Sources.Offer
-			_, readErr := st.OfferHandoffs.OfferForHire(dbtx.With(ctx, u.tx), c, ref.Offer, ref.Version, false)
-			var fault *f.Fault
-			if errors.As(readErr, &fault) && (fault.Status == 403 || fault.Status == 404) {
-				out.Sources.Offer = nil
-			} else if readErr != nil {
-				return readErr
-			}
+	}
+	if e == nil && out.Sources != nil && out.Sources.Decision != nil {
+		ref := out.Sources.Decision
+		opt, err := scanDecision(u.tx.QueryRow(ctx, `WITH versions AS (SELECT * FROM staffing.appointment_version WHERE instance_id=$1 AND source=$3 AND version=$4) `+memberSelect, st.Instance, a.Person, ref.Source, ref.Version))
+		if err != nil {
+			return err
 		}
-		if e == nil && out.Sources != nil && out.Sources.Decision != nil {
-			ref := out.Sources.Decision
-			opt, err := scanDecision(u.tx.QueryRow(ctx, `WITH versions AS (SELECT * FROM staffing.appointment_version WHERE instance_id=$1 AND source=$3 AND version=$4) `+memberSelect, st.Instance, a.Person, ref.Source, ref.Version))
-			if err != nil {
-				return err
-			}
-			if opt.Ref != *ref {
-				return errors.New("adopted appointment row unavailable")
-			}
-			out.Appointment = &opt
+		if opt.Ref != *ref {
+			return errors.New("adopted appointment row unavailable")
 		}
-		if e != nil {
-			return e
-		}
-		visibleSegments := func(all []staff.AssignmentSegment) ([]staff.AssignmentSegment, error) {
-			segs := all[:0]
-			for _, seg := range all {
-				if seg.DepartmentID != "" {
-					ok, err := u.employmentAllowed(ctx, "history", a.Person, a.Employer, seg.DepartmentID, false)
-					if err != nil {
-						return nil, err
-					}
-					if !ok {
-						continue
-					}
-					ok, err = u.employmentAllowed(ctx, "read", a.Person, a.Employer, seg.DepartmentID, false)
-					if err != nil {
-						return nil, err
-					}
-					if !ok {
-						continue
-					}
+		out.Appointment = &opt
+	}
+	if e != nil {
+		return e
+	}
+	visibleSegments := func(all []staff.AssignmentSegment) ([]staff.AssignmentSegment, error) {
+		segs := all[:0]
+		for _, seg := range all {
+			if seg.DepartmentID != "" {
+				ok, err := u.employmentAllowed(ctx, "history", a.Person, a.Employer, seg.DepartmentID, false)
+				if err != nil {
+					return nil, err
 				}
-				segs = append(segs, seg)
+				if !ok {
+					continue
+				}
+				ok, err = u.employmentAllowed(ctx, "read", a.Person, a.Employer, seg.DepartmentID, false)
+				if err != nil {
+					return nil, err
+				}
+				if !ok {
+					continue
+				}
 			}
-			return segs, nil
+			segs = append(segs, seg)
 		}
-		if out.Sources != nil {
-			if out.Sources.Segments, e = visibleSegments(out.Sources.Segments); e != nil {
+		return segs, nil
+	}
+	if out.Sources != nil {
+		if out.Sources.Segments, e = visibleSegments(out.Sources.Segments); e != nil {
+			return e
+		}
+	}
+	e = u.tx.QueryRow(ctx, `SELECT coalesce((SELECT adoption->>'departmentName' FROM staffing.assignment_segment
+            WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND ($6='' OR department_id=nullif($5,'')::uuid) AND period @> coalesce(nullif($6,'')::date-1,$4::date)),'')`, st.Instance, a.Assignment, version, a.BusinessDate, a.Department, exitBoundary(out.Exit)).Scan(&out.DepartmentName)
+	if e != nil {
+		return e
+	}
+	if out.Promotion != nil {
+		out.DepartmentName = out.Promotion.DepartmentName
+	}
+	if out.Transfer != nil {
+		transfer := out.Transfer
+		if out.Promotion != nil {
+			disclosure.from = true
+			disclosure.to, e = u.employmentAllowed(ctx, "history", a.Person, a.Employer, transfer.After.Department, false)
+			if e != nil {
 				return e
 			}
-		}
-		e = u.tx.QueryRow(ctx, `SELECT coalesce((SELECT adoption->>'departmentName' FROM staffing.assignment_segment
-            WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND ($6='' OR department_id=nullif($5,'')::uuid) AND period @> coalesce(nullif($6,'')::date-1,$4::date)),'')`, st.Instance, a.Assignment, version, a.BusinessDate, a.Department, exitBoundary(out.Exit)).Scan(&out.DepartmentName)
-		if e != nil {
-			return e
-		}
-		if out.Promotion != nil {
-			out.DepartmentName = out.Promotion.DepartmentName
-		}
-		if out.Transfer != nil {
-			transfer := out.Transfer
-			if out.Promotion != nil {
-				disclosure.from = true
-				disclosure.to, e = u.employmentAllowed(ctx, "history", a.Person, a.Employer, transfer.After.Department, false)
-				if e != nil {
-					return e
-				}
-				read, e := u.employmentAllowed(ctx, "read", a.Person, a.Employer, transfer.After.Department, false)
-				if e != nil {
-					return e
-				}
-				disclosure.to = disclosure.to && read
+			read, e := u.employmentAllowed(ctx, "read", a.Person, a.Employer, transfer.After.Department, false)
+			if e != nil {
+				return e
 			}
-			if successor := transfer.After.Succession; successor != nil {
-				incumbent, err := u.assignmentIdentity(ctx, successor.Assignment)
+			disclosure.to = disclosure.to && read
+		}
+		if successor := transfer.After.Succession; successor != nil {
+			incumbent, err := u.assignmentIdentity(ctx, successor.Assignment)
+			if err != nil {
+				return err
+			}
+			allowed := disclosure.to
+			for _, grant := range []string{"read", "history"} {
+				ok, err := u.employmentAllowed(ctx, grant, incumbent.Person, incumbent.Employer, transfer.After.Department, false)
 				if err != nil {
 					return err
 				}
-				allowed := disclosure.to
-				for _, grant := range []string{"read", "history"} {
-					ok, err := u.employmentAllowed(ctx, grant, incumbent.Person, incumbent.Employer, transfer.After.Department, false)
-					if err != nil {
-						return err
-					}
-					allowed = allowed && ok
-				}
-				if !allowed {
-					transfer.After.Succession = nil
-				}
+				allowed = allowed && ok
 			}
-			if !disclosure.to {
-				a.Department, a.Job = transfer.BeforeDepartment, transfer.BeforeJob
-				out.DepartmentName = transfer.BeforeDepartmentName
-				transfer.After = h.JobTransfer{}
-				transfer.AfterGrade = nil
-				if out.Promotion != nil {
-					out.Promotion.After.Job = ""
-					out.Promotion.After.JobRevision = ""
-					out.Promotion.After.JobSource = ""
-				}
-			}
-			if disclosure.to {
-				transfer.After.Segments, e = visibleSegments(transfer.After.Segments)
-				if e != nil {
-					return e
-				}
-				if !slices.ContainsFunc(transfer.After.Segments, func(v staff.AssignmentSegment) bool { return v.Position != "" }) {
-					transfer.After.Position = ""
-					transfer.After.Duty = nil
-				}
-			}
-			if !disclosure.from {
-				transfer.BeforePosition, transfer.BeforePositionName = "", ""
-				transfer.BeforeGrade = nil
-				transfer.BeforeDepartment, transfer.BeforeJob, transfer.BeforeDepartmentName, transfer.BeforeJobName = "", "", "", ""
+			if !allowed {
+				transfer.After.Succession = nil
 			}
 		}
-		a.CanHistory = true
-		for _, rev := range revisions {
-			visible, e := u.revisionVisible(ctx, a, rev.ID)
-			if e != nil {
-				return e
-			}
-			if visible {
-				out.Revisions = append(out.Revisions, rev)
-			}
-		}
-		if req := out.Requires; req != nil {
-			prior, e := u.action(ctx, req.Action)
-			if e != nil {
-				return e
-			}
-			visible, e := u.revisionVisible(ctx, prior, req.Revision)
-			if e != nil {
-				return e
-			}
-			if !visible {
-				out.Requires = nil
+		if !disclosure.to {
+			a.Department, a.Job = transfer.BeforeDepartment, transfer.BeforeJob
+			out.DepartmentName = transfer.BeforeDepartmentName
+			transfer.After = h.JobTransfer{}
+			transfer.AfterGrade = nil
+			if out.Promotion != nil {
+				out.Promotion.After.Job = ""
+				out.Promotion.After.JobRevision = ""
+				out.Promotion.After.JobSource = ""
 			}
 		}
-		if ref := out.NoticeRef; ref != nil && ref.Action != a.ID {
-			prior, e := u.action(ctx, ref.Action)
+		if disclosure.to {
+			transfer.After.Segments, e = visibleSegments(transfer.After.Segments)
 			if e != nil {
 				return e
 			}
-			ok, e := u.revisionVisible(ctx, prior, ref.Revision)
-			if e != nil {
-				return e
-			}
-			if !ok {
-				out.NoticeRef = nil
+			if !slices.ContainsFunc(transfer.After.Segments, func(v staff.AssignmentSegment) bool { return v.Position != "" }) {
+				transfer.After.Position = ""
+				transfer.After.Duty = nil
 			}
 		}
-		if out.Promotion != nil && out.Promotion.WithdrawalBasis != nil {
-			ref := out.Promotion.WithdrawalBasis
-			prior, e := u.action(ctx, ref.Action)
-			if e != nil {
-				return e
-			}
-			ok, e := u.revisionVisible(ctx, prior, ref.Revision)
-			if e != nil {
-				return e
-			}
-			if !ok {
-				out.Promotion.WithdrawalBasis = nil
-			}
+		if !disclosure.from {
+			transfer.BeforePosition, transfer.BeforePositionName = "", ""
+			transfer.BeforeGrade = nil
+			transfer.BeforeDepartment, transfer.BeforeJob, transfer.BeforeDepartmentName, transfer.BeforeJobName = "", "", "", ""
 		}
-		if ref := out.Previous; ref != nil {
-			prior, e := u.action(ctx, ref.Action)
-			if e != nil {
-				return e
-			}
-			var visible bool
-			if h.RelationAction(prior.Kind) {
-				_, visible, e = u.relationVisibleAssignment(ctx, prior, "history")
-			} else {
-				visible, e = u.revisionVisible(ctx, prior, ref.Revision)
-			}
-			if e != nil {
-				return e
-			}
-			if !visible {
-				out.Previous = nil
-			}
+	}
+	a.CanHistory = true
+	for _, rev := range revisions {
+		visible, e := u.revisionVisible(ctx, a, rev.ID)
+		if e != nil {
+			return e
 		}
-		if a.Kind == "Transfer" {
-			out.Exchange, e = u.exchangeDisclosure(ctx, a, revision, true)
-			if e != nil {
-				return e
-			}
+		if visible {
+			out.Revisions = append(out.Revisions, rev)
 		}
-		out.Action = a
-		e = u.identifyOriginal(ctx, c, a, &out)
-		return e
-	})
-	return
+	}
+	if req := out.Requires; req != nil {
+		prior, e := u.action(ctx, req.Action)
+		if e != nil {
+			return e
+		}
+		visible, e := u.revisionVisible(ctx, prior, req.Revision)
+		if e != nil {
+			return e
+		}
+		if !visible {
+			out.Requires = nil
+		}
+	}
+	if ref := out.NoticeRef; ref != nil && ref.Action != a.ID {
+		prior, e := u.action(ctx, ref.Action)
+		if e != nil {
+			return e
+		}
+		ok, e := u.revisionVisible(ctx, prior, ref.Revision)
+		if e != nil {
+			return e
+		}
+		if !ok {
+			out.NoticeRef = nil
+		}
+	}
+	if out.Promotion != nil && out.Promotion.WithdrawalBasis != nil {
+		ref := out.Promotion.WithdrawalBasis
+		prior, e := u.action(ctx, ref.Action)
+		if e != nil {
+			return e
+		}
+		ok, e := u.revisionVisible(ctx, prior, ref.Revision)
+		if e != nil {
+			return e
+		}
+		if !ok {
+			out.Promotion.WithdrawalBasis = nil
+		}
+	}
+	if ref := out.Previous; ref != nil {
+		prior, e := u.action(ctx, ref.Action)
+		if e != nil {
+			return e
+		}
+		var visible bool
+		if h.RelationAction(prior.Kind) {
+			_, visible, e = u.relationVisibleAssignment(ctx, prior, "history")
+		} else {
+			visible, e = u.revisionVisible(ctx, prior, ref.Revision)
+		}
+		if e != nil {
+			return e
+		}
+		if !visible {
+			out.Previous = nil
+		}
+	}
+	if a.Kind == "Transfer" {
+		out.Exchange, e = u.exchangeDisclosure(ctx, a, revision, true)
+		if e != nil {
+			return e
+		}
+	}
+	out.Action = a
+	e = u.identifyOriginal(ctx, c, a, out)
+	return e
 }
 
 func (u *unit) identifyOriginal(ctx context.Context, c f.Credentials, a h.Action, out *h.Original) error {

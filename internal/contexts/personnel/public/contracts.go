@@ -299,14 +299,7 @@ type Result struct {
 	Version          string `json:"sourceVersion,omitempty"`
 }
 
-type Difference struct {
-	FieldKey  string `json:"fieldKey"`
-	ItemID    string `json:"itemId,omitempty"`
-	CanReveal bool   `json:"canReveal,omitempty"`
-	Field     string `json:"field"`
-	Before    string `json:"before,omitempty"`
-	After     string `json:"after,omitempty"`
-}
+type Difference = foundation.HistoryDifference
 
 // The optional link is projected for the current viewer and never stored in fault JSON.
 type DocumentConflict struct {
@@ -315,3 +308,12 @@ type DocumentConflict struct {
 }
 
 func (e *DocumentConflict) Unwrap() error { return e.Fault }
+
+// HistoryScope stores immutable references only. Source domains reauthorize
+// each original and field on every read of a saved query.
+type HistoryScope struct {
+	Sources  []string                   `json:"sources"`
+	Through  string                     `json:"through,omitempty"`
+	Versions map[string]map[string]bool `json:"versions"`
+}
+type HistoryOwner struct{ Instance, Subject, Session, Person, Assignment string }

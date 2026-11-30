@@ -102,14 +102,16 @@ async function crossUnitJourney(page: Page) {
   await expect(amount).toHaveValue('13200');
   await page.getByLabel('业务原因').fill('回到专业系列后的个人月薪约定');
   await savePay(page);
-  const records = page.getByRole('table', { name: '按日核定记录' });
-  const row = records.getByRole('row').filter({ hasText: '180,000.00 元/年' });
-  await row.getByRole('button', { name: '撤去' }).click();
+  await selectPayDate(page,'2026-12-15');
+  const menu=button(page,'更多操作 · 2026-12-15');
+  await menu.click();
+  await page.getByRole('menuitem',{name:'撤去本次核定'}).click();
   await expect(fields(page).filter({ hasText: '被撤去的基本工资' })).toContainText('180,000.00 元/年');
   await expect(fields(page).filter({ hasText: '撤去后' })).toContainText('12,000.00 元/月，2027-01-01');
   await button(page, '取消').click();
-  await expect(row.getByRole('button', { name: '撤去' })).toBeFocused();
-  await row.getByRole('button', { name: '撤去' }).click();
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await page.getByRole('menuitem',{name:'撤去本次核定'}).click();
   await page.getByLabel('撤去缘由').fill('误建年薪');
   await button(page, '确认撤去').click();
   await expect(page.locator('#pay-award-form')).toHaveCount(0);
@@ -120,14 +122,16 @@ async function crossUnitJourney(page: Page) {
     await selectPayDate(page, day);
     await expect(fields(page).filter({ hasText: '个人基本工资' })).toContainText(expected);
   }
+  await page.getByRole('tab',{name:'变更日志'}).click();
+  const records=page.getByRole('table',{name:'变更日志'});
   const original = records
     .getByRole('row')
     .filter({ hasText: '180,000.00 元/年' })
-    .filter({ hasText: '调薪' })
-    .getByRole('button', { name: '查看原件' });
+    .filter({ hasText: '调薪' }).filter({hasText:'2026-12-15'})
+    .getByRole('link', { name: '查看当次资料' });
   await original.click();
   await expect(fields(page).filter({ hasText: '个人基本工资' })).toContainText('180,000.00 元/年');
-  await button(page, '返回核定记录').click();
+  await button(page, '返回变更日志').click();
   await expect(original).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 }
@@ -167,19 +171,21 @@ test('217 原年薪更正时选择同计划的新薪标修订', async ({ page })
     expectedVersion: rate.sourceVersion,
     changes: { amount: '186000' },
   });
-  await button(page, '更正').click();
+  await button(page, '更多操作 · ' + december).click();
+  await page.getByRole('menuitem',{name:'更正本次核定'}).click();
   await expect(fields(page).filter({ hasText: '原核定工资' })).toContainText('180,000.00 元/年');
   await page.getByRole('combobox', { name: '核定依据' }).click();
   await page.getByRole('option', { name: /采用原生效日的现行薪标/ }).click();
   await expect(fields(page).filter({ hasText: '个人基本年薪' })).toContainText('186,000.00 元/年');
   await page.getByLabel('更正缘由').fill('原通知载明 186000 元');
   await savePay(page);
-  const records = page.getByRole('table', { name: '按日核定记录' });
+  await page.getByRole('tab',{name:'变更日志'}).click();
+  const records = page.getByRole('table', { name: '变更日志' });
   await expect(records).toContainText('186,000.00 元/年');
   await records
     .getByRole('row')
-    .filter({ hasText: '180,000.00 元/年' })
-    .getByRole('button', { name: '查看原件' })
+    .filter({ hasText: '首次定薪' })
+    .getByRole('link', { name: '查看当次资料' })
     .click();
   await expect(fields(page).filter({ hasText: '目标奖金' })).toContainText('22,500.00 元/年');
 });

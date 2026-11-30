@@ -4963,10 +4963,11 @@
       "id": "x01-effectiverange",
       "scope": "X01",
       "term": "EffectiveRange",
-      "zh": "有效期间",
+      "zh": "生效期间",
       "definition": "业务事实生效的日期区间，本设计使用前闭后开区间并明确粒度及时区。",
       "aliases": [
-        "EffectiveRange Types"
+        "EffectiveRange Types",
+        "有效期间"
       ],
       "kind": "project",
       "sources": [

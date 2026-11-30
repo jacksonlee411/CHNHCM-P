@@ -264,6 +264,28 @@ func TestConfirmationFromSecondaryTracksPrimaryAndHonorsNotice(t *testing.T) {
 	original := func() M {
 		return b.call("GET", "/api/v1/employment-actions/"+conf["action"].(string), nil, "", 200)["probation"].(M)
 	}
+	var confirmationGroup any
+	for _, term := range []string{main, secondary} {
+		page := b.call("POST", "/api/v1/persons/"+x.person+"/changes", M{"mode": "unified", "assignmentId": term, "source": "job"}, "", 200)
+		count := 0
+		for _, row := range page["items"].([]any) {
+			group := row.(M)
+			for _, v := range group["originals"].([]any) {
+				o := v.(M)
+				if o["revision"] != conf["revision"] {
+					continue
+				}
+				count++
+				if o["id"] != conf["action"] || confirmationGroup != nil && group["id"] != confirmationGroup {
+					t.Fatal("relationship original split across assignments", group)
+				}
+				confirmationGroup = group["id"]
+			}
+		}
+		if count != 1 {
+			t.Fatalf("confirmation appears %d times for term %s", count, term)
+		}
+	}
 	if ev := original(); ev["department"] != dest || ev["attribution"] != "notice" || ev["afterRevision"] != move["revision"] {
 		t.Fatal("通知两项事实", ev)
 	}

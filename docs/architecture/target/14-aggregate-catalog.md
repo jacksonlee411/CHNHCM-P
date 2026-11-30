@@ -238,7 +238,7 @@
 
 | 目标对象 | 聚合归属及唯一写端口 |
 | --- | --- |
-| [Identity（稳定对象标识）](17-terminology-glossary.md#term-x01-identity) / [EffectiveRange Types（有效期间）](17-terminology-glossary.md#term-x01-effectiverange) | 共享值类型 无业务写者 |
+| [Identity（稳定对象标识）](17-terminology-glossary.md#term-x01-identity) / [EffectiveRange Types（生效期间）](17-terminology-glossary.md#term-x01-effectiverange) | 共享值类型 无业务写者 |
 | [Revision（修订版本）](17-terminology-glossary.md#term-x01-revision) / [Adoption（版本采用）](17-terminology-glossary.md#term-x01-adoption) / [Event Envelope（事件信封）](17-terminology-glossary.md#term-x01-event-envelope) | 共享协议 无业务写者 |
 | [Impact Lookup Protocol（影响查询协议）](17-terminology-glossary.md#term-x01-impact-lookup-protocol) | 各域接口约定 无全局索引事实根 |
 | [DecisionRef Envelope（决定引用信封）](17-terminology-glossary.md#term-x01-decisionref-envelope) | 共享协议 决定仍归目标域 |

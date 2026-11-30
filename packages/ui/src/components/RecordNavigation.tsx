@@ -5,9 +5,9 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import type { ElementType } from 'react';
 
-export function RecordBackButton({ to, component, label = '返回列表' }: { to: string; component: ElementType; label?: string }) {
+export function RecordBackButton({ to, component, label = '返回列表', state }: { to: string; component: ElementType; label?: string; state?: unknown }) {
   const narrow = useMediaQuery('(max-width:899px)');
-  return <Button component={component} to={to} aria-label={label} title={label} size="small" startIcon={<ArrowBackIcon />} sx={{ minWidth: 0, '& .MuiButton-startIcon': { mr: narrow ? 0 : 1 } }}>{narrow ? null : label}</Button>;
+  return <Button component={component} to={to} state={state} aria-label={label} title={label} size="small" startIcon={<ArrowBackIcon />} sx={{ minWidth: 0, '& .MuiButton-startIcon': { mr: narrow ? 0 : 1 } }}>{narrow ? null : label}</Button>;
 }
 export function RecordPager({ previous, next, counter, onChange, disabled = false, focusOnMount }: {
   counter?: { position: number; count: number }; previous: boolean; next: boolean; onChange: (direction: 'previous' | 'next') => void; disabled?: boolean; focusOnMount?: string;

@@ -105,7 +105,18 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 	if receipt && !rights.History && !r.Current {
 		return c.PayAward{}, unavailable()
 	}
-	return s.awardDetails(ctx, u, r, rights.History)
+	out, e := s.awardDetails(ctx, u, r, rights.History)
+	if e != nil || !rights.History {
+		return out, e
+	}
+	op, e := scanOperation(u.tx.QueryRow(ctx, comparisonSelect+"WHERE r.instance_id=$1 AND r.award_id=$2 AND r.revision=$3", s.Instance, id, rev))
+	if e != nil {
+		return out, e
+	}
+	comparison := op.comparison()
+	out.Comparison = &comparison
+	out.Operator, out.OperatorIdentified = op.actor, op.identified
+	return out, nil
 }
 func (s *Store) AwardOriginal(ctx context.Context, cred foundation.Credentials, id, rev string) (v c.PayAward, err error) {
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
@@ -131,10 +142,13 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		return out, unavailable()
 	}
 	day := query.Day
+	if (query.Award != "") != (query.Revision != "") || query.Award != "" && (!foundation.ValidID(query.Award) || !foundation.ValidID(query.Revision)) {
+		return out, unavailable()
+	}
 	if query.Page < 1 || query.Page > 1000000 || query.Plan != "" && !foundation.ValidID(query.Plan) {
 		return out, d.Invalid("candidatePage", "请选择有效的计划或页码")
 	}
-	out = c.PayDetail{CandidatePageSize: 20, CandidatePage: 1, Assignment: id, Actions: []string{}, Candidates: []c.PayBasis{}, Items: []c.PayAward{}}
+	out = c.PayDetail{CandidatePageSize: 20, CandidatePage: 1, Assignment: id, Actions: []string{}, Candidates: []c.PayBasis{}}
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
 		if day == "" {
 			day = u.today
@@ -147,6 +161,38 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		out.Active = term.Active
 		if out.Version, e = s.payHead(ctx, u, id); e != nil {
 			return e
+		}
+		if query.Award != "" {
+			if !rights.History || !(rights.Correct || rights.Withdraw) {
+				return unavailable()
+			}
+			row, e := s.lookupAward(ctx, u, query.Award, query.Revision)
+			if e != nil {
+				return e
+			}
+			if row.Assignment != id || row.Day != day || !row.Current {
+				return d.Conflict()
+			}
+			target, e := s.awardDetails(ctx, u, row, true)
+			if e != nil {
+				return e
+			}
+			if rights.Withdraw {
+				prior, e := s.previousAward(ctx, u, id, day)
+				if e != nil {
+					return e
+				}
+				preview := &c.AwardRestoration{}
+				if prior != nil {
+					preview.Amount = prior.Amount
+					preview.PayMeasure = prior.PayMeasure
+				}
+				if e := u.tx.QueryRow(ctx, "SELECT coalesce(until_date::text,'') FROM compensation.award_period WHERE instance_id=$1 AND assignment_id=$2 AND award_id=$3", s.Instance, id, query.Award).Scan(&preview.NextDate); e != nil {
+					return e
+				}
+				target.Restoration = preview
+			}
+			out.Target = &target
 		}
 		var live int
 		if e = u.tx.QueryRow(ctx, "SELECT count(*) FROM compensation.award_period WHERE instance_id=$1 AND assignment_id=$2", s.Instance, id).Scan(&live); e != nil {
@@ -208,51 +254,6 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		return nil
 	})
 	return
-}
-
-func (s *Store) awardLog(ctx context.Context, u *unit, id string, rights access.BasePayRights) ([]c.PayAward, error) {
-	items := []c.PayAward{}
-	if !rights.History {
-		return items, nil
-	}
-	rows, e := u.tx.Query(ctx, awardSelect+"WHERE r.instance_id=$1 AND r.assignment_id=$2 ORDER BY r.effective_date DESC,r.recorded_at DESC,r.revision", s.Instance, id)
-	if e != nil {
-		return nil, e
-	}
-	var records []awardRow
-	for rows.Next() {
-		r, e := scanAward(rows)
-		if e != nil {
-			rows.Close()
-			return nil, e
-		}
-		records = append(records, r)
-	}
-	rows.Close()
-	if e = rows.Err(); e != nil {
-		return nil, e
-	}
-	if rights.Withdraw {
-		// The log is newest first. Only effective revisions can be neighbours.
-		var previous *c.PayAward
-		for i := len(records) - 1; i >= 0; i-- {
-			item := &records[i].PayAward
-			if !item.Current {
-				continue
-			}
-			item.Restoration = &c.AwardRestoration{}
-			if previous != nil {
-				item.Restoration.Amount = previous.Amount
-				item.Restoration.PayMeasure = previous.PayMeasure
-				previous.Restoration.NextDate = item.Day
-			}
-			previous = item
-		}
-	}
-	for _, r := range records {
-		items = append(items, r.PayAward)
-	}
-	return items, nil
 }
 
 func (s *Store) readAwardReceipt(ctx context.Context, u *unit, key string) (v c.AwardReceipt, err error) {

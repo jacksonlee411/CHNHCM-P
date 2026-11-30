@@ -11861,13 +11861,21 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/PersonChangeQuery'}
+            schema:
+              oneOf:
+              - {$ref: '#/components/schemas/PersonChangeQuery'}
+              - {$ref: '#/components/schemas/HistoryAccessQuery'}
+              - {$ref: '#/components/schemas/UnifiedHistoryQuery'}
       responses:
         '200':
           description: 按当前权限分页的人员办理组
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/PersonChangePage'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/PersonChangePage'}
+                - {$ref: '#/components/schemas/HistoryAccess'}
+                - {$ref: '#/components/schemas/UnifiedHistoryPage'}
         default:
           description: 请求未获受理
           content:
@@ -14159,7 +14167,7 @@ paths:
       security:
       - session: []
       parameters:
-      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["2"]}}
+      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["4"]}}
       - in: path
         name: assignmentId
         required: true
@@ -14174,11 +14182,13 @@ paths:
       - {in: query, name: candidatePage, schema: {type: integer, minimum: 1}}
       - {in: query, name: planId, schema: {type: string, format: uuid}}
       - {in: query, name: comparisonMonths, schema: {type: integer, enum: [12]}}
+      - {in: query, name: selectedAwardId, schema: {type: string, format: uuid}}
+      - {in: query, name: expectedRevision, schema: {type: string, format: uuid}}
       responses:
         '200':
           description: Authorized base pay result
           headers:
-            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["2"]}}
+            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["4"]}}
           content:
             application/json:
               schema:
@@ -14195,7 +14205,7 @@ paths:
       security:
       - session: []
       parameters:
-      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["3"]}}
+      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["4"]}}
       - in: path
         name: assignmentId
         required: true
@@ -14207,7 +14217,7 @@ paths:
         '200':
           description: Authorized base pay result
           headers:
-            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["3"]}}
+            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["4"]}}
           content:
             application/json:
               schema:
@@ -14223,7 +14233,7 @@ paths:
       security:
       - session: []
       parameters:
-      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["2"]}}
+      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["4"]}}
       - in: path
         name: assignmentId
         required: true
@@ -14253,7 +14263,7 @@ paths:
         '200':
           description: Authorized base pay result
           headers:
-            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["2"]}}
+            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["4"]}}
           content:
             application/json:
               schema:
@@ -14428,6 +14438,12 @@ components:
             $ref: '#/components/schemas/PayAllowance'
         token:
           type: string
+    AwardRevisionRef:
+      type: object
+      required: [awardId, revision]
+      properties:
+        awardId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
     PayAward:
       type: object
       additionalProperties: false
@@ -14457,6 +14473,14 @@ components:
           type: string
         basis:
           $ref: '#/components/schemas/PayBasis'
+        operatorIdentified: {type: boolean}
+        comparison:
+          type: object
+          properties:
+            before: {type: string}
+            after: {type: string}
+            beforeOriginal: {$ref: '#/components/schemas/AwardRevisionRef'}
+            afterOriginal: {$ref: '#/components/schemas/AwardRevisionRef'}
         previous:
           type: string
         restoration:
@@ -14486,7 +14510,7 @@ components:
     PayTimeline:
       type: object
       additionalProperties: false
-      required: [assignmentId, version, dates, actions, items, policyPeriods]
+      required: [assignmentId, version, dates, actions, policyPeriods]
       properties:
         assignmentId: {type: string, format: uuid}
         version: {type: string}
@@ -14515,12 +14539,12 @@ components:
               basis: {$ref: '#/components/schemas/PayBasis'}
               rateUnavailable: {type: boolean}
         actions: {type: array, items: {type: string}}
-        items: {type: array, items: {$ref: '#/components/schemas/PayAward'}}
         message: {type: string}
     PayDetail:
       type: object
       additionalProperties: false
       properties:
+        target: {$ref: '#/components/schemas/PayAward'}
         monthlyEquivalent: {type: string, description: Previous annual base divided across twelve equal months}
         candidateCount: {type: integer}
         candidatePage: {type: integer}
@@ -14548,10 +14572,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PayBasis'
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/PayAward'
       required:
       - candidateCount
       - candidatePage
@@ -14562,7 +14582,6 @@ components:
       - version
       - actions
       - candidates
-      - items
     ConfirmAward:
       type: object
       additionalProperties: false
@@ -16893,6 +16912,68 @@ components:
         filterField: {type: string, enum: [recordedAt, actor, action, changedField]}
         filterOperator: {type: string}
         filterValue: {type: string}
+    HistorySource: {type: string, enum: [profile, job, pay]}
+    HistoryAccessQuery:
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode: {type: string, enum: [access]}
+        assignmentId: {type: string, format: uuid}
+    UnifiedHistoryQuery:
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode: {type: string, enum: [unified]}
+        assignmentId: {type: string, format: uuid}
+        source: {$ref: '#/components/schemas/HistorySource'}
+        snapshotRef: {type: string, format: uuid}
+        page: {type: integer, minimum: 1}
+        pageSize: {type: integer, enum: [20, 50, 100]}
+        filterField: {type: string, enum: [recordedAt, actor, action, changedField]}
+        filterOperator: {type: string}
+        filterValue: {type: string}
+    HistoryAccess:
+      type: object
+      required: [mode, sources]
+      properties:
+        mode: {type: string, enum: [access]}
+        sources: {type: array, items: {$ref: '#/components/schemas/HistorySource'}}
+    UnifiedHistoryEntry:
+      type: object
+      required: [id, source, action, recordedAt, operator, diffs, originals]
+      properties:
+        id: {type: string, format: uuid}
+        source: {$ref: '#/components/schemas/HistorySource'}
+        action: {type: string}
+        previousSourceVersion: {type: string, format: uuid}
+        effectiveDate: {type: string, format: date}
+        recordedAt: {type: string, format: date-time}
+        operator: {type: string}
+        diffs: {type: array, items: {$ref: '#/components/schemas/PersonDifference'}}
+        originals:
+          type: array
+          items:
+            type: object
+            required: [id, revision, label]
+            properties:
+              id: {type: string, format: uuid}
+              revision: {type: string, format: uuid}
+              label: {type: string}
+    UnifiedHistoryPage:
+      type: object
+      required: [mode, sources, snapshotRef, items, total, page, pageSize, readFields, actions]
+      properties:
+        mode: {type: string, enum: [unified]}
+        sources: {type: array, items: {$ref: '#/components/schemas/HistorySource'}}
+        snapshotRef: {type: string, format: uuid}
+        items: {type: array, items: {$ref: '#/components/schemas/UnifiedHistoryEntry'}}
+        total: {type: integer}
+        page: {type: integer}
+        pageSize: {type: integer, enum: [20, 50, 100]}
+        readFields: {type: array, items: {type: string}}
+        actions: {type: array, items: {type: string}}
     PersonChangeGroup:
       type: object
       additionalProperties: false
