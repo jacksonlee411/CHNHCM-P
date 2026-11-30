@@ -58,12 +58,12 @@ func TestFixedTermDecisionRecoversOriginalCountedHire(t *testing.T) {
 	if r := b.call("POST", hires, conflict, f.NewID(), 409); r["code"] != "APPOINTMENT_CHANGED" {
 		t.Fatal(r)
 	}
-	x.h.policy("UPDATE access.employment_grant SET department_id=$2 WHERE principal_id=$1 AND action='read'", b.subject, f.NewID())
+	x.h.policy("UPDATE access.fixture_employment_grant SET department_id=$2 WHERE principal_id=$1 AND action='read'", b.subject, f.NewID())
 	b.call("POST", hires, cmd, f.NewID(), 403)
 	if r := b.call("POST", hires, cmd, key, 200); r["outcome"] != "accepted" || r["action"] != nil {
 		t.Fatal("撤权后原票仍披露了任职", r)
 	}
-	x.h.policy("UPDATE access.employment_grant SET department_id=NULL WHERE principal_id=$1 AND action='read'", b.subject)
+	x.h.policy("UPDATE access.fixture_employment_grant SET department_id=NULL WHERE principal_id=$1 AND action='read'", b.subject)
 	x.h.policy("UPDATE access.employment_grant SET department_id=$2 WHERE principal_id=$1 AND action='history'", b.subject, f.NewID())
 	b.call("POST", hires+"/preview", cmd, "", 403)
 	checkOriginal(cmd, f.NewID(), first)

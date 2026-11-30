@@ -117,7 +117,7 @@ func (st *Store) SuccessionOptions(ctx context.Context, c f.Credentials, id stri
 			if !ok {
 				continue
 			}
-			ok, e = u.employmentAllowed(ctx, "directory", other.Person, other.Employer, v.Department, false)
+			ok, e = u.termQuery(ctx, "directory", other.Assignment, other.Person, other.Employer, v.Department, false)
 			if e != nil {
 				return e
 			}

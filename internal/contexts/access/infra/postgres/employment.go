@@ -18,9 +18,10 @@ func (s *Store) EmploymentAllowed(ctx context.Context, tx pgx.Tx, actor, action,
 }
 
 func InitializeEmployment(ctx context.Context, tx pgx.Tx, instance, actor string) error {
-	_, err := tx.Exec(ctx, `WITH first AS (INSERT INTO access.employment_fixture VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING *)
+	_, err := tx.Exec(ctx, `WITH first AS (INSERT INTO access.employment_fixture VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING *), imported AS (SELECT access.import_query_grant(instance_id,principal_id,gen_random_uuid(),'development','employment.read',ARRAY['arrangement','basis'],NULL,NULL,NULL,NULL,NULL,false,NULL,NULL,NULL) FROM first)
+
 	INSERT INTO access.employment_grant(instance_id,principal_id,action,fields)
-	SELECT instance_id,principal_id,action,ARRAY['arrangement','basis'] FROM first CROSS JOIN unnest(ARRAY['hire','read','cancel','history']) AS action`, instance, actor)
+	SELECT instance_id,principal_id,action,ARRAY['arrangement','basis'] FROM first CROSS JOIN imported CROSS JOIN unnest(ARRAY['hire','cancel','history']) AS action`, instance, actor)
 	if err != nil {
 		return err
 	}
@@ -30,9 +31,10 @@ func InitializeEmployment(ctx context.Context, tx pgx.Tx, instance, actor string
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `WITH first AS (INSERT INTO access.employment_location_fixture VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING *)
+	_, err = tx.Exec(ctx, `WITH first AS (INSERT INTO access.employment_location_fixture VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING *), imported AS (SELECT access.import_query_grant(instance_id,principal_id,gen_random_uuid(),'development','employment.directory',ARRAY['arrangement','basis','location'],NULL,NULL,NULL,NULL,NULL,false,NULL,NULL,NULL) FROM first)
+
         INSERT INTO access.employment_grant(instance_id,principal_id,action,fields)
-        SELECT instance_id,principal_id,action,ARRAY['arrangement','basis','location'] FROM first CROSS JOIN unnest(ARRAY['location.change','location.correct','directory']) action`, instance, actor)
+        SELECT instance_id,principal_id,action,ARRAY['arrangement','basis','location'] FROM first CROSS JOIN imported CROSS JOIN unnest(ARRAY['location.change','location.correct']) action`, instance, actor)
 	if err != nil {
 		return err
 	}

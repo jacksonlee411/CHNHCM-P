@@ -71,11 +71,16 @@ type GrantAdoption struct {
 	Fields string `json:"fields"`
 }
 type ManagedGrant struct {
-	Read        []string       `json:"readFields,omitempty"`
-	Write       []string       `json:"writeFields,omitempty"`
-	Distinguish bool           `json:"distinguish,omitempty"`
-	CanRevoke   bool           `json:"canRevoke,omitempty"`
-	Adoption    *GrantAdoption `json:"adoption,omitempty"`
+	BoundTarget     string          `json:"-"`
+	QueryTarget     string          `json:"queryTarget,omitempty"`
+	TargetLabel     string          `json:"targetLabel,omitempty"`
+	Denied          bool            `json:"denied"`
+	Read            []string        `json:"readFields,omitempty"`
+	Write           []string        `json:"writeFields,omitempty"`
+	Distinguish     bool            `json:"distinguish,omitempty"`
+	CanRevoke       bool            `json:"canRevoke,omitempty"`
+	Adoption        *GrantAdoption  `json:"adoption,omitempty"`
+	AdoptionOptions []GrantAdoption `json:"adoptionOptions,omitempty"`
 
 	ID       string     `json:"id"`
 	Subject  string     `json:"subject"`
@@ -155,29 +160,31 @@ type ManagementQuery struct {
 }
 
 type ManagementCommand struct {
-	ImpactToken string           `json:"impactToken,omitempty"`
-	Request     string           `json:"requestId"`
-	Instance    string           `json:"instanceId"`
-	Operation   string           `json:"operation"`
-	Subject     string           `json:"subject,omitempty"`
-	ID          string           `json:"id,omitempty"`
-	Revision    int64            `json:"revision,omitempty"`
-	Login       string           `json:"login,omitempty"`
-	Display     string           `json:"displayName,omitempty"`
-	Password    string           `json:"password,omitempty"`
-	Owner       string           `json:"owner,omitempty"`
-	Reason      string           `json:"reason,omitempty"`
-	Version     *Definition      `json:"version,omitempty"`
-	NewScope    *Definition      `json:"newScope,omitempty"`
-	NewFields   *Definition      `json:"newFields,omitempty"`
-	Role        string           `json:"role,omitempty"`
-	Scope       string           `json:"scope,omitempty"`
-	Fields      string           `json:"fields,omitempty"`
-	Source      string           `json:"source,omitempty"`
-	Purpose     string           `json:"purpose,omitempty"`
-	From        *time.Time       `json:"from,omitempty"`
-	Until       *time.Time       `json:"until,omitempty"`
-	Limit       *ManagementLimit `json:"limit,omitempty"`
+	QueryTarget   string           `json:"queryTarget,omitempty"`
+	TargetVersion string           `json:"targetVersion,omitempty"`
+	ImpactToken   string           `json:"impactToken,omitempty"`
+	Request       string           `json:"requestId"`
+	Instance      string           `json:"instanceId"`
+	Operation     string           `json:"operation"`
+	Subject       string           `json:"subject,omitempty"`
+	ID            string           `json:"id,omitempty"`
+	Revision      int64            `json:"revision,omitempty"`
+	Login         string           `json:"login,omitempty"`
+	Display       string           `json:"displayName,omitempty"`
+	Password      string           `json:"password,omitempty"`
+	Owner         string           `json:"owner,omitempty"`
+	Reason        string           `json:"reason,omitempty"`
+	Version       *Definition      `json:"version,omitempty"`
+	NewScope      *Definition      `json:"newScope,omitempty"`
+	NewFields     *Definition      `json:"newFields,omitempty"`
+	Role          string           `json:"role,omitempty"`
+	Scope         string           `json:"scope,omitempty"`
+	Fields        string           `json:"fields,omitempty"`
+	Source        string           `json:"source,omitempty"`
+	Purpose       string           `json:"purpose,omitempty"`
+	From          *time.Time       `json:"from,omitempty"`
+	Until         *time.Time       `json:"until,omitempty"`
+	Limit         *ManagementLimit `json:"limit,omitempty"`
 }
 type ManagementResult struct {
 	Request   string    `json:"requestId"`
@@ -187,6 +194,7 @@ type ManagementResult struct {
 	At        time.Time `json:"at"`
 }
 type Management interface {
+	QueryTargets(context.Context, Credentials, string, string, string, string, string, int) (QueryCandidates, error)
 	ManagementView(context.Context, Credentials, ManagementQuery) (ManagementView, error)
 	Manage(context.Context, Credentials, ManagementCommand) (ManagementResult, error)
 	ManagementResult(context.Context, Credentials, string) (ManagementResult, error)
@@ -203,3 +211,28 @@ type RecoveryCommand struct {
 	Operator      string `json:"operator"`
 	MaxProxyDays  *int   `json:"maxProxyDays,omitempty"`
 }
+
+// TermIdentity contains only the identification needed to distinguish a grant target.
+type TermIdentity struct {
+	ID             string `json:"id"`
+	Person         string `json:"person"`
+	Employer       string `json:"-"`
+	Version        string `json:"version,omitempty"`
+	Record         int    `json:"record"`
+	Department     string `json:"-"`
+	DepartmentName string `json:"departmentName,omitempty"`
+	From           string `json:"from,omitempty"`
+	Last           string `json:"last,omitempty"`
+}
+type QueryCandidate struct {
+	TermIdentity
+	Name   string `json:"name"`
+	Number string `json:"number"`
+}
+type QueryCandidates struct {
+	Rows  []QueryCandidate `json:"rows"`
+	Total int              `json:"total"`
+	Page  int              `json:"page"`
+}
+type GrantPeople func(ctx context.Context, instance string, ids []string, search string, offset, limit int, protect bool) ([]QueryCandidate, int, error)
+type GrantTerms func(ctx context.Context, kind, scope, id, day string, protect bool) ([]TermIdentity, error)

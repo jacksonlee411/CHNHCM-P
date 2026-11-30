@@ -52,6 +52,14 @@ func must(t *testing.T, e error) {
 		t.Fatal(e)
 	}
 }
+func installPolicyFixture(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	sql, err := os.ReadFile("../../tests/fixtures/access/policy.sql")
+	must(t, err)
+	_, err = pool.Exec(t.Context(), string(sql))
+	must(t, err)
+}
+
 func fresh(t *testing.T) *fixture {
 	t.Helper()
 	return freshWithEnterpriseStart(t, "2020-01-01")
@@ -100,10 +108,7 @@ func freshWithSchema(t *testing.T, start string, capturePredecessor bool) *fixtu
 		must(t, e)
 	}
 	must(t, bootstrap.Migrate(ctx, admin, migrations.Files))
-	fixtureSQL, e := os.ReadFile("../../tests/fixtures/access/policy.sql")
-	must(t, e)
-	_, e = admin.Exec(ctx, string(fixtureSQL))
-	must(t, e)
+	installPolicyFixture(t, admin)
 	apiPass := foundation.NewID()
 	must(t, bootstrap.ConfigureLocalRoles(ctx, admin, apiPass))
 	f := &fixture{t: t, ctx: ctx, admin: admin, container: c, instance: foundation.NewID(), password: foundation.NewID(), readPassword: foundation.NewID()}

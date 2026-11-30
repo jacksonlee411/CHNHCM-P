@@ -9,6 +9,7 @@ import { uiText } from '../text';
 
 interface AppNavigationProps {
   apps: NavigationApp[];
+  onOpen?: () => void;
   activeApp: NavigationApp;
   activeSection?: string;
   activePath?: string;
@@ -17,7 +18,7 @@ interface AppNavigationProps {
   go: (path: string) => void;
 }
 
-export function AppNavigation({ apps, activeApp, activeSection, activePath, desktop, t = uiText, go }: AppNavigationProps) {
+export function AppNavigation({ apps, onOpen, activeApp, activeSection, activePath, desktop, t = uiText, go }: AppNavigationProps) {
   const holder = useRef<HTMLDivElement>(null), desktopBar = useRef<HTMLDivElement>(null);
   const appButton = useRef<HTMLButtonElement>(null), mobileButton = useRef<HTMLButtonElement>(null);
   const drawerFocus = useRef(false), [fits, setFits] = useState(true);
@@ -63,7 +64,7 @@ export function AppNavigation({ apps, activeApp, activeSection, activePath, desk
     if (toggle && sectionAnchor && sectionLabel === label) { closeSection(); return; }
     setSectionAnchor(event.currentTarget); setSectionLabel(label);
   };
-  const openMobile = () => { setMobileApp(activeApp.id); setMobileSection(activeSection ?? null); drawerFocus.current = false; setMobileOpen(true); };
+  const openMobile = () => { onOpen?.(); setMobileApp(activeApp.id); setMobileSection(activeSection ?? null); drawerFocus.current = false; setMobileOpen(true); };
   const closeMobile = () => { drawerFocus.current = true; setMobileOpen(false); };
   const currentSection = activeApp.sections.find(section => section.label === sectionLabel);
   const menuItem = (item: NavigationLeaf) => <MenuItem key={item.path} selected={activePath === item.path} aria-current={activePath === item.path ? 'page' : undefined} onClick={() => navigate(item.path)} sx={{ minWidth: 190, gap: 1.5, justifyContent: 'space-between' }}>
@@ -83,7 +84,7 @@ export function AppNavigation({ apps, activeApp, activeSection, activePath, desk
   return <>
     <Box ref={holder} sx={{ flex: '1 1 0', minWidth: 40, position: 'relative', overflow: 'hidden', display: 'flex', alignItems: 'center' }} data-navigation-mode={fullNavigation ? 'desktop' : 'drawer'}>
       <Box ref={desktopBar} aria-hidden={!fullNavigation} inert={!fullNavigation} sx={{ display: 'flex', alignItems: 'center', width: 'max-content', flexShrink: 0, gap: 0.5, ...(!fullNavigation ? { position: 'absolute', visibility: 'hidden', pointerEvents: 'none' } : {}) }}>
-        <Button ref={appButton} color="inherit" startIcon={<AppsIcon />} aria-label={t('Switch application')} aria-haspopup="menu" aria-controls={appAnchor ? 'navigation-apps-menu' : undefined} aria-expanded={!!appAnchor} onClick={event => { closeSection(); setAppAnchor(appAnchor ? null : event.currentTarget); }} sx={{ flexShrink: 0, fontWeight: 700, whiteSpace: 'nowrap', px: 1.25, textTransform: 'none' }}>{t(activeApp.label)}</Button>
+        <Button ref={appButton} color="inherit" startIcon={<AppsIcon />} aria-label={t('Switch application')} aria-haspopup="menu" aria-controls={appAnchor ? 'navigation-apps-menu' : undefined} aria-expanded={!!appAnchor} onClick={event => { closeSection(); if (!appAnchor) onOpen?.(); setAppAnchor(appAnchor ? null : event.currentTarget); }} sx={{ flexShrink: 0, fontWeight: 700, whiteSpace: 'nowrap', px: 1.25, textTransform: 'none' }}>{t(activeApp.label)}</Button>
         {activeApp.sections.length > 0 && <Box component="nav" aria-label={t('Application sections')} sx={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
           {activeApp.sections.map((section, index) => <Button id={sectionKey(activeApp.id, index)} key={section.label} color="inherit" aria-label={t(section.label)} endIcon={section.direct ? undefined : arrow(sectionLabel === section.label && !!sectionAnchor)} aria-haspopup={section.direct ? undefined : 'menu'} aria-controls={!section.direct && sectionLabel === section.label && sectionAnchor ? 'navigation-section-menu' : undefined} aria-expanded={section.direct ? undefined : sectionLabel === section.label && !!sectionAnchor} aria-current={activeSection === section.label ? section.direct ? 'page' : 'true' : undefined} onClick={event => section.direct ? navigate(section.items[0]!.path) : openSection(event, section.label)} onMouseEnter={event => { if (!sectionAnchor || sectionLabel === section.label) return; if (section.direct) closeSection(); else openSection(event, section.label, false); }} sx={{ flexShrink: 0, minWidth: 0, px: 1.25, whiteSpace: 'nowrap', textTransform: 'none', fontWeight: activeSection === section.label ? 700 : 400, bgcolor: activeSection === section.label ? 'rgba(255,255,255,.15)' : undefined }}>{t(section.label)}</Button>)}
         </Box>}

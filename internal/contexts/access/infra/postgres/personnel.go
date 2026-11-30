@@ -60,6 +60,28 @@ func (s *Store) personnel(ctx context.Context, tx pgx.Tx, c foundation.Credentia
 	if e = tx.SendBatch(ctx, terms).Close(); e != nil {
 		return a, nil, e
 	}
+	guard := g.(*guard)
+	rules, e := guard.queryRules(ctx)
+	if e != nil {
+		return a, nil, e
+	}
+	var identity []queryRule
+	for _, r := range rules {
+		if r.action == "directory.read" && (!directoryOnly || r.source == "" && r.item == "") {
+			identity = append(identity, r)
+		}
+	}
+	a.Grants = directoryGrants(identity, a.At)
+	if hasQueryWindow(identity) {
+		a.RetainRead = func(check func(access.PersonAccess) bool) {
+			guard.queryChecks = append(guard.queryChecks, func(now time.Time) bool {
+				return check(access.PersonAccess{At: now, Grants: directoryGrants(identity, now)})
+			})
+		}
+	}
+	if directoryOnly {
+		return a, g, nil
+	}
 	rows, e := tx.Query(ctx, `select action,purpose,fields,person_ids::text[],denied,expires_at,coalesce(source_version::text,''),coalesce(item_id::text,'') from access.person_grant where instance_id=$1 and principal_id=$2 and (expires_at is null or expires_at>$3) and (not $4 or (action='read' and purpose='directory' and source_version is null and item_id is null))`, s.Instance, a.Principal.ID, a.At, directoryOnly)
 	if e != nil {
 		return a, nil, e
@@ -108,6 +130,13 @@ func InitializePersonnel(ctx context.Context, tx pgx.Tx, instance, subject, prof
 		fields = append(fields, "document")
 	}
 	for _, a := range actions {
+		if a == "read" {
+			_, e = tx.Exec(ctx, `SELECT access.import_query_grant($1,$2,gen_random_uuid(),'development','directory.read',$3,NULL,NULL,NULL,NULL,NULL,false,NULL,NULL,NULL)`, instance, subject, fields)
+			if e != nil {
+				return e
+			}
+			continue
+		}
 		_, e = tx.Exec(ctx, `insert into access.person_grant(instance_id,principal_id,action,purpose,fields) values($1,$2,$3,$4,$5)`, instance, subject, a, access.PersonPurpose(a), fields)
 		if e != nil {
 			return e

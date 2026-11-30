@@ -73,6 +73,7 @@ import {
 import {
   BusinessGrants,
   GrantFacts,
+  revokeGrantLabel,
   GrantTabs,
   MandateFacts,
   Mandates,
@@ -520,6 +521,8 @@ function ManagementDetail({
     session.instanceId + session.subjectId + area + JSON.stringify(detailQuery);
   const data = useRead(key, () => read(area, detailQuery), 'fresh'),
     v = data.data;
+  const selectedGrant = v?.grants?.find((g) => g.id === draft?.id);
+  const removingDeny = draft?.operation === 'grant.revoke' && selectedGrant?.denied;
   const account = v?.accounts?.find((a) => a.id === id),
     def = v?.versions?.find((d) => d.id === id);
   const origin = useRef(''),
@@ -631,7 +634,7 @@ function ManagementDetail({
       const message =
         (r.operation === 'version.publish'
           ? '版本已保存'
-          : label(r.operation) + '完成') +
+          : r.operation === 'grant.revoke' && removingDeny ? '已移除显式拒绝' : label(r.operation) + '完成') +
         ' · ' +
         recordedTime(r.at) +
         (r.operation === 'account.create' ? '。开户时业务授予为空。' : '');
@@ -661,6 +664,12 @@ function ManagementDetail({
     },
     failed: (e) => {
       setError(e instanceof Error ? e.message : '暂时无法确认办理结果');
+      if (e instanceof ApiError && draft?.operation === 'grant.issue' &&
+          (e.status === 403 || e.code === 'ACCESS_QUERY_TARGET_CHANGED')) {
+        setDraft({ ...draft, queryTarget: undefined, targetVersion: undefined });
+        data.invalidate();
+        return;
+      }
       if (
         e instanceof ApiError &&
         e.status === 403 &&
@@ -729,7 +738,7 @@ function ManagementDetail({
       return true;
     const binding = d.limit ?? d;
     if (
-      (['role', 'scope', 'fields'] as const).some(
+      d.operation !== 'grant.issue' && (['role', 'scope', 'fields'] as const).some(
         (k) =>
           binding[k] &&
           !version(current, k, binding[k])?.options?.includes(right),
@@ -750,7 +759,7 @@ function ManagementDetail({
     );
     return policies.some(
       (p) =>
-        (p.targetId && !current.targets?.some((t) => t.id === p.targetId)) ||
+        (p.targetId && p.targetKind !== 'person' && !current.targets?.some((t) => t.id === p.targetId)) ||
         p.actions?.some(
           (a) => !current.actions?.some((allowed) => allowed.key === a),
         ) ||
@@ -776,6 +785,19 @@ function ManagementDetail({
       setError('当前管理权限不足');
     }
   }, [lost, data.status]);
+  useEffect(() => {
+    if (!v || lost || draft?.operation !== 'grant.issue') return;
+    const unavailable = (['role', 'scope', 'fields'] as const).filter((kind) => {
+      if (!draft[kind]) return false;
+      const versionChoice = version(v, kind, draft[kind]);
+      return !versionChoice?.options?.includes('assign') || versionChoice.disabled;
+    });
+    if (!unavailable.length) return;
+    const next = { ...draft, queryTarget: undefined, targetVersion: undefined };
+    for (const kind of unavailable) delete next[kind];
+    setDraft(next);
+    setError('所选版本已不可用，请重新选择');
+  }, [v, draft, lost]);
   useEffect(() => {
     if (!v || !draft || lost || !conflict.current) return;
     conflict.current = false;
@@ -954,7 +976,7 @@ function ManagementDetail({
               >
                 {(
                   {
-                    'grant.revoke': '撤销此份授予',
+                    'grant.revoke': revokeGrantLabel(selectedGrant),
                     'grant.issue': '授予权限',
                     'grant.adopt': '采用新版本',
                     'mandate.issue': '委派管理职责',
@@ -1180,7 +1202,7 @@ function ManagementDetail({
                   }}
                 >
                   <ObjectDetailSection
-                    title={creating ? undefined : label(draft.operation)}
+                    title={creating ? undefined : removingDeny ? revokeGrantLabel(selectedGrant) : label(draft.operation)}
                   >
                     {draft.operation === 'version.disable' && (
                       <VersionReferences
@@ -1191,12 +1213,12 @@ function ManagementDetail({
                         confirm
                       />
                     )}
-                    {draft.operation === 'grant.revoke' &&
-                      v.grants
-                        ?.filter((g) => g.id === draft.id)
-                        .map((g) => (
-                          <GrantFacts key={g.id} v={v} g={g} compact />
-                        ))}
+                    {draft.operation === 'grant.revoke' && selectedGrant && (
+                      <>
+                        {removingDeny && <Alert severity="warning">移除拒绝后，经办人可能凭其他有效授予读取原受限资料。</Alert>}
+                        <GrantFacts v={v} g={selectedGrant} compact />
+                      </>
+                    )}
                     {draft.operation === 'mandate.revoke' &&
                       v.mandates
                         ?.filter((m) => m.id === draft.id)

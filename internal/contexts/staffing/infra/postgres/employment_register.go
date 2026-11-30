@@ -141,7 +141,7 @@ func (s *Store) ListRegister(ctx context.Context, c f.Credentials, q h.RegisterQ
 					r.Operator, r.actor = "", ""
 				}
 				if r.Department != "" {
-					read, e := u.employmentAllowed(ctx, "read", r.Person, r.employer, r.Department, false)
+					read, e := u.termQuery(ctx, "read", r.Assignment, r.Person, r.employer, r.Department, false)
 					if e != nil {
 						return e
 					}
@@ -170,7 +170,7 @@ func (s *Store) ListRegister(ctx context.Context, c f.Credentials, q h.RegisterQ
 						continue
 					}
 					visible := func(action string, fields ...string) (bool, error) {
-						return u.employmentAllowed(ctx, action, r.Person, r.employer, side.id, false, fields...)
+						return u.termQuery(ctx, action, r.Assignment, r.Person, r.employer, side.id, false, fields...)
 					}
 					entry, e := visible("register.read")
 					if e != nil {

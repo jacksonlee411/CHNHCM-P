@@ -685,7 +685,7 @@ func (u *unit) recordChanges(ctx context.Context, a h.Action, records []savedRec
 					}
 					if change.Before.Department != other.Department {
 						for _, right := range []string{"read", "promotion", permit} {
-							ok, e := u.employmentAllowed(ctx, right, a.Person, a.Employer, "", false)
+							ok, e := u.termQuery(ctx, right, a.Assignment, a.Person, a.Employer, "", false)
 							if e != nil {
 								return nil, e
 							}

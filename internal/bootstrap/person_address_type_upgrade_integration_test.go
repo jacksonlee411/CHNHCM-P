@@ -13,8 +13,31 @@ import (
 
 	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// Recreate the registrar as recorded by the 00058/00061 fixture. The current
+// initializer can replay existing markers after the real upgrade.
+func seedPreDirectedRegistrar(t *testing.T, pool *pgxpool.Pool, init bootstrap.InitInput) {
+	t.Helper()
+	ctx := t.Context()
+	login := init
+	login.PersonnelProfile, login.PersonalProfileFixture = "", false
+	must(t, bootstrap.Initialize(ctx, pool, login))
+	var subject string
+	must(t, pool.QueryRow(ctx, "SELECT principal_id FROM access.principal WHERE instance_id=$1 AND login=$2", init.Instance, init.Login).Scan(&subject))
+	_, err := pool.Exec(ctx, "INSERT INTO access.person_fixture VALUES ($1,$2,'registrar')", init.Instance, subject)
+	must(t, err)
+	_, err = pool.Exec(ctx, "INSERT INTO access.person_policy VALUES ($1,'local-retention-1','infinity',365,730,true,365,730,365,730)", init.Instance)
+	must(t, err)
+	for _, action := range []string{"read", "history.read", "verify", "register", "correct", "renumber", "renumber.decide"} {
+		_, err = pool.Exec(ctx, "INSERT INTO access.person_grant(instance_id,principal_id,action,purpose,fields) VALUES($1,$2,$3,$4,ARRAY['name','number','evidence','phone','email','document.masked','document'])", init.Instance, subject, action, access.PersonPurpose(action))
+		must(t, err)
+	}
+	must(t, bootstrap.Initialize(ctx, pool, init))
+}
 
 func TestPersonnelAddressTypeUpgrade(t *testing.T) {
 	pool := newStaffingMigrationPool(t)
@@ -22,7 +45,7 @@ func TestPersonnelAddressTypeUpgrade(t *testing.T) {
 	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v <= "00058" })))
 	instance, person, version := foundation.NewID(), foundation.NewID(), foundation.NewID()
 	init := bootstrap.InitInput{Instance: instance, EnterpriseCode: "LOCAL", EnterpriseName: "合成实例", Login: "profile", Password: foundation.NewID(), PersonnelProfile: "registrar", PersonalProfileFixture: true}
-	must(t, bootstrap.Initialize(ctx, pool, init))
+	seedPreDirectedRegistrar(t, pool, init)
 	tx, err := pool.Begin(ctx)
 	must(t, err)
 	defer tx.Rollback(ctx)
@@ -45,13 +68,14 @@ func TestPersonnelAddressTypeUpgrade(t *testing.T) {
 	must(t, err)
 	must(t, tx.Commit(ctx))
 	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
+	installPolicyFixture(t, pool)
 	var ok bool
 	must(t, pool.QueryRow(ctx, `select (select count(*)=4 from personnel.address_type where instance_id=$1)
  and (select count(*)=4 from personnel.address_type_revision where instance_id=$1 and actor_id is null)
  and exists(select from expected.item e join personnel.profile_item_payload i on e.value=(to_jsonb(i)-'address_type_id'-'address_type_revision'-'address_type_day') and e.tx=i.xmin::text where i.address_type_id is null and i.address_type_revision is null and i.address_type_day is null)
  and not exists((table personnel.source except all table expected.source) union all (table expected.source except all table personnel.source))
  and not exists((table personnel.terminal except all table expected.receipt) union all (table expected.receipt except all table personnel.terminal))
- and not exists(table expected.grants except all table access.person_grant)
+ and not exists(table expected.grants except all table access.fixture_person_grant)
  and (select count(*)=2 from access.person_grant where purpose='address-types')`, instance).Scan(&ok))
 	if !ok {
 		t.Fatal("legacy address, receipt, source, rights or initial revision changed")
@@ -71,7 +95,7 @@ func TestPersonnelAddressTypePeriodUpgrade(t *testing.T) {
 	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v <= "00058" || v == "00061" })))
 	instance := foundation.NewID()
 	init := bootstrap.InitInput{Instance: instance, EnterpriseCode: "LOCAL", EnterpriseName: "期间迁移", Login: "profile", Password: foundation.NewID(), PersonnelProfile: "registrar", PersonalProfileFixture: true}
-	must(t, bootstrap.Initialize(ctx, pool, init))
+	seedPreDirectedRegistrar(t, pool, init)
 	const catalog = "/api/v1/person-address-types"
 	var id, oldHead string
 	must(t, pool.QueryRow(ctx, "select item_id,head from personnel.address_type where instance_id=$1 and code='MAILING'", instance).Scan(&id, &oldHead))

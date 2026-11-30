@@ -19,6 +19,9 @@ type VersionBinding struct{ Role, Scope, Fields string }
 type AssignmentChange struct {
 	Operation, ID, Subject, RequestID, Actor string
 	ExpectedRevision                         int64
+	TargetVersion                            string `json:",omitempty"`
+	QueryTarget                              string `json:",omitempty"`
+	StartsOnIssue                            bool   `json:",omitempty"`
 	Binding                                  VersionBinding
 	Source, Purpose                          string
 	ValidFrom, ValidUntil                    *time.Time

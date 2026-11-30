@@ -1,0 +1,182 @@
+package postgres
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	app "chnhcm.local/chnhcm/internal/contexts/access/application"
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/foundation"
+)
+
+func (s *Store) QueryTargets(ctx context.Context, c access.Credentials, subject, role, scopeID, fieldsID, search string, page int) (out access.QueryCandidates, err error) {
+	out.Page = page
+	out.Rows = []access.QueryCandidate{}
+	if page < 1 || page > 100000 || utf8.RuneCountInString(search) > 200 {
+		return out, invalidManagement("请核对查询条件和页码")
+	}
+	tx, e := s.Pool.Begin(ctx)
+	if e != nil {
+		return out, e
+	}
+	defer tx.Rollback(ctx)
+	m, g, e := s.manager(ctx, tx, c, nil)
+	if e != nil {
+		return out, e
+	}
+	m.checking = true
+	if role == "person-scope" && subject == "" {
+		if !m.permits("policy", "", nil) && !m.permits("role", "", nil) {
+			return out, managementDenied()
+		}
+		var ids []string
+		if !m.root {
+			ids = []string{}
+			for _, cap := range m.caps {
+				if cap.TargetKind != "person" || slices.Contains(ids, cap.TargetID) {
+					continue
+				}
+				samePerson := func(c app.ManagementCeiling) bool { return c.TargetKind == "person" && c.TargetID == cap.TargetID }
+				if m.permits("policy", "", samePerson) || m.permits("role", "", samePerson) {
+					ids = append(ids, cap.TargetID)
+				}
+			}
+		}
+		out.Rows, out.Total, e = s.GrantPeople(m.ctx, s.Instance, ids, search, (page-1)*20, 20, false)
+	} else {
+		if !foundation.ValidID(role) || !foundation.ValidID(subject) {
+			return out, managementDenied()
+		}
+		a, err := m.account(subject)
+		if err != nil {
+			return out, err
+		}
+		if a.ID == m.actor || a.ID == m.protected || !m.ownerScope("assign", a.Owner) {
+			return out, managementDenied()
+		}
+		if e = m.prepare(); e != nil {
+			return out, e
+		}
+		if e = m.directory(); e != nil {
+			return out, e
+		}
+		r := m.versions[definitionKey{"role", role}]
+		if scopeID == "" {
+			scopeID = r.Scope
+		}
+		if fieldsID == "" {
+			fieldsID = r.Fields
+		}
+		_, scope, f := m.binding(role, scopeID, fieldsID)
+		purpose := app.QueryPurpose(r.Actions)
+		if purpose == "" || r.Disabled || scope.Disabled || f.Disabled || !app.ValidPublication(r, scope, f) || !m.definitionVisible(r, "assign") || !m.definitionVisible(scope, "assign") || !m.definitionVisible(f, "assign") ||
+			!m.permits("assign", a.Owner, func(cap app.ManagementCeiling) bool {
+				terms := m.terms(access.ManagedGrant{Role: r.ID, Scope: scopeID, Fields: fieldsID, Purpose: purpose, Until: cap.Until}, a.Owner)
+				return cap.Covers(terms)
+			}) {
+			return out, managementDenied()
+		}
+		out.Rows, out.Total, e = m.candidates(purpose, scope, search, "", page, false)
+	}
+	if e != nil {
+		return out, e
+	}
+	return out, m.finish(g)
+}
+
+func (m *manager) candidates(purpose string, scope access.Definition, search, id string, page int, protect bool) ([]access.QueryCandidate, int, error) {
+	today := time.Now().In(foundation.Shanghai).Format(time.DateOnly)
+	if purpose == "directory" {
+		var ids []string
+		if scope.TargetKind == "person" {
+			ids = []string{scope.TargetID}
+			if id != "" && id != scope.TargetID {
+				return nil, 0, nil
+			}
+		} else if scope.TargetKind != "enterprise" {
+			return nil, 0, nil
+		}
+		if id != "" {
+			ids = []string{id}
+		}
+		return m.store.GrantPeople(m.ctx, m.instance, ids, search, (page-1)*20, 20, protect)
+	}
+	terms, e := m.store.GrantTerms(m.ctx, scope.TargetKind, scope.TargetID, id, today, protect)
+	if e != nil || len(terms) == 0 {
+		return []access.QueryCandidate{}, 0, e
+	}
+	ids := make([]string, 0, len(terms))
+	byPerson := map[string][]access.TermIdentity{}
+	for _, t := range terms {
+		if _, ok := byPerson[t.Person]; !ok {
+			ids = append(ids, t.Person)
+		}
+		byPerson[t.Person] = append(byPerson[t.Person], t)
+	}
+	people, _, e := m.store.GrantPeople(m.ctx, m.instance, ids, search, 0, 0, protect)
+	if e != nil {
+		return nil, 0, e
+	}
+	out := []access.QueryCandidate{}
+	total := 0
+	for _, p := range people {
+		for _, t := range byPerson[p.Person] {
+			if total >= (page-1)*20 && len(out) < 20 {
+				out = append(out, access.QueryCandidate{TermIdentity: t, Name: p.Name, Number: p.Number})
+			}
+			total++
+		}
+	}
+	return out, total, nil
+}
+
+// A concrete source is resolved under the proposed scope both when offering an
+// adoption and when saving it. The command locks the source in its transaction.
+func (m *manager) queryCandidate(g access.ManagedGrant, protect bool) (*access.QueryCandidate, error) {
+	if !foundation.ValidID(g.BoundTarget) {
+		return nil, nil
+	}
+	scope := m.versions[definitionKey{"scope", g.Scope}]
+	// Imported permissions use the instance plus their immutable original predicate.
+	if scope.TargetKind == "instance" && (g.Source == "migration" || g.Source == "development") {
+		scope.TargetKind = "enterprise"
+	}
+	rows, _, err := m.candidates(g.Purpose, scope, "", g.BoundTarget, 1, protect)
+	if err != nil || len(rows) != 1 {
+		return nil, err
+	}
+	return &rows[0], nil
+}
+
+func (m *manager) describeQueryTarget(g *access.ManagedGrant) error {
+	if g.BoundTarget == "" {
+		return nil
+	}
+	target, err := m.queryCandidate(*g, false)
+	if err != nil {
+		return err
+	}
+	if target == nil {
+		g.TargetLabel = "原目标当前不可用"
+	} else {
+		g.QueryTarget = target.ID
+		g.TargetLabel = queryLabel(*target)
+	}
+	return nil
+}
+
+func queryLabel(t access.QueryCandidate) string {
+	label := strings.TrimSpace(t.Name + " " + t.Number)
+	if t.From != "" {
+		job := "主岗"
+		if t.Record != 0 {
+			job = "兼岗"
+		}
+		return label + " · " + job + " " + strconv.Itoa(t.Record) + " · " + t.DepartmentName + " " + t.From
+	}
+	return label
+}

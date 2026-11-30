@@ -79,7 +79,7 @@ func (st *Store) DutySources(ctx context.Context, c f.Credentials, id string) (o
 		if e != nil {
 			return e
 		}
-		can, e := u.employmentAllowed(ctx, "read", a.Person, a.Employer, "", true)
+		can, e := u.termQuery(ctx, "read", a.Assignment, a.Person, a.Employer, "", true)
 		if e != nil {
 			return e
 		}

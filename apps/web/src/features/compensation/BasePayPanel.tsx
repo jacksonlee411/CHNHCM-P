@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   Pagination,
   Alert,
@@ -43,16 +43,17 @@ export function BasePayPanel({
   onDenied: () => void;
 }) {
   const [params, setParams] = useSearchParams();
+  const visit = useLocation().key;
   const selectedDay = params.get('payDay') || day || undefined;
   const page = Number(params.get('candidatePage') || 1);
-  const view = useRead(JSON.stringify([session.subjectId, assignment, selectedDay, page]), () =>
-    payDetail(assignment, selectedDay, page),
+  const view = useRead(JSON.stringify([session.subjectId, assignment, selectedDay, page, visit]), () =>
+    payDetail(assignment, selectedDay, page), 'fresh',
   );
   const data = view.data;
   const originalId = params.get('award') ?? '',
     rev = params.get('awardRevision') ?? '';
   const original = useRead(
-    data && originalId && rev ? JSON.stringify([assignment, originalId, rev]) : undefined,
+    data && originalId && rev ? JSON.stringify([assignment, originalId, rev, visit]) : undefined,
     () => awardOriginal(originalId, rev),
     'fresh',
   );
@@ -205,7 +206,9 @@ export function BasePayPanel({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (query) setQueryParams({ payDay: query, candidatePage: undefined });
+            if (!query) return;
+            if (params.get('payDay') === query && page === 1) view.invalidate();
+            else setQueryParams({ payDay: query, candidatePage: undefined });
           }}
         >
           <Stack direction="row" alignItems="center" spacing={1}>

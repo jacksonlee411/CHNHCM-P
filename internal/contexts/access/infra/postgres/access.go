@@ -23,6 +23,8 @@ import (
 )
 
 type Store struct {
+	GrantPeople  access.GrantPeople
+	GrantTerms   access.GrantTerms
 	Targets      access.TargetDirectory
 	EnterpriseID func(context.Context) (string, error)
 	Pool         *pgxpool.Pool
@@ -30,6 +32,11 @@ type Store struct {
 	AfterLogout  func(context.Context, access.Principal)
 }
 type guard struct {
+	requestContext context.Context
+	queryLoaded    bool
+	query          []queryRule
+	queryChecks    []func(time.Time) bool
+	sessionUntil   time.Time
 	policyVersion  int64
 	tx             pgx.Tx
 	p              access.Principal
@@ -166,9 +173,12 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	if err != nil {
 		return nil, err
 	}
-	g := &guard{policyVersion: version, tx: tx, p: access.Principal{ID: id, SessionID: session.SessionID, Login: session.Login, CSRF: csrf, InstanceID: s.Instance}, now: now}
+	g := &guard{requestContext: ctx, policyVersion: version, tx: tx, p: access.Principal{ID: id, SessionID: session.SessionID, Login: session.Login, CSRF: csrf, InstanceID: s.Instance}, now: now, sessionUntil: session.AbsoluteExpiresAt.Time}
+	if session.IdleExpiresAt.Time.Before(g.sessionUntil) {
+		g.sessionUntil = session.IdleExpiresAt.Time
+	}
 	for _, r := range rows {
-		if r.Purpose != purposeFor(r.Action) {
+		if r.Purpose != purposeFor(r.Action) || directedFamily(r.Purpose) {
 			continue
 		}
 		v := access.Grant{ScopeKind: r.ScopeKind, ScopeID: r.ScopeID, Action: r.Action, ReadFields: r.ReadFields, WriteFields: r.WriteFields}
@@ -177,7 +187,7 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	g.selectAt(time.Now())
 	// A nested call may run inside a pgx savepoint. Authenticate it separately
 	// and retain its time-sensitive decisions until the physical transaction commits.
-	if parent, ok := ctx.Value(guardContextKey{}).(*guard); ok && !g.boundary.IsZero() && parent.tx.Conn() == tx.Conn() {
+	if parent, ok := ctx.Value(guardContextKey{}).(*guard); ok && parent.tx.Conn() == tx.Conn() {
 		parent.dependents = append(parent.dependents, g)
 	}
 	return g, nil

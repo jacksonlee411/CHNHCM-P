@@ -36,6 +36,8 @@ export const captions: Record<string, string> = {
   bu: '业务单元',
   department: '部门',
   staffingquota: '岗位核编',
+  directory: '人员识别', employment: '指定任期职务信息', basepay: '个人基本工资',
+  person:'人员', employer:'用人单位', number:'人员编号', arrangement:'任职安排', basis:'任职依据', amount:'个人基本月薪', awardHistory:'核定历史',
   position: '岗位',
   enterprise: '企业',
   instance: '实例直管',

@@ -11,6 +11,7 @@ import (
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type awardRow struct {
@@ -44,26 +45,48 @@ func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bo
 		err = d.Invalid("effectiveDate", "请输入有效日期")
 		return
 	}
-	rights, err = s.PayAccessControl.BasePayRights(ctx, u.guard.Principal().ID, id)
+	term, err = s.Assignments.PayAssignment(ctx, u.enterprise.ID, u.guard.Principal().ID, id, day, u.today, write)
+	if err != nil {
+		if f, ok := fault(err); ok && (f.Status == 403 || f.Status == 404) {
+			err = unavailable()
+		}
+		return
+	}
+	rights, err = s.PayAccessControl.BasePayRights(ctx, u.guard.Principal().ID, access.QueryTerm{Assignment: id, Person: term.Person, Employer: term.Employer, Department: term.CurrentDepartment, CurrentDepartment: term.CurrentDepartment})
 	if err != nil {
 		return
 	}
-	if !rights.Read {
+	if !rights.Allows("read", "") {
 		err = unavailable()
 		return
 	}
-	term, err = s.Assignments.PayAssignment(ctx, u.enterprise.ID, u.guard.Principal().ID, id, day, u.today, write)
 	return
 }
+
+// A concurrent publication or authorization change can invalidate a repeatable
+// read. Re-run the complete read and its authorization in a new transaction.
+func (s *Store) readSalary(ctx context.Context, cred foundation.Credentials, read func(context.Context, *unit) error) error {
+	for range 2 {
+		err := s.within(ctx, cred, false, read)
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || pg.Code != "40001" {
+			return err
+		}
+	}
+	return d.Conflict()
+}
+
 func (s *Store) PayAccess(ctx context.Context, cred foundation.Credentials, id, day string) (ok bool, err error) {
 	if !foundation.ValidID(id) {
 		return false, unavailable()
 	}
-	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
-		if day == "" {
-			day = u.today
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		ok = false
+		queryDay := day
+		if queryDay == "" {
+			queryDay = u.today
 		}
-		_, _, e := s.awardTerm(ctx, u, id, day, false)
+		_, _, e := s.awardTerm(ctx, u, id, queryDay, false)
 		if f, yes := fault(e); yes && (f.Status == 404 || f.Status == 403) {
 			return nil
 		}
@@ -98,16 +121,16 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 	if e != nil {
 		return c.PayAward{}, e
 	}
-	if !receipt && !rights.History {
+	if !receipt && !rights.Allows("history", "") {
 		return c.PayAward{}, unavailable()
 	}
-	if receipt && !rights.History && !r.Current {
+	if receipt && !rights.Allows("history", "") && !r.Current {
 		return c.PayAward{}, unavailable()
 	}
-	return s.awardDetails(ctx, u, r, rights.History)
+	return s.awardDetails(ctx, u, r, rights.Allows("history", ""))
 }
 func (s *Store) AwardOriginal(ctx context.Context, cred foundation.Credentials, id, rev string) (v c.PayAward, err error) {
-	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
 		var e error
 		v, e = s.readOriginal(ctx, u, id, rev, false)
 		return e
@@ -118,7 +141,7 @@ func (s *Store) AwardReceipt(ctx context.Context, cred foundation.Credentials, k
 	if !foundation.ValidID(key) {
 		return v, unavailable()
 	}
-	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
 		var e error
 		v, e = s.readAwardReceipt(ctx, u, key)
 		return e
@@ -129,12 +152,12 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 	if !foundation.ValidID(id) {
 		return out, unavailable()
 	}
-	day := query.Day
 	if query.Page < 1 || query.Page > 1000000 || query.Plan != "" && !foundation.ValidID(query.Plan) {
 		return out, d.Invalid("candidatePage", "请选择有效的计划或页码")
 	}
-	out = c.PayDetail{CandidatePageSize: 20, CandidatePage: 1, Assignment: id, Actions: []string{}, Candidates: []c.PayBasis{}, Items: []c.PayAward{}}
-	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		out = c.PayDetail{CandidatePageSize: 20, CandidatePage: 1, Assignment: id, Actions: []string{}, Candidates: []c.PayBasis{}, Items: []c.PayAward{}}
+		day := query.Day
 		if day == "" {
 			day = u.today
 		}
@@ -151,16 +174,16 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		if e = u.tx.QueryRow(ctx, "SELECT count(*) FROM compensation.award_period WHERE instance_id=$1 AND assignment_id=$2", s.Instance, id).Scan(&live); e != nil {
 			return e
 		}
-		if rights.First && live == 0 && term.Active {
+		if rights.Allows("first", "") && live == 0 && term.Active {
 			out.Actions = append(out.Actions, "FIRST")
 		}
-		if rights.Adjust && live > 0 && term.Active {
+		if rights.Allows("adjust", "") && live > 0 && term.Active {
 			out.Actions = append(out.Actions, "ADJUST")
 		}
-		if rights.History && rights.Correct {
+		if rights.Allows("history", "") && rights.Allows("correct", "") {
 			out.Actions = append(out.Actions, "CORRECT")
 		}
-		if rights.History && rights.Withdraw {
+		if rights.Allows("history", "") && rights.Allows("withdraw", "") {
 			out.Actions = append(out.Actions, "WITHDRAW")
 		}
 		v, e := u.awardVisibility(ctx, false)
@@ -211,10 +234,10 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			} else {
 				out.Message = "原计划或薪带在查询日已不适用"
 			}
-		case len(out.Candidates) == 0 && (rights.UseAll || len(rights.Plans) > 0):
+		case len(out.Candidates) == 0 && rights.Allows("use", ""):
 			out.Message = "该日没有可采用的基本月薪计划"
 		}
-		if query.Prepare || !rights.History {
+		if query.Prepare || !rights.Allows("history", "") {
 			return nil
 		}
 		rows, e := u.tx.Query(ctx, awardSelect+"WHERE r.instance_id=$1 AND r.assignment_id=$2 ORDER BY r.effective_date DESC,r.recorded_at DESC,r.revision", s.Instance, id)
@@ -237,7 +260,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		for _, r := range records {
 			item := r.PayAward
 			item.Basis = nil
-			if rights.Withdraw && item.Current {
+			if rights.Allows("withdraw", "") && item.Current {
 				var amount string
 				if e := u.tx.QueryRow(ctx, `SELECT coalesce((SELECT prev.amount::text FROM compensation.award_period p JOIN compensation.award_revision prev
                       ON (prev.instance_id,prev.award_id,prev.revision)=(p.instance_id,p.award_id,p.revision)

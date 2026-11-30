@@ -138,7 +138,7 @@ func (u *unit) restoredPositions(ctx context.Context, a h.Action, segments []h.P
 				out = append(out, part)
 				continue
 			}
-			if e := u.requireEmployment(ctx, "read", a.Person, a.Employer, seg.Department); e != nil {
+			if e := u.requireTerm(ctx, a.Assignment, a.Person, a.Employer, seg.Department); e != nil {
 				return nil, e
 			}
 			if e := u.requireEmployment(ctx, "transfer", a.Person, a.Employer, seg.Department); e != nil {

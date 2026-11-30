@@ -108,13 +108,13 @@ func TestFullPositionsExchangeTogether(t *testing.T) {
 	date["operation"] = "Redate"
 	date["businessDate"] = "2027-06-01"
 	b.call("POST", path(id)+"/actions/"+r.body["action"].(string)+"/delete", M{"expectedSourceVersion": date["expectedSourceVersion"], "expectedRevision": r.body["revision"]}, f.NewID(), 409)
-	x.h.policy("UPDATE access.employment_grant SET person_id=$2 WHERE principal_id=$1 AND action IN ('history','read','transfer','record.redate')", b.subject, original["action"].(M)["person"])
+	x.h.policy("UPDATE access.fixture_employment_grant SET person_id=$2 WHERE principal_id=$1 AND action IN ('history','read','transfer','record.redate')", b.subject, original["action"].(M)["person"])
 	b.call("POST", path(id)+"/position-exchanges", date, f.NewID(), 403)
 	masked := b.call("GET", "/api/v1/employment-actions/"+r.body["action"].(string), nil, "", 200)["exchange"].(M)
 	if masked["peerAction"] != nil || masked["peerAssignment"] != nil || masked["canRedate"] != false {
 		t.Fatal("越权披露对调成员", masked)
 	}
-	x.h.policy("UPDATE access.employment_grant SET person_id=NULL WHERE principal_id=$1 AND action IN ('history','read','transfer','record.redate')", b.subject)
+	x.h.policy("UPDATE access.fixture_employment_grant SET person_id=NULL WHERE principal_id=$1 AND action IN ('history','read','transfer','record.redate')", b.subject)
 	dateKey := f.NewID()
 	changed := b.call("POST", path(id)+"/position-exchanges", date, dateKey, 200)
 	if place(first, change) != a || place(second, change) != z || place(first, "2027-06-01") != z || place(second, "2027-06-01") != a {

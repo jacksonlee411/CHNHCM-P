@@ -5,11 +5,11 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	person "chnhcm.local/chnhcm/internal/contexts/personnel/public"
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
 	f "chnhcm.local/chnhcm/internal/foundation"
-	"chnhcm.local/chnhcm/internal/platform/dbtx"
 )
 
 func (s *Store) CanListAssignments(ctx context.Context, c f.Credentials) (yes bool, err error) {
@@ -73,13 +73,15 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 		if out.BusinessAt == "" {
 			out.BusinessAt = u.now.In(f.Shanghai).Format("2006-01-02")
 		}
-		rows, e := u.tx.Query(ctx, `SELECT head.version,t.id,t.person_id,t.employment_id,t.record_number,s.department_id,e.employer_id,s.adoption->>'departmentName',s.adoption->>'jobName',coalesce(s.adoption->>'positionName',''),lower(t.period)::text,coalesce((SELECT first_inactive::text FROM staffing.assignment_exit WHERE instance_id=t.instance_id AND assignment_id=t.id),upper(t.period)::text,'')
-			FROM staffing.assignment_head head JOIN staffing.assignment_segment s USING(instance_id,assignment_id,version)
-			JOIN staffing.assignment t ON (t.instance_id,t.id)=(s.instance_id,s.assignment_id)
-			JOIN staffing.employment e ON (e.instance_id,e.id)=(t.instance_id,t.employment_id)
-			WHERE head.instance_id=$1 AND $4 AND (s.period @> $2::date OR ($5 AND lower(t.period)>$2::date AND s.period @> lower(t.period)))
-      AND ($3='' OR t.person_id=NULLIF($3,'')::uuid)
-      ORDER BY t.person_id,t.record_number,lower(t.period),t.id`, s.Instance, out.BusinessAt, q.Person, ok, personnel)
+		// Read the displayed segment and the security department in one source snapshot.
+		// This also keeps the number of database requests independent of the number of terms.
+		today := u.now.In(f.Shanghai).Format(time.DateOnly)
+		rows, e := u.tx.Query(ctx, `SELECT h.version,t.id,t.person_id,t.employment_id,t.record_number,d.department_id,e.employer_id,
+ d.adoption->>'departmentName',d.adoption->>'jobName',coalesce(d.adoption->>'positionName',''),lower(t.period)::text,
+ coalesce(ended.first_inactive::text,upper(t.period)::text,''),coalesce(s.department_id::text,'')`+queryTermSource+`
+ JOIN staffing.assignment_segment d ON (d.instance_id,d.assignment_id,d.version)=(t.instance_id,t.id,h.version)
+ WHERE t.instance_id=$1 AND $4 AND (d.period @> $6::date OR ($5 AND lower(t.period)>$6::date AND d.period @> lower(t.period)))
+ AND ($3='' OR t.person_id=NULLIF($3,'')::uuid) ORDER BY t.person_id,t.record_number,lower(t.period),t.id`, s.Instance, today, q.Person, ok, personnel, out.BusinessAt)
 		if e != nil {
 			return e
 		}
@@ -88,12 +90,15 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 			employer string
 		}
 		var candidates []candidate
+		u.queryDepartments = map[string]string{}
 		for rows.Next() {
 			var r candidate
-			if e = rows.Scan(&r.SourceVersion, &r.ID, &r.Person, &r.Employment, &r.RecordNumber, &r.Department, &r.employer, &r.DepartmentName, &r.JobName, &r.PositionName, &r.From, &r.Until); e != nil {
+			var currentDepartment string
+			if e = rows.Scan(&r.SourceVersion, &r.ID, &r.Person, &r.Employment, &r.RecordNumber, &r.Department, &r.employer, &r.DepartmentName, &r.JobName, &r.PositionName, &r.From, &r.Until, &currentDepartment); e != nil {
 				rows.Close()
 				return e
 			}
+			u.queryDepartments[r.ID] = currentDepartment
 			r.PrimaryJob = r.RecordNumber == 0
 			candidates = append(candidates, r)
 		}
@@ -113,14 +118,14 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 			if personnel && selected[key] {
 				continue
 			}
-			read, e := u.employmentAllowed(ctx, "read", r.Person, r.employer, r.Department, false)
+			read, e := u.termQuery(ctx, "read", r.ID, r.Person, r.employer, r.Department, false)
 			if e != nil {
 				return e
 			}
 			if !read {
 				continue
 			}
-			list, e := u.employmentAllowed(ctx, "directory", r.Person, r.employer, r.Department, false)
+			list, e := u.termQuery(ctx, "directory", r.ID, r.Person, r.employer, r.Department, false)
 			if e != nil {
 				return e
 			}
@@ -131,7 +136,7 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 			allowed = append(allowed, r.EmployeeRow)
 			ids = append(ids, r.Person)
 		}
-		lookup, e = s.HirePeople.OpenDirectory(dbtx.With(ctx, u.tx), c, person.Query{Ref: q.Ref, Page: q.Page, Size: q.PageSize, Sort: q.Sort})
+		lookup, e = s.HirePeople.OpenDirectory(u.transactionContext(ctx), c, person.Query{Ref: q.Ref, Page: q.Page, Size: q.PageSize, Sort: q.Sort})
 		if e != nil {
 			return e
 		}

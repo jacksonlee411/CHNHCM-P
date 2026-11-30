@@ -80,7 +80,7 @@ func (m *manager) countVisibleGrants(accounts []access.ManagedAccount) error {
 	}
 	for _, g := range grants {
 		a := byID[g.Subject]
-		if g.State == "active" && m.allowedTerm("assign", m.terms(g, a.Owner)) {
+		if !g.Denied && g.State == "active" && m.allowedTerm("assign", m.terms(g, a.Owner)) {
 			*a.ActiveGrants += 1
 		}
 	}
@@ -125,7 +125,14 @@ func period(from, until *time.Time) string {
 	return format(from, "原始起点未登记") + " 至 " + format(until, "长期")
 }
 func (m *manager) grantLabel(g access.ManagedGrant) string {
-	return m.bindingLabel(g.Role, g.Scope, g.Fields) + " · " + grantSource(g.Source) + " · " + period(g.From, g.Until)
+	label := m.bindingLabel(g.Role, g.Scope, g.Fields)
+	if g.Denied {
+		label = "显式拒绝 · " + label
+	}
+	if g.TargetLabel != "" {
+		label += " · " + g.TargetLabel
+	}
+	return label + " · " + grantSource(g.Source) + " · " + period(g.From, g.Until)
 }
 
 func (m *manager) mandateLabel(l access.ManagementLimit) string {
@@ -145,8 +152,8 @@ func (m *manager) mandateLabel(l access.ManagementLimit) string {
 	return strings.Join(rights, "、") + " · " + m.targetLabel(l.Owner) + " · " + m.bindingLabel(l.Role, l.Scope, l.Fields) + " · 代理期限上限 " + days + " · 职责到期 " + until
 }
 
-// Return one usable changed binding. The command rechecks the complete selection and original definitions.
-func (m *manager) adoption(g access.ManagedGrant, owner string) *access.GrantAdoption {
+// The list needs the first usable binding. The selected form can choose among all usable versions.
+func (m *manager) adoptions(g access.ManagedGrant, owner string, all bool) ([]access.GrantAdoption, error) {
 	candidates := func(kind, id string) []string {
 		original := m.versions[definitionKey{kind, id}]
 		var versions []access.Definition
@@ -163,6 +170,8 @@ func (m *manager) adoption(g access.ManagedGrant, owner string) *access.GrantAdo
 		return ids
 	}
 	roles, scopes, fields := candidates("role", g.Role), candidates("scope", g.Scope), candidates("fields", g.Fields)
+	var options []access.GrantAdoption
+	targetInScope := map[string]bool{}
 	for _, r := range roles {
 		for _, s := range scopes {
 			for _, f := range fields {
@@ -172,13 +181,31 @@ func (m *manager) adoption(g access.ManagedGrant, owner string) *access.GrantAdo
 				next := g
 				next.Role, next.Scope, next.Fields = r, s, f
 				def := m.versions[definitionKey{"role", r}]
-				if slices.ContainsFunc(def.Actions, func(a string) bool { return purposeFor(a) == g.Purpose }) && m.grantBinding(next, owner, "assign") == nil {
-					return &access.GrantAdoption{Role: r, Scope: s, Fields: f}
+				if !slices.ContainsFunc(def.Actions, func(a string) bool { return purposeFor(a) == g.Purpose }) || m.grantBinding(next, owner, "assign") != nil {
+					continue
+				}
+				if directedFamily(g.Purpose) {
+					available, checked := targetInScope[s]
+					if !checked {
+						target, err := m.queryCandidate(next, false)
+						if err != nil {
+							return nil, err
+						}
+						available = target != nil
+						targetInScope[s] = available
+					}
+					if !available {
+						continue
+					}
+				}
+				options = append(options, access.GrantAdoption{Role: r, Scope: s, Fields: f})
+				if !all {
+					return options, nil
 				}
 			}
 		}
 	}
-	return nil
+	return options, nil
 }
 
 func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccount, v *access.ManagementView) error {
@@ -240,6 +267,9 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 				continue
 			}
 			if v.Panel == "grants" {
+				if err := m.describeQueryTarget(&g); err != nil {
+					return err
+				}
 				if q.Source != "" && q.Source != g.Source || q.State != "" && q.State != g.State || q.Version != "" && q.Version != g.Role && q.Version != g.Scope && q.Version != g.Fields {
 					continue
 				}
@@ -312,7 +342,17 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 			addBinding(g.Role, g.Scope, g.Fields)
 			if slices.Contains(v.Accounts[0].Options, "assign") && g.State != "expired" && g.State != "revoked" {
 				g.CanRevoke = true
-				g.Adoption = m.adoption(*g, a.Owner)
+				selecting := q.Choices && q.Record == g.ID
+				options, err := m.adoptions(*g, a.Owner, selecting)
+				if err != nil {
+					return err
+				}
+				if len(options) > 0 {
+					g.Adoption = &options[0]
+					if selecting {
+						g.AdoptionOptions = options
+					}
+				}
 			}
 		}
 	}

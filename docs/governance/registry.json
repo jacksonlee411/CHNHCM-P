@@ -1142,6 +1142,42 @@
       }
     },
     {
+      "id": "CHNHCM-030",
+      "title": "指定任期的个人基本工资查询授权实施方案",
+      "path": "docs/archive/plans/030-assignment-base-pay-access.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "Access、Personnel、Staffing、Compensation、客户应用及验证维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "X03",
+        "M01",
+        "M04",
+        "M09"
+      ],
+      "scope": "客户安全管理员逐份授予指定任期的基本工资查询，覆盖人员识别、任职范围、授权生命周期、存量迁移、正常菜单与历史回查。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-11-30",
+        "reviewer": "Codex 主代理，按对象合同、源码、既有回归及真实管理入口复核",
+        "scope": "T01 至 T04 的职责、实际任期、逐份授撤、当前范围、历史回执、存量切换和验收顺序。",
+        "result": "accepted",
+        "evidence": "docs/verification/030-assignment-base-pay-access-review.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-11-30",
+        "reason": "T01 至 T04 的合同、真实逐份授撤、当前任期及历史工资核权、升级对账与 4627 同卷交接已完成。"
+      },
+      "archive": {
+        "date": "2026-11-30",
+        "reason": "长期规则归 028、507、215、216，验证记录提供管理登录入口、样例、首败及分批复验边界。",
+        "previous_path": "docs/plans/030-assignment-base-pay-access.md"
+      }
+    },
+    {
       "id": "CHNHCM-100",
       "title": "页面体验优化实施计划",
       "path": "docs/archive/plans/100-ui-experience-improvement.md",
@@ -28838,6 +28874,92 @@
         "purpose": "technical",
         "conclusion": "仅校准权重仍触及包预算。九片方案按逐根耗时回放进入 15 分钟目标范围，清单覆盖全部根。",
         "evidence_access": "public_ci"
+      },
+      {
+        "path": "docs/verification/030-assignment-base-pay-access-review.md",
+        "related_documents": [
+          "CHNHCM-030",
+          "CHNHCM-028",
+          "CHNHCM-029",
+          "CHNHCM-501",
+          "CHNHCM-507",
+          "CHNHCM-216",
+          "CHNHCM-128"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "0f4a546c4ef5d609187cf201536bd673eaca2029",
+        "working_tree": "dirty",
+        "change_description": "新增 030 实施方案、方案评审、编号及导航，受评文稿各轮摘要见报告。",
+        "environment": "wt-dev-a、当前主线 Go 与隔离 PostgreSQL、OpenAPI，4627 上一构建 Chromium 只读参照。",
+        "scope": "指定任期工资查询的职责、管理和业务入口、存量迁移、当前范围、回执、撤权与交付次序。",
+        "results": [
+          {
+            "check": "前四轮方案评审分别发现开户与回执、委派与存量限制、接口与切换、权限恢复语义需要修订。",
+            "result": "failed",
+            "evidence": "docs/verification/030-assignment-base-pay-access-review.md"
+          },
+          {
+            "check": "第五轮逐项关闭原意见，15 个实际操作与 OpenAPI 对应，终稿按指纹核对通过。",
+            "result": "passed",
+            "evidence": "docs/verification/030-assignment-base-pay-access-review.md"
+          },
+          {
+            "check": "两项现行 Go 单元及两项真实 DB/API 专项通过。4627 只读核对部门 22 项和编制分配 8 项。",
+            "result": "passed",
+            "evidence": "docs/verification/030-assignment-base-pay-access-review.md"
+          }
+        ],
+        "limitations": [
+          "本次审阅方案。新授权、待实施迁移与客户验收由 T01 至 T04 交付。"
+        ],
+        "purpose": "review",
+        "conclusion": "四轮要求修改，第五轮方案通过。当时两项既有单元与两项 DB/API 专项通过，后续产品结果见同号实施验证。",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/030-assignment-base-pay-access.md",
+        "related_documents": [
+          "CHNHCM-030",
+          "CHNHCM-028",
+          "CHNHCM-501",
+          "CHNHCM-507",
+          "CHNHCM-215",
+          "CHNHCM-216"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-11-30",
+        "base_commit": "baecd9af23e5010971333a69b27e70882a80cea6",
+        "working_tree": "dirty",
+        "change_description": "加入指定人员和任期的逐份查询授予，迁入原名录、任职查询及工资权限。",
+        "environment": "PostgreSQL 18.6 隔离实库、Go HTTP、Chromium 桌面及原生 200%，本树固定 4627 原卷。",
+        "scope": "人员、任期与工资的逐份授撤，有限委派和账号控制、到期与并发、同卷升级及初始化重启。",
+        "results": [
+          {
+            "check": "从原卷备份恢复、两次升级及原卷切换，17 表原行摘要相同，名录双向差集为零。",
+            "result": "passed",
+            "evidence": "docs/verification/030-assignment-base-pay-access.md"
+          },
+          {
+            "check": "三组真实业务样例、两连接撤权及到期、既有写权与回执。",
+            "result": "passed",
+            "evidence": "docs/verification/030-assignment-base-pay-access.md"
+          },
+          {
+            "check": "安全管理浏览器分组及两档 030 视口复验，4627 原入口核对，隔离普通账号同卷重启保持失权。",
+            "result": "passed",
+            "evidence": "docs/verification/030-assignment-base-pay-access.md"
+          }
+        ],
+        "limitations": [
+          "整仓集成两个包达到默认 20 分钟时限；分批复验详情见记录。",
+          "固定库无人员、任职或工资样本。远程 CI 和正式客户签收另行登记。"
+        ],
+        "purpose": "acceptance",
+        "conclusion": "指定任期的查询授权及 T01 至 T04 本地交接完成，4627 原卷升级对账通过。",
+        "evidence_access": "repository"
       }
     ]
   },

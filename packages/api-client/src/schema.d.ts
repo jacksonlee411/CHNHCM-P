@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/query-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAccessQueryTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access/{area}": {
         parameters: {
             query?: never;
@@ -9147,6 +9163,22 @@ export interface components {
             failureDetails?: components["schemas"]["FailureDetails"];
             readFields?: string[];
         };
+        AccessQueryCandidate: {
+            id: string;
+            person: string;
+            version: string;
+            record: number;
+            from?: string;
+            last?: string;
+            departmentName?: string;
+            name: string;
+            number: string;
+        };
+        AccessQueryCandidates: {
+            page: number;
+            total: number;
+            rows: components["schemas"]["AccessQueryCandidate"][];
+        };
         AccessTarget: {
             options?: string[];
             kind: string;
@@ -9222,6 +9254,11 @@ export interface components {
             token?: string;
         };
         AccessManagedGrant: {
+            /** @description 为真表示该规则显式拒绝读取 */
+            denied: boolean;
+            adoptionOptions?: components["schemas"]["AccessGrantAdoption"][];
+            queryTarget?: string;
+            targetLabel?: string;
             readFields?: string[];
             writeFields?: string[];
             distinguish?: boolean;
@@ -9286,6 +9323,8 @@ export interface components {
             events?: components["schemas"]["AccessManagementEvent"][];
         };
         AccessManagementCommand: {
+            queryTarget?: string;
+            targetVersion?: string;
             impactToken?: string;
             requestId: string;
             instanceId: string;
@@ -13391,6 +13430,42 @@ export interface operations {
             };
         };
     };
+    listAccessQueryTargets: {
+        parameters: {
+            query: {
+                subject?: string;
+                role: string;
+                scope?: string;
+                fields?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前委派范围内的人员或实际任期，每页二十项。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessQueryCandidates"];
+                };
+            };
+            /** @description 查询不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     accessManagementView: {
         parameters: {
             query?: {
@@ -13463,7 +13538,7 @@ export interface operations {
                     "application/json": components["schemas"]["AccessManagementResult"];
                 };
             };
-            /** @description Access, input or revision rejected */
+            /** @description 目标不在可授范围时返回 403 ACCESS_QUERY_TARGET_UNAVAILABLE，所选来源版本改变时返回 409 ACCESS_QUERY_TARGET_CHANGED。管理权、输入或授予修订失效按各自错误返回。 */
             default: {
                 headers: {
                     [name: string]: unknown;
