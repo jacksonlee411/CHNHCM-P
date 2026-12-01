@@ -486,7 +486,9 @@ export function ObjectDetail({ session }: { session: Session }) {
   const title = data ? `${data.code ?? definition.label}${record?.name ? ` · ${record.name}` : ''}` : `${definition.label}详情`;
   usePageTitle(title);
   useEffect(() => {
-    if (data?.canReadPurposes && location.state?.focusPurposeTab) purposeTab.current?.focus();
+    if (data?.canReadPurposes && location.state?.focusPurposeTab && document.activeElement === document.body) {
+      purposeTab.current?.focus();
+    }
   }, [data?.canReadPurposes, location.key, location.state]);
   return <RecordPage
     bodyLabel={`${definition.label}详情正文`}

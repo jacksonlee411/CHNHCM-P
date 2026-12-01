@@ -27,6 +27,47 @@ async function purposeMenu(page: Page, code: string) {
   await page.getByRole('tab', { name: '用途与绑定' }).click();
   await expect(page.getByRole('heading', { name: '用途与绑定' })).toBeVisible();
 }
+
+test('408 从用途返回时迟到的主体资料保留查询人员已选的焦点', async ({ page }) => {
+  await open(page);
+  const code = await create(page);
+  await page.context().clearCookies();
+  await open(page, 'reader');
+  await purposeMenu(page, code);
+  const detail = new URL(page.url()).pathname.replace(/\/purposes$/, '');
+  const tab = page.getByRole('tab', { name: '用途与绑定' });
+  const returnToEntity = page.getByRole('link', { name: '返回法律实体' });
+  await returnToEntity.press('Enter');
+  await expect(tab).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(returnToEntity).toBeVisible();
+
+  let received!: () => void;
+  let release!: () => void;
+  const responseReady = new Promise<void>(resolve => { received = resolve; });
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  await page.route(url => url.pathname === '/api/v1/legal-entities/' + detail.split('/').at(-1), async route => {
+    const response = await route.fetch();
+    received();
+    await hold;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  const back = page.getByRole('link', { name: '返回列表' });
+  try {
+    await returnToEntity.press('Enter');
+    await responseReady;
+    await back.focus();
+    await expect(back).toBeFocused();
+  } finally {
+    release();
+  }
+  await expect(tab).toBeVisible();
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('搜索编码或名称')).toHaveValue(code);
+});
+
 async function publish(page: Page, category: string) {
   await button(page, '新增').click();
   await field(page, '人员类别').fill(category);
