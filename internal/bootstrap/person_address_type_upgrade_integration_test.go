@@ -221,4 +221,11 @@ func TestAddressType408DeleteSelectedStop(t *testing.T) {
 	if len(timeline) != 1 || timeline[0].(map[string]any)["state"] != "active" || timeline[0].(map[string]any)["canDeleteStop"] != nil {
 		t.Fatal("same-day start lost", timeline)
 	}
+	f.exec("delete from access.person_grant where instance_id=$1 and principal_id=$2 and action='address-type.maintain'", f.instance, admin.subject)
+	if got := admin.call("POST", deletePath, command, "", 200); !reflect.DeepEqual(got, removed) {
+		t.Fatal("a read-only replay must return the original owner's accepted revision")
+	}
+	admin.call("POST", deletePath, map[string]any{"submissionId": foundation.NewID(), "expectedRevision": removed["revision"]}, "", 403)
+	f.exec("delete from access.person_grant where instance_id=$1 and principal_id=$2 and action='address-type.read'", f.instance, admin.subject)
+	admin.call("POST", deletePath, command, "", 403)
 }

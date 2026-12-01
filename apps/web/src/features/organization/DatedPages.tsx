@@ -532,7 +532,7 @@ export function ObjectDetail({ session }: { session: Session }) {
 
         {data && record?.deleted && <Alert severity="info">已删除记录原件，只读。下方保留删除前内容与期间。</Alert>}
         {data && !editing && !pairMode && params.get('saved') === '1' && <Alert id={`${definition.prefix}-save-result`} severity="success" tabIndex={-1} role="status">已保存。生效日期：{businessDate(record?.effectiveDate)}。</Alert>}
-        {data?.selectedRecordIsFuture && <Alert severity="info">所选记录尚未生效。</Alert>}
+        {data?.selectedRecordIsFuture && <Alert severity="info">{record?.deleted ? '原定生效日尚未到达。' : '所选记录尚未生效。'}</Alert>}
         {data?.selectionMissing && <Alert severity="warning">当前资料中没有所选记录，请重新选择。</Alert>}
       </Stack>
       {data && <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<BusinessIcon />} title={title} summary={data.enterprise && <Typography variant="body2">所属企业：{data.enterprise.name}</Typography>} />}

@@ -59,6 +59,7 @@ type Unit interface {
 	Load(context.Context, string, string) (State, error)
 	LoadSources(context.Context, map[string]string) (map[string]State, error)
 	List(context.Context, org.GeoAreaQuery, []string, string) (org.GeoAreaList, error)
+	OperationAt(context.Context, string, string) (Operation, error)
 	History(context.Context, string, string) ([]Operation, error)
 	Persist(context.Context, Write) (org.GeoAreaResult, error)
 }

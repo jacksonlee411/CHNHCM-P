@@ -99,10 +99,15 @@ for (const mode of ['1440×900', '1440×540', '原生200%']) {
       };
       const detailPage = page.getByRole('region', { name: '地址类型详情' });
       await button('停用').click();
-      await page.getByRole('textbox', { name: '停用生效日', exact: true }).fill('2099-06-01');
+      const stopInput = page.getByRole('textbox', { name: '停用生效日', exact: true });
+      await stopInput.fill('1899-12-31');
       await button('保存').click();
-      await expect(detailPage).toContainText('2099-06-01');
-      await selectDay('2099-06-01');
+      await expect(page.getByRole('alert')).toContainText('不得早于首次生效日');
+      await expect(stopInput).toBeFocused();
+      expect((await request(page, 'GET', catalog + '/' + created.id)).body.item.revision).toBe(created.revision);
+      await stopInput.fill('2099-06-01');
+      await button('保存').click();
+      await expect(page.getByRole('navigation', { name: '生效日期' }).locator('[aria-current="date"]')).toContainText('2099-06-01');
       await expect(detailPage).toContainText('2099-06-01 · 停用');
       await selectDay('1900-01-01');
       await expect(detailPage).toContainText('1900-01-01 · 启用');
@@ -208,3 +213,52 @@ for (const mode of ['1440×900', '1440×540', '原生200%']) {
     }
   });
 }
+
+test('408 地址类型从列表查回删除回执，后来更名仍打开原修订', async ({ page }) => {
+  const catalog = '/api/v1/person-address-types';
+  const list = '/settings/personnel/address-types';
+  await page.goto('/');
+  await page.getByLabel('登录名').fill('admin');
+  await page.getByLabel('密码').fill('admin1234567');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await page.getByRole('button', { name: '切换应用', exact: true }).waitFor();
+  const title = '回执地址' + randomUUID().slice(0, 8);
+  const created = await request(page, 'POST', catalog, {
+    submissionId: randomUUID(), code: 'RE-' + randomUUID().slice(0, 8),
+    name: title, sortOrder: 0, firstDay: '1900-01-01', stopDay: '1900-01-01',
+  });
+  expect(created.status).toBe(200);
+  await namedMenu308(page, '地址类型', '人员配置', list);
+  await page.getByRole('link', { name: title, exact: true }).click();
+  await page.getByRole('button', { name: '删除记录', exact: true }).click();
+  const deletePath = catalog + '/' + created.body.id + '/stop/delete';
+  await page.route('**' + deletePath, async route => {
+    const accepted = await route.fetch();
+    expect(accepted.status()).toBe(200);
+    await route.abort('connectionreset');
+  });
+  await page.getByRole('button', { name: '确认删除', exact: true }).click();
+  const checkResult = page.getByRole('button', { name: '查回结果', exact: true });
+  await expect(checkResult).toBeEnabled();
+  const removed = (await request(page, 'GET', catalog + '/' + created.body.id)).body.item;
+  expect(removed.stopDay).toBeUndefined();
+  expect((await request(page, 'POST', catalog, {
+    submissionId: randomUUID(), id: removed.id, expectedRevision: removed.revision,
+    name: title + '后来更名', sortOrder: 2,
+  })).status).toBe(200);
+  await page.getByRole('link', { name: '返回列表', exact: true }).click();
+  await page.reload();
+  await checkResult.click();
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('revision')).toBe(removed.revision);
+  const history = page.getByRole('tabpanel', { name: '变更日志' });
+  await expect(history).toContainText('删除记录');
+  await page.getByRole('button', { name: '被删停用原件', exact: true }).click();
+  await expect(history).toContainText('1900-01-01');
+  expect(new URL(page.url()).searchParams.get('revision')).toBe(created.body.revision);
+  await expect(history).toContainText('操作者标识');
+  await page.goBack();
+  await expect(page.getByRole('button', { name: '被删停用原件', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: '返回当前修订', exact: true }).click();
+  await expect(page.getByRole('heading', { name: title + '后来更名', exact: true })).toBeVisible();
+});

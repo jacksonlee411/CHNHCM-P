@@ -627,6 +627,7 @@ func TestGeoArea203HongKongFocused(t *testing.T) {
 	if again.Outcome != "not_applied" {
 		t.Fatal("closed original submission overwritten")
 	}
+	catalogFormProjection408(t, f, f.login("admin", f.password), "geoarea", "/api/v1/geo-areas/"+geoID203(t, f, "KLN"))
 	geoPermissions203(t, f, svc, c, p.CountryID)
 	geoStopOrdering203(t, f, svc, c)
 	geoTerminal203(t, f, svc, c, p.CountryID)
@@ -858,6 +859,11 @@ func geoPermissions203(t *testing.T, f *fixture, svc app.Service, c access.Crede
 		t.Fatal("missing current self", self)
 	}
 	f.exec(`DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='geoarea.history.read'`, reader.subject)
+	todayOnly := reader.call("GET", "/api/v1/geo-areas/"+id, nil, "", 200)
+	expectedSummary := currentWithName["selectedRecord"].(map[string]any)["operationSummary"]
+	if expectedSummary == nil || !reflect.DeepEqual(todayOnly["selectedRecord"].(map[string]any)["operationSummary"], expectedSummary) {
+		t.Fatal("current area lost its summary with current read access")
+	}
 	old = reader.call("GET", "/api/v1/geo-areas/candidates?countryRegionId="+country+"&adoptedDate=1900-01-01&q=KLN", nil, "", 200)
 	if len(old["items"].([]any)) != 0 {
 		t.Fatal("historical area remained selectable without history read")

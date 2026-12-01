@@ -2,6 +2,7 @@ package geoarea
 
 import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/contexts/organization/application/recordhistory"
 	"chnhcm.local/chnhcm/internal/contexts/organization/application/submission"
 	base "chnhcm.local/chnhcm/internal/contexts/organization/domain"
 	cd "chnhcm.local/chnhcm/internal/contexts/organization/domain/country"
@@ -313,41 +314,42 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 				}
 				rowFields = historyFields
 			}
-			var summary *org.OperationSummary
-			if history.Allowed {
-				for _, v := range state.Summaries {
-					if v.RecordID == r.ID && v.Revision == r.Revision {
-						x := v
-						summary = &x
-						break
-					}
-				}
-			}
+			summary := recordhistory.Summary(state.Summaries, r.ID, r.Revision)
 			v := project(r, rowFields, summary)
 			out.Timeline = append(out.Timeline, v)
 			if r.ID == selected {
 				out.SelectedRecord = &v
 				x := r
 				original = &x
-				out.SelectedRecordIsFuture = slices.Contains(rowFields, "effectiveDate") && r.Date > today
 			}
 		}
+		pathTimeline := t
 		if original == nil && in.SourceVersion != "" && selected != "" {
-			ops, err := u.History(ctx, t.ID, t.Source)
+			op, err := u.OperationAt(ctx, t.ID, t.Source)
 			if err != nil {
 				return err
 			}
-			if len(ops) > 0 && ops[0].ID == t.Source {
-				for _, rev := range ops[0].Revisions {
-					if rev.Before != nil && rev.After == nil && rev.Before.ID == selected {
-						original = rev.Before
-						v := project(*original, historyFields, nil)
-						v.Deleted = true
-						out.SelectedRecord = &v
-						break
+			for _, rev := range op.Revisions {
+				if rev.After == nil && rev.Before != nil && rev.Before.ID == selected {
+					previous, err := u.Load(ctx, t.ID, op.Previous)
+					if err != nil {
+						return err
 					}
+					original = rev.Before
+					summary := recordhistory.Summary(previous.Summaries, original.ID, original.Revision)
+					if summary == nil {
+						return errors.New("missing original operation summary for deleted catalog record")
+					}
+					v := project(*original, historyFields, summary)
+					v.Deleted = true
+					out.SelectedRecord = &v
+					pathTimeline = previous.Timeline
+					break
 				}
 			}
+		}
+		if r := out.SelectedRecord; r != nil && r.EffectiveDate != nil {
+			out.SelectedRecordIsFuture = *r.EffectiveDate > today
 		}
 		if selected != currentID {
 			out.Capabilities.ReadFields = historyFields
@@ -357,7 +359,7 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 			if selected != currentID {
 				pathFields = historyFields
 			}
-			path, e := readPath(ctx, u, t, *original, pathFields, in.SourceVersion != "", today)
+			path, e := readPath(ctx, u, pathTimeline, *original, pathFields, in.SourceVersion != "", today)
 			if e != nil {
 				return e
 			}
@@ -401,8 +403,8 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 		if e != nil {
 			return e
 		}
-		if add.Allowed && window.Available && slices.Contains(fields, "effectiveDate") {
-			defaults := project(window.Anchor, fields, nil)
+		if add.Allowed && window.Available && slices.Contains(out.Capabilities.ReadFields, "effectiveDate") {
+			defaults := project(window.Anchor, out.Capabilities.ReadFields, nil)
 			out.Capabilities.Add = true
 			out.Capabilities.AddWriteFields = add.WriteFields
 			out.AdditionContext = &org.GeoAreaAdditionContext{Available: true, AnchorRecordID: selected, Mode: "APPEND", MinEffectiveDate: window.Min, MaxEffectiveDate: ptr(window.Max), DefaultEffectiveDate: window.Default, Defaults: defaults}
@@ -416,8 +418,8 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 		if e != nil {
 			return e
 		}
-		if allowed.Allowed && life.Available && slices.Contains(fields, "effectiveDate") {
-			out.LifecycleContext = &org.GeoAreaLifecycleContext{AnchorRecordID: selected, OperationType: kind, MinEffectiveDate: life.Min, MaxEffectiveDate: ptr(life.Max), DefaultEffectiveDate: life.Default, Defaults: project(life.Anchor, fields, nil)}
+		if allowed.Allowed && life.Available && slices.Contains(out.Capabilities.ReadFields, "effectiveDate") {
+			out.LifecycleContext = &org.GeoAreaLifecycleContext{AnchorRecordID: selected, OperationType: kind, MinEffectiveDate: life.Min, MaxEffectiveDate: ptr(life.Max), DefaultEffectiveDate: life.Default, Defaults: project(life.Anchor, out.Capabilities.ReadFields, nil)}
 			out.Capabilities.Deactivate = true
 			out.Capabilities.DeactivateWriteFields = allowed.WriteFields
 		}

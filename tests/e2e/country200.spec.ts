@@ -188,4 +188,8 @@ test('408 删除响应丢失后由原提交打开被删的确切修订', async (
     sourceVersion: params.get('sourceVersion')!, selectedRecordId: stop.targetRecordId,
   }));
   expect(exact.body.selectedRecord.revision).toBe(stop.targetRevision);
+  expect(exact.body.selectedRecord.operationSummary.operationSourceVersion).toBe(stop.sourceVersion);
+  expect(exact.body.selectedRecordIsFuture).toBe(true);
+  await expect(page.getByText('原定生效日尚未到达。', {exact:true})).toBeVisible();
+  await expect(page.locator('.operation-summary time')).toHaveAttribute('datetime', stop.recordedAt);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Tabs, Tab, Typography } from '@mui/material';
 import HomeWorkOutlined from '@mui/icons-material/HomeWorkOutlined';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -21,7 +21,7 @@ import {
   HistoryNotice,
   recordedTime,
 } from '@chnhcm/ui';
-import { useListReturn } from '../../shared/navigation';
+import { rememberDetailOpener, useDetailOpener, useListReturn } from '../../shared/navigation';
 import { AddressTypeEditor } from './AddressTypeEditor';
 import * as person from './api';
 import './profile.css';
@@ -85,7 +85,13 @@ export function AddressTypes({ session }: { session: person.Principal }) {
   const [edit, setEdit] = useState<{ id: string; stop: boolean }>();
   const [notice, setNotice] = useState('');
   const [deleteError, setDeleteError] = useState('');
+  const [deleteInFlight, setDeleteInFlight] = useState(false);
   const deleting = useRef(false);
+  const activeRoute = useRef<string | null>(route.key);
+  useLayoutEffect(() => {
+    activeRoute.current = route.key;
+    return () => { activeRoute.current = null; };
+  }, [route.key]);
   const [deleteTarget, setDeleteTarget] = useState<Item>();
   const apiRef = useGridApiRef();
   const storageKey = 'chnhcm-address-type-submission:' + owner;
@@ -122,15 +128,22 @@ export function AddressTypes({ session }: { session: person.Principal }) {
     data.refresh();
     detail.invalidate();
     if (creating) {
-      navigate(openItem(value.id), { replace: true, state: { fromList: true } });
+      const query = listQuery();
+      query.set('day', value.firstDay);
+      navigate({ pathname: path + '/' + value.id, search: query.toString() }, { replace: true, state: { fromList } });
       return;
     }
+    if (typeId !== value.id) return;
     const selected = search.get('day');
-    if (!selected || typeId !== value.id) return;
     let nextDay: string | undefined;
-    if (selected === item?.stopDay) nextDay = value.stopDay || (selected === value.firstDay ? value.firstDay : undefined);
-    else if (selected === item?.firstDay) nextDay = value.firstDay;
-    else if (!missingDay) return;
+    if (value.stopDay && value.stopDay !== item?.stopDay) {
+      nextDay = value.stopDay;
+    } else if (selected && selected === item?.stopDay && selected !== value.firstDay) {
+      // The deleted stop has no current node. Use the Go detail's remaining selection.
+      nextDay = undefined;
+    } else {
+      return;
+    }
     if (nextDay === selected) return;
     if (nextDay) search.set('day', nextDay); else search.delete('day');
     navigate({ pathname: route.pathname, search: search.toString() }, { replace: true, state: route.state });
@@ -145,26 +158,28 @@ export function AddressTypes({ session }: { session: person.Principal }) {
     if (!deleteTarget || pending || deleting.current) return;
     const current = sessionGuard(), submissionId = crypto.randomUUID();
     deleting.current = true;
+    setDeleteInFlight(true);
     setDeleteTarget(undefined);
     setDeleteError('');
     setNotice('');
     remember(submissionId);
     try {
       const saved = await person.deleteAddressTypeStop(session, deleteTarget.id, { submissionId, expectedRevision: deleteTarget.revision });
-      if (current()) {
+      if (current() && activeRoute.current === route.key) {
         remember('');
         setNotice('已删除“' + saved.name + '”的停用记录');
         actionFocus.current = 'edit';
         showSaved(saved);
       }
     } catch (e) {
-      if (current() && e instanceof ApiError && e.status < 500) {
+      if (current() && activeRoute.current === route.key && e instanceof ApiError && e.status < 500) {
         remember('');
         setDeleteError(e.message);
         refresh();
       }
     } finally {
       deleting.current = false;
+      if (current()) setDeleteInFlight(false);
     }
   }
   async function recover() {
@@ -173,18 +188,27 @@ export function AddressTypes({ session }: { session: person.Principal }) {
     setRecovering(true);
     try {
       const result = await person.addressTypeReceipt(session, pending);
-      if (current()) {
+      if (current() && activeRoute.current === route.key) {
         remember('');
         setEdit(undefined);
         setNotice(result.deletedStop && result.item ? '已删除“' + result.item.name + '”的停用记录' : result.item ? '已确认保存“' + result.item.name + '”' : '已确认上次提交未执行');
-        if (result.item) showSaved(result.item);
-        else {
+        if (result.item) {
+          const saved = result.item;
+          const position = data.data?.items.findIndex(row => row.id === saved.id) ?? -1;
+          const query = listQuery(position < 0 ? pager.page : Math.floor(position / pager.pageSize));
+          query.set('tab', 'history');
+          query.set('revision', saved.revision);
+          refresh();
+          navigate({ pathname: path + '/' + saved.id, search: query.toString() }, {
+            replace: creating, state: { fromList: fromList || !typeId },
+          });
+        } else {
           if (creating) navigate(back, { replace: true, state: { fromList: true } });
           refresh();
         }
       }
     } catch (e) {
-      if (current()) setRecoveryError(person.message(e));
+      if (current() && activeRoute.current === route.key) setRecoveryError(person.message(e));
     } finally {
       if (current()) setRecovering(false);
     }
@@ -208,7 +232,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
         <Alert
           severity="info"
           action={
-            <Button disabled={recovering} onClick={recover}>
+            <Button disabled={recovering || deleteInFlight} onClick={recover}>
               查回结果
             </Button>
           }
@@ -231,7 +255,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
   const stopTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!edit && !history && info && actionFocus.current) {
-      (actionFocus.current === 'stop' ? stopTrigger.current : editTrigger.current)?.focus();
+      (actionFocus.current === 'stop' ? stopTrigger.current ?? editTrigger.current : editTrigger.current)?.focus();
       actionFocus.current = undefined;
     }
   }, [edit, history, info]);
@@ -517,8 +541,10 @@ function AddressTypeHistory({ read, historical, selectRevision }: {
   const route = useLocation();
   const trigger = useRef<string>(route.state?.addressTypeHistoryReturn ?? 'address-type-previous');
   const inOriginal = useRef(historical);
-  const open = (id: string, revision: string) => {
-    if (!historical) trigger.current = id;
+  useDetailOpener(historical && !!read.data);
+  const open = (event: MouseEvent<HTMLButtonElement>, revision: string) => {
+    rememberDetailOpener(event);
+    if (!historical) trigger.current = event.currentTarget.id;
     selectRevision(revision, trigger.current);
   };
   useLayoutEffect(() => {
@@ -543,8 +569,9 @@ function AddressTypeHistory({ read, historical, selectRevision }: {
           {value.deletedStopRevision && <>
             <ObjectDetailField label="操作">删除记录</ObjectDetailField>
             <ObjectDetailField label="操作者">{value.deletedBy}</ObjectDetailField>
-            <Button id="address-type-deleted-stop" onClick={(e) => open(e.currentTarget.id, value.deletedStopRevision!)}>被删停用原件</Button>
+            <Button id="address-type-deleted-stop" onClick={(e) => open(e, value.deletedStopRevision!)}>被删停用原件</Button>
           </>}
+          {!value.deletedBy && value.actorId && <ObjectDetailField label="操作者标识">{value.actorId}</ObjectDetailField>}
           <ObjectDetailField label="记录时刻">
             <time dateTime={value.recordedAt}>{recordedTime(value.recordedAt)}</time>
             <details><summary>原始记录时刻</summary>{value.recordedAt}</details>
@@ -561,13 +588,13 @@ function AddressTypeHistory({ read, historical, selectRevision }: {
             </ObjectDetailField>
           )}
           {value.previousRevision && (
-            <Button id="address-type-previous" onClick={(e) => open(e.currentTarget.id, value.previousRevision!)}>上一条修订</Button>
+            <Button id="address-type-previous" onClick={(e) => open(e, value.previousRevision!)}>上一条修订</Button>
           )}
           {(value.archiveBefore || value.archiveAfter) && (
             <Box>
               <Typography>以下旧原件按记录时刻排列，修订先后未留存。</Typography>
-              {value.archiveBefore && <Button id="address-type-archive-before" onClick={(e) => open(e.currentTarget.id, value.archiveBefore!)}>前一份原件</Button>}
-              {value.archiveAfter && <Button id="address-type-archive-after" onClick={(e) => open(e.currentTarget.id, value.archiveAfter!)}>后一份原件</Button>}
+              {value.archiveBefore && <Button id="address-type-archive-before" onClick={(e) => open(e, value.archiveBefore!)}>前一份原件</Button>}
+              {value.archiveAfter && <Button id="address-type-archive-after" onClick={(e) => open(e, value.archiveAfter!)}>后一份原件</Button>}
             </Box>
           )}
         </>

@@ -215,14 +215,14 @@ func (r *request) addressTypeReceipt(submission string) (p.AddressType, string, 
 		Scan(&x.ID, &x.Revision, &x.Code, &x.Name, &x.Order, &x.FirstDay, &x.Selectable, &x.StopDay, &x.ConfirmedFrom, &x.UndatedStop, &digest)
 	return x, digest, err
 }
-func (r *request) lockTypeSubmission(submission string, write bool) error {
+func (r *request) lockTypeSubmission(submission string) error {
 	if !f.ValidID(submission) {
 		return d.Invalid("submissionId", "提交号无效")
 	}
 	if err := r.lock("address-type:" + r.a.Principal.ID + ":" + submission); err != nil {
 		return err
 	}
-	if !r.allowed("address-type.read", "") || write && !r.allowed("address-type.maintain", "") {
+	if !r.allowed("address-type.read", "") {
 		return d.Denied()
 	}
 	return nil
@@ -230,7 +230,7 @@ func (r *request) lockTypeSubmission(submission string, write bool) error {
 func (s *Store) AddressTypeReceipt(ctx context.Context, c f.Credentials, submission string) (p.AddressTypeReceipt, error) {
 	return run(ctx, s, c, func(r *request) (p.AddressTypeReceipt, error) {
 		var out p.AddressTypeReceipt
-		if err := r.lockTypeSubmission(submission, false); err != nil {
+		if err := r.lockTypeSubmission(submission); err != nil {
 			return out, err
 		}
 		x, _, err := r.addressTypeReceipt(submission)
@@ -258,7 +258,7 @@ func (s *Store) DeleteAddressTypeStop(ctx context.Context, c f.Credentials, id s
 func (s *Store) writeAddressType(ctx context.Context, c f.Credentials, in p.AddressTypeCommand, deleteStop bool) (p.AddressType, error) {
 	return run(ctx, s, c, func(r *request) (p.AddressType, error) {
 		var zero p.AddressType
-		if err := r.lockTypeSubmission(in.SubmissionID, true); err != nil {
+		if err := r.lockTypeSubmission(in.SubmissionID); err != nil {
 			return zero, err
 		}
 		digest := hash(in)
@@ -274,6 +274,9 @@ func (s *Store) writeAddressType(ctx context.Context, c f.Credentials, in p.Addr
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return zero, err
+		}
+		if !r.allowed("address-type.maintain", "") {
+			return zero, d.Denied()
 		}
 		var closed bool
 		if err = r.tx.QueryRow(ctx, "select exists(select from personnel.address_type_not_applied where instance_id=$1 and actor_id=$2 and submission_id=$3)", r.instance, r.a.Principal.ID, in.SubmissionID).Scan(&closed); err != nil {

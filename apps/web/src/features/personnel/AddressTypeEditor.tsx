@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Alert, Box, Button } from '@mui/material';
+import { Box, Button } from '@mui/material';
 import HomeWorkOutlined from '@mui/icons-material/HomeWorkOutlined';
 import { Link } from 'react-router-dom';
 import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
@@ -9,6 +9,8 @@ import {
   ObjectDetailSection,
   ObjectDetailSheet,
   ObjectForm,
+  ObjectFormError,
+  focusObjectField,
   ObjectTextField,
   RecordBackButton,
   RecordPage,
@@ -36,6 +38,10 @@ function fields(firstDay: string, x?: Item): Form {
     undatedStop: !!x?.undatedStop,
   };
 }
+
+const fieldIds: Record<string, string> = {
+  code: 'type-code', name: 'type-name', sortOrder: 'type-order', firstDay: 'type-first', stopDay: 'type-stop',
+};
 
 export function AddressTypeEditor({
   session,
@@ -151,6 +157,7 @@ export function AddressTypeEditor({
         setField(e.field || '');
         setStale(e.code === 'ADDRESS_TYPE_CONFLICT');
         if (e.status === 403 || e.status === 401) lostAccess();
+        else focusObjectField(fieldIds[e.field ?? ''] ?? 'type-error', 'type-error');
       } else {
         setUncertain(command);
         setError('保存结果待确认，可按原提交重试。');
@@ -215,6 +222,9 @@ export function AddressTypeEditor({
           }
         >
           <ObjectForm>
+            <ObjectFormError id="type-error" message={error} issues={fieldIds[field] ? [{ id: fieldIds[field], message: error }] : []}>
+              {stale && <Button onClick={reload}>核对当前修订</Button>}
+            </ObjectFormError>
             <div className="profile-grid">
               {!stopping && (
                 <ObjectDetailSection title="基本资料">
@@ -274,11 +284,6 @@ export function AddressTypeEditor({
               </ObjectDetailSection>
             </div>
           </ObjectForm>
-          {error && (
-            <Alert severity="error" action={stale && <Button onClick={reload}>核对当前修订</Button>}>
-              {error}
-            </Alert>
-          )}
         </ObjectDetailSheet>
       </form>
       <UnsavedChangesDialog {...exit.dialog} />

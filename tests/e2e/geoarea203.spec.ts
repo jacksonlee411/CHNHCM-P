@@ -118,6 +118,10 @@ test('区划203 逐条更正和删除误停，保留原件和初始日期', asyn
     await expect(page.locator('.object-form')).toHaveCount(0);
     expect((await read(page)).status).toBe('inactive');
     await select(page, '1902-01-01');
+    const stopped = await read(page);
+    const apiPath = '/api/v1/geo-areas/' + stopped.id;
+    const originalQuery = new URLSearchParams({sourceVersion: stopped.headSourceVersion, selectedRecordId: stopped.selectedRecord.recordId});
+    const before = (await request(page, 'GET', apiPath + '?' + originalQuery)).body;
     await openMoreActions(page);
     await expect(page.getByRole('menuitem', { name: '重新启用行政区划与地址分区', exact: true })).toHaveCount(0);
     await page.getByRole('menuitem', { name: '删除此记录', exact: true }).click();
@@ -125,6 +129,11 @@ test('区划203 逐条更正和删除误停，保留原件和初始日期', asyn
     await expect(page.locator('.object-form')).toHaveCount(0);
     const restored = await read(page);
     expect(restored.status).toBe('active');
+    originalQuery.set('sourceVersion', restored.headSourceVersion);
+    const after = (await request(page, 'GET', apiPath + '?' + originalQuery)).body;
+    expect(before.selectedRecord.operationSummary.recordedAt).toBeTruthy();
+    expect(after.selectedRecord.operationSummary).toEqual(before.selectedRecord.operationSummary);
+    expect(after.geoAreaPath).toEqual(before.geoAreaPath);
     expect(restored.timeline.map((r: {
         effectiveDate: string;
     }) => r.effectiveDate)).toEqual(['1900-01-01', '1901-01-01']);
