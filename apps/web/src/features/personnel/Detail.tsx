@@ -410,10 +410,8 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
                   {term.recordNumber} 号{term.recordNumber===0?'主岗':'兼岗'} · {term.employerName} · {term.from} 起{term.until?'，'+term.until+' 起不在任':''}
                 </Button>)}</ObjectDetailSection>}
             </ObjectTabPanel>}
-            {profilePanel(
-              !!hasTabs,
-              selected,
-              selected === 'profile' && data && (
+            <ObjectTabPanel prefix="person" value="profile" selected={selected} tabbed={hasTabs}>
+              {selected === 'profile' && data && (
                 <>
                   {!version && (
                     <ProfileSections data={data} recheck={record.refresh} />
@@ -472,20 +470,10 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
                   {data.disposed && <Alert severity="info">资料已按保留政策处置</Alert>}
                   <OperationSummary summary={data} />
                 </>
-              ),
-            )}
+              )}
+            </ObjectTabPanel>
           </ObjectDetailSheet>
         )}
     </RecordPage>
-  );
-}
-
-function profilePanel(tabs: boolean, selected: string, content: React.ReactNode) {
-  return tabs ? (
-    <ObjectTabPanel prefix="person" value="profile" selected={selected}>
-      {content}
-    </ObjectTabPanel>
-  ) : (
-    content
   );
 }
