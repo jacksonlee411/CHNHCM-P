@@ -11,6 +11,7 @@ import {
   ObjectDetailSheet,
   ObjectForm,
   ObjectTextField,
+  ObjectViewPanels,
   RecordPage,
   recordedTime,
 } from '@chnhcm/ui';
@@ -19,6 +20,7 @@ import { usePageTitle } from '../../shared/navigation';
 import { StaffingChangeLog, logReturnHref, logKeys } from './ChangeLog';
 import { QuotaEditor, permittedQuotaDraft, type QuotaDraft } from './QuotaEditor';
 import { AllocationEditor } from './AllocationEditor';
+import { rememberQuotaLink, useQuotaEditReturn, useQuotaLinkReturn } from './quotaReturn';
 import {
   departmentRecordLabels,
   missingQuotaRecord,
@@ -121,6 +123,8 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
   >(undefined);
   const [notice, setNotice] = useState('');
   const view = data?.key === key ? data.value : undefined;
+  const editor = useQuotaEditReturn(!!view, edit, setEdit);
+  useQuotaLinkReturn(!!view && !edit);
   usePageTitle(view?.name ?? '部门编制');
   const patch = (values: Record<string, string>) => {
     const next = new URLSearchParams(window.location.search);
@@ -202,7 +206,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
         record={selected}
         session={session}
         action={edit}
-        close={() => setEdit(undefined)}
+        close={editor.cancel}
         draft={draft}
         reread={(input, denied) => {
           pending.current = {
@@ -234,7 +238,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
       />
     );
   if (edit === 'group' && view)
-    return <AllocationEditor view={view} session={session} close={() => setEdit(undefined)} done={finish} />;
+    return <AllocationEditor view={view} session={session} close={editor.cancel} done={finish} />;
   const log = params.get('tab') === 'history' && view?.historyReadFields;
   const returnLog = logReturnHref(params.get('logReturn'), quotaPath + '/departments/' + id);
   type Operation = keyof typeof departmentRecordLabels | 'group';
@@ -249,7 +253,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
     <RecordPage
       identity={view?.name ?? '部门编制'}
       navigation={
-        <Button size="small" component={Link} state={{ restoreDepartment: id }} to={quotaPath + '?' + back}>
+        <Button size="small" component={Link} data-quota-fallback state={{ quotaReturnLink: id }} to={quotaPath + '?' + back}>
           返回列表
         </Button>
       }
@@ -258,11 +262,11 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
         !version &&
         operations.length > 0 && (
           <>
-            <Button size="small" variant="contained" onClick={() => setEdit(operations[0])}>
+            <Button size="small" data-quota-action="primary" variant="contained" onClick={() => editor.open(operations[0])}>
               {label(operations[0])}
             </Button>
             {operations.length > 1 && (
-              <Button size="small" aria-haspopup="menu" onClick={(e) => setMenu(e.currentTarget)}>
+              <Button size="small" data-quota-action="menu" aria-haspopup="menu" onClick={(e) => setMenu(e.currentTarget)}>
                 更多操作
               </Button>
             )}
@@ -272,7 +276,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
                   key={op}
                   onClick={() => {
                     setMenu(null);
-                    setEdit(op);
+                    editor.open(op, true);
                   }}
                 >
                   {label(op)}
@@ -283,6 +287,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
         )
       }
       bodyLabel="部门编制资料"
+      ready={!!view || !!error}
       notices={
         <>
           {version && (
@@ -322,6 +327,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
           tabs={
             view.historyReadFields && (
               <Tabs
+                aria-label="部门编制详情页签"
                 value={log ? 'history' : 'basic'}
                 variant="scrollable"
                 allowScrollButtonsMobile
@@ -338,9 +344,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
             </Box>
           )}
         >
-          <Box role={view.historyReadFields ? 'tabpanel' : undefined}
-            id={log ? 'allocation-history-panel' : 'allocation-basic-panel'}
-            aria-labelledby={view.historyReadFields ? (log ? 'allocation-history-tab' : 'allocation-basic-tab') : undefined}>
+          <ObjectViewPanels prefix="allocation" values={view.historyReadFields ? ['basic', 'history'] : ['basic']} selected={log ? 'history' : 'basic'}>
             {log ? (
               <StaffingChangeLog
                 kind="staffingquota"
@@ -409,7 +413,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
                         const name = m.name ?? m.code ?? '岗位';
                         return (
                           <ObjectDetailField key={m.positionId} label={
-                            <Link to={positionQuotaPath(m.positionId, dest)}>{name}</Link>
+                            <Link data-quota-return={m.positionId} onClick={rememberQuotaLink} to={positionQuotaPath(m.positionId, dest)}>{name}</Link>
                           }>
                             {quotaLabel(m)}
                           </ObjectDetailField>
@@ -420,7 +424,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
                 )}
               </>
             )}
-          </Box>
+          </ObjectViewPanels>
         </ObjectDetailSheet>
       )}
     </RecordPage>

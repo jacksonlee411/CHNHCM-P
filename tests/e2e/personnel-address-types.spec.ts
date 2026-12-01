@@ -83,6 +83,7 @@ for (const mode of ['1440×900', '1440×540', '原生200%']) {
       );
       const selectDay = async (day: string) => {
         const timeline = page.getByRole('navigation', { name: '生效日期' });
+        await expect(timeline).toBeVisible();
         const compact = timeline.locator('[data-date-menu="all"]');
         if (await compact.isVisible()) {
           await compact.click();

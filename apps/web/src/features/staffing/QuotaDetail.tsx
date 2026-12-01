@@ -35,6 +35,7 @@ import {
 } from './quotaApi';
 import { ownedReference } from '../../shared/dated/submission';
 import * as staff from './api';
+import { useQuotaEditReturn } from './quotaReturn';
 
 export function QuotaDetail({ session }: { session: Models['Principal'] }) {
   const { id = '' } = useParams(),
@@ -60,12 +61,10 @@ export function QuotaDetail({ session }: { session: Models['Principal'] }) {
   const [nav, setNav] = useState<Models['StaffingNavigation']>(),
     [navError, setNavError] = useState(false),
     [navRetry, setNavRetry] = useState(0);
-  const restoreAction = useRef(false);
-  const more = useRef<HTMLButtonElement>(null),
-    primary = useRef<HTMLButtonElement>(null);
   const identity = JSON.stringify([id, record, version, session.instanceId, session.subjectId]),
     key = JSON.stringify([identity, retry, session.csrf]);
   const view = response?.key === key ? response.view : undefined;
+  const editor = useQuotaEditReturn(!!view, edit, setEdit);
   const history = params.get('tab') === 'history' && !!view?.historyReadFields;
   const returnLog = logReturnHref(params.get('logReturn'), location.pathname);
   usePageTitle(view?.name ?? '岗位编制');
@@ -194,10 +193,9 @@ export function QuotaDetail({ session }: { session: Models['Principal'] }) {
     });
   }
   function close() {
-    setEdit(undefined);
+    editor.cancel();
     setDraft(undefined);
     setRetry((n) => n + 1);
-    restoreAction.current = true;
   }
   function saved(r: Result) {
     setEdit(undefined);
@@ -207,12 +205,6 @@ export function QuotaDetail({ session }: { session: Models['Principal'] }) {
     const original = r.originalSourceVersion || (r.replayed ? r.sourceVersion : '');
     patch({ sourceVersion: original ?? '', selectedRecordId: r.selectedRecordId ?? '', tab: 'basic' }, true);
   }
-  useEffect(() => {
-    if (view && restoreAction.current) {
-      restoreAction.current = false;
-      (more.current ?? primary.current)?.focus({ preventScroll: true });
-    }
-  }, [view]);
   useEffect(
     () =>
       receipts.subscribe(
@@ -270,7 +262,8 @@ export function QuotaDetail({ session }: { session: Models['Principal'] }) {
         <>
           <RecordBackButton
             component={Link}
-              label={departmentBack ? '返回部门编制' : '返回列表'}
+            label={departmentBack ? '返回部门编制' : '返回列表'}
+            state={departmentBack ? { quotaReturnLink: id } : undefined}
             to={
               view?.canReadDefinition === false && back.split('?')[0] === staff.paths.position
                 ? quotaPath
@@ -280,7 +273,7 @@ export function QuotaDetail({ session }: { session: Models['Principal'] }) {
           {view?.code && <Typography>{view.code}</Typography>}
           {!version && !history && actions.length > 1 && (
             <IconButton size="small"
-              ref={more}
+              data-quota-action="menu"
               aria-label="更多操作"
               aria-haspopup="menu"
               onClick={(e) => setMenu(e.currentTarget)}
@@ -294,7 +287,7 @@ export function QuotaDetail({ session }: { session: Models['Principal'] }) {
         !version &&
         !history &&
         actions.length > 0 && (
-          <Button size="small" ref={primary} variant="contained" onClick={() => setEdit(actions[0])}>
+          <Button size="small" data-quota-action="primary" variant="contained" onClick={() => editor.open(actions[0])}>
             {labels[actions[0]]}
           </Button>
         )
@@ -319,7 +312,7 @@ export function QuotaDetail({ session }: { session: Models['Principal'] }) {
                 key={a}
                 onClick={() => {
                   setMenu(null);
-                  setEdit(a);
+                  editor.open(a, true);
                 }}
               >
                 {labels[a]}
