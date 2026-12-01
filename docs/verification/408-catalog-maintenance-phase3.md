@@ -1,6 +1,6 @@
 # CHNHCM-408 第三阶段组织地点与法律实体验收
 
-2026-12-01，固定工作树为 `/home/administrator/projects/CHNHCM-P-wt-dev-e`，分支为 `wt-dev-e`。开工 HEAD 为第二阶段交接 `8155602`。已核对第一阶段的 `49053ab`、`cfd3df5` 和第二阶段的 `4825fbe`、`aea8d58`。SSH 获取远端引用未获认证，改用 HTTPS 核对同名分支 `35fc1ef` 和主线 `1569e74` 都已包含在本地。保留原有 44 个本地提交，开工时无修改、未跟踪文件或 stash。方案对照 406 的 location、legal、purpose，在现有计划中完成三轮评审。[第三阶段方案](../plans/408-catalog-maintenance.md#6-第三阶段方案与复评) · [前阶段交接](408-catalog-maintenance-phase2.md)
+2026-12-01，固定工作树为 `/home/administrator/projects/CHNHCM-P-wt-dev-e`，分支为 `wt-dev-e`。开工 HEAD 为第二阶段交接 `8155602`。已核对第一阶段的 `49053ab`、`cfd3df5` 和第二阶段的 `4825fbe`、`aea8d58`。SSH 获取远端引用未获认证，改用 HTTPS 核对同名分支 `35fc1ef` 和主线 `1569e74` 都已包含在本地。保留原有 44 个本地提交，开工时无修改、未跟踪文件或 stash。方案对照 406 的 location、legal、purpose，在现有计划中完成三轮评审。[第三阶段方案](../archive/plans/408-catalog-maintenance.md#6-第三阶段方案与复评) · [前阶段交接](408-catalog-maintenance-phase2.md)
 
 ## 1 按对象验收
 

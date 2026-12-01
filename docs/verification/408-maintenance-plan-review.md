@@ -1,6 +1,6 @@
 # CHNHCM-408 分阶段维护方案评审
 
-2026-12-01，以 wt-dev-e 的 15f13705bbc4876e2933c7135212c6a2fbe9f221 和工作区新方案为评审对象。核对了 [213 已采纳评估](213-backoffice-maintenance-design-review.md)、[505 地址类型](../specs/m01/505-personal-profile-contract.md#profile-address-types)、[201 地理目录](../specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md#m02-br-211) 及 [408 计划](../plans/408-catalog-maintenance.md)。
+2026-12-01，以 wt-dev-e 的 15f13705bbc4876e2933c7135212c6a2fbe9f221 和工作区新方案为评审对象。核对了 [213 已采纳评估](213-backoffice-maintenance-design-review.md)、[505 地址类型](../specs/m01/505-personal-profile-contract.md#profile-address-types)、[201 地理目录](../specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md#m02-br-211) 及 [408 计划](../archive/plans/408-catalog-maintenance.md)。
 
 首轮发现三处须细化。区划旧恢复行若继续用 BU 的严格恢复前提，则删除 09007 的误停会被拒绝。删除回执只写所选行会把返回定位指向不再属于现行来源的行。地址类型的更名、调序和停用可同笔保存，回退整个修订会丢失其他资料。[时间线](../../internal/contexts/organization/domain/dated/candidate.go) · [地点现行回执](../../internal/contexts/organization/application/location/commands.go) · [地址类型当前写入](../../internal/contexts/personnel/infra/postgres/address_types.go)
 

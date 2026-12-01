@@ -1,6 +1,6 @@
 # CHNHCM-408 第一阶段目录维护复验
 
-2026-12-01，wt-dev-e。在上次第一阶段验收提交 `49b9abc` 上重新从正常菜单、保存回执和历史来源核对三类目录。两次产品整改为 `e80b178`、`49053ab440749abf0388fe35182f946edfbd82e1`，末轮实测后者。第一阶段 3/3 通过，末轮未发现新增问题。[408 计划](../plans/408-catalog-maintenance.md) · [首次验收](408-catalog-maintenance-phase1.md) · [213 管理员维护](../adr/213-administrator-maintenance-and-effectivity.md#maintenance-actions)
+2026-12-01，wt-dev-e。在上次第一阶段验收提交 `49b9abc` 上重新从正常菜单、保存回执和历史来源核对三类目录。两次产品整改为 `e80b178`、`49053ab440749abf0388fe35182f946edfbd82e1`，末轮实测后者。第一阶段 3/3 通过，末轮未发现新增问题。[408 计划](../archive/plans/408-catalog-maintenance.md) · [首次验收](408-catalog-maintenance-phase1.md) · [213 管理员维护](../adr/213-administrator-maintenance-and-effectivity.md#maintenance-actions)
 
 开始时工作区、未跟踪文件和 stash 均为空。获取远端引用后，固定分支 `origin/wt-dev-e` 的 `35fc1ef` 与 `origin/main` 的 `1569e74` 均已在本地基线祖先链中，原有本地提交完整保留。对象预期取自 505、201 和 213，共用详情、日志及按日字段沿用 012、120、121。[个人地址类型](../specs/m01/505-personal-profile-contract.md#profile-address-types) · [地理目录](../specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md#m02-br-208)
 
@@ -45,4 +45,4 @@
 
 普通模式实测 1440×900、DPR 1，详情正文可用高度 772 CSS px。关键流程在有界面 Chromium 从实际 1280×900、DPR 1 通过原生快捷键放大至 200%，内视口 640×450、DPR 2。4497 地址类型、国家、区划详情分别可滚动 119、449、563 CSS px，实测横向溢出均为 0。用键盘聚焦正文，End 到底、Ctrl+Home 回顶，菜单及日期均可操作。地址类型从原件返回能回焦发起控件。旧构建、库备份、切换校验和实页复验记录收在本机私有验收目录 `~/.local/state/chnhcm-acceptance/408-stage1-review-n437ihrw`。两个固定环境和备份继续由 wt-dev-e 负责，用户验收结束或下次更新时复查。专属环境的容器、网络和卷已回收。[012 实页验收](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix)
 
-408 第一阶段按上述三类与关联流程复验完成。第二阶段的五类职务基础目录及第三至第五阶段按原计划接续。407 的 45 类沿用其归档构建的验收记录。[后续阶段与完成条件](../plans/408-catalog-maintenance.md) · [407 归档验收](407-detail-templates-phase3.md)
+408 第一阶段按上述三类与关联流程复验完成。第二阶段的五类职务基础目录及第三至第五阶段按原计划接续。407 的 45 类沿用其归档构建的验收记录。[后续阶段与完成条件](../archive/plans/408-catalog-maintenance.md) · [407 归档验收](407-detail-templates-phase3.md)

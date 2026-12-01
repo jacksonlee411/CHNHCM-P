@@ -17,7 +17,6 @@
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
-| [408 后台维护删除记录与目录单区间整改计划](../../plans/408-catalog-maintenance.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
@@ -98,6 +97,7 @@
 | [405 人员名录交互、部门层级与验收样本整改](../../archive/plans/405-personnel-directory.md) | active | completed | 物理归档 |
 | [406 全量详情对象实现情况调查计划](../../archive/plans/406-detail-object-survey.md) | active | completed | 物理归档 |
 | [407 三套详情维护模板实施方案](../../archive/plans/407-detail-maintenance-templates.md) | active | completed | 物理归档 |
+| [408 后台维护删除记录与目录单区间整改计划](../../archive/plans/408-catalog-maintenance.md) | active | completed | 物理归档 |
 | [500 人员模块实施路线图](../../archive/plans/500-personnel-roadmap.md) | active | completed | 物理归档 |
 | [504 M01 个人资料扩展实施方案](../../archive/plans/504-personal-profile-extension.md) | active | completed | 物理归档 |
 | [508 人员职务信息评审问题修复实施方案](../../archive/plans/508-job-information-remediation.md) | active | completed | 物理归档 |
@@ -128,7 +128,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（95）](#evidence-acceptance) · [问题复验（70）](#evidence-retest) · [方案评审（115）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（96）](#evidence-acceptance) · [问题复验（70）](#evidence-retest) · [方案评审（115）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -136,7 +136,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
-| 408、406、213、316、012、120、121、211、212、215、216、028 | [CHNHCM-408 第四阶段薪酬制度验收](../../verification/408-catalog-maintenance-phase4.md) | 2026-12-01 定稿 | 第四阶段职级薪酬标准和薪酬计划 2/2 通过。末轮同一构建的两类完整复评无新增问题。 | 本仓报告，部分原件需权限 |
+| 408、406、213、316、012、120、121、505、313、403、211、216、028、402、014、003 | [CHNHCM-408 第五阶段各模块删除与完整复查](../../verification/408-catalog-maintenance-phase5.md) | 2026-12-01 定稿 | 五阶段实施验收均通过，末轮 45/45。已获推送与 PR 跟踪授权。 | 本仓报告，部分原件需权限 |
+| 408、406、213、316、012、120、121、211、212、215、216、028 | [CHNHCM-408 第四阶段薪酬制度验收](../../verification/408-catalog-maintenance-phase4.md) | 2026-12-01 定稿 | 第四阶段职级薪酬标准和薪酬计划 2/2 通过。末轮同一构建的两类完整复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase5.md) | 本仓报告，部分原件需权限 |
 | 408、406、213、316、012、120、121、201、207、312、401、403、506 | [CHNHCM-408 第三阶段组织地点与法律实体验收](../../verification/408-catalog-maintenance-phase3.md) | 2026-12-01 定稿 | 第三阶段 location、legal 两类 2/2 通过，最终逐项完整复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase4.md) | 本仓报告，部分原件需权限 |
 | 408、406、213、316、012、120、121、308、310、312、403、506 | [CHNHCM-408 第二阶段职务基础目录验收](../../verification/408-catalog-maintenance-phase2.md) | 2026-12-01 定稿 | 五类 5/5 通过。最后一轮逐项复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase3.md) | 本仓报告 |
 | 408、213、505、201、012、316 | [CHNHCM-408 第一阶段目录维护验收](../../verification/408-catalog-maintenance-phase1.md) | 2026-12-01 定稿 | 第一阶段三类全部通过。末轮逐项核对实现和两个固定环境，未发现新增主要问题。 [后续记录](../../verification/408-catalog-maintenance-phase1-retest.md) | 本仓报告 |

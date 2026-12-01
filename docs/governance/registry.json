@@ -3521,11 +3521,11 @@
       "scope": "首批交付部门总额、岗位定额、分配时间轴、指定日调剂和准确原件。招聘预留、任职占编、交接与差额随真实业务分批接入。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 按原评审逐项复核标准、实际写入点及验证证据",
-        "scope": "部门和岗位额度、M05 招聘预留及 M04 任职占编的写入方与共同守卫；原结果查回另见 025 专项。",
+        "date": "2026-12-01",
+        "reviewer": "Codex 按经办与查询、写入与真实消费、日期及反向顺序复评",
+        "scope": "任职与占编规则按选中成员从整版移除；先用后删、曾办任职的占编和原采用，以及后办入职重新核规则。",
         "result": "accepted",
-        "evidence": "docs/verification/004-architecture-review-remediation.md"
+        "evidence": "docs/verification/408-catalog-maintenance-phase5.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3749,11 +3749,11 @@
       "scope": "主体用途、岗位政策与员工入职字段，以及从职务信息承接原办理、原件与恢复。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-24",
-        "reviewer": "Codex 主代理文档复核",
-        "scope": "核对人员档案发起首聘、保存后定位 0 号以及原任职地址、未来首单撤销的入口。",
+        "date": "2026-12-01",
+        "reviewer": "Codex 按经办与查询、写入与真实消费、日期及反向顺序复评",
+        "scope": "规则详情的更正、删除及首行办理，提交后按原日定位和按当前权限回查原件。",
         "result": "accepted",
-        "evidence": "docs/verification/506-job-information-design-review.md"
+        "evidence": "docs/verification/408-catalog-maintenance-phase5.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4350,7 +4350,7 @@
     {
       "id": "CHNHCM-408",
       "title": "后台维护删除记录与目录单区间整改计划",
-      "path": "docs/plans/408-catalog-maintenance.md",
+      "path": "docs/archive/plans/408-catalog-maintenance.md",
       "owner_branch": "wt-dev-e",
       "owner_role": "后台维护与所属领域维护者",
       "owner": null,
@@ -4370,15 +4370,22 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-01",
-        "reviewer": "Codex 按领域合同、消费者及实际构建逐项复评",
-        "scope": "第四阶段 rate、plan 两类，组成、范围及个人基本月薪随计划联验。固定环境核对已有资料和授权，个人核定在同构建专属环境实办。第五阶段待另行安排。",
+        "reviewer": "Codex 按经办与查询、写入与真实消费、日期及反向顺序复评",
+        "scope": "第五阶段逐类判定、三轮评审、最终构建 45/45、实际用户入口和长期承接。",
         "result": "accepted",
-        "evidence": "docs/verification/408-catalog-maintenance-phase4.md"
+        "evidence": "docs/verification/408-catalog-maintenance-phase5.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-01",
+        "reason": "五阶段分别通过 3/3、5/5、2/2、2/2、45/45。末轮完整复查及两处固定用户环境交接完成。"
+      },
+      "archive": {
+        "date": "2026-12-01",
+        "reason": "213、316、012、120/121 与各对象现行合同承接业务、体验及历史保护，313、402 明确规则整版删除；003、014 承接交付与档案。",
+        "previous_path": "docs/plans/408-catalog-maintenance.md"
+      }
     },
     {
       "id": "CHNHCM-030",
@@ -29893,6 +29900,59 @@
           "本轮覆盖受影响的 DB/API 和浏览器用例。第五阶段的 45 类完整复查另计。"
         ],
         "conclusion": "第四阶段职级薪酬标准和薪酬计划 2/2 通过。末轮同一构建的两类完整复评无新增问题。",
+        "evidence_access": "mixed",
+        "follow_up": "docs/verification/408-catalog-maintenance-phase5.md"
+      },
+      {
+        "path": "docs/verification/408-catalog-maintenance-phase5.md",
+        "related_documents": [
+          "CHNHCM-408",
+          "CHNHCM-406",
+          "CHNHCM-213",
+          "CHNHCM-316",
+          "CHNHCM-012",
+          "CHNHCM-120",
+          "CHNHCM-121",
+          "CHNHCM-505",
+          "CHNHCM-313",
+          "CHNHCM-403",
+          "CHNHCM-211",
+          "CHNHCM-216",
+          "CHNHCM-028",
+          "CHNHCM-402",
+          "CHNHCM-014",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "64a23c10721190981945f080de48978f9f3794e6",
+        "working_tree": "dirty",
+        "change_description": "产品与受测用例已本地提交。构建及实测期间另有第五阶段计划、登记及验收文档编辑。2,101 份构建输入、服务及静态文件分别核对。",
+        "environment": "wt-dev-e，专属 PostgreSQL 和 Chromium，固定 4496、4497。",
+        "scope": "同一构建按 406 顺序核对 45 类实页，专属库真实办理与旧库升级，原数据及现权下的 4496、4497 实页交接。",
+        "results": [
+          {
+            "check": "逐行方案和三轮评审，分批整改、取消、冲突、真实回滚和历史采用。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase5.md"
+          },
+          {
+            "check": "最终 45 类正常实页、专属个人核定、关键流程原生 200% 及末轮完整复查。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase5.md"
+          },
+          {
+            "check": "两库还原对账、既有样本和授权、固定地址登录以及临时资源回收。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase5.md"
+          }
+        ],
+        "limitations": [
+          "个人核定及破坏性办理仅在专属环境执行。固定库按已有数据和授权复查。桌面范围为 1440×900 和受影响关键路径的原生 200%。"
+        ],
+        "conclusion": "五阶段实施验收均通过，末轮 45/45。已获推送与 PR 跟踪授权。",
         "evidence_access": "mixed"
       }
     ]

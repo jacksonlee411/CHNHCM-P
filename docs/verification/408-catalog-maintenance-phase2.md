@@ -1,6 +1,6 @@
 # CHNHCM-408 第二阶段职务基础目录验收
 
-2026-12-01，固定工作树 wt-dev-e。第一阶段交接为 `cfd3df5`，开工时工作区、未跟踪文件和 stash 均为空。HTTPS 获取的同名分支 `35fc1ef` 和主线 `1569e74` 已在本地历史中，41 个已有本地提交保留。第二阶段实施提交 `4825fbe`，末轮受测产品为 `aea8d58f01e23a87f7064dff0b7f77bf2ff3c04c`。两次提交均在本地。[方案和三轮评审](../plans/408-catalog-maintenance.md#5-第二阶段方案与复评) · [上阶段交接](408-catalog-maintenance-phase1-retest.md)
+2026-12-01，固定工作树 wt-dev-e。第一阶段交接为 `cfd3df5`，开工时工作区、未跟踪文件和 stash 均为空。HTTPS 获取的同名分支 `35fc1ef` 和主线 `1569e74` 已在本地历史中，41 个已有本地提交保留。第二阶段实施提交 `4825fbe`，末轮受测产品为 `aea8d58f01e23a87f7064dff0b7f77bf2ff3c04c`。两次提交均在本地。[方案和三轮评审](../archive/plans/408-catalog-maintenance.md#5-第二阶段方案与复评) · [上阶段交接](408-catalog-maintenance-phase1-retest.md)
 
 ## 1 五项验收结果
 

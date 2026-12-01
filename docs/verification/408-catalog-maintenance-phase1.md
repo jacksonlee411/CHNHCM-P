@@ -1,6 +1,6 @@
 # CHNHCM-408 第一阶段目录维护验收
 
-2026-12-01，在固定工作树 wt-dev-e 对照 213、201、505 与 012，从正常菜单验证管理员、目录查询者及缺少该目录权限的账号。五阶段方案及复评提交为 `9a01cab`，以下结果对应产品 `a9e1bfa446b32de244fe04b3de0b497e1a61c6c3`。[五阶段计划](../plans/408-catalog-maintenance.md) · [方案复评](408-maintenance-plan-review.md) · [45 类适用性](213-backoffice-maintenance-design-review.md)
+2026-12-01，在固定工作树 wt-dev-e 对照 213、201、505 与 012，从正常菜单验证管理员、目录查询者及缺少该目录权限的账号。五阶段方案及复评提交为 `9a01cab`，以下结果对应产品 `a9e1bfa446b32de244fe04b3de0b497e1a61c6c3`。[五阶段计划](../archive/plans/408-catalog-maintenance.md) · [方案复评](408-maintenance-plan-review.md) · [45 类适用性](213-backoffice-maintenance-design-review.md)
 
 ## 1 三类实页与业务结果
 
