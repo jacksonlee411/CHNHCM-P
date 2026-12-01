@@ -115,7 +115,7 @@ func (s Store[T]) Resolve(ctx context.Context, subject, id string, authorizeOwne
 	r.Outcome = "not_applied"
 	return s.terminal(ctx, subject, r, nil)
 }
-func (s Store[T]) Save(ctx context.Context, subject, submission string, input f.RuleChange[T], prepare func([]T) ([]T, bool, error), key func(T) (string, string, f.Period)) (f.RuleReceipt, error) {
+func (s Store[T]) Save(ctx context.Context, subject, submission string, expected string, input any, prepare func([]T) ([]T, bool, error), key func(T) (string, string, f.Period)) (f.RuleReceipt, error) {
 	r, stored, err := s.lookup(ctx, subject, submission, nil)
 	if err != nil {
 		return r, err
@@ -140,7 +140,7 @@ func (s Store[T]) Save(ctx context.Context, subject, submission string, input f.
 	}
 	var rows []T
 	var changed bool
-	if head != input.Expected {
+	if head != expected {
 		err = f.Fail(409, "SOURCE_CHANGED", "规则已更新，请重新核对当前资料")
 	} else {
 		rows, err = s.Load(ctx, head)

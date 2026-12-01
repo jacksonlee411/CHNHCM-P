@@ -22,7 +22,11 @@ func localCandidate(ctx context.Context, cmd org.LocationCommand, t d.Timeline, 
 	defer foundation.BeginStage(ctx, "location.candidate")()
 	var work dated.WorkingCandidate[d.Data, d.Patch]
 	if cmd.Action == "CREATE" {
-		w, e := kernel.PrepareCreate(ctx, t.First, cmd.Create.EffectiveDate, enterpriseStart, cmd.Create.OperationReason, d.Data{Name: cmd.Create.Name, CountryID: cmd.Create.CountryRegionID, AreaID: cmd.Create.GeoAreaID, AddressLine: cmd.Create.AddressLine, PostalCode: cmd.Create.PostalCode})
+		reason := cmd.Create.OperationReason
+		if reason == "" {
+			reason = "NEW_LOCATION"
+		}
+		w, e := kernel.PrepareCreate(ctx, t.First, cmd.Create.EffectiveDate, enterpriseStart, reason, d.Data{Name: cmd.Create.Name, CountryID: cmd.Create.CountryRegionID, AreaID: cmd.Create.GeoAreaID, AddressLine: cmd.Create.AddressLine, PostalCode: cmd.Create.PostalCode})
 		return w, nil, e
 	}
 	item := d.Item{ID: "candidate", RecordID: cmd.RecordID}
@@ -35,13 +39,34 @@ func localCandidate(ctx context.Context, cmd org.LocationCommand, t d.Timeline, 
 	}
 	var err error
 	switch cmd.Action {
-	case "ADD", "DEACTIVATE", "REACTIVATE":
+	case "ADD", "DEACTIVATE", "REACTIVATE", dated.StopSelection:
 		item.Action = "ADD"
 		item.RecordID = foundation.NewID()
 		item.Date = cmd.Add.EffectiveDate
 		item.Type = cmd.Add.OperationType
 		item.Reason = cmd.Add.OperationReason
 		item.Changes = patch(cmd.Add.Changes)
+		transition := cmd.Action
+		switch cmd.Action {
+		case "ADD":
+			if item.Reason == "" {
+				item.Reason = "OTHER_DATA_ADJUSTMENT"
+			}
+		case "DEACTIVATE":
+			if item.Reason == dated.StopSelection {
+				return work, nil, fault("M02_FORBIDDEN_INPUT", "action", "请使用停止选用动作")
+			}
+			if item.Reason == "" {
+				item.Reason = "LOCATION_CLOSURE"
+			}
+		case "REACTIVATE":
+			if item.Reason == "" {
+				item.Reason = "LOCATION_RESUMPTION"
+			}
+		case dated.StopSelection:
+			item.Type = "DEACTIVATE"
+			item.Reason = dated.StopSelection
+		}
 		if cmd.Action == "ADD" {
 			// Missing CHANGE fields mean copied defaults; the kernel still validates
 			// the position and lifecycle before eliminating an unchanged addition.
@@ -51,7 +76,7 @@ func localCandidate(ctx context.Context, cmd org.LocationCommand, t d.Timeline, 
 			}
 			err = kernel.ValidateAdditionPosition(t.Records, cmd.Add.AnchorRecordID, enterpriseStart, item.Date)
 		} else {
-			err = kernel.ValidateLifecycleAppend(t.Records, cmd.Add.AnchorRecordID, cmd.Action, enterpriseStart, item.Date)
+			err = kernel.ValidateLifecycleAppend(t.Records, cmd.Add.AnchorRecordID, transition, enterpriseStart, item.Date)
 		}
 	case "CORRECT":
 		item.Action = "UPDATE"
@@ -59,8 +84,7 @@ func localCandidate(ctx context.Context, cmd org.LocationCommand, t d.Timeline, 
 		item.Date = cmd.Correct.NewEffectiveDate
 		item.Changes = patch(cmd.Correct.Changes)
 		if cmd.Correct.Classification != nil {
-			item.Type = cmd.Correct.Classification.OperationType
-			item.Reason = cmd.Correct.Classification.OperationReason
+			return work, nil, fault("M02_FORBIDDEN_INPUT", "classification", "资料更正不改变记录的动作")
 		}
 		if item.Date != "" {
 			err = kernel.ValidateCorrectionDate(t.Records, item.RecordID, enterpriseStart, item.Date)
@@ -73,49 +97,24 @@ func localCandidate(ctx context.Context, cmd org.LocationCommand, t d.Timeline, 
 	case "DELETE":
 		item.Action = "DELETE"
 		item.ExpectedRevision = cmd.Delete.ExpectedRecordRevision
-	case "INSERT_LIFECYCLE_PAIR":
-		p := cmd.InsertPair
-		err = kernel.ValidateLifecyclePair(t.Records, p.AnchorRecordID, enterpriseStart, p.DeactivationDate, p.ReactivationDate)
-		if err != nil {
-			return work, nil, err
-		}
-		items := []d.Item{{ID: "deactivation", RecordID: foundation.NewID(), Action: "ADD", Date: p.DeactivationDate, Type: "DEACTIVATE", Reason: p.DeactivationReason}, {ID: "reactivation", RecordID: foundation.NewID(), Action: "ADD", Date: p.ReactivationDate, Type: "REACTIVATE", Reason: p.ReactivationReason}}
-		w, e := kernel.Prepare(ctx, t.Records, t.First, enterpriseStart, items)
-		return w, items, e
-	case "MAINTAIN_LIFECYCLE_PAIR":
-		p := cmd.MaintainPair
-		stop, resume, e := kernel.LifecyclePair(t.Records, p.DeactivationRecordID)
-		if e != nil {
-			return work, nil, e
-		}
-		if stop.ID != p.DeactivationRecordID || resume.ID != p.ReactivationRecordID || stop.Revision != p.DeactivationRevision || resume.Revision != p.ReactivationRevision {
-			return work, nil, fault("M02_REVISION_CONFLICT", "", "启停记录已更新")
-		}
-		for _, v := range []struct{ id, date string }{{stop.ID, p.DeactivationDate}, {resume.ID, p.ReactivationDate}} {
-			if e = kernel.ValidateCorrectionDate(t.Records, v.id, enterpriseStart, v.date); e != nil {
-				return work, nil, e
-			}
-		}
-		items := []d.Item{{ID: "deactivation", RecordID: stop.ID, ExpectedRevision: stop.Revision, Action: "UPDATE", Date: p.DeactivationDate, Type: "DEACTIVATE", Reason: p.DeactivationReason}, {ID: "reactivation", RecordID: resume.ID, ExpectedRevision: resume.Revision, Action: "UPDATE", Date: p.ReactivationDate, Type: "REACTIVATE", Reason: p.ReactivationReason, Changes: patch(p.Changes)}}
-		w, e := kernel.Prepare(ctx, t.Records, t.First, enterpriseStart, items)
-		return w, items, e
-	case "DELETE_LIFECYCLE_PAIR":
-		p := cmd.DeletePair
-		stop, resume, e := kernel.LifecyclePair(t.Records, p.DeactivationRecordID)
-		if e != nil {
-			return work, nil, e
-		}
-		if stop.ID != p.DeactivationRecordID || resume.ID != p.ReactivationRecordID || stop.Revision != p.DeactivationRevision || resume.Revision != p.ReactivationRevision {
-			return work, nil, fault("M02_REVISION_CONFLICT", "", "停用和重新启用记录已更新，请核对后再操作")
-		}
-		items := []d.Item{{ID: "deactivation", RecordID: stop.ID, ExpectedRevision: stop.Revision, Action: "DELETE"}, {ID: "reactivation", RecordID: resume.ID, ExpectedRevision: resume.Revision, Action: "DELETE"}}
-		w, e := kernel.Prepare(ctx, t.Records, t.First, enterpriseStart, items)
-		return w, items, e
+	default:
+		return work, nil, fault("M02_FORBIDDEN_INPUT", "action", "此目录不支持该维护动作")
 	}
 	if err != nil {
 		return work, nil, err
 	}
 	items := []d.Item{item}
+	if cmd.Action == "DELETE" {
+		index := slices.IndexFunc(t.Records, func(r d.Record) bool { return r.ID == cmd.RecordID })
+		if index >= 0 && t.Records[index].Type == "DEACTIVATE" && t.Records[index].Reason != dated.StopSelection {
+			for _, next := range t.Records[index+1:] {
+				if next.Type == "REACTIVATE" {
+					items = append(items, d.Item{ID: "successor", Action: "UPDATE", RecordID: next.ID, ExpectedRevision: next.Revision, Type: "CHANGE", Reason: "OTHER_DATA_ADJUSTMENT"})
+					break
+				}
+			}
+		}
+	}
 	work, err = kernel.Prepare(ctx, t.Records, t.First, enterpriseStart, items)
 	return work, items, err
 }
@@ -132,9 +131,24 @@ func candidate(ctx context.Context, u Unit, t d.Timeline, cmd org.LocationComman
 	indexes := []int{}
 	for i := range work.Records {
 		r := &work.Records[i]
+		if r.Revision == "" {
+			switch {
+			case r.Reason == dated.StopSelection:
+				r.TypeLabel = "停止选用"
+			case r.Type == "DEACTIVATE":
+				r.TypeLabel = "关闭运营"
+			case r.Type == "REACTIVATE":
+				r.TypeLabel = "重开运营"
+			}
+		}
 		var prev *d.Record
 		if i > 0 {
 			prev = &work.Records[i-1]
+		}
+		// Reclassifying the following opening after deleting a mistaken closure
+		// preserves the independent address captured by that opening.
+		if cmd.Action == "DELETE" && r.Type == "CHANGE" {
+			continue
 		}
 		if d.NeedsAdoption(t.Records, *r, prev) {
 			area := ""
@@ -179,17 +193,29 @@ func candidate(ctx context.Context, u Unit, t d.Timeline, cmd org.LocationComman
 
 func authorizeDataChanges(ctx context.Context, u Unit, before, after []d.Record, cmd org.LocationCommand) error {
 	implicit := []string{}
+	published := make(map[string]d.Record, len(after))
 	for _, r := range after {
-		for _, old := range before {
-			if old.ID != r.ID {
+		published[r.ID] = r
+	}
+	for _, old := range before {
+		r, exists := published[old.ID]
+		if !exists {
+			if cmd.Action != "DELETE" || old.ID != cmd.RecordID {
 				continue
 			}
-			oldValues := []any{old.Data.Name, old.Data.CountryID, old.Data.AreaID, old.Data.AddressLine, old.Data.PostalCode}
-			newValues := []any{r.Data.Name, r.Data.CountryID, r.Data.AreaID, r.Data.AddressLine, r.Data.PostalCode}
-			for i, f := range dataFields {
-				if !reflect.DeepEqual(oldValues[i], newValues[i]) {
-					implicit = append(implicit, f)
-				}
+			// The selected record disappears. Check the actual fields restored
+			// at its original business date against the deleting operator's grant.
+			replacement := d.Kernel.FactAt(after, old.Date)
+			if replacement == nil {
+				continue
+			}
+			r = *replacement
+		}
+		oldValues := []any{old.Data.Name, old.Data.CountryID, old.Data.AreaID, old.Data.AddressLine, old.Data.PostalCode}
+		newValues := []any{r.Data.Name, r.Data.CountryID, r.Data.AreaID, r.Data.AddressLine, r.Data.PostalCode}
+		for i, f := range dataFields {
+			if !reflect.DeepEqual(oldValues[i], newValues[i]) {
+				implicit = append(implicit, f)
 			}
 		}
 	}

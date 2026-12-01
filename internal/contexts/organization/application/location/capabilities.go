@@ -6,7 +6,7 @@ import (
 	d "chnhcm.local/chnhcm/internal/contexts/organization/domain/location"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	"context"
-	"reflect"
+
 	"slices"
 )
 
@@ -46,17 +46,6 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.LocationDetail, 
 			return e
 		}
 	}
-	classification, e := decide("record.correct", []string{"operationType", "operationReason"})
-	if e != nil {
-		return e
-	}
-	if classification.Allowed && slices.Contains(read, "operationType") && slices.Contains(read, "operationReason") {
-		correction.Facets = append(correction.Facets, "RECLASSIFY")
-		correction.ClassificationTypes = []string{"CHANGE", "DEACTIVATE", "REACTIVATE"}
-		if r.ID == t.First {
-			correction.ClassificationTypes = []string{"CREATE"}
-		}
-	}
 	out.Capabilities.Correction = correction
 	out.Capabilities.Correct = len(correction.Facets) > 0
 	deletion, e := decide("record.delete", nil)
@@ -86,7 +75,7 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.LocationDetail, 
 		out.Capabilities.Add = true
 		out.AdditionContext = &org.LocationAdditionContext{Available: true, AnchorRecordID: r.ID, Mode: w.Mode, MinEffectiveDate: w.Min, MaxEffectiveDate: ptr(w.Max), DefaultEffectiveDate: w.Default, Defaults: defaults}
 	}
-	for _, kind := range []string{"DEACTIVATE", "REACTIVATE"} {
+	for _, kind := range []string{dated.StopSelection, "DEACTIVATE", "REACTIVATE"} {
 		action := "deactivate"
 		if kind == "REACTIVATE" {
 			action = "reactivate"
@@ -96,7 +85,7 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.LocationDetail, 
 			return e
 		}
 		fields := intersection(allowed.WriteFields, read)
-		if kind == "DEACTIVATE" {
+		if kind != "REACTIVATE" {
 			out.Capabilities.DeactivateWriteFields = fields
 		} else {
 			out.Capabilities.ReactivateWriteFields = fields
@@ -110,61 +99,14 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.LocationDetail, 
 			if e != nil {
 				return e
 			}
-			out.LifecycleContext = &org.LocationLifecycleContext{AnchorRecordID: r.ID, OperationType: kind, MinEffectiveDate: life.Min, MaxEffectiveDate: ptr(life.Max), DefaultEffectiveDate: life.Default, Defaults: defaults}
-			if kind == "DEACTIVATE" {
-				out.Capabilities.Deactivate = true
+			lifecycle := &org.LocationLifecycleContext{AnchorRecordID: r.ID, OperationType: kind, MinEffectiveDate: life.Min, MaxEffectiveDate: ptr(life.Max), DefaultEffectiveDate: life.Default, Defaults: defaults}
+			if kind == dated.StopSelection {
+				lifecycle.OperationType = "DEACTIVATE"
+				out.SelectionEndContext = lifecycle
 			} else {
-				out.Capabilities.Reactivate = true
-			}
-		}
-	}
-	pair, e := decide("lifecycle.pair", dateFields)
-	if e != nil {
-		return e
-	}
-	if pair.Allowed && len(intersection(read, dateFields)) == len(dateFields) {
-		window, e := d.Kernel.PrepareLifecyclePair(t.Records, r.ID, minimum)
-		if e != nil {
-			return e
-		}
-		if window.Available {
-			out.PairInsertion = &org.PairInsertionContext{Available: true, AnchorRecordID: r.ID, MinDate: window.Min, MaxDate: window.Max, MaxStopDate: dated.NextDate(window.Max, -1), DefaultStopDate: window.Min, DefaultResumeDate: dated.NextDate(window.Min, 1)}
-		}
-		stop, resume, e := d.Kernel.LifecyclePair(t.Records, r.ID)
-		if e == nil {
-			c, e := d.Kernel.Calculate(ctx, t.Records, t.First, minimum, []d.Item{{ID: "stop", Action: "DELETE", RecordID: stop.ID, ExpectedRevision: stop.Revision}, {ID: "resume", Action: "DELETE", RecordID: resume.ID, ExpectedRevision: resume.Revision}})
-			if e == nil {
-				a, e := projectDefault(stop)
-				if e != nil {
-					return e
-				}
-				b, e := projectDefault(resume)
-				if e != nil {
-					return e
-				}
-				out.PairDeletion = &org.LocationPairContext{Deactivation: a, Reactivation: b, Changes: []org.LocationDataChange{}}
-				changes, e := d.Kernel.DataChangesWithAdoptions(ctx, t.Records, c.Records)
-				if e != nil {
-					return e
-				}
-				for _, change := range changes {
-					before, e := projectDefault(change.Before)
-					if e != nil {
-						return e
-					}
-					after, e := projectDefault(change.After)
-					if e != nil {
-						return e
-					}
-					if !slices.ContainsFunc(dataFields, func(field string) bool {
-						return !reflect.DeepEqual(changeValue(&before, field), changeValue(&after, field))
-					}) {
-						continue
-					}
-					end := ptr(change.End)
-					inclusive := ptr(dated.NextDate(change.End, -1))
-					out.PairDeletion.Changes = append(out.PairDeletion.Changes, org.LocationDataChange{Start: ptr(change.Start), EndExclusive: &end, EndInclusive: &inclusive, Before: before, After: after})
-				}
+				out.LifecycleContext = lifecycle
+				out.Capabilities.Deactivate = kind == "DEACTIVATE"
+				out.Capabilities.Reactivate = kind == "REACTIVATE"
 			}
 		}
 	}

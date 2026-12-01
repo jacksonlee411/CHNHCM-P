@@ -68,7 +68,7 @@ func action(cmd org.LocationCommand) string {
 		return "record.redate"
 	case "INSERT_LIFECYCLE_PAIR", "DELETE_LIFECYCLE_PAIR", "MAINTAIN_LIFECYCLE_PAIR":
 		return "lifecycle.pair"
-	case "DEACTIVATE":
+	case "DEACTIVATE", "STOP_SELECTION":
 		return "deactivate"
 	case "REACTIVATE":
 		return "reactivate"

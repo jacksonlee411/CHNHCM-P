@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 )
 
-func Normalize(in *org.ChangeQuery, changeFields []string) error {
+func Normalize(in *org.ChangeQuery, changeFields []string, additionalActions ...string) error {
 	invalid := func(field string) error {
 		return &foundation.Fault{Status: 400, Code: "M02_INVALID_INPUT", Field: field, Message: "变更日志查询条件无效"}
 	}
@@ -54,7 +54,7 @@ func Normalize(in *org.ChangeQuery, changeFields []string) error {
 		}
 		allowed := changeFields
 		if f.Field == "action" {
-			allowed = []string{"CREATE", "ADD", "CORRECT", "REDATE", "DELETE", "DEACTIVATE", "REACTIVATE", "REVISE_TIMELINE"}
+			allowed = append([]string{"CREATE", "ADD", "CORRECT", "REDATE", "DELETE", "DEACTIVATE", "REACTIVATE", "REVISE_TIMELINE"}, additionalActions...)
 		}
 		values := strings.Split(f.Value, ",")
 		seen := map[string]bool{}

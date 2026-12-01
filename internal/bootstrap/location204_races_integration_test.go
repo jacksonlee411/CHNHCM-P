@@ -61,7 +61,6 @@ func TestLocation204ReferenceRaces(t *testing.T) {
 	country, area := geoCountry203(t, f, "HK"), geoID203(t, f, "CW")
 	for index, target := range []struct{ kind, id, path string }{{"country", country, "country-regions"}, {"geoarea", geoID203(t, f, "HK"), "geo-areas"}, {"geoarea", area, "geo-areas"}} {
 		stopDate := fmt.Sprintf("%04d-01-01", 2000+index*5)
-		resumeDate := fmt.Sprintf("%04d-01-02", 2000+index*5)
 		gate := &locationGate204{Store: svc.Store, kind: target.kind, id: target.id, locked: make(chan struct{}), release: make(chan struct{})}
 		gated := app.Service{Store: gate}
 		cmd := org.LocationCommand{Action: "CREATE", SubmissionID: foundation.NewID(), Digest: make([]byte, 32), Create: org.LocationCreateInput{Code: fmt.Sprintf("LOCK-%d", index), Name: "锁内地点", CountryRegionID: country, GeoAreaID: &area, AddressLine: "一号", EffectiveDate: stopDate, OperationType: "CREATE", OperationReason: "NEW_LOCATION"}}
@@ -108,7 +107,7 @@ func TestLocation204ReferenceRaces(t *testing.T) {
 		}
 		detail = b.call("GET", "/api/v1/"+target.path+"/"+target.id, nil, "", 200)
 		r = detail["selectedRecord"].(map[string]any)
-		b.call("POST", "/api/v1/"+target.path+"/"+target.id+"/reactivate", map[string]any{"expectedSourceVersion": detail["headSourceVersion"], "anchorRecordId": r["recordId"], "effectiveDate": resumeDate, "operationType": "REACTIVATE", "operationReason": "RESUME_SELECTION"}, foundation.NewID(), 201)
+		b.call("POST", "/api/v1/"+target.path+"/"+target.id+"/records/"+r["recordId"].(string)+"/delete", map[string]any{"expectedSourceVersion": detail["headSourceVersion"], "expectedRecordRevision": r["revision"]}, foundation.NewID(), 200)
 		t.Log("real locked Location adoption then catalog stop both committed; reverse order refused", target.kind, index)
 	}
 	// The consumer's actual transaction acquires the same finite union even

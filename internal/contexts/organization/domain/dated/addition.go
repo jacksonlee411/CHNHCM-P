@@ -29,7 +29,7 @@ func (k Kernel[T, P]) PrepareAddition(base []Record[T], anchor, minDate, today s
 		out.Next = rows[n+1].ID
 	}
 	min := NextDate(rows[n].Date, 1)
-	if min == "" || rows[n].State != "active" {
+	if min == "" || !k.IndependentSelection && rows[n].State != "active" {
 		return out, nil
 	}
 	if min < minDate {

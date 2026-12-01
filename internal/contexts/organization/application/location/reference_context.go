@@ -96,11 +96,7 @@ func (s Service) ReferenceContext(ctx context.Context, c access.Credentials, in 
 					e = d.Kernel.ValidateCorrectionDate(before, target, u.EnterpriseScope().ValidFrom, r.Date)
 				}
 				if in.Classification != nil {
-					typ := in.Classification.OperationType
-					if r.ID == t.First && typ != "CREATE" || r.ID != t.First && !slices.Contains([]string{"CHANGE", "DEACTIVATE", "REACTIVATE"}, typ) {
-						return fault("M02_INVALID_INPUT", "classification.operationType", "操作类型无效")
-					}
-					r.Type = typ
+					return fault("M02_FORBIDDEN_INPUT", "classification", "资料更正不改变记录的动作")
 				}
 				if n > 0 {
 					predecessor = &before[n-1]

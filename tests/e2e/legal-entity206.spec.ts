@@ -1,8 +1,8 @@
-import { checkMiddleDelete } from './delete-history-support';
+import { checkMiddleDelete, checkCatalogPermissions, checkCatalogReceipt } from './delete-history-support';
 import { randomUUID } from 'node:crypto';
 import { test, expect, openMoreActions, deferAutomaticConfirmation } from './fixtures';
 import { open, choose, select } from './bu-support';
-import { checkAdoptedLabelOnPairDelete, checkPairPeriod, request } from './dated-object-support';
+import { checkAdoptedLabelOnDelete, checkFutureReceipt, request } from './dated-object-support';
 import { create, detail, menu, root } from './legal-entity206-support';
 
 test.describe.configure({ timeout: 90000 });
@@ -78,51 +78,33 @@ test('法律实体206 查询者菜单、完整条件导航、选择与CSV', asyn
   expect(csv).toContain('登记号码'); expect(csv).toContain('分支机构'); expect(csv.split('\r\n').filter(Boolean)).toHaveLength(24);
 });
 
-test('法律实体206 完整时间线、启停、固定期间和查询者菜单', async ({ page }) => {
+test('法律实体206 资料、停选与记录日志', async ({ page }) => {
     test.setTimeout(180000);
     await open(page);
     await create(page, '澳门');
     await page.getByRole('button', { name: '新增记录', exact: true }).click();
     await page.locator('#record-date').fill('2021-01-01');
     await page.getByRole('textbox', { name: '法律实体名称', exact: true }).fill('法律实体后继独立资料');
-    await choose(page, '操作原因', '登记资料调整');
+    await expect(page.getByRole('combobox',{name:'操作原因'})).toHaveCount(0);
     await page.getByRole('button', { name: '保存', exact: true }).click();
     await expect(page.locator('.object-form')).toHaveCount(0);
     await select(page, '2021-01-01');
     await openMoreActions(page);
-    await page.getByRole('menuitem', { name: '停用法律实体', exact: true }).click();
+    await page.getByRole('menuitem', { name: '停止选用', exact: true }).click();
     await page.locator('#record-date').fill('2022-01-01');
-    await page.getByRole('button', { name: '确认停用', exact: true }).click();
+    await page.getByRole('button', { name: '确认停止选用', exact: true }).click();
     await expect(page.locator('.object-form')).toHaveCount(0);
     await select(page, '2022-01-01');
     await openMoreActions(page);
-    await page.getByRole('menuitem', { name: '重新启用法律实体', exact: true }).click();
-    await page.locator('#record-date').fill('2023-01-01');
-    await page.getByRole('button', { name: '确认重新启用', exact: true }).click();
-    await expect(page.locator('.object-form')).toHaveCount(0);
+    await expect(page.getByRole('menuitem',{name:'重新启用法律实体'})).toHaveCount(0);
+    await page.keyboard.press('Escape');
     const after = await detail(page);
-    expect(after.timeline).toHaveLength(4);
-    expect(after.selectedRecord.adoptionDate).toBe('2023-01-01');
+    expect(after.selectedRecord.state).toBe('inactive');
     await openMoreActions(page);
-    await page.getByRole('menuitem', {name:'更正记录',exact:true}).click();
-    await page.getByLabel('生效日期',{exact:true}).and(page.locator('input')).fill('2023-02-01');
-    await page.getByRole('textbox',{name:'登记号码',exact:true}).fill('00200');
-    await page.getByRole('button',{name:'保存',exact:true}).click();
+    await page.getByRole('menuitem',{name:'删除记录',exact:true}).click();
+    await page.getByRole('button',{name:'确认删除',exact:true}).click();
     await expect(page.locator('.object-form')).toHaveCount(0);
-    expect((await detail(page)).selectedRecord.adoptionDate).toBe('2023-02-01');
-    const remove=async()=>{await openMoreActions(page);await page.getByRole('menuitem',{name:'删除此记录',exact:true}).click();await page.getByRole('button',{name:'确认删除',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0)};
-    await remove();
-    await select(page,'2022-01-01');await remove();
-    await select(page,'2021-01-01');await openMoreActions(page);await page.getByRole('menuitem',{name:'更正记录',exact:true}).click();
-    await choose(page,'操作类型','停用');await choose(page,'操作原因','法律实体停用');
-    await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
-    expect((await detail(page)).selectedRecord.state).toBe('inactive');
-    await openMoreActions(page);await page.getByRole('menuitem',{name:'更正记录',exact:true}).click();
-    await choose(page,'操作类型','数据更改');await choose(page,'操作原因','登记资料调整');
-    await page.getByRole('textbox',{name:'设立单位说明',exact:true}).fill('分类恢复后的独立资料');
-    await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
-    expect((await detail(page)).selectedRecord.adoptionDate).toBe('2021-01-01');
-    await remove();await select(page,'2020-01-01');expect((await detail(page)).timeline).toHaveLength(1);
+    expect((await detail(page)).selectedRecord.state).toBe('active');
     await page.getByRole('tab', { name: '变更日志', exact: true }).click();
     await page.getByRole('button', { name: '变更字段列菜单', exact: true }).click();
     await page.getByRole('menuitem', { name: '筛选…', exact: true }).click();
@@ -157,20 +139,29 @@ test('法律实体206 完整时间线、启停、固定期间和查询者菜单'
 for (const role of ['admin', 'reader'])
     test(`法律实体206 ${role}列表筛选和正常菜单`, async ({ page }) => { await open(page, role); await menu(page); await expect(page.getByRole('link', { name: '新建', exact: true }))[role === 'reader' ? 'toBeDisabled' : 'toBeEnabled'](); await expect(page.getByRole('combobox', { name: '国家/地区', exact: true })).toBeVisible(); });
 
-test('法律实体206 固定期间插入、维护、删除与原来源', async({page})=>{
- await open(page);await create(page,'澳门');const original=await detail(page);
- await openMoreActions(page);await page.getByRole('menuitem',{name:'插入停用与重新启用',exact:true}).click();
- let dialog=page.getByRole('dialog',{name:'插入停用与重新启用',exact:true});
- await dialog.getByLabel('停用日期',{exact:true}).fill('2021-01-01');await dialog.getByLabel('重新启用日期',{exact:true}).fill('2022-01-01');
- await dialog.getByRole('button',{name:'保存',exact:true}).click();await expect(dialog).toHaveCount(0);
- await select(page,'2021-01-01');await openMoreActions(page);await page.getByRole('menuitem',{name:'维护停用与重新启用',exact:true}).click();
- dialog=page.getByRole('dialog',{name:'维护停用与重新启用',exact:true});await dialog.getByLabel('停用日期',{exact:true}).fill('2021-02-01');await dialog.getByLabel('重新启用日期',{exact:true}).fill('2022-02-01');
- await dialog.getByRole('button',{name:'保存',exact:true}).click();await expect(dialog).toHaveCount(0);
- const maintained=await detail(page);expect(maintained.timeline.map((r:any)=>r.effectiveDate)).toEqual(['2020-01-01','2021-02-01','2022-02-01']);
-  await checkPairPeriod(page,'legal-entities','legalentity','2022-02-01');
- await select(page,'2021-02-01');await openMoreActions(page);await page.getByRole('menuitem',{name:'删除停用与重新启用',exact:true}).click();
- dialog=page.getByRole('dialog',{name:'删除停用与重新启用',exact:true});await dialog.getByRole('button',{name:'删除两条记录',exact:true}).click();await expect(dialog).toHaveCount(0);
- expect((await detail(page)).timeline).toHaveLength(1);const old=await request(page,'GET',`/api/v1/legal-entities/${original.id}?sourceVersion=${maintained.headSourceVersion}`);expect(old.body.timeline).toHaveLength(3);
+test('408 法律实体十六日误停后保留十七日的独立资料', async ({page}) => {
+  await open(page);
+  await create(page,'澳门');
+  await openMoreActions(page);
+  await expect(page.getByRole('menuitem',{name:'插入停用与重新启用'})).toHaveCount(0);
+  await page.getByRole('menuitem',{name:'停止选用',exact:true}).click();
+  await page.locator('#record-date').fill('2026-12-16');
+  await page.getByRole('button',{name:'确认停止选用',exact:true}).click();
+  await expect(page.locator('.object-form')).toHaveCount(0);
+  await select(page,'2026-12-16');
+  await page.getByRole('button',{name:'新增记录',exact:true}).click();
+  await page.locator('#record-date').fill('2026-12-17');
+  await page.getByRole('textbox',{name:"法律实体名称",exact:true}).fill('十七日的独立资料');
+  await page.getByRole('button',{name:'保存',exact:true}).click();
+  await expect(page.locator('.object-form')).toHaveCount(0);
+  await select(page,'2026-12-16');
+  await openMoreActions(page);
+  await page.getByRole('menuitem',{name:'删除记录',exact:true}).click();
+  await page.getByRole('button',{name:'确认删除',exact:true}).click();
+  await expect(page.locator('.object-form')).toHaveCount(0);
+  const saved=await detail(page);
+  expect(saved.timeline.map((r:{state:string})=>r.state)).toEqual(['active','active']);
+  expect(saved.timeline[1]).toMatchObject({name:'十七日的独立资料',effectiveDate:'2026-12-17'});
 });
 
 
@@ -242,12 +233,27 @@ test('法律实体206 编辑上下文重新核权原标签且候选缺失不清�
   expect((await detail(page)).selectedRecord.registrationNumber).toBe('000-after-restriction');
 });
 
-test('140 法律实体成对删除显示准确采用的登记国家名称', async ({page}) => {
+test('140 法律实体单条删除保留准确采用的登记国家名称', async ({page}) => {
   await open(page);
   await create(page, '美国');
-  await checkAdoptedLabelOnPairDelete(page, 'legal-entities');
+  await checkAdoptedLabelOnDelete(page, 'legal-entities');
 });
 
 test('140 法律实体删除中段后选中适用记录，查询者可回看删除前原件', async ({page}) => {
   await checkMiddleDelete(page, 'legal-entities', 'REGISTRATION_ADJUSTMENT', create, menu);
+});
+
+test('408 法律实体未来记录保存后离开，独立更改后回读第一笔修订',async({page})=>{
+  await open(page);
+  await create(page,'澳门');
+  await checkFutureReceipt(page,'legal-entities');
+});
+
+test('408 法律实体删除回执分别打开被删修订和接管资料', async ({ page }) => {
+  await deferAutomaticConfirmation(page);
+  await checkCatalogReceipt(page, 'legal-entities', create);
+});
+
+test('408 法律实体经办字段受限和打开后撤权', async ({ page }) => {
+  await checkCatalogPermissions(page, 'legal-entities', create, menu);
 });

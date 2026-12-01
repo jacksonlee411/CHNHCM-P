@@ -288,6 +288,9 @@ func (a *API) readinessRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+purposes, ruleBody(func(r *http.Request, in f.RuleChange[org.LegalPurpose]) (any, error) {
 		return a.Runtime.LegalPurposes.DeclarePurpose(r.Context(), credentials(r), r.PathValue("id"), r.Header.Get("Idempotency-Key"), in)
 	}))
+	mux.HandleFunc("POST "+purposes+"/delete", ruleBody(func(r *http.Request, in org.DeletePurposeInput) (any, error) {
+		return a.Runtime.LegalPurposes.DeletePurpose(r.Context(), credentials(r), r.PathValue("id"), r.Header.Get("Idempotency-Key"), in)
+	}))
 	mux.HandleFunc("POST "+purposes+"/check", ruleBody(func(r *http.Request, in org.PurposeCheck) (any, error) {
 		return a.Runtime.LegalPurposes.CheckPurpose(r.Context(), credentials(r), r.PathValue("id"), in)
 	}))

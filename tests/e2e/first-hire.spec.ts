@@ -1,3 +1,4 @@
+import { legal408, location408 } from "./catalog408-journeys";
 import { desktopViewports } from './desktop-viewports.mjs';
 import {openPersonnel} from './app-navigation';
 import { chromium, type Locator } from '@playwright/test';
@@ -2926,3 +2927,14 @@ test('人员名录跨页选择、排除及集合变动', async ({ page }) => {
   await expect(input).toHaveValue(prefix);
   await expect(page.getByRole('checkbox', {name:'取消选择人员',exact:true})).toHaveCount(0);
 });
+
+for (const [kind, journey408] of [['地点与岗位',location408],['法律实体与直接入职',legal408]] as const) {
+  test('408 '+kind+' 桌面完整办理',async({page})=>{
+    test.setTimeout(150000);
+    await signIn(page);
+    await journey408(page,await seed(page));
+  });
+  test('408 '+kind+' 原生200%完整办理',async()=>{
+    await native200(journey408);
+  });
+}

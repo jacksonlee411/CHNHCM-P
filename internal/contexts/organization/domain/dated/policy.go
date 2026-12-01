@@ -25,7 +25,10 @@ type Policy[T, P any] interface {
 
 // Date-taking entry points receive the object adapter's minimum date.
 // They never use the initial default as a lower bound.
-type Kernel[T, P any] struct{ Policy Policy[T, P] }
+type Kernel[T, P any] struct {
+	Policy               Policy[T, P]
+	IndependentSelection bool
+}
 
 // orderedView is read-only. Current sources already have ordered records; an
 // unsorted caller gets a shallow sorted directory without cloning every datum.

@@ -512,7 +512,7 @@ func strictShape(raw []byte, t reflect.Type) bool {
 			if (t.Name() == "ChangesInput" || t.Name() == "EnterpriseChangesInput" || t.Name() == "GeoAreaChangesInput") && key != "name" {
 				return false
 			}
-			if t.Name() == "LegalEntityChangesInput" && (!slices.Contains([]string{"name", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization"}, key) || slices.Contains([]string{"name", "countryRegionId", "subjectType"}, key) && string(v) == "null") {
+			if t.Name() == "LegalEntityChangesInput" && (!slices.Contains([]string{"name", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "registrationDate", "establishingOrganization"}, key) || slices.Contains([]string{"name", "countryRegionId", "subjectType"}, key) && string(v) == "null") {
 				return false
 			}
 			if t.Name() == "LocationChangesInput" && (!slices.Contains([]string{"name", "countryRegionId", "geoAreaId", "addressLine", "postalCode"}, key) || slices.Contains([]string{"name", "countryRegionId", "addressLine"}, key) && string(v) == "null") {

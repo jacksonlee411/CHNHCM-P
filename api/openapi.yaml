@@ -3832,6 +3832,54 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/LocationDeactivateInput'
+  /api/v1/locations/{id}/stop-selection:
+    post:
+      operationId: locationStopSelectionPost
+      security:
+      - session: []
+      responses:
+        '201':
+          description: Current result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationResult'
+        default:
+          description: Rejected or unavailable; unknown writes must resolve their original identity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Current result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationResult'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationDeactivateInput'
   /api/v1/locations/{id}/reactivate:
     post:
       operationId: locationIdReactivatePost
@@ -12116,6 +12164,46 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/LegalPurposeChange'
+  /api/v1/legal-entities/{id}/purposes/delete:
+    post:
+      operationId: deleteLegalPurpose
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleSaved'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteLegalPurposeInput'
   /api/v1/legal-entities/purpose-submissions/{sub}/resolve:
     post:
       operationId: resolveLegalPurposeSubmission
@@ -17553,16 +17641,38 @@ components:
       - version
       - recordedAt
       properties:
+        deleted:
+          $ref: '#/components/schemas/RuleDeletion'
         version:
           type: string
         recordedAt:
           type: string
           format: date-time
+    RuleDeletion:
+      type: object
+      required: [previousVersion,recordId,revision,from,operator,recordedAt]
+      properties:
+        previousVersion: {type: string, format: uuid}
+        recordId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        from: {type: string, format: date}
+        operator: {type: string}
+        recordedAt: {type: string, format: date-time}
+    DeleteLegalPurposeInput:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion,recordId,revision]
+      properties:
+        expectedVersion: {type: string, format: uuid}
+        recordId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
     RuleSaved:
       type: object
       additionalProperties: false
       required: [submissionId, outcome, version]
       properties:
+        deleted:
+          $ref: '#/components/schemas/RuleDeletion'
         submissionId:
           type: string
           format: uuid
@@ -22494,7 +22604,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
       type: object
     LocationAdditionContext:
       additionalProperties: false
@@ -22742,7 +22851,6 @@ components:
       - code
       - name
       - operationType
-      - operationReason
       - countryRegionId
       - addressLine
       type: object
@@ -22791,6 +22899,10 @@ components:
         id:
           type: string
         lifecycleContext:
+          anyOf:
+          - $ref: '#/components/schemas/LocationLifecycleContext'
+          - type: 'null'
+        selectionEndContext:
           anyOf:
           - $ref: '#/components/schemas/LocationLifecycleContext'
           - type: 'null'
@@ -23012,6 +23124,7 @@ components:
           - REDATE
           - DEACTIVATE
           - REACTIVATE
+          - STOP_SELECTION
         anchorRecordId:
           type: string
         changes:
@@ -23122,6 +23235,10 @@ components:
           type: string
         revision:
           type: string
+        operatingOpen:
+          type: boolean
+        selectionEnded:
+          type: boolean
         state:
           anyOf:
           - type: string
@@ -23451,7 +23568,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
       type: object
     EnterpriseAddInput:
       additionalProperties: false
@@ -23948,7 +24064,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
       type: object
     LegalEntityAdditionContext:
       additionalProperties: false
@@ -24101,6 +24216,9 @@ components:
           - string
           - 'null'
           maxLength: 80
+        registrationDate:
+          type: [string, 'null']
+          format: date
         registrationNumber:
           type:
           - string
@@ -24201,6 +24319,9 @@ components:
           - CHANGE
           - DEACTIVATE
           - REACTIVATE
+        registrationDate:
+          type: [string, 'null']
+          format: date
         registrationNumber:
           anyOf:
           - type: string
@@ -24215,7 +24336,6 @@ components:
       - code
       - name
       - operationType
-      - operationReason
       - countryRegionId
       - subjectType
       type: object
@@ -24583,6 +24703,9 @@ components:
           anyOf:
           - type: string
           - type: 'null'
+        registrationDate:
+          type: [string, 'null']
+          format: date
         registrationNumber:
           anyOf:
           - anyOf:
@@ -24947,7 +25070,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
       type: object
     StaffingCapabilities:
       type: object

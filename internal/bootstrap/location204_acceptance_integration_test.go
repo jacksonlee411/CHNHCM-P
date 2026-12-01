@@ -61,6 +61,9 @@ func (h location204) add(v map[string]any, action, date string, changes map[stri
 	if action == "DEACTIVATE" {
 		kind, reason, path = action, "LOCATION_CLOSURE", "/deactivate"
 	}
+	if action == "STOP_SELECTION" {
+		kind, reason, path = "DEACTIVATE", "", "/stop-selection"
+	}
 	if action == "REACTIVATE" {
 		kind, reason, path = action, "LOCATION_RESUMPTION", "/reactivate"
 	}
@@ -147,7 +150,7 @@ func TestLocation204Acceptance(t *testing.T) {
 		if locRecord(v)["adoptionDate"] != "2020-01-01" {
 			t.Fatal("resume not adopted")
 		}
-		h.correct(v, nil, map[string]any{"classification": map[string]any{"operationType": "CHANGE", "operationReason": "OTHER_DATA_ADJUSTMENT"}}, 409)
+		h.correct(v, nil, map[string]any{"classification": map[string]any{"operationType": "CHANGE", "operationReason": "OTHER_DATA_ADJUSTMENT"}}, 400)
 		first = h.detail(id, firstID)
 		h.b.call("POST", "/api/v1/locations/"+id+"/records/"+firstID+"/delete", map[string]any{"expectedSourceVersion": first["headSourceVersion"], "expectedRecordRevision": locRecord(first)["revision"]}, foundation.NewID(), 409)
 		v = h.create("PAIR", "MO", "", "")
@@ -155,22 +158,44 @@ func TestLocation204Acceptance(t *testing.T) {
 		h.add(v, "ADD", "2030-01-01", map[string]any{"name": "未来独立"}, 200)
 		v = h.detail(id, locRecord(v)["recordId"].(string))
 		insert := map[string]any{"expectedSourceVersion": v["headSourceVersion"], "anchorRecordId": locRecord(v)["recordId"], "deactivationDate": "2000-01-01", "reactivationDate": "2001-01-01", "deactivationReason": "LOCATION_CLOSURE", "reactivationReason": "LOCATION_RESUMPTION"}
-		h.b.call("POST", "/api/v1/locations/"+id+"/lifecycle-pairs/insert", insert, foundation.NewID(), 200)
-		v = h.refresh(v)
-		rows := v["timeline"].([]any)
-		stop, resume := rows[1].(map[string]any), rows[2].(map[string]any)
-		pair := map[string]any{"expectedSourceVersion": v["headSourceVersion"], "deactivationRecordId": stop["recordId"], "deactivationRevision": stop["revision"], "reactivationRecordId": resume["recordId"], "reactivationRevision": resume["revision"], "deactivationDate": "2000-02-01", "reactivationDate": "2002-01-01", "deactivationReason": "LOCATION_CLOSURE", "reactivationReason": "LOCATION_RESUMPTION"}
-		h.b.call("POST", "/api/v1/locations/"+id+"/lifecycle-pairs/maintain", pair, foundation.NewID(), 200)
-		v = h.refresh(v)
-		rows = v["timeline"].([]any)
-		stop, resume = rows[1].(map[string]any), rows[2].(map[string]any)
-		if resume["adoptionDate"] != "2002-01-01" || stop["adoptionDate"] != "1900-01-01" {
-			t.Fatal("pair adoption")
+		for _, action := range []string{"insert", "maintain", "delete"} {
+			payload := insert
+			if action != "insert" {
+				payload = map[string]any{"expectedSourceVersion": v["headSourceVersion"]}
+			}
+			h.b.call("POST", "/api/v1/locations/"+id+"/lifecycle-pairs/"+action, payload, foundation.NewID(), 400)
 		}
-		pair = map[string]any{"expectedSourceVersion": v["headSourceVersion"], "deactivationRecordId": stop["recordId"], "deactivationRevision": stop["revision"], "reactivationRecordId": resume["recordId"], "reactivationRevision": resume["revision"]}
-		h.b.call("POST", "/api/v1/locations/"+id+"/lifecycle-pairs/delete", pair, foundation.NewID(), 200)
-		if len(h.refresh(v)["timeline"].([]any)) != 2 {
-			t.Fatal("pair not atomic")
+		if h.refresh(v)["headSourceVersion"] != v["headSourceVersion"] {
+			t.Fatal("retired paired action wrote a new source")
+		}
+	})
+	run("selection_and_operation_are_independent", func(t *testing.T) {
+		v := h.create("STOP-OPEN", "MO", "", "")
+		id := v["id"].(string)
+		h.add(v, "DEACTIVATE", "2016-12-15", nil, 201)
+		v = h.refresh(v)
+		h.add(v, "STOP_SELECTION", "2016-12-16", nil, 201)
+		v = h.refresh(v)
+		stop := locRecord(v)
+		h.add(v, "ADD", "2016-12-17", map[string]any{"addressLine": "十七日独立地址"}, 201)
+		h.add(h.refresh(v), "REACTIVATE", "2016-12-20", nil, 201)
+		v = h.refresh(v)
+		if locRecord(v)["state"] != "inactive" || v["selectionEndContext"] != nil {
+			t.Fatal("reopening restored selection", v)
+		}
+		h.add(v, "STOP_SELECTION", "2016-12-21", nil, 409)
+		prior := v["headSourceVersion"].(string)
+		stopID := stop["recordId"].(string)
+		selected := h.detail(id, stopID)
+		receipt := h.b.call("POST", "/api/v1/locations/"+id+"/records/"+stopID+"/delete", map[string]any{"expectedSourceVersion": prior, "expectedRecordRevision": locRecord(selected)["revision"]}, foundation.NewID(), 200)
+		after := h.refresh(v)
+		rows := after["timeline"].([]any)
+		if len(rows) != 4 || rows[2].(map[string]any)["state"] != "inactive" || rows[2].(map[string]any)["addressLine"] != "十七日独立地址" || locRecord(after)["state"] != "active" {
+			t.Fatal("deletion changed operating history", rows)
+		}
+		old := h.b.call("GET", "/api/v1/locations/"+id+"?sourceVersion="+receipt["sourceVersion"].(string)+"&selectedRecordId="+stopID, nil, "", 200)
+		if locRecord(old)["revision"] != locRecord(selected)["revision"] || locRecord(old)["operationSummary"] == nil {
+			t.Fatal("deletion original", old)
 		}
 	})
 	run("redate_classification_and_single_deletions", func(t *testing.T) {
@@ -192,16 +217,10 @@ func TestLocation204Acceptance(t *testing.T) {
 		if locRecord(v)["addressLine"] != "独立第三条" {
 			t.Fatal("redate changed independent successor")
 		}
-		h.correct(v, nil, map[string]any{"classification": map[string]any{"operationType": "DEACTIVATE", "operationReason": "LOCATION_CLOSURE"}}, 200)
+		h.correct(v, nil, map[string]any{"classification": map[string]any{"operationType": "DEACTIVATE", "operationReason": "LOCATION_CLOSURE"}}, 400)
+		h.correct(v, map[string]any{"addressLine": "重新独立"}, nil, 200)
 		v = h.refresh(v)
-		if locRecord(v)["addressLine"] != "独立第二条" || locRecord(v)["adoptionDate"] != "2001-01-01" {
-			t.Fatal("classification stop did not inherit")
-		}
-		h.correct(v, map[string]any{"addressLine": "重新独立"}, map[string]any{"classification": map[string]any{"operationType": "CHANGE", "operationReason": "ADDRESS_ADJUSTMENT"}}, 200)
-		v = h.refresh(v)
-		if locRecord(v)["adoptionDate"] != "2010-01-01" {
-			t.Fatal("classification change did not adopt")
-		}
+		priorAdoption := locRecord(v)["adoptionDate"]
 		remove := func(v map[string]any) {
 			r := locRecord(v)
 			h.b.call("POST", "/api/v1/locations/"+v["id"].(string)+"/records/"+r["recordId"].(string)+"/delete", map[string]any{"expectedSourceVersion": v["headSourceVersion"], "expectedRecordRevision": r["revision"]}, foundation.NewID(), 200)
@@ -209,7 +228,7 @@ func TestLocation204Acceptance(t *testing.T) {
 		source := v["headSourceVersion"].(string)
 		remove(h.detail(id, secondID))
 		v = h.refresh(v)
-		if len(v["timeline"].([]any)) != 2 || locRecord(v)["addressLine"] != "重新独立" || locRecord(v)["adoptionDate"] != "2010-01-01" {
+		if len(v["timeline"].([]any)) != 2 || locRecord(v)["addressLine"] != "重新独立" || locRecord(v)["adoptionDate"] != priorAdoption {
 			t.Fatal("delete rewrote independent successor")
 		}
 		old := h.b.call("GET", "/api/v1/locations/"+id+"?sourceVersion="+source, nil, "", 200)

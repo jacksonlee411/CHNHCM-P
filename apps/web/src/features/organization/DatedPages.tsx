@@ -344,7 +344,7 @@ export function ObjectNew({ session }: { session: Session }) {
       setDate(context.value.defaultEffectiveDate);
     }
   }, [context.value]);
-  useOwnedRead(`create-reasons/${session.instanceId}/${session.subjectId}/${reasonRevision}`, {
+  useOwnedRead(definition.automaticOperationReason ? null : `create-reasons/${session.instanceId}/${session.subjectId}/${reasonRevision}`, {
     request: signal => businessUnitApi.reasons('CREATE', signal), start: () => setReasonError(''),
     accept: values => { setReasons(values); setReason(previous => selectedReason(previous, values)); }, reject: error => setReasonError(message(error)),
   });
@@ -381,7 +381,7 @@ export function ObjectNew({ session }: { session: Session }) {
   return <RecordPage
     bodyLabel={`${definition.label}表单正文`}
     identity={<><RecordBackButton component={Link} to={safeBack(params.get('back'))} /></>}
-    actions={<><Button type="submit" form={`${definition.prefix}-create`} aria-describedby={context.error || reasonError ? `${definition.prefix}-form-error` : saveHelp ? `${definition.prefix}-save-help` : undefined} size="small" variant="contained" disabled={sessionBlocked || busy || unknown || flow.saved || blockedByPending || !context.value?.capabilities.create || !reason || !!reasonError}>{busy ? '保存中…' : '保存'}</Button><Button size="small" component={Link} to={safeBack(params.get('back'))}>取消</Button></>}
+    actions={<><Button type="submit" form={`${definition.prefix}-create`} aria-describedby={context.error || reasonError ? `${definition.prefix}-form-error` : saveHelp ? `${definition.prefix}-save-help` : undefined} size="small" variant="contained" disabled={sessionBlocked || busy || unknown || flow.saved || blockedByPending || !context.value?.capabilities.create || (!definition.automaticOperationReason && !reason) || !!reasonError}>{busy ? '保存中…' : '保存'}</Button><Button size="small" component={Link} to={safeBack(params.get('back'))}>取消</Button></>}
   >
       <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<BusinessIcon />} title={`新建${definition.label}`} summary={<Typography variant="body2">所属企业：{context.value?.enterprise?.name ?? '加载中…'}</Typography>} />}
 >
@@ -401,9 +401,9 @@ export function ObjectNew({ session }: { session: Session }) {
               <ObjectDetailSection title="记录信息">
                 <ObjectTextField id={`${definition.prefix}-effectiveDate`} name="effectiveDate" label={businessUnitFields.effectiveDate.label} type="date" value={date} onChange={changed(setDate)} required disabled={disabled} error={fieldError === 'effectiveDate'} helperText={fieldError === 'effectiveDate' ? error : undefined}  />
                 <ObjectDetailField label={businessUnitFields.operationType.label}><Typography>新建</Typography></ObjectDetailField>
-                <ObjectTextField id={`${definition.prefix}-operationReason`} name="operationReason" label={businessUnitFields.operationReason.label} select value={reason} onChange={changed(setReason)} required disabled={disabled} error={fieldError === 'operationReason'} helperText={fieldError === 'operationReason' ? error : undefined}>
+                {!definition.automaticOperationReason && <ObjectTextField id={`${definition.prefix}-operationReason`} name="operationReason" label={businessUnitFields.operationReason.label} select value={reason} onChange={changed(setReason)} required disabled={disabled} error={fieldError === 'operationReason'} helperText={fieldError === 'operationReason' ? error : undefined}>
                   <MenuItem value="">请选择</MenuItem>{reasons.map(v => <MenuItem key={v.code} value={v.code}>{v.name}</MenuItem>)}
-                </ObjectTextField>
+                </ObjectTextField>}
               </ObjectDetailSection>
             </Box>
           </Box>
@@ -416,7 +416,7 @@ export function ObjectNew({ session }: { session: Session }) {
 export function ObjectDetail({ session }: { session: Session }) {
   const definition = useDefinition(), { api: businessUnitApi, basePath: BU_PATH } = definition;
   const safeBack = (back: string | null) => safeListBack(BU_PATH, back);
-  const [editing, setEditing] = useState<'ADD' | 'CORRECT' | 'DEACTIVATE' | 'REACTIVATE' | 'DELETE'>();
+  const [editing, setEditing] = useState<'ADD' | 'CORRECT' | 'DEACTIVATE' | 'REACTIVATE' | 'STOP_SELECTION' | 'DELETE'>();
   const [pairMode,setPairMode]=useState<'insert'|'delete'|'maintain'>();
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
   const [editorActions, setEditorActions] = useState<HTMLDivElement | null>(null);
@@ -482,7 +482,7 @@ export function ObjectDetail({ session }: { session: Session }) {
   }, [data, savedOutcome]);
   const record = data?.selectedRecord;
   const tab = !editing && params.get('tab') === 'history' && data?.capabilities.history ? 'history' : 'basic';
-  const hasMoreActions = data && !history && (data.capabilities.correct || data.capabilities.delete || data.capabilities.redate || data.pairInsertion || data.pairDeletion || data.capabilities.deactivate || data.capabilities.reactivate);
+  const hasMoreActions = data && !history && (data.capabilities.correct || data.capabilities.delete || data.capabilities.redate || data.pairInsertion || data.pairDeletion || data.selectionEndContext || data.capabilities.deactivate || data.capabilities.reactivate);
   const title = data ? `${data.code ?? definition.label}${record?.name ? ` · ${record.name}` : ''}` : `${definition.label}详情`;
   usePageTitle(title);
   useEffect(() => {
@@ -506,13 +506,14 @@ export function ObjectDetail({ session }: { session: Session }) {
         businessUnitApi.pair && data.pairInsertion && <MenuItem key="insert-pair" disabled={!data.pairInsertion.available} onClick={()=>{setMoreAnchor(null);setPairMode('insert')}}>插入停用与重新启用</MenuItem>,
         businessUnitApi.maintainPair && data.pairDeletion && <MenuItem key="maintain-pair" onClick={()=>{setMoreAnchor(null);setPairMode('maintain')}}>维护停用与重新启用</MenuItem>,
         businessUnitApi.pair && data.pairDeletion && <MenuItem key="delete-pair" onClick={()=>{setMoreAnchor(null);setPairMode('delete')}}>删除停用与重新启用</MenuItem>,
-        data.capabilities.delete && <MenuItem key="delete" onClick={() => { setMoreAnchor(null); setEditing('DELETE'); }}>删除此记录</MenuItem>,
+        data.capabilities.delete && <MenuItem key="delete" onClick={() => { setMoreAnchor(null); setEditing('DELETE'); }}>{['legalentity','location'].includes(definition.prefix) ? '删除记录' : '删除此记录'}</MenuItem>,
         <Divider key="divider" />,
       ]}
-      {data && !history && (data.capabilities.deactivate || data.capabilities.reactivate) && [
+      {data && !history && (data.selectionEndContext || data.capabilities.deactivate || data.capabilities.reactivate) && [
         <ListSubheader key="lifecycle">{definition.label}</ListSubheader>,
-        data.capabilities.deactivate && <MenuItem key="deactivate" onClick={() => { setMoreAnchor(null); setEditing('DEACTIVATE'); }}>停用{definition.label}</MenuItem>,
-        data.capabilities.reactivate && <MenuItem key="reactivate" onClick={() => { setMoreAnchor(null); setEditing('REACTIVATE'); }}>重新启用{definition.label}</MenuItem>,
+        data.selectionEndContext && <MenuItem key="stop-selection" onClick={() => { setMoreAnchor(null); setEditing('STOP_SELECTION'); }}>停止选用</MenuItem>,
+        data.capabilities.deactivate && <MenuItem key="deactivate" onClick={() => { setMoreAnchor(null); setEditing('DEACTIVATE'); }}>{definition.prefix === 'location' ? '关闭运营' : definition.prefix === 'legalentity' ? '停止选用' : '停用'+definition.label}</MenuItem>,
+        data.capabilities.reactivate && <MenuItem key="reactivate" onClick={() => { setMoreAnchor(null); setEditing('REACTIVATE'); }}>{definition.prefix === 'location' ? '重开运营' : '重新启用'+definition.label}</MenuItem>,
         <Divider key="lifecycle-divider" />,
       ]}
     </Menu>
@@ -543,7 +544,7 @@ export function ObjectDetail({ session }: { session: Session }) {
         </Tabs>}
         timeline={!editing && tab === 'basic' && data.capabilities.readFields.includes('effectiveDate') && !!data.timeline.length && <EffectiveDates dates={data.timeline.flatMap(r => r.effectiveDate ? [r.effectiveDate] : [])} selected={record?.effectiveDate ?? undefined} onSelect={date => { const r = data.timeline.find(r => r.effectiveDate === date); if (r) { const p = new URLSearchParams(params); p.set('selectedRecordId', r.recordId); p.delete('saved'); setParams(p); } }} />}>
         <ObjectTabPanel prefix={definition.prefix} value="basic" selected={tab}>
-          {editing && !history && <TimelineEditor key={`${id}-${editing}`} session={session} detail={data} action={editing as 'ADD'|'CORRECT'|'DEACTIVATE'|'REACTIVATE'|'DELETE'} actionsContainer={editorActions} onReloaded={value => {  setLogsReady(false); setData(value); }} onClose={() => { returnAction.current = editing === 'ADD' ? 'add' : 'more'; setEditing(undefined); }} onDenied={() => {  setEditing(undefined); setData(undefined); setLogsReady(false); setError('无法查看该资料，请重试'); }} onSaved={result => { setData(undefined); setEditing(undefined); const p = new URLSearchParams(params); if (result.selectedRecordId) p.set('selectedRecordId', result.selectedRecordId); if (result.outcome === 'accepted') { p.delete('logThrough'); p.delete('logPage'); } p.set('tab', 'basic'); p.set('saved', result.outcome === 'no_change' ? 'no_change' : result.action === 'DELETE' ? 'deleted' : '1'); setParams(p); setRetry(x => x + 1); }} />}
+          {editing && !history && <TimelineEditor key={`${id}-${editing}`} session={session} detail={data} action={editing === 'STOP_SELECTION' ? 'DEACTIVATE' : editing} stopSelection={editing === 'STOP_SELECTION'} actionsContainer={editorActions} onReloaded={value => {  setLogsReady(false); setData(value); }} onClose={() => { returnAction.current = editing === 'ADD' ? 'add' : 'more'; setEditing(undefined); }} onDenied={() => {  setEditing(undefined); setData(undefined); setLogsReady(false); setError('无法查看该资料，请重试'); }} onSaved={result => { setData(undefined); setEditing(undefined); const p = new URLSearchParams(params); if (result.selectedRecordId) p.set('selectedRecordId', result.selectedRecordId); if (result.outcome === 'accepted') { p.delete('logThrough'); p.delete('logPage'); } p.set('tab', 'basic'); p.set('saved', result.outcome === 'no_change' ? 'no_change' : result.action === 'DELETE' ? 'deleted' : '1'); setParams(p); setRetry(x => x + 1); }} />}
 
           {!editing && record && <>
             <Box className="object-detail-columns">
@@ -559,7 +560,7 @@ export function ObjectDetail({ session }: { session: Session }) {
                 </>}
                 <ObjectDetailField label="状态">{statusName(canReadStatus(data.capabilities.readFields, definition.statusReadField) ? record.state : undefined)}</ObjectDetailField>
                 <ObjectDetailField label={businessUnitFields.operationType.label}>{record.typeLabel}</ObjectDetailField>
-                <ObjectDetailField label={businessUnitFields.operationReason.label}>{record.reasonLabel}</ObjectDetailField>
+                {(!definition.automaticOperationReason || history) && <ObjectDetailField label={businessUnitFields.operationReason.label}>{record.reasonLabel}</ObjectDetailField>}
               </ObjectDetailSection>
             </Box>
           </>}

@@ -165,7 +165,7 @@ func (a *API) locationRoutes(mux *http.ServeMux) {
 		v, e := a.Runtime.Location.Preview(r.Context(), credentials(r), r.PathValue("id"), in)
 		respond(w, 200, v, previewExecutionError(e))
 	})
-	for _, route := range []struct{ path, action string }{{"", "CREATE"}, {"/{id}/records/{recordId}/delete", "DELETE"}, {"/{id}/records/{recordId}/redate", "REDATE"}, {"/{id}/lifecycle-pairs/insert", "INSERT_LIFECYCLE_PAIR"}, {"/{id}/lifecycle-pairs/delete", "DELETE_LIFECYCLE_PAIR"}, {"/{id}/lifecycle-pairs/maintain", "MAINTAIN_LIFECYCLE_PAIR"}, {"/{id}/records", "ADD"}, {"/{id}/records/{recordId}/correct", "CORRECT"}, {"/{id}/deactivate", "DEACTIVATE"}, {"/{id}/reactivate", "REACTIVATE"}} {
+	for _, route := range []struct{ path, action string }{{"", "CREATE"}, {"/{id}/records/{recordId}/delete", "DELETE"}, {"/{id}/records/{recordId}/redate", "REDATE"}, {"/{id}/lifecycle-pairs/insert", "INSERT_LIFECYCLE_PAIR"}, {"/{id}/lifecycle-pairs/delete", "DELETE_LIFECYCLE_PAIR"}, {"/{id}/lifecycle-pairs/maintain", "MAINTAIN_LIFECYCLE_PAIR"}, {"/{id}/records", "ADD"}, {"/{id}/records/{recordId}/correct", "CORRECT"}, {"/{id}/stop-selection", "STOP_SELECTION"}, {"/{id}/deactivate", "DEACTIVATE"}, {"/{id}/reactivate", "REACTIVATE"}} {
 		mux.HandleFunc("POST /api/v1/locations"+route.path, func(w http.ResponseWriter, r *http.Request) { a.locationExecute(w, r, route.action) })
 	}
 	mux.HandleFunc("POST /api/v1/locations/submissions/{id}/resolve", func(w http.ResponseWriter, r *http.Request) {
@@ -196,10 +196,11 @@ func locationPreviewShape(raw []byte, in org.LocationPreviewInput) error {
 			allowed = append(allowed, "newEffectiveDate")
 			required = slices.Clone(allowed)
 		}
-	case "ADD", "DEACTIVATE", "REACTIVATE":
-		allowed = append(allowed, "anchorRecordId", "effectiveDate", "operationType", "operationReason")
+	case "ADD", "DEACTIVATE", "REACTIVATE", "STOP_SELECTION":
+		allowed = append(allowed, "anchorRecordId", "effectiveDate", "operationType")
 		required = slices.Clone(allowed)
-		if in.Action != "DEACTIVATE" {
+		allowed = append(allowed, "operationReason")
+		if in.Action != "DEACTIVATE" && in.Action != "STOP_SELECTION" {
 			allowed = append(allowed, "changes")
 		}
 		if in.Action == "ADD" {
@@ -258,7 +259,7 @@ func (a *API) locationExecute(w http.ResponseWriter, r *http.Request, action str
 		return
 	}
 	status := 200
-	if slices.Contains([]string{"CREATE", "ADD", "DEACTIVATE", "REACTIVATE"}, action) && v.Outcome != "no_change" {
+	if slices.Contains([]string{"CREATE", "ADD", "DEACTIVATE", "REACTIVATE", "STOP_SELECTION"}, action) && v.Outcome != "no_change" {
 		status = 201
 	}
 	respond(w, status, v, e)

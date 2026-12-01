@@ -48,13 +48,16 @@ export function SubmissionRecovery<K extends string, R extends Outcome>({ defini
   };
   if (!pending.length && !result && !error) return null;
   const view = result && definition.resultView(result);
-  const href = view && originalResultHref(definition, view, location.pathname === definition.basePath ? location.pathname + location.search : new URLSearchParams(location.search).get('back'));
+  const back = location.pathname === definition.basePath ? location.pathname + location.search : new URLSearchParams(location.search).get('back');
+  const href = view && originalResultHref(definition, view, back);
+  const applicableHref = view?.applicableRecordId && originalResultHref(definition, {...view,selectedRecordId:view.applicableRecordId},back);
   return <Stack spacing={1} sx={{ mb: 2 }} role="region" aria-label={`${definition.label ?? '对象'}提交结果`}>
     {pending.map(p => <Alert key={p.submissionId} severity={error ? "error" : channel.busy(p) ? "info" : "warning"} action={<Button disabled={sessionBlocked || channel.busy(p)} onClick={() => void resolve(p)}>查看保存结果</Button>}>{definition.label ? `${definition.label}：` : ''}{error || (channel.phase(p) === 'saving' ? '正在保存…' : channel.busy(p) ? '正在确认保存结果…' : '暂时无法确认保存结果')}</Alert>)}
     {view && view.outcome !== 'pending' && <Alert severity={view.outcome === 'accepted' ? 'success' : view.outcome === 'no_change' ? 'info' : 'warning'}>
       <Typography component="span" variant="body2">{view.outcome === 'accepted' ? '已保存' : view.outcome === 'no_change' ? '没有修改内容' : '未保存'}</Typography>
       {view.lines.map((line, i) => <Typography key={i}>{line}</Typography>)}
-      {href && <Button component={Link} to={href}>查看保存结果</Button>}
+      {href && <Button component={Link} to={href}>{applicableHref ? '查看被删原件' : '查看保存结果'}</Button>}
+      {applicableHref && <Button component={Link} to={applicableHref}>查看删除后当日资料</Button>}
     </Alert>}
     {error && !pending.length && <Alert severity="error">{error}</Alert>}
   </Stack>;

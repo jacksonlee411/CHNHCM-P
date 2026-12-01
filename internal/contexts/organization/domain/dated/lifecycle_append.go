@@ -6,6 +6,27 @@ import (
 	"chnhcm.local/chnhcm/internal/foundation"
 )
 
+const StopSelection = "STOP_SELECTION"
+
+// CatalogAvailability holds the two independent boundaries after a dated record.
+type CatalogAvailability struct {
+	OperatingClosed bool
+	SelectionEnded  bool
+}
+
+func (a *CatalogAvailability) Apply(kind, reason string) {
+	switch kind {
+	case "DEACTIVATE":
+		if reason == StopSelection {
+			a.SelectionEnded = true
+		} else {
+			a.OperatingClosed = true
+		}
+	case "REACTIVATE":
+		a.OperatingClosed = false
+	}
+}
+
 // A single state transition can only follow the last effective record.
 // Availability depends on that record's resulting state, including future facts.
 func (k Kernel[T, P]) PrepareLifecycleAppend(base []Record[T], anchor, kind, minDate, today string) (AdditionWindow[T], error) {
@@ -17,7 +38,22 @@ func (k Kernel[T, P]) PrepareLifecycleAppend(base []Record[T], anchor, kind, min
 	w := AdditionWindow[T]{Anchor: rows[n], Mode: "APPEND"}
 	w.Anchor.Data = k.Policy.Clone(w.Anchor.Data)
 	state := map[string]string{"DEACTIVATE": "active", "REACTIVATE": "inactive"}[kind]
-	if n != len(rows)-1 || state == "" || w.Anchor.State != state {
+	available := state != "" && w.Anchor.State == state
+	if k.IndependentSelection {
+		var status CatalogAvailability
+		for _, r := range rows {
+			status.Apply(r.Type, r.Reason)
+		}
+		switch kind {
+		case StopSelection:
+			available = !status.SelectionEnded
+		case "DEACTIVATE":
+			available = !status.OperatingClosed
+		case "REACTIVATE":
+			available = status.OperatingClosed
+		}
+	}
+	if n != len(rows)-1 || !available {
 		return w, nil
 	}
 	w.Min = NextDate(w.Anchor.Date, 1)

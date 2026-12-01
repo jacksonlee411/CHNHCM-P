@@ -561,9 +561,17 @@ export function EmployeeHire({ id, session, cancellation }: { id: string; sessio
                         {source.data.sources && (
                           <>
                             {source.data.sources.legal.map((v) => (
-                              <Typography key={v.from}>
-                                {v.from} 起 · {v.entityName}
-                              </Typography>
+                              <Box key={v.from}>
+                                <Typography>{v.from} 起 · {v.entityName}</Typography>
+                                <details>
+                                  <summary>主体与用途来源</summary>
+                                  <Typography>单位身份 {a.employer}</Typography>
+                                  <Typography>基础资料版本 {v.entityVersion}，修订 {v.entityRevision}</Typography>
+                                  <Typography>用途版本 {v.purposeVersion}，声明修订 {v.declaration}</Typography>
+                                  {v.bindings?.map(revision => <Typography key={revision}>绑定修订 {revision}</Typography>)}
+                                  <Link to={`/settings/organization/legal-entities/${a.employer}/purposes?ruleVersion=${v.purposeVersion}&ruleDay=${v.from}`}>查看当时用途与绑定</Link>
+                                </details>
+                              </Box>
                             ))}
                             {source.data.sources.segments.map((v) => (
                               <Typography key={v.from}>

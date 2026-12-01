@@ -25,6 +25,8 @@ export function LocationAddressView({ record, fields, restricted }: {
     if (!record) return null;
     const path = record.values.geoAreaId === null ? [] : record.references?.geoAreaId?.path;
     return <>
+        {fields.includes('status') && record.operatingOpen !== undefined && <ObjectDetailField label="地点运营">{record.operatingOpen ? '运营中' : '已关闭'}</ObjectDetailField>}
+        {fields.includes('status') && record.selectionEnded !== undefined && <ObjectDetailField label="基础名录">{record.selectionEnded ? '已停止选用' : '选用期内'}</ObjectDetailField>}
         {fields.includes('countryRegionId') && <ObjectDetailField label="国家/地区">{record.references?.countryRegionId?.name || '名称无读取权限'}</ObjectDetailField>}
         {fields.includes('geoAreaPath') && <ObjectDetailField label="行政区划">{record.references?.geoAreaPath?.name || (record.values.geoAreaId ? '名称无读取权限' : '不适用')}</ObjectDetailField>}
         {textFields.filter(f => fields.includes(f.key)).map(f => <ObjectDetailField key={f.key} label={f.label}>{record.values[f.key] || '未提供'}</ObjectDetailField>)}

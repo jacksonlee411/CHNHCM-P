@@ -7,7 +7,7 @@ import (
 )
 
 var dataFields = []string{"name", "countryRegionId", "geoAreaId", "addressLine", "postalCode"}
-var dateFields = []string{"effectiveDate", "operationType", "operationReason"}
+var dateFields = []string{"effectiveDate", "operationType"}
 
 func expected(c org.LocationCommand) string {
 	switch c.Action {
@@ -38,7 +38,7 @@ func metadata(c org.LocationCommand) (Terminal, []string, error) {
 	switch c.Action {
 	case "CREATE":
 		t.ObjectID = foundation.NewID()
-		fields = []string{"code", "name", "countryRegionId", "addressLine", "effectiveDate", "operationType", "operationReason"}
+		fields = []string{"code", "name", "countryRegionId", "addressLine", "effectiveDate", "operationType"}
 		for _, v := range []struct {
 			key   string
 			value *string
@@ -50,14 +50,17 @@ func metadata(c org.LocationCommand) (Terminal, []string, error) {
 		if c.Create.OperationType != "CREATE" {
 			return t, nil, fault("M02_INVALID_INPUT", "operationType", "新建操作类型无效")
 		}
-	case "ADD", "DEACTIVATE", "REACTIVATE":
+	case "ADD", "DEACTIVATE", "REACTIVATE", "STOP_SELECTION":
 		patch = c.Add.Changes
 		fields = slices.Clone(dateFields)
 		kind := c.Action
 		if kind == "ADD" {
 			kind = "CHANGE"
 		}
-		if c.Add.OperationType != kind || !foundation.ValidID(c.Add.AnchorRecordID) || c.Action == "DEACTIVATE" && patch != nil {
+		if kind == "STOP_SELECTION" {
+			kind = "DEACTIVATE"
+		}
+		if c.Add.OperationType != kind || !foundation.ValidID(c.Add.AnchorRecordID) || kind == "DEACTIVATE" && patch != nil {
 			return t, nil, fault("M02_INVALID_INPUT", "", "操作类型或位置无效")
 		}
 	case "CORRECT":
@@ -85,6 +88,9 @@ func metadata(c org.LocationCommand) (Terminal, []string, error) {
 		patch = c.MaintainPair.Changes
 	default:
 		return t, nil, fault("M02_INVALID_INPUT", "action", "操作无效")
+	}
+	if c.Action == "CREATE" && c.Create.OperationReason != "" || slices.Contains([]string{"ADD", "DEACTIVATE", "REACTIVATE", "STOP_SELECTION"}, c.Action) && c.Add.OperationReason != "" {
+		fields = append(fields, "operationReason")
 	}
 	if c.Action != "CREATE" && (!foundation.ValidID(t.ObjectID) || !foundation.ValidID(expected(c))) {
 		return t, nil, fault("M02_INVALID_INPUT", "", "地点或来源身份无效")

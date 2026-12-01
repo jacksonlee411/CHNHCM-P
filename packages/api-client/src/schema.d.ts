@@ -1396,6 +1396,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/locations/{id}/stop-selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["locationStopSelectionPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/locations/{id}/reactivate": {
         parameters: {
             query?: never;
@@ -4990,6 +5006,22 @@ export interface paths {
         get: operations["readLegalPurpose"];
         put?: never;
         post: operations["saveLegalPurpose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/legal-entities/{id}/purposes/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteLegalPurpose"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8723,11 +8755,34 @@ export interface components {
             ref: string;
         };
         DatedRuleSource: {
+            deleted?: components["schemas"]["RuleDeletion"];
             version: string;
             /** Format: date-time */
             recordedAt: string;
         };
+        RuleDeletion: {
+            /** Format: uuid */
+            previousVersion: string;
+            /** Format: uuid */
+            recordId: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: date */
+            from: string;
+            operator: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        DeleteLegalPurposeInput: {
+            /** Format: uuid */
+            expectedVersion: string;
+            /** Format: uuid */
+            recordId: string;
+            /** Format: uuid */
+            revision: string;
+        };
         RuleSaved: {
+            deleted?: components["schemas"]["RuleDeletion"];
             /** Format: uuid */
             submissionId: string;
             /** @enum {string} */
@@ -10779,7 +10834,7 @@ export interface components {
             changes?: components["schemas"]["LocationChangesInput"];
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             /** @enum {string} */
             operationType: "CREATE" | "CHANGE" | "DEACTIVATE" | "REACTIVATE";
         };
@@ -10856,7 +10911,7 @@ export interface components {
             effectiveDate?: string;
             geoAreaId?: string | null;
             name: string;
-            operationReason: string;
+            operationReason?: string;
             /** @enum {string} */
             operationType: "CREATE" | "CHANGE" | "DEACTIVATE" | "REACTIVATE";
             postalCode?: string | null;
@@ -10880,6 +10935,7 @@ export interface components {
             headSourceVersion: string;
             id: string;
             lifecycleContext?: components["schemas"]["LocationLifecycleContext"] | null;
+            selectionEndContext?: components["schemas"]["LocationLifecycleContext"] | null;
             nameGuidance: string;
             pairDeletion?: components["schemas"]["LocationPairContext"] | null;
             pairInsertion?: components["schemas"]["PairInsertionContext"] | null;
@@ -10948,7 +11004,7 @@ export interface components {
         };
         LocationPreviewInput: {
             /** @enum {string} */
-            action: "CREATE" | "ADD" | "CORRECT" | "DELETE" | "REDATE" | "DEACTIVATE" | "REACTIVATE";
+            action: "CREATE" | "ADD" | "CORRECT" | "DELETE" | "REDATE" | "DEACTIVATE" | "REACTIVATE" | "STOP_SELECTION";
             anchorRecordId?: string;
             changes?: components["schemas"]["LocationChangesInput"];
             classification?: components["schemas"]["Classification"] | null;
@@ -10981,6 +11037,8 @@ export interface components {
             reasonLabel?: string | null;
             recordId: string;
             revision: string;
+            operatingOpen?: boolean;
+            selectionEnded?: boolean;
             state?: string | null;
             typeLabel?: string | null;
         };
@@ -11083,7 +11141,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             operationType: string;
         };
         EnterpriseAddInput: {
@@ -11261,7 +11319,7 @@ export interface components {
             changes?: components["schemas"]["LegalEntityChangesInput"];
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             /** @enum {string} */
             operationType: "CREATE" | "CHANGE" | "DEACTIVATE" | "REACTIVATE";
         };
@@ -11308,6 +11366,8 @@ export interface components {
             /** @enum {string} */
             subjectType?: "legal_person" | "branch" | "unincorporated" | "other";
             registrationType?: string | null;
+            /** Format: date */
+            registrationDate?: string | null;
             registrationNumber?: string | null;
             establishingOrganization?: string | null;
         };
@@ -11340,9 +11400,11 @@ export interface components {
             countryRegionId: string;
             effectiveDate?: string;
             name: string;
-            operationReason: string;
+            operationReason?: string;
             /** @enum {string} */
             operationType: "CREATE" | "CHANGE" | "DEACTIVATE" | "REACTIVATE";
+            /** Format: date */
+            registrationDate?: string | null;
             registrationNumber?: string | null;
             establishingOrganization?: string | null;
         };
@@ -11463,6 +11525,8 @@ export interface components {
             operationReason?: string | null;
             operationSummary?: components["schemas"]["OperationSummary"] | null;
             operationType?: string | null;
+            /** Format: date */
+            registrationDate?: string | null;
             registrationNumber?: (string | null) | null;
             reasonLabel?: string | null;
             recordId: string;
@@ -11573,7 +11637,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             operationType: string;
         };
         StaffingCapabilities: {
@@ -16782,6 +16846,53 @@ export interface operations {
         };
     };
     locationIdDeactivatePost: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationDeactivateInput"];
+            };
+        };
+        responses: {
+            /** @description Current result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationResult"];
+                };
+            };
+            /** @description Current result */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationResult"];
+                };
+            };
+            /** @description Rejected or unavailable; unknown writes must resolve their original identity. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    locationStopSelectionPost: {
         parameters: {
             query?: never;
             header: {
@@ -25766,6 +25877,44 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LegalPurposeChange"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSaved"];
+                };
+            };
+            /** @description Rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteLegalPurpose: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteLegalPurposeInput"];
             };
         };
         responses: {

@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var changeFields = []string{"name", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization", "effectiveDate", "period", "status", "operationType", "operationReason"}
+var changeFields = []string{"name", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization", "registrationDate", "effectiveDate", "period", "status", "operationType", "operationReason"}
 
 func changeAllowed(field string, fields []string) bool {
 	if field == "period" {
@@ -45,6 +45,10 @@ func changeValue(r *org.LegalEntityRecord, field string) org.ChangeValue {
 				v.Label = *r.CountryName
 			}
 			return v
+		}
+	case "registrationDate":
+		if r.RegistrationDate != nil {
+			return text(*r.RegistrationDate)
 		}
 	case "establishingOrganization":
 		if r.EstablishingOrganization != nil {

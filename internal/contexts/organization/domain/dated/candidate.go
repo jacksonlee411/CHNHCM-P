@@ -279,6 +279,7 @@ func (k Kernel[T, P]) prepare(ctx context.Context, base []Record[T], first, minD
 	}
 	resolved := make([]Record[T], 0, len(out.Records))
 	state := "no_fact"
+	selectionEnded := false
 	for _, r := range out.Records {
 		currentItem = itemForRecord(items, r.ID)
 		if err := ctx.Err(); err != nil {
@@ -295,15 +296,23 @@ func (k Kernel[T, P]) prepare(ctx context.Context, base []Record[T], first, minD
 			}
 			r.State = "active"
 		case "CHANGE":
-			if state != "active" {
+			if !k.IndependentSelection && state != "active" {
 				return out, invalid("M02_TIMELINE_INVALID", "effectiveDate", fmt.Sprintf("%s 的资料变更缺少启用前提，请核对前后启停记录", r.Date))
 			}
-			r.State = "active"
+			r.State = state
 		case "DEACTIVATE":
-			if state != "active" {
-				return out, invalid("M02_TIMELINE_INVALID", "effectiveDate", fmt.Sprintf("%s 的停用缺少启用前提，请核对前后启停记录", r.Date))
+			if k.IndependentSelection && r.Reason == StopSelection {
+				if selectionEnded {
+					return out, invalid("M02_TIMELINE_INVALID", "effectiveDate", "目录已有停用日期")
+				}
+				selectionEnded = true
+				r.State = state
+			} else {
+				if state != "active" {
+					return out, invalid("M02_TIMELINE_INVALID", "effectiveDate", fmt.Sprintf("%s 的停用缺少启用前提，请核对前后启停记录", r.Date))
+				}
+				r.State = "inactive"
 			}
-			r.State = "inactive"
 			r.Data = k.Policy.Clone(prev.Data)
 			r.InheritedRecord = prev.ID
 			r.InheritedRevision = prev.Revision
@@ -330,6 +339,9 @@ func (k Kernel[T, P]) prepare(ctx context.Context, base []Record[T], first, minD
 			}
 		}
 		state = r.State
+		if selectionEnded {
+			r.State = "inactive"
+		}
 		resolved = append(resolved, r)
 	}
 	currentItem = ""

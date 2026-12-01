@@ -5268,7 +5268,7 @@ func DecodeEnterpriseEvidence(ctx context.Context, p compact.Values, data []byte
 	return
 }
 func EncodeLegalEntityState(ctx context.Context, p *compact.Pool, v p2.LegalEntityState) ([]byte, error) {
-	w := compact.NewWriter(ctx, p, 26)
+	w := compact.NewWriter(ctx, p, 30)
 	w.String(string(v.State.Timeline.ID))
 	w.String(string(v.State.Timeline.Enterprise))
 	w.String(string(v.State.Timeline.Code))
@@ -5300,6 +5300,10 @@ func EncodeLegalEntityState(ctx context.Context, p *compact.Pool, v p2.LegalEnti
 		w.Bool(v.State.Timeline.Records[n305].Data.EstablishingOrganization != nil)
 		if v.State.Timeline.Records[n305].Data.EstablishingOrganization != nil {
 			w.String(string((*v.State.Timeline.Records[n305].Data.EstablishingOrganization)))
+		}
+		w.Bool(v.State.Timeline.Records[n305].Data.RegistrationDate != nil)
+		if v.State.Timeline.Records[n305].Data.RegistrationDate != nil {
+			w.String(string((*v.State.Timeline.Records[n305].Data.RegistrationDate)))
 		}
 		w.String(string(v.State.Timeline.Records[n305].Data.Adoption.Date))
 		w.String(string(v.State.Timeline.Records[n305].Data.Adoption.ObjectID))
@@ -5336,7 +5340,12 @@ func EncodeLegalEntityState(ctx context.Context, p *compact.Pool, v p2.LegalEnti
 	return w.Finish()
 }
 func DecodeLegalEntityState(ctx context.Context, p compact.Values, data []byte) (v p2.LegalEntityState, err error) {
-	r := compact.NewReader(ctx, p, data, 26)
+	hasRegistrationDate := len(data) > 0 && data[0] == 30
+	format := uint64(26)
+	if hasRegistrationDate {
+		format = 30
+	}
+	r := compact.NewReader(ctx, p, data, format)
 	v.State.Timeline.ID = string(r.String())
 	v.State.Timeline.Enterprise = string(r.String())
 	v.State.Timeline.Code = string(r.String())
@@ -5372,6 +5381,12 @@ func DecodeLegalEntityState(ctx context.Context, p compact.Values, data []byte) 
 		if r.Bool() {
 			v.State.Timeline.Records[n309].Data.EstablishingOrganization = new(string)
 			(*v.State.Timeline.Records[n309].Data.EstablishingOrganization) = string(r.String())
+		}
+		if hasRegistrationDate {
+			if r.Bool() {
+				v.State.Timeline.Records[n309].Data.RegistrationDate = new(string)
+				(*v.State.Timeline.Records[n309].Data.RegistrationDate) = string(r.String())
+			}
 		}
 		v.State.Timeline.Records[n309].Data.Adoption.Date = string(r.String())
 		v.State.Timeline.Records[n309].Data.Adoption.ObjectID = string(r.String())
@@ -5413,7 +5428,7 @@ func DecodeLegalEntityState(ctx context.Context, p compact.Values, data []byte) 
 	return
 }
 func EncodeLegalEntityOperation(ctx context.Context, p *compact.Pool, v p2.LegalEntityOperation) ([]byte, error) {
-	w := compact.NewWriter(ctx, p, 27)
+	w := compact.NewWriter(ctx, p, 31)
 	w.String(string(v.Operation.ID))
 	w.String(string(v.Operation.Previous))
 	w.String(string(v.Operation.Subject))
@@ -5461,6 +5476,10 @@ func EncodeLegalEntityOperation(ctx context.Context, p *compact.Pool, v p2.Legal
 			if (*v.Operation.Revisions[n313].Before).Data.EstablishingOrganization != nil {
 				w.String(string((*(*v.Operation.Revisions[n313].Before).Data.EstablishingOrganization)))
 			}
+			w.Bool((*v.Operation.Revisions[n313].Before).Data.RegistrationDate != nil)
+			if (*v.Operation.Revisions[n313].Before).Data.RegistrationDate != nil {
+				w.String(string((*(*v.Operation.Revisions[n313].Before).Data.RegistrationDate)))
+			}
 			w.String(string((*v.Operation.Revisions[n313].Before).Data.Adoption.Date))
 			w.String(string((*v.Operation.Revisions[n313].Before).Data.Adoption.ObjectID))
 			w.String(string((*v.Operation.Revisions[n313].Before).Data.Adoption.SourceVersion))
@@ -5498,6 +5517,10 @@ func EncodeLegalEntityOperation(ctx context.Context, p *compact.Pool, v p2.Legal
 			w.Bool((*v.Operation.Revisions[n313].After).Data.EstablishingOrganization != nil)
 			if (*v.Operation.Revisions[n313].After).Data.EstablishingOrganization != nil {
 				w.String(string((*(*v.Operation.Revisions[n313].After).Data.EstablishingOrganization)))
+			}
+			w.Bool((*v.Operation.Revisions[n313].After).Data.RegistrationDate != nil)
+			if (*v.Operation.Revisions[n313].After).Data.RegistrationDate != nil {
+				w.String(string((*(*v.Operation.Revisions[n313].After).Data.RegistrationDate)))
 			}
 			w.String(string((*v.Operation.Revisions[n313].After).Data.Adoption.Date))
 			w.String(string((*v.Operation.Revisions[n313].After).Data.Adoption.ObjectID))
@@ -5559,7 +5582,12 @@ func EncodeLegalEntityOperation(ctx context.Context, p *compact.Pool, v p2.Legal
 	return w.Finish()
 }
 func DecodeLegalEntityOperation(ctx context.Context, p compact.Values, data []byte) (v p2.LegalEntityOperation, err error) {
-	r := compact.NewReader(ctx, p, data, 27)
+	hasRegistrationDate := len(data) > 0 && data[0] == 31
+	format := uint64(27)
+	if hasRegistrationDate {
+		format = 31
+	}
+	r := compact.NewReader(ctx, p, data, format)
 	v.Operation.ID = string(r.String())
 	v.Operation.Previous = string(r.String())
 	v.Operation.Subject = string(r.String())
@@ -5613,6 +5641,12 @@ func DecodeLegalEntityOperation(ctx context.Context, p compact.Values, data []by
 				(*v.Operation.Revisions[n316].Before).Data.EstablishingOrganization = new(string)
 				(*(*v.Operation.Revisions[n316].Before).Data.EstablishingOrganization) = string(r.String())
 			}
+			if hasRegistrationDate {
+				if r.Bool() {
+					(*v.Operation.Revisions[n316].Before).Data.RegistrationDate = new(string)
+					(*(*v.Operation.Revisions[n316].Before).Data.RegistrationDate) = string(r.String())
+				}
+			}
 			(*v.Operation.Revisions[n316].Before).Data.Adoption.Date = string(r.String())
 			(*v.Operation.Revisions[n316].Before).Data.Adoption.ObjectID = string(r.String())
 			(*v.Operation.Revisions[n316].Before).Data.Adoption.SourceVersion = string(r.String())
@@ -5650,6 +5684,12 @@ func DecodeLegalEntityOperation(ctx context.Context, p compact.Values, data []by
 			if r.Bool() {
 				(*v.Operation.Revisions[n316].After).Data.EstablishingOrganization = new(string)
 				(*(*v.Operation.Revisions[n316].After).Data.EstablishingOrganization) = string(r.String())
+			}
+			if hasRegistrationDate {
+				if r.Bool() {
+					(*v.Operation.Revisions[n316].After).Data.RegistrationDate = new(string)
+					(*(*v.Operation.Revisions[n316].After).Data.RegistrationDate) = string(r.String())
+				}
 			}
 			(*v.Operation.Revisions[n316].After).Data.Adoption.Date = string(r.String())
 			(*v.Operation.Revisions[n316].After).Data.Adoption.ObjectID = string(r.String())

@@ -6,8 +6,8 @@ import (
 	"slices"
 )
 
-var dataFields = []string{"name", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization"}
-var dateFields = []string{"effectiveDate", "operationType", "operationReason"}
+var dataFields = []string{"name", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization", "registrationDate"}
+var dateFields = []string{"effectiveDate", "operationType"}
 
 func expected(c org.LegalEntityCommand) string {
 	switch c.Action {
@@ -38,11 +38,11 @@ func metadata(c org.LegalEntityCommand) (Terminal, []string, error) {
 	switch c.Action {
 	case "CREATE":
 		t.ObjectID = foundation.NewID()
-		fields = []string{"code", "name", "countryRegionId", "subjectType", "effectiveDate", "operationType", "operationReason"}
+		fields = []string{"code", "name", "countryRegionId", "subjectType", "effectiveDate", "operationType"}
 		for _, v := range []struct {
 			key   string
 			value *string
-		}{{"registrationType", c.Create.RegistrationType}, {"registrationNumber", c.Create.RegistrationNumber}, {"establishingOrganization", c.Create.EstablishingOrganization}} {
+		}{{"registrationDate", c.Create.RegistrationDate}, {"registrationType", c.Create.RegistrationType}, {"registrationNumber", c.Create.RegistrationNumber}, {"establishingOrganization", c.Create.EstablishingOrganization}} {
 			if v.value != nil {
 				fields = append(fields, v.key)
 			}
@@ -85,6 +85,9 @@ func metadata(c org.LegalEntityCommand) (Terminal, []string, error) {
 		patch = c.MaintainPair.Changes
 	default:
 		return t, nil, fault("M02_INVALID_INPUT", "action", "操作无效")
+	}
+	if c.Action == "CREATE" && c.Create.OperationReason != "" || slices.Contains([]string{"ADD", "DEACTIVATE", "REACTIVATE", "STOP_SELECTION"}, c.Action) && c.Add.OperationReason != "" {
+		fields = append(fields, "operationReason")
 	}
 	if c.Action != "CREATE" && (!foundation.ValidID(t.ObjectID) || !foundation.ValidID(expected(c))) {
 		return t, nil, fault("M02_INVALID_INPUT", "", "法律实体或来源身份无效")

@@ -15,6 +15,7 @@ export function trimDetailReferences(value: DetailView): DetailView {
     relatedReferencesRestricted: true,
     additionContext: value.additionContext && { ...value.additionContext, defaults: value.additionContext.defaults && record(value.additionContext.defaults) },
     lifecycleContext: value.lifecycleContext && { ...value.lifecycleContext, defaults: value.lifecycleContext.defaults && record(value.lifecycleContext.defaults) },
+    selectionEndContext: undefined,
     pairDeletion: value.pairDeletion && {
       ...value.pairDeletion, deactivation: record(value.pairDeletion.deactivation), reactivation: record(value.pairDeletion.reactivation),
       changes: value.pairDeletion.changes.map(change => ({ ...change, before: record(change.before), after: record(change.after) })),
@@ -30,6 +31,8 @@ export function trimDetailFields(value: DetailView, fields: string[], statusRead
   const record = <T extends Partial<RecordView>>(r: T) => ({
     ...r,
     state: statusReadable ? r.state : undefined,
+    operatingOpen: statusReadable ? r.operatingOpen : undefined,
+    selectionEnded: statusReadable ? r.selectionEnded : undefined,
     name: can("name") ? r.name : undefined,
     values: Object.fromEntries(Object.entries(r.values ?? {}).filter(([key]) => can(key))),
     references: Object.fromEntries(Object.entries(r.references ?? {}).filter(([key]) => can(key))),
@@ -43,7 +46,7 @@ export function trimDetailFields(value: DetailView, fields: string[], statusRead
   });
   const out = { ...value, status: statusReadable ? value.status : undefined, capabilities: { ...value.capabilities, readFields: fields }, timeline: value.timeline.map(record) };
   out.relatedReferencesRestricted = true;
-  delete out.pairInsertion;delete out.pairDeletion;
+  delete out.pairInsertion;delete out.pairDeletion;delete out.selectionEndContext;
   if(out.lifecycleContext){
     const c={...out.lifecycleContext,defaults:{...out.lifecycleContext.defaults}};
     if(!can("effectiveDate")){delete c.minEffectiveDate;delete c.maxEffectiveDate;delete c.defaultEffectiveDate;}

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"reflect"
 	"slices"
+	"time"
 )
 
 var purposeSQL = rulesource.Statements{
@@ -120,9 +121,58 @@ func (s *Store) Purposes(ctx context.Context, c f.Credentials, id, version strin
 			label = r.Data.Name
 		}
 		v, e = u.View(ctx, label, version, hist, write)
+		if e != nil || !hist {
+			return e
+		}
+		deletions, e := purposeDeletions(ctx, u.unit, id, "")
+		for i := range v.History {
+			v.History[i].Deleted = deletions[v.History[i].Version]
+		}
 		return e
 	})
 	return
+}
+
+// A deletion is the only publication which removes a stable member. The two
+// immutable memberships and the publishing source retain the audit evidence.
+func purposeDeletions(ctx context.Context, u *unit, owner, version string) (map[string]*f.RuleDeletion, error) {
+	rows, err := u.tx.Query(ctx, `SELECT s.version::text, prev.version::text, m.record_id::text, m.revision::text, lower(m.period)::text, s.subject_id::text,s.recorded_at
+        FROM organization.legal_purpose_source s
+        JOIN LATERAL (SELECT version FROM organization.legal_purpose_source p
+           WHERE p.instance_id=s.instance_id AND p.owner_id=s.owner_id AND p.sequence<s.sequence ORDER BY p.sequence DESC LIMIT 1) prev ON true
+        JOIN organization.legal_purpose_member m ON (m.instance_id,m.owner_id,m.version)=(s.instance_id,s.owner_id,prev.version)
+        WHERE s.instance_id=$1 AND s.owner_id=$2 AND ($3='' OR s.version=nullif($3,'')::uuid)
+        AND NOT EXISTS(SELECT FROM organization.legal_purpose_member n WHERE (n.instance_id,n.owner_id,n.version,n.record_id)=(s.instance_id,s.owner_id,s.version,m.record_id))`, u.instance, owner, version)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]*f.RuleDeletion{}
+	for rows.Next() {
+		var v string
+		var r f.RuleDeletion
+		var at time.Time
+		if err = rows.Scan(&v, &r.PreviousVersion, &r.RecordID, &r.Revision, &r.From, &r.Operator, &at); err != nil {
+			return nil, err
+		}
+		r.RecordedAt = at.UTC().Format(time.RFC3339Nano)
+		out[v] = &r
+	}
+	return out, rows.Err()
+}
+func purposeDeletedReceipt(ctx context.Context, u *unit, enterprise, owner string, r *f.RuleReceipt) error {
+	if r.Outcome != "accepted" {
+		return nil
+	}
+	allowed, err := access.RuleAllowed(ctx, u.guard, enterprise, "legalpurpose.history.read")
+	if err != nil || !allowed {
+		return err
+	}
+	deletions, err := purposeDeletions(ctx, u, owner, r.Version)
+	if err == nil {
+		r.Deleted = deletions[r.Version]
+	}
+	return err
 }
 func activeRecords[T any](records []dated.Record[T]) []app.ActiveRecord {
 	var out []app.ActiveRecord
@@ -177,20 +227,43 @@ func (u *purposeUnit) checkTarget(ctx context.Context, kind, id string, period f
 	return app.CoverActive(period, activeRecords(t.Timeline.Records), "地点")
 }
 func (s *Store) DeclarePurpose(ctx context.Context, c f.Credentials, id, submission string, in f.RuleChange[org.LegalPurpose]) (v f.RuleReceipt, err error) {
+	return s.savePurpose(ctx, c, id, submission, in.Expected, in, func(u *purposeUnit, rows []org.LegalPurpose) ([]org.LegalPurpose, bool, error) {
+		next, changed, e := app.ChangePurpose(rows, in)
+		if e != nil || !changed {
+			return next, changed, e
+		}
+		if e = app.CoverActive(in.Row.Period, activeRecords(u.entity.Timeline.Records), "法律实体"); e != nil {
+			return nil, false, e
+		}
+		if in.Row.Kind != "declaration" {
+			e = u.checkTarget(ctx, in.Row.Kind, in.Row.Target, in.Row.Period, true)
+		}
+		return next, changed, e
+	})
+}
+
+func (s *Store) DeletePurpose(ctx context.Context, c f.Credentials, id, submission string, in org.DeletePurposeInput) (f.RuleReceipt, error) {
+	return s.savePurpose(ctx, c, id, submission, in.Expected, in, func(u *purposeUnit, rows []org.LegalPurpose) ([]org.LegalPurpose, bool, error) {
+		if !f.ValidID(in.Expected) || !f.ValidID(in.RecordID) || !f.ValidID(in.Revision) {
+			return nil, false, f.Fail(400, "M02_INVALID_INPUT", "请选择来源、记录及修订")
+		}
+		i := slices.IndexFunc(rows, func(r org.LegalPurpose) bool { return r.ID == in.RecordID })
+		if i < 0 || rows[i].Revision != in.Revision {
+			return nil, false, f.Fail(409, "M02_SOURCE_CHANGED", "所选记录已更新")
+		}
+		return slices.Delete(rows, i, i+1), true, nil
+	})
+}
+
+func (s *Store) savePurpose(ctx context.Context, c f.Credentials, id, submission, expected string, input any, prepare func(*purposeUnit, []org.LegalPurpose) ([]org.LegalPurpose, bool, error)) (v f.RuleReceipt, err error) {
 	err = s.purpose(ctx, c, id, "maintain", true, func(u *purposeUnit) error {
 		var e error
-		v, e = u.Store.Save(ctx, u.guard.Principal().ID, submission, in, func(rows []org.LegalPurpose) ([]org.LegalPurpose, bool, error) {
-			next, changed, e := app.ChangePurpose(rows, in)
+		v, e = u.Store.Save(ctx, u.guard.Principal().ID, submission, expected, input, func(rows []org.LegalPurpose) ([]org.LegalPurpose, bool, error) {
+			next, changed, e := prepare(u, rows)
 			if e != nil || !changed {
 				return next, changed, e
 			}
-			if e = app.CoverActive(in.Row.Period, activeRecords(u.entity.Timeline.Records), "法律实体"); e != nil {
-				return nil, false, e
-			}
-			if in.Row.Kind != "declaration" {
-				e = u.checkTarget(ctx, in.Row.Kind, in.Row.Target, in.Row.Period, true)
-			}
-			if e == nil && s.EmploymentUses != nil {
+			if s.EmploymentUses != nil {
 				uses, err := s.EmploymentUses(dbtx.With(ctx, u.tx), u.instance, id)
 				if err != nil {
 					return nil, false, err
@@ -204,6 +277,10 @@ func (s *Store) DeclarePurpose(ctx context.Context, c f.Credentials, id, submiss
 			}
 			return next, changed, e
 		}, func(r org.LegalPurpose) (string, string, f.Period) { return r.ID, r.Revision, r.Period })
+		if e == nil {
+			e = purposeDeletedReceipt(ctx, u.unit, u.enterprise.ID, id, &v)
+		}
+
 		return e
 	})
 	if err == nil && v.Failure != nil {
@@ -227,7 +304,9 @@ func (s *Store) ResolvePurpose(ctx context.Context, c f.Credentials, submission 
 			return e
 		}
 		repo := rulesource.Store[org.LegalPurpose]{SQL: purposeSQL, Tx: u.tx, Instance: u.instance}
+		var entityID string
 		v, e = repo.Resolve(ctx, u.guard.Principal().ID, submission, func(owner string) error {
+			entityID = owner
 			var visible bool
 			if e := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.legal_entity
 				WHERE instance_id=$1 AND enterprise_id=$2 AND legal_entity_id=$3)`, u.instance, ent.ID, owner).Scan(&visible); e != nil {
@@ -238,6 +317,9 @@ func (s *Store) ResolvePurpose(ctx context.Context, c f.Credentials, submission 
 			}
 			return nil
 		})
+		if e == nil {
+			e = purposeDeletedReceipt(ctx, u, ent.ID, entityID, &v)
+		}
 		if e == nil && u.scope != nil {
 			u.Confirm()
 		}

@@ -25,7 +25,7 @@ export async function seedPosition(page: Page, _kind: 'position', family: string
   return { code, name, id: sample.objectId as string, department, location, job, grade };
 }
 
-async function pick(page: Page, field: string, label: string, name: string) {
+export async function pickPositionReference(page: Page, field: string, label: string, name: string) {
   await click308(page, page.locator('#staffing-' + field));
   const dialog = page.getByRole('dialog', { name: '选择' + label, exact: true });
   await dialog.getByRole('textbox', { name: `搜索${label}编码或名称` }).fill(name);
@@ -52,13 +52,13 @@ export async function positionJourney(page: Page, sample: Awaited<ReturnType<typ
     await name.fill(sample.name + '新');
     await page.getByRole('textbox', { name: '编码', exact: true }).fill('N' + sample.code);
     await date.fill('2026-01-01');
-    await pick(page, 'departmentId', '所属部门', sample.department);
-    await pick(page, 'jobId', '职务', sample.job.name);
+    await pickPositionReference(page, 'departmentId', '所属部门', sample.department);
+    await pickPositionReference(page, 'jobId', '职务', sample.job.name);
     await save();
     await expect(page.locator('#staffing-error')).toContainText('工作地点');
     await expect(page.locator('#staffing-locationId')).toBeFocused();
     await expect(page.locator('#staffing-locationId')).toHaveAccessibleDescription(/工作地点/);
-    await pick(page, 'locationId', '工作地点', sample.location);
+    await pickPositionReference(page, 'locationId', '工作地点', sample.location);
     await expect(page.locator('#staffing-error')).toHaveCount(0);
     const viewport = await page.evaluate(() => [innerWidth,innerHeight].join('x'));
     await page.screenshot({path:test.info().outputPath(`form-${viewport}.png`),mask:[page.locator('.app-account-name')]});
@@ -66,7 +66,7 @@ export async function positionJourney(page: Page, sample: Awaited<ReturnType<typ
     await expect(page.getByRole('heading', {level: 1, name: sample.name + '新', exact: true})).toBeVisible();
     await action308(page, '新增记录');
     await date.fill('2027-02-01');
-    await pick(page, 'gradeId', '职级', sample.grade.name);
+    await pickPositionReference(page, 'gradeId', '职级', sample.grade.name);
     await choose(page, '操作原因', '岗位归属调整');
     await save();
     await date308(page, '2027-02-01');

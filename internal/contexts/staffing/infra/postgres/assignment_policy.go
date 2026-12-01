@@ -87,7 +87,7 @@ func (st *Store) Policies(ctx context.Context, c f.Credentials, version string) 
 func (st *Store) PublishPolicy(ctx context.Context, c f.Credentials, submission string, in f.RuleChange[s.AssignmentPolicy]) (v f.RuleReceipt, err error) {
 	err = st.policy(ctx, c, "maintain", true, func(u *unit, _ bool) error {
 		var e error
-		v, e = u.policyStore().Save(ctx, u.guard.Principal().ID, submission, in, func(rows []s.AssignmentPolicy) ([]s.AssignmentPolicy, bool, error) {
+		v, e = u.policyStore().Save(ctx, u.guard.Principal().ID, submission, in.Expected, in, func(rows []s.AssignmentPolicy) ([]s.AssignmentPolicy, bool, error) {
 			return app.ChangePolicy(rows, in, u.enterprise.ValidFrom)
 		}, func(r s.AssignmentPolicy) (string, string, f.Period) { return r.ID, r.Revision, r.Period })
 		return e

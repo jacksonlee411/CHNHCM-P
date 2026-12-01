@@ -35,9 +35,19 @@ func (p Period) Split(boundaries []string) []Period {
 	return out
 }
 
+// RuleDeletion identifies the original row in the source immediately before a removal.
+type RuleDeletion struct {
+	PreviousVersion string `json:"previousVersion"`
+	RecordID        string `json:"recordId"`
+	Revision        string `json:"revision"`
+	From            string `json:"from"`
+	Operator        string `json:"operator"`
+	RecordedAt      string `json:"recordedAt"`
+}
 type DatedSource struct {
-	Version    string `json:"version"`
-	RecordedAt string `json:"recordedAt"`
+	Deleted    *RuleDeletion `json:"deleted,omitempty"`
+	Version    string        `json:"version"`
+	RecordedAt string        `json:"recordedAt"`
 }
 type DatedRules[T any] struct {
 	Owner    string        `json:"owner"`
@@ -48,10 +58,11 @@ type DatedRules[T any] struct {
 	CanWrite bool          `json:"canWrite"`
 }
 type RuleReceipt struct {
-	SubmissionID string `json:"submissionId"`
-	Outcome      string `json:"outcome"`
-	Version      string `json:"version"`
-	Failure      *Fault `json:"-"`
+	Deleted      *RuleDeletion `json:"deleted,omitempty"`
+	SubmissionID string        `json:"submissionId"`
+	Outcome      string        `json:"outcome"`
+	Version      string        `json:"version"`
+	Failure      *Fault        `json:"-"`
 }
 type RuleChange[T any] struct {
 	InsertAfter string `json:"insertAfter,omitempty"`

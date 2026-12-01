@@ -34,7 +34,7 @@ type Timeline struct {
 	Records                             []Record
 }
 
-var Kernel = dated.Kernel[Data, Patch]{Policy: Policy{}}
+var Kernel = dated.Kernel[Data, Patch]{Policy: Policy{}, IndependentSelection: true}
 
 func invalid(field, message string) error {
 	return &foundation.Fault{Status: 400, Code: "M02_INVALID_INPUT", Field: field, Message: message}
@@ -140,7 +140,7 @@ func (Policy) OperationReasons(kind string) map[string]string {
 	case "CHANGE":
 		return map[string]string{"NAME_ADJUSTMENT": "名称调整", "ADDRESS_ADJUSTMENT": "地址调整", "OTHER_DATA_ADJUSTMENT": "其他资料调整"}
 	case "DEACTIVATE":
-		return map[string]string{"LOCATION_CLOSURE": "地点停用"}
+		return map[string]string{dated.StopSelection: "停止选用", "LOCATION_CLOSURE": "地点停用"}
 	case "REACTIVATE":
 		return map[string]string{"LOCATION_RESUMPTION": "地点恢复"}
 	default:

@@ -16,13 +16,14 @@ type LegalEntityContext struct {
 	Capabilities         Capabilities `json:"capabilities"`
 }
 type LegalEntityRecord struct {
-	ID            string   `json:"recordId"`
-	Revision      string   `json:"revision"`
-	Deleted       bool     `json:"deleted"`
-	EffectiveDate *string  `json:"effectiveDate,omitempty"`
-	EndExclusive  **string `json:"endExclusive,omitempty"`
-	EndInclusive  **string `json:"endInclusive,omitempty"`
-	Name          *string  `json:"name,omitempty"`
+	RegistrationDate **string `json:"registrationDate,omitempty"`
+	ID               string   `json:"recordId"`
+	Revision         string   `json:"revision"`
+	Deleted          bool     `json:"deleted"`
+	EffectiveDate    *string  `json:"effectiveDate,omitempty"`
+	EndExclusive     **string `json:"endExclusive,omitempty"`
+	EndInclusive     **string `json:"endInclusive,omitempty"`
+	Name             *string  `json:"name,omitempty"`
 
 	CountryRegionID          *string           `json:"countryRegionId,omitempty"`
 	CountryName              *string           `json:"countryName,omitempty"`
@@ -119,7 +120,7 @@ type LegalEntityAddInput struct {
 	AnchorRecordID        string                  `json:"anchorRecordId"`
 	EffectiveDate         string                  `json:"effectiveDate"`
 	OperationType         string                  `json:"operationType"`
-	OperationReason       string                  `json:"operationReason"`
+	OperationReason       string                  `json:"operationReason,omitempty"`
 	Changes               LegalEntityChangesInput `json:"changes,omitempty"`
 }
 type LegalEntityCorrectInput struct {
@@ -131,12 +132,13 @@ type LegalEntityCorrectInput struct {
 }
 
 type LegalEntityCreateInput struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
+	RegistrationDate *string `json:"registrationDate,omitempty"`
+	Code             string  `json:"code"`
+	Name             string  `json:"name"`
 
 	EffectiveDate            string  `json:"effectiveDate,omitempty"`
 	OperationType            string  `json:"operationType"`
-	OperationReason          string  `json:"operationReason"`
+	OperationReason          string  `json:"operationReason,omitempty"`
 	CountryRegionID          string  `json:"countryRegionId"`
 	SubjectType              string  `json:"subjectType"`
 	RegistrationType         *string `json:"registrationType,omitempty"`

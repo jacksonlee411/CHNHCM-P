@@ -188,7 +188,13 @@ func (g *generator) read(t reflect.Type, x string) {
 				g.line("%s.%s,%s.%s=r.Range()", x, start, x, end)
 				continue
 			}
-			g.read(f.Type, x+"."+f.Name)
+			if t == reflect.TypeOf(legalentity.Data{}) && f.Name == "RegistrationDate" {
+				g.line("if hasRegistrationDate {")
+				g.read(f.Type, x+"."+f.Name)
+				g.line("}")
+			} else {
+				g.read(f.Type, x+"."+f.Name)
+			}
 		}
 	case reflect.Slice:
 		present, n, i := g.next(), g.next(), g.next()
@@ -223,10 +229,21 @@ func main() {
 		if name == "LocationOperation" {
 			format = 25
 		}
+		oldFormat := format
+		datedRegistration := name == "LegalEntityState" || name == "LegalEntityOperation"
+		if datedRegistration {
+			format += 4
+		}
 		g.line("func Encode%s(ctx context.Context,p *compact.Pool,v %s)([]byte,error) { w:=compact.NewWriter(ctx,p,%d)", name, typ, format)
 		g.write(t, "v")
 		g.line("return w.Finish() }")
-		g.line("func Decode%s(ctx context.Context,p compact.Values,data []byte)(v %s,err error) { r:=compact.NewReader(ctx,p,data,%d)", name, typ, format)
+		if datedRegistration {
+			g.line("func Decode%s(ctx context.Context,p compact.Values,data []byte)(v %s,err error) {", name, typ)
+			g.line("hasRegistrationDate := len(data)>0 && data[0]==%d", format)
+			g.line("format:=uint64(%d); if hasRegistrationDate {format=%d}; r:=compact.NewReader(ctx,p,data,format)", oldFormat, format)
+		} else {
+			g.line("func Decode%s(ctx context.Context,p compact.Values,data []byte)(v %s,err error) { r:=compact.NewReader(ctx,p,data,%d)", name, typ, format)
+		}
 		g.read(t, "v")
 		g.line("err=r.Finish(); return }")
 	}

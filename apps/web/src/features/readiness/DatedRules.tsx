@@ -36,6 +36,7 @@ type Props<R extends Period> = {
   session: Models['Principal'];
   load: (version: string) => Promise<View<R>>;
   save: (expected: string, row: R, key: string, insertAfter?: string) => Promise<Models['RuleSaved']>;
+  remove?: (expected: string, row: R, key: string) => Promise<Models['RuleSaved']>;
   blank: (from: string) => R;
   label: (row: R) => string;
   summary: (row: R) => ReactNode;
@@ -49,6 +50,7 @@ export function DatedRules<R extends Period>({
   session,
   load,
   save,
+  remove,
   blank,
   label,
   summary,
@@ -63,19 +65,38 @@ export function DatedRules<R extends Period>({
   useLayoutEffect(() => {
     setPendingFilter(pending => navigation === 'POP' || pending === savedFilter ? undefined : pending);
   }, [location.key, navigation, savedFilter]);
-  const changeQuery = (key: 'ruleVersion' | 'ruleFilter', value: string) => {
+  const changeQuery = (key: 'ruleVersion' | 'ruleFilter', value: string, record?: { day: string; id?: string }) => {
     const next = new URLSearchParams(params);
     if (key === 'ruleFilter') setPendingFilter(value);
     else if (search) next.set('ruleFilter', search);
     else next.delete('ruleFilter');
+    if (key === 'ruleVersion') {
+      next.delete('ruleRecord');
+      next.delete('ruleDay');
+      if (record) {
+        next.delete('ruleFilter');
+        setPendingFilter(undefined);
+        next.set('ruleDay', record.day);
+        if (record.id) next.set('ruleRecord', record.id);
+      }
+    }
     if (value) next.set(key, value); else next.delete(key);
     setParams(next, { replace: key === 'ruleFilter' });
   };
   const read = useRead(JSON.stringify([scope, session.instanceId, session.subjectId, version]), () => load(version));
   const view = read.data;
+  const day = version ? params.get('ruleDay') : null;
+  const selectedRow = version ? params.get('ruleRecord') : null;
+  const visibleRows = view?.rows.filter(r =>
+    (!day || (r.from <= day && (!r.until || day < r.until))) &&
+    (!selectedRow || selectedRow === r.id) && label(r).includes(search.trim())
+  ) ?? [];
+  const deletion = view?.history.find(h => h.version === (version || view.version))?.deleted;
+  const [deleting, setDeleting] = useState(false);
   const [commandError, setError] = useState(''), [notice, setNotice] = useState(''),
     [stale, setStale] = useState(false);
   const error = read.error || commandError;
+  const [receipt, setReceipt] = useState<Models['RuleSaved']>();
   const [draft, setDraft] = useState<R>(), [original, setOriginal] = useState<R>();
   const expectedVersion = useRef('');
   const anchor = useRef<string | undefined>(undefined),
@@ -97,6 +118,7 @@ export function DatedRules<R extends Period>({
     }
   }, [version, view]);
   useEffect(() => {
+    setReceipt(undefined);
     setDraft(undefined);
     setOriginal(undefined);
     setStale(false);
@@ -105,6 +127,7 @@ export function DatedRules<R extends Period>({
   }, [version]);
   useEffect(() => {
     if (read.status === 401 || read.status === 403 || read.status === 404 || (view && !view.canWrite)) {
+      if (read.status === 401 || read.status === 403 || read.status === 404) setReceipt(undefined);
       setDraft(undefined);
       setOriginal(undefined);
     }
@@ -123,10 +146,11 @@ export function DatedRules<R extends Period>({
   useEffect(() => {
     if (error) errorBox.current?.focus();
   }, [error]);
-  const submission = useRuleSubmission<{ expected: string; row: R; insertAfter?: string }>(scope, session, {
-    send: (cmd, key) => save(cmd.expected, cmd.row, key, cmd.insertAfter),
+  const submission = useRuleSubmission<{ expected: string; row: R; insertAfter?: string; deleting?: boolean }>(scope, session, {
+    send: (cmd, key) => cmd.deleting && remove ? remove(cmd.expected, cmd.row, key) : save(cmd.expected, cmd.row, key, cmd.insertAfter),
     resolve,
     finished: (result, recovery) => {
+      setReceipt(result);
       if (
         (result.outcome === 'accepted' || result.outcome === 'no_change') &&
         (!draft || recovery !== 'other')
@@ -163,6 +187,7 @@ export function DatedRules<R extends Period>({
   );
   const edit = (row: R, button: HTMLButtonElement, insertAfter?: string) => {
     if (!view?.canWrite || version) return;
+    setDeleting(false);
     expectedVersion.current = view.version;
     anchor.current = insertAfter;
     editButton.current = button.id;
@@ -181,7 +206,7 @@ export function DatedRules<R extends Period>({
   const submit = async () => {
     if (!draft || !view?.canWrite || version || submission.busy) return;
     setError('');
-    await submission.submit({ expected: expectedVersion.current, row: draft, insertAfter: anchor.current });
+    await submission.submit({ expected: expectedVersion.current, row: draft, insertAfter: anchor.current, deleting });
   };
   return (
     <RecordPage
@@ -192,7 +217,7 @@ export function DatedRules<R extends Period>({
       actions={draft && view?.canWrite && !version ? (
         <>
           <Button ref={saveButton} size="small" type="submit" form="dated-rule-form" variant="contained" disabled={submission.busy}>
-            保存
+            {deleting ? '确认删除' : '保存'}
           </Button>
           <Button size="small" disabled={submission.busy} onClick={() => leave.request(close)}>取消编辑</Button>
         </>
@@ -209,6 +234,15 @@ export function DatedRules<R extends Period>({
       )}
     >
       <Stack spacing={1}>
+        {view && receipt?.version && view.history.some(h => h.version === receipt.version) && <Stack direction="row" gap={1}>
+          <Button onClick={() => changeQuery('ruleVersion', receipt.version, receipt.deleted && {day: receipt.deleted.from})}>
+            {receipt.deleted ? '查看删除后当日资料' : '查看当次资料'}
+          </Button>
+          {receipt.deleted && <Button onClick={() => {
+            const original = receipt.deleted;
+            if (original) changeQuery('ruleVersion', original.previousVersion, { day: original.from, id: original.recordId });
+          }}>查看被删原件</Button>}
+        </Stack>}
         {submission.storageError && (
           <Alert severity="error">暂时无法读取上次保存进度，请刷新后重试。</Alert>
         )}
@@ -287,7 +321,10 @@ export function DatedRules<R extends Period>({
                   void submit();
                 }}
               >
-                <Box
+                {deleting ? <ObjectDetailSection title="删除记录">
+                  <Typography>{label(draft)} · {draft.from} 起{draft.until ? '，' + draft.until + ' 起不再适用' : ''}</Typography>
+                  {summary(draft)}
+                </ObjectDetailSection> : <Box
                   component="fieldset"
                   disabled={submission.busy}
                   sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}
@@ -312,7 +349,7 @@ export function DatedRules<R extends Period>({
                       />
                     </ObjectDetailSection>
                   </div>
-                </Box>
+                </Box>}
               </form>
             </ObjectForm>
           ) : (
@@ -348,9 +385,16 @@ export function DatedRules<R extends Period>({
                 )}
               </Stack>
 
-              {view.rows
-                .filter((r) => label(r).includes(search.trim()))
-                .map((r) => (
+              {deletion && <ObjectDetailSection title="删除记录">
+                <Typography>{recordedTime(deletion.recordedAt)} · {deletion.operator}</Typography>
+                <Typography>被删记录自 {deletion.from} 生效，修订 {deletion.revision}</Typography>
+                <Button onClick={() => changeQuery('ruleVersion', deletion.previousVersion, { day: deletion.from, id: deletion.recordId })}>查看被删原件</Button>
+              </ObjectDetailSection>}
+              {day && <Stack direction="row" alignItems="center" gap={1}>
+                <Typography>{day} 适用资料</Typography>
+                <Button onClick={() => changeQuery('ruleVersion', version)}>查看整份来源</Button>
+              </Stack>}
+              {visibleRows.map((r) => (
                   <ObjectDetailSection key={r.id} title={label(r)}>
                     <Typography>
                       {r.from} 起{r.until ? '，' + r.until + ' 起不再适用' : ''}
@@ -364,6 +408,12 @@ export function DatedRules<R extends Period>({
                       >
                         更正期间
                       </Button>
+                    )}
+                    {!version && view.canWrite && remove && (
+                      <Button id={'rule-delete-' + r.id} disabled={submission.busy} onClick={e => {
+                        edit(r, e.currentTarget);
+                        setDeleting(true);
+                      }}>删除记录</Button>
                     )}
                     {!version && view.canWrite && (
                       <Button
@@ -382,7 +432,7 @@ export function DatedRules<R extends Period>({
                     )}
                   </ObjectDetailSection>
                 ))}
-              {!view.rows.some((r) => label(r).includes(search.trim())) && (
+              {visibleRows.length === 0 && (
                 <Typography>没有匹配的规则。</Typography>
               )}
             </Stack>

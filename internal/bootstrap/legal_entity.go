@@ -197,8 +197,9 @@ func legalentityPreviewShape(raw []byte, in org.LegalEntityPreviewInput) error {
 			required = slices.Clone(allowed)
 		}
 	case "ADD", "DEACTIVATE", "REACTIVATE":
-		allowed = append(allowed, "anchorRecordId", "effectiveDate", "operationType", "operationReason")
+		allowed = append(allowed, "anchorRecordId", "effectiveDate", "operationType")
 		required = slices.Clone(allowed)
+		allowed = append(allowed, "operationReason")
 		if in.Action != "DEACTIVATE" {
 			allowed = append(allowed, "changes")
 		}

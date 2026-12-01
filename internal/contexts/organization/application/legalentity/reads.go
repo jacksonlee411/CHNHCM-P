@@ -3,6 +3,7 @@ package legalentity
 import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/contexts/organization/application/enterprisecheck"
+	"chnhcm.local/chnhcm/internal/contexts/organization/application/recordhistory"
 	"chnhcm.local/chnhcm/internal/contexts/organization/application/submission"
 	base "chnhcm.local/chnhcm/internal/contexts/organization/domain"
 	"chnhcm.local/chnhcm/internal/contexts/organization/domain/dated"
@@ -49,7 +50,7 @@ func (s Service) Context(ctx context.Context, c access.Credentials) (out org.Leg
 			return e
 		}
 		caps.Create = create.Allowed
-		caps.WriteFields = create.WriteFields
+		caps.WriteFields = registrationFields(create.WriteFields)
 		out = org.LegalEntityContext{CurrentDate: now.In(foundation.Shanghai).Format("2006-01-02"), DefaultEffectiveDate: foundation.DefaultEffectiveDate, Timezone: "Asia/Shanghai", NameMaxLength: base.NameMaxLength, NameGuidance: base.NameGuidance, Capabilities: caps, Enterprise: enterprisecheck.Display(u.EnterpriseScope(), now)}
 		return nil
 	})
@@ -92,6 +93,10 @@ func project(r d.Record, fields []string, summary *org.OperationSummary) org.Leg
 	}
 	if has("name") {
 		out.Name = &r.Data.Name
+	}
+	if has("registrationDate") {
+		v := r.Data.RegistrationDate
+		out.RegistrationDate = &v
 	}
 	if has("establishingOrganization") {
 		v := (d.Policy{}).Clone(r.Data).EstablishingOrganization
@@ -250,13 +255,23 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 			if len(ops) > 0 {
 				for _, rev := range ops[0].Revisions {
 					if rev.Before != nil && rev.Before.ID == selected && rev.After == nil {
-						v := project(*rev.Before, fields, nil)
+						previous, err := u.Load(ctx, t.ID, ops[0].Previous)
+						if err != nil {
+							return err
+						}
+						summary := recordhistory.Summary(previous.Summaries, selected, rev.Before.Revision)
+						if summary == nil {
+							return errors.New("missing original operation summary")
+						}
+						v := project(*rev.Before, historyFields, summary)
 						v.Deleted = true
-						if e = projectCountry(ctx, u, *rev.Before, fields, today, &v); e != nil {
+						if e = projectCountry(ctx, u, *rev.Before, historyFields, today, &v); e != nil {
 							return e
 						}
 						out.SelectedRecord = &v
 						out.ReadOnly = true
+						out.Capabilities.ReadFields = historyFields
+						out.SelectedRecordIsFuture = v.EffectiveDate != nil && *v.EffectiveDate > today
 						return nil
 					}
 				}
