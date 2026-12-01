@@ -4348,6 +4348,39 @@
       }
     },
     {
+      "id": "CHNHCM-408",
+      "title": "后台维护删除记录与目录单区间整改计划",
+      "path": "docs/plans/408-catalog-maintenance.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "后台维护与所属领域维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M09",
+        "X02",
+        "X03"
+      ],
+      "scope": "分阶段落实 213 后台删除记录及 316 单区间规定，保留真实业务期间、存量采用与审计。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-01",
+        "reviewer": "Codex 按现行产品合同逐项复核",
+        "scope": "五阶段依赖和验收边界，首阶段三类的权限、删除原件、后继资料、真实期间、历史保护及交付。",
+        "result": "accepted",
+        "evidence": "docs/verification/408-maintenance-plan-review.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-030",
       "title": "指定任期的个人基本工资查询授权实施方案",
       "path": "docs/archive/plans/030-assignment-base-pay-access.md",
@@ -29555,6 +29588,42 @@
           "本次为设计评审。新删除入口及停用规则尚未进行新构建实页验收。"
         ],
         "conclusion": "四项决定进入现行规范，45 类已评估。其他对象的建议与 407 已归档产品验收分别登记。",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/408-maintenance-plan-review.md",
+        "related_documents": [
+          "CHNHCM-408",
+          "CHNHCM-201",
+          "CHNHCM-505",
+          "CHNHCM-213",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "purpose": "review",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "15f13705bbc4876e2933c7135212c6a2fbe9f221",
+        "working_tree": "dirty",
+        "change_description": "登记并审阅 408 五阶段方案，基线产品代码未变。",
+        "environment": "wt-dev-e 本地源码、业务合同、406 原表和 407 交接。",
+        "scope": "方案评审、首阶段写入单位、原单、回执和存量处理。",
+        "results": [
+          {
+            "check": "首轮从 09007 旧恢复、两个不同回执目标及地址类型旧修订发现需细化的方案。",
+            "result": "failed",
+            "evidence": "docs/verification/408-maintenance-plan-review.md"
+          },
+          {
+            "check": "修订后按三类的持久化、返回和授权逐项核对，实施与后续阶段界限明确。",
+            "result": "passed",
+            "evidence": "docs/verification/408-maintenance-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "仅方案，产品实施须另行复评。"
+        ],
+        "conclusion": "五阶段方案通过，第一阶段三类进入实施，后续四阶段按计划排期。",
         "evidence_access": "repository"
       }
     ]

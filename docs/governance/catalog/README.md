@@ -17,6 +17,7 @@
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
+| [408 后台维护删除记录与目录单区间整改计划](../../plans/408-catalog-maintenance.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
@@ -127,7 +128,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（91）](#evidence-acceptance) · [问题复验（69）](#evidence-retest) · [方案评审（114）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（91）](#evidence-acceptance) · [问题复验（69）](#evidence-retest) · [方案评审（115）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -309,6 +310,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 408、201、505、213、316 | [CHNHCM-408 分阶段维护方案评审](../../verification/408-maintenance-plan-review.md) | 2026-12-01 定稿 | 五阶段方案通过，第一阶段三类进入实施，后续四阶段按计划排期。 | 本仓报告 |
 | 213、316、012、201、505、406、407 | [CHNHCM-213 后台维护、删除记录与多段启停评估](../../verification/213-backoffice-maintenance-design-review.md) | 2026-12-01 定稿 | 四项决定进入现行规范，45 类已评估。其他对象的建议与 407 已归档产品验收分别登记。 | 本仓报告 |
 | 407、012、316 | [CHNHCM-407 实施方案与标准多轮评审](../../verification/407-detail-templates-review.md) | 2026-11-30 定稿 | 修订后方案与相关标准增补条款通过三轮评审。 | 本仓报告 |
 | 406 | [CHNHCM-406 全量详情对象调查计划评审](../../verification/406-detail-object-survey-review.md) | 2026-11-30 定稿 | 要求修改对象计数、分项证据、变更来源和频率分母。09007 的传播实例成立，计划待启动。 [后续记录](../../verification/406-detail-object-survey-rereview.md) | 本仓报告 |
