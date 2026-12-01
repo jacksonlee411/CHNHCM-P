@@ -1,0 +1,181 @@
+{
+  "stage": "B",
+  "version": "working-drawing",
+  "recordedUTC": "2026-12-01T05:35:49.171Z",
+  "viewport": [
+    1440,
+    900
+  ],
+  "native200": [
+    640,
+    450,
+    2
+  ],
+  "pages": 23,
+  "checks": 235,
+  "issues": 2,
+  "results": [
+    {
+      "id": "B01",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "a7846013f4bfa912b232c406cadb3a58cdb06e35438df366469172e4f7a4acd5",
+      "zoomScroll": 0
+    },
+    {
+      "id": "B02",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "c0af0a8b147af763b59d7e5c084d846ad55534d699907b56f33dd53d6cb1b274",
+      "zoomScroll": 302
+    },
+    {
+      "id": "B03",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "c5d3f1317df0a08f2cf92233da561593fecdf865cf79d2d3bd307174c128e0b7",
+      "zoomScroll": 255
+    },
+    {
+      "id": "B04",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "85cb809cde4a3117141f2262b20671f0366d11e5f74226efaf3ffee92ccc7af3",
+      "zoomScroll": 293
+    },
+    {
+      "id": "B05",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "5e1590dc95d3b3000702da8cb527c6ca2bcae4d47897a56ec8e8ab41d2c553c9",
+      "zoomScroll": 280
+    },
+    {
+      "id": "B06",
+      "checks": 13,
+      "issues": [],
+      "pngSHA256": "f8d0b6327dd5eac150da22a767c97cd689865b030616c0a0671f675ffec8a88c",
+      "zoomScroll": 290
+    },
+    {
+      "id": "B07",
+      "checks": 11,
+      "issues": [
+        "画面缺少「10,000.00 元/月」",
+        "画面缺少「12,000.00 元/月」"
+      ],
+      "pngSHA256": "b1ea2f9d931112999734dd5eaee25269b75a9bd8f2e02c4b6a3596b14331bb27"
+    },
+    {
+      "id": "B08",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "ef9d195998d20221c340d0d89d228b51b8372df8f15c0944575d08c0c3e5e831",
+      "zoomScroll": 357
+    },
+    {
+      "id": "B09",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "b36803c5c55b229cab6088e0c560e8a92f0e5c95bda834b3ba83f675fa2f0c5b",
+      "zoomScroll": 293
+    },
+    {
+      "id": "B10",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "c9d03dada09cf20fa8783ba437296c1b45558df89b1fc22f1efe826443b2ffa2",
+      "zoomScroll": 293
+    },
+    {
+      "id": "B11",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "47b073c75aab33efc71ed3981978b8b8ed2acd89fe4f9a4fc075b94ff46318bd",
+      "zoomScroll": 267
+    },
+    {
+      "id": "B12",
+      "checks": 12,
+      "issues": [],
+      "pngSHA256": "8b4bb86ef5fde08560378007e14e4de816c0dc68a34555697b8fdb1ba5a8c42c",
+      "zoomScroll": 204
+    },
+    {
+      "id": "B13",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "4b895eedef90a9d61b9d39836ce4f0984394bb580f4cc8f5e3d0495c51069fbe"
+    },
+    {
+      "id": "B14",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "4d9e04cbe69f54d8c4c4467eeeb9c8ad05d7ad1ec037d7379254ebd2007b23b9",
+      "zoomScroll": 267
+    },
+    {
+      "id": "B15",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "e865273bc883b57ddf148549de23f78b1db1286104fb14af7da57de46c413d04",
+      "zoomScroll": 49
+    },
+    {
+      "id": "B16",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "8d8f6a5f57a01becac2b9d29dd33cd074ad5298d09e2e7f083902ed2f917fa5e",
+      "zoomScroll": 244
+    },
+    {
+      "id": "B17",
+      "checks": 8,
+      "issues": [],
+      "pngSHA256": "9f965cdb3d3489b7a1f8e4f3d0be94d1e48995e8bee2e06b99668381c710fba0",
+      "zoomScroll": 56
+    },
+    {
+      "id": "B18",
+      "checks": 8,
+      "issues": [],
+      "pngSHA256": "f7d14012488c50493fa86bd87d42c9efcab9653b6b4814880897f8f1dfb03d71",
+      "zoomScroll": 293
+    },
+    {
+      "id": "B19",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "f0261081b9bd41b2b0ae469e07eef6d8d65a5ec29ac0c62b977b209d6526022d",
+      "zoomScroll": 279
+    },
+    {
+      "id": "B20",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "c34289280048e09ec8c609f117a351558b8d92b184c8eb2e6fbc6aba4886584e",
+      "zoomScroll": 93
+    },
+    {
+      "id": "B21",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "61a6c81351057224d07f724131fe028a851d4be21072bf55573a6fff7238b050",
+      "zoomScroll": 142
+    },
+    {
+      "id": "B22",
+      "checks": 13,
+      "issues": [],
+      "pngSHA256": "bcdc257363a8257edece45e7248d346e6ef537d63a3ca63962758f845eea6526",
+      "zoomScroll": 31
+    },
+    {
+      "id": "B23",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "1fa7b2f0c2d9143d63bffbd51702521c2e4ad92a89218f3d11727bf03b927117",
+      "zoomScroll": 204
+    }
+  ]
+}

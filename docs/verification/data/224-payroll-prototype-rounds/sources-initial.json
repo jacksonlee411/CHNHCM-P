@@ -1,0 +1,30 @@
+{
+  "localComponents": 49,
+  "pages": 181,
+  "errors": [
+    [
+      "F21",
+      "GPCN_PHFSI_REG 被引用在 tax 页面，应对应 GPCN_TAX_REG"
+    ],
+    [
+      "F22",
+      "GPCN_PHFSI_REG 被引用在 tax 页面，应对应 GPCN_TAX_REG"
+    ],
+    [
+      "F23",
+      "GPCN_PHFSI_REG 被引用在 tax 页面，应对应 GPCN_TAX_REG"
+    ],
+    [
+      "F24",
+      "GPCN_TAX_REG 被引用在 social 页面，应对应 GPCN_PHFSI_REG"
+    ],
+    [
+      "F26",
+      "GPCN_TAX_REG 被引用在 social 页面，应对应 GPCN_PHFSI_REG"
+    ],
+    [
+      "F28",
+      "GPCN_TAX_REG 被引用在 social 页面，应对应 GPCN_PHFSI_REG"
+    ]
+  ]
+}

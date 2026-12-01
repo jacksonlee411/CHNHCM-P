@@ -1,0 +1,265 @@
+# CHNHCM-224 薪酬与工资全流程页面原型图册
+
+## 1 怎么看图
+
+181 张桌面页面与关键状态原型，分为七个业务部分。在线下直接打开 HTML，可以按角色、菜单、PeopleSoft 组件或关键词查找，选择一条业务路径依次翻图。每张图都列出该角色此时要办的事、参考组件和适用合同。会议评审可用一份 183 页 PDF，前两页是总图和目录。
+
+[打开可检索图册](../../assets/experience/224-payroll/index.html) · [下载完整 PDF](../../assets/experience/224-payroll/payroll-atlas.pdf) · [查看业务全图 PNG](../../assets/experience/224-payroll/overview.png) · [逐张打开原尺寸图片](#plates) · [七阶段的首轮问题、修图与复验](../../verification/224-payroll-prototype-rounds.md)
+
+![薪酬与工资业务全图](../../assets/experience/224-payroll/overview.png)
+
+## 2 从 4380 的项目映射看责任分工
+
+以本地管理员只读打开用户给出的 4380 四月工资期和任职深链，页面出现“2027-04-01 · 缺少生效日适用的工资项目映射”。这个日期是本期取数段的起点。该段读的是 **2027-01-01** 生效的调薪，连续采用还要处理 **2026-11-30** 的前序核定更正。由两条来源分别读取 M09 原核定修订，均指向 PRO-M 计划的同一个稳定组成项。后端分别检查本期区间和未完成的前序，页面又在两条来源旁分别显示“建立项目映射”。只按四月建立规则，还可能在更早的前序处继续遇到缺口。[只读核对结果](../../verification/data/224-payroll-prototype-rounds/workbench.json) · [4380 原工资期与任职](http://127.0.0.1:4380/payroll/workbench?period=9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f&page=1&assignment=d016b15e-d76b-45fa-aa78-cecceffbd3cb) · [取数段及前序检查](../../../internal/contexts/payroll/infra/postgres/desk.go) · [来源行与编辑入口](../../../apps/web/src/features/payroll/Workbench.tsx)
+
+当前保存命令从所选任职查到组成项，然后向共享工资映射写入客户、组成项、用途、生效日、频率、期数和项目。其他采用同一组成项的任职也可能受影响。把维护入口放在个人来源旁，既掩盖这个影响范围，也容易让核算员误以为要为每个人、每个工资期各配一次。223 第一阶段由这个入口打通了核定到试算。221 规定的常规前提已经是预置日历和项目映射。[共享映射的读取与写入](../../../internal/contexts/payroll/infra/postgres/configuration.go) · [原工作台交付](../../verification/223-payroll-workbench-list.md) · [221 首个验收场景](../m10/221-award-delivery-adoption.md#m10-ac-001)
+
+### 2.1 本地 PeopleSoft 9.1 的实际路径
+
+| 打开的页面 | 本地样本读到的内容 | 这一步由谁决定 |
+| --- | --- | --- |
+| Rate Codes → Definition，GP_RATE_CODE | GP 费率代码 CN RC BASE SALARY 对应 HR 代码 K6CBS1。样本启用频率换算和缺项警告 | 工资配置维护 HR 取数来源。员工薪酬记录承载该任职自己的金额 |
+| Earnings → Calculation，GP_EARNING | 收入元素 MONTH SALARY 的金额取 CN RC BASE SALARY。所查看的计算定义生效日为 2006-01-01 | 工资规则维护收入元素如何取数 |
+| Sections / Process Lists / Run Types | 处理清单 CN PR PAYROLL 包含收入区段 CN SE EARNINGS，运行类型 K6CHNPAY 采用该清单 | 配置管理员确定运行范围和顺序 |
+| Calendars / Results | 日历 K6CM06M01JANPAY 使用该运行类型。既有结果中，样本 K6002 的 MONTH SALARY 为 3,409.09 | 核算员选择日历核对运行结果，可沿元素反查上述定义 |
+
+Oracle 文档说明，已定义的基本工资费率代码在某个人的薪酬记录上找不到，批处理可以给出警告。由 HR 核对该人的报酬记录，与工资配置管理员维护公共取数关系，是两件可分别派给正确责任人的事。此次核对读取既有配置和结果，样本金额仅说明引用链在本地系统中可追查。[费率代码定义和警告语义](https://docs.oracle.com/cd/E20215_01/hr91pbr1/eng/psbooks/hgpy/htm/hgpy07.htm) · [中国月薪收入元素](https://docs.oracle.com/cd/E20215_01/hr91pbr1/eng/psbooks/hgpx/htm/hgpx05.htm) · [区段、清单、运行类型及日历](https://docs.oracle.com/cd/E16071_01/hr91pbr0/eng/psbooks/hgpy/htm/hgpy16.htm)
+
+### 2.2 目标页面及修复后的返回路径
+
+| 时机 | 页面及决定 | 完成后去向 |
+| --- | --- | --- |
+| 建立工资规则、引入新计划或启用工资期前 | 工资配置管理员从工资配置进入，选稳定组成项、用途、工资项目、生效日及适用换算。查看已有引用与影响，按待采用期间检查有无空档 | 一条共享定义可供各适用任职使用。[C06 组成项与工资项目](../../assets/experience/224-payroll/screens/C06.png) · [C07 改版影响](../../assets/experience/224-payroll/screens/C07.png) · [C21 配置覆盖检查](../../assets/experience/224-payroll/screens/C21.png) |
+| HR 为一份实际任职定薪 | 选择当日合格的计划，核给个人金额或采用职级年额。保存产生个人原件，进入工资采用的来源序列 | HR 办完个人决定即可离开。[B03 首次定薪](../../assets/experience/224-payroll/screens/B03.png) · [B08 原件](../../assets/experience/224-payroll/screens/B08.png) |
+| 运行时仍遇到旧数据或追溯缺口 | 按同一组成项归并，区分本期取数日、原决定生效日、最早受影响的前序，列出处理角色。普通核算员查看获权的影响。兼具配置权限的人可从这里进入同一共享定义 | 配置补齐后回原工资期和任职，重新检查、接续原来源并试算。其他就绪任职仍按各自状态办理。[D25 普通核算员](../../assets/experience/224-payroll/screens/D25.png) · [D02 兼具配置权限](../../assets/experience/224-payroll/screens/D02.png) · [D03 采用与前序](../../assets/experience/224-payroll/screens/D03.png) · [C23 两段共享覆盖](../../assets/experience/224-payroll/screens/C23.png) · [D28 返回原任职试算](../../assets/experience/224-payroll/screens/D28.png) |
+
+覆盖检查是本项目的设计取舍。映射生效日以制度实际适用时间为准，补正时展示历史影响，保留原核定、原试算和已封存结果的原采用。已封存的影响进入追溯办理。本稿中的新入口供评审，4380 当前行为见 223 验收记录。[工资采用合同](../m10/221-award-delivery-adoption.md#delivery) · [追溯与重演](../../assets/experience/224-payroll/screens/D15.png)
+
+## 3 七个绘图部分与三阶段产品路线
+
+| 绘图部分 | 图数 | 经办人要完成的业务 | 与 223 的关系 |
+| --- | ---: | --- | --- |
+| A 制度与薪标 | 22 | 管理员建制度、共用薪带、设适用和默认，岗位经办人单独核查预算报价 | 一期基本制度。二期组成、条件组与待遇 |
+| B 任职定薪与待遇 | 24 | HR 从主兼岗办理首次核定、调整、更正、撤去，按日期和原件查证 | 一期基本月薪、年薪。二期津贴、小时价与餐补 |
+| C 工资规则与日历 | 24 | 工资管理员配置实体、项目、规则及处理顺序，准备可采用的共享定义和日历 | 一期基础。二期扩展多组日历、规则和累计 |
+| D 核算、追溯与工资单 | 38 | 核算员从工资期名单试算、封存、重演或补发。员工查看独立发布的工资单 | 一期试算。二期封存、追溯和自助。三期一次性消费 |
+| E 调薪与奖金周期 | 22 | 周期管理员定资格和日期，经理按预算逐人确认，从工资行回到授予 | 三期完整奖金周期，复用 A、B、C、D 的制度与采用 |
+| F 税务、参缴与福利 | 28 | 按税务、参缴、福利责任分别核对评估、应缴、个人实扣、申报和机构结算 | 二期法定履行，并呈现目标架构中 M13 与工资、成本的相邻业务 |
+| G 付款、人工成本与财务 | 23 | 支付经办人追踪每笔到账或退回。财务按原成本凭证分摊、过账、关账和更正 | 二期完成履行。三期可由奖金反查到账 |
+
+[项目蓝图](../../architecture/target/12-concept-architecture.md) · [三阶段及五项设计矩阵](../../plans/223-compensation-payroll-roadmap.md#matrix) · [现行基本工资试算验收](../../verification/223-basic-pay-trial.md)
+
+### 3.1 五项架构设计的走查点
+
+| 架构决定 | 一期重点 | 二期重点 | 三期重点 |
+| --- | --- | --- | --- |
+| 组成项与基准 | A02、A05、B03、B04 的月薪或年额原约定 | A04、A07、B09、B10、D04 的固定额、组合基准及确认数量 | E05、E16 的目标、绩效、服务期及封顶 |
+| 适用、默认与授权 | A09、B01、B12、B15 的实际任期及获权候选 | A08、B16 的条件组合与来源变动 | E03、E04 的按人去重、冻结及变化 |
+| 周期、名单、预算与个人授予 | B02、B08 的个人决定及原件 | B09、B10、B18 的独立待遇 | E06 至 E15、E19 至 E22 的预算、分配、确认、撤改及结案 |
+| 规则组合与归集 | C06、C11、D06、D07 的原报价精度 | C13 至 C16、D09 至 D12、F04、F28 的多组、多主体和累计 | D05、D21、E14 的一次性授予与唯一消费 |
+| 下发、采用及连续更正 | D03、D06、D19 的恢复、试算和取消 | D14、D15、D20、D22、G07、G12 的结果系列和履行 | E10、E11、E14、E21 的逐行原号恢复、授予及现金回查 |
+
+本稿以现有蓝图与已命名的业务责任为边界。M03 提供岗位、职级和岗位预算上下文，M04 提供真实任期，M07、M08 提供确认的工时和缺勤，M17 提供确认绩效，M20 展示已发布工资单。法人等主数据由所属域维护，X02 提供适用和规则依据，X03 判定每次查看和办理权限。离散薪档、自动晋档和跨计划统一津贴标准按 220 约定留待实际制度启动。图中姓名、账户尾号、地区及金额为独立示例，可跨图核对的样例在业务路径中指明。税务、参缴与支付示例用于核对责任和状态，适用政策及渠道回执在对应实施阶段验证。[总体架构](../../architecture/220-compensation-payroll-architecture.md) · [领域与状态合同](../../architecture/target/10-ddd-and-state-contracts.md)
+
+## 4 对标来源与复核范围
+
+- 本地 PeopleSoft HRMS 9.1 只读对照采用 HR 薪酬、GP 费率代码、收入元素、运行结构、日历及原结果。可按上文的组件和样本键在授权环境打开。CubeBox 固定提交 `2deaf9276086f68e07aaa0c2cf7f35025046a9ee` 的 `docs/reference/payroll-108-peoplesoft-evidence.json` 记录 24 个本机配置组件、48 份详情快照，原文件 SHA-256 为 `14064683fb1163233828b321e714128e16d5661e107c21dbf7afd2cf45d32040`。图中 P01 至 P24 对应其组件编号。[逐页参照登记](../../assets/experience/224-payroll/design/catalog.json) · [本地组件、详情及原始摘要核对](../../verification/data/224-payroll-prototype-rounds/local-sources.json)
+- 运行、结果、员工工资单、银行与总账还参考同一固定提交的 `docs/reference/peoplesoft-payroll-008-local-evidence.json`。该件来自 CUBEBOX-WIN 上的 9.1 环境，记录 91 次观察、66 个不同组件，SHA-256 为 `9240ebba27bcb1d912efdeaa18364bf1d9c7ae6aaee0795fb41066e5ff08bddc`。图册按记录页、控制页或搜索页标注可证实的深度，例如一次性输入项采用搜索页证据。对标内容以这两份原件和逐页列出的手册为据，交付图均为本项目重新绘制。[资产登记](../../assets/inventory.json)
+- 任职薪酬和企业福利补充采用 9.1 PeopleBooks。周期治理和资金页主要依据官方文档，9.2.055 的参照已在各图单独标明。奖金、福利、税务和银行的实际运行结果分别归对应领域的验收记录。[Job Data 薪酬](https://docs.oracle.com/cd/E28727_01/hcm91fp2/eng/psbooks/hhaw/htm/hhaw07.htm) · [9.1 浮动薪酬](https://docs.oracle.com/cd/E16071_01/hr91pbr0/eng/psbooks/hhvc/htm/hhvc03.htm) · [9.2.055 周期](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.055/peoplesoft-ecompensation-manager-desktop/understanding-cycle-administration.html) · [9.2.055 资金](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.055/peoplesoft-human-resources-manage-variable-compensation/understanding-variable-compensation-funding.html) · [9.1 福利参与](https://docs.oracle.com/cd/E28727_01/hcm91fp2/eng/psbooks/hbbn/htm/hbbn08.htm)
+
+图册在 PeopleSoft 的任务、字段分组、对象关系和运行顺序上取参照，在本仓桌面上沿用顶栏、控制区、日期轴、正文滚动和返回上下文。比较基准包括人员名录、职级标准和现有工资工作台。同日原件、按现权裁剪、跨任职归集、连续更正、预算竞争、未知回执及对账分别按本仓合同设计。[共享体验](../m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) · [按日对象准入](../m02/121-dated-object-admission-matrix.md) · [现有工作台列表](../../verification/data/223-payroll-workbench-list/list-100.png)
+
+## 5 正常菜单、失败状态与原件的同行走查
+
+HTML 的“按业务路径走查”提供以下有序路径。选中一条后，查看器的上一张、下一张按该路径前进。可在原图大小下核读具体金额、单位和日期。
+
+| 路径 | 业务及分支 | 走查顺序 |
+| --- | --- | --- |
+| 共享工资规则如何预置 | 先按定义预置。D25 和 D02 对照同一缺口的两种角色视图。C23 复查前序和四月两个日期，D28 返回林禾主岗后继续试算。 | [C01](../../assets/experience/224-payroll/screens/C01.png) → [C04](../../assets/experience/224-payroll/screens/C04.png) → [C05](../../assets/experience/224-payroll/screens/C05.png) → [C06](../../assets/experience/224-payroll/screens/C06.png) → [C07](../../assets/experience/224-payroll/screens/C07.png) → [C13](../../assets/experience/224-payroll/screens/C13.png) → [C14](../../assets/experience/224-payroll/screens/C14.png) → [C21](../../assets/experience/224-payroll/screens/C21.png) → [D25](../../assets/experience/224-payroll/screens/D25.png) → [D02](../../assets/experience/224-payroll/screens/D02.png) → [C23](../../assets/experience/224-payroll/screens/C23.png) → [D28](../../assets/experience/224-payroll/screens/D28.png) → [D03](../../assets/experience/224-payroll/screens/D03.png) |
+| 从个人月薪到首份试算 | 陈芮二月用月薪 5,000 元覆盖完整期 20 天中的 10 天。B20、B11 是申请未知后查回的路径示例，D06 与 B08 核对试算和原件。 | [B01](../../assets/experience/224-payroll/screens/B01.png) → [B03](../../assets/experience/224-payroll/screens/B03.png) → [B20](../../assets/experience/224-payroll/screens/B20.png) → [B11](../../assets/experience/224-payroll/screens/B11.png) → [D06](../../assets/experience/224-payroll/screens/D06.png) → [B08](../../assets/experience/224-payroll/screens/B08.png) → [D19](../../assets/experience/224-payroll/screens/D19.png) |
+| 制度生效、共享薪标与个人历史 | 从共享薪带到任职决定。停用阻断和后续重新启用分属不同维护场景。 | [A01](../../assets/experience/224-payroll/screens/A01.png) → [A05](../../assets/experience/224-payroll/screens/A05.png) → [A06](../../assets/experience/224-payroll/screens/A06.png) → [A19](../../assets/experience/224-payroll/screens/A19.png) → [A02](../../assets/experience/224-payroll/screens/A02.png) → [A13](../../assets/experience/224-payroll/screens/A13.png) → [A10](../../assets/experience/224-payroll/screens/A10.png) → [A14](../../assets/experience/224-payroll/screens/A14.png) → [A22](../../assets/experience/224-payroll/screens/A22.png) → [B02](../../assets/experience/224-payroll/screens/B02.png) → [B05](../../assets/experience/224-payroll/screens/B05.png) → [B06](../../assets/experience/224-payroll/screens/B06.png) → [B07](../../assets/experience/224-payroll/screens/B07.png) → [B19](../../assets/experience/224-payroll/screens/B19.png) |
+| 从任职待遇到据实计薪 | 固定津贴、餐补和小时价分别按该项约定计薪。D31 对照明确零天与工时资料待补。 | [A04](../../assets/experience/224-payroll/screens/A04.png) → [A07](../../assets/experience/224-payroll/screens/A07.png) → [B09](../../assets/experience/224-payroll/screens/B09.png) → [B10](../../assets/experience/224-payroll/screens/B10.png) → [D04](../../assets/experience/224-payroll/screens/D04.png) → [D31](../../assets/experience/224-payroll/screens/D31.png) → [B18](../../assets/experience/224-payroll/screens/B18.png) → [D26](../../assets/experience/224-payroll/screens/D26.png) → [D23](../../assets/experience/224-payroll/screens/D23.png) |
+| 多任职完整核算与工资单 | 林禾四月两份任职按两个付款主体核计，同一笔个人缴费在主岗封存实扣。D24 和 D30 分别展示来源变化和工资单撤回的分支。 | [C02](../../assets/experience/224-payroll/screens/C02.png) → [C03](../../assets/experience/224-payroll/screens/C03.png) → [C15](../../assets/experience/224-payroll/screens/C15.png) → [D09](../../assets/experience/224-payroll/screens/D09.png) → [F04](../../assets/experience/224-payroll/screens/F04.png) → [D10](../../assets/experience/224-payroll/screens/D10.png) → [D24](../../assets/experience/224-payroll/screens/D24.png) → [D11](../../assets/experience/224-payroll/screens/D11.png) → [F28](../../assets/experience/224-payroll/screens/F28.png) → [D17](../../assets/experience/224-payroll/screens/D17.png) → [D18](../../assets/experience/224-payroll/screens/D18.png) → [D30](../../assets/experience/224-payroll/screens/D30.png) |
+| 从年度名单到实际发放 | 比较 19,000 元硬上限池与额度充足两种情况。充足分支的林禾授予 AW-BON-021 只正式消费一次，最后由 E14 核对奖金专属收款回执。E21 单独查回同批顾宁的原号。 | [E16](../../assets/experience/224-payroll/screens/E16.png) → [E02](../../assets/experience/224-payroll/screens/E02.png) → [E03](../../assets/experience/224-payroll/screens/E03.png) → [E05](../../assets/experience/224-payroll/screens/E05.png) → [E06](../../assets/experience/224-payroll/screens/E06.png) → [E07](../../assets/experience/224-payroll/screens/E07.png) → [E08](../../assets/experience/224-payroll/screens/E08.png) → [E15](../../assets/experience/224-payroll/screens/E15.png) → [E10](../../assets/experience/224-payroll/screens/E10.png) → [E21](../../assets/experience/224-payroll/screens/E21.png) → [D05](../../assets/experience/224-payroll/screens/D05.png) → [D21](../../assets/experience/224-payroll/screens/D21.png) → [E14](../../assets/experience/224-payroll/screens/E14.png) |
+| 连续更正与历史履行 | 比较前差额分别已确认与待办的情形。后段分别举例观察工资单替代、资金追收和会计差额。 | [D13](../../assets/experience/224-payroll/screens/D13.png) → [D14](../../assets/experience/224-payroll/screens/D14.png) → [D20](../../assets/experience/224-payroll/screens/D20.png) → [D15](../../assets/experience/224-payroll/screens/D15.png) → [D27](../../assets/experience/224-payroll/screens/D27.png) → [D29](../../assets/experience/224-payroll/screens/D29.png) → [D16](../../assets/experience/224-payroll/screens/D16.png) → [D22](../../assets/experience/224-payroll/screens/D22.png) → [G07](../../assets/experience/224-payroll/screens/G07.png) → [G12](../../assets/experience/224-payroll/screens/G12.png) |
+| 从法定义务到机构回执 | 个税所得确认、申报与机构缴税逐项核对。F22 是独立直接执行样例。社保与公积金分别从对应账户申报，F28 复核四月实扣。 | [F01](../../assets/experience/224-payroll/screens/F01.png) → [F02](../../assets/experience/224-payroll/screens/F02.png) → [F03](../../assets/experience/224-payroll/screens/F03.png) → [F04](../../assets/experience/224-payroll/screens/F04.png) → [F05](../../assets/experience/224-payroll/screens/F05.png) → [F21](../../assets/experience/224-payroll/screens/F21.png) → [F06](../../assets/experience/224-payroll/screens/F06.png) → [F07](../../assets/experience/224-payroll/screens/F07.png) → [F22](../../assets/experience/224-payroll/screens/F22.png) → [F08](../../assets/experience/224-payroll/screens/F08.png) → [F10](../../assets/experience/224-payroll/screens/F10.png) → [F11](../../assets/experience/224-payroll/screens/F11.png) → [F28](../../assets/experience/224-payroll/screens/F28.png) → [F13](../../assets/experience/224-payroll/screens/F13.png) → [F24](../../assets/experience/224-payroll/screens/F24.png) → [F14](../../assets/experience/224-payroll/screens/F14.png) |
+| 企业福利与供应商结算 | 同一计划下区分企业报销、独立保险商理赔样例与家庭保费。BEN-PM-045 的 100 元已付款和 80 元待核沿原指令查看。 | [F15](../../assets/experience/224-payroll/screens/F15.png) → [F16](../../assets/experience/224-payroll/screens/F16.png) → [F17](../../assets/experience/224-payroll/screens/F17.png) → [F27](../../assets/experience/224-payroll/screens/F27.png) → [F18](../../assets/experience/224-payroll/screens/F18.png) → [F25](../../assets/experience/224-payroll/screens/F25.png) |
+| 从净应付到银行与会计 | 先沿林禾主岗核对付款指令和分行回执，再分别核对机构未知出款，以及成本分摊、逐行过账和关闭后调整等独立示例。 | [G01](../../assets/experience/224-payroll/screens/G01.png) → [G02](../../assets/experience/224-payroll/screens/G02.png) → [G03](../../assets/experience/224-payroll/screens/G03.png) → [G04](../../assets/experience/224-payroll/screens/G04.png) → [G05](../../assets/experience/224-payroll/screens/G05.png) → [G06](../../assets/experience/224-payroll/screens/G06.png) → [G08](../../assets/experience/224-payroll/screens/G08.png) → [G20](../../assets/experience/224-payroll/screens/G20.png) → [G09](../../assets/experience/224-payroll/screens/G09.png) → [G14](../../assets/experience/224-payroll/screens/G14.png) → [G10](../../assets/experience/224-payroll/screens/G10.png) → [G11](../../assets/experience/224-payroll/screens/G11.png) → [G18](../../assets/experience/224-payroll/screens/G18.png) → [G13](../../assets/experience/224-payroll/screens/G13.png) → [G19](../../assets/experience/224-payroll/screens/G19.png) → [G12](../../assets/experience/224-payroll/screens/G12.png) |
+
+## 6 蓝图覆盖与验收场景
+
+覆盖单位取自当前分支的目标模块对象表。M09 至 M15 共 50 组对象，每组至少对应一张有办理、采用或核查意义的原型。同一页可承载多个对象，后台内部事实通过有权限的来源、状态或回执呈现。预算、名单及分配另由 222 的五个验收场景覆盖。下表链接到原场景的独立预期。所列页面提供设计走查位置，写入次数、并发、权限和资金结果均须在实施时以真实系统复验。[目标对象登记](../../architecture/target/data/business-modules.json) · [50 组对象逐项对照](../../assets/experience/224-payroll/design/coverage.json)
+
+| 合同场景 | 要核对的业务结果 | 原型 |
+| --- | --- | --- |
+| [M09-AC-001](211-compensation-configuration.md#m09-ac-001) | 两份计划、两项组成与共享职级标准 | [A01](../../assets/experience/224-payroll/screens/A01.png) · [A02](../../assets/experience/224-payroll/screens/A02.png) · [A03](../../assets/experience/224-payroll/screens/A03.png) · [A05](../../assets/experience/224-payroll/screens/A05.png) · [A06](../../assets/experience/224-payroll/screens/A06.png) · [A15](../../assets/experience/224-payroll/screens/A15.png) · [A19](../../assets/experience/224-payroll/screens/A19.png) |
+| [M09-AC-002](211-compensation-configuration.md#m09-ac-002) | 未来薪带与原计划采用 | [A02](../../assets/experience/224-payroll/screens/A02.png) · [A10](../../assets/experience/224-payroll/screens/A10.png) · [A13](../../assets/experience/224-payroll/screens/A13.png) |
+| [M09-AC-003](211-compensation-configuration.md#m09-ac-003) | 更正同日薪带及撤去未来段 | [A10](../../assets/experience/224-payroll/screens/A10.png) · [A13](../../assets/experience/224-payroll/screens/A13.png) · [A22](../../assets/experience/224-payroll/screens/A22.png) |
+| [M09-AC-004](211-compensation-configuration.md#m09-ac-004) | 指导值越界、比例基准与半分 | [A07](../../assets/experience/224-payroll/screens/A07.png) · [A15](../../assets/experience/224-payroll/screens/A15.png) · [A17](../../assets/experience/224-payroll/screens/A17.png) |
+| [M09-AC-005](211-compensation-configuration.md#m09-ac-005) | 共享薪带、覆盖日期及引用冲突 | [A05](../../assets/experience/224-payroll/screens/A05.png) · [A06](../../assets/experience/224-payroll/screens/A06.png) · [A08](../../assets/experience/224-payroll/screens/A08.png) · [A14](../../assets/experience/224-payroll/screens/A14.png) · [A19](../../assets/experience/224-payroll/screens/A19.png) · [A20](../../assets/experience/224-payroll/screens/A20.png) |
+| [M09-AC-006](211-compensation-configuration.md#m09-ac-006) | 目录授权与金额、版本读权 | [A18](../../assets/experience/224-payroll/screens/A18.png) · [B12](../../assets/experience/224-payroll/screens/B12.png) · [B22](../../assets/experience/224-payroll/screens/B22.png) |
+| [M09-AC-007](211-compensation-configuration.md#m09-ac-007) | 并发、取消及按原号恢复 | [A16](../../assets/experience/224-payroll/screens/A16.png) · [B11](../../assets/experience/224-payroll/screens/B11.png) · [B13](../../assets/experience/224-payroll/screens/B13.png) · [B20](../../assets/experience/224-payroll/screens/B20.png) · [B21](../../assets/experience/224-payroll/screens/B21.png) |
+| [M09-AC-008](211-compensation-configuration.md#m09-ac-008) | 收窄引用、阻断及允许停用 | [A11](../../assets/experience/224-payroll/screens/A11.png) · [A14](../../assets/experience/224-payroll/screens/A14.png) · [A16](../../assets/experience/224-payroll/screens/A16.png) · [A22](../../assets/experience/224-payroll/screens/A22.png) |
+| [M09-AC-009](215-assignment-base-pay.md#m09-ac-009) | 个人日期轴与制度子段 | [B02](../../assets/experience/224-payroll/screens/B02.png) · [B08](../../assets/experience/224-payroll/screens/B08.png) · [B23](../../assets/experience/224-payroll/screens/B23.png) |
+| [M09-AC-010](215-assignment-base-pay.md#m09-ac-010) | 同一金额在两个有效期的边界 | [B14](../../assets/experience/224-payroll/screens/B14.png) · [A06](../../assets/experience/224-payroll/screens/A06.png) · [B16](../../assets/experience/224-payroll/screens/B16.png) |
+| [M09-AC-011](215-assignment-base-pay.md#m09-ac-011) | 主兼岗、候选与再聘 | [A09](../../assets/experience/224-payroll/screens/A09.png) · [B01](../../assets/experience/224-payroll/screens/B01.png) · [B12](../../assets/experience/224-payroll/screens/B12.png) · [B15](../../assets/experience/224-payroll/screens/B15.png) · [E17](../../assets/experience/224-payroll/screens/E17.png) |
+| [M09-AC-012](215-assignment-base-pay.md#m09-ac-012) | 原笔更正、期间插入与撤去 | [B05](../../assets/experience/224-payroll/screens/B05.png) · [B06](../../assets/experience/224-payroll/screens/B06.png) · [B07](../../assets/experience/224-payroll/screens/B07.png) · [B19](../../assets/experience/224-payroll/screens/B19.png) · [B21](../../assets/experience/224-payroll/screens/B21.png) · [B23](../../assets/experience/224-payroll/screens/B23.png) · [B24](../../assets/experience/224-payroll/screens/B24.png) |
+| [M09-AC-013](215-assignment-base-pay.md#m09-ac-013) | 草稿变化、原依据与失权 | [B08](../../assets/experience/224-payroll/screens/B08.png) · [B12](../../assets/experience/224-payroll/screens/B12.png) · [B16](../../assets/experience/224-payroll/screens/B16.png) · [B22](../../assets/experience/224-payroll/screens/B22.png) |
+| [M09-AC-014](215-assignment-base-pay.md#m09-ac-014) | 取消、并发及提交结果恢复 | [B11](../../assets/experience/224-payroll/screens/B11.png) · [B13](../../assets/experience/224-payroll/screens/B13.png) · [A16](../../assets/experience/224-payroll/screens/A16.png) · [B20](../../assets/experience/224-payroll/screens/B20.png) · [B21](../../assets/experience/224-payroll/screens/B21.png) |
+| [M09-AC-015](222-compensation-cycle-allocation.md#m09-ac-015) | 组合资格、按人去重与唯一任职 | [A08](../../assets/experience/224-payroll/screens/A08.png) · [E03](../../assets/experience/224-payroll/screens/E03.png) · [E04](../../assets/experience/224-payroll/screens/E04.png) |
+| [M09-AC-016](222-compensation-cycle-allocation.md#m09-ac-016) | 建议封顶与预算缺口 | [E05](../../assets/experience/224-payroll/screens/E05.png) · [E07](../../assets/experience/224-payroll/screens/E07.png) · [E08](../../assets/experience/224-payroll/screens/E08.png) |
+| [M09-AC-017](222-compensation-cycle-allocation.md#m09-ac-017) | 两人竞争预占及转授 | [E06](../../assets/experience/224-payroll/screens/E06.png) · [E10](../../assets/experience/224-payroll/screens/E10.png) · [E15](../../assets/experience/224-payroll/screens/E15.png) · [E19](../../assets/experience/224-payroll/screens/E19.png) |
+| [M09-AC-018](222-compensation-cycle-allocation.md#m09-ac-018) | 批中已成、待补及结果未知 | [E07](../../assets/experience/224-payroll/screens/E07.png) · [E10](../../assets/experience/224-payroll/screens/E10.png) · [E11](../../assets/experience/224-payroll/screens/E11.png) · [E21](../../assets/experience/224-payroll/screens/E21.png) · [E20](../../assets/experience/224-payroll/screens/E20.png) |
+| [M09-AC-019](222-compensation-cycle-allocation.md#m09-ac-019) | 父子池并发拨付及退拨界限 | [E06](../../assets/experience/224-payroll/screens/E06.png) · [E15](../../assets/experience/224-payroll/screens/E15.png) |
+| [M10-AC-001](../m10/221-award-delivery-adoption.md#m10-ac-001) | 预置映射、月薪试算及取消 | [C06](../../assets/experience/224-payroll/screens/C06.png) · [C14](../../assets/experience/224-payroll/screens/C14.png) · [C21](../../assets/experience/224-payroll/screens/C21.png) · [B03](../../assets/experience/224-payroll/screens/B03.png) · [D03](../../assets/experience/224-payroll/screens/D03.png) · [D06](../../assets/experience/224-payroll/screens/D06.png) · [D19](../../assets/experience/224-payroll/screens/D19.png) · [C22](../../assets/experience/224-payroll/screens/C22.png) · [C23](../../assets/experience/224-payroll/screens/C23.png) · [D28](../../assets/experience/224-payroll/screens/D28.png) · [D38](../../assets/experience/224-payroll/screens/D38.png) |
+| [M10-AC-002](../m10/221-award-delivery-adoption.md#m10-ac-002) | 年额中间精度与频率冲突 | [B04](../../assets/experience/224-payroll/screens/B04.png) · [C11](../../assets/experience/224-payroll/screens/C11.png) · [C19](../../assets/experience/224-payroll/screens/C19.png) · [D07](../../assets/experience/224-payroll/screens/D07.png) · [B24](../../assets/experience/224-payroll/screens/B24.png) |
+| [M10-AC-003](../m10/221-award-delivery-adoption.md#m10-ac-003) | 多日历、归集及唯一实扣 | [C03](../../assets/experience/224-payroll/screens/C03.png) · [C15](../../assets/experience/224-payroll/screens/C15.png) · [D09](../../assets/experience/224-payroll/screens/D09.png) · [D10](../../assets/experience/224-payroll/screens/D10.png) · [D11](../../assets/experience/224-payroll/screens/D11.png) · [C24](../../assets/experience/224-payroll/screens/C24.png) · [F28](../../assets/experience/224-payroll/screens/F28.png) |
+| [M10-AC-004](../m10/221-award-delivery-adoption.md#m10-ac-004) | 连续更正的确认顺序 | [D14](../../assets/experience/224-payroll/screens/D14.png) · [D15](../../assets/experience/224-payroll/screens/D15.png) · [D20](../../assets/experience/224-payroll/screens/D20.png) · [D29](../../assets/experience/224-payroll/screens/D29.png) |
+| [M10-AC-005](../m10/221-award-delivery-adoption.md#m10-ac-005) | 一次性消费与来源乱序 | [D03](../../assets/experience/224-payroll/screens/D03.png) · [D05](../../assets/experience/224-payroll/screens/D05.png) · [D21](../../assets/experience/224-payroll/screens/D21.png) · [E14](../../assets/experience/224-payroll/screens/E14.png) |
+
+| 目标模块 | 对象组 | 页面入口 |
+| --- | ---: | --- |
+| [M09 目标对象](../../architecture/target/modules/m09.md) | 3 | [A01](../../assets/experience/224-payroll/screens/A01.png) · [B02](../../assets/experience/224-payroll/screens/B02.png) · [D03](../../assets/experience/224-payroll/screens/D03.png) |
+| [M10 目标对象](../../architecture/target/modules/m10.md) | 14 | [C01](../../assets/experience/224-payroll/screens/C01.png) · [D01](../../assets/experience/224-payroll/screens/D01.png) · [D11](../../assets/experience/224-payroll/screens/D11.png) |
+| [M11 目标对象](../../architecture/target/modules/m11.md) | 9 | [F01](../../assets/experience/224-payroll/screens/F01.png) · [F04](../../assets/experience/224-payroll/screens/F04.png) · [F07](../../assets/experience/224-payroll/screens/F07.png) |
+| [M12 目标对象](../../architecture/target/modules/m12.md) | 8 | [F08](../../assets/experience/224-payroll/screens/F08.png) · [F12](../../assets/experience/224-payroll/screens/F12.png) · [F14](../../assets/experience/224-payroll/screens/F14.png) |
+| [M13 目标对象](../../architecture/target/modules/m13.md) | 6 | [F15](../../assets/experience/224-payroll/screens/F15.png) · [F16](../../assets/experience/224-payroll/screens/F16.png) · [F18](../../assets/experience/224-payroll/screens/F18.png) |
+| [M14 目标对象](../../architecture/target/modules/m14.md) | 6 | [G01](../../assets/experience/224-payroll/screens/G01.png) · [G03](../../assets/experience/224-payroll/screens/G03.png) · [G08](../../assets/experience/224-payroll/screens/G08.png) |
+| [M15 目标对象](../../architecture/target/modules/m15.md) | 4 | [G09](../../assets/experience/224-payroll/screens/G09.png) · [G11](../../assets/experience/224-payroll/screens/G11.png) · [G13](../../assets/experience/224-payroll/screens/G13.png) |
+
+<a id="plates"></a>
+
+## 7 逐页原型索引
+
+每个链接直接打开 1440 × 900 PNG。“更多操作”等图中控件用于说明产品页面。按角色与业务路径逐项翻图请使用 HTML 图册。
+
+### 7.1 A 制度与薪标
+
+[全阶段缩略总览](../../verification/data/224-payroll-prototype-rounds/A-plates.png) · [逐图检查](../../verification/data/224-payroll-prototype-rounds/A-final.json)
+
+| 页面 | 页面 | 页面 |
+| --- | --- | --- |
+| [A01 薪酬计划](../../assets/experience/224-payroll/screens/A01.png) | [A02 专业人员月薪计划](../../assets/experience/224-payroll/screens/A02.png) | [A03 新建薪酬计划](../../assets/experience/224-payroll/screens/A03.png) |
+| [A04 调整计划组成](../../assets/experience/224-payroll/screens/A04.png) | [A05 职级薪酬标准](../../assets/experience/224-payroll/screens/A05.png) | [A06 维护职级薪酬标准](../../assets/experience/224-payroll/screens/A06.png) |
+| [A07 比例与基准组](../../assets/experience/224-payroll/screens/A07.png) | [A08 适用条件与排除](../../assets/experience/224-payroll/screens/A08.png) | [A09 计划推荐与候选依据](../../assets/experience/224-payroll/screens/A09.png) |
+| [A10 制度历史与保存时依据](../../assets/experience/224-payroll/screens/A10.png) | [A11 停用职级薪酬标准](../../assets/experience/224-payroll/screens/A11.png) | [A12 岗位预算报价](../../assets/experience/224-payroll/screens/A12.png) |
+| [A13 薪标生效记录与更正](../../assets/experience/224-payroll/screens/A13.png) | [A14 停用日仍有计划引用](../../assets/experience/224-payroll/screens/A14.png) | [A15 管理年薪计划与基准校验](../../assets/experience/224-payroll/screens/A15.png) |
+| [A16 更正草稿遇到制度变化](../../assets/experience/224-payroll/screens/A16.png) | [A17 指导月薪超出薪带](../../assets/experience/224-payroll/screens/A17.png) | [A18 职级目录 · P5](../../assets/experience/224-payroll/screens/A18.png) |
+| [A19 为基本工资选择两份职级标准](../../assets/experience/224-payroll/screens/A19.png) | [A20 本口径已有职级标准](../../assets/experience/224-payroll/screens/A20.png) | [A21 薪酬计划查询暂时失败](../../assets/experience/224-payroll/screens/A21.png) |
+| [A22 重新启用职级薪酬标准](../../assets/experience/224-payroll/screens/A22.png) |  |  |
+
+### 7.2 B 任职定薪与待遇
+
+[全阶段缩略总览](../../verification/data/224-payroll-prototype-rounds/B-plates.png) · [逐图检查](../../verification/data/224-payroll-prototype-rounds/B-final.json)
+
+| 页面 | 页面 | 页面 |
+| --- | --- | --- |
+| [B01 人员名录](../../assets/experience/224-payroll/screens/B01.png) | [B02 林禾 · 任职薪酬](../../assets/experience/224-payroll/screens/B02.png) | [B03 首次定薪](../../assets/experience/224-payroll/screens/B03.png) |
+| [B04 核定职级基本年薪](../../assets/experience/224-payroll/screens/B04.png) | [B05 调薪与补录](../../assets/experience/224-payroll/screens/B05.png) | [B06 更正本次核定](../../assets/experience/224-payroll/screens/B06.png) |
+| [B07 撤去本次核定](../../assets/experience/224-payroll/screens/B07.png) | [B08 薪酬核定原件](../../assets/experience/224-payroll/screens/B08.png) | [B09 核给固定津贴](../../assets/experience/224-payroll/screens/B09.png) |
+| [B10 按出勤享受餐补](../../assets/experience/224-payroll/screens/B10.png) | [B11 核定提交结果](../../assets/experience/224-payroll/screens/B11.png) | [B12 任职薪酬 · 查询](../../assets/experience/224-payroll/screens/B12.png) |
+| [B13 离开调薪表单](../../assets/experience/224-payroll/screens/B13.png) | [B14 核定金额超出当日薪带](../../assets/experience/224-payroll/screens/B14.png) | [B15 再聘后的首次定薪](../../assets/experience/224-payroll/screens/B15.png) |
+| [B16 工资更正遇到同日薪标修订](../../assets/experience/224-payroll/screens/B16.png) | [B17 晋升与调薪办理进度](../../assets/experience/224-payroll/screens/B17.png) | [B18 核定小时单价](../../assets/experience/224-payroll/screens/B18.png) |
+| [B19 补录与撤去后的个人工资轴](../../assets/experience/224-payroll/screens/B19.png) | [B20 个人核定结果待确认](../../assets/experience/224-payroll/screens/B20.png) | [B21 同日已有核定](../../assets/experience/224-payroll/screens/B21.png) |
+| [B22 任职薪酬 · 部分来源可见](../../assets/experience/224-payroll/screens/B22.png) | [B23 未来首笔与当前任期](../../assets/experience/224-payroll/screens/B23.png) | [B24 从年薪调整为月薪](../../assets/experience/224-payroll/screens/B24.png) |
+
+### 7.3 C 工资规则与日历
+
+[全阶段缩略总览](../../verification/data/224-payroll-prototype-rounds/C-plates.png) · [逐图检查](../../verification/data/224-payroll-prototype-rounds/C-final.json)
+
+| 页面 | 页面 | 页面 |
+| --- | --- | --- |
+| [C01 工资配置](../../assets/experience/224-payroll/screens/C01.png) | [C02 支付实体与薪资组](../../assets/experience/224-payroll/screens/C02.png) | [C03 任职计薪归属与分配](../../assets/experience/224-payroll/screens/C03.png) |
+| [C04 工资项目](../../assets/experience/224-payroll/screens/C04.png) | [C05 基本工资 · 计算定义](../../assets/experience/224-payroll/screens/C05.png) | [C06 薪酬组成项与工资项目](../../assets/experience/224-payroll/screens/C06.png) |
+| [C07 映射改版影响](../../assets/experience/224-payroll/screens/C07.png) | [C08 元素组与适用资格](../../assets/experience/224-payroll/screens/C08.png) | [C09 公式与生成条件](../../assets/experience/224-payroll/screens/C09.png) |
+| [C10 计件工资分档与查表](../../assets/experience/224-payroll/screens/C10.png) | [C11 分段、频率与舍入](../../assets/experience/224-payroll/screens/C11.png) | [C12 累计指标与指标组](../../assets/experience/224-payroll/screens/C12.png) |
+| [C13 处理区段与运行类型](../../assets/experience/224-payroll/screens/C13.png) | [C14 工资期与工资日历](../../assets/experience/224-payroll/screens/C14.png) | [C15 日历组与本次核算范围](../../assets/experience/224-payroll/screens/C15.png) |
+| [C16 工资流程定义](../../assets/experience/224-payroll/screens/C16.png) | [C17 变更触发与影响策略](../../assets/experience/224-payroll/screens/C17.png) | [C18 扣减项目与欠扣处理](../../assets/experience/224-payroll/screens/C18.png) |
+| [C19 来源频率与计薪规则冲突](../../assets/experience/224-payroll/screens/C19.png) | [C20 首次建立工资期](../../assets/experience/224-payroll/screens/C20.png) | [C21 工资配置覆盖检查](../../assets/experience/224-payroll/screens/C21.png) |
+| [C22 两条工资项目对应同时命中](../../assets/experience/224-payroll/screens/C22.png) | [C23 补齐映射后的覆盖结果](../../assets/experience/224-payroll/screens/C23.png) | [C24 同一任职的付款分配不足](../../assets/experience/224-payroll/screens/C24.png) |
+
+### 7.4 D 核算、追溯与工资单
+
+[全阶段缩略总览](../../verification/data/224-payroll-prototype-rounds/D-plates.png) · [逐图检查](../../verification/data/224-payroll-prototype-rounds/D-final.json)
+
+| 页面 | 页面 | 页面 |
+| --- | --- | --- |
+| [D01 工资工作台](../../assets/experience/224-payroll/screens/D01.png) | [D02 工资期准备检查](../../assets/experience/224-payroll/screens/D02.png) | [D03 来源采用与前序恢复](../../assets/experience/224-payroll/screens/D03.png) |
+| [D04 工时、缺勤与工资输入](../../assets/experience/224-payroll/screens/D04.png) | [D05 一次性工资输入](../../assets/experience/224-payroll/screens/D05.png) | [D06 基本月薪试算](../../assets/experience/224-payroll/screens/D06.png) |
+| [D07 基本年薪试算](../../assets/experience/224-payroll/screens/D07.png) | [D08 工资运行监控](../../assets/experience/224-payroll/screens/D08.png) | [D09 日历完整性检查](../../assets/experience/224-payroll/screens/D09.png) |
+| [D10 跨任职工资核对](../../assets/experience/224-payroll/screens/D10.png) | [D11 正式封存核对](../../assets/experience/224-payroll/screens/D11.png) | [D12 工资累计明细](../../assets/experience/224-payroll/screens/D12.png) |
+| [D13 追溯事项](../../assets/experience/224-payroll/screens/D13.png) | [D14 连续更正与差额](../../assets/experience/224-payroll/screens/D14.png) | [D15 原规则重演与重算](../../assets/experience/224-payroll/screens/D15.png) |
+| [D16 非周期补发](../../assets/experience/224-payroll/screens/D16.png) | [D17 工资单发布](../../assets/experience/224-payroll/screens/D17.png) | [D18 我的工资单](../../assets/experience/224-payroll/screens/D18.png) |
+| [D19 取消基本工资试算](../../assets/experience/224-payroll/screens/D19.png) | [D20 待办更正合并后首次确认](../../assets/experience/224-payroll/screens/D20.png) | [D21 一次性消费与来源恢复](../../assets/experience/224-payroll/screens/D21.png) |
+| [D22 工资单撤回与替代](../../assets/experience/224-payroll/screens/D22.png) | [D23 离职结算与跨午夜工时](../../assets/experience/224-payroll/screens/D23.png) | [D24 封存前来源已变化](../../assets/experience/224-payroll/screens/D24.png) |
+| [D25 任职输入待补](../../assets/experience/224-payroll/screens/D25.png) | [D26 小时工资与已应用步骤](../../assets/experience/224-payroll/screens/D26.png) | [D27 原运行依据与重演条件](../../assets/experience/224-payroll/screens/D27.png) |
+| [D28 配置补齐后回到原任职](../../assets/experience/224-payroll/screens/D28.png) | [D29 同额重新认定](../../assets/experience/224-payroll/screens/D29.png) | [D30 工资单暂不可查看](../../assets/experience/224-payroll/screens/D30.png) |
+| [D31 餐补数量为零或尚未确认](../../assets/experience/224-payroll/screens/D31.png) | [D32 启动日历组工资试算](../../assets/experience/224-payroll/screens/D32.png) | [D33 运行异常与单元恢复](../../assets/experience/224-payroll/screens/D33.png) |
+| [D34 工资单模板与收入明细](../../assets/experience/224-payroll/screens/D34.png) | [D35 任职试算记录](../../assets/experience/224-payroll/screens/D35.png) | [D36 工资期名单没有匹配任职](../../assets/experience/224-payroll/screens/D36.png) |
+| [D37 工资期名单读取失败](../../assets/experience/224-payroll/screens/D37.png) | [D38 试算结果待确认](../../assets/experience/224-payroll/screens/D38.png) |  |
+
+### 7.5 E 调薪与奖金周期
+
+[全阶段缩略总览](../../verification/data/224-payroll-prototype-rounds/E-plates.png) · [逐图检查](../../verification/data/224-payroll-prototype-rounds/E-final.json)
+
+| 页面 | 页面 | 页面 |
+| --- | --- | --- |
+| [E01 调薪与奖金周期](../../assets/experience/224-payroll/screens/E01.png) | [E02 建立年度奖金周期](../../assets/experience/224-payroll/screens/E02.png) | [E03 周期名单与资格](../../assets/experience/224-payroll/screens/E03.png) |
+| [E04 冻结名单后的变化](../../assets/experience/224-payroll/screens/E04.png) | [E05 个人奖金建议](../../assets/experience/224-payroll/screens/E05.png) | [E06 分配预算池](../../assets/experience/224-payroll/screens/E06.png) |
+| [E07 经理分配工作表](../../assets/experience/224-payroll/screens/E07.png) | [E08 预算不足处理](../../assets/experience/224-payroll/screens/E08.png) | [E09 预算策略与尾分](../../assets/experience/224-payroll/screens/E09.png) |
+| [E10 逐行确认与失败恢复](../../assets/experience/224-payroll/screens/E10.png) | [E11 更正已授予奖金](../../assets/experience/224-payroll/screens/E11.png) | [E12 关闭周期](../../assets/experience/224-payroll/screens/E12.png) |
+| [E13 周期调薪落个人决定](../../assets/experience/224-payroll/screens/E13.png) | [E14 从工资行追到年度授予](../../assets/experience/224-payroll/screens/E14.png) | [E15 并发预占与父子池退拨](../../assets/experience/224-payroll/screens/E15.png) |
+| [E16 年度奖金制度](../../assets/experience/224-payroll/screens/E16.png) | [E17 按任职建册](../../assets/experience/224-payroll/screens/E17.png) | [E18 预警型池的超额分配](../../assets/experience/224-payroll/screens/E18.png) |
+| [E19 取消未转授的预占](../../assets/experience/224-payroll/screens/E19.png) | [E20 关闭回执与逐行去向](../../assets/experience/224-payroll/screens/E20.png) | [E21 查明原授予结果](../../assets/experience/224-payroll/screens/E21.png) |
+| [E22 撤去已授予奖金](../../assets/experience/224-payroll/screens/E22.png) |  |  |
+
+### 7.6 F 税务、参缴与福利
+
+[全阶段缩略总览](../../verification/data/224-payroll-prototype-rounds/F-plates.png) · [逐图检查](../../verification/data/224-payroll-prototype-rounds/F-final.json)
+
+| 页面 | 页面 | 页面 |
+| --- | --- | --- |
+| [F01 扣缴义务人登记](../../assets/experience/224-payroll/screens/F01.png) | [F02 个人税收身份与扣除](../../assets/experience/224-payroll/screens/F02.png) | [F03 个税政策与所得分类](../../assets/experience/224-payroll/screens/F03.png) |
+| [F04 个税评估与税务累计](../../assets/experience/224-payroll/screens/F04.png) | [F05 所得逐项确认与付款条件](../../assets/experience/224-payroll/screens/F05.png) | [F06 个税扣缴申报与更正](../../assets/experience/224-payroll/screens/F06.png) |
+| [F07 税款应缴与机构结算](../../assets/experience/224-payroll/screens/F07.png) | [F08 参缴经办账户与登记](../../assets/experience/224-payroll/screens/F08.png) | [F09 参保与缴存关系](../../assets/experience/224-payroll/screens/F09.png) |
+| [F10 缴费政策与基数核定](../../assets/experience/224-payroll/screens/F10.png) | [F11 应缴义务与全量更正](../../assets/experience/224-payroll/screens/F11.png) | [F12 个人缴费扣收与余额](../../assets/experience/224-payroll/screens/F12.png) |
+| [F13 参缴申报与逐项回执](../../assets/experience/224-payroll/screens/F13.png) | [F14 经办机构实缴与退款](../../assets/experience/224-payroll/screens/F14.png) | [F15 福利计划与选项](../../assets/experience/224-payroll/screens/F15.png) |
+| [F16 参与福利与生活事件](../../assets/experience/224-payroll/screens/F16.png) | [F17 福利待遇申请与核准结果](../../assets/experience/224-payroll/screens/F17.png) | [F18 福利费用与供应商结算](../../assets/experience/224-payroll/screens/F18.png) |
+| [F19 付款涉税用途认定](../../assets/experience/224-payroll/screens/F19.png) | [F20 零工资期间的补缴与扣收](../../assets/experience/224-payroll/screens/F20.png) | [F21 部分所得确认与未决余量](../../assets/experience/224-payroll/screens/F21.png) |
+| [F22 税款直接执行的授权范围](../../assets/experience/224-payroll/screens/F22.png) | [F23 跨年更正的原所得与后继](../../assets/experience/224-payroll/screens/F23.png) | [F24 公积金申报退回与更正](../../assets/experience/224-payroll/screens/F24.png) |
+| [F25 供应商部分付款的未决余量](../../assets/experience/224-payroll/screens/F25.png) | [F26 已实扣后的负差额](../../assets/experience/224-payroll/screens/F26.png) | [F27 保险商直接理赔的结案](../../assets/experience/224-payroll/screens/F27.png) |
+| [F28 查回封存工资的个人实扣](../../assets/experience/224-payroll/screens/F28.png) |  |  |
+
+### 7.7 G 付款、人工成本与财务
+
+[全阶段缩略总览](../../verification/data/224-payroll-prototype-rounds/G-plates.png) · [逐图检查](../../verification/data/224-payroll-prototype-rounds/G-final.json)
+
+| 页面 | 页面 | 页面 |
+| --- | --- | --- |
+| [G01 机构付款账户及用途](../../assets/experience/224-payroll/screens/G01.png) | [G02 个人收款用途与净薪分配](../../assets/experience/224-payroll/screens/G02.png) | [G03 工资应付结算台账](../../assets/experience/224-payroll/screens/G03.png) |
+| [G04 付款指令与授权](../../assets/experience/224-payroll/screens/G04.png) | [G05 付款批次与逐行回执](../../assets/experience/224-payroll/screens/G05.png) | [G06 未知付款与账户限制](../../assets/experience/224-payroll/screens/G06.png) |
+| [G07 退回、追收与超收返还](../../assets/experience/224-payroll/screens/G07.png) | [G08 跨责任账户对账](../../assets/experience/224-payroll/screens/G08.png) | [G09 人工成本来源](../../assets/experience/224-payroll/screens/G09.png) |
+| [G10 成本分摊与会计映射](../../assets/experience/224-payroll/screens/G10.png) | [G11 凭证请求与过账回执](../../assets/experience/224-payroll/screens/G11.png) | [G12 关账后成本调整](../../assets/experience/224-payroll/screens/G12.png) |
+| [G13 会计期间关闭检查](../../assets/experience/224-payroll/screens/G13.png) | [G14 会计映射规则](../../assets/experience/224-payroll/screens/G14.png) | [G15 付款停止请求与迟到回执](../../assets/experience/224-payroll/screens/G15.png) |
+| [G16 付款载荷变更与重新核准](../../assets/experience/224-payroll/screens/G16.png) | [G17 超收返还的付款依据](../../assets/experience/224-payroll/screens/G17.png) | [G18 凭证逐行退回与未知恢复](../../assets/experience/224-payroll/screens/G18.png) |
+| [G19 会计期间关闭回执](../../assets/experience/224-payroll/screens/G19.png) | [G20 未知机构出款的账户核查](../../assets/experience/224-payroll/screens/G20.png) | [G21 终止后银行退回原款](../../assets/experience/224-payroll/screens/G21.png) |
+| [G22 分摊未足额](../../assets/experience/224-payroll/screens/G22.png) | [G23 工资更正尚未采用时暂停付款](../../assets/experience/224-payroll/screens/G23.png) |  |
+
+## 8 图像、来源与复验
+
+2026-12-01 以 136 张工作区初稿为起点，按 A 至 G 逐阶段复审。现有 181 张桌面原型、1 张业务全图、183 页 PDF。每一阶段保留初稿失败项、复评结果、最终 PNG 摘要和整册回归。复审人员为 Codex，图册登记为待业务评审的设计草稿。[逐阶段记录及修图前后对照](../../verification/224-payroll-prototype-rounds.md) · [逐页业务预期](../../assets/experience/224-payroll/design/checkpoints.json)
+
+桌面逐图重新渲染为 1440 × 900。原生 200% 下，正文用键盘到达末项，弹窗用 Tab 到达最后一个操作。离线 HTML 实测逐图打开、角色与组件检索、深链、原图、路径顺序和关闭后返回。独立 PDF 阅读引擎核对目录、逐页中文标题和页码，解码的位图与交付 PNG 逐像素比对。工资、奖金、机构款和会计差额另用十进制复算。[输出核对](../../verification/data/224-payroll-prototype-rounds/export.json) · [跨图样本](../../verification/data/224-payroll-prototype-rounds/samples.json)
+
+仓库内已有依赖和 Chromium 时可重绘和编集，阶段字母可替换。生成后的 HTML、图片和 PDF 均可离线阅读。
+
+```sh
+node docs/assets/experience/224-payroll/design/draw.mjs
+node docs/assets/experience/224-payroll/design/publish.mjs
+node docs/assets/experience/224-payroll/design/review-stage.mjs C
+node docs/assets/experience/224-payroll/design/verify.mjs
+python3 -B docs/assets/experience/224-payroll/design/reconcile-samples.py
+python3 -B docs/assets/experience/224-payroll/design/verify-source-links.py
+```
+
+[图面来源与组件](../../assets/experience/224-payroll/design/catalog.json) · [逐项覆盖依据](../../assets/experience/224-payroll/design/coverage.json) · [实施与验证状态](../../plans/223-compensation-payroll-roadmap.md)

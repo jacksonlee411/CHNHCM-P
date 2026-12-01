@@ -1,0 +1,203 @@
+{
+  "stage": "C",
+  "version": "initial",
+  "recordedUTC": "2026-12-01T05:37:29.413Z",
+  "viewport": [
+    1440,
+    900
+  ],
+  "native200": [
+    640,
+    450,
+    2
+  ],
+  "pages": 23,
+  "checks": 211,
+  "issues": 19,
+  "results": [
+    {
+      "id": "C01",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "71110f227a83e84ffa79331274f8f4b2df77d3ab8aaecdc1bc16ed44ad72455d",
+      "zoomScroll": 67
+    },
+    {
+      "id": "C02",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "f5102fe33e9ca51e58e73b0f6b5b9739f39339f6956ebf56a8845fae13588e69",
+      "zoomScroll": 293
+    },
+    {
+      "id": "C03",
+      "checks": 10,
+      "issues": [
+        "缺可编辑控件「分配比例 · 0 号主岗」",
+        "缺可编辑控件「分配比例 · 1 号兼岗」"
+      ],
+      "pngSHA256": "bb90fbbf97e3d2f34277ae1521fe75bc57a6631d7c620878567e14568ef6c133",
+      "zoomScroll": 265
+    },
+    {
+      "id": "C04",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "175fed1901e0ba8976739f391e7d391012f61309afd906d1f2c6163ab47e1e31",
+      "zoomScroll": 82
+    },
+    {
+      "id": "C05",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "346e27b2946f59e6f36218d25e1c1a146d1ffc47e9be6d721fcd0021a1ccd6e9",
+      "zoomScroll": 331
+    },
+    {
+      "id": "C06",
+      "checks": 15,
+      "issues": [
+        "画面缺少「PRO-M」",
+        "画面缺少「持续基本工资」",
+        "画面缺少「按哪一天取版」",
+        "画面误示「年薪」"
+      ],
+      "pngSHA256": "d5af4b398e2a2b126d662d9c4c1f491ef3b70b91ebf824075837d41f03238464",
+      "zoomScroll": 293
+    },
+    {
+      "id": "C07",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "deb6e89c5834684f0cb31ed1e1c6c435b031cd282e7843196509779f7445d22c",
+      "zoomScroll": 242
+    },
+    {
+      "id": "C08",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "819a656425fb8580478cc874084b60ebbfbe6aac87a524eb60ee305f244ce32e",
+      "zoomScroll": 245
+    },
+    {
+      "id": "C09",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "b086e68fadd81a5012bf95cd4bcb66e318b57ad7f2a1563daa2509930a831102",
+      "zoomScroll": 331
+    },
+    {
+      "id": "C10",
+      "checks": 12,
+      "issues": [
+        "画面缺少「计件」",
+        "画面缺少「档位系数」",
+        "画面缺少「确认件数」",
+        "画面误示「绩效激励比例」",
+        "画面误示「个人上限」",
+        "同一行应含 100 / 200 / 1.00"
+      ],
+      "pngSHA256": "78c54fa0b3f4ffb964ced30f260cf4c6bb6445ed6413f885b585059534874858",
+      "zoomScroll": 245
+    },
+    {
+      "id": "C11",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "9c70d747f0b2d28e40b1b9a15fabf2de69654c8d9396774dcb48167006f7966e",
+      "zoomScroll": 245
+    },
+    {
+      "id": "C12",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "6b9bc7f11a6aa5592b3bb938500b9792bcc6e7fb9bac70074805c7c6b31ea9af",
+      "zoomScroll": 245
+    },
+    {
+      "id": "C13",
+      "checks": 11,
+      "issues": [
+        "缺可用动作「上移区段」",
+        "缺可用动作「下移区段」"
+      ],
+      "pngSHA256": "c6b56d54ec8714c3a563db0a4a61c8467757efcb7a55acd93987f12cea86f50d",
+      "zoomScroll": 245
+    },
+    {
+      "id": "C14",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "cf031a527917f132a609b3463b23ad1fb4fe924c45d1b7b0994d3ad96b85c019",
+      "zoomScroll": 255
+    },
+    {
+      "id": "C15",
+      "checks": 11,
+      "issues": [
+        "缺可用动作「添加成员日历」",
+        "缺可用动作「移除所选日历」"
+      ],
+      "pngSHA256": "21f64e3c1d9d40b3361321bcc29f01ddaf228f4503add5062263fffd39ecdb67",
+      "zoomScroll": 205
+    },
+    {
+      "id": "C16",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "d94e0fc0ee97897b12bf887434a1aa2fc56826deab79d69131047f9bcc5d71ce",
+      "zoomScroll": 283
+    },
+    {
+      "id": "C17",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "d187ff0650ff972c894d53c6faa77e73711225bb2d21244aecfb87a102fa3469",
+      "zoomScroll": 245
+    },
+    {
+      "id": "C18",
+      "checks": 9,
+      "issues": [
+        "画面缺少「预占」"
+      ],
+      "pngSHA256": "222d9519c73cd902598be6e743f6232abaf420868961ffe3d8fc15bf5de9855b",
+      "zoomScroll": 255
+    },
+    {
+      "id": "C19",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "1f2a49d90bfbef112130967106c51419b0f01dd43561336d5ac9e5c0e7192af2",
+      "zoomScroll": 267
+    },
+    {
+      "id": "C20",
+      "checks": 8,
+      "issues": [],
+      "pngSHA256": "0b7372a3478e6b1c81d3e6b2fe909eb46bd008da2b1f66bbeb366eeca9773af7",
+      "zoomScroll": 168
+    },
+    {
+      "id": "C21",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "a07e573fe306d4e8bdebcdaa3d9434fa054197f2d7b9cf2b8764b47435a8a830",
+      "zoomScroll": 267
+    },
+    {
+      "id": "C22",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "C23",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    }
+  ]
+}

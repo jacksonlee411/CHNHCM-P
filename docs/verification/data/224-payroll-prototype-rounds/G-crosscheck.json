@@ -1,0 +1,180 @@
+{
+  "stage": "G",
+  "version": "working-drawing",
+  "recordedUTC": "2026-12-01T05:52:34.857Z",
+  "viewport": [
+    1440,
+    900
+  ],
+  "native200": [
+    640,
+    450,
+    2
+  ],
+  "pages": 23,
+  "checks": 212,
+  "issues": 3,
+  "results": [
+    {
+      "id": "G01",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "7157b0476fcd334044b53a45fe46cd4060111647b3800e45e8c7240a18882077",
+      "zoomScroll": 207
+    },
+    {
+      "id": "G02",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "746efbe0773ce7f3e98b4bdcb2671774472762f923d9d5bc65ac74926de00131",
+      "zoomScroll": 231
+    },
+    {
+      "id": "G03",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "8739e9ae6e78ab1022921079247bcaeff9be4c3c072b6463f5962868c7b8d811",
+      "zoomScroll": 309
+    },
+    {
+      "id": "G04",
+      "checks": 14,
+      "issues": [],
+      "pngSHA256": "f393fa49b6d5bf1e5b8faa1f73dc2b69e7c37729b979cba2690ee456f38896a5",
+      "zoomScroll": 293
+    },
+    {
+      "id": "G05",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "c9de9beb63393ee03f23aa3b4b2d9a0b1b2939b718475806994e12908e55d374",
+      "zoomScroll": 55
+    },
+    {
+      "id": "G06",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "f715de5e2c103cb49691e2416dfd372e703113d6d953fed8bef28d2670657dc1",
+      "zoomScroll": 305
+    },
+    {
+      "id": "G07",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "4b77d65ad877c332fbfd4e4c54d702c8982641df3ac1a2030ce33b1f1728eff1",
+      "zoomScroll": 283
+    },
+    {
+      "id": "G08",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "04dbec23943a39f783ae96828d6ab8c7e7b61f1bce0469e0a7c473a5019fa13e",
+      "zoomScroll": 245
+    },
+    {
+      "id": "G09",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "d4afb8600ca13ad53b51b0a82adf5d1705b1dab5c9a5bfd1786d43959f9e047d",
+      "zoomScroll": 260
+    },
+    {
+      "id": "G10",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "a55bd5f52324a1a37872d37f1d80e9e0e1f0cd633acd45fb0ab0742ca5c57d48",
+      "zoomScroll": 333
+    },
+    {
+      "id": "G11",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "79aea394308a58405bb899af0107cba1a7eadfb8961ff4e51ee993ec68a12f46",
+      "zoomScroll": 245
+    },
+    {
+      "id": "G12",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "56129ad5460893971163b4347442292221f5913a907f718e654141844e9bd7fc",
+      "zoomScroll": 245
+    },
+    {
+      "id": "G13",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "7be09146a29197aad3f41af72eb1b830a3cb6a8fd8b1e48fb1f96b70d1d9c24b",
+      "zoomScroll": 89
+    },
+    {
+      "id": "G14",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "c750c65240de1f752633521b7b563c4a0c59c8cdc8e6fb168b3de1fae20d0128",
+      "zoomScroll": 224
+    },
+    {
+      "id": "G15",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "1cc90846b06db1fb0282a957cd58bcb14309c9a0326a660b7beb15545583e10e",
+      "zoomScroll": 245
+    },
+    {
+      "id": "G16",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "7f45f3adce9c6f8bde9e20b55924a48df8c96d91bb52363937745c43c324fe54",
+      "zoomScroll": 207
+    },
+    {
+      "id": "G17",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "2ab7b0176957d487a513a3b5436c60e2fc004622b9e0e150d7b05d140a53ddc6",
+      "zoomScroll": 169
+    },
+    {
+      "id": "G18",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "296919d76d9a8168988c505297bc625990a1b0476f13f9c5434c76a6562fcea6",
+      "zoomScroll": 202
+    },
+    {
+      "id": "G19",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "f17e17ed4f8780273ebb6a50e033dfb58fc48ae0412caba7857d9d7350a9b239",
+      "zoomScroll": 169
+    },
+    {
+      "id": "G20",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "45e95e1233b5b3eda5fd46f949835550151978afbd26580926956ed0c93ea338",
+      "zoomScroll": 167
+    },
+    {
+      "id": "G21",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "G22",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "G23",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    }
+  ]
+}

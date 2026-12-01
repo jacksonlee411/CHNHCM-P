@@ -9285,6 +9285,19 @@
       "adoption_evidence": "docs/verification/214-assignment-base-pay-implementation.md"
     },
     {
+      "id": "EXTERNAL-E224-PAYROLL-PAGES",
+      "document": "CHNHCM-224",
+      "source_record": "docs/assets/experience/224-payroll/design/catalog.json",
+      "source_repository": "本地 PeopleSoft HRMS 9.1、CubeBox 离线页面核对记录及 Oracle PeopleBooks 9.1 / 9.2.055",
+      "scope": "工资配置、来源采用、周期分配与履行的桌面设计参照。逐页区分本地组件观察、手册对照及项目自有规则。",
+      "registered": true,
+      "extracted": false,
+      "implemented": false,
+      "verified": false,
+      "complete_asset_verified": false,
+      "design_evidence": "docs/specs/m09/224-compensation-payroll-prototypes.md"
+    },
+    {
       "id": "EXTERNAL-E507-JOB-DATA",
       "document": "CHNHCM-507",
       "source_record": "docs/reference/506-job-information-sources.json",

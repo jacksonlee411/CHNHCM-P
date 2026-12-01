@@ -1,0 +1,179 @@
+{
+  "stage": "G",
+  "version": "initial",
+  "recordedUTC": "2026-12-01T05:51:35.735Z",
+  "viewport": [
+    1440,
+    900
+  ],
+  "native200": [
+    640,
+    450,
+    2
+  ],
+  "pages": 20,
+  "checks": 166,
+  "issues": 17,
+  "results": [
+    {
+      "id": "G01",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "b4be0b451b087c1f37128106ffd3caa7a8f9e628328805ec6e18a2631b345439",
+      "zoomScroll": 207
+    },
+    {
+      "id": "G02",
+      "checks": 11,
+      "issues": [
+        "缺可编辑控件「收款比例 · 工资卡 · 尾号 0021」",
+        "缺可编辑控件「收款比例 · 备用卡 · 尾号 1002」"
+      ],
+      "pngSHA256": "eb18f3abc0be593d93c7944a45d896177c063722d350384042cb4860896f708e",
+      "zoomScroll": 207
+    },
+    {
+      "id": "G03",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "8739e9ae6e78ab1022921079247bcaeff9be4c3c072b6463f5962868c7b8d811",
+      "zoomScroll": 309
+    },
+    {
+      "id": "G04",
+      "checks": 14,
+      "issues": [
+        "角色应为「获本指令核准权的支付经办人」"
+      ],
+      "pngSHA256": "35e93ec7345d7d68b89675244849c0cd1691dd273e69bc91dc915e981ea222ad",
+      "zoomScroll": 207
+    },
+    {
+      "id": "G05",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "c9de9beb63393ee03f23aa3b4b2d9a0b1b2939b718475806994e12908e55d374",
+      "zoomScroll": 55
+    },
+    {
+      "id": "G06",
+      "checks": 11,
+      "issues": [
+        "应阻断动作「重发未知行」"
+      ],
+      "pngSHA256": "4cc7e7404d6b9d0b560de858748ce85d553d16239fefeb351a2f88ccb2f29b16",
+      "zoomScroll": 305
+    },
+    {
+      "id": "G07",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "4b77d65ad877c332fbfd4e4c54d702c8982641df3ac1a2030ce33b1f1728eff1",
+      "zoomScroll": 283
+    },
+    {
+      "id": "G08",
+      "checks": 10,
+      "issues": [
+        "画面缺少「公共阻塞」"
+      ],
+      "pngSHA256": "6948efbeafab2393f0557147229feb83c7f570b9fc102e0cf1a0abd84f6a3428",
+      "zoomScroll": 245
+    },
+    {
+      "id": "G09",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "9973b05dbc2d98138f429fb77f841e88bdf65eb7f43ebc1d3058ca0da2ec07d6",
+      "zoomScroll": 261
+    },
+    {
+      "id": "G10",
+      "checks": 10,
+      "issues": [
+        "缺可编辑控件「部门比例 · 研发」",
+        "缺可编辑控件「部门比例 · 销售」"
+      ],
+      "pngSHA256": "4326c0c5425594c33baa2a737236afbf068921cdf0e6389d96a173df5279d071",
+      "zoomScroll": 309
+    },
+    {
+      "id": "G11",
+      "checks": 11,
+      "issues": [
+        "应阻断动作「处理退回行」"
+      ],
+      "pngSHA256": "d524f75d132a65f7bdd165b8bf845ffe239b2beba6828bfa80f585074265d5a1",
+      "zoomScroll": 245
+    },
+    {
+      "id": "G12",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "bd3e626dc3d683dd77f608431eb8d0dac259b20f157c59cca6c85ba38d18c052",
+      "zoomScroll": 245
+    },
+    {
+      "id": "G13",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "7be09146a29197aad3f41af72eb1b830a3cb6a8fd8b1e48fb1f96b70d1d9c24b",
+      "zoomScroll": 89
+    },
+    {
+      "id": "G14",
+      "checks": 10,
+      "issues": [
+        "画面缺少「MAP-04」",
+        "缺可编辑控件「借方科目 · 基本工资」",
+        "缺可编辑控件「贷方科目 · 基本工资」"
+      ],
+      "pngSHA256": "f305e2c11a9ccc5fbda5ff630a00fed7e2f5fab007250449998bc6fc6d9d9c6d",
+      "zoomScroll": 242
+    },
+    {
+      "id": "G15",
+      "checks": 10,
+      "issues": [
+        "画面误示「资金结果未明」"
+      ],
+      "pngSHA256": "d976fcdf7790070dd1aa2c61c538ed0e98df95bcebe578185059757f56b8111a",
+      "zoomScroll": 245
+    },
+    {
+      "id": "G16",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "G17",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "G18",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "G19",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "G20",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    }
+  ]
+}

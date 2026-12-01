@@ -3301,6 +3301,24 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-224",
+      "title": "薪酬与工资全流程页面原型图册",
+      "path": "docs/specs/m09/224-compensation-payroll-prototypes.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "薪酬、工资及结算体验维护者",
+      "owner": null,
+      "status": "draft",
+      "type": "functional_spec",
+      "modules": ["M09", "M10", "M11", "M12", "M13", "M14", "M15", "M20", "X02", "X03"],
+      "scope": "按本仓薪酬蓝图逐页绘制桌面原型，串联制度、个人核定、工资配置、周期、核算、法定义务、履行及历史，逐页标识 PeopleSoft 参照。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-300",
       "title": "部门列表左侧部门树实施计划",
       "path": "docs/archive/plans/300-department-tree-implementation.md",
@@ -4625,6 +4643,54 @@
         ],
         "limitations": [
           "本次采用人民币、单日历及基本工资试算，正式封存、税费、支付与奖金周期按后续阶段实施。用户人工签收单列。"
+        ]
+      },
+      {
+        "path": "docs/verification/224-payroll-prototype-rounds.md",
+        "related_documents": [
+          "CHNHCM-224"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "745fb7e1f4094e2f50238bfaaa21e310b3d74c8a",
+        "working_tree": "dirty",
+        "change_description": "复审未提交的 224 初稿，原有 86 张 PNG 内容变化，新增 45 张，重编图册和 PDF。",
+        "environment": "wt-dev-c，m03-manual-d 4380 本地只读，Chromium 1440 × 900 和原生 200%，PDFium，136 张初稿及已留存的 PeopleSoft 实机记录。",
+        "scope": "逐页业务内容、角色、异常和历史，分阶段重新绘制、实际画面和导出物。",
+        "purpose": "review",
+        "conclusion": "七阶段完成 181 张原型，1,850 项逐图检查及合册回归通过。33 组跨图样本和 183 页 PDF 通过。业务负责人签收及真实工资运行按实施记录。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "初稿七阶段分别发现角色、可编辑字段、日期、来源或状态缺漏，明细含初版与逐轮结果。",
+            "result": "failed",
+            "evidence": "docs/verification/224-payroll-prototype-rounds.md"
+          },
+          {
+            "check": "跨章核对发现六张新增图的来源组件编号用错。",
+            "result": "failed",
+            "evidence": "docs/verification/data/224-payroll-prototype-rounds/sources-initial.json"
+          },
+          {
+            "check": "逐图及合册回归、业务样本、索引及导出文件摘要。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-prototype-rounds/summary.json"
+          },
+          {
+            "check": "修正六张图注并再次核对 49 个本地组件和逐页参照。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-prototype-rounds/sources-final.json"
+          },
+          {
+            "check": "独立读取 183 页 PDF、逐页图题、参照及页码，并与交付 PNG 逐像素核对。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-prototype-rounds/export.json"
+          }
+        ],
+        "limitations": [
+          "设计稿多轮自审，手工签收、产品实现与实际资金执行按实施阶段分别验证。",
+          "本轮 PeopleSoft 采用已留存的本机详情和截图，周期和福利的手册参照分开登记。"
         ]
       },
       {
