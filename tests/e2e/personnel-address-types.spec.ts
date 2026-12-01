@@ -109,6 +109,11 @@ for (const mode of ['1440×900', '1440×540', '原生200%']) {
       await button('保存').click();
       await expect(page.getByRole('navigation', { name: '生效日期' }).locator('[aria-current="date"]')).toContainText('2099-06-01');
       await expect(detailPage).toContainText('2099-06-01 · 停用');
+      await button('更正').click();
+      await page.getByRole('spinbutton', { name: '排序', exact: true }).fill('6');
+      await button('保存').click();
+      await expect(detailPage).toContainText('2099-06-01 · 停用');
+      expect(new URL(page.url()).searchParams.get('day')).toBe('2099-06-01');
       await selectDay('1900-01-01');
       await expect(detailPage).toContainText('1900-01-01 · 启用');
       const scheduled = (await request(page, 'GET', catalog + '/' + created.id)).body.item;
@@ -261,4 +266,43 @@ test('408 地址类型从列表查回删除回执，后来更名仍打开原修�
   await expect(page.getByRole('button', { name: '被删停用原件', exact: true })).toBeFocused();
   await page.getByRole('button', { name: '返回当前修订', exact: true }).click();
   await expect(page.getByRole('heading', { name: title + '后来更名', exact: true })).toBeVisible();
+});
+
+test('408 新增地址类型已提交，离开表单后按原提交查回', async ({ page }) => {
+  const catalog = '/api/v1/person-address-types';
+  const list = '/settings/personnel/address-types';
+  await page.goto('/');
+  await page.getByLabel('登录名').fill('admin');
+  await page.getByLabel('密码').fill('admin1234567');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await namedMenu308(page, '地址类型', '人员配置', list);
+  await page.getByRole('link', { name: '新增', exact: true }).click();
+  const title = '保存后离开' + randomUUID().slice(0, 8);
+  await page.getByRole('textbox', { name: '编码', exact: true }).fill('AW-' + randomUUID().slice(0, 8));
+  await page.getByRole('textbox', { name: '名称', exact: true }).fill(title);
+  let acknowledge!: () => void;
+  const delayedReply = new Promise<void>(resolve => { acknowledge = resolve; });
+  let accepted!: (value: { id: string; revision: string }) => void;
+  const receipt = new Promise<{ id: string; revision: string }>(resolve => { accepted = resolve; });
+  await page.route('**' + catalog, async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    accepted(await response.json());
+    await delayedReply;
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  const saved = await receipt;
+  await page.getByRole('link', { name: '返回列表', exact: true }).click();
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '地址类型', exact: true })).toBeVisible();
+  const delivered = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === catalog);
+  acknowledge();
+  await (await delivered).finished();
+  await page.getByRole('button', { name: '查回结果', exact: true }).click();
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  const url = new URL(page.url());
+  expect(url.pathname).toBe(list + '/' + saved.id);
+  expect(url.searchParams.get('revision')).toBe(saved.revision);
 });

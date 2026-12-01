@@ -138,7 +138,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
     let nextDay: string | undefined;
     if (value.stopDay && value.stopDay !== item?.stopDay) {
       nextDay = value.stopDay;
-    } else if (selected && selected === item?.stopDay && selected !== value.firstDay) {
+    } else if (!value.stopDay && selected && selected === item?.stopDay && selected !== value.firstDay) {
       // The deleted stop has no current node. Use the Go detail's remaining selection.
       nextDay = undefined;
     } else {

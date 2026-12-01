@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Box, Button } from '@mui/material';
 import HomeWorkOutlined from '@mui/icons-material/HomeWorkOutlined';
 import { Link } from 'react-router-dom';
@@ -84,6 +84,15 @@ export function AddressTypeEditor({
     ? JSON.stringify(draft) !== JSON.stringify({ ...base, stopDay: defaultStopDay ?? '' })
     : dirty;
   const leaving = useRef(false);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  function guard() {
+    const sameSession = sessionGuard();
+    return () => mounted.current && sameSession();
+  }
   const exit = useDraftExit(
     unsavedInput,
     () => leaving.current,
@@ -99,7 +108,7 @@ export function AddressTypeEditor({
   const stopChanged = draft.stopDay !== base.stopDay || draft.undatedStop !== base.undatedStop;
   async function reload() {
     if (!basis) return;
-    const current = sessionGuard();
+    const current = guard();
     try {
       const latest = await person.addressTypeDetail(basis.id);
       if (!current()) return;
@@ -136,7 +145,7 @@ export function AddressTypeEditor({
       sortOrder: Number(draft.sortOrder),
       ...(stopChanged ? { stopDay: draft.stopDay } : {}),
     };
-    const current = sessionGuard();
+    const current = guard();
     setBusy(true);
     setError('');
     setField('');
