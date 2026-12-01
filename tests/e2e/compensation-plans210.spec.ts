@@ -726,4 +726,17 @@ test('408 整版组成改名改序、基准依赖与指定范围取消', async (
   expect(after.components[1].baseId).toBe(components[1].id);
   expect(after.components[2].name).toBe('改名奖金');
   expect(after.scope.version).toBe(saved.record.scope.version);
+  await more(page, '更正记录');
+  await button(page, '移除 二次奖金').click();
+  const exclusion = page.getByRole('combobox', {name:'排除职务系列', exact:true});
+  await exclusion.focus();
+  await exclusion.press('Backspace');
+  await save(page);
+  const remaining = (await read()).record;
+  expect(remaining.components).toEqual([after.components[0], after.components[2]]);
+  expect(remaining.scope.members).toEqual(after.scope.members.filter((m: {id:string}) => m.id !== excluded.id));
+  expect(remaining.scope.version).not.toBe(after.scope.version);
+  const archived = await (await page.request.get(path + '/history?sourceVersion=' + saved.sourceVersion)).json();
+  expect(archived.items[0].after.scope.members).toEqual(sources);
+
 });

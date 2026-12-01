@@ -5076,6 +5076,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assignment-policies/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteAssignmentPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assignment-policies/submissions/{sub}/resolve": {
         parameters: {
             query?: never;
@@ -8786,7 +8802,7 @@ export interface components {
             /** Format: date-time */
             recordedAt: string;
         };
-        DeleteLegalPurposeInput: {
+        DeleteRuleInput: {
             /** Format: uuid */
             expectedVersion: string;
             /** Format: uuid */
@@ -8795,6 +8811,8 @@ export interface components {
             revision: string;
         };
         RuleSaved: {
+            /** Format: date */
+            effectiveDate?: string;
             deleted?: components["schemas"]["RuleDeletion"];
             /** Format: uuid */
             submissionId: string;
@@ -25927,7 +25945,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DeleteLegalPurposeInput"];
+                "application/json": components["schemas"]["DeleteRuleInput"];
             };
         };
         responses: {
@@ -26065,6 +26083,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AssignmentPolicyChange"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSaved"];
+                };
+            };
+            /** @description Rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteAssignmentPolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteRuleInput"];
             };
         };
         responses: {

@@ -15,7 +15,7 @@ import (
 
 // Statements belong to the context that owns the tables and their migration.
 type Statements struct {
-	Head, SourceExists, Members, History                  string
+	Head, SourceExists, Members, History, Deletions       string
 	Replay, Terminal, InsertSource, InsertMember, Publish string
 }
 
@@ -178,6 +178,42 @@ func (s Store[T]) Save(ctx context.Context, subject, submission string, expected
 	return r, err
 }
 
+// Only a deletion removes a stable member between adjacent publications.
+func (s Store[T]) deletions(ctx context.Context, version string) (map[string]*f.RuleDeletion, error) {
+	rows, err := s.Tx.Query(ctx, s.SQL.Deletions, s.Instance, s.Owner, version)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]*f.RuleDeletion)
+	for rows.Next() {
+		var published string
+		var deleted f.RuleDeletion
+		var at time.Time
+		if err := rows.Scan(&published, &deleted.PreviousVersion, &deleted.RecordID, &deleted.Revision, &deleted.From, &deleted.Operator, &at); err != nil {
+			return nil, err
+		}
+		deleted.RecordedAt = at.UTC().Format(time.RFC3339Nano)
+		out[published] = &deleted
+	}
+	return out, rows.Err()
+}
+
+// The result date is readable with the receipt. Opening the original also needs history access.
+func (s Store[T]) ProjectDeletion(ctx context.Context, r *f.RuleReceipt, history bool) error {
+	deleted, err := s.deletions(ctx, r.Version)
+	if err != nil {
+		return err
+	}
+	if row := deleted[r.Version]; row != nil {
+		r.EffectiveDate = row.From
+		if history {
+			r.Deleted = row
+		}
+	}
+	return nil
+}
+
 func (s Store[T]) View(ctx context.Context, name, version string, history, write bool) (v f.DatedRules[T], err error) {
 	v = f.DatedRules[T]{Owner: s.Owner, Name: name, Version: version, CanWrite: write && version == "", History: []f.DatedSource{}}
 	if version == "" {
@@ -190,6 +226,16 @@ func (s Store[T]) View(ctx context.Context, name, version string, history, write
 	}
 	if err == nil && history {
 		v.History, err = s.History(ctx)
+		if err != nil {
+			return v, err
+		}
+		deleted, err := s.deletions(ctx, "")
+		if err != nil {
+			return v, err
+		}
+		for i, source := range v.History {
+			v.History[i].Deleted = deleted[source.Version]
+		}
 	}
 	return
 }

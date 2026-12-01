@@ -42,13 +42,8 @@ type EligibleEntity struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
-type DeletePurposeInput struct {
-	Expected string `json:"expectedVersion"`
-	RecordID string `json:"recordId"`
-	Revision string `json:"revision"`
-}
 type LegalPurposes interface {
-	DeletePurpose(context.Context, foundation.Credentials, string, string, DeletePurposeInput) (foundation.RuleReceipt, error)
+	DeletePurpose(context.Context, foundation.Credentials, string, string, foundation.DeleteRuleInput) (foundation.RuleReceipt, error)
 	Candidates(context.Context, foundation.Credentials, PurposeCandidates) ([]EligibleEntity, error)
 	Purposes(context.Context, foundation.Credentials, string, string) (foundation.DatedRules[LegalPurpose], error)
 	DeclarePurpose(context.Context, foundation.Credentials, string, string, foundation.RuleChange[LegalPurpose]) (foundation.RuleReceipt, error)

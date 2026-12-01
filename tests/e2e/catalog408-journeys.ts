@@ -137,7 +137,7 @@ export async function legal408(page: Page, sample: Sample) {
     }
     await person.getByRole('textbox', { name: /^任用通知说明/ }).fill('四月任用通知');
     await expect(button(person, '保存')).toBeEnabled();
-    await button(purposePage, '更正期间').click();
+    await button(purposePage, '更正记录').click();
     const until = purposePage.getByLabel('首个不适用日');
     await until.fill('2027-04-16');
     await until.press('Tab');
@@ -154,7 +154,7 @@ export async function legal408(page: Page, sample: Sample) {
     await last.press('Tab');
     const hire = await submit(person, '保存', '/api/v1/hires', 200);
     await expect(person.getByRole('heading', { name: '本人办理历史' })).toBeVisible();
-    await button(purposePage, '更正期间').click();
+    await button(purposePage, '更正记录').click();
     await until.fill('2027-04-15');
     await until.press('Tab');
     await submit(purposePage, '保存', path, 409);

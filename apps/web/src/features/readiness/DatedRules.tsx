@@ -85,7 +85,7 @@ export function DatedRules<R extends Period>({
   };
   const read = useRead(JSON.stringify([scope, session.instanceId, session.subjectId, version]), () => load(version));
   const view = read.data;
-  const day = version ? params.get('ruleDay') : null;
+  const day = params.get('ruleDay');
   const selectedRow = version ? params.get('ruleRecord') : null;
   const visibleRows = view?.rows.filter(r =>
     (!day || (r.from <= day && (!r.until || day < r.until))) &&
@@ -156,6 +156,10 @@ export function DatedRules<R extends Period>({
         (!draft || recovery !== 'other')
       ) {
         close();
+        if (result.effectiveDate && !version && (!recovery || scope === 'assignment-policy' || view?.history.some(h => h.version === result.version))) {
+          editButton.current = 'rule-all-days';
+          changeQuery('ruleVersion', '', { day: result.effectiveDate });
+        }
         read.invalidate();
       }
       setError('');
@@ -234,11 +238,11 @@ export function DatedRules<R extends Period>({
       )}
     >
       <Stack spacing={1}>
-        {view && receipt?.version && view.history.some(h => h.version === receipt.version) && <Stack direction="row" gap={1}>
+        {!version && view && receipt?.version && view.history.some(h => h.version === receipt.version) && <Stack direction="row" gap={1}>
           <Button onClick={() => changeQuery('ruleVersion', receipt.version, receipt.deleted && {day: receipt.deleted.from})}>
             {receipt.deleted ? '查看删除后当日资料' : '查看当次资料'}
           </Button>
-          {receipt.deleted && <Button onClick={() => {
+          {receipt.deleted && !(deletion && view.version === receipt.version) && <Button onClick={() => {
             const original = receipt.deleted;
             if (original) changeQuery('ruleVersion', original.previousVersion, { day: original.from, id: original.recordId });
           }}>查看被删原件</Button>}
@@ -330,7 +334,7 @@ export function DatedRules<R extends Period>({
                   sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}
                 >
                   <div className="object-detail-columns">
-                    <ObjectDetailSection title={draft.revision ? '更正期间' : '新增期间'}>
+                    <ObjectDetailSection title={draft.revision ? '更正记录' : '新增期间'}>
                       {fields(draft, update)}
                     </ObjectDetailSection>
                     <ObjectDetailSection title="适用期间">
@@ -392,7 +396,7 @@ export function DatedRules<R extends Period>({
               </ObjectDetailSection>}
               {day && <Stack direction="row" alignItems="center" gap={1}>
                 <Typography>{day} 适用资料</Typography>
-                <Button onClick={() => changeQuery('ruleVersion', version)}>查看整份来源</Button>
+                <Button id="rule-all-days" onClick={() => changeQuery('ruleVersion', version)}>查看整份来源</Button>
               </Stack>}
               {visibleRows.map((r) => (
                   <ObjectDetailSection key={r.id} title={label(r)}>
@@ -406,7 +410,7 @@ export function DatedRules<R extends Period>({
                         disabled={submission.busy}
                         onClick={(e) => edit(r, e.currentTarget)}
                       >
-                        更正期间
+                        更正记录
                       </Button>
                     )}
                     {!version && view.canWrite && remove && (

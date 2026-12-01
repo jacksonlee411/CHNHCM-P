@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"reflect"
 	"slices"
-	"time"
 )
 
 var purposeSQL = rulesource.Statements{
@@ -22,6 +21,13 @@ var purposeSQL = rulesource.Statements{
 	SourceExists: `SELECT EXISTS(SELECT FROM organization.legal_purpose_source WHERE instance_id=$1 AND owner_id=$2 AND version=$3)`,
 	Members:      `SELECT fact FROM organization.legal_purpose_member WHERE instance_id=$1 AND owner_id=$2 AND version=$3 ORDER BY lower(period),record_id`,
 	History:      `SELECT version::text,recorded_at FROM organization.legal_purpose_source WHERE instance_id=$1 AND owner_id=$2 ORDER BY sequence DESC`,
+	Deletions: `SELECT s.version::text, prev.version::text, m.record_id::text, m.revision::text, lower(m.period)::text, s.subject_id::text,s.recorded_at
+        FROM organization.legal_purpose_source s
+        JOIN LATERAL (SELECT version FROM organization.legal_purpose_source p
+           WHERE p.instance_id=s.instance_id AND p.owner_id=s.owner_id AND p.sequence<s.sequence ORDER BY p.sequence DESC LIMIT 1) prev ON true
+        JOIN organization.legal_purpose_member m ON (m.instance_id,m.owner_id,m.version)=(s.instance_id,s.owner_id,prev.version)
+        WHERE s.instance_id=$1 AND s.owner_id=$2 AND ($3='' OR s.version=nullif($3,'')::uuid)
+        AND NOT EXISTS(SELECT FROM organization.legal_purpose_member n WHERE (n.instance_id,n.owner_id,n.version,n.record_id)=(s.instance_id,s.owner_id,s.version,m.record_id))`,
 	Replay: `SELECT owner_id::text, 'accepted', version::text, input_digest, 0, '', ''
 		FROM organization.legal_purpose_source WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3
 		UNION ALL SELECT coalesce(owner_id::text,''), outcome, coalesce(version::text,''), input_digest, coalesce(failure_status,0), coalesce(failure_code,''), coalesce(failure_message,'')
@@ -121,59 +127,23 @@ func (s *Store) Purposes(ctx context.Context, c f.Credentials, id, version strin
 			label = r.Data.Name
 		}
 		v, e = u.View(ctx, label, version, hist, write)
-		if e != nil || !hist {
-			return e
-		}
-		deletions, e := purposeDeletions(ctx, u.unit, id, "")
-		for i := range v.History {
-			v.History[i].Deleted = deletions[v.History[i].Version]
-		}
 		return e
 	})
 	return
 }
 
-// A deletion is the only publication which removes a stable member. The two
-// immutable memberships and the publishing source retain the audit evidence.
-func purposeDeletions(ctx context.Context, u *unit, owner, version string) (map[string]*f.RuleDeletion, error) {
-	rows, err := u.tx.Query(ctx, `SELECT s.version::text, prev.version::text, m.record_id::text, m.revision::text, lower(m.period)::text, s.subject_id::text,s.recorded_at
-        FROM organization.legal_purpose_source s
-        JOIN LATERAL (SELECT version FROM organization.legal_purpose_source p
-           WHERE p.instance_id=s.instance_id AND p.owner_id=s.owner_id AND p.sequence<s.sequence ORDER BY p.sequence DESC LIMIT 1) prev ON true
-        JOIN organization.legal_purpose_member m ON (m.instance_id,m.owner_id,m.version)=(s.instance_id,s.owner_id,prev.version)
-        WHERE s.instance_id=$1 AND s.owner_id=$2 AND ($3='' OR s.version=nullif($3,'')::uuid)
-        AND NOT EXISTS(SELECT FROM organization.legal_purpose_member n WHERE (n.instance_id,n.owner_id,n.version,n.record_id)=(s.instance_id,s.owner_id,s.version,m.record_id))`, u.instance, owner, version)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string]*f.RuleDeletion{}
-	for rows.Next() {
-		var v string
-		var r f.RuleDeletion
-		var at time.Time
-		if err = rows.Scan(&v, &r.PreviousVersion, &r.RecordID, &r.Revision, &r.From, &r.Operator, &at); err != nil {
-			return nil, err
-		}
-		r.RecordedAt = at.UTC().Format(time.RFC3339Nano)
-		out[v] = &r
-	}
-	return out, rows.Err()
-}
-func purposeDeletedReceipt(ctx context.Context, u *unit, enterprise, owner string, r *f.RuleReceipt) error {
-	if r.Outcome != "accepted" {
+func purposeDeletedReceipt(ctx context.Context, u *unit, enterprise, owner string, receipt *f.RuleReceipt) error {
+	if receipt.Outcome != "accepted" {
 		return nil
 	}
-	allowed, err := access.RuleAllowed(ctx, u.guard, enterprise, "legalpurpose.history.read")
-	if err != nil || !allowed {
+	history, err := access.RuleAllowed(ctx, u.guard, enterprise, "legalpurpose.history.read")
+	if err != nil {
 		return err
 	}
-	deletions, err := purposeDeletions(ctx, u, owner, r.Version)
-	if err == nil {
-		r.Deleted = deletions[r.Version]
-	}
-	return err
+	repo := rulesource.Store[org.LegalPurpose]{SQL: purposeSQL, Tx: u.tx, Instance: u.instance, Owner: owner}
+	return repo.ProjectDeletion(ctx, receipt, history)
 }
+
 func activeRecords[T any](records []dated.Record[T]) []app.ActiveRecord {
 	var out []app.ActiveRecord
 	for _, r := range records {
@@ -242,7 +212,7 @@ func (s *Store) DeclarePurpose(ctx context.Context, c f.Credentials, id, submiss
 	})
 }
 
-func (s *Store) DeletePurpose(ctx context.Context, c f.Credentials, id, submission string, in org.DeletePurposeInput) (f.RuleReceipt, error) {
+func (s *Store) DeletePurpose(ctx context.Context, c f.Credentials, id, submission string, in f.DeleteRuleInput) (f.RuleReceipt, error) {
 	return s.savePurpose(ctx, c, id, submission, in.Expected, in, func(u *purposeUnit, rows []org.LegalPurpose) ([]org.LegalPurpose, bool, error) {
 		if !f.ValidID(in.Expected) || !f.ValidID(in.RecordID) || !f.ValidID(in.Revision) {
 			return nil, false, f.Fail(400, "M02_INVALID_INPUT", "请选择来源、记录及修订")

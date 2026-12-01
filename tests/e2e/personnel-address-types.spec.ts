@@ -306,3 +306,48 @@ test('408 新增地址类型已提交，离开表单后按原提交查回', asyn
   expect(url.pathname).toBe(list + '/' + saved.id);
   expect(url.searchParams.get('revision')).toBe(saved.revision);
 });
+
+test('408 从本人资料移除同类型两份地址中的第一份', async ({ page }) => {
+  const { name, path } = await sample(page);
+  const catalog = '/api/v1/person-address-types';
+  const post = async (url: string, body: object) => {
+    const result = await request(page, 'POST', url, { ...body, submissionId: randomUUID() });
+    expect(result.status).toBe(200);
+    return result.body;
+  };
+  const read = async () => (await request(page, 'GET', path)).body;
+  const type = await post(catalog, { code: 'R408-' + randomUUID().slice(0, 8), firstDay: '1900-01-01', name: '东舍', sortOrder: 7 });
+  const add = async (revision: string, street: string) => post(path + '/corrections', {
+    expectedSourceVersion: (await read()).sourceVersion,
+    addresses: [{ addressTypeChoice: {id: type.id, revision}, fields: {addressCountry: '合成地区', street} }],
+  });
+  await add(type.revision, '甲七号');
+  const changed = await post(catalog, { id: type.id, expectedRevision: type.revision, name: '东舍新名', sortOrder: 7 });
+  await add(changed.revision, '乙八号');
+  const before = await read();
+  const rows = before.addresses;
+  type Address = { fields: {street: string}; addressTypeAdoption: { revision: string } };
+  expect(rows.find((r: Address) => r.fields.street === '甲七号').addressTypeAdoption.revision).toBe(type.revision);
+  expect(rows.find((r: Address) => r.fields.street === '乙八号').addressTypeAdoption.revision).toBe(changed.revision);
+  await menu(page);
+  await search(page, name);
+  await page.getByRole('link', { name, exact: true }).click();
+  const button = (label: string) => page.getByRole('button', {name:label, exact:true});
+  const addresses = page.locator('#profile-addresses');
+  for (const save of [false, true]) {
+    await button('更正资料').click();
+    await addresses.getByRole('row').filter({hasText:'甲七号'}).getByRole('button', {name:'移除'}).click();
+    await expect(addresses).not.toContainText('甲七号');
+    expect((await read()).sourceVersion).toBe(before.sourceVersion);
+    if (save) await button('保存').press('Enter');
+    else {
+      await button('取消').click();
+      await button('放弃修改').click();
+      expect((await read()).addresses).toEqual(rows);
+    }
+    await expect(button('更正资料')).toBeVisible();
+  }
+  expect((await read()).addresses).toEqual(rows.filter((r: Address) => r.fields.street !== '甲七号'));
+  await expect(addresses).toContainText('乙八号');
+  await expect(addresses).not.toContainText('甲七号');
+});

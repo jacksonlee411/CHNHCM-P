@@ -1790,11 +1790,6 @@ async function dutyJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>){
     await hire(id,store.id);
   }
   const dutyTerm = await hire(sample.id,home.id);
-  const number='门店已执行派令'+sample.name;
-  const dispatch = await send('appointment-decisions',{source:randomUUID(),number,roster:false,rows:[{person:sample.id,employer:{id:sample.employerId,name:sample.employer},position:{id:store.id,name:store.name},arrival:first}]});
-  const paper = await send('assignments/' + dutyTerm.assignment + '/duty-observations', {
-    dispatch, issuer:'门店考勤室', number:'出勤-' + sample.name, from:first, lastDay:last, observedThrough:after,
-  });
   await openEmployeeAssignment(page,sample,first,0);
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   const select=async(label:string,choice:string)=>{await page.getByRole('combobox',{name:new RegExp(label)}).click();await page.getByRole('option',{name:choice,exact:true}).click()};
@@ -1820,11 +1815,18 @@ async function dutyJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>){
   await enter();await button('取消').click();await page.getByRole('dialog').getByRole('button',{name:/放弃/}).click();
   const usage=async(day:string)=>(await request(page,'GET','/api/v1/positions/'+store.id+'/replenishment?businessAt='+day)).body;
   expect((await usage(first)).occupied).toBe(3);
+  const sources = await request(page, 'GET', '/api/v1/assignments/' + dutyTerm.assignment + '/duty-sources');
+  expect(sources.body.observations).toEqual([]);
   await enter();await button('保存').focus();await page.keyboard.press('Enter');
   await expect(page.getByText('核定 3 · 实占 4 · 超编 1',{exact:true})).toBeVisible();
   await button('调动 · '+first).click();
   await expect(page.getByText(first+' 至 '+last,{exact:true})).toBeVisible();
   for(const day of [first,'2026-04-06',last,after]){const v=await usage(day);expect([v.quota,v.occupied,v.excess]).toEqual(day===after?[3,3,0]:[3,4,1])}
+  const number='门店已执行派令'+sample.name;
+  const dispatch = await send('appointment-decisions',{source:randomUUID(),number,roster:false,rows:[{person:sample.id,employer:{id:sample.employerId,name:sample.employer},position:{id:store.id,name:store.name},arrival:first}]});
+  const paper = await send('assignments/' + dutyTerm.assignment + '/duty-observations', {
+    dispatch, issuer:'门店考勤室', number:'出勤-' + sample.name, from:first, lastDay:last, observedThrough:after,
+  });
   await chooseRecordAction(page,'更正记录');
   await expect(page.getByRole('combobox',{name:/实际履职岗位/})).toHaveValue(store.name);
   await date('实际履职开始日','2026-04-06');

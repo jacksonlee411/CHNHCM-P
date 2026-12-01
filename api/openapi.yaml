@@ -12203,7 +12203,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/DeleteLegalPurposeInput'
+              $ref: '#/components/schemas/DeleteRuleInput'
   /api/v1/legal-entities/purpose-submissions/{sub}/resolve:
     post:
       operationId: resolveLegalPurposeSubmission
@@ -12328,6 +12328,41 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AssignmentPolicyChange'
+  /api/v1/assignment-policies/delete:
+    post:
+      operationId: deleteAssignmentPolicy
+      security:
+      - session: []
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleSaved'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteRuleInput'
   /api/v1/assignment-policies/submissions/{sub}/resolve:
     post:
       operationId: resolveAssignmentPolicySubmission
@@ -17648,7 +17683,7 @@ components:
         from: {type: string, format: date}
         operator: {type: string}
         recordedAt: {type: string, format: date-time}
-    DeleteLegalPurposeInput:
+    DeleteRuleInput:
       type: object
       additionalProperties: false
       required: [expectedVersion,recordId,revision]
@@ -17661,6 +17696,7 @@ components:
       additionalProperties: false
       required: [submissionId, outcome, version]
       properties:
+        effectiveDate: {type: string, format: date}
         deleted:
           $ref: '#/components/schemas/RuleDeletion'
         submissionId:

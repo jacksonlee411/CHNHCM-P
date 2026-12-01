@@ -288,7 +288,7 @@ func (a *API) readinessRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+purposes, ruleBody(func(r *http.Request, in f.RuleChange[org.LegalPurpose]) (any, error) {
 		return a.Runtime.LegalPurposes.DeclarePurpose(r.Context(), credentials(r), r.PathValue("id"), r.Header.Get("Idempotency-Key"), in)
 	}))
-	mux.HandleFunc("POST "+purposes+"/delete", ruleBody(func(r *http.Request, in org.DeletePurposeInput) (any, error) {
+	mux.HandleFunc("POST "+purposes+"/delete", ruleBody(func(r *http.Request, in f.DeleteRuleInput) (any, error) {
 		return a.Runtime.LegalPurposes.DeletePurpose(r.Context(), credentials(r), r.PathValue("id"), r.Header.Get("Idempotency-Key"), in)
 	}))
 	mux.HandleFunc("POST "+purposes+"/check", ruleBody(func(r *http.Request, in org.PurposeCheck) (any, error) {
@@ -302,6 +302,9 @@ func (a *API) readinessRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST "+policies, ruleBody(func(r *http.Request, in f.RuleChange[staff.AssignmentPolicy]) (any, error) {
 		return a.Runtime.AssignmentPolicies.PublishPolicy(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
+	}))
+	mux.HandleFunc("POST "+policies+"/delete", ruleBody(func(r *http.Request, in f.DeleteRuleInput) (any, error) {
+		return a.Runtime.AssignmentPolicies.DeletePolicy(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
 	}))
 	mux.HandleFunc("POST "+policies+"/check", ruleBody(func(r *http.Request, in staff.AssignmentCheck) (any, error) {
 		return a.Runtime.AssignmentPolicies.CheckAssignment(r.Context(), credentials(r), in)
