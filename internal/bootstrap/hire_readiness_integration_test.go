@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3"
 	"io/fs"
 	"maps"
@@ -514,19 +515,27 @@ func TestPublic39UpgradeToBankHealth(t *testing.T) {
 	if !preserved {
 		t.Fatal("prior decision or outbox event changed")
 	}
-	files, err := fs.Glob(migrations.Files, "*.sql")
+	checkAppliedMigrations(t, pool, migrations.Files)
+	must(t, bootstrap.CheckCurrentStorage(ctx, pool))
+}
+
+func checkAppliedMigrations(t *testing.T, pool *pgxpool.Pool, release fs.FS) {
+	t.Helper()
+	files, err := fs.Glob(release, "*.sql")
 	must(t, err)
-	var shipped, applied []int64
+	shipped := []int64{0} // Goose initializes the ledger with version zero.
 	for _, name := range files {
 		version, err := goose.NumericComponent(name)
 		must(t, err)
 		shipped = append(shipped, version)
 	}
-	must(t, pool.QueryRow(ctx, `select array_agg(version_id order by version_id) from goose_db_version where is_applied and version_id>0`).Scan(&applied))
-	if !reflect.DeepEqual(shipped, applied) {
-		t.Fatalf("applied migrations %v, want each shipped migration once: %v", applied, shipped)
+	var recorded []int64
+	var allApplied bool
+	must(t, pool.QueryRow(t.Context(), `SELECT array_agg(version_id ORDER BY version_id), bool_and(is_applied)
+		FROM public.goose_db_version`).Scan(&recorded, &allApplied))
+	if !allApplied || !reflect.DeepEqual(recorded, shipped) {
+		t.Fatalf("ledger versions %v (all applied: %t), want each shipped version applied once: %v", recorded, allApplied, shipped)
 	}
-	must(t, bootstrap.CheckCurrentStorage(ctx, pool))
 }
 
 func TestPublic37UpgradeToEducationCredentials(t *testing.T) {
