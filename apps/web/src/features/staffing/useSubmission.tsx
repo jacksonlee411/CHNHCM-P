@@ -40,8 +40,15 @@ function RecoveryItem({ kind: k, session }: {
             return;
         }
         channel.forget(ref);
-        if (channel.publish(ref,r) && k==='positionhierarchy') {setMessage('');return}
+        if (channel.publish(ref,r) && k !== 'position') {setMessage('');return}
         setMessage(r.outcome === 'accepted' ? '原提交已保存。' : r.outcome === 'no_change' ? '原提交没有资料变化。' : r.outcome === 'not_applied' ? '原提交未生效，可核对输入后重新保存。' : k==='positionhierarchy' ? '原提交已拒绝。' : r.failure?.message ?? '原提交已拒绝。');
+        if (k !== 'positionhierarchy' && k !== 'position' && r.objectId && r.selectedRecordId && r.sourceVersion && window.location.href === from) {
+            const access = await staff.context(k).catch(() => undefined);
+            if (!same() || window.location.href !== from || !access?.capabilities.actions['history.read']) return;
+            const query = new URLSearchParams({sourceVersion: r.sourceVersion, selectedRecordId: r.selectedRecordId});
+            if (window.location.pathname === staff.paths[k]) query.set('back', window.location.pathname + window.location.search);
+            navigate(staff.paths[k] + '/' + r.objectId + '?' + query);
+        }
         if (k === 'positionhierarchy' && window.location.pathname !== structurePath) {
             // A recovered receipt carries no verified child or date.
             // Keep its confirmed outcome visible even if the structure cannot be read.

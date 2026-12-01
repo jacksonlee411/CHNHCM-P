@@ -174,9 +174,9 @@ func TestStaffing307DatedMaintenance(t *testing.T) {
 			v = s.detail(k, id, "")
 			s.add(k, v, "DEACTIVATE", "2015-01-01", nil, 200)
 			v = s.detail(k, id, "")
-			s.add(k, v, "REACTIVATE", "2018-01-01", map[string]any{"name": "恢复后独立资料"}, 200)
+			s.add(k, v, "REACTIVATE", "2018-01-01", map[string]any{"name": "恢复后独立资料"}, 400)
 			v = s.detail(k, id, "")
-			if len(v["timeline"].([]any)) != 4 || rec307(v)["name"] != "恢复后独立资料" {
+			if len(v["timeline"].([]any)) != 3 || rec307(v)["operationType"] != "DEACTIVATE" {
 				t.Fatal("lifecycle failed")
 			}
 			old := s.b.call("GET", base307(k)+"/"+id+"?sourceVersion="+oldsource, nil, "", 200)
@@ -215,24 +215,9 @@ func TestStaffing307PairAndExactAdoption(t *testing.T) {
 	}
 	v = s.refresh("job", v)
 	body := map[string]any{"expectedSourceVersion": v["headSourceVersion"], "anchorRecordId": first, "deactivationDate": "2005-01-01", "reactivationDate": "2007-01-01", "deactivationReason": "JOB_CLOSURE", "reactivationReason": "JOB_RESUMPTION"}
-	s.b.call("POST", "/api/v1/jobs/"+id+"/lifecycle-pairs/insert", body, foundation.NewID(), 200)
-	v = s.refresh("job", v)
-	p := v["pairContext"].(map[string]any)
-	stop, start := p["deactivation"].(map[string]any), p["reactivation"].(map[string]any)
-	raw := s.raw("job", id)
-	adopt := raw["records"].([]any)[2].(map[string]any)["adoption"]
-	body = map[string]any{"expectedSourceVersion": v["headSourceVersion"], "deactivationRecordId": stop["recordId"], "deactivationRevision": stop["revision"], "reactivationRecordId": start["recordId"], "reactivationRevision": start["revision"], "deactivationDate": "2006-01-01", "reactivationDate": "2007-01-01", "deactivationReason": "JOB_CLOSURE", "reactivationReason": "JOB_RESUMPTION"}
-	s.b.call("POST", "/api/v1/jobs/"+id+"/lifecycle-pairs/maintain", body, foundation.NewID(), 200)
-	if !reflect.DeepEqual(s.raw("job", id)["records"].([]any)[2].(map[string]any)["adoption"], adopt) {
-		t.Fatal("stop-only maintenance re-adopted")
-	}
-	v = s.refresh("job", v)
-	p = v["pairContext"].(map[string]any)
-	stop, start = p["deactivation"].(map[string]any), p["reactivation"].(map[string]any)
-	body = map[string]any{"expectedSourceVersion": v["headSourceVersion"], "deactivationRecordId": stop["recordId"], "deactivationRevision": stop["revision"], "reactivationRecordId": start["recordId"], "reactivationRevision": start["revision"]}
-	s.b.call("POST", "/api/v1/jobs/"+id+"/lifecycle-pairs/delete", body, foundation.NewID(), 200)
-	if len(s.refresh("job", v)["timeline"].([]any)) != 1 {
-		t.Fatal("pair delete failed")
+	s.b.call("POST", "/api/v1/jobs/"+id+"/lifecycle-pairs/insert", body, foundation.NewID(), 400)
+	if v["headSourceVersion"] != s.refresh("job", v)["headSourceVersion"] {
+		t.Fatal("rejected pair changed job source")
 	}
 }
 func TestStaffing307PermissionsAndIntervals(t *testing.T) {
@@ -296,22 +281,17 @@ func TestStaffing307InverseCoverageAndArchivedSources(t *testing.T) {
 	if rec307(old)["jobFamilyName"] != "资料 INVERSE-A" {
 		t.Fatal("archived adoption drifted")
 	}
-	// Mirror a gap in both objects. Removing the Job pair expands its active
-	// interval over A's gap and must fail atomically, even with hidden dependents.
+	// Removing the consumer stop would now extend its use beyond the source stop.
 	g := h.create("jobfamily", "GAP-F", "")
 	v := h.create("job", "GAP-J", g["id"].(string))
-	pair := func(k string, x map[string]any) {
-		h.b.call("POST", base307(k)+"/"+x["id"].(string)+"/lifecycle-pairs/insert", map[string]any{"expectedSourceVersion": x["headSourceVersion"], "anchorRecordId": rec307(x)["recordId"], "deactivationDate": "2010-01-01", "reactivationDate": "2020-01-01", "deactivationReason": map[string]string{"job": "JOB_CLOSURE", "jobfamily": "FAMILY_CLOSURE"}[k], "reactivationReason": map[string]string{"job": "JOB_RESUMPTION", "jobfamily": "FAMILY_RESUMPTION"}[k], "changes": map[string]any{}}, foundation.NewID(), 200)
-	}
-	pair("job", v)
-	pair("jobfamily", g)
+	h.add("job", v, "DEACTIVATE", "2010-01-01", nil, 200)
+	h.add("jobfamily", g, "DEACTIVATE", "2010-01-01", nil, 200)
 	v = h.refresh("job", v)
-	p := v["pairContext"].(map[string]any)
-	stop, start := p["deactivation"].(map[string]any), p["reactivation"].(map[string]any)
-	h.b.call("POST", "/api/v1/jobs/"+v["id"].(string)+"/lifecycle-pairs/delete", map[string]any{"expectedSourceVersion": v["headSourceVersion"], "deactivationRecordId": stop["recordId"], "deactivationRevision": stop["revision"], "reactivationRecordId": start["recordId"], "reactivationRevision": start["revision"]}, foundation.NewID(), 409)
+	stop := rec307(v)
+	h.b.call("POST", "/api/v1/jobs/"+v["id"].(string)+"/records/"+stop["recordId"].(string)+"/delete", map[string]any{"expectedSourceVersion": v["headSourceVersion"], "expectedRecordRevision": stop["revision"]}, foundation.NewID(), 409)
 	g = h.refresh("jobfamily", g)
 	h.f.exec(`DELETE FROM access.subject_grant WHERE instance_id=$1 AND principal_id=$2 AND action='job.read'`, h.f.instance, h.b.subject)
-	result := h.correct("jobfamily", g, nil, map[string]any{"newEffectiveDate": "2021-01-01"}, 409)
+	result := h.correct("jobfamily", g, nil, map[string]any{"newEffectiveDate": "2009-01-01"}, 409)
 	encoded, _ := json.Marshal(result)
 	if strings.Contains(string(encoded), v["id"].(string)) || strings.Contains(string(encoded), "GAP-J") {
 		t.Fatal("hidden dependent leaked")

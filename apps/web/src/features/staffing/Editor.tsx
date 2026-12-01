@@ -252,7 +252,7 @@ export function StaffingEditor({
       if (fields.includes(key)) (changes as Record<string, string | null>)[key] = values[key] === '' ? null : values[key];
     }
     if (action === 'CREATE') {
-      const v: staff.Input = { action, code, effectiveDate: date, operationType: 'CREATE', operationReason: reason };
+      const v: staff.Input = { action, code, effectiveDate: date, operationType: 'CREATE', ...(k === 'position' && {operationReason: reason}) };
       for (const f of staff.dataFields(k)) if (fields.includes(f) && (f !== 'gradeId' || values[f])) (v as Record<string, unknown>)[f] = values[f];
       if ((k === 'job' || k === 'gradeladder') && fields.includes('gradeIds') && !gradesRestricted) v.gradeIds = gradeIds;
       return v;
@@ -261,10 +261,10 @@ export function StaffingEditor({
     if (['CORRECT', 'REDATE', 'DELETE'].includes(action)) {
       v.recordId = baseline?.recordId;
       v.expectedRecordRevision = baseline?.revision;
-      if (action === 'REDATE' || date !== baseline?.effectiveDate) v.newEffectiveDate = date;
+      if (action === 'REDATE' || (action === 'CORRECT' && fields.includes('effectiveDate') && date !== baseline?.effectiveDate)) v.newEffectiveDate = date;
       if (action === 'CORRECT') {
         v.changes = changes;
-        if (type !== baseline?.operationType || reason !== baseline?.operationReason)
+        if (k === 'position' && (type !== baseline?.operationType || reason !== baseline?.operationReason))
           v.classification = { operationType: type, operationReason: reason };
       }
     } else if (pair) {
@@ -286,18 +286,18 @@ export function StaffingEditor({
       v.anchorRecordId = detail?.selectedRecord.recordId;
       v.effectiveDate = date;
       v.operationType = action === 'ADD' ? 'CHANGE' : action;
-      v.operationReason = reason;
+      if (k === 'position') v.operationReason = reason;
       if (action !== 'DEACTIVATE') v.changes = changes;
     }
     return v;
   }, [k, action, detail, code, date, type, reason, values, touched, stop, start, stopReason, startReason, gradeIds, gradesDirty, gradesRestricted, fields]);
   const signature = JSON.stringify(body);
   useEffect(() => setPreview(undefined), [signature]);
-  const needsReasons = !deleting && action !== 'REDATE' && (pair || fields.includes('operationReason'));
+  const needsReasons = k === 'position' && !deleting && action !== 'REDATE' && (pair || fields.includes('operationReason'));
   const reasonKey = JSON.stringify([k, action, type, retry]);
   const reasonsPending = needsReasons && loadedReasonKey !== reasonKey;
   useEffect(() => {
-    if (deleting || action === 'REDATE') return;
+    if (!needsReasons) return;
     const a = new AbortController(),
       own = ++reasonGeneration.current;
     setReasonError('');
@@ -329,7 +329,7 @@ export function StaffingEditor({
         });
     }
     return () => a.abort();
-  }, [k, type, pair, deleting, action, reasonKey]);
+  }, [k, type, pair, needsReasons, reasonKey]);
   const requestPreview = async () => {
     if (!detail) return;
     const same = sessionGuard();
@@ -528,7 +528,7 @@ export function StaffingEditor({
             {!deleting &&
               !pair &&
               action !== 'REDATE' &&
-              (action === 'CORRECT' && fields.includes('operationType') ? (
+              (k === 'position' && action === 'CORRECT' && fields.includes('operationType') ? (
                 <ObjectTextField
                   select
                   label="操作类型"
@@ -550,7 +550,7 @@ export function StaffingEditor({
               ) : (
                 <ObjectDetailField label="操作类型">{staff.operationLabel[initialType]}</ObjectDetailField>
               ))}
-            {!deleting && !pair && action !== 'REDATE' && fields.includes('operationReason') && (
+            {needsReasons && !pair && (
               <ObjectTextField
                 id="staffing-operationReason"
                 select

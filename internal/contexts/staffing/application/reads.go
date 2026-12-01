@@ -50,6 +50,9 @@ func capabilities(ctx context.Context, u Unit, k d.Kind, ent string, read access
 	actions := v["actions"].(map[string]bool)
 	fields := v["actionFields"].(map[string][]string)
 	for _, op := range []string{"CREATE", "ADD", "CORRECT", "REDATE", "DELETE", "DEACTIVATE", "REACTIVATE", "INSERT_LIFECYCLE_PAIR", "MAINTAIN_LIFECYCLE_PAIR", "DELETE_LIFECYCLE_PAIR"} {
+		if !k.AllowsAction(op) {
+			continue
+		}
 		dec, e := allowed(ctx, u, k, ent, action(op))
 		if e != nil {
 			return nil, e
@@ -64,7 +67,10 @@ func capabilities(ctx context.Context, u Unit, k d.Kind, ent string, read access
 			}
 		}
 		if op == "CREATE" {
-			required := []string{"code", "name", "effectiveDate", "operationType", "operationReason"}
+			required := []string{"code", "name", "effectiveDate", "operationType"}
+			if !k.Catalog() {
+				required = append(required, "operationReason")
+			}
 			if k == d.Job {
 				required = append(required, "jobFamilyId", "jobFunctionId")
 			}
@@ -81,10 +87,16 @@ func capabilities(ctx context.Context, u Unit, k d.Kind, ent string, read access
 			actions[op] = actions[op] && has(fields[op], "effectiveDate")
 		}
 		if op == "ADD" || op == "DEACTIVATE" || op == "REACTIVATE" || strings.Contains(op, "LIFECYCLE_PAIR") && op != "DELETE_LIFECYCLE_PAIR" {
-			actions[op] = actions[op] && has(fields[op], "effectiveDate", "operationType", "operationReason")
+			actions[op] = actions[op] && has(fields[op], "effectiveDate", "operationType") && (k.Catalog() || has(fields[op], "operationReason"))
 		}
 		if op == "CORRECT" {
-			actions[op] = actions[op] && len(fields[op]) > 0
+			if k.Catalog() {
+				actions[op] = actions[op] && slices.ContainsFunc(fields[op], func(field string) bool {
+					return field != "code" && field != "status" && field != "operationType" && field != "operationReason"
+				})
+			} else {
+				actions[op] = actions[op] && len(fields[op]) > 0
+			}
 		}
 	}
 	for _, purpose := range []string{"history.read", "export"} {
@@ -350,9 +362,12 @@ func detailView(ctx context.Context, u Unit, t d.Timeline, read access.Decision,
 		actions := caps["actions"].(map[string]bool)
 		actions["DELETE"] = actions["DELETE"] && index > 0
 		r := t.Records[index]
-		if r.Active() {
+		if t.Kind.Catalog() && !r.Active() {
+			actions["CORRECT"] = actions["CORRECT"] && has(caps["actionFields"].(map[string][]string)["CORRECT"], "effectiveDate")
+		}
+		if r.Active() && actions["ADD"] {
 			v["additionContext"] = s.View{"anchorRecordId": r.ID, "available": r.End == "" || dayAfter(r.Date) < r.End, "defaultEffectiveDate": dayAfter(r.Date), "minEffectiveDate": dayAfter(r.Date), "maxEffectiveDate": dayBefore(r.End), "mode": map[bool]string{true: "APPEND", false: "INSERT"}[index == len(t.Records)-1]}
-			if r.End == "" || dayAfter(dayAfter(r.Date)) < r.End {
+			if actions["INSERT_LIFECYCLE_PAIR"] && (r.End == "" || dayAfter(dayAfter(r.Date)) < r.End) {
 				v["pairInsertion"] = s.View{"anchorRecordId": r.ID, "defaultStopDate": dayAfter(r.Date), "defaultResumeDate": dayAfter(dayAfter(r.Date))}
 			}
 		}
@@ -361,13 +376,15 @@ func detailView(ctx context.Context, u Unit, t d.Timeline, read access.Decision,
 			if !r.Active() {
 				op = "REACTIVATE"
 			}
-			v["lifecycleContext"] = s.View{"anchorRecordId": r.ID, "operationType": op, "defaultEffectiveDate": dayAfter(r.Date)}
+			if actions[op] {
+				v["lifecycleContext"] = s.View{"anchorRecordId": r.ID, "operationType": op, "defaultEffectiveDate": dayAfter(r.Date)}
+			}
 		}
 		pair := index
 		if r.Type == "REACTIVATE" {
 			pair--
 		}
-		if pair > 0 && pair+1 < len(t.Records) && t.Records[pair].Type == "DEACTIVATE" && t.Records[pair+1].Type == "REACTIVATE" {
+		if !t.Kind.Catalog() && pair > 0 && pair+1 < len(t.Records) && t.Records[pair].Type == "DEACTIVATE" && t.Records[pair+1].Type == "REACTIVATE" {
 			v["pairContext"] = s.View{"deactivation": timeline[pair], "reactivation": timeline[pair+1]}
 		}
 	}

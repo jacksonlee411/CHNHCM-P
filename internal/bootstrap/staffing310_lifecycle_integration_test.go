@@ -25,50 +25,21 @@ func TestStaffing310LifecycleCoverageAndAdoption(t *testing.T) {
 				return rec307(out)["gradeMembers"].([]any)
 			}
 			original := exact(v)
-			stopReason, startReason := "JOB_CLOSURE", "JOB_RESUMPTION"
-			if k == "gradeladder" {
-				stopReason, startReason = "GRADE_LADDER_CLOSURE", "GRADE_LADDER_RESUMPTION"
-			}
-			h.correct("grade", a, map[string]any{"name": "恢复时新采用"}, nil, 200)
-			a = h.refresh("grade", a)
-			body := map[string]any{"expectedSourceVersion": v["headSourceVersion"], "anchorRecordId": first, "deactivationDate": "2005-01-01", "reactivationDate": "2010-01-01", "deactivationReason": stopReason, "reactivationReason": startReason, "changes": map[string]any{"gradeIds": []string{aid}}}
-			h.b.call("POST", base+"/lifecycle-pairs/insert", body, foundation.NewID(), 200)
-			v = h.refresh(k, v)
-			restored := exact(v)
-			if len(restored) != 1 || restored[0].(map[string]any)["name"] != "恢复时新采用" || restored[0].(map[string]any)["adopted"].(map[string]any)["businessAt"] != "2010-01-01" {
-				t.Fatal("restore did not adopt complete final membership")
-			}
+			added := h.add(k, v, "ADD", "2005-01-01", map[string]any{"gradeIds": []string{aid}}, 200)
+			v = h.detail(k, id, added["selectedRecordId"].(string))
 			h.add("grade", b, "DEACTIVATE", "2005-01-01", nil, 200)
 			b = h.refresh("grade", b)
-			pairBody := func(v map[string]any) map[string]any {
-				pair := v["pairContext"].(map[string]any)
-				stop, start := pair["deactivation"].(map[string]any), pair["reactivation"].(map[string]any)
-				return map[string]any{"expectedSourceVersion": v["headSourceVersion"], "deactivationRecordId": stop["recordId"], "deactivationRevision": stop["revision"], "reactivationRecordId": start["recordId"], "reactivationRevision": start["revision"]}
+			deleteChange := func(status int) {
+				r := rec307(v)
+				h.b.call("POST", base+"/records/"+r["recordId"].(string)+"/delete", map[string]any{"expectedSourceVersion": v["headSourceVersion"], "expectedRecordRevision": r["revision"]}, foundation.NewID(), status)
 			}
-			body = pairBody(v)
-			body["deactivationDate"] = "2006-01-01"
-			body["reactivationDate"] = "2010-01-01"
-			body["deactivationReason"] = stopReason
-			body["reactivationReason"] = startReason
-			h.b.call("POST", base+"/lifecycle-pairs/maintain", body, foundation.NewID(), 409)
-			if h.refresh(k, v)["headSourceVersion"] != v["headSourceVersion"] {
-				t.Fatal("rejected extension wrote source")
-			}
-			body["deactivationDate"] = "2004-01-01"
-			h.b.call("POST", base+"/lifecycle-pairs/maintain", body, foundation.NewID(), 200)
-			v = h.refresh(k, v)
-			if !reflect.DeepEqual(restored, exact(v)) {
-				t.Fatal("stop-only change rewrote restored adoption")
-			}
-			h.b.call("POST", base+"/lifecycle-pairs/delete", pairBody(v), foundation.NewID(), 409)
-			// Missing collection authority rejects the implicit membership restored by deletion.
-			h.f.exec("UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'gradeIds') WHERE principal_id=$1 AND action=$2", h.b.subject, k+".lifecycle.pair")
-			h.b.call("POST", base+"/lifecycle-pairs/delete", pairBody(v), foundation.NewID(), 403)
-			h.f.exec("UPDATE access.subject_grant SET write_fields=array_append(write_fields,'gradeIds') WHERE principal_id=$1 AND action=$2", h.b.subject, k+".lifecycle.pair")
-			// Reopening the source is safe; deleting the consumer pair now inherits old evidence.
+			deleteChange(409)
+			h.f.exec("UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'gradeIds') WHERE principal_id=$1 AND action=$2", h.b.subject, k+".record.delete")
+			deleteChange(403)
+			h.f.exec("UPDATE access.subject_grant SET write_fields=array_append(write_fields,'gradeIds') WHERE principal_id=$1 AND action=$2", h.b.subject, k+".record.delete")
 			h.b.call("POST", base307("grade")+"/"+bid+"/records/"+rec307(b)["recordId"].(string)+"/delete", map[string]any{"expectedSourceVersion": b["headSourceVersion"], "expectedRecordRevision": rec307(b)["revision"]}, foundation.NewID(), 200)
-			h.b.call("POST", base+"/lifecycle-pairs/delete", pairBody(v), foundation.NewID(), 200)
-			v = h.refresh(k, v)
+			deleteChange(200)
+			v = h.detail(k, id, first)
 			if !reflect.DeepEqual(original, exact(v)) {
 				t.Fatal("delete fallback rewrote adoption")
 			}
@@ -90,11 +61,9 @@ func TestStaffing310LifecycleCoverageAndAdoption(t *testing.T) {
 			v = h.refresh(k, v)
 			b = h.refresh("grade", b)
 			h.add("grade", b, "DEACTIVATE", "2015-01-01", nil, 200)
-			h.add(k, v, "REACTIVATE", "2020-01-01", nil, 409)
-			h.add(k, v, "REACTIVATE", "2020-01-01", map[string]any{"gradeIds": []string{aid}}, 200)
-			v = h.refresh(k, v)
-			if len(rec307(v)["gradeIds"].([]any)) != 1 {
-				t.Fatal("restore failed explicit replacement")
+			h.add(k, v, "REACTIVATE", "2020-01-01", map[string]any{"gradeIds": []string{aid}}, 400)
+			if !reflect.DeepEqual(rec307(v)["gradeIds"], rec307(h.refresh(k, v))["gradeIds"]) {
+				t.Fatal("rejected reopening changed members")
 			}
 		})
 	}

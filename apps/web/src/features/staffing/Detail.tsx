@@ -196,7 +196,14 @@ export function StaffingDetail({
     setDraft(undefined);
     setNotice(r.outcome === 'no_change' ? '输入没有资料变化。' : '已保存。');
     setEditing(undefined);
-    if (creating) {
+    if (k !== 'position' && !r.objectId) {
+      setRetry((n) => n + 1);
+      return;
+    }
+    if (r.replayed && k !== 'position' && context?.capabilities.actions['history.read'] && r.objectId && r.sourceVersion && r.selectedRecordId) {
+      const q = new URLSearchParams({back, sourceVersion: r.sourceVersion, selectedRecordId: r.selectedRecordId});
+      navigate(staff.paths[k] + '/' + r.objectId + '?' + q, {replace: true});
+    } else if (creating) {
       navigate(
         `${staff.paths[k]}/${r.objectId}?back=${encodeURIComponent(back)}&selectedRecordId=${r.selectedRecordId ?? ''}`,
         { replace: true },

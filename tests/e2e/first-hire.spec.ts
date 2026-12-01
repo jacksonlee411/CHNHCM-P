@@ -8,7 +8,7 @@ import { localConnection } from '../../scripts/local-runtime.mjs';
 import { test, expect, type Page } from './fixtures';
 import { request, apiBU, apiDepartment } from './dated-object-support';
 import { database } from './community-list-support.mjs';
-import { namedMenu308, seed308 } from './staffing308-support';
+import { action308, namedMenu308, seed308 } from './staffing308-support';
 import { seedPosition } from './staffing312-support';
 
 import { signIn, seed } from './hire-fixture';
@@ -400,6 +400,52 @@ async function openEmployeeAssignment(page: Page,sample:Awaited<ReturnType<typeo
   }
   return { row, search };
 }
+test('408 岗位和未来按职务任职分别保护其职务的全期间', async ({ page }) => {
+  await signIn(page);
+  const family = await seed308(page, 'jobfamily');
+  const position = await seedPosition(page, 'position', family.id);
+  const sample = await seed(page, true, '2027-04-01', { familyId: family.id });
+  const { hire } = await hireAtLocation(page, sample);
+  const assignmentPath = '/api/v1/assignments/' + hire.assignment + '?businessAt=2027-04-01';
+  const positionPath = '/api/v1/positions/' + position.id;
+  const originalAssignment = (await request(page, 'GET', assignmentPath)).body;
+  const originalPosition = (await request(page, 'GET', positionPath)).body;
+
+  for (const job of [position.job, { id: sample.jobId, name: sample.job }]) {
+    await namedMenu308(page, '职务', '职务配置', '/settings/staffing/jobs');
+    const search = page.getByRole('textbox', { name: '搜索编码或名称', exact: true });
+    await search.fill(job.name);
+    await page.getByRole('button', { name: '查询', exact: true }).click();
+    await page.getByRole('link', { name: job.name, exact: true }).click();
+    await action308(page, '更正记录');
+    await page.getByRole('textbox', { name: '主要职责', exact: true }).fill('408 合成职责更正');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(page.locator('.object-form')).toHaveCount(0);
+    const path = '/api/v1/jobs/' + job.id;
+    const baseline = (await request(page, 'GET', path)).body;
+    await action308(page, '停用');
+    await page.getByLabel('生效日期').and(page.locator('input')).fill('2027-06-01');
+    const answer = page.waitForResponse(r => new URL(r.url()).pathname === path + '/deactivate');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    expect((await answer).status()).toBe(409);
+    await expect(page.locator('#staffing-error')).toContainText('2027-06-01');
+    expect((await request(page, 'GET', path)).body.headSourceVersion).toBe(baseline.headSourceVersion);
+    await page.getByRole('button', { name: '取消编辑', exact: true }).click();
+    await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  }
+  await namedMenu308(page, '岗位', '职务配置', '/settings/staffing/positions');
+  await page.getByRole('textbox', { name: '搜索编码或名称', exact: true }).fill(position.code);
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await page.getByRole('link', { name: position.name, exact: true }).click();
+  await expect(page.getByRole('heading', { name: position.name, level: 1 })).toBeVisible();
+  expect((await request(page, 'GET', positionPath)).body.headSourceVersion).toBe(originalPosition.headSourceVersion);
+  await openEmployeeAssignment(page, sample);
+  await expect(page).toHaveURL(url => url.pathname.endsWith('/assignments/' + hire.assignment));
+  const after = (await request(page, 'GET', assignmentPath)).body;
+  expect(after.state).toEqual(originalAssignment.state);
+  expect(after.sourceVersion).toBe(originalAssignment.sourceVersion);
+});
+
 async function chooseEffectiveDate(page: Page, day: string) {
   const axis=page.getByRole('navigation',{name:'生效日期'});
   await expect(axis.locator('button[aria-current="date"]')).toBeVisible();

@@ -331,7 +331,7 @@ for (const kind of kinds) {
     await action308(page, '新增记录');
     await page.getByLabel('生效日期').and(page.locator('input')).fill('9998-03-01');
     await page.getByRole('textbox', { name: '名称', exact: true }).fill('独立后继 ' + o.code);
-    await choose(page, '操作原因', '名称调整');
+    await expect(page.getByRole('combobox', {name:'操作原因'})).toHaveCount(0);
     await click308(page, page.getByRole('button', { name: '保存', exact: true }));
     await expect(page.locator('.object-form')).toHaveCount(0);
     await date308(page, '2026-01-01');
@@ -385,24 +385,15 @@ for (const kind of kinds) {
     await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
     await click308(page, page.getByRole('button', { name: '放弃修改', exact: true }));
     expect((await request(page, 'GET', path)).body.headSourceVersion).toBe(unchanged);
-    await action308(page, '插入停用与重新启用');
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('heading', { name: '重新启用资料', exact: true })).toBeVisible();
-    await page.getByLabel('停用日期').and(page.locator('input')).fill('2026-02-15');
-    await page.getByLabel('重新启用日期').and(page.locator('input')).fill('2026-04-01');
+    await action308(page, '新增记录');
+    await page.getByLabel('生效日期').and(page.locator('input')).fill('2026-04-01');
     if (kind === 'job') await family308(page, b.name);
-    else await page.getByRole('textbox', { name: '说明', exact: true }).fill('恢复后说明');
+    else await page.getByRole('textbox', { name: '说明', exact: true }).fill('独立说明');
     await click308(page, page.getByRole('button', { name: '保存', exact: true }));
     await expect(page.locator('.object-form')).toHaveCount(0);
-    const pair = (await request(page, 'GET', path)).body;
-    expect(new URL(page.url()).searchParams.get('selectedRecordId')).toBe(pair.timeline[2].recordId);
-    expect(pair.timeline[1][kind === 'job' ? 'jobFamilyId' : 'description']).toBe(
-      kind === 'job' ? a.id : '说明第一行\n说明第二行',
-    );
-    expect(pair.timeline[2][kind === 'job' ? 'jobFamilyId' : 'description']).toBe(
-      kind === 'job' ? b.id : '恢复后说明',
-    );
-    // 25 operations including CREATE, one pair and 23 independent corrections.
+    const updated = (await request(page, 'GET', path)).body;
+    expect(new URL(page.url()).searchParams.get('selectedRecordId')).toBe(updated.timeline[1].recordId);
+    expect(updated.timeline[1][kind === 'job' ? 'jobFamilyId' : 'description']).toBe(kind === 'job' ? b.id : '独立说明');
     for (let i = 1; i <= 23; i++) {
       const d = (await request(page, 'GET', path)).body;
       const r = await request(

@@ -2349,6 +2349,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["reactivateJobFamily"];
         delete?: never;
         options?: never;
@@ -2365,6 +2369,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["insertPairJobFamily"];
         delete?: never;
         options?: never;
@@ -2381,6 +2389,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["maintainPairJobFamily"];
         delete?: never;
         options?: never;
@@ -2397,6 +2409,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["deletePairJobFamily"];
         delete?: never;
         options?: never;
@@ -2685,6 +2701,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["reactivateJob"];
         delete?: never;
         options?: never;
@@ -2701,6 +2721,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["insertPairJob"];
         delete?: never;
         options?: never;
@@ -2717,6 +2741,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["maintainPairJob"];
         delete?: never;
         options?: never;
@@ -2733,6 +2761,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["deletePairJob"];
         delete?: never;
         options?: never;
@@ -3053,6 +3085,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["reactivateGrade"];
         delete?: never;
         options?: never;
@@ -3069,6 +3105,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["insertPairGrade"];
         delete?: never;
         options?: never;
@@ -3085,6 +3125,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["maintainPairGrade"];
         delete?: never;
         options?: never;
@@ -3101,6 +3145,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["deletePairGrade"];
         delete?: never;
         options?: never;
@@ -3389,6 +3437,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["reactivateGradeLadder"];
         delete?: never;
         options?: never;
@@ -3405,6 +3457,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["insertPairGradeLadder"];
         delete?: never;
         options?: never;
@@ -3421,6 +3477,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["maintainPairGradeLadder"];
         delete?: never;
         options?: never;
@@ -3437,6 +3497,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["deletePairGradeLadder"];
         delete?: never;
         options?: never;
@@ -4493,6 +4557,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["reactivateJobFunction"];
         delete?: never;
         options?: never;
@@ -4509,6 +4577,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["insertPairJobFunction"];
         delete?: never;
         options?: never;
@@ -4525,6 +4597,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["maintainPairJobFunction"];
         delete?: never;
         options?: never;
@@ -4541,6 +4617,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["deletePairJobFunction"];
         delete?: never;
         options?: never;
@@ -11582,6 +11662,10 @@ export interface components {
         StaffingResult: {
             positionId?: string;
             originalSourceVersion?: string;
+            /** Format: uuid */
+            deletedRecordId?: string;
+            /** Format: uuid */
+            deletedRecordRevision?: string;
             departmentId?: string;
             quotaChanges?: {
                 targetKind: string;
@@ -11960,6 +12044,12 @@ export interface components {
             capabilities: components["schemas"]["StaffingCapabilities"];
         };
         JobFamilyResult: {
+            /** Format: uuid */
+            originalSourceVersion?: string;
+            /** Format: uuid */
+            deletedRecordId?: string;
+            /** Format: uuid */
+            deletedRecordRevision?: string;
             /** @enum {string} */
             kind: "jobfamily" | "job";
             submissionId: string;
@@ -12006,14 +12096,14 @@ export interface components {
             /** @enum {string} */
             operationType: "CREATE";
             /** @enum {string} */
-            operationReason: "NEW_JOB_FUNCTION";
+            operationReason?: "NEW_JOB_FUNCTION";
         };
         JobFamilyCreateInput: {
             code: string;
             name: string;
             effectiveDate?: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             description?: string;
         };
         JobContext: {
@@ -12127,6 +12217,12 @@ export interface components {
             capabilities: components["schemas"]["StaffingCapabilities"];
         };
         JobResult: {
+            /** Format: uuid */
+            originalSourceVersion?: string;
+            /** Format: uuid */
+            deletedRecordId?: string;
+            /** Format: uuid */
+            deletedRecordRevision?: string;
             /** @enum {string} */
             kind: "jobfamily" | "job";
             submissionId: string;
@@ -12164,7 +12260,7 @@ export interface components {
             name: string;
             effectiveDate?: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             /** Format: uuid */
             jobFunctionId: string;
             jobFamilyId: string;
@@ -12176,14 +12272,13 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             changes?: components["schemas"]["JobFamilyChangesInput"];
         };
         JobFamilyCorrectInput: {
             expectedSourceVersion: string;
             expectedRecordRevision: string;
             changes?: components["schemas"]["JobFamilyChangesInput"];
-            classification?: components["schemas"]["StaffingClassification"];
             newEffectiveDate?: string;
         };
         JobFamilyRedateInput: {
@@ -12200,7 +12295,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
         };
         JobFamilyReactivateInput: {
             expectedSourceVersion: string;
@@ -12243,14 +12338,13 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             changes?: components["schemas"]["StaffingChangesInput"];
         };
         JobCorrectInput: {
             expectedSourceVersion: string;
             expectedRecordRevision: string;
             changes?: components["schemas"]["StaffingChangesInput"];
-            classification?: components["schemas"]["StaffingClassification"];
             newEffectiveDate?: string;
         };
         JobRedateInput: {
@@ -12267,7 +12361,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
         };
         JobReactivateInput: {
             expectedSourceVersion: string;
@@ -12409,6 +12503,12 @@ export interface components {
             capabilities: components["schemas"]["StaffingCapabilities"];
         };
         GradeResult: {
+            /** Format: uuid */
+            originalSourceVersion?: string;
+            /** Format: uuid */
+            deletedRecordId?: string;
+            /** Format: uuid */
+            deletedRecordRevision?: string;
             /** @enum {string} */
             kind: "grade";
             submissionId: string;
@@ -12446,7 +12546,7 @@ export interface components {
             name: string;
             effectiveDate?: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             description?: string;
         };
         GradeAddInput: {
@@ -12454,14 +12554,13 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             changes?: components["schemas"]["GradeChangesInput"];
         };
         GradeCorrectInput: {
             expectedSourceVersion: string;
             expectedRecordRevision: string;
             changes?: components["schemas"]["GradeChangesInput"];
-            classification?: components["schemas"]["StaffingClassification"];
             newEffectiveDate?: string;
         };
         GradeRedateInput: {
@@ -12478,7 +12577,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
         };
         GradeReactivateInput: {
             expectedSourceVersion: string;
@@ -12642,6 +12741,12 @@ export interface components {
             capabilities: components["schemas"]["StaffingCapabilities"];
         };
         GradeLadderResult: {
+            /** Format: uuid */
+            originalSourceVersion?: string;
+            /** Format: uuid */
+            deletedRecordId?: string;
+            /** Format: uuid */
+            deletedRecordRevision?: string;
             /** @enum {string} */
             kind: "gradeladder";
             submissionId: string;
@@ -12680,7 +12785,7 @@ export interface components {
             name: string;
             effectiveDate?: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             description?: string;
         };
         GradeLadderAddInput: {
@@ -12688,14 +12793,13 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             changes?: components["schemas"]["GradeLadderChangesInput"];
         };
         GradeLadderCorrectInput: {
             expectedSourceVersion: string;
             expectedRecordRevision: string;
             changes?: components["schemas"]["GradeLadderChangesInput"];
-            classification?: components["schemas"]["StaffingClassification"];
             newEffectiveDate?: string;
         };
         GradeLadderRedateInput: {
@@ -12712,7 +12816,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
         };
         GradeLadderReactivateInput: {
             expectedSourceVersion: string;

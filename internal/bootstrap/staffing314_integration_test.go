@@ -137,23 +137,8 @@ func TestStaffing314FixedPeriod(t *testing.T) {
 	id := v["id"].(string)
 	path := base307(kind) + "/" + id
 	insert := map[string]any{"expectedSourceVersion": v["headSourceVersion"], "anchorRecordId": rec307(v)["recordId"], "deactivationDate": "2010-01-01", "reactivationDate": "2011-01-01", "deactivationReason": "FUNCTION_CLOSURE", "reactivationReason": "FUNCTION_RESUMPTION", "changes": map[string]any{"description": "恢复时的说明"}}
-	saved := h.b.call("POST", path+"/lifecycle-pairs/insert", insert, foundation.NewID(), 200)
-	targets := func() map[string]any {
-		d := h.detail(kind, id, saved["selectedRecordId"].(string))
-		pair := d["pairContext"].(map[string]any)
-		stop, start := pair["deactivation"].(map[string]any), pair["reactivation"].(map[string]any)
-		return map[string]any{"expectedSourceVersion": d["headSourceVersion"], "deactivationRecordId": stop["recordId"], "deactivationRevision": stop["revision"], "reactivationRecordId": start["recordId"], "reactivationRevision": start["revision"]}
-	}
-	change := targets()
-	change["deactivationDate"], change["reactivationDate"] = "2010-02-01", "2011-01-01"
-	change["deactivationReason"], change["reactivationReason"] = "FUNCTION_CLOSURE", "FUNCTION_RESUMPTION"
-	h.b.call("POST", path+"/lifecycle-pairs/maintain", change, foundation.NewID(), 200)
-	h.b.call("POST", path+"/lifecycle-pairs/delete", targets(), foundation.NewID(), 200)
-	if len(h.detail(kind, id, "")["timeline"].([]any)) != 1 {
-		t.Fatal("pair delete left active boundaries")
-	}
-	original := h.b.call("GET", path+"?sourceVersion="+saved["sourceVersion"].(string)+"&selectedRecordId="+saved["selectedRecordId"].(string), nil, "", 200)
-	if rec307(original)["description"] != "恢复时的说明" || rec307(original)["revision"] != saved["selectedRecordRevision"] {
-		t.Fatal("pair deletion changed archived recovery")
+	h.b.call("POST", path+"/lifecycle-pairs/insert", insert, foundation.NewID(), 400)
+	if h.detail(kind, id, "")["headSourceVersion"] != v["headSourceVersion"] {
+		t.Fatal("rejected pair changed job function")
 	}
 }

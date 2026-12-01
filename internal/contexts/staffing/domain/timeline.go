@@ -26,6 +26,15 @@ const (
 func (k Kind) Valid() bool {
 	return k == JobFunction || k == Family || k == Job || k == Grade || k == Ladder || k == Position
 }
+
+// Catalogs offer one selection interval for new maintenance. Positions retain
+// their operational lifecycle, including reopening and paired periods.
+func (k Kind) Catalog() bool { return k.Valid() && k != Position }
+
+func (k Kind) AllowsAction(action string) bool {
+	return !k.Catalog() || !(action == "REACTIVATE" || strings.Contains(action, "LIFECYCLE_PAIR"))
+}
+
 func Fields(k Kind) []string {
 	v := []string{"code", "name", "status", "effectiveDate", "operationType", "operationReason"}
 	if k == Position {
@@ -315,7 +324,17 @@ func pair(t Timeline, stop, start string) (int, error) {
 	return i, nil
 }
 func newRecord(k Kind, date, typ, reason string, data map[string]string) (Record, error) {
-	label := Reasons(k, typ)[reason]
+	reasons := Reasons(k, typ)
+	if k.Catalog() && reason == "" {
+		if typ == "CHANGE" {
+			reason = "OTHER_DATA_ADJUSTMENT"
+		} else if len(reasons) == 1 {
+			for code := range reasons {
+				reason = code
+			}
+		}
+	}
+	label := reasons[reason]
 	if label == "" {
 		return Record{}, fieldInvalid("operationReason", "请选择与操作类型对应的业务原因")
 	}
@@ -365,6 +384,9 @@ func build(k Kind, enterprise string, before Timeline, c Command, referenceOnly 
 	t := &p.After
 	if !k.Valid() {
 		return p, invalid("对象类型无效")
+	}
+	if !k.AllowsAction(c.Action) || k.Catalog() && c.Classification != nil {
+		return p, invalid("目录按所选记录维护，误增停用请删除该条记录")
 	}
 	if c.Action == "CREATE" {
 		if before.ID != "" {
@@ -456,6 +478,13 @@ func build(k Kind, enterprise string, before Timeline, c Command, referenceOnly 
 			if c.Action == "DELETE" {
 				if index == 0 {
 					return p, invalid("首条记录不能删除")
+				}
+				if k.Catalog() && old.Type == "DEACTIVATE" && index+1 < len(t.Records) && t.Records[index+1].Type == "REACTIVATE" {
+					// The resume had its own snapshot and adoptions. Only its
+					// selection boundary disappears with the deleted stop.
+					next := &t.Records[index+1]
+					next.Type, next.Reason = "CHANGE", "OTHER_DATA_ADJUSTMENT"
+					next.ReasonLabel = Reasons(k, next.Type)[next.Reason]
 				}
 				t.Records = slices.Delete(t.Records, index, index+1)
 				p.Selected = t.Records[index-1].ID
@@ -573,7 +602,7 @@ func build(k Kind, enterprise string, before Timeline, c Command, referenceOnly 
 				return p, invalid("同日只能有一条记录")
 			}
 			if r.Type == "CREATE" || r.Type == "CHANGE" && !prev.Active() || r.Type == "DEACTIVATE" && !prev.Active() || r.Type == "REACTIVATE" && prev.Active() {
-				return p, invalid("操作将破坏启停顺序，请使用组合维护")
+				return p, invalid("剩余记录的启停顺序无效，请核对相邻记录")
 			}
 			if !r.Active() {
 				r.Data = maps.Clone(prev.Data)
@@ -625,8 +654,12 @@ func Equal(a, b Timeline) bool {
 }
 func ChangedFields(a, b Timeline, c Command) []string {
 	set := map[string]bool{}
-	if b.Kind == Job && functionChanged(a, b) {
-		set["jobFunctionId"] = true
+	if b.Kind == Job {
+		for _, field := range []string{"jobFunctionId", "jobFamilyId"} {
+			if classificationChanged(a, b, field) {
+				set[field] = true
+			}
+		}
 	}
 	if b.Kind == Position && a.ID != "" {
 		for _, use := range ChangedPositionUses(a, b) {
@@ -667,7 +700,9 @@ func ChangedFields(a, b Timeline, c Command) []string {
 			}
 			set["effectiveDate"] = true
 			set["operationType"] = true
-			set["operationReason"] = true
+			if !b.Kind.Catalog() || c.Reason != "" {
+				set["operationReason"] = true
+			}
 			continue
 		}
 		old := a.Records[i]

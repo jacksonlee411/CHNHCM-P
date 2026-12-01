@@ -301,6 +301,11 @@ func (svc Service) Execute(ctx context.Context, c foundation.Credentials, cmd s.
 			out.ObjectID = p.After.ID
 			out.SourceVersion = p.After.Source
 			out.SelectedRecordID = p.Selected
+			if k.Catalog() && cmd.Input.Action == "DELETE" {
+				out.OriginalSourceVersion = p.Before.Source
+				out.DeletedRecordID = cmd.Input.RecordID
+				out.DeletedRecordRevision = cmd.Input.ExpectedRecordRevision
+			}
 			if i := d.Index(p.After, p.Selected); i >= 0 {
 				out.SelectedRecordRevision = p.After.Records[i].Revision
 			}
@@ -365,6 +370,9 @@ func redactResult(ctx context.Context, u Unit, k d.Kind, out *s.Result) error {
 		out.SourceVersion = ""
 		out.SelectedRecordID = ""
 		out.SelectedRecordRevision = ""
+		out.OriginalSourceVersion = ""
+		out.DeletedRecordID = ""
+		out.DeletedRecordRevision = ""
 	}
 	return nil
 }

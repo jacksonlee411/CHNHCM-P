@@ -153,13 +153,8 @@ export async function matrixJourney308(
   await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.object-form')).toHaveCount(0);
-  await action308(page, '插入停用与重新启用');
-  await fill(
-    page,
-    page.getByRole('textbox', { name: kind === 'job' ? '任职要求' : '说明', exact: true }),
-    '恢复资料\n'.repeat(70),
-  );
-  await reach308(page, page.getByLabel('重新启用日期').and(page.locator('input')));
+  await action308(page, '停用');
+  await fill(page, page.getByLabel('生效日期').and(page.locator('input')), '2030-06-16');
   await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
   await click308(page, page.getByRole('button', { name: '放弃修改', exact: true }));
   await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeFocused();

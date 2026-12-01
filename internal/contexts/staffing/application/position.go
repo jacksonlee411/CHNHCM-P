@@ -195,7 +195,7 @@ func preparePositions(ctx context.Context, u Unit, plan *d.Plan, locked bool) er
 			}
 		}
 		if first != "" {
-			return foundation.Fail(409, "M03_REFERENCE_CONFLICT", "自 "+first+" 起仍有岗位采用此职务或职级，请先调整岗位")
+			return foundation.Fail(409, "M03_REFERENCE_CONFLICT", "自 "+first+" 起已有岗位或任职采用此资料，请先核对相关安排")
 		}
 		return nil
 	}

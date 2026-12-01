@@ -68,6 +68,8 @@ type Command struct {
 	Input                  Input
 }
 type Result struct {
+	DeletedRecordID        string            `json:"deletedRecordId,omitempty"`
+	DeletedRecordRevision  string            `json:"deletedRecordRevision,omitempty"`
 	PositionID             string            `json:"positionId,omitempty"`
 	OriginalSourceVersion  string            `json:"originalSourceVersion,omitempty"`
 	DepartmentID           string            `json:"departmentId,omitempty"`

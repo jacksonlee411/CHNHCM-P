@@ -187,36 +187,10 @@ func TestStaffing309PairAndFuture(t *testing.T) {
 	h.add("grade", v, "ADD", "2035-01-01", map[string]any{"name": "未来独立资料"}, 200)
 	v = h.detail("grade", id, first)
 	body := map[string]any{"expectedSourceVersion": v["headSourceVersion"], "anchorRecordId": first, "deactivationDate": "2010-01-01", "reactivationDate": "2020-01-01", "deactivationReason": "GRADE_CLOSURE", "reactivationReason": "GRADE_RESUMPTION", "changes": map[string]any{"name": "恢复资料"}}
-	h.b.call("POST", "/api/v1/grades/"+id+"/lifecycle-pairs/insert", body, foundation.NewID(), 200)
+	h.b.call("POST", "/api/v1/grades/"+id+"/lifecycle-pairs/insert", body, foundation.NewID(), 400)
 	v = h.detail("grade", id, "")
-	if rec307(v)["name"] != "恢复资料" || len(v["timeline"].([]any)) != 4 {
-		t.Fatal("pair insertion failed")
-	}
-	pair := v["pairContext"].(map[string]any)
-	stop, start := pair["deactivation"].(map[string]any), pair["reactivation"].(map[string]any)
-	pairInput := func(v map[string]any) map[string]any {
-		p := v["pairContext"].(map[string]any)
-		a, b := p["deactivation"].(map[string]any), p["reactivation"].(map[string]any)
-		return map[string]any{"expectedSourceVersion": v["headSourceVersion"], "deactivationRecordId": a["recordId"], "deactivationRevision": a["revision"], "reactivationRecordId": b["recordId"], "reactivationRevision": b["revision"]}
-	}
-	body = pairInput(v)
-	body["deactivationDate"] = "2011-01-01"
-	body["reactivationDate"] = "2021-01-01"
-	body["deactivationReason"] = "GRADE_CLOSURE"
-	body["reactivationReason"] = "GRADE_RESUMPTION"
-	body["changes"] = map[string]any{"description": "恢复说明"}
-	h.b.call("POST", "/api/v1/grades/"+id+"/lifecycle-pairs/maintain", body, foundation.NewID(), 200)
-	v = h.detail("grade", id, start["recordId"].(string))
-	if rec307(v)["description"] != "恢复说明" || rec307(v)["effectiveDate"] != "2021-01-01" {
-		t.Fatal("pair maintenance failed")
-	}
-	// An isolated stop deletion would invalidate the remaining REACTIVATE.
-	sv := h.detail("grade", id, stop["recordId"].(string))
-	h.b.call("POST", "/api/v1/grades/"+id+"/records/"+stop["recordId"].(string)+"/delete", map[string]any{"expectedSourceVersion": sv["headSourceVersion"], "expectedRecordRevision": rec307(sv)["revision"]}, foundation.NewID(), 400)
-	h.b.call("POST", "/api/v1/grades/"+id+"/lifecycle-pairs/delete", pairInput(v), foundation.NewID(), 200)
-	v = h.detail("grade", id, "")
-	if len(v["timeline"].([]any)) != 2 || rec307(v)["name"] != "资料 PAIR309" {
-		t.Fatal("pair deletion did not restore inherited interval")
+	if len(v["timeline"].([]any)) != 2 {
+		t.Fatal("rejected pair wrote a boundary")
 	}
 	last := v["timeline"].([]any)[1].(map[string]any)
 	if last["name"] != "未来独立资料" || last["effectiveDate"] != "2035-01-01" {
@@ -351,9 +325,9 @@ func TestStaffing309DatedMaintenance(t *testing.T) {
 			v = s.detail(k, id, "")
 			s.add(k, v, "DEACTIVATE", "2015-01-01", nil, 200)
 			v = s.detail(k, id, "")
-			s.add(k, v, "REACTIVATE", "2018-01-01", map[string]any{"name": "恢复后独立资料"}, 200)
+			s.add(k, v, "REACTIVATE", "2018-01-01", map[string]any{"name": "恢复后独立资料"}, 400)
 			v = s.detail(k, id, "")
-			if len(v["timeline"].([]any)) != 4 || rec307(v)["name"] != "恢复后独立资料" {
+			if len(v["timeline"].([]any)) != 3 || rec307(v)["operationType"] != "DEACTIVATE" {
 				t.Fatal("lifecycle failed")
 			}
 			old := s.b.call("GET", base307(k)+"/"+id+"?sourceVersion="+oldsource, nil, "", 200)

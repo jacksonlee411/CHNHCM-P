@@ -84,27 +84,14 @@ export async function matrixJourney310(...args: Parameters<typeof matrixJourney3
   await expect(page.locator('.object-form')).toHaveCount(1);
   await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
   await expect(page.getByRole('tab', { name: '变更日志', exact: true })).toHaveAttribute('aria-selected', 'true');
-  // Commit a future independent membership and a fixed inactive interval.
+  // Commit a future independent membership.
   await click308(page, page.getByRole('button', { name: '新增记录', exact: true }));
   const date = page.getByLabel('生效日期').and(page.locator('input'));
   await reach308(page, date); await date.fill('2035-01-01');
-  await choose(page, '操作原因', '名称调整');
+  await expect(page.getByRole('combobox', {name:'操作原因'})).toHaveCount(0);
   const name = page.getByRole('textbox', { name: '名称', exact: true }); await reach308(page, name); await name.fill('未来 ' + sample.code);
   await click308(page, page.getByRole('button', { name: '保存', exact: true })); await expect(page.locator('.object-form')).toHaveCount(0);
-  await date308(page, '2026-01-01'); await action308(page, '插入停用与重新启用');
-  for (const [label, value] of [['停用日期', '2027-01-01'], ['重新启用日期', '2028-01-01']]) { const target = page.getByLabel(label).and(page.locator('input')); await reach308(page, target); await target.fill(value); }
-  await reach308(page, page.getByRole('button', { name: kind === 'job' ? '移除第19个职级' : '移除第20个职级', exact: true }));
-  await click308(page, page.getByRole('button', { name: '保存', exact: true })); await expect(page.locator('.object-form')).toHaveCount(0);
-  expect((await request(page, 'GET', path)).body.timeline).toHaveLength(4);
-  await action308(page, '维护停用与重新启用');
-  for (const [label, value] of [['停用日期', '2027-02-01'], ['重新启用日期', '2028-02-01']]) { const target = page.getByLabel(label).and(page.locator('input')); await reach308(page, target); await target.fill(value); }
-  await click308(page, page.getByRole('button', { name: '保存', exact: true })); await expect(page.locator('.object-form')).toHaveCount(0);
-  expect((await request(page, 'GET', path)).body.timeline.map((r: { effectiveDate: string }) => r.effectiveDate)).toEqual(['2026-01-01', '2027-02-01', '2028-02-01', '2035-01-01']);
-  await action308(page, '删除停用与重新启用'); await click308(page, page.getByRole('button', { name: '确认删除', exact: true })); await expect(page.locator('.object-form')).toHaveCount(0);
-  await expect(page.locator('.object-detail-sheet')).toBeVisible();
-  const settled = page.getByRole('heading', { name: sample.name, level: 1, exact: true });
-  await expect(settled).toBeVisible();
-  expect((await request(page, 'GET', path)).body.timeline).toHaveLength(2);
+  const settled = page.getByRole('heading', {name: sample.name, level: 1, exact: true});
   // The same normal menu covers redating, a single deletion and standalone
   // lifecycle forms in every administrator viewport, including native zoom.
   await date308(page, '2035-01-01'); await action308(page, '更正记录');
@@ -113,17 +100,14 @@ export async function matrixJourney310(...args: Parameters<typeof matrixJourney3
   await click308(page, page.getByRole('button', { name: '保存', exact: true })); await expect(page.locator('.object-form')).toHaveCount(0);
   expect((await request(page, 'GET', path)).body.timeline.map((r: { effectiveDate: string }) => r.effectiveDate)).toEqual(['2026-01-01', '2036-01-01']);
   await action308(page, '删除记录'); await click308(page, page.getByRole('button', { name: '确认删除', exact: true })); await expect(page.locator('.object-form')).toHaveCount(0);
-  for (const [action, day, reason] of [['停用', '2027-01-01', kind === 'job' ? '职务停用' : '职级阶梯停用'], ['重新启用', '2028-01-01', kind === 'job' ? '职务恢复' : '职级阶梯恢复']]) {
-    await action308(page, action);
-    const field = page.getByLabel('生效日期').and(page.locator('input')); await reach308(page, field); await field.fill(day);
-    await choose(page, '操作原因', reason);
-    await click308(page, page.getByRole('button', { name: '保存', exact: true })); await expect(page.locator('.object-form')).toHaveCount(0);
-  }
-  expect((await request(page, 'GET', path)).body.timeline).toHaveLength(3);
-  for (const day of ['2028-01-01', '2027-01-01']) {
-    await date308(page, day); await action308(page, '删除记录');
-    await click308(page, page.getByRole('button', { name: '确认删除', exact: true })); await expect(page.locator('.object-form')).toHaveCount(0);
-  }
+  await action308(page, '停用');
+  await date.fill('2027-01-01');
+  await click308(page, page.getByRole('button', { name: '保存', exact: true }));
+  await expect(page.locator('.object-form')).toHaveCount(0);
+  expect((await request(page, 'GET', path)).body.timeline).toHaveLength(2);
+  await action308(page, '删除记录');
+  await click308(page, page.getByRole('button', { name: '确认删除', exact: true }));
+  await expect(page.locator('.object-form')).toHaveCount(0);
   expect((await request(page, 'GET', path)).body.timeline).toHaveLength(1);
   await expect(settled).toBeVisible();
   await reach308(page, settled);

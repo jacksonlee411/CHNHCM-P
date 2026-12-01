@@ -6399,6 +6399,8 @@ paths:
               $ref: '#/components/schemas/JobFamilyDeactivateInput'
   /api/v1/job-families/{id}/reactivate:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: reactivateJobFamily
       parameters:
       - in: path
@@ -6443,6 +6445,8 @@ paths:
               $ref: '#/components/schemas/JobFamilyReactivateInput'
   /api/v1/job-families/{id}/lifecycle-pairs/insert:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: insertPairJobFamily
       parameters:
       - in: path
@@ -6487,6 +6491,8 @@ paths:
               $ref: '#/components/schemas/JobFamilyInsertPairInput'
   /api/v1/job-families/{id}/lifecycle-pairs/maintain:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: maintainPairJobFamily
       parameters:
       - in: path
@@ -6531,6 +6537,8 @@ paths:
               $ref: '#/components/schemas/JobFamilyMaintainPairInput'
   /api/v1/job-families/{id}/lifecycle-pairs/delete:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: deletePairJobFamily
       parameters:
       - in: path
@@ -7262,6 +7270,8 @@ paths:
               $ref: '#/components/schemas/JobDeactivateInput'
   /api/v1/jobs/{id}/reactivate:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: reactivateJob
       parameters:
       - in: path
@@ -7306,6 +7316,8 @@ paths:
               $ref: '#/components/schemas/JobReactivateInput'
   /api/v1/jobs/{id}/lifecycle-pairs/insert:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: insertPairJob
       parameters:
       - in: path
@@ -7350,6 +7362,8 @@ paths:
               $ref: '#/components/schemas/JobInsertPairInput'
   /api/v1/jobs/{id}/lifecycle-pairs/maintain:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: maintainPairJob
       parameters:
       - in: path
@@ -7394,6 +7408,8 @@ paths:
               $ref: '#/components/schemas/JobMaintainPairInput'
   /api/v1/jobs/{id}/lifecycle-pairs/delete:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: deletePairJob
       parameters:
       - in: path
@@ -8161,6 +8177,8 @@ paths:
               $ref: '#/components/schemas/GradeDeactivateInput'
   /api/v1/grades/{id}/reactivate:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: reactivateGrade
       parameters:
       - in: path
@@ -8205,6 +8223,8 @@ paths:
               $ref: '#/components/schemas/GradeReactivateInput'
   /api/v1/grades/{id}/lifecycle-pairs/insert:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: insertPairGrade
       parameters:
       - in: path
@@ -8249,6 +8269,8 @@ paths:
               $ref: '#/components/schemas/GradeInsertPairInput'
   /api/v1/grades/{id}/lifecycle-pairs/maintain:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: maintainPairGrade
       parameters:
       - in: path
@@ -8293,6 +8315,8 @@ paths:
               $ref: '#/components/schemas/GradeMaintainPairInput'
   /api/v1/grades/{id}/lifecycle-pairs/delete:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: deletePairGrade
       parameters:
       - in: path
@@ -9016,6 +9040,8 @@ paths:
 
   /api/v1/grade-ladders/{id}/reactivate:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: reactivateGradeLadder
       parameters:
       - in: path
@@ -9061,6 +9087,8 @@ paths:
 
   /api/v1/grade-ladders/{id}/lifecycle-pairs/insert:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: insertPairGradeLadder
       parameters:
       - in: path
@@ -9106,6 +9134,8 @@ paths:
 
   /api/v1/grade-ladders/{id}/lifecycle-pairs/maintain:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: maintainPairGradeLadder
       parameters:
       - in: path
@@ -9151,6 +9181,8 @@ paths:
 
   /api/v1/grade-ladders/{id}/lifecycle-pairs/delete:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: deletePairGradeLadder
       parameters:
       - in: path
@@ -11215,6 +11247,8 @@ paths:
               $ref: '#/components/schemas/JobFamilyDeactivateInput'
   /api/v1/job-functions/{id}/reactivate:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: reactivateJobFunction
       parameters:
       - in: path
@@ -11259,6 +11293,8 @@ paths:
               $ref: '#/components/schemas/JobFamilyReactivateInput'
   /api/v1/job-functions/{id}/lifecycle-pairs/insert:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: insertPairJobFunction
       parameters:
       - in: path
@@ -11303,6 +11339,8 @@ paths:
               $ref: '#/components/schemas/JobFamilyInsertPairInput'
   /api/v1/job-functions/{id}/lifecycle-pairs/maintain:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: maintainPairJobFunction
       parameters:
       - in: path
@@ -11347,6 +11385,8 @@ paths:
               $ref: '#/components/schemas/JobFamilyMaintainPairInput'
   /api/v1/job-functions/{id}/lifecycle-pairs/delete:
     post:
+      deprecated: true
+      description: 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
       operationId: deletePairJobFunction
       parameters:
       - in: path
@@ -25111,6 +25151,8 @@ components:
       properties:
         positionId: {type: string}
         originalSourceVersion: {type: string}
+        deletedRecordId: {type: string, format: uuid}
+        deletedRecordRevision: {type: string, format: uuid}
         departmentId: {type: string}
         quotaChanges:
           type: array
@@ -26054,6 +26096,9 @@ components:
       type: object
       additionalProperties: false
       properties:
+        originalSourceVersion: {type: string, format: uuid}
+        deletedRecordId: {type: string, format: uuid}
+        deletedRecordRevision: {type: string, format: uuid}
         kind:
           type: string
           enum:
@@ -26144,7 +26189,7 @@ components:
     JobFunctionCreateInput:
       type: object
       additionalProperties: false
-      required: [code, name, operationType, operationReason]
+      required: [code, name, operationType]
       properties:
         code:
           type: string
@@ -26191,7 +26236,6 @@ components:
       - code
       - name
       - operationType
-      - operationReason
     JobContext:
       type: object
       additionalProperties: false
@@ -26451,6 +26495,9 @@ components:
       type: object
       additionalProperties: false
       properties:
+        originalSourceVersion: {type: string, format: uuid}
+        deletedRecordId: {type: string, format: uuid}
+        deletedRecordRevision: {type: string, format: uuid}
         kind:
           type: string
           enum:
@@ -26577,7 +26624,6 @@ components:
       - code
       - name
       - operationType
-      - operationReason
       - jobFunctionId
       - jobFamilyId
     JobFamilyAddInput:
@@ -26601,7 +26647,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
     JobFamilyCorrectInput:
       type: object
       additionalProperties: false
@@ -26612,8 +26657,6 @@ components:
           type: string
         changes:
           $ref: '#/components/schemas/JobFamilyChangesInput'
-        classification:
-          $ref: '#/components/schemas/StaffingClassification'
         newEffectiveDate:
           type: string
       required:
@@ -26663,7 +26706,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
     JobFamilyReactivateInput:
       type: object
       additionalProperties: false
@@ -26786,7 +26828,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
     JobCorrectInput:
       type: object
       additionalProperties: false
@@ -26797,8 +26838,6 @@ components:
           type: string
         changes:
           $ref: '#/components/schemas/StaffingChangesInput'
-        classification:
-          $ref: '#/components/schemas/StaffingClassification'
         newEffectiveDate:
           type: string
       required:
@@ -26848,7 +26887,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
     JobReactivateInput:
       type: object
       additionalProperties: false
@@ -27220,6 +27258,9 @@ components:
       type: object
       additionalProperties: false
       properties:
+        originalSourceVersion: {type: string, format: uuid}
+        deletedRecordId: {type: string, format: uuid}
+        deletedRecordRevision: {type: string, format: uuid}
         kind:
           type: string
           enum:
@@ -27336,7 +27377,6 @@ components:
       - code
       - name
       - operationType
-      - operationReason
     GradeAddInput:
       type: object
       additionalProperties: false
@@ -27358,7 +27398,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
     GradeCorrectInput:
       type: object
       additionalProperties: false
@@ -27369,8 +27408,6 @@ components:
           type: string
         changes:
           $ref: '#/components/schemas/GradeChangesInput'
-        classification:
-          $ref: '#/components/schemas/StaffingClassification'
         newEffectiveDate:
           type: string
       required:
@@ -27420,7 +27457,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
     GradeReactivateInput:
       type: object
       additionalProperties: false
@@ -27856,6 +27892,9 @@ components:
       type: object
       additionalProperties: false
       properties:
+        originalSourceVersion: {type: string, format: uuid}
+        deletedRecordId: {type: string, format: uuid}
+        deletedRecordRevision: {type: string, format: uuid}
         kind:
           type: string
           enum:
@@ -27980,7 +28019,6 @@ components:
       - code
       - name
       - operationType
-      - operationReason
     GradeLadderAddInput:
       type: object
       additionalProperties: false
@@ -28002,7 +28040,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
     GradeLadderCorrectInput:
       type: object
       additionalProperties: false
@@ -28013,8 +28050,6 @@ components:
           type: string
         changes:
           $ref: '#/components/schemas/GradeLadderChangesInput'
-        classification:
-          $ref: '#/components/schemas/StaffingClassification'
         newEffectiveDate:
           type: string
       required:
@@ -28064,7 +28099,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
     GradeLadderReactivateInput:
       type: object
       additionalProperties: false

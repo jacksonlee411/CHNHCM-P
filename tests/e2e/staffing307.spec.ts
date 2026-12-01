@@ -71,7 +71,7 @@ test('Staffing307 系列记录维护及取消草稿', async ({ page }) => {
   await action308(page, '新增记录');
   await page.getByRole('textbox', { name: '名称', exact: true }).fill('后续系列名称');
   await page.getByLabel('生效日期').and(page.locator('input')).fill('2021-01-01');
-  await choose(page, '操作原因', '名称调整');
+  await expect(page.getByRole('combobox', {name:'操作原因'})).toHaveCount(0);
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.locator('.object-form')).toHaveCount(0);
   await action308(page, '更正记录');
@@ -132,7 +132,7 @@ async function selectDate(page: Page, date: string) {
   await date308(page, date);
 }
 for (const kind of ['jobfamily', 'job'] as const) {
-  test(`Staffing307 ${kind} 完整启停组合改日删除和原件`, async ({ page }) => {
+  test(`Staffing307 ${kind} 单次停用、改日删除和原件`, async ({ page }) => {
     await open(page);
     const f = await apiObject(page, 'jobfamily');
     const o = kind === 'jobfamily' ? f : await apiObject(page, 'job', { family: f.id });
@@ -142,26 +142,10 @@ for (const kind of ['jobfamily', 'job'] as const) {
     await page.getByRole('link', { name: o.name, exact: true }).first().click();
     await action308(page, '新增记录');
     await page.getByLabel('生效日期').and(page.locator('input')).fill('2025-01-01');
-    await choose(page, '操作原因', '名称调整');
+    await expect(page.getByRole('combobox', {name:'操作原因'})).toHaveCount(0);
     await page.getByRole('textbox', { name: '名称', exact: true }).fill('独立后项 ' + o.code);
     await saved(page);
     await selectDate(page, '2020-01-01');
-    await action308(page, '插入停用与重新启用');
-    await page.getByLabel('停用日期').and(page.locator('input')).fill('2021-01-01');
-    await page.getByLabel('重新启用日期').and(page.locator('input')).fill('2022-01-01');
-    const reasonPrefix = kind === 'jobfamily' ? '职务系列' : '职务';
-    await expect(page.getByRole('combobox', { name: '停用原因', exact: true })).toHaveText(reasonPrefix + '停用');
-    await expect(page.getByRole('combobox', { name: '重新启用原因', exact: true })).toHaveText(reasonPrefix + '恢复');
-    await saved(page);
-    expect((await detail(page, o)).timeline).toHaveLength(4);
-    await action308(page, '维护停用与重新启用');
-    await page.getByLabel('停用日期').and(page.locator('input')).fill('2021-02-01');
-    await saved(page);
-    await action308(page, '删除停用与重新启用');
-    await expect(page.getByRole('button', { name: '确认删除', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: '确认删除', exact: true }).click();
-    await expect(page.locator('.object-form')).toHaveCount(0);
-    expect((await detail(page, o)).timeline).toHaveLength(2);
     await selectDate(page, '2025-01-01');
     await action308(page, '更正记录');
     await page.getByLabel('生效日期').and(page.locator('input')).fill('2024-01-01');
@@ -169,14 +153,11 @@ for (const kind of ['jobfamily', 'job'] as const) {
     await action308(page, '停用');
     await page.getByLabel('生效日期').and(page.locator('input')).fill('2025-01-01');
     await saved(page);
-    await action308(page, '重新启用');
-    await page.getByLabel('生效日期').and(page.locator('input')).fill('2026-01-01');
-    await saved(page);
     await selectDate(page, '2024-01-01');
     await action308(page, '删除记录');
     await page.getByRole('button', { name: '确认删除', exact: true }).click();
     await expect(page.locator('.object-form')).toHaveCount(0);
-    expect((await detail(page, o)).timeline).toHaveLength(3);
+    expect((await detail(page, o)).timeline).toHaveLength(2);
     await page.getByRole('tab', { name: '变更日志', exact: true }).click();
     const deleted = page.getByRole('link', { name: '查看删除前原件', exact: true }).first();
     await reach308(page, deleted);

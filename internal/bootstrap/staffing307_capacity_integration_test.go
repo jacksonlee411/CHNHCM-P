@@ -52,13 +52,6 @@ func TestStaffing307Capacity(t *testing.T) {
 			v := entry.objects[i]
 			for day := 1; day < 20; day++ {
 				date, act, changes := fmt.Sprintf("2000-01-%02d", day+1), "ADD", map[string]any{"name": fmt.Sprintf("容量资料 %d %d", i, day)}
-				if entry.k == "job" && day == 5 {
-					act = "DEACTIVATE"
-					changes = nil
-				}
-				if entry.k == "job" && day == 6 {
-					act = "REACTIVATE"
-				}
 				if entry.k == "job" && day == 19 {
 					date = "2035-01-01"
 					changes["jobFamilyId"] = families[1]["id"]

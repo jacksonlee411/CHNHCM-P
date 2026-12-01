@@ -317,11 +317,11 @@ func enterpriseRace307(t *testing.T, newFloor string, command func(*staffing307)
 	}
 }
 
-func TestStaffing307ReassignmentAndReactivationBothLockOrders(t *testing.T) {
+func TestStaffing307ReassignmentAndStopDeletionBothLockOrders(t *testing.T) {
 	h := staffingSetup307(t)
 	svc := h.f.runtime.Staffing.(app.Service)
 	c := geoCredentials203(t, h.f, "admin", h.f.password)
-	for _, mode := range []string{"reassign", "reactivate"} {
+	for _, mode := range []string{"reassign", "delete-stop"} {
 		for _, first := range []string{"job", "family"} {
 			t.Run(mode+"_"+first, func(t *testing.T) {
 				family := h.create("jobfamily", "TARGET-"+mode+first, "")
@@ -331,14 +331,14 @@ func TestStaffing307ReassignmentAndReactivationBothLockOrders(t *testing.T) {
 					initial = h.create("jobfamily", "ORIGINAL-"+first, "")["id"].(string)
 				}
 				job := h.create("job", "JOB-"+mode+first, initial)
-				if mode == "reactivate" {
+				if mode == "delete-stop" {
 					h.add("job", job, "DEACTIVATE", "2005-01-01", nil, 200)
 					job = h.refresh("job", job)
 				}
 				r := rec307(job)
 				in := staff.Input{Action: "CORRECT", ExpectedSourceVersion: job["headSourceVersion"].(string), RecordID: r["recordId"].(string), ExpectedRecordRevision: r["revision"].(string), Changes: map[string]*string{"jobFamilyId": &fid}}
-				if mode == "reactivate" {
-					in = staff.Input{Action: "REACTIVATE", ExpectedSourceVersion: job["headSourceVersion"].(string), AnchorRecordID: r["recordId"].(string), EffectiveDate: "2010-01-01", OperationType: "REACTIVATE", OperationReason: "JOB_RESUMPTION"}
+				if mode == "delete-stop" {
+					in = staff.Input{Action: "DELETE", ExpectedSourceVersion: job["headSourceVersion"].(string), RecordID: r["recordId"].(string), ExpectedRecordRevision: r["revision"].(string)}
 				}
 				jobCmd := staff.Command{Kind: staff.Job, ObjectID: job["id"].(string), SubmissionID: foundation.NewID(), Digest: make([]byte, 32), Input: in}
 				familyCmd := staff.Command{Kind: staff.Family, ObjectID: fid, SubmissionID: foundation.NewID(), Digest: make([]byte, 32), Input: staff.Input{Action: "DEACTIVATE", ExpectedSourceVersion: family["headSourceVersion"].(string), AnchorRecordID: rec307(family)["recordId"].(string), EffectiveDate: "2030-01-01", OperationType: "DEACTIVATE", OperationReason: "FAMILY_CLOSURE"}}
