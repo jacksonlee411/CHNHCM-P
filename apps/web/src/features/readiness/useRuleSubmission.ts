@@ -16,6 +16,7 @@ type Ports<C, R extends Outcome> = {
   resolve: (id: string) => Promise<R>;
   finished: (result: R, recovery?: 'current' | 'other') => void;
   failed: (error: unknown) => void;
+  definitive?: (error: unknown) => boolean;
 };
 
 export function useRuleSubmission<C, R extends Outcome = Receipt>(
@@ -90,7 +91,7 @@ export function useRuleSubmission<C, R extends Outcome = Receipt>(
       send: (cmd, id) => latest.current.send(cmd, id),
       unwrap: (r) => r,
       resolve: (ref) => latest.current.resolve(ref.submissionId),
-      definitive: (e) => e instanceof ApiError && [400, 401, 403, 404, 409].includes(e.status),
+      definitive: (e) => latest.current.definitive?.(e) ?? (e instanceof ApiError && [400, 401, 403, 404, 409].includes(e.status)),
     });
   }, [session, channel]);
   const submit = async (cmd: C) => {

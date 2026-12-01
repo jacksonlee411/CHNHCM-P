@@ -17,7 +17,7 @@ export function PersonTabs({
     navigation = useNavigationType(),
     focused = useRef('');
   useLayoutEffect(() => {
-    if (navigation !== 'PUSH' || route.state?.focusPersonTab !== selected || focused.current === route.key) return;
+    if (navigation === 'POP' || route.state?.focusPersonTab !== selected || focused.current === route.key) return;
     const target = document.getElementById('person-' + selected + '-tab');
     if (target) {
       target.focus({ preventScroll: true });
@@ -31,7 +31,7 @@ export function PersonTabs({
       variant="scrollable"
       allowScrollButtonsMobile
       onChange={(_, tab: PersonTab) => {
-        if (targets[tab]) navigate(targets[tab]!, { state: { focusPersonTab: tab } });
+        if (targets[tab]) navigate(targets[tab]!, { state: { focusPersonTab: tab, enteredFrom: selected } });
       }}
     >
       {(['profile', 'job', 'pay', 'history'] as const)

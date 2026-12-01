@@ -1,0 +1,186 @@
+{
+  "candidate": {
+    "profile": "default",
+    "web": 4380,
+    "api": 8380,
+    "database": 54370,
+    "commit": "7c9c009612a0b679b19b9151ef7e99e1ce7cfcf1",
+    "apiSHA256": "4f118bc1b45ee4076c1ff85eb40640a8a8116542be435034ff8533433bf0dd5d",
+    "entryBundle": "assets/index-1MCjrnux.js",
+    "entrySHA256": "85482fded9f9074557820ebb72f3411c8d0d03192bb14cb44f414661dc9e9c35"
+  },
+  "isolationCompared": {
+    "apiSHA256": true,
+    "frontendEntrySHA256": true,
+    "sourceSHA256": true
+  },
+  "profile": "default",
+  "databaseVolume": "chnhcm-bu-b788c5a1e515_database",
+  "userOrigin": "http://127.0.0.1:4380",
+  "apiOrigin": "http://127.0.0.1:8380",
+  "roles": [
+    "admin",
+    "reader"
+  ],
+  "temporaryFixtureAccount": {
+    "state": "disabled",
+    "activeSessions": 0
+  },
+  "oldBackup": {
+    "archiveEntries": 1932,
+    "databaseSHA256": "fde46d72b03f55799cf1edbde080b682c258431d06c2f601bbc702248255874b",
+    "oldAPI": "69731575156f8e728d79724975b31cc81eb9c40b292f0d3df9077f6958a5e25c",
+    "databaseRestore": "passed",
+    "verifiedBusinessTables": 9,
+    "oldBuildHash": "verified"
+  },
+  "protectedRowsAfterAddingSamples": {
+    "award_revision": {
+      "oldRetained": 5,
+      "newSampleRows": 2
+    },
+    "award_receipt": {
+      "oldRetained": 5,
+      "newSampleRows": 2
+    },
+    "award_period": {
+      "oldRetained": 4,
+      "newSampleRows": 2
+    },
+    "award_timeline": {
+      "oldRetained": 2,
+      "newSampleRows": 2
+    },
+    "award_outbox": {
+      "oldRetained": 5,
+      "newSampleRows": 2
+    },
+    "plan_version": {
+      "oldRetained": 5,
+      "newSampleRows": 2
+    },
+    "plan_revision": {
+      "oldRetained": 5,
+      "newSampleRows": 2
+    },
+    "grade_rate_version": {
+      "oldRetained": 4,
+      "newSampleRows": 2
+    },
+    "grade_rate_revision": {
+      "oldRetained": 4,
+      "newSampleRows": 2
+    }
+  },
+  "oldBusinessVerificationAfterRestart": {
+    "scope": "after",
+    "planDays": 12,
+    "policyOriginals": 8,
+    "policyReceipts": 8,
+    "payOriginals": 5,
+    "payReceipts": 5,
+    "legacyAdjustment": {
+      "before": "当次比较依据未留存",
+      "after": "13,000.00 元/月"
+    },
+    "annualSHA": "d01e8e0d647d8d78c85e3d6d949d01d0f163163c05e01336ed84072786cf506d",
+    "sameJobRail": [
+      "10px 32px",
+      "14px",
+      "生效日期"
+    ],
+    "roles": [
+      {
+        "role": "admin",
+        "dates": [
+          "2026-11-30",
+          "2027-01-01"
+        ],
+        "groups": 3,
+        "preLogHistoryRequests": 0,
+        "preLogOriginalRequests": 0,
+        "oldTable": 0,
+        "exactOriginals": 2,
+        "comparisonBeforeOriginal": true,
+        "returnedFocus": true,
+        "directPayAndHistory": true
+      },
+      {
+        "role": "reader",
+        "dates": [
+          "2026-11-30",
+          "2027-01-01"
+        ],
+        "groups": 3,
+        "preLogHistoryRequests": 0,
+        "preLogOriginalRequests": 0,
+        "oldTable": 0,
+        "exactOriginals": 2,
+        "comparisonBeforeOriginal": true,
+        "returnedFocus": true,
+        "directPayAndHistory": true
+      }
+    ]
+  },
+  "samples": [
+    {
+      "name": "试算样本月薪",
+      "url": "http://127.0.0.1:4380/payroll/workbench?period=586a3e63-00a2-4901-8e61-250b795a82c8&assignment=894cb7f0-72e1-4ff0-8bd6-7ff31085d7c3&trial=326cfd0f-7ccb-41dc-9f9c-79d598be8497",
+      "assignmentId": "894cb7f0-72e1-4ff0-8bd6-7ff31085d7c3",
+      "awardId": "d0a5ead9-67df-4c03-90ea-cad9a3885d16",
+      "revision": "4958c09d-ee29-41dd-b85c-dcd96f6aa1a4",
+      "adoption": "f463b0e2-de03-4bc0-bfc0-14e40d18111e",
+      "trialId": "326cfd0f-7ccb-41dc-9f9c-79d598be8497",
+      "trialSubmission": "9ba7cb19-2547-4932-a8cb-e97c6342aa9e",
+      "deliveryId": "d4992854-37b3-4d47-ad24-af0b8b16d22c",
+      "version": 1,
+      "period": "2027-02",
+      "frequency": "MONTH",
+      "amount": "5000",
+      "covered": 10,
+      "denominator": 20,
+      "exact": "2500",
+      "gross": "2500.00",
+      "status": "READY",
+      "rowCounts": {
+        "compensation.award_delivery": 1,
+        "payroll.inbox": 1,
+        "payroll.adoption": 1,
+        "payroll.input": 1,
+        "payroll.trial": 1
+      },
+      "outboxRows": 1,
+      "awardReceipt": "847432c1-2118-5f8e-b991-ba40aaf72fd6"
+    },
+    {
+      "name": "试算样本年薪",
+      "url": "http://127.0.0.1:4380/payroll/workbench?period=9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f&assignment=6adedd4d-2b28-4a08-8e81-87a131fccc48&trial=1830a2d2-5fa5-4f5b-a51a-9878b5b5c518",
+      "assignmentId": "6adedd4d-2b28-4a08-8e81-87a131fccc48",
+      "awardId": "bd99c664-52d7-4a78-b5d4-72c1faa0d674",
+      "revision": "d2041edb-e9ae-419d-8ab5-3df4ab9c55c4",
+      "adoption": "d7f242ae-f477-4d33-8c76-d74f28987d9f",
+      "trialId": "1830a2d2-5fa5-4f5b-a51a-9878b5b5c518",
+      "trialSubmission": "36db1d76-c23d-4a77-9162-b4daee26be24",
+      "deliveryId": "9c4546d8-a920-410a-91bf-998e92b81e88",
+      "version": 1,
+      "period": "2027-04",
+      "frequency": "YEAR",
+      "amount": "100000",
+      "covered": 20,
+      "denominator": 30,
+      "exact": "50000/9",
+      "gross": "5555.56",
+      "status": "READY",
+      "rowCounts": {
+        "compensation.award_delivery": 1,
+        "payroll.inbox": 1,
+        "payroll.adoption": 1,
+        "payroll.input": 1,
+        "payroll.trial": 1
+      },
+      "outboxRows": 1,
+      "awardReceipt": "a700da1e-0ed9-5496-ab09-6bcf08a940c1"
+    }
+  ],
+  "retention": "wt-dev-c 保持运行，用户验收结束或下次更新时复查。"
+}

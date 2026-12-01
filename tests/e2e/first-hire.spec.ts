@@ -2293,8 +2293,10 @@ async function assignmentTabsJourney(page: Page, sample: Awaited<ReturnType<type
   await expect(page.getByRole('textbox',{name:'业务日期'})).toHaveCount(0);
   await rows.nth(1).click();
   await expect(page.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveCount(0);
-  await expect(page.getByRole('heading',{name:'职务信息',exact:true})).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveText(['职务信息', '变更日志']);
+  await expect(tab('职务信息')).toHaveAttribute('aria-selected', 'true');
+  await tab('变更日志').press('Enter');
+  await expect(page.getByRole('table', { name: '变更日志' })).toContainText('新增兼岗');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 }
 
@@ -2319,8 +2321,9 @@ test('M04 主岗、个人日志和撤销原单各按当前授权重新读取', a
   const reader = await browser.newContext({ baseURL: localConnection().webOrigin });
   const sql = database();
   const denied = randomUUID();
-  const grants = ['directory', 'read', 'history'].map((action) => ({ id: randomUUID(), action }));
+  let grants: { id: string; action: string }[] = [];
   function allowJob() {
+    grants = ['directory', 'read', 'history'].map((action) => ({ id: randomUUID(), action }));
     for (const grant of grants) {
       sql(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,grant_id,action,person_id,fields)
         SELECT instance_id,principal_id,'${grant.id}','${grant.action}','${sample.id}',ARRAY['arrangement','basis','location']
@@ -2347,8 +2350,10 @@ test('M04 主岗、个人日志和撤销原单各按当前授权重新读取', a
     removeJob();
     sql(`DELETE FROM access.fixture_person_grant WHERE grant_id='${denied}'`);
     await screen.reload();
+    await expect(tab('变更日志')).toBeVisible();
     await tab('变更日志').click();
     await expect(tab('变更日志')).toHaveAttribute('aria-selected', 'true');
+    await expect(screen.getByRole('table', { name: '变更日志' })).toContainText('登记人员');
     await expect(tab('职务信息')).toHaveCount(0);
     await screen.goto(assignmentURL);
     await expect(screen.getByRole('alert')).toBeVisible();

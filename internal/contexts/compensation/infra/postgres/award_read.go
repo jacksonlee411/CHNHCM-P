@@ -27,6 +27,7 @@ const awardSelect = `SELECT r.award_id::text,r.revision::text,r.assignment_id::t
 func scanAward(row pgx.Row) (v awardRow, err error) {
 	var stamp time.Time
 	err = row.Scan(&v.ID, &v.Revision, &v.Assignment, &v.Day, &v.Action, &v.Amount, &v.Reason, &v.Note, &stamp, &v.Operator, &v.Previous, &v.adoption, &v.Current)
+	v.PayMeasure = v.adoption.measure()
 	v.RecordedAt = stamp.UTC().Format(time.RFC3339Nano)
 	return
 }
@@ -106,7 +107,7 @@ func (s *Store) awardDetails(ctx context.Context, u *unit, r awardRow, history b
 		if e != nil {
 			return out, e
 		}
-		out.Basis = v.project(r.adoption.Basis)
+		out.Basis = v.project(&r.adoption)
 	} else {
 		out.Operator, out.Note, out.Previous, out.RecordedAt, out.Reason = "", "", "", "", ""
 	}
@@ -127,7 +128,19 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 	if receipt && !rights.Allows("history", "") && !r.Current {
 		return c.PayAward{}, unavailable()
 	}
-	return s.awardDetails(ctx, u, r, rights.Allows("history", ""))
+	history := rights.Allows("history", "")
+	out, e := s.awardDetails(ctx, u, r, history)
+	if e != nil || !history {
+		return out, e
+	}
+	op, e := scanOperation(u.tx.QueryRow(ctx, comparisonSelect+"WHERE r.instance_id=$1 AND r.award_id=$2 AND r.revision=$3", s.Instance, id, rev))
+	if e != nil {
+		return out, e
+	}
+	comparison := op.comparison()
+	out.Comparison = &comparison
+	out.Operator, out.OperatorIdentified = op.actor, op.identified
+	return out, nil
 }
 func (s *Store) AwardOriginal(ctx context.Context, cred foundation.Credentials, id, rev string) (v c.PayAward, err error) {
 	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
@@ -152,11 +165,14 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 	if !foundation.ValidID(id) {
 		return out, unavailable()
 	}
+	if (query.Award != "") != (query.Revision != "") || query.Award != "" && (!foundation.ValidID(query.Award) || !foundation.ValidID(query.Revision)) {
+		return out, unavailable()
+	}
 	if query.Page < 1 || query.Page > 1000000 || query.Plan != "" && !foundation.ValidID(query.Plan) {
 		return out, d.Invalid("candidatePage", "请选择有效的计划或页码")
 	}
 	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
-		out = c.PayDetail{CandidatePageSize: 20, CandidatePage: 1, Assignment: id, Actions: []string{}, Candidates: []c.PayBasis{}, Items: []c.PayAward{}}
+		out = c.PayDetail{CandidatePageSize: 20, CandidatePage: 1, Assignment: id, Actions: []string{}, Candidates: []c.PayBasis{}}
 		day := query.Day
 		if day == "" {
 			day = u.today
@@ -170,22 +186,43 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		if out.Version, e = s.payHead(ctx, u, id); e != nil {
 			return e
 		}
+		if query.Award != "" {
+			if !rights.Allows("history", "") || !(rights.Allows("correct", "") || rights.Allows("withdraw", "")) {
+				return unavailable()
+			}
+			row, e := s.lookupAward(ctx, u, query.Award, query.Revision)
+			if e != nil {
+				return e
+			}
+			if row.Assignment != id || row.Day != day || !row.Current {
+				return d.Conflict()
+			}
+			target, e := s.awardDetails(ctx, u, row, true)
+			if e != nil {
+				return e
+			}
+			if rights.Allows("withdraw", "") {
+				prior, e := s.previousAward(ctx, u, id, day)
+				if e != nil {
+					return e
+				}
+				preview := &c.AwardRestoration{}
+				if prior != nil {
+					preview.Amount = prior.Amount
+					preview.PayMeasure = prior.PayMeasure
+				}
+				if e := u.tx.QueryRow(ctx, "SELECT coalesce(until_date::text,'') FROM compensation.award_period WHERE instance_id=$1 AND assignment_id=$2 AND award_id=$3", s.Instance, id, query.Award).Scan(&preview.NextDate); e != nil {
+					return e
+				}
+				target.Restoration = preview
+			}
+			out.Target = &target
+		}
 		var live int
 		if e = u.tx.QueryRow(ctx, "SELECT count(*) FROM compensation.award_period WHERE instance_id=$1 AND assignment_id=$2", s.Instance, id).Scan(&live); e != nil {
 			return e
 		}
-		if rights.Allows("first", "") && live == 0 && term.Active {
-			out.Actions = append(out.Actions, "FIRST")
-		}
-		if rights.Allows("adjust", "") && live > 0 && term.Active {
-			out.Actions = append(out.Actions, "ADJUST")
-		}
-		if rights.Allows("history", "") && rights.Allows("correct", "") {
-			out.Actions = append(out.Actions, "CORRECT")
-		}
-		if rights.Allows("history", "") && rights.Allows("withdraw", "") {
-			out.Actions = append(out.Actions, "WITHDRAW")
-		}
+		out.Actions = awardActions(rights, live, term.Active)
 		v, e := u.awardVisibility(ctx, false)
 		if e != nil {
 			return e
@@ -199,26 +236,27 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 					return e
 				}
 				out.Current = &current
+				if query.CompareTwelveMonths && current.Frequency == "YEAR" {
+					out.MonthlyEquivalent = d.MonthlyEquivalent(current.Amount)
+				}
 				policyID = r.adoption.Basis.PlanID
 			} else if !errors.Is(e, pgx.ErrNoRows) {
 				return e
 			}
 		}
-		if query.Prepare || policyID == "" {
-			if out.Candidates, e = s.awardCandidates(ctx, u, term, day, rights, v); e != nil {
-				return e
-			}
-			out.CandidateCount = len(out.Candidates)
-			for i := range out.Candidates {
-				if query.Plan == out.Candidates[i].PlanID {
-					out.SelectedBasis = &out.Candidates[i]
-					break
-				}
-			}
-			out.CandidatePage = min(query.Page, max(1, (out.CandidateCount+out.CandidatePageSize-1)/out.CandidatePageSize))
-			start := (out.CandidatePage - 1) * out.CandidatePageSize
-			out.Candidates = out.Candidates[start:min(start+out.CandidatePageSize, out.CandidateCount)]
+		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, rights, v); e != nil {
+			return e
 		}
+		out.CandidateCount = len(out.Candidates)
+		for i := range out.Candidates {
+			if query.Plan == out.Candidates[i].PlanID {
+				out.SelectedBasis = &out.Candidates[i]
+				break
+			}
+		}
+		out.CandidatePage = min(query.Page, max(1, (out.CandidateCount+out.CandidatePageSize-1)/out.CandidatePageSize))
+		start := (out.CandidatePage - 1) * out.CandidatePageSize
+		out.Candidates = out.Candidates[start:min(start+out.CandidatePageSize, out.CandidateCount)]
 		switch {
 		case !term.Active:
 			out.Message = "该日无有效任职"
@@ -230,46 +268,12 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 				return e
 			}
 			if current != nil {
-				out.Policy = v.project(current.Basis)
+				out.Policy = v.project(current)
 			} else {
-				out.Message = "原计划或薪带在查询日已不适用"
+				out.Message = "原计划或薪标在拟生效日已不适用"
 			}
 		case len(out.Candidates) == 0 && rights.Allows("use", ""):
-			out.Message = "该日没有可采用的基本月薪计划"
-		}
-		if query.Prepare || !rights.Allows("history", "") {
-			return nil
-		}
-		rows, e := u.tx.Query(ctx, awardSelect+"WHERE r.instance_id=$1 AND r.assignment_id=$2 ORDER BY r.effective_date DESC,r.recorded_at DESC,r.revision", s.Instance, id)
-		if e != nil {
-			return e
-		}
-		var records []awardRow
-		for rows.Next() {
-			r, e := scanAward(rows)
-			if e != nil {
-				rows.Close()
-				return e
-			}
-			records = append(records, r)
-		}
-		rows.Close()
-		if e = rows.Err(); e != nil {
-			return e
-		}
-		for _, r := range records {
-			item := r.PayAward
-			item.Basis = nil
-			if rights.Allows("withdraw", "") && item.Current {
-				var amount string
-				if e := u.tx.QueryRow(ctx, `SELECT coalesce((SELECT prev.amount::text FROM compensation.award_period p JOIN compensation.award_revision prev
-                      ON (prev.instance_id,prev.award_id,prev.revision)=(p.instance_id,p.award_id,p.revision)
-                      WHERE p.instance_id=$1 AND p.assignment_id=$2 AND p.start_date<$3 ORDER BY p.start_date DESC LIMIT 1),'')`, s.Instance, id, item.Day).Scan(&amount); e != nil {
-					return e
-				}
-				item.Restoration = &c.AwardRestoration{Amount: amount}
-			}
-			out.Items = append(out.Items, item)
+			out.Message = "该日没有可采用的基本工资计划"
 		}
 		return nil
 	})

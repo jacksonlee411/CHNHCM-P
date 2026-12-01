@@ -156,7 +156,7 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 			if e != nil {
 				return e
 			}
-			if !v.canChoose() {
+			if !v.canChoose("MONTH") && !v.canChoose("YEAR") {
 				return denied()
 			}
 			adopted, e := s.resolveAward(ctx, u, term, in.EffectiveDate, plan, true)
@@ -164,24 +164,28 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 				return e
 			}
 			if adopted == nil {
-				return d.Invalid("planId", "该计划在生效日无法用于本任期的基本月薪")
+				return d.Invalid("planId", "该计划在生效日无法用于本任期的基本工资")
+			}
+			if !v.canChoose(adopted.Frequency) {
+				return denied()
 			}
 			if adopted.Basis.Token != in.BasisToken || in.Component != adopted.Basis.ComponentID {
 				return d.Conflict()
 			}
-			if in.Amount != nil {
-				r.Amount = *in.Amount
+			standard := d.Amounts{Form: "RANGE", Minimum: adopted.Basis.Minimum, Maximum: adopted.Basis.Maximum}
+			input := in.Amount
+			if adopted.Frequency == "YEAR" {
+				standard = d.Amounts{Form: "FIXED", Amount: adopted.Basis.Fixed}
+			} else if input == nil && original && old.adoption.Frequency == "MONTH" {
+				input = &old.Amount
 			}
-			if r.Amount == "" {
-				return d.Invalid("amount", "请填写个人基本工资")
-			}
-			r.Amount, e = d.MonthlyAwardAmount(r.Amount, d.Amounts{Form: "RANGE", Minimum: adopted.Basis.Minimum, Maximum: adopted.Basis.Maximum})
+			r.Amount, e = d.AwardAmount(input, standard)
 			if e != nil {
 				return e
 			}
 			r.adoption = *adopted
 		}
-		if in.Action == "CORRECT" && old.Amount == r.Amount && old.Reason == r.Reason && old.adoption.Basis.PlanID == r.adoption.Basis.PlanID && old.adoption.Basis.ComponentID == r.adoption.Basis.ComponentID {
+		if in.Action == "CORRECT" && old.Amount == r.Amount && old.Reason == r.Reason && old.adoption.Basis.PlanID == r.adoption.Basis.PlanID && old.adoption.Basis.ComponentID == r.adoption.Basis.ComponentID && old.adoption.Basis.RateRevision == r.adoption.Basis.RateRevision {
 			return d.Invalid("amount", "核定内容没有变化")
 		}
 		if in.Action == "ADJUST" {
@@ -189,13 +193,16 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 			if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 				return e
 			}
-			if e == nil && prior.Amount == r.Amount && prior.adoption.Basis.PlanID == r.adoption.Basis.PlanID && prior.adoption.Basis.ComponentID == r.adoption.Basis.ComponentID {
+			if e == nil && prior.Amount == r.Amount && prior.PayMeasure == r.adoption.measure() && prior.adoption.Basis.PlanID == r.adoption.Basis.PlanID {
 				return d.Invalid("amount", "与前一份核定相比没有变化")
 			}
 		}
 		_, e = u.tx.Exec(ctx, `INSERT INTO compensation.award_revision(instance_id,assignment_id,award_id,revision,effective_date,amount,previous,action,reason,note,adoption,operator_id)
  VALUES($1,$2,$3,$4,$5::date,$6::numeric,nullif($7,'')::uuid,$8,$9,$10,$11,$12)`, s.Instance, assignment, r.ID, r.Revision, r.Day, r.Amount, r.Previous, r.Action, r.Reason, r.Note, r.adoption, subject)
 		if e != nil {
+			return e
+		}
+		if e = s.recordComparison(ctx, u, r, head); e != nil {
 			return e
 		}
 		if e = s.applyAwardPeriod(ctx, u, r); e != nil {
@@ -208,6 +215,13 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 			return e
 		}
 		if _, e = u.tx.Exec(ctx, "INSERT INTO compensation.award_outbox VALUES($1,$2,$3,$4)", s.Instance, assignment, r.ID, r.Revision); e != nil {
+			return e
+		}
+		stored, e := s.lookupAward(ctx, u, r.ID, r.Revision)
+		if e != nil {
+			return e
+		}
+		if e = s.createDelivery(ctx, u, stored); e != nil {
 			return e
 		}
 		out.Submission = key

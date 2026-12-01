@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import {
   ObjectForm,
@@ -16,6 +16,8 @@ import * as person from '../personnel/api';
 import { usePageTitle } from '../../shared/navigation';
 import { employment } from './HirePage';
 import PersonIcon from '@mui/icons-material/Person';
+import { logPositions } from '../personnel/historyVisits';
+import { PersonChangeLog } from '../personnel/ChangeLog';
 import { PersonTabs } from '../personnel/PersonTabs';
 import { payAccess } from '../compensation/basePay';
 import { BasePayPanel } from '../compensation/BasePayPanel';
@@ -47,14 +49,16 @@ function AssignmentDetail({
   session: Models['Principal'];
 }) {
 
-  const navigate = useNavigate();
+  const navigate = useNavigate(), route=useLocation();
   const [actionSlot, setActionSlot] = useState<HTMLSpanElement | null>(null);
+  const [payTimelineSlot, setPayTimelineSlot] = useState<HTMLDivElement | null>(null);
   const [historySlot, setHistorySlot] = useState<HTMLDivElement | null>(null);
   const [pageMode, setPageMode] = useState<JobPageMode>('browse');
   const [params, setParams] = useSearchParams();
   const pay = params.get('tab') === 'pay' && !params.has('sourceVersion');
-  const tab = pay ? 'pay' : 'job';
-  usePageTitle(pay ? '薪酬' : '职务信息');
+  const log = params.get('tab') === 'history' && !params.has('sourceVersion');
+  const tab = log ? 'history' : pay ? 'pay' : 'job';
+  usePageTitle(log ? '变更日志' : pay ? '薪酬' : '职务信息');
   const source = params.get('sourceVersion') || undefined;
   const view = person.useRead(JSON.stringify([assignment, day, source]), async () =>
     unwrap(
@@ -67,7 +71,8 @@ function AssignmentDetail({
   const payAccessDay = day || undefined;
   const payRight = person.useRead(data && !source ? JSON.stringify([assignment, payAccessDay, session.subjectId]) : undefined, () => payAccess(assignment, payAccessDay));
   const profile = person.useRead(data?.primaryJob ? id : undefined, () => person.profile(id));
-  const history = person.useRead(data && !source ? id : undefined, () => employment(id));
+  const access = person.useRead(data && !source ? JSON.stringify([id, assignment]) : undefined, () => person.changeAccess(session, id, assignment));
+  const history = person.useRead(data && !source && tab === 'job' ? id : undefined, () => employment(id));
   const otherTerms = history.data?.terms.filter((t) => t.assignment !== assignment);
   const listed = params.get('from') === 'directory',
     query = person.parse(params);
@@ -124,19 +129,41 @@ function AssignmentDetail({
   legacy.set('view', 'history');
   const sourceAssignment = personnelReturn(path + '/assignments/' + assignment + '?' + params);
   if (sourceAssignment) legacy.set('returnTo', sourceAssignment);
-  const browsing = !pay && pageMode === 'browse' && !source;
-  const showRelatedTabs = (pay || pageMode !== 'history') && !source;
+  const browsing = tab === 'job' && pageMode === 'browse' && !source;
+  const showRelatedTabs = (tab !== 'job' || pageMode !== 'history') && !source;
   const dates = data?.effectiveDates || [];
   const hasPay = !!payRight.data?.available;
-  const tabs = showRelatedTabs && (!!profile.data || hasPay);
+  const hasHistory = !!access.data?.length;
+  const tabs = showRelatedTabs && (!!profile.data || hasPay || hasHistory);
   const jobQuery = new URLSearchParams(params);
-  for (const key of ['tab','payDay','award','awardRevision','payFocus']) jobQuery.delete(key);
+  for (const key of ['tab','payDay','selectedAwardId','award','awardRevision','payFocus','returnLog','logAction','logRevision']) jobQuery.delete(key);
   const payQuery = new URLSearchParams(jobQuery);
   payQuery.set('tab', 'pay');
+  const logQuery = new URLSearchParams(jobQuery);
+  logQuery.set('tab', 'history');
+  useEffect(() => {
+    if (!log) return;
+    if ([403,404].includes(view.status || 0) || (view.data && !data)) {
+      navigate(person.path + '?' + person.directoryParams(params, assignment), { replace: true });
+      return;
+    }
+    if (!access.data || hasHistory) return;
+    const previous=route.state?.enteredFrom;
+    if (previous==='pay' && !payRight.data && !payRight.error || previous==='profile' && !profile.data && !profile.error) return;
+    const fallback=previous==='pay' && hasPay ? 'pay' : previous==='profile' && profile.data ? 'profile' : 'job';
+    const target=fallback==='profile' ? path+'?'+personQuery : route.pathname+'?'+(fallback==='pay'?payQuery:jobQuery);
+    navigate(target,{replace:true,state:{focusPersonTab:fallback}});
+  }, [log, access.data, hasHistory, data, view.status, view.data, hasPay, payRight.data, payRight.error, profile.data, profile.error, route.key]);
+  useEffect(() => {
+    if (!tabs && data && route.state?.focusPersonTab===tab) {
+      const heading=document.querySelector<HTMLElement>('.object-page h1');
+      if(heading){heading.tabIndex=-1;heading.focus()}
+    }
+  },[tabs,data,tab,route.key,route.state]);
   const waitingForTabs = showRelatedTabs && data?.primaryJob && !profile.data && !profile.error;
   // A concurrent date adjustment may remove the node that opened a draft.
   // Keep its authorized conflict comparison visible until the user closes it.
-  const explicitUnavailable = !pay && pageMode === 'browse' && !!data && !!day && !source && !dates.includes(day);
+  const explicitUnavailable = tab === 'job' && pageMode === 'browse' && !!data && !!day && !source && !dates.includes(day);
   return (
     <Box className="standard-page object-page">
       <RecordControl
@@ -224,14 +251,14 @@ function AssignmentDetail({
                       profile: profile.data ? path + '?' + personQuery : undefined,
                       job: location.pathname + '?' + jobQuery,
                       pay: hasPay ? location.pathname + '?' + payQuery : undefined,
-                      history: profile.data?.history ? path + '?' + personQuery + '&tab=history' : undefined,
+                      history: hasHistory ? route.pathname + '?' + logQuery : undefined,
                     }}
                   />
                 </Box>
               )
             }
             timeline={
-              browsing &&
+              pay ? <div ref={setPayTimelineSlot} /> : browsing &&
               dates.length > 0 && (
                 <EffectiveDates
                   dates={dates}
@@ -269,12 +296,12 @@ function AssignmentDetail({
               </Stack>
             )}
             <Box
-              hidden={pay}
+              hidden={tab !== 'job'}
               role={tabs ? 'tabpanel' : undefined}
               id="person-job-panel"
               aria-labelledby={tabs ? 'person-job-tab' : undefined}
             >
-              {!pay && <ObjectForm>
+              {tab === 'job' && <ObjectForm>
                 <JobInformation
                   enabled={!!data}
                   current={{ ...view, data }}
@@ -288,7 +315,7 @@ function AssignmentDetail({
                 />
               </ObjectForm>}
             </Box>
-            {hasPay && <ObjectTabPanel prefix="person" value="pay" selected={tab}>{pay && <BasePayPanel assignment={assignment} day={day} session={session} host={actionSlot} onDenied={payRight.refresh}/>}</ObjectTabPanel>}
+            {hasPay && <ObjectTabPanel prefix="person" value="pay" selected={tab}>{pay && <BasePayPanel assignment={assignment} session={session} host={actionSlot} timelineHost={payTimelineSlot} onDenied={payRight.refresh}/>}</ObjectTabPanel>}
             {pay && payRight.error && <Alert severity="error" action={<Button onClick={payRight.refresh}>重试</Button>}>{payRight.error}</Alert>}
             {pay && payRight.data && !hasPay && <Alert severity="info">所选任职的薪酬不可用</Alert>}
             {tabs && (
@@ -296,9 +323,10 @@ function AssignmentDetail({
                 {null}
               </ObjectTabPanel>
             )}
-            {tabs && profile.data?.history && (
+            {access.error && <Alert severity="error" action={<Button onClick={access.refresh}>重试</Button>}>{access.error}</Alert>}
+            {tabs && hasHistory && (
               <ObjectTabPanel prefix="person" value="history" selected={tab}>
-                {null}
+                {log && <PersonChangeLog key={route.key} id={id} assignment={assignment} session={session} params={params} positions={logPositions(session)} returning={!!route.state?.logVisit} recheckProfile={access.refresh}/>}
               </ObjectTabPanel>
             )}
           </ObjectDetailSheet>

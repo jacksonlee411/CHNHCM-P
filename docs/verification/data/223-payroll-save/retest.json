@@ -1,0 +1,52 @@
+{
+  "browser": {
+    "firstPassed": 13,
+    "firstFailed": 1,
+    "firstFailure": "月薪试算已撤去金额权限，保持打开的页面仍可见旧金额。",
+    "retestPassed": 14,
+    "retestFailed": 0,
+    "viewports": {
+      "月薪": {
+        "width": 1440,
+        "height": 900,
+        "outerWidth": 1440,
+        "outerHeight": 900,
+        "zoom": 1,
+        "clientWidth": 1440,
+        "scrollWidth": 1440
+      },
+      "年薪": {
+        "width": 640,
+        "height": 450,
+        "outerWidth": 1280,
+        "outerHeight": 1039,
+        "zoom": 2,
+        "clientWidth": 632,
+        "scrollWidth": 632
+      }
+    }
+  },
+  "isolation": {
+    "postgres": "18.6",
+    "regressions": [
+      "TestHistoricalBasePayUsesCurrentDepartment",
+      "TestCompensationAnnualBasePayThroughHTTP",
+      "TestCompensationAssignmentBasePayThroughHTTP",
+      "TestPayrollTrialQuotesAndRecovery",
+      "TestPayrollTrialOrderedCorrections",
+      "TestPayrollFromSavedAward"
+    ],
+    "finalAPI": [
+      "TestPayrollTrialQuotesAndRecovery",
+      "TestPayrollTrialOrderedCorrections",
+      "TestPayrollFromSavedAward"
+    ],
+    "businessTablesAndOutboxBeforeAndAfterTrialAndCancel": 220
+  },
+  "sourceLedgerRestoration": {
+    "missingEffectivePeriodsBefore": 3,
+    "missingAfterTwoStarts": 0,
+    "legacyReceipts": 3,
+    "retainedTrials": 3
+  }
+}

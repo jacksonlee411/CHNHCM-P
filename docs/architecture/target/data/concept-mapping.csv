@@ -30,7 +30,7 @@ C028,2,Position hierarchy / Manager relationship,"M03,M04",采纳,M03岗位层�
 C029,3,LDG,X02,语义替代,法规上下文、地区币种与政策适用，非物理复制Oracle对象,c02-payroll-concepts:LAW
 C030,3,PSU,"M02,M10",语义替代,M02声明薪资责任用途；M10 PayrollContext绑定人员和该责任用途，不并入单一组织树,"c02-payroll-concepts:LEG,CTX"
 C031,3,TRU,M11,语义替代,扣缴/报告登记与用途，按中国申报责任表达,m11:REG
-C032,3,Payroll Relationship,"M10,M11",语义替代,PayrollContext连接Person与薪资责任主体；PayrollMembership连接任职、计薪上下文及工资定义；税务/参缴累计独立,"c02-payroll-concepts:PERSON,CTX,MEM"
+C032,3,Payroll Relationship,"M10,M11",语义替代,PayrollContext连接Person与薪资责任主体；PayrollMembership按日期连接任职、计薪上下文、工资组及其采用的工资定义；税务/参缴累计独立,"c02-payroll-concepts:PERSON,CTX,MEM,GRP"
 C033,3,Country Extension,"X02,M11,M12",语义替代,中国政策包、地区适用和领域规则版本,c02-payroll-concepts:LAW
 C034,3,Organization Calculation Card,"M11,M12",语义替代,主体登记、资格/扣缴/参缴事实及规则引用，不照搬卡片形状,"m11:REG,ID,POL;m12:P,BASE"
 C035,3,Payroll Definition,M10,采纳,工资定义及周期、所属期和运行规则,"c02-payroll-concepts:DEF,RUN"

@@ -1,0 +1,298 @@
+package postgres
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
+)
+
+func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (out p.Desk, err error) {
+	if !slices.Contains([]string{"", "primary", "secondary"}, q.Primary) || q.Page < 1 || q.Page > 1000000 || !slices.Contains([]int{20, 50, 100}, q.Size) ||
+		!slices.Contains([]string{"", "name", "-name", "number", "-number"}, q.Sort) ||
+		q.Assignment != "" && !f.ValidID(q.Assignment) || q.Period != "" && !f.ValidID(q.Period) {
+		return out, invalid("请核对工资期、任职和查询条件")
+	}
+	out = p.Desk{DefaultDate: "1900-01-01", Terms: []p.Term{}, Page: 1}
+	action := "read"
+	if q.Passive {
+		action = "refresh"
+	}
+	err = s.within(ctx, cred, action, func(ctx context.Context, u *unit) error {
+		out.Access = u.access
+		rows, e := u.tx.Query(ctx, "SELECT id::text,to_char(month,'YYYY-MM'),basis,cardinality(days) FROM payroll.calendar_period WHERE instance_id=$1 ORDER BY month DESC", s.Instance)
+		if e != nil {
+			return e
+		}
+		out.Calendars, e = pgx.CollectRows(rows, pgx.RowToStructByPos[p.Calendar])
+		if e != nil {
+			return e
+		}
+		if len(out.Calendars) == 0 && q.Period == "" {
+			return nil
+		}
+		ix := 0
+		if q.Period != "" {
+			ix = slices.IndexFunc(out.Calendars, func(v p.Calendar) bool { return v.ID == q.Period })
+			if ix < 0 {
+				return missing()
+			}
+		}
+		calendar := out.Calendars[ix]
+		out.Period = calendar.ID
+		span := monthPeriod(calendar.Month)
+		inputs, e := s.Feed.PeriodDeliveries(ctx, span, q.Assignment)
+		if e != nil {
+			return e
+		}
+		byTerm := map[string][]c.PeriodDelivery{}
+		for _, input := range inputs {
+			id := input.Delivery.Assignment
+			byTerm[id] = append(byTerm[id], input)
+		}
+		// A historical result remains reachable after its original input is withdrawn.
+		rows, e = u.tx.Query(ctx, `SELECT DISTINCT assignment_id::text FROM payroll.trial WHERE instance_id=$1 AND calendar_id=$2
+ AND ($3='' OR assignment_id=nullif($3,'')::uuid)`, s.Instance, calendar.ID, q.Assignment)
+		if e != nil {
+			return e
+		}
+		ids, e := pgx.CollectRows(rows, pgx.RowTo[string])
+		if e != nil {
+			return e
+		}
+		hasTrial := map[string]bool{}
+		for _, id := range ids {
+			hasTrial[id] = true
+			if _, ok := byTerm[id]; !ok {
+				byTerm[id] = nil
+			}
+		}
+		var persons []string
+		candidates := map[string]deskCandidate{}
+		for id, inputs := range byTerm {
+			candidate, visible, e := s.candidate(ctx, u, id, span, inputs, hasTrial[id])
+			row := candidate.term
+			if e != nil {
+				return e
+			}
+			if visible {
+				candidates[id] = candidate
+				out.Terms = append(out.Terms, row)
+				persons = append(persons, row.Person)
+			}
+		}
+		if q.Assignment != "" && len(out.Terms) == 0 {
+			return missing()
+		}
+		labels, keyword, e := s.People(ctx, cred, persons, q.Ref)
+		if e != nil && (q.Ref != "" || !hidden(e)) {
+			return e
+		}
+		out.Searchable = e == nil
+		out.Keyword = keyword
+		type identity struct{ name, number string }
+		names := map[string]identity{}
+		for _, v := range labels {
+			names[v.ID] = identity{v.Name, v.Number}
+		}
+		for i, row := range out.Terms {
+			out.Terms[i].Name = names[row.Person].name
+			out.Terms[i].Number = names[row.Person].number
+		}
+		out.ShowHistory = slices.ContainsFunc(out.Terms, func(row p.Term) bool { return row.History })
+		if q.Primary != "" {
+			out.Terms = slices.DeleteFunc(out.Terms, func(row p.Term) bool { return row.Primary != (q.Primary == "primary") })
+		}
+		if q.Ref != "" {
+			out.Terms = slices.DeleteFunc(out.Terms, func(row p.Term) bool { _, ok := names[row.Person]; return !ok })
+		}
+		slices.SortFunc(out.Terms, func(a, b p.Term) int {
+			order := cmp.Compare(a.Number, b.Number)
+			if strings.TrimPrefix(q.Sort, "-") == "name" {
+				order = cmp.Compare(a.Name, b.Name)
+			}
+			if strings.HasPrefix(q.Sort, "-") {
+				order = -order
+			}
+			return cmp.Or(order, cmp.Compare(a.Person, b.Person), cmp.Compare(a.RecordNumber, b.RecordNumber), cmp.Compare(a.Assignment, b.Assignment))
+		})
+		out.Total = len(out.Terms)
+		out.Page = min(q.Page, max(1, (out.Total+q.Size-1)/q.Size))
+		offset := (out.Page - 1) * q.Size
+		out.Terms = out.Terms[offset:min(offset+q.Size, out.Total)]
+		for i := range out.Terms {
+			if err := s.fillDeskRow(ctx, u, &out.Terms[i], candidates[out.Terms[i].Assignment], calendar, q.Assignment != ""); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return
+}
+
+type deskCandidate struct {
+	term   p.Term
+	inputs []c.PeriodDelivery
+	head   int64
+	masked bool
+}
+
+// Determine row membership before counting or paginating. A visible historical
+// trial keeps its row even after cancellation of the employment or pay award.
+func (s *Store) candidate(ctx context.Context, u *unit, id string, span f.Period, inputs []c.PeriodDelivery, hasTrial bool) (candidate deskCandidate, visible bool, err error) {
+	term, rights, e := s.term(ctx, u, id, false)
+	if hidden(e) {
+		return candidate, false, nil
+	}
+	if e != nil {
+		return candidate, false, e
+	}
+	candidate.term = p.Term{Assignment: id, Person: term.Person, RecordNumber: term.RecordNumber, Primary: term.RecordNumber == 0, History: rights.Allows("history", "")}
+	visible = hasTrial && rights.Allows("history", "")
+	span.From = max(span.From, term.From)
+	if term.Until != "" {
+		span.Until = min(span.Until, term.Until)
+	}
+	if term.Cancelled || !span.Valid() || len(inputs) == 0 {
+		return candidate, visible, nil
+	}
+	windows, e := s.activeWindows(ctx, u, id, span)
+	if e != nil {
+		return candidate, false, e
+	}
+	candidate.head, e = s.Feed.DeliveryHead(ctx, id)
+	if e != nil {
+		return candidate, false, e
+	}
+	for _, input := range inputs {
+		for _, w := range windows {
+			if !input.Period.Overlaps(w) {
+				continue
+			}
+			if !rights.Allows("history", "") && input.Delivery.Version != candidate.head {
+				candidate.masked = true
+				continue
+			}
+			part := f.Period{From: max(input.Period.From, w.From), Until: w.Until}
+			if input.Period.Until != "" {
+				part.Until = min(part.Until, input.Period.Until)
+			}
+			candidate.inputs = append(candidate.inputs, c.PeriodDelivery{Period: part, Delivery: input.Delivery})
+		}
+	}
+	return candidate, visible || len(candidate.inputs) > 0, nil
+}
+
+func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate deskCandidate, calendar p.Calendar, detail bool) error {
+	if row.History {
+		trials, e := s.periodTrials(ctx, u, row.Assignment, calendar, detail)
+		if e != nil {
+			return e
+		}
+		if len(trials) > 0 {
+			row.Latest = &trials[0]
+			if detail {
+				row.Trials = trials
+			}
+		}
+	}
+	if len(candidate.inputs) == 0 {
+		return nil
+	}
+	for _, input := range candidate.inputs {
+		source, e := s.periodSource(ctx, u, input.Delivery, input.Period)
+		if e != nil {
+			return e
+		}
+		if source.Issue != "" {
+			row.Issue = source.Issue
+		}
+		if detail {
+			row.Sources = append(row.Sources, source)
+		}
+	}
+	// Automatic adoption must process pending predecessors in order, including
+	// sources outside this period. Only expose the blocker with current history rights.
+	_, adopted, e := s.progress(ctx, u, row.Assignment)
+	if e != nil {
+		return e
+	}
+	for version := adopted + 1; version <= candidate.head; version++ {
+		event, e := s.Feed.DeliveryAt(ctx, row.Assignment, version)
+		if e != nil {
+			return e
+		}
+		if event.Effective == nil {
+			continue
+		}
+		source, e := s.periodSource(ctx, u, event, event.Period)
+		if e != nil {
+			return e
+		}
+		if source.Issue == "" {
+			continue
+		}
+		row.Issue = source.Issue
+		if !row.History && version != candidate.head {
+			row.Issue = "工资核算依据尚未齐备，请联系薪酬核算员"
+		} else if detail && !slices.ContainsFunc(row.Sources, func(v p.Source) bool { return v.Version == version && v.Issue != "" }) {
+			row.Blocker = &source
+		}
+		break
+	}
+	row.CanRun = u.access.Run && !candidate.masked && row.Issue == ""
+	return nil
+}
+
+func (s *Store) periodSource(ctx context.Context, u *unit, event c.Delivery, span f.Period) (p.Source, error) {
+	quote := event.Effective
+	ms, e := s.mappings(ctx, u, quote.Component)
+	if e != nil {
+		return p.Source{}, e
+	}
+	event.Period = span
+	_, issue := applicableMappings(event, ms)
+	return p.Source{Period: span, Version: event.Version, ID: event.ID, Award: quote.ID, Revision: quote.Revision, Amount: quote.Amount, Frequency: quote.Frequency, Action: event.Action, Issue: issue, Mappings: ms, Mapping: mappingAt(ms, span.From)}, nil
+}
+
+func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p.Calendar, all bool) ([]p.TrialSummary, error) {
+	sql := `SELECT id::text,status,result->>'gross',(result->>'watermark')::bigint,recorded_at FROM payroll.trial
+ WHERE instance_id=$1 AND calendar_id=$2 AND assignment_id=$3 ORDER BY recorded_at DESC,id DESC`
+	if !all {
+		sql += " LIMIT 1"
+	}
+	rows, e := u.tx.Query(ctx, sql, s.Instance, calendar.ID, id)
+	if e != nil {
+		return nil, e
+	}
+	type entry struct {
+		summary   p.TrialSummary
+		watermark int64
+	}
+	entries, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (v entry, err error) {
+		var at time.Time
+		err = r.Scan(&v.summary.ID, &v.summary.Status, &v.summary.Gross, &v.watermark, &at)
+		v.summary.RecordedAt = at.UTC().Format(time.RFC3339Nano)
+		v.summary.Month = calendar.Month
+		return
+	})
+	if e != nil {
+		return nil, e
+	}
+	out := make([]p.TrialSummary, 0, len(entries))
+	for _, v := range entries {
+		trial := p.Trial{TrialRef: v.summary.TrialRef, Watermark: v.watermark}
+		if e = s.currentStatus(ctx, id, &trial); e != nil {
+			return nil, e
+		}
+		v.summary.Status = trial.Status
+		out = append(out, v.summary)
+	}
+	return out, nil
+}

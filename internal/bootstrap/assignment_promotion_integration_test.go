@@ -148,6 +148,56 @@ func TestAssignmentPromotionUsesActualGradeAndOneDailySource(t *testing.T) {
 			register := func(kind, department string) M {
 				return b.call("GET", "/api/v1/employment-actions?kind="+kind+"&department="+department+"&businessFrom="+day+"&businessTo="+day, nil, "", 200)
 			}
+			if mode == "pair" || mode == "forward" || mode == "reverse" {
+				page := b.call("POST", "/api/v1/persons/"+x.person+"/changes", M{"mode": "unified", "assignmentId": assignment, "source": "job"}, "", 200)
+				groups, actions := 0, 0
+				for _, raw := range page["items"].([]any) {
+					g := raw.(M)
+					if g["effectiveDate"] != day {
+						continue
+					}
+					n := 0
+					for _, v := range g["originals"].([]any) {
+						o := v.(M)
+						if o["label"] == "晋升" || o["label"] == "调动" {
+							n++
+							b.call("GET", "/api/v1/employment-actions/"+o["id"].(string)+"?adoptedRef="+o["revision"].(string), nil, "", 200)
+						}
+					}
+					if n > 0 {
+						groups++
+						actions += n
+					}
+				}
+				want := 2
+				if mode == "pair" {
+					want = 1
+				}
+				if groups != want || actions != 2 {
+					t.Fatalf("expected %d groups and two originals, got %d/%d: %v", want, groups, actions, page)
+				}
+			}
+			if mode == "pair" {
+				x.h.policy("UPDATE access.employment_grant SET department_id=$2 WHERE principal_id=$1 AND action='register.read'", b.subject, dep)
+				page := b.call("POST", "/api/v1/persons/"+x.person+"/changes", M{"mode": "unified", "assignmentId": assignment, "source": "job"}, "", 200)
+				seen := 0
+				for _, v := range page["items"].([]any) {
+					g := v.(M)
+					for _, v := range g["originals"].([]any) {
+						o := v.(M)
+						if o["label"] == "晋升" || g["action"] == "晋升、调动" {
+							t.Fatal("undisclosed companion", g)
+						}
+						if o["label"] == "调动" && g["effectiveDate"] == day {
+							seen++
+						}
+					}
+				}
+				if seen != 1 {
+					t.Fatal("visible transfer missing", page)
+				}
+				x.h.policy("UPDATE access.employment_grant SET department_id=NULL WHERE principal_id=$1 AND action='register.read'", b.subject)
+			}
 			if register("Promotion", x.dep)["total"] != 1.0 || register("Promotion", dep)["total"] != 0.0 {
 				t.Fatal("晋升发生部门筛选")
 			}

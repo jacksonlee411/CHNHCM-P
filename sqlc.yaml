@@ -1,7 +1,14 @@
 version: '2'
 sql:
   - engine: postgresql
-    schema: db/migrations
+    # sqlc's static catalog does not apply ALTER FUNCTION ... RENAME.
+    schema: &migrations
+      - db/migrations/000[0-6]*.sql
+      - db/sqlc/after-00069.sql
+      - db/migrations/000[7-9]*.sql
+      - db/migrations/00[1-9]*.sql
+      - db/migrations/0[1-9]*.sql
+      - db/migrations/[1-9]*.sql
     queries: db/queries/organization
     gen:
       go:
@@ -19,7 +26,7 @@ sql:
               type: string
               pointer: true
   - engine: postgresql
-    schema: db/migrations
+    schema: *migrations
     queries: db/queries/access/queries.sql
     gen:
       go:
@@ -37,7 +44,7 @@ sql:
               type: string
               pointer: true
   - engine: postgresql
-    schema: db/migrations
+    schema: *migrations
     queries: db/queries/staffing
     gen:
       go:
@@ -49,7 +56,7 @@ sql:
           - db_type: uuid
             go_type: string
   - engine: postgresql
-    schema: db/migrations
+    schema: *migrations
     queries: db/queries/personnel
     gen:
       go:

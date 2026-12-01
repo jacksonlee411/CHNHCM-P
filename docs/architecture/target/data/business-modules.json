@@ -1644,7 +1644,8 @@
       "薪酬授予引用任职、费率、绩效等来源版本；来源变化只产生待复核影响。",
       "同一授予不得同时以固定条款和一次性输入重复进入工资；计薪分配由M10承担。",
       "现阶段薪酬计划、组成项和职级标准由有对应权限的管理员直接维护，保存后按生效日采用。命令核验权限、版本和引用，不设人工复核流程。[全项目阶段规则](../../../adr/213-administrator-maintenance-and-effectivity.md) · [首期业务范围](../../../specs/m09/211-compensation-configuration.md#policy-decisions)",
-      "AwardDelivery 交付适用于该任职的约定金额或小时单价、币种、频率、单位及来源版本。工资域按实际工资期办理换算和期间分摊，预算报价单独维护（DDD §2.12）。"
+      "AwardDelivery 交付适用于该任职的约定金额或小时单价、币种、频率、单位及来源版本。工资域按实际工资期办理换算和期间分摊，预算报价单独维护（DDD §2.12）。",
+      "周期、名单、分配预算及逐人分配由 M09 维护。确认周期行与日常定薪共用个人核定，下发和采用分别留据。[周期分配](../../../specs/m09/222-compensation-cycle-allocation.md) · [下发与采用](../../../specs/m10/221-award-delivery-adoption.md)"
     ],
     "contract": "从M03获取职级/职位、M17获取确认绩效；向M10提供已确认授予，向M03提供有标记的预算报价。",
     "china": "基本工资、津贴、奖金、年薪拆分及非现金待遇分别表达；税务所得分类由M11判断。",
@@ -1774,13 +1775,18 @@
       ],
       [
         "PayrollMembership / Allocation",
-        "membershipId＋assignmentId＋contextId＋definitionId＋有效期",
-        "成员拥有分配事实；登记到唯一PayrollAllocationSet，同用途跨成员的重叠/总量通过共同事务守卫"
+        "membershipId＋assignmentId＋contextId＋groupId＋definitionId＋有效期",
+        "成员拥有分配事实，按任职、支付责任和用途归组，采用组及工资定义修订。同用途全部成员的重叠和总量由唯一 PayrollAllocationSet 在同一事务核验。"
+      ],
+      [
+        "PayrollGroup",
+        "客户＋groupId，按生效日及修订读取",
+        "一个工资组在同一日期归一个支付实体，按用途采用工资定义并提供频率、折算政策、发薪日安排及默认资格组。"
       ],
       [
         "PayrollDefinition / Calendar",
-        "definitionId；calendarId＋period",
-        "周期、期间、计薪/支付日；RunType和报告归并范围为PayrollDefinition内版本化值定义"
+        "definitionId；calendarId＋groupId＋所属期＋运行类型",
+        "多组可共用工资定义的项目与计算规则，运行类型和报告归并范围由工资定义版本维护。每本日历属于一个工资组，按期记录计薪日、折算依据、分母、计划支付日和采用修订。"
       ],
       [
         "Element / PayrollInput / CalculationRule",
@@ -1846,7 +1852,7 @@
       "封存协调器同时提交Payroll结果、M11 TaxCommitment、M12实际代扣消费及各自Outbox；任一守卫失败均回滚。累计确认与付款按M11政策合同独立办理。",
       "发布工资单独立于封存和付款；读取需Published、visibleFrom和X03当前字段权限。撤回/替代同步阻断旧常规内容读取。",
       "预计前项累计支持计划/模拟，后项通过原TaxCommitment的SealNextItem续办，实际锚点核实前不形成可执行/可发布工资；历史封存件保持hold，正式后继重新封存。",
-      "PayrollContext归集同一人员在薪资责任用途下的计薪成员；PayrollMembership连接任职、上下文和工资定义。税务及参缴累计键独立由M11/M12确定。",
+      "PayrollContext 归集同一人同一薪资责任下的成员。每份实际任职按日期和用途归工资组，只有一个有依据的候选时可带入，多候选由获权人选定，缺组或日历冲突阻断受影响单元。多组可共用工资定义，协调日历组保留各本支付日。税务和参缴归集由 M11、M12 另判。",
       "本域按对象和动作定义核验/核准要求；决定绑定确切版本及政策，生效命令重核权限、版本和决定有效性；待办完成不替代业务事实。",
       "每任职及计薪用途只有一个稳定PayrollAllocationSet。新建、转组、终结和更正先锁受影响集合及全部成员，以可比单位按所有日期段校验重叠/总量，再同事务写成员、集合修订和Outbox；不同membershipId或contextId不能绕过范围守卫。",
       "配置发布与业务执行分别有端口：Element、CalculationRule（含参数/查表）、Calendar、FlowDefinition、BalanceDefinition/Group独立版本化发布，输入/运行固定采用版本；发布不直接执行或重释已封存结果。",
@@ -1857,7 +1863,8 @@
       "CalculationRule 采用 ConversionProrationPolicy 的频率和单位换算、期间分摊及舍入顺序。固定工资使用完整参考期分母，小时单价按确认的计薪小时计量（DDD §2.12，AC05）。",
       "DependencyManifest固定来源/授予/任职、规则查表、政策、日历/标准工时、分摊、汇率（适用时）、舍入和引擎合同版本；可解释不等于旧算法永久可重跑。缺依赖明确报告，不能只存hash（DDD §6.1）。",
       "来源插入/截断/撤销按PayrollImpactPolicy形成去重RetroCase/ImpactAssessment；无影响、待核、需处理、候选更新/后继形成及关闭保存政策和证据。Inbox/Ack不等于闭环；新封存同步校验依赖（DDD §6.2）。",
-      "采用标准小时法时，覆盖小时和完整参考期小时取同一任职日历。例如约定月额 5000，覆盖 80 小时、全期 160 小时，结果为 2500。按段保留日历与分母（AC05）。"
+      "采用标准小时法时，覆盖小时和完整参考期小时取同一任职日历。例如约定月额 5000，覆盖 80 小时、全期 160 小时，结果为 2500。按段保留日历与分母（AC05）。",
+      "同一持续条款按适用工资期采用，一次性授予的正式消费跨日历和运行共同守卫。下发乱序、撤去及补拉按[核定采用合同](../../../specs/m10/221-award-delivery-adoption.md)办理。"
     ],
     "contract": "消费来源公开合同，自有ACL、采用及去重；通过M11/M12公开写端口共享短事务封存，输出唯一应付/成本变动。工资单由本域发布，M20经受控查询展示。",
     "china": "计薪期间、所得归属期、支付日、申报期分别记录；跨年追溯交给M11按政策路由。",
@@ -1869,7 +1876,8 @@
       "同任职、日期段及用途上限100%，并发新增两份不同上下文的60%分配只能一份成功；跨段变更及反向更正也经同一集合守卫。",
       "发布新追溯策略不抹去旧影响记录；未选择的变化仍可按显式决定建案，关键来源失效仍阻断执行。",
       "原100、首次120、再次130，对外累计变动仅100+20+10；并发更正、零差额及中间更正撤销都保留系列链及当前基准。",
-      "晋升/授予通知已收但未评估时，Journey不得报工资处理完成；案关闭后再更正保留原结论并关联后继案（AC01/AC07）。"
+      "晋升/授予通知已收但未评估时，Journey不得报工资处理完成；案关闭后再更正保留原结论并关联后继案（AC01/AC07）。",
+      "同一公司主岗和月中新兼岗分别归自然日组和工作日组。兼岗 2,200 × 8/22 得 800.00、次月 15 日支付。错归自然日组会得 733.33、次月 10 日支付。"
     ],
     "nodes": [
       [
@@ -1985,6 +1993,11 @@
       [
         "DEPS",
         "DependencyManifest 来源 规则 日历 舍入",
+        "own"
+      ],
+      [
+        "GRP",
+        "PayrollGroup 工资组与发薪安排",
         "own"
       ]
     ],
@@ -2118,11 +2131,22 @@
         "R",
         "DEPS",
         "封存精确依赖及轨迹"
+      ],
+      [
+        "GRP",
+        "A",
+        "按任职及生效日选组"
+      ],
+      [
+        "GRP",
+        "DEF",
+        "组采用共用工资定义及本组日历"
       ]
     ],
     "aggregate_ownership": [
       "PayrollContext根 / EstablishPayrollContext",
       "PayrollMembership根含Allocation，仅经集合协调入口 / AssignPayroll、EndPayrollMembership、CorrectAllocation",
+      "PayrollGroup配置根 / PublishPayrollGroup、RetirePayrollGroup",
       "PayrollDefinition与Calendar独立根 / PublishPayrollDefinition、PublishPayrollCalendar",
       "Element与CalculationRule独立配置根；PayrollInput根含Entry / PublishElement、PublishCalculationRule、AdoptInput、RetirePayrollConfiguration",
       "PayrollRun只持结果引用；PayrollResult与PayrollBalance独立根 / SealResult",

@@ -1,0 +1,75 @@
+{
+  "environment": {
+    "profile": "default",
+    "web": "http://127.0.0.1:4380",
+    "apiPort": 8380,
+    "databasePort": 54370,
+    "businessToday": "2026-11-29",
+    "commit": "d770908cc66c3cd74a6806542412595437a661e4",
+    "apiSHA256": "3824de71bf895288fb83dd5a91b64878d8c9641fa28b7996cecd4365432a3878",
+    "entryBundle": "assets/index-FWsNVvH2.js",
+    "entrySHA256": "9e760e6887e47f745d900afe2e8ef184be910e023bf3da9197977c4eecf22785"
+  },
+  "originalResultsBefore": {
+    "scope": "before",
+    "planDays": 12,
+    "policyOriginals": 8,
+    "policyReceipts": 8,
+    "payOriginals": 4,
+    "payReceipts": 4
+  },
+  "handoff": {
+    "scope": "handoff",
+    "planDays": 12,
+    "policyOriginals": 8,
+    "policyReceipts": 8,
+    "payOriginals": 4,
+    "payReceipts": 4,
+    "businessToday": "2026-11-29",
+    "planCode": "OPS-Y217",
+    "planId": "236e7ca7-35d2-43d4-bf64-9eed3fb59e9a",
+    "planSubmissionId": "06429fab-d83d-44d8-9071-8e43f19295bb",
+    "submissionId": "e13586ca-24bf-4e04-b226-4c5009faa73e",
+    "annual": {
+      "assignment": "81392cea-49be-4ec5-8ebe-8d61b1ba77b1",
+      "person": "e8c55ee2-c12b-41c6-9bd6-d06546bb5e4c",
+      "effectiveDate": "2027-02-01",
+      "awardId": "c44007cf-cd6e-453d-ac80-e8766cef3cab",
+      "revision": "5401484b-2c05-427c-94bf-72d1b571134d",
+      "amount": "180000.00",
+      "unit": "PER_YEAR",
+      "target": "22500.00"
+    },
+    "readOnly": "12000.00 元/月，兼岗未获权"
+  },
+  "readAgainAfterAnnualAward": {
+    "scope": "after",
+    "planDays": 12,
+    "policyOriginals": 8,
+    "policyReceipts": 8,
+    "payOriginals": 4,
+    "payReceipts": 4,
+    "sameAnnualRevision": true
+  },
+  "oldWindowAt4380": {
+    "before": "12000.00 CNY/PER_MONTH",
+    "afterUpgradeHTTP": 400,
+    "afterRefresh": "13000.00 CNY/PER_MONTH"
+  },
+  "restoredCopy": {
+    "oldWebEntries": {
+      "original": 400,
+      "editorContext": 400,
+      "write": 400,
+      "recovery": 400,
+      "decisionsOnDay": 0
+    },
+    "acceptedBeforeUpgrade": {
+      "day": "2027-03-01",
+      "amount": "13100.00",
+      "unit": "PER_MONTH",
+      "sameRevision": true,
+      "decisions": 1
+    }
+  }
+}

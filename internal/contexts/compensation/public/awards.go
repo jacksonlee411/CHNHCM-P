@@ -9,7 +9,20 @@ type PayAllowance struct {
 	Name   string `json:"name"`
 	Amount string `json:"amount"`
 }
+type PayMeasure struct {
+	Currency  string `json:"currency,omitempty"`
+	Frequency string `json:"frequency,omitempty"`
+	Unit      string `json:"unit,omitempty"`
+}
+type PayTarget struct {
+	Name       string `json:"name"`
+	Percentage string `json:"percentage"`
+	Amount     string `json:"amount"`
+}
 type PayBasis struct {
+	PayMeasure
+	Fixed         string         `json:"fixed,omitempty"`
+	Targets       []PayTarget    `json:"targets,omitempty"`
 	PlanID        string         `json:"planId,omitempty"`
 	PlanName      string         `json:"planName,omitempty"`
 	PlanCode      string         `json:"planCode,omitempty"`
@@ -31,31 +44,49 @@ type PayBasis struct {
 	Token         string         `json:"token,omitempty"`
 }
 type PayAward struct {
-	ID          string            `json:"awardId"`
-	Revision    string            `json:"revision"`
-	Assignment  string            `json:"assignmentId"`
-	Day         string            `json:"effectiveDate"`
-	Action      string            `json:"action"`
-	Amount      string            `json:"amount"`
-	Reason      string            `json:"reason"`
-	Note        string            `json:"note,omitempty"`
-	RecordedAt  string            `json:"recordedAt"`
-	Operator    string            `json:"operator,omitempty"`
-	Basis       *PayBasis         `json:"basis,omitempty"`
-	Previous    string            `json:"previous,omitempty"`
-	Current     bool              `json:"current"`
-	Restoration *AwardRestoration `json:"restoration,omitempty"`
+	PayMeasure
+	ID                 string            `json:"awardId"`
+	Revision           string            `json:"revision"`
+	Assignment         string            `json:"assignmentId"`
+	Day                string            `json:"effectiveDate"`
+	Action             string            `json:"action"`
+	Amount             string            `json:"amount"`
+	Reason             string            `json:"reason"`
+	Note               string            `json:"note,omitempty"`
+	RecordedAt         string            `json:"recordedAt"`
+	Operator           string            `json:"operator,omitempty"`
+	Basis              *PayBasis         `json:"basis,omitempty"`
+	Previous           string            `json:"previous,omitempty"`
+	Current            bool              `json:"current"`
+	Comparison         *AwardComparison  `json:"comparison,omitempty"`
+	OperatorIdentified bool              `json:"operatorIdentified,omitempty"`
+	Restoration        *AwardRestoration `json:"restoration,omitempty"`
+}
+type AwardRevisionRef struct {
+	ID       string `json:"awardId"`
+	Revision string `json:"revision"`
+}
+type AwardComparison struct {
+	BeforeOriginal *AwardRevisionRef `json:"beforeOriginal,omitempty"`
+	AfterOriginal  *AwardRevisionRef `json:"afterOriginal,omitempty"`
+	Before         string            `json:"before,omitempty"`
+	After          string            `json:"after,omitempty"`
 }
 type AwardRestoration struct {
-	Amount string `json:"amount,omitempty"`
+	PayMeasure
+	NextDate string `json:"nextEffectiveDate,omitempty"`
+	Amount   string `json:"amount,omitempty"`
 }
 type PayQuery struct {
-	Day     string
-	Page    int
-	Plan    string
-	Prepare bool
+	Award, Revision     string
+	Day                 string
+	Page                int
+	Plan                string
+	CompareTwelveMonths bool
 }
 type PayDetail struct {
+	Target            *PayAward  `json:"target,omitempty"`
+	MonthlyEquivalent string     `json:"monthlyEquivalent,omitempty"`
 	CandidateCount    int        `json:"candidateCount"`
 	CandidatePage     int        `json:"candidatePage"`
 	CandidatePageSize int        `json:"candidatePageSize"`
@@ -69,7 +100,28 @@ type PayDetail struct {
 	Policy            *PayBasis  `json:"policy,omitempty"`
 	Message           string     `json:"message,omitempty"`
 	Candidates        []PayBasis `json:"candidates"`
-	Items             []PayAward `json:"items"`
+}
+type AwardDate struct {
+	ID  string `json:"awardId"`
+	Day string `json:"effectiveDate"`
+}
+type PayPolicyPeriod struct {
+	RateUnavailable bool      `json:"rateUnavailable,omitempty"`
+	From            string    `json:"from"`
+	EndInclusive    string    `json:"endInclusive,omitempty"`
+	Basis           *PayBasis `json:"basis,omitempty"`
+}
+type PayTimeline struct {
+	Future        bool              `json:"future,omitempty"`
+	Assignment    string            `json:"assignmentId"`
+	Version       string            `json:"version"`
+	Dates         []AwardDate       `json:"dates"`
+	Current       *PayAward         `json:"current,omitempty"`
+	From          string            `json:"from,omitempty"`
+	EndInclusive  string            `json:"endInclusive,omitempty"`
+	PolicyPeriods []PayPolicyPeriod `json:"policyPeriods"`
+	Actions       []string          `json:"actions"`
+	Message       string            `json:"message,omitempty"`
 }
 type ConfirmAward struct {
 	Action          string  `json:"action"`
@@ -99,7 +151,10 @@ type AwardResolution struct {
 	Confirmation string    `json:"confirmation,omitempty"`
 }
 type AwardService interface {
+	PayHistoryAccess(context.Context, foundation.Credentials, string) (bool, error)
+	PayHistory(context.Context, foundation.Credentials, string) ([]foundation.HistoryEntry, error)
 	PayAccess(context.Context, foundation.Credentials, string, string) (bool, error)
+	AwardTimeline(context.Context, foundation.Credentials, string, string) (PayTimeline, error)
 	BasePay(context.Context, foundation.Credentials, string, PayQuery) (PayDetail, error)
 	ConfirmAward(context.Context, foundation.Credentials, string, string, string, ConfirmAward) (AwardReceipt, error)
 	AwardOriginal(context.Context, foundation.Credentials, string, string) (PayAward, error)

@@ -1,0 +1,17 @@
+{
+  "renderer": "@mermaid-js/mermaid-cli",
+  "version": "12.0.0",
+  "browser": "Chrome/140.0.7339.186",
+  "generatedAt": "2026-12-01T08:24:21.739Z",
+  "partial": true,
+  "diagrams": [
+    {
+      "file": "c02-payroll-concepts.mmd",
+      "title": null,
+      "sourceSha256": "2c98f6b5113ca2e56cf3663310b64f8bf462b1e6dce02adc0599bd69f5e09ef0",
+      "svgSha256": "f8c8f2f66f6d82aaeec7afc79255a0b18aecb2b3e30cb151701b32dc1336a697",
+      "bytes": 131209,
+      "status": "rendered"
+    }
+  ]
+}

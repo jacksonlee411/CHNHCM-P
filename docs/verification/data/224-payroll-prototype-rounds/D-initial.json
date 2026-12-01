@@ -1,0 +1,258 @@
+{
+  "stage": "D",
+  "version": "initial",
+  "recordedUTC": "2026-12-01T05:39:49.260Z",
+  "viewport": [
+    1440,
+    900
+  ],
+  "native200": [
+    640,
+    450,
+    2
+  ],
+  "pages": 31,
+  "checks": 275,
+  "issues": 18,
+  "results": [
+    {
+      "id": "D01",
+      "checks": 12,
+      "issues": [
+        "画面缺少「试算毛薪」"
+      ],
+      "pngSHA256": "0a82aa43667d002d2f03568038ce3193c30356227d61333ef68808ccb5635afc",
+      "zoomScroll": 87
+    },
+    {
+      "id": "D02",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "52a8037806068f7c3ee7a64e151a0c65c27a1ec9b9d475f45e36f5ac3063f90f",
+      "zoomScroll": 267
+    },
+    {
+      "id": "D03",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "ea4ed0f9d8a29a46406caf6c578dcec4380b05b22b2008ae87e68aaff63d1819",
+      "zoomScroll": 244
+    },
+    {
+      "id": "D04",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "273e65549807ecec84ef2df7f76d2a7cfc172655fe7a93b643e59874992add71",
+      "zoomScroll": 131
+    },
+    {
+      "id": "D05",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "14e0bf75743b8f6ad1e13ca8edf88f7cee6364c0ef0da3ed58fa4cf760465c52",
+      "zoomScroll": 293
+    },
+    {
+      "id": "D06",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "491fc6ab4e07707938cf45052124d4a5410bb09955ddcfe43df8c80eb0ff5431",
+      "zoomScroll": 271
+    },
+    {
+      "id": "D07",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "72e55dc886455d756cd7b0c1d523f09df54a45a08dc6e9c2b4d873c7e7ef396e",
+      "zoomScroll": 347
+    },
+    {
+      "id": "D08",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "ddce4e9b7483300935255dcf85ee75b8322c2374210985d8a25b448891f1adc7",
+      "zoomScroll": 273
+    },
+    {
+      "id": "D09",
+      "checks": 12,
+      "issues": [
+        "画面误示「补入日历」",
+        "缺可用动作「查看缺少的日历」"
+      ],
+      "pngSHA256": "520c3eb1e8f603b1aead563b229ac2fda141af67950c6069490c9f399398d304",
+      "zoomScroll": 267
+    },
+    {
+      "id": "D10",
+      "checks": 11,
+      "issues": [
+        "画面缺少「拟扣个人缴费」",
+        "画面缺少「RES-APR-21」"
+      ],
+      "pngSHA256": "698ccacb72bea473419ccd87506b437ac1408e78ca6b5b92f5a6131fe1dbfbc0",
+      "zoomScroll": 309
+    },
+    {
+      "id": "D11",
+      "checks": 10,
+      "issues": [
+        "画面缺少「参缴实扣预占」",
+        "画面缺少「RES-APR-21」"
+      ],
+      "pngSHA256": "142eab86567c5d125e9a37c5b48d1fd5266ffae5c231502c3a414cc24a4834c2",
+      "zoomScroll": 283
+    },
+    {
+      "id": "D12",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "e7abf3c35ad18e0782d79c94be821663f9a9d62275e89de3a71330ed264120d9",
+      "zoomScroll": 244
+    },
+    {
+      "id": "D13",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "949f33600aa4ef5c4cb1dbbf1e4fde7e7f620e91571bc08b631b9ea226717c76",
+      "zoomScroll": 81
+    },
+    {
+      "id": "D14",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "11aa5a82d98e15fe49c70c92234a2d9ba93b63bfbf4659300bcbf031dbcf1e38",
+      "zoomScroll": 242
+    },
+    {
+      "id": "D15",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "38d4dfe241a6f60ce532d7bf2999e0d93323f2fd0dbe0eed32b715a468710e2e",
+      "zoomScroll": 93
+    },
+    {
+      "id": "D16",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "0744ac8ce568f908b6c9c46619cd8d7cca2bcecc4282a93f52b1f677727adbdc",
+      "zoomScroll": 254
+    },
+    {
+      "id": "D17",
+      "checks": 10,
+      "issues": [
+        "画面缺少「待安排」",
+        "画面误示「已安排发布」"
+      ],
+      "pngSHA256": "b6226dc3cd9fbc0e65c832f055e440493a5486550a07364c43d660f726ddc748",
+      "zoomScroll": 207
+    },
+    {
+      "id": "D18",
+      "checks": 11,
+      "issues": [
+        "画面缺少「本期应付净薪」"
+      ],
+      "pngSHA256": "572706d40fdbc3d065858f29ed2ec84c270f6be06c82d112d5932a21e6f4e495",
+      "zoomScroll": 347
+    },
+    {
+      "id": "D19",
+      "checks": 9,
+      "issues": [
+        "缺可用动作「确认取消」"
+      ],
+      "pngSHA256": "a7ca73d96005021831be6a38081c41dfa79c6456e206499574956e927904f56f"
+    },
+    {
+      "id": "D20",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "609f6525c95703d2a94a3236a88b6bd5d0616c86ece5ccb8be6985a30db89d29",
+      "zoomScroll": 93
+    },
+    {
+      "id": "D21",
+      "checks": 10,
+      "issues": [
+        "同一行应含 补齐第 2 版 / 位置 2",
+        "同一行应含 接续第 3 版 / 位置 3"
+      ],
+      "pngSHA256": "13b85e12b69acaee5303f719517bef605dbec2a0f9441582cbf376341b671464",
+      "zoomScroll": 164
+    },
+    {
+      "id": "D22",
+      "checks": 10,
+      "issues": [
+        "缺可用动作「查看被替代原件」"
+      ],
+      "pngSHA256": "afb32fd14c0bc1e20bf0d04ad4811220b46c0333fbe4b4571bd4d28a6d593ed7",
+      "zoomScroll": 207
+    },
+    {
+      "id": "D23",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "413d0271d26f87ece670c12308c36edac5990b3324478f50a9bf51df6eaa2218",
+      "zoomScroll": 205
+    },
+    {
+      "id": "D24",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "5bd9e68cbbe209e1ea17e359ca368dda937345c9a4ed73ef459a68267922dcb6",
+      "zoomScroll": 50
+    },
+    {
+      "id": "D25",
+      "checks": 13,
+      "issues": [],
+      "pngSHA256": "6114a9590e8cc248c728f24430902fa170f9478fd7f41fc36674ebf82aedc352",
+      "zoomScroll": 229
+    },
+    {
+      "id": "D26",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "89bc039be9f17dbecc548a7485dde3ac2bfd12103121a16cbe9846c1ce160255",
+      "zoomScroll": 207
+    },
+    {
+      "id": "D27",
+      "checks": 8,
+      "issues": [],
+      "pngSHA256": "e2330a4d9eb40ff354d2410d64990d90137a2a0285efb60f808e9ee6cb47a87c",
+      "zoomScroll": 88
+    },
+    {
+      "id": "D28",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "D29",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "D30",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "D31",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    }
+  ]
+}

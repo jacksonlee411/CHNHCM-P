@@ -133,7 +133,7 @@ func checkDirectedSalary(x assignmentFixture, main, secondary, original, receipt
 	pay := m.role("basepay", "department", x.dep)
 	get := func(who *browser, term string, code int) planBody {
 		f.t.Helper()
-		path := "/api/v1/compensation/assignments/" + term + "/base-pay?businessAt=" + day
+		path := "/api/v1/compensation/assignments/" + term + "/base-pay/context?businessAt=" + day
 		status, body, err := who.response("GET", path, nil, "")
 		must(f.t, err)
 		if status != code {
@@ -177,7 +177,7 @@ func checkDirectedSalary(x assignmentFixture, main, secondary, original, receipt
 	get(m.clerk, secondary, 200)
 	m.revoke(duty)
 	get(m.clerk, secondary, 404)
-	m.readOrdering(pay, secondary, path+"?businessAt="+day)
+	m.readOrdering(pay, secondary, path)
 	m.revoke(identity)
 	m.clerk.call("POST", "/api/v1/personnel/directory/query", planBody{"page": 1, "pageSize": 20}, "", 403)
 	for _, id := range []string{proxy, duty, identity} {

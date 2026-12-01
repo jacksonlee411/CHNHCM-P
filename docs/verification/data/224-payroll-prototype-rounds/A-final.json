@@ -1,0 +1,172 @@
+{
+  "stage": "A",
+  "version": "working-drawing",
+  "recordedUTC": "2026-12-01T05:33:58.291Z",
+  "viewport": [
+    1440,
+    900
+  ],
+  "native200": [
+    640,
+    450,
+    2
+  ],
+  "pages": 22,
+  "checks": 233,
+  "issues": 0,
+  "results": [
+    {
+      "id": "A01",
+      "checks": 12,
+      "issues": [],
+      "pngSHA256": "b73b2b1d98cef28eef6f108e937ee437c8a2303fcf65ab25909fcedc61325c5f",
+      "zoomScroll": 0
+    },
+    {
+      "id": "A02",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "c389cf2c39909d08063b1241bff289a7e39fcc6988ffcef16a1d1f1a90c42c02",
+      "zoomScroll": 242
+    },
+    {
+      "id": "A03",
+      "checks": 14,
+      "issues": [],
+      "pngSHA256": "f9fc1c54b9467c15a064a0838ea84fdb42a562293a8db84f3e9c3c1a2a4326e9",
+      "zoomScroll": 421
+    },
+    {
+      "id": "A04",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "a163ca3cffe2a67be78ba2852b2ade670900598b92cdd4ce6c2ba90c69a7762d",
+      "zoomScroll": 245
+    },
+    {
+      "id": "A05",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "bd81b7299b593698934a561ca9a670d77c33333957cf45a4a441b715df9fa7c1",
+      "zoomScroll": 0
+    },
+    {
+      "id": "A06",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "68107026b8e93ed0447eadfc740758d1fb46a506765d3b9a0805eae33ed11cba",
+      "zoomScroll": 371
+    },
+    {
+      "id": "A07",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "7406947319e501cb9125b0d0f7386698194b1b97111ea66cca1ffb4ed9b09de6",
+      "zoomScroll": 309
+    },
+    {
+      "id": "A08",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "77ef557d79f2b82a021acc9a0418e694a3c8296d92453cd553808fafff397cc1",
+      "zoomScroll": 442
+    },
+    {
+      "id": "A09",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "42a2a03d1336fca796db59535b0077125ff050232950d507fb745e662eab32c5",
+      "zoomScroll": 207
+    },
+    {
+      "id": "A10",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "f2e402f403565f39d639896b367b62bed0c0114d585d288b425974bd418d2aad",
+      "zoomScroll": 161
+    },
+    {
+      "id": "A11",
+      "checks": 12,
+      "issues": [],
+      "pngSHA256": "9146e7d9e2dfeaff6fb4e18b50a4f86216e33bccc15a40f7233b6f0db9dd33ee"
+    },
+    {
+      "id": "A12",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "bffa3b81f2732095379010ed36dfa30f5b7ea103e276fb04514a1090e5b7104b",
+      "zoomScroll": 309
+    },
+    {
+      "id": "A13",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "ee20b422cd91aefcfcda90be39cf2b5974fbe1dcb29c49ec7f9e46295630787f",
+      "zoomScroll": 302
+    },
+    {
+      "id": "A14",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "1c32d1d94f874da9eb7e41706277e2e299da07abbe11c2c83604002319be0d11",
+      "zoomScroll": 267
+    },
+    {
+      "id": "A15",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "96753cc7476a7b719963e89b22735ac788c173ee12448f388141a719a195b777",
+      "zoomScroll": 287
+    },
+    {
+      "id": "A16",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "a8d3bb16bb3cf05295c7ea3cff3226d309be5eb3f7a1f462306c36a4589ac7b6",
+      "zoomScroll": 267
+    },
+    {
+      "id": "A17",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "eeaffa18e8a027df8dc9eee8ace6c087a5ebda73af20640b4099cb8368c0f9b4",
+      "zoomScroll": 136
+    },
+    {
+      "id": "A18",
+      "checks": 12,
+      "issues": [],
+      "pngSHA256": "48c577fe87d3adc072ec666921296e91932d2f5a08547af28ca44bb83937e84d",
+      "zoomScroll": 169
+    },
+    {
+      "id": "A19",
+      "checks": 12,
+      "issues": [],
+      "pngSHA256": "996a9e7b11737517ff64b9d6937dbcd3af241a7cbc58c2f61d0be3a9d720ed85",
+      "zoomScroll": 208
+    },
+    {
+      "id": "A20",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "34d040110dc8947ab1b38eb3be2e986bd45b4fbd61fe95085aa88e65d5729af7",
+      "zoomScroll": 0
+    },
+    {
+      "id": "A21",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "79ff475b8d163ce08002629ba2818bb06727c32a5b38f3cf8da04ac9e7f026b9",
+      "zoomScroll": 5
+    },
+    {
+      "id": "A22",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "fccdaf3f6b1d48795a9e0465345bc1e3183318fe3cf2485c2bc937cedf075717",
+      "zoomScroll": 207
+    }
+  ]
+}

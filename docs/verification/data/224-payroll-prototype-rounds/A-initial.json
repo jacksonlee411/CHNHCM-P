@@ -1,0 +1,192 @@
+{
+  "stage": "A",
+  "version": "initial",
+  "recordedUTC": "2026-12-01T05:31:38.464Z",
+  "viewport": [
+    1440,
+    900
+  ],
+  "native200": [
+    640,
+    450,
+    2
+  ],
+  "pages": 22,
+  "checks": 198,
+  "issues": 18,
+  "results": [
+    {
+      "id": "A01",
+      "checks": 12,
+      "issues": [
+        "缺可用动作「查询」",
+        "同一行应含 PRO-M / 专业人员月薪计划 / 有效"
+      ],
+      "pngSHA256": "a9948784f54f8cf225724c06d1c2ad6655c08e6e07f166e7fee58c449cef7565",
+      "zoomScroll": 87
+    },
+    {
+      "id": "A02",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "c389cf2c39909d08063b1241bff289a7e39fcc6988ffcef16a1d1f1a90c42c02",
+      "zoomScroll": 242
+    },
+    {
+      "id": "A03",
+      "checks": 14,
+      "issues": [
+        "缺可用动作「添加组成项」",
+        "缺可编辑控件「说明」",
+        "缺可编辑控件「项编码」",
+        "缺可编辑控件「固定金额（元/月）」"
+      ],
+      "pngSHA256": "a55a164ffa4df6d87e6126fc492831be9aea42acdd07a88fa484804dc372a772",
+      "zoomScroll": 207
+    },
+    {
+      "id": "A04",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "49a30f2c60e458d60d8b7b501d5ca7a531b25b5ad6866b2d0d9db42f74d4e105",
+      "zoomScroll": 245
+    },
+    {
+      "id": "A05",
+      "checks": 11,
+      "issues": [
+        "画面缺少「状态」",
+        "同一行应含 P5 / 人民币 / 元/月 / 有效"
+      ],
+      "pngSHA256": "afe925ecc51a373ab8c58994c47866ba7697a2e490e78088705608be4bb251ea",
+      "zoomScroll": 49
+    },
+    {
+      "id": "A06",
+      "checks": 11,
+      "issues": [
+        "画面缺少「人民币元/月」",
+        "应锁定「职级」"
+      ],
+      "pngSHA256": "2a3f2c8a89115f413dbb64124d1fa814c958bf0245254c5cf26fd14371bc51b1",
+      "zoomScroll": 328
+    },
+    {
+      "id": "A07",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "bb3b6009e16271c374cbf68501715d85558c9bd32bc96461e7a735eb83ce9a66",
+      "zoomScroll": 309
+    },
+    {
+      "id": "A08",
+      "checks": 10,
+      "issues": [
+        "同一行应含 乙公司 / 销售 / 适用 / 销售组",
+        "同一行应含 已确认外派 / 排除"
+      ],
+      "pngSHA256": "dca088001ac4ed092a7e93344ca8c56d700af08df94c24a364934ef1b345b38d",
+      "zoomScroll": 456
+    },
+    {
+      "id": "A09",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "617680b6c46abc9a027df556da8d18b305dd3832e8e0526daaf780cdc7d9f323",
+      "zoomScroll": 205
+    },
+    {
+      "id": "A10",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "f2e402f403565f39d639896b367b62bed0c0114d585d288b425974bd418d2aad",
+      "zoomScroll": 160
+    },
+    {
+      "id": "A11",
+      "checks": 12,
+      "issues": [
+        "缺可编辑控件「停用生效日」",
+        "缺可编辑控件「停用原因」"
+      ],
+      "pngSHA256": "3e83432e935fd126b6c0d5529b231a698a77c65608fcc8530a26608c764f7ca5"
+    },
+    {
+      "id": "A12",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "bffa3b81f2732095379010ed36dfa30f5b7ea103e276fb04514a1090e5b7104b",
+      "zoomScroll": 309
+    },
+    {
+      "id": "A13",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "ee20b422cd91aefcfcda90be39cf2b5974fbe1dcb29c49ec7f9e46295630787f",
+      "zoomScroll": 302
+    },
+    {
+      "id": "A14",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "1c32d1d94f874da9eb7e41706277e2e299da07abbe11c2c83604002319be0d11",
+      "zoomScroll": 267
+    },
+    {
+      "id": "A15",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "59481f13b99efaee581eacd5801af8e0d778d58e984a87eb1e971d7e03de27ba",
+      "zoomScroll": 285
+    },
+    {
+      "id": "A16",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "a8d3bb16bb3cf05295c7ea3cff3226d309be5eb3f7a1f462306c36a4589ac7b6",
+      "zoomScroll": 266
+    },
+    {
+      "id": "A17",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "eeaffa18e8a027df8dc9eee8ace6c087a5ebda73af20640b4099cb8368c0f9b4",
+      "zoomScroll": 137
+    },
+    {
+      "id": "A18",
+      "checks": 12,
+      "issues": [],
+      "pngSHA256": "48c577fe87d3adc072ec666921296e91932d2f5a08547af28ca44bb83937e84d",
+      "zoomScroll": 166
+    },
+    {
+      "id": "A19",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "A20",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "A21",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "A22",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    }
+  ]
+}

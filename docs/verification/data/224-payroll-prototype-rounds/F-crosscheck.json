@@ -1,0 +1,215 @@
+{
+  "stage": "F",
+  "version": "working-drawing",
+  "recordedUTC": "2026-12-01T05:50:31.028Z",
+  "viewport": [
+    1440,
+    900
+  ],
+  "native200": [
+    640,
+    450,
+    2
+  ],
+  "pages": 28,
+  "checks": 251,
+  "issues": 3,
+  "results": [
+    {
+      "id": "F01",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "d3c848a706dc77aa90fd34cf6fdece3d8983edafb0af7072f1d45a63899498da",
+      "zoomScroll": 255
+    },
+    {
+      "id": "F02",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "45fbc77e3d85cb1490df16eeb6d47a65fdb425ab53be3d66cdbf141491289e49",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F03",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "c99d2b4d02cb847bd57f1302e06bf3aa48ea293211837837ed36e42b8ba2e9bd",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F04",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "b82c0e6e7c992561b6a14e01b6c2fe9223cec260df23472440c4f87bac864ebb",
+      "zoomScroll": 191
+    },
+    {
+      "id": "F05",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "256f6a25090706ddfa84a3be5f7648a6e50d04b50422b879ef5bd0e7a24aa4fc",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F06",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "f0b08ea896c9d27541051062a58d49e58f83772bbd0227d34a3a49133f17a84c",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F07",
+      "checks": 12,
+      "issues": [],
+      "pngSHA256": "1d6fba03f1c68bd48e05562f915672d32d309c3f646c3d88f6d291ad03aa3d00",
+      "zoomScroll": 347
+    },
+    {
+      "id": "F08",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "acb6d888fccd8269c9063c5ddefb442c07b435f60a3bd5e964dddc578a7c3060",
+      "zoomScroll": 293
+    },
+    {
+      "id": "F09",
+      "checks": 8,
+      "issues": [],
+      "pngSHA256": "6f5b1f8a4e71dd7a3ef6837e19dbc627f1574704d94e75f284863e06e2b71dcc",
+      "zoomScroll": 253
+    },
+    {
+      "id": "F10",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "240225d2297c033d63dc21364c88c37a53de9178050851895f7226dbc9377fcf",
+      "zoomScroll": 351
+    },
+    {
+      "id": "F11",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "99deb2a07924dec4730202714eea9ffdfa08dd5f3c33b6e6b36c43322051d70a",
+      "zoomScroll": 204
+    },
+    {
+      "id": "F12",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "4fdb217d235a569c8044218d72841dd61e641cc55b1249c22e561bb1019266cc",
+      "zoomScroll": 91
+    },
+    {
+      "id": "F13",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "fcf926f805f3aac66ba69a3dfab680c3587e12439f8c67daf7686a240a9a8f0f",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F14",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "1fcac039d3950fd616808ceba29f887f77b864c8958260caab25463f7b229fe2",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F15",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "cefed3dfc622339c04e3d4b05e7106cf3c87685d3fba3c33727626e409f84675",
+      "zoomScroll": 207
+    },
+    {
+      "id": "F16",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "33e2e310bb5a517df0019eea7feb6676c959778701e2cb03a2029e83337dc4f3",
+      "zoomScroll": 293
+    },
+    {
+      "id": "F17",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "158a89b76da35c886afea8477cafd418d2f439c5f080eb79059ed4bff18eb2fb",
+      "zoomScroll": 244
+    },
+    {
+      "id": "F18",
+      "checks": 12,
+      "issues": [],
+      "pngSHA256": "622aad3cfb6f4d482d6d650bc75feb958434ddbb2c40cc21c6c2186c16e33583",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F19",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "7f574454a74230b8cacd75004a5dad77ed9c6c41e2f6f3e10af081fead6bb658",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F20",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "6d91ff22d472379d87cc787d2cb592462b2c593fb25e24e9baf9436b7bf6e82a",
+      "zoomScroll": 243
+    },
+    {
+      "id": "F21",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "a7b2f2044eb22e1d4a22de832d094884b5ebbdb2af5fa6045e83decdf1a21c87",
+      "zoomScroll": 207
+    },
+    {
+      "id": "F22",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "374845739cd039fb0cde02a7f53291fc8477a9877eaecad6bcf96a5c3cb6e89e",
+      "zoomScroll": 180
+    },
+    {
+      "id": "F23",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "aa4fc39ff9fb69141f0ae0f83345997d5734684e708c4503c1ac02cf1fdc435a",
+      "zoomScroll": 207
+    },
+    {
+      "id": "F24",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "7812859ff47562dc447cdf88f1b08c80fb18a164317f616318869b307650d92f",
+      "zoomScroll": 169
+    },
+    {
+      "id": "F25",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "296dce9ac4662b10cc288a4e0d78efa21d8edce5123928b264630b89da36681e",
+      "zoomScroll": 169
+    },
+    {
+      "id": "F26",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "F27",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "F28",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    }
+  ]
+}

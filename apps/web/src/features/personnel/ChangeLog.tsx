@@ -12,6 +12,7 @@ import {
   TableContainer,
   TableHead,
   TablePagination,
+  TextField,
   TableRow,
   Typography,
 } from '@mui/material';
@@ -21,6 +22,7 @@ import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
 import { ColumnFilterDialog, type FilterColumn, type FilterRequest } from '../../shared/dated/ColumnFilter';
 import { DifferenceCells, OperationCells, OperationRows } from '../../shared/dated/OperationLog';
 import * as person from './api';
+import type { LogPosition } from './historyVisits';
 
 export const actionLabel: Record<string, string> = {
   register: '登记人员',
@@ -32,14 +34,14 @@ const fields: Record<string, string> = {
   number: '人员编号',
   document: '主要证件',
   phone: '电话',
-  email: '电子邮箱',
+  email: '电子邮箱', salary: '个人基本工资', reason: '业务原因', grade:'职级', department:'部门', job:'职务', location:'工作地点', effectiveDate:'生效日期',
 };
-type Query = Models['PersonChangeQuery'];
-type Page = Models['PersonChangePage'];
-type Group = Models['PersonChangeGroup'];
+type Query = Omit<Models['UnifiedHistoryQuery'],'mode'|'assignmentId'>;
+const sourceNames = {profile:'个人资料',job:'职务信息',pay:'薪酬'};
+type Page = Models['UnifiedHistoryPage'];
+type Group = Models['UnifiedHistoryEntry'];
 type Diff = Models['PersonDifference'];
 
-export type LogPosition = { query: Query; focus: string; top: number; left: number };
 function scroller() {
   const node = document.querySelector<HTMLElement>('[data-page-scroll]');
   return node && ['auto', 'scroll'].includes(getComputedStyle(node).overflowY)
@@ -57,7 +59,7 @@ function GroupRows({
 }: {
   group: Group;
   id: string;
-  href: string;
+  href: (original: Group['originals'][number]) => string;
   visit: string;
   remember: (e: MouseEvent<HTMLAnchorElement>) => void;
   recheck: () => void;
@@ -72,7 +74,7 @@ function GroupRows({
       same = sessionGuard();
     const current = () => !controller.signal.aborted && same();
     person
-      .differences(id, group.sourceVersion, controller.signal)
+      .differences(id, group.id, controller.signal)
       .then((diffs) => {
         if (!current()) return;
         // An explicit read can observe a field revocation before the page is refreshed.
@@ -97,43 +99,44 @@ function GroupRows({
   }, [open, id, group, recheck, retry]);
   const shown = open && full ? full : group.diffs;
   const rows: (Diff | undefined)[] = shown.length ? shown : [undefined];
-  const source = group.sourceVersion;
+  const source = group.id;
   const canReveal = group.diffs.some((diff) => diff.canReveal);
   return (
     <OperationRows
       source={source}
       previous={group.previousSourceVersion}
       recordedAt={group.recordedAt}
-      columns={7}
+      columns={9}
     >
       {(sourceButton) => (
         <>
           {rows.map((diff, index) => (
-            <TableRow key={diff ? diff.fieldKey + (diff.itemId ?? '') : 'empty'}>
+            <TableRow key={diff ? diff.fieldKey + (diff.itemId ?? index) : 'empty'}>
               {index === 0 && (
                 <OperationCells
                   span={rows.length}
                   actionLabel="办理动作"
                   recordedAt={group.recordedAt}
                   operator={group.operator}
-                  action={actionLabel[group.action]}
+                  action={actionLabel[group.action] ?? group.action}
                 />
               )}
+              {index===0 && <><TableCell data-label="来源" rowSpan={rows.length}>{sourceNames[group.source]}</TableCell><TableCell data-label="生效日期" rowSpan={rows.length}>{group.effectiveDate ?? '—'}</TableCell></>}
               <DifferenceCells
                 difference={
                   diff && {
                     field: diff.field,
-                    before: diff.before || '未登记',
-                    after: diff.after || '已移除',
+                    before: diff.before || (group.source==='profile' ? '未登记' : '—'),
+                    after: diff.after || (group.source==='profile' ? '已移除' : '—'),
                   }
                 }
               />
               {index === 0 && (
                 <TableCell rowSpan={rows.length} data-label="查看">
                   <Stack alignItems="flex-start" spacing={1}>
-                    <Link id={'change-' + source} to={href} state={{ logVisit: visit }} onClick={remember}>
-                      查看当次资料
-                    </Link>
+                    {group.originals.map(original => <Link key={original.revision} id={'change-'+original.revision} to={href(original)} state={{logVisit:visit}} onClick={remember}>
+                      {group.originals.length>1 ? '查看'+original.label+'当次资料' : '查看当次资料'}
+                    </Link>)}
                     {sourceButton}
                     {canReveal && (
                       <Button
@@ -180,26 +183,17 @@ function GroupRows({
   );
 }
 
-export function PersonChangeLog({
-  id,
-  session,
-  params,
-  positions,
-  returning,
-  recheckProfile,
-}: {
-  id: string;
-  session: person.Principal;
-  params: URLSearchParams;
-  positions: Map<string, LogPosition>;
-  returning: boolean;
-  recheckProfile: () => void;
-}) {
+type LogProps = {
+  id:string; assignment?:string; session:person.Principal; params:URLSearchParams;
+  positions: Map<string, LogPosition>; returning:boolean; recheckProfile:()=>void;
+};
+export function PersonChangeLog({id,assignment,session,params,positions,returning,recheckProfile}:LogProps) {
   const route = useLocation();
   const visit = route.key;
+  const origin = {href:route.pathname + route.search, enteredFrom:route.state?.enteredFrom};
   const initialPosition = useRef(positions.get(visit) ?? positions.get(route.state?.logVisit));
   const [query, setQuery] = useState<Query>(() => initialPosition.current?.query ?? {});
-  const through = useRef(query.throughSourceVersion);
+  const through = useRef(query.snapshotRef);
   const [attempt, setAttempt] = useState(0);
   const [page, setPage] = useState<Page>();
   const [error, setError] = useState('');
@@ -238,24 +232,47 @@ export function PersonChangeLog({
     const controller = new AbortController(),
       same = sessionGuard();
     const current = () => !controller.signal.aborted && same();
+    const read = (next: Query) => person.unifiedChanges(
+      session, id, { ...next, mode: 'unified', assignmentId: assignment, snapshotRef: through.current }, controller.signal,
+    );
+    async function readWithFilters(): Promise<Page | undefined> {
+      try {
+        return await read(query);
+      } catch (e) {
+        if (!current()) return;
+        if (!(e instanceof ApiError)) throw e;
+        let next: Query;
+        if (e.field === 'source' && query.source) {
+          next = { ...query, page: 1, source: undefined };
+        } else if (e.field === 'filterValue' && (query.filterField === 'changedField' || query.filterField === 'action')) {
+          next = { page: 1, pageSize: query.pageSize, source: query.source, snapshotRef: through.current };
+          if (query.filterOperator === 'isAnyOf') {
+            const options = await read(next);
+            if (!current()) return;
+            const allowed = query.filterField === 'action' ? options.actions : options.readFields;
+            const retained = query.filterValue?.split(',').filter(value => allowed.includes(value));
+            if (retained?.length) next = { ...query, page: 1, filterValue: retained.join(',') };
+          }
+        } else {
+          throw e;
+        }
+        positions.delete(visit);
+        initialPosition.current = undefined;
+        restore.current = true;
+        setQuery(next);
+      }
+    }
     async function load() {
       if (!current()) return;
       try {
-        const value = await person.changes(
-          session, id, { ...query, throughSourceVersion: through.current }, controller.signal,
-        );
-        if (!current()) return;
-        through.current = value.throughSourceVersion;
+        const value = await readWithFilters();
+        if (!value || !current()) return;
+        through.current = value.snapshotRef;
         setPage(value);
       } catch (e) {
         if (!current()) return;
         setPage(undefined);
-        if (e instanceof ApiError && e.field === 'filterValue' && query.filterField === 'changedField') {
-          positions.clear();
-          initialPosition.current = undefined;
-          setQuery({ page: 1, pageSize: query.pageSize, throughSourceVersion: query.throughSourceVersion });
-          return;
-        }
+        if(e instanceof ApiError && e.status===410 && through.current){through.current=undefined;setQuery({...query,page:1,snapshotRef:undefined});return}
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
           positions.clear();
           initialPosition.current = undefined;
@@ -267,7 +284,7 @@ export function PersonChangeLog({
     // A StrictMode mount can be cleaned up before its first read should reach the API.
     queueMicrotask(load);
     return () => controller.abort();
-  }, [session.csrf, id, query, attempt, positions, recheckProfile]);
+  }, [session.csrf, id, assignment, query, attempt, positions, recheckProfile]);
   // The original may finish loading after the operator has started another
   // navigation. Restore the saved position only while that return is pending.
   useLayoutEffect(() => {
@@ -295,7 +312,7 @@ export function PersonChangeLog({
     ...query,
     page: page?.page ?? query.page,
     pageSize: page?.pageSize ?? query.pageSize,
-    throughSourceVersion: page?.throughSourceVersion ?? query.throughSourceVersion,
+    snapshotRef: page?.snapshotRef ?? query.snapshotRef,
   };
   useLayoutEffect(() => {
     if (!page) return;
@@ -303,11 +320,12 @@ export function PersonChangeLog({
     // in the current visit. Retain its authorized query independently.
     const previous = positions.get(visit);
     positions.set(visit, {
+      ...origin,
       query: {
         ...query,
         page: page.page,
         pageSize: page.pageSize,
-        throughSourceVersion: page.throughSourceVersion,
+        snapshotRef: page.snapshotRef,
       },
       focus: previous?.focus ?? '',
       top: previous?.top ?? 0,
@@ -317,6 +335,7 @@ export function PersonChangeLog({
   const remember = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     positions.set(visit, {
+      ...origin,
       query: applied,
       focus: event.currentTarget.id,
       top: scroller()?.scrollTop ?? 0,
@@ -334,12 +353,12 @@ export function PersonChangeLog({
     {
       field: 'action',
       label: '办理动作',
-      values: Object.entries(actionLabel).map(([value, label]) => ({ value, label })),
+      values: (page?.actions ?? []).map(value=>({value,label:actionLabel[value] ?? value})),
     },
     {
       field: 'changedField',
       label: '变更字段',
-      values: (page?.readFields ?? []).map((value) => ({ value, label: fields[value] })),
+      values: (page?.readFields ?? []).map((value) => ({ value, label: fields[value] ?? value })),
     },
   ];
   const filterColumn = columns.find((c) => c.field === query.filterField);
@@ -353,6 +372,9 @@ export function PersonChangeLog({
         <Typography ref={title} component="h2" tabIndex={-1} variant="subtitle2">
           变更日志
         </Typography>
+        {page && page.sources.length > 0 && <TextField select size="small" variant="standard" label="来源" value={query.source ?? ''} onChange={e=>change({...applied,page:1,source:e.target.value as Query['source'] || undefined})}>
+          <MenuItem value="">全部来源</MenuItem>{page.sources.map(value=><MenuItem key={value} value={value}>{sourceNames[value]}</MenuItem>)}
+        </TextField>}
         <IconButton aria-label="日志更多操作" onClick={(e) => setMenu(e.currentTarget)}>
           <MoreVertIcon />
         </IconButton>
@@ -376,7 +398,7 @@ export function PersonChangeLog({
           onClick={() => {
             setMenu(null);
             through.current = undefined;
-            change({ ...applied, page: 1, throughSourceVersion: undefined });
+            change({ ...applied, page: 1, snapshotRef: undefined });
           }}
         >
           刷新日志
@@ -391,7 +413,7 @@ export function PersonChangeLog({
                 {query.filterField && (
                   <Button
                     onClick={() =>
-                      change({ page: 1, pageSize: query.pageSize, throughSourceVersion: through.current })
+                      change({ page: 1, pageSize: query.pageSize, snapshotRef: through.current, source: query.source })
                     }
                   >
                     清除条件
@@ -412,21 +434,34 @@ export function PersonChangeLog({
             <Table size="small" aria-label="变更日志">
               <TableHead>
                 <TableRow>
-                  {['记录时间', '操作者', '办理动作', '变更字段', '原值', '新值', '查看'].map((label) => (
+                  {['记录时间', '操作者', '办理动作', '来源', '生效日期', '变更字段', '原值', '新值', '查看'].map((label) => (
                     <TableCell key={label}>{label}</TableCell>
                   ))}
                 </TableRow>
               </TableHead>
               {page.items.map((group) => {
-                const next = new URLSearchParams(params);
-                next.set('source', group.sourceVersion);
+                const href=(original:Group['originals'][number])=>{
+                  const next=new URLSearchParams(params);
+                  const personPath=person.path+'/'+id;
+                  if(group.source==='profile'){
+                    next.set('source',original.revision);next.set('tab','history');if(assignment)next.set('assignment',assignment);
+                    return personPath+'?'+next;
+                  }
+                  if(group.source==='pay'){
+                    next.set('tab','pay');next.set('award',original.id);next.set('awardRevision',original.revision);next.set('returnLog','1');
+                    return personPath+'/assignments/'+assignment+'?'+next;
+                  }
+                  next.set('logAction',original.id);next.set('logRevision',original.revision);
+                  if(assignment && route.pathname===personPath) next.set('assignment',assignment);
+                  return route.pathname+'?'+next;
+                };
                 return (
                   <GroupRows
-                    key={group.sourceVersion}
+                    key={group.id}
                     id={id}
                     group={group}
                     visit={visit}
-                    href={person.path + '/' + id + '?' + next}
+                    href={href}
                     remember={remember}
                     recheck={refresh}
                   />
@@ -474,7 +509,8 @@ export function PersonChangeLog({
             change({
               page: 1,
               pageSize: applied.pageSize,
-              throughSourceVersion: applied.throughSourceVersion,
+              source: applied.source,
+              snapshotRef: applied.snapshotRef,
               ...(v.filterField && {
                 filterField: v.filterField as Query['filterField'],
                 filterOperator: v.filterOperator,

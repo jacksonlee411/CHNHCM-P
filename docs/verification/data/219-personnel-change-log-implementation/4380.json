@@ -1,0 +1,140 @@
+{
+  "verifiedOn": "2026-11-30",
+  "environment": {
+    "owner": "wt-dev-c",
+    "profile": "default",
+    "web": 4380,
+    "api": 8380,
+    "database": 54370,
+    "gooseVersion": 68,
+    "inPlaceUpgrade": true
+  },
+  "build": {
+    "beforeBase": "f4f1408be7012fb9204b41cf25d86fab50b8810c",
+    "beforeApiSHA256": "b534d61f9c1b22fef0fe4f0b34223b73b8cde1018dada4dae2ffb9c1ee68fbaf",
+    "afterBase": "004a0fc3a6e405f22ce0ad16087f5e938c5d53ae",
+    "afterApiSHA256": "dad3b0e4eb51914f44c164c828440f4cd9253dc7f1224d6c5d3c3e4d7e30c8a6",
+    "liveEntry": "assets/index-CwN1qkzs.js",
+    "liveEntrySHA256": "3685777b756aab903770820d275d700f161cdb10ae63e0350cb2717007f689f9",
+    "verifiedSourceFiles": 2097,
+    "sourceManifestSHA256": "250fce1544fddfbba4f195b8a6b6913e0605d40c1484b345b455c02fbbbeb8e7"
+  },
+  "historyPreservation": {
+    "databaseDigestMethod": "对各行的 row_to_json 文本取 MD5，行摘要排序、用逗号拼接，再取 MD5。",
+    "compensationTables": {
+      "award_revision": {
+        "count": 5,
+        "digest": "b1513399189b50698471f4a6af60e586"
+      },
+      "award_receipt": {
+        "count": 5,
+        "digest": "3b0c854a0a5008dc57e6e50324a73f04"
+      },
+      "award_period": {
+        "count": 4,
+        "digest": "f3ae8bc27dd40e6074fcbe306ce62279"
+      },
+      "award_timeline": {
+        "count": 2,
+        "digest": "6f0adb3cf379dd761bd74ce06f97618f"
+      },
+      "award_outbox": {
+        "count": 5,
+        "digest": "b308b8026107eb3e721b4739468c3c26"
+      },
+      "plan_version": {
+        "count": 5,
+        "digest": "1e2b9457316986d066fcc695f264ea99"
+      },
+      "plan_revision": {
+        "count": 5,
+        "digest": "5a32ea4f201d1d3d7feda125a23cda19"
+      },
+      "grade_rate_version": {
+        "count": 4,
+        "digest": "d01025f802f06eec726a87bdc9c036d4"
+      },
+      "grade_rate_revision": {
+        "count": 4,
+        "digest": "b91d0011510621028f726b4e85cf4e28"
+      }
+    },
+    "legacyComparisonsInserted": 0,
+    "originalsAndReceipts": {
+      "planDays": 12,
+      "policyOriginals": 8,
+      "policyReceipts": 8,
+      "payOriginals": 5,
+      "payReceipts": 5,
+      "annualSHA": "d01e8e0d647d8d78c85e3d6d949d01d0f163163c05e01336ed84072786cf506d"
+    },
+    "legacyJanuaryAdjustment": {
+      "before": "当次比较依据未留存",
+      "after": "13,000.00 元/月"
+    },
+    "matchingChecks": [
+      "原库基线",
+      "迁移切换前",
+      "补充书签还焦前",
+      "最终构建运行后"
+    ]
+  },
+  "desktop": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "links": {
+      "pay": "/personnel/employees/e8c55ee2-c12b-41c6-9bd6-d06546bb5e4c/assignments/d016b15e-d76b-45fa-aa78-cecceffbd3cb?assignmentDay=2026-11-01&tab=pay",
+      "history": "/personnel/employees/e8c55ee2-c12b-41c6-9bd6-d06546bb5e4c/assignments/d016b15e-d76b-45fa-aa78-cecceffbd3cb?assignmentDay=2026-11-01&tab=history"
+    },
+    "dateRail": {
+      "padding": "10px 32px",
+      "headingFontSize": "14px",
+      "name": "生效日期"
+    },
+    "roles": [
+      {
+        "role": "admin",
+        "dates": [
+          "2026-11-30",
+          "2027-01-01"
+        ],
+        "groups": 3,
+        "preLogHistoryRequests": 0,
+        "preLogOriginalRequests": 0,
+        "oldTable": 0,
+        "exactOriginals": 2,
+        "comparisonBeforeOriginal": true,
+        "returnedFocus": true,
+        "directPayAndHistory": true
+      },
+      {
+        "role": "reader",
+        "dates": [
+          "2026-11-30",
+          "2027-01-01"
+        ],
+        "groups": 3,
+        "preLogHistoryRequests": 0,
+        "preLogOriginalRequests": 0,
+        "oldTable": 0,
+        "exactOriginals": 2,
+        "comparisonBeforeOriginal": true,
+        "returnedFocus": true,
+        "directPayAndHistory": true
+      }
+    ],
+    "unavailableHistoryBookmarks": {
+      "role": "reader",
+      "person": "名录标题",
+      "assignment": "名录标题"
+    }
+  },
+  "nativeZoom200": {
+    "width": 640,
+    "height": 450,
+    "dpr": 2,
+    "scroll": 640
+  }
+}

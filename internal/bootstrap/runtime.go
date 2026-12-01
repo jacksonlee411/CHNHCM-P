@@ -16,6 +16,8 @@ import (
 	locationapp "chnhcm.local/chnhcm/internal/contexts/organization/application/location"
 	orgdb "chnhcm.local/chnhcm/internal/contexts/organization/infra/postgres"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
+	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
+	pay "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	persondb "chnhcm.local/chnhcm/internal/contexts/personnel/infra/postgres"
 	person "chnhcm.local/chnhcm/internal/contexts/personnel/public"
 	recruitdb "chnhcm.local/chnhcm/internal/contexts/recruiting/infra/postgres"
@@ -40,6 +42,7 @@ import (
 )
 
 type Runtime struct {
+	Payroll            pay.Service
 	Compensation       comp.ConfigurationService
 	Offers             recruit.Offers
 	OfferTargets       func(context.Context, foundation.Credentials, hireprep.TargetSearch) ([]org.EligibleEntity, error)
@@ -151,8 +154,14 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 			slog.Warn("revoked staffing selection cleanup failed")
 		}
 	}
-	runtime := &Runtime{Compensation: &compdb.Store{Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, Grades: st, Assignments: st, PayAccessControl: a, LegalEntities: o, Scopes: &configdb.Store{Instance: instance}}, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
+	compensation := &compdb.Store{Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, Grades: st, Assignments: st, PayAccessControl: a, LegalEntities: o, Scopes: &configdb.Store{Instance: instance}}
+	payroll := &paydb.Store{Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, Feed: compensation, People: people.RecognizedPeople}
+	runtime := &Runtime{Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
 	if e = runtime.Ready(ctx); e != nil {
+		p.Close()
+		return nil, e
+	}
+	if e = compensation.ResumeBasePay(ctx); e != nil {
 		p.Close()
 		return nil, e
 	}
@@ -488,9 +497,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,70)::bigint)
           OR ($1 AND (
-            (cardinality(versions) BETWEEN 2 AND 66 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            (cardinality(versions) BETWEEN 2 AND 69 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
+            OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint]
+            OR versions=ARRAY(SELECT generate_series(1,68)::bigint) || ARRAY[70::bigint]
             -- The audit release shipped 66 on 64 before address revision links at 65.
             OR versions=ARRAY(SELECT generate_series(1,64)::bigint) || ARRAY[66::bigint]
             -- The security installation reached 64 before the salary release at 63.
@@ -527,6 +539,13 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             ELSE NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('personnel.address_type_revision') AND attname='previous_revision' AND NOT attisdropped)
               AND NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('personnel.address_type_revision')
                 AND conname IN ('address_type_previous_revision','address_type_distinct_previous','address_type_single_successor')) END)
+          AND (CASE WHEN 70=ANY(versions) THEN
+               to_regclass('compensation.delivery_outbox') IS NOT NULL AND to_regclass('payroll.adoption') IS NOT NULL
+               AND to_regclass('payroll.trial') IS NOT NULL AND to_regclass('payroll.basic_scheme') IS NOT NULL
+               AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('payroll.adoption') AND tgname='immutable_adoption' AND tgenabled='O') AND EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('payroll.input') AND contype='x' AND convalidated)
+               ELSE to_regnamespace('payroll') IS NULL AND to_regclass('compensation.award_delivery') IS NULL END)
+          AND ((68=ANY(versions))=(to_regclass('personnel.history_query') IS NOT NULL))
+          AND (CASE WHEN 67=ANY(versions) THEN EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('compensation.award_comparison') AND tgname='immutable_comparison' AND tgenabled='O') ELSE to_regclass('compensation.award_comparison') IS NULL END)
           AND (CASE WHEN 69=ANY(versions) THEN (to_regclass('access.query_permission') IS NOT NULL AND to_regclass('access.base_pay_grant') IS NULL
             AND EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='selected_version' AND atttypid='uuid'::regtype AND NOT attisdropped)
             AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.query_target') AND tgname='immutable_query_target' AND tgenabled='O')
