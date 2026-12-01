@@ -54,7 +54,12 @@ export function BasePayPanel({
     () => awardOriginal(originalId, rev),
     'fresh',
   );
-  const [edit, setEdit] = useState<{ action: string; award?: Award }>();
+  const [edit, setEdit] = useState<{
+    action: string;
+    award?: Award;
+    visit: string;
+    detail: Models['PayTimeline'];
+  }>();
   const [notice, setNotice] = useState('');
   const opener = useRef<string>('');
   // Previously handed-off bookmarks can identify an exact decision date.
@@ -75,6 +80,9 @@ export function BasePayPanel({
       onDenied();
     }
   }, [view.status]);
+  useEffect(() => {
+    if (edit && (edit.visit !== visit || (data && !data.actions.includes(edit.action)))) setEdit(undefined);
+  }, [edit, visit, data]);
   const sourceFocus = params.get('payFocus');
   const seenFocus = useRef('');
   useEffect(() => {
@@ -113,9 +121,10 @@ export function BasePayPanel({
     focusDate.current = false;
   }, [data, timelineHost]);
   const start = (action: string, el: HTMLElement, award?: Award) => {
+    if (!data) return;
     opener.current = el.id;
     setNotice('');
-    setEdit({ action, award });
+    setEdit({ action, award, visit, detail: data });
   };
   if (view.error)
     return (
@@ -129,16 +138,17 @@ export function BasePayPanel({
         {view.error}
       </Alert>
     );
-  if (!data) return <Typography role="status">正在读取个人基本工资…</Typography>;
-  if (edit && data.actions.includes(edit.action))
+  const editing = edit?.visit === visit ? edit : undefined;
+  if (editing && (!data || data.actions.includes(editing.action)))
     return (
       <BasePayEditor
-        key={edit.action + (edit.award?.revision ?? '')}
+        key={visit + editing.action + (editing.award?.revision ?? '')}
         session={session}
-        detail={data}
-        action={edit.action}
-        award={edit.award}
-        initialDay={edit.award?.effectiveDate ?? ''}
+        detail={data ?? editing.detail}
+        checking={!data}
+        action={editing.action}
+        award={editing.award}
+        initialDay={editing.award?.effectiveDate ?? ''}
         host={host}
         onDenied={() => {
           setEdit(undefined);
@@ -154,8 +164,9 @@ export function BasePayPanel({
           setEdit(undefined);
           opener.current = 'pay-more';
           setNotice('已保存');
-          const index = data.dates.findIndex((node) => node.awardId === receipt.award.awardId);
-          const adjacent = index >= 0 ? data.dates[index - 1] ?? data.dates[index + 1] : undefined;
+          const dates = data?.dates ?? [];
+          const index = dates.findIndex((node) => node.awardId === receipt.award.awardId);
+          const adjacent = index >= 0 ? dates[index - 1] ?? dates[index + 1] : undefined;
           setQueryParams({
             selectedAwardId: receipt.award.action === 'WITHDRAW' ? adjacent?.awardId : receipt.award.awardId,
             award: undefined, awardRevision: undefined, payFocus: undefined,
@@ -165,6 +176,7 @@ export function BasePayPanel({
         }}
       />
     );
+  if (!data) return <Typography role="status">正在读取个人基本工资…</Typography>;
   if (originalId && rev) {
     const record = original.data?.assignmentId === assignment ? original.data : undefined;
     function salarySource(value: string | undefined, ref: Models['AwardRevisionRef'] | undefined, label: string) {

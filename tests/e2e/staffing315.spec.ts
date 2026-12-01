@@ -418,6 +418,7 @@ test('315 所选记录删除、字段撤权与岗位定义独立授权', async (
   await expect.poll(() => new URL(page.url()).searchParams.has('businessAt')).toBe(false);
   await page.getByRole('textbox', { name: '搜索编码或名称' }).fill(sample.code);
   await click('查询');
+  await expect(page).toHaveURL(url => url.searchParams.get('q') === sample.code);
   await click308(page, page.getByRole('link', { name: sample.name, exact: true }));
   await click308(page, page.getByRole('tab', { name: '岗位编制' }));
   await date308(page, '2027-04-01');

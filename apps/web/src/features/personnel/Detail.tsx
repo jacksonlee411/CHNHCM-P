@@ -96,21 +96,22 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
   const terms = hire.data?.terms || [];
   const requestedTerm=params.get('assignment');
   const assignment=requestedTerm || (terms.length===1?terms[0].assignment:undefined);
+  const missingTerm=!!requestedTerm && !!hire.data && !terms.some(t=>t.assignment===requestedTerm);
+  const logTerm = missingTerm ? undefined : assignment;
   const payTerms = person.useRead(terms.length && !version && !mode ? JSON.stringify([id,terms.map(t=>t.assignment),assignment,params.get('assignmentDay')]) : undefined, async () => {
     const choices = assignment ? terms.filter(t=>t.assignment===assignment) : terms;
     const rights = await Promise.all(choices.map(t=>payAccess(t.assignment, assignment ? params.get('assignmentDay') || t.from : t.from)));
     return choices.filter((_,i)=>rights[i].available);
   });
-  const historyAccess=person.useRead(record.data && !creating && !version && !mode ? JSON.stringify([id,assignment,terms.map(t=>t.assignment)]) : undefined, async()=>{
-    const own=await person.changeAccess(session,id,assignment);
+  const historyAccess=person.useRead(record.data && !creating && !version && !mode ? JSON.stringify([id,logTerm,terms.map(t=>t.assignment)]) : undefined, async()=>{
+    const own=await person.changeAccess(session,id,logTerm);
     const choices=!assignment && terms.length>1 ? await Promise.all(terms.map(async t=>({term:t, sources:await person.changeAccess(session,id,t.assignment)}))) : [];
     return {own,choices:choices.filter(t=>t.sources.some(s=>s!=='profile')).map(t=>t.term)};
   });
   const historyChoices = historyAccess.data?.choices ?? [];
-  const historyAssignment = assignment ?? (historyChoices.length === 1 ? historyChoices[0].assignment : undefined);
+  const historyAssignment = logTerm ?? (historyChoices.length === 1 ? historyChoices[0].assignment : undefined);
   const hasPay = !!payTerms.data?.length;
-  const missingTerm=!!requestedTerm && !!hire.data && !terms.some(t=>t.assignment===requestedTerm);
-  const hasJobTab = terms.length > 0;
+  const hasJobTab = terms.length > 0 && !missingTerm;
   const listed = params.get('from') === 'directory';
   const rowAnchor = params.get('selected') || id;
   const data = record.data,

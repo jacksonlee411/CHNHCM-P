@@ -848,16 +848,14 @@ for (const zoom of [1, 2])
         'use',
         'history',
       ]);
-      for (const [id, amount] of [
-        [sample.assignment, '12000'],
-        [secondary, '8000'],
-      ]) {
+      const alternateDate = '2099-02-01';
+      async function saveSalary(id: string, action: 'FIRST' | 'ADJUST', day: string, amount: string) {
         const path = 'compensation/assignments/' + id + '/base-pay';
         const context = (
           await request(
             page,
             'GET',
-            '/api/v1/' + path + '/context?businessAt=' + first,
+            '/api/v1/' + path + '/context?businessAt=' + day,
             undefined, undefined, { 'X-Base-Pay-Format': '4' },
           )
         ).body;
@@ -866,8 +864,8 @@ for (const zoom of [1, 2])
         );
         expect(basis).toBeTruthy();
         await postAwardFixture(page, path, {
-          action: 'FIRST',
-          effectiveDate: first,
+          action,
+          effectiveDate: day,
           expectedVersion: context.version,
           amount,
           planId: basis.planId,
@@ -876,6 +874,9 @@ for (const zoom of [1, 2])
           reason: '任期个人月薪',
         });
       }
+      await saveSalary(sample.assignment, 'FIRST', first, '12000');
+      await saveSalary(secondary, 'FIRST', first, '8000');
+      if (zoom === 1) await saveSalary(secondary, 'ADJUST', alternateDate, '12500');
       const nativeManager = zoom === 2 ? await nativeZoomBrowser() : undefined;
       const nativeClerk = zoom === 2 ? await nativeZoomBrowser() : undefined;
       try {
@@ -1045,7 +1046,7 @@ for (const zoom of [1, 2])
           total: 1,
         });
         try {
-          await openPay(clerk, { name: sample.name, assignment: secondary });
+          await openPay(clerk, { name: sample.name, assignment: secondary }, '8,000.00 元/月');
         } catch (error) {
           throw new Error(
             String(error) +
@@ -1256,7 +1257,7 @@ for (const zoom of [1, 2])
           );
           await accountGrants(manager);
           const movedDuty = await issue(newRole, secondary, false, 1);
-          await openPay(clerk, { name: sample.name, assignment: secondary });
+          await openPay(clerk, { name: sample.name, assignment: secondary }, '8,000.00 元/月');
           await expect(clerk.getByText(/8,?000\.00/).first()).toBeVisible();
 
           // Reproduce the legacy allow plus explicit deny produced by the upgrader.
@@ -1296,17 +1297,6 @@ for (const zoom of [1, 2])
           let release!: () => void;
           const delivery = new Promise<void>(resolve => { release = resolve; });
           const pendingRequests: Promise<void>[] = [];
-          const alternateDate = '2099-02-01';
-          const alternateContext = await request(page, 'GET', salaryEndpoint + '/context?businessAt=' + alternateDate,
-            undefined, undefined, { 'X-Base-Pay-Format': '4' });
-          const alternateBasis = alternateContext.body.candidates.find((r: { planId: string }) => r.planId === sample.planId);
-          expect(alternateBasis).toBeTruthy();
-          await postAwardFixture(page, salaryEndpoint.slice('/api/v1/'.length), {
-            action: 'ADJUST', effectiveDate: alternateDate, expectedVersion: alternateContext.body.version,
-            amount: '8100', planId: alternateBasis.planId, componentId: alternateBasis.componentId,
-            basisToken: alternateBasis.token, reason: '复核跨日期返回时的工资权限',
-          });
-          await refreshSalary.click();
           const alternate = clerk.getByRole('navigation', { name: '生效日期' }).locator('[data-day="' + alternateDate + '"]');
           await expect(alternate).toBeVisible();
           await clerk.route(isSalary, route => {

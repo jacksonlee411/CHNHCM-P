@@ -119,7 +119,7 @@ export async function preparePay(page: Page, options: {guidance?: string; family
   ]);
   return { ...term, gradeId: grade.id, monthlyCode: code, planId: plan.objectId };
 }
-export async function openPay(page: Page, sample: { name: string; assignment: string }) {
+export async function openPay(page: Page, sample: { name: string; assignment: string }, expectedSalary = '尚未定薪') {
   await openPersonnel(page);
   const search = page.getByRole('textbox', { name: '姓名或人员编号' });
   await search.fill(sample.name);
@@ -144,7 +144,7 @@ export async function openPay(page: Page, sample: { name: string; assignment: st
   await pay.press('Enter');
   await expect(pay).toHaveAttribute('aria-selected', 'true');
   await expect(pay).toBeFocused();
-  await expect(page.getByText('尚未定薪', { exact: true })).toBeVisible();
+  await expect(page.getByText(expectedSalary, { exact: true }).first()).toBeVisible();
   await expect(page.getByLabel('工资查询日')).toHaveCount(0);
 }
 

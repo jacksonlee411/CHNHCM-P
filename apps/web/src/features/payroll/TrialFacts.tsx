@@ -21,11 +21,13 @@ type DetailProps = {
 export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
   const visit = useLocation().key;
   const heading = useRef<HTMLHeadingElement>(null);
+  const focused = useRef<{ visit: string; trial: string } | null>(null);
   useLayoutEffect(() => {
-    if (originalLink?.visit === visit) {
-      document.getElementById(originalLink.id)?.focus();
-      originalLink = undefined;
-    } else heading.current?.focus();
+    if (focused.current?.visit === visit && focused.current.trial === value.id) return;
+    const link = originalLink?.visit === visit ? document.getElementById(originalLink.id) : null;
+    (link ?? heading.current)?.focus();
+    focused.current = { visit, trial: value.id };
+    originalLink = undefined;
   }, [visit, value.id]);
   return (
     <ObjectDetailSection>

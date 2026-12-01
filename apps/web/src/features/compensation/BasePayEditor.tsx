@@ -33,6 +33,7 @@ import { money } from './rates';
 type Props = {
   session: Models['Principal'];
   detail: Models['PayTimeline'];
+  checking: boolean;
   action: string;
   award?: Award;
   initialDay: string;
@@ -45,6 +46,7 @@ type Props = {
 export function BasePayEditor({
   session,
   detail,
+  checking,
   action,
   award,
   initialDay,
@@ -281,6 +283,7 @@ export function BasePayEditor({
     </>
   );
   const restoration = original.data?.restoration;
+  if (checking) return <Typography role="status">正在读取个人基本工资…</Typography>;
   return (
     <ObjectForm>
       <form id="pay-award-form" onSubmit={submit} noValidate>

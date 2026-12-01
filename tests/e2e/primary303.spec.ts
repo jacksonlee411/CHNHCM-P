@@ -18,7 +18,7 @@ for (const role of ['admin', 'reader']) test(`303 ${role}一级顺序、直接�
   await expect(page).toHaveURL(new RegExp(`${buPath}$`));
   const app = page.getByRole('button', { name: '切换应用', exact: true });
   await app.click();
-  await expect(page.locator('#navigation-apps-menu').getByRole('menuitem')).toHaveText(['部门', '人员', '设置']);
+  await expect(page.locator('#navigation-apps-menu').getByRole('menuitem')).toHaveText(['部门', '人员', '工资', '设置']);
   await page.getByRole('menuitem', { name: '部门', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '部门', exact: true })).toBeVisible();
   await expect(app).toHaveText('部门');
@@ -88,8 +88,10 @@ test('303 一级菜单键盘、抽屉顺序与尺寸切换焦点', async ({ page
   await open(page);
   const app = page.getByRole('button', { name: '切换应用', exact: true });
   await app.focus(); await page.keyboard.press('Enter');
-  await expect(page.locator('#navigation-apps-menu').getByRole('menuitem')).toHaveText(['部门', '人员', '设置']);
+  await expect(page.locator('#navigation-apps-menu').getByRole('menuitem')).toHaveText(['部门', '人员', '工资', '设置']);
   await expect(page.getByRole('menuitem', { name: '设置', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('menuitem', { name: '工资', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('menuitem', { name: '人员', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowUp');
@@ -105,7 +107,7 @@ test('303 一级菜单键盘、抽屉顺序与尺寸切换焦点', async ({ page
   const trigger = page.getByRole('button', { name: '打开导航', exact: true });
   await trigger.click();
   const drawer = page.locator('#navigation-drawer');
-  await expect(drawer.getByRole('button', { name: /^(部门|人员|设置)$/ })).toHaveText(['部门', '人员', '设置']);
+  await expect(drawer.getByRole('button', { name: /^(部门|人员|工资|设置)$/ })).toHaveText(['部门', '人员', '工资', '设置']);
   await expect(drawer.getByRole('button', { name: '部门', exact: true })).not.toHaveAttribute('aria-expanded');
   await drawer.getByRole('button', { name: '部门', exact: true }).click();
   await expect(drawer).not.toBeVisible();
