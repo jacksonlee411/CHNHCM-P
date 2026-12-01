@@ -419,11 +419,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 主代理（合同与实测复评）",
-        "scope": "第 3.1 节列表准入的行、计数、独立列、主要查询、勾选和错误恢复，以及第 6.2 节共享组件的消费者复验。",
+        "date": "2026-12-01",
+        "reviewer": "Codex 按用户决定复核现行合同与实现基线",
+        "scope": "第 4.1 节后台更正、选中误增记录后删除、成功定位及日志回查。区分共享动作和 BU 专用业务分类。",
         "result": "accepted",
-        "evidence": "docs/verification/405-list-standards-review.md"
+        "evidence": "docs/verification/213-backoffice-maintenance-design-review.md"
       },
       "execution_status": null,
       "superseded_by": [
@@ -442,7 +442,8 @@
         "retained": {
           "列表与详情入口": "#m02-ui-list",
           "表单离开的未保存保护": "#m02-ui-protection",
-          "跨对象列表的行、列与筛选准入": "#m02-ui-list-admission"
+          "跨对象列表的行、列与筛选准入": "#m02-ui-list-admission",
+          "后台更正、删除记录与日志": "#m02-ui-actions"
         },
         "CHNHCM-020": {
           "已生效记录的删除": "CHNHCM-011#m02-br-007",
@@ -2677,14 +2678,14 @@
         "M02",
         "X03"
       ],
-      "scope": "全球国家/地区目录，以及中国大陆、香港、澳门、台湾的行政区划与地址分区目录、企业地点维护。覆盖来源准入、按日维护、地点地址引用、独立存储、类型 API、权限、页面和验收条件。",
+      "scope": "全球国家/地区目录，以及中国大陆、香港、澳门、台湾的行政区划与地址分区目录、企业地点维护。覆盖来源准入、按日维护、地点地址引用、独立存储、类型 API、权限、页面和验收条件。国家与区划目录按单区间选用、逐条更正及删除误增记录设计。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-19",
-        "reviewer": "Codex 主代理实现后复核",
-        "scope": "区划目录、权限与当前及原采用路径；地点消费者限定复验。",
+        "date": "2026-12-01",
+        "reviewer": "Codex 按用户决定复核现行合同与实现基线",
+        "scope": "国家及区划目录的单个选用区间、逐条更正、误停删除、存量恢复行和原采用保护。核对 407 构建差异。",
         "result": "accepted",
-        "evidence": "docs/verification/138-geo-area-interactions.md"
+        "evidence": "docs/verification/213-backoffice-maintenance-design-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -2985,14 +2986,14 @@
       "status": "active",
       "type": "decision",
       "modules": [],
-      "scope": "现阶段由一名获权管理员直接办理。按日记录保存成功即形成，自指定生效日起采用。其他动作按对象条件生效，更正、撤销及回执查回受对象规则和当前权限约束。",
+      "scope": "现阶段有权管理员直接办理，普通后台不默认收集依据。规定保存与生效日期、删除误增记录及日志、对象专用业务动作与原件查回。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
-        "reviewer": "Codex（本地文档复审与业务回归）",
-        "scope": "按已采纳的管理员直接办理决定，复核保存与生效时点、资料更正与改日、对象撤销条件及旧修订、原采用和回执归属。",
+        "date": "2026-12-01",
+        "reviewer": "Codex 按用户决定复核现行合同与实现基线",
+        "scope": "后台直接维护的最小输入、各模块删除误增记录与日志、独立业务办理及未来撤销事件的边界。",
         "result": "accepted",
-        "evidence": "docs/verification/213-business-rules-and-terminology-review.md"
+        "evidence": "docs/verification/213-backoffice-maintenance-design-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3612,14 +3613,14 @@
       "status": "active",
       "type": "architecture",
       "modules": [],
-      "scope": "跨模块选择业务对象、受控参考对象、轻量词表、规则配置与产品枚举，区分事实登记、辅助资料与业务决定，按单项要求确定发生日或持续期间，约定轻量配置的维护、采用、成本验证及演进。",
+      "scope": "跨模块选择业务对象、受控参考对象、轻量词表、规则配置与产品枚举，区分事实登记、辅助资料与业务决定，按单项要求确定发生日或持续期间，约定轻量配置的维护、采用、成本验证及演进。普通目录按单个选用区间与资料修订分别维护。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-28",
-        "reviewer": "Codex 主代理按模型、日期、迁移及正常办理入口分轮复核",
-        "scope": "单区间词表的日期边界、误停更正、旧项可核实期间、原修订及采用。",
+        "date": "2026-12-01",
+        "reviewer": "Codex 按用户决定复核现行合同与实现基线",
+        "scope": "当前及按日目录的单个选用区间、资料版本、原采用和真实空档，以及 406 全部 45 类的适用性。",
         "result": "accepted",
-        "evidence": "docs/verification/317-address-type-periods.md"
+        "evidence": "docs/verification/213-backoffice-maintenance-design-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3996,11 +3997,11 @@
       "scope": "九栏字段和多条资料、同人共享、敏感字段授权、整页办理、事务边界与独立验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
-        "reviewer": "Codex 按用户委托分轮复核",
-        "scope": "住址新选国家和行政区时的职责分工，只有祖先换版时整笔拒绝、重选后的新路径与单独沿用的省份原采用。",
+        "date": "2026-12-01",
+        "reviewer": "Codex 按用户决定复核现行合同与实现基线",
+        "scope": "第 2 节地址类型单区间及删除误增停用的目标动作，核对名称、排序、旧地址行和未知停用日期。",
         "result": "accepted",
-        "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+        "evidence": "docs/verification/213-backoffice-maintenance-design-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -29510,6 +29511,50 @@
           "4497 按现行开放的查询授权保留工资任期。实际金额、失权及冲突在专属环境复验。"
         ],
         "conclusion": "第三阶段 9/9，按 406 唯一键累计 45/45，末轮完整复评没有新增主要问题。",
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/213-backoffice-maintenance-design-review.md"
+      },
+      {
+        "path": "docs/verification/213-backoffice-maintenance-design-review.md",
+        "related_documents": [
+          "CHNHCM-213",
+          "CHNHCM-316",
+          "CHNHCM-012",
+          "CHNHCM-201",
+          "CHNHCM-505",
+          "CHNHCM-406",
+          "CHNHCM-407"
+        ],
+        "format": "numbered",
+        "purpose": "review",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "0025a430c792cd2a9fadefd8c5a77740adc7ba57",
+        "working_tree": "dirty",
+        "change_description": "修订共享维护规则、选用区间、区划和地址类型合同、需求模板及规范入口。",
+        "environment": "wt-dev-e 本地工作树，核对 Go 和页面源码、406 清单和 407 受测记录。",
+        "scope": "普通后台输入、删除日志、目录单区间与 45 类适用性。包含 09007 原采用和后继名称的设计预期。",
+        "results": [
+          {
+            "check": "对照旧合同及源码，定位目录恢复、缺少删除及地址类型用更正处理误停的差异。",
+            "result": "passed",
+            "evidence": "docs/verification/213-backoffice-maintenance-design-review.md"
+          },
+          {
+            "check": "复核共享规则和两个对象合同，逐项核对 406 唯一类型键、既有使用与待实施建议。",
+            "result": "passed",
+            "evidence": "docs/verification/213-backoffice-maintenance-design-review.md"
+          },
+          {
+            "check": "make docs 的 217 项测试及结构检查、目录一致性、差异格式及 45 键无重漏核对。",
+            "result": "passed",
+            "evidence": "docs/verification/213-backoffice-maintenance-design-review.md"
+          }
+        ],
+        "limitations": [
+          "本次为设计评审。新删除入口及停用规则尚未进行新构建实页验收。"
+        ],
+        "conclusion": "四项决定进入现行规范，45 类已评估。其他对象的建议与 407 已归档产品验收分别登记。",
         "evidence_access": "repository"
       }
     ]
