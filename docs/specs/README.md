@@ -10,6 +10,10 @@
 
 028 拟定首位客户管理员的引导与恢复、可委派范围和逐份授予规则，并以部门与单岗位核编给出正常菜单、例外处理和验收样例。当前处于文档评审阶段。[028 客户管理员合同](x03/028-local-account-and-authorization.md) · [027 分阶段实施计划](../archive/plans/027-x03-local-access-rollout.md)
 
+设计人员、任职、薪酬与工资核算的日常分工，查 [032 跨模块职责与范围矩阵](x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix)。工资办理从组织或规则人群授权到实际任职保存的接入见 [031 薪酬经办职责与管理范围](../plans/031-assignment-base-pay-write-access.md)。
+
+安全管理员和 HR 可按办理顺序查看 [033 权限管理静态原型图集](../plans/033-access-management-prototype-design.md#prototype-gallery)。
+
 ## M03职务基础
 
 | 办理对象 | 本模块合同 | 本模块引用的共享条款 |

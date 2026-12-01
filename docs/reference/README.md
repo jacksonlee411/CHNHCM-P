@@ -2,6 +2,8 @@
 
 公共仓库提供产品构建、合成测试及可分发的依赖。客户实库记录、历史运行包和仅供本地使用的来源包留在私有原仓。下文的私仓链接需要原仓访问权限。
 
+使用本地 PeopleSoft 作行业对标时，可按验证需要维护配置与业务样例。跨模块授权和实测记录口径见[本地 PeopleSoft 功能验证](../guides/134-parallel-development-baseline.md#local-peoplesoft-validation)。
+
 <a id="compensation-configuration-benchmark"></a>
 
 **薪酬配置对标。** 2026-11-27 核对 Oracle 产品文档及中国企业薪酬设计资料，用于界定首期适用的制度。
