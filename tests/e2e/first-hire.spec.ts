@@ -2293,8 +2293,10 @@ async function assignmentTabsJourney(page: Page, sample: Awaited<ReturnType<type
   await expect(page.getByRole('textbox',{name:'业务日期'})).toHaveCount(0);
   await rows.nth(1).click();
   await expect(page.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveCount(0);
-  await expect(page.getByRole('heading',{name:'职务信息',exact:true})).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveText(['职务信息', '变更日志']);
+  await expect(tab('职务信息')).toHaveAttribute('aria-selected', 'true');
+  await tab('变更日志').press('Enter');
+  await expect(page.getByRole('table', { name: '变更日志' })).toContainText('新增兼岗');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 }
 
