@@ -946,7 +946,7 @@ for (const zoom of [1, 2])
           ['在名录定位指定任期', '查看指定任期职务信息'],
           ['任职安排', '任职依据'],
         );
-        await publish(payRole, ['查看指定任期个人基本工资'], ['个人基本月薪']);
+        await publish(payRole, ['查看指定任期个人基本工资'], ['工资金额']);
         async function accountGrants(operator: Page) {
           await menu(operator, '授权', 'grants');
           const filter = operator.getByLabel('搜索登录名或显示名');
@@ -1121,7 +1121,7 @@ for (const zoom of [1, 2])
           const oldID = await publish(
             oldRole,
             ['查看指定任期个人基本工资'],
-            ['个人基本月薪'],
+            ['工资金额'],
             sample.departmentId,
           );
           await accountGrants(manager);
@@ -1251,7 +1251,7 @@ for (const zoom of [1, 2])
           await publish(
             newRole,
             ['查看指定任期个人基本工资'],
-            ['个人基本月薪'],
+            ['工资金额'],
             destination.id,
           );
           await accountGrants(manager);

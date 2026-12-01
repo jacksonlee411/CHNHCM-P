@@ -95,7 +95,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 			switch tc.extraTo {
 			case "00069":
 				must(t, bootstrap.Initialize(ctx, pool, bootstrap.InitInput{
-					Instance: foundation.NewID(), EnterpriseCode: "PRIOR", EnterpriseName: "升级样例企业", Login: "admin", Password: foundation.NewID(),
+					Instance: foundation.NewID(), EnterpriseCode: "PRIOR", EnterpriseName: "升级样例企业", Login: "reader", Password: foundation.NewID(), PersonnelProfile: "reader",
 				}))
 				sampleSQL = "SELECT to_jsonb(t) AS fact, t.xmin::text AS original FROM access.query_target t"
 			case "00070":

@@ -105,21 +105,21 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 	oldPay := manager.role("basepay", "department", x.dep)
 	manager.grant(manager.role("employment", "department", x.dep), id, "duty", nil)
 	duty := manager.grant(oldPay, id, "duty", nil)
+	selected := path + "?selectedAwardId=" + award["awardId"].(string)
 	expiry := time.Now().Add(time.Minute)
 	proxy := manager.grant(oldPay, id, "proxy", &expiry)
 	manager.revoke(proxy)
-	manager.clerk.call("GET", path+"?selectedAwardId="+award["awardId"].(string), nil, "", 200)
+	manager.clerk.call("GET", selected, nil, "", 200)
 	source = b.call("GET", root+"?businessAt="+entry, nil, "", 200)["sourceVersion"]
-	manager.readAcrossTransfer(path+"?selectedAwardId="+award["awardId"].(string), func() {
+	manager.readAcrossTransfer(selected, func() {
 		b.call("POST", root+"/transfers", planBody{"businessDate": move, "expectedSourceVersion": source, "department": next, "job": x.job, "notice": "调动"}, foundation.NewID(), 200)
 	})
-	checkDepartmentMove(manager, id, path+"?selectedAwardId="+award["awardId"].(string), next, oldPay)
+	checkDepartmentMove(manager, id, selected, next, oldPay)
 	future := today.AddDate(0, 0, 7).Format(time.DateOnly)
 	source = b.call("GET", root+"?businessAt="+move, nil, "", 200)["sourceVersion"]
 	b.call("POST", root+"/transfers", planBody{"businessDate": future, "expectedSourceVersion": source, "department": x.dep, "job": x.job, "notice": "已排期调动"}, foundation.NewID(), 200)
 	original := "/api/v1/compensation/awards/" + award["awardId"].(string) + "/revisions/" + award["revision"].(string)
 	receipt := "/api/v1/compensation/award-receipts/" + key
-	selected := path + "?selectedAwardId=" + award["awardId"].(string)
 	for _, c := range []struct {
 		department string
 		status     int
@@ -149,7 +149,7 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 	}
 	clock := f.runtime.Compensation.(*compdb.Store)
 	clock.Clock = func() time.Time { return today.AddDate(0, 0, 8) }
-	historical := path + "?businessAt=" + entry
+	historical := path + "/context?businessAt=" + entry
 	manager.clerk.call("GET", historical, nil, "", 200)
 	manager.revoke(duty)
 	manager.clerk.call("GET", historical, nil, "", 404)

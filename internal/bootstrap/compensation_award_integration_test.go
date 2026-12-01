@@ -507,7 +507,8 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	if fault := b.call("POST", path, adjustSameAmount(plan["objectId"]), foundation.NewID(), 422); fault["field"] != "amount" {
 		t.Fatal(fault)
 	}
-	decision := b.call("POST", path, adjustSameAmount(otherPlan["objectId"]), foundation.NewID(), 200)["award"].(planBody)
+	decisionKey := foundation.NewID()
+	decision := b.call("POST", path, adjustSameAmount(otherPlan["objectId"]), decisionKey, 200)["award"].(planBody)
 	if decision["awardId"] == later["awardId"] || decision["basis"].(planBody)["planId"] != otherPlan["objectId"] {
 		t.Fatal(decision)
 	}
@@ -548,8 +549,9 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	// The original author may recover a current effective revision, even after
 	// history is removed. A superseded revision and another author's receipt stay private.
 	f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", b.subject, id)
-	receipt := b.call("GET", receiptRoot, nil, "", 200)["award"].(planBody)
-	if receipt["basis"] != nil || receipt["operator"] != nil {
+	currentReceipt := "/api/v1/compensation/award-receipts/" + decisionKey
+	receipt := b.call("GET", currentReceipt, nil, "", 200)["award"].(planBody)
+	if receipt["revision"] != decision["revision"] || receipt["basis"] != nil || receipt["operator"] != nil {
 		t.Fatal("current receipt exposed history", receipt)
 	}
 	b.call("GET", "/api/v1/compensation/award-receipts/"+key, nil, "", 404)
@@ -557,6 +559,7 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	history := directed.role("basepay.history", "person", x.person)
 	directed.grant(history, id, "duty", nil)
 	directed.clerk.call("GET", origPath, nil, "", 200)
+	directed.clerk.call("GET", currentReceipt, nil, "", 404)
 	directed.clerk.call("GET", receiptRoot, nil, "", 404)
 	directed.clerk.call("GET", "/api/v1/compensation/award-receipts/"+key, nil, "", 404)
 	f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='read'", b.subject, id)

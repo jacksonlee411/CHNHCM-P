@@ -368,6 +368,31 @@ type AccessSession struct {
 	RevokedAt         pgtype.Timestamptz
 }
 
+type CompensationAwardComparison struct {
+	InstanceID       string
+	AssignmentID     string
+	AwardID          string
+	Revision         string
+	PreviousChange   pgtype.UUID
+	BeforeAward      pgtype.UUID
+	BeforeRevision   pgtype.UUID
+	AfterAward       pgtype.UUID
+	AfterRevision    pgtype.UUID
+	OperatorSnapshot []byte
+}
+
+type CompensationAwardDelivery struct {
+	InstanceID   string
+	AssignmentID string
+	Purpose      string
+	Version      int64
+	DeliveryID   string
+	AwardID      string
+	Revision     string
+	Predecessor  pgtype.UUID
+	Envelope     []byte
+}
+
 type CompensationAwardOutbox struct {
 	InstanceID   string
 	AssignmentID string
@@ -422,6 +447,20 @@ type CompensationAwardTimeline struct {
 	InstanceID   string
 	AssignmentID string
 	Head         string
+}
+
+type CompensationDeliveryOutbox struct {
+	InstanceID string
+	DeliveryID string
+	RecordedAt pgtype.Timestamptz
+}
+
+type CompensationDeliveryReceipt struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	DeliveryID string
+	RecordedAt pgtype.Timestamptz
 }
 
 type CompensationGradeRate struct {
@@ -1354,6 +1393,98 @@ type OriginalQueryGrant struct {
 	ExpiresAt     pgtype.Timestamptz
 }
 
+type PayrollAdoption struct {
+	InstanceID   string
+	AssignmentID string
+	Version      int64
+	ID           string
+	Mappings     []byte
+	RecordedAt   pgtype.Timestamptz
+}
+
+type PayrollAllocation struct {
+	InstanceID       string
+	AssignmentID     string
+	PersonID         string
+	EmployerID       string
+	Revision         string
+	AssignmentSource string
+}
+
+type PayrollBasicScheme struct {
+	InstanceID   string
+	CalendarID   string
+	CalendarName string
+	ItemCode     string
+	Currency     string
+	RuleVersion  string
+	Places       int32
+}
+
+type PayrollCalendarPeriod struct {
+	InstanceID string
+	ID         string
+	Month      pgtype.Date
+	Basis      string
+	Days       []pgtype.Date
+}
+
+type PayrollDeliveryConflict struct {
+	InstanceID      string
+	AssignmentID    string
+	Version         int64
+	ClaimedDelivery string
+	Reason          string
+	RecordedAt      pgtype.Timestamptz
+}
+
+type PayrollInbox struct {
+	InstanceID   string
+	AssignmentID string
+	Version      int64
+	DeliveryID   string
+	Envelope     []byte
+	Issue        string
+}
+
+type PayrollInput struct {
+	InstanceID   string
+	AssignmentID string
+	Period       pgtype.Range[pgtype.Date]
+	Version      int64
+}
+
+type PayrollMapping struct {
+	InstanceID    string
+	ComponentID   string
+	Purpose       string
+	EffectiveDate pgtype.Date
+	Revision      string
+	Ordinal       pgtype.Int8
+	Frequency     string
+	Factor        int32
+	Item          string
+}
+
+type PayrollProgress struct {
+	InstanceID   string
+	AssignmentID string
+	Received     int64
+	Adopted      int64
+}
+
+type PayrollTrial struct {
+	InstanceID   string
+	ID           string
+	SubjectID    string
+	RequestID    string
+	AssignmentID string
+	CalendarID   string
+	Result       []byte
+	Status       string
+	RecordedAt   pgtype.Timestamptz
+}
+
 type PersonnelAddressType struct {
 	InstanceID    string
 	ItemID        string
@@ -1450,6 +1581,17 @@ type PersonnelEvidencePayload struct {
 	Version    string
 	Kind       string
 	Reference  string
+}
+
+type PersonnelHistoryQuery struct {
+	InstanceID   string
+	SubjectID    string
+	SessionID    string
+	PersonID     string
+	AssignmentID pgtype.UUID
+	Ref          string
+	ExpiresAt    pgtype.Timestamptz
+	Scope        []byte
 }
 
 type PersonnelHold struct {
