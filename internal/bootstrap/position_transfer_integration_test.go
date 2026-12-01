@@ -71,7 +71,7 @@ func TestExemptPositionTransferAndRestore(t *testing.T) {
 	if prior["state"].(M)["position"] != second || original["transfer"].(M)["after"].(M)["position"] != second {
 		t.Fatal("更正覆盖历史来源")
 	}
-	x.h.policy("UPDATE access.employment_grant SET department_id=$2 WHERE principal_id=$1 AND action IN ('history','read','transfer')", b.subject, dest)
+	x.h.policy("UPDATE access.fixture_employment_grant SET department_id=$2 WHERE principal_id=$1 AND action IN ('history','read','transfer')", b.subject, dest)
 	disclosed := b.call("GET", origPath, nil, "", 200)["transfer"].(M)
 	if disclosed["beforePosition"] != nil || disclosed["beforePositionName"] != nil || disclosed["after"].(M)["position"] != third {
 		t.Fatal(disclosed)

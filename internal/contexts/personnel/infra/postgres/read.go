@@ -17,7 +17,7 @@ import (
 
 func (s *Store) CreateQuery(ctx context.Context, c f.Credentials, keyword string) (string, error) {
 	return runAuthorized(ctx, s, c, s.AuthorizeDirectory, func(r *request) (string, error) {
-		if requiredPolicy(r) != nil || !r.a.Scope("read", "name", "number").Available() {
+		if requiredPolicy(r) != nil || !r.a.CanReadDirectory() {
 			return "", d.Denied()
 		}
 		if utf8.RuneCountInString(keyword) > 200 {
@@ -333,12 +333,13 @@ func (s *Store) ResolveNumber(ctx context.Context, c f.Credentials, input string
 		if e != nil {
 			return v, e
 		}
-		scope := r.a.Scope("read", "name", "number")
 		e = r.tx.QueryRow(ctx, `select b.person_id,n.name,b.number,b.number<>x.number from personnel.number x
  join personnel.person b using(instance_id,person_id)
  join personnel.identity_payload n on (n.instance_id,n.person_id,n.version)=(b.instance_id,b.person_id,b.head)
- where x.instance_id=$1 and x.number=$2 and b.ordinary_until>clock_timestamp()
- and ($3 or b.person_id=any($4::uuid[])) and not(b.person_id=any(coalesce($5::uuid[],'{}')))`, r.instance, number, scope.All, scope.Include, scope.Exclude).Scan(&v.ID, &v.Name, &v.Number, &v.Historical)
+ where x.instance_id=$1 and x.number=$2 and b.ordinary_until>clock_timestamp()`, r.instance, number).Scan(&v.ID, &v.Name, &v.Number, &v.Historical)
+		if e == nil && !r.allowed("read", v.ID, "name", "number") {
+			return p.Summary{}, d.Missing()
+		}
 		return v, noRows(e)
 	})
 }

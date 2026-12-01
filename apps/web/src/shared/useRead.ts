@@ -14,6 +14,13 @@ export function useRead<T>(
   const identity = JSON.stringify([key, epoch]);
   const resultKey = mode === 'fresh' ? identity : key;
   const [result, set] = useState<{ key: string; data?: T; error?: string; status?: number }>();
+  const [previousKey, setPreviousKey] = useState(key);
+  if (mode === 'fresh' && previousKey !== key) {
+    // Forget the completed visit even when the next request is still pending
+    // and the user navigates back to the same URL before it resolves.
+    setPreviousKey(key);
+    set(undefined);
+  }
   const generation = useRef(0);
   const invalidate = useCallback(() => {
     generation.current++;

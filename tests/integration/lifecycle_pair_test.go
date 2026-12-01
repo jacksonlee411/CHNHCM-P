@@ -21,7 +21,7 @@ func TestLifecyclePairInsertDeleteSourcesAndRecovery(t *testing.T) {
 	b := f.login("admin", f.password)
 	id := b.call("POST", "/api/v1/business-units", createBody("PAIR_JOURNEY", "2026-01-01"), foundation.NewID(), 201)["buId"].(string)
 	path := "/api/v1/business-units/" + id
-	b.call("POST", path+"/records", addBody(detail(b, id), "2026-06-01", map[string]any{"name": "乙", "nameEn": "Beta"}), foundation.NewID(), 201)
+	b.call("POST", path+"/records", addBody(detail(b, id), "2026-06-01", map[string]any{"name": "乙"}), foundation.NewID(), 201)
 	b.call("POST", path+"/records", addBody(detail(b, id), "2026-10-01", map[string]any{"name": "丙"}), foundation.NewID(), 201)
 	before := detail(b, id)
 	first := recordOn(t, before, "2026-01-01")
@@ -149,7 +149,7 @@ func TestLifecyclePairProjectedDeletionAndBothPermissions(t *testing.T) {
 	reader.call("POST", path+"/lifecycle-pairs", in, foundation.NewID(), 200)
 	d = detail(b, id)
 	r := recordOn(t, d, "2026-04-01")
-	b.call("POST", path+"/records/"+r["recordId"].(string)+"/correct", correctBody(d, r, map[string]any{"name": "恢复资料乙", "nameEn": "Hidden"}), foundation.NewID(), 200)
+	b.call("POST", path+"/records/"+r["recordId"].(string)+"/correct", correctBody(d, r, map[string]any{"name": "恢复资料乙"}), foundation.NewID(), 200)
 	lifeSave(b, id, "2026-07-01", "DEACTIVATE", nil)
 	lifeSave(b, id, "2026-08-01", "REACTIVATE", map[string]any{"name": "丙"})
 	d = detail(b, id)

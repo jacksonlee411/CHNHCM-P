@@ -124,7 +124,7 @@ func (s *Store) DeliveryReceipt(ctx context.Context, cred foundation.Credentials
 	if !foundation.ValidID(key) {
 		return out, unavailable()
 	}
-	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
 		var e error
 		out, e = s.readDeliveryReceipt(ctx, u, key)
 		if errors.Is(e, pgx.ErrNoRows) {

@@ -77,7 +77,7 @@ func (u *unit) discloseManager(ctx context.Context, fact *h.ManagerFact, day str
 	if e != nil {
 		return false, e
 	}
-	ok, e := u.employmentAllowed(ctx, "read", manager.Person, manager.Employer, dept, false)
+	ok, e := u.termQuery(ctx, "read", manager.Assignment, manager.Person, manager.Employer, dept, false)
 	if !ok || e != nil {
 		return false, e
 	}

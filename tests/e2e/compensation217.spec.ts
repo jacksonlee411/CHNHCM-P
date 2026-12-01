@@ -8,7 +8,7 @@ import { december, entry, january, openPay, selectPayDate, postAwardFixture, pre
 
 async function prepareAnnual(page: Page) {
   const family = await seed308(page, 'jobfamily', undefined, { name: '管理系列' + randomUUID().slice(0, 7) });
-  const term = await preparePay(page, '15000', family.id, 'P5');
+  const term = await preparePay(page, {guidance: '15000', familyId: family.id, gradeName: 'P5'});
   const code = 'Y' + randomUUID().slice(0, 7);
   const rate = await postAwardFixture(page, 'compensation/grade-rates', {
     action: 'CREATE',

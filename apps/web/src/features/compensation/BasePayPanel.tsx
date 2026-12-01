@@ -39,17 +39,18 @@ export function BasePayPanel({
 }) {
   const [params, setParams] = useSearchParams();
   const route = useLocation(), navigate = useNavigate();
+  const visit = route.key;
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const selectedAwardId = params.get('selectedAwardId') || undefined;
   const originalId = params.get('award') ?? '';
   const rev = params.get('awardRevision') ?? '';
   const timelineSelection = originalId && rev ? undefined : selectedAwardId;
-  const view = useRead(JSON.stringify([session.subjectId, assignment, timelineSelection]), () =>
-    payDetail(assignment, timelineSelection),
+  const view = useRead(JSON.stringify([session.subjectId, assignment, timelineSelection, visit]), () =>
+    payDetail(assignment, timelineSelection), 'fresh',
   );
   const data = view.data;
   const original = useRead(
-    data && originalId && rev ? JSON.stringify([assignment, originalId, rev]) : undefined,
+    data && originalId && rev ? JSON.stringify([assignment, originalId, rev, visit]) : undefined,
     () => awardOriginal(originalId, rev),
     'fresh',
   );
@@ -227,6 +228,7 @@ export function BasePayPanel({
       {host &&
         createPortal(
           <>
+            <Button onClick={view.invalidate}>刷新工资</Button>
             {['FIRST', 'ADJUST']
               .filter((a) => data.actions.includes(a))
               .map((a) => (

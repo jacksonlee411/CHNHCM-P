@@ -19,9 +19,13 @@
 
 薪酬专员从人员名录的所选任职办理基本月薪和职级基本年薪，按核定生效日期查看个人工资、期间内各版制度、核定时依据及原回执。4380 已保留可复查的主岗月薪、兼岗年薪和按日调薪样本。[业务与页面](specs/m09/215-assignment-base-pay.md) · [月薪验收](verification/214-assignment-base-pay-implementation.md) · [年薪验收与固定环境](verification/217-assignment-pay-implementation.md) · [核定生效日期与制度分段方案](archive/plans/218-assignment-pay-policy-periods.md) · [218 验收与样本](verification/218-assignment-pay-policy-periods.md) · [217 归档计划](archive/plans/217-assignment-pay-next-stage.md)
 
+薪酬管理员从「设置 → 薪酬配置」维护薪酬计划和职级标准。管理员与查询者可查看当日有效的企业通用月薪计划，再按日期核对专业月薪、运营月薪和管理年薪。[业务方案](specs/m09/211-compensation-configuration.md) · [后台页面](specs/m09/212-compensation-configuration-pages.md) · [已归档的实施路线图](archive/plans/210-compensation-configuration-roadmap.md) · [八组联合验收](verification/210-compensation-i3.md) · [固定环境当日样例](verification/210-compensation-list-retest.md)
+
 按[在办计划](governance/catalog/README.md#catalog-in-progress)查询交付，按[模块规格](specs/README.md)查业务边界与验收条件。设计决策、采用范围及替代关系见[编号登记](governance/registry.json)。跨域开发从[模块化单体与领域边界](architecture/004-repository-layout.md)、[上下文登记](architecture/contexts.json)及[目标架构](architecture/target/README.md)进入。
 
 本地账号、部门授权与指定岗位核编的办理规则见 [028 客户管理员合同](specs/x03/028-local-account-and-authorization.md)。从管理页面授权到业务办理、共享角色停用及旧库账号同卷重启后的结果见 [T05 开放前验收](verification/027-t05-opening-acceptance.md)。[027 实施计划](archive/plans/027-x03-local-access-rollout.md) · [T04 管理入口及恢复](verification/027-t04-access-management.md) · [00058 存量授权升级](verification/027-public-00058-grant-upgrade.md)
+
+客户安全管理员可从授权页逐份授撤指定任期的个人基本工资查询，经办人从人员名录选择主岗或兼岗。固定 4627 入口、样例和验收证据见 [030 实施验证](verification/030-assignment-base-pay-access.md)，范围与后续工资办理任务见[归档方案](archive/plans/030-assignment-base-pay-access.md)。
 
 ## 验证与历史批次
 
@@ -38,8 +42,6 @@
 ## 待评审草案
 
 [待审文稿](governance/catalog/README.md#catalog-review)按文稿状态检索，计划是否已关闭另见执行状态。
-
-薪酬管理员从「设置 → 薪酬配置」维护薪酬计划和职级标准。管理员与查询者可查看当日有效的企业通用月薪计划，再按日期核对专业月薪、运营月薪和管理年薪。[业务方案](specs/m09/211-compensation-configuration.md) · [后台页面](specs/m09/212-compensation-configuration-pages.md) · [实施路线图](archive/plans/210-compensation-configuration-roadmap.md) · [八组联合验收](verification/210-compensation-i3.md) · [固定环境当日样例](verification/210-compensation-list-retest.md)
 
 ## 历次设计与实施记录
 

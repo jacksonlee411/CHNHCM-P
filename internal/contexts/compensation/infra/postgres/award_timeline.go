@@ -31,8 +31,8 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 	if !foundation.ValidID(id) || selected != "" && !foundation.ValidID(selected) {
 		return out, unavailable()
 	}
-	out = c.PayTimeline{Assignment: id, Dates: []c.AwardDate{}, PolicyPeriods: []c.PayPolicyPeriod{}, Actions: []string{}}
-	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		out = c.PayTimeline{Assignment: id, Dates: []c.AwardDate{}, PolicyPeriods: []c.PayPolicyPeriod{}, Actions: []string{}}
 		term, rights, e := s.awardTerm(ctx, u, id, u.today, false)
 		if e != nil {
 			return e
@@ -104,16 +104,16 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 
 func awardActions(rights access.BasePayRights, count int, active bool) []string {
 	actions := []string{}
-	if rights.First && count == 0 && active {
+	if rights.Allows("first", "") && count == 0 && active {
 		actions = append(actions, "FIRST")
 	}
-	if rights.Adjust && count > 0 && active {
+	if rights.Allows("adjust", "") && count > 0 && active {
 		actions = append(actions, "ADJUST")
 	}
-	if rights.History && rights.Correct {
+	if rights.Allows("history", "") && rights.Allows("correct", "") {
 		actions = append(actions, "CORRECT")
 	}
-	if rights.History && rights.Withdraw {
+	if rights.Allows("history", "") && rights.Allows("withdraw", "") {
 		actions = append(actions, "WITHDRAW")
 	}
 	return actions

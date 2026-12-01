@@ -15,7 +15,7 @@ test('TL367–375 正常菜单摘要、真实差异、删除两类原件和准�
  await expect(page.locator('.operation-summary')).toContainText('操作者：admin');await expect(page.locator('.operation-summary')).toContainText('操作时间：');
  await expect(page.getByRole('button',{name:'来源说明',exact:true})).toHaveCount(0);
  await enter(page,'更正记录');await page.getByRole('button',{name:'取消编辑',exact:true}).click();expect((await displayed(page)).selectedRecord.operationSummary).toEqual(s1.selectedRecord.operationSummary);
- await add(page,'2026-06-01','乙','Beta');await add(page,'2026-10-01','丙');await select(page,'2026-06-01');await changeName(page,'乙新');
+ await add(page,'2026-06-01','乙');await add(page,'2026-10-01','丙');await select(page,'2026-06-01');await changeName(page,'乙新');
  const s4=await displayed(page);expect(s4.selectedRecord.operationSummary.operationSourceVersion).toBe(s4.headSourceVersion);
  await logs(page);await expectLogChange(page,'中文名称','乙','乙新');
  const group=page.locator('.change-operation').first();await expect(group.locator('[data-label="生效记录"]')).toContainText('2026-06-01');await expect(group.getByRole('button',{name:'来源明细'})).toHaveAttribute('aria-expanded','false');
@@ -31,20 +31,20 @@ test('TL367–375 正常菜单摘要、真实差异、删除两类原件和准�
 });
 
 test('TL376–382 日志筛选草稿、操作分页、固定上界、历史刷新和键盘',async({page})=>{
- await open(page);await create(page,'2026-01-01','');const initial=await displayed(page);
+ await open(page);await create(page,'2026-01-01');const initial=await displayed(page);
  // Synthetic volume is created through the authenticated public write API. The
  // actual navigation, filters, paging and links below use normal page controls.
  await page.evaluate(async({id,record,source,revision})=>{
   const session=await(await fetch('/api/v1/session')).json();
   for(let n=2;n<=45;n++){
-   const response=await fetch(`/api/v1/business-units/${id}/records/${record}/correct`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({expectedSourceVersion:source,expectedRecordRevision:revision,changes:{name:`样本${n}`,...(n%3===0?{nameEn:`EN${n}`}:{})}})});
+   const response=await fetch(`/api/v1/business-units/${id}/records/${record}/correct`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({expectedSourceVersion:source,expectedRecordRevision:revision,changes:{name:`样本${n}`}})});
    if(!response.ok)throw new Error('fixture correction '+response.status);const saved=await response.json();source=saved.sourceVersion;revision=saved.targetRevision;
   }
  },{id:initial.id,record:initial.selectedRecord.recordId,source:initial.headSourceVersion,revision:initial.selectedRecord.revision});
  await page.reload();await logs(page);await expect(page.getByText('1–20 / 45 项操作',{exact:true})).toBeVisible();await expect(page.locator('.change-operation')).toHaveCount(20);const upper=new URL(page.url()).searchParams.get('logThrough');expect(upper).toBeTruthy();
  await page.getByRole('button',{name:'下一页',exact:true}).click();await expect(page.getByText('21–40 / 45 项操作',{exact:true})).toBeVisible();await page.getByRole('button',{name:'下一页',exact:true}).click();await expect(page.locator('.change-operation')).toHaveCount(5);await expect(page.getByText('41–45 / 45 项操作',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'变更字段列菜单'}).click();await page.getByRole('menuitem',{name:'筛选…',exact:true}).click();let dialog=page.getByRole('dialog');await choose(dialog,'值','英文名称');await dialog.getByRole('button',{name:'取消',exact:true}).click();await expect(page.getByText('41–45 / 45 项操作',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'变更字段列菜单'}).click();await page.getByRole('menuitem',{name:'筛选…',exact:true}).click();dialog=page.getByRole('dialog');await choose(dialog,'值','英文名称');await dialog.getByRole('button',{name:'应用',exact:true}).click();await expect(page.getByText('1–15 / 15 项操作',{exact:true})).toBeVisible();expect(new URL(page.url()).searchParams.get('logThrough')).toBe(upper);
+ await page.getByRole('button',{name:'变更字段列菜单'}).click();await page.getByRole('menuitem',{name:'筛选…',exact:true}).click();let dialog=page.getByRole('dialog');await choose(dialog,'值','中文名称');await dialog.getByRole('button',{name:'取消',exact:true}).click();await expect(page.getByText('41–45 / 45 项操作',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'变更字段列菜单'}).click();await page.getByRole('menuitem',{name:'筛选…',exact:true}).click();dialog=page.getByRole('dialog');await choose(dialog,'值','中文名称');await dialog.getByRole('button',{name:'应用',exact:true}).click();await expect(page.getByText('1–20 / 45 项操作',{exact:true})).toBeVisible();expect(new URL(page.url()).searchParams.get('logThrough')).toBe(upper);
  const appliedURL=page.url();await page.getByRole('button',{name:'列筛选…',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'清除条件',exact:true}).click();await page.keyboard.press('Escape');expect(page.url()).toBe(appliedURL);
  await page.getByRole('button',{name:'列筛选…',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'清除条件',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'应用',exact:true}).click();await expect(page.getByText('1–20 / 45 项操作',{exact:true})).toBeVisible();
  // Width changes keep the same applied URL and groups, while values stay visible.

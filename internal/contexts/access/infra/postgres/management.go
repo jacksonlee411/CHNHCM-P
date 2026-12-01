@@ -257,6 +257,21 @@ func (m *manager) directory() error {
 	if e != nil {
 		return e
 	}
+	personIDs := []string{}
+	for _, d := range m.versions {
+		if d.TargetKind == "person" && (m.root || slices.Contains(ids, d.TargetID)) {
+			personIDs = append(personIDs, d.TargetID)
+		}
+	}
+	if len(personIDs) > 0 {
+		people, _, err := m.store.GrantPeople(m.ctx, m.instance, personIDs, "", 0, 0, false)
+		if err != nil {
+			return err
+		}
+		for _, p := range people {
+			targets = append(targets, access.Target{Kind: "person", ID: p.ID, Name: p.Name, Code: p.Number})
+		}
+	}
 	targets = append(targets, access.Target{Kind: "instance", ID: m.instance, Name: "实例直管"})
 	sort.Slice(targets, func(i, j int) bool {
 		if targets[i].Kind != targets[j].Kind {

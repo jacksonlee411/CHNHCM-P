@@ -8,12 +8,12 @@ import { columnStatuses, legalEntitySubjectTypes, operatorsFor } from './Busines
 export const subjectTypeLabel = (value?: string | null) => legalEntitySubjectTypes.find(v => v.value === value)?.label ?? '未提供';
 const textFields = [{ key: 'registrationType', label: '登记类型' }, { key: 'registrationNumber', label: '登记号码' }, { key: 'establishingOrganization', label: '设立单位说明' }];
 export const legalEntityColumns: Pick<Definition, 'additionalColumns' | 'filterColumns' | 'hiddenColumns'> = {
-  hiddenColumns: ['nameEn', 'establishingOrganization'],
+  hiddenColumns: ['establishingOrganization'],
   additionalColumns: [
     { field: 'subjectType', headerName: '主体类别', width: 150, type: 'singleSelect', valueOptions: legalEntitySubjectTypes, sortable: true, filterOperators: operatorsFor('subjectType'), valueGetter: (_, r) => r.values?.subjectType },
-    ...[{ key: 'nameEn', label: '英文名称' }, ...textFields].map(f => ({ field: f.key, headerName: f.label, width: 180, sortable: true, filterOperators: operatorsFor(f.key), valueGetter: (_: unknown, r: import('./dated/presentation').SummaryView) => r.values?.[f.key] })),
+    ...textFields.map(f => ({ field: f.key, headerName: f.label, width: 180, sortable: true, filterOperators: operatorsFor(f.key), valueGetter: (_: unknown, r: import('./dated/presentation').SummaryView) => r.values?.[f.key] })),
   ],
-  filterColumns: [{ field: 'code', label: '编码' }, { field: 'name', label: '名称' }, { field: 'nameEn', label: '英文名称' }, { field: 'subjectType', label: '主体类别', values: legalEntitySubjectTypes }, ...textFields.map(f => ({ field: f.key, label: f.label })), { field: 'status', label: '状态', values: columnStatuses }, { field: 'effectiveDate', label: '生效日期' }],
+  filterColumns: [{ field: 'code', label: '编码' }, { field: 'name', label: '名称' }, { field: 'subjectType', label: '主体类别', values: legalEntitySubjectTypes }, ...textFields.map(f => ({ field: f.key, label: f.label })), { field: 'status', label: '状态', values: columnStatuses }, { field: 'effectiveDate', label: '生效日期' }],
 };
 
 export function LegalEntityFieldsView({ record, fields }: { record: RecordView | null; fields: string[]; restricted: boolean }) {

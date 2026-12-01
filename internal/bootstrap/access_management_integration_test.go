@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -514,6 +515,64 @@ func TestAccessManagementScopedCredentialAndExpiry(t *testing.T) {
 	rows := m.scalar("SELECT count(*) FROM access.principal WHERE normalized_login='late-account'")
 	if status != 403 || rows != 0 {
 		t.Fatalf("after stored deadline: HTTP %d, committed accounts %d", status, rows)
+	}
+}
+
+func TestAccessManagementCountryNameFieldInOriginalGrants(t *testing.T) {
+	m := managed(t)
+	m.exec(`UPDATE access.subject_grant g
+		SET read_fields=ARRAY['name','nameEn'],write_fields=ARRAY['name','nameEn']
+		FROM access.principal p WHERE p.instance_id=g.instance_id AND p.principal_id=g.principal_id
+		AND p.instance_id=$1 AND p.login='admin' AND g.action IN ('country.record.correct','geoarea.record.correct')`, m.instance)
+	var subject, countryGrant, geoGrant, sharedFields string
+	for _, action := range []string{"country.record.correct", "geoarea.record.correct"} {
+		var grant, fields string
+		must(t, m.admin.QueryRow(m.ctx, `SELECT p.principal_id::text,g.grant_id::text,b.fields_id::text
+			FROM access.principal p JOIN access.subject_grant g USING(instance_id,principal_id)
+			JOIN access.grant_revision b USING(instance_id,grant_id)
+			WHERE p.instance_id=$1 AND p.login='admin' AND g.action=$2 ORDER BY b.revision DESC LIMIT 1`, m.instance, action).Scan(&subject, &grant, &fields))
+		view := viewMgmt(t, m.root, "grants?subject="+subject+"&q="+grant)
+		if len(view.Grants) != 1 || view.Grants[0].ID != grant {
+			t.Fatal("original assignment missing", action)
+		}
+		idx := slices.IndexFunc(view.Versions, func(d access.Definition) bool { return d.Kind == "fields" && d.ID == fields })
+		if idx < 0 {
+			t.Fatal("original field policy missing", action)
+		}
+		for _, projection := range [][]string{view.Versions[idx].Read, view.Versions[idx].Write, view.Grants[0].Read, view.Grants[0].Write} {
+			if !slices.Contains(projection, "name") || slices.Contains(projection, "nameEn") != (action == "country.record.correct") || slices.Contains(projection, "englishName") {
+				t.Fatalf("%s field policy: %v", action, projection)
+			}
+		}
+		if m.scalar(`SELECT count(*) FROM access.policy_version WHERE instance_id=$1 AND kind='fields' AND version_id=$2 AND 'nameEn'=ANY(read_fields) AND 'nameEn'=ANY(write_fields)`, m.instance, fields) != 1 {
+			t.Fatal("original policy evidence missing", action)
+		}
+		if action == "country.record.correct" {
+			countryGrant, sharedFields = grant, fields
+		} else {
+			geoGrant = grant
+		}
+	}
+	// Migration 00058 shares field versions with identical original field sets.
+	m.exec(`WITH next AS (UPDATE access.grant_assignment SET revision=revision+1 WHERE instance_id=$1 AND grant_id=$2 RETURNING instance_id,grant_id,revision)
+		INSERT INTO access.grant_revision(instance_id,grant_id,revision,role_id,scope_id,fields_id,operation)
+		SELECT n.instance_id,n.grant_id,n.revision,b.role_id,b.scope_id,$3,'adopt' FROM next n JOIN access.grant_revision b
+		ON b.instance_id=n.instance_id AND b.grant_id=n.grant_id AND b.revision=n.revision-1`, m.instance, geoGrant, sharedFields)
+	mixed := viewMgmt(t, m.root, "grants?subject="+subject+"&version="+sharedFields)
+	if len(mixed.Grants) != 2 {
+		t.Fatal("shared field policy did not locate both grants")
+	}
+	for _, g := range mixed.Grants {
+		for _, fields := range [][]string{g.Read, g.Write} {
+			if g.Fields != sharedFields || !slices.Contains(fields, "name") || slices.Contains(fields, "nameEn") != (g.ID == countryGrant) {
+				t.Fatal("shared policy crossed grant boundaries", g.ID, fields)
+			}
+		}
+	}
+	for _, d := range mixed.Versions {
+		if d.Kind == "fields" && (slices.Contains(d.Read, "nameEn") || slices.Contains(d.Write, "nameEn")) {
+			t.Fatal("shared field list exposed a country-specific field")
+		}
 	}
 }
 

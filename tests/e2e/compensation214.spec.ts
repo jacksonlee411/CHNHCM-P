@@ -47,7 +47,7 @@ test('219 无日志列举权的读者可从复制的链接查阅准确职务原�
   const reader = await browser.newContext({baseURL: localConnection().webOrigin});
   try {
     for (const [id, action] of [[read, 'read'], [grant, 'history']]) {
-      sql(`INSERT INTO access.employment_grant(instance_id,principal_id,grant_id,action,person_id,fields)
+      sql(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,grant_id,action,person_id,fields)
         SELECT instance_id,principal_id,'${id}','${action}','${sample.id}',ARRAY['arrangement','basis'] FROM access.principal WHERE login='reader'`);
     }
     sql(`INSERT INTO access.person_grant(instance_id,principal_id,grant_id,action,purpose,fields,person_ids,denied)
@@ -67,14 +67,14 @@ test('219 无日志列举权的读者可从复制的链接查阅准确职务原�
       await expect(screen).toHaveURL(url => url.pathname === link.pathname && !url.searchParams.has('logRevision') && url.searchParams.get('tab') !== 'history');
       await expect(screen.getByRole('tab', {name: '变更日志'})).toHaveCount(0);
     }
-    sql(`DELETE FROM access.employment_grant WHERE grant_id='${grant}'`);
+    sql(`DELETE FROM access.fixture_employment_grant WHERE grant_id='${grant}'`);
     for (const link of [assignmentLink, personLink]) {
       await screen.goto(link.href);
       await expect(screen.getByRole('alert')).toBeVisible();
       await expect(screen.getByRole('heading', {name: '入职原件', exact: true})).toHaveCount(0);
     }
   } finally {
-    sql(`DELETE FROM access.employment_grant WHERE grant_id IN ('${grant}','${read}')`);
+    sql(`DELETE FROM access.fixture_employment_grant WHERE grant_id IN ('${grant}','${read}')`);
     sql(`DELETE FROM access.person_grant WHERE grant_id='${profileDeny}'`);
     await reader.close();
   }

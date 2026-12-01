@@ -175,7 +175,7 @@ func TestConfirmationRepeatFromOtherAssignment(t *testing.T) {
 		t.Fatal("所选关系修订的获权任职和来源没有配对", ref, view)
 	}
 	checkOriginalTerm(root)
-	x.h.policy("UPDATE access.employment_grant SET department_id=$2 WHERE principal_id=$1 AND action IN ('read','history')", b.subject, training)
+	x.h.policy("UPDATE access.fixture_employment_grant SET department_id=$2 WHERE principal_id=$1 AND action IN ('read','history')", b.subject, training)
 	checkOriginalTerm(secondary)
 	key := f.NewID()
 	result = b.call("POST", "/api/v1/assignments/"+secondary+"/confirm-employment", repeat, key, 200)

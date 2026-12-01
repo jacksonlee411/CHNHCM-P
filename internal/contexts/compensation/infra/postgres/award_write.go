@@ -73,19 +73,19 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 		}
 		switch in.Action {
 		case "FIRST":
-			if !rights.First {
+			if !rights.Allows("first", "") {
 				return denied()
 			}
 		case "ADJUST":
-			if !rights.Adjust {
+			if !rights.Allows("adjust", "") {
 				return denied()
 			}
 		case "CORRECT":
-			if !rights.History || !rights.Correct {
+			if !rights.Allows("history", "") || !rights.Allows("correct", "") {
 				return denied()
 			}
 		case "WITHDRAW":
-			if !rights.History || !rights.Withdraw {
+			if !rights.Allows("history", "") || !rights.Allows("withdraw", "") {
 				return denied()
 			}
 		}
@@ -149,7 +149,7 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 			if !foundation.ValidID(plan) {
 				return d.Invalid("planId", "请选择计划")
 			}
-			if !rights.UseAll && !rights.Plans[plan] {
+			if !rights.Allows("use", plan) {
 				return denied()
 			}
 			v, e := u.awardVisibility(ctx, false)

@@ -17,16 +17,16 @@ func TestT07F11ExplicitEnglishCorrectionDoesNotPropagate(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		ids     []string
-		english []string
+		names []string
 		end     string
 	}{
-		{"TL050_first_only", []string{"f"}, []string{"North", "Nroth", "Nroth", "Nroth"}, "2026-06-01"},
-		{"TL051_first_and_c1", []string{"f", "c1"}, []string{"North", "North", "North", "Nroth"}, "2026-08-01"},
+		{"TL050_first_only", []string{"f"}, []string{"更正","乙","乙","乙"}, "2026-06-01"},
+		{"TL051_first_and_c1", []string{"f", "c1"}, []string{"更正","更正","更正","乙"}, "2026-08-01"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			items := []Item{}
 			for _, id := range tc.ids {
-				items = append(items, Item{ID: id + "-item", Action: "UPDATE", RecordID: id, ExpectedRevision: id + "-v1", Changes: PatchFromFields(map[string]*string{"nameEn": textValue("North")})})
+				items = append(items, Item{ID: id + "-item", Action: "UPDATE", RecordID: id, ExpectedRevision: id + "-v1", Changes: PatchFromFields(map[string]*string{"name": textValue("更正")})})
 			}
 			got, e := Calculate(context.Background(), base, "f", "2020-01-01", items)
 			if e != nil {
@@ -36,7 +36,7 @@ func TestT07F11ExplicitEnglishCorrectionDoesNotPropagate(t *testing.T) {
 				t.Fatal("wrong membership/outcome")
 			}
 			for i, r := range got.Records {
-				if *r.Data.NameEn != tc.english[i] || r.Data.Name != base[i].Data.Name || r.Date != base[i].Date || r.End != base[i].End || r.Type != base[i].Type || r.State != base[i].State {
+				if r.Data.Name != tc.names[i] || *r.Data.NameEn != "Nroth" || r.Date != base[i].Date || r.End != base[i].End || r.Type != base[i].Type || r.State != base[i].State {
 					t.Fatalf("record %d %+v", i, r)
 				}
 			}

@@ -45,6 +45,21 @@ test('国家200 正常菜单完整目录、分页和无创建或选择导出', a
   expect(forbidden).toEqual([]);
 });
 
+test('国家/地区保留英文名称，可用英文搜索并从详情进入更正', async ({ page }) => {
+  await open(page);
+  await menu(page);
+  await page.getByRole('textbox', { name: '搜索编码或名称' }).fill('China');
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  const china = page.getByRole('row').filter({ has: page.getByRole('gridcell', { name: 'CN', exact: true }) });
+  await china.getByRole('link').first().click();
+  const detail = await read(page);
+  expect(detail.selectedRecord.nameEn).toBe('China');
+  await expect(page.getByText('英文名称', { exact: true })).toBeVisible();
+  await openMoreActions(page);
+  await page.getByRole('menuitem', { name: '更正记录', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: '英文名称', exact: true })).toHaveValue('China');
+});
+
 test('国家200 共用更正、未保存保护、日志和准确原来源', async ({ page }) => {
   await open(page); await menu(page, 'AD');
   const before = await read(page);

@@ -80,7 +80,7 @@ try {
       const back=page.getByRole('link',{name:'返回列表',exact:true});await reach(page,back);await page.keyboard.press('Enter');await expect(link).toBeFocused();await fullyVisible(link);
       const size=page.getByRole('combobox',{name:'每页条数',exact:true});await reach(page,size);await page.keyboard.press('Enter');await page.getByRole('option',{name:'50',exact:true}).press('Enter');await expect(page.getByText('1–50 / 73',{exact:true})).toBeVisible();
       const create=page.getByRole('link',{name:'新建',exact:true});await reach(page,create);await page.keyboard.press('Enter');
-      for(const name of ['编码','中文名称','英文名称']){const field=page.getByRole('textbox',{name,exact:true});await reach(page,field);await expect(field).toBeInViewport();}
+      for(const name of ['编码','中文名称']){const field=page.getByRole('textbox',{name,exact:true});await reach(page,field);await expect(field).toBeInViewport();}
       const date=page.getByLabel('生效日期').and(page.locator('input'));await reach(page,date);
       const reason=page.getByRole('combobox',{name:'操作原因',exact:true});await reach(page,reason);await page.keyboard.press('Enter');await page.getByRole('option',{name:'新设组织',exact:true}).press('Enter');
       const submit=page.getByRole('button',{name:'保存',exact:true});await reach(page,submit);await page.keyboard.press('Enter');await expect(page.getByRole('textbox',{name:'编码',exact:true})).toBeFocused();assert.equal(await page.getByRole('textbox',{name:'编码',exact:true}).evaluate(e=>e.validity.valueMissing),true);

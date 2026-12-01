@@ -117,7 +117,7 @@ func TestPersonnelEducationCredentials(t *testing.T) {
 		sql("insert into access.person_grant(instance_id,principal_id,grant_id,action,purpose,fields,item_id,denied) values($1,$2,$3,'qualification.correct','education-credentials',array[$4::text],$5,true)", f.instance, a.subject, key, field, item["itemId"])
 		return key
 	}
-	allow := func(key string) { sql("delete from access.person_grant where grant_id=$1", key) }
+	allow := func(key string) { sql("delete from access.fixture_person_grant where grant_id=$1", key) }
 	// Moving one highest mark needs write access on the previously marked row.
 	mark := M{"completion": "已毕业", "educationLevel": "硕士研究生", "highestEducation": "yes"}
 	grant := deny("highestEducation", dim)

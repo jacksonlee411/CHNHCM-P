@@ -16,14 +16,14 @@ type LocationContext struct {
 	Capabilities         Capabilities `json:"capabilities"`
 }
 type LocationRecord struct {
-	ID                string            `json:"recordId"`
-	Revision          string            `json:"revision"`
-	Deleted           bool              `json:"deleted"`
-	EffectiveDate     *string           `json:"effectiveDate,omitempty"`
-	EndExclusive      **string          `json:"endExclusive,omitempty"`
-	EndInclusive      **string          `json:"endInclusive,omitempty"`
-	Name              *string           `json:"name,omitempty"`
-	NameEn            **string          `json:"nameEn,omitempty"`
+	ID            string   `json:"recordId"`
+	Revision      string   `json:"revision"`
+	Deleted       bool     `json:"deleted"`
+	EffectiveDate *string  `json:"effectiveDate,omitempty"`
+	EndExclusive  **string `json:"endExclusive,omitempty"`
+	EndInclusive  **string `json:"endInclusive,omitempty"`
+	Name          *string  `json:"name,omitempty"`
+
 	CountryRegionID   *string           `json:"countryRegionId,omitempty"`
 	GeoAreaID         **string          `json:"geoAreaId,omitempty"`
 	CountryName       *string           `json:"countryName,omitempty"`
@@ -40,10 +40,10 @@ type LocationRecord struct {
 	OperationSummary  *OperationSummary `json:"operationSummary,omitempty"`
 }
 type LocationSummary struct {
-	ID              string  `json:"id"`
-	Code            *string `json:"code,omitempty"`
-	Name            *string `json:"name,omitempty"`
-	NameEn          *string `json:"nameEn,omitempty"`
+	ID   string  `json:"id"`
+	Code *string `json:"code,omitempty"`
+	Name *string `json:"name,omitempty"`
+
 	CountryRegionID *string `json:"countryRegionId,omitempty"`
 	CountryName     *string `json:"countryName,omitempty"`
 	GeoAreaID       *string `json:"geoAreaId,omitempty"`
@@ -130,9 +130,9 @@ type LocationCorrectInput struct {
 }
 
 type LocationCreateInput struct {
-	Code            string  `json:"code"`
-	Name            string  `json:"name"`
-	NameEn          *string `json:"nameEn,omitempty"`
+	Code string `json:"code"`
+	Name string `json:"name"`
+
 	EffectiveDate   string  `json:"effectiveDate,omitempty"`
 	OperationType   string  `json:"operationType"`
 	OperationReason string  `json:"operationReason"`

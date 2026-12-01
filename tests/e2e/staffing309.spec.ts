@@ -99,9 +99,9 @@ test('309 grade 保存前撤权及历史页撤权清除旧资料', async ({ page
   const path = '/api/v1/grades/' + o.id;
   const before = (await request(page, 'GET', path)).body;
   await action308(page, '更正记录');
-  const englishName = page.getByRole('textbox', { name: '英文名称', exact: true });
+  const description = page.getByRole('textbox', { name: '说明', exact: true });
   const allowedDraft = 'Draft ' + o.code;
-  await englishName.fill(allowedDraft);
+  await description.fill(allowedDraft);
   await page.getByRole('textbox', { name: '名称', exact: true }).fill('不得写入');
   await withPolicy(page, async (where, mutate) => {
     mutate(`UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'name') WHERE ${where} AND action='grade.record.correct'`);
@@ -109,7 +109,7 @@ test('309 grade 保存前撤权及历史页撤权清除旧资料', async ({ page
     await click308(page, page.getByRole('button', { name: '保存', exact: true }));
     await refused;
     await expect(page.getByText('权限已变化，已重新读取当前可见资料。')).toBeVisible();
-    await expect(englishName).toHaveValue(allowedDraft);
+    await expect(description).toHaveValue(allowedDraft);
     await expect(page.getByRole('textbox', { name: '名称', exact: true })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: '变更日志', exact: true })).toBeDisabled();
     await click308(page, page.getByRole('button', { name: '取消', exact: true }));

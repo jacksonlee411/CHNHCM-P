@@ -14,6 +14,15 @@ import (
 )
 
 func (a *API) accessRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/access/query-targets", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		page := 1
+		if q.Has("page") {
+			page, _ = strconv.Atoi(q.Get("page"))
+		}
+		out, e := a.Runtime.Management.QueryTargets(r.Context(), credentials(r), q.Get("subject"), q.Get("role"), q.Get("scope"), q.Get("fields"), q.Get("q"), page)
+		respond(w, 200, out, e)
+	})
 	mux.HandleFunc("GET /api/v1/access/{area}", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		page, _ := strconv.Atoi(q.Get("page"))

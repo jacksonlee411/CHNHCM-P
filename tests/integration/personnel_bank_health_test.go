@@ -113,7 +113,7 @@ func TestPersonnelBankHealth(t *testing.T) {
 	exec("insert into access.person_grant(instance_id,principal_id,action,purpose,fields,item_id,denied) values($1,$2,'bank.correct','personal-bank',array['bankPrimary'],$3,true)", f.instance, admin.subject, item(a))
 	cmd := M{"basic": M{"formerName": "新档"}, "addresses": []M{{"fields": M{"addressType": "居住地址", "addressCountry": "原文", "street": "合成街"}}}, "bankAccounts": []M{update(b, M{"bankPrimary": " yes "})}, "healthSummary": "合成摘要乙"}
 	save(cmd, 403)
-	exec("delete from access.person_grant where instance_id=$1 and item_id=$2", f.instance, item(a))
+	exec("delete from access.fixture_person_grant where instance_id=$1 and item_id=$2", f.instance, item(a))
 	exec("update access.person_data_purpose set valid_until=now() where instance_id=$1 and purpose='health-summary'", f.instance)
 	save(M{"bankAccounts": []M{{"fields": bank("003")}}, "healthSummary": "用途到期"}, 403)
 	if f.scalar("select count(*) from personnel.bank_account where person_id=$1", id) != 2 {

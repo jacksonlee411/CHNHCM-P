@@ -6,7 +6,6 @@ export const basicColumns = [
     number: '工号',
     name: '姓名',
     formerName: '曾用名',
-    englishName: '英文名',
     birthDate: '出生日期',
     gender: '性别',
     maritalStatus: '婚姻状况',

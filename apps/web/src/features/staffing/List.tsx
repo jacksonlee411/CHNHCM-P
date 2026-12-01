@@ -326,7 +326,6 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
   const columns: GridColDef<staff.Row>[] = [
     'code',
     'name',
-    'nameEn',
     ...(k === 'job' ? ['jobFamilyId', 'jobFunctionId'] : []),
     'status',
     'effectiveDate',
@@ -340,7 +339,7 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
       minWidth: 140,
       filterable: true,
       filterOperators: filterOperators(field).map((op) => ({ ...op, getApplyFilterFn: () => null })),
-      sortable: (k === 'grade' || k === 'gradeladder') ? ['code', 'name', 'nameEn'].includes(field) : !staff.isJobClassification(field),
+      sortable: (k === 'grade' || k === 'gradeladder') ? ['code', 'name'].includes(field) : !staff.isJobClassification(field),
       sortingOrder: (k === 'grade' || k === 'gradeladder') && field === 'code' ? ['asc', null] : undefined,
       renderCell: ({ row }) =>
         field === 'name' ? (
@@ -374,7 +373,6 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
     [
       'code',
       'name',
-      'nameEn',
       'description',
       'responsibilities',
       'requirements',

@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -10,7 +9,6 @@ import (
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/contexts/organization/application"
-	"chnhcm.local/chnhcm/internal/contexts/organization/domain"
 	archive "chnhcm.local/chnhcm/internal/contexts/organization/infra/history"
 	"chnhcm.local/chnhcm/internal/contexts/organization/infra/history/model"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
@@ -51,32 +49,6 @@ func (u *unit) operationSummary(ctx context.Context, bu, source string, selected
 		}
 	}
 	return nil, resultUnavailable()
-}
-
-type logRevision struct {
-	ID          string  `json:"record_id"`
-	Revision    string  `json:"revision_id"`
-	Date        string  `json:"effective_date"`
-	End         string  `json:"end_date"`
-	Name        string  `json:"name"`
-	NameEn      *string `json:"name_en"`
-	State       string  `json:"state"`
-	Type        string  `json:"operation_type"`
-	Reason      string  `json:"operation_reason"`
-	TypeLabel   string  `json:"type_label"`
-	ReasonLabel string  `json:"reason_label"`
-	Deleted     bool    `json:"deleted"`
-}
-
-func decodeLogRevision(raw []byte) (*domain.Record, bool, error) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil, false, nil
-	}
-	var r logRevision
-	if err := json.Unmarshal(raw, &r); err != nil {
-		return nil, false, err
-	}
-	return &domain.Record{ID: r.ID, Revision: r.Revision, Date: r.Date, End: r.End, State: r.State, Type: r.Type, Reason: r.Reason, TypeLabel: r.TypeLabel, ReasonLabel: r.ReasonLabel, Data: domain.BUData{Name: r.Name, NameEn: r.NameEn}}, r.Deleted, nil
 }
 
 func (u *unit) Changes(ctx context.Context, in org.ChangeQuery, ent org.Enterprise) (org.Changes, error) {

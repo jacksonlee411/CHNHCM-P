@@ -23,9 +23,26 @@ class ImpactTests(unittest.TestCase):
         for path in ['docs/verification/data/116-r0-review-fixes/contract-fixtures.json',
                      'docs/verification/data/116-r4-review-fixes/review-case-oracles.json',
                      'docs/verification/data/100-ui-baseline/native-zoom.py',
-                     'docs/verification/data/new/setup.py.gz', 'docs/verification/data/new/query.sql']:
+                     'docs/verification/data/new/setup.py.gz', 'docs/verification/data/new/source.tar.gz',
+                     'docs/verification/data/new/unknown.gz', 'docs/verification/data/new/query.sql']:
             with self.subTest(path=path):
                 self.assertEqual(self.select(path)['scope'], 'full')
+
+    def test_project_skill_descriptions_and_companion_files(self):
+        review = '.agents/skills/chnhcm-p-review/SKILL.md'
+        testing = '.agents/skills/chnhcm-p-testing/SKILL.md'
+        plan = self.select(review, testing)
+        self.assertEqual((plan['scope'], plan['integration_shards'], plan['browser_shards']), ('docs', 0, 0))
+        product = 'apps/web/src/features/organization/Countries.tsx'
+        mixed = self.select(review, product)
+        product_plan = self.select(product)
+        for key in ('scope', 'integration_filter', 'integration_shards', 'browser_files', 'browser_shards'):
+            self.assertEqual(mixed[key], product_plan[key])
+        for path in ('.agents/skills/chnhcm-p-review/check.py', '.agents/skills/chnhcm-p-review/guide.md',
+                     '.agents/skills/chnhcm-p-review/examples/SKILL.md', '.agents/skills/other/SKILL.md',
+                     'scripts/ci_impact.py', 'scripts/project_skills.py'):
+            with self.subTest(path=path):
+                self.assertEqual(self.select(review, path)['scope'], 'full')
 
     def test_new_evidence_input_reference_revokes_passive_classification(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -101,6 +118,7 @@ class ImpactTests(unittest.TestCase):
 
     def test_backend_country_includes_geo_location_and_legal_consumers(self):
         p = self.select('internal/contexts/organization/domain/country/catalog.go')
+        self.assertIn(p['integration_shards'], range(1, 6))
         for test in ['TestCountryCatalog', 'TestGeoAreaCreation', 'TestLocationAddress', 'TestLegalEntitySources', 'TestEnterpriseReferences', 'TestGeographyJoint']:
             self.assertRegex(test, p['integration_filter'])
         self.assertIsNone(re.search(p['integration_filter'], 'TestDepartmentExport'))
@@ -136,7 +154,7 @@ class ImpactTests(unittest.TestCase):
         self.assertEqual((browser['integration_shards'], browser['browser_shards']), (0, 1))
         self.assertEqual(browser['browser_files'], ['department-journeys.spec.ts'])
         integration = self.select('tests/integration/department_contract_test.go')
-        self.assertEqual((integration['integration_shards'], integration['browser_shards']), (5, 0))
+        self.assertEqual((integration['integration_shards'], integration['browser_shards']), (9, 0))
         unit = self.select('internal/contexts/organization/domain/department/path_test.go')
         self.assertEqual((unit['scope'], unit['integration_shards'], unit['browser_shards']), ('selected', 0, 0))
 
@@ -151,7 +169,7 @@ class ImpactTests(unittest.TestCase):
                      'tests/e2e/fixtures.ts', 'api/openapi.yaml', 'unknown.file']:
             with self.subTest(path=path):
                 p = self.select(path)
-                self.assertEqual((p['scope'], p['integration_shards'], p['browser_shards']), ('full', 5, 16))
+                self.assertEqual((p['scope'], p['integration_shards'], p['browser_shards']), ('full', 9, 16))
         self.assertEqual(impact.select(['docs/README.md'], self.policy, False, ci.ROOT)['scope'], 'full')
 
     def test_deleted_frontend_keeps_consumer_tests_and_unknown_test_delete_widens(self):

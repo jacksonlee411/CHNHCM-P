@@ -205,7 +205,6 @@ export async function seed308(
     {
       code,
       name,
-      nameEn: 'English ' + code,
       effectiveDate: options.date ?? '2026-01-01',
       operationType: 'CREATE',
       ...(gradeIds ? { gradeIds } : {}),

@@ -100,7 +100,6 @@ Go HTTP 层使用标准库，严格解码到各动作独立 DTO，再映射 appl
 | 身份 | 服务端生成 UUID；实例、企业、BU、记录、修订、来源各有独立身份，客户端不能自行指定业务身份 |
 | 编码 | 首尾去空白后匹配 `^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`；额外保存 ASCII 小写规范值，用于唯一键 |
 | 中文名称 `name` | 原输入先拒绝无效UTF-8、控制/换行/制表及Zl/Zp；裁首尾Zs空格并做NFC，1—200个码点；名称准入目录见下文，不作音译、繁简或NFKC全半角改写 |
-| 英文名称 `nameEn` | 与中文同一准入/NFC/计量规则，最多200码点；空串或仅Zs空格归null，制表/换行不作为可清洗空值；不持久化中文回落值 |
 | 日期 | ISO `YYYY-MM-DD`，范围 `0001-01-01` 至 `9999-12-31`；用日期值比较和加日，不能通过 UTC 毫秒转换业务日 |
 | 时区和当前日期 | `Asia/Shanghai`；生产 Clock 取得 PostgreSQL 当前时刻，Go 在获得全部必要守卫后、写入前采样 evaluatedAt，并由同一次采样换算 D＝evaluatedBusinessDate；新记录维护终态保存这两个值，见第3.3节。该采样用于办理说明与当次今日状态，不作为提交截点或排除过去/当天新增的门槛；默认日期/预览另取当次服务端日期，无客户端 today 参数 |
 | 期间 | PostgreSQL `daterange [start,end)`；开放终点为无界，不使用 `9999-12-31` 冒充无界 |
@@ -109,7 +108,7 @@ Go HTTP 层使用标准库，严格解码到各动作独立 DTO，再映射 appl
 
 显示与输入按[026](../../adr/026-date-display-and-input-format.md)统一YYYY-MM-DD；recordedAt按Asia/Shanghai显示YYYY-MM-DD HH:mm:ss并保留原始时刻。共享DateField的格式/日历/min/max辅助不改变请求、业务日期范围、Go最终校验、幂等或存储；不新增前端业务日历。
 
-200 码点是本稿提出的技术长度上限，未限制中文名称必须为汉字或英文名称必须为 ASCII。组织名称不作为自由装饰文本；emoji及序列属于拒绝输入。Go 的约束目录返回长度、计量、必填及可写字段；前端可用码点计数辅助输入，服务端仍独立拒绝。无需将技术字段或内部表名新增为业务术语。
+200 码点是本稿提出的技术长度上限，未限制中文名称必须为汉字。组织名称不作为自由装饰文本；emoji及序列属于拒绝输入。Go 的约束目录返回长度、计量、必填及可写字段；前端可用码点计数辅助输入，服务端仍独立拒绝。无需将技术字段或内部表名新增为业务术语。
 
 名称准入固定为以下有限规则，适用于创建和资料维护的新输入，不对读取及未声明字段重跑规范化：
 
@@ -193,7 +192,7 @@ BUOperation中的固定项只保存REVISE_TIMELINE中直接发生变化的项；
 
 强类型操作绑定完整实例/BU/来源；before/after按完整记录/修订定位，Go校验after确由本次形成。UPDATE/DELETE的before须是本次来源的previous_source中的准确成员，ADD身份须为本次新建；Go核验这些集合关系、修改面、枚举和唯一性；来源根按第3.1.2节封口，禁止改写或给旧源追加项。单条来源按动作使用单目标表示，不生成联合项；联合来源顶层target_record_id/target_revision_id均为空。
 
-强类型终态保存`request_items`及`item_outcomes`。前者存每项itemId、固定动作、原目标/修订、拟定日期、声明的修改面、`declaredFields`及授权所需原/新类型代码；完整业务输入仍由原request_digest绑定，不重复保存名称值。declaredFields是按字段名排序、去重的原请求显式业务字段集合，含同值输入及显式null，不从实际差异倒推：ADD固定含effectiveDate/operationType/operationReason，并加入changes中出现的name/nameEn；UPDATE将newEffectiveDate映射为effectiveDate，classification存在时含operationType和operationReason，再加入changes中的字段；DELETE为空数组。协议定位字段和itemId不属于业务字段写权。拟定日期只用于原请求定位，尤其无变化ADD的说明，不构成新的业务记录；原类型仅在准确目标可解析时由服务器填写，拒绝请求不得伪造原事实。
+强类型终态保存`request_items`及`item_outcomes`。前者存每项itemId、固定动作、原目标/修订、拟定日期、声明的修改面、`declaredFields`及授权所需原/新类型代码；完整业务输入仍由原request_digest绑定，不重复保存名称值。declaredFields是按字段名排序、去重的原请求显式业务字段集合，含同值输入及显式null，不从实际差异倒推：ADD固定含effectiveDate/operationType/operationReason，并加入changes中出现的name；UPDATE将newEffectiveDate映射为effectiveDate，classification存在时含operationType和operationReason，再加入changes中的字段；DELETE为空数组。协议定位字段和itemId不属于业务字段写权。拟定日期只用于原请求定位，尤其无变化ADD的说明，不构成新的业务记录；原类型仅在准确目标可解析时由服务器填写，拒绝请求不得伪造原事实。
 
 item_outcomes按itemId保存accepted/no_change；不成为第二套业务事实。Go校验项集合完整覆盖、唯一性、声明面/字段集合与严格解析输入一致，不再与X03历史判定快照对照；M02 终态保存所需原请求字段并在本域执行完整性校验；请求绑定语义维持request_format_version=2，强类型编码及Go校验限定数组、动作和终态组合，DB保护独立终态封套与不可变根。可识别请求的rejected也保留declaredFields，用于原输入范围及审计；格式不可信的请求不生成终态绑定。拒绝输入可含不存在目标，不给request_items建事实外键。已存终态按原定位核验当前读取权限，不用declaredFields重建原写权限门槛，也不依赖反解摘要或直接读取X03内部表。
 
@@ -276,7 +275,7 @@ source_version.recorded_at仍记录实际插入来源的时间，可以晚于eva
 
 | 成员 | 精确含义与表示 |
 | --- | --- |
-| dataAffectedRanges | 事实存在性、state、name或nameEn不同的业务日期集合；JSON为按起点排序的`{start,endExclusive}`数组，endExclusive为null表示无界；段非空、不重叠，相邻段合并，不同段之间的未变期间必须保留为空隙。空数组表示这些业务值未变 |
+| dataAffectedRanges | 事实存在性、state、name不同的业务日期集合；JSON为按起点排序的`{start,endExclusive}`数组，endExclusive为null表示无界；段非空、不重叠，相邻段合并，不同段之间的未变期间必须保留为空隙。空数组表示这些业务值未变 |
 | structuralChanges | 成员新增/删除、生效日、分类代码/名称快照、区间或继承引用变化；每项含recordId、可选直接itemId、beforeRevisionId/afterRevisionId及非空facets（ADD/DELETE/REDATE/RECLASSIFY/PERIOD/INHERITANCE），不复制名称正文。提交后指向原/新准确修订，删除after指删除证据修订；预览新身份及新修订尚未分配，使用itemId定位新增项，afterRevisionId为空并明确为候选 |
 | affectedRecordIds / periodChanges | 前者为所有实际直接或派生变化的既有/新记录身份；新增尚无身份的预览另以itemId列出。后者从前后修订产生可读的期间差异，不是另一个范围计算源；只有名称更正的记录也计入affectedRecordIds |
 
@@ -342,7 +341,7 @@ GET列表新增可选filterField、filterOperator、filterValue，三者全部�
 
 | 字段 | 操作符 | 值与语义 |
 | --- | --- | --- |
-| code/name | contains、equals | Go先TrimSpace及ToLower，非空且最多400 Unicode码点；SQL字面包含或lower/normalized_code相等，不增加NFC转换。LIKE的百分号/下划线/反斜杠转义；不检索nameEn |
+| code/name | contains、equals | Go先TrimSpace及ToLower，非空且最多400 Unicode码点；SQL字面包含或lower/normalized_code相等，不增加NFC转换。LIKE的百分号/下划线/反斜杠转义 |
 | status | is、isAnyOf | active/inactive/not_effective；is恰一值，isAnyOf为1—3个不同值，filterValue以英文逗号连接；同列OR，不允许all、空值、重复值或任意自由文本 |
 | effectiveDate | is、before、after、onOrBefore、onOrAfter | foundation.ValidDate的YYYY-MM-DD，年1—9999。与businessAt解析的展示记录日期比较，严格或包含边界；服务端D早于首条时比较未来首条，不匹配任意历史行，不接受时刻或范围 |
 
@@ -430,7 +429,7 @@ CSV使用UTF-8 BOM及RFC4180引号/双引号/CRLF规则，固定四列“编码�
 
 **默认选择与空态。** 摘要依selectedRecord存在性读取，不以viewFact或M02_FACT作为前置。按123在指定来源内由Go用本次请求D选记录：无显式selectedRecordId时先取D适用记录，没有今日事实但有未来首条则取该首条；result仍可为M02_NO_FACT、viewFact=null，selectedRecord及operationSummary仍存在。selectedRecordIsFuture仅依服务端判断并按日期读权裁剪，日期失权不能顺带删除合法摘要。显式记录不存在且也不是该来源的删除原件时，返回selectionMissing且无selectedRecord/摘要，不自动选首条。链接不携带businessAt；读取指定历史来源时不能把“默认选择”解释成读取当前头。
 
-普通详情在`bu.read`下读取摘要，不新增历史授权前置；`sourceVersion`历史模式、删除原件及日志仍须`bu.history.read`。最小摘要的身份/时间不继承nameEn等业务字段的读权，但不得夹带受限字段、原值或前来源列表；不由摘要提供历史导航。对象失权拒绝并清缓存。无变化/失败/取消/读取不新增来源，故不改变摘要。
+普通详情在`bu.read`下读取摘要，不新增历史授权前置；`sourceVersion`历史模式、删除原件及日志仍须`bu.history.read`。最小摘要的身份/时间不继承名称等业务字段的读权，但不得夹带受限字段、原值或前来源列表；不由摘要提供历史导航。对象失权拒绝并清缓存。无变化/失败/取消/读取不新增来源，故不改变摘要。
 
 **操作级读模型。** `GET /api/v1/business-units/{id}/changes`仍以一次保存来源为一组，目标输出`{items,total,page,pageSize,contextSourceVersion,throughSourceVersion,readFields,detailReadFields}`。每组含`sourceVersion,previousSourceVersion,recordedAt,operator,action,items[]`；子项含`recordId,changeKind,beforeRef,afterRef,beforeContext,afterContext,diffs[]`，`changeKind=direct/derived`。引用固定为`{sourceVersion,recordId,revision}`，分别定位操作前/后的准确修订；新增beforeRef为空，删除afterRef为空，删除后时间线来源取所属组的sourceVersion。组内多记录分别定位，不把旧联合操作压成一个虚假record；不得按字段行分页。
 
@@ -439,7 +438,7 @@ CSV使用UTF-8 BOM及RFC4180引号/双引号/CRLF规则，固定四列“编码�
 | ChangeRecordContext字段 | 取值与授权 |
 | --- | --- |
 | effectiveDate、endExclusive、endInclusive | 该准确修订的生效日、排他结束日及最后适用日；须有effectiveDate读权，无权一起省略。有权且开放时两种结束日均为null；有限结束的endInclusive由Go按既有日期规则提供，前端不自行减日，不从缺字段猜开放 |
-| name、nameEn | 该修订完整资料，各依同名读权；有权但未提供英文名时nameEn=null，无权则省略 |
+| name | 该修订的主名称按当前字段读权提供。 |
 | state | 该修订生效后的状态，沿用当前对象及历史可读时的状态读取规则，不改为今日状态 |
 | operationType、typeLabel | 该修订保存时的类型代码和名称快照，均依operationType读权 |
 | operationReason、reasonLabel | 该修订保存时的原因代码和名称快照，均依operationReason读权 |
@@ -456,7 +455,7 @@ Go从确切前后来源成员/修订、来源动作及直接项生成全部变�
 | actor | contains/equals；文本 | 捕获的可显示姓名或账号任一匹配；仅subject_id_only时可匹配所展示主体标识；不搜索当前改名后的账号表 |
 | action | is/isAnyOf；CREATE/ADD/CORRECT/REDATE/DELETE/DEACTIVATE/REACTIVATE/REVISE_TIMELINE；is单值、多值英文逗号连接且去重前拒绝重复 | 一次保存的记录处理，不用业务分类替代；REVISE_TIMELINE覆盖现行固定启停对及旧联合来源；按项解释，不重开旧通用写入口，也不提前切换117 R1分类目录 |
 | effectiveDate | is/before/after/onOrBefore/onOrAfter；YYYY-MM-DD | 已裁剪后子项beforeContext/afterContext中可读生效日任一命中，含改日前后日，删除匹配原日；日期无读权则此筛选403，不能从计数推断日期 |
-| changedField | is/isAnyOf；name/nameEn/effectiveDate/period/state/operationType/operationReason | 仅可读实际差异字段，同列多值OR；period要求effectiveDate读取权，state沿用获权对象的状态读取语义，其他字段按同名读字段；含任一无权字段则403，子项任一命中后返回该操作全部获权子项 |
+| changedField | is/isAnyOf；name/effectiveDate/period/state/operationType/operationReason | 仅可读实际差异字段，同列多值OR；period要求effectiveDate读取权，state沿用获权对象的状态读取语义，其他字段按同名读字段；含任一无权字段则403，子项任一命中后返回该操作全部获权子项 |
 
 recordedAt/actor/action是获权操作的最小元数据；effectiveDate/changedField先验字段权再匹配。查看列及任意原/新值全文不支持筛选，不显示无效菜单。未保存条件仅在组件局部，应用更新URL并回第一页；日期复用现有ISO字符串日期输入组件，前端不造业务日期引擎。默认按`source_no DESC`，组内按稳定recordId与字段目录顺序；不提供任意列排序，时钟同值/回拨不颠倒保存先后。
 
@@ -487,16 +486,16 @@ recordedAt/actor/action是获权操作的最小元数据；effectiveDate/changed
 
 | 方法和路径 | 唯一允许的业务输入 | 服务端命令及结果 |
 | --- | --- | --- |
-| `POST /business-units` | `code, name, nameEn?, effectiveDate, operationType=CREATE, operationReason` | `CreateBusinessUnit`；从受控上下文取企业，原子创建身份/首条；201 |
+| `POST /business-units` | `code, name, effectiveDate, operationType=CREATE, operationReason` | `CreateBusinessUnit`；从受控上下文取企业，原子创建身份/首条；201 |
 | `POST /business-units/{id}/records` | `expectedSourceVersion, anchorRecordId, effectiveDate, changes, operationType=CHANGE, operationReason` | `AddEffectiveRecord`；位置约束及默认见第4.2.3节，合法过去/当天/未来均允许；changes仅含明确名称变化，可为空对象以支持带值未修改的无变化结果，仍须先核验原因及全部守卫；201或no_change |
-| `POST /business-units/{id}/records/{recordId}/correct` | `expectedSourceVersion, expectedRecordRevision, changes?, newEffectiveDate?, classification?` | `CorrectRecord`；至少一面，changes非空且仅name/nameEn，classification同时含类型/原因；单条一次事务，200或no_change |
+| `POST /business-units/{id}/records/{recordId}/correct` | `expectedSourceVersion, expectedRecordRevision, changes?, newEffectiveDate?, classification?` | `CorrectRecord`；至少一面，changes非空且仅name，classification同时含类型/原因；单条一次事务，200或no_change |
 | `POST /business-units/{id}/records/{recordId}/delete` | `expectedSourceVersion, expectedRecordRevision` | `DeleteRecord`；包含已生效普通/停用/重新启用记录，首条拒绝；日期和分类从准确目标继承；200 |
 | `POST /business-units/{id}/records/{recordId}/redate` | `expectedSourceVersion, expectedRecordRevision, newEffectiveDate` | `RedateRecord`；包含首条和已生效普通/停用/重新启用，原分类与身份保留；200或no_change |
 | `POST /business-units/{id}/deactivate` | `expectedSourceVersion, effectiveDate, operationType=DEACTIVATE, operationReason` | `DeactivateBusinessUnit`；按目标日期前ACTIVE及完整后继验证，名称由前序解析，不接受前端回传名称或active；201 |
 | `POST /business-units/{id}/lifecycle-pairs`、`/lifecycle-pairs/delete` | 固定输入见第4.2.1节；无items/名称/类型选择 | InsertLifecyclePair / DeleteLifecyclePair；成功200，原子保存两条 |
 | `POST /business-units/{id}/reactivate` | `expectedSourceVersion, effectiveDate, changes?, operationType=REACTIVATE, operationReason` | `ReactivateBusinessUnit`；按目标日期前INACTIVE及完整后继验证，确认完整独立资料快照；201 |
 
-普通新增的changes按103当前位置合同，更正的`changes`可省略但存在时至少包含一个允许字段；缺失字段表示保持/继承，nameEn 显式 null 表示清空。只读或无写权字段即使回传相同值也拒绝，不把隐藏值当空值覆盖。合并后没有实际变化返回 `no_change`，不生成业务修订、来源、成功变更日志或 Outbox；只保存终结该提交身份的技术结果。重新启用的changes可省略，提交即确认服务端按expectedSourceVersion及目标日期解析的完整默认资料；存在时至少一项且仅允许获权name/nameEn。未提供字段继承，nameEn显式null清空，验证完整名称后保存独立快照；名称相同不构成no_change。无字段读权不能泄露预填值，无字段写权不能提交该字段；合法继承未改字段不要求其写权。
+普通新增的changes按103当前位置合同，更正的`changes`可省略但存在时至少包含一个允许字段；缺失字段表示保持/继承。只读或无写权字段即使回传相同值也拒绝，不把隐藏值当空值覆盖。合并后没有实际变化返回 `no_change`，不生成业务修订、来源、成功变更日志或 Outbox；只保存终结该提交身份的技术结果。重新启用的changes可省略，提交即确认服务端按expectedSourceVersion及目标日期解析的完整默认资料；存在时至少一项且仅允许获权name。未提供字段继承，验证完整名称后保存独立快照；名称相同不构成no_change。无字段读权不能泄露预填值，无字段写权不能提交该字段；合法继承未改字段不要求其写权。
 
 普通更正/改日/删除请求出现 operationType、operationReason、effectiveDate、note、处理原因、名称快照等非白名单字段一律拒绝，包括照抄原值；未显式提交classification时，目标原分类从当前来源中的准确目标修订继承。新的更正/改日/删除继续执行版本、日期、权限及引用守卫，但不重新依赖当前原因候选。旧分类代码和名称快照一起保留，不能只保存代码然后按当前目录显示。
 
@@ -834,7 +833,7 @@ T07历史种子以逐条新增建立20条成员，再普通更正达到每BU50�
 <a id="m02-tech-object-form"></a>
 更正记录只呈现一组标签为“操作类型/操作原因”的字段，默认准确目标原值；不另列原分类对照，也不使用原/新字段标签或折叠开关。有分类修改权限时编辑，固定类型及有读无写时使用只读字段；字段读权独立裁剪，无读权不显示。撤写权但仍可读的已编辑分类仅在同一组中禁用保留供核对，所选新类型须显示真实草稿标签，不借用原目标类型标签；移除该修改后回到原值的只读展示。原因候选在获权进入及类型变化时读取，清除旧候选并隔离迟到响应；加载不改变原分类或编辑标记，未获权不发起分类目录请求。默认原值不在当前候选时仍保留快照显示，目录读取失败不阻断未编辑分类的名称/日期保存。类型和原因由用户明确选择，不根据名称或日期自动匹配；分类修改按用户编辑与相对准确目标的实际差异判断，恢复原值后不提交classification，也不触发额外离开确认。
 
-字段提交集合在用户输入时自动跟踪，不以“明确修改”复选框呈现。程序预填不等于用户编辑；未编辑字段省略、英文清空发送null，同值仍由Go判定。预览保留现有响应和保存校验，只简化其展示，遵循[012表达原则](012-m02-functional-and-interaction-design.md#m02-ui-expression)。
+字段提交集合在用户输入时自动跟踪，不以“明确修改”复选框呈现。程序预填不等于用户编辑；未编辑字段省略，同值仍由Go判定。预览保留现有响应和保存校验，只简化其展示，遵循[012表达原则](012-m02-functional-and-interaction-design.md#m02-ui-expression)。
 
 对象表单按[012统一外观合同](012-m02-functional-and-interaction-design.md#m02-ui-object-form)使用`ObjectForm → ObjectDetailSection → ObjectTextField`。`ObjectTextField`在该上下文中自行生成标签/输入行，不再额外包裹同一字段；只读值直接使用`ObjectDetailField`。单独导入输入组件会保留MUI默认外观，新增、更正与新建必须复用完整组合。控制栏通过portal呈现编辑按钮时保留同一状态及主题，不复制第二份表单。浏览器对照实际计算样式和标签几何；业务及权限仍由Go/API验证，不增加全局样式覆盖、组件运行时阻断或重复业务校验。
 
@@ -883,7 +882,7 @@ T07历史种子以逐条新增建立20条成员，再普通更正达到每BU50�
 3. 原00003→00004退役升级反例按025退役，编号保留；历史证据仍在018报告，后续不计待验或通过。当前模型初始化由第15、33项覆盖。
 4. 原业务已成功后再更正/改日/删除目标或跨过午夜，旧请求精确重试仍返回原结果；未接受的旧请求则拒绝过期依据。两者不能写成一个“只要版本旧就拒绝”的实现。
 5. 原 POST 在到达前被网络延迟，resolve 先封闭身份；迟到 POST 必须拒绝。反向先持业务锁时 resolve 等待或 pending，不能先返回未提交后业务又成功。
-6. 字段部分授权：不能读/写英文名称的主体更正中文时保留原英文，不能从返回差异/搜索/日志得到英文；回传未授权字段即使相同也拒绝。
+6. 字段部分授权：主名称仅在获权时可读写，下线字段在查询、变更日志与返回差异中均不出现；回传未授权字段即使相同也拒绝。
 7. 名称NFC后200/201码点、扩展汉字/重音组合及emoji拒绝、无效 UTF-8、首尾空白和英文显式清空；对照 Go、API、页面的长度计量，避免 JavaScript UTF-16 长度产生另一套规则。
 8. 非当前合同参数knownAt（包括空值或与sourceVersion混用）按未知参数拒绝；页面遇非法查询清空资料并提示输入无效，不忽略条件显示最新。不提供旧链接转换或兼容读取。
 9. 用实际运行角色在后续事务向旧来源追加唯一且不重叠的成员，或追加旧来源的修订/审计/事件，均须被封口守卫拒绝；伪造来源 xid8 无效。新来源同事务建清单及复用旧修订必须成功，事务失败后无半份来源；运行角色不能修改、删除、TRUNCATE 历史或禁用守卫。
@@ -911,7 +910,7 @@ T07历史种子以逐条新增建立20条成员，再普通更正达到每BU50�
 28. AC024在获得全部守卫后采样D，来源实际写入跨午夜；终态保存原evaluatedAt/evaluatedBusinessDate，recorded_at保持实际时间。之后推进日期、撤权/恢复或变更当前来源，原日期场景不重算；新请求仍重新采样；CREATE成功同样保存原采样，提前拒绝及not_applied不伪造原D。
 29. AC025在既有BU成功插入新effective_record后返回业务409，核对身份、来源/项/成员、修订、头、审计及Outbox均回到原值；各写阶段注入一次技术失败，并在共同清理入口补panic/取消代表例；不同清理分支另补反例，不要求阶段与异常类型全乘积。不能利用通用回调的4xx提交分支遗留业务行。分别验证savepoint清理失败、外层回滚和COMMIT不明，只保留确定提交的终态及必要事件。回归创建嵌套写入和查询拒绝，普通判权不产生持久记录。
 30. AC026以真实多连接和屏障覆盖原事务保存rejected后迟到重试、整体回滚后重试accepted、整体回滚后resolve先封闭；每种只有一个终态，所有确定响应与其一致。原尝试整体失败只报告待确认，无另起事务补拒绝。检查异内容、resolve失权/超时及原外层COMMIT未知；唯一键与同锁约束须实际观测。
-31. AC027两项均声明name/nameEn而仅一项name非法；丢弃正文/响应、重排项、推进当前来源后，原failure_details仍定位同一itemId/changes.name。检查规范排序、错误白名单、原expectedSource、终态JSON组合和当前授权；CREATE与维护拒绝均有当前安全诊断，缺/未知格式安全失败，不重验当前资料或保存输入值。
+31. AC027两项均声明name而仅一项name非法；丢弃正文/响应、重排项、推进当前来源后，原failure_details仍定位同一itemId/changes.name。检查规范排序、错误白名单、原expectedSource、终态JSON组合和当前授权；CREATE与维护拒绝均有当前安全诊断，缺/未知格式安全失败，不重验当前资料或保存输入值。
 32. AC028用受控截止时间、屏障及真实DB观测长当前线单项扫描、累计SQL超限、正文/取锁取消、COMMIT断连和清理超时。标准排序前后检查并测量取消至本地停止的最大延迟，按第5.4节预算验收；只有超预算才要求优化算法。分别观测连接丢弃和DB锁释放，禁止无限WithoutCancel或只靠WriteTimeout；缺远端观测记未知。
 33. AC029以实际当前构建验证空库安装、重复初始化及失败关闭；缺失/不完整/不匹配存储不开放业务。核验同一当前格式的单条与联合空顶层目标结果，未知/损坏格式安全失败且不重做。SQL夹具仅证明约束/解码，T08另验真实联合保存与重启查回；旧库升级、旧配置隔离及旧格式解码不再纳入。
 

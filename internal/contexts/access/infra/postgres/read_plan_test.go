@@ -30,7 +30,7 @@ func TestQuery131ReadPlanMatchesExistingDecisions(t *testing.T) {
 				scope = id(20 + rng.IntN(4))
 			}
 			fields := []string{}
-			for _, f := range []string{"code", "name", "shortName", "effectiveDate", "status", "managementBuId", "departmentPath"} {
+			for _, f := range []string{"code", "name", "nameEn", "englishName", "shortName", "effectiveDate", "status", "managementBuId", "departmentPath"} {
 				if rng.IntN(2) == 1 {
 					fields = append(fields, f)
 				}

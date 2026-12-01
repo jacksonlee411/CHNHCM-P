@@ -32,7 +32,7 @@ func newPayrollCase(t *testing.T, frequency string) *payrollCase {
 	grade := staff.create("grade", "P5", "")["id"].(string)
 	staff.correct("job", staff.detail("job", x.job, ""), planBody{"gradeIds": []string{grade}}, nil, 200)
 	id := x.hire["assignment"].(string)
-	f.exec("INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", f.instance, b.subject, id)
+	f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", f.instance, b.subject, id)
 	root := "/api/v1/assignments/" + id
 	b.call("POST", root+"/grade-records", planBody{"businessDate": entry, "expectedSourceVersion": b.call("GET", root+"?businessAt="+entry, nil, "", 200)["sourceVersion"], "grade": grade, "notice": "P5 任用依据"}, foundation.NewID(), 200)
 	values := planBody{"form": "RANGE", "minimum": "5000", "maximum": "15000", "guidance": "10000"}
@@ -218,7 +218,7 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 					t.Fatal("受限金额")
 				}
 			}
-			x.f.exec("DELETE FROM access.base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='read'", x.b.subject, x.id)
+			x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='read'", x.b.subject, x.id)
 			x.b.call("GET", receipt, nil, "", 404)
 			t.Logf("原报价 %s %s，%d/%d，期数 %d，毛薪 %s；缺项、重启、原号、取消、只读与撤权通过", tc.amount, tc.freq, tc.covered, tc.denominator, tc.factor, tc.gross)
 		})
@@ -390,7 +390,7 @@ func TestPayrollFromSavedAward(t *testing.T) {
 	if rights["read"] != true || rights["history"] != true || !before.Equal(lastSeen()) {
 		t.Fatal("页面权限检查不应延长会话", rights)
 	}
-	x.f.exec("DELETE FROM access.base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", x.b.subject, x.id)
+	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", x.b.subject, x.id)
 	row = readRow(desk + "&assignment=" + x.id)
 	if row["history"] != false || row["trials"] != nil || row["latest"] != nil {
 		t.Fatal("撤去历史权后披露旧试算", row)
@@ -399,7 +399,7 @@ func TestPayrollFromSavedAward(t *testing.T) {
 	if rights["read"] != true || rights["history"] == true {
 		t.Fatal("撤去历史读取权后仍可查看历史", rights)
 	}
-	x.f.exec("DELETE FROM access.base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='read'", x.b.subject, x.id)
+	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='read'", x.b.subject, x.id)
 	if x.b.call("GET", access, nil, "", 200)["read"] != false {
 		t.Fatal("失去本任职工资权限后仍可读")
 	}

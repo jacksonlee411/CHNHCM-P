@@ -13,14 +13,6 @@ type AccessAppointmentIssuerFixture struct {
 	PrincipalID string
 }
 
-type AccessBasePayGrant struct {
-	InstanceID   string
-	PrincipalID  string
-	AssignmentID string
-	Action       string
-	PlanID       pgtype.UUID
-}
-
 type AccessBoundPermission struct {
 	InstanceID  string
 	GrantID     string
@@ -307,6 +299,43 @@ type AccessPrincipal struct {
 	DisplayName          pgtype.Text
 	PrincipalKind        string
 	ManagementOwner      pgtype.UUID
+}
+
+type AccessQueryPermission struct {
+	InstanceID    string
+	GrantID       string
+	PrincipalID   string
+	ScopeKind     pgtype.Text
+	ScopeID       pgtype.UUID
+	Action        interface{}
+	ReadFields    []string
+	WriteFields   []string
+	Purpose       string
+	ValidFrom     pgtype.Timestamptz
+	ValidUntil    pgtype.Timestamptz
+	PersonIds     []string
+	EmployerID    pgtype.UUID
+	DepartmentID  pgtype.UUID
+	AssignmentID  pgtype.UUID
+	PlanID        pgtype.UUID
+	Denied        bool
+	SourceVersion pgtype.UUID
+	ItemID        pgtype.UUID
+}
+
+type AccessQueryTarget struct {
+	InstanceID      string
+	GrantID         string
+	Purpose         string
+	PersonIds       []string
+	EmployerID      pgtype.UUID
+	DepartmentID    pgtype.UUID
+	AssignmentID    pgtype.UUID
+	PlanID          pgtype.UUID
+	Denied          bool
+	SourceVersion   pgtype.UUID
+	ItemID          pgtype.UUID
+	SelectedVersion pgtype.UUID
 }
 
 type AccessSecurityEvent struct {
@@ -1306,6 +1335,23 @@ type OrganizationLocationTerminal struct {
 type OrganizationStorageContract struct {
 	Singleton bool
 	Contract  string
+}
+
+type OriginalQueryGrant struct {
+	InstanceID    string
+	PrincipalID   string
+	GrantID       string
+	Op            string
+	Fields        []string
+	PersonIds     []string
+	EmployerID    pgtype.UUID
+	DepartmentID  pgtype.UUID
+	AssignmentID  pgtype.UUID
+	PlanID        pgtype.UUID
+	Denied        bool
+	SourceVersion pgtype.UUID
+	ItemID        pgtype.UUID
+	ExpiresAt     pgtype.Timestamptz
 }
 
 type PersonnelAddressType struct {

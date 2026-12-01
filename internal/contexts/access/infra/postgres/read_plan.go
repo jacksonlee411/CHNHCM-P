@@ -68,6 +68,9 @@ func (g *guard) projectReads(enterprise string, at time.Time, action access.Read
 		}
 		p.Allowed = add(p.Allowed, grant)
 		for _, field := range grant.ReadFields {
+			if field == "nameEn" || field == "englishName" {
+				continue
+			}
 			p.Fields[field] = add(p.Fields[field], grant)
 		}
 	}

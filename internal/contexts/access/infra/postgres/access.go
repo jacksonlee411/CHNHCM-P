@@ -23,6 +23,8 @@ import (
 )
 
 type Store struct {
+	GrantPeople  access.GrantPeople
+	GrantTerms   access.GrantTerms
 	Targets      access.TargetDirectory
 	EnterpriseID func(context.Context) (string, error)
 	Pool         *pgxpool.Pool
@@ -30,6 +32,11 @@ type Store struct {
 	AfterLogout  func(context.Context, access.Principal)
 }
 type guard struct {
+	requestContext context.Context
+	queryLoaded    bool
+	query          []queryRule
+	queryChecks    []func(time.Time) bool
+	sessionUntil   time.Time
 	policyVersion  int64
 	tx             pgx.Tx
 	p              access.Principal
@@ -166,9 +173,12 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	if err != nil {
 		return nil, err
 	}
-	g := &guard{policyVersion: version, tx: tx, p: access.Principal{ID: id, SessionID: session.SessionID, Login: session.Login, CSRF: csrf, InstanceID: s.Instance}, now: now}
+	g := &guard{requestContext: ctx, policyVersion: version, tx: tx, p: access.Principal{ID: id, SessionID: session.SessionID, Login: session.Login, CSRF: csrf, InstanceID: s.Instance}, now: now, sessionUntil: session.AbsoluteExpiresAt.Time}
+	if session.IdleExpiresAt.Time.Before(g.sessionUntil) {
+		g.sessionUntil = session.IdleExpiresAt.Time
+	}
 	for _, r := range rows {
-		if r.Purpose != purposeFor(r.Action) {
+		if r.Purpose != purposeFor(r.Action) || directedFamily(r.Purpose) {
 			continue
 		}
 		v := access.Grant{ScopeKind: r.ScopeKind, ScopeID: r.ScopeID, Action: r.Action, ReadFields: r.ReadFields, WriteFields: r.WriteFields}
@@ -177,7 +187,7 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	g.selectAt(time.Now())
 	// A nested call may run inside a pgx savepoint. Authenticate it separately
 	// and retain its time-sensitive decisions until the physical transaction commits.
-	if parent, ok := ctx.Value(guardContextKey{}).(*guard); ok && !g.boundary.IsZero() && parent.tx.Conn() == tx.Conn() {
+	if parent, ok := ctx.Value(guardContextKey{}).(*guard); ok && parent.tx.Conn() == tx.Conn() {
 		parent.dependents = append(parent.dependents, g)
 	}
 	return g, nil
@@ -326,6 +336,14 @@ func (g *guard) evaluate(in access.Intent) access.Decision {
 			d.DeniedItemID = required.ItemID
 		}
 		d.Allowed = d.Allowed && complete
+	}
+	// Stored grants still authorize access to their original receipts. Only current
+	// field identifiers are advertised to callers and used to project data.
+	delete(read, "englishName")
+	delete(write, "englishName")
+	if !strings.HasPrefix(in.Action, "country.") {
+		delete(read, "nameEn")
+		delete(write, "nameEn")
 	}
 	for f := range read {
 		d.ReadFields = append(d.ReadFields, f)
@@ -699,7 +717,7 @@ func InitializePrincipal(ctx context.Context, tx pgx.Tx, instance, enterprise, i
 		return id, nil
 	}
 	var batch pgx.Batch
-	fields := []string{"code", "name", "nameEn", "effectiveDate", "operationType", "operationReason"}
+	fields := []string{"code", "name", "effectiveDate", "operationType", "operationReason"}
 	actions := []string{"bu.read", "bu.history.read"}
 	if !readOnly {
 		actions = append(actions, "bu.export", "bu.create", "bu.record.add", "bu.record.correct", "bu.deactivate", "bu.reactivate", "bu.first.reclassify", "bu.record.reclassify", "bu.deactivation.reclassify", "bu.reactivation.reclassify", "bu.record.delete", "bu.deactivation.delete", "bu.reactivation.delete", "bu.record.redate", "bu.first.redate", "bu.deactivation.redate", "bu.reactivation.redate")

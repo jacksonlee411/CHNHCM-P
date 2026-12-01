@@ -237,7 +237,7 @@ func TestAppointmentDecisionFirstHire(t *testing.T) {
 	if h.f.scalar("SELECT count(*) FROM staffing.hire_decision_use") != 2 {
 		t.Fatal("independent second line")
 	}
-	h.policy("DELETE FROM access.employment_grant WHERE principal_id=$1 AND action='read'", second.subject)
+	h.policy("DELETE FROM access.fixture_employment_grant WHERE principal_id=$1 AND action='read'", second.subject)
 	if r := resolve(second, keyB); r["outcome"] != "accepted" || r["action"] != nil {
 		t.Fatal(r)
 	}

@@ -1,3 +1,4 @@
+import QueryTargetPicker from './QueryTargetPicker';
 import {
   Box,
   Checkbox,
@@ -16,7 +17,7 @@ import {
   type Command,
   type Definition,
 } from './management';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { GrantFacts } from './GrantWorkspace';
 
 type Choice = { id: string; name: string };
@@ -125,24 +126,20 @@ function TargetField({
   d: Definition;
   change: (v: Definition) => void;
 }) {
-  return (
-    <Pick
-      title="业务目标"
-      required
-      value={d.targetId}
-      options={(view.targets ?? []).map((t) => ({
-        id: t.id,
-        name: label(t.kind) + ' · ' + targetName(view, t.id),
-      }))}
-      change={(id) =>
-        change({
-          ...d,
-          targetId: id,
-          targetKind: view.targets?.find((t) => t.id === id)?.kind,
-        })
-      }
-    />
-  );
+  const [selectPerson, setSelectPerson] = useState(d.targetKind === 'person');
+  return (<>
+    <Pick title="业务目标" required value={selectPerson ? 'person-search' : d.targetId}
+      options={[...(view.targets ?? []).filter(t => t.kind !== 'person').map(t => ({
+        id: t.id, name: label(t.kind) + ' · ' + targetName(view,t.id),
+      })), {id: 'person-search', name: '指定人员'}]}
+      change={id => {
+        setSelectPerson(id === 'person-search');
+        change({...d, targetId: id === 'person-search' ? undefined : id,
+          targetKind: id === 'person-search' ? 'person' : view.targets?.find(t => t.id === id)?.kind});
+      }}/>
+    {selectPerson && <QueryTargetPicker role="person-scope" value={d.targetId} title="范围内人员"
+      change={p => change({...d, targetKind:'person',targetId:p?.id})}/>}
+  </>);
 }
 function FieldPolicy({
   view,
@@ -367,13 +364,23 @@ export function ManagementFields({
       bound = mandate ? l : d,
       right = mandate ? 'delegate' : 'assign';
     const selected = version(v, 'role', bound?.role);
-    const selectBinding = (x: {
-      role?: string;
-      scope?: string;
-      fields?: string;
-    }) => (mandate && l ? patch({ limit: { ...l, ...x } }) : patch(x));
-    const old = (kind: 'role' | 'scope' | 'fields') =>
-      adopting ? version(v, kind, grant?.[kind])?.definitionId : undefined;
+    type BindingKind = 'role' | 'scope' | 'fields';
+    const adoptions = grant?.adoptionOptions ?? [];
+    const compatible = (kind: BindingKind) => adoptions.filter((option) =>
+      kind === 'role' || option.role === d.role && (kind === 'scope' || option.scope === d.scope));
+    const choicesFor = (kind: BindingKind) => versionOptions(v, kind, right).filter(
+      (option) => !adopting || compatible(kind).some((b) => b[kind] === option.id));
+    const selectVersion = (kind: BindingKind, id: string) => {
+      if (adopting) {
+        const choice = compatible(kind).find((b) => b[kind] === id);
+        if (choice) patch(choice);
+        return;
+      }
+      const role = kind === 'role' ? version(v, 'role', id) : undefined;
+      const binding = kind === 'role' ? {role: id, scope: role?.scope ?? '', fields: role?.fields ?? ''} : {[kind]: id};
+      if (mandate && l) patch({limit: {...l, ...binding}});
+      else patch({...binding, queryTarget: undefined, targetVersion: undefined});
+    };
     const purposes = Array.from(
       new Set(selected?.actions?.map((a) => a.split('.')[0])),
     );
@@ -406,22 +413,8 @@ export function ManagementFields({
               title={mandate ? '可委派业务的角色上限' : '角色版本'}
               required
               value={bound?.role}
-              options={versionOptions(v, 'role', right, old('role'))}
-              change={(role) => {
-                const r = version(v, 'role', role);
-                // A role can change its suggested policies. Adoption stays within
-                // the definitions already assigned to this individual grant.
-                const policy = (kind: 'scope' | 'fields') =>
-                  !adopting ||
-                  version(v, kind, r?.[kind])?.definitionId === old(kind)
-                    ? r?.[kind]
-                    : bound?.[kind];
-                selectBinding({
-                  role,
-                  scope: policy('scope'),
-                  fields: policy('fields'),
-                });
-              }}
+              options={choicesFor('role')}
+              change={(role) => selectVersion('role', role)}
             />
             {selected && (
               <>
@@ -429,8 +422,8 @@ export function ManagementFields({
                   title="范围版本"
                   required
                   value={bound?.scope}
-                  options={versionOptions(v, 'scope', right, old('scope'))}
-                  change={(scope) => selectBinding({ scope })}
+                  options={choicesFor('scope')}
+                  change={(scope) => selectVersion('scope', scope)}
                 />
                 <ObjectDetailField label="业务目标">
                   {targetName(
@@ -442,9 +435,14 @@ export function ManagementFields({
                   title="字段版本"
                   required
                   value={bound?.fields}
-                  options={versionOptions(v, 'fields', right, old('fields'))}
-                  change={(fields) => selectBinding({ fields })}
+                  options={choicesFor('fields')}
+                  change={(fields) => selectVersion('fields', fields)}
                 />
+                {op === 'grant.issue' && purposes.length === 1 && ['directory','employment','basepay'].includes(purposes[0]) && d.role && d.scope && d.fields && (
+                  <QueryTargetPicker key={[d.role,d.scope,d.fields].join('/')} subject={d.subject} role={d.role} scope={d.scope} fields={d.fields}
+                    title={purposes[0] === 'directory' ? '被查询人员' : '指定任期'} value={d.queryTarget}
+                    change={t => patch({queryTarget:t?.id,targetVersion:t?.version})} />
+                )}
                 <ObjectDetailField label="可读字段">
                   {version(v, 'fields', bound?.fields)
                     ?.readFields?.map(label)

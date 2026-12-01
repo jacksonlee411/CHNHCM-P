@@ -115,7 +115,7 @@ func (st *Store) PersonEmployment(ctx context.Context, c f.Credentials, person, 
 				if !active {
 					department = a.Department
 				}
-				visible, e := u.employmentAllowed(ctx, "read", person, a.Employer, department, false)
+				visible, e := u.termQuery(ctx, "read", a.Assignment, person, a.Employer, department, false)
 				if e != nil {
 					return e
 				}
@@ -537,7 +537,7 @@ func (u *unit) readActionOriginal(ctx context.Context, c f.Credentials, id, revi
 				if !ok {
 					continue
 				}
-				ok, err = u.employmentAllowed(ctx, "read", a.Person, a.Employer, seg.DepartmentID, false)
+				ok, err = u.termQuery(ctx, "read", a.Assignment, a.Person, a.Employer, seg.DepartmentID, false)
 				if err != nil {
 					return nil, err
 				}
@@ -570,7 +570,7 @@ func (u *unit) readActionOriginal(ctx context.Context, c f.Credentials, id, revi
 			if e != nil {
 				return e
 			}
-			read, e := u.employmentAllowed(ctx, "read", a.Person, a.Employer, transfer.After.Department, false)
+			read, e := u.termQuery(ctx, "read", a.Assignment, a.Person, a.Employer, transfer.After.Department, false)
 			if e != nil {
 				return e
 			}
@@ -583,7 +583,7 @@ func (u *unit) readActionOriginal(ctx context.Context, c f.Credentials, id, revi
 			}
 			allowed := disclosure.to
 			for _, grant := range []string{"read", "history"} {
-				ok, err := u.employmentAllowed(ctx, grant, incumbent.Person, incumbent.Employer, transfer.After.Department, false)
+				ok, err := u.termQuery(ctx, grant, successor.Assignment, incumbent.Person, incumbent.Employer, transfer.After.Department, false)
 				if err != nil {
 					return err
 				}

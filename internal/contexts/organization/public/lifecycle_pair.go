@@ -29,9 +29,8 @@ type PairNameChange struct {
 	End          *string `json:"endExclusive"`
 	EndInclusive *string `json:"endInclusive"`
 	BeforeName   *string `json:"beforeName,omitempty"`
-	BeforeNameEn *string `json:"beforeNameEn,omitempty"`
-	AfterName    *string `json:"afterName,omitempty"`
-	AfterNameEn  *string `json:"afterNameEn,omitempty"`
+
+	AfterName *string `json:"afterName,omitempty"`
 }
 type PairDeletionContext struct {
 	Deactivation Record           `json:"deactivation"`

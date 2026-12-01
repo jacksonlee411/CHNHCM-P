@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/query-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAccessQueryTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access/{area}": {
         parameters: {
             query?: never;
@@ -8746,6 +8762,19 @@ export interface components {
             /** Format: date */
             date: string;
         };
+        PersonBasicFields: {
+            formerName?: string;
+            birthDate?: string;
+            gender?: string;
+            maritalStatus?: string;
+            nationality?: string;
+            ethnicity?: string;
+            nativePlace?: string;
+            birthPlace?: string;
+            householdCategory?: string;
+            householdNature?: string;
+            politicalStatus?: string;
+        };
         ProfileFields: {
             [key: string]: string;
         };
@@ -8968,7 +8997,7 @@ export interface components {
         };
         PersonCorrect: {
             nationalityChoice?: components["schemas"]["PersonCountryChoice"];
-            basic?: components["schemas"]["ProfileFields"];
+            basic?: components["schemas"]["PersonBasicFields"];
             documents?: components["schemas"]["PersonDocumentEdit"][];
             addresses?: components["schemas"]["PersonProfileItemEdit"][];
             family?: components["schemas"]["PersonProfileItemEdit"][];
@@ -9040,7 +9069,7 @@ export interface components {
         PersonDetail: {
             nationalityAdoption?: components["schemas"]["PersonCountryAdoption"];
             readable?: string[];
-            basic?: components["schemas"]["ProfileFields"];
+            basic?: components["schemas"]["PersonBasicFields"];
             documents?: components["schemas"]["PersonDocumentRow"][];
             addresses?: components["schemas"]["PersonProfileItem"][];
             family?: components["schemas"]["PersonProfileItem"][];
@@ -9287,7 +9316,6 @@ export interface components {
         };
         GeoAreaChangesInput: {
             name?: string;
-            nameEn?: string | null;
         };
         GeoAreaContext: {
             filterCountries?: {
@@ -9376,7 +9404,6 @@ export interface components {
             endExclusive?: string | null;
             endInclusive?: string | null;
             name?: string;
-            nameEn?: string | null;
             operationReason?: string;
             operationSummary?: components["schemas"]["OperationSummary"];
             operationType?: string;
@@ -9413,7 +9440,6 @@ export interface components {
             effectiveDate?: string;
             id: string;
             name?: string;
-            nameEn?: string;
             status?: string;
             countryRegionName?: string;
             countryRegionId?: string;
@@ -9466,7 +9492,6 @@ export interface components {
             level: string;
             nature?: string;
             scheme?: string;
-            nameEn?: string;
             terminal: boolean;
             path: components["schemas"]["GeoAreaPathNode"][];
         };
@@ -9649,6 +9674,22 @@ export interface components {
             failureDetails?: components["schemas"]["FailureDetails"];
             readFields?: string[];
         };
+        AccessQueryCandidate: {
+            id: string;
+            person: string;
+            version: string;
+            record: number;
+            from?: string;
+            last?: string;
+            departmentName?: string;
+            name: string;
+            number: string;
+        };
+        AccessQueryCandidates: {
+            page: number;
+            total: number;
+            rows: components["schemas"]["AccessQueryCandidate"][];
+        };
         AccessTarget: {
             options?: string[];
             kind: string;
@@ -9724,6 +9765,13 @@ export interface components {
             token?: string;
         };
         AccessManagedGrant: {
+            /** @description 为真表示该规则显式拒绝读取 */
+            denied: boolean;
+            adoptionOptions?: components["schemas"]["AccessGrantAdoption"][];
+            queryTarget?: string;
+            targetLabel?: string;
+            readFields?: string[];
+            writeFields?: string[];
             distinguish?: boolean;
             canRevoke?: boolean;
             adoption?: components["schemas"]["AccessGrantAdoption"];
@@ -9786,6 +9834,8 @@ export interface components {
             events?: components["schemas"]["AccessManagementEvent"][];
         };
         AccessManagementCommand: {
+            queryTarget?: string;
+            targetVersion?: string;
             impactToken?: string;
             requestId: string;
             instanceId: string;
@@ -9880,7 +9930,6 @@ export interface components {
             code: string;
             /** @description 新输入先校验字符、裁剪首尾空格并做NFC；处理后最多200个Unicode码点。允许文字、数字和名称标点，拒绝emoji及非法不可见字符。 */
             name: string;
-            nameEn?: string | null;
             /** Format: date */
             effectiveDate: string;
             /** @constant */
@@ -9898,7 +9947,6 @@ export interface components {
             /** Format: date */
             effectiveDate?: string;
             name?: string;
-            nameEn?: string;
             /** @enum {string} */
             state: "active" | "inactive";
             operationType?: string;
@@ -10123,7 +10171,6 @@ export interface components {
             endExclusive?: string | null;
             endInclusive?: string | null;
             name?: string;
-            nameEn?: string | null;
             /** @enum {string} */
             state: "active" | "inactive";
             operationType?: string;
@@ -10144,7 +10191,7 @@ export interface components {
         };
         ChangeDiff: {
             /** @enum {string} */
-            field: "name" | "nameEn" | "shortName" | "managementBuId" | "parentDepartmentId" | "effectiveDate" | "period" | "state" | "operationType" | "operationReason";
+            field: "name" | "shortName" | "managementBuId" | "parentDepartmentId" | "effectiveDate" | "period" | "state" | "operationType" | "operationReason";
             before: components["schemas"]["ChangeValue"];
             after: components["schemas"]["ChangeValue"];
         };
@@ -10186,7 +10233,6 @@ export interface components {
         ChangesInput: {
             /** @description 新输入先校验字符、裁剪首尾空格并做NFC；处理后最多200个Unicode码点。允许文字、数字和名称标点，拒绝emoji及非法不可见字符。 */
             name?: string;
-            nameEn?: string | null;
         };
         AddInput: {
             /** Format: uuid */
@@ -10198,7 +10244,6 @@ export interface components {
             changes: {
                 /** @description 新输入先校验字符、裁剪首尾空格并做NFC；处理后最多200个Unicode码点。允许文字、数字和名称标点，拒绝emoji及非法不可见字符。 */
                 name?: string;
-                nameEn?: string | null;
             };
             /** @constant */
             operationType: "CHANGE";
@@ -10277,7 +10322,6 @@ export interface components {
             changes?: {
                 /** @description 新输入先校验字符、裁剪首尾空格并做NFC；处理后最多200个Unicode码点。允许文字、数字和名称标点，拒绝emoji及非法不可见字符。 */
                 name?: string;
-                nameEn?: string | null;
             };
         };
         PreviewDateRange: {
@@ -10371,7 +10415,6 @@ export interface components {
             /** Format: date */
             effectiveDate?: string;
             name?: string;
-            nameEn?: string;
             /** @enum {string} */
             state: "active" | "inactive";
             operationType?: string;
@@ -10403,7 +10446,6 @@ export interface components {
             defaultEffectiveDate?: string;
             defaults: {
                 name?: string;
-                nameEn?: string | null;
             };
         };
         AdditionContext: {
@@ -10422,7 +10464,6 @@ export interface components {
             defaultEffectiveDate?: string;
             defaults?: {
                 name?: string;
-                nameEn?: string | null;
             };
         };
         InsertLifecyclePairInput: {
@@ -10474,9 +10515,7 @@ export interface components {
             endInclusive: string | null;
             endExclusive: string | null;
             beforeName?: string;
-            beforeNameEn?: string;
             afterName?: string;
-            afterNameEn?: string;
         };
         PairDeletionContext: {
             deactivation: components["schemas"]["Record"];
@@ -11177,7 +11216,6 @@ export interface components {
         };
         LocationChangesInput: {
             name?: string;
-            nameEn?: string | null;
             countryRegionId?: string;
             geoAreaId?: string | null;
             addressLine?: string;
@@ -11212,7 +11250,6 @@ export interface components {
             effectiveDate?: string;
             geoAreaId?: string | null;
             name: string;
-            nameEn?: string | null;
             operationReason: string;
             /** @enum {string} */
             operationType: "CREATE" | "CHANGE" | "DEACTIVATE" | "REACTIVATE";
@@ -11331,7 +11368,6 @@ export interface components {
             geoAreaId?: (string | null) | null;
             geoAreaPath?: components["schemas"]["GeoAreaPathNode"][];
             name?: string | null;
-            nameEn?: (string | null) | null;
             operationReason?: string | null;
             operationSummary?: components["schemas"]["OperationSummary"] | null;
             operationType?: string | null;
@@ -11403,7 +11439,7 @@ export interface components {
         LocationSelectionQuery: {
             countryRegionId?: string;
             /** @enum {string} */
-            filterField?: "code" | "name" | "nameEn" | "addressLine" | "postalCode" | "status" | "effectiveDate";
+            filterField?: "code" | "name" | "addressLine" | "postalCode" | "status" | "effectiveDate";
             /** @enum {string} */
             filterOperator?: "contains" | "equals" | "is" | "isAnyOf" | "before" | "after" | "onOrBefore" | "onOrAfter";
             filterValue?: string;
@@ -11434,7 +11470,6 @@ export interface components {
             geoAreaId?: string | null;
             id: string;
             name?: string | null;
-            nameEn?: string | null;
             postalCode?: string | null;
             status?: string | null;
         };
@@ -11492,7 +11527,6 @@ export interface components {
         };
         EnterpriseChangesInput: {
             name?: string;
-            nameEn?: string | null;
         };
         EnterpriseContext: {
             capabilities: components["schemas"]["Capabilities"];
@@ -11575,7 +11609,6 @@ export interface components {
             endExclusive?: string | null;
             endInclusive?: string | null;
             name?: string;
-            nameEn?: string | null;
             operationReason?: string;
             operationSummary?: components["schemas"]["OperationSummary"];
             operationType?: string;
@@ -11665,7 +11698,6 @@ export interface components {
         };
         LegalEntityChangesInput: {
             name?: string;
-            nameEn?: string | null;
             countryRegionId?: string;
             /** @enum {string} */
             subjectType?: "legal_person" | "branch" | "unincorporated" | "other";
@@ -11702,7 +11734,6 @@ export interface components {
             countryRegionId: string;
             effectiveDate?: string;
             name: string;
-            nameEn?: string | null;
             operationReason: string;
             /** @enum {string} */
             operationType: "CREATE" | "CHANGE" | "DEACTIVATE" | "REACTIVATE";
@@ -11823,7 +11854,6 @@ export interface components {
             endExclusive?: (string | null) | null;
             endInclusive?: (string | null) | null;
             name?: string | null;
-            nameEn?: (string | null) | null;
             operationReason?: string | null;
             operationSummary?: components["schemas"]["OperationSummary"] | null;
             operationType?: string | null;
@@ -11898,7 +11928,7 @@ export interface components {
         LegalEntitySelectionQuery: {
             countryRegionId?: string;
             /** @enum {string} */
-            filterField?: "code" | "name" | "nameEn" | "subjectType" | "registrationType" | "registrationNumber" | "status" | "effectiveDate" | "establishingOrganization";
+            filterField?: "code" | "name" | "subjectType" | "registrationType" | "registrationNumber" | "status" | "effectiveDate" | "establishingOrganization";
             /** @enum {string} */
             filterOperator?: "contains" | "equals" | "is" | "isAnyOf" | "before" | "after" | "onOrBefore" | "onOrAfter";
             filterValue?: string;
@@ -11929,7 +11959,6 @@ export interface components {
             effectiveDate?: string | null;
             id: string;
             name?: string | null;
-            nameEn?: string | null;
             registrationNumber?: string | null;
             status?: string | null;
             establishingOrganization?: string | null;
@@ -11974,7 +12003,6 @@ export interface components {
             gradeId?: string | null;
             gradeIds?: string[];
             name?: string;
-            nameEn?: string | null;
             description?: string | null;
             /** Format: uuid */
             jobFunctionId?: string;
@@ -12014,7 +12042,6 @@ export interface components {
             deactivationReason?: string;
             reactivationReason?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             /** Format: uuid */
             jobFunctionId?: string;
@@ -12081,7 +12108,6 @@ export interface components {
             operationReason?: string;
             reasonLabel?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             /** Format: uuid */
             jobFunctionId?: string;
@@ -12115,7 +12141,6 @@ export interface components {
             operationReason?: string;
             reasonLabel?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             /** Format: uuid */
             jobFunctionId?: string;
@@ -12332,7 +12357,6 @@ export interface components {
             operationReason?: string;
             reasonLabel?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             jobFamilyId?: string;
             responsibilities?: string;
@@ -12360,7 +12384,6 @@ export interface components {
             operationReason?: string;
             reasonLabel?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             jobFamilyId?: string;
             responsibilities?: string;
@@ -12447,8 +12470,6 @@ export interface components {
             code: string;
             /** @description 必填，按名称规范归一后最多 200 码点。 */
             name: string;
-            /** @description 按名称规范归一后最多 200 码点。 */
-            nameEn?: string | null;
             /** @description 纯文本，多行说明归一后最多 1000 码点。 */
             description?: string | null;
             /**
@@ -12464,7 +12485,6 @@ export interface components {
         JobFamilyCreateInput: {
             code: string;
             name: string;
-            nameEn?: string;
             effectiveDate?: string;
             operationType: string;
             operationReason: string;
@@ -12490,7 +12510,6 @@ export interface components {
             operationReason?: string;
             reasonLabel?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             /** Format: uuid */
             jobFunctionId?: string;
@@ -12524,7 +12543,6 @@ export interface components {
             operationReason?: string;
             reasonLabel?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             /** Format: uuid */
             jobFunctionId?: string;
@@ -12618,7 +12636,6 @@ export interface components {
             gradeIds?: string[];
             code: string;
             name: string;
-            nameEn?: string;
             effectiveDate?: string;
             operationType: string;
             operationReason: string;
@@ -12801,7 +12818,6 @@ export interface components {
             operationReason?: string;
             reasonLabel?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             endExclusive?: string | null;
             operationSummary?: {
@@ -12823,7 +12839,6 @@ export interface components {
             operationReason?: string;
             reasonLabel?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             endExclusive?: string | null;
             operationSummary?: {
@@ -12903,7 +12918,6 @@ export interface components {
         GradeCreateInput: {
             code: string;
             name: string;
-            nameEn?: string;
             effectiveDate?: string;
             operationType: string;
             operationReason: string;
@@ -12978,7 +12992,6 @@ export interface components {
         };
         GradeChangesInput: {
             name?: string;
-            nameEn?: string | null;
             description?: string | null;
         };
         GradeInput: {
@@ -13002,7 +13015,6 @@ export interface components {
             deactivationReason?: string;
             reactivationReason?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             changes?: components["schemas"]["GradeChangesInput"];
             classification?: components["schemas"]["StaffingClassification"];
@@ -13014,7 +13026,7 @@ export interface components {
             filterOperator?: string;
             filterValue?: string;
             /** @enum {string} */
-            sort?: "code" | "name" | "-name" | "nameEn" | "-nameEn";
+            sort?: "code" | "name" | "-name";
             page?: number;
             pageSize?: number;
         };
@@ -13039,7 +13051,6 @@ export interface components {
             operationReason?: string;
             reasonLabel?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             endExclusive?: string | null;
             operationSummary?: {
@@ -13061,7 +13072,6 @@ export interface components {
             operationReason?: string;
             reasonLabel?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             endExclusive?: string | null;
             operationSummary?: {
@@ -13142,7 +13152,6 @@ export interface components {
             gradeIds: string[];
             code: string;
             name: string;
-            nameEn?: string;
             effectiveDate?: string;
             operationType: string;
             operationReason: string;
@@ -13221,7 +13230,6 @@ export interface components {
         GradeLadderDraftChangesInput: {
             gradeIds?: string[];
             name?: string;
-            nameEn?: string | null;
             description?: string | null;
         };
         GradeLadderInput: {
@@ -13246,7 +13254,6 @@ export interface components {
             deactivationReason?: string;
             reactivationReason?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             changes?: components["schemas"]["GradeLadderChangesInput"];
             classification?: components["schemas"]["StaffingClassification"];
@@ -13258,7 +13265,7 @@ export interface components {
             filterOperator?: string;
             filterValue?: string;
             /** @enum {string} */
-            sort?: "code" | "name" | "-name" | "nameEn" | "-nameEn";
+            sort?: "code" | "name" | "-name";
             page?: number;
             pageSize?: number;
         };
@@ -13316,7 +13323,6 @@ export interface components {
             deactivationReason?: string;
             reactivationReason?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             /** Format: uuid */
             jobFunctionId?: string;
@@ -13351,7 +13357,6 @@ export interface components {
             deactivationReason?: string;
             reactivationReason?: string;
             name?: string;
-            nameEn?: string;
             description?: string;
             jobFamilyId?: string;
             responsibilities?: string;
@@ -13363,7 +13368,6 @@ export interface components {
         };
         JobFamilyChangesInput: {
             name?: string | null;
-            nameEn?: string | null;
             description?: string | null;
         };
         HierarchyPublish: {
@@ -13656,7 +13660,6 @@ export interface components {
             gradeId?: string | null;
             code: string;
             name: string;
-            nameEn?: string;
             effectiveDate?: string;
             operationType: string;
             operationReason: string;
@@ -13738,7 +13741,6 @@ export interface components {
             /** Format: uuid */
             gradeId?: string | null;
             name?: string;
-            nameEn?: string | null;
         };
         PositionInput: {
             referenceQ?: string;
@@ -13772,7 +13774,6 @@ export interface components {
             deactivationReason?: string;
             reactivationReason?: string;
             name?: string;
-            nameEn?: string;
             changes?: components["schemas"]["PositionChangesInput"];
             classification?: components["schemas"]["StaffingClassification"];
         };
@@ -13940,6 +13941,42 @@ export interface operations {
             };
         };
     };
+    listAccessQueryTargets: {
+        parameters: {
+            query: {
+                subject?: string;
+                role: string;
+                scope?: string;
+                fields?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前委派范围内的人员或实际任期，每页二十项。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessQueryCandidates"];
+                };
+            };
+            /** @description 查询不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     accessManagementView: {
         parameters: {
             query?: {
@@ -14012,7 +14049,7 @@ export interface operations {
                     "application/json": components["schemas"]["AccessManagementResult"];
                 };
             };
-            /** @description Access, input or revision rejected */
+            /** @description 目标不在可授范围时返回 403 ACCESS_QUERY_TARGET_UNAVAILABLE，所选来源版本改变时返回 409 ACCESS_QUERY_TARGET_CHANGED。管理权、输入或授予修订失效按各自错误返回。 */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -16826,9 +16863,9 @@ export interface operations {
             query?: {
                 q?: string;
                 status?: "all" | "active" | "inactive" | "not_effective";
-                sort?: "code" | "code_desc" | "name" | "name_desc" | "nameEn" | "nameEn_desc" | "addressLine" | "addressLine_desc" | "postalCode" | "postalCode_desc" | "status" | "status_desc" | "effectiveDate" | "effectiveDate_desc";
+                sort?: "code" | "code_desc" | "name" | "name_desc" | "addressLine" | "addressLine_desc" | "postalCode" | "postalCode_desc" | "status" | "status_desc" | "effectiveDate" | "effectiveDate_desc";
                 /** @description One column predicate. All three filter parameters must be supplied together. AND with q and status; unreadable field rows cannot match. */
-                filterField?: "code" | "name" | "nameEn" | "addressLine" | "postalCode" | "status" | "effectiveDate";
+                filterField?: "code" | "name" | "addressLine" | "postalCode" | "status" | "effectiveDate";
                 /** @description code/name contain or equal literal trimmed case-insensitive text; status is or isAnyOf; effectiveDate compares the displayed record resolved at the server current business date (future first record before inception). */
                 filterOperator?: "contains" | "equals" | "is" | "isAnyOf" | "before" | "after" | "onOrBefore" | "onOrAfter";
                 /** @description Nonempty text up to 400 Unicode code points; status enum or comma-separated distinct active/inactive/not_effective values for isAnyOf; effectiveDate is YYYY-MM-DD without timezone. No empty/null operator. Omit all filter parameters to clear. */
@@ -18205,9 +18242,9 @@ export interface operations {
             query?: {
                 q?: string;
                 status?: "all" | "active" | "inactive" | "not_effective";
-                sort?: "code" | "code_desc" | "name" | "name_desc" | "nameEn" | "nameEn_desc" | "subjectType" | "subjectType_desc" | "registrationType" | "registrationType_desc" | "registrationNumber" | "registrationNumber_desc" | "status" | "status_desc" | "effectiveDate" | "effectiveDate_desc" | "establishingOrganization" | "establishingOrganization_desc";
+                sort?: "code" | "code_desc" | "name" | "name_desc" | "subjectType" | "subjectType_desc" | "registrationType" | "registrationType_desc" | "registrationNumber" | "registrationNumber_desc" | "status" | "status_desc" | "effectiveDate" | "effectiveDate_desc" | "establishingOrganization" | "establishingOrganization_desc";
                 /** @description One column predicate. All three filter parameters must be supplied together. AND with q and status; unreadable field rows cannot match. */
-                filterField?: "code" | "name" | "nameEn" | "subjectType" | "registrationType" | "registrationNumber" | "status" | "effectiveDate" | "establishingOrganization";
+                filterField?: "code" | "name" | "subjectType" | "registrationType" | "registrationNumber" | "status" | "effectiveDate" | "establishingOrganization";
                 /** @description code/name contain or equal literal trimmed case-insensitive text; status is or isAnyOf; effectiveDate compares the displayed record resolved at the server current business date (future first record before inception). */
                 filterOperator?: "contains" | "equals" | "is" | "isAnyOf" | "before" | "after" | "onOrBefore" | "onOrAfter";
                 /** @description Nonempty text up to 400 Unicode code points; status enum or comma-separated distinct active/inactive/not_effective values for isAnyOf; effectiveDate is YYYY-MM-DD without timezone. No empty/null operator. Omit all filter parameters to clear. */

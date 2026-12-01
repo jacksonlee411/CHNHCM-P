@@ -91,7 +91,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		}
 		// A passive permission check must not extend an idle session.
 		if action == "" || action == "refresh" {
-			return nil
+			return g.ValidateUse()
 		}
 		return g.RecordSessionActivity(ctx)
 	})
@@ -106,15 +106,21 @@ func (s *Store) term(ctx context.Context, u *unit, id string, write bool) (out s
 			return
 		}
 	}
-	rights, err = s.PayAccess.BasePayRights(ctx, u.subject, id)
+	out, err = s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, id, u.today, u.today, false)
 	if err != nil {
 		return
 	}
-	if !rights.Read {
+	rights, err = s.PayAccess.BasePayRights(ctx, u.subject, a.QueryTerm{
+		Assignment: id, Person: out.Person, Employer: out.Employer,
+		Department: out.CurrentDepartment, CurrentDepartment: out.CurrentDepartment,
+	})
+	if err != nil {
+		return
+	}
+	if !rights.Allows("read", "") {
 		err = missing()
 		return
 	}
-	out, err = s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, id, u.today, u.today, false)
 	return
 }
 func (s *Store) Menu(ctx context.Context, cred f.Credentials, id string) (out p.Access, err error) {
@@ -129,7 +135,7 @@ func (s *Store) Menu(ctx context.Context, cred f.Credentials, id string) (out p.
 			if e != nil {
 				return e
 			}
-			out.History = rights.History
+			out.History = rights.Allows("history", "")
 		}
 		return nil
 	})

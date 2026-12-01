@@ -59,7 +59,7 @@ async function fillCreate(page: Page, code: string, date?: string) {
   ).toBeVisible();
   await page.getByRole("textbox", { name: "编码", exact: true }).fill(code);
   await page.getByLabel("中文名称").fill(code + " 中文单元");
-  await page.getByLabel("英文名称").fill(code + " English");
+  await expect(page.getByLabel("英文名称")).toHaveCount(0);
   if (date) await page.getByLabel("生效日期").fill(date);
   await page.getByRole("combobox", { name: "操作原因" }).click();
   await page.getByRole("option", { name: "新设组织" }).click();
@@ -569,7 +569,7 @@ for (const deniedStatus of [403, 404]) {
     }));
     await page.getByRole("button", { name: "查看保存结果" }).click();
     await expect(page.getByText("查回暂不可访问")).toBeVisible();
-    for (const label of ["编码", "中文名称", "英文名称"])
+    for (const label of ["编码", "中文名称"])
       await expect(page.getByRole("textbox", { name: label, exact: true })).toHaveValue("");
     await expect(page.getByRole("combobox", { name: "操作原因" })).not.toHaveText("新设组织");
     await expect(page.getByRole("button", { name: "重试保存" })).toHaveCount(0);
@@ -877,7 +877,7 @@ for (const outcome of ["rejected", "unknown"]) {
     expect(contextCalls).toBe(1);
     await page.unroute("**/api/v1/organization/context");
     await page.getByRole("button", { name: "重试加载" }).click();
-    await expect(page.getByLabel("英文名称")).toHaveValue("");
+    await expect(page.getByLabel("英文名称")).toHaveCount(0);
     if (outcome === "unknown") {
       await page.getByRole("button", { name: "查看保存结果" }).click();
       await expect(page.getByText("未保存")).toBeVisible();

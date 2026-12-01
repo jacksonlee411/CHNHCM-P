@@ -85,8 +85,8 @@ async function loginAndOpen(create) {
     await page.getByRole('row').filter({ hasText: code }).getByRole('link').click();
   }
   await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeEnabled();
-  if(create){for(const [date,name,en] of [['2026-06-01','乙','Beta'],['2026-10-01','丙','Gamma']]){
-    await page.getByRole('button',{name:'新增记录',exact:true}).click();await page.getByLabel('生效日期').fill(date);await page.getByRole('textbox',{name:'中文名称',exact:true}).fill(name);await page.getByRole('textbox',{name:'英文名称',exact:true}).fill(en);await page.getByRole('combobox',{name:'操作原因',exact:true}).click();await page.getByRole('option',{name:'名称调整',exact:true}).click();await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);await expect(page.getByRole('button',{name:'更多操作',exact:true})).toBeEnabled();
+  if(create){for(const [date,name] of [['2026-06-01','乙'],['2026-10-01','丙']]){
+    await page.getByRole('button',{name:'新增记录',exact:true}).click();await page.getByLabel('生效日期').fill(date);await page.getByRole('textbox',{name:'中文名称',exact:true}).fill(name);await page.getByRole('combobox',{name:'操作原因',exact:true}).click();await page.getByRole('option',{name:'名称调整',exact:true}).click();await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);await expect(page.getByRole('button',{name:'更多操作',exact:true})).toBeEnabled();
   }}
 }
 async function selectDate(date){

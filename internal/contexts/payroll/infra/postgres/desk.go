@@ -153,8 +153,8 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, span f.Period
 	if e != nil {
 		return candidate, false, e
 	}
-	candidate.term = p.Term{Assignment: id, Person: term.Person, RecordNumber: term.RecordNumber, Primary: term.RecordNumber == 0, History: rights.History}
-	visible = hasTrial && rights.History
+	candidate.term = p.Term{Assignment: id, Person: term.Person, RecordNumber: term.RecordNumber, Primary: term.RecordNumber == 0, History: rights.Allows("history", "")}
+	visible = hasTrial && rights.Allows("history", "")
 	span.From = max(span.From, term.From)
 	if term.Until != "" {
 		span.Until = min(span.Until, term.Until)
@@ -175,7 +175,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, span f.Period
 			if !input.Period.Overlaps(w) {
 				continue
 			}
-			if !rights.History && input.Delivery.Version != candidate.head {
+			if !rights.Allows("history", "") && input.Delivery.Version != candidate.head {
 				candidate.masked = true
 				continue
 			}

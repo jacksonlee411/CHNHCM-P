@@ -39,6 +39,7 @@ type Store struct {
 		CheckHirePerson(context.Context, foundation.Credentials, string) error
 	}
 	HirePurposes      org.LegalPurposes
+	EmploymentQuery   func(context.Context, pgx.Tx, string, string, access.QueryTerm, bool, ...string) (bool, error)
 	EmploymentAllowed func(context.Context, pgx.Tx, string, string, string, string, string, bool, ...string) (bool, error)
 	QuotaPolicies     func(context.Context, d.UsageIntent) ([]d.QuotaPolicy, error)
 	Usage             func(context.Context, string, string) (d.QuotaUsage, error)
@@ -50,13 +51,14 @@ type Store struct {
 	Clock             func() time.Time
 }
 type unit struct {
-	credentials   foundation.Credentials
-	lockRemaining time.Duration
-	store         *Store
-	tx            pgx.Tx
-	guard         access.Guard
-	now           time.Time
-	enterprise    org.Enterprise
+	queryDepartments map[string]string
+	credentials      foundation.Credentials
+	lockRemaining    time.Duration
+	store            *Store
+	tx               pgx.Tx
+	guard            access.Guard
+	now              time.Time
+	enterprise       org.Enterprise
 }
 
 func (u *unit) transactionContext(ctx context.Context) context.Context {

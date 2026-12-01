@@ -185,7 +185,7 @@ func TestStaffing314ClassificationQueryAndSelection(t *testing.T) {
 		t.Fatal("交集成员有差异")
 	}
 	rows := csv307(t, h.b, jobs+"/export", input, 200)
-	if len(rows) != 2 || rows[0][3] != "职务系列" || rows[0][8] != "职类" || rows[1][8] != "专业类" {
+	if len(rows) != 2 || rows[0][2] != "职务系列" || rows[0][7] != "职类" || rows[1][7] != "专业类" {
 		t.Fatal("交集导出列或名称有差异")
 	}
 	query["jobFunctionMissing"] = true

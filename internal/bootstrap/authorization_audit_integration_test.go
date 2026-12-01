@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	compdb "chnhcm.local/chnhcm/internal/contexts/compensation/infra/postgres"
 	"chnhcm.local/chnhcm/internal/contexts/organization/application"
 	orgdb "chnhcm.local/chnhcm/internal/contexts/organization/infra/postgres"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
@@ -91,7 +93,7 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 	plan := newPlan210("AUD-SAL", planBody{"mode": "ENTERPRISE"}, sourceRow210(grade, rate, "MONTH"))
 	plan["effectiveDate"] = entry
 	b.call("POST", plans210, plan, foundation.NewID(), 200)
-	f.exec("INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','use'])", f.instance, b.subject, id)
+	f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','use'])", f.instance, b.subject, id)
 	ctx := b.call("GET", path+"/context?businessAt="+entry, nil, "", 200)
 	basis := ctx["candidates"].([]any)[0].(planBody)
 	key := foundation.NewID()
@@ -99,8 +101,19 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 	next := b.call("POST", "/api/v1/departments", departmentCreateBody("AUD-DEP", x.bu), foundation.NewID(), 201)["departmentId"].(string)
 	policy := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
 	b.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policy["version"], "row": planBody{"id": foundation.NewID(), "category": "Employee", "purpose": "transfer", "mode": "JobOnly", "from": entry}}, foundation.NewID(), 200)
+	manager := newQueryManager(f, x.bu)
+	oldPay := manager.role("basepay", "department", x.dep)
+	manager.grant(manager.role("employment", "department", x.dep), id, "duty", nil)
+	duty := manager.grant(oldPay, id, "duty", nil)
+	expiry := time.Now().Add(time.Minute)
+	proxy := manager.grant(oldPay, id, "proxy", &expiry)
+	manager.revoke(proxy)
+	manager.clerk.call("GET", path+"?selectedAwardId="+award["awardId"].(string), nil, "", 200)
 	source = b.call("GET", root+"?businessAt="+entry, nil, "", 200)["sourceVersion"]
-	b.call("POST", root+"/transfers", planBody{"businessDate": move, "expectedSourceVersion": source, "department": next, "job": x.job, "notice": "调动"}, foundation.NewID(), 200)
+	manager.readAcrossTransfer(path+"?selectedAwardId="+award["awardId"].(string), func() {
+		b.call("POST", root+"/transfers", planBody{"businessDate": move, "expectedSourceVersion": source, "department": next, "job": x.job, "notice": "调动"}, foundation.NewID(), 200)
+	})
+	checkDepartmentMove(manager, id, path+"?selectedAwardId="+award["awardId"].(string), next, oldPay)
 	future := today.AddDate(0, 0, 7).Format(time.DateOnly)
 	source = b.call("GET", root+"?businessAt="+move, nil, "", 200)["sourceVersion"]
 	b.call("POST", root+"/transfers", planBody{"businessDate": future, "expectedSourceVersion": source, "department": x.dep, "job": x.job, "notice": "已排期调动"}, foundation.NewID(), 200)
@@ -111,8 +124,8 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 		department string
 		status     int
 	}{{x.dep, 404}, {next, 200}} {
-		f.exec("DELETE FROM access.employment_grant WHERE instance_id=$1 AND principal_id=$2 AND action='read'", f.instance, b.subject)
-		f.exec("INSERT INTO access.employment_grant(instance_id,principal_id,action,department_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", f.instance, b.subject, c.department)
+		f.exec("DELETE FROM access.fixture_employment_grant WHERE instance_id=$1 AND principal_id=$2 AND action='read'", f.instance, b.subject)
+		f.exec("INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,department_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", f.instance, b.subject, c.department)
 		for _, route := range []string{selected, path + "/context?businessAt=" + future, original, receipt} {
 			status, response, err := b.response("GET", route, nil, "")
 			must(t, err)
@@ -134,14 +147,81 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 			}
 		}
 	}
+	clock := f.runtime.Compensation.(*compdb.Store)
+	clock.Clock = func() time.Time { return today.AddDate(0, 0, 8) }
+	historical := path + "?businessAt=" + entry
+	manager.clerk.call("GET", historical, nil, "", 200)
+	manager.revoke(duty)
+	manager.clerk.call("GET", historical, nil, "", 404)
+	// The salary query day stays fixed across these service days. A concrete
+	// person or employer grants the same term in the absence of a current department.
+	clock.Clock = func() time.Time { return today.AddDate(0, -2, 0) }
+	for _, scope := range []struct{ kind, id string }{{"person", x.person}, {"employer", x.entity}} {
+		employment := manager.grant(manager.role("employment", scope.kind, scope.id), id, "duty", nil)
+		manager.clerk.call("GET", historical, nil, "", 404)
+		pay := manager.grant(manager.role("basepay", scope.kind, scope.id), id, "duty", nil)
+		manager.clerk.call("GET", historical, nil, "", 200)
+		manager.revoke(employment)
+		manager.clerk.call("GET", historical, nil, "", 404)
+		manager.revoke(pay)
+	}
 	// On a service day before this employment starts, no dated department covers the term.
 	f.runtime.Compensation.(*compdb.Store).Clock = func() time.Time { return today.AddDate(0, -2, 0) }
 	for _, route := range []string{selected, original, receipt} {
 		b.call("GET", route, nil, "", 404)
 	}
-	f.exec("INSERT INTO access.employment_grant(instance_id,principal_id,action,person_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", f.instance, b.subject, x.person)
+	f.exec("INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", f.instance, b.subject, x.person)
 	for _, route := range []string{selected, original, receipt} {
 		b.call("GET", route, nil, "", 200)
+	}
+}
+
+type waitingPayAssignment struct {
+	st.PayAssignments
+	inside, resume chan struct{}
+	once           sync.Once
+}
+
+func (s *waitingPayAssignment) PayAssignment(ctx context.Context, enterprise, subject, id, day, today string, writing bool) (st.PayAssignment, error) {
+	s.once.Do(func() {
+		close(s.inside)
+		select {
+		case <-s.resume:
+		case <-ctx.Done():
+		}
+	})
+	return s.PayAssignments.PayAssignment(ctx, enterprise, subject, id, day, today, writing)
+}
+
+func (m *queryManager) readAcrossTransfer(path string, transfer func()) {
+	m.t.Helper()
+	s := m.runtime.Compensation.(*compdb.Store)
+	waiting := &waitingPayAssignment{PayAssignments: s.Assignments, inside: make(chan struct{}), resume: make(chan struct{})}
+	s.Assignments = waiting
+	release := sync.OnceFunc(func() { close(waiting.resume) })
+	done := make(chan struct{})
+	var status int
+	var err error
+	go func() {
+		status, _, err = m.clerk.response("GET", path, nil, "")
+		close(done)
+	}()
+	defer func() {
+		release()
+		<-done
+		s.Assignments = waiting.PayAssignments
+	}()
+	select {
+	case <-waiting.inside:
+	case <-time.After(5 * time.Second):
+		m.t.Fatal("salary request did not reach the published assignment")
+	}
+	transfer()
+	release()
+	<-done
+	must(m.t, err)
+	if status != 404 {
+		m.t.Fatalf("department transfer committed before the salary request locked the assignment: got %d, want 404", status)
 	}
 }
 
@@ -271,7 +351,7 @@ func TestManagedAccountRetainsPayCeiling(t *testing.T) {
 		return v
 	}
 	m.cmd(clerk, cmd("account.reset"), 200)
-	m.exec("INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'read')", m.instance, target, foundation.NewID())
+	m.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'read')", m.instance, target, foundation.NewID())
 	opts := viewMgmt(t, clerk, "accounts?subject="+target).Accounts[0].Options
 	if slices.Contains(opts, "credential") || slices.Contains(opts, "account") {
 		t.Error("delegated account options exceed the salary ceiling")
@@ -281,6 +361,6 @@ func TestManagedAccountRetainsPayCeiling(t *testing.T) {
 	m.cmd(m.root, cmd("account.disable"), 200)
 	m.cmd(clerk, cmd("account.enable"), 403)
 	m.cmd(m.root, cmd("account.enable"), 200)
-	m.exec("DELETE FROM access.base_pay_grant WHERE instance_id=$1 AND principal_id=$2", m.instance, target)
+	m.exec("DELETE FROM access.fixture_base_pay_grant WHERE instance_id=$1 AND principal_id=$2", m.instance, target)
 	m.cmd(clerk, cmd("account.reset"), 200)
 }

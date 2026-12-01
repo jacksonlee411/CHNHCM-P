@@ -78,6 +78,9 @@ func changeAssignment(ctx context.Context, tx pgx.Tx, instance string, c access.
 	if !foundation.ValidID(c.RequestID) || !foundation.ValidID(c.ID) {
 		return 0, errors.New("missing assignment identity")
 	}
+	if c.StartsOnIssue && (c.Operation != "issue" || !foundation.ValidID(c.QueryTarget) || !directedFamily(c.Purpose)) {
+		return 0, errors.New("immediate query grant requires a new directed assignment")
+	}
 	if err := LockManagement(ctx, tx, instance, c.Actor, c.Subject, c.Binding, "", ""); err != nil {
 		return 0, err
 	}
@@ -156,6 +159,13 @@ func changeAssignment(ctx context.Context, tx pgx.Tx, instance string, c access.
 	}
 	if err != nil {
 		return 0, err
+	}
+	if c.Operation == "issue" && c.QueryTarget != "" {
+		_, err = tx.Exec(ctx, `INSERT INTO access.query_target(instance_id,grant_id,purpose,person_ids,assignment_id,selected_version)
+   VALUES($1,$2,$3,CASE WHEN $3='directory' THEN ARRAY[$4::uuid] END,CASE WHEN $3<>'directory' THEN $4::uuid END,$5)`, instance, c.ID, purpose, c.QueryTarget, c.TargetVersion)
+		if err != nil {
+			return 0, err
+		}
 	}
 	_, err = tx.Exec(ctx, appendRevisionSQL, instance, c.ID, revision, binding.Role, binding.Scope, binding.Fields, c.Operation, nullable(c.Actor), c.RequestID, payload)
 	if err != nil {

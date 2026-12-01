@@ -232,7 +232,8 @@ func TestPersonnelPrimaryDocumentUpgrade(t *testing.T) {
 	}
 	b.call("POST", route, M{"name": "补录权限样本", "submissionId": foundation.NewID(), "primaryDocument": M{"kind": "other", "number": "SYNTHETIC-COPY"}}, "", 403)
 	// Only the fixture authority grants this clerk access to the document on this one file.
-	_, err = admin.Exec(f.ctx, `insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids)
+	installPolicyFixture(t, admin)
+	_, err = admin.Exec(f.ctx, `insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids)
  select t.instance_id,t.actor,g.action,g.purpose,g.fields,array[t.person_id] from personnel.terminal t
  cross join (values ('read','directory',array['name','number','document']),('correct','maintenance',array['document'])) g(action,purpose,fields)
  where t.instance_id=$1 and t.submission_id=$2 and t.person_id=$3`, instance, submit, id)
@@ -328,7 +329,8 @@ func TestPersonnelProfileV27Backup(t *testing.T) {
 	if original["primaryDocument"] != nil {
 		t.Fatal("old source grant broadened by upgrade")
 	}
-	_, err = db.Exec(f.ctx, `insert into access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids) select instance_id,principal_id,'history.read','history',array['name','number','document'],array[$2::uuid] from access.principal where instance_id=$1 and login='admin'`, instance, id)
+	installPolicyFixture(t, db)
+	_, err = db.Exec(f.ctx, `insert into access.fixture_person_grant(instance_id,principal_id,action,purpose,fields,person_ids) select instance_id,principal_id,'history.read','history',array['name','number','document'],array[$2::uuid] from access.principal where instance_id=$1 and login='admin'`, instance, id)
 	must(t, err)
 	for suffix, number := range map[string]string{"?view=fullDocument": "SYNTH-NEW-27", "/sources/" + previous + "?view=fullDocument": "SYNTH-OLD-27"} {
 		d := hr.call("GET", root+suffix, nil, "", 200)

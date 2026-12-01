@@ -115,6 +115,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/access/query-targets:
+    get:
+      operationId: listAccessQueryTargets
+      security:
+      - session: []
+      parameters:
+      - {in: query, name: subject, schema: {type: string}}
+      - {in: query, name: role, required: true, schema: {type: string}}
+      - {in: query, name: scope, schema: {type: string}}
+      - {in: query, name: fields, schema: {type: string}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前委派范围内的人员或实际任期，每页二十项。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccessQueryCandidates'}
+        default:
+          description: 查询不可用
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
   /api/v1/access/{area}:
     get:
       operationId: accessManagementView
@@ -212,7 +235,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AccessManagementResult'
         default:
-          description: Access, input or revision rejected
+          description: 目标不在可授范围时返回 403 ACCESS_QUERY_TARGET_UNAVAILABLE，所选来源版本改变时返回 409 ACCESS_QUERY_TARGET_CHANGED。管理权、输入或授予修订失效按各自错误返回。
           content:
             application/json:
               schema:
@@ -3378,8 +3401,6 @@ paths:
           - code_desc
           - name
           - name_desc
-          - nameEn
-          - nameEn_desc
           - addressLine
           - addressLine_desc
           - postalCode
@@ -3397,7 +3418,6 @@ paths:
           enum:
           - code
           - name
-          - nameEn
           - addressLine
           - postalCode
           - status
@@ -4944,8 +4964,6 @@ paths:
           - code_desc
           - name
           - name_desc
-          - nameEn
-          - nameEn_desc
           - subjectType
           - subjectType_desc
           - registrationType
@@ -4967,7 +4985,6 @@ paths:
           enum:
           - code
           - name
-          - nameEn
           - subjectType
           - registrationType
           - registrationNumber
@@ -17494,6 +17511,21 @@ components:
         recordId: {type: string, format: uuid}
         revision: {type: string, format: uuid}
         date: {type: string, format: date}
+    PersonBasicFields:
+      type: object
+      additionalProperties: false
+      properties:
+        formerName: {type: string}
+        birthDate: {type: string}
+        gender: {type: string}
+        maritalStatus: {type: string}
+        nationality: {type: string}
+        ethnicity: {type: string}
+        nativePlace: {type: string}
+        birthPlace: {type: string}
+        householdCategory: {type: string}
+        householdNature: {type: string}
+        politicalStatus: {type: string}
     ProfileFields:
       type: object
       additionalProperties: {type: string}
@@ -17713,7 +17745,7 @@ components:
       additionalProperties: false
       properties:
         nationalityChoice: {$ref: '#/components/schemas/PersonCountryChoice'}
-        basic: {$ref: '#/components/schemas/ProfileFields'}
+        basic: {$ref: '#/components/schemas/PersonBasicFields'}
         documents: {type: array, items: {$ref: '#/components/schemas/PersonDocumentEdit'}}
         addresses: {type: array, items: {$ref: '#/components/schemas/PersonProfileItemEdit'}}
         family: {type: array, items: {$ref: '#/components/schemas/PersonProfileItemEdit'}}
@@ -17874,7 +17906,7 @@ components:
       properties:
         nationalityAdoption: {$ref: '#/components/schemas/PersonCountryAdoption'}
         readable: {type: array, items: {type: string}}
-        basic: {$ref: '#/components/schemas/ProfileFields'}
+        basic: {$ref: '#/components/schemas/PersonBasicFields'}
         documents: {type: array, items: {$ref: '#/components/schemas/PersonDocumentRow'}}
         addresses: {type: array, items: {$ref: '#/components/schemas/PersonProfileItem'}}
         family: {type: array, items: {$ref: '#/components/schemas/PersonProfileItem'}}
@@ -18484,10 +18516,6 @@ components:
       properties:
         name:
           type: string
-        nameEn:
-          type:
-          - string
-          - 'null'
       type: object
     GeoAreaContext:
       additionalProperties: false
@@ -18728,10 +18756,6 @@ components:
           - type: 'null'
         name:
           type: string
-        nameEn:
-          anyOf:
-          - type: string
-          - type: 'null'
         operationReason:
           type: string
         operationSummary:
@@ -18820,8 +18844,6 @@ components:
         id:
           type: string
         name:
-          type: string
-        nameEn:
           type: string
         status:
           type: string
@@ -18962,8 +18984,6 @@ components:
         nature:
           type: string
         scheme:
-          type: string
-        nameEn:
           type: string
         terminal:
           type: boolean
@@ -19492,6 +19512,28 @@ components:
       required:
       - code
       - message
+    AccessQueryCandidate:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string}
+        person: {type: string}
+        version: {type: string}
+        record: {type: integer}
+        from: {type: string}
+        last: {type: string}
+        departmentName: {type: string}
+        name: {type: string}
+        number: {type: string}
+      required: [id, person, version, record, name, number]
+    AccessQueryCandidates:
+      type: object
+      additionalProperties: false
+      properties:
+        page: {type: integer}
+        total: {type: integer}
+        rows: {type: array, items: {$ref: '#/components/schemas/AccessQueryCandidate'}}
+      required: [page, total, rows]
     AccessTarget:
       type: object
       additionalProperties: false
@@ -19664,6 +19706,14 @@ components:
       type: object
       additionalProperties: false
       properties:
+        denied: {type: boolean, description: 为真表示该规则显式拒绝读取}
+        adoptionOptions:
+          type: array
+          items: {$ref: '#/components/schemas/AccessGrantAdoption'}
+        queryTarget: {type: string}
+        targetLabel: {type: string}
+        readFields: {type: array, items: {type: string}}
+        writeFields: {type: array, items: {type: string}}
         distinguish: {type: boolean}
         canRevoke: {type: boolean}
         adoption: {$ref: '#/components/schemas/AccessGrantAdoption'}
@@ -19692,6 +19742,7 @@ components:
         state:
           type: string
       required:
+      - denied
       - id
       - subject
       - role
@@ -19810,6 +19861,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        queryTarget: {type: string}
+        targetVersion: {type: string}
         impactToken: {type: string}
         requestId:
           type: string
@@ -20047,11 +20100,6 @@ components:
           type: string
           minLength: 1
           description: 新输入先校验字符、裁剪首尾空格并做NFC；处理后最多200个Unicode码点。允许文字、数字和名称标点，拒绝emoji及非法不可见字符。
-        nameEn:
-          anyOf:
-          - type: string
-            description: 新输入先校验字符、裁剪首尾空格并做NFC；处理后最多200个Unicode码点。允许文字、数字和名称标点，拒绝emoji及非法不可见字符。
-          - type: 'null'
         effectiveDate:
           type: string
           format: date
@@ -20086,8 +20134,6 @@ components:
           type: string
           format: date
         name:
-          type: string
-        nameEn:
           type: string
         state:
           type: string
@@ -20550,10 +20596,6 @@ components:
           - type: 'null'
         name:
           type: string
-        nameEn:
-          anyOf:
-          - type: string
-          - type: 'null'
         state:
           type: string
           enum:
@@ -20613,7 +20655,6 @@ components:
           type: string
           enum:
           - name
-          - nameEn
           - shortName
           - managementBuId
           - parentDepartmentId
@@ -20763,11 +20804,6 @@ components:
           type: string
           minLength: 1
           description: 新输入先校验字符、裁剪首尾空格并做NFC；处理后最多200个Unicode码点。允许文字、数字和名称标点，拒绝emoji及非法不可见字符。
-        nameEn:
-          anyOf:
-          - type: string
-            description: 新输入先校验字符、裁剪首尾空格并做NFC；处理后最多200个Unicode码点。允许文字、数字和名称标点，拒绝emoji及非法不可见字符。
-          - type: 'null'
       required: []
       minProperties: 1
     AddInput:
@@ -21164,8 +21200,6 @@ components:
           format: date
         name:
           type: string
-        nameEn:
-          type: string
         state:
           type: string
           enum:
@@ -21244,10 +21278,6 @@ components:
           properties:
             name:
               type: string
-            nameEn:
-              anyOf:
-              - type: string
-              - type: 'null'
       required: [anchorRecordId, operationType, defaults]
     AdditionContext:
       type: object
@@ -21281,10 +21311,6 @@ components:
           properties:
             name:
               type: string
-            nameEn:
-              anyOf:
-              - type: string
-              - type: 'null'
       required:
       - anchorRecordId
       - mode
@@ -21386,11 +21412,7 @@ components:
           - type: 'null'
         beforeName:
           type: string
-        beforeNameEn:
-          type: string
         afterName:
-          type: string
-        afterNameEn:
           type: string
       required:
       - endInclusive
@@ -23073,10 +23095,6 @@ components:
       properties:
         name:
           type: string
-        nameEn:
-          type:
-          - string
-          - 'null'
         countryRegionId:
           type: string
         geoAreaId:
@@ -23169,10 +23187,6 @@ components:
           - type: 'null'
         name:
           type: string
-        nameEn:
-          anyOf:
-          - type: string
-          - type: 'null'
         operationReason:
           type: string
         operationType:
@@ -23544,12 +23558,6 @@ components:
           anyOf:
           - type: string
           - type: 'null'
-        nameEn:
-          anyOf:
-          - anyOf:
-            - type: string
-            - type: 'null'
-          - type: 'null'
         operationReason:
           anyOf:
           - type: string
@@ -23776,7 +23784,6 @@ components:
           enum:
           - code
           - name
-          - nameEn
           - addressLine
           - postalCode
           - status
@@ -23874,10 +23881,6 @@ components:
         id:
           type: string
         name:
-          anyOf:
-          - type: string
-          - type: 'null'
-        nameEn:
           anyOf:
           - type: string
           - type: 'null'
@@ -24070,10 +24073,6 @@ components:
       properties:
         name:
           type: string
-        nameEn:
-          type:
-          - string
-          - 'null'
       type: object
     EnterpriseContext:
       additionalProperties: false
@@ -24287,10 +24286,6 @@ components:
           - type: 'null'
         name:
           type: string
-        nameEn:
-          anyOf:
-          - type: string
-          - type: 'null'
         operationReason:
           type: string
         operationSummary:
@@ -24554,10 +24549,6 @@ components:
       properties:
         name:
           type: string
-        nameEn:
-          type:
-          - string
-          - 'null'
         countryRegionId:
           type: string
         subjectType:
@@ -24663,10 +24654,6 @@ components:
           type: string
         name:
           type: string
-        nameEn:
-          anyOf:
-          - type: string
-          - type: 'null'
         operationReason:
           type: string
         operationType:
@@ -25046,12 +25033,6 @@ components:
           anyOf:
           - type: string
           - type: 'null'
-        nameEn:
-          anyOf:
-          - anyOf:
-            - type: string
-            - type: 'null'
-          - type: 'null'
         operationReason:
           anyOf:
           - type: string
@@ -25291,7 +25272,6 @@ components:
           enum:
           - code
           - name
-          - nameEn
           - subjectType
           - registrationType
           - registrationNumber
@@ -25391,10 +25371,6 @@ components:
         id:
           type: string
         name:
-          anyOf:
-          - type: string
-          - type: 'null'
-        nameEn:
           anyOf:
           - type: string
           - type: 'null'
@@ -25512,11 +25488,6 @@ components:
         name:
           type: string
           maxLength: 200
-        nameEn:
-          anyOf:
-          - type: string
-          - type: 'null'
-          maxLength: 200
         description:
           anyOf:
           - type: string
@@ -25611,9 +25582,6 @@ components:
           type: string
           maxLength: 2000
         name:
-          type: string
-          maxLength: 2000
-        nameEn:
           type: string
           maxLength: 2000
         description:
@@ -25758,8 +25726,6 @@ components:
           type: string
         name:
           type: string
-        nameEn:
-          type: string
         description:
           type: string
         jobFunctionId: {type: string, format: uuid}
@@ -25826,8 +25792,6 @@ components:
         reasonLabel:
           type: string
         name:
-          type: string
-        nameEn:
           type: string
         description:
           type: string
@@ -26395,8 +26359,6 @@ components:
           type: string
         name:
           type: string
-        nameEn:
-          type: string
         description:
           type: string
         jobFamilyId:
@@ -26459,8 +26421,6 @@ components:
         reasonLabel:
           type: string
         name:
-          type: string
-        nameEn:
           type: string
         description:
           type: string
@@ -26694,9 +26654,6 @@ components:
         name:
           type: string
           description: 必填，按名称规范归一后最多 200 码点。
-        nameEn:
-          type: [string, 'null']
-          description: 按名称规范归一后最多 200 码点。
         description:
           type: [string, 'null']
           description: 纯文本，多行说明归一后最多 1000 码点。
@@ -26718,9 +26675,6 @@ components:
           type: string
           maxLength: 1000
         name:
-          type: string
-          maxLength: 1000
-        nameEn:
           type: string
           maxLength: 1000
         effectiveDate:
@@ -26792,8 +26746,6 @@ components:
           type: string
         name:
           type: string
-        nameEn:
-          type: string
         description:
           type: string
         jobFunctionId: {type: string, format: uuid}
@@ -26860,8 +26812,6 @@ components:
         reasonLabel:
           type: string
         name:
-          type: string
-        nameEn:
           type: string
         description:
           type: string
@@ -27104,9 +27054,6 @@ components:
           type: string
           maxLength: 2000
         name:
-          type: string
-          maxLength: 2000
-        nameEn:
           type: string
           maxLength: 2000
         effectiveDate:
@@ -27602,8 +27549,6 @@ components:
           type: string
         name:
           type: string
-        nameEn:
-          type: string
         description:
           type: string
         endExclusive:
@@ -27654,8 +27599,6 @@ components:
         reasonLabel:
           type: string
         name:
-          type: string
-        nameEn:
           type: string
         description:
           type: string
@@ -27879,9 +27822,6 @@ components:
         name:
           type: string
           maxLength: 1000
-        nameEn:
-          type: string
-          maxLength: 1000
         effectiveDate:
           type: string
           maxLength: 1000
@@ -28091,11 +28031,6 @@ components:
         name:
           type: string
           maxLength: 200
-        nameEn:
-          anyOf:
-          - type: string
-          - type: 'null'
-          maxLength: 200
         description:
           anyOf:
           - type: string
@@ -28166,9 +28101,6 @@ components:
         name:
           type: string
           maxLength: 2000
-        nameEn:
-          type: string
-          maxLength: 2000
         description:
           type: string
           maxLength: 2000
@@ -28193,7 +28125,7 @@ components:
           type: string
         sort:
           type: string
-          enum: [code, name, -name, nameEn, -nameEn]
+          enum: [code, name, -name]
         page:
           type: integer
         pageSize:
@@ -28253,8 +28185,6 @@ components:
           type: string
         name:
           type: string
-        nameEn:
-          type: string
         description:
           type: string
         endExclusive:
@@ -28305,8 +28235,6 @@ components:
         reasonLabel:
           type: string
         name:
-          type: string
-        nameEn:
           type: string
         description:
           type: string
@@ -28537,9 +28465,6 @@ components:
         name:
           type: string
           maxLength: 1000
-        nameEn:
-          type: string
-          maxLength: 1000
         effectiveDate:
           type: string
           maxLength: 1000
@@ -28767,11 +28692,6 @@ components:
         name:
           type: string
           maxLength: 200
-        nameEn:
-          anyOf:
-          - type: string
-          - type: 'null'
-          maxLength: 200
         description:
           anyOf:
           - type: string
@@ -28849,9 +28769,6 @@ components:
         name:
           type: string
           maxLength: 2000
-        nameEn:
-          type: string
-          maxLength: 2000
         description:
           type: string
           maxLength: 2000
@@ -28876,7 +28793,7 @@ components:
           type: string
         sort:
           type: string
-          enum: [code, name, -name, nameEn, -nameEn]
+          enum: [code, name, -name]
         page:
           type: integer
         pageSize:
@@ -29024,9 +28941,6 @@ components:
         name:
           type: string
           maxLength: 2000
-        nameEn:
-          type: string
-          maxLength: 2000
         description:
           type: string
           maxLength: 2000
@@ -29122,9 +29036,6 @@ components:
         name:
           type: string
           maxLength: 2000
-        nameEn:
-          type: string
-          maxLength: 2000
         description:
           type: string
           maxLength: 2000
@@ -29152,8 +29063,6 @@ components:
       additionalProperties: false
       properties:
         name:
-          type: [string, 'null']
-        nameEn:
           type: [string, 'null']
         description:
           type: [string, 'null']
@@ -29500,9 +29409,6 @@ components:
         name:
           type: string
           maxLength: 1000
-        nameEn:
-          type: string
-          maxLength: 1000
         effectiveDate:
           type: string
           maxLength: 1000
@@ -29716,11 +29622,6 @@ components:
         name:
           type: string
           maxLength: 200
-        nameEn:
-          anyOf:
-          - type: string
-          - type: 'null'
-          maxLength: 200
       required: []
     PositionInput:
       type: object
@@ -29791,9 +29692,6 @@ components:
           type: string
           maxLength: 2000
         name:
-          type: string
-          maxLength: 2000
-        nameEn:
           type: string
           maxLength: 2000
         changes:

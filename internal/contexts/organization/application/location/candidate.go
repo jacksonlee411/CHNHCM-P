@@ -22,7 +22,7 @@ func localCandidate(ctx context.Context, cmd org.LocationCommand, t d.Timeline, 
 	defer foundation.BeginStage(ctx, "location.candidate")()
 	var work dated.WorkingCandidate[d.Data, d.Patch]
 	if cmd.Action == "CREATE" {
-		w, e := kernel.PrepareCreate(ctx, t.First, cmd.Create.EffectiveDate, enterpriseStart, cmd.Create.OperationReason, d.Data{Name: cmd.Create.Name, NameEn: cmd.Create.NameEn, CountryID: cmd.Create.CountryRegionID, AreaID: cmd.Create.GeoAreaID, AddressLine: cmd.Create.AddressLine, PostalCode: cmd.Create.PostalCode})
+		w, e := kernel.PrepareCreate(ctx, t.First, cmd.Create.EffectiveDate, enterpriseStart, cmd.Create.OperationReason, d.Data{Name: cmd.Create.Name, CountryID: cmd.Create.CountryRegionID, AreaID: cmd.Create.GeoAreaID, AddressLine: cmd.Create.AddressLine, PostalCode: cmd.Create.PostalCode})
 		return w, nil, e
 	}
 	item := d.Item{ID: "candidate", RecordID: cmd.RecordID}
@@ -184,8 +184,8 @@ func authorizeDataChanges(ctx context.Context, u Unit, before, after []d.Record,
 			if old.ID != r.ID {
 				continue
 			}
-			oldValues := []any{old.Data.Name, old.Data.NameEn, old.Data.CountryID, old.Data.AreaID, old.Data.AddressLine, old.Data.PostalCode}
-			newValues := []any{r.Data.Name, r.Data.NameEn, r.Data.CountryID, r.Data.AreaID, r.Data.AddressLine, r.Data.PostalCode}
+			oldValues := []any{old.Data.Name, old.Data.CountryID, old.Data.AreaID, old.Data.AddressLine, old.Data.PostalCode}
+			newValues := []any{r.Data.Name, r.Data.CountryID, r.Data.AreaID, r.Data.AddressLine, r.Data.PostalCode}
 			for i, f := range dataFields {
 				if !reflect.DeepEqual(oldValues[i], newValues[i]) {
 					implicit = append(implicit, f)

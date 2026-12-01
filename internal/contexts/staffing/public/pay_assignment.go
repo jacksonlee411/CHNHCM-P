@@ -3,6 +3,7 @@ package public
 import "context"
 
 type PayAssignment struct {
+	CurrentDepartment string `json:"-"`
 	// Read-time bounds from the current head. They are independent of the frozen adoption.
 	RecordNumber  int    `json:"-"`
 	Cancelled     bool   `json:"-"`

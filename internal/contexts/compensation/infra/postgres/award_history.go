@@ -118,23 +118,25 @@ func (o payOperation) comparison() c.AwardComparison {
 var historyActions = map[string]string{"FIRST": "首次定薪", "ADJUST": "调薪", "CORRECT": "更正核定记录", "WITHDRAW": "撤去本次核定"}
 
 func (s *Store) PayHistoryAccess(ctx context.Context, cred f.Credentials, id string) (yes bool, err error) {
-	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		yes = false
 		_, rights, e := s.awardTerm(ctx, u, id, u.today, false)
 		if fault, ok := fault(e); ok && (fault.Status == 403 || fault.Status == 404) {
 			return nil
 		}
-		yes = rights.History && rights.Read
+		yes = rights.Allows("history", "") && rights.Allows("read", "")
 		return e
 	})
 	return
 }
 func (s *Store) PayHistory(ctx context.Context, cred f.Credentials, id string) (items []f.HistoryEntry, err error) {
-	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		items = nil
 		_, rights, e := s.awardTerm(ctx, u, id, u.today, false)
 		if e != nil {
 			return e
 		}
-		if !rights.History {
+		if !rights.Allows("history", "") {
 			return unavailable()
 		}
 		rows, e := u.tx.Query(ctx, comparisonSelect+"WHERE r.instance_id=$1 AND r.assignment_id=$2 ORDER BY r.recorded_at DESC,r.revision", s.Instance, id)

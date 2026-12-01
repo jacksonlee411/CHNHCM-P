@@ -25,7 +25,7 @@ async function create(page:Page) {
  await page.getByRole("link",{name:"新建",exact:true}).click();
  await page.getByRole("textbox",{name:"编码",exact:true}).fill(code);
  await page.getByRole("textbox",{name:"中文名称",exact:true}).fill("甲");
- await page.getByRole("textbox",{name:"英文名称",exact:true}).fill("Alpha");
+
  await page.getByLabel("生效日期").and(page.locator("input")).fill("2026-01-01");
  await page.getByRole("combobox",{name:"操作原因",exact:true}).click();await page.getByRole("option",{name:"新设组织",exact:true}).click();
  await page.getByRole("button",{name:"保存",exact:true}).click();await expect(page.locator(".object-form")).toHaveCount(0);await expect(page.getByRole("button",{name:"更多操作",exact:true})).toBeEnabled();
@@ -74,7 +74,7 @@ test("正常菜单今日启用安排未来多轮启停、准确继承、独立�
  await form(page,"DEACTIVATE",s2);await save(page,"DEACTIVATE");
  await form(page,"REACTIVATE",r2);const last=await save(page,"REACTIVATE");expect(last.outcome).toBe("accepted");
  await correct(page,"2026-01-01","甲2");await correct(page,r1,"乙2");
- for(const [date,state,name] of [[s1,"inactive","甲2"],[r1,"active","乙2"],[s2,"inactive","乙2"],[r2,"active","乙"]]) {const fact=(await read(page,date)).selectedRecord;expect(fact.state).toBe(state);expect(fact.name).toBe(name);expect(fact.nameEn).toBe("Alpha");}
+ for(const [date,state,name] of [[s1,"inactive","甲2"],[r1,"active","乙2"],[s2,"inactive","乙2"],[r2,"active","乙"]]) {const fact=(await read(page,date)).selectedRecord;expect(fact.state).toBe(state);expect(fact.name).toBe(name);expect(fact.nameEn).toBeUndefined();}
  const old=await read(page,s1,stopped.sourceVersion);expect(old.selectedRecord.name).toBe("甲");expect(old.selectedRecord.endExclusive).toBeNull();
  await page.reload();await expectCurrentDate(page,today);
  await page.getByRole("tab",{name:"变更日志",exact:true}).click();await page.getByRole("link",{name:"查看当次资料",exact:true}).last().click();await expect(page.getByText("只读",{exact:false}).first()).toBeVisible();await expect(page.getByRole('button',{name:'更多操作',exact:true})).toHaveCount(0);await expect(page.getByRole("menuitem",{name:"停用业务单元",exact:true})).toHaveCount(0);await expect(page.getByRole("menuitem",{name:"重新启用业务单元",exact:true})).toHaveCount(0);
@@ -136,9 +136,9 @@ test("重新启用撤字段读权后清除默认和详情缓存、保留可读�
  await open(page);const code=await create(page);
  await form(page,"DEACTIVATE","2026-03-01");await save(page,"DEACTIVATE");
  await form(page,"REACTIVATE","2026-04-01");
- await expect(page.getByRole("textbox",{name:"英文名称",exact:true})).toHaveValue("Alpha");
+ await expect(page.getByRole("textbox",{name:"中文名称",exact:true})).toHaveValue("甲");
  await page.getByRole("textbox",{name:"中文名称",exact:true}).fill("保留中文");
- await page.getByRole("textbox",{name:"英文名称",exact:true}).fill("Wanted");
+
  // Real DB permission changes use the local runtime's container and policy lock.
  // No test-only management endpoint or credentials are added to the application.
  const subject=await page.evaluate(async()=> (await (await fetch("/api/v1/session")).json()).subjectId);
@@ -165,16 +165,15 @@ test("重新启用撤字段读权后清除默认和详情缓存、保留可读�
   received();await held;await route.fulfill({response});
  });
  try {
-  await page.getByRole("textbox",{name:"中文名称",exact:true}).fill("保留中文1");await fetched;
-  mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'nameEn') WHERE ${where} AND action IN ('bu.read','bu.history.read');UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'nameEn') WHERE ${where} AND action='bu.reactivate'`);
+  await page.getByLabel("生效日期").and(page.locator("input")).fill("2026-04-02");await fetched;
+  mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'name') WHERE ${where} AND action IN ('bu.read','bu.history.read');UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'name') WHERE ${where} AND action='bu.reactivate'`);
   const denied=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/preview")&&r.status()===403);
-  await page.getByRole("textbox",{name:"中文名称",exact:true}).fill("保留中文");await denied;
+  await page.getByLabel("生效日期").and(page.locator("input")).fill("2026-04-03");await denied;
   await expect(page.getByText("已重读当前资料，请核对后保存。",{exact:true})).toHaveCount(0);
   const checkCleared=async()=>{
-   await expect(page.getByRole("textbox",{name:"英文名称",exact:true})).toHaveCount(0);
-   await expect(page.locator("body")).not.toContainText("Alpha");
-   await expect(page.locator("body")).not.toContainText("Wanted");
-   await expect(page.getByRole("textbox",{name:"中文名称",exact:true})).toHaveValue("保留中文");
+   await expect(page.getByRole("textbox",{name:"中文名称",exact:true})).toHaveCount(0);
+   await expect(page.locator("body")).not.toContainText("保留中文");
+   await expect(page.getByLabel("生效日期").and(page.locator("input"))).toHaveValue("2026-04-03");
    await expect(page.getByRole("button",{name:"确认重新启用",exact:true})).toBeEnabled();
   };
   await checkCleared();
@@ -187,17 +186,17 @@ test("重新启用撤字段读权后清除默认和详情缓存、保留可读�
   await page.screenshot({path:screenshot,mask:[page.locator(".app-account-name")]});
   await test.info().attach("撤权后缓存清理",{path:screenshot,contentType:"image/png"});
   const result=await save(page,"REACTIVATE");
-  const fresh=await read(page,"2026-04-01");
-  expect(fresh.capabilities.readFields).not.toContain("nameEn");
-  expect(fresh.selectedRecord.nameEn).toBeUndefined();
-  expect(fresh.selectedRecord.name).toBe("保留中文");
-  console.log(JSON.stringify({code,buId:result.buId,sourceVersion:result.sourceVersion,readFields:fresh.capabilities.readFields,cachedEnglish:false,readableInputSaved:true,latePreviewIgnored:true}));
+  const fresh=await read(page,"2026-04-03");
+  expect(fresh.capabilities.readFields).not.toContain("name");
+  expect(fresh.selectedRecord.name).toBeUndefined();
+  expect(fresh.selectedRecord.effectiveDate).toBe("2026-04-03");
+  console.log(JSON.stringify({code,buId:result.buId,sourceVersion:result.sourceVersion,readFields:fresh.capabilities.readFields,cachedName:false,readableInputSaved:true,latePreviewIgnored:true}));
  } finally {
   release();await page.unroute(pattern);
   // Restore the exact original fields, including their order, even after failure.
   mutate(`UPDATE access.subject_grant g SET read_fields=s.read_fields,write_fields=s.write_fields FROM json_to_recordset('${grants.replaceAll("'","''")}') AS s(grant_id uuid,read_fields text[],write_fields text[]) WHERE g.instance_id='${credentials.instance}' AND g.grant_id=s.grant_id`);
  }
- expect((await read(page,"2026-04-01")).selectedRecord.nameEn).toBe("Alpha");
+ expect((await read(page,"2026-04-03")).selectedRecord.name).toBe("甲");
 });
 
 
@@ -216,7 +215,7 @@ test("单条入口按末条生效后状态，进入带值边界与真实编辑�
  await expect(page.locator('.object-detail-field').filter({has:page.getByText('状态',{exact:true})})).toContainText('停用');await expect(page.getByText('所选记录尚未生效。',{exact:true})).toBeVisible();expect((await read(page)).status).toBe('active');
  await openMoreActions(page);await expect(page.getByRole('menuitem',{name:'停用业务单元',exact:true})).toHaveCount(0);await page.getByRole('menuitem',{name:'重新启用业务单元',exact:true}).click();
  await expect(date).toHaveValue(resume);await expect(date).toHaveAttribute('min',resume);await expect(date).toHaveAttribute('max','9999-12-31');
- await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('甲');await expect(page.getByRole('textbox',{name:'英文名称',exact:true})).toHaveValue('Alpha');
+ await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue('甲');await expect(page.getByRole('textbox',{name:'英文名称',exact:true})).toHaveCount(0);
  await expect(page.getByRole('combobox',{name:'操作原因',exact:true}).locator('..').locator('input')).toHaveValue('BUSINESS_RESUMPTION');
  await page.getByRole('button',{name:'取消编辑',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
  await form(page,'REACTIVATE',resume,'恢复草稿');await page.getByRole('button',{name:'取消编辑',exact:true}).click();

@@ -8,7 +8,7 @@ import (
 func TestT07CompletionPreservesClassificationAndValidatesReason(t *testing.T) {
 	base := jointFixture("F7")
 	before := append([]Record(nil), base...)
-	out, e := Calculate(context.Background(), base, "f", "2020-01-01", []Item{jupdate("first", "f", "01", "", "甲", "Alpha"), jadd("complete", "06", "CHANGE", "乙", "Beta")})
+	out, e := Calculate(context.Background(), base, "f", "2020-01-01", []Item{jupdate("first", "f", "01", "", "甲"), jadd("complete", "06", "CHANGE", "乙")})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -17,7 +17,7 @@ func TestT07CompletionPreservesClassificationAndValidatesReason(t *testing.T) {
 		t.Fatal("implicit classification change", got)
 	}
 	for _, reason := range []string{"ORG_RESTRUCTURING", "BUSINESS_RESUMPTION"} {
-		it := jupdate("reason", "s1", "", "DEACTIVATE", "", "")
+		it := jupdate("reason", "s1", "", "DEACTIVATE", "")
 		it.Reason = reason
 		out, e = Calculate(context.Background(), base, "f", "2020-01-01", []Item{it})
 		if reason == "ORG_RESTRUCTURING" {

@@ -34,6 +34,10 @@ func TestPersonnelWholeProfile(t *testing.T) {
 	must(t, err)
 	initial := get()
 	source := a["sourceVersion"]
+	post(M{"basic": M{"formerName": "不得部分保存", "englishName": "Retired"}}, 403)
+	if get()["sourceVersion"] != source {
+		t.Fatal("retired employee field changed the profile")
+	}
 	input := M{"basic": M{"formerName": "样本曾用名", "birthDate": "2000-02-29"}, "contacts": []M{{"kind": "phone", "value": "12345", "purpose": "工作", "primary": true}, {"kind": "phone", "value": "34567"}, {"kind": "email", "value": "a@example.test", "primary": true}}, "documents": []M{{"fields": M{"documentKind": "passport", "documentNumber": "synth-b", "issuer": "合成签发机关", "issueDate": "2020-01-01", "expiryDate": "2030-01-01"}}}}
 	a = post(input, 200)
 	replay := hr.call("POST", path+"/corrections", input, "", 200)
@@ -67,7 +71,7 @@ func TestPersonnelWholeProfile(t *testing.T) {
 	if get()["sourceVersion"] != a["sourceVersion"] {
 		t.Fatal("indirect primary switch modified restricted row")
 	}
-	_, err = f.admin.Exec(f.ctx, "delete from access.person_grant where grant_id=$1", marker)
+	_, err = f.admin.Exec(f.ctx, "delete from access.fixture_person_grant where grant_id=$1", marker)
 	must(t, err)
 	a = post(M{"contacts": []M{row(contacts[1], M{"primary": true})}, "basic": M{"formerName": ""}}, 200)
 	data = get()
@@ -102,7 +106,7 @@ func TestPersonnelWholeProfile(t *testing.T) {
 	beforeFault := get()
 	submission := foundation.NewID()
 	retry := M{"submissionId": submission, "expectedSourceVersion": a["sourceVersion"],
-		"basic":     M{"englishName": "Retry Profile"},
+		"basic":     M{"formerName": "Retry Profile"},
 		"documents": []M{row(docs[1], M{"fields": M{"documentName": "重试样本"}})},
 		"contacts":  []M{row(contacts[1], M{"kind": "phone", "value": "98765"})}}
 	_, err = f.admin.Exec(f.ctx, `create function personnel.fail_profile_event() returns trigger language plpgsql as $$ begin raise exception 'test'; end $$;
@@ -119,7 +123,7 @@ func TestPersonnelWholeProfile(t *testing.T) {
 		t.Fatal("retry failed to recover a single accepted result")
 	}
 	recovered := get()
-	if recovered["basic"].(M)["englishName"] != "Retry Profile" || recovered["documents"].([]any)[1].(M)["fields"].(M)["documentName"] != "重试样本" || recovered["contacts"].([]any)[1].(M)["value"] != "98765" {
+	if recovered["basic"].(M)["formerName"] != "Retry Profile" || recovered["documents"].([]any)[1].(M)["fields"].(M)["documentName"] != "重试样本" || recovered["contacts"].([]any)[1].(M)["value"] != "98765" {
 		t.Fatal("retried sections did not become visible together")
 	}
 }

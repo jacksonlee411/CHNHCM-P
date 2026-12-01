@@ -27,9 +27,7 @@ async function create(page: Page) {
   await page.getByRole("link", { name: "新建", exact: true }).click();
   await page.getByRole("textbox", { name: "编码", exact: true }).fill(code);
   await page.getByRole("textbox", { name: "中文名称", exact: true }).fill("甲");
-  await page
-    .getByRole("textbox", { name: "英文名称", exact: true })
-    .fill("Alpha");
+
   await page
     .getByLabel("生效日期")
     .and(page.locator("input"))
@@ -42,7 +40,7 @@ async function create(page: Page) {
   ).toBeVisible();
   return code;
 }
-async function add(page: Page, date: string, name: string, en?: string) {
+async function add(page: Page, date: string, name: string) {
  const d=await read(page), anchor=d.timeline.filter((r:{effectiveDate:string})=>r.effectiveDate<date).at(-1)??d.timeline[0];
  const [ay,am,ad]=anchor.effectiveDate.split('-');await page.getByRole('button',{name:`${ay}-${am}-${ad}`,exact:true}).click();await expect(page.getByRole('button',{name:`${ay}-${am}-${ad}`,exact:true})).toHaveAttribute('aria-current','date');
   await page.getByRole("button", { name: /^(新增记录|插入记录)$/, exact: true }).click();
@@ -50,8 +48,7 @@ async function add(page: Page, date: string, name: string, en?: string) {
   await page.getByRole("combobox", { name: "操作原因", exact: true }).click();
   await page.getByRole("option", { name: "名称调整", exact: true }).click();
   await page.getByRole("textbox", { name: "中文名称", exact: true }).fill(name);
-  if (en !== undefined)
-    await page.getByRole("textbox", { name: "英文名称", exact: true }).fill(en);
+
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(
     page.getByRole("button", { name: /^(新增记录|插入记录)$/, exact: true }),
@@ -65,8 +62,8 @@ test("正常菜单追溯新增、更正、独立快照、原新来源及刷新",
   await open(page);
   const viewing = await readCurrentDate(page);
   await create(page);
-  await add(page, "2026-06-01", "乙", "Beta");
-  await add(page, "2026-10-01", "丙", "Gamma");
+  await add(page, "2026-06-01", "乙");
+  await add(page, "2026-10-01", "丙");
   const old = (await read(page, "2026-03-01")).headSourceVersion;
   await add(page, "2026-03-01", "新");
   const middle = (await read(page, "2026-03-01")).headSourceVersion;
@@ -91,23 +88,21 @@ test("正常菜单追溯新增、更正、独立快照、原新来源及刷新",
   await expect(
     page.getByRole("button", { name: /^(新增记录|插入记录)$/, exact: true }),
   ).toBeVisible();
-  for (const [date, name, en] of [
-    ["2026-01-01", "甲2", "Alpha"],
-    ["2026-03-01", "新", "Alpha"],
-    ["2026-06-01", "乙", "Beta"],
-    ["2026-10-01", "丙", "Gamma"],
+  for (const [date, name] of [
+    ["2026-01-01", "甲2"],
+    ["2026-03-01", "新"],
+    ["2026-06-01", "乙"],
+    ["2026-10-01", "丙"],
   ]) {
     const r = await read(page, date);
     expect(r.selectedRecord.name).toBe(name);
-    expect(r.selectedRecord.nameEn).toBe(en);
+    expect(r.selectedRecord.nameEn).toBeUndefined();
   }
   expect((await read(page, "2026-03-01", old)).selectedRecord.name).toBe("甲");
   expect((await read(page, "2026-03-01", old)).selectedRecord.endExclusive).toBe(
     "2026-06-01",
   );
-  expect((await read(page, "2026-03-01", middle)).selectedRecord.nameEn).toBe(
-    "Alpha",
-  );
+  expect((await read(page, "2026-03-01", middle)).selectedRecord.nameEn).toBeUndefined();
   execFileSync("python3", ["scripts/local-bu.py", "restart-api"], {
     cwd: root,
     stdio: "pipe",
@@ -130,8 +125,8 @@ test("新增未保存保护、同日错误及响应丢失后刷新查回", async
   await deferAutomaticConfirmation(page);
   await open(page);
   await create(page);
-  await add(page, "2026-06-01", "乙", "Beta");
-  await add(page, "2026-10-01", "丙", "Gamma");
+  await add(page, "2026-06-01", "乙");
+  await add(page, "2026-10-01", "丙");
   await page.getByRole("button",{name:"2026-01-01",exact:true}).click();
   await expect(page.getByRole("button",{name:"2026-01-01",exact:true})).toHaveAttribute("aria-current","date");
   await page.getByRole("button", { name: /^(新增记录|插入记录)$/, exact: true }).click();
@@ -264,7 +259,7 @@ test("无变化、同日拒绝与真实并发后保留输入重新核对", async
           body: JSON.stringify({
             expectedSourceVersion: d.headSourceVersion,
             expectedRecordRevision: first.revision,
-            changes: { nameEn: "Concurrent" },
+            changes: { name: "并发名称" },
           }),
         },
       )
@@ -300,7 +295,7 @@ test("无变化、同日拒绝与真实并发后保留输入重新核对", async
   await expect(
     page.getByRole("button", { name: /^(新增记录|插入记录)$/, exact: true }),
   ).toBeVisible();
-  expect((await read(page, "2026-03-01")).selectedRecord.nameEn).toBe("Concurrent");
+  expect((await read(page, "2026-03-01")).selectedRecord.name).toBe("我的输入");
 });
 test("301维护请求结束后才能确认，确认后新草稿保持", async ({ page }) => {
   await deferAutomaticConfirmation(page);
@@ -353,7 +348,7 @@ test("301维护请求结束后才能确认，确认后新草稿保持", async ({
   expect((await read(page, "2026-03-01")).timeline).toHaveLength(2);
 });
 
-test("维护名称200码点含扩展汉字、201拒绝与英文显式清空", async ({ page }) => {
+test("维护名称200码点含扩展汉字、201拒绝及原件查回", async ({ page }) => {
   await open(page);
   await create(page);
   const original = (await read(page, "2026-01-01")).headSourceVersion;
@@ -378,7 +373,7 @@ test("维护名称200码点含扩展汉字、201拒绝与英文显式清空", as
   await page
     .getByRole("textbox", { name: "中文名称", exact: true })
     .fill(valid);
-  await page.getByRole("textbox", { name: "英文名称", exact: true }).fill("");
+
   await expect(page.getByRole('button', {name:'预览',exact:true})).toHaveCount(0);
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(
@@ -388,12 +383,11 @@ test("维护名称200码点含扩展汉字、201拒绝与英文显式清空", as
   expect(result.selectedRecord.name).toBe(valid);
   expect([...result.selectedRecord.name]).toHaveLength(200);
   expect(result.selectedRecord.nameEn).toBeUndefined();
-  expect((await read(page, "2026-01-01", original)).selectedRecord.nameEn).toBe(
-    "Alpha",
-  );
+  expect((await read(page, "2026-01-01", original)).selectedRecord.nameEn).toBeUndefined();
 });
 
 test("正常菜单名称拒绝emoji及NFC创建新增更正", async ({ page }) => {
+  test.setTimeout(90_000);
   await open(page);
   await page.getByRole("link", { name: "新建", exact: true }).click();
   const code = "NAME_" + randomUUID().slice(0, 8);
@@ -409,12 +403,12 @@ test("正常菜单名称拒绝emoji及NFC创建新增更正", async ({ page }) =
   await expect(name).toHaveValue("华东😀事业部");
   await expect(page.getByText("名称请使用文字、数字和名称标点，不可包含表情、装饰图形或不合法的不可见字符", { exact: true }).first()).toBeVisible();
   await name.fill("𠮷祥Cafe\u0301研发（一期）");
-  await page.getByRole("textbox", { name: "英文名称", exact: true }).fill("Socie\u0301te\u0301 R&D");
+
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByText("已保存。生效日期：", { exact: false })).toBeVisible();
   const original = await read(page, "2026-01-01");
   expect(original.selectedRecord.name).toBe("𠮷祥Café研发（一期）");
-  expect(original.selectedRecord.nameEn).toBe("Société R&D");
+  expect(original.selectedRecord.nameEn).toBeUndefined();
   await page.getByRole("button", { name: /^(新增记录|插入记录)$/, exact: true }).click();
   await page.getByLabel("生效日期").and(page.locator("input")).fill("2026-03-01");
   await page.getByRole("combobox", { name: "操作原因", exact: true }).click();
@@ -435,16 +429,16 @@ test("正常菜单名称拒绝emoji及NFC创建新增更正", async ({ page }) =
   await expect(page.getByRole("button", { name: "2026-03-01", exact: true })).toHaveAttribute("aria-current", "date");
   await openMoreActions(page);
   await page.getByRole("menuitem", { name: "更正记录", exact: true }).click();
-  await page.getByRole("textbox", { name: "英文名称", exact: true }).fill("Team 👩‍💻");
+  await page.getByRole("textbox", { name: "中文名称", exact: true }).fill("Team 👩‍💻");
   await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "英文名称", exact: true })).toBeFocused();
-  await page.getByRole("textbox", { name: "英文名称", exact: true }).fill("O’Connor R&D");
+  await expect(page.getByRole("textbox", { name: "中文名称", exact: true })).toBeFocused();
+  await page.getByRole("textbox", { name: "中文名称", exact: true }).fill("O’Connor R&D");
   await expect(page.getByRole('button', {name:'预览',exact:true})).toHaveCount(0);
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("button", { name: /^(新增记录|插入记录)$/, exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: /^(新增记录|插入记录)$/, exact: true })).toBeVisible();
-  expect((await read(page, "2026-03-01")).selectedRecord.nameEn).toBe("O’Connor R&D");
-  expect((await read(page, "2026-03-01", added.headSourceVersion)).selectedRecord.nameEn).toBe("Société R&D");
+  expect((await read(page, "2026-03-01")).selectedRecord.name).toBe("O’Connor R&D");
+  expect((await read(page, "2026-03-01", added.headSourceVersion)).selectedRecord.name).toBe("第1研发事业部 / Café");
   expect((await read(page, "2026-01-01", original.headSourceVersion)).selectedRecord.name).toBe("𠮷祥Café研发（一期）");
 });

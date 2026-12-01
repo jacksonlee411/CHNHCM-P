@@ -271,7 +271,7 @@ func (s Service) execute(ctx context.Context, c access.Credentials, create org.C
 			return nil
 		}
 		if maintain == nil {
-			in, candidate, e := domain.CreateTimeline(ctx, domain.Create{Code: create.Input.Code, Name: create.Input.Name, NameEn: create.Input.NameEn, EffectiveDate: create.Input.EffectiveDate, OperationType: create.Input.OperationType, OperationReason: create.Input.OperationReason}, ent.ValidFrom)
+			in, candidate, e := domain.CreateTimeline(ctx, domain.Create{Code: create.Input.Code, Name: create.Input.Name, EffectiveDate: create.Input.EffectiveDate, OperationType: create.Input.OperationType, OperationReason: create.Input.OperationReason}, ent.ValidFrom)
 			if e != nil {
 				return reject(e)
 			}
@@ -442,9 +442,6 @@ func PublicRecord(r domain.Record, fields []string) org.Record {
 	if slices.Contains(fields, "name") {
 		out.Name = &r.Data.Name
 	}
-	if slices.Contains(fields, "nameEn") {
-		out.NameEn = r.Data.NameEn
-	}
 	if slices.Contains(fields, "operationType") {
 		out.OperationType = r.Type
 		out.TypeLabel = r.TypeLabel
@@ -604,7 +601,7 @@ func (s Service) Preview(ctx context.Context, c access.Credentials, id string, i
 				out.Impact.PeriodChanges[i].RecordID = ""
 			}
 		}
-		if !slices.Contains(read.ReadFields, "effectiveDate") || !slices.Contains(read.ReadFields, "name") || !slices.Contains(read.ReadFields, "nameEn") {
+		if !slices.Contains(read.ReadFields, "effectiveDate") || !slices.Contains(read.ReadFields, "name") {
 			out.Impact = org.TimelineImpact{}
 		}
 
@@ -653,7 +650,7 @@ func TrimResult(result *org.Result, fields []string) {
 		result.EffectiveDate = nil
 		result.PreviousEffectiveDate = nil
 	}
-	if !slices.Contains(fields, "effectiveDate") || !slices.Contains(fields, "name") || !slices.Contains(fields, "nameEn") {
+	if !slices.Contains(fields, "effectiveDate") || !slices.Contains(fields, "name") {
 		result.Impact = nil
 	}
 	SafeDiagnostics(result.FailureDetails, fields)

@@ -52,6 +52,15 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 	v := access.PolicyVersion{Kind: d.Kind, ID: id, DefinitionID: d.DefinitionID, Number: d.Number}
 	switch d.Kind {
 	case "scope":
+		if d.TargetKind == "person" && !m.hasTarget("person", d.TargetID) && foundation.ValidID(d.TargetID) && m.permits(right, "", func(c app.ManagementCeiling) bool { return c.TargetKind == "person" && c.TargetID == d.TargetID }) {
+			rows, _, err := m.store.GrantPeople(m.ctx, m.instance, []string{d.TargetID}, "", 0, 1, true)
+			if err != nil {
+				return "", err
+			}
+			if len(rows) == 1 {
+				m.targets = append(m.targets, access.Target{Kind: "person", ID: d.TargetID, Name: rows[0].Name, Code: rows[0].Number})
+			}
+		}
 		if !m.hasTarget(d.TargetKind, d.TargetID) || d.TargetKind == "instance" {
 			return "", managementDenied()
 		}
@@ -176,7 +185,10 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 	}
 	op := strings.TrimPrefix(in.Operation, "grant.")
 	g := access.ManagedGrant{ID: foundation.NewID(), Subject: a.ID, Role: in.Role, Scope: in.Scope, Fields: in.Fields, From: in.From, Until: in.Until, Source: in.Source, Purpose: in.Purpose}
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	var now time.Time
+	if err := m.tx.QueryRow(m.ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+		return "", err
+	}
 	switch op {
 	case "issue":
 		if !slices.Contains([]string{"duty", "proxy"}, g.Source) || in.Revision != 0 {
@@ -234,10 +246,33 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		if e = m.grantBinding(g, a.Owner, "assign"); e != nil {
 			return "", e
 		}
+		if directedFamily(g.Purpose) {
+			if op == "issue" {
+				g.BoundTarget = in.QueryTarget
+			}
+			if !foundation.ValidID(g.BoundTarget) {
+				return "", invalidManagement("请选择可授予的人员或任期")
+			}
+			candidate, err := m.queryCandidate(g, true)
+			if err != nil {
+				return "", err
+			}
+			if candidate == nil {
+				return "", foundation.Fail(403, "ACCESS_QUERY_TARGET_UNAVAILABLE", "所选目标已不可用，请重新选择")
+			}
+			if op == "issue" && in.TargetVersion != candidate.Version {
+				return "", foundation.Fail(409, "ACCESS_QUERY_TARGET_CHANGED", "目标资料已更新，请重新选择")
+			}
+		} else if in.QueryTarget != "" || in.TargetVersion != "" {
+			return "", invalidManagement("该职责没有定向查询目标")
+		}
 		b = access.VersionBinding{Role: g.Role, Scope: g.Scope, Fields: g.Fields}
 	}
 	change := access.AssignmentChange{Actor: m.actor, RequestID: in.Request, Operation: op, Subject: a.ID, ID: g.ID, ExpectedRevision: in.Revision, Binding: b}
 	if op == "issue" {
+		change.QueryTarget = g.BoundTarget
+		change.TargetVersion = in.TargetVersion
+		change.StartsOnIssue = directedFamily(g.Purpose) && in.From == nil
 		change.Source, change.ValidFrom, change.ValidUntil, change.Purpose = g.Source, g.From, g.Until, g.Purpose
 	}
 	_, e = ChangeAssignment(m.ctx, m.tx, m.instance, change)

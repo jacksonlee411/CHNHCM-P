@@ -8,12 +8,14 @@
 | --- | --- | --- |
 | quality | 产品及测试变更先执行 `make generate` 核对新增、修改、删除的文件，再执行 `make check`、`make build` 并核对所选测试清单 | 文档、草稿、同树main复用执行文档检查；草稿阻止合并 |
 | preflight | 全量候选在一个独占环境中执行 2 个旧库升级测试根。明确要求远程浏览器时另执行 5 个浏览器回归用例及其企业前置依赖 | 本轮通过或已核实可沿用后启动其余分片，最终两个汇总都核对该 job |
-| integration | 独立选择：不适用 0 片，按耗时选择 1–5 片，完整 5 片 | 共用/未分类测试根保留；缺任务、失败/取消/未知跳过不得通过 |
+| integration | 独立选择：不适用 0 片，有测试根筛选的集合按耗时选择 1–5 片，完整 DB/API 层 9 片 | 共用/未分类测试根保留；缺任务、失败/取消/未知跳过不得通过 |
 | browser | 公共仓库按入口耗时分片，首次入职按声明分为两组，完整 16 片 | 核对实际清单与企业前置依赖；独立运行、workers=1、retries=0 |
+
+单改普通、无执行位的项目技能文字入口时，quality 执行 `make docs`。同一候选中的脚本和业务代码分别计入影响范围。选择器直接读取 Git 候选树中的文件、消费者与测试清单。[技能入口及被动附件的分类条件](../../docs/governance/137-actions-and-validation.md#41-分类规则)
 
 提交前优先使用本地预检发现问题、修复并复验，再集中推送。远程集成可按需全量。公共仓库自动运行选中的浏览器分片并核对结果。私有仓库默认本地实测浏览器，显式要求远程时核对所选分片。后续候选自动核对原始成功 job、两次合并树的变化和实际分片清单。补文档时可仅运行文档检查与汇总。局部修复只派发受影响和仍欠验证的分片，quality 摘要列出本次派发数和来源。最终候选和 main 汇总复核原件。[逐片复用规则](../../docs/governance/137-actions-and-validation.md#14-同一-pr-的后续全量候选)
 
-开发和修复可在草稿中进行，quality 摘要显示正式 PR 需要覆盖的分片数。实际派发数见正式候选的 quality 摘要。本地用 `make ci-preview` 查看完整差异，转为正式 PR 前用 `make ci-ready` 核对生成物并运行对应的前置回归。[候选准备与分组回放](../../docs/governance/137-actions-and-validation.md#13-减少正式候选的全量启动次数)
+开发和修复可在草稿中进行，quality 摘要显示正式 PR 需要覆盖的分片数。实际派发数见正式候选的 quality 摘要。本地用 `make ci-preview` 查看完整差异，转为正式 PR 前用 `make ci-ready` 核对生成物并运行对应的前置回归。两条命令都按将要提交的 Git 文件树判断执行位。[候选准备与分组回放](../../docs/governance/137-actions-and-validation.md#13-减少正式候选的全量启动次数)
 
 本地可用 `make ci-preflight` 复验前置流程。全量的其他分片执行各自余集，限定计划保留原范围。试点默认全部使用托管 Linux。独立一次性 runner 池就绪后，可分别设置仓库变量 `CI_BROWSER_SELF_HOSTED_SHARDS` 和 `CI_INTEGRATION_SELF_HOSTED_SHARDS`，按分片数逐步扩大。两个变量的边界、宿主和撤回步骤见 [137 资源约定](../../docs/governance/137-actions-and-validation.md#12-全量前置回归与一次性-runner-试点)。覆盖与成本数据见 [136 试点记录](../../docs/verification/136-hosted-minutes-pilot.md)。
 

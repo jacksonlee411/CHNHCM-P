@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-var dataFields = []string{"name", "nameEn", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization"}
+var dataFields = []string{"name", "countryRegionId", "subjectType", "registrationType", "registrationNumber", "establishingOrganization"}
 var dateFields = []string{"effectiveDate", "operationType", "operationReason"}
 
 func expected(c org.LegalEntityCommand) string {
@@ -42,7 +42,7 @@ func metadata(c org.LegalEntityCommand) (Terminal, []string, error) {
 		for _, v := range []struct {
 			key   string
 			value *string
-		}{{"nameEn", c.Create.NameEn}, {"registrationType", c.Create.RegistrationType}, {"registrationNumber", c.Create.RegistrationNumber}, {"establishingOrganization", c.Create.EstablishingOrganization}} {
+		}{{"registrationType", c.Create.RegistrationType}, {"registrationNumber", c.Create.RegistrationNumber}, {"establishingOrganization", c.Create.EstablishingOrganization}} {
 			if v.value != nil {
 				fields = append(fields, v.key)
 			}

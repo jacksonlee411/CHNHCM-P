@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
 	d "chnhcm.local/chnhcm/internal/contexts/staffing/domain"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
@@ -20,19 +21,25 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 	if !ok {
 		return out, errors.New("assignment source requires transaction")
 	}
-	u := unit{store: s, tx: tx}
-	a, e := u.assignmentIdentity(ctx, id)
+	var person string
+	e := tx.QueryRow(ctx, "SELECT person_id FROM staffing.assignment WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&person)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return out, unknownAssignment()
+	}
 	if e != nil {
 		return out, e
 	}
-	if writing {
-		if e = lock(ctx, tx, true, "staffing.hire.person", s.Instance, a.Person); e != nil {
-			return out, e
-		}
-		a, e = u.assignmentIdentity(ctx, id)
-		if e != nil {
-			return out, e
-		}
+	if e = lock(ctx, tx, true, "staffing.hire.person", s.Instance, person); e != nil {
+		return out, e
+	}
+	// A transfer may have committed since this salary snapshot began. Lock the
+	// published row so PostgreSQL rejects that stale snapshot before projecting it.
+	a, e := scanHireAction(tx.QueryRow(ctx, assignmentIdentitySQL+" FOR SHARE OF h", s.Instance, id))
+	if errors.Is(e, pgx.ErrNoRows) {
+		return out, unknownAssignment()
+	}
+	if e != nil {
+		return out, e
 	}
 	// The current head owns the security scope. A dated segment below supplies salary facts only.
 	var currentDepartment string
@@ -44,14 +51,14 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 			return out, e
 		}
 	}
-	allowed, e := s.EmploymentAllowed(ctx, tx, subject, "read", a.Person, a.Employer, currentDepartment, false)
+	allowed, e := s.EmploymentQuery(ctx, tx, subject, "read", access.QueryTerm{Assignment: id, Person: a.Person, Employer: a.Employer, Department: currentDepartment, CurrentDepartment: currentDepartment}, false)
 	if e != nil {
 		return out, e
 	}
 	if !allowed {
 		return st.PayAssignment{}, unknownAssignment()
 	}
-	out = st.PayAssignment{RecordNumber: a.RecordNumber, Cancelled: a.Cancelled, Person: a.Person, Assignment: id, Employment: a.Employment, Employer: a.Employer, Source: a.SourceVersion, Department: a.Department, Job: a.Job, From: a.From, Until: a.Until}
+	out = st.PayAssignment{CurrentDepartment: currentDepartment, RecordNumber: a.RecordNumber, Cancelled: a.Cancelled, Person: a.Person, Assignment: id, Employment: a.Employment, Employer: a.Employer, Source: a.SourceVersion, Department: a.Department, Job: a.Job, From: a.From, Until: a.Until}
 	var grade *h.GradeRef
 	e = tx.QueryRow(ctx, `SELECT department_id,job_id,grade_ref,lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.Department, &out.Job, &grade, &out.SegmentFrom, &out.SegmentUntil)
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {

@@ -11,7 +11,8 @@ export const entry = '2026-11-01',
   december = '2026-12-01',
   january = '2027-01-01';
 export async function postAwardFixture(page: Page, path: string, input: object) {
-  const v = await request(page, 'POST', '/api/v1/' + path, input, randomUUID());
+  const headers = path.endsWith('/base-pay') ? { 'X-Base-Pay-Format': '4' } : undefined;
+  const v = await request(page, 'POST', '/api/v1/' + path, input, randomUUID(), headers);
   expect(v.status, v.body.message + ' ' + path).toBe(200);
   return v.body;
 }
@@ -40,13 +41,13 @@ export function grantPay(instance: string, actor: string, term: string, actions:
   for (const a of actions)
     expect(['read', 'history', 'first', 'adjust', 'correct', 'withdraw', 'use']).toContain(a);
   database()(
-    `INSERT INTO access.base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT '${instance}','${actor}','${term}',unnest(ARRAY[${actions.map((a) => "'" + a + "'").join(',')}]) ON CONFLICT DO NOTHING`,
+    `INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT '${instance}','${actor}','${term}',unnest(ARRAY[${actions.map((a) => "'" + a + "'").join(',')}]) ON CONFLICT DO NOTHING`,
   );
 }
-export async function preparePay(page: Page, guidance = '12500', familyId?: string, gradeName?: string) {
+export async function preparePay(page: Page, options: {guidance?: string; familyId?: string; gradeName?: string; name?: string; minimum?: string} = {}) {
   const code = 'P' + randomUUID().slice(0, 7);
-  const grade = await seed308(page, 'grade', undefined, { code, name: gradeName });
-  const term = await prepareTerm(page, grade.id, undefined, familyId);
+  const grade = await seed308(page, 'grade', undefined, { code, name: options.gradeName });
+  const term = await prepareTerm(page, grade.id, options.name, options.familyId);
   const rate = await postAwardFixture(page, 'compensation/grade-rates', {
     action: 'CREATE',
     gradeId: grade.id,
@@ -55,7 +56,7 @@ export async function preparePay(page: Page, guidance = '12500', familyId?: stri
     unit: 'PER_MONTH',
     effectiveDate: entry,
     reason: '建立标准',
-    changes: { form: 'RANGE', minimum: '10000', maximum: '15000', guidance },
+    changes: { form: 'RANGE', minimum: options.minimum ?? '10000', maximum: '15000', guidance: options.guidance ?? '12500' },
   });
   await postAwardFixture(page, 'compensation/grade-rates/' + rate.objectId, {
     action: 'ADD',
@@ -116,7 +117,7 @@ export async function preparePay(page: Page, guidance = '12500', familyId?: stri
     'withdraw',
     'use',
   ]);
-  return { ...term, gradeId: grade.id, monthlyCode: code };
+  return { ...term, gradeId: grade.id, monthlyCode: code, planId: plan.objectId };
 }
 export async function openPay(page: Page, sample: { name: string; assignment: string }) {
   await openPersonnel(page);
@@ -126,7 +127,14 @@ export async function openPay(page: Page, sample: { name: string; assignment: st
   const row = page
     .locator('a[data-object-link][href*="/assignments/' + sample.assignment + '"]')
     .filter({ hasText: sample.name });
-  await row.click();
+  const [access] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname ===
+      '/api/v1/compensation/assignments/' + sample.assignment + '/base-pay/access'),
+    row.click(),
+  ]);
+  const capability = await access.json();
+  expect(access.status(), capability.code ?? capability.message).toBe(200);
+  expect(capability.available).toBe(true);
   const job = page.getByRole('tab', { name: '职务信息', exact: true }),
     pay = page.getByRole('tab', { name: '薪酬', exact: true });
   await expect(job).toHaveAttribute('aria-selected', 'true');

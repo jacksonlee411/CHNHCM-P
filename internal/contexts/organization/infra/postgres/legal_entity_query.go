@@ -18,7 +18,7 @@ func (u *legalentityUnit) saveRead(ctx context.Context, t d.Timeline) error {
 		return e
 	}
 	for _, r := range t.Records {
-		_, e := u.tx.Exec(ctx, `INSERT INTO organization.legal_entity_read(instance_id,enterprise_id,object_id,record_id,valid_period,name,name_en,state,effective_date,country_id,subject_type,registration_type,registration_number,establishing_organization) VALUES($1,$2,$3,$4,daterange($5::date,NULLIF($6,'')::date,'[)'),$7,$8,$9,$5::date,$10,$11,$12,$13,$14)`, u.instance, t.Enterprise, t.ID, r.ID, r.Date, r.End, r.Data.Name, r.Data.NameEn, r.State, r.Data.CountryID, r.Data.SubjectType, r.Data.RegistrationType, r.Data.RegistrationNumber, r.Data.EstablishingOrganization)
+		_, e := u.tx.Exec(ctx, `INSERT INTO organization.legal_entity_read(instance_id,enterprise_id,object_id,record_id,valid_period,name,state,effective_date,country_id,subject_type,registration_type,registration_number,establishing_organization) VALUES($1,$2,$3,$4,daterange($5::date,NULLIF($6,'')::date,'[)'),$7,$8,$5::date,$9,$10,$11,$12,$13)`, u.instance, t.Enterprise, t.ID, r.ID, r.Date, r.End, r.Data.Name, r.State, r.Data.CountryID, r.Data.SubjectType, r.Data.RegistrationType, r.Data.RegistrationNumber, r.Data.EstablishingOrganization)
 		if e != nil {
 			return e
 		}
@@ -33,7 +33,7 @@ func legalentitySort(in string, fields []string) (string, bool) {
 		return "id", false
 	}
 	key := strings.TrimSuffix(in, "_desc")
-	return map[string]string{"code": "code", "name": "name", "nameEn": "name_en", "subjectType": "subject_type", "registrationType": "registration_type", "establishingOrganization": "establishing_organization", "registrationNumber": "registration_number", "status": "status", "effectiveDate": "effective_date"}[key], strings.HasSuffix(in, "_desc")
+	return map[string]string{"code": "code", "name": "name", "subjectType": "subject_type", "registrationType": "registration_type", "establishingOrganization": "establishing_organization", "registrationNumber": "registration_number", "status": "status", "effectiveDate": "effective_date"}[key], strings.HasSuffix(in, "_desc")
 }
 func legalentityQuery(instance, enterprise string, in org.LegalEntityQuery, fields []string, today string) (string, []any) {
 	args := []any{instance, enterprise, today}
@@ -64,7 +64,7 @@ func legalentityQuery(instance, enterprise string, in org.LegalEntityQuery, fiel
 		}
 	}
 	if f := in.Filter; f != nil {
-		col := map[string]string{"code": "a.code", "name": "r.name", "nameEn": "coalesce(r.name_en,'')", "subjectType": "r.subject_type", "registrationType": "coalesce(r.registration_type,'')", "establishingOrganization": "coalesce(r.establishing_organization,'')", "registrationNumber": "coalesce(r.registration_number,'')", "status": status, "effectiveDate": "r.effective_date"}[f.Field]
+		col := map[string]string{"code": "a.code", "name": "r.name", "subjectType": "r.subject_type", "registrationType": "coalesce(r.registration_type,'')", "establishingOrganization": "coalesce(r.establishing_organization,'')", "registrationNumber": "coalesce(r.registration_number,'')", "status": status, "effectiveDate": "r.effective_date"}[f.Field]
 		switch {
 		case f.Field == "effectiveDate":
 			op := map[string]string{"is": "=", "before": "<", "after": ">", "onOrBefore": "<=", "onOrAfter": ">="}[f.Operator]
@@ -77,7 +77,7 @@ func legalentityQuery(instance, enterprise string, in org.LegalEntityQuery, fiel
 			add("lower("+col+")=lower(?)", f.Value)
 		}
 	}
-	query := `SELECT a.legal_entity_id::text AS id,a.code,r.name,coalesce(r.name_en,'') AS name_en,r.subject_type,coalesce(r.registration_type,'') AS registration_type,coalesce(r.registration_number,'') AS registration_number,coalesce(r.establishing_organization,'') AS establishing_organization,r.effective_date,` + status + ` AS status FROM organization.legal_entity a
+	query := `SELECT a.legal_entity_id::text AS id,a.code,r.name,r.subject_type,coalesce(r.registration_type,'') AS registration_type,coalesce(r.registration_number,'') AS registration_number,coalesce(r.establishing_organization,'') AS establishing_organization,r.effective_date,` + status + ` AS status FROM organization.legal_entity a
  JOIN LATERAL(SELECT * FROM organization.legal_entity_read x WHERE (x.instance_id,x.enterprise_id,x.object_id)=(a.instance_id,a.enterprise_id,a.legal_entity_id) AND (x.valid_period @> $3::date OR x.record_id=a.first_record_id) ORDER BY x.effective_date DESC LIMIT 1) r ON true WHERE ` + strings.Join(where, " AND ")
 	return query, args
 }
@@ -129,9 +129,6 @@ func (u *legalentityUnit) List(ctx context.Context, in org.LegalEntityQuery, fie
 		}
 		if has("name") {
 			v.Name = &r.Data.Name
-		}
-		if has("nameEn") {
-			v.NameEn = r.Data.NameEn
 		}
 		if has("countryRegionId") {
 			v.CountryRegionID = &r.Data.CountryID

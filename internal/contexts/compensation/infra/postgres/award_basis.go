@@ -285,7 +285,7 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 
 func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignment, day string, rights access.BasePayRights, v awardVisibility) ([]c.PayBasis, error) {
 	out := []c.PayBasis{}
-	if !term.Active || term.Grade == "" || (!v.canChoose("MONTH") && !v.canChoose("YEAR")) || (!rights.UseAll && len(rights.Plans) == 0) {
+	if !term.Active || term.Grade == "" || (!v.canChoose("MONTH") && !v.canChoose("YEAR")) || !rights.Allows("use", "") {
 		return out, nil
 	}
 	rows, e := u.tx.Query(ctx, `SELECT p.plan_id::text FROM compensation.plan_period p JOIN compensation.plan h ON (h.instance_id,h.id)=(p.instance_id,p.plan_id) WHERE p.instance_id=$1 AND h.enterprise_id=$2 AND p.active AND p.valid_period @> $3::date ORDER BY h.code,h.id`, s.Instance, u.enterprise.ID, day)
@@ -299,7 +299,7 @@ func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignm
 			rows.Close()
 			return nil, e
 		}
-		if rights.UseAll || rights.Plans[id] {
+		if rights.Allows("use", id) {
 			ids = append(ids, id)
 		}
 	}

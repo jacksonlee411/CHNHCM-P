@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-var changeFields = []string{"name", "nameEn", "effectiveDate", "period", "state", "operationType", "operationReason"}
+var changeFields = []string{"name", "effectiveDate", "period", "state", "operationType", "operationReason"}
 
 func NormalizeChangeQuery(in *org.ChangeQuery) error { return changelog.Normalize(in, changeFields) }
 

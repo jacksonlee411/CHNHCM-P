@@ -222,7 +222,7 @@ func TestPersonnelLogAuthorizedSourceDifferences(t *testing.T) {
 	if full := readPersonnelLog(t, hr, path, personnelLogFilter("changedField", "is", "phone")); full.Total != 3 {
 		t.Fatal("full history reader lost a real same-mask change")
 	}
-	exec("update access.person_grant set fields=array['name','number','phone.masked'] where principal_id=$1 and action in ('read','history.read')", reader.subject)
+	exec("update access.fixture_person_grant set fields=array['name','number','phone.masked'] where principal_id=$1 and action in ('read','history.read')", reader.subject)
 	masked := readPersonnelLog(t, reader, path, personnelLogFilter("changedField", "is", "phone"))
 	if masked.Total != 2 || len(masked.Items) != 2 || len(masked.Items[0].Diffs) != 2 {
 		t.Fatal("masked actor should see name and only the visibly changed phone")

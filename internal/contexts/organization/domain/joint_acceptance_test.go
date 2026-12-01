@@ -12,12 +12,12 @@ func TestJointRemainingNegativeBoundaryParameters(t *testing.T) {
 		id, code string
 		items    []Item
 	}{
-		{"TL117-two-updates", "M02_REVISION_ITEM_CONFLICT", []Item{jupdate("a", "c1", "07", "", "", ""), jupdate("b", "c1", "08", "", "", "")}},
-		{"TL146-first-stop", "M02_FIRST_RECORD_PROTECTED", []Item{jupdate("a", "f", "", "DEACTIVATE", "", "")}},
-		{"TL146-first-resume", "M02_FIRST_RECORD_PROTECTED", []Item{jupdate("a", "f", "", "REACTIVATE", "", "")}},
-		{"TL146-deleted-classification", "M02_RECORD_NOT_FOUND", []Item{jupdate("a", "deleted", "", "REACTIVATE", "", "")}},
+		{"TL117-two-updates", "M02_REVISION_ITEM_CONFLICT", []Item{jupdate("a", "c1", "07", "", ""), jupdate("b", "c1", "08", "", "")}},
+		{"TL146-first-stop", "M02_FIRST_RECORD_PROTECTED", []Item{jupdate("a", "f", "", "DEACTIVATE", "")}},
+		{"TL146-first-resume", "M02_FIRST_RECORD_PROTECTED", []Item{jupdate("a", "f", "", "REACTIVATE", "")}},
+		{"TL146-deleted-classification", "M02_RECORD_NOT_FOUND", []Item{jupdate("a", "deleted", "", "REACTIVATE", "")}},
 	}
-	stop := jupdate("a", "c2", "", "DEACTIVATE", "", "")
+	stop := jupdate("a", "c2", "", "DEACTIVATE", "")
 	stop.Changes = PatchFromFields(map[string]*string{"nameEn": nil})
 	cases = append(cases, struct {
 		id, code string
@@ -38,8 +38,8 @@ func TestJointRemainingNegativeBoundaryParameters(t *testing.T) {
 
 func TestJointMultipleFieldErrorsUseCanonicalItemPriority(t *testing.T) {
 	for _, nameFirst := range []bool{true, false} {
-		first := jupdate("a", "f", "", "", "", "")
-		second := jupdate("b", "c1", "", "", "", "")
+		first := jupdate("a", "f", "", "", "")
+		second := jupdate("b", "c1", "", "", "")
 		wantField := "changes.name"
 		if nameFirst {
 			first.Changes = PatchFromFields(map[string]*string{"name": textValue("")})

@@ -33,7 +33,7 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, calendar, key s
 			if out.Assignment != id || out.Calendar.ID != calendar {
 				return conflict("同一试算申请号已用于其他人员或工资期")
 			}
-			if err := s.authorizeResult(ctx, rights.History, out); err != nil {
+			if err := s.authorizeResult(ctx, rights.Allows("history", ""), out); err != nil {
 				return err
 			}
 			return s.currentStatus(ctx, out.Assignment, &out)
@@ -64,7 +64,7 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, calendar, key s
 			return e
 		}
 		if adopted != head {
-			if !rights.History && adopted+1 < head {
+			if !rights.Allows("history", "") && adopted+1 < head {
 				issue = conflict("工资核算所需的基本工资依据尚未齐备，请联系薪酬核算员")
 				return nil
 			}
@@ -161,7 +161,7 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, calendar, key s
 		if len(out.Lines) == 0 {
 			return invalid("工资期内没有有效的基本工资输入")
 		}
-		if e := s.authorizeResult(ctx, rights.History, out); e != nil {
+		if e := s.authorizeResult(ctx, rights.Allows("history", ""), out); e != nil {
 			return e
 		}
 		out.Gross = sum.FloatString(places)
@@ -250,7 +250,7 @@ func (s *Store) trial(ctx context.Context, cred f.Credentials, key string, byReq
 		if e != nil {
 			return e
 		}
-		if e := s.authorizeResult(ctx, r.History, out); e != nil {
+		if e := s.authorizeResult(ctx, r.Allows("history", ""), out); e != nil {
 			return e
 		}
 		if cancel {

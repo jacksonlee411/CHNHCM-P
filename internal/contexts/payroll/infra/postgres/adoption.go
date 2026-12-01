@@ -24,7 +24,7 @@ func (s *Store) State(ctx context.Context, cred f.Credentials, id string) (out p
 		if e != nil {
 			return e
 		}
-		out, e = s.state(ctx, u, id, r.History)
+		out, e = s.state(ctx, u, id, r.Allows("history", ""))
 		return e
 	})
 	return
@@ -112,7 +112,7 @@ func (s *Store) Receive(ctx context.Context, cred f.Credentials, id string, in *
 		if e != nil {
 			return e
 		}
-		out, e = s.state(ctx, u, id, rights.History)
+		out, e = s.state(ctx, u, id, rights.Allows("history", ""))
 		return e
 	})
 	if err == nil {
