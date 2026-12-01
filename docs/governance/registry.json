@@ -4371,9 +4371,9 @@
       "review": {
         "date": "2026-12-01",
         "reviewer": "Codex 按领域合同、消费者及实际构建逐项复评",
-        "scope": "保留原五阶段范围。第二阶段五类职务基础目录的单区间、独立记录与成员、引用覆盖、原修订与原采用、回执、授权及实页验收。",
+        "scope": "第三阶段 location 与 legal 两类，联验 purpose、岗位和直接入职。保护旧来源、完整期间、原采用、当前授权及两处固定环境。其余两阶段继续在办。",
         "result": "accepted",
-        "evidence": "docs/verification/408-catalog-maintenance-phase2.md"
+        "evidence": "docs/verification/408-catalog-maintenance-phase3.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -29777,7 +29777,63 @@
           "本树更新 4496 和 4497。4386 和其他树的固定环境归原责任方。"
         ],
         "conclusion": "五类 5/5 通过。最后一轮逐项复评无新增问题。",
-        "evidence_access": "repository"
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/408-catalog-maintenance-phase3.md"
+      },
+      {
+        "path": "docs/verification/408-catalog-maintenance-phase3.md",
+        "related_documents": [
+          "CHNHCM-408",
+          "CHNHCM-406",
+          "CHNHCM-213",
+          "CHNHCM-316",
+          "CHNHCM-012",
+          "CHNHCM-120",
+          "CHNHCM-121",
+          "CHNHCM-201",
+          "CHNHCM-207",
+          "CHNHCM-312",
+          "CHNHCM-401",
+          "CHNHCM-403",
+          "CHNHCM-506"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "90e02f22367d57702ad83340cd76366ce010a3d6",
+        "working_tree": "clean",
+        "change_description": "地点及主体基础档新选边界、运营空档、准确原采用、用途行删除及事务反查，两类从受限表单及用途返回焦点复评后再构建。",
+        "environment": "wt-dev-e 的专属 PostgreSQL、旧产品、最终 API、桌面及有界面原生 200% Chromium；固定 4496、4497。",
+        "scope": "location、legal 两类，purpose 随 legal 联验。回测地点岗位与任职、直接入职、第一及第二阶段的受影响入口。",
+        "results": [
+          {
+            "check": "首轮旧动作预期失配，登记日被 HTTP 拒绝；实施版中受限角色在停选行仍能输入继承资料，冲突焦点也需整改。首次固定环境复核发现从用途页返回时读响应可抢走用户焦点。",
+            "result": "failed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase3.md"
+          },
+          {
+            "check": "最终构建上按两类重走正常菜单、旧来源、恢复、权限及迟到响应。岗位整段、真实入职和用途及两类必要绑定的先后次序通过。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase3.md"
+          },
+          {
+            "check": "真实旧产品建立四份停用样本，原库切换复核。跨日误停删除保留 17 日独立资料、原办理及原回执。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase3.md"
+          },
+          {
+            "check": "两套旧数据库分别隔离还原，切换前后各 245 表一致。复查用户实际地址、旧七份样本及新增可重复查看的地点、主体、用途和原采用。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase3.md"
+          }
+        ],
+        "limitations": [
+          "第四、五阶段继续按 408 的后续安排。",
+          "运行受影响的真实 DB/API 与浏览器分片；两处固定环境保留，破坏性情形使用专属库。"
+        ],
+        "conclusion": "第三阶段 location、legal 两类 2/2 通过，最终逐项完整复评无新增问题。",
+        "evidence_access": "mixed"
       }
     ]
   },

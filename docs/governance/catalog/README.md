@@ -128,7 +128,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（93）](#evidence-acceptance) · [问题复验（70）](#evidence-retest) · [方案评审（115）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（94）](#evidence-acceptance) · [问题复验（70）](#evidence-retest) · [方案评审（115）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -136,7 +136,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
-| 408、406、213、316、012、120、121、308、310、312、403、506 | [CHNHCM-408 第二阶段职务基础目录验收](../../verification/408-catalog-maintenance-phase2.md) | 2026-12-01 定稿 | 五类 5/5 通过。最后一轮逐项复评无新增问题。 | 本仓报告 |
+| 408、406、213、316、012、120、121、201、207、312、401、403、506 | [CHNHCM-408 第三阶段组织地点与法律实体验收](../../verification/408-catalog-maintenance-phase3.md) | 2026-12-01 定稿 | 第三阶段 location、legal 两类 2/2 通过，最终逐项完整复评无新增问题。 | 本仓报告，部分原件需权限 |
+| 408、406、213、316、012、120、121、308、310、312、403、506 | [CHNHCM-408 第二阶段职务基础目录验收](../../verification/408-catalog-maintenance-phase2.md) | 2026-12-01 定稿 | 五类 5/5 通过。最后一轮逐项复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase3.md) | 本仓报告 |
 | 408、213、505、201、012、316 | [CHNHCM-408 第一阶段目录维护验收](../../verification/408-catalog-maintenance-phase1.md) | 2026-12-01 定稿 | 第一阶段三类全部通过。末轮逐项核对实现和两个固定环境，未发现新增主要问题。 [后续记录](../../verification/408-catalog-maintenance-phase1-retest.md) | 本仓报告 |
 | 407、406、012、316 | [CHNHCM-407 第三阶段与最终构建验收](../../verification/407-detail-templates-phase3.md) | 2026-12-01 定稿 | 第三阶段 9/9，按 406 唯一键累计 45/45，末轮完整复评没有新增主要问题。 [后续记录](../../verification/213-backoffice-maintenance-design-review.md) | 本仓报告 |
 | 407 | [CHNHCM-407 三套详情维护模板第二阶段验收](../../verification/407-detail-templates-phase2.md) | 2026-12-01 定稿 | 第二阶段 30 类通过，累计 36/45。最终完整复评未发现新增主要问题，两个手工环境保留运行。 | 本仓报告 |
