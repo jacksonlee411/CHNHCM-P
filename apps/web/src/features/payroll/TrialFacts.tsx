@@ -1,7 +1,7 @@
 import { Button, Stack, Typography } from '@mui/material';
 import { ObjectDetailField, ObjectDetailSection } from '@chnhcm/ui';
 import type { Models } from '@chnhcm/api-client';
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { money } from '../compensation/rates';
 
@@ -20,13 +20,18 @@ type DetailProps = {
 };
 export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
   const visit = useLocation().key;
+  const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
-    if (originalLink?.visit !== visit) return;
-    document.getElementById(originalLink.id)?.focus();
-    originalLink = undefined;
+    if (originalLink?.visit === visit) {
+      document.getElementById(originalLink.id)?.focus();
+      originalLink = undefined;
+    } else heading.current?.focus();
   }, [visit, value.id]);
   return (
-    <ObjectDetailSection title="试算结果">
+    <ObjectDetailSection>
+      <Typography component="h2" className="object-section-title" tabIndex={-1} ref={heading}>
+        试算结果
+      </Typography>
       <ObjectDetailField label="基本工资试算毛薪">{money(value.gross)} 元</ObjectDetailField>
       <ObjectDetailField label="工资期">
         {value.calendar.month} · {value.calendarName} ·{' '}

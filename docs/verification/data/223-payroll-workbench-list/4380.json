@@ -1,0 +1,195 @@
+{
+  "profile": "default",
+  "web": "http://127.0.0.1:4380",
+  "apiPort": 8380,
+  "databasePort": 54370,
+  "baseCommit": "082e6e1fb8dd9033f5d15bbdf9a6ea15f42ae2ad",
+  "apiSHA256": "36c805156aae70439a2c6d1f0540966bba48742081cbe083a8f5d108ada90b70",
+  "webEntry": "assets/index-C-C3b7kp.js",
+  "webEntrySHA256": "d46f6d8c1f33f1973ca2d4856514f6a84855be052fe42a031093cac0acc0c146",
+  "allWebFiles": 5,
+  "webManifestSHA256": "64003bb5c670835d5da412b4e651193bc4cee564ae2f632869ec7bd1ff1e21fa",
+  "allSources": 2114,
+  "isolatedManifestEqualsLiveManifest": true,
+  "backup": {
+    "archiveEntries": 2020,
+    "databaseSHA256": "4aa4a75e269f70c2085c9dad18bc3d8f3ffb06574f3b7ece7d1d51aedfe68fbe",
+    "oldAPI": "14a9f6923df98ba2cc8fb5220af65b96bc90462a8079ced641fb989ba28c18ec"
+  },
+  "restore": {
+    "databaseRestore": "passed",
+    "verifiedBusinessTables": 16,
+    "oldBuildHash": "verified"
+  },
+  "businessTables": {
+    "compensation.award_revision": {
+      "count": 7,
+      "digest": "c90567a73b23aaa2579a5cdd5cb70c26"
+    },
+    "compensation.award_receipt": {
+      "count": 7,
+      "digest": "69660c86966aab27c585a5aa8c35449a"
+    },
+    "compensation.award_period": {
+      "count": 6,
+      "digest": "c773ec90d0894a53c025ad0091b2f579"
+    },
+    "compensation.award_timeline": {
+      "count": 4,
+      "digest": "6aa01515765a336320be2303c3c507da"
+    },
+    "compensation.award_outbox": {
+      "count": 7,
+      "digest": "ff744c330e15b8d0c71d8e64aaf95950"
+    },
+    "compensation.plan_version": {
+      "count": 7,
+      "digest": "7560f36c98807c83b1588b2402db1e8d"
+    },
+    "compensation.plan_revision": {
+      "count": 7,
+      "digest": "24e78e5494de9b6d4b7de08e8d34bbee"
+    },
+    "compensation.grade_rate_version": {
+      "count": 6,
+      "digest": "7d4ea2f90e46082811a9b79df2e8a238"
+    },
+    "compensation.grade_rate_revision": {
+      "count": 6,
+      "digest": "2e04da4b471f9f7e23107f36bbb4e026"
+    },
+    "compensation.award_delivery": {
+      "count": 6,
+      "digest": "1a94ae2641b5fd0f77154dc658d501d8"
+    },
+    "compensation.delivery_receipt": {
+      "count": 3,
+      "digest": "10b391b3188105f9f4bfce77e63d7b5c"
+    },
+    "payroll.trial": {
+      "count": 5,
+      "digest": "11c7ec6bc391734dfad9596665d72035"
+    },
+    "payroll.input": {
+      "count": 2,
+      "digest": "459f6217e9cb2607b846513c4db99487"
+    },
+    "payroll.adoption": {
+      "count": 2,
+      "digest": "26fcc96e2af8c3be4d12789b1d277a65"
+    },
+    "payroll.calendar_period": {
+      "count": 2,
+      "digest": "87740a156c1174493ec48595f9924c45"
+    },
+    "payroll.mapping": {
+      "count": 2,
+      "digest": "e454871c0ccd956ec0f87a00caede085"
+    }
+  },
+  "liveBrowser": {
+    "admin100": {
+      "reference": {
+        "viewport": [
+          1440,
+          900,
+          1
+        ],
+        "top": 64,
+        "wide": false,
+        "grid": true,
+        "pager": true
+      },
+      "checked": [
+        {
+          "month": "2027-02",
+          "gross": "2500.00",
+          "trialTime": "2026-12-01 09:56:33",
+          "originalReturned": true,
+          "deepLinkVerified": true
+        },
+        {
+          "month": "2027-04",
+          "gross": "5555.56",
+          "trialTime": "2026-12-01 09:56:34",
+          "originalReturned": true,
+          "deepLinkVerified": true
+        }
+      ],
+      "oldDeliveryReceipts": 3
+    },
+    "reader100": {
+      "reference": {
+        "viewport": [
+          1440,
+          900,
+          1
+        ],
+        "top": 64,
+        "wide": false,
+        "grid": true,
+        "pager": true
+      },
+      "checked": [
+        {
+          "month": "2027-02",
+          "gross": "2500.00",
+          "trialTime": "2026-12-01 09:56:33",
+          "originalReturned": true,
+          "deepLinkVerified": true
+        },
+        {
+          "month": "2027-04",
+          "gross": "5555.56",
+          "trialTime": "2026-12-01 09:56:34",
+          "originalReturned": true,
+          "deepLinkVerified": true
+        }
+      ]
+    },
+    "admin200": {
+      "reference": {
+        "viewport": [
+          640,
+          450,
+          2
+        ],
+        "top": 65,
+        "wide": false,
+        "grid": true,
+        "pager": true
+      },
+      "checked": [
+        {
+          "month": "2027-02",
+          "gross": "2500.00",
+          "trialTime": "2026-12-01 09:56:33",
+          "originalReturned": true,
+          "deepLinkVerified": true
+        },
+        {
+          "month": "2027-04",
+          "gross": "5555.56",
+          "trialTime": "2026-12-01 09:56:34",
+          "originalReturned": true,
+          "deepLinkVerified": true
+        }
+      ],
+      "oldDeliveryReceipts": 3
+    }
+  },
+  "browser": {
+    "fullSuite": 9,
+    "enterprisePrerequisites": 5,
+    "payrollCases": 4,
+    "independentPayrollRetest": 3,
+    "pagination": {
+      "generated": 23,
+      "page1": 20,
+      "page2": 3,
+      "duplicates": 0,
+      "restoredPageAndFocus": true,
+      "nameSortAcrossPages": true
+    }
+  }
+}

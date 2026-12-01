@@ -4481,6 +4481,41 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/223-payroll-workbench-list.md",
+        "related_documents": [
+          "CHNHCM-221",
+          "CHNHCM-223",
+          "CHNHCM-012",
+          "CHNHCM-502"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "082e6e1fb8dd9033f5d15bbdf9a6ea15f42ae2ad",
+        "working_tree": "dirty",
+        "change_description": "按工资期和实际任职重建工资工作台列表、当期输入、试算记录与键盘返回。",
+        "environment": "wt-dev-c；真实 Go HTTP、PostgreSQL、Chromium 及本树 4380。",
+        "scope": "基本工资工作台列表、适用性、角色和原件返回。",
+        "purpose": "retest",
+        "conclusion": "工资期名单、主兼岗、23 份任职跨页排序、金额权限与原件返回通过。4380 已交接，16 张原表摘要一致。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "三组工资实库回归、固定构建九项浏览器用例及 23 份任职跨页核对。",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-workbench-list.md"
+          },
+          {
+            "check": "固定环境数据库恢复、构建一致、管理员和只读角色、原生 200% 及三份原下发回执。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-workbench-list/4380.json"
+          }
+        ],
+        "limitations": [
+          "限阶段一基本工资试算。"
+        ]
+      },
+      {
         "related_documents": [
           "CHNHCM-223",
           "CHNHCM-221",

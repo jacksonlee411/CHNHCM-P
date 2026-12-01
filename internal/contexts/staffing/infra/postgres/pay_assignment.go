@@ -51,7 +51,7 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 	if !allowed {
 		return st.PayAssignment{}, unknownAssignment()
 	}
-	out = st.PayAssignment{Cancelled: a.Cancelled, Person: a.Person, Assignment: id, Employment: a.Employment, Employer: a.Employer, Source: a.SourceVersion, Department: a.Department, Job: a.Job, From: a.From, Until: a.Until}
+	out = st.PayAssignment{RecordNumber: a.RecordNumber, Cancelled: a.Cancelled, Person: a.Person, Assignment: id, Employment: a.Employment, Employer: a.Employer, Source: a.SourceVersion, Department: a.Department, Job: a.Job, From: a.From, Until: a.Until}
 	var grade *h.GradeRef
 	e = tx.QueryRow(ctx, `SELECT department_id,job_id,grade_ref,lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.Department, &out.Job, &grade, &out.SegmentFrom, &out.SegmentUntil)
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {

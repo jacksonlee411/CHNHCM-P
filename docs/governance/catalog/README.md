@@ -128,7 +128,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（90）](#evidence-acceptance) · [问题复验（68）](#evidence-retest) · [方案评审（113）](#evidence-review) · [实施评审与问题排查（7）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（90）](#evidence-acceptance) · [问题复验（69）](#evidence-retest) · [方案评审（113）](#evidence-review) · [实施评审与问题排查（7）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -233,6 +233,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 221、223、012、502 | [CHNHCM-223 工资工作台列表整改复验](../../verification/223-payroll-workbench-list.md) | 2026-12-01 定稿 | 工资期名单、主兼岗、23 份任职跨页排序、金额权限与原件返回通过。4380 已交接，16 张原表摘要一致。 | 本仓报告 |
 | 223、221、213、012 | [CHNHCM-223 个人工资一次保存到试算整改复验](../../verification/223-basic-pay-save-retest.md) | 2026-12-01 定稿 | 核定一次保存可直接试算。五轮复核后阶段一出口通过，旧核定及回执按现权可读，4380 已交接。 | 本仓报告 |
 | 219、502、503、507、215、012 | [CHNHCM-219 人员详情变更日志实施整改复验](../../verification/219-personnel-change-log-implementation-retest.md) | 2026-11-30 定稿 | 两项 P1 和两项 P2 均按原场景复验通过。固定 4380 已更新，工资及制度历史样本通过复查。 | 本仓报告 |
 | 219、215、216 | [CHNHCM-219 人员详情薪酬核定与统一变更日志第二轮修订核对](../../verification/219-personnel-change-log-design-second-revision.md) | 2026-11-30 定稿 | 已修订个人工资历史的取值与授权、旧表单写入及原号恢复，月薪和年薪实库基线用例通过。方案再次送审，产品实施待启动。 [后续记录](../../verification/219-personnel-change-log-implementation.md) | 本仓报告 |

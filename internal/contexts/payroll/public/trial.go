@@ -21,13 +21,40 @@ type CalendarCommand struct {
 	Month string `json:"month"`
 	Basis string `json:"basis"`
 }
+type DeskQuery struct {
+	Passive                                bool
+	Period, Assignment, Ref, Sort, Primary string
+	Page, Size                             int
+}
+type TrialSummary struct {
+	TrialRef
+	Gross      string `json:"gross"`
+	RecordedAt string `json:"recordedAt"`
+}
 type Term struct {
+	RecordNumber int            `json:"recordNumber"`
+	Primary      bool           `json:"primary"`
+	CanRun       bool           `json:"canRun"`
+	History      bool           `json:"history"`
+	Issue        string         `json:"issue,omitempty"`
+	Latest       *TrialSummary  `json:"latest,omitempty"`
+	Sources      []Source       `json:"sources,omitempty"`
+	Trials       []TrialSummary `json:"trials,omitempty"`
+	Blocker      *Source        `json:"blocker,omitempty"`
+
 	Assignment string `json:"assignmentId"`
 	Person     string `json:"personId"`
 	Name       string `json:"name"`
 	Number     string `json:"number"`
 }
 type Desk struct {
+	Searchable  bool   `json:"searchable"`
+	ShowHistory bool   `json:"showHistory"`
+	Period      string `json:"period"`
+	Page        int    `json:"page"`
+	Total       int    `json:"total"`
+	Keyword     string `json:"keyword"`
+
 	Access
 	Terms       []Term     `json:"terms"`
 	Calendars   []Calendar `json:"calendars"`
@@ -114,7 +141,7 @@ type Receive struct {
 }
 type Service interface {
 	Menu(context.Context, foundation.Credentials, string) (Access, error)
-	Desk(context.Context, foundation.Credentials) (Desk, error)
+	Desk(context.Context, foundation.Credentials, DeskQuery) (Desk, error)
 	Calendar(context.Context, foundation.Credentials, CalendarCommand) (Calendar, error)
 	Map(context.Context, foundation.Credentials, string, MappingCommand) (Mapping, error)
 	State(context.Context, foundation.Credentials, string) (TermState, error)

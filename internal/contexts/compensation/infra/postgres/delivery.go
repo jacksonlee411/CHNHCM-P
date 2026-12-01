@@ -37,16 +37,24 @@ func (s *Store) DeliveryAt(ctx context.Context, assignment string, version int64
 	}
 	return
 }
-func (s *Store) DeliveredAssignments(ctx context.Context) ([]string, error) {
-	tx, e := feedTx(ctx)
-	if e != nil {
-		return nil, e
+
+// The current source timeline resolves corrections, inserted awards and withdrawals.
+func (s *Store) PeriodDeliveries(ctx context.Context, span foundation.Period, assignment string) ([]c.PeriodDelivery, error) {
+	tx, err := feedTx(ctx)
+	if err != nil {
+		return nil, err
 	}
-	rows, e := tx.Query(ctx, "SELECT DISTINCT assignment_id::text FROM compensation.award_delivery WHERE instance_id=$1 ORDER BY 1", s.Instance)
-	if e != nil {
-		return nil, e
+	rows, err := tx.Query(ctx, `SELECT p.start_date::text,coalesce(p.until_date::text,''),d.envelope
+ FROM compensation.award_period p JOIN compensation.award_delivery d USING(instance_id,assignment_id,award_id,revision)
+ WHERE p.instance_id=$1 AND d.purpose='BASE_PAY' AND p.valid_period && daterange($2,$3,'[)')
+ AND ($4='' OR p.assignment_id=nullif($4,'')::uuid) ORDER BY p.assignment_id,p.start_date`, s.Instance, span.From, span.Until, assignment)
+	if err != nil {
+		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (v c.PeriodDelivery, err error) {
+		err = row.Scan(&v.Period.From, &v.Period.Until, &v.Delivery)
+		return
+	})
 }
 
 func deliveryQuote(r awardRow) c.Quote {

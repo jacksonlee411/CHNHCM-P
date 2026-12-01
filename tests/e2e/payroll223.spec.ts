@@ -28,7 +28,7 @@ async function openDesk(page: Page) {
 async function shellLayout(page: Page) {
   return page.evaluate(() => {
     const header = document.querySelector<HTMLElement>('.app-header')!;
-    const controls = document.querySelector<HTMLElement>('.record-control')!;
+    const controls = document.querySelector<HTMLElement>('.list-control')!;
     return {
       theme: getComputedStyle(header).backgroundColor,
       controlsTop: Math.round(controls.getBoundingClientRect().top),
@@ -79,15 +79,30 @@ async function fixture(page: Page, annual: boolean) {
     precision: 2,
     rates: [{ gradeId: grade.id, rateId: rate.objectId }],
   };
-  await postAwardFixture(page, 'compensation/plans', {
+  const plan = await postAwardFixture(page, 'compensation/plans', {
     action: 'CREATE',
     code: 'T' + randomUUID().slice(0, 8),
     effectiveDate: entry,
     reason: '建立计划',
     changes: { name, scope: { mode: 'ENTERPRISE' }, components: [basic] },
   });
-  return { ...term, who };
+  return { ...term, who, gradeId: grade.id, planId: plan.objectId };
 }
+test('223 首次进入工资工作台、取消建期及恢复无效查询', async ({ page }) => {
+  await signIn(page);
+  await openDesk(page);
+  await expect(page.getByText('尚未建立工资期', { exact: true })).toBeVisible();
+  const create = page.getByRole('button', { name: '建立工资期', exact: true });
+  await create.press('Enter');
+  await page.getByLabel('工资月份').fill('2027-01');
+  await page.getByRole('button', { name: '取消编辑' }).press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: '放弃修改' }).press('Enter');
+  await expect(create).toBeFocused();
+  await page.goto('/payroll/workbench?period=' + randomUUID());
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByRole('button', { name: '重置查询' }).press('Enter');
+  await expect(page.getByText('尚未建立工资期', { exact: true })).toBeVisible();
+});
 for (const annual of [false, true]) {
   test('223 ' + (annual ? '年薪原额与原生放大' : '月薪、原号查回与撤权'), async ({ page: initial }, info) => {
     test.setTimeout(180000);
@@ -121,6 +136,8 @@ for (const annual of [false, true]) {
       await expect(page.locator('#pay-award-form')).toHaveCount(0);
       await expect(page.getByText(/第 \d+ 版 · 申请号/)).toHaveCount(0);
       await expect(page.getByRole('button', { name: /下发|补拉/ })).toHaveCount(0);
+      await openPersonnel(page);
+      await page.getByRole('grid').waitFor();
       const reference = await shellLayout(page);
       await openDesk(page);
       expect(await shellLayout(page)).toEqual(reference);
@@ -137,38 +154,61 @@ for (const annual of [false, true]) {
       expect(bounds.scrollWidth).toBe(bounds.clientWidth);
       console.log('223 ' + (annual ? '年薪' : '月薪') + ' ' + JSON.stringify(bounds));
       const month = annual ? '2027-04' : '2027-02';
-      await page.getByRole('button', { name: '建立工资期', exact: true }).press('Enter');
+      await page.getByRole('button', { name: '更多操作', exact: true }).press('Enter');
+      await page.getByRole('menuitem', { name: '建立工资期', exact: true }).press('Enter');
       await page.getByLabel('工资月份').fill(month);
       if (annual) await choose(page, '计薪日', '自然日');
       await page.getByRole('button', { name: '保存', exact: true }).press('Enter');
       await expect(page.getByRole('combobox', { name: '工资期', exact: true })).toContainText(month);
-      await choose(page, '人员与任职', term.name);
+      const findTerm = page.getByLabel('姓名或人员编号');
+      await findTerm.fill(term.name);
+      await findTerm.press('Enter');
+      const rowLink = page.getByRole('link', { name: term.name, exact: true });
+      await expect(page.locator('a[data-object-link]')).toHaveCount(1);
+      await expect(rowLink).toHaveAttribute('href', /[?&]ref=/);
+      await expect.poll(() => new URL(page.url()).searchParams.has('ref')).toBe(true);
+      expect(page.url()).not.toContain(encodeURIComponent(term.name));
+      await rowLink.press('Enter');
+      await expect(page.getByRole('heading', { name: '本期基本工资输入' })).toBeVisible();
       await expect(page.getByText(/缺少生效日适用的工资项目映射/)).toBeVisible();
       await page.getByRole('button', { name: '建立项目映射' }).press('Enter');
       await expect(page.getByLabel('映射生效日期')).toHaveValue('1900-01-01');
+      await page.getByRole('button', { name: '取消编辑' }).press('Enter');
+      await expect(page.getByRole('button', { name: '建立项目映射' })).toBeFocused();
+      await page.getByRole('button', { name: '建立项目映射' }).press('Enter');
       await page.getByLabel('原报价折算期数').fill(annual ? '12' : '1');
       await page.getByRole('button', { name: '保存', exact: true }).press('Enter');
       const button = page.getByRole('button', { name: '执行试算', exact: true });
       await expect(button).toBeEnabled();
-      if (!annual)
+      await page.getByRole('button', { name: '返回工资工作台' }).press('Enter');
+      await expect(rowLink).toBeFocused();
+      await expect(findTerm).toHaveValue(term.name);
+      if (!annual) {
         await page.route(
           '**/assignments/*/trials',
           async (route) => {
-            await route.fetch();
+            const accepted = await route.fetch({
+              headers: { ...(await route.request().allHeaders()), origin: new URL(page.url()).origin },
+            });
+            expect(accepted.status()).toBe(200);
             await route.abort('failed');
           },
           { times: 1 },
         );
-      await button.press('Enter');
+        const [receipt] = await Promise.all([
+          page.waitForResponse((r) => r.url().includes('/payroll/trial-receipts/')),
+          button.press('Enter'),
+        ]);
+        expect(receipt.status()).toBe(200);
+        await expect(page).toHaveURL(new RegExp('trial=' + (await receipt.json()).id));
+      } else await button.press('Enter');
       const expected = annual ? '5,555.56 元' : '2,500.00 元';
       await expect(page.getByText(expected, { exact: true })).toBeVisible();
       await expect(page.getByText(new RegExp(annual ? '20 / 30' : '10 / 20'))).toBeVisible();
-      await page.getByText(expected, { exact: true }).scrollIntoViewIfNeeded();
+      await expect(page.getByRole('heading', { name: '试算结果' })).toBeFocused();
+      await expect(page.getByRole('heading', { name: '试算结果' })).toBeInViewport();
       const proof = info.outputPath(annual ? 'annual-200.png' : 'monthly-100.png');
       if (annual) {
-        await page
-          .getByRole('heading', { name: '试算结果', exact: true })
-          .evaluate((el) => el.scrollIntoView({ block: 'start' }));
         const mask = await page.addStyleTag({ content: '.app-account-name {visibility:hidden!important}' });
         const cdp = await page.context().newCDPSession(page);
         try {
@@ -201,7 +241,7 @@ for (const annual of [false, true]) {
       await expect(link).toBeFocused();
       await expect(page.getByText(expected, { exact: true })).toBeVisible();
       await page.getByRole('button', { name: '取消试算', exact: true }).press('Enter');
-      await expect(page.getByText('已取消', { exact: true })).toBeVisible();
+      await expect(page.getByText('已取消', { exact: true }).first()).toBeVisible();
       if (!annual) {
         const sql = database();
         const actor = term.who.subjectId;
@@ -213,7 +253,7 @@ for (const annual of [false, true]) {
           );
           // Stay on the open result. This also covers browsers which keep a
           // background tab focused and consequently emit no visibility event.
-          await expect(page.getByText(expected, { exact: true })).toHaveCount(0, {timeout: 20000});
+          await expect(page.getByText(expected, { exact: true })).toHaveCount(0, { timeout: 20000 });
           await expect(page.getByRole('alert').first()).toContainText('权限');
           await page.reload();
           await expect(page.getByText(expected, { exact: true })).toHaveCount(0);
@@ -231,3 +271,93 @@ for (const annual of [false, true]) {
     }
   });
 }
+
+test('223 工资列表跨页排序与原行返回', async ({ page }) => {
+  test.setTimeout(180000);
+  await signIn(page);
+  const sample = await fixture(page, false);
+  const prefix = '核算分页' + randomUUID().slice(0, 5),
+    ids: string[] = [];
+  const day = '2027-02-15';
+  const headers = { 'X-Base-Pay-Format': '4' };
+  for (let i = 23; i >= 1; i--) {
+    const person = await postAwardFixture(page, 'persons', {
+      submissionId: randomUUID(),
+      name: prefix + String(i).padStart(2, '0'),
+      primaryDocument: { kind: 'passport', number: 'SYN-' + randomUUID().slice(0, 8) },
+    });
+    const hire = await postAwardFixture(page, 'hires', {
+      person: person.id,
+      employer: sample.employerId,
+      department: sample.departmentId,
+      job: sample.jobId,
+      arrival: entry,
+      notice: '工资列表分页验收',
+    });
+    const term = 'assignments/' + hire.assignment;
+    const saved = await request(page, 'GET', '/api/v1/' + term + '?businessAt=' + entry);
+    await postAwardFixture(page, term + '/grade-records', {
+      expectedSourceVersion: saved.body.sourceVersion,
+      businessDate: entry,
+      grade: sample.gradeId,
+      notice: '任用职级',
+    });
+    grantPay(sample.who.instanceId, sample.who.subjectId, hire.assignment, ['read', 'history', 'first', 'use']);
+    const pay = '/api/v1/compensation/' + term + '/base-pay';
+    const basis = await request(
+      page,
+      'GET',
+      pay + '/context?businessAt=' + day + '&planId=' + sample.planId,
+      undefined,
+      undefined,
+      headers,
+    );
+    expect(basis.status).toBe(200);
+    const award = await request(
+      page,
+      'POST',
+      pay,
+      {
+        action: 'FIRST',
+        effectiveDate: day,
+        expectedVersion: basis.body.version,
+        planId: sample.planId,
+        componentId: basis.body.selectedBasis.componentId,
+        basisToken: basis.body.selectedBasis.token,
+        reason: '基本月薪',
+        amount: '5000',
+      },
+      randomUUID(),
+      headers,
+    );
+    expect(award.status).toBe(200);
+    ids.push(hire.assignment);
+  }
+  const cal = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-02', basis: 'WEEKDAYS' });
+  expect(cal.status).toBe(200);
+  await openDesk(page);
+  await choose(page, '工资期', '2027-02');
+  const search = page.getByLabel('姓名或人员编号');
+  await search.fill(prefix);
+  await search.press('Enter');
+  const count = page.locator('.list-pager [role=status]');
+  const rowLinks = page.locator('a[data-object-link]');
+  const visibleIds = () =>
+    rowLinks.evaluateAll((links) =>
+      links.map((a) => new URL((a as HTMLAnchorElement).href).searchParams.get('assignment')),
+    );
+  await expect(count).toHaveText('1–20 / 23');
+  await expect.poll(visibleIds).toEqual(ids.slice(0, 20));
+  await page.getByRole('button', { name: '下一页' }).press('Enter');
+  await expect(count).toHaveText('21–23 / 23');
+  await expect.poll(visibleIds).toEqual(ids.slice(20));
+  await rowLinks.first().press('Enter');
+  await expect(page.getByRole('heading', { name: '本期基本工资输入' })).toBeVisible();
+  await page.getByRole('button', { name: '返回工资工作台' }).press('Enter');
+  await expect(rowLinks.first()).toBeFocused();
+  await expect(count).toHaveText('21–23 / 23');
+  await expect(search).toHaveValue(prefix);
+  await page.getByRole('columnheader', { name: /姓名/ }).click();
+  await expect(count).toHaveText('1–20 / 23');
+  await expect.poll(visibleIds).toEqual(ids.reverse().slice(0, 20));
+});

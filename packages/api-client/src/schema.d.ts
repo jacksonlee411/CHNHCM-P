@@ -6545,11 +6545,35 @@ export interface components {
             personId: string;
             name: string;
             number: string;
+            recordNumber: number;
+            primary: boolean;
+            canRun: boolean;
+            history: boolean;
+            issue?: string;
+            latest?: components["schemas"]["PayrollTrialSummary"];
+            trials?: components["schemas"]["PayrollTrialSummary"][];
+            sources?: components["schemas"]["PayrollDelivery"][];
+            blocker?: components["schemas"]["PayrollDelivery"];
+        };
+        PayrollTrialSummary: {
+            /** Format: uuid */
+            id: string;
+            month: string;
+            status: string;
+            gross: string;
+            /** Format: date-time */
+            recordedAt: string;
         };
         PayrollDesk: {
             read: boolean;
             run: boolean;
             configure: boolean;
+            page: number;
+            total: number;
+            period: string;
+            keyword: string;
+            searchable: boolean;
+            showHistory: boolean;
             terms: components["schemas"]["PayrollTerm"][];
             calendars: components["schemas"]["PayrollPeriod"][];
             /** Format: date */
@@ -29629,7 +29653,16 @@ export interface operations {
     };
     getPayrollDesk: {
         parameters: {
-            query?: never;
+            query?: {
+                primary?: string;
+                period?: string;
+                assignment?: string;
+                ref?: string;
+                page?: number;
+                pageSize?: 20 | 50 | 100;
+                sort?: string;
+                passive?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

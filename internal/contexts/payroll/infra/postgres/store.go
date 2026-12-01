@@ -90,7 +90,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 			return e
 		}
 		// A passive permission check must not extend an idle session.
-		if action == "" {
+		if action == "" || action == "refresh" {
 			return nil
 		}
 		return g.RecordSessionActivity(ctx)
@@ -130,54 +130,6 @@ func (s *Store) Menu(ctx context.Context, cred f.Credentials, id string) (out p.
 				return e
 			}
 			out.History = rights.History
-		}
-		return nil
-	})
-	return
-}
-func (s *Store) Desk(ctx context.Context, cred f.Credentials) (out p.Desk, err error) {
-	out.Terms = []p.Term{}
-	out.DefaultDate = "1900-01-01"
-	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
-		out.Access = u.access
-		rows, e := u.tx.Query(ctx, "SELECT id::text,to_char(month,'YYYY-MM'),basis,cardinality(days) FROM payroll.calendar_period WHERE instance_id=$1 ORDER BY month DESC", s.Instance)
-		if e != nil {
-			return e
-		}
-		out.Calendars, e = pgx.CollectRows(rows, pgx.RowToStructByPos[p.Calendar])
-		if e != nil {
-			return e
-		}
-		ids, e := s.Feed.DeliveredAssignments(ctx)
-		if e != nil {
-			return e
-		}
-		var persons []string
-		for _, id := range ids {
-			term, _, e := s.term(ctx, u, id, false)
-			if hidden(e) {
-				continue
-			}
-			if e != nil {
-				return e
-			}
-			out.Terms = append(out.Terms, p.Term{Assignment: id, Person: term.Person})
-			persons = append(persons, term.Person)
-		}
-		if len(persons) > 0 {
-			labels, _, e := s.People(ctx, cred, persons, "")
-			if e != nil && !hidden(e) {
-				return e
-			}
-			names := map[string]person.Summary{}
-			for _, label := range labels {
-				names[label.ID] = label
-			}
-			for i, t := range out.Terms {
-				label := names[t.Person]
-				out.Terms[i].Name = label.Name
-				out.Terms[i].Number = label.Number
-			}
 		}
 		return nil
 	})

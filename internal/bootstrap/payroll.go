@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"net/http"
+	"strconv"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 )
@@ -18,7 +19,15 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("GET "+prefix+"/workbench", func(w http.ResponseWriter, r *http.Request) {
-		v, e := a.Runtime.Payroll.Desk(r.Context(), credentials(r))
+		query := r.URL.Query()
+		page, size := 1, 20
+		if query.Has("page") {
+			page, _ = strconv.Atoi(query.Get("page"))
+		}
+		if query.Has("pageSize") {
+			size, _ = strconv.Atoi(query.Get("pageSize"))
+		}
+		v, e := a.Runtime.Payroll.Desk(r.Context(), credentials(r), p.DeskQuery{Primary: query.Get("primary"), Passive: query.Get("passive") == "true", Period: query.Get("period"), Assignment: query.Get("assignment"), Ref: query.Get("ref"), Sort: query.Get("sort"), Page: page, Size: size})
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("POST "+prefix+"/periods", func(w http.ResponseWriter, r *http.Request) {

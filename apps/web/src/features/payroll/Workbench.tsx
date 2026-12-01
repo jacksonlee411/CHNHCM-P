@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, MenuItem, Stack, Typography } from '@mui/material';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
+  recordedTime,
   ObjectDetailField,
   ObjectDetailSection,
   ObjectForm,
@@ -16,6 +17,8 @@ import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { useRuleSubmission } from '../readiness/useRuleSubmission';
 import { awardLabels } from '../compensation/basePay';
 import { money } from '../compensation/rates';
+import './workbench.css';
+import { DeskList } from './DeskList';
 import { TrialFacts, trialStatus } from './TrialFacts';
 
 export const payrollPath = '/payroll/workbench';
@@ -32,23 +35,62 @@ type Draft =
 export function Workbench({ session }: { session: Session }) {
   usePageTitle(payrollTitle);
   const [params, setParams] = useSearchParams();
-  const desk = useRead(
-    session.instanceId + session.subjectId,
-    () => api.GET('/api/v1/payroll/workbench').then(unwrap),
-    'fresh',
-  );
+  const appliedParams = useRef(params);
+  useLayoutEffect(() => {
+    appliedParams.current = params;
+  }, [params]);
   const term = params.get('assignment') || '',
-    period = params.get('period') || '',
     trial = params.get('trial') || '';
-  const person = desk.data?.terms.find((t) => t.assignmentId === term);
+  const size = Number(params.get('pageSize') || 20);
+  const page = Number(params.get('page') || 1);
+  const sort = params.get('sort') || 'number';
+  const query = {
+    period: params.get('period') || undefined,
+    assignment: term || undefined,
+    ref: (!term && params.get('ref')) || undefined,
+    primary: (!term && params.get('primary')) || undefined,
+    page: !term && Number.isInteger(page) && page > 0 && page <= 1000000 ? page : 1,
+    pageSize: ([20, 50, 100].includes(size) ? size : 20) as 20 | 50 | 100,
+    sort: ['name', 'number', '-name', '-number'].includes(sort) ? sort : 'number',
+  };
+  const passive = useRef(false);
+  const desk = useRead(JSON.stringify([session.instanceId, session.subjectId, query]), () => {
+    const poll = passive.current;
+    passive.current = false;
+    return api
+      .GET('/api/v1/payroll/workbench', { params: { query: { ...query, passive: poll } } })
+      .then(unwrap);
+  });
+  const access = desk.data,
+    person = term ? access?.terms[0] : undefined,
+    period = access?.period || '';
+  useLayoutEffect(() => {
+    if (!access || !period || term || (params.get('period') === period && query.page === access.page)) return;
+    const next = new URLSearchParams(params);
+    next.set('period', period);
+    if (query.page !== access.page) next.set('page', String(access.page));
+    appliedParams.current = next;
+    setParams(next, { replace: true });
+  }, [access, period, term, params, query.page, setParams]);
   const path = { assignmentId: term };
-  const detail = useRead(
-    person ? term : undefined,
+  const [historyFor, setHistoryFor] = useState('');
+  const past = useRead(
+    person?.history && historyFor === term ? term : undefined,
     () => api.GET(base, { params: { path } }).then(unwrap),
     'fresh',
   );
   const result = useRead(
-    person && detail.data && trial ? term + trial : undefined,
+    person && trial
+      ? JSON.stringify([
+          term,
+          period,
+          trial,
+          person.history,
+          person.history
+            ? person.trials?.find((t) => t.id === trial)?.status
+            : person.sources?.map((s) => s.revision),
+        ])
+      : undefined,
     () => api.GET('/api/v1/payroll/trials/{id}', { params: { path: { id: trial } } }).then(unwrap),
     'fresh',
   );
@@ -57,7 +99,8 @@ export function Workbench({ session }: { session: Session }) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const alive = useRef(true),
-    lastControl = useRef<HTMLElement | null>(null);
+    lastControl = useRef<string>('');
+  const restoreControl = useRef(false);
   const errorBox = useRef<HTMLDivElement>(null);
   useEffect(() => {
     alive.current = true;
@@ -68,19 +111,21 @@ export function Workbench({ session }: { session: Session }) {
   useEffect(() => {
     if (error) errorBox.current?.focus();
   }, [error]);
-  const setSelection = (changes: Record<string, string>) =>
-    setParams((previous) => {
-      const next = new URLSearchParams(previous);
-      for (const [key, value] of Object.entries(changes)) {
-        if (value) next.set(key, value);
-        else next.delete(key);
-      }
-      return next;
-    });
+  const setSelection = (changes: Record<string, string>) => {
+    const next = new URLSearchParams(appliedParams.current);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    if (next.toString() === appliedParams.current.toString()) return false;
+    appliedParams.current = next;
+    setParams(next);
+    return true;
+  };
   const close = () => {
     setDraft(undefined);
     setDirty(false);
-    requestAnimationFrame(() => lastControl.current?.focus());
+    restoreControl.current = true;
   };
   const committed = useRef(false);
   const leave = useDraftExit(!!draft && dirty, () => committed.current, close);
@@ -89,7 +134,6 @@ export function Workbench({ session }: { session: Session }) {
     if (e instanceof ApiError && [403, 404].includes(e.status)) {
       close();
       desk.invalidate();
-      detail.invalidate();
       result.invalidate();
     }
   };
@@ -122,20 +166,22 @@ export function Workbench({ session }: { session: Session }) {
     }),
     resolve: async (submissionId) => ({
       ...unwrap(
-        await api.GET('/api/v1/payroll/trial-receipts/{submissionId}', { params: { path: { submissionId } } }),
+        await api.GET('/api/v1/payroll/trial-receipts/{submissionId}', {
+          params: { path: { submissionId } },
+        }),
       ),
       outcome: 'accepted',
     }),
     finished: (v) => {
       setError('');
       setSelection({ assignment: v.assignmentId, period: v.calendar.id, trial: v.id });
-      detail.invalidate();
+      desk.invalidate();
     },
     failed: failure,
     definitive: (e) => e instanceof ApiError && e.status >= 400 && e.status < 500,
   });
   const edit = (d: Draft, element: HTMLElement) => {
-    lastControl.current = element;
+    lastControl.current = element.id;
     committed.current = false;
     setDirty(false);
     setError('');
@@ -174,7 +220,7 @@ export function Workbench({ session }: { session: Session }) {
         }),
       );
       if (!same() || !alive.current) return;
-      detail.invalidate();
+      desk.invalidate();
       result.invalidate();
     }
     close();
@@ -183,52 +229,163 @@ export function Workbench({ session }: { session: Session }) {
     setError('');
     setSelection(changes);
   };
-  const access = desk.data,
-    state = detail.data;
-  const { invalidate: invalidateDesk } = desk;
-  const history = state?.history;
+  const { refresh } = desk;
   useEffect(() => {
-    if (!access || history === undefined) return;
-    let active = true;
-    let checking = false;
-    const recheck = async () => {
-      if (checking || document.visibilityState !== 'visible') return;
-      checking = true;
-      try {
-        const current = unwrap(await api.GET('/api/v1/payroll/access', {
-          params: { query: { assignmentId: term } },
-        }));
-        if (current.read && current.run === access.run && current.configure === access.configure &&
-            !!current.history === history) return;
-      } catch {
-        // Reload through the normal protected view on a failed permission check.
-      } finally {
-        checking = false;
+    if (!access) return;
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === 'visible') {
+        passive.current = true;
+        refresh();
       }
-      if (active) {
-        setDraft(undefined);
-        setDirty(false);
-        invalidateDesk();
-      }
-    };
-    const timer = window.setInterval(() => void recheck(), 10000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [access, history, term, invalidateDesk]);
-  const availableResult = result.data?.assignmentId === term ? result.data : undefined;
-  const fetchError = desk.error || detail.error || result.error;
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [refresh, access]);
+  const lostAccess = desk.status === 401 || desk.status === 403 || desk.status === 404;
+  const sourceUnavailable =
+    draft?.kind === 'mapping' &&
+    !!person &&
+    ![...(person.sources || []), person.blocker].some((s) => s?.deliveryId === draft.source.deliveryId);
+  useEffect(() => {
+    if ((access && !access.configure) || lostAccess || sourceUnavailable) {
+      setDraft(undefined);
+      setDirty(false);
+    }
+  }, [access, lostAccess, sourceUnavailable]);
+  useLayoutEffect(() => {
+    if (draft || !access || !restoreControl.current) return;
+    const target = document.getElementById(lastControl.current) || document.getElementById('payroll-more');
+    if (target) {
+      target.focus();
+      restoreControl.current = false;
+    }
+  }, [draft, access]);
+  const availableResult =
+    result.data?.assignmentId === term && result.data?.calendar.id === period ? result.data : undefined;
+  const fetchError =
+    desk.error ||
+    past.error ||
+    result.error ||
+    (result.data && !availableResult ? '所选试算与工资期或任职不符' : undefined);
   const blocked = busy || submission.busy;
+  const run = (id: string) => {
+    submission.start();
+    void submission.submit({ assignment: id, calendar: period });
+  };
+  const feedback = (
+    <>
+      {' '}
+      {(error || fetchError) && (
+        <Alert
+          severity="error"
+          ref={errorBox}
+          tabIndex={-1}
+          action={
+            fetchError && (
+              <Button
+                onClick={() => {
+                  desk.invalidate();
+                  past.invalidate();
+                  result.invalidate();
+                }}
+              >
+                重新读取
+              </Button>
+            )
+          }
+        >
+          {error || fetchError}
+        </Alert>
+      )}
+      {submission.pending.map((ref) => (
+        <Alert
+          key={ref.submissionId}
+          severity="info"
+          action={<Button onClick={() => void submission.recover(ref)}>按原号查回</Button>}
+        >
+          试算申请 {ref.submissionId}
+        </Alert>
+      ))}
+    </>
+  );
+  const sourceLine = (s: Source, editable: boolean) => (
+    <Stack key={s.deliveryId + s.from} spacing={0.5} alignItems="flex-start">
+      <Typography>
+        {awardLabels[s.action]} · {s.from}
+        {s.until && ' 至 ' + s.until + ' 前'} · {money(s.amount)} 元/{s.frequency === 'YEAR' ? '年' : '月'}
+      </Typography>
+      {s.issue && <Alert severity="warning">{s.issue}</Alert>}
+      {editable && access?.configure && (
+        <Button
+          id={'mapping-' + s.deliveryId + '-' + s.from}
+          disabled={blocked}
+          onClick={(e) =>
+            edit(
+              {
+                kind: 'mapping',
+                source: s,
+                from: s.mapping?.from || access.defaultEffectiveDate,
+                frequency: s.mapping?.frequency || s.frequency,
+                factor: s.mapping ? String(s.mapping.factor) : '',
+              },
+              e.currentTarget,
+            )
+          }
+        >
+          {s.mapping ? '维护项目映射' : '建立项目映射'}
+        </Button>
+      )}
+    </Stack>
+  );
+  if (!term && !draft)
+    return (
+      <DeskList
+        session={session}
+        desk={
+          access && (!access.period || (params.get('period') === access.period && query.page === access.page))
+            ? access
+            : undefined
+        }
+        params={params}
+        update={(changes) => {
+          setError('');
+          if (!setSelection(changes)) desk.refresh();
+        }}
+        run={run}
+        busy={blocked}
+        messages={feedback}
+        error={desk.error}
+        denied={desk.status === 403 || desk.status === 401}
+        create={(el) => edit({ kind: 'period', month: '', basis: 'WEEKDAYS' }, el)}
+      />
+    );
   return (
     <Box className="standard-page object-page">
       <RecordControl
         identity={
           <Typography component="h1" className="record-control-name">
-            {payrollTitle}
+            {draft
+              ? draft.kind === 'period'
+                ? '建立工资期'
+                : '基本工资项目映射'
+              : person?.name || '任职工资试算'}
           </Typography>
         }
-        navigation={null}
+        navigation={
+          !draft && (
+            <Button
+              onClick={() =>
+                select({
+                  assignment: '',
+                  trial: '',
+                  period: period || params.get('period') || '',
+                  selected: term,
+                })
+              }
+            >
+              返回工资工作台
+            </Button>
+          )
+        }
         actions={
           draft && access?.configure ? (
             <>
@@ -240,51 +397,26 @@ export function Workbench({ session }: { session: Session }) {
               </Button>
             </>
           ) : (
-            access?.configure && (
-              <Button
-                disabled={blocked}
-                onClick={(e) => edit({ kind: 'period', month: '', basis: 'WEEKDAYS' }, e.currentTarget)}
-              >
-                建立工资期
-              </Button>
+            person && (
+              <>
+                <Typography>
+                  {access?.calendars.find((c) => c.id === period)?.month} · {person.number} ·{' '}
+                  {person.recordNumber} 号{person.primary ? '主岗' : '兼岗'}
+                </Typography>
+                {access?.run && (
+                  <Button variant="contained" disabled={!person.canRun || blocked} onClick={() => run(term)}>
+                    执行试算
+                  </Button>
+                )}
+              </>
             )
           )
         }
       />
       <Box className="page-scroll" data-page-scroll tabIndex={0} role="region" aria-label="工资工作台正文">
         <Stack spacing={2} sx={{ p: 2, overflowWrap: 'anywhere' }}>
-          {(error || fetchError) && (
-            <Alert
-              severity="error"
-              ref={errorBox}
-              tabIndex={-1}
-              action={
-                fetchError && (
-                  <Button
-                    onClick={() => {
-                      desk.invalidate();
-                      detail.invalidate();
-                      result.invalidate();
-                    }}
-                  >
-                    重新读取
-                  </Button>
-                )
-              }
-            >
-              {error || fetchError}
-            </Alert>
-          )}
-          {submission.pending.map((ref) => (
-            <Alert
-              key={ref.submissionId}
-              severity="info"
-              action={<Button onClick={() => void submission.recover(ref)}>按原号查回</Button>}
-            >
-              试算申请 {ref.submissionId}
-            </Alert>
-          ))}
-          {access && draft && access.configure ? (
+          {feedback}
+          {access && draft && access.configure && !sourceUnavailable ? (
             <ObjectForm>
               <form
                 id="payroll-configuration"
@@ -344,102 +476,61 @@ export function Workbench({ session }: { session: Session }) {
               </form>
             </ObjectForm>
           ) : (
+            person &&
             access && (
               <ObjectForm>
-                <ObjectDetailSection title="工资试算">
-                  <ObjectTextField
-                    select
-                    label="工资期"
-                    disabled={blocked}
-                    value={access.calendars.some((c) => c.id === period) ? period : ''}
-                    onChange={(e) => select({ period: e.target.value, trial: '' })}
-                  >
-                    {access.calendars.map((c) => (
-                      <MenuItem key={c.id} value={c.id}>
-                        {c.month} · {c.denominator} 个计薪日
-                      </MenuItem>
-                    ))}
-                  </ObjectTextField>
-                  <ObjectTextField
-                    select
-                    label="人员与任职"
-                    disabled={blocked}
-                    value={person ? term : ''}
-                    onChange={(e) => select({ assignment: e.target.value, trial: '' })}
-                  >
-                    {access.terms.map((t) => (
-                      <MenuItem key={t.assignmentId} value={t.assignmentId}>
-                        {t.name || '获权人员'} {t.number} · 任职 {t.assignmentId.slice(0, 8)}
-                      </MenuItem>
-                    ))}
-                  </ObjectTextField>
-                  {access.terms.length === 0 && <Typography>尚无可核算的个人基本工资。</Typography>}
-                  {state && access.run && (
-                    <Stack direction="row" gap={1} flexWrap="wrap">
-                      <Button
-                        variant="contained"
-                        disabled={blocked || !period || !state.head}
-                        onClick={() => {
-                          submission.start();
-                          void submission.submit({ assignment: term, calendar: period });
-                        }}
-                      >
-                        执行试算
-                      </Button>
-                    </Stack>
+                <ObjectDetailSection title="本期基本工资输入">
+                  {person.sources?.map((s) => sourceLine(s, true))}
+                  {!person.sources?.length && <Typography>本期没有适用的基本工资输入。</Typography>}
+                  {person.blocker && (
+                    <ObjectDetailSection title="待补依据">
+                      {sourceLine(person.blocker, true)}
+                    </ObjectDetailSection>
                   )}
+                  {person.issue &&
+                    !person.blocker &&
+                    !person.sources?.some((s) => s.issue === person.issue) && (
+                      <Alert severity="warning">{person.issue}</Alert>
+                    )}
                 </ObjectDetailSection>
-                {state && (
-                  <ObjectDetailSection title="基本工资输入">
-                    {state.sources.map((s) => (
-                      <Stack key={s.deliveryId} spacing={0.5} alignItems="flex-start">
-                        <Typography>
-                          {awardLabels[s.action]} · {s.from} · {money(s.amount)} 元/
-                          {s.frequency === 'YEAR' ? '年' : '月'}
-                        </Typography>
-                        {s.issue && <Alert severity="warning">{s.issue}</Alert>}
-                        {access.configure && (
-                          <Button
-                            disabled={blocked}
-                            onClick={(e) =>
-                              edit(
-                                {
-                                  kind: 'mapping',
-                                  source: s,
-                                  from: s.mapping?.from || access.defaultEffectiveDate,
-                                  frequency: s.mapping?.frequency || s.frequency,
-                                  factor: s.mapping ? String(s.mapping.factor) : '',
-                                },
-                                e.currentTarget,
-                              )
-                            }
-                          >
-                            {s.mapping ? '维护项目映射' : '建立项目映射'}
-                          </Button>
-                        )}
-                      </Stack>
-                    ))}
-                  </ObjectDetailSection>
-                )}
-                {state && state.trials.length > 0 && (
+                {person.history && (
                   <ObjectDetailSection title="试算记录">
-                    {state.trials
-                      .filter(
-                        (t) => !period || access.calendars.find((c) => c.id === period)?.month === t.month,
-                      )
-                      .map((t) => (
-                        <Button key={t.id} disabled={blocked} onClick={() => select({ trial: t.id })}>
-                          {t.month} ·{' '}
-                          {trialStatus[t.id === availableResult?.id ? availableResult.status : t.status]} ·{' '}
-                          {t.id.slice(0, 8)}
-                        </Button>
-                      ))}
+                    {person.trials?.length ? (
+                      <table className="payroll-trials">
+                        <thead>
+                          <tr>
+                            <th>试算时间</th>
+                            <th>状态</th>
+                            <th>试算毛薪（元）</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {person.trials.map((t) => {
+                            const next = new URLSearchParams(params);
+                            next.set('trial', t.id);
+                            return (
+                              <tr key={t.id}>
+                                <td>
+                                  <Link to={'?' + next}>
+                                    <time dateTime={t.recordedAt}>{recordedTime(t.recordedAt)}</time>
+                                  </Link>
+                                </td>
+                                <td>{trialStatus[t.status]}</td>
+                                <td>{money(t.gross)}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <Typography>本期尚无试算。</Typography>
+                    )}
                   </ObjectDetailSection>
                 )}
-                {availableResult && state && (
+                {availableResult && person && (
                   <TrialFacts
                     value={availableResult}
-                    history={state.history}
+                    history={person.history}
                     canCancel={access.run && !blocked}
                     cancel={() =>
                       void execute(async () => {
@@ -449,11 +540,17 @@ export function Workbench({ session }: { session: Session }) {
                             body: {},
                           }),
                         );
-                        detail.invalidate();
+                        desk.invalidate();
                         result.invalidate();
                       })
                     }
                   />
+                )}
+                {person.history && (
+                  <details onToggle={(e) => setHistoryFor(e.currentTarget.open ? term : '')}>
+                    <summary>查看历次工资核定</summary>
+                    {past.data?.sources.map((s) => sourceLine(s, false))}
+                  </details>
                 )}
               </ObjectForm>
             )

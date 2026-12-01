@@ -329,17 +329,50 @@ func TestPayrollFromSavedAward(t *testing.T) {
 	x.f.exec("TRUNCATE compensation.award_delivery CASCADE")
 	x.restart()
 	period := x.period("2027-02", "WEEKDAYS")
-	if len(x.b.call("GET", payrollAPI+"/workbench", nil, "", 200)["terms"].([]any)) != 1 {
-		t.Fatal("已有核定未列入工资工作台")
+	earlier := x.period("2027-01", "WEEKDAYS")
+	desk := payrollAPI + "/workbench?period=" + period
+	if list := x.b.call("GET", payrollAPI+"/workbench?period="+earlier, nil, "", 200); list["total"] != float64(0) {
+		t.Fatal("本期不应包含下月才生效的核定", list)
+	}
+	readRow := func(path string) planBody {
+		t.Helper()
+		list := x.b.call("GET", path, nil, "", 200)
+		if list["total"] != float64(1) {
+			t.Fatal("工资期名单条数错误", list)
+		}
+		return list["terms"].([]any)[0].(planBody)
+	}
+	row := readRow(desk + "&page=2")
+	if row["assignmentId"] != x.id || row["recordNumber"] != float64(0) || row["primary"] != true || row["canRun"] != false || row["latest"] != nil || row["sources"] != nil || !strings.Contains(row["issue"].(string), "映射") {
+		t.Fatal("缺映射任职须可见且按行补正", row)
+	}
+	if list := x.b.call("GET", desk+"&primary=secondary", nil, "", 200); list["total"] != float64(0) {
+		t.Fatal("主岗误入兼岗结果")
+	}
+	x.b.call("GET", desk+"&pageSize=3", nil, "", 422)
+	detail := readRow(desk + "&assignment=" + x.id)
+	if src := detail["sources"].([]any)[0].(planBody); src["from"] != "2027-02-15" || src["until"] != "2027-03-01" || src["revision"] != a["revision"] {
+		t.Fatal("本期来源边界错误", src)
 	}
 	problem := x.b.call("POST", x.term+"/trials", planBody{"calendarId": period}, foundation.NewID(), 409)
 	if !strings.Contains(problem["message"].(string), "映射") {
 		t.Fatal(problem)
 	}
 	x.mapping(1, 1, "")
+	if readRow(desk)["canRun"] != true {
+		t.Fatal("补齐映射后应可直接执行试算")
+	}
 	result := x.run(period, foundation.NewID())
 	if result["gross"] != "2500.00" || result["lines"].([]any)[0].(planBody)["revision"] != a["revision"] {
 		t.Fatal(result)
+	}
+	row = readRow(desk + "&assignment=" + x.id)
+	latest := row["latest"].(planBody)
+	if latest["id"] != result["id"] || latest["gross"] != "2500.00" || latest["status"] != "READY" || len(row["trials"].([]any)) != 1 {
+		t.Fatal("试算列表与原件不一致", row)
+	}
+	if _, e := time.Parse(time.RFC3339Nano, latest["recordedAt"].(string)); e != nil {
+		t.Fatal(e)
 	}
 	x.restart()
 	if x.f.scalar("SELECT count(*) FROM compensation.award_delivery") != 1 || x.f.scalar("SELECT count(*) FROM compensation.delivery_receipt") != 0 || x.f.scalar("SELECT count(*) FROM payroll.input") != 1 {
@@ -352,11 +385,16 @@ func TestPayrollFromSavedAward(t *testing.T) {
 		return seen
 	}
 	before := lastSeen()
+	readRow(desk + "&passive=true")
 	rights := x.b.call("GET", access, nil, "", 200)
 	if rights["read"] != true || rights["history"] != true || !before.Equal(lastSeen()) {
 		t.Fatal("页面权限检查不应延长会话", rights)
 	}
 	x.f.exec("DELETE FROM access.base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", x.b.subject, x.id)
+	row = readRow(desk + "&assignment=" + x.id)
+	if row["history"] != false || row["trials"] != nil || row["latest"] != nil {
+		t.Fatal("撤去历史权后披露旧试算", row)
+	}
 	rights = x.b.call("GET", access, nil, "", 200)
 	if rights["read"] != true || rights["history"] == true {
 		t.Fatal("撤去历史读取权后仍可查看历史", rights)

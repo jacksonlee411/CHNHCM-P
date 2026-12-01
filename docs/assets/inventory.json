@@ -9188,6 +9188,16 @@
   ],
   "experience_templates": [
     {
+      "document": "CHNHCM-221",
+      "source_record": "docs/reference/113-department-list-template.json",
+      "source_repository": "CubeBox，经本仓人员名录及共享列表接入",
+      "scope": "工资工作台采用共享控制区、列表、紧凑行、列筛选、分页及返回定位。工资期适用性和获权试算由工资域核对。",
+      "implemented": true,
+      "verified": true,
+      "evidence": "docs/verification/223-payroll-workbench-list.md",
+      "complete_asset_verified": false
+    },
+    {
       "document": "CHNHCM-113",
       "source_record": "docs/reference/113-department-list-template.json",
       "source_repository": "CubeBox",

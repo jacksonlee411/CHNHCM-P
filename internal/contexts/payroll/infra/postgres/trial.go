@@ -121,26 +121,9 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, calendar, key s
 		if e != nil {
 			return e
 		}
-		// M04 owns the active windows in the selected real term. Walk its dated
-		// boundaries so a gap cannot count as paid coverage inside a longer award.
-		active := []f.Period{}
-		for day := period.From; day < period.Until; {
-			state, e := s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, id, day, u.today, false)
-			if e != nil {
-				return e
-			}
-			end := period.Until
-			if state.NextChange > day && state.NextChange < end {
-				end = state.NextChange
-			}
-			if state.Active {
-				if n := len(active); n > 0 && active[n-1].Until == day {
-					active[n-1].Until = end
-				} else {
-					active = append(active, f.Period{From: day, Until: end})
-				}
-			}
-			day = end
+		active, e := s.activeWindows(ctx, u, id, period)
+		if e != nil {
+			return e
 		}
 		sum := new(big.Rat)
 		for _, v := range inputs {
@@ -285,4 +268,29 @@ func (s *Store) ReadTrial(ctx context.Context, cred f.Credentials, id string, ca
 }
 func (s *Store) TrialReceipt(ctx context.Context, cred f.Credentials, key string) (p.Trial, error) {
 	return s.trial(ctx, cred, key, true, false)
+}
+
+func (s *Store) activeWindows(ctx context.Context, u *unit, id string, period f.Period) ([]f.Period, error) {
+	// M04 owns the active windows in the selected real term. Walk its dated
+	// boundaries so a gap cannot count as paid coverage inside a longer award.
+	active := []f.Period{}
+	for day := period.From; day < period.Until; {
+		state, e := s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, id, day, u.today, false)
+		if e != nil {
+			return nil, e
+		}
+		end := period.Until
+		if state.NextChange > day && state.NextChange < end {
+			end = state.NextChange
+		}
+		if state.Active {
+			if n := len(active); n > 0 && active[n-1].Until == day {
+				active[n-1].Until = end
+			} else {
+				active = append(active, f.Period{From: day, Until: end})
+			}
+		}
+		day = end
+	}
+	return active, nil
 }

@@ -50,9 +50,14 @@ type DeliveryService interface {
 	DeliveryReceipt(context.Context, foundation.Credentials, string) (DeliveryReceipt, error)
 }
 
+type PeriodDelivery struct {
+	Period   foundation.Period
+	Delivery Delivery
+}
+
 // DeliveryFeed is the trusted payroll consumer's transaction-bound source port.
 type DeliveryFeed interface {
 	DeliveryHead(context.Context, string) (int64, error)
 	DeliveryAt(context.Context, string, int64) (Delivery, error)
-	DeliveredAssignments(context.Context) ([]string, error)
+	PeriodDeliveries(context.Context, foundation.Period, string) ([]PeriodDelivery, error)
 }
