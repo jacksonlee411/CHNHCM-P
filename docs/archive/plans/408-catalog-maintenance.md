@@ -189,3 +189,5 @@ M02 法律实体、M03 职级及职务系列通过公开端口提供分段来源
 | 用途与绑定、任职与占编规则，以及已办任职的规则来源 | [313 编制合同](../../specs/m03/313-position-capacity-contract.md)、[402 正常办理与规则整版](../../specs/m04/402-hire-interactions.md)。已在专属库对照第一行、另一行、先办理后删除及历史引用。 |
 | 制度期限、有序组成、范围和个人原额，真实账号、授予和管理职责 | [211 制度合同](../../specs/m09/211-compensation-configuration.md)、[216 个人基本工资](../../specs/m09/216-assignment-base-pay-contract.md)，授权定义及办理按 406 各个 X03 键所列合同。 |
 | 验收、原库保护、关闭与档案 | [003 阶段门槛](../../adr/003-implementation-stages.md)、[014 文档生命周期](../../governance/014-document-management.md#82-归档)。本轮没有待由后续产品计划接收的已知验收缺口。用户已授权推送和 PR 跟踪。合并和发布需另行授权。 |
+
+主线集成后的最终产品为 `7ce18c9d66cfd64048d7593b18ec8af7cbbbbc58`。按 406 原序重走 45/45，两个固定环境同时保留原授权与前四阶段样本。[集成复验与交接](../../verification/408-catalog-maintenance-phase5.md#7-与主线集成后的复验及最终交接)

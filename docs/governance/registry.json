@@ -31178,9 +31178,9 @@
         "purpose": "acceptance",
         "status": "final",
         "date": "2026-12-01",
-        "base_commit": "64a23c10721190981945f080de48978f9f3794e6",
-        "working_tree": "dirty",
-        "change_description": "产品与受测用例已本地提交。构建及实测期间另有第五阶段计划、登记及验收文档编辑。2,101 份构建输入、服务及静态文件分别核对。",
+        "base_commit": "7ce18c9d66cfd64048d7593b18ec8af7cbbbbc58",
+        "working_tree": "clean",
+        "change_description": "主线工资历史、工资试算及目录删除的合并版本。2,131 份构建输入核对干净 Git 对象，两份 Go 可执行文件独立重建相同。",
         "environment": "wt-dev-e，专属 PostgreSQL 和 Chromium，固定 4496、4497。",
         "scope": "同一构建按 406 顺序核对 45 类实页，专属库真实办理与旧库升级，原数据及现权下的 4496、4497 实页交接。",
         "results": [
@@ -31203,7 +31203,7 @@
         "limitations": [
           "个人核定及破坏性办理仅在专属环境执行。固定库按已有数据和授权复查。桌面范围为 1440×900 和受影响关键路径的原生 200%。"
         ],
-        "conclusion": "五阶段实施验收均通过，末轮 45/45。已获推送与 PR 跟踪授权。",
+        "conclusion": "五阶段实施验收通过。主线集成后的最终构建 45/45，两个固定环境已从用户地址交接。",
         "evidence_access": "mixed"
       }
     ]
