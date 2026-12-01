@@ -57,7 +57,7 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 		}
 		v.ScopeKind, v.ScopeID = d.TargetKind, d.TargetID
 	case "fields":
-		allRead := append(slices.Clone(app.DepartmentFields), app.QuotaFields...)
+		allRead := app.DelegableReadFields()
 		allWrite := append(slices.Clone(app.DepartmentWrite), app.QuotaWrite...)
 		if !domain.ContainsAll(allRead, d.Read) || !domain.ContainsAll(allWrite, d.Write) {
 			return "", invalidManagement("所选字段未开放委派")

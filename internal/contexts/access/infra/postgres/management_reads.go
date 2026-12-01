@@ -265,7 +265,7 @@ func (m *manager) view(q access.ManagementQuery) (v access.ManagementView, err e
 			all   []string
 			dst   *[]string
 			write bool
-		}{{append(slices.Clone(app.DepartmentFields), app.QuotaFields...), &v.Read, false}, {append(slices.Clone(app.DepartmentWrite), app.QuotaWrite...), &v.Write, true}} {
+		}{{app.DelegableReadFields(), &v.Read, false}, {append(slices.Clone(app.DepartmentWrite), app.QuotaWrite...), &v.Write, true}} {
 			for _, f := range fields.all {
 				if !slices.Contains(*fields.dst, f) && m.permits("policy", "", func(c app.ManagementCeiling) bool {
 					if fields.write {

@@ -9292,6 +9292,128 @@
   ],
   "external_verification_sources": [
     {
+      "id": "EXTERNAL-E220-RULE-TRIAL",
+      "category": "experience",
+      "source": {
+        "repository": "CubeBox",
+        "commit": "2deaf9276086f68e07aaa0c2cf7f35025046a9ee",
+        "path": "apps/prototype/scripts/flows-payroll-rules.mjs",
+        "sha256": "1828caeb61670b39da8f69819e069bc5cd081257f41494f024e0a683489ed61e",
+        "tracked_by_git": true
+      },
+      "source_record": "docs/architecture/220-compensation-payroll-architecture.md",
+      "preservation": "按原仓固定提交和逐文件摘要核对。仓内保留业务预期与采用边界。",
+      "target_owner": "M10 工资试算",
+      "disposition": "采用正常入口试算、追查计算过程及试算无工资副作用的经办场景。",
+      "state": {
+        "registered": true,
+        "extracted": false,
+        "implemented": false,
+        "verified": false
+      },
+      "new_evidence": [
+        "docs/verification/223-compensation-design-review.md",
+        "docs/verification/223-basic-pay-trial.md"
+      ],
+      "adoptions": [
+        {
+          "document": "CHNHCM-223",
+          "scope": "基本工资按工资期和任职试算，从结果追查原核定、日历与分摊，取消保留原试算。",
+          "target_files": [
+            "apps/web/src/features/payroll/Workbench.tsx",
+            "apps/web/src/features/payroll/TrialFacts.tsx",
+            "tests/e2e/payroll223.spec.ts"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/223-basic-pay-trial.md"
+        }
+      ]
+    },
+    {
+      "id": "EXTERNAL-V220-PAYROLL",
+      "category": "verification",
+      "source": {
+        "repository": "CubeBox",
+        "commit": "2deaf9276086f68e07aaa0c2cf7f35025046a9ee",
+        "path": "apps/prototype/src/domain/payroll-calendar-group-coordination.test.ts",
+        "sha256": "61a99c8e0f2d468faaea1450d6c25dc853ff9cb114dffdda6c076f5c6da09adb",
+        "tracked_by_git": true,
+        "related_files": [
+          {
+            "path": "apps/prototype/src/domain/payroll-wage-quotation.test.ts",
+            "sha256": "9dc4e813488ca166b7c3f138d9a1f936f2f9c692482d8493fcfb52bc9857ca82"
+          },
+          {
+            "path": "apps/prototype/src/domain/payroll-process-sections.test.ts",
+            "sha256": "7cbf078cadb160c161527ccb8ea16ba7f0e9657391e8761fca0d52f6ced78315"
+          },
+          {
+            "path": "apps/prototype/src/domain/job-compensation.ts",
+            "sha256": "919d8144a36f1cb785024af27faeb613076e4f0f2bec4ebd5d2e25b7e2c885d5"
+          },
+          {
+            "path": "apps/prototype/src/domain/payroll-retro.ts",
+            "sha256": "f1c2b1ca321395da5a9bc5e21d2af2c86ff6fe272b6f449d6bd31c2d43526aed"
+          }
+        ]
+      },
+      "source_record": "docs/architecture/220-compensation-payroll-architecture.md",
+      "preservation": "按原仓固定提交和逐文件摘要核对。仓内保留业务预期与采用边界。",
+      "target_owner": "M09 与 M10",
+      "disposition": "采用跨组、折算、共享规则改版的验证情形，岗位报价半分误差和待处理追溯作为对照反例。",
+      "state": {
+        "registered": true,
+        "extracted": false,
+        "implemented": false,
+        "verified": false
+      },
+      "new_evidence": [
+        "docs/verification/223-compensation-design-review.md",
+        "docs/verification/223-basic-pay-trial.md"
+      ],
+      "adoptions": [
+        {
+          "document": "CHNHCM-223",
+          "scope": "复用原报价频率、完整期分母及单日历覆盖预期。月、年原额由本仓 Go 与 PostgreSQL 独立核对。",
+          "target_files": [
+            "internal/contexts/payroll/domain/trial.go",
+            "internal/contexts/payroll/infra/postgres/trial.go",
+            "internal/bootstrap/payroll_trial_integration_test.go"
+          ],
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/223-basic-pay-trial.md"
+        }
+      ]
+    },
+    {
+      "id": "EXTERNAL-V220-PS91",
+      "category": "verification",
+      "source": {
+        "repository": "CubeBox",
+        "commit": "2deaf9276086f68e07aaa0c2cf7f35025046a9ee",
+        "path": "docs/dev-plans/tooling/212-peoplesoft-wage-bonus-verification.md",
+        "sha256": "58716337f729cab602ad6c74cc8db4854c49e41d670cee9928efb7768cc4ea67",
+        "tracked_by_git": true
+      },
+      "source_record": "docs/architecture/220-compensation-payroll-architecture.md",
+      "preservation": "按原仓固定提交和逐文件摘要核对。仓内保留业务预期与采用边界。",
+      "target_owner": "M10、M11 和 M12",
+      "disposition": "引用 PeopleSoft 9.1 实验环境既有原生结果，说明按人累计可跨任职。该实验不证明本项目或生产税制已验收。",
+      "state": {
+        "registered": true,
+        "extracted": false,
+        "implemented": false,
+        "verified": false
+      },
+      "new_evidence": [
+        "docs/verification/223-compensation-design-review.md"
+      ]
+    },
+    {
       "id": "EXTERNAL-B506-STAFFING-OPERATIONS",
       "category": "business",
       "source": {

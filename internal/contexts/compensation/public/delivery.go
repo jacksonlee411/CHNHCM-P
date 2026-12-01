@@ -1,0 +1,58 @@
+package public
+
+import (
+	"chnhcm.local/chnhcm/internal/foundation"
+	"context"
+)
+
+const BasePayPurpose = "BASE_PAY"
+
+// Quote retains the original measured amount. Policy references identify the adopted originals.
+type Quote struct {
+	AwardRevisionRef
+	PayMeasure
+	Amount        string   `json:"amount"`
+	Plan          string   `json:"planId"`
+	PlanRevision  string   `json:"planRevision"`
+	RateRevision  string   `json:"rateRevision"`
+	Component     string   `json:"componentId"`
+	ComponentName string   `json:"componentName"`
+	Applied       []string `json:"appliedSteps"`
+}
+type Delivery struct {
+	foundation.Period
+	ID         string `json:"deliveryId"`
+	Instance   string `json:"instanceId"`
+	Assignment string `json:"assignmentId"`
+	Person     string `json:"personId"`
+	Employer   string `json:"employerId"`
+	TermSource string `json:"assignmentSource"`
+	Purpose    string `json:"purpose"`
+	Version    int64  `json:"version"`
+	Previous   string `json:"predecessor,omitempty"`
+	Action     string `json:"action"`
+	Reason     string `json:"reason"`
+	DecidedAt  string `json:"decisionDate"`
+	RecordedAt string `json:"recordedAt"`
+	Original   Quote  `json:"original"`
+	Effective  *Quote `json:"effective,omitempty"`
+}
+type DeliveryReceipt struct {
+	AwardRevisionRef
+	ID         string `json:"deliveryId"`
+	Version    int64  `json:"version"`
+	Purpose    string `json:"purpose"`
+	Submission string `json:"submissionId,omitempty"`
+	From       string `json:"from"`
+	Until      string `json:"until,omitempty"`
+}
+type DeliveryService interface {
+	DeliveryReceipt(context.Context, foundation.Credentials, string) (DeliveryReceipt, error)
+}
+
+// DeliveryFeed is the trusted payroll consumer's transaction-bound source port.
+type DeliveryFeed interface {
+	DeliveryHead(context.Context, string) (int64, error)
+	DeliveryAt(context.Context, string, int64) (Delivery, error)
+	DeliveredAssignments(context.Context) ([]string, error)
+}

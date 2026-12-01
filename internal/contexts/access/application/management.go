@@ -13,6 +13,11 @@ var ManagementRights = []string{"account", "credential", "role", "policy", "assi
 var DepartmentFields = strings.Fields("code name shortName managementBuId parentDepartmentId departmentPath status effectiveDate operationType operationReason")
 var DepartmentWrite = strings.Fields("code name shortName managementBuId parentDepartmentId effectiveDate operationType operationReason")
 var QuotaFields = strings.Fields("code name departmentId status effectiveDate quota reason audit usageState sourceVersion")
+
+func DelegableReadFields() []string {
+	return append(append(slices.Clone(DepartmentFields), QuotaFields...), "amount")
+}
+
 var QuotaWrite = strings.Fields("effectiveDate quota reason")
 
 // These entries are the daily delegation catalog. Migrated rights outside it retain their original meaning.
@@ -45,6 +50,9 @@ func ManagementCatalog() []access.CatalogAction {
 	for _, v := range [][3]string{{"read", "查看岗位核编", "readDepartmentAllocation, getStaffingQuotaPosition"}, {"history.read", "查看核编历史", "getStaffingQuotaChanges"}, {"create", "建立核编", "saveStaffingQuotaCreate"}, {"adjust", "调整核编", "saveStaffingQuotaAdjust, saveDepartmentAllocation"}, {"correct", "更正核编", "saveStaffingQuotaCorrect"}, {"redate", "调整核编日期", "saveStaffingQuotaRedate"}, {"delete", "删除核编记录", "saveStaffingQuotaDelete"}, {"withdraw", "撤销核编", "saveStaffingQuotaWithdraw"}} {
 		add("staffingquota."+v[0], v[1], quota, v[2])
 	}
+	add("payroll.read", "查看工资试算", "工资 → 工资工作台", "getPayrollDesk, getPayrollTerm, getPayrollTrial, getPayrollTrialReceipt")
+	add("payroll.run", "办理工资试算", "工资 → 工资工作台", "receivePayrollDelivery, recoverPayrollDeliveries, runPayrollTrial, cancelPayrollTrial")
+	add("payroll.configure", "维护工资期及项目映射", "工资 → 工资工作台", "createPayrollPeriod, setPayrollMapping")
 	return items
 }
 
@@ -127,6 +135,10 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 			return false
 		}
 		switch {
+		case strings.HasPrefix(a, "payroll."):
+			if scope.TargetKind != "enterprise" || !domain.ContainsAll([]string{"amount"}, fields.Read) || len(fields.Write) > 0 {
+				return false
+			}
 		case strings.HasPrefix(a, "staffingquota."):
 			if scope.TargetKind != "position" || !domain.ContainsAll(QuotaFields, fields.Read) || !domain.ContainsAll(QuotaWrite, fields.Write) {
 				return false

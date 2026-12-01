@@ -133,7 +133,7 @@ async function payJourney(page: Page) {
     submissionId: key,
     award: { revision: originalReceipt?.award.revision },
   });
-  await expect(page.getByText('已保存 · 申请号 ' + key, { exact: true })).toBeVisible({ timeout: 25000 });
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible({ timeout: 25000 });
   await expect(page.getByRole('table', { name: '按日核定记录' })).toHaveCount(0);
   await button('更多操作 · ' + first).click();
   await page.getByRole('menuitem', {name:'更正本次核定'}).click();

@@ -4,6 +4,8 @@
 
 本目录是本仓采用的目标设计，后续变更由 CHNHCM 决策与规格维护；来源历史资料只作证据，不能覆盖本仓阶段规则。导入时只调整失效的相对链接，未改领域含义或重绘图。
 
+薪酬制度、个人授予及工资核算的五项设计见[220 薪酬架构](../220-compensation-payroll-architecture.md)。[核定下发与工资采用](../../specs/m10/221-award-delivery-adoption.md)及[周期名单与分配预算](../../specs/m09/222-compensation-cycle-allocation.md)分别持有详细合同，交付依赖及实际进度见[223 三阶段路线图](../../plans/223-compensation-payroll-roadmap.md)。
+
 初始导入后的本仓变更单独登记：[CHNHCM-009](../../adr/009-mainland-organization-terms.md)已明确大陆用人/用工/关联/付款角色及工作关系语义，相关词表和图按同一源数据维护；[本仓修订链](../../reference/local-revisions.json)保留初始采用摘要。该局部修订不表示源 R25 后全部命名增量已验证。
 
 [CHNHCM-018](../../adr/018-effective-records-and-source-history.md)取消任意系统时间截点查询及提交证据采集，保留生效记录、确切来源和消费者采用；E04、X01、DDD 及17术语表已同步。历史评审范围保持，当前验证见[018报告](../../verification/018-source-history-simplification.md)。

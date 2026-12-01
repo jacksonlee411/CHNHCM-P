@@ -1421,6 +1421,45 @@
           "after_sha256": "e0269ef912c11b50b0a32b55ebd1fbfa179be09e64b9fa6baf5c45f1eda265ac"
         }
       ]
+    },
+    {
+      "id": "CHNHCM-220",
+      "decision": "docs/architecture/220-compensation-payroll-architecture.md",
+      "base_commit": "7c9c009612a0b679b19b9151ef7e99e1ce7cfcf1",
+      "scope": "M09、M10 指向周期授予与工资采用合同，X02、DDD 明确薪酬具名条件组与旧单组范围。",
+      "verification": "docs/verification/223-compensation-design-review.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/10-ddd-and-state-contracts.md",
+          "before_sha256": "ef28f62f0f3a7992fab5e3d3cb57141333737a3b6c056a171e9963b52dd3154f",
+          "after_sha256": "13a843483b2f39fdc9040b2dbacc606559278e04253832c98ef30947775719c9"
+        },
+        {
+          "path": "docs/architecture/target/data/business-modules.json",
+          "before_sha256": "624a40a42fa508e7c13d8f36272e9641219b17927ce625570d9f012b61e71c70",
+          "after_sha256": "f9e7309d9031dcffd84af351c00196e968d62f7ea43959a6ad45884d3b94f99e"
+        },
+        {
+          "path": "docs/architecture/target/data/crosscutting-modules.json",
+          "before_sha256": "d3d6a6cbea6253a8e15bbcc8d82f98275baae6aef5fb2dc4a548e3d5893125cc",
+          "after_sha256": "0e0f9f0885825c930ca417f80a8cf98716cab0bb875ce61f88a789fef0131767"
+        },
+        {
+          "path": "docs/architecture/target/modules/m09.md",
+          "before_sha256": "f5208789c9680c38f5f04b9bd00eab9cc24c1134cf1c17dfe60ddef618273de2",
+          "after_sha256": "3a023c4e22aab01f158796fa5235ad91a9f84fcad1787d1d9d93c7af94f115ca"
+        },
+        {
+          "path": "docs/architecture/target/modules/m10.md",
+          "before_sha256": "b9c03230141d3c4d135c58edaada10a03ac483de841d75e457cbd8d310627dce",
+          "after_sha256": "8608f91b2f2d2d3c1fc873a3450f2bde6ad4bc8fab8b4d4205822c944f472b9c"
+        },
+        {
+          "path": "docs/architecture/target/modules/x02.md",
+          "before_sha256": "bdfced8d53f181be4565110c1e34030be2f13d42d3385e9ef31b307a85ff3d4a",
+          "after_sha256": "d47978193ed08e70f93a5e2b573a04c2421934df820bed02f79c2563e46e6386"
+        }
+      ]
     }
   ]
 }

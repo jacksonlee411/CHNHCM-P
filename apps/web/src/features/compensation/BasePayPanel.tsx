@@ -152,7 +152,7 @@ export function BasePayPanel({
         onSaved={(receipt) => {
           setEdit(undefined);
           opener.current = 'pay-more';
-          setNotice('已保存 · 申请号 ' + receipt.submissionId);
+          setNotice('已保存');
           const index = data.dates.findIndex((node) => node.awardId === receipt.award.awardId);
           const adjacent = index >= 0 ? data.dates[index - 1] ?? data.dates[index + 1] : undefined;
           setQueryParams({
@@ -178,9 +178,9 @@ export function BasePayPanel({
     return (
       <>
         <HistoryNotice
-          label={route.state?.comparisonParent ? '返回核定原件' : params.has('returnLog') ? '返回变更日志' : '返回工资核定'}
+          label={route.state?.payrollSource ? '返回工资试算' : route.state?.comparisonParent ? '返回核定原件' : params.has('returnLog') ? '返回变更日志' : '返回工资核定'}
           onReturn={() => {
-            if (route.state?.comparisonParent) { navigate(-1); return; }
+            if (route.state?.comparisonParent || route.state?.payrollSource) { navigate(-1); return; }
             if (params.has('returnLog')) {
               const saved=logPositions(session).get(route.state?.logVisit);
               if (saved && sourceFocus) navigate(saved.href,{replace:true,state:{logVisit:route.state.logVisit,enteredFrom:saved.enteredFrom}});

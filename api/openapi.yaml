@@ -14361,6 +14361,184 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/compensation/delivery-receipts/{submissionId}:
+    get:
+      operationId: getAwardDeliveryReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: submissionId, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/DeliveryReceipt'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/access:
+    get:
+      operationId: getPayrollAccess
+      parameters:
+        - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollAccess'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/workbench:
+    get:
+      operationId: getPayrollDesk
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollDesk'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/periods:
+    post:
+      operationId: createPayrollPeriod
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollPeriodRequest'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollPeriod'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}:
+    get:
+      operationId: getPayrollTerm
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollTermState'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/mapping:
+    post:
+      operationId: setPayrollMapping
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollMappingRequest'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollMapping'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/receive:
+    post:
+      operationId: receivePayrollDelivery
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollReceiveRequest'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollTermState'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/recover:
+    post:
+      operationId: recoverPayrollDeliveries
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollRecoverRequest'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollTermState'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/trials:
+    post:
+      operationId: runPayrollTrial
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollTrialRequest'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollTrial'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/trials/{id}:
+    get:
+      operationId: getPayrollTrial
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollTrial'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/trials/{id}/cancel:
+    post:
+      operationId: cancelPayrollTrial
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollRecoverRequest'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollTrial'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/trial-receipts/{submissionId}:
+    get:
+      operationId: getPayrollTrialReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: submissionId, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollTrial'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
 components:
   securitySchemes:
     session:
@@ -14368,6 +14546,180 @@ components:
       in: cookie
       name: chnhcm_session
   schemas:
+    PayrollAccess:
+      type: object
+      additionalProperties: false
+      required: [read, run, configure]
+      properties:
+        read: {type: boolean}
+        history: {type: boolean}
+        run: {type: boolean}
+        configure: {type: boolean}
+    DeliveryReceipt:
+      type: object
+      additionalProperties: false
+      required: [awardId, revision, purpose, deliveryId, version, from]
+      properties:
+        awardId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        purpose: {type: string}
+        deliveryId: {type: string, format: uuid}
+        version: {type: integer}
+        submissionId: {$ref: '#/components/schemas/AwardSubmissionId'}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+    PayrollPeriod:
+      type: object
+      additionalProperties: false
+      required: [id, month, basis, denominator]
+      properties:
+        id: {type: string, format: uuid}
+        month: {type: string}
+        basis: {type: string}
+        denominator: {type: integer}
+    PayrollPeriodRequest:
+      type: object
+      additionalProperties: false
+      required: [month, basis]
+      properties:
+        month: {type: string}
+        basis: {type: string}
+    PayrollTerm:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, personId, name, number]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        name: {type: string}
+        number: {type: string}
+    PayrollDesk:
+      type: object
+      additionalProperties: false
+      required: [read, run, configure, terms, calendars, defaultEffectiveDate]
+      properties:
+        read: {type: boolean}
+        run: {type: boolean}
+        configure: {type: boolean}
+        terms: {type: array, items: {$ref: '#/components/schemas/PayrollTerm'}}
+        calendars: {type: array, items: {$ref: '#/components/schemas/PayrollPeriod'}}
+        defaultEffectiveDate: {type: string, format: date}
+    PayrollMapping:
+      type: object
+      additionalProperties: false
+      required: [revision, from, frequency, factor]
+      properties:
+        revision: {type: string, format: uuid}
+        from: {type: string, format: date}
+        frequency: {type: string}
+        factor: {type: integer}
+    PayrollMappingRequest:
+      type: object
+      additionalProperties: false
+      required: [version, from, frequency, factor, expectedRevision]
+      properties:
+        version: {type: integer}
+        from: {type: string, format: date}
+        frequency: {type: string}
+        factor: {type: integer}
+        expectedRevision: {type: string}
+    PayrollDelivery:
+      type: object
+      additionalProperties: false
+      required: [mappings, from, version, deliveryId, awardId, revision, frequency, amount, action, state]
+      properties:
+        mappings: {type: array, items: {$ref: '#/components/schemas/PayrollMapping'}}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        version: {type: integer}
+        deliveryId: {type: string, format: uuid}
+        awardId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        frequency: {type: string}
+        amount: {type: string}
+        action: {type: string}
+        state: {type: string}
+        issue: {type: string}
+        adoptionId: {type: string, format: uuid}
+        mapping: {$ref: '#/components/schemas/PayrollMapping'}
+    PayrollTrialRef:
+      type: object
+      additionalProperties: false
+      required: [id, status, month]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string}
+        month: {type: string}
+    PayrollTermState:
+      type: object
+      additionalProperties: false
+      required: [head, received, adopted, sources, trials, history]
+      properties:
+        head: {type: integer}
+        received: {type: integer}
+        adopted: {type: integer}
+        sources: {type: array, items: {$ref: '#/components/schemas/PayrollDelivery'}}
+        trials: {type: array, items: {$ref: '#/components/schemas/PayrollTrialRef'}}
+        history: {type: boolean}
+    PayrollReceiveRequest:
+      type: object
+      additionalProperties: false
+      required: [version, deliveryId]
+      properties:
+        version: {type: integer}
+        deliveryId: {type: string, format: uuid}
+    PayrollRecoverRequest:
+      type: object
+      additionalProperties: false
+    PayrollTrialRequest:
+      type: object
+      additionalProperties: false
+      required: [calendarId]
+      properties:
+        calendarId: {type: string, format: uuid}
+    PayrollLine:
+      type: object
+      additionalProperties: false
+      required: [from, until, awardId, revision, deliveryId, adoptionId, version, componentId, currency, unit, frequency, amount, appliedSteps, mapping, covered, exact]
+      properties:
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        awardId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        deliveryId: {type: string, format: uuid}
+        adoptionId: {type: string, format: uuid}
+        version: {type: integer}
+        componentId: {type: string, format: uuid}
+        currency: {type: string}
+        unit: {type: string}
+        frequency: {type: string}
+        amount: {type: string}
+        appliedSteps: {type: array, items: {type: string}}
+        mapping: {$ref: '#/components/schemas/PayrollMapping'}
+        covered: {type: integer}
+        exact: {type: string}
+    PayrollTrial:
+      type: object
+      additionalProperties: false
+      required: [calendarId, item, submissionId, id, month, status, assignmentId, personId, allocationId, assignmentSource, employerId, calendar, calendarName, rule, watermark, lines, gross]
+      properties:
+        calendarId: {type: string, format: uuid}
+        item: {type: string}
+        submissionId: {$ref: '#/components/schemas/AwardSubmissionId'}
+        id: {type: string, format: uuid}
+        month: {type: string}
+        status: {type: string}
+        assignmentId: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        allocationId: {type: string, format: uuid}
+        assignmentSource: {type: string, format: uuid}
+        employerId: {type: string, format: uuid}
+        calendar: {$ref: '#/components/schemas/PayrollPeriod'}
+        calendarName: {type: string}
+        rule: {type: string}
+        watermark: {type: integer}
+        lines: {type: array, items: {$ref: '#/components/schemas/PayrollLine'}}
+        gross: {type: string}
     PayAllowance:
       type: object
       additionalProperties: false

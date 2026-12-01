@@ -1,0 +1,50 @@
+{
+  "command": "CHNHCM_HEADED_ZOOM=1 make smoke SMOKE_PROFILE=\"pay223-accept --fixed-web\" SMOKE_ARGS=\"payroll223.spec.ts compensation214.spec.ts compensation217.spec.ts --workers=1\"",
+  "outcome": "14 passed (3.7m)",
+  "cases": [
+    {
+      "case": "月薪",
+      "browser": "Chromium",
+      "nativeZoom": 1,
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "sameReferenceHeader": true,
+      "sourceReturnFocus": true,
+      "screenshot": "monthly-100.png",
+      "outerWidth": 1440,
+      "outerHeight": 900
+    },
+    {
+      "case": "年薪",
+      "browser": "Chromium",
+      "nativeZoom": 2,
+      "innerWidth": 640,
+      "innerHeight": 450,
+      "clientWidth": 632,
+      "scrollWidth": 632,
+      "sameReferenceHeader": true,
+      "sourceReturnFocus": true,
+      "screenshot": "annual-200.png",
+      "outerWidth": 1280,
+      "outerHeight": 1039
+    }
+  ],
+  "executed": [
+    "✓   1 [enterprise-maintenance] › tests/e2e/enterprise304.spec.ts:79:1 › 140 企业首条后移预览跨闰日，取消后保留来源 (10.8s)",
+    "✓   2 [enterprise-maintenance] › tests/e2e/enterprise304.spec.ts:96:1 › 304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史 (24.4s)",
+    "✓   3 [enterprise-maintenance] › tests/e2e/enterprise304.spec.ts:224:1 › 304 草稿取消、冲突重读和丢失响应查回 (10.1s)",
+    "✓   4 [enterprise-maintenance] › tests/e2e/enterprise304.spec.ts:318:1 › 304 查询者在桌面查看唯一企业、记录与历史只读 (5.9s)",
+    "✓   5 [enterprise-maintenance] › tests/e2e/enterprise304.spec.ts:361:1 › 304 企业更名保持部门当前及历史路径独立 (13.7s)",
+    "✓   6 [chromium] › tests/e2e/compensation214.spec.ts:11:1 › 219 失效的人员和任职日志书签返回名录标题 (5.0s)",
+    "✓   7 [chromium] › tests/e2e/compensation214.spec.ts:26:1 › 219 无日志列举权的读者可从复制的链接查阅准确职务原件 (18.7s)",
+    "✓   8 [chromium] › tests/e2e/compensation214.spec.ts:348:3 › 214 人员名录同级薪酬、断线查回及跨日原件 1440×900 (24.8s)",
+    "✓   9 [chromium] › tests/e2e/compensation214.spec.ts:360:1 › 214 同级薪酬键盘办理及原件返回 原生200% (19.3s)",
+    "✓  10 [chromium] › tests/e2e/compensation217.spec.ts:188:1 › 217 实际任职年薪、月薪和撤去预览 1440×900 (16.3s)",
+    "✓  11 [chromium] › tests/e2e/compensation217.spec.ts:199:1 › 217 混合单位办理及原件返回 原生200% (21.3s)",
+    "✓  12 [chromium] › tests/e2e/compensation217.spec.ts:212:1 › 217 原年薪更正时选择同计划的新薪标修订 (11.7s)",
+    "✓  13 [chromium] › tests/e2e/payroll223.spec.ts:146:3 › 223 月薪、原号查回与撤权 (16.2s)",
+    "✓  14 [chromium] › tests/e2e/payroll223.spec.ts:146:3 › 223 年薪原额与原生放大 (20.5s)"
+  ]
+}

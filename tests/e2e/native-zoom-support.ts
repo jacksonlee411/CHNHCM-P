@@ -21,14 +21,14 @@ export async function calibrateDesktopWindow(page: Page) {
 
 // Set the browser's native tab zoom. A private extension avoids dependence on
 // X11 keystroke injection; CSS zoom and device scale are never substituted.
-export async function nativeZoomBrowser() {
+export async function nativeZoomBrowser(headed = false) {
   const directory=mkdtempSync(join(tmpdir(),'chnhcm-native-zoom-'));
   const extension=join(directory,'extension');mkdirSync(extension);
   writeFileSync(join(extension,'manifest.json'),JSON.stringify({manifest_version:3,name:'CHNHCM native zoom verification',version:'1.0',permissions:['tabs'],background:{service_worker:'worker.js'}}));
   writeFileSync(join(extension,'worker.js'),'chrome.runtime.onInstalled.addListener(()=>{});');
   let context:Awaited<ReturnType<typeof chromium.launchPersistentContext>>|undefined;
   try {
-    context=await chromium.launchPersistentContext(join(directory,'profile'),{channel:'chromium',headless:true,baseURL:localConnection().webOrigin,viewport:{width:1280,height:900},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
+    context=await chromium.launchPersistentContext(join(directory,'profile'),{channel:'chromium',headless:!headed,...(headed ? {deviceScaleFactor:undefined,isMobile:undefined} : {}),baseURL:localConnection().webOrigin,viewport:headed?null:{width:1280,height:900},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
     const worker=context.serviceWorkers()[0]??await context.waitForEvent('serviceworker');
     const page=await context.newPage();
     return {page,context,

@@ -1,0 +1,171 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+
+	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	"chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+func feedTx(ctx context.Context) (pgx.Tx, error) {
+	tx, ok := dbtx.From(ctx)
+	if !ok {
+		return nil, errors.New("delivery feed requires a bound transaction")
+	}
+	return tx, nil
+}
+func (s *Store) DeliveryHead(ctx context.Context, assignment string) (n int64, err error) {
+	tx, err := feedTx(ctx)
+	if err != nil {
+		return
+	}
+	err = tx.QueryRow(ctx, `SELECT coalesce(max(version),0) FROM compensation.award_delivery WHERE instance_id=$1 AND assignment_id=$2 AND purpose='BASE_PAY'`, s.Instance, assignment).Scan(&n)
+	return
+}
+func (s *Store) DeliveryAt(ctx context.Context, assignment string, version int64) (out c.Delivery, err error) {
+	tx, err := feedTx(ctx)
+	if err != nil {
+		return
+	}
+	err = tx.QueryRow(ctx, `SELECT d.envelope FROM compensation.delivery_outbox o JOIN compensation.award_delivery d USING(instance_id,delivery_id)
+ WHERE d.instance_id=$1 AND d.assignment_id=$2 AND d.purpose='BASE_PAY' AND d.version=$3`, s.Instance, assignment, version).Scan(&out)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = unavailable()
+	}
+	return
+}
+func (s *Store) DeliveredAssignments(ctx context.Context) ([]string, error) {
+	tx, e := feedTx(ctx)
+	if e != nil {
+		return nil, e
+	}
+	rows, e := tx.Query(ctx, "SELECT DISTINCT assignment_id::text FROM compensation.award_delivery WHERE instance_id=$1 ORDER BY 1", s.Instance)
+	if e != nil {
+		return nil, e
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func deliveryQuote(r awardRow) c.Quote {
+	b := r.adoption.Basis
+	return c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: r.ID, Revision: r.Revision}, PayMeasure: r.adoption.measure(), Amount: r.Amount,
+		Plan: b.PlanID, PlanRevision: b.PlanRevision, RateRevision: b.RateRevision, Component: b.ComponentID, ComponentName: b.ComponentName, Applied: []string{}}
+}
+func receiptOf(d c.Delivery, key string) c.DeliveryReceipt {
+	return c.DeliveryReceipt{AwardRevisionRef: d.Original.AwardRevisionRef, ID: d.ID, Version: d.Version, Purpose: d.Purpose, Submission: key, From: d.From, Until: d.Until}
+}
+
+// The caller holds the award timeline lock. Capture the actual replacement after the source change.
+func (s *Store) createDelivery(ctx context.Context, u *unit, r awardRow) error {
+	t := r.adoption.Term
+	head, e := s.DeliveryHead(ctx, r.Assignment)
+	if e != nil {
+		return e
+	}
+	d := c.Delivery{ID: foundation.NewID(), Instance: s.Instance, Person: t.Person, Assignment: r.Assignment, Employer: t.Employer, TermSource: t.Source,
+		Version: head + 1, Purpose: c.BasePayPurpose, Action: r.Action, Reason: r.Reason, DecidedAt: r.Day, RecordedAt: r.RecordedAt, Original: deliveryQuote(r)}
+	if r.Note != "" {
+		d.Reason = r.Note
+	}
+	d.From = r.Day
+	if head > 0 {
+		pred, e := s.DeliveryAt(ctx, r.Assignment, head)
+		if e != nil {
+			return e
+		}
+		d.Previous = pred.ID
+	}
+	if e = u.tx.QueryRow(ctx, `SELECT coalesce(min(start_date)::text,'') FROM compensation.award_period WHERE instance_id=$1 AND assignment_id=$2 AND start_date>$3`, s.Instance, r.Assignment, r.Day).Scan(&d.Until); e != nil {
+		return e
+	}
+	if r.Action == "WITHDRAW" {
+		prior, e := s.previousAward(ctx, u, r.Assignment, r.Day)
+		if e != nil {
+			return e
+		}
+		if prior != nil {
+			q := deliveryQuote(*prior)
+			d.Effective = &q
+		}
+	} else {
+		d.Effective = &d.Original
+	}
+	_, e = u.tx.Exec(ctx, `INSERT INTO compensation.award_delivery(instance_id,assignment_id,purpose,version,delivery_id,award_id,revision,predecessor,envelope) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, s.Instance, r.Assignment, d.Purpose, d.Version, d.ID, r.ID, r.Revision, optional(d.Previous), d)
+	if e != nil {
+		return e
+	}
+	_, e = u.tx.Exec(ctx, "INSERT INTO compensation.delivery_outbox(instance_id,delivery_id) VALUES($1,$2)", s.Instance, d.ID)
+	return e
+}
+func (s *Store) readDeliveryReceipt(ctx context.Context, u *unit, key string) (out c.DeliveryReceipt, err error) {
+	var d c.Delivery
+	err = u.tx.QueryRow(ctx, `SELECT d.envelope FROM compensation.delivery_receipt r JOIN compensation.award_delivery d USING(instance_id,delivery_id)
+ WHERE r.instance_id=$1 AND r.subject_id=$2 AND r.request_id=$3`, s.Instance, u.guard.Principal().ID, key).Scan(&d)
+	if err != nil {
+		return
+	}
+	if _, err = s.readOriginal(ctx, u, d.Original.ID, d.Original.Revision, true); err != nil {
+		return
+	}
+	return receiptOf(d, key), nil
+}
+func (s *Store) DeliveryReceipt(ctx context.Context, cred foundation.Credentials, key string) (out c.DeliveryReceipt, err error) {
+	if !foundation.ValidID(key) {
+		return out, unavailable()
+	}
+	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
+		var e error
+		out, e = s.readDeliveryReceipt(ctx, u, key)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return unavailable()
+		}
+		return e
+	})
+	return
+}
+
+// Restore the current effective periods of pre-existing awards. Recheck each
+// assignment under its normal writer lock so concurrent starts are idempotent.
+func (s *Store) ResumeBasePay(ctx context.Context) error {
+	const missing = `NOT EXISTS (SELECT FROM compensation.award_delivery d WHERE
+ (d.instance_id,d.award_id,d.revision)=(p.instance_id,p.award_id,p.revision))`
+	rows, err := s.Pool.Query(ctx, "SELECT DISTINCT p.assignment_id::text FROM compensation.award_period p WHERE p.instance_id=$1 AND "+missing+" ORDER BY 1", s.Instance)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+			ctx := dbtx.With(ctx, tx)
+			u := &unit{tx: tx}
+			if err := u.lock(ctx, "base-pay/term/"+s.Instance+"/"+id); err != nil {
+				return err
+			}
+			rows, err := tx.Query(ctx, awardSelect+`JOIN compensation.award_period p USING(instance_id,award_id,revision)
+ WHERE p.instance_id=$1 AND p.assignment_id=$2 AND `+missing+" ORDER BY p.start_date", s.Instance, id)
+			if err != nil {
+				return err
+			}
+			originals, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (awardRow, error) { return scanAward(row) })
+			if err != nil {
+				return err
+			}
+			for _, r := range originals {
+				if err := s.createDelivery(ctx, u, r); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

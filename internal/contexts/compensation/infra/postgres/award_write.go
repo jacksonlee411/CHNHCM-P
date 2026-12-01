@@ -217,6 +217,13 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 		if _, e = u.tx.Exec(ctx, "INSERT INTO compensation.award_outbox VALUES($1,$2,$3,$4)", s.Instance, assignment, r.ID, r.Revision); e != nil {
 			return e
 		}
+		stored, e := s.lookupAward(ctx, u, r.ID, r.Revision)
+		if e != nil {
+			return e
+		}
+		if e = s.createDelivery(ctx, u, stored); e != nil {
+			return e
+		}
 		out.Submission = key
 		out.Award, e = s.readOriginal(ctx, u, r.ID, r.Revision, true)
 		return e

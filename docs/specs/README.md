@@ -44,6 +44,8 @@
 
 ## 实施与验证去向
 
+薪酬与工资核算的后续设计按经办任务查阅。[M09 周期分配与个人授予](m09/222-compensation-cycle-allocation.md) · [M09 下发与 M10 工资采用](m10/221-award-delivery-adoption.md) · [三阶段实施路线图](../plans/223-compensation-payroll-roadmap.md)
+
 [在办计划](../governance/catalog/README.md#catalog-in-progress) · [待启动计划](../governance/catalog/README.md#catalog-not-started) · [待审文稿](../governance/catalog/README.md#catalog-review) · [按关联号查方案评审和实施验收](../governance/catalog/README.md#catalog-evidence)
 
 ## 历史编写记录

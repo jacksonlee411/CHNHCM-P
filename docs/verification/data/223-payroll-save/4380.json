@@ -1,0 +1,100 @@
+{
+  "profile": "default",
+  "origin": "http://127.0.0.1:4380",
+  "apiPort": 8380,
+  "databasePort": 54370,
+  "base": "7c9c009612a0b679b19b9151ef7e99e1ce7cfcf1",
+  "verifiedApiSHA256": "14a9f6923df98ba2cc8fb5220af65b96bc90462a8079ced641fb989ba28c18ec",
+  "verifiedWebEntry": "assets/index-BVDEoRay.js",
+  "verifiedWebEntrySHA256": "8f89a61fa814dbba1d3e98d955a313743f4318cce2ebe53198baa3b10f810bab",
+  "isolatedAndLiveBuildsMatch": true,
+  "protectedTables": {
+    "award_revision": 7,
+    "award_receipt": 7,
+    "award_period": 6,
+    "award_timeline": 4,
+    "award_outbox": 7,
+    "plan_version": 7,
+    "plan_revision": 7,
+    "grade_rate_version": 6,
+    "grade_rate_revision": 6
+  },
+  "backup": {
+    "archiveEntries": 2020,
+    "databaseSHA256": "490a103b22db1507ac9bdb3f5e8bde9068cced2479c037a8345acd917d87722f",
+    "oldAPI": "4f118bc1b45ee4076c1ff85eb40640a8a8116542be435034ff8533433bf0dd5d"
+  },
+  "restoredDatabase": true,
+  "liveBrowser": {
+    "legacyTermsSelectable": 2,
+    "oldDeliveryReceiptsReadable": 3,
+    "results": [
+      {
+        "month": "2027-02",
+        "gross": "2500.00",
+        "covered": 10,
+        "denominator": 20,
+        "originalAndAdoptionMatch": true,
+        "url": "http://127.0.0.1:4380/payroll/workbench?assignment=894cb7f0-72e1-4ff0-8bd6-7ff31085d7c3&period=586a3e63-00a2-4901-8e61-250b795a82c8&trial=039b93f9-618e-4847-9e48-f07601b1e8a7"
+      },
+      {
+        "month": "2027-04",
+        "gross": "5555.56",
+        "covered": 20,
+        "denominator": 30,
+        "originalAndAdoptionMatch": true,
+        "url": "http://127.0.0.1:4380/payroll/workbench?assignment=6adedd4d-2b28-4a08-8e81-87a131fccc48&period=9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f&trial=e44071a4-48ac-46e0-962e-652992d7452e"
+      }
+    ]
+  },
+  "legacy": {
+    "scope": "fix-final",
+    "planDays": 12,
+    "policyOriginals": 8,
+    "policyReceipts": 8,
+    "payOriginals": 5,
+    "payReceipts": 5,
+    "legacyAdjustment": {
+      "before": "当次比较依据未留存",
+      "after": "13,000.00 元/月"
+    },
+    "annualSHA": "d01e8e0d647d8d78c85e3d6d949d01d0f163163c05e01336ed84072786cf506d",
+    "sameJobRail": [
+      "10px 32px",
+      "14px",
+      "生效日期"
+    ],
+    "roles": [
+      {
+        "role": "admin",
+        "dates": [
+          "2026-11-30",
+          "2027-01-01"
+        ],
+        "groups": 3,
+        "preLogHistoryRequests": 0,
+        "preLogOriginalRequests": 0,
+        "oldTable": 0,
+        "exactOriginals": 2,
+        "comparisonBeforeOriginal": true,
+        "returnedFocus": true,
+        "directPayAndHistory": true
+      },
+      {
+        "role": "reader",
+        "dates": [
+          "2026-11-30",
+          "2027-01-01"
+        ],
+        "groups": 3,
+        "preLogHistoryRequests": 0,
+        "preLogOriginalRequests": 0,
+        "oldTable": 0,
+        "exactOriginals": 2,
+        "comparisonBeforeOriginal": true,
+        "returnedFocus": true,
+        "directPayAndHistory": true
+      }
+    ]
+  }
+}

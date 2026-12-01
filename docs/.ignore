@@ -11,6 +11,7 @@
 !/specs/m03/
 !/specs/m04/
 !/specs/m09/
+!/specs/m10/
 !/adr/002-technology-stack.md
 !/adr/003-implementation-stages.md
 !/adr/009-mainland-organization-terms.md
@@ -35,6 +36,7 @@
 !/adr/213-administrator-maintenance-and-effectivity.md
 !/architecture/004-repository-layout.md
 !/architecture/007-m02-entry.md
+!/architecture/220-compensation-payroll-architecture.md
 !/architecture/316-object-and-configuration-models.md
 !/assets/006-preservation-contract.md
 !/governance/005-branches-and-documents.md
@@ -72,3 +74,5 @@
 !/specs/m09/212-compensation-configuration-pages.md
 !/specs/m09/215-assignment-base-pay.md
 !/specs/m09/216-assignment-base-pay-contract.md
+!/specs/m09/222-compensation-cycle-allocation.md
+!/specs/m10/221-award-delivery-adoption.md

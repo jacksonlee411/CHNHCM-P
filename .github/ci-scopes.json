@@ -42,6 +42,8 @@
     },
     "compensation": {
       "frontend": [
+        "apps/web/src/features/payroll/Workbench.tsx",
+        "apps/web/src/features/payroll/TrialFacts.tsx",
         "apps/web/src/features/compensation/BasePayEditor.tsx",
         "apps/web/src/features/compensation/BasePayFacts.tsx",
         "apps/web/src/features/compensation/BasePayPanel.tsx",
@@ -66,9 +68,11 @@
         "compensation210.spec.ts",
         "compensation-plans210.spec.ts",
         "compensation214.spec.ts",
-        "compensation217.spec.ts"
+        "compensation217.spec.ts",
+        "payroll223.spec.ts"
       ],
       "backend_prefixes": [
+        "internal/contexts/payroll/",
         "internal/contexts/compensation/",
         "internal/contexts/configuration/"
       ],
@@ -358,7 +362,7 @@
   },
   "integration_prefixes": {
     "access_management": ["AccessManagement"],
-    "compensation": ["Compensation", "AssignmentBasePay"],
+    "compensation": ["Compensation", "AssignmentBasePay", "PayrollTrial"],
     "recruiting": ["Recruiting"],
     "personnel": ["Personnel"],
     "businessunit": [
