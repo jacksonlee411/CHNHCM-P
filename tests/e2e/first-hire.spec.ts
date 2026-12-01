@@ -1900,7 +1900,18 @@ async function offerHireJourney(page:Page,sample:Awaited<ReturnType<typeof seed>
     await expect(page.getByText('已接受',{exact:true})).toBeVisible();
     await expect(button('按录用办理入职')).toHaveCount(0);
     await openRegister(page);
-    const search=page.getByRole('textbox',{name:'姓名或人员编号'});await search.fill(sample.name);await search.press('Enter');
+    const oldLinks = page.locator('a[data-object-link]');
+    await expect(oldLinks.first()).toBeVisible();
+    const release = await holdRead(page, url => url.pathname === '/api/v1/persons/queries');
+    const search=page.getByRole('textbox',{name:'姓名或人员编号'});
+    try {
+      await search.fill(sample.name);
+      await search.press('Enter');
+      await expect(oldLinks).toHaveCount(0);
+    } finally {
+      release();
+    }
+    await expect(page).toHaveURL(url => url.searchParams.has('ref'));
     await expect(page.getByText('1 笔办理',{exact:true})).toBeVisible();
     const hireRow=page.locator('a[data-object-link]').filter({hasText:'入职'});
     await hireRow.click();

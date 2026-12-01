@@ -194,7 +194,8 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
   const listing = person.useRead(JSON.stringify([route.key, query]), async () =>
     unwrap(await api.GET('/api/v1/employment-actions', { params: { query } })),
   );
-  const data = listing.data,
+  const [preparingQuery, setPreparingQuery] = useState(false);
+  const data = preparingQuery ? undefined : listing.data,
     [draft, setDraft] = useState(''),
     [error, setError] = useState('');
   // A name, type or date filter can legitimately have no intersection with
@@ -225,7 +226,7 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
   const countKey=JSON.stringify({...query,page:undefined});
   const lastCount=useRef<{key:string;total:number} | undefined>(undefined);
   useEffect(()=>{if(data)lastCount.current={key:countKey,total:data.total};},[countKey,data]);
-  const knownTotal = data?.total ?? (!listing.error && lastCount.current?.key===countKey ? lastCount.current.total : undefined);
+  const knownTotal = data?.total ?? (!preparingQuery && !listing.error && lastCount.current?.key===countKey ? lastCount.current.total : undefined);
   const localSearch = useRef<string | undefined>(undefined);
   const request = useRef(0);
   const initializeDraft = useRef(true);
@@ -235,6 +236,7 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
     const local = navigation !== 'POP' && localSearch.current === route.search;
     localSearch.current = undefined;
     request.current++;
+    setPreparingQuery(false);
     setError('');
     if (!local) {
       initializeDraft.current = true;
@@ -245,6 +247,7 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
   useLayoutEffect(() => {
     if (listing.status === 401 || listing.status === 403) {
       request.current++;
+      setPreparingQuery(false);
       initializeDraft.current = true;
       appliedName.current = undefined;
       lastCount.current = undefined;
@@ -283,7 +286,10 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
     if (next.toString() !== location.search.slice(1)) {
       localSearch.current = '?' + next;
       setParams(next);
-    } else listing.refresh();
+    } else {
+      setPreparingQuery(false);
+      listing.refresh();
+    }
   }
   const denied = listing.status === 401 || listing.status === 403;
   async function apply(values: Record<string,string> = {}, newQuery = false) {
@@ -298,12 +304,14 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
       let nextRef = nameRef;
       if (!carryApplied) {
         if (word) {
+          setPreparingQuery(true);
           const access = unwrap(await api.GET('/api/v1/employment-actions/context'));
           if (!active()) return;
           if (!access.canList) {
             initializeDraft.current = true;
             appliedName.current = undefined;
             setDraft('');
+            setPreparingQuery(false);
             listing.invalidate();
             return;
           }
@@ -316,6 +324,7 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
       update({ ...values, ref: nextRef, page: '1' });
     } catch (e) {
       if (active()) {
+        setPreparingQuery(false);
         setError(person.message(e));
         if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
           initializeDraft.current = true;
