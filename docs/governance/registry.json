@@ -4371,9 +4371,9 @@
       "review": {
         "date": "2026-12-01",
         "reviewer": "Codex 按领域合同、消费者及实际构建逐项复评",
-        "scope": "第三阶段 location 与 legal 两类，联验 purpose、岗位和直接入职。保护旧来源、完整期间、原采用、当前授权及两处固定环境。其余两阶段继续在办。",
+        "scope": "第四阶段 rate、plan 两类，组成、范围及个人基本月薪随计划联验。固定环境核对已有资料和授权，个人核定在同构建专属环境实办。第五阶段待另行安排。",
         "result": "accepted",
-        "evidence": "docs/verification/408-catalog-maintenance-phase3.md"
+        "evidence": "docs/verification/408-catalog-maintenance-phase4.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -29833,6 +29833,66 @@
           "运行受影响的真实 DB/API 与浏览器分片；两处固定环境保留，破坏性情形使用专属库。"
         ],
         "conclusion": "第三阶段 location、legal 两类 2/2 通过，最终逐项完整复评无新增问题。",
+        "evidence_access": "mixed",
+        "follow_up": "docs/verification/408-catalog-maintenance-phase4.md"
+      },
+      {
+        "path": "docs/verification/408-catalog-maintenance-phase4.md",
+        "related_documents": [
+          "CHNHCM-408",
+          "CHNHCM-406",
+          "CHNHCM-213",
+          "CHNHCM-316",
+          "CHNHCM-012",
+          "CHNHCM-120",
+          "CHNHCM-121",
+          "CHNHCM-211",
+          "CHNHCM-212",
+          "CHNHCM-215",
+          "CHNHCM-216",
+          "CHNHCM-028"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "d85f263d4f1924b882a3e4976706f87c4e3c10c3",
+        "working_tree": "dirty",
+        "change_description": "在第三阶段交接基线上构建薪标及计划独立期限、整期引用保护、精确删除回执和核定草稿重读。构建清单的 2,101 份输入与产品提交 a8e72ef7bb0c60d507b6077c5930cd3beabfd18f 逐份相符。",
+        "environment": "wt-dev-e 专属 PostgreSQL 与旧库原地升级、最终 Go 服务和静态前端、桌面及有界面原生 200% Chromium。固定环境 t03-first-e 与 details-407-e。",
+        "scope": "rate、plan 两类及 component、scope、award 的真实消费。复测前三阶段受影响流程、两库原资料及固定地址。",
+        "results": [
+          {
+            "check": "初查发现薪标和计划无法直接表达独立末日，旧删除回执缺原日适用结果。实办另检出核定草稿重读丢输入和三月书签日期丢失。",
+            "result": "failed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase4.md"
+          },
+          {
+            "check": "末轮按两类从头复验，跨空档和反向缩期整笔拒绝，连续换版、按所选修订删除及原号恢复均符合预期。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase4.md"
+          },
+          {
+            "check": "计划组成和范围整版保存。真实任职在两份计划间选择，六月核定 10,800 元，十月查回原额、当日薪带和 350 元津贴。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase4.md"
+          },
+          {
+            "check": "真实旧库升级复核三日两类资料和四笔旧请求。最终构建 21 项薪酬浏览器检查和 15 项前三阶段回归通过。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase4.md"
+          },
+          {
+            "check": "两套固定库分别还原对账，更新后复查权限与先前样本。4497 可按业务日或保存时来源打开薪标和计划，个人金额按既有授权显示。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase4.md"
+          }
+        ],
+        "limitations": [
+          "4497 现有账号对合成任职没有个人工资办理权，库内核定为零。按调整后的 216 约定，个人原额和当日制度取自同构建专属环境的实办。",
+          "本轮覆盖受影响的 DB/API 和浏览器用例。第五阶段的 45 类完整复查另计。"
+        ],
+        "conclusion": "第四阶段职级薪酬标准和薪酬计划 2/2 通过。末轮同一构建的两类完整复评无新增问题。",
         "evidence_access": "mixed"
       }
     ]
