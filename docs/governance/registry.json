@@ -29415,6 +29415,49 @@
         ],
         "conclusion": "第二阶段 30 类通过，累计 36/45。最终完整复评未发现新增主要问题，两个手工环境保留运行。",
         "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/407-detail-templates-phase2-retest.md",
+        "related_documents": [
+          "CHNHCM-407",
+          "CHNHCM-012"
+        ],
+        "format": "numbered",
+        "purpose": "retest",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "677f874c8fb30bc34925dc3a20cce2d675213f28",
+        "working_tree": "clean",
+        "change_description": "复验产品与长期焦点合同取自本地提交，复验记录另行提交。",
+        "environment": "wt-dev-e 的 4496、4497，专属 PostgreSQL、Chromium 与原生桌面缩放。",
+        "scope": "六批 30 类详情的原件、日期、草稿、受限读取、页签、焦点和原地址复验。",
+        "results": [
+          {
+            "check": "30 类从真实菜单或父详情复验，1440×900 及原生 200% 逐类测量，三种角色实查。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase2-retest.md"
+          },
+          {
+            "check": "原采用、后继、失效日期、无效来源、同一类型双地址和两条列表返回路径复验。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase2-retest.md"
+          },
+          {
+            "check": "27 项真实 PostgreSQL/Go/API 集成测试、最终 30/30 与专项 3/3 浏览器回归及 make check。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase2-retest.md"
+          },
+          {
+            "check": "两个固定环境各 229 张表的行数及摘要、运行中 API、原址全部 Web 资源复查。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase2-retest.md"
+          }
+        ],
+        "limitations": [
+          "第三阶段的九类办理对象另行验收。"
+        ],
+        "conclusion": "六轮复评及整改后，第二阶段 30/30，累计 36/45。两个固定地址更新后复查通过。",
+        "evidence_access": "repository"
       }
     ]
   },

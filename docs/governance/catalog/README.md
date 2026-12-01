@@ -127,7 +127,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（90）](#evidence-acceptance) · [问题复验（68）](#evidence-retest) · [方案评审（113）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（90）](#evidence-acceptance) · [问题复验（69）](#evidence-retest) · [方案评审（113）](#evidence-review) · [实施评审与问题排查（6）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -232,6 +232,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 407、012 | [CHNHCM-407 第二阶段分批复评与实页复验](../../verification/407-detail-templates-phase2-retest.md) | 2026-12-01 定稿 | 六轮复评及整改后，第二阶段 30/30，累计 36/45。两个固定地址更新后复查通过。 | 本仓报告 |
 | 406 | [CHNHCM-406 全量详情对象调查计划整改复评](../../verification/406-detail-object-survey-rereview.md) | 2026-11-30 定稿 | 406 修订稿四项整改复评通过，采纳调查计划。全量调查待启动。 [后续记录](../../verification/406-detail-object-survey-additional-review.md) | 本仓报告 |
 | 406 | [CHNHCM-406 调查计划修订与多轮复评](../../verification/406-detail-object-survey-plan-acceptance.md) | 2026-11-30 定稿 | 第三轮完整复核未发现新增主要问题，调查方法采纳。 [后续记录](../../verification/406-detail-object-survey-results.md) | 本仓报告 |
 | 137、134、014 | [CHNHCM-137 项目技能 CI 与规范入口复验](../../verification/137-project-skill-ci.md) | 2026-11-30 定稿 | 纯技能说明进入文档检查，配套脚本和可执行入口仍触发全量。验收交接和现行薪酬规格均可从公开入口定位。 [后续记录](../../verification/137-candidate-modes-and-handover.md) | 本仓报告 |

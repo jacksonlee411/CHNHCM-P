@@ -6,6 +6,8 @@
 
 固定工作树 wt-dev-e 从 `8fa9f58` 开始，已有 20 个本地提交，工作区和 stash 为空。保留第一阶段产品 `a0468fb` 及交接，合入主线 `1569e74`，同步提交 `6018bd0`。文档登记表按路径合并，目录按登记重新生成。先提交批次方案 `b213a58`，再提交受测产品。核对依据包括 012、316、按日维护 120、121 和各对象的现行合同。[共享交互](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-maintenance-templates) · [模型分类](../architecture/316-object-and-configuration-models.md#maintenance-presentation) · [按日合同](../specs/m02/120-dated-maintenance-technical-contract.md) · [接入矩阵](../specs/m02/121-dated-object-admission-matrix.md)
 
+第二阶段后续复评修复了旧修订刷新、薪酬原件、编制下钻与维护的返回焦点和页签关联。当前固定环境及后续样本见[最新复验记录](407-detail-templates-phase2-retest.md)。
+
 ## 2 逐类验收矩阵
 
 下表为 4497 可复查的合成样本。除“人员 → 人员”外，配置菜单均从“设置”进入。用 admin 复核经办，用 reader 复核查询或拒绝。人员明细链接打开同一个人，请在对应栏目选择“查看”。版本行的“原件”链接带来源及记录；地址类型和规则按表中入口选修订或版本。

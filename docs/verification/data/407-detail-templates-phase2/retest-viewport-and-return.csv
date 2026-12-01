@@ -1,0 +1,31 @@
+批次,406类型键,4497样本,100%卡宽CSSpx,100%控制区高CSSpx,100%页面横溢出CSSpx,原生200%内宽CSSpx,原生200%内高CSSpx,原生200%DPR,原生200%纵向可滚距离CSSpx,原生200%页面横溢出CSSpx,查询角色,业务返回及键盘
+1,enterprise,http://127.0.0.1:4497/settings/organization/enterprise/83d3f75d-765e-4d8c-a1a0-de0e3331887b,1260,64,0,640,450,2,373,0,获权只读,唯一直达，取消新增回主按钮
+1,bu,http://127.0.0.1:4497/settings/organization/business-units/f2317e42-83fd-4617-9b70-8ac7ceaae222,1260,64,0,640,450,2,384,0,获权只读,返回列表与浏览器后退都回到原行链接
+1,role,http://127.0.0.1:4497/settings/security/roles/19137e3a-dfc6-437e-94d2-2c10c7147207?q=407+%E9%83%A8%E9%97%A8%E6%9F%A5%E8%AF%A2,1260,64,0,640,450,2,74,0,直达及 Go 均为 403,返回列表与浏览器后退都回到原行链接
+2,document,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72,1260,64,0,640,450,2,1641,0,证件号遮罩,明细关闭回原行，行内应用后还焦
+2,address,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72,1260,64,0,640,450,2,1641,0,获权只读,明细关闭回原行，行内应用后还焦
+2,contact,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72,1260,64,0,640,450,2,1641,0,获权只读,明细关闭回原行，行内应用后还焦
+2,relative,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72,1260,64,0,640,450,2,1641,0,获权只读,明细关闭回原行，行内应用后还焦
+2,education,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72,1260,64,0,640,450,2,1641,0,获权只读,明细关闭回原行，行内应用后还焦
+2,credential,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72,1260,64,0,640,450,2,1641,0,获权只读,明细关闭回原行，行内应用后还焦
+2,bank,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72,1260,64,0,640,450,2,1641,0,银行栏目不可见,明细关闭回原行，行内应用后还焦
+3,addrtype,http://127.0.0.1:4497/settings/personnel/address-types/1b7a82b4-75ae-4dbb-bcae-b6e161015de0?tab=history&revision=e7c7084b-9e82-4829-b0f3-7c823279585d,1260,64,0,640,450,2,119,0,直达及 Go 均为 403,返回列表与浏览器后退都回到原行链接
+3,country,http://127.0.0.1:4497/settings/basic-data/country-regions/b0666d69-c3c0-5a3d-87ff-307e8b440bdf,1260,64,0,640,450,2,449,0,获权只读,返回列表与浏览器后退都回到原行链接
+3,location,http://127.0.0.1:4497/settings/organization/locations/0b511663-ca23-428e-be33-daad0be5844d,1260,64,0,640,450,2,563,0,获权只读,返回列表与浏览器后退都回到原行链接
+3,legal,http://127.0.0.1:4497/settings/organization/legal-entities/80a1954b-ca4e-4593-ae82-9e1bccba42b8,1260,64,0,640,450,2,612,0,获权只读,返回列表与浏览器后退都回到原行链接
+3,purpose,http://127.0.0.1:4497/settings/organization/legal-entities/80a1954b-ca4e-4593-ae82-9e1bccba42b8/purposes,1260,64,0,640,450,2,255,0,获权只读,退出旧版回版本选择，返回法律实体回用途页签
+4,function,http://127.0.0.1:4497/settings/staffing/job-functions/358a9e3b-96a3-4412-9e5b-9933775e1f39,1260,64,0,640,450,2,411,0,获权只读,返回列表与浏览器后退都回到原行链接
+4,family,http://127.0.0.1:4497/settings/staffing/job-families/82b961ed-085c-4bd7-8c05-71e5c8940927,1260,64,0,640,450,2,411,0,获权只读,返回列表与浏览器后退都回到原行链接
+4,job,http://127.0.0.1:4497/settings/staffing/jobs/c038e2c9-51b3-4ba5-b9d2-c211428654d9,1260,64,0,640,450,2,563,0,获权只读,返回列表与浏览器后退都回到原行链接
+4,grade,http://127.0.0.1:4497/settings/staffing/grades/962fd9d9-ab2c-421e-8a32-480ee53b3350,1260,64,0,640,450,2,411,0,获权只读,返回列表与浏览器后退都回到原行链接
+4,ladder,http://127.0.0.1:4497/settings/staffing/grade-ladders/06ce5f6f-fd73-41b0-bcb5-dc53e68cf161,1260,64,0,640,450,2,473,0,获权只读,返回列表与浏览器后退都回到原行链接
+4,position,http://127.0.0.1:4497/settings/staffing/positions/2663e5a6-e470-4e64-b5c1-5e67bc5a3e30,1260,64,0,640,450,2,686,0,获权只读,返回列表与浏览器后退都回到原行链接
+4,hierarchy,http://127.0.0.1:4497/settings/staffing/position-hierarchies,1260,65,0,640,450,2,12,0,获权只读,结构日期及只读来源可定位
+4,quota,http://127.0.0.1:4497/settings/staffing/positions/2663e5a6-e470-4e64-b5c1-5e67bc5a3e30/quota,1260,64,0,640,450,2,321,0,获权只读,现行与未来定额可查。从部门统计下钻执行岗，返回按钮及浏览器后退均回到原链接。
+4,staffrule,http://127.0.0.1:4497/settings/staffing/assignment-policies?ruleFilter=407+%E9%AA%8C%E6%94%B6%E5%91%98%E5%B7%A5&ruleVersion=74114551-9a9e-4b42-86f5-f664e9540e7d,1260,64,0,640,450,2,507,0,获权只读,退出旧版回资料版本
+5,rate,http://127.0.0.1:4497/settings/compensation/grade-rates/8b378a5a-659d-4479-8ec8-5027c9d7c909,1260,64,0,640,450,2,791,0,获权只读,返回列表与浏览器后退都回到原行链接
+5,plan,http://127.0.0.1:4497/settings/compensation/plans/fb6ec208-3a5e-49ee-854d-09156d5920be,1260,64,0,640,450,2,684,0,获权只读,返回列表与浏览器后退都回到原行链接
+5,component,http://127.0.0.1:4497/settings/compensation/plans/fb6ec208-3a5e-49ee-854d-09156d5920be?selectedRecordId=e2eb17c8-74ba-49c1-bc3c-f55668c3b033,1260,64,0,640,450,2,684,0,获权只读,整份取消与保存按父计划复查
+5,scope,http://127.0.0.1:4497/settings/compensation/plans/fb6ec208-3a5e-49ee-854d-09156d5920be?selectedRecordId=e2eb17c8-74ba-49c1-bc3c-f55668c3b033,1260,64,0,640,450,2,684,0,获权只读,与组成项同版保存，早期范围可查
+6,scopeDef,http://127.0.0.1:4497/settings/security/roles/43622938-da59-4700-a64d-69eb2e933cdd?versionKind=scope&q=407+%E5%8D%95%E5%85%83%E8%8C%83%E5%9B%B4,1260,64,0,640,450,2,1,0,直达及 Go 均为 403,返回列表与浏览器后退都回到原行链接
+6,fieldDef,http://127.0.0.1:4497/settings/security/roles/c018d89b-c401-489d-a1c7-77ace8f83ff6?versionKind=fields&q=407+%E7%BC%96%E7%A0%81%E5%90%8D%E7%A7%B0,1260,64,0,640,450,2,12,0,直达及 Go 均为 403,返回列表与浏览器后退都回到原行链接
