@@ -86,6 +86,19 @@ func (k Kernel[T, P]) Calculate(ctx context.Context, base []Record[T], first, mi
 	return k.Finalize(ctx, w)
 }
 
+// DeleteCatalogRecord keeps the independent display data of a legacy reopening.
+// Its old classification stays in the original source. In the new source that
+// same snapshot is a display change, because the preceding stop did not occur.
+func (k Kernel[T, P]) DeleteCatalogRecord(ctx context.Context, base []Record[T], first, minDate, id, revision, displayReason string) (Candidate[T], error) {
+	items := []Item[P]{{ID: "direct", Action: "DELETE", RecordID: id, ExpectedRevision: revision}}
+	i := slices.IndexFunc(base, func(r Record[T]) bool { return r.ID == id })
+	if i >= 0 && i+1 < len(base) && base[i].Type == "DEACTIVATE" && base[i+1].Type == "REACTIVATE" {
+		next := base[i+1]
+		items = append(items, Item[P]{ID: "successor", Action: "UPDATE", RecordID: next.ID, ExpectedRevision: next.Revision, Type: "CHANGE", Reason: displayReason})
+	}
+	return k.Calculate(ctx, base, first, minDate, items)
+}
+
 // Prepare applies the complete set without eliminating pending CHANGE records.
 // Item order never means execution order; external relation rules run afterwards.
 

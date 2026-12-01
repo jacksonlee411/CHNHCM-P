@@ -75,8 +75,8 @@ func action(cmd org.GeoAreaCommand) string {
 		return "record.correct"
 	case "DEACTIVATE":
 		return "deactivate"
-	case "REACTIVATE":
-		return "reactivate"
+	case "DELETE":
+		return "record.delete"
 	default:
 		return "unsupported"
 	}

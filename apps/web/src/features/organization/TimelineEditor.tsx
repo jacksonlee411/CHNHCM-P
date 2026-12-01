@@ -88,12 +88,12 @@ export function TimelineEditor({
   const canReclassify = action === "CORRECT" && !!basis.capabilities.correction?.facets.includes("RECLASSIFY");
   const catalogType = action === "CORRECT" ? (canReclassify ? classificationType : undefined) : operationType;
   useEffect(()=>{
-    if(!catalogType) return;
+    if (!catalogType || businessUnit.automaticOperationReason) return;
     setReasons([]); if (reasonError) setError(''); setReasonError(false);
     let active=true;const same=sessionGuard();
     void businessUnitApi.reasons(catalogType as "CREATE"|"CHANGE"|"DEACTIVATE"|"REACTIVATE").then(unwrap).then(v=>{if(active&&same()){setReasons(v);if(action==='CORRECT'){if(classificationType!==target?.operationType)setClassificationReason(previous=>selectedReason(previous,v));}else setReason(previous=>selectedReason(previous,v));}}).catch(e=>{if(active&&same()){setReasonError(true);setError(message(e))}});
     return ()=>{active=false};
-  },[reasonRetry, catalogType,session.instanceId,session.subjectId]);
+  },[reasonRetry, catalogType,businessUnit.automaticOperationReason,session.instanceId,session.subjectId]);
   const [assistance, setAssistance] = useState<Preview>();
   const [assisting, setAssisting] = useState(false);
   const [assistanceError, setAssistanceError] = useState("");
@@ -388,7 +388,7 @@ export function TimelineEditor({
                   error={field === "effectiveDate"}
                   helperText={field === 'effectiveDate' ? error : undefined}
                 />}
-                <ObjectTextField
+                {!businessUnit.automaticOperationReason && <ObjectTextField
                   id="record-reason"
                   label={businessUnitFields.operationReason.label}
                   select
@@ -404,7 +404,7 @@ export function TimelineEditor({
                 >
                   <MenuItem value="">请选择</MenuItem>
                   {reasons.map(item => <MenuItem key={item.code} value={item.code}>{item.name}</MenuItem>)}
-                </ObjectTextField>
+                </ObjectTextField>}
                 <ObjectDetailField label={businessUnitFields.operationType.label}>{action === "ADD" ? "数据更改" : action === "DEACTIVATE" ? "停用" : "重新启用"}</ObjectDetailField>
               </>
             ) : (

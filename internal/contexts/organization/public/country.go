@@ -114,7 +114,7 @@ type CountryAddInput struct {
 	AnchorRecordID        string              `json:"anchorRecordId"`
 	EffectiveDate         string              `json:"effectiveDate"`
 	OperationType         string              `json:"operationType"`
-	OperationReason       string              `json:"operationReason"`
+	OperationReason       string              `json:"operationReason,omitempty"`
 	Changes               CountryChangesInput `json:"changes,omitempty"`
 }
 type CountryCorrectInput struct {
@@ -137,6 +137,7 @@ type CountryCommand struct {
 	Import                                          CountryImport
 	Add                                             CountryAddInput
 	Correct                                         CountryCorrectInput
+	Delete                                          DeleteInput
 }
 type CountryPreviewInput struct {
 	Action                 string              `json:"action"`

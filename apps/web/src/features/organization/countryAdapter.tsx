@@ -18,12 +18,13 @@ async function header(signal: AbortSignal) {
   return { 'X-CSRF-Token': unwrap(v).csrf };
 }
 export const country: Definition = {
+  automaticOperationReason: true,
   kind: 'organization.country', basePath: COUNTRY_PATH, label: '国家/地区', prefix: 'country', statusReadField: 'state',
   fields: [{ key: 'name', label: '显示名称', required: true }, { key: 'nameEn', label: '英文名称' }, { key: 'phoneCode', label: '电话区号' }],
   filterColumns: [{ field: 'code', label: '编码' }, { field: 'name', label: '名称' }, { field: 'status', label: '状态', values: columnStatuses }],
   submissions: submissionChannel<string, Result>('organization.country', 'chnhcm-pending-country-submissions'),
   resolve: (session, pending) => mapResponse(api.POST('/api/v1/country-regions/submissions/{id}/resolve', { params: { path: { id: pending.submissionId }, header: { 'X-CSRF-Token': session.csrf } } }), result),
-  resultView: r => ({ kind: 'organization.country', submissionId: r.submissionId, outcome: r.outcome, objectId: r.objectId ?? undefined, sourceVersion: r.sourceVersion ?? undefined, selectedRecordId: r.selectedRecordId ?? undefined, lines: [] }),
+  resultView: r => ({ kind: 'organization.country', submissionId: r.submissionId, outcome: r.outcome, objectId: r.objectId ?? undefined, sourceVersion: r.sourceVersion ?? undefined, selectedRecordId: (r.action === 'DELETE' ? r.targetRecordId : r.selectedRecordId) ?? undefined, lines: r.action === 'DELETE' && r.outcome === 'accepted' ? [r.effectiveDate ? `已删除 ${r.effectiveDate} 的记录` : '已删除所选记录'] : [] }),
   navigation: async (params, anchorId, direction, signal) => api.POST('/api/v1/country-regions/navigation', { signal, params: { header: await header(signal) }, body: {
     anchorId, direction, sort: (params.get('sort') ?? 'code') as 'code' | 'name' | 'name_desc',
     query: { q: params.get('q') ?? undefined, status: (params.get('status') ?? 'all') as Models['SelectionQuery']['status'], ...columnFilterQuery(params), filterField: columnFilterQuery(params).filterField as Models['SelectionQuery']['filterField'] },
@@ -39,18 +40,18 @@ export const country: Definition = {
     changes: (id, query, signal) => mapResponse(api.GET('/api/v1/country-regions/{id}/changes', { params: { path: { id }, query }, signal }), v => ({ ...v, items: v.items.map(c => ({ ...c, items: c.items.map(i => ({ ...i, beforeContext: i.beforeContext && record(i.beforeContext), afterContext: i.afterContext && record(i.afterContext) })) })) })),
     preview: (id, csrf, body) => mapResponse(api.POST('/api/v1/country-regions/{id}/preview', { params: { path: { id }, header: { 'X-CSRF-Token': csrf } }, body: {
       action: body.action, expectedSourceVersion: body.expectedSourceVersion,
-      ...(body.action === 'CORRECT' ? { recordId: body.recordId, expectedRecordRevision: body.expectedRecordRevision, changes: changes(body.changes) } : {
-        anchorRecordId: body.anchorRecordId, effectiveDate: body.effectiveDate, operationType: body.operationType, operationReason: body.operationReason,
+      ...(body.action === 'DELETE' ? { recordId: body.recordId, expectedRecordRevision: body.expectedRecordRevision } : body.action === 'CORRECT' ? { recordId: body.recordId, expectedRecordRevision: body.expectedRecordRevision, changes: changes(body.changes) } : {
+        anchorRecordId: body.anchorRecordId, effectiveDate: body.effectiveDate, operationType: body.operationType, operationReason: body.operationReason || undefined,
         ...(body.action !== 'DEACTIVATE' && body.changes ? { changes: changes(body.changes) } : {}),
       }),
     } }), v => ({ ...v, afterRecord: v.afterRecord && record(v.afterRecord) })),
     record(id, command, header) {
       switch (command.action) {
-        case 'ADD': return mapResponse(api.POST('/api/v1/country-regions/{id}/records', { params: { path: { id }, header }, body: { ...command.body, changes: changes(command.body.changes) } }), result);
+        case 'ADD': return mapResponse(api.POST('/api/v1/country-regions/{id}/records', { params: { path: { id }, header }, body: { ...command.body, operationReason: command.body.operationReason || undefined, changes: changes(command.body.changes) } }), result);
         case 'CORRECT': return mapResponse(api.POST('/api/v1/country-regions/{id}/records/{recordId}/correct', { params: { path: { id, recordId: command.recordId }, header }, body: { expectedSourceVersion: command.body.expectedSourceVersion, expectedRecordRevision: command.body.expectedRecordRevision, changes: changes(command.body.changes) } }), result);
-        case 'DEACTIVATE': return mapResponse(api.POST('/api/v1/country-regions/{id}/deactivate', { params: { path: { id }, header }, body: command.body }), result);
-        case 'REACTIVATE': return mapResponse(api.POST('/api/v1/country-regions/{id}/reactivate', { params: { path: { id }, header }, body: { ...command.body, changes: command.body.changes && changes(command.body.changes) } }), result);
-        case 'DELETE': throw new ApiError('M02_CAPABILITY_UNSUPPORTED', '国家/地区不提供删除记录', 400);
+        case 'DEACTIVATE': return mapResponse(api.POST('/api/v1/country-regions/{id}/deactivate', { params: { path: { id }, header }, body: { ...command.body, operationReason: command.body.operationReason || undefined } }), result);
+        case 'REACTIVATE': throw new ApiError('M02_CAPABILITY_UNSUPPORTED', '目录只支持一个启用区间', 400);
+        case 'DELETE': return mapResponse(api.POST('/api/v1/country-regions/{id}/records/{recordId}/delete', { params: { path: { id, recordId: command.recordId }, header }, body: command.body }), result);
       }
     },
   },

@@ -151,7 +151,7 @@ type GeoAreaAddInput struct {
 	AnchorRecordID        string              `json:"anchorRecordId"`
 	EffectiveDate         string              `json:"effectiveDate"`
 	OperationType         string              `json:"operationType"`
-	OperationReason       string              `json:"operationReason"`
+	OperationReason       string              `json:"operationReason,omitempty"`
 	Changes               GeoAreaChangesInput `json:"changes,omitempty"`
 }
 type GeoAreaCorrectInput struct {
@@ -173,6 +173,7 @@ type GeoAreaCommand struct {
 	Import                                    GeoAreaImport
 	Add                                       GeoAreaAddInput
 	Correct                                   GeoAreaCorrectInput
+	Delete                                    DeleteInput
 }
 type GeoAreaPreviewInput struct {
 	Action                 string              `json:"action"`

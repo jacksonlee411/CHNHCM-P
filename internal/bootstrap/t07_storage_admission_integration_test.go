@@ -37,19 +37,21 @@ func restoreGrantPredecessor(f *fixture) {
  DROP SCHEMA IF EXISTS compensation CASCADE;
  DROP TABLE IF EXISTS access.base_pay_grant;
  ALTER TABLE personnel.profile_item_payload DROP COLUMN address_type_id, DROP COLUMN address_type_revision, DROP COLUMN address_type_day;
+ DROP TABLE IF EXISTS personnel.address_type_stop_deletion;
  DROP TABLE personnel.address_type_revision,personnel.address_type,personnel.address_type_not_applied;
  DROP FUNCTION personnel.initialize_address_types(uuid),personnel.reject_address_type_revision_change();
  ALTER TABLE access.person_grant DROP CONSTRAINT person_address_type_grant_scope;
  DROP VIEW IF EXISTS access.subject_grant;
  CREATE TABLE access.subject_grant (LIKE fixture.prefix_grant INCLUDING ALL);
- INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM access.bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%';
+ INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM access.bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete');
  DROP VIEW access.bound_permission;
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_object_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 69`)
+ DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 71`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
@@ -201,6 +203,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_deletion_audit", `ALTER TABLE personnel.address_type_stop_deletion DISABLE TRIGGER immutable_deletion`, `ALTER TABLE personnel.address_type_stop_deletion ENABLE TRIGGER immutable_deletion`},
+		{"missing_deletion_ledger", `DELETE FROM public.goose_db_version WHERE version_id=71`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(71,true)`},
 		{"missing_export_count", `ALTER TABLE access.security_event RENAME COLUMN export_rows TO absent_rows`, `ALTER TABLE access.security_event RENAME COLUMN absent_rows TO export_rows`},
 		{"missing_operation_ledger", `DELETE FROM public.goose_db_version WHERE version_id=66`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(66,true)`},
 		{"mutable_management_receipt", `ALTER TABLE access.management_receipt DISABLE TRIGGER immutable_management_receipt`, `ALTER TABLE access.management_receipt ENABLE TRIGGER immutable_management_receipt`},

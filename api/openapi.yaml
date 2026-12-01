@@ -2523,13 +2523,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CountryDeactivateInput'
-  /api/v1/country-regions/{id}/reactivate:
+  /api/v1/country-regions/{id}/records/{recordId}/delete:
     post:
-      operationId: countryIdReactivatePost
+      operationId: countryRecordDeletePost
       security:
       - session: []
       responses:
-        '201':
+        '200':
           description: Current result
           content:
             application/json:
@@ -2541,14 +2541,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-        '200':
-          description: Current result
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CountryResult'
       parameters:
       - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: recordId
         in: path
         required: true
         schema:
@@ -2570,7 +2570,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CountryAddInput'
+              $ref: '#/components/schemas/DeleteInput'
   /api/v1/country-regions/submissions/{id}/resolve:
     post:
       operationId: countrySubmissionsIdResolvePost
@@ -3087,13 +3087,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/GeoAreaDeactivateInput'
-  /api/v1/geo-areas/{id}/reactivate:
+  /api/v1/geo-areas/{id}/records/{recordId}/delete:
     post:
-      operationId: geoAreaIdReactivatePost
+      operationId: geoAreaRecordDeletePost
       security:
       - session: []
       responses:
-        '201':
+        '200':
           description: Current result
           content:
             application/json:
@@ -3105,14 +3105,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-        '200':
-          description: Current result
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GeoAreaResult'
       parameters:
       - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: recordId
         in: path
         required: true
         schema:
@@ -3134,7 +3134,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GeoAreaAddInput'
+              $ref: '#/components/schemas/DeleteInput'
   /api/v1/geo-areas/submissions/{id}/resolve:
     post:
       operationId: geoAreaSubmissionsIdResolvePost
@@ -11579,6 +11579,28 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PersonError'}
+  /api/v1/person-address-types/{typeId}/stop/delete:
+    post:
+      operationId: deletePersonAddressTypeStop
+      parameters:
+      - {in: path, name: typeId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeletePersonAddressTypeStop'}
+      responses:
+        '200':
+          description: 删除停用记录后保存的配置修订
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PersonAddressType'}
+        default:
+          description: 请求未获受理
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PersonError'}
   /api/v1/person-address-types/{typeId}/revisions/{revision}:
     get:
       operationId: getPersonAddressTypeRevision
@@ -17026,6 +17048,8 @@ components:
         undatedStop: {type: boolean}
         dated: {type: boolean}
         previousRevision: {type: string, format: uuid, description: 本次更正直接承接的确切修订}
+        deletedStopRevision: {type: string, format: uuid}
+        deletedBy: {type: string}
         archiveBefore: {type: string, format: uuid, description: 旧原件按记录时刻浏览的前一份，修订先后未留存}
         archiveAfter: {type: string, format: uuid, description: 旧原件按记录时刻浏览的后一份，修订先后未留存}
         actorId: {type: string, format: uuid}
@@ -17035,6 +17059,7 @@ components:
       required: [outcome]
       properties:
         outcome: {type: string, enum: [accepted, not_applied]}
+        deletedStop: {type: boolean}
         item: {$ref: '#/components/schemas/PersonAddressType'}
     PersonAddressTypeChoice:
       type: object
@@ -17111,6 +17136,7 @@ components:
             properties:
               day: {type: string, format: date}
               state: {$ref: '#/components/schemas/PersonAddressTypeState'}
+              canDeleteStop: {type: boolean}
     PersonAddressTypeList:
       type: object
       additionalProperties: false
@@ -17119,6 +17145,13 @@ components:
         items: {type: array, items: {$ref: '#/components/schemas/PersonAddressTypeView'}}
         canMaintain: {type: boolean}
         defaultFirstDay: {type: string, format: date}
+    DeletePersonAddressTypeStop:
+      type: object
+      additionalProperties: false
+      required: [submissionId, expectedRevision]
+      properties:
+        submissionId: {type: string, format: uuid}
+        expectedRevision: {type: string, format: uuid}
     PersonAddressTypeCommand:
       type: object
       additionalProperties: false
@@ -17846,7 +17879,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
       type: object
     GeoAreaAdditionContext:
       additionalProperties: false
@@ -18049,7 +18081,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
       type: object
     GeoAreaDetail:
       additionalProperties: false
@@ -18510,7 +18541,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
       type: object
     CountryAdditionContext:
       additionalProperties: false
@@ -18712,7 +18742,6 @@ components:
       - anchorRecordId
       - effectiveDate
       - operationType
-      - operationReason
       type: object
     CountryDetail:
       additionalProperties: false

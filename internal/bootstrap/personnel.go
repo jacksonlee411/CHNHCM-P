@@ -84,6 +84,9 @@ func (a *API) personnelRoutes(m *http.ServeMux) {
 		v, e := s.AddressTypeReceipt(r.Context(), credentials(r), r.PathValue("submission"))
 		respond(w, 200, v, e)
 	})
+	m.HandleFunc("POST "+types+"/{typeId}/stop/delete", personPost(func(r *http.Request, in p.DeleteAddressTypeStop) (p.AddressType, error) {
+		return s.DeleteAddressTypeStop(r.Context(), credentials(r), r.PathValue("typeId"), in)
+	}))
 	m.HandleFunc("POST "+types, personPost(func(r *http.Request, in p.AddressTypeCommand) (p.AddressType, error) {
 		return s.SaveAddressType(r.Context(), credentials(r), in)
 	}))

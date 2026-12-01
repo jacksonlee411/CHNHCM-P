@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Alert, Box, Button, Stack, Tabs, Tab, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Tabs, Tab, Typography } from '@mui/material';
 import HomeWorkOutlined from '@mui/icons-material/HomeWorkOutlined';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useGridApiRef, type GridColDef } from '@mui/x-data-grid';
-import { sessionGuard, type Models } from '@chnhcm/api-client';
+import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
 import {
   DataGridPage,
   EffectiveDates,
@@ -44,10 +44,10 @@ export function AddressTypes({ session }: { session: person.Principal }) {
   const search = new URLSearchParams(route.search);
   const revision = search.get('revision');
   const history = revision !== null || search.get('tab') === 'history';
-  const selectRevision = (value?: string) => {
+  const selectRevision = (value?: string, trigger?: string) => {
     search.set('tab', 'history');
     if (value) search.set('revision', value); else search.delete('revision');
-    navigate({ pathname: route.pathname, search: search.toString() }, { state: route.state });
+    navigate({ pathname: route.pathname, search: search.toString() }, { state: { ...route.state, ...(trigger ? { addressTypeHistoryReturn: trigger } : {}) } });
   };
   const pageSize = [20, 50, 100].includes(Number(search.get('pageSize'))) ? Number(search.get('pageSize')) : 20;
   const pageNumber = Number(search.get('page')) || 1;
@@ -84,6 +84,9 @@ export function AddressTypes({ session }: { session: person.Principal }) {
   const missingDay = !!info && search.has('day') && !point;
   const [edit, setEdit] = useState<{ id: string; stop: boolean }>();
   const [notice, setNotice] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const deleting = useRef(false);
+  const [deleteTarget, setDeleteTarget] = useState<Item>();
   const apiRef = useGridApiRef();
   const storageKey = 'chnhcm-address-type-submission:' + owner;
   const [pending, setPending] = useState(() => sessionStorage.getItem(storageKey) || '');
@@ -94,6 +97,8 @@ export function AddressTypes({ session }: { session: person.Principal }) {
   }, [identityName]);
   useEffect(() => {
     setEdit(undefined);
+    setDeleteError('');
+    setDeleteTarget(undefined);
     setNotice('');
   }, [typeId]);
   useEffect(() => {
@@ -105,6 +110,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
       (info && !info.canMaintain)
     ) {
       setEdit(undefined);
+      setDeleteTarget(undefined);
       setNotice('');
     }
   }, [detail.status, data.status, info?.canMaintain]);
@@ -122,7 +128,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
     const selected = search.get('day');
     if (!selected || typeId !== value.id) return;
     let nextDay: string | undefined;
-    if (selected === item?.stopDay) nextDay = value.stopDay;
+    if (selected === item?.stopDay) nextDay = value.stopDay || (selected === value.firstDay ? value.firstDay : undefined);
     else if (selected === item?.firstDay) nextDay = value.firstDay;
     else if (!missingDay) return;
     if (nextDay === selected) return;
@@ -135,15 +141,42 @@ export function AddressTypes({ session }: { session: person.Principal }) {
     setPending(id);
     setRecoveryError('');
   }
+  async function removeStop() {
+    if (!deleteTarget || pending || deleting.current) return;
+    const current = sessionGuard(), submissionId = crypto.randomUUID();
+    deleting.current = true;
+    setDeleteTarget(undefined);
+    setDeleteError('');
+    setNotice('');
+    remember(submissionId);
+    try {
+      const saved = await person.deleteAddressTypeStop(session, deleteTarget.id, { submissionId, expectedRevision: deleteTarget.revision });
+      if (current()) {
+        remember('');
+        setNotice('已删除“' + saved.name + '”的停用记录');
+        actionFocus.current = 'edit';
+        showSaved(saved);
+      }
+    } catch (e) {
+      if (current() && e instanceof ApiError && e.status < 500) {
+        remember('');
+        setDeleteError(e.message);
+        refresh();
+      }
+    } finally {
+      deleting.current = false;
+    }
+  }
   async function recover() {
     const current = sessionGuard();
+    if (deleting.current) return;
     setRecovering(true);
     try {
       const result = await person.addressTypeReceipt(session, pending);
       if (current()) {
         remember('');
         setEdit(undefined);
-        setNotice(result.item ? '已确认保存“' + result.item.name + '”' : '已确认上次提交未执行');
+        setNotice(result.deletedStop && result.item ? '已删除“' + result.item.name + '”的停用记录' : result.item ? '已确认保存“' + result.item.name + '”' : '已确认上次提交未执行');
         if (result.item) showSaved(result.item);
         else {
           if (creating) navigate(back, { replace: true, state: { fromList: true } });
@@ -165,6 +198,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
           {errors}
         </Alert>
       )}
+      {authorized && deleteError && <Alert severity="error">{deleteError}</Alert>}
       {authorized && notice && (
         <Alert severity="success" onClose={() => setNotice('')}>
           {notice}
@@ -344,6 +378,9 @@ export function AddressTypes({ session }: { session: person.Principal }) {
             >
               更正
             </Button>
+            {point?.canDeleteStop && (
+              <Button size="small" color="error" disabled={!!pending} onClick={() => setDeleteTarget(item)}>删除记录</Button>
+            )}
             {!item.stopDay && !item.undatedStop && (
               <Button
                 size="small"
@@ -375,6 +412,14 @@ export function AddressTypes({ session }: { session: person.Principal }) {
       ready={!!info}
     >
       {messages}
+      <Dialog open={!!deleteTarget && !history && !!info?.canMaintain} onClose={() => setDeleteTarget(undefined)} aria-labelledby="delete-stop-title">
+        <DialogTitle id="delete-stop-title">删除停用记录</DialogTitle>
+        <DialogContent>{deleteTarget?.name} · {deleteTarget?.stopDay ?? '已停用，原日期未留存'}</DialogContent>
+        <DialogActions>
+          <Button autoFocus onClick={() => setDeleteTarget(undefined)}>取消</Button>
+          <Button color="error" onClick={removeStop}>确认删除</Button>
+        </DialogActions>
+      </Dialog>
       {creating && data.data && !data.data.canMaintain && (
         <Alert severity="warning">没有本次办理权限</Alert>
       )}
@@ -467,13 +512,14 @@ export function AddressTypes({ session }: { session: person.Principal }) {
 function AddressTypeHistory({ read, historical, selectRevision }: {
   read: ReturnType<typeof person.useRead<Models['PersonAddressTypeSource']>>;
   historical: boolean;
-  selectRevision: (revision?: string) => void;
+  selectRevision: (revision?: string, trigger?: string) => void;
 }) {
-  const trigger = useRef('address-type-previous');
+  const route = useLocation();
+  const trigger = useRef<string>(route.state?.addressTypeHistoryReturn ?? 'address-type-previous');
   const inOriginal = useRef(historical);
   const open = (id: string, revision: string) => {
     if (!historical) trigger.current = id;
-    selectRevision(revision);
+    selectRevision(revision, trigger.current);
   };
   useLayoutEffect(() => {
     if (historical) inOriginal.current = true;
@@ -494,6 +540,11 @@ function AddressTypeHistory({ read, historical, selectRevision }: {
       )}
       {value && (
         <>
+          {value.deletedStopRevision && <>
+            <ObjectDetailField label="操作">删除记录</ObjectDetailField>
+            <ObjectDetailField label="操作者">{value.deletedBy}</ObjectDetailField>
+            <Button id="address-type-deleted-stop" onClick={(e) => open(e.currentTarget.id, value.deletedStopRevision!)}>被删停用原件</Button>
+          </>}
           <ObjectDetailField label="记录时刻">
             <time dateTime={value.recordedAt}>{recordedTime(value.recordedAt)}</time>
             <details><summary>原始记录时刻</summary>{value.recordedAt}</details>

@@ -262,19 +262,35 @@ func TestCountry200CatalogRestartAndMaintenance(t *testing.T) {
 	// Initial 1900 is not reused by subsequent changes; a valid pre-enterprise date works.
 	add := map[string]any{"expectedSourceVersion": current["headSourceVersion"], "anchorRecordId": r["recordId"], "effectiveDate": "1901-01-01", "operationType": "CHANGE", "operationReason": "DISPLAY_DATA_UPDATE", "changes": map[string]any{"nameEn": "Local label"}}
 	change := b.call("POST", path+"/records", add, foundation.NewID(), 201)
-	stop := map[string]any{"expectedSourceVersion": change["sourceVersion"], "anchorRecordId": change["selectedRecordId"], "effectiveDate": "1902-01-01", "operationType": "DEACTIVATE", "operationReason": "STOP_SELECTION"}
+	stop := map[string]any{"expectedSourceVersion": change["sourceVersion"], "anchorRecordId": change["selectedRecordId"], "effectiveDate": "1902-01-01", "operationType": "DEACTIVATE"}
 	stopped := b.call("POST", path+"/deactivate", stop, foundation.NewID(), 201)
 	if b.call("GET", path, nil, "", 200)["status"] != "inactive" {
 		t.Fatal("stop not projected")
 	}
-	stop["expectedSourceVersion"] = stopped["sourceVersion"]
-	stop["anchorRecordId"] = stopped["selectedRecordId"]
-	stop["effectiveDate"] = "1903-01-01"
-	stop["operationType"] = "REACTIVATE"
-	stop["operationReason"] = "RESUME_SELECTION"
-	b.call("POST", path+"/reactivate", stop, foundation.NewID(), 201)
-	if b.call("GET", path, nil, "", 200)["status"] != "active" {
-		t.Fatal("resume not projected")
+	status, _, _ := b.response("POST", path+"/reactivate", stop, foundation.NewID())
+	if status != 404 && status != 405 {
+		t.Fatalf("new reopening route accepted: %d", status)
+	}
+	injected := map[string]any{"expectedSourceVersion": stopped["sourceVersion"], "anchorRecordId": stopped["selectedRecordId"], "effectiveDate": "1903-01-01", "operationType": "REACTIVATE", "operationReason": "RESUME_SELECTION", "changes": map[string]any{}}
+	b.call("POST", path+"/records", injected, foundation.NewID(), 400)
+	stoppedDetail := b.call("GET", path, nil, "", 200)
+	selectedStop := stoppedDetail["selectedRecord"].(map[string]any)
+	deletion := map[string]any{"expectedSourceVersion": stopped["sourceVersion"], "expectedRecordRevision": selectedStop["revision"]}
+	deletePath := path + "/records/" + selectedStop["recordId"].(string) + "/delete"
+	deleteID := foundation.NewID()
+	result := b.call("POST", deletePath, deletion, deleteID, 200)
+	if result["targetRecordId"] != selectedStop["recordId"] || result["targetRevision"] != selectedStop["revision"] || result["selectedRecordId"] != change["selectedRecordId"] {
+		t.Fatal("wrong record in deletion receipt", result)
+	}
+	deletedOriginal := b.call("GET", path+"?sourceVersion="+result["sourceVersion"].(string)+"&selectedRecordId="+selectedStop["recordId"].(string), nil, "", 200)
+	if deletedOriginal["readOnly"] != true || deletedOriginal["selectedRecord"].(map[string]any)["revision"] != selectedStop["revision"] || deletedOriginal["selectedRecord"].(map[string]any)["deleted"] != true {
+		t.Fatal("wrong deletion original")
+	}
+	if replay := b.call("POST", deletePath, deletion, deleteID, 200); replay["sourceVersion"] != result["sourceVersion"] {
+		t.Fatal("duplicate deletion")
+	}
+	if b.call("GET", path, nil, "", 200)["status"] != "active" || b.call("GET", path+"?sourceVersion="+stopped["sourceVersion"].(string), nil, "", 200)["status"] != "inactive" {
+		t.Fatal("deletion did not preserve old source")
 	}
 	logs := b.call("GET", path+"/changes", nil, "", 200)
 	if logs["total"] != float64(5) {
@@ -284,7 +300,7 @@ func TestCountry200CatalogRestartAndMaintenance(t *testing.T) {
 	if b.call("POST", "/api/v1/country-regions/submissions/"+closed+"/resolve", nil, "", 200)["outcome"] != "not_applied" {
 		t.Fatal("unknown not closed")
 	}
-	b.call("POST", path+"/reactivate", stop, closed, 409)
+	b.call("POST", deletePath, deletion, closed, 409)
 	// Revoked field rights apply to current reads, history and original results.
 	f.exec(`UPDATE access.subject_grant SET read_fields=array_remove(array_remove(read_fields,'name'),'effectiveDate') WHERE principal_id=$1 AND action LIKE 'country.%'`, b.subject)
 	f.exec(`UPDATE access.policy_guard SET policy_no=policy_no+1 WHERE principal_id=$1`, b.subject)

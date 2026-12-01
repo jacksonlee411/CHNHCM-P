@@ -85,3 +85,38 @@ func TestStructureRejectsBadParentAndAcceptsRealMissingLevel(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteLegacyStopKeepsIndependentSuccessor(t *testing.T) {
+	ctx := context.Background()
+	base := sample()
+	first := foundation.NewID()
+	created, err := Kernel.Create(ctx, first, "1900-01-01", MinDate, "SOURCE_INITIALIZATION", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created.Records[0].Revision = foundation.NewID()
+	stopped, err := Kernel.Calculate(ctx, created.Records, first, MinDate, []Item{{ID: "stop", Action: "ADD", Date: "2026-12-16", Type: "DEACTIVATE", Reason: "STOP_SELECTION"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := &stopped.Records[1]
+	stop.ID, stop.Revision = foundation.NewID(), foundation.NewID()
+	name := "连江新名"
+	reopened, err := Kernel.Calculate(ctx, stopped.Records, first, MinDate, []Item{{ID: "reopen", Action: "ADD", Date: "2026-12-17", Type: "REACTIVATE", Reason: "RESUME_SELECTION", Changes: &Patch{"name": &name}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := &reopened.Records[2]
+	next.ID, next.Revision = foundation.NewID(), foundation.NewID()
+	deleted, err := Kernel.DeleteCatalogRecord(ctx, reopened.Records, first, MinDate, stop.ID, stop.Revision, "DISPLAY_DATA_UPDATE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := Kernel.FactAt(deleted.Records, "2026-12-16"), Kernel.FactAt(deleted.Records, "2026-12-17")
+	if a.ID != first || a.Data.Name != base.Name || a.State != "active" || b.ID != next.ID || b.Data.Name != name || b.Type != "CHANGE" || b.State != "active" {
+		t.Fatal("original days, names or record identity changed", a, b)
+	}
+	if len(deleted.Deleted) != 1 || deleted.Deleted[0].Revision != stop.Revision || reopened.Records[1].State != "inactive" || reopened.Records[2].Type != "REACTIVATE" {
+		t.Fatal("lost the original stop or reopening")
+	}
+}

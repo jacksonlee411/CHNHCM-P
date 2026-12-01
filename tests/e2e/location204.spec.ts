@@ -286,8 +286,9 @@ test('地点204 地址候选迟到、国家切换清理、辅助失败保留普�
  const nextDay=(day:string)=>new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
  const stopDay=previous<'2019-01-01'?'2019-01-01':nextDay(previous),resumeDay=nextDay(stopDay);
  expect(resumeDay<'2020-01-01').toBe(true);
- const countryLifecycle=async(action:'DEACTIVATE'|'REACTIVATE',day:string)=>{const current=(await request(page,'GET',`/api/v1/country-regions/${countryID}`)).body;const result=await request(page,'POST',`/api/v1/country-regions/${countryID}/${action==='DEACTIVATE'?'deactivate':'reactivate'}`,{expectedSourceVersion:current.headSourceVersion,anchorRecordId:current.selectedRecord.recordId,effectiveDate:day,operationType:action,operationReason:action==='DEACTIVATE'?'STOP_SELECTION':'RESUME_SELECTION'},randomUUID());expect(result.status).toBe(201)};
- await countryLifecycle('DEACTIVATE',stopDay);
+ const countryPath = `/api/v1/country-regions/${countryID}`;
+ const stopped = await request(page,'POST',countryPath+'/deactivate',{expectedSourceVersion:directory.headSourceVersion,anchorRecordId:directory.selectedRecord.recordId,effectiveDate:stopDay,operationType:'DEACTIVATE'}, randomUUID());
+ expect(stopped.status).toBe(201);
  try {
   const unavailable=page.waitForResponse(r=>r.url().endsWith('/api/v1/locations/reference-context')&&r.request().method()==='POST');
   const reloaded=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname===`/api/v1/locations/${original.id}`);
@@ -298,7 +299,10 @@ test('地点204 地址候选迟到、国家切换清理、辅助失败保留普�
   await page.getByRole('textbox',{name:'详细地址',exact:true}).fill('目录停选后沿用原采用');
   await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
   expect((await detail(page)).selectedRecord.countryName).toBe(original.selectedRecord.countryName);
- } finally {await countryLifecycle('REACTIVATE',resumeDay)}
+ } finally {
+  const removed=await request(page,'POST',countryPath+'/records/'+stopped.body.targetRecordId+'/delete',{expectedSourceVersion:stopped.body.sourceVersion,expectedRecordRevision:stopped.body.targetRevision},randomUUID());
+  expect(removed.status).toBe(200);
+ }
  } finally {await rename(oldCountry.selectedRecord.name)}
 });
 

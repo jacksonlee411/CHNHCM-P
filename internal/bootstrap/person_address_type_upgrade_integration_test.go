@@ -153,12 +153,12 @@ func TestPersonnelAddressTypePeriodUpgrade(t *testing.T) {
 	if item["state"] != "inactive" || item["undatedStop"] != true || item["stopDay"] != nil || current["timeline"].([]any)[0].(map[string]any)["state"] != "unknown" {
 		t.Fatal("invented legacy date", current)
 	}
-	corrected := admin.call("POST", catalog, map[string]any{"submissionId": foundation.NewID(), "id": id, "expectedRevision": item["revision"], "sortOrder": 30, "name": "通讯地址", "stopDay": ""}, "", 200)
+	corrected := admin.call("POST", catalog+"/"+id+"/stop/delete", map[string]any{"submissionId": foundation.NewID(), "expectedRevision": item["revision"]}, "", 200)
 	if corrected["selectable"] != true || corrected["revision"] == item["revision"] || corrected["confirmedFrom"] != item["confirmedFrom"] {
 		t.Fatal("legacy correction lost known boundary")
 	}
 	history := admin.call("GET", catalog+"/"+id+"/revisions/"+corrected["revision"].(string), nil, "", 200)
-	if history["previousRevision"] != receipt["revision"] || history["dated"] != true {
+	if history["previousRevision"] != receipt["revision"] || history["deletedStopRevision"] != receipt["revision"] || history["dated"] != true {
 		t.Fatal("correction does not point to prior evidence", history)
 	}
 	source := func(revision string) map[string]any {
@@ -173,5 +173,52 @@ func TestPersonnelAddressTypePeriodUpgrade(t *testing.T) {
 		stamp.UTC().Format(time.RFC3339Nano) != "1990-07-01T00:00:00.123456Z" || old["selectable"] != false || initial["selectable"] != true ||
 		history["archiveBefore"] != nil || history["archiveAfter"] != nil {
 		t.Fatal("old originals must remain reachable without inventing a predecessor", old, initial)
+	}
+}
+
+func TestAddressType408DeleteSelectedStop(t *testing.T) {
+	f := fresh(t)
+	for _, g := range []struct{ login, pass, profile string }{{"admin", f.password, "registrar"}, {"reader", f.readPassword, "reader"}} {
+		must(t, bootstrap.Initialize(f.ctx, f.admin, bootstrap.InitInput{Instance: f.instance, EnterpriseCode: "LOCAL", EnterpriseName: "本地验证企业", Login: g.login, Password: g.pass, ReadOnly: g.profile == "reader", PersonnelProfile: g.profile, PersonalProfileFixture: true}))
+	}
+	admin, reader := f.login("admin", f.password), f.login("reader", f.readPassword)
+	const catalog = "/api/v1/person-address-types"
+	reader.call("GET", catalog, nil, "", 403)
+	f.exec("insert into access.person_grant(instance_id,principal_id,action,purpose,fields) values($1,$2,'address-type.read','address-types','{}')", f.instance, reader.subject)
+	original := admin.call("POST", catalog, map[string]any{"code": "A408", "name": "初始名称", "sortOrder": 6, "submissionId": foundation.NewID(), "firstDay": "2099-01-01", "stopDay": "2099-01-01"}, "", 200)
+	path := catalog + "/" + original["id"].(string)
+	current := admin.call("GET", path, nil, "", 200)
+	timeline := current["timeline"].([]any)
+	if len(timeline) != 1 || timeline[0].(map[string]any)["canDeleteStop"] != true || timeline[0].(map[string]any)["state"] != "inactive" {
+		t.Fatal("same-day stop lost", timeline)
+	}
+	renamed := admin.call("POST", catalog, map[string]any{"id": original["id"], "expectedRevision": original["revision"], "name": "独立新名", "sortOrder": 17, "submissionId": foundation.NewID()}, "", 200)
+	id := foundation.NewID()
+	command := map[string]any{"submissionId": id, "expectedRevision": renamed["revision"]}
+	deletePath := path + "/stop/delete"
+	reader.call("POST", deletePath, command, "", 403)
+	stale := map[string]any{"submissionId": foundation.NewID(), "expectedRevision": original["revision"]}
+	admin.call("POST", deletePath, stale, "", 409)
+	removed := admin.call("POST", deletePath, command, "", 200)
+	if removed["name"] != "独立新名" || removed["sortOrder"] != float64(17) || removed["stopDay"] != nil {
+		t.Fatal("deletion changed another field", removed)
+	}
+	replay := admin.call("POST", deletePath, command, "", 200)
+	resolved := admin.call("POST", catalog+"/submissions/"+id+"/resolve", nil, "", 200)
+	if !reflect.DeepEqual(replay, removed) || !reflect.DeepEqual(resolved["item"], removed) || resolved["deletedStop"] != true {
+		t.Fatal("receipt changed")
+	}
+	source := reader.call("GET", path+"/revisions/"+removed["revision"].(string), nil, "", 200)
+	if source["deletedStopRevision"] != original["revision"] || source["previousRevision"] != renamed["revision"] || source["deletedBy"] != "admin" {
+		t.Fatal("lost original stop or later correction", source)
+	}
+	prior := reader.call("GET", path+"/revisions/"+source["deletedStopRevision"].(string), nil, "", 200)
+	if prior["name"] != "初始名称" || prior["stopDay"] != "2099-01-01" {
+		t.Fatal("original stop rewritten", prior)
+	}
+	current = admin.call("GET", path, nil, "", 200)
+	timeline = current["timeline"].([]any)
+	if len(timeline) != 1 || timeline[0].(map[string]any)["state"] != "active" || timeline[0].(map[string]any)["canDeleteStop"] != nil {
+		t.Fatal("same-day start lost", timeline)
 	}
 }

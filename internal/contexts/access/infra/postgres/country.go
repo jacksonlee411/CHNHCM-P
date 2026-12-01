@@ -16,20 +16,27 @@ func (g *guard) matchesGrant(grant access.Grant, in access.Intent) bool {
 
 // The development initializer explicitly grants source creation to writable
 // accounts. CLI execution itself never supplies an authorization bypass.
-func initializeCountryGrants(batch *pgx.Batch, instance, subject string, readOnly bool) {
+func initializeCountryGrants(batch *pgx.Batch, instance, subject string, readOnly, catalogDeletion bool) {
 	fields := []string{"code", "name", "nameEn", "phoneCode", "state", "effectiveDate", "operationType", "operationReason"}
 	actions := []string{"country.read", "country.history.read"}
 	if !readOnly {
-		actions = append(actions, "country.create", "country.record.add", "country.record.correct", "country.deactivate", "country.reactivate")
+		actions = append(actions, "country.create", "country.record.add", "country.record.correct", "country.deactivate")
+		if catalogDeletion {
+			actions = append(actions, "country.record.delete")
+		} else {
+			actions = append(actions, "country.reactivate")
+		}
 	}
 	for _, action := range actions {
 		writes := []string{}
 		switch action {
+		case "country.reactivate":
+			writes = []string{"name", "nameEn", "phoneCode", "effectiveDate", "operationType", "operationReason"}
 		case "country.create":
 			writes = []string{"code", "name", "nameEn", "phoneCode", "effectiveDate", "operationType", "operationReason"}
 		case "country.record.correct":
 			writes = []string{"name", "nameEn", "phoneCode"}
-		case "country.record.add", "country.reactivate":
+		case "country.record.add":
 			writes = []string{"name", "nameEn", "phoneCode", "effectiveDate", "operationType", "operationReason"}
 		case "country.deactivate":
 			writes = []string{"effectiveDate", "operationType", "operationReason"}

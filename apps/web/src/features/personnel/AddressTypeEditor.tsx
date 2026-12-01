@@ -167,7 +167,7 @@ export function AddressTypeEditor({
       label="停用生效日"
       type="date"
       value={draft.stopDay}
-      required={stopping}
+      required={stopping || !!basis?.stopDay || !!basis?.undatedStop && !draft.undatedStop}
       disabled={disabled}
       error={field === 'stopDay'}
       onChange={(e) => change('stopDay', e.target.value)}
@@ -270,11 +270,6 @@ export function AddressTypeEditor({
                 {dateField}
                 {draft.undatedStop && (
                   <ObjectDetailField label="既有状态">已停用，原日期未留存</ObjectDetailField>
-                )}
-                {!stopping && basis && (draft.stopDay || draft.undatedStop) && (
-                  <Button size="small" disabled={disabled} onClick={() => change('stopDay', '')}>
-                    更正为启用
-                  </Button>
                 )}
               </ObjectDetailSection>
             </div>

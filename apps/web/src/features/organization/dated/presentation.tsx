@@ -73,6 +73,7 @@ export type Definition = DatedObject<string, Result> & {
   singleton?: boolean;
   label: string; listLabel?: string; prefix: string; fields: { key: DataKey; label: string; required?: boolean }[];
   statusReadField?: string;
+  automaticOperationReason?: boolean;
   logStateField?: "state" | "status";
   sortableFields?: string[];
   api: {

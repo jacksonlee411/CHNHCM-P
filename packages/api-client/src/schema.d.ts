@@ -948,7 +948,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/country-regions/{id}/reactivate": {
+    "/api/v1/country-regions/{id}/records/{recordId}/delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -957,7 +957,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["countryIdReactivatePost"];
+        post: operations["countryRecordDeletePost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1140,7 +1140,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/geo-areas/{id}/reactivate": {
+    "/api/v1/geo-areas/{id}/records/{recordId}/delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -1149,7 +1149,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["geoAreaIdReactivatePost"];
+        post: operations["geoAreaRecordDeletePost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4654,6 +4654,22 @@ export interface paths {
         get: operations["getPersonAddressType"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/person-address-types/{typeId}/stop/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deletePersonAddressTypeStop"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8308,6 +8324,9 @@ export interface components {
              * @description 本次更正直接承接的确切修订
              */
             previousRevision?: string;
+            /** Format: uuid */
+            deletedStopRevision?: string;
+            deletedBy?: string;
             /**
              * Format: uuid
              * @description 旧原件按记录时刻浏览的前一份，修订先后未留存
@@ -8326,6 +8345,7 @@ export interface components {
         PersonAddressTypeReceipt: {
             /** @enum {string} */
             outcome: "accepted" | "not_applied";
+            deletedStop?: boolean;
             item?: components["schemas"]["PersonAddressType"];
         };
         PersonAddressTypeChoice: {
@@ -8400,6 +8420,7 @@ export interface components {
                 /** Format: date */
                 day: string;
                 state: components["schemas"]["PersonAddressTypeState"];
+                canDeleteStop?: boolean;
             }[];
         };
         PersonAddressTypeList: {
@@ -8407,6 +8428,12 @@ export interface components {
             canMaintain: boolean;
             /** Format: date */
             defaultFirstDay: string;
+        };
+        DeletePersonAddressTypeStop: {
+            /** Format: uuid */
+            submissionId: string;
+            /** Format: uuid */
+            expectedRevision: string;
         };
         PersonAddressTypeCommand: {
             /** Format: uuid */
@@ -8771,7 +8798,7 @@ export interface components {
             changes?: components["schemas"]["GeoAreaChangesInput"];
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             operationType: string;
         };
         GeoAreaAdditionContext: {
@@ -8836,7 +8863,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             operationType: string;
         };
         GeoAreaDetail: {
@@ -9004,7 +9031,7 @@ export interface components {
             changes?: components["schemas"]["CountryChangesInput"];
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             operationType: string;
         };
         CountryAdditionContext: {
@@ -9066,7 +9093,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             operationType: string;
         };
         CountryDetail: {
@@ -15603,7 +15630,7 @@ export interface operations {
             };
         };
     };
-    countryIdReactivatePost: {
+    countryRecordDeletePost: {
         parameters: {
             query?: never;
             header: {
@@ -15612,26 +15639,18 @@ export interface operations {
             };
             path: {
                 id: string;
+                recordId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CountryAddInput"];
+                "application/json": components["schemas"]["DeleteInput"];
             };
         };
         responses: {
             /** @description Current result */
             200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CountryResult"];
-                };
-            };
-            /** @description Current result */
-            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16074,7 +16093,7 @@ export interface operations {
             };
         };
     };
-    geoAreaIdReactivatePost: {
+    geoAreaRecordDeletePost: {
         parameters: {
             query?: never;
             header: {
@@ -16083,26 +16102,18 @@ export interface operations {
             };
             path: {
                 id: string;
+                recordId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GeoAreaAddInput"];
+                "application/json": components["schemas"]["DeleteInput"];
             };
         };
         responses: {
             /** @description Current result */
             200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GeoAreaResult"];
-                };
-            };
-            /** @description Current result */
-            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25041,6 +25052,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonAddressTypeDetail"];
+                };
+            };
+            /** @description 请求未获受理 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonError"];
+                };
+            };
+        };
+    };
+    deletePersonAddressTypeStop: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                typeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeletePersonAddressTypeStop"];
+            };
+        };
+        responses: {
+            /** @description 删除停用记录后保存的配置修订 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonAddressType"];
                 };
             };
             /** @description 请求未获受理 */

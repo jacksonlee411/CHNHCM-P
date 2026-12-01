@@ -236,8 +236,28 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 				out.SelectedRecord = &v
 				x := r
 				original = &x
-				out.SelectedRecordIsFuture = r.Date > today
+				out.SelectedRecordIsFuture = slices.Contains(rowFields, "effectiveDate") && r.Date > today
 			}
+		}
+		if original == nil && in.SourceVersion != "" && selected != "" {
+			ops, err := u.History(ctx, t.ID, t.Source)
+			if err != nil {
+				return err
+			}
+			if len(ops) > 0 && ops[0].ID == t.Source {
+				for _, rev := range ops[0].Revisions {
+					if rev.Before != nil && rev.After == nil && rev.Before.ID == selected {
+						original = rev.Before
+						v := project(*original, historyFields, nil)
+						v.Deleted = true
+						out.SelectedRecord = &v
+						break
+					}
+				}
+			}
+		}
+		if selected != currentID {
+			out.Capabilities.ReadFields = historyFields
 		}
 		out.SelectionMissing = out.SelectedRecord == nil
 		if out.ReadOnly || original == nil || !history.Allowed {
@@ -252,10 +272,17 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 		if out.Capabilities.Correct {
 			out.Capabilities.Correction = &org.CorrectionCapabilities{Facets: []string{"CORRECT"}, ClassificationTypes: []string{}}
 		}
-		if t.Records[len(t.Records)-1].ID != selected {
+		if selected != t.First {
+			deletion, err := u.Access().Decide(ctx, intent("record.delete", nil))
+			if err != nil {
+				return err
+			}
+			out.Capabilities.Delete = deletion.Allowed
+		}
+		if t.Records[len(t.Records)-1].ID != selected || original.State == "inactive" {
 			return nil
 		}
-		add, e := u.Access().Decide(ctx, intent("record.add", []string{"effectiveDate", "operationType", "operationReason"}))
+		add, e := u.Access().Decide(ctx, intent("record.add", []string{"effectiveDate", "operationType"}))
 		if e != nil {
 			return e
 		}
@@ -269,11 +296,8 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 			out.Capabilities.AddWriteFields = add.WriteFields
 			out.AdditionContext = &org.CountryAdditionContext{Available: true, AnchorRecordID: selected, Mode: "APPEND", MinEffectiveDate: window.Min, MaxEffectiveDate: ptr(window.Max), DefaultEffectiveDate: window.Default, Defaults: defaults}
 		}
-		kind, act := "DEACTIVATE", "deactivate"
-		if original.State == "inactive" {
-			kind, act = "REACTIVATE", "reactivate"
-		}
-		allowed, e := u.Access().Decide(ctx, intent(act, []string{"effectiveDate", "operationType", "operationReason"}))
+		const kind = "DEACTIVATE"
+		allowed, e := u.Access().Decide(ctx, intent("deactivate", []string{"effectiveDate", "operationType"}))
 		if e != nil {
 			return e
 		}
@@ -283,26 +307,21 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 		}
 		if allowed.Allowed && life.Available && slices.Contains(fields, "effectiveDate") {
 			out.LifecycleContext = &org.CountryLifecycleContext{AnchorRecordID: selected, OperationType: kind, MinEffectiveDate: life.Min, MaxEffectiveDate: ptr(life.Max), DefaultEffectiveDate: life.Default, Defaults: project(life.Anchor, fields, nil)}
-			if kind == "DEACTIVATE" {
-				out.Capabilities.Deactivate = true
-				out.Capabilities.DeactivateWriteFields = allowed.WriteFields
-			} else {
-				out.Capabilities.Reactivate = true
-				out.Capabilities.ReactivateWriteFields = allowed.WriteFields
-			}
+			out.Capabilities.Deactivate = true
+			out.Capabilities.DeactivateWriteFields = allowed.WriteFields
 		}
 		return nil
 	})
 	return
 }
 func (s Service) Preview(ctx context.Context, c access.Credentials, id string, in org.CountryPreviewInput) (out org.CountryPreview, err error) {
-	cmd := org.CountryCommand{Action: in.Action, CountryRegionID: id, RecordID: in.RecordID, SubmissionID: foundation.NewID(), Digest: make([]byte, 32), Add: org.CountryAddInput{ExpectedSourceVersion: in.ExpectedSourceVersion, AnchorRecordID: in.AnchorRecordID, EffectiveDate: in.EffectiveDate, OperationType: in.OperationType, OperationReason: in.OperationReason, Changes: in.Changes}, Correct: org.CountryCorrectInput{ExpectedSourceVersion: in.ExpectedSourceVersion, ExpectedRecordRevision: in.ExpectedRecordRevision, Changes: in.Changes}}
+	cmd := org.CountryCommand{Action: in.Action, CountryRegionID: id, RecordID: in.RecordID, SubmissionID: foundation.NewID(), Digest: make([]byte, 32), Delete: org.DeleteInput{ExpectedSourceVersion: in.ExpectedSourceVersion, ExpectedRecordRevision: in.ExpectedRecordRevision}, Add: org.CountryAddInput{ExpectedSourceVersion: in.ExpectedSourceVersion, AnchorRecordID: in.AnchorRecordID, EffectiveDate: in.EffectiveDate, OperationType: in.OperationType, OperationReason: in.OperationReason, Changes: in.Changes}, Correct: org.CountryCorrectInput{ExpectedSourceVersion: in.ExpectedSourceVersion, ExpectedRecordRevision: in.ExpectedRecordRevision, Changes: in.Changes}}
 	_, declared, e := metadata(cmd)
 	if e != nil {
 		return out, e
 	}
 	err = s.read(ctx, c, func(u Unit) error {
-		fields, e := readable(ctx, u, false)
+		fields, e := readable(ctx, u, true)
 		if e != nil {
 			return e
 		}
@@ -324,6 +343,14 @@ func (s Service) Preview(ctx context.Context, c access.Credentials, id string, i
 			return e
 		}
 		out.ReadFields = fields
+		if len(candidate.Deleted) != 0 {
+			after := d.Kernel.FactAt(candidate.Records, candidate.Deleted[0].Date)
+			if after != nil {
+				v := project(*after, fields, nil)
+				out.AfterRecord = &v
+			}
+			return nil
+		}
 		for _, r := range candidate.Records {
 			if r.ID == in.RecordID || !foundation.ValidID(r.ID) {
 				v := project(r, fields, nil)

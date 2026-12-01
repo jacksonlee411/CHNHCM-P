@@ -108,7 +108,7 @@ func (a *API) geoareaRoutes(mux *http.ServeMux) {
 		v, e := a.Runtime.GeoArea.Preview(r.Context(), credentials(r), r.PathValue("id"), in)
 		respond(w, 200, v, previewExecutionError(e))
 	})
-	for _, route := range []struct{ path, action string }{{"/{id}/records", "ADD"}, {"/{id}/records/{recordId}/correct", "CORRECT"}, {"/{id}/deactivate", "DEACTIVATE"}, {"/{id}/reactivate", "REACTIVATE"}} {
+	for _, route := range []struct{ path, action string }{{"/{id}/records", "ADD"}, {"/{id}/records/{recordId}/correct", "CORRECT"}, {"/{id}/deactivate", "DEACTIVATE"}, {"/{id}/records/{recordId}/delete", "DELETE"}} {
 		mux.HandleFunc("POST /api/v1/geo-areas"+route.path, func(w http.ResponseWriter, r *http.Request) { a.geoareaExecute(w, r, route.action) })
 	}
 	mux.HandleFunc("POST /api/v1/geo-areas/submissions/{id}/resolve", func(w http.ResponseWriter, r *http.Request) {
@@ -132,9 +132,13 @@ func geoareaPreviewShape(raw []byte, in org.GeoAreaPreviewInput) error {
 	case "CORRECT":
 		allowed = append(allowed, "recordId", "expectedRecordRevision", "changes")
 		required = slices.Clone(allowed)
-	case "ADD", "DEACTIVATE", "REACTIVATE":
-		allowed = append(allowed, "anchorRecordId", "effectiveDate", "operationType", "operationReason")
+	case "DELETE":
+		allowed = append(allowed, "recordId", "expectedRecordRevision")
 		required = slices.Clone(allowed)
+	case "ADD", "DEACTIVATE":
+		allowed = append(allowed, "anchorRecordId", "effectiveDate", "operationType")
+		required = slices.Clone(allowed)
+		allowed = append(allowed, "operationReason")
 		if in.Action != "DEACTIVATE" {
 			allowed = append(allowed, "changes")
 		}
@@ -155,6 +159,8 @@ func (a *API) geoareaExecute(w http.ResponseWriter, r *http.Request, action stri
 	var input any = &cmd.Add
 	if action == "CORRECT" {
 		input = &cmd.Correct
+	} else if action == "DELETE" {
+		input = &cmd.Delete
 	}
 	raw, e := decode(r, input)
 	if e != nil {
@@ -181,7 +187,7 @@ func (a *API) geoareaExecute(w http.ResponseWriter, r *http.Request, action stri
 		return
 	}
 	status := 201
-	if action == "CORRECT" || v.Outcome == "no_change" {
+	if action == "DELETE" || action == "CORRECT" || v.Outcome == "no_change" {
 		status = 200
 	}
 	respond(w, status, v, e)

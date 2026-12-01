@@ -4,7 +4,7 @@
 
 规格审阅和产品验收分别登记。原设计经共用能力评审修订。G3 区划通过专项评审、实施复评及限定范围验收，G4 企业地点按 204 的准入映射完成限定验收，G5 完成首批联合验收及 4383 运行交付。[设计评审](../../verification/200-geography-design-review.md) · [203 专项评审](../../verification/203-g3-plan-review.md) · [203 实施记录](../../verification/203-g3-implementation.md) · [204 实施方案](../../archive/plans/204-g4-location-implementation.md) · [204 实施记录](../../verification/204-g4-implementation.md) · [205 联合验收记录](../../verification/205-g5-implementation.md)
 
-2026-12-01 按用户决定修订国家／地区和行政区划（含地址分区）的后台维护。目录采用单个选用区间，资料逐条更正，误增停用从所选记录删除。第 4.1 节列出现行设计。407 验收构建仍开放目录重新启用，普通目录删除待实施。[维护动作](#m02-br-208) · [407 受测构建](../../verification/407-detail-templates-phase3.md)
+2026-12-01 按用户决定修订国家／地区和行政区划（含地址分区）的后台维护。目录采用单个选用区间，资料逐条更正，误增停用从所选记录删除。第 4.1 节列出现行设计。408 第一阶段接入两类目录的删除及原件读取。407 归档保留其受测构建和当时的重新启用流程。[维护动作](#m02-br-208) · [407 受测构建](../../verification/407-detail-templates-phase3.md)
 
 上游：[M02目标](../../architecture/target/modules/m02.md)、[120共用技术合同](120-dated-maintenance-technical-contract.md)、[124接入指南](../../guides/124-dated-object-admission-and-capacity.md)、[202默认日期决定](../../adr/202-master-data-default-effective-date.md)、[来源索引](../../reference/200-geography-sources.json)。
 
@@ -197,7 +197,7 @@ Data持有业务字段与独立采用结构；Patch只包含可编辑资料，�
 | 返回上下文、详情前后导航 | 复用既有返回及锚点导航；按[302](../../archive/plans/302-detail-navigation.md)一次返回当前位置、匹配总数及双向邻居 | 同左；统计及顺序保留完整查询条件 | 同左 |
 | 全查询选择、跨页排除及CSV | 首批后置 | 首批后置 | 复用现有固定身份选择及CSV机制 |
 
-目录详情只对选中记录执行维护。Go 对旧客户端发来的目录重新启用或批量更正请求也不写入。来源包的初始化和结构修订继续沿受控入口。地点、BU 和部门的实际运营期间依各自合同办理。
+目录详情只对选中记录执行维护。显示资料变更和停选各有唯一的系统分类，由 Go 按动作记录。删除分别使用实例内的 country.record.delete、geoarea.record.delete 权限；删除回执可定位被删原件，详情返回原日期适用的记录。Go 对旧客户端发来的目录重新启用或批量更正请求也不写入。来源包的初始化和结构修订继续沿受控入口。地点、BU 和部门的实际运营期间依各自合同办理。
 
 ### 4.2 最小公共适配
 

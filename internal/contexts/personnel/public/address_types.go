@@ -28,9 +28,14 @@ type AddressTypeView struct {
 	AddressType
 	State string `json:"state"`
 }
+type DeleteAddressTypeStop struct {
+	SubmissionID     string `json:"submissionId"`
+	ExpectedRevision string `json:"expectedRevision"`
+}
 type AddressTypePoint struct {
-	Day   string `json:"day"`
-	State string `json:"state"`
+	CanDeleteStop bool   `json:"canDeleteStop,omitempty"`
+	Day           string `json:"day"`
+	State         string `json:"state"`
 }
 type AddressTypeDetail struct {
 	Item           AddressTypeView    `json:"item"`
@@ -58,11 +63,14 @@ type AddressTypeCommand struct {
 }
 
 type AddressTypeReceipt struct {
-	Outcome string       `json:"outcome"`
-	Item    *AddressType `json:"item,omitempty"`
+	DeletedStop bool         `json:"deletedStop,omitempty"`
+	Outcome     string       `json:"outcome"`
+	Item        *AddressType `json:"item,omitempty"`
 }
 
 type AddressTypeSource struct {
+	DeletedStopRevision string `json:"deletedStopRevision,omitempty"`
+	DeletedBy           string `json:"deletedBy,omitempty"`
 	AddressType
 	Dated            bool      `json:"dated"`
 	PreviousRevision string    `json:"previousRevision,omitempty"`

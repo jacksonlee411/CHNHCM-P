@@ -82,7 +82,7 @@ func (s *Store) AddressTypeDetail(ctx context.Context, c f.Credentials, id strin
 		period := typePeriod(x)
 		out.SelectedDay = x.FirstDay
 		for _, date := range period.Dates() {
-			out.Timeline = append(out.Timeline, p.AddressTypePoint{Day: date, State: period.State(date)})
+			out.Timeline = append(out.Timeline, p.AddressTypePoint{Day: date, State: period.State(date), CanDeleteStop: out.CanMaintain && (date == x.StopDay || x.UndatedStop && date == max(x.FirstDay, x.ConfirmedFrom))})
 			if date <= day {
 				out.SelectedDay = date
 			}
@@ -105,7 +105,7 @@ func (s *Store) AddressTypeSource(ctx context.Context, c f.Credentials, id, revi
 		}
 		// Multiple revisions without a predecessor belong to the pre-link archive.
 		// Its neighbours support browsing by recorded time, never a claim of succession.
-		err := r.tx.QueryRow(ctx, "select "+typeSourceColumns+`,v.actor_id,v.recorded_at,v.dated,coalesce(v.previous_revision::text,''),
+		err := r.tx.QueryRow(ctx, "select "+typeSourceColumns+`,coalesce(del.stop_revision::text,''),coalesce(del.operator_name,''),v.actor_id,v.recorded_at,v.dated,coalesce(v.previous_revision::text,''),
    coalesce((select a.revision::text from personnel.address_type_revision a
      where v.previous_revision is null and a.previous_revision is null and (a.instance_id,a.item_id)=(v.instance_id,v.item_id)
        and (a.recorded_at,a.revision)<(v.recorded_at,v.revision) order by a.recorded_at desc,a.revision desc limit 1),''),
@@ -113,8 +113,9 @@ func (s *Store) AddressTypeSource(ctx context.Context, c f.Credentials, id, revi
      where v.previous_revision is null and a.previous_revision is null and (a.instance_id,a.item_id)=(v.instance_id,v.item_id)
        and (a.recorded_at,a.revision)>(v.recorded_at,v.revision) order by a.recorded_at,a.revision limit 1),'')
    from personnel.address_type_revision v join personnel.address_type t using(instance_id,item_id)
+   left join personnel.address_type_stop_deletion del using(instance_id,item_id,revision)
    where v.instance_id=$1 and v.item_id=$2 and v.revision=$3`, r.instance, id, revision).Scan(
-			&x.ID, &x.Revision, &x.Code, &x.Name, &x.Order, &x.FirstDay, &x.Selectable, &x.StopDay, &x.ConfirmedFrom, &x.UndatedStop, &x.ActorID, &x.RecordedAt, &x.Dated, &x.PreviousRevision, &x.ArchiveBefore, &x.ArchiveAfter)
+			&x.ID, &x.Revision, &x.Code, &x.Name, &x.Order, &x.FirstDay, &x.Selectable, &x.StopDay, &x.ConfirmedFrom, &x.UndatedStop, &x.DeletedStopRevision, &x.DeletedBy, &x.ActorID, &x.RecordedAt, &x.Dated, &x.PreviousRevision, &x.ArchiveBefore, &x.ArchiveAfter)
 		return x, noRows(err)
 	})
 }
@@ -234,7 +235,9 @@ func (s *Store) AddressTypeReceipt(ctx context.Context, c f.Credentials, submiss
 		}
 		x, _, err := r.addressTypeReceipt(submission)
 		if err == nil {
-			return p.AddressTypeReceipt{Outcome: "accepted", Item: &x}, nil
+			out = p.AddressTypeReceipt{Outcome: "accepted", Item: &x}
+			err = r.tx.QueryRow(ctx, `select exists(select from personnel.address_type_stop_deletion where instance_id=$1 and item_id=$2 and revision=$3)`, r.instance, x.ID, x.Revision).Scan(&out.DeletedStop)
+			return out, err
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return out, err
@@ -244,12 +247,24 @@ func (s *Store) AddressTypeReceipt(ctx context.Context, c f.Credentials, submiss
 	})
 }
 func (s *Store) SaveAddressType(ctx context.Context, c f.Credentials, in p.AddressTypeCommand) (p.AddressType, error) {
+	return s.writeAddressType(ctx, c, in, false)
+}
+func (s *Store) DeleteAddressTypeStop(ctx context.Context, c f.Credentials, id string, in p.DeleteAddressTypeStop) (p.AddressType, error) {
+	if !f.ValidID(id) {
+		return p.AddressType{}, d.Missing()
+	}
+	return s.writeAddressType(ctx, c, p.AddressTypeCommand{ID: id, ExpectedRevision: in.ExpectedRevision, SubmissionID: in.SubmissionID}, true)
+}
+func (s *Store) writeAddressType(ctx context.Context, c f.Credentials, in p.AddressTypeCommand, deleteStop bool) (p.AddressType, error) {
 	return run(ctx, s, c, func(r *request) (p.AddressType, error) {
 		var zero p.AddressType
 		if err := r.lockTypeSubmission(in.SubmissionID, true); err != nil {
 			return zero, err
 		}
 		digest := hash(in)
+		if deleteStop {
+			digest = hash([]string{"DELETE_STOP", in.ID, in.ExpectedRevision, in.SubmissionID})
+		}
 		x, prior, err := r.addressTypeReceipt(in.SubmissionID)
 		if err == nil {
 			if digest != prior {
@@ -266,16 +281,6 @@ func (s *Store) SaveAddressType(ctx context.Context, c f.Credentials, in p.Addre
 		}
 		if closed {
 			return zero, f.Fail(409, "ADDRESS_TYPE_NOT_APPLIED", "原提交已确认未执行")
-		}
-		name, err := d.ProfileText("name", in.Name)
-		if err != nil {
-			return zero, err
-		}
-		if name == "" {
-			return zero, d.Invalid("name", "请填写名称")
-		}
-		if in.Order < 0 || in.Order > 999999 {
-			return zero, d.Invalid("sortOrder", "排序须为 0 至 999999 的整数")
 		}
 		if in.Selectable != nil && in.StopDay != nil {
 			return zero, d.Invalid("stopDay", "请使用一种停用安排")
@@ -305,6 +310,23 @@ func (s *Store) SaveAddressType(ctx context.Context, c f.Credentials, in p.Addre
 				return zero, f.Fail(409, "ADDRESS_TYPE_CONFLICT", "此配置项已由其他人修改，请重新核对")
 			}
 		}
+		if deleteStop {
+			if x.StopDay == "" && !x.UndatedStop {
+				return zero, d.Invalid("stopDay", "所选配置项没有停用记录")
+			}
+			empty := ""
+			in.StopDay, in.Name, in.Order = &empty, x.Name, x.Order
+		}
+		name, err := d.ProfileText("name", in.Name)
+		if err != nil {
+			return zero, err
+		}
+		if name == "" {
+			return zero, d.Invalid("name", "请填写名称")
+		}
+		if in.Order < 0 || in.Order > 999999 {
+			return zero, d.Invalid("sortOrder", "排序须为 0 至 999999 的整数")
+		}
 		if err = r.tx.QueryRow(ctx, "select clock_timestamp()").Scan(&r.a.At); err != nil {
 			return zero, err
 		}
@@ -328,6 +350,7 @@ func (s *Store) SaveAddressType(ctx context.Context, c f.Credentials, in p.Addre
 		if !creating && x.Name == name && x.Order == in.Order && period == typePeriod(x) {
 			return zero, d.Invalid("name", "没有需要保存的修改")
 		}
+		removingStop := !creating && (x.StopDay != "" || x.UndatedStop) && period.StopDay == "" && !period.UndatedStop
 		revision := f.NewID()
 		if creating {
 			x, err = scanAddressType(r.tx.QueryRow(ctx, `insert into personnel.address_type(instance_id,code,name,sort_order,first_day,stop_day,head)
@@ -351,6 +374,19 @@ func (s *Store) SaveAddressType(ctx context.Context, c f.Credentials, in p.Addre
 		}
 		_, err = r.tx.Exec(ctx, `insert into personnel.address_type_revision(instance_id,item_id,revision,name,sort_order,selectable,actor_id,submission_id,digest,stop_day,undated_stop,previous_revision)
     values($1,$2,$3,$4,$5,$6,$7,$8,$9,nullif($10,'')::date,$11,nullif($12,'')::uuid)`, r.instance, x.ID, x.Revision, x.Name, x.Order, x.Selectable, r.a.Principal.ID, in.SubmissionID, digest, x.StopDay, x.UndatedStop, in.ExpectedRevision)
+		if err == nil && removingStop {
+			// Follow only recorded predecessor links. Independent name/order saves may follow the stop.
+			_, err = r.tx.Exec(ctx, `with recursive chain as (
+                select revision,previous_revision,stop_day,undated_stop,dated,selectable,0 depth from personnel.address_type_revision
+                 where instance_id=$1 and item_id=$2 and revision=$4
+                union all
+                select v.revision,v.previous_revision,v.stop_day,v.undated_stop,v.dated,v.selectable,c.depth+1
+                 from chain c join personnel.address_type_revision v on v.instance_id=$1 and v.item_id=$2 and v.revision=c.previous_revision
+                 where (v.dated and v.stop_day is not distinct from c.stop_day and v.undated_stop=c.undated_stop)
+                    or (not v.dated and not v.selectable and c.stop_day is null and (c.undated_stop or not c.dated and not c.selectable))
+            ) insert into personnel.address_type_stop_deletion(instance_id,item_id,revision,stop_revision,operator_name)
+              select $1,$2,$3,revision,$5 from chain order by depth desc limit 1`, r.instance, x.ID, x.Revision, in.ExpectedRevision, r.a.Principal.Login)
+		}
 		return x, err
 	})
 }
