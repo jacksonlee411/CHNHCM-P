@@ -3261,9 +3261,9 @@
       "review": {
         "date": "2026-12-01",
         "reviewer": "Codex 设计整改复验",
-        "scope": "任职归组生效与转组、成员日历及折算证据、已授予奖金的唯一发薪任职和逐项确认。",
+        "scope": "同一支付主体按任职试算、两组同折算不同支付日、归组待补、日历修订及原采用查回。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-prototype-revision.md"
+        "evidence": "docs/verification/223-payroll-milestone-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3317,19 +3317,23 @@
         "M12",
         "M14",
         "M15",
+        "M04",
+        "M05",
         "M07",
+        "M08",
         "M17",
+        "M20",
         "X02",
         "X03"
       ],
       "scope": "将五项设计按基本工资试算、复杂待遇与结算、完整奖金周期安排依赖、责任、交付物及验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 按用户同意的方案完成三轮文档评审",
-        "scope": "五项设计与三阶段映射、现有基线、上下游责任、阻断条件及可核对的阶段出口。",
+        "date": "2026-12-01",
+        "reviewer": "Codex 路线图复核",
+        "scope": "二期双任职试算首验、并行待遇与渠道准备、完整封存和履行、三期奖金签收及各自依赖。",
         "result": "accepted",
-        "evidence": "docs/verification/223-compensation-design-review.md"
+        "evidence": "docs/verification/223-payroll-milestone-review.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -3351,9 +3355,9 @@
       "review": {
         "date": "2026-12-01",
         "reviewer": "Codex 设计整改复验",
-        "scope": "对应上轮 A–G 反例的设计整改、同公司双组及具名跨页路径、192 张图与离线导出。业务负责人签收另行登记。",
+        "scope": "C25 至 C27 的应计毛薪及计划支付日、共享映射的保存与取消、奖金追踪及员工读取范围。图册处于业务审阅。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-prototype-revision.md"
+        "evidence": "docs/verification/223-payroll-milestone-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4686,6 +4690,28 @@
         "limitations": [
           "本次采用人民币、单日历及基本工资试算，正式封存、税费、支付与奖金周期按后续阶段实施。用户人工签收单列。"
         ]
+      },
+      {
+        "path": "docs/verification/223-payroll-milestone-review.md",
+        "related_documents": ["CHNHCM-223", "CHNHCM-221", "CHNHCM-224", "CHNHCM-222"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "6ebf8dbcf7b90cee07406e049f8873d674925b3a",
+        "working_tree": "dirty",
+        "change_description": "将同主体双任职基本工资试算前移为二期首个可验收成果，同步工资采用合同及图册办理说明。",
+        "environment": "wt-dev-c，Python 3.14、Chromium 离线图册与原生 200%，仓内合同、合成算例及原验收记录。",
+        "scope": "试算金额和计划支付日、旧采用、封存与履行、周期额度及角色权限。",
+        "purpose": "review",
+        "conclusion": "二期先验同主体双岗双日历，待遇和渠道并行准备。三组毛薪与计划日及离线图册复核通过，二、三期产品待实施。",
+        "evidence_access": "repository",
+        "results": [
+          {"check": "核对一期建期约束、归组待补、共享映射、二期封存和三期奖金各自的交付条件。", "result": "passed", "evidence": "docs/verification/223-payroll-milestone-review.md"},
+          {"check": "从 C25 和 C26 原始任职及月额独立复算原版、同折算不同支付日、仅修订计划支付日三组预期。", "result": "passed", "evidence": "docs/verification/data/223-payroll-milestone-review/check_calendars.py"},
+          {"check": "13 条路径的说明及图号、192 张页面、24 个原生 200% 视图。", "result": "passed", "evidence": "docs/verification/data/223-payroll-milestone-review/gallery.json"},
+          {"check": "双日历产品试算、封存、银行与总账履行，以及完整年度奖金。", "result": "not_run", "evidence": "docs/plans/223-compensation-payroll-roadmap.md"}
+        ],
+        "limitations": ["范围为合同、交付次序、图册说明与合成算例。产品签收按 223 分阶段办理。"]
       },
       {
         "path": "docs/verification/224-payroll-prototype-revision.md",
