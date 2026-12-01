@@ -1178,6 +1178,78 @@
       }
     },
     {
+      "id": "CHNHCM-031",
+      "title": "薪酬经办职责与管理范围实施方案",
+      "path": "docs/plans/031-assignment-base-pay-write-access.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "Access 与客户应用维护者牵头，Organization、Staffing、Compensation 及验证维护者参与",
+      "owner": null,
+      "status": "draft",
+      "type": "plan",
+      "modules": [
+        "X03",
+        "M02",
+        "M04",
+        "M09"
+      ],
+      "scope": "按 032 将个人基本工资办理职责授予负责组织或人群的经办人。按实际任期、动作及获准计划联验工资保存、原号查回和含 00069 的存量升级。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": "not_started",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-032",
+      "title": "X03 跨模块职责与范围矩阵",
+      "path": "docs/specs/x03/032-cross-module-responsibility-scope-matrix.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "X03 授权维护者牵头，组织、人事、薪酬及工资核算业务维护者共同维护各自范围",
+      "owner": null,
+      "status": "draft",
+      "type": "business_spec",
+      "modules": [
+        "X03",
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M09",
+        "M10",
+        "M20",
+        "X05",
+        "X06"
+      ],
+      "scope": "规定职责、组织与责任人群、专业范围、字段与用途、来源及期限的组合，映射安全管理、人事、薪酬与工资核算，并给出跨域责任和验收对照。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-033",
+      "title": "X03 权限管理静态原型图设计计划",
+      "path": "docs/plans/033-access-management-prototype-design.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "X03 授权与客户应用体验维护者，HR 业务代表参与看图评审",
+      "owner": null,
+      "status": "in_review",
+      "type": "plan",
+      "modules": [
+        "X03"
+      ],
+      "scope": "逐页对标本地 PeopleSoft，审核 X03 权限管理模块的账号、角色与策略、业务授予、管理委派、版本影响、日志、受控恢复及规划功能原型。各业务模块用权样例仅供参考。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-100",
       "title": "页面体验优化实施计划",
       "path": "docs/archive/plans/100-ui-experience-improvement.md",
@@ -2385,7 +2457,7 @@
         "M02",
         "X03"
       ],
-      "scope": "跨主机固定工作树、独立环境、公共变更接续、项目技能分发及私有组织原件的仓外保管。",
+      "scope": "跨主机固定工作树、独立环境、公共变更接续、项目技能分发、私有组织原件保管以及本地 PeopleSoft 功能验证的数据操作授权。",
       "owner": null,
       "format": "numbered",
       "review": {
