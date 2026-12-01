@@ -14975,16 +14975,15 @@ components:
           - CREATE
           - ADD
           - CORRECT
-          - DEACTIVATE
-          - REACTIVATE
           - DELETE
         code:
           type: string
         effectiveDate:
           type: string
           format: date
-        reason:
+        validThrough:
           type: string
+          description: 制度适用末日，含当日。空字符串清除原约定末日。
         recordId:
           type: string
           format: uuid
@@ -15027,6 +15026,8 @@ components:
         effectiveDate:
           type: string
           format: date
+        validThrough: {type: string, format: date}
+        endInclusive: {type: string, format: date}
         endExclusive:
           type: string
           format: date
@@ -15070,7 +15071,7 @@ components:
     CompensationPlanContext:
       type: object
       additionalProperties: false
-      required: [scopeDimensions, units, defaultEffectiveDate, writable, reasons]
+      required: [scopeDimensions, units, defaultEffectiveDate, writable]
       properties:
         scopeDimensions:
           type: array
@@ -15085,9 +15086,6 @@ components:
           type: string
           format: date
         writable:
-          type: array
-          items: {type: string}
-        reasons:
           type: array
           items: {type: string}
     CompensationPlanDetail:
@@ -15113,6 +15111,7 @@ components:
           type: string
         record:
           $ref: '#/components/schemas/CompensationPlanRecord'
+        afterDeleteRecordId: {type: string, format: uuid}
         today:
           type: string
           format: date
@@ -15123,12 +15122,6 @@ components:
         history:
           type: boolean
         actions:
-          type: object
-          additionalProperties:
-            type: array
-            items:
-              type: string
-        reasons:
           type: object
           additionalProperties:
             type: array
@@ -15168,7 +15161,6 @@ components:
       - dates
       - history
       - actions
-      - reasons
       - windows
       - businessAt
       - readable
@@ -15338,6 +15330,8 @@ components:
         effectiveDate:
           type: string
           format: date
+        validThrough: {type: string, format: date}
+        endInclusive: {type: string, format: date}
         endExclusive:
           type: string
           format: date
@@ -15423,6 +15417,7 @@ components:
           type: integer
         record:
           $ref: '#/components/schemas/CompensationRateRecord'
+        afterDeleteRecordId: {type: string, format: uuid}
         today:
           type: string
           format: date
@@ -15430,11 +15425,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CompensationDate'
-        reasons:
-          type: object
-          additionalProperties:
-            type: array
-            items: {type: string}
         windows:
           type: object
           additionalProperties:
@@ -15462,7 +15452,6 @@ components:
       - history
       - actions
       - windows
-      - reasons
     CompensationRateList:
       type: object
       additionalProperties: false
@@ -15492,9 +15481,6 @@ components:
       type: object
       additionalProperties: false
       properties:
-        reasons:
-          type: array
-          items: {type: string}
         units:
           type: object
           additionalProperties: {type: string}
@@ -15507,7 +15493,6 @@ components:
             type: string
       required:
       - defaultEffectiveDate
-      - reasons
       - units
       - writable
     CompensationRateInput:
@@ -15520,14 +15505,13 @@ components:
           - CREATE
           - ADD
           - CORRECT
-          - DEACTIVATE
-          - REACTIVATE
           - DELETE
         effectiveDate:
           type: string
           format: date
-        reason:
+        validThrough:
           type: string
+          description: 制度适用末日，含当日。空字符串清除原约定末日。
         gradeId:
           type: string
           format: uuid
@@ -15561,6 +15545,12 @@ components:
       additionalProperties: false
       properties:
         submissionId: {type: string, format: uuid}
+        originalSource: {type: string, format: uuid}
+        openOriginal: {type: boolean}
+        businessAt: {type: string, format: date}
+        deleted: {type: boolean}
+        applicable:
+          $ref: '#/components/schemas/CompensationReference'
         message: {type: string}
         outcome: {type: string, enum: [accepted, rejected, no_change, not_applied]}
         objectId:

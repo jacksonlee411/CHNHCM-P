@@ -1,12 +1,35 @@
 import { awardChannel, recoverAward } from './basePay';
+import { Link, useLocation } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { Alert, Button, Stack } from '@mui/material';
-import { sessionGuard } from '@chnhcm/api-client';
+import { api, sessionGuard, unwrap } from '@chnhcm/api-client';
 import { ownedReference, type Pending, type Outcome, type SubmissionChannel } from '../../shared/dated/submission';
 import { useSessionRecovery } from '../../shared/sessionRecovery';
-import { message } from '../../shared/useRead';
-import { planChannel, planTitle, resolvePlan } from './plans';
-import { rateChannel, rateTitle, resolveRate, type Principal } from './rates';
+import { message, useRead } from '../../shared/useRead';
+import { planChannel, planPath, planTitle, resolvePlan } from './plans';
+import { rateChannel, ratePath, rateTitle, resolveRate, type Principal } from './rates';
+
+export function ConfigurationReceipt({kind, submission, objectId, back}: {
+  kind: 'rate' | 'plan'; submission: string; objectId: string; back: string;
+}) {
+  const endpoint = kind === 'rate' ? '/api/v1/compensation/grade-rate-receipts/{submissionId}' : '/api/v1/compensation/plan-receipts/{submissionId}';
+  const read = useRead(JSON.stringify([kind, submission, objectId]), () => api.GET(endpoint, {
+    params: {path: {submissionId: submission}},
+  }).then(unwrap), 'fresh');
+  const r = read.data;
+  if (read.error) return <Alert severity="warning">{read.error}</Alert>;
+  if (!r || r.objectId !== objectId || !r.openOriginal || !r.originalSource) return null;
+  const path = (kind === 'rate' ? ratePath : planPath) + '/' + objectId + '?';
+  const original = new URLSearchParams({back, sourceVersion: r.originalSource, tab: 'history'});
+  if (r.recordId) original.set('selectedRecordId', r.recordId);
+  if (r.deleted) original.set('side','before');
+  const applicable = r.applicable;
+  return <Stack direction="row" spacing={2}>
+    <Link to={path + original}>{r.deleted ? '查看被删原件' : '查看当次保存原件'}</Link>
+    {applicable?.open && <Link to={path + new URLSearchParams({back, sourceVersion: applicable.sourceVersion,
+      selectedRecordId: applicable.recordId, tab: 'history'})}>查看删除后原日适用的记录</Link>}
+  </Stack>;
+}
 
 export function CompensationRecovery({ session, kind }: { session: Principal; kind: 'award' | 'rate' | 'plan' }) {
   if (kind === 'award')
@@ -18,23 +41,27 @@ export function CompensationRecovery({ session, kind }: { session: Principal; ki
       session={session}
       channel={kind === 'rate' ? rateChannel : planChannel}
       title={kind === 'rate' ? rateTitle : planTitle}
+      objectPath={kind === 'rate' ? ratePath : planPath}
       resolveReceipt={kind === 'rate' ? resolveRate : resolvePlan}
     />
   );
 }
-function ReceiptNotice<R extends Outcome & { message?: string }>({
+function ReceiptNotice<R extends Outcome & { message?: string; objectId?: string; recordId?: string; deleted?: boolean; applicable?: { recordId: string }; openOriginal?: boolean; originalSource?: string }>({
   session,
   channel,
-  title,
+  title, objectPath,
   resolveReceipt,
 }: {
   session: Principal;
   channel: SubmissionChannel<string, R>;
   title: string;
+  objectPath?: string;
   resolveReceipt: (session: Principal, ref: Pending) => Promise<R>;
 }) {
   const [pending, setPending] = useState<Pending[]>([]);
   const [notice, setNotice] = useState('');
+  const [receiptLink, setReceiptLink] = useState('');
+  const location = useLocation();
   const blocked = useSessionRecovery();
   useEffect(() => {
     const update = () => {
@@ -54,7 +81,17 @@ function ReceiptNotice<R extends Outcome & { message?: string }>({
       const r = await resolveReceipt(session, ref);
       if (!current()) return;
       channel.forget(ref);
-      if (!channel.publish(ref, r))
+      if (!channel.publish(ref, r)) {
+        if (objectPath && r.objectId) {
+          const query = new URLSearchParams({receipt: ref.submissionId, back: location.pathname === objectPath ? location.pathname + location.search : objectPath});
+          if (r.openOriginal && r.originalSource) {
+            query.set('sourceVersion', r.originalSource);
+            if (r.deleted) query.set('side', 'before');
+          }
+          const selected = r.recordId;
+          if (selected) query.set('selectedRecordId', selected);
+          setReceiptLink(objectPath + '/' + r.objectId + '?' + query);
+        } else { setReceiptLink(''); }
         setNotice(
           r.message ??
             {
@@ -65,6 +102,7 @@ function ReceiptNotice<R extends Outcome & { message?: string }>({
               pending: '正在确认原提交',
             }[r.outcome],
         );
+      }
     } catch (err) {
       if (current()) setNotice(message(err));
     } finally {
@@ -88,7 +126,7 @@ function ReceiptNotice<R extends Outcome & { message?: string }>({
       ))}
       {notice && (
         <Alert severity="info" onClose={() => setNotice('')}>
-          {notice}
+          {notice} {receiptLink && <Link to={receiptLink}>打开当次保存结果</Link>}
         </Alert>
       )}
     </Stack>

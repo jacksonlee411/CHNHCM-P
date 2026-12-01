@@ -90,7 +90,8 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				var preserved bool
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-					AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*) FROM public.prior_ledger) + $1`, tc.missing+1).Scan(&preserved))
+					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,71)) = 2
+					AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*) FROM public.prior_ledger) + $1`, tc.missing+2).Scan(&preserved))
 				if !preserved {
 					t.Fatal("upgrade changed a previous ledger row or recorded a migration more than once")
 				}
@@ -131,7 +132,7 @@ func TestOperationAuditUpgradeFillsAddressRevisionGap(t *testing.T) {
 		var preserved bool
 		must(t, pool.QueryRow(ctx, `SELECT
 			NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-			AND (SELECT count(*) FROM public.goose_db_version)=(SELECT count(*)+2 FROM public.prior_ledger)
+			AND (SELECT count(*) FROM public.goose_db_version)=(SELECT count(*)+3 FROM public.prior_ledger)
 			AND (SELECT count(*)=1 FROM public.prior_exports)
 			AND NOT EXISTS (TABLE public.prior_exports EXCEPT ALL
 				SELECT to_jsonb(e),e.xmin::text FROM access.security_event e WHERE event_kind='export')
@@ -183,7 +184,7 @@ func TestCompensationUpgradeFromSalary61(t *testing.T) {
 		var ok bool
 		must(t, pool.QueryRow(ctx, `SELECT
 		 NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-		 AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*)+6 FROM public.prior_ledger)
+		 AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*)+7 FROM public.prior_ledger)
 		 AND (SELECT to_jsonb(r)=a.original AND r.xmin::text=a.tx FROM compensation.award_revision r CROSS JOIN public.prior_award a)
 		 AND NOT EXISTS(TABLE public.prior_receipt EXCEPT ALL TABLE compensation.award_receipt)
 		 AND (SELECT count(*)=1 FROM compensation.award_receipt)

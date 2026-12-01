@@ -58,9 +58,17 @@ func (v visibility) value(key, value string) string {
 	}
 	return ""
 }
+func lastApplicableDay(until, declaredEnd string) string {
+	if until == "" {
+		return declaredEnd
+	}
+	date, _ := time.Parse(time.DateOnly, until)
+	return date.AddDate(0, 0, -1).Format(time.DateOnly)
+}
+
 func (v visibility) record(key d.RateKey, r d.Record[d.RateTerms], until string) c.RateRecord {
 	a := r.Data.Amounts
-	result := c.RateRecord{ID: r.ID, Revision: r.Revision, Start: v.value("effectiveDate", r.Start), Until: v.value("effectiveDate", until), Reason: v.value("reason", r.Reason), Operation: v.value("reason", r.Operation), Form: v.value("form", a.Form), Amount: v.value("amount", a.Amount), Minimum: v.value("minimum", a.Minimum), Guidance: v.value("guidance", a.Guidance), Maximum: v.value("maximum", a.Maximum)}
+	result := c.RateRecord{ID: r.ID, Revision: r.Revision, Start: v.value("effectiveDate", r.Start), ValidThrough: v.value("effectiveDate", r.ValidThrough), Until: v.value("effectiveDate", until), EndInclusive: v.value("effectiveDate", lastApplicableDay(until, r.ValidThrough)), Reason: v.value("reason", r.Reason), Operation: v.value("reason", r.Operation), Form: v.value("form", a.Form), Amount: v.value("amount", a.Amount), Minimum: v.value("minimum", a.Minimum), Guidance: v.value("guidance", a.Guidance), Maximum: v.value("maximum", a.Maximum)}
 	if has(v.fields, "status") {
 		result.Status = "ACTIVE"
 		if !r.Active {
@@ -135,7 +143,6 @@ func (s *Store) RateContext(ctx context.Context, cred foundation.Credentials) (o
 		if e != nil {
 			return e
 		}
-		out.Reasons = d.RateReasons("CREATE")
 		out.Units = map[string]string{}
 		for _, frequency := range []string{"MONTH", "YEAR", "HOUR", "ONCE"} {
 			out.Units[frequency], _ = d.FrequencyUnit(frequency)
@@ -143,7 +150,7 @@ func (s *Store) RateContext(ctx context.Context, cred foundation.Credentials) (o
 		if !v.gradeName {
 			return denied()
 		}
-		out.DefaultDate, out.Writable = foundation.DefaultEffectiveDate, visibleWrites(v.fields, grant.WriteFields)
+		out.DefaultDate, out.Writable = foundation.DefaultEffectiveDate, maintenanceFields(visibleWrites(v.fields, grant.WriteFields), "CREATE", true)
 		return nil
 	})
 	return
@@ -185,14 +192,14 @@ func (s *Store) ListRates(ctx context.Context, cred foundation.Credentials, q c.
 		// period. All filtering and counting use the same authorized columns.
 		const selection = ` FROM compensation.grade_rate r
 		JOIN LATERAL (SELECT p.* FROM compensation.grade_rate_period p
-		  WHERE p.instance_id=r.instance_id AND p.rate_id=r.id AND (p.valid_period @> $3::date OR p.start_date>$3::date)
-		  ORDER BY p.start_date LIMIT 1) p ON true
+		  WHERE p.instance_id=r.instance_id AND p.rate_id=r.id
+		  ORDER BY (p.start_date <= $3::date) DESC, CASE WHEN p.start_date <= $3::date THEN p.start_date END DESC, p.start_date LIMIT 1) p ON true
 		JOIN compensation.grade_rate_revision v ON (v.instance_id,v.rate_id,v.record_id,v.revision)=(p.instance_id,p.rate_id,p.record_id,p.revision)
 		WHERE r.instance_id=$1 AND r.enterprise_id=$2 AND
 		($4='' OR ($5 AND strpos(lower(v.fact#>>'{data,grade,name}'),lower($4))>0) OR ($6 AND strpos(lower(v.fact#>>'{data,grade,code}'),lower($4))>0))
 		AND ($7='' OR r.currency=$7) AND ($8='' OR r.frequency=$8)
 		AND ($9='' OR v.fact#>>'{data,amounts,form}'=$9)
-		AND ($10='' OR (CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active THEN 'ACTIVE' ELSE 'INACTIVE' END)=$10) AND ($11::uuid IS NULL OR r.grade_id=$11::uuid)`
+		AND ($10='' OR (CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active AND p.valid_period @> $3::date THEN 'ACTIVE' ELSE 'INACTIVE' END)=$10) AND ($11::uuid IS NULL OR r.grade_id=$11::uuid)`
 		args := []any{s.Instance, u.enterprise.ID, u.today, strings.TrimSpace(q.Q), v.gradeName, v.gradeCode, q.Currency, q.Frequency, q.Form, q.Status, optional(q.GradeID)}
 		if e = u.tx.QueryRow(ctx, "SELECT count(*)"+selection, args...).Scan(&out.Total); e != nil {
 			return e
@@ -216,6 +223,9 @@ func (s *Store) ListRates(ctx context.Context, cred foundation.Credentials, q c.
 			rate := v.rate(state, rec, until)
 			if rec.Start > u.today && has(v.fields, "status") {
 				rate.Record.Status = "FUTURE"
+			}
+			if until != "" && until <= u.today && has(v.fields, "status") {
+				rate.Record.Status = "INACTIVE"
 			}
 			out.Items = append(out.Items, rate)
 		}
@@ -243,12 +253,15 @@ func (s *Store) ReadRate(ctx context.Context, cred foundation.Credentials, id, r
 		}
 		pos := state.Records.At(asOf)
 		if day == "" && pos < 0 {
-			pos = 0
+			pos = state.Records.MaintenanceIndex(asOf)
 		}
 		if record != "" {
 			pos = slices.IndexFunc(state.Records, func(r d.Record[d.RateTerms]) bool { return r.ID == record })
 		}
 		if pos < 0 {
+			if day != "" && has(v.fields, "effectiveDate") {
+				return foundation.Fail(404, "M09_NO_APPLICABLE_VERSION", "所查业务日没有适用版本")
+			}
 			return unavailable()
 		}
 		r := state.Records[pos]
@@ -267,9 +280,8 @@ func (s *Store) ReadRate(ctx context.Context, cred foundation.Credentials, id, r
 		out.History = h.Allowed
 		out.Actions = map[string][]string{}
 		out.Windows = map[string]c.Window{}
-		out.Reasons = map[string][]string{}
 		for _, action := range app.RateActions {
-			if action == "DELETE" && pos == 0 || (action == "ADD" || action == "DEACTIVATE") && !r.Active || action == "REACTIVATE" && r.Active {
+			if action == "DELETE" && pos == 0 {
 				continue
 			}
 			grant, e := u.decision(ctx, "graderate."+strings.ToLower(action), nil)
@@ -277,17 +289,15 @@ func (s *Store) ReadRate(ctx context.Context, cred foundation.Credentials, id, r
 				return e
 			}
 			if grant.Allowed {
-				out.Actions[action] = visibleWrites(v.fields, grant.WriteFields)
-				if has(out.Actions[action], "reason") && action != "DELETE" {
-					op := action
-					if op == "CORRECT" {
-						op = r.Operation
-					}
-					out.Reasons[action] = d.RateReasons(op)
-				}
+				out.Actions[action] = maintenanceFields(visibleWrites(v.fields, grant.WriteFields), action, r.Active)
 				if has(v.fields, "effectiveDate") && action != "DELETE" {
 					out.Windows[action] = app.MaintenanceWindow(state.Records, pos, action, u.today, u.enterprise.ValidFrom)
 				}
+			}
+		}
+		if _, canDelete := out.Actions["DELETE"]; canDelete && has(v.fields, "effectiveDate") {
+			if prev := state.Records.ApplicableAfterDelete(pos); prev != nil {
+				out.AfterDeleteRecordID = prev.ID
 			}
 		}
 		return nil
@@ -390,9 +400,27 @@ func (s *Store) Menu(ctx context.Context, cred foundation.Credentials) (out c.Me
 func visibleWrites(readable, writable []string) []string {
 	fields := []string{}
 	for _, field := range writable {
-		if has(readable, field) {
+		if field != "reason" && has(readable, field) {
 			fields = append(fields, field)
 		}
+	}
+	return fields
+}
+
+// The start and end share the date grant. A legacy inactive row is a boundary,
+// so correcting that row can only move its start.
+func maintenanceFields(fields []string, action string, active bool) []string {
+	if action == "DELETE" {
+		return []string{}
+	}
+	if action == "CORRECT" && !active {
+		if has(fields, "effectiveDate") {
+			return []string{"effectiveDate"}
+		}
+		return []string{}
+	}
+	if has(fields, "effectiveDate") {
+		fields = append(fields, "validThrough")
 	}
 	return fields
 }

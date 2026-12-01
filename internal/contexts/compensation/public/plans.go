@@ -15,6 +15,7 @@ type WritePlan struct {
 	Action           string      `json:"action"`
 	Code             string      `json:"code,omitempty"`
 	EffectiveDate    string      `json:"effectiveDate,omitempty"`
+	ValidThrough     *string     `json:"validThrough,omitempty"`
 	Reason           string      `json:"reason,omitempty"`
 	RecordID         string      `json:"recordId,omitempty"`
 	ExpectedVersion  string      `json:"expectedVersion,omitempty"`
@@ -70,17 +71,19 @@ type PlanComponent struct {
 	Targets   []Target   `json:"targets,omitempty"`
 }
 type PlanRecord struct {
-	ID          string          `json:"recordId"`
-	Revision    string          `json:"revision"`
-	Start       string          `json:"effectiveDate,omitempty"`
-	Until       string          `json:"endExclusive,omitempty"`
-	Status      string          `json:"status,omitempty"`
-	Operation   string          `json:"operation,omitempty"`
-	Reason      string          `json:"reason,omitempty"`
-	Name        string          `json:"name,omitempty"`
-	Description string          `json:"description,omitempty"`
-	Scope       *PlanScope      `json:"scope,omitempty"`
-	Components  []PlanComponent `json:"components,omitempty"`
+	ID           string          `json:"recordId"`
+	Revision     string          `json:"revision"`
+	Start        string          `json:"effectiveDate,omitempty"`
+	Until        string          `json:"endExclusive,omitempty"`
+	EndInclusive string          `json:"endInclusive,omitempty"`
+	ValidThrough string          `json:"validThrough,omitempty"`
+	Status       string          `json:"status,omitempty"`
+	Operation    string          `json:"operation,omitempty"`
+	Reason       string          `json:"reason,omitempty"`
+	Name         string          `json:"name,omitempty"`
+	Description  string          `json:"description,omitempty"`
+	Scope        *PlanScope      `json:"scope,omitempty"`
+	Components   []PlanComponent `json:"components,omitempty"`
 }
 type Plan struct {
 	ID      string     `json:"id"`
@@ -94,11 +97,11 @@ type PlanOptions struct {
 }
 type PlanContext struct {
 	PlanOptions
-	Reasons     []string `json:"reasons"`
 	DefaultDate string   `json:"defaultEffectiveDate"`
 	Writable    []string `json:"writable"`
 }
 type PlanDetail struct {
+	AfterDeleteRecordID string `json:"afterDeleteRecordId,omitempty"`
 	PlanOptions
 	Plan
 	Today      string              `json:"today"`
@@ -107,7 +110,6 @@ type PlanDetail struct {
 	Dates      []DateNode          `json:"dates"`
 	History    bool                `json:"history"`
 	Actions    map[string][]string `json:"actions"`
-	Reasons    map[string][]string `json:"reasons"`
 	Windows    map[string]Window   `json:"windows"`
 }
 type PlanList struct {

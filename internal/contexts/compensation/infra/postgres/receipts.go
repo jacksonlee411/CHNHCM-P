@@ -39,9 +39,71 @@ func (s *Store) receipt(ctx context.Context, u *unit, entity commandOwner, id st
 	}
 	return
 }
+
+// Complete the receipt before committing the change. Later edits must not
+// substitute a different record or revision at the original business date.
+func finishReceipt[T any](ctx context.Context, u *unit, instance string, owner commandOwner, action string, r *c.Receipt, target d.Record[T], records d.Timeline[T]) error {
+	r.BusinessAt = target.Start
+	r.OriginalSource = r.Version
+	if action != "DELETE" && r.Outcome != "no_change" {
+		return nil
+	}
+	var record, revision string
+	if action == "DELETE" {
+		r.Deleted = true
+		i := records.At(target.Start)
+		if i < 0 || !records[i].Active {
+			return nil
+		}
+		record, revision = records[i].ID, records[i].Revision
+	} else {
+		record, revision = target.ID, target.Revision
+	}
+	query := "SELECT id::text FROM compensation.grade_rate_version WHERE instance_id=$1 AND rate_id=$2 AND record_id=$3 AND revision=$4 AND action<>'DELETE'"
+	if owner == planCommands {
+		query = "SELECT id::text FROM compensation.plan_version WHERE instance_id=$1 AND plan_id=$2 AND record_id=$3 AND revision=$4 AND action<>'DELETE'"
+	}
+	var source string
+	if err := u.tx.QueryRow(ctx, query, instance, r.ObjectID, record, revision).Scan(&source); err != nil {
+		// An inactive legacy boundary can carry a snapshot propagated from its
+		// predecessor without a matching independently submitted change.
+		if errors.Is(err, pgx.ErrNoRows) && !target.Active && r.Outcome == "no_change" {
+			r.OriginalSource = ""
+			return nil
+		}
+		return err
+	}
+	if r.Deleted {
+		r.Applicable = &c.Reference{BusinessAt: target.Start, RecordID: record, Revision: revision, SourceVersion: source}
+	} else {
+		r.OriginalSource = source
+	}
+	return nil
+}
+
 func receiptResult(ctx context.Context, u *unit, entity commandOwner, r storedReceipt) (c.Receipt, error) {
-	if _, err := u.requireObjectRead(ctx, entity); err != nil {
+	grant, err := u.requireObjectRead(ctx, entity)
+	if err != nil {
 		return c.Receipt{}, err
+	}
+	if r.OriginalSource != "" {
+		history, e := u.decision(ctx, entity.permission+".history.read", nil)
+		if e != nil {
+			return c.Receipt{}, e
+		}
+		r.OpenOriginal = history.Allowed
+		if !history.Allowed {
+			r.OriginalSource = ""
+		}
+		if r.Applicable != nil {
+			r.Applicable.Open = history.Allowed
+			if !history.Allowed {
+				r.Applicable.SourceVersion = ""
+			}
+		}
+	}
+	if !has(grant.ReadFields, "effectiveDate") {
+		r.BusinessAt, r.Applicable = "", nil
 	}
 	if r.Failure != nil {
 		if _, err := u.objectWriteGrant(ctx, entity, r.Action, r.Fields); err != nil {
@@ -107,7 +169,7 @@ func (s *Store) ResolvePlan(ctx context.Context, cred foundation.Credentials, id
 	return s.lookupReceipt(ctx, cred, planCommands, id, true)
 }
 
-func saveCommand[T any](ctx context.Context, s *Store, cred foundation.Credentials, entity commandOwner, id, submission, action string, fields []string, input T, apply func(context.Context, *unit, string, T, []string) (c.Receipt, error)) (out c.Receipt, err error) {
+func saveCommand[T any](ctx context.Context, s *Store, cred foundation.Credentials, entity commandOwner, id, submission, action string, input T, validate func(T) ([]string, error), apply func(context.Context, *unit, string, T, []string) (c.Receipt, error)) (out c.Receipt, err error) {
 	if !foundation.ValidID(submission) || id != "" && !foundation.ValidID(id) || (id == "") != (action == "CREATE") {
 		return out, d.Invalid("submissionId", "提交或目标身份无效")
 	}
@@ -141,6 +203,10 @@ func saveCommand[T any](ctx context.Context, s *Store, cred foundation.Credentia
 		if !errors.Is(e, pgx.ErrNoRows) {
 			return e
 		}
+		fields, e := validate(input)
+		if e != nil {
+			return e
+		}
 		if _, e = u.objectWriteGrant(ctx, entity, action, fields); e != nil {
 			return e
 		}
@@ -171,6 +237,9 @@ func saveCommand[T any](ctx context.Context, s *Store, cred foundation.Credentia
 			return e
 		}
 		_, e = u.tx.Exec(ctx, "INSERT INTO "+entity.table+"(instance_id,subject_id,submission_id,digest,result) VALUES($1,$2,$3,$4,$5)", s.Instance, u.guard.Principal().ID, submission, digest[:], raw)
+		if e == nil && outcomeErr == nil {
+			out, e = receiptResult(ctx, u, entity, r)
+		}
 		return e
 	})
 	if err == nil {

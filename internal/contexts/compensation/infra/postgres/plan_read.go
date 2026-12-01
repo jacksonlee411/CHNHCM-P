@@ -54,13 +54,12 @@ func (s *Store) PlanContext(ctx context.Context, cred foundation.Credentials) (o
 		if e != nil {
 			return e
 		}
-		out.Reasons = d.PlanReasons("CREATE")
 		var canReference bool
 		out.PlanOptions, canReference, e = u.planOptions(ctx, visibleWrites(read.ReadFields, grant.WriteFields))
 		if e != nil {
 			return e
 		}
-		out.Writable = planWriteFields(read.ReadFields, grant.WriteFields, canReference)
+		out.Writable = maintenanceFields(planWriteFields(read.ReadFields, grant.WriteFields, canReference), "CREATE", true)
 		out.DefaultDate = foundation.DefaultEffectiveDate
 		return nil
 	})
@@ -85,10 +84,10 @@ func (s *Store) ListPlans(ctx context.Context, cred foundation.Credentials, q c.
 			return denied()
 		}
 		const selection = ` FROM compensation.plan h JOIN LATERAL (
-		 SELECT p.* FROM compensation.plan_period p WHERE p.instance_id=h.instance_id AND p.plan_id=h.id AND (p.valid_period @> $3::date OR p.start_date>$3::date) ORDER BY p.start_date LIMIT 1
+		 SELECT p.* FROM compensation.plan_period p WHERE p.instance_id=h.instance_id AND p.plan_id=h.id ORDER BY (p.start_date <= $3::date) DESC, CASE WHEN p.start_date <= $3::date THEN p.start_date END DESC, p.start_date LIMIT 1
 		) p ON true JOIN compensation.plan_revision r ON (r.instance_id,r.plan_id,r.record_id,r.revision)=(p.instance_id,p.plan_id,p.record_id,p.revision)
 		WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND ($4='' OR ($5 AND strpos(lower(h.code),lower($4))>0) OR ($6 AND strpos(lower(p.name),lower($4))>0))
-		AND ($7='' OR (CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active THEN 'ACTIVE' ELSE 'INACTIVE' END)=$7)`
+		AND ($7='' OR (CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active AND p.valid_period @> $3::date THEN 'ACTIVE' ELSE 'INACTIVE' END)=$7)`
 		args := []any{s.Instance, u.enterprise.ID, u.today, strings.TrimSpace(q.Q), has(v.fields, "code"), has(v.fields, "name"), q.Status}
 		if e = u.tx.QueryRow(ctx, "SELECT count(*)"+selection, args...).Scan(&out.Total); e != nil {
 			return e
@@ -127,6 +126,9 @@ func (s *Store) ListPlans(ctx context.Context, cred foundation.Credentials, q c.
 			if x.record.Start > u.today && has(v.fields, "status") {
 				record.Status = "FUTURE"
 			}
+			if x.until != "" && x.until <= u.today && has(v.fields, "status") {
+				record.Status = "INACTIVE"
+			}
 			p := c.Plan{ID: x.id, Version: x.head, Record: record}
 			if has(v.fields, "code") {
 				p.Code = x.code
@@ -162,10 +164,13 @@ func (s *Store) ReadPlan(ctx context.Context, cred foundation.Credentials, id, r
 			}
 		}
 		if day == "" && record == "" && pos < 0 {
-			pos = 0
-			atDay = state.Records[0].Start
+			pos = state.Records.MaintenanceIndex(atDay)
+			atDay = state.Records[pos].Start
 		}
 		if pos < 0 {
+			if day != "" && has(v.fields, "effectiveDate") {
+				return foundation.Fail(404, "M09_NO_APPLICABLE_VERSION", "所查业务日没有适用版本")
+			}
 			return unavailable()
 		}
 		r := state.Records[pos]
@@ -194,10 +199,9 @@ func (s *Store) ReadPlan(ctx context.Context, cred foundation.Credentials, id, r
 			return e
 		}
 		out.Actions = map[string][]string{}
-		out.Reasons = map[string][]string{}
 		out.Windows = map[string]c.Window{}
 		for _, action := range app.RateActions {
-			if action == "DELETE" && pos == 0 || (action == "ADD" || action == "DEACTIVATE") && !r.Active || action == "REACTIVATE" && r.Active {
+			if action == "DELETE" && pos == 0 {
 				continue
 			}
 			g, e := u.decision(ctx, "compplan."+strings.ToLower(action), nil)
@@ -211,18 +215,16 @@ func (s *Store) ReadPlan(ctx context.Context, cred foundation.Credentials, id, r
 			if out.Record.Scope != nil && out.Record.Scope.Restricted {
 				fields = slices.DeleteFunc(fields, func(k string) bool { return k == "scope" })
 			}
-			out.Actions[action] = fields
+			out.Actions[action] = maintenanceFields(fields, action, r.Active)
 			if action != "DELETE" {
-				op := action
-				if op == "CORRECT" {
-					op = r.Operation
-				}
-				if has(fields, "reason") {
-					out.Reasons[action] = d.PlanReasons(op)
-				}
 				if has(v.fields, "effectiveDate") {
 					out.Windows[action] = app.MaintenanceWindow(state.Records, pos, action, u.today, u.enterprise.ValidFrom)
 				}
+			}
+		}
+		if _, canDelete := out.Actions["DELETE"]; canDelete && has(v.fields, "effectiveDate") {
+			if prev := state.Records.ApplicableAfterDelete(pos); prev != nil {
+				out.AfterDeleteRecordID = prev.ID
 			}
 		}
 		return nil

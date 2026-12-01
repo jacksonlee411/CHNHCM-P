@@ -36,7 +36,7 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	root := "/api/v1/assignments/" + id
 	source := b.call("GET", root+"?businessAt="+entry, nil, "", 200)["sourceVersion"]
 	b.call("POST", root+"/grade-records", planBody{"businessDate": entry, "expectedSourceVersion": source, "grade": grade, "notice": "合成 P5 任用原件"}, foundation.NewID(), 200)
-	rate := b.call("POST", rates210, planBody{"gradeId": grade, "currency": "CNY", "frequency": "MONTH", "unit": "PER_MONTH", "action": "CREATE", "reason": "建立标准", "effectiveDate": entry, "changes": planBody{"form": "RANGE", "minimum": "10000", "maximum": "15000", "guidance": "12500"}}, foundation.NewID(), 200)
+	rate := b.call("POST", rates210, planBody{"gradeId": grade, "currency": "CNY", "frequency": "MONTH", "unit": "PER_MONTH", "action": "CREATE", "effectiveDate": entry, "changes": planBody{"form": "RANGE", "minimum": "10000", "maximum": "15000", "guidance": "12500"}}, foundation.NewID(), 200)
 	decRate := b.call("POST", resultPath210(rates210, rate), command210("ADD", rate, dec, planBody{"minimum": "11000", "maximum": "16000", "guidance": "13500"}), foundation.NewID(), 200)
 	allowance := fixed210("ALLOW", "岗位津贴", "300", "MONTH")
 	basic := sourceRow210(grade, rate, "MONTH")
@@ -175,6 +175,16 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	onlyAllowance := newPlan210("ONLY-A", planBody{"mode": "ENTERPRISE"}, allowance)
 	onlyAllowance["effectiveDate"] = entry
 	b.call("POST", plans210, onlyAllowance, foundation.NewID(), 200)
+	annual := fixed210("ANNUAL", "基本年薪", "180000.04", "YEAR")
+	annual["nature"] = "BASIC"
+	annualPlan := newPlan210("YEAR-ONLY", planBody{"mode": "ENTERPRISE"}, annual)
+	annualPlan["effectiveDate"] = entry
+	b.call("POST", plans210, annualPlan, foundation.NewID(), 200)
+	excluded := newPlan210("EXCLUDED-M", planBody{"mode": "SELECTED", "choices": []planBody{
+		{"dimension": "grade", "id": grade}, {"dimension": "legalEntity", "id": x.entity, "exclude": true},
+	}}, basic)
+	excluded["effectiveDate"] = entry
+	b.call("POST", plans210, excluded, foundation.NewID(), 200)
 	if n := len(get(dec)["candidates"].([]any)); n != 2 {
 		t.Fatalf("eligible plans %d", n)
 	}
@@ -195,7 +205,7 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	for range 10 {
 		get(dec)
 	}
-	t.Logf("capacity: one scoped term, three active plans, two candidates, %d active periods, ten reads, one session %s", f.scalar("SELECT count(*) FROM compensation.award_period WHERE assignment_id=$1", id), time.Since(startAt))
+	t.Logf("capacity: one scoped term, five active plans, two candidates, %d active periods, ten reads, one session %s", f.scalar("SELECT count(*) FROM compensation.award_period WHERE assignment_id=$1", id), time.Since(startAt))
 	stale := get("2026-12-29")["candidates"].([]any)[0].(planBody)
 	change := command210("CORRECT", decRate, "", planBody{"maximum": "15800"})
 	raceDay := "2026-12-28"

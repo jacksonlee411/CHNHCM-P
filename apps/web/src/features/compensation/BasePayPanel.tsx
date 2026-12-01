@@ -46,10 +46,14 @@ export function BasePayPanel({
   const visit = useLocation().key;
   const selectedDay = params.get('payDay') || day || undefined;
   const page = Number(params.get('candidatePage') || 1);
-  const view = useRead(JSON.stringify([session.subjectId, assignment, selectedDay, page, visit]), () =>
+  const viewKey = JSON.stringify([session.subjectId, assignment, selectedDay, page, visit]);
+  const view = useRead(viewKey, () =>
     payDetail(assignment, selectedDay, page), 'fresh',
   );
-  const data = view.data;
+  const [edit, setEdit] = useState<{
+    action: string; award?: Award; viewKey: string; initial: Models['PayDetail'];
+  }>();
+  const data = view.data ?? (edit?.viewKey === viewKey ? edit.initial : undefined);
   const originalId = params.get('award') ?? '',
     rev = params.get('awardRevision') ?? '';
   const original = useRead(
@@ -58,7 +62,6 @@ export function BasePayPanel({
     'fresh',
   );
   const [query, setQuery] = useState(selectedDay ?? '');
-  const [edit, setEdit] = useState<{ action: string; award?: Award }>();
   const [notice, setNotice] = useState('');
   const opener = useRef<string>('');
   useEffect(() => {
@@ -114,7 +117,7 @@ export function BasePayPanel({
   const start = (action: string, el: HTMLElement, award?: Award) => {
     opener.current = el.id;
     setNotice('');
-    setEdit({ action, award });
+    if (view.data) setEdit({ action, award, viewKey, initial: view.data });
   };
   if (view.error)
     return (
@@ -123,12 +126,13 @@ export function BasePayPanel({
       </Alert>
     );
   if (!data) return <Typography role="status">正在读取个人基本工资…</Typography>;
-  if (edit && data.actions.includes(edit.action))
+  if (edit?.viewKey === viewKey && data.actions.includes(edit.action))
     return (
       <BasePayEditor
         key={edit.action + (edit.award?.revision ?? '')}
         session={session}
         detail={data}
+        checking={!view.data}
         action={edit.action}
         award={edit.award}
         initialDay={edit.award?.effectiveDate ?? (selectedDay || '')}

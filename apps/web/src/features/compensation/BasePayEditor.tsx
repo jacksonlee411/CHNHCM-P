@@ -36,6 +36,7 @@ type Props = {
   action: string;
   award?: Award;
   initialDay: string;
+  checking: boolean;
   host: HTMLElement | null;
   onCancel: () => void;
   onSaved: (r: SavedAward) => void;
@@ -48,6 +49,7 @@ export function BasePayEditor({
   action,
   award,
   initialDay,
+  checking,
   host,
   onCancel,
   onSaved,
@@ -103,6 +105,10 @@ export function BasePayEditor({
   useEffect(() => {
     if (action === 'ADJUST' && !amountEdited && basis.data) setAmount(basis.data.current?.amount ?? '');
   }, [action, amountEdited, basis.data]);
+  useEffect(() => {
+    if (conflict) focusObjectField('pay-refresh-basis', 'pay-error');
+    else if (issue) focusObjectField('pay-' + (issue.field ?? ''), 'pay-error');
+  }, [conflict, issue]);
   function completed(r: AwardResult) {
     if (r.outcome === 'accepted' && r.award) {
       if (sent.current) releaseAward(sent.current.body);
@@ -168,7 +174,7 @@ export function BasePayEditor({
       pending ||
       sessionBlocked ||
       conflict ||
-      reloading ||
+      reloading || checking ||
       targetChanged ||
       version !== detail.version
     )
@@ -184,12 +190,10 @@ export function BasePayEditor({
       if (!correction || amount !== award?.amount || (plan !== undefined && plan !== originalPlan)) {
         if (!day) {
           setIssue({ text: '请填写决定生效日期', field: 'effectiveDate' });
-          focusObjectField('pay-effectiveDate', 'pay-error');
           return;
         }
         if (!candidate) {
           setIssue({ text: '请选择此生效日的基本月薪计划', field: 'planId' });
-          focusObjectField('pay-planId', 'pay-error');
           return;
         }
         command.planId = candidate.planId;
@@ -218,7 +222,6 @@ export function BasePayEditor({
       }
       if (e instanceof ApiError && e.status === 409) setConflict(true);
       setIssue({ text: message(e), field: e instanceof ApiError ? e.field : undefined });
-      focusObjectField('pay-' + (e instanceof ApiError ? e.field : ''), 'pay-error');
     }
   };
   const selectDay = (d: string) => {
@@ -228,7 +231,7 @@ export function BasePayEditor({
     setPlan(undefined);
     setIssue(undefined);
   };
-  const disabled = flow.inFlight || flow.unknown || pending || sessionBlocked;
+  const disabled = checking || flow.inFlight || flow.unknown || pending || sessionBlocked;
   const readingBasis = !withdrawing && /^\d{4}-\d{2}-\d{2}$/.test(day) && !basis.data && !basis.error;
   const controls = (
     <>
@@ -255,7 +258,7 @@ export function BasePayEditor({
         {issue && <ObjectFormError id="pay-error" message={issue.text} />}
         {targetChanged && <Alert severity="warning">原笔已更正或撤去，请返回核定记录选择最新修订。</Alert>}
         {!targetChanged && (conflict || version !== detail.version) && (
-          <Alert severity="warning" action={<Button onClick={refreshSource}>重读依据</Button>}>
+          <Alert severity="warning" action={<Button id="pay-refresh-basis" onClick={refreshSource}>重读依据</Button>}>
             核定或依据已变化，请核对最新资料。
           </Alert>
         )}

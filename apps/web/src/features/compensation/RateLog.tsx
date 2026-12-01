@@ -4,9 +4,9 @@ import type { Models } from '@chnhcm/api-client';
 import { DifferenceCells, OperationCells, OperationRows, sourceLinkId } from '../../shared/dated/OperationLog';
 import { actionLabel, amountKeys, amountLabels, formLabels, money, statusLabels, type Action, type RateRecord } from './rates';
 
-const labels = { effectiveDate: '生效日期', reason: '办理原因', status:'记录状态', form: '标准形式', ...amountLabels };
+const labels = { effectiveDate: '生效日期', validThrough: '制度适用末日', reason: '办理原因', status:'记录状态', form: '标准形式', ...amountLabels };
 function values(r?: RateRecord): Record<string,string | undefined> {
-  return { effectiveDate:r?.effectiveDate, reason:r?.reason, status:statusLabels[r?.status ?? ''], form:formLabels[r?.form ?? ''],
+  return { effectiveDate:r?.effectiveDate, validThrough:r?.validThrough, reason:r?.reason, status:statusLabels[r?.status ?? ''], form:formLabels[r?.form ?? ''],
     ...Object.fromEntries(amountKeys.map(k => [k, r?.[k] === undefined ? undefined : money(r[k])])) };
 }
 export function RateLog({ items, link, focus }: { focus: string; items: Models['CompensationRateChange'][]; link: (version: string, side?: string) => string }) {

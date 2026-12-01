@@ -2,7 +2,7 @@ package application
 
 import (
 	"slices"
-	"strings"
+
 	"time"
 
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
@@ -35,7 +35,7 @@ func NewRate(input c.WriteRate) (RateState, error) {
 	return RateState{ID: foundation.NewID(), Key: key, Places: precision}, nil
 }
 
-var RateActions = []string{"ADD", "CORRECT", "DELETE", "DEACTIVATE", "REACTIVATE"}
+var RateActions = []string{"ADD", "CORRECT", "DELETE"}
 
 func Fields(input c.WriteRate) ([]string, error) {
 	action := input.Action
@@ -56,17 +56,17 @@ func Fields(input c.WriteRate) ([]string, error) {
 			return nil, d.Invalid("recordId", "请选择准确的记录版本")
 		}
 	}
-	if action == "DELETE" && (input.EffectiveDate != "" || input.Reason != "") {
-		return nil, d.Invalid("action", "撤去使用原记录的日期和分类")
+	if action == "DELETE" && (input.EffectiveDate != "" || input.ValidThrough != nil) {
+		return nil, d.Invalid("action", "删除使用所选记录的原日期")
 	}
-	if input.EffectiveDate != "" {
+	if input.EffectiveDate != "" || input.ValidThrough != nil {
 		fields = append(fields, "effectiveDate")
 	}
 	if input.Reason != "" {
-		fields = append(fields, "reason")
+		return nil, d.Invalid("reason", "制度维护只接受业务字段")
 	}
 	for field := range input.Changes {
-		if !slices.Contains([]string{"form", "amount", "minimum", "guidance", "maximum"}, field) || action == "DELETE" || action == "DEACTIVATE" {
+		if !slices.Contains([]string{"form", "amount", "minimum", "guidance", "maximum"}, field) || action == "DELETE" {
 			return nil, d.Invalid(field, "此动作不接受该字段")
 		}
 		fields = append(fields, field)
@@ -97,16 +97,7 @@ func PrepareRate(state RateState, input c.WriteRate, grade st.CompensationGrade)
 			return change, d.Invalid("changes", "停用记录沿用前段金额")
 		}
 	}
-	if input.Reason != "" {
-		operation := input.Action
-		if operation == "CORRECT" && change.Previous != nil {
-			operation = change.Previous.Operation
-		}
-		if !slices.Contains(d.RateReasons(operation), strings.TrimSpace(input.Reason)) {
-			return change, d.Invalid("reason", "请选择该操作的办理原因")
-		}
-	}
-	edit := d.Edit{Action: input.Action, Date: input.EffectiveDate, Reason: strings.TrimSpace(input.Reason), RecordID: input.RecordID, ExpectedRevision: input.ExpectedRevision}
+	edit := d.Edit{Action: input.Action, Date: input.EffectiveDate, ValidThrough: input.ValidThrough, RecordID: input.RecordID, ExpectedRevision: input.ExpectedRevision}
 	records, target, err := d.Amend(before, edit, func(base d.RateTerms) (d.RateTerms, error) {
 		amounts, err := base.Amounts.Apply(input.Changes, state.Places)
 		base.Amounts = amounts
@@ -118,8 +109,10 @@ func PrepareRate(state RateState, input c.WriteRate, grade st.CompensationGrade)
 	// An unchanged correction or future copy preserves the prior adoption and receipt target.
 	if change.Previous != nil {
 		prev := *change.Previous
-		if input.Action == "ADD" && target.Data.Amounts == prev.Data.Amounts ||
-			input.Action == "CORRECT" && target.Data.Amounts == prev.Data.Amounts && target.Start == prev.Start && target.Reason == prev.Reason {
+		// A successor after a real expiry establishes a new period even if the amount is identical.
+		continuousCopy := input.Action == "ADD" && prev.Active && prev.ValidThrough == "" && target.ValidThrough == ""
+		unchanged := input.Action == "CORRECT" && target.Start == prev.Start && target.ValidThrough == prev.ValidThrough
+		if (continuousCopy || unchanged) && target.Data.Amounts == prev.Data.Amounts {
 			return ChangedRate{Records: before, Target: prev}, nil
 		}
 	}
@@ -139,12 +132,6 @@ func PrepareRate(state RateState, input c.WriteRate, grade st.CompensationGrade)
 		}
 		old, existed := oldRecords[rec.ID]
 		if !rec.Active {
-			// Deactivation inherits the exact preceding terms, including later
-			// corrections. Its former immutable revision remains addressable.
-			if pos > 0 && rec.Data != records[pos-1].Data {
-				rec.Data = records[pos-1].Data
-				rec.Revision = foundation.NewID()
-			}
 			continue
 		}
 		if existed && rec.Revision == before[old].Revision && period == before.Period(old) {

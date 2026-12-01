@@ -1,3 +1,5 @@
+import { PolicyDateQuery } from './PolicyDateQuery';
+import { ConfigurationReceipt } from './Recovery';
 import { payReturn } from './basePay';
 import { useEffect, useRef, useState } from 'react';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
@@ -32,6 +34,7 @@ function RateFacts({ record, currency, frequency, precision }: { record: RateRec
     </div></ObjectDetailSection>
     <ObjectDetailSection title="生效记录"><div className="object-detail-columns">
       {record.effectiveDate && <ObjectDetailField label="生效日期">{record.effectiveDate}</ObjectDetailField>}
+      {record.endInclusive && <ObjectDetailField label="适用至">{record.endInclusive}</ObjectDetailField>}
       {record.status && <ObjectDetailField label="记录状态">{statusLabels[record.status]}</ObjectDetailField>}
       {record.operation && <ObjectDetailField label="操作类型">{actionLabel[record.operation as Action]}</ObjectDetailField>}
       {record.reason && <ObjectDetailField label="办理原因">{record.reason}</ObjectDetailField>}
@@ -48,13 +51,14 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
   const fromPay = payReturn(candidate);
   const back = fromPay || candidate.split('?')[0] === ratePath || fromPlan ? candidate : ratePath;
   const selected = params.get('selectedRecordId') || undefined, source = params.get('sourceVersion') || undefined;
+  const day = !selected ? params.get('referenceDate') || undefined : undefined;
   const [edit, setEdit] = useState<Action>(), [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null), [notice, setNotice] = useState('');
   const moreButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const editing = creating ? 'CREATE' : edit;
   const context = useRead(creating ? 'create' : undefined, createContext);
-  const read = useRead(!creating && !source && id ? JSON.stringify([id, selected]) : undefined, () => rateDetail(id, selected));
+  const read = useRead(!creating && !source && id ? JSON.stringify([id, selected, day]) : undefined, () => rateDetail(id, selected, day));
   const data = read.data;
   const historyTab = !editing && params.get('tab') === 'history' && data?.history;
   const inLog = params.get('tab') === 'history';
@@ -88,11 +92,13 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
   const save = (r: Receipt) => {
     if (!r.objectId) { reload(); return; }
     setEdit(undefined);
-    const previous = data?.dates[data.dates.findIndex(node => node.recordId === selected || node.recordId === data.record.recordId) - 1]?.recordId;
-    const target = editing === 'DELETE' ? previous : r.recordId;
-    const next = new URLSearchParams({ back });
+    const target = r.deleted ? r.applicable?.recordId : r.recordId;
+    const next = new URLSearchParams({ back, receipt: r.submissionId });
     if (target) next.set('selectedRecordId', target);
-    setNotice(editing === 'DELETE' ? '已删除所选记录' : r.outcome === 'no_change' ? '资料没有变化' : '已保存');
+    if (r.deleted && !target && r.originalSource && r.openOriginal) {
+      next.set('sourceVersion', r.originalSource); next.set('side', 'before');
+    }
+    setNotice(r.deleted ? (r.businessAt && !r.applicable ? '已删除所选记录，该日没有适用版本' : '已删除所选记录') : r.outcome === 'no_change' ? '资料没有变化' : '已保存');
     navigate(ratePath + '/' + r.objectId + '?' + next, { replace: creating });
     read.invalidate();
   };
@@ -115,6 +121,8 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
       setEdit(undefined); setNotice('办理权限已变更，已重新读取。');
     }
   }, [data, edit]);
+  const dateQuery = <PolicyDateQuery referenceDate={day} selectedDate={current?.effectiveDate}
+    onSelect={referenceDate => update({ referenceDate, selectedRecordId: undefined })} />;
   const time = snapshot?.recordedAt;
   return <RecordPage identity={<><RecordBackButton component={Link} to={back} label={fromPay ? '返回员工薪酬' : fromPlan ? '返回薪酬计划' : undefined} />{current?.grade?.code && <Typography>{current.grade.code}</Typography>}
     {canEdit && !editing && <IconButton size="small" ref={moreButton} aria-label="更多操作" aria-haspopup="menu" aria-expanded={!!anchor} onClick={e => { setAnchor(e.currentTarget); }}><MoreVertIcon /></IconButton>}</>}
@@ -132,7 +140,9 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
     }
   >
     {notice && <Alert severity="info" onClose={() => setNotice('')}>{notice}</Alert>}
+    {params.get('receipt') && !editing && !source && <ConfigurationReceipt kind="rate" submission={params.get('receipt')!} objectId={id} back={back} />}
     {errors && <Alert severity="error" action={<Button onClick={() => { read.refresh(); log.refresh(); context.refresh(); }}>重试</Button>}>{errors}</Alert>}
+    {read.error && day && dateQuery}
     {source && errors && <Button onClick={returnToLog}>返回变更日志</Button>}
     {!errors && !valid && <Typography role="status">正在读取…</Typography>}
     {valid && <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<PaymentsOutlinedIcon />} title={title}
@@ -141,12 +151,11 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
       tabs={!editing && !source && data?.history && <Tabs aria-label="职级薪酬标准详情" value={historyTab ? 'history' : 'basic'} onChange={(_, value) => update({ tab: value === 'history' ? value : undefined })}>
         <Tab id="rate-basic-tab" aria-controls="rate-basic-panel" label="基本资料" value="basic" />{data?.history && <Tab id="rate-history-tab" aria-controls="rate-history-panel" label="变更日志" value="history" />}</Tabs>}
       timeline={!editing && !source && !historyTab && data && data.dates.length > 0 && <EffectiveDates dates={data.dates.map(d => d.effectiveDate)} selected={current?.effectiveDate}
-        onSelect={day => update({ selectedRecordId: data.dates.find(d => d.effectiveDate === day)?.recordId })}/>}
+        onSelect={day => update({ referenceDate: undefined, selectedRecordId: data.dates.find(d => d.effectiveDate === day)?.recordId })}/>}
     >
       <ObjectViewPanels prefix="rate" values={!editing && !source && data?.history ? ['basic', 'history'] : []} selected={historyTab ? 'history' : 'basic'}>
       {readyToEdit ? <RateEditor key={JSON.stringify([id, editing, data?.record.recordId])} recovered={recovery.input} onDenied={recoverDenied}
         session={session} returnTo={back} detail={data} defaultDate={defaultDate ?? ''} fields={fields} action={editing} units={context.data?.units}
-        reasons={creating ? context.data?.reasons ?? [] : data?.reasons[editing] ?? []}
         host={host} onCancel={cancel} onReload={reload} onRefresh={read.refresh} onSaved={save}/> :
         source ? <><HistoryNotice label="返回变更日志" onReturn={returnToLog} />
           {time && <Typography component="p"><time dateTime={time}>{recordedTime(time)}</time></Typography>}
@@ -156,7 +165,7 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
           next.set('sourceVersion',version);
           if (side) next.set('side',side); else next.delete('side');
           return ratePath + '/' + id + '?' + next;
-        }}/> : current && <RateFacts record={current} currency={data?.currency} frequency={data?.frequency} precision={data?.precision}/>}
+        }}/> : current && <>{current.effectiveDate && dateQuery}<RateFacts record={current} currency={data?.currency} frequency={data?.frequency} precision={data?.precision}/></>}
     </ObjectViewPanels>
     </ObjectDetailSheet>}
   </RecordPage>;

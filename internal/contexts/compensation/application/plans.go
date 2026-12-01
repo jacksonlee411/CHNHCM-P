@@ -37,17 +37,17 @@ func PlanFields(in c.WritePlan) ([]string, error) {
 	} else if in.Code != "" || !foundation.ValidID(in.ExpectedVersion) || !foundation.ValidID(in.ExpectedRevision) || !foundation.ValidID(in.RecordID) {
 		return nil, d.Invalid("recordId", "请选择已有计划的确切记录")
 	}
-	if in.EffectiveDate != "" {
+	if in.EffectiveDate != "" || in.ValidThrough != nil {
 		fields = append(fields, "effectiveDate")
 	}
 	if in.Reason != "" {
-		fields = append(fields, "reason")
+		return nil, d.Invalid("reason", "制度维护只接受业务字段")
 	}
 	if in.Action == "DELETE" && len(fields) > 0 {
 		return nil, d.Invalid("action", "撤去使用所选记录的原日期与分类")
 	}
 	for k, v := range in.Changes {
-		if !slices.Contains([]string{"name", "description", "scope", "components"}, k) || in.Action == "DELETE" || in.Action == "DEACTIVATE" {
+		if !slices.Contains([]string{"name", "description", "scope", "components"}, k) || in.Action == "DELETE" {
 			return nil, d.Invalid(k, "此动作不接受该字段")
 		}
 		fields = append(fields, k)

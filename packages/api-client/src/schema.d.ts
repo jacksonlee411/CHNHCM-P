@@ -6655,11 +6655,12 @@ export interface components {
         };
         CompensationPlanInput: {
             /** @enum {string} */
-            action: "CREATE" | "ADD" | "CORRECT" | "DEACTIVATE" | "REACTIVATE" | "DELETE";
+            action: "CREATE" | "ADD" | "CORRECT" | "DELETE";
             code?: string;
             /** Format: date */
             effectiveDate?: string;
-            reason?: string;
+            /** @description 制度适用末日，含当日。空字符串清除原约定末日。 */
+            validThrough?: string;
             /** Format: uuid */
             recordId?: string;
             /** Format: uuid */
@@ -6680,6 +6681,10 @@ export interface components {
             revision: string;
             /** Format: date */
             effectiveDate?: string;
+            /** Format: date */
+            validThrough?: string;
+            /** Format: date */
+            endInclusive?: string;
             /** Format: date */
             endExclusive?: string;
             status?: string;
@@ -6706,7 +6711,6 @@ export interface components {
             /** Format: date */
             defaultEffectiveDate: string;
             writable: string[];
-            reasons: string[];
         };
         CompensationPlanDetail: {
             scopeDimensions: ("legalEntity" | "jobFamily" | "grade")[];
@@ -6719,14 +6723,13 @@ export interface components {
             sourceVersion: string;
             code?: string;
             record: components["schemas"]["CompensationPlanRecord"];
+            /** Format: uuid */
+            afterDeleteRecordId?: string;
             /** Format: date */
             today: string;
             dates: components["schemas"]["CompensationDate"][];
             history: boolean;
             actions: {
-                [key: string]: string[];
-            };
-            reasons: {
                 [key: string]: string[];
             };
             windows: {
@@ -6814,6 +6817,10 @@ export interface components {
             /** Format: date */
             effectiveDate?: string;
             /** Format: date */
+            validThrough?: string;
+            /** Format: date */
+            endInclusive?: string;
+            /** Format: date */
             endExclusive?: string;
             status?: string;
             operation?: string;
@@ -6854,12 +6861,11 @@ export interface components {
             unit?: string;
             precision?: number;
             record: components["schemas"]["CompensationRateRecord"];
+            /** Format: uuid */
+            afterDeleteRecordId?: string;
             /** Format: date */
             today: string;
             dates: components["schemas"]["CompensationDate"][];
-            reasons: {
-                [key: string]: string[];
-            };
             windows: {
                 [key: string]: {
                     /** Format: date */
@@ -6885,7 +6891,6 @@ export interface components {
             create: boolean;
         };
         CompensationRateContext: {
-            reasons: string[];
             units: {
                 [key: string]: string;
             };
@@ -6895,10 +6900,11 @@ export interface components {
         };
         CompensationRateInput: {
             /** @enum {string} */
-            action: "CREATE" | "ADD" | "CORRECT" | "DEACTIVATE" | "REACTIVATE" | "DELETE";
+            action: "CREATE" | "ADD" | "CORRECT" | "DELETE";
             /** Format: date */
             effectiveDate?: string;
-            reason?: string;
+            /** @description 制度适用末日，含当日。空字符串清除原约定末日。 */
+            validThrough?: string;
             /** Format: uuid */
             gradeId?: string;
             currency?: string;
@@ -6918,6 +6924,13 @@ export interface components {
         CompensationReceipt: {
             /** Format: uuid */
             submissionId: string;
+            /** Format: uuid */
+            originalSource?: string;
+            openOriginal?: boolean;
+            /** Format: date */
+            businessAt?: string;
+            deleted?: boolean;
+            applicable?: components["schemas"]["CompensationReference"];
             message?: string;
             /** @enum {string} */
             outcome: "accepted" | "rejected" | "no_change" | "not_applied";

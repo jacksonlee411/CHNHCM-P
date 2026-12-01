@@ -38,7 +38,7 @@ export function PlanFacts({
     if (restored.current) return;
     const key = new URLSearchParams(location.search).get('focus');
     const target = key && document.getElementById(key);
-    if (target && target.matches('[data-plan-source]')) {
+    if (target && target.matches('[data-plan-source]') && document.activeElement === document.body) {
       restored.current = true;
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: 'nearest' });
@@ -52,7 +52,8 @@ export function PlanFacts({
           {record.name && <ObjectDetailField label="计划名称">{record.name}</ObjectDetailField>}
           {record.description && <ObjectDetailField label="说明">{record.description}</ObjectDetailField>}
           {record.effectiveDate && <ObjectDetailField label="生效日期">{record.effectiveDate}</ObjectDetailField>}
-          {record.status && <ObjectDetailField label="记录状态">{statusLabels[record.status]}</ObjectDetailField>}
+          {record.endInclusive && <ObjectDetailField label="适用至">{record.endInclusive}</ObjectDetailField>}
+      {record.status && <ObjectDetailField label="记录状态">{statusLabels[record.status]}</ObjectDetailField>}
           {record.reason && <ObjectDetailField label="办理原因">{record.reason}</ObjectDetailField>}
         </div>
       </ObjectDetailSection>
@@ -127,6 +128,7 @@ export function PlanFacts({
                           const current = new URLSearchParams({ back: back(key) }),
                             original = new URLSearchParams({ back: back(key + '-original') });
                           if (r.record?.recordId) current.set('selectedRecordId', r.record.recordId);
+                          else if (r.businessAt) current.set('referenceDate', r.businessAt);
                           if (r.adopted) original.set('sourceVersion', r.adopted.sourceVersion);
                           return (
                             <Stack key={r.rateId} alignItems="flex-start">
@@ -197,6 +199,7 @@ function logFields(record?: PlanRecord) {
     ['计划名称', record.name],
     ['说明', record.description],
     ['生效日期', record.effectiveDate],
+    ['制度适用末日', record.validThrough],
     ['记录状态', statusLabels[record.status ?? '']],
     ['办理原因', record.reason],
     ['适用对象', scopeLabel(record.scope)],

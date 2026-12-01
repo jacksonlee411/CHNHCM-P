@@ -99,7 +99,8 @@ func (s *Store) projectPlan(ctx context.Context, u *unit, owner string, v planVi
 		out.Description = r.Data.Description
 	}
 	if has(f, "effectiveDate") {
-		out.Start, out.Until = r.Start, until
+		out.Start, out.Until, out.ValidThrough = r.Start, until, r.ValidThrough
+		out.EndInclusive = lastApplicableDay(until, r.ValidThrough)
 	}
 	if has(f, "status") {
 		if r.Active {
@@ -190,7 +191,11 @@ func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d
 	fields := v.rateFields
 	if historical {
 		var raw []byte
-		err = u.tx.QueryRow(ctx, "SELECT fact FROM compensation.grade_rate_revision WHERE instance_id=$1 AND rate_id=$2 AND record_id=$3 AND revision=$4", s.Instance, link.RateID, ad.Record, ad.Revision).Scan(&raw)
+		err = u.tx.QueryRow(ctx, `SELECT r.fact, coalesce(v.until_date::text,'')
+            FROM compensation.grade_rate_revision r
+            JOIN compensation.grade_rate_version v USING (instance_id,rate_id,record_id,revision)
+            WHERE r.instance_id=$1 AND r.rate_id=$2 AND r.record_id=$3 AND r.revision=$4 AND v.id=$5`,
+			s.Instance, link.RateID, ad.Record, ad.Revision, ad.Source).Scan(&raw, &until)
 		if err != nil {
 			return out, err
 		}

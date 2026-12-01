@@ -28,7 +28,6 @@ type Props = {
   detail?: PlanDetail;
   action: Action;
   fields: string[];
-  reasons: string[];
   units: Record<string, string>;
   scopeDimensions: PlanDetail['scopeDimensions'];
   defaultDate: string;
@@ -43,7 +42,7 @@ export function PlanEditor(props: Props) {
   const creating = action === 'CREATE',
     correct = action === 'CORRECT',
     deleting = action === 'DELETE';
-  const values = !deleting && action !== 'DEACTIVATE' && !(correct && detail?.record.status === 'INACTIVE');
+  const values = !deleting && !(correct && detail?.record.status === 'INACTIVE');
   const [original, setOriginal] = useState(() => initialDraft(detail, action, props.defaultDate, fields)),
     [draft, setDraft] = useState(() => {
       const saved = props.recovered;
@@ -82,7 +81,7 @@ export function PlanEditor(props: Props) {
   const changed = planChanges(draft, original, fields);
   const dirty =
     draft.code !== original.code ||
-    draft.reason !== original.reason ||
+    draft.validThrough !== original.validThrough ||
     draft.effectiveDate !== original.effectiveDate ||
     Object.keys(changed).length > 0;
   const exit = useDraftExit(
@@ -145,10 +144,11 @@ export function PlanEditor(props: Props) {
     }
   };
   useEffect(() => {
-    if (!issue?.field) return;
-    const row = /^components\.(\d+)/.exec(issue.field);
-    focusObjectField(row ? 'plan-components-' + row[1] : 'plan-' + issue.field, 'plan-error');
-  }, [issue]);
+    if (conflict) { focusObjectField('plan-reread', 'plan-error'); return; }
+    if (!issue) return;
+    const row = /^components\.(\d+)/.exec(issue.field ?? '');
+    focusObjectField(row ? 'plan-components-' + row[1] : 'plan-' + (issue.field ?? ''), 'plan-error');
+  }, [issue, conflict]);
   const busy = pending || sessionBlocked || flow.inFlight || flow.unknown;
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -164,7 +164,7 @@ export function PlanEditor(props: Props) {
     if (!deleting) {
       if (writable('effectiveDate') && (!correct || draft.effectiveDate !== original.effectiveDate))
         c.effectiveDate = draft.effectiveDate;
-      if (writable('reason') && (!correct || draft.reason !== original.reason)) c.reason = draft.reason;
+      if (writable('validThrough') && draft.validThrough !== original.validThrough) c.validThrough = draft.validThrough;
       if (values) c.changes = planChanges(draft, original, fields, creating);
     }
     setIssue(undefined);
@@ -200,11 +200,7 @@ export function PlanEditor(props: Props) {
       >
         {deleting
           ? '确认删除'
-          : action === 'DEACTIVATE'
-            ? '确认停用'
-            : action === 'REACTIVATE'
-              ? '确认重新启用'
-              : '保存'}
+          : '保存'}
       </Button>
       <Button disabled={flow.inFlight} onClick={() => exit.request(props.onCancel)}>
         {creating ? '取消' : '取消编辑'}
@@ -213,10 +209,10 @@ export function PlanEditor(props: Props) {
   );
   const record = detail?.record,
     window = detail?.windows[action];
-  const previous = detail?.dates[(detail?.dates.findIndex((d) => d.recordId === record?.recordId) ?? 0) - 1];
+  const previous = detail?.afterDeleteRecordId;
   const restored = useRead(
-    deleting && previous ? JSON.stringify([detail?.id, detail?.sourceVersion, previous.recordId]) : undefined,
-    () => readPlan(detail!.id, previous!.recordId),
+    deleting && previous ? JSON.stringify([detail?.id, detail?.sourceVersion, previous]) : undefined,
+    () => readPlan(detail!.id, previous),
     'fresh',
   );
   const input = (k: 'code' | 'name' | 'description', label: string, required = false) => (
@@ -238,7 +234,7 @@ export function PlanEditor(props: Props) {
             <Alert
               severity="warning"
               action={
-                <Button disabled={rereading} onClick={() => void reread()}>
+                <Button id="plan-reread" disabled={rereading} onClick={() => void reread()}>
                   重新读取
                 </Button>
               }
@@ -250,8 +246,7 @@ export function PlanEditor(props: Props) {
           {deleting ? (
             <ObjectDetailSection title="撤去这条记录">
               <p>
-                删除 {record?.effectiveDate} 的记录后，从该日起沿用前一条计划记录
-                {record?.endExclusive ? '，直至 ' + record.endExclusive + ' 的后续记录生效' : ''}。
+                删除 {record?.effectiveDate} 的记录。{record?.effectiveDate && !previous && '该日将没有适用计划。'}
               </p>
               {restored.data && (
                 <ObjectDetailField label="恢复适用的计划">
@@ -281,21 +276,10 @@ export function PlanEditor(props: Props) {
                       <ObjectDetailField label="生效日期">{record.effectiveDate}</ObjectDetailField>
                     )
                   )}
-                  {writable('reason') && (
-                    <ObjectTextField
-                      id="plan-reason"
-                      select
-                      label="办理原因"
-                      required
-                      value={draft.reason}
-                      onChange={(e) => set('reason', e.target.value)}
-                    >
-                      {[...new Set([original.reason, ...props.reasons].filter(Boolean))].map((r) => (
-                        <MenuItem key={r} value={r}>
-                          {r}
-                        </MenuItem>
-                      ))}
-                    </ObjectTextField>
+                  {writable('validThrough') && (
+                    <ObjectTextField id="plan-validThrough" type="date" label="制度适用末日"
+                      value={draft.validThrough} onChange={(e) => set('validThrough', e.target.value)}
+                      error={issue?.field === 'validThrough'} helperText={issue?.field === 'validThrough' ? issue.text : undefined} />
                   )}
                 </div>
               </ObjectDetailSection>
@@ -343,7 +327,7 @@ export function PlanEditor(props: Props) {
         </fieldset>
         {props.host ? createPortal(controls, props.host) : controls}
       </form>
-      <UnsavedChangesDialog {...exit.dialog} pending={flow.unknown} />
+      <UnsavedChangesDialog {...exit.dialog} pending={flow.unknown || flow.inFlight} />
     </ObjectForm>
   );
 }

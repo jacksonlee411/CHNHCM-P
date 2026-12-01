@@ -1,12 +1,12 @@
+import { ConfigurationReceipt } from './Recovery';
 import { payReturn } from './basePay';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
-import { Alert, Box, Button, IconButton, Menu, MenuItem, Stack, Tab, Tabs, Typography } from '@mui/material';
+import { Alert, Box, Button, IconButton, Menu, MenuItem, Tab, Tabs, Typography } from '@mui/material';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  DateField,
   EffectiveDates,
   HistoryNotice,
   ObjectDetailIdentity,
@@ -21,6 +21,7 @@ import { useLogReturn } from '../../shared/dated/OperationLog';
 import { useRead } from '../../shared/useRead';
 import { PlanEditor, type PlanDraftBackup } from './PlanEditor';
 import { useDraftRecovery } from './useDraftRecovery';
+import { PolicyDateQuery } from './PolicyDateQuery';
 import { PlanFacts, PlanLog } from './PlanFacts';
 import { planContext, planHistory, planPath, planTitle, readPlan } from './plans';
 import { actionLabel, type Action, type Receipt, type Principal } from './rates';
@@ -38,7 +39,6 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
   const selected = params.get('selectedRecordId') || undefined,
     source = params.get('sourceVersion') || undefined;
   const referenceDate = params.get('referenceDate') || undefined;
-  const [dateDraft, setDateDraft] = useState('');
   const [edit, setEdit] = useState<Action>(),
     [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null),
@@ -113,14 +113,13 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
       return;
     }
     setEdit(undefined);
-    const previous =
-      data?.dates[
-        data.dates.findIndex((node) => node.recordId === selected || node.recordId === data.record.recordId) - 1
-      ]?.recordId;
-    const target = editing === 'DELETE' ? previous : r.recordId;
-    const next = new URLSearchParams({ back });
+    const target = r.deleted ? r.applicable?.recordId : r.recordId;
+    const next = new URLSearchParams({ back, receipt: r.submissionId });
     if (target) next.set('selectedRecordId', target);
-    setNotice(editing === 'DELETE' ? '已删除所选记录' : r.outcome === 'no_change' ? '资料没有变化' : '已保存');
+    if (r.deleted && !target && r.originalSource && r.openOriginal) {
+      next.set('sourceVersion', r.originalSource); next.set('side', 'before');
+    }
+    setNotice(r.deleted ? (r.businessAt && !r.applicable ? '已删除所选记录，该日没有适用版本' : '已删除所选记录') : r.outcome === 'no_change' ? '资料没有变化' : '已保存');
     navigate(planPath + '/' + r.objectId + '?' + next, { replace: creating });
     read.invalidate();
   };
@@ -159,32 +158,9 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
       setNotice('办理权限已变更，已重新读取。');
     }
   }, [data, edit]);
-  useEffect(() => {
-    setDateDraft(referenceDate ?? data?.businessAt ?? '');
-  }, [referenceDate, data?.businessAt]);
   const time = snapshot?.recordedAt;
-  const dateQuery = (
-    <Stack
-      component="form"
-      direction="row"
-      alignItems="center"
-      flexWrap="wrap"
-      gap={1}
-      sx={{ my: 1 }}
-      onSubmit={(e) => {
-        e.preventDefault();
-        update({ referenceDate: dateDraft || undefined, selectedRecordId: undefined, focus: undefined });
-      }}
-    >
-      <DateField label="适用日期" size="small" value={dateDraft} onChange={(e) => setDateDraft(e.target.value)} />
-      <Button type="submit">查看该日</Button>
-      {referenceDate && (
-        <Button onClick={() => update({ referenceDate: undefined, selectedRecordId: undefined, focus: undefined })}>
-          返回当前记录
-        </Button>
-      )}
-    </Stack>
-  );
+  const dateQuery = <PolicyDateQuery referenceDate={referenceDate} selectedDate={data?.businessAt}
+    onSelect={day => update({ referenceDate: day, selectedRecordId: undefined, focus: undefined })} />;
   return (
     <RecordPage
       identity={
@@ -245,6 +221,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
           {notice}
         </Alert>
       )}
+      {params.get('receipt') && !editing && !source && <ConfigurationReceipt kind="plan" submission={params.get('receipt')!} objectId={id} back={back} />}
       {errors && (
         <Alert
           severity="error"
@@ -331,7 +308,6 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
               action={editing}
               units={context.data?.units ?? data?.units ?? {}}
               scopeDimensions={context.data?.scopeDimensions ?? data?.scopeDimensions ?? []}
-              reasons={creating ? (context.data?.reasons ?? []) : (data?.reasons[editing] ?? [])}
               host={host}
               onCancel={cancel}
               onReload={reload}
@@ -365,9 +341,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
           ) : (
             current && (
               <>
-                {data?.readable.includes('effectiveDate') &&
-                  current.components?.some((row) => row.method === 'GRADE_RATE') &&
-                  dateQuery}
+                {data?.readable.includes('effectiveDate') && dateQuery}
                 <PlanFacts record={current} code={visibleCode} />
               </>
             )

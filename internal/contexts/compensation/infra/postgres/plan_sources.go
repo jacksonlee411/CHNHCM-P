@@ -35,19 +35,18 @@ func catalogCoverage(source foundation.CatalogSource, p foundation.Period, field
 }
 func rateCoverage(rate app.RateState, p foundation.Period, field string) (int, error) {
 	start := rate.Records.At(p.From)
-	if start < 0 {
-		return -1, d.Invalid(field, p.From+" 起职级标准没有有效记录")
-	}
-	for i := start; i < len(rate.Records); i++ {
-		record := rate.Records[i]
-		if p.Until != "" && record.Start >= p.Until {
+	cursor := p.From
+	for i := start; i >= 0 && i < len(rate.Records); i++ {
+		segment := rate.Records.Period(i)
+		if !rate.Records[i].Active || !segment.Includes(cursor) {
 			break
 		}
-		if !record.Active {
-			return -1, d.Invalid(field, max(record.Start, p.From)+" 起职级标准停用")
+		if segment.Until == "" || p.Until != "" && segment.Until >= p.Until {
+			return start, nil
 		}
+		cursor = segment.Until
 	}
-	return start, nil
+	return -1, d.Invalid(field, cursor+" 起职级标准未覆盖计划期间")
 }
 func policyChoices(p cfg.Policy) cfg.Scope {
 	s := cfg.Scope{Mode: p.Mode}

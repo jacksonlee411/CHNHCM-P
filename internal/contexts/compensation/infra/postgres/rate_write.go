@@ -14,11 +14,7 @@ import (
 )
 
 func (s *Store) SaveRate(ctx context.Context, cred foundation.Credentials, id, submission string, input c.WriteRate) (c.Receipt, error) {
-	fields, err := app.Fields(input)
-	if err != nil {
-		return c.Receipt{}, err
-	}
-	return saveCommand(ctx, s, cred, rateCommands, id, submission, input.Action, fields, input, s.applyRate)
+	return saveCommand(ctx, s, cred, rateCommands, id, submission, input.Action, input, app.Fields, s.applyRate)
 }
 func (s *Store) applyRate(ctx context.Context, u *unit, id string, in c.WriteRate, explicit []string) (c.Receipt, error) {
 	var out c.Receipt
@@ -69,9 +65,10 @@ func (s *Store) applyRate(ctx context.Context, u *unit, id string, in c.WriteRat
 	if err != nil {
 		return out, err
 	}
-	out = c.Receipt{ObjectID: state.ID, RecordID: change.Target.ID, Revision: change.Target.Revision, Version: state.Version, Outcome: "no_change"}
+	out = c.Receipt{ObjectID: state.ID, RecordID: change.Target.ID, Revision: change.Target.Revision, Version: state.Version, BusinessAt: change.Target.Start, Outcome: "no_change"}
 	if !change.Changed {
-		return out, nil
+		err = finishReceipt(ctx, u, s.Instance, rateCommands, in.Action, &out, change.Target, change.Records)
+		return out, err
 	}
 	if id != "" {
 		if err = s.protectPlanUse(ctx, u, state, change.Records); err != nil {
@@ -141,5 +138,8 @@ func (s *Store) applyRate(ctx context.Context, u *unit, id string, in c.WriteRat
 		}
 	}
 	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.grade_rate_outbox VALUES($1,$2,$3,jsonb_build_object('type','GradeRateChanged','sourceVersion',$3::uuid,'recordId',$4::uuid))`, s.Instance, state.ID, out.Version, change.Target.ID)
+	if err == nil {
+		err = finishReceipt(ctx, u, s.Instance, rateCommands, in.Action, &out, change.Target, change.Records)
+	}
 	return out, err
 }

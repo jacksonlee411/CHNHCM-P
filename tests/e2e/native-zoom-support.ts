@@ -1,5 +1,8 @@
 import { chromium, expect, type Page } from '@playwright/test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { localConnection } from '../../scripts/local-runtime.mjs';
@@ -21,14 +24,34 @@ export async function calibrateDesktopWindow(page: Page) {
 
 // Set the browser's native tab zoom. A private extension avoids dependence on
 // X11 keystroke injection; CSS zoom and device scale are never substituted.
-export async function nativeZoomBrowser() {
+export async function nativeZoomBrowser(headed = false) {
   const directory=mkdtempSync(join(tmpdir(),'chnhcm-native-zoom-'));
   const extension=join(directory,'extension');mkdirSync(extension);
   writeFileSync(join(extension,'manifest.json'),JSON.stringify({manifest_version:3,name:'CHNHCM native zoom verification',version:'1.0',permissions:['tabs'],background:{service_worker:'worker.js'}}));
   writeFileSync(join(extension,'worker.js'),'chrome.runtime.onInstalled.addListener(()=>{});');
   let context:Awaited<ReturnType<typeof chromium.launchPersistentContext>>|undefined;
+  let display: ChildProcess | undefined;
+  const clean = async () => {
+    try { await context?.close(); } finally {
+      if (display && display.exitCode === null && display.signalCode === null) {
+        const stopped = once(display, 'exit'); display.kill(); await stopped;
+      }
+      rmSync(directory,{recursive:true,force:true});
+    }
+  };
   try {
-    context=await chromium.launchPersistentContext(join(directory,'profile'),{channel:'chromium',headless:true,baseURL:localConnection().webOrigin,viewport:{width:1280,height:900},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
+    const env = { ...process.env };
+    if (headed && !env.DISPLAY) {
+      display = spawn('Xvfb', ['-displayfd','1','-screen','0','1920x1200x24','-nolisten','tcp'], {stdio:['ignore','pipe','ignore']});
+      const lines = createInterface({input: display.stdout!});
+      const [number] = await Promise.race([
+        once(lines, 'line'),
+        once(display, 'exit').then(() => { throw new Error('Xvfb 未能启动'); }),
+      ]);
+      lines.close();
+      env.DISPLAY = ':' + number;
+    }
+    context=await chromium.launchPersistentContext(join(directory,'profile'),{channel:'chromium',headless:!headed,deviceScaleFactor:undefined,isMobile:undefined,env,baseURL:localConnection().webOrigin,viewport:headed ? null : {width:1280,height:900},args:[...(headed ? ['--window-size=1280,1039','--window-position=0,0','--ozone-platform=x11'] : []),`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
     const worker=context.serviceWorkers()[0]??await context.waitForEvent('serviceworker');
     const page=await context.newPage();
     return {page,context,
@@ -36,7 +59,7 @@ export async function nativeZoomBrowser() {
         await worker.evaluate(async({factor,url})=>{const chrome=(globalThis as any).chrome;const tabs=await chrome.tabs.query({});const tab=tabs.find((t:any)=>t.url===url);if(!tab)throw Error('missing isolated zoom tab');await chrome.tabs.setZoom(tab.id,factor)}, {factor,url:page.url()});
         await expect.poll(()=>page.evaluate(()=>({dpr:devicePixelRatio,width:innerWidth,height:innerHeight}))).toEqual({dpr:factor,width:1280/factor,height:900/factor});
       },
-      async close(){try{await context?.close()}finally{rmSync(directory,{recursive:true,force:true})}}
+      close:clean
     };
-  } catch(error){await context?.close();rmSync(directory,{recursive:true,force:true});throw error;}
+  } catch(error){await clean();throw error;}
 }

@@ -54,16 +54,14 @@ export async function preparePay(page: Page, options: {name?: string; minimum?: 
     frequency: 'MONTH',
     unit: 'PER_MONTH',
     effectiveDate: entry,
-    reason: '建立标准',
     changes: { form: 'RANGE', minimum: options.minimum ?? '10000', maximum: '15000', guidance: '12500' },
   });
-  const publishRateChange = () => postAwardFixture(page, 'compensation/grade-rates/' + rate.objectId, {
+  const publishRateChange = (operator = page) => postAwardFixture(operator, 'compensation/grade-rates/' + rate.objectId, {
     action: 'ADD',
     recordId: rate.recordId,
     expectedRevision: rate.revision,
     expectedVersion: rate.sourceVersion,
     effectiveDate: december,
-    reason: '薪酬制度调整',
     changes: { minimum: '11000', maximum: '16000' },
   });
   if (!options.deferRateChange) await publishRateChange();
@@ -95,7 +93,6 @@ export async function preparePay(page: Page, options: {name?: string; minimum?: 
     action: 'CREATE',
     code,
     effectiveDate: entry,
-    reason: '建立计划',
     changes: { name: '专业月薪' + code, scope: { mode: 'ENTERPRISE' }, components: [basic, extra] },
   });
   await postAwardFixture(page, 'compensation/plans/' + plan.objectId, {
@@ -104,7 +101,6 @@ export async function preparePay(page: Page, options: {name?: string; minimum?: 
     expectedRevision: plan.revision,
     expectedVersion: plan.sourceVersion,
     effectiveDate: january,
-    reason: '薪酬制度调整',
     changes: { components: [basic, { ...extra, amount: '350' }] },
   });
   const who = (await request(page, 'GET', '/api/v1/session')).body;

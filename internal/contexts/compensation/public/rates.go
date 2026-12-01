@@ -9,6 +9,7 @@ import (
 type WriteRate struct {
 	Action           string             `json:"action"`
 	EffectiveDate    string             `json:"effectiveDate,omitempty"`
+	ValidThrough     *string            `json:"validThrough,omitempty"`
 	Reason           string             `json:"reason,omitempty"`
 	GradeID          string             `json:"gradeId,omitempty"`
 	Currency         string             `json:"currency,omitempty"`
@@ -34,20 +35,22 @@ type GradeLabel struct {
 	Code string `json:"code,omitempty"`
 }
 type RateRecord struct {
-	ID        string      `json:"recordId"`
-	Revision  string      `json:"revision"`
-	Start     string      `json:"effectiveDate,omitempty"`
-	Until     string      `json:"endExclusive,omitempty"`
-	Status    string      `json:"status,omitempty"`
-	Operation string      `json:"operation,omitempty"`
-	Reason    string      `json:"reason,omitempty"`
-	Form      string      `json:"form,omitempty"`
-	Amount    string      `json:"amount,omitempty"`
-	Minimum   string      `json:"minimum,omitempty"`
-	Guidance  string      `json:"guidance,omitempty"`
-	Maximum   string      `json:"maximum,omitempty"`
-	Grade     *GradeLabel `json:"grade,omitempty"`
-	Adopted   *Reference  `json:"adopted,omitempty"`
+	ID           string      `json:"recordId"`
+	Revision     string      `json:"revision"`
+	Start        string      `json:"effectiveDate,omitempty"`
+	Until        string      `json:"endExclusive,omitempty"`
+	EndInclusive string      `json:"endInclusive,omitempty"`
+	ValidThrough string      `json:"validThrough,omitempty"`
+	Status       string      `json:"status,omitempty"`
+	Operation    string      `json:"operation,omitempty"`
+	Reason       string      `json:"reason,omitempty"`
+	Form         string      `json:"form,omitempty"`
+	Amount       string      `json:"amount,omitempty"`
+	Minimum      string      `json:"minimum,omitempty"`
+	Guidance     string      `json:"guidance,omitempty"`
+	Maximum      string      `json:"maximum,omitempty"`
+	Grade        *GradeLabel `json:"grade,omitempty"`
+	Adopted      *Reference  `json:"adopted,omitempty"`
 }
 type Rate struct {
 	ID        string     `json:"id"`
@@ -70,12 +73,12 @@ type Window struct {
 	Available bool   `json:"available"`
 }
 type RateDetail struct {
+	AfterDeleteRecordID string `json:"afterDeleteRecordId,omitempty"`
 	Rate
 	Today   string              `json:"today"`
 	Dates   []DateNode          `json:"dates"`
 	History bool                `json:"history"`
 	Actions map[string][]string `json:"actions"`
-	Reasons map[string][]string `json:"reasons"`
 	Windows map[string]Window   `json:"windows"`
 }
 type RateList struct {
@@ -103,16 +106,20 @@ type Change struct {
 	After      *RateRecord `json:"after,omitempty"`
 }
 type Receipt struct {
-	SubmissionID string `json:"submissionId"`
-	Message      string `json:"message,omitempty"`
-	Outcome      string `json:"outcome"`
-	ObjectID     string `json:"objectId,omitempty"`
-	Version      string `json:"sourceVersion,omitempty"`
-	RecordID     string `json:"recordId,omitempty"`
-	Revision     string `json:"revision,omitempty"`
+	OriginalSource string     `json:"originalSource,omitempty"`
+	OpenOriginal   bool       `json:"openOriginal,omitempty"`
+	BusinessAt     string     `json:"businessAt,omitempty"`
+	Deleted        bool       `json:"deleted,omitempty"`
+	Applicable     *Reference `json:"applicable,omitempty"`
+	SubmissionID   string     `json:"submissionId"`
+	Message        string     `json:"message,omitempty"`
+	Outcome        string     `json:"outcome"`
+	ObjectID       string     `json:"objectId,omitempty"`
+	Version        string     `json:"sourceVersion,omitempty"`
+	RecordID       string     `json:"recordId,omitempty"`
+	Revision       string     `json:"revision,omitempty"`
 }
 type RateContext struct {
-	Reasons     []string          `json:"reasons"`
 	Units       map[string]string `json:"units"`
 	DefaultDate string            `json:"defaultEffectiveDate"`
 	Writable    []string          `json:"writable"`

@@ -62,21 +62,6 @@ func FrequencyUnit(frequency string) (string, bool) {
 	return "", false
 }
 
-// RateReasons describes the original operation. A correction retains that operation.
-func RateReasons(operation string) []string {
-	switch operation {
-	case "CREATE":
-		return []string{"建立标准"}
-	case "ADD":
-		return []string{"薪酬制度调整", "其他资料调整"}
-	case "DEACTIVATE":
-		return []string{"停止使用", "薪酬制度调整"}
-	case "REACTIVATE":
-		return []string{"恢复使用", "薪酬制度调整"}
-	}
-	return []string{}
-}
-
 // Decimal accepts major-unit decimal strings. No binary float or early rounding
 // is involved, including when an amount is zero. Values are padded for display.
 func Decimal(field, input string, places int) (string, *big.Int, error) {

@@ -35,7 +35,7 @@ async function createRate(page: Page, code: string) {
   const date = page.getByRole('textbox', { name: '生效日期' });
   await expect(date).toHaveValue('1900-01-01');
   await date.fill('2027-01-01');
-  await choose(page, '办理原因', '建立标准');
+  await expect(page.getByLabel('办理原因')).toHaveCount(0);
   await page.getByRole('combobox', { name: '职级', exact: true }).fill(code);
   await page.getByRole('option', { name: code + ' 薪标验收职级', exact: true }).click();
   await choose(page, '标准形式', '连续薪带');
@@ -51,7 +51,7 @@ for (const [, height] of desktopViewports) {
     await gradeFixture(page, code); await createRate(page, code);
     await page.getByRole('button', { name: '新增记录', exact: true }).click();
     await page.getByRole('textbox', {name:'生效日期'}).fill('2027-07-01');
-    await choose(page, '办理原因', '薪酬制度调整');
+    await expect(page.getByLabel('办理原因')).toHaveCount(0);
     for (const [name,value] of [['下限','11000'],['指导值','13500'],['上限','16500']]) await page.getByRole('textbox',{name,exact:true}).fill(value);
     await save(page); await expect(page.getByText('16,500.00',{exact:true})).toBeVisible();
     await more(page,'更正记录');
@@ -74,7 +74,7 @@ for (const [, height] of desktopViewports) {
     await page.getByRole('button',{name:'返回变更日志'}).click();
     await expect(page.getByRole('link',{name:'办理前资料'})).toBeFocused();
     await page.getByRole('tab',{name:'基本资料'}).click();
-    await more(page,'删除此记录'); await save(page,'确认删除');
+    await more(page,'删除记录'); await save(page,'确认删除');
     await expect(page.getByText('15,000.00',{exact:true})).toBeVisible();
     await page.goto(original);
     await expect(page.getByText('16,500.00',{exact:true})).toBeVisible();
@@ -88,7 +88,7 @@ for (const [, height] of desktopViewports) {
   });
 }
 test('210 职级薪标原生 200% 菜单与表单保存', async () => {
-  const zoom = await nativeZoomBrowser();
+  const zoom = await nativeZoomBrowser(true);
   try {
     const {page}=zoom; await open(page); await calibrateDesktopWindow(page); await zoom.setZoom(2);
     const code='Z210'+randomUUID().slice(0,8).toUpperCase(); await gradeFixture(page,code); await createRate(page,code);
@@ -156,7 +156,7 @@ test('210 重复建标返回原件、错误取消、仅目录角色及撤权后�
   await menu(page);
   await page.getByRole('link', { name: '新建', exact: true }).click();
   await page.getByRole('textbox', { name: '生效日期' }).fill('2027-01-01');
-  await choose(page, '办理原因', '建立标准');
+  await expect(page.getByLabel('办理原因')).toHaveCount(0);
   await page.getByRole('combobox', { name: '职级', exact: true }).fill(code);
   await page.getByRole('option', { name: code + ' 薪标验收职级', exact: true }).click();
   await page.getByRole('textbox', { name: '定额', exact: true }).fill('9000');
