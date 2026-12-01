@@ -4370,10 +4370,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-01",
-        "reviewer": "Codex 按现行产品合同逐项复核",
-        "scope": "五阶段依赖和验收边界，首阶段三类的权限、删除原件、后继资料、真实期间、历史保护及交付。",
+        "reviewer": "Codex 按领域合同、消费者及实际构建逐项复评",
+        "scope": "保留原五阶段范围。第二阶段五类职务基础目录的单区间、独立记录与成员、引用覆盖、原修订与原采用、回执、授权及实页验收。",
         "result": "accepted",
-        "evidence": "docs/verification/408-maintenance-plan-review.md"
+        "evidence": "docs/verification/408-catalog-maintenance-phase2.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -29722,7 +29722,62 @@
           "固定环境保留现行数据和授权，改权、失响应、旧误停删除及写入冲突均在专属环境实施。"
         ],
         "conclusion": "408 第一阶段三类复验通过，最后一轮完整检查未发现新增问题。",
-        "evidence_access": "mixed"
+        "evidence_access": "mixed",
+        "follow_up": "docs/verification/408-catalog-maintenance-phase2.md"
+      },
+      {
+        "path": "docs/verification/408-catalog-maintenance-phase2.md",
+        "related_documents": [
+          "CHNHCM-408",
+          "CHNHCM-406",
+          "CHNHCM-213",
+          "CHNHCM-316",
+          "CHNHCM-012",
+          "CHNHCM-120",
+          "CHNHCM-121",
+          "CHNHCM-308",
+          "CHNHCM-310",
+          "CHNHCM-312",
+          "CHNHCM-403",
+          "CHNHCM-506"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "aea8d58f01e23a87f7064dff0b7f77bf2ff3c04c",
+        "working_tree": "clean",
+        "change_description": "基于 4825fbe 的五类产品实现，按停用记录的现行字段权限整改后，以最终产品提交构建并核对两套固定环境。",
+        "environment": "wt-dev-e 专属 PostgreSQL、旧产品及最终真实 API、Chromium 1440×900 与有界面原生 200%，固定 4496 和 4497。",
+        "scope": "第二阶段 function、family、job、grade、ladder 五项。",
+        "results": [
+          {
+            "check": "首轮对照发现任职职级反查遗漏、旧办理预期冲突和实页用例日期输入参数错误。受限经办复评发现停用记录分类及字段裁剪问题。",
+            "result": "failed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase2.md"
+          },
+          {
+            "check": "五类分别从正常菜单复验。旧产品真实办理的误停与实际停用分别核对 16 日、17 日、原采用、旧提交及直接删除日志。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase2.md"
+          },
+          {
+            "check": "最终 Go、DB/API、固定时钟、四个实页分片、未来任职及岗位、响应迟到和字段收窄复验。阶梯一次网络读取中断后故障重试、连续三次流程及全分片复跑通过。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase2.md"
+          },
+          {
+            "check": "两个固定库各自备份并隔离还原。更新前后逐表及逐对象对账，4496 与 4497 实际地址经办和查询菜单、五类资料及正常/原生缩放通过。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase2.md"
+          }
+        ],
+        "limitations": [
+          "第三至第五阶段仍按 408 后续安排。",
+          "本树更新 4496 和 4497。4386 和其他树的固定环境归原责任方。"
+        ],
+        "conclusion": "五类 5/5 通过。最后一轮逐项复评无新增问题。",
+        "evidence_access": "repository"
       }
     ]
   },
