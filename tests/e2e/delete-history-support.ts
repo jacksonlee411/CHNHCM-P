@@ -166,10 +166,16 @@ export async function checkCatalogPermissions(
     await form.getByRole('textbox', { name, exact: true }).fill('未获权提交的名称');
     const save = page.getByRole('button', { name: '保存', exact: true });
     await expect(save).toBeEnabled();
-    mutate(`DELETE FROM access.subject_grant WHERE ${where} AND action='${object}.record.correct'`);
-    const refusal = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/correct'));
-    await save.click();
-    expect((await refusal).status()).toBe(403);
+    const correction = path + '/records/' + first.selectedRecord.recordId + '/correct';
+    await page.route('**' + correction, async route => {
+      mutate(`DELETE FROM access.subject_grant WHERE ${where} AND action='${object}.record.correct'`);
+      await route.continue();
+    }, { times: 1 });
+    const [refusal] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === correction),
+      save.click(),
+    ]);
+    expect(refusal.status()).toBe(403);
     expect((await request(page, 'GET', path)).body.headSourceVersion).toBe(first.headSourceVersion);
     mutate(`DELETE FROM access.subject_grant WHERE ${where} AND action='${object}.history.read'`);
     expect((await request(page, 'GET', path + '?sourceVersion=' + first.headSourceVersion)).status).toBe(403);

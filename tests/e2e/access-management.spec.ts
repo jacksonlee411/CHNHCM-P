@@ -1077,7 +1077,7 @@ for (const zoom of [1, 2])
         await expectAmount(secondary, '8000.00');
         await expect(clerk.getByRole('button',{name:'查看原件'})).toHaveCount(0);
         for (const path of originals.values()) {
-          const original = await request(clerk, 'GET', path);
+          const original = await request(clerk, 'GET', path, undefined, undefined, { 'X-Base-Pay-Format': '2' });
           expect(original.status).toBe(404);
           expect(original.body).not.toHaveProperty('amount');
         }
