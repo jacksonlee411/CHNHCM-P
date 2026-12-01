@@ -41,6 +41,33 @@ async function publish(page: Page, category: string) {
   await expect(page.getByRole('heading', { name: category + ' · hire' })).toBeVisible();
   await layout(page);
 }
+
+test('400 用途草稿在另一窗口更正后保留原版本和输入', async ({ page }) => {
+  await open(page);
+  await purposeMenu(page, await create(page));
+  await button(page, '新增').click();
+  await date(page, '生效日期').fill('2027-04-01');
+  await field(page, '资格或绑定依据').fill('原始依据');
+  await button(page, '保存').click();
+  await button(page, '更正期间').click();
+  await field(page, '资格或绑定依据').fill('待核对依据');
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await button(other, '更正期间').click();
+  await field(other, '资格或绑定依据').fill('另一窗口的依据');
+  await button(other, '保存').click();
+  await expect(other.getByText('另一窗口的依据', { exact: true })).toBeVisible();
+  await other.close();
+  const read = page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith('/purposes'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  expect((await read).status()).toBe(200);
+  const save = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/purposes'));
+  await button(page, '保存').click();
+  expect((await save).status()).toBe(409);
+  await expect(field(page, '资格或绑定依据')).toHaveValue('待核对依据');
+  await expect(button(page, '重新读取当前资料')).toBeVisible();
+});
+
 for (const [width, height] of desktopViewports) {
   test(`400 用途与任职政策 ${width}×${height}`, async ({ page }) => {
     test.setTimeout(150000);
@@ -81,10 +108,16 @@ for (const [width, height] of desktopViewports) {
     await purposeMenu(page, code);
     await expect(button(page, '新增')).toHaveCount(0);
     await expect(button(page, '更正期间')).toHaveCount(0);
+    await field(page, '筛选规则').fill('用人单位');
     await page.getByRole('combobox', { name: '资料版本' }).click();
     await page.getByRole('option', { name: /第 1 版/ }).click();
     await expect(page.getByText('2027-04-01 起，2027-05-01 起不再适用')).toBeVisible();
-    await button(page, '返回当前资料').click();
+    expect(new URL(page.url()).searchParams.get('ruleVersion')).toBeTruthy();
+    await page.reload();
+    await expect(field(page, '筛选规则')).toHaveValue('用人单位');
+    await expect(page.getByText('2027-04-01 起，2027-05-01 起不再适用')).toBeVisible();
+    await button(page, '返回当前资料').press('Enter');
+    await expect(page.getByRole('combobox', { name: '资料版本' })).toBeFocused();
     await layout(page);
     await policyMenu(page);
     await field(page, '筛选规则').fill(category);

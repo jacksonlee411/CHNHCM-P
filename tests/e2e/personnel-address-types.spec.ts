@@ -164,17 +164,33 @@ for (const mode of ['1440×900', '1440×540', '原生200%']) {
       await expect(detailPage).toContainText('未安排');
       await expect(button('重新启用')).toHaveCount(0);
       await page.getByRole('tab', { name: '变更日志' }).click();
+      await expect(page.getByRole('tabpanel', { name: '变更日志' })).toBeVisible();
       await button('上一条修订').click();
       await expect(detailPage).toContainText('2001-01-01');
       await expect(detailPage).toContainText('正在查看只读历史资料');
+      const original = new URL(page.url());
+      expect(original.searchParams.get('revision')).toBeTruthy();
+      await page.reload();
+      await expect(detailPage).toContainText('2001-01-01');
+      await expect(detailPage.locator('.object-identity-summary')).not.toContainText('今日状态');
       await expect(button('更正')).toHaveCount(0);
       const rawTime = detailPage.locator('time');
       const originalTime = await rawTime.getAttribute('datetime');
       expect(originalTime).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       await detailPage.getByText('原始记录时刻', { exact: true }).click();
       await expect(detailPage.locator('details[open]')).toContainText(originalTime!);
-      await button('返回当前修订').click();
+      await button('返回当前修订').press('Enter');
+      await expect(button('上一条修订')).toBeFocused();
+      expect(new URL(page.url()).searchParams.has('revision')).toBe(false);
       await expect(detailPage).toContainText('未安排');
+      const missingDay = new URL(page.url());
+      missingDay.searchParams.delete('tab');
+      missingDay.searchParams.set('day', '2005-08-01');
+      await page.goto(missingDay.href);
+      await expect(page.getByRole('alert')).toContainText('所选日期已不在当前时间轴');
+      await expect(button('更正')).toHaveCount(0);
+      await button('返回当前记录').click();
+      await expect(button('更正')).toBeVisible();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       ).toBeTruthy();

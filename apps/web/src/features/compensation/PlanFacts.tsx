@@ -12,7 +12,7 @@ import {
 } from '@mui/material';
 import { Link, useLocation } from 'react-router-dom';
 import { ObjectDetailField, ObjectDetailSection, SourceExplanation } from '@chnhcm/ui';
-import { DifferenceCells, OperationCells, OperationRows } from '../../shared/dated/OperationLog';
+import { DifferenceCells, OperationCells, OperationRows, sourceLinkId } from '../../shared/dated/OperationLog';
 import { dimensionNames, methods, natures, scopeLabel, type PlanChange, type PlanRecord } from './plans';
 import { actionLabel, money, moneyUnit, rateAmounts, ratePath, statusLabels, type Action } from './rates';
 import { valueSummary } from './PlanComponents';
@@ -215,7 +215,7 @@ function logFields(record?: PlanRecord) {
   }
   return values;
 }
-export function PlanLog({ items, link }: { items: PlanChange[]; link: (version: string, side?: string) => string }) {
+export function PlanLog({ items, link, focus }: { focus: string; items: PlanChange[]; link: (version: string, side?: string) => string }) {
   return (
     <TableContainer className="change-log-table">
       <Table size="small" aria-label="薪酬计划变更日志">
@@ -236,10 +236,11 @@ export function PlanLog({ items, link }: { items: PlanChange[]; link: (version: 
               key={c.sourceVersion}
               source={c.sourceVersion}
               recordedAt={c.recordedAt}
+              defaultExpanded={focus === sourceLinkId(c.sourceVersion, 'before')}
               columns={7}
               details={
                 c.before && (
-                  <Button component={Link} to={link(c.sourceVersion, 'before')}>
+                  <Button component={Link} id={sourceLinkId(c.sourceVersion, 'before')} to={link(c.sourceVersion, 'before')}>
                     办理前资料
                   </Button>
                 )
@@ -263,7 +264,7 @@ export function PlanLog({ items, link }: { items: PlanChange[]; link: (version: 
                     />
                     {!i && (
                       <TableCell rowSpan={fields.length} data-label="来源">
-                        <Button component={Link} to={link(c.sourceVersion)}>
+                        <Button component={Link} id={sourceLinkId(c.sourceVersion)} to={link(c.sourceVersion)}>
                           查看当次资料
                         </Button>
                         {toggle}

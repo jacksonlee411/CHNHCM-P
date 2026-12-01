@@ -38,6 +38,7 @@ import {
   ObjectDetailIdentity,
   ObjectForm,
   ObjectTabPanel,
+  ObjectViewPanels,
   RecordBackButton,
   RecordPage,
   UnsavedChangesDialog,
@@ -1235,9 +1236,9 @@ function ManagementDetail({
             ) : (
               <>
                 {area !== 'grants' && (
-                  <ObjectTabPanel
+                  <ObjectViewPanels
                     prefix="security"
-                    value={detailTab}
+                    values={showReferences ? ['basic', 'references', 'events'] : ['basic', 'events']}
                     selected={detailTab}
                   >
                     {detailTab === 'basic' &&
@@ -1322,7 +1323,7 @@ function ManagementDetail({
                         change={change}
                       />
                     )}
-                  </ObjectTabPanel>
+                  </ObjectViewPanels>
                 )}
                 {area === 'grants' && v.panel && (
                   <ObjectTabPanel

@@ -421,7 +421,8 @@ export function ObjectDetail({ session }: { session: Session }) {
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
   const [editorActions, setEditorActions] = useState<HTMLDivElement | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
-  const restoreMore = useRef(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const returnAction = useRef<'add' | 'more' | undefined>(undefined);
   const location = useLocation();
   const purposeTab = useRef<HTMLAnchorElement>(null);
   const { id = "" } = useParams();
@@ -439,10 +440,10 @@ export function ObjectDetail({ session }: { session: Session }) {
   const data = loadedKey === `${session.instanceId}/${session.subjectId}/${id}?${readKey}` ? response : undefined;
   useEffect(() => { setEditing(undefined);setPairMode(undefined); setMoreAnchor(null); }, [id, readKey]);
   useEffect(() => {
-    if (data && !editing && !pairMode && restoreMore.current) {
-      moreButton.current?.focus({ preventScroll: true });
-      restoreMore.current = false;
-    } else if (error && !data && restoreMore.current) {
+    if (data && !editing && !pairMode && returnAction.current) {
+      (returnAction.current === 'add' ? addButton : moreButton).current?.focus({ preventScroll: true });
+      returnAction.current = undefined;
+    } else if (error && !data && returnAction.current) {
       document.getElementById(`${definition.prefix}-detail-error`)?.focus();
     }
   }, [data, editing, pairMode, error]);
@@ -495,7 +496,7 @@ export function ObjectDetail({ session }: { session: Session }) {
       <Typography className="record-control-name">{data?.code ?? `${definition.label}详情`}</Typography>
       {hasMoreActions && <Tooltip title="更多操作" disableInteractive><span><IconButton ref={moreButton} size="small" aria-label="更多操作" aria-haspopup="menu" aria-expanded={!!moreAnchor} disabled={!data || !!editing} onClick={event => setMoreAnchor(event.currentTarget)}><MoreVertIcon /></IconButton></span></Tooltip>}
     </>}
-    actions={editing ? <Box ref={setEditorActions} /> : data && !history && data.capabilities.add && data.additionContext ? <Button size="small" variant="contained" disabled={!data.additionContext.available} onClick={() => setEditing('ADD')}>{data.additionContext.mode==='INSERT'?'插入记录':'新增记录'}</Button> : null}
+    actions={editing ? <Box ref={setEditorActions} /> : data && !history && data.capabilities.add && data.additionContext ? <Button ref={addButton} size="small" variant="contained" disabled={!data.additionContext.available} onClick={() => setEditing('ADD')}>{data.additionContext.mode==='INSERT'?'插入记录':'新增记录'}</Button> : null}
     navigation={objectNavigation.available && <RecordPager counter={objectNavigation.counter} focusOnMount={location.state?.recordPagerFocus} previous={objectNavigation.previous} next={objectNavigation.next} disabled={objectNavigation.busy || !!editing} onChange={direction => void objectNavigation.move(direction)} />}
     notices={<>
       <Menu anchorEl={moreAnchor} open={!!moreAnchor && !!data} onClose={() => setMoreAnchor(null)} slotProps={{ list: { 'aria-label': '更多操作' } }}>
@@ -516,7 +517,7 @@ export function ObjectDetail({ session }: { session: Session }) {
       ]}
     </Menu>
 
-    {businessUnitApi.pair && pairMode && data && !history && <LifecyclePairDialog key={`${id}-${pairMode}`} session={session} detail={data} mode={pairMode} onClose={()=>{setPairMode(undefined);restoreMore.current=true}} onReloaded={v=>{setLogsReady(false);setData(v)}} onDenied={()=>{setPairMode(undefined);setData(undefined);setLogsReady(false);setError('无法查看该资料，请重试')}} onSaved={result=>{const mode=pairMode;setPairMode(undefined);setData(undefined);const p=new URLSearchParams(params);const inserted=result.items?.filter(i=>i.afterRecord?.effectiveDate).sort((a,b)=>a.afterRecord!.effectiveDate!.localeCompare(b.afterRecord!.effectiveDate!))[0];if(mode==='insert'&&inserted?.recordId)p.set('selectedRecordId',inserted.recordId);if(mode==='delete'){const stopIndex=data.timeline.findIndex(r=>r.recordId===data.pairDeletion?.deactivation.recordId);const previous=data.timeline[stopIndex-1];if(previous)p.set('selectedRecordId',previous.recordId);else p.delete('selectedRecordId');}p.delete('logThrough');p.delete('logPage');p.set('tab','basic');p.set('saved',mode==='delete'?'deleted-pair':'1');setParams(p);setRetry(n=>n+1)}}/>}
+    {businessUnitApi.pair && pairMode && data && !history && <LifecyclePairDialog key={`${id}-${pairMode}`} session={session} detail={data} mode={pairMode} onClose={()=>{setPairMode(undefined);returnAction.current='more'}} onReloaded={v=>{setLogsReady(false);setData(v)}} onDenied={()=>{setPairMode(undefined);setData(undefined);setLogsReady(false);setError('无法查看该资料，请重试')}} onSaved={result=>{const mode=pairMode;setPairMode(undefined);setData(undefined);const p=new URLSearchParams(params);const inserted=result.items?.filter(i=>i.afterRecord?.effectiveDate).sort((a,b)=>a.afterRecord!.effectiveDate!.localeCompare(b.afterRecord!.effectiveDate!))[0];if(mode==='insert'&&inserted?.recordId)p.set('selectedRecordId',inserted.recordId);if(mode==='delete'){const stopIndex=data.timeline.findIndex(r=>r.recordId===data.pairDeletion?.deactivation.recordId);const previous=data.timeline[stopIndex-1];if(previous)p.set('selectedRecordId',previous.recordId);else p.delete('selectedRecordId');}p.delete('logThrough');p.delete('logPage');p.set('tab','basic');p.set('saved',mode==='delete'?'deleted-pair':'1');setParams(p);setRetry(n=>n+1)}}/>}
     {history && data && <HistoryNotice onReturn={returnCurrent} />}
     {data?.capabilities.history && logReturnHref(params.get('logReturn'), location.pathname) && <Box sx={{ px: 2, py: 0.5 }}><Button size="small" component={Link} to={logReturnHref(params.get('logReturn'), location.pathname)!}>返回变更日志</Button></Box>}
     </>}
@@ -535,14 +536,14 @@ export function ObjectDetail({ session }: { session: Session }) {
         {data?.selectionMissing && <Alert severity="warning">当前资料中没有所选记录，请重新选择。</Alert>}
       </Stack>
       {data && <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<BusinessIcon />} title={title} summary={data.enterprise && <Typography variant="body2">所属企业：{data.enterprise.name}</Typography>} />}
-        tabs={<Tabs value={tab} variant="scrollable" allowScrollButtonsMobile onChange={(_, value: string) => { if (value === 'purposes') return; const p = new URLSearchParams(params); p.set('tab', value); setParams(p); }}>
+        tabs={<Tabs aria-label={definition.label + '详情'} value={tab} variant="scrollable" allowScrollButtonsMobile onChange={(_, value: string) => { if (value === 'purposes') return; const p = new URLSearchParams(params); p.set('tab', value); setParams(p); }}>
           <Tab id={`${definition.prefix}-basic-tab`} value="basic" label="基本资料" aria-controls={`${definition.prefix}-basic-panel`} />
           {data.canReadPurposes && !editing && !pairMode && <Tab label="用途与绑定" ref={purposeTab} component={Link} to={`${BU_PATH}/${id}/purposes${location.search}`} value="purposes" onClick={event => event.stopPropagation()} />}
           {data.capabilities.history && <Tab id={`${definition.prefix}-history-tab`} value="history" label="变更日志" disabled={!!editing} aria-controls={`${definition.prefix}-history-panel`} />}
         </Tabs>}
         timeline={!editing && tab === 'basic' && data.capabilities.readFields.includes('effectiveDate') && !!data.timeline.length && <EffectiveDates dates={data.timeline.flatMap(r => r.effectiveDate ? [r.effectiveDate] : [])} selected={record?.effectiveDate ?? undefined} onSelect={date => { const r = data.timeline.find(r => r.effectiveDate === date); if (r) { const p = new URLSearchParams(params); p.set('selectedRecordId', r.recordId); p.delete('saved'); setParams(p); } }} />}>
         <ObjectTabPanel prefix={definition.prefix} value="basic" selected={tab}>
-          {editing && !history && <TimelineEditor key={`${id}-${editing}`} session={session} detail={data} action={editing as 'ADD'|'CORRECT'|'DEACTIVATE'|'REACTIVATE'|'DELETE'} actionsContainer={editorActions} onReloaded={value => {  setLogsReady(false); setData(value); }} onClose={() => { restoreMore.current = true; setEditing(undefined); }} onDenied={() => {  setEditing(undefined); setData(undefined); setLogsReady(false); setError('无法查看该资料，请重试'); }} onSaved={result => { setData(undefined); setEditing(undefined); const p = new URLSearchParams(params); if (result.selectedRecordId) p.set('selectedRecordId', result.selectedRecordId); if (result.outcome === 'accepted') { p.delete('logThrough'); p.delete('logPage'); } p.set('tab', 'basic'); p.set('saved', result.outcome === 'no_change' ? 'no_change' : result.action === 'DELETE' ? 'deleted' : '1'); setParams(p); setRetry(x => x + 1); }} />}
+          {editing && !history && <TimelineEditor key={`${id}-${editing}`} session={session} detail={data} action={editing as 'ADD'|'CORRECT'|'DEACTIVATE'|'REACTIVATE'|'DELETE'} actionsContainer={editorActions} onReloaded={value => {  setLogsReady(false); setData(value); }} onClose={() => { returnAction.current = editing === 'ADD' ? 'add' : 'more'; setEditing(undefined); }} onDenied={() => {  setEditing(undefined); setData(undefined); setLogsReady(false); setError('无法查看该资料，请重试'); }} onSaved={result => { setData(undefined); setEditing(undefined); const p = new URLSearchParams(params); if (result.selectedRecordId) p.set('selectedRecordId', result.selectedRecordId); if (result.outcome === 'accepted') { p.delete('logThrough'); p.delete('logPage'); } p.set('tab', 'basic'); p.set('saved', result.outcome === 'no_change' ? 'no_change' : result.action === 'DELETE' ? 'deleted' : '1'); setParams(p); setRetry(x => x + 1); }} />}
 
           {!editing && record && <>
             <Box className="object-detail-columns">

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import RuleOutlined from '@mui/icons-material/RuleOutlined';
-import { Link } from 'react-router-dom';
-import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ApiError, type Models } from '@chnhcm/api-client';
 import {
   ObjectForm,
   ObjectTextField,
@@ -15,6 +15,7 @@ import {
   UnsavedChangesDialog,
   recordedTime,
 } from '@chnhcm/ui';
+import { useRead } from '../../shared/useRead';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { useRuleSubmission } from './useRuleSubmission';
 import { usePageTitle } from '../../shared/navigation';
@@ -33,7 +34,7 @@ type Props<R extends Period> = {
   scope: string;
   resolve: (id: string) => Promise<Models['RuleSaved']>;
   session: Models['Principal'];
-  load: (version: string, signal: AbortSignal) => Promise<View<R>>;
+  load: (version: string) => Promise<View<R>>;
   save: (expected: string, row: R, key: string, insertAfter?: string) => Promise<Models['RuleSaved']>;
   blank: (from: string) => R;
   label: (row: R) => string;
@@ -54,38 +55,51 @@ export function DatedRules<R extends Period>({
   fields,
 }: Props<R>) {
   usePageTitle(title);
-  const [version, setVersion] = useState(''),
-    [refresh, setRefresh] = useState(0);
-  const [view, setView] = useState<View<R>>(),
-    [error, setError] = useState(''),
-    [notice, setNotice] = useState(''),
+  const [params, setParams] = useSearchParams();
+  const version = params.get('ruleVersion') ?? '', search = params.get('ruleFilter') ?? '';
+  const changeQuery = (key: 'ruleVersion' | 'ruleFilter', value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value); else next.delete(key);
+    setParams(next, { replace: key === 'ruleFilter' });
+  };
+  const read = useRead(JSON.stringify([scope, session.instanceId, session.subjectId, version]), () => load(version));
+  const view = read.data;
+  const [commandError, setError] = useState(''), [notice, setNotice] = useState(''),
     [stale, setStale] = useState(false);
-  const [draft, setDraft] = useState<R>(),
-    [original, setOriginal] = useState<R>(),
-    [search, setSearch] = useState('');
+  const error = read.error || commandError;
+  const [draft, setDraft] = useState<R>(), [original, setOriginal] = useState<R>();
+  const expectedVersion = useRef('');
   const anchor = useRef<string | undefined>(undefined),
     errorBox = useRef<HTMLDivElement>(null),
     returnFocus = useRef(false),
     newButton = useRef<HTMLButtonElement>(null),
     saveButton = useRef<HTMLButtonElement>(null),
     editButton = useRef('');
-  const loadRef = useRef(load);
-  loadRef.current = load;
+  const lastVersion = useRef(version);
+  const focusVersion = useRef(false);
+  useLayoutEffect(() => {
+    if (lastVersion.current !== version) {
+      lastVersion.current = version;
+      focusVersion.current = true;
+    }
+    if (focusVersion.current && view) {
+      (document.getElementById('rule-version') ?? document.getElementById('rule-filter'))?.focus();
+      focusVersion.current = false;
+    }
+  }, [version, view]);
   useEffect(() => {
-    const controller = new AbortController(),
-      same = sessionGuard();
-    setView(undefined);
+    setDraft(undefined);
+    setOriginal(undefined);
     setStale(false);
-    loadRef
-      .current(version, controller.signal)
-      .then((v) => {
-        if (!controller.signal.aborted && same()) setView(v);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted && same()) setError(e.message);
-      });
-    return () => controller.abort();
-  }, [version, refresh, session.subjectId, session.instanceId]);
+    setError('');
+    setNotice('');
+  }, [version]);
+  useEffect(() => {
+    if (read.status === 401 || read.status === 403 || read.status === 404 || (view && !view.canWrite)) {
+      setDraft(undefined);
+      setOriginal(undefined);
+    }
+  }, [read.status, view?.canWrite]);
   const close = () => {
     setDraft(undefined);
     setOriginal(undefined);
@@ -109,8 +123,7 @@ export function DatedRules<R extends Period>({
         (!draft || recovery !== 'other')
       ) {
         close();
-        setView(undefined);
-        setRefresh((n) => n + 1);
+        read.invalidate();
       }
       setError('');
       setNotice(
@@ -125,8 +138,7 @@ export function DatedRules<R extends Period>({
     failed: (e) => {
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
         close();
-        setView(undefined);
-        setRefresh((n) => n + 1);
+        read.invalidate();
       }
       setStale(
         e instanceof ApiError &&
@@ -141,6 +153,8 @@ export function DatedRules<R extends Period>({
     close,
   );
   const edit = (row: R, button: HTMLButtonElement, insertAfter?: string) => {
+    if (!view?.canWrite || version) return;
+    expectedVersion.current = view.version;
     anchor.current = insertAfter;
     editButton.current = button.id;
     setOriginal(row);
@@ -156,9 +170,9 @@ export function DatedRules<R extends Period>({
     setError('');
   };
   const submit = async () => {
-    if (!draft || !view || submission.busy) return;
+    if (!draft || !view?.canWrite || version || submission.busy) return;
     setError('');
-    await submission.submit({ expected: view.version, row: draft, insertAfter: anchor.current });
+    await submission.submit({ expected: expectedVersion.current, row: draft, insertAfter: anchor.current });
   };
   return (
     <RecordPage
@@ -166,14 +180,14 @@ export function DatedRules<R extends Period>({
       ready={!!view}
       busy={!view && !error}
       identity={back && <RecordBackButton component={Link} label="返回法律实体" to={back} state={{ focusPurposeTab: true }} />}
-      actions={draft ? (
+      actions={draft && view?.canWrite && !version ? (
         <>
           <Button ref={saveButton} size="small" type="submit" form="dated-rule-form" variant="contained" disabled={submission.busy}>
             保存
           </Button>
           <Button size="small" disabled={submission.busy} onClick={() => leave.request(close)}>取消编辑</Button>
         </>
-      ) : view?.canWrite && (
+      ) : !version && view?.canWrite && (
         <Button size="small"
           ref={newButton}
           id="rule-new"
@@ -210,7 +224,7 @@ export function DatedRules<R extends Period>({
                     leave.request(() => {
                       close();
                       setError('');
-                      setRefresh((n) => n + 1);
+                      read.refresh();
                     })
                   }
                 >
@@ -221,7 +235,7 @@ export function DatedRules<R extends Period>({
                   <Button
                     onClick={() => {
                       setError('');
-                      setRefresh((n) => n + 1);
+                      read.refresh();
                     }}
                   >
                     重试
@@ -239,11 +253,13 @@ export function DatedRules<R extends Period>({
           </Alert>
         )}
       </Stack>
+      {version && view && <HistoryNotice onReturn={() => changeQuery('ruleVersion', '')} />}
+      {version && read.error && <Button onClick={() => changeQuery('ruleVersion', '')}>返回当前资料</Button>}
       {view && (
         <ObjectDetailSheet
           identity={<ObjectDetailIdentity icon={<RuleOutlined />} title={title} summary={view.name !== title ? view.name : undefined} />}
         >
-          {draft ? (
+          {draft && view.canWrite && !version ? (
             <ObjectForm>
               <form
                 id="dated-rule-form"
@@ -295,23 +311,25 @@ export function DatedRules<R extends Period>({
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
                 <TextField
                   size="small"
+                  id="rule-filter"
                   label="筛选规则"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => changeQuery('ruleFilter', e.target.value)}
                 />
                 {view.history.length > 0 && (
                   <TextField
                     size="small"
                     select
+                    id="rule-version"
                     label="资料版本"
-                    value={version}
+                    value={version || 'current'}
                     onChange={(e) => {
                       setNotice('');
                       setError('');
-                      setVersion(e.target.value);
+                      changeQuery('ruleVersion', e.target.value === 'current' ? '' : e.target.value);
                     }}
                   >
-                    <MenuItem value="">当前资料</MenuItem>
+                    <MenuItem value="current">当前资料</MenuItem>
                     {view.history.map((h, i) => (
                       <MenuItem key={h.version} value={h.version}>
                         第 {view.history.length - i} 版 · {recordedTime(h.recordedAt)}
@@ -320,7 +338,7 @@ export function DatedRules<R extends Period>({
                   </TextField>
                 )}
               </Stack>
-              {version && <HistoryNotice onReturn={() => { setError(''); setVersion(''); }} />}
+
               {view.rows
                 .filter((r) => label(r).includes(search.trim()))
                 .map((r) => (
@@ -329,7 +347,7 @@ export function DatedRules<R extends Period>({
                       {r.from} 起{r.until ? '，' + r.until + ' 起不再适用' : ''}
                     </Typography>
                     {summary(r)}
-                    {view.canWrite && (
+                    {!version && view.canWrite && (
                       <Button
                         id={'rule-edit-' + r.id}
                         disabled={submission.busy}
@@ -338,7 +356,7 @@ export function DatedRules<R extends Period>({
                         更正期间
                       </Button>
                     )}
-                    {view.canWrite && (
+                    {!version && view.canWrite && (
                       <Button
                         id={'rule-split-' + r.id}
                         disabled={submission.busy}

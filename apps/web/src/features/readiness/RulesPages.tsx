@@ -93,6 +93,9 @@ function BindingTarget({
 export function PurposePage({ session }: Session) {
   const { id = '' } = useParams(),
     location = useLocation();
+  const parent = new URLSearchParams(location.search);
+  parent.delete('ruleVersion');
+  parent.delete('ruleFilter');
   return (
     <DatedRules<Purpose>
       key={id + session.instanceId + session.subjectId}
@@ -106,12 +109,11 @@ export function PurposePage({ session }: Session) {
           }),
         )
       }
-      back={LEGAL_ENTITY_PATH + '/' + id + location.search}
-      load={async (version, signal) =>
+      back={LEGAL_ENTITY_PATH + '/' + id + (parent.size ? '?' + parent : '')}
+      load={async (version) =>
         unwrap(
           await api.GET('/api/v1/legal-entities/{id}/purposes', {
             params: { path: { id }, query: { sourceVersion: version || undefined } },
-            signal,
           }),
         )
       }
@@ -233,11 +235,10 @@ export function AssignmentPolicyPage({ session }: Session) {
         )
       }
       session={session}
-      load={async (version, signal) =>
+      load={async (version) =>
         unwrap(
           await api.GET('/api/v1/assignment-policies', {
             params: { query: { sourceVersion: version || undefined } },
-            signal,
           }),
         )
       }

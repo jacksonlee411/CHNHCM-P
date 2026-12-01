@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, Tabs, Tab, Typography } from '@mui/material';
 import HomeWorkOutlined from '@mui/icons-material/HomeWorkOutlined';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -13,6 +13,7 @@ import {
   ObjectDetailIdentity,
   ObjectDetailSection,
   ObjectDetailSheet,
+  ObjectViewPanels,
   RecordBackButton,
   RecordPage,
   RecordPager,
@@ -41,7 +42,13 @@ export function AddressTypes({ session }: { session: person.Principal }) {
     creating = typeId === 'new';
   const fromList = !!route.state?.fromList;
   const search = new URLSearchParams(route.search);
-  const history = search.get('tab') === 'history';
+  const revision = search.get('revision');
+  const history = revision !== null || search.get('tab') === 'history';
+  const selectRevision = (value?: string) => {
+    search.set('tab', 'history');
+    if (value) search.set('revision', value); else search.delete('revision');
+    navigate({ pathname: route.pathname, search: search.toString() }, { state: route.state });
+  };
   const pageSize = [20, 50, 100].includes(Number(search.get('pageSize'))) ? Number(search.get('pageSize')) : 20;
   const pageNumber = Number(search.get('page')) || 1;
   const pager = { page: Number.isSafeInteger(pageNumber) && pageNumber > 0 ? pageNumber - 1 : 0, pageSize };
@@ -65,6 +72,16 @@ export function AddressTypes({ session }: { session: person.Principal }) {
   const denied = [401, 403].includes(data.status ?? 0) || [401, 403].includes(detail.status ?? 0);
   const info = denied ? undefined : detail.data,
     item = info?.item;
+  const selectedRevision = revision ?? item?.revision;
+  const source = person.useRead(history && item && selectedRevision !== undefined ? JSON.stringify([owner, typeId, selectedRevision]) : undefined,
+    () => person.addressTypeSource(typeId!, selectedRevision!));
+  useEffect(() => {
+    if (source.status === 401 || source.status === 403) detail.refresh();
+  }, [source.status, detail.refresh]);
+  const identityName = revision !== null ? source.data?.name : item?.name;
+  const day = search.get('day') ?? info?.selectedDay;
+  const point = info?.timeline.find((p) => p.day === day);
+  const missingDay = !!info && search.has('day') && !point;
   const [edit, setEdit] = useState<{ id: string; stop: boolean }>();
   const [notice, setNotice] = useState('');
   const apiRef = useGridApiRef();
@@ -73,8 +90,8 @@ export function AddressTypes({ session }: { session: person.Principal }) {
   const [recovering, setRecovering] = useState(false),
     [recoveryError, setRecoveryError] = useState('');
   useEffect(() => {
-    document.title = (item?.name || '地址类型') + ' · CHNHCM';
-  }, [item?.name]);
+    document.title = (identityName || '地址类型') + ' · CHNHCM';
+  }, [identityName]);
   useEffect(() => {
     setEdit(undefined);
     setNotice('');
@@ -249,7 +266,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
         />
       </div>
     );
-  const editing = !!(item && edit?.id === item.id && info?.canMaintain);
+  const editing = !!(!history && !missingDay && item && edit?.id === item.id && info?.canMaintain);
   const onList = () => navigate(back);
   if (
     (creating && data.data?.canMaintain && !pending) ||
@@ -286,9 +303,6 @@ export function AddressTypes({ session }: { session: person.Principal }) {
       />
     );
   }
-  const point =
-    info?.timeline.find((p) => p.day === search.get('day')) ??
-    info?.timeline.find((p) => p.day === info.selectedDay);
   const move = (direction: 'previous' | 'next') => {
     const index = position + (direction === 'previous' ? -1 : 1),
       target = rows[index];
@@ -301,7 +315,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
       identity={<RecordBackButton component={Link} to={back} state={{ restoreChildLink: true }} />}
       actions={
         item &&
-        info?.canMaintain && !history && (
+        info?.canMaintain && !history && !missingDay && (
           <>
             <Button
               size="small"
@@ -354,8 +368,8 @@ export function AddressTypes({ session }: { session: person.Principal }) {
           identity={
             <ObjectDetailIdentity
               icon={<HomeWorkOutlined />}
-              title={item.name}
-              summary={
+              title={identityName || '地址类型'}
+              summary={revision !== null ? source.data?.code :
                 <>
                   {item.code} · 今日状态{' '}
                   <StatusChip
@@ -371,6 +385,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
               value={history ? 'history' : 'basic'}
               aria-label="地址类型资料"
               onChange={(_, value) => {
+                search.delete('revision');
                 if (value === 'history') search.set('tab', 'history');
                 else search.delete('tab');
                 navigate(
@@ -379,8 +394,8 @@ export function AddressTypes({ session }: { session: person.Principal }) {
                 );
               }}
             >
-              <Tab value="basic" label="基本资料" />
-              <Tab value="history" label="变更日志" />
+              <Tab id="address-type-basic-tab" aria-controls="address-type-basic-panel" value="basic" label="基本资料" />
+              <Tab id="address-type-history-tab" aria-controls="address-type-history-panel" value="history" label="变更日志" />
             </Tabs>
           }
           timeline={
@@ -396,8 +411,14 @@ export function AddressTypes({ session }: { session: person.Principal }) {
             )
           }
         >
+          <ObjectViewPanels prefix="address-type" values={['basic', 'history']} selected={history ? 'history' : 'basic'}>
           {history ? (
-            <AddressTypeHistory key={item.revision} item={item} refresh={detail.invalidate} />
+            <AddressTypeHistory read={source} historical={revision !== null} selectRevision={selectRevision} />
+          ) : missingDay ? (
+            <Alert severity="warning" action={<Button onClick={() => {
+              search.delete('day');
+              navigate({ pathname: route.pathname, search: search.toString() }, { replace: true, state: route.state });
+            }}>返回当前记录</Button>}>所选日期已不在当前时间轴，请重新选择。</Alert>
           ) : (
             <div className="profile-grid">
               <ObjectDetailSection title="基本资料">
@@ -421,21 +442,36 @@ export function AddressTypes({ session }: { session: person.Principal }) {
               </ObjectDetailSection>
             </div>
           )}
+          </ObjectViewPanels>
         </ObjectDetailSheet>
       )}
     </RecordPage>
   );
 }
 
-function AddressTypeHistory({ item, refresh }: { item: Item; refresh: () => void }) {
-  const [revision, setRevision] = useState(item.revision);
-  const read = person.useRead(item.id + revision, () => person.addressTypeSource(item.id, revision));
-  useEffect(() => {
-    if (read.status === 401 || read.status === 403) refresh();
-  }, [read.status, refresh]);
+function AddressTypeHistory({ read, historical, selectRevision }: {
+  read: ReturnType<typeof person.useRead<Models['PersonAddressTypeSource']>>;
+  historical: boolean;
+  selectRevision: (revision?: string) => void;
+}) {
+  const trigger = useRef('address-type-previous');
+  const inOriginal = useRef(historical);
+  const open = (id: string, revision: string) => {
+    if (!historical) trigger.current = id;
+    selectRevision(revision);
+  };
+  useLayoutEffect(() => {
+    if (historical) inOriginal.current = true;
+    else if (inOriginal.current && read.data) {
+      (document.getElementById(trigger.current) ?? document.getElementById('address-type-history-tab'))?.focus();
+      inOriginal.current = false;
+    }
+  }, [historical, read.data]);
   const value = read.data;
   return (
     <ObjectDetailSection title="配置修订">
+      {historical && value && <HistoryNotice label="返回当前修订" onReturn={() => selectRevision()} />}
+      {historical && read.error && <Button onClick={() => selectRevision()}>返回当前修订</Button>}
       {read.error && (
         <Alert severity="error" action={<Button onClick={read.refresh}>重试</Button>}>
           {read.error}
@@ -459,17 +495,14 @@ function AddressTypeHistory({ item, refresh }: { item: Item; refresh: () => void
             </ObjectDetailField>
           )}
           {value.previousRevision && (
-            <Button onClick={() => setRevision(value.previousRevision!)}>上一条修订</Button>
+            <Button id="address-type-previous" onClick={(e) => open(e.currentTarget.id, value.previousRevision!)}>上一条修订</Button>
           )}
           {(value.archiveBefore || value.archiveAfter) && (
             <Box>
               <Typography>以下旧原件按记录时刻排列，修订先后未留存。</Typography>
-              {value.archiveBefore && <Button onClick={() => setRevision(value.archiveBefore!)}>前一份原件</Button>}
-              {value.archiveAfter && <Button onClick={() => setRevision(value.archiveAfter!)}>后一份原件</Button>}
+              {value.archiveBefore && <Button id="address-type-archive-before" onClick={(e) => open(e.currentTarget.id, value.archiveBefore!)}>前一份原件</Button>}
+              {value.archiveAfter && <Button id="address-type-archive-after" onClick={(e) => open(e.currentTarget.id, value.archiveAfter!)}>后一份原件</Button>}
             </Box>
-          )}
-          {revision !== item.revision && (
-            <HistoryNotice label="返回当前修订" onReturn={() => setRevision(item.revision)} />
           )}
         </>
       )}

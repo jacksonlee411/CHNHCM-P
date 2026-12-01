@@ -425,6 +425,7 @@ export function StaffingDetail({
           tabs={
             hasTabs && (
               <Tabs
+                aria-label={staff.labels[k] + '详情'}
                 value={tab}
                 variant="scrollable"
                 allowScrollButtonsMobile
@@ -558,7 +559,8 @@ export function StaffingDetail({
               </>
             )}
           </BasicPanel>
-          {tab==='relations' && <ObjectTabPanel prefix="staffing" value="relations" selected={tab}>
+          {hasRelations && <ObjectTabPanel prefix="staffing" value="relations" selected={tab}>
+            {tab === 'relations' && <>
             <StructureControls key={JSON.stringify([id,structureVersion])} day={structureDate||context?.currentDate||''} change={day=>{
               const q=new URLSearchParams(params);
               q.set('structureDate',day);
@@ -575,10 +577,11 @@ export function StaffingDetail({
                 <Button disabled={!relations.data.more} onClick={()=>setChildrenPage(p=>p+1)}>下一页</Button>
               </Stack>}
             </ObjectDetailSection>}
+            </>}
           </ObjectTabPanel>}
-          {actions['history.read'] && tab === 'history' && (
+          {hasHistory && (
             <ObjectTabPanel prefix="staffing" value="history" selected={tab}>
-              <StaffingChangeLog
+              {tab === 'history' && <StaffingChangeLog
                 kind={k}
                 id={id}
                 onReadFields={(fields) => {
@@ -591,7 +594,7 @@ export function StaffingDetail({
                   setData(undefined);
                   setRetry((n) => n + 1);
                 }}
-              />
+              />}
             </ObjectTabPanel>
           )}
         </ObjectDetailSheet>

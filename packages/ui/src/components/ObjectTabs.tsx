@@ -22,3 +22,15 @@ export function ObjectTabPanel({ prefix, value, selected, children }: { prefix: 
     {children}
   </Box>;
 }
+
+/** Current-authority views mount only the selected content, keeping each tab's named panel available. */
+export function ObjectViewPanels({ prefix, values, selected, children }: {
+  prefix: string; values: string[]; selected: string; children: ReactNode;
+}) {
+  if (values.length < 2) return <>{children}</>;
+  return <>{values.map(value => (
+    <ObjectTabPanel key={value} prefix={prefix} value={value} selected={selected}>
+      {value === selected ? children : null}
+    </ObjectTabPanel>
+  ))}</>;
+}

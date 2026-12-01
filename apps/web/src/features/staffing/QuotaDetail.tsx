@@ -365,7 +365,7 @@ export function QuotaDetail({ session }: { session: Models['Principal'] }) {
             <ObjectDetailIdentity icon={<WorkOutline />} title={view.name ?? view.code ?? '岗位编制'} />
           }
           tabs={
-            <Tabs
+            <Tabs aria-label="岗位编制详情"
               value={tab}
               variant="scrollable"
               allowScrollButtonsMobile
@@ -442,9 +442,9 @@ export function QuotaDetail({ session }: { session: Models['Principal'] }) {
               </>
             )}
           </ObjectTabPanel>
-          {history && view.quotaId && (
+          {view.historyReadFields && (
             <ObjectTabPanel prefix="quota" value="history" selected={tab}>
-              <StaffingChangeLog
+              {history && view.quotaId && <StaffingChangeLog
                 kind="staffingquota"
                 id={view.quotaId}
                 onReadFields={(fields) => {
@@ -460,7 +460,7 @@ export function QuotaDetail({ session }: { session: Models['Principal'] }) {
                   setResponse(undefined);
                   setRetry((n) => n + 1);
                 }}
-              />
+              />}
             </ObjectTabPanel>
           )}
         </ObjectDetailSheet>

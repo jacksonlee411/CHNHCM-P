@@ -11,11 +11,13 @@ import {
   HistoryNotice,
   ObjectDetailIdentity,
   ObjectDetailSheet,
+  ObjectViewPanels,
   RecordBackButton,
   RecordPage,
   recordedTime,
 } from '@chnhcm/ui';
 import { useMaintenanceSearchParams, usePageTitle } from '../../shared/navigation';
+import { useLogReturn } from '../../shared/dated/OperationLog';
 import { useRead } from '../../shared/useRead';
 import { PlanEditor, type PlanDraftBackup } from './PlanEditor';
 import { useDraftRecovery } from './useDraftRecovery';
@@ -45,16 +47,18 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
   const addButton = useRef<HTMLButtonElement>(null);
   const editing = creating ? 'CREATE' : edit;
   const context = useRead(creating ? 'create' : undefined, planContext);
-  const read = useRead(!creating && id && leaving !== location.key ? JSON.stringify([id, selected, referenceDate]) : undefined, () =>
+  const read = useRead(!creating && !source && id && leaving !== location.key ? JSON.stringify([id, selected, referenceDate]) : undefined, () =>
     readPlan(id, selected, selected ? undefined : referenceDate),
   );
   const data = read.data;
   const historyTab = !editing && params.get('tab') === 'history' && data?.history;
+  const inLog = params.get('tab') === 'history';
   const log = useRead(
-    !editing && data?.history && (historyTab || source) ? JSON.stringify([id, source, data.sourceVersion]) : undefined,
+    !creating && id && !editing && (source || historyTab) ? JSON.stringify([id, source, data?.sourceVersion]) : undefined,
     () => planHistory(id, source),
     'fresh',
   );
+  const logFocus = useLogReturn(source, params.get('side'), inLog, !!log.data || (!!data && !data.history));
   const snapshot = source ? log.data?.items[0] : undefined;
   const current = source
     ? params.get('side') === 'before'
@@ -77,6 +81,12 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
     }
     setParams(next, { replace, flushSync: true });
   };
+  useEffect(() => {
+    if (!source && inLog && (selected || referenceDate) && read.status === 404) {
+      update({ selectedRecordId: undefined, referenceDate: undefined }, true);
+    }
+  }, [source, inLog, selected, referenceDate, read.status]);
+  const returnToLog = () => update({ sourceVersion: undefined, side: undefined, tab: 'history' });
   const canEdit = !source && !!data && Object.keys(data.actions).length > 0;
   const start = (action: Action) => {
     setAnchor(null);
@@ -125,8 +135,8 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
     at = data?.dates.findIndex((n) => n.recordId === data.record.recordId) ?? -1;
   const addLabel = data && at >= 0 && at < data.dates.length - 1 ? '插入记录' : '新增记录';
   const errors =
-    context.error || read.error || log.error || (source && data && !data.history ? '所选资料不可用' : undefined);
-  const valid = creating ? !!context.data : !!data && (!source || !!snapshot);
+    context.error || read.error || log.error || (source && log.data && !current ? '所选资料不可用' : undefined);
+  const valid = creating ? !!context.data : source ? !!current : !!data;
   const recovery = useDraftRecovery<PlanDraftBackup>(
     JSON.stringify([id, selected, referenceDate, editing]),
     !!readyToEdit,
@@ -253,6 +263,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
           {errors}
         </Alert>
       )}
+      {source && errors && <Button onClick={returnToLog}>返回变更日志</Button>}
       {read.error && referenceDate && dateQuery}
       {!errors && !valid && <Typography role="status">正在读取…</Typography>}
       {valid && (
@@ -276,14 +287,14 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
           }
           tabs={
             !editing &&
-            !source && (
+            !source && data?.history && (
               <Tabs
                 aria-label="薪酬计划详情"
                 value={historyTab ? 'history' : 'basic'}
                 onChange={(_, value) => update({ tab: value === 'history' ? value : undefined })}
               >
-                <Tab label="基本资料" value="basic" />
-                {data?.history && <Tab label="变更日志" value="history" />}
+                <Tab id="plan-basic-tab" aria-controls="plan-basic-panel" label="基本资料" value="basic" />
+                {data?.history && <Tab id="plan-history-tab" aria-controls="plan-history-panel" label="变更日志" value="history" />}
               </Tabs>
             )
           }
@@ -307,6 +318,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
             )
           }
         >
+          <ObjectViewPanels prefix="plan" values={!editing && !source && data?.history ? ['basic', 'history'] : []} selected={historyTab ? 'history' : 'basic'}>
           {readyToEdit ? (
             <PlanEditor
               recovered={recovery.input}
@@ -330,7 +342,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
             <>
               <HistoryNotice
                 label="返回变更日志"
-                onReturn={() => update({ sourceVersion: undefined, side: undefined, tab: 'history' })}
+                onReturn={returnToLog}
               />
               {time && (
                 <Typography component="p">
@@ -340,7 +352,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
               {current && <PlanFacts record={current} code={visibleCode} historical />}
             </>
           ) : historyTab ? (
-            <PlanLog
+            <PlanLog focus={logFocus}
               items={log.data?.items ?? []}
               link={(version, side) => {
                 const next = new URLSearchParams(params);
@@ -360,6 +372,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
               </>
             )
           )}
+        </ObjectViewPanels>
         </ObjectDetailSheet>
       )}
     </RecordPage>
