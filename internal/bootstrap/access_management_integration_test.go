@@ -313,7 +313,14 @@ func TestAccessManagementDelegationAndSharedVersions(t *testing.T) {
 		}
 	}
 	l := access.ManagementLimit{Owner: a, Rights: []string{"account", "role", "policy", "assign"}, Role: ceilingRole, Scope: ceiling.Scope, Fields: ceiling.Fields, MaxProxyDays: 1}
-	mandate := m.cmd(m.root, access.ManagementCommand{Operation: "mandate.issue", Subject: limitedID, Limit: &l}, 200)["target"].(string)
+	issued := m.cmd(m.root, access.ManagementCommand{Operation: "mandate.issue", Subject: limitedID, Limit: &l}, 200)
+	mandate := issued["target"].(string)
+	issuedAt, err := time.Parse(time.RFC3339Nano, issued["at"].(string))
+	must(t, err)
+	duties := viewMgmt(t, m.root, "grants?subject="+limitedID+"&panel=mandates").Mandates
+	if len(duties) != 1 || duties[0].ID != mandate || duties[0].IssuedAt == nil || !duties[0].IssuedAt.Equal(issuedAt) {
+		t.Fatal("委派详情没有定位原签发时刻", duties)
+	}
 	limited.call("GET", "/api/v1/departments", nil, "", 403)
 	limited.call("GET", "/api/v1/access/grants?subject="+bob, nil, "", 403)
 	candidates := viewMgmt(t, limited, "accounts")

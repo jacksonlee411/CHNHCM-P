@@ -7,7 +7,7 @@ import { request } from './dated-object-support';
 import { preparePay, openPay, first, january } from './compensation214-support';
 
 async function payJourney(page: Page) {
-  const sample = await preparePay(page);
+  const sample = await preparePay(page, {deferRateChange:true});
   await openPay(page, sample);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const amount = page.getByLabel('个人基本工资（元/月）');
@@ -59,6 +59,7 @@ async function payJourney(page: Page) {
     award: { revision: originalReceipt?.award.revision },
   });
   await expect(page.getByText('已保存 · 申请号 ' + key, { exact: true })).toBeVisible({ timeout: 25000 });
+  await sample.publishRateChange();
   const records = page.getByRole('table', { name: '按日核定记录' });
   await records.getByRole('button', { name: '更正' }).click();
   await expect(amount).toHaveValue('12100.00');
@@ -84,6 +85,10 @@ async function payJourney(page: Page) {
     .filter({ hasText: '12,100.00' })
     .getByRole('button', { name: '查看原件' });
   await original.click();
+  await expect(button('返回核定记录')).toBeVisible();
+  await page.goBack();
+  await expect(original).toBeFocused();
+  await original.click();
   await expect(page.getByText('12,100.00 元/月', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: /15,000.00/ }).click();
   await expect(page.getByText('正在查看只读历史资料', { exact: true })).toBeVisible();
@@ -91,6 +96,12 @@ async function payJourney(page: Page) {
   await expect(page.getByRole('link', { name: /15,000.00/ })).toBeFocused();
   await button('返回核定记录').click();
   await expect(original).toBeFocused();
+  const adjusted = records.getByRole('row').filter({hasText:'13,000.00'});
+  await adjusted.getByRole('button', {name:'撤去'}).click();
+  await page.getByLabel('撤去缘由').fill('双方撤回新年度调薪决定');
+  await button('确认撤去').click();
+  await expect(records.getByRole('row').filter({hasText:'撤去'}).filter({hasText:'13,000.00'}).getByRole('button',{name:'查看原件'})).toBeFocused();
+  await expect(page.getByText('12,000.00 元/月', {exact:true})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.getByRole('link', { name: '返回人员' }).click();
   await expect(page.locator('a[data-object-link][href*="' + sample.assignment + '"]')).toBeFocused();

@@ -62,7 +62,15 @@ func (st *Store) Contracts(ctx context.Context, c f.Credentials, id, day, exitDa
 			return e
 		}
 		out.Items, e = u.contractRows(ctx, a.Employment)
-		if e != nil || exitDate == "" {
+		if e != nil {
+			return e
+		}
+		for i := range out.Items {
+			row := &out.Items[i]
+			row.CanRenew = out.CanManage && row.RenewalStart() != ""
+			row.CanEnd = out.CanManage && row.End == ""
+		}
+		if exitDate == "" {
 			return e
 		}
 		exit, e := (h.ExitCommand{Date: exitDate, Meaning: meaning}).Boundary()
@@ -212,11 +220,8 @@ func (st *Store) RecordContract(ctx context.Context, c f.Credentials, id, key st
 				return f.Fail(409, "CONTRACT_EXIT", "原工作关系已确定结束，请核对合同期限")
 			}
 			if in.Operation == "renew" {
-				until := prior.Until
-				if prior.End != "" {
-					until = prior.End
-				}
-				if prior.Next != "" || until == "" || in.From < until || in.From <= prior.From {
+				until := prior.RenewalStart()
+				if until == "" || in.From < until || in.From <= prior.From {
 					return f.Fail(409, "CONTRACT_RENEW", "请核对原合同结束边界及已签订的后继")
 				}
 			}

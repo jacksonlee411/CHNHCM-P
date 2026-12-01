@@ -15724,6 +15724,8 @@ components:
         previous: {type: string, format: uuid}
         next: {type: string, format: uuid}
         firstInactive: {type: string, format: date}
+        canRenew: {type: boolean}
+        canEnd: {type: boolean}
         processes: {type: array, items: {$ref: '#/components/schemas/ContractProcess'}}
     EmploymentContracts:
       type: object
@@ -16497,6 +16499,12 @@ components:
         requires: {$ref: '#/components/schemas/EmploymentRequiredFact'}
         locationChange: {$ref: '#/components/schemas/EmploymentLocationEvidence'}
         revisions: {type: array, items: {$ref: '#/components/schemas/EmploymentRevision'}}
+        observationPeriod:
+          type: object
+          required: [from]
+          properties:
+            from: {type: string, format: date}
+            until: {type: string, format: date}
         appointment: {$ref: '#/components/schemas/DecisionOption'}
         action: {$ref: '#/components/schemas/EmploymentAction'}
         sources: {$ref: '#/components/schemas/HireAdoption'}
@@ -19089,6 +19097,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        issuedAt: {type: string, format: date-time}
         state: {type: string}
         canRevoke: {type: boolean}
         id:

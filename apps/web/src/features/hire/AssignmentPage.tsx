@@ -13,7 +13,7 @@ import {
   RecordPager,
 } from '@chnhcm/ui';
 import * as person from '../personnel/api';
-import { usePageTitle } from '../../shared/navigation';
+import { usePageTitle, rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
 import { employment } from './HirePage';
 import PersonIcon from '@mui/icons-material/Person';
 import { PersonTabs } from '../personnel/PersonTabs';
@@ -68,6 +68,7 @@ function AssignmentDetail({
   const payRight = person.useRead(data && !source ? JSON.stringify([assignment, payAccessDay, session.subjectId]) : undefined, () => payAccess(assignment, payAccessDay));
   const profile = person.useRead(data?.primaryJob ? id : undefined, () => person.profile(id));
   const history = person.useRead(data && !source ? id : undefined, () => employment(id));
+  useDetailOpener(!!data && !!history.data && pageMode === 'browse');
   const otherTerms = history.data?.terms.filter((t) => t.assignment !== assignment);
   const listed = params.get('from') === 'directory',
     query = person.parse(params);
@@ -145,6 +146,7 @@ function AssignmentDetail({
             <RecordBackButton
               component={Link}
               to={back}
+              state={{ restoreChildLink: true }}
               label={
                 returnAction
                   ? '返回办理明细'
@@ -173,12 +175,12 @@ function AssignmentDetail({
           <Stack direction="row" flexWrap="wrap" gap={1}>
             <span ref={setActionSlot} hidden={explicitUnavailable} />
             {browsing && !explicitUnavailable && (data?.canAddSecondary || data?.canAddParallel) && (
-              <Button component={Link} to={path + '/assignments/' + assignment + '/additional?' + secondary}>
+              <Button id="assignment-additional" onClick={rememberDetailOpener} component={Link} to={path + '/assignments/' + assignment + '/additional?' + secondary}>
                 新增兼岗
               </Button>
             )}
             {browsing && !explicitUnavailable && !!history.data?.actions.length && (
-              <Button component={Link} to={path + '/employment?' + legacy}>
+              <Button id="assignment-history" onClick={rememberDetailOpener} state={{detailParent:'assignment-history'}} component={Link} to={path + '/employment?' + legacy}>
                 本人办理历史
               </Button>
             )}

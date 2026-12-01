@@ -12,6 +12,7 @@ import {
 } from '@chnhcm/ui';
 import { RelationshipContracts } from './RelationshipContracts';
 import { adoptedOfferURL } from './jobLinks';
+import { AppointmentOriginal } from './AppointmentOriginal';
 import { DutyOriginal, DutyUsage, lastDutyDay, originalDutySource } from './ActualDutyFields';
 import {ExchangeOriginal} from './ExchangeFields';
 import {managerPurposes} from './LifecycleFields';
@@ -106,6 +107,11 @@ export function JobInformation({
   );
   const state = current ?? lookup;
   const data = state.data;
+  useEffect(() => {
+    if (contractDraft && (data?.canReadContracts === false || state.status === 403 || state.status === 404)) {
+      setContractDraft(undefined);
+    }
+  }, [contractDraft, data?.canReadContracts, state.status]);
   const opened = data?.actions.find(a => a.id === chosenId && a.canHistory);
   const historical = !!source || !!revision && !draft && (!opened || revision !== opened.revision);
   useEffect(() => {
@@ -290,6 +296,7 @@ export function JobInformation({
   }, [error]);
   useEffect(() => {
     if ([state.status, original.status, review.status].some(s => s === 401 || s === 403 || s === 404)) {
+      setContractDraft(undefined);
       setDraft(undefined);
       setRemoval(undefined);
       setConflict(false);
@@ -652,7 +659,7 @@ export function JobInformation({
       )}
       {notice && <Alert severity="success">{notice}</Alert>}
       {data?.canReadContracts && !draft && !removal && !selectedAction && !historical && !unavailable && <RelationshipContracts actionSlot={actionSlot} view={data} session={session} draft={contractDraft} update={setContractDraft}
-        begin={(cmd,b)=>{if (!b.id) b.id=controlId+'-contract';focusTarget.current=b.id;saved.current=false;contractInitial.current=cmd;setContractDraft(cmd)}} cancel={()=>exit.request(close)} finish={()=>{saved.current=true;close()}}/>}
+        begin={(cmd,b)=>{focusTarget.current=b.id;saved.current=false;contractInitial.current=cmd;setContractDraft(cmd)}} cancel={()=>exit.request(close)} finish={()=>{saved.current=true;setContractDraft(undefined)}}/>}
       {!historical && submit.pending.map((ref) => (
         <Button key={ref.submissionId} onClick={() => void submit.recover(ref)}>
           查回职务信息提交
@@ -731,6 +738,7 @@ export function OriginalEvidence({
           )}
         </>
       )}
+      {original.appointment && <AppointmentOriginal decision={original.appointment} />}
       {original.sources?.offer && <ObjectDetailField label="采用的招聘录用"><Link to={adoptedOfferURL(original.sources.offer.offer, original.sources.offer.version, route.pathname + route.search)}>{original.sources.offer.number}</Link></ObjectDetailField>}
       {original.sources?.grade && <ObjectDetailField label="首任职级">{original.sources.grade.name}</ObjectDetailField>}
       {original.trialStart && (
@@ -761,6 +769,9 @@ export function OriginalEvidence({
         {original.secondary.grade && <ObjectDetailField label="个人职级">{original.secondary.grade.name}</ObjectDetailField>}
         <ObjectDetailField label="所属工作关系">{original.secondary.legal[0]?.entityName}{original.secondary.relationshipPrimary?' · 关系主任职':''}</ObjectDetailField>
       </>}
+      {original.observationPeriod && <ObjectDetailField label="原件出勤期间">
+        {original.observationPeriod.from} 至 {lastDutyDay(original.observationPeriod.until) || '持续出勤'}
+      </ObjectDetailField>}
       {original.transfer?.after.duty && <DutyOriginal evidence={original.transfer.after.duty}/>}
       {original.transfer?.after.succession && <ObjectDetailField label="接任交接">{original.transfer.after.succession.name} · {original.transfer.after.succession.from} 起交接，{original.transfer.after.succession.until}{original.transfer.after.succession.continues?' 起占常规名额':' 起结束交接'}</ObjectDetailField>}
       {original.transfer?.beforeDepartmentName && (

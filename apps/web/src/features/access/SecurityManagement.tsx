@@ -1,3 +1,4 @@
+import { useDetailOpener } from '../../shared/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -522,6 +523,7 @@ function ManagementDetail({
     session.instanceId + session.subjectId + area + JSON.stringify(detailQuery);
   const data = useRead(key, () => read(area, detailQuery), 'fresh'),
     v = data.data;
+  useDetailOpener(!!v && !draft);
   const selectedGrant = v?.grants?.find((g) => g.id === draft?.id);
   const removingDeny = draft?.operation === 'grant.revoke' && selectedGrant?.denied;
   const account = v?.accounts?.find((a) => a.id === id),
@@ -1374,6 +1376,7 @@ function ManagementDetail({
                         <Mandates
                           v={v}
                           selected={params.get('grant')}
+                          change={change}
                           open={open}
                         />
                       </>

@@ -43,7 +43,7 @@ export function grantPay(instance: string, actor: string, term: string, actions:
     `INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT '${instance}','${actor}','${term}',unnest(ARRAY[${actions.map((a) => "'" + a + "'").join(',')}]) ON CONFLICT DO NOTHING`,
   );
 }
-export async function preparePay(page: Page, options: {name?: string; minimum?: string} = {}) {
+export async function preparePay(page: Page, options: {name?: string; minimum?: string; deferRateChange?: boolean} = {}) {
   const code = 'P' + randomUUID().slice(0, 7);
   const grade = await seed308(page, 'grade', undefined, { code });
   const term = await prepareTerm(page, grade.id, options.name);
@@ -57,7 +57,7 @@ export async function preparePay(page: Page, options: {name?: string; minimum?: 
     reason: '建立标准',
     changes: { form: 'RANGE', minimum: options.minimum ?? '10000', maximum: '15000', guidance: '12500' },
   });
-  await postAwardFixture(page, 'compensation/grade-rates/' + rate.objectId, {
+  const publishRateChange = () => postAwardFixture(page, 'compensation/grade-rates/' + rate.objectId, {
     action: 'ADD',
     recordId: rate.recordId,
     expectedRevision: rate.revision,
@@ -66,6 +66,7 @@ export async function preparePay(page: Page, options: {name?: string; minimum?: 
     reason: '薪酬制度调整',
     changes: { minimum: '11000', maximum: '16000' },
   });
+  if (!options.deferRateChange) await publishRateChange();
   const basic = {
     id: randomUUID(),
     code: 'BASIC',
@@ -116,7 +117,7 @@ export async function preparePay(page: Page, options: {name?: string; minimum?: 
     'withdraw',
     'use',
   ]);
-  return {...term, gradeId: grade.id, planId: plan.objectId};
+  return {...term, gradeId: grade.id, planId: plan.objectId, publishRateChange};
 }
 export async function openPay(page: Page, sample: { name: string; assignment: string }) {
   await openPersonnel(page);

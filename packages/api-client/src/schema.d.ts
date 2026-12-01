@@ -7117,6 +7117,8 @@ export interface components {
             next?: string;
             /** Format: date */
             firstInactive?: string;
+            canRenew?: boolean;
+            canEnd?: boolean;
             processes: components["schemas"]["ContractProcess"][];
         };
         EmploymentContracts: {
@@ -7957,6 +7959,12 @@ export interface components {
             requires?: components["schemas"]["EmploymentRequiredFact"];
             locationChange?: components["schemas"]["EmploymentLocationEvidence"];
             revisions?: components["schemas"]["EmploymentRevision"][];
+            observationPeriod?: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                until?: string;
+            };
             appointment?: components["schemas"]["DecisionOption"];
             action: components["schemas"]["EmploymentAction"];
             sources?: components["schemas"]["HireAdoption"];
@@ -9214,6 +9222,8 @@ export interface components {
             until?: string;
         };
         AccessMandate: {
+            /** Format: date-time */
+            issuedAt?: string;
             state?: string;
             canRevoke?: boolean;
             id: string;

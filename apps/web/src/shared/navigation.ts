@@ -1,6 +1,28 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type MouseEvent } from 'react';
 import type { GridApi } from '@mui/x-data-grid';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
+
+/** Remember the actual control on its own history entry, including browser Back. */
+export function rememberDetailOpener(event: MouseEvent<HTMLElement>) {
+  if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  window.history.replaceState({...window.history.state, detailOpener:event.currentTarget.id}, '');
+}
+
+export function useDetailOpener(ready: boolean) {
+  const route = useLocation(), navigation = useNavigationType(), restored = useRef('');
+  useEffect(() => {
+    const id = route.state?.detailReturn || (navigation === 'POP' && window.history.state?.detailOpener);
+    if (!ready || !id || restored.current === route.key) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      if (target) {
+        target.focus();
+        restored.current = route.key;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ready, route.key, route.state, navigation]);
+}
 
 /** Ordinary maintenance links locate a record. Only a return to a report keeps its as-of date. */
 export function useMaintenanceSearchParams(listPath: string) {

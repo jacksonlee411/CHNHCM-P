@@ -94,6 +94,14 @@ export function BasePayPanel({
       return next;
     });
   const [focusTarget, setFocusTarget] = useState('');
+  const viewedRevision = useRef('');
+  useLayoutEffect(() => {
+    if (rev) viewedRevision.current = rev;
+    else if (viewedRevision.current) {
+      setFocusTarget('award-' + viewedRevision.current);
+      viewedRevision.current = '';
+    }
+  }, [rev]);
   useLayoutEffect(() => {
     if (!focusTarget || edit || originalId || !data) return;
     const target = document.getElementById(focusTarget);

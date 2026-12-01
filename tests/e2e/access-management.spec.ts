@@ -504,6 +504,15 @@ test('027 T04 委派管理员仅见获管归属，撤去职责后旧表单和直
     await expect(owner.locator('option')).toHaveCount(2);
     await expect(owner.locator('option', { hasText: a.name })).toHaveCount(1);
     await expect(owner.locator('option', { hasText: b.name })).toHaveCount(0);
+    const permitted = 'allowed-' + tag;
+    await limited.locator('.object-form').getByLabel('登录名').fill(permitted);
+    await owner.selectOption(a.id);
+    await limited.getByLabel('初始凭据').fill(devPassword);
+    await save(limited);
+    await expect(limited.getByRole('heading',{name:permitted,exact:true})).toBeVisible();
+    expect((await request(root, 'GET', '/api/v1/access/accounts?q=' + permitted)).body.total).toBe(1);
+    await limited.getByRole('link',{name:'返回列表'}).click();
+    await click(limited, '开户');
     const draft = {
       operation: 'account.create',
       login: 'pending-' + tag,
@@ -847,6 +856,7 @@ for (const zoom of [1, 2])
         'use',
         'history',
       ]);
+      const originals = new Map<string, string>();
       for (const [id, amount] of [
         [sample.assignment, '12000'],
         [secondary, '8000'],
@@ -863,7 +873,7 @@ for (const zoom of [1, 2])
           (r: { planId: string }) => r.planId === sample.planId,
         );
         expect(basis).toBeTruthy();
-        await postAwardFixture(page, path, {
+        const { award } = await postAwardFixture(page, path, {
           action: 'FIRST',
           effectiveDate: first,
           expectedVersion: context.version,
@@ -873,6 +883,7 @@ for (const zoom of [1, 2])
           basisToken: basis.token,
           reason: '任期个人月薪',
         });
+        originals.set(id, '/api/v1/compensation/awards/' + award.awardId + '/revisions/' + award.revision);
       }
       const nativeManager = zoom === 2 ? await nativeZoomBrowser() : undefined;
       const nativeClerk = zoom === 2 ? await nativeZoomBrowser() : undefined;
@@ -1061,6 +1072,12 @@ for (const zoom of [1, 2])
           .attach('工资', { path: salaryPath, contentType: 'image/png' });
         expect((await pay(sample.assignment)).status).toBe(404);
         await expectAmount(secondary, '8000.00');
+        await expect(clerk.getByRole('button',{name:'查看原件'})).toHaveCount(0);
+        for (const path of originals.values()) {
+          const original = await request(clerk, 'GET', path);
+          expect(original.status).toBe(404);
+          expect(original.body).not.toHaveProperty('amount');
+        }
         await issue(termRole, sample.assignment);
         expect((await directory()).body).toMatchObject({
           people: 1,

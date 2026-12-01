@@ -148,7 +148,7 @@ func TestActualDutyPreservesFullPositionAndThreeDayExcess(t *testing.T) {
 		t.Fatal("更正漏记来源或占编")
 	}
 	old := b.call("GET", "/api/v1/employment-actions/"+action+"?adoptedRef="+saved["revision"].(string), nil, "", 200)
-	if old["transfer"].(M)["after"].(M)["duty"].(M)["from"] != first {
+	if old["transfer"].(M)["after"].(M)["duty"].(M)["from"] != first || old["observationPeriod"].(M)["from"] != first || old["observationPeriod"].(M)["until"] != after {
 		t.Fatal(old)
 	}
 

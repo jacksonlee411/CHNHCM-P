@@ -19,7 +19,7 @@ import {payAccess} from '../compensation/basePay';
 import {PersonTabs} from './PersonTabs';
 import { employment } from "../hire/HirePage";
 import { OperationSummary } from '../../shared/dated/OperationLog';
-import { usePageTitle } from '../../shared/navigation';
+import { usePageTitle, rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
 import * as person from './api';
 import { ProfileSections } from './ProfileSections';
 import { Editor } from './Editor';
@@ -189,6 +189,7 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
   const jobParams=person.directoryParams(params);
   if(listed)jobParams.set('from','directory');
   if(assignment && assignment===params.get('assignment') && params.has('assignmentDay'))jobParams.set('assignmentDay',params.get('assignmentDay')!);
+  useDetailOpener(!!data && !!hire.data);
   const hireParams=new URLSearchParams({returnTo:profilePath+(selected==='history'?'&tab=history':'')});
   const historyParams=new URLSearchParams(hireParams);
   historyParams.set('view','history');
@@ -271,9 +272,9 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
               </Button>
             ) : null}
             {offers.data?.canRead&&<Button component={Link} to={offerPath+'?person='+id}>招聘录用</Button>}
-            {hire.data?.rehireFrom && <Button component={Link} to={personPath+'/employment?'+rehireParams}>办理再聘</Button>}
-            {hire.data?.canHire && <Button component={Link} to={personPath+'/employment?'+hireParams} state={{hire:true}}>办理入职</Button>}
-            {!!hire.data?.actions.length && <Button component={Link} to={personPath+'/employment?'+historyParams}>本人办理历史</Button>}
+            {hire.data?.rehireFrom && <Button id="profile-rehire" onClick={rememberDetailOpener} component={Link} to={personPath+'/employment?'+rehireParams} state={{detailParent:'profile-rehire'}}>办理再聘</Button>}
+            {hire.data?.canHire && <Button id="profile-hire" onClick={rememberDetailOpener} component={Link} to={personPath+'/employment?'+hireParams} state={{detailParent:'profile-hire', hire:true}}>办理入职</Button>}
+            {!!hire.data?.actions.length && <Button id="profile-history" onClick={rememberDetailOpener} component={Link} to={personPath+'/employment?'+historyParams} state={{detailParent:'profile-history'}}>本人办理历史</Button>}
           </>
         }
       navigation={

@@ -293,6 +293,37 @@ func (u *unit) receiveDuty(ctx context.Context, id, key string, in h.DutyObserva
 	}
 	return out, e
 }
+
+// Read the cited edition even when the issuer has since corrected the paper.
+func (u *unit) originalAttendancePeriod(ctx context.Context, a h.Action, duty *h.ActualDuty) (*f.Period, error) {
+	if duty == nil || duty.DutyRef == nil {
+		return nil, nil
+	}
+	var p f.Period
+	err := u.tx.QueryRow(ctx, `SELECT r.fact->>'from',coalesce(r.fact->>'until','')
+ FROM staffing.duty_observation o JOIN staffing.duty_observation_revision r ON (r.instance_id,r.observation_id)=(o.instance_id,o.id)
+ WHERE o.instance_id=$1 AND o.assignment_id=$2 AND o.id=$3 AND r.version=$4`,
+		u.store.Instance, a.Assignment, duty.ID, duty.Version).Scan(&p.From, &p.Until)
+	if err != nil {
+		return nil, err
+	}
+	at, err := u.assignmentAt(ctx, a.Assignment, p.From, a.SourceVersion)
+	if err == nil {
+		err = u.requireEmployment(ctx, "history", a.Person, a.Employer, at.Department)
+	}
+	if err == nil {
+		_, err = u.dutyPositionName(ctx, a, duty.Position, p, "history")
+	}
+	var fault *f.Fault
+	if errors.As(err, &fault) && (fault.Status == 403 || fault.Status == 404 || fault.Status == 409) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
 func (u *unit) currentDutyObservation(ctx context.Context, id string, ref h.DutyRef) (h.DutyEvidence, error) {
 	var proof h.DutyEvidence
 	if !f.ValidID(ref.ID) || !f.ValidID(ref.Version) {
