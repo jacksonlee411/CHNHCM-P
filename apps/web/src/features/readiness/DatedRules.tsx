@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import RuleOutlined from '@mui/icons-material/RuleOutlined';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ApiError, type Models } from '@chnhcm/api-client';
 import {
   ObjectForm,
@@ -56,9 +56,18 @@ export function DatedRules<R extends Period>({
 }: Props<R>) {
   usePageTitle(title);
   const [params, setParams] = useSearchParams();
-  const version = params.get('ruleVersion') ?? '', search = params.get('ruleFilter') ?? '';
+  const location = useLocation(), navigation = useNavigationType();
+  const version = params.get('ruleVersion') ?? '', savedFilter = params.get('ruleFilter') ?? '';
+  const [pendingFilter, setPendingFilter] = useState<string>();
+  const search = pendingFilter ?? savedFilter;
+  useLayoutEffect(() => {
+    setPendingFilter(pending => navigation === 'POP' || pending === savedFilter ? undefined : pending);
+  }, [location.key, navigation, savedFilter]);
   const changeQuery = (key: 'ruleVersion' | 'ruleFilter', value: string) => {
     const next = new URLSearchParams(params);
+    if (key === 'ruleFilter') setPendingFilter(value);
+    else if (search) next.set('ruleFilter', search);
+    else next.delete('ruleFilter');
     if (value) next.set(key, value); else next.delete(key);
     setParams(next, { replace: key === 'ruleFilter' });
   };

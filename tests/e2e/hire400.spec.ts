@@ -93,7 +93,9 @@ for (const [width, height] of desktopViewports) {
     await publish(page, category);
     if (width === 1440 && height === 900) {
       await field(page, '筛选规则').fill(category);
-      await button(page, '插入后续期间').click();
+      await expect(page.locator('.object-detail-section')).toHaveCount(1);
+      const policy = page.locator('.object-detail-section').filter({ has: page.getByRole('heading', { name: category + ' · hire', exact: true }) });
+      await policy.getByRole('button', { name: '插入后续期间' }).click();
       await date(page, '生效日期').fill('2027-05-01');
       await page.getByRole('combobox', { name: '任职模式' }).click();
       await page.getByRole('option', { name: '按岗位免占编' }).click();

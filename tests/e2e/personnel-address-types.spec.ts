@@ -136,12 +136,15 @@ for (const mode of ['1440×900', '1440×540', '原生200%']) {
       expect(prior.addressTypeAdoption.revision).toBe(rename.body.revision);
       await namedMenu308(page, '地址类型', '人员配置', '/settings/personnel/address-types');
       await page.getByRole('link', { name: title + '新名', exact: true }).click();
+      await selectDay('2099-06-01');
       await button('更正').click();
       await expect(page.getByRole('textbox', { name: '停用生效日', exact: true })).toHaveValue(
         '2099-06-01',
       );
       await page.getByRole('textbox', { name: '停用生效日', exact: true }).fill('2001-01-01');
       await button('保存').click();
+      await expect(detailPage).toContainText('2001-01-01 · 停用');
+      expect(new URL(page.url()).searchParams.get('day')).toBe('2001-01-01');
       await expect(detailPage.locator('.object-identity-summary')).toContainText('停用');
       await menu(page);
       await search(page, name);
@@ -157,10 +160,12 @@ for (const mode of ['1440×900', '1440×540', '原生200%']) {
       expect(after.fields.street).toBe('合成宿舍五号');
       await namedMenu308(page, '地址类型', '人员配置', '/settings/personnel/address-types');
       await page.getByRole('link', { name: title + '新名', exact: true }).click();
+      await selectDay('2001-01-01');
       await button('更正').click();
       await button('更正为启用').click();
       await button('保存').click();
       await expect(detailPage.locator('.object-identity-summary')).toContainText('启用');
+      await expect(detailPage).toContainText('1900-01-01 · 启用');
       await expect(detailPage).toContainText('未安排');
       await expect(button('重新启用')).toHaveCount(0);
       await page.getByRole('tab', { name: '变更日志' }).click();

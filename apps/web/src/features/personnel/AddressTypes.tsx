@@ -112,6 +112,23 @@ export function AddressTypes({ session }: { session: person.Principal }) {
     data.refresh();
     detail.refresh();
   };
+  function showSaved(value: Models['PersonAddressType']) {
+    data.refresh();
+    detail.invalidate();
+    if (creating) {
+      navigate(openItem(value.id), { replace: true, state: { fromList: true } });
+      return;
+    }
+    const selected = search.get('day');
+    if (!selected || typeId !== value.id) return;
+    let nextDay: string | undefined;
+    if (selected === item?.stopDay) nextDay = value.stopDay;
+    else if (selected === item?.firstDay) nextDay = value.firstDay;
+    else if (!missingDay) return;
+    if (nextDay === selected) return;
+    if (nextDay) search.set('day', nextDay); else search.delete('day');
+    navigate({ pathname: route.pathname, search: search.toString() }, { replace: true, state: route.state });
+  }
   function remember(id: string) {
     if (id) sessionStorage.setItem(storageKey, id);
     else sessionStorage.removeItem(storageKey);
@@ -127,12 +144,11 @@ export function AddressTypes({ session }: { session: person.Principal }) {
         remember('');
         setEdit(undefined);
         setNotice(result.item ? '已确认保存“' + result.item.name + '”' : '已确认上次提交未执行');
-        if (creating)
-          navigate(result.item ? openItem(result.item.id) : back, {
-            replace: true,
-            state: { fromList: true },
-          });
-        refresh();
+        if (result.item) showSaved(result.item);
+        else {
+          if (creating) navigate(back, { replace: true, state: { fromList: true } });
+          refresh();
+        }
       }
     } catch (e) {
       if (current()) setRecoveryError(person.message(e));
@@ -297,8 +313,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
         saved={(x) => {
           setEdit(undefined);
           setNotice('已保存“' + x.name + '”');
-          refresh();
-          if (creating) navigate(openItem(x.id), { replace: true, state: { fromList: true } });
+          showSaved(x);
         }}
       />
     );
