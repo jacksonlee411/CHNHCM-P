@@ -98,8 +98,8 @@ test('303 一级菜单键盘、抽屉顺序与尺寸切换焦点', async ({ page
   await expect(page.getByRole('menuitem', { name: '部门', exact: true })).toBeFocused();
   await page.keyboard.press('Escape'); await expect(app).toBeFocused();
   await app.click();
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Home');
+  await expect(page.getByRole('menuitem', { name: '部门', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: '部门', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 899, height: 900 });
