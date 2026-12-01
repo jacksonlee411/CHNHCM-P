@@ -44,6 +44,7 @@ try {
   await p.locator('#reset').click();
   for (const journey of coverage.journeys) {
     await p.locator('#path').selectOption(journey.key);
+    await expect(p.locator('#pathbox p')).toHaveText(journey.description);
     const stops = p.locator('#pathbox a[data-id]');
     assert.deepEqual(await stops.evaluateAll(links=>links.map(a=>a.dataset.id)),journey.pages,journey.key);
     await stops.first().click();
@@ -134,6 +135,7 @@ if (process.argv[2]) {
   await writeFile(process.argv[2], JSON.stringify({
     recordedUTC: new Date().toISOString(), pagesOpened: ids.length,
     stages: new Set(ids.map(id=>id[0])).size, journeyOrders: coverage.journeys.map(j=>({key:j.key,stops:j.pages})),
+    journeyDescriptionsChecked: coverage.journeys.length,
     search: ['组件','角色','无结果'], keyboard: ['路径首末页','前后翻图','关闭及返回焦点'],
     network: '全册离线，无外部请求', nativeZoom: 2, nativeSampleViews: criticalViews.length,
     gallerySHA256: createHash('sha256').update(await readFile(index)).digest('hex'),

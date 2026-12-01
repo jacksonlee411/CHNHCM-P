@@ -1143,6 +1143,114 @@
       }
     },
     {
+      "id": "CHNHCM-030",
+      "title": "指定任期的个人基本工资查询授权实施方案",
+      "path": "docs/archive/plans/030-assignment-base-pay-access.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "Access、Personnel、Staffing、Compensation、客户应用及验证维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "X03",
+        "M01",
+        "M04",
+        "M09"
+      ],
+      "scope": "客户安全管理员逐份授予指定任期的基本工资查询，覆盖人员识别、任职范围、授权生命周期、存量迁移、正常菜单与历史回查。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-11-30",
+        "reviewer": "Codex 主代理，按对象合同、源码、既有回归及真实管理入口复核",
+        "scope": "T01 至 T04 的职责、实际任期、逐份授撤、当前范围、历史回执、存量切换和验收顺序。",
+        "result": "accepted",
+        "evidence": "docs/verification/030-assignment-base-pay-access-review.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-11-30",
+        "reason": "T01 至 T04 的合同、真实逐份授撤、当前任期及历史工资核权、升级对账与 4627 同卷交接已完成。"
+      },
+      "archive": {
+        "date": "2026-11-30",
+        "reason": "长期规则归 028、507、215、216，验证记录提供管理登录入口、样例、首败及分批复验边界。",
+        "previous_path": "docs/plans/030-assignment-base-pay-access.md"
+      }
+    },
+    {
+      "id": "CHNHCM-031",
+      "title": "薪酬经办职责与管理范围实施方案",
+      "path": "docs/plans/031-assignment-base-pay-write-access.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "Access 与客户应用维护者牵头，Organization、Staffing、Compensation 及验证维护者参与",
+      "owner": null,
+      "status": "draft",
+      "type": "plan",
+      "modules": [
+        "X03",
+        "M02",
+        "M04",
+        "M09"
+      ],
+      "scope": "按 032 将个人基本工资办理职责授予负责组织或人群的经办人。按实际任期、动作及获准计划联验工资保存、原号查回和含 00069 的存量升级。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": "not_started",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-032",
+      "title": "X03 跨模块职责与范围矩阵",
+      "path": "docs/specs/x03/032-cross-module-responsibility-scope-matrix.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "X03 授权维护者牵头，组织、人事、薪酬及工资核算业务维护者共同维护各自范围",
+      "owner": null,
+      "status": "draft",
+      "type": "business_spec",
+      "modules": [
+        "X03",
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M09",
+        "M10",
+        "M20",
+        "X05",
+        "X06"
+      ],
+      "scope": "规定职责、组织与责任人群、专业范围、字段与用途、来源及期限的组合，映射安全管理、人事、薪酬与工资核算，并给出跨域责任和验收对照。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-033",
+      "title": "X03 权限管理静态原型图设计计划",
+      "path": "docs/plans/033-access-management-prototype-design.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "X03 授权与客户应用体验维护者，HR 业务代表参与看图评审",
+      "owner": null,
+      "status": "in_review",
+      "type": "plan",
+      "modules": [
+        "X03"
+      ],
+      "scope": "逐页对标本地 PeopleSoft，审核 X03 权限管理模块的账号、角色与策略、业务授予、管理委派、版本影响、日志、受控恢复及规划功能原型。各业务模块用权样例仅供参考。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-100",
       "title": "页面体验优化实施计划",
       "path": "docs/archive/plans/100-ui-experience-improvement.md",
@@ -2350,7 +2458,7 @@
         "M02",
         "X03"
       ],
-      "scope": "跨主机固定工作树、独立环境、公共变更接续、项目技能分发及私有组织原件的仓外保管。",
+      "scope": "跨主机固定工作树、独立环境、公共变更接续、项目技能分发、私有组织原件保管以及本地 PeopleSoft 功能验证的数据操作授权。",
       "owner": null,
       "format": "numbered",
       "review": {
@@ -3258,9 +3366,9 @@
       "review": {
         "date": "2026-12-01",
         "reviewer": "Codex 设计整改复验",
-        "scope": "任职归组生效与转组、成员日历及折算证据、已授予奖金的唯一发薪任职和逐项确认。",
+        "scope": "同一支付主体按任职试算、两组同折算不同支付日、归组待补、日历修订及原采用查回。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-prototype-revision.md"
+        "evidence": "docs/verification/223-payroll-milestone-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3314,19 +3422,23 @@
         "M12",
         "M14",
         "M15",
+        "M04",
+        "M05",
         "M07",
+        "M08",
         "M17",
+        "M20",
         "X02",
         "X03"
       ],
       "scope": "将五项设计按基本工资试算、复杂待遇与结算、完整奖金周期安排依赖、责任、交付物及验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 按用户同意的方案完成三轮文档评审",
-        "scope": "五项设计与三阶段映射、现有基线、上下游责任、阻断条件及可核对的阶段出口。",
+        "date": "2026-12-01",
+        "reviewer": "Codex 路线图复核",
+        "scope": "二期双任职试算首验、并行待遇与渠道准备、完整封存和履行、三期奖金签收及各自依赖。",
         "result": "accepted",
-        "evidence": "docs/verification/223-compensation-design-review.md"
+        "evidence": "docs/verification/223-payroll-milestone-review.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -3359,9 +3471,9 @@
       "review": {
         "date": "2026-12-01",
         "reviewer": "Codex 设计整改复验",
-        "scope": "对应上轮 A–G 反例的设计整改、同公司双组及具名跨页路径、192 张图与离线导出。业务负责人签收另行登记。",
+        "scope": "C25 至 C27 的应计毛薪及计划支付日、共享映射的保存与取消、奖金追踪及员工读取范围。图册处于业务审阅。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-prototype-revision.md"
+        "evidence": "docs/verification/223-payroll-milestone-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4654,42 +4766,6 @@
         "reason": "213、316、012、120/121 与各对象现行合同承接业务、体验及历史保护，313、402 明确规则整版删除；003、014 承接交付与档案。",
         "previous_path": "docs/plans/408-catalog-maintenance.md"
       }
-    },
-    {
-      "id": "CHNHCM-030",
-      "title": "指定任期的个人基本工资查询授权实施方案",
-      "path": "docs/archive/plans/030-assignment-base-pay-access.md",
-      "owner_branch": "wt-dev-a",
-      "owner_role": "Access、Personnel、Staffing、Compensation、客户应用及验证维护者",
-      "owner": null,
-      "status": "active",
-      "type": "plan",
-      "modules": [
-        "X03",
-        "M01",
-        "M04",
-        "M09"
-      ],
-      "scope": "客户安全管理员逐份授予指定任期的基本工资查询，覆盖人员识别、任职范围、授权生命周期、存量迁移、正常菜单与历史回查。",
-      "format": "numbered",
-      "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 主代理，按对象合同、源码、既有回归及真实管理入口复核",
-        "scope": "T01 至 T04 的职责、实际任期、逐份授撤、当前范围、历史回执、存量切换和验收顺序。",
-        "result": "accepted",
-        "evidence": "docs/verification/030-assignment-base-pay-access-review.md"
-      },
-      "execution_status": "completed",
-      "superseded_by": [],
-      "closure": {
-        "date": "2026-11-30",
-        "reason": "T01 至 T04 的合同、真实逐份授撤、当前任期及历史工资核权、升级对账与 4627 同卷交接已完成。"
-      },
-      "archive": {
-        "date": "2026-11-30",
-        "reason": "长期规则归 028、507、215、216，验证记录提供管理登录入口、样例、首败及分批复验边界。",
-        "previous_path": "docs/plans/030-assignment-base-pay-access.md"
-      }
     }
   ],
   "first_slice": {
@@ -4849,6 +4925,51 @@
         ],
         "limitations": [
           "本次采用人民币、单日历及基本工资试算，正式封存、税费、支付与奖金周期按后续阶段实施。用户人工签收单列。"
+        ]
+      },
+      {
+        "path": "docs/verification/223-payroll-milestone-review.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-221",
+          "CHNHCM-224",
+          "CHNHCM-222"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "6ebf8dbcf7b90cee07406e049f8873d674925b3a",
+        "working_tree": "dirty",
+        "change_description": "将同主体双任职基本工资试算前移为二期首个可验收成果，同步工资采用合同及图册办理说明。",
+        "environment": "wt-dev-c，Python 3.14、Chromium 离线图册与原生 200%，仓内合同、合成算例及原验收记录。",
+        "scope": "试算金额和计划支付日、旧采用、封存与履行、周期额度及角色权限。",
+        "purpose": "review",
+        "conclusion": "二期先验同主体双岗双日历，待遇和渠道并行准备。三组毛薪与计划日及离线图册复核通过，二、三期产品待实施。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "核对一期建期约束、归组待补、共享映射、二期封存和三期奖金各自的交付条件。",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-milestone-review.md"
+          },
+          {
+            "check": "从 C25 和 C26 原始任职及月额独立复算原版、同折算不同支付日、仅修订计划支付日三组预期。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-milestone-review/check_calendars.py"
+          },
+          {
+            "check": "13 条路径的说明及图号、192 张页面、24 个原生 200% 视图。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-milestone-review/gallery.json"
+          },
+          {
+            "check": "双日历产品试算、封存、银行与总账履行，以及完整年度奖金。",
+            "result": "not_run",
+            "evidence": "docs/plans/223-compensation-payroll-roadmap.md"
+          }
+        ],
+        "limitations": [
+          "范围为合同、交付次序、图册说明与合成算例。产品签收按 223 分阶段办理。"
         ]
       },
       {

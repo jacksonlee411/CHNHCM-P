@@ -30,7 +30,7 @@
 - SQL归表所属域，sqlc产物归其infra。goose全局补零，[领号](db/migrations/README.md)随实施授权，无需另行确认。仅upgrader迁移。已交付迁移不得原地改写，开发基线按025整理。
 - 按日有效期与独立修订分开，DB用`daterange [start,end)`；区分`businessAt/sourceVersion/adoptedRef`并按当前权限读取，不用同日序号。范围、默认来源、访问权限分开，不用SetID/TableSet；合同见[120](docs/specs/m02/120-dated-maintenance-technical-contract.md)。
 - 体验、业务、验证资产登记到[inventory.json](docs/assets/inventory.json)，保留来源及采用证据。构建/运行/测试必须自足，不依赖相邻仓、外部node_modules、源仓服务或软链接；离线来源不进入构建，许可见[NOTICE.txt](NOTICE.txt)。
-- 客户应用、DB及附件独立，厂商平台不集中持有员工/工资明细。不得在仓内（含忽略目录）保存真实凭据、令牌、私钥或敏感数据；外部组织原件只放在仓外私有目录，见[134规则](docs/guides/134-parallel-development-baseline.md)。`.local/`只放非敏感构建/检查输出。
+- 客户应用、DB及附件独立，厂商平台不集中持有员工/工资明细。仓内（含忽略目录）禁存真实凭据、令牌、私钥或敏感数据。`.local/`仅存非敏感构建/检查输出。外部组织原件仅存仓外私有目录。[134 本地 PeopleSoft 验证授权](docs/guides/134-parallel-development-baseline.md)。
 
 ## 验证与交付
 

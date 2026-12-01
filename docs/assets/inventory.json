@@ -9213,6 +9213,16 @@
   ],
   "experience_templates": [
     {
+      "document": "CHNHCM-033",
+      "source_record": "docs/specs/x03/032-cross-module-responsibility-scope-matrix.md",
+      "source_repository": "CHNHCM-P",
+      "scope": "X03 权限管理静态图集。覆盖账号、角色及策略、业务授予、管理委派、版本影响、变更日志及受控管理员操作。跨模块经办样例仅作权限生效的参考。",
+      "registered": true,
+      "implemented": false,
+      "verified": false,
+      "design_evidence": "docs/plans/033-access-management-prototype-design.md"
+    },
+    {
       "document": "CHNHCM-221",
       "source_record": "docs/reference/113-department-list-template.json",
       "source_repository": "CubeBox，经本仓人员名录及共享列表接入",

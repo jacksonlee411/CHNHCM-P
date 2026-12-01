@@ -13,7 +13,7 @@
 
 ## 当前交付与规格
 
-薪酬工作分为基本工资试算、复杂待遇及结算、完整奖金周期三个产品阶段。第一阶段已在 4380 交付，原始证据见[基本工资试算实施验收](verification/223-basic-pay-trial.md)。从核定保存直接试算的复验见[一次保存到试算](verification/223-basic-pay-save-retest.md)。按工资期查找主兼岗、补正映射及查回试算的验收见[工资工作台列表复验](verification/223-payroll-workbench-list.md)。第二、三阶段待实施。按角色评审全流程、核对 PeopleSoft 参照及工资映射入口，见[薪酬与工资页面原型图册](specs/m09/224-compensation-payroll-prototypes.md)。制度、个人授予和工资结果的责任及验收样例从以下入口查询。[总体架构](architecture/220-compensation-payroll-architecture.md) · [下发与采用](specs/m10/221-award-delivery-adoption.md) · [周期名单与分配预算](specs/m09/222-compensation-cycle-allocation.md) · [五项设计与三阶段路线图](plans/223-compensation-payroll-roadmap.md#matrix) · [设计评审](verification/223-compensation-design-review.md) · [七阶段原型复审证据](verification/224-payroll-prototype-rounds.md)
+薪酬工作分为基本工资试算、复杂待遇及结算、完整奖金周期三个产品阶段。第一阶段已在 4380 交付，原始证据见[基本工资试算实施验收](verification/223-basic-pay-trial.md)。从核定保存直接试算的复验见[一次保存到试算](verification/223-basic-pay-save-retest.md)。按工资期查找主兼岗、补正映射及查回试算的验收见[工资工作台列表复验](verification/223-payroll-workbench-list.md)。二、三期待实施。二期首验同一支付主体的双任职、双日历基本工资试算，待遇与资格并行，封存及履行按后续分项签收。[二期首个验收样本](specs/m10/221-award-delivery-adoption.md#two-calendar-trial) · [本次路线图复核](verification/223-payroll-milestone-review.md)。按角色评审全流程、核对 PeopleSoft 参照及工资映射入口，见[薪酬与工资页面原型图册](specs/m09/224-compensation-payroll-prototypes.md)。制度、个人授予和工资结果的责任及验收样例从以下入口查询。[总体架构](architecture/220-compensation-payroll-architecture.md) · [下发与采用](specs/m10/221-award-delivery-adoption.md) · [周期名单与分配预算](specs/m09/222-compensation-cycle-allocation.md) · [五项设计与三阶段路线图](plans/223-compensation-payroll-roadmap.md#matrix) · [设计评审](verification/223-compensation-design-review.md) · [七阶段原型复审证据](verification/224-payroll-prototype-rounds.md)
 
 人员详情 219 的四项实施评审问题已整改并复验。职务更正和撤去显示当次前后值，持有原件阅读权的人员可打开准确修订，同部门换职务可按字段查回。固定 4380 已复核操作者与来源的组合筛选、薪酬日期轴、所选核定和「生效期间」，保留原库供用户验收。[整改复验](verification/219-personnel-change-log-implementation-retest.md) · [原实施评审](verification/219-personnel-change-log-implementation-review.md) · [字段复验](verification/219-pay-effective-period-label.md) · [原实施验收](verification/219-personnel-change-log-implementation.md) · [归档方案](archive/plans/219-personnel-change-log-and-pay-decisions.md)
 
@@ -25,7 +25,9 @@
 
 本地账号、部门授权与指定岗位核编的办理规则见 [028 客户管理员合同](specs/x03/028-local-account-and-authorization.md)。从管理页面授权到业务办理、共享角色停用及旧库账号同卷重启后的结果见 [T05 开放前验收](verification/027-t05-opening-acceptance.md)。[027 实施计划](archive/plans/027-x03-local-access-rollout.md) · [T04 管理入口及恢复](verification/027-t04-access-management.md) · [00058 存量授权升级](verification/027-public-00058-grant-upgrade.md)
 
-客户安全管理员可从授权页逐份授撤指定任期的个人基本工资查询，经办人从人员名录选择主岗或兼岗。固定 4627 入口、样例和验收证据见 [030 实施验证](verification/030-assignment-base-pay-access.md)，范围与后续工资办理任务见[归档方案](archive/plans/030-assignment-base-pay-access.md)。
+客户安全管理员可逐份授撤指定任期的个人基本工资查询。固定 4627 入口和已验范围见 [030 实施验证](verification/030-assignment-base-pay-access.md)。人事、薪酬和工资核算如何按职责分配组织、人群及专业范围，见 [032 跨模块职责与范围矩阵](specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix)。[031 薪酬经办职责与管理范围实施方案](plans/031-assignment-base-pay-write-access.md)接续 [030 第 6 节](archive/plans/030-assignment-base-pay-access.md#6-验收后接续)，规定组织或规则人群内的工资办理和保存时的联合验收。
+
+HR 评审权限管理时，可按「账号、角色、授权」查看管理端原型和 47 条逐页或逐态对标记录。[033 权限管理功能核对表](plans/033-access-management-prototype-design.md#x03-functional-coverage)
 
 ## 验证与历史批次
 
