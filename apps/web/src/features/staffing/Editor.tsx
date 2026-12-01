@@ -369,7 +369,7 @@ export function StaffingEditor({
     if (deleting) void requestPreview();
   }, [signature]);
   const disabled = reloading || flow.inFlight || flow.unknown || submission.sessionBlocked;
-  const readOnlyData = deleting || action === 'DEACTIVATE' || action === 'REDATE' || type === 'DEACTIVATE';
+  const readOnlyData = deleting || action === 'DEACTIVATE' || action === 'REDATE' || type === 'DEACTIVATE' || (k !== 'position' && action === 'CORRECT' && baseline?.state === 'inactive');
   const formId = `staffing-${k}-form`;
   const actions = (
     <>
@@ -528,6 +528,7 @@ export function StaffingEditor({
             {!deleting &&
               !pair &&
               action !== 'REDATE' &&
+              (k === 'position' || (detail?.capabilities ?? context.capabilities).readFields.includes('operationType')) &&
               (k === 'position' && action === 'CORRECT' && fields.includes('operationType') ? (
                 <ObjectTextField
                   select

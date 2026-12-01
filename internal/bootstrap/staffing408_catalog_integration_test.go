@@ -67,6 +67,13 @@ func TestStaffing408LegacyStopDeletion(t *testing.T) {
 	stop := records[1].(map[string]any)
 	next := records[2].(map[string]any)
 	path := base307("jobfamily") + "/" + id
+	h.f.exec("UPDATE access.subject_grant SET read_fields=array_remove(array_remove(read_fields,'operationType'),'status') WHERE principal_id=$1 AND action='jobfamily.read'", h.b.subject)
+	restricted := h.detail("jobfamily", id, stop["recordId"].(string))
+	fields := restricted["capabilities"].(map[string]any)["actionFields"].(map[string]any)["CORRECT"]
+	if !reflect.DeepEqual(fields, []any{"effectiveDate"}) || rec307(restricted)["operationType"] != nil || rec307(restricted)["state"] != nil {
+		t.Fatal("restricted stop offered a data correction or exposed its classification")
+	}
+	h.f.exec("UPDATE access.subject_grant SET read_fields=array_append(array_append(read_fields,'operationType'),'status') WHERE principal_id=$1 AND action='jobfamily.read'", h.b.subject)
 	body := map[string]any{"expectedSourceVersion": view["headSourceVersion"], "expectedRecordRevision": stop["revision"]}
 	key := foundation.NewID()
 	url := path + "/records/" + stop["recordId"].(string) + "/delete"

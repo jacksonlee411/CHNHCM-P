@@ -363,7 +363,9 @@ func detailView(ctx context.Context, u Unit, t d.Timeline, read access.Decision,
 		actions["DELETE"] = actions["DELETE"] && index > 0
 		r := t.Records[index]
 		if t.Kind.Catalog() && !r.Active() {
-			actions["CORRECT"] = actions["CORRECT"] && has(caps["actionFields"].(map[string][]string)["CORRECT"], "effectiveDate")
+			fields := caps["actionFields"].(map[string][]string)
+			actions["CORRECT"] = actions["CORRECT"] && has(fields["CORRECT"], "effectiveDate")
+			fields["CORRECT"] = intersection(fields["CORRECT"], []string{"effectiveDate"})
 		}
 		if r.Active() && actions["ADD"] {
 			v["additionContext"] = s.View{"anchorRecordId": r.ID, "available": r.End == "" || dayAfter(r.Date) < r.End, "defaultEffectiveDate": dayAfter(r.Date), "minEffectiveDate": dayAfter(r.Date), "maxEffectiveDate": dayBefore(r.End), "mode": map[bool]string{true: "APPEND", false: "INSERT"}[index == len(t.Records)-1]}

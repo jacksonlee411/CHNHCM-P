@@ -355,3 +355,27 @@ test('408 未来系列只改说明，保存后离开仍可按原回执查看', a
     await expect(page.getByText('仅更正这个未来日的说明',{exact:true})).toBeVisible();
   } finally {release();}
 });
+
+test('408 受限经办从系列菜单更正停用日只得到获权字段', async ({ page }) => {
+  await open(page);
+  const sample = await seed308(page, 'jobfamily');
+  const path = base308.jobfamily + '/' + sample.id;
+  const first = (await request(page, 'GET', path)).body;
+  const stopped = await request(page, 'POST', path + '/deactivate', {
+    expectedSourceVersion: first.headSourceVersion, anchorRecordId: first.selectedRecord.recordId,
+    effectiveDate: '2026-02-01', operationType: 'DEACTIVATE',
+  }, randomUUID());
+  expect(stopped.status).toBe(200);
+  await withPolicy(page, async (where, mutate) => {
+    mutate("UPDATE access.subject_grant SET read_fields=array_remove(array_remove(read_fields,'operationType'),'status') WHERE " + where + " AND action='jobfamily.read'");
+    await enter308(page, sample);
+    await action308(page, '更正记录');
+    const form = page.locator('.object-form');
+    await expect(form.getByText('操作类型', { exact: true })).toHaveCount(0);
+    await expect(form.getByRole('textbox', { name: '名称', exact: true })).toHaveCount(0);
+    await expect(form.getByLabel('生效日期').and(page.locator('input'))).toHaveValue('2026-02-01');
+    await page.getByRole('button', { name: '取消编辑', exact: true }).click();
+    await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeFocused();
+    expect((await request(page, 'GET', path)).body.headSourceVersion).toBe(stopped.body.sourceVersion);
+  });
+});
