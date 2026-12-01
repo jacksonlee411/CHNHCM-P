@@ -17,8 +17,8 @@ import { useRead, message } from '../../shared/useRead';
 import {
   awardChannel,
   awardLabels,
-  awardOriginal,
   payContext,
+  payMoney,
   recoverAward,
   releaseAward,
   submitAward,
@@ -32,11 +32,11 @@ import { money } from './rates';
 
 type Props = {
   session: Models['Principal'];
-  detail: Models['PayDetail'];
+  detail: Models['PayTimeline'];
+  checking: boolean;
   action: string;
   award?: Award;
   initialDay: string;
-  checking: boolean;
   host: HTMLElement | null;
   onCancel: () => void;
   onSaved: (r: SavedAward) => void;
@@ -46,10 +46,10 @@ type Props = {
 export function BasePayEditor({
   session,
   detail,
+  checking,
   action,
   award,
   initialDay,
-  checking,
   host,
   onCancel,
   onSaved,
@@ -59,10 +59,18 @@ export function BasePayEditor({
   const target = award ?? detail.current,
     correction = action === 'CORRECT',
     withdrawing = action === 'WITHDRAW';
-  const original = useRead(award?.revision, () => awardOriginal(award!.awardId, award!.revision));
+  const original = useRead(award?.revision, async () => {
+    const prepared = await payContext(detail.assignmentId, award!.effectiveDate, 1, undefined, false, award);
+    if (!prepared.target) throw new Error('所选核定不可用');
+    return prepared.target;
+  }, 'fresh');
   const [day, setDay] = useState(initialDay);
-  const [amount, setAmount] = useState(target?.amount ?? '');
-  const [reason, setReason] = useState(correction ? (award?.reason ?? '') : '');
+  const [editedAmount, setEditedAmount] = useState<string>();
+  const [rateRevision, setRateRevision] = useState<string>();
+  const [compare, setCompare] = useState(false);
+  const [editedReason, setReason] = useState<string>();
+  const originalReason = correction ? (original.data?.reason ?? '') : '';
+  const reason = editedReason ?? originalReason;
   const [note, setNote] = useState('');
   const [plan, setPlan] = useState<string>();
   const [version, setVersion] = useState(detail.version);
@@ -75,36 +83,45 @@ export function BasePayEditor({
   const chosen = requestedPlan ?? autoPlan;
   const basis = useRead(
     /^\d{4}-\d{2}-\d{2}$/.test(day)
-      ? JSON.stringify([detail.assignmentId, day, candidatePage, requestedPlan])
+      ? JSON.stringify([detail.assignmentId, day, candidatePage, requestedPlan, compare])
       : undefined,
-    () => payContext(detail.assignmentId, day, candidatePage, requestedPlan),
+    () => payContext(detail.assignmentId, day, candidatePage, requestedPlan, compare),
   );
   const candidates = basis.data?.candidates ?? [];
   const selected = chosen ?? (basis.data?.candidateCount === 1 ? candidates[0]?.planId : undefined);
   const candidate = basis.data?.selectedBasis ?? candidates.find((b) => b.planId === selected);
   const options =
-    candidate && !candidates.some((b) => b.planId === candidate.planId) ? [candidate, ...candidates] : candidates;
+    candidate && !candidates.some((b) => b.planId === candidate.planId)
+      ? [candidate, ...candidates]
+      : candidates;
   useEffect(() => {
-    if (!correction && !chosen && basis.data?.candidateCount === 1) setAutoPlan(basis.data.candidates[0]?.planId);
+    if (!correction && !chosen && basis.data?.candidateCount === 1)
+      setAutoPlan(basis.data.candidates[0]?.planId);
   }, [day, basis.data, chosen, correction]);
+  const samePlan = correction && (!plan || plan === originalPlan);
+  const keepOriginal = samePlan && !rateRevision;
+  const annual = (keepOriginal ? award?.frequency : candidate?.frequency) === 'YEAR';
+  const prior = basis.data?.current;
+  const yearToMonth = action === 'ADJUST' && prior?.frequency === 'YEAR' && candidate?.frequency === 'MONTH';
+  const priorMonthly = action === 'ADJUST' && prior?.frequency === 'MONTH' ? prior.amount : '';
+  const suggestedMonthly = yearToMonth ? candidate?.guidance : priorMonthly;
+  const defaultAmount = keepOriginal ? award?.amount : annual ? candidate?.fixed : suggestedMonthly;
+  const amount = annual ? (defaultAmount ?? '') : (editedAmount ?? defaultAmount ?? '');
   const dirty =
     day !== initialDay ||
-    amount !== (target?.amount ?? '') ||
-    reason !== (correction ? (award?.reason ?? '') : '') ||
+    (editedAmount !== undefined && editedAmount !== (target?.amount ?? '')) ||
+    rateRevision !== undefined ||
+    reason !== originalReason ||
     note !== '' ||
     plan !== undefined;
   const sent = useRef<{ key: string; body: Command } | undefined>(undefined);
   const [retry, setRetry] = useState<string>();
-  const [amountEdited, setAmountEdited] = useState(false);
   useEffect(
     () => () => {
       if (sent.current) releaseAward(sent.current.body);
     },
     [],
   );
-  useEffect(() => {
-    if (action === 'ADJUST' && !amountEdited && basis.data) setAmount(basis.data.current?.amount ?? '');
-  }, [action, amountEdited, basis.data]);
   useEffect(() => {
     if (conflict) focusObjectField('pay-refresh-basis', 'pay-error');
     else if (issue) focusObjectField('pay-' + (issue.field ?? ''), 'pay-error');
@@ -141,7 +158,8 @@ export function BasePayEditor({
     },
   );
   const [reloading, setReloading] = useState(false);
-  const targetChanged = !!award && !detail.items.some((item) => item.revision === award.revision && item.current);
+  const targetChanged =
+    !!award && (detail.current?.awardId !== award.awardId || detail.current.revision !== award.revision || original.status === 409);
   const refreshSource = () => {
     setReloading(true);
     setIssue(undefined);
@@ -152,6 +170,7 @@ export function BasePayEditor({
   useEffect(() => {
     if (reloading && basis.data) {
       snapshot.current = candidate ? { day, plan: candidate.planId, token: candidate.token } : undefined;
+      if (rateRevision && rateRevision !== candidate?.rateRevision) setRateRevision(undefined);
       setVersion(basis.data.version);
       setConflict(false);
       setReloading(false);
@@ -159,7 +178,8 @@ export function BasePayEditor({
     }
     if (!candidate) return;
     const last = snapshot.current;
-    if (last?.day === day && last.plan === candidate.planId && last.token !== candidate.token) setConflict(true);
+    if (last?.day === day && last.plan === candidate.planId && last.token !== candidate.token)
+      setConflict(true);
     snapshot.current = { day, plan: candidate.planId, token: candidate.token };
   }, [day, candidate?.planId, candidate?.token, reloading, basis.data]);
   useEffect(() => {
@@ -176,6 +196,8 @@ export function BasePayEditor({
       conflict ||
       reloading || checking ||
       targetChanged ||
+      (rateRevision && rateRevision !== candidate?.rateRevision) ||
+      (day && !basis.data) || (award && !original.data) ||
       version !== detail.version
     )
       return;
@@ -186,25 +208,27 @@ export function BasePayEditor({
       command.note = note;
     }
     if (!withdrawing) {
-      if (!correction || reason !== award?.reason) command.reason = reason;
-      if (!correction || amount !== award?.amount || (plan !== undefined && plan !== originalPlan)) {
+      if (!correction || reason !== originalReason) command.reason = reason;
+      if (!correction || !keepOriginal || (editedAmount !== undefined && amount !== award?.amount)) {
         if (!day) {
           setIssue({ text: '请填写决定生效日期', field: 'effectiveDate' });
           return;
         }
         if (!candidate) {
-          setIssue({ text: '请选择此生效日的基本月薪计划', field: 'planId' });
+          setIssue({ text: '请选择此生效日的基本工资计划', field: 'planId' });
           return;
         }
         command.planId = candidate.planId;
         command.componentId = candidate.componentId;
         command.basisToken = candidate.token;
-        command.amount = amount;
+        if (candidate.frequency === 'MONTH') command.amount = amount;
       }
     }
     setIssue(undefined);
     const result =
-      retry && sent.current ? await flow.submit(sent.current.body, sent.current.key) : await flow.submit(command);
+      retry && sent.current
+        ? await flow.submit(sent.current.body, sent.current.key)
+        : await flow.submit(command);
     if (result.kind === 'saved') {
       completed(result.result);
       return;
@@ -226,6 +250,8 @@ export function BasePayEditor({
   };
   const selectDay = (d: string) => {
     setDay(d);
+    setCompare(false);
+    setEditedAmount(undefined);
     setAutoPlan(undefined);
     setCandidatePage(1);
     setPlan(undefined);
@@ -243,19 +269,29 @@ export function BasePayEditor({
         form="pay-award-form"
         variant="contained"
         color={withdrawing ? 'error' : 'primary'}
-        disabled={disabled || readingBasis || conflict || reloading || targetChanged || version !== detail.version}
+        disabled={
+          disabled ||
+          readingBasis || (!!award && !original.data) ||
+          !!basis.error ||
+          conflict ||
+          reloading ||
+          targetChanged ||
+          version !== detail.version
+        }
       >
         {retry ? '按原申请重送' : withdrawing ? '确认撤去' : '保存'}
       </Button>
     </>
   );
-  const restoration = award?.restoration;
+  const restoration = original.data?.restoration;
+  if (checking) return <Typography role="status">正在读取个人基本工资…</Typography>;
   return (
     <ObjectForm>
       <form id="pay-award-form" onSubmit={submit} noValidate>
         {host ? createPortal(controls, host) : controls}
         <UnsavedChangesDialog {...exit.dialog} />
         {issue && <ObjectFormError id="pay-error" message={issue.text} />}
+        {original.error && !targetChanged && <Alert severity="error" action={<Button onClick={original.refresh}>重试</Button>}>{original.error}</Alert>}
         {targetChanged && <Alert severity="warning">原笔已更正或撤去，请返回核定记录选择最新修订。</Alert>}
         {!targetChanged && (conflict || version !== detail.version) && (
           <Alert severity="warning" action={<Button id="pay-refresh-basis" onClick={refreshSource}>重读依据</Button>}>
@@ -278,13 +314,11 @@ export function BasePayEditor({
             )}
             {withdrawing ? (
               <>
-                <ObjectDetailField label="原基本月薪">{money(award?.amount)} 元/月</ObjectDetailField>
+                <ObjectDetailField label="被撤去的基本工资">{award && payMoney(award)}</ObjectDetailField>
                 <ObjectDetailField label="撤去后">
-                  {restoration?.amount
-                    ? money(restoration.amount) + ' 元/月'
-                    : restoration
-                      ? '尚未定薪'
-                      : '办理影响不可用'}
+                  {restoration?.amount ? payMoney(restoration) : restoration ? '尚未定薪' : '办理影响不可用'}
+                  {restoration?.nextEffectiveDate &&
+                    '，' + restoration.nextEffectiveDate + ' 起接续下一笔核定'}
                 </ObjectDetailField>
               </>
             ) : (
@@ -295,7 +329,12 @@ export function BasePayEditor({
                   id="pay-planId"
                   label="薪酬计划"
                   value={selected && options.some((b) => b.planId === selected) ? selected : ''}
-                  onChange={(e) => setPlan(e.target.value || undefined)}
+                  onChange={(e) => {
+                    setPlan(e.target.value || undefined);
+                    setEditedAmount(undefined);
+                    setRateRevision(undefined);
+                    setCompare(false);
+                  }}
                 >
                   <MenuItem value="">请选择</MenuItem>
                   {options.map((b) => (
@@ -312,19 +351,62 @@ export function BasePayEditor({
                     onChange={(_, page) => setCandidatePage(page)}
                   />
                 )}
-                <ObjectTextField
-                  required
-                  id="pay-amount"
-                  label="个人基本工资（元/月）"
-                  value={amount}
-                  onChange={(e) => {
-                    setAmountEdited(true);
-                    setAmount(e.target.value);
-                  }}
-                  error={issue?.field === 'amount'}
-                  helperText={issue?.field === 'amount' ? issue.text : undefined}
-                  slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-                />
+                {correction && award && (
+                  <ObjectDetailField label="原核定工资">{payMoney(award)}</ObjectDetailField>
+                )}
+                {samePlan &&
+                  candidate?.rateRevision &&
+                  original.data?.basis?.rateRevision &&
+                  candidate.rateRevision !== original.data.basis.rateRevision && (
+                    <ObjectTextField
+                      select
+                      label="核定依据"
+                      value={rateRevision ?? ''}
+                      onChange={(e) => {
+                        setRateRevision(e.target.value || undefined);
+                        setEditedAmount(undefined);
+                      }}
+                    >
+                      <MenuItem value="">沿用原核定依据</MenuItem>
+                      <MenuItem value={candidate.rateRevision}>
+                        采用原生效日的现行薪标{candidate.fixed && ' · ' + money(candidate.fixed) + ' 元/年'}
+                      </MenuItem>
+                    </ObjectTextField>
+                  )}
+                {yearToMonth && prior && (
+                  <>
+                    <ObjectDetailField label="前笔基本年薪">{payMoney(prior)}</ObjectDetailField>
+                    {basis.data?.monthlyEquivalent ? (
+                      <ObjectDetailField label="折算参考（12 个等额月）">
+                        {money(basis.data.monthlyEquivalent)} 元/月
+                      </ObjectDetailField>
+                    ) : (
+                      <Button onClick={() => setCompare(true)}>按 12 个等额月比较</Button>
+                    )}
+                  </>
+                )}
+                {annual ? (
+                  <ObjectDetailField label="个人基本年薪">{money(amount)} 元/年</ObjectDetailField>
+                ) : (
+                  (candidate || (correction && award?.frequency === 'MONTH')) && (
+                    <ObjectTextField
+                      required
+                      id="pay-amount"
+                      label="个人基本工资（元/月）"
+                      value={amount}
+                      onChange={(e) => setEditedAmount(e.target.value)}
+                      error={issue?.field === 'amount'}
+                      helperText={
+                        issue?.field === 'amount'
+                          ? issue.text
+                          : yearToMonth && candidate?.guidance
+                            ? '建议值来自生效日薪带指导值，请按个人决定核定。'
+                            : undefined
+                      }
+                      slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                    />
+                  )
+                )}
                 <ObjectTextField
                   id="pay-reason"
                   label="业务原因"

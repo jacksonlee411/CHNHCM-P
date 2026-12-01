@@ -853,20 +853,20 @@ for (const zoom of [1, 2])
       grantPay(who.instanceId, who.subjectId, secondary, [
         'read',
         'first',
+        'adjust',
         'use',
         'history',
       ]);
       const originals = new Map<string, string>();
-      for (const [id, amount] of [
-        [sample.assignment, '12000'],
-        [secondary, '8000'],
-      ]) {
+      const alternateDate = '2099-02-01';
+      async function saveSalary(id: string, action: 'FIRST' | 'ADJUST', day: string, amount: string) {
         const path = 'compensation/assignments/' + id + '/base-pay';
         const context = (
           await request(
             page,
             'GET',
-            '/api/v1/' + path + '/context?businessAt=' + first,
+            '/api/v1/' + path + '/context?businessAt=' + day,
+            undefined, undefined, { 'X-Base-Pay-Format': '4' },
           )
         ).body;
         const basis = context.candidates.find(
@@ -874,8 +874,8 @@ for (const zoom of [1, 2])
         );
         expect(basis).toBeTruthy();
         const { award } = await postAwardFixture(page, path, {
-          action: 'FIRST',
-          effectiveDate: first,
+          action,
+          effectiveDate: day,
           expectedVersion: context.version,
           amount,
           planId: basis.planId,
@@ -883,8 +883,11 @@ for (const zoom of [1, 2])
           basisToken: basis.token,
           reason: '任期个人月薪',
         });
-        originals.set(id, '/api/v1/compensation/awards/' + award.awardId + '/revisions/' + award.revision);
+        if (action === 'FIRST') originals.set(id, '/api/v1/compensation/awards/' + award.awardId + '/revisions/' + award.revision);
       }
+      await saveSalary(sample.assignment, 'FIRST', first, '12000');
+      await saveSalary(secondary, 'FIRST', first, '8000');
+      if (zoom === 1) await saveSalary(secondary, 'ADJUST', alternateDate, '12500');
       const nativeManager = zoom === 2 ? await nativeZoomBrowser() : undefined;
       const nativeClerk = zoom === 2 ? await nativeZoomBrowser() : undefined;
       try {
@@ -955,7 +958,7 @@ for (const zoom of [1, 2])
           ['在名录定位指定任期', '查看指定任期职务信息'],
           ['任职安排', '任职依据'],
         );
-        await publish(payRole, ['查看指定任期个人基本工资'], ['个人基本月薪']);
+        await publish(payRole, ['查看指定任期个人基本工资'], ['工资金额']);
         async function accountGrants(operator: Page) {
           await menu(operator, '授权', 'grants');
           const filter = operator.getByLabel('搜索登录名或显示名');
@@ -1031,8 +1034,8 @@ for (const zoom of [1, 2])
             'GET',
             '/api/v1/compensation/assignments/' +
               id +
-              '/base-pay?businessAt=' +
-              first,
+              '/base-pay/context?businessAt=' + first,
+            undefined, undefined, { 'X-Base-Pay-Format': '4' },
           );
         const expectAmount = async (term: string, amount: string) => {
           const response = await pay(term);
@@ -1054,7 +1057,7 @@ for (const zoom of [1, 2])
           total: 1,
         });
         try {
-          await openPay(clerk, { name: sample.name, assignment: secondary });
+          await openPay(clerk, { name: sample.name, assignment: secondary }, '8,000.00 元/月');
         } catch (error) {
           throw new Error(
             String(error) +
@@ -1104,10 +1107,10 @@ for (const zoom of [1, 2])
         await expectAmount(secondary, '8000.00');
         await clerk.bringToFront();
         const salaryEndpoint = '/api/v1/compensation/assignments/' + secondary + '/base-pay';
-        const sameDay = clerk.getByRole('button', { name: '查询', exact: true });
+        const refreshSalary = clerk.getByRole('button', { name: '刷新工资', exact: true });
         const [allowed] = await Promise.all([
           clerk.waitForResponse(r => new URL(r.url()).pathname === salaryEndpoint),
-          sameDay.click(),
+          refreshSalary.click(),
         ]);
         expect(allowed.status()).toBe(200);
         await expect(clerk.getByText(/8,?000\.00/).first()).toBeVisible();
@@ -1120,7 +1123,7 @@ for (const zoom of [1, 2])
         expect(removal.status).toBe(200);
         const [lostPay] = await Promise.all([
           clerk.waitForResponse(r => new URL(r.url()).pathname === salaryEndpoint),
-          sameDay.click(),
+          refreshSalary.click(),
         ]);
         expect(lostPay.status()).toBe(404);
         await expect(clerk.getByText(/8,?000\.00/)).toHaveCount(0);
@@ -1136,7 +1139,7 @@ for (const zoom of [1, 2])
           const oldID = await publish(
             oldRole,
             ['查看指定任期个人基本工资'],
-            ['个人基本月薪'],
+            ['工资金额'],
             sample.departmentId,
           );
           await accountGrants(manager);
@@ -1266,12 +1269,12 @@ for (const zoom of [1, 2])
           await publish(
             newRole,
             ['查看指定任期个人基本工资'],
-            ['个人基本月薪'],
+            ['工资金额'],
             destination.id,
           );
           await accountGrants(manager);
           const movedDuty = await issue(newRole, secondary, false, 1);
-          await openPay(clerk, { name: sample.name, assignment: secondary });
+          await openPay(clerk, { name: sample.name, assignment: secondary }, '8,000.00 元/月');
           await expect(clerk.getByText(/8,?000\.00/).first()).toBeVisible();
 
           // Reproduce the legacy allow plus explicit deny produced by the upgrader.
@@ -1298,31 +1301,30 @@ for (const zoom of [1, 2])
           await clerk.bringToFront();
           const salary = clerk.getByText(/8,?000\.00/);
           await expect(salary.first()).toBeVisible();
-          const date = clerk.getByLabel('工资查询日');
-          const previousDay = await date.inputValue();
-          const alternate = previousDay === first ? '2026-12-01' : first;
           const isSalary = (url: URL) => url.pathname === salaryEndpoint;
           const [previous] = await Promise.all([
-            clerk.waitForResponse(r => isSalary(new URL(r.url())) && new URL(r.url()).searchParams.get('businessAt') === previousDay),
-            sameDay.click(),
+            clerk.waitForResponse(r => isSalary(new URL(r.url()))),
+            refreshSalary.click(),
           ]);
           const priorResult = await previous.json();
           expect(previous.status(), priorResult.code ?? priorResult.message).toBe(200);
           expect(priorResult.current?.amount, priorResult.message).toBe('8000.00');
+          const previousSelection = new URL(previous.url()).searchParams.get('selectedAwardId');
           await expect(salary.first()).toBeVisible();
           let release!: () => void;
           const delivery = new Promise<void>(resolve => { release = resolve; });
           const pendingRequests: Promise<void>[] = [];
+          const alternate = clerk.getByRole('navigation', { name: '生效日期' }).locator('[data-day="' + alternateDate + '"]');
+          await expect(alternate).toBeVisible();
           await clerk.route(isSalary, route => {
             const pending = delivery.then(() => route.continue());
             pendingRequests.push(pending);
             return pending;
           });
           try {
-            await date.fill(alternate);
             await Promise.all([
               clerk.waitForRequest(r => isSalary(new URL(r.url()))),
-              sameDay.click(),
+              alternate.click(),
             ]);
             await expect(salary).toHaveCount(0);
             expect((await request(manager, 'POST', '/api/v1/access/commands', {
@@ -1336,7 +1338,7 @@ for (const zoom of [1, 2])
             await expect(salary).toHaveCount(0, { timeout: 2000 });
             const result = clerk.waitForResponse(r => {
               const url = new URL(r.url());
-              return isSalary(url) && url.searchParams.get('businessAt') === previousDay;
+              return isSalary(url) && url.searchParams.get('selectedAwardId') === previousSelection;
             });
             release();
             expect((await result).status()).toBe(404);

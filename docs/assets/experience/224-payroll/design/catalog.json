@@ -1,0 +1,565 @@
+{
+  "stages": [
+    [
+      "a-policy",
+      "制度与薪标",
+      "建立薪酬计划、共享薪标、基准组及适用条件。"
+    ],
+    [
+      "b-awards",
+      "任职定薪与待遇",
+      "从名录找到实际任期，核给、调整、撤去并查回个人待遇。"
+    ],
+    [
+      "c-payroll-setup",
+      "工资规则与日历",
+      "配齐工资项目、共享映射、处理顺序、归属及日历。"
+    ],
+    [
+      "d-calculation",
+      "核算、追溯与工资单",
+      "在完整工资期中采用来源、试算、封存、处理差额并独立发布。"
+    ],
+    [
+      "e-cycles",
+      "调薪与奖金周期",
+      "从建册和预算，沿逐人分配与个人授予查到工资和到账。"
+    ],
+    [
+      "f-obligations",
+      "税务、参缴与福利",
+      "分别核对责任主体、政策、义务、实扣、申报与机构结算。"
+    ],
+    [
+      "g-settlement",
+      "付款、人工成本与财务",
+      "沿净应付追踪逐行资金回执，按唯一成本来源分摊、过账及关账。"
+    ]
+  ],
+  "blueprints": {
+    "plan": "docs/specs/m09/212-compensation-configuration-pages.md",
+    "policy": "docs/specs/m09/211-compensation-configuration.md",
+    "term": "docs/specs/m09/215-assignment-base-pay.md",
+    "original": "docs/specs/m09/216-assignment-base-pay-contract.md",
+    "architecture": "docs/architecture/220-compensation-payroll-architecture.md",
+    "cycle": "docs/specs/m09/222-compensation-cycle-allocation.md",
+    "adopt": "docs/specs/m10/221-award-delivery-adoption.md",
+    "roadmap": "docs/plans/223-compensation-payroll-roadmap.md",
+    "pay": "docs/architecture/target/modules/m10.md",
+    "tax": "docs/architecture/target/modules/m11.md",
+    "social": "docs/architecture/target/modules/m12.md",
+    "benefit": "docs/architecture/target/modules/m13.md",
+    "bank": "docs/architecture/target/modules/m14.md",
+    "cost": "docs/architecture/target/modules/m15.md",
+    "self": "docs/architecture/target/modules/m20.md",
+    "ddd": "docs/architecture/target/10-ddd-and-state-contracts.md"
+  },
+  "routes": {
+    "plan": [
+      "设置 / 薪酬配置 / 薪酬计划",
+      "薪酬管理员",
+      "plan policy"
+    ],
+    "rate": [
+      "设置 / 薪酬配置 / 职级薪酬标准",
+      "薪酬管理员",
+      "plan policy"
+    ],
+    "scope": [
+      "设置 / 薪酬配置 / 计划适用与推荐",
+      "薪酬管理员",
+      "architecture policy"
+    ],
+    "planChoice": ["人员 / 人员名录 / 任职薪酬", "人事经办人", "term architecture"],
+    "gradeDirectory": ["设置 / 职级配置 / 职级目录", "职级目录查询者", "plan policy"],
+    "quote": [
+      "岗位 / 岗位预算 / 薪酬报价",
+      "岗位预算经办人",
+      "architecture ddd"
+    ],
+    "directory": [
+      "人员 / 人员名录",
+      "人事经办人",
+      "term"
+    ],
+    "term": [
+      "人员 / 人员名录 / 任职薪酬",
+      "人事经办人",
+      "term original"
+    ],
+    "termRead": [
+      "人员 / 人员名录 / 任职薪酬",
+      "任职查询者",
+      "term original"
+    ],
+    "paycfg": [
+      "工资 / 工资配置 / 核算基础",
+      "工资配置管理员",
+      "pay architecture"
+    ],
+    "member": [
+      "工资 / 工资配置 / 计薪归属",
+      "工资配置管理员",
+      "pay ddd"
+    ],
+    "element": [
+      "工资 / 工资配置 / 工资项目",
+      "工资配置管理员",
+      "pay architecture"
+    ],
+    "mapping": [
+      "工资 / 工资配置 / 工资项目对应",
+      "工资配置管理员",
+      "architecture adopt"
+    ],
+    "rules": [
+      "工资 / 工资配置 / 计算与累计",
+      "工资规则管理员",
+      "pay ddd"
+    ],
+    "process": [
+      "工资 / 工资配置 / 处理与流程",
+      "工资规则管理员",
+      "pay ddd"
+    ],
+    "calendar": [
+      "工资 / 工资配置 / 工资日历",
+      "工资配置管理员",
+      "pay adopt"
+    ],
+    "awardFromTrial": ["工资 / 工资核算 / 工资工作台 / 核定原件", "获原件读权的工资核算员", "adopt original"],
+    "slipSetup": ["工资 / 工资配置 / 工资单模板", "工资单配置管理员", "pay self"],
+    "deskRead": ["工资 / 工资核算 / 工资工作台", "工资查询者", "adopt roadmap"],
+    "bankAuthorizer": ["支付 / 工资支付 / 指令核准", "获本指令核准权的支付经办人", "bank ddd"],
+    "desk": [
+      "工资 / 工资核算 / 工资工作台",
+      "工资核算员",
+      "adopt roadmap"
+    ],
+    "deskAdmin": [
+      "工资 / 工资核算 / 工资工作台",
+      "兼具配置权限的核算员",
+      "adopt roadmap"
+    ],
+    "input": [
+      "工资 / 工资核算 / 计薪输入",
+      "工资核算员",
+      "adopt pay"
+    ],
+    "run": [
+      "工资 / 工资核算 / 运行与封存",
+      "工资核算员",
+      "pay adopt"
+    ],
+    "retro": [
+      "工资 / 工资核算 / 追溯与更正",
+      "工资核算员",
+      "adopt ddd"
+    ],
+    "slip": [
+      "工资 / 工资核算 / 工资单发布",
+      "工资单经办人",
+      "pay self"
+    ],
+    "self": [
+      "员工自助 / 薪资与福利 / 我的工资单",
+      "员工本人",
+      "self pay"
+    ],
+    "cycle": [
+      "薪酬管理 / 调薪与奖金周期",
+      "周期管理员",
+      "cycle roadmap"
+    ],
+    "budget": [
+      "薪酬管理 / 调薪与奖金周期 / 分配预算",
+      "预算管理员",
+      "cycle"
+    ],
+    "grant": [
+      "薪酬管理 / 调薪与奖金周期 / 分配工作表",
+      "奖金授予经办人",
+      "cycle adopt"
+    ],
+    "worksheet": [
+      "薪酬管理 / 调薪与奖金周期 / 分配工作表",
+      "获权分配经理",
+      "cycle"
+    ],
+    "tax": [
+      "税务 / 个税扣缴 / 扣缴管理",
+      "税务经办人",
+      "tax ddd"
+    ],
+    "social": [
+      "参缴 / 社保与公积金 / 参缴管理",
+      "参缴经办人",
+      "social ddd"
+    ],
+    "benefit": [
+      "福利 / 企业福利 / 待遇管理",
+      "福利经办人",
+      "benefit ddd"
+    ],
+    "bank": [
+      "支付 / 工资支付 / 结算管理",
+      "支付经办人",
+      "bank ddd"
+    ],
+    "cost": [
+      "成本 / 人工成本 / 财务衔接",
+      "财务经办人",
+      "cost ddd"
+    ]
+  },
+  "references": {
+    "PSGROUP": {
+      "component": "GP Pay Group / Calendar",
+      "meaning": "支付实体下可设多个工资组，每本日历归一个组",
+      "source": "Oracle PeopleSoft Global Payroll 9.1 手册",
+      "url": "https://docs.oracle.com/cd/E20215_01/hr91pbr1/eng/psbooks/hgpy/htm/hgpy04.htm"
+    },
+    "SAPAREA": {
+      "component": "SAP Payroll Area / Date Modifier",
+      "meaning": "同频率的人群可因发薪日期不同分别排期",
+      "source": "SAP HCM Payroll Basics 手册",
+      "url": "https://help.sap.com/docs/help/b15735bf78e847d3b228cdd8b8aa5897/403ec2531bb9b44ce10000000a174cb4.html"
+    },
+    "SAPVAR": {
+      "component": "SAP SuccessFactors Variable Pay",
+      "meaning": "按参与历史、绩效及制度预算办理浮动薪酬",
+      "source": "SAP SuccessFactors Variable Pay 手册",
+      "url": "https://help.sap.com/docs/successfactors-compensation/implementing-and-managing-variable-pay/sap-successfactors-variable-pay"
+    },
+    "P01": {
+      "component": "GP_PYENT",
+      "meaning": "支付实体及支付组合",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P02": {
+      "component": "GP_PYGRP",
+      "meaning": "薪资组与组默认",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P03": {
+      "component": "GP_ELIG_GROUP",
+      "meaning": "资格组及成员",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P04": {
+      "component": "GP_ELEMENT_GROUP",
+      "meaning": "元素组及采用方式",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P05": {
+      "component": "GP_EARNING",
+      "meaning": "收入元素、金额及计算页签",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P06": {
+      "component": "GP_RATE_CODE",
+      "meaning": "薪酬代码映射和频率转换",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P07": {
+      "component": "GP_ROUNDING",
+      "meaning": "取整规则",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P08": {
+      "component": "GP_PRORATION",
+      "meaning": "分子、分母与分摊",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P09": {
+      "component": "GP_GCTL_CONDITION",
+      "meaning": "生成控制及条件",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P10": {
+      "component": "GP_FORMULA",
+      "meaning": "公式参数和取值次序",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P11": {
+      "component": "GP_ACCUMULATOR",
+      "meaning": "累计层级及成员",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P12": {
+      "component": "GP_PROCESS",
+      "meaning": "处理列表与区段次序",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P13": {
+      "component": "GP_RUN_TYPE",
+      "meaning": "运行类型与处理列表",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P14": {
+      "component": "GP_CALENDAR_PERIOD",
+      "meaning": "日历期间与频率",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P15": {
+      "component": "GP_CALENDAR",
+      "meaning": "工资日历、期间和运行类型",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P16": {
+      "component": "GP_CALENDAR_RUN",
+      "meaning": "日历组的成员日历",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P17": {
+      "component": "GP_RTO_PRC_DEFN",
+      "meaning": "追溯处理方式",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P18": {
+      "component": "GP_SEG_EVENT",
+      "meaning": "生效变化引发分段",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P19": {
+      "component": "GP_TRGR_SETUP",
+      "meaning": "触发字段与变更类型",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P20": {
+      "component": "SALARY_PLAN_TABLE",
+      "meaning": "薪资计划组件及生效记录",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P21": {
+      "component": "SALARY_GRADE_TBL",
+      "meaning": "薪等及区间",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P22": {
+      "component": "GPCN_PHFSI_REG",
+      "meaning": "社保公积金登记",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P23": {
+      "component": "GPCN_TAX_REG",
+      "meaning": "中国扣缴登记",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "P24": {
+      "component": "GP_DEDUCTION",
+      "meaning": "扣减定义及欠扣",
+      "source": "本机 9.1 · 核对记录 108",
+      "observed": "记录页"
+    },
+    "SECTION": {
+      "component": "GP_SECTION",
+      "meaning": "区段成员",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "RUN": {
+      "component": "GP_RUNCTL",
+      "meaning": "计算运行控制",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "控制页"
+    },
+    "RESULT": {
+      "component": "GP_RSLT_CAL_RUN",
+      "meaning": "日历组结果、收入扣减、累计",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "STATS": {
+      "component": "GP_CALRUN_STAT",
+      "meaning": "运行统计",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "BRACKET": {
+      "component": "GP_BRACKET",
+      "meaning": "分档查值",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "HISTORY": {
+      "component": "GP_HIST_RULE",
+      "meaning": "历史规则",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "PAYEE": {
+      "component": "GP_PYE_DATA",
+      "meaning": "受款人资料",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "ASSIGN": {
+      "component": "GP_ED_PYE",
+      "meaning": "个人项目指定",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "POSITIVE": {
+      "component": "GP_PI_MNL_ERNDED",
+      "meaning": "一次性输入搜索入口",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "搜索页"
+    },
+    "ABS": {
+      "component": "GP_ABS_EVENT",
+      "meaning": "缺勤事件",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "TRIGGER": {
+      "component": "GP_TRIGGER",
+      "meaning": "变化触发记录",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "OFFCYCLE": {
+      "component": "GP_OFFCYCLE_REQ",
+      "meaning": "非周期请求",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "SLIPCFG": {
+      "component": "GPCN_PSLP_SETUP",
+      "meaning": "中国工资单模板",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "SLIPRUN": {
+      "component": "GPCN_RUNCTL_PSLP",
+      "meaning": "工资单生成运行控制",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "控制页"
+    },
+    "ESS": {
+      "component": "GP_SS_EE_PSLP",
+      "meaning": "员工工资单",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "TAXFILE": {
+      "component": "GPCN_TAX_DATA_RC",
+      "meaning": "中国个税报告运行控制",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "控制页"
+    },
+    "SOCSET": {
+      "component": "GPCN_PHFSI_SET",
+      "meaning": "中国参缴设置",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "BANKAC": {
+      "component": "PYE_BANKACCT",
+      "meaning": "个人银行账户",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "DIST": {
+      "component": "GP_NET_DIST",
+      "meaning": "净额分配",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "PREP": {
+      "component": "GP_PMT_PREPARE",
+      "meaning": "付款准备运行控制",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "控制页"
+    },
+    "PAYVIEW": {
+      "component": "GP_PMT_VIEW",
+      "meaning": "付款结果",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "BANKREC": {
+      "component": "GP_BNK_RCN_EXCP",
+      "meaning": "银行对账例外",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "EFT": {
+      "component": "GPCN_EFT_RNCTL",
+      "meaning": "中国电子转账运行控制",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "控制页"
+    },
+    "GLMAP": {
+      "component": "GP_GL_MAP",
+      "meaning": "总账映射",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "GLVIEW": {
+      "component": "GP_GL_VIEW",
+      "meaning": "总账核对结果",
+      "source": "本地 9.1 留存 · 008 观察",
+      "observed": "记录页"
+    },
+    "JOB": {
+      "component": "Job Data · Compensation",
+      "meaning": "任职薪酬页及按日期的报酬组成",
+      "source": "Oracle 9.1 手册",
+      "url": "https://docs.oracle.com/cd/E28727_01/hcm91fp2/eng/psbooks/hhaw/htm/hhaw07.htm"
+    },
+    "HRRATE": {
+      "component": "Administer Compensation",
+      "meaning": "薪酬代码及代码组",
+      "source": "Oracle 9.1 手册",
+      "url": "https://docs.oracle.com/cd/E28727_01/hcm91fp2/eng/psbooks/hhac/htm/hhac01.htm"
+    },
+    "VC": {
+      "component": "Manage Variable Compensation",
+      "meaning": "浮动薪酬计划、资格及授予",
+      "source": "Oracle 9.1 手册",
+      "url": "https://docs.oracle.com/cd/E16071_01/hr91pbr0/eng/psbooks/hhvc/htm/hhvc03.htm"
+    },
+    "CYCLE": {
+      "component": "eCompensation · Cycle Administration",
+      "meaning": "周期建册、分配工作表与授予进度",
+      "source": "Oracle 9.2.055 手册",
+      "url": "https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.055/peoplesoft-ecompensation-manager-desktop/understanding-cycle-administration.html"
+    },
+    "FUND": {
+      "component": "Variable Compensation Funding",
+      "meaning": "资金分配及预算维护",
+      "source": "Oracle 9.2.055 手册",
+      "url": "https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.055/peoplesoft-human-resources-manage-variable-compensation/understanding-variable-compensation-funding.html"
+    },
+    "BEN": {
+      "component": "Manage Base Benefits · Enroll in Benefits",
+      "meaning": "福利计划选择、参与和家属登记",
+      "source": "Oracle 9.1 手册",
+      "url": "https://docs.oracle.com/cd/E28727_01/hcm91fp2/eng/psbooks/hbbn/htm/hbbn08.htm"
+    }
+  }
+}

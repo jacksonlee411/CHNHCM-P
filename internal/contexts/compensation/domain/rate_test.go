@@ -40,3 +40,22 @@ func TestGradeRateDecimalAndBands(t *testing.T) {
 		t.Fatal(converted, err)
 	}
 }
+
+func TestNextPolicyBoundaryAcrossGap(t *testing.T) {
+	records := d.Timeline[d.RateTerms]{
+		{Start: "2027-01-01", ValidThrough: "2027-01-09", Active: true},
+		{Start: "2027-01-20", Active: true},
+	}
+	for _, sample := range []struct{ day, next string }{
+		{"2026-12-31", "2027-01-01"},
+		{"2027-01-01", "2027-01-10"},
+		{"2027-01-09", "2027-01-10"},
+		{"2027-01-10", "2027-01-20"},
+		{"2027-01-19", "2027-01-20"},
+		{"2027-01-20", ""},
+	} {
+		if got := records.NextBoundary(sample.day); got != sample.next {
+			t.Errorf("from %s: got %q, want %q", sample.day, got, sample.next)
+		}
+	}
+}

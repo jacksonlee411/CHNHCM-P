@@ -51,7 +51,7 @@ export async function nativeZoomBrowser(headed = false) {
       lines.close();
       env.DISPLAY = ':' + number;
     }
-    context=await chromium.launchPersistentContext(join(directory,'profile'),{channel:'chromium',headless:!headed,deviceScaleFactor:undefined,isMobile:undefined,env,baseURL:localConnection().webOrigin,viewport:headed ? null : {width:1280,height:900},args:[...(headed ? ['--window-size=1280,1039','--window-position=0,0','--ozone-platform=x11'] : []),`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
+    context=await chromium.launchPersistentContext(join(directory,'profile'),{channel:'chromium',headless:!headed,...(headed ? {deviceScaleFactor:undefined,isMobile:undefined} : {}),env,baseURL:localConnection().webOrigin,viewport:headed ? null : {width:1280,height:900},args:[...(headed ? ['--window-size=1280,1039','--window-position=0,0','--ozone-platform=x11'] : []),`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
     const worker=context.serviceWorkers()[0]??await context.waitForEvent('serviceworker');
     const page=await context.newPage();
     return {page,context,

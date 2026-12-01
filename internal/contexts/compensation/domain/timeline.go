@@ -39,6 +39,20 @@ func (t Timeline[T]) At(day string) int {
 	return i
 }
 
+// NextBoundary returns the next start or exclusive end, including across a gap.
+func (t Timeline[T]) NextBoundary(day string) string {
+	i := t.startingBy(day)
+	if i >= 0 {
+		if until := t.Period(i).Until; until > day {
+			return until
+		}
+	}
+	if i+1 < len(t) {
+		return t[i+1].Start
+	}
+	return ""
+}
+
 // Maintenance still needs to open an expired version from the directory.
 func (t Timeline[T]) MaintenanceIndex(day string) int {
 	return max(0, t.startingBy(day))

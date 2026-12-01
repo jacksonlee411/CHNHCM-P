@@ -1,0 +1,191 @@
+{
+  "stage": "A",
+  "version": "working-drawing",
+  "recordedUTC": "2026-12-01T05:32:51.121Z",
+  "viewport": [
+    1440,
+    900
+  ],
+  "native200": [
+    640,
+    450,
+    2
+  ],
+  "pages": 22,
+  "checks": 233,
+  "issues": 11,
+  "results": [
+    {
+      "id": "A01",
+      "checks": 12,
+      "issues": [
+        "缺可用动作「查询」"
+      ],
+      "pngSHA256": "460a52fe6f5174397d6302ecd084b1e672e16fbca73f96dbaa636e1e5cb25a97",
+      "zoomScroll": 87
+    },
+    {
+      "id": "A02",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "c389cf2c39909d08063b1241bff289a7e39fcc6988ffcef16a1d1f1a90c42c02",
+      "zoomScroll": 242
+    },
+    {
+      "id": "A03",
+      "checks": 14,
+      "issues": [
+        "缺可用动作「添加组成项」"
+      ],
+      "pngSHA256": "c223e52a4129de21829a8b3ce9bdfb6026736f6521902a26fe42af96f8b7b759",
+      "zoomScroll": 417
+    },
+    {
+      "id": "A04",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "49a30f2c60e458d60d8b7b501d5ca7a531b25b5ad6866b2d0d9db42f74d4e105",
+      "zoomScroll": 245
+    },
+    {
+      "id": "A05",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "2bb1983ed1b7b2090a62dcf2181d8b6bffe70e765b9841632de74e0c9abd44fa",
+      "zoomScroll": 49
+    },
+    {
+      "id": "A06",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "7c0e0e4c813ac75cb0b6b37e5b6391e9f34295a889b4c4351ded7aa5a9ed836b",
+      "zoomScroll": 371
+    },
+    {
+      "id": "A07",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "bb3b6009e16271c374cbf68501715d85558c9bd32bc96461e7a735eb83ce9a66",
+      "zoomScroll": 308
+    },
+    {
+      "id": "A08",
+      "checks": 10,
+      "issues": [
+        "桌面区域越界 SECTION",
+        "实际画面与交付 PNG 不一致"
+      ],
+      "pngSHA256": "a53b9459e24616f8487bdd1ac4069b87bc87e9d5ab8ec08bc8d598772f8c1aa2",
+      "zoomScroll": 532
+    },
+    {
+      "id": "A09",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "617680b6c46abc9a027df556da8d18b305dd3832e8e0526daaf780cdc7d9f323",
+      "zoomScroll": 207
+    },
+    {
+      "id": "A10",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "f2e402f403565f39d639896b367b62bed0c0114d585d288b425974bd418d2aad",
+      "zoomScroll": 161
+    },
+    {
+      "id": "A11",
+      "checks": 12,
+      "issues": [
+        "缺可编辑控件「停用生效日」",
+        "缺可编辑控件「停用原因」"
+      ],
+      "pngSHA256": "3e83432e935fd126b6c0d5529b231a698a77c65608fcc8530a26608c764f7ca5"
+    },
+    {
+      "id": "A12",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "bffa3b81f2732095379010ed36dfa30f5b7ea103e276fb04514a1090e5b7104b",
+      "zoomScroll": 308
+    },
+    {
+      "id": "A13",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "ee20b422cd91aefcfcda90be39cf2b5974fbe1dcb29c49ec7f9e46295630787f",
+      "zoomScroll": 302
+    },
+    {
+      "id": "A14",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "1c32d1d94f874da9eb7e41706277e2e299da07abbe11c2c83604002319be0d11",
+      "zoomScroll": 267
+    },
+    {
+      "id": "A15",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "59481f13b99efaee581eacd5801af8e0d778d58e984a87eb1e971d7e03de27ba",
+      "zoomScroll": 287
+    },
+    {
+      "id": "A16",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "a8d3bb16bb3cf05295c7ea3cff3226d309be5eb3f7a1f462306c36a4589ac7b6",
+      "zoomScroll": 267
+    },
+    {
+      "id": "A17",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "eeaffa18e8a027df8dc9eee8ace6c087a5ebda73af20640b4099cb8368c0f9b4",
+      "zoomScroll": 136
+    },
+    {
+      "id": "A18",
+      "checks": 12,
+      "issues": [],
+      "pngSHA256": "48c577fe87d3adc072ec666921296e91932d2f5a08547af28ca44bb83937e84d",
+      "zoomScroll": 167
+    },
+    {
+      "id": "A19",
+      "checks": 12,
+      "issues": [
+        "缺可用动作「添加职级引用」",
+        "实际画面与交付 PNG 不一致"
+      ],
+      "pngSHA256": "ed3c1e45dd5a536080766e1357db5a658b52a6646bde906cb7ef1e726c020184",
+      "zoomScroll": 206
+    },
+    {
+      "id": "A20",
+      "checks": 10,
+      "issues": [
+        "实际画面与交付 PNG 不一致"
+      ],
+      "pngSHA256": "34d040110dc8947ab1b38eb3be2e986bd45b4fbd61fe95085aa88e65d5729af7",
+      "zoomScroll": 0
+    },
+    {
+      "id": "A21",
+      "checks": 10,
+      "issues": [
+        "实际画面与交付 PNG 不一致"
+      ],
+      "pngSHA256": "79ff475b8d163ce08002629ba2818bb06727c32a5b38f3cf8da04ac9e7f026b9",
+      "zoomScroll": 6
+    },
+    {
+      "id": "A22",
+      "checks": 11,
+      "issues": [
+        "实际画面与交付 PNG 不一致"
+      ],
+      "pngSHA256": "fccdaf3f6b1d48795a9e0465345bc1e3183318fe3cf2485c2bc937cedf075717",
+      "zoomScroll": 205
+    }
+  ]
+}

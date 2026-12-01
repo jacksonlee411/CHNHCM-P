@@ -40,9 +40,11 @@
 
 ## M09 员工首次定薪与按日调薪
 
-[个人基本工资办理与页面](m09/215-assignment-base-pay.md) · [准确采用、权限和并发合同](m09/216-assignment-base-pay-contract.md) · [二期实施计划](../archive/plans/214-assignment-base-pay-rollout.md)
+[个人核定生效日期与期间适用制度](m09/215-assignment-base-pay.md#pay-page) · [准确采用、权限和并发合同](m09/216-assignment-base-pay-contract.md) · [月薪实施计划](../archive/plans/214-assignment-base-pay-rollout.md) · [职级基本年薪实施与验收](../verification/217-assignment-pay-implementation.md)
 
 ## 实施与验证去向
+
+薪酬与工资核算的后续设计按经办任务查阅。[薪酬与工资逐页原型及 PeopleSoft 对照](m09/224-compensation-payroll-prototypes.md) · [七阶段原型复审证据](../verification/224-payroll-prototype-rounds.md) · [M09 周期分配与个人授予](m09/222-compensation-cycle-allocation.md) · [M09 下发与 M10 工资采用](m10/221-award-delivery-adoption.md) · [三阶段实施路线图](../plans/223-compensation-payroll-roadmap.md)
 
 [在办计划](../governance/catalog/README.md#catalog-in-progress) · [待启动计划](../governance/catalog/README.md#catalog-not-started) · [待审文稿](../governance/catalog/README.md#catalog-review) · [按关联号查方案评审和实施验收](../governance/catalog/README.md#catalog-evidence)
 

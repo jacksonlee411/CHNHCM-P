@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"crypto/sha256"
 	"fmt"
+	"io/fs"
 	"maps"
 	"strings"
 	"testing"
@@ -50,14 +51,14 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 		return digests
 	}
 	before := snapshot()
-	checkLedger := func(added int) {
+	checkLedger := func(release fs.FS) {
 		t.Helper()
 		var ok bool
-		must(t, pool.QueryRow(ctx, `SELECT NOT EXISTS (TABLE public.original_ledger EXCEPT ALL TABLE public.goose_db_version)
-			AND (SELECT count(*) FROM public.goose_db_version)=(SELECT count(*) FROM public.original_ledger)+$1`, added).Scan(&ok))
+		must(t, pool.QueryRow(ctx, `SELECT NOT EXISTS (TABLE public.original_ledger EXCEPT ALL TABLE public.goose_db_version)`).Scan(&ok))
 		if !ok || !maps.Equal(before, snapshot()) {
 			t.Fatal("an existing ledger row, grant, account, receipt, or recovery key changed")
 		}
+		checkAppliedMigrations(t, pool, release)
 	}
 	if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
 		t.Fatal("current runtime accepted the old management-only 59")
@@ -69,7 +70,7 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 	}
 	_, err = pool.Exec(ctx, "ALTER TABLE access.management_receipt ENABLE TRIGGER immutable_management_receipt")
 	must(t, err)
-	checkLedger(0)
+	checkLedger(previous)
 	to60 := hireMigrationSet(t, func(n string) bool { return n <= "00060" })
 	const plan = "00060_compensation_plans.sql"
 	broken := maps.Clone(to60)
@@ -86,15 +87,15 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 	if !untouched {
 		t.Fatal("failed 60 left partial compensation storage")
 	}
-	checkLedger(0)
+	checkLedger(previous)
 	must(t, bootstrap.Migrate(ctx, pool, to60))
-	checkLedger(1)
+	checkLedger(to60)
 	if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
 		t.Fatal("runtime accepted an interrupted upgrade")
 	}
 	securityRelease := hireMigrationSet(t, func(n string) bool { return n <= "00062" || n == "00064" })
 	must(t, bootstrap.Migrate(ctx, pool, securityRelease))
-	checkLedger(4)
+	checkLedger(securityRelease)
 	if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
 		t.Fatal("runtime accepted security 64 without base pay 63")
 	}
@@ -103,13 +104,13 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 	if bootstrap.Migrate(ctx, pool, migrations.Files) == nil {
 		t.Fatal("upgrader adopted a partially installed salary layout at the 63 gap")
 	}
-	checkLedger(4)
+	checkLedger(securityRelease)
 	_, err = pool.Exec(ctx, "DROP TABLE compensation.award_timeline")
 	must(t, err)
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
-		checkLedger(8)
+		checkLedger(migrations.Files)
 	}
 	replay, err := bootstrap.RecoverManagement(ctx, pool, init.Instance, cmd)
 	must(t, err)

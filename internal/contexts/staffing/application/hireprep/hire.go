@@ -211,6 +211,8 @@ type ArrangementMode struct {
 	PositionRequired bool                `json:"positionRequired"`
 }
 type Hires interface {
+	AssignmentHistoryAccess(context.Context, f.Credentials, string, string) (primary, history bool, err error)
+	AssignmentChanges(context.Context, f.Credentials, string, string, map[string]bool) ([]f.HistoryEntry, error)
 	ExchangeOptions(context.Context, f.Credentials, string, ExchangeSearch) ([]ExchangeOption, error)
 	ExchangePositions(context.Context, f.Credentials, string, string, ExchangeCommand) (Receipt, error)
 	HireArrangement(context.Context, f.Credentials, ArrangementQuery) (ArrangementMode, error)

@@ -153,6 +153,13 @@ func (b *browser) response(method, path string, body any, key string) (int, map[
 	if e != nil {
 		return 0, nil, e
 	}
+	if strings.HasPrefix(path, "/api/v1/compensation/") && (strings.Contains(path, "/base-pay") || strings.Contains(path, "/awards/") || strings.Contains(path, "/award-receipts/")) {
+		format := "2"
+		if strings.HasSuffix(req.URL.Path, "/base-pay") || strings.HasSuffix(req.URL.Path, "/base-pay/context") {
+			format = "4"
+		}
+		req.Header.Set("X-Base-Pay-Format", format)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", b.f.server.URL)
 	req.Header.Set("X-CSRF-Token", b.csrf)

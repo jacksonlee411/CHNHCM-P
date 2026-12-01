@@ -1,0 +1,196 @@
+{
+  "stage": "B",
+  "version": "initial",
+  "recordedUTC": "2026-12-01T05:35:19.088Z",
+  "viewport": [
+    1440,
+    900
+  ],
+  "native200": [
+    640,
+    450,
+    2
+  ],
+  "pages": 23,
+  "checks": 200,
+  "issues": 17,
+  "results": [
+    {
+      "id": "B01",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "16c21e5acbf6e6e2fbc1763b91b86b2b65b1a041cde61e3c1eb71e3c3a89ecbd",
+      "zoomScroll": 49
+    },
+    {
+      "id": "B02",
+      "checks": 11,
+      "issues": [
+        "同一行应含 2026-11-30 / 300.00 / 15,000.00",
+        "同一行应含 2026-12-01 / 300.00 / 16,000.00"
+      ],
+      "pngSHA256": "f9747cdd5175dca69265a0630a7baff86095736da6dbb4fd859edd038cee7f8a",
+      "zoomScroll": 242
+    },
+    {
+      "id": "B03",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "409a2cdf20c44c1401e0131048ae127a24bfad4224c9ea14d2c284cbdd6e195b",
+      "zoomScroll": 255
+    },
+    {
+      "id": "B04",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "0f45e82be02d5bef2a66cf2a78c336dbd141f47a8e0f0aeb63209b0c499d92b2",
+      "zoomScroll": 293
+    },
+    {
+      "id": "B05",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "48cf6a9806a0a75a552f619cd39d3823498d694969415232874fbe282eda08a7",
+      "zoomScroll": 280
+    },
+    {
+      "id": "B06",
+      "checks": 13,
+      "issues": [
+        "画面缺少「按原生效日核验」",
+        "缺可编辑控件「业务原因」",
+        "缺可编辑控件「薪酬计划」",
+        "应锁定「采用薪标」"
+      ],
+      "pngSHA256": "31077861f16626a62b77d87f786b9b3263d8aade24fa3802888ab51ff2bad3e9",
+      "zoomScroll": 290
+    },
+    {
+      "id": "B07",
+      "checks": 11,
+      "issues": [
+        "画面缺少「10,000.00 元/月」",
+        "画面缺少「12,000.00 元/月」",
+        "缺可编辑控件「撤去依据」"
+      ],
+      "pngSHA256": "62e116986bbce11ece73b7280e5580669bf143f431d9be3e74af417da8439eb8"
+    },
+    {
+      "id": "B08",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "ef9d195998d20221c340d0d89d228b51b8372df8f15c0944575d08c0c3e5e831",
+      "zoomScroll": 356
+    },
+    {
+      "id": "B09",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "1d1600a9e6e27abdfb8bf77197f27afab7588bef4805da43fa25ce42d12227e6",
+      "zoomScroll": 293
+    },
+    {
+      "id": "B10",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "651b3669a366fac86da7a4bd32ba73e058abb4e1057299b1630617b3a791d84a",
+      "zoomScroll": 293
+    },
+    {
+      "id": "B11",
+      "checks": 10,
+      "issues": [
+        "画面误示「上一次提交的响应中断，可查询」",
+        "缺可用动作「查看已保存原件」"
+      ],
+      "pngSHA256": "ecd2c132685db07ef69b89e0425506d80337a3cdc6b5cfba525c89e546d46af7",
+      "zoomScroll": 267
+    },
+    {
+      "id": "B12",
+      "checks": 12,
+      "issues": [],
+      "pngSHA256": "8b4bb86ef5fde08560378007e14e4de816c0dc68a34555697b8fdb1ba5a8c42c",
+      "zoomScroll": 202
+    },
+    {
+      "id": "B13",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "60612887a06a0ae2b7ec56759ea0623f4a1618afa68c78c3f7cbae2d68bc01b1"
+    },
+    {
+      "id": "B14",
+      "checks": 11,
+      "issues": [],
+      "pngSHA256": "4d9e04cbe69f54d8c4c4467eeeb9c8ad05d7ad1ec037d7379254ebd2007b23b9",
+      "zoomScroll": 266
+    },
+    {
+      "id": "B15",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "e865273bc883b57ddf148549de23f78b1db1286104fb14af7da57de46c413d04",
+      "zoomScroll": 48
+    },
+    {
+      "id": "B16",
+      "checks": 10,
+      "issues": [
+        "画面缺少「AW-LH-JAN」",
+        "画面误示「AW-021」"
+      ],
+      "pngSHA256": "63c784e7ebf1b33ee59cdbb72dd6ec005d96093d3bc189d4b07fd66bca540d7c",
+      "zoomScroll": 244
+    },
+    {
+      "id": "B17",
+      "checks": 8,
+      "issues": [],
+      "pngSHA256": "9f965cdb3d3489b7a1f8e4f3d0be94d1e48995e8bee2e06b99668381c710fba0",
+      "zoomScroll": 54
+    },
+    {
+      "id": "B18",
+      "checks": 8,
+      "issues": [],
+      "pngSHA256": "107c6e06856708538f93efbfc826aee33b1677e127f59fe0dec26a8cfe7ae0f9",
+      "zoomScroll": 293
+    },
+    {
+      "id": "B19",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "f0261081b9bd41b2b0ae469e07eef6d8d65a5ec29ac0c62b977b209d6526022d",
+      "zoomScroll": 280
+    },
+    {
+      "id": "B20",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "B21",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "B22",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "B23",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    }
+  ]
+}

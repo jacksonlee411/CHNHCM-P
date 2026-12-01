@@ -1,0 +1,16 @@
+.payroll-trials {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.payroll-trials th,
+.payroll-trials td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line, #d8e0e0);
+  text-align: start;
+}
+.payroll-trials th:last-child,
+.payroll-trials td:last-child {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}

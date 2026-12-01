@@ -105,15 +105,16 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 	oldPay := manager.role("basepay", "department", x.dep)
 	manager.grant(manager.role("employment", "department", x.dep), id, "duty", nil)
 	duty := manager.grant(oldPay, id, "duty", nil)
+	selected := path + "?selectedAwardId=" + award["awardId"].(string)
 	expiry := time.Now().Add(time.Minute)
 	proxy := manager.grant(oldPay, id, "proxy", &expiry)
 	manager.revoke(proxy)
-	manager.clerk.call("GET", path+"?businessAt="+entry, nil, "", 200)
+	manager.clerk.call("GET", selected, nil, "", 200)
 	source = b.call("GET", root+"?businessAt="+entry, nil, "", 200)["sourceVersion"]
-	manager.readAcrossTransfer(path+"?businessAt="+entry, func() {
+	manager.readAcrossTransfer(selected, func() {
 		b.call("POST", root+"/transfers", planBody{"businessDate": move, "expectedSourceVersion": source, "department": next, "job": x.job, "notice": "调动"}, foundation.NewID(), 200)
 	})
-	checkDepartmentMove(manager, id, path+"?businessAt="+entry, next, oldPay)
+	checkDepartmentMove(manager, id, selected, next, oldPay)
 	future := today.AddDate(0, 0, 7).Format(time.DateOnly)
 	source = b.call("GET", root+"?businessAt="+move, nil, "", 200)["sourceVersion"]
 	b.call("POST", root+"/transfers", planBody{"businessDate": future, "expectedSourceVersion": source, "department": x.dep, "job": x.job, "notice": "已排期调动"}, foundation.NewID(), 200)
@@ -125,7 +126,7 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 	}{{x.dep, 404}, {next, 200}} {
 		f.exec("DELETE FROM access.fixture_employment_grant WHERE instance_id=$1 AND principal_id=$2 AND action='read'", f.instance, b.subject)
 		f.exec("INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,department_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", f.instance, b.subject, c.department)
-		for _, route := range []string{path + "?businessAt=" + entry, path + "?businessAt=" + future, original, receipt} {
+		for _, route := range []string{selected, path + "/context?businessAt=" + future, original, receipt} {
 			status, response, err := b.response("GET", route, nil, "")
 			must(t, err)
 			if status != c.status {
@@ -148,7 +149,7 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 	}
 	clock := f.runtime.Compensation.(*compdb.Store)
 	clock.Clock = func() time.Time { return today.AddDate(0, 0, 8) }
-	historical := path + "?businessAt=" + entry
+	historical := path + "/context?businessAt=" + entry
 	manager.clerk.call("GET", historical, nil, "", 200)
 	manager.revoke(duty)
 	manager.clerk.call("GET", historical, nil, "", 404)
@@ -166,11 +167,11 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 	}
 	// On a service day before this employment starts, no dated department covers the term.
 	f.runtime.Compensation.(*compdb.Store).Clock = func() time.Time { return today.AddDate(0, -2, 0) }
-	for _, route := range []string{path + "?businessAt=" + entry, original, receipt} {
+	for _, route := range []string{selected, original, receipt} {
 		b.call("GET", route, nil, "", 404)
 	}
 	f.exec("INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", f.instance, b.subject, x.person)
-	for _, route := range []string{path + "?businessAt=" + entry, original, receipt} {
+	for _, route := range []string{selected, original, receipt} {
 		b.call("GET", route, nil, "", 200)
 	}
 }

@@ -162,12 +162,13 @@ def select(paths, policy, regular=True, root=Path('.'), *, backend_impacts=()):
                     if current in seen:
                         continue
                     seen.add(current)
-                    name = Path(current).stem
+                    target = (root / current).with_suffix('').resolve()
                     for rel, text in sources:
                         if rel in {current, 'apps/web/src/app/App.tsx'}:
                             continue
                         imports = re.findall(r'''(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*)['"]([^'"]+)['"]''', text)
-                        if any(Path(module).stem == name for module in imports):
+                        if any((root / rel).parent.joinpath(module).with_suffix('').resolve() == target
+                               for module in imports if module.startswith('.')):
                             if rel in owners:
                                 add_domain(owners[rel])
                                 pending.append(rel)

@@ -1,0 +1,192 @@
+{
+  "testedBase": "7c9c009612a0b679b19b9151ef7e99e1ce7cfcf1",
+  "workingTree": "wt-dev-c，包含本批未提交的实施",
+  "migration": {
+    "number": "00070",
+    "dependsOn": "00068",
+    "registryCommit": "10cd5b396351d74b242542e0e6623d41794c2784"
+  },
+  "tests": {
+    "entry": "GOFLAGS=\"-run=^TestPayrollTrial -v\" make integration",
+    "database": "PostgreSQL 18.6，真实 Go HTTP 路由",
+    "logs": [
+      "payroll_trial_integration_test.go:191: 试算及取消前后 220 张业务表及 Outbox 摘要一致",
+      "payroll_trial_integration_test.go:215: 原报价 5000 MONTH，10/20，期数 1，毛薪 2500.00；缺项、重启、原号、取消、只读与撤权通过",
+      "payroll_trial_integration_test.go:191: 试算及取消前后 220 张业务表及 Outbox 摘要一致",
+      "payroll_trial_integration_test.go:215: 原报价 100000 YEAR，20/30，期数 12，毛薪 5555.56；缺项、重启、原号、取消、只读与撤权通过",
+      "--- PASS: TestPayrollTrialQuotesAndRecovery (224.82s)",
+      "payroll_trial_integration_test.go:321: 1→3→2 补齐、双会话重送、冲突拒绝、二三月恢复 10000、四月独立 12000 和同笔更正通过",
+      "--- PASS: TestPayrollTrialOrderedCorrections (121.19s)"
+    ]
+  },
+  "figures": [
+    {
+      "period": "2027-02",
+      "award": "5000.00",
+      "frequency": "MONTH",
+      "factor": 1,
+      "coverage": 10,
+      "denominator": 20,
+      "exact": "2500",
+      "gross": "2500.00",
+      "mappingChangeCoverage": [
+        5,
+        5
+      ]
+    },
+    {
+      "period": "2027-04",
+      "award": "100000.00",
+      "frequency": "YEAR",
+      "factor": 12,
+      "coverage": 20,
+      "denominator": 30,
+      "exact": "50000/9",
+      "gross": "5555.56",
+      "prematureMonthlyRoundingCounterexample": "5555.55"
+    }
+  ],
+  "checks": {
+    "sourceGap": {
+      "received": 3,
+      "continuousBeforeMissing": 1,
+      "continuousAfterMissing": 3
+    },
+    "concurrentRedelivery": {
+      "observedBlockedDatabaseSessions": 2,
+      "responses": [
+        200,
+        200
+      ],
+      "adoptionsAfter": 3
+    },
+    "sameIdentityDifferentAmount": 409,
+    "missingMapping": "保留待补来源，原号续办",
+    "factorConflict": "YEAR/1 拒绝，YEAR/12 续办",
+    "interruptedAdoption": {
+      "http": 503,
+      "received": 1,
+      "adopted": 0,
+      "inputRows": 0
+    },
+    "backdatedWithdrawal": {
+      "before": [
+        "11000.00",
+        "11000.00",
+        "12000.00"
+      ],
+      "after": [
+        "10000.00",
+        "10000.00",
+        "12000.00"
+      ]
+    },
+    "cancelAndRetry": {
+      "otherBusinessTablesCompared": 220,
+      "changed": 0,
+      "taxPostings": 0,
+      "payables": 0,
+      "cashMovements": 0
+    },
+    "revokedAmount": {
+      "trial": 403,
+      "receipt": 403
+    },
+    "readOnlyRun": 403,
+    "readOnlyCancel": 403
+  },
+  "upgradeRehearsal": {
+    "prior": "00001–00068",
+    "target": "00001–00068、00070",
+    "restore": {
+      "databaseRestore": "passed",
+      "verifiedBusinessTables": 9,
+      "oldBuildHash": "verified"
+    },
+    "migrationsWithSameOldDatabase": 2,
+    "oldLedgerAndRowsCompared": {
+      "award_revision": {
+        "count": 5,
+        "digest": "b1513399189b50698471f4a6af60e586"
+      },
+      "award_receipt": {
+        "count": 5,
+        "digest": "3b0c854a0a5008dc57e6e50324a73f04"
+      },
+      "award_period": {
+        "count": 4,
+        "digest": "f3ae8bc27dd40e6074fcbe306ce62279"
+      },
+      "award_timeline": {
+        "count": 2,
+        "digest": "6f0adb3cf379dd761bd74ce06f97618f"
+      },
+      "award_outbox": {
+        "count": 5,
+        "digest": "b308b8026107eb3e721b4739468c3c26"
+      },
+      "plan_version": {
+        "count": 5,
+        "digest": "1e2b9457316986d066fcc695f264ea99"
+      },
+      "plan_revision": {
+        "count": 5,
+        "digest": "5a32ea4f201d1d3d7feda125a23cda19"
+      },
+      "grade_rate_version": {
+        "count": 4,
+        "digest": "d01025f802f06eec726a87bdc9c036d4"
+      },
+      "grade_rate_revision": {
+        "count": 4,
+        "digest": "b91d0011510621028f726b4e85cf4e28"
+      }
+    },
+    "preUpgradeLegacy": {
+      "scope": "before",
+      "planDays": 12,
+      "policyOriginals": 8,
+      "policyReceipts": 8,
+      "payOriginals": 5,
+      "payReceipts": 5,
+      "legacyAdjustment": {
+        "before": "当次比较依据未留存",
+        "after": "13,000.00 元/月"
+      },
+      "annualSHA": "d01e8e0d647d8d78c85e3d6d949d01d0f163163c05e01336ed84072786cf506d",
+      "roles": [
+        {
+          "role": "admin",
+          "dates": [
+            "2026-11-30",
+            "2027-01-01"
+          ],
+          "groups": 3,
+          "preLogHistoryRequests": 0,
+          "preLogOriginalRequests": 0,
+          "oldTable": 0,
+          "exactOriginals": 2,
+          "comparisonBeforeOriginal": true,
+          "returnedFocus": true,
+          "directPayAndHistory": true
+        },
+        {
+          "role": "reader",
+          "dates": [
+            "2026-11-30",
+            "2027-01-01"
+          ],
+          "groups": 3,
+          "preLogHistoryRequests": 0,
+          "preLogOriginalRequests": 0,
+          "oldTable": 0,
+          "exactOriginals": 2,
+          "comparisonBeforeOriginal": true,
+          "returnedFocus": true,
+          "directPayAndHistory": true
+        }
+      ]
+    },
+    "upgrader": "实还原后两次执行 00070，九张既有业务表逐表相同"
+  }
+}

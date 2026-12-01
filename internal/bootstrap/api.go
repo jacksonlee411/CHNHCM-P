@@ -50,6 +50,7 @@ func (a *API) Handler() http.Handler {
 	a.recruitingRoutes(mux)
 	a.staffingRoutes(mux)
 	a.compensationRoutes(mux)
+	a.payrollRoutes(mux)
 	mux.Handle("GET /healthz", Handler())
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		if a.Runtime.Ready(r.Context()) != nil {

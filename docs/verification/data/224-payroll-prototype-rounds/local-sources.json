@@ -1,0 +1,405 @@
+{
+  "sourceCommit": "2deaf9276086f68e07aaa0c2cf7f35025046a9ee",
+  "sourceSHA256": {
+    "payroll-108-peoplesoft-evidence": "14064683fb1163233828b321e714128e16d5661e107c21dbf7afd2cf45d32040",
+    "peoplesoft-payroll-008-local-evidence": "9240ebba27bcb1d912efdeaa18364bf1d9c7ae6aaee0795fb41066e5ff08bddc"
+  },
+  "localComponents": {
+    "P01": {
+      "component": "GP_PYENT",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P02": {
+      "component": "GP_PYGRP",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P03": {
+      "component": "GP_ELIG_GROUP",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P04": {
+      "component": "GP_ELEMENT_GROUP",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P05": {
+      "component": "GP_EARNING",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P06": {
+      "component": "GP_RATE_CODE",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P07": {
+      "component": "GP_ROUNDING",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P08": {
+      "component": "GP_PRORATION",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P09": {
+      "component": "GP_GCTL_CONDITION",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P10": {
+      "component": "GP_FORMULA",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P11": {
+      "component": "GP_ACCUMULATOR",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P12": {
+      "component": "GP_PROCESS",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P13": {
+      "component": "GP_RUN_TYPE",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P14": {
+      "component": "GP_CALENDAR_PERIOD",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P15": {
+      "component": "GP_CALENDAR",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P16": {
+      "component": "GP_CALENDAR_RUN",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P17": {
+      "component": "GP_RTO_PRC_DEFN",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P18": {
+      "component": "GP_SEG_EVENT",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P19": {
+      "component": "GP_TRGR_SETUP",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P20": {
+      "component": "SALARY_PLAN_TABLE",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P21": {
+      "component": "SALARY_GRADE_TBL",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P22": {
+      "component": "GPCN_PHFSI_REG",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P23": {
+      "component": "GPCN_TAX_REG",
+      "verification": "existing-record-and-fields-read"
+    },
+    "P24": {
+      "component": "GP_DEDUCTION",
+      "verification": "existing-record-and-fields-read"
+    },
+    "SECTION": {
+      "component": "GP_SECTION",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "core-section"
+      ]
+    },
+    "RUN": {
+      "component": "GP_RUNCTL",
+      "levels": [
+        "run-control-not-executed"
+      ],
+      "observations": [
+        "ops-calculate"
+      ]
+    },
+    "RESULT": {
+      "component": "GP_RSLT_CAL_RUN",
+      "levels": [
+        "component-detail",
+        "search-page"
+      ],
+      "observations": [
+        "result-accumulators",
+        "result-earnings",
+        "result-k6002",
+        "result-payroll-accumulators",
+        "result-payroll-all",
+        "result-payroll-arrears",
+        "result-payroll-components",
+        "result-payroll",
+        "result-search",
+        "result-supporting"
+      ]
+    },
+    "STATS": {
+      "component": "GP_CALRUN_STAT",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "ops-statistics"
+      ]
+    },
+    "BRACKET": {
+      "component": "GP_BRACKET",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "core-bracket",
+        "detail-bracket"
+      ]
+    },
+    "HISTORY": {
+      "component": "GP_HIST_RULE",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "core-history"
+      ]
+    },
+    "PAYEE": {
+      "component": "GP_PYE_DATA",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "core-payeedata"
+      ]
+    },
+    "ASSIGN": {
+      "component": "GP_ED_PYE",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "ops-element-assignment"
+      ]
+    },
+    "POSITIVE": {
+      "component": "GP_PI_MNL_ERNDED",
+      "levels": [
+        "search-page",
+        "search-no-sample"
+      ],
+      "observations": [
+        "ops-positive-input-open",
+        "ops-positive-input"
+      ]
+    },
+    "ABS": {
+      "component": "GP_ABS_EVENT",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "absence-event"
+      ]
+    },
+    "TRIGGER": {
+      "component": "GP_TRIGGER",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "ops-triggers"
+      ]
+    },
+    "OFFCYCLE": {
+      "component": "GP_OFFCYCLE_REQ",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "ops-offcycle"
+      ]
+    },
+    "SLIPCFG": {
+      "component": "GPCN_PSLP_SETUP",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "cn-payslip-template"
+      ]
+    },
+    "SLIPRUN": {
+      "component": "GPCN_RUNCTL_PSLP",
+      "levels": [
+        "run-control-not-executed"
+      ],
+      "observations": [
+        "cn-payslip-run"
+      ]
+    },
+    "ESS": {
+      "component": "GP_SS_EE_PSLP",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "epay-view-payslip"
+      ]
+    },
+    "TAXFILE": {
+      "component": "GPCN_TAX_DATA_RC",
+      "levels": [
+        "run-control-not-executed"
+      ],
+      "observations": [
+        "cn-tax-report"
+      ]
+    },
+    "SOCSET": {
+      "component": "GPCN_PHFSI_SET",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "cn-phfsi-contribution"
+      ]
+    },
+    "BANKAC": {
+      "component": "PYE_BANKACCT",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "ops-bank-account"
+      ]
+    },
+    "DIST": {
+      "component": "GP_NET_DIST",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "ops-net-distribution"
+      ]
+    },
+    "PREP": {
+      "component": "GP_PMT_PREPARE",
+      "levels": [
+        "run-control-not-executed"
+      ],
+      "observations": [
+        "ops-payment-preparation"
+      ]
+    },
+    "PAYVIEW": {
+      "component": "GP_PMT_VIEW",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "ops-payment-view"
+      ]
+    },
+    "BANKREC": {
+      "component": "GP_BNK_RCN_EXCP",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "ops-bank-reconciliation"
+      ]
+    },
+    "EFT": {
+      "component": "GPCN_EFT_RNCTL",
+      "levels": [
+        "run-control-not-executed"
+      ],
+      "observations": [
+        "cn-eft"
+      ]
+    },
+    "GLMAP": {
+      "component": "GP_GL_MAP",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "ops-gl-map"
+      ]
+    },
+    "GLVIEW": {
+      "component": "GP_GL_VIEW",
+      "levels": [
+        "component-detail"
+      ],
+      "observations": [
+        "ops-gl-results"
+      ]
+    }
+  },
+  "mappingSample": [
+    {
+      "component": "P05",
+      "snapshot": "ps-month-salary-calculation.json",
+      "snapshotSHA256": "34c9914f6550c3f95111064fb4156de1744af6a33961639f114b542138d822d5",
+      "observedKeys": [
+        "MONTH SALARY",
+        "CN RC BASE SALARY",
+        "2006/01/01"
+      ]
+    },
+    {
+      "component": "P06",
+      "snapshot": "ps-pay-rate-code-tab1.json",
+      "snapshotSHA256": "4daab49bebb0dd101cebc744e479396c01fd689e6c3a59809a8f59468c4c00a5",
+      "observedKeys": [
+        "CN RC BASE SALARY",
+        "K6CBS1"
+      ],
+      "screenshotSHA256": "d0fd15506595381e925eb912199851e23db8b24968b1171ebc3dc27311b7a0df",
+      "checkedInScreenshot": [
+        "频率转换",
+        "产生警告"
+      ]
+    },
+    {
+      "component": "P12",
+      "snapshot": "ps-payroll-process-definition.json",
+      "snapshotSHA256": "5c5b7262fa2c71094cf22e840220c33c4a9987f66c1b926ff324aa611c9f32e9",
+      "observedKeys": [
+        "CN PR PAYROLL",
+        "CN SE EARNINGS"
+      ]
+    },
+    {
+      "component": "P13",
+      "snapshot": "ps-payroll-run-type.json",
+      "snapshotSHA256": "9503172529513a355f5ed53253cfb8fa1e820949957f3c8faa47aeccd3f2f180",
+      "observedKeys": [
+        "K6CHNPAY",
+        "CN PR PAYROLL"
+      ]
+    },
+    {
+      "component": "P15",
+      "snapshot": "ps-calendar.json",
+      "snapshotSHA256": "bf53cd8b8f758c6de018248666cd1bc663ad95046ed01a06f891d7ff3103e820",
+      "observedKeys": [
+        "K6CM06M01JANPAY",
+        "K6CHNPAY"
+      ]
+    }
+  ],
+  "existingResult": {
+    "source": "本地 9.1 另存的运行结果详情",
+    "file": "china-earning-pay-calendar.json",
+    "capturedAt": "2026-10-07T01:47:05.904Z",
+    "sha256": "eafde8da477db24dd825af22b6542d6f6810701fc56dbcf87fcb84913477bdb5",
+    "calendar": "K6CM06M01JANPAY",
+    "element": "MONTH SALARY",
+    "resolvedAmount": "3409.090000"
+  }
+}

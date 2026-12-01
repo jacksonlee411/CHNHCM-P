@@ -312,6 +312,8 @@ test('210 两份月计划与年计划联验共享薪带、独立津贴及撤去�
   await expect(table).toContainText('15,000.00');
   const link = table.getByRole('link', { name: new RegExp(grade.code) });
   await link.click();
+  await expect(page).toHaveURL(url => url.pathname.endsWith('/' + shared.objectId));
+  await expect(page.getByRole('heading', { level: 1, name: new RegExp(grade.code) })).toBeVisible();
   await button(page, '新增记录').click();
   await text(page, '生效日期').fill('2027-07-01');
   await expect(page.getByLabel('办理原因')).toHaveCount(0);

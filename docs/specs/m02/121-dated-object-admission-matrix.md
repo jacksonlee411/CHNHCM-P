@@ -411,4 +411,8 @@ M03的[308继承表](../m03/308-job-foundation-contract.md#m03-page-inheritance)
 
 ## 25 薪酬体系配置接入映射
 
+个人基本工资按 [215 的工资轴](../m09/215-assignment-base-pay.md#pay-page)选择有效决定，更正与撤去绑定所选修订。受理记录及原件链接从[人员统一日志](../m01/502-person-directory-interactions.md#m01-change-log)读取。验收逐日核对「生效期间」字段及其起止日期，并检查键盘动作范围、按需请求和原件返回。
+
 职级薪酬标准对照职级，薪酬计划对照含成员的职级阶梯。两类均按制度版本的起止和后继计算期间。覆盖适用末日、真实空档、无缝换版、反向收窄及删除后的独立适用段。两类共用独立修订和回执原则，分别验证金额权限、跨计划共享、适用范围、当日标准和保存时依据。八项业务预期由 211 持有，桌面及原生缩放的页面继承由 212 持有。合成容量、重启恢复和实际菜单结果可按对象复查。[业务场景](../m09/211-compensation-configuration.md#design-cases) · [页面继承](../m09/212-compensation-configuration-pages.md#reference-pages) · [两类对象联验](../../verification/210-compensation-i3.md)
+
+同一员工的每份实际任职各有一条个人工资生效日期轴。详情继承部门路径的期间展示方式，员工决定列在轴上，公司制度变化显示在该核定正文内。个人历史修订和原采用可按现权从日志查回。[员工薪酬页签](../m09/215-assignment-base-pay.md#pay-page) · [核定期间和来源](../m09/216-assignment-base-pay-contract.md#pay-adoption)

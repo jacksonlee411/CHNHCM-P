@@ -1,0 +1,63 @@
+{
+  "observedUTC": "2026-12-01T07:13:04.330Z",
+  "profile": "default",
+  "web": "http://127.0.0.1:4380",
+  "workbench": "/payroll/workbench?period=9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f&page=1&assignment=d016b15e-d76b-45fa-aa78-cecceffbd3cb",
+  "apiPort": 8380,
+  "dbPort": 54370,
+  "roles": [
+    {
+      "account": "admin",
+      "menu": "工资 / 工资核算 / 工资工作台",
+      "assignment": "0 号主岗",
+      "period": "2027-04",
+      "mappingButtons": 2,
+      "issues": [
+        "2027-04-01 · 缺少生效日适用的工资项目映射",
+        "2026-11-30 · 缺少生效日适用的工资项目映射"
+      ]
+    },
+    {
+      "account": "reader",
+      "menu": "工资 / 工资核算 / 工资工作台",
+      "assignment": "0 号主岗",
+      "period": "2027-04",
+      "mappingButtons": 0,
+      "issues": [
+        "2027-04-01 · 缺少生效日适用的工资项目映射",
+        "2026-11-30 · 缺少生效日适用的工资项目映射"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "deliveryId": "e5eaa5b6-67a2-4c07-9951-fd10eeda7c71",
+      "sequence": 2,
+      "action": "ADJUST",
+      "from": "2027-04-01",
+      "until": "2027-05-01",
+      "awardId": "c8ef897a-9806-4b14-b520-1afff2474b5c",
+      "awardRevision": "051d1bc2-2d2e-4086-8b0d-51e2c8624f1f",
+      "effectiveDate": "2027-01-01",
+      "plan": "PRO-M",
+      "componentId": "92f2bb8c-56ef-465b-92f1-ab4f19170737",
+      "originalHTTP": 200
+    },
+    {
+      "deliveryId": "be9fe0fc-9812-4156-847c-454b86e3790e",
+      "sequence": 1,
+      "action": "CORRECT",
+      "from": "2026-11-30",
+      "until": "2027-01-01",
+      "awardId": "e81f5362-9ed5-4da5-943f-499df7085c08",
+      "awardRevision": "22fd8d84-a17a-4335-bd1e-850c3b00295c",
+      "effectiveDate": "2026-11-30",
+      "plan": "PRO-M",
+      "componentId": "92f2bb8c-56ef-465b-92f1-ab4f19170737",
+      "originalHTTP": 200
+    }
+  ],
+  "browser": "140.0.7339.186",
+  "webEntry": "assets/index-C-C3b7kp.js",
+  "webEntrySHA256": "d46f6d8c1f33f1973ca2d4856514f6a84855be052fe42a031093cac0acc0c146"
+}

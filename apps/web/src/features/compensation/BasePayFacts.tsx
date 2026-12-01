@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ObjectDetailSection, ObjectDetailField } from '@chnhcm/ui';
 import type { Basis } from './basePay';
 import { money, ratePath } from './rates';
@@ -9,12 +9,15 @@ export function PayBasisFacts({
   title,
   day,
   original = false,
+  selectedAwardId,
 }: {
   basis: Basis;
-  title: string;
+  title?: string;
+  selectedAwardId?: string;
   day: string;
   original?: boolean;
 }) {
+  const origin=useLocation();
   const link = (
     path: string,
     id: string | undefined,
@@ -28,19 +31,18 @@ export function PayBasisFacts({
     else if (path === planPath) query.set('referenceDate', day);
     else if (record) query.set('selectedRecordId', record);
     const back = new URLSearchParams(location.search);
-    back.set('payFocus', path === planPath ? 'plan' : 'rate');
+    const focusId = ['pay-basis', path === planPath ? 'plan' : 'rate', id, day].join('-');
+    if (selectedAwardId) back.set('selectedAwardId', selectedAwardId);
+    back.set('payFocus', focusId);
     query.set('back', location.pathname + '?' + back);
     return (
-      <Link
-        id={'pay-basis-' + (path === planPath ? 'plan' : 'rate') + '-' + id}
-        to={path + '/' + id + '?' + query}
-      >
+      <Link state={origin.state?.logVisit ? {logVisit:origin.state.logVisit} : undefined} id={focusId} to={path + '/' + id + '?' + query}>
         {text}
       </Link>
     );
   };
-  return (
-    <ObjectDetailSection title={title}>
+  const fields = (
+    <>
       {(basis.planName || basis.planCode) && (
         <ObjectDetailField label="薪酬计划">
           {link(
@@ -54,6 +56,16 @@ export function PayBasisFacts({
       )}
       {basis.grade && <ObjectDetailField label="实际职级">{basis.grade}</ObjectDetailField>}
       {basis.componentName && <ObjectDetailField label="基本工资项">{basis.componentName}</ObjectDetailField>}
+      {basis.fixed && (
+        <ObjectDetailField label="职级年定额">
+          {link(ratePath, basis.rateId, basis.rateSource, basis.rateRecord, money(basis.fixed) + ' 元/年')}
+        </ObjectDetailField>
+      )}
+      {basis.targets?.map((target, i) => (
+        <ObjectDetailField key={i} label={target.name + '（制度参考）'}>
+          {target.percentage}% · {money(target.amount)} 元/年
+        </ObjectDetailField>
+      ))}
       {(basis.minimum || basis.maximum) && (
         <ObjectDetailField label="月薪带">
           {link(
@@ -73,6 +85,7 @@ export function PayBasisFacts({
           {money(a.amount)} 元/月
         </ObjectDetailField>
       ))}
-    </ObjectDetailSection>
+    </>
   );
+  return title ? <ObjectDetailSection title={title}>{fields}</ObjectDetailSection> : fields;
 }

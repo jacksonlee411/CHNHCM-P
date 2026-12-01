@@ -1,0 +1,209 @@
+{
+  "stage": "F",
+  "version": "initial",
+  "recordedUTC": "2026-12-01T05:49:35.464Z",
+  "viewport": [
+    1440,
+    900
+  ],
+  "native200": [
+    640,
+    450,
+    2
+  ],
+  "pages": 25,
+  "checks": 206,
+  "issues": 15,
+  "results": [
+    {
+      "id": "F01",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "4233e54a301f59ff4587573052a2c39df2484e1bb9c572f7fef1d0168082162d",
+      "zoomScroll": 255
+    },
+    {
+      "id": "F02",
+      "checks": 10,
+      "issues": [
+        "画面缺少「个人扣收分配」"
+      ],
+      "pngSHA256": "0c220c6cbbd958cde358340d4b1219d668f38acc640e1fc467c9ef4853eeeee9",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F03",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "c99d2b4d02cb847bd57f1302e06bf3aa48ea293211837837ed36e42b8ba2e9bd",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F04",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "b82c0e6e7c992561b6a14e01b6c2fe9223cec260df23472440c4f87bac864ebb",
+      "zoomScroll": 191
+    },
+    {
+      "id": "F05",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "256f6a25090706ddfa84a3be5f7648a6e50d04b50422b879ef5bd0e7a24aa4fc",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F06",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "78d46e895da97671bc2d1140ecdbc9e24659c3e7d83bfc1cc4cb84f6e1f87eb6",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F07",
+      "checks": 12,
+      "issues": [
+        "画面缺少「授权版本」",
+        "应阻断动作「另行直接支付」"
+      ],
+      "pngSHA256": "d901fa0d9de4e917ba51707a68f6cc1533ad502242606a8420a482ff460dc539",
+      "zoomScroll": 347
+    },
+    {
+      "id": "F08",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "1290d85e7cc4b32f39e6fdad6b5a3bd7ec9785cbaa6ed953d0626537c15f0abd",
+      "zoomScroll": 292
+    },
+    {
+      "id": "F09",
+      "checks": 8,
+      "issues": [],
+      "pngSHA256": "f82341bbd9720d85d862f134122d390cc162cfe3fc71f926950b80597c20d780",
+      "zoomScroll": 255
+    },
+    {
+      "id": "F10",
+      "checks": 9,
+      "issues": [
+        "画面缺少「评估适用日」"
+      ],
+      "pngSHA256": "6e13ee36c219f3fdbd3513c6a40dae5578150cc6ceb743cff2f533f308ed1e36",
+      "zoomScroll": 267
+    },
+    {
+      "id": "F11",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "99deb2a07924dec4730202714eea9ffdfa08dd5f3c33b6e6b36c43322051d70a",
+      "zoomScroll": 206
+    },
+    {
+      "id": "F12",
+      "checks": 11,
+      "issues": [
+        "画面缺少「OB-PART-21」",
+        "画面缺少「RES-PART-21」",
+        "画面误示「OB-APR-21」"
+      ],
+      "pngSHA256": "732bf8499346bae38ee366dbe0fe42b83899930486835f3610cdcd6b297b5748",
+      "zoomScroll": 91
+    },
+    {
+      "id": "F13",
+      "checks": 11,
+      "issues": [
+        "画面缺少「SI-DEMO-A」",
+        "画面误示「公积金」",
+        "画面误示「OB-PF-45」"
+      ],
+      "pngSHA256": "2671fdad95af4114379e18a2174e536c04f9ef885645bd586224bbb57cf14f40",
+      "zoomScroll": 242
+    },
+    {
+      "id": "F14",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "1fcac039d3950fd616808ceba29f887f77b864c8958260caab25463f7b229fe2",
+      "zoomScroll": 242
+    },
+    {
+      "id": "F15",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "085ec85218321be379f0b6cfae7b2a6d04b4eda03f8b7514e39a4b308faa125e",
+      "zoomScroll": 207
+    },
+    {
+      "id": "F16",
+      "checks": 10,
+      "issues": [],
+      "pngSHA256": "15be1a3c5e3aa7589f6362172fa6df62a65afc7bc5270a4408a6bc2d7e8c5e31",
+      "zoomScroll": 293
+    },
+    {
+      "id": "F17",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "d653820e51dad781f46dadeebbfeefcc2c388361ec2186784ae8c02b21f6e068",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F18",
+      "checks": 12,
+      "issues": [],
+      "pngSHA256": "622aad3cfb6f4d482d6d650bc75feb958434ddbb2c40cc21c6c2186c16e33583",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F19",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "7f574454a74230b8cacd75004a5dad77ed9c6c41e2f6f3e10af081fead6bb658",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F20",
+      "checks": 9,
+      "issues": [],
+      "pngSHA256": "6d91ff22d472379d87cc787d2cb592462b2c593fb25e24e9baf9436b7bf6e82a",
+      "zoomScroll": 245
+    },
+    {
+      "id": "F21",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "F22",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "F23",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "F24",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    },
+    {
+      "id": "F25",
+      "checks": 2,
+      "issues": [
+        "缺少单独的页面或状态图"
+      ]
+    }
+  ]
+}

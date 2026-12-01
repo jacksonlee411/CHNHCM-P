@@ -734,14 +734,18 @@ func InitializePrincipal(ctx context.Context, tx pgx.Tx, instance, enterprise, i
 	}
 	// Predecessor fixtures may already have versioned grants but still use
 	// the pre-salary action allowlist. Only seed the installed declarations.
-	var gradeRates, compensationPlans, catalogDeletion bool
+	var gradeRates, compensationPlans, catalogDeletion, payroll bool
 	if err := tx.QueryRow(ctx, `SELECT
 		to_regprocedure('access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
 		to_regprocedure('access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
-        to_regprocedure('access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL`).Scan(&gradeRates, &compensationPlans, &catalogDeletion); err != nil {
+        to_regprocedure('access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
+        to_regnamespace('payroll') IS NOT NULL`).Scan(&gradeRates, &compensationPlans, &catalogDeletion, &payroll); err != nil {
 		return "", err
 	}
 	initializeDepartmentGrants(&batch, instance, enterprise, id, readOnly, catalogDeletion)
+	if payroll {
+		initializePayrollGrants(&batch, instance, enterprise, id, readOnly)
+	}
 	if gradeRates {
 		initializeGradeRateGrants(&batch, instance, enterprise, id, readOnly)
 	}

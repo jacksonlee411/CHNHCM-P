@@ -11,7 +11,8 @@ export const entry = '2026-11-01',
   december = '2026-12-01',
   january = '2027-01-01';
 export async function postAwardFixture(page: Page, path: string, input: object) {
-  const v = await request(page, 'POST', '/api/v1/' + path, input, randomUUID());
+  const headers = path.endsWith('/base-pay') ? { 'X-Base-Pay-Format': '4' } : undefined;
+  const v = await request(page, 'POST', '/api/v1/' + path, input, randomUUID(), headers);
   expect(v.status, v.body.message + ' ' + path).toBe(200);
   return v.body;
 }
@@ -43,10 +44,10 @@ export function grantPay(instance: string, actor: string, term: string, actions:
     `INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT '${instance}','${actor}','${term}',unnest(ARRAY[${actions.map((a) => "'" + a + "'").join(',')}]) ON CONFLICT DO NOTHING`,
   );
 }
-export async function preparePay(page: Page, options: {name?: string; minimum?: string; deferRateChange?: boolean} = {}) {
+export async function preparePay(page: Page, options: {deferRateChange?: boolean; guidance?: string; familyId?: string; gradeName?: string; name?: string; minimum?: string} = {}) {
   const code = 'P' + randomUUID().slice(0, 7);
-  const grade = await seed308(page, 'grade', undefined, { code });
-  const term = await prepareTerm(page, grade.id, options.name);
+  const grade = await seed308(page, 'grade', undefined, { code, name: options.gradeName });
+  const term = await prepareTerm(page, grade.id, options.name, options.familyId);
   const rate = await postAwardFixture(page, 'compensation/grade-rates', {
     action: 'CREATE',
     gradeId: grade.id,
@@ -54,7 +55,7 @@ export async function preparePay(page: Page, options: {name?: string; minimum?: 
     frequency: 'MONTH',
     unit: 'PER_MONTH',
     effectiveDate: entry,
-    changes: { form: 'RANGE', minimum: options.minimum ?? '10000', maximum: '15000', guidance: '12500' },
+    changes: { form: 'RANGE', minimum: options.minimum ?? '10000', maximum: '15000', guidance: options.guidance ?? '12500' },
   });
   const publishRateChange = (operator = page) => postAwardFixture(operator, 'compensation/grade-rates/' + rate.objectId, {
     action: 'ADD',
@@ -113,9 +114,9 @@ export async function preparePay(page: Page, options: {name?: string; minimum?: 
     'withdraw',
     'use',
   ]);
-  return {...term, gradeId: grade.id, planId: plan.objectId, publishRateChange};
+  return { ...term, gradeId: grade.id, monthlyCode: code, publishRateChange, planId: plan.objectId };
 }
-export async function openPay(page: Page, sample: { name: string; assignment: string }) {
+export async function openPay(page: Page, sample: { name: string; assignment: string }, expectedSalary = '尚未定薪') {
   await openPersonnel(page);
   const search = page.getByRole('textbox', { name: '姓名或人员编号' });
   await search.fill(sample.name);
@@ -140,5 +141,20 @@ export async function openPay(page: Page, sample: { name: string; assignment: st
   await pay.press('Enter');
   await expect(pay).toHaveAttribute('aria-selected', 'true');
   await expect(pay).toBeFocused();
-  await expect(page.getByLabel('工资查询日')).toBeVisible();
+  await expect(page.getByText(expectedSalary, { exact: true }).first()).toBeVisible();
+  await expect(page.getByLabel('工资查询日')).toHaveCount(0);
+}
+
+export async function selectPayDate(page: Page, day: string) {
+  const rail = page.getByRole('navigation', { name: '生效日期' });
+  await expect(rail).toBeVisible();
+  const button = rail.locator('[data-day="' + day + '"]');
+  if (await rail.locator('[data-date-menu="all"]').isVisible()) {
+    await rail.locator('[data-date-menu="all"]').click();
+    await page.getByRole('menuitem', { name: day, exact: true }).click();
+  } else {
+    await button.focus();
+    await button.press('Enter');
+  }
+  await expect(rail.locator('[aria-current="date"]')).toContainText(day);
 }

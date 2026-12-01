@@ -36,12 +36,13 @@ export function parse(params: URLSearchParams): DirectoryQuery {
     sort: params.get('sort') || 'number',
   };
 }
-export function directoryParams(params: URLSearchParams) {
+export function directoryParams(params: URLSearchParams, fallbackSelection?: string) {
   const result = new URLSearchParams();
   for (const key of ['ref', 'department', 'directOnly', 'primary', 'sort', 'selected', 'page', 'pageSize']) {
     const value = params.get(key);
     if (value) result.set(key, value);
   }
+  if (fallbackSelection && !result.has('selected')) result.set('selected', fallbackSelection);
   return result;
 }
 export function directoryQuery(params: URLSearchParams): Models['PersonnelDirectoryQuery'] & {sort:string} {
@@ -71,19 +72,21 @@ export const profile = async (id: string, version?: string, view?: string) =>
         }),
       )
     : unwrap(await api.GET('/api/v1/persons/{id}', { params: { path: { id }, query: { view } } }));
-export const changes = async (
-  session: Principal,
-  id: string,
-  body: Models['PersonChangeQuery'],
-  signal: AbortSignal,
-) =>
-  unwrap(
-    await api.POST('/api/v1/persons/{id}/changes', {
-      params: { path: { id }, header: headers(session) },
-      body,
-      signal,
-    }),
-  );
+export async function changes(session: Principal, id: string, body: Models['PersonChangeQuery'], signal: AbortSignal) {
+  const result = unwrap(await api.POST('/api/v1/persons/{id}/changes', {params: {path:{id},header:headers(session)},body,signal}));
+  if (!('throughSourceVersion' in result)) throw new Error('人员日志响应不可用');
+  return result;
+}
+export async function changeAccess(session: Principal,id:string,assignmentId?:string) {
+  const result=unwrap(await api.POST('/api/v1/persons/{id}/changes',{params:{path:{id},header:headers(session)},body:{mode:'access',assignmentId}}));
+  if (!('mode' in result) || result.mode!=='access') throw new Error('日志权限响应不可用');
+  return result.sources;
+}
+export async function unifiedChanges(session:Principal,id:string,body: Models['UnifiedHistoryQuery'],signal:AbortSignal) {
+  const result=unwrap(await api.POST('/api/v1/persons/{id}/changes',{params:{path:{id},header:headers(session)},body,signal}));
+  if (!('mode' in result) || result.mode!=='unified') throw new Error('变更日志响应不可用');
+  return result;
+}
 export const navigation = async (id: string, query: DirectoryQuery) =>
   unwrap(await api.GET('/api/v1/persons/{id}/navigation', { params: { path: { id }, query } }));
 export const register = async (s: Principal, body: Models['PersonRegister']) =>

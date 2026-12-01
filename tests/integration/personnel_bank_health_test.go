@@ -41,7 +41,18 @@ func TestPersonnelBankHealth(t *testing.T) {
 	first := bank("001 ab")
 	first["bankPrimary"] = "yes"
 	second := bank("002 CD")
-	saved := save(M{"bankAccounts": []M{{"fields": first}, {"fields": second}}, "healthSummary": "合成摘要甲", "basic": M{"formerName": "原档"}}, 200)
+	saved := save(M{"contacts": []M{{"kind": "phone", "value": "13700009012"}}, "bankAccounts": []M{{"fields": first}, {"fields": second}}, "healthSummary": "合成摘要甲", "basic": M{"formerName": "原档"}}, 200)
+	logPage := admin.call("POST", path+"/changes", M{"mode": "unified", "source": "profile"}, "", 200)
+	raw, e := json.Marshal(logPage)
+	must(t, e)
+	for _, sensitive := range []string{"bankAccount", "healthSummary", "formerName", "合成摘要甲", "合成银行", "001 ab", "原档", "13700009012"} {
+		if strings.Contains(string(raw), sensitive) {
+			t.Fatalf("ordinary log disclosed %s", sensitive)
+		}
+	}
+	if !strings.Contains(string(raw), "电话") {
+		t.Fatal("authorized telephone difference missing")
+	}
 	accounts := func(v M) []any { return v["bankAccounts"].([]any) }
 	base := read(admin, "")
 	rows := accounts(base)

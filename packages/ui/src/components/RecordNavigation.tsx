@@ -5,7 +5,7 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import type { ElementType } from 'react';
 
-export function RecordBackButton({ to, component, state, label = '返回列表' }: { to: string; component: ElementType; state?: Record<string, unknown>; label?: string }) {
+export function RecordBackButton({ to, component, label = '返回列表', state }: { to: string; component: ElementType; label?: string; state?: unknown }) {
   const narrow = useMediaQuery('(max-width:899px)');
   return <Button component={component} to={to} state={state} aria-label={label} title={label} size="small" startIcon={<ArrowBackIcon />} sx={{ minWidth: 0, '& .MuiButton-startIcon': { mr: narrow ? 0 : 1 } }}>{narrow ? null : label}</Button>;
 }

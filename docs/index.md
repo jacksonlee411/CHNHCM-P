@@ -13,9 +13,13 @@
 
 ## 当前交付与规格
 
-薪酬管理员从「设置 → 薪酬配置」维护薪酬计划和职级标准。管理员与查询者可查看当日有效的企业通用月薪计划，再按日期核对专业月薪、运营月薪和管理年薪。[业务方案](specs/m09/211-compensation-configuration.md) · [后台页面](specs/m09/212-compensation-configuration-pages.md) · [已归档的实施路线图](archive/plans/210-compensation-configuration-roadmap.md) · [八组联合验收](verification/210-compensation-i3.md) · [固定环境当日样例](verification/210-compensation-list-retest.md)
+薪酬工作分为基本工资试算、复杂待遇及结算、完整奖金周期三个产品阶段。第一阶段已在 4380 交付，原始证据见[基本工资试算实施验收](verification/223-basic-pay-trial.md)。从核定保存直接试算的复验见[一次保存到试算](verification/223-basic-pay-save-retest.md)。按工资期查找主兼岗、补正映射及查回试算的验收见[工资工作台列表复验](verification/223-payroll-workbench-list.md)。第二、三阶段待实施。按角色评审全流程、核对 PeopleSoft 参照及工资映射入口，见[薪酬与工资页面原型图册](specs/m09/224-compensation-payroll-prototypes.md)。制度、个人授予和工资结果的责任及验收样例从以下入口查询。[总体架构](architecture/220-compensation-payroll-architecture.md) · [下发与采用](specs/m10/221-award-delivery-adoption.md) · [周期名单与分配预算](specs/m09/222-compensation-cycle-allocation.md) · [五项设计与三阶段路线图](plans/223-compensation-payroll-roadmap.md#matrix) · [设计评审](verification/223-compensation-design-review.md) · [七阶段原型复审证据](verification/224-payroll-prototype-rounds.md)
 
-员工详情的「薪酬」页签按任期办理首次定薪、调薪、更正与撤去。参见[业务与页面](specs/m09/215-assignment-base-pay.md)、[二期归档计划](archive/plans/214-assignment-base-pay-rollout.md)与[固定环境验收](verification/214-assignment-base-pay-implementation.md)。
+人员详情 219 的四项实施评审问题已整改并复验。职务更正和撤去显示当次前后值，持有原件阅读权的人员可打开准确修订，同部门换职务可按字段查回。固定 4380 已复核操作者与来源的组合筛选、薪酬日期轴、所选核定和「生效期间」，保留原库供用户验收。[整改复验](verification/219-personnel-change-log-implementation-retest.md) · [原实施评审](verification/219-personnel-change-log-implementation-review.md) · [字段复验](verification/219-pay-effective-period-label.md) · [原实施验收](verification/219-personnel-change-log-implementation.md) · [归档方案](archive/plans/219-personnel-change-log-and-pay-decisions.md)
+
+薪酬专员从人员名录的所选任职办理基本月薪和职级基本年薪，按核定生效日期查看个人工资、期间内各版制度、核定时依据及原回执。4380 已保留可复查的主岗月薪、兼岗年薪和按日调薪样本。[业务与页面](specs/m09/215-assignment-base-pay.md) · [月薪验收](verification/214-assignment-base-pay-implementation.md) · [年薪验收与固定环境](verification/217-assignment-pay-implementation.md) · [核定生效日期与制度分段方案](archive/plans/218-assignment-pay-policy-periods.md) · [218 验收与样本](verification/218-assignment-pay-policy-periods.md) · [217 归档计划](archive/plans/217-assignment-pay-next-stage.md)
+
+薪酬管理员从「设置 → 薪酬配置」维护薪酬计划和职级标准。管理员与查询者可查看当日有效的企业通用月薪计划，再按日期核对专业月薪、运营月薪和管理年薪。[业务方案](specs/m09/211-compensation-configuration.md) · [后台页面](specs/m09/212-compensation-configuration-pages.md) · [已归档的实施路线图](archive/plans/210-compensation-configuration-roadmap.md) · [八组联合验收](verification/210-compensation-i3.md) · [固定环境当日样例](verification/210-compensation-list-retest.md)
 
 按[在办计划](governance/catalog/README.md#catalog-in-progress)查询交付，按[模块规格](specs/README.md)查业务边界与验收条件。设计决策、采用范围及替代关系见[编号登记](governance/registry.json)。跨域开发从[模块化单体与领域边界](architecture/004-repository-layout.md)、[上下文登记](architecture/contexts.json)及[目标架构](architecture/target/README.md)进入。
 

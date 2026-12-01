@@ -6470,15 +6470,399 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compensation/delivery-receipts/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAwardDeliveryReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/workbench": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollDesk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createPayrollPeriod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/assignments/{assignmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollTerm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/assignments/{assignmentId}/mapping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setPayrollMapping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/assignments/{assignmentId}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["receivePayrollDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/assignments/{assignmentId}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recoverPayrollDeliveries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/assignments/{assignmentId}/trials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runPayrollTrial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/trials/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollTrial"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/trials/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelPayrollTrial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/trial-receipts/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollTrialReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PayrollAccess: {
+            read: boolean;
+            history?: boolean;
+            run: boolean;
+            configure: boolean;
+        };
+        DeliveryReceipt: {
+            /** Format: uuid */
+            awardId: string;
+            /** Format: uuid */
+            revision: string;
+            purpose: string;
+            /** Format: uuid */
+            deliveryId: string;
+            version: number;
+            submissionId?: components["schemas"]["AwardSubmissionId"];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until?: string;
+        };
+        PayrollPeriod: {
+            /** Format: uuid */
+            id: string;
+            month: string;
+            basis: string;
+            denominator: number;
+        };
+        PayrollPeriodRequest: {
+            month: string;
+            basis: string;
+        };
+        PayrollTerm: {
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            personId: string;
+            name: string;
+            number: string;
+            recordNumber: number;
+            primary: boolean;
+            canRun: boolean;
+            history: boolean;
+            issue?: string;
+            latest?: components["schemas"]["PayrollTrialSummary"];
+            trials?: components["schemas"]["PayrollTrialSummary"][];
+            sources?: components["schemas"]["PayrollDelivery"][];
+            blocker?: components["schemas"]["PayrollDelivery"];
+        };
+        PayrollTrialSummary: {
+            /** Format: uuid */
+            id: string;
+            month: string;
+            status: string;
+            gross: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        PayrollDesk: {
+            read: boolean;
+            run: boolean;
+            configure: boolean;
+            page: number;
+            total: number;
+            period: string;
+            keyword: string;
+            searchable: boolean;
+            showHistory: boolean;
+            terms: components["schemas"]["PayrollTerm"][];
+            calendars: components["schemas"]["PayrollPeriod"][];
+            /** Format: date */
+            defaultEffectiveDate: string;
+        };
+        PayrollMapping: {
+            /** Format: uuid */
+            revision: string;
+            /** Format: date */
+            from: string;
+            frequency: string;
+            factor: number;
+        };
+        PayrollMappingRequest: {
+            version: number;
+            /** Format: date */
+            from: string;
+            frequency: string;
+            factor: number;
+            expectedRevision: string;
+        };
+        PayrollDelivery: {
+            mappings: components["schemas"]["PayrollMapping"][];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until?: string;
+            version: number;
+            /** Format: uuid */
+            deliveryId: string;
+            /** Format: uuid */
+            awardId: string;
+            /** Format: uuid */
+            revision: string;
+            frequency: string;
+            amount: string;
+            action: string;
+            state: string;
+            issue?: string;
+            /** Format: uuid */
+            adoptionId?: string;
+            mapping?: components["schemas"]["PayrollMapping"];
+        };
+        PayrollTrialRef: {
+            /** Format: uuid */
+            id: string;
+            status: string;
+            month: string;
+        };
+        PayrollTermState: {
+            head: number;
+            received: number;
+            adopted: number;
+            sources: components["schemas"]["PayrollDelivery"][];
+            trials: components["schemas"]["PayrollTrialRef"][];
+            history: boolean;
+        };
+        PayrollReceiveRequest: {
+            version: number;
+            /** Format: uuid */
+            deliveryId: string;
+        };
+        PayrollRecoverRequest: Record<string, never>;
+        PayrollTrialRequest: {
+            /** Format: uuid */
+            calendarId: string;
+        };
+        PayrollLine: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until: string;
+            /** Format: uuid */
+            awardId: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            deliveryId: string;
+            /** Format: uuid */
+            adoptionId: string;
+            version: number;
+            /** Format: uuid */
+            componentId: string;
+            currency: string;
+            unit: string;
+            frequency: string;
+            amount: string;
+            appliedSteps: string[];
+            mapping: components["schemas"]["PayrollMapping"];
+            covered: number;
+            exact: string;
+        };
+        PayrollTrial: {
+            /** Format: uuid */
+            calendarId: string;
+            item: string;
+            submissionId: components["schemas"]["AwardSubmissionId"];
+            /** Format: uuid */
+            id: string;
+            month: string;
+            status: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            allocationId: string;
+            /** Format: uuid */
+            assignmentSource: string;
+            /** Format: uuid */
+            employerId: string;
+            calendar: components["schemas"]["PayrollPeriod"];
+            calendarName: string;
+            rule: string;
+            watermark: number;
+            lines: components["schemas"]["PayrollLine"][];
+            gross: string;
+        };
         PayAllowance: {
             name: string;
             amount: string;
         };
         PayBasis: {
+            /** @enum {string} */
+            currency: "CNY";
+            /** @enum {string} */
+            frequency: "MONTH" | "YEAR";
+            /** @enum {string} */
+            unit: "PER_MONTH" | "PER_YEAR";
             planId?: string;
             planName?: string;
             planCode?: string;
@@ -6496,10 +6880,28 @@ export interface components {
             minimum?: string;
             guidance?: string;
             maximum?: string;
+            fixed?: string;
+            targets?: {
+                name: string;
+                percentage: string;
+                amount: string;
+            }[];
             allowances?: components["schemas"]["PayAllowance"][];
             token?: string;
         };
+        AwardRevisionRef: {
+            /** Format: uuid */
+            awardId: string;
+            /** Format: uuid */
+            revision: string;
+        };
         PayAward: {
+            /** @enum {string} */
+            currency: "CNY";
+            /** @enum {string} */
+            frequency: "MONTH" | "YEAR";
+            /** @enum {string} */
+            unit: "PER_MONTH" | "PER_YEAR";
             awardId: string;
             revision: string;
             assignmentId: string;
@@ -6511,13 +6913,59 @@ export interface components {
             recordedAt: string;
             operator?: string;
             basis?: components["schemas"]["PayBasis"];
+            operatorIdentified?: boolean;
+            comparison?: {
+                before?: string;
+                after?: string;
+                beforeOriginal?: components["schemas"]["AwardRevisionRef"];
+                afterOriginal?: components["schemas"]["AwardRevisionRef"];
+            };
             previous?: string;
             restoration?: {
+                /** @enum {string} */
+                currency?: "CNY";
+                /** @enum {string} */
+                frequency?: "MONTH" | "YEAR";
+                /** @enum {string} */
+                unit?: "PER_MONTH" | "PER_YEAR";
+                /** Format: date */
+                nextEffectiveDate?: string;
                 amount?: string;
             };
             current: boolean;
         };
+        PayTimeline: {
+            /** Format: uuid */
+            assignmentId: string;
+            version: string;
+            dates: {
+                /** Format: uuid */
+                awardId: string;
+                /** Format: date */
+                effectiveDate: string;
+            }[];
+            current?: components["schemas"]["PayAward"];
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            endInclusive?: string;
+            /** @description The selected award period starts after the server business day */
+            future?: boolean;
+            policyPeriods: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                endInclusive?: string;
+                basis?: components["schemas"]["PayBasis"];
+                rateUnavailable?: boolean;
+            }[];
+            actions: string[];
+            message?: string;
+        };
         PayDetail: {
+            target?: components["schemas"]["PayAward"];
+            /** @description Previous annual base divided across twelve equal months */
+            monthlyEquivalent?: string;
             candidateCount: number;
             candidatePage: number;
             candidatePageSize: number;
@@ -6531,7 +6979,6 @@ export interface components {
             policy?: components["schemas"]["PayBasis"];
             message?: string;
             candidates: components["schemas"]["PayBasis"][];
-            items: components["schemas"]["PayAward"][];
         };
         ConfirmAward: {
             action: string;
@@ -8333,6 +8780,70 @@ export interface components {
             filterField?: "recordedAt" | "actor" | "action" | "changedField";
             filterOperator?: string;
             filterValue?: string;
+        };
+        /** @enum {string} */
+        HistorySource: "profile" | "job" | "pay";
+        HistoryAccessQuery: {
+            /** @enum {string} */
+            mode: "access";
+            /** Format: uuid */
+            assignmentId?: string;
+        };
+        UnifiedHistoryQuery: {
+            /** @enum {string} */
+            mode: "unified";
+            /** Format: uuid */
+            assignmentId?: string;
+            source?: components["schemas"]["HistorySource"];
+            /** Format: uuid */
+            snapshotRef?: string;
+            page?: number;
+            /** @enum {integer} */
+            pageSize?: 20 | 50 | 100;
+            /** @enum {string} */
+            filterField?: "recordedAt" | "actor" | "action" | "changedField";
+            filterOperator?: string;
+            filterValue?: string;
+        };
+        HistoryAccess: {
+            /** @enum {string} */
+            mode: "access";
+            sources: components["schemas"]["HistorySource"][];
+        };
+        UnifiedHistoryEntry: {
+            /** Format: uuid */
+            id: string;
+            source: components["schemas"]["HistorySource"];
+            action: string;
+            /** Format: uuid */
+            previousSourceVersion?: string;
+            /** Format: date */
+            effectiveDate?: string;
+            /** Format: date-time */
+            recordedAt: string;
+            operator: string;
+            diffs: components["schemas"]["PersonDifference"][];
+            originals: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                revision: string;
+                label: string;
+            }[];
+        };
+        UnifiedHistoryPage: {
+            /** @enum {string} */
+            mode: "unified";
+            sources: components["schemas"]["HistorySource"][];
+            /** Format: uuid */
+            snapshotRef: string;
+            items: components["schemas"]["UnifiedHistoryEntry"][];
+            total: number;
+            page: number;
+            /** @enum {integer} */
+            pageSize: 20 | 50 | 100;
+            readFields: string[];
+            actions: string[];
         };
         PersonChangeGroup: {
             /** Format: uuid */
@@ -25729,7 +26240,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PersonChangeQuery"];
+                "application/json": components["schemas"]["PersonChangeQuery"] | components["schemas"]["HistoryAccessQuery"] | components["schemas"]["UnifiedHistoryQuery"];
             };
         };
         responses: {
@@ -25739,7 +26250,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonChangePage"];
+                    "application/json": components["schemas"]["PersonChangePage"] | components["schemas"]["HistoryAccess"] | components["schemas"]["UnifiedHistoryPage"];
                 };
             };
             /** @description 请求未获受理 */
@@ -29273,8 +29784,13 @@ export interface operations {
                 businessAt?: string;
                 candidatePage?: number;
                 planId?: string;
+                comparisonMonths?: 12;
+                selectedAwardId?: string;
+                expectedRevision?: string;
             };
-            header?: never;
+            header: {
+                "X-Base-Pay-Format": "4";
+            };
             path: {
                 assignmentId: string;
             };
@@ -29285,6 +29801,7 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
+                    "X-Base-Pay-Format": "4";
                     [name: string]: unknown;
                 };
                 content: {
@@ -29305,11 +29822,11 @@ export interface operations {
     getBasePay: {
         parameters: {
             query?: {
-                businessAt?: string;
-                candidatePage?: number;
-                planId?: string;
+                selectedAwardId?: string;
             };
-            header?: never;
+            header: {
+                "X-Base-Pay-Format": "4";
+            };
             path: {
                 assignmentId: string;
             };
@@ -29320,10 +29837,11 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
+                    "X-Base-Pay-Format": "4";
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PayDetail"];
+                    "application/json": components["schemas"]["PayTimeline"];
                 };
             };
             /** @description Request rejected or unavailable */
@@ -29341,6 +29859,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                "X-Base-Pay-Format": "4";
                 "X-CSRF-Token": string;
                 "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
                 "X-Award-Confirmation"?: string;
@@ -29359,6 +29878,7 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
+                    "X-Base-Pay-Format": "4";
                     [name: string]: unknown;
                 };
                 content: {
@@ -29379,7 +29899,9 @@ export interface operations {
     getAwardOriginal: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Base-Pay-Format": "2";
+            };
             path: {
                 awardId: string;
                 revision: string;
@@ -29391,6 +29913,7 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
+                    "X-Base-Pay-Format": "2";
                     [name: string]: unknown;
                 };
                 content: {
@@ -29411,7 +29934,9 @@ export interface operations {
     getAwardReceipt: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Base-Pay-Format": "2";
+            };
             path: {
                 submissionId: components["schemas"]["AwardSubmissionId"];
             };
@@ -29422,6 +29947,7 @@ export interface operations {
             /** @description Authorized base pay result */
             200: {
                 headers: {
+                    "X-Base-Pay-Format": "2";
                     [name: string]: unknown;
                 };
                 content: {
@@ -29443,6 +29969,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                "X-Base-Pay-Format": "2";
                 "X-CSRF-Token": string;
             };
             path: {
@@ -29459,6 +29986,7 @@ export interface operations {
             /** @description Authorized recovery of the original submission */
             200: {
                 headers: {
+                    "X-Base-Pay-Format": "2";
                     [name: string]: unknown;
                 };
                 content: {
@@ -29466,6 +29994,420 @@ export interface operations {
                 };
             };
             /** @description Request rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getAwardDeliveryReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["schemas"]["AwardSubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryReceipt"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollAccess: {
+        parameters: {
+            query?: {
+                assignmentId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollAccess"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollDesk: {
+        parameters: {
+            query?: {
+                primary?: string;
+                period?: string;
+                assignment?: string;
+                ref?: string;
+                page?: number;
+                pageSize?: 20 | 50 | 100;
+                sort?: string;
+                passive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollDesk"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPayrollPeriod: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollPeriodRequest"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPeriod"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTermState"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setPayrollMapping: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollMappingRequest"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollMapping"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    receivePayrollDelivery: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollReceiveRequest"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTermState"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recoverPayrollDeliveries: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollRecoverRequest"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTermState"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    runPayrollTrial: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollTrialRequest"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTrial"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollTrial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTrial"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelPayrollTrial: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollRecoverRequest"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTrial"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollTrialReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["schemas"]["AwardSubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTrial"];
+                };
+            };
+            /** @description Unavailable */
             default: {
                 headers: {
                     [name: string]: unknown;

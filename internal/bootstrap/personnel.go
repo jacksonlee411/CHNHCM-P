@@ -130,9 +130,7 @@ func (a *API) personnelRoutes(m *http.ServeMux) {
 	get("/{id}/changes/{version}", nil, func(r *http.Request) (any, error) {
 		return s.Differences(r.Context(), credentials(r), r.PathValue("id"), r.PathValue("version"))
 	})
-	m.HandleFunc("POST "+base+"/{id}/changes", personPost(func(r *http.Request, in p.ChangeQuery) (p.ChangePage, error) {
-		return s.Changes(r.Context(), credentials(r), r.PathValue("id"), in)
-	}))
+	m.HandleFunc("POST "+base+"/{id}/changes", a.personChanges)
 	type search struct {
 		Keyword string `json:"keyword"`
 	}

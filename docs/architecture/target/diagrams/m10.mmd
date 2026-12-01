@@ -21,6 +21,7 @@ flowchart TB
     HEAD["ResultSeriesHead 当前完整结果基准"]:::own
     CONV["ConversionProrationPolicy 口径与单次运算"]:::own
     DEPS["DependencyManifest 来源 规则 日历 舍入"]:::own
+    GRP["PayrollGroup 工资组与发薪安排"]:::own
   end
   I["M01 M02 M04 身份及责任用途"]:::external
   SRC["M07 M08 M09 M13 来源版本"]:::external
@@ -54,6 +55,8 @@ flowchart TB
   RULE -->|根内规则版本| CONV
   CONV -->|分段 换算 分摊 舍入| R
   R -->|封存精确依赖及轨迹| DEPS
+  GRP -->|按任职及生效日选组| A
+  GRP -->|组采用共用工资定义及本组日历| DEF
   classDef own fill:#e9f4ff,stroke:#3c6f99,color:#17324d;
   classDef process fill:#fff1d9,stroke:#9e6b20,color:#51390f;
   classDef external fill:#f4f5f7,stroke:#7e8996,color:#354150;

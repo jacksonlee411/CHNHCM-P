@@ -573,7 +573,7 @@ test('T01 变更日志跨页、筛选、查看敏感差异与撤权', async ({ p
   const reads: Request[] = [], differences: Request[] = [];
   page.on('request', req => {
     const pathname = new URL(req.url()).pathname;
-    if (pathname === path + '/changes') reads.push(req);
+    if (pathname === path + '/changes' && req.postDataJSON()?.mode === 'unified') reads.push(req);
     if (pathname.startsWith(path + '/changes/')) differences.push(req);
   });
   const panel = await openPersonLog(page);

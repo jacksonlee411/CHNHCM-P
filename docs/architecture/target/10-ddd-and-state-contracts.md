@@ -118,7 +118,7 @@ Work Relationship 是上位系统概念，Employment 是其工作关系记录；
 
 ### 2.3 计薪归集与结果粒度
 
-PayrollContext根绑定personId及允许的薪资责任用途/有效期；PayrollMembership根绑定assignmentId、contextId和PayrollDefinition并拥有分配事实。提交时核对任职属于该Person、责任用途有效及时间相容。
+PayrollContext根绑定personId及允许的薪资责任用途/有效期；PayrollMembership 根按日期绑定 assignmentId、contextId、工资组和工资定义，拥有分配事实。M10 的 PayrollGroup 持有生效的支付主体、工资定义及发薪安排。归组记录保存选定依据，工资行固定组和成员日历的版本。多组共用规则时各取本组分母及支付日。提交时核对任职属于该Person、责任用途有效及时间相容。
 
 PayrollAllocationSet根以客户＋assignmentId＋计薪用途唯一定位，持有权威成员引用、共同规则版本和集合revision，分配数值仍由各Membership维护。规则明确可比单位、上限和允许重叠条件；不能分别按contextId或definitionId缩小应共同校验的范围。AssignPayroll、转组、终结和更正通过同一协调器，固定锁序取得全部受影响集合及其成员，按全部日期边界分段校验总量/重叠和来源版本，再同事务提交成员变化、集合修订及Outbox。新集合的唯一业务键阻止并发创建两套守卫，注册表不是异步投影；移动到另一用途/任职时同时守卫新旧集合。
 
@@ -184,6 +184,8 @@ BenefitClaim独立于保费账单：申请采用BenefitPlan/Option、Enrollment�
 ### 2.9 共享引用、成组授权与任务证据
 
 **引用与默认。** X02的SharedReference（协议中的ReferenceHandle）是同一引用描述值，真实对象及实际发布版本仍归来源域。ApplicabilityPolicy以目标/类型＋用途为稳定范围，发布版本声明有效区间及完整允许/排除规则集合；同维包含并集、启用维度交集、排除优先。共同范围也必须显式配置，无政策、未知维度、冲突不默认为通用。解析结果固定ReferenceHandle、上下文、有效日期、解析模式和策略版本。DefaultRule独立发布，DefaultProposal只是带版本/期限的建议。接受默认时由目标域命令重新验证来源状态、上下文、策略和当前权限；改BU/日期或撤回策略必须重算/拒绝，不能把旧建议直接作为业务事实。消费者保留当时采用，历史更正依自身政策按声明的业务日及确切来源版本处理，不套当前默认。
+
+薪酬组合适用在同一策略版本内按具名组解释，组内沿用原交并规则，组间任选，全局排除优先。原单组及其他既有用途沿用原口径。三值判定与初次采用范围见[220 组合适用](../220-compensation-payroll-architecture.md#applicability)。
 
 **成组授权。** X03 RoleDefinition引用领域公开动作，RoleGrant完整绑定角色定义版本、数据范围/字段策略版本、用途条件和有效期。鉴权逐份Grant同时满足主体、动作、目标对象、字段、用途及条件后，再合并完整许可；强制限制及显式拒绝优先。不能先并集所有角色动作，再并集全部数据范围：A范围工资读取和B范围通讯录读取不构成B工资读取。Person可见不推出Employment、Assignment及敏感结果全部可见。发布/停用定义、授予/撤销及AdoptGrantVersion均为受授权的X03命令；发布新配置不静默扩大已有授予，停用版本不继续放行，授权管理也不能超出操作者可授予范围。
 

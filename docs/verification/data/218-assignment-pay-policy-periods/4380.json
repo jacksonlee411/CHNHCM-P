@@ -1,0 +1,111 @@
+{
+  "environment": {
+    "profile": "default",
+    "web": 4380,
+    "api": 8380,
+    "database": 54370,
+    "commit": "f4f1408be7012fb9204b41cf25d86fab50b8810c",
+    "apiSHA256": "b534d61f9c1b22fef0fe4f0b34223b73b8cde1018dada4dae2ffb9c1ee68fbaf",
+    "entryBundle": "assets/index-CldWG-aB.js",
+    "entrySHA256": "2e76ea9498f82f2b5b7877549a816950791045f0d3612f7cf083febc15adb532"
+  },
+  "before": {
+    "scope": "before",
+    "planDays": 12,
+    "policyOriginals": 8,
+    "policyReceipts": 8,
+    "payOriginals": 5,
+    "payReceipts": 5,
+    "annualSHA": "d01e8e0d647d8d78c85e3d6d949d01d0f163163c05e01336ed84072786cf506d",
+    "oldDateRail": 0
+  },
+  "after": {
+    "scope": "after",
+    "planDays": 12,
+    "policyOriginals": 8,
+    "policyReceipts": 8,
+    "payOriginals": 5,
+    "payReceipts": 5,
+    "annualSHA": "d01e8e0d647d8d78c85e3d6d949d01d0f163163c05e01336ed84072786cf506d",
+    "sameJobRail": [
+      "10px 32px",
+      "14px",
+      "生效日期"
+    ],
+    "oldFormat": 400,
+    "main": {
+      "dates": [
+        "2026-11-30",
+        "2027-01-01"
+      ],
+      "periods": [
+        [
+          "2026-11-30",
+          "2026-11-30",
+          "10000.00",
+          "15000.00"
+        ],
+        [
+          "2026-12-01",
+          "2026-12-31",
+          "11000.00",
+          "16000.00"
+        ]
+      ]
+    },
+    "roles": [
+      "admin",
+      "reader"
+    ]
+  },
+  "nativeZoom": {
+    "width": 640,
+    "height": 450,
+    "dpr": 2,
+    "scroll": 640
+  },
+  "tablesEqualBeforeAndAfter": {
+    "award_revision": {
+      "count": 5,
+      "digest": "b1513399189b50698471f4a6af60e586"
+    },
+    "award_receipt": {
+      "count": 5,
+      "digest": "3b0c854a0a5008dc57e6e50324a73f04"
+    },
+    "award_period": {
+      "count": 4,
+      "digest": "f3ae8bc27dd40e6074fcbe306ce62279"
+    },
+    "award_timeline": {
+      "count": 2,
+      "digest": "6f0adb3cf379dd761bd74ce06f97618f"
+    },
+    "award_outbox": {
+      "count": 5,
+      "digest": "b308b8026107eb3e721b4739468c3c26"
+    },
+    "plan_version": {
+      "count": 5,
+      "digest": "1e2b9457316986d066fcc695f264ea99"
+    },
+    "plan_revision": {
+      "count": 5,
+      "digest": "5a32ea4f201d1d3d7feda125a23cda19"
+    },
+    "grade_rate_version": {
+      "count": 4,
+      "digest": "d01025f802f06eec726a87bdc9c036d4"
+    },
+    "grade_rate_revision": {
+      "count": 4,
+      "digest": "b91d0011510621028f726b4e85cf4e28"
+    }
+  },
+  "finalBrowserBuildComparedWith4380": {
+    "baseCommit": true,
+    "sourceSHA256": true,
+    "apiSHA256": true,
+    "allCandidateWebAssets": true
+  }
+}

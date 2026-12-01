@@ -23,7 +23,8 @@ import { usePageTitle, rememberDetailOpener, useDetailOpener } from '../../share
 import * as person from './api';
 import { ProfileSections } from './ProfileSections';
 import { Editor } from './Editor';
-import { PersonChangeLog, type LogPosition } from './ChangeLog';
+import { logPositions } from './historyVisits';
+import { PersonChangeLog } from './ChangeLog';
 export { actionLabel } from './ChangeLog';
 export const kindLabel: Record<string, string> = {
   personal: '本人核对记录',
@@ -67,7 +68,7 @@ export function PersonDetail(props: DetailProps) {
 }
 
 function PersonDetailView({ session, creating = false }: DetailProps) {
-  const [positions] = useState(() => new Map<string, LogPosition>());
+  const positions = logPositions(session);
   const identity = useRef<HTMLDivElement>(null);
   function focusIdentity() {
     const heading = identity.current?.querySelector('h1');
@@ -95,14 +96,22 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
   const terms = hire.data?.terms || [];
   const requestedTerm=params.get('assignment');
   const assignment=requestedTerm || (terms.length===1?terms[0].assignment:undefined);
+  const missingTerm=!!requestedTerm && !!hire.data && !terms.some(t=>t.assignment===requestedTerm);
+  const logTerm = missingTerm ? undefined : assignment;
   const payTerms = person.useRead(terms.length && !version && !mode ? JSON.stringify([id,terms.map(t=>t.assignment),assignment,params.get('assignmentDay')]) : undefined, async () => {
     const choices = assignment ? terms.filter(t=>t.assignment===assignment) : terms;
     const rights = await Promise.all(choices.map(t=>payAccess(t.assignment, assignment ? params.get('assignmentDay') || t.from : t.from)));
     return choices.filter((_,i)=>rights[i].available);
   });
+  const historyAccess=person.useRead(record.data && !creating && !version && !mode ? JSON.stringify([id,logTerm,terms.map(t=>t.assignment)]) : undefined, async()=>{
+    const own=await person.changeAccess(session,id,logTerm);
+    const choices=!assignment && terms.length>1 ? await Promise.all(terms.map(async t=>({term:t, sources:await person.changeAccess(session,id,t.assignment)}))) : [];
+    return {own,choices:choices.filter(t=>t.sources.some(s=>s!=='profile')).map(t=>t.term)};
+  });
+  const historyChoices = historyAccess.data?.choices ?? [];
+  const historyAssignment = logTerm ?? (historyChoices.length === 1 ? historyChoices[0].assignment : undefined);
   const hasPay = !!payTerms.data?.length;
-  const missingTerm=!!requestedTerm && !!hire.data && !terms.some(t=>t.assignment===requestedTerm);
-  const hasJobTab = terms.length > 0;
+  const hasJobTab = terms.length > 0 && !missingTerm;
   const listed = params.get('from') === 'directory';
   const rowAnchor = params.get('selected') || id;
   const data = record.data,
@@ -123,7 +132,7 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
       setCheckingProfile(false);
     }
   }, [log, data, mode, version, record.error, record.invalidate, checkingProfile]);
-  const showHistory = !version && (data?.history || (checkingProfile && !data && !record.error));
+  const showHistory = !version && (!!historyAccess.data?.own.length || !!historyAccess.data?.choices.length || (checkingProfile && !data && !record.error));
   const hasTabs = showHistory || hasJobTab;
   const selected = hasPay && params.get('tab')==='pay' ? 'pay' : showHistory && log ? 'history' : hasJobTab && params.get('tab')==='job' ? 'job' : 'profile';
   useEffect(() => {
@@ -131,14 +140,21 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
       wasSource.current = true;
       return;
     }
-    if (record.error || (data && !showHistory)) positions.clear();
-    if (data && log && !showHistory) {
-      const current = new URLSearchParams(params);
-      current.delete('tab');
-      setParams(current, { replace: true });
-      focusIdentity();
+    if (record.error) {
+      positions.clear();
+      if (log && [403, 404].includes(record.status || 0)) {
+        navigate(person.path + '?' + person.directoryParams(params, id), { replace: true });
+      }
     }
-  }, [data, showHistory, log, params, record.error, setParams, version]);
+    if (data && log && historyAccess.data && !showHistory) {
+      const current = new URLSearchParams(params);
+      const previous=route.state?.enteredFrom;
+      const tab=previous==='pay' && hasPay ? 'pay' : previous==='job' && hasJobTab ? 'job' : 'profile';
+      if(tab==='profile')current.delete('tab');else current.set('tab',tab);
+      setParams(current, { replace: true, state:{focusPersonTab:tab} });
+      if(!hasTabs) focusIdentity();
+    }
+  }, [data, historyAccess.data, showHistory, log, params, record.error, setParams, version,hasPay,hasJobTab,hasTabs,route.state]);
   useEffect(() => {
     const target = route.state?.profileSection;
     if (
@@ -301,7 +317,10 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
       {version && (
         <HistoryNotice
           onReturn={() => {
-            if (params.has('from') || log) edit({ source: '', tab: 'history' });
+            const saved = positions.get(route.state?.logVisit);
+            if (saved) navigate(saved.href, { state: { logVisit: route.state.logVisit, enteredFrom: saved.enteredFrom } });
+            else if (params.has('from') || log) edit({ source: '', tab: 'history' });
+            else if (window.history.state?.idx > 0) navigate(-1);
             else edit({ source: '', action: '' });
           }}
         />
@@ -329,6 +348,7 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
             {record.error || access.error}
           </Alert>
         )}
+        {historyAccess.error && <Alert severity="error" action={<Button onClick={historyAccess.refresh}>重试</Button>}>{historyAccess.error}</Alert>}
         {(nav.error || navError) && data && (
           <Alert
             action={
@@ -366,15 +386,17 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
           >
             {hasTabs && (
               <ObjectTabPanel prefix="person" value="history" selected={selected}>
-                {selected === 'history' && (
+                {selected==='history' && historyChoices.length > 1 && <ObjectDetailSection title="选择任职">{historyChoices.map(t=><Button key={t.assignment} component={Link} to={personPath+'/assignments/'+t.assignment+'?'+jobParams+'&tab=history'}>{t.recordNumber} 号{t.recordNumber===0?'主岗':'兼岗'} · {t.employerName} · {t.from} 起</Button>)}</ObjectDetailSection>}
+                {selected === 'history' && (!!historyAccess.data?.own.length || !!historyAssignment && historyChoices.length===1) && (
                   <PersonChangeLog
                     key={route.key}
                     id={id}
+                    assignment={historyAssignment}
                     session={session}
                     params={params}
                     positions={positions}
                     returning={wasSource.current}
-                    recheckProfile={record.refresh}
+                    recheckProfile={historyAccess.refresh}
                   />
                 )}
               </ObjectTabPanel>

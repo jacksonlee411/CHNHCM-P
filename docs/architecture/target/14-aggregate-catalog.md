@@ -108,6 +108,7 @@
 | --- | --- |
 | [PayrollContext（计薪上下文）](17-terminology-glossary.md#term-m10-payrollcontext) | PayrollContext根 / EstablishPayrollContext |
 | [PayrollMembership（计薪归属）](17-terminology-glossary.md#term-m10-payrollmembership) / [Allocation（计薪分配）](17-terminology-glossary.md#term-m10-payrollallocation) | PayrollMembership根含Allocation，仅经集合协调入口 / AssignPayroll、EndPayrollMembership、CorrectAllocation |
+| [PayrollGroup（工资组）](17-terminology-glossary.md#term-m10-payrollgroup) | PayrollGroup配置根 / PublishPayrollGroup、RetirePayrollGroup |
 | [PayrollDefinition（工资核算配置）](17-terminology-glossary.md#term-m10-payrolldefinition) / [Calendar（工资日历）](17-terminology-glossary.md#term-m10-payrollcalendar) | PayrollDefinition与Calendar独立根 / PublishPayrollDefinition、PublishPayrollCalendar |
 | [Element（工资项目）](17-terminology-glossary.md#term-m10-element) / [PayrollInput（计薪输入）](17-terminology-glossary.md#term-m10-payrollinput) / [CalculationRule（工资计算规则）](17-terminology-glossary.md#term-m10-calculationrule) | Element与CalculationRule独立配置根；PayrollInput根含Entry / PublishElement、PublishCalculationRule、AdoptInput、RetirePayrollConfiguration |
 | [PayrollRun（工资核算批次）](17-terminology-glossary.md#term-m10-payrollrun) / [Result（工资核算结果）](17-terminology-glossary.md#term-m10-payrollresult) / [Balance（工资累计）](17-terminology-glossary.md#term-m10-payrollbalance) | PayrollRun只持结果引用；PayrollResult与PayrollBalance独立根 / SealResult |
@@ -238,7 +239,7 @@
 
 | 目标对象 | 聚合归属及唯一写端口 |
 | --- | --- |
-| [Identity（稳定对象标识）](17-terminology-glossary.md#term-x01-identity) / [EffectiveRange Types（有效期间）](17-terminology-glossary.md#term-x01-effectiverange) | 共享值类型 无业务写者 |
+| [Identity（稳定对象标识）](17-terminology-glossary.md#term-x01-identity) / [EffectiveRange Types（生效期间）](17-terminology-glossary.md#term-x01-effectiverange) | 共享值类型 无业务写者 |
 | [Revision（修订版本）](17-terminology-glossary.md#term-x01-revision) / [Adoption（版本采用）](17-terminology-glossary.md#term-x01-adoption) / [Event Envelope（事件信封）](17-terminology-glossary.md#term-x01-event-envelope) | 共享协议 无业务写者 |
 | [Impact Lookup Protocol（影响查询协议）](17-terminology-glossary.md#term-x01-impact-lookup-protocol) | 各域接口约定 无全局索引事实根 |
 | [DecisionRef Envelope（决定引用信封）](17-terminology-glossary.md#term-x01-decisionref-envelope) | 共享协议 决定仍归目标域 |

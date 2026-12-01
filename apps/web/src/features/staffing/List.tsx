@@ -37,7 +37,8 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
     queryKey = JSON.stringify(query);
   const location = useLocation();
   const navigation = useNavigationType();
-  const previousSearch = useRef(location.search);
+  const canonicalSearch = params.toString();
+  const previousSearch = useRef(canonicalSearch);
   const localSearch = useRef<string | undefined>(undefined);
   const [dataKey, setDataKey] = useState('');
   const pendingQuery = useRef<string | undefined>(undefined);
@@ -83,10 +84,10 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
   useLayoutEffect(() => {
     // Reopening the current list can finish rendering after the next keystroke.
     // Restore the draft on history traversal or when an external query changed.
-    if (navigation === 'POP' || (previousSearch.current !== location.search && localSearch.current !== location.search)) {
+    if (navigation === 'POP' || (previousSearch.current !== canonicalSearch && localSearch.current !== location.search)) {
       setSearch(query.q ?? '');
     }
-    previousSearch.current = location.search;
+    previousSearch.current = canonicalSearch;
     localSearch.current = undefined;
   }, [location.key]);
   const patch = (v: Record<string, string>) => {

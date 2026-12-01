@@ -44,6 +44,7 @@ function RateFacts({ record, currency, frequency, precision }: { record: RateRec
 }
 
 export function RateDetailPage({ session, creating = false }: { session: Principal; creating?: boolean }) {
+  const route = useLocation();
   const { id = '' } = useParams(), navigate = useNavigate();
   const [params, setParams] = useMaintenanceSearchParams(ratePath);
   const candidate = params.get('back') ?? ratePath;
@@ -124,7 +125,7 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
   const dateQuery = <PolicyDateQuery referenceDate={day} selectedDate={current?.effectiveDate}
     onSelect={referenceDate => update({ referenceDate, selectedRecordId: undefined })} />;
   const time = snapshot?.recordedAt;
-  return <RecordPage identity={<><RecordBackButton component={Link} to={back} label={fromPay ? '返回员工薪酬' : fromPlan ? '返回薪酬计划' : undefined} />{current?.grade?.code && <Typography>{current.grade.code}</Typography>}
+  return <RecordPage identity={<><RecordBackButton component={Link} to={back} state={fromPay && route.state?.logVisit ? {logVisit:route.state.logVisit} : undefined} label={fromPay ? '返回员工薪酬' : fromPlan ? '返回薪酬计划' : undefined} />{current?.grade?.code && <Typography>{current.grade.code}</Typography>}
     {canEdit && !editing && <IconButton size="small" ref={moreButton} aria-label="更多操作" aria-haspopup="menu" aria-expanded={!!anchor} onClick={e => { setAnchor(e.currentTarget); }}><MoreVertIcon /></IconButton>}</>}
     actions={editing ? <Box ref={setHost} sx={{ display:'flex', gap:1, flexWrap:'wrap' }} /> :
       canEdit && data.actions.ADD && <Button size="small" variant="contained" disabled={window?.available === false} ref={addButton} onClick={() => start('ADD')}>{addLabel}</Button>}

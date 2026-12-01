@@ -152,6 +152,7 @@ type PlanService interface {
 	PlanApplicable(context.Context, foundation.Credentials, string, string, map[string]string) (bool, error)
 }
 type ConfigurationService interface {
+	DeliveryService
 	AwardService
 	RateService
 	PlanService
