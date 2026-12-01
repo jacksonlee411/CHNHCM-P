@@ -29624,6 +29624,55 @@
           "仅方案，产品实施须另行复评。"
         ],
         "conclusion": "五阶段方案通过，第一阶段三类进入实施，后续四阶段按计划排期。",
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/408-catalog-maintenance-phase1.md"
+      },
+      {
+        "path": "docs/verification/408-catalog-maintenance-phase1.md",
+        "related_documents": [
+          "CHNHCM-408",
+          "CHNHCM-213",
+          "CHNHCM-505",
+          "CHNHCM-201",
+          "CHNHCM-012",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "a9e1bfa446b32de244fe04b3de0b497e1a61c6c3",
+        "working_tree": "clean",
+        "change_description": "产品先行本地提交。两个手工环境的 API 及静态资源均按这份干净源码构建并逐一核实。",
+        "environment": "wt-dev-e 的 4496、4497、从原库备份恢复的专属 PostgreSQL、Chromium 桌面与有界面原生 200%。",
+        "scope": "个人地址类型、国家／地区、行政区划及地址分区的逐条更正、误增删除、历史与新选资格，以及关联地点和住址。",
+        "results": [
+          {
+            "check": "原件刷新后的返回焦点、停选请求省略系统分类和旧迁移测试夹具在初次复核中失败。",
+            "result": "failed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase1.md"
+          },
+          {
+            "check": "修正后，按影响的 12 个真实库集成测试、最终构建 8 个浏览器用例及地点关联回归通过。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase1.md"
+          },
+          {
+            "check": "从固定库备份复现并删除 09007 的 16 日误停，17 日的独立资料、原来源及精确修订可查。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase1.md"
+          },
+          {
+            "check": "两个固定环境对账并沿正常菜单复查，4497 留有三个可重复查看的删除原件。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase1.md"
+          }
+        ],
+        "limitations": [
+          "本阶段验收 408 的 3 类，后续四个阶段及其 45 类复查按计划接续。",
+          "09007 的误停删除在 4497 备份恢复的副本实施，固定地址保留原历史。集成和浏览器按改动影响选例。"
+        ],
+        "conclusion": "第一阶段三类全部通过。末轮逐项核对实现和两个固定环境，未发现新增主要问题。",
         "evidence_access": "repository"
       }
     ]
