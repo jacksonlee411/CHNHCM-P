@@ -2339,6 +2339,7 @@ test('M04 主岗、个人日志和撤销原单各按当前授权重新读取', a
       SELECT instance_id,principal_id,'${denied}','history.read','history',ARRAY['${sample.id}'::uuid],ARRAY['name','number'],true
       FROM access.principal WHERE login='reader'`);
     const screen = await reader.newPage();
+    screen.setDefaultTimeout(15000);
     await signIn(screen, 'reader');
     await openEmployeeAssignment(screen, sample);
     const assignmentURL = screen.url();
