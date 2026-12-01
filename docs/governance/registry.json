@@ -29673,7 +29673,56 @@
           "09007 的误停删除在 4497 备份恢复的副本实施，固定地址保留原历史。集成和浏览器按改动影响选例。"
         ],
         "conclusion": "第一阶段三类全部通过。末轮逐项核对实现和两个固定环境，未发现新增主要问题。",
-        "evidence_access": "repository"
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/408-catalog-maintenance-phase1-retest.md"
+      },
+      {
+        "path": "docs/verification/408-catalog-maintenance-phase1-retest.md",
+        "related_documents": [
+          "CHNHCM-408",
+          "CHNHCM-213",
+          "CHNHCM-505",
+          "CHNHCM-201",
+          "CHNHCM-012",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "purpose": "retest",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "49053ab440749abf0388fe35182f946edfbd82e1",
+        "working_tree": "clean",
+        "change_description": "产品分两次本地提交。固定环境的 API 和静态页面与最终产品构建按摘要核对。",
+        "environment": "wt-dev-e 专属 PostgreSQL、4496 和 4497 的当前备份、首次验收时的 4497 备份、两个固定用户地址及 Chromium 原生缩放。",
+        "scope": "408 第一阶段三个 406 类型键的逐条维护、删除、确切原件、权限、重送、迟到响应、日期选择、错误焦点及旧采用。",
+        "results": [
+          {
+            "check": "旧构建两项地理原件丢失原摘要与未来日期标识，区划本级来源也偏离。地址类型存在查回、失权重送、日期和焦点首败。",
+            "result": "failed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase1-retest.md"
+          },
+          {
+            "check": "追加组合操作时，保留未来停用日只改排序会跳回首日，新增回包迟到会带离列表并清掉回执。",
+            "result": "failed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase1-retest.md"
+          },
+          {
+            "check": "修复后在真实 PostgreSQL、经办和受限角色页面重走。09007 的 16 日误停与 17 日独立名称在备份副本分别验证，4497 仍可直读同一旧源。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase1-retest.md"
+          },
+          {
+            "check": "最终构建的完整相关浏览器套件、两个固定环境及三类末轮复查通过。",
+            "result": "passed",
+            "evidence": "docs/verification/408-catalog-maintenance-phase1-retest.md"
+          }
+        ],
+        "limitations": [
+          "本报告覆盖 408 第一阶段三类及关联用例，第二至第五阶段按原计划接续。",
+          "固定环境保留现行数据和授权，改权、失响应、旧误停删除及写入冲突均在专属环境实施。"
+        ],
+        "conclusion": "408 第一阶段三类复验通过，最后一轮完整检查未发现新增问题。",
+        "evidence_access": "mixed"
       }
     ]
   },
