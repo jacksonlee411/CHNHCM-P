@@ -29,9 +29,11 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.LocationDetail, 
 	if e != nil {
 		return e
 	}
-	out.Capabilities.CorrectWriteFields = intersection(intersection(correct.WriteFields, read), dataFields)
+	if correct.Allowed && r.Type != "DEACTIVATE" {
+		out.Capabilities.CorrectWriteFields = intersection(intersection(correct.WriteFields, read), dataFields)
+	}
 	correction := &org.CorrectionCapabilities{Facets: []string{}, ClassificationTypes: []string{}}
-	if correct.Allowed && len(out.Capabilities.CorrectWriteFields) > 0 && r.Type != "DEACTIVATE" {
+	if len(out.Capabilities.CorrectWriteFields) > 0 {
 		correction.Facets = append(correction.Facets, "CORRECT")
 	}
 	redate, e := decide("record.redate", []string{"effectiveDate"})

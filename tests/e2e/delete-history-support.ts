@@ -175,3 +175,61 @@ export async function checkCatalogPermissions(
     expect((await request(page, 'GET', path + '?sourceVersion=' + first.headSourceVersion)).status).toBe(403);
   });
 }
+
+export async function checkCatalogCorrection(
+  page: Page, segment: 'locations' | 'legal-entities', create: (page: Page, country: string) => Promise<string>,
+) {
+  const { withPolicy } = await import('./grants');
+  await open(page);
+  await create(page, '澳门');
+  const site = segment === 'locations';
+  const prefix = site ? 'location' : 'legalentity';
+  const path = '/api/v1/' + segment + '/' + new URL(page.url()).pathname.split('/').at(-1);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const name = page.getByRole('textbox', { name: site ? '地点名称' : '法律实体名称', exact: true });
+  const correct = async () => {
+    await openMoreActions(page);
+    await page.getByRole('menuitem', { name: '更正记录', exact: true }).click();
+  };
+  const base = (await request(page, 'GET', path)).body;
+  await openMoreActions(page);
+  await page.getByRole('menuitem', { name: '停止选用', exact: true }).click();
+  await page.locator('#record-date').fill('2097-12-16');
+  await button('确认停止选用').click();
+  await expect(page.locator('.object-form')).toHaveCount(0);
+  await withPolicy(page, async (where, mutate) => {
+    mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'operationType') WHERE ${where} AND action='${prefix}.read'`);
+    await page.reload();
+    await select(page, '2097-12-16');
+    await correct();
+    await expect(name).toBeDisabled();
+    await expect(page.locator('.object-form').getByText('操作类型', { exact: true })).toHaveCount(0);
+    await expect(page.locator('.object-form').getByText('操作原因', { exact: true })).toHaveCount(0);
+    await expect(page.locator('#record-date')).toHaveValue('2097-12-16');
+    await button('取消编辑').click();
+    await expect(button('更多操作')).toBeFocused();
+  });
+  await page.reload();
+  await select(page, base.selectedRecord.effectiveDate);
+  await correct();
+  await name.fill('😀');
+  await button('保存').click();
+  await expect(name).toBeFocused();
+  await expect(page.locator('.object-form-error')).toBeVisible();
+  await name.fill('本窗口更名');
+  const correction = path + '/records/' + base.selectedRecord.recordId + '/correct';
+  await page.route('**' + correction, async route => {
+    const other = await route.fetch({
+      headers: { ...route.request().headers(), 'idempotency-key': randomUUID() },
+      postData: { ...route.request().postDataJSON(), changes: { name: '另一窗口更名' } },
+    });
+    expect(other.status()).toBe(200);
+    await route.continue();
+  }, {times: 1});
+  const reply = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === correction);
+  await button('保存').click();
+  expect((await reply).status()).toBe(409);
+  await expect(page.locator('.object-form-error')).toBeFocused();
+  await expect(name).toHaveValue('本窗口更名');
+  expect((await request(page, 'GET', path)).body.selectedRecord.name).toBe('另一窗口更名');
+}

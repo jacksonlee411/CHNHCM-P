@@ -31,9 +31,11 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.LegalEntityDetai
 	if e != nil {
 		return e
 	}
-	out.Capabilities.CorrectWriteFields = intersection(intersection(correct.WriteFields, read), dataFields)
+	if correct.Allowed && r.Type != "DEACTIVATE" {
+		out.Capabilities.CorrectWriteFields = intersection(intersection(correct.WriteFields, read), dataFields)
+	}
 	correction := &org.CorrectionCapabilities{Facets: []string{}, ClassificationTypes: []string{}}
-	if correct.Allowed && len(out.Capabilities.CorrectWriteFields) > 0 && r.Type != "DEACTIVATE" {
+	if len(out.Capabilities.CorrectWriteFields) > 0 {
 		correction.Facets = append(correction.Facets, "CORRECT")
 	}
 	redate, e := decide("record.redate", []string{"effectiveDate"})
@@ -77,37 +79,22 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.LegalEntityDetai
 		out.Capabilities.Add = true
 		out.AdditionContext = &org.LegalEntityAdditionContext{Available: true, AnchorRecordID: r.ID, Mode: w.Mode, MinEffectiveDate: w.Min, MaxEffectiveDate: ptr(w.Max), DefaultEffectiveDate: w.Default, Defaults: defaults}
 	}
-	for _, kind := range []string{dated.StopSelection} {
-		action := "deactivate"
-		if kind == "REACTIVATE" {
-			action = "reactivate"
-		}
-		allowed, e := decide(action, dateFields)
+	stop, e := decide("deactivate", dateFields)
+	if e != nil {
+		return e
+	}
+	out.Capabilities.DeactivateWriteFields = intersection(stop.WriteFields, read)
+	window, e := d.Kernel.PrepareLifecycleAppend(t.Records, r.ID, dated.StopSelection, minimum, today)
+	if e != nil {
+		return e
+	}
+	if stop.Allowed && window.Available && len(intersection(read, dateFields)) == len(dateFields) {
+		defaults, e := projectDefault(window.Anchor)
 		if e != nil {
 			return e
 		}
-		fields := intersection(allowed.WriteFields, read)
-		if kind != "REACTIVATE" {
-			out.Capabilities.DeactivateWriteFields = fields
-		} else {
-			out.Capabilities.ReactivateWriteFields = fields
-		}
-		life, e := d.Kernel.PrepareLifecycleAppend(t.Records, r.ID, kind, minimum, today)
-		if e != nil {
-			return e
-		}
-		if allowed.Allowed && life.Available && len(intersection(read, dateFields)) == len(dateFields) {
-			defaults, e := projectDefault(life.Anchor)
-			if e != nil {
-				return e
-			}
-			lifecycle := &org.LegalEntityLifecycleContext{AnchorRecordID: r.ID, OperationType: kind, MinEffectiveDate: life.Min, MaxEffectiveDate: ptr(life.Max), DefaultEffectiveDate: life.Default, Defaults: defaults}
-			if kind == dated.StopSelection {
-				lifecycle.OperationType = "DEACTIVATE"
-				out.LifecycleContext = lifecycle
-				out.Capabilities.Deactivate = true
-			}
-		}
+		out.LifecycleContext = &org.LegalEntityLifecycleContext{AnchorRecordID: r.ID, OperationType: "DEACTIVATE", MinEffectiveDate: window.Min, MaxEffectiveDate: ptr(window.Max), DefaultEffectiveDate: window.Default, Defaults: defaults}
+		out.Capabilities.Deactivate = true
 	}
 	return nil
 }

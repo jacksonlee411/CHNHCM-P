@@ -144,7 +144,9 @@ export function TimelineEditor({
     ...(classificationChanged ? {classification:{operationType:classificationType as Models['Classification']['operationType'],operationReason:classificationReason}} : {})});
   useEffect(() => {
     if (!focusRequest || busy) return;
-    document.getElementById(errorFieldId(focusRequest.field, businessUnit.prefix))?.focus();
+    const field = focusRequest.field && document.getElementById(errorFieldId(focusRequest.field, businessUnit.prefix));
+    const summary = document.getElementById(`${businessUnit.prefix}-record-form-error`);
+    (field || summary)?.focus();
     setFocusRequest(undefined);
   }, [focusRequest, busy, businessUnit.prefix]);
   const capability = (c:Models["Capabilities"],addition:DetailView["additionContext"],lifecycle:DetailView["lifecycleContext"]) => {
@@ -334,7 +336,7 @@ export function TimelineEditor({
     if (outcome.kind === 'saved') { setTouched([]); setDate(''); setReason(''); onSaved(outcome.result); }
     else if (outcome.kind === 'failed') {
       const e = outcome.error; setError(flow.unknown ? '' : message(e));
-      if (e instanceof ApiError) { setField(e.field ?? ''); if (e.field) setFocusRequest({ field: e.field }); }
+      if (e instanceof ApiError) { setField(e.field ?? ''); if (!flow.unknown) setFocusRequest({ field: e.field ?? '' }); }
       if (outcome.definitive) {
         setAssistance(undefined);
         if (e instanceof ApiError && ['M02_SOURCE_CONFLICT', 'M02_REVISION_CONFLICT'].includes(e.code)) setConflict(true);
@@ -425,7 +427,7 @@ export function TimelineEditor({
               <>
                 {action !== "CORRECT" && can("effectiveDate") && <ObjectDetailField label={businessUnitFields.effectiveDate.label}>{businessDate(target?.effectiveDate)}</ObjectDetailField>}
                 {!showClassificationInputs && can('operationType') && <ObjectDetailField label={action === 'CORRECT' ? '操作类型' : '原操作类型'}>{target?.typeLabel}</ObjectDetailField>}
-                {!showClassificationInputs && can('operationReason') && <ObjectDetailField label={action === 'CORRECT' ? '操作原因' : '原操作原因'}>{target?.reasonLabel}</ObjectDetailField>}
+                {!businessUnit.automaticOperationReason && !showClassificationInputs && can('operationReason') && <ObjectDetailField label={action === 'CORRECT' ? '操作原因' : '原操作原因'}>{target?.reasonLabel}</ObjectDetailField>}
                 {showClassificationInputs && <>
                     {basis.capabilities.correction?.classificationTypes.length === 1 && basis.capabilities.correction.classificationTypes[0] === classificationType
                       ? <ObjectDetailField label={businessUnitFields.operationType.label}>{target?.typeLabel}</ObjectDetailField>

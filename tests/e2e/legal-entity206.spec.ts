@@ -1,4 +1,4 @@
-import { checkMiddleDelete, checkCatalogPermissions, checkCatalogReceipt } from './delete-history-support';
+import { checkMiddleDelete, checkCatalogCorrection, checkCatalogPermissions, checkCatalogReceipt } from './delete-history-support';
 import { randomUUID } from 'node:crypto';
 import { test, expect, openMoreActions, deferAutomaticConfirmation } from './fixtures';
 import { open, choose, select } from './bu-support';
@@ -76,6 +76,15 @@ test('法律实体206 查询者菜单、完整条件导航、选择与CSV', asyn
   const downloaded = page.waitForEvent('download'); await page.getByRole('button', { name: /导出所选/ }).click(); const file = await downloaded;
   expect(file.suggestedFilename()).toMatch(/chnhcm-legal-entities/); const stream = await file.createReadStream(); let csv = ''; for await (const chunk of stream!) csv += chunk;
   expect(csv).toContain('登记号码'); expect(csv).toContain('分支机构'); expect(csv.split('\r\n').filter(Boolean)).toHaveLength(24);
+  const grid = page.getByRole('grid', { name: '法律实体列表', exact: true });
+  await page.locator('.MuiDataGrid-virtualScroller').hover();
+  await page.mouse.wheel(0, 3000);
+  await grid.getByRole('link', { name: `${prefix}主体19`, exact: true }).click();
+  await page.getByRole('button', { name: '下一个对象', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: '对象导航' })).toContainText('21 / 23');
+  await page.getByRole('link', { name: '返回列表', exact: true }).click();
+  await expect(grid.getByRole('link', { name: `${prefix}主体20`, exact: true })).toBeFocused();
+  await expect(page).toHaveURL(url => url.searchParams.get('q') === prefix && url.searchParams.get('page') === '2');
 });
 
 test('法律实体206 资料、停选与记录日志', async ({ page }) => {
@@ -256,4 +265,8 @@ test('408 法律实体删除回执分别打开被删修订和接管资料', asyn
 
 test('408 法律实体经办字段受限和打开后撤权', async ({ page }) => {
   await checkCatalogPermissions(page, 'legal-entities', create, menu);
+});
+
+test('408 法律实体受限停选资料和旧修订的错误焦点', async ({ page }) => {
+  await checkCatalogCorrection(page, 'legal-entities', create);
 });

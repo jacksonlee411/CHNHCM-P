@@ -1,4 +1,4 @@
-import { checkMiddleDelete, checkCatalogPermissions, checkCatalogReceipt } from './delete-history-support';
+import { checkMiddleDelete, checkCatalogCorrection, checkCatalogPermissions, checkCatalogReceipt } from './delete-history-support';
 import { desktopViewports } from './desktop-viewports.mjs';
 import { readFileSync } from "node:fs";
 import { randomUUID } from 'node:crypto';
@@ -504,4 +504,8 @@ test('408 地点删除回执分别打开被删修订和接管资料', async ({ p
 
 test('408 地点经办字段受限和打开后撤权', async ({ page }) => {
   await checkCatalogPermissions(page, 'locations', create, menu);
+});
+
+test('408 地点受限停选资料和旧修订的错误焦点', async ({ page }) => {
+  await checkCatalogCorrection(page, 'locations', create);
 });
