@@ -136,7 +136,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（92）](#evidence-acceptance) · [问题复验（74）](#evidence-retest) · [方案评审（116）](#evidence-review) · [实施评审与问题排查（8）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（92）](#evidence-acceptance) · [问题复验（74）](#evidence-retest) · [方案评审（117）](#evidence-review) · [实施评审与问题排查（8）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -326,6 +326,7 @@
 | --- | --- | --- | --- | --- |
 | 224 | [CHNHCM-224 薪酬与工资原型逐阶段复审记录](../../verification/224-payroll-prototype-rounds.md) | 2026-12-01 定稿 | 七阶段完成 181 张原型，1,850 项逐图检查及合册回归通过。33 组跨图样本和 183 页 PDF 通过。业务负责人签收及真实工资运行按实施记录。 [后续记录](../../verification/224-payroll-business-review.md) | 本仓报告，部分原件需权限 |
 | 224、220、221、222、223 | [CHNHCM-224 薪酬与工资全流程分批设计评审](../../verification/224-payroll-business-review.md) | 2026-12-01 定稿 | 整体框架性和业务办理可行性均需修改方案。同法人双日历须裁决归组口径。正常奖金授予、逐项更正、机构归单与付款查证明细需补页。阶段一基本工资已有产品验收。 [后续记录](../../verification/224-payroll-prototype-revision.md) | 本仓报告，部分原件需权限 |
+| 223、221、224、222 | [CHNHCM-223 双任职双日历首验与三阶段交付复核](../../verification/223-payroll-milestone-review.md) | 2026-12-01 定稿 | 二期先验同主体双岗双日历，待遇和渠道并行准备。三组毛薪与计划日及离线图册复核通过，二、三期产品待实施。 | 本仓报告 |
 | 220、221、222、223 | [CHNHCM-223 薪酬架构、两份合同与路线图设计评审](../../verification/223-compensation-design-review.md) | 2026-11-30 定稿 | 前两轮退修的六组问题均已复验，第三轮接受四份设计文档。三个产品阶段待实施。 | 本仓报告，部分原件需权限 |
 | 219、215、216、502、503、505、506、403、012 | [CHNHCM-219 人员详情薪酬核定与统一变更日志方案评审](../../verification/219-personnel-change-log-design-review.md) | 2026-11-30 定稿 | 修改后复审。4380 两个日期及三笔修订已复核，统一日志的准入、个人资料披露、调薪及撤去的历史取值、共同办理原件和旧表退出验收需补齐。 [后续记录](../../verification/219-personnel-change-log-design-revision.md) | 本仓报告 |
 | 219、215、216、502、503、505、506、403、507、012、121 | [CHNHCM-219 人员详情薪酬核定与统一变更日志方案复审](../../verification/219-personnel-change-log-design-rereview.md) | 2026-11-30 定稿 | 修改后复审。日志准入、505 历史披露及多原件分组已补齐。历史个人金额取值和旧窗口写入的升级处理仍需修订，产品实施待启动。 [后续记录](../../verification/219-personnel-change-log-design-second-revision.md) | 本仓报告 |

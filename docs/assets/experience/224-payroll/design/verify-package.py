@@ -90,7 +90,9 @@ for case, values in coverage["cases"].items():
     label = case.replace("-", "-AC-")
     line = next(line for line in source.splitlines() if line.startswith(f"| [{label}]"))
     assert re.findall(r"screens/([A-G]\d{2})\.png", line) == values["pages"], case
-gallery = load(evidence / "gallery.json")
+gallery = load(docs / "verification/data/223-payroll-milestone-review/gallery.json")
+assert gallery["journeyDescriptionsChecked"] == len(coverage["journeys"])
+assert gallery["journeyOrders"] == load(evidence / "gallery.json")["journeyOrders"]
 export = load(evidence / "export.json")
 assert gallery["pagesOpened"] == export["captions"] == len(screens)
 assert gallery["journeyOrders"] == [{"key": j["key"], "stops": j["pages"]} for j in coverage["journeys"]]
