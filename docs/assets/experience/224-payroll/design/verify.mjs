@@ -28,6 +28,7 @@ try {
   p.on('pageerror',e=>errors.push(e.message));
   p.on('request',r=>requests.push(r.url()));
   await p.goto(pathToFileURL(index).href);
+  await expect(p.getByRole('link',{name:'薪酬设置与日常办理',exact:true})).toHaveAttribute('href','../../../specs/m09/224-compensation-payroll-prototypes.md#hr-configuration');
   await expect(p.locator('.card:not([hidden])')).toHaveCount(ids.length);
   await p.locator('#search').fill('GP_RATE_CODE');
   await expect(p.locator('.card[data-id="C06"]')).toBeVisible();
@@ -98,6 +99,7 @@ const server = createServer(async (req,res) => {
 });
 await new Promise(resolveListener=>server.listen(0,'127.0.0.1',resolveListener));
 const origin='http://127.0.0.1:'+server.address().port;
+const criticalViews = ['B02','C06','C21','D02','D25','D06','E07','E08','D22','G05','A08','A23','C25','C26','C27','D16','D29','D39','E23','F14','F29','G06','G24','G25'];
 let native;
 try {
   native=await nativeZoomBrowser();
@@ -110,7 +112,7 @@ try {
   await p.locator('#scale').click();
   assert(await p.locator('.imagearea').evaluate(e=>e.scrollWidth>e.clientWidth));
   await p.keyboard.press('Escape');
-  for (const id of ['B02','C06','C21','D02','D25','D06','E07','E08','D22','G05']) {
+  for (const id of criticalViews) {
     await p.goto(origin+'/view/'+id);
     assert.equal(await p.evaluate(()=>devicePixelRatio),2);
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),id+' 页面横向溢出');
@@ -122,7 +124,7 @@ try {
     const rect=await p.locator('main .blocks > :last-child').boundingBox();
     assert(rect && rect.y+rect.height<=451,id+' 正文末项不可达');
   }
-  console.log('原生 200% 通过，1280 × 900 的浏览器报告 640 × 450、DPR 2；十个关键原型视图正文可达');
+  console.log('原生 200% 通过，1280 × 900 的浏览器报告 640 × 450、DPR 2；'+criticalViews.length+' 个关键原型视图正文可达');
 } finally {
   try { if(native) await native.close(); }
   finally { await new Promise(done=>server.close(done)); }
@@ -133,6 +135,8 @@ if (process.argv[2]) {
     recordedUTC: new Date().toISOString(), pagesOpened: ids.length,
     stages: new Set(ids.map(id=>id[0])).size, journeyOrders: coverage.journeys.map(j=>({key:j.key,stops:j.pages})),
     search: ['组件','角色','无结果'], keyboard: ['路径首末页','前后翻图','关闭及返回焦点'],
-    network: '全册离线，无外部请求', nativeZoom: 2, nativeSampleViews: 10
+    network: '全册离线，无外部请求', nativeZoom: 2, nativeSampleViews: criticalViews.length,
+    gallerySHA256: createHash('sha256').update(await readFile(index)).digest('hex'),
+    overviewSHA256: createHash('sha256').update(await readFile(resolve(folder,'overview.png'))).digest('hex')
   },null,2)+'\n');
 }

@@ -609,14 +609,15 @@
       "M11"
     ],
     "decision": "语义替代",
-    "target": "PayrollContext连接Person与薪资责任主体；PayrollMembership连接任职、计薪上下文及工资定义；税务/参缴累计独立",
+    "target": "PayrollContext连接Person与薪资责任主体；PayrollMembership按日期连接任职、计薪上下文、工资组及其采用的工资定义；税务/参缴累计独立",
     "diagram_refs": [
       {
         "diagram": "c02-payroll-concepts",
         "nodes": [
           "PERSON",
           "CTX",
-          "MEM"
+          "MEM",
+          "GRP"
         ]
       }
     ]

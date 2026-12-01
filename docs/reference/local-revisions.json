@@ -1460,6 +1460,85 @@
           "after_sha256": "d47978193ed08e70f93a5e2b573a04c2421934df820bed02f79c2563e46e6386"
         }
       ]
+    },
+    {
+      "id": "CHNHCM-224",
+      "decision": "docs/specs/m09/224-compensation-payroll-prototypes.md",
+      "base_commit": "b37ab5f1dc0a4b141a93ddd137be77fb49f4f2f6",
+      "scope": "工资组、有效任职归属与组日历同步到 M10 目标对象、术语、概念映射、薪资领域概念图和模块图。",
+      "verification": "docs/verification/224-payroll-prototype-revision.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/07-concept-mapping.md",
+          "before_sha256": "7a4ae1f6de469afc30ab5972e17a3434246cc79b4adb74daba4d880ad941b67f",
+          "after_sha256": "dfedc9fa07f710200977044fff40c1e53636cdaea4586281986eac2cbcfa1ac4"
+        },
+        {
+          "path": "docs/architecture/target/10-ddd-and-state-contracts.md",
+          "before_sha256": "13a843483b2f39fdc9040b2dbacc606559278e04253832c98ef30947775719c9",
+          "after_sha256": "36a203e6e2908ea3a14e9f99ae09aed27c905ccc7338672efdc63dca34637838"
+        },
+        {
+          "path": "docs/architecture/target/12-concept-architecture.md",
+          "before_sha256": "522442d4764179e9030636273bf570e75973fe6be85dfb5e3b9eb576f4aa8f54",
+          "after_sha256": "ee47648fe73c9b6870c62a9c10bf5adef928926ed35e4cf4177ed5102dd56e0c"
+        },
+        {
+          "path": "docs/architecture/target/14-aggregate-catalog.md",
+          "before_sha256": "ef2edacc2ca0b542cefc913a203aeee62c167403632c19e0362425aad55f64fe",
+          "after_sha256": "3427e810cf904b2498867be8a87e6f259d224f72fb379a9427b9b2fa25eed6f5"
+        },
+        {
+          "path": "docs/architecture/target/17-terminology-glossary.md",
+          "before_sha256": "7777750e8b14380c8aeec0138c949113f5563dd13785cb984a2bc6874358f8a7",
+          "after_sha256": "0d1ca35fc788528e65917c365e0b9f0895e8fca2937f001b4546a48d185776db"
+        },
+        {
+          "path": "docs/architecture/target/data/business-modules.json",
+          "before_sha256": "f9e7309d9031dcffd84af351c00196e968d62f7ea43959a6ad45884d3b94f99e",
+          "after_sha256": "e8e21ca2c0ae7e1b24819261ca9983ba55968097a5b212e01ec31cb751808907"
+        },
+        {
+          "path": "docs/architecture/target/data/concept-mapping.csv",
+          "before_sha256": "9df0f8b4dbf0372ae23d6023d34c1121e0fbded13ac96976da55f62932e416ee",
+          "after_sha256": "b1bc0763a3d5b6dba4a302f9fdc7fe12680461c8ebd01c9fc8fa3ccb0233857a"
+        },
+        {
+          "path": "docs/architecture/target/data/concept-mapping.json",
+          "before_sha256": "92e9c54c7fe235b2dbe0a7f0d7e46d566829fa1d02aee07fa3585a15a489e2a2",
+          "after_sha256": "5d244c25bcf59691a6bfe994f8a446de2a6d6ee4435f2529e09e40a366007ec8"
+        },
+        {
+          "path": "docs/architecture/target/data/terminology-glossary.json",
+          "before_sha256": "71dee50273304e2af4e97ec2bdc6e1acd814c69653c60f1c7bb886be1248f8c2",
+          "after_sha256": "3ba2a2a70ee0c035c4bca74ca784bc2cea58aef01685c374642fd95f1b9a8aa0"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/c02-payroll-concepts.mmd",
+          "before_sha256": "66030e4684ad5a5a0ef60bd08fa01cf8d6326ddd519ca53d216adc85be4065e1",
+          "after_sha256": "2c98f6b5113ca2e56cf3663310b64f8bf462b1e6dce02adc0599bd69f5e09ef0"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/c02-payroll-concepts.svg",
+          "before_sha256": "d8e9397067601d9970d9fccfd93185dc9fd2e12947eed04bb102aa2d084f0a85",
+          "after_sha256": "f8c8f2f66f6d82aaeec7afc79255a0b18aecb2b3e30cb151701b32dc1336a697"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/m10.mmd",
+          "before_sha256": "3df30b4f5736054c7f4a67458457bad2ac150f6b34fe935842b7653271553b3c",
+          "after_sha256": "9f5b7bec534ba8b91e59c77ce5d589d97f54cb787b8957cecb289c61db4f4e9f"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/m10.svg",
+          "before_sha256": "8b93a17c16a179c3021992f7de7c155ca7bb936c17f746c3486b51972a375043",
+          "after_sha256": "1531c18d76b53551249ff850fb81ba4da3cdbfaa0b53506d584e5a5ff88da29a"
+        },
+        {
+          "path": "docs/architecture/target/modules/m10.md",
+          "before_sha256": "8608f91b2f2d2d3c1fc873a3450f2bde6ad4bc8fab8b4d4205822c944f472b9c",
+          "after_sha256": "4e50bd83584790386d2a1d86b3aa78ac21776e70c2f54e066b4e08b91c5b499a"
+        }
+      ]
     }
   ]
 }

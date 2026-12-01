@@ -43,10 +43,13 @@ try {
       const vals = [...document.querySelectorAll('input,select,textarea')].map(e=>e.value);
       const buttons = [...document.querySelectorAll('button')].map(e=>({label:e.textContent.trim(),disabled:e.disabled}));
       const fields = [...document.querySelectorAll('input,textarea,select')].filter(e=>!e.disabled && !e.readOnly).map(e=>e.getAttribute('aria-label'));
+      const choices = Object.fromEntries([...document.querySelectorAll('select')].map(el => [
+        el.getAttribute('aria-label'), [...el.options].map(option => option.value)
+      ]));
       const rows = [...document.querySelectorAll('tbody tr')].map(r=>[...r.cells].map(td=>td.innerText+' '+[...td.querySelectorAll('input,select')].map(e=>e.value).join(' ')).join(' / '));
       const nodes = [...document.querySelectorAll('.heading,.tabs,.dateaxis,.querybar,.section,.notice,.metrics,.steps,.dialogbox')];
       const outside = nodes.filter(e=>{const r=e.getBoundingClientRect();return r.bottom>900.5 || r.right>1440.5 || r.left<-.5;}).map(e=>e.tagName);
-      return {text:document.body.innerText+'\n'+vals.join('\n'),buttons,fields,rows,outside,role:document.querySelector('.user').innerText};
+      return {text:document.body.innerText+'\n'+vals.join('\n'),buttons,fields,choices,rows,outside,role:document.querySelector('.user').innerText};
     });
     for (const want of c.visible??[]) check(dom.text.includes(want),'画面缺少「'+want+'」');
     for (const want of c.absent??[]) check(!dom.text.includes(want),'画面误示「'+want+'」');
@@ -54,6 +57,9 @@ try {
     for (const want of c.blocked??[]) check(dom.buttons.some(b=>b.label===want&&b.disabled),'应阻断动作「'+want+'」');
     for (const want of c.editable??[]) check(dom.fields.includes(want),'缺可编辑控件「'+want+'」');
     for (const want of c.readonly??[]) check(!dom.fields.includes(want),'应锁定「'+want+'」');
+    for (const [label, allowed] of Object.entries(c.choices ?? {})) {
+      check(JSON.stringify(dom.choices[label]) === JSON.stringify(allowed), '获权候选不符「'+label+'」');
+    }
     for (const parts of c.rows??[]) check(dom.rows.some(r=>parts.every(v=>r.includes(v))),'同一行应含 '+parts.join(' / '));
     if (c.role) check(c.role===dom.role,'角色应为「'+c.role+'」');
     check(!dom.outside.length,'桌面区域越界 '+dom.outside.join(','));

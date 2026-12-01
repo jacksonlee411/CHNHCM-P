@@ -108,6 +108,7 @@
 | --- | --- |
 | [PayrollContext（计薪上下文）](17-terminology-glossary.md#term-m10-payrollcontext) | PayrollContext根 / EstablishPayrollContext |
 | [PayrollMembership（计薪归属）](17-terminology-glossary.md#term-m10-payrollmembership) / [Allocation（计薪分配）](17-terminology-glossary.md#term-m10-payrollallocation) | PayrollMembership根含Allocation，仅经集合协调入口 / AssignPayroll、EndPayrollMembership、CorrectAllocation |
+| [PayrollGroup（工资组）](17-terminology-glossary.md#term-m10-payrollgroup) | PayrollGroup配置根 / PublishPayrollGroup、RetirePayrollGroup |
 | [PayrollDefinition（工资核算配置）](17-terminology-glossary.md#term-m10-payrolldefinition) / [Calendar（工资日历）](17-terminology-glossary.md#term-m10-payrollcalendar) | PayrollDefinition与Calendar独立根 / PublishPayrollDefinition、PublishPayrollCalendar |
 | [Element（工资项目）](17-terminology-glossary.md#term-m10-element) / [PayrollInput（计薪输入）](17-terminology-glossary.md#term-m10-payrollinput) / [CalculationRule（工资计算规则）](17-terminology-glossary.md#term-m10-calculationrule) | Element与CalculationRule独立配置根；PayrollInput根含Entry / PublishElement、PublishCalculationRule、AdoptInput、RetirePayrollConfiguration |
 | [PayrollRun（工资核算批次）](17-terminology-glossary.md#term-m10-payrollrun) / [Result（工资核算结果）](17-terminology-glossary.md#term-m10-payrollresult) / [Balance（工资累计）](17-terminology-glossary.md#term-m10-payrollbalance) | PayrollRun只持结果引用；PayrollResult与PayrollBalance独立根 / SealResult |

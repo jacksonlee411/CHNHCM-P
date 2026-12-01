@@ -4,7 +4,7 @@
 
 本表是 China HCM 当前目标设计的统一术语入口，按20个业务模块和6项横向能力分组。中文名称为本项目首选用语；定义说明业务含义及相邻概念边界，详细规则、生命周期和事务约束以模块说明及[DDD契约](10-ddd-and-state-contracts.md)为准。
 
-当前共 **449 个独立词条**，逐项关联[概念映射](07-concept-mapping.md)的 **131 条参考条目**及[聚合目录](14-aggregate-catalog.md)的 **154 组对象**。组合对象分别链接各词条，同一来源概念被多模块使用时不按使用方重复定义。词条数不是聚合根数或功能完成率。
+当前共 **450 个独立词条**，逐项关联[概念映射](07-concept-mapping.md)的 **131 条参考条目**及[聚合目录](14-aggregate-catalog.md)的 **155 组对象**。组合对象分别链接各词条，同一来源概念被多模块使用时不按使用方重复定义。词条数不是聚合根数或功能完成率。
 
 范围包含当前参考概念、模块对象及理解设计所需的关键术语；不把每个命令名、字段名和状态码都当作业务概念，命令导航见[16](16-command-acceptance-index.md)。标记“参考概念”的条目用于解释对标来源，采纳、替代或不采纳以07的逐项处置为准，不能据词条存在推定目标实现。
 
@@ -23,7 +23,7 @@
 | [M07 考勤与实际工时](#domain-m07) | 18 |
 | [M08 休假、缺勤与权益账户](#domain-m08) | 22 |
 | [M09 薪酬体系、定薪与激励](#domain-m09) | 11 |
-| [M10 工资核算、累计与追溯](#domain-m10) | 41 |
+| [M10 工资核算、累计与追溯](#domain-m10) | 42 |
 | [M11 个人所得税扣缴与申报](#domain-m11) | 19 |
 | [M12 社会保险与住房公积金](#domain-m12) | 18 |
 | [M13 企业福利](#domain-m13) | 11 |
@@ -269,10 +269,11 @@
 | <a id="term-m10-payroll"></a>Payroll<br>别名／原称：薪资处理 | 工资核算 | 准备工资输入、计算、核对、确认累计及输出结果的业务过程，与定薪和资金支付分别负责。 |
 | <a id="term-m10-payroll-relationship"></a>Payroll Relationship | 薪资关系 | **参考概念。** Oracle 参考概念，将人员与薪资法定单位及相关任职关联；本设计用计薪上下文和计薪归属承接，不据此合并税务累计。 依据：[reference-model](#source-reference-model)。 |
 | <a id="term-m10-payrollcontext"></a>PayrollContext | 计薪上下文 | 连接人员与薪资责任主体的目标对象，可容纳多份计薪归属；不直接作为税务或社保累计键。 |
-| <a id="term-m10-payrollmembership"></a>PayrollMembership<br>别名／原称：计薪成员 | 计薪归属 | 按日期连接任职、计薪上下文和工资定义的记录，保存所需分配事实。 |
+| <a id="term-m10-payrollmembership"></a>PayrollMembership<br>别名／原称：计薪成员 | 计薪归属 | 按日期连接实际任职、计薪上下文、工资组和工资定义的记录，保存有效分配和归组依据。 |
+| <a id="term-m10-payrollgroup"></a>PayrollGroup<br>别名／原称：Pay Group、薪资组 | 工资组 | 同一支付主体下采用相同发薪安排的分组。不同组可共用工资定义，每份实际任职按日期归组并取本组工资日历。 |
 | <a id="term-m10-payrollallocation"></a>PayrollAllocation<br>别名／原称：Allocation | 计薪分配 | 一份计薪归属中对任职计薪用途、比例或金额等的分配事实，总量由共同集合校验。 |
 | <a id="term-m10-payrolldefinition"></a>PayrollDefinition<br>别名／原称：Payroll Definition、工资定义 | 工资核算配置 | 规定工资处理周期、期间、核算类型和相关日期规则的配置，不等同于整个薪酬体系。 |
-| <a id="term-m10-payrollcalendar"></a>PayrollCalendar<br>别名／原称：Calendar、Payroll Calendar | 工资日历 | 规定工资期间、计薪日及支付日的日期安排，与实际工时记录分别管理。 |
+| <a id="term-m10-payrollcalendar"></a>PayrollCalendar<br>别名／原称：Calendar、Payroll Calendar | 工资日历 | 一个工资组在某所属期和运行类型的计薪、折算和支付安排，与实际工时分别管理。工资行保存采用的日历版本。 |
 | <a id="term-m10-payrollperiod"></a>PayrollPeriod<br>别名／原称：Payroll Period | 工资期间 | 某工资定义下用于组织计算及报告的一段期间，不能与支付日或税务所属期混为一谈。 |
 | <a id="term-m10-time-definition"></a>Time Definition<br>别名／原称：计算时间定义 | 计薪日期与期间规则 | 规定工资计算引用何种日期和期间的定义，区别于员工实际工作时长。 |
 | <a id="term-m10-consolidation-group"></a>Consolidation Group | 工资归并组 | Oracle 参考的运行或报告归并范围；本设计将归并范围放入工资定义，不改变结果身份。 |

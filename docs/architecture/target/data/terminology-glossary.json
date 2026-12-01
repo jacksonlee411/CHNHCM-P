@@ -2360,9 +2360,24 @@
       "scope": "M10",
       "term": "PayrollMembership",
       "zh": "计薪归属",
-      "definition": "按日期连接任职、计薪上下文和工资定义的记录，保存所需分配事实。",
+      "definition": "按日期连接实际任职、计薪上下文、工资组和工资定义的记录，保存有效分配和归组依据。",
       "aliases": [
         "计薪成员"
+      ],
+      "kind": "project",
+      "sources": [
+        "local-m10"
+      ]
+    },
+    {
+      "id": "m10-payrollgroup",
+      "scope": "M10",
+      "term": "PayrollGroup",
+      "zh": "工资组",
+      "definition": "同一支付主体下采用相同发薪安排的分组。不同组可共用工资定义，每份实际任职按日期归组并取本组工资日历。",
+      "aliases": [
+        "Pay Group",
+        "薪资组"
       ],
       "kind": "project",
       "sources": [
@@ -2403,7 +2418,7 @@
       "scope": "M10",
       "term": "PayrollCalendar",
       "zh": "工资日历",
-      "definition": "规定工资期间、计薪日及支付日的日期安排，与实际工时记录分别管理。",
+      "definition": "一个工资组在某所属期和运行类型的计薪、折算和支付安排，与实际工时分别管理。工资行保存采用的日历版本。",
       "aliases": [
         "Calendar",
         "Payroll Calendar"
@@ -6974,6 +6989,13 @@
       "terms": [
         "m10-payrollmembership",
         "m10-payrollallocation"
+      ]
+    },
+    {
+      "module": "M10",
+      "object_group": "PayrollGroup",
+      "terms": [
+        "m10-payrollgroup"
       ]
     },
     {

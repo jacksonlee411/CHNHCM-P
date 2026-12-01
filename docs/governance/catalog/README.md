@@ -37,7 +37,7 @@
 | [028 X03 客户管理员首批账号与授权合同](../../specs/x03/028-local-account-and-authorization.md) | in_review | — | 原位 | — |
 | [132 交互查询与必要校验边界纠正决定](../../adr/132-query-and-validation-boundary.md) | in_review | — | 原位 | [§7.2 部门选择与固定身份草稿 → 120 §4.6](../../specs/m02/120-dated-maintenance-technical-contract.md#46-r133-m1部门选择游标与锚点协议) · [§7.3 单请求游标与读取一致性 → 120 §11](../../specs/m02/120-dated-maintenance-technical-contract.md#11-r133主线读取协议的实施输入) · [§10 BU 完整预览的削减期间检查 → 120 §12](../../specs/m02/120-dated-maintenance-technical-contract.md#12-r129共用边界与日志按页装配) · [§15 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) · [§16 部门大范围写入的阶段目标 → 120](../../specs/m02/120-dated-maintenance-technical-contract.md#department-broad-write-stage-target) |
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
-| [224 薪酬与工资全流程页面原型图册](../../specs/m09/224-compensation-payroll-prototypes.md) | draft | — | 原位 | — |
+| [224 薪酬与工资全流程页面原型图册](../../specs/m09/224-compensation-payroll-prototypes.md) | in_review | — | 原位 | — |
 
 <a id="catalog-closed"></a>
 
@@ -129,7 +129,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（90）](#evidence-acceptance) · [问题复验（69）](#evidence-retest) · [方案评审（114）](#evidence-review) · [实施评审与问题排查（7）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（90）](#evidence-acceptance) · [问题复验（70）](#evidence-retest) · [方案评审（115）](#evidence-review) · [实施评审与问题排查（7）](#evidence-assessment) · [技术验证（48）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -234,6 +234,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 224、220、221、222、223 | [CHNHCM-224 薪酬与工资原型修订复验](../../verification/224-payroll-prototype-revision.md) | 2026-12-01 定稿 | 框架和经办路径在明确边界内成立。修订 24 张原图、新增 11 张，共 192 张。2,080 项逐图检查、85 组跨图复算、194 页 PDF 通过。224 提交业务审阅。 | 本仓报告，部分原件需权限 |
 | 221、223、012、502 | [CHNHCM-223 工资工作台列表整改复验](../../verification/223-payroll-workbench-list.md) | 2026-12-01 定稿 | 工资期名单、主兼岗、23 份任职跨页排序、金额权限与原件返回通过。4380 已交接，16 张原表摘要一致。 | 本仓报告 |
 | 223、221、213、012 | [CHNHCM-223 个人工资一次保存到试算整改复验](../../verification/223-basic-pay-save-retest.md) | 2026-12-01 定稿 | 核定一次保存可直接试算。五轮复核后阶段一出口通过，旧核定及回执按现权可读，4380 已交接。 | 本仓报告 |
 | 219、502、503、507、215、012 | [CHNHCM-219 人员详情变更日志实施整改复验](../../verification/219-personnel-change-log-implementation-retest.md) | 2026-11-30 定稿 | 两项 P1 和两项 P2 均按原场景复验通过。固定 4380 已更新，工资及制度历史样本通过复查。 | 本仓报告 |
@@ -310,7 +311,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
-| 224 | [CHNHCM-224 薪酬与工资原型逐阶段复审记录](../../verification/224-payroll-prototype-rounds.md) | 2026-12-01 定稿 | 七阶段完成 181 张原型，1,850 项逐图检查及合册回归通过。33 组跨图样本和 183 页 PDF 通过。业务负责人签收及真实工资运行按实施记录。 | 本仓报告，部分原件需权限 |
+| 224 | [CHNHCM-224 薪酬与工资原型逐阶段复审记录](../../verification/224-payroll-prototype-rounds.md) | 2026-12-01 定稿 | 七阶段完成 181 张原型，1,850 项逐图检查及合册回归通过。33 组跨图样本和 183 页 PDF 通过。业务负责人签收及真实工资运行按实施记录。 [后续记录](../../verification/224-payroll-business-review.md) | 本仓报告，部分原件需权限 |
+| 224、220、221、222、223 | [CHNHCM-224 薪酬与工资全流程分批设计评审](../../verification/224-payroll-business-review.md) | 2026-12-01 定稿 | 整体框架性和业务办理可行性均需修改方案。同法人双日历须裁决归组口径。正常奖金授予、逐项更正、机构归单与付款查证明细需补页。阶段一基本工资已有产品验收。 [后续记录](../../verification/224-payroll-prototype-revision.md) | 本仓报告，部分原件需权限 |
 | 220、221、222、223 | [CHNHCM-223 薪酬架构、两份合同与路线图设计评审](../../verification/223-compensation-design-review.md) | 2026-11-30 定稿 | 前两轮退修的六组问题均已复验，第三轮接受四份设计文档。三个产品阶段待实施。 | 本仓报告，部分原件需权限 |
 | 219、215、216、502、503、505、506、403、012 | [CHNHCM-219 人员详情薪酬核定与统一变更日志方案评审](../../verification/219-personnel-change-log-design-review.md) | 2026-11-30 定稿 | 修改后复审。4380 两个日期及三笔修订已复核，统一日志的准入、个人资料披露、调薪及撤去的历史取值、共同办理原件和旧表退出验收需补齐。 [后续记录](../../verification/219-personnel-change-log-design-revision.md) | 本仓报告 |
 | 219、215、216、502、503、505、506、403、507、012、121 | [CHNHCM-219 人员详情薪酬核定与统一变更日志方案复审](../../verification/219-personnel-change-log-design-rereview.md) | 2026-11-30 定稿 | 修改后复审。日志准入、505 历史披露及多原件分组已补齐。历史个人金额取值和旧窗口写入的升级处理仍需修订，产品实施待启动。 [后续记录](../../verification/219-personnel-change-log-design-second-revision.md) | 本仓报告 |

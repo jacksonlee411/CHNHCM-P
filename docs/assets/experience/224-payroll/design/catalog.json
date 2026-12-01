@@ -176,6 +176,11 @@
       "预算管理员",
       "cycle"
     ],
+    "grant": [
+      "薪酬管理 / 调薪与奖金周期 / 分配工作表",
+      "奖金授予经办人",
+      "cycle adopt"
+    ],
     "worksheet": [
       "薪酬管理 / 调薪与奖金周期 / 分配工作表",
       "获权分配经理",
@@ -208,6 +213,24 @@
     ]
   },
   "references": {
+    "PSGROUP": {
+      "component": "GP Pay Group / Calendar",
+      "meaning": "支付实体下可设多个工资组，每本日历归一个组",
+      "source": "Oracle PeopleSoft Global Payroll 9.1 手册",
+      "url": "https://docs.oracle.com/cd/E20215_01/hr91pbr1/eng/psbooks/hgpy/htm/hgpy04.htm"
+    },
+    "SAPAREA": {
+      "component": "SAP Payroll Area / Date Modifier",
+      "meaning": "同频率的人群可因发薪日期不同分别排期",
+      "source": "SAP HCM Payroll Basics 手册",
+      "url": "https://help.sap.com/docs/help/b15735bf78e847d3b228cdd8b8aa5897/403ec2531bb9b44ce10000000a174cb4.html"
+    },
+    "SAPVAR": {
+      "component": "SAP SuccessFactors Variable Pay",
+      "meaning": "按参与历史、绩效及制度预算办理浮动薪酬",
+      "source": "SAP SuccessFactors Variable Pay 手册",
+      "url": "https://help.sap.com/docs/successfactors-compensation/implementing-and-managing-variable-pay/sap-successfactors-variable-pay"
+    },
     "P01": {
       "component": "GP_PYENT",
       "meaning": "支付实体及支付组合",

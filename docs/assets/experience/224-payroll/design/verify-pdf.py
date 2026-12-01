@@ -65,6 +65,7 @@ for i in range(len(pdf)):
     report["results"].append(row)
     page.close()
 pdf.close()
+report["pdfSHA256"] = digest((atlas / "payroll-atlas.pdf").read_bytes())
 if len(sys.argv) > 1:
     Path(sys.argv[1]).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
 print(f"{report['pages']} 页，{report['pixelMatches']} 幅位图逐像素一致，{report['captions']} 个图号、中文标题与页码匹配，{len(samples)} 页另行渲染。")

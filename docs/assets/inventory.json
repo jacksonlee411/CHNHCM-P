@@ -9288,7 +9288,7 @@
       "id": "EXTERNAL-E224-PAYROLL-PAGES",
       "document": "CHNHCM-224",
       "source_record": "docs/assets/experience/224-payroll/design/catalog.json",
-      "source_repository": "本地 PeopleSoft HRMS 9.1、CubeBox 离线页面核对记录及 Oracle PeopleBooks 9.1 / 9.2.055",
+      "source_repository": "本地 PeopleSoft HRMS 9.1、CubeBox 离线页面核对记录、Oracle PeopleBooks 9.1 / 9.2.055 及 SAP 工资区域、发薪日和浮动薪酬手册",
       "scope": "工资配置、来源采用、周期分配与履行的桌面设计参照。逐页区分本地组件观察、手册对照及项目自有规则。",
       "registered": true,
       "extracted": false,

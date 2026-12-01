@@ -3192,11 +3192,11 @@
       "scope": "规定薪酬制度、组合适用、周期分配、工资归集和下发更正的目标边界及参考产品取舍。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 按用户同意的方案完成三轮文档评审",
-        "scope": "五项目标设计、单组兼容、组合资格三值判定及模块责任。",
+        "date": "2026-12-01",
+        "reviewer": "Codex 设计整改复验",
+        "scope": "同支付主体多工资组、共享定义及按任职支付责任归组。原五项总体设计按 223 前版评审查回。",
         "result": "accepted",
-        "evidence": "docs/verification/223-compensation-design-review.md"
+        "evidence": "docs/verification/224-payroll-prototype-revision.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3223,11 +3223,11 @@
       "scope": "规定来源顺序、原口径、映射、幂等采用、分段试算、封存与连续更正的职责及验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 按用户同意的方案完成三轮文档评审",
-        "scope": "原口径、版本缺口、不可变采用、跨批次消费、部分期间撤去及确认差额。",
+        "date": "2026-12-01",
+        "reviewer": "Codex 设计整改复验",
+        "scope": "任职归组生效与转组、成员日历及折算证据、已授予奖金的唯一发薪任职和逐项确认。",
         "result": "accepted",
-        "evidence": "docs/verification/223-compensation-design-review.md"
+        "evidence": "docs/verification/224-payroll-prototype-revision.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3254,11 +3254,11 @@
       "scope": "规定奖金与调薪周期的日期、名单、预算预占、逐行授予、修订及失败重办。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 按用户同意的方案完成三轮文档评审",
-        "scope": "日期取数、名单冻结、父子额度守卫、按行重办及授予更正。",
+        "date": "2026-12-01",
+        "reviewer": "Codex 设计整改复验",
+        "scope": "按人建册时从合格任职选一份、额度追加和原行预占、首次授予、原授予改派的消费及资金前提。",
         "result": "accepted",
-        "evidence": "docs/verification/223-compensation-design-review.md"
+        "evidence": "docs/verification/224-payroll-prototype-revision.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3307,12 +3307,18 @@
       "owner_branch": "wt-dev-c",
       "owner_role": "薪酬、工资及结算体验维护者",
       "owner": null,
-      "status": "draft",
+      "status": "in_review",
       "type": "functional_spec",
       "modules": ["M09", "M10", "M11", "M12", "M13", "M14", "M15", "M20", "X02", "X03"],
-      "scope": "按本仓薪酬蓝图逐页绘制桌面原型，串联制度、个人核定、工资配置、周期、核算、法定义务、履行及历史，逐页标识 PeopleSoft 参照。",
+      "scope": "按本仓薪酬蓝图逐页绘制桌面原型，串联制度、个人核定、工资配置、周期、核算、法定义务、履行及历史，逐页标识行业与本仓参照，说明发薪与待遇的日常维护、奖金参与和预算配置。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-01",
+        "reviewer": "Codex 设计整改复验",
+        "scope": "对应上轮 A–G 反例的设计整改、同公司双组及具名跨页路径、192 张图与离线导出。业务负责人签收另行登记。",
+        "result": "accepted",
+        "evidence": "docs/verification/224-payroll-prototype-revision.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -4646,6 +4652,130 @@
         ]
       },
       {
+        "path": "docs/verification/224-payroll-prototype-revision.md",
+        "related_documents": [
+          "CHNHCM-224",
+          "CHNHCM-220",
+          "CHNHCM-221",
+          "CHNHCM-222",
+          "CHNHCM-223"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "b37ab5f1dc0a4b141a93ddd137be77fb49f4f2f6",
+        "working_tree": "dirty",
+        "change_description": "基线已有分批业务评审、4380 只读原件、控件证据、合成算例和相应导航。此次按业务评审修订原型。",
+        "environment": "wt-dev-c，Chromium 140，1440×900 原图、原生 200% 及离线 HTML，PDFium 独立阅读器。",
+        "scope": "标准发薪与待遇维护、奖金计划配置，七批已知问题、同一组样例的工资、授予、退款、回执和开放期调整，图册与导出物。",
+        "purpose": "retest",
+        "conclusion": "框架和经办路径在明确边界内成立。修订 24 张原图、新增 11 张，共 192 张。2,080 项逐图检查、85 组跨图复算、194 页 PDF 通过。224 提交业务审阅。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "同公司两组归组的主岗、兼岗、待补及两本日历，项目级更正及替代单，首次授予及改派，机构款和银行查证。",
+            "result": "passed",
+            "evidence": "docs/verification/224-payroll-prototype-revision.md"
+          },
+          {
+            "check": "七批逐图核对与原生 200% 键盘到达，图号、对象、24 个验收场景及历史原图摘要。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-prototype-revision/summary.json"
+          },
+          {
+            "check": "按实际画面数据复算部分期间、两条确认分支、同额异项、预算追加、退款和部分回执。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-prototype-revision/samples.json"
+          },
+          {
+            "check": "逐张打开离线图册、按 13 条有序路径导航、原生 200% 核对 24 个关键视图。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-prototype-revision/gallery.json"
+          },
+          {
+            "check": "194 页 PDF 的图题、页码、参照及 193 幅源位图逐像素一致。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-prototype-revision/export.json"
+          },
+          {
+            "check": "49 个本地 PeopleSoft 参照的观察层级、192 张图注与实际导出引用。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-prototype-revision/sources.json"
+          },
+          {
+            "check": "与基线比较 M10 工资组及其任职归属、概念、术语和模块图。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-prototype-revision/m10-diagram.json"
+          },
+          {
+            "check": "客户制度签收及阶段二、三的 Go、数据库、银行、总账端到端业务验收。",
+            "result": "not_run",
+            "evidence": "docs/plans/223-compensation-payroll-roadmap.md"
+          }
+        ],
+        "limitations": [
+          "本次为设计与原型复验。固定 4380 使用已有只读原件，未更新运行环境。",
+          "两组日历、津贴和奖金制度、会计科目及回函采用合成数据，实际客户参数与外部回执由相应业务负责人提供。"
+        ]
+      },
+      {
+        "path": "docs/verification/224-payroll-business-review.md",
+        "related_documents": ["CHNHCM-224", "CHNHCM-220", "CHNHCM-221", "CHNHCM-222", "CHNHCM-223"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "b37ab5f1dc0a4b141a93ddd137be77fb49f4f2f6",
+        "working_tree": "clean",
+        "change_description": "已提交的 224 成稿及同期业务合同。",
+        "environment": "wt-dev-c，181 张原型及逐页源稿、对象合同、PeopleSoft 留存与 Oracle 参照。default 固定环境 Web 4380、API 8380、DB 54370，Chromium 140 两角色只读。",
+        "scope": "A 至 G 正常办理与变体，跨批共享映射、同法人两组及连续回算。",
+        "purpose": "review",
+        "follow_up": "docs/verification/224-payroll-prototype-revision.md",
+        "conclusion": "整体框架性和业务办理可行性均需修改方案。同法人双日历须裁决归组口径。正常奖金授予、逐项更正、机构归单与付款查证明细需补页。阶段一基本工资已有产品验收。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "与受评提交核对 A–G 的 181 张图、24 个业务验收、50 组目标对象、图册交付摘要，以及上轮逐图和 33 组样例。",
+            "result": "passed",
+            "evidence": "docs/verification/224-payroll-business-review.md"
+          },
+          {
+            "check": "本轮重新渲染 20 张问题相关画面，逐张核对桌面截图摘要并留存角色、可用按钮、可编辑字段及表头。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-business-review/controls.json"
+          },
+          {
+            "check": "4380 相同工资期与任职，两角色读到同一组缺项。两份指定核定修订均可定位到同一计划组成项。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-business-review/4380.json"
+          },
+          {
+            "check": "同法人两份任职在不同日历下能否从 C02、C03、C14、C15、C21 唯一决定归属、计薪分母与支付日。",
+            "result": "failed",
+            "evidence": "docs/verification/224-payroll-business-review.md"
+          },
+          {
+            "check": "按真实角色核对 A 的条件及基准成员、D 的逐项比较与补发日历、E 的首次奖金授予及唯一任职、F 的回单分配、G 的终态登记。",
+            "result": "failed",
+            "evidence": "docs/verification/224-payroll-business-review.md"
+          },
+          {
+            "check": "独立复算两本日历对应的应计及净额、连续确认和待办分支、同额逐项变化，并核对留存的 4380 日期与来源。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-business-review/check_examples.py"
+          },
+          {
+            "check": "阶段二、三正式业务及渠道端到端产品验收和业务负责人签收。",
+            "result": "not_run",
+            "evidence": "docs/plans/223-compensation-payroll-roadmap.md"
+          }
+        ],
+        "limitations": [
+          "本轮沿受评成稿推演，未修改原图。原 1,850 项布局和 183 页 PDF 的逐像素复验沿用同版证据。",
+          "新增工资、税费、资金和成本金额为合成预期。4380 本轮只读，PeopleSoft 引用既有实机留存，业务负责人尚未签收。"
+        ]
+      },
+      {
         "path": "docs/verification/224-payroll-prototype-rounds.md",
         "related_documents": [
           "CHNHCM-224"
@@ -4659,6 +4789,7 @@
         "environment": "wt-dev-c，m03-manual-d 4380 本地只读，Chromium 1440 × 900 和原生 200%，PDFium，136 张初稿及已留存的 PeopleSoft 实机记录。",
         "scope": "逐页业务内容、角色、异常和历史，分阶段重新绘制、实际画面和导出物。",
         "purpose": "review",
+        "follow_up": "docs/verification/224-payroll-business-review.md",
         "conclusion": "七阶段完成 181 张原型，1,850 项逐图检查及合册回归通过。33 组跨图样本和 183 页 PDF 通过。业务负责人签收及真实工资运行按实施记录。",
         "evidence_access": "mixed",
         "results": [

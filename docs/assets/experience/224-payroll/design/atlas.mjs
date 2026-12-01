@@ -45,7 +45,13 @@ function section(block, page) {
     const cells = (row,rowIndex) => row.map((v,i) => {
       const edit = block.inputs?.[i];
       if (edit && (!edit.rows || edit.rows.includes(rowIndex))) {
-        return '<td><input class="editor table-editor" aria-label="' + esc(edit.label + ' · ' + row[0]) + '" value="' + esc(v) + '"></td>';
+        const label = esc(edit.label + ' · ' + row[0]);
+        const choices = edit.optionsByRow?.[rowIndex] ?? edit.options;
+        if (choices) {
+          const options = [...new Set([v, ...choices])].map(value => '<option>' + esc(value) + '</option>');
+          return '<td><select class="editor table-editor" aria-label="' + label + '">' + options.join('') + '</select></td>';
+        }
+        return '<td><input class="editor table-editor" aria-label="' + label + '" value="' + esc(v) + '"></td>';
       }
       const link = block.columns[i] === '可办动作' || (['list','sheet'].includes(page.layout) && i === Math.max(nameIndex, 0));
       const cls = numeric[i] ? 'numeric' : link ? 'rowlink' : /待补|缺少|待确认|未查明/.test(v) ? 'attn' : '';

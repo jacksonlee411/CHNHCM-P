@@ -1,0 +1,111 @@
+{
+  "baseline": "b37ab5f1dc0a4b141a93ddd137be77fb49f4f2f6",
+  "assembledUTC": "2026-12-01T08:25:37.759123+00:00",
+  "initialPages": 181,
+  "changedOriginalPNGs": [
+    "A07",
+    "A08",
+    "A09",
+    "B01",
+    "B03",
+    "C01",
+    "C02",
+    "C03",
+    "C08",
+    "C14",
+    "C15",
+    "C21",
+    "D05",
+    "D14",
+    "D16",
+    "D20",
+    "D22",
+    "D29",
+    "E03",
+    "E07",
+    "E10",
+    "F01",
+    "F14",
+    "G06"
+  ],
+  "untouchedOriginalCount": 157,
+  "added": [
+    "A23",
+    "C25",
+    "C26",
+    "C27",
+    "D39",
+    "E23",
+    "E24",
+    "E25",
+    "F29",
+    "G24",
+    "G25"
+  ],
+  "finalPages": 192,
+  "stages": {
+    "A": {
+      "original": 22,
+      "delivered": 23,
+      "finalChecks": 261,
+      "issues": 0,
+      "contactSheetSHA256": "937ce0336d3179dd851c09cf3a3288d542a744599df187fa2fadf091c4f2cb0d"
+    },
+    "B": {
+      "original": 24,
+      "delivered": 24,
+      "finalChecks": 251,
+      "issues": 0,
+      "contactSheetSHA256": "b9495c648fa7484868af32216395c8035cef20328f77fe5cd5c33e6b80a2933b"
+    },
+    "C": {
+      "original": 24,
+      "delivered": 27,
+      "finalChecks": 295,
+      "issues": 0,
+      "contactSheetSHA256": "4ca0ce5394163aa27f0d895b0e94a81a11518db218f91b6cd547aeda73293fed"
+    },
+    "D": {
+      "original": 38,
+      "delivered": 39,
+      "finalChecks": 425,
+      "issues": 0,
+      "contactSheetSHA256": "508c999c1c85dbe268b01df6ed5be2b35fc53474d3f161969eff3cf5986c12cc"
+    },
+    "E": {
+      "original": 22,
+      "delivered": 25,
+      "finalChecks": 276,
+      "issues": 0,
+      "contactSheetSHA256": "5efd8afe38938b678584f3d630efe9c6318d6139708d38530eb6c803c464057f"
+    },
+    "F": {
+      "original": 28,
+      "delivered": 29,
+      "finalChecks": 304,
+      "issues": 0,
+      "contactSheetSHA256": "f78f314f602c87cb88a82949967addd95e51bcc264a6cb08a389b4ec3648243a"
+    },
+    "G": {
+      "original": 23,
+      "delivered": 25,
+      "finalChecks": 267,
+      "issues": 0,
+      "contactSheetSHA256": "b6950133cd43bd9d5c8d6798095c2a356549c167e5bbee0a916572599f241801"
+    }
+  },
+  "finalChecks": 2079,
+  "pdfPages": 194,
+  "pdfPixelMatches": 193,
+  "sampleChecks": 85,
+  "galleryJourneys": 13,
+  "nativeGalleryViews": 24,
+  "coverageCases": 24,
+  "objectGroups": 51,
+  "verifiedLocalSourceComponents": 49,
+  "outputSHA256": {
+    "index.html": "433886104decb9b69587e544d44e754c2c7bc6c88e098fa3de7b067944b312df",
+    "overview.png": "ad5f473d8cd6a10d9dd488244e1cbabe0bfe228c3e7d1fdad2745af726d4c914",
+    "payroll-atlas.pdf": "eb93174522cdf1c4140da559e9dd738f0f55549b15c3d8249c0d2244910d8697"
+  }
+}
