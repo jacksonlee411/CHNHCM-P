@@ -31177,10 +31177,10 @@
         "format": "numbered",
         "purpose": "acceptance",
         "status": "final",
-        "date": "2026-12-01",
+        "date": "2026-12-02",
         "base_commit": "7ce18c9d66cfd64048d7593b18ec8af7cbbbbc58",
         "working_tree": "clean",
-        "change_description": "主线工资历史、工资试算及目录删除的合并版本。2,131 份构建输入核对干净 Git 对象，两份 Go 可执行文件独立重建相同。",
+        "change_description": "主线工资历史、工资试算及目录删除的合并版本。2,131 份构建输入与 Git 对象相符。正式 PR 首轮四个失败分片按同样本复验，API、upgrader 和五份 Web 产物再次重建相同。",
         "environment": "wt-dev-e，专属 PostgreSQL 和 Chromium，固定 4496、4497。",
         "scope": "同一构建按 406 顺序核对 45 类实页，专属库真实办理与旧库升级，原数据及现权下的 4496、4497 实页交接。",
         "results": [
