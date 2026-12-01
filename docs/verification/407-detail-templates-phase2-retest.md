@@ -6,7 +6,7 @@
 
 复评起点为 `78fc5f8`，含第二阶段原产品 `94781cb` 和分批方案 `b213a58`。第一阶段产品与交接为 `a0468fb` 和 `8fa9f58`。同步基线含主线 `1569e74`。首批修复为 `c99be04`，保存定位和筛选修复为 `9627df5`。部门及岗位编制的返回修复进入最终产品 `677f874c8fb30bc34925dc3a20cce2d675213f28`。逐类验收沿用 406 类型键。
 
-[407 分批方案](../plans/407-detail-maintenance-templates.md#5-第二阶段分批方案) · [第二阶段首次验收](407-detail-templates-phase2.md) · [第一阶段验收](407-detail-templates-phase1.md) · [406 对象清单](data/406-detail-object-survey/objects.csv)
+[407 分批方案](../archive/plans/407-detail-maintenance-templates.md#5-第二阶段分批方案) · [第二阶段首次验收](407-detail-templates-phase2.md) · [第一阶段验收](407-detail-templates-phase1.md) · [406 对象清单](data/406-detail-object-survey/objects.csv)
 
 ## 2 多轮评审与整改
 

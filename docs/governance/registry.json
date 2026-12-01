@@ -4309,7 +4309,7 @@
     {
       "id": "CHNHCM-407",
       "title": "三套详情维护模板实施方案",
-      "path": "docs/plans/407-detail-maintenance-templates.md",
+      "path": "docs/archive/plans/407-detail-maintenance-templates.md",
       "owner_branch": "wt-dev-e",
       "owner_role": "业务对象与共享页面维护者",
       "owner": null,
@@ -4334,10 +4334,17 @@
         "result": "accepted",
         "evidence": "docs/verification/407-detail-templates-review.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-01",
+        "reason": "三阶段 6＋30＋9 类逐项验收，最终产品按 406 全部 45 个类型键复查通过，末轮完整复评无新增主要问题。"
+      },
+      "archive": {
+        "date": "2026-12-01",
+        "reason": "共享体验及模型由 012、316 承接，业务办理归各对象合同。阶段证据见三份验收及第二阶段复验；地址类型多段、区划批量更名和撤销误停由领域目录负责人另行裁定。",
+        "previous_path": "docs/plans/407-detail-maintenance-templates.md"
+      }
     },
     {
       "id": "CHNHCM-030",
@@ -29457,6 +29464,52 @@
           "第三阶段的九类办理对象另行验收。"
         ],
         "conclusion": "六轮复评及整改后，第二阶段 30/30，累计 36/45。两个固定地址更新后复查通过。",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/407-detail-templates-phase3.md",
+        "related_documents": [
+          "CHNHCM-407",
+          "CHNHCM-406",
+          "CHNHCM-012",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-01",
+        "base_commit": "37203074bfa8c20520a5666a09d87e87b98bfec1",
+        "working_tree": "clean",
+        "change_description": "最终产品先行本地提交，按准确源码和固定 Web/API 构建复查。",
+        "environment": "wt-dev-e 的 4496、4497、专属真实 PostgreSQL 与有界面 Chromium。",
+        "scope": "第三阶段九类办理以及前两阶段 36 类的最终构建复查。",
+        "results": [
+          {
+            "check": "四批九类逐项核查办理、保存单位、原引用、查询及受限角色。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase3.md"
+          },
+          {
+            "check": "最终构建核对 406 全部 45 个键的实页、桌面与 Chromium 原生 200%。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase3.md"
+          },
+          {
+            "check": "make check、按影响的 PostgreSQL 集成与分批浏览器回归。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase3.md"
+          },
+          {
+            "check": "两个固定环境切换前后各 229 张表对账及用户原地址复验。",
+            "result": "passed",
+            "evidence": "docs/verification/407-detail-templates-phase3.md"
+          }
+        ],
+        "limitations": [
+          "全仓未筛选 make integration 触及每包 20 分钟时限，按改动影响及现场中断项复跑。",
+          "4497 按现行开放的查询授权保留工资任期。实际金额、失权及冲突在专属环境复验。"
+        ],
+        "conclusion": "第三阶段 9/9，按 406 唯一键累计 45/45，末轮完整复评没有新增主要问题。",
         "evidence_access": "repository"
       }
     ]

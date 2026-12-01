@@ -2,7 +2,7 @@
 
 ## 1 结论与基线
 
-2026-12-01，第二阶段 30 类通过。与第一阶段的六类合计 36/45。按 406 类型键逐类计数，同一父页的明细、范围或策略各有自己的样本和验证结果。两个手工环境使用产品提交 `94781cb687ca74d5fc5951878e5283480022181e`。[分批方案与三轮方案评审](../plans/407-detail-maintenance-templates.md#5-第二阶段分批方案) · [406 对象原表](data/406-detail-object-survey/objects.csv) · [阶段一验收](407-detail-templates-phase1.md)
+2026-12-01，第二阶段 30 类通过。与第一阶段的六类合计 36/45。按 406 类型键逐类计数，同一父页的明细、范围或策略各有自己的样本和验证结果。两个手工环境使用产品提交 `94781cb687ca74d5fc5951878e5283480022181e`。[分批方案与三轮方案评审](../archive/plans/407-detail-maintenance-templates.md#5-第二阶段分批方案) · [406 对象原表](data/406-detail-object-survey/objects.csv) · [阶段一验收](407-detail-templates-phase1.md)
 
 固定工作树 wt-dev-e 从 `8fa9f58` 开始，已有 20 个本地提交，工作区和 stash 为空。保留第一阶段产品 `a0468fb` 及交接，合入主线 `1569e74`，同步提交 `6018bd0`。文档登记表按路径合并，目录按登记重新生成。先提交批次方案 `b213a58`，再提交受测产品。核对依据包括 012、316、按日维护 120、121 和各对象的现行合同。[共享交互](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-maintenance-templates) · [模型分类](../architecture/316-object-and-configuration-models.md#maintenance-presentation) · [按日合同](../specs/m02/120-dated-maintenance-technical-contract.md) · [接入矩阵](../specs/m02/121-dated-object-admission-matrix.md)
 
