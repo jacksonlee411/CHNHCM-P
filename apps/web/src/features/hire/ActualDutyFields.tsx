@@ -29,6 +29,7 @@ export function DutyOriginal({evidence}: {evidence: Models['RecordedDuty']}) {
     <ObjectDetailField label="实际履职期间">{evidence.from} 至 {lastDutyDay(evidence.until) || '持续履职'}</ObjectDetailField>
     {evidence.dispatchNumber && <ObjectDetailField label="派岗决定">{evidence.dispatchNumber}</ObjectDetailField>}
     {evidence.number && <ObjectDetailField label="出勤原件">{evidence.issuer} · {evidence.number}</ObjectDetailField>}
+    {evidence.version && <ObjectDetailField label="出勤原件修订">{evidence.version}</ObjectDetailField>}
     <ObjectDetailField label="履职核实至">{evidence.observedThrough}</ObjectDetailField>
   </>;
 }
@@ -68,6 +69,9 @@ export function ActualDutyFields({draft, update, view, csrf}: {
   }
   const selected = sourceKey(draft.dutySource);
   if (draft.dutySource && !sources.some(option => sourceKey(option) === selected)) sources.push(draft.dutySource);
+  const observation = read.data?.observations.find(item =>
+    item.id === draft.dutySource?.observation?.id && item.version === draft.dutySource.observation.version
+  );
   return <>
     <ObjectTextField type="date" required label="实际履职开始日" value={draft.day}
       onChange={e => update({...draft, day: e.target.value})}/>
@@ -80,6 +84,10 @@ export function ActualDutyFields({draft, update, view, csrf}: {
       <MenuItem value="">不引用</MenuItem>
       {sources.map(option => <MenuItem key={sourceKey(option)} value={sourceKey(option)}>{option.label}</MenuItem>)}
     </ObjectTextField>}
+    {observation && <>
+      <ObjectDetailField label="原件出勤期间">{observation.from} 至 {lastDutyDay(observation.until) || '持续出勤'}</ObjectDetailField>
+      <ObjectDetailField label="出勤原件修订">{observation.version}</ObjectDetailField>
+    </>}
     {read.error && <Typography role="alert" color="error">履职资料读取失败：{read.error}</Typography>}
   </>;
 }

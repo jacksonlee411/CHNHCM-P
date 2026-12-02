@@ -497,12 +497,16 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,70)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,71)::bigint)
           OR ($1 AND (
-            (cardinality(versions) BETWEEN 2 AND 69 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            (cardinality(versions) BETWEEN 2 AND 70 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
             OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,68)::bigint) || ARRAY[70::bigint]
+            -- Catalog deletion shipped on 66 plus 69. The upgrader may already have filled 67 or 68.
+            OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint,71::bigint]
+            OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint,71::bigint]
+            OR versions=ARRAY(SELECT generate_series(1,69)::bigint) || ARRAY[71::bigint]
             -- The audit release shipped 66 on 64 before address revision links at 65.
             OR versions=ARRAY(SELECT generate_series(1,64)::bigint) || ARRAY[66::bigint]
             -- The security installation reached 64 before the salary release at 63.
@@ -532,6 +536,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND ((71=ANY(versions))=(to_regclass('personnel.address_type_stop_deletion') IS NOT NULL)
+            AND (71=ANY(versions))=(to_regprocedure('access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+            AND (71<>ALL(versions) OR EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('personnel.address_type_stop_deletion') AND tgname='immutable_deletion' AND tgenabled='O')))
           AND (CASE WHEN 65=ANY(versions) THEN
             EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('personnel.address_type_revision') AND attname='previous_revision' AND atttypid='uuid'::regtype AND NOT attisdropped)
             AND (SELECT count(*)=3 FROM pg_constraint WHERE conrelid=to_regclass('personnel.address_type_revision') AND convalidated

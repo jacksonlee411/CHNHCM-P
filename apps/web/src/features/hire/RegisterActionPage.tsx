@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Alert, Box, Button, Stack, Typography } from '@mui/material';
+import { Alert, Button, Stack } from '@mui/material';
+import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import { api, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
-import { HistoryNotice, ObjectForm, RecordBackButton, RecordControl, RecordPager } from '@chnhcm/ui';
+import { HistoryNotice, ObjectDetailIdentity, ObjectDetailSheet, ObjectForm, RecordBackButton, RecordPage, RecordPager } from '@chnhcm/ui';
 import { usePageTitle } from '../../shared/navigation';
 import * as person from '../personnel/api';
 import { EmployeeHire, employment } from './HirePage';
@@ -150,9 +151,9 @@ function ActionDetail({
     );
   const readOnlyOriginal = revision || entered !== actionId ? archived.data : original.data;
   return (
-    <Box className="standard-page object-page">
-      <RecordControl
-        identity={
+    <RecordPage
+      bodyLabel="办理明细"
+      identity={
           <>
             {canReturn.data?.canList && (
               <RecordBackButton component={Link} to={registerPath + '?' + list} label="返回办理记录" />
@@ -160,7 +161,7 @@ function ActionDetail({
             办理记录
           </>
         }
-        navigation={
+      navigation={
           nav && !stepFailed && mode !== 'editing' ? (
             <RecordPager
               previous={!!nav.previous}
@@ -171,7 +172,7 @@ function ActionDetail({
             />
           ) : null
         }
-        actions={
+      actions={
           <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
             {a && browsing && (
               <>
@@ -213,10 +214,11 @@ function ActionDetail({
             <div ref={setActionSlot} style={{ display: 'contents' }} />
           </Stack>
         }
-      />
-      <div ref={setHistorySlot} style={{ display: 'contents' }} />
-      {fallback && historical && <HistoryNotice onReturn={() => goRevision('')} label="返回当前原件" />}
-      <Box className="page-scroll" role="region" aria-label="办理明细" tabIndex={0} data-page-scroll>
+      notices={<>
+        <div ref={setHistorySlot} style={{ display: 'contents' }} />
+        {fallback && historical && <HistoryNotice onReturn={() => goRevision('')} label="返回当前原件" />}
+      </>}
+    >
         {original.error && (
           <Alert severity="error" action={<Button onClick={original.refresh}>重试</Button>}>
             {original.error}
@@ -228,13 +230,12 @@ function ActionDetail({
           </Alert>
         )}
         {a && (
-          <>
-            <Typography component="h1" variant="h5">
-              {original.data?.personName && <>{original.data.personName} · {original.data.personNumber} · </>}{actionLabel(a)} ·{' '}
-              {relationAction(a.kind)
-                ? '工作关系'
-                : a.recordNumber + ' 号' + (a.primaryJob ? '主岗' : '兼岗')}
-            </Typography>
+          <ObjectDetailSheet identity={<ObjectDetailIdentity
+            icon={<AssignmentOutlinedIcon />}
+            title={[original.data?.personName, original.data?.personNumber, actionLabel(a),
+              relationAction(a.kind) ? '工作关系' : a.recordNumber + ' 号' + (a.primaryJob ? '主岗' : '兼岗'),
+            ].filter(Boolean).join(' · ')}
+          />}>
             {cancel && overview.data && !current?.canCancel && (
               <Alert severity="info">当前不可撤销这笔办理。</Alert>
             )}
@@ -274,9 +275,8 @@ function ActionDetail({
                 </Alert>
               )}
             </ObjectForm>
-          </>
+          </ObjectDetailSheet>
         )}
-      </Box>
-    </Box>
+    </RecordPage>
   );
 }

@@ -20,6 +20,8 @@ type ContractProcess struct {
 	LeaveAction string `json:"leaveAction,omitempty"`
 }
 type Contract struct {
+	CanRenew bool `json:"canRenew,omitempty"`
+	CanEnd   bool `json:"canEnd,omitempty"`
 	ContractRef
 	Employment string `json:"employment"`
 	Number     string `json:"number"`
@@ -69,6 +71,16 @@ type ContractReceipt struct {
 	Outcome      string `json:"outcome"`
 	ID           string `json:"id,omitempty"`
 	Version      string `json:"version,omitempty"`
+}
+
+func (c Contract) RenewalStart() string {
+	if c.Next != "" {
+		return ""
+	}
+	if c.End != "" {
+		return c.End
+	}
+	return c.Until
 }
 
 func (c Contract) RemainsAt(day string) bool {

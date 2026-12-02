@@ -97,25 +97,10 @@ func TestStaffing307PairAndAdoption(t *testing.T) {
 		t.Fatal("same-family addition must inherit")
 	}
 	v = p.After
-	p = apply(t, v, Command{Action: "INSERT_LIFECYCLE_PAIR", AnchorID: v.Records[0].ID, StopDate: "2002-01-01", StartDate: "2004-01-01", StopReason: "JOB_CLOSURE", StartReason: "JOB_RESUMPTION"})
-	if len(p.Adopt) != 1 || p.After.Records[1].Adoption != a {
-		t.Fatal("pair recovery must newly adopt")
-	}
-	v = p.After
-	v.Records[2].Adoption = Adoption{FamilyID: a.FamilyID, Date: "2004-01-01", Source: foundation.NewID(), RecordID: foundation.NewID(), Revision: foundation.NewID()}
-	original := v.Records[2].Adoption
-	cmd := Command{Action: "MAINTAIN_LIFECYCLE_PAIR", StopID: v.Records[1].ID, StopRevision: v.Records[1].Revision, StartID: v.Records[2].ID, StartRevision: v.Records[2].Revision, StopDate: "2003-01-01", StartDate: "2004-01-01", StopReason: "JOB_CLOSURE", StartReason: "JOB_RESUMPTION"}
-	p = apply(t, v, cmd)
-	if len(p.Adopt) != 0 || p.After.Records[2].Adoption != original {
-		t.Fatal("stop-only change replaced recovery evidence")
-	}
-	v = p.After
-	cmd.Action = "DELETE_LIFECYCLE_PAIR"
-	cmd.StopRevision = v.Records[1].Revision
-	cmd.StartRevision = v.Records[2].Revision
-	v = apply(t, v, cmd).After
-	if len(v.Records) != 2 || v.Records[1].Adoption != a {
-		t.Fatal("pair delete did not retain independent evidence")
+	for _, op := range []string{"REACTIVATE", "INSERT_LIFECYCLE_PAIR", "MAINTAIN_LIFECYCLE_PAIR", "DELETE_LIFECYCLE_PAIR"} {
+		if _, err := Build(Job, v.Enterprise, v, Command{Action: op, ExpectedSource: v.Source}); err == nil {
+			t.Fatalf("accepted retired action %s", op)
+		}
 	}
 }
 func TestStaffing307LifecycleInheritanceAndHiddenFields(t *testing.T) {
@@ -128,14 +113,23 @@ func TestStaffing307LifecycleInheritanceAndHiddenFields(t *testing.T) {
 		t.Fatal("implicit inherited change missing")
 	}
 	v = p.After
-	p = apply(t, v, Command{Action: "REACTIVATE", AnchorID: v.Records[1].ID, Date: "2020-01-01", Type: "REACTIVATE", Reason: "JOB_RESUMPTION"})
-	if len(p.Adopt) != 1 {
-		t.Fatal("new recovery must adopt")
-	}
-	v = p.After
-	c := Command{Action: "DELETE", ExpectedSource: v.Source, RecordID: v.Records[1].ID, ExpectedRevision: v.Records[1].Revision}
-	if _, e := Build(Job, v.Enterprise, v, c); e == nil {
-		t.Fatal("broken recovery sequence accepted")
+	// Published before catalog cutover. The resume independently adopted
+	// a function, family and grade set and must keep all three proofs.
+	resume := v.Records[0]
+	resume.ID, resume.Revision = foundation.NewID(), foundation.NewID()
+	resume.Type, resume.Date, resume.End = "REACTIVATE", "2020-01-01", ""
+	resume.Adoption.Source = foundation.NewID()
+	resume.Function.Source = foundation.NewID()
+	resume.Grades = GradeMembers{{GradeID: foundation.NewID(), Adopted: ReferenceAdoption{Revision: foundation.NewID()}}}
+	v.Records[1].End = resume.Date
+	v.Records = append(v.Records, resume)
+	stop := v.Records[1]
+	p = apply(t, v, Command{Action: "DELETE", RecordID: stop.ID, ExpectedRevision: stop.Revision})
+	nextRecord := p.After.Records[1]
+	if nextRecord.ID != resume.ID || nextRecord.Date != resume.Date || nextRecord.Type != "CHANGE" ||
+		nextRecord.Function != resume.Function || nextRecord.Adoption != resume.Adoption || !nextRecord.Grades.EqualRevision(resume.Grades) ||
+		len(p.Adopt)+len(p.AdoptFunctions) != 0 || !Covers(p.After, stop.Date, "") || Covers(v, stop.Date, "") {
+		t.Fatal("deleting the stop changed independent adoptions or lost the historical gap")
 	}
 }
 func TestStaffing307FullCoverage(t *testing.T) {
@@ -154,7 +148,10 @@ func TestStaffing307FullCoverage(t *testing.T) {
 	if e := ValidateCoverage(j, map[string]Timeline{f.ID: f}); e != nil {
 		t.Fatal(e)
 	}
-	j = apply(t, j, Command{Action: "REACTIVATE", AnchorID: j.Records[1].ID, Date: "2031-01-01", Type: "REACTIVATE", Reason: "JOB_RESUMPTION"}).After
+	resume := j.Records[0]
+	resume.ID, resume.Type, resume.Date, resume.End = foundation.NewID(), "REACTIVATE", "2031-01-01", ""
+	j.Records[1].End = resume.Date
+	j.Records = append(j.Records, resume)
 	if e := ValidateCoverage(j, map[string]Timeline{f.ID: f}); e == nil {
 		t.Fatal("future restoration was ignored")
 	}
@@ -193,6 +190,34 @@ func TestRetiredEnglishNameOnStoredStaffingRecords(t *testing.T) {
 			fields := ChangedFields(Timeline{}, after, Command{Action: "CREATE"})
 			if !slices.Contains(fields, "name") || slices.Contains(fields, "nameEn") {
 				t.Fatal("changed fields include an archived value", fields)
+			}
+		})
+	}
+}
+
+func TestCatalog408SelectionBoundaries(t *testing.T) {
+	for _, kind := range []Kind{JobFunction, Family, Job, Grade, Ladder} {
+		t.Run(string(kind), func(t *testing.T) {
+			create := Command{Action: "CREATE", Type: "CREATE", Date: "2026-12-15", Code: "S408", Changes: map[string]*string{"name": str("目录样本")}}
+			if kind == Job {
+				create.Changes["jobFamilyId"] = str(foundation.NewID())
+				create.Changes["jobFunctionId"] = str(foundation.NewID())
+			}
+			if kind == Ladder {
+				create.Grades = MembershipPatch{Present: true, IDs: []string{gradeA}}
+			}
+			first, err := Build(kind, foundation.NewID(), Timeline{}, create)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stopped := apply(t, first.After, Command{Action: "DEACTIVATE", Type: "DEACTIVATE", Date: "2026-12-16", AnchorID: first.Selected})
+			if Covers(stopped.After, "2026-12-14", "2026-12-15") || !Covers(stopped.After, "2026-12-15", "2026-12-16") || Covers(stopped.After, "2026-12-16", "") {
+				t.Fatal("selection must cover just the first day")
+			}
+			stop := stopped.After.Records[1]
+			restored := apply(t, stopped.After, Command{Action: "DELETE", RecordID: stop.ID, ExpectedRevision: stop.Revision})
+			if restored.Selected != first.Selected || !Covers(restored.After, "2026-12-16", "") || slices.Contains(stopped.Fields, "operationReason") {
+				t.Fatal("deleting the stop must restore qualification without requiring reason entry")
 			}
 		})
 	}

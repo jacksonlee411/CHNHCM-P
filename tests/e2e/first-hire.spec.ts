@@ -1,3 +1,4 @@
+import { legal408, location408 } from "./catalog408-journeys";
 import { desktopViewports } from './desktop-viewports.mjs';
 import {openPersonnel} from './app-navigation';
 import { chromium, type Locator } from '@playwright/test';
@@ -8,7 +9,7 @@ import { localConnection } from '../../scripts/local-runtime.mjs';
 import { test, expect, type Page } from './fixtures';
 import { request, apiBU, apiDepartment } from './dated-object-support';
 import { database } from './community-list-support.mjs';
-import { namedMenu308, seed308 } from './staffing308-support';
+import { action308, namedMenu308, seed308 } from './staffing308-support';
 import { seedPosition } from './staffing312-support';
 
 import { signIn, seed } from './hire-fixture';
@@ -55,10 +56,12 @@ async function selectIssuedDecision(page: Page, sample: Awaited<ReturnType<typeo
       job: { id: sample.jobId, name: sample.job },
     },
   ];
+  const otherName = '同份名单乙' + randomUUID().slice(0, 8);
   if (roster) {
     const other = await request(page, 'POST', '/api/v1/persons', {
       submissionId: randomUUID(),
-      name: '同份名单另一人',
+      name: otherName,
+      primaryDocument: {kind: 'passport', number: 'SYN-' + randomUUID()},
     });
     expect(other.status).toBe(200);
     rows.push({ ...rows[0], person: other.body.id, line: randomUUID() });
@@ -89,7 +92,7 @@ async function selectIssuedDecision(page: Page, sample: Awaited<ReturnType<typeo
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
     .toBe(true);
-  return { ...ref, number };
+  return { ...ref, number, rows, otherName };
 }
 async function journey(
   page: Page,
@@ -113,11 +116,35 @@ async function journey(
   await button('保存').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading',{name:'本人办理历史'})).toBeVisible();
-  await button('查看原办理').click();
+  const corrected = await request(page, 'POST', '/api/v1/appointment-decisions', {
+    source: ref.source, expected: ref.version, number: ref.number, roster,
+    rows: ref.rows.map(row => ({...row, department: {...row.department, name: '换版后部门原文'}})),
+  }, randomUUID());
+  expect(corrected.status, corrected.body.message).toBe(200);
+  await expect(button('查看原办理')).toHaveAttribute('aria-expanded','true');
   await expect(page.getByText('采用规则 T02-employee-1')).toBeVisible();
   await expect(page.getByText('任用决定 ' + ref.number)).toBeVisible();
   await expect(page.getByText('原单 ' + ref.source + '，修订 ' + ref.version)).toBeVisible();
   if (ref.line) await expect(page.getByText('名单行 ' + ref.line + '，修订 ' + ref.version)).toBeVisible();
+  await expect(page.getByText(sample.department, {exact:true})).toBeVisible();
+  await expect(page.getByText('换版后部门原文', {exact:true})).toHaveCount(0);
+  if (roster) {
+    const firstHistory = page.url();
+    await openPerson(page, ref.otherName);
+    await page.getByRole('link', {name:'办理入职',exact:true}).click();
+    await page.getByRole('combobox', {name:'任用依据'}).click();
+    await page.getByRole('option', {name:ref.number,exact:true}).click();
+    await expect(page.getByText('换版后部门原文', {exact:true})).toBeVisible();
+    await button('保存').click();
+    await expect(button('查看原办理')).toHaveAttribute('aria-expanded','true');
+    await expect(page.getByText('名单行 ' + ref.rows[1].line + '，修订 ' + corrected.body.version)).toBeVisible();
+    await page.goto(firstHistory);
+    await expect(button('撤销未来入职')).toBeVisible();
+  }
+  const withdrawal = await request(page, 'POST', '/api/v1/appointment-decisions', {
+    source: ref.source, expected: corrected.body.version, number: ref.number, roster, withdrawn:true, rows:[],
+  }, randomUUID());
+  expect(withdrawal.status, withdrawal.body.message).toBe(200);
   await expect(page.getByLabel('查询日期')).toHaveCount(0);
   expect((await request(page,'GET','/api/v1/persons/'+sample.id+'/employment?businessAt=2027-03-31')).body).toMatchObject({people:0,assignments:0,seats:0});
   await button('撤销未来入职').click();
@@ -374,6 +401,52 @@ async function openEmployeeAssignment(page: Page,sample:Awaited<ReturnType<typeo
   }
   return { row, search };
 }
+test('408 岗位和未来按职务任职分别保护其职务的全期间', async ({ page }) => {
+  await signIn(page);
+  const family = await seed308(page, 'jobfamily');
+  const position = await seedPosition(page, 'position', family.id);
+  const sample = await seed(page, true, '2027-04-01', { familyId: family.id });
+  const { hire } = await hireAtLocation(page, sample);
+  const assignmentPath = '/api/v1/assignments/' + hire.assignment + '?businessAt=2027-04-01';
+  const positionPath = '/api/v1/positions/' + position.id;
+  const originalAssignment = (await request(page, 'GET', assignmentPath)).body;
+  const originalPosition = (await request(page, 'GET', positionPath)).body;
+
+  for (const job of [position.job, { id: sample.jobId, name: sample.job }]) {
+    await namedMenu308(page, '职务', '职务配置', '/settings/staffing/jobs');
+    const search = page.getByRole('textbox', { name: '搜索编码或名称', exact: true });
+    await search.fill(job.name);
+    await page.getByRole('button', { name: '查询', exact: true }).click();
+    await page.getByRole('link', { name: job.name, exact: true }).click();
+    await action308(page, '更正记录');
+    await page.getByRole('textbox', { name: '主要职责', exact: true }).fill('408 合成职责更正');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(page.locator('.object-form')).toHaveCount(0);
+    const path = '/api/v1/jobs/' + job.id;
+    const baseline = (await request(page, 'GET', path)).body;
+    await action308(page, '停用');
+    await page.getByLabel('生效日期').and(page.locator('input')).fill('2027-06-01');
+    const answer = page.waitForResponse(r => new URL(r.url()).pathname === path + '/deactivate');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    expect((await answer).status()).toBe(409);
+    await expect(page.locator('#staffing-error')).toContainText('2027-06-01');
+    expect((await request(page, 'GET', path)).body.headSourceVersion).toBe(baseline.headSourceVersion);
+    await page.getByRole('button', { name: '取消编辑', exact: true }).click();
+    await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  }
+  await namedMenu308(page, '岗位', '职务配置', '/settings/staffing/positions');
+  await page.getByRole('textbox', { name: '搜索编码或名称', exact: true }).fill(position.code);
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await page.getByRole('link', { name: position.name, exact: true }).click();
+  await expect(page.getByRole('heading', { name: position.name, level: 1 })).toBeVisible();
+  expect((await request(page, 'GET', positionPath)).body.headSourceVersion).toBe(originalPosition.headSourceVersion);
+  await openEmployeeAssignment(page, sample);
+  await expect(page).toHaveURL(url => url.pathname.endsWith('/assignments/' + hire.assignment));
+  const after = (await request(page, 'GET', assignmentPath)).body;
+  expect(after.state).toEqual(originalAssignment.state);
+  expect(after.sourceVersion).toBe(originalAssignment.sourceVersion);
+});
+
 async function chooseEffectiveDate(page: Page, day: string) {
   const axis=page.getByRole('navigation',{name:'生效日期'});
   await expect(axis.locator('button[aria-current="date"]')).toBeVisible();
@@ -666,6 +739,7 @@ async function registerJourney(page: Page, sample: Awaited<ReturnType<typeof see
   await row.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL((url) => url.pathname.endsWith('/' + created.body.action));
+  await expect(page.getByRole('region', {name:'办理明细'}).locator('.object-detail-identity h1')).toContainText('数据更改');
   await expect(page.getByRole('heading', { name: '数据更改原件', exact: true })).toBeVisible();
   await expect(page.getByText(sample.department, { exact: true })).toBeVisible();
   await chooseRecordAction(page, '更正记录');
@@ -1360,7 +1434,7 @@ async function positionHireJourney(page: Page, sample: Awaited<ReturnType<typeof
     await expect(page.getByText(position.job.name,{exact:true})).toBeVisible();
     await expect(button('保存')).toBeEnabled();await button('保存').focus();await page.keyboard.press('Enter');
     await expect(page.getByRole('heading',{name:'本人办理历史'})).toBeVisible();
-    await button('查看原办理').click();
+    await expect(button('查看原办理')).toHaveAttribute('aria-expanded','true');
     await expect(page.getByText(new RegExp(position.name+' · 免占编'))).toBeVisible();
     await namedMenu308(page,'岗位','职务配置','/settings/staffing/positions');
     await page.getByRole('textbox',{name:'搜索编码或名称'}).fill(position.code);await button('查询').click();
@@ -1487,10 +1561,18 @@ async function recruitingJourney(page:Page,sample:Awaited<ReturnType<typeof seed
   await expect(button('保存')).toBeEnabled();await button('保存').focus();await page.keyboard.press('Enter');
   await expect(page.getByRole('heading',{name:number,exact:true})).toBeVisible();
   await expect(page.getByText(new RegExp(position.name+' · 预留 1 编'))).toBeVisible();
-  await button('登记接受').click();await day('业务日期','2027-04-03');await text('办理依据').fill('候选人本人已签收接受');
+  const controls=page.locator('.record-control-actions');
+  const body=page.getByRole('region',{name:'录用详情'});
+  await expect(body.locator('.object-detail-identity h1')).toHaveText(number);
+  await expect(body.getByRole('button',{name:'登记接受',exact:true})).toHaveCount(0);
+  const accept=controls.getByRole('button',{name:'登记接受',exact:true});
+  await accept.focus();await page.keyboard.press('Enter');
+  await controls.getByRole('button',{name:'取消',exact:true}).click();await expect(accept).toBeFocused();
+  await accept.click();await day('业务日期','2027-04-03');await text('办理依据').fill('候选人本人已签收接受');
   await button('保存').click();await expect(page.getByText('已接受',{exact:true})).toBeVisible();
   await button('2027-04-01 · 发出录用').click();await expect(page.getByText('已发出',{exact:true})).toBeVisible();
-  await button('返回当前录用').click();await expect(page.getByText('已接受',{exact:true})).toBeVisible();
+  await expect(controls.getByRole('button')).toHaveCount(0);
+  await page.getByRole('status').getByRole('button',{name:'返回当前录用'}).click();await expect(page.getByText('已接受',{exact:true})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   return {number,position};
 }
@@ -1707,9 +1789,7 @@ async function dutyJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>){
     const id=(await send('persons',{submissionId:randomUUID(),name:name+randomUUID().slice(0,8),primaryDocument:{kind:'passport',number:randomUUID()}})).id;
     await hire(id,store.id);
   }
-  await hire(sample.id,home.id);
-  const number='门店已执行派令'+sample.name;
-  await send('appointment-decisions',{source:randomUUID(),number,roster:false,rows:[{person:sample.id,employer:{id:sample.employerId,name:sample.employer},position:{id:store.id,name:store.name},arrival:first}]});
+  const dutyTerm = await hire(sample.id,home.id);
   await openEmployeeAssignment(page,sample,first,0);
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   const select=async(label:string,choice:string)=>{await page.getByRole('combobox',{name:new RegExp(label)}).click();await page.getByRole('option',{name:choice,exact:true}).click()};
@@ -1735,20 +1815,30 @@ async function dutyJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>){
   await enter();await button('取消').click();await page.getByRole('dialog').getByRole('button',{name:/放弃/}).click();
   const usage=async(day:string)=>(await request(page,'GET','/api/v1/positions/'+store.id+'/replenishment?businessAt='+day)).body;
   expect((await usage(first)).occupied).toBe(3);
+  const sources = await request(page, 'GET', '/api/v1/assignments/' + dutyTerm.assignment + '/duty-sources');
+  expect(sources.body.observations).toEqual([]);
   await enter();await button('保存').focus();await page.keyboard.press('Enter');
   await expect(page.getByText('核定 3 · 实占 4 · 超编 1',{exact:true})).toBeVisible();
   await button('调动 · '+first).click();
   await expect(page.getByText(first+' 至 '+last,{exact:true})).toBeVisible();
   for(const day of [first,'2026-04-06',last,after]){const v=await usage(day);expect([v.quota,v.occupied,v.excess]).toEqual(day===after?[3,3,0]:[3,4,1])}
+  const number='门店已执行派令'+sample.name;
+  const dispatch = await send('appointment-decisions',{source:randomUUID(),number,roster:false,rows:[{person:sample.id,employer:{id:sample.employerId,name:sample.employer},position:{id:store.id,name:store.name},arrival:first}]});
+  const paper = await send('assignments/' + dutyTerm.assignment + '/duty-observations', {
+    dispatch, issuer:'门店考勤室', number:'出勤-' + sample.name, from:first, lastDay:last, observedThrough:after,
+  });
   await chooseRecordAction(page,'更正记录');
   await expect(page.getByRole('combobox',{name:/实际履职岗位/})).toHaveValue(store.name);
   await date('实际履职开始日','2026-04-06');
-  await select('引用已有资料',number);
+  await select('引用已有资料','门店考勤室 · ' + paper.number);
+  await expect(page.getByText(paper.version, {exact:true})).toBeVisible();
+  await expect(page.getByText(first+' 至 '+last,{exact:true})).toBeVisible();
   await button('保存').click();
   await expect(page.getByText('核定 3 · 实占 4 · 超编 1',{exact:true})).toBeVisible();
   expect((await usage(first)).occupied).toBe(3);
   await button('调动 · 2026-04-06').click();
   await expect(page.getByText(number,{exact:true})).toBeVisible();
+  await expect(page.getByText(paper.version,{exact:true})).toBeVisible();
   const revisions=page.getByRole('button',{name:/查看修订/});
   await expect(revisions).toHaveCount(2);
   await revisions.last().click();
@@ -1775,6 +1865,7 @@ async function contractJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>
   await page.getByLabel(/合同编号/).fill('未保存合同');
   await button('取消').click();await page.getByRole('dialog').getByRole('button',{name:'放弃修改'}).click();
   await expect(page.getByText('本关系尚无合同。',{exact:true})).toBeVisible();
+  await expect(button('订立合同')).toBeFocused();
   await button('订立合同').click();
   await page.getByLabel(/合同编号/).fill(first);
   await day('签订日','2027-03-25');await day('合同起日','2027-04-06');await day('合同至','2027-06-30');
@@ -1787,6 +1878,13 @@ async function contractJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>
   await button(first).last().click();
   await expect(page.getByText('2027-03-25',{exact:true})).toBeVisible();
   await button(second).last().click();
+  await expect(button(second).first()).toHaveAttribute('aria-pressed','true');
+  await page.goBack();
+  await expect(button(first).first()).toBeFocused();
+  await page.goForward();
+  await expect(button(second).first()).toBeFocused();
+  await page.reload();
+  await expect(page.getByText('2027-07-01 至 2028-06-30',{exact:true})).toBeVisible();
   await button('新增记录').click();await page.getByRole('combobox',{name:/办理类型/}).click();await page.getByRole('option',{name:'离职',exact:true}).click();
   await day('原通知日期','2027-08-31');await page.getByLabel(/退出依据/).fill('依通知终结本关系和续订合同');
   const form = page.locator('form').filter({has:page.getByLabel(/退出依据/)});
@@ -1841,7 +1939,7 @@ async function offerHireJourney(page:Page,sample:Awaited<ReturnType<typeof seed>
     await page.getByLabel(/办理依据/).fill('本人接受新的到岗日');await button('保存').click();
     await expect(page.getByText('已接受',{exact:true})).toBeVisible();
     expect(await usage(arrival)).toEqual([1,0]);
-    await button('按录用办理入职').focus();await page.keyboard.press('Enter');
+    await page.locator('.record-control-actions').getByRole('button',{name:'按录用办理入职',exact:true}).focus();await page.keyboard.press('Enter');
     await expect(page.getByText('已入职',{exact:true})).toBeVisible();
     await page.getByRole('link',{name:'查看入职任职'}).click();
     await expect(page.getByText(position.name+' · 占编',{exact:true})).toBeVisible();
@@ -1851,7 +1949,18 @@ async function offerHireJourney(page:Page,sample:Awaited<ReturnType<typeof seed>
     await expect(page.getByText('已接受',{exact:true})).toBeVisible();
     await expect(button('按录用办理入职')).toHaveCount(0);
     await openRegister(page);
-    const search=page.getByRole('textbox',{name:'姓名或人员编号'});await search.fill(sample.name);await search.press('Enter');
+    const oldLinks = page.locator('a[data-object-link]');
+    await expect(oldLinks.first()).toBeVisible();
+    const release = await holdRead(page, url => url.pathname === '/api/v1/persons/queries');
+    const search=page.getByRole('textbox',{name:'姓名或人员编号'});
+    try {
+      await search.fill(sample.name);
+      await search.press('Enter');
+      await expect(oldLinks).toHaveCount(0);
+    } finally {
+      release();
+    }
+    await expect(page).toHaveURL(url => url.searchParams.has('ref'));
     await expect(page.getByText('1 笔办理',{exact:true})).toBeVisible();
     const hireRow=page.locator('a[data-object-link]').filter({hasText:'入职'});
     await hireRow.click();
@@ -2826,3 +2935,14 @@ test('人员名录跨页选择、排除及集合变动', async ({ page }) => {
   await expect(input).toHaveValue(prefix);
   await expect(page.getByRole('checkbox', {name:'取消选择人员',exact:true})).toHaveCount(0);
 });
+
+for (const [kind, journey408] of [['地点与岗位',location408],['法律实体与直接入职',legal408]] as const) {
+  test('408 '+kind+' 桌面完整办理',async({page})=>{
+    test.setTimeout(150000);
+    await signIn(page);
+    await journey408(page,await seed(page));
+  });
+  test('408 '+kind+' 原生200%完整办理',async()=>{
+    await native200(journey408);
+  });
+}

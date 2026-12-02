@@ -1,7 +1,8 @@
+import { useSearchParams } from 'react-router-dom';
 import {createPortal} from 'react-dom';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
-import { api, unwrap, type Models } from '@chnhcm/api-client';
+import { api, ApiError, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectTextField, recordedTime } from '@chnhcm/ui';
 import { useRead, message } from '../personnel/api';
 import { useRuleSubmission } from '../readiness/useRuleSubmission';
@@ -17,24 +18,57 @@ export function RelationshipContracts({view,session,draft,update,begin,cancel,fi
   begin:(cmd:Command,button:HTMLButtonElement)=>void;cancel:()=>void;finish:()=>void;
 }) {
   const formId=useId();
-  const [chosen,select]=useState(''),[error,setError]=useState('');
+  const [params, setParams] = useSearchParams();
+  const chosen = params.get('contract') || '';
+  const select = (id: string) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set('contract', id);
+    else next.delete('contract');
+    if (next.toString() !== params.toString()) setParams(next);
+  };
+  const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const alert=useRef<HTMLDivElement>(null);
   const list=useRead(JSON.stringify([view.assignment,view.businessAt,view.sourceVersion]),async()=>unwrap(await api.GET('/api/v1/assignments/{id}/contracts',{params:{path:{id:view.assignment},query:{businessAt:view.businessAt}}})));
   const items=list.data?.items??[];
   const current=items.find(c=>c.id===chosen);
+  const lastFocused = useRef('');
+  useEffect(() => {
+    if (!chosen) lastFocused.current = '';
+    if (draft || !current || lastFocused.current === current.id) return;
+    const frame = requestAnimationFrame(() => {
+      const button = document.getElementById('contract-' + current.id);
+      if (button) {
+        button.focus();
+        lastFocused.current = current.id;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [current, chosen, draft]);
   const header={'X-CSRF-Token':session.csrf};
   const submission=useRuleSubmission<Command,Models['ContractReceipt']>('employment-contract',session,{
     send:async(body,key)=>unwrap(await api.POST('/api/v1/assignments/{id}/contracts',{params:{path:{id:view.assignment},header:{...header,'Idempotency-Key':key}},body})),
     resolve:async(sub)=>unwrap(await api.POST('/api/v1/employment-contracts/submissions/{sub}/resolve',{params:{path:{sub},header}})),
     finished:(r,recovery)=>{
       if(r.outcome!=='accepted'){setError('原号已确认未执行。');return}
-      setError('');list.invalidate();if(recovery!=='other'){select(r.id??'');setNotice(recovery?'已查回原合同办理。':'合同办理已保存。');finish()}
+      setError('');
+      list.invalidate();
+      if (recovery === 'other' && (draft || !items.some(c => c.id === r.id))) return;
+      finish();
+      lastFocused.current = '';
+      select(r.id ?? '');
+      setNotice(recovery ? '已查回原合同办理。' : '合同办理已保存。');
     },
-    failed:e=>setError(message(e)),
+    failed: e => {
+      setError(message(e));
+      if (e instanceof ApiError && [403, 404, 409].includes(e.status)) list.refresh();
+    },
   });
   useEffect(()=>{submission.start()},[submission.start]);
   useEffect(()=>{if(error)alert.current?.focus()},[error]);
+  useEffect(() => {
+    if (draft && (list.data?.canManage === false || list.status === 403 || list.status === 404)) finish();
+  }, [draft, list.data?.canManage, list.status, finish]);
   const edit=(op:Command['operation'],b:HTMLButtonElement,c?:Contract)=>{
     setError('');setNotice('');submission.start();
     begin({operation:op,expectedSourceVersion:view.sourceVersion,ref:c?{id:c.id,version:c.version}:undefined,
@@ -62,10 +96,11 @@ export function RelationshipContracts({view,session,draft,update,begin,cancel,fi
       </Stack>
     </Box>:<>
       <Stack direction="row" flexWrap="wrap" gap={1}>
-        {items.map(c=><Button key={c.id} aria-pressed={c.id===chosen} onClick={()=>select(c.id)}>{c.number}</Button>)}
-        {list.data?.canManage && <Button onClick={e=>edit('sign',e.currentTarget)}>订立合同</Button>}
+        {items.map(c=><Button key={c.id} id={'contract-'+c.id} aria-pressed={c.id===chosen} onClick={()=>select(c.id)}>{c.number}</Button>)}
+        {list.data?.canManage && <Button id={formId+'-sign'} onClick={e=>edit('sign',e.currentTarget)}>订立合同</Button>}
       </Stack>
       {list.data && !items.length && <Typography>本关系尚无合同。</Typography>}
+      {chosen && list.data && !current && <Alert severity="info">所选合同当前不可用。</Alert>}
       {current && <>
         <ObjectDetailField label="合同编号">{current.number}</ObjectDetailField>
         <ObjectDetailField label="签订日">{current.signed}</ObjectDetailField>
@@ -74,8 +109,8 @@ export function RelationshipContracts({view,session,draft,update,begin,cancel,fi
         {([['前任合同',current.previous],['后继合同',current.next]] as const).map(([label,id])=>id&&<ObjectDetailField key={label} label={label}><Button onClick={()=>select(id)}>{items.find(c=>c.id===id)?.number}</Button></ObjectDetailField>)}
         {current.processes.map(p=><ObjectDetailField key={p.version} label={labels[p.operation]}>{p.businessDate} · {p.basis} · {p.operator} · <time dateTime={p.recordedAt}>{recordedTime(p.recordedAt)}</time></ObjectDetailField>)}
         {list.data?.canManage && <Stack direction="row" gap={1} flexWrap="wrap">
-          {!current.next && <Button onClick={e=>edit('renew',e.currentTarget,current)}>续订合同</Button>}
-          {!current.firstInactive && <Button onClick={e=>edit('end',e.currentTarget,current)}>终结合同</Button>}
+          {current.canRenew && <Button id={formId+'-renew'} onClick={e=>edit('renew',e.currentTarget,current)}>续订合同</Button>}
+          {current.canEnd && <Button id={formId+'-end'} onClick={e=>edit('end',e.currentTarget,current)}>终结合同</Button>}
         </Stack>}
       </>}
     </>}

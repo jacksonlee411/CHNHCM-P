@@ -138,8 +138,8 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 		return nil, e
 	}
 	pi := plan.Records.At(day)
-	if next != nil && pi+1 < len(plan.Records) {
-		cutPeriod(&next.Period, plan.Records[pi+1].Start)
+	if next != nil {
+		cutPeriod(&next.Period, plan.Records.NextBoundary(day))
 	}
 	if pi < 0 || !plan.Records[pi].Active {
 		return nil, nil
@@ -171,8 +171,8 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 			return nil, e
 		}
 		ri := rate.Records.At(day)
-		if next != nil && ri+1 < len(rate.Records) {
-			cutPeriod(&next.Period, rate.Records[ri+1].Start)
+		if next != nil {
+			cutPeriod(&next.Period, rate.Records.NextBoundary(day))
 		}
 		if ri >= 0 && rate.Records[ri].Active && rate.Key.GradeID == term.Grade && rate.Key.Currency == basic.Currency && rate.Key.Frequency == basic.Frequency && rate.Key.Unit == basic.Unit && rate.Places == 2 {
 			candidate := rate.Records[ri]

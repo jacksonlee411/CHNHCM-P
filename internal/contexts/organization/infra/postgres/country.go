@@ -64,20 +64,12 @@ func (u *countryUnit) Load(ctx context.Context, id, source string) (app.State, e
 		}
 		return states[0], nil
 	}
-	number, e := history.Locate(ctx, u.tx, history.Country, u.instance, id, source)
+	chunk, slot, e := history.LoadSourceChunk(ctx, u.tx, history.Country, u.instance, id, source)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return app.State{}, nil
 	}
 	if e != nil {
 		return app.State{}, e
-	}
-	chunk, e := history.LoadChunk(ctx, u.tx, history.Country, u.instance, id, number)
-	if e != nil {
-		return app.State{}, e
-	}
-	slot := chunk.Index(source)
-	if slot < 0 {
-		return app.State{}, compact.ErrCorrupt
 	}
 	b, e := history.LoadShape(ctx, u.tx, history.Country, u.instance, u.instance, chunk.States[slot])
 	if e != nil {
@@ -300,6 +292,14 @@ func (u *countryUnit) FindResult(ctx context.Context, id string) (*app.Saved, er
 	out.Result = op.Terminal.Result
 	return out, nil
 }
+func (u *countryUnit) OperationAt(ctx context.Context, id, source string) (app.Operation, error) {
+	chunk, slot, err := history.LoadSourceChunk(ctx, u.tx, history.Country, u.instance, id, source)
+	if err != nil {
+		return app.Operation{}, err
+	}
+	return u.operation(ctx, chunk, slot)
+}
+
 func (u *countryUnit) History(ctx context.Context, id, through string) ([]app.Operation, error) {
 	state, e := u.Load(ctx, id, through)
 	if e != nil {

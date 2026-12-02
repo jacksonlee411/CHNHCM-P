@@ -39,7 +39,7 @@ func newPayrollCase(t *testing.T, frequency string) *payrollCase {
 	if frequency == "YEAR" {
 		values = planBody{"form": "FIXED", "amount": "100000"}
 	}
-	rate := b.call("POST", rates210, planBody{"gradeId": grade, "currency": "CNY", "frequency": frequency, "unit": "PER_" + frequency, "action": "CREATE", "reason": "建立标准", "effectiveDate": entry, "changes": values}, foundation.NewID(), 200)
+	rate := b.call("POST", rates210, planBody{"gradeId": grade, "currency": "CNY", "frequency": frequency, "unit": "PER_" + frequency, "action": "CREATE", "effectiveDate": entry, "changes": values}, foundation.NewID(), 200)
 	plan := newPlan210("BASIC-223", planBody{"mode": "ENTERPRISE"}, sourceRow210(grade, rate, frequency))
 	plan["effectiveDate"] = entry
 	saved := b.call("POST", plans210, plan, foundation.NewID(), 200)

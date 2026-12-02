@@ -1,0 +1,46 @@
+类型键,业务归属,实页角色,复查入口,视口宽,视口高,DPR,顶栏高,正文高,文档横向溢出,核对的实页内容
+person,M01,admin,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72?source=e1265f4f-e8d6-42a8-8e53-55fbfdcdd020,1440,900,1,65,732,0,阶段二整份复验样本、10004072、正在查看只读历史资料
+addrtype,M01,admin,http://127.0.0.1:4497/settings/personnel/address-types/1b7a82b4-75ae-4dbb-bcae-b6e161015de0?tab=history&revision=e7c7084b-9e82-4829-b0f3-7c823279585d,1440,900,1,65,772,0,407 周转住址、原始记录时刻、30
+document,M01,admin,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72#profile-documents,1440,900,1,65,772,0,护照、复验签发机构乙
+address,M01,admin,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72#profile-addresses,1440,900,1,65,772,0,复验住址乙、居住地址
+contact,M01,admin,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72#profile-contacts,1440,900,1,65,772,0,10004071、电话
+relative,M01,admin,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72#profile-family,1440,900,1,65,772,0,复验职务乙、配偶
+education,M01,admin,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72#profile-education,1440,900,1,65,772,0,复验院校乙、学习经历
+credential,M01,admin,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72#profile-credentials,1440,900,1,65,772,0,复验颁发机构乙、合成职称
+bank,M01,admin,http://127.0.0.1:4497/personnel/employees/ed51316b-3803-4518-8a13-8b09cd9e2f72#profile-bankAccounts,1440,900,1,65,772,0,复验支行乙、合成银行
+enterprise,M02,admin,http://127.0.0.1:4497/settings/organization/enterprise/83d3f75d-765e-4d8c-a1a0-de0e3331887b,1440,900,1,65,772,0,LOCAL · 本地学习企业、1900-01-01
+bu,M02,reader,http://127.0.0.1:4497/settings/organization/business-units/f2317e42-83fd-4617-9b70-8ac7ceaae222?sourceVersion=6695bd2e-bbdc-4003-a35a-fa78b3e201cf&selectedRecordId=e9a5736b-c5ee-4d0c-86e2-999ad05b1014,1440,900,1,65,732,0,407 验收单元初期、正在查看只读历史资料
+dept,M02,admin,http://127.0.0.1:4497/settings/organization/departments/fdb8ae8c-0ace-4fe6-9906-b9935629d6c2,1440,900,1,65,772,0,部门23bf4d86、管理单元23bf4d86、企业根部门
+country,M02,reader,http://127.0.0.1:4497/settings/basic-data/country-regions/b0666d69-c3c0-5a3d-87ff-307e8b440bdf?sourceVersion=5ab1d3ec-91b2-447d-a9af-79adbc16a79d&selectedRecordId=7c2e1340-56f7-4261-aa01-86705c43852e,1440,900,1,65,732,0,澳门、1900-01-01、正在查看只读历史资料
+geo,M02,reader,http://127.0.0.1:4497/settings/basic-data/geo-areas/23281a08-6714-533b-a502-60e033fee7a3?sourceVersion=0ad03532-ccb0-4946-8694-de3a8e650d70&selectedRecordId=929f8000-edda-4c7d-9543-fb609296a621,1440,900,1,65,732,0,連江縣、2026-12-16 至 2026-12-16、停用
+location,M02,reader,http://127.0.0.1:4497/settings/organization/locations/0b511663-ca23-428e-be33-daad0be5844d?sourceVersion=5733d099-860f-41c9-ab20-63607addc2d8&selectedRecordId=a235d60a-b3f8-4e7e-983e-1316e9c1f012,1440,900,1,65,732,0,验收一号、香港島、运营中
+legal,M02,admin,http://127.0.0.1:4497/settings/organization/legal-entities/80a1954b-ca4e-4593-ae82-9e1bccba42b8?sourceVersion=a420d521-684e-40b3-8801-9f861a7d061b&selectedRecordId=7f65ea25-a239-4bc4-993f-0e5374c710c7,1440,900,1,65,732,0,用人单位347d798e、法人组织、中国
+purpose,M02,admin,http://127.0.0.1:4497/settings/organization/legal-entities/80a1954b-ca4e-4593-ae82-9e1bccba42b8/purposes,1440,900,1,65,772,0,用人单位 · 资格声明、407 业务单元绑定依据、2027-08-01 起不再适用
+function,M03,reader,http://127.0.0.1:4497/settings/staffing/job-functions/358a9e3b-96a3-4412-9e5b-9933775e1f39?sourceVersion=fab3b5f0-334c-4448-a844-10c3ca45ee15&selectedRecordId=a798bb8c-c6d7-463f-a979-ad270278f45c,1440,900,1,65,732,0,407 验收职类、正在查看只读历史资料
+family,M03,reader,http://127.0.0.1:4497/settings/staffing/job-families/82b961ed-085c-4bd7-8c05-71e5c8940927?sourceVersion=08f62cc6-a51f-497f-896e-3d744576eaa4&selectedRecordId=78303d3a-1705-45e3-9561-fdc5dba0264b,1440,900,1,65,732,0,407 验收系列、正在查看只读历史资料
+job,M03,admin,http://127.0.0.1:4497/settings/staffing/jobs/c038e2c9-51b3-4ba5-b9d2-c211428654d9?sourceVersion=fbe1e96d-efad-4e2c-9938-b9a054efa891&selectedRecordId=c2dc1037-fccd-404b-9628-e4e30658d03d,1440,900,1,65,732,0,407 验收职务、407 验收系列、P407-G1
+grade,M03,reader,http://127.0.0.1:4497/settings/staffing/grades/962fd9d9-ab2c-421e-8a32-480ee53b3350?sourceVersion=57c04fc8-3e94-4fbe-ab58-a01fb9142c5a&selectedRecordId=b7a9696f-c572-4320-8c9c-1aa7a78121bb,1440,900,1,65,732,0,407 一级、P407-G1
+ladder,M03,reader,http://127.0.0.1:4497/settings/staffing/grade-ladders/06ce5f6f-fd73-41b0-bcb5-dc53e68cf161?sourceVersion=88fc218b-fc64-4115-b6af-3537b93c76a7&selectedRecordId=8a541346-9028-47c1-b663-d4d67743399d,1440,900,1,65,732,0,407 双级阶梯、P407-G1 · 407 一级、P407-G2 · 407 二级
+position,M03,admin,http://127.0.0.1:4497/settings/staffing/positions/2663e5a6-e470-4e64-b5c1-5e67bc5a3e30?sourceVersion=f69f7d0e-23c2-45ef-84c9-6ecf01519b4e&selectedRecordId=4645aa16-9f4f-4d2e-a106-37f2b070270f,1440,900,1,65,732,0,407 执行岗、P308-f8704116、部门96a00d01
+hierarchy,M03,reader,http://127.0.0.1:4497/settings/staffing/position-hierarchies?businessAt=2026-01-01&focus=2663e5a6-e470-4e64-b5c1-5e67bc5a3e30&sourceVersion=96ebab1a-36f9-464c-928e-37302391e189,1440,900,1,65,731,0,407 负责人（P407-LEAD）、407 执行岗（P407-POST）、返回当前结构
+quota,M03,admin,http://127.0.0.1:4497/settings/staffing/quotas/departments/39e03947-cf41-4e70-9072-f5b9acc40e9c?businessAt=2028-05-01&departmentId=39e03947-cf41-4e70-9072-f5b9acc40e9c,1440,900,1,65,772,0,未核定、407 负责人、未核编、407 执行岗、直属岗位核定合计
+staffrule,M03,reader,http://127.0.0.1:4497/settings/staffing/assignment-policies?ruleFilter=407+%E9%AA%8C%E6%94%B6%E5%91%98%E5%B7%A5&ruleVersion=74114551-9a9e-4b42-86f5-f664e9540e7d,1440,900,1,65,772,0,407 验收员工 · hire、仅按职务、返回当前资料
+employment,M04,admin,http://127.0.0.1:4497/personnel/employees/ef66b1be-5db9-4641-9020-78604b8ab885/employment?view=history&action=35e375e1-91e0-46f2-a043-50b1b5d08181,1440,900,1,65,772,0,2027-10-01、407期满退出、407另一单位独立聘任
+assignment,M04,admin,http://127.0.0.1:4497/personnel/employees/ef66b1be-5db9-4641-9020-78604b8ab885/assignments/169c9fa9-74dc-4282-8dbf-445ecac433a6,1440,900,1,65,772,0,0 · 主岗、1 号兼岗、2027-08-31
+action,M04,admin,http://127.0.0.1:4497/personnel/actions/46efce99-fcae-48bf-bf19-294e91c1d67f,1440,900,1,65,772,0,工作地点变更、工作地点甲fbfd194 → 工作地点丙fbfd194、工作地点乙fbfd194
+contract,M04,admin,http://127.0.0.1:4497/personnel/employees/ef66b1be-5db9-4641-9020-78604b8ab885/assignments/169c9fa9-74dc-4282-8dbf-445ecac433a6?contract=196f0bcc-3ee5-4ded-b7a3-edf4bb6f45cf,1440,900,1,65,772,0,407-A2、2027-08-15、前任合同、407-A
+appoint,M04,admin,http://127.0.0.1:4497/personnel/employees/ef66b1be-5db9-4641-9020-78604b8ab885/employment?view=history&action=9a2f048d-0fac-4187-beec-9e89782a53e3,1440,900,1,65,772,0,任用决定 407-单人、407原文人事部、2027-04-01
+appointrow,M04,admin,http://127.0.0.1:4497/personnel/employees/4c00659b-7248-424c-af81-308f9d8bc6aa/employment?view=history&action=a0e40197-db52-451b-9326-90c3893c54b6,1440,900,1,65,772,0,任用决定 407-名单、名单行 290f69bb、2027-04-01
+observation,M04,admin,http://127.0.0.1:4497/personnel/employees/1ff0036a-b7b8-41ef-bb86-7fd8af2d6c7e/assignments/4a049128-9f8d-4b5c-b9e0-c30c37b6f8dc?assignmentDay=2026-04-05&action=a1fec53a-e50c-4e28-9fa6-6d49059de561,1440,900,1,65,772,0,407门店考勤室 · 407-ATT-1、2026-04-05 至 2026-04-07、核定 1 · 实占 2 · 超编 1
+offer,M05,admin,http://127.0.0.1:4497/recruiting/offers/f2138718-e105-440c-bf23-a05fc74c4869,1440,900,1,65,772,0,已接受、2027-05-01、预留 1 编
+rate,M09,reader,http://127.0.0.1:4497/settings/compensation/grade-rates/8b378a5a-659d-4479-8ec8-5027c9d7c909?selectedRecordId=5c9f4da0-b76d-4adb-b96a-f8b448e3dd3f,1440,900,1,65,772,0,"P407-G1 407 一级、6,000.00、2026-12-31"
+plan,M09,admin,http://127.0.0.1:4497/settings/compensation/plans/fb6ec208-3a5e-49ee-854d-09156d5920be?selectedRecordId=576d0a1e-c905-4753-bf77-727aacba4460&tab=history&sourceVersion=f7501cdf-1330-4c8a-ac29-7440d8e8f0c6,1440,900,1,65,772,0,407 工资计划、2028-01-01、正在查看只读历史资料
+component,M09,admin,http://127.0.0.1:4497/settings/compensation/plans/fb6ec208-3a5e-49ee-854d-09156d5920be?selectedRecordId=e2eb17c8-74ba-49c1-bc3c-f55668c3b033,1440,900,1,65,772,0,"阶段津贴、375.00、7,000.00"
+award,M09,专属薪酬经办,tests/e2e/compensation214.spec.ts,1440,900,1,65,,0,实办个人 10800.00、当日 11000.00 下限、350.00 津贴、原 300.00 津贴、并发调薪重核
+scope,X02,reader,http://127.0.0.1:4497/settings/compensation/plans/fb6ec208-3a5e-49ee-854d-09156d5920be?selectedRecordId=e2eb17c8-74ba-49c1-bc3c-f55668c3b033,1440,900,1,65,772,0,适用法律实体、H347d798e 用人单位347d798e
+account,X03,admin,http://127.0.0.1:4497/settings/security/accounts/14e67a93-2f40-478a-b1af-b2b6fd99ba35,1440,900,1,65,772,0,reader、启用、查看账号授权
+role,X03,admin,http://127.0.0.1:4497/settings/security/roles/19137e3a-dfc6-437e-94d2-2c10c7147207,1440,900,1,65,772,0,407 部门查询、V1、查看部门
+scopeDef,X03,admin,http://127.0.0.1:4497/settings/security/roles/43622938-da59-4700-a64d-69eb2e933cdd?versionKind=scope,1440,900,1,65,772,0,407 单元范围、范围策略 · V1、管理单元96a00d01
+fieldDef,X03,admin,http://127.0.0.1:4497/settings/security/roles/c018d89b-c401-489d-a1c7-77ace8f83ff6?versionKind=fields,1440,900,1,65,772,0,407 编码名称、字段策略 · V1、编码、名称
+grant,X03,admin,http://127.0.0.1:4497/settings/security/grants/579a1d87-b75e-47a6-972a-f0b9c5872af1?grant=a49cb24d-e410-4526-b832-952b01876432&inspect=1,1440,900,1,65,772,0,407三阶段部门查询 · V2、407三阶段编码 · V2、生效中
+mandate,X03,admin,http://127.0.0.1:4497/settings/security/grants/579a1d87-b75e-47a6-972a-f0b9c5872af1?tab=mandates&grant=427b7a16-873d-4dfe-9e7a-c3e9100638d7,1440,900,1,65,772,0,账号管理、407三阶段部门查询 · V1、2 天

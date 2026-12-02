@@ -45,6 +45,7 @@ type ManagementLimit struct {
 	Until        *time.Time `json:"until,omitempty"`
 }
 type Mandate struct {
+	IssuedAt  *time.Time      `json:"issuedAt,omitempty"`
 	State     string          `json:"state"`
 	CanRevoke bool            `json:"canRevoke,omitempty"`
 	ID        string          `json:"id"`

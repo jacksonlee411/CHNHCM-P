@@ -27,17 +27,26 @@ func candidate(ctx context.Context, t d.Timeline, cmd org.CountryCommand) (d.Can
 	}
 	item := d.Item{ID: "direct", RecordID: cmd.RecordID}
 	switch cmd.Action {
+	case "DELETE":
+		return d.Kernel.DeleteCatalogRecord(ctx, t.Records, t.First, d.MinDate, cmd.RecordID, cmd.Delete.ExpectedRecordRevision, "DISPLAY_DATA_UPDATE")
 	case "CORRECT":
 		patch := d.Patch(cmd.Correct.Changes)
 		item.Action = "CORRECT"
 		item.ExpectedRevision = cmd.Correct.ExpectedRecordRevision
 		item.Changes = &patch
-	case "ADD", "DEACTIVATE", "REACTIVATE":
+	case "ADD", "DEACTIVATE":
 		a := cmd.Add
 		item.Action = "ADD"
 		item.Date = a.EffectiveDate
 		item.Type = a.OperationType
 		item.Reason = a.OperationReason
+		if item.Reason == "" {
+			if cmd.Action == "DEACTIVATE" {
+				item.Reason = "STOP_SELECTION"
+			} else {
+				item.Reason = "DISPLAY_DATA_UPDATE"
+			}
+		}
 		if len(t.Records) == 0 || t.Records[len(t.Records)-1].ID != a.AnchorRecordID {
 			return d.Candidate{}, fault("M02_INVALID_INPUT", "anchorRecordId", "目录普通维护只允许在末条之后追加")
 		}
@@ -79,14 +88,21 @@ func metadata(cmd org.CountryCommand) (Terminal, []string, error) {
 		if !foundation.ValidID(t.ObjectID) {
 			return t, nil, fault("M02_INVALID_INPUT", "", "来源对象标识无效")
 		}
+	case "DELETE":
+		if !foundation.ValidID(cmd.RecordID) || !foundation.ValidID(cmd.Delete.ExpectedRecordRevision) {
+			return t, nil, fault("M02_INVALID_INPUT", "recordId", "请选中要删除的记录及其修订")
+		}
 	case "CORRECT":
 		patch = cmd.Correct.Changes
 		if !foundation.ValidID(cmd.RecordID) || !foundation.ValidID(cmd.Correct.ExpectedRecordRevision) || len(patch) == 0 {
 			return t, nil, fault("M02_INVALID_INPUT", "changes", "请明确更正记录及资料")
 		}
-	case "ADD", "DEACTIVATE", "REACTIVATE":
+	case "ADD", "DEACTIVATE":
 		patch = cmd.Add.Changes
-		fields = []string{"effectiveDate", "operationType", "operationReason"}
+		fields = []string{"effectiveDate", "operationType"}
+		if cmd.Add.OperationReason != "" {
+			fields = append(fields, "operationReason")
+		}
 		if !foundation.ValidID(cmd.Add.AnchorRecordID) || !foundation.ValidDate(cmd.Add.EffectiveDate) {
 			return t, nil, fault("M02_INVALID_INPUT", "effectiveDate", "请明确有效日期及末条记录")
 		}
@@ -112,6 +128,9 @@ func metadata(cmd org.CountryCommand) (Terminal, []string, error) {
 	return t, fields, nil
 }
 func expected(cmd org.CountryCommand) string {
+	if cmd.Action == "DELETE" {
+		return cmd.Delete.ExpectedSourceVersion
+	}
 	if cmd.Action == "CORRECT" {
 		return cmd.Correct.ExpectedSourceVersion
 	}

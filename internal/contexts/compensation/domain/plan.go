@@ -48,12 +48,6 @@ type PlanTerms struct {
 	Components   []Component `json:"components"`
 }
 
-func PlanReasons(action string) []string {
-	if action == "CREATE" {
-		return []string{"建立计划"}
-	}
-	return RateReasons(action)
-}
 func NormalizeCode(value string) (string, bool) {
 	code := strings.ToUpper(strings.TrimSpace(value))
 	if code == "" || utf8.RuneCountInString(code) > 64 {

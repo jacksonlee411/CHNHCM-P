@@ -89,7 +89,7 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 	staff.correct("job", staff.detail("job", x.job, ""), planBody{"gradeIds": []string{grade}}, nil, 200)
 	source := b.call("GET", root+"?businessAt="+entry, nil, "", 200)["sourceVersion"]
 	b.call("POST", root+"/grade-records", planBody{"businessDate": entry, "expectedSourceVersion": source, "grade": grade, "notice": "任用"}, foundation.NewID(), 200)
-	rate := b.call("POST", rates210, planBody{"gradeId": grade, "currency": "CNY", "frequency": "MONTH", "unit": "PER_MONTH", "action": "CREATE", "reason": "建立标准", "effectiveDate": entry, "changes": planBody{"form": "RANGE", "minimum": "10000", "maximum": "15000", "guidance": "12500"}}, foundation.NewID(), 200)
+	rate := b.call("POST", rates210, planBody{"gradeId": grade, "currency": "CNY", "frequency": "MONTH", "unit": "PER_MONTH", "action": "CREATE", "effectiveDate": entry, "changes": planBody{"form": "RANGE", "minimum": "10000", "maximum": "15000", "guidance": "12500"}}, foundation.NewID(), 200)
 	plan := newPlan210("AUD-SAL", planBody{"mode": "ENTERPRISE"}, sourceRow210(grade, rate, "MONTH"))
 	plan["effectiveDate"] = entry
 	b.call("POST", plans210, plan, foundation.NewID(), 200)

@@ -10,7 +10,7 @@ import {
   ObjectDetailIdentity,
   ObjectDetailSection,
   ObjectDetailField,
-  RecordControl,
+  RecordPage,
   RecordBackButton,
   RecordPager,
   HistoryNotice,
@@ -19,7 +19,7 @@ import {payAccess} from '../compensation/basePay';
 import {PersonTabs} from './PersonTabs';
 import { employment } from "../hire/HirePage";
 import { OperationSummary } from '../../shared/dated/OperationLog';
-import { usePageTitle } from '../../shared/navigation';
+import { usePageTitle, rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
 import * as person from './api';
 import { ProfileSections } from './ProfileSections';
 import { Editor } from './Editor';
@@ -205,6 +205,7 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
   const jobParams=person.directoryParams(params);
   if(listed)jobParams.set('from','directory');
   if(assignment && assignment===params.get('assignment') && params.has('assignmentDay'))jobParams.set('assignmentDay',params.get('assignmentDay')!);
+  useDetailOpener(!!data && !!hire.data);
   const hireParams=new URLSearchParams({returnTo:profilePath+(selected==='history'?'&tab=history':'')});
   const historyParams=new URLSearchParams(hireParams);
   historyParams.set('view','history');
@@ -264,22 +265,22 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
       />
     );
   return (
-    <Box className="standard-page object-page">
-      <RecordControl
-        identity={
+    <RecordPage
+      bodyLabel="人员资料"
+      identity={
           <>
             <RecordBackButton component={Link} to={back} />
             {data?.number}
             <>
               {data?.renumber && !version && (
-                <IconButton aria-label="更多操作" onClick={(e) => setAnchor(e.currentTarget)}>
+                <IconButton size="small" aria-label="更多操作" aria-haspopup="menu" aria-expanded={!!anchor} onClick={(e) => setAnchor(e.currentTarget)}>
                   <MoreVertIcon />
                 </IconButton>
               )}
             </>
           </>
         }
-        actions={
+      actions={
           <>
             {data?.editable?.length && !version ? (
               <Button variant="contained" onClick={() => edit({ action: 'correct' })}>
@@ -287,12 +288,12 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
               </Button>
             ) : null}
             {offers.data?.canRead&&<Button component={Link} to={offerPath+'?person='+id}>招聘录用</Button>}
-            {hire.data?.rehireFrom && <Button component={Link} to={personPath+'/employment?'+rehireParams}>办理再聘</Button>}
-            {hire.data?.canHire && <Button component={Link} to={personPath+'/employment?'+hireParams} state={{hire:true}}>办理入职</Button>}
-            {!!hire.data?.actions.length && <Button component={Link} to={personPath+'/employment?'+historyParams}>本人办理历史</Button>}
+            {hire.data?.rehireFrom && <Button id="profile-rehire" onClick={rememberDetailOpener} component={Link} to={personPath+'/employment?'+rehireParams} state={{detailParent:'profile-rehire'}}>办理再聘</Button>}
+            {hire.data?.canHire && <Button id="profile-hire" onClick={rememberDetailOpener} component={Link} to={personPath+'/employment?'+hireParams} state={{detailParent:'profile-hire', hire:true}}>办理入职</Button>}
+            {!!hire.data?.actions.length && <Button id="profile-history" onClick={rememberDetailOpener} component={Link} to={personPath+'/employment?'+historyParams} state={{detailParent:'profile-history'}}>本人办理历史</Button>}
           </>
         }
-        navigation={
+      navigation={
           nav.data?.navigation && (
             <RecordPager
               previous={!!nav.data.navigation.previous}
@@ -302,8 +303,8 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
             />
           )
         }
-      />
-      <Menu open={!!anchor && !!data?.renumber} anchorEl={anchor} onClose={() => setAnchor(null)}>
+      notices={<>
+        <Menu open={!!anchor && !!data?.renumber} anchorEl={anchor} onClose={() => setAnchor(null)}>
         <MenuItem
           onClick={() => {
             setAnchor(null);
@@ -320,11 +321,12 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
             if (saved) navigate(saved.href, { state: { logVisit: route.state.logVisit, enteredFrom: saved.enteredFrom } });
             else if (params.has('from') || log) edit({ source: '', tab: 'history' });
             else if (window.history.state?.idx > 0) navigate(-1);
-            else navigate('/');
+            else edit({ source: '', action: '' });
           }}
         />
       )}
-      <Box className="page-scroll" data-page-scroll role="region" tabIndex={0} aria-label="人员资料">
+      </>}
+    >
         {data && receipt.data?.id === id && receipt.data.originalNumber && (
           <Alert severity="info">这张登记单已办过，原登记的人员编号为 {receipt.data.originalNumber}。</Alert>
         )}
@@ -408,10 +410,8 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
                   {term.recordNumber} 号{term.recordNumber===0?'主岗':'兼岗'} · {term.employerName} · {term.from} 起{term.until?'，'+term.until+' 起不在任':''}
                 </Button>)}</ObjectDetailSection>}
             </ObjectTabPanel>}
-            {profilePanel(
-              !!hasTabs,
-              selected,
-              selected === 'profile' && data && (
+            <ObjectTabPanel prefix="person" value="profile" selected={selected} tabbed={hasTabs}>
+              {selected === 'profile' && data && (
                 <>
                   {!version && (
                     <ProfileSections data={data} recheck={record.refresh} />
@@ -470,21 +470,10 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
                   {data.disposed && <Alert severity="info">资料已按保留政策处置</Alert>}
                   <OperationSummary summary={data} />
                 </>
-              ),
-            )}
+              )}
+            </ObjectTabPanel>
           </ObjectDetailSheet>
         )}
-      </Box>
-    </Box>
-  );
-}
-
-function profilePanel(tabs: boolean, selected: string, content: React.ReactNode) {
-  return tabs ? (
-    <ObjectTabPanel prefix="person" value="profile" selected={selected}>
-      {content}
-    </ObjectTabPanel>
-  ) : (
-    content
+    </RecordPage>
   );
 }

@@ -19,12 +19,12 @@ func FunctionIDs(t Timeline) []string {
 
 // Compare only intervals on which both timelines have a Job. Every possible
 // change starts at a boundary on one of the two timelines.
-func functionChanged(before, after Timeline) bool {
+func classificationChanged(before, after Timeline, field string) bool {
 	// Each cursor advances once per record. Empty End is positive infinity.
 	for i, j := 0, 0; i < len(before.Records) && j < len(after.Records); {
 		old, next := before.Records[i], after.Records[j]
 		overlap := (old.End == "" || next.Date < old.End) && (next.End == "" || old.Date < next.End)
-		if overlap && old.Data["jobFunctionId"] != next.Data["jobFunctionId"] {
+		if overlap && old.Data[field] != next.Data[field] {
 			return true
 		}
 		switch {
@@ -62,7 +62,7 @@ func planFunctions(p *Plan) error {
 			if id == "" && old.Data["jobFunctionId"] == "" && old.Function == (FunctionEvidence{}) {
 				return errors.New("legacy job has no source evidence")
 			}
-			if old.Type == r.Type && old.Data["jobFunctionId"] == id && (old.Date == r.Date || id == "") {
+			if old.Active() == r.Active() && old.Data["jobFunctionId"] == id && (old.Date == r.Date || id == "") {
 				continue
 			}
 		}

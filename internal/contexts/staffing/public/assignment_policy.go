@@ -50,6 +50,7 @@ type AssignmentSegment struct {
 	Seats               int    `json:"seats"`
 }
 type AssignmentPolicies interface {
+	DeletePolicy(context.Context, foundation.Credentials, string, foundation.DeleteRuleInput) (foundation.RuleReceipt, error)
 	Policies(context.Context, foundation.Credentials, string) (foundation.DatedRules[AssignmentPolicy], error)
 	PublishPolicy(context.Context, foundation.Credentials, string, foundation.RuleChange[AssignmentPolicy]) (foundation.RuleReceipt, error)
 	ResolvePolicy(context.Context, foundation.Credentials, string) (foundation.RuleReceipt, error)

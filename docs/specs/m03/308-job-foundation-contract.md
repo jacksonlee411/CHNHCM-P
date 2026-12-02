@@ -4,6 +4,12 @@
 
 职类扩展的对象、旧职务处理、接口与独立验收由[第14节](#m03-job-function)持有。职务系列、职务与原页面已有各自交付证据。独立职类与[313 编制管理首批](313-position-capacity-contract.md)各自立项实施、分别验收。
 
+<a id="catalog-maintenance"></a>
+
+**408 第二阶段适用口径。** 职类、系列、职务新办理从首日起选用，可追加一次停用，停用日当天停止新选。维护人选所需日期新增资料、更正资料或调整允许的日期。保存时由 Go 根据动作确定操作分类和缺省标签。误增资料或停用选中后「删除记录」，首条受保护。删除返回删除前来源、所删记录与修订，以及原日适用的幸存记录。旧恢复端的独立资料与采用保留，删除其前一条误停时该端在新来源内成为同日独立资料。其他真实空档照原事实判断。
+
+本节替代下文 BR003、BR004、BR007、第 14 节及对应 UI/API/验收条款中要求为上述三类新办恢复、成对期间或手选原因的部分。旧请求按原提交号和当时内容重送仍可取原回执。职类和系列独立按业务日取证，删除、停用和改日同样核对所有在用段。岗位及人员任职（含未来按职务办理的任期）都参与反向核验，原岗位与任职继续沿原采用读取。岗位本身的运营动作依 [312](312-position-contract.md) 办理。原批次执行记录保留其受测范围。[管理员维护](../../adr/213-administrator-maintenance-and-effectivity.md#maintenance-actions) · [选用日期](../../architecture/316-object-and-configuration-models.md#selection-date)
+
 ## 1 对象、角色与范围
 
 <a id="m03-br-001"></a>
@@ -30,7 +36,7 @@ JobFamily 是企业内的单层职务系列，Job 定义职责与任职要求。
 | jobFamilyId | Job，搜索候选 | 必填，无默认系列 | 稳定UUID，只返回当前获权且覆盖拟期间的同企业系列；错误定位“职务系列”，不以文字匹配身份 |
 | jobFunctionId | 独立职类交付后的 Job，搜索候选 | 新建必填，无默认职类 | 稳定 UUID。独立选取、旧记录改日及重新启用见[第14节](#m03-job-function) |
 | effectiveDate | 两对象，共享日期控件 | 首次新建1900-01-01 | 用户可明确修改；不合法时准确拒绝，不静默改今天或父起日；后续动作按所选位置给默认 |
-| operationType/reason | 两对象，服务端提供固定选项 | 新建／新增／启停原因必填 | 类型由入口和记录位置确定；更正保留未改分类，不新增处理原因或审批 |
+| operationType/reason | 两对象，服务端提供固定选项 | 创建／新增／停用按入口确定分类及缺省标签 | 类型由入口和记录位置确定；更正保留未改分类，不新增处理原因或审批 |
 
 补丁缺省保持，显式null／全空白清空可空文字，必填字段清空拒绝；字段应用完成后评价最终候选，顺序不影响结果。未知字段拒绝。创建必填字段缺少写权时不开放创建能力，服务端仍拒绝直调。字段错误保留其他仍获权输入。
 
@@ -46,7 +52,7 @@ CREATE固定原因NEW_JOB_FAMILY／NEW_JOB；CHANGE允许NAME_ADJUSTMENT、DESCR
 <a id="m03-br-004"></a>
 ### 3.1 M03-BR-004 时间线与完整操作
 
-稳定记录身份、按日唯一、半开区间[start,end)、独立不可变修订；没有同日序号。支持新建、所选位置新增／插入、普通更正、原位置内改日、非首条记录删除、末条停用／恢复，以及两个固定启停期间操作；不开放任意多对象编排。首条CREATE不可删除，编码不可改成另一主体，误建身份通过停用处置，不提供物理删除或恢复已删记录。
+稳定记录身份、按日唯一、半开区间[start,end)、独立不可变修订；没有同日序号。支持新建、所选位置新增／插入、普通更正、原位置内改日、非首条记录删除及末条停用。原有恢复和成对期间的历史处理见[单区间目录维护](#catalog-maintenance)。首条CREATE不可删除，编码不可改成另一主体，误建身份通过停用处置，不提供物理删除或恢复已删记录。
 
 CHANGE和恢复保存独立资料快照；停用继承最终前序资料，分类／删除／改日引起的隐式变化仍检查对应写权。插入早期资料不改写独立后继，历史原件、原记录日期和准确采用保持。普通列表取服务端今日D，未来首条可发现且显示未生效；详情按所选记录，不增加通用查看日期。业务时区沿现行Asia/Shanghai，前端不计算权威日期／能力。
 
@@ -147,7 +153,7 @@ T01以两个实际域验证小型日期区间和纯文字准入的提炼，保�
 
 在staffing schema中JobFamily／Job分别拥有身份、当前头、不可变记录修订／来源、可重建按日读索引、日志、提交终态、Outbox及选择草稿。固定类型标签和schema版本归Staffing，禁止借用M02对象类型码或复用BU／部门业务表。sqlc查询由staffing拥有；迁移在实施时核对main后追加，API／Worker不自行迁移。Go生成日期／状态投影，SQL只按明确参数查询，不另写一套业务状态机。
 
-HTTP资源前缀分别为`/api/v1/job-families`、`/api/v1/jobs`。提供context、operation-reasons、列表／详情／changes／navigation、reference-context（Job）、preview、创建、records新增／correct／redate／delete、deactivate／reactivate、lifecycle-pairs的insert／maintain／delete、submissions/{id}/resolve、selection/start／resolve／cancel及export。公开类型独立为JobFamily／Job系列，所有写入携带提交号和预期来源，修改记录另含recordId／revision；前端只传稳定ID，不传可信名称／资格或伪造采用证据。OpenAPI是HTTP唯一生成源。
+HTTP资源前缀分别为`/api/v1/job-families`、`/api/v1/jobs`。提供context、operation-reasons、列表／详情／changes／navigation、reference-context（Job）、preview、创建、records新增／correct／redate／delete、deactivate、submissions/{id}/resolve、selection/start／resolve／cancel及export。公开类型独立为JobFamily／Job系列，所有写入携带提交号和预期来源，修改记录另含recordId／revision；前端只传稳定ID，不传可信名称／资格或伪造采用证据。OpenAPI是HTTP唯一生成源。
 
 创建例外：尚无对象来源，提交号绑定规范化内容及目标类型，不要求虚构expectedSource；既有对象写入必须给expectedSource。业务提交结果至少包含类型、提交号、对象ID、确定outcome及获权的新来源／记录定位；未知返回恢复引用，不能填成功资料。选择草稿增删使用独立draftId／revision，不混用业务来源或终态；OpenAPI冻结时逐端点列明HTTP方法、动作字段与空值语义，T02接线前由T01验证类型反例。
 
@@ -419,7 +425,7 @@ Job 命令显式提交 `jobFunctionId` 时，先核本动作的字段写权，�
 <a id="m03-br-032"></a>
 ### 14.3 M03-BR-032 正常菜单、查找和导出
 
-从「设置 → 职务配置 → 职类」进入独立目录，路径 `/settings/staffing/job-functions`。参照已交付的“职务系列”完成列表、日期轴、新建、记录新增／插入、更正、改日、删除非首条、末端与固定期间启停、准确来源、日志及返回。新建取消零写，更正带原值，保存定位到生效记录。职务表单在系列旁直接呈现职类，包括固定期间弹窗的独立恢复资料。按动作、日期、记录和当前字段权取候选，失败保留其他获权输入。参照既有正常页面验收桌面、窄屏、键盘及原生缩放。[308 页面继承表](#m03-page-inheritance) · [121 接入矩阵](../m02/121-dated-object-admission-matrix.md#24-页面标准继承与m03接入映射)
+从「设置 → 职务配置 → 职类」进入独立目录，路径 `/settings/staffing/job-functions`。参照已交付的“职务系列”完成列表、日期轴、新建、记录新增／插入、更正、改日、删除非首条、末端停用、准确来源、日志及返回。新建取消零写，更正带原值，保存定位到生效记录。职务表单在系列旁直接呈现职类，旧来源仍显示独立恢复端的原采用。按动作、日期、记录和当前字段权取候选，失败保留其他获权输入。参照既有正常页面验收桌面、窄屏、键盘及原生缩放。[308 页面继承表](#m03-page-inheritance) · [121 接入矩阵](../m02/121-dated-object-admission-matrix.md#24-页面标准继承与m03接入映射)
 
 打开新建表单就可先查任一维。候选只依赖本维的拟动作、记录、日期、所需覆盖段和权限。另一维尚未填写、变更或在既有记录上受限，都不影响本维已合格的候选。候选请求可带本维已选 ID。服务端用同一次试算返回其可用性，合格时同时返回获权名称。搜索和翻页只影响候选列表。保存时 Go 再验整个职务。固定恢复端使用自己的拟日期与底稿。变更日期后旧响应失效，保留另一维输入，重新校验并指出实际失效的字段。
 

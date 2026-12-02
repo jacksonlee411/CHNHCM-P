@@ -101,7 +101,7 @@ test('区划203 共用更正、未保存保护、日志和准确原来源', asyn
     await expect(geoField(page, '原采用路径')).toContainText('中国');
     await expect(geoField(page, '国家/地区')).toHaveText('中国');
 });
-test('区划203 追加与停用恢复复用时间线并保留初始日期', async ({ page }) => {
+test('区划203 逐条更正和删除误停，保留原件和初始日期', async ({ page }) => {
     await open(page);
     await menu(page, '110105');
     await page.getByRole('button', { name: '新增记录', exact: true }).click();
@@ -118,16 +118,33 @@ test('区划203 追加与停用恢复复用时间线并保留初始日期', asyn
     await expect(page.locator('.object-form')).toHaveCount(0);
     expect((await read(page)).status).toBe('inactive');
     await select(page, '1902-01-01');
+    const stopped = await read(page);
+    const apiPath = '/api/v1/geo-areas/' + stopped.id;
+    const originalQuery = new URLSearchParams({sourceVersion: stopped.headSourceVersion, selectedRecordId: stopped.selectedRecord.recordId});
+    const before = (await request(page, 'GET', apiPath + '?' + originalQuery)).body;
     await openMoreActions(page);
-    await page.getByRole('menuitem', { name: '重新启用行政区划与地址分区', exact: true }).click();
-    await page.locator('#record-date').fill('1903-01-01');
-    await page.getByRole('button', { name: '确认重新启用', exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: '重新启用行政区划与地址分区', exact: true })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: '删除此记录', exact: true }).click();
+    await page.getByRole('button', { name: '确认删除', exact: true }).click();
     await expect(page.locator('.object-form')).toHaveCount(0);
     const restored = await read(page);
     expect(restored.status).toBe('active');
+    originalQuery.set('sourceVersion', restored.headSourceVersion);
+    const after = (await request(page, 'GET', apiPath + '?' + originalQuery)).body;
+    expect(before.selectedRecord.operationSummary.recordedAt).toBeTruthy();
+    expect(after.selectedRecord.operationSummary).toEqual(before.selectedRecord.operationSummary);
+    expect(after.geoAreaPath).toEqual(before.geoAreaPath);
     expect(restored.timeline.map((r: {
         effectiveDate: string;
-    }) => r.effectiveDate)).toEqual(['1900-01-01', '1901-01-01', '1902-01-01', '1903-01-01']);
+    }) => r.effectiveDate)).toEqual(['1900-01-01', '1901-01-01']);
+    await select(page, '1901-01-01');
+    await openMoreActions(page);
+    await page.getByRole('menuitem', { name: '更正记录', exact: true }).click();
+    await page.getByRole('textbox', { name: '显示名称', exact: true }).fill('朝阳更正显示');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(page.locator('.object-form')).toHaveCount(0);
+    await expect(geoField(page, '显示名称')).toHaveText('朝阳更正显示');
+    expect((await read(page)).timeline).toHaveLength(2);
 });
 test('区划203 查询者可读当前和历史、无来源资料或维护按钮', async ({ page }) => {
     await open(page, 'reader');

@@ -68,7 +68,9 @@ func (s Service) ReferenceContext(ctx context.Context, c access.Credentials, in 
 				}
 			}
 			switch in.Action {
-			case "ADD", "REACTIVATE", "DEACTIVATE":
+			case "REACTIVATE":
+				return fault("M02_FORBIDDEN_INPUT", "action", "目录不支持重新启用")
+			case "ADD", "DEACTIVATE":
 				predecessor = &before[n]
 				r.ID = "reference"
 				r.Date = in.EffectiveDate
@@ -82,7 +84,7 @@ func (s Service) ReferenceContext(ctx context.Context, c access.Credentials, in 
 					if in.Action == "DEACTIVATE" {
 						writeAction = "deactivate"
 					}
-					e = d.Kernel.ValidateLifecycleAppend(before, target, in.Action, u.EnterpriseScope().ValidFrom, r.Date)
+					e = d.Kernel.ValidateLifecycleAppend(before, target, "STOP_SELECTION", u.EnterpriseScope().ValidFrom, r.Date)
 				}
 			case "CORRECT", "REDATE":
 				writeAction = "record.correct"
@@ -97,11 +99,7 @@ func (s Service) ReferenceContext(ctx context.Context, c access.Credentials, in 
 					e = d.Kernel.ValidateCorrectionDate(before, target, u.EnterpriseScope().ValidFrom, r.Date)
 				}
 				if in.Classification != nil {
-					typ := in.Classification.OperationType
-					if r.ID == t.First && typ != "CREATE" || r.ID != t.First && !slices.Contains([]string{"CHANGE", "DEACTIVATE", "REACTIVATE"}, typ) {
-						return fault("M02_INVALID_INPUT", "classification.operationType", "操作类型无效")
-					}
-					r.Type = typ
+					return fault("M02_FORBIDDEN_INPUT", "classification", "资料更正不改变记录的动作")
 				}
 				if n > 0 {
 					predecessor = &before[n-1]

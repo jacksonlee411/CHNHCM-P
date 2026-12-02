@@ -62,7 +62,6 @@ async function fixture(page: Page, annual: boolean) {
     frequency,
     unit,
     effectiveDate: entry,
-    reason: '建立标准',
     changes: annual
       ? { form: 'FIXED', amount: '100000' }
       : { form: 'RANGE', minimum: '5000', maximum: '10000', guidance: '7500' },
@@ -83,7 +82,6 @@ async function fixture(page: Page, annual: boolean) {
     action: 'CREATE',
     code: 'T' + randomUUID().slice(0, 8),
     effectiveDate: entry,
-    reason: '建立计划',
     changes: { name, scope: { mode: 'ENTERPRISE' }, components: [basic] },
   });
   return { ...term, who, gradeId: grade.id, planId: plan.objectId };

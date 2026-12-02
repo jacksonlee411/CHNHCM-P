@@ -43,6 +43,7 @@ type EligibleEntity struct {
 	Name string `json:"name"`
 }
 type LegalPurposes interface {
+	DeletePurpose(context.Context, foundation.Credentials, string, string, foundation.DeleteRuleInput) (foundation.RuleReceipt, error)
 	Candidates(context.Context, foundation.Credentials, PurposeCandidates) ([]EligibleEntity, error)
 	Purposes(context.Context, foundation.Credentials, string, string) (foundation.DatedRules[LegalPurpose], error)
 	DeclarePurpose(context.Context, foundation.Credentials, string, string, foundation.RuleChange[LegalPurpose]) (foundation.RuleReceipt, error)

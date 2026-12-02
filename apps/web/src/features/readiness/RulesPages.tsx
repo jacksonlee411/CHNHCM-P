@@ -93,6 +93,11 @@ function BindingTarget({
 export function PurposePage({ session }: Session) {
   const { id = '' } = useParams(),
     location = useLocation();
+  const parent = new URLSearchParams(location.search);
+  parent.delete('ruleVersion');
+  parent.delete('ruleFilter');
+  parent.delete('ruleDay');
+  parent.delete('ruleRecord');
   return (
     <DatedRules<Purpose>
       key={id + session.instanceId + session.subjectId}
@@ -106,12 +111,15 @@ export function PurposePage({ session }: Session) {
           }),
         )
       }
-      back={LEGAL_ENTITY_PATH + '/' + id + location.search}
-      load={async (version, signal) =>
+      remove={async (expectedVersion,row,key) => unwrap(await api.POST('/api/v1/legal-entities/{id}/purposes/delete', {
+        params:{path:{id},header:{'X-CSRF-Token':session.csrf,'Idempotency-Key':key}},
+        body:{expectedVersion,recordId:row.id,revision:row.revision!},
+      }))}
+      back={LEGAL_ENTITY_PATH + '/' + id + (parent.size ? '?' + parent : '')}
+      load={async (version) =>
         unwrap(
           await api.GET('/api/v1/legal-entities/{id}/purposes', {
             params: { path: { id }, query: { sourceVersion: version || undefined } },
-            signal,
           }),
         )
       }
@@ -233,11 +241,16 @@ export function AssignmentPolicyPage({ session }: Session) {
         )
       }
       session={session}
-      load={async (version, signal) =>
+      remove={async (expectedVersion, row, key) =>
+        unwrap(await api.POST('/api/v1/assignment-policies/delete', {
+          params: { header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': key } },
+          body: { expectedVersion, recordId: row.id, revision: row.revision! },
+        }))
+      }
+      load={async (version) =>
         unwrap(
           await api.GET('/api/v1/assignment-policies', {
             params: { query: { sourceVersion: version || undefined } },
-            signal,
           }),
         )
       }

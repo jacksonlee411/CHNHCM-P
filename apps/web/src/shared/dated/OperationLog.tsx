@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Box, Button, Stack, TableBody, TableCell, TableRow, Typography } from '@mui/material';
 import { Link } from 'react-router-dom';
 import { recordedTime } from '@chnhcm/ui';
@@ -129,10 +129,38 @@ export function DifferenceCells({
   );
 }
 
+export function sourceLinkId(version: string, side = 'after') {
+  return `log-link-${side}-${version}`;
+}
+
+export function useLogReturn(source: string | undefined, side: string | null, history: boolean, ready: boolean) {
+  const target = useRef('');
+  useLayoutEffect(() => {
+    if (source) {
+      target.current = sourceLinkId(source, side === 'before' ? 'before' : 'after');
+    } else if (!history) {
+      target.current = '';
+    } else if (ready && target.current) {
+      const link = document.getElementById(target.current);
+      if (link) link.focus();
+      else {
+        const heading = document.querySelector<HTMLElement>('[data-page-scroll] h1');
+        if (heading) {
+          heading.tabIndex = -1;
+          heading.focus();
+        }
+      }
+      target.current = '';
+    }
+  }, [source, side, history, ready]);
+  return target.current;
+}
+
 export function OperationRows({
   source,
   previous,
   sourceIdentity,
+  defaultExpanded = false,
   recordedAt,
   columns,
   details,
@@ -141,12 +169,13 @@ export function OperationRows({
   source: string;
   previous?: string | null;
   sourceIdentity?: ReactNode;
+  defaultExpanded?: boolean;
   recordedAt: string;
   columns: number;
   details?: ReactNode;
   children: (sourceButton: ReactNode) => ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const panelId = `source-${source}`;
   const button = (
     <Button

@@ -677,3 +677,77 @@ func TestHire400PurposeRecheckOrdering(t *testing.T) {
 		})
 	}
 }
+
+func TestAssignmentPolicy408DeleteAdoptedFirstRow(t *testing.T) {
+	type M = map[string]any
+	sample := setupAssignment(t)
+	h, b := sample.h, sample.h.b
+	const path = "/api/v1/assignment-policies"
+	current := func() M { return b.call("GET", path, nil, "", 200) }
+	first := current()
+	hireRow := first["rows"].([]any)[0].(M)
+	originalPath := "/api/v1/employment-actions/" + sample.hire["action"].(string)
+	original := b.call("GET", originalPath, nil, "", 200)["action"]
+	add := func(day, purpose string) {
+		b.call("POST", path, M{"expectedVersion": current()["version"], "row": M{
+			"id": f.NewID(), "category": "Employee", "purpose": purpose, "mode": "JobOnly", "from": day,
+		}}, f.NewID(), 200)
+	}
+	add("2027-05-01", "transfer")
+	before := current()
+	other := before["rows"].([]any)[1]
+	head := before["version"].(string)
+	input := M{"expectedVersion": head, "recordId": hireRow["id"], "revision": hireRow["revision"]}
+	key := f.NewID()
+	remove := func(body M, id string, status int) M { return b.call("POST", path+"/delete", body, id, status) }
+	stale := maps.Clone(input)
+	stale["revision"] = f.NewID()
+	remove(stale, f.NewID(), 409)
+	reader := h.f.login("reader", h.f.readPassword)
+	reader.call("POST", path+"/delete", input, f.NewID(), 403)
+	if !reflect.DeepEqual(current(), before) {
+		t.Fatal("拒绝后规则来源或成员发生变化")
+	}
+	h.f.exec("ALTER TABLE staffing.assignment_policy_outbox ADD CONSTRAINT fail_policy_408 CHECK(false) NOT VALID")
+	remove(input, key, 503)
+	h.f.exec("ALTER TABLE staffing.assignment_policy_outbox DROP CONSTRAINT fail_policy_408")
+	if !reflect.DeepEqual(current(), before) {
+		t.Fatal("写出事件失败后成员、发布或日志未回滚")
+	}
+	removed := remove(input, key, 200)
+	d := removed["deleted"].(M)
+	if d["recordId"] != hireRow["id"] || d["revision"] != hireRow["revision"] || d["previousVersion"] != head ||
+		d["operator"] != b.subject || d["recordedAt"] == nil || removed["effectiveDate"] != "2027-04-01" {
+		t.Fatal("删除回执未定位原办理", removed)
+	}
+	now := current()
+	if !reflect.DeepEqual(now["rows"], []any{other}) || !reflect.DeepEqual(now["history"].([]any)[0].(M)["deleted"], d) {
+		t.Fatal("发布后成员、修订或日志有误", now)
+	}
+	if !reflect.DeepEqual(b.call("GET", path+"?sourceVersion="+head, nil, "", 200)["rows"], before["rows"]) ||
+		!reflect.DeepEqual(b.call("GET", originalPath, nil, "", 200)["action"], original) {
+		t.Fatal("删除改写了先前发布或实际入职采用")
+	}
+	newPerson := b.call("POST", "/api/v1/persons", M{"submissionId": f.NewID(), "name": "后来入职", "primaryDocument": M{"kind": "passport", "number": "TEST-408-LATER"}}, "", 200)
+	count := h.f.scalar("SELECT count(*) FROM staffing.assignment")
+	b.call("POST", "/api/v1/hires", M{"person": newPerson["id"], "employer": sample.entity, "department": sample.dep, "job": sample.job, "arrival": "2027-04-02", "notice": "四月通知"}, f.NewID(), 409)
+	if h.f.scalar("SELECT count(*) FROM staffing.assignment") != count {
+		t.Fatal("未配置任职规则仍生成任职")
+	}
+	add("2027-06-01", "secondary")
+	if !reflect.DeepEqual(remove(input, key, 200), removed) {
+		t.Fatal("重复删除未返回原回执")
+	}
+	resolve := path + "/submissions/" + key + "/resolve"
+	if !reflect.DeepEqual(b.call("POST", resolve, nil, "", 200), removed) {
+		t.Fatal("查回误取最新发布")
+	}
+	h.policy("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action=$2", b.subject, "assignmentpolicy.history.read")
+	limited := b.call("POST", resolve, nil, "", 200)
+	if limited["deleted"] != nil || limited["effectiveDate"] != "2027-04-01" {
+		t.Fatal("原件权限与当前日期定位未独立", limited)
+	}
+	b.call("GET", path+"?sourceVersion="+head, nil, "", 403)
+	h.policy("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action=$2", b.subject, "assignmentpolicy.read")
+	b.call("POST", resolve, nil, "", 403)
+}

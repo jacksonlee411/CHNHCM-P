@@ -39,20 +39,22 @@ func restoreGrantPredecessor(f *fixture) {
  DROP SCHEMA IF EXISTS compensation CASCADE;
  DROP TABLE IF EXISTS access.base_pay_grant;
  ALTER TABLE personnel.profile_item_payload DROP COLUMN address_type_id, DROP COLUMN address_type_revision, DROP COLUMN address_type_day;
+ DROP TABLE IF EXISTS personnel.address_type_stop_deletion;
  DROP TABLE personnel.address_type_revision,personnel.address_type,personnel.address_type_not_applied;
  DROP FUNCTION personnel.initialize_address_types(uuid),personnel.reject_address_type_revision_change();
  ALTER TABLE access.person_grant DROP CONSTRAINT person_address_type_grant_scope;
  DROP VIEW IF EXISTS access.subject_grant;
  CREATE TABLE access.subject_grant (LIKE fixture.prefix_grant INCLUDING ALL);
- INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM access.bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'awarddelivery.%';
+ INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM access.bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'awarddelivery.%';
  DROP VIEW access.bound_permission;
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_object_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_trial_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 70`)
+ DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 71`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
@@ -62,28 +64,32 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		extraFrom, extraTo string
 		missing            int
 	}{
-		{"address_types_release", "00058", "00061", "00061", 11},
-		{"address_types_retry_after_grade_rates", "00059", "00061", "00061", 10},
-		{"compensation_plans_release", "00060", "", "", 10},
-		{"address_periods_release", "00058", "00061", "00062", 10},
-		{"address_periods_retry_after_grade_rates", "00059", "00061", "00062", 9},
-		{"combined_release_before_periods", "00061", "", "", 9},
-		{"combined_address_periods", "00062", "", "", 8},
-		{"main_before_security_management", "00063", "", "", 7},
-		{"main_before_address_revision_links", "00064", "", "", 6},
-		{"main_before_operation_audit", "00065", "", "", 5},
-		{"before_salary_history", "00066", "", "", 4},
-		{"before_unified_log_query", "00067", "", "", 3},
-		{"before_payroll_trial", "00068", "", "", 2},
-		{"directed_query_release", "00066", "00069", "00069", 3},
-		{"directed_query_retry_after_salary_history", "00067", "00069", "00069", 2},
-		{"payroll_trial_release", "00068", "00070", "00070", 1},
+		{"address_types_release", "00058", "00061", "00061", 12},
+		{"address_types_retry_after_grade_rates", "00059", "00061", "00061", 11},
+		{"compensation_plans_release", "00060", "", "", 11},
+		{"address_periods_release", "00058", "00061", "00062", 11},
+		{"address_periods_retry_after_grade_rates", "00059", "00061", "00062", 10},
+		{"combined_release_before_periods", "00061", "", "", 10},
+		{"combined_address_periods", "00062", "", "", 9},
+		{"main_before_security_management", "00063", "", "", 8},
+		{"main_before_address_revision_links", "00064", "", "", 7},
+		{"main_before_operation_audit", "00065", "", "", 6},
+		{"before_salary_history", "00066", "", "", 5},
+		{"before_unified_log_query", "00067", "", "", 4},
+		{"before_payroll_trial", "00068", "", "", 3},
+		{"directed_query_release", "00066", "00069", "00069", 4},
+		{"directed_query_retry_after_salary_history", "00067", "00069", "00069", 3},
+		{"payroll_trial_release", "00068", "00070", "00070", 2},
+		{"main_before_catalog_deletion", "00070", "", "", 1},
+		{"catalog_deletion_release", "00066", "00071", "00071", 3},
+		{"catalog_deletion_retry_after_salary_history", "00067", "00071", "00071", 2},
+		{"catalog_deletion_retry_after_query", "00069", "00071", "00071", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := newStaffingMigrationPool(t)
 			ctx := t.Context()
 			prior := hireMigrationSet(t, func(version string) bool {
-				return version <= tc.prefix || (version >= tc.extraFrom && version <= tc.extraTo)
+				return version <= tc.prefix || (version >= tc.extraFrom && version <= tc.extraTo) || (tc.extraTo == "00071" && version == "00069")
 			})
 			must(t, bootstrap.Migrate(ctx, pool, prior))
 			if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
@@ -93,7 +99,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 			must(t, err)
 			var sampleSQL string
 			switch tc.extraTo {
-			case "00069":
+			case "00069", "00071":
 				must(t, bootstrap.Initialize(ctx, pool, bootstrap.InitInput{
 					Instance: foundation.NewID(), EnterpriseCode: "PRIOR", EnterpriseName: "升级样例企业", Login: "reader", Password: foundation.NewID(), PersonnelProfile: "reader",
 				}))
@@ -115,6 +121,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				var preserved bool
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
+					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71)) = 3
 					AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*) FROM public.prior_ledger) + $1`, tc.missing).Scan(&preserved))
 				if sampleSQL != "" {
 					var intact bool
@@ -169,7 +176,7 @@ func TestOperationAuditUpgradeFillsAddressRevisionGap(t *testing.T) {
 		var preserved bool
 		must(t, pool.QueryRow(ctx, `SELECT
 			NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-			AND (SELECT count(*) FROM public.goose_db_version)=(SELECT count(*)+5 FROM public.prior_ledger)
+			AND (SELECT count(*) FROM public.goose_db_version)=(SELECT count(*)+6 FROM public.prior_ledger)
 			AND (SELECT count(*)=1 FROM public.prior_exports)
 			AND NOT EXISTS (TABLE public.prior_exports EXCEPT ALL
 				SELECT to_jsonb(e),e.xmin::text FROM access.security_event e WHERE event_kind='export')
@@ -221,7 +228,7 @@ func TestCompensationUpgradeFromSalary61(t *testing.T) {
 		var ok bool
 		must(t, pool.QueryRow(ctx, `SELECT
 		 NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-		 AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*)+9 FROM public.prior_ledger)
+		 AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*)+10 FROM public.prior_ledger)
 		 AND (SELECT to_jsonb(r)=a.original AND r.xmin::text=a.tx FROM compensation.award_revision r CROSS JOIN public.prior_award a)
 		 AND NOT EXISTS(TABLE public.prior_receipt EXCEPT ALL TABLE compensation.award_receipt)
 		 AND (SELECT count(*)=1 FROM compensation.award_receipt)
@@ -241,6 +248,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_deletion_audit", `ALTER TABLE personnel.address_type_stop_deletion DISABLE TRIGGER immutable_deletion`, `ALTER TABLE personnel.address_type_stop_deletion ENABLE TRIGGER immutable_deletion`},
+		{"missing_deletion_ledger", `DELETE FROM public.goose_db_version WHERE version_id=71`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(71,true)`},
 		{"missing_export_count", `ALTER TABLE access.security_event RENAME COLUMN export_rows TO absent_rows`, `ALTER TABLE access.security_event RENAME COLUMN absent_rows TO export_rows`},
 		{"missing_operation_ledger", `DELETE FROM public.goose_db_version WHERE version_id=66`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(66,true)`},
 		{"mutable_management_receipt", `ALTER TABLE access.management_receipt DISABLE TRIGGER immutable_management_receipt`, `ALTER TABLE access.management_receipt ENABLE TRIGGER immutable_management_receipt`},

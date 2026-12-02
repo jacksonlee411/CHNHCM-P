@@ -71,6 +71,39 @@ async function login(page: Page, role: string) {
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('button', { name: '退出', exact: true })).toBeVisible();
 }
+test('408 人员资料明细保持打开直到经办人关闭', async ({ page }) => {
+  await login(page, 'admin');
+  const name = '资料明细' + randomUUID().slice(0, 8);
+  const created = await request(page, 'POST', '/api/v1/persons', {
+    name, contacts: [{ kind: 'phone', value: '10004071' }], submissionId: randomUUID(),
+  });
+  expect(created.status).toBe(200);
+  const logAccess = '**/api/v1/persons/' + created.body.id + '/changes';
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route(logAccess, async route => {
+    await pending;
+    await route.continue();
+  });
+  try {
+    await menu(page);
+    await search(page, name);
+    await page.getByRole('link', { name, exact: true }).first().press('Enter');
+    const opener = page.locator('#profile-contacts').getByRole('button', { name: /^查看/ }).first();
+    await opener.press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('10004071');
+    release();
+    await expect(page.locator('#person-profile-tab')).toBeAttached();
+    await expect(dialog).toContainText('10004071');
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+  } finally {
+    release();
+    await page.unroute(logAccess);
+  }
+});
+
 async function select(page: Page, label: string, choice: string) {
   await page.getByRole('combobox', { name: label, exact: true }).click();
   await page.getByRole('option', { name: choice, exact: true }).click();
@@ -643,6 +676,12 @@ test('T01 变更日志跨页、筛选、查看敏感差异与撤权', async ({ p
     await originalTab.waitForURL(firstURL.href, { waitUntil: 'load' });
     await expect(originalTab.getByRole('heading', { name: prefix, exact: true })).toBeVisible();
     await expect(originalTab.getByRole('button', { name: '返回当前资料', exact: true })).toBeVisible();
+    const directSource = new URL(firstURL.pathname, firstURL.origin);
+    directSource.searchParams.set('source', first);
+    await originalTab.goto(directSource.href);
+    await originalTab.getByRole('button', { name: '返回当前资料', exact: true }).click();
+    await expect(originalTab).toHaveURL(url => url.pathname === firstURL.pathname && !url.searchParams.has('source'));
+    await expect(originalTab.getByRole('heading', { name: prefix + 22, exact: true })).toBeVisible();
     await expect(page).toHaveURL(logURL);
   } finally {
     await originalTab.close();

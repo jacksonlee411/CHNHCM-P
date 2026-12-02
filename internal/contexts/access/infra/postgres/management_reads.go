@@ -99,7 +99,8 @@ func (m *manager) grantRows(subjects []string, kind, version string) ([]access.M
 	})
 }
 func (m *manager) mandates(subject string) ([]access.Mandate, error) {
-	rows, e := m.tx.Query(m.ctx, `SELECT m.id::text,m.owner_id::text,m.rights,m.role_id::text,m.scope_id::text,m.fields_id::text,m.max_proxy_days,m.valid_until,m.revoked_at IS NOT NULL
+	rows, e := m.tx.Query(m.ctx, `SELECT m.id::text,m.owner_id::text,m.rights,m.role_id::text,m.scope_id::text,m.fields_id::text,m.max_proxy_days,m.valid_until,m.revoked_at IS NOT NULL,
+ (SELECT r.recorded_at FROM access.management_receipt r WHERE r.instance_id=m.instance_id AND r.target_id=m.id AND r.subject_id=m.principal_id AND r.operation='mandate.issue')
  FROM access.management_mandate m WHERE m.instance_id=$1 AND m.principal_id=$2 ORDER BY m.id`, m.instance, subject)
 	if e != nil {
 		return nil, e
@@ -107,7 +108,7 @@ func (m *manager) mandates(subject string) ([]access.Mandate, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (access.Mandate, error) {
 		var v access.Mandate
 		l := &v.Limit
-		e := r.Scan(&v.ID, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until, &v.Revoked)
+		e := r.Scan(&v.ID, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until, &v.Revoked, &v.IssuedAt)
 		v.State = m.mandateState(v)
 		return v, e
 	})

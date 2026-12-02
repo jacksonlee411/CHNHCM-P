@@ -19,6 +19,8 @@ export const addressTypeOptions = async (id: string, itemId?: string) =>
   unwrap(await api.GET('/api/v1/persons/{id}/address-type-candidates', { params: { path: { id }, query: { itemId } } }));
 export const saveAddressType = async (s: Principal, body: Models['PersonAddressTypeCommand']) =>
   unwrap(await api.POST('/api/v1/person-address-types', { params: { header: headers(s) }, body }));
+export const deleteAddressTypeStop = async (s: Principal, typeId: string, body: Models['DeletePersonAddressTypeStop']) =>
+  unwrap(await api.POST('/api/v1/person-address-types/{typeId}/stop/delete', { params: { path: { typeId }, header: headers(s) }, body }));
 export const addressTypeReceipt = async (s: Principal, submission: string) =>
   unwrap(await api.POST('/api/v1/person-address-types/submissions/{submission}/resolve', { params: { path: { submission }, header: headers(s) } }));
 export const entry = async () => unwrap(await api.GET('/api/v1/persons/context'));

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, Button, MenuItem, Stack, Typography } from '@mui/material';
 import { useGridApiRef, type GridColDef } from '@mui/x-data-grid';
 import { DataGridPage, ListControl, ListPager, SearchControl, ObjectForm, ObjectTextField } from '@chnhcm/ui';
@@ -7,6 +7,7 @@ import { api, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import { usePageTitle, useListReturn } from '../../shared/navigation';
 import { QuotaDepartmentLookup } from './QuotaDepartmentLookup';
 import { positionQuotaPath, quotaPath, quotaLabel, quotaTotals, type Position } from './quotaApi';
+import { rememberQuotaLink, useQuotaLinkReturn } from './quotaReturn';
 
 function showsDepartmentRows(list: Models['StaffingQuotaList'], departmentId: string, search: string) {
   return !departmentId && !search.trim() && !list.positionSummary && (list.departments.length > 0 || list.canBrowseDepartments);
@@ -18,10 +19,7 @@ export function QuotaList() {
     key = params.toString(),
     grid = useGridApiRef(),
     navigate = useNavigate();
-  const location = useLocation(),
-    departmentLink = useRef<HTMLAnchorElement>(null),
-    restored = useRef(''),
-    dateField = useRef<HTMLInputElement>(null);
+  const dateField = useRef<HTMLInputElement>(null);
   const queryDay = params.get('businessAt') ?? '';
   const querySearch = params.get('q') ?? '';
   const [draftDay, setDraftDay] = useState<string>();
@@ -82,12 +80,7 @@ export function QuotaList() {
   const day = draftDay ?? (queryDay || view?.businessAt || '');
   const departmentQuery = new URLSearchParams(params);
   if (view) departmentQuery.set('businessAt', view.businessAt);
-  useEffect(() => {
-    if (group && location.state?.restoreDepartment === dep && restored.current !== location.key) {
-      departmentLink.current?.focus();
-      restored.current = location.key;
-    }
-  }, [group, location, dep]);
+  useQuotaLinkReturn(!!view);
   const search = draftSearch ?? querySearch;
   type Row = Partial<Position> & { id: string; summary?: Models['StaffingQuotaDepartment'] };
   const grouped = view && showsDepartmentRows(view, dep, querySearch);
@@ -296,7 +289,8 @@ export function QuotaList() {
                       {group.unsetCount !== undefined && ' · 未核编 ' + group.unsetCount + ' 岗'}
                     </Typography>
                     <Button
-                      ref={departmentLink}
+                      data-quota-return={group.departmentId}
+                      onClick={rememberQuotaLink}
                       component={Link}
                       to={quotaPath + '/departments/' + group.departmentId + '?' + departmentQuery}
                     >

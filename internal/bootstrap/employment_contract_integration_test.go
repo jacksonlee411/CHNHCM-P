@@ -52,6 +52,9 @@ func TestRelationshipContractsRenewAndCloseOnlyTheSelectedRelationship(t *testin
 	delete(parallelSign, "lastDay")
 	z := b.call("POST", path(parallel)+"/contracts", parallelSign, f.NewID(), 200)
 	before := contracts(parallel)
+	if row := before[0].(M); row["canRenew"] == true || row["canEnd"] != true {
+		t.Fatal("无固定期限合同可终结，尚无结束边界不能续订", row)
+	}
 	renew := M{"operation": "renew", "expectedSourceVersion": head(primary), "ref": ref(a), "number": "A-2", "signed": "2027-06-06", "from": "2027-07-01", "lastDay": "2028-06-30"}
 	wrong := M{}
 	for k, v := range renew {
@@ -61,6 +64,9 @@ func TestRelationshipContractsRenewAndCloseOnlyTheSelectedRelationship(t *testin
 	b.call("POST", path(primary)+"/contracts", wrong, f.NewID(), 409)
 	next := b.call("POST", path(primary)+"/contracts", renew, f.NewID(), 200)
 	after := contracts(primary)
+	if len(after) != 2 || after[0].(M)["canRenew"] == true || after[1].(M)["canRenew"] != true {
+		t.Fatal("应由尚无后继的有期合同发起续订", after)
+	}
 	if len(after) != 2 || after[0].(M)["next"] != next["id"] || after[1].(M)["previous"] != a["id"] || after[0].(M)["signed"] != "2027-04-12" || after[0].(M)["from"] != "2027-05-01" || head(primary) != originalSource || !reflect.DeepEqual(before, contracts(parallel)) {
 		t.Fatal("两关系的期限、前后继或任职来源错误", after)
 	}

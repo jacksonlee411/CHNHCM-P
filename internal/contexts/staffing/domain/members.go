@@ -167,7 +167,7 @@ func applyMembership(p *Plan, c Command, referenceOnly bool) error {
 		readopt := oldIndex < 0 && r.Type != "CHANGE"
 		if oldIndex >= 0 {
 			old := p.Before.Records[oldIndex]
-			readopt = old.Date != r.Date || old.Type != r.Type
+			readopt = old.Date != r.Date || old.Active() != r.Active()
 		}
 		if readopt {
 			for j := range members {

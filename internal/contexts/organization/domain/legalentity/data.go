@@ -18,6 +18,7 @@ type Data struct {
 	NameEn                                                         *string
 	CountryID, SubjectType                                         string
 	RegistrationType, RegistrationNumber, EstablishingOrganization *string
+	RegistrationDate                                               *string
 	Adoption                                                       country.Adoption
 }
 type Patch map[string]*string
@@ -31,7 +32,7 @@ type Timeline struct {
 	Records                             []Record
 }
 
-var Kernel = dated.Kernel[Data, Patch]{Policy: Policy{}}
+var Kernel = dated.Kernel[Data, Patch]{Policy: Policy{}, IndependentSelection: true}
 
 func invalid(field, message string) error {
 	return &foundation.Fault{Status: 400, Code: "M02_INVALID_INPUT", Field: field, Message: message}
@@ -48,6 +49,7 @@ func (Policy) Clone(v Data) Data {
 	v.NameEn = clone(v.NameEn)
 	v.RegistrationType = clone(v.RegistrationType)
 	v.RegistrationNumber = clone(v.RegistrationNumber)
+	v.RegistrationDate = clone(v.RegistrationDate)
 	v.EstablishingOrganization = clone(v.EstablishingOrganization)
 	return v
 }
@@ -68,7 +70,7 @@ func optional(v *string, field string, limit int) (*string, error) {
 	return &s, nil
 }
 func (p Policy) Normalize(v Data) (Data, error) {
-	fields := Patch{"name": &v.Name, "countryRegionId": &v.CountryID, "subjectType": &v.SubjectType, "registrationType": v.RegistrationType, "registrationNumber": v.RegistrationNumber, "establishingOrganization": v.EstablishingOrganization}
+	fields := Patch{"name": &v.Name, "countryRegionId": &v.CountryID, "subjectType": &v.SubjectType, "registrationDate": v.RegistrationDate, "registrationType": v.RegistrationType, "registrationNumber": v.RegistrationNumber, "establishingOrganization": v.EstablishingOrganization}
 	return p.Apply(v, &fields)
 }
 func (p Policy) Apply(v Data, patch *Patch) (Data, error) {
@@ -101,6 +103,14 @@ func (p Policy) Apply(v Data, patch *Patch) (Data, error) {
 				return v, invalid(field, "请选择主体类别")
 			}
 			v.SubjectType = *raw
+		case "registrationDate":
+			if raw != nil && *raw != "" && !foundation.ValidDate(*raw) {
+				return v, invalid(field, "请输入有效的法定登记日")
+			}
+			v.RegistrationDate = nil
+			if raw != nil && *raw != "" {
+				v.RegistrationDate = clone(raw)
+			}
 		case "registrationType":
 			v.RegistrationType, e = optional(raw, field, 80)
 		case "registrationNumber":
@@ -127,7 +137,7 @@ func (p Policy) Apply(v Data, patch *Patch) (Data, error) {
 func (Policy) EmptyPatch(p Patch) bool { return len(p) == 0 }
 func SameCountry(a, b Data) bool       { return a.CountryID == b.CountryID }
 func (Policy) EqualData(a, b Data) bool {
-	return a.Name == b.Name && SameCountry(a, b) && a.SubjectType == b.SubjectType && equal(a.RegistrationType, b.RegistrationType) && equal(a.RegistrationNumber, b.RegistrationNumber) && equal(a.EstablishingOrganization, b.EstablishingOrganization)
+	return a.Name == b.Name && SameCountry(a, b) && a.SubjectType == b.SubjectType && equal(a.RegistrationDate, b.RegistrationDate) && equal(a.RegistrationType, b.RegistrationType) && equal(a.RegistrationNumber, b.RegistrationNumber) && equal(a.EstablishingOrganization, b.EstablishingOrganization)
 }
 func (Policy) EqualRevision(a, b Data) bool { return a.Adoption == b.Adoption }
 func (Policy) OperationReasons(kind string) map[string]string {
@@ -137,7 +147,7 @@ func (Policy) OperationReasons(kind string) map[string]string {
 	case "CHANGE":
 		return map[string]string{"NAME_ADJUSTMENT": "名称调整", "REGISTRATION_ADJUSTMENT": "登记资料调整", "OTHER_DATA_ADJUSTMENT": "其他资料调整"}
 	case "DEACTIVATE":
-		return map[string]string{"ENTITY_CLOSURE": "法律实体停用"}
+		return map[string]string{dated.StopSelection: "停止选用", "ENTITY_CLOSURE": "法律实体停用"}
 	case "REACTIVATE":
 		return map[string]string{"ENTITY_RESUMPTION": "法律实体恢复"}
 	default:

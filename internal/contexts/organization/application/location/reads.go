@@ -3,6 +3,7 @@ package location
 import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/contexts/organization/application/enterprisecheck"
+	"chnhcm.local/chnhcm/internal/contexts/organization/application/recordhistory"
 	"chnhcm.local/chnhcm/internal/contexts/organization/application/submission"
 	base "chnhcm.local/chnhcm/internal/contexts/organization/domain"
 	"chnhcm.local/chnhcm/internal/contexts/organization/domain/dated"
@@ -124,6 +125,14 @@ func project(r d.Record, fields []string, summary *org.OperationSummary) org.Loc
 	out.OperationSummary = summary
 	return out
 }
+func projectAvailability(row *org.LocationRecord, a dated.CatalogAvailability) {
+	if row.State != nil {
+		open := !a.OperatingClosed
+		row.OperatingOpen = &open
+		row.SelectionEnded = &a.SelectionEnded
+	}
+}
+
 func status(t d.Timeline, today string) string {
 	r := d.Kernel.FactAt(t.Records, today)
 	if r == nil {
@@ -201,7 +210,9 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 		if selected != currentID && !history.Allowed {
 			return denied()
 		}
+		var availability dated.CatalogAvailability
 		for _, r := range t.Records {
+			availability.Apply(r.Type, r.Reason)
 			rowFields := fields
 			if r.ID != currentID {
 				if !history.Allowed {
@@ -220,6 +231,7 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 				}
 			}
 			v := project(r, rowFields, summary)
+			projectAvailability(&v, availability)
 			if e = projectAddress(ctx, u, r, rowFields, today, &v); e != nil {
 				return e
 			}
@@ -239,13 +251,31 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 			if len(ops) > 0 {
 				for _, rev := range ops[0].Revisions {
 					if rev.Before != nil && rev.Before.ID == selected && rev.After == nil {
-						v := project(*rev.Before, fields, nil)
+						previous, err := u.Load(ctx, t.ID, ops[0].Previous)
+						if err != nil {
+							return err
+						}
+						summary := recordhistory.Summary(previous.Summaries, selected, rev.Before.Revision)
+						if summary == nil {
+							return errors.New("missing original operation summary")
+						}
+						v := project(*rev.Before, historyFields, summary)
+						var before dated.CatalogAvailability
+						for _, r := range previous.Timeline.Records {
+							before.Apply(r.Type, r.Reason)
+							if r.ID == selected {
+								projectAvailability(&v, before)
+								break
+							}
+						}
 						v.Deleted = true
-						if e = projectAddress(ctx, u, *rev.Before, fields, today, &v); e != nil {
+						if e = projectAddress(ctx, u, *rev.Before, historyFields, today, &v); e != nil {
 							return e
 						}
 						out.SelectedRecord = &v
 						out.ReadOnly = true
+						out.Capabilities.ReadFields = historyFields
+						out.SelectedRecordIsFuture = v.EffectiveDate != nil && *v.EffectiveDate > today
 						return nil
 					}
 				}

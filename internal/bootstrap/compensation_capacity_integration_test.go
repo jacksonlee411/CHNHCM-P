@@ -47,7 +47,7 @@ func seedCapacity210(t *testing.T, h *staffing307) (rates, plans []capacityObjec
 						form = "FIXED"
 					}
 					terms["form"] = form
-					cmd = planBody{"action": "CREATE", "gradeId": grade, "currency": "CNY", "frequency": freq, "unit": "PER_" + freq, "reason": "建立标准", "effectiveDate": day, "changes": terms}
+					cmd = planBody{"action": "CREATE", "gradeId": grade, "currency": "CNY", "frequency": freq, "unit": "PER_" + freq, "effectiveDate": day, "changes": terms}
 					path = rate.base
 				} else {
 					cmd = command210("ADD", rate.saves[year-1], day, terms)

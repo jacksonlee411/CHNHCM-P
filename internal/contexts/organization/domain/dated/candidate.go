@@ -86,6 +86,19 @@ func (k Kernel[T, P]) Calculate(ctx context.Context, base []Record[T], first, mi
 	return k.Finalize(ctx, w)
 }
 
+// DeleteCatalogRecord keeps the independent display data of a legacy reopening.
+// Its old classification stays in the original source. In the new source that
+// same snapshot is a display change, because the preceding stop did not occur.
+func (k Kernel[T, P]) DeleteCatalogRecord(ctx context.Context, base []Record[T], first, minDate, id, revision, displayReason string) (Candidate[T], error) {
+	items := []Item[P]{{ID: "direct", Action: "DELETE", RecordID: id, ExpectedRevision: revision}}
+	i := slices.IndexFunc(base, func(r Record[T]) bool { return r.ID == id })
+	if i >= 0 && i+1 < len(base) && base[i].Type == "DEACTIVATE" && base[i+1].Type == "REACTIVATE" {
+		next := base[i+1]
+		items = append(items, Item[P]{ID: "successor", Action: "UPDATE", RecordID: next.ID, ExpectedRevision: next.Revision, Type: "CHANGE", Reason: displayReason})
+	}
+	return k.Calculate(ctx, base, first, minDate, items)
+}
+
 // Prepare applies the complete set without eliminating pending CHANGE records.
 // Item order never means execution order; external relation rules run afterwards.
 
@@ -266,6 +279,7 @@ func (k Kernel[T, P]) prepare(ctx context.Context, base []Record[T], first, minD
 	}
 	resolved := make([]Record[T], 0, len(out.Records))
 	state := "no_fact"
+	selectionEnded := false
 	for _, r := range out.Records {
 		currentItem = itemForRecord(items, r.ID)
 		if err := ctx.Err(); err != nil {
@@ -282,15 +296,23 @@ func (k Kernel[T, P]) prepare(ctx context.Context, base []Record[T], first, minD
 			}
 			r.State = "active"
 		case "CHANGE":
-			if state != "active" {
+			if !k.IndependentSelection && state != "active" {
 				return out, invalid("M02_TIMELINE_INVALID", "effectiveDate", fmt.Sprintf("%s 的资料变更缺少启用前提，请核对前后启停记录", r.Date))
 			}
-			r.State = "active"
+			r.State = state
 		case "DEACTIVATE":
-			if state != "active" {
-				return out, invalid("M02_TIMELINE_INVALID", "effectiveDate", fmt.Sprintf("%s 的停用缺少启用前提，请核对前后启停记录", r.Date))
+			if k.IndependentSelection && r.Reason == StopSelection {
+				if selectionEnded {
+					return out, invalid("M02_TIMELINE_INVALID", "effectiveDate", "目录已有停用日期")
+				}
+				selectionEnded = true
+				r.State = state
+			} else {
+				if state != "active" {
+					return out, invalid("M02_TIMELINE_INVALID", "effectiveDate", fmt.Sprintf("%s 的停用缺少启用前提，请核对前后启停记录", r.Date))
+				}
+				r.State = "inactive"
 			}
-			r.State = "inactive"
 			r.Data = k.Policy.Clone(prev.Data)
 			r.InheritedRecord = prev.ID
 			r.InheritedRevision = prev.Revision
@@ -317,6 +339,9 @@ func (k Kernel[T, P]) prepare(ctx context.Context, base []Record[T], first, minD
 			}
 		}
 		state = r.State
+		if selectionEnded {
+			r.State = "inactive"
+		}
 		resolved = append(resolved, r)
 	}
 	currentItem = ""

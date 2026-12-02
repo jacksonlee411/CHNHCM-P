@@ -732,15 +732,17 @@ func InitializePrincipal(ctx context.Context, tx pgx.Tx, instance, enterprise, i
 		}
 		queueDevelopmentGrant(&batch, instance, id, "enterprise", enterprise, a, fields, write)
 	}
-	initializeDepartmentGrants(&batch, instance, enterprise, id, readOnly)
 	// Predecessor fixtures may already have versioned grants but still use
 	// the pre-salary action allowlist. Only seed the installed declarations.
-	var gradeRates, compensationPlans, payroll bool
+	var gradeRates, compensationPlans, catalogDeletion, payroll bool
 	if err := tx.QueryRow(ctx, `SELECT
 		to_regprocedure('access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
-		to_regprocedure('access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL, to_regnamespace('payroll') IS NOT NULL`).Scan(&gradeRates, &compensationPlans, &payroll); err != nil {
+		to_regprocedure('access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
+        to_regprocedure('access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
+        to_regnamespace('payroll') IS NOT NULL`).Scan(&gradeRates, &compensationPlans, &catalogDeletion, &payroll); err != nil {
 		return "", err
 	}
+	initializeDepartmentGrants(&batch, instance, enterprise, id, readOnly, catalogDeletion)
 	if payroll {
 		initializePayrollGrants(&batch, instance, enterprise, id, readOnly)
 	}
@@ -762,7 +764,7 @@ func initializationDigest(login, enterprise string, readOnly bool) [32]byte {
 }
 
 // Development declarations run once when creating an explicit fixture principal.
-func initializeDepartmentGrants(batch *pgx.Batch, instance, enterprise, subject string, readOnly bool) {
+func initializeDepartmentGrants(batch *pgx.Batch, instance, enterprise, subject string, readOnly, catalogDeletion bool) {
 	fields := []string{"code", "name", "shortName", "managementBuId", "parentDepartmentId", "departmentPath", "status", "effectiveDate", "operationType", "operationReason"}
 	writable := []string{"code", "name", "shortName", "managementBuId", "parentDepartmentId", "effectiveDate", "operationType", "operationReason"}
 	actions := []string{"department.read", "department.history.read", "department.reference.read", "bu.reference.read"}
@@ -788,9 +790,9 @@ func initializeDepartmentGrants(batch *pgx.Batch, instance, enterprise, subject 
 		}
 		queueDevelopmentGrant(batch, instance, subject, "enterprise", enterprise, action, read, write)
 	}
-	initializeCountryGrants(batch, instance, subject, readOnly)
+	initializeCountryGrants(batch, instance, subject, readOnly, catalogDeletion)
 	initializeEnterpriseGrants(batch, instance, subject, readOnly)
-	initializeGeoAreaGrants(batch, instance, subject, readOnly)
+	initializeGeoAreaGrants(batch, instance, subject, readOnly, catalogDeletion)
 	initializeLocationGrants(batch, instance, enterprise, subject, readOnly)
 	initializeLegalEntityGrants(batch, instance, enterprise, subject, readOnly)
 	initializeStaffingGrants(batch, instance, enterprise, subject, readOnly)

@@ -113,7 +113,10 @@ test('新建与记录维护使用一致的字段样式、标签和响应式布�
     await expect(name).toHaveValue('重排后输入保持');
     await page.getByRole('button', { name: '取消编辑', exact: true }).click();
     await page.getByRole('button', { name: '放弃修改', exact: true }).click();
-    await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeFocused();
+    const opener = action === 'ADD'
+      ? page.getByRole('button', { name: /^(新增记录|插入记录)$/ })
+      : page.getByRole('button', { name: '更多操作', exact: true });
+    await expect(opener).toBeFocused();
   }
 });
 

@@ -1,6 +1,7 @@
 import { personnelReturn } from '../hire/jobLinks';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Stack, Typography } from '@mui/material';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import { useGridApiRef, type GridColDef } from '@mui/x-data-grid';
 import {
   Link,
@@ -16,10 +17,13 @@ import {
   SearchControl,
   ObjectForm,
   ObjectTextField,
+  HistoryNotice,
+  ObjectDetailIdentity,
+  ObjectDetailSheet,
   ObjectDetailField,
   ObjectDetailSection,
   RecordBackButton,
-  RecordControl,
+  RecordPage,
   UnsavedChangesDialog,
   recordedTime,
 } from '@chnhcm/ui';
@@ -211,6 +215,7 @@ export function OfferDetail({
     if (next.toString() !== params.toString()) setParams(next);
   }
   const [requestedOperation,setOp] = useState<Operation | undefined>(creating ? 'issue' : undefined);
+  const [handoffActions, setHandoffActions] = useState<HTMLSpanElement | null>(null);
   const op = revision ? undefined : requestedOperation;
   useEffect(() => {
     if (revision) setOp(undefined);
@@ -391,6 +396,24 @@ export function OfferDetail({
       />
     );
   }
+  function beginOperation(action: Operation, trigger: HTMLButtonElement) {
+    if (!item) return;
+    openedOffer.current = item;
+    lastOperation.current = action;
+    opener.current = trigger;
+    saved.current = false;
+    setOp(action);
+    if (action === 'reschedule') {
+      setArrival(item.arrival);
+      setStart(item.reserveFrom);
+      setLast(item.lastDay ?? '');
+    }
+    setDay('');
+    setBasis('');
+    setError('');
+    setMessage('');
+    send.start();
+  }
   function submit() {
     if (!ready || !op || send.busy || staleDraft) return;
     void send.submit({
@@ -418,51 +441,49 @@ export function OfferDetail({
     });
   }
   return (
-    <Box className="standard-page object-page">
-      <RecordControl
-        navigation={null}
-        identity={
+    <RecordPage
+      bodyLabel="录用详情"
+      identity={
           <>
             <RecordBackButton component={Link} to={back} label={fromPersonnel ? (fromPersonnel.startsWith('/personnel/actions/') ? '返回办理明细' : '返回任职') : undefined} />
             招聘录用
           </>
         }
-        actions={op && !deniedDraft && (!creating || entry.data?.canIssue) && (
-                <Stack direction="row" gap={1}>
-                  <Button
-                    type="submit" form="offer-record-form"
-                    variant="contained"
-                    disabled={!ready || send.busy || staleDraft}
-                  >
-                    保存
-                  </Button>
-                  <Button
-                    onClick={() =>
-                      leave.request(() => (creating ? navigate(back) : close()))
-                    }
-                  >
-                    取消
-                  </Button>
-                </Stack>
-        )}
-      />
-      <Box
-        className="page-scroll"
-        data-page-scroll
-        tabIndex={0}
-        role="region"
-        aria-label="录用详情"
-      >
-        <Paper sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1000, mx: 'auto' }}>
-          <Typography component="h1" variant="h5">
-            {title}
-          </Typography>
+      notices={revision && item && <HistoryNotice onReturn={() => setRevision('')} label="返回当前录用" />}
+      actions={op ? (
+        !deniedDraft && (!creating || entry.data?.canIssue) && (
+          <>
+            <Button type="submit" form="offer-record-form" variant="contained" disabled={!ready || send.busy || staleDraft}>
+              保存
+            </Button>
+            <Button onClick={() => leave.request(() => creating ? navigate(back) : close())}>取消</Button>
+          </>
+        )
+      ) : !revision && item && (
+        <>
+          {item.actions?.map(action => (
+            <Button
+              key={action}
+              ref={node => { if (action === lastOperation.current) opener.current = node; }}
+              onClick={event => beginOperation(action as Operation, event.currentTarget)}
+            >
+              {operations[action as Operation]}
+            </Button>
+          ))}
+          <span ref={setHandoffActions} style={{ display: 'contents' }} />
+        </>
+      )}
+    >
+        <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<DescriptionOutlinedIcon />} title={title} />}>
           {(error ||
             view.error ||
             entry.error ||
             mode.error ||
             derived.error) && (
-            <Alert tabIndex={-1} ref={failure} severity="error">
+            <Alert tabIndex={-1} ref={failure} severity="error" action={view.error && <>
+              <Button onClick={view.refresh}>重试</Button>
+              {revision && <Button onClick={() => setRevision('')}>返回当前录用</Button>}
+            </>}>
               {error ||
                 view.error ||
                 entry.error ||
@@ -523,40 +544,12 @@ export function OfferDetail({
                   ))}
                 </ObjectDetailSection>
               )}
-              {!op && !revision && (
-                <Stack direction="row" gap={1} flexWrap="wrap">
-                  {item.actions?.map((action) => (
-                    <Button
-                      key={action}
-                      ref={node => { if (action === lastOperation.current) opener.current = node; }}
-                      onClick={(e) => {
-                        openedOffer.current = item;
-                        lastOperation.current = action;
-                        opener.current = e.currentTarget;
-                        saved.current = false;
-                        setOp(action as Operation);
-                        if (action === 'reschedule') {
-                          setArrival(item.arrival);
-                          setStart(item.reserveFrom);
-                          setLast(item.lastDay ?? '');
-                        }
-                        setDay('');
-                        setBasis('');
-                        setError('');
-                        setMessage('');
-                        send.start();
-                      }}
-                    >
-                      {operations[action as Operation]}
-                    </Button>
-                  ))}
-                </Stack>
-              )}
               {!op && (
                 <OfferHireHandoff
                   item={item}
                   session={session}
                   historical={!!revision}
+                  actionSlot={handoffActions}
                   refresh={view.refresh}
                 />
               )}
@@ -579,11 +572,6 @@ export function OfferDetail({
                         r.operation}
                     </Button>
                   ))}
-                  {revision && (
-                    <Button onClick={() => setRevision('')}>
-                      返回当前录用
-                    </Button>
-                  )}
                 </ObjectDetailSection>
               )}
             </ObjectForm>
@@ -682,9 +670,8 @@ export function OfferDetail({
               </ObjectForm>
             </Box>
           )}
-        </Paper>
-      </Box>
+        </ObjectDetailSheet>
       <UnsavedChangesDialog {...leave.dialog} />
-    </Box>
+    </RecordPage>
   );
 }

@@ -88,6 +88,13 @@ async function department(page: Page, name: string) {
 async function journey(page: Page, sample: Awaited<ReturnType<typeof seed>>, _family: unknown, role: string) {
   const click = (name: string) => click308(page, page.getByRole('button', { name, exact: true }));
   await department(page, sample.a.department);
+  const departmentLink = page.getByRole('link', { name: '部门编制', exact: true });
+  await page.goBack();
+  await expect(departmentLink).toBeFocused();
+  await departmentLink.press('Enter');
+  await expect(page.getByRole('tabpanel', { name: '部门分配' })).toBeVisible();
+  await expect(page.locator('#allocation-history-panel')).toBeHidden();
+  await expect(page.locator('#allocation-history-panel')).toHaveAttribute('aria-labelledby', 'allocation-history-tab');
   const axis = page.getByRole('navigation', { name: '生效日期', exact: true });
   const dateControl = () => axis.locator('[aria-current="date"]').evaluate((el) => ({
     mode: el.closest('[data-mode]')?.getAttribute('data-mode'),
@@ -99,12 +106,27 @@ async function journey(page: Page, sample: Awaited<ReturnType<typeof seed>>, _fa
   await expect(value(page, '直属岗位核定合计')).toHaveText('9');
   await expect(value(page, sample.a.name)).toHaveText('5');
   await expect(value(page, sample.qa)).toHaveText('4');
-  await click308(page, page.getByRole('link', { name: sample.a.name, exact: true }));
+  const positionLink = page.getByRole('link', { name: sample.a.name, exact: true });
+  await click308(page, positionLink);
   await expect(value(page, '核定编制')).toHaveText('5');
   await expect(axis.locator('[aria-current="date"]')).toContainText(sep);
   expect(await dateControl()).toEqual(allocationControl);
+  if (role === 'admin') {
+    await click('调编');
+    await click('取消编辑');
+    await expect(page.getByRole('button', { name: '调编', exact: true })).toBeFocused();
+    await click('更多操作');
+    await click308(page, page.getByRole('menuitem', { name: '更正记录', exact: true }));
+    await click('取消编辑');
+    await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeFocused();
+  }
   await click308(page, page.getByRole('link', { name: '返回部门编制', exact: true }));
   await expect(axis.locator('[aria-current="date"]')).toContainText(sep);
+  await expect(positionLink).toBeFocused();
+  await positionLink.press('Enter');
+  await expect(value(page, '核定编制')).toHaveText('5');
+  await page.goBack();
+  await expect(positionLink).toBeFocused();
   await click('查看指定日');
   const queryDay = page.getByLabel('统计日期').and(page.locator('input'));
   await click308(page, queryDay);
@@ -138,8 +160,9 @@ async function journey(page: Page, sample: Awaited<ReturnType<typeof seed>>, _fa
     await editDay.fill(sep);
     await click('放弃修改');
     await expect(qa).toHaveValue('4');
-    await click('取消');
+    await click('取消编辑');
     await click('放弃修改');
+    await expect(page.getByRole('button', { name: '调整编制', exact: true })).toBeFocused();
     await expect(value(page, '待分配')).toHaveText('1');
     await click('调整编制');
     await expect(dev).toHaveValue('6');
@@ -352,7 +375,7 @@ test('315 空部门定额与原件、未来冲突及获权小计', async ({ page
   await date('调整原因').fill('预约减编');
   await click('保存');
   await expect(page.getByRole('alert').filter({ hasText: '2027-06-01' })).toContainText('1 编');
-  await click('取消');
+  await click('取消编辑');
   await click('放弃修改');
   await expect(value(page, '待分配')).toHaveText('1');
   await page.context().clearCookies();

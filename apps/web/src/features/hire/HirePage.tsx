@@ -1,11 +1,15 @@
 import { employmentHistoryReturn, personnelReturn, profileReturn, registerListParams } from './jobLinks';
+import PersonIcon from '@mui/icons-material/Person';
+import { AppointmentOriginal } from './AppointmentOriginal';
 import { actionLabel, relationAction } from './AssignmentRecordForm';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Box, Button, MenuItem, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, MenuItem, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import {
   ObjectDetailField,
+  ObjectDetailIdentity,
+  ObjectDetailSheet,
   ObjectDetailSection,
   ObjectForm,
   ObjectTextField,
@@ -15,7 +19,7 @@ import {
   recordedTime,
 } from '@chnhcm/ui';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
-import { usePageTitle } from '../../shared/navigation';
+import { usePageTitle, rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
 import * as person from '../personnel/api';
 import { useRuleSubmission } from '../readiness/useRuleSubmission';
 import { Target, labels, type TargetKind, type Option } from './Target';
@@ -53,8 +57,17 @@ export function EmployeeHire({ id, session, cancellation }: { id: string; sessio
   const [draft, setDraft] = useState<Models['HireInput']>(() => ({...empty(id),rehireOf:origin})),
     [choices, setChoices] = useState<Partial<Record<TargetKind, Option>>>({});
   const [reason, setReason] = useState(''),
-    [action, setAction] = useState<Models['EmploymentAction'] | undefined>(cancellation?.action),
-    [original, setOriginal] = useState(params.get('action') || '');
+    [action, setAction] = useState<Models['EmploymentAction'] | undefined>(cancellation?.action);
+  const original = params.get('action') || '';
+  const showOriginal = (id: string, replace = false) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set('action', id);
+    else next.delete('action');
+    next.set('view', 'history');
+    next.delete('rehireAction');
+    next.delete('rehireRevision');
+    navigate(route.pathname + '?' + next, {replace, state: {...route.state, hire:false}});
+  };
   const [notice, setNotice] = useState(''),
     [error, setError] = useState(''),
     [generation, newPreview] = useState(0);
@@ -62,6 +75,7 @@ export function EmployeeHire({ id, session, cancellation }: { id: string; sessio
     saved = useRef(false);
   const details = person.useRead(id, () => person.profile(id));
   const overview = person.useRead(id, () => employment(id));
+  useDetailOpener(!mode && !!overview.data);
   const eligibleHire=draft.rehireOf ? !!overview.data?.actions.some(a=>a.canRehire&&a.id===draft.rehireOf?.action&&a.revision===draft.rehireOf.revision) : !!overview.data?.canHire;
   const acceptedOffers=person.useRead(overview.data?.canHire && !cancellation && !draft.rehireOf ? id:undefined,async()=>{
     const access=unwrap(await api.GET('/api/v1/recruiting/context',{params:{query:{person:id}}}));
@@ -83,9 +97,18 @@ export function EmployeeHire({ id, session, cancellation }: { id: string; sessio
   const basis = decisions.data?.find(
     (v) => v.ref.source === draft.decision?.source && v.ref.version === draft.decision.version,
   );
-  const source = person.useRead(original || undefined, async () =>
+  const readable = overview.data?.actions.find(row => row.id === original && row.canHistory);
+  const source = person.useRead(!mode && readable ? JSON.stringify([readable.id, readable.revision]) : undefined, async () =>
     unwrap(await api.GET('/api/v1/employment-actions/{id}', { params: { path: { id: original } } })),
   );
+  const restoredOriginal = useRef('');
+  useEffect(() => {
+    if (!original) { restoredOriginal.current = ''; return; }
+    if (!mode && readable && restoredOriginal.current !== route.key) {
+      document.getElementById('hire-original-' + original)?.focus();
+      restoredOriginal.current = route.key;
+    }
+  }, [mode, readable, original, route.key]);
   const header = { 'X-CSRF-Token': session.csrf };
   const ready =
     mode === 'hire' &&
@@ -184,6 +207,7 @@ export function EmployeeHire({ id, session, cancellation }: { id: string; sessio
       if (currentSubmission) {
         saved.current = true;
         close();
+        if (!cancellation && r.action) showOriginal(r.action, true);
       }
       overview.invalidate();
       setNotice(recovered ? '已查回原办理。' : '已保存。');
@@ -218,7 +242,6 @@ export function EmployeeHire({ id, session, cancellation }: { id: string; sessio
         ))
     ) {
       close();
-      setOriginal('');
     }
   }, [details.status, overview.status, overview.data, mode, action]);
   const update = (patch: Partial<Models['HireInput']>) => {
@@ -300,7 +323,6 @@ export function EmployeeHire({ id, session, cancellation }: { id: string; sessio
       navigate(back,{replace:true});
     } else if (origin && returnTo) {
       saved.current = true;
-      setOriginal(origin.action);
       navigate(returnTo, {replace:true});
     }
   };
@@ -348,7 +370,7 @@ export function EmployeeHire({ id, session, cancellation }: { id: string; sessio
         navigation={null}
         identity={
           <>
-            <RecordBackButton component={Link} to={back} label={back.includes('/assignments/')?'返回职务信息':back.startsWith('/personnel/actions/')?'返回办理明细':back.includes('/employment?')?'返回办理历史':'返回本人'} />
+            <RecordBackButton component={Link} to={back} state={{detailReturn:route.state?.detailParent}} label={back.includes('/assignments/')?'返回职务信息':back.startsWith('/personnel/actions/')?'返回办理明细':back.includes('/employment?')?'返回办理历史':'返回本人'} />
             {details.data?.name}
           </>
         }
@@ -370,16 +392,12 @@ export function EmployeeHire({ id, session, cancellation }: { id: string; sessio
         }
       />
       <Box className="page-scroll" data-page-scroll role="region" tabIndex={0} aria-label="入职与任职">
-        <Paper sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1000, mx: 'auto' }}>
-          <Typography variant="h5" component="h1">
-            {mode === 'hire' ? hireTitle : mode === 'cancel' ? '撤销未来入职' : '本人办理历史'}
-          </Typography>
+        <ObjectDetailSheet identity={<ObjectDetailIdentity
+          icon={<PersonIcon />}
+          title={mode === 'hire' ? hireTitle : mode === 'cancel' ? '撤销未来入职' : '本人办理历史'}
+          summary={details.data && `${details.data.name} · ${details.data.number}`}
+        />}>
           {mode !== 'cancel' && acceptedOffers.data?.map(offer=><Button component={Link} key={offer.id} to={'/recruiting/offers/'+offer.id+'?person='+id}>已接受录用 {offer.number} · {offer.arrival}</Button>)}
-          {details.data && (
-            <Typography>
-              {details.data.name} · {details.data.number}
-            </Typography>
-          )}
           {(error || (mode==='hire' && details.error) || overview.error) && (
             <Alert ref={failure} tabIndex={-1} severity="error">
               {error || (mode==='hire' && details.error) || overview.error}
@@ -526,7 +544,8 @@ export function EmployeeHire({ id, session, cancellation }: { id: string; sessio
                     </Typography>
                     <Typography variant="body2">{recordedTime(a.recordedAt)}</Typography>
                     {a.canHistory && (
-                      <Button onClick={() => setOriginal(original === a.id ? '' : a.id)}>查看原办理</Button>
+                      <Button id={'hire-original-' + a.id} aria-expanded={original === a.id}
+                        onClick={event => { rememberDetailOpener(event); showOriginal(original === a.id ? '' : a.id); }}>查看原办理</Button>
                     )}
                     {a.canRehire && <Button onClick={()=>begin('hire',a)}>从原离职办理再聘</Button>}
                     {a.canCancel && <Button onClick={() => begin('cancel', a)}>撤销未来入职</Button>}
@@ -538,33 +557,27 @@ export function EmployeeHire({ id, session, cancellation }: { id: string; sessio
                         {source.data.relation ? <Typography>工作关系 {source.data.relation.employerName} · {source.data.relation.from} 起{source.data.relation.until && '，'+source.data.relation.until+' 起不在该关系'}</Typography> : <Typography>工作关系 {a.employment}</Typography>}
                         {!relationAction(a.kind) && <Typography>{['Hire','Rehire','CancelHire'].includes(a.kind)?'首任职':'任职'} {a.assignment}</Typography>}
                         {source.data.locationChange&&<Typography>工作地点 {source.data.locationChange.before?.name??'—'} → {source.data.locationChange.after.name}</Typography>}
+                        {source.data.appointment && <AppointmentOriginal decision={source.data.appointment} />}
                         {source.data.sources && (
                           <>
                             {source.data.sources.legal.map((v) => (
-                              <Typography key={v.from}>
-                                {v.from} 起 · {v.entityName}
-                              </Typography>
+                              <Box key={v.from}>
+                                <Typography>{v.from} 起 · {v.entityName}</Typography>
+                                <details>
+                                  <summary>主体与用途来源</summary>
+                                  <Typography>单位身份 {a.employer}</Typography>
+                                  <Typography>基础资料版本 {v.entityVersion}，修订 {v.entityRevision}</Typography>
+                                  <Typography>用途版本 {v.purposeVersion}，声明修订 {v.declaration}</Typography>
+                                  {v.bindings?.map(revision => <Typography key={revision}>绑定修订 {revision}</Typography>)}
+                                  <Link to={`/settings/organization/legal-entities/${a.employer}/purposes?ruleVersion=${v.purposeVersion}&ruleDay=${v.from}`}>查看当时用途与绑定</Link>
+                                </details>
+                              </Box>
                             ))}
                             {source.data.sources.segments.map((v) => (
                               <Typography key={v.from}>
                                 {v.from} 起 · {v.departmentName} · {v.jobName}{v.positionName && ` · ${v.positionName} · ${v.seats ? "占编" : "免占编"}`}
                               </Typography>
                             ))}
-                            {source.data.appointment && (
-                              <>
-                                <Typography>任用决定 {source.data.appointment.number}</Typography>
-                                <Typography>
-                                  原单 {source.data.appointment.ref.source}，修订{' '}
-                                  {source.data.appointment.ref.version}
-                                </Typography>
-                                {source.data.appointment.ref.line && (
-                                  <Typography>
-                                    名单行 {source.data.appointment.ref.line}，修订{' '}
-                                    {source.data.appointment.ref.lineRevision}
-                                  </Typography>
-                                )}
-                              </>
-                            )}
                             <Typography>采用规则 {source.data.sources.rule}</Typography>
                             <Typography>人员来源 {source.data.sources.identity.personVersion}</Typography>
                             <Typography>
@@ -580,7 +593,7 @@ export function EmployeeHire({ id, session, cancellation }: { id: string; sessio
               </ObjectDetailSection>
             </ObjectForm>
           )}
-        </Paper>
+        </ObjectDetailSheet>
       </Box>
       <UnsavedChangesDialog {...leave.dialog} />
     </Box>

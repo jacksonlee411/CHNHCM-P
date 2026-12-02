@@ -17,6 +17,7 @@ import {
   StatusChip,
   recordedTime,
 } from '@chnhcm/ui';
+import { rememberDetailOpener } from '../../shared/navigation';
 import { useRead } from '../personnel/api';
 import {
   accessPath,
@@ -410,6 +411,7 @@ export function BusinessGrants({
                     gp: params.get('eventPage') ?? '',
                   }
                 : { inspect: '' },
+              params.get('eventOrigin') === '1' ? undefined : 'detail-' + g.id,
             )
           }
         >
@@ -480,6 +482,7 @@ export function BusinessGrants({
                     <Link
                       className="object-name-link"
                       id={'detail-' + g.id}
+                      onClick={rememberDetailOpener}
                       to={href(g.id)}
                     >
                       {r ? versionName(r) : '原角色'}
@@ -542,6 +545,7 @@ export function MandateFacts({
           )
         );
       })}
+      {m.issuedAt && <ObjectDetailField label="委派生效时刻"><time dateTime={m.issuedAt}>{recordedTime(m.issuedAt)}</time></ObjectDetailField>}
       <ObjectDetailField label="职责到期">
         {l.until ? recordedTime(l.until) : '长期'}
       </ObjectDetailField>
@@ -555,14 +559,14 @@ export function MandateFacts({
 export function Mandates({
   v,
   selected,
+  change,
   open,
 }: {
   v: View;
   selected: string | null;
+  change: Change;
   open: Open;
 }) {
-  const [expanded, setExpanded] = useState(selected);
-  useEffect(() => setExpanded(selected), [selected]);
   if (!v.mandates?.length) return <p role="status">暂无可见管理职责</p>;
   return (
     <table className="grant-table">
@@ -600,9 +604,13 @@ export function Mandates({
               <td data-title="操作">
                 <Button
                   size="small"
-                  aria-expanded={expanded === m.id}
+                  aria-expanded={selected === m.id}
                   aria-controls={'mandate-' + m.id}
-                  onClick={() => setExpanded(expanded === m.id ? null : m.id)}
+                  id={'mandate-details-' + m.id}
+                  onClick={event => {
+                    rememberDetailOpener(event);
+                    change({grant: selected === m.id ? '' : m.id}, 'mandate-details-' + m.id);
+                  }}
                 >
                   职责明细
                 </Button>
@@ -623,7 +631,7 @@ export function Mandates({
                 )}
               </td>
             </tr>
-            {expanded === m.id && (
+            {selected === m.id && (
               <tr>
                 <td
                   colSpan={5}

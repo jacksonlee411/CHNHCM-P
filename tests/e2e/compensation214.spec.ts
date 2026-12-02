@@ -230,3 +230,47 @@ test('214 同级薪酬键盘办理及原件返回 原生200%', async () => {
     await zoom.close();
   }
 });
+
+test('408 任职原额与新日制度，另一会话换标使已打开的调薪草稿失效', async ({page,browser,baseURL}) => {
+  await signIn(page);
+  const sample=await preparePay(page,{deferRateChange:true});
+  await openPay(page,sample);
+  const root='/api/v1/compensation/assignments/'+sample.assignment+'/base-pay';
+  const button=(label:string)=>page.getByRole('button',{name:label,exact:true});
+  const amount=page.getByLabel('个人基本工资（元/月）');
+  const submit=async (status:number)=>{
+    const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===root),button('保存').press('Enter')]);
+    expect(response.status()).toBe(status);return response.json();
+  };
+  await button('首次定薪').click(); await page.getByLabel('生效日期').fill(first);
+  await expect(page.getByText('生效日制度',{exact:true})).toBeVisible();
+  await amount.fill('10800');
+  const original=await submit(200);
+  await expect(page.locator('#pay-award-form')).toHaveCount(0);
+  await button('调薪').click(); await page.getByLabel('生效日期').fill('2026-12-01');
+  await expect(page.getByText('生效日制度',{exact:true})).toBeVisible();
+  await amount.fill('10900'); await page.getByLabel('业务原因').fill('合成任职调薪决定');
+  const other=await browser.newContext({baseURL});
+  try {
+    const operator=await other.newPage();await signIn(operator);await sample.publishRateChange(operator);
+    await submit(409);
+    const prior=(await request(page,'GET',root+'/context?businessAt=2027-01-01',undefined,undefined,{'X-Base-Pay-Format':'4'})).body;
+    expect(prior.current.amount).toBe('10800.00');
+    expect(prior.policy.minimum).toBe('11000.00');
+    expect(prior.policy.allowances[0].amount).toBe('350.00');
+    const recovered=(await request(page,'GET','/api/v1/compensation/award-receipts/'+original.submissionId,undefined,undefined,{'X-Base-Pay-Format':'2'})).body;
+    expect(recovered.award.revision).toBe(original.award.revision);
+    expect(recovered.award.amount).toBe('10800.00');
+    expect(recovered.award.basis.minimum).toBe('10000.00');
+    expect(recovered.award.basis.allowances[0].amount).toBe('300.00');
+    expect(recovered.award.basis.scopeVersion).toBe(original.award.basis.scopeVersion);
+    await button('重读依据').click();
+    await expect(button('保存')).toBeEnabled();
+    await expect(amount).toHaveValue('10900');
+    await expect(page.getByLabel('业务原因')).toHaveValue('合成任职调薪决定');
+    expect(await submit(422)).toMatchObject({field:'amount'});
+    await expect(amount).toBeFocused();
+    await amount.fill('11100');await submit(200);
+    await expect(page.locator('.object-detail-field').filter({hasText:'个人基本工资'}).first()).toContainText('11,100.00');
+  } finally {await other.close();}
+});

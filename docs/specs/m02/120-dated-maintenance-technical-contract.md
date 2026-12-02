@@ -224,6 +224,8 @@ Go继续独占命令准备F/W、当前授权、启用及同BU覆盖、目标及�
 
 ## 4 类型API、能力及分类
 
+地点、法律实体基础名录的动作按 201、207 收口。Go 对全量来源计算目录停止选用与实际运营状态，提供选中业务日的事实及当前可办动作。岗位和直接入职的全期保护与源域修改共享事务内守卫。旧命令仅允许按既有提交号及相同内容恢复原终态。删除回执保存原记录及确切修订，并按删除当次来源定位原日适用的记录。[企业地点](201-country-region-geo-area-and-location-maintenance-contract.md#m02-br-208) · [法律实体](207-legal-entity-design.md)
+
 ### 4.1 API与DTO
 
 BU保留当前唯一路径/DTO/格式及已存结果形状。共用前端通过类型适配器映射到带kind的内存ResultView，不在网络响应中并存buId和通用别名。部门路径以`/api/v1/departments`开头，使用departmentId定位；实际OpenAPI/生成客户端在R4同次接入，不在R0发布空端点。

@@ -2,7 +2,7 @@ import type { ApiResponse } from './useSubmission';
 import type { Outcome, Owner, Pending, SubmissionChannel } from '../../../shared/dated/submission';
 
 export type ResultView<K extends string> = Outcome & {
-  kind: K; objectId?: string; sourceVersion?: string; selectedRecordId?: string; lines: string[];
+  kind: K; objectId?: string; sourceVersion?: string; selectedRecordId?: string; applicableRecordId?: string; lines: string[];
 };
 export type FieldCatalog<T> = { readonly [Field in keyof T]-?: { readonly label: string } };
 export type DatedObject<K extends string, R extends Outcome> = {

@@ -7,7 +7,7 @@ export type Draft = {
   code: string;
   name: string;
   description: string;
-  reason: string;
+  validThrough: string;
   effectiveDate: string;
   scope: ScopeDraft;
   components: Component[];
@@ -56,7 +56,7 @@ export function initialDraft(detail: PlanDetail | undefined, action: Action, dat
     name: r?.name ?? '',
     description: r?.description ?? '',
     effectiveDate: date,
-    reason: action === 'CORRECT' || action === 'DELETE' ? (r?.reason ?? '') : '',
+    validThrough: action === 'CORRECT' ? (r?.validThrough ?? '') : '',
     scope: { mode: r?.scope?.mode ?? '', choices: r?.scope?.members?.map((m) => ({ ...m, name: m.name ?? '' })) ?? [] },
     components: (r?.components ?? []).map((item) => {
       const { amount, rates, baseId, rounding, percent, targets, ...meta } = item;
@@ -97,7 +97,7 @@ export function planChanges(draft: Draft, original: Draft, fields: string[], cre
 // other authors' updated values and the fresh record/revision used for submission.
 export function rebasePlan(local: Draft, old: Draft, fresh: Draft, fields: string[]): Draft {
   const next = { ...fresh };
-  for (const k of ['code', 'name', 'description', 'reason', 'effectiveDate'] as const)
+  for (const k of ['code', 'name', 'description', 'validThrough', 'effectiveDate'] as const)
     if (fields.includes(k) && local[k] !== old[k]) next[k] = local[k];
   const changes = planChanges(local, old, fields);
   if (changes.scope) next.scope = local.scope;

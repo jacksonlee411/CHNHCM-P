@@ -23,7 +23,7 @@ func TestCompensationAnnualBasePayThroughHTTP(t *testing.T) {
 	path := "/api/v1/compensation/assignments/" + id + "/base-pay"
 	f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", f.instance, b.subject, id)
 	newPlan := func(frequency, code string, amounts planBody) (planBody, planBody) {
-		rate := b.call("POST", rates210, planBody{"gradeId": grade, "currency": "CNY", "frequency": frequency, "unit": "PER_" + frequency, "action": "CREATE", "effectiveDate": entry, "reason": "建立标准", "changes": amounts}, foundation.NewID(), 200)
+		rate := b.call("POST", rates210, planBody{"gradeId": grade, "currency": "CNY", "frequency": frequency, "unit": "PER_" + frequency, "action": "CREATE", "effectiveDate": entry, "changes": amounts}, foundation.NewID(), 200)
 		basic := sourceRow210(grade, rate, frequency)
 		rows := []planBody{basic}
 		if frequency == "YEAR" {

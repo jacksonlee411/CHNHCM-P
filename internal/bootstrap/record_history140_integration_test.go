@@ -54,14 +54,23 @@ func TestHistory140DeleteAndRecover(t *testing.T) {
 				v = read("")
 			}
 			tc.add(v, "DEACTIVATE", "2021-01-01", nil, 201)
-			tc.add(read(""), "REACTIVATE", "2022-01-01", nil, 201)
+			if tc.action == "legalentity" {
+				closed := read("")
+				tc.add(closed, "REACTIVATE", "2022-01-01", nil, 400)
+				tc.add(closed, "ADD", "2022-01-01", map[string]any{"name": "停选后登记的新名称"}, 201)
+			} else {
+				tc.add(read(""), "REACTIVATE", "2022-01-01", nil, 201)
+			}
 			v = read("")
 			row := func(v map[string]any, i int) map[string]any { return v["timeline"].([]any)[i].(map[string]any) }
-			fourth, stop, resume := row(v, 3), row(v, 4), row(v, 5)
+			fourth, stop, successor := row(v, 3), row(v, 4), row(v, 5)
+			if tc.action == "legalentity" && (successor["name"] != "停选后登记的新名称" || successor["state"] != "inactive") {
+				t.Fatal("later registration changed the legal entity's selection period", successor)
+			}
 			records := base + "/records/"
 			h.b.call("POST", records+fourth["recordId"].(string)+"/correct", map[string]any{"expectedSourceVersion": v["headSourceVersion"], "expectedRecordRevision": fourth["revision"], "changes": map[string]any{"name": "更正后的前序"}}, foundation.NewID(), 200)
 			v = read("")
-			if row(v, 3)["revision"] == fourth["revision"] || row(v, 4)["revision"] == stop["revision"] || row(v, 4)["name"] != "更正后的前序" || !reflect.DeepEqual(resume, row(v, 5)) {
+			if row(v, 3)["revision"] == fourth["revision"] || row(v, 4)["revision"] == stop["revision"] || row(v, 4)["name"] != "更正后的前序" || !reflect.DeepEqual(successor, row(v, 5)) {
 				t.Fatal("correction must update the predecessor and its dependent stop only")
 			}
 			first, second, removed := row(v, 0), row(v, 1), row(v, 2)

@@ -8,6 +8,8 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"maps"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -282,5 +284,155 @@ func TestFirstHireAndPurposeProtection(t *testing.T) {
 	}
 	if len(daily("2027-04-01", 0)["actions"].([]any)) != 0 {
 		t.Fatal("hidden actions disclosed")
+	}
+}
+
+func TestLegal408HireTermsAndOriginal(t *testing.T) {
+	type M = map[string]any
+	h := legalSetup206(t)
+	b := h.b
+	init := bootstrap.InitInput{Instance: h.f.instance, EnterpriseCode: "LOCAL", EnterpriseName: "本地验证企业", Login: "admin", Password: h.f.password, PersonnelProfile: "registrar", PersonalProfileFixture: true, HireIdentityFixture: true, EmploymentFixture: true, FirstHireRule: &bootstrap.FirstHireRuleInput{Version: "T02-employee-1", From: "2027-04-01"}}
+	must(t, bootstrap.Initialize(h.f.ctx, h.f.admin, init))
+	entity := h.create("408-EMP", "MO", "legal_person")
+	entityID := entity["id"].(string)
+	path := legal206Path + "/" + entityID + "/purposes"
+	bu := b.call("POST", "/api/v1/business-units", createBody("408-HBU", "2026-01-01"), f.NewID(), 201)["buId"].(string)
+	dep := b.call("POST", "/api/v1/departments", departmentCreateBody("408-HD", bu), f.NewID(), 201)["departmentId"]
+	loc := (&location204{t, h.f, b, h.countries}).create("408-HL", "MO", "", "2026-01-01")["id"]
+	staff := staffing307{t, h.f, b}
+	family := staff.create("jobfamily", "408-HF", "")
+	job := staff.create("job", "408-HJ", family["id"].(string))
+	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": "", "row": M{"id": f.NewID(), "category": "Employee", "purpose": "hire", "mode": "JobOnly", "from": "2027-04-01"}}, f.NewID(), 200)
+	head := ""
+	save := func(row M) {
+		head = b.call("POST", path, M{"expectedVersion": head, "row": row}, f.NewID(), 200)["version"].(string)
+	}
+	row := func(role, kind string) M {
+		return M{"id": f.NewID(), "role": role, "kind": kind, "from": "2027-04-01", "basis": "合成组织决定"}
+	}
+	readRow := func(id any) M {
+		t.Helper()
+		for _, v := range b.call("GET", path, nil, "", 200)["rows"].([]any) {
+			if r := v.(M); r["id"] == id {
+				return r
+			}
+		}
+		t.Fatal("缺少用途行", id)
+		return nil
+	}
+	declaration := row("employer", "declaration")
+	declaration["requireBU"] = true
+	declaration["requireLocation"] = true
+	save(declaration)
+	buBinding := row("employer", "bu")
+	buBinding["target"] = bu
+	save(buBinding)
+	siteBinding := row("employer", "location")
+	siteBinding["target"] = loc
+	save(siteBinding)
+	other := row("payment", "declaration")
+	save(other)
+	person := b.call("POST", "/api/v1/persons", M{"submissionId": f.NewID(), "name": "四月直接入职", "primaryDocument": M{"kind": "passport", "number": "SYNTH-408-HIRE"}}, "", 200)
+	in := M{"person": person["id"], "employer": entityID, "bu": bu, "location": loc, "department": dep, "job": job["id"], "arrival": "2027-04-01", "lastDay": "2027-04-18", "notice": "四月一日任用通知"}
+	requireZero := func() {
+		t.Helper()
+		for _, table := range []string{"employment", "employment_record", "assignment", "assignment_segment", "employment_outbox"} {
+			if h.f.scalar("SELECT count(*) FROM staffing."+table) != 0 {
+				t.Fatal("拒绝后有半笔事实", table)
+			}
+		}
+	}
+	for _, target := range []M{declaration, siteBinding, buBinding} {
+		current := readRow(target["id"])
+		full := maps.Clone(in)
+		full["expected"] = b.call("POST", "/api/v1/hires/preview", full, "", 200)["adoption"]
+		current["until"] = "2027-04-16"
+		save(current)
+		b.call("POST", "/api/v1/hires", full, f.NewID(), 409)
+		b.call("POST", "/api/v1/hires", in, f.NewID(), 409)
+		onEnd := maps.Clone(in)
+		onEnd["arrival"] = "2027-04-16"
+		b.call("POST", "/api/v1/hires", onEnd, f.NewID(), 409)
+		requireZero()
+		before := maps.Clone(in)
+		before["lastDay"] = "2027-04-15"
+		if v := b.call("POST", "/api/v1/hires/preview", before, "", 200); v["adoption"] == nil {
+			t.Fatal("完整任期", v)
+		}
+		independent := rows400(t, b, path+"/check", M{"role": "payment", "from": "2027-04-16", "until": "2027-04-20"})
+		if len(independent) != 1 {
+			t.Fatal("其他用途", independent)
+		}
+		current = readRow(target["id"])
+		delete(current, "until")
+		save(current)
+	}
+	site := readRow(siteBinding["id"])
+	site["until"] = "2027-04-16"
+	save(site)
+	in["lastDay"] = "2027-04-15"
+	key := f.NewID()
+	hire := b.call("POST", "/api/v1/hires", in, key, 200)
+	adoptionVersion := head
+	issued := func() M {
+		return b.call("GET", "/api/v1/employment-actions/"+hire["action"].(string), nil, "", 200)["sources"].(M)["legal"].([]any)[0].(M)
+	}
+	original := issued()
+	if original["entityName"] != legalRecord206(entity)["name"] || original["entityVersion"] != entity["headSourceVersion"] || original["purposeVersion"] != head || original["declaration"] != readRow(declaration["id"])["revision"] {
+		t.Fatal("原采用", original)
+	}
+	bindings := original["bindings"].([]any)
+	if len(bindings) != 2 || bindings[0] != readRow(buBinding["id"])["revision"] || bindings[1] != readRow(siteBinding["id"])["revision"] {
+		t.Fatal("必要绑定", original)
+	}
+	for _, target := range []M{declaration, siteBinding, buBinding} {
+		current := readRow(target["id"])
+		current["until"] = "2027-04-15"
+		b.call("POST", path, M{"expectedVersion": head, "row": current}, f.NewID(), 409)
+		b.call("POST", path+"/delete", M{"expectedVersion": head, "recordId": current["id"], "revision": current["revision"]}, f.NewID(), 409)
+	}
+	if b.call("GET", path, nil, "", 200)["version"] != adoptionVersion {
+		t.Fatal("失败后发布了来源")
+	}
+	h.correct(entity, M{"name": "更名后的单位", "registrationDate": "1998-05-06"}, nil, 200)
+	if r := legalRecord206(h.refresh(entity)); r["name"] != "更名后的单位" || r["registrationDate"] != "1998-05-06" {
+		t.Fatal(r)
+	}
+	if !reflect.DeepEqual(original, issued()) {
+		t.Fatal("更名改写原入职采用")
+	}
+	if v := b.call("GET", legal206Path+"/"+entityID+"?sourceVersion="+entity["headSourceVersion"].(string), nil, "", 200); legalRecord206(v)["name"] != original["entityName"] {
+		t.Fatal("改名前原件")
+	}
+	ended := readRow(declaration["id"])
+	ended["until"] = "2027-04-16"
+	save(ended)
+	// Drop an unrelated erroneous purpose row while retaining all hiring facts.
+	target := readRow(other["id"])
+	prior := head
+	del := M{"expectedVersion": prior, "recordId": target["id"], "revision": target["revision"]}
+	deletionKey := f.NewID()
+	removed := b.call("POST", path+"/delete", del, deletionKey, 200)
+	audit := removed["deleted"].(M)
+	if audit["previousVersion"] != prior || audit["recordId"] != target["id"] || audit["revision"] != target["revision"] || audit["operator"] != b.subject || audit["from"] != "2027-04-01" || audit["recordedAt"] == "" {
+		t.Fatal("删除审计", removed)
+	}
+	head = removed["version"].(string)
+	save(row("cost", "declaration"))
+	replay := b.call("POST", legal206Path+"/purpose-submissions/"+deletionKey+"/resolve", nil, "", 200)
+	if !reflect.DeepEqual(replay, removed) || b.call("POST", path+"/delete", del, deletionKey, 200)["version"] != removed["version"] || !reflect.DeepEqual(original, issued()) {
+		t.Fatal("删除回执或历史采用丢失", replay)
+	}
+	h.policy("DELETE FROM access.fixture_employment_grant WHERE principal_id=$1 AND action IN ('read','history')", b.subject)
+	b.call("GET", "/api/v1/employment-actions/"+hire["action"].(string), nil, "", 403)
+	protected := readRow(siteBinding["id"])
+	refused := b.call("POST", path+"/delete", M{"expectedVersion": head, "recordId": protected["id"], "revision": protected["revision"]}, f.NewID(), 409)
+	for _, sensitive := range []string{person["id"].(string), hire["employment"].(string), hire["assignment"].(string), "四月直接入职"} {
+		if strings.Contains(refused["message"].(string), sensitive) {
+			t.Fatal("引用保护披露了不可见的入职资料", refused)
+		}
+	}
+	if b.call("GET", path, nil, "", 200)["version"] != head {
+		t.Fatal("拒绝后用途版本发生变化")
 	}
 }

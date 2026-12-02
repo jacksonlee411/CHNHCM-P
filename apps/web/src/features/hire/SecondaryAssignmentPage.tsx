@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import PersonIcon from '@mui/icons-material/Person';
 import { Alert, Autocomplete, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import {
   ObjectDetailField,
+  ObjectDetailIdentity,
+  ObjectDetailSheet,
   ObjectDetailSection,
   ObjectForm,
   ObjectTextField,
@@ -204,7 +207,7 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
       <RecordControl
         identity={
           <>
-            <RecordBackButton component={Link} to={back} label="返回任职" />
+            <RecordBackButton component={Link} to={back} state={{detailReturn:'assignment-additional'}} label="返回任职" />
             {data?.name} {data?.number}
           </>
         }
@@ -220,7 +223,7 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
               >
                 保存
               </Button>
-              <Button component={Link} to={back}>
+              <Button component={Link} to={back} state={{detailReturn:'assignment-additional'}}>
                 取消
               </Button>
             </Stack>
@@ -228,9 +231,8 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
         }
       />
       <Box className="page-scroll" data-page-scroll role="region" aria-label="新增兼岗" tabIndex={0}>
-        <Typography component="h1" variant="h5">
-          新增兼岗
-        </Typography>
+        <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<PersonIcon />} title="新增兼岗"
+          summary={data && `${data.name} · ${data.number} · ${data.recordNumber} 号`} />}>
         {view.error && (
           <Alert severity="error" action={<Button onClick={view.refresh}>重试</Button>}>
             {view.error}
@@ -308,6 +310,7 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
           </Button>
         ))}
         {command.storageError && <Alert severity="error">无法保存提交号，请恢复浏览器存储后办理。</Alert>}
+        </ObjectDetailSheet>
       </Box>
       <UnsavedChangesDialog {...exit.dialog} />
     </Box>

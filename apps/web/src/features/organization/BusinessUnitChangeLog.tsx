@@ -28,6 +28,9 @@ export function logReturnHref(value: string | null, pathname: string) {
 export function BusinessUnitChangeLog({ id, subjectKey, onReady, onReadFields, onDenied }: { id: string; subjectKey: string; onReady: (ready: boolean) => void; onReadFields: (fields: string[]) => void; onDenied: (message: string) => void }) {
   const [params, setParams] = useSearchParams(), location = useLocation();
   const definition = useDefinition();
+  const actionLabels = definition.prefix === 'location'
+    ? { ...changeActions, DEACTIVATE: '关闭运营', REACTIVATE: '重开运营', STOP_SELECTION: '停止选用' }
+    : changeActions;
   const fieldLabels: Record<string, string> = { ...baseFieldLabels, shortName: '简称', managementBuId: '管理业务单元', parentDepartmentId: '行政上级', ...Object.fromEntries((definition.summaryFields??definition.fields).map(f => [f.key, f.label])) };
   if (definition.logStateField === 'status') { delete fieldLabels.state; fieldLabels.status = '状态'; }
   const [result, setResult] = useState<{ key: string; value: Changes }>();
@@ -58,7 +61,7 @@ export function BusinessUnitChangeLog({ id, subjectKey, onReady, onReadFields, o
   const fields = data?.readFields ?? [];
   const columns: FilterColumn[] = [
     { field: 'recordedAt', label: '记录时间（按日期）' }, { field: 'actor', label: '操作者' },
-    { field: 'action', label: '记录处理', values: Object.entries(changeActions).map(([value, label]) => ({ value, label })) },
+    { field: 'action', label: '记录处理', values: Object.entries(actionLabels).map(([value, label]) => ({ value, label })) },
     ...(fields.includes('effectiveDate') ? [{ field: 'effectiveDate', label: '生效记录' }] : []),
     { field: 'changedField', label: '变更字段', values: Object.entries(fieldLabels).filter(([field]) => field === (definition.logStateField ?? 'state') ? canReadStatus(fields, definition.statusReadField) : fields.includes(field === 'period' ? 'effectiveDate' : field)).map(([value, label]) => ({ value, label })) },
   ];
@@ -158,7 +161,7 @@ export function BusinessUnitChangeLog({ id, subjectKey, onReady, onReadFields, o
       <TableContainer className="change-log-table" tabIndex={0} aria-label="变更日志表格">
         <Table size="small" aria-label="变更日志">
           <TableHead><TableRow>{[['recordedAt', '记录时间'], ['actor', '操作者'], ['action', '记录处理'], ['effectiveDate', '生效记录'], ['changedField', '变更字段'], ['', '原值'], ['', '新值'], ['', '查看']].map(([field, label]) => <TableCell key={label} scope="col">{label}{columns.some(c => c.field === field) && <IconButton size="small" aria-label={`${label}列菜单`} aria-haspopup="menu" onClick={e => setMenu({ field, source: e.currentTarget })}><MoreVertIcon fontSize="small" /></IconButton>}</TableCell>)}</TableRow></TableHead>
-          {data.items.map(c => <OperationGroup fieldLabels={fieldLabels} actionLabels={changeActions} emptyReferenceLabel="企业根部门" key={c.sourceVersion} change={c} href={href} remember={remember} />)}
+          {data.items.map(c => <OperationGroup fieldLabels={fieldLabels} actionLabels={actionLabels} emptyReferenceLabel="企业根部门" key={c.sourceVersion} change={c} href={href} remember={remember} />)}
         </Table>
       </TableContainer>
       {!data.items.length && <Typography role="status" sx={{ py: 3 }}>{applied ? '没有符合条件的变更日志' : '没有可读取的变更日志'}</Typography>}

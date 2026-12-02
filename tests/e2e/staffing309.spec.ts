@@ -8,7 +8,7 @@ import { desktopViewports } from './desktop-viewports.mjs';
 import { withPolicy } from './grants';
 import { request } from './dated-object-support';
 import { seed308, enter308, action308, click308, menu308 } from './staffing308-support';
-test('309 grade 新建等待操作原因后一次保存', async ({ page }) => {
+test('309 grade 新建无需输入原因即可一次保存', async ({ page }) => {
   const [width, height] = desktopViewports[0];
   await page.setViewportSize({ width, height });
   await open(page);
@@ -16,23 +16,11 @@ test('309 grade 新建等待操作原因后一次保存', async ({ page }) => {
   const code = 'G309-' + randomUUID().slice(0, 8);
   const name = '延迟加载 ' + code;
   const save = page.getByRole('button', { name: '保存', exact: true });
-  const reasonRequest = '**/api/v1/grades/operation-reasons?operationType=CREATE';
-  let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  await page.route(reasonRequest, async route => { await gate; await route.continue(); });
-  try {
-    await Promise.all([
-      page.waitForRequest(reasonRequest),
-      page.getByRole('link', { name: '新建', exact: true }).click(),
-    ]);
-    await page.getByRole('textbox', { name: '编码', exact: true }).fill(code);
-    await page.getByRole('textbox', { name: '名称', exact: true }).fill(name);
-    await page.getByLabel('生效日期').and(page.locator('input')).fill('2026-01-01');
-    await expect(save).toBeDisabled();
-  } finally {
-    release();
-  }
-  await expect(page.getByRole('combobox', { name: '操作原因', exact: true })).toHaveText('新设职级');
+  await page.getByRole('link', {name: '新建', exact: true}).click();
+  await page.getByRole('textbox', { name: '编码', exact: true }).fill(code);
+  await page.getByRole('textbox', { name: '名称', exact: true }).fill(name);
+  await page.getByLabel('生效日期').and(page.locator('input')).fill('2026-01-01');
+  await expect(page.getByRole('combobox', {name:'操作原因'})).toHaveCount(0);
   const [created] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/grades'),
     save.click(),
@@ -112,7 +100,7 @@ test('309 grade 保存前撤权及历史页撤权清除旧资料', async ({ page
     await expect(description).toHaveValue(allowedDraft);
     await expect(page.getByRole('textbox', { name: '名称', exact: true })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: '变更日志', exact: true })).toBeDisabled();
-    await click308(page, page.getByRole('button', { name: '取消', exact: true }));
+    await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
     await click308(page, page.getByRole('button', { name: '放弃修改', exact: true }));
     expect((await request(page, 'GET', path)).body.headSourceVersion).toBe(before.headSourceVersion);
   });
@@ -176,7 +164,7 @@ test('309 grade 未知结果离开刷新和换账号隔离后查回原提交', a
   const dialog = page.getByRole('dialog', { name: '保存结果尚未确认', exact: true });
   await expect(dialog).toContainText('离开不会撤销已提交的保存操作');
   await dialog.getByRole('button', { name: '留在此页', exact: true }).click();
-  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '取消编辑', exact: true }).click();
   await dialog.getByRole('button', { name: '离开此页', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('button', { name: '查看保存结果', exact: true })).toBeEnabled();

@@ -27,40 +27,15 @@ func TestLegalEntity206PairsAndPermissions(t *testing.T) {
 	h.add(v, "ADD", "2030-01-01", map[string]any{"name": "独立未来资料"}, 201)
 	v = h.detail(id, first)
 	insert := map[string]any{"expectedSourceVersion": v["headSourceVersion"], "anchorRecordId": first, "deactivationDate": "2000-01-01", "reactivationDate": "2001-01-01", "deactivationReason": "ENTITY_CLOSURE", "reactivationReason": "ENTITY_RESUMPTION"}
-	b.call("POST", legal206Path+"/"+id+"/lifecycle-pairs/insert", insert, foundation.NewID(), 200)
-	v = h.refresh(v)
-	pairBody := func(v map[string]any) map[string]any {
-		rows := v["timeline"].([]any)
-		stop, resume := rows[1].(map[string]any), rows[2].(map[string]any)
-		return map[string]any{"expectedSourceVersion": v["headSourceVersion"], "deactivationRecordId": stop["recordId"], "deactivationRevision": stop["revision"], "reactivationRecordId": resume["recordId"], "reactivationRevision": resume["revision"]}
+	for _, action := range []string{"insert", "maintain", "delete"} {
+		payload := insert
+		if action != "insert" {
+			payload = map[string]any{"expectedSourceVersion": v["headSourceVersion"]}
+		}
+		b.call("POST", legal206Path+"/"+id+"/lifecycle-pairs/"+action, payload, foundation.NewID(), 400)
 	}
-	pair := pairBody(v)
-	pair["deactivationDate"] = "2000-02-01"
-	pair["reactivationDate"] = "2002-01-01"
-	pair["deactivationReason"] = "ENTITY_CLOSURE"
-	pair["reactivationReason"] = "ENTITY_RESUMPTION"
-	pair["changes"] = map[string]any{"registrationNumber": "002"}
-	b.call("POST", legal206Path+"/"+id+"/lifecycle-pairs/maintain", pair, foundation.NewID(), 200)
-	v = h.refresh(v)
-	rows := v["timeline"].([]any)
-	stop, resume := rows[1].(map[string]any), rows[2].(map[string]any)
-	if stop["registrationNumber"] != "001Ab" || resume["registrationNumber"] != "002" || stop["adoptionDate"] != "1900-01-01" || resume["adoptionDate"] != "2002-01-01" {
-		t.Fatal("pair facts", stop, resume)
-	}
-	pair = pairBody(v)
-	pair["deactivationDate"] = "2000-03-01"
-	pair["reactivationDate"] = "2002-01-01"
-	pair["deactivationReason"] = "ENTITY_CLOSURE"
-	pair["reactivationReason"] = "ENTITY_RESUMPTION"
-	b.call("POST", legal206Path+"/"+id+"/lifecycle-pairs/maintain", pair, foundation.NewID(), 200)
-	v = h.refresh(v)
-	if v["timeline"].([]any)[2].(map[string]any)["revision"] != resume["revision"] {
-		t.Fatal("untouched resume changed")
-	}
-	b.call("POST", legal206Path+"/"+id+"/lifecycle-pairs/delete", pairBody(v), foundation.NewID(), 200)
-	v = h.refresh(v)
-	if len(v["timeline"].([]any)) != 2 {
-		t.Fatal("non-atomic pair deletion")
+	if h.refresh(v)["headSourceVersion"] != v["headSourceVersion"] {
+		t.Fatal("retired catalog operation wrote a source")
 	}
 	// Independent date permission and hidden current/history fields.
 	h.policy("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='legalentity.record.redate'", b.subject)
@@ -154,7 +129,7 @@ func TestLegalEntity206ExactCountry(t *testing.T) {
 	h.correct(v, nil, map[string]any{"newEffectiveDate": "2001-01-01"}, 409)
 	h.add(v, "DEACTIVATE", "2001-01-01", nil, 201)
 	v = h.refresh(v)
-	h.add(v, "REACTIVATE", "2002-01-01", nil, 409)
+	h.add(v, "REACTIVATE", "2002-01-01", nil, 400)
 	h.policy("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='country.history.read'", b.subject)
 	hidden := h.refresh(v)
 	if legalRecord206(hidden)["countryName"] != nil || legalRecord206(hidden)["countryRestricted"] != true {

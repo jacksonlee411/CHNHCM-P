@@ -44,7 +44,7 @@ export function grantPay(instance: string, actor: string, term: string, actions:
     `INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT '${instance}','${actor}','${term}',unnest(ARRAY[${actions.map((a) => "'" + a + "'").join(',')}]) ON CONFLICT DO NOTHING`,
   );
 }
-export async function preparePay(page: Page, options: {guidance?: string; familyId?: string; gradeName?: string; name?: string; minimum?: string} = {}) {
+export async function preparePay(page: Page, options: {deferRateChange?: boolean; guidance?: string; familyId?: string; gradeName?: string; name?: string; minimum?: string} = {}) {
   const code = 'P' + randomUUID().slice(0, 7);
   const grade = await seed308(page, 'grade', undefined, { code, name: options.gradeName });
   const term = await prepareTerm(page, grade.id, options.name, options.familyId);
@@ -55,18 +55,17 @@ export async function preparePay(page: Page, options: {guidance?: string; family
     frequency: 'MONTH',
     unit: 'PER_MONTH',
     effectiveDate: entry,
-    reason: '建立标准',
     changes: { form: 'RANGE', minimum: options.minimum ?? '10000', maximum: '15000', guidance: options.guidance ?? '12500' },
   });
-  await postAwardFixture(page, 'compensation/grade-rates/' + rate.objectId, {
+  const publishRateChange = (operator = page) => postAwardFixture(operator, 'compensation/grade-rates/' + rate.objectId, {
     action: 'ADD',
     recordId: rate.recordId,
     expectedRevision: rate.revision,
     expectedVersion: rate.sourceVersion,
     effectiveDate: december,
-    reason: '薪酬制度调整',
     changes: { minimum: '11000', maximum: '16000' },
   });
+  if (!options.deferRateChange) await publishRateChange();
   const basic = {
     id: randomUUID(),
     code: 'BASIC',
@@ -95,7 +94,6 @@ export async function preparePay(page: Page, options: {guidance?: string; family
     action: 'CREATE',
     code,
     effectiveDate: entry,
-    reason: '建立计划',
     changes: { name: '专业月薪' + code, scope: { mode: 'ENTERPRISE' }, components: [basic, extra] },
   });
   await postAwardFixture(page, 'compensation/plans/' + plan.objectId, {
@@ -104,7 +102,6 @@ export async function preparePay(page: Page, options: {guidance?: string; family
     expectedRevision: plan.revision,
     expectedVersion: plan.sourceVersion,
     effectiveDate: january,
-    reason: '薪酬制度调整',
     changes: { components: [basic, { ...extra, amount: '350' }] },
   });
   const who = (await request(page, 'GET', '/api/v1/session')).body;
@@ -117,7 +114,7 @@ export async function preparePay(page: Page, options: {guidance?: string; family
     'withdraw',
     'use',
   ]);
-  return { ...term, gradeId: grade.id, monthlyCode: code, planId: plan.objectId };
+  return { ...term, gradeId: grade.id, monthlyCode: code, publishRateChange, planId: plan.objectId };
 }
 export async function openPay(page: Page, sample: { name: string; assignment: string }, expectedSalary = '尚未定薪') {
   await openPersonnel(page);

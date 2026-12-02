@@ -180,7 +180,7 @@ for (const width of [1440, 899]) {
   });
 }
 
-test('314 T04 系列先选、单维更正及固定恢复端迟到响应', async ({page}) => {
+test('314 T04 系列先选、单维更正及新增记录换日后候选迟到响应', async ({page}) => {
   test.setTimeout(120000);
   await open(page);
   const tag = 'T04-' + randomUUID().slice(0,8);
@@ -217,12 +217,11 @@ test('314 T04 系列先选、单维更正及固定恢复端迟到响应', async 
   await chooseClassification308(page,'jobFamilyId',nextFamily.name);
   await save.click();
   await expect(page.locator('.object-form')).toHaveCount(0);
-  const beforePair = await view();
-  expect((await view(beforePair.headSourceVersion)).selectedRecord.jobFunctionAdoption).toEqual(adopted.jobFunctionAdoption);
-  await action308(page,'插入停用与重新启用');
-  await page.getByLabel('停用日期').and(page.locator('input')).fill('2029-01-01');
-  const resumeDate = page.getByLabel('重新启用日期').and(page.locator('input'));
-  await resumeDate.fill('2032-01-01');
+  const beforeAdd = await view();
+  expect((await view(beforeAdd.headSourceVersion)).selectedRecord.jobFunctionAdoption).toEqual(adopted.jobFunctionAdoption);
+  await action308(page,'新增记录');
+  const effectiveDate = page.getByLabel('生效日期').and(page.locator('input'));
+  await effectiveDate.fill('2032-01-01');
   await chooseClassification308(page,'jobFunctionId',future.name);
   await expect(page.getByRole('dialog',{name:'选择职类'})).toHaveCount(0);
   let release!: () => void;
@@ -231,7 +230,7 @@ test('314 T04 系列先选、单维更正及固定恢复端迟到响应', async 
   const wait = new Promise<void>(done => { release=done; });
   let held = false;
   await page.route('**/api/v1/jobs/function-reference-context',async route => {
-    if (route.request().postDataJSON().reactivationDate !== '2033-01-01') return route.continue();
+    if (route.request().postDataJSON().effectiveDate !== '2033-01-01') return route.continue();
     const response = await route.fetch();
     const eligible = await response.json();
     held = eligible.selectedName === future.name && eligible.items.some((item: {id:string}) => item.id === future.id);
@@ -240,9 +239,9 @@ test('314 T04 系列先选、单维更正及固定恢复端迟到响应', async 
     handled();
   });
   try {
-    await resumeDate.fill('2033-01-01');
+    await effectiveDate.fill('2033-01-01');
     await expect.poll(() => held).toBe(true);
-    await resumeDate.fill('2030-01-01');
+    await effectiveDate.fill('2030-01-01');
     await expect(page.getByText('该日期下所选职类不可用',{exact:true})).toBeVisible();
     await page.locator('#staffing-jobFunctionId').click();
     const dialog = page.getByRole('dialog',{name:'选择职类'});
@@ -255,9 +254,9 @@ test('314 T04 系列先选、单维更正及固定恢复端迟到响应', async 
   } finally { release(); }
   await expect(page.getByRole('dialog',{name:'选择职类'})).toHaveCount(0);
   await expect(page.locator('#staffing-jobFamilyId')).toHaveText(nextFamily.name);
-  await page.getByRole('dialog',{name:'插入停用与重新启用',exact:true}).getByRole('button',{name:'取消',exact:true}).click();
+  await page.getByRole('button',{name:'取消编辑',exact:true}).click();
   await page.getByRole('button',{name:'放弃修改',exact:true}).click();
-  expect((await view()).headSourceVersion).toBe(beforePair.headSourceVersion);
+  expect((await view()).headSourceVersion).toBe(beforeAdd.headSourceVersion);
   await page.getByRole('tab',{name:'变更日志',exact:true}).click();
   await page.getByRole('link',{name:'查看当次资料',exact:true}).last().click();
   await expect(page.getByText('正在查看只读历史资料',{exact:true})).toBeVisible();

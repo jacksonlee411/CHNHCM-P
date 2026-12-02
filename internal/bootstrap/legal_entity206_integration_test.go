@@ -139,10 +139,11 @@ func TestLegalEntity206Core(t *testing.T) {
 	if legalRecord206(v)["name"] != "2000资料" || legalRecord206(v)["state"] != "inactive" {
 		t.Fatal("stop inheritance")
 	}
-	h.add(v, "REACTIVATE", "2002-01-01", map[string]any{"countryRegionId": h.countries["US"], "subjectType": "unincorporated"}, 201)
+	h.add(v, "REACTIVATE", "2002-01-01", nil, 400)
+	h.add(v, "ADD", "2002-01-01", map[string]any{"countryRegionId": h.countries["US"], "subjectType": "unincorporated", "registrationDate": "1999-04-06"}, 201)
 	v = h.refresh(v)
-	if legalRecord206(v)["adoptionDate"] != "2002-01-01" || legalRecord206(v)["countryRegionId"] != h.countries["US"] {
-		t.Fatal("resume adoption")
+	if legalRecord206(v)["registrationDate"] != "1999-04-06" || legalRecord206(v)["state"] != "inactive" || legalRecord206(v)["adoptionDate"] != "2002-01-01" || legalRecord206(v)["countryRegionId"] != h.countries["US"] {
+		t.Fatal("independent registration, selection and country adoption")
 	}
 	// Insert between first and later independent records; later facts must survive.
 	firstView := h.detail(id, first)

@@ -3,25 +3,27 @@ package domain
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"chnhcm.local/chnhcm/internal/foundation"
 )
 
-// A record keeps its identity through a correction. The revision identifies
-// the precise saved contents independently of changes to adjacent periods.
+// ValidThrough is the term set by this version. A successor may supersede it
+// earlier. Older facts omit it and retain their original successor boundaries.
 type Record[T any] struct {
-	ID        string `json:"id"`
-	Revision  string `json:"revision"`
-	Start     string `json:"start"`
-	Active    bool   `json:"active"`
-	Operation string `json:"operation"`
-	Reason    string `json:"reason"`
-	Data      T      `json:"data"`
+	ID           string `json:"id"`
+	Revision     string `json:"revision"`
+	Start        string `json:"start"`
+	ValidThrough string `json:"validThrough,omitempty"`
+	Active       bool   `json:"active"`
+	Operation    string `json:"operation"`
+	Reason       string `json:"reason,omitempty"`
+	Data         T      `json:"data"`
 }
 
 type Timeline[T any] []Record[T]
 
-func (t Timeline[T]) At(day string) int {
+func (t Timeline[T]) startingBy(day string) int {
 	n, exact := slices.BinarySearchFunc(t, day, func(r Record[T], d string) int { return strings.Compare(r.Start, d) })
 	if exact {
 		return n
@@ -29,106 +31,128 @@ func (t Timeline[T]) At(day string) int {
 	return n - 1
 }
 
+func (t Timeline[T]) At(day string) int {
+	i := t.startingBy(day)
+	if i >= 0 && t[i].ValidThrough != "" && day > t[i].ValidThrough {
+		return -1
+	}
+	return i
+}
+
+// NextBoundary returns the next start or exclusive end, including across a gap.
+func (t Timeline[T]) NextBoundary(day string) string {
+	i := t.startingBy(day)
+	if i >= 0 {
+		if until := t.Period(i).Until; until > day {
+			return until
+		}
+	}
+	if i+1 < len(t) {
+		return t[i+1].Start
+	}
+	return ""
+}
+
+// Maintenance still needs to open an expired version from the directory.
+func (t Timeline[T]) MaintenanceIndex(day string) int {
+	return max(0, t.startingBy(day))
+}
+
 func (t Timeline[T]) Period(index int) foundation.Period {
-	p := foundation.Period{From: t[index].Start}
+	r := t[index]
+	p := foundation.Period{From: r.Start}
 	if index+1 < len(t) {
 		p.Until = t[index+1].Start
+	}
+	if r.ValidThrough != "" && r.ValidThrough < "9999-12-31" {
+		end, _ := time.Parse(time.DateOnly, r.ValidThrough)
+		until := end.AddDate(0, 0, 1).Format(time.DateOnly)
+		if p.Until == "" || until < p.Until {
+			p.Until = until
+		}
 	}
 	return p
 }
 
+// Removing a version can expose its predecessor only within the predecessor's own term.
+func (t Timeline[T]) ApplicableAfterDelete(i int) *Record[T] {
+	if i <= 0 {
+		return nil
+	}
+	prev := &t[i-1]
+	if !prev.Active || prev.ValidThrough != "" && prev.ValidThrough < t[i].Start {
+		return nil
+	}
+	return prev
+}
+
 type Edit struct {
-	Action, Date, Reason, RecordID, ExpectedRevision string
+	Action, Date, RecordID, ExpectedRevision string
+	ValidThrough                             *string
 }
 
 func Conflict() error {
 	return foundation.Fail(409, "M09_VERSION_CONFLICT", "资料已变更，请重新读取后核对")
 }
 
-// Amend applies one action to the selected record or its following interval.
-// The caller locks the aggregate and checks its source version before entering.
 func Amend[T any](prior Timeline[T], edit Edit, apply func(T) (T, error)) (Timeline[T], Record[T], error) {
 	var target Record[T]
 	t := slices.Clone(prior)
+	i := -1
 	if edit.Action == "CREATE" {
-		if len(t) > 0 {
+		if len(t) != 0 {
 			return nil, target, Conflict()
 		}
-		if !foundation.ValidDate(edit.Date) {
-			return nil, target, Invalid("effectiveDate", "请输入有效的生效日期")
+	} else {
+		i = slices.IndexFunc(t, func(r Record[T]) bool { return r.ID == edit.RecordID })
+		if i < 0 || t[i].Revision != edit.ExpectedRevision {
+			return nil, target, Conflict()
 		}
-		if strings.TrimSpace(edit.Reason) == "" {
-			return nil, target, Invalid("reason", "请选择办理原因")
-		}
-		data, err := apply(target.Data)
-		if err != nil {
-			return nil, target, err
-		}
-		target = Record[T]{ID: foundation.NewID(), Revision: foundation.NewID(), Start: edit.Date, Active: true, Operation: "CREATE", Reason: edit.Reason, Data: data}
-		return append(t, target), target, nil
+		target = t[i]
 	}
-	i := slices.IndexFunc(t, func(r Record[T]) bool { return r.ID == edit.RecordID })
-	if i < 0 || t[i].Revision != edit.ExpectedRevision {
-		return nil, target, Conflict()
-	}
-	base := t[i]
 	switch edit.Action {
-	case "ADD", "DEACTIVATE", "REACTIVATE":
-		if !foundation.ValidDate(edit.Date) || edit.Date <= base.Start || (i+1 < len(t) && edit.Date >= t[i+1].Start) {
-			return nil, target, Invalid("effectiveDate", "日期须在所选记录之后、下一条记录之前")
+	case "DELETE":
+		if i == 0 {
+			return nil, target, Invalid("recordId", "首条制度记录须保留，可更正其资料和适用期间")
 		}
-		if strings.TrimSpace(edit.Reason) == "" {
-			return nil, target, Invalid("reason", "请选择办理原因")
+		return slices.Delete(t, i, i+1), target, nil
+	case "CREATE", "ADD":
+		if !foundation.ValidDate(edit.Date) || i >= 0 && edit.Date <= target.Start || i+1 < len(t) && edit.Date >= t[i+1].Start {
+			return nil, target, Invalid("effectiveDate", "请输入所选位置可用的生效日期")
 		}
-		if (edit.Action == "REACTIVATE") == base.Active {
-			return nil, target, Invalid("action", "所选记录状态不能办理此操作")
-		}
-		target = base
-		target.ID, target.Revision = foundation.NewID(), foundation.NewID()
-		target.Start, target.Reason, target.Operation = edit.Date, edit.Reason, edit.Action
-		target.Active = edit.Action != "DEACTIVATE"
-		if target.Active {
-			data, err := apply(base.Data)
-			if err != nil {
-				return nil, target, err
-			}
-			target.Data = data
-		}
-		t = slices.Insert(t, i+1, target)
+		target.ID, target.Active = foundation.NewID(), true
+		target.Start, target.Operation, target.ValidThrough, target.Reason = edit.Date, edit.Action, "", ""
 	case "CORRECT":
-		target = base
 		if edit.Date != "" {
 			if !foundation.ValidDate(edit.Date) || i > 0 && edit.Date <= t[i-1].Start || i+1 < len(t) && edit.Date >= t[i+1].Start {
 				return nil, target, Invalid("effectiveDate", "更正后的日期须留在相邻记录之间")
 			}
 			target.Start = edit.Date
 		}
-		if edit.Reason != "" {
-			target.Reason = edit.Reason
-		}
-		if base.Active {
-			data, err := apply(base.Data)
-			if err != nil {
-				return nil, target, err
-			}
-			target.Data = data
-		}
-		target.Revision = foundation.NewID()
-		t[i] = target
-	case "DELETE":
-		if i == 0 {
-			return nil, target, Invalid("recordId", "保留首条记录，可更正或按日停用")
-		}
-		target = base
-		t = slices.Delete(t, i, i+1)
 	default:
 		return nil, target, Invalid("action", "所选操作不可用")
 	}
-	for pos := 1; pos < len(t); pos++ {
-		before, after := t[pos-1], t[pos]
-		if !before.Active && after.Operation != "REACTIVATE" || before.Active && after.Operation == "REACTIVATE" {
-			return nil, target, Invalid("effectiveDate", "本次变更会使后续记录的启停顺序无效")
+	if edit.ValidThrough != nil {
+		if !target.Active {
+			return nil, target, Invalid("validThrough", "所选历史空档只能更正其起日")
 		}
+		target.ValidThrough = *edit.ValidThrough
+	}
+	if target.ValidThrough != "" && (!foundation.ValidDate(target.ValidThrough) || target.ValidThrough < target.Start) {
+		return nil, target, Invalid("validThrough", "适用末日须为有效日期，且不得早于生效日期")
+	}
+	if target.Active {
+		data, err := apply(target.Data)
+		if err != nil {
+			return nil, target, err
+		}
+		target.Data = data
+	}
+	target.Revision = foundation.NewID()
+	if edit.Action == "CORRECT" {
+		t[i] = target
+	} else {
+		t = slices.Insert(t, i+1, target)
 	}
 	return t, target, nil
 }

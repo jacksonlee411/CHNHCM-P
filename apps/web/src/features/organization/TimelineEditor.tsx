@@ -35,6 +35,7 @@ type Props = {
   session: Models["Principal"];
   detail: DetailView;
   action: "ADD" | "CORRECT" | "DEACTIVATE" | "REACTIVATE" | "DELETE";
+  stopSelection?: boolean;
   actionsContainer: HTMLElement | null;
   onClose: () => void;
   onDenied: () => void;
@@ -52,6 +53,7 @@ export function TimelineEditor({
   session,
   detail,
   action,
+  stopSelection,
   actionsContainer,
   onClose,
   onDenied,
@@ -59,17 +61,27 @@ export function TimelineEditor({
   onSaved,
 }: Props) {
   const businessUnit = useDefinition(), businessUnitApi = businessUnit.api;
+  const lifecycle = (v: DetailView) => stopSelection ? v.selectionEndContext : v.lifecycleContext;
   const [basis, setBasis] = useState(detail);
   const isLifecycle = action === "DEACTIVATE" || action === "REACTIVATE";
-  const [lifecycleAnchor] = useState(detail.lifecycleContext?.anchorRecordId ?? "");
-  const [lifecycleBaseline, setLifecycleBaseline] = useState<DataFields & {date:string}>({date:detail.lifecycleContext?.defaultEffectiveDate??"",...inputValues(detail.lifecycleContext?.defaults)});
+  const [lifecycleAnchor] = useState(lifecycle(detail)?.anchorRecordId ?? "");
+  const [lifecycleBaseline, setLifecycleBaseline] = useState<DataFields & {date:string}>({date:lifecycle(detail)?.defaultEffectiveDate??"",...inputValues(lifecycle(detail)?.defaults)});
   const [addAnchor]=useState(detail.additionContext?.anchorRecordId??'');
   const [addBaseline,setAddBaseline]=useState<DataFields & {date:string}>({date:detail.additionContext?.defaultEffectiveDate??'',...inputValues(detail.additionContext?.defaults)});
   const isDelete = action === "DELETE";
   const isNew = action !== "CORRECT" && !isDelete;
   const operationType = action === "ADD" ? "CHANGE" : action === "CORRECT" || isDelete ? undefined : action;
-  const title = {ADD:basis.additionContext?.mode==="INSERT"?"插入记录":"新增记录",CORRECT:"更正记录",DEACTIVATE:`停用${businessUnit.label}`,REACTIVATE:`重新启用${businessUnit.label}`,DELETE:"删除此记录"}[action];
-  const saveLabel = {ADD:"保存",CORRECT:"保存",DEACTIVATE:"确认停用",REACTIVATE:"确认重新启用",DELETE:"确认删除"}[action];
+  const isLocation = businessUnit.prefix === 'location';
+  const endingSelection = stopSelection || businessUnit.prefix === 'legalentity';
+  const closing = endingSelection ? ['停止选用', '确认停止选用']
+    : isLocation ? ['关闭运营', '确认关闭'] : [`停用${businessUnit.label}`, '确认停用'];
+  const [title, saveLabel] = {
+    ADD: [basis.additionContext?.mode === 'INSERT' ? '插入记录' : '新增记录', '保存'],
+    CORRECT: ['更正记录', '保存'],
+    DEACTIVATE: closing,
+    REACTIVATE: isLocation ? ['重开运营', '确认重开'] : [`重新启用${businessUnit.label}`, '确认重新启用'],
+    DELETE: [isLocation || endingSelection ? '删除记录' : '删除此记录', '确认删除'],
+  }[action];
   const [reasonRetry, retryReasons] = useState(0);
   const [reasonError, setReasonError] = useState(false);
   const [reasons,setReasons] = useState<Models["Reason"][]>([]);
@@ -88,12 +100,12 @@ export function TimelineEditor({
   const canReclassify = action === "CORRECT" && !!basis.capabilities.correction?.facets.includes("RECLASSIFY");
   const catalogType = action === "CORRECT" ? (canReclassify ? classificationType : undefined) : operationType;
   useEffect(()=>{
-    if(!catalogType) return;
+    if (!catalogType || businessUnit.automaticOperationReason) return;
     setReasons([]); if (reasonError) setError(''); setReasonError(false);
     let active=true;const same=sessionGuard();
     void businessUnitApi.reasons(catalogType as "CREATE"|"CHANGE"|"DEACTIVATE"|"REACTIVATE").then(unwrap).then(v=>{if(active&&same()){setReasons(v);if(action==='CORRECT'){if(classificationType!==target?.operationType)setClassificationReason(previous=>selectedReason(previous,v));}else setReason(previous=>selectedReason(previous,v));}}).catch(e=>{if(active&&same()){setReasonError(true);setError(message(e))}});
     return ()=>{active=false};
-  },[reasonRetry, catalogType,session.instanceId,session.subjectId]);
+  },[reasonRetry, catalogType,businessUnit.automaticOperationReason,session.instanceId,session.subjectId]);
   const [assistance, setAssistance] = useState<Preview>();
   const [assisting, setAssisting] = useState(false);
   const [assistanceError, setAssistanceError] = useState("");
@@ -132,19 +144,21 @@ export function TimelineEditor({
     ...(classificationChanged ? {classification:{operationType:classificationType as Models['Classification']['operationType'],operationReason:classificationReason}} : {})});
   useEffect(() => {
     if (!focusRequest || busy) return;
-    document.getElementById(errorFieldId(focusRequest.field, businessUnit.prefix))?.focus();
+    const field = focusRequest.field && document.getElementById(errorFieldId(focusRequest.field, businessUnit.prefix));
+    const summary = document.getElementById(`${businessUnit.prefix}-record-form-error`);
+    (field || summary)?.focus();
     setFocusRequest(undefined);
   }, [focusRequest, busy, businessUnit.prefix]);
   const capability = (c:Models["Capabilities"],addition:DetailView["additionContext"],lifecycle:DetailView["lifecycleContext"]) => {
     switch(action) {
       case "ADD": return {allowed:c.add && !!addition?.available && addition.anchorRecordId===addAnchor,fields:c.addWriteFields ?? []};
       case "CORRECT": return {allowed:c.correct,fields:c.correctWriteFields ?? []};
-      case "DEACTIVATE": return {allowed:c.deactivate && lifecycle?.anchorRecordId===lifecycleAnchor,fields:c.deactivateWriteFields ?? []};
+      case "DEACTIVATE": return {allowed:(stopSelection || c.deactivate) && !!lifecycle && lifecycle?.anchorRecordId===lifecycleAnchor,fields:c.deactivateWriteFields ?? []};
       case "REACTIVATE": return {allowed:c.reactivate && lifecycle?.anchorRecordId===lifecycleAnchor,fields:c.reactivateWriteFields ?? []};
       case "DELETE": return {allowed:c.delete,fields:[]};
     }
   };
-  const {allowed:mayAct,fields:writes}=capability(basis.capabilities,basis.additionContext,basis.lifecycleContext);
+  const {allowed:mayAct,fields:writes}=capability(basis.capabilities,basis.additionContext,lifecycle(basis));
   const can = (f:string) => basis.capabilities.readFields.includes(f);
   const showClassificationInputs = action === "CORRECT" && (canReclassify || classificationChanged && can("operationType") && can("operationReason"));
   const changed = () => {
@@ -177,6 +191,7 @@ export function TimelineEditor({
   const leave = useDraftExit(dirty, () => flow.saved, clear);
   const input = (): PreviewInput => action === "CORRECT" ? {action,recordId:target?.recordId,...correctionInput()} : ({
     action,
+    ...(stopSelection ? {stopSelection:true} : {}),
     ...(action==='ADD'?{anchorRecordId:addAnchor}:isLifecycle?{anchorRecordId:lifecycleAnchor}:{}),
     expectedSourceVersion: basis.headSourceVersion ?? "",
     ...(action==='ADD'?{changes:edits(addedNames)}:action==='REACTIVATE' && lifecycleNames.length ? {changes:edits(lifecycleNames)} : {}),
@@ -278,7 +293,7 @@ export function TimelineEditor({
         setAddBaseline(previous=>({...previous,...inputValues(d)}));
       }
       if(isLifecycle){
-        const d=v.lifecycleContext?.defaults ?? v.selectedRecord;
+        const d=lifecycle(v)?.defaults ?? v.selectedRecord;
         setValues(previous => ({ ...inputValues(d), ...Object.fromEntries(edits.names.filter(f => v.capabilities.readFields.includes(f)).map(f => [f, previous[f]])) }));
         setLifecycleBaseline(previous=>({...previous,...inputValues(d)}));
       }
@@ -287,7 +302,7 @@ export function TimelineEditor({
       onReloaded(v);
       setConflict(false);
       setError(
-        capability(v.capabilities,v.additionContext,v.lifecycleContext).allowed
+        capability(v.capabilities,v.additionContext,lifecycle(v)).allowed
           ? action === "CORRECT" && !v.capabilities.readFields.includes("effectiveDate")
             ? "无法查看生效日期，可修改其他有权字段"
             : ""
@@ -312,15 +327,16 @@ export function TimelineEditor({
     const command: RecordCommand = action === 'ADD'
       ? { action, body: { expectedSourceVersion, anchorRecordId: addAnchor, effectiveDate: date, changes: body.changes ?? {}, operationType: 'CHANGE', operationReason: reason as Models['AddInput']['operationReason'] } }
       : action === 'DELETE' ? { action, recordId: target?.recordId ?? '', body: { expectedSourceVersion, expectedRecordRevision: target?.revision ?? '' } }
-      : action === 'DEACTIVATE' ? { action, body: { anchorRecordId: lifecycleAnchor, expectedSourceVersion, effectiveDate: date, operationType: action, operationReason: reason as Models['DeactivateInput']['operationReason'] } }
+      : action === 'DEACTIVATE' ? { action, stopSelection, body: { anchorRecordId: lifecycleAnchor, expectedSourceVersion, effectiveDate: date, operationType: action, operationReason: reason as Models['DeactivateInput']['operationReason'] } }
       : action === 'REACTIVATE' ? { action, body: { anchorRecordId: lifecycleAnchor, expectedSourceVersion, effectiveDate: date, operationType: action, operationReason: reason as Models['ReactivateInput']['operationReason'], ...(body.changes ? { changes: body.changes } : {}) } }
       : { action, recordId: target?.recordId ?? '', body: correctionInput() };
     setError('');
     const outcome = await flow.submit(command);
+    if (!mounted.current) return;
     if (outcome.kind === 'saved') { setTouched([]); setDate(''); setReason(''); onSaved(outcome.result); }
     else if (outcome.kind === 'failed') {
       const e = outcome.error; setError(flow.unknown ? '' : message(e));
-      if (e instanceof ApiError) { setField(e.field ?? ''); if (e.field) setFocusRequest({ field: e.field }); }
+      if (e instanceof ApiError) { setField(e.field ?? ''); if (!flow.unknown) setFocusRequest({ field: e.field ?? '' }); }
       if (outcome.definitive) {
         setAssistance(undefined);
         if (e instanceof ApiError && ['M02_SOURCE_CONFLICT', 'M02_REVISION_CONFLICT'].includes(e.code)) setConflict(true);
@@ -360,7 +376,7 @@ export function TimelineEditor({
             {can("effectiveDate") && target?.effectiveDate && <ObjectDetailField label="原适用期间">{businessPeriod(target.effectiveDate, target.endExclusive, target.endInclusive)}</ObjectDetailField>}
           </ObjectDetailSection>}
           {!isDelete && action !== "DEACTIVATE" && <ObjectDetailSection title="基本资料">
-            <DataEditor session={session} values={values} baseline={action === 'ADD' ? basis.additionContext?.defaults : isLifecycle ? basis.lifecycleContext?.defaults : target} fields={basis.capabilities.readFields} writes={writes}
+            <DataEditor session={session} values={values} baseline={action === 'ADD' ? basis.additionContext?.defaults : isLifecycle ? lifecycle(basis)?.defaults : target} fields={basis.capabilities.readFields} writes={writes}
               disabled={disabled || action === 'CORRECT' && classificationType === 'DEACTIVATE'} prefix="record" fieldError={field} error={error} guidance={basis.nameGuidance}
               onReadDenied={() => void refreshReadFields([])} onReferenceRestricted={() => {
                 const safe = trimDetailReferences(basis);
@@ -378,7 +394,7 @@ export function TimelineEditor({
                   label={businessUnitFields.effectiveDate.label}
                   type="date"
                   required
-                  slotProps={{htmlInput:{min:action==='ADD'?basis.additionContext?.minEffectiveDate:basis.lifecycleContext?.minEffectiveDate,max:action==='ADD'?basis.additionContext?.maxEffectiveDate:basis.lifecycleContext?.maxEffectiveDate}}}
+                  slotProps={{htmlInput:{min:action==='ADD'?basis.additionContext?.minEffectiveDate:lifecycle(basis)?.minEffectiveDate,max:action==='ADD'?basis.additionContext?.maxEffectiveDate:lifecycle(basis)?.maxEffectiveDate}}}
                   value={date}
                   disabled={disabled}
                   onChange={(e) => {
@@ -388,7 +404,7 @@ export function TimelineEditor({
                   error={field === "effectiveDate"}
                   helperText={field === 'effectiveDate' ? error : undefined}
                 />}
-                <ObjectTextField
+                {!businessUnit.automaticOperationReason && <ObjectTextField
                   id="record-reason"
                   label={businessUnitFields.operationReason.label}
                   select
@@ -404,14 +420,14 @@ export function TimelineEditor({
                 >
                   <MenuItem value="">请选择</MenuItem>
                   {reasons.map(item => <MenuItem key={item.code} value={item.code}>{item.name}</MenuItem>)}
-                </ObjectTextField>
+                </ObjectTextField>}
                 <ObjectDetailField label={businessUnitFields.operationType.label}>{action === "ADD" ? "数据更改" : action === "DEACTIVATE" ? "停用" : "重新启用"}</ObjectDetailField>
               </>
             ) : (
               <>
                 {action !== "CORRECT" && can("effectiveDate") && <ObjectDetailField label={businessUnitFields.effectiveDate.label}>{businessDate(target?.effectiveDate)}</ObjectDetailField>}
                 {!showClassificationInputs && can('operationType') && <ObjectDetailField label={action === 'CORRECT' ? '操作类型' : '原操作类型'}>{target?.typeLabel}</ObjectDetailField>}
-                {!showClassificationInputs && can('operationReason') && <ObjectDetailField label={action === 'CORRECT' ? '操作原因' : '原操作原因'}>{target?.reasonLabel}</ObjectDetailField>}
+                {!businessUnit.automaticOperationReason && !showClassificationInputs && can('operationReason') && <ObjectDetailField label={action === 'CORRECT' ? '操作原因' : '原操作原因'}>{target?.reasonLabel}</ObjectDetailField>}
                 {showClassificationInputs && <>
                     {basis.capabilities.correction?.classificationTypes.length === 1 && basis.capabilities.correction.classificationTypes[0] === classificationType
                       ? <ObjectDetailField label={businessUnitFields.operationType.label}>{target?.typeLabel}</ObjectDetailField>

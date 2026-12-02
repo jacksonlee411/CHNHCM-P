@@ -141,26 +141,21 @@ export async function matrixJourney308(
     });
   await expect(last).toHaveValue(long);
   await fill(page, name, o.name);
-  await click308(page, page.getByRole('button', { name: '取消', exact: true }));
+  await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
   await expect(page.getByRole('dialog', { name: '尚有未保存修改', exact: true })).toBeVisible();
   await click308(page, page.getByRole('button', { name: '继续编辑', exact: true }));
   await expect(last).toHaveValue(long);
-  await click308(page, page.getByRole('button', { name: '取消', exact: true }));
+  await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
   await click308(page, page.getByRole('button', { name: '放弃修改', exact: true }));
   await expect(page.locator('.object-form')).toHaveCount(0);
   expect((await request(page, 'GET', path)).body.headSourceVersion).toBe(before);
   await action308(page, '更正记录');
-  await click308(page, page.getByRole('button', { name: '取消', exact: true }));
+  await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.object-form')).toHaveCount(0);
-  await action308(page, '插入停用与重新启用');
-  await fill(
-    page,
-    page.getByRole('textbox', { name: kind === 'job' ? '任职要求' : '说明', exact: true }),
-    '恢复资料\n'.repeat(70),
-  );
-  await reach308(page, page.getByLabel('重新启用日期').and(page.locator('input')));
-  await click308(page, page.getByRole('button', { name: '取消', exact: true }));
+  await action308(page, '停用');
+  await fill(page, page.getByLabel('生效日期').and(page.locator('input')), '2030-06-16');
+  await click308(page, page.getByRole('button', { name: '取消编辑', exact: true }));
   await click308(page, page.getByRole('button', { name: '放弃修改', exact: true }));
   await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeFocused();
   await menu308(page, kind);

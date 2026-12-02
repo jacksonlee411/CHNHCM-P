@@ -1523,6 +1523,14 @@ type PersonnelAddressTypeRevision struct {
 	PreviousRevision *string
 }
 
+type PersonnelAddressTypeStopDeletion struct {
+	InstanceID   string
+	ItemID       string
+	Revision     string
+	StopRevision string
+	OperatorName string
+}
+
 type PersonnelBankAccount struct {
 	InstanceID string
 	PersonID   string

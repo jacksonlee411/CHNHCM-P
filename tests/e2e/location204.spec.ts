@@ -1,10 +1,10 @@
-import { checkMiddleDelete } from './delete-history-support';
+import { checkMiddleDelete, checkCatalogCorrection, checkCatalogPermissions, checkCatalogReceipt } from './delete-history-support';
 import { desktopViewports } from './desktop-viewports.mjs';
 import { readFileSync } from "node:fs";
 import { randomUUID } from 'node:crypto';
-import { test, expect, openMoreActions, type Page } from './fixtures';
+import { test, expect, openMoreActions, deferAutomaticConfirmation, type Page } from './fixtures';
 import { open, select, choose } from './bu-support';
-import { checkAdoptedLabelOnPairDelete, checkPairPeriod, request } from './dated-object-support';
+import { checkAdoptedLabelOnDelete, checkFutureReceipt, request } from './dated-object-support';
 import {addressField,menu,create,detail,root} from './location204-support';
 test.describe.configure({timeout:90000});
 test('地点204 地区连续选择、上级路径、全局组合搜索与已选回填', async ({page}) => {
@@ -174,27 +174,27 @@ test('地点204 完整地址无分隔符、准确采用与字段权限', async (
     });
 });
 
-test('地点204 完整时间线、启停、固定期间和查询者菜单', async ({ page }) => {
+test('地点204 资料、停选与记录日志', async ({ page }) => {
     test.setTimeout(180000);
     await open(page);
     await create(page, '澳门');
     await page.getByRole('button', { name: '新增记录', exact: true }).click();
     await page.locator('#record-date').fill('2021-01-01');
     await page.getByRole('textbox', { name: '地点名称', exact: true }).fill('地点后继独立资料');
-    await choose(page, '操作原因', '地址调整');
+    await expect(page.getByRole('combobox',{name:'操作原因'})).toHaveCount(0);
     await page.getByRole('button', { name: '保存', exact: true }).click();
     await expect(page.locator('.object-form')).toHaveCount(0);
     await select(page, '2021-01-01');
     await openMoreActions(page);
-    await page.getByRole('menuitem', { name: '停用地点', exact: true }).click();
+    await page.getByRole('menuitem', { name: '关闭运营', exact: true }).click();
     await page.locator('#record-date').fill('2022-01-01');
-    await page.getByRole('button', { name: '确认停用', exact: true }).click();
+    await page.getByRole('button', { name: '确认关闭', exact: true }).click();
     await expect(page.locator('.object-form')).toHaveCount(0);
     await select(page, '2022-01-01');
     await openMoreActions(page);
-    await page.getByRole('menuitem', { name: '重新启用地点', exact: true }).click();
+    await page.getByRole('menuitem', { name: '重开运营', exact: true }).click();
     await page.locator('#record-date').fill('2023-01-01');
-    await page.getByRole('button', { name: '确认重新启用', exact: true }).click();
+    await page.getByRole('button', { name: '确认重开', exact: true }).click();
     await expect(page.locator('.object-form')).toHaveCount(0);
     const after = await detail(page);
     expect(after.timeline).toHaveLength(4);
@@ -206,18 +206,14 @@ test('地点204 完整时间线、启停、固定期间和查询者菜单', asyn
     await page.getByRole('button',{name:'保存',exact:true}).click();
     await expect(page.locator('.object-form')).toHaveCount(0);
     expect((await detail(page)).selectedRecord.adoptionDate).toBe('2023-02-01');
-    const remove=async()=>{await openMoreActions(page);await page.getByRole('menuitem',{name:'删除此记录',exact:true}).click();await page.getByRole('button',{name:'确认删除',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0)};
+    const remove=async()=>{await openMoreActions(page);await page.getByRole('menuitem',{name:'删除记录',exact:true}).click();await page.getByRole('button',{name:'确认删除',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0)};
     await remove();
     await select(page,'2022-01-01');await remove();
     await select(page,'2021-01-01');await openMoreActions(page);await page.getByRole('menuitem',{name:'更正记录',exact:true}).click();
-    await choose(page,'操作类型','停用');await choose(page,'操作原因','地点停用');
-    await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
-    expect((await detail(page)).selectedRecord.state).toBe('inactive');
-    await openMoreActions(page);await page.getByRole('menuitem',{name:'更正记录',exact:true}).click();
-    await choose(page,'操作类型','数据更改');await choose(page,'操作原因','地址调整');
-    await page.getByRole('textbox',{name:'详细地址',exact:true}).fill('分类恢复后的独立地址');
-    await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
-    expect((await detail(page)).selectedRecord.adoptionDate).toBe('2021-01-01');
+    await expect(page.getByRole('combobox',{name:'操作类型'})).toHaveCount(0);
+    await page.getByRole('textbox',{name:'详细地址',exact:true}).fill('独立地址');
+    await page.getByRole('button',{name:'保存',exact:true}).click();
+    await expect(page.locator('.object-form')).toHaveCount(0);
     await remove();await select(page,'2020-01-01');expect((await detail(page)).timeline).toHaveLength(1);
     await page.getByRole('tab',{name:'变更日志',exact:true}).click();await page.getByRole('button',{name:'变更字段列菜单',exact:true}).click();await page.getByRole('menuitem',{name:'筛选…',exact:true}).click();
     await page.getByRole('dialog').getByRole('combobox',{name:'值',exact:true}).click();await expect(page.getByRole('option',{name:'状态',exact:true})).toHaveCount(1);await page.getByRole('option',{name:'状态',exact:true}).click();
@@ -243,20 +239,29 @@ for (const role of ['admin', 'reader'])
         await page.screenshot({path:`.local/location-country-column/list-${role}.png`,mask:[page.locator('.app-account-name')]});
     });
 
-test('地点204 固定期间插入、维护、删除与原来源', async({page})=>{
- await open(page);await create(page,'澳门');const original=await detail(page);
- await openMoreActions(page);await page.getByRole('menuitem',{name:'插入停用与重新启用',exact:true}).click();
- let dialog=page.getByRole('dialog',{name:'插入停用与重新启用',exact:true});
- await dialog.getByLabel('停用日期',{exact:true}).fill('2021-01-01');await dialog.getByLabel('重新启用日期',{exact:true}).fill('2022-01-01');
- await dialog.getByRole('button',{name:'保存',exact:true}).click();await expect(dialog).toHaveCount(0);
- await select(page,'2021-01-01');await openMoreActions(page);await page.getByRole('menuitem',{name:'维护停用与重新启用',exact:true}).click();
- dialog=page.getByRole('dialog',{name:'维护停用与重新启用',exact:true});await dialog.getByLabel('停用日期',{exact:true}).fill('2021-02-01');await dialog.getByLabel('重新启用日期',{exact:true}).fill('2022-02-01');
- await dialog.getByRole('button',{name:'保存',exact:true}).click();await expect(dialog).toHaveCount(0);
- const maintained=await detail(page);expect(maintained.timeline.map((r:any)=>r.effectiveDate)).toEqual(['2020-01-01','2021-02-01','2022-02-01']);
-  await checkPairPeriod(page,'locations','location','2022-02-01');
- await select(page,'2021-02-01');await openMoreActions(page);await page.getByRole('menuitem',{name:'删除停用与重新启用',exact:true}).click();
- dialog=page.getByRole('dialog',{name:'删除停用与重新启用',exact:true});await dialog.getByRole('button',{name:'删除两条记录',exact:true}).click();await expect(dialog).toHaveCount(0);
- expect((await detail(page)).timeline).toHaveLength(1);const old=await request(page,'GET',`/api/v1/locations/${original.id}?sourceVersion=${maintained.headSourceVersion}`);expect(old.body.timeline).toHaveLength(3);
+test('408 地点十六日误停后保留十七日的独立资料', async ({page}) => {
+  await open(page);
+  await create(page,'澳门');
+  await openMoreActions(page);
+  await expect(page.getByRole('menuitem',{name:'插入停用与重新启用'})).toHaveCount(0);
+  await page.getByRole('menuitem',{name:'停止选用',exact:true}).click();
+  await page.locator('#record-date').fill('2026-12-16');
+  await page.getByRole('button',{name:'确认停止选用',exact:true}).click();
+  await expect(page.locator('.object-form')).toHaveCount(0);
+  await select(page,'2026-12-16');
+  await page.getByRole('button',{name:'新增记录',exact:true}).click();
+  await page.locator('#record-date').fill('2026-12-17');
+  await page.getByRole('textbox',{name:"地点名称",exact:true}).fill('十七日的独立资料');
+  await page.getByRole('button',{name:'保存',exact:true}).click();
+  await expect(page.locator('.object-form')).toHaveCount(0);
+  await select(page,'2026-12-16');
+  await openMoreActions(page);
+  await page.getByRole('menuitem',{name:'删除记录',exact:true}).click();
+  await page.getByRole('button',{name:'确认删除',exact:true}).click();
+  await expect(page.locator('.object-form')).toHaveCount(0);
+  const saved=await detail(page);
+  expect(saved.timeline.map((r:{state:string})=>r.state)).toEqual(['active','active']);
+  expect(saved.timeline[1]).toMatchObject({name:'十七日的独立资料',effectiveDate:'2026-12-17'});
 });
 
 test('地点204 地址候选迟到、国家切换清理、辅助失败保留普通更正',async({page})=>{
@@ -286,8 +291,9 @@ test('地点204 地址候选迟到、国家切换清理、辅助失败保留普�
  const nextDay=(day:string)=>new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
  const stopDay=previous<'2019-01-01'?'2019-01-01':nextDay(previous),resumeDay=nextDay(stopDay);
  expect(resumeDay<'2020-01-01').toBe(true);
- const countryLifecycle=async(action:'DEACTIVATE'|'REACTIVATE',day:string)=>{const current=(await request(page,'GET',`/api/v1/country-regions/${countryID}`)).body;const result=await request(page,'POST',`/api/v1/country-regions/${countryID}/${action==='DEACTIVATE'?'deactivate':'reactivate'}`,{expectedSourceVersion:current.headSourceVersion,anchorRecordId:current.selectedRecord.recordId,effectiveDate:day,operationType:action,operationReason:action==='DEACTIVATE'?'STOP_SELECTION':'RESUME_SELECTION'},randomUUID());expect(result.status).toBe(201)};
- await countryLifecycle('DEACTIVATE',stopDay);
+ const countryPath = `/api/v1/country-regions/${countryID}`;
+ const stopped = await request(page,'POST',countryPath+'/deactivate',{expectedSourceVersion:directory.headSourceVersion,anchorRecordId:directory.selectedRecord.recordId,effectiveDate:stopDay,operationType:'DEACTIVATE'}, randomUUID());
+ expect(stopped.status).toBe(201);
  try {
   const unavailable=page.waitForResponse(r=>r.url().endsWith('/api/v1/locations/reference-context')&&r.request().method()==='POST');
   const reloaded=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname===`/api/v1/locations/${original.id}`);
@@ -298,7 +304,10 @@ test('地点204 地址候选迟到、国家切换清理、辅助失败保留普�
   await page.getByRole('textbox',{name:'详细地址',exact:true}).fill('目录停选后沿用原采用');
   await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
   expect((await detail(page)).selectedRecord.countryName).toBe(original.selectedRecord.countryName);
- } finally {await countryLifecycle('REACTIVATE',resumeDay)}
+ } finally {
+  const removed=await request(page,'POST',countryPath+'/records/'+stopped.body.targetRecordId+'/delete',{expectedSourceVersion:stopped.body.sourceVersion,expectedRecordRevision:stopped.body.targetRevision},randomUUID());
+  expect(removed.status).toBe(200);
+ }
  } finally {await rename(oldCountry.selectedRecord.name)}
 });
 
@@ -466,18 +475,37 @@ test('140 地点候选两页与固定吉林目录逐项一致，策略变化清�
   expect(writes).toEqual([]);
 });
 
-test('140 地点成对删除显示准确采用的国家名称', async ({page}) => {
+test('140 地点单条删除保留准确采用的国家名称', async ({page}) => {
   await open(page);
   await create(page, '澳门');
-  await checkAdoptedLabelOnPairDelete(page, 'locations');
+  await checkAdoptedLabelOnDelete(page, 'locations');
 });
 
-test('140 地点成对删除显示准确采用的区划路径', async ({page}) => {
+test('140 地点单条删除保留准确采用的区划路径', async ({page}) => {
   await open(page);
   await create(page, '中国', '西乡塘');
-  await checkAdoptedLabelOnPairDelete(page, 'locations', true);
+  await checkAdoptedLabelOnDelete(page, 'locations', true);
 });
 
 test('140 地点删除中段后选中适用记录，查询者可回看删除前原件', async ({page}) => {
   await checkMiddleDelete(page, 'locations', 'ADDRESS_ADJUSTMENT', create, menu);
+});
+
+test('408 地点未来记录保存后离开，独立更改后回读第一笔修订',async({page})=>{
+  await open(page);
+  await create(page,'澳门');
+  await checkFutureReceipt(page,'locations');
+});
+
+test('408 地点删除回执分别打开被删修订和接管资料', async ({ page }) => {
+  await deferAutomaticConfirmation(page);
+  await checkCatalogReceipt(page, 'locations', create);
+});
+
+test('408 地点经办字段受限和打开后撤权', async ({ page }) => {
+  await checkCatalogPermissions(page, 'locations', create, menu);
+});
+
+test('408 地点受限停选资料和旧修订的错误焦点', async ({ page }) => {
+  await checkCatalogCorrection(page, 'locations', create);
 });

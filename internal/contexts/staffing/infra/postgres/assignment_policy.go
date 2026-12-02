@@ -19,6 +19,13 @@ var assignmentPolicySQL = rulesource.Statements{
 	SourceExists: `SELECT EXISTS(SELECT FROM staffing.assignment_policy_source WHERE instance_id=$1 AND owner_id=$2 AND version=$3)`,
 	Members:      `SELECT fact FROM staffing.assignment_policy_member WHERE instance_id=$1 AND owner_id=$2 AND version=$3 ORDER BY lower(period),record_id`,
 	History:      `SELECT version::text,recorded_at FROM staffing.assignment_policy_source WHERE instance_id=$1 AND owner_id=$2 ORDER BY sequence DESC`,
+	Deletions: `SELECT s.version::text, prev.version::text, m.record_id::text, m.revision::text, lower(m.period)::text, s.subject_id::text,s.recorded_at
+        FROM staffing.assignment_policy_source s
+        JOIN LATERAL (SELECT version FROM staffing.assignment_policy_source p
+           WHERE p.instance_id=s.instance_id AND p.owner_id=s.owner_id AND p.sequence<s.sequence ORDER BY p.sequence DESC LIMIT 1) prev ON true
+        JOIN staffing.assignment_policy_member m ON (m.instance_id,m.owner_id,m.version)=(s.instance_id,s.owner_id,prev.version)
+        WHERE s.instance_id=$1 AND s.owner_id=$2 AND ($3='' OR s.version=nullif($3,'')::uuid)
+        AND NOT EXISTS(SELECT FROM staffing.assignment_policy_member n WHERE (n.instance_id,n.owner_id,n.version,n.record_id)=(s.instance_id,s.owner_id,s.version,m.record_id))`,
 	Replay: `SELECT owner_id::text, 'accepted', version::text, input_digest, 0, '', ''
 		FROM staffing.assignment_policy_source WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3
 		UNION ALL SELECT owner_id::text, outcome, coalesce(version::text,''), input_digest, coalesce(failure_status,0), coalesce(failure_code,''), coalesce(failure_message,'')
@@ -85,12 +92,45 @@ func (st *Store) Policies(ctx context.Context, c f.Credentials, version string) 
 	return
 }
 func (st *Store) PublishPolicy(ctx context.Context, c f.Credentials, submission string, in f.RuleChange[s.AssignmentPolicy]) (v f.RuleReceipt, err error) {
+	return st.savePolicy(ctx, c, submission, in.Expected, in, func(u *unit, rows []s.AssignmentPolicy) ([]s.AssignmentPolicy, bool, error) {
+		return app.ChangePolicy(rows, in, u.enterprise.ValidFrom)
+	})
+}
+
+func (st *Store) DeletePolicy(ctx context.Context, c f.Credentials, submission string, in f.DeleteRuleInput) (f.RuleReceipt, error) {
+	return st.savePolicy(ctx, c, submission, in.Expected, in, func(_ *unit, rows []s.AssignmentPolicy) ([]s.AssignmentPolicy, bool, error) {
+		if !f.ValidID(in.Expected) || !f.ValidID(in.RecordID) || !f.ValidID(in.Revision) {
+			return nil, false, f.Fail(400, "M03_INVALID_INPUT", "请选择规则来源、记录及修订")
+		}
+		i := slices.IndexFunc(rows, func(row s.AssignmentPolicy) bool { return row.ID == in.RecordID })
+		if i < 0 || rows[i].Revision != in.Revision {
+			return nil, false, f.Fail(409, "M03_SOURCE_CHANGED", "所选规则已更新")
+		}
+		return slices.Delete(rows, i, i+1), true, nil
+	})
+}
+
+func (u *unit) policyReceipt(ctx context.Context, r *f.RuleReceipt) error {
+	if r.Outcome != "accepted" {
+		return nil
+	}
+	hist, err := access.RuleAllowed(ctx, u.guard, u.enterprise.ID, "assignmentpolicy.history.read")
+	if err != nil {
+		return err
+	}
+	return u.policyStore().ProjectDeletion(ctx, r, hist)
+}
+
+func (st *Store) savePolicy(ctx context.Context, c f.Credentials, submission, expected string, input any, prepare func(*unit, []s.AssignmentPolicy) ([]s.AssignmentPolicy, bool, error)) (v f.RuleReceipt, err error) {
 	err = st.policy(ctx, c, "maintain", true, func(u *unit, _ bool) error {
 		var e error
-		v, e = u.policyStore().Save(ctx, u.guard.Principal().ID, submission, in, func(rows []s.AssignmentPolicy) ([]s.AssignmentPolicy, bool, error) {
-			return app.ChangePolicy(rows, in, u.enterprise.ValidFrom)
+		v, e = u.policyStore().Save(ctx, u.guard.Principal().ID, submission, expected, input, func(rows []s.AssignmentPolicy) ([]s.AssignmentPolicy, bool, error) {
+			return prepare(u, rows)
 		}, func(r s.AssignmentPolicy) (string, string, f.Period) { return r.ID, r.Revision, r.Period })
-		return e
+		if e != nil {
+			return e
+		}
+		return u.policyReceipt(ctx, &v)
 	})
 	if err == nil && v.Failure != nil {
 		err = v.Failure
@@ -101,7 +141,10 @@ func (st *Store) ResolvePolicy(ctx context.Context, c f.Credentials, submission 
 	err = st.policy(ctx, c, "read", true, func(u *unit, _ bool) error {
 		var e error
 		v, e = u.policyStore().Resolve(ctx, u.guard.Principal().ID, submission, nil)
-		return e
+		if e != nil {
+			return e
+		}
+		return u.policyReceipt(ctx, &v)
 	})
 	return
 }

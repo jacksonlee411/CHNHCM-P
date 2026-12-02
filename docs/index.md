@@ -31,6 +31,8 @@ HR 评审权限管理时，可按「账号、角色、授权」查看管理端�
 
 ## 验证与历史批次
 
+后台维护的五阶段复评、最终构建 45 行结果、两个固定用户入口与长期规则承接见[408 完整验收](verification/408-catalog-maintenance-phase5.md)和[归档计划](archive/plans/408-catalog-maintenance.md)。
+
 [已关闭计划](governance/catalog/README.md#catalog-closed)保留各份的执行及采纳状态，可按原编号打开归档正文。[全部验证记录](governance/catalog/README.md#catalog-evidence)可按关联编号查找原评审、实施和复验。归档依据见[511 首轮逐份评估](verification/511-project-standards-implementation.md#plan-dispositions)、[首批物理归档与交接](verification/511-physical-archive.md)、[500 人员场景交接](verification/500-personnel-roadmap-closeout.md)及[136 节流观察与 206 法律实体验收交接](verification/136-206-plan-archive.md)。
 
 ## 本地运行

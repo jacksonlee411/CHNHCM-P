@@ -10,7 +10,7 @@ const changes = (c?: DataFields): Models['LocationChangesInput'] | undefined => 
 const result = (r: Models['LocationResult']): Result => ({ ...r, objectId: r.locationId });
 const record = (r: Models['LocationRecord']): RecordView => ({ ...r, values: { name: r.name, countryRegionId: r.countryRegionId, geoAreaId: r.geoAreaId, addressLine: r.addressLine, postalCode: r.postalCode }, references: { countryRegionId: r.countryRegionId ? { id: r.countryRegionId, name: r.countryName } : null, geoAreaId: r.geoAreaId ? { id: r.geoAreaId, name: r.geoAreaPath?.map(n => n.name).join(' / '), path: r.geoAreaPath } : null, geoAreaPath: r.geoAreaId ? { id: r.geoAreaId, name: r.geoAreaPath?.map(n => n.name).join(' / ') } : null } });
 const list = (v: Models['LocationList']) => ({ ...v, items: v.items.map(r => ({ ...r, values: { countryRegionId: r.countryRegionId, countryName: r.countryName, addressLine: r.addressLine, postalCode: r.postalCode } })) });
-const detail = (d: Models['LocationDetail']) => ({ ...d, selectedRecord: d.selectedRecord && record(d.selectedRecord), timeline: d.timeline.map(record), additionContext: d.additionContext && { ...d.additionContext, maxEffectiveDate: d.additionContext.maxEffectiveDate ?? undefined, defaults: record(d.additionContext.defaults) }, lifecycleContext: d.lifecycleContext && { ...d.lifecycleContext, maxEffectiveDate: d.lifecycleContext.maxEffectiveDate ?? undefined, defaults: record(d.lifecycleContext.defaults) }, pairDeletion: d.pairDeletion && { ...d.pairDeletion, deactivation: record(d.pairDeletion.deactivation), reactivation: record(d.pairDeletion.reactivation), changes: d.pairDeletion.changes.map(c => ({ ...c, start: c.start ?? undefined, before: record(c.before), after: record(c.after) })) }, basicFields: (r: RecordView, fields: string[], restricted: boolean) => createElement(LocationAddressView, { record: r, fields, restricted }) });
+const detail = (d: Models['LocationDetail']) => ({ ...d, selectedRecord: d.selectedRecord && record(d.selectedRecord), timeline: d.timeline.map(record), additionContext: d.additionContext && { ...d.additionContext, maxEffectiveDate: d.additionContext.maxEffectiveDate ?? undefined, defaults: record(d.additionContext.defaults) }, lifecycleContext: d.lifecycleContext && { ...d.lifecycleContext, maxEffectiveDate: d.lifecycleContext.maxEffectiveDate ?? undefined, defaults: record(d.lifecycleContext.defaults) }, selectionEndContext: d.selectionEndContext && { ...d.selectionEndContext, maxEffectiveDate: d.selectionEndContext.maxEffectiveDate ?? undefined, defaults: record(d.selectionEndContext.defaults) }, pairDeletion: d.pairDeletion && { ...d.pairDeletion, deactivation: record(d.pairDeletion.deactivation), reactivation: record(d.pairDeletion.reactivation), changes: d.pairDeletion.changes.map(c => ({ ...c, start: c.start ?? undefined, before: record(c.before), after: record(c.after) })) }, basicFields: (r: RecordView, fields: string[], restricted: boolean) => createElement(LocationAddressView, { record: r, fields, restricted }) });
 function query(params: URLSearchParams): Models['LocationSelectionQuery'] { return { q: params.get('q') ?? undefined, status: (params.get('status') ?? 'all') as Models['LocationSelectionQuery']['status'], countryRegionId: params.get('countryRegionId') ?? undefined, filterField: params.get('filterField') as Models['LocationSelectionQuery']['filterField'] ?? undefined, filterOperator: params.get('filterOperator') as Models['LocationSelectionQuery']['filterOperator'] ?? undefined, filterValue: params.get('filterValue') ?? undefined }; }
 function selectionQuery(q: import('./dated/presentation').SelectionQuery): Models['LocationSelectionQuery'] { return { q: q.q, status: q.status, countryRegionId: q.countryRegionId, filterField: q.filterField as Models['LocationSelectionQuery']['filterField'], filterOperator: q.filterOperator, filterValue: q.filterValue }; }
 function preview(body: PreviewInput): Models['LocationPreviewInput'] {
@@ -20,7 +20,7 @@ function preview(body: PreviewInput): Models['LocationPreviewInput'] {
         case 'CORRECT': return { action: body.action, expectedSourceVersion, recordId: body.recordId ?? '', expectedRecordRevision: body.expectedRecordRevision ?? '', newEffectiveDate: body.newEffectiveDate, classification: body.classification, changes: changes(body.changes) };
         case 'DELETE': return { action: body.action, expectedSourceVersion, recordId: body.recordId ?? '', expectedRecordRevision: body.expectedRecordRevision ?? '' };
         case 'REDATE': return { action: body.action, expectedSourceVersion, recordId: body.recordId ?? '', expectedRecordRevision: body.expectedRecordRevision ?? '', newEffectiveDate: body.newEffectiveDate ?? '' };
-        case 'DEACTIVATE': return { action: body.action, expectedSourceVersion, anchorRecordId: body.anchorRecordId ?? '', effectiveDate: body.effectiveDate ?? '', operationType: 'DEACTIVATE', operationReason: body.operationReason ?? '' };
+        case 'DEACTIVATE': return { action: body.stopSelection ? 'STOP_SELECTION' : body.action, expectedSourceVersion, anchorRecordId: body.anchorRecordId ?? '', effectiveDate: body.effectiveDate ?? '', operationType: 'DEACTIVATE', operationReason: body.operationReason ?? '' };
         case 'REACTIVATE': return { action: body.action, expectedSourceVersion, anchorRecordId: body.anchorRecordId ?? '', effectiveDate: body.effectiveDate ?? '', operationType: 'REACTIVATE', operationReason: body.operationReason ?? '', changes: changes(body.changes) };
     }
 }
@@ -35,6 +35,7 @@ async function header(signal: AbortSignal) {
 export const location: Definition = {
     ...locationColumns,
     kind: 'organization.location', basePath: LOCATION_PATH, label: '地点', prefix: 'location',
+    automaticOperationReason: true,
     statusReadField: 'status', logStateField: 'status', sortableFields: ['code', 'name', 'addressLine', 'postalCode', 'status', 'effectiveDate'],
     fields: [{ key: 'name', label: '地点名称', required: true }],
     summaryFields: [{ key: 'name', label: '地点名称' }, { key: 'countryRegionId', label: '国家/地区', render: r => r.references?.countryRegionId?.name || '名称无读取权限' }, { key: 'geoAreaId', label: '行政区划', render: r => r.references?.geoAreaPath?.name || (r.values?.geoAreaId ? '名称无读取权限' : '不适用') }, { key: 'addressLine', label: '详细地址' }, { key: 'postalCode', label: '邮政编码' }],
@@ -45,6 +46,7 @@ export const location: Definition = {
     resolve: (session, pending) => mapResponse(api.POST('/api/v1/locations/submissions/{id}/resolve', { params: { path: { id: pending.submissionId }, header: { 'X-CSRF-Token': session.csrf } } }), result),
     resultView: r => ({ kind: 'organization.location', submissionId: r.submissionId, outcome: r.outcome, objectId: r.objectId ?? undefined, sourceVersion: r.sourceVersion ?? r.observedSourceVersion ?? undefined,
         selectedRecordId: (r.action === 'DELETE' ? r.targetRecordId : r.selectedRecordId) ?? undefined,
+        applicableRecordId: r.action === 'DELETE' ? r.selectedRecordId ?? undefined : undefined,
         lines: [...(r.items ?? []).map(i => `${i.outcome === 'no_change' ? '输入无变化' : '已保存'}${i.effectiveDate ? ` · ${businessDate(i.effectiveDate)}` : ''}${i.afterRecord?.name ? ` · ${i.afterRecord.name}` : ''}`),
             ...recoveryMessages(r.failureDetails)],
     }),
@@ -63,14 +65,11 @@ export const location: Definition = {
                 case 'ADD': return mapResponse(api.POST('/api/v1/locations/{id}/records', { params: { path: { id }, header }, body: { ...command.body, changes: changes(command.body.changes) } }), result);
                 case 'CORRECT': return mapResponse(api.POST('/api/v1/locations/{id}/records/{recordId}/correct', { params: { path: { id, recordId: command.recordId }, header }, body: { ...command.body, changes: changes(command.body.changes) } }), result);
                 case 'DELETE': return mapResponse(api.POST('/api/v1/locations/{id}/records/{recordId}/delete', { params: { path: { id, recordId: command.recordId }, header }, body: command.body }), result);
-                case 'DEACTIVATE': return mapResponse(api.POST('/api/v1/locations/{id}/deactivate', { params: { path: { id }, header }, body: command.body }), result);
+                case 'DEACTIVATE': return mapResponse(api.POST(command.stopSelection ? '/api/v1/locations/{id}/stop-selection' : '/api/v1/locations/{id}/deactivate', { params: { path: { id }, header }, body: command.body }), result);
                 case 'REACTIVATE': return mapResponse(api.POST('/api/v1/locations/{id}/reactivate', { params: { path: { id }, header }, body: { ...command.body, changes: changes(command.body.changes) } }), result);
             }
         },
-        maintainPair: (id, body, header) => mapResponse(api.POST('/api/v1/locations/{id}/lifecycle-pairs/maintain', { params: { path: { id }, header }, body }), result),
-        pair: (id, command, header) => command.action === 'insert'
-            ? mapResponse(api.POST('/api/v1/locations/{id}/lifecycle-pairs/insert', { params: { path: { id }, header }, body: command.body }), result)
-            : mapResponse(api.POST('/api/v1/locations/{id}/lifecycle-pairs/delete', { params: { path: { id }, header }, body: command.body }), result),
+
     },
     navigation: async (params, anchorId, direction, signal) => api.POST('/api/v1/locations/navigation', { params: { header: await header(signal) }, body: { query: query(params), anchorId, direction, sort: params.get('sort') ?? undefined }, signal }),
     selection: {

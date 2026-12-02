@@ -12,7 +12,7 @@ import {
 } from '@mui/material';
 import { Link, useLocation } from 'react-router-dom';
 import { ObjectDetailField, ObjectDetailSection, SourceExplanation } from '@chnhcm/ui';
-import { DifferenceCells, OperationCells, OperationRows } from '../../shared/dated/OperationLog';
+import { DifferenceCells, OperationCells, OperationRows, sourceLinkId } from '../../shared/dated/OperationLog';
 import { dimensionNames, methods, natures, scopeLabel, type PlanChange, type PlanRecord } from './plans';
 import { actionLabel, money, moneyUnit, rateAmounts, ratePath, statusLabels, type Action } from './rates';
 import { valueSummary } from './PlanComponents';
@@ -38,7 +38,7 @@ export function PlanFacts({
     if (restored.current) return;
     const key = new URLSearchParams(location.search).get('focus');
     const target = key && document.getElementById(key);
-    if (target && target.matches('[data-plan-source]')) {
+    if (target && target.matches('[data-plan-source]') && document.activeElement === document.body) {
       restored.current = true;
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: 'nearest' });
@@ -52,7 +52,8 @@ export function PlanFacts({
           {record.name && <ObjectDetailField label="计划名称">{record.name}</ObjectDetailField>}
           {record.description && <ObjectDetailField label="说明">{record.description}</ObjectDetailField>}
           {record.effectiveDate && <ObjectDetailField label="生效日期">{record.effectiveDate}</ObjectDetailField>}
-          {record.status && <ObjectDetailField label="记录状态">{statusLabels[record.status]}</ObjectDetailField>}
+          {record.endInclusive && <ObjectDetailField label="适用至">{record.endInclusive}</ObjectDetailField>}
+      {record.status && <ObjectDetailField label="记录状态">{statusLabels[record.status]}</ObjectDetailField>}
           {record.reason && <ObjectDetailField label="办理原因">{record.reason}</ObjectDetailField>}
         </div>
       </ObjectDetailSection>
@@ -127,6 +128,7 @@ export function PlanFacts({
                           const current = new URLSearchParams({ back: back(key) }),
                             original = new URLSearchParams({ back: back(key + '-original') });
                           if (r.record?.recordId) current.set('selectedRecordId', r.record.recordId);
+                          else if (r.businessAt) current.set('referenceDate', r.businessAt);
                           if (r.adopted) original.set('sourceVersion', r.adopted.sourceVersion);
                           return (
                             <Stack key={r.rateId} alignItems="flex-start">
@@ -197,6 +199,7 @@ function logFields(record?: PlanRecord) {
     ['计划名称', record.name],
     ['说明', record.description],
     ['生效日期', record.effectiveDate],
+    ['制度适用末日', record.validThrough],
     ['记录状态', statusLabels[record.status ?? '']],
     ['办理原因', record.reason],
     ['适用对象', scopeLabel(record.scope)],
@@ -215,7 +218,7 @@ function logFields(record?: PlanRecord) {
   }
   return values;
 }
-export function PlanLog({ items, link }: { items: PlanChange[]; link: (version: string, side?: string) => string }) {
+export function PlanLog({ items, link, focus }: { focus: string; items: PlanChange[]; link: (version: string, side?: string) => string }) {
   return (
     <TableContainer className="change-log-table">
       <Table size="small" aria-label="薪酬计划变更日志">
@@ -236,10 +239,11 @@ export function PlanLog({ items, link }: { items: PlanChange[]; link: (version: 
               key={c.sourceVersion}
               source={c.sourceVersion}
               recordedAt={c.recordedAt}
+              defaultExpanded={focus === sourceLinkId(c.sourceVersion, 'before')}
               columns={7}
               details={
                 c.before && (
-                  <Button component={Link} to={link(c.sourceVersion, 'before')}>
+                  <Button component={Link} id={sourceLinkId(c.sourceVersion, 'before')} to={link(c.sourceVersion, 'before')}>
                     办理前资料
                   </Button>
                 )
@@ -263,7 +267,7 @@ export function PlanLog({ items, link }: { items: PlanChange[]; link: (version: 
                     />
                     {!i && (
                       <TableCell rowSpan={fields.length} data-label="来源">
-                        <Button component={Link} to={link(c.sourceVersion)}>
+                        <Button component={Link} id={sourceLinkId(c.sourceVersion)} to={link(c.sourceVersion)}>
                           查看当次资料
                         </Button>
                         {toggle}

@@ -15,6 +15,7 @@ export type DataKey = string;
 export type RecordMeta = {
   recordId: string; revision: string; deleted: boolean; name?: string | null;
   effectiveDate?: string | null; endExclusive?: string | null; endInclusive?: string | null;
+  operatingOpen?: boolean; selectionEnded?: boolean;
   state?: string | null; operationType?: string | null; operationReason?: string | null;
   typeLabel?: string | null; reasonLabel?: string | null; operationSummary?: Models['OperationSummary'] | null;
 };
@@ -27,6 +28,7 @@ export type DetailView = Pick<Models['Detail'], 'id' | 'currentDate' | 'headSour
   basicFields?: (record: RecordView, readFields: string[], referencesRestricted: boolean) => ReactNode;
   additionContext?: Omit<Models['AdditionContext'], 'defaults' | 'mode'> & { mode: string; defaults?: Partial<RecordView> | null } | null;
   lifecycleContext?: Omit<Models['LifecycleContext'], 'defaults' | 'operationType'> & { operationType: string; defaults?: Partial<RecordView> | null } | null;
+  selectionEndContext?: DetailView['lifecycleContext'];
   pairInsertion?: Models['PairInsertionContext'] | null;
   pairDeletion?: { deactivation: RecordView; reactivation: RecordView; changes: { start?: string; endExclusive?: string | null; endInclusive?: string | null; before: Partial<RecordView>; after: Partial<RecordView> }[] } | null;
 };
@@ -41,13 +43,13 @@ export type Result = {
   failureDetails?: Models['FailureDetails'] | null; items?: { recordId?: string | null; outcome: string; effectiveDate?: string | null; afterRecord?: { name?: string | null; effectiveDate?: string | null } | null }[];
 };
 export type Preview = Pick<Models['Preview'], 'readFields'> & Partial<Pick<Models['Preview'], 'previousCurrentStatus' | 'currentStatus' | 'newNoFactRange'>> & { afterRecord?: RecordView; impact?: Models['TimelineImpact'] | null };
-export type PreviewInput = Omit<Models['PreviewInput'], 'changes' | 'operationReason'> & { changes?: DataFields; operationReason?: string };
+export type PreviewInput = Omit<Models['PreviewInput'], 'changes' | 'operationReason'> & { changes?: DataFields; operationReason?: string; stopSelection?: boolean };
 export type CorrectInput = Omit<Models['CorrectInput'], 'changes'> & { changes?: DataFields };
 export type RecordCommand =
   | { action: 'ADD'; body: Omit<Models['AddInput'], 'changes' | 'operationReason'> & { changes: DataFields; operationReason: string } }
   | { action: 'CORRECT'; recordId: string; body: CorrectInput }
   | { action: 'DELETE'; recordId: string; body: Models['DeleteInput'] }
-  | { action: 'DEACTIVATE'; body: Omit<Models['DeactivateInput'], 'operationReason'> & { operationReason: string } }
+  | { action: 'DEACTIVATE'; stopSelection?: boolean; body: Omit<Models['DeactivateInput'], 'operationReason'> & { operationReason: string } }
   | { action: 'REACTIVATE'; body: Omit<Models['ReactivateInput'], 'changes' | 'operationReason'> & { changes?: DataFields; operationReason: string } };
 export type MaintainPairInput = Models['DeleteLifecyclePairInput'] & { deactivationDate: string; reactivationDate: string; deactivationReason: string; reactivationReason: string };
 export type PairCommand = { action: 'insert'; body: Models['InsertLifecyclePairInput'] } | { action: 'delete'; body: Models['DeleteLifecyclePairInput'] };
@@ -73,6 +75,7 @@ export type Definition = DatedObject<string, Result> & {
   singleton?: boolean;
   label: string; listLabel?: string; prefix: string; fields: { key: DataKey; label: string; required?: boolean }[];
   statusReadField?: string;
+  automaticOperationReason?: boolean;
   logStateField?: "state" | "status";
   sortableFields?: string[];
   api: {

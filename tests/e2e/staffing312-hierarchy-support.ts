@@ -67,7 +67,7 @@ export async function hierarchyJourney(page:Page,sample:Awaited<ReturnType<typeo
   await expect(page.getByRole('combobox',{name:/用途/})).toHaveCount(0);
   if(role==='admin'){
     await adjust(page);await chooseParent(page,sample.second.name);
-    await click308(page,page.getByRole('button',{name:'取消',exact:true}));await click308(page,page.getByRole('button',{name:'放弃修改'}));
+    await click308(page,page.getByRole('button',{name:'取消编辑',exact:true}));await click308(page,page.getByRole('button',{name:'放弃修改'}));
     await expect(relation).toContainText(sample.first.name);
     await adjust(page);await chooseParent(page,sample.second.name);
     for(const day of ['2027-03-31','2027-04-01']){

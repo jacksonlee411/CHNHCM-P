@@ -1,3 +1,4 @@
+import { useDetailOpener } from '../../shared/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -38,8 +39,9 @@ import {
   ObjectDetailIdentity,
   ObjectForm,
   ObjectTabPanel,
+  ObjectViewPanels,
   RecordBackButton,
-  RecordControl,
+  RecordPage,
   UnsavedChangesDialog,
   recordedTime,
 } from '@chnhcm/ui';
@@ -521,6 +523,7 @@ function ManagementDetail({
     session.instanceId + session.subjectId + area + JSON.stringify(detailQuery);
   const data = useRead(key, () => read(area, detailQuery), 'fresh'),
     v = data.data;
+  useDetailOpener(!!v && !draft);
   const selectedGrant = v?.grants?.find((g) => g.id === draft?.id);
   const removingDeny = draft?.operation === 'grant.revoke' && selectedGrant?.denied;
   const account = v?.accounts?.find((a) => a.id === id),
@@ -933,9 +936,9 @@ function ManagementDetail({
     </>
   );
   return (
-    <Box className="standard-page object-page">
-      <RecordControl
-        identity={
+    <RecordPage
+      bodyLabel={areaNames[area] + '详情'}
+      identity={
           <>
             <RecordBackButton
               component={Link}
@@ -961,7 +964,7 @@ function ManagementDetail({
             )}
           </>
         }
-        actions={
+      actions={
           draft && v && !lost ? (
             <Stack direction="row" spacing={1}>
               <Button
@@ -1001,7 +1004,7 @@ function ManagementDetail({
             actions
           )
         }
-        navigation={
+      navigation={
           !creating &&
           !!v &&
           !fromAccount &&
@@ -1016,14 +1019,7 @@ function ManagementDetail({
             />
           )
         }
-      />
-      <div
-        className="page-scroll"
-        data-page-scroll
-        tabIndex={0}
-        role="region"
-        aria-label={areaNames[area] + '详情'}
-      >
+    >
         {!v && !data.error && <p role="status">正在读取资料…</p>}
         {data.error && (
           <Alert
@@ -1242,9 +1238,9 @@ function ManagementDetail({
             ) : (
               <>
                 {area !== 'grants' && (
-                  <ObjectTabPanel
+                  <ObjectViewPanels
                     prefix="security"
-                    value={detailTab}
+                    values={showReferences ? ['basic', 'references', 'events'] : ['basic', 'events']}
                     selected={detailTab}
                   >
                     {detailTab === 'basic' &&
@@ -1329,7 +1325,7 @@ function ManagementDetail({
                         change={change}
                       />
                     )}
-                  </ObjectTabPanel>
+                  </ObjectViewPanels>
                 )}
                 {area === 'grants' && v.panel && (
                   <ObjectTabPanel
@@ -1380,6 +1376,7 @@ function ManagementDetail({
                         <Mandates
                           v={v}
                           selected={params.get('grant')}
+                          change={change}
                           open={open}
                         />
                       </>
@@ -1413,9 +1410,8 @@ function ManagementDetail({
             )}
           </ObjectDetailSheet>
         )}
-      </div>
       <UnsavedChangesDialog {...leave.dialog} />
-    </Box>
+    </RecordPage>
   );
 }
 export function SecurityManagement({

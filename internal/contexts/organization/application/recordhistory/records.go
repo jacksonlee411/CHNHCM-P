@@ -1,4 +1,4 @@
-// Package recordhistory assembles accepted Location and LegalEntity record changes.
+// Package recordhistory assembles dated record changes and locates their original operation summaries.
 package recordhistory
 
 import (
@@ -20,6 +20,16 @@ type History[T any, R revision[T]] struct {
 	Summaries []org.OperationSummary
 	Selected  string
 	Target    *dated.Record[T]
+}
+
+// Summary returns the operation that formed this exact revision in the supplied source.
+func Summary(rows []org.OperationSummary, recordID, revision string) *org.OperationSummary {
+	for i := range rows {
+		if rows[i].RecordID == recordID && rows[i].Revision == revision {
+			return &rows[i]
+		}
+	}
+	return nil
 }
 
 // Assemble consumes a validated, ordered candidate. Its protected first record always survives.

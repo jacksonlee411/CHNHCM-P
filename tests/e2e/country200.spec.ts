@@ -92,31 +92,30 @@ test('国家200 共用更正、未保存保护、日志和准确原来源', asyn
   await expect(page.getByText("正在查看只读历史资料", { exact: true }).first()).toBeVisible();
 });
 
-test('国家200 追加与停用恢复复用时间线并保留初始日期', async ({ page }) => {
+test('国家200 逐条更正和删除误停，保留原件和初始日期', async ({ page }) => {
   await open(page); await menu(page, 'AE');
   await page.getByRole('button', { name: '新增记录', exact: true }).click();
   await expect(page.locator('#record-date')).not.toHaveValue('1900-01-01');
   await page.locator('#record-date').fill('1901-01-01');
   await page.getByRole('textbox', { name: '显示名称', exact: true }).fill('阿联酋本地显示');
-  await expect(page.getByRole('combobox', { name: '操作原因', exact: true })).toHaveText('显示资料更新');
+  await expect(page.getByRole('combobox', { name: '操作原因', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.locator('.object-form')).toHaveCount(0);
   await select(page, '1901-01-01');
   await openMoreActions(page); await page.getByRole('menuitem', { name: '停用国家/地区', exact: true }).click();
   await page.locator('#record-date').fill('1902-01-01');
-  await expect(page.getByRole('combobox', { name: '操作原因', exact: true })).toHaveText('停止选用');
+  await expect(page.getByRole('combobox', { name: '操作原因', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '确认停用', exact: true }).click();
   await expect(page.locator('.object-form')).toHaveCount(0);
   expect((await read(page)).status).toBe('inactive');
   await select(page, '1902-01-01');
-  await openMoreActions(page); await page.getByRole('menuitem', { name: '重新启用国家/地区', exact: true }).click();
-  await page.locator('#record-date').fill('1903-01-01');
-  await expect(page.getByRole('combobox', { name: '操作原因', exact: true })).toHaveText('恢复选用');
-  await page.getByRole('button', { name: '确认重新启用', exact: true }).click();
-  await expect(page.locator('.object-form')).toHaveCount(0);
+  await openMoreActions(page); await expect(page.getByRole('menuitem', { name: '重新启用国家/地区', exact: true })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: '删除此记录', exact: true }).click();
+    await page.getByRole('button', { name: '确认删除', exact: true }).click();
+    await expect(page.locator('.object-form')).toHaveCount(0);
   const restored = await read(page);
   expect(restored.status).toBe('active');
-  expect(restored.timeline.map((r: { effectiveDate: string }) => r.effectiveDate)).toEqual(['1900-01-01','1901-01-01','1902-01-01','1903-01-01']);
+  expect(restored.timeline.map((r: { effectiveDate: string }) => r.effectiveDate)).toEqual(['1900-01-01', '1901-01-01']);
 });
 
 test('国家200 查询者可读当前和历史、无来源资料或维护按钮', async ({ page }) => {
@@ -153,4 +152,44 @@ test('国家200 已保存但丢响应、刷新后按原提交查回', async ({ p
   expect((await read(page)).selectedRecord.name).toBe(recoveredName);
   const recovered = await request(page, 'POST', `/api/v1/country-regions/submissions/${accepted?.submissionId}/resolve`);
   expect(recovered.body.sourceVersion).toBe(accepted?.sourceVersion);
+});
+
+test('408 删除响应丢失后由原提交打开被删的确切修订', async ({page}) => {
+  await open(page);
+  await menu(page, 'AI');
+  const current = await read(page);
+  await openMoreActions(page);
+  await page.getByRole('menuitem', {name:'停用国家/地区', exact:true}).click();
+  await page.locator('#record-date').fill('2098-12-16');
+  const stopping = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/deactivate'));
+  await page.getByRole('button', {name:'确认停用', exact:true}).click();
+  const stop = await (await stopping).json();
+  await expect(page.locator('.object-form')).toHaveCount(0);
+  await select(page, '2098-12-16');
+  await openMoreActions(page);
+  await page.getByRole('menuitem', {name:'删除此记录', exact:true}).click();
+  await page.route('**/api/v1/country-regions/*/records/*/delete', async route => {
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    const saved = await response.json();
+    expect(saved.targetRevision).toBe(stop.targetRevision);
+    expect(saved.selectedRecordId).toBe(current.selectedRecord.recordId);
+    await route.abort('connectionreset');
+  });
+  await page.getByRole('button', {name:'确认删除', exact:true}).click();
+  await expect(page.getByRole('button', {name:'查看保存结果', exact:true})).toBeVisible();
+  await page.reload();
+  await page.getByRole('region', {name:'国家/地区提交结果', exact:true}).getByRole('button', {name:'查看保存结果', exact:true}).click();
+  await page.getByRole('link', {name:'查看保存结果', exact:true}).click();
+  await expect(page.getByText('已删除记录原件，只读。下方保留删除前内容与期间。', {exact:true})).toBeVisible();
+  const params = new URL(page.url()).searchParams;
+  expect(params.get('selectedRecordId')).toBe(stop.targetRecordId);
+  const exact = await request(page, 'GET', '/api/v1/country-regions/'+current.id+'?'+new URLSearchParams({
+    sourceVersion: params.get('sourceVersion')!, selectedRecordId: stop.targetRecordId,
+  }));
+  expect(exact.body.selectedRecord.revision).toBe(stop.targetRevision);
+  expect(exact.body.selectedRecord.operationSummary.operationSourceVersion).toBe(stop.sourceVersion);
+  expect(exact.body.selectedRecordIsFuture).toBe(true);
+  await expect(page.getByText('原定生效日尚未到达。', {exact:true})).toBeVisible();
+  await expect(page.locator('.operation-summary time')).toHaveAttribute('datetime', stop.recordedAt);
 });

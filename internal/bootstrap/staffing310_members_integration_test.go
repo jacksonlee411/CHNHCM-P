@@ -121,7 +121,7 @@ func TestStaffing310WholePeriodReverseAndEvidence(t *testing.T) {
 		h.add(kind, consumer, "ADD", "2040-01-01", map[string]any{"gradeIds": []string{xid}}, 200)
 	}
 	path := base307("grade") + "/" + xid
-	h.b.call("POST", path+"/lifecycle-pairs/insert", map[string]any{"expectedSourceVersion": x["headSourceVersion"], "anchorRecordId": rec307(x)["recordId"], "deactivationDate": "2030-01-01", "reactivationDate": "2040-01-01", "deactivationReason": "GRADE_CLOSURE", "reactivationReason": "GRADE_RESUMPTION"}, foundation.NewID(), 200)
+	legacyCatalogGap(t, h, "grade", xid, "2030-01-01", "2040-01-01", "已恢复职级")
 	x = h.refresh("grade", x)
 	records := x["timeline"].([]any)
 	stop, start := records[1].(map[string]any), records[2].(map[string]any)
@@ -130,7 +130,7 @@ func TestStaffing310WholePeriodReverseAndEvidence(t *testing.T) {
 	h.correct("grade", y, nil, map[string]any{"newEffectiveDate": "2001-01-01"}, 409)
 	h.b.call("POST", path+"/records/"+start["recordId"].(string)+"/redate", map[string]any{"expectedSourceVersion": x["headSourceVersion"], "expectedRecordRevision": start["revision"], "newEffectiveDate": "2041-01-01"}, foundation.NewID(), 409)
 	h.b.call("POST", path+"/records/"+start["recordId"].(string)+"/delete", map[string]any{"expectedSourceVersion": x["headSourceVersion"], "expectedRecordRevision": start["revision"]}, foundation.NewID(), 409)
-	h.b.call("POST", path+"/lifecycle-pairs/maintain", map[string]any{"expectedSourceVersion": x["headSourceVersion"], "deactivationRecordId": stop["recordId"], "deactivationRevision": stop["revision"], "reactivationRecordId": start["recordId"], "reactivationRevision": start["revision"], "deactivationDate": "2030-01-01", "reactivationDate": "2041-01-01", "deactivationReason": "GRADE_CLOSURE", "reactivationReason": "GRADE_RESUMPTION"}, foundation.NewID(), 409)
+	h.b.call("POST", path+"/lifecycle-pairs/maintain", map[string]any{"expectedSourceVersion": x["headSourceVersion"], "deactivationRecordId": stop["recordId"], "deactivationRevision": stop["revision"], "reactivationRecordId": start["recordId"], "reactivationRevision": start["revision"], "deactivationDate": "2030-01-01", "reactivationDate": "2041-01-01", "deactivationReason": "GRADE_CLOSURE", "reactivationReason": "GRADE_RESUMPTION"}, foundation.NewID(), 400)
 	if h.f.scalar("SELECT count(*) FROM staffing.grade_source") != count || h.refresh("grade", x)["headSourceVersion"] != x["headSourceVersion"] {
 		t.Fatal("rejected reverse qualification wrote facts")
 	}

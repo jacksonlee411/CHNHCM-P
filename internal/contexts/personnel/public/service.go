@@ -11,6 +11,7 @@ type Service interface {
 	AddressTypeDetail(context.Context, foundation.Credentials, string) (AddressTypeDetail, error)
 	AddressTypeSource(context.Context, foundation.Credentials, string, string) (AddressTypeSource, error)
 	AddressTypeCandidates(context.Context, foundation.Credentials, string, string) ([]AddressTypeOption, error)
+	DeleteAddressTypeStop(context.Context, foundation.Credentials, string, DeleteAddressTypeStop) (AddressType, error)
 	SaveAddressType(context.Context, foundation.Credentials, AddressTypeCommand) (AddressType, error)
 	AddressTypeReceipt(context.Context, foundation.Credentials, string) (AddressTypeReceipt, error)
 	CheckHirePerson(context.Context, foundation.Credentials, string) error

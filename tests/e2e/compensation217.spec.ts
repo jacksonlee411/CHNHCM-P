@@ -17,7 +17,6 @@ async function prepareAnnual(page: Page) {
     frequency: 'YEAR',
     unit: 'PER_YEAR',
     effectiveDate: entry,
-    reason: '建立标准',
     changes: { form: 'FIXED', amount: '180000' },
   });
   const basic = {
@@ -50,7 +49,6 @@ async function prepareAnnual(page: Page) {
     action: 'CREATE',
     code,
     effectiveDate: entry,
-    reason: '建立计划',
     changes: {
       name: '管理年薪' + code,
       scope: { mode: 'SELECTED', choices: [{ dimension: 'jobFamily', id: family.id }] },

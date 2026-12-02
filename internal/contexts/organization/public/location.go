@@ -32,6 +32,8 @@ type LocationRecord struct {
 	AddressLine       *string           `json:"addressLine,omitempty"`
 	PostalCode        **string          `json:"postalCode,omitempty"`
 	AddressRestricted bool              `json:"addressRestricted"`
+	OperatingOpen     *bool             `json:"operatingOpen,omitempty"`
+	SelectionEnded    *bool             `json:"selectionEnded,omitempty"`
 	State             *string           `json:"state,omitempty"`
 	OperationType     *string           `json:"operationType,omitempty"`
 	OperationReason   *string           `json:"operationReason,omitempty"`
@@ -79,6 +81,7 @@ type LocationLifecycleContext struct {
 	Defaults             LocationRecord `json:"defaults"`
 }
 type LocationDetail struct {
+	SelectionEndContext    *LocationLifecycleContext `json:"selectionEndContext,omitempty"`
 	PairInsertion          *PairInsertionContext     `json:"pairInsertion,omitempty"`
 	PairDeletion           *LocationPairContext      `json:"pairDeletion,omitempty"`
 	ID                     string                    `json:"id"`
@@ -118,7 +121,7 @@ type LocationAddInput struct {
 	AnchorRecordID        string               `json:"anchorRecordId"`
 	EffectiveDate         string               `json:"effectiveDate"`
 	OperationType         string               `json:"operationType"`
-	OperationReason       string               `json:"operationReason"`
+	OperationReason       string               `json:"operationReason,omitempty"`
 	Changes               LocationChangesInput `json:"changes,omitempty"`
 }
 type LocationCorrectInput struct {
@@ -135,7 +138,7 @@ type LocationCreateInput struct {
 
 	EffectiveDate   string  `json:"effectiveDate,omitempty"`
 	OperationType   string  `json:"operationType"`
-	OperationReason string  `json:"operationReason"`
+	OperationReason string  `json:"operationReason,omitempty"`
 	CountryRegionID string  `json:"countryRegionId"`
 	GeoAreaID       *string `json:"geoAreaId,omitempty"`
 	AddressLine     string  `json:"addressLine"`

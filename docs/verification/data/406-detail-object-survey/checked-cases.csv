@@ -1,0 +1,39 @@
+本轮独立用例,相关类型,Go 包,用例秒数,环境与构建,结果,实际断言范围摘要,重跑定位
+TestDepartment133RenameKeepsHistoryAndRequiredQualification,dept,tests/integration,12.97,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,ROOT133 改名，CHILD133 同版普通路径跟新、显式原件留原名；覆盖变动与纯改名分别校验。,tests/integration/department_rename133_test.go#L14
+TestAccessManagementDelegationAndSharedVersions,grant mandate role scopeDef fieldDef,internal/bootstrap,13.29,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,逐份委派和绑定，版本的共享、停用检查与授权上限。,internal/bootstrap/access_management_integration_test.go#L269
+TestPersonnelAddressTypeRevisionAndRowAdoption,addrtype address,tests/integration,9.87,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,同人两地址分别保存更名前后名称和类型修订；更正门牌保留原采用。,tests/integration/personnel_address_type_test.go#L54
+TestAppointmentDecisionFirstHire,appoint appointrow action,internal/bootstrap,41.62,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,单人／名单原单及本人行与首次入职防重，原采用定位原件。,internal/bootstrap/appointment_decision_integration_test.go#L17
+TestCompensationAssignmentBasePayThroughHTTP,award,internal/bootstrap,44.76,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,按任职办理月薪、核定修订、查回原依据及权限。,internal/bootstrap/compensation_award_integration_test.go#L15
+TestCompensationEffectiveDateAndCurrentGrants,rate,internal/bootstrap,10.46,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,职级薪标按日判断，当前金额权限及停后恢复读回。,internal/bootstrap/compensation_grade_rate_integration_test.go#L93
+TestCompensationPlanSharedRatesAndAdoptions,plan rate component,internal/bootstrap,11.24,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,同一薪标可被两计划采用；原采用与当日重新解释分开。,internal/bootstrap/compensation_plan_integration_test.go#L109
+TestRelationshipContractsRenewAndCloseOnlyTheSelectedRelationship,contract employment,internal/bootstrap,40.22,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,A-1/A-2 前后继和另一关系隔离；离职只处置所选关系。,internal/bootstrap/employment_contract_integration_test.go#L12
+TestLateHireUsesArrivalRuleAndWholeTermQuota,action employment assignment staffrule quota,internal/bootstrap,40.64,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,六月到岗依原材料规则；任期七月起占一编，七月缺额须整笔拒绝。,internal/bootstrap/first_hire_rule_integration_test.go#L22
+TestPersonnelAddressTypePeriodUpgrade,addrtype,internal/bootstrap,7.7,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,迁入状态未知的区间与可证实首日，停用日不明时保持未知。,internal/bootstrap/person_address_type_upgrade_integration_test.go#L68
+TestRecruitingOfferReservationAndDecision,offer,internal/bootstrap,42.31,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,录用决定、岗位预留、改期及其原安排。,internal/bootstrap/recruiting_offer_integration_test.go#L12
+TestStaffing310WholePeriodReverseAndEvidence,grade job ladder,internal/bootstrap,12.44,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,职级成员引用的全段覆盖与源对象反向保护、原采用证据。,internal/bootstrap/staffing310_members_integration_test.go#L83
+TestStaffing312Hierarchy,hierarchy position,internal/bootstrap,42.17,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,发布岗位层级结构、按结构日、来源读取及非法关系。,internal/bootstrap/staffing312_hierarchy_integration_test.go#L40
+TestStaffing314FixedPeriod,function,internal/bootstrap,10.82,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,职类 PAIR 同笔建、移和撤去两端；原恢复条仍可查。,internal/bootstrap/staffing314_integration_test.go#L133
+TestStaffing315DepartmentAllocation,quota,internal/bootstrap,48.76,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,部门总额、下属岗位分配及同日联办的合计。,internal/bootstrap/staffing315_allocation_integration_test.go#L17
+TestBUCreateQuerySourceHistory,bu,tests/integration,12.05,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,通过 HTTP 创建 BU 并查当前详情、原来源和日志。,tests/integration/bu_test.go#L179
+TestPersonnelAddressFamily,address relative,tests/integration,11.83,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,地址／家庭行，主要地址和紧急联系人资格。,tests/integration/personnel_address_family_test.go#L16
+TestPersonnelBankHealth,bank person,tests/integration,12.66,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,档案首选账户及受限号、健康资料的字段权和保留。,tests/integration/personnel_bank_health_test.go#L18
+TestActualDutyWithoutAttendance,action observation,internal/bootstrap,46.09,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,无出勤纸的实际履职与核实出勤分开，按授权与来源登记。,internal/bootstrap/actual_duty_integration_test.go#L219
+TestPersonnelEducationCredentials,education credential,tests/integration,11.91,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,分别办理教育和凭证，最高标志、字段及日期按类别校验。,tests/integration/personnel_qualification_test.go#L15
+TestCompensationPlanFixedAndPermissions,plan component,internal/bootstrap,12.31,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,固定项目和计划字段授权校验。,internal/bootstrap/compensation_plan_integration_test.go#L52
+TestPersonnelPrimaryDocumentLifecycle,document person,tests/integration,10.78,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,主证变更、当前唯一占用和原证件的生命周期。,tests/integration/personnel_test.go#L564
+TestLegalEntity206Core,legal,internal/bootstrap,40.21,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,法律主体资料及其日期维护和原件。,internal/bootstrap/legal_entity206_integration_test.go#L81
+TestAcceptedOfferConvertsItsOwnReservationOnce,offer action employment,internal/bootstrap,40.69,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,已接受的指定版本只转换自己的预留一次，撤销后原转换可查。,internal/bootstrap/offer_hire_integration_test.go#L12
+TestRelationshipProbationSharesOneRealDecision,employment assignment action,internal/bootstrap,117.91,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,同关系两任职共享一次实际转正决定。,internal/bootstrap/relationship_probation_integration_test.go#L10
+TestStaffing307DatedMaintenance,family function job,internal/bootstrap,15.11,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,逐对象运行该用例列出的日期动作；各分类见对应子用例。,internal/bootstrap/staffing307_maintenance_integration_test.go#L151
+TestCompensationGradeRateLifecycle,rate,internal/bootstrap,9.49,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,标准新增、插入、更正、删除和按日读回。,internal/bootstrap/compensation_grade_rate_integration_test.go#L16
+TestCompensationPlanScopedReferences,scope plan,internal/bootstrap,36.49,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,按显式范围和引用成员限定适用，范围本身有版本。,internal/bootstrap/compensation_plan_integration_test.go#L184
+TestCompensationPlanGradeChangeAndOriginalScope,scope plan,internal/bootstrap,9.26,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,职级后变保留原范围采用，当前匹配与原采用分开。,internal/bootstrap/compensation_plan_integration_test.go#L298
+TestCountry200CatalogRestartAndMaintenance,country,internal/bootstrap,37.21,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,受控目录接入后的维护、不可重建旧身份与已办来源。,internal/bootstrap/country200_integration_test.go#L174
+TestGeoArea203Catalog,geo country,internal/bootstrap,235,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,区划目录的接入、层级、按日选用和来源。,internal/bootstrap/geoarea203_integration_test.go#L27
+TestPersonnelWholeProfile,person contact document,tests/integration,9.55,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,整份保存对当前联系方式与证件的授权、来源与并发核对。,tests/integration/personnel_profile_test.go#L12
+TestAccessManagementAccountsAndRecovery,account,internal/bootstrap,12.22,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,普通账号停、启及旧会话恢复边界，保护账号另有恢复机制。,internal/bootstrap/access_management_integration_test.go#L187
+TestEnterprise304MaintenanceAndRecovery,enterprise,internal/bootstrap,16.44,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,企业资料维护、原办理恢复及日期边界。,internal/bootstrap/enterprise304_integration_test.go#L40
+TestLocation204Acceptance,location,internal/bootstrap,266.73,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,企业地点对受控地区的采用、按日维护、既有引用与原件。,internal/bootstrap/location204_acceptance_integration_test.go#L85
+TestExemptPositionFirstHireAndReplenishment,position assignment,internal/bootstrap,39.93,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,免占编不免岗位补员资格，按业务日核补员与任职采用。,internal/bootstrap/position_hire_integration_test.go#L12
+TestAccessGrantWorkspacePagingAndOriginalReceipt,grant,internal/bootstrap,12.59,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,逐份授予、按身份返回授予及原签发回执。,internal/bootstrap/access_management_integration_test.go#L520
+TestHire400Readiness,purpose staffrule,internal/bootstrap,41.87,本轮隔离 PostgreSQL，wt-dev-e 35fc1ef59b1a,通过,用人单位用途与绑定、指定规则版本、适用期间与候选核查。,internal/bootstrap/hire_readiness_integration_test.go#L48

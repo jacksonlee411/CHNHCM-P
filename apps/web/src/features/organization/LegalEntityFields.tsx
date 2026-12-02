@@ -21,6 +21,7 @@ export function LegalEntityFieldsView({ record, fields }: { record: RecordView |
   return <ObjectDetailSection title="主体资料">
     {fields.includes('countryRegionId') && <ObjectDetailField label="国家/地区">{record.references?.countryRegionId?.name || '名称无读取权限'}</ObjectDetailField>}
     {fields.includes('subjectType') && <ObjectDetailField label="主体类别">{subjectTypeLabel(record.values.subjectType)}</ObjectDetailField>}
+    {fields.includes("registrationDate") && <ObjectDetailField label="法定登记日">{record.values.registrationDate || "未提供"}</ObjectDetailField>}
     {textFields.filter(f => fields.includes(f.key)).map(f => <ObjectDetailField key={f.key} label={f.label}>{record.values[f.key] || '未提供'}</ObjectDetailField>)}
   </ObjectDetailSection>;
 }
@@ -99,6 +100,7 @@ export function LegalEntityFields(props: DataEditorProps) {
     {props.fields.includes('subjectType') && <ObjectTextField select fullWidth required id={`${props.prefix}-subjectType`} label="主体类别" value={props.values.subjectType ?? ''} disabled={!writable('subjectType')} onChange={e => props.onChange('subjectType', e.target.value)} error={fieldError === 'subjectType'} helperText={fieldError === 'subjectType' ? props.error : undefined}>
       <MenuItem value="">请选择主体类别</MenuItem>{legalEntitySubjectTypes.map(v => <MenuItem key={v.value} value={v.value}>{v.label}</MenuItem>)}
     </ObjectTextField>}
+    {props.fields.includes('registrationDate') && <ObjectTextField type="date" id={`${props.prefix}-registrationDate`} label="法定登记日" disabled={!writable('registrationDate')} value={props.values.registrationDate ?? ''} onChange={e => props.onChange('registrationDate', e.target.value)} error={fieldError === 'registrationDate'} helperText={fieldError === 'registrationDate' ? props.error : undefined} />}
     {textFields.filter(f => props.fields.includes(f.key)).map(f => <ObjectTextField key={f.key} fullWidth id={`${props.prefix}-${f.key}`} label={f.label} value={props.values[f.key] ?? ''} disabled={!writable(f.key)} onChange={e => props.onChange(f.key, e.target.value)} error={fieldError === f.key} helperText={fieldError === f.key ? props.error : undefined} />)}
   </>;
 }

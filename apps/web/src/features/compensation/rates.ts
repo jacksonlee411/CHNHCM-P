@@ -14,16 +14,16 @@ export type Receipt = Models['CompensationReceipt'];
 export const rateChannel = submissionChannel<string, Receipt>('compensation.gradeRate', 'chnhcm-compensation-grade-rate-pending');
 export const menuAccess = () => api.GET('/api/v1/compensation/access').then(unwrap);
 export const createContext = () => api.GET('/api/v1/compensation/grade-rates/create-context').then(unwrap);
-export const rateDetail = (id: string, recordId?: string) =>
-  api.GET('/api/v1/compensation/grade-rates/{id}', { params: { path: { id }, query: { recordId } } }).then(unwrap);
+export const rateDetail = (id: string, recordId?: string, businessAt?: string) =>
+  api.GET('/api/v1/compensation/grade-rates/{id}', { params: { path: { id }, query: { recordId, businessAt } } }).then(unwrap);
 export const rateHistory = (id: string, sourceVersion?: string) =>
   api.GET('/api/v1/compensation/grade-rates/{id}/history', { params: { path: { id }, query: { sourceVersion } } }).then(unwrap);
 export function rateList(query: { gradeId?: string; q?: string; currency?: string; frequency?: string; form?: string; status?: string; page: number; pageSize: number }) {
   return api.GET(base, { params: { query } }).then(unwrap);
 }
-export const actionLabel: Record<Action, string> = { CREATE: '新建', ADD: '新增记录', CORRECT: '更正记录', DEACTIVATE: '停用', REACTIVATE: '重新启用', DELETE: '删除此记录' };
+export const actionLabel: Record<Action | 'DEACTIVATE' | 'REACTIVATE', string> = { CREATE: '新建', ADD: '新增记录', CORRECT: '更正记录', DEACTIVATE: '停用', REACTIVATE: '重新启用', DELETE: '删除记录' };
 export const formLabels: Record<string, string> = { FIXED: '定额', RANGE: '连续薪带' };
-export const statusLabels: Record<string, string> = { ACTIVE: '启用', INACTIVE: '停用', FUTURE: '尚未生效' };
+export const statusLabels: Record<string, string> = { ACTIVE: '适用', INACTIVE: '已结束', FUTURE: '尚未生效' };
 export const frequencies: Record<string, { name: string; unitName: string }> = {
   MONTH: { name: '月', unitName: '每月' },
   YEAR: { name: '年', unitName: '每年' },

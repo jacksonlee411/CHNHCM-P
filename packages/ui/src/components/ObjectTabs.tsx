@@ -17,8 +17,23 @@ export function useObjectTabs(routeTab: string, editing: boolean, navigate: (tab
 }
 
 /** Keep panel contents mounted so local disclosure/input state survives tab changes. */
-export function ObjectTabPanel({ prefix, value, selected, children }: { prefix: string; value: string; selected: string; children: ReactNode }) {
-  return <Box role="tabpanel" id={`${prefix}-${value}-panel`} aria-labelledby={`${prefix}-${value}-tab`} data-object-tab={value} hidden={value !== selected}>
+export function ObjectTabPanel({ prefix, value, selected, children, tabbed = true }: {
+  prefix: string; value: string; selected: string; children: ReactNode; tabbed?: boolean;
+}) {
+  return <Box role={tabbed ? 'tabpanel' : undefined} id={tabbed ? `${prefix}-${value}-panel` : undefined}
+    aria-labelledby={tabbed ? `${prefix}-${value}-tab` : undefined} data-object-tab={value} hidden={value !== selected}>
     {children}
   </Box>;
+}
+
+/** Current-authority views mount only the selected content, keeping each tab's named panel available. */
+export function ObjectViewPanels({ prefix, values, selected, children }: {
+  prefix: string; values: string[]; selected: string; children: ReactNode;
+}) {
+  if (values.length < 2) return <>{children}</>;
+  return <>{values.map(value => (
+    <ObjectTabPanel key={value} prefix={prefix} value={value} selected={selected}>
+      {value === selected ? children : null}
+    </ObjectTabPanel>
+  ))}</>;
 }

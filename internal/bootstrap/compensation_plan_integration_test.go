@@ -25,12 +25,12 @@ func target210(base, percent, freq string) planBody {
 	return planBody{"id": foundation.NewID(), "code": "BONUS", "name": "目标奖金", "nature": "BONUS", "method": "PERCENT", "currency": "CNY", "frequency": freq, "unit": "PER_" + freq, "precision": 2, "baseId": base, "percent": percent, "rounding": "HALF_UP"}
 }
 func newPlan210(code string, scope planBody, rows ...planBody) planBody {
-	return planBody{"action": "CREATE", "code": code, "effectiveDate": "2027-01-01", "reason": "建立计划", "changes": planBody{"name": code + " 制度", "scope": scope, "components": rows}}
+	return planBody{"action": "CREATE", "code": code, "effectiveDate": "2027-01-01", "changes": planBody{"name": code + " 制度", "scope": scope, "components": rows}}
 }
 func command210(action string, prior planBody, day string, changes planBody) planBody {
 	out := planBody{"action": action, "recordId": prior["recordId"], "expectedRevision": prior["revision"], "expectedVersion": prior["sourceVersion"]}
 	if day != "" {
-		out["effectiveDate"], out["reason"] = day, "薪酬制度调整"
+		out["effectiveDate"] = day
 	}
 	if changes != nil {
 		out["changes"] = changes
@@ -111,7 +111,7 @@ func TestCompensationPlanSharedRatesAndAdoptions(t *testing.T) {
 	b := h.b
 	grade := h.create("grade", "P5", "")["id"].(string)
 	createRate := func(freq string, amounts planBody) planBody {
-		return b.call("POST", rates210, planBody{"action": "CREATE", "gradeId": grade, "currency": "CNY", "frequency": freq, "unit": "PER_" + freq, "reason": "建立标准", "effectiveDate": "2027-01-01", "changes": amounts}, foundation.NewID(), 200)
+		return b.call("POST", rates210, planBody{"action": "CREATE", "gradeId": grade, "currency": "CNY", "frequency": freq, "unit": "PER_" + freq, "effectiveDate": "2027-01-01", "changes": amounts}, foundation.NewID(), 200)
 	}
 	monthly := createRate("MONTH", planBody{"form": "RANGE", "minimum": "10000", "maximum": "15000", "guidance": "12500"})
 	annual := createRate("YEAR", planBody{"form": "FIXED", "amount": "180000.04"})
@@ -170,10 +170,13 @@ func TestCompensationPlanSharedRatesAndAdoptions(t *testing.T) {
 		t.Fatal(orig)
 	}
 	rd := b.call("GET", monthpath, nil, "", 200)
-	stopRate := command210("DEACTIVATE", planBody{"sourceVersion": rd["sourceVersion"], "recordId": rd["record"].(planBody)["recordId"], "revision": rd["record"].(planBody)["revision"]}, "2028-01-01", nil)
+	stopRate := command210("CORRECT", planBody{"sourceVersion": rd["sourceVersion"], "recordId": rd["record"].(planBody)["recordId"], "revision": rd["record"].(planBody)["revision"]}, "", nil)
+	stopRate["validThrough"] = "2027-12-31"
 	b.call("POST", monthpath, stopRate, foundation.NewID(), 422)
 	for i, p := range []planBody{oct, ops, late} {
-		b.call("POST", []string{propath, opspath, resultPath210(plans210, late)}[i], command210("DEACTIVATE", p, "2028-01-01", nil), foundation.NewID(), 200)
+		end := command210("CORRECT", p, "", nil)
+		end["validThrough"] = "2027-12-31"
+		b.call("POST", []string{propath, opspath, resultPath210(plans210, late)}[i], end, foundation.NewID(), 200)
 		if i < 2 {
 			b.call("POST", monthpath, stopRate, foundation.NewID(), 422)
 		}
@@ -211,10 +214,7 @@ func TestCompensationPlanScopedReferences(t *testing.T) {
 			t.Fatal(c, got)
 		}
 	}
-	st.add("jobfamily", family, "DEACTIVATE", "2027-03-01", nil, 200)
-	paused := st.detail("jobfamily", prof, "")["timeline"].([]any)[1].(planBody)
-	pausedSource := st.detail("jobfamily", prof, paused["recordId"].(string))
-	st.add("jobfamily", pausedSource, "REACTIVATE", "2027-04-01", nil, 200)
+	legacyCatalogGap(t, st, "jobfamily", prof, "2027-03-01", "2027-04-01", "四月系列")
 	before := h.f.scalar("SELECT count(*) FROM configuration.plan_scope_version")
 	gap := b.call("POST", plans210, newPlan210("GAP210", scope, row), foundation.NewID(), 422)
 	if gap["field"] != "scope" {
@@ -239,7 +239,7 @@ func TestCompensationPlanReferenceOnlyAndGradeMapping(t *testing.T) {
 	p4 := h.create("grade", "P4", "")["id"].(string)
 	p5 := h.create("grade", "P5", "")["id"].(string)
 	newRate := func(grade string) planBody {
-		return b.call("POST", rates210, planBody{"action": "CREATE", "gradeId": grade, "currency": "CNY", "frequency": "MONTH", "unit": "PER_MONTH", "reason": "建立标准", "effectiveDate": "2027-01-01", "changes": planBody{"form": "FIXED", "amount": "4200.00"}}, foundation.NewID(), 200)
+		return b.call("POST", rates210, planBody{"action": "CREATE", "gradeId": grade, "currency": "CNY", "frequency": "MONTH", "unit": "PER_MONTH", "effectiveDate": "2027-01-01", "changes": planBody{"form": "FIXED", "amount": "4200.00"}}, foundation.NewID(), 200)
 	}
 	r4, r5 := newRate(p4), newRate(p5)
 	f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action IN ('graderate.read','graderate.history.read')", b.subject)
@@ -300,7 +300,7 @@ func TestCompensationPlanGradeChangeAndOriginalScope(t *testing.T) {
 	b := h.b
 	grade := h.create("grade", "P5-ORIGIN", "")
 	id := grade["id"].(string)
-	rate := b.call("POST", rates210, planBody{"action": "CREATE", "gradeId": id, "currency": "CNY", "frequency": "YEAR", "unit": "PER_YEAR", "effectiveDate": "2027-01-01", "reason": "建立标准", "changes": planBody{"form": "FIXED", "amount": "180000"}}, foundation.NewID(), 200)
+	rate := b.call("POST", rates210, planBody{"action": "CREATE", "gradeId": id, "currency": "CNY", "frequency": "YEAR", "unit": "PER_YEAR", "effectiveDate": "2027-01-01", "changes": planBody{"form": "FIXED", "amount": "180000"}}, foundation.NewID(), 200)
 	basic := sourceRow210(id, rate, "YEAR")
 	bonus := target210(basic["id"].(string), "12.50", "YEAR")
 	scope := planBody{"mode": "SELECTED", "choices": []planBody{{"dimension": "grade", "id": id}}}
@@ -335,9 +335,7 @@ func TestCompensationPlanGradeChangeAndOriginalScope(t *testing.T) {
 	if adoptedName != "更名后专业五级" || !reflect.DeepEqual(before, first()) {
 		t.Fatal("corrected source or original lost")
 	}
-	h.add("grade", grade, "DEACTIVATE", "2027-03-01", nil, 200)
-	stopped := h.detail("grade", id, "")["timeline"].([]any)[1].(planBody)
-	h.add("grade", h.detail("grade", id, stopped["recordId"].(string)), "REACTIVATE", "2027-04-01", nil, 200)
+	legacyCatalogGap(t, h, "grade", id, "2027-03-01", "2027-04-01", "四月职级")
 	rejected := b.call("POST", path, command210("ADD", changed, "2027-02-15", planBody{"description": "涉及期间缺口"}), foundation.NewID(), 422)
 	if !strings.Contains(rejected["message"].(string), "2027-03-01") || !reflect.DeepEqual(before, first()) {
 		t.Fatal("missing March gap or changed prior adoption", rejected)

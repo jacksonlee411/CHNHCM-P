@@ -2,6 +2,7 @@ package geoarea
 
 import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/contexts/organization/application/recordhistory"
 	"chnhcm.local/chnhcm/internal/contexts/organization/application/submission"
 	base "chnhcm.local/chnhcm/internal/contexts/organization/domain"
 	cd "chnhcm.local/chnhcm/internal/contexts/organization/domain/country"
@@ -313,31 +314,52 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 				}
 				rowFields = historyFields
 			}
-			var summary *org.OperationSummary
-			if history.Allowed {
-				for _, v := range state.Summaries {
-					if v.RecordID == r.ID && v.Revision == r.Revision {
-						x := v
-						summary = &x
-						break
-					}
-				}
-			}
+			summary := recordhistory.Summary(state.Summaries, r.ID, r.Revision)
 			v := project(r, rowFields, summary)
 			out.Timeline = append(out.Timeline, v)
 			if r.ID == selected {
 				out.SelectedRecord = &v
 				x := r
 				original = &x
-				out.SelectedRecordIsFuture = r.Date > today
 			}
+		}
+		pathTimeline := t
+		if original == nil && in.SourceVersion != "" && selected != "" {
+			op, err := u.OperationAt(ctx, t.ID, t.Source)
+			if err != nil {
+				return err
+			}
+			for _, rev := range op.Revisions {
+				if rev.After == nil && rev.Before != nil && rev.Before.ID == selected {
+					previous, err := u.Load(ctx, t.ID, op.Previous)
+					if err != nil {
+						return err
+					}
+					original = rev.Before
+					summary := recordhistory.Summary(previous.Summaries, original.ID, original.Revision)
+					if summary == nil {
+						return errors.New("missing original operation summary for deleted catalog record")
+					}
+					v := project(*original, historyFields, summary)
+					v.Deleted = true
+					out.SelectedRecord = &v
+					pathTimeline = previous.Timeline
+					break
+				}
+			}
+		}
+		if r := out.SelectedRecord; r != nil && r.EffectiveDate != nil {
+			out.SelectedRecordIsFuture = *r.EffectiveDate > today
+		}
+		if selected != currentID {
+			out.Capabilities.ReadFields = historyFields
 		}
 		if original != nil && slices.Contains(fields, "geoAreaPath") && (selected == currentID || slices.Contains(historyFields, "geoAreaPath")) {
 			pathFields := fields
 			if selected != currentID {
 				pathFields = historyFields
 			}
-			path, e := readPath(ctx, u, t, *original, pathFields, in.SourceVersion != "", today)
+			path, e := readPath(ctx, u, pathTimeline, *original, pathFields, in.SourceVersion != "", today)
 			if e != nil {
 				return e
 			}
@@ -363,10 +385,17 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 		if out.Capabilities.Correct {
 			out.Capabilities.Correction = &org.CorrectionCapabilities{Facets: []string{"CORRECT"}, ClassificationTypes: []string{}}
 		}
-		if t.Records[len(t.Records)-1].ID != selected {
+		if selected != t.First {
+			deletion, err := u.Access().Decide(ctx, intent("record.delete", nil))
+			if err != nil {
+				return err
+			}
+			out.Capabilities.Delete = deletion.Allowed
+		}
+		if t.Records[len(t.Records)-1].ID != selected || original.State == "inactive" {
 			return nil
 		}
-		add, e := u.Access().Decide(ctx, intent("record.add", []string{"effectiveDate", "operationType", "operationReason"}))
+		add, e := u.Access().Decide(ctx, intent("record.add", []string{"effectiveDate", "operationType"}))
 		if e != nil {
 			return e
 		}
@@ -374,17 +403,14 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 		if e != nil {
 			return e
 		}
-		if add.Allowed && window.Available && slices.Contains(fields, "effectiveDate") {
-			defaults := project(window.Anchor, fields, nil)
+		if add.Allowed && window.Available && slices.Contains(out.Capabilities.ReadFields, "effectiveDate") {
+			defaults := project(window.Anchor, out.Capabilities.ReadFields, nil)
 			out.Capabilities.Add = true
 			out.Capabilities.AddWriteFields = add.WriteFields
 			out.AdditionContext = &org.GeoAreaAdditionContext{Available: true, AnchorRecordID: selected, Mode: "APPEND", MinEffectiveDate: window.Min, MaxEffectiveDate: ptr(window.Max), DefaultEffectiveDate: window.Default, Defaults: defaults}
 		}
-		kind, act := "DEACTIVATE", "deactivate"
-		if original.State == "inactive" {
-			kind, act = "REACTIVATE", "reactivate"
-		}
-		allowed, e := u.Access().Decide(ctx, intent(act, []string{"effectiveDate", "operationType", "operationReason"}))
+		const kind = "DEACTIVATE"
+		allowed, e := u.Access().Decide(ctx, intent("deactivate", []string{"effectiveDate", "operationType"}))
 		if e != nil {
 			return e
 		}
@@ -392,22 +418,17 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 		if e != nil {
 			return e
 		}
-		if allowed.Allowed && life.Available && slices.Contains(fields, "effectiveDate") {
-			out.LifecycleContext = &org.GeoAreaLifecycleContext{AnchorRecordID: selected, OperationType: kind, MinEffectiveDate: life.Min, MaxEffectiveDate: ptr(life.Max), DefaultEffectiveDate: life.Default, Defaults: project(life.Anchor, fields, nil)}
-			if kind == "DEACTIVATE" {
-				out.Capabilities.Deactivate = true
-				out.Capabilities.DeactivateWriteFields = allowed.WriteFields
-			} else {
-				out.Capabilities.Reactivate = true
-				out.Capabilities.ReactivateWriteFields = allowed.WriteFields
-			}
+		if allowed.Allowed && life.Available && slices.Contains(out.Capabilities.ReadFields, "effectiveDate") {
+			out.LifecycleContext = &org.GeoAreaLifecycleContext{AnchorRecordID: selected, OperationType: kind, MinEffectiveDate: life.Min, MaxEffectiveDate: ptr(life.Max), DefaultEffectiveDate: life.Default, Defaults: project(life.Anchor, out.Capabilities.ReadFields, nil)}
+			out.Capabilities.Deactivate = true
+			out.Capabilities.DeactivateWriteFields = allowed.WriteFields
 		}
 		return nil
 	})
 	return
 }
 func (s Service) Preview(ctx context.Context, c access.Credentials, id string, in org.GeoAreaPreviewInput) (out org.GeoAreaPreview, err error) {
-	cmd := org.GeoAreaCommand{Action: in.Action, GeoAreaID: id, RecordID: in.RecordID, SubmissionID: foundation.NewID(), Digest: make([]byte, 32), Add: org.GeoAreaAddInput{ExpectedSourceVersion: in.ExpectedSourceVersion, AnchorRecordID: in.AnchorRecordID, EffectiveDate: in.EffectiveDate, OperationType: in.OperationType, OperationReason: in.OperationReason, Changes: in.Changes}, Correct: org.GeoAreaCorrectInput{ExpectedSourceVersion: in.ExpectedSourceVersion, ExpectedRecordRevision: in.ExpectedRecordRevision, Changes: in.Changes}}
+	cmd := org.GeoAreaCommand{Action: in.Action, GeoAreaID: id, RecordID: in.RecordID, SubmissionID: foundation.NewID(), Digest: make([]byte, 32), Delete: org.DeleteInput{ExpectedSourceVersion: in.ExpectedSourceVersion, ExpectedRecordRevision: in.ExpectedRecordRevision}, Add: org.GeoAreaAddInput{ExpectedSourceVersion: in.ExpectedSourceVersion, AnchorRecordID: in.AnchorRecordID, EffectiveDate: in.EffectiveDate, OperationType: in.OperationType, OperationReason: in.OperationReason, Changes: in.Changes}, Correct: org.GeoAreaCorrectInput{ExpectedSourceVersion: in.ExpectedSourceVersion, ExpectedRecordRevision: in.ExpectedRecordRevision, Changes: in.Changes}}
 	_, declared, e := metadata(cmd)
 	if e != nil {
 		return out, e
@@ -438,6 +459,14 @@ func (s Service) Preview(ctx context.Context, c access.Credentials, id string, i
 			return e
 		}
 		out.ReadFields = fields
+		if len(candidate.Deleted) != 0 {
+			after := d.Kernel.FactAt(candidate.Records, candidate.Deleted[0].Date)
+			if after != nil {
+				v := project(*after, fields, nil)
+				out.AfterRecord = &v
+			}
+			return nil
+		}
 		for _, r := range candidate.Records {
 			if r.ID == in.RecordID || !foundation.ValidID(r.ID) {
 				v := project(r, fields, nil)

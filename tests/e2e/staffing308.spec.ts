@@ -309,3 +309,73 @@ test('308 冲突重读时原记录已删除，草稿不会落到回退记录', a
   expect(current.selectedRecord.description).toBe(first.selectedRecord.description);
   expect(current.headSourceVersion).toBe(removed.body.sourceVersion);
 });
+
+test('408 未来系列只改说明，保存后离开仍可按原回执查看', async ({page}) => {
+  await open(page);
+  const sample = await seed308(page, 'jobfamily');
+  const path = base308.jobfamily + '/' + sample.id;
+  await enter308(page, sample);
+  await action308(page, '新增记录');
+  await page.getByLabel('生效日期').and(page.locator('input')).fill('2099-12-17');
+  await page.getByRole('textbox', {name:'名称',exact:true}).fill('未来 ' + sample.code);
+  await page.getByRole('button',{name:'保存',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'未来 ' + sample.code,exact:true})).toBeVisible();
+  await action308(page, '更正记录');
+  await page.getByRole('textbox',{name:'说明',exact:true}).fill('仅更正这个未来日的说明');
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  let accepted!: (value: {sourceVersion:string; selectedRecordId:string}) => void;
+  const receipt = new Promise<{sourceVersion:string; selectedRecordId:string}>(resolve => { accepted = resolve; });
+  await page.route('**' + path + '/records/*/correct', async route => {
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    accepted(await response.json());
+    await wait;
+    await route.fulfill({response});
+  }, {times:1});
+  try {
+    await page.getByRole('button',{name:'保存',exact:true}).click();
+    const saved = await receipt;
+    const delayed = page.waitForResponse(r => r.request().method()==='POST' && r.url().endsWith('/correct'));
+    await page.getByRole('link',{name:'返回列表',exact:true}).click();
+    await page.getByRole('button',{name:'离开此页',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'职务系列',exact:true})).toBeVisible();
+    release();
+    await (await delayed).finished();
+    const current = (await request(page,'GET',path+'?selectedRecordId='+saved.selectedRecordId)).body;
+    expect(current.selectedRecord.effectiveDate).toBe('2099-12-17');
+    expect((await request(page,'POST',path+'/records/'+saved.selectedRecordId+'/correct',{
+      expectedSourceVersion:saved.sourceVersion,expectedRecordRevision:current.selectedRecord.revision,
+      changes:{description:'下一笔独立更正'},
+    },randomUUID())).status).toBe(200);
+    await page.getByRole('button',{name:'查看保存结果',exact:true}).click();
+    await expect(page.getByText('正在查看只读历史资料',{exact:true})).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('sourceVersion')).toBe(saved.sourceVersion);
+    expect(new URL(page.url()).searchParams.get('selectedRecordId')).toBe(saved.selectedRecordId);
+    await expect(page.getByText('仅更正这个未来日的说明',{exact:true})).toBeVisible();
+  } finally {release();}
+});
+
+test('408 受限经办从系列菜单更正停用日只得到获权字段', async ({ page }) => {
+  await open(page);
+  const sample = await seed308(page, 'jobfamily');
+  const path = base308.jobfamily + '/' + sample.id;
+  const first = (await request(page, 'GET', path)).body;
+  const stopped = await request(page, 'POST', path + '/deactivate', {
+    expectedSourceVersion: first.headSourceVersion, anchorRecordId: first.selectedRecord.recordId,
+    effectiveDate: '2026-02-01', operationType: 'DEACTIVATE',
+  }, randomUUID());
+  expect(stopped.status).toBe(200);
+  await withPolicy(page, async (where, mutate) => {
+    mutate("UPDATE access.subject_grant SET read_fields=array_remove(array_remove(read_fields,'operationType'),'status') WHERE " + where + " AND action='jobfamily.read'");
+    await enter308(page, sample);
+    await action308(page, '更正记录');
+    const form = page.locator('.object-form');
+    await expect(form.getByText('操作类型', { exact: true })).toHaveCount(0);
+    await expect(form.getByRole('textbox', { name: '名称', exact: true })).toHaveCount(0);
+    await expect(form.getByLabel('生效日期').and(page.locator('input'))).toHaveValue('2026-02-01');
+    await page.getByRole('button', { name: '取消编辑', exact: true }).click();
+    await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeFocused();
+    expect((await request(page, 'GET', path)).body.headSourceVersion).toBe(stopped.body.sourceVersion);
+  });
+});

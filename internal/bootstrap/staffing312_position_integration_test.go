@@ -256,3 +256,80 @@ func positionRace312(t *testing.T, h *staffing307, body map[string]any, family, 
 		})
 	}
 }
+
+func TestLocation408PositionTerms(t *testing.T) {
+	type M = map[string]any
+	h := staffingSetup307(t)
+	must(t, h.f.runtime.InitializeCountryCatalog(h.f.ctx, access.LoginInput{Login: "admin", Password: h.f.password}))
+	sites := location204{t, h.f, h.b, map[string]string{"MO": geoCountry203(t, h.f, "MO")}}
+	site := sites.create("408-GAP", "MO", "", "2026-01-01")
+	alternate := sites.create("408-ALT", "MO", "", "2026-01-01")
+	bu := h.b.call("POST", "/api/v1/business-units", createBody("408-BU", "2026-01-01"), foundation.NewID(), 201)["buId"].(string)
+	dep := h.b.call("POST", "/api/v1/departments", departmentCreateBody("408-DEP", bu), foundation.NewID(), 201)["departmentId"]
+	family := h.create("jobfamily", "408-F", "")
+	job := h.create("job", "408-J", family["id"].(string))
+	sites.add(site, "DEACTIVATE", "2026-12-16", nil, 201)
+	selected := func(v M, saved M) M {
+		return sites.detail(v["id"].(string), saved["selectedRecordId"].(string))
+	}
+	closed := sites.detail(site["id"].(string), sites.refresh(site)["timeline"].([]any)[1].(M)["recordId"].(string))
+	opened := selected(site, sites.add(closed, "REACTIVATE", "2026-12-20", nil, 201))
+	if locRecord(closed)["operatingOpen"] != false || locRecord(opened)["operatingOpen"] != true || locRecord(opened)["selectionEnded"] != false {
+		t.Fatal("地点运营日期边界", closed["selectedRecord"], opened["selectedRecord"])
+	}
+	newPosition := func(code, from string, loc M, status int) M {
+		return h.b.call("POST", "/api/v1/positions", M{"code": code, "name": code, "effectiveDate": from, "operationType": "CREATE", "operationReason": "NEW_POSITION", "departmentId": dep, "jobId": job["id"], "locationId": loc["id"]}, foundation.NewID(), status)
+	}
+	// A position created against an uninterrupted site can be ended before
+	// selecting the finite pre-closure term for a different site.
+	initial := newPosition("408-BEFORE", "2026-12-15", alternate, 201)
+	first := func(saved M) M {
+		return h.detail("position", saved["objectId"].(string), saved["selectedRecordId"].(string))
+	}
+	h.add("position", first(initial), "DEACTIVATE", "2026-12-16", nil, 200)
+	h.correct("position", first(initial), M{"locationId": site["id"]}, nil, 200)
+	after := newPosition("408-OPEN", "2026-12-20", site, 201)
+	newPosition("408-AFTER", "2026-12-21", site, 201)
+	fingerprint := func() map[string]string {
+		state := map[string]string{}
+		for _, table := range []string{"organization.location", "organization.location_history", "organization.location_read", "staffing.position", "staffing.position_source", "staffing.position_revision", "staffing.position_outbox"} {
+			var digest string
+			must(t, h.f.admin.QueryRow(h.f.ctx, "SELECT md5(coalesce(string_agg(v,'' ORDER BY v),'')) FROM (SELECT md5(to_jsonb(t)::text) v FROM "+table+" t) q").Scan(&digest))
+			state[table] = digest
+		}
+		return state
+	}
+	assertConflict := func(reply M, date string, baseline map[string]string) {
+		t.Helper()
+		if !strings.Contains(reply["message"].(string), date) || !maps.Equal(baseline, fingerprint()) {
+			t.Fatal("首冲突日或事务回滚错误", date, reply)
+		}
+	}
+	before := fingerprint()
+	for _, day := range []string{"2026-12-15", "2026-12-16", "2026-12-19"} {
+		assertConflict(newPosition("408-CONFLICT-"+day, day, site, 409), max(day, "2026-12-16"), before)
+	}
+	for _, tc := range []struct{ code, from, conflict string }{{"408-CURRENT", "2026-01-01", "2026-12-16"}, {"408-FUTURE", "2027-02-01", "2027-02-01"}} {
+		loc := sites.create(tc.code, "MO", "", "2026-01-01")
+		newPosition(tc.code, tc.from, loc, 201)
+		before = fingerprint()
+		assertConflict(sites.add(loc, "DEACTIVATE", "2026-12-16", nil, 409), tc.conflict, before)
+	}
+	sites.correct(opened, M{"name": "运营地点新名", "addressLine": "更正门牌"}, nil, 200)
+	exact := h.b.call("GET", "/api/v1/positions/"+after["objectId"].(string)+"?sourceVersion="+after["sourceVersion"].(string)+"&selectedRecordId="+after["selectedRecordId"].(string), nil, "", 200)
+	ref := rec307(exact)["positionAdoptions"].(M)["locationId"].(M)
+	if rec307(exact)["locationName"] != "地点 408-GAP" || ref["sourceVersion"] != opened["headSourceVersion"] || ref["revision"] != locRecord(opened)["revision"] {
+		t.Fatal("岗位原地点采用", rec307(exact))
+	}
+	// A site operator cannot bypass reference protection after losing position read access.
+	sites.policy("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='position.read'", h.b.subject)
+	h.b.call("GET", "/api/v1/positions/"+after["objectId"].(string), nil, "", 403)
+	before = fingerprint()
+	refused := sites.add(sites.detail(site["id"].(string), locRecord(opened)["recordId"].(string)), "DEACTIVATE", "2027-03-01", nil, 409)
+	assertConflict(refused, "2027-03-01", before)
+	for _, sensitive := range []string{after["objectId"].(string), "408-OPEN", "408-AFTER"} {
+		if strings.Contains(refused["message"].(string), sensitive) {
+			t.Fatal("引用保护披露了不可见岗位", refused)
+		}
+	}
+}

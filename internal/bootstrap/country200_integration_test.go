@@ -262,19 +262,39 @@ func TestCountry200CatalogRestartAndMaintenance(t *testing.T) {
 	// Initial 1900 is not reused by subsequent changes; a valid pre-enterprise date works.
 	add := map[string]any{"expectedSourceVersion": current["headSourceVersion"], "anchorRecordId": r["recordId"], "effectiveDate": "1901-01-01", "operationType": "CHANGE", "operationReason": "DISPLAY_DATA_UPDATE", "changes": map[string]any{"nameEn": "Local label"}}
 	change := b.call("POST", path+"/records", add, foundation.NewID(), 201)
-	stop := map[string]any{"expectedSourceVersion": change["sourceVersion"], "anchorRecordId": change["selectedRecordId"], "effectiveDate": "1902-01-01", "operationType": "DEACTIVATE", "operationReason": "STOP_SELECTION"}
+	stop := map[string]any{"expectedSourceVersion": change["sourceVersion"], "anchorRecordId": change["selectedRecordId"], "effectiveDate": "1902-01-01", "operationType": "DEACTIVATE"}
 	stopped := b.call("POST", path+"/deactivate", stop, foundation.NewID(), 201)
 	if b.call("GET", path, nil, "", 200)["status"] != "inactive" {
 		t.Fatal("stop not projected")
 	}
-	stop["expectedSourceVersion"] = stopped["sourceVersion"]
-	stop["anchorRecordId"] = stopped["selectedRecordId"]
-	stop["effectiveDate"] = "1903-01-01"
-	stop["operationType"] = "REACTIVATE"
-	stop["operationReason"] = "RESUME_SELECTION"
-	b.call("POST", path+"/reactivate", stop, foundation.NewID(), 201)
-	if b.call("GET", path, nil, "", 200)["status"] != "active" {
-		t.Fatal("resume not projected")
+	status, _, _ := b.response("POST", path+"/reactivate", stop, foundation.NewID())
+	if status != 404 && status != 405 {
+		t.Fatalf("new reopening route accepted: %d", status)
+	}
+	injected := map[string]any{"expectedSourceVersion": stopped["sourceVersion"], "anchorRecordId": stopped["selectedRecordId"], "effectiveDate": "1903-01-01", "operationType": "REACTIVATE", "operationReason": "RESUME_SELECTION", "changes": map[string]any{}}
+	b.call("POST", path+"/records", injected, foundation.NewID(), 400)
+	stoppedDetail := b.call("GET", path, nil, "", 200)
+	selectedStop := stoppedDetail["selectedRecord"].(map[string]any)
+	deletion := map[string]any{"expectedSourceVersion": stopped["sourceVersion"], "expectedRecordRevision": selectedStop["revision"]}
+	deletePath := path + "/records/" + selectedStop["recordId"].(string) + "/delete"
+	deleteID := foundation.NewID()
+	result := b.call("POST", deletePath, deletion, deleteID, 200)
+	if result["targetRecordId"] != selectedStop["recordId"] || result["targetRevision"] != selectedStop["revision"] || result["selectedRecordId"] != change["selectedRecordId"] {
+		t.Fatal("wrong record in deletion receipt", result)
+	}
+	deletedOriginal := b.call("GET", path+"?sourceVersion="+result["sourceVersion"].(string)+"&selectedRecordId="+selectedStop["recordId"].(string), nil, "", 200)
+	if deletedOriginal["readOnly"] != true || deletedOriginal["selectedRecord"].(map[string]any)["revision"] != selectedStop["revision"] || deletedOriginal["selectedRecord"].(map[string]any)["deleted"] != true {
+		t.Fatal("wrong deletion original")
+	}
+	originalSummary := selectedStop["operationSummary"]
+	if originalSummary == nil || !reflect.DeepEqual(deletedOriginal["selectedRecord"].(map[string]any)["operationSummary"], originalSummary) {
+		t.Fatal("deleted country lost the operation that formed its exact revision")
+	}
+	if replay := b.call("POST", deletePath, deletion, deleteID, 200); replay["sourceVersion"] != result["sourceVersion"] {
+		t.Fatal("duplicate deletion")
+	}
+	if b.call("GET", path, nil, "", 200)["status"] != "active" || b.call("GET", path+"?sourceVersion="+stopped["sourceVersion"].(string), nil, "", 200)["status"] != "inactive" {
+		t.Fatal("deletion did not preserve old source")
 	}
 	logs := b.call("GET", path+"/changes", nil, "", 200)
 	if logs["total"] != float64(5) {
@@ -284,7 +304,8 @@ func TestCountry200CatalogRestartAndMaintenance(t *testing.T) {
 	if b.call("POST", "/api/v1/country-regions/submissions/"+closed+"/resolve", nil, "", 200)["outcome"] != "not_applied" {
 		t.Fatal("unknown not closed")
 	}
-	b.call("POST", path+"/reactivate", stop, closed, 409)
+	b.call("POST", deletePath, deletion, closed, 409)
+	catalogFormProjection408(t, f, b, "country", path)
 	// Revoked field rights apply to current reads, history and original results.
 	f.exec(`UPDATE access.subject_grant SET read_fields=array_remove(array_remove(read_fields,'name'),'effectiveDate') WHERE principal_id=$1 AND action LIKE 'country.%'`, b.subject)
 	f.exec(`UPDATE access.policy_guard SET policy_no=policy_no+1 WHERE principal_id=$1`, b.subject)
@@ -302,9 +323,48 @@ func TestCountry200CatalogRestartAndMaintenance(t *testing.T) {
 	}
 	f.exec(`DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='country.history.read'`, b.subject)
 	f.exec(`UPDATE access.policy_guard SET policy_no=policy_no+1 WHERE principal_id=$1`, b.subject)
+	currentOnly := b.call("GET", path, nil, "", 200)
+	if !reflect.DeepEqual(currentOnly["selectedRecord"].(map[string]any)["operationSummary"], hr["operationSummary"]) || hr["operationSummary"] == nil {
+		t.Fatal("current record summary must remain readable with the current record")
+	}
 	b.call("GET", path+"?sourceVersion="+original["headSourceVersion"].(string), nil, "", 403)
 	b.call("GET", path+"?selectedRecordId="+r["recordId"].(string), nil, "", 403)
 	b.call("POST", "/api/v1/country-regions/submissions/"+key+"/resolve", nil, "", 403)
+}
+
+// The future anchor has a narrower history projection than today's record.
+func catalogFormProjection408(t *testing.T, f *fixture, operator *browser, catalog, path string) {
+	t.Helper()
+	current := operator.call("GET", path, nil, "", 200)
+	timeline := current["timeline"].([]any)
+	anchor := timeline[len(timeline)-1].(map[string]any)
+	added := operator.call("POST", path+"/records", map[string]any{
+		"expectedSourceVersion": current["headSourceVersion"], "anchorRecordId": anchor["recordId"],
+		"effectiveDate": "2099-03-01", "operationType": "CHANGE", "changes": map[string]any{"name": "目录未来名称"},
+	}, foundation.NewID(), 201)
+	id := added["selectedRecordId"].(string)
+	selected := path + "?selectedRecordId=" + id
+	history := catalog + ".history.read"
+	var originalFields []string
+	must(t, f.admin.QueryRow(f.ctx, "select read_fields from access.subject_grant where principal_id=$1 and action=$2", operator.subject, history).Scan(&originalFields))
+	restore := func() {
+		f.exec("update access.subject_grant set read_fields=$3 where principal_id=$1 and action=$2", operator.subject, history, originalFields)
+	}
+	defer restore()
+	f.exec("update access.subject_grant set read_fields=array_remove(read_fields,'name') where principal_id=$1 and action=$2", operator.subject, history)
+	detail := operator.call("GET", selected, nil, "", 200)
+	for _, key := range []string{"additionContext", "lifecycleContext"} {
+		defaults := detail[key].(map[string]any)["defaults"].(map[string]any)
+		if defaults["name"] != nil || defaults["effectiveDate"] != "2099-03-01" {
+			t.Fatalf("%s: form defaults must match the selected row's fields", key)
+		}
+	}
+	f.exec("update access.subject_grant set read_fields=array_remove(read_fields,'effectiveDate') where principal_id=$1 and action=$2", operator.subject, history)
+	detail = operator.call("GET", selected, nil, "", 200)
+	if detail["additionContext"] != nil || detail["lifecycleContext"] != nil || detail["selectedRecordIsFuture"] != false {
+		t.Fatal("date-dependent controls remained on a row without a readable date")
+	}
+	operator.call("POST", path+"/records/"+id+"/delete", map[string]any{"expectedSourceVersion": added["sourceVersion"], "expectedRecordRevision": added["targetRevision"]}, foundation.NewID(), 200)
 }
 
 type countryFaultStore struct {

@@ -95,6 +95,9 @@ func staffingShape(raw []byte, kind s.Kind, action string, referenceOnly ...bool
 		return nil
 	}
 	for _, key := range required {
+		if key == "operationReason" && kind != s.Position {
+			continue
+		}
 		if _, ok := obj[key]; !ok {
 			return foundation.Fail(400, "M03_INVALID_INPUT", "操作内容不完整，请重新打开表单")
 		}

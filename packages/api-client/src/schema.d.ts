@@ -948,7 +948,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/country-regions/{id}/reactivate": {
+    "/api/v1/country-regions/{id}/records/{recordId}/delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -957,7 +957,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["countryIdReactivatePost"];
+        post: operations["countryRecordDeletePost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1140,7 +1140,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/geo-areas/{id}/reactivate": {
+    "/api/v1/geo-areas/{id}/records/{recordId}/delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -1149,7 +1149,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["geoAreaIdReactivatePost"];
+        post: operations["geoAreaRecordDeletePost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1390,6 +1390,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["locationIdDeactivatePost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/locations/{id}/stop-selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["locationStopSelectionPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2349,6 +2365,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["reactivateJobFamily"];
         delete?: never;
         options?: never;
@@ -2365,6 +2385,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["insertPairJobFamily"];
         delete?: never;
         options?: never;
@@ -2381,6 +2405,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["maintainPairJobFamily"];
         delete?: never;
         options?: never;
@@ -2397,6 +2425,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["deletePairJobFamily"];
         delete?: never;
         options?: never;
@@ -2685,6 +2717,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["reactivateJob"];
         delete?: never;
         options?: never;
@@ -2701,6 +2737,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["insertPairJob"];
         delete?: never;
         options?: never;
@@ -2717,6 +2757,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["maintainPairJob"];
         delete?: never;
         options?: never;
@@ -2733,6 +2777,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["deletePairJob"];
         delete?: never;
         options?: never;
@@ -3053,6 +3101,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["reactivateGrade"];
         delete?: never;
         options?: never;
@@ -3069,6 +3121,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["insertPairGrade"];
         delete?: never;
         options?: never;
@@ -3085,6 +3141,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["maintainPairGrade"];
         delete?: never;
         options?: never;
@@ -3101,6 +3161,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["deletePairGrade"];
         delete?: never;
         options?: never;
@@ -3389,6 +3453,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["reactivateGradeLadder"];
         delete?: never;
         options?: never;
@@ -3405,6 +3473,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["insertPairGradeLadder"];
         delete?: never;
         options?: never;
@@ -3421,6 +3493,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["maintainPairGradeLadder"];
         delete?: never;
         options?: never;
@@ -3437,6 +3513,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["deletePairGradeLadder"];
         delete?: never;
         options?: never;
@@ -4493,6 +4573,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["reactivateJobFunction"];
         delete?: never;
         options?: never;
@@ -4509,6 +4593,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["insertPairJobFunction"];
         delete?: never;
         options?: never;
@@ -4525,6 +4613,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["maintainPairJobFunction"];
         delete?: never;
         options?: never;
@@ -4541,6 +4633,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @deprecated
+         * @description 仅供原提交重送。新办理按单个区间停选，误增停用从所选记录删除。
+         */
         post: operations["deletePairJobFunction"];
         delete?: never;
         options?: never;
@@ -4654,6 +4750,22 @@ export interface paths {
         get: operations["getPersonAddressType"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/person-address-types/{typeId}/stop/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deletePersonAddressTypeStop"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4900,6 +5012,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/legal-entities/{id}/purposes/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteLegalPurpose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/legal-entities/purpose-submissions/{sub}/resolve": {
         parameters: {
             query?: never;
@@ -4942,6 +5070,22 @@ export interface paths {
         get: operations["readAssignmentPolicy"];
         put?: never;
         post: operations["saveAssignmentPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assignment-policies/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteAssignmentPolicy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6974,11 +7118,12 @@ export interface components {
         };
         CompensationPlanInput: {
             /** @enum {string} */
-            action: "CREATE" | "ADD" | "CORRECT" | "DEACTIVATE" | "REACTIVATE" | "DELETE";
+            action: "CREATE" | "ADD" | "CORRECT" | "DELETE";
             code?: string;
             /** Format: date */
             effectiveDate?: string;
-            reason?: string;
+            /** @description 制度适用末日，含当日。空字符串清除原约定末日。 */
+            validThrough?: string;
             /** Format: uuid */
             recordId?: string;
             /** Format: uuid */
@@ -6999,6 +7144,10 @@ export interface components {
             revision: string;
             /** Format: date */
             effectiveDate?: string;
+            /** Format: date */
+            validThrough?: string;
+            /** Format: date */
+            endInclusive?: string;
             /** Format: date */
             endExclusive?: string;
             status?: string;
@@ -7025,7 +7174,6 @@ export interface components {
             /** Format: date */
             defaultEffectiveDate: string;
             writable: string[];
-            reasons: string[];
         };
         CompensationPlanDetail: {
             scopeDimensions: ("legalEntity" | "jobFamily" | "grade")[];
@@ -7038,14 +7186,13 @@ export interface components {
             sourceVersion: string;
             code?: string;
             record: components["schemas"]["CompensationPlanRecord"];
+            /** Format: uuid */
+            afterDeleteRecordId?: string;
             /** Format: date */
             today: string;
             dates: components["schemas"]["CompensationDate"][];
             history: boolean;
             actions: {
-                [key: string]: string[];
-            };
-            reasons: {
                 [key: string]: string[];
             };
             windows: {
@@ -7133,6 +7280,10 @@ export interface components {
             /** Format: date */
             effectiveDate?: string;
             /** Format: date */
+            validThrough?: string;
+            /** Format: date */
+            endInclusive?: string;
+            /** Format: date */
             endExclusive?: string;
             status?: string;
             operation?: string;
@@ -7173,12 +7324,11 @@ export interface components {
             unit?: string;
             precision?: number;
             record: components["schemas"]["CompensationRateRecord"];
+            /** Format: uuid */
+            afterDeleteRecordId?: string;
             /** Format: date */
             today: string;
             dates: components["schemas"]["CompensationDate"][];
-            reasons: {
-                [key: string]: string[];
-            };
             windows: {
                 [key: string]: {
                     /** Format: date */
@@ -7204,7 +7354,6 @@ export interface components {
             create: boolean;
         };
         CompensationRateContext: {
-            reasons: string[];
             units: {
                 [key: string]: string;
             };
@@ -7214,10 +7363,11 @@ export interface components {
         };
         CompensationRateInput: {
             /** @enum {string} */
-            action: "CREATE" | "ADD" | "CORRECT" | "DEACTIVATE" | "REACTIVATE" | "DELETE";
+            action: "CREATE" | "ADD" | "CORRECT" | "DELETE";
             /** Format: date */
             effectiveDate?: string;
-            reason?: string;
+            /** @description 制度适用末日，含当日。空字符串清除原约定末日。 */
+            validThrough?: string;
             /** Format: uuid */
             gradeId?: string;
             currency?: string;
@@ -7237,6 +7387,13 @@ export interface components {
         CompensationReceipt: {
             /** Format: uuid */
             submissionId: string;
+            /** Format: uuid */
+            originalSource?: string;
+            openOriginal?: boolean;
+            /** Format: date */
+            businessAt?: string;
+            deleted?: boolean;
+            applicable?: components["schemas"]["CompensationReference"];
             message?: string;
             /** @enum {string} */
             outcome: "accepted" | "rejected" | "no_change" | "not_applied";
@@ -7564,6 +7721,8 @@ export interface components {
             next?: string;
             /** Format: date */
             firstInactive?: string;
+            canRenew?: boolean;
+            canEnd?: boolean;
             processes: components["schemas"]["ContractProcess"][];
         };
         EmploymentContracts: {
@@ -8404,6 +8563,12 @@ export interface components {
             requires?: components["schemas"]["EmploymentRequiredFact"];
             locationChange?: components["schemas"]["EmploymentLocationEvidence"];
             revisions?: components["schemas"]["EmploymentRevision"][];
+            observationPeriod?: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                until?: string;
+            };
             appointment?: components["schemas"]["DecisionOption"];
             action: components["schemas"]["EmploymentAction"];
             sources?: components["schemas"]["HireAdoption"];
@@ -8811,6 +8976,9 @@ export interface components {
              * @description 本次更正直接承接的确切修订
              */
             previousRevision?: string;
+            /** Format: uuid */
+            deletedStopRevision?: string;
+            deletedBy?: string;
             /**
              * Format: uuid
              * @description 旧原件按记录时刻浏览的前一份，修订先后未留存
@@ -8829,6 +8997,7 @@ export interface components {
         PersonAddressTypeReceipt: {
             /** @enum {string} */
             outcome: "accepted" | "not_applied";
+            deletedStop?: boolean;
             item?: components["schemas"]["PersonAddressType"];
         };
         PersonAddressTypeChoice: {
@@ -8903,6 +9072,7 @@ export interface components {
                 /** Format: date */
                 day: string;
                 state: components["schemas"]["PersonAddressTypeState"];
+                canDeleteStop?: boolean;
             }[];
         };
         PersonAddressTypeList: {
@@ -8910,6 +9080,12 @@ export interface components {
             canMaintain: boolean;
             /** Format: date */
             defaultFirstDay: string;
+        };
+        DeletePersonAddressTypeStop: {
+            /** Format: uuid */
+            submissionId: string;
+            /** Format: uuid */
+            expectedRevision: string;
         };
         PersonAddressTypeCommand: {
             /** Format: uuid */
@@ -9119,11 +9295,36 @@ export interface components {
             ref: string;
         };
         DatedRuleSource: {
+            deleted?: components["schemas"]["RuleDeletion"];
             version: string;
             /** Format: date-time */
             recordedAt: string;
         };
+        RuleDeletion: {
+            /** Format: uuid */
+            previousVersion: string;
+            /** Format: uuid */
+            recordId: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: date */
+            from: string;
+            operator: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        DeleteRuleInput: {
+            /** Format: uuid */
+            expectedVersion: string;
+            /** Format: uuid */
+            recordId: string;
+            /** Format: uuid */
+            revision: string;
+        };
         RuleSaved: {
+            /** Format: date */
+            effectiveDate?: string;
+            deleted?: components["schemas"]["RuleDeletion"];
             /** Format: uuid */
             submissionId: string;
             /** @enum {string} */
@@ -9274,7 +9475,7 @@ export interface components {
             changes?: components["schemas"]["GeoAreaChangesInput"];
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             operationType: string;
         };
         GeoAreaAdditionContext: {
@@ -9339,7 +9540,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             operationType: string;
         };
         GeoAreaDetail: {
@@ -9507,7 +9708,7 @@ export interface components {
             changes?: components["schemas"]["CountryChangesInput"];
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             operationType: string;
         };
         CountryAdditionContext: {
@@ -9569,7 +9770,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             operationType: string;
         };
         CountryDetail: {
@@ -9725,6 +9926,8 @@ export interface components {
             until?: string;
         };
         AccessMandate: {
+            /** Format: date-time */
+            issuedAt?: string;
             state?: string;
             canRevoke?: boolean;
             id: string;
@@ -11173,7 +11376,7 @@ export interface components {
             changes?: components["schemas"]["LocationChangesInput"];
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             /** @enum {string} */
             operationType: "CREATE" | "CHANGE" | "DEACTIVATE" | "REACTIVATE";
         };
@@ -11250,7 +11453,7 @@ export interface components {
             effectiveDate?: string;
             geoAreaId?: string | null;
             name: string;
-            operationReason: string;
+            operationReason?: string;
             /** @enum {string} */
             operationType: "CREATE" | "CHANGE" | "DEACTIVATE" | "REACTIVATE";
             postalCode?: string | null;
@@ -11274,6 +11477,7 @@ export interface components {
             headSourceVersion: string;
             id: string;
             lifecycleContext?: components["schemas"]["LocationLifecycleContext"] | null;
+            selectionEndContext?: components["schemas"]["LocationLifecycleContext"] | null;
             nameGuidance: string;
             pairDeletion?: components["schemas"]["LocationPairContext"] | null;
             pairInsertion?: components["schemas"]["PairInsertionContext"] | null;
@@ -11342,7 +11546,7 @@ export interface components {
         };
         LocationPreviewInput: {
             /** @enum {string} */
-            action: "CREATE" | "ADD" | "CORRECT" | "DELETE" | "REDATE" | "DEACTIVATE" | "REACTIVATE";
+            action: "CREATE" | "ADD" | "CORRECT" | "DELETE" | "REDATE" | "DEACTIVATE" | "REACTIVATE" | "STOP_SELECTION";
             anchorRecordId?: string;
             changes?: components["schemas"]["LocationChangesInput"];
             classification?: components["schemas"]["Classification"] | null;
@@ -11375,6 +11579,8 @@ export interface components {
             reasonLabel?: string | null;
             recordId: string;
             revision: string;
+            operatingOpen?: boolean;
+            selectionEnded?: boolean;
             state?: string | null;
             typeLabel?: string | null;
         };
@@ -11477,7 +11683,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             operationType: string;
         };
         EnterpriseAddInput: {
@@ -11655,7 +11861,7 @@ export interface components {
             changes?: components["schemas"]["LegalEntityChangesInput"];
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             /** @enum {string} */
             operationType: "CREATE" | "CHANGE" | "DEACTIVATE" | "REACTIVATE";
         };
@@ -11702,6 +11908,8 @@ export interface components {
             /** @enum {string} */
             subjectType?: "legal_person" | "branch" | "unincorporated" | "other";
             registrationType?: string | null;
+            /** Format: date */
+            registrationDate?: string | null;
             registrationNumber?: string | null;
             establishingOrganization?: string | null;
         };
@@ -11734,9 +11942,11 @@ export interface components {
             countryRegionId: string;
             effectiveDate?: string;
             name: string;
-            operationReason: string;
+            operationReason?: string;
             /** @enum {string} */
             operationType: "CREATE" | "CHANGE" | "DEACTIVATE" | "REACTIVATE";
+            /** Format: date */
+            registrationDate?: string | null;
             registrationNumber?: string | null;
             establishingOrganization?: string | null;
         };
@@ -11857,6 +12067,8 @@ export interface components {
             operationReason?: string | null;
             operationSummary?: components["schemas"]["OperationSummary"] | null;
             operationType?: string | null;
+            /** Format: date */
+            registrationDate?: string | null;
             registrationNumber?: (string | null) | null;
             reasonLabel?: string | null;
             recordId: string;
@@ -11967,7 +12179,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             expectedSourceVersion: string;
-            operationReason: string;
+            operationReason?: string;
             operationType: string;
         };
         StaffingCapabilities: {
@@ -12056,6 +12268,10 @@ export interface components {
         StaffingResult: {
             positionId?: string;
             originalSourceVersion?: string;
+            /** Format: uuid */
+            deletedRecordId?: string;
+            /** Format: uuid */
+            deletedRecordRevision?: string;
             departmentId?: string;
             quotaChanges?: {
                 targetKind: string;
@@ -12434,6 +12650,12 @@ export interface components {
             capabilities: components["schemas"]["StaffingCapabilities"];
         };
         JobFamilyResult: {
+            /** Format: uuid */
+            originalSourceVersion?: string;
+            /** Format: uuid */
+            deletedRecordId?: string;
+            /** Format: uuid */
+            deletedRecordRevision?: string;
             /** @enum {string} */
             kind: "jobfamily" | "job";
             submissionId: string;
@@ -12480,14 +12702,14 @@ export interface components {
             /** @enum {string} */
             operationType: "CREATE";
             /** @enum {string} */
-            operationReason: "NEW_JOB_FUNCTION";
+            operationReason?: "NEW_JOB_FUNCTION";
         };
         JobFamilyCreateInput: {
             code: string;
             name: string;
             effectiveDate?: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             description?: string;
         };
         JobContext: {
@@ -12601,6 +12823,12 @@ export interface components {
             capabilities: components["schemas"]["StaffingCapabilities"];
         };
         JobResult: {
+            /** Format: uuid */
+            originalSourceVersion?: string;
+            /** Format: uuid */
+            deletedRecordId?: string;
+            /** Format: uuid */
+            deletedRecordRevision?: string;
             /** @enum {string} */
             kind: "jobfamily" | "job";
             submissionId: string;
@@ -12638,7 +12866,7 @@ export interface components {
             name: string;
             effectiveDate?: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             /** Format: uuid */
             jobFunctionId: string;
             jobFamilyId: string;
@@ -12650,14 +12878,13 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             changes?: components["schemas"]["JobFamilyChangesInput"];
         };
         JobFamilyCorrectInput: {
             expectedSourceVersion: string;
             expectedRecordRevision: string;
             changes?: components["schemas"]["JobFamilyChangesInput"];
-            classification?: components["schemas"]["StaffingClassification"];
             newEffectiveDate?: string;
         };
         JobFamilyRedateInput: {
@@ -12674,7 +12901,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
         };
         JobFamilyReactivateInput: {
             expectedSourceVersion: string;
@@ -12717,14 +12944,13 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             changes?: components["schemas"]["StaffingChangesInput"];
         };
         JobCorrectInput: {
             expectedSourceVersion: string;
             expectedRecordRevision: string;
             changes?: components["schemas"]["StaffingChangesInput"];
-            classification?: components["schemas"]["StaffingClassification"];
             newEffectiveDate?: string;
         };
         JobRedateInput: {
@@ -12741,7 +12967,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
         };
         JobReactivateInput: {
             expectedSourceVersion: string;
@@ -12883,6 +13109,12 @@ export interface components {
             capabilities: components["schemas"]["StaffingCapabilities"];
         };
         GradeResult: {
+            /** Format: uuid */
+            originalSourceVersion?: string;
+            /** Format: uuid */
+            deletedRecordId?: string;
+            /** Format: uuid */
+            deletedRecordRevision?: string;
             /** @enum {string} */
             kind: "grade";
             submissionId: string;
@@ -12920,7 +13152,7 @@ export interface components {
             name: string;
             effectiveDate?: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             description?: string;
         };
         GradeAddInput: {
@@ -12928,14 +13160,13 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             changes?: components["schemas"]["GradeChangesInput"];
         };
         GradeCorrectInput: {
             expectedSourceVersion: string;
             expectedRecordRevision: string;
             changes?: components["schemas"]["GradeChangesInput"];
-            classification?: components["schemas"]["StaffingClassification"];
             newEffectiveDate?: string;
         };
         GradeRedateInput: {
@@ -12952,7 +13183,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
         };
         GradeReactivateInput: {
             expectedSourceVersion: string;
@@ -13116,6 +13347,12 @@ export interface components {
             capabilities: components["schemas"]["StaffingCapabilities"];
         };
         GradeLadderResult: {
+            /** Format: uuid */
+            originalSourceVersion?: string;
+            /** Format: uuid */
+            deletedRecordId?: string;
+            /** Format: uuid */
+            deletedRecordRevision?: string;
             /** @enum {string} */
             kind: "gradeladder";
             submissionId: string;
@@ -13154,7 +13391,7 @@ export interface components {
             name: string;
             effectiveDate?: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             description?: string;
         };
         GradeLadderAddInput: {
@@ -13162,14 +13399,13 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
             changes?: components["schemas"]["GradeLadderChangesInput"];
         };
         GradeLadderCorrectInput: {
             expectedSourceVersion: string;
             expectedRecordRevision: string;
             changes?: components["schemas"]["GradeLadderChangesInput"];
-            classification?: components["schemas"]["StaffingClassification"];
             newEffectiveDate?: string;
         };
         GradeLadderRedateInput: {
@@ -13186,7 +13422,7 @@ export interface components {
             anchorRecordId: string;
             effectiveDate: string;
             operationType: string;
-            operationReason: string;
+            operationReason?: string;
         };
         GradeLadderReactivateInput: {
             expectedSourceVersion: string;
@@ -16104,7 +16340,7 @@ export interface operations {
             };
         };
     };
-    countryIdReactivatePost: {
+    countryRecordDeletePost: {
         parameters: {
             query?: never;
             header: {
@@ -16113,26 +16349,18 @@ export interface operations {
             };
             path: {
                 id: string;
+                recordId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CountryAddInput"];
+                "application/json": components["schemas"]["DeleteInput"];
             };
         };
         responses: {
             /** @description Current result */
             200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CountryResult"];
-                };
-            };
-            /** @description Current result */
-            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16575,7 +16803,7 @@ export interface operations {
             };
         };
     };
-    geoAreaIdReactivatePost: {
+    geoAreaRecordDeletePost: {
         parameters: {
             query?: never;
             header: {
@@ -16584,26 +16812,18 @@ export interface operations {
             };
             path: {
                 id: string;
+                recordId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GeoAreaAddInput"];
+                "application/json": components["schemas"]["DeleteInput"];
             };
         };
         responses: {
             /** @description Current result */
             200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GeoAreaResult"];
-                };
-            };
-            /** @description Current result */
-            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17168,6 +17388,53 @@ export interface operations {
         };
     };
     locationIdDeactivatePost: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationDeactivateInput"];
+            };
+        };
+        responses: {
+            /** @description Current result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationResult"];
+                };
+            };
+            /** @description Current result */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationResult"];
+                };
+            };
+            /** @description Rejected or unavailable; unknown writes must resolve their original identity. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    locationStopSelectionPost: {
         parameters: {
             query?: never;
             header: {
@@ -25555,6 +25822,43 @@ export interface operations {
             };
         };
     };
+    deletePersonAddressTypeStop: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                typeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeletePersonAddressTypeStop"];
+            };
+        };
+        responses: {
+            /** @description 删除停用记录后保存的配置修订 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonAddressType"];
+                };
+            };
+            /** @description 请求未获受理 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonError"];
+                };
+            };
+        };
+    };
     getPersonAddressTypeRevision: {
         parameters: {
             query?: never;
@@ -26138,6 +26442,44 @@ export interface operations {
             };
         };
     };
+    deleteLegalPurpose: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteRuleInput"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSaved"];
+                };
+            };
+            /** @description Rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     resolveLegalPurposeSubmission: {
         parameters: {
             query?: never;
@@ -26252,6 +26594,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AssignmentPolicyChange"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSaved"];
+                };
+            };
+            /** @description Rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteAssignmentPolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteRuleInput"];
             };
         };
         responses: {

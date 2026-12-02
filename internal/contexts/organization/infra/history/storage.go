@@ -165,6 +165,26 @@ func Locate(ctx context.Context, tx pgx.Tx, kind Kind, instance, object, source 
 	return n, e
 }
 
+// LoadSourceChunk locates one exact source for a state or its recorded operation.
+func LoadSourceChunk(ctx context.Context, tx pgx.Tx, kind Kind, instance, object, source string) (Chunk, int, error) {
+	number, err := Locate(ctx, tx, kind, instance, object, source)
+	if err != nil {
+		return Chunk{}, 0, err
+	}
+	chunk, err := LoadChunk(ctx, tx, kind, instance, object, number)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Chunk{}, 0, compact.ErrCorrupt
+	}
+	if err != nil {
+		return Chunk{}, 0, err
+	}
+	slot := chunk.Index(source)
+	if slot < 0 {
+		return Chunk{}, 0, compact.ErrCorrupt
+	}
+	return chunk, slot, nil
+}
+
 func hashParts(parts [][]byte) []byte {
 	h := sha256.New()
 	_, _ = h.Write(binary.BigEndian.AppendUint32(nil, uint32(len(parts))))

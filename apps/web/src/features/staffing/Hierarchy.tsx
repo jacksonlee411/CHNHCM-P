@@ -1,9 +1,10 @@
 import {useState, useRef, useEffect, useLayoutEffect} from 'react';
 import {Alert,Box,Button,IconButton,Stack,Typography} from '@mui/material';
+import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import {Link,useSearchParams} from 'react-router-dom';
-import {ObjectTextField,recordedTime,HistoryNotice,ListControl,RecordBackButton,SearchControl} from '@chnhcm/ui';
+import {ObjectTextField,recordedTime,HistoryNotice,RecordPage,ObjectDetailSheet,ObjectDetailIdentity,RecordBackButton,SearchControl} from '@chnhcm/ui';
 import {usePageTitle} from '../../shared/navigation';
 import {paths} from './api';
 import {useStructure,nodeHref,nodeLabel,structurePath,type Node,type Query} from './structure';
@@ -122,13 +123,15 @@ export function HierarchyPage({session}:{session:{instanceId:string;subjectId:st
   }
   const back=structurePath+'?'+params;
   const listBack = params.get('listBack') ?? paths.position;
-  return <Box className="standard-page" aria-busy={!root}>
-    <ListControl title="岗位上下级"
-      action={<RecordBackButton component={Link} to={listBack.split('?')[0] === paths.position ? listBack : paths.position} />}
-      search={<SearchControl value={input} onChange={setInput} label="查找岗位" onSearch={()=>change({q:input.trim(),focus:''})}/>}
-    />
-    {version && <HistoryNotice label="返回当前结构" onReturn={()=>change({sourceVersion:''})}/>}
-    <Box className="page-scroll" data-page-scroll data-page-scroll-ready={!!root} tabIndex={0} aria-label="岗位上下级" sx={{p:2}}>
+  return <RecordPage
+    busy={!root}
+    ready={!!root}
+    bodyLabel="岗位上下级"
+    identity={<RecordBackButton component={Link} to={listBack.split('?')[0] === paths.position ? listBack : paths.position} />}
+    actions={<SearchControl value={input} onChange={setInput} label="查找岗位" onSearch={()=>change({q:input.trim(),focus:''})}/>}
+    notices={version && <HistoryNotice label="返回当前结构" onReturn={()=>change({sourceVersion:''})}/>}
+  >
+    <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<AccountTreeOutlined/>} title="岗位上下级" />}>
       <Stack spacing={1}>
         <StructureControls key={version}
           day={day||root?.data?.businessAt||''}
@@ -145,6 +148,6 @@ export function HierarchyPage({session}:{session:{instanceId:string;subjectId:st
             back={back} locate={id=>change({focus:id,q:''})} memory={range}/>}</Box>
         </>}
       </Stack>
-    </Box>
-  </Box>
+    </ObjectDetailSheet>
+  </RecordPage>
 }

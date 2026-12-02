@@ -94,6 +94,10 @@ test('304 正常菜单完整维护：首条、插入、更正、删除、固定�
 
 test('304 草稿取消、冲突重读和丢失响应查回', async ({ page }) => {
   test.setTimeout(120000); await deferAutomaticConfirmation(page); await open(page); await menu(page); await reset(page);
+  const add = page.getByRole('button', { name: /^(新增记录|插入记录)$/ });
+  await add.press('Enter');
+  await page.getByRole('button', { name: '取消编辑', exact: true }).press('Enter');
+  await expect(add).toBeFocused();
   const before = await read(page); await openMoreActions(page); await page.getByRole('menuitem', { name: '更正记录', exact: true }).click();
   await page.getByRole('textbox', { name: '中文名称', exact: true }).fill('未保存草稿');
   await page.getByRole('button', { name: '取消编辑', exact: true }).click(); await page.getByRole('button', { name: '继续编辑', exact: true }).click();

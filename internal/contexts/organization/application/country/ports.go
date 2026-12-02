@@ -47,6 +47,7 @@ type Unit interface {
 	Lock(context.Context, string) error
 	Load(context.Context, string, string) (State, error)
 	List(context.Context, org.ListInput, []string, string) (org.CountryList, error)
+	OperationAt(context.Context, string, string) (Operation, error)
 	History(context.Context, string, string) ([]Operation, error)
 	Persist(context.Context, Write) (org.CountryResult, error)
 }

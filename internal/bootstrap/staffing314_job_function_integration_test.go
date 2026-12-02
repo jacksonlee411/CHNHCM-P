@@ -159,7 +159,7 @@ func TestStaffing314IndependentJobCandidates(t *testing.T) {
 		"anchorRecordId": rec307(job)["recordId"], "deactivationDate": "2020-01-01", "reactivationDate": "2022-01-01",
 		"referenceQ": "期间职类",
 	}
-	check(functions, pair, function["objectId"], "2022-01-01")
+	check(functions, pair, nil, "")
 	pair["reactivationDate"] = "2021-01-01"
 	check(functions, pair, nil, "")
 

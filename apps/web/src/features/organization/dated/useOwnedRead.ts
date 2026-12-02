@@ -3,12 +3,13 @@ import { sessionGuard, unwrap } from '@chnhcm/api-client';
 import type { ApiResponse } from './useSubmission';
 
 /** Each query key owns its response only while mounted in the same session. */
-export function useOwnedRead<T>(key: string, callbacks: {
+export function useOwnedRead<T>(key: string | null, callbacks: {
   request: (signal: AbortSignal) => Promise<ApiResponse<T>>; start: () => void;
   accept: (value: T) => void; reject: (error: unknown) => void;
 }) {
   const latest = useRef(callbacks); latest.current = callbacks;
   useEffect(() => {
+    if (key === null) return;
     let active = true; const controller = new AbortController();
     const invalidate = () => { active = false; controller.abort(); };
     window.addEventListener('chnhcm-session-invalidated', invalidate);

@@ -119,7 +119,7 @@ export async function checkPairPeriod(page: Page, segment: string, action: strin
 
 // The stable directory ID is the same on both sides of the deletion. Only the
 // exact label adopted by the restored record changes.
-export async function checkAdoptedLabelOnPairDelete(page: Page, segment: 'legal-entities' | 'locations', area = false) {
+export async function checkAdoptedLabelOnDelete(page: Page, segment: 'legal-entities' | 'locations', area = false) {
   const { openMoreActions } = await import('./fixtures');
   const { withPolicy } = await import('./grants');
   const route = new URL(page.url()).pathname;
@@ -147,12 +147,15 @@ export async function checkAdoptedLabelOnPairDelete(page: Page, segment: 'legal-
   };
   await rename(newName);
   try {
-    const prefix = segment === 'locations' ? 'LOCATION' : 'ENTITY';
-    expect((await request(page, 'POST', api + '/lifecycle-pairs/insert', {
+    const result = await request(page, 'POST', api + '/records', {
       expectedSourceVersion: head.headSourceVersion, anchorRecordId: first.recordId,
-      deactivationDate: '2021-01-01', deactivationReason: prefix + '_CLOSURE',
-      reactivationDate: '2022-01-01', reactivationReason: prefix + '_RESUMPTION',
-    }, randomUUID())).status).toBe(200);
+      effectiveDate: '2021-01-01', operationType: 'CHANGE', changes:{name:'独立采用样本'},
+    }, randomUUID());
+    expect(result.status, result.body.message).toBe(201);
+    const selected = (await get(api + '?selectedRecordId='+result.body.selectedRecordId)).selectedRecord;
+    expect((await request(page,'POST',api+'/records/'+selected.recordId+'/redate',{
+      expectedSourceVersion:result.body.sourceVersion,expectedRecordRevision:selected.revision,newEffectiveDate:'2022-01-01',
+    },randomUUID())).status).toBe(200);
   } finally {
     await rename(originalName);
   }
@@ -161,44 +164,84 @@ export async function checkAdoptedLabelOnPairDelete(page: Page, segment: 'legal-
   const selection = '?selectedRecordId=' + resume.recordId;
   const label = (row: {countryName: string; geoAreaPath: {name: string}[]}) =>
     area ? row.geoAreaPath.map(node => node.name).join(' / ') : row.countryName;
-  const idKey = area ? 'geoAreaId' : 'countryRegionId';
-  const changes = (await get(api + selection)).pairDeletion.changes;
-  expect(changes).toHaveLength(1);
-  expect(changes[0]).toMatchObject({start: '2022-01-01', endExclusive: null, endInclusive: null});
-  expect(changes[0].before[idKey]).toBe(first[idKey]);
-  expect(changes[0].after[idKey]).toBe(first[idKey]);
-  expect(label(changes[0].before)).toBe(renamedLabel);
-  expect(label(changes[0].after)).toBe(originalLabel);
-
+  expect(label(resume)).toBe(renamedLabel);
+  expect(label(first)).toBe(originalLabel);
   const openDelete = async () => {
     await page.goto(route + selection);
     await openMoreActions(page);
-    await page.getByRole('menuitem', {name: '删除停用与重新启用', exact: true}).click();
-    return page.getByRole('dialog', {name: '删除停用与重新启用', exact: true});
+    await page.getByRole('menuitem', {name: '删除记录', exact: true}).click();
   };
-  let dialog = await openDelete();
-  const summary = dialog.getByLabel('删除后的资料变化');
-  await expect(summary.getByText('自 2022-01-01 起', {exact:true})).toBeVisible();
-  await expect(summary.getByText((area ? '行政区划' : '国家/地区') + '：' + renamedLabel + ' → ' + originalLabel, {exact:true})).toBeVisible();
-  expect(await summary.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await dialog.getByRole('button', {name:'取消', exact:true}).click();
+  await openDelete();
+  await page.getByRole('button',{name:'取消编辑',exact:true}).click();
   expect((await get(api)).headSourceVersion).toBe(updated.headSourceVersion);
-
-  await withPolicy(page, async (where, mutate) => {
+  await withPolicy(page, async (where,mutate) => {
     const action = area ? 'geoarea.history.read' : 'country.history.read';
     mutate(`DELETE FROM access.subject_grant WHERE ${where} AND action='${action}'`);
-    expect((await get(api + selection)).pairDeletion.changes).toEqual([]);
-    dialog = await openDelete();
-    await expect(dialog.getByLabel('删除后的资料变化')).toHaveCount(0);
-    await dialog.getByRole('button', {name: '取消', exact: true}).click();
+    await page.goto(route+selection+'&sourceVersion='+updated.headSourceVersion);
+    await expect(page.getByRole('heading',{level:1})).toBeVisible();
+    await expect(page.getByText(renamedLabel,{exact:true})).toHaveCount(0);
   });
-
-  dialog = await openDelete();
-  await dialog.getByRole('button', {name:'删除两条记录', exact:true}).click();
-  await expect(dialog).toHaveCount(0);
+  await openDelete();
+  await page.getByRole('button',{name:'确认删除',exact:true}).click();
+  await expect(page.locator('.object-form')).toHaveCount(0);
   const after = await get(api);
   expect(after.timeline).toHaveLength(1);
   expect(label(after.selectedRecord)).toBe(originalLabel);
   const original = await get(api + selection + '&sourceVersion=' + updated.headSourceVersion);
   expect(label(original.selectedRecord)).toBe(renamedLabel);
+}
+
+export async function checkFutureReceipt(page: Page, segment: 'locations' | 'legal-entities') {
+  const { openMoreActions } = await import('./fixtures');
+  const path = '/api/v1/' + segment + '/' + new URL(page.url()).pathname.split('/').at(-1);
+  const location = segment === 'locations';
+  const field = location ? 'addressLine' : 'establishingOrganization';
+  const input = page.getByRole('textbox',{name:location ? '详细地址' : '设立单位说明',exact:true});
+  const day = '2099-12-17';
+  const first = '未来记录第一次更正';
+  await page.getByRole('button',{name:'新增记录',exact:true}).click();
+  await page.locator('#record-date').fill(day);
+  await input.fill('预排资料');
+  await page.getByRole('button',{name:'保存',exact:true}).click();
+  await expect(page.locator('.object-form')).toHaveCount(0);
+  await expect(page.getByRole('navigation',{name:'生效日期'}).locator('[aria-current="date"]')).toContainText(day);
+  await openMoreActions(page);
+  await page.getByRole('menuitem',{name:'更正记录',exact:true}).click();
+  await expect(input).toHaveValue('预排资料');
+  await input.fill(first);
+  let release!:() => void;
+  const delayed = new Promise<void>(resolve => {release=resolve;});
+  let accepted!:(v:{sourceVersion:string;selectedRecordId:string})=>void;
+  const receipt=new Promise<{sourceVersion:string;selectedRecordId:string}>(resolve=>{accepted=resolve;});
+  await page.route('**'+path+'/records/*/correct',async route=>{
+    const response=await route.fetch();
+    expect(response.status()).toBe(200);
+    expect(route.request().postDataJSON()).not.toHaveProperty('newEffectiveDate');
+    accepted(await response.json());
+    await delayed;
+    await route.fulfill({response});
+  },{times:1});
+  try {
+    await page.getByRole('button',{name:'保存',exact:true}).click();
+    const saved=await receipt;
+    const late=page.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/correct'));
+    await page.getByRole('link',{name:'返回列表',exact:true}).click();
+    await page.getByRole('button',{name:'离开此页',exact:true}).click();
+    await expect(page.getByRole('heading',{name:location?'地点':'法律实体',level:1,exact:true})).toBeVisible();
+    release();
+    await (await late).finished();
+    const current=(await request(page,'GET',path+'?selectedRecordId='+saved.selectedRecordId)).body.selectedRecord;
+    expect(current.effectiveDate).toBe(day);
+    const next=await request(page,'POST',path+'/records/'+saved.selectedRecordId+'/correct',{
+      expectedSourceVersion:saved.sourceVersion,expectedRecordRevision:current.revision,changes:{[field]:'另一笔独立资料'},
+    },randomUUID());
+    expect(next.status,next.body.message).toBe(200);
+    await page.getByRole('button',{name:'查看保存结果',exact:true}).click();
+    await page.getByRole('link',{name:'查看保存结果',exact:true}).click();
+    await expect(page.getByText('正在查看只读历史资料',{exact:true})).toBeVisible();
+    const query=new URL(page.url()).searchParams;
+    expect(query.get('sourceVersion')).toBe(saved.sourceVersion);
+    expect(query.get('selectedRecordId')).toBe(saved.selectedRecordId);
+    await expect(page.locator('.object-detail-field').filter({has:page.getByText(location ? '详细地址' : '设立单位说明',{exact:true})})).toContainText(first);
+  } finally {release();}
 }

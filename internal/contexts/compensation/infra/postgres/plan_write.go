@@ -7,7 +7,6 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"strings"
 
 	app "chnhcm.local/chnhcm/internal/contexts/compensation/application"
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
@@ -55,11 +54,7 @@ func (s *Store) loadPlan(ctx context.Context, u *unit, id string, lock bool) (st
 	return
 }
 func (s *Store) SavePlan(ctx context.Context, cred foundation.Credentials, id, submission string, in c.WritePlan) (c.Receipt, error) {
-	fields, err := app.PlanFields(in)
-	if err != nil {
-		return c.Receipt{}, err
-	}
-	return saveCommand(ctx, s, cred, planCommands, id, submission, in.Action, fields, in, s.applyPlan)
+	return saveCommand(ctx, s, cred, planCommands, id, submission, in.Action, in, app.PlanFields, s.applyPlan)
 }
 
 type changedPlan struct {
@@ -99,13 +94,17 @@ func (s *Store) applyPlan(ctx context.Context, u *unit, id string, in c.WritePla
 	if err != nil {
 		return out, err
 	}
-	out = c.Receipt{ObjectID: state.ID, Version: state.Version, RecordID: change.Target.ID, Revision: change.Target.Revision, Outcome: "no_change"}
+	out = c.Receipt{ObjectID: state.ID, Version: state.Version, RecordID: change.Target.ID, Revision: change.Target.Revision, BusinessAt: change.Target.Start, Outcome: "no_change"}
 	if !change.Changed {
-		return out, nil
+		err = finishReceipt(ctx, u, s.Instance, planCommands, in.Action, &out, change.Target, change.Records)
+		return out, err
 	}
 	out.Version = foundation.NewID()
 	out.Outcome = "accepted"
 	err = s.persistPlan(ctx, u, state, change, in.Action, out.Version)
+	if err == nil {
+		err = finishReceipt(ctx, u, s.Instance, planCommands, in.Action, &out, change.Target, change.Records)
+	}
 	return
 }
 func (s *Store) preparePlan(ctx context.Context, u *unit, state app.PlanState, in c.WritePlan, explicit []string) (change changedPlan, err error) {
@@ -115,18 +114,11 @@ func (s *Store) preparePlan(ctx context.Context, u *unit, state app.PlanState, i
 		change.Previous = &prior[at]
 		change.PreviousUntil = prior.Period(at).Until
 	}
-	originalOp := in.Action
-	if in.Action == "CORRECT" && at >= 0 {
-		originalOp = prior[at].Operation
-		if !prior[at].Active && len(in.Changes) > 0 {
-			return change, d.Invalid("changes", "停用记录沿用前段计划内容")
-		}
-	}
-	if in.Reason != "" && !slices.Contains(d.PlanReasons(originalOp), strings.TrimSpace(in.Reason)) {
-		return change, d.Invalid("reason", "请选择该操作的办理原因")
+	if in.Action == "CORRECT" && at >= 0 && !prior[at].Active && len(in.Changes) > 0 {
+		return change, d.Invalid("changes", "历史空档只能更正其起日")
 	}
 	var incoming app.IncomingPlan
-	edit := d.Edit{Action: in.Action, Date: in.EffectiveDate, Reason: strings.TrimSpace(in.Reason), RecordID: in.RecordID, ExpectedRevision: in.ExpectedRevision}
+	edit := d.Edit{Action: in.Action, Date: in.EffectiveDate, ValidThrough: in.ValidThrough, RecordID: in.RecordID, ExpectedRevision: in.ExpectedRevision}
 	records, target, err := d.Amend(prior, edit, func(base d.PlanTerms) (d.PlanTerms, error) {
 		next, e := app.ReadPlanInput(base, in.Changes)
 		if len(next.ExtraFields) > 0 {
@@ -167,7 +159,7 @@ func (s *Store) preparePlan(ctx context.Context, u *unit, state app.PlanState, i
 			}
 		}
 	}
-	if at >= 0 && proposed == nil && reflect.DeepEqual(target.Data, prior[at].Data) && (in.Action == "ADD" || in.Action == "CORRECT" && target.Start == prior[at].Start && target.Reason == prior[at].Reason) {
+	if at >= 0 && proposed == nil && reflect.DeepEqual(target.Data, prior[at].Data) && ((in.Action == "ADD" && prior[at].Active && prior[at].ValidThrough == "" && target.ValidThrough == "") || (in.Action == "CORRECT" && target.Start == prior[at].Start && target.ValidThrough == prior[at].ValidThrough)) {
 		return changedPlan{Records: prior, Target: prior[at]}, nil
 	}
 	oldIndex := map[string]int{}
@@ -175,7 +167,7 @@ func (s *Store) preparePlan(ctx context.Context, u *unit, state app.PlanState, i
 		oldIndex[r.ID] = i
 	}
 	// Lock the old as well as the new rate references. Removing the last use
-	// serializes with a rate deactivation under the same lock as a new use.
+	// serializes with a shortened rate term under the same lock as a new use.
 	ids := append(planRateIDs(prior), planRateIDs(records)...)
 	slices.Sort(ids)
 	rates := map[string]app.RateState{}
@@ -196,10 +188,6 @@ func (s *Store) preparePlan(ctx context.Context, u *unit, state app.PlanState, i
 			change.Until = p.Until
 		}
 		if !r.Active {
-			if i > 0 && !reflect.DeepEqual(r.Data, records[i-1].Data) {
-				r.Data = records[i-1].Data
-				r.Revision = foundation.NewID()
-			}
 			continue
 		}
 		old, existed := oldIndex[r.ID]

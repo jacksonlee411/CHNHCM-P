@@ -614,6 +614,10 @@ func (u *unit) readActionOriginal(ctx context.Context, c f.Credentials, id, revi
 				transfer.After.Duty = nil
 			}
 		}
+		out.ObservationPeriod, e = u.originalAttendancePeriod(ctx, a, transfer.After.Duty)
+		if e != nil {
+			return e
+		}
 		if !disclosure.from {
 			transfer.BeforePosition, transfer.BeforePositionName = "", ""
 			transfer.BeforeGrade = nil

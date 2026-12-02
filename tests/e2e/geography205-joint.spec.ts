@@ -48,8 +48,8 @@ test('地理205 三对象正常菜单：目录更名停选、旧采用保持、�
   await rename(page, '中西區（G5联合验收）');
   const nextDay = (day: string) => new Date(Date.parse(day + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
   const lastDay = areaBefore.timeline.at(-1).effectiveDate;
-  const stopDay = lastDay < '2019-01-01' ? '2019-01-01' : nextDay(lastDay), resumeDay = nextDay(stopDay);
-  expect(resumeDay < '2020-01-01').toBe(true);
+  const stopDay = lastDay < '2019-01-01' ? '2019-01-01' : nextDay(lastDay);
+  expect(stopDay < '2020-01-01').toBe(true);
   let stopped = false;
   const restoreName = async (type: string, id: string, name: string) => {
     const current = (await request(page, 'GET', `/api/v1/${type}/${id}`)).body, r = current.selectedRecord;
@@ -58,8 +58,9 @@ test('地理205 三对象正常菜单：目录更名停选、旧采用保持、�
   };
   const resume = async () => {
     const current = (await request(page, 'GET', `/api/v1/geo-areas/${areaID}`)).body;
-    const saved = await request(page, 'POST', `/api/v1/geo-areas/${areaID}/reactivate`, {expectedSourceVersion: current.headSourceVersion, anchorRecordId: current.selectedRecord.recordId, effectiveDate: resumeDay, operationType: 'REACTIVATE', operationReason: 'RESUME_SELECTION'}, randomUUID());
-    expect(saved.status).toBe(201); stopped = false;
+    const selected = current.selectedRecord;
+    const saved = await request(page, 'POST', `/api/v1/geo-areas/${areaID}/records/${selected.recordId}/delete`, {expectedSourceVersion: current.headSourceVersion, expectedRecordRevision: selected.revision}, randomUUID());
+    expect(saved.status).toBe(200); stopped = false;
   };
   try {
     const old = (await request(page, 'GET', `/api/v1/locations/${original.id}`)).body;

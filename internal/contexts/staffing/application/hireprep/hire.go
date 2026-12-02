@@ -144,6 +144,7 @@ type InitialRecordPosition struct {
 }
 
 type Original struct {
+	ObservationPeriod *f.Period              `json:"observationPeriod,omitempty"`
 	PersonName        string                 `json:"personName,omitempty"`
 	PersonNumber      string                 `json:"personNumber,omitempty"`
 	InitialPosition   *InitialRecordPosition `json:"initialRecordPosition,omitempty"`

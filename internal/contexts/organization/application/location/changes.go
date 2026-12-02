@@ -95,7 +95,7 @@ func (s Service) Changes(ctx context.Context, c access.Credentials, q org.Change
 	if !foundation.ValidID(q.ID) {
 		return out, fault("M02_INVALID_INPUT", "", "地点标识无效")
 	}
-	if err = changelog.Normalize(&q, changeFields); err != nil {
+	if err = changelog.Normalize(&q, changeFields, "STOP_SELECTION"); err != nil {
 		return
 	}
 	err = s.read(ctx, c, func(u Unit) error {

@@ -35,7 +35,7 @@ func TestJobFunctionImplicitWriteIntervals(t *testing.T) {
 		{"增加更早首条且共有期相同", timeline(mar, "A"), timeline(jan, "B", mar, "A"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if functionChanged(tc.before, tc.after) != tc.want {
+			if classificationChanged(tc.before, tc.after, "jobFunctionId") != tc.want {
 				t.Fatal("期间归类判定错误")
 			}
 		})

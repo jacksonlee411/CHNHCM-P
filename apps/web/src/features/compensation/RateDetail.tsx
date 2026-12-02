@@ -1,12 +1,15 @@
+import { PolicyDateQuery } from './PolicyDateQuery';
+import { ConfigurationReceipt } from './Recovery';
 import { payReturn } from './basePay';
 import { useEffect, useRef, useState } from 'react';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import { Alert, Box, Button, IconButton, Menu, MenuItem, Tab, Tabs, Typography } from '@mui/material';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { EffectiveDates, HistoryNotice, ObjectDetailField, ObjectDetailIdentity, ObjectDetailSection, ObjectDetailSheet,
-  RecordBackButton, RecordControl, SourceExplanation, recordedTime } from '@chnhcm/ui';
+import { EffectiveDates, HistoryNotice, ObjectDetailField, ObjectDetailIdentity, ObjectDetailSection, ObjectDetailSheet, ObjectViewPanels,
+  RecordBackButton, RecordPage, SourceExplanation, recordedTime } from '@chnhcm/ui';
 import { useMaintenanceSearchParams, usePageTitle } from '../../shared/navigation';
+import { useLogReturn } from '../../shared/dated/OperationLog';
 import { useRead } from '../../shared/useRead';
 import { paths as staffingPaths } from '../staffing/api';
 import { RateEditor, type RateDraftBackup } from './RateEditor';
@@ -31,6 +34,7 @@ function RateFacts({ record, currency, frequency, precision }: { record: RateRec
     </div></ObjectDetailSection>
     <ObjectDetailSection title="生效记录"><div className="object-detail-columns">
       {record.effectiveDate && <ObjectDetailField label="生效日期">{record.effectiveDate}</ObjectDetailField>}
+      {record.endInclusive && <ObjectDetailField label="适用至">{record.endInclusive}</ObjectDetailField>}
       {record.status && <ObjectDetailField label="记录状态">{statusLabels[record.status]}</ObjectDetailField>}
       {record.operation && <ObjectDetailField label="操作类型">{actionLabel[record.operation as Action]}</ObjectDetailField>}
       {record.reason && <ObjectDetailField label="办理原因">{record.reason}</ObjectDetailField>}
@@ -48,15 +52,19 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
   const fromPay = payReturn(candidate);
   const back = fromPay || candidate.split('?')[0] === ratePath || fromPlan ? candidate : ratePath;
   const selected = params.get('selectedRecordId') || undefined, source = params.get('sourceVersion') || undefined;
+  const day = !selected ? params.get('referenceDate') || undefined : undefined;
   const [edit, setEdit] = useState<Action>(), [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null), [notice, setNotice] = useState('');
-  const opener = useRef<HTMLButtonElement | null>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const editing = creating ? 'CREATE' : edit;
   const context = useRead(creating ? 'create' : undefined, createContext);
-  const read = useRead(!creating && id ? JSON.stringify([id, selected]) : undefined, () => rateDetail(id, selected));
+  const read = useRead(!creating && !source && id ? JSON.stringify([id, selected, day]) : undefined, () => rateDetail(id, selected, day));
   const data = read.data;
   const historyTab = !editing && params.get('tab') === 'history' && data?.history;
-  const log = useRead(!editing && data?.history && (historyTab || source) ? JSON.stringify([id, source, data.sourceVersion]) : undefined, () => rateHistory(id, source), 'fresh');
+  const inLog = params.get('tab') === 'history';
+  const log = useRead(!creating && id && !editing && (source || historyTab) ? JSON.stringify([id, source, data?.sourceVersion]) : undefined, () => rateHistory(id, source), 'fresh');
+  const logFocus = useLogReturn(source, params.get('side'), inLog, !!log.data || (!!data && !data.history));
   const snapshot = source ? log.data?.items[0] : undefined;
   const current = source ? params.get('side') === 'before' ? snapshot?.before : snapshot?.after ?? snapshot?.before : data?.record;
   const title = creating ? '新建' + rateTitle : current && gradeLabel(current) || rateTitle;
@@ -66,25 +74,32 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
     for (const [k, v] of Object.entries(values)) { if (v) next.set(k, v); else next.delete(k); }
     setParams(next, { replace, flushSync: true });
   };
+  useEffect(() => {
+    if (!source && inLog && selected && read.status === 404) {
+      update({ selectedRecordId: undefined }, true);
+    }
+  }, [source, inLog, selected, read.status]);
+  const returnToLog = () => update({ sourceVersion: undefined, side: undefined, tab: 'history' });
   const canEdit = !source && !!data && Object.keys(data.actions).length > 0;
-  const start = (action: Action, button?: HTMLButtonElement) => {
-    if (button) opener.current = button;
+  const start = (action: Action) => {
     setAnchor(null); setEdit(action); setNotice('');
   };
   const cancel = () => {
     if (creating) { navigate(back); return; }
     setEdit(undefined);
-    requestAnimationFrame(() => opener.current?.focus());
+    requestAnimationFrame(() => (edit === 'ADD' ? addButton : moreButton).current?.focus());
   };
   const reload = () => { setEdit(undefined); read.invalidate(); context.invalidate(); setNotice('权限或资料已变更，已重新读取。'); };
   const save = (r: Receipt) => {
     if (!r.objectId) { reload(); return; }
     setEdit(undefined);
-    const previous = data?.dates[data.dates.findIndex(node => node.recordId === selected || node.recordId === data.record.recordId) - 1]?.recordId;
-    const target = editing === 'DELETE' ? previous : r.recordId;
-    const next = new URLSearchParams({ back });
+    const target = r.deleted ? r.applicable?.recordId : r.recordId;
+    const next = new URLSearchParams({ back, receipt: r.submissionId });
     if (target) next.set('selectedRecordId', target);
-    setNotice(editing === 'DELETE' ? '已删除所选记录' : r.outcome === 'no_change' ? '资料没有变化' : '已保存');
+    if (r.deleted && !target && r.originalSource && r.openOriginal) {
+      next.set('sourceVersion', r.originalSource); next.set('side', 'before');
+    }
+    setNotice(r.deleted ? (r.businessAt && !r.applicable ? '已删除所选记录，该日没有适用版本' : '已删除所选记录') : r.outcome === 'no_change' ? '资料没有变化' : '已保存');
     navigate(ratePath + '/' + r.objectId + '?' + next, { replace: creating });
     read.invalidate();
   };
@@ -93,8 +108,8 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
   const defaultDate = creating ? context.data?.defaultEffectiveDate : editing === 'DELETE' ? data?.record.effectiveDate : data?.windows[editing ?? '']?.default;
   const window = data?.windows.ADD, at = data?.dates.findIndex(n => n.recordId === data.record.recordId) ?? -1;
   const addLabel = data && at >= 0 && at < data.dates.length - 1 ? '插入记录' : '新增记录';
-  const errors = context.error || read.error || log.error || (source && data && !data.history ? '所选资料不可用' : undefined);
-  const valid = creating ? !!context.data : !!data && (!source || !!snapshot);
+  const errors = context.error || read.error || log.error || (source && log.data && !current ? '所选资料不可用' : undefined);
+  const valid = creating ? !!context.data : source ? !!current : !!data;
   const recovery = useDraftRecovery<RateDraftBackup>(JSON.stringify([id, selected, editing]), !!readyToEdit, !!errors);
   const recoverDenied = (input: RateDraftBackup) => {
     recovery.remember(input);
@@ -107,40 +122,52 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
       setEdit(undefined); setNotice('办理权限已变更，已重新读取。');
     }
   }, [data, edit]);
+  const dateQuery = <PolicyDateQuery referenceDate={day} selectedDate={current?.effectiveDate}
+    onSelect={referenceDate => update({ referenceDate, selectedRecordId: undefined })} />;
   const time = snapshot?.recordedAt;
-  return <Box className="standard-page object-page" aria-busy={!valid && !errors}>
-    <RecordControl identity={<><RecordBackButton component={Link} to={back} state={fromPay && route.state?.logVisit ? {logVisit:route.state.logVisit} : undefined} label={fromPay ? '返回员工薪酬' : fromPlan ? '返回薪酬计划' : undefined} />{current?.grade?.code && <Typography>{current.grade.code}</Typography>}
-      {canEdit && !editing && <IconButton aria-label="更多操作" aria-haspopup="menu" aria-expanded={!!anchor} onClick={e => { opener.current = e.currentTarget; setAnchor(e.currentTarget); }}><MoreVertIcon /></IconButton>}</>}
-      actions={editing ? <Box ref={setHost} sx={{ display:'flex', gap:1, flexWrap:'wrap' }} /> :
-        canEdit && data.actions.ADD && <Button variant="contained" disabled={window?.available === false} onClick={e => start('ADD', e.currentTarget)}>{addLabel}</Button>}
-      navigation={null}/>
-    <Menu open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)}>{data && Object.keys(data.actions).filter(a => a !== 'ADD').map(a =>
-      <MenuItem key={a} disabled={data.windows[a]?.available === false} onClick={() => start(a as Action)}>{actionLabel[a as Action]}</MenuItem>)}</Menu>
-    <div className="page-scroll" data-page-scroll tabIndex={0} role="region" aria-label="职级薪酬标准资料" data-page-scroll-ready={valid ? 'true':'false'}>
-      {notice && <Alert severity="info" onClose={() => setNotice('')}>{notice}</Alert>}
-      {errors && <Alert severity="error" action={<Button onClick={() => { read.refresh(); log.refresh(); context.refresh(); }}>重试</Button>}>{errors}</Alert>}
-      {!errors && !valid && <Typography role="status">正在读取…</Typography>}
-      {valid && <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<PaymentsOutlinedIcon />} title={title}
-        summary={creating ? rateTitle : [rateTitle, data?.currency, frequencies[data?.frequency ?? '']?.unitName,
-          current?.effectiveDate && data && current.effectiveDate > data.today ? '尚未生效' : undefined].filter(Boolean).join(' · ')} />}
-        tabs={!editing && !source && <Tabs aria-label="职级薪酬标准详情" value={historyTab ? 'history' : 'basic'} onChange={(_, value) => update({ tab: value === 'history' ? value : undefined })}>
-          <Tab label="基本资料" value="basic" />{data?.history && <Tab label="变更日志" value="history" />}</Tabs>}
-        timeline={!editing && !source && !historyTab && data && data.dates.length > 0 && <EffectiveDates dates={data.dates.map(d => d.effectiveDate)} selected={current?.effectiveDate}
-          onSelect={day => update({ selectedRecordId: data.dates.find(d => d.effectiveDate === day)?.recordId })}/>}
-      >
-        {readyToEdit ? <RateEditor key={JSON.stringify([id, editing, data?.record.recordId])} recovered={recovery.input} onDenied={recoverDenied}
-          session={session} returnTo={back} detail={data} defaultDate={defaultDate ?? ''} fields={fields} action={editing} units={context.data?.units}
-          reasons={creating ? context.data?.reasons ?? [] : data?.reasons[editing] ?? []}
-          host={host} onCancel={cancel} onReload={reload} onRefresh={read.refresh} onSaved={save}/> :
-          source ? <><HistoryNotice label="返回变更日志" onReturn={() => update({ sourceVersion: undefined, side: undefined, tab: 'history' })} />
-            {time && <Typography component="p"><time dateTime={time}>{recordedTime(time)}</time></Typography>}
-            {current && <RateFacts record={current} currency={snapshot?.currency} frequency={snapshot?.frequency} precision={snapshot?.precision}/>}</> :
-          historyTab ? <RateLog items={log.data?.items ?? []} link={(version, side) => {
-            const next = new URLSearchParams(params);
-            next.set('sourceVersion',version);
-            if (side) next.set('side',side); else next.delete('side');
-            return ratePath + '/' + id + '?' + next;
-          }}/> : current && <RateFacts record={current} currency={data?.currency} frequency={data?.frequency} precision={data?.precision}/>}
-      </ObjectDetailSheet>}
-    </div></Box>;
+  return <RecordPage identity={<><RecordBackButton component={Link} to={back} state={fromPay && route.state?.logVisit ? {logVisit:route.state.logVisit} : undefined} label={fromPay ? '返回员工薪酬' : fromPlan ? '返回薪酬计划' : undefined} />{current?.grade?.code && <Typography>{current.grade.code}</Typography>}
+    {canEdit && !editing && <IconButton size="small" ref={moreButton} aria-label="更多操作" aria-haspopup="menu" aria-expanded={!!anchor} onClick={e => { setAnchor(e.currentTarget); }}><MoreVertIcon /></IconButton>}</>}
+    actions={editing ? <Box ref={setHost} sx={{ display:'flex', gap:1, flexWrap:'wrap' }} /> :
+      canEdit && data.actions.ADD && <Button size="small" variant="contained" disabled={window?.available === false} ref={addButton} onClick={() => start('ADD')}>{addLabel}</Button>}
+    navigation={null}
+    bodyLabel="职级薪酬标准资料"
+    ready={valid}
+    busy={!valid && !errors}
+    notices={
+      <>
+        <Menu open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)}>{data && Object.keys(data.actions).filter(a => a !== 'ADD').map(a =>
+          <MenuItem key={a} disabled={data.windows[a]?.available === false} onClick={() => start(a as Action)}>{actionLabel[a as Action]}</MenuItem>)}</Menu>
+      </>
+    }
+  >
+    {notice && <Alert severity="info" onClose={() => setNotice('')}>{notice}</Alert>}
+    {params.get('receipt') && !editing && !source && <ConfigurationReceipt kind="rate" submission={params.get('receipt')!} objectId={id} back={back} />}
+    {errors && <Alert severity="error" action={<Button onClick={() => { read.refresh(); log.refresh(); context.refresh(); }}>重试</Button>}>{errors}</Alert>}
+    {read.error && day && dateQuery}
+    {source && errors && <Button onClick={returnToLog}>返回变更日志</Button>}
+    {!errors && !valid && <Typography role="status">正在读取…</Typography>}
+    {valid && <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<PaymentsOutlinedIcon />} title={title}
+      summary={creating ? rateTitle : [rateTitle, (snapshot ?? data)?.currency, frequencies[(snapshot ?? data)?.frequency ?? '']?.unitName,
+        current?.effectiveDate && data && current.effectiveDate > data.today ? '尚未生效' : undefined].filter(Boolean).join(' · ')} />}
+      tabs={!editing && !source && data?.history && <Tabs aria-label="职级薪酬标准详情" value={historyTab ? 'history' : 'basic'} onChange={(_, value) => update({ tab: value === 'history' ? value : undefined })}>
+        <Tab id="rate-basic-tab" aria-controls="rate-basic-panel" label="基本资料" value="basic" />{data?.history && <Tab id="rate-history-tab" aria-controls="rate-history-panel" label="变更日志" value="history" />}</Tabs>}
+      timeline={!editing && !source && !historyTab && data && data.dates.length > 0 && <EffectiveDates dates={data.dates.map(d => d.effectiveDate)} selected={current?.effectiveDate}
+        onSelect={day => update({ referenceDate: undefined, selectedRecordId: data.dates.find(d => d.effectiveDate === day)?.recordId })}/>}
+    >
+      <ObjectViewPanels prefix="rate" values={!editing && !source && data?.history ? ['basic', 'history'] : []} selected={historyTab ? 'history' : 'basic'}>
+      {readyToEdit ? <RateEditor key={JSON.stringify([id, editing, data?.record.recordId])} recovered={recovery.input} onDenied={recoverDenied}
+        session={session} returnTo={back} detail={data} defaultDate={defaultDate ?? ''} fields={fields} action={editing} units={context.data?.units}
+        host={host} onCancel={cancel} onReload={reload} onRefresh={read.refresh} onSaved={save}/> :
+        source ? <><HistoryNotice label="返回变更日志" onReturn={returnToLog} />
+          {time && <Typography component="p"><time dateTime={time}>{recordedTime(time)}</time></Typography>}
+          {current && <RateFacts record={current} currency={snapshot?.currency} frequency={snapshot?.frequency} precision={snapshot?.precision}/>}</> :
+        historyTab ? <RateLog focus={logFocus} items={log.data?.items ?? []} link={(version, side) => {
+          const next = new URLSearchParams(params);
+          next.set('sourceVersion',version);
+          if (side) next.set('side',side); else next.delete('side');
+          return ratePath + '/' + id + '?' + next;
+        }}/> : current && <>{current.effectiveDate && dateQuery}<RateFacts record={current} currency={data?.currency} frequency={data?.frequency} precision={data?.precision}/></>}
+    </ObjectViewPanels>
+    </ObjectDetailSheet>}
+  </RecordPage>;
 }
