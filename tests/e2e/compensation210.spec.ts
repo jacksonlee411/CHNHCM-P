@@ -370,7 +370,7 @@ for (const kind of ['rate','plan'] as const) test('513 薪酬配置旧日志书�
     await page.reload();
     await expect(page.getByRole('alert').first()).toBeVisible();
     await expect(page.getByRole('link',{name:'查看当次资料'})).toHaveCount(0);
-    expect((await request(page,'GET','/api/v1/'+path)).status).toBe(403);
+    expect((await request(page,'GET','/api/v1/'+path)).status).toBe(404);
   });
   // Existing retained originals can outlive every current period. Model only this synthetic object's projection.
   expect(one.objectId).toMatch(/^[a-f0-9-]{36}$/);

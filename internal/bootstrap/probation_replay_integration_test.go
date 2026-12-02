@@ -99,7 +99,7 @@ func TestConfirmationReplaysEarlierTransfer(t *testing.T) {
 	cmd := M{"businessDate": day, "notice": notice, "expectedSourceVersion": source(day)}
 	first := b.call("POST", root+"/confirm-employment", cmd, key, 200)
 	original := func(rev string) M {
-		return b.call("GET", "/api/v1/employment-actions/"+first["action"].(string)+"?adoptedRef="+rev, nil, "", 200)
+		return b.call("GET", employmentActionPath(first["action"].(string), rev), nil, "", 200)
 	}
 	from := source(day)
 	move := M{"expectedSourceVersion": from, "businessDate": "2027-06-01", "department": prod, "job": x.job, "insert": true, "notice": "补录六月调动"}

@@ -28,7 +28,7 @@ func TestLifecycleRepairFromPreviousRelease(t *testing.T) {
 		return [5]int{db.scalar("SELECT count(*) FROM staffing.employment_action_revision"), db.scalar("SELECT count(*) FROM staffing.assignment_source"), db.scalar("SELECT count(*) FROM staffing.employment_outbox"), db.scalar("SELECT count(*) FROM staffing.hire_terminal"), db.scalar("SELECT count(*) FROM staffing.employment_record")}
 	}
 	original := func(row M, rev string) M {
-		return b.call("GET", "/api/v1/employment-actions/"+row["action"].(string)+"?adoptedRef="+rev, nil, "", 200)
+		return b.call("GET", employmentActionPath(row["action"].(string), rev), nil, "", 200)
 	}
 	view := func(id, day, src string) M {
 		return b.call("GET", "/api/v1/assignments/"+id+"?businessAt="+day+"&sourceVersion="+src, nil, "", 200)

@@ -1202,12 +1202,24 @@ for (const directory of directories) test('513 组织来源返回与已删节点
     await expect(page).toHaveURL(u => u.searchParams.get('selectedRecordId') === record && !u.searchParams.has('sourceVersion'));
     await openMoreActions(page);
     await page.getByRole('menuitem', {name:'更正记录', exact:true}).click();
-    await expect(page.locator('.object-form input[value="' + julyName + '"]')).toHaveValue(julyName);
-    await page.getByRole('button', {name:'取消编辑', exact:true}).click();
+    const field = page.locator('.object-form input[value="' + julyName + '"]');
+    await expect(field).toHaveValue(julyName);
+    if (source === early.headSourceVersion) {
+      await page.getByRole('button', {name:'取消编辑', exact:true}).click();
+      expect(writes).toHaveLength(0);
+    } else {
+      await field.fill(julyName + '更正');
+      const saving = page.waitForResponse(r => new URL(r.url()).pathname === api + '/records/' + record + '/correct');
+      await page.getByRole('button', {name:'保存', exact:true}).click();
+      const result = await saving;
+      expect(result.status()).toBe(200);
+      expect(result.request().postDataJSON().expectedRecordRevision).toBe(added.body.targetRevision ?? (await read('?sourceVersion='+added.body.sourceVersion+'&selectedRecordId='+record)).selectedRecord.revision);
+    }
   }
-  expect(writes).toEqual([]);
+  expect(writes).toHaveLength(1);
   expect((await read('?selectedRecordId=' + first)).selectedRecord.revision).toBe(baseline.selectedRecord.revision);
   const active = await read(selected);
+  expect(active.selectedRecord.name).toBe(julyName + '更正');
   const removed = await request(page, 'POST', api + '/records/' + record + '/delete', {
     expectedSourceVersion: active.headSourceVersion, expectedRecordRevision: active.selectedRecord.revision,
   }, randomUUID());
@@ -1217,5 +1229,8 @@ for (const directory of directories) test('513 组织来源返回与已删节点
   await expect(page.getByText('当前资料中没有所选记录，请重新选择。')).toBeVisible();
   await expect(page.locator('.object-form')).toHaveCount(0);
   expect((await read(selected)).selectionMissing).toBe(true);
-  expect(writes).toHaveLength(1);
+  expect(writes).toHaveLength(2);
+  await test.info().attach('组织原件返回',{contentType:'application/json',body:JSON.stringify({
+    directory,first,selected:record,unchangedRevision:baseline.selectedRecord.revision,correctedRevision:active.selectedRecord.revision,originalVersion:added.body.sourceVersion,
+  })});
 });

@@ -287,6 +287,13 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
  expect(a.awardId).not.toBe(b.awardId);
  const url=new URL('/personnel/employees/'+sample.id+'/assignments/'+sample.assignment,opener.url());
  url.searchParams.set('tab','pay');url.searchParams.set('award',b.awardId);url.searchParams.set('awardRevision',b.revision);
+ const explicitReturn=new URL(url);
+ explicitReturn.searchParams.set('selectedAwardId',a.awardId);
+ await page.goto(explicitReturn.toString());
+ await expect(page.getByText(/13,000\.00/).first()).toBeVisible();
+ await page.getByRole('button',{name:'返回工资核定',exact:true}).click();
+ await expect(page).toHaveURL(u=>u.searchParams.get('selectedAwardId')===a.awardId&&!u.searchParams.has('award'));
+ await expect(page.getByRole('button',{name:'更多操作 · '+a.effectiveDate,exact:true})).toBeVisible();
  await page.goto(url.toString());
  await expect(page.getByText(/13,000\.00/).first()).toBeVisible();
  await page.getByRole('button',{name:'返回工资核定',exact:true}).click();
@@ -307,6 +314,10 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
  pay.searchParams.delete('award'); pay.searchParams.delete('awardRevision'); pay.searchParams.set('payDay',b.effectiveDate);
  await page.goto(pay.toString());
  await expect(page).toHaveURL(u=>u.searchParams.get('selectedAwardId')===b.awardId);
+ const byId=new URL(pay);
+ byId.searchParams.set('selectedAwardId',a.awardId);
+ await page.goto(byId.toString());
+ await expect(page.getByRole('button',{name:'更多操作 · '+a.effectiveDate,exact:true})).toBeVisible();
  const corrected=(await saved.json()).award;
  const current=await request(opener,'GET','/api/v1/'+api+'?selectedAwardId='+b.awardId,undefined,undefined,{'X-Base-Pay-Format':'4'});
  // Deliver the real resolver response after a competing withdrawal commits.
@@ -334,6 +345,7 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
    await page.getByRole('button',{name:a.effectiveDate,exact:true}).click();
    await expect(page).toHaveURL(u=>u.searchParams.get('selectedAwardId')===a.awardId);
  }
+ await test.info().attach('核定原件与更正目标',{contentType:'application/json',body:JSON.stringify({assignment:sample.assignment,november:a.awardId,novemberRevision:a.revision,january:b.awardId,januaryRevision:b.revision,correctedRevision:corrected.revision,actualRequest:saved.request().postDataJSON()})});
  for(const key of ['award','awardRevision']){
    const partial=new URL(url);partial.searchParams.delete(key);partial.searchParams.set('selectedAwardId',a.awardId);
    await page.goto(partial.toString()); await expect(page.getByText(/资料链接无效/)).toBeVisible();

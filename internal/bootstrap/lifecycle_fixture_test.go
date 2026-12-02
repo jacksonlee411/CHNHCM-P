@@ -6,6 +6,14 @@ import f "chnhcm.local/chnhcm/internal/foundation"
 
 type lifecycleSample struct{ assignmentFixture }
 
+func employmentActionPath(id, revision string) string {
+	path := "/api/v1/employment-actions/" + id
+	if revision != "" {
+		path += "?adoptedRef=" + revision
+	}
+	return path
+}
+
 func (x lifecycleSample) view(id, day, source string) map[string]any {
 	path := "/api/v1/assignments/" + id + "?businessAt=" + day
 	if source != "" {
