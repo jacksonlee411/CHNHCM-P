@@ -3073,11 +3073,11 @@
       "scope": "薪酬计划和职级薪酬标准的后台页面、字段、桌面设计原型、错误恢复、来源与返回上下文。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-28",
-        "reviewer": "Codex 按用户授权，结合原设计走查和产品实页复审",
-        "scope": "两类配置的四种页面状态、授权、日期与原件沿用原 I3 联验，本次复核列表准入、独立金额列、查询草稿、按日来源返回和桌面列恢复。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按本仓业务合同及用户要求进行多轮原型复验",
+        "scope": "制度起止、普通表单字段、全期引用、两类删除及原件返回的离线原型复验。408 及 210 的实页记录保留。",
         "result": "accepted",
-        "evidence": "docs/verification/210-compensation-list-retest.md"
+        "evidence": "docs/verification/224-payroll-policy-access.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3469,11 +3469,11 @@
       "scope": "按本仓薪酬蓝图逐页绘制桌面原型，串联制度、个人核定、工资配置、周期、核算、法定义务、履行及历史，逐页标识行业与本仓参照，说明发薪与待遇的日常维护、奖金参与和预算配置。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 设计整改复验",
-        "scope": "C25 至 C27 的应计毛薪及计划支付日、共享映射的保存与取消、奖金追踪及员工读取范围。图册处于业务审阅。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按本仓业务合同及用户要求进行多轮原型复验",
+        "scope": "复核制度维护、个人轴及原件、031 办理与撤权、双日历受限视图。图册处于业务审阅，二期产品另验。",
         "result": "accepted",
-        "evidence": "docs/verification/223-payroll-milestone-review.md"
+        "evidence": "docs/verification/224-payroll-policy-access.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4970,6 +4970,69 @@
         ],
         "limitations": [
           "范围为合同、交付次序、图册说明与合成算例。产品签收按 223 分阶段办理。"
+        ]
+      },
+      {
+        "path": "docs/verification/224-payroll-policy-access.md",
+        "related_documents": [
+          "CHNHCM-212",
+          "CHNHCM-224",
+          "CHNHCM-408",
+          "CHNHCM-031",
+          "CHNHCM-032",
+          "CHNHCM-033",
+          "CHNHCM-223"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "4305e2cc2c92aee43e5e414f2cbb81aff998cf07",
+        "working_tree": "dirty",
+        "change_description": "修订制度配置、个人核定授权及双日历试算的页面原型。",
+        "environment": "wt-dev-c，Chromium 140、1440×900 桌面及浏览器原生 200%，PDFium、合成样本及 Go 领域回归。",
+        "scope": "212 可点击表单、224 受影响页面、跨页样本与导出件。",
+        "purpose": "retest",
+        "conclusion": "212 的 10 组交互走查通过，224 最终 199 张、14 条路径、201 页 PDF 和 95 项跨图复核通过。A14 的获权计划明细、031 的办理与保存竞态及二期双日历仍待产品实施。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "从正常菜单验证含末日的年标、后续空档及原计划返回，月标与计划分别检查删除有无接管、原件、取消与受限账号，遍历 315 个管理员页面及来路组合。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-policy-access/configuration.json"
+          },
+          {
+            "check": "199 张桌面图重新渲染，原生 200% 正文或弹窗键盘可达，七章 2,237 项通过。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-policy-access/summary.json"
+          },
+          {
+            "check": "95 项跨图复算含原额、空档相邻日、获准候选后的保存金额和双日历受限归集。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-policy-access/samples.json"
+          },
+          {
+            "check": "离线图册逐图打开，14 条路径、深链、焦点和 38 个原生 200% 视图。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-policy-access/gallery.json"
+          },
+          {
+            "check": "201 页 PDF 的目录路径、页码、图题与 200 幅位图的逐像素比对。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-policy-access/export.json"
+          },
+          {
+            "check": "49 个本地组件、199 张图注及各图合同链接。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-policy-access/sources.json"
+          },
+          {
+            "check": "按组织或人群办理的双会话实库竞态、按计薪归属裁剪及双日历产品首验。",
+            "result": "not_run",
+            "evidence": "docs/verification/224-payroll-policy-access.md"
+          }
+        ],
+        "limitations": [
+          "本次复验覆盖离线表单、逐页原图与说明，实页及数据库引用 408 和 030 既有验收记录。组织责任办理、细分工资核算权限及二期产品按各计划另行签收。"
         ]
       },
       {

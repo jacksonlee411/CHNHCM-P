@@ -68,7 +68,8 @@ function section(block, page) {
 export function screen(page) {
   const [menu, role] = catalog.routes[page.route], route = menu.split(' / ');
   const tabs = page.tabs.map(t => '<button class="tab' + (t.startsWith('*') ? ' active' : '') + '">' + esc(t.replace(/^\*/,'')) + '</button>').join('');
-  const axis = dates[page.id] ? '<nav class="dateaxis" aria-label="生效记录"><span>生效记录</span>' + dates[page.id].map(d => '<button' + (d.startsWith('*') ? ' aria-current="date"' : '') + '>' + esc(d.replace(/^\*/,'')) + '</button>').join('') + '</nav>' : '';
+  const axisLabel = ['term','termRead'].includes(page.route) ? '生效日期' : '生效记录';
+  const axis = dates[page.id] ? '<nav class="dateaxis" aria-label="'+axisLabel+'"><span>'+axisLabel+'</span>' + dates[page.id].map(d => '<button' + (d.startsWith('*') ? ' aria-current="date"' : '') + '>' + esc(d.replace(/^\*/,'')) + '</button>').join('') + '</nav>' : '';
   const filter = page.layout === 'list' && page.sections[0].type === 'fields' ? page.sections[0] : null;
   const query = filter ? '<div class="querybar">' + filter.fields.map(field).join('') + '</div>' : '';
   const header = '<header class="appbar"><span class="switch" aria-label="切换应用"></span><span class="appname">' + esc(route[0]) + '</span><span class="appmenu">' + esc(route[1] || route[0]) + '　⌄</span><span class="user">' + esc(role) + '</span><span class="logout">退出</span></header>';

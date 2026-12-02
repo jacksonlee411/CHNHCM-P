@@ -47,7 +47,8 @@ equal("个人月额及原件", "B03 B08", salary, amount("B08", "原约定", "it
 equal("完整工资期内 10 / 20 天", "B03 D06", salary * 10 / 20, amount("D06", "试算毛薪", "items"))
 annual = amount("B04", "个人基本年薪")
 equal("年额只在工资行到分", "B04 D07", (annual / 12 * 20 / 30).quantize(Decimal(".01"), rounding=ROUND_HALF_UP), amount("D07", "试算毛薪", "items"))
-shared("提交结果未知到原号回执", "B20 B11 B08 D06", "AW-021")
+shared("原办理人从结果未知到原号回执", "B20 B11", "AW-021")
+shared("获权核算员从试算行查原核定", "B08 D06", "AW-021")
 shared("两段业务时间的同一共享配置", "C23 D28", "MAP-PRO-01")
 for id in ("C23", "D28"):
     for business_date in ("2026-11-30", "2027-01-01", "2027-04-01"):
@@ -119,6 +120,25 @@ for payroll_row, assignment, calendar in zip((main, side), rows("C25", "rows"), 
     assert group == assignment[1].split(" · ")[0] == calendar[0] and calendar_id == calendar[2].split(" · ")[0]
     equal("沿归组查本期计划支付日 "+group, "C25 C26", calendar[3], payroll_row[5])
 equal("两组计划支付日相差天数", "C26 C27", (date.fromisoformat(side[5])-date.fromisoformat(main[5])).days, 5)
+
+# 受限视图与完整图共用主岗行，归组和计算样本须逐列相同。
+equal("只获主岗时可见的完整工资行", "C26 C28", rows("C28", "rows"), [main])
+equal("到期次日进入制度空档", "A11 A22",
+      (date.fromisoformat(field_value("A11", "制度适用末日")) + timedelta(days=1)).isoformat(),
+      rows("A22", "rows")[1][0].split(" 至 ")[0])
+equal("空档结束次日接续后版", "A22",
+      (date.fromisoformat(rows("A22", "rows")[1][0].split(" 至 ")[1]) + timedelta(days=1)).isoformat(),
+      field_value("A22", "生效日期"))
+jan, gap, successor = rows("B02", "rows")
+equal("个人决定的起日与首段制度", "B02", field_value("B02", "生效日期"), jan[0].split(" 至 ")[0])
+gap_start, gap_end = map(date.fromisoformat, gap[0].split(" 至 "))
+equal("原计划末日次日至后版前一天", "B02",
+      (gap_start - timedelta(days=1), gap_end + timedelta(days=1)),
+      (date.fromisoformat(jan[0].split(" 至 ")[1]), date.fromisoformat(successor[0].split()[0])))
+equal("空档日数与期间内个人额", "B02", ((gap_end-gap_start).days+1, amount("B02", "个人基本工资")), (10, Decimal("13000.00")))
+equal("拒绝后查回仅存的原额", "B25 B22", amount("B25", "原个人基本月薪"), amount("B22", "个人基本工资"))
+for target in ("B27", "B28"):
+    equal("合法保存的实际金额 "+target, "B25 "+target, amount("B25", "个人基本工资（元/月）"), amount(target, "个人基本工资"))
 
 # 按稳定项目逐项重算两个确认分支，比较总额相同时继续追工资单与关账成本。
 for id, expected in (("D14", Decimal("-200")), ("D20", Decimal("300")), ("D29", Decimal(0))):

@@ -23,6 +23,7 @@
   },
   {
     "id": "D02",
+    "blueprints": ["accessMatrix"],
     "route": "deskAdmin",
     "layout": "review",
     "title": "工资期准备检查",
@@ -548,6 +549,7 @@
   },
   {
     "id": "D25",
+    "blueprints": ["accessMatrix"],
     "route": "desk",
     "layout": "review",
     "title": "任职输入待补",

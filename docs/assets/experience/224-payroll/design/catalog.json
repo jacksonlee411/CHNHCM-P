@@ -37,6 +37,11 @@
     ]
   ],
   "blueprints": {
+    "periodAcceptance": "docs/verification/408-catalog-maintenance-phase4.md",
+    "gapAcceptance": "docs/verification/408-catalog-maintenance-phase5.md",
+    "writeDuty": "docs/plans/031-assignment-base-pay-write-access.md",
+    "accessMatrix": "docs/specs/x03/032-cross-module-responsibility-scope-matrix.md",
+    "accessViews": "docs/plans/033-access-management-prototype-design.md",
     "plan": "docs/specs/m09/212-compensation-configuration-pages.md",
     "policy": "docs/specs/m09/211-compensation-configuration.md",
     "term": "docs/specs/m09/215-assignment-base-pay.md",
@@ -87,6 +92,7 @@
       "人事经办人",
       "term original"
     ],
+    "jobRead": ["人员 / 人员名录 / 职务信息", "任职查询者", "term original"],
     "termRead": [
       "人员 / 人员名录 / 任职薪酬",
       "任职查询者",
