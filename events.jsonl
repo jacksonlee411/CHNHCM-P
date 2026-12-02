@@ -14,3 +14,4 @@
 {"number":"00074","branch":"wt-dev-c","name":"plan_recommendation_order","purpose":"CHNHCM-225 合格计划推荐顺序、按日修订与分段工资日历","depends_on":["00073"],"status":"reserved","main":"424a26af162303aec8f8e370b84bb5051156a323"}
 {"number":"00075","branch":"wt-dev-c","name":"payroll_settlement","purpose":"CHNHCM-226 出勤与缺勤确认、正式工资封存和更正履行","depends_on":["00074"],"status":"reserved","main":"424a26af162303aec8f8e370b84bb5051156a323"}
 {"number":"00076","branch":"wt-dev-a","name":"base_pay_grant_scope","purpose":"CHNHCM-031 T01/T02 逐份工资办理范围与管理委派上限","depends_on":["00072"],"status":"reserved","main":"424a26af162303aec8f8e370b84bb5051156a323"}
+{"number":"00077","branch":"wt-dev-c","name":"settlement_reconciliation","purpose":"CHNHCM-223/226 工资封存三域事务事件、税费主体更正和未付余额对账","depends_on":["00075"],"status":"reserved","main":"254de9923be968d8484a6527cd2041ec2db809c2"}
