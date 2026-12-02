@@ -9,3 +9,4 @@
 {"number":"00069","branch":"wt-dev-a","name":"directed_query_grants","purpose":"CHNHCM-030 指定任期查询授权、存量权限与逐份撤销","depends_on":["00066"],"status":"reserved","main":"baecd9af23e5010971333a69b27e70882a80cea6"}
 {"number":"00070","branch":"wt-dev-c","name":"base_pay_trial","purpose":"CHNHCM-223 第一阶段个人基本工资下发、采用、日历和试算","depends_on":["00068"],"status":"reserved","main":"1569e74eaaced1699eb623608ef4d6a17e3bcbd9"}
 {"number":"00071","branch":"wt-dev-e","name":"catalog_record_deletion","purpose":"CHNHCM-408 第一阶段 地址类型删除日志与地理目录删除权限","depends_on":["00069"],"status":"reserved","main":"1569e74eaaced1699eb623608ef4d6a17e3bcbd9"}
+{"number":"00072","branch":"wt-dev-a","name":"access_role_effective_dates","purpose":"CHNHCM-033 角色按生效日期维护，已有授权自动采用，同日唯一及既有授予历史保护","depends_on":["00069"],"status":"reserved","main":"8c1329a1013d6df1d8e5ef29447469141cd02883"}
