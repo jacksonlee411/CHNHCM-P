@@ -371,14 +371,19 @@ test('513 残缺及重复来源在业务父页停止读取', async ({page}) => {
     ...['grade-rates','plans'].map((kind):[string,string,string]=>['/settings/compensation/'+kind+'/'+id,'sourceVersion','/api/v1/compensation/'+kind+'/'+id]),
     ...['job-functions','job-families','jobs','grades','grade-ladders','positions'].map((kind):[string,string,string]=>['/settings/staffing/'+kind+'/'+id,'sourceVersion','/api/v1/'+kind+'/'+id]),
   ];
-  const requests: string[] = [];
-  page.on('request', r=>requests.push(new URL(r.url()).pathname));
   for (const [route,key,api] of routes) {
-    for (const query of [key+'=',key+'='+id+'&'+key+'='+id]) {
-      const start = requests.length;
-      await page.goto(route+'?'+query);
-      await expect(page.getByRole('alert').filter({hasText:'资料链接无效'}), route+'?'+query).toBeVisible({timeout:20000});
-      expect(requests.slice(start), route).not.toContain(api);
+    const bookmark = await page.context().newPage();
+    try {
+      const requests: string[] = [];
+      bookmark.on('request', req => requests.push(new URL(req.url()).pathname));
+      for (const query of [key+'=',key+'='+id+'&'+key+'='+id]) {
+        const start = requests.length;
+        await bookmark.goto(route+'?'+query);
+        await expect(bookmark.getByRole('alert').filter({hasText:'资料链接无效'}), route+'?'+query).toBeVisible({timeout:20000});
+        expect(requests.slice(start), route).not.toContain(api);
+      }
+    } finally {
+      await bookmark.close();
     }
     let endpoint=api, field='sourceVersion';
     if(key==='adoptedRef') field=key;
