@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { CategoryOutlined } from '@mui/icons-material';
-import { useGridApiRef, type GridColDef, type GridSortModel } from '@mui/x-data-grid';
+import { useGridApiRef, type GridColDef, type GridFilterModel, type GridSortModel } from '@mui/x-data-grid';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import {
@@ -12,21 +12,36 @@ import {
   ObjectDetailIdentity,
   ObjectDetailSection,
   ObjectDetailSheet,
+  ObjectFormSection,
   RecordPage,
   SearchControl,
 } from '@chnhcm/ui';
 import {
   ColumnFilterDialog,
   ColumnFilterEditor,
+  ColumnFilterIcon,
   columnFilterSlots,
   type FilterRequest,
 } from '../../shared/dated/ColumnFilter';
 import { useListReturn, usePageTitle } from '../../shared/navigation';
+import { columnView, fieldValues, groups, views } from './columns';
 import { useRead } from '../../shared/useRead';
 
 export const catalogPath = '/settings/business-objects';
 export const catalogTitle = '业务对象目录';
 const registeredOrder: GridSortModel = [];
+const facets = [
+  { field: 'module', label: '所属模块' },
+  { field: 'model', label: '对象类别' },
+] as const;
+// The URL filters the full register before paging. Changing visible columns must not reset its page.
+const gridFilter: GridFilterModel = { items: [] };
+function CatalogFilterIcon({ field }: { field: string }) {
+  const [params] = useSearchParams();
+  const active = facets.some((facet) => facet.field === field) && !!params.get(field);
+  return <ColumnFilterIcon field={field} counter={active ? 1 : 0} />;
+}
+const catalogFilterSlots = { ...columnFilterSlots, columnHeaderFilterIconButton: CatalogFilterIcon };
 type TypeRow = Models['BusinessObjectType'] & { id: string };
 type Props = { session: Models['Principal'] };
 
@@ -56,6 +71,12 @@ function ObjectLink({ row, remember }: { row: TypeRow; remember: (key: string) =
   );
 }
 
+function Values({ values }: { values: string[] }) {
+  return <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+    {values.map((value) => <div key={value}>{value}</div>)}
+  </Box>;
+}
+
 function Feedback({ error, retry }: { error?: string; retry: () => void }) {
   return error ? (
     <Alert severity="error" action={<Button onClick={retry}>重试</Button>}>
@@ -67,6 +88,7 @@ function Feedback({ error, retry }: { error?: string; retry: () => void }) {
 export function CatalogList({ session }: Props) {
   usePageTitle(catalogTitle);
   const [params, setParams] = useSearchParams();
+  const view = columnView(params.get('view'));
   const keyword = params.get('q') || '';
   const [draft, setDraft] = useState(keyword);
   useEffect(() => setDraft(keyword), [keyword]);
@@ -79,10 +101,7 @@ export function CatalogList({ session }: Props) {
   const filterButton = useRef<HTMLButtonElement>(null);
   const grid = useGridApiRef();
   const registered = read.data ?? [];
-  const facets = [
-    { field: 'module', label: '所属模块' },
-    { field: 'model', label: '对象类别' },
-  ] as const;
+  const parentNames = new Map(registered.map((row) => [row.key, row.name]));
   const filterColumns = facets.map(({ field, label }) => ({
     field,
     label,
@@ -122,31 +141,35 @@ export function CatalogList({ session }: Props) {
     rows,
     pageOffset: page * size,
   });
-  const change = (edits: Record<string, string>) => {
+  const change = (edits: Record<string, string>, keepSelection = false) => {
     const current = new URLSearchParams(window.location.search);
     const next = new URLSearchParams(current);
-    next.delete('selected');
+    if (!keepSelection) next.delete('selected');
     for (const [k, v] of Object.entries(edits)) {
       if (v) next.set(k, v);
       else next.delete(k);
     }
     if (next.toString() !== current.toString()) {
-      returned.clearReturn();
+      if (!keepSelection) returned.clearReturn();
       setParams(next, { flushSync: true });
     }
   };
   const link = (row: TypeRow) => <ObjectLink row={row} remember={returned.rememberRow} />;
   const columns: GridColDef<TypeRow>[] = [
-    { field: 'name', headerName: '对象名称', minWidth: 150, flex: 1.2, renderCell: ({ row }) => link(row) },
-    { field: 'module', headerName: '所属模块', width: 94 },
-    { field: 'model', headerName: '对象类别', minWidth: 140, flex: 0.8 },
-    { field: 'menu', headerName: '正常办理入口', minWidth: 240, flex: 2 },
-    { field: 'unit', headerName: '维护单位', minWidth: 160, flex: 1.2 },
+    { field: 'name', headerName: '对象名称', minWidth: 150, flex: 1.2, sortable: false, filterable: false, renderCell: ({ row }) => link(row) },
+    ...view.fields.map(({ key, label, width }) => ({
+      field: key,
+      headerName: label,
+      minWidth: width,
+      flex: width / 150,
+      sortable: false,
+      filterable: facets.some((facet) => facet.field === key),
+      renderCell: ({ row }: { row: TypeRow }) => {
+        const values = fieldValues(row, key, parentNames.get(row.parent ?? ''));
+        return values.length ? <Values values={values} /> : '—';
+      },
+    })),
   ];
-  for (const col of columns) {
-    col.sortable = false;
-    col.filterable = facets.some((f) => f.field === col.field);
-  }
   if (read.error) return <Feedback error={read.error} retry={read.refresh} />;
   return (
     <ColumnFilterEditor.Provider value={setFilter}>
@@ -170,19 +193,19 @@ export function CatalogList({ session }: Props) {
           }}
           sortModel={registeredOrder}
           onSortModelChange={() => {}}
-          filterModel={applied}
-          slots={columnFilterSlots}
+          filterModel={gridFilter}
+          slots={catalogFilterSlots}
           summaryColumn={{
             field: 'summary',
             headerName: '对象',
             renderCell: ({ row }) => (
               <Stack>
                 {link(row)}
-                <span>
-                  {row.module} · {row.model}
-                </span>
-                <span>{row.menu}</span>
-                <span>维护单位　{row.unit}</span>
+                {view.fields.filter((field) => view.compact.includes(field.key)).map((field) => (
+                  <span key={field.key}>
+                    {field.label}　{fieldValues(row, field.key, parentNames.get(row.parent ?? '')).join('、')}
+                  </span>
+                ))}
               </Stack>
             ),
           }}
@@ -212,6 +235,15 @@ export function CatalogList({ session }: Props) {
                 />
               }
             >
+              <ToggleButtonGroup
+                exclusive size="small" value={view.key} aria-label="目录表格视图"
+                sx={{ alignSelf: 'flex-start', flexWrap: 'wrap', my: 0.5 }}
+                onChange={(_, value: string | null) => {
+                  if (value) change({ view: value === 'overview' ? '' : value }, true);
+                }}
+              >
+                {views.map((choice) => <ToggleButton key={choice.key} value={choice.key}>{choice.label}</ToggleButton>)}
+              </ToggleButtonGroup>
               {draft !== keyword && (
                 <Typography variant="body2">
                   输入已修改，点击查询后生效{keyword && '。已应用：' + keyword}
@@ -273,18 +305,7 @@ export function CatalogDetail({ session }: Props) {
   const detail = read.data,
     row = detail?.object;
   usePageTitle(row?.name || catalogTitle);
-  const fields = row
-    ? [
-        ['所属模块', row.module],
-        ['对象类别', row.model],
-        ['类型键', row.key],
-        ['业务身份', row.identity],
-        ...(detail.parentName ? [['父对象', detail.parentName]] : []),
-        ['维护单位', row.unit],
-        ['日期口径', row.dates],
-        ['正常办理入口', row.menu],
-      ]
-    : [];
+  const view = columnView(params.get('view'));
   return (
     <RecordPage
       ready={!!row}
@@ -300,23 +321,35 @@ export function CatalogDetail({ session }: Props) {
     >
       {row ? (
         <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<CategoryOutlined />} title={row.name} />}>
-          <ObjectDetailSection>
-            {fields.map(([label, value]) => (
-              <ObjectDetailField label={label} key={label}>
-                {value}
-              </ObjectDetailField>
-            ))}
-            {detail.entryPath && (
-              <Button component={Link} to={detail.entryPath}>
-                前往办理入口
-              </Button>
-            )}
-            {detail.entryUnavailable && (
-              <Alert severity="warning" action={<Button onClick={read.refresh}>重试</Button>}>
-                暂时无法确认办理入口权限
-              </Alert>
-            )}
-          </ObjectDetailSection>
+          {groups.map((group) => {
+            const fields = group.fields.map(({ key, label }) => {
+              // Keep the source file paired with its case when reading one object's evidence.
+              if (key === 'caseFiles') return null;
+              const values = key === 'caseNames'
+                ? row.testCases.map((test) => test.file + '#' + test.name)
+                : fieldValues(row, key, detail.parentName);
+              return values.length ? (
+                <ObjectDetailField key={key} label={key === 'caseNames' ? '可重跑隔离用例' : label}>
+                  <Values values={values} />
+                </ObjectDetailField>
+              ) : null;
+            });
+            if (group.key === 'sources' || group.key === 'checks') {
+              return <ObjectFormSection key={group.key} title={group.label}
+                defaultOpen={view.key === group.key || view.key === 'all'}>{fields}</ObjectFormSection>;
+            }
+            return <ObjectDetailSection key={group.key} title={group.label}>
+              {fields}
+              {group.key === 'overview' && detail.entryPath && (
+                <Button component={Link} to={detail.entryPath}>前往办理入口</Button>
+              )}
+              {group.key === 'overview' && detail.entryUnavailable && (
+                <Alert severity="warning" action={<Button onClick={read.refresh}>重试</Button>}>
+                  暂时无法确认办理入口权限
+                </Alert>
+              )}
+            </ObjectDetailSection>;
+          })}
         </ObjectDetailSheet>
       ) : (
         !read.error && <Typography role="status">正在读取对象说明…</Typography>

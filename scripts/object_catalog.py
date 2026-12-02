@@ -27,6 +27,62 @@ def previous_keys(root):
     return keys
 
 
+# These descriptions are delivered to every authorized installation.
+BUSINESS_FIELDS = ('name', 'identity', 'unit', 'dates', 'menu', 'roles', 'entrySummary', 'lifecycle')
+VERIFICATION_FIELDS = ('selection', 'verifiedScope', 'reviewConditions')
+LOCAL_REFERENCE = re.compile(
+    r'(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1\])(?=[:/\s）)]|$)|file://|'
+    r'wt-dev-[a-z]\b|端口\s*[:：]?\s*\d{2,5}(?!\d)|(?<!\d)\d{2,5}\s*(?:端口|可定位)|'
+    r'(?:/home/|/Users/|/tmp/|(?<![A-Za-z0-9])[A-Za-z]:[\\/])|'
+    r'(?<![0-9a-f])[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![0-9a-f])', re.I)
+
+
+def repository_file(root, value, directories):
+    if not isinstance(value, str) or not value.startswith(directories):
+        return False
+    path = Path(value)
+    return (value == path.as_posix() and '..' not in path.parts
+            and (root / path).resolve().is_relative_to(root) and (root / path).is_file())
+
+
+def release_errors(root, row, reports):
+    key = row['key']
+    issues = []
+    for field in VERIFICATION_FIELDS:
+        if not isinstance(row.get(field), str) or not row[field].strip():
+            issues.append(f'{key}: 缺少验证说明 {field}')
+    for field, directories in [('pageSource', ('apps/web/', 'packages/ui/')), ('serverSource', ('internal/', 'cmd/'))]:
+        if not repository_file(root, row.get(field), directories):
+            issues.append(f'{key}: 实现定位无效 {field}')
+    evidence = row.get('evidence')
+    if (not isinstance(evidence, list) or not evidence
+            or any(not repository_file(root, ref, 'docs/verification/') or ref not in reports for ref in evidence)):
+        issues.append(f'{key}: 缺少已登记的验证证据')
+    cases = row.get('testCases')
+    if not isinstance(cases, list) or not cases:
+        issues.append(f'{key}: 缺少可复跑用例')
+    else:
+        for case in cases:
+            if not isinstance(case, dict):
+                issues.append(f'{key}: 用例须登记文件和名称')
+                continue
+            path, name = case.get('file'), case.get('name')
+            if not repository_file(root, path, ('internal/', 'tests/', 'apps/')) or not isinstance(name, str) or not name.strip():
+                issues.append(f'{key}: 用例定位无效 {path}')
+                continue
+            found = False
+            if path.endswith('_test.go'):
+                source = (root / path).read_text(encoding='utf-8')
+                found = name.startswith('Test') and re.search(r'^func ' + re.escape(name) + r'\(', source, re.M)
+            elif path.endswith('.spec.ts'):
+                source = (root / path).read_text(encoding='utf-8')
+                found = re.search(r"""^\s*test\s*\(\s*(['"`])""" + re.escape(name) + r'\1\s*,',
+                                  source, re.M)
+            if not found:
+                issues.append(f'{key}: 用例 {name} 未在 {path} 定位')
+    return issues
+
+
 def catalog_errors(root, register, contexts, documents, known_keys=()):
     rows = register['objects']
     entries = register['entries']
@@ -51,15 +107,19 @@ def catalog_errors(root, register, contexts, documents, known_keys=()):
             errors.append(f'{key}: 类型键、所属模块或类别无效')
         if state not in ('design', 'delivered', 'retired'):
             errors.append(f'{key}: 登记状态无效')
-        if not all(isinstance(row.get(field), str) and row[field].strip() for field in ('name','identity','unit','dates','menu')):
+        if not all(isinstance(row.get(field), str) and row[field].strip() for field in BUSINESS_FIELDS):
             errors.append(f'{key}: 缺少类型说明')
         contract = row.get('contract', '')
-        contract_path = (root / contract).resolve()
-        target_spec = contract_path.is_relative_to(root / 'docs/architecture/target')
-        if (contract not in contracts and not target_spec) or not contract_path.is_file():
+        if (not repository_file(root, contract, 'docs/')
+                or (contract not in contracts and not contract.startswith('docs/architecture/target/'))):
             errors.append(f'{key}: 合同未登记或不存在')
-        if state == 'delivered' and (row.get('entry') not in entries or not row.get('verifiedScope') or row.get('evidence') not in reports or not (root / row['evidence']).is_file()):
-            errors.append(f'{key}: 缺少办理入口或已登记的验证证据')
+        for field in (*BUSINESS_FIELDS, *VERIFICATION_FIELDS):
+            if isinstance(row.get(field), str) and LOCAL_REFERENCE.search(row[field]):
+                errors.append(f'{key}: {field} 须使用跨环境说明')
+        if state == 'delivered':
+            if row.get('entry') not in entries:
+                errors.append(f'{key}: 缺少办理入口')
+            errors.extend(release_errors(root, row, reports))
         if state == 'retired' and not row.get('retirement'):
             errors.append(f'{key}: 须说明退役去向')
         successor = row.get('replacement')

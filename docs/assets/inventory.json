@@ -11926,7 +11926,7 @@
         "file": "docs/verification/data/406-detail-object-survey/objects.csv"
       },
       "target_owner": "产品目录及各业务模块维护者",
-      "disposition": "沿用 45 个独立类型键及父页保存边界，按现行合同核对 408 整改与 M09、M10 增量。",
+      "disposition": "继承 45 个类型键和跨环境治理列，核对现行合同、408 维护边界及六个后续类型，用仓库相对位置和稳定用例名追溯证据。",
       "state": {
         "registered": true,
         "extracted": true,
@@ -11934,7 +11934,8 @@
         "verified": true
       },
       "new_evidence": [
-        "docs/verification/409-business-object-catalog.md"
+        "docs/verification/409-business-object-catalog.md",
+        "docs/verification/409-business-object-catalog-columns.md"
       ],
       "target_files": [
         "internal/bootstrap/objectcatalog/register.json",

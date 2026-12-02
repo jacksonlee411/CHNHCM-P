@@ -68,7 +68,7 @@ function ColumnFilterMenuItem({ colDef, onClick }: GridColumnMenuItemProps) {
 function ColumnMenu(props: GridColumnMenuProps) {
   return <GridColumnMenu {...props} slots={{ columnMenuFilterItem: ColumnFilterMenuItem }} />;
 }
-function FilterIcon({ field, counter }: { field: string; counter?: number }) {
+export function ColumnFilterIcon({ field, counter }: { field: string; counter?: number }) {
   const open = useContext(ColumnFilterEditor);
   return counter ? (
     <IconButton
@@ -85,7 +85,7 @@ function FilterIcon({ field, counter }: { field: string; counter?: number }) {
 }
 export const columnFilterSlots: Partial<GridSlotsComponent> = {
   columnMenu: ColumnMenu,
-  columnHeaderFilterIconButton: FilterIcon,
+  columnHeaderFilterIconButton: ColumnFilterIcon,
 };
 
 export type FilterColumn = {

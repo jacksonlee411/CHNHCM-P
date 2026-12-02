@@ -3993,7 +3993,7 @@
       "status": "active",
       "type": "architecture",
       "modules": [],
-      "scope": "跨模块选择业务对象、受控参考对象、轻量词表、规则配置与产品枚举，区分事实登记、辅助资料与业务决定，按单项要求确定发生日或持续期间，约定轻量配置的维护、采用、成本验证及演进。普通目录按单个选用区间与资料修订分别维护。",
+      "scope": "跨模块选择业务对象、受控参考对象、轻量词表、规则配置与产品枚举，区分事实登记、辅助资料与业务决定，按单项要求确定发生日或持续期间，约定轻量配置的维护、采用、成本验证及演进。普通目录按单个选用区间与资料修订分别维护。产品类型登记涵盖可跨部署复用的业务、实现和验证列。",
       "format": "numbered",
       "review": {
         "date": "2026-12-01",
@@ -31449,7 +31449,39 @@
           "目录显示产品类型。业务行为的实测范围由各行所引证据说明。"
         ],
         "conclusion": "目录与持续登记机制通过验收。51 类、33 个切片，最终浏览器 5/5，两处原地址保留运行。",
-        "evidence_access": "mixed"
+        "evidence_access": "mixed",
+        "follow_up": "docs/verification/409-business-object-catalog-columns.md"
+      },
+      {
+        "path": "docs/verification/409-business-object-catalog-columns.md",
+        "related_documents": [
+          "CHNHCM-409",
+          "CHNHCM-406",
+          "CHNHCM-316",
+          "CHNHCM-012",
+          "CHNHCM-028"
+        ],
+        "format": "numbered",
+        "purpose": "retest",
+        "status": "draft",
+        "date": "2026-12-02",
+        "base_commit": "9b62d5ceb76d9235261f391932a1bdddfb8123ba",
+        "working_tree": "dirty",
+        "change_description": "按用户复核补充 406 中跨部署可用的治理列并落实增量检查。",
+        "environment": "wt-dev-e，隔离 PostgreSQL、桌面 Chromium 及两个固定验收环境。",
+        "scope": "原表 20 列的去向、现有 51 个类型、双角色权限及表格各视图。",
+        "results": [
+          {
+            "check": "从 PostgreSQL 会话读取列表及全部详情，对照扩充字段和办理入口权限。",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog-columns.md"
+          }
+        ],
+        "limitations": [
+          "复核的是类型资料及其出处。各项业务办理的实测范围按所引版本的验收记录查阅。"
+        ],
+        "conclusion": "已核对登记和真实接口，页面复验进行中。",
+        "evidence_access": "repository"
       }
     ]
   },

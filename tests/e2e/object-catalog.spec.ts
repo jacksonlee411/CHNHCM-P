@@ -42,6 +42,11 @@ test('管理员从设置查询类型、筛选及键盘返回；新增工资对�
   ]);
   await apply(page, '所属模块', 'M09');
   await expect(page.getByRole('button', { name: '所属模块：M09' })).toBeVisible();
+  const filterIcon = page.getByRole('columnheader', { name: /所属模块/ }).getByRole('button', { name: '编辑列筛选' });
+  await filterIcon.click();
+  await expect(page.getByRole('dialog').getByRole('combobox', { name: '值', exact: true })).toHaveText('M09');
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(filterIcon).toBeFocused();
   await apply(page, '对象类别', '规则配置');
   await expect(page.getByRole('button', { name: '对象类别：规则配置' })).toBeVisible();
   const query = page.getByRole('textbox', { name: '查询对象名称' });
@@ -70,6 +75,45 @@ test('管理员从设置查询类型、筛选及键盘返回；新增工资对�
   await page.getByRole('link', { name: '前往办理入口' }).click();
   await expect(page.getByRole('heading', { name: '业务单元', exact: true, level: 1 })).toBeVisible();
 });
+test('跨环境治理列可在同一张表查看，返回保留列组和选中行', async ({ page }) => {
+  test.setTimeout(90_000);
+  await login(page, 'admin');
+  await openCatalog(page);
+  await apply(page, '所属模块', 'M09');
+  const query = page.getByRole('textbox', { name: '查询对象名称' });
+  await query.fill('薪酬计划组成项');
+  await query.press('Enter');
+  const grid = page.getByRole('grid');
+  const item = grid.getByRole('link', { name: '薪酬计划组成项', exact: true });
+  await expect(grid.getByRole('columnheader', { name: '维护和使用角色' })).toBeVisible();
+  await expect(grid.getByText(/薪酬计划维护人随计划维护组成/)).toBeVisible();
+  const choose = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await choose('办理与历史');
+  await expect(grid.getByRole('columnheader', { name: '生命周期、更正与原件' })).toBeVisible();
+  await expect(grid.getByText(/比例项依赖同计划的基准项/)).toBeVisible();
+  await expect(grid.getByText('薪酬计划', { exact: true })).toBeVisible();
+  await choose('合同与实现');
+  await expect(grid.getByText('apps/web/src/features/compensation/PlanComponents.tsx', { exact: true })).toBeVisible();
+  await expect(grid.getByText('internal/contexts/compensation/infra/postgres/plan_write.go', { exact: true })).toBeVisible();
+  await choose('验证与复核');
+  await expect(grid.getByText('TestCompensationPlanSharedRatesAndAdoptions', { exact: true })).toBeVisible();
+  await expect(grid.getByText('docs/verification/210-compensation-i2.md', { exact: true })).toBeVisible();
+  await item.focus();
+  await item.press('Enter');
+  const checks = page.locator('details').filter({ has: page.locator('summary', { hasText: '验证与复核' }) });
+  await expect(checks).toHaveAttribute('open', '');
+  await expect(checks.getByText('internal/bootstrap/compensation_plan_integration_test.go#TestCompensationPlanSharedRatesAndAdoptions', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: '返回目录' }).click();
+  await expect(item).toBeFocused();
+  await expect(query).toHaveValue('薪酬计划组成项');
+  await expect(page.getByRole('button', { name: '所属模块：M09' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '验证与复核', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await choose('全部列');
+  await expect(grid).toHaveAttribute('aria-colcount', '21');
+  await grid.locator('.MuiDataGrid-virtualScroller').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  await expect(grid.getByRole('columnheader', { name: '可重跑用例定位' })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
 test('翻至第二页并从对象详情返回同页原行', async ({ page }) => {
   await login(page, 'admin');
   await openCatalog(page);
@@ -81,12 +125,38 @@ test('翻至第二页并从对象详情返回同页原行', async ({ page }) => 
   await page.getByRole('button', { name: '下一页', exact: true }).click();
   const count = page.getByRole('status').filter({ hasText: `21–${Math.min(40, entries.length)} / ${entries.length}` });
   await expect(count).toBeVisible();
+  await page.getByRole('button', { name: '办理与历史', exact: true }).click();
+  await expect(count).toBeVisible();
   const link = page.locator(`a[data-object-link][href^="${catalog}/${target.key}?"]`);
   await link.click();
   await expect(page.getByRole('heading', { name: target.name, exact: true, level: 1 })).toBeVisible();
   await page.getByRole('link', { name: '返回目录' }).click();
   await expect(count).toBeVisible();
   await expect(link).toBeFocused();
+});
+test('带筛选的第二页书签切换列组后仍返回同页原行', async ({ page }) => {
+  await login(page, 'admin');
+  const model = '业务对象／业务记录';
+  const response = await page.request.get('/api/v1/object-catalog');
+  expect(response.ok()).toBe(true);
+  const entries: { name: string; model: string }[] = await response.json();
+  const matching = entries.filter((entry) => entry.model === model);
+  expect(matching.length).toBeGreaterThan(20);
+  await page.goto(catalog + '?' + new URLSearchParams({ model, page: '2' }));
+  const count = page.getByRole('status').filter({ hasText: `21–${Math.min(40, matching.length)} / ${matching.length}` });
+  await expect(count).toBeVisible();
+  await page.getByRole('button', { name: '合同与实现', exact: true }).click();
+  const grid = page.getByRole('grid');
+  await expect(grid.getByRole('columnheader', { name: '服务端实现' })).toBeVisible();
+  const target = matching[20].name;
+  const link = grid.getByRole('link', { name: target, exact: true });
+  await link.click();
+  await expect(page.getByRole('heading', { name: target, exact: true, level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: '返回目录' }).click();
+  await expect(link).toBeFocused();
+  await expect(count).toBeVisible();
+  await expect(page.getByRole('button', { name: '对象类别：' + model })).toBeVisible();
+  await expect(page.getByRole('button', { name: '合同与实现', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 test('查询者从菜单、书签和直接接口均无法读取目录', async ({ page }) => {
   await login(page, 'reader');
@@ -110,6 +180,8 @@ test('原生 200% 通过设置查找对象并返回原行', async () => {
     const query = p.getByRole('textbox', { name: '查询对象名称' });
     await query.fill('工资期');
     await query.press('Enter');
+    await p.getByRole('button', { name: '验证与复核', exact: true }).click();
+    await expect(p.getByRole('grid').getByText(/工作日和自然日工资期分别计算分母/)).toBeVisible();
     const row = p.getByRole('link', { name: '工资期', exact: true });
     await row.focus();
     await row.press('Enter');
@@ -117,6 +189,7 @@ test('原生 200% 通过设置查找对象并返回原行', async () => {
     expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await p.getByRole('link', { name: '返回目录' }).click();
     await expect(row).toBeFocused();
+    await expect(p.getByRole('button', { name: '验证与复核', exact: true })).toHaveAttribute('aria-pressed', 'true');
   } finally {
     await browser.close();
   }

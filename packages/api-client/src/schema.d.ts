@@ -10052,11 +10052,29 @@ export interface components {
             module: string;
             name: string;
             model: string;
+            /** @description 维护或使用本类型的业务角色说明。实际权限由业务入口判定。 */
+            roles: string;
             menu: string;
+            entrySummary: string;
             unit: string;
             identity: string;
             dates: string;
+            lifecycle: string;
             parent?: string;
+            /** @description 本版仓库内的现行业务合同路径。 */
+            contract: string;
+            pageSource: string;
+            serverSource: string;
+            selection: string;
+            verifiedScope: string;
+            reviewConditions: string;
+            /** @description 本版仓库相对路径，指向已登记的验收资料。 */
+            evidence: string[];
+            /** @description 可复跑的用例名称及其所在项目文件。 */
+            testCases: {
+                file: string;
+                name: string;
+            }[];
         };
         BusinessObjectDescription: {
             object: components["schemas"]["BusinessObjectType"];

@@ -20042,17 +20042,42 @@ components:
     BusinessObjectType:
       type: object
       additionalProperties: false
-      required: [key, module, name, model, menu, unit, identity, dates]
+      required: [key, module, name, model, roles, menu, entrySummary, unit, identity, dates, lifecycle, contract, pageSource, serverSource, selection, verifiedScope, reviewConditions, evidence, testCases]
       properties:
         key: {type: string}
         module: {type: string}
         name: {type: string}
         model: {type: string}
+        roles: {type: string, description: 维护或使用本类型的业务角色说明。实际权限由业务入口判定。}
         menu: {type: string}
+        entrySummary: {type: string}
         unit: {type: string}
         identity: {type: string}
         dates: {type: string}
+        lifecycle: {type: string}
         parent: {type: string}
+        contract: {type: string, description: 本版仓库内的现行业务合同路径。}
+        pageSource: {type: string}
+        serverSource: {type: string}
+        selection: {type: string}
+        verifiedScope: {type: string}
+        reviewConditions: {type: string}
+        evidence:
+          description: 本版仓库相对路径，指向已登记的验收资料。
+          type: array
+          minItems: 1
+          items: {type: string}
+        testCases:
+          description: 可复跑的用例名称及其所在项目文件。
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [file, name]
+            properties:
+              file: {type: string}
+              name: {type: string}
     BusinessObjectDescription:
       type: object
       additionalProperties: false

@@ -5,6 +5,8 @@ package bootstrap_test
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
+	"strings"
 	"testing"
 
 	"chnhcm.local/chnhcm/internal/bootstrap"
@@ -28,24 +30,43 @@ func TestAccessManagementBusinessObjectCatalog(t *testing.T) {
 	response, err = admin.client.Get(f.server.URL + path)
 	must(t, err)
 	defer response.Body.Close()
-	var rows []map[string]string
+	var rows []map[string]any
 	must(t, json.NewDecoder(response.Body).Decode(&rows))
 	names := map[string]string{}
 	for _, row := range rows {
+		key, _ := row["key"].(string)
+		name, _ := row["name"].(string)
+		if _, exists := names[key]; exists || key == "" || name == "" {
+			t.Fatalf("无效的类型身份 %q %q", key, name)
+		}
+		names[key] = name
 		for field := range row {
 			switch field {
-			case "key", "name", "module", "model", "menu", "unit", "identity", "dates", "parent":
+			case "key", "name", "module", "model", "menu", "unit", "identity", "dates", "parent",
+				"roles", "entrySummary", "lifecycle", "selection", "verifiedScope", "reviewConditions",
+				"contract", "pageSource", "serverSource", "testCases", "evidence":
 			default:
-				t.Fatalf("project or instance field %q disclosed", field)
+				t.Fatalf("unpublished field %q disclosed", field)
 			}
 		}
-		if _, exists := names[row["key"]]; exists {
-			t.Fatal("重复类型键", row["key"])
+		for _, field := range []string{"roles", "entrySummary", "lifecycle", "selection", "verifiedScope",
+			"reviewConditions", "contract", "pageSource", "serverSource"} {
+			if value, ok := row[field].(string); !ok || strings.TrimSpace(value) == "" {
+				t.Fatalf("%s missing column %s", key, field)
+			}
 		}
-		names[row["key"]] = row["name"]
-		detail := admin.call("GET", path+"/"+row["key"], nil, "", 200)
-		if detail["entryUnavailable"] == true {
-			t.Fatalf("%s: unknown entry mapping or source read error", row["key"])
+		for _, field := range []string{"testCases", "evidence"} {
+			if values, ok := row[field].([]any); !ok || len(values) == 0 {
+				t.Fatalf("%s missing references %s", key, field)
+			}
+		}
+		detail := admin.call("GET", path+"/"+key, nil, "", 200)
+		if !reflect.DeepEqual(detail["object"], row) || detail["entryUnavailable"] == true {
+			t.Fatalf("%s: list/detail projection or entry lookup failed", key)
+		}
+		if key == "payTrial" && (row["serverSource"] != "internal/contexts/payroll/infra/postgres/trial.go" ||
+			!strings.Contains(row["roles"].(string), "核算员")) {
+			t.Fatal("工资试算未带实际办理角色及结果实现")
 		}
 	}
 	if names["payTrial"] != "工资试算" || names["contract"] != "工作关系合同" || names["payDelivery"] != "基本工资核定下发" {

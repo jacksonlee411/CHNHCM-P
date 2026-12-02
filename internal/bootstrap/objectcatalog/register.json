@@ -39,12 +39,36 @@
       "dates": "当前档案或办理时保存的来源。编号变更另有记录时刻",
       "state": "delivered",
       "contract": "docs/specs/m01/501-person-registration-requirements.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/500-personnel-registration-trial.md"
+      ],
       "slices": [
         "person-registration",
         "personal-profile"
       ],
-      "verifiedScope": "应能按原来源辨认同一人及办理时编号"
+      "verifiedScope": "应能按原来源辨认同一人及办理时编号",
+      "roles": "人员登记或个人资料维护人。读者按栏目与字段权查看。",
+      "entrySummary": "人员名录 → 本人。0号主岗 → 个人资料。",
+      "lifecycle": "登记、改号和资料更正保留人员身份。再聘沿用本人。基本信息与健康摘要属本人单组字段。",
+      "selection": "选择有历史编号或已发生再聘的人员档案",
+      "reviewConditions": "涉及编号或再聘时，核对办理原件中的人员身份和当时编号。",
+      "pageSource": "apps/web/src/features/personnel/Detail.tsx",
+      "serverSource": "internal/contexts/personnel/infra/postgres/write.go",
+      "testCases": [
+        {
+          "file": "tests/integration/personnel_bank_health_test.go",
+          "name": "TestPersonnelBankHealth"
+        },
+        {
+          "file": "tests/integration/personnel_test.go",
+          "name": "TestPersonnelPrimaryDocumentLifecycle"
+        },
+        {
+          "file": "tests/integration/personnel_profile_test.go",
+          "name": "TestPersonnelWholeProfile"
+        }
+      ]
     },
     {
       "key": "addrtype",
@@ -58,11 +82,35 @@
       "dates": "今日列表。时间轴按首日、停用日及可证实日起算",
       "state": "delivered",
       "contract": "docs/specs/m01/505-personal-profile-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/317-person-address-types.md"
+      ],
       "slices": [
         "person-address-types"
       ],
-      "verifiedScope": "原件的名称、排序和记录时刻须来自同次修订"
+      "verifiedScope": "原件的名称、排序和记录时刻须来自同次修订",
+      "roles": "人员配置维护人维护类型，人员资料经办人在地址行选用。",
+      "entrySummary": "设置 → 人员配置 → 地址类型。人员地址行候选。",
+      "lifecycle": "最多一段，误停可更正或清除停用日。真实停一段再恢复超出目录合同。迁入项此前可为未知。",
+      "selection": "选择已有住址采用、随后更名或停止选用的地址类型",
+      "reviewConditions": "涉及迁入数据时，分别核对可证实起点以前的未知状态和已有地址行的原采用。",
+      "pageSource": "apps/web/src/features/personnel/AddressTypes.tsx",
+      "serverSource": "internal/contexts/personnel/infra/postgres/address_types.go",
+      "testCases": [
+        {
+          "file": "tests/integration/personnel_address_type_test.go",
+          "name": "TestPersonnelAddressTypeRevisionAndRowAdoption"
+        },
+        {
+          "file": "internal/bootstrap/person_address_type_upgrade_integration_test.go",
+          "name": "TestPersonnelAddressTypePeriodUpgrade"
+        },
+        {
+          "file": "internal/bootstrap/person_address_type_upgrade_integration_test.go",
+          "name": "TestAddressType408DeleteSelectedStop"
+        }
+      ]
     },
     {
       "key": "document",
@@ -77,11 +125,31 @@
       "parent": "person",
       "state": "delivered",
       "contract": "docs/specs/m01/505-personal-profile-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/504-personal-profile-first-batch.md"
+      ],
       "slices": [
         "personal-profile"
       ],
-      "verifiedScope": "签发机关应属于选中护照。取消不释放该行"
+      "verifiedScope": "签发机关应属于选中护照。取消不释放该行",
+      "roles": "人员登记或个人资料维护人。读者按栏目与字段权查看。",
+      "entrySummary": "个人资料 → 身份证件 → 查看或编辑一行。",
+      "lifecycle": "更正或移除按整份草稿提交。主要证件改选同笔释放、取得现用号。",
+      "selection": "选择同一人名下的主要证件及另一份可替换证件",
+      "reviewConditions": "核对改选主要证件、证件号冲突整档回滚及受限读者的字段权限。",
+      "pageSource": "apps/web/src/features/personnel/ProfileSections.tsx",
+      "serverSource": "internal/contexts/personnel/infra/postgres/personal_profile.go",
+      "testCases": [
+        {
+          "file": "tests/integration/personnel_test.go",
+          "name": "TestPersonnelPrimaryDocumentLifecycle"
+        },
+        {
+          "file": "tests/integration/personnel_profile_test.go",
+          "name": "TestPersonnelWholeProfile"
+        }
+      ]
     },
     {
       "key": "address",
@@ -96,11 +164,31 @@
       "parent": "person",
       "state": "delivered",
       "contract": "docs/specs/m01/505-personal-profile-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/316-dates-and-original-adoption.md"
+      ],
       "slices": [
         "personal-profile"
       ],
-      "verifiedScope": "乙八号应保留更名后的类型修订，原档甲、乙两份采用可区分"
+      "verifiedScope": "同人两行分别保存地址类型更名前后的采用，旧档可回读两份修订。",
+      "roles": "人员登记或个人资料维护人。读者按栏目与字段权查看。",
+      "entrySummary": "个人资料 → 地址明细。维护时逐行点选。",
+      "lifecycle": "改门牌沿用原类型。两行可采用同一类型不同修订。换选按当日资格。",
+      "selection": "选择同一人两条地址，分别采用地址类型更名前后的修订",
+      "reviewConditions": "改门牌、换选类型或撤去一行时，核对另一行及旧整档保存的采用。",
+      "pageSource": "apps/web/src/features/personnel/ProfileSections.tsx",
+      "serverSource": "internal/contexts/personnel/infra/postgres/address_family.go",
+      "testCases": [
+        {
+          "file": "tests/integration/personnel_address_type_test.go",
+          "name": "TestPersonnelAddressTypeRevisionAndRowAdoption"
+        },
+        {
+          "file": "tests/integration/personnel_address_family_test.go",
+          "name": "TestPersonnelAddressFamily"
+        }
+      ]
     },
     {
       "key": "contact",
@@ -115,11 +203,27 @@
       "parent": "person",
       "state": "delivered",
       "contract": "docs/specs/m01/505-personal-profile-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/504-personal-profile-first-batch.md"
+      ],
       "slices": [
         "personal-profile"
       ],
-      "verifiedScope": "电话必须归本人的所选行，行内移除经整档保存才生效"
+      "verifiedScope": "电话必须归本人的所选行，行内移除经整档保存才生效",
+      "roles": "人员登记或个人资料维护人。读者按栏目与字段权查看。",
+      "entrySummary": "个人资料 → 联系方式 → 一行。",
+      "lifecycle": "增改移除。同一渠道至多一条主要，换主要同笔处理。",
+      "selection": "选择同一人员的两条电话和一条邮箱",
+      "reviewConditions": "改选主要电话时，核对同渠道唯一性、邮箱主要标记及原整档。",
+      "pageSource": "apps/web/src/features/personnel/ProfileCollection.tsx",
+      "serverSource": "internal/contexts/personnel/infra/postgres/personal_profile.go",
+      "testCases": [
+        {
+          "file": "tests/integration/personnel_profile_test.go",
+          "name": "TestPersonnelWholeProfile"
+        }
+      ]
     },
     {
       "key": "relative",
@@ -134,11 +238,27 @@
       "parent": "person",
       "state": "delivered",
       "contract": "docs/specs/m01/505-personal-profile-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/504-personal-profile-second-batch.md"
+      ],
       "slices": [
         "personal-profile"
       ],
-      "verifiedScope": "配偶本人的职务应取这条家庭成员修订"
+      "verifiedScope": "配偶本人的职务应取这条家庭成员修订",
+      "roles": "人员登记或个人资料维护人。读者按栏目与字段权查看。",
+      "entrySummary": "个人资料 → 家庭成员与紧急联系人 → 明细。",
+      "lifecycle": "增改移除，指定紧急联系人须有可用联系方式。同名不会自动关联另一人员。",
+      "selection": "选择同一人名下两条家庭成员行，其中一行为紧急联系人",
+      "reviewConditions": "对同名成员及缺联系方式的紧急联系人，核对选行和保存结果。",
+      "pageSource": "apps/web/src/features/personnel/ProfileSections.tsx",
+      "serverSource": "internal/contexts/personnel/infra/postgres/address_family.go",
+      "testCases": [
+        {
+          "file": "tests/integration/personnel_address_family_test.go",
+          "name": "TestPersonnelAddressFamily"
+        }
+      ]
     },
     {
       "key": "education",
@@ -153,11 +273,27 @@
       "parent": "person",
       "state": "delivered",
       "contract": "docs/specs/m01/505-personal-profile-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/504-personal-profile-third-batch.md"
+      ],
       "slices": [
         "personal-profile"
       ],
-      "verifiedScope": "学习经历的院校、身份和学历资料分别定位"
+      "verifiedScope": "学习经历的院校、身份和学历资料分别定位",
+      "roles": "人员登记或个人资料维护人。读者按栏目与字段权查看。",
+      "entrySummary": "个人资料 → 教育经历 → 明细。",
+      "lifecycle": "逐行维护，最高学历和最高学位分别确认。在读允许缺结束年月。",
+      "selection": "选择同时有在读经历、学历和学位记录的人员",
+      "reviewConditions": "移除一条经历时，分别核对最高学历和最高学位的指向。",
+      "pageSource": "apps/web/src/features/personnel/ProfileSections.tsx",
+      "serverSource": "internal/contexts/personnel/domain/education.go",
+      "testCases": [
+        {
+          "file": "tests/integration/personnel_qualification_test.go",
+          "name": "TestPersonnelEducationCredentials"
+        }
+      ]
     },
     {
       "key": "credential",
@@ -172,11 +308,27 @@
       "parent": "person",
       "state": "delivered",
       "contract": "docs/specs/m01/505-personal-profile-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/504-personal-profile-third-batch.md"
+      ],
       "slices": [
         "personal-profile"
       ],
-      "verifiedScope": "证书颁发者应来自本人所选凭证"
+      "verifiedScope": "证书颁发者应来自本人所选凭证",
+      "roles": "人员登记或个人资料维护人。读者按栏目与字段权查看。",
+      "entrySummary": "个人资料 → 专业技术职称、职业资格与技能等级证书。",
+      "lifecycle": "续发可为另一份。按原行更正。目录显示不直接决定岗位准入。",
+      "selection": "选择同一人的原证和同类别的续发凭证",
+      "reviewConditions": "核对到期与长期有效、原证及续发的独立身份和原修订。",
+      "pageSource": "apps/web/src/features/personnel/ProfileSections.tsx",
+      "serverSource": "internal/contexts/personnel/infra/postgres/personal_profile.go",
+      "testCases": [
+        {
+          "file": "tests/integration/personnel_qualification_test.go",
+          "name": "TestPersonnelEducationCredentials"
+        }
+      ]
     },
     {
       "key": "bank",
@@ -191,11 +343,27 @@
       "parent": "person",
       "state": "delivered",
       "contract": "docs/specs/m01/505-personal-profile-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/504-personal-profile-fourth-batch.md"
+      ],
       "slices": [
         "personal-profile"
       ],
-      "verifiedScope": "开户行和支行必须属于同一账户。主要账户改选与其他资料同笔提交"
+      "verifiedScope": "开户行和支行必须属于同一账户。主要账户改选与其他资料同笔提交",
+      "roles": "获权个人资料经办人维护账户，获权查询者按用途和字段权限查看。",
+      "entrySummary": "个人资料 → 银行账户 → 选行。",
+      "lifecycle": "设置主要账户同笔更换。档案首选与发薪分配分开维护。",
+      "selection": "选择同一人名下两条银行账户及其中的主要账户",
+      "reviewConditions": "核对主要账户改选、普通查看遮罩和获准查阅原件的字段范围。",
+      "pageSource": "apps/web/src/features/personnel/ProfileSections.tsx",
+      "serverSource": "internal/contexts/personnel/infra/postgres/address_family.go",
+      "testCases": [
+        {
+          "file": "tests/integration/personnel_bank_health_test.go",
+          "name": "TestPersonnelBankHealth"
+        }
+      ]
     },
     {
       "key": "enterprise",
@@ -209,11 +377,27 @@
       "dates": "按选中的生效记录查看企业名称及启停状态，查看历史时使用当次保存的资料版本。",
       "state": "delivered",
       "contract": "docs/specs/m02/120-dated-maintenance-technical-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/304-enterprise-maintenance.md"
+      ],
       "slices": [
         "企业"
       ],
-      "verifiedScope": "企业首条固定，后移预览取消应保留原来源"
+      "verifiedScope": "企业首条固定，后移预览取消应保留原来源",
+      "roles": "获权组织维护人。人事、组织和岗位经办人引用。",
+      "entrySummary": "设置 → 组织配置 → 企业，入口直接定位本企业。",
+      "lifecycle": "企业按运营记录维护。保护身份首条，删除误增的非首条后按原日回读，首日受下属对象约束。",
+      "selection": "选择当前获权企业及一条非首的运营记录",
+      "reviewConditions": "移动首日或删除后续记录时，核对下属有效对象的日期覆盖。",
+      "pageSource": "apps/web/src/features/organization/enterpriseAdapter.tsx",
+      "serverSource": "internal/contexts/organization/application/enterprise/reads.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/enterprise304_integration_test.go",
+          "name": "TestEnterprise304MaintenanceAndRecovery"
+        }
+      ]
     },
     {
       "key": "bu",
@@ -227,11 +411,27 @@
       "dates": "普通列表今日，详情选中节点。每次保存另留来源",
       "state": "delivered",
       "contract": "docs/specs/m02/011-m02-business-requirements.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/010-t07-acceptance.md"
+      ],
       "slices": [
         "业务单元"
       ],
-      "verifiedScope": "历史名称应能查回，删除中段不应删除后项"
+      "verifiedScope": "历史名称应能查回，删除中段不应删除后项",
+      "roles": "获权组织维护人。人事、组织和岗位经办人引用。",
+      "entrySummary": "设置 → 组织配置 → 业务单元。部门管理归属引用。",
+      "lifecycle": "更名和实际启停沿用同一业务单元。删除误增非首条保留其他记录，变动须覆盖在用部门的完整期间。",
+      "selection": "选择有运营历史且被启用部门引用的业务单元",
+      "reviewConditions": "变更启停期间时，核对部门所需的全段覆盖及历史空档。",
+      "pageSource": "apps/web/src/features/organization/businessUnitAdapter.ts",
+      "serverSource": "internal/contexts/organization/application/commands.go",
+      "testCases": [
+        {
+          "file": "tests/integration/bu_test.go",
+          "name": "TestBUCreateQuerySourceHistory"
+        }
+      ]
     },
     {
       "key": "dept",
@@ -245,11 +445,27 @@
       "dates": "普通详情按当日与选中节点。停用前路径取前一天。显式来源封存",
       "state": "delivered",
       "contract": "docs/specs/m02/118-department-business-requirements.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/116-r5-department-pages-and-acceptance.md"
+      ],
       "slices": [
         "部门"
       ],
-      "verifiedScope": "应能辨认该部门、当时管理单元和上级路径"
+      "verifiedScope": "应能辨认该部门、当时管理单元和上级路径",
+      "roles": "获权组织维护人。人事、组织和岗位经办人引用。",
+      "entrySummary": "部门应用 → 列表或部门树 → 详情。关联对象可定位。",
+      "lifecycle": "更正或删除非首条按原日定位幸存记录。管理单元和上级须覆盖完整启用段。普通路径可随上级更名，子部门原件保留当时路径。",
+      "selection": "选择同时有管理业务单元和上级的子部门，再选择同一子部门的原修订",
+      "reviewConditions": "上级更名或调动时，分别核对当前路径、已保存原路径和防环检查。",
+      "pageSource": "apps/web/src/features/organization/departmentAdapter.ts",
+      "serverSource": "internal/contexts/organization/application/department/reads.go",
+      "testCases": [
+        {
+          "file": "tests/integration/department_rename133_test.go",
+          "name": "TestDepartment133RenameKeepsHistoryAndRequiredQualification"
+        }
+      ]
     },
     {
       "key": "country",
@@ -263,11 +479,31 @@
       "dates": "按业务日查看选用资格和国家资料，历史采用保留当时目录修订。",
       "state": "delivered",
       "contract": "docs/specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/200-g2-country-catalog.md"
+      ],
       "slices": [
         "国家/地区"
       ],
-      "verifiedScope": "预置身份及首次生效日固定，按原号查回应给被删修订"
+      "verifiedScope": "预置身份及首次生效日固定，按原号查回应给被删修订",
+      "roles": "获权组织维护人。人事、组织和岗位经办人引用。",
+      "entrySummary": "设置 → 基础资料 → 国家／地区。地点、法律实体及人员表单候选。",
+      "lifecycle": "保护受控来源首条。在选用区间内更正资料或删除误增的资料、停选边界。地点等下游保留原目录修订。",
+      "selection": "选择已被地点或法律实体采用的一项受控国家／地区",
+      "reviewConditions": "变更选用资格时，核对初始来源、下游原采用及独立名称修订。",
+      "pageSource": "apps/web/src/features/organization/countryAdapter.tsx",
+      "serverSource": "internal/contexts/organization/application/country/candidate.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/country200_integration_test.go",
+          "name": "TestCountry200CatalogRestartAndMaintenance"
+        },
+        {
+          "file": "internal/bootstrap/geoarea203_integration_test.go",
+          "name": "TestGeoArea203Catalog"
+        }
+      ]
     },
     {
       "key": "geo",
@@ -281,11 +517,27 @@
       "dates": "按选用区间、业务日及上级关系判定可选区划，历史保留当时采用的区划路径。",
       "state": "delivered",
       "contract": "docs/specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/203-g3-implementation.md"
+      ],
       "slices": [
         "行政区划"
       ],
-      "verifiedScope": "只恢复 16 日的原名，17 日独立更名保留，旧来源仍停用"
+      "verifiedScope": "删除误停边界后恢复当日原名，后继独立更名保留，旧版仍显示停选。",
+      "roles": "获权组织维护人。人事、组织和岗位经办人引用。",
+      "entrySummary": "设置 → 基础资料 → 行政区划。下级筛选、地点／人员选区。",
+      "lifecycle": "按所选区划及修订更正名称或删除误增停选记录。保留独立后继名称、原版中的真实空档及下游采用的路径。",
+      "selection": "选择有上级、停选边界和后续独立名称修订的同一区划",
+      "reviewConditions": "撤去误停时，比较原先停选日、后续独立更名及旧版本中的父级路径。",
+      "pageSource": "apps/web/src/features/organization/geoAreaAdapter.tsx",
+      "serverSource": "internal/contexts/organization/application/geoarea/candidate.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/geoarea203_integration_test.go",
+          "name": "TestGeoArea203Catalog"
+        }
+      ]
     },
     {
       "key": "location",
@@ -299,11 +551,31 @@
       "dates": "当前或选中生效日，区县采用按该地点资料记录的采用日",
       "state": "delivered",
       "contract": "docs/specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/205-g5-implementation.md"
+      ],
       "slices": [
         "地点"
       ],
-      "verifiedScope": "真实关闭期间不能新排岗，重开日恢复资格"
+      "verifiedScope": "真实关闭期间不能新排岗，重开日恢复资格",
+      "roles": "获权组织维护人。人事、组织和岗位经办人引用。",
+      "entrySummary": "设置 → 组织配置 → 地点。任职及岗位引用。",
+      "lifecycle": "地址新选按该日核国家和上级路径。原采用保留。支持分类维护和固定期间。",
+      "selection": "选择已采用区县且被岗位引用的企业地点",
+      "reviewConditions": "核对真实关闭期间的排岗、重开首日和未来岗位覆盖。",
+      "pageSource": "apps/web/src/features/organization/locationAdapter.ts",
+      "serverSource": "internal/contexts/organization/application/location/reads.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/location204_acceptance_integration_test.go",
+          "name": "TestLocation204Acceptance"
+        },
+        {
+          "file": "internal/bootstrap/staffing312_position_integration_test.go",
+          "name": "TestLocation408PositionTerms"
+        }
+      ]
     },
     {
       "key": "legal",
@@ -317,11 +589,31 @@
       "dates": "按选用起日和停止新选日判断资格，资料按所选业务日查看，已采用版本保留。",
       "state": "delivered",
       "contract": "docs/specs/m02/207-legal-entity-design.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/206-legal-entity-implementation.md"
+      ],
       "slices": [
         "法律实体"
       ],
-      "verifiedScope": "主体更名后原任用仍应读原名、国家和用途版本"
+      "verifiedScope": "主体更名后原任用仍应读原名、国家和用途版本",
+      "roles": "获权组织维护人。人事、组织和岗位经办人引用。",
+      "entrySummary": "设置 → 组织配置 → 法律实体。入职和计划引用。",
+      "lifecycle": "保护主体首条并按选用区间维护。可删误增资料或停选记录。更名不改变原工作关系采用的主体和用途修订。",
+      "selection": "选择有用途或绑定且已被工作关系采用的法律实体",
+      "reviewConditions": "更名或改变资格时，核对原关系中的主体身份、名称及绑定版本。",
+      "pageSource": "apps/web/src/features/organization/legalEntityAdapter.ts",
+      "serverSource": "internal/contexts/organization/application/legalentity/reads.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/legal_entity206_integration_test.go",
+          "name": "TestLegalEntity206Core"
+        },
+        {
+          "file": "internal/bootstrap/first_hire_integration_test.go",
+          "name": "TestLegal408HireTermsAndOriginal"
+        }
+      ]
     },
     {
       "key": "purpose",
@@ -336,11 +628,27 @@
       "parent": "legal",
       "state": "delivered",
       "contract": "docs/specs/m02/207-legal-entity-design.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/400-hire-simplification.md"
+      ],
       "slices": [
         "法律实体用途与绑定"
       ],
-      "verifiedScope": "终止一条绑定须保留独立用途及已办入职的原版"
+      "verifiedScope": "终止一条绑定须保留独立用途及已办入职的原版",
+      "roles": "获权主体维护人维护用途和绑定，人事经办人在办理入职时核对资格。",
+      "entrySummary": "法律实体详情 → 用途与绑定 → 选记录。入职核对。",
+      "lifecycle": "用途声明和绑定行随整版发布。删除误增行后保留其他行及其期间，涉及已办任职须核全期资格和原采用。",
+      "selection": "在同一法律实体内，按行身份选择一条用途声明或业务单元、地点绑定",
+      "reviewConditions": "移除或缩短一行时，核对其他行及已办任职的全期资格。",
+      "pageSource": "apps/web/src/features/readiness/RulesPages.tsx",
+      "serverSource": "internal/contexts/organization/application/legalentity/purpose.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/hire_readiness_integration_test.go",
+          "name": "TestHire400Readiness"
+        }
+      ]
     },
     {
       "key": "function",
@@ -354,11 +662,31 @@
       "dates": "按选用起日和停止新选日判断资格，资料按所选业务日查看，已采用版本保留。",
       "state": "delivered",
       "contract": "docs/specs/m03/308-job-foundation-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/314-job-function-t05-acceptance.md"
+      ],
       "slices": [
         "职类"
       ],
-      "verifiedScope": "类别原名应由职类自身修订提供"
+      "verifiedScope": "类别原名应由职类自身修订提供",
+      "roles": "职务或岗位维护人。组织、人事、招聘、薪酬按用途引用。",
+      "entrySummary": "设置 → 职务配置 → 职类。职务双维分类。",
+      "lifecycle": "按选用区间维护，保护首条。更正或删除选中的非首条保留职务原分类采用，收窄覆盖须核在用职务。",
+      "selection": "选择已被某职务用于分类的职类及一条非首资料",
+      "reviewConditions": "更名或提前停选时，核对原职务采用与全段覆盖。",
+      "pageSource": "apps/web/src/features/staffing/Detail.tsx",
+      "serverSource": "internal/contexts/staffing/application/function.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/staffing314_integration_test.go",
+          "name": "TestStaffing314FixedPeriod"
+        },
+        {
+          "file": "internal/bootstrap/staffing307_maintenance_integration_test.go",
+          "name": "TestStaffing307DatedMaintenance"
+        }
+      ]
     },
     {
       "key": "family",
@@ -372,11 +700,31 @@
       "dates": "按选用起日和停止新选日判断资格，资料按所选业务日查看，已采用版本保留。",
       "state": "delivered",
       "contract": "docs/specs/m03/308-job-foundation-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/308-job-page-standard-implementation.md"
+      ],
       "slices": [
         "职务系列"
       ],
-      "verifiedScope": "删去停用边界后应保留独立资料行及其采用"
+      "verifiedScope": "删去停用边界后应保留独立资料行及其采用",
+      "roles": "职务或岗位维护人。组织、人事、招聘、薪酬按用途引用。",
+      "entrySummary": "设置 → 职务配置 → 职务系列。职务与薪酬范围引用。",
+      "lifecycle": "更正资料或删除误增的非首条、停选边界。既有真实空档、独立后继名称及职务原系列采用各自保留。",
+      "selection": "选择已被职务采用、另有后继资料的职务系列",
+      "reviewConditions": "分别复核真实停选空档及误停删除后的后继名称。",
+      "pageSource": "apps/web/src/features/staffing/Detail.tsx",
+      "serverSource": "internal/contexts/staffing/application/commands.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/staffing307_maintenance_integration_test.go",
+          "name": "TestStaffing307DatedMaintenance"
+        },
+        {
+          "file": "internal/bootstrap/staffing408_catalog_integration_test.go",
+          "name": "TestStaffing408LegacyStopDeletion"
+        }
+      ]
     },
     {
       "key": "job",
@@ -390,11 +738,35 @@
       "dates": "按选用起日和停止新选日判断资格，资料按所选业务日查看，已采用版本保留。",
       "state": "delivered",
       "contract": "docs/specs/m03/308-job-foundation-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/314-job-function-t05-acceptance.md"
+      ],
       "slices": [
         "职务"
       ],
-      "verifiedScope": "已采用的系列和职级仍要可查，全期缺口须拒绝"
+      "verifiedScope": "已采用的系列和职级仍要可查，全期缺口须拒绝",
+      "roles": "职务或岗位维护人。组织、人事、招聘、薪酬按用途引用。",
+      "entrySummary": "设置 → 职务配置 → 职务。岗位、任职选用。",
+      "lifecycle": "按选用区间维护职务及所选分类、可用职级。保护首条。更正保留岗位和任职原采用，无序职级仅重排不产生新修订。",
+      "selection": "选择同时有职类、系列及多个可用职级的职务",
+      "reviewConditions": "岗位或未来任职仍在用时，分别核对移除必需职级与只调换集合顺序。",
+      "pageSource": "apps/web/src/features/staffing/Detail.tsx",
+      "serverSource": "internal/contexts/staffing/application/commands.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/staffing310_members_integration_test.go",
+          "name": "TestStaffing310WholePeriodReverseAndEvidence"
+        },
+        {
+          "file": "internal/bootstrap/staffing307_maintenance_integration_test.go",
+          "name": "TestStaffing307DatedMaintenance"
+        },
+        {
+          "file": "internal/bootstrap/staffing408_catalog_integration_test.go",
+          "name": "TestStaffing408JobOnlyAssignmentProtectsGradeAndJob"
+        }
+      ]
     },
     {
       "key": "grade",
@@ -408,11 +780,31 @@
       "dates": "按选用起日和停止新选日判断资格，资料按所选业务日查看，已采用版本保留。",
       "state": "delivered",
       "contract": "docs/specs/m03/310-grade-ladder-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/309-grade-g1-implementation.md"
+      ],
       "slices": [
         "职级"
       ],
-      "verifiedScope": "职级编码和当时名称要分别可辨，成员不能因别的目录更正而丢失"
+      "verifiedScope": "职级编码和当时名称要分别可辨，成员不能因别的目录更正而丢失",
+      "roles": "职务或岗位维护人。组织、人事、招聘、薪酬按用途引用。",
+      "entrySummary": "设置 → 职务配置 → 职级。职务、阶梯、薪标选用。",
+      "lifecycle": "保护首条，后续误增资料或停选行可按修订删除。缩短期间须核岗位和阶梯的全段覆盖，旧版保留原职级采用。",
+      "selection": "选择被岗位和职级阶梯同时采用的职级",
+      "reviewConditions": "停选或删除一条资料时，核对全期资格及成员原修订。",
+      "pageSource": "apps/web/src/features/staffing/Detail.tsx",
+      "serverSource": "internal/contexts/staffing/application/members.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/staffing310_members_integration_test.go",
+          "name": "TestStaffing310WholePeriodReverseAndEvidence"
+        },
+        {
+          "file": "internal/bootstrap/staffing408_catalog_integration_test.go",
+          "name": "TestStaffing408JobOnlyAssignmentProtectsGradeAndJob"
+        }
+      ]
     },
     {
       "key": "ladder",
@@ -426,11 +818,27 @@
       "dates": "按选用起日和停止新选日判断资格，资料按所选业务日查看，已采用版本保留。",
       "state": "delivered",
       "contract": "docs/specs/m03/310-grade-ladder-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/309-grade-g2-implementation.md"
+      ],
       "slices": [
         "职级阶梯"
       ],
-      "verifiedScope": "成员顺序应为 G1、G2，各自名称取对应修订"
+      "verifiedScope": "旧阶梯版本保留当次成员顺序，各成员名称来自对应职级修订。",
+      "roles": "职务或岗位维护人。组织、人事、招聘、薪酬按用途引用。",
+      "entrySummary": "设置 → 职务配置 → 职级阶梯 → 成员。",
+      "lifecycle": "资料和有序成员整份保存，调序形成新版本。保护首条并允许删除误增非首条。原版本保留顺序和成员采用。",
+      "selection": "选择含至少两个有序职级的阶梯及其旧版",
+      "reviewConditions": "交换次序、移除成员时，核对原顺序、成员采用和空阶梯拒绝。",
+      "pageSource": "apps/web/src/features/staffing/GradeMembers.tsx",
+      "serverSource": "internal/contexts/staffing/application/members.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/staffing310_members_integration_test.go",
+          "name": "TestStaffing310WholePeriodReverseAndEvidence"
+        }
+      ]
     },
     {
       "key": "position",
@@ -444,11 +852,31 @@
       "dates": "岗位资料按日。补员状态、结构日期及额度分别取日",
       "state": "delivered",
       "contract": "docs/specs/m03/312-position-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/139-position-workspace-implementation.md"
+      ],
       "slices": [
         "岗位"
       ],
-      "verifiedScope": "应按岗位自己实际采用的职务与部门显示"
+      "verifiedScope": "应按岗位自己实际采用的职务与部门显示",
+      "roles": "职务或岗位维护人。组织、人事、招聘、薪酬按用途引用。",
+      "entrySummary": "设置 → 职务配置 → 岗位。汇报结构节点、部门编制、任职及录用可进入。",
+      "lifecycle": "岗位启用、补员暂停和核定额度各自办理。恢复岗位需重检引用，旧用量事实保留。",
+      "selection": "选择带职务、部门及补员安排的岗位",
+      "reviewConditions": "核对实际停岗与停止新增调入的区别，并检查已有任职的全期资格。",
+      "pageSource": "apps/web/src/features/staffing/Detail.tsx",
+      "serverSource": "internal/contexts/staffing/application/position.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/staffing312_hierarchy_integration_test.go",
+          "name": "TestStaffing312Hierarchy"
+        },
+        {
+          "file": "internal/bootstrap/position_hire_integration_test.go",
+          "name": "TestExemptPositionFirstHireAndReplenishment"
+        }
+      ]
     },
     {
       "key": "hierarchy",
@@ -463,11 +891,27 @@
       "parent": "position",
       "state": "delivered",
       "contract": "docs/specs/m03/312-position-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/139-position-workspace-implementation.md"
+      ],
       "slices": [
         "岗位"
       ],
-      "verifiedScope": "上级和下级应按所选业务日成对出现，并可返回当前结构"
+      "verifiedScope": "上级和下级应按所选业务日成对出现，并可返回当前结构",
+      "roles": "获权岗位关系维护人设置汇报上级，组织及人事经办人按业务日查看。",
+      "entrySummary": "岗位关系页签 → 汇报结构。层级节点可回岗位。",
+      "lifecycle": "发布上级安排或解除关系，检查全段双父与环。旧版仍能解释原结构。",
+      "selection": "选择一个有汇报上级的子岗位和同一结构的历史版本",
+      "reviewConditions": "撤去或更换上级时，核对指定日的父边、旧结构和实际任职。",
+      "pageSource": "apps/web/src/features/staffing/Hierarchy.tsx",
+      "serverSource": "internal/contexts/staffing/application/hierarchy.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/staffing312_hierarchy_integration_test.go",
+          "name": "TestStaffing312Hierarchy"
+        }
+      ]
     },
     {
       "key": "quota",
@@ -481,11 +925,31 @@
       "dates": "统计日决定额度及用量。日节点与原额度修订分开",
       "state": "delivered",
       "contract": "docs/specs/m03/313-position-capacity-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/315-department-quota-allocation.md"
+      ],
       "slices": [
         "岗位核编"
       ],
-      "verifiedScope": "未核、核定零和撤编具有不同业务含义"
+      "verifiedScope": "未核、核定零和撤编具有不同业务含义",
+      "roles": "编制经办人按授权核编或调剂，招聘和人事经办人核对占用及可用额度。",
+      "entrySummary": "职务配置 → 部门编制分配 → 部门／岗位。岗位详情 → 岗位编制。",
+      "lifecycle": "核定、调额、撤编及再核沿同一额度。0 编、未核、撤编分别解释。部门同日调剂原子保存。",
+      "selection": "选择同一部门的额度分配和其中一个直属岗位的额度记录",
+      "reviewConditions": "分别核对未核定、核定为零、实际撤编，以及占用不足时的整笔回滚。",
+      "pageSource": "apps/web/src/features/staffing/QuotaDepartment.tsx",
+      "serverSource": "internal/contexts/staffing/application/quota_commands.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/first_hire_rule_integration_test.go",
+          "name": "TestLateHireUsesArrivalRuleAndWholeTermQuota"
+        },
+        {
+          "file": "internal/bootstrap/staffing315_allocation_integration_test.go",
+          "name": "TestStaffing315DepartmentAllocation"
+        }
+      ]
     },
     {
       "key": "staffrule",
@@ -499,11 +963,35 @@
       "dates": "规则版本与行期间分开，任期按边界采用相应修订",
       "state": "delivered",
       "contract": "docs/specs/m03/313-position-capacity-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/400-hire-simplification.md"
+      ],
       "slices": [
         "任职与占编规则"
       ],
-      "verifiedScope": "六月另一行应完整保留，旧入职仍可读，原日和被删原件要能定位"
+      "verifiedScope": "删除选中规则行后，另一适用行、原入职采用和被删原件可以分别查回。",
+      "roles": "获权职务配置人维护规则，人事经办人在任职办理时使用适用规则。",
+      "entrySummary": "设置 → 职务配置 → 任职与占编规则 → 选期间。",
+      "lifecycle": "每行有独立身份，整份规则保存。误增首行也可删除，其他行和原用版保留，新办理按各适用期间核对。",
+      "selection": "按企业、人员类别、用途和适用期间选择一条已被任职采用的规则行",
+      "reviewConditions": "移除选中行时，核对其他行的顺序、既有任职原采用及新办适用性。",
+      "pageSource": "apps/web/src/features/readiness/RulesPages.tsx",
+      "serverSource": "internal/contexts/staffing/application/assignment_policy.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/first_hire_rule_integration_test.go",
+          "name": "TestLateHireUsesArrivalRuleAndWholeTermQuota"
+        },
+        {
+          "file": "internal/bootstrap/hire_readiness_integration_test.go",
+          "name": "TestHire400Readiness"
+        },
+        {
+          "file": "internal/bootstrap/hire_readiness_integration_test.go",
+          "name": "TestAssignmentPolicy408DeleteAdoptedFirstRow"
+        }
+      ]
     },
     {
       "key": "employment",
@@ -518,11 +1006,39 @@
       "parent": "person",
       "state": "delivered",
       "contract": "docs/specs/m04/506-job-information-records.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/500-job-information-delivery-review.md"
+      ],
       "slices": [
         "人事动作与任职"
       ],
-      "verifiedScope": "关闭所选关系时，另一单位的独立聘任应有自己的期间"
+      "verifiedScope": "关闭所选关系时，另一单位的独立聘任应有自己的期间",
+      "roles": "获权人事经办人。本人、组织及授权查询者依范围取用。",
+      "entrySummary": "人员详情 → 办理入职／职务信息。从任职查看所属关系、试用与合同。",
+      "lifecycle": "关系级转正可由适用任职办理。退出按关系处理其任职和合同。0 号雇用记录跨再聘沿用。",
+      "selection": "从一份实际任职和一笔办理记录定位到同一工作关系",
+      "reviewConditions": "同人存在并行关系时，核对退出、合同、转正及再聘的归属。",
+      "pageSource": "apps/web/src/features/hire/HirePage.tsx",
+      "serverSource": "internal/contexts/staffing/infra/postgres/hire.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/employment_contract_integration_test.go",
+          "name": "TestRelationshipContractsRenewAndCloseOnlyTheSelectedRelationship"
+        },
+        {
+          "file": "internal/bootstrap/first_hire_rule_integration_test.go",
+          "name": "TestLateHireUsesArrivalRuleAndWholeTermQuota"
+        },
+        {
+          "file": "internal/bootstrap/offer_hire_integration_test.go",
+          "name": "TestAcceptedOfferConvertsItsOwnReservationOnce"
+        },
+        {
+          "file": "internal/bootstrap/relationship_probation_integration_test.go",
+          "name": "TestRelationshipProbationSharesOneRealDecision"
+        }
+      ]
     },
     {
       "key": "assignment",
@@ -537,12 +1053,36 @@
       "parent": "employment",
       "state": "delivered",
       "contract": "docs/specs/m04/506-job-information-records.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/500-job-information-delivery-review.md"
+      ],
       "slices": [
         "人事动作与任职",
         "职务信息与任职办理"
       ],
-      "verifiedScope": "操作所选任职时，应区分主岗与兼岗的日期"
+      "verifiedScope": "操作所选任职时，应区分主岗与兼岗的日期",
+      "roles": "获权人事经办人。本人、组织及授权查询者依范围取用。",
+      "entrySummary": "统一人员名录 → 职务信息。办理明细、录用交接可回任职。",
+      "lifecycle": "增兼岗、调动、晋升、调动改日与删除须核后继。主岗／兼岗身份和人事动作分开。",
+      "selection": "按人员、工作关系、实际任职和业务日选择一个动作节点",
+      "reviewConditions": "同日有多笔动作或多份任职时，核对主兼岗、后继约束和原采用。",
+      "pageSource": "apps/web/src/features/hire/AssignmentPage.tsx",
+      "serverSource": "internal/contexts/staffing/infra/postgres/job_information.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/first_hire_rule_integration_test.go",
+          "name": "TestLateHireUsesArrivalRuleAndWholeTermQuota"
+        },
+        {
+          "file": "internal/bootstrap/relationship_probation_integration_test.go",
+          "name": "TestRelationshipProbationSharesOneRealDecision"
+        },
+        {
+          "file": "internal/bootstrap/position_hire_integration_test.go",
+          "name": "TestExemptPositionFirstHireAndReplenishment"
+        }
+      ]
     },
     {
       "key": "action",
@@ -556,12 +1096,44 @@
       "dates": "办理日、生效日和记录时刻分开。同日可有多笔动作",
       "state": "delivered",
       "contract": "docs/specs/m04/506-job-information-records.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/500-job-information-delivery-review.md"
+      ],
       "slices": [
         "人事动作与任职",
         "人事事务办理记录"
       ],
-      "verifiedScope": "第一笔所见地点和后来更正的地点应可区分"
+      "verifiedScope": "第一笔所见地点和后来更正的地点应可区分",
+      "roles": "获权人事经办人。本人、组织及授权查询者依范围取用。",
+      "entrySummary": "人员 → 人事事务 → 办理记录。任职日期节点、入职办理原件。",
+      "lifecycle": "入职、调动、晋升、试用等按各自资格办理。撤销或移除一笔须核后继，仍保留原件。",
+      "selection": "选择一笔有原修订且可从任职追溯的人事办理",
+      "reviewConditions": "补办、更正或撤销时，核对该笔的决定日期、后继和办理原件。",
+      "pageSource": "apps/web/src/features/hire/RegisterActionPage.tsx",
+      "serverSource": "internal/contexts/staffing/infra/postgres/employment_register.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/appointment_decision_integration_test.go",
+          "name": "TestAppointmentDecisionFirstHire"
+        },
+        {
+          "file": "internal/bootstrap/first_hire_rule_integration_test.go",
+          "name": "TestLateHireUsesArrivalRuleAndWholeTermQuota"
+        },
+        {
+          "file": "internal/bootstrap/actual_duty_integration_test.go",
+          "name": "TestActualDutyWithoutAttendance"
+        },
+        {
+          "file": "internal/bootstrap/offer_hire_integration_test.go",
+          "name": "TestAcceptedOfferConvertsItsOwnReservationOnce"
+        },
+        {
+          "file": "internal/bootstrap/relationship_probation_integration_test.go",
+          "name": "TestRelationshipProbationSharesOneRealDecision"
+        }
+      ]
     },
     {
       "key": "contract",
@@ -576,11 +1148,27 @@
       "parent": "employment",
       "state": "delivered",
       "contract": "docs/specs/m04/512-employment-contracts.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/500-job-information-delivery-review.md"
+      ],
       "slices": [
         "职务信息与任职办理"
       ],
-      "verifiedScope": "续订需指向该关系的前任合同，终结不影响另一关系"
+      "verifiedScope": "续订需指向该关系的前任合同，终结不影响另一关系",
+      "roles": "获权人事经办人。本人、组织及授权查询者依范围取用。",
+      "entrySummary": "任职详情 → 工作关系合同 → 合同号／前任、后继。",
+      "lifecycle": "订立、续订、终结分别保留原件。离职须处置相应关系合同，隔离另一关系。",
+      "selection": "选择同一工作关系中有续订前件和后件的一份合同",
+      "reviewConditions": "存在另一工作关系时，核对所选续订链和离职时实际处置的合同。",
+      "pageSource": "apps/web/src/features/hire/RelationshipContracts.tsx",
+      "serverSource": "internal/contexts/staffing/infra/postgres/employment_contract.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/employment_contract_integration_test.go",
+          "name": "TestRelationshipContractsRenewAndCloseOnlyTheSelectedRelationship"
+        }
+      ]
     },
     {
       "key": "appoint",
@@ -594,11 +1182,27 @@
       "dates": "签发时刻、载明到岗日及采用版本分别保存",
       "state": "delivered",
       "contract": "docs/specs/m04/403-hire-technical-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/400-first-hire-integration.md"
+      ],
       "slices": [
         "人事动作与任职"
       ],
-      "verifiedScope": "签发机关与生效日应来自已签发原单"
+      "verifiedScope": "签发机关与生效日应来自已签发原单",
+      "roles": "获权人事经办人。本人、组织及授权查询者依范围取用。",
+      "entrySummary": "签发 API。本人办理入职 → 任用依据，或原办理 → 原单。",
+      "lifecycle": "签发、更正、撤销均留原件。原身份防重，原单换版不重开已办入职。",
+      "selection": "选择一份已签发并被入职办理采用的单人或名单原单",
+      "reviewConditions": "原单更正或撤销后，核对原办理仍可定位采用版本及重复办理的结果。",
+      "pageSource": "apps/web/src/features/hire/HirePage.tsx",
+      "serverSource": "internal/contexts/staffing/infra/postgres/appointment.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/appointment_decision_integration_test.go",
+          "name": "TestAppointmentDecisionFirstHire"
+        }
+      ]
     },
     {
       "key": "appointrow",
@@ -613,11 +1217,27 @@
       "parent": "appoint",
       "state": "delivered",
       "contract": "docs/specs/m04/403-hire-technical-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/400-first-hire-integration.md"
+      ],
       "slices": [
         "人事动作与任职"
       ],
-      "verifiedScope": "同单两行应独立采用，两次签发之间已办行仍读原版"
+      "verifiedScope": "同单两行应独立采用，两次签发之间已办行仍读原版",
+      "roles": "获权人事经办人。本人、组织及授权查询者依范围取用。",
+      "entrySummary": "本人入职 → 选任用单的本人行。原办理 → 采用原行。",
+      "lifecycle": "同一原单分别对每个行身份办理、防重。更正／撤销原单时保留原行。",
+      "selection": "在一份含至少两人的任用名单中，按签发方的行号选择本人行",
+      "reviewConditions": "复查两人独立办理和原单换版后的原行，防止将另一行视为已用。",
+      "pageSource": "apps/web/src/features/hire/HirePage.tsx",
+      "serverSource": "internal/contexts/staffing/infra/postgres/appointment.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/appointment_decision_integration_test.go",
+          "name": "TestAppointmentDecisionFirstHire"
+        }
+      ]
     },
     {
       "key": "observation",
@@ -632,11 +1252,27 @@
       "parent": "assignment",
       "state": "delivered",
       "contract": "docs/specs/m03/313-position-capacity-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/407-detail-templates-phase3.md"
+      ],
       "slices": [
         "人事动作与任职"
       ],
-      "verifiedScope": "经办人仅填实际岗位和期间即可登记。已有出勤资料可另选"
+      "verifiedScope": "经办人仅填实际岗位和期间即可登记。已有出勤资料可另选",
+      "roles": "获权人事经办人。本人、组织及授权查询者依范围取用。",
+      "entrySummary": "核实原件 API。任职 → 已履职办理 → 引用已有资料／原办理。",
+      "lifecycle": "可按原件身份版本引用。核实出勤本身不生成任职占编。实际履职可由有权人另行登记。",
+      "selection": "按实际任职、出具方、原编号和修订选择一份核实的出勤原件",
+      "reviewConditions": "分别核对引用已有出勤资料及未选资料的实际履职办理。",
+      "pageSource": "apps/web/src/features/hire/ActualDutyFields.tsx",
+      "serverSource": "internal/contexts/staffing/infra/postgres/actual_duty.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/actual_duty_integration_test.go",
+          "name": "TestActualDutyWithoutAttendance"
+        }
+      ]
     },
     {
       "key": "offer",
@@ -650,11 +1286,31 @@
       "dates": "通知发出、接受、放弃、改期等为事件。到岗、预留及分段任期另存",
       "state": "delivered",
       "contract": "docs/architecture/target/modules/m05.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/500-job-information-delivery-review.md"
+      ],
       "slices": [
         "招聘录用与岗位预留"
       ],
-      "verifiedScope": "本笔接受只转换自己的预留，不能带走另一份录用"
+      "verifiedScope": "本笔接受只转换自己的预留，不能带走另一份录用",
+      "roles": "招聘经办人维护录用。人事按被接受版本办理入职。",
+      "entrySummary": "人员 → 招聘 → 招聘录用。任职及人事办理可按交接来源返回。",
+      "lifecycle": "改期后须重新接受。释放／重新预留作用于该录用。入职转换用已接受版，未来撤销保留原转换。",
+      "selection": "选择一份有已接受通知和岗位预留的录用",
+      "reviewConditions": "改期、入职转换或未来撤销时，复查该录用的预留及已接受版。",
+      "pageSource": "apps/web/src/features/recruiting/Offers.tsx",
+      "serverSource": "internal/contexts/recruiting/infra/postgres/store.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/recruiting_offer_integration_test.go",
+          "name": "TestRecruitingOfferReservationAndDecision"
+        },
+        {
+          "file": "internal/bootstrap/offer_hire_integration_test.go",
+          "name": "TestAcceptedOfferConvertsItsOwnReservationOnce"
+        }
+      ]
     },
     {
       "key": "rate",
@@ -668,11 +1324,39 @@
       "dates": "制度期限决定可选日期，资料按所选生效日及确切版本读取。",
       "state": "delivered",
       "contract": "docs/specs/m09/211-compensation-configuration.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/210-compensation-i1.md"
+      ],
       "slices": [
         "职级薪酬标准"
       ],
-      "verifiedScope": "只有二月末和四月首日各在自己的有效段"
+      "verifiedScope": "两个独立期限内的标准可选，中间空档拒绝不满足全期覆盖的计划。",
+      "roles": "获权薪酬制度维护人维护标准，计划维护人选用，薪酬查询者按字段权查看。",
+      "entrySummary": "设置 → 薪酬配置 → 职级薪酬标准。计划选择薪标。",
+      "lifecycle": "标准有自己的制度期限。保护首版，删除误增非首版后按前版约定期限确定原日的值或空档。计划保留采用的标准修订。",
+      "selection": "选择被两个计划共同采用的同一职级薪酬标准",
+      "reviewConditions": "资料更正、改变期限或形成空档时，核对计划全期及原采用。",
+      "pageSource": "apps/web/src/features/compensation/RateDetail.tsx",
+      "serverSource": "internal/contexts/compensation/application/rates.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/compensation_grade_rate_integration_test.go",
+          "name": "TestCompensationEffectiveDateAndCurrentGrants"
+        },
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationPlanSharedRatesAndAdoptions"
+        },
+        {
+          "file": "internal/bootstrap/compensation_grade_rate_integration_test.go",
+          "name": "TestCompensationGradeRateLifecycle"
+        },
+        {
+          "file": "internal/bootstrap/compensation408_integration_test.go",
+          "name": "TestCompensation408VersionCoverage"
+        }
+      ]
     },
     {
       "key": "plan",
@@ -686,11 +1370,47 @@
       "dates": "制度期限决定可选日期，资料按所选生效日及确切版本读取。",
       "state": "delivered",
       "contract": "docs/specs/m09/211-compensation-configuration.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/210-compensation-i2.md"
+      ],
       "slices": [
         "按日维护薪酬计划及组成"
       ],
-      "verifiedScope": "共享薪标不应使本计划津贴随另一计划改动"
+      "verifiedScope": "共享薪标不应使本计划津贴随另一计划改动",
+      "roles": "获权薪酬制度维护人。薪酬经办人或查询者按字段权限读取。",
+      "entrySummary": "设置 → 薪酬配置 → 薪酬计划。任职核定可查看制度。",
+      "lifecycle": "名称、期限、组成及适用范围随整版保存。删除误增非首版后按原日和前版期限定位，核定保留当次采用的计划。",
+      "selection": "选择含多个组成项、引用职级薪标并有范围版本的计划",
+      "reviewConditions": "改变期限、组成或范围时，核对其他计划、前版约定末日及原标准。",
+      "pageSource": "apps/web/src/features/compensation/PlanDetail.tsx",
+      "serverSource": "internal/contexts/compensation/infra/postgres/plan_write.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationPlanSharedRatesAndAdoptions"
+        },
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationPlanFixedAndPermissions"
+        },
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationPlanScopedReferences"
+        },
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationPlanGradeChangeAndOriginalScope"
+        },
+        {
+          "file": "internal/bootstrap/compensation408_integration_test.go",
+          "name": "TestCompensation408VersionCoverage"
+        },
+        {
+          "file": "internal/bootstrap/compensation408_integration_test.go",
+          "name": "TestCompensation408DeleteReceiptAcrossGap"
+        }
+      ]
     },
     {
       "key": "component",
@@ -705,11 +1425,31 @@
       "parent": "plan",
       "state": "delivered",
       "contract": "docs/specs/m09/211-compensation-configuration.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/210-compensation-i2.md"
+      ],
       "slices": [
         "按日维护薪酬计划及组成"
       ],
-      "verifiedScope": "其他组成的次序、金额及原版二次奖金应各自保留"
+      "verifiedScope": "去掉指定组成后，其余项的次序和金额保留，旧计划版本可回读原组成。",
+      "roles": "获权薪酬计划维护人随计划维护组成，核薪经办人按当次采用查阅。",
+      "entrySummary": "计划详情 → 薪酬组成。编辑计划 → 维护组成项。",
+      "lifecycle": "组成项按计划整版增删和调序。比例项依赖同计划的基准项，另一计划的同名项及原版的组成维持各自取值。",
+      "selection": "在有基本工资和津贴的同一薪酬计划版本中按项编码选一行",
+      "reviewConditions": "调整顺序或移除基准项时，核对比例依赖、其他行、另一计划及原版。",
+      "pageSource": "apps/web/src/features/compensation/PlanComponents.tsx",
+      "serverSource": "internal/contexts/compensation/infra/postgres/plan_write.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationPlanSharedRatesAndAdoptions"
+        },
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationPlanFixedAndPermissions"
+        }
+      ]
     },
     {
       "key": "award",
@@ -724,12 +1464,32 @@
       "parent": "assignment",
       "state": "delivered",
       "contract": "docs/specs/m09/216-assignment-base-pay-contract.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/214-assignment-base-pay-implementation.md"
+      ],
       "slices": [
         "任期个人基本月薪核定",
         "个人基本工资自动用于试算"
       ],
-      "verifiedScope": "原额与原津贴应能按回执查回，当日新标准应单独解释"
+      "verifiedScope": "原额与原津贴应能按回执查回，当日新标准应单独解释",
+      "roles": "获权人事或薪酬经办人按实际任职办理核定，查询者按薪酬字段权限查阅。",
+      "entrySummary": "人员名录 → 任职 → 薪酬 → 核定记录／核定时依据。",
+      "lifecycle": "首次定薪、调薪、更正或撤去保存核定修订并形成相应下发版本，原核定按当次工资、计划及标准采用查回。",
+      "selection": "按实际任职、核定生效日和修订选择一次个人基本工资核定",
+      "reviewConditions": "区分核定时的计划、标准和后续可见标准，核对撤去后的原件和下发。",
+      "pageSource": "apps/web/src/features/compensation/BasePayPanel.tsx",
+      "serverSource": "internal/contexts/compensation/infra/postgres/award_write.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/compensation_award_integration_test.go",
+          "name": "TestCompensationAssignmentBasePayThroughHTTP"
+        },
+        {
+          "file": "internal/bootstrap/payroll_trial_integration_test.go",
+          "name": "TestPayrollFromSavedAward"
+        }
+      ]
     },
     {
       "key": "payDelivery",
@@ -744,11 +1504,30 @@
       "parent": "award",
       "state": "delivered",
       "contract": "docs/specs/m10/221-award-delivery-adoption.md",
-      "evidence": "docs/verification/223-basic-pay-save-retest.md",
+      "evidence": [
+        "docs/verification/223-basic-pay-save-retest.md"
+      ],
       "slices": [
         "个人基本工资自动用于试算"
       ],
-      "verifiedScope": "核定、后继、更正与撤去随保存形成来源，旧下发回执按原号查回。"
+      "verifiedScope": "核定、后继、更正与撤去随保存形成来源，旧下发回执按原号查回。",
+      "roles": "薪酬经办人保存核定，工资核算员在试算时采用。",
+      "entrySummary": "任职薪酬中的核定及其原件，工资工作台的基本工资依据。",
+      "lifecycle": "随核定保存生成连续下发版本，后继、更正和撤去记录前驱及受影响期间，已签发的回执按原号查回。",
+      "selection": "选择同一实际任职在首次定薪和更正后生成的两份下发版本",
+      "reviewConditions": "补入、撤去或重送核定时，核对顺序、恢复区间和原回执。",
+      "pageSource": "apps/web/src/features/compensation/BasePayPanel.tsx",
+      "serverSource": "internal/contexts/compensation/infra/postgres/delivery.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_trial_integration_test.go",
+          "name": "TestPayrollFromSavedAward"
+        },
+        {
+          "file": "internal/bootstrap/payroll_trial_integration_test.go",
+          "name": "TestPayrollTrialOrderedCorrections"
+        }
+      ]
     },
     {
       "key": "payPeriod",
@@ -762,11 +1541,30 @@
       "dates": "按月份和计薪日历确定覆盖日期及折算分母。",
       "state": "delivered",
       "contract": "docs/specs/m10/221-award-delivery-adoption.md",
-      "evidence": "docs/verification/223-basic-pay-save-retest.md",
+      "evidence": [
+        "docs/verification/223-basic-pay-save-retest.md"
+      ],
       "slices": [
         "单日历个人基本工资试算"
       ],
-      "verifiedScope": "二月及四月工资期按各自日历计算分母，缺工资期时拒绝试算。"
+      "verifiedScope": "工作日和自然日工资期分别计算分母，缺工资期时拒绝试算。",
+      "roles": "工资配置人员建立工资期，核算员选期试算，查询者按范围查看。",
+      "entrySummary": "工资工作台选择工资期，更多操作建立工资期，试算结果保留当次日历。",
+      "lifecycle": "按月份建立工资期并保存计薪日历，同月同依据可重用，试算固定使用的日历与覆盖分母。",
+      "selection": "选择按工作日或自然日核算的工资期，以及期中生效的实际任职",
+      "reviewConditions": "复核未建期、同月份重复建立以及不同计薪日历的折算分母。",
+      "pageSource": "apps/web/src/features/payroll/Workbench.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/configuration.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_trial_integration_test.go",
+          "name": "TestPayrollTrialQuotesAndRecovery"
+        },
+        {
+          "file": "internal/bootstrap/payroll_trial_integration_test.go",
+          "name": "TestPayrollFromSavedAward"
+        }
+      ]
     },
     {
       "key": "payMapping",
@@ -780,11 +1578,26 @@
       "dates": "按有效日选取折算规则，试算保留采用的映射版本。",
       "state": "delivered",
       "contract": "docs/specs/m10/221-award-delivery-adoption.md",
-      "evidence": "docs/verification/223-basic-pay-save-retest.md",
+      "evidence": [
+        "docs/verification/223-basic-pay-save-retest.md"
+      ],
       "slices": [
         "单日历个人基本工资试算"
       ],
-      "verifiedScope": "按月及按年折算，缺少映射或因子冲突时拒绝。"
+      "verifiedScope": "按月及按年折算，缺少映射或因子冲突时拒绝。",
+      "roles": "工资配置人员维护项目映射，核算员查看输入、执行试算。",
+      "entrySummary": "工资工作台的任职详情补正项目映射，结果行可查采用依据。",
+      "lifecycle": "按组成项及生效日保存映射修订。缺项或频率冲突会阻止采用，补正后可重核，原结果保留当时映射。",
+      "selection": "选择一个薪酬组成项的按日映射，并定位某次试算实际采用的修订",
+      "reviewConditions": "核对缺映射、频率冲突、折算因子及换版后的原试算。",
+      "pageSource": "apps/web/src/features/payroll/Workbench.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/configuration.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_trial_integration_test.go",
+          "name": "TestPayrollTrialQuotesAndRecovery"
+        }
+      ]
     },
     {
       "key": "payAllocation",
@@ -799,11 +1612,30 @@
       "parent": "assignment",
       "state": "delivered",
       "contract": "docs/specs/m10/221-award-delivery-adoption.md",
-      "evidence": "docs/verification/223-basic-pay-save-retest.md",
+      "evidence": [
+        "docs/verification/223-basic-pay-save-retest.md"
+      ],
       "slices": [
         "单日历个人基本工资试算"
       ],
-      "verifiedScope": "试算保存所选实际任职、计薪归属及当时任职来源。"
+      "verifiedScope": "试算保存所选实际任职、计薪归属及当时任职来源。",
+      "roles": "工资核算员按获权任职处理，工资查询者按范围查看结果。",
+      "entrySummary": "工资工作台选择工资期内任职，试算结果的归属和来源。",
+      "lifecycle": "核算按实际任职解析并保留计薪归属和任职来源。同人其他任职有各自来源，历史结果按当前权限读取。",
+      "selection": "在同一工资期按人员和实际任职选择计薪归属",
+      "reviewConditions": "人员有多份任职或任职范围改变时，核对结果固定的归属及当前读取权限。",
+      "pageSource": "apps/web/src/features/payroll/TrialFacts.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/adoption.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_trial_integration_test.go",
+          "name": "TestPayrollFromSavedAward"
+        },
+        {
+          "file": "internal/bootstrap/payroll_trial_integration_test.go",
+          "name": "TestPayrollTrialQuotesAndRecovery"
+        }
+      ]
     },
     {
       "key": "payAdoption",
@@ -817,11 +1649,30 @@
       "dates": "试算按期内有效段采用，保存来源版本及映射。",
       "state": "delivered",
       "contract": "docs/specs/m10/221-award-delivery-adoption.md",
-      "evidence": "docs/verification/223-basic-pay-save-retest.md",
+      "evidence": [
+        "docs/verification/223-basic-pay-save-retest.md"
+      ],
       "slices": [
         "单日历个人基本工资试算"
       ],
-      "verifiedScope": "试算接收并采用核定，缺口补拉、撤去、双会话和重发按同一版本核对。"
+      "verifiedScope": "试算接收并采用核定，缺口补拉、撤去、双会话和重发按同一版本核对。",
+      "roles": "工资核算员按任职执行试算，获权查询者可查工资依据。",
+      "entrySummary": "工资工作台的任职输入及适用核定，试算行回查原核定。",
+      "lifecycle": "按来源、用途和版本依序采用，缺前驱或映射时待补。重送复用原采用，更正或撤去只重算受影响区间。",
+      "selection": "选择同一任职和用途的连续核定版本及一次成功采用",
+      "reviewConditions": "复核乱序、缺映射、并发重送及撤去前段后的连续采用位置。",
+      "pageSource": "apps/web/src/features/payroll/Workbench.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/adoption.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_trial_integration_test.go",
+          "name": "TestPayrollTrialOrderedCorrections"
+        },
+        {
+          "file": "internal/bootstrap/payroll_trial_integration_test.go",
+          "name": "TestPayrollTrialQuotesAndRecovery"
+        }
+      ]
     },
     {
       "key": "payTrial",
@@ -835,11 +1686,30 @@
       "dates": "按所选工资期计算，办理时刻单列，可查回或取消原试算。",
       "state": "delivered",
       "contract": "docs/specs/m10/221-award-delivery-adoption.md",
-      "evidence": "docs/verification/223-basic-pay-save-retest.md",
+      "evidence": [
+        "docs/verification/223-basic-pay-save-retest.md"
+      ],
       "slices": [
         "单日历个人基本工资试算"
       ],
-      "verifiedScope": "月薪和年薪各一笔试算，可查回结果，取消后可按原权查看。"
+      "verifiedScope": "月薪和年薪各一笔试算，可查回结果，取消后可按原权查看。",
+      "roles": "核算员执行或取消试算，获权工资查询者查看历史，金额按字段权读取。",
+      "entrySummary": "工资工作台的期内任职、历史试算、结果行及核定原件。",
+      "lifecycle": "试算保存独立结果及行来源，重复提交可查原结果。取消按原身份记录，原结果仍按当前历史权限读取。",
+      "selection": "选择同一工资期内有月薪或年薪依据的一份实际任职及其试算结果",
+      "reviewConditions": "取消、改薪或撤去金额权时，核对原结果、核定原件及剩余可读字段。",
+      "pageSource": "apps/web/src/features/payroll/TrialFacts.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/trial.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_trial_integration_test.go",
+          "name": "TestPayrollTrialQuotesAndRecovery"
+        },
+        {
+          "file": "internal/bootstrap/payroll_trial_integration_test.go",
+          "name": "TestPayrollFromSavedAward"
+        }
+      ]
     },
     {
       "key": "scope",
@@ -854,11 +1724,31 @@
       "parent": "plan",
       "state": "delivered",
       "contract": "docs/specs/m09/211-compensation-configuration.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/210-compensation-i2.md"
+      ],
       "slices": [
         "薪酬计划显式适用范围"
       ],
-      "verifiedScope": "范围版本随整版保存。剩余成员和已保存原采用可读"
+      "verifiedScope": "范围版本随整版保存。剩余成员和已保存原采用可读",
+      "roles": "计划范围维护人。薪酬规则匹配与个人定薪调用。",
+      "entrySummary": "计划详情 → 适用范围／适用性核对。随计划提交。",
+      "lifecycle": "企业通用、指定、排除按明确维度办理。更改范围保留原成员采用，纯改金额可复用相同范围版本。",
+      "selection": "按计划版本选择一个范围维度及其中的成员",
+      "reviewConditions": "移除成员或只改计划金额时，核对适用性、新旧范围版本及未发布的草稿。",
+      "pageSource": "apps/web/src/features/compensation/PlanScope.tsx",
+      "serverSource": "internal/contexts/configuration/application/applicability.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationPlanScopedReferences"
+        },
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationPlanGradeChangeAndOriginalScope"
+        }
+      ]
     },
     {
       "key": "account",
@@ -872,12 +1762,28 @@
       "dates": "即时启停及归属变更，当前时刻判断会话",
       "state": "delivered",
       "contract": "docs/specs/x03/028-local-account-and-authorization.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/027-t04-access-management.md"
+      ],
       "slices": [
         "本地身份、会话与授权",
         "客户安全管理与部署侧恢复"
       ],
-      "verifiedScope": "账号生命周期应能使既有会话按现权失效"
+      "verifiedScope": "账号生命周期应能使既有会话按现权失效",
+      "roles": "安全管理员或获委派管理人。业务执行按当前完整授予核查。",
+      "entrySummary": "设置 → 安全管理 → 账号。授权页选同一主体。",
+      "lifecycle": "普通账号停、再启用仍是原主体，旧会话失效。保护账号另有部署侧恢复。",
+      "selection": "选择一个普通账号及其原主体",
+      "reviewConditions": "停用后再启用，核对旧会话失效和原主体，另查保护账号的管理资格。",
+      "pageSource": "apps/web/src/features/access/SecurityManagement.tsx",
+      "serverSource": "internal/contexts/access/infra/postgres/management_commands.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/access_management_integration_test.go",
+          "name": "TestAccessManagementAccountsAndRecovery"
+        }
+      ]
     },
     {
       "key": "role",
@@ -891,11 +1797,27 @@
       "dates": "发布即生成不可变版本。授予显式采用",
       "state": "delivered",
       "contract": "docs/specs/x03/028-local-account-and-authorization.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/029-grant-management-experience.md"
+      ],
       "slices": [
         "逐份授予与固定策略版本"
       ],
-      "verifiedScope": "已发授予仍应指向用过的原角色版本"
+      "verifiedScope": "已发授予仍应指向用过的原角色版本",
+      "roles": "安全管理员或获委派管理人。业务执行按当前完整授予核查。",
+      "entrySummary": "设置 → 安全管理 → 角色 → 角色版本 → 引用。",
+      "lifecycle": "增加同定义版本不自动迁移授予。停用版本影响所引授权，核对全部在用及待生效引用。",
+      "selection": "按角色定义选择已被授予引用的发布版本",
+      "reviewConditions": "换版或停用时，区分既有授予、待生效引用和明确迁移的授予。",
+      "pageSource": "apps/web/src/features/access/SecurityManagement.tsx",
+      "serverSource": "internal/contexts/access/infra/postgres/management_policies.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/access_management_integration_test.go",
+          "name": "TestAccessManagementDelegationAndSharedVersions"
+        }
+      ]
     },
     {
       "key": "scopeDef",
@@ -909,11 +1831,27 @@
       "dates": "按发布版本。使用时再核获管范围",
       "state": "delivered",
       "contract": "docs/specs/x03/028-local-account-and-authorization.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/029-grant-management-experience.md"
+      ],
       "slices": [
         "逐份授予与固定策略版本"
       ],
-      "verifiedScope": "策略应指向管理单元范围，发布新版本须保留旧授予引用"
+      "verifiedScope": "策略应指向管理单元范围，发布新版本须保留旧授予引用",
+      "roles": "安全管理员或获委派管理人。业务执行按当前完整授予核查。",
+      "entrySummary": "安全管理 → 角色 → 范围策略版本 → 引用。",
+      "lifecycle": "范围维度随指定策略版冻结。新增版本需要调用者显式采用。在用影响按引用追查。",
+      "selection": "选择被业务授予引用的数据范围策略版本",
+      "reviewConditions": "改变策略或管理单元归属时，核对绑定版本和当前可见范围。",
+      "pageSource": "apps/web/src/features/access/SecurityManagement.tsx",
+      "serverSource": "internal/contexts/access/infra/postgres/management_policies.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/access_management_integration_test.go",
+          "name": "TestAccessManagementDelegationAndSharedVersions"
+        }
+      ]
     },
     {
       "key": "fieldDef",
@@ -927,11 +1865,27 @@
       "dates": "发布时成版。按绑定版、当前权及字段使用",
       "state": "delivered",
       "contract": "docs/specs/x03/028-local-account-and-authorization.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/029-grant-management-experience.md"
+      ],
       "slices": [
         "逐份授予与固定策略版本"
       ],
-      "verifiedScope": "旧版只应给出自己发布的字段集合"
+      "verifiedScope": "旧版只应给出自己发布的字段集合",
+      "roles": "安全管理员或获委派管理人。业务执行按当前完整授予核查。",
+      "entrySummary": "安全管理 → 角色 → 字段策略版本 → 引用。",
+      "lifecycle": "读写字段成组保存。既有授予沿原版，单份换版重新核委派上限。",
+      "selection": "选择已发布且已绑定的字段策略及其一个原版本",
+      "reviewConditions": "换版后，以不同字段权限读取原件，核对原版字段集合与当前读权。",
+      "pageSource": "apps/web/src/features/access/SecurityManagement.tsx",
+      "serverSource": "internal/contexts/access/infra/postgres/management_policies.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/access_management_integration_test.go",
+          "name": "TestAccessManagementDelegationAndSharedVersions"
+        }
+      ]
     },
     {
       "key": "grant",
@@ -946,12 +1900,32 @@
       "parent": "account",
       "state": "delivered",
       "contract": "docs/specs/x03/028-local-account-and-authorization.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/029-grant-management-experience.md"
+      ],
       "slices": [
         "逐份授予与固定策略版本",
         "部门与指定岗位的业务授权"
       ],
-      "verifiedScope": "收回一份后另一份应保留，旧链接须按剩余权读取"
+      "verifiedScope": "收回一份后另一份应保留，旧链接须按剩余权读取",
+      "roles": "安全管理员或获委派管理人。业务执行按当前完整授予核查。",
+      "entrySummary": "安全管理 → 授权 → 账号 → 业务授予。版本引用反查。",
+      "lifecycle": "发放、显式换版、逐份撤销。到期或撤回后再授权是新身份，不影响另一份完整授予。",
+      "selection": "选择同一主体下的两份业务授予，按各自稳定身份定位",
+      "reviewConditions": "撤回、到期或显式换版时，核对另一份完整授予和当前实际可见范围。",
+      "pageSource": "apps/web/src/features/access/GrantWorkspace.tsx",
+      "serverSource": "internal/contexts/access/infra/postgres/management_policies.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/access_management_integration_test.go",
+          "name": "TestAccessManagementDelegationAndSharedVersions"
+        },
+        {
+          "file": "internal/bootstrap/access_management_integration_test.go",
+          "name": "TestAccessGrantWorkspacePagingAndOriginalReceipt"
+        }
+      ]
     },
     {
       "key": "mandate",
@@ -966,11 +1940,27 @@
       "parent": "account",
       "state": "delivered",
       "contract": "docs/specs/x03/028-local-account-and-authorization.md",
-      "evidence": "docs/verification/408-catalog-maintenance-phase5.md",
+      "evidence": [
+        "docs/verification/408-catalog-maintenance-phase5.md",
+        "docs/verification/029-grant-management-experience.md"
+      ],
       "slices": [
         "客户安全管理与部署侧恢复"
       ],
-      "verifiedScope": "撤去职责后旧表单和直接请求应拒绝，旧业务授予可依现权查询"
+      "verifiedScope": "撤去职责后旧表单和直接请求应拒绝，旧业务授予可依现权查询",
+      "roles": "安全管理员或获委派管理人。业务执行按当前完整授予核查。",
+      "entrySummary": "安全管理 → 授权 → 账号 → 管理职责。角色版本反查。",
+      "lifecycle": "委派及撤销单份职责。核对原归属、可委派上限及期限，原授予来源留存。",
+      "selection": "按职责身份选择一份管理职责委派及目标主体",
+      "reviewConditions": "撤去职责或达到期限时，重新核对旧表单、直接请求和原授予引用。",
+      "pageSource": "apps/web/src/features/access/GrantWorkspace.tsx",
+      "serverSource": "internal/contexts/access/infra/postgres/management_policies.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/access_management_integration_test.go",
+          "name": "TestAccessManagementDelegationAndSharedVersions"
+        }
+      ]
     }
   ]
 }
