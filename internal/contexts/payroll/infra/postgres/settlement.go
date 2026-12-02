@@ -1,0 +1,353 @@
+package postgres
+
+import (
+	"bytes"
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"context"
+
+	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5"
+	"slices"
+	"time"
+)
+
+func (u *unit) statutoryPermission(ctx context.Context, action string) (bool, error) {
+	d, e := u.guard.Decide(ctx, a.Intent{Action: action, Kind: "payroll-target", EnterpriseID: u.enterprise})
+	return d.Allowed && slices.Contains(d.ReadFields, "amount"), e
+}
+func (u *unit) requireSettlement(ctx context.Context, action string) error {
+	ok, e := u.statutoryPermission(ctx, action)
+	if e != nil {
+		return e
+	}
+	if !ok {
+		return forbidden()
+	}
+	return nil
+}
+func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month string) ([]string, error) {
+	inputs, e := s.Feed.PeriodDeliveries(ctx, monthPeriod(month), "")
+	if e != nil {
+		return nil, e
+	}
+	period := monthPeriod(month)
+	rows, e := u.tx.Query(ctx, `SELECT DISTINCT assignment_id::text FROM payroll.membership_period WHERE instance_id=$1 AND person_id=$2 AND period && daterange($3::date,$4::date,'[)')`, s.Instance, person, period.From, period.Until)
+	if e != nil {
+		return nil, e
+	}
+	ids, e := pgx.CollectRows(rows, pgx.RowTo[string])
+	if e != nil {
+		return nil, e
+	}
+	for _, v := range inputs {
+		if v.Delivery.Person == person {
+			ids = append(ids, v.Delivery.Assignment)
+		}
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	var required []string
+	for _, id := range ids {
+		term, _, err := s.term(ctx, u, id, true)
+		if err != nil {
+			return nil, err
+		}
+		if !term.Cancelled && (f.Period{From: term.From, Until: term.Until}).Overlaps(monthPeriod(month)) {
+			required = append(required, id)
+		}
+	}
+	if len(required) == 0 {
+		return nil, conflict("工资期没有有效任职和已确认待遇")
+	}
+	return required, nil
+}
+func (s *Store) settlementHead(ctx context.Context, u *unit, person, period string) (v p.Settlement, e error) {
+	e = u.tx.QueryRow(ctx, "SELECT fact FROM payroll.sealed_result WHERE instance_id=$1 AND period_id=$2 AND person_id=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, period, person).Scan(&v)
+	if errors.Is(e, pgx.ErrNoRows) {
+		e = nil
+	}
+	return
+}
+func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement, write bool) error {
+	for _, t := range v.Trials {
+		_, rights, e := s.term(ctx, u, t.Assignment, write)
+		if e != nil {
+			return e
+		}
+		if !rights.Allows("history", "") {
+			return forbidden()
+		}
+		if write {
+			allowed, e := u.permits(ctx, "run", t.Assignment, "")
+			if e != nil {
+				return e
+			}
+			if !allowed {
+				return forbidden()
+			}
+		}
+	}
+	return nil
+}
+func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period string, prior p.Settlement, persist bool) (out p.Settlement, err error) {
+	ids, e := s.settlementMembers(ctx, u, person, month)
+	if e != nil {
+		return out, e
+	}
+	out = p.Settlement{ID: f.NewID(), Person: person, Period: period, Month: month, Previous: prior.ID, State: "PENDING", Operator: u.operator, Time: time.Now().UTC().Format(time.RFC3339Nano)}
+	out.Candidate = out.ID
+	for _, id := range ids {
+		ok, e := u.permits(ctx, "run", id, "")
+		if e != nil {
+			return out, e
+		}
+		if !ok {
+			return out, forbidden()
+		}
+		trial, issue, e := s.calculate(ctx, u, id, period, f.NewID(), persist)
+		if e != nil {
+			return out, e
+		}
+		if issue != nil {
+			return out, issue
+		}
+		out.Trials = append(out.Trials, trial)
+	}
+	if e = s.authorizeSettlement(ctx, u, out, true); e != nil {
+		return out, e
+	}
+	tax, e := s.Tax.Current(ctx, person, month)
+	if e != nil {
+		return out, e
+	}
+	if tax == nil {
+		return out, conflict("待补本期扣缴主体和适用税务评估")
+	}
+	obligation, e := s.Contributions.Current(ctx, person, month)
+	if e != nil {
+		return out, e
+	}
+	if obligation == nil {
+		return out, conflict("待补本期参缴义务")
+	}
+	for _, t := range out.Trials {
+		// Every earning post must share the withholding responsibility. The
+		// contribution declaration applies to its designated bearing post.
+		checked := map[f.Period]bool{}
+		for _, line := range t.Lines {
+			if checked[line.Period] {
+				continue
+			}
+			checked[line.Period] = true
+			post, e := s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, t.Assignment, line.From, u.today, false)
+			if e != nil {
+				return out, e
+			}
+			for _, basis := range []struct {
+				role, entity, assignment string
+				refs                     []string
+			}{{"withholding", tax.Authority, tax.Assignment, tax.AuthorityRevisions}, {"contribution", obligation.Authority, obligation.Assignment, obligation.AuthorityRevisions}} {
+				if basis.role == "contribution" && basis.assignment != t.Assignment {
+					continue
+				}
+				facts, e := s.Purposes.CheckPurpose(ctx, u.cred, basis.entity, org.PurposeCheck{Role: basis.role, Period: line.Period, BU: post.BU, Location: post.Location})
+				if e != nil {
+					return out, e
+				}
+				for _, ref := range facts {
+					if !slices.Contains(basis.refs, ref.PurposeVersion) || !slices.Contains(basis.refs, ref.Declaration) {
+						return out, conflict("扣缴或参缴责任版本已变化，请重核税费依据")
+					}
+				}
+			}
+		}
+	}
+	out.Tax = p.StatutoryBasis{Revision: tax.Revision, Authority: tax.Authority, Assignment: tax.Assignment, Amount: tax.AmountCents, Evidence: tax.Evidence, Kind: tax.BasisKind, Region: tax.Region}
+	out.Contribution = p.StatutoryBasis{Revision: obligation.Revision, Authority: obligation.Authority, Assignment: obligation.Assignment, Amount: obligation.AmountCents, Employer: obligation.EmployerCents, Evidence: obligation.Evidence, Kind: obligation.BasisKind, Region: obligation.Region}
+	if e = completeBalances(&out, &prior); e != nil {
+		return out, e
+	}
+	if out.GrossCents != tax.GrossCents {
+		return out, conflict("工资总额与适用税务评估不符，请重新评估")
+	}
+	return out, nil
+}
+func sameSettlementInputs(a, b p.Settlement) bool {
+	// Receipt IDs are allocated per trial. Compare the frozen business inputs
+	// and every line including zero amounts and rule/calendar/source references.
+	for _, v := range []*p.Settlement{&a, &b} {
+		v.ID = ""
+		v.Candidate = ""
+		v.Operator = ""
+		v.Time = ""
+		v.State = ""
+		v.Trials = slices.Clone(v.Trials)
+		for i := range v.Trials {
+			v.Trials[i].ID = ""
+			v.Trials[i].Submission = ""
+		}
+	}
+	x, e := json.Marshal(a)
+	y, err := json.Marshal(b)
+	return e == nil && err == nil && bytes.Equal(x, y)
+}
+func receipt[T any](ctx context.Context, s *Store, u *unit, key, path string, body any, write func() (T, error)) (T, error) {
+	return dbtx.CommandReceipt(ctx, pgx.Identifier{"payroll", "settlement_receipt"}, s.Instance, u.subject, key, path, body, write)
+}
+
+func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, action, key string, in p.SettlementCommand) (out p.Settlement, err error) {
+	if !f.ValidID(in.Period) || (action != "prepare" && !f.ValidID(in.Candidate)) || action == "prepare" && in.Candidate != "" {
+		return out, invalid("请选择工资期及所办候选")
+	}
+	err = s.within(ctx, cred, "settlement", func(ctx context.Context, u *unit) error {
+		if e := u.requireSettlement(ctx, "payroll.seal"); e != nil {
+			return e
+		}
+		term, _, e := s.term(ctx, u, id, false)
+		if e != nil {
+			return e
+		}
+		var month string
+		e = u.tx.QueryRow(ctx, "SELECT to_char(month,'YYYY-MM') FROM payroll.pay_period WHERE instance_id=$1 AND id=$2", s.Instance, in.Period).Scan(&month)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return missing()
+		}
+		if e != nil {
+			return e
+		}
+		if e = dbtx.Lock(ctx, "payroll/settle/"+s.Instance+"/"+term.Person+"/"+in.Period); e != nil {
+			return e
+		}
+		out, e = receipt(ctx, s, u, key, action+"/"+id, in, func() (v p.Settlement, e error) {
+			head, e := s.settlementHead(ctx, u, term.Person, in.Period)
+			if e != nil {
+				return v, e
+			}
+			if head.ID != "" {
+				if e = s.authorizeSettlement(ctx, u, head, true); e != nil {
+					return v, e
+				}
+			}
+			if action == "prepare" {
+				v, e = s.snapshot(ctx, u, term.Person, month, in.Period, head, true)
+				if e != nil {
+					return v, e
+				}
+				if head.ID != "" {
+					base := head
+					base.Previous = v.Previous
+					base.GrossDelta = v.GrossDelta
+					base.NetDelta = v.NetDelta
+					base.Earnings = sortedBalances(base.Earnings, base.Earnings)
+					base.Net = sortedBalances(base.Net, base.Net)
+					if sameSettlementInputs(v, base) {
+						return v, conflict("来源、工资及税费均无变化")
+					}
+				}
+				_, e = u.tx.Exec(ctx, "INSERT INTO payroll.settlement_candidate(instance_id,id,period_id,person_id,fact) VALUES($1,$2,$3,$4,$5)", s.Instance, v.ID, v.Period, v.Person, v)
+				return v, e
+			}
+			var completed bool
+			e = u.tx.QueryRow(ctx, `SELECT c.fact, EXISTS(SELECT FROM payroll.sealed_result r WHERE r.instance_id=c.instance_id AND r.candidate_id=c.id)
+      OR EXISTS(SELECT FROM payroll.candidate_cancellation x WHERE (x.instance_id,x.id)=(c.instance_id,c.id))
+      FROM payroll.settlement_candidate c WHERE c.instance_id=$1 AND c.id=$2 AND c.period_id=$3 AND c.person_id=$4`, s.Instance, in.Candidate, in.Period, term.Person).Scan(&v, &completed)
+			if errors.Is(e, pgx.ErrNoRows) {
+				return v, missing()
+			}
+			if e != nil {
+				return v, e
+			}
+			if e = s.authorizeSettlement(ctx, u, v, true); e != nil {
+				return v, e
+			}
+			if completed {
+				return v, conflict("所选候选已办理")
+			}
+			if action == "cancel" {
+				v.State = "CANCELLED"
+				_, e = u.tx.Exec(ctx, "INSERT INTO payroll.candidate_cancellation(instance_id,id,subject_id) VALUES($1,$2,$3)", s.Instance, v.ID, u.subject)
+				return v, e
+			}
+			if action != "confirm" {
+				return v, invalid("工资办理动作无效")
+			}
+			if v.Previous != head.ID {
+				return v, conflict("上一确认结果已变化，请重新核算")
+			}
+			checked, e := s.snapshot(ctx, u, term.Person, month, in.Period, head, false)
+			if e != nil {
+				return v, e
+			}
+			if !sameSettlementInputs(v, checked) {
+				return v, conflict("工资、日历或来源已变化，请重新核算")
+			}
+			for _, t := range v.Trials {
+				var status string
+				if e = u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2 FOR SHARE", s.Instance, t.ID).Scan(&status); e != nil {
+					return v, e
+				}
+				if status != "READY" {
+					return v, conflict("原试算已取消或需重新计算")
+				}
+			}
+			v.ID = f.NewID()
+			v.State = "SEALED"
+			v.Operator = u.operator
+			v.Time = time.Now().UTC().Format(time.RFC3339Nano)
+			return v, s.seal(ctx, u, v)
+		})
+		if e != nil {
+			return e
+		}
+		return s.authorizeSettlement(ctx, u, out, true)
+	})
+	return
+}
+func (s *Store) seal(ctx context.Context, u *unit, v p.Settlement) error {
+	_, e := u.tx.Exec(ctx, "INSERT INTO payroll.sealed_result(instance_id,id,period_id,person_id,candidate_id,previous_result,fact) VALUES($1,$2,$3,$4,$5,nullif($6,'')::uuid,$7)", s.Instance, v.ID, v.Period, v.Person, v.Candidate, v.Previous, v)
+	if e != nil {
+		return e
+	}
+	if e = s.Tax.Adopt(ctx, v.Person, v.Month, v.Tax.Revision, v.ID, v.Previous, v.GrossCents); e != nil {
+		return e
+	}
+	if e = s.Contributions.Adopt(ctx, v.Person, v.Month, v.Contribution.Revision, v.ID, v.Previous, v.GrossCents); e != nil {
+		return e
+	}
+	for _, trial := range v.Trials {
+		for _, line := range trial.Lines {
+			b := line.Allowance
+			if b == nil || b.Entitlement != "PERSON" || line.Frequency != "MONTH" {
+				continue
+			}
+			_, e = u.tx.Exec(ctx, `INSERT INTO payroll.formal_allowance(instance_id,source_id,purpose,entitlement_month,person_id,original_result)
+    VALUES($1,$2,'RECURRING_ALLOWANCE',$3,$4,$5) ON CONFLICT DO NOTHING`, s.Instance, b.Source, b.Month+"-01", v.Person, v.ID)
+			if e != nil {
+				return e
+			}
+			var same bool
+			e = u.tx.QueryRow(ctx, `SELECT a.person_id=$4 AND r.period_id=$5 FROM payroll.formal_allowance a JOIN payroll.sealed_result r ON (r.instance_id,r.id)=(a.instance_id,a.original_result)
+       WHERE a.instance_id=$1 AND a.source_id=$2 AND a.entitlement_month=$3 AND a.purpose='RECURRING_ALLOWANCE'`, s.Instance, b.Source, b.Month+"-01", v.Person, v.Period).Scan(&same)
+			if e != nil {
+				return e
+			}
+			if !same {
+				return conflict("此项津贴本月已有正式采用")
+			}
+		}
+	}
+	for _, n := range v.Net {
+		if n.Delta == 0 {
+			continue
+		}
+		if _, e = u.tx.Exec(ctx, "INSERT INTO payroll.payable(instance_id,id,result_id,assignment_id,payer_id,delta_cents) VALUES($1,$2,$3,$4,$5,$6)", s.Instance, f.NewID(), v.ID, n.Assignment, n.Payer, n.Delta); e != nil {
+			return e
+		}
+	}
+	return nil
+}

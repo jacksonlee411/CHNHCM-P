@@ -18,6 +18,7 @@ import { useRuleSubmission } from '../readiness/useRuleSubmission';
 import { awardLabels } from '../compensation/basePay';
 import { money } from '../compensation/rates';
 import './workbench.css';
+import { settlementLink } from './SettlementForm';
 import { DeskList } from './DeskList';
 import { TrialFacts, trialStatus } from './TrialFacts';
 
@@ -491,6 +492,12 @@ export function Workbench({ session }: { session: Session }) {
             person &&
             access && (
               <ObjectForm>
+                <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+                  {['attendance','absence',...(person.history?['results']:[])].map((task)=><Link key={task}
+                    id={'workbench-'+task} onClick={rememberDetailOpener} state={{fromPayroll:true}}
+                    to={settlementLink({assignment:term,period,month:access.calendars.find(c=>c.id===period)?.month||''},task)}>
+                    {{attendance:'出勤月结',absence:'无薪缺勤',results:'工资封存与更正'}[task]}</Link>)}
+                </Stack>
                 {person.combinedGross && (
                   <ObjectDetailField label="本期各岗应计合计">
                     {money(person.combinedGross)} 元

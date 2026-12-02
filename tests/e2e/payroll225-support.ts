@@ -34,11 +34,11 @@ export async function readySingleCalendar(
   await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
 }
 
-export async function twoPosts(page: Page) {
-  const name = '许澄',
+export async function twoPosts(page: Page, options: {name?:string; sideStart?:string; sideAmount?:string} = {}) {
+  const name = options.name ?? '许澄',
     main = await preparePay(page, { name, deferRateChange: true, minimum: '2000', guidance: '8000' });
   await declarePayer(page, main.employerId);
-  const day = '2027-04-21',
+  const day = options.sideStart ?? '2027-04-21',
     root = 'assignments/' + main.assignment;
   const policy = await request(page, 'GET', '/api/v1/assignment-policies');
   if (
@@ -72,7 +72,7 @@ export async function twoPosts(page: Page) {
   grantPay(actor.instanceId, actor.subjectId, side, ['read', 'history', 'first', 'use']);
   for (const [assignment, from, amount] of [
     [main.assignment, '2027-04-01', '8000'],
-    [side, day, '2200'],
+    [side, day, options.sideAmount ?? '2200'],
   ]) {
     const pay = 'compensation/assignments/' + assignment + '/base-pay';
     const ctx = await request(
@@ -135,4 +135,46 @@ export async function seedAward(
     amount,
     reason: '个人工资决定',
   });
+}
+
+export async function payrollMenu(page: Page, label: string) {
+  const section = label === '工资工作台' ? '工资核算' : '工资配置';
+  const drawer = page.getByRole('button', { name: '打开导航', exact: true });
+  if (await drawer.isVisible()) {
+    await drawer.click();
+    const nav = page.locator('#navigation-drawer'),
+      app = nav.getByRole('button', { name: '工资', exact: true });
+    if ((await app.getAttribute('aria-expanded')) !== 'true') await app.click();
+    const group = nav.getByRole('button', { name: section, exact: true });
+    if ((await group.getAttribute('aria-expanded')) !== 'true') await group.click();
+    await nav.getByRole('button', { name: label, exact: true }).click();
+  } else {
+    if (!(await page.getByRole('button', { name: section, exact: true }).isVisible())) {
+      await page.getByRole('button', { name: '切换应用', exact: true }).click();
+      await page.getByRole('menuitem', { name: '工资', exact: true }).click();
+    }
+    await page.getByRole('button', { name: section, exact: true }).click();
+    await page.getByRole('menuitem', { name: label, exact: true }).click();
+  }
+  await expect(page.getByRole('heading', { level: 1, name: label, exact: true })).toBeVisible();
+}
+export async function deskRow(page: Page, name: string, id: string, month = '2027-04') {
+  await payrollMenu(page, '工资工作台');
+  const period = page.getByRole('combobox', { name: '工资期', exact: true });
+  if ((await period.isVisible()) && !((await period.textContent()) || '').includes(month)) {
+    await period.click();
+    await page.getByRole('option', { name: month, exact: true }).click();
+  }
+  const search = page.getByLabel('姓名或人员编号');
+  await search.fill(name);
+  await search.press('Enter');
+  await expect(page).toHaveURL(/[?&]ref=/);
+  const link = page.locator('a[data-object-link][href*="' + id + '"]');
+  const ref = new URL(page.url()).searchParams.get('ref')!;
+  await expect(link).toHaveAttribute('href', new RegExp('ref=' + ref));
+  await link.focus();
+  await expect(link).toBeFocused();
+  await link.press('Enter');
+  await expect(page).toHaveURL(new RegExp('assignment=' + id));
+  await expect(page.getByRole('heading', { name: /本期(基本)?工资输入/ })).toBeVisible();
 }

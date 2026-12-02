@@ -125,6 +125,7 @@ type Setup struct {
 	Employer          string           `json:"employerId,omitempty"`
 }
 type MemberBasis struct {
+	Processing       *Definition     `json:"processing,omitempty"`
 	Membership       string          `json:"membershipRevision"`
 	Reason           string          `json:"selectionBasis"`
 	AssignmentSource string          `json:"assignmentSource"`

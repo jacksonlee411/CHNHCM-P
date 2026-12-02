@@ -1,0 +1,74 @@
+package public
+
+import (
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"context"
+)
+
+type ItemBalance struct {
+	Assignment string `json:"assignmentId"`
+	Payer      string `json:"payerId"`
+	Item       string `json:"item"`
+	Cents      int64  `json:"cents"`
+	Delta      int64  `json:"deltaCents"`
+}
+type StatutoryBasis struct {
+	Revision   string `json:"revision"`
+	Authority  string `json:"authorityId"`
+	Assignment string `json:"assignmentId"`
+	Amount     int64  `json:"amountCents"`
+	Employer   int64  `json:"employerCents,omitempty"`
+	Evidence   string `json:"evidence"`
+	Kind       string `json:"basisKind"`
+	Region     string `json:"region"`
+}
+type Settlement struct {
+	ID           string         `json:"id"`
+	Candidate    string         `json:"candidateId"`
+	Previous     string         `json:"previous,omitempty"`
+	Person       string         `json:"personId"`
+	Period       string         `json:"periodId"`
+	Month        string         `json:"month"`
+	State        string         `json:"state"`
+	Time         string         `json:"recordedAt"`
+	Operator     string         `json:"operator"`
+	Trials       []Trial        `json:"trials"`
+	Tax          StatutoryBasis `json:"tax"`
+	Contribution StatutoryBasis `json:"contribution"`
+	Earnings     []ItemBalance  `json:"earnings"`
+	Net          []ItemBalance  `json:"net"`
+	GrossCents   int64          `json:"grossCents"`
+	NetCents     int64          `json:"netCents"`
+	GrossDelta   int64          `json:"grossDeltaCents"`
+	NetDelta     int64          `json:"netDeltaCents"`
+}
+type SettlementCommand struct {
+	Period    string `json:"periodId"`
+	Candidate string `json:"candidateId,omitempty"`
+}
+type Payslip struct {
+	ID         string `json:"id"`
+	Replaces   string `json:"replaces,omitempty"`
+	Result     string `json:"resultId"`
+	RecordedAt string `json:"recordedAt"`
+	Operator   string `json:"operator"`
+	Channel    string `json:"channel"`
+}
+type SettlementView struct {
+	CanTax        bool         `json:"canTax"`
+	CanContribute bool         `json:"canContribute"`
+	NeedsReview   bool         `json:"needsReview"`
+	CanSeal       bool         `json:"canSeal"`
+	CanPublish    bool         `json:"canPublish"`
+	CanPay        bool         `json:"canPay"`
+	CanPost       bool         `json:"canPost"`
+	Candidates    []Settlement `json:"candidates"`
+	Results       []Settlement `json:"results"`
+	Slips         []Payslip    `json:"slips"`
+}
+type Settlements interface {
+	WithResult(context.Context, f.Credentials, string, string, bool, func(context.Context, string, Settlement, bool) error) error
+	SettlementView(context.Context, f.Credentials, string, string) (SettlementView, error)
+	SettlementAction(context.Context, f.Credentials, string, string, string, SettlementCommand) (Settlement, error)
+	PublishPayslip(context.Context, f.Credentials, string, string) (Payslip, error)
+}

@@ -38,6 +38,7 @@ export const captions: Record<string, string> = {
   staffingquota: '岗位核编',
   directory: '人员识别', employment: '指定任期职务信息', basepay: '个人基本工资',
   person:'人员', employer:'用人单位', number:'人员编号', arrangement:'任职安排', basis:'任职依据', awardHistory:'核定历史',
+  quantity: '工时数量',
   position: '岗位',
   enterprise: '企业',
   instance: '实例直管',

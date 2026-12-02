@@ -19,6 +19,7 @@
 | [033 X03 权限管理静态原型图设计计划](../../plans/033-access-management-prototype-design.md) | in_review | in_progress | 原位 |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
+| [226 出勤餐补、工资封存与更正履行实施计划](../../plans/226-payroll-settlement.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
@@ -140,7 +141,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（100）](#evidence-acceptance) · [问题复验（82）](#evidence-retest) · [方案评审（124）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（100）](#evidence-acceptance) · [问题复验（83）](#evidence-retest) · [方案评审（124）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -255,6 +256,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 226、223、221、220、224、225 | [CHNHCM-226 工资封存、更正及履行验证](../../verification/226-payroll-settlement.md) | 2026-12-02 草稿 | 源数据、金额和事务反例分项复核，最终候选与交接按逐轮记录更新。 | 本仓报告 |
 | 225、223、221、220、224 | [CHNHCM-225 产品实施与分项验收](../../verification/225-payroll-product-acceptance.md) | 2026-12-02 定稿 | 许澄三种双岗试算先签收。个人固定及随标、整版资格与基准、共享对应和 C28 分项通过。4380 完成恢复演练、原账核对和新老样本原址复查。M07 确认数量交 223 继续。 | 本仓报告 |
 | 212、224、408、031、032、033、223 | [CHNHCM-224 制度维护、任职授权与双日历原型复验](../../verification/224-payroll-policy-access.md) | 2026-12-02 定稿 | 212 的 10 组交互走查通过，224 最终 199 张、14 条路径、201 页 PDF 和 95 项跨图复核通过。A14 的获权计划明细、031 的办理与保存竞态及二期双日历仍待产品实施。 | 本仓报告 |
 | 212、224、408 | [CHNHCM-224 薪酬原型按 408 维护合同复验](../../verification/224-payroll-maintenance-alignment.md) | 2026-12-02 定稿 | 五项维护差异已按原型复验。212 既有和专项共 19 组交互通过，224 共 208 张、15 条路径、210 页 PDF。 | 本仓报告 |

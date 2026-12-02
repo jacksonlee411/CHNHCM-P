@@ -139,8 +139,7 @@ func (s *Store) allowanceState(ctx context.Context, u *unit, id string, history 
 				}
 				if part.Issue != "" {
 					src.Issue = part.Issue
-				} else if src.Issue == "" && part.Quote.Frequency == "DAY" {
-					src.Issue = attendanceRequired
+
 				}
 				out = append(out, src)
 			}

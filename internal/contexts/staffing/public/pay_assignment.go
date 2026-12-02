@@ -39,3 +39,28 @@ type PayAssignments interface {
 	PayPersonPosts(context.Context, string, string, string, string, string) ([]PayAssignment, error)
 	PayAssignment(ctx context.Context, enterprise, subject, assignment, businessDay, currentDay string, writing bool) (PayAssignment, error)
 }
+
+// ActivePayPeriods resolves the paid portions of an actual assignment at its dated
+// boundaries. Both payroll valuation and time confirmations use the same M04 facts.
+func ActivePayPeriods(ctx context.Context, posts PayAssignments, enterprise, subject, assignment, today string, period foundation.Period) ([]foundation.Period, error) {
+	active := []foundation.Period{}
+	for day := period.From; day < period.Until; {
+		state, e := posts.PayAssignment(ctx, enterprise, subject, assignment, day, today, false)
+		if e != nil {
+			return nil, e
+		}
+		end := period.Until
+		if state.NextChange > day && state.NextChange < end {
+			end = state.NextChange
+		}
+		if state.Active {
+			if n := len(active); n > 0 && active[n-1].Until == day {
+				active[n-1].Until = end
+			} else {
+				active = append(active, foundation.Period{From: day, Until: end})
+			}
+		}
+		day = end
+	}
+	return active, nil
+}

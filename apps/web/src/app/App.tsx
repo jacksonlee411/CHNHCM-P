@@ -1,6 +1,8 @@
 import { SharedMappings, mappingItem } from '../features/payroll/SharedMappings';
 import { Definitions } from '../features/payroll/Definitions';
 import { GroupSetup, setupItems } from '../features/payroll/GroupSetup';
+import { WageOperations } from "../features/payroll/Settlements";
+import { settlementPath } from "../features/payroll/SettlementForm";
 import { Workbench, payrollAccess, payrollPath, payrollTitle } from '../features/payroll/Workbench';
 import { RateList } from '../features/compensation/RateList';
 import { RateDetailPage } from '../features/compensation/RateDetail';
@@ -118,7 +120,7 @@ export function App() {
   if (secureItems.length) settingsSections.push({label:'安全管理', items:secureItems});
   const settingsApp: NavigationApp = {...baseSettingsApp, sections: settingsSections};
   const payrollConfig=[...setupItems,mappingItem].some(v=>v.path===location.pathname) || location.pathname==='/payroll/config/groups/definitions';
-  const payrollPage = location.pathname===payrollPath || payrollConfig;
+  const payrollPage = location.pathname===payrollPath || location.pathname===settlementPath || payrollConfig;
   const activeApp = payrollPage ? payrollApp : personPage ? personnelApp : departmentPage ? departmentApp : settingsApp;
   const activeSection = payrollConfig ? "工资配置" : payrollPage ? "工资核算" : securityPage ? '安全管理' : compensationPage ? '薪酬配置' : onAddressTypes ? '人员配置' : onOffer ? '招聘' : onRegister ? '人事事务' : personPage ? '人员' : location.pathname.startsWith("/settings/staffing/") ? "职务配置" : departmentPage ? undefined : (location.pathname.startsWith(GEOAREA_PATH) || location.pathname.startsWith(COUNTRY_PATH)) ? "基础资料" : "组织配置";
   const apps = canArchive || canRegister || recruiting.data?.canRead ? [departmentApp, personnelApp, settingsApp] : [departmentApp, settingsApp];
@@ -286,6 +288,7 @@ export function App() {
             <Route path="/payroll/config/groups/definitions" element={<Definitions key={session.instanceId+session.subjectId} session={session}/>}/>
             <Route path={mappingItem.path} element={<SharedMappings key={session.instanceId+session.subjectId} session={session}/>}/>
             {setupItems.map(item=><Route key={item.path} path={item.path} element={<GroupSetup key={item.path+session.instanceId+session.subjectId} session={session}/>} />)}
+            <Route path={settlementPath} element={<WageOperations key={session.instanceId+session.subjectId} session={session}/>}/>
             <Route path={payrollPath} element={<Workbench key={session.instanceId+session.subjectId} session={session} />} />
             <Route path={recommendationItem.path} element={<PlanRecommendations session={session}/>}/>
             <Route path={planPath} element={<PlanList session={session}/>}/>

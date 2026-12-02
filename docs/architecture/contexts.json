@@ -270,7 +270,36 @@
         "M08"
       ],
       "code_path": "internal/contexts/worktime",
-      "state": "planned"
+      "state": "partially_implemented",
+      "slices": [
+        {
+          "module": "M06",
+          "capability": "排班",
+          "state": "planned",
+          "scope": "本批只交付工时与缺勤确认，排班规则另行实施。",
+          "evidence": "docs/plans/226-payroll-settlement.md"
+        },
+        {
+          "module": "M07",
+          "capability": "任职出勤月结",
+          "state": "verified_slice",
+          "scope": "实际任职和所属月的确认数量、原申请号、逐日归属及覆盖缺勤修订。",
+          "evidence": "docs/verification/226-payroll-settlement.md",
+          "entry": "/payroll/settlement",
+          "entry_source": "apps/web/src/features/payroll/SettlementForm.tsx",
+          "source": "internal/contexts/worktime/infra/postgres/publication.go"
+        },
+        {
+          "module": "M08",
+          "capability": "已确认无薪缺勤",
+          "state": "verified_slice",
+          "scope": "逐日确认无薪缺勤，后继修订保留原版和覆盖引用。",
+          "evidence": "docs/verification/226-payroll-settlement.md",
+          "entry": "/payroll/settlement",
+          "entry_source": "apps/web/src/features/payroll/SettlementForm.tsx",
+          "source": "internal/contexts/worktime/infra/postgres/publication.go"
+        }
+      ]
     },
     {
       "name": "compensation",
@@ -359,6 +388,16 @@
           "entry_source": "apps/web/src/features/payroll/Workbench.tsx",
           "source": "internal/contexts/payroll/infra/postgres/trial.go",
           "evidence": "docs/verification/225-payroll-product-acceptance.md"
+        },
+        {
+          "module": "M10",
+          "capability": "正式封存、更正及工资单",
+          "state": "verified_slice",
+          "scope": "同人双主体共享短事务正式封存，保留核定、出勤、税费采用及逐项历史差额。",
+          "evidence": "docs/verification/226-payroll-settlement.md",
+          "entry": "/payroll/settlement",
+          "entry_source": "apps/web/src/features/payroll/SettlementForm.tsx",
+          "source": "internal/contexts/payroll/infra/postgres/settlement.go"
         }
       ]
     },
@@ -368,7 +407,19 @@
         "M11"
       ],
       "code_path": "internal/contexts/tax",
-      "state": "planned"
+      "state": "partially_implemented",
+      "slices": [
+        {
+          "module": "M11",
+          "capability": "适用税务评估与承诺",
+          "state": "verified_slice",
+          "scope": "合成所得期评估按人、扣缴主体与实际承担任职确认，封存中登记税额及差额。",
+          "evidence": "docs/verification/226-payroll-settlement.md",
+          "entry": "/payroll/settlement",
+          "entry_source": "apps/web/src/features/payroll/SettlementForm.tsx",
+          "source": "internal/contexts/tax/infra/postgres/assessment.go"
+        }
+      ]
     },
     {
       "name": "contribution",
@@ -376,7 +427,19 @@
         "M12"
       ],
       "code_path": "internal/contexts/contribution",
-      "state": "planned"
+      "state": "partially_implemented",
+      "slices": [
+        {
+          "module": "M12",
+          "capability": "参缴义务与工资实扣",
+          "state": "verified_slice",
+          "scope": "按人和缴费主体确认个人、单位金额，工资共同确认时按义务登记个人实扣。",
+          "evidence": "docs/verification/226-payroll-settlement.md",
+          "entry": "/payroll/settlement",
+          "entry_source": "apps/web/src/features/payroll/SettlementForm.tsx",
+          "source": "internal/contexts/contribution/infra/postgres/obligation.go"
+        }
+      ]
     },
     {
       "name": "benefits",
@@ -392,7 +455,19 @@
         "M14"
       ],
       "code_path": "internal/contexts/payment",
-      "state": "planned"
+      "state": "partially_implemented",
+      "slices": [
+        {
+          "module": "M14",
+          "capability": "工资付款与逐行核销",
+          "state": "verified_slice",
+          "scope": "本地测试渠道按原请求查证受理、未知及已到账行。",
+          "evidence": "docs/verification/226-payroll-settlement.md",
+          "entry": "/payroll/settlement",
+          "entry_source": "apps/web/src/features/payroll/SettlementForm.tsx",
+          "source": "internal/contexts/payment/infra/postgres/payments.go"
+        }
+      ]
     },
     {
       "name": "cost",
@@ -400,7 +475,19 @@
         "M15"
       ],
       "code_path": "internal/contexts/cost",
-      "state": "planned"
+      "state": "partially_implemented",
+      "slices": [
+        {
+          "module": "M15",
+          "capability": "成本调整与过账回执",
+          "state": "verified_slice",
+          "scope": "在开放会计期采用确认工资，逐行引用原凭证并登记本地测试总账回执。",
+          "evidence": "docs/verification/226-payroll-settlement.md",
+          "entry": "/payroll/settlement",
+          "entry_source": "apps/web/src/features/payroll/SettlementForm.tsx",
+          "source": "internal/contexts/cost/infra/postgres/journal.go"
+        }
+      ]
     },
     {
       "name": "talent",

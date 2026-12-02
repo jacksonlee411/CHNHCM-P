@@ -1,0 +1,123 @@
+package postgres
+
+import (
+	"bytes"
+	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5"
+	"strings"
+)
+
+type Store struct{ Instance string }
+
+func (s *Store) Current(ctx context.Context, person, month string) (*p.Obligation, error) {
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return nil, e
+	}
+	if e = dbtx.Lock(ctx, "contribution/"+s.Instance+"/"+person+"/"+month); e != nil {
+		return nil, e
+	}
+	var out p.Obligation
+	e = tx.QueryRow(ctx, "SELECT fact FROM contribution.obligation WHERE instance_id=$1 AND person_id=$2 AND month=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01").Scan(&out)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &out, e
+}
+func (s *Store) Original(ctx context.Context, person, month, revision string) (*p.Obligation, error) {
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return nil, e
+	}
+	if !f.ValidID(revision) {
+		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
+	}
+	var v p.Obligation
+	e = tx.QueryRow(ctx, "SELECT fact FROM contribution.obligation WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND revision=$4", s.Instance, person, month+"-01", revision).Scan(&v)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
+	}
+	return &v, e
+}
+func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject, operator, key string, refs []string, in p.Confirmation) (out p.Obligation, err error) {
+	if !f.ValidID(key) || !f.ValidID(in.Authority) || len(refs) == 0 || strings.TrimSpace(in.Region) == "" || strings.TrimSpace(in.Evidence) == "" || len(in.Evidence) > 500 || len(in.Region) > 100 || (in.BasisKind != "SYNTHETIC" && in.BasisKind != "APPROVED") {
+		return out, f.Fail(422, "STATUTORY_BASIS", "请填写参缴义务的主体、地区、期间依据及其性质")
+	}
+	amount, e := f.CNYCents(in.Amount)
+	if e != nil {
+		return out, f.Fail(422, "STATUTORY_AMOUNT", e.Error())
+	}
+	other, e := f.CNYCents(in.EmployerAmount)
+	if e != nil {
+		return out, f.Fail(422, "STATUTORY_AMOUNT", e.Error())
+	}
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return out, e
+	}
+	head, e := s.Current(ctx, person, month)
+	if e != nil {
+		return out, e
+	}
+	if e = dbtx.Lock(ctx, "contribution/request/"+s.Instance+"/"+subject+"/"+key); e != nil {
+		return out, e
+	}
+	data, e := json.Marshal(in)
+	if e != nil {
+		return out, e
+	}
+	digest := sha256.Sum256(append([]byte(assignment+"/"+month+"/"), data...))
+	var saved []byte
+	e = tx.QueryRow(ctx, "SELECT digest,fact FROM contribution.obligation WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, subject, key).Scan(&saved, &out)
+	if e == nil {
+		if !bytes.Equal(saved, digest[:]) {
+			return p.Obligation{}, f.Fail(409, "STATUTORY_REQUEST", "原申请号已用于其他内容")
+		}
+		return out, nil
+	}
+	if !errors.Is(e, pgx.ErrNoRows) {
+		return out, e
+	}
+	previous := ""
+	if head != nil {
+		previous = head.Revision
+	}
+	if in.Expected != previous {
+		return out, f.Fail(409, "STATUTORY_VERSION", "参缴义务已变化，请重读原件")
+	}
+	out = p.Obligation{Revision: f.NewID(), Previous: previous, Person: person, Assignment: assignment, Month: month, Authority: in.Authority, AuthorityRevisions: refs, Region: in.Region, Evidence: in.Evidence, BasisKind: in.BasisKind, AmountCents: amount, EmployerCents: other, Operator: operator}
+	_, e = tx.Exec(ctx, "INSERT INTO contribution.obligation(instance_id,person_id,month,revision,fact,subject_id,request_id,digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", s.Instance, person, month+"-01", out.Revision, out, subject, key, digest[:])
+	return out, e
+}
+
+// Adopt participates in the caller's payroll seal. Each successor carries only
+// the difference from the effective commitment for this person and month.
+func (s *Store) Adopt(ctx context.Context, person, month, expected, result, previous string, grossCents int64) error {
+	original, e := s.Current(ctx, person, month)
+	if e != nil {
+		return e
+	}
+	if original == nil || original.Revision != expected {
+		return f.Fail(409, "STATUTORY_VERSION", "请重新核对参缴义务")
+	}
+
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return e
+	}
+	var prior int64
+	if previous != "" {
+		e = tx.QueryRow(ctx, "SELECT amount_cents FROM contribution.deduction WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND result_id=$4", s.Instance, person, month+"-01", previous).Scan(&prior)
+		if e != nil {
+			return e
+		}
+	}
+	_, e = tx.Exec(ctx, "INSERT INTO contribution.deduction(instance_id,person_id,month,result_id,previous_result,authority_id,source_revision,amount_cents,delta_cents) VALUES($1,$2,$3,$4,nullif($5,'')::uuid,$6,$7,$8,$9)", s.Instance, person, month+"-01", result, previous, original.Authority, original.Revision, original.AmountCents, original.AmountCents-prior)
+	return e
+}

@@ -15,14 +15,16 @@ import (
 )
 
 type awardAdoption struct {
-	Currency  string                 `json:"currency"`
-	Frequency string                 `json:"frequency"`
-	Unit      string                 `json:"unit"`
-	Precision int                    `json:"precision"`
-	Day       string                 `json:"businessAt"`
-	Term      st.PayAssignment       `json:"term"`
-	Basis     c.PayBasis             `json:"basis"`
-	Sources   map[string]c.Reference `json:"sources"`
+	FullTimeAmount string                 `json:"fullTimeAmount,omitempty"`
+	FullTimeFactor string                 `json:"fullTimeFactor,omitempty"`
+	Currency       string                 `json:"currency"`
+	Frequency      string                 `json:"frequency"`
+	Unit           string                 `json:"unit"`
+	Precision      int                    `json:"precision"`
+	Day            string                 `json:"businessAt"`
+	Term           st.PayAssignment       `json:"term"`
+	Basis          c.PayBasis             `json:"basis"`
+	Sources        map[string]c.Reference `json:"sources"`
 }
 type awardVisibility struct {
 	plans, rates         []string

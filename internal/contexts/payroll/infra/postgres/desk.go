@@ -198,10 +198,11 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 }
 
 type deskCandidate struct {
-	term   p.Term
-	inputs []c.PeriodDelivery
-	head   int64
-	masked bool
+	coverage f.Period
+	term     p.Term
+	inputs   []c.PeriodDelivery
+	head     int64
+	masked   bool
 }
 
 // Determine row membership before counting or paginating. A visible historical
@@ -231,6 +232,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, span f.Period
 	if term.Cancelled || !span.Valid() || len(inputs) == 0 {
 		return candidate, visible, nil
 	}
+	candidate.coverage = span
 	windows, e := s.activeWindows(ctx, u, id, span)
 	if e != nil {
 		return candidate, false, e
@@ -295,7 +297,32 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 			if input.Issue != "" {
 				source.Issue = input.Issue
 			} else if source.Issue == "" && source.Frequency == "DAY" {
-				source.Issue = attendanceRequired
+				fact, err := s.Times.Current(ctx, row.Assignment, calendar.Month, "attendance")
+				if err != nil {
+					return err
+				}
+				if fact == nil {
+					source.Issue = attendanceRequired
+				} else {
+					mappings, e := s.mappingRecords(ctx, u, input.Delivery.Effective.Component, input.Delivery.Purpose, false)
+					if e != nil {
+						return e
+					}
+					var cuts []string
+					for _, m := range mappings {
+						cuts = append(cuts, m.From)
+					}
+					for _, m := range members {
+						if m.basis.Group.Eligibility == "BASE_ONLY" {
+							continue
+						}
+						for _, part := range m.span.Split(cuts) {
+							if _, err = attendanceDays(fact, part, candidate.coverage); err != nil {
+								source.Issue = err.Error()
+							}
+						}
+					}
+				}
 			}
 		}
 		if source.Issue != "" {
@@ -364,7 +391,7 @@ func (s *Store) periodSource(ctx context.Context, u *unit, event c.Delivery, spa
 }
 
 func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p.PayPeriod, all bool) ([]p.TrialSummary, error) {
-	sql := `SELECT id::text,status,result->>'gross',(result->>'watermark')::bigint,recorded_at,result->'allowanceVersions',result->'allowanceWindows',coalesce(result->>'assignmentSource','') FROM payroll.trial
+	sql := `SELECT id::text,status,result->>'gross',(result->>'watermark')::bigint,recorded_at,result->'allowanceVersions',result->'allowanceWindows',coalesce(result->>'assignmentSource',''),coalesce(result->>'attendanceRevision',''),coalesce(result->>'absenceRevision','') FROM payroll.trial
  WHERE instance_id=$1 AND period_id=$2 AND assignment_id=$3 ORDER BY recorded_at DESC,id DESC`
 	if !all {
 		sql += " LIMIT 1"
@@ -374,15 +401,15 @@ func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p
 		return nil, e
 	}
 	type entry struct {
-		summary    p.TrialSummary
-		watermark  int64
-		allowances map[string]int64
-		source     string
-		windows    *[]f.Period
+		summary                     p.TrialSummary
+		watermark                   int64
+		allowances                  map[string]int64
+		source, attendance, absence string
+		windows                     *[]f.Period
 	}
 	entries, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (v entry, err error) {
 		var at time.Time
-		err = r.Scan(&v.summary.ID, &v.summary.Status, &v.summary.Gross, &v.watermark, &at, &v.allowances, &v.windows, &v.source)
+		err = r.Scan(&v.summary.ID, &v.summary.Status, &v.summary.Gross, &v.watermark, &at, &v.allowances, &v.windows, &v.source, &v.attendance, &v.absence)
 		v.summary.RecordedAt = at.UTC().Format(time.RFC3339Nano)
 		v.summary.Month = calendar.Month
 		return
@@ -392,7 +419,7 @@ func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p
 	}
 	out := make([]p.TrialSummary, 0, len(entries))
 	for _, v := range entries {
-		trial := p.Trial{TrialRef: v.summary.TrialRef, Watermark: v.watermark, AllowanceVersions: v.allowances, AllowanceWindows: v.windows, AssignmentSource: v.source}
+		trial := p.Trial{AttendanceRevision: v.attendance, AbsenceRevision: v.absence, TrialRef: v.summary.TrialRef, Watermark: v.watermark, AllowanceVersions: v.allowances, AllowanceWindows: v.windows, AssignmentSource: v.source}
 		if e = s.currentStatus(ctx, u, id, &trial); e != nil {
 			return nil, e
 		}

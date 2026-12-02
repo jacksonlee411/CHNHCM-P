@@ -3,7 +3,7 @@ import { expect, test, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { namedMenu308 } from './staffing308-support';
-import { declarePayer, twoPosts, readySingleCalendar, seedAward } from './payroll225-support';
+import { payrollMenu as menu, deskRow, declarePayer, twoPosts, readySingleCalendar, seedAward } from './payroll225-support';
 import { preparePay, postAwardFixture, openPay, grantPay } from './compensation214-support';
 import { request } from './dated-object-support';
 import { database } from './community-list-support.mjs';
@@ -11,27 +11,6 @@ import { openPersonnel } from './app-navigation';
 
 test.use({ actionTimeout: 17000 });
 
-async function menu(page: Page, label: string) {
-  const section = label === '工资工作台' ? '工资核算' : '工资配置';
-  const drawer = page.getByRole('button', { name: '打开导航', exact: true });
-  if (await drawer.isVisible()) {
-    await drawer.click();
-    const nav = page.locator('#navigation-drawer'),
-      app = nav.getByRole('button', { name: '工资', exact: true });
-    if ((await app.getAttribute('aria-expanded')) !== 'true') await app.click();
-    const group = nav.getByRole('button', { name: section, exact: true });
-    if ((await group.getAttribute('aria-expanded')) !== 'true') await group.click();
-    await nav.getByRole('button', { name: label, exact: true }).click();
-  } else {
-    if (!(await page.getByRole('button', { name: section, exact: true }).isVisible())) {
-      await page.getByRole('button', { name: '切换应用', exact: true }).click();
-      await page.getByRole('menuitem', { name: '工资', exact: true }).click();
-    }
-    await page.getByRole('button', { name: section, exact: true }).click();
-    await page.getByRole('menuitem', { name: label, exact: true }).click();
-  }
-  await expect(page.getByRole('heading', { level: 1, name: label, exact: true })).toBeVisible();
-}
 async function choose(page: Page, label: string, text: string) {
   await page.getByRole('combobox', { name: new RegExp('^' + label) }).click();
   await page.getByRole('option', { name: text }).click();
@@ -173,26 +152,6 @@ for (const zoomed of [false, true]) {
   );
 }
 
-async function deskRow(page: Page, name: string, id: string, month = '2027-04') {
-  await menu(page, '工资工作台');
-  const period = page.getByRole('combobox', { name: '工资期', exact: true });
-  if ((await period.isVisible()) && !((await period.textContent()) || '').includes(month)) {
-    await period.click();
-    await page.getByRole('option', { name: month, exact: true }).click();
-  }
-  const search = page.getByLabel('姓名或人员编号');
-  await search.fill(name);
-  await search.press('Enter');
-  await expect(page).toHaveURL(/[?&]ref=/);
-  const link = page.locator('a[data-object-link][href*="' + id + '"]');
-  const ref = new URL(page.url()).searchParams.get('ref')!;
-  await expect(link).toHaveAttribute('href', new RegExp('ref=' + ref));
-  await link.focus();
-  await expect(link).toBeFocused();
-  await link.press('Enter');
-  await expect(page).toHaveURL(new RegExp('assignment=' + id));
-  await expect(page.getByRole('heading', { name: /本期(基本)?工资输入/ })).toBeVisible();
-}
 test('225 林禾共享对应的前序、当期与保存取消返回', async ({ page }) => {
   test.setTimeout(300000);
   await signIn(page);

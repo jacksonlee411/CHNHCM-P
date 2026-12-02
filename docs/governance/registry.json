@@ -3520,6 +3520,40 @@
       }
     },
     {
+      "id": "CHNHCM-226",
+      "title": "出勤餐补、工资封存与更正履行实施计划",
+      "path": "docs/plans/226-payroll-settlement.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "工资核算维护者牵头，考勤、缺勤、薪酬、税费、资金及成本维护者分别负责本域事实",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M14",
+        "M15",
+        "X03"
+      ],
+      "scope": "落实 223 二期后段三个分项、同一候选回归及 C 树 4380 固定环境交接。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex 执行者按角色走查方案",
+        "scope": "逐项核对正常入口、来源、拒绝、取消、历史、正式提交时点及独立预期。",
+        "result": "accepted",
+        "evidence": "docs/plans/226-payroll-settlement.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-300",
       "title": "部门列表左侧部门树实施计划",
       "path": "docs/archive/plans/300-department-tree-implementation.md",
@@ -4819,6 +4853,38 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/226-payroll-settlement.md",
+        "related_documents": [
+          "CHNHCM-226",
+          "CHNHCM-223",
+          "CHNHCM-221",
+          "CHNHCM-220",
+          "CHNHCM-224",
+          "CHNHCM-225"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-02",
+        "base_commit": "33308ac54ada3f0bd2cb1cf8f094118c1fb0d8d7",
+        "working_tree": "dirty",
+        "change_description": "接入工时和税费确认、正式封存、更正、付款及过账。",
+        "environment": "C 固定工作树，Go HTTP、隔离 PostgreSQL 与 Chromium，上海合成数据。",
+        "scope": "二期后三分项和 225 回归。",
+        "purpose": "retest",
+        "conclusion": "源数据、金额和事务反例分项复核，最终候选与交接按逐轮记录更新。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "恢复 4380 有数备份、试中断、升级和重试，逐表对原件。",
+            "result": "passed",
+            "evidence": "docs/verification/data/226-payroll-settlement/restore.py"
+          }
+        ],
+        "limitations": [
+          "合成地区和期间依据，银行与总账使用本地测试渠道。"
+        ]
+      },
       {
         "path": "docs/verification/223-payroll-workbench-list.md",
         "related_documents": [
