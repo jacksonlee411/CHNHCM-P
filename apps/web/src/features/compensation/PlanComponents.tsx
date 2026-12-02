@@ -48,7 +48,7 @@ export function valueSummary(row: Component, rows: Component[]) {
     return (row.rates ?? []).map((r) => [r.code, r.name].filter(Boolean).join(' ')).join('、');
   if (!row.percent) return '';
   const base = rows.find((other) => other.id === row.baseId);
-  return (base?.name || '基准待补') + ' × ' + row.percent + '%';
+  return (row.basis ? row.basis.name + '（' + row.basis.members.map(id=>rows.find(r=>r.id===id)?.name || '待补').join('＋') + '）' : base?.name || '基准待补') + ' × ' + row.percent + '%';
 }
 function RatePicker({ row, day, update }: { row: Component; day: string; update: (rates: RateRef[]) => void }) {
   const [query, setQuery] = useState('');
@@ -137,13 +137,13 @@ function ComponentDialog({
     />
   );
   const switchTo = (method: Method) => {
-    const { amount, rates, baseId, percent, rounding, targets, ...meta } = row;
+    const { amount, rates, baseId, basis, percent, rounding, targets, ...meta } = row;
     setRow({ ...meta, method, ...(method === 'PERCENT' ? { rounding: 'HALF_UP' } : {}) });
     setNextMethod(undefined);
   };
   const chooseMethod = (v: Method) => {
     if (row.method === v) return;
-    if ((row.amount !== undefined && row.amount !== '') || row.rates?.length || row.baseId || row.percent)
+    if ((row.amount !== undefined && row.amount !== '') || row.rates?.length || row.baseId || row.basis || row.percent)
       setNextMethod(v);
     else switchTo(v);
   };
@@ -173,7 +173,7 @@ function ComponentDialog({
                 required
                 label="性质"
                 value={row.nature}
-                onChange={(e) => setRow({ ...row, nature: e.target.value })}
+                onChange={(e) => setRow({ ...row, nature: e.target.value, entitlement: e.target.value === 'ALLOWANCE' ? (row.entitlement ?? 'ASSIGNMENT') : undefined })}
               >
                 {choices(natures)}
               </ObjectTextField>
@@ -192,6 +192,9 @@ function ComponentDialog({
                   </MenuItem>
                 ))}
               </ObjectTextField>
+              {row.nature === 'ALLOWANCE' && <ObjectTextField select label="享受口径" value={row.entitlement || ''} onChange={e=>setRow({...row,entitlement:e.target.value as Component['entitlement']})}>
+                <MenuItem value="PERSON">按人</MenuItem><MenuItem value="ASSIGNMENT">按任职</MenuItem>
+              </ObjectTextField>}
               {input('currency', '币种')}
               <ObjectTextField
                 id="plan-row-frequency"
@@ -226,17 +229,25 @@ function ComponentDialog({
                     required
                     id="plan-row-baseId"
                     label="基准项"
-                    value={missingBase ? '' : (row.baseId ?? '')}
+                    value={row.basis ? 'GROUP' : missingBase ? '' : (row.baseId ?? '')}
                     error={missingBase}
                     helperText={missingBase ? '原基准项已移除，请重新选择。' : undefined}
-                    onChange={(e) => setRow({ ...row, baseId: e.target.value })}
+                    onChange={(e) => setRow(e.target.value==='GROUP' ? {...row,baseId:undefined,basis:{id:crypto.randomUUID(),name:'',members:[]}} : {...row,baseId:e.target.value,basis:undefined})}
                   >
+                    <MenuItem value="GROUP">具名基准组</MenuItem>
                     {bases.map((r) => (
                       <MenuItem key={r.id} value={r.id}>
                         {[r.code, r.name].filter(Boolean).join(' ')}
                       </MenuItem>
                     ))}
                   </ObjectTextField>
+                  {row.basis && <>
+                    <ObjectTextField label="基准组名称" required value={row.basis.name} onChange={e=>setRow({...row,basis:{...row.basis!,name:e.target.value}})}/>
+                    <Autocomplete multiple options={bases} value={bases.filter(r=>row.basis!.members.includes(r.id))}
+                      getOptionLabel={r=>r.code+' '+r.name} isOptionEqualToValue={(a,b)=>a.id===b.id}
+                      onChange={(_,items)=>setRow({...row,basis:{...row.basis!,members:items.map(r=>r.id)}})}
+                      renderInput={p=><TextField {...p} label="基准组成员"/>}/>
+                  </>}
                   {input('percent', '目标比例（%）')}
                   <ObjectDetailField label="舍入方式">最终金额四舍五入</ObjectDetailField>
                 </>

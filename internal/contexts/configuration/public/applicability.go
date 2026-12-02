@@ -8,12 +8,14 @@ import (
 )
 
 type Choice struct {
+	Group     string `json:"group,omitempty"`
 	Dimension string `json:"dimension"`
 	ID        string `json:"id"`
 	Exclude   bool   `json:"exclude,omitempty"`
 }
 
 type Scope struct {
+	Groups  []string `json:"groups,omitempty"`
 	Mode    string   `json:"mode"`
 	Choices []Choice `json:"choices,omitempty"`
 }
@@ -34,10 +36,17 @@ type Policy struct {
 	Members     []Member          `json:"members,omitempty"`
 }
 
+type Decision struct {
+	Status        string   `json:"status"`
+	MatchedGroups []string `json:"matchedGroups,omitempty"`
+	Missing       []string `json:"missing,omitempty"`
+	Exclusion     *Choice  `json:"exclusion,omitempty"`
+}
+
 type Applicability interface {
 	Normalize(Scope) (Scope, error)
 	PermitsDimension(Scope, string, string) bool
 	SavePlanScope(context.Context, string, string, Scope, foundation.Period, []Member) (Policy, error)
 	ReadPlanScope(context.Context, string, string, string) (Policy, error)
-	Matches(Policy, map[string]string) bool
+	Evaluate(Policy, map[string]string) Decision
 }

@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
@@ -16,41 +17,45 @@ func (s *Store) ensureScheme(ctx context.Context, u *unit) error {
  VALUES($1,$2,$3,'BASIC','CNY',$4,2) ON CONFLICT(instance_id) DO NOTHING`, s.Instance, f.NewID(), d.Calendar, d.Rule)
 	return e
 }
-func (s *Store) Calendar(ctx context.Context, cred f.Credentials, in p.CalendarCommand) (out p.Calendar, err error) {
+func (s *Store) Calendar(ctx context.Context, cred f.Credentials, in p.CalendarCommand) (out p.PayPeriod, err error) {
 	err = s.within(ctx, cred, "configure", func(ctx context.Context, u *unit) error {
-		days, e := d.MonthDays(in.Month, in.Basis)
-		if e != nil {
-			return e
-		}
-		if e = s.ensureScheme(ctx, u); e != nil {
-			return e
-		}
-		out = p.Calendar{ID: f.NewID(), Month: in.Month, Basis: in.Basis, Denominator: len(days)}
-		var existing, basis string
-		e = u.tx.QueryRow(ctx, "SELECT id::text,basis FROM payroll.calendar_period WHERE instance_id=$1 AND month=$2", s.Instance, in.Month+"-01").Scan(&existing, &basis)
-		if e == nil {
-			if basis != in.Basis {
-				return conflict("该工资期已按另一日历依据建立")
-			}
-			out.ID = existing
-			return nil
-		}
-		if !errors.Is(e, pgx.ErrNoRows) {
-			return e
-		}
-		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.calendar_period VALUES($1,$2,$3,$4,$5::text[]::date[])", s.Instance, out.ID, in.Month+"-01", in.Basis, days)
+		var e error
+		out, e = s.payPeriod(ctx, u, in.Month)
 		return e
 	})
 	return
 }
-
-func (s *Store) mappings(ctx context.Context, u *unit, component string) ([]p.Mapping, error) {
-	rows, e := u.tx.Query(ctx, `SELECT DISTINCT ON(effective_date) revision::text,effective_date::text,frequency,factor FROM payroll.mapping
- WHERE instance_id=$1 AND component_id=$2 AND purpose='BASE_PAY' ORDER BY effective_date,ordinal DESC`, s.Instance, component)
-	if e != nil {
-		return nil, e
+func (s *Store) payPeriod(ctx context.Context, u *unit, month string) (out p.PayPeriod, err error) {
+	if _, err = d.MonthDays(month, "CALENDAR"); err != nil {
+		return
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[p.Mapping])
+	out.Month = month
+	err = u.tx.QueryRow(ctx, "SELECT id::text FROM payroll.pay_period WHERE instance_id=$1 AND month=$2", s.Instance, month+"-01").Scan(&out.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		out.ID = f.NewID()
+		_, err = u.tx.Exec(ctx, "INSERT INTO payroll.pay_period(instance_id,id,month) VALUES($1,$2,$3)", s.Instance, out.ID, month+"-01")
+	}
+	return
+}
+func (s *Store) mappingRecords(ctx context.Context, u *unit, component, purpose string, history bool) ([]p.Mapping, error) {
+	selection := "DISTINCT ON(m.effective_date)"
+	if history {
+		selection = ""
+	}
+	rows, err := u.tx.Query(ctx, `SELECT `+selection+` m.item,z.revision IS NOT NULL,m.revision::text,m.effective_date::text,m.frequency,m.factor
+ FROM payroll.mapping m LEFT JOIN payroll.mapping_deletion z USING(instance_id,revision)
+ WHERE m.instance_id=$1 AND m.component_id=$2 AND m.purpose=$3 ORDER BY m.effective_date,m.ordinal DESC`, s.Instance, component, purpose)
+	if err != nil {
+		return nil, err
+	}
+	result, err := pgx.CollectRows(rows, pgx.RowToStructByPos[p.Mapping])
+	if !history {
+		result = slices.DeleteFunc(result, func(v p.Mapping) bool { return v.Deleted })
+	}
+	return result, err
+}
+func (s *Store) mappings(ctx context.Context, u *unit, component string) ([]p.Mapping, error) {
+	return s.mappingRecords(ctx, u, component, c.BasePayPurpose, false)
 }
 func mappingAt(ms []p.Mapping, day string) *p.Mapping {
 	for i := len(ms) - 1; i >= 0; i-- {
@@ -66,44 +71,93 @@ func mappingIssue(q *c.Quote, m *p.Mapping) string {
 	}
 	return d.MappingIssue(q.Currency, q.Unit, q.Frequency, m.Frequency, m.Factor)
 }
-func (s *Store) Map(ctx context.Context, cred f.Credentials, id string, in p.MappingCommand) (out p.Mapping, err error) {
-	err = s.within(ctx, cred, "configure", func(ctx context.Context, u *unit) error {
-		if _, _, e := s.term(ctx, u, id, true); e != nil {
-			return e
-		}
-		if !f.ValidDate(in.From) || in.Factor < 1 || in.Factor > 366 || (in.Frequency != "YEAR" && in.Frequency != "MONTH") {
-			return invalid("请核对映射生效日、来源频率及期数")
-		}
-		event, e := s.Feed.DeliveryAt(ctx, id, in.Version)
+func (s *Store) MappingSetup(ctx context.Context, cred f.Credentials, id, purpose string, days []string) (out p.MappingSetup, err error) {
+	out = p.MappingSetup{DefaultDate: f.DefaultEffectiveDate, Components: []p.MapComponent{}, Records: []p.Mapping{}, History: []p.Mapping{}, Coverage: []p.MappingWindow{}, Changes: []p.SetupChange{}}
+	err = s.within(ctx, cred, "mapping-read", func(ctx context.Context, u *unit) error {
+		comps, e := s.Feed.PayComponents(ctx, u.enterprise, "")
 		if e != nil {
 			return e
 		}
-		q := event.Effective
-		if q == nil {
-			q = &event.Original
+		for _, v := range comps {
+			out.Components = append(out.Components, p.MapComponent(v))
 		}
-		ms, e := s.mappings(ctx, u, q.Component)
-		if e != nil {
-			return e
-		}
-		current := mappingAt(ms, in.From)
-		if current != nil && current.From == in.From && current.Frequency == in.Frequency && current.Factor == in.Factor {
-			out = *current
+		if id == "" {
 			return nil
 		}
-		if current == nil && in.Expected != "" || current != nil && current.Revision != in.Expected {
-			return conflict("工资项目映射已变化，请重新核对")
+		if !slices.ContainsFunc(comps, func(v c.PayComponent) bool { return v.ID == id && v.Purpose == purpose }) {
+			return missing()
 		}
-		if e = s.ensureScheme(ctx, u); e != nil {
+		if out.Records, e = s.mappingRecords(ctx, u, id, purpose, false); e != nil {
 			return e
 		}
-		if e = s.ensureScheme(ctx, u); e != nil {
+		if out.History, e = s.mappingRecords(ctx, u, id, purpose, true); e != nil {
 			return e
 		}
-		out = p.Mapping{Revision: f.NewID(), From: in.From, Frequency: in.Frequency, Factor: in.Factor}
-		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.mapping(instance_id,component_id,purpose,effective_date,revision,frequency,factor,item) VALUES($1,$2,'BASE_PAY',$3,$4,$5,$6,'BASIC')", s.Instance, q.Component, in.From, out.Revision, in.Frequency, in.Factor)
+		for _, day := range days {
+			if !f.ValidDate(day) {
+				return field("businessAt", "请核对预查日期")
+			}
+			out.Coverage = append(out.Coverage, p.MappingWindow{Day: day, Mapping: mappingAt(out.Records, day)})
+		}
+		rows, e := u.tx.Query(ctx, setupHistory+" AND operation='mapping' AND target=$2 ORDER BY recorded_at DESC", s.Instance, id)
 		if e != nil {
 			return e
+		}
+		out.Changes, e = pgx.CollectRows(rows, func(r pgx.CollectableRow) (p.SetupChange, error) { return scanChange(r) })
+		return e
+	})
+	return
+}
+func (s *Store) Map(ctx context.Context, cred f.Credentials, key string, in p.MappingCommand) (p.Mapping, error) {
+	return setupWrite(ctx, s, cred, key, "mapping", "", in, func(ctx context.Context, u *unit, rev string) (out p.Mapping, target string, err error) {
+		if !f.ValidID(in.Component) {
+			return out, "", field("componentId", "请选择稳定组成项")
+		}
+		comps, e := s.Feed.PayComponents(ctx, u.enterprise, in.Component)
+		if e != nil {
+			return out, "", e
+		}
+		if len(comps) != 1 || comps[0].Purpose != in.Purpose {
+			return out, "", field("purpose", "请选择该组成项的工资用途")
+		}
+		if !f.ValidDate(in.From) {
+			return out, "", field("from", "请核对映射生效日期")
+		}
+		if in.Factor < 1 || in.Factor > 366 || !slices.Contains([]string{"YEAR", "MONTH", "DAY"}, in.Frequency) {
+			return out, "", field("factor", "请核对来源频率及折算期数")
+		}
+		if in.Purpose == c.BasePayPurpose && in.Frequency == "DAY" {
+			return out, "", field("frequency", "基本工资仅支持月薪或年薪")
+		}
+		if in.Purpose == c.BasePayPurpose && in.Item != "BASIC" && in.Item != "REG-BASE" || in.Purpose != "BASE_PAY" && in.Item != "ALLOWANCE" && in.Item != "MEAL" {
+			return out, "", field("item", "请选择适用的目标工资项目")
+		}
+		ms, e := s.mappingRecords(ctx, u, in.Component, in.Purpose, false)
+		if e != nil {
+			return out, "", e
+		}
+		current := mappingAt(ms, in.From)
+		if current == nil && in.Expected != "" || current != nil && current.Revision != in.Expected {
+			return out, "", conflict("工资项目对应已变化，请重新核对")
+		}
+		if in.Delete && (current == nil || current.From != in.From) {
+			return out, "", field("from", "请选择要删除的生效记录")
+		}
+		if e = s.ensureScheme(ctx, u); e != nil {
+			return out, "", e
+		}
+		out = p.Mapping{Item: in.Item, Revision: rev, From: in.From, Frequency: in.Frequency, Factor: in.Factor, Deleted: in.Delete}
+		if in.Delete {
+			out.Item, out.Factor, out.Frequency = current.Item, current.Factor, current.Frequency
+		}
+		_, e = u.tx.Exec(ctx, `INSERT INTO payroll.mapping(instance_id,component_id,purpose,effective_date,revision,frequency,factor,item) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, s.Instance, in.Component, in.Purpose, in.From, rev, out.Frequency, out.Factor, out.Item)
+		if e != nil {
+			return out, "", e
+		}
+		if in.Delete {
+			if _, e = u.tx.Exec(ctx, "INSERT INTO payroll.mapping_deletion(instance_id,revision,removed_revision) VALUES($1,$2,$3)", s.Instance, rev, current.Revision); e != nil {
+				return out, "", e
+			}
 		}
 		var until string
 		for _, m := range ms {
@@ -113,8 +167,7 @@ func (s *Store) Map(ctx context.Context, cred f.Credentials, id string, in p.Map
 			}
 		}
 		_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY' AND EXISTS
-   (SELECT FROM jsonb_array_elements(result->'lines') AS l WHERE l->>'componentId'=$2 AND daterange((l->>'from')::date,(l->>'until')::date,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))`, s.Instance, q.Component, in.From, until)
-		return e
+ (SELECT FROM jsonb_array_elements(result->'lines') AS l WHERE l->>'componentId'=$2 AND daterange((l->>'from')::date,(l->>'until')::date,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))`, s.Instance, in.Component, in.From, until)
+		return out, in.Component, e
 	})
-	return
 }

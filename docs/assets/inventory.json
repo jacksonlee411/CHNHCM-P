@@ -9213,6 +9213,16 @@
   ],
   "experience_templates": [
     {
+      "document": "CHNHCM-221",
+      "source_record": "docs/reference/113-department-list-template.json",
+      "source_repository": "CubeBox，经本仓人员名录及共享列表接入",
+      "scope": "同月两份任职沿工资工作台复用桌面名单、紧凑行、原岗返回及键盘定位，对照本构建人员名录控制区。",
+      "implemented": true,
+      "verified": true,
+      "evidence": "docs/verification/225-payroll-product-acceptance.md",
+      "complete_asset_verified": false
+    },
+    {
       "document": "CHNHCM-033",
       "source_record": "docs/specs/x03/032-cross-module-responsibility-scope-matrix.md",
       "source_repository": "CHNHCM-P",

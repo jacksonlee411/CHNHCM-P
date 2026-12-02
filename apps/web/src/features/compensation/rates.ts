@@ -25,6 +25,7 @@ export const actionLabel: Record<Action | 'DEACTIVATE' | 'REACTIVATE', string> =
 export const formLabels: Record<string, string> = { FIXED: '定额', RANGE: '连续薪带' };
 export const statusLabels: Record<string, string> = { ACTIVE: '适用', INACTIVE: '已结束', FUTURE: '尚未生效' };
 export const frequencies: Record<string, { name: string; unitName: string }> = {
+  DAY: {name:'按确认出勤日',unitName:'天'},
   MONTH: { name: '月', unitName: '每月' },
   YEAR: { name: '年', unitName: '每年' },
   HOUR: { name: '小时', unitName: '每小时' },

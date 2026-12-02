@@ -344,3 +344,51 @@ func TestCompensationPlanGradeChangeAndOriginalScope(t *testing.T) {
 		t.Fatal("failed changes wrote a plan revision")
 	}
 }
+
+func TestCompensationNamedGroupsAndBases225(t *testing.T) {
+	h := legalSetup206(t)
+	st := staffing307{t, h.f, h.b}
+	a := h.create("A225", "CN", "legal_person")["id"].(string)
+	b := h.create("B225", "CN", "legal_person")["id"].(string)
+	pro := st.create("jobfamily", "DEV225", "")["id"].(string)
+	ops := st.create("jobfamily", "SALE225", "")["id"].(string)
+	stop := st.create("grade", "X225", "")["id"].(string)
+	good := st.create("grade", "P225", "")["id"].(string)
+	choice := func(group, dim, id string) planBody { return planBody{"group": group, "dimension": dim, "id": id} }
+	choices := []planBody{choice("甲研发", "legalEntity", a), choice("甲研发", "jobFamily", pro), choice("乙销售", "legalEntity", b), choice("乙销售", "jobFamily", ops), {"dimension": "grade", "id": stop, "exclude": true}}
+	base, skill := fixed210("BASE", "基本工资", "10000", "MONTH"), fixed210("SKILL", "技能工资", "2000", "MONTH")
+	base["nature"] = "BASIC"
+	one := target210(base["id"].(string), "10", "MONTH")
+	combo := target210("", "10", "MONTH")
+	combo["code"] = "COMBO"
+	members := []string{base["id"].(string), skill["id"].(string)}
+	group := planBody{"id": foundation.NewID(), "name": "基本和技能", "members": members}
+	combo["basis"] = group
+	scope := planBody{"mode": "SELECTED", "choices": choices}
+	first := h.b.call("POST", plans210, newPlan210("PLAN225", scope, base, skill, one, combo), foundation.NewID(), 200)
+	path := resultPath210(plans210, first)
+	for _, tc := range []struct{ entity, family, grade, status, match string }{
+		{a, pro, good, "ELIGIBLE", "甲研发"}, {b, ops, good, "ELIGIBLE", "乙销售"},
+		{a, ops, good, "EXCLUDED", ""}, {b, pro, good, "EXCLUDED", ""}, {a, pro, stop, "EXCLUDED", ""},
+		{a, pro, "", "NEEDS_INFO", "甲研发"}, {a, "", good, "NEEDS_INFO", ""}, {a, ops, "", "EXCLUDED", ""},
+	} {
+		got := h.b.call("GET", path+"/applicability?businessAt=2027-04-01&legalEntityId="+tc.entity+"&jobFamilyId="+tc.family+"&gradeId="+tc.grade, nil, "", 200)
+		if got["status"] != tc.status || (got["applicable"] == true) != (tc.status == "ELIGIBLE") || got["businessAt"] != "2027-04-01" || tc.match != "" && got["matchedGroups"].([]any)[0] != tc.match {
+			t.Fatal(tc, got)
+		}
+	}
+	rec := h.b.call("GET", path, nil, "", 200)["record"].(planBody)
+	for code, expected := range map[string]string{"BONUS": "1000.00", "COMBO": "1200.00"} {
+		if got := component210(rec, code)["targets"].([]any)[0].(planBody)["amount"]; got != expected {
+			t.Fatal(code, got)
+		}
+	}
+	before := h.f.scalar("SELECT count(*) FROM compensation.plan_revision")
+	group["members"] = []string{members[0], members[0]}
+	h.b.call("POST", path, command210("CORRECT", first, "", planBody{"scope": planBody{"mode": "ENTERPRISE"}, "components": []planBody{base, skill, one, combo}}), foundation.NewID(), 422)
+	group["members"] = []string{combo["id"].(string), members[1]}
+	h.b.call("POST", path, command210("CORRECT", first, "", planBody{"components": []planBody{base, skill, one, combo}}), foundation.NewID(), 422)
+	if before != h.f.scalar("SELECT count(*) FROM compensation.plan_revision") {
+		t.Fatal("失败的整版修改留下了修订")
+	}
+}

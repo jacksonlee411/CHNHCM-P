@@ -61,8 +61,8 @@ func (s *Store) ReadPlanScope(ctx context.Context, enterprise, owner, version st
 	}
 	return out, err
 }
-func (*Store) Matches(p config.Policy, subjects map[string]string) bool {
-	return app.Matches(p, subjects)
+func (*Store) Evaluate(p config.Policy, subjects map[string]string) config.Decision {
+	return app.Evaluate(p, subjects)
 }
 
 func (*Store) Normalize(v config.Scope) (config.Scope, error) { return app.Normalize(v) }

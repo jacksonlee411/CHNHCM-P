@@ -3,6 +3,8 @@ package public
 import "context"
 
 type PayAssignment struct {
+	BU                string `json:"-"`
+	Location          string `json:"-"`
 	CurrentDepartment string `json:"-"`
 	// Read-time bounds from the current head. They are independent of the frozen adoption.
 	RecordNumber  int    `json:"-"`
@@ -30,5 +32,6 @@ type PayAssignment struct {
 	Active        bool   `json:"active"`
 }
 type PayAssignments interface {
+	PayPersonPosts(context.Context, string, string, string, string, string) ([]PayAssignment, error)
 	PayAssignment(ctx context.Context, enterprise, subject, assignment, businessDay, currentDay string, writing bool) (PayAssignment, error)
 }

@@ -66,7 +66,7 @@
 | 031 首次按责任范围办理 | A 牵头 X03 的范围与授撤，M02/M04 提供组织和任职事实，C 核对 M09 计划与工资保存。 | 一次授予覆盖同组多人的合格任职。人员进入或离开范围、隔离主兼岗、计划限制和保存撤权竞争均可复验。[031](../../plans/031-assignment-base-pay-write-access.md) · [交接 #52](https://github.com/jacksonlee411/CHNHCM-P/issues/52) |
 | 223 承接基本工资来源与试算 | C 第一阶段已记录月薪、年薪一次保存、自动下发和试算的本地验收。工资核定和计薪各有自己的业务权限。 | 031 的跨模块验收仍须在同一候选上核对撤权与工资保存的三种先后。223 第二、三阶段按 C 路线图推进。[223 阶段与实测](https://github.com/jacksonlee411/CHNHCM-P/blob/2f5de25521b466caaa4ad5402aa5b8ecb6d22f6a/docs/plans/223-compensation-payroll-roadmap.md#stage-one) · [031 的联合验收](../../plans/031-assignment-base-pay-write-access.md#6-ac-联合验收保存结果) |
 
-2026-12-02 与主线 `6ebf8db` 对齐。角色目录已可分别选用「查看工资试算」「办理工资试算」「维护工资期及项目映射」。本版允许这些动作采用企业范围，读取清单限于工资金额或空，可写清单须为空。上表按薪资责任主体、核算配置和计薪归属分工属于目标设计。三个动作复用同一套角色、范围与字段管理页，工资工作台归 M10。[角色目录及范围约束](../../../internal/contexts/access/application/management.go) · [223 阶段一](../../plans/223-compensation-payroll-roadmap.md#stage-one)
+工资查询和试算分别核验金额读权、运行权、任职信息与原核定。225 接入后，查询、试算和任职归组可选企业或指定计薪任职。工资组维护和成员日历可选企业或指定工资组。工资定义、建期和共享项目对应按企业配置职责办理。各职责沿用角色、范围与字段策略。工资金额是查询清单中的独立字段。核对支付主体还须具备法律实体名称读取及主体用途校验权。工作台、试算提交、历史和原号查回由 M10 逐岗复核当前权限。[角色目录及范围约束](../../../internal/contexts/access/application/management.go) · [225 分项验收](../../verification/225-payroll-product-acceptance.md)
 
 下列为联合验收预期。产品实测时分别记录角色、所属域的有效事实、办理结果和回执。
 

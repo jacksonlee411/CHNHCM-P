@@ -15,28 +15,32 @@ type planChangesWire struct {
 	Name        *string `json:"name,omitempty"`
 	Description *string `json:"description,omitempty"`
 	Scope       *struct {
-		Mode    string `json:"mode,omitempty"`
+		Mode    string   `json:"mode,omitempty"`
+		Groups  []string `json:"groups,omitempty"`
 		Choices []struct {
+			Group     string `json:"group,omitempty"`
 			Dimension string `json:"dimension"`
 			ID        string `json:"id"`
 			Exclude   bool   `json:"exclude,omitempty"`
 		} `json:"choices,omitempty"`
 	} `json:"scope,omitempty"`
 	Components []struct {
-		ID        string  `json:"id,omitempty"`
-		Code      string  `json:"code,omitempty"`
-		Name      string  `json:"name,omitempty"`
-		Nature    string  `json:"nature,omitempty"`
-		Currency  string  `json:"currency,omitempty"`
-		Frequency string  `json:"frequency,omitempty"`
-		Unit      string  `json:"unit,omitempty"`
-		Precision int     `json:"precision,omitempty"`
-		Method    string  `json:"method,omitempty"`
-		Amount    *string `json:"amount,omitempty"`
-		BaseID    *string `json:"baseId,omitempty"`
-		Percent   *string `json:"percent,omitempty"`
-		Rounding  *string `json:"rounding,omitempty"`
-		Rates     []struct {
+		ID          string        `json:"id,omitempty"`
+		Code        string        `json:"code,omitempty"`
+		Name        string        `json:"name,omitempty"`
+		Nature      string        `json:"nature,omitempty"`
+		Entitlement string        `json:"entitlement,omitempty"`
+		Basis       *c.BasisGroup `json:"basis,omitempty"`
+		Currency    string        `json:"currency,omitempty"`
+		Frequency   string        `json:"frequency,omitempty"`
+		Unit        string        `json:"unit,omitempty"`
+		Precision   int           `json:"precision,omitempty"`
+		Method      string        `json:"method,omitempty"`
+		Amount      *string       `json:"amount,omitempty"`
+		BaseID      *string       `json:"baseId,omitempty"`
+		Percent     *string       `json:"percent,omitempty"`
+		Rounding    *string       `json:"rounding,omitempty"`
+		Rates       []struct {
 			GradeID string `json:"gradeId"`
 			RateID  string `json:"rateId"`
 		} `json:"rates,omitempty"`
@@ -107,7 +111,7 @@ func (a *API) compensationPlanRoutes(mux *http.ServeMux) {
 			return
 		}
 		v, e := a.Runtime.Compensation.PlanApplicable(r.Context(), credentials(r), r.PathValue("id"), q.Get("businessAt"), map[string]string{"legalEntity": q.Get("legalEntityId"), "jobFamily": q.Get("jobFamilyId"), "grade": q.Get("gradeId")})
-		respond(w, 200, map[string]bool{"applicable": v}, e)
+		respond(w, 200, v, e)
 	})
 	save := func(w http.ResponseWriter, r *http.Request) {
 		var input c.WritePlan

@@ -23,6 +23,7 @@ type WritePlan struct {
 	Changes          PlanChanges `json:"changes,omitempty"`
 }
 type ScopeMember struct {
+	Group     string `json:"group,omitempty"`
 	Dimension string `json:"dimension"`
 	ID        string `json:"id"`
 	Exclude   bool   `json:"exclude,omitempty"`
@@ -31,6 +32,15 @@ type ScopeMember struct {
 	Source    string `json:"sourceVersion,omitempty"`
 	RecordID  string `json:"recordId,omitempty"`
 	Revision  string `json:"revision,omitempty"`
+}
+type Eligibility struct {
+	Applicable    bool         `json:"applicable"`
+	Status        string       `json:"status"`
+	BusinessAt    string       `json:"businessAt"`
+	ScopeVersion  string       `json:"scopeVersion,omitempty"`
+	MatchedGroups []string     `json:"matchedGroups,omitempty"`
+	Missing       []string     `json:"missing,omitempty"`
+	Exclusion     *ScopeMember `json:"exclusion,omitempty"`
 }
 type PlanScope struct {
 	Restricted bool          `json:"restricted,omitempty"`
@@ -53,22 +63,29 @@ type Target struct {
 	GradeID string `json:"gradeId,omitempty"`
 	Amount  string `json:"amount"`
 }
+type BasisGroup struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Members []string `json:"members"`
+}
 type PlanComponent struct {
-	ID        string     `json:"id"`
-	Code      string     `json:"code"`
-	Name      string     `json:"name"`
-	Nature    string     `json:"nature"`
-	Currency  string     `json:"currency"`
-	Frequency string     `json:"frequency"`
-	Unit      string     `json:"unit"`
-	Precision int        `json:"precision"`
-	Method    string     `json:"method"`
-	Amount    string     `json:"amount,omitempty"`
-	Rates     []PlanRate `json:"rates,omitempty"`
-	BaseID    string     `json:"baseId,omitempty"`
-	Percent   string     `json:"percent,omitempty"`
-	Rounding  string     `json:"rounding,omitempty"`
-	Targets   []Target   `json:"targets,omitempty"`
+	Entitlement string      `json:"entitlement,omitempty"`
+	Basis       *BasisGroup `json:"basis,omitempty"`
+	ID          string      `json:"id"`
+	Code        string      `json:"code"`
+	Name        string      `json:"name"`
+	Nature      string      `json:"nature"`
+	Currency    string      `json:"currency"`
+	Frequency   string      `json:"frequency"`
+	Unit        string      `json:"unit"`
+	Precision   int         `json:"precision"`
+	Method      string      `json:"method"`
+	Amount      string      `json:"amount,omitempty"`
+	Rates       []PlanRate  `json:"rates,omitempty"`
+	BaseID      string      `json:"baseId,omitempty"`
+	Percent     string      `json:"percent,omitempty"`
+	Rounding    string      `json:"rounding,omitempty"`
+	Targets     []Target    `json:"targets,omitempty"`
 }
 type PlanRecord struct {
 	ID           string          `json:"recordId"`
@@ -149,9 +166,10 @@ type PlanService interface {
 	PlanReceipt(context.Context, foundation.Credentials, string) (Receipt, error)
 	ResolvePlan(context.Context, foundation.Credentials, string) (Receipt, error)
 	RateCandidates(context.Context, foundation.Credentials, string, string, string, string, int) ([]RateCandidate, error)
-	PlanApplicable(context.Context, foundation.Credentials, string, string, map[string]string) (bool, error)
+	PlanApplicable(context.Context, foundation.Credentials, string, string, map[string]string) (Eligibility, error)
 }
 type ConfigurationService interface {
+	AllowanceService
 	DeliveryService
 	AwardService
 	RateService

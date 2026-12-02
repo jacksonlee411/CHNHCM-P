@@ -9,6 +9,29 @@ import (
 )
 
 func (a *API) compensationAwardRoutes(mux *http.ServeMux) {
+	const allowance = "/api/v1/compensation/assignments/{assignmentId}/allowances"
+	mux.HandleFunc("GET "+allowance, func(w http.ResponseWriter, r *http.Request) {
+		q, e := queryValues(r, "businessAt")
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Compensation.Allowances(r.Context(), credentials(r), r.PathValue("assignmentId"), q.Get("businessAt"))
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("POST "+allowance, func(w http.ResponseWriter, r *http.Request) {
+		var in c.AllowanceCommand
+		if e := decodeAward(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Compensation.SaveAllowance(r.Context(), credentials(r), r.PathValue("assignmentId"), r.Header.Get("Idempotency-Key"), in)
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("GET /api/v1/compensation/allowances/{allowanceId}/revisions/{revision}", func(w http.ResponseWriter, r *http.Request) {
+		v, e := a.Runtime.Compensation.AllowanceOriginal(r.Context(), credentials(r), r.PathValue("allowanceId"), r.PathValue("revision"))
+		respond(w, 200, v, e)
+	})
 	const base = "/api/v1/compensation/assignments/{assignmentId}/base-pay"
 	mux.HandleFunc("GET "+base+"/access", func(w http.ResponseWriter, r *http.Request) {
 		q, e := queryValues(r, "businessAt")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
@@ -12,7 +13,7 @@ import (
 )
 
 func (s *Store) progress(ctx context.Context, u *unit, id string) (received, adopted int64, err error) {
-	err = u.tx.QueryRow(ctx, "SELECT received,adopted FROM payroll.progress WHERE instance_id=$1 AND assignment_id=$2", s.Instance, id).Scan(&received, &adopted)
+	err = u.tx.QueryRow(ctx, "SELECT received,adopted FROM payroll.progress WHERE instance_id=$1 AND source_id=$2", s.Instance, id).Scan(&received, &adopted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
 	}
@@ -47,8 +48,8 @@ func (s *Store) state(ctx context.Context, u *unit, id string, history bool) (ou
 		if !history && (v != out.Head || event.Action == "WITHDRAW") {
 			continue
 		}
-		source := p.Source{Period: event.Period, Version: v, ID: event.ID, Award: event.Original.ID, Revision: event.Original.Revision, Frequency: event.Original.Frequency, Amount: event.Original.Amount, Action: event.Action, State: "未接收"}
-		e = u.tx.QueryRow(ctx, `SELECT i.issue,coalesce(a.id::text,'') FROM payroll.inbox i LEFT JOIN payroll.adoption a USING(instance_id,assignment_id,version) WHERE i.instance_id=$1 AND i.assignment_id=$2 AND i.version=$3`, s.Instance, id, v).Scan(&source.Issue, &source.Adoption)
+		source := p.Source{OriginalFrom: event.From, Period: event.Period, Version: v, ID: event.ID, Award: event.Original.ID, Revision: event.Original.Revision, Frequency: event.Original.Frequency, Amount: event.Original.Amount, Action: event.Action, State: "未接收"}
+		e = u.tx.QueryRow(ctx, `SELECT i.issue,coalesce(a.id::text,'') FROM payroll.inbox i LEFT JOIN payroll.adoption a USING(instance_id,source_id,version) WHERE i.instance_id=$1 AND i.source_id=$2 AND i.version=$3`, s.Instance, id, v).Scan(&source.Issue, &source.Adoption)
 		if e == nil {
 			switch {
 			case source.Adoption != "":
@@ -76,17 +77,23 @@ func (s *Store) state(ctx context.Context, u *unit, id string, history bool) (ou
 			_, reason := applicableMappings(event, ms)
 			source.Issue = reason
 		}
+		source.Component, source.Purpose = q.Component, event.Purpose
 		source.Mappings = ms
 		source.Mapping = mappingAt(ms, event.From)
 		out.Sources = append(out.Sources, source)
 	}
+	other, e := s.allowanceState(ctx, u, id, history)
+	if e != nil {
+		return out, e
+	}
+	out.Sources = append(out.Sources, other...)
 	if history {
-		rows, e := u.tx.Query(ctx, `SELECT t.id::text,t.status,to_char(c.month,'YYYY-MM'),(t.result->>'watermark')::bigint FROM payroll.trial t JOIN payroll.calendar_period c ON (t.instance_id,t.calendar_id)=(c.instance_id,c.id) WHERE t.instance_id=$1 AND t.assignment_id=$2 ORDER BY t.recorded_at DESC`, s.Instance, id)
+		rows, e := u.tx.Query(ctx, `SELECT t.id::text,t.status,to_char(c.month,'YYYY-MM'),(t.result->>'watermark')::bigint,t.result->'allowanceVersions',t.result->'allowanceWindows' FROM payroll.trial t JOIN payroll.pay_period c ON (t.instance_id,t.period_id)=(c.instance_id,c.id) WHERE t.instance_id=$1 AND t.assignment_id=$2 ORDER BY t.recorded_at DESC`, s.Instance, id)
 		if e != nil {
 			return out, e
 		}
 		trials, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (t p.Trial, e error) {
-			e = row.Scan(&t.ID, &t.Status, &t.Month, &t.Watermark)
+			e = row.Scan(&t.ID, &t.Status, &t.Month, &t.Watermark, &t.AllowanceVersions, &t.AllowanceWindows)
 			return
 		})
 		if e != nil {
@@ -124,12 +131,46 @@ func (s *Store) Receive(ctx context.Context, cred f.Credentials, id string, in *
 // syncInputs runs under the assignment lock. A content conflict is returned
 // separately so its diagnostic can commit without producing a trial.
 func (s *Store) syncInputs(ctx context.Context, u *unit, id, person string, in *p.Receive) (error, error) {
-	head, e := s.Feed.DeliveryHead(ctx, id)
+	streams, e := s.Feed.AllowanceStreams(ctx, id)
 	if e != nil {
 		return nil, e
 	}
+	if in != nil && in.Source != "" && in.Source != id {
+		if !slices.Contains(streams, in.Source) {
+			return nil, missing()
+		}
+		return s.syncSource(ctx, u, in.Source, person, c.AllowancePurpose, in)
+	}
+	rejected, e := s.syncSource(ctx, u, id, person, c.BasePayPurpose, in)
+	if e != nil || rejected != nil || in != nil {
+		return rejected, e
+	}
+	for _, source := range streams {
+		rejected, e = s.syncSource(ctx, u, source, person, c.AllowancePurpose, nil)
+		if e != nil || rejected != nil {
+			return rejected, e
+		}
+	}
+	return nil, nil
+}
+
+func (s *Store) syncSource(ctx context.Context, u *unit, id, person, purpose string, in *p.Receive) (error, error) {
+	headOf, eventAt := s.Feed.DeliveryHead, s.Feed.DeliveryAt
+	if purpose == c.AllowancePurpose {
+		headOf, eventAt = s.Feed.AllowanceHead, s.Feed.AllowanceEvent
+		if _, e := u.tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "payroll/source/"+s.Instance+"/"+id); e != nil {
+			return nil, e
+		}
+	}
+	head, e := headOf(ctx, id)
+	if e != nil {
+		return nil, e
+	}
+	if head == 0 && in == nil {
+		return nil, nil
+	}
 	if head == 0 {
-		return nil, invalid("所选任职尚无基本工资核定")
+		return nil, invalid("所选来源没有有效下发")
 	}
 	_, adopted, e := s.progress(ctx, u, id)
 	if e != nil {
@@ -143,11 +184,11 @@ func (s *Store) syncInputs(ctx context.Context, u *unit, id, person string, in *
 		from, to = in.Version, in.Version
 	}
 	for v := from; v <= to; v++ {
-		event, e := s.Feed.DeliveryAt(ctx, id, v)
+		event, e := eventAt(ctx, id, v)
 		if e != nil {
 			return nil, e
 		}
-		if event.Instance != s.Instance || event.Assignment != id || event.Person != person || event.Purpose != c.BasePayPurpose || event.Version != v {
+		if event.Instance != s.Instance || deliverySource(event) != id || event.Person != person || event.Purpose != purpose || event.Version != v {
 			return nil, conflict("下发来源身份不一致")
 		}
 		claimed := event.ID
@@ -155,28 +196,31 @@ func (s *Store) syncInputs(ctx context.Context, u *unit, id, person string, in *
 			claimed = in.Delivery
 		}
 		var same bool
-		e = u.tx.QueryRow(ctx, `SELECT envelope=$4::jsonb AND delivery_id=$5 FROM payroll.inbox WHERE instance_id=$1 AND assignment_id=$2 AND version=$3`, s.Instance, id, v, event, claimed).Scan(&same)
+		e = u.tx.QueryRow(ctx, `SELECT envelope=$4::jsonb AND delivery_id=$5 FROM payroll.inbox WHERE instance_id=$1 AND source_id=$2 AND version=$3`, s.Instance, id, v, event, claimed).Scan(&same)
 		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 			return nil, e
 		}
 		if claimed != event.ID || e == nil && !same {
 			const reason = "同一下发身份与原件内容不一致"
 
-			_, e = u.tx.Exec(ctx, "INSERT INTO payroll.delivery_conflict(instance_id,assignment_id,version,claimed_delivery,reason) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING", s.Instance, id, v, claimed, reason)
+			_, e = u.tx.Exec(ctx, "INSERT INTO payroll.delivery_conflict(instance_id,source_id,version,claimed_delivery,reason) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING", s.Instance, id, v, claimed, reason)
 			return conflict(reason), e
 		}
 		if e == nil {
 			continue
 		}
-		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.inbox(instance_id,assignment_id,version,delivery_id,envelope) VALUES($1,$2,$3,$4,$5)", s.Instance, id, v, event.ID, event)
+		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.inbox(instance_id,source_id,version,delivery_id,envelope) VALUES($1,$2,$3,$4,$5)", s.Instance, id, v, event.ID, event)
 		if e != nil {
 			return nil, e
 		}
-		_, e = u.tx.Exec(ctx, `INSERT INTO payroll.progress(instance_id,assignment_id,received) VALUES($1,$2,$3) ON CONFLICT(instance_id,assignment_id) DO UPDATE SET received=greatest(payroll.progress.received,excluded.received)`, s.Instance, id, v)
+		_, e = u.tx.Exec(ctx, `INSERT INTO payroll.progress(instance_id,source_id,received) VALUES($1,$2,$3) ON CONFLICT(instance_id,source_id) DO UPDATE SET received=greatest(payroll.progress.received,excluded.received)`, s.Instance, id, v)
 		if e != nil {
 			return nil, e
 		}
-		if e = s.markAffected(ctx, u, id, event.Period); e != nil {
+		if purpose == c.BasePayPurpose {
+			e = s.markAffected(ctx, u, id, event.Period)
+		}
+		if e != nil {
 			return nil, e
 		}
 	}
@@ -184,7 +228,7 @@ func (s *Store) syncInputs(ctx context.Context, u *unit, id, person string, in *
 	if in == nil || in.Version > adopted {
 		for v := adopted + 1; v <= head; v++ {
 			var event c.Delivery
-			e = u.tx.QueryRow(ctx, "SELECT envelope FROM payroll.inbox WHERE instance_id=$1 AND assignment_id=$2 AND version=$3", s.Instance, id, v).Scan(&event)
+			e = u.tx.QueryRow(ctx, "SELECT envelope FROM payroll.inbox WHERE instance_id=$1 AND source_id=$2 AND version=$3", s.Instance, id, v).Scan(&event)
 			if errors.Is(e, pgx.ErrNoRows) {
 				break
 			}
@@ -196,7 +240,7 @@ func (s *Store) syncInputs(ctx context.Context, u *unit, id, person string, in *
 				return nil, e
 			}
 			if issue != "" {
-				_, e = u.tx.Exec(ctx, "UPDATE payroll.inbox SET issue=$4 WHERE instance_id=$1 AND assignment_id=$2 AND version=$3", s.Instance, id, v, issue)
+				_, e = u.tx.Exec(ctx, "UPDATE payroll.inbox SET issue=$4 WHERE instance_id=$1 AND source_id=$2 AND version=$3", s.Instance, id, v, issue)
 				if e != nil {
 					return nil, e
 				}
@@ -211,6 +255,26 @@ func (s *Store) syncInputs(ctx context.Context, u *unit, id, person string, in *
 }
 func (s *Store) adoptionMappings(ctx context.Context, u *unit, event c.Delivery) ([]p.Mapping, string, error) {
 	used := []p.Mapping{}
+	if event.Purpose == c.AllowancePurpose {
+		for _, part := range event.Parts {
+			if part.Issue != "" {
+				continue
+			}
+			ms, e := s.mappingRecords(ctx, u, part.Quote.Component, event.Purpose, false)
+			if e != nil {
+				return nil, "", e
+			}
+			projected := event
+			projected.Period = part.Period
+			projected.Effective = &part.Quote
+			maps, issue := applicableMappings(projected, ms)
+			if issue != "" {
+				return nil, issue, nil
+			}
+			used = append(used, maps...)
+		}
+		return used, "", nil
+	}
 	q := event.Effective
 	if q == nil {
 		return used, "", nil
@@ -242,47 +306,61 @@ func applicableMappings(event c.Delivery, ms []p.Mapping) ([]p.Mapping, string) 
 	return used, ""
 }
 func (s *Store) markAffected(ctx context.Context, u *unit, id string, period f.Period) error {
-	_, e := u.tx.Exec(ctx, `UPDATE payroll.trial t SET status='STALE' FROM payroll.calendar_period c WHERE (t.instance_id,t.calendar_id)=(c.instance_id,c.id) AND t.instance_id=$1 AND t.assignment_id=$2 AND t.status='READY'
+	_, e := u.tx.Exec(ctx, `UPDATE payroll.trial t SET status='STALE' FROM payroll.pay_period c WHERE (t.instance_id,t.period_id)=(c.instance_id,c.id) AND t.instance_id=$1 AND t.assignment_id=$2 AND t.status='READY'
  AND daterange(c.month,(c.month+interval '1 month')::date,'[)') && daterange($3::date,nullif($4,'')::date,'[)')`, s.Instance, id, period.From, period.Until)
 	return e
 }
 func (s *Store) adopt(ctx context.Context, u *unit, event c.Delivery, maps []p.Mapping) error {
-	id, v := event.Assignment, event.Version
+	id, v := deliverySource(event), event.Version
 	if v > 1 {
 		var previous string
-		if e := u.tx.QueryRow(ctx, "SELECT delivery_id::text FROM payroll.inbox WHERE instance_id=$1 AND assignment_id=$2 AND version=$3", s.Instance, id, v-1).Scan(&previous); e != nil {
+		if e := u.tx.QueryRow(ctx, "SELECT delivery_id::text FROM payroll.inbox WHERE instance_id=$1 AND source_id=$2 AND version=$3", s.Instance, id, v-1).Scan(&previous); e != nil {
 			return e
 		}
 		if previous != event.Previous {
 			return conflict("下发前驱与已采用序列不符")
 		}
 	}
-	_, e := u.tx.Exec(ctx, "INSERT INTO payroll.allocation VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(instance_id,assignment_id) DO NOTHING", s.Instance, id, event.Person, event.Employer, f.NewID(), event.TermSource)
+	_, e := u.tx.Exec(ctx, "INSERT INTO payroll.adoption(instance_id,source_id,version,id,mappings) VALUES($1,$2,$3,$4,$5)", s.Instance, id, v, f.NewID(), maps)
 	if e != nil {
 		return e
 	}
-	_, e = u.tx.Exec(ctx, "INSERT INTO payroll.adoption(instance_id,assignment_id,version,id,mappings) VALUES($1,$2,$3,$4,$5)", s.Instance, id, v, f.NewID(), maps)
-	if e != nil {
-		return e
-	}
-	// Subtract only the changed interval. This can return both a left and an
-	// independent right fragment, including the original future decision.
-	_, e = u.tx.Exec(ctx, `WITH removed AS (DELETE FROM payroll.input WHERE instance_id=$1 AND assignment_id=$2
+	if event.Purpose == c.AllowancePurpose {
+		if _, e = u.tx.Exec(ctx, "DELETE FROM payroll.input WHERE instance_id=$1 AND source_id=$2", s.Instance, id); e != nil {
+			return e
+		}
+		for i, part := range event.Parts {
+			if _, e = u.tx.Exec(ctx, `INSERT INTO payroll.input(instance_id,source_id,period,version,assignment_id,part_index) VALUES($1,$2,daterange($3::date,nullif($4,'')::date,'[)'),$5,$6,$7)`, s.Instance, id, part.From, part.Until, v, part.Assignment, i); e != nil {
+				return e
+			}
+		}
+	} else {
+		// Subtract only the changed interval. This can return both a left and an
+		// independent right fragment, including the original future decision.
+		_, e = u.tx.Exec(ctx, `WITH removed AS (DELETE FROM payroll.input WHERE instance_id=$1 AND source_id=$2
  AND period && daterange($3::date,nullif($4,'')::date,'[)') RETURNING period,version)
- INSERT INTO payroll.input SELECT $1,$2,unnest(datemultirange(period) - datemultirange(daterange($3::date,nullif($4,'')::date,'[)'))),version FROM removed`, s.Instance, id, event.From, event.Until)
-	if e != nil {
-		return e
-	}
-	if event.Effective != nil {
-		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.input VALUES($1,$2,daterange($3::date,nullif($4,'')::date,'[)'),$5)", s.Instance, id, event.From, event.Until, v)
+ INSERT INTO payroll.input(instance_id,source_id,assignment_id,period,version) SELECT $1,$2,$2,unnest(datemultirange(period) - datemultirange(daterange($3::date,nullif($4,'')::date,'[)'))),version FROM removed`, s.Instance, id, event.From, event.Until)
 		if e != nil {
 			return e
 		}
+		if event.Effective != nil {
+			_, e = u.tx.Exec(ctx, "INSERT INTO payroll.input(instance_id,source_id,assignment_id,period,version) VALUES($1,$2,$2,daterange($3::date,nullif($4,'')::date,'[)'),$5)", s.Instance, id, event.From, event.Until, v)
+			if e != nil {
+				return e
+			}
+		}
 	}
-	_, e = u.tx.Exec(ctx, "UPDATE payroll.inbox SET issue='' WHERE instance_id=$1 AND assignment_id=$2 AND version=$3", s.Instance, id, v)
+	_, e = u.tx.Exec(ctx, "UPDATE payroll.inbox SET issue='' WHERE instance_id=$1 AND source_id=$2 AND version=$3", s.Instance, id, v)
 	if e != nil {
 		return e
 	}
-	_, e = u.tx.Exec(ctx, "UPDATE payroll.progress SET adopted=$3 WHERE instance_id=$1 AND assignment_id=$2", s.Instance, id, v)
+	_, e = u.tx.Exec(ctx, "UPDATE payroll.progress SET adopted=$3 WHERE instance_id=$1 AND source_id=$2", s.Instance, id, v)
 	return e
+}
+
+func deliverySource(event c.Delivery) string {
+	if event.Source != "" {
+		return event.Source
+	}
+	return event.Assignment
 }

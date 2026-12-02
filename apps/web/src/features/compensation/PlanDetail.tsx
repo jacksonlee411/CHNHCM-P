@@ -342,7 +342,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
             current && (
               <>
                 {data?.readable.includes('effectiveDate') && dateQuery}
-                <PlanFacts record={current} code={visibleCode} />
+                <PlanFacts record={current} code={visibleCode} planId={id} />
               </>
             )
           )}

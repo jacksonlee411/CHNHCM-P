@@ -5,6 +5,8 @@ import (
 	"errors"
 	"math/big"
 	"slices"
+	"strings"
+
 	"time"
 
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
@@ -14,23 +16,44 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Store) Run(ctx context.Context, cred f.Credentials, id, calendar, key string) (out p.Trial, err error) {
-	if !f.ValidID(calendar) || !f.ValidID(key) {
+func (s *Store) Run(ctx context.Context, cred f.Credentials, id, periodID, key string) (out p.Trial, err error) {
+	if !f.ValidID(periodID) || !f.ValidID(key) {
 		return out, invalid("请选择工资期并使用有效申请号")
 	}
 	var issue error
 	err = s.within(ctx, cred, "run", func(ctx context.Context, u *unit) error {
-		// Serialize request identity across term selections as well as across sessions.
-		if _, e := u.tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "payroll/request/"+s.Instance+"/"+u.subject+"/"+key); e != nil {
-			return e
+		if err := s.trialRequestLock(ctx, u, key); err != nil {
+			return err
 		}
+		var used bool
+		if err := u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.trial_batch WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)", s.Instance, u.subject, key).Scan(&used); err != nil {
+			return err
+		}
+		if used {
+			return conflict("同一申请号已用于多岗试算")
+		}
+		var e error
+		out, issue, e = s.runInUnit(ctx, u, id, periodID, key)
+		return e
+	})
+	if err == nil {
+		err = issue
+	}
+	return
+}
+func (s *Store) trialRequestLock(ctx context.Context, u *unit, key string) error {
+	_, e := u.tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "payroll/request/"+s.Instance+"/"+u.subject+"/"+key)
+	return e
+}
+func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string) (out p.Trial, issue, err error) {
+	err = func() error {
 		term, rights, e := s.term(ctx, u, id, true)
 		if e != nil {
 			return e
 		}
-		e = u.tx.QueryRow(ctx, "SELECT result,status FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&out, &out.Status)
+		e = u.tx.QueryRow(ctx, "SELECT result,status,period_id::text FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&out, &out.Status, &out.PeriodID)
 		if e == nil {
-			if out.Assignment != id || out.Calendar.ID != calendar {
+			if out.Assignment != id || out.PeriodID != periodID {
 				return conflict("同一试算申请号已用于其他人员或工资期")
 			}
 			if err := s.authorizeResult(ctx, rights.Allows("history", ""), out); err != nil {
@@ -41,16 +64,14 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, calendar, key s
 		if !errors.Is(e, pgx.ErrNoRows) {
 			return e
 		}
-		var days []string
-		selected := p.Calendar{ID: calendar}
-		e = u.tx.QueryRow(ctx, "SELECT to_char(month,'YYYY-MM'),basis,days::text[] FROM payroll.calendar_period WHERE instance_id=$1 AND id=$2", s.Instance, calendar).Scan(&selected.Month, &selected.Basis, &days)
+		var month string
+		e = u.tx.QueryRow(ctx, "SELECT to_char(month,'YYYY-MM') FROM payroll.pay_period WHERE instance_id=$1 AND id=$2", s.Instance, periodID).Scan(&month)
 		if errors.Is(e, pgx.ErrNoRows) {
 			return missing()
 		}
 		if e != nil {
 			return e
 		}
-		selected.Denominator = len(days)
 		issue, e = s.syncInputs(ctx, u, id, term.Person, nil)
 		if e != nil || issue != nil {
 			return e
@@ -69,30 +90,21 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, calendar, key s
 				return nil
 			}
 			var reason string
-			if e := u.tx.QueryRow(ctx, "SELECT issue FROM payroll.inbox WHERE instance_id=$1 AND assignment_id=$2 AND version=$3", s.Instance, id, adopted+1).Scan(&reason); e != nil {
+			if e := u.tx.QueryRow(ctx, "SELECT issue FROM payroll.inbox WHERE instance_id=$1 AND source_id=$2 AND version=$3", s.Instance, id, adopted+1).Scan(&reason); e != nil {
 				return e
 			}
 			issue = conflict(reason)
 			return nil
 		}
-		out = p.Trial{Submission: key, TrialRef: p.TrialRef{ID: f.NewID(), Status: "READY", Month: selected.Month}, Calendar: selected, Assignment: id, Person: term.Person, Watermark: adopted, Lines: []p.Line{}}
-		e = u.tx.QueryRow(ctx, "SELECT revision::text,employer_id::text FROM payroll.allocation WHERE instance_id=$1 AND assignment_id=$2", s.Instance, id).Scan(&out.Allocation, &out.Employer)
-		if e != nil {
-			return e
-		}
-		var places int
-		e = u.tx.QueryRow(ctx, "SELECT calendar_id::text,calendar_name,item_code,rule_version,places FROM payroll.basic_scheme WHERE instance_id=$1", s.Instance).Scan(&out.CalendarID, &out.CalendarName, &out.Item, &out.Rule, &places)
-		if e != nil {
-			return e
-		}
-		period := monthPeriod(out.Month)
-		live, e := s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, id, period.From, u.today, true)
+		out = p.Trial{Submission: key, PeriodID: periodID, TrialRef: p.TrialRef{ID: f.NewID(), Status: "READY", Month: month}, Assignment: id, Person: term.Person, Watermark: adopted, Lines: []p.Line{}, Item: "BASIC", Rule: d.Rule}
+		period := monthPeriod(month)
+		live, e := s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, id, max(term.From, period.From), u.today, true)
 		if e != nil {
 			return e
 		}
 		out.AssignmentSource = live.Source
-		if live.Cancelled || live.Employer != out.Employer {
-			return invalid("所选任职与计薪归属不符")
+		if live.Cancelled {
+			return invalid("所选任职已撤销")
 		}
 		if live.From > period.From {
 			period.From = live.From
@@ -104,8 +116,8 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, calendar, key s
 			return invalid("工资期内没有有效任职")
 		}
 		rows, e := u.tx.Query(ctx, `SELECT lower(i.period * daterange($3,$4,'[)'))::text,upper(i.period * daterange($3,$4,'[)'))::text,
-    b.envelope,a.id::text FROM payroll.input i JOIN payroll.adoption a USING(instance_id,assignment_id,version)
-    JOIN payroll.inbox b USING(instance_id,assignment_id,version) WHERE i.instance_id=$1 AND i.assignment_id=$2 AND i.period && daterange($3,$4,'[)') ORDER BY lower(i.period)`, s.Instance, id, period.From, period.Until)
+    b.envelope,a.id::text,coalesce(i.part_index,-1) FROM payroll.input i JOIN payroll.adoption a USING(instance_id,source_id,version)
+    JOIN payroll.inbox b USING(instance_id,source_id,version) WHERE i.instance_id=$1 AND i.assignment_id=$2 AND i.period && daterange($3,$4,'[)') ORDER BY lower(i.period),i.part_index NULLS FIRST,i.source_id`, s.Instance, id, period.From, period.Until)
 		if e != nil {
 			return e
 		}
@@ -113,9 +125,10 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, calendar, key s
 			from, until string
 			event       c.Delivery
 			adoption    string
+			index       int
 		}
 		inputs, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (v input, err error) {
-			err = row.Scan(&v.from, &v.until, &v.event, &v.adoption)
+			err = row.Scan(&v.from, &v.until, &v.event, &v.adoption, &v.index)
 			return
 		})
 		if e != nil {
@@ -125,10 +138,108 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, calendar, key s
 		if e != nil {
 			return e
 		}
+		itemAmounts := map[string]*big.Rat{}
 		sum := new(big.Rat)
+		var members []memberWindow
+		for _, w := range active {
+			resolved, e := s.memberWindows(ctx, u, id, periodID, w)
+			if e != nil {
+				return e
+			}
+			for i := range resolved {
+				m := &resolved[i]
+				legal, e := s.payerForAssignment(ctx, u, live, m.basis.Group.Employer, m.span)
+				if e != nil {
+					return e
+				}
+				m.basis.Legal = legal
+			}
+			members = append(members, resolved...)
+		}
+		allowanceWindows := []f.Period{}
+		for _, member := range members {
+			if member.basis.Group.Eligibility != "BASE_ONLY" {
+				allowanceWindows = append(allowanceWindows, member.span)
+			}
+		}
+		out.AllowanceWindows = &allowanceWindows
+		streams, e := s.Feed.AllowanceStreams(ctx, id)
+		if e != nil {
+			return e
+		}
+		for _, stream := range streams {
+			head, e := s.Feed.AllowanceHead(ctx, stream)
+			if e != nil {
+				return e
+			}
+			event, e := s.Feed.AllowanceEvent(ctx, stream, head)
+			if e != nil {
+				return e
+			}
+			_, adopted, e := s.progress(ctx, u, stream)
+			if e != nil {
+				return e
+			}
+			eligible := func(snapshot c.Delivery) bool {
+				for _, part := range allowancePeriods(snapshot, id, period) {
+					if slices.ContainsFunc(members, func(m memberWindow) bool {
+						return m.span.Overlaps(part.Period) && m.basis.Group.Eligibility != "BASE_ONLY"
+					}) {
+						return true
+					}
+				}
+				return false
+			}
+			if !eligible(event) && adopted == head {
+				continue
+			}
+			if adopted != head {
+				var prior c.Delivery
+				if adopted > 0 {
+					prior, e = s.Feed.AllowanceEvent(ctx, stream, adopted)
+					if e != nil {
+						return e
+					}
+				}
+				if eligible(event) || eligible(prior) {
+					issue = conflict("个人待遇尚有未连续采用的来源或缺少工资项目对应")
+					return nil
+				}
+				continue
+			}
+			if out.AllowanceVersions == nil {
+				out.AllowanceVersions = map[string]int64{}
+			}
+			out.AllowanceVersions[stream] = adopted
+		}
 		for _, v := range inputs {
 			q := v.event.Effective
-			ms, e := s.mappings(ctx, u, q.Component)
+			var benefit *p.AllowanceBasis
+			if v.index >= 0 {
+				if v.index >= len(v.event.Parts) {
+					return conflict("待遇采用与原下发分段不符")
+				}
+				part := v.event.Parts[v.index]
+				q = &part.Quote
+				if !slices.ContainsFunc(members, func(m memberWindow) bool {
+					return m.span.Overlaps(part.Period) && m.basis.Group.Eligibility != "BASE_ONLY"
+				}) {
+					continue
+				}
+				if part.Issue != "" {
+					issue = conflict(part.Issue)
+					return nil
+				}
+				if q.Frequency == "DAY" {
+					issue = conflict(attendanceRequired)
+					return nil
+				}
+				benefit = &p.AllowanceBasis{Source: v.event.Source, Name: q.ComponentName, Mode: part.Mode, Entitlement: part.Entitlement, Month: month, PlanRevision: q.PlanRevision, PlanSource: part.PlanSource, ScopeVersion: part.ScopeVersion, AssignmentSource: part.TermSource}
+			}
+			if q == nil {
+				return conflict("采用缺少有效金额原件")
+			}
+			ms, e := s.mappingRecords(ctx, u, q.Component, v.event.Purpose, false)
 			if e != nil {
 				return e
 			}
@@ -137,7 +248,11 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, calendar, key s
 				cuts = append(cuts, m.From)
 			}
 			for _, part := range (f.Period{From: v.from, Until: v.until}).Split(cuts) {
-				for _, window := range active {
+				for _, member := range members {
+					if benefit != nil && member.basis.Group.Eligibility == "BASE_ONLY" {
+						continue
+					}
+					window := member.span
 					part := f.Period{From: max(part.From, window.From), Until: min(part.Until, window.Until)}
 					if !part.Valid() {
 						continue
@@ -146,30 +261,135 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, calendar, key s
 					if issue := mappingIssue(q, m); issue != "" {
 						return invalid(part.From + " · " + issue)
 					}
-					lo, _ := slices.BinarySearch(days, part.From)
-					hi, _ := slices.BinarySearch(days, part.Until)
-					exact, e := d.Portion(q.Amount, m.Factor, hi-lo, len(days))
+					cal := member.basis.Calendar
+					count := coveredDays(cal.Days, part)
+					exact, e := d.Portion(q.Amount, m.Factor, count, cal.Denominator)
 					if e != nil {
 						return e
 					}
-					out.Lines = append(out.Lines, p.Line{Period: part, Award: q.ID, Revision: q.Revision, Delivery: v.event.ID, Version: v.event.Version, Adoption: v.adoption,
-						Component: q.Component, Currency: q.Currency, Unit: q.Unit, Frequency: q.Frequency, Amount: q.Amount, Applied: q.Applied, Mapping: *m, Covered: hi - lo, Exact: exact.RatString()})
-					sum.Add(sum, exact)
+					share, _ := new(big.Rat).SetString(member.basis.Percent)
+					exact.Mul(exact, share).Quo(exact, big.NewRat(100, 1))
+					out.Lines = append(out.Lines, p.Line{Allowance: benefit, Member: &member.basis, Period: part, Award: q.ID, Revision: q.Revision, Delivery: v.event.ID, Version: v.event.Version, Adoption: v.adoption,
+						Component: q.Component, Currency: q.Currency, Unit: q.Unit, Frequency: q.Frequency, Amount: q.Amount, Applied: q.Applied, Mapping: *m, Covered: count, Exact: exact.RatString()})
+					if itemAmounts[m.Item] == nil {
+						itemAmounts[m.Item] = new(big.Rat)
+					}
+					itemAmounts[m.Item].Add(itemAmounts[m.Item], exact)
 				}
 			}
 		}
 		if len(out.Lines) == 0 {
-			return invalid("工资期内没有有效的基本工资输入")
+			return invalid("工资期内没有有效工资输入")
 		}
 		if e := s.authorizeResult(ctx, rights.Allows("history", ""), out); e != nil {
 			return e
 		}
-		out.Gross = sum.FloatString(places)
-		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,calendar_id,result,status) VALUES($1,$2,$3,$4,$5,$6,$7,'READY')", s.Instance, out.ID, u.subject, key, id, calendar, out)
+		first := out.Lines[0].Member
+		out.Calendar, out.CalendarID, out.CalendarName = first.Calendar.Calendar, first.Calendar.ID, first.Group.Name
+		out.Allocation, out.Employer = first.Membership, first.Group.Employer
+		items := []string{}
+		for item, amount := range itemAmounts {
+			items = append(items, item)
+			rounded, _ := new(big.Rat).SetString(amount.FloatString(2))
+			sum.Add(sum, rounded)
+		}
+		slices.Sort(items)
+		out.Item = strings.Join(items, "、")
+		out.Gross = sum.FloatString(2)
+		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,period_id,result,status) VALUES($1,$2,$3,$4,$5,$6,$7,'READY')", s.Instance, out.ID, u.subject, key, id, periodID, out)
+		return e
+	}()
+	return
+}
+
+func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatch, key string) (out []p.Trial, err error) {
+	if !f.ValidID(in.Period) || !f.ValidID(key) || len(in.Assignments) < 2 || len(in.Assignments) > 100 {
+		return nil, invalid("请选择同一人员本期的任职")
+	}
+	ids := slices.Sorted(slices.Values(in.Assignments))
+	if len(slices.Compact(slices.Clone(ids))) != len(ids) {
+		return nil, invalid("每份任职只能提交一次")
+	}
+	err = s.within(ctx, cred, "run", func(ctx context.Context, u *unit) error {
+		if e := s.trialRequestLock(ctx, u, key); e != nil {
+			return e
+		}
+		var month string
+		e := u.tx.QueryRow(ctx, "SELECT to_char(month,'YYYY-MM') FROM payroll.pay_period WHERE instance_id=$1 AND id=$2", s.Instance, in.Period).Scan(&month)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return missing()
+		}
+		if e != nil {
+			return e
+		}
+		var person string
+		rights := map[string]bool{}
+		for _, id := range ids {
+			term, r, e := s.term(ctx, u, id, true)
+			if hidden(e) {
+				return forbidden()
+			}
+			if e != nil {
+				return e
+			}
+			if person != "" && person != term.Person {
+				return invalid("须选择同一人员的任职")
+			}
+			person = term.Person
+			rights[id] = r.Allows("history", "")
+		}
+		var savedPeriod string
+		var savedIDs, trials []string
+		e = u.tx.QueryRow(ctx, "SELECT period_id::text,assignments::text[],trials::text[] FROM payroll.trial_batch WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&savedPeriod, &savedIDs, &trials)
+		if e == nil {
+			if savedPeriod != in.Period || !slices.Equal(ids, savedIDs) {
+				return conflict("同一申请号的内容已变化")
+			}
+			out, e = s.readBatchTrials(ctx, u, ids, trials, rights)
+			return e
+		}
+		if !errors.Is(e, pgx.ErrNoRows) {
+			return e
+		}
+		var used bool
+		if e = u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)", s.Instance, u.subject, key).Scan(&used); e != nil {
+			return e
+		}
+		if used {
+			return conflict("同一申请号已用于单岗试算")
+		}
+		inputs, e := s.Feed.PeriodDeliveries(ctx, monthPeriod(month), "")
+		if e != nil {
+			return e
+		}
+		required := map[string]bool{}
+		for _, input := range inputs {
+			if input.Delivery.Person == person {
+				required[input.Delivery.Assignment] = true
+			}
+		}
+		if len(required) != len(ids) {
+			return conflict("本次所需任职已变化，请重读办理范围")
+		}
+		for _, id := range ids {
+			if !required[id] {
+				return conflict("本次所需任职已变化，请重读办理范围")
+			}
+			v, issue, e := s.runInUnit(ctx, u, id, in.Period, f.NewID())
+			if e != nil {
+				return e
+			}
+			if issue != nil {
+				return issue
+			}
+			out = append(out, v)
+			trials = append(trials, v.ID)
+		}
+		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.trial_batch(instance_id,subject_id,request_id,period_id,assignments,trials) VALUES($1,$2,$3,$4,$5,$6)", s.Instance, u.subject, key, in.Period, ids, trials)
 		return e
 	})
-	if err == nil {
-		err = issue
+	if err != nil {
+		return nil, err
 	}
 	return
 }
@@ -184,11 +404,30 @@ func (s *Store) authorizeResult(ctx context.Context, history bool, trial p.Trial
 	if err != nil {
 		return err
 	}
-	event, err := s.Feed.DeliveryAt(ctx, trial.Assignment, head)
-	if err != nil {
-		return err
+	var event c.Delivery
+	if head > 0 {
+		event, err = s.Feed.DeliveryAt(ctx, trial.Assignment, head)
+		if err != nil {
+			return err
+		}
 	}
 	for _, line := range trial.Lines {
+		if line.Allowance != nil {
+			n, e := s.Feed.AllowanceHead(ctx, line.Allowance.Source)
+			if e != nil {
+				return e
+			}
+			current, e := s.Feed.AllowanceEvent(ctx, line.Allowance.Source, n)
+			if e != nil {
+				return e
+			}
+			if !slices.ContainsFunc(allowancePeriods(current, trial.Assignment, line.Period), func(part c.AllowancePart) bool {
+				return part.Quote.Revision == line.Revision && part.Quote.PlanRevision == line.Allowance.PlanRevision && part.Quote.Amount == line.Amount
+			}) {
+				return missing()
+			}
+			continue
+		}
 		if event.Action == "WITHDRAW" || line.Version != head || line.Revision != event.Original.Revision {
 			return missing()
 		}
@@ -216,6 +455,9 @@ func (s *Store) currentStatus(ctx context.Context, id string, v *p.Trial) error 
 			v.Status = "STALE"
 			break
 		}
+	}
+	if v.Status == "READY" {
+		return s.allowanceStatus(ctx, id, v)
 	}
 	return nil
 }
@@ -246,7 +488,7 @@ func (s *Store) trial(ctx context.Context, cred f.Credentials, key string, byReq
 		if e != nil {
 			return e
 		}
-		e = u.tx.QueryRow(ctx, "SELECT result,status FROM payroll.trial WHERE "+filter, args...).Scan(&out, &out.Status)
+		e = u.tx.QueryRow(ctx, "SELECT result,status,period_id::text FROM payroll.trial WHERE "+filter, args...).Scan(&out, &out.Status, &out.PeriodID)
 		if e != nil {
 			return e
 		}
@@ -293,4 +535,47 @@ func (s *Store) activeWindows(ctx context.Context, u *unit, id string, period f.
 		day = end
 	}
 	return active, nil
+}
+
+func (s *Store) readBatchTrials(ctx context.Context, u *unit, ids, trials []string, rights map[string]bool) (out []p.Trial, err error) {
+	for i, trial := range trials {
+		var v p.Trial
+		if e := u.tx.QueryRow(ctx, "SELECT result,status,period_id::text FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial).Scan(&v, &v.Status, &v.PeriodID); e != nil {
+			return nil, e
+		}
+		if e := s.authorizeResult(ctx, rights[ids[i]], v); e != nil {
+			return nil, e
+		}
+		if e := s.currentStatus(ctx, v.Assignment, &v); e != nil {
+			return nil, e
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+func (s *Store) BatchReceipt(ctx context.Context, cred f.Credentials, key string) (out []p.Trial, err error) {
+	if !f.ValidID(key) {
+		return nil, missing()
+	}
+	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
+		var ids, trials []string
+		e := u.tx.QueryRow(ctx, "SELECT assignments::text[],trials::text[] FROM payroll.trial_batch WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&ids, &trials)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return missing()
+		}
+		if e != nil {
+			return e
+		}
+		rights := map[string]bool{}
+		for _, id := range ids {
+			_, r, e := s.term(ctx, u, id, true)
+			if e != nil {
+				return e
+			}
+			rights[id] = r.Allows("history", "")
+		}
+		out, e = s.readBatchTrials(ctx, u, ids, trials, rights)
+		return e
+	})
+	return
 }

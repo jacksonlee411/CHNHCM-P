@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
@@ -63,7 +64,7 @@ func (s *Store) scopeView(ctx context.Context, u *unit, policy cfg.Policy, histo
 			out.Restricted = true
 			continue
 		}
-		m := c.ScopeMember{Dimension: member.Dimension, ID: member.ID, Exclude: member.Exclude, Name: member.Name}
+		m := c.ScopeMember{Group: member.Group, Dimension: member.Dimension, ID: member.ID, Exclude: member.Exclude, Name: member.Name}
 		if has(grant.ReadFields, "code") {
 			m.Code = member.Code
 		}
@@ -126,13 +127,17 @@ func (s *Store) projectPlan(ctx context.Context, u *unit, owner string, v planVi
 		return out, nil
 	}
 	visibleFixed := map[string]string{}
-	grades := map[string][]string{}
+	grades := map[string]bool{}
 	for _, item := range r.Data.Components {
-		row := c.PlanComponent{ID: item.ID, Code: item.Code, Name: item.Name, Nature: item.Nature, Method: item.Method, Currency: item.Currency, Frequency: item.Frequency, Unit: item.Unit, Precision: item.Precision}
+		row := c.PlanComponent{Entitlement: item.Entitlement, ID: item.ID, Code: item.Code, Name: item.Name, Nature: item.Nature, Method: item.Method, Currency: item.Currency, Frequency: item.Frequency, Unit: item.Unit, Precision: item.Precision}
 		if has(f, "amount") {
 			row.Amount = item.Amount
 		}
 		if has(f, "percentage") && has(f, "amount") {
+			if item.Basis != nil {
+				b := c.BasisGroup(*item.Basis)
+				row.Basis = &b
+			}
 			row.BaseID, row.Percent, row.Rounding = item.BaseID, item.Percent, item.Rounding
 		}
 		if v.rateReference {
@@ -142,7 +147,7 @@ func (s *Store) projectPlan(ctx context.Context, u *unit, owner string, v planVi
 					return out, e
 				}
 				row.Rates = append(row.Rates, rate)
-				grades[item.ID] = append(grades[item.ID], link.GradeID)
+				grades[link.GradeID] = true
 				if rate.Record != nil && rate.Record.Form == "FIXED" && rate.Record.Amount != "" {
 					visibleFixed[link.RateID] = rate.Record.Amount
 				}
@@ -153,21 +158,14 @@ func (s *Store) projectPlan(ctx context.Context, u *unit, owner string, v planVi
 	if !has(f, "amount") || !has(f, "percentage") {
 		return out, nil
 	}
-	byID := map[string]d.Component{}
-	for _, item := range r.Data.Components {
-		byID[item.ID] = item
-	}
+	candidates := slices.Sorted(maps.Keys(grades))
 	for i := range out.Components {
 		row := &out.Components[i]
 		if row.Method != "PERCENT" {
 			continue
 		}
-		base := byID[row.BaseID]
-		for n := 0; base.Method == "PERCENT" && n < len(byID); n++ {
-			base = byID[base.BaseID]
-		}
-		candidates := grades[base.ID]
-		if base.Method == "FIXED" {
+		candidates := candidates
+		if _, ok := d.TargetQuote(r.Data.Components, row.ID, "", func(d.RateLink) (string, bool) { return "", false }); ok {
 			candidates = []string{""}
 		}
 		for _, grade := range candidates {

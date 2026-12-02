@@ -51,6 +51,8 @@
         "apps/web/src/features/compensation/PlanDetail.tsx",
         "apps/web/src/features/compensation/PlanComponents.tsx",
         "apps/web/src/features/compensation/PlanScope.tsx",
+        "apps/web/src/features/compensation/PlanEligibility.tsx",
+        "apps/web/src/features/compensation/AllowancePanel.tsx",
         "apps/web/src/features/compensation/PlanEditor.tsx",
         "apps/web/src/features/compensation/PlanFacts.tsx",
         "apps/web/src/features/compensation/PlanList.tsx",
@@ -69,7 +71,8 @@
         "compensation-plans210.spec.ts",
         "compensation214.spec.ts",
         "compensation217.spec.ts",
-        "payroll223.spec.ts"
+        "payroll223.spec.ts",
+        "payroll225.spec.ts"
       ],
       "backend_prefixes": [
         "internal/contexts/payroll/",

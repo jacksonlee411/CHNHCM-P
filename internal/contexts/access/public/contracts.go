@@ -25,17 +25,18 @@ type Grant struct {
 type Intent struct {
 	// PermissionOnly asks for the allow/deny outcome and no field projection.
 	// A command can then survive expiry of rights it never used in its result.
-	PermissionOnly   bool
-	PositionID       string
-	DepartmentTarget *DepartmentTarget
-	AffectedScope    *AffectedScope
-	Requirements     []Intent
-	ItemID           string
-	Action           string
-	EnterpriseID     string
-	BUID             string
-	Fields           []string
-	Kind             string
+	PermissionOnly                  bool
+	PayrollAssignment, PayrollGroup string
+	PositionID                      string
+	DepartmentTarget                *DepartmentTarget
+	AffectedScope                   *AffectedScope
+	Requirements                    []Intent
+	ItemID                          string
+	Action                          string
+	EnterpriseID                    string
+	BUID                            string
+	Fields                          []string
+	Kind                            string
 }
 
 // ReadIntent contains only the target and purpose of one guarded projection.

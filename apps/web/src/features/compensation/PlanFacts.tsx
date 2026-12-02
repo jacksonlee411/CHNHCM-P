@@ -15,16 +15,19 @@ import { ObjectDetailField, ObjectDetailSection, SourceExplanation } from '@chnh
 import { DifferenceCells, OperationCells, OperationRows, sourceLinkId } from '../../shared/dated/OperationLog';
 import { dimensionNames, methods, natures, scopeLabel, type PlanChange, type PlanRecord } from './plans';
 import { actionLabel, money, moneyUnit, rateAmounts, ratePath, statusLabels, type Action } from './rates';
+import { PlanEligibility } from './PlanEligibility';
 import { valueSummary } from './PlanComponents';
 
 export function PlanFacts({
   record,
   code,
   historical = false,
+  planId,
 }: {
   record: PlanRecord;
   code?: string;
   historical?: boolean;
+  planId?: string;
 }) {
   const location = useLocation(),
     rows = record.components ?? [],
@@ -71,7 +74,7 @@ export function PlanFacts({
                     return (
                       members.length > 0 && (
                         <ObjectDetailField key={k + exclude} label={(exclude ? '排除' : '适用') + v}>
-                          {members.map((m) => [m.code, m.name].filter(Boolean).join(' ')).join('、')}
+                          {members.map((m) => [m.group, m.code, m.name].filter(Boolean).join(' ')).join('、')}
                         </ObjectDetailField>
                       )
                     );
@@ -81,6 +84,7 @@ export function PlanFacts({
               {record.scope.restricted && <Typography>部分适用对象受限</Typography>}
             </>
           )}
+          {!historical && planId && record.effectiveDate && !record.scope.restricted && <PlanEligibility id={planId} from={record.effectiveDate}/>}
         </ObjectDetailSection>
       )}
       {record.components && (
@@ -101,7 +105,7 @@ export function PlanFacts({
                       {row.name}
                       <Typography variant="body2">{row.code}</Typography>
                     </TableCell>
-                    <TableCell>{natures[row.nature]}</TableCell>
+                    <TableCell>{natures[row.nature]}{row.entitlement && (row.entitlement==='PERSON'?' · 按人':' · 按任职')}</TableCell>
                     <TableCell>{methods[row.method]}</TableCell>
                     <TableCell>
                       {row.method !== 'GRADE_RATE' ? (

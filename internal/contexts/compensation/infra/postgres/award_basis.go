@@ -156,12 +156,11 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 	values := map[string]string{"legalEntity": term.Employer, "jobFamily": term.Family, "grade": term.Grade}
 	used := map[string]bool{"grade": true}
 	for _, m := range policy.Members {
-		if values[m.Dimension] == "" {
-			return nil, nil
+		if values[m.Dimension] != "" {
+			used[m.Dimension] = true
 		}
-		used[m.Dimension] = true
 	}
-	if !s.Scopes.Matches(policy, values) {
+	if s.Scopes.Evaluate(policy, values).Status != "ELIGIBLE" {
 		return nil, nil
 	}
 	var rr d.Record[d.RateTerms]

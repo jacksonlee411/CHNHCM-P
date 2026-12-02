@@ -247,6 +247,15 @@ func matchesValidatedIntent(grant access.Grant, in access.Intent) bool {
 	if grant.Action != in.Action {
 		return false
 	}
+	if strings.HasPrefix(in.Action, "payroll.") && (grant.ScopeKind == "payroll_member" || grant.ScopeKind == "payroll_group") {
+		if !foundation.ValidID(in.EnterpriseID) {
+			return false
+		}
+		if in.Kind == "payroll-entry" {
+			return true
+		}
+		return in.Kind == "payroll-target" && (grant.ScopeKind == "payroll_member" && grant.ScopeID == in.PayrollAssignment || grant.ScopeKind == "payroll_group" && grant.ScopeID == in.PayrollGroup)
+	}
 	if in.Kind == "department-entry" && in.DepartmentTarget == nil {
 		return grant.ScopeKind == "enterprise" && grant.ScopeID == in.EnterpriseID || grant.ScopeKind == "department" || grant.ScopeKind == "bu"
 	}
@@ -734,17 +743,17 @@ func InitializePrincipal(ctx context.Context, tx pgx.Tx, instance, enterprise, i
 	}
 	// Predecessor fixtures may already have versioned grants but still use
 	// the pre-salary action allowlist. Only seed the installed declarations.
-	var gradeRates, compensationPlans, catalogDeletion, payroll bool
+	var gradeRates, compensationPlans, catalogDeletion, payroll, payrollGroups bool
 	if err := tx.QueryRow(ctx, `SELECT
 		to_regprocedure('access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
 		to_regprocedure('access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
         to_regprocedure('access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
-        to_regnamespace('payroll') IS NOT NULL`).Scan(&gradeRates, &compensationPlans, &catalogDeletion, &payroll); err != nil {
+        to_regnamespace('payroll') IS NOT NULL, to_regprocedure('access.valid_pre_pay_group_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL`).Scan(&gradeRates, &compensationPlans, &catalogDeletion, &payroll, &payrollGroups); err != nil {
 		return "", err
 	}
 	initializeDepartmentGrants(&batch, instance, enterprise, id, readOnly, catalogDeletion)
 	if payroll {
-		initializePayrollGrants(&batch, instance, enterprise, id, readOnly)
+		initializePayrollGrants(&batch, instance, enterprise, id, readOnly, payrollGroups)
 	}
 	if gradeRates {
 		initializeGradeRateGrants(&batch, instance, enterprise, id, readOnly)

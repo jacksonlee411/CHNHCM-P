@@ -1,0 +1,374 @@
+package postgres
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"slices"
+	"time"
+
+	app "chnhcm.local/chnhcm/internal/contexts/compensation/application"
+	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
+	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
+)
+
+func allowanceSubjects(term st.PayAssignment) map[string]string {
+	return map[string]string{"legalEntity": term.Employer, "jobFamily": term.Family, "grade": term.Grade}
+}
+
+func (s *Store) allowanceChoices(ctx context.Context, u *unit, plan app.PlanState, day string, subjects map[string]string) ([]c.AllowanceChoice, error) {
+	i := plan.Records.At(day)
+	if i < 0 || !plan.Records[i].Active {
+		return nil, nil
+	}
+	r := plan.Records[i]
+	scope, e := s.Scopes.ReadPlanScope(ctx, u.enterprise.ID, plan.ID, r.Data.ScopeVersion)
+	if e != nil {
+		return nil, e
+	}
+	if s.Scopes.Evaluate(scope, subjects).Status != "ELIGIBLE" {
+		return nil, nil
+	}
+	var result []c.AllowanceChoice
+	for _, part := range r.Data.Components {
+		if part.Nature != "ALLOWANCE" || part.Method != "FIXED" {
+			continue
+		}
+		entitlement := part.Entitlement
+		if entitlement == "" {
+			entitlement = "ASSIGNMENT"
+		}
+		result = append(result, c.AllowanceChoice{Plan: plan.ID, PlanName: r.Data.Name, PlanRevision: r.Revision, ScopeVersion: scope.Version,
+			Component: part.ID, Name: part.Name, Entitlement: entitlement, PayMeasure: c.PayMeasure{Currency: part.Currency, Frequency: part.Frequency, Unit: part.Unit}, Standard: part.Amount})
+	}
+	return result, nil
+}
+
+func (s *Store) allowancePlanFields(ctx context.Context, u *unit) (bool, error) {
+	g, e := u.decision(ctx, "compplan.read", nil)
+	return g.Allowed && has(g.ReadFields, "scope") && has(g.ReadFields, "components") && has(g.ReadFields, "amount") && has(g.ReadFields, "name"), e
+}
+
+func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day string) (out c.AllowanceView, err error) {
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		out = c.AllowanceView{Choices: []c.AllowanceChoice{}, Records: []c.AllowanceDecision{}, Payers: []c.BenefitPost{}}
+		if day == "" {
+			day = u.today
+		}
+		term, rights, e := s.awardTerm(ctx, u, id, day, false)
+		if e != nil {
+			return e
+		}
+		fields, e := s.allowancePlanFields(ctx, u)
+		if e != nil {
+			return e
+		}
+		out.CanWrite = term.Active && fields && rights.Allows("use", "") && (rights.Allows("first", "") || rights.Allows("adjust", "") || rights.Allows("correct", "") || rights.Allows("withdraw", ""))
+		if out.CanWrite {
+			posts, e := s.Assignments.PayPersonPosts(ctx, u.enterprise.ID, u.guard.Principal().ID, term.Person, day, u.today)
+			if e != nil {
+				return e
+			}
+			for _, p := range posts {
+				_, pr, e := s.awardTerm(ctx, u, p.Assignment, day, false)
+				if f, ok := fault(e); ok && f.Status == 404 {
+					continue
+				}
+				if e != nil {
+					return e
+				}
+				if pr.Allows("first", "") || pr.Allows("adjust", "") || pr.Allows("correct", "") || pr.Allows("withdraw", "") {
+					out.Payers = append(out.Payers, c.BenefitPost{ID: p.Assignment, RecordNumber: p.RecordNumber})
+				}
+			}
+			rows, e := u.tx.Query(ctx, "SELECT id::text FROM compensation.plan WHERE instance_id=$1 AND enterprise_id=$2 ORDER BY code", s.Instance, u.enterprise.ID)
+			if e != nil {
+				return e
+			}
+			ids, e := pgx.CollectRows(rows, pgx.RowTo[string])
+			if e != nil {
+				return e
+			}
+			for _, planID := range ids {
+				if !rights.Allows("use", planID) {
+					continue
+				}
+				plan, e := s.loadPlan(ctx, u, planID, false)
+				if e != nil {
+					return e
+				}
+				options, e := s.allowanceChoices(ctx, u, plan, day, allowanceSubjects(term))
+				if e != nil {
+					return e
+				}
+				out.Choices = append(out.Choices, options...)
+			}
+		}
+		rows, e := u.tx.Query(ctx, `SELECT r.fact FROM compensation.allowance_revision r JOIN compensation.allowance a ON (r.instance_id,r.source_id)=(a.instance_id,a.id)
+WHERE a.instance_id=$1 AND a.person_id=$2 AND (a.term_id IS NULL OR a.term_id=$3) ORDER BY r.ordinal DESC`, s.Instance, term.Person, id)
+		if e != nil {
+			return e
+		}
+		records, e := pgx.CollectRows(rows, pgx.RowTo[c.AllowanceDecision])
+		if e != nil {
+			return e
+		}
+		history := rights.Allows("history", "")
+		current := map[string]bool{}
+		for _, v := range records {
+			if !history {
+				if current[v.Source] || v.From > day {
+					continue
+				}
+				current[v.Source] = true
+				if !v.Includes(day) || v.Withdraw {
+					continue
+				}
+			}
+			_, other, e := s.awardTerm(ctx, u, v.PayAssignment, day, false)
+			if f, ok := fault(e); ok && f.Status == 404 {
+				continue
+			}
+			if e != nil {
+				return e
+			}
+			if history && !other.Allows("history", "") {
+				continue
+			}
+			if !fields {
+				v.Subjects = nil
+				v.PlanSource = ""
+				v.ScopeVersion = ""
+				v.Quote.Plan = ""
+				v.Quote.PlanRevision = ""
+				v.Quote.ComponentName = ""
+			}
+			out.Records = append(out.Records, v)
+		}
+		return nil
+	})
+	return
+}
+
+func (s *Store) allowanceOriginal(ctx context.Context, u *unit, source, rev string, history bool) (out c.AllowanceDecision, err error) {
+	if !f.ValidID(source) || !f.ValidID(rev) {
+		return out, unavailable()
+	}
+	err = u.tx.QueryRow(ctx, "SELECT fact FROM compensation.allowance_revision WHERE instance_id=$1 AND source_id=$2 AND id=$3", s.Instance, source, rev).Scan(&out)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, unavailable()
+	}
+	if err != nil {
+		return out, err
+	}
+	_, r, err := s.awardTerm(ctx, u, out.PayAssignment, out.From, false)
+	if err == nil && history && !r.Allows("history", "") {
+		return out, unavailable()
+	}
+	if err != nil {
+		return out, err
+	}
+	fields, err := s.allowancePlanFields(ctx, u)
+	if !fields {
+		out.Subjects = nil
+		out.PlanSource = ""
+		out.ScopeVersion = ""
+		out.Quote.Plan = ""
+		out.Quote.PlanRevision = ""
+		out.Quote.ComponentName = ""
+	}
+	return out, err
+}
+
+func (s *Store) AllowanceOriginal(ctx context.Context, cred f.Credentials, source, rev string) (out c.AllowanceDecision, err error) {
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		var e error
+		out, e = s.allowanceOriginal(ctx, u, source, rev, true)
+		return e
+	})
+	return
+}
+
+func (s *Store) SaveAllowance(ctx context.Context, cred f.Credentials, id, key string, in c.AllowanceCommand) (out c.AllowanceDecision, err error) {
+	if !f.ValidID(key) || !f.ValidID(in.Plan) || !f.ValidID(in.Component) || !f.ValidID(in.PayAssignment) || !f.ValidDate(in.From) ||
+		(in.Source != "" && !f.ValidID(in.Source)) || (in.Through != "" && (!f.ValidDate(in.Through) || in.Through < in.From)) {
+		return out, d.Invalid("from", "请核对待遇、发薪任职及有效期间")
+	}
+	raw, _ := json.Marshal(struct {
+		Assignment string
+		Command    c.AllowanceCommand
+	}{id, in})
+	digest := sha256.Sum256(raw)
+	err = s.within(ctx, cred, true, func(ctx context.Context, u *unit) error {
+		subject := u.guard.Principal().ID
+		if e := u.lock(ctx, "allowance/receipt/"+s.Instance+"/"+subject+"/"+key); e != nil {
+			return e
+		}
+		var saved []byte
+		var sid, rid string
+		e := u.tx.QueryRow(ctx, `SELECT t.digest,r.source_id::text,r.id::text FROM compensation.allowance_receipt t JOIN compensation.allowance_revision r ON (t.instance_id,t.revision)=(r.instance_id,r.id)
+WHERE t.instance_id=$1 AND t.subject_id=$2 AND t.request_id=$3`, s.Instance, subject, key).Scan(&saved, &sid, &rid)
+		if e == nil {
+			if !bytes.Equal(saved, digest[:]) {
+				return d.Conflict()
+			}
+			out, e = s.allowanceOriginal(ctx, u, sid, rid, true)
+			return e
+		}
+		if !errors.Is(e, pgx.ErrNoRows) {
+			return e
+		}
+		plan, e := s.loadPlan(ctx, u, in.Plan, true)
+		if e != nil {
+			return e
+		}
+		term, rights, e := s.awardTerm(ctx, u, id, in.From, true)
+		if e != nil {
+			return e
+		}
+		payer, pr, e := s.awardTerm(ctx, u, in.PayAssignment, in.From, true)
+		if e != nil {
+			return e
+		}
+		if payer.Person != term.Person || !payer.Active || !term.Active {
+			return d.Invalid("payAssignment", "发薪任职须属于本人并在当日有效")
+		}
+		fields, e := s.allowancePlanFields(ctx, u)
+		if e != nil {
+			return e
+		}
+		if !fields || !rights.Allows("use", in.Plan) || !pr.Allows("use", in.Plan) {
+			return denied()
+		}
+		options, e := s.allowanceChoices(ctx, u, plan, in.From, allowanceSubjects(term))
+		if e != nil {
+			return e
+		}
+		i := slices.IndexFunc(options, func(v c.AllowanceChoice) bool { return v.Component == in.Component })
+		if i < 0 && !in.Withdraw {
+			return d.Invalid("componentId", "待遇在所选日期不适用")
+		}
+		var choice c.AllowanceChoice
+		if i >= 0 {
+			choice = options[i]
+			if choice.PlanRevision != in.PlanRevision {
+				return d.Conflict()
+			}
+		}
+		var previous c.AllowanceDecision
+		if in.Source != "" {
+			e = u.tx.QueryRow(ctx, `SELECT r.fact FROM compensation.allowance a JOIN compensation.allowance_revision r ON (a.instance_id,a.id)=(r.instance_id,r.source_id)
+WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND (a.term_id IS NULL OR a.term_id=$5) ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, in.Source, term.Person, in.Component, id).Scan(&previous)
+			if errors.Is(e, pgx.ErrNoRows) {
+				return unavailable()
+			}
+			if e != nil {
+				return e
+			}
+			if previous.Revision != in.Expected {
+				return d.Conflict()
+			}
+			if i < 0 {
+				choice = c.AllowanceChoice{Entitlement: previous.Entitlement, Component: in.Component, Plan: previous.Quote.Plan, PayMeasure: previous.Quote.PayMeasure, Name: previous.Quote.ComponentName, PlanRevision: previous.Quote.PlanRevision, ScopeVersion: previous.ScopeVersion}
+			}
+		}
+		action := "first"
+		if in.Withdraw {
+			action = "withdraw"
+			if in.Source == "" {
+				return d.Invalid("allowanceId", "请选择需撤回的待遇")
+			}
+		} else if in.Source != "" {
+			var exists bool
+			if e = u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM compensation.allowance_revision WHERE instance_id=$1 AND source_id=$2 AND from_date=$3)", s.Instance, in.Source, in.From).Scan(&exists); e != nil {
+				return e
+			}
+			if exists {
+				action = "correct"
+			} else {
+				action = "adjust"
+			}
+		}
+		if !rights.Allows(action, "") || !pr.Allows(action, "") {
+			return denied()
+		}
+		if previous.Source != "" {
+			if previous.Entitlement != choice.Entitlement || previous.Quote.Plan != in.Plan {
+				return d.Invalid("componentId", "享受口径和计划须与原待遇一致")
+			}
+			_, old, e := s.awardTerm(ctx, u, previous.PayAssignment, in.From, true)
+			if e != nil {
+				return e
+			}
+			if !old.Allows(action, "") {
+				return denied()
+			}
+		}
+		if choice.Entitlement == "ASSIGNMENT" && payer.Assignment != term.Assignment {
+			return d.Invalid("payAssignment", "按任职享受的待遇由本任职发薪")
+		}
+		amount := choice.Standard
+		switch {
+		case in.Withdraw:
+			amount = previous.Quote.Amount
+			in.Mode = previous.Mode
+		case in.Mode == "FIXED":
+			amount, _, e = d.Decimal("amount", in.Amount, 2)
+			if e != nil {
+				return e
+			}
+		case in.Mode == "FOLLOW" && in.Amount == "":
+		default:
+			return d.Invalid("mode", "请选择个人固定额或随计划标准")
+		}
+		sid = in.Source
+		if sid == "" {
+			if in.Expected != "" {
+				return d.Conflict()
+			}
+			var designated any
+			if choice.Entitlement == "ASSIGNMENT" {
+				designated = id
+			}
+			sid = f.NewID()
+			tag, e := u.tx.Exec(ctx, "INSERT INTO compensation.allowance(instance_id,id,person_id,component_id,entitlement,term_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING", s.Instance, sid, term.Person, in.Component, choice.Entitlement, designated)
+			if e != nil {
+				return e
+			}
+			if tag.RowsAffected() != 1 {
+				return d.Conflict()
+			}
+		}
+		span := f.Period{From: in.From, Until: payer.Until}
+		if in.Through != "" && in.Through != "9999-12-31" {
+			day, _ := time.Parse(time.DateOnly, in.Through)
+			end := day.AddDate(0, 0, 1).Format(time.DateOnly)
+			if span.Until != "" && end > span.Until {
+				return d.Invalid("validThrough", "期间超过发薪任职有效期")
+			}
+			span.Until = end
+		}
+		rev := f.NewID()
+		out = c.AllowanceDecision{Period: span, Source: sid, Revision: rev, Entitlement: choice.Entitlement, Mode: in.Mode, PayAssignment: in.PayAssignment, TermSource: payer.Source, ScopeVersion: choice.ScopeVersion,
+			Subjects: allowanceSubjects(term), Quote: c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: sid, Revision: rev}, PayMeasure: choice.PayMeasure, Amount: amount, Plan: in.Plan, PlanRevision: choice.PlanRevision, Component: in.Component, ComponentName: choice.Name, Applied: []string{}}, Withdraw: in.Withdraw, Operator: u.guard.Principal().Login}
+		var stamp time.Time
+		if e = u.tx.QueryRow(ctx, "SELECT id::text,transaction_timestamp() FROM compensation.plan_version WHERE instance_id=$1 AND plan_id=$2 AND revision=$3 AND action<>'DELETE' ORDER BY recorded_at DESC LIMIT 1", s.Instance, in.Plan, choice.PlanRevision).Scan(&out.PlanSource, &stamp); e != nil {
+			return e
+		}
+		out.RecordedAt = stamp.UTC().Format(time.RFC3339Nano)
+		if _, e = u.tx.Exec(ctx, "INSERT INTO compensation.allowance_revision(instance_id,source_id,id,from_date,plan_id,pay_assignment,fact) VALUES($1,$2,$3,$4,$5,$6,$7)", s.Instance, sid, rev, in.From, in.Plan, in.PayAssignment, out); e != nil {
+			return e
+		}
+		if e = s.publishAllowance(ctx, u, sid, out, in.From); e != nil {
+			return e
+		}
+		_, e = u.tx.Exec(ctx, "INSERT INTO compensation.allowance_receipt(instance_id,subject_id,request_id,digest,revision) VALUES($1,$2,$3,$4,$5)", s.Instance, subject, key, digest[:], rev)
+		return e
+	})
+	return
+}

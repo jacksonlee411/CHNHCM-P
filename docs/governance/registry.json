@@ -3483,7 +3483,7 @@
     {
       "id": "CHNHCM-225",
       "title": "双任职双日历试算与个人待遇实施方案",
-      "path": "docs/plans/225-two-calendar-trial-and-allowances.md",
+      "path": "docs/archive/plans/225-two-calendar-trial-and-allowances.md",
       "owner_branch": "wt-dev-c",
       "owner_role": "工资核算维护者牵头首验，薪酬与配置维护者负责并行待遇，人事、组织、授权、体验和验证维护者配合",
       "owner": null,
@@ -3507,10 +3507,17 @@
         "result": "accepted",
         "evidence": "docs/verification/225-two-calendar-plan-review.md"
       },
-      "execution_status": "not_started",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-02",
+        "reason": "双岗试算及三个并行产品分项已签收，4380 一期原件及二期样本已复查。M07 确认数量和正式结算已按责任分项交给 223。"
+      },
+      "archive": {
+        "date": "2026-12-02",
+        "previous_path": "docs/plans/225-two-calendar-trial-and-allowances.md",
+        "reason": "220、221、121 与来源域合同承接长期规则；225 产品记录保存移交证据，223 继续跟踪餐补数量及后续阶段。"
+      }
     },
     {
       "id": "CHNHCM-300",
@@ -5110,11 +5117,78 @@
           {
             "check": "二期产品实库迁移、真实授权竞争、正常桌面及原生缩放实操。",
             "result": "not_run",
-            "evidence": "docs/plans/225-two-calendar-trial-and-allowances.md"
+            "evidence": "docs/archive/plans/225-two-calendar-trial-and-allowances.md"
           }
         ],
         "limitations": [
           "本轮为 Codex 对实施方案的评审。M07 确认数量、X03 计薪归属范围及正式封存按产品分项取证。"
+        ]
+      },
+      {
+        "path": "docs/verification/225-payroll-product-acceptance.md",
+        "related_documents": [
+          "CHNHCM-225",
+          "CHNHCM-223",
+          "CHNHCM-221",
+          "CHNHCM-220",
+          "CHNHCM-224"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "ffa1ddb438b3ab1d4620cd6dc7551be349dfd939",
+        "working_tree": "dirty",
+        "change_description": "双任职双日历、个人待遇、共享配置及专业权限产品验收。",
+        "environment": "同一候选的 Go HTTP、独立 PostgreSQL 18.6、Chromium 1440×900 与原生 200%，C 树 default 的 4380/8380/54370。",
+        "scope": "225 第六节分项样本及一期迁移。",
+        "purpose": "retest",
+        "conclusion": "许澄三种双岗试算先签收。个人固定及随标、整版资格与基准、共享对应和 C28 分项通过。4380 完成恢复演练、原账核对和新老样本原址复查。M07 确认数量交 223 继续。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "两岗不同折算、同折算、仅修正兼岗支付日及旧件。",
+            "result": "passed",
+            "evidence": "docs/verification/225-payroll-product-acceptance.md"
+          },
+          {
+            "check": "真实双连接分配竞争、旧版拒绝及回滚。",
+            "result": "passed",
+            "evidence": "docs/verification/225-payroll-product-acceptance.md"
+          },
+          {
+            "check": "一期有数库升级中断续跑，原五笔试算、采用和回执。",
+            "result": "passed",
+            "evidence": "docs/verification/225-payroll-product-acceptance.md"
+          },
+          {
+            "check": "同一固定构建六项浏览器验收，双岗两种视口、整版资格、个人核给、共享对应、只读及失权。",
+            "result": "passed",
+            "evidence": "docs/verification/225-payroll-product-acceptance.md"
+          },
+          {
+            "check": "4380 当日备份在隔离 PostgreSQL 重建，迁移中断续跑，原号、金额、回执和采用核对。",
+            "result": "passed",
+            "evidence": "docs/verification/data/225-payroll-product-acceptance/fixed-backup-restore.json"
+          },
+          {
+            "check": "各个津贴的个人固定、随标、改派、多来源同段采用、乱序、中断和重送。",
+            "result": "passed",
+            "evidence": "docs/verification/225-payroll-product-acceptance.md"
+          },
+          {
+            "check": "C 树固定 4380 更新，旧账 33 表、5 份旧试算、7 份薪酬核定回执、3 份下发回执以及正常菜单内的新样本。",
+            "result": "passed",
+            "evidence": "docs/verification/data/225-payroll-product-acceptance/fixed-handoff.json"
+          },
+          {
+            "check": "由 M07 已确认 22 天的原件与 M09 25.50 元日单价联验 561.00 元。",
+            "result": "not_run",
+            "evidence": "docs/verification/225-payroll-product-acceptance.md"
+          }
+        ],
+        "limitations": [
+          "25.50 元餐补资格和日单价、缺数量阻断已验证。M07 尚无真实已确认 22 天的公开来源，561.00 元待 M07 与 M10 联验。",
+          "正式封存、税费、银行履行、成本及年度奖金由 223 后续阶段验收。"
         ]
       },
       {
