@@ -79,8 +79,8 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
     setNotice('');
     committed.current = false;
     key.current = crypto.randomUUID();
-    const from =
-      row?.from || location.state?.editAt || at || (data.history.length ? '' : data.defaultEffectiveDate);
+    const newRecordDate = data.history.length ? location.state?.editAt || at : data.defaultEffectiveDate;
+    const from = row?.from ?? newRecordDate;
     setDraft({
       componentId: component,
       purpose,

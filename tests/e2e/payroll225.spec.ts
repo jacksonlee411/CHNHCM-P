@@ -226,12 +226,12 @@ test('225 林禾共享对应的前序、当期与保存取消返回', async ({ p
   const missing = page.getByRole('link', { name: '建立项目映射' });
   await missing.press('Enter');
   await expect(page.getByRole('heading', { name: '工资项目对应', exact: true })).toBeVisible();
+  await expect(page.getByLabel('映射生效日期')).toHaveValue('2026-11-30');
   await page.getByRole('button', { name: '取消编辑' }).press('Enter');
   await expect(page).toHaveURL(back);
   await expect(missing).toBeFocused();
   await expect(page.getByRole('button', { name: '执行试算', exact: true })).toBeDisabled();
   await missing.press('Enter');
-  await page.locator('#mapping-from').fill('2026-11-30');
   await page.getByRole('button', { name: '保存', exact: true }).press('Enter');
   await expect(page).toHaveURL(back);
   await page.getByRole('button', { name: '执行试算', exact: true }).press('Enter');
