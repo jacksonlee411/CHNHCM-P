@@ -3481,6 +3481,38 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-225",
+      "title": "双任职双日历试算与个人待遇实施方案",
+      "path": "docs/plans/225-two-calendar-trial-and-allowances.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "工资核算维护者牵头首验，薪酬与配置维护者负责并行待遇，人事、组织、授权、体验和验证维护者配合",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M10",
+        "M09",
+        "M04",
+        "M02",
+        "M07",
+        "X02",
+        "X03"
+      ],
+      "scope": "落实 223 二期首个双任职双日历基本工资试算，安排个人待遇、组合资格及共享工资映射的独立交付和后续封存交接。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex 按路线、对象、页面权限和验收样本逐轮复评",
+        "scope": "同主体双日历首验、并行待遇与共享映射的实施依赖、数据升级、角色入口、交付与关闭条件。",
+        "result": "accepted",
+        "evidence": "docs/verification/225-two-calendar-plan-review.md"
+      },
+      "execution_status": "not_started",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-300",
       "title": "部门列表左侧部门树实施计划",
       "path": "docs/archive/plans/300-department-tree-implementation.md",
@@ -5032,6 +5064,57 @@
         ],
         "limitations": [
           "原型使用预置结果。真实 Go、数据库、工资封存和发放按 223 执行，套件功能差距清单按用户决定暂缓。"
+        ]
+      },
+      {
+        "path": "docs/verification/225-two-calendar-plan-review.md",
+        "related_documents": [
+          "CHNHCM-225",
+          "CHNHCM-223",
+          "CHNHCM-221",
+          "CHNHCM-224",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "4dd31593c1c7771902a24dd921d141d60219544f",
+        "working_tree": "dirty",
+        "change_description": "制定 225 实施方案并逐轮核对设计、现状和验收口径。",
+        "environment": "wt-dev-c，本地代码、合同、原型数据及独立合成算例。",
+        "scope": "二期首验及并行任务的范围、对象、交互、权限、迁移和交付证据。",
+        "purpose": "review",
+        "conclusion": "四轮方案评审通过。双岗首验、并行待遇和共享映射各有签收条件，产品执行待启动。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "路线次序、M07 与 X03 上游及二三期交接。",
+            "result": "passed",
+            "evidence": "docs/verification/225-two-calendar-plan-review.md"
+          },
+          {
+            "check": "原工资期与成员日历身份、分配并发、独立待遇来源及原件保留。",
+            "result": "passed",
+            "evidence": "docs/verification/225-two-calendar-plan-review.md"
+          },
+          {
+            "check": "19 张原型的角色路径、维护组件、受限金额、保存与返回。",
+            "result": "passed",
+            "evidence": "docs/verification/225-two-calendar-plan-review.md"
+          },
+          {
+            "check": "独立重算 225 三组金额与支付日，检出四个变异并复跑 223、224 样例。",
+            "result": "passed",
+            "evidence": "docs/verification/225-two-calendar-plan-review.md"
+          },
+          {
+            "check": "二期产品实库迁移、真实授权竞争、正常桌面及原生缩放实操。",
+            "result": "not_run",
+            "evidence": "docs/plans/225-two-calendar-trial-and-allowances.md"
+          }
+        ],
+        "limitations": [
+          "本轮为 Codex 对实施方案的评审。M07 确认数量、X03 计薪归属范围及正式封存按产品分项取证。"
         ]
       },
       {
