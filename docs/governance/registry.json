@@ -4618,7 +4618,7 @@
       "owner_branch": "wt-dev-f",
       "owner_role": "人员、组织、职务与编制、任职、招聘、薪酬及客户应用验证维护者",
       "owner": null,
-      "status": "draft",
+      "status": "active",
       "type": "plan",
       "modules": [
         "M01",
@@ -4629,9 +4629,15 @@
         "M09",
         "X02"
       ],
-      "scope": "以 406 全表为范围，核查业务日、准确来源、显式记录、旧书签与可办动作。十项发现包括组织返回时保留现行目标、复制工资核定原件的返回，以及多域历史定位不完整时的办理保护。",
+      "scope": "以 406 全表为范围，核查业务日、准确来源、显式记录、旧书签与可办动作。十项发现包括组织返回时保留现行目标、复制工资核定原件的返回，以及多域历史定位不完整时的办理保护。按五批明确读写合同、历史与存量兼容、实施依赖和十项回归落点。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex",
+        "scope": "十项发现的实施方案、五批依赖、46 项对象覆盖、现权与原件、异常恢复和逐项验收。",
+        "result": "accepted",
+        "evidence": "docs/verification/513-implementation-plan-review.md"
+      },
       "execution_status": "not_started",
       "superseded_by": [],
       "closure": null,
@@ -31560,6 +31566,47 @@
           "主要复现使用获权管理员。查询者按已列出的真实用例对照。未测所有路由、角色及异常输入的排列。"
         ],
         "conclusion": "增列 513-08 至 513-10，补充 513-06 的只读历史分支。后续复核未发现独立新问题。十项待修。",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/513-implementation-plan-review.md",
+        "related_documents": [
+          "CHNHCM-513",
+          "CHNHCM-123",
+          "CHNHCM-212",
+          "CHNHCM-215",
+          "CHNHCM-313"
+        ],
+        "format": "numbered",
+        "purpose": "review",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "5bf12ac22d251072bc4debd80385fc444e4cc617",
+        "working_tree": "dirty",
+        "change_description": "受评变更为 513 计划的实施设计、评审记录与文档登记。参照产品代码与基线一致。",
+        "environment": "wt-dev-f 本地文档、Go 与页面源码、OpenAPI 和已登记的修复前证据。",
+        "scope": "十项发现的实现合同、五批依赖、角色、存量兼容、错误恢复与验收。",
+        "results": [
+          {
+            "check": "前三轮方案审阅发现批次依赖、默认工资读取、日志授权及有效期边界需要调整。",
+            "result": "failed",
+            "evidence": "docs/verification/513-implementation-plan-review.md"
+          },
+          {
+            "check": "第四轮按同一组角色、错误输入、并发及原件场景复查修订条款。",
+            "result": "passed",
+            "evidence": "docs/verification/513-implementation-plan-review.md"
+          },
+          {
+            "check": "十项发现、五批实施、46 项对象和拟增接口、测试落点交叉核对。",
+            "result": "passed",
+            "evidence": "docs/plans/513-effective-date-selection-remediation.md"
+          }
+        ],
+        "limitations": [
+          "本次验证实施设计，产品改动和业务复验另行交付。"
+        ],
+        "conclusion": "前三轮退回项已修订，第四轮未发现新增方案问题。十项实施方案通过，产品整改待启动。",
         "evidence_access": "repository"
       }
     ]
