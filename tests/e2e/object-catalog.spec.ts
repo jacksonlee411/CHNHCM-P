@@ -169,6 +169,36 @@ test('查询者从菜单、书签和直接接口均无法读取目录', async ({
   }
   expect((await page.request.get('/api/v1/object-catalog')).status()).toBe(403);
 });
+test('抽屉打开期间刷新权限后可继续进入目录', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page, 'admin');
+  await page.goto('/settings/organization/legal-entities');
+  const catalogButton = { name: '业务对象目录', exact: true };
+  await expect(page.getByRole('button', catalogButton)).toBeVisible();
+  await page.setViewportSize({ width: 900, height: 900 });
+  const navigation = page.locator('[data-navigation-mode]');
+  await expect(navigation).toHaveAttribute('data-navigation-mode', 'drawer');
+
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const contextPath = '**/api/v1/access/context';
+  await page.route(contextPath, async route => { await gate; await route.continue(); });
+  const drawer = page.locator('#navigation-drawer');
+  try {
+    const read = page.waitForRequest(contextPath);
+    await page.getByRole('button', { name: '打开导航', exact: true }).click();
+    await read;
+    await expect(drawer.getByRole('button', catalogButton)).toHaveCount(0);
+    await expect(drawer.getByRole('button', { name: '法律实体', exact: true })).toBeVisible();
+    await expect(navigation).toHaveAttribute('data-navigation-mode', 'drawer');
+  } finally {
+    release();
+  }
+  await drawer.getByRole('button', catalogButton).click();
+  await expect(page).toHaveURL(new RegExp(catalog + '$'));
+  await expect(page.getByRole('grid')).toBeVisible();
+});
+
 test('原生 200% 通过设置查找对象并返回原行', async () => {
   const browser = await nativeZoomBrowser(true);
   try {
