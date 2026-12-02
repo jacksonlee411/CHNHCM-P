@@ -6,7 +6,7 @@ import { openPersonnel } from './app-navigation';
 import { desktopViewports } from './desktop-viewports.mjs';
 import { seed, signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
-import { request } from './dated-object-support';
+import { request, writeEvidence } from './dated-object-support';
 import { postAwardFixture, preparePay, openPay, selectPayDate, entry, first, january } from './compensation214-support';
 
 test('219 失效的人员和任职日志书签返回名录标题', async ({ page }) => {
@@ -305,6 +305,7 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
  const result=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/'+api);
  await page.locator('button[type=submit][form=pay-award-form]').click();
  const saved=await result;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().awardId).toBe(b.awardId);
+  const evidence = await writeEvidence(saved);
  for(const [target,amt] of [[a,'12000'],[b,'13100']] as const){
   const read=await request(page,'GET','/api/v1/'+api+'?selectedAwardId='+target.awardId,undefined,undefined,{'X-Base-Pay-Format':'4'});
   expect(Number(read.body.current.amount)).toBe(Number(amt));
@@ -345,7 +346,7 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
    await page.getByRole('button',{name:a.effectiveDate,exact:true}).click();
    await expect(page).toHaveURL(u=>u.searchParams.get('selectedAwardId')===a.awardId);
  }
- await test.info().attach('核定原件与更正目标',{contentType:'application/json',body:JSON.stringify({assignment:sample.assignment,november:a.awardId,novemberRevision:a.revision,january:b.awardId,januaryRevision:b.revision,correctedRevision:corrected.revision,actualRequest:saved.request().postDataJSON()})});
+ await test.info().attach('核定原件与更正目标',{contentType:'application/json',body:JSON.stringify({assignment:sample.assignment,november:a.awardId,novemberRevision:a.revision,january:b.awardId,januaryRevision:b.revision,correctedRevision:corrected.revision,...evidence})});
  for(const key of ['award','awardRevision']){
    const partial=new URL(url);partial.searchParams.delete(key);partial.searchParams.set('selectedAwardId',a.awardId);
    await page.goto(partial.toString()); await expect(page.getByText(/资料链接无效/)).toBeVisible();
@@ -376,7 +377,7 @@ test('513 残缺及重复来源在业务父页停止读取', async ({page}) => {
     for (const query of [key+'=',key+'='+id+'&'+key+'='+id]) {
       const start = requests.length;
       await page.goto(route+'?'+query);
-      await expect(page.getByRole('alert').filter({hasText:'资料链接无效'})).toBeVisible();
+      await expect(page.getByRole('alert').filter({hasText:'资料链接无效'}), route+'?'+query).toBeVisible({timeout:20000});
       expect(requests.slice(start), route).not.toContain(api);
     }
     let endpoint=api, field='sourceVersion';

@@ -31,7 +31,7 @@ func TestLifecycleRepairFromPreviousRelease(t *testing.T) {
 		return b.call("GET", employmentActionPath(row["action"].(string), rev), nil, "", 200)
 	}
 	view := func(id, day, src string) M {
-		return b.call("GET", "/api/v1/assignments/"+id+"?businessAt="+day+"&sourceVersion="+src, nil, "", 200)
+		return b.call("GET", assignmentSourcePath(id, day, src), nil, "", 200)
 	}
 	origin := s.Leave["revision"].(string)
 	if original(s.Leave, "")["action"].(M)["department"] != s.OldDepartment || len(view(s.Child, "2027-09-01", "")["managers"].([]any)) != 0 {

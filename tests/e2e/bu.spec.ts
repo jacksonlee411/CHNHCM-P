@@ -1,5 +1,5 @@
 import * as bu from './bu-support';
-import {apiBU, apiDepartment, request} from './dated-object-support';
+import {apiBU, apiDepartment, request, writeEvidence} from './dated-object-support';
 import { create as createLocation } from './location204-support';
 import { create as createEntity } from './legal-entity206-support';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
@@ -1150,10 +1150,29 @@ test('513 组织原始来源与现行记录分开',async({page})=>{
   await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue(current.selectedRecord.name);
   if(probe.status===404){
    await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('七月已更正');
+   const saving = page.waitForResponse(r => new URL(r.url()).pathname === api + '/records/' + sel + '/correct');
    await bu.save(page);
+   const written = await saving;
+   expect(written.status()).toBe(200);
+  const evidence = await writeEvidence(written);
    const a=await request(page,'GET',api+'?selectedRecordId='+first.selectedRecord.recordId);
    const b=await request(page,'GET',api+'?selectedRecordId='+sel);
    expect(a.body.selectedRecord.revision).toBe(current.timeline.find((r: {recordId: string}) => r.recordId === first.selectedRecord.recordId).revision);expect(b.body.selectedRecord.name).toBe('七月已更正');
+   const drop = await request(page,'POST',api+'/records/'+sel+'/delete',{
+     expectedSourceVersion:b.body.headSourceVersion,expectedRecordRevision:b.body.selectedRecord.revision,
+   },randomUUID());
+   expect(drop.status).toBe(200);
+   url.searchParams.set('sourceVersion',current.headSourceVersion);
+   await page.goto(url.href);
+   await page.getByRole('button',{name:'返回当前资料',exact:true}).click();
+   await expect(page.getByText('当前资料中没有所选记录，请重新选择。')).toBeVisible();
+   await expect(page.locator('.object-form')).toHaveCount(0);
+   await test.info().attach('组织原件返回',{contentType:'application/json',body:JSON.stringify({
+     directory:'business-units',first:first.selectedRecord.recordId,selected:sel,unchangedRevision:a.body.selectedRecord.revision,
+     correctedRevision:b.body.selectedRecord.revision,originalVersion:current.headSourceVersion,...evidence,
+   })});
+  } else {
+   await page.getByRole('button',{name:'取消编辑',exact:true}).click();
   }
  }
 });
@@ -1193,6 +1212,7 @@ for (const directory of directories) test('513 组织来源返回与已删节点
   const selected = '?selectedRecordId=' + record;
   const baseline = await read('?selectedRecordId=' + first);
   const writes: string[] = [];
+  let correction: Awaited<ReturnType<typeof writeEvidence>> | undefined;
   page.on('request', req => {
     if (req.method() === 'POST' && new URL(req.url()).pathname.startsWith(api + '/records')) writes.push(req.url());
   });
@@ -1212,6 +1232,7 @@ for (const directory of directories) test('513 组织来源返回与已删节点
       const saving = page.waitForResponse(r => new URL(r.url()).pathname === api + '/records/' + record + '/correct');
       await page.getByRole('button', {name:'保存', exact:true}).click();
       const result = await saving;
+      correction = await writeEvidence(result);
       expect(result.status()).toBe(200);
       expect(result.request().postDataJSON().expectedRecordRevision).toBe(added.body.targetRevision ?? (await read('?sourceVersion='+added.body.sourceVersion+'&selectedRecordId='+record)).selectedRecord.revision);
     }
@@ -1231,6 +1252,6 @@ for (const directory of directories) test('513 组织来源返回与已删节点
   expect((await read(selected)).selectionMissing).toBe(true);
   expect(writes).toHaveLength(2);
   await test.info().attach('组织原件返回',{contentType:'application/json',body:JSON.stringify({
-    directory,first,selected:record,unchangedRevision:baseline.selectedRecord.revision,correctedRevision:active.selectedRecord.revision,originalVersion:added.body.sourceVersion,
+    ...correction,directory,first,selected:record,unchangedRevision:baseline.selectedRecord.revision,correctedRevision:active.selectedRecord.revision,originalVersion:added.body.sourceVersion,
   })});
 });

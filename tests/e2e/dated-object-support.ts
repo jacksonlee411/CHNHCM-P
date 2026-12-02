@@ -1,3 +1,4 @@
+import type { Response } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { expect, type Page } from './fixtures';
 import { choose } from './bu-support';
@@ -23,6 +24,25 @@ export async function request(page: Page, method: string, path: string, body?: o
     const response = await fetch(path, { method, headers: { ...headers, 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf, ...(key ? { 'Idempotency-Key': key } : {}) }, ...(body ? {body:JSON.stringify(body)} : {}) });
     return { status:response.status, body:await response.json() };
   }, {method,path,body,key,headers});
+}
+// Retain only the public write identity, versions and receipt for synthetic business samples.
+export async function writeEvidence(response: Response) {
+  const submission = response.request();
+  const command = submission.postDataJSON();
+  const result = await response.json();
+  const values = (source: Record<string, unknown>, keys: string[]) =>
+    Object.fromEntries(keys.filter(key => key in source).map(key => [key, source[key]]));
+  return {
+    path: new URL(response.url()).pathname,
+    method: submission.method(),
+    status: response.status(),
+    submissionId: await submission.headerValue('Idempotency-Key'),
+    actualRequest: values(command, ['action', 'recordId', 'awardId', 'expectedSourceVersion', 'expectedVersion',
+      'expectedRecordRevision', 'expectedRevision', 'expected', 'date', 'effectiveDate', 'quota', 'amount', 'paused']),
+    receipt: values(result, ['submissionId', 'outcome', 'action', 'sourceVersion', 'version', 'revision', 'recordId',
+      'targetRecordId', 'targetRevision', 'selectedRecordId', 'selectedRecordRevision']),
+    ...(result.award ? { award: values(result.award, ['awardId', 'revision', 'action', 'effectiveDate', 'amount']) } : {}),
+  };
 }
 export async function readObject(page: Page, kind: ObjectKind) {
   const url=new URL(page.url()),q=new URLSearchParams();

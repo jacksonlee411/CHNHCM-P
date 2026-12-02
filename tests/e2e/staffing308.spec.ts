@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect, type Locator, type Page } from './fixtures';
 import { open, choose } from './bu-support';
 import { withPolicy } from './grants';
-import { request } from './dated-object-support';
+import { request, writeEvidence } from './dated-object-support';
 import { action308, base308, click308, enter308, menu308, seed308, web308 } from './staffing308-support';
 import { seedPosition } from './staffing312-support';
 import { namedMenu308, labels308, type Kind308 } from './staffing308-support';
@@ -424,6 +424,14 @@ for(const kind of kinds) test('513 职务资料原件返回及重选 '+kind,asyn
   const field=page.getByRole('textbox',{name:'名称',exact:true});
   await expect(field).toHaveValue(secondName);
   await page.getByRole('button',{name:'取消编辑',exact:true}).click();
+  const sourceOnly = new URL(bookmark);
+  sourceOnly.search = new URLSearchParams({ sourceVersion: early.body.headSourceVersion }).toString();
+  await page.goto(sourceOnly.href);
+  await expect(page.getByRole('heading', { level: 1, name: obj.name, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '更多操作', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '返回当前资料', exact: true }).click();
+  await expect(page).toHaveURL(url => !url.searchParams.has('sourceVersion') && url.searchParams.get('selectedRecordId') === original);
+  await expect(page.getByRole('button', { name: since, exact: true })).toHaveAttribute('aria-current', 'date');
   const head=(await request(page,'GET',api+'?selectedRecordId='+next)).body;
   const moved=await request(page,'POST',api+'/records/'+next+'/redate',{
     expectedSourceVersion:head.headSourceVersion, expectedRecordRevision:head.selectedRecord.revision,newEffectiveDate:'2098-07-02',
@@ -456,6 +464,7 @@ for(const kind of kinds) test('513 职务资料原件返回及重选 '+kind,asyn
   await field.fill(changed);
   const [sent]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===api+'/records/'+original+'/correct'),page.getByRole('button',{name:'保存',exact:true}).click()]);
   expect(sent.status()).toBe(200);
+  const evidence = await writeEvidence(sent);
   expect(sent.request().postDataJSON().expectedRecordRevision).toBe(retained.revision);
   const result=(await request(page,'GET',api+'?selectedRecordId='+original)).body;
   expect(result.selectedRecord.name).toBe(changed);
@@ -463,5 +472,24 @@ for(const kind of kinds) test('513 职务资料原件返回及重选 '+kind,asyn
   const past=(await request(page,'GET',api+'?sourceVersion='+add.body.sourceVersion+'&selectedRecordId='+next)).body;
   expect(past.readOnly).toBe(true);
   expect(past.selectedRecord.name).toBe(secondName);
-  await test.info().attach('记录定位与回读',{contentType:'application/json',body:JSON.stringify({kind,original,next,retainedRevision:retained.revision,correctedRevision:result.selectedRecord.revision,oldSource:add.body.sourceVersion,actualRequest:sent.request().postDataJSON()})});
+  const replacement = await request(page, 'POST', api+'/records', {
+    expectedSourceVersion: result.headSourceVersion, anchorRecordId: original, effectiveDate: '2098-07-02',
+    operationType: 'CHANGE', ...(kind === 'position' ? { operationReason: 'NAME_ADJUSTMENT' } : {}),
+    changes: { name: '同日另建'+obj.code },
+  }, randomUUID());
+  expect(replacement.status).toBe(200);
+  expect(replacement.body.selectedRecordId).not.toBe(next);
+  const replacementQuery = api+'?selectedRecordId='+replacement.body.selectedRecordId;
+  const beforeReturn = (await request(page, 'GET', replacementQuery)).body.selectedRecord;
+  await page.goto(originalAddress!);
+  const originalTarget = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === api && !url.searchParams.has('sourceVersion') && url.searchParams.get('selectedRecordId') === next;
+  });
+  await page.getByRole('button', { name: '返回当前资料', exact: true }).click();
+  expect(await (await originalTarget).json()).toMatchObject({ selectionMissing: true, selectedRecord: null });
+  await expect(page.getByText('所选记录不在这份时间轴中，请重新选择。')).toBeVisible();
+  await expect(page.getByRole('button', { name: '更多操作' })).toHaveCount(0);
+  expect((await request(page, 'GET', replacementQuery)).body.selectedRecord.revision).toBe(beforeReturn.revision);
+  await test.info().attach('记录定位与回读',{contentType:'application/json',body:JSON.stringify({kind,original,next,retainedRevision:retained.revision,correctedRevision:result.selectedRecord.revision,oldSource:add.body.sourceVersion,...evidence})});
 });

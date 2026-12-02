@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from './fixtures';
 import { open } from './bu-support';
 import { withPolicy } from './grants';
-import { request } from './dated-object-support';
+import { request, writeEvidence } from './dated-object-support';
 import { database } from './community-list-support.mjs';
 import { postAwardFixture } from './compensation214-support';
 import { namedMenu308, seed308 } from './staffing308-support';
@@ -307,6 +307,33 @@ for (const kind of ['rate','plan'] as const) test('513 薪酬配置旧日志书�
     await expect(page.getByRole('button',{name:'查看该日'})).toBeFocused();
     await expect(page.getByText('16,000.00',{exact:true})).toBeVisible();
   }
+  // Keep the real history response pending while the clerk selects another record.
+  let signalReady!: () => void, releaseLog!: () => void;
+  const logReady = new Promise<void>(resolve => { signalReady = resolve; });
+  const release = new Promise<void>(resolve => { releaseLog = resolve; });
+  await page.route(url => url.pathname === '/api/v1/'+path+'/history', async route => {
+    const response = await route.fetch();
+    signalReady();
+    await release;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await page.getByRole('tab',{name:'变更日志',exact:true}).click();
+  await logReady;
+  await page.getByRole('tab', { name: '基本资料', exact: true }).click();
+  const firstRead = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/v1/'+path && url.searchParams.get('recordId') === one.recordId;
+  });
+  await page.getByRole('button', { name: since, exact: true }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get('selectedRecordId') === one.recordId);
+  expect((await firstRead).status()).toBe(200);
+  await expect(page.getByRole('button', { name: since, exact: true })).toHaveAttribute('aria-current', 'date');
+  const lateLog = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/'+path+'/history');
+  releaseLog();
+  expect((await lateLog).status()).toBe(200);
+  await expect(page.getByRole('tab', { name: '基本资料' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: since, exact: true })).toHaveAttribute('aria-current', 'date');
+  await page.getByRole('button', { name: future, exact: true }).click();
   await page.getByRole('tab',{name:'变更日志',exact:true}).click();
   await expect(page).toHaveURL(u=>u.searchParams.get('selectedRecordId')===after.recordId&&u.searchParams.get('tab')==='history');
   const old=page.url();
@@ -350,6 +377,7 @@ for (const kind of ['rate','plan'] as const) test('513 薪酬配置旧日志书�
   const [s]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/'+path&&r.request().method()==='POST'),page.getByRole('button',{name:'保存',exact:true}).click()]);
   expect(s.request().postDataJSON().recordId).toBe(one.recordId);
   expect(s.status()).toBe(200);
+  const evidence = await writeEvidence(s);
   const current=await request(page,'GET','/api/v1/'+path+'?recordId='+one.recordId);
   expect(current.status).toBe(200);
   if(rate)expect(Number(current.body.record.maximum)).toBe(15555);
@@ -384,6 +412,6 @@ for (const kind of ['rate','plan'] as const) test('513 薪酬配置旧日志书�
   await expect(page.getByRole('button',{name:'更多操作',exact:true})).toHaveCount(0);
   await test.info().attach('配置来源与目标',{contentType:'application/json',body:JSON.stringify({
     kind,objectId:one.objectId,selected:one.recordId,retired:after.recordId,originalVersion:after.sourceVersion,
-    correctedRevision:current.body.record.revision,actualRequest:s.request().postDataJSON(),
+    correctedRevision:current.body.record.revision,...evidence,
   })});
 });

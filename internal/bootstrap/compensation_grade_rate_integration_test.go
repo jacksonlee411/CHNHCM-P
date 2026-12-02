@@ -167,11 +167,16 @@ func TestCompensationEffectiveDateAndCurrentGrants(t *testing.T) {
 		t.Fatal(active)
 	}
 	reader := f.login("reader", f.readPassword)
+	f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'amount') WHERE principal_id=$1 AND action='graderate.read'", reader.subject)
+	limited := reader.call("GET", path+"/on-date?businessAt=2027-10-01", nil, "", 200)["record"].(body)
+	if _, visible := limited["amount"]; visible || limited["effectiveDate"] != "2027-10-01" {
+		t.Fatalf("按日读取的日期或金额字段授权错误: %v", limited)
+	}
 	f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action LIKE 'graderate.%'", reader.subject)
 	if allowed := reader.call("GET", "/api/v1/compensation/access", nil, "", 200)["gradeRates"]; allowed != false {
 		t.Fatal(allowed)
 	}
-	for _, url := range []string{list, path, path + "/history", receipts + sub} {
+	for _, url := range []string{list, path, path + "/on-date?businessAt=2027-10-01", path + "/history", receipts + sub} {
 		reader.call("GET", url, nil, "", 404)
 	}
 	reader.call("POST", receipts+sub+"/resolve", nil, "", 404)

@@ -4,7 +4,7 @@ import { test, expect, type Page } from './fixtures';
 import { open } from './bu-support';
 import { click308, date308, namedMenu308, seed308 } from './staffing308-support';
 import { seedPosition } from './staffing312-support';
-import { apiBU, apiDepartment, request } from './dated-object-support';
+import { apiBU, apiDepartment, request, writeEvidence } from './dated-object-support';
 import { staffingZoomCases } from './staffing-zoom-suite';
 import { withPolicy } from './grants';
 
@@ -460,11 +460,12 @@ test('513 同日总额重选、统计及另一笔回读', async ({page}) => {
   await button('保存').click();
   const response=await result;
   expect(response.status()).toBe(200);
+  const evidence = await writeEvidence(response);
   expect(response.request().postDataJSON()).toMatchObject({expectedRecordRevision:a.revision,quota:11});
   const corrected=await read(jan,first), untouched=await read(may,later);
   expect(corrected.quota).toBe(11);
   expect(untouched).toMatchObject({quota:12,revision:b.revision});
   await test.info().attach('部门总额办理及对照',{contentType:'application/json',body:JSON.stringify({
-    department:dept.id,selected:first,other:later,originalRevision:a.revision,correctedRevision:corrected.revision,untouchedRevision:b.revision,actualRequest:response.request().postDataJSON(),
+    department:dept.id,selected:first,other:later,originalRevision:a.revision,correctedRevision:corrected.revision,untouchedRevision:b.revision,...evidence,
   })});
 });
