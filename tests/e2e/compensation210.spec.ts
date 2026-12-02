@@ -278,6 +278,31 @@ test('210 薪标列表独立金额列、组合条件、取消还焦及受限投�
   });
 });
 
+async function checkLogReturn(page: Page, path: string, recordId: string) {
+  await page.getByRole('link', {name:'查看当次资料', exact:true}).first().click();
+  await expect(page.getByText('正在查看只读历史资料', {exact:true})).toBeVisible();
+  const source = new URL(page.url()).searchParams.get('sourceVersion');
+  const link = page.locator('tbody[data-source-version="' + source + '"]').getByRole('link', {name:'查看当次资料', exact:true});
+  const isDetail = (url: URL) => url.pathname === '/api/v1/' + path && url.searchParams.get('recordId') === recordId;
+  let releaseDetail!: () => void;
+  const released = new Promise<void>(resolve => { releaseDetail = resolve; });
+  await page.route(isDetail, async route => {
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({response});
+  }, {times:1});
+  const returned = page.waitForResponse(response => isDetail(new URL(response.url())));
+  try {
+    await page.getByRole('button', {name:'返回变更日志', exact:true}).press('Enter');
+    await expect(link).toBeFocused();
+  } finally {
+    releaseDetail();
+  }
+  expect((await returned).status()).toBe(200);
+  await expect(page.getByRole('button', {name:'更多操作', exact:true})).toBeVisible();
+  await expect(link).toBeFocused();
+}
+
 for (const kind of ['rate','plan'] as const) test('513 薪酬配置旧日志书签 '+kind,async({page})=>{
   await open(page);
   const code='C'+randomUUID().slice(0,7);
@@ -359,6 +384,7 @@ for (const kind of ['rate','plan'] as const) test('513 薪酬配置旧日志书�
   await page.getByRole('tab',{name:'变更日志',exact:true}).click();
   await expect(page).toHaveURL(u=>u.searchParams.get('selectedRecordId')===after.recordId&&u.searchParams.get('tab')==='history');
   const old=page.url();
+  await checkLogReturn(page, path, after.recordId);
   await postAwardFixture(page,path,{action:'DELETE',recordId:after.recordId,expectedRevision:after.revision,expectedVersion:after.sourceVersion});
   const denied=await request(page,'GET','/api/v1/'+path+'?recordId='+after.recordId);
   expect(denied.status).toBe(404);

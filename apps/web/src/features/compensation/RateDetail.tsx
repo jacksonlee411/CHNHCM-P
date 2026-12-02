@@ -79,7 +79,7 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
   const inLog = params.get('tab') === 'history';
   const missing = !creating && !source && day === undefined && (choosing || read.status === 404);
   const log = useRead(!creating && id && !editing && (source || day === undefined && (inLog || missing)) ?
-    JSON.stringify([id,selected,source,data?.sourceVersion,inLog,missing]) : undefined, () => rateHistory(id, source), 'fresh');
+    JSON.stringify([id,selected,source,inLog]) : undefined, () => rateHistory(id, source), 'fresh');
   const hasHistory = !!(data?.history || log.data && !source);
   const historyTab = !editing && inLog && hasHistory;
   const logFocus = useLogReturn(source, params.get('side'), inLog, !!log.data || (!!data && !data.history));
