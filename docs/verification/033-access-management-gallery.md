@@ -96,3 +96,11 @@ node docs/specs/x03/prototype/033-core-pages/verify.mjs
 go test -tags=integration ./internal/bootstrap -run '^(TestRoleEffectiveDatesFollowExistingGrants|TestRoleCutoverRequiresAllLiveBindings|TestAccessDirectedGrantExpiryDenialAndRoleChanges)$' -count=1 -v
 make smoke SMOKE_ARGS='access-management.spec.ts --project=chromium --no-deps --workers=1'
 ```
+
+PR #62 首轮在提交 `530c68d` 上通过 16 个浏览器分片和 8 个 DB/API 分片。集成分片 8/9 的职级阶梯并发更正用例失败。旧写入正确收到 `409 M03_CONFLICT`，但测试把角色授权共享锁误当成职级锁，导致另一事务在读取原职级之前就完成更正。本地独立 PostgreSQL 连续 4 次复现。[首轮分片日志](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/46836531094/job/143313369304)
+
+修正测试后，以具体的职务系列或职级 ID 同步两笔写入，逐次核对首次锁定原引用、回滚后按 ID 顺序锁定新旧引用。查回职务和职级阶梯，已提交的成员更正保留；两个对象同时互换成员均成功。以下命令在独立库中连续 4 轮通过。
+
+```sh
+go test -tags=integration ./internal/bootstrap -run '^(TestStaffing307ReplanAfterUnlockedDependencyChange|TestStaffing310GradeReplanAndSwaps)$' -count=4
+```
