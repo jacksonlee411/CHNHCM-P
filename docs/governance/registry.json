@@ -3044,11 +3044,11 @@
       "scope": "薪酬计划及组成、同口径共享薪带、定额与连续薪带、计划内固定津贴、管理员按日维护与历史权限，含制度样例与独立验收预期。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 按用户授权，结合设计走查及 I1 至 I3 产品实施复审",
-        "scope": "首期薪酬体系两类对象、三种组成、按日适用、精度、来源和当前权限以及八项验收口径。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户委托整改后复核",
+        "scope": "计划记录的单一维护定位，期间内的共享标准和目标金额、旧停用日、日期失权及原采用。",
         "result": "accepted",
-        "evidence": "docs/verification/210-compensation-i3.md"
+        "evidence": "docs/verification/212-compensation-plan-timeline.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3073,11 +3073,11 @@
       "scope": "薪酬计划和职级薪酬标准的后台页面、字段、桌面设计原型、错误恢复、来源与返回上下文。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-28",
-        "reviewer": "Codex 按用户授权，结合原设计走查和产品实页复审",
-        "scope": "两类配置的四种页面状态、授权、日期与原件沿用原 I3 联验，本次复核列表准入、独立金额列、查询草稿、按日来源返回和桌面列恢复。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户委托整改后复核",
+        "scope": "从时间轴维护计划，按期间用键盘打开薪标及原件，复核只读书签、权限、原地址和原生缩放。",
         "result": "accepted",
-        "evidence": "docs/verification/210-compensation-list-retest.md"
+        "evidence": "docs/verification/212-compensation-plan-timeline.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -31326,6 +31326,56 @@
         ],
         "conclusion": "五阶段实施验收通过。主线集成后的最终构建 45/45，两个固定环境已从用户地址交接。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/212-compensation-plan-timeline.md",
+        "related_documents": [
+          "CHNHCM-211",
+          "CHNHCM-212",
+          "CHNHCM-123",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "8c1329a1013d6df1d8e5ef29447469141cd02883",
+        "working_tree": "dirty",
+        "change_description": "wt-dev-f 的计划详情、Go 投影、公开接口、页面合同、实库与浏览器用例。",
+        "environment": "独立 PostgreSQL 和 Chromium，本机 4386 与 4497。",
+        "scope": "计划维护定位、跨期薪标、指导值、按日空档、失权裁剪、键盘来源及原采用。",
+        "purpose": "retest",
+        "conclusion": "普通维护只按生效记录定位；按日书签只读、期间金额与准确原采用已在专项实库和浏览器复验。两个原固定环境完成更新和业务对账。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "原 4497 通过适用日期切换了可更正的计划记录。",
+            "result": "failed",
+            "evidence": "docs/verification/212-compensation-plan-timeline.md"
+          },
+          {
+            "check": "普通详情拒绝日期参数，只读结果没有办理能力，期间按选定计划裁切。",
+            "result": "passed",
+            "evidence": "docs/verification/212-compensation-plan-timeline.md"
+          },
+          {
+            "check": "18 项桌面和原生缩放浏览器检查，专属容量库重启与两个固定环境只读复查。",
+            "result": "passed",
+            "evidence": "docs/verification/212-compensation-plan-timeline.md"
+          },
+          {
+            "check": "提交前复评复现旧停用日被计价、日期失权后仍有参考额及同职级的分段链接同名。",
+            "result": "failed",
+            "evidence": "docs/verification/212-compensation-plan-timeline.md"
+          },
+          {
+            "check": "16 个薪酬实库测试和 23 项浏览器用例通过。旧账本、日期权限、停用日及键盘选段返回均已复验，两个固定环境完成原库对账。",
+            "result": "passed",
+            "evidence": "docs/verification/212-compensation-plan-timeline.md"
+          }
+        ],
+        "limitations": [
+          "固定环境沿用现有业务资料和授权。"
+        ]
       }
     ]
   },

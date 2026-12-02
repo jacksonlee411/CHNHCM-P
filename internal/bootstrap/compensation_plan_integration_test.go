@@ -3,6 +3,7 @@
 package bootstrap_test
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -78,7 +79,7 @@ func TestCompensationPlanFixedAndPermissions(t *testing.T) {
 	second := b.call("POST", path, add, foundation.NewID(), 200)
 	b.call("POST", path, add, foundation.NewID(), 409)
 	for day, want := range map[string]string{"2027-09-30": "0.00", "2027-10-01": "300.00"} {
-		r := b.call("GET", path+"?businessAt="+day, nil, "", 200)["record"].(planBody)
+		r := b.call("GET", path+"/on-date?businessAt="+day, nil, "", 200)["record"].(planBody)
 		if r["scope"].(planBody)["version"] != scope || component210(r, "ALLOW")["amount"] != want {
 			t.Fatal(r)
 		}
@@ -88,14 +89,14 @@ func TestCompensationPlanFixedAndPermissions(t *testing.T) {
 	f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'amount') WHERE principal_id=$1 AND action='compplan.read'", b.subject)
 	f.exec("UPDATE access.subject_grant SET write_fields=ARRAY['name'] WHERE principal_id=$1 AND action='compplan.correct'", b.subject)
 	changed := b.call("POST", path, command210("CORRECT", second, "", planBody{"name": "仅改名称"}), foundation.NewID(), 200)
-	r := b.call("GET", path+"?businessAt=2027-10-01", nil, "", 200)["record"].(planBody)
+	r := b.call("GET", path+"/on-date?businessAt=2027-10-01", nil, "", 200)["record"].(planBody)
 	if r["name"] != "仅改名称" || component210(r, "ALLOW")["amount"] != nil {
 		t.Fatal(r)
 	}
 	allow["amount"] = nil
 	b.call("POST", path, command210("CORRECT", changed, "", planBody{"components": []planBody{allow}}), foundation.NewID(), 403)
 	reader := f.login("reader", f.readPassword)
-	r = reader.call("GET", path+"?businessAt=2027-10-01", nil, "", 200)["record"].(planBody)
+	r = reader.call("GET", path+"/on-date?businessAt=2027-10-01", nil, "", 200)["record"].(planBody)
 	if component210(r, "ALLOW")["amount"] != "300.00" {
 		t.Fatal("hidden amount lost when renaming", r)
 	}
@@ -125,7 +126,7 @@ func TestCompensationPlanSharedRatesAndAdoptions(t *testing.T) {
 	bonus := target210(base["id"].(string), "12.50", "YEAR")
 	mgt := b.call("POST", plans210, newPlan210("MGT-Y", enterprise, base, bonus), foundation.NewID(), 200)
 	record := func(path string, date string) planBody {
-		return b.call("GET", path+"?businessAt="+date, nil, "", 200)["record"].(planBody)
+		return b.call("GET", path+"/on-date?businessAt="+date, nil, "", 200)["record"].(planBody)
 	}
 	mgtpath := resultPath210(plans210, mgt)
 	propath := resultPath210(plans210, pro)
@@ -137,10 +138,35 @@ func TestCompensationPlanSharedRatesAndAdoptions(t *testing.T) {
 	if v := component210(record(propath, "2027-01-01"), "BONUS")["targets"]; v != nil {
 		t.Fatal("range became personal amount", v)
 	}
+	nextAnnual := b.call("POST", resultPath210(rates210, annual), command210("ADD", annual, "2027-07-01", planBody{"amount": "200000"}), foundation.NewID(), 200)
+	year := b.call("GET", mgtpath, nil, "", 200)["record"].(planBody)
+	targets := component210(year, "BONUS")["targets"].([]any)
+	if len(targets) != 2 || targets[0].(planBody)["amount"] != "22500.01" || targets[0].(planBody)["endInclusive"] != "2027-06-30" ||
+		targets[1].(planBody)["amount"] != "25000.00" || targets[1].(planBody)["from"] != "2027-07-01" {
+		t.Fatal("annual target failed to follow the published rate periods", targets)
+	}
+	b.call("POST", resultPath210(rates210, annual), command210("DELETE", nextAnnual, "", nil), foundation.NewID(), 200)
 	bonus["baseId"] = bonus["id"]
 	b.call("POST", mgtpath, command210("CORRECT", mgt, "", planBody{"components": []planBody{base, bonus}}), foundation.NewID(), 422)
 	july := b.call("POST", monthpath, command210("ADD", monthly, "2027-07-01", planBody{"minimum": "11000", "guidance": "13500", "maximum": "16000"}), foundation.NewID(), 200)
 	getRate := func(record planBody) planBody { return component210(record, "BASIC")["rates"].([]any)[0].(planBody) }
+	b.call("GET", propath+"?businessAt=2027-07-01", nil, "", 400)
+	b.call("GET", propath+"/on-date", nil, "", 422)
+	b.call("GET", propath+"/on-date?businessAt=2027-07-01&recordId="+pro["recordId"].(string), nil, "", 400)
+	readOnly := b.call("GET", propath+"/on-date?businessAt=2027-07-01", nil, "", 200)
+	for _, field := range []string{"actions", "windows", "dates", "writable"} {
+		if _, present := readOnly[field]; present {
+			t.Fatalf("dated explanation contains maintenance field %s", field)
+		}
+	}
+	detail := b.call("GET", propath+"?recordId="+pro["recordId"].(string), nil, "", 200)
+	parts := getRate(detail["record"].(planBody))["periods"].([]any)
+	if len(detail["dates"].([]any)) != 1 || len(parts) != 2 ||
+		parts[0].(planBody)["endInclusive"] != "2027-06-30" || parts[1].(planBody)["from"] != "2027-07-01" ||
+		parts[1].(planBody)["record"].(planBody)["recordId"] != july["recordId"] {
+		t.Fatal("expected one plan record with two rate periods", detail)
+	}
+
 	for _, path := range []string{propath, opspath} {
 		for day, want := range map[string]string{"2027-06-30": "15000.00", "2027-07-01": "16000.00"} {
 			link := getRate(record(path, day))
@@ -157,6 +183,11 @@ func TestCompensationPlanSharedRatesAndAdoptions(t *testing.T) {
 	}
 	allow["amount"] = "350"
 	oct := b.call("POST", propath, command210("ADD", pro, "2027-10-01", planBody{"components": []planBody{mbasic, allow}}), foundation.NewID(), 200)
+	initialDetail := b.call("GET", propath+"?recordId="+pro["recordId"].(string), nil, "", 200)
+	initialParts := getRate(initialDetail["record"].(planBody))["periods"].([]any)
+	if initialParts[1].(planBody)["endInclusive"] != "2027-09-30" {
+		t.Fatal("July rate escaped the selected plan record", initialParts)
+	}
 	if v := component210(record(opspath, "2027-10-01"), "ALLOW")["amount"]; v != "200.00" {
 		t.Fatal(v)
 	}
@@ -182,6 +213,100 @@ func TestCompensationPlanSharedRatesAndAdoptions(t *testing.T) {
 		}
 	}
 	b.call("POST", monthpath, stopRate, foundation.NewID(), 200)
+	reader := h.f.login("reader", h.f.readPassword)
+	h.f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'effectiveDate') WHERE principal_id=$1 AND action='graderate.read'", reader.subject)
+	for _, path := range []string{mgtpath, mgtpath + "/on-date?businessAt=2027-07-01"} {
+		limited := reader.call("GET", path, nil, "", 200)["record"].(planBody)
+		rate := getRate(limited)
+		if rate["periods"] != nil || rate["record"] != nil || rate["businessAt"] != nil || rate["adopted"].(planBody)["businessAt"] != nil || rate["name"] == nil || component210(limited, "BONUS")["targets"] != nil {
+			t.Fatal("unreadable rate dates produced an undated amount or a derived target", rate)
+		}
+	}
+	h.f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'amount') WHERE principal_id=$1 AND action='compplan.read'", b.subject)
+	limited := b.call("GET", mgtpath, nil, "", 200)["record"].(planBody)
+	restrictedRate := getRate(limited)["periods"].([]any)[0].(planBody)["record"].(planBody)
+	if restrictedRate["amount"] != nil || component210(limited, "BONUS")["targets"] != nil {
+		t.Fatal("periods disclosed a restricted annual amount or its derivative")
+	}
+	h.f.exec("UPDATE access.subject_grant SET read_fields=array_append(array_remove(read_fields,'effectiveDate'),'amount') WHERE principal_id=$1 AND action='compplan.read'", b.subject)
+	limited = b.call("GET", mgtpath, nil, "", 200)["record"].(planBody)
+	if getRate(limited)["record"] != nil || component210(limited, "BONUS")["targets"] != nil {
+		t.Fatal("maintenance presented the first day's rate as a whole-period amount without plan dates")
+	}
+	original := b.call("GET", mgtpath+"/history?sourceVersion="+mgt["sourceVersion"].(string), nil, "", 200)["items"].([]any)[0].(planBody)["after"].(planBody)
+	source := getRate(original)["record"].(planBody)
+	if source["amount"] != "180000.04" || source["effectiveDate"] != nil {
+		t.Fatal("source revision did not preserve independently authorized historical amounts", source)
+	}
+	for _, view := range []planBody{limited, original} {
+		rate := getRate(view)
+		adopted := rate["adopted"].(planBody)
+		if rate["periods"] != nil || rate["businessAt"] != nil || adopted["businessAt"] != nil || adopted["sourceVersion"] != annual["sourceVersion"] {
+			t.Fatal("restricted adoption date or incomplete source identity", rate)
+		}
+	}
+	b.call("GET", mgtpath+"/on-date?businessAt=2027-07-01", nil, "", 403)
+}
+
+func TestCompensationPlanLegacyInactiveDates(t *testing.T) {
+	h := staffingSetup307(t)
+	b := h.b
+	grade := h.create("grade", "LEGACY-DATE", "")["id"].(string)
+	rate := b.call("POST", rates210, planBody{"action": "CREATE", "gradeId": grade, "currency": "CNY", "frequency": "YEAR", "unit": "PER_YEAR", "effectiveDate": "2027-01-01", "changes": planBody{"form": "FIXED", "amount": "180000"}}, foundation.NewID(), 200)
+	base := sourceRow210(grade, rate, "YEAR")
+	plan := b.call("POST", plans210, newPlan210("LEGACY-DATE", planBody{"mode": "ENTERPRISE"}, base, target210(base["id"].(string), "10", "YEAR")), foundation.NewID(), 200)
+	path := resultPath210(plans210, plan)
+
+	// Old installations wrote independent DEACTIVATE records with a copy of the
+	// former terms. Append that shape without changing the original revision.
+	appendStop := func(table, owner, nameColumn, nameValue string, original planBody, day string) string {
+		stop := foundation.NewID()
+		h.f.exec(fmt.Sprintf(`WITH ids AS (SELECT $2::uuid AS record_id, gen_random_uuid() AS revision), fact AS (
+			INSERT INTO compensation.%[1]s_revision (instance_id,%[2]s,record_id,revision,fact)
+			SELECT r.instance_id,r.%[2]s,i.record_id,i.revision,
+			    r.fact || jsonb_build_object('id',i.record_id,'revision',i.revision,'start',$3::date,'active',false,'operation','DEACTIVATE')
+			FROM compensation.%[1]s_revision r CROSS JOIN ids i WHERE r.revision=$1 RETURNING *
+		), version AS (
+			INSERT INTO compensation.%[1]s_version (instance_id,%[2]s,id,predecessor,action,record_id,revision,operator)
+			SELECT f.instance_id,f.%[2]s,gen_random_uuid(),v.id,'DEACTIVATE',f.record_id,f.revision,v.operator
+			FROM fact f JOIN compensation.%[1]s_version v USING(instance_id,%[2]s) WHERE v.id=$4 RETURNING *
+		), prior AS (
+			UPDATE compensation.%[1]s_period SET until_date=$3 WHERE revision=$1
+		), stopped AS (
+			INSERT INTO compensation.%[1]s_period (instance_id,%[2]s,record_id,revision,start_date,active%[3]s)
+			SELECT instance_id,%[2]s,record_id,revision,$3,false%[4]s FROM fact
+		) UPDATE compensation.%[1]s o SET head=v.id FROM version v WHERE o.instance_id=v.instance_id AND o.id=v.%[2]s`,
+			table, owner, nameColumn, nameValue), original["revision"], stop, day, original["sourceVersion"])
+		return stop
+	}
+	appendStop("grade_rate", "rate_id", "", "", rate, "2027-02-01")
+	stop := appendStop("plan", "plan_id", ",name", ",fact#>>'{data,name}'", plan, "2027-03-01")
+	dated := func(day string) planBody {
+		return b.call("GET", path+"/on-date?businessAt="+day, nil, "", 200)["record"].(planBody)
+	}
+	if component210(dated("2027-01-31"), "BONUS")["targets"].([]any)[0].(planBody)["amount"] != "18000.00" {
+		t.Fatal("lost the last valid day's annual target")
+	}
+	feb := dated("2027-02-01")
+	ref := component210(feb, "BASIC")["rates"].([]any)[0].(planBody)
+	if ref["record"] != nil || ref["businessAt"] != "2027-02-01" || component210(feb, "BONUS")["targets"] != nil {
+		t.Error("inactive rate still valued the plan on its stop date", ref)
+	}
+	january := b.call("GET", path+"?recordId="+plan["recordId"].(string), nil, "", 200)["record"].(planBody)
+	parts := component210(january, "BASIC")["rates"].([]any)[0].(planBody)["periods"].([]any)
+	if len(parts) != 2 || parts[1].(planBody)["from"] != "2027-02-01" || parts[1].(planBody)["endInclusive"] != "2027-02-28" || parts[1].(planBody)["record"] != nil {
+		t.Fatal("maintenance did not preserve the inactive rate interval", parts)
+	}
+	if got := b.call("GET", path+"/on-date?businessAt=2027-03-01", nil, "", 404)["code"]; got != "M09_NO_APPLICABLE_VERSION" {
+		t.Fatal(got)
+	}
+	if got := b.call("GET", path+"?recordId="+stop, nil, "", 200)["record"].(planBody)["status"]; got != "INACTIVE" {
+		t.Fatal("lost the maintenance identity", got)
+	}
+	original := b.call("GET", path+"/history?sourceVersion="+plan["sourceVersion"].(string), nil, "", 200)["items"].([]any)[0].(planBody)["after"].(planBody)
+	if got := component210(original, "BASIC")["rates"].([]any)[0].(planBody)["record"].(planBody)["revision"]; got != rate["revision"] {
+		t.Fatal("lost the adopted rate revision", got)
+	}
 }
 
 func TestCompensationPlanScopedReferences(t *testing.T) {
@@ -325,7 +450,7 @@ func TestCompensationPlanGradeChangeAndOriginalScope(t *testing.T) {
 	family := h.create("jobfamily", "PRO-ORIGIN", "")
 	refined := planBody{"mode": "SELECTED", "choices": []planBody{{"dimension": "grade", "id": id}, {"dimension": "jobFamily", "id": family["id"]}}}
 	changed := b.call("POST", path, command210("ADD", initial, "2027-02-01", planBody{"scope": refined, "description": "将适用对象限于专业系列"}), foundation.NewID(), 200)
-	day := b.call("GET", path+"?businessAt=2027-02-01", nil, "", 200)["record"].(planBody)
+	day := b.call("GET", path+"/on-date?businessAt=2027-02-01", nil, "", 200)["record"].(planBody)
 	var adoptedName any
 	for _, m := range day["scope"].(planBody)["members"].([]any) {
 		if m.(planBody)["dimension"] == "grade" {

@@ -14087,12 +14087,6 @@ paths:
         schema:
           type: string
           format: uuid
-      - in: query
-        name: businessAt
-        required: false
-        schema:
-          type: string
-          format: date
       responses:
         '200':
           description: Authorized compensation result
@@ -14141,6 +14135,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CompensationReceipt'
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/compensation/plans/{id}/on-date:
+    get:
+      operationId: getCompensationPlanOnDate
+      security:
+      - session: []
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: businessAt
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Authorized compensation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompensationPlan'
         default:
           description: Request rejected or unavailable
           content:
@@ -15338,10 +15363,25 @@ components:
       required:
       - gradeId
       - rateId
+    CompensationPlanRatePeriod:
+      type: object
+      additionalProperties: false
+      required: [from]
+      properties:
+        from: {type: string, format: date}
+        endInclusive: {type: string, format: date}
+        name: {type: string}
+        code: {type: string}
+        record:
+          $ref: '#/components/schemas/CompensationRateRecord'
     CompensationPlanRate:
       type: object
       additionalProperties: false
       properties:
+        periods:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompensationPlanRatePeriod'
         gradeId:
           type: string
           format: uuid
@@ -15371,6 +15411,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        from: {type: string, format: date}
+        endInclusive: {type: string, format: date}
         gradeId:
           type: string
           format: uuid
@@ -15659,9 +15701,6 @@ components:
             required:
             - minimum
             - available
-        businessAt:
-          type: string
-          format: date
         readable:
           type: array
           items:
@@ -15675,7 +15714,6 @@ components:
       - history
       - actions
       - windows
-      - businessAt
       - readable
       - scopeDimensions
       - units
@@ -15812,7 +15850,6 @@ components:
           type: string
           format: uuid
       required:
-      - businessAt
       - sourceVersion
       - recordId
       - revision

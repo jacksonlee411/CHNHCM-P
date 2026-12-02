@@ -38,20 +38,30 @@ type PlanScope struct {
 	Version    string        `json:"version"`
 	Members    []ScopeMember `json:"members,omitempty"`
 }
+type PlanRatePeriod struct {
+	From         string      `json:"from"`
+	EndInclusive string      `json:"endInclusive,omitempty"`
+	Name         string      `json:"name,omitempty"`
+	Code         string      `json:"code,omitempty"`
+	Record       *RateRecord `json:"record,omitempty"`
+}
 type PlanRate struct {
-	GradeID     string      `json:"gradeId"`
-	RateID      string      `json:"rateId"`
-	Name        string      `json:"name,omitempty"`
-	Code        string      `json:"code,omitempty"`
-	BusinessAt  string      `json:"businessAt,omitempty"`
-	Record      *RateRecord `json:"record,omitempty"`
-	Adopted     *Reference  `json:"adopted,omitempty"`
-	AdoptedHead string      `json:"adoptedHead,omitempty"`
-	Open        bool        `json:"open,omitempty"`
+	Periods     []PlanRatePeriod `json:"periods,omitempty"`
+	GradeID     string           `json:"gradeId"`
+	RateID      string           `json:"rateId"`
+	Name        string           `json:"name,omitempty"`
+	Code        string           `json:"code,omitempty"`
+	BusinessAt  string           `json:"businessAt,omitempty"`
+	Record      *RateRecord      `json:"record,omitempty"`
+	Adopted     *Reference       `json:"adopted,omitempty"`
+	AdoptedHead string           `json:"adoptedHead,omitempty"`
+	Open        bool             `json:"open,omitempty"`
 }
 type Target struct {
-	GradeID string `json:"gradeId,omitempty"`
-	Amount  string `json:"amount"`
+	From         string `json:"from,omitempty"`
+	EndInclusive string `json:"endInclusive,omitempty"`
+	GradeID      string `json:"gradeId,omitempty"`
+	Amount       string `json:"amount"`
 }
 type PlanComponent struct {
 	ID        string     `json:"id"`
@@ -104,13 +114,13 @@ type PlanDetail struct {
 	AfterDeleteRecordID string `json:"afterDeleteRecordId,omitempty"`
 	PlanOptions
 	Plan
-	Today      string              `json:"today"`
-	BusinessAt string              `json:"businessAt"`
-	Readable   []string            `json:"readable"`
-	Dates      []DateNode          `json:"dates"`
-	History    bool                `json:"history"`
-	Actions    map[string][]string `json:"actions"`
-	Windows    map[string]Window   `json:"windows"`
+	Today string `json:"today"`
+
+	Readable []string            `json:"readable"`
+	Dates    []DateNode          `json:"dates"`
+	History  bool                `json:"history"`
+	Actions  map[string][]string `json:"actions"`
+	Windows  map[string]Window   `json:"windows"`
 }
 type PlanList struct {
 	Readable []string `json:"readable"`
@@ -143,7 +153,8 @@ type RateCandidate struct {
 type PlanService interface {
 	PlanContext(context.Context, foundation.Credentials) (PlanContext, error)
 	ListPlans(context.Context, foundation.Credentials, RateQuery) (PlanList, error)
-	ReadPlan(context.Context, foundation.Credentials, string, string, string) (PlanDetail, error)
+	ReadPlan(context.Context, foundation.Credentials, string, string) (PlanDetail, error)
+	PlanOnDate(context.Context, foundation.Credentials, string, string) (Plan, error)
 	PlanHistory(context.Context, foundation.Credentials, string, string) ([]PlanChange, error)
 	SavePlan(context.Context, foundation.Credentials, string, string, WritePlan) (Receipt, error)
 	PlanReceipt(context.Context, foundation.Credentials, string) (Receipt, error)

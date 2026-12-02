@@ -47,7 +47,10 @@ export function gradeLabel(rate: RateRecord) {
 }
 export function rateAmounts(rate: RateRecord) {
   if (rate.amount !== undefined) return money(rate.amount);
-  if (rate.minimum !== undefined && rate.maximum !== undefined) return money(rate.minimum) + ' – ' + money(rate.maximum);
+  if (rate.minimum !== undefined && rate.maximum !== undefined) {
+    const range = money(rate.minimum) + ' – ' + money(rate.maximum);
+    return rate.guidance === undefined ? range : range + '，指导值 ' + money(rate.guidance);
+  }
   return (['minimum', 'maximum', 'guidance'] as const).filter(key => rate[key] !== undefined)
     .map(key => amountLabels[key] + ' ' + money(rate[key])).join('，');
 }
@@ -61,4 +64,9 @@ export function resolveRate(session: Principal, ref: Pending) {
   return api.POST('/api/v1/compensation/grade-rate-receipts/{submissionId}/resolve', {
     params: { path: { submissionId: ref.submissionId }, header: { 'X-CSRF-Token': session.csrf } },
   }).then(unwrap);
+}
+
+export function periodLabel(from: string, end?: string) {
+  if (!end) return from + ' 起';
+  return from === end ? from : from + ' 至 ' + end;
 }

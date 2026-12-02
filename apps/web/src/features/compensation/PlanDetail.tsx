@@ -21,9 +21,8 @@ import { useLogReturn } from '../../shared/dated/OperationLog';
 import { useRead } from '../../shared/useRead';
 import { PlanEditor, type PlanDraftBackup } from './PlanEditor';
 import { useDraftRecovery } from './useDraftRecovery';
-import { PolicyDateQuery } from './PolicyDateQuery';
 import { PlanFacts, PlanLog } from './PlanFacts';
-import { planContext, planHistory, planPath, planTitle, readPlan } from './plans';
+import { planContext, planHistory, planOnDate, planPath, planTitle, readPlan } from './plans';
 import { actionLabel, type Action, type Receipt, type Principal } from './rates';
 
 export function PlanDetailPage({ session, creating = false }: { session: Principal; creating?: boolean }) {
@@ -38,7 +37,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
   const back = fromPay || candidate.split('?')[0] === planPath ? candidate : planPath;
   const selected = params.get('selectedRecordId') || undefined,
     source = params.get('sourceVersion') || undefined;
-  const referenceDate = params.get('referenceDate') || undefined;
+  const referenceDate = params.get('referenceDate') ?? undefined;
   const [edit, setEdit] = useState<Action>(),
     [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null),
@@ -47,9 +46,11 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
   const addButton = useRef<HTMLButtonElement>(null);
   const editing = creating ? 'CREATE' : edit;
   const context = useRead(creating ? 'create' : undefined, planContext);
-  const read = useRead(!creating && !source && id && leaving !== location.key ? JSON.stringify([id, selected, referenceDate]) : undefined, () =>
-    readPlan(id, selected, selected ? undefined : referenceDate),
+  const read = useRead(!creating && !source && referenceDate === undefined && id && leaving !== location.key ? JSON.stringify([id, selected]) : undefined, () =>
+    readPlan(id, selected),
   );
+  const onDate = useRead(!creating && !source && referenceDate !== undefined && id ? JSON.stringify([id, referenceDate]) : undefined,
+    () => planOnDate(id, referenceDate!), 'fresh');
   const data = read.data;
   const historyTab = !editing && params.get('tab') === 'history' && data?.history;
   const inLog = params.get('tab') === 'history';
@@ -64,8 +65,8 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
     ? params.get('side') === 'before'
       ? snapshot?.before
       : (snapshot?.after ?? snapshot?.before)
-    : data?.record;
-  const visibleCode = source ? snapshot?.code : data?.code;
+    : onDate.data?.record ?? data?.record;
+  const visibleCode = source ? snapshot?.code : onDate.data?.code ?? data?.code;
   const title = creating ? '新建' + planTitle : current?.name || planTitle;
   usePageTitle(title);
   const update = (values: Record<string, string | undefined>, replace = false) => {
@@ -74,19 +75,18 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
       if (v) next.set(k, v);
       else next.delete(k);
     }
-    // Withdraw the previous day's source links before Router changes the address.
-    if (next.get('referenceDate') !== params.get('referenceDate') ||
-        next.get('selectedRecordId') !== params.get('selectedRecordId')) {
+    // Clear the previous record and its source links before navigation.
+    if (next.get('selectedRecordId') !== params.get('selectedRecordId')) {
       flushSync(() => setLeaving(location.key));
     }
     setParams(next, { replace, flushSync: true });
   };
   useEffect(() => {
-    if (!source && inLog && (selected || referenceDate) && read.status === 404) {
-      update({ selectedRecordId: undefined, referenceDate: undefined }, true);
+    if (!source && inLog && selected && read.status === 404) {
+      update({ selectedRecordId: undefined }, true);
     }
-  }, [source, inLog, selected, referenceDate, read.status]);
-  const returnToLog = () => update({ sourceVersion: undefined, side: undefined, tab: 'history' });
+  }, [source, inLog, selected, read.status]);
+  const returnToLog = () => update({ sourceVersion: undefined, referenceDate: undefined, side: undefined, tab: 'history' });
   const canEdit = !source && !!data && Object.keys(data.actions).length > 0;
   const start = (action: Action) => {
     setAnchor(null);
@@ -134,8 +134,8 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
     at = data?.dates.findIndex((n) => n.recordId === data.record.recordId) ?? -1;
   const addLabel = data && at >= 0 && at < data.dates.length - 1 ? '插入记录' : '新增记录';
   const errors =
-    context.error || read.error || log.error || (source && log.data && !current ? '所选资料不可用' : undefined);
-  const valid = creating ? !!context.data : source ? !!current : !!data;
+    context.error || read.error || onDate.error || log.error || (source && log.data && !current ? '所选资料不可用' : undefined);
+  const valid = creating ? !!context.data : !!current;
   const recovery = useDraftRecovery<PlanDraftBackup>(
     JSON.stringify([id, selected, referenceDate, editing]),
     !!readyToEdit,
@@ -151,7 +151,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
   useEffect(() => {
     setEdit(undefined);
     setAnchor(null);
-  }, [id, selected, source]);
+  }, [id, selected, source, referenceDate]);
   useEffect(() => {
     if (edit && data && !data.actions[edit]) {
       setEdit(undefined);
@@ -159,8 +159,6 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
     }
   }, [data, edit]);
   const time = snapshot?.recordedAt;
-  const dateQuery = <PolicyDateQuery referenceDate={referenceDate} selectedDate={data?.businessAt}
-    onSelect={day => update({ referenceDate: day, selectedRecordId: undefined, focus: undefined })} />;
   return (
     <RecordPage
       identity={
@@ -221,7 +219,8 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
           {notice}
         </Alert>
       )}
-      {params.get('receipt') && !editing && !source && <ConfigurationReceipt kind="plan" submission={params.get('receipt')!} objectId={id} back={back} />}
+      {referenceDate !== undefined && !source && !creating && <Typography>制度业务日 {referenceDate}（只读）</Typography>}
+      {params.get('receipt') && referenceDate === undefined && !editing && !source && <ConfigurationReceipt kind="plan" submission={params.get('receipt')!} objectId={id} back={back} />}
       {errors && (
         <Alert
           severity="error"
@@ -229,6 +228,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
             <Button
               onClick={() => {
                 read.refresh();
+                onDate.refresh();
                 log.refresh();
                 context.refresh();
               }}
@@ -241,7 +241,6 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
         </Alert>
       )}
       {source && errors && <Button onClick={returnToLog}>返回变更日志</Button>}
-      {read.error && referenceDate && dateQuery}
       {!errors && !valid && <Typography role="status">正在读取…</Typography>}
       {valid && (
         <ObjectDetailSheet
@@ -287,7 +286,6 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
                 onSelect={(day) =>
                   update({
                     selectedRecordId: data.dates.find((d) => d.effectiveDate === day)?.recordId,
-                    referenceDate: undefined,
                     focus: undefined,
                   })
                 }
@@ -339,12 +337,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
               }}
             />
           ) : (
-            current && (
-              <>
-                {data?.readable.includes('effectiveDate') && dateQuery}
-                <PlanFacts record={current} code={visibleCode} />
-              </>
-            )
+            current && <PlanFacts record={current} code={visibleCode} />
           )}
         </ObjectViewPanels>
         </ObjectDetailSheet>

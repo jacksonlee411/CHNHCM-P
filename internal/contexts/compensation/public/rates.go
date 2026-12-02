@@ -24,7 +24,7 @@ type WriteRate struct {
 
 type Reference struct {
 	Open          bool   `json:"open,omitempty"`
-	BusinessAt    string `json:"businessAt"`
+	BusinessAt    string `json:"businessAt,omitempty"`
 	SourceVersion string `json:"sourceVersion"`
 	RecordID      string `json:"recordId"`
 	Revision      string `json:"revision"`

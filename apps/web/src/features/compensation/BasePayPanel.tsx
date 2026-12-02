@@ -1,3 +1,4 @@
+import { periodLabel } from './rates';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -305,9 +306,4 @@ export function BasePayPanel({
       )}
     </ObjectForm>
   );
-}
-
-function periodLabel(from: string, end?: string) {
-  if (!end) return from + ' 起';
-  return from === end ? from : from + ' 至 ' + end;
 }

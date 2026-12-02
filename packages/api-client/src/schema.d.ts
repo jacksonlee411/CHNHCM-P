@@ -6294,6 +6294,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compensation/plans/{id}/on-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCompensationPlanOnDate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/compensation/plans/{id}/history": {
         parameters: {
             query?: never;
@@ -7059,7 +7075,17 @@ export interface components {
             /** Format: uuid */
             rateId: string;
         };
+        CompensationPlanRatePeriod: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            endInclusive?: string;
+            name?: string;
+            code?: string;
+            record?: components["schemas"]["CompensationRateRecord"];
+        };
         CompensationPlanRate: {
+            periods?: components["schemas"]["CompensationPlanRatePeriod"][];
             /** Format: uuid */
             gradeId: string;
             /** Format: uuid */
@@ -7075,6 +7101,10 @@ export interface components {
             open?: boolean;
         };
         CompensationPlanTarget: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            endInclusive?: string;
             /** Format: uuid */
             gradeId?: string;
             amount: string;
@@ -7206,8 +7236,6 @@ export interface components {
                     available: boolean;
                 };
             };
-            /** Format: date */
-            businessAt: string;
             readable: string[];
         };
         CompensationPlanList: {
@@ -7258,7 +7286,7 @@ export interface components {
         CompensationReference: {
             open?: boolean;
             /** Format: date */
-            businessAt: string;
+            businessAt?: string;
             /** Format: uuid */
             sourceVersion: string;
             /** Format: uuid */
@@ -29507,7 +29535,6 @@ export interface operations {
         parameters: {
             query?: {
                 recordId?: string;
-                businessAt?: string;
             };
             header?: never;
             path: {
@@ -29562,6 +29589,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompensationReceipt"];
+                };
+            };
+            /** @description Request rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCompensationPlanOnDate: {
+        parameters: {
+            query: {
+                businessAt: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized compensation result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompensationPlan"];
                 };
             };
             /** @description Request rejected or unavailable */
