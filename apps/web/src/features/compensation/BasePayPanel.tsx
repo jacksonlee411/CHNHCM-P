@@ -1,3 +1,4 @@
+import { periodLabel } from './rates';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -19,7 +20,7 @@ import {
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import type { Models } from '@chnhcm/api-client';
 import { useRead } from '../../shared/useRead';
-import { awardLabels, awardOriginal, payDetail, payMoney, type Award } from './basePay';
+import { awardLabels, awardOriginal, payDetail, paySelection, payMoney, type Award } from './basePay';
 import { PayBasisFacts } from './BasePayFacts';
 import { logPositions } from '../personnel/historyVisits';
 import { AllowancePanel } from './AllowancePanel';
@@ -45,16 +46,21 @@ export function BasePayPanel({
   const selectedAwardId = params.get('selectedAwardId') || undefined;
   const originalId = params.get('award') ?? '';
   const rev = params.get('awardRevision') ?? '';
-  const timelineSelection = originalId && rev ? undefined : selectedAwardId;
-  const view = useRead(JSON.stringify([session.subjectId, assignment, timelineSelection, visit]), () =>
-    payDetail(assignment, timelineSelection), 'fresh',
-  );
+  const choose = params.get('chooseAward') === '1';
+  const legacyDay = !originalId && !selectedAwardId ? params.get('payDay') : null;
+  const invalidDay = legacyDay !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(legacyDay) || params.getAll('payDay').length !== 1);
+  const view = useRead(!originalId && !choose && legacyDay === null ? JSON.stringify([session.subjectId, assignment, selectedAwardId, visit]) : undefined,
+    () => payDetail(assignment, selectedAwardId), 'fresh');
   const data = view.data;
-  const original = useRead(
-    data && originalId && rev ? JSON.stringify([assignment, originalId, rev, visit]) : undefined,
-    () => awardOriginal(originalId, rev),
-    'fresh',
-  );
+  const needsSelection = choose || legacyDay !== null || !!selectedAwardId && view.status === 404;
+  const selection = useRead(!originalId && needsSelection && !invalidDay ? JSON.stringify([assignment,visit,legacyDay]) : undefined,
+    () => paySelection(assignment,legacyDay ?? undefined),'fresh');
+  const original = useRead(originalId && rev ? JSON.stringify([assignment, originalId, rev, visit]) : undefined,
+    async () => {
+      const award = await awardOriginal(originalId, rev);
+      if (award.assignmentId !== assignment || award.awardId !== originalId || award.revision !== rev) throw new Error('所选核定原件不可用');
+      return award;
+    }, 'fresh');
   const [edit, setEdit] = useState<{
     action: string;
     award?: Award;
@@ -63,18 +69,16 @@ export function BasePayPanel({
   }>();
   const [notice, setNotice] = useState('');
   const opener = useRef<string>('');
-  // Previously handed-off bookmarks can identify an exact decision date.
-  const legacyDay = params.get('payDay');
   useEffect(() => {
-    if (!data || !legacyDay) return;
-    setParams((previous) => {
-      const next = new URLSearchParams(previous);
-      next.delete('payDay');
-      const match = data.dates.find((node) => node.effectiveDate === legacyDay);
-      if (!selectedAwardId && match) next.set('selectedAwardId', match.awardId);
+    const resolved = selection.data?.resolvedAwardId;
+    if (!legacyDay || !resolved) return;
+    setParams(previous => {
+      if (previous.has('selectedAwardId') || previous.get('payDay')!==legacyDay) return previous;
+      const next=new URLSearchParams(previous);
+      next.delete('payDay'); next.set('selectedAwardId',resolved);
       return next;
-    }, { replace: true });
-  }, [data, legacyDay, selectedAwardId, setParams]);
+    },{replace:true});
+  },[legacyDay,selection.data,setParams]);
   useEffect(() => {
     if (view.status === 403 || view.status === 404) {
       setEdit(undefined);
@@ -87,7 +91,7 @@ export function BasePayPanel({
   const sourceFocus = params.get('payFocus');
   const seenFocus = useRef('');
   useEffect(() => {
-    if (!sourceFocus || !data) return;
+    if (!sourceFocus || !(originalId ? original.data : data)) return;
     const key = location.href;
     if (seenFocus.current === key) return;
     const link = sourceFocus.startsWith('pay-basis-') ? document.getElementById(sourceFocus) : null;
@@ -95,7 +99,7 @@ export function BasePayPanel({
       link.focus();
       seenFocus.current = key;
     }
-  }, [sourceFocus, data, original.data]);
+  }, [sourceFocus, originalId, data, original.data]);
   const setQueryParams = (change: Record<string, string | undefined>) =>
     setParams((previous) => {
       const next = new URLSearchParams(previous);
@@ -127,18 +131,15 @@ export function BasePayPanel({
     setNotice('');
     setEdit({ action, award, visit, detail: data });
   };
-  if (view.error)
-    return (
-      <Alert severity="error" action={
-        selectedAwardId && view.status === 404 ? (
-          <Button onClick={() => setQueryParams({
-            selectedAwardId: undefined, award: undefined, awardRevision: undefined, payFocus: undefined,
-          })}>返回工资核定</Button>
-        ) : <Button onClick={view.refresh}>重试</Button>
-      }>
-        {view.error}
-      </Alert>
-    );
+  if (invalidDay) return <Alert severity="error">工资核定日期无效，请从人员名录重新选择。</Alert>;
+  if (needsSelection && !originalId && !selection.error && !selection.data) return <Typography role="status">正在读取可选核定…</Typography>;
+  if (needsSelection && !originalId) return <Stack spacing={1}>
+    <Alert severity="info">请重新选择工资核定。</Alert>
+    {selection.error && <Alert severity="error" action={<Button onClick={selection.refresh}>重试</Button>}>{selection.error}</Alert>}
+    {selection.data?.dates.map(node => <Button key={node.awardId} onClick={() => setQueryParams({selectedAwardId:node.awardId,chooseAward:undefined,payDay:undefined})}>{node.effectiveDate}</Button>)}
+    {selection.data?.dates.length === 0 && <span>当前没有可选核定。</span>}
+  </Stack>;
+  if (view.error) return <Alert severity="error" action={<Button onClick={view.refresh}>重试</Button>}>{view.error}</Alert>;
   const editing = edit?.visit === visit ? edit : undefined;
   if (editing && (!data || data.actions.includes(editing.action)))
     return (
@@ -177,8 +178,6 @@ export function BasePayPanel({
         }}
       />
     );
-  if (!data) return <Typography role="status">正在读取个人基本工资…</Typography>;
-  if (params.has('allowances') || params.has('allowanceId')) return <AllowancePanel key={assignment} assignment={assignment} session={session}/>;
   if (originalId && rev) {
     const record = original.data?.assignmentId === assignment ? original.data : undefined;
     function salarySource(value: string | undefined, ref: Models['AwardRevisionRef'] | undefined, label: string) {
@@ -205,7 +204,8 @@ export function BasePayPanel({
             }
             setQueryParams({
               award: undefined, awardRevision: undefined, payFocus: undefined,
-              selectedAwardId: data.dates.some((node) => node.awardId === selectedAwardId) ? selectedAwardId : undefined,
+              selectedAwardId: record ? selectedAwardId ?? originalId : undefined,
+              chooseAward: record ? undefined : '1', payDay: undefined,
             });
             setFocusTarget('pay-more');
           }}
@@ -232,6 +232,8 @@ export function BasePayPanel({
       </>
     );
   }
+  if (!data) return <Typography role="status">正在读取个人基本工资…</Typography>;
+  if (params.has('allowances') || params.has('allowanceId')) return <AllowancePanel key={assignment} assignment={assignment} session={session}/>;
   return (
     <ObjectForm>
       {notice && (
@@ -308,9 +310,4 @@ export function BasePayPanel({
       )}
     </ObjectForm>
   );
-}
-
-function periodLabel(from: string, end?: string) {
-  if (!end) return from + ' 起';
-  return from === end ? from : from + ' 至 ' + end;
 }

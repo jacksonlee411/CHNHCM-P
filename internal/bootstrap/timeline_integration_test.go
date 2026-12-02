@@ -155,7 +155,7 @@ func (b *browser) response(method, path string, body any, key string) (int, map[
 	}
 	if strings.HasPrefix(path, "/api/v1/compensation/") && (strings.Contains(path, "/base-pay") || strings.Contains(path, "/awards/") || strings.Contains(path, "/award-receipts/")) {
 		format := "2"
-		if strings.HasSuffix(req.URL.Path, "/base-pay") || strings.HasSuffix(req.URL.Path, "/base-pay/context") {
+		if strings.HasSuffix(req.URL.Path, "/base-pay") || strings.HasSuffix(req.URL.Path, "/base-pay/context") || strings.HasSuffix(req.URL.Path, "/base-pay/selection") {
 			format = "4"
 		}
 		req.Header.Set("X-Base-Pay-Format", format)

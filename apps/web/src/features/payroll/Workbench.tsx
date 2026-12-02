@@ -118,7 +118,7 @@ export function Workbench({ session }: { session: Session }) {
     }
     if (next.toString() === appliedParams.current.toString()) return false;
     appliedParams.current = next;
-    setParams(next);
+    setParams(next, { flushSync: true });
     return true;
   };
   const close = () => {

@@ -54,8 +54,8 @@ func TestCompensation408VersionCoverage(t *testing.T) {
 			t.Fatal("failed plan changed policy, use, revision or event")
 		}
 	}
-	b.call("GET", rp+"?businessAt=2027-03-01", nil, "", 404)
-	b.call("GET", resultPath210(plans210, early)+"?businessAt=2027-03-01", nil, "", 404)
+	b.call("GET", rp+"/on-date?businessAt=2027-03-01", nil, "", 404)
+	b.call("GET", resultPath210(plans210, early)+"/on-date?businessAt=2027-03-01", nil, "", 404)
 	stale := command210("DELETE", apr, "", nil)
 	before := counts()
 	b.call("POST", rp, stale, foundation.NewID(), 422)
@@ -83,7 +83,7 @@ func TestCompensation408VersionCoverage(t *testing.T) {
 	if strings.Contains(err["message"].(string), "FUTURE408") || strings.Contains(err["message"].(string), future["objectId"].(string)) || !reflect.DeepEqual(before, counts()) {
 		t.Fatal("hidden future use was exposed or modified")
 	}
-	if r := reader.call("GET", resultPath210(plans210, later)+"?businessAt=2027-04-01", nil, "", 200)["record"].(planBody); r["revision"] != later["revision"] {
+	if r := reader.call("GET", resultPath210(plans210, later)+"/on-date?businessAt=2027-04-01", nil, "", 200)["record"].(planBody); r["revision"] != later["revision"] {
 		t.Fatal(r)
 	}
 	f.exec("INSERT INTO access.subject_grant(instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields) SELECT instance_id,gen_random_uuid(),$1,scope_kind,scope_id,action,read_fields,write_fields FROM access.subject_grant WHERE principal_id=$2 AND action='compplan.read'", b.subject, reader.subject)
@@ -116,7 +116,8 @@ func TestCompensation408DeleteReceiptAcrossGap(t *testing.T) {
 			if deleted["applicable"] != nil || deleted["deleted"] != true || deleted["revision"] != july["revision"] || deleted["businessAt"] != "2027-07-01" {
 				t.Fatal(deleted)
 			}
-			b.call("GET", path+"?businessAt=2027-07-01", nil, "", 404)
+			lookup := path + "/on-date"
+			b.call("GET", lookup+"?businessAt=2027-07-01", nil, "", 404)
 			orig := b.call("GET", path+"/history?sourceVersion="+deleted["sourceVersion"].(string), nil, "", 200)["items"].([]any)[0].(planBody)
 			if orig["action"] != "DELETE" || orig["before"].(planBody)["revision"] != july["revision"] || orig["operator"] == nil || orig["recordedAt"] == nil {
 				t.Fatal(orig)

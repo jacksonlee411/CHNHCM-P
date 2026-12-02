@@ -77,7 +77,7 @@ func TestProbationRepairFromPreviousRelease(t *testing.T) {
 	f, rt := db, db.runtime
 	b := db.login("admin", sample.Password)
 	original := func(rev string) map[string]any {
-		return b.call("GET", "/api/v1/employment-actions/"+sample.Action+"?adoptedRef="+rev, nil, "", 200)
+		return b.call("GET", employmentActionPath(sample.Action, rev), nil, "", 200)
 	}
 	counts := func() [4]int {
 		return [4]int{db.scalar("SELECT count(*) FROM staffing.employment_action_revision"), db.scalar("SELECT count(*) FROM staffing.assignment_source"), db.scalar("SELECT count(*) FROM staffing.employment_outbox"), db.scalar("SELECT count(*) FROM staffing.hire_terminal")}

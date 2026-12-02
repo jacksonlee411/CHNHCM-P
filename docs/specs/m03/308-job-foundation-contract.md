@@ -49,6 +49,8 @@ CREATE固定原因NEW_JOB_FAMILY／NEW_JOB；CHANGE允许NAME_ADJUSTMENT、DESCR
 
 ## 3 按日维护与依赖资格
 
+职类、职务系列、职务共用记录选中合同。指定 `selectedRecordId` 时按 ID 读取；当前或准确来源中缺行时返回 `selectionMissing: true`、`selectedRecord: null` 及获权时间轴，关闭记录动作。从原件返回时保留所选 ID，并按当前修订重读。
+
 <a id="m03-br-004"></a>
 ### 3.1 M03-BR-004 时间线与完整操作
 

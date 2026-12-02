@@ -66,17 +66,15 @@ export async function seed(
     200,
   );
   const policy = await request(page, 'GET', '/api/v1/assignment-policies');
-  if (
-    !policy.body.rows.some(
-      (r: { category: string; purpose: string; from: string; until?: string }) =>
-        r.category === 'Employee' && r.purpose === 'hire' && r.from <= arrival && (!r.until || arrival < r.until),
-    )
-  ) {
+  const rows: { category: string; purpose: string; from: string; until?: string }[] = policy.body.rows;
+  const hireRules = rows.filter(row => row.category === 'Employee' && row.purpose === 'hire');
+  if (!hireRules.some(row => row.from <= arrival && (!row.until || arrival < row.until))) {
+    const nextStart = hireRules.map(row => row.from).filter(from => from > arrival).sort()[0];
     await send(
       'assignment-policies',
       {
         expectedVersion: policy.body.version,
-        row: { id: randomUUID(), category: 'Employee', purpose: 'hire', mode: 'JobOnly', from: arrival },
+        row: { id: randomUUID(), category: 'Employee', purpose: 'hire', mode: 'JobOnly', from: arrival, until: nextStart },
       },
       200,
     );

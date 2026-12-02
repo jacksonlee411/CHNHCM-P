@@ -1,0 +1,42 @@
+用例,范围,Go包,本轮结果,用例秒数,本轮基线的用例位置
+TestDepartment133RenameKeepsHistoryAndRequiredQualification,406 原用例,tests/integration,通过,16.72,tests/integration/department_rename133_test.go#L14
+TestAccessManagementDelegationAndSharedVersions,406 原用例,internal/bootstrap,通过,15.88,internal/bootstrap/access_management_integration_test.go#L270
+TestPersonnelAddressTypeRevisionAndRowAdoption,406 原用例,tests/integration,通过,14.92,tests/integration/personnel_address_type_test.go#L54
+TestAppointmentDecisionFirstHire,406 原用例,internal/bootstrap,通过,51.66,internal/bootstrap/appointment_decision_integration_test.go#L17
+TestCompensationAssignmentBasePayThroughHTTP,406 原用例,internal/bootstrap,通过,76.45,internal/bootstrap/compensation_award_integration_test.go#L16
+TestCompensationEffectiveDateAndCurrentGrants,406 原用例,internal/bootstrap,通过,16.37,internal/bootstrap/compensation_grade_rate_integration_test.go#L92
+TestCompensationPlanSharedRatesAndAdoptions,406 原用例,internal/bootstrap,通过,19.30,internal/bootstrap/compensation_plan_integration_test.go#L110
+TestRelationshipContractsRenewAndCloseOnlyTheSelectedRelationship,406 原用例,internal/bootstrap,通过,47.47,internal/bootstrap/employment_contract_integration_test.go#L12
+TestLateHireUsesArrivalRuleAndWholeTermQuota,406 原用例,internal/bootstrap,通过,49.89,internal/bootstrap/first_hire_rule_integration_test.go#L22
+TestPersonnelAddressTypePeriodUpgrade,406 原用例,internal/bootstrap,通过,11.72,internal/bootstrap/person_address_type_upgrade_integration_test.go#L92
+TestRecruitingOfferReservationAndDecision,406 原用例,internal/bootstrap,通过,49.99,internal/bootstrap/recruiting_offer_integration_test.go#L12
+TestStaffing310WholePeriodReverseAndEvidence,406 原用例,internal/bootstrap,通过,28.09,internal/bootstrap/staffing310_members_integration_test.go#L83
+TestStaffing312Hierarchy,406 原用例,internal/bootstrap,通过,51.19,internal/bootstrap/staffing312_hierarchy_integration_test.go#L40
+TestStaffing314FixedPeriod,406 原用例,internal/bootstrap,通过,8.79,internal/bootstrap/staffing314_integration_test.go#L133
+TestStaffing315DepartmentAllocation,406 原用例,internal/bootstrap,通过,59.11,internal/bootstrap/staffing315_allocation_integration_test.go#L17
+TestBUCreateQuerySourceHistory,406 原用例,tests/integration,通过,13.45,tests/integration/bu_test.go#L179
+TestPersonnelAddressFamily,406 原用例,tests/integration,通过,17.59,tests/integration/personnel_address_family_test.go#L16
+TestPersonnelBankHealth,406 原用例,tests/integration,通过,16.88,tests/integration/personnel_bank_health_test.go#L18
+TestActualDutyWithoutAttendance,406 原用例,internal/bootstrap,通过,50.95,internal/bootstrap/actual_duty_integration_test.go#L219
+TestPersonnelEducationCredentials,406 原用例,tests/integration,通过,20.65,tests/integration/personnel_qualification_test.go#L15
+TestCompensationPlanFixedAndPermissions,406 原用例,internal/bootstrap,通过,14.82,internal/bootstrap/compensation_plan_integration_test.go#L53
+TestPersonnelPrimaryDocumentLifecycle,406 原用例,tests/integration,通过,16.66,tests/integration/personnel_test.go#L564
+TestLegalEntity206Core,406 原用例,internal/bootstrap,通过,46.06,internal/bootstrap/legal_entity206_integration_test.go#L81
+TestAcceptedOfferConvertsItsOwnReservationOnce,406 原用例,internal/bootstrap,通过,49.44,internal/bootstrap/offer_hire_integration_test.go#L12
+TestRelationshipProbationSharesOneRealDecision,406 原用例,internal/bootstrap,通过,161.75,internal/bootstrap/relationship_probation_integration_test.go#L10
+TestStaffing307DatedMaintenance,406 原用例,internal/bootstrap,通过,18.12,internal/bootstrap/staffing307_maintenance_integration_test.go#L151
+TestCompensationGradeRateLifecycle,406 原用例,internal/bootstrap,通过,15.66,internal/bootstrap/compensation_grade_rate_integration_test.go#L16
+TestCompensationPlanScopedReferences,406 原用例,internal/bootstrap,通过,44.80,internal/bootstrap/compensation_plan_integration_test.go#L312
+TestCompensationPlanGradeChangeAndOriginalScope,406 原用例,internal/bootstrap,通过,16.67,internal/bootstrap/compensation_plan_integration_test.go#L423
+TestCountry200CatalogRestartAndMaintenance,406 原用例,internal/bootstrap,通过,46.96,internal/bootstrap/country200_integration_test.go#L174
+TestGeoArea203Catalog,406 原用例,internal/bootstrap,通过,370.36,internal/bootstrap/geoarea203_integration_test.go#L27
+TestPersonnelWholeProfile,406 原用例,tests/integration,通过,16.46,tests/integration/personnel_profile_test.go#L12
+TestAccessManagementAccountsAndRecovery,406 原用例,internal/bootstrap,通过,17.46,internal/bootstrap/access_management_integration_test.go#L188
+TestEnterprise304MaintenanceAndRecovery,406 原用例,internal/bootstrap,通过,27.43,internal/bootstrap/enterprise304_integration_test.go#L40
+TestLocation204Acceptance,406 原用例,internal/bootstrap,通过,397.76,internal/bootstrap/location204_acceptance_integration_test.go#L88
+TestExemptPositionFirstHireAndReplenishment,406 原用例,internal/bootstrap,通过,50.13,internal/bootstrap/position_hire_integration_test.go#L12
+TestAccessGrantWorkspacePagingAndOriginalReceipt,406 原用例,internal/bootstrap,通过,15.89,internal/bootstrap/access_management_integration_test.go#L586
+TestHire400Readiness,406 原用例,internal/bootstrap,通过,48.96,internal/bootstrap/hire_readiness_integration_test.go#L49
+TestCurrentMaintenanceFutureRecordsAndMidnightSelection,额外日期对照,internal/bootstrap,通过,15.59,internal/bootstrap/current_maintenance_integration_test.go#L16
+TestAddressType408DeleteSelectedStop,额外日期对照,internal/bootstrap,通过,15.66,internal/bootstrap/person_address_type_upgrade_integration_test.go#L179
+TestStaffing315Quota,额外日期对照,internal/bootstrap,通过,52.61,internal/bootstrap/staffing315_quota_integration_test.go#L76

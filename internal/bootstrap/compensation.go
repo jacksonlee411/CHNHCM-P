@@ -37,12 +37,21 @@ func (a *API) compensationRoutes(mux *http.ServeMux) {
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("GET "+base+"/{id}", func(w http.ResponseWriter, r *http.Request) {
-		q, e := queryValues(r, "recordId", "businessAt")
+		q, e := queryValues(r, "recordId")
 		if e != nil {
 			writeError(w, e)
 			return
 		}
-		v, e := a.Runtime.Compensation.ReadRate(r.Context(), credentials(r), r.PathValue("id"), q.Get("recordId"), q.Get("businessAt"))
+		v, e := a.Runtime.Compensation.ReadRate(r.Context(), credentials(r), r.PathValue("id"), q.Get("recordId"))
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("GET "+base+"/{id}/on-date", func(w http.ResponseWriter, r *http.Request) {
+		q, e := queryValues(r, "businessAt")
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Compensation.RateOnDate(r.Context(), credentials(r), r.PathValue("id"), q.Get("businessAt"))
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("GET "+base+"/{id}/history", func(w http.ResponseWriter, r *http.Request) {

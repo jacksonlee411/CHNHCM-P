@@ -39,6 +39,16 @@ func (t Timeline[T]) At(day string) int {
 	return i
 }
 
+// ApplicableAt excludes legacy inactive records from business-day decisions.
+// They remain addressable by identity for maintenance and history.
+func (t Timeline[T]) ApplicableAt(day string) int {
+	i := t.At(day)
+	if i >= 0 && t[i].Active {
+		return i
+	}
+	return -1
+}
+
 // NextBoundary returns the next start or exclusive end, including across a gap.
 func (t Timeline[T]) NextBoundary(day string) string {
 	i := t.startingBy(day)

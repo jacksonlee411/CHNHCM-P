@@ -14,7 +14,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { ObjectDetailField, ObjectDetailSection, SourceExplanation } from '@chnhcm/ui';
 import { DifferenceCells, OperationCells, OperationRows, sourceLinkId } from '../../shared/dated/OperationLog';
 import { dimensionNames, methods, natures, scopeLabel, type PlanChange, type PlanRecord } from './plans';
-import { actionLabel, money, moneyUnit, rateAmounts, ratePath, statusLabels, type Action } from './rates';
+import { actionLabel, money, moneyUnit, periodLabel, rateAmounts, ratePath, statusLabels, type Action } from './rates';
 import { PlanEligibility } from './PlanEligibility';
 import { valueSummary } from './PlanComponents';
 
@@ -34,6 +34,7 @@ export function PlanFacts({
     restored = useRef(false);
   const back = (key: string) => {
     const params = new URLSearchParams(location.search);
+    if (!historical && !params.has('referenceDate')) params.set('selectedRecordId', record.recordId);
     params.set('focus', key);
     return location.pathname + '?' + params;
   };
@@ -56,7 +57,7 @@ export function PlanFacts({
           {record.description && <ObjectDetailField label="说明">{record.description}</ObjectDetailField>}
           {record.effectiveDate && <ObjectDetailField label="生效日期">{record.effectiveDate}</ObjectDetailField>}
           {record.endInclusive && <ObjectDetailField label="适用至">{record.endInclusive}</ObjectDetailField>}
-      {record.status && <ObjectDetailField label="记录状态">{statusLabels[record.status]}</ObjectDetailField>}
+          {record.status && <ObjectDetailField label="记录状态">{statusLabels[record.status]}</ObjectDetailField>}
           {record.reason && <ObjectDetailField label="办理原因">{record.reason}</ObjectDetailField>}
         </div>
       </ObjectDetailSection>
@@ -112,9 +113,10 @@ export function PlanFacts({
                         <>
                           {valueSummary(row, rows)}
                           {row.targets?.map((t) => (
-                            <Typography variant="body2" key={t.gradeId ?? ''}>
+                            <Typography variant="body2" key={JSON.stringify([t.gradeId, t.from])}>
                               {[
                                 rows.flatMap((r) => r.rates ?? []).find((r) => r.gradeId === t.gradeId)?.code,
+                                t.from && periodLabel(t.from, t.endInclusive),
                                 '参考额 ' + money(t.amount),
                                 moneyUnit(row.currency, row.frequency),
                               ]
@@ -125,46 +127,36 @@ export function PlanFacts({
                         </>
                       ) : (
                         (row.rates ?? []).map((r) => {
-                          const name = [r.code, r.name, moneyUnit(row.currency, row.frequency)]
-                              .filter(Boolean)
-                              .join(' '),
-                            key = 'plan-source-' + row.id + '-' + r.rateId;
-                          const current = new URLSearchParams({ back: back(key) }),
-                            original = new URLSearchParams({ back: back(key + '-original') });
-                          if (r.record?.recordId) current.set('selectedRecordId', r.record.recordId);
-                          else if (r.businessAt) current.set('referenceDate', r.businessAt);
+                          const key = 'plan-source-' + row.id + '-' + r.rateId;
+                          const original = new URLSearchParams({ back: back(key + '-original') });
                           if (r.adopted) original.set('sourceVersion', r.adopted.sourceVersion);
+                          const periods: NonNullable<typeof r.periods> = r.periods ?? [
+                            { from: '', name: r.name, code: r.code, record: r.record },
+                          ];
                           return (
                             <Stack key={r.rateId} alignItems="flex-start">
-                              {r.open && (!historical || r.adopted?.open) ? (
-                                <Link
-                                  id={key}
-                                  data-plan-source
-                                  to={
-                                    ratePath +
-                                    '/' +
-                                    r.rateId +
-                                    '?' +
-                                    (historical
-                                      ? new URLSearchParams({ ...Object.fromEntries(original), back: back(key) })
-                                      : current)
-                                  }
-                                >
-                                  {name}
-                                </Link>
-                              ) : (
-                                <span>{name}</span>
-                              )}
-                              {r.record && (
-                                <span>
-                                  {[
-                                    rateAmounts(r.record),
-                                    r.record.effectiveDate && '自 ' + r.record.effectiveDate + ' 起',
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                                </span>
-                              )}
+                              {periods.map((part) => {
+                                const anchor = part.from ? key + '-' + part.from : key;
+                                const dates = part.from
+                                  ? periodLabel(part.from, part.endInclusive)
+                                  : part.record?.effectiveDate && periodLabel(part.record.effectiveDate, part.record.endInclusive);
+                                if (!part.record && (part.from || (!historical && r.businessAt))) {
+                                  return <span key={anchor}>{part.from ? dates + ' 该期间没有适用薪标' : '该日没有适用薪标'}</span>;
+                                }
+                                const name = [part.code, part.name, moneyUnit(row.currency, row.frequency), dates]
+                                  .filter(Boolean).join(' ');
+                                const query = new URLSearchParams({ back: back(anchor) });
+                                if (historical && r.adopted) query.set('sourceVersion', r.adopted.sourceVersion);
+                                else if (part.record) query.set('selectedRecordId', part.record.recordId);
+                                return (
+                                  <Stack key={anchor} alignItems="flex-start">
+                                    {part.record && r.open
+                                      ? <Link id={anchor} data-plan-source to={ratePath + '/' + r.rateId + '?' + query}>{name}</Link>
+                                      : <span>{name}</span>}
+                                    {part.record && <span>{rateAmounts(part.record)}</span>}
+                                  </Stack>
+                                );
+                              })}
                               {!historical && r.adopted?.open && (
                                 <SourceExplanation
                                   defaultExpanded={
@@ -176,7 +168,7 @@ export function PlanFacts({
                                     data-plan-source
                                     to={ratePath + '/' + r.rateId + '?' + original}
                                   >
-                                    查看保存时依据（{r.adopted.businessAt}）
+                                    查看保存时依据{r.adopted.businessAt && '（' + r.adopted.businessAt + '）'}
                                   </Link>
                                 </SourceExplanation>
                               )}
