@@ -19,6 +19,7 @@
 | [033 X03 权限管理静态原型图设计计划](../../plans/033-access-management-prototype-design.md) | in_review | in_progress | 原位 |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
+| [409 业务对象目录与持续登记实施计划](../../plans/409-business-object-catalog.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
@@ -139,7 +140,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（100）](#evidence-acceptance) · [问题复验（78）](#evidence-retest) · [方案评审（122）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（100）](#evidence-acceptance) · [问题复验（78）](#evidence-retest) · [方案评审（123）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -339,6 +340,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 409、316、406、028 | [CHNHCM-409 业务对象目录方案评审](../../verification/409-business-object-catalog-review.md) | 2026-12-02 定稿 | 采纳修订后的方案，可开始实施。 | 本仓报告 |
 | 408、201、505、213、316 | [CHNHCM-408 分阶段维护方案评审](../../verification/408-maintenance-plan-review.md) | 2026-12-01 定稿 | 五阶段方案通过，第一阶段三类进入实施，后续四阶段按计划排期。 [后续记录](../../verification/408-catalog-maintenance-phase1.md) | 本仓报告 |
 | 224 | [CHNHCM-224 薪酬与工资原型逐阶段复审记录](../../verification/224-payroll-prototype-rounds.md) | 2026-12-01 定稿 | 七阶段完成 181 张原型，1,850 项逐图检查及合册回归通过。33 组跨图样本和 183 页 PDF 通过。业务负责人签收及真实工资运行按实施记录。 [后续记录](../../verification/224-payroll-business-review.md) | 本仓报告，部分原件需权限 |
 | 224、220、221、222、223 | [CHNHCM-224 薪酬与工资全流程分批设计评审](../../verification/224-payroll-business-review.md) | 2026-12-01 定稿 | 整体框架性和业务办理可行性均需修改方案。同法人双日历须裁决归组口径。正常奖金授予、逐项更正、机构归单与付款查证明细需补页。阶段一基本工资已有产品验收。 [后续记录](../../verification/224-payroll-prototype-revision.md) | 本仓报告，部分原件需权限 |
