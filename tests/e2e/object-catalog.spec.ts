@@ -70,6 +70,19 @@ test('管理员从设置查询类型、筛选及键盘返回；新增工资对�
   await page.getByRole('link', { name: '前往办理入口' }).click();
   await expect(page.getByRole('heading', { name: '业务单元', exact: true, level: 1 })).toBeVisible();
 });
+test('翻至第二页并从合同详情返回同页原行', async ({ page }) => {
+  await login(page, 'admin');
+  await openCatalog(page);
+  await page.getByRole('button', { name: '下一页', exact: true }).click();
+  const rows = page.getByRole('status').filter({ hasText: /21–40 \/ / });
+  await expect(rows).toBeVisible();
+  const contract = page.getByRole('link', { name: '工作关系合同', exact: true });
+  await contract.click();
+  await expect(page.getByRole('heading', { name: '工作关系合同', exact: true, level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: '返回目录' }).click();
+  await expect(rows).toBeVisible();
+  await expect(contract).toBeFocused();
+});
 test('查询者从菜单、书签和直接接口均无法读取目录', async ({ page }) => {
   await login(page, 'reader');
   await expect(page.getByRole('button', { name: '组织配置' })).toBeVisible();

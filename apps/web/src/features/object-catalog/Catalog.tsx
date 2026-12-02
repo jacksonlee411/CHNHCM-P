@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { CategoryOutlined } from '@mui/icons-material';
-import { useGridApiRef, type GridColDef } from '@mui/x-data-grid';
+import { useGridApiRef, type GridColDef, type GridSortModel } from '@mui/x-data-grid';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import {
@@ -26,6 +26,7 @@ import { useRead } from '../../shared/useRead';
 
 export const catalogPath = '/settings/business-objects';
 export const catalogTitle = '业务对象目录';
+const registeredOrder: GridSortModel = [];
 type TypeRow = Models['BusinessObjectType'] & { id: string };
 type Props = { session: Models['Principal'] };
 
@@ -108,13 +109,10 @@ export function CatalogList({ session }: Props) {
   const requestedSize = Number(params.get('size'));
   const size = [20, 50, 100].includes(requestedSize) ? requestedSize : 20;
   const requestedPage = Number(params.get('page'));
-  const page = Math.max(
-    0,
-    Math.min(
-      Number.isSafeInteger(requestedPage) ? requestedPage - 1 : 0,
-      Math.ceil(matching.length / size) - 1,
-    ),
-  );
+  const requestedIndex = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage - 1 : 0;
+  const page = read.data
+    ? Math.min(requestedIndex, Math.max(0, Math.ceil(matching.length / size) - 1))
+    : requestedIndex;
   const rows = matching.slice(page * size, (page + 1) * size).map((row) => ({ ...row, id: row.key }));
   const returned = useListReturn({
     key: 'object-catalog/' + session.instanceId + '/' + session.subjectId,
@@ -170,7 +168,7 @@ export function CatalogList({ session }: Props) {
               change({ page: String(m.pageSize === size ? m.page + 1 : 1), size: String(m.pageSize) });
             }
           }}
-          sortModel={[]}
+          sortModel={registeredOrder}
           onSortModelChange={() => {}}
           filterModel={applied}
           slots={columnFilterSlots}
