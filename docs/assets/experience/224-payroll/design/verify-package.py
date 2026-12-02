@@ -13,7 +13,8 @@ atlas = design.parent
 docs = atlas.parents[2]
 history = docs / "verification/data/224-payroll-prototype-rounds"
 revision = docs / "verification/data/224-payroll-prototype-revision"
-evidence = docs / "verification/data/224-payroll-policy-access"
+policy_access = docs / "verification/data/224-payroll-policy-access"
+evidence = docs / "verification/data/224-payroll-core-decisions"
 
 
 def load(path):
@@ -53,17 +54,23 @@ def archived_plates():
     return plates
 
 
-older = archived_plates()
-old_summary = load(revision / "summary.json")
-previous = {}
-for stage, counts in old_summary["stages"].items():
-    final = load(revision / f"{stage}-final.json")
-    assert final["issues"] == 0 and final["checks"] == counts["finalChecks"]
-    assert digest(revision / f"{stage}-plates.png") == counts["contactSheetSHA256"]
-    previous.update((r["id"], r["pngSHA256"]) for r in final["results"])
-assert len(previous) == old_summary["finalPages"]
-assert sorted(k for k in older if older[k] != previous[k]) == old_summary["changedOriginalPNGs"]
-assert sorted(previous.keys() - older.keys()) == old_summary["added"]
+def archived_revision(directory, previous, sheets):
+    summary = load(directory / "summary.json")
+    current = {}
+    for stage, counts in summary["stages"].items():
+        final = load(directory / f"{stage}-final.json")
+        assert final["issues"] == 0 and final["checks"] == counts["finalChecks"]
+        assert digest(sheets[stage] / f"{stage}-plates.png") == counts["contactSheetSHA256"]
+        current.update((r["id"], r["pngSHA256"]) for r in final["results"])
+    assert len(current) == summary["finalPages"]
+    assert sorted(k for k in previous if previous[k] != current[k]) == summary["changedOriginalPNGs"]
+    assert sorted(current.keys() - previous.keys()) == summary["added"]
+    return current
+
+
+revision_plates = archived_revision(revision, archived_plates(), dict.fromkeys("ABCDEFG", revision))
+prior_sheets = {stage: policy_access if stage in "ABC" else revision for stage in "ABCDEFG"}
+previous = archived_revision(policy_access, revision_plates, prior_sheets)
 screens = {}
 for path in sorted((atlas / "screens").glob("*.png")):
     with path.open("rb") as png:
@@ -86,8 +93,8 @@ for stage in "ABCDEFG":
     assert final["issues"] == 0 and sum(r["checks"] for r in final["results"]) == final["checks"]
     for row in final["results"]:
         assert not row["issues"] and row["pngSHA256"] == screens[row["id"]], row["id"]
-    sheet_dir = evidence if stage in "ABC" else revision
-    if sheet_dir == revision:
+    sheet_dir = evidence if stage in "ABDE" else prior_sheets[stage]
+    if sheet_dir != evidence:
         assert all(screens[key] == previous[key] for key in expected)
     stages[stage] = {
         "original": sum(k.startswith(stage) for k in previous),
@@ -128,8 +135,11 @@ workbench = load(history / "workbench.json")
 assert workbench["sharedMappingButtons"] == 2 and workbench["sameStableComponent"]
 assert sorted(r["effectiveDate"] for r in workbench["sourceAwards"]) == ["2026-11-30", "2027-01-01"]
 record = load(docs / "governance/registry.json")["governance"]["verification_records"]
-baseline = next(r["base_commit"] for r in record if r["path"].endswith("/224-payroll-policy-access.md"))
-configuration = load(evidence / "configuration.json")
+baseline = next(r["base_commit"] for r in record if r["path"].endswith("/224-payroll-core-decisions.md"))
+first = load(evidence / "baseline.json")
+assert first["commit"] == baseline and first["pages"] == len(previous)
+assert len(first["checks"]) == 4 and all(not row["passed"] for row in first["checks"])
+configuration = load(policy_access / "configuration.json")
 assert configuration["prototypeSHA256"] == digest(docs / "specs/m09/prototype/compensation-configuration.html")
 assert configuration["desktop"] == [1440, 900, 1] and configuration["native200"] == [640, 450, 2]
 assert configuration["scenarios"] and not configuration["errors"]

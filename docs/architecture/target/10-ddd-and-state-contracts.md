@@ -224,7 +224,7 @@ M06 WorkingTimePolicy拥有TimeAttributionPolicy值配置，声明任职解释�
 
 ### 2.12 薪酬口径、转换与期间分摊
 
-M09 的 AwardDelivery 交付适用于该任职的约定金额或小时单价、币种、频率（annual/monthly/hourly/oneTime）、计量单位、生效期间、采用的授予及费率版本。企业变更任职薪酬时建立有生效日的后继授予。岗位预算报价另行保存。
+M09 的 AwardDelivery 交付原待遇身份、发薪任职、约定金额或小时单价、币种、频率（annual/monthly/hourly/oneTime）、计量单位、生效期间、采用的授予及费率版本。按人的持续津贴可按日改变发薪任职。M10 跨日历按同一待遇和所属月核对正式采用，保留原认定与更正差额。企业变更任职薪酬时建立有生效日的后继授予。岗位预算报价另行保存。[持续津贴的身份与发薪任职](../../specs/m10/221-award-delivery-adoption.md#recurring-allowance)
 
 M10 的 CalculationRule 采用有版本的 ConversionProrationPolicy。先按生效日期分段，再按明确的年度期数或单位换算。固定工资按适用日历的工作日或标准小时做一次期间分摊，同一段的覆盖量及完整参考期分母取同一任职日历。小时工资以约定单价乘已确认可计薪小时，一次性给付按其授予条件办理。各步按规定粒度舍入，保存当期实际采用的版本、输入和结果。
 

@@ -139,7 +139,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（100）](#evidence-acceptance) · [问题复验（79）](#evidence-retest) · [方案评审（122）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（100）](#evidence-acceptance) · [问题复验（80）](#evidence-retest) · [方案评审（123）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -255,6 +255,7 @@
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
 | 212、224、408、031、032、033、223 | [CHNHCM-224 制度维护、任职授权与双日历原型复验](../../verification/224-payroll-policy-access.md) | 2026-12-02 定稿 | 212 的 10 组交互走查通过，224 最终 199 张、14 条路径、201 页 PDF 和 95 项跨图复核通过。A14 的获权计划明细、031 的办理与保存竞态及二期双日历仍待产品实施。 | 本仓报告 |
+| 211、220、221、222、223、224 | [CHNHCM-224 奖金授予、持续津贴、目标来源与调薪预算复验](../../verification/224-payroll-core-decisions.md) | 2026-12-02 定稿 | 四项业务缺口均按原型样本复验。207 张图、15 条路径、209 页 PDF 和 129 组来源或金额复核通过，产品实施沿 223 阶段验收。 | 本仓报告 |
 | 408、213、505、201、012、316 | [CHNHCM-408 第一阶段目录维护复验](../../verification/408-catalog-maintenance-phase1-retest.md) | 2026-12-01 定稿 | 408 第一阶段三类复验通过，最后一轮完整检查未发现新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase2.md) | 本仓报告，部分原件需权限 |
 | 407、012 | [CHNHCM-407 第二阶段分批复评与实页复验](../../verification/407-detail-templates-phase2-retest.md) | 2026-12-01 定稿 | 六轮复评及整改后，第二阶段 30/30，累计 36/45。两个固定地址更新后复查通过。 | 本仓报告 |
 | 224、220、221、222、223 | [CHNHCM-224 薪酬与工资原型修订复验](../../verification/224-payroll-prototype-revision.md) | 2026-12-01 定稿 | 框架和经办路径在明确边界内成立。修订 24 张原图、新增 11 张，共 192 张。2,080 项逐图检查、85 组跨图复算、194 页 PDF 通过。224 提交业务审阅。 | 本仓报告，部分原件需权限 |
@@ -340,6 +341,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 224、211、220、221、222、223 | [CHNHCM-224 薪酬管理原型的架构与功能对标评审](../../verification/224-compensation-management-review.md) | 2026-12-02 定稿 | 制度、个人核定和工资采用的责任清楚。年度奖金主路径有授予状态冲突，按人持续津贴、奖金目标来源、周期调薪预算计量尚缺可验收的决定。市场定位、经理规划和员工薪酬沟通与套件有差距。 [后续记录](../../verification/224-payroll-core-decisions.md) | 本仓报告 |
 | 408、201、505、213、316 | [CHNHCM-408 分阶段维护方案评审](../../verification/408-maintenance-plan-review.md) | 2026-12-01 定稿 | 五阶段方案通过，第一阶段三类进入实施，后续四阶段按计划排期。 [后续记录](../../verification/408-catalog-maintenance-phase1.md) | 本仓报告 |
 | 224 | [CHNHCM-224 薪酬与工资原型逐阶段复审记录](../../verification/224-payroll-prototype-rounds.md) | 2026-12-01 定稿 | 七阶段完成 181 张原型，1,850 项逐图检查及合册回归通过。33 组跨图样本和 183 页 PDF 通过。业务负责人签收及真实工资运行按实施记录。 [后续记录](../../verification/224-payroll-business-review.md) | 本仓报告，部分原件需权限 |
 | 224、220、221、222、223 | [CHNHCM-224 薪酬与工资全流程分批设计评审](../../verification/224-payroll-business-review.md) | 2026-12-01 定稿 | 整体框架性和业务办理可行性均需修改方案。同法人双日历须裁决归组口径。正常奖金授予、逐项更正、机构归单与付款查证明细需补页。阶段一基本工资已有产品验收。 [后续记录](../../verification/224-payroll-prototype-revision.md) | 本仓报告，部分原件需权限 |

@@ -1539,6 +1539,45 @@
           "after_sha256": "4e50bd83584790386d2a1d86b3aa78ac21776e70c2f54e066b4e08b91c5b499a"
         }
       ]
+    },
+    {
+      "id": "CHNHCM-221",
+      "decision": "docs/specs/m10/221-award-delivery-adoption.md",
+      "base_commit": "1a98db990a1b9c205c6015c1ea7392a2be5b1d8d",
+      "scope": "同步按人或任职享受的持续月津贴、原待遇身份、按日发薪任职及按所属月的正式采用。",
+      "verification": "docs/verification/224-payroll-core-decisions.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/10-ddd-and-state-contracts.md",
+          "before_sha256": "36a203e6e2908ea3a14e9f99ae09aed27c905ccc7338672efdc63dca34637838",
+          "after_sha256": "7bac8149314ebb5bdda77e5b1435028ba4765e9801e9bff4368c998617f002cc"
+        },
+        {
+          "path": "docs/architecture/target/17-terminology-glossary.md",
+          "before_sha256": "0d1ca35fc788528e65917c365e0b9f0895e8fca2937f001b4546a48d185776db",
+          "after_sha256": "f60ca91ac39cc6af63484d584e8a53cbfecd6711777b3499ac7649bc21dd80d1"
+        },
+        {
+          "path": "docs/architecture/target/data/business-modules.json",
+          "before_sha256": "e8e21ca2c0ae7e1b24819261ca9983ba55968097a5b212e01ec31cb751808907",
+          "after_sha256": "d2e830484d89f3e4e7f31fd44fdaadcd7fb4bdfa211016efa8c1388f6c004072"
+        },
+        {
+          "path": "docs/architecture/target/data/terminology-glossary.json",
+          "before_sha256": "3ba2a2a70ee0c035c4bca74ca784bc2cea58aef01685c374642fd95f1b9a8aa0",
+          "after_sha256": "5b220d9bf9d5b1d732cfd926f5a213fec3ee490e7ed020989645282da347116e"
+        },
+        {
+          "path": "docs/architecture/target/modules/m09.md",
+          "before_sha256": "3a023c4e22aab01f158796fa5235ad91a9f84fcad1787d1d9d93c7af94f115ca",
+          "after_sha256": "3f425c07eee996da17ea362ba356ef50d91fb0083a7a0490a10f30bd2a960811"
+        },
+        {
+          "path": "docs/architecture/target/modules/m10.md",
+          "before_sha256": "4e50bd83584790386d2a1d86b3aa78ac21776e70c2f54e066b4e08b91c5b499a",
+          "after_sha256": "7ac23a3b2c4d96b84e3b6cde4d61916f8c93f19c7a50b30b890e521617aacb4d"
+        }
+      ]
     }
   ]
 }

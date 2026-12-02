@@ -3044,11 +3044,11 @@
       "scope": "薪酬计划及组成、同口径共享薪带、定额与连续薪带、计划内固定津贴、管理员按日维护与历史权限，含制度样例与独立验收预期。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 按用户授权，结合设计走查及 I1 至 I3 产品实施复审",
-        "scope": "首期薪酬体系两类对象、三种组成、按日适用、精度、来源和当前权限以及八项验收口径。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户确定的四项设计复验",
+        "scope": "核对计划组成项为奖金基准和比例的唯一维护入口，核对周期按取值日采用原版本。",
         "result": "accepted",
-        "evidence": "docs/verification/210-compensation-i3.md"
+        "evidence": "docs/verification/224-payroll-core-decisions.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3333,11 +3333,11 @@
       "scope": "规定薪酬制度、组合适用、周期分配、工资归集和下发更正的目标边界及参考产品取舍。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 设计整改复验",
-        "scope": "同支付主体多工资组、共享定义及按任职支付责任归组。原五项总体设计按 223 前版评审查回。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户确定的四项设计复验",
+        "scope": "按人或任职的持续津贴身份、目标比例的唯一写入者、名单行身份和持续增资预算的领域责任。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-prototype-revision.md"
+        "evidence": "docs/verification/224-payroll-core-decisions.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3364,11 +3364,11 @@
       "scope": "规定来源顺序、原口径、映射、幂等采用、分段试算、封存与连续更正的职责及验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 设计整改复验",
-        "scope": "同一支付主体按任职试算、两组同折算不同支付日、归组待补、日历修订及原采用查回。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户确定的四项设计复验",
+        "scope": "按待遇所属月守卫正式采用，跨任职、跨日历、跨月改派及原采用的纠正。",
         "result": "accepted",
-        "evidence": "docs/verification/223-payroll-milestone-review.md"
+        "evidence": "docs/verification/224-payroll-core-decisions.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3395,11 +3395,11 @@
       "scope": "规定奖金与调薪周期的日期、名单、预算预占、逐行授予、修订及失败重办。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 设计整改复验",
-        "scope": "按人建册时从合格任职选一份、额度追加和原行预占、首次授予、原授予改派的消费及资金前提。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户确定的四项设计复验",
+        "scope": "名单换版至首次授予、目标组成项与个人基薪原采用、两种增资预算及同日一份后继基本工资。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-prototype-revision.md"
+        "evidence": "docs/verification/224-payroll-core-decisions.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3434,11 +3434,11 @@
       "scope": "将五项设计按基本工资试算、复杂待遇与结算、完整奖金周期安排依赖、责任、交付物及验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 路线图复核",
-        "scope": "二期双任职试算首验、并行待遇与渠道准备、完整封存和履行、三期奖金签收及各自依赖。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户确定的四项设计复验",
+        "scope": "持续津贴归既有二期待遇和正式封存分项，周期调薪预算归既有三期授予分项。",
         "result": "accepted",
-        "evidence": "docs/verification/223-payroll-milestone-review.md"
+        "evidence": "docs/verification/224-payroll-core-decisions.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -3470,10 +3470,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-02",
-        "reviewer": "Codex 按本仓业务合同及用户要求进行多轮原型复验",
-        "scope": "复核制度维护、个人轴及原件、031 办理与撤权、双日历受限视图。图册处于业务审阅，二期产品另验。",
+        "reviewer": "Codex 按用户确定的四项设计复验",
+        "scope": "四项整改的业务图、金额与原件、整册浏览器和 PDF 复验。产品证据按 223 分阶段取得。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-policy-access.md"
+        "evidence": "docs/verification/224-payroll-core-decisions.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4970,6 +4970,116 @@
         ],
         "limitations": [
           "范围为合同、交付次序、图册说明与合成算例。产品签收按 223 分阶段办理。"
+        ]
+      },
+      {
+        "path": "docs/verification/224-payroll-core-decisions.md",
+        "related_documents": [
+          "CHNHCM-211",
+          "CHNHCM-220",
+          "CHNHCM-221",
+          "CHNHCM-222",
+          "CHNHCM-223",
+          "CHNHCM-224"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "1a98db990a1b9c205c6015c1ea7392a2be5b1d8d",
+        "working_tree": "dirty",
+        "change_description": "按架构评审的四项决定修订薪酬合同和离线图册。",
+        "environment": "wt-dev-c，合成薪酬样本、桌面 Chromium、浏览器原生 200% 及 PDFium。",
+        "scope": "年度奖金授予、持续津贴、目标奖金来源和周期调薪预算。",
+        "purpose": "retest",
+        "conclusion": "四项业务缺口均按原型样本复验。207 张图、15 条路径、209 页 PDF 和 129 组来源或金额复核通过，产品实施沿 223 阶段验收。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "原 199 图的名单状态、津贴定位、目标维护和调薪预算缺口逐项留存。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-core-decisions/baseline.json"
+          },
+          {
+            "check": "核对年度奖 GR-01 从名单改版、预占到授予和到账，同一目标的只读来源及后继版本。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-core-decisions/E-final.json"
+          },
+          {
+            "check": "按人和按任职两份整月样本、五月改派后的原件与两种调薪预算口径独立复算。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-core-decisions/samples.json"
+          },
+          {
+            "check": "全册桌面逐图、原生 200% 与哈希，以及历次证据的衔接。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-core-decisions/summary.json"
+          },
+          {
+            "check": "15 条路径的角色、浏览、顺序及返回。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-core-decisions/gallery.json"
+          },
+          {
+            "check": "独立解码 PDF 标题、页码和原图并逐像素核对。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-core-decisions/export.json"
+          },
+          {
+            "check": "真实数据库并发封存、授予重试和资金履行。",
+            "result": "not_run",
+            "evidence": "docs/plans/223-compensation-payroll-roadmap.md"
+          }
+        ],
+        "limitations": [
+          "原型使用预置结果。真实 Go、数据库、工资封存和发放按 223 执行，套件功能差距清单按用户决定暂缓。"
+        ]
+      },
+      {
+        "path": "docs/verification/224-compensation-management-review.md",
+        "follow_up": "docs/verification/224-payroll-core-decisions.md",
+        "related_documents": [
+          "CHNHCM-224",
+          "CHNHCM-211",
+          "CHNHCM-220",
+          "CHNHCM-221",
+          "CHNHCM-222",
+          "CHNHCM-223"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "1a98db990a1b9c205c6015c1ea7392a2be5b1d8d",
+        "working_tree": "clean",
+        "change_description": "受评对象为已提交的 199 张薪酬与工资图册及同期合同。",
+        "environment": "wt-dev-c，离线图册，Chromium 140.0.7339.186，1440×900，合成样本及厂商公开手册。",
+        "scope": "以 M09 制度、个人待遇、调薪与奖金周期为主，追到 M10 采用和下游履行，按 PeopleSoft HCM、SAP SuccessFactors 及 Oracle Fusion Cloud HCM 对照薪酬管理任务。",
+        "purpose": "review",
+        "conclusion": "制度、个人核定和工资采用的责任清楚。年度奖金主路径有授予状态冲突，按人持续津贴、奖金目标来源、周期调薪预算计量尚缺可验收的决定。市场定位、经理规划和员工薪酬沟通与套件有差距。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "复算图册 95 组金额或来源，核对 199 张交付图与留存的逐图检查。",
+            "result": "passed",
+            "evidence": "docs/verification/224-compensation-management-review.md"
+          },
+          {
+            "check": "从年度奖金路径逐站核查林禾的名单、预占、首次授予和到账，E04 已授予与 E07 待预占冲突。",
+            "result": "failed",
+            "evidence": "docs/verification/224-compensation-management-review.md"
+          },
+          {
+            "check": "按人持续津贴跨任职、同一奖金目标的版本来源、调薪预算按何种增量占用能否从图与合同推出唯一结果。",
+            "result": "failed",
+            "evidence": "docs/verification/224-compensation-management-review.md"
+          },
+          {
+            "check": "二期多待遇及正式结算、三期奖金周期在真实 Go、数据库与外部履行渠道上的产品结果。",
+            "result": "not_run",
+            "evidence": "docs/plans/223-compensation-payroll-roadmap.md"
+          }
+        ],
+        "limitations": [
+          "业务走查针对原型及合同。产品实绩引用 223 的既有验收，本轮未运行产品交易。竞品能力依据注明的官方文档，适用范围按中国客户制度判断。"
         ]
       },
       {

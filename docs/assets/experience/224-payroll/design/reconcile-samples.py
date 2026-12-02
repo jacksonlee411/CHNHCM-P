@@ -190,6 +190,82 @@ equal("已执行部分只核销本行", "G25", executed, amount("G25", "第 02 �
 equal("明确未执行后重办的金额上限", "G25", unsent, amount("G25", "可重新安排上限"))
 equal("未知部分继续占用", "G25", unclear, amount("G25", "仍未知"))
 equal("第一行既有到账保留", "G05 G25", amount("G05", "已到账", "items"), amount("G25", "第 01 行已到账"))
+
+# 同一分配行的状态必须按办理时间前进。
+frozen = next(row for row in rows("E04", "rows") if "GR-01" in row[0])
+allocation = next(row for row in rows("E07", "rows") if "GR-01" in row[-1])
+reserved = next(row for row in rows("E23", "rows") if row[0] == "GR-01")
+confirmed = next(row for row in rows("E10", "rows") if row[0] == "GR-01")
+equal("同一人从冻结到首次授予的四个行状态", "E04 E07 E23 E10",
+      ("甲研发 · 未授予、未预占", "待预占 · GR-01", "已预占，待首次授予", "已授予"),
+      (frozen[1], allocation[-1], reserved[1], confirmed[2]))
+shared("名单改版保留同一分配行", "E03 E04 E05 E07 E23 E10 D05 E14 E24", "GR-01")
+shared("原预占在确认及已授予改派中可查", "E07 E23 E14 E25", "BD-021")
+equal("追加后全额预占使池余额为零", "E07 E23", amount("E07", "可用额度") - award, Decimal(0))
+shared("首次授予回执和已消费后更正均指向原件", "E23 E10 E14 E24", confirmed[3])
+
+# 采用来源从真正的页面字段取，原目标与后继共用同一实际年薪。
+plan_rate = amount("A15", "目标比例")
+equal("周期目标比例取自计划组成项", "A15 E16", plan_rate, amount("E16", "目标比例"))
+equal("周期引用的制度比例只读", "E16", ["目标比例", "12.50%"],
+      next(field for field in rows("E16", "fields") if field[0] == "目标比例"))
+shared("目标组成项在维护、引用、分配和后继中一致", "A15 E16 E05 E29", "MGT-Y / BONUS")
+shared("冻结时实际采用的制度版本", "A15 E16 E05 E29", "MGT-BON-V1")
+shared("周期和分配行保留相同目标取值日", "E02 E05 E29", field_value("E02", "目标取值日"))
+personal_base = number(rows("E05", "rows")[0][1])
+equal("个人基薪乘计划目标比例", "A15 E16 E05", personal_base * plan_rate / 100, money[0])
+reference_base = number(field_value("E29", "个人基准来源").split(" · ")[1])
+for row, rate in zip(rows("E29", "rows"), (Decimal("12.50"), Decimal(10)), strict=True):
+    equal(row[0] + "的比例和目标额", "E29", (rate, reference_base * rate / 100), (number(row[3]), number(row[4])))
+equal("原年薪核定引用与制度版本分别保存", "E05", "AW-BASE-LH · 年基薪核定修订 1", field_value("E05", "个人基准来源"))
+
+# 四月和五月分别核对发薪任职、金额及正式采用，独立的按任职口径另算。
+shared("同一计划津贴沿个人原件进入工资", "A26 B29 D40", "PRO-M / COMMUTE")
+shared("同一人两岗按人领一份月津贴", "B29 D40", "方晴")
+shared("改派后沿用同一按人待遇", "B29 D40", "AW-TR-41")
+monthly = amount("A26", "固定月额（元）")
+equal("个人整月约定来自计划", "A26 B29 D40",
+      (monthly, monthly), (amount("B29", "约定月额（元）"), amount("D40", "整月月额（元）")))
+april, may = rows("D40", "rows")
+for row, expected in ((april, (monthly, 0)), (may, (0, monthly))):
+    by_assignment = tuple(number(cell) for cell in row[1:3])
+    equal(row[0] + "分任职及合计", "B29 D40", (*expected, sum(expected)), (*by_assignment, number(row[3])))
+equal("跨月改派后的原采用和新采用可分别查回", "D40", ("APR-A · TR-APR-41", "MAY-B · TR-MAY-41"), (april[4], may[4]))
+per_job = rows("D40", "rows", 1)[0]
+equal("按任职时两个整月身份各自采用", "A26 D40", (monthly, monthly, monthly * 2),
+      tuple(number(cell) for cell in per_job[1:4]))
+equal("制度示例与实际核对的两种口径总额", "A26 D40",
+      tuple(number(row[3]) for row in rows("A26", "rows")), (number(april[3]), number(per_job[3])))
+
+# 调薪的两个成本数从工资、日期及年度频率独立导出，只核销选定口径。
+effective = date.fromisoformat(field_value("E13", "授予生效日"))
+year_end = date.fromisoformat(field_value("E26", "财年结束"))
+year_months = int(number(field_value("E26", "原薪资频率")))
+assert effective.day == 1 and effective.year == year_end.year and year_end.month == 12 and year_months == 12
+months = year_end.month - effective.month + 1
+raise_parts = [amount("E27", field) for field in ("绩效加薪（元/月）", "普调（元/月）")]
+monthly_raise = amount("E27", "新月薪（元）") - amount("E27", "原月薪（元）")
+equal("两项月增资合为一份后继基本工资", "E27 E13 E30", sum(raise_parts), monthly_raise)
+fiscal, annual = monthly_raise * months, monthly_raise * year_months
+budget = number(rows("E26", "rows")[0][2])
+equal("月增额、本财年、年化及本行预占前后余额", "E26 E27",
+      (monthly_raise, fiscal, annual, budget, budget - fiscal), tuple(map(number, rows("E27", "rows")[0])))
+shortfall = tuple(number(v) for v in rows("E28", "rows")[0])
+equal("年化硬池不足保留原额度", "E26 E27 E28",
+      (amount("E27","原月薪（元）"),amount("E27","新月薪（元）"),fiscal,annual,budget,annual-budget), shortfall)
+equal("本财年与年化两池的计量选择", "E26 E27 E28",
+      ("本财年增资", "本财年增资", "年化增资"), tuple(field_value(id, "计量口径") for id in ("E26","E27","E28")))
+for row, delta in zip(rows("E13", "rows"), raise_parts, strict=True):
+    equal(row[0] + "按两种口径的额度", "E13 E27", (delta, delta * months, delta * year_months),
+          tuple(number(v) for v in row[1:]))
+equal("预占转用后无二次扣款", "E13 E27 E30", (fiscal, 0, fiscal, budget-fiscal),
+      tuple(number(v) for v in rows("E30", "rows")[0][1:]))
+equal("确认月薪与实际增资构成金额一致", "E27 E30",
+      amount("E27", "原月薪（元）") + sum(number(row[1]) for row in rows("E30","rows",1)), amount("E30", "核定月薪（元）"))
+shared("调薪分配行从选择到回执", "E27 E13 E30", "SR-08")
+shared("调薪预占从工作表到正式回执", "E27 E13 E30", "BD-SPR-08")
+shared("同日同任职只形成这份后继工资", "E13 E30", "AW-SPR-08")
+
 if len(sys.argv) > 1:
     Path(sys.argv[1]).write_text(json.dumps(checks, ensure_ascii=False, indent=2) + "\n")
 print(f"{len(checks)} 组来源或金额复核通过。")

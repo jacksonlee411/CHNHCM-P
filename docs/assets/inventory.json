@@ -9324,7 +9324,7 @@
       "document": "CHNHCM-224",
       "source_record": "docs/assets/experience/224-payroll/design/catalog.json",
       "source_repository": "本地 PeopleSoft HRMS 9.1、CubeBox 离线页面核对记录、Oracle PeopleBooks 9.1 / 9.2.055 及 SAP 工资区域、发薪日和浮动薪酬手册",
-      "scope": "工资配置、来源采用、周期分配与履行的桌面设计参照。逐页区分本地组件观察、手册对照及项目自有规则。制度期限与删除、任职办理权和双日历受限视图另列本仓的合同及验收依据。",
+      "scope": "工资配置、来源采用、周期分配与履行的桌面设计参照。逐页区分本地组件观察、手册对照及项目自有规则。制度期限与删除、任职办理权、双日历受限视图、按人津贴和周期分配等项目决定以本仓合同及原型复验为据。",
       "registered": true,
       "extracted": false,
       "implemented": false,
