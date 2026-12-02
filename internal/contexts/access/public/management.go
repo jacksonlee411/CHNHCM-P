@@ -18,6 +18,10 @@ type Target struct {
 type TargetDirectory func(context.Context, []string) ([]Target, error)
 
 type Definition struct {
+	EffectiveOn string `json:"effectiveOn,omitempty"`
+	RecordID    string `json:"recordId,omitempty"`
+	Inactive    bool   `json:"inactive,omitempty"`
+
 	ActionNames  []string `json:"actionNames,omitempty"`
 	Options      []string `json:"options,omitempty"`
 	Kind         string   `json:"kind"`
@@ -66,22 +70,15 @@ type ManagedAccount struct {
 	Options              []string `json:"options,omitempty"`
 }
 
-type GrantAdoption struct {
-	Role   string `json:"role"`
-	Scope  string `json:"scope"`
-	Fields string `json:"fields"`
-}
 type ManagedGrant struct {
-	BoundTarget     string          `json:"-"`
-	QueryTarget     string          `json:"queryTarget,omitempty"`
-	TargetLabel     string          `json:"targetLabel,omitempty"`
-	Denied          bool            `json:"denied"`
-	Read            []string        `json:"readFields,omitempty"`
-	Write           []string        `json:"writeFields,omitempty"`
-	Distinguish     bool            `json:"distinguish,omitempty"`
-	CanRevoke       bool            `json:"canRevoke,omitempty"`
-	Adoption        *GrantAdoption  `json:"adoption,omitempty"`
-	AdoptionOptions []GrantAdoption `json:"adoptionOptions,omitempty"`
+	BoundTarget string   `json:"-"`
+	QueryTarget string   `json:"queryTarget,omitempty"`
+	TargetLabel string   `json:"targetLabel,omitempty"`
+	Denied      bool     `json:"denied"`
+	Read        []string `json:"readFields,omitempty"`
+	Write       []string `json:"writeFields,omitempty"`
+	Distinguish bool     `json:"distinguish,omitempty"`
+	CanRevoke   bool     `json:"canRevoke,omitempty"`
 
 	ID       string     `json:"id"`
 	Subject  string     `json:"subject"`
@@ -132,6 +129,9 @@ type VersionImpact struct {
 	Token      string             `json:"token,omitempty"`
 }
 type ManagementView struct {
+	RoleRecords []Definition `json:"roleRecords,omitempty"`
+	Today       string       `json:"today,omitempty"`
+
 	ProxyDays int            `json:"proxyDays,omitempty"`
 	Panel     string         `json:"panel,omitempty"`
 	Panels    []string       `json:"panels,omitempty"`

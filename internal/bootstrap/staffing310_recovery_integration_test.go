@@ -8,7 +8,6 @@ import (
 	staff "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"context"
-	"fmt"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"testing"
 	"time"
@@ -130,7 +129,7 @@ func TestStaffing310GradeReplanAndSwaps(t *testing.T) {
 		t.Run(string(k), func(t *testing.T) {
 			v := create310(h, string(k), "REPLAN310", []string{aid}, family["id"].(string))
 			store := *original.Store.(*db.Store)
-			trace := &replanTrace307{reached: make(chan struct{}), release: make(chan struct{})}
+			trace := newReplanTrace307("staffing.grade", f.instance, aid, bid)
 			cfg := store.Pool.Config()
 			cfg.ConnConfig.Tracer = trace
 			p, e := pgxpool.NewWithConfig(f.ctx, cfg)
@@ -146,12 +145,12 @@ func TestStaffing310GradeReplanAndSwaps(t *testing.T) {
 			h.correct(string(k), v, map[string]any{"gradeIds": []string{bid}}, nil, 200)
 			close(trace.release)
 			must(t, <-errs)
-			out := <-done
-			if out.Outcome != "rejected" || out.Failure.Code != "M03_CONFLICT" || trace.rollbacks.Load() < 1 || trace.guards.Load() < 3 {
-				t.Fatalf("no safe replan: %+v rollback=%d guards=%d", out, trace.rollbacks.Load(), trace.guards.Load())
-			}
+			trace.checkConflict(t, <-done)
 			// Opposite member changes on different consumers share sorted Grade guards.
 			v = h.refresh(string(k), v)
+			if members := rec307(v)["gradeIds"].([]any); len(members) != 1 || members[0] != bid {
+				t.Fatalf("stale write changed committed Grade members: %v", members)
+			}
 			other := create310(h, string(k), "SWAP310", []string{aid}, family["id"].(string))
 			results := make(chan staff.Result, 2)
 			ready := make(chan struct{})
@@ -171,7 +170,7 @@ func TestStaffing310GradeReplanAndSwaps(t *testing.T) {
 					t.Fatal("opposite swaps failed")
 				}
 			}
-			t.Log(fmt.Sprintf("%s rollback=%d sharedGuardQueries=%d swaps=2", k, trace.rollbacks.Load(), trace.guards.Load()))
+			t.Logf("%s dependency guards before and after replan: %v, swaps=2", k, trace.attempts[:2])
 		})
 	}
 }

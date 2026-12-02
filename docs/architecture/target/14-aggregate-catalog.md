@@ -257,11 +257,11 @@
 
 | 目标对象 | 聚合归属及唯一写端口 |
 | --- | --- |
-| [Principal（访问主体）](17-terminology-glossary.md#term-x03-principal) / [RoleGrant（角色授权）](17-terminology-glossary.md#term-x03-rolegrant) | Principal与RoleGrant独立根 / RegisterPrincipal、DisablePrincipal、GrantRole、AdoptGrantVersion、RevokeGrant |
+| [Principal（访问主体）](17-terminology-glossary.md#term-x03-principal) / [RoleGrant（角色授权）](17-terminology-glossary.md#term-x03-rolegrant) | Principal与RoleGrant独立根 / RegisterPrincipal、DisablePrincipal、GrantRole、RevokeGrant |
 | [DataScope（数据访问范围）](17-terminology-glossary.md#term-x03-datascope) / [FieldPolicy（字段访问策略）](17-terminology-glossary.md#term-x03-fieldpolicy) | AccessPolicy根 / PublishAccessPolicy、RetireAccessPolicy |
 | [ProcessingPurpose（个人信息处理目的）](17-terminology-glossary.md#term-x03-processingpurpose) / [Retention（数据保留策略）](17-terminology-glossary.md#term-x03-retentionpolicy) | PurposePolicy与RetentionPolicy独立根 / DefinePurpose |
 | [AccessDecision（访问判定结果）](17-terminology-glossary.md#term-x03-accessdecision) / [ExportAudit（导出审计）](17-terminology-glossary.md#term-x03-exportaudit) | AccessDecision请求内计算结果 / EvaluateAccess；ExportAudit最小操作事件 / RecordExportEvent |
-| [RoleDefinition（角色定义）](17-terminology-glossary.md#term-x03-roledefinition) / [CapabilityRef（操作能力引用）](17-terminology-glossary.md#term-x03-capabilityref) | RoleDefinition配置根 / PublishRoleDefinition、RetireRoleDefinition |
+| [RoleDefinition（角色定义）](17-terminology-glossary.md#term-x03-roledefinition) / [CapabilityRef（操作能力引用）](17-terminology-glossary.md#term-x03-capabilityref) | RoleDefinition按日配置根 / 新增生效记录、更正记录、删除记录 |
 
 ## X04 任务、作业与人工核对
 

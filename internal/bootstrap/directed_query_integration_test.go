@@ -48,7 +48,7 @@ func (m *queryManager) role(purpose, kind, id string) access.Definition {
 		actions = append(actions, "employment.directory")
 		fields = []string{"arrangement", "basis"}
 	}
-	key := m.cmd(m.root, access.ManagementCommand{Operation: "version.publish", Version: &access.Definition{Kind: "role", Name: "查询" + purpose, Actions: actions},
+	key := m.cmd(m.root, access.ManagementCommand{Operation: "role.add", Version: &access.Definition{Kind: "role", EffectiveOn: "1900-01-01", Name: "查询" + purpose, Actions: actions},
 		NewScope: &access.Definition{Kind: "scope", Name: "委派边界", TargetKind: kind, TargetID: id}, NewFields: &access.Definition{Kind: "fields", Name: "查询字段", Read: fields}}, 200)["target"].(string)
 	for _, d := range viewMgmt(m.t, m.root, "roles?object="+key).Versions {
 		if d.ID == key {
@@ -391,7 +391,7 @@ func (m *queryManager) readOrdering(role access.Definition, term, path string) {
 	}
 }
 
-func TestAccessDirectedGrantExpiryDenialAndAdoption(t *testing.T) {
+func TestAccessDirectedGrantExpiryDenialAndRoleChanges(t *testing.T) {
 	x := setupDatedAssignment(t, "2026-11-01", "名录长期人员")
 	m := newQueryManager(x.h.f, x.bu)
 	other := x.h.b.call("POST", "/api/v1/persons", planBody{"submissionId": foundation.NewID(), "name": "名录代理人员"}, "", 200)["id"].(string)
@@ -433,21 +433,19 @@ func TestAccessDirectedGrantExpiryDenialAndAdoption(t *testing.T) {
 	}
 	outside := publishScope(1, other)
 	original := grantsPath + "&record=" + grant + "&choices=1&q=" + grant
-	if g := viewMgmt(t, m.root, original).Grants[0]; g.Adoption != nil || len(g.AdoptionOptions) != 0 {
-		t.Fatal("offered adoption outside the original appointment")
-	}
 	cmd := access.ManagementCommand{Operation: "grant.adopt", Subject: m.account, ID: grant, Revision: 1, Role: role.ID, Scope: outside, Fields: role.Fields}
-	m.cmd(m.root, cmd, 403)
+	m.cmd(m.root, cmd, 400)
 	valid := publishScope(2, x.person)
+	role.EffectiveOn = time.Now().In(foundation.Shanghai).Format(time.DateOnly)
+	role.RecordID = ""
+	role.Scope = outside
+	change := access.ManagementCommand{Operation: "role.add", Version: &role, Revision: role.Number}
+	m.cmd(m.root, change, 400)
+	role.Scope = valid
+	m.cmd(m.root, change, 200)
 	g := viewMgmt(t, m.root, original).Grants[0]
-	if g.Adoption == nil || g.Adoption.Scope != valid || len(g.AdoptionOptions) != 1 || g.AdoptionOptions[0] != *g.Adoption {
-		t.Fatal("form should offer only the version covering the retained appointment")
-	}
-	cmd.Scope = valid
-	m.cmd(m.root, cmd, 200)
-	g = viewMgmt(t, m.root, original).Grants[0]
-	if g.Revision != 2 || g.QueryTarget != x.hire["assignment"] || g.Scope != valid {
-		t.Fatal("adopting a usable version changed the original target")
+	if g.Revision != 1 || g.QueryTarget != x.hire["assignment"] {
+		t.Fatal("role change modified personal target or issue")
 	}
 
 	directory := m.role("directory", "person", other)

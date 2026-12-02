@@ -14,7 +14,7 @@ type PolicyVersion struct {
 type VersionBinding struct{ Role, Scope, Fields string }
 
 // AssignmentChange is accepted by the Access writer inside a caller-owned,
-// authorized transaction. Issue uses revision zero. Adopt and revoke name the
+// authorized transaction. Issue uses revision zero. Revocation names the
 // observed revision. The request ID belongs to exactly one command payload.
 type AssignmentChange struct {
 	Operation, ID, Subject, RequestID, Actor string

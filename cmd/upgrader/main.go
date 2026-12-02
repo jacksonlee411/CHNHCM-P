@@ -11,15 +11,17 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"os"
 	"time"
 )
 
 func main() {
-	mode := flag.String("mode", "migrate", "migrate, initialize, runtime-roles, access-admin, access-change, local-password, country-catalog, geoarea-catalog, personnel-retention, probation-reconcile, t04-reconcile; inputs are JSON on stdin")
+	mode := flag.String("mode", "migrate", "migrate, role-cutover-review, initialize, runtime-roles, access-admin, access-change, local-password, country-catalog, geoarea-catalog, personnel-retention, probation-reconcile, t04-reconcile; inputs are JSON on stdin")
 	apply := flag.Bool("apply", false, "apply the selected reconciliation; defaults to preview")
 	optionalCatalog := flag.Bool("skip-unauthorized-catalog", false, "during local startup, skip a catalog when the account lacks current access")
+	roleCutover := flag.String("role-cutover", "", "JSON file of reviewed conflicting role choices for migration 00072")
 	flag.Parse()
 	reconcile := *mode == "probation-reconcile" || *mode == "t04-reconcile"
 	if *apply && !reconcile {
@@ -80,12 +82,49 @@ func main() {
 	if dsn == "" {
 		fail("CHNHCM_ADMIN_DATABASE_URL is required")
 	}
-	p, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		fail("invalid admin connection configuration")
+	}
+	if *roleCutover != "" {
+		if *mode != "migrate" {
+			fail("-role-cutover requires migrate")
+		}
+		data, err := os.ReadFile(*roleCutover)
+		if err != nil {
+			fail(err.Error())
+		}
+		var choices []struct {
+			Instance string   `json:"instanceId"`
+			Role     string   `json:"roleId"`
+			Config   string   `json:"configId"`
+			Bindings []string `json:"bindings"`
+		}
+		if err := json.Unmarshal(data, &choices); err != nil || len(choices) == 0 {
+			fail("invalid role cutover choices")
+		}
+		for _, c := range choices {
+			if !foundation.ValidID(c.Instance) || !foundation.ValidID(c.Role) || !foundation.ValidID(c.Config) || c.Bindings == nil {
+				fail("invalid role cutover identity or bindings")
+			}
+		}
+		cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+			_, err := conn.Exec(ctx, "SELECT set_config('chnhcm.role_cutover',$1,false)", string(data))
+			return err
+		}
+	}
+	p, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		fail("invalid admin connection configuration")
 	}
 	defer p.Close()
 	switch *mode {
+	case "role-cutover-review":
+		var review json.RawMessage
+		review, err = bootstrap.RoleCutoverReview(ctx, p)
+		if err == nil {
+			err = json.NewEncoder(os.Stdout).Encode(review)
+		}
 	case "personnel-retention":
 		err = bootstrap.DisposeExpiredPersonnel(ctx, p)
 	case "migrate":

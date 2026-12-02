@@ -59,7 +59,7 @@ func (m *manager) describeEvents(events []access.ManagementEvent, grants []acces
 				return "", err
 			}
 			role, scope, _ := m.binding(r, s, f)
-			e.Summary = fmt.Sprintf("%s · V%d / %s / %s", role.Name, role.Number, m.targetLabel(scope.TargetID), grantSource(g.Source))
+			e.Summary = fmt.Sprintf("%s / %s / %s", role.Name, m.targetLabel(scope.TargetID), grantSource(g.Source))
 			if g.Denied {
 				e.Summary = "显式拒绝 · " + e.Summary
 			}
@@ -88,6 +88,12 @@ func (m *manager) describeEvents(events []access.ManagementEvent, grants []acces
 		for _, d := range mandates {
 			if d.ID == e.Target {
 				l := d.Limit
+				if err := m.tx.QueryRow(m.ctx, "SELECT role_id::text,scope_id::text,fields_id::text FROM access.management_mandate WHERE instance_id=$1 AND id=$2", m.instance, d.ID).Scan(&l.Role, &l.Scope, &l.Fields); err != nil {
+					return err
+				}
+				if !m.canDelegate(l, owner) {
+					break
+				}
 				summary := m.mandateLabel(l)
 				e.Summary = m.targetLabel(l.Owner) + " / " + m.versions[definitionKey{"role", l.Role}].Name
 				if e.Operation == "mandate.revoke" {
@@ -125,7 +131,7 @@ func (m *manager) versionImpact(d access.Definition, q access.ManagementQuery) (
 	for _, g := range grants {
 		a, ok := owners[g.Subject]
 		visible := ok && m.ownerScope("assign", a.Owner) && m.allowedTerm("assign", m.terms(g, a.Owner))
-		live := g.State == "active" || g.State == "future"
+		live := g.State == "active" || g.State == "future" || d.Kind == "role" && g.State == "disabled"
 		if live {
 			if !visible || a.ID == m.actor || a.ID == m.protected {
 				complete = false
@@ -143,19 +149,28 @@ func (m *manager) versionImpact(d access.Definition, q access.ManagementQuery) (
 			impact.References = append(impact.References, access.VersionReference{ID: g.ID, Subject: a.ID, Account: a.Login, Kind: "grant", State: g.State, Summary: m.grantLabel(g)})
 		}
 	}
-	rows, err := m.tx.Query(m.ctx, `SELECT m.id::text,m.principal_id::text,m.owner_id::text,m.rights,m.role_id::text,m.scope_id::text,m.fields_id::text,m.max_proxy_days,m.valid_until`+mandateFrom+`WHERE m.instance_id=$1 AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp())
- AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL AND (CASE $2 WHEN 'role' THEN m.role_id WHEN 'scope' THEN m.scope_id WHEN 'fields' THEN m.fields_id END)=$3::uuid`, m.instance, d.Kind, d.ID)
+	rows, err := m.tx.Query(m.ctx, `SELECT m.id::text,m.principal_id::text,m.owner_id::text,m.rights,
+ coalesce(p.config_id,m.role_id)::text,CASE WHEN m.scope_id=issued.scope_id THEN coalesce(pub.scope_id,m.scope_id) ELSE m.scope_id END::text,
+ coalesce(pub.fields_id,m.fields_id)::text,m.max_proxy_days,m.valid_until,coalesce(p.inactive,false)
+ FROM access.management_mandate m JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(m.instance_id,'role',m.role_id)
+ LEFT JOIN access.management_publication issued ON (issued.instance_id,issued.kind,issued.version_id)=(m.instance_id,'role',m.role_id)
+ LEFT JOIN access.role_period p ON (p.instance_id,p.role_id)=(m.instance_id,origin.definition_id) AND p.period @> (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
+ LEFT JOIN access.management_publication pub ON (pub.instance_id,pub.kind,pub.version_id)=(m.instance_id,'role',p.config_id)
+ WHERE m.instance_id=$1 AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp())
+ AND (CASE $2 WHEN 'role' THEN origin.definition_id WHEN 'scope' THEN CASE WHEN m.scope_id=issued.scope_id THEN coalesce(pub.scope_id,m.scope_id) ELSE m.scope_id END
+ WHEN 'fields' THEN coalesce(pub.fields_id,m.fields_id) END)=$3::uuid`, m.instance, d.Kind, d.ID)
 	if err != nil {
 		return nil, 0, 0, err
 	}
 	type ref struct {
 		id, subject string
+		inactive    bool
 		limit       access.ManagementLimit
 	}
 	refs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ref, error) {
 		var x ref
 		l := &x.limit
-		err := row.Scan(&x.id, &x.subject, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until)
+		err := row.Scan(&x.id, &x.subject, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until, &x.inactive)
 		return x, err
 	})
 	if err != nil {
@@ -169,10 +184,42 @@ func (m *manager) versionImpact(d access.Definition, q access.ManagementQuery) (
 		}
 		if visible {
 			l := x.limit
+			state := "active"
+			if x.inactive || m.roleUnavailable(m.versions[definitionKey{"role", l.Role}]) {
+				state = "disabled"
+			}
 			impact.Mandates++
 			affected[a.ID] = true
 			parts = append(parts, "m/"+x.id)
-			impact.References = append(impact.References, access.VersionReference{ID: x.id, Subject: x.subject, Account: a.Login, Kind: "mandate", State: "active", Summary: m.mandateLabel(l)})
+			impact.References = append(impact.References, access.VersionReference{ID: x.id, Subject: x.subject, Account: a.Login, Kind: "mandate", State: state, Summary: m.mandateLabel(l)})
+		}
+	}
+	if d.Kind == "scope" || d.Kind == "fields" {
+		future, tokens, allVisible, err := m.futurePolicyReferences(d, owners)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+		complete = complete && allVisible
+		parts = append(parts, tokens...)
+		counted := map[string]bool{}
+		for _, ref := range impact.References {
+			if ref.State == "active" || ref.State == "future" || ref.Kind == "mandate" {
+				counted[ref.ID] = true
+			}
+		}
+		for _, ref := range future {
+			if counted[ref.ID] {
+				continue
+			}
+			counted[ref.ID] = true
+			affected[ref.Subject] = true
+			if ref.Kind == "mandate" {
+				impact.Mandates++
+			} else {
+				impact.Grants++
+			}
+			impact.References = slices.DeleteFunc(impact.References, func(r access.VersionReference) bool { return r.ID == ref.ID })
+			impact.References = append(impact.References, ref)
 		}
 	}
 	impact.Accounts = len(affected)
@@ -198,4 +245,55 @@ func (m *manager) versionImpact(d access.Definition, q access.ManagementQuery) (
 	start, end, page := window(q, total)
 	impact.References = impact.References[start:end]
 	return impact, total, page, nil
+}
+
+// A scheduled role can introduce a policy dependency before the personal grant ends.
+// Include this in retirement review even if a different policy applies on today's date.
+func (m *manager) futurePolicyReferences(d access.Definition, owners map[string]access.ManagedAccount) ([]access.VersionReference, []string, bool, error) {
+	rows, err := m.tx.Query(m.ctx, `SELECT 'grant',a.grant_id::text,a.principal_id::text,b.role_id::text,b.scope_id::text,b.fields_id::text,
+ a.source,a.purpose,a.valid_from,a.valid_until,NULL::text[],NULL::text,0,b.period::text
+ FROM access.grant_configuration_period b JOIN access.grant_assignment a USING(instance_id,grant_id)
+ WHERE b.instance_id=$1 AND b.operation<>'revoke' AND lower(b.period)>(statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
+ AND (b.valid_until IS NULL OR b.valid_from<b.valid_until)
+ AND (CASE $2 WHEN 'scope' THEN b.scope_id ELSE b.fields_id END)=$3::uuid
+ UNION ALL SELECT 'mandate',m.id::text,m.principal_id::text,b.config_id::text,s.version_id::text,coalesce(b.fields_id,m.fields_id)::text,
+ '','',NULL,m.valid_until,m.rights,m.owner_id::text,m.max_proxy_days,b.period::text
+ FROM access.management_mandate m JOIN access.role_binding_period b ON (b.instance_id,b.original_id)=(m.instance_id,m.role_id)
+ JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(m.instance_id,'scope',CASE WHEN m.scope_id=b.original_scope THEN b.scope_id ELSE m.scope_id END)
+ WHERE m.instance_id=$1 AND m.revoked_at IS NULL AND lower(b.period)>(statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
+ AND (m.valid_until IS NULL OR m.valid_until>(lower(b.period)::timestamp AT TIME ZONE 'Asia/Shanghai'))
+ AND (CASE $2 WHEN 'scope' THEN s.version_id ELSE coalesce(b.fields_id,m.fields_id) END)=$3::uuid
+ ORDER BY 1,2,14`, m.instance, d.Kind, d.ID)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	defer rows.Close()
+	var references []access.VersionReference
+	var tokens []string
+	complete := true
+	for rows.Next() {
+		var kind, period string
+		var g access.ManagedGrant
+		var l access.ManagementLimit
+		var owner *string
+		if err := rows.Scan(&kind, &g.ID, &g.Subject, &g.Role, &g.Scope, &g.Fields, &g.Source, &g.Purpose, &g.From, &g.Until, &l.Rights, &owner, &l.MaxProxyDays, &period); err != nil {
+			return nil, nil, false, err
+		}
+		a, known := owners[g.Subject]
+		visible := known && m.ownerScope("assign", a.Owner) && m.allowedTerm("assign", m.terms(g, a.Owner))
+		summary := m.grantLabel(g)
+		if kind == "mandate" {
+			l.Role, l.Scope, l.Fields, l.Owner, l.Until = g.Role, g.Scope, g.Fields, *owner, g.Until
+			visible = known && m.ownerScope("delegate", a.Owner) && m.canDelegate(l, a.Owner)
+			summary = m.mandateLabel(l)
+		}
+		if !visible || g.Subject == m.actor || g.Subject == m.protected {
+			complete = false
+		}
+		if visible {
+			references = append(references, access.VersionReference{ID: g.ID, Subject: g.Subject, Account: a.Login, Kind: kind, State: "future", Summary: summary})
+			tokens = append(tokens, strings.Join([]string{kind, g.ID, g.Role, g.Scope, g.Fields, period}, "/"))
+		}
+	}
+	return references, tokens, complete, rows.Err()
 }
