@@ -125,8 +125,9 @@ type RateContext struct {
 	Writable    []string          `json:"writable"`
 }
 type MenuAccess struct {
-	Plans      bool `json:"plans"`
-	GradeRates bool `json:"gradeRates"`
+	Recommendations bool `json:"recommendations"`
+	Plans           bool `json:"plans"`
+	GradeRates      bool `json:"gradeRates"`
 }
 type RateService interface {
 	Menu(context.Context, foundation.Credentials) (MenuAccess, error)

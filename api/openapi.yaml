@@ -13975,6 +13975,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/compensation/plan-recommendations:
+    get:
+      operationId: getPlanRecommendations
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: 当日适用的推荐顺序及获权办理动作
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanRecommendationView'}
+        default:
+          description: 读取失败
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+    post:
+      operationId: savePlanRecommendation
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlanRecommendationInput'}
+      responses:
+        '200':
+          description: 办理原件
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanRecommendation'}
+        default:
+          description: 办理失败
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
   /api/v1/compensation/plans:
     get:
       operationId: listCompensationPlans
@@ -15044,6 +15083,7 @@ components:
         payDate: {type: string}
         adjustment: {type: string}
         days: {type: array, items: {type: string}}
+        unchanged: {type: boolean}
         deleted: {type: boolean}
     PayrollShare:
       type: object
@@ -15390,8 +15430,10 @@ components:
     AllowanceChoice:
       type: object
       additionalProperties: false
-      required: [planId, planName, planRevision, scopeVersion, componentId, name, entitlement, currency, frequency, unit, standard]
+      required: [payers, planId, planName, planRevision, scopeVersion, componentId, name, entitlement, currency, frequency, unit, standard]
       properties:
+        recommendationRank: {type: integer}
+        payers: {type: array, items: {$ref: '#/components/schemas/AllowancePayAssignment'}}
         planId: {type: string, format: uuid}
         planName: {type: string}
         planRevision: {type: string, format: uuid}
@@ -15502,6 +15544,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        recommendationRank: {type: integer}
         currency: {type: string, enum: [CNY]}
         frequency: {type: string, enum: [MONTH, YEAR]}
         unit: {type: string, enum: [PER_MONTH, PER_YEAR]}
@@ -16331,15 +16374,68 @@ components:
             $ref: '#/components/schemas/CompensationRateCandidate'
       required:
       - items
+    PlanPreference:
+      type: object
+      additionalProperties: false
+      required: [planId, priority, name, planRevision, scopeVersion]
+      properties:
+        planId: {type: string, format: uuid}
+        priority: {type: integer}
+        name: {type: string}
+        planRevision: {type: string, format: uuid}
+        scopeVersion: {type: string, format: uuid}
+    PlanRecommendation:
+      type: object
+      additionalProperties: false
+      required: [from, revision, entries, operator, recordedAt]
+      properties:
+        from: {type: string, format: date}
+        revision: {type: string, format: uuid}
+        entries: {type: array, items: {$ref: '#/components/schemas/PlanPreference'}}
+        deleted: {type: boolean}
+        operator: {type: string}
+        recordedAt: {type: string, format: date-time}
+    PlanRecommendationInput:
+      type: object
+      additionalProperties: false
+      required: [from, entries]
+      properties:
+        from: {type: string, format: date}
+        expectedVersion: {type: string, format: uuid}
+        delete: {type: boolean}
+        entries:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [planId, priority, planRevision]
+            properties:
+              planId: {type: string, format: uuid}
+              priority: {type: integer, minimum: 1}
+              planRevision: {type: string, format: uuid}
+    PlanRecommendationView:
+      type: object
+      required: [businessAt, defaultEffectiveDate, candidates, history, actions]
+      additionalProperties: false
+      properties:
+        businessAt: {type: string, format: date}
+        defaultEffectiveDate: {type: string, format: date}
+        version: {type: string, format: uuid}
+        current: {$ref: '#/components/schemas/PlanRecommendation'}
+        candidates: {type: array, items: {$ref: '#/components/schemas/PlanPreference'}}
+        history: {type: array, items: {$ref: '#/components/schemas/PlanRecommendation'}}
+        actions: {type: array, items: {type: string}}
     CompensationMenu:
       type: object
       additionalProperties: false
       properties:
+        recommendations: {type: boolean}
         gradeRates:
           type: boolean
         plans:
           type: boolean
       required:
+      - recommendations
       - gradeRates
       - plans
     CompensationReference:

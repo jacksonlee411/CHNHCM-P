@@ -79,17 +79,16 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
     setNotice('');
     committed.current = false;
     key.current = crypto.randomUUID();
+    const from =
+      row?.from || location.state?.editAt || at || (data.history.length ? '' : data.defaultEffectiveDate);
     setDraft({
       componentId: component,
       purpose,
-      from: row?.from || data.defaultEffectiveDate,
+      from,
       item: row?.item || (purpose === 'BASE_PAY' ? 'BASIC' : item.frequency === 'DAY' ? 'MEAL' : 'ALLOWANCE'),
       frequency: row?.frequency || item.frequency,
       factor: row?.factor || (item.frequency === 'YEAR' ? 12 : 1),
-      expectedRevision:
-        row?.revision ||
-        data.records.filter((r) => r.from <= data.defaultEffectiveDate).at(-1)?.revision ||
-        '',
+      expectedRevision: row?.revision || data.records.filter((r) => r.from <= from).at(-1)?.revision || '',
     });
   };
   useEffect(() => {
@@ -159,7 +158,13 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
         data &&
         (draft ? (
           <>
-            <Button variant="contained" key="save" type="submit" form="mapping-editor" disabled={busy || conflict}>
+            <Button
+              variant="contained"
+              key="save"
+              type="submit"
+              form="mapping-editor"
+              disabled={busy || conflict}
+            >
               保存
             </Button>
             <Button disabled={busy} onClick={() => exit.request(back)}>

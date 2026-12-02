@@ -44,6 +44,7 @@ type Decision struct {
 }
 
 type Applicability interface {
+	Recommendations
 	Normalize(Scope) (Scope, error)
 	PermitsDimension(Scope, string, string) bool
 	SavePlanScope(context.Context, string, string, Scope, foundation.Period, []Member) (Policy, error)

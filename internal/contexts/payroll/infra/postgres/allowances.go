@@ -28,6 +28,15 @@ func allowancePeriods(event c.Delivery, id string, span f.Period) []c.AllowanceP
 	return out
 }
 
+func (s *Store) overlapDuring(ctx context.Context, stream, id string, windows []f.Period) (bool, error) {
+	for _, w := range windows {
+		overlaps, e := s.Feed.AllowanceOverlap(ctx, stream, id, w)
+		if e != nil || overlaps {
+			return overlaps, e
+		}
+	}
+	return false, nil
+}
 func (s *Store) allowanceStatus(ctx context.Context, id string, v *p.Trial) error {
 	streams, e := s.Feed.AllowanceStreams(ctx, id)
 	if e != nil {
@@ -43,6 +52,16 @@ func (s *Store) allowanceStatus(ctx context.Context, id string, v *p.Trial) erro
 			return e
 		}
 		used := v.AllowanceVersions[stream]
+		if used > 0 {
+			overlap, e := s.overlapDuring(ctx, stream, id, windows)
+			if e != nil {
+				return e
+			}
+			if overlap {
+				v.Status = "STALE"
+				return nil
+			}
+		}
 		if used == head {
 			continue
 		}

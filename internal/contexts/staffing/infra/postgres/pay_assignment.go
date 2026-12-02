@@ -106,6 +106,27 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 	return out, nil
 }
 
+// PayCoverageChanged compares the immutable term segments actually covering this payroll period.
+func (s *Store) PayCoverageChanged(ctx context.Context, enterprise, subject, id, source, today string, period foundation.Period) (bool, error) {
+	current, err := s.PayAssignment(ctx, enterprise, subject, id, period.From, today, false)
+	if err != nil || current.Source == source {
+		return false, err
+	}
+	if current.Cancelled {
+		return true, nil
+	}
+	tx, ok := dbtx.From(ctx)
+	if !ok {
+		return false, errors.New("pay coverage requires a bound transaction")
+	}
+	var changed bool
+	err = tx.QueryRow(ctx, `SELECT range_agg(period * daterange($5,$6,'[)')) FILTER (WHERE version=$3)
+ IS DISTINCT FROM range_agg(period * daterange($5,$6,'[)')) FILTER (WHERE version=$4)
+ FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version IN ($3,$4)
+ AND period && daterange($5,$6,'[)')`, s.Instance, id, source, current.Source, period.From, period.Until).Scan(&changed)
+	return changed, err
+}
+
 // Apply the same current M04 query scope to each potential paying post.
 func (s *Store) PayPersonPosts(ctx context.Context, enterprise, subject, person, day, today string) ([]st.PayAssignment, error) {
 	tx, ok := dbtx.From(ctx)

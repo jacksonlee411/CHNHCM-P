@@ -28,6 +28,32 @@ func (s *Store) AllowanceStreams(ctx context.Context, assignment string) ([]stri
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
+
+// Published histories from before the entitlement guard remain immutable. Check the paying
+// assignment and the actual overlapping days before using a legacy pair in a new trial.
+func (s *Store) AllowanceOverlap(ctx context.Context, source, assignment string, span f.Period) (bool, error) {
+	return s.allowanceOverlap(ctx, source, assignment, span, "")
+}
+func (s *Store) allowanceOverlap(ctx context.Context, source, assignment string, span f.Period, decisionDay string) (bool, error) {
+	tx, e := feedTx(ctx)
+	if e != nil {
+		return false, e
+	}
+	var overlaps bool
+	e = tx.QueryRow(ctx, `WITH decisions AS (
+  SELECT DISTINCT ON(a.id,r.from_date) a.id,a.entitlement,r.from_date,r.pay_assignment,r.fact
+  FROM compensation.allowance root JOIN compensation.allowance a USING(instance_id,person_id,component_id)
+  JOIN compensation.allowance_revision r ON (r.instance_id,r.source_id)=(a.instance_id,a.id)
+  WHERE root.instance_id=$1 AND root.id=$2 ORDER BY a.id,r.from_date,r.ordinal DESC
+ ), spans AS (
+  SELECT *,daterange(from_date,least((fact->>'until')::date,lead(from_date) OVER(PARTITION BY id ORDER BY from_date)),'[)') AS period FROM decisions
+ ) SELECT EXISTS(SELECT FROM spans chosen JOIN spans other ON other.entitlement<>chosen.entitlement AND other.period && chosen.period
+   WHERE chosen.id=$2 AND chosen.pay_assignment=$3 AND (nullif($6,'')::date IS NULL OR chosen.from_date=nullif($6,'')::date)
+   AND (chosen.period * other.period) && daterange($4,nullif($5,'')::date,'[)')
+   AND NOT coalesce((chosen.fact->>'withdraw')::boolean,false) AND NOT coalesce((other.fact->>'withdraw')::boolean,false))`,
+		s.Instance, source, assignment, span.From, span.Until, decisionDay).Scan(&overlaps)
+	return overlaps, e
+}
 func (s *Store) AllowanceHead(ctx context.Context, id string) (n int64, err error) {
 	tx, err := feedTx(ctx)
 	if err != nil {

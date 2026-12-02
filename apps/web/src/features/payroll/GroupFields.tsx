@@ -202,7 +202,9 @@ export function CalendarFields({
   value,
   update,
   groups,
+  editing,
 }: {
+  editing: boolean;
   value: CalendarInput;
   update: (v: CalendarInput) => void;
   groups: Group[];
@@ -215,7 +217,7 @@ export function CalendarFields({
         required
         label="工资组"
         value={value.groupId}
-        disabled={!!value.expectedVersion}
+        disabled={editing}
         onChange={(e) => update({ ...value, groupId: e.target.value })}
       >
         {groups.map((g) => (
@@ -230,7 +232,7 @@ export function CalendarFields({
         label="工资月份"
         type="month"
         value={value.month}
-        disabled={!!value.expectedVersion}
+        disabled={editing}
         onChange={(e) => update({ ...value, month: e.target.value })}
         slotProps={{ inputLabel: { shrink: true } }}
       />

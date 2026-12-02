@@ -8,13 +8,15 @@ import (
 const AllowancePurpose = "RECURRING_ALLOWANCE"
 
 type AllowanceChoice struct {
-	Plan         string `json:"planId"`
-	PlanName     string `json:"planName"`
-	PlanRevision string `json:"planRevision"`
-	ScopeVersion string `json:"scopeVersion"`
-	Component    string `json:"componentId"`
-	Name         string `json:"name"`
-	Entitlement  string `json:"entitlement"`
+	RecommendationRank int           `json:"recommendationRank,omitempty"`
+	Payers             []BenefitPost `json:"payers"`
+	Plan               string        `json:"planId"`
+	PlanName           string        `json:"planName"`
+	PlanRevision       string        `json:"planRevision"`
+	ScopeVersion       string        `json:"scopeVersion"`
+	Component          string        `json:"componentId"`
+	Name               string        `json:"name"`
+	Entitlement        string        `json:"entitlement"`
 	PayMeasure
 	Standard string `json:"standard"`
 }

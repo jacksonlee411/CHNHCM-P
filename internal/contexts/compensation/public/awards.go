@@ -20,6 +20,7 @@ type PayTarget struct {
 	Amount     string `json:"amount"`
 }
 type PayBasis struct {
+	RecommendationRank int `json:"recommendationRank,omitempty"`
 	PayMeasure
 	Fixed         string         `json:"fixed,omitempty"`
 	Targets       []PayTarget    `json:"targets,omitempty"`

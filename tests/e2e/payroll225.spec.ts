@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
-import { twoPosts, readySingleCalendar, seedAward } from './payroll225-support';
+import { namedMenu308 } from './staffing308-support';
+import { declarePayer, twoPosts, readySingleCalendar, seedAward } from './payroll225-support';
 import { preparePay, postAwardFixture, openPay, grantPay } from './compensation214-support';
 import { request } from './dated-object-support';
 import { database } from './community-list-support.mjs';
@@ -212,9 +213,13 @@ test('225 林禾共享对应的前序、当期与保存取消返回', async ({ p
     .getByRole('button', { name: /新建对应|新增生效记录|建立对应/ })
     .first()
     .click();
+  await expect(page.locator('#mapping-from')).toHaveValue('1900-01-01');
   await page.locator('#mapping-from').fill('2027-04-01');
   await page.getByRole('button', { name: '保存', exact: true }).press('Enter');
   await expect(page.getByText('已保存', { exact: true })).toBeVisible();
+  await page.getByRole('button',{name:'新增生效记录'}).press('Enter');
+  await expect(page.locator('#mapping-from')).toHaveValue('');
+  await page.getByRole('button',{name:'取消编辑'}).press('Enter');
   await deskRow(page, '林禾', x.assignment);
   await expect(page.getByText(/2026-11-30 · 缺少/)).toBeVisible();
   const back = page.url();
@@ -352,7 +357,13 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
     );
     for (const id of [x.assignment, x.side]) grantPay(who.instanceId, readerId, id, ['read', 'history']);
     narrow(readerId, ['read'], x.assignment);
+    const primaryOnly = await request(reader, 'GET', '/api/v1/payroll/workbench?period=' + cal.periodId);
+    expect(primaryOnly.status, primaryOnly.body.message).toBe(200);
+    expect(primaryOnly.body.terms.map((term: { assignmentId: string }) => term.assignmentId)).toEqual([
+      x.assignment,
+    ]);
     await menu(reader, '工资工作台');
+    await choose(reader, '工资期', '2027-04');
     await expect(reader.locator('a[data-object-link]')).toHaveCount(1);
     const mainLink=reader.locator('a[data-object-link]');
     await mainLink.focus();await mainLink.press('Enter');
@@ -399,3 +410,100 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
     await other.close().catch(()=>{});
   }
 });
+
+test('225 工资日历原样保存、删除原件与同月重建', async ({ page }) => {
+  test.setTimeout(300000);
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const sample = await preparePay(page, { deferRateChange: true });
+  await declarePayer(page, sample.employerId);
+  const code = 'R' + randomUUID().slice(0, 6),
+    name = '核对日历' + code;
+  const group = await postAwardFixture(page, 'payroll/groups', {
+    from: '2026-11-01',
+    code,
+    name,
+    employerId: sample.employerId,
+    basis: 'CALENDAR',
+    payDay: 10,
+  });
+  const original = await postAwardFixture(page, 'payroll/member-calendars', {
+    groupId: group.id,
+    month: '2027-06',
+    payDate: '',
+  });
+  await menu(page, '工资日历');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button(name + ' · 2027-06').press('Enter');
+  await button('更正').press('Enter');
+  await button('保存').press('Enter');
+  await expect(page.getByText('未检测到变更')).toBeVisible();
+  await button('取消编辑').press('Enter');
+  await button('删除记录').press('Enter');
+  await expect(button(name + ' · 2027-06')).toHaveCount(0);
+  await page.getByText('变更日志', { exact: true }).click();
+  const deletion = page.locator('summary').filter({ hasText: '删除记录' }).last();
+  await deletion.press('Enter');
+  await button('查看被删原件').press('Enter');
+  const details = page.locator('#calendar-' + original.revision);
+  await expect(details.locator('summary')).toBeFocused();
+  await expect(details.getByText(/2027-06-01、2027-06-02/)).toBeVisible();
+  await button('新建日历').press('Enter');
+  await choose(page, '工资组', name);
+  await page.getByLabel('工资月份').fill('2027-06');
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/member-calendars')),
+    button('保存').press('Enter'),
+  ]);
+  expect(response.status(), await response.text()).toBe(200);
+  const restored = await response.json();
+  expect(restored.id).toBe(original.id);
+  expect(restored.revision).not.toBe(original.revision);
+  await expect(button(name + ' · 2027-06')).toBeVisible();
+});
+
+for (const zoomed of [false, true]) {
+  test(
+    '225 计划适用与推荐保存、更正及取消 ' + (zoomed ? '原生 200%' : '1440×900'),
+    async ({ page: initial }) => {
+      test.setTimeout(300000);
+      const zoom = zoomed ? await nativeZoomBrowser(true) : undefined,
+        page = zoom?.page || initial;
+      try {
+        await signIn(page);
+        const x = await preparePay(page, { deferRateChange: true });
+        if (zoom) {
+          await calibrateDesktopWindow(page);
+          await zoom.setZoom(2);
+        } else await page.setViewportSize({ width: 1440, height: 900 });
+        await namedMenu308(page, '计划适用与推荐', '薪酬配置', '/settings/compensation/plan-recommendations');
+        const button = (name: string) => page.getByRole('button', { name, exact: true });
+        const day = zoomed ? '2028-08-01' : '2028-07-01',
+          plan = '专业月薪' + x.monthlyCode;
+        await button('新增生效记录').press('Enter');
+        await page.getByLabel('生效日期').fill(day);
+        await page.getByLabel(plan + ' 推荐顺序', { exact: true }).fill('10');
+        await button('保存顺序').press('Enter');
+        await expect(page.getByText('已保存推荐顺序', { exact: true })).toBeVisible();
+        await button('更正').press('Enter');
+        await expect(page.getByLabel(plan + ' 推荐顺序', { exact: true })).toHaveValue('10');
+        await page.getByLabel(plan + ' 推荐顺序', { exact: true }).fill('20');
+        await button('取消编辑').press('Enter');
+        await page.getByRole('dialog').getByRole('button', { name: '放弃修改' }).press('Enter');
+        await expect(button('更正')).toBeFocused();
+        await choose(page, '薪酬计划', plan);
+        await button('核对资格').press('Enter');
+        await expect(page.getByText(/符合资格/)).toBeVisible();
+        await page.getByText('变更日志', { exact: true }).click();
+        await page
+          .locator('summary')
+          .filter({ hasText: day + ' · 推荐顺序' })
+          .first()
+          .press('Enter');
+        await expect(page.getByText(/10 · 计划修订/).first()).toBeVisible();
+      } finally {
+        await zoom?.close();
+      }
+    },
+  );
+}

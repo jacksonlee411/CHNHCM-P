@@ -6246,6 +6246,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compensation/plan-recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPlanRecommendations"];
+        put?: never;
+        post: operations["savePlanRecommendation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/compensation/plans": {
         parameters: {
             query?: never;
@@ -6901,6 +6917,7 @@ export interface components {
             payDate: string;
             adjustment?: string;
             days: string[];
+            unchanged?: boolean;
             deleted?: boolean;
         };
         PayrollShare: {
@@ -7212,6 +7229,8 @@ export interface components {
             gross: string;
         };
         AllowanceChoice: {
+            recommendationRank?: number;
+            payers: components["schemas"]["AllowancePayAssignment"][];
             /** Format: uuid */
             planId: string;
             planName: string;
@@ -7324,6 +7343,7 @@ export interface components {
             amount: string;
         };
         PayBasis: {
+            recommendationRank?: number;
             /** @enum {string} */
             currency: "CNY";
             /** @enum {string} */
@@ -7732,7 +7752,55 @@ export interface components {
         CompensationRateCandidates: {
             items: components["schemas"]["CompensationRateCandidate"][];
         };
+        PlanPreference: {
+            /** Format: uuid */
+            planId: string;
+            priority: number;
+            name: string;
+            /** Format: uuid */
+            planRevision: string;
+            /** Format: uuid */
+            scopeVersion: string;
+        };
+        PlanRecommendation: {
+            /** Format: date */
+            from: string;
+            /** Format: uuid */
+            revision: string;
+            entries: components["schemas"]["PlanPreference"][];
+            deleted?: boolean;
+            operator: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        PlanRecommendationInput: {
+            /** Format: date */
+            from: string;
+            /** Format: uuid */
+            expectedVersion?: string;
+            delete?: boolean;
+            entries: {
+                /** Format: uuid */
+                planId: string;
+                priority: number;
+                /** Format: uuid */
+                planRevision: string;
+            }[];
+        };
+        PlanRecommendationView: {
+            /** Format: date */
+            businessAt: string;
+            /** Format: date */
+            defaultEffectiveDate: string;
+            /** Format: uuid */
+            version?: string;
+            current?: components["schemas"]["PlanRecommendation"];
+            candidates: components["schemas"]["PlanPreference"][];
+            history: components["schemas"]["PlanRecommendation"][];
+            actions: string[];
+        };
         CompensationMenu: {
+            recommendations: boolean;
             gradeRates: boolean;
             plans: boolean;
         };
@@ -29875,6 +29943,73 @@ export interface operations {
                 };
             };
             /** @description Request rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPlanRecommendations: {
+        parameters: {
+            query?: {
+                businessAt?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当日适用的推荐顺序及获权办理动作 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRecommendationView"];
+                };
+            };
+            /** @description 读取失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    savePlanRecommendation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRecommendationInput"];
+            };
+        };
+        responses: {
+            /** @description 办理原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRecommendation"];
+                };
+            };
+            /** @description 办理失败 */
             default: {
                 headers: {
                     [name: string]: unknown;

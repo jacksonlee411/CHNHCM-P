@@ -392,6 +392,7 @@ func (s *Store) Menu(ctx context.Context, cred foundation.Credentials) (out c.Me
 		out.GradeRates = grant.Allowed
 		plan, e := u.decision(ctx, "compplan.read", nil)
 		out.Plans = plan.Allowed
+		out.Recommendations = plan.Allowed && has(plan.ReadFields, "name") && has(plan.ReadFields, "scope")
 		return e
 	})
 	return

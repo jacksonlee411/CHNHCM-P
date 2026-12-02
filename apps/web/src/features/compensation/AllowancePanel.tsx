@@ -366,13 +366,14 @@ export function AllowancePanel({
                     planId: v.planId,
                     planRevision: v.planRevision,
                     amount: v.standard,
-                    payAssignment: assignment,
+                    payAssignment: v.payers.length === 1 ? v.payers[0].id : '',
                   });
               }}
             >
               {data?.choices.map((v) => (
                 <MenuItem key={v.planId + v.componentId} value={v.componentId}>
                   {v.planName} · {v.name}
+                  {v.recommendationRank && ' · 推荐顺序 ' + v.recommendationRank}
                 </MenuItem>
               ))}
             </ObjectTextField>
@@ -409,15 +410,24 @@ export function AllowancePanel({
               select
               required
               value={draft.payAssignment}
+              disabled={draft.withdraw}
               onChange={(e) => update({ payAssignment: e.target.value })}
             >
-              {data?.payers
-                .filter((p) => choice?.entitlement !== 'ASSIGNMENT' || p.id === assignment)
-                .map((p) => (
-                  <MenuItem key={p.id} value={p.id}>
-                    {p.recordNumber} 号{p.recordNumber === 0 ? '主岗' : '兼岗'}
-                  </MenuItem>
-                ))}
+              {(draft.withdraw && record
+                ? [
+                    {
+                      id: record.payAssignment,
+                      recordNumber: data?.payers.find((p) => p.id === record.payAssignment)?.recordNumber,
+                    },
+                  ]
+                : choice?.payers || []
+              ).map((p) => (
+                <MenuItem key={p.id} value={p.id}>
+                  {p.recordNumber === undefined
+                    ? '原发薪任职'
+                    : p.recordNumber + ' 号' + (p.recordNumber === 0 ? '主岗' : '兼岗')}
+                </MenuItem>
+              ))}
             </ObjectTextField>
             <Stack direction="row" spacing={1}>
               <Button

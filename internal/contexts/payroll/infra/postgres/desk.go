@@ -364,7 +364,7 @@ func (s *Store) periodSource(ctx context.Context, u *unit, event c.Delivery, spa
 }
 
 func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p.PayPeriod, all bool) ([]p.TrialSummary, error) {
-	sql := `SELECT id::text,status,result->>'gross',(result->>'watermark')::bigint,recorded_at,result->'allowanceVersions',result->'allowanceWindows' FROM payroll.trial
+	sql := `SELECT id::text,status,result->>'gross',(result->>'watermark')::bigint,recorded_at,result->'allowanceVersions',result->'allowanceWindows',coalesce(result->>'assignmentSource','') FROM payroll.trial
  WHERE instance_id=$1 AND period_id=$2 AND assignment_id=$3 ORDER BY recorded_at DESC,id DESC`
 	if !all {
 		sql += " LIMIT 1"
@@ -377,11 +377,12 @@ func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p
 		summary    p.TrialSummary
 		watermark  int64
 		allowances map[string]int64
+		source     string
 		windows    *[]f.Period
 	}
 	entries, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (v entry, err error) {
 		var at time.Time
-		err = r.Scan(&v.summary.ID, &v.summary.Status, &v.summary.Gross, &v.watermark, &at, &v.allowances, &v.windows)
+		err = r.Scan(&v.summary.ID, &v.summary.Status, &v.summary.Gross, &v.watermark, &at, &v.allowances, &v.windows, &v.source)
 		v.summary.RecordedAt = at.UTC().Format(time.RFC3339Nano)
 		v.summary.Month = calendar.Month
 		return
@@ -391,8 +392,8 @@ func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p
 	}
 	out := make([]p.TrialSummary, 0, len(entries))
 	for _, v := range entries {
-		trial := p.Trial{TrialRef: v.summary.TrialRef, Watermark: v.watermark, AllowanceVersions: v.allowances, AllowanceWindows: v.windows}
-		if e = s.currentStatus(ctx, id, &trial); e != nil {
+		trial := p.Trial{TrialRef: v.summary.TrialRef, Watermark: v.watermark, AllowanceVersions: v.allowances, AllowanceWindows: v.windows, AssignmentSource: v.source}
+		if e = s.currentStatus(ctx, u, id, &trial); e != nil {
 			return nil, e
 		}
 		v.summary.Status = trial.Status

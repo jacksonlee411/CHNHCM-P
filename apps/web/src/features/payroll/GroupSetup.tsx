@@ -125,7 +125,8 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     .filter((g) => g.id === selected)
     .sort((a, b) => a.from.localeCompare(b.from));
   const group = groupDates.find((g) => g.from === day) || groupDates.at(-1);
-  const calendars = firstPer(data?.calendars || [], (v) => v.id).filter((c) => !c.deleted);
+  const calendarHeads = firstPer(data?.calendars || [], (v) => v.id);
+  const calendars = calendarHeads.filter((c) => !c.deleted);
   const cal = calendars.find((c) => c.id === selected);
   const members = firstPer(data?.memberships || [], (m) => m.from).sort((a, b) =>
     a.from.localeCompare(b.from),
@@ -212,6 +213,13 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       }
       if (v.kind === 'calendar') {
         const r = unwrap(await api.POST('/api/v1/payroll/member-calendars', { params, body: v.input }));
+        if (r.unchanged) {
+          if (alive.current && same()) {
+            setDirty(false);
+            setNotice('未检测到变更');
+          }
+          return;
+        }
         id = r.id;
       }
       if (v.kind === 'member') {
@@ -346,9 +354,26 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 )}
                 {draft.kind === 'calendar' && (
                   <CalendarFields
+                    editing={trigger.current === 'edit'}
                     value={draft.input}
                     groups={groups.filter((g) => data.calendarGroups.includes(g.id!))}
-                    update={(input) => edit({ kind: 'calendar', input })}
+                    update={(input) => {
+                      const previous = calendarHeads.find(
+                        (c) => c.groupId === input.groupId && c.month === input.month,
+                      );
+                      edit({
+                        kind: 'calendar',
+                        input: {
+                          ...input,
+                          expectedVersion:
+                            trigger.current === 'new'
+                              ? previous?.deleted
+                                ? previous.revision
+                                : undefined
+                              : draft.input.expectedVersion,
+                        },
+                      });
+                    }}
                   />
                 )}
                 {draft.kind === 'member' && (
@@ -464,11 +489,54 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                       ? data.calendars
                           .filter((c) => !selected || c.id === selected)
                           .map((c) => (
-                            <p key={c.revision}>
-                              {c.month} · {c.payDate} · {c.adjustment}
-                              {c.deleted && ' · 删除记录'} · {c.revision}
-                              {audit(c.revision)}
-                            </p>
+                            <details key={c.revision} id={'calendar-' + c.revision}>
+                              <summary>
+                                {c.month} · {c.payDate}
+                                {c.deleted && ' · 删除记录'} · 查看原件
+                              </summary>
+                              {c.deleted && (
+                                <Button
+                                  onClick={() => {
+                                    const index = data.calendars.findIndex((v) => v.revision === c.revision);
+                                    const original = data.calendars
+                                      .slice(index + 1)
+                                      .find((v) => v.id === c.id && !v.deleted);
+                                    const panel =
+                                      original &&
+                                      (document.getElementById(
+                                        'calendar-' + original.revision,
+                                      ) as HTMLDetailsElement | null);
+                                    if (panel) {
+                                      panel.open = true;
+                                      panel.querySelector('summary')?.focus();
+                                    }
+                                  }}
+                                >
+                                  查看被删原件
+                                </Button>
+                              )}
+                              <ObjectDetailField label="工资组">
+                                {data.groups.find((g) => g.revision === c.groupRevision)?.name}
+                              </ObjectDetailField>
+                              <ObjectDetailField label="计划支付日">{c.payDate}</ObjectDetailField>
+                              <ObjectDetailField label="完整期分母">{c.denominator}</ObjectDetailField>
+                              <ObjectDetailField label="折算方式">
+                                {c.basis === 'MIXED'
+                                  ? '按期间折算'
+                                  : c.basis === 'WEEKDAYS'
+                                    ? '工作日'
+                                    : '自然日'}
+                              </ObjectDetailField>
+                              <ObjectDetailField label="工资组修订">{c.groupRevision}</ObjectDetailField>
+                              <ObjectDetailField label="计薪日期">{c.days.join('、')}</ObjectDetailField>
+                              {c.adjustment && (
+                                <ObjectDetailField label="调整依据">{c.adjustment}</ObjectDetailField>
+                              )}
+                              <ObjectDetailField label="修订">
+                                {c.revision}
+                                {audit(c.revision)}
+                              </ObjectDetailField>
+                            </details>
                           ))
                       : data.memberships.map((m) => (
                           <p key={m.revision}>

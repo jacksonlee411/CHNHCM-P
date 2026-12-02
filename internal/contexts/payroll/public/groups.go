@@ -67,6 +67,7 @@ type CalendarInput struct {
 	Delete     bool   `json:"delete,omitempty"`
 }
 type MemberCalendar struct {
+	Unchanged bool `json:"unchanged,omitempty"`
 	Calendar
 	Period        string   `json:"periodId"`
 	Revision      string   `json:"revision"`

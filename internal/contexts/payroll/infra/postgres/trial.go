@@ -59,7 +59,7 @@ func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string
 			if err := s.authorizeResult(ctx, rights.Allows("history", ""), out); err != nil {
 				return err
 			}
-			return s.currentStatus(ctx, out.Assignment, &out)
+			return s.currentStatus(ctx, u, out.Assignment, &out)
 		}
 		if !errors.Is(e, pgx.ErrNoRows) {
 			return e
@@ -189,6 +189,16 @@ func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string
 					}
 				}
 				return false
+			}
+			if eligible(event) {
+				overlap, e := s.overlapDuring(ctx, stream, id, allowanceWindows)
+				if e != nil {
+					return e
+				}
+				if overlap {
+					issue = conflict("按人和按任职待遇期间重叠，请核对原待遇截止日")
+					return nil
+				}
 			}
 			if !eligible(event) && adopted == head {
 				continue
@@ -438,9 +448,19 @@ func monthPeriod(month string) f.Period {
 	start, _ := time.Parse("2006-01", month)
 	return f.Period{From: start.Format(time.DateOnly), Until: start.AddDate(0, 1, 0).Format(time.DateOnly)}
 }
-func (s *Store) currentStatus(ctx context.Context, id string, v *p.Trial) error {
+func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Trial) error {
 	if v.Status != "READY" {
 		return nil
+	}
+	if v.AssignmentSource != "" {
+		changed, e := s.Assignments.PayCoverageChanged(ctx, u.enterprise, u.subject, id, v.AssignmentSource, u.today, monthPeriod(v.Month))
+		if e != nil {
+			return e
+		}
+		if changed {
+			v.Status = "STALE"
+			return nil
+		}
 	}
 	head, e := s.Feed.DeliveryHead(ctx, id)
 	if e != nil {
@@ -501,7 +521,7 @@ func (s *Store) trial(ctx context.Context, cred f.Credentials, key string, byReq
 			}
 			out.Status = "CANCELLED"
 		}
-		return s.currentStatus(ctx, id, &out)
+		return s.currentStatus(ctx, u, id, &out)
 	})
 	return
 }
@@ -546,7 +566,7 @@ func (s *Store) readBatchTrials(ctx context.Context, u *unit, ids, trials []stri
 		if e := s.authorizeResult(ctx, rights[ids[i]], v); e != nil {
 			return nil, e
 		}
-		if e := s.currentStatus(ctx, v.Assignment, &v); e != nil {
+		if e := s.currentStatus(ctx, u, v.Assignment, &v); e != nil {
 			return nil, e
 		}
 		out = append(out, v)

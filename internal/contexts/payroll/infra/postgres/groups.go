@@ -95,7 +95,7 @@ func scanCalendar(row pgx.Row) (v p.MemberCalendar, err error) {
 	return
 }
 
-const setupHistory = `SELECT operation,target::text,revision::text,operator_name,recorded_at
+const setupHistory = `SELECT operation,target::text,CASE WHEN operation='calendar' THEN result->>'revision' ELSE revision::text END,operator_name,recorded_at
  FROM payroll.setup_receipt WHERE instance_id=$1`
 
 func scanChange(r pgx.Row) (v p.SetupChange, err error) {
@@ -194,7 +194,7 @@ func (s *Store) Setup(ctx context.Context, cred f.Credentials, assignment string
 		if e != nil {
 			return e
 		}
-		rows, e = u.tx.Query(ctx, setupHistory+" AND (operation IN ('calendar','group') OR operation='definition' AND $3 OR operation='membership' AND target=nullif($2,'')::uuid) ORDER BY recorded_at DESC", s.Instance, assignment, u.access.Configure)
+		rows, e = u.tx.Query(ctx, setupHistory+" AND NOT coalesce((result->>'unchanged')::boolean,false) AND (operation IN ('calendar','group') OR operation='definition' AND $3 OR operation='membership' AND target=nullif($2,'')::uuid) ORDER BY recorded_at DESC", s.Instance, assignment, u.access.Configure)
 		if e != nil {
 			return e
 		}
@@ -260,17 +260,53 @@ func (s *Store) groupAt(ctx context.Context, u *unit, id, day string) (v p.Group
 	}
 	return
 }
-func (s *Store) groupForSpan(ctx context.Context, u *unit, id string, period f.Period) (p.Group, error) {
-	v, e := s.groupAt(ctx, u, id, period.From)
-	if e != nil {
-		return v, e
+
+type groupWindow struct {
+	group p.Group
+	span  f.Period
+}
+
+// The calendar has one full-period denominator. Each dated group contributes its own pay days.
+func (s *Store) calendarRules(ctx context.Context, u *unit, group, month string) (windows []groupWindow, basis string, days []string, err error) {
+	span := monthPeriod(month)
+	rows, err := u.tx.Query(ctx, `SELECT details,lower(period * daterange($3,$4,'[)'))::text,upper(period * daterange($3,$4,'[)'))::text
+ FROM payroll.group_period WHERE instance_id=$1 AND group_id=$2 AND period && daterange($3,$4,'[)') ORDER BY lower(period)`, s.Instance, group, span.From, span.Until)
+	if err != nil {
+		return
 	}
-	var next string
-	e = u.tx.QueryRow(ctx, "SELECT coalesce(upper(period)::text,'') FROM payroll.group_period WHERE instance_id=$1 AND revision=$2", s.Instance, v.Revision).Scan(&next)
-	if e == nil && next != "" && (period.Until == "" || next < period.Until) {
-		return v, field("groupId", next+" 起工资组版本发生变化，请核对日历")
+	windows, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (w groupWindow, e error) {
+		e = r.Scan(&w.group, &w.span.From, &w.span.Until)
+		return
+	})
+	if err != nil {
+		return
 	}
-	return v, e
+	next := span.From
+	for _, w := range windows {
+		if w.span.From != next {
+			break
+		}
+		next = w.span.Until
+		if basis == "" {
+			basis = w.group.Basis
+		} else if basis != w.group.Basis {
+			basis = "MIXED"
+		}
+		var all []string
+		all, err = d.MonthDays(month, w.group.Basis)
+		if err != nil {
+			return
+		}
+		for _, day := range all {
+			if w.span.Includes(day) {
+				days = append(days, day)
+			}
+		}
+	}
+	if next != span.Until {
+		err = field("groupId", next+" 起缺少有效工资组")
+	}
+	return
 }
 
 func (s *Store) SaveGroup(ctx context.Context, cred f.Credentials, key string, in p.GroupInput) (p.Group, error) {
@@ -392,10 +428,11 @@ func (s *Store) PublishCalendar(ctx context.Context, cred f.Credentials, key str
 			return v, "", e
 		}
 		span := monthPeriod(in.Month)
-		group, e := s.groupForSpan(ctx, u, in.Group, span)
+		windows, basis, days, e := s.calendarRules(ctx, u, in.Group, in.Month)
 		if e != nil {
 			return v, "", e
 		}
+		group := windows[len(windows)-1].group
 		prev, e := scanCalendar(u.tx.QueryRow(ctx, calendarQuery+" WHERE c.instance_id=$1 AND c.group_id=$2 AND c.period_id=$3 AND c.run_type='REGULAR' ORDER BY r.ordinal DESC LIMIT 1", s.Instance, in.Group, period.ID))
 		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 			return v, "", e
@@ -406,10 +443,6 @@ func (s *Store) PublishCalendar(ctx context.Context, cred f.Credentials, key str
 		if in.Delete && (prev.ID == "" || prev.Deleted) {
 			return v, "", conflict("请选择可删除的日历")
 		}
-		days, e := d.MonthDays(in.Month, group.Basis)
-		if e != nil {
-			return v, "", e
-		}
 		next, _ := time.Parse(time.DateOnly, span.Until)
 		normal := next.AddDate(0, 0, min(group.PayDay, next.AddDate(0, 1, -1).Day())-1).Format(time.DateOnly)
 		if in.PayDate == "" {
@@ -418,10 +451,20 @@ func (s *Store) PublishCalendar(ctx context.Context, cred f.Credentials, key str
 		if !f.ValidDate(in.PayDate) || in.PayDate < span.From {
 			return v, "", field("payDate", "计划支付日无效")
 		}
-		if !in.Delete && (in.PayDate != normal || prev.ID != "" && in.PayDate != prev.PayDate) && !textField(in.Adjustment, 500) {
+		if !in.Delete && (in.PayDate != normal || prev.ID != "" && !prev.Deleted && in.PayDate != prev.PayDate) && !textField(in.Adjustment, 500) {
 			return v, "", field("adjustment", "请填写调整本期支付日的依据")
 		}
-		v = p.MemberCalendar{Calendar: p.Calendar{ID: prev.ID, Month: in.Month, Basis: group.Basis, Denominator: len(days)}, Period: period.ID, Revision: revision, Group: in.Group, GroupRevision: group.Revision, PayDate: in.PayDate, Adjustment: in.Adjustment, Days: days}
+		v = p.MemberCalendar{Calendar: p.Calendar{ID: prev.ID, Month: in.Month, Basis: basis, Denominator: len(days)}, Period: period.ID, Revision: revision, Group: in.Group, GroupRevision: group.Revision, PayDate: in.PayDate, Adjustment: in.Adjustment, Days: days}
+		if !in.Delete && prev.ID != "" && !prev.Deleted && prev.Basis == v.Basis && slices.Equal(prev.Days, v.Days) && prev.PayDate == v.PayDate && prev.Adjustment == v.Adjustment {
+			same, e := s.calendarPayDayMatches(ctx, u, prev, group)
+			if e != nil {
+				return v, "", e
+			}
+			if same {
+				prev.Unchanged = true
+				return prev, prev.ID, nil
+			}
+		}
 		if in.Delete {
 			v = prev
 			v.Deleted = true
@@ -553,6 +596,15 @@ func (s *Store) payerForAssignment(ctx context.Context, u *unit, term st.PayAssi
 	return
 }
 
+func (s *Store) calendarPayDayMatches(ctx context.Context, u *unit, cal p.MemberCalendar, group p.Group) (bool, error) {
+	if cal.GroupRevision == group.Revision {
+		return true, nil
+	}
+	var payDay int
+	e := u.tx.QueryRow(ctx, "SELECT (details->>'payDay')::int FROM payroll.group_revision WHERE instance_id=$1 AND revision=$2", s.Instance, cal.GroupRevision).Scan(&payDay)
+	return payDay == group.PayDay, e
+}
+
 func (s *Store) memberWindows(ctx context.Context, u *unit, id, periodID string, span f.Period) ([]memberWindow, error) {
 	rows, e := u.tx.Query(ctx, `SELECT details,lower(period * daterange($3,$4,'[)'))::text,upper(period * daterange($3,$4,'[)'))::text
  FROM payroll.membership_period WHERE instance_id=$1 AND assignment_id=$2 AND purpose='REGULAR' AND period && daterange($3,$4,'[)') ORDER BY lower(period)`, s.Instance, id, span.From, span.Until)
@@ -591,14 +643,27 @@ func (s *Store) memberWindows(ctx context.Context, u *unit, id, periodID string,
 			if e != nil {
 				return nil, e
 			}
-			g, e := s.groupForSpan(ctx, u, a.Group, r.span)
+			windows, basis, days, e := s.calendarRules(ctx, u, a.Group, cal.Month)
 			if e != nil {
 				return nil, e
 			}
-			if g.Revision != cal.GroupRevision || a.Employer != g.Employer {
-				return nil, conflict(r.span.From + " 起工资组已变化，请复核归属和本期日历")
+			same, e := s.calendarPayDayMatches(ctx, u, cal, windows[len(windows)-1].group)
+			if e != nil {
+				return nil, e
 			}
-			result = append(result, memberWindow{r.span, p.MemberBasis{Membership: r.m.Revision, Reason: r.m.Basis, AssignmentSource: r.m.Source, Group: g, Calendar: cal, Percent: a.Percent, Legal: a.Legal}})
+			if !same || basis != cal.Basis || !slices.Equal(days, cal.Days) {
+				return nil, conflict("工资组的计薪或支付规则已变化，请重新发布本期日历")
+			}
+			for _, w := range windows {
+				if !w.span.Overlaps(r.span) {
+					continue
+				}
+				segment := f.Period{From: max(w.span.From, r.span.From), Until: min(w.span.Until, r.span.Until)}
+				if a.Employer != w.group.Employer {
+					return nil, conflict(segment.From + " 起支付主体已变化，请复核计薪归属")
+				}
+				result = append(result, memberWindow{segment, p.MemberBasis{Membership: r.m.Revision, Reason: r.m.Basis, AssignmentSource: r.m.Source, Group: w.group, Calendar: cal, Percent: a.Percent, Legal: a.Legal}})
+			}
 		}
 		if total.Cmp(big.NewRat(100, 1)) != 0 {
 			return nil, conflict(r.span.From + " 起本任职分配未达 100%")

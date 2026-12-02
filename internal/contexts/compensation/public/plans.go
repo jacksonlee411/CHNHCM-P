@@ -158,6 +158,8 @@ type RateCandidate struct {
 	Precision int    `json:"precision"`
 }
 type PlanService interface {
+	Recommendations(context.Context, foundation.Credentials, string) (RecommendationView, error)
+	SaveRecommendation(context.Context, foundation.Credentials, string, RecommendationInput) (Recommendation, error)
 	PlanContext(context.Context, foundation.Credentials) (PlanContext, error)
 	ListPlans(context.Context, foundation.Credentials, RateQuery) (PlanList, error)
 	ReadPlan(context.Context, foundation.Credentials, string, string, string) (PlanDetail, error)

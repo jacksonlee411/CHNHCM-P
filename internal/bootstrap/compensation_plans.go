@@ -53,6 +53,24 @@ func (a *API) compensationPlanRoutes(mux *http.ServeMux) {
 		v, e := a.Runtime.Compensation.PlanContext(r.Context(), credentials(r))
 		respond(w, 200, v, e)
 	})
+	mux.HandleFunc("GET /api/v1/compensation/plan-recommendations", func(w http.ResponseWriter, r *http.Request) {
+		q, e := queryValues(r, "businessAt")
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Compensation.Recommendations(r.Context(), credentials(r), q.Get("businessAt"))
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("POST /api/v1/compensation/plan-recommendations", func(w http.ResponseWriter, r *http.Request) {
+		var in c.RecommendationInput
+		if _, e := decode(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Compensation.SaveRecommendation(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
+		respond(w, 200, v, e)
+	})
 	mux.HandleFunc("GET "+base, func(w http.ResponseWriter, r *http.Request) {
 		q, e := queryValues(r, "q", "status", "page", "pageSize")
 		if e != nil {

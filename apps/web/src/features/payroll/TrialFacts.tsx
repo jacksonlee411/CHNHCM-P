@@ -79,7 +79,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
       </ObjectDetailField>
       <ObjectDetailField label="工资期">
         {value.calendar.month} · {value.calendarName} ·{' '}
-        {value.calendar.basis === 'WEEKDAYS' ? '周一至周五' : '自然日'}
+        {value.calendar.basis === 'MIXED' ? '按期间折算' : value.calendar.basis === 'WEEKDAYS' ? '周一至周五' : '自然日'}
       </ObjectDetailField>
       <ObjectDetailField label="状态">{trialStatus[value.status]}</ObjectDetailField>
       {value.lines.map((line) => (
