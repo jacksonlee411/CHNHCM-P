@@ -18,6 +18,23 @@ export async function chooseApplication(page: Page, label: '部门' | '设置') 
   }
 }
 
+export async function chooseOrganizationEntry(page: Page, name: string) {
+  const drawer = page.locator('#navigation-drawer');
+  const drawerButton = page.getByRole('button', { name: '打开导航', exact: true });
+  const section = page.getByRole('button', { name: '组织配置', exact: true });
+  const menuItem = page.getByRole('menuitem', { name, exact: true });
+
+  await drawerButton.or(section).filter({ visible: true }).click();
+  await drawer.or(menuItem).filter({ visible: true }).waitFor();
+  if (await drawer.isVisible()) {
+    const group = drawer.getByRole('button', { name: '组织配置', exact: true });
+    if (await group.getAttribute('aria-expanded') !== 'true') await group.click();
+    await drawer.getByRole('button', { name, exact: true }).click();
+  } else {
+    await menuItem.click();
+  }
+}
+
 export async function openPersonnel(page: Page) {
   const drawerButton = page.getByRole('button',{name:'打开导航',exact:true});
   if (await page.evaluate(() => innerWidth < 900)) await drawerButton.waitFor();

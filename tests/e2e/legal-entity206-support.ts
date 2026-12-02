@@ -1,16 +1,9 @@
+import { chooseOrganizationEntry } from './app-navigation';
 import { expect, type Page } from './fixtures';
 import { request } from './dated-object-support';
 export const root = '/settings/organization/legal-entities';
 export async function menu(page: Page) {
-  if (await page.evaluate(() => matchMedia('(max-width:899px)').matches)) {
-    await page.getByRole('button', { name: '打开导航', exact: true }).click();
-    const drawer = page.locator('#navigation-drawer');
-    if (!await drawer.getByRole('button', { name: '法律实体', exact: true }).isVisible()) await drawer.getByRole('button', { name: '组织配置', exact: true }).click();
-    await drawer.getByRole('button', { name: '法律实体', exact: true }).click();
-  } else {
-    await page.getByRole('button', { name: '组织配置', exact: true }).click();
-    await page.getByRole('menuitem', { name: '法律实体', exact: true }).click();
-  }
+  await chooseOrganizationEntry(page, '法律实体');
   await expect(page).toHaveURL(new RegExp(`${root}$`));
   await expect(page.getByRole('heading', { name: '法律实体', exact: true })).toBeVisible();
 }
