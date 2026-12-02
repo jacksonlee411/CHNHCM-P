@@ -1,3 +1,4 @@
+import { EffectiveDates } from '@chnhcm/ui';
 import { useDetailOpener } from '../../shared/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -97,9 +98,10 @@ type Result = Awaited<ReturnType<typeof send>>;
 const blank = (area: Area, kind: string): Command =>
   area === 'accounts'
     ? { operation: 'account.create' }
-    : { operation: 'version.publish', version: { kind, name: '' } };
+    : kind === 'role' ? {operation:'role.add', version:{kind,name:'',effectiveOn:'1900-01-01'}} : { operation: 'version.publish', version: { kind, name: '' } };
 const editVersion = (d: Definition): Command => ({
-  operation: 'version.publish',
+  operation: d.kind === 'role' ? 'role.add':'version.publish',
+  revision:d.number,
   version: {
     kind: d.kind,
     name: d.name,
@@ -114,6 +116,41 @@ const editVersion = (d: Definition): Command => ({
     fields: d.fields,
   },
 });
+function RoleChangeImpact({ view, base, draft, change }: {
+  view: View; base: Definition; draft: Command; change: (params: Record<string, string>) => void;
+}) {
+  const impact = view.impact;
+  if (!impact) return null;
+  const next = draft.version;
+  const oldFields = version(view, 'fields', base.fields);
+  const newFields = draft.newFields ?? version(view, 'fields', next?.fields);
+  const beforeScope = version(view, 'scope', base.scope);
+  const afterScope = draft.newScope ?? version(view, 'scope', next?.scope);
+  const groups: [string, string[], string[]][] = [
+    ['业务动作', base.actions ?? [], next?.actions ?? []],
+    ['可读字段', oldFields?.readFields ?? [], newFields?.readFields ?? []],
+    ['可写字段', oldFields?.writeFields ?? [], newFields?.writeFields ?? []],
+  ];
+  const name = (key: string) => view.actions?.find((action) => action.key === key)?.name ?? label(key);
+  const changes = groups.flatMap(([group, before, after]) => [
+    ...after.filter((key) => !before.includes(key)).map((key) => '增加' + group + ' · ' + name(key)),
+    ...before.filter((key) => !after.includes(key)).map((key) => '收回' + group + ' · ' + name(key)),
+  ]);
+  if (beforeScope?.targetId !== afterScope?.targetId && afterScope?.targetId) {
+    changes.push('业务范围从' + targetName(view, beforeScope?.targetId ?? '') + '变更为' + targetName(view, afterScope.targetId));
+  }
+  const page = view.page ?? 0;
+  return <ObjectDetailSection title="变更影响">
+    {draft.operation === 'role.delete' ? <p>删除该日记录后，前一条配置延续至下一条生效记录。</p> :
+      <p>{next?.inactive ? '生效日起停止通过此角色办理。' : changes.join('，') || '动作、字段与范围沿用带入的配置。'}</p>}
+    <p>当前可见的已有授权　{impact.accounts} 人，{impact.grants} 份业务授予，{impact.mandates} 份管理职责</p>
+    <ul>{impact.references?.map((ref) => <li key={ref.kind + ref.id}>{ref.account} · {ref.summary}</li>)}</ul>
+    {(view.total ?? 0) > (impact.references?.length ?? 0) && <div>
+      <Button disabled={page === 0} onClick={() => change({gp: String(page - 1)})}>上一页</Button>
+      <Button disabled={(page + 1) * 20 >= (view.total ?? 0)} onClick={() => change({gp: String(page + 1)})}>下一页</Button>
+    </div>}
+  </ObjectDetailSection>;
+}
 function ManagementList({ area, session }: { area: Area; session: Session }) {
   const [params, set] = useSearchParams(),
     navigate = useNavigate(),
@@ -124,7 +161,7 @@ function ManagementList({ area, session }: { area: Area; session: Session }) {
   const applied = params.get('q') ?? '';
   useEffect(() => setInput(applied), [applied]);
   const [filterRequest, setFilterRequest] = useState<FilterRequest>();
-  const versionKind = params.get('versionKind') ?? '';
+  const versionKind = params.get('versionKind') ?? 'role';
   const page = Math.max(0, Number(params.get('page')) || 0),
     pageSize = Number(params.get('size')) || 20;
   const query = {
@@ -148,7 +185,7 @@ function ManagementList({ area, session }: { area: Area; session: Session }) {
             id: d.id!,
             name: versionName(d),
             description: label(d.kind),
-            state: d.disabled ? '已停用' : '可用',
+            state: d.kind==='role' && d.effectiveOn && d.effectiveOn > (v?.today ?? '') ? '未生效' : d.disabled ? '已停用' : '可用',
             enabled: !d.disabled,
           }))
         : (v?.accounts ?? []).map((a) => ({
@@ -183,6 +220,7 @@ function ManagementList({ area, session }: { area: Area; session: Session }) {
   };
   const details = (id: string) => {
     const next = new URLSearchParams(params);
+    if (area === 'roles') next.set('versionKind', id.startsWith('new-') ? id.slice(4) : versionKind);
     if (!id.startsWith('new-')) next.set('fromList', '1');
     return base + '/' + id + '?' + next;
   };
@@ -190,7 +228,7 @@ function ManagementList({ area, session }: { area: Area; session: Session }) {
     {
       field: 'name',
       filterable: false,
-      headerName: area === 'roles' ? '版本名称' : '登录名',
+      headerName: area === 'roles' ? '名称' : '登录名',
       flex: 1.25,
       minWidth: 165,
       sortable: false,
@@ -221,14 +259,14 @@ function ManagementList({ area, session }: { area: Area; session: Session }) {
         ]),
     {
       field: 'description',
-      headerName: area === 'roles' ? '版本类型' : '管理归属',
+      headerName: area === 'roles' ? '类型' : '管理归属',
       flex: 1,
       minWidth: 145,
       sortable: false,
     },
     {
       field: 'state',
-      headerName: area === 'roles' ? '版本状态' : '账号状态',
+      headerName: area === 'roles' ? '状态' : '账号状态',
       width: 118,
       sortable: false,
       filterable: area !== 'roles',
@@ -273,7 +311,7 @@ function ManagementList({ area, session }: { area: Area; session: Session }) {
           {
             field: 'description',
             param: 'versionKind',
-            label: '版本类型',
+            label: '类型',
             values: ['role', 'scope', 'fields'].map((value) => ({
               value,
               label: label(value),
@@ -398,7 +436,7 @@ function ManagementList({ area, session }: { area: Area; session: Session }) {
               search={
                 <SearchControl
                   label={
-                    area === 'roles' ? '搜索版本名称' : '搜索登录名或显示名'
+                    area === 'roles' ? '搜索名称' : '搜索登录名或显示名'
                   }
                   value={input}
                   onChange={setInput}
@@ -406,12 +444,19 @@ function ManagementList({ area, session }: { area: Area; session: Session }) {
                 />
               }
             >
+              {area === 'roles' && (
+                <Tabs value={versionKind} aria-label="角色与策略目录"
+                  onChange={(_, kind: string) => update({ versionKind: kind, page: '0' })}>
+                  {['role', 'scope', 'fields'].map((kind) =>
+                    <Tab key={kind} value={kind} label={label(kind)} />)}
+                </Tabs>
+              )}
               {input !== applied && (
                 <Typography className="list-query-summary" role="status">
                   输入已修改，点击查询后生效。已应用关键词：{applied || '无'}
                 </Typography>
               )}
-              {filterItems.map((item) => {
+              {filterItems.filter((item) => area !== 'roles' || item.field !== 'description').map((item) => {
                 const c = directoryFilters.find((c) => c.field === item.field)!;
                 return (
                   <Button
@@ -476,14 +521,14 @@ function ManagementDetail({
   const [resultTarget, setResultTarget] = useState('');
   const choicesNeeded =
     !!draft &&
-    ['grant.issue', 'grant.adopt', 'mandate.issue'].includes(draft.operation);
+    ['grant.issue', 'mandate.issue'].includes(draft.operation);
   const panel = params.get('tab') ?? '';
   const detailQuery: Record<string, string | number> =
     creating || area === 'roles' ? { object: id } : { subject: id };
   if (
     area === 'grants' ||
     (area === 'roles' &&
-      (panel === 'references' || draft?.operation === 'version.disable'))
+      (panel === 'references' || draft?.operation === 'version.disable' || (!creating && draft?.operation.startsWith('role.'))))
   ) {
     Object.assign(detailQuery, {
       panel: area === 'roles' ? 'references' : panel,
@@ -492,7 +537,7 @@ function ManagementDetail({
           ? (params.get('gq') ?? '')
           : '',
       state:
-        draft?.operation === 'version.disable'
+        (draft?.operation === 'version.disable' || draft?.operation.startsWith('role.'))
           ? 'impact'
           : (params.get('gstate') ?? ''),
       source: params.get('gsource') ?? '',
@@ -645,9 +690,14 @@ function ManagementDetail({
       data.refresh();
       const target = r.subject ?? r.target,
         next = new URLSearchParams(params);
-      if (r.operation === 'version.publish') {
+      if (r.operation === 'version.publish' || r.operation.startsWith('role.')) {
         for (const k of ['tab', 'ref', 'gp', 'logField', 'logValue'])
           next.delete(k);
+      }
+      if (r.operation.startsWith('role.')) {
+        const day = draft?.version?.effectiveOn;
+        if (day && r.operation !== 'role.delete') next.set('roleDay', day);
+        else next.delete('roleDay');
       }
       if (area === 'grants') {
         next.set('grant', r.target);
@@ -659,7 +709,7 @@ function ManagementDetail({
         setResultTarget(r.target);
         focusAfter.current = 'row-' + r.target;
       }
-      if (target !== id || area === 'grants')
+      if (target !== id || area === 'grants' || r.operation.startsWith('role.'))
         navigate(base + '/' + target + '?' + next, {
           replace: creating,
           state: { notice: message },
@@ -778,8 +828,6 @@ function ManagementDetail({
       (!creating && area !== 'roles' && !account?.options?.includes(right)) ||
       (draft.operation === 'grant.revoke' &&
         !v.grants?.some((g) => g.id === draft.id && g.canRevoke)) ||
-      (draft.operation === 'grant.adopt' &&
-        !v.grants?.some((g) => g.id === draft.id && g.adoption)) ||
       (draft.operation === 'mandate.revoke' &&
         !v.mandates?.some((m) => m.id === draft.id && m.canRevoke)));
   useEffect(() => {
@@ -863,6 +911,10 @@ function ManagementDetail({
     revision: account?.revision,
   });
   const choices = account?.options ?? [];
+  const datedRecord = v?.roleRecords?.find((r) => r.effectiveOn === params.get('roleDay')) ??
+    v?.roleRecords?.find((r)=>r.effectiveOn===def?.effectiveOn) ?? v?.roleRecords?.[0];
+  const roleScope = v && datedRecord && version(v, 'scope', datedRecord.scope);
+  const roleFields = v && datedRecord && version(v, 'fields', datedRecord.fields);
   const canEditVersion = def?.options?.includes(
     def.kind === 'role' ? 'role' : 'policy',
   );
@@ -885,13 +937,18 @@ function ManagementDetail({
       accountCmd(account?.state === 'active' ? 'disable' : 'enable'),
     );
   }
-  if (area === 'roles' && def && canEditVersion && !def.disabled) {
+  if (area === 'roles' && def && def.kind!=='role' && canEditVersion && !def.disabled) {
     secondary('停用版本', {
       operation: 'version.disable',
       version: { kind: def.kind, name: def.name },
       id,
       revision: def.number,
     });
+  }
+  if (area==='roles' && def?.kind==='role' && canEditVersion && datedRecord) {
+    const recordCommand={...editVersion(datedRecord),id:datedRecord.id,revision:def.number,version:{...datedRecord,definitionId:def.definitionId}};
+    secondary('更正记录',{...recordCommand,operation:'role.correct'});
+    if(v?.roleRecords?.[0]?.recordId!==datedRecord.recordId) secondary('删除记录',{...recordCommand,operation:'role.delete'});
   }
   const actions = !draft && v && (
     <>
@@ -901,7 +958,7 @@ function ManagementDetail({
       {area === 'roles' &&
         def &&
         canEditVersion &&
-        button('新增版本', editVersion(def), true)}
+        button(def.kind==='role'?'新增生效记录':'新增版本', {...editVersion(def.kind==='role' && datedRecord ? datedRecord : def),revision:def.number}, true)}
       {area === 'grants' &&
         v.panel === 'grants' &&
         choices.includes('assign') &&
@@ -947,7 +1004,7 @@ function ManagementDetail({
                 fromAccount
                   ? '返回账号资料'
                   : fromVersion
-                    ? '返回版本引用'
+                    ? '返回授权引用'
                     : '返回列表'
               }
             />
@@ -981,7 +1038,6 @@ function ManagementDetail({
                   {
                     'grant.revoke': revokeGrantLabel(selectedGrant),
                     'grant.issue': '授予权限',
-                    'grant.adopt': '采用新版本',
                     'mandate.issue': '委派管理职责',
                     'mandate.revoke': '撤销此份职责',
                     'version.disable': '停用此版本',
@@ -1129,9 +1185,9 @@ function ManagementDetail({
                     </>
                   ) : def ? (
                     <>
-                      {label(def.kind)} · V{def.number}{' '}
+                      {def.kind === 'role' ? '角色' : label(def.kind) + ' · V' + def.number}{' '}
                       <StatusChip
-                        label={def.disabled ? '已停用' : '可用'}
+                        label={def.disabled ? '已停用' : def.kind === 'role' && def.effectiveOn && v?.today && def.effectiveOn > v.today ? '待生效' : '可用'}
                         color={def.disabled ? 'default' : 'success'}
                       />
                     </>
@@ -1165,7 +1221,7 @@ function ManagementDetail({
                 >
                   {[
                     ['basic', '基本资料'],
-                    ...(showReferences ? [['references', '版本引用']] : []),
+                    ...(showReferences ? [['references', def?.kind==='role'?'角色授权':'策略引用']] : []),
                     ['events', '变更日志'],
                   ].map(([tab, name]) => (
                     <Tab
@@ -1219,9 +1275,11 @@ function ManagementDetail({
                       v.mandates
                         ?.filter((m) => m.id === draft.id)
                         .map((m) => <MandateFacts key={m.id} v={v} m={m} />)}
-                    {draft.operation === 'version.publish' && !creating && (
+                    {draft.operation.startsWith('role.') && def && v.impact &&
+                      <RoleChangeImpact view={v} base={datedRecord ?? def} draft={draft} change={change}/>}
+                    {draft.operation === 'version.publish' && draft.version?.kind!=='role' && !creating && (
                       <Typography variant="body2" color="text.secondary">
-                        保存后可为账号选择新版本，现有授予继续使用原版本。
+                        策略可在维护角色配置时选用。
                       </Typography>
                     )}
                     <ManagementFields
@@ -1268,25 +1326,20 @@ function ManagementDetail({
                       <ObjectDetailSection title={label(def.kind) + '资料'}>
                         {def.kind === 'role' && (
                           <>
+                            <EffectiveDates dates={(v.roleRecords ?? []).map(r=>r.effectiveOn!)} selected={datedRecord?.effectiveOn}
+                              onSelect={(day)=>change({roleDay:day})}/>
                             <div className="object-detail-columns">
                               <div>
-                                <ObjectDetailField label="业务动作">
-                                  {def.actionNames?.join('、') || '原动作名称未登记'}
-                                </ObjectDetailField>
+                                <ObjectDetailField label="生效日期">{datedRecord?.effectiveOn ?? '无有效配置'}</ObjectDetailField>
+                                <ObjectDetailField label="该记录的状态">{datedRecord?.inactive ? '停用' : datedRecord ? '启用' : '无有效配置'}</ObjectDetailField>
+                                <ObjectDetailField label="业务动作">{datedRecord?.actionNames?.join('、') || '无'}</ObjectDetailField>
+                                <ObjectDetailField label="业务范围">{roleScope?.targetId ? targetName(v, roleScope.targetId) : '无'}</ObjectDetailField>
                               </div>
                               <div>
-                                <ObjectDetailField label="范围策略">
-                                  {version(v, 'scope', def.scope) &&
-                                    versionName(
-                                      version(v, 'scope', def.scope)!,
-                                    )}
-                                </ObjectDetailField>
-                                <ObjectDetailField label="字段策略">
-                                  {version(v, 'fields', def.fields) &&
-                                    versionName(
-                                      version(v, 'fields', def.fields)!,
-                                    )}
-                                </ObjectDetailField>
+                                <ObjectDetailField label="可读字段">{roleFields?.readFields?.map(label).join('、') || '无'}</ObjectDetailField>
+                                <ObjectDetailField label="可写字段">{roleFields?.writeFields?.map(label).join('、') || '无'}</ObjectDetailField>
+                                <ObjectDetailField label="范围策略">{roleScope?.name ?? '无'}</ObjectDetailField>
+                                <ObjectDetailField label="字段策略">{roleFields?.name ?? '无'}</ObjectDetailField>
                               </div>
                             </div>
                           </>

@@ -64,13 +64,11 @@ func (s *Store) QueryTargets(ctx context.Context, c access.Credentials, subject,
 		if e = m.directory(); e != nil {
 			return out, e
 		}
-		r := m.versions[definitionKey{"role", role}]
-		if scopeID == "" {
-			scopeID = r.Scope
+		r, err := m.issueRole(role, scopeID, fieldsID)
+		if err != nil {
+			return out, err
 		}
-		if fieldsID == "" {
-			fieldsID = r.Fields
-		}
+		role, scopeID, fieldsID = r.ID, r.Scope, r.Fields
 		_, scope, f := m.binding(role, scopeID, fieldsID)
 		purpose := app.QueryPurpose(r.Actions)
 		if purpose == "" || r.Disabled || scope.Disabled || f.Disabled || !app.ValidPublication(r, scope, f) || !m.definitionVisible(r, "assign") || !m.definitionVisible(scope, "assign") || !m.definitionVisible(f, "assign") ||

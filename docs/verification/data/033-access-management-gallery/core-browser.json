@@ -1,0 +1,70 @@
+{
+  "browser": "140.0.7339.186",
+  "desktop": [
+    1440,
+    900
+  ],
+  "drawings": [
+    {
+      "file": "01-accounts",
+      "title": "账号目录"
+    },
+    {
+      "file": "02-role-catalogue",
+      "title": "角色与策略目录"
+    },
+    {
+      "file": "03-role-timeline",
+      "title": "基本工资调薪"
+    },
+    {
+      "file": "04-role-effective-record",
+      "title": "调整基本工资调薪权限"
+    },
+    {
+      "file": "05-account-grants",
+      "title": "小王的授权"
+    },
+    {
+      "file": "06-grant",
+      "title": "授予徐宁业务职责"
+    },
+    {
+      "file": "07-revoke",
+      "title": "撤销小王的限时代理"
+    },
+    {
+      "file": "08-mandate",
+      "title": "林岚的调薪授权管理职责"
+    },
+    {
+      "file": "09-role-impact",
+      "title": "基本工资调薪的变更影响"
+    }
+  ],
+  "walks": [
+    "账号重名纠正、开户后分配本职、切换角色和用途、草稿离开保护",
+    "限时代理到期时刻就地纠正、精确时间回读",
+    "按份撤销和取消、原行和原筛选、保留本职",
+    "新建角色、勾选业务动作、保存首条记录",
+    "同日重复拒绝、既有两份授权自动跟随角色增权与收权、代理准时到期",
+    "受限查看、管理委派和范围定义"
+  ],
+  "native200": {
+    "viewport": [
+      640,
+      450
+    ],
+    "window": [
+      1280,
+      1039
+    ],
+    "ratio": 2
+  },
+  "native200Paths": [
+    "键盘定位和取消代理、原行焦点",
+    "查看角色定义、保存授予",
+    "滚轮和返回"
+  ],
+  "externalRequestsAndErrors": []
+}

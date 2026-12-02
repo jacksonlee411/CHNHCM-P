@@ -63,7 +63,7 @@ const save = (p: Page) =>
 async function menu(p: Page, name: string, part: string) {
   await namedMenu308(p, name, '安全管理', directory + part);
 }
-async function journey(p: Page, adopt = false) {
+async function journey(p: Page, changeRole = false) {
   p.setDefaultTimeout(15000);
   const tag = randomUUID().slice(0, 8),
     user = 'clerk-' + tag,
@@ -128,7 +128,7 @@ async function journey(p: Page, adopt = false) {
     const nameField = p.getByLabel('角色名称');
     await nameField.fill(role);
     await nameField.press('Tab');
-    await expect(p.locator('.object-form select').first()).toBeFocused();
+    await expect(p.getByLabel('范围策略', { exact: false }).first()).toBeFocused();
     await p
       .getByRole('checkbox', { name: '部门 · 查看部门', exact: true })
       .check();
@@ -166,7 +166,7 @@ async function journey(p: Page, adopt = false) {
     await p.getByRole('link', { name: user, exact: true }).click();
     async function grant(proxy: boolean) {
       await click(p, '授予权限');
-      await p.getByLabel('角色版本').selectOption({ label: role + ' · V1' });
+      await p.getByRole('combobox', { name: /^角色\s*\*?$/ }).selectOption({ label: role });
       if (proxy) {
         await p.getByLabel('授予来源').selectOption('proxy');
         const time = new Date(Date.now() + 9 * 3600e3)
@@ -206,20 +206,22 @@ async function journey(p: Page, adopt = false) {
     await expect(
       grants.getByRole('button', { name: '采用新版本' }),
     ).toHaveCount(0);
-    if (adopt) {
+    if (changeRole) {
       await menu(p, '角色', 'roles');
-      await p.getByLabel('搜索版本名称').fill(role);
+      await p.getByLabel('搜索名称').fill(role);
       await click(p, '查询');
-      await p.getByRole('link', { name: role + ' · V1', exact: true }).click();
-      await p.getByRole('tab', { name: '版本引用' }).click();
+      await p.getByRole('link', { name: role, exact: true }).click();
+      await p.getByRole('tab', { name: '角色授权' }).click();
       const references = p.getByRole('link', { name: user, exact: true });
       await expect(references).toHaveCount(2);
       const referenceId = await references.first().getAttribute('id');
       await references.first().click();
       await expect(p.getByRole('heading', { name: '授予明细' })).toBeVisible();
-      await p.getByRole('link', { name: '返回版本引用' }).click();
+      await p.getByRole('link', { name: '返回授权引用' }).click();
       await expect(p.locator('#' + referenceId)).toBeFocused();
-      await click(p, '新增版本');
+      await expect(p.locator('.standard-page.object-page')).not.toContainText(/角色\s*·\s*V\d/);
+      await click(p, '新增生效记录');
+      await p.getByLabel('生效日期').fill('2000-01-01');
       await p
         .getByRole('checkbox', { name: '部门 · 查看部门历史', exact: true })
         .check();
@@ -229,19 +231,11 @@ async function journey(p: Page, adopt = false) {
       await p.getByLabel('搜索登录名或显示名').fill(user);
       await click(p, '查询');
       await p.getByRole('link', { name: user, exact: true }).click();
-      await expect(grants.filter({ hasText: role + ' · V1' })).toHaveCount(2);
-      await grants
-        .filter({ hasText: '本职' })
-        .getByRole('button', { name: '采用新版本' })
-        .click();
-      await p.getByLabel('角色版本').selectOption({ label: role + ' · V2' });
-      await save(p);
-      await expect(grants.filter({ hasText: '本职' })).toContainText(
-        role + ' · V2',
-      );
-      await expect(grants.filter({ hasText: '限期代理' })).toContainText(
-        role + ' · V1',
-      );
+      await expect(grants.filter({ hasText: role })).toHaveCount(2);
+      await expect(grants.getByRole('button',{name:'采用新版本'})).toHaveCount(0);
+      await grants.filter({hasText:'本职'}).getByRole('link').first().click();
+      await expect(p.getByText('查看部门历史',{exact:false}).first()).toBeVisible();
+      await p.goBack();
     }
     await grants
       .filter({ hasText: '限期代理' })
@@ -271,7 +265,7 @@ async function journey(p: Page, adopt = false) {
     await expect(grants.filter({ hasText: '已撤销' })).toHaveCount(2);
     expect((await clerk.request.get('/api/v1/departments')).status()).toBe(403);
     await p.getByRole('tab', { name: '变更日志' }).click();
-    if (adopt) {
+    if (changeRole) {
       await click(p, '操作者列筛选');
       await p
         .getByRole('dialog')
@@ -304,7 +298,7 @@ async function journey(p: Page, adopt = false) {
     await expect(
       p.getByRole('button', { name: '查看这份授予' }).first(),
     ).toBeFocused();
-    if (adopt) await expect(p.locator('.change-operation')).toHaveCount(2);
+    if (changeRole) await expect(p.locator('.change-operation')).toHaveCount(2);
     await p.getByRole('tab', { name: '业务授予' }).click();
     await p.reload();
     await expect(grants.filter({ hasText: '已撤销' })).toHaveCount(2);
@@ -334,7 +328,7 @@ test('028 内置 admin 查看长期管理职责并从页面办理授权', async 
   await journey(page, true);
 });
 
-test('027 T04 管理员开户、发布和逐份撤销', async ({ page }) => {
+test('027 T04 管理员开户、调整角色和逐份撤销', async ({ page }) => {
   test.setTimeout(120000);
   bootstrap();
   await login(page, loginName);
@@ -458,9 +452,9 @@ test('027 T04 委派管理员仅见获管归属，撤去职责后旧表单和直
       password: devPassword,
     });
     const role = await rootCommand({
-      operation: 'version.publish',
+      operation: 'role.add',
       version: {
-        kind: 'role',
+        kind: 'role', effectiveOn:'1900-01-01',
         name: '甲办事上限' + tag,
         actions: ['department.read'],
       },
@@ -668,7 +662,7 @@ test('027 T04 从角色页单独发布范围、字段策略并停用指定版本
     await expect(
       page.getByRole('button', { name: '新建' + kind, exact: true }),
     ).toBeVisible();
-    await page.getByLabel('搜索版本名称').fill(name);
+    await page.getByLabel('搜索名称').fill(name);
     await click(page, '查询');
     await page.getByRole('link', { name: name + ' · V1', exact: true }).click();
     await page.getByRole('button', { name: '上一个对象' }).click();
@@ -697,7 +691,8 @@ test('027 T04 从角色页单独发布范围、字段策略并停用指定版本
         .locator('[data-label="新值"]'),
     ).toHaveText(name + ' · V1');
     await menu(page, '角色', 'roles');
-    await page.getByLabel('搜索版本名称').fill(name);
+    await page.getByRole('tab', { name: kind, exact: true }).click();
+    await page.getByLabel('搜索名称').fill(name);
     await click(page, '查询');
     await page.getByRole('link', { name: name + ' · V2', exact: true }).click();
     await expect(identity).toContainText(kind + ' · V2');
@@ -975,8 +970,8 @@ for (const zoom of [1, 2])
         ) {
           await click(manager, '授予权限');
           await manager
-            .getByLabel('角色版本')
-            .selectOption({ label: role + ' · V1' });
+            .getByRole('combobox', { name: /^角色\s*\*?$/ })
+            .selectOption({ label: role });
           const isPerson = role === identityRole;
           const [candidates] = await Promise.all([
             manager.waitForResponse(
@@ -1147,7 +1142,7 @@ for (const zoom of [1, 2])
           await expectAmount(secondary, '8000.00');
           await click(manager, '授予权限');
           const draft = manager.locator('#security-command-form');
-          await draft.getByLabel('角色版本').selectOption(oldID);
+          await draft.getByRole('combobox', { name: /^角色\s*\*?$/ }).selectOption(oldID);
           await draft.getByLabel('姓名或人员编号').fill(sample.name);
           const termPicker = draft.getByRole('combobox', {name: /指定任期/});
           await expect(termPicker.locator('option')).toHaveCount(3);
@@ -1202,7 +1197,7 @@ for (const zoom of [1, 2])
           ]);
           expect(stale.status()).toBe(403);
           expect((await stale.json()).code).toBe('ACCESS_QUERY_TARGET_UNAVAILABLE');
-          await expect(draft.getByLabel('角色版本')).toHaveValue(oldID);
+          await expect(draft.getByRole('combobox', { name: /^角色\s*\*?$/ })).toHaveValue(oldID);
           await expect(draft.getByLabel('授予来源')).toHaveValue('proxy');
           await expect(draft.getByLabel('代理到期')).toHaveValue(until);
           await expect(termPicker).toHaveValue('');
@@ -1254,7 +1249,7 @@ for (const zoom of [1, 2])
             await login(limited, limitedLogin);
             await accountGrants(limited);
             await click(limited, '授予权限');
-            await limited.getByLabel('角色版本').selectOption(oldID);
+            await limited.getByRole('combobox', { name: /^角色\s*\*?$/ }).selectOption(oldID);
             await limited.getByLabel('姓名或人员编号').fill(sample.name);
             const picker = limited.getByRole('combobox', { name: /指定任期/ });
             await expect(picker.locator('option')).toHaveCount(2);

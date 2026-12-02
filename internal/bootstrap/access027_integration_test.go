@@ -136,18 +136,17 @@ func TestAccess027AssignmentOrderAndExpiry(t *testing.T) {
 	save(reader, "X03_BU_PURPOSE", 201)
 	change(revoke(purposed))
 
-	// Both holders start on one role. Publication alone cannot move a binding.
-	adopter := issue("duty", nil)
-	newRole := access.PolicyVersion{Kind: "role", ID: id(), DefinitionID: binding.Role, Number: 2, Actions: []string{"bu.create", "bu.export"}}
+	// An independently issued raw import fixture supplies two BU actions.
+	// Scheduling managed roles and preserving their original grants is exercised by TestRoleEffectiveDatesFollowExistingGrants.
+	newRoleID := id()
+	newRole := access.PolicyVersion{Kind: "role", ID: newRoleID, DefinitionID: newRoleID, Number: 1, Actions: []string{"bu.create", "bu.export"}}
 	tx = begin()
 	must(t, accessdb.PublishVersion(f.ctx, tx, f.instance, admin.subject, id(), newRole))
 	must(t, tx.Commit(f.ctx))
-	if f.scalar("SELECT count(*) FROM access.bound_permission WHERE principal_id=$1 AND action='bu.export'", reader.subject) != 0 {
-		t.Fatal("new publication changed an existing holder")
-	}
 	upgraded := binding
 	upgraded.Role = newRole.ID
-	change(access.AssignmentChange{ID: adopter.ID, Subject: reader.subject, Actor: admin.subject, RequestID: id(), Operation: "adopt", ExpectedRevision: 1, Binding: upgraded})
+	shared := access.AssignmentChange{ID: id(), Subject: reader.subject, Actor: admin.subject, RequestID: id(), Operation: "issue", Binding: upgraded, Source: "duty", Purpose: "bu", ValidFrom: &from}
+	change(shared)
 	if err := bootstrap.ChangeAccess(f.ctx, f.admin, bootstrap.AccessChange{Instance: f.instance, Login: "reader", Operation: "revoke", Action: "bu.export"}); err == nil {
 		t.Fatal("action-only revoke would remove unrelated rights in a multi-action role")
 	}
@@ -157,11 +156,9 @@ func TestAccess027AssignmentOrderAndExpiry(t *testing.T) {
 	save(admin, "X03_OLD_ROLE", 403)
 	save(reader, "X03_NEW_ROLE", 201)
 
-	// Move the original business holder onto the same role and fields too.
-	var firstGrant string
-	must(t, f.admin.QueryRow(f.ctx, `SELECT a.grant_id FROM access.grant_assignment a JOIN access.grant_revision b USING(instance_id,grant_id,revision)
- WHERE a.principal_id=$1 AND b.role_id=$2`, admin.subject, binding.Role).Scan(&firstGrant))
-	change(access.AssignmentChange{ID: firstGrant, Subject: admin.subject, Actor: admin.subject, RequestID: id(), Operation: "adopt", ExpectedRevision: 1, Binding: upgraded})
+	peer := shared
+	peer.ID, peer.RequestID, peer.Subject = id(), id(), admin.subject
+	change(peer)
 	save(admin, "X03_BOTH_SHARED", 201)
 	// An exclusive field-version change precedes the business guard on another connection.
 	tx = begin()
@@ -175,12 +172,12 @@ func TestAccess027AssignmentOrderAndExpiry(t *testing.T) {
 	}
 	checkEmpty("X03_FIELDS", key)
 	save(admin, "X03_SECOND_DISABLED", 403)
-	if f.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1", adopter.ID) != 2 {
-		t.Fatal("binding revision lost")
+	if f.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1", shared.ID) != 1 {
+		t.Fatal("disabling a shared policy changed the original grant revision")
 	}
 
-	must(t, bootstrap.ChangeAccess(f.ctx, f.admin, bootstrap.AccessChange{Instance: f.instance, Login: "reader", Operation: "revoke", GrantID: adopter.ID}))
-	if f.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1 AND operation='revoke'", adopter.ID) != 1 {
+	must(t, bootstrap.ChangeAccess(f.ctx, f.admin, bootstrap.AccessChange{Instance: f.instance, Login: "reader", Operation: "revoke", GrantID: shared.ID}))
+	if f.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1 AND operation='revoke'", shared.ID) != 1 {
 		t.Fatal("explicit controlled revocation lost its grant identity")
 	}
 

@@ -1791,31 +1791,36 @@
       "name": "业务角色定义",
       "model": "规则配置",
       "entry": "role",
-      "menu": "设置 → 安全管理 → 角色 → 角色版本 → 引用",
-      "unit": "一个角色定义版本",
-      "identity": "实例中的角色定义，每版可独立停用",
-      "dates": "发布即生成不可变版本。授予显式采用",
+      "menu": "设置 → 安全管理 → 角色 → 角色详情",
+      "unit": "一个角色的一条生效记录",
+      "identity": "同一角色身份贯穿各生效日，更正沿用记录身份并保留原修订",
+      "dates": "按北京时间业务日选取有效配置，未来生效记录到日自动适用",
       "state": "delivered",
       "contract": "docs/specs/x03/028-local-account-and-authorization.md",
       "evidence": [
         "docs/verification/408-catalog-maintenance-phase5.md",
-        "docs/verification/029-grant-management-experience.md"
+        "docs/verification/029-grant-management-experience.md",
+        "docs/verification/033-access-management-gallery.md"
       ],
       "slices": [
         "逐份授予与固定策略版本"
       ],
-      "verifiedScope": "已发授予仍应指向用过的原角色版本",
+      "verifiedScope": "两名经办人已有授予随角色生效记录增减权限，原授予身份和修订保留",
       "roles": "安全管理员或获委派管理人。业务执行按当前完整授予核查。",
-      "entrySummary": "设置 → 安全管理 → 角色 → 角色版本 → 引用。",
-      "lifecycle": "增加同定义版本不自动迁移授予。停用版本影响所引授权，核对全部在用及待生效引用。",
-      "selection": "按角色定义选择已被授予引用的发布版本",
-      "reviewConditions": "换版或停用时，区分既有授予、待生效引用和明确迁移的授予。",
+      "entrySummary": "设置 → 安全管理 → 角色。在基本资料中选择生效记录，从变更日志查原件。",
+      "lifecycle": "新增、更正或删除误增的生效记录。仍有效的业务授予和管理委派随当日角色配置生效。",
+      "selection": "选择已有两份授予并含未来生效记录的同一角色",
+      "reviewConditions": "跨生效日核对已有授予的动作和字段，再更正或删除误增记录，核对原授予及角色历史。",
       "pageSource": "apps/web/src/features/access/SecurityManagement.tsx",
-      "serverSource": "internal/contexts/access/infra/postgres/management_policies.go",
+      "serverSource": "internal/contexts/access/infra/postgres/role_dates.go",
       "testCases": [
         {
           "file": "internal/bootstrap/access_management_integration_test.go",
           "name": "TestAccessManagementDelegationAndSharedVersions"
+        },
+        {
+          "file": "internal/bootstrap/access_management_integration_test.go",
+          "name": "TestRoleEffectiveDatesFollowExistingGrants"
         }
       ]
     },
@@ -1838,7 +1843,7 @@
       "slices": [
         "逐份授予与固定策略版本"
       ],
-      "verifiedScope": "策略应指向管理单元范围，发布新版本须保留旧授予引用",
+      "verifiedScope": "核对角色当前配置采用的范围策略及原授予回执所存的依据",
       "roles": "安全管理员或获委派管理人。业务执行按当前完整授予核查。",
       "entrySummary": "安全管理 → 角色 → 范围策略版本 → 引用。",
       "lifecycle": "范围维度随指定策略版冻结。新增版本需要调用者显式采用。在用影响按引用追查。",
@@ -1867,7 +1872,8 @@
       "contract": "docs/specs/x03/028-local-account-and-authorization.md",
       "evidence": [
         "docs/verification/408-catalog-maintenance-phase5.md",
-        "docs/verification/029-grant-management-experience.md"
+        "docs/verification/029-grant-management-experience.md",
+        "docs/verification/033-access-management-gallery.md"
       ],
       "slices": [
         "逐份授予与固定策略版本"
@@ -1875,7 +1881,7 @@
       "verifiedScope": "旧版只应给出自己发布的字段集合",
       "roles": "安全管理员或获委派管理人。业务执行按当前完整授予核查。",
       "entrySummary": "安全管理 → 角色 → 字段策略版本 → 引用。",
-      "lifecycle": "读写字段成组保存。既有授予沿原版，单份换版重新核委派上限。",
+      "lifecycle": "一版固定一组读写字段。角色生效记录选用相应版本，已有授予随角色生效。",
       "selection": "选择已发布且已绑定的字段策略及其一个原版本",
       "reviewConditions": "换版后，以不同字段权限读取原件，核对原版字段集合与当前读权。",
       "pageSource": "apps/web/src/features/access/SecurityManagement.tsx",
@@ -1884,6 +1890,10 @@
         {
           "file": "internal/bootstrap/access_management_integration_test.go",
           "name": "TestAccessManagementDelegationAndSharedVersions"
+        },
+        {
+          "file": "internal/bootstrap/access_management_integration_test.go",
+          "name": "TestRoleEffectiveDatesFollowExistingGrants"
         }
       ]
     },
@@ -1896,13 +1906,14 @@
       "menu": "设置 → 安全管理 → 授权 → 账号 → 业务授予",
       "unit": "一份业务授予",
       "identity": "主体下一份 grantId，同角色可有多份",
-      "dates": "开始时刻含、截止时刻不含，服务端当前时刻裁决。另有撤销和版本停用",
+      "dates": "角色配置按北京时间业务日适用。个人开始时刻包含，到期时刻起失效，可按份撤销。",
       "parent": "account",
       "state": "delivered",
       "contract": "docs/specs/x03/028-local-account-and-authorization.md",
       "evidence": [
         "docs/verification/408-catalog-maintenance-phase5.md",
-        "docs/verification/029-grant-management-experience.md"
+        "docs/verification/029-grant-management-experience.md",
+        "docs/verification/033-access-management-gallery.md"
       ],
       "slices": [
         "逐份授予与固定策略版本",
@@ -1910,10 +1921,10 @@
       ],
       "verifiedScope": "收回一份后另一份应保留，旧链接须按剩余权读取",
       "roles": "安全管理员或获委派管理人。业务执行按当前完整授予核查。",
-      "entrySummary": "安全管理 → 授权 → 账号 → 业务授予。版本引用反查。",
-      "lifecycle": "发放、显式换版、逐份撤销。到期或撤回后再授权是新身份，不影响另一份完整授予。",
+      "entrySummary": "安全管理 → 授权 → 账号 → 业务授予。角色详情可查关联授予。",
+      "lifecycle": "发放时保存配置依据，已有授予随角色生效记录调整。按份撤销，到期或撤回后重新发放产生新身份。",
       "selection": "选择同一主体下的两份业务授予，按各自稳定身份定位",
-      "reviewConditions": "撤回、到期或显式换版时，核对另一份完整授予和当前实际可见范围。",
+      "reviewConditions": "角色调权、撤回或到期时，核对每份授予的身份、原发放依据和当前可见范围。",
       "pageSource": "apps/web/src/features/access/GrantWorkspace.tsx",
       "serverSource": "internal/contexts/access/infra/postgres/management_policies.go",
       "testCases": [
@@ -1924,6 +1935,10 @@
         {
           "file": "internal/bootstrap/access_management_integration_test.go",
           "name": "TestAccessGrantWorkspacePagingAndOriginalReceipt"
+        },
+        {
+          "file": "internal/bootstrap/access_management_integration_test.go",
+          "name": "TestRoleEffectiveDatesFollowExistingGrants"
         }
       ]
     },
@@ -1949,7 +1964,7 @@
       ],
       "verifiedScope": "撤去职责后旧表单和直接请求应拒绝，旧业务授予可依现权查询",
       "roles": "安全管理员或获委派管理人。业务执行按当前完整授予核查。",
-      "entrySummary": "安全管理 → 授权 → 账号 → 管理职责。角色版本反查。",
+      "entrySummary": "安全管理 → 授权 → 账号 → 管理职责。角色详情可查相关委派。",
       "lifecycle": "委派及撤销单份职责。核对原归属、可委派上限及期限，原授予来源留存。",
       "selection": "按职责身份选择一份管理职责委派及目标主体",
       "reviewConditions": "撤去职责或达到期限时，重新核对旧表单、直接请求和原授予引用。",
