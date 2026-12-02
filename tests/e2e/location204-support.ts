@@ -1,3 +1,4 @@
+import { chooseOrganizationEntry } from './app-navigation';
 import {expect,type Page} from './fixtures';
 import {request} from './dated-object-support';
 export const root = '/settings/organization/locations';
@@ -6,17 +7,7 @@ export const addressField = (page: Page, label: string) => page.locator('.object
     .locator('.object-detail-field').filter({ has: page.getByText(label, { exact: true }) })
     .locator('.object-field-value');
 export async function menu(page: Page) {
-    const compact = await page.evaluate(() => matchMedia('(max-width:899px)').matches);
-    if (compact) {
-        await page.getByRole('button', { name: '打开导航', exact: true }).click();
-        const d = page.locator('#navigation-drawer');
-        if (!await d.getByRole('button', {name:'地点',exact:true}).isVisible()) await d.getByRole('button',{name:'组织配置',exact:true}).click();
-        await d.getByRole('button', { name: '地点', exact: true }).click();
-    }
-    else {
-        await page.getByRole('button', { name: '组织配置', exact: true }).click();
-        await page.getByRole('menuitem', { name: '地点', exact: true }).click();
-    }
+    await chooseOrganizationEntry(page, '地点');
     await expect(page).toHaveURL(new RegExp(`${root}$`));
     await expect(page.getByRole('heading', { name: '地点', exact: true })).toBeVisible();
 }

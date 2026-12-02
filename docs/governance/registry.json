@@ -3993,7 +3993,7 @@
       "status": "active",
       "type": "architecture",
       "modules": [],
-      "scope": "跨模块选择业务对象、受控参考对象、轻量词表、规则配置与产品枚举，区分事实登记、辅助资料与业务决定，按单项要求确定发生日或持续期间，约定轻量配置的维护、采用、成本验证及演进。普通目录按单个选用区间与资料修订分别维护。",
+      "scope": "跨模块选择业务对象、受控参考对象、轻量词表、规则配置与产品枚举，区分事实登记、辅助资料与业务决定，按单项要求确定发生日或持续期间，约定轻量配置的维护、采用、成本验证及演进。普通目录按单个选用区间与资料修订分别维护。产品类型登记涵盖可跨部署复用的业务、实现和验证列。",
       "format": "numbered",
       "review": {
         "date": "2026-12-01",
@@ -4765,6 +4765,47 @@
         "date": "2026-12-01",
         "reason": "213、316、012、120/121 与各对象现行合同承接业务、体验及历史保护，313、402 明确规则整版删除；003、014 承接交付与档案。",
         "previous_path": "docs/plans/408-catalog-maintenance.md"
+      }
+    },
+    {
+      "id": "CHNHCM-409",
+      "title": "业务对象目录与持续登记实施计划",
+      "path": "docs/archive/plans/409-business-object-catalog.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "产品目录及各业务模块维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M09",
+        "M10",
+        "X02",
+        "X03"
+      ],
+      "scope": "登记产品对象类型，按版本向获权管理员提供目录、详情及办理入口，将增量归属核查纳入交付。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex 按角色及对象归属复评",
+        "scope": "406 与 408 的有效范围、M09 下发与 M10 采用、授权、生命周期、门禁及验收。",
+        "result": "accepted",
+        "evidence": "docs/verification/409-business-object-catalog-review.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-12-02",
+        "reason": "51 个对象类型与 33 个切片完成对账，目录、权限和分页经实际地址复验，两处固定环境已交接。"
+      },
+      "archive": {
+        "date": "2026-12-02",
+        "reason": "316 承接持续登记及评审，409 验收记录承接实测范围与固定环境复查。",
+        "previous_path": "docs/plans/409-business-object-catalog.md"
       }
     }
   ],
@@ -31370,6 +31411,146 @@
           "个人核定及破坏性办理仅在专属环境执行。固定库按已有数据和授权复查。桌面范围为 1440×900 和受影响关键路径的原生 200%。"
         ],
         "conclusion": "五阶段实施验收通过。主线集成后的最终构建 45/45，两个固定环境已从用户地址交接。",
+        "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/409-business-object-catalog-review.md",
+        "related_documents": [
+          "CHNHCM-409",
+          "CHNHCM-316",
+          "CHNHCM-406",
+          "CHNHCM-028"
+        ],
+        "format": "numbered",
+        "purpose": "review",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "8c1329a1013d6df1d8e5ef29447469141cd02883",
+        "working_tree": "dirty",
+        "change_description": "登记 409 实施计划并根据现行合同和实现推演方案。",
+        "environment": "wt-dev-e 固定工作树；文档和代码评审。",
+        "scope": "406 与 408 的有效范围、M09 下发与 M10 采用、授权、生命周期、门禁及验收。",
+        "results": [
+          {
+            "check": "正常角色、越权、源域事实和嵌套保存单位的修订与复核",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog-review.md"
+          }
+        ],
+        "limitations": [
+          "本次评审对应实施方案。产品结果随实施另记。"
+        ],
+        "conclusion": "采纳修订后的方案，可开始实施。",
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/409-business-object-catalog.md"
+      },
+      {
+        "path": "docs/verification/409-business-object-catalog.md",
+        "related_documents": [
+          "CHNHCM-409",
+          "CHNHCM-406",
+          "CHNHCM-316",
+          "CHNHCM-012",
+          "CHNHCM-028",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "09fc5ab51b3bbb0705b2a71f36542ea403018b0a",
+        "working_tree": "clean",
+        "change_description": "在已评审的计划上实现项目登记及管理员目录，补入快速查询返回与第二页往返回归。最终构建的 2,136 份输入与 Git 文件相符。",
+        "environment": "隔离 PostgreSQL、Chromium、固定 t03-first-e 和 details-407-e。",
+        "scope": "51 类登记、33 个领域切片、两个管理员身份及受限查询、正常设置菜单与页面。",
+        "results": [
+          {
+            "check": "首轮组成项返回丢失名称查询，缩放断言误计滚动条，初次固定构建翻页自动复位。",
+            "result": "failed",
+            "evidence": "docs/verification/409-business-object-catalog.md"
+          },
+          {
+            "check": "目录门禁反例、文档、边界、Go 单测及 vet、前端类型与差异检查。",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog.md"
+          },
+          {
+            "check": "51 个真实详情、双管理员身份、未授权拒绝及办理入口独立授权。",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog.md"
+          },
+          {
+            "check": "桌面及原生 200%、快速组合查询、分页原行返回、故障重试与空结果，最终构建 5/5。",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog.md"
+          },
+          {
+            "check": "固定 4496 和 4497 真实实页、旧书签、原数据库保护及临时资源回收。",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog.md"
+          }
+        ],
+        "limitations": [
+          "目录显示产品类型。业务行为的实测范围由各行所引证据说明。"
+        ],
+        "conclusion": "目录与持续登记机制通过验收。51 类、33 个切片，最终浏览器 5/5，两处原地址保留运行。",
+        "evidence_access": "mixed",
+        "follow_up": "docs/verification/409-business-object-catalog-columns.md"
+      },
+      {
+        "path": "docs/verification/409-business-object-catalog-columns.md",
+        "related_documents": [
+          "CHNHCM-409",
+          "CHNHCM-406",
+          "CHNHCM-316",
+          "CHNHCM-012",
+          "CHNHCM-028"
+        ],
+        "format": "numbered",
+        "purpose": "retest",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "991c359ab61e59304e9727bd01e22152daa5826c",
+        "working_tree": "clean",
+        "change_description": "按用户复核补充 406 中跨部署可用的治理列并落实增量检查。",
+        "environment": "wt-dev-e，隔离 PostgreSQL 与 HTTP、columns-409-e 的 Chromium 桌面及原生 200%、固定 details-407-e 和 t03-first-e。",
+        "scope": "406 原表 20 列的去向、51 个类型的 21 列、持续登记、管理员授权、筛选分页返回和固定地址保护。",
+        "results": [
+          {
+            "check": "首版表格五列，缺少 406 中可跨环境复用的业务、实现及验证信息。",
+            "result": "failed",
+            "evidence": "docs/verification/409-business-object-catalog-columns.md"
+          },
+          {
+            "check": "补列首轮，带类别筛选的第二页书签自动回第一页。",
+            "result": "failed",
+            "evidence": "docs/verification/409-business-object-catalog-columns.md"
+          },
+          {
+            "check": "17 个原列逐项迁入，混合列提取可复用证据，51 类的 21 列及 49 个用例定位经项目检查。",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog-columns.md"
+          },
+          {
+            "check": "真实 PostgreSQL 和 HTTP 核对 51 类的新增列、列表与详情一致及两类管理员与普通查询者权限。",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog-columns.md"
+          },
+          {
+            "check": "专属浏览器 7/7，含筛选分页、列组、键盘、原生 200% 和读取失败重试。",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog-columns.md"
+          },
+          {
+            "check": "两处固定环境 51 行与本版登记逐字段一致，两类旧书签及数据指纹保留。4497 额外实跑筛选第二页及原生 200%。",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog-columns.md"
+          }
+        ],
+        "limitations": [
+          "复核的是类型资料及其出处。各项业务办理的实测范围按所引版本的验收记录查阅。"
+        ],
+        "conclusion": "已补齐跨环境治理列。管理员目录登记 51 类，浏览器 7/7 通过，两处原地址按本版逐行复查。",
         "evidence_access": "mixed"
       }
     ]

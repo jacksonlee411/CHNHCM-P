@@ -129,8 +129,9 @@ type VersionImpact struct {
 	Token      string             `json:"token,omitempty"`
 }
 type ManagementView struct {
-	RoleRecords []Definition `json:"roleRecords,omitempty"`
-	Today       string       `json:"today,omitempty"`
+	CanReadObjectCatalog bool         `json:"canReadObjectCatalog,omitempty"`
+	RoleRecords          []Definition `json:"roleRecords,omitempty"`
+	Today                string       `json:"today,omitempty"`
 
 	ProxyDays int            `json:"proxyDays,omitempty"`
 	Panel     string         `json:"panel,omitempty"`
