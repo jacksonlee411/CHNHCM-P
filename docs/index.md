@@ -13,6 +13,8 @@
 
 ## 当前交付与规格
 
+生效日期与办理目标累计登记十项待修发现。多轮复核在组织资料返回、工资核定原件返回及残缺历史链接上新增三项，并补充职务与岗位准确历史来源缺少指定记录时的读错行风险。[513 修复计划](plans/513-effective-date-selection-remediation.md) · [多轮评审](verification/513-date-selection-review-rounds.md) · [46 项当前明细](verification/data/513-406-object-date-selection/review-rounds.csv)
+
 薪酬工作分为基本工资试算、复杂待遇及结算、完整奖金周期三个产品阶段。第一阶段已在 4380 交付，原始证据见[基本工资试算实施验收](verification/223-basic-pay-trial.md)。从核定保存直接试算的复验见[一次保存到试算](verification/223-basic-pay-save-retest.md)。按工资期查找主兼岗、补正映射及查回试算的验收见[工资工作台列表复验](verification/223-payroll-workbench-list.md)。二、三期待实施。二期首验同一支付主体的双任职、双日历基本工资试算，待遇与资格并行，封存及履行按后续分项签收。[二期首个验收样本](specs/m10/221-award-delivery-adoption.md#two-calendar-trial) · [本次路线图复核](verification/223-payroll-milestone-review.md)。按角色评审全流程、核对 PeopleSoft 参照及工资映射入口，见[薪酬与工资页面原型图册](specs/m09/224-compensation-payroll-prototypes.md)。制度、个人授予和工资结果的责任及验收样例从以下入口查询。[总体架构](architecture/220-compensation-payroll-architecture.md) · [下发与采用](specs/m10/221-award-delivery-adoption.md) · [周期名单与分配预算](specs/m09/222-compensation-cycle-allocation.md) · [五项设计与三阶段路线图](plans/223-compensation-payroll-roadmap.md#matrix) · [设计评审](verification/223-compensation-design-review.md) · [七阶段原型复审证据](verification/224-payroll-prototype-rounds.md)
 
 人员详情 219 的四项实施评审问题已整改并复验。职务更正和撤去显示当次前后值，持有原件阅读权的人员可打开准确修订，同部门换职务可按字段查回。固定 4380 已复核操作者与来源的组合筛选、薪酬日期轴、所选核定和「生效期间」，保留原库供用户验收。[整改复验](verification/219-personnel-change-log-implementation-retest.md) · [原实施评审](verification/219-personnel-change-log-implementation-review.md) · [字段复验](verification/219-pay-effective-period-label.md) · [原实施验收](verification/219-personnel-change-log-implementation.md) · [归档方案](archive/plans/219-personnel-change-log-and-pay-decisions.md)

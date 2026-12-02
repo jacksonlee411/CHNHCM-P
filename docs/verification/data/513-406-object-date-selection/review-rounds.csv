@@ -1,0 +1,47 @@
+406类型键,核查对象,初查及前轮编号,本次补充编号,累计判定,本次重点及结果,证据层次,相关实现
+person,人员档案,,513-10,直接命中,人员原件地址 source 留空进入现行档案，并显示「更正资料」。,浏览器,apps/web/src/features/personnel/Detail.tsx
+addrtype,个人地址类型,,,本轮未见同类问题,按 revision 是否存在进入原件模式。day 无法命中显示重选，停用记录的删除按原修订办理。,源码、前轮实库,apps/web/src/features/personnel/AddressTypes.tsx
+document,身份证件,,513-10,随父记录受影响,空来源使父档案进入当前更正。已有身份证件仍随整份档案按明细身份及原修订保存。,父页浏览器、明细源码,apps/web/src/features/personnel/profileDraft.ts
+address,个人地址,,513-10,随父记录受影响,空来源使父档案进入当前更正。已有个人地址仍随整份档案按明细身份及原修订保存。,父页浏览器、明细源码,apps/web/src/features/personnel/profileDraft.ts
+contact,联系方式,,513-10,随父记录受影响,空来源使父档案进入当前更正。已有联系方式仍随整份档案按明细身份及原修订保存。,父页浏览器、明细源码,apps/web/src/features/personnel/profileDraft.ts
+relative,家庭成员与紧急联系人,,513-10,随父记录受影响,空来源使父档案进入当前更正。已有家庭成员与紧急联系人仍随整份档案按明细身份及原修订保存。,父页浏览器、明细源码,apps/web/src/features/personnel/profileDraft.ts
+education,教育经历,,513-10,随父记录受影响,空来源使父档案进入当前更正。已有教育经历仍随整份档案按明细身份及原修订保存。,父页浏览器、明细源码,apps/web/src/features/personnel/profileDraft.ts
+credential,专业技术与资格证书,,513-10,随父记录受影响,空来源使父档案进入当前更正。已有专业技术与资格证书仍随整份档案按明细身份及原修订保存。,父页浏览器、明细源码,apps/web/src/features/personnel/profileDraft.ts
+bank,人员银行账户,,513-10,随父记录受影响,空来源使父档案进入当前更正。已有人员银行账户仍随整份档案按明细身份及原修订保存。,父页浏览器、明细源码,apps/web/src/features/personnel/profileDraft.ts
+enterprise,企业,,513-08,直接命中,现行仍有记录，旧来源不存在该条或来源无法读取，返回共用详情会丢掉显式 ID。,共用详情源码，业务单元实写对照,apps/web/src/features/organization/DatedPages.tsx
+bu,业务单元,,513-08,直接命中,现行仍有记录，旧来源不存在该条或来源无法读取，返回共用详情会丢掉显式 ID。,业务单元浏览器实写,apps/web/src/features/organization/DatedPages.tsx
+dept,部门,,513-08,直接命中,现行仍有记录，旧来源不存在该条或来源无法读取，返回共用详情会丢掉显式 ID。,共用详情源码，业务单元实写对照,apps/web/src/features/organization/DatedPages.tsx
+country,国家／地区,,513-08,直接命中,现行仍有记录，旧来源不存在该条或来源无法读取，返回共用详情会丢掉显式 ID。,共用详情源码，业务单元实写对照,apps/web/src/features/organization/DatedPages.tsx
+geo,行政区划／地址分区,,513-08,直接命中,现行仍有记录，旧来源不存在该条或来源无法读取，返回共用详情会丢掉显式 ID。,共用详情源码，业务单元实写对照,apps/web/src/features/organization/DatedPages.tsx
+location,企业地点,,513-08,直接命中,现行仍有记录，旧来源不存在该条或来源无法读取，返回共用详情会丢掉显式 ID。,共用详情源码，业务单元实写对照,apps/web/src/features/organization/DatedPages.tsx
+legal,法律实体,,513-08,直接命中,现行仍有记录，旧来源不存在该条或来源无法读取，返回共用详情会丢掉显式 ID。,共用详情源码，业务单元实写对照,apps/web/src/features/organization/DatedPages.tsx
+purpose,法律实体用途与绑定条目,,513-10,直接命中,从被删原件的地址保留行或日期、清空 ruleVersion 后按当前发布读取，可新增规则。,浏览器、共用规则页,apps/web/src/features/readiness/DatedRules.tsx
+function,职类,513-05、513-06,513-06（历史分支）、513-10,直接命中,准确旧来源缺少指定行仍显示其他历史记录；显式空来源降为现行维护。,共用详情与 Go 读取，职级浏览器对照,apps/web/src/features/staffing/Detail.tsx
+family,职务系列,513-05、513-06,513-06（历史分支）、513-10,直接命中,准确旧来源缺少指定行仍显示其他历史记录；显式空来源降为现行维护。,共用详情与 Go 读取，职级浏览器对照,apps/web/src/features/staffing/Detail.tsx
+job,职务,513-05、513-06,513-06（历史分支）、513-10,直接命中,准确旧来源缺少指定行仍显示其他历史记录；显式空来源降为现行维护。,共用详情与 Go 读取，职级浏览器对照,apps/web/src/features/staffing/Detail.tsx
+grade,职级,513-05、513-06,513-06（历史分支）、513-10,直接命中,准确旧来源缺少指定行仍显示其他历史记录；显式空来源降为现行维护。,职级浏览器,apps/web/src/features/staffing/Detail.tsx
+ladder,职级阶梯,513-05、513-06,513-06（历史分支）、513-10,直接命中,准确旧来源缺少指定行仍显示其他历史记录；显式空来源降为现行维护。,共用详情与 Go 读取，职级浏览器对照,apps/web/src/features/staffing/Detail.tsx
+position,岗位,513-03、513-05、513-06,513-06（历史分支）、513-10,直接命中,准确旧来源缺少指定行仍显示其他历史记录；显式空来源降为现行维护。,共用详情与 Go 读取，职级浏览器对照,apps/web/src/features/staffing/Detail.tsx
+hierarchy,岗位汇报层级,,513-10,直接命中,结构来源留空，节点详情链接没有结构版本，从该节点可发起「调整上级」。合法历史版本由查询者用例对照。,浏览器、原件对照,apps/web/src/features/staffing/Arrangement.tsx
+quota,编制额度（部门总额）,513-02,513-10,直接命中,来源留空后读取当前编制并显示获权办理；岗位记录不存在时另有重选保护。,浏览器,apps/web/src/features/staffing/QuotaDepartment.tsx
+quota,编制额度（岗位额度）,,513-10,直接命中,来源留空后读取当前编制并显示获权办理；岗位记录不存在时另有重选保护。,浏览器,apps/web/src/features/staffing/QuotaDetail.tsx
+staffrule,任职与占编规则行,,513-10,直接命中,ruleVersion 留空后规则页读现行版并显示新增；完整旧版只读，更正仍需明确规则行。,浏览器、共用规则页,apps/web/src/features/readiness/DatedRules.tsx
+employment,工作关系,,,本轮未见同类问题,从工作关系和再聘入口追到原办理。明确再聘引用核对原动作和修订，缺少引用的直接地址需重新发起办理。,源码、既有实库,apps/web/src/features/hire/HirePage.tsx
+assignment,任职,,513-10,直接命中,sourceVersion 为空进入现行任职并提供新增记录；正常显式日期失效另有保护。,浏览器、实库,apps/web/src/features/hire/AssignmentPage.tsx
+action,人事办理记录,,513-10,直接命中,办理明细按 adoptedRef、sourceVersion 判定历史模式。空来源会按当前办理重新取数，维护取决于该笔当前可办动作。单有 logAction 的日志链接只显示日志。,页面和读写实现、日志浏览器对照,apps/web/src/features/hire/RegisterActionPage.tsx
+contract,工作关系合同,,513-10,随父记录受影响,任职在空来源下按现行版展示合同办理入口，合同续订或终结仍须明确点选合同 ID 和版本。,任职浏览器、合同源码,apps/web/src/features/hire/RelationshipContracts.tsx
+appoint,任用决定原单,,,本轮未见同类问题,采用或签发引用按来源及版本读取原单，修改办理日期仍由所选决定及覆盖期核验。,源码、既有实库,apps/web/src/features/hire/AppointmentOriginal.tsx
+appointrow,任用名单人员行,,,本轮未见同类问题,名单行随原单版本及人员定位，未见查日替代同一原单另一人员行。,源码、既有实库,apps/web/src/features/hire/HirePage.tsx
+observation,核实的出勤原件,,,本轮未见同类问题,核实至日、实际出勤区间与证据修订分开，原件按其身份及修订读取。,源码、既有实库,apps/web/src/features/hire/ActualDutyFields.tsx
+offer,招聘录用,,513-10,直接命中,录用原件的 sourceVersion 留空，当前通知可以登记接受。,浏览器,apps/web/src/features/recruiting/Offers.tsx
+rate,职级薪酬标准,513-01、513-07,513-10,直接命中,薪标日志的来源留空仍有更多操作；旧日志书签丢失生效记录身份另属 513-07。,浏览器,apps/web/src/features/compensation/RateDetail.tsx
+plan,薪酬计划,513-07,513-10,直接命中,计划日志的来源留空仍有更多操作。独立只读查日与该日志入口分别复核。,浏览器,apps/web/src/features/compensation/PlanDetail.tsx
+component,薪酬计划组成项,513-07,513-10,随父记录受影响,历史模式降为现行后，沿父计划更正组成，保存仍用所选父记录和组成行。,父页浏览器、组成提交源码,apps/web/src/features/compensation/PlanComponents.tsx
+award,个人基本月薪核定,513-04,513-09、513-10,直接命中,复制准确的一月原件后返回写入十一月。缺少核定 ID 或修订之一也会展示现行工资动作。,浏览器、实库,apps/web/src/features/compensation/BasePayPanel.tsx
+scope,薪酬计划适用范围,513-07,513-10,随父记录受影响,历史模式降为现行后，范围随父计划的记录保存，范围成员采用及独立修订另行保留。,父页浏览器、范围提交源码,apps/web/src/features/compensation/PlanScope.tsx
+account,本地账号,,,本轮未见同类问题,账号即时办理，修改绑定所选账号；未见输入历史日期后更换账号。,源码、既有实库,apps/web/src/features/access/SecurityManagement.tsx
+role,业务角色定义,,,本轮未见同类问题,角色发布绑定具体定义，各授予采用仍保留准确版本，核对版本列表及返回。,源码、既有实库,apps/web/src/features/access/SecurityManagement.tsx
+scopeDef,数据范围策略定义,,,本轮未见同类问题,范围定义按具体策略与版本读取；版本筛选不直接触发对其他定义的发布。,源码、既有实库,apps/web/src/features/access/SecurityManagement.tsx
+fieldDef,字段策略定义,,,本轮未见同类问题,字段策略定义与已有授予的采用版本分开。浏览发布时刻不产生另一个编辑对象。,源码、既有实库,apps/web/src/features/access/SecurityManagement.tsx
+grant,业务授予,,,本轮未见同类问题,时间用于判断授予是否有效，检查、撤销及更换采用绑定点选的授予身份。,源码、既有实库,apps/web/src/features/access/GrantWorkspace.tsx
+mandate,管理职责委派,,,本轮未见同类问题,委派只对目标 ID 办理撤销，当前有效时刻和原办理的证据分别读取。,源码、既有实库,apps/web/src/features/access/GrantWorkspace.tsx

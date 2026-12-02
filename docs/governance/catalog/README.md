@@ -27,6 +27,7 @@
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
 | [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | draft | not_started | 原位 |
+| [513 生效日期查询与办理目标修复计划](../../plans/513-effective-date-selection-remediation.md) | draft | not_started | 原位 |
 
 <a id="catalog-review"></a>
 
@@ -44,6 +45,7 @@
 | [132 交互查询与必要校验边界纠正决定](../../adr/132-query-and-validation-boundary.md) | in_review | — | 原位 | [§7.2 部门选择与固定身份草稿 → 120 §4.6](../../specs/m02/120-dated-maintenance-technical-contract.md#46-r133-m1部门选择游标与锚点协议) · [§7.3 单请求游标与读取一致性 → 120 §11](../../specs/m02/120-dated-maintenance-technical-contract.md#11-r133主线读取协议的实施输入) · [§10 BU 完整预览的削减期间检查 → 120 §12](../../specs/m02/120-dated-maintenance-technical-contract.md#12-r129共用边界与日志按页装配) · [§15 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) · [§16 部门大范围写入的阶段目标 → 120](../../specs/m02/120-dated-maintenance-technical-contract.md#department-broad-write-stage-target) |
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
 | [224 薪酬与工资全流程页面原型图册](../../specs/m09/224-compensation-payroll-prototypes.md) | in_review | — | 原位 | — |
+| [513 生效日期查询与办理目标修复计划](../../plans/513-effective-date-selection-remediation.md) | draft | not_started | 原位 | — |
 
 <a id="catalog-closed"></a>
 
@@ -139,7 +141,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（100）](#evidence-acceptance) · [问题复验（79）](#evidence-retest) · [方案评审（122）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（100）](#evidence-acceptance) · [问题复验（79）](#evidence-retest) · [方案评审（122）](#evidence-review) · [实施评审与问题排查（12）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -469,6 +471,9 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 513、123、211、212、215、216、313 | [CHNHCM-513 生效日期查询与办理目标调查记录](../../verification/513-effective-date-selection-assessment.md) | 2026-12-02 定稿 | 四项已复现。职级薪标查询会换更正目标且能返回旧停用金额，部门总额限起日可切到另一笔，补员草稿能反向保存，旧工资书签失效后会打开另一笔。 | 本仓报告 |
+| 513、406、123、013、212、215、308 | [CHNHCM-513 生效日期与办理目标多轮评审](../../verification/513-date-selection-review-rounds.md) | 2026-12-02 定稿 | 增列 513-08 至 513-10，补充 513-06 的只读历史分支。后续复核未发现独立新问题。十项待修。 | 本仓报告 |
+| 513、406、123、121、212、308、310、312、313、316 | [CHNHCM-513 406 详情对象的日期与办理目标逐项复核](../../verification/513-406-object-date-selection.md) | 2026-12-02 定稿 | 既有四项和新增三项共七项待修。新发现涉及六类职务与岗位资料，以及薪标和薪酬计划。计划组成和适用范围随父记录受影响。 | 本仓报告 |
 | 223、221、213、012 | [CHNHCM-223 基本工资首次下发与回执的交互评估](../../verification/223-basic-pay-delivery-design-assessment.md) | 2026-12-01 定稿 | 首次手工送交多出一道业务前置。4380 中一份已有核定在工作台不可选，另一份已有下发回执却仍未收到。提出自动接续及按业务结果验收的建议。 [后续记录](../../verification/223-basic-pay-save-retest.md) | 本仓报告 |
 | 406 | [CHNHCM-406 全量详情对象调查结果](../../verification/406-detail-object-survey-results.md) | 2026-11-30 定稿 | 45 类对象及关键字段调查完成。最后一轮完整复评未发现新增主要问题；受控目录纠错及维护简化建议已交付。 | 本仓报告 |
 | 219、502、503、507、215、216、012 | [CHNHCM-219 人员详情变更日志与薪酬核定实施评审](../../verification/219-personnel-change-log-implementation-review.md) | 2026-11-30 定稿 | 需整改后复评。薪酬主流程通过。职务更正与撤去的前后值、无列举权时的原件链接、同部门换职务的差异、来源与操作者组合筛选四项待修。 [后续记录](../../verification/219-personnel-change-log-implementation-retest.md) | 本仓报告 |
