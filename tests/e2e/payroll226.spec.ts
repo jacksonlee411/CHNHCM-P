@@ -13,7 +13,7 @@ async function openLink(page: Page, label: string) {
   await link.focus();
   await expect(link).toBeFocused();
   const target = new URL((await link.getAttribute('href'))!, page.url()).href;
-  await Promise.all([page.waitForURL(target), link.press('Enter')]);
+  await Promise.all([page.waitForURL(target, { timeout: 15000 }), link.press('Enter')]);
 }
 
 async function submit(page: Page, label: string, suffix: string) {
@@ -138,8 +138,7 @@ async function days(page: Page, absence: boolean, n: number, existing = false) {
 }
 async function action(page: Page, label: string, path: string, fields: Record<string, string> = {}) {
   await nameOf(page, label).press('Enter');
-  for (const [name, value] of Object.entries(fields))
-    await page.locator('form').getByLabel(name).fill(value);
+  for (const [name, value] of Object.entries(fields)) await page.locator('form').getByLabel(name).fill(value);
   return submit(page, label, path);
 }
 for (const zoomed of [false, true]) {
@@ -356,114 +355,135 @@ for (const zoomed of [false, true]) {
 
 import { settlementOperators, type Duty } from './payroll226-operators';
 import { openPersonnel } from './app-navigation';
-test('226 对应角色从任职及工资菜单办理并拒绝越权', async ({ page, browser }) => {
-  test.setTimeout(900000);
-  await signIn(page);
-  const tag = randomUUID().slice(0, 6);
-  const x = await prepareSingle(page, '江宁', '2027-08', '8000');
-  await roles(page, x.employerId);
-  const logins = await settlementOperators(
-    page,
-    x,
-    tag,
-    ['time', 'tax', 'payroll', 'bank', 'cost'],
-    async (_key, work) => work(),
+for (const zoomed of [false, true])
+  test(
+    '226 对应角色从任职及工资菜单办理并拒绝越权 ' + (zoomed ? '原生 200%' : '1440×900'),
+    async ({ page, browser }) => {
+      test.setTimeout(900000);
+      await signIn(page);
+      const tag = randomUUID().slice(0, 6);
+      const x = await prepareSingle(page, '江宁', '2027-08', '8000');
+      await roles(page, x.employerId);
+      const logins = await settlementOperators(
+        page,
+        x,
+        tag,
+        ['time', 'tax', 'payroll', 'bank', 'cost'],
+        async (_key, work) => work(),
+      );
+      const zoom = zoomed ? await nativeZoomBrowser(true) : undefined;
+      const ctx =
+          zoom?.context ??
+          (await browser.newContext({
+            baseURL: new URL(page.url()).origin,
+            viewport: { width: 1440, height: 900 },
+          })),
+        actor = zoom?.page ?? (await ctx.newPage());
+      let calibrated = false;
+      actor.setDefaultTimeout(15000);
+      async function use(duty: Duty) {
+        await ctx.clearCookies();
+        await signIn(actor, logins[duty]!);
+        if (zoom && !calibrated) {
+          await calibrateDesktopWindow(actor);
+          await zoom.setZoom(2);
+          calibrated = true;
+        }
+      }
+      async function postTask(label: string) {
+        await openPersonnel(actor);
+        await actor.getByLabel('姓名或人员编号').fill(x.name);
+        await actor.getByLabel('姓名或人员编号').press('Enter');
+        await actor
+          .locator('a[data-object-link][href*="' + x.assignment + '"]')
+          .first()
+          .press('Enter');
+        await actor.getByLabel('办理所属月').fill('2027-08');
+        await expect(actor.getByRole('link', { name: label, exact: true })).toHaveAttribute(
+          'href',
+          /month=2027-08/,
+        );
+        await openLink(actor, label);
+      }
+      async function wageTask() {
+        await deskRow(actor, x.name, x.assignment, '2027-08');
+        await openLink(actor, '工资封存与更正');
+      }
+      try {
+        await use('time');
+        await postTask('出勤月结');
+        await nameOf(actor, '登记并确认').press('Enter');
+        await actor.getByLabel('实际出勤天数').fill('22');
+        expect((await submit(actor, '确认保存', '/attendance')).operator).toBe(logins.time);
+        expect(
+          (
+            await request(
+              actor,
+              'POST',
+              '/api/v1/tax/assignments/' + x.assignment + '/assessment?month=2027-08',
+              {},
+              randomUUID(),
+            )
+          ).status,
+        ).toBe(403);
+        await use('tax');
+        for (const [label, authority, extra, amount] of [
+          ['税务评估', '扣缴主体', '评估毛薪（元）', '税额（元）'],
+          ['参缴义务', '参缴主体', '单位承担（元）', '个人缴费（元）'],
+        ]) {
+          await postTask(label);
+          await nameOf(actor, '登记' + label).press('Enter');
+          await actor.getByRole('combobox', { name: authority }).click();
+          await actor.getByRole('option', { name: x.employer, exact: true }).click();
+          await actor.getByLabel('地区').fill('上海合成样本');
+          await actor.getByLabel('核准依据').fill('226 独立角色核对');
+          await actor.getByLabel(extra).fill(label === '税务评估' ? '8000' : '0');
+          await actor.getByLabel(amount).fill('0');
+          expect((await submit(actor, '确认保存', '/assessment')).operator).toBe(logins.tax);
+          await nameOf(actor, '返回任职资料').press('Enter');
+          await expect(actor.getByRole('link', { name: label, exact: true })).toBeFocused();
+          await expect(actor.getByLabel('办理所属月')).toHaveValue('2027-08');
+        }
+        await use('payroll');
+        await wageTask();
+        await submit(actor, '准备正式封存', '/prepare');
+        const result = await submit(actor, '确认封存', '/confirm');
+        expect(result.operator).toBe(logins.payroll);
+        expect((await submit(actor, '发布工资单', '/publish')).operator).toBe(logins.payroll);
+        await expect(actor.getByRole('link', { name: '付款与到账' })).toHaveCount(0);
+        await use('bank');
+        await wageTask();
+        await expect(nameOf(actor, '建立更正候选')).toHaveCount(0);
+        await openLink(actor, '付款与到账');
+        const bank = await action(actor, '建立付款请求', '/payment/results/' + result.id);
+        expect(bank.lines[0].cents).toBe(800000);
+        await action(actor, '登记银行受理', '/payment/results/' + result.id, {
+          渠道回执号: 'ACK-' + bank.id,
+        });
+        expect(
+          (
+            await request(
+              actor,
+              'POST',
+              '/api/v1/cost/results/' + result.id,
+              { action: 'open', postingMonth: '2027-08' },
+              randomUUID(),
+            )
+          ).status,
+        ).toBe(403);
+        await use('cost');
+        await wageTask();
+        await openLink(actor, '成本与过账');
+        const path = '/cost/results/' + result.id;
+        await action(actor, '开放会计期', path);
+        await action(actor, '生成成本凭证', path);
+        expect((await action(actor, '登记过账回执', path, { 渠道回执号: 'GL-' + result.id })).channel).toBe(
+          'LOCAL_TEST',
+        );
+        await action(actor, '关闭会计期', path);
+      } finally {
+        if (zoom) await zoom.close();
+        else await ctx.close();
+      }
+    },
   );
-  const ctx = await browser.newContext({
-      baseURL: new URL(page.url()).origin,
-      viewport: { width: 1440, height: 900 },
-    }),
-    actor = await ctx.newPage();
-  async function use(duty: Duty) {
-    await ctx.clearCookies();
-    await signIn(actor, logins[duty]!);
-  }
-  async function postTask(label: string) {
-    await openPersonnel(actor);
-    await actor.getByLabel('姓名或人员编号').fill(x.name);
-    await actor.getByLabel('姓名或人员编号').press('Enter');
-    await actor
-      .locator('a[data-object-link][href*="' + x.assignment + '"]')
-      .first()
-      .press('Enter');
-    await actor.getByLabel('办理所属月').fill('2027-08');
-    await openLink(actor, label);
-  }
-  async function wageTask() {
-    await deskRow(actor, x.name, x.assignment, '2027-08');
-    await openLink(actor, '工资封存与更正');
-  }
-  try {
-    await use('time');
-    await postTask('出勤月结');
-    await nameOf(actor, '登记并确认').press('Enter');
-    await actor.getByLabel('实际出勤天数').fill('22');
-    expect((await submit(actor, '确认保存', '/attendance')).operator).toBe(logins.time);
-    expect(
-      (
-        await request(
-          actor,
-          'POST',
-          '/api/v1/tax/assignments/' + x.assignment + '/assessment?month=2027-08',
-          {},
-          randomUUID(),
-        )
-      ).status,
-    ).toBe(403);
-    await use('tax');
-    for (const [label, authority, extra, amount] of [
-      ['税务评估', '扣缴主体', '评估毛薪（元）', '税额（元）'],
-      ['参缴义务', '参缴主体', '单位承担（元）', '个人缴费（元）'],
-    ]) {
-      await postTask(label);
-      await nameOf(actor, '登记' + label).press('Enter');
-      await actor.getByRole('combobox', { name: authority }).click();
-      await actor.getByRole('option', { name: x.employer, exact: true }).click();
-      await actor.getByLabel('地区').fill('上海合成样本');
-      await actor.getByLabel('核准依据').fill('226 独立角色核对');
-      await actor.getByLabel(extra).fill(label === '税务评估' ? '8000' : '0');
-      await actor.getByLabel(amount).fill('0');
-      expect((await submit(actor, '确认保存', '/assessment')).operator).toBe(logins.tax);
-      await nameOf(actor, '返回任职资料').press('Enter');
-      await expect(actor.getByRole('link', { name: label, exact: true })).toBeFocused();
-      await expect(actor.getByLabel('办理所属月')).toHaveValue('2027-08');
-    }
-    await use('payroll');
-    await wageTask();
-    await submit(actor, '准备正式封存', '/prepare');
-    const result = await submit(actor, '确认封存', '/confirm');
-    expect(result.operator).toBe(logins.payroll);
-    expect((await submit(actor, '发布工资单', '/publish')).operator).toBe(logins.payroll);
-    await expect(actor.getByRole('link', { name: '付款与到账' })).toHaveCount(0);
-    await use('bank');
-    await wageTask();
-    await expect(nameOf(actor, '建立更正候选')).toHaveCount(0);
-    await openLink(actor, '付款与到账');
-    const bank = await action(actor, '建立付款请求', '/payment/results/' + result.id);
-    expect(bank.lines[0].cents).toBe(800000);
-    await action(actor, '登记银行受理', '/payment/results/' + result.id, { 渠道回执号: 'ACK-' + bank.id });
-    expect(
-      (
-        await request(
-          actor,
-          'POST',
-          '/api/v1/cost/results/' + result.id,
-          { action: 'open', postingMonth: '2027-08' },
-          randomUUID(),
-        )
-      ).status,
-    ).toBe(403);
-    await use('cost');
-    await wageTask();
-    await openLink(actor, '成本与过账');
-    const path = '/cost/results/' + result.id;
-    await action(actor, '开放会计期', path);
-    await action(actor, '生成成本凭证', path);
-    expect((await action(actor, '登记过账回执', path, { 渠道回执号: 'GL-' + result.id })).channel).toBe(
-      'LOCAL_TEST',
-    );
-    await action(actor, '关闭会计期', path);
-  } finally {
-    await ctx.close();
-  }
-});

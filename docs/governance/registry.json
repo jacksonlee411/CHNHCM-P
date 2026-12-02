@@ -3522,7 +3522,7 @@
     {
       "id": "CHNHCM-226",
       "title": "出勤餐补、工资封存与更正履行实施计划",
-      "path": "docs/plans/226-payroll-settlement.md",
+      "path": "docs/archive/plans/226-payroll-settlement.md",
       "owner_branch": "wt-dev-c",
       "owner_role": "工资核算维护者牵头，考勤、缺勤、薪酬、税费、资金及成本维护者分别负责本域事实",
       "owner": null,
@@ -3546,12 +3546,19 @@
         "reviewer": "Codex 执行者按角色走查方案",
         "scope": "逐项核对正常入口、来源、拒绝、取消、历史、正式提交时点及独立预期。",
         "result": "accepted",
-        "evidence": "docs/plans/226-payroll-settlement.md"
+        "evidence": "docs/verification/226-payroll-settlement.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-03",
+        "reason": "三个技术分项按合同合成样本、本地渠道完成四轮自评和 C 树 4380 交接。真实参数、外部回执和业务签收移交 223 跟踪。"
+      },
+      "archive": {
+        "date": "2026-12-03",
+        "previous_path": "docs/plans/226-payroll-settlement.md",
+        "reason": "实施完结并保存验证原件，正式规则依 220、221，完整业务出口继续归 223。"
+      }
     },
     {
       "id": "CHNHCM-300",
@@ -4864,25 +4871,41 @@
           "CHNHCM-225"
         ],
         "format": "numbered",
-        "status": "draft",
-        "date": "2026-12-02",
-        "base_commit": "33308ac54ada3f0bd2cb1cf8f094118c1fb0d8d7",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "9af431bc4571d2b9f2b2b747945c28be4dfe1e46",
         "working_tree": "dirty",
-        "change_description": "接入工时和税费确认、正式封存、更正、付款及过账。",
-        "environment": "C 固定工作树，Go HTTP、隔离 PostgreSQL 与 Chromium，上海合成数据。",
+        "change_description": "此提交为受测产品，随后调整验证脚本的菜单等待和样本准备，补录 200% 具名角色实测及交接证据。产品及构建摘要见报告。",
+        "environment": "C 固定工作树。Go HTTP、隔离 PostgreSQL、Chromium 原生缩放及 4380/8380/54370 原实例。",
         "scope": "二期后三分项和 225 回归。",
         "purpose": "retest",
-        "conclusion": "源数据、金额和事务反例分项复核，最终候选与交接按逐轮记录更新。",
+        "conclusion": "三个合成分项技术通过并交接。独立复评、业务方签收、真实地区参数和外部银行、总账回执待取得。",
         "evidence_access": "repository",
         "results": [
           {
-            "check": "恢复 4380 有数备份、试中断、升级和重试，逐表对原件。",
+            "check": "49 张原表和 18 份试算的双备份独立恢复、中断回滚与重试。",
             "result": "passed",
             "evidence": "docs/verification/data/226-payroll-settlement/restore.py"
+          },
+          {
+            "check": "三项业务和配置变动、两会话、撤权、重启、失败后的账数及 225 回归。",
+            "result": "passed",
+            "evidence": "docs/verification/data/226-payroll-settlement/results.json"
+          },
+          {
+            "check": "相同构建上 20 项冒烟和补充具名角色原生 200%。",
+            "result": "passed",
+            "evidence": "docs/verification/data/226-payroll-settlement/results.json"
+          },
+          {
+            "check": "原址查原 18 份回执和书签，并按五个职责核三项新业务。",
+            "result": "passed",
+            "evidence": "docs/verification/data/226-payroll-settlement/fixed-handoff.spec.ts"
           }
         ],
         "limitations": [
-          "合成地区和期间依据，银行与总账使用本地测试渠道。"
+          "本批为执行者自评，独立复评和业务签收待取得。",
+          "采用国内合成资料，银行及总账为本地测试渠道；真实参数和外部回执由相应负责人复查。"
         ]
       },
       {

@@ -196,4 +196,4 @@ wt-dev-e 在公开号簿领取 00071，依赖 00069。该分支交付时的集�
 
 ## 出勤与工资结算（00075）
 
-C 树在公开号簿领取 00075 `payroll_settlement`，依赖 00074。upgrader 在一个事务内追加工时月结、确认缺勤、正式结果、税费采用、应付及成本履行的账本，原试算与薪酬回执沿用原号。[226 实施计划](../../docs/plans/226-payroll-settlement.md)
+C 树在公开号簿领取 00075 `payroll_settlement`，依赖 00074。upgrader 在一个事务内追加工时月结、确认缺勤、正式结果、税费采用、应付及成本履行的账本，原试算与薪酬回执沿用原号。[226 实施计划](../../docs/archive/plans/226-payroll-settlement.md)

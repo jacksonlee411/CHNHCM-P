@@ -277,7 +277,7 @@
           "capability": "排班",
           "state": "planned",
           "scope": "本批只交付工时与缺勤确认，排班规则另行实施。",
-          "evidence": "docs/plans/226-payroll-settlement.md"
+          "evidence": "docs/archive/plans/226-payroll-settlement.md"
         },
         {
           "module": "M07",
