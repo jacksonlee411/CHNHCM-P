@@ -6,6 +6,7 @@ import { namedMenu308 } from './staffing308-support';
 import { declarePayer, twoPosts, readySingleCalendar, seedAward } from './payroll225-support';
 import { preparePay, postAwardFixture, openPay, grantPay } from './compensation214-support';
 import { request } from './dated-object-support';
+import { withPolicy } from './grants';
 import { database } from './community-list-support.mjs';
 import { openPersonnel } from './app-navigation';
 
@@ -193,6 +194,59 @@ async function deskRow(page: Page, name: string, id: string, month = '2027-04') 
   await expect(page).toHaveURL(new RegExp('assignment=' + id));
   await expect(page.getByRole('heading', { name: /本期(基本)?工资输入/ })).toBeVisible();
 }
+async function checkMappingDraft(page: Page) {
+  const api = '/api/v1/payroll/mappings';
+  const componentId = new URL(page.url()).searchParams.get('componentId')!;
+  const path = api + '?componentId=' + componentId + '&purpose=BASE_PAY';
+  const mapping = (await request(page, 'GET', path)).body.records[0];
+  await page.getByRole('button', { name: '更正', exact: true }).click();
+  const correction = await request(page, 'POST', api, {
+    componentId, purpose: 'BASE_PAY', from: mapping.from, expectedRevision: mapping.revision,
+    item: 'REG-BASE', factor: 1, frequency: 'MONTH',
+  }, randomUUID());
+  expect(correction.status).toBe(200);
+  const save = page.getByRole('button', { name: '保存', exact: true });
+  const post = () => page.waitForResponse(r => new URL(r.url()).pathname === api && r.request().method() === 'POST');
+  const [stale] = await Promise.all([post(), save.click()]);
+  expect(stale.status()).toBe(409);
+
+  let reached!: () => void, release!: () => void;
+  const waiting = new Promise<void>(resolve => { reached = resolve; });
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route(url => url.pathname === api, async route => {
+    const response = await route.fetch();
+    reached();
+    await gate;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  const read = page.waitForResponse(r => new URL(r.url()).pathname === api && r.request().method() === 'GET');
+  try {
+    await page.getByRole('button', { name: '重读并保留草稿' }).click();
+    await waiting;
+    await page.getByRole('button', { name: '取消编辑' }).click();
+    await expect(save).toHaveCount(0);
+  } finally {
+    release();
+  }
+  const response = await read;
+  expect(response.status()).toBe(200);
+  await response.finished();
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await expect(save).toHaveCount(0);
+
+  await page.getByRole('button', { name: '新增生效记录' }).click();
+  await page.getByLabel('映射生效日期').fill('2027-05-01');
+  await withPolicy(page, async (where, mutate) => {
+    mutate("DELETE FROM access.subject_grant WHERE " + where + " AND action='payroll.configure'");
+    const [denied] = await Promise.all([post(), save.click()]);
+    expect(denied.status()).toBe(403);
+    await expect(save).toHaveCount(0);
+    expect((await request(page, 'GET', path)).status).toBe(403);
+  });
+  const after = await request(page, 'GET', path);
+  expect(after.status).toBe(200);
+  expect(after.body.records.map((r: { revision: string }) => r.revision)).toEqual([correction.body.revision]);
+}
 test('225 林禾共享对应的前序、当期与保存取消返回', async ({ page }) => {
   test.setTimeout(300000);
   await signIn(page);
@@ -220,6 +274,7 @@ test('225 林禾共享对应的前序、当期与保存取消返回', async ({ p
   await page.getByRole('button',{name:'新增生效记录'}).press('Enter');
   await expect(page.locator('#mapping-from')).toHaveValue('');
   await page.getByRole('button',{name:'取消编辑'}).press('Enter');
+  await checkMappingDraft(page);
   await deskRow(page, '林禾', x.assignment);
   await expect(page.getByText(/2026-11-30 · 缺少/)).toBeVisible();
   const back = page.url();
