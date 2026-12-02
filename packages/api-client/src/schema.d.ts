@@ -10448,6 +10448,10 @@ export interface components {
             name: string;
         };
         AccessDefinition: {
+            /** Format: date */
+            effectiveOn?: string;
+            recordId?: string;
+            inactive?: boolean;
             readonly actionNames?: string[];
             options?: string[];
             kind: string;
@@ -10496,11 +10500,6 @@ export interface components {
             revision: number;
             options?: string[];
         };
-        AccessGrantAdoption: {
-            role: string;
-            scope: string;
-            fields: string;
-        };
         AccessVersionReference: {
             id: string;
             subject: string;
@@ -10519,14 +10518,12 @@ export interface components {
         AccessManagedGrant: {
             /** @description 为真表示该规则显式拒绝读取 */
             denied: boolean;
-            adoptionOptions?: components["schemas"]["AccessGrantAdoption"][];
             queryTarget?: string;
             targetLabel?: string;
             readFields?: string[];
             writeFields?: string[];
             distinguish?: boolean;
             canRevoke?: boolean;
-            adoption?: components["schemas"]["AccessGrantAdoption"];
             id: string;
             subject: string;
             role: string;
@@ -10565,6 +10562,9 @@ export interface components {
             request: string;
         };
         AccessManagementView: {
+            /** Format: date */
+            today?: string;
+            roleRecords?: components["schemas"]["AccessDefinition"][];
             panel?: string;
             panels?: string[];
             page: number;
@@ -14771,7 +14771,7 @@ export interface operations {
                 subject?: string;
                 object?: string;
                 panel?: string;
-                /** @description 角色目录按版本类型筛选 */
+                /** @description 按角色、范围策略或字段策略筛选目录 */
                 versionKind?: "role" | "scope" | "fields";
                 /** @description 在变更日志中用 q 匹配操作者、操作代码或北京时间日期 */
                 logField?: "actor" | "action" | "recordedAt";

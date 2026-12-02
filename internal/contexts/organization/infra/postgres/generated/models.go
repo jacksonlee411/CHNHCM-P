@@ -23,8 +23,8 @@ type AccessBoundPermission struct {
 	ReadFields  []string
 	WriteFields []string
 	Purpose     string
-	ValidFrom   pgtype.Timestamptz
-	ValidUntil  pgtype.Timestamptz
+	ValidFrom   interface{}
+	ValidUntil  interface{}
 }
 
 type AccessContractFixture struct {
@@ -114,6 +114,20 @@ type AccessGrantAssignment struct {
 	ValidFrom   pgtype.Timestamptz
 	ValidUntil  pgtype.Timestamptz
 	Revision    int64
+}
+
+type AccessGrantConfigurationPeriod struct {
+	InstanceID  string
+	GrantID     string
+	PrincipalID string
+	Purpose     string
+	Operation   string
+	Period      pgtype.Range[pgtype.Date]
+	RoleID      string
+	ScopeID     interface{}
+	FieldsID    string
+	ValidFrom   interface{}
+	ValidUntil  interface{}
 }
 
 type AccessGrantRevision struct {
@@ -336,6 +350,62 @@ type AccessQueryTarget struct {
 	SourceVersion   *string
 	ItemID          *string
 	SelectedVersion *string
+}
+
+type AccessRoleBindingPeriod struct {
+	InstanceID    string
+	OriginalID    string
+	ConfigID      string
+	Period        pgtype.Range[pgtype.Date]
+	ScopeID       *string
+	FieldsID      *string
+	OriginalScope *string
+}
+
+type AccessRoleCutover struct {
+	InstanceID       string
+	RoleID           string
+	ConfigID         string
+	Bindings         []string
+	RecordedAt       pgtype.Timestamptz
+	DatabaseOperator string
+}
+
+type AccessRoleIdentity struct {
+	InstanceID string
+	RoleID     string
+}
+
+type AccessRolePeriod struct {
+	InstanceID string
+	RoleID     string
+	RecordID   string
+	ConfigID   string
+	Inactive   bool
+	Period     pgtype.Range[pgtype.Date]
+}
+
+type AccessRoleRecord struct {
+	InstanceID  string
+	RoleID      string
+	RecordID    string
+	EffectiveOn pgtype.Date
+	ConfigID    string
+	Inactive    bool
+	Kind        *string
+}
+
+type AccessRoleRecordHistory struct {
+	InstanceID  string
+	RoleID      string
+	RecordID    string
+	ConfigID    string
+	EffectiveOn pgtype.Date
+	Inactive    bool
+	Operation   string
+	ActorID     *string
+	RequestID   *string
+	RecordedAt  pgtype.Timestamptz
 }
 
 type AccessSecurityEvent struct {
@@ -628,12 +698,61 @@ type CompensationPlanVersion struct {
 	RecordedAt       pgtype.Timestamptz
 }
 
+type ConfigurationPlanRecommendationPeriod struct {
+	InstanceID    string
+	EnterpriseID  string
+	Revision      string
+	Ordinal       *int64
+	EffectiveDate pgtype.Date
+	Deleted       bool
+	Entries       []byte
+	SubjectID     string
+	RequestID     string
+	Digest        []byte
+	OperatorName  string
+	RecordedAt    pgtype.Timestamptz
+	Period        pgtype.Range[pgtype.Date]
+}
+
+type ConfigurationPlanRecommendationRevision struct {
+	InstanceID    string
+	EnterpriseID  string
+	Revision      string
+	Ordinal       *int64
+	EffectiveDate pgtype.Date
+	Deleted       bool
+	Entries       []byte
+	SubjectID     string
+	RequestID     string
+	Digest        []byte
+	OperatorName  string
+	RecordedAt    pgtype.Timestamptz
+}
+
 type ConfigurationPlanScopeVersion struct {
 	InstanceID   string
 	EnterpriseID string
 	PlanID       string
 	Version      string
 	Policy       []byte
+}
+
+type LiveRoleBinding struct {
+	InstanceID string
+	RoleID     string
+	ScopeID    string
+	FieldsID   string
+	Purpose    string
+	Binding    interface{}
+}
+
+type ManagedRoleChoice struct {
+	InstanceID   string
+	DefinitionID string
+	VersionID    string
+	ScopeID      *string
+	FieldsID     *string
+	DisabledAt   pgtype.Timestamptz
 }
 
 type MigrationBinding struct {

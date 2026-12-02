@@ -9230,7 +9230,23 @@
       "registered": true,
       "implemented": false,
       "verified": false,
-      "design_evidence": "docs/plans/033-access-management-prototype-design.md"
+      "design_evidence": "docs/plans/033-access-management-prototype-design.md",
+      "gallery": {
+        "scope": "033 图稿的离线检索、按办理路径翻图、同组对照与复核记录定位。",
+        "source_record": "docs/assets/experience/224-payroll/index.html",
+        "target_files": [
+          "docs/specs/x03/prototype/033-access-management/index.html"
+        ],
+        "implemented": true,
+        "verified": true,
+        "delivery_evidence": "docs/verification/033-access-management-gallery.md"
+      },
+      "core_reference": {
+        "scope": "九张核心管理页的离线办理与原尺寸 PNG。两名经办人持有同一角色，演示生效日自动增权、收权及个人代理到期。",
+        "entry": "docs/specs/x03/prototype/033-core-pages/index.html",
+        "overview": "docs/specs/x03/prototype/033-core-pages/overview.png",
+        "verification": "docs/verification/033-access-management-gallery.md"
+      }
     },
     {
       "document": "CHNHCM-221",

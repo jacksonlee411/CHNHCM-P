@@ -140,7 +140,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（100）](#evidence-acceptance) · [问题复验（82）](#evidence-retest) · [方案评审（124）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（101）](#evidence-acceptance) · [问题复验（82）](#evidence-retest) · [方案评审（124）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -149,6 +149,7 @@
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
 | 408、406、213、316、012、120、121、505、313、403、211、216、028、402、014、003 | [CHNHCM-408 第五阶段各模块删除与完整复查](../../verification/408-catalog-maintenance-phase5.md) | 2026-12-02 定稿 | 五阶段实施验收通过。主线集成后的最终构建 45/45，两个固定环境已从用户地址交接。 | 本仓报告，部分原件需权限 |
+| 033、028、032、224 | [CHNHCM-033 权限管理离线图册浏览验收](../../verification/033-access-management-gallery.md) | 2026-12-02 定稿 | 133 张原图可以检索和对照，47 条管理及 5 条业务记录可定位。九张核心样稿和原图浏览路径已离线复验，关键操作另测原生 200%。人工作业签收待办。 | 本仓报告 |
 | 408、406、213、316、012、120、121、211、212、215、216、028 | [CHNHCM-408 第四阶段薪酬制度验收](../../verification/408-catalog-maintenance-phase4.md) | 2026-12-01 定稿 | 第四阶段职级薪酬标准和薪酬计划 2/2 通过。末轮同一构建的两类完整复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase5.md) | 本仓报告，部分原件需权限 |
 | 408、406、213、316、012、120、121、201、207、312、401、403、506 | [CHNHCM-408 第三阶段组织地点与法律实体验收](../../verification/408-catalog-maintenance-phase3.md) | 2026-12-01 定稿 | 第三阶段 location、legal 两类 2/2 通过，最终逐项完整复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase4.md) | 本仓报告，部分原件需权限 |
 | 408、406、213、316、012、120、121、308、310、312、403、506 | [CHNHCM-408 第二阶段职务基础目录验收](../../verification/408-catalog-maintenance-phase2.md) | 2026-12-01 定稿 | 五类 5/5 通过。最后一轮逐项复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase3.md) | 本仓报告 |

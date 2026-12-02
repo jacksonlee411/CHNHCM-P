@@ -179,7 +179,7 @@ paths:
         schema: {type: string}
       - in: query
         name: versionKind
-        description: 角色目录按版本类型筛选
+        description: 按角色、范围策略或字段策略筛选目录
         schema: {type: string, enum: [role, scope, fields]}
       - in: query
         name: logField
@@ -20415,6 +20415,9 @@ components:
       type: object
       additionalProperties: false
       properties:
+        effectiveOn: {type: string, format: date}
+        recordId: {type: string}
+        inactive: {type: boolean}
         actionNames: {type: array, items: {type: string}, readOnly: true}
         options:
           type: array
@@ -20531,14 +20534,6 @@ components:
       - owner
       - state
       - revision
-    AccessGrantAdoption:
-      type: object
-      additionalProperties: false
-      properties:
-        role: {type: string}
-        scope: {type: string}
-        fields: {type: string}
-      required: [role, scope, fields]
     AccessVersionReference:
       type: object
       additionalProperties: false
@@ -20565,16 +20560,12 @@ components:
       additionalProperties: false
       properties:
         denied: {type: boolean, description: 为真表示该规则显式拒绝读取}
-        adoptionOptions:
-          type: array
-          items: {$ref: '#/components/schemas/AccessGrantAdoption'}
         queryTarget: {type: string}
         targetLabel: {type: string}
         readFields: {type: array, items: {type: string}}
         writeFields: {type: array, items: {type: string}}
         distinguish: {type: boolean}
         canRevoke: {type: boolean}
-        adoption: {$ref: '#/components/schemas/AccessGrantAdoption'}
         id:
           type: string
         subject:
@@ -20663,6 +20654,10 @@ components:
       type: object
       additionalProperties: false
       properties:
+        today: {type: string, format: date}
+        roleRecords:
+          type: array
+          items: {$ref: '#/components/schemas/AccessDefinition'}
         panel: {type: string}
         panels: {type: array, items: {type: string}}
         page: {type: integer}

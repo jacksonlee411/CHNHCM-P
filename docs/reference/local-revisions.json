@@ -1541,16 +1541,45 @@
       ]
     },
     {
-      "id": "CHNHCM-221",
-      "decision": "docs/specs/m10/221-award-delivery-adoption.md",
-      "base_commit": "1a98db990a1b9c205c6015c1ea7392a2be5b1d8d",
-      "scope": "同步按人或任职享受的持续月津贴、原待遇身份、按日发薪任职及按所属月的正式采用。",
-      "verification": "docs/verification/224-payroll-core-decisions.md",
+      "id": "CHNHCM-033",
+      "decision": "docs/specs/x03/028-local-account-and-authorization.md",
+      "base_commit": "4305e2cc2c92aee43e5e414f2cbb81aff998cf07",
+      "scope": "X03 角色稳定身份、按日配置及既有授予自动生效。",
+      "verification": "docs/verification/033-access-management-gallery.md",
       "files": [
         {
           "path": "docs/architecture/target/10-ddd-and-state-contracts.md",
           "before_sha256": "36a203e6e2908ea3a14e9f99ae09aed27c905ccc7338672efdc63dca34637838",
-          "after_sha256": "7bac8149314ebb5bdda77e5b1435028ba4765e9801e9bff4368c998617f002cc"
+          "after_sha256": "c4c2dbe82aec9bb3a19281fc3921d70605d1b5604888b9d2542cda903590d61b"
+        },
+        {
+          "path": "docs/architecture/target/14-aggregate-catalog.md",
+          "before_sha256": "3427e810cf904b2498867be8a87e6f259d224f72fb379a9427b9b2fa25eed6f5",
+          "after_sha256": "a918687b1014405f4ab27344f7f1c2ec33f62e38bd69c2b8efa9f3384d04ef4c"
+        },
+        {
+          "path": "docs/architecture/target/data/crosscutting-modules.json",
+          "before_sha256": "0e0f9f0885825c930ca417f80a8cf98716cab0bb875ce61f88a789fef0131767",
+          "after_sha256": "77d2c646fce654853b4a98f31818c4caa61951362af4d603a9f04c4f0a4fee6c"
+        },
+        {
+          "path": "docs/architecture/target/modules/x03.md",
+          "before_sha256": "694389839544b776ede2645d4506bd62e4f6fa54b50be5902daf190c9109b911",
+          "after_sha256": "b2290e0e7a194ceba2a2e87d3fe740cafda0ba8f0731fcfe3a343a60eaa5fea1"
+        }
+      ]
+    },
+    {
+      "id": "CHNHCM-221",
+      "decision": "docs/specs/m10/221-award-delivery-adoption.md",
+      "base_commit": "424a26af162303aec8f8e370b84bb5051156a323",
+      "scope": "同步按人或任职享受的持续月津贴、原待遇身份、按日发薪任职及按所属月的正式采用。 合并时接续主线 033 的角色生效日期修订。薪酬原修订及摘要保存在 33308ac54ada。",
+      "verification": "docs/verification/224-payroll-core-decisions.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/10-ddd-and-state-contracts.md",
+          "before_sha256": "c4c2dbe82aec9bb3a19281fc3921d70605d1b5604888b9d2542cda903590d61b",
+          "after_sha256": "aea0e9522d80a20f2c7a2d95dc13270b7bb8cd7ab15044b7045e8442c24e2b1d"
         },
         {
           "path": "docs/architecture/target/17-terminology-glossary.md",

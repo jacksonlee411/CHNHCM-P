@@ -42,7 +42,7 @@ const operations = {
     'admin.handover',
     'admin.handover.end',
   ],
-  roles: ['version.publish', 'version.disable'],
+  roles: ['role.add', 'role.correct', 'role.delete', 'version.publish', 'version.disable'],
   grants: [
     'grant.issue',
     'grant.adopt',

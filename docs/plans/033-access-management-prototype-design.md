@@ -26,6 +26,10 @@
 
 <a id="prototype-gallery"></a>
 
+当前[九张核心页面](../specs/x03/prototype/033-core-pages/index.html)使用角色生效日期时间轴。小王和徐宁的权限随同一角色自动调整，个人授予编号与期限独立。角色目录、调整日期及影响页可打开交互稿和 1440×900 原图。下方逐轮记录和 133 张原图保留当时的评审依据，其中按角色版本逐人采用的设计已经撤下。[现行角色规则](../specs/x03/028-local-account-and-authorization.md#x03-br-005) · [九图总览](../specs/x03/prototype/033-core-pages/overview.png)
+
+在浏览器离线打开[权限管理原型图册](../specs/x03/prototype/033-access-management/index.html)。按账号、角色、授权或受控运维找图，也可按图号检索、对照同页状态、阅读本轮复核原文。办理路径包括[新经办人取得职责](../specs/x03/prototype/033-access-management/index.html#path=onboarding)、[只收回代理](../specs/x03/prototype/033-access-management/index.html#path=revoke-proxy)、[停用共享版本](../specs/x03/prototype/033-access-management/index.html#path=version-impact)。[先换到 V2 再撤销](../specs/x03/prototype/033-access-management/index.html#path=adopt-then-revoke)使用另一条时间线。
+
 点任一缩略图可看原尺寸。图中的管理时刻按北京时间显示。业务金额仅出现在经办人的业务样例中。[012 共享页面约定](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) · [026 日期与时刻](../adr/026-date-display-and-input-format.md)
 
 ### 2.1 企业怎样分工
@@ -188,6 +192,8 @@
 | **图 17 取消、并发变更、断连查回和失权** | |
 | [![图 17 未保存保护、原号查回、冲突和清除失权内容](../specs/x03/prototype/033-access-management/17-form-feedback.png)](../specs/x03/prototype/033-access-management/17-form-feedback.png) | |
 
+<a id="business-examples"></a>
+
 ### 2.5 业务权限生效的参考图
 
 图 18–22 是此前绘制的经办人样例。它们可帮助检查同一职责是否覆盖正确的人、动作或字段。业务表单、工资计算、报表和自助服务的设计归相应业务模块。这些图在管理端复核进度中计零。
@@ -317,6 +323,8 @@
 
 评审意见按管理页、办理人和待解决的问题登记。每个在范围内的功能都有对应原型或已说明的受控入口，每轮的实页、差异、改图和复查都可查后，交 HR 和安全管理员看图评审。职责在业务提交中生效的联合验证由所属计划登记，例如撤权与工资保存的三种先后由 031 核实。[031 联合验收](031-assignment-base-pay-write-access.md#6-ac-联合验收保存结果) · [213 管理员保存生效](../adr/213-administrator-maintenance-and-effectivity.md)
 
+HTML 图册的原图覆盖、离线检索、两种用途状态对照及键盘返回已有独立浏览器记录。HR 与安全管理员可用同一记录中的三个问题看图并登记签收。[033 图册浏览验收与走读入口](../verification/033-access-management-gallery.md)
+
 ## 4 本机 PeopleSoft 实页复评
 
 <a id="ps-local-review"></a>
@@ -439,12 +447,16 @@
 
 **01　十类职责总览。** 角色为制定分工的 HR 负责人。旧图把十行都标作「业务职责」，未表达同类工作可拆为不同角色，易把「首次定薪、调薪、更正、撤去」当作一并给予的权利。2026-12-01 在本机 HR91 的「PeopleTools → 安全性 → 许可权与角色 → 角色 → 许可权列表」分别打开 HR Administrator 和 Employee。前者显示 41 份，首页有人员资料、岗位和预算类许可；后者显示 40 份，首页有缺勤自助、福利和工资自助。二者数量接近，实际可办事项明显不同。该页展示角色所含功能，未在该页核验业务行可见性。[PeopleSoft 角色页](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ROLEMAINT.GBL)
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=01)
+
 图 01 改为「职责类别／可分别选用的工作／分配时确定的责任范围／另行核对的权限」。用运营部计划 A 举例，以一项调薪职责说明如何从工作清单中选择。复查保留了 032 全部十类工作及对象边界；同职责换部门可复用，已授运营部调薪仍不能据此首次定薪、运行试算或导出明细。重新打开最终图，1440×900 下十行、示例和底部判定均可见，各表格单元格无横向溢出。此轮通过图稿复查。本机原图在私有研究目录的 01 子目录，以 hr-administrator.png 和 employee.png 识别。下一轮从 **02a 账号目录** 开始。[图 01 定稿候选](../specs/x03/prototype/033-access-management/01-responsibility-map.png) · [032 矩阵](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix)
 
 
 <a id="review-02a"></a>
 
 **02a　账号目录。** 客户账号管理员从「设置 → 安全管理 → 账号」按登录名或显示名找人。旧图列出三位显示名各异的账号，搜索框为空，无法据图判断遇到重名或无匹配时怎样确认目标。
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=02a)
 
 本轮从本机 HR91 的「PeopleTools → 安全性 → 用户概要 → 查找现有值」实际查询。基本搜索以用户 ID 开始于 HCR 返回 61 个结果，用户 ID 和描述分列。高级搜索显式选择「开始于」，输入 HCRCHN_ 返回 HCRCHN_K6001、HCRCHN_K6002 两行，可按完整 ID 辨认。保持此前缀并输入一个不匹配的描述，实页保留条件并显示「未找到匹配值」。高级搜索中可编辑的业务条件是用户 ID 与描述；本项目另按管理员实际获管归属和账号状态过滤。一次输入完整 HCRCHN 时页面直接进入账号资料；该次结果未作为目录的零匹配证据。[PeopleSoft 用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL) · [028 账号边界](../specs/x03/028-local-account-and-authorization.md#x03-br-002)
 
@@ -454,6 +466,8 @@
 
 **02b　普通账号开户。** 经办人具备账号管理权，从账号目录选择「新建账号」。原合图右侧已有四个字段，但只用一句话陈述开户后零业务权，未交代成功后如何识别新主体，也看不出遇到登录名冲突时应怎样处理。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=02b)
+
 本机 HR91 的「PeopleTools → 安全性 → 用户概要 → 添加一个新值」先收用户 ID。以已有的 HCRCHN 点添加，实页立即提示该值已存在，并列出用户 ID 和描述供选择。改用研究样例 X03R02BDEMO 进入尚未保存的一般资料页，看到描述、密码及确认密码输入框和独立的「角色」页签。离开草稿后从「查找现有值」再次搜索该 ID，显示「未找到匹配值」。全程未填写密码、保存账号或授予角色；不能由此推断 PeopleSoft 新账号保存后的实际权限。[PeopleSoft 用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL)
 
 X03 沿用一张开户表单，登录名、显示名（选填）、获管归属、初始凭据的要求均可直接辨认。拟议的冲突反馈只引导更换登录名，不列出其他账号身份、归属或记录入口；成功反馈显示新账号、启用状态及开户时零份业务授予。个人业务职责随后在授权入口办理。按 028 复查正常开户、重复登录名、越界归属及取消四种情形：只有获准归属可选，保存时重新核对，取消可回原目录，结果不回显凭据。后两项属 X03 合同及图稿走读，未进行产品提交。1440×900 原尺寸复查四个输入、顶部保存与取消、两种反馈均可读。本轮通过图稿复查。私有研究目录 02b 保留新增入口、重复值、未保存资料和退出后查询的四张截图。下一轮为 **03a 基本资料及改归属**。[图 02b 普通账号开户](../specs/x03/prototype/033-access-management/pages/02b-account-create.png) · [028 账号边界](../specs/x03/028-local-account-and-authorization.md#x03-br-002)
@@ -461,6 +475,8 @@ X03 沿用一张开户表单，登录名、显示名（选填）、获管归属�
 <a id="review-03a"></a>
 
 **03a　账号基本资料与管理归属。** 管理员从「设置 → 安全管理 → 账号」打开一个普通账号。原图在现归属下写明两侧须有权，但表面上像可直接修改资料，未画出正常办理入口和拟调入的归属，也难以区分原归属、新归属及业务授予。
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=03a)
 
 本机 HR91 的「PeopleTools → 安全性 → 用户概要 → 一般」分别打开 HCRCHN 和 HCRCHN_K6002。账号身份不同，两份概要却都显示主要许可权列表 HCPPCHN、进程概要 HCSPPRFL、行安全性列表 HCDPCHN。该页另有「角色」页签。在核对的两个概要上，没有找到对应 X03「哪个业务单元管理这个账号」的字段或转移表单，因此仅采纳围绕同一账号查看资料、再进入权限定义的分工。两份账号具有相同列表，不能据此推断其员工归属、完整业务权限或谁可以转移其管理归属。[PeopleSoft 用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL) · [028 账号边界](../specs/x03/028-local-account-and-authorization.md#x03-br-002)
 
@@ -470,6 +486,8 @@ X03 沿用一张开户表单，登录名、显示名（选填）、获管归属�
 
 **03b　普通账号凭据重置。** 在本机 PeopleSoft HR91 以已登录的管理员打开既有用户概要的一般页。登录信息区有两个可编辑的遮蔽输入「密码」「确认密码」，另列「密码已到期？」；在本次所查看的概要中，到期标记不可编辑。只读查看时未读取或提交口令。该页能确认修改凭据时可核对目标账号；单凭所见字段，不能确定 PeopleSoft 如何委派重置资格，或成功保存后如何处理旧会话。本机私有研究目录 03b 保留遮盖输入区的页面截图和字段属性记录。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=03b)
+
 原图 03 仅列动作。本轮将入口、表单、返回结果画在图 03b。经办人从账号详情顶部点「重置凭据」，核对登录名与管理归属，输入一次新凭据。保存前提示会结束目标账号的全部旧会话，成功后在原账号显示完成时间，有权查看变更日志的人可查回操作与来源。新凭据按客户受控渠道交付。单次输入、独立重置资格及会话失效取自 X03 合同。[028 账号边界](../specs/x03/028-local-account-and-authorization.md#x03-br-002) · [账号操作入口](../../apps/web/src/features/access/SecurityManagement.tsx) · [重置提交](../../internal/contexts/access/infra/postgres/management_commands.go)
 
 图稿复查覆盖本归属普通账号可办、只持账号管理权无入口、填表后失权保存被拒、主动取消、目标授权超出管理上限及受保护管理员恢复。范围内的普通账号成功重置才因本次操作结束旧会话。首稿页脚超出视口，调整留白后在 1440×900 重验，目标账号、保存前提醒、返回结果及边界样例均完整可读。本轮通过静态图稿复查，未执行真实账号重置或会话失效实验。下一轮为 **03c 停用及重新启用**。[图 03b](../specs/x03/prototype/033-access-management/pages/03b-credential-reset.png)
@@ -477,6 +495,8 @@ X03 沿用一张开户表单，登录名、显示名（选填）、获管归属�
 <a id="review-03c"></a>
 
 **03c　停用及重新启用普通账号。** 通过本机 PeopleSoft HR91 的「PeopleTools → 安全性 → 用户概要 → 用户概要」组件实查既有学习账号。在「一般」页上方，用户 ID 和描述旁有可编辑的「锁定帐户？」复选框，本例未勾选，页底有「保存」。密码到期标记在下方的登录信息中单列。本轮保留遮盖密码区域的实际截图和字段状态，未锁定或解锁该学习账号。这次观察支持在同一账号上核对身份和当前状态，不能据此推定锁定会怎样处置已登录会话或业务角色。
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=03c)
 
 原图 03 将「停用账号」与「重新启用」列在同一操作清单。新图取同一登录名的两次办理，分别显示当前状态、「更多操作」中的对应动作、保存影响及取消。按 028 复查：在管理归属和管理上限内的普通账号，停用成功后旧会话全部失效并阻止新登录；重新启用后须重新登录，此后逐次业务办理仍按当时有效的职责和范围核权。图中保留部门查询，核编办理权在停用期间已撤销，两笔启停记录在原账号的变更日志查回。[账号操作菜单](../../apps/web/src/features/access/SecurityManagement.tsx) · [028 账号与恢复](../specs/x03/028-local-account-and-authorization.md#x03-ac-001)
 
@@ -486,6 +506,8 @@ X03 沿用一张开户表单，登录名、显示名（选填）、获管归属�
 
 **04a　角色与策略目录。** 管理员从「设置 → 安全管理 → 角色」寻找可复用的职责或策略。原图 04 把目录和发布表单并排，并把名称、业务入口、版本类型写在同一个搜索框中；管理员难以判断按哪一项能找到记录。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=04a)
+
 在本机 PeopleSoft HR91 的「PeopleTools → 安全性 → 许可权与角色 → 角色」选择「查找现有值」。搜索依据可选角色名称或描述。以角色名称开始于 HR 查询，返回 60 项，表格并列角色名称和描述，例如 HR Administrator、HR Administrator CHN（人力资源管理员〔中国〕）。同页用不存在的名称再查，显示「未找到匹配值」；另有「添加一个新值」入口。借鉴其先查找、依据可辨认的信息选择已有定义的做法。名称相近或带地区后缀只说明搜索命中；实际数据范围仍需查对应定义。该结果表只展示角色名称及描述，本轮未从这张表推定 PeopleSoft 具有 X03 的版本和策略分类。本机私有研究目录 04a 保留两次查询结果截图。[PeopleSoft 角色查询](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ROLEMAINT.GBL)
 
 图 04a 按 X03 目录实际支持的条件分别呈现「搜索版本名称」与「版本类型」筛选；名称和版号一起打开准确版本，状态区分可用与已停用。示例模拟发布完成后的目录：同名 V1、V2 可以同时可用，另有已停用的旧部门查询；新授权只能选可用版本，发布新版不会替原授权换版。按「任职」查范围策略可见任职责任范围 V1，切到角色显示没有符合条件的记录。在同时具有角色、策略管理权时，默认主操作是新建角色，其他两项在更多操作；选范围策略后，相应新建成为主操作。只获策略管理权者没有新建角色入口。从某行打开后可按原查询返回该行。核对了查询、类型、状态、按权新建、空结果及返回约定，1440×900 图稿复查通过。本轮未发布角色或向个人授予权限。下一轮为 **04b 创建角色、选择动作、引用策略和发布版本**。[图 04a](../specs/x03/prototype/033-access-management/pages/04a-role-directory.png) · [目录呈现](../../apps/web/src/features/access/SecurityManagement.tsx) · [名称和类型的检索口径](../../internal/contexts/access/infra/postgres/management_reads.go) · [028 账号、角色与授权管理](../specs/x03/028-local-account-and-authorization.md)
@@ -494,6 +516,8 @@ X03 沿用一张开户表单，登录名、显示名（选填）、获管归属�
 
 **04b　角色创建、选择动作、引用策略与版本发布。** 角色发布人在「设置 → 安全管理 → 角色」建立可跨经办人复用的职责。原图 04 只有从 V1 新增版本的表单，读者看不到首次创建，也无法判断新的字段策略是从哪一版换来。误把新版本发布理解成所有现任经办人立即换权，会扩大办理范围。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=04b)
+
 本轮实际打开本机 HR91 的「PeopleTools → 安全性 → 许可权与角色 → 角色」，在 HR Administrator 的「许可权列表」看到 41 份已有引用，首屏显示 1–8。每行可辨认列表编号、描述及「查看定义」。例如 HCCPCO1500 对应 Administer eProfile，HCCPHR3100 对应 Maintain Positions。打开第一行的放大镜，弹出的「查询许可权列表」按列表编号与描述列出候选，空条件提示最多显示前 300 个结果；这与当前角色的 41 份已选引用是两组数。查询后未选入或保存任何改动。X03 借鉴可查找、可辨认、可复用的定义；角色版本、范围和字段策略的绑定及换版按本项目合同。实页列表与查找窗口截图留存在本机私有研究目录 04b。[PeopleSoft 角色组件](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ROLEMAINT.GBL)
 
 在同一表单的两次使用中，左侧从「新建角色」发布 V1，右侧从 V1「新增版本」带入名称、业务动作和原策略，明确将字段策略 V1 换为 V2。调薪与采用计划分别勾选，首次定薪、更正、撤去和核定历史分别留空。两侧均能核对确切的策略名称与版本；仅在另有策略管理资格时可随角色新建相应策略，选择后填写该策略的名称与范围或字段。首版保存建立角色定义，新增版成功后可供新授权选用，既有授予保持原绑定；取消表单不会发布新版本。对照 028、031、032 和当前角色表单，复查只持角色发布权、持 V1 的经办人、未勾选首次定薪三种边界。图中薪酬写动作为规划演示，未在任一系统发布角色或提交工资。1440×900 最终图稿可辨认两组入口、动作、两版策略和保存结果，静态复查通过。下一轮为 **05a 组织及任职范围**。[图 04b](../specs/x03/prototype/033-access-management/pages/04b-role-publish.png) · [角色与策略表单](../../apps/web/src/features/access/ManagementFields.tsx) · [角色版本合同](../specs/x03/028-local-account-and-authorization.md) · [职责与范围矩阵](../specs/x03/032-cross-module-responsibility-scope-matrix.md)
@@ -501,6 +525,8 @@ X03 沿用一张开户表单，登录名、显示名（选填）、获管归属�
 <a id="review-04c"></a>
 
 **04c　所选角色版本的基本资料。** 安全管理员从「设置 → 安全管理 → 角色」打开目录中的一个已发布版本，判断能否将这项职责用于企业分工。04a 可以找到它，04b 可以发布新版，此前缺少一张能读懂原版本的图。本轮只研究「基本资料」。
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=04c)
 
 本机 PeopleSoft HR91 中，从「PeopleTools → 安全性 → 许可权与角色 → 角色」打开 HR Administrator。在其 41 份「许可权列表」中，分别点 Maintain Positions 和 Report & Review Position Data 的「查看定义」，再从「页面 → 管理职位 → 编辑组件 → 编辑页面」核对实际勾选。同一菜单列出 17 个候选组件，两份列表授权的工作不同。[本机角色](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ROLEMAINT.GBL) · [本机许可权列表](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ACCESS_CNTRL_LISTX.GBL) · [Oracle PeopleTools 许可权列表](https://docs.oracle.com/cd/E25688_01/pt852pbr0/eng/psbooks/tsec/htm/tsec04.htm) · [Oracle PeopleTools 角色](https://docs.oracle.com/cd/E25688_01/pt852pbr0/eng/psbooks/tsec/htm/tsec05.htm)
 
@@ -519,6 +545,8 @@ X03 沿用一张开户表单，登录名、显示名（选填）、获管归属�
 
 **05a　组织及任职范围。** 安全管理员按 HR 的组织分工设置一项可复用的任职范围。图 05 原图列出用人单位、业务单元、部门和层级选择，但难以看出切换「含下级」会多覆盖哪份任职，也容易把一名员工的主岗和兼岗一起纳入。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=05a)
+
 本轮登录本机 PeopleSoft HR91，经「设置 HRMS → 安全性 → 核心行级别安全性 → 安全性树（按部门）」查到 HCDPUSA。「按部门的安全性树」中，两行分别指定 K1USA / K1ALLDEPT 和 SHARE / ADMIN，各行的访问代码当前均为「读/写」，树生效日期分别为 2004-01-01 和 2000-01-01。用相同的树查询入口查 HCDPCHN，得到「未找到匹配值」。该结果限于本页、当前查询身份及实例，不能推出该列表在其他入口的范围。可借鉴的一点是，范围由实际指定的组织节点确定，不能凭许可权列表名称判断。此页为节点列出访问代码，未展示主兼岗工资办理结果，也没有 X03 图中的「仅本部门 / 含下级」二选一。实页明细和无匹配结果的截图及字段记录存于本机私有研究目录 05a。[PeopleSoft 部门树](http://hzg/psp/ps/EMPLOYEE/HRMS/c/SETUP_HRMS.SCRTY_DATA.GBL)
 
 X03 图稿保留用人单位、业务单元或部门的选择，以及显式选择企业级覆盖的要求。按部门分工时，对照「仅本部门」和「含下级」：直属运营部的任职在两者中都覆盖；陈禾在运营支持组的兼岗仅在含下级时覆盖；同一人在研发部的主岗两者都不覆盖。节点层级取 M02 有效组织事实，目标任职及归属取 M04；本次办理还要满足调薪动作、计划和字段等完整条件。图中人员是比较样本，管理员无需点选员工，图稿也未赋予管理员查看实际范围外人员的权利。已按 032 走读调入纳入、调出后旧单保存重核、分开核对主兼岗及空范围不能推定企业覆盖。1440×900 最终图稿复查通过。本轮只读查看 PeopleSoft 和复查 X03 规划图，未运行工资提交或调动实验。下一轮为 **05b 本人、经理与规则人群**。[图 05a](../specs/x03/prototype/033-access-management/pages/05a-organization-assignment-scope.png) · [032 组织范围验收](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-ac-009)
@@ -526,6 +554,8 @@ X03 图稿保留用人单位、业务单元或部门的选择，以及显式选�
 <a id="review-05b"></a>
 
 **05b　本人、经理与规则人群。** 原图 05 把关系来源、成员对象和经理层级列在同一栏，没有给出同一组条件分别落在两份任职时的结果。安全管理员需要辨认本项服务依据哪一种关系、覆盖哪一层，以及规则落在哪种业务记录上。
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=05b)
 
 本轮在本机 HR91「设置 HRMS → 通用定义 → 经理的直接报告者 → 直接报告者设置 → 目标信息」打开两份配置。HD_360_COMPONENT 的访问类型为「按主管 ID」，经理看板 UX_DIRECTS_PLT 为「按兼职职位管理主管」（本机中文字段原文）。候选还列出按报告职位、按组 ID、按部门安全性树等。两个入口允许采用不同的关系依据。Oracle 9.1 手册用于定位组件，本轮的字段和值取自已打开的本机记录；该译名没有被用作 X03 对员工兼岗的解释。[本机直接报告者设置](http://hzg/psp/ps/EMPLOYEE/HRMS/c/SETUP_HRMS.SS_LINK_TBL.GBL) · [Oracle 9.1 经理看板](https://docs.oracle.com/cd/E28727_01/hcm91fp2/eng/psbooks/hepm/htm/hepm06.htm)
 
@@ -536,6 +566,8 @@ X03 图稿保留用人单位、业务单元或部门的选择，以及显式选�
 <a id="review-05c"></a>
 
 **05c　范围策略基本资料中的专业条件。** 安全管理员从「设置 → 安全管理 → 角色」打开一份已发布的范围策略，要判断它适用于哪项业务、按什么对象匹配，以及将来会包含哪些任职或计划。首轮对照了 PeopleSoft 的职务公司及公司／薪资组定义，也留存了薪资组业务组件拒绝访问的原始结果。旧图把两份职责并排，加上「获准下发」的业务情形，管理员看不出自己正在查哪一份策略。原图与首轮证据留存于本机私有批次。[首轮所查的类型表](http://hzg/psp/ps/EMPLOYEE/HRMS/c/SETUP_HRMS.SCRTY_TYPE2_TBL.GBL) · [032 薪酬与核算职责](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=05c)
 
 本轮重新从本机 HR91「设置 HRMS → 安全性 → 核心行级别安全性 → 安全性访问类型」查 PPLJOB「担任职务的人员」。目录列出 9 种定义。逐个打开 004、014、032 核对「已启用」复选框与安全键。004「职务公司」已启用，键为公司。014「职务薪等」使用业务单位、薪资管理计划和薪等，032「职务公司/薪资组」使用公司和薪资组，两者在本机均未启用。[本机安全性访问类型](http://hzg/psp/ps/EMPLOYEE/HRMS/c/SETUP_HRMS.SCRTY_TYPE2_TBL.GBL)
 
@@ -555,6 +587,8 @@ X03 图稿保留用人单位、业务单元或部门的选择，以及显式选�
 
 **06　新建范围策略。** 策略管理员从「设置 → 安全管理 → 角色 → 新建范围策略」发布可复用的范围版本。前次图已将业务、对象排在条件之前，但把计划口径同时画在表格和表格下方，未画清如何选择值。图目中的「达到 P5」也容易被理解为包含 P6，而本例要求实际职级恰为 P5。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=06)
+
 本轮重新在本机 HR91 打开「设置 HRMS → 安全性 → 核心行级别安全性 → 安全性（按许可权列表）」的 HCDPCHN。实际管理对象为 RSOPN（招聘职务空缺），010 行指定公司 K6C，011 行指定业务单位 CHN，013 行同时出现 CHN 和地点代码 KCBEIJ。从 013 行的地点放大镜打开「查询安全键 2」，可见集合 CHN 的 5 条地点候选，按地点代码及说明辨认。仅打开查询，未选择或保存。所见支持让对象和条件决定候选种类；未据该表判断 PeopleSoft 如何合并上述三行。X03 采用部门、职级和计划各自的业务选择器。集合 ID 及安全键编号属于参考系统的配置。实页、地点查找截图和原图保存在本机私有研究目录 06。[PeopleSoft 按许可权列表设置范围](http://hzg/psp/ps/EMPLOYEE/HRMS/c/SETUP_HRMS.SCRTY_CLASS.GBL)
 
 重画图 06，保留原图链接。填写适用业务、管理对象和名称后，在同一行选择条件口径和取值。样例为运营部及下级、同一份任职实际职级等于 P5、限定计划 A（月薪）。各条件同时适用；同一条件多选值时命中其一。仅本部门时下级任职不入围；P6 或在另一份任职上才满足 P5 也不入围。计划 A 还须在业务日适用于这份任职。切换「全部合格计划」后，未来新增且符合条件的计划也可进入范围；限定计划留空不产生全权。保存建立范围版本，并未向经办人授予职责；取消不建立版本。按上述正常和反例复查 1440×900 最终图，含下级、职级相等与两种计划口径均可区分。通过静态图稿复查，未执行真实策略发布。下一轮为 **07 字段读写与处理用途**。[图 06](../specs/x03/prototype/033-access-management/06-scope-policy-form.png) · [032 职责与范围组合](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-br-008) · [031 计划准用](031-assignment-base-pay-write-access.md)
@@ -562,6 +596,8 @@ X03 图稿保留用人单位、业务单元或部门的选择，以及显式选�
 <a id="review-07"></a>
 
 **07　字段读写与处理用途。** 策略管理员从「设置 → 安全管理 → 角色」打开既有字段策略，选择「新增版本」。原图已分别列出读写与核定依据，但把历史核定与原回执放在同一行，容易误以为查本人的提交结果一律需要历史原件权；「报表或导出」也不足以辨认两种用途的权限。
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=07)
 
 本轮在本机 HR91 的「PeopleTools → 安全性 → 许可权与角色 → 许可权列表」打开 HCCPCO1500（Administer eProfile）。从「页面 → 管理自助服务 → 编辑组件 → Salary Change Requests → 编辑页面」进入页面许可权。四行包括 Hr Salchange Adm 与三个确认页，均有「已授权？」和「仅显示」两列，查看时均未选中；右侧操作区另列添加、更新/显示、更新/全部显示及更正。未修改或保存。在该页可以区别页面访问和操作方式，无法据此判定工资金额或银行账户字段的授权，也无法推断某个用户从其他许可权列表取得的最终权限。本机私有目录 07 保留当轮实页、选项状态及旧图。[PeopleSoft 许可权列表](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ACCESS_CNTRL_LISTX.GBL)
 
@@ -571,6 +607,8 @@ X03 图稿保留用人单位、业务单元或部门的选择，以及显式选�
 
 **07b　已发布字段策略的基本资料。** 清点 028 的「角色 → 基本资料」时，04c 已覆盖角色定义，05c 已覆盖范围定义，07 画出了字段编辑表单。管理员查回已发布策略的读写清单需要单独看图。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=07b)
+
 本机 PeopleSoft HR91 从「PeopleTools → 安全性 → 许可权与角色 → 许可权列表 → 页面(P)」进入页面许可权。HCCPHR3120 的岗位摘要 Position Data Summary 标记为已授权，四个操作中只选中了「更新/全部显示」。HCCPHR3100 的岗位维护 POSITION_DATA 中，Description 对应的添加、更新/显示、更新/全部显示和更正均已选中。首次按“页面”定位未找到页签，按实页名称“页面(P)”重开后复核。两份定义表明查看一份许可时应展示其具体操作。上述页面没有展示可读、可写的工资字段。[本机许可权列表](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ACCESS_CNTRL_LISTX.GBL)
 
 在 A 的 4627 从「设置 → 安全管理 → 角色」打开两份可用的 V1。“T04 甲部门名录字段策略”显示可读编码、名称，可写无；一份独立导出字段策略的读写清单均为无。两次返回列表均保留原查询。首次按较宽查询的数量预期定位失败，改按完整策略名称取得 1/1 后重新打开并核实。全程只查询。原型沿用三个页签，将读写两行标明为“本版本的字段权限”，并分别写明未授权的方向。管理员据此可查清这份版本提供什么；核对某经办人的实际权限还须打开相应授予。两张 1440×900 成图已重新打开，核对版本、读写字段和空清单。编辑仍从「新增版本」进入。[只授两个可读字段](../specs/x03/prototype/033-access-management/pages/07b-field-version-directory.png) · [均未授予](../specs/x03/prototype/033-access-management/pages/07b-field-version-empty.png) · [实际角色与策略详情](../../apps/web/src/features/access/SecurityManagement.tsx)
@@ -578,6 +616,8 @@ X03 图稿保留用人单位、业务单元或部门的选择，以及显式选�
 <a id="review-08a"></a>
 
 **08a　授权账号目录及可见数量。** 从「设置 → 安全管理 → 授权」按登录名或显示名找经办账号，依管理归属和状态筛选。原图只展示一个账号和数字 2，脚注提到仅可委派者不显示数量，没有展示当同一管理员在不同归属下权利不同时，一行显示 0 而另一行没有计数的情况。
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=08a)
 
 本轮登录本机 PeopleSoft HR91「PeopleTools → 安全性 → 用户概要 → 用户概要 → 查找现有值」。在同一搜索画面以用户 ID 前缀 HCRCHN_ 查询，得到两条，分别为 HCRCHN_K6001 与 HCRCHN_K6002。改用描述前缀 HRMS China，结果增至三条，另有 HCRCHN。两次结果均列出用户 ID 和描述，当前搜索依据作为首列。结果数量代表本次命中的概要条数，本页没有逐账号的生效业务授予数。X03 沿用可辨认身份的查找方式，计数口径依据本项目合同。两次只读搜索的截图及字段记录留存在本机私有研究目录 08a。[PeopleSoft 用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL)
 
@@ -587,6 +627,8 @@ X03 图稿保留用人单位、业务单元或部门的选择，以及显式选�
 
 **08b　按账号查找具体授予。** 从图 08a 打开小王的「业务授予」。原图列出同角色、同范围的两份授予，但搜索与分页只有示意，未显示选择来源和版本后会留下哪份，也未展示用原编号找回准确记录。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=08b)
+
 本轮在本机 HR91「PeopleTools → 安全性 → 用户概要 → 用户概要」打开 PS 的「角色」。用户身份保留在页面顶部，角色表有角色名称、描述、动态标记及「查看定义」。本机显示 158 条，首页为 1–10，点下一页后为 11–20，可见 Directory Administrator 等后续条目，页面仍指向同一账号。图稿借鉴先确定账号再逐行查找、翻页后保留账号上下文的方式。PeopleSoft 此处的动态标记没有显示 X03 的本职、限期代理、角色版本或逐份授予期限。未执行动态规则或变更用户角色。本机私有目录 08b 留存两页截图及字段记录。[PeopleSoft 用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL)
 
 X03 示例列出两份已生效的「基本工资调薪 · V1」和一份待生效的人员名录职责，对应 08a 所见的两份生效授予和本页三份可见记录。选「限期代理＋生效中＋确切角色版本」后只剩截至 2026-12-07 18:00:00 的代理；按完整编号也可找回该份。现行输入框文案只提角色或范围，服务端已用授予编号参加搜索，图稿将编号加入搜索提示。来源、状态和确切角色或策略版本均在可见集合中筛选；每页可选 20、50、100 条，按编号定位及从明细返回使用稳定身份。即使两份的可见描述完全相同，列表也应显示完整编号以供辨认。过期、已撤销、引用版本已停用均可按状态区分；受限编号与不存在的编号都不能披露授予详情。按源代码和 028 走读这几种结果，取消筛选不改变原条件，列表入口按获权显示。已打开最终 1440×900 图稿核对，未在运行产品授予或撤销职责。下一轮为 **09 分配本职职责**。[图 08b](../specs/x03/prototype/033-access-management/pages/08b-account-grants.png) · [逐份查询与明细](../../apps/web/src/features/access/GrantWorkspace.tsx) · [查询及分页定位](../../internal/contexts/access/infra/postgres/management_workspace.go) · [028 授权合同](../specs/x03/028-local-account-and-authorization.md)
@@ -595,6 +637,8 @@ X03 示例列出两份已生效的「基本工资调薪 · V1」和一份待生�
 
 **09　给经办人分配本职职责。** 从「设置 → 安全管理 → 授权」找到小王，在其业务授予页点「授予权限」。前期已将办理职责与责任范围分开；原图把本职、生效和到期写成静态结果，难以辨认本职能否约定起止时间，也不易看出哪版字段策略将随本次授予保存。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=09)
+
 本轮登录本机 HR91，在「PeopleTools → 安全性 → 用户概要 → 用户概要」打开 HCRCHN_K6002 的「角色」。页面顶部显示账号及描述，原有六行包括 Employee。新增一行空白草稿，从角色名称放大镜打开查找窗口，可按角色名称和描述辨认候选；窗口提示最多展示前 300 个结果，并列出规则标记。未选入角色或保存，在另一个窗口重新打开同一账号，仍读到六份原角色。该实页体现“在已确认的账号上选已有角色”。没有在这行角色分配上观察到 X03 的计划准用、字段版本、分配来源或到期时刻。角色明细、空白行、候选窗口及重读结果留存在本机私有目录 09。[PeopleSoft 用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL)
 
 图 09 保留原链接。表头使用登录名及显示名确认接收人，另列账号管理归属。角色带入动作及默认策略；在可授范围内确认角色、字段及范围版本。职责为调薪与采用基本工资计划，用途为工资办理，规则落在运营部及下级的实际任职，准用计划 A。范围配置沿用图 09 的通用任职责任范围，不含图 06 独立示例的 P5 条件。明确选择本职、保存时生效、长期，也可指定开始或到期。保存前按整项委派上限复核，成功建立一份本职授予。管理员仅能授运营部计划 A 时，即使有其他部门或计划 B 的业务读权，也不能借此授出该范围。后续符合规则的任职按其有效归属纳入。取消回到原账号，零新增授予；本职不自动取得再次委派权。按 028、031、032 走读正常与越界、取消、将来生效及到期边界，在 1440×900 下复查表单及预计结果。此轮验收静态图稿，未运行 X03 的工资办理授权提交。下一轮为 **10 限时代理**。[图 09](../specs/x03/prototype/033-access-management/09-grant-form.png) · [032 组织职责分配](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-scn-004) · [028 有效期限](../specs/x03/028-local-account-and-authorization.md#x03-br-005) · [031 工资办理授权](031-assignment-base-pay-write-access.md)
@@ -602,6 +646,8 @@ X03 示例列出两份已生效的「基本工资调薪 · V1」和一份待生�
 <a id="review-09b"></a>
 
 **09b　本职授予表单切换角色和用途（2026-12-02）。** 安全管理员给同一经办人分配华东名录职责，从可能有两种用途的角色改为只可查部门的角色。接收人、来源和期限都保持原选择。本轮核对管理员屏幕上的用途、提交内容、实际授予及原成功回执。[图 09b 的同页状态](#prototype-09b) · [028 授予合同](../specs/x03/028-local-account-and-authorization.md#3-客户管理员从哪里办理)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=09b)
 
 **本机 PeopleSoft。** 从「PeopleTools → 安全性 → 用户概要 → 用户概要」查 `HCRCHN_K6002`，在「角色」第七行的同一份草稿先选 `Applicant`，描述为 Internal Applicant；改选 `External Applicant`，描述随之更新。离开并从菜单重查，六行原角色及顺序与操作前一致。从已有角色行「查看定义」，Employee 有 40 份许可权列表，PAPP_USER 有 2 份，分别为 PAPP0000、PAPP0002。管理员可以回到当前所选角色核对其内容。该用户角色行提供角色名称、描述、动态标记和查看定义，此处未见 X03 这种逐份指定的用途字段。[本机用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL)
 
@@ -623,6 +669,8 @@ X03 示例列出两份已生效的「基本工资调薪 · V1」和一份待生�
 
 **10　限时代理。** 管理员从「设置 → 安全管理 → 授权」进入小王的业务授予。原图已有来源、开始方式及到期必填，办理事项和期限分列，但读者还需判断到期的是这份代理还是小王的全部调薪职责。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=10)
+
 在本机 HR91 进入「自助服务 → 管理委派 → 创建委派请求」。日期页显示委派人的姓名和职务，说明开始日可为当天或将来，截止可留空。输入日期进入事务处理选择，见十项，其中「Initiate Promotion」与「Approve Promotion」分列。临时勾选前者后进入「按层次选择代理人」，可凭姓名、员工 ID、组织关系、职称、部门辨认人选，也有按姓名搜索的入口。点击取消回到管理委派主页。未选定代理人、发出请求或建立授权。本机私有目录 10 留存日期、可选事项、代理人选择及取消后页面。实页支持明确展示代理人、可办事项及期限；PeopleSoft 的自助委派由本人发起，X03 本页按客户分工由有业务授权资格的管理员保存。PeopleSoft 在日期页允许无固定截止，X03 的限时代理始终要求到期时刻。[本机管理委派](http://hzg/psp/ps/EMPLOYEE/HRMS/c/HCDL_ALL.HCDL_MGR_DLG_HOME.GBL) · [PeopleSoft 9.1 自助委派说明](https://docs.oracle.com/cd/E20215_01/hr91pbr1/eng/psbooks/hhaf/htm/hhaf29.htm)
 
 图 10 沿用图 09 的账号、职责版本、组织及计划，把「可办事项」与「授予来源与期限」并排。代理人小王可为运营部及下级符合条件的任职办理计划 A 调薪；处理用途限工资办理，事由可选。图底说明一份代理到期后，若另有完整有效的本职，仍可依该本职办理。按模拟保存时刻早于 2026-12-01 09:30:00 走读：09:29:59 本份未开始，09:30:00 开始；12 月 7 日 17:59:59 仍在期限内，18:00:00 起此份失效。若无其他完整授权，此时旧表单也无法凭该份代理保存。选「保存时生效」则以保存成功时刻为起点；到期留空、到期不晚于开始、超出客户已配置上限或管理员可委派时限，均不能授出。取消回原账号，零新增授予。已在 1440×900 重新打开图稿复核文字、边界及上述办理结果；这些是按合同走读的预期，实际授出、到期与工资提交另行验收。下一轮为 **11a 一份允许授予的明细与状态**。[图 10](../specs/x03/prototype/033-access-management/10-grant-proxy.png) · [028 完整授予与有效期限](../specs/x03/028-local-account-and-authorization.md#x03-br-004) · [032 职责分配](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-scn-004)
@@ -630,6 +678,8 @@ X03 示例列出两份已生效的「基本工资调薪 · V1」和一份待生�
 <a id="review-11a"></a>
 
 **11a　查看一份允许授予。** 管理员从「设置 → 安全管理 → 授权 → 小王 → 业务授予」选择基本工资调薪的本职行。同一账号另有同名代理，须核对来源、完整授予编号及期限才能决定查看或撤销哪份。原图用两个独立样例对比允许与拒绝，但未将当前状态直接放到所选记录上，五种状态也仅有名称。
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=11a)
 
 本轮在本机 HR91 打开「PeopleTools → 安全性 → 许可权与角色 → 许可权列表」的 HCCPCO1500（Administer eProfile）。进入「页面 → 管理自助服务 → 编辑组件」见 15 行。同一列表的 Promote Employee Requests 已勾选授权，Salary Change Requests 未勾选。进入晋升请求的「编辑页面」，实际看到 Wf Promote Ee 与三个确认页的「已授权？」均勾选，「仅显示」均未勾选；操作区另列添加、更新和更正。查看后登出，未修改配置。本机私有目录 11a 保留组件行状态、页面选项及截图。这些是该许可权列表中的配置，本次未用当事人账号尝试办理晋升或调薪。[PeopleSoft 许可权列表](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ACCESS_CNTRL_LISTX.GBL)
 
@@ -641,6 +691,8 @@ X03 示例列出两份已生效的「基本工资调薪 · V1」和一份待生�
 
 **11b　存量显式拒绝与移除影响。** 业务授权管理员从「设置 → 安全管理 → 授权 → 经办账号 → 业务授予」打开迁入的拒绝记录。原图 11 将其对象画成一份任职、动作画成查询基本工资。核对 00069，存量拒绝仅可来自人员名录查询，工资和任职权限迁入时均无拒绝标记。030 有单人名录拒绝的迁移与浏览器验收。已更正总图同一链接及本轮细图。该入口处理既有记录，常规薪酬分工继续由职责和责任范围表达。[迁移表约束及原映射](../../db/migrations/00069_directed_query_grants.sql) · [030 实际验收](../verification/030-assignment-base-pay-access.md)
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=11b)
+
 本轮在本地 PeopleSoft HR91 打开「设置 HRMS → 安全性 → 核心行级别安全性 → 安全性树（按部门）」，查到 HCDPUSA。两个可见节点分别为 K1USA / K1ALLDEPT、SHARE / ADMIN；各有独立的「访问代码」，均可选「不允许访问」和「读/写」。进一步从本次搜索返回的 25 个许可权列表逐份打开，在各表当前显示的 80 行上读取实际选中值，全部为「读/写」。本机私有目录 11b 留存行值清单与实页截图。因此本轮借鉴的是按范围明示访问效果；未观察到一个生效中的 PeopleSoft 禁止访问样例，也未以业务账号验证移除效果。没有修改配置。[PeopleSoft 按部门的安全性树](http://hzg/psp/ps/EMPLOYEE/HRMS/c/SETUP_HRMS.SCRTY_DATA.GBL)
 
 图 11b 使用独立的模拟账号小陈与受限人员林晓（P0196）。详情列出限制处于生效中、用途为人员识别、拒绝读取姓名和人员编号，原发放人及原始起点保留「未登记」。明细与移除表单用同一完整编号辨认该条拒绝，管理动作显示「移除此条拒绝」。确认前可核对会受影响的资料；取消保留限制；仅移除该条后，若有其他完整、有效的允许且无其他适用限制，则可读取；缺少允许仍无法读取。其余业务授予和历史按原身份查回，生效授予数只统计允许。030 既有验收记录了“另有允许”下取消仍返回 404、确认移除后返回 200；“缺少允许”是合同走读，本轮没有重新运行 X03 授权变更。已在 1440×900 打开并核对总图、明细、移除确认，下一轮为 **12a 在原授予上采用新版本**。[拒绝明细](../specs/x03/prototype/033-access-management/pages/11b-deny-detail.png) · [移除确认](../specs/x03/prototype/033-access-management/pages/11b-remove-confirm.png) · [验收场景](../../tests/e2e/access-management.spec.ts) · [028 完整授予](../specs/x03/028-local-account-and-authorization.md#x03-br-004)
@@ -648,6 +700,8 @@ X03 示例列出两份已生效的「基本工资调薪 · V1」和一份待生�
 <a id="review-12a"></a>
 
 **12a　在原授予上采用新版本。** 业务授权管理员从「设置 → 安全管理 → 授权 → 小王 → 业务授予」选中限时代理，进入「采用新版本」。原图的三行仅列角色、范围、字段的版本号；管理员据此无法判断批准这份代理换版会多披露哪些资料。另发现原总图的代理编号与 08b 逐份目录样例不同，已将总图和细图对齐目录中的代理编号与期限；12b 的撤销与本页换版是从同一原始记录出发的两个独立样例。
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=12a)
 
 本轮在本机 PeopleSoft HR91 的「PeopleTools → 安全性 → 许可权与角色 → 角色」打开 HR Administrator。在「许可权列表」可见 41 份，在「成员」可见 54 个账号。从成员 HCRARG 的「查看定义」进入用户概要，打开「角色」，共有 21 项；首页同时列有 HR Administrator 和 HR Administrator ARG。进入后者的「查看定义 → 许可权列表」看到 4 份。两者都有 HCCPCO1500，后者另列 Setup Workforce Tables ARG 等。管理员可沿角色、账号、角色定义逐项核对；两个名称相近的角色在同一账号下分别分配。这些页面没有展示 X03 在一份授予上采用同一定义另一版本的步骤。本轮只读查看并登出，本机私有目录 12a 留有四个页面状态的截图和字段记录。[本机 PeopleSoft 角色](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ROLEMAINT.GBL) · [本机用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL)
 
@@ -659,6 +713,8 @@ X03 示例列出两份已生效的「基本工资调薪 · V1」和一份待生�
 
 **12b　撤销选中的一份授予。** 管理员从「设置 → 安全管理 → 授权 → 小王 → 业务授予」选择限时代理一行的「撤销此份授予」。图 12 总览已写明另有本职，但没有给出另一份的编号、动作、用途和字段，读者难以判断同名本职是否足以继续办理本次计划 A 的调薪。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=12b)
+
 本轮实际打开本机 HR91 的「PeopleTools → 安全性 → 用户概要 → 用户概要」，进入 HCRCHN_K6002 的「角色」。原有六项，Employee 所在行的控件明确指向第 2 行。打开该行的删除确认，提示语指向当前所选行，说明保存事务处理后才删除。确认框未再次列出 Employee。点 Cancel 后，在当前表格以及新窗口重开同一账号的角色页，逐项比较六个原角色及顺序，全部相同。未确认删除或保存。本轮可采纳逐行进入及取消保留原记录；该实页未展示同一角色的本职、代理重叠，也未观察到移除后业务权限的变化。本机私有目录 12b 留存原角色页、行删除提示、取消及重读结果。[本机用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL)
 
 X03 确认页以 08b 的代理编号及 11a 的本职编号区分两份职责，分别显示相同的角色版本、可办理事项、用途、任职范围、计划及读写字段。两份均于 2026-12-01 09:00:00 开始；原代理到 12 月 7 日 18:00:00，本职长期。此例假设管理员能辨认两份，且小王具备本次办理所需其他权限。可选填「代理工作已交还」。保存仅为选定代理追加撤销修订，变更可按原编号、操作者及提交查回。取消返回原行并恢复焦点，两份职责继续按原条件生效。若确认前管理资格失去或选中记录已被改动，须按当前资格和原记录修订重核。已合法保存的工资核定与回执按原业务记录保留，查回依当前读权。[028 完整授予与撤销](../specs/x03/028-local-account-and-authorization.md#x03-br-004) · [029 实库与浏览器记录](../verification/029-grant-management-experience.md#2-实库与浏览器)
@@ -668,6 +724,8 @@ X03 确认页以 08b 的代理编号及 11a 的本职编号区分两份职责，
 <a id="review-13a"></a>
 
 **13a　委派管理职责。** 有管理职责委派资格的安全管理员从「设置 → 安全管理 → 授权 → 林岚 → 管理职责」进入委派表单。原图已列六项资格，但业务上限并在文字里，容易把林岚可授的工资字段理解成她本人可读的工资，或把每次可授的代理时长理解成林岚的任期。
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=13a)
 
 本轮在本机 HR91 打开「PeopleTools → 安全性 → 许可权与角色 → 角色」的 Security Administrator，进入「角色授权」。上表是「可由此角色授权的角色」，下表是「可授权此角色的角色」，本例打开时均为空白行。从上表放大镜进入角色查找，见角色名称、角色类型与查询名称，并提示最多显示前 300 条。将 Compensation Administrator 选入上表草稿，下表仍为空；另开窗口重读原角色，两表仍为空。未保存委派或向任何用户授予角色。实页、选取前后截图及重读数据存于本机私有目录 13a。PeopleTools 8.52 手册将这对关系用于分布式用户概要，角色成员还需有该组件的访问权。采用其明确区分授出方和可授角色的做法；本机角色授权页没有展示 X03 的账号归属、薪酬字段、计划及两项期限。[本机 PeopleSoft 角色页](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ROLEMAINT.GBL) · [Oracle PeopleTools 8.52 分布式角色授权](https://docs.oracle.com/cd/E25688_01/pt852pbr0/eng/psbooks/tsec/htm/tsec06.htm)
 
@@ -679,6 +737,8 @@ X03 确认页以 08b 的代理编号及 11a 的本职编号区分两份职责，
 
 **13b　管理职责列表、查看与收回。** 管理员从「设置 → 安全管理 → 授权 → 林岚 → 管理职责」选择一份委派。原图 13 底部只展示一行保存结果。两项委派若有相同管理事项、账号归属和到期时间，管理员仍需辨认各自覆盖的计划，再决定收回哪份。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=13b)
+
 本轮在本机 HR91 打开「员工团队管理 → 自助服务事务处理 → 审批与委派 → 管理委派」（HCDL_ADMIN_DLG）。实页有委派者、代理、起止日期、交易名称、请求状态和委派状态；请求状态列有已提交、已接受、已拒绝、已撤消、已结束，委派状态另分有效或无效。用全部条件留空及仅选「委派状态＝有效」分别搜索，两次服务请求均返回，页面未列出可打开的委派记录。打开交易名称的查找也提示未找到匹配值。本轮没有在 PeopleSoft 里打开一条现有请求的明细或执行收回。Oracle 9.1 手册描述管理员可查看委派请求并在需要时代为撤销；该事务代理与 X03 安全管理职责的业务对象不同。本机私有目录 13b 留存条件、查询后的页面及查找截图。[本机管理委派](http://hzg/psp/ps/EMPLOYEE/HRMS/c/HCDL_ALL.HCDL_ADMIN_DLG.GBL) · [PeopleSoft 9.1 委派管理](https://docs.oracle.com/cd/E28727_01/hcm91fp2/eng/psbooks/hhaf/htm/hhaf30.htm)
 
 图 13b 保留 13a 的计划 A、7 天上限和职责到期时刻；另设同到期、同属华东但只可授计划 B 的第二份委派，并展示一份已撤销的凭据重置职责。借鉴实页按事项、人员、期限、状态辨认委派，X03 在获管账号下按当前可见委派分页，直接给出可授范围摘要。展开 A 行可核对角色、范围及字段版本、动作、用途、代理时限和完整编号；历史行可查明细。收回确认带入同一编号和范围，事由可选，取消回原账号及选中行。成功只结束林岚凭 A 委派继续授权的资格，B 独立生效。经办人已获的业务授予按各自的状态、版本和期限判定；确需收回的，经办账号的「业务授予」另行办理。以上是依 X03 当前撤销命令只更新指定管理委派、记录变更及刷新该主体权限得出的结论。[列表与展开明细](../../apps/web/src/features/access/GrantWorkspace.tsx) · [逐份撤销管理职责](../../internal/contexts/access/infra/postgres/management_policies.go) · [028 管理边界](../specs/x03/028-local-account-and-authorization.md#x03-br-003)
@@ -689,6 +749,8 @@ X03 确认页以 08b 的代理编号及 11a 的本职编号区分两份职责，
 
 **14a　从一个版本查回使用者和授权记录。** 管理员从「设置 → 安全管理 → 角色」打开字段策略「调薪所需字段 · V1」，进入「版本引用」。原图 14 已分列账号、业务授予和管理职责，却只画出了影响内的三行。管理员难以据此判断一份已撤销的授予是否仍影响该版本，也看不到换一名管理员时明细和计数会如何变化。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=14a)
+
 本轮在本机 PeopleSoft HR91 的「PeopleTools → 安全性 → 许可权与角色 → 角色」打开 HR Administrator，进入「角色查询」，实际点击「角色的用户 ID」。页面说明此查询含静态和动态成员；新窗口打开 PT_SEC_ROLE_USERS「分配给角色的用户」，列有 1–54/54。逐行核对为 54 个不同的用户 ID，结果只有用户 ID 一列，无法由此区分每行的分配来源或判定薪酬办理权。「角色的许可权列表」和「角色的页面访问权」另有查询入口。只读查询后已登出，本机私有目录 14a 留存入口和实际结果两组截图及页面文字。[本机 PeopleSoft 角色查询入口](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ROLEMAINT.GBL)
 
 原型采用从定义反查使用者的入口。X03 按所选版本列出管理员可见的引用，分别回答多少账号受影响、多少份业务授权正在或将要生效、多少份有效委派允许管理员向别人授权。图中小王的本职已生效，另一份代理从 12 月 5 日开始，账号只计一次。林岚可按委派授出计划 A 的调薪职责，她本人办理调薪仍须另有业务授权。小陈的业务授予已撤销，可以查回原份。这样共见四条明细，影响为两个账号、两份业务授予、一份管理职责。待生效代理为本轮独立样例。已结束的管理委派在对应账号的管理职责及历史中查回。[版本引用读取及可见计数](../../internal/contexts/access/infra/postgres/management_references.go) · [028 管理页面](../specs/x03/028-local-account-and-authorization.md)
@@ -698,6 +760,8 @@ X03 确认页以 08b 的代理编号及 11a 的本职编号区分两份职责，
 <a id="review-14b"></a>
 
 **14b　停用一版权限定义前，逐份核对影响。** 管理员从「设置 → 安全管理 → 角色」打开「调薪所需字段 · V1」的停用表单。图 14 总览列出了可以停用和管理范围不足两种可能，但收到“引用已变化”后，管理员无法从原图判断本次是否已生效、哪里有变化、下一次确认将影响谁。
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=14b)
 
 本轮在本机 PeopleSoft HR91 的「PeopleTools → 安全性 → 许可权与角色 → 许可权列表」打开 HCCPCO1500（Administer eProfile），在「许可权列表查询」实际运行两个查询。PT_SEC_PLIST_ROLES 列出 21 个角色，含 HR Administrator 和 HR Administrator CHN。PT_SEC_PLIST_USERS 显示共 462 条用户结果，首页为第 1–100 条。返回上层菜单后另进「删除许可权列表」，实页显示同一列表编号及「删除许可权列表」按钮。停在按钮前并登出。由此采纳从共享定义分别反查角色和账号的做法；本轮没有试删，不能据此判定 PeopleSoft 提交后的检查、保留历史或并发处理方式。三处实页及查询文字留在本机私有目录 14b。[本机许可权列表](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ACCESS_CNTRL_LISTX.GBL) · [本机删除许可权列表](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.PURGE_PERMLIST.GBL)
 
@@ -711,6 +775,8 @@ X03 确认页以 08b 的代理编号及 11a 的本职编号区分两份职责，
 
 **15　管理变更日志、原值新值及原提交定位。** 安全管理员从「设置 → 安全管理 → 授权 → 小王 → 变更日志」复查一份限时代理。原图把操作者、动作和日期并列为可同时应用的条件，并在来源明细里画了通用的回执查回按钮。现行页面一次应用一个列条件，每条日志可以核对来源，结果未知的原办理人另有原提交查回入口。本轮已重画原图，补上同一页的换版和筛选状态。[028 管理页面](../specs/x03/028-local-account-and-authorization.md) · [日志页](../../apps/web/src/features/access/SecurityHistory.tsx)
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=15)
+
 实际打开本地 PeopleSoft HR91 的「PeopleTools → 安全性 → 许可权与角色 → 角色 → 审核」，HR Administrator 的上次更新用户为 PPLSOFT，时间为 2005/11/29 10:06:15；HR Administrator CHN 同为 PPLSOFT，时间为 2009/08/11 02:24:00。另从「PeopleTools → 安全性 → 用户概要 → 用户概要 → 审核」打开 HCRCHN，上次更新为 PPLSOFT，2011/07/12 22:31:26。以上时刻照录实页。三页均从所选对象展示更新者和时间，所见页没有逐笔列表、前后值或原提交编号。此观察限于这两个组件的审核页，其他审计配置与报表另计。本机私有目录 15 留存三页截图与文字，查看后已登出。[本机角色](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ROLEMAINT.GBL) · [本机用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL)
 
 X03 沿用在所选对象上找变更人的方式。图中 lin.sec 于北京时间 2026-12-02 00:15:00 为小王的代理采用新版。角色和调薪字段策略均从 V1 变为 V2，责任范围仍是运营部含下级、计划 A。原始时刻为 2026-12-01T16:15:00.000Z，用北京时间日期 12 月 2 日可以查到。12 月 3 日 10:15:00 撤销该代理，原值引用已采用的 V2，新值为已撤销，事由为「代理工作已交还」。两次办理的事件和提交编号各不相同，授予编号均为 a38d0214-72b9-4c42-8907-71e21ccbf220。「查看这份授予」按此编号打开原代理，返回时恢复原日志的筛选、页码及原行。小王同名的本职记录有自己的编号。两张日志图是从 12a 换版之后继续办理的模拟时间线；12b 则演示直接撤销 V1 的另一种选择。[换版日志](../specs/x03/prototype/033-access-management/pages/15-adopt-history.png) · [撤销日志](../specs/x03/prototype/033-access-management/15-change-log.png) · [按原提交取修订及其前一版](../../internal/contexts/access/infra/postgres/management_references.go)
@@ -723,6 +789,8 @@ X03 沿用在所选对象上找变更人的方式。图中 lin.sec 于北京时�
 
 **15b　账号变更日志。** 安全管理员从「设置 → 安全管理 → 账号」选定一个账号，打开「变更日志」，需要判断谁在何时办理了哪项变更、管理归属从哪里移到哪里、凭据重置是否办成。此前图 15 展示的是一份授予的换版和撤销。15b 为账号单独补图，沿用这个账号的详情、列筛选和返回目录的路径。[028 账号与历史](../specs/x03/028-local-account-and-authorization.md#x03-br-007)
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=15b)
+
 在本机 PeopleSoft HR91，沿「PeopleTools → 安全性 → 用户概要 → 用户概要 → 审核」核对一份专用锁定账号。初次建档、修改描述、修改语言后，审核页的上次更新时刻依次为 20:06:18、20:06:50、20:07:26（均为 2026-12-01 实页显示），更新用户均为 PS。退出该详情并重新搜索，页面显示最后一次更新者和时刻。这一页没有逐笔清单或前后值。验证后从「删除用户概要」清理了样例，重新搜索同一用户 ID 返回「未找到匹配值」。本机私有记录 15b 保留三次审核页、重开页和清理前后的查询结果。[本机用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL) · [Oracle PeopleTools 8.52 用户概要审核页](https://docs.oracle.com/cd/E28461_01/psft/acrobat/pt852tsec-b0212.pdf#page=127)
 
 在 X03 固定 4627 的「账号 → 变更日志」分别打开两个账号。一份只见开户，另一份可逐笔查到开户及其后停用。另在本轮临时实例，管理员为模拟账号陈安（chen.an）依次开户、从华东移交华南、停用、启用及重置凭据。原账号下返回五笔不同的事件和提交编号，停用、启用各有当时的前后状态。按「记录处理＝重置凭据」筛到一笔，展开来源可查原始时刻，网页和日志接口均未返回凭据值。改用无匹配操作者，结果为零；返回账号目录后恢复原查询和陈安这一行。[X03 账号日志](../../apps/web/src/features/access/SecurityHistory.tsx) · [事件与归属的读取](../../internal/contexts/access/infra/postgres/management_reads.go)
@@ -732,6 +800,8 @@ X03 沿用在所选对象上找变更人的方式。图中 lin.sec 于北京时�
 <a id="review-15c"></a>
 
 **15c　所选角色版本的变更日志。** 安全管理员从「设置 → 安全管理 → 角色」检索角色名称，按「版本类型＝角色」选定一版，打开「变更日志」。管理员需要能追问同名两版中的哪一版停用了、是谁办的，以及另一版现在是否可用。图 15、15b 的来源分别指向授予和账号，本轮为角色版本补图。[028 版本与日志合同](../specs/x03/028-local-account-and-authorization.md#3-客户管理员从哪里办理)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=15c)
 
 本机 PeopleSoft HR91 的入口是「PeopleTools → 安全性 → 许可权与角色 → 角色 → 审核」。确认专用角色 Z033_R15C 查无匹配后建立，随后分别修改描述、详细描述。三次保存后，审核页显示的更新者均为 PS，时刻依次为 2026-12-01 的 20:29:58、20:30:40、20:32:02。重新搜索并打开后，页上仍是最后一次更新者和时刻。Oracle 将更详细的安全表变更追查另列为数据库级审计。X03 沿用从所选对象查看办理人的入口，并按本项目的版本合同保留逐笔操作。测试角色已从「删除角色」清理并重新查询无匹配。[本机角色维护页](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ROLEMAINT.GBL) · [Oracle PeopleTools 8.52 角色审核页](https://docs.oracle.com/cd/E28461_01/psft/acrobat/pt852tsec-b0212.pdf#page=102)
 
@@ -744,6 +814,8 @@ X03 沿用在所选对象上找变更人的方式。图中 lin.sec 于北京时�
 <a id="review-16"></a>
 
 **16　既有定向查询的人员与任期选择。** 管理员从「设置 → 安全管理 → 授权 → 经办账号 → 业务授予」办理 030 已交付的查询职责。原图中的主岗和兼岗分属不同部门，开始日期也不同，即使忽略雇用记录也能选出目标；人员名录、目标失效和再聘又都挤在图底的一段话里。本轮改用同部门、同日起任的样例，另附三种表单状态。031 日常工资办理沿用可复用职责及组织、人群、计划范围，图 16 的单一目标只用于 030 定向查询。[028 第 6 节](../specs/x03/028-local-account-and-authorization.md#6-指定人员与指定任期的查询职责) · [032 跨模块职责与范围](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=16)
 
 本轮打开本机 PeopleSoft HR91「职务数据 → 查找现有值」，搜索条件中「员工 ID」与「员工记录」分别输入。按演示员工 K0HU10 搜索，结果 1–2/2，同一姓名和员工 ID 下有员工记录 0、1。分别打开两行的「工作地点」，部门都是 14000，生效日期均为 2003/01/01；职务指示分别为「主要职务」「次要职务」。用的是每份记录实际选中的值。首次读取记录 0 时页面尚在搜索结果，重新进入并等到职务指示出现，才记录上述值。确认两行之后已登出。本轮借鉴所见的员工和记录两级定位；PeopleSoft 的页面生效日不能当作 X03 任期起点，这对样例也未验证 PeopleSoft 的工资授权或再聘继承。私有研究目录 16 留有两行搜索结果和两份工作地点截图。[本机 PeopleSoft 职务数据](http://hzg/psp/ps/EMPLOYEE/HRMS/c/ADMINISTER_WORKFORCE_%28GBL%29.JOB_DATA.GBL)
 
@@ -759,6 +831,8 @@ X03 沿用在所选对象上找变更人的方式。图中 lin.sec 于北京时�
 
 **17a　尚未提交的表单，取消后回到哪里。** 管理员在「设置 → 安全管理 → 授权 → 小王 → 业务授予」找到同名调薪职责的本职和代理，选中代理行的「撤销此份授予」。图 17 总览仅以文字说明放弃后回到原处，难以从图上判断是丢掉拟办的撤销，还是原来的业务授权已经结束。本轮把同一份草稿和退出后的原行画出来。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=17a)
+
 本轮打开本地 PeopleSoft HR91「PeopleTools → 安全性 → 许可权与角色 → 角色 → 一般」。在 HR Administrator CHN 的描述中输入临时文字并点「返回到搜索」，界面弹出「保存警告」，给出 OK 和 Cancel。实点 OK 后仍在同一角色页面，刚输入的文字保留，仍有单独的保存按钮。再次返回搜索并在警告中选 Cancel，页面回到带有原角色名称条件的搜索结果，行内描述为「人力资源管理员 (中国)」。重开确认原描述相同，再从未经编辑的页面返回搜索，这次直接返回。本次没有提交角色变更；本机私有目录 17a 成对留存原角色、警告、两种选择的结果、重开角色及未编辑时返回的截图和字段记录。[本机 PeopleSoft 角色](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ROLEMAINT.GBL)
 
 X03 用动作名称表达两个去向。假设管理员已在小王的代理撤销表单填写「代理工作已交还」。选择「继续编辑」，回到原授予编号 a38d0214-72b9-4c42-8907-71e21ccbf220 的表单，已填事由仍在。选择「放弃修改」，清除本次撤销草稿，回到小王原有的「基本工资调薪」查询和页次，键盘焦点回到限时代理那一行的「撤销此份授予」。两份授权均仍显示生效中，没有这次撤销的变更记录。若仅打开撤销表单、尚未编辑，点取消可直接返回。此样例假设两份授权仍在有效期且管理员有权处理；换页离开时放弃只执行原先选定的导航。共享组件现有标题及按钮沿用，正文点明丢弃的是本次撤销草稿，为本轮图稿调整。[离开草稿提示](../specs/x03/prototype/033-access-management/pages/17a-unsaved-dialog.png) · [继续编辑的表单](../specs/x03/prototype/033-access-management/pages/12b-revoke-grant.png) · [放弃后原行](../specs/x03/prototype/033-access-management/pages/17a-return-to-grant.png) · [共享离开处理](../../apps/web/src/shared/dated/useDraftExit.ts) · [对话框](../../packages/ui/src/components/Feedback.tsx)
@@ -769,6 +843,8 @@ X03 用动作名称表达两个去向。假设管理员已在小王的代理撤�
 
 **17b　授权表单打开后，范围或任期资料变了。** 图 17 总览写了需要重选，管理员还需要知道哪一项失效、哪些填写仍然保留，以及这次到底有没有授出权限。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=17b)
+
 实际登录本机 PeopleSoft HR91，进入「PeopleTools → 安全性 → 许可权与角色 → 角色」，打开 Security Administrator 的「角色授权」。上下两栏原本都为空。在上栏「可由此角色授权的角色」输入虚构名称，按 Tab 离开，系统标记原字段并提示通过查找选择有效值（消息 15,11）。打开该字段的查找，沿用原输入，显示「未找到匹配值」。改搜 Compensation Administrator 并选回，错误标记消失，下栏「可授权此角色的角色」仍为空。另开页面重查同一角色，两个栏位都为空。实查仅操作草稿，本机私有目录 17b 留存原页、错误、查找、更正和重开结果。本轮借鉴其在原字段纠错的做法。授权打开后发生的版本变化及提交时的复核，依据 X03 合同判断。[本机 PeopleSoft 角色授权](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ROLEMAINT.GBL)
 
 主图给小王办理限时调薪代理。假设管理员另外选取的「运营部调薪范围 · V1」在保存前停用，原角色和字段版本仍可授。页面提示「本次授权未保存」，把范围留空，保留账号、职责、字段、代理来源和原到期时刻。管理员可查看当前可授的范围，自行选定「运营部调薪范围 · V2」，核对它只覆盖运营部本部门的任职及月薪计划 A。仅发布 V2 而 V1 仍可用时，原选择继续有效。附图中重新选好范围已是 10:02，原到期时间为 10:00，仍不能授出。管理员可以结束本次办理，也可以按实际代理安排明确填写仍在委派上限内的新到期时间后再保存。[版本重选](../specs/x03/prototype/033-access-management/pages/17b-reselect-version.png) · [代理到期](../specs/x03/prototype/033-access-management/pages/17b-expired-deadline.png) · [管理表单的版本重查](../../apps/web/src/features/access/SecurityManagement.tsx) · [保存时核验版本、期限与管理委派](../../internal/contexts/access/infra/postgres/management_policies.go)
@@ -778,6 +854,8 @@ X03 用动作名称表达两个去向。假设管理员已在小王的代理撤�
 <a id="review-17c"></a>
 
 **17c　点击撤销后断连，怎样知道代理收回了没有。** 管理员 lin.sec 从「设置 → 安全管理 → 授权 → 小王 → 业务授予」撤销一份限时代理。小王还有同名调薪本职。图 17 总览有原提交号与查回按钮，还需画出回到哪一份、何时可以重新办理，以及尚无答复时应该看到什么。
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=17c)
 
 在本机 PeopleSoft HR91 实际打开「PeopleTools → 安全性 → 许可权与角色 → 角色 → Security Administrator → 审核」，页面显示上次更新者 PPLSOFT 和 2001/11/04 15:09:28。该审核页未提供一次在线保存的提交编号。另开「PeopleTools → 进程调度器 → 进程监视器」。保留用户 PS，取消「刷新时保存」，将最近一天改为全部，看到六条历史。实例 937 和 940 均名为 PSXP_DIRCLN。将实例起止都填 940，再刷新只剩一行；打开「详细信息」，核对到运行状态「成功」、分配状态「已发布」、结束时间 2025/12/31 11:08:33 PST。原页和检索过程留在本机私有目录 17c。可借鉴的操作是用具体编号找回同名事项中的某一次。进程监视器展示后台运行，在线授权保存的断连结果仍按 X03 合同判断。本轮只读取已有记录。[本机角色审核](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ROLEMAINT.GBL) · [本机进程监视器](http://hzg/psp/ps/EMPLOYEE/HRMS/c/PROCESSMONITOR.PROCESSMONITOR.GBL)
 
@@ -791,6 +869,8 @@ X03 用动作名称表达两个去向。假设管理员已在小王的代理撤�
 
 **17d　管理员失去办理权，关闭旧表单后还能去哪。** 管理员 lin.sec 从「设置 → 安全管理 → 授权」搜索 wang，筛选华东业务单元，打开小王的业务授予表单。图 17 总览把「返回授权目录」画成一个固定去向。本轮按保存已被明确拒绝、重新读取得到当前权限来画。页面提示收回的是管理员的办理职责。小王此前已经取得的调薪权限沿原记录判断，这次失败的授予不会改变它。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=17d)
+
 在本机 PeopleSoft HR91 的「PeopleTools → 安全性 → 用户概要」分别打开「用户概要」和「分布式用户概要」，以同一登录身份查看 HCRCHN。普通概要的「角色」与分布式概要的「用户角色」首页均显示 19 项中的前 10 项，首行角色名称均为 Compensation Administrator。普通页首行有「查看定义」，分布式页同一行保留角色名称和「发送控制」，没有查看定义入口。另打开「分布式用户设置」，看到当前搜索记录为 PSOPRDEFN_SRCH。以上观察能支持分别决定能找到谁、进入后有什么操作；本次没有改变这套搜索配置或角色。另在普通概要标签页登出，随后刷新仍打开的分布式概要，原标签页变成登录页，原账号及角色行都消失。这项实测只验证整个登录会话结束后的重新访问。此次未在 PeopleSoft 撤销正在使用的管理委派。[本机普通用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL) · [本机分布式用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT_DIST.GBL) · [本机分布式用户设置](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.DIST_USER_SRCH_REC.GBL)
 
 **小王还在可管范围。** 假设 lin.sec 的业务授权职责全部收回，仍可在华东委派管理职责。关闭旧业务授予表单，清除已选角色、范围、任期候选、办理事由和保存入口。返回授权目录后保留仍可用的搜索条件、页次和小王原行的键盘焦点。目录显示两个可见账号，整列生效业务授予数收起。重新打开小王，默认进入获准的「管理职责」，并可看按现权裁剪的变更日志。图中「暂无可见管理职责」只说明该栏目当前可见的内容。若原标签页显式请求已经失权的「业务授予」，服务端拒绝旧栏目，重开按当前可用栏目读取。[返回原行](../specs/x03/prototype/033-access-management/pages/17d-visible-account.png) · [重开后的栏目](../specs/x03/prototype/033-access-management/pages/17d-mandates-only.png) · [栏目准入及可见授予数](../../internal/contexts/access/infra/postgres/management_workspace.go)
@@ -802,6 +882,8 @@ X03 用动作名称表达两个去向。假设管理员已在小王的代理撤�
 <a id="review-23a"></a>
 
 **23a　查看一个账号为什么有安全管理权，哪些职责可以收回。** 从固定验收环境的「设置 → 安全管理 → 授权」搜索并打开内置管理员。在「管理职责」页，账号摘要显示「全部安全管理权限 · 长期」，下面却写着「暂无可见管理职责」。读者难以区分所持资格与委派记录。随后在独立实例里给顾岚登记客户指定资格。她重新登录后实际拥有六项管理权，原详情仍只显示账号归属和两条委派。内置管理员兼具客户指定资格时，原详情也只写「内置管理员」。返回目录保留原搜索和所选行。[所选账号资料](../../internal/contexts/access/infra/postgres/management_reads.go) · [现行授权详情](../../apps/web/src/features/access/SecurityManagement.tsx) · [028 两种资格来源](../specs/x03/028-local-account-and-authorization.md#x03-br-001)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=23a)
 
 本机 PeopleSoft HR91 的「PeopleTools → 安全性 → 用户概要 → 用户概要 → 角色」逐行显示角色名称、描述、「动态」标记和「查看定义」。在一个新建且锁定的验证账号上，保存两份手工分配的测试角色，两行的「动态」均未选中。选准第一份移除并保存，再从原菜单查回同一账号，只剩第二份。原有账号的角色也按相同栏目呈现。Oracle 对「动态」的定义是通过角色规则取得成员资格。033 借鉴了逐份识别来源、核对保留结果的做法。X03 的内置资格和客户指定资格各按客户实例的开户声明与显式指定记录认定。两个测试角色和锁定账号已删除并分别查回为空。[本机用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL) · [Oracle PeopleTools Security Administration，用户概要的角色页](https://docs.oracle.com/cd/E28461_01/psft/acrobat/pt852tsec-b0212.pdf#page=123)
 
@@ -818,6 +900,8 @@ X03 用动作名称表达两个去向。假设管理员已在小王的代理撤�
 
 **23b　客户首次指定安全管理员时，谁办理，谁取得资格，怎样认回原笔。** 图 23 总览把首次引导、恢复和交接并排呈现。只看首次引导一栏，读者看不到一份完整的申请，也难以判断再提交一次会不会创建第二个管理员。新图按客户部署人员实际使用的 `upgrader -mode access-admin` 绘制。部署身份提供办理资格，运维经办人和事由供留档，目标登录名确定谁取得管理资格。受控终端按实例办理，日常管理员可按现有权限从账号日志查回。[028 受控运维入口](../specs/x03/028-local-account-and-authorization.md#31-部署侧引导恢复及交接) · [部署入口的实际输入输出](../../cmd/upgrader/main.go)
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=23b)
+
 本机 PeopleSoft HR91 的「PeopleTools → 安全性 → 用户概要 → 用户概要 → 添加一个新值 → 角色」中，给同一个新账号草稿分别选取两种角色。`Security Administrator` 在所选行显示「安全管理员」。`PeopleSoft Administrator` 显示「PeopleSoft 特权管理员」，点击该行「查看定义」得到保留角色不能打开的提示（48,19）。最后只保存普通安全管理员角色，重新从菜单查回测试账号，确认角色为手工分配、账号已锁定、主许可权列表与行安全许可权列表均为空。测试账号已按准确用户 ID 删除并复查为空。这一实页能说明谁被赋予哪个角色。Oracle 也单独说明保留角色的菜单权限及资料访问来源。该实页没有 X03 按客户实例首次指定及留存原回执的办理步骤。[本机用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL) · [Oracle PeopleTools 8.52 对特权管理员角色的定义](https://docs.oracle.com/cd/E28461_01/psft/acrobat/pt852tsec-b0212.pdf#page=105)
 
 | 本轮核对 | X03 实际结果和图稿调整 |
@@ -831,6 +915,8 @@ X03 用动作名称表达两个去向。假设管理员已在小王的代理撤�
 <a id="review-23c"></a>
 
 **23c　恢复原管理员后，谁能重新登录，还能办理哪些事。** 原图 23 的恢复栏列出了账号与提交编号，无法从图中判断两个编号各指什么，也看不出恢复后原有职责与已撤代理的结果。四张新图沿用客户实例运维入口。第一张从原指定回执认回账号，第二张核对同一次恢复的回执和该账号的原有职责，第三张补内置管理员的情况，第四张列退回结果。[图 23c 四种状态](#prototype-23c) · [028 实例运维合同](../specs/x03/028-local-account-and-authorization.md#31-部署侧引导恢复及交接)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=23c)
 
 在本机 PeopleSoft HR91，经「PeopleTools → 安全性 → 用户概要 → 用户概要」打开专用验证账号。在「一般」锁定、解锁和更改密码，每次保存后从菜单重新打开，核对「角色」中仍只有原来手工分配的一项角色。首次解锁时，该角色的许可权列表为空，用正确密码登录仍显示「授权错误」。通过角色的「许可权列表」加入系统提供的 PeopleSoft User（PTPT1000），查回设置后，用同一账号成功进入门户。以此为起点重做一遍，锁定后原密码无法登录，解锁后原密码可登录，改密后旧密码被拒、新密码可登录。三步中原角色、主要许可权列表和行安全许可权列表的取值均保留。PeopleSoft 实验证明的是这个用户概要的登录与角色行为。X03 如何确认受保护管理员、撤销哪些会话，另用自有实例验证。[本机用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL) · [Oracle PeopleTools 8.52 用户概要](https://docs.oracle.com/cd/E28461_01/psft/acrobat/pt852tsec-b0212.pdf#page=118)
 
@@ -846,6 +932,8 @@ X03 用动作名称表达两个去向。假设管理员已在小王的代理撤�
 <a id="review-23d"></a>
 
 **23d　管理员交接时，原任交出什么，谁的委派继续有效。** 图 23 原稿写了「原管理委派结束」。读者无法据此判断，是原任本人持有的委派结束，还是她以前发给同事的委派也会结束。改图选取三人，分别为原任刘妍、接替者何琳、由刘妍委派办理华东账号管理的唐宁。运维经办人周宁独立列示。[图 23d 五种办理状态](#prototype-23d) · [028 交接合同](../specs/x03/028-local-account-and-authorization.md#31-部署侧引导恢复及交接)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=23d)
 
 在本机 PeopleSoft HR91，通过「PeopleTools → 安全性 → 用户概要 → 用户概要 → 角色」为两个专用账号手工分配同一项验证角色。该角色引用 PeopleSoft User（PTPT1000），能否进入门户可用两个账号分别实际登录核对。两人另各持一项空白角色，作为保留项。每次保存后，重新打开两个用户概要，再从「许可权与角色 → 角色 → 成员」反向查名单。两个概要的「审核」分别显示各自的上次更新人和时刻。[本机用户概要](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.USERMAINT.GBL) · [Oracle PeopleTools 8.52 用户角色页](https://docs.oracle.com/cd/E28461_01/psft/acrobat/pt852tsec-b0212.pdf#page=123)
 
@@ -872,6 +960,8 @@ X03 用动作名称表达两个去向。假设管理员已在小王的代理撤�
 
 **24a　谁能定义员工资料可用于哪些工作。** 原图 24 把处理目的、资料保留和核权写在同一张架构图中。X03 目标合同将「个人信息处理目的」单列，要求说明适用资料的业务目的和处理依据。032 要求各业务域说明具体工作需要哪些用途和字段。原来的图 07、09 示范了引用和选用，本轮补上定义本身的管理页。[X03 目标合同](../architecture/target/modules/x03.md) · [处理目的释义](../architecture/target/17-terminology-glossary.md#term-x03-processingpurpose) · [032 分工维度](../specs/x03/032-cross-module-responsibility-scope-matrix.md)
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=24a)
+
 **PeopleSoft 实页。** 在本机 HR91 中文界面进入「PeopleTools → 安全性 → 许可权与角色 → 许可权列表 → 查询」。新建一份未分配给任何角色的专用许可权列表，勾选「只允许运行查询」和「运行」，保存后从菜单重查，「运行 Excel」仍未勾选。再勾选 Excel 后点取消，重开仍为空。再次勾选并保存，重查时两种输出均已勾选，「允许创建公共查询」仍为空。同页的「访问组许可权」另列树名称、访问组及可访问标记，样例未配置树或组。可借鉴的是把可做的事、输出方式和可查询的资料分别配置。所查页面没有登记人事资料处理依据的字段。Oracle 将这些设置限定于 PeopleSoft Query，并单列了 Windows 客户端的说明。本轮实测到配置保存及查回，未执行实际工资查询或文件下载。[本机许可权列表](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ACCESS_CNTRL_LISTX.GBL) · [Oracle 8.52 查询概要](https://docs.oracle.com/cd/E25688_01/pt852pbr0/eng/psbooks/tsec/htm/tsec04.htm) · [Oracle 查询权限的适用范围](https://docs.oracle.com/cd/E25688_01/pt852pbr0/eng/psbooks/tsec/htm/tsec16.htm)
 
 **现行 X03 的授权选择。** 在本工作树的临时实例中，管理员从「设置 → 安全管理 → 授权 → 方宁 → 业务授予」打开表单。「组织名录查阅」角色可选「部门」或「业务单元」，「部门名录查阅」角色只读显示「部门」。服务端按角色已含的业务动作确定可选用途。此处提供的是工作类别，当前没有登记企业处理目的及依据的入口。授权事由只说明为何办理本笔变更。[028 完整授予](../specs/x03/028-local-account-and-authorization.md#x03-br-004) · [授予表单](../../apps/web/src/features/access/ManagementFields.tsx) · [提交时核对选用的用途](../../internal/contexts/access/infra/postgres/management_policies.go)
@@ -889,6 +979,8 @@ X03 用动作名称表达两个去向。假设管理员已在小王的代理撤�
 <a id="review-24b"></a>
 
 **24b　哪些员工资料可以留多久。** 原图 24 把更正、删除、保存和争议保全列为业务处理原则。X03 拥有按资料类别确定的保留策略，客户要说明资料用途、保存义务及依据。人员档案已区分日常使用、限目的取证、争议保全及到期处置。本轮只研究管理员维护和核对这项规则的页面。个案资料办理仍归所属业务域。[X03 目标合同](../architecture/target/modules/x03.md) · [数据保留策略释义](../architecture/target/17-terminology-glossary.md#term-x03-retentionpolicy) · [501 分类别保留合同](../specs/m01/501-person-registration-requirements.md#m01-retention)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=24b)
 
 **本机 PeopleSoft 对照。** 在 HR91「PeopleTools → 进程调度器 → 系统设置 → 处理系统」读到默认保留 7 天。改填 9 天后放弃，再从菜单打开仍为 7。保存 8 天后重查为 8，随后恢复为 7 并再次查回。进程、报告和传送的实例序号在此期间相同。「系统清除选项」的八种进程状态及各自清除前天数在改前、改后和恢复后均一致。Oracle 同版说明中，此默认值适用于报表库文件，以报表生成日为起点，运行控制、进程定义或进程类型可另定天数。这次没有发起清除作业。该页可对标配置的适用对象、起点和清除条件。本项目员工资料的证据期限和争议保全取自 X03 与人员档案合同。[PeopleSoft 本机系统设置](http://hzg/psp/ps/EMPLOYEE/HRMS/c/PROCESS_SCHEDULER.PRCSSYSTEM.GBL) · [Oracle 8.52 系统设置](https://docs.oracle.com/cd/E25688_01/pt852pbr0/eng/psbooks/tprs/htm/tprs07.htm) · [Oracle 报表到期计算](https://docs.oracle.com/cd/E25688_01/pt852pbr0/eng/psbooks/tprs/htm/tprs06.htm)
 
@@ -909,6 +1001,8 @@ X03 用动作名称表达两个去向。假设管理员已在小王的代理撤�
 
 **24c　多个角色共用一组工作后，谁会增加权限。** 当名录查阅是多项职责长期共用的工作时，角色发布人可在原「角色 → 新增版本」中引用一版已有职责。日常角色仍可直接选用业务动作。组织、人群、准用计划、读写字段及期限按各自的完整授予办理。该设计属于 X03 的可选继承能力。[X03 角色定义及当前权限判定](../architecture/target/modules/x03.md) · [028 部门动作、读写字段与完整授予](../specs/x03/028-local-account-and-authorization.md#x03-br-004)
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=24c)
+
 | 本机 PeopleSoft 管理员从正常菜单办理 | 保存后重新查询的结果 |
 | --- | --- |
 | 在「PeopleTools → 安全性 → 许可权与角色」建一份测试许可权列表和甲、乙两个测试角色。两个角色都引用该列表，乙另含 PeopleSoft User。 | 甲、乙各自的「许可权列表」都列出了共用定义。乙还能单独查到 PeopleSoft User。 |
@@ -924,6 +1018,8 @@ X03 用动作名称表达两个去向。假设管理员已在小王的代理撤�
 <a id="review-24d"></a>
 
 **24d　给后台服务授一项工作。** 付款负责人可以要求服务为两家结算公司核对工资付款回执。客户的授权管理员从「设置 → 安全管理 → 授权」选择已登记的服务，按自己可委派的责任主体和权限上限逐份授予。角色只含「按原指令查询付款回执」，使用字段限于指令编号、渠道交易编号及回执状态。图中“华东”“华南”分别代表两家付款公司，不按员工工作地推定。相同设计可用于其他具有明确动作、范围和用途的后台服务。[X03 访问主体及异步权限](../architecture/target/modules/x03.md) · [032 支付范围按付款责任确定](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=24d)
 
 | 在本机 PeopleSoft HR91 实际保存的设置 | 从同一菜单重新查询 |
 | --- | --- |
@@ -947,6 +1043,8 @@ PeopleTools 用角色所含许可权列表上的进程组限定可运行的进�
 
 **24e　后台受托执行时，安全管理员能查回什么。** 本轮的管理入口是经办人的「业务授予 → 授予明细」。角色和授予属于 X03。谁委托哪个服务、要办哪一笔、限于哪些对象和字段，以原办理留下的必要依据为准。服务每次领取或执行时，核对当时的受托范围、执行服务能力及业务许可。人对人的限期代理沿用图 10，服务按自身职责独立办事见图 24d。受托执行无需为每笔任务另配一份长期授权。[X03 目标合同](../architecture/target/modules/x03.md) · [X04 任务与技术执行记录](../architecture/target/modules/x04.md) · [X05 受限执行](../architecture/target/modules/x05.md)
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=24e)
+
 **本机 PeopleSoft 管理页。** 在「员工团队管理 → 自助服务事务处理 → 审批与委派 → 管理委派」重新查询此前保留的两份 HR_PROMOTION 学习记录。限定相同事项、已撤消、无效，先查甲委派给乙，再交换委派者与代理的编号。两次各得一行，结果中两个人的职责位置对调。「请求详细信息」均显示从 2026-12-01 至 2026-12-02、请求已撤消、委派无效。同一方向和事项再按有效查得 0 行，改回已撤消／无效又查得 1 行。本轮仅查询原管理记录，保留原委派历史。Oracle 将这两个状态分别用于委派请求和授权有效性。该实页支持辨认委派方向与现状，其主体是人员。服务能否领取后台任务须另按 X03 的执行合同复核。[本机管理委派](http://hzg/psp/ps/EMPLOYEE/HRMS/c/HCDL_ALL.HCDL_ADMIN_DLG.GBL) · [PeopleSoft HCM 9.1 委派管理](https://docs.oracle.com/cd/E28727_01/hcm91fp2/eng/psbooks/hhaf/htm/hhaf30.htm)
 
 **从现有授予查回。** 在本机 4627 的「授权」目录查找 `x03-t04-clerk`。同一「T04 甲部门名录 · V1」、同一甲业务单元有两份不同编号的授予。本职仍生效，限期代理已撤销。分别打开两份明细，业务动作均为查看部门，可读编码、名称，无可写字段。从已撤代理的「查看该份变更」查到本份新增和撤销两笔。本职和代理都是该经办人的授权来源，两份明细均不提供后台任务的委托人、执行服务或执行结果。[授予详情与原份变更](../../apps/web/src/features/access/GrantWorkspace.tsx) · [4627 同一经办人样例](../verification/029-security-layout-recheck.md)
@@ -965,6 +1063,8 @@ PeopleTools 用角色所含许可权列表上的进程组限定可运行的进�
 <a id="review-24f"></a>
 
 **24f　角色管理员怎样授予导出许可（2026-12-02）。** 审核对象是「设置 → 安全管理 → 角色 → 新增版本」。角色管理员决定这份职责可办哪些动作、适用哪些对象、本角色授哪些字段。授权管理员另行把相应版本授给账号。沿用共享角色和范围，同一业务单元内的部门可由一条规则覆盖。[028 角色管理](../specs/x03/028-local-account-and-authorization.md#3-客户管理员从哪里办理) · [032 报表与导出职责](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=24f)
 
 **本机 PeopleSoft。** 从「PeopleTools → 安全性 → 许可权与角色 → 许可权列表」新建专用列表 `Z033F24Q`。「查询 → 查询概要」中的「只允许运行查询」始终勾选。另从「访问组许可权」选择实际可用的查询树 `QUERY_TREE_PT` 及记录组 `MESSAGES`。下表每行均经保存后从菜单重新打开核对。结束时删除本轮专用列表，按原编号重查为零条。[本机许可权列表](http://hzg/psp/ps/EMPLOYEE/HRMS/c/MAINTAIN_SECURITY.ACCESS_CNTRL_LISTX.GBL) · [Oracle PeopleTools 8.52 查询许可设置](https://docs.oracle.com/cd/E25688_01/pt852pbr0/eng/psbooks/tsec/htm/tsec04.htm)
 
@@ -994,6 +1094,8 @@ PeopleTools 用角色所含许可权列表上的进程组限定可运行的进�
 <a id="review-24g"></a>
 
 **24g　谁可以核对一次导出（2026-12-02）。** 本轮审核「设置 → 安全管理 → 授权 → 业务授予 → 查看该份变更」。授权管理员需要查明谁把一项导出职责交给了哪位经办人，又在何时收回。若调查的是经办人是否实际生成过文件，要凭相应导出请求或报表记录查证。[图 24g](#prototype-24g) · [028 当前管理资格与日志](../specs/x03/028-local-account-and-authorization.md#3-客户管理员从哪里办理) · [128 必要安全事件](../adr/128-authorization-evidence-removal.md#22-只记录有明确用途的事实)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=24g)
 
 **本机 PeopleSoft。** 在「报告工具 → 报告管理器 → 管理」用 PS 查询全部期间，得到 6 笔已有报告。在报告 ID 746、进程实例 940 的「详细信息」，可见运行成功、分配节点、文件名和大小，分发至用户 PS。用一个新建测试账号先仅保留 PeopleSoft User，再加授 ReportDistAdmin，最后收回该角色。每个状态均从独立浏览器会话重新登录，打开同一入口，查询同一进程实例 940。[本机报告管理器](http://hzg/psp/ps/EMPLOYEE/HRMS/c/REPORT_MANAGER.CONTENT_LIST.GBL) · [Oracle PeopleTools 8.52 报告管理职责](https://docs.oracle.com/cd/E25688_01/pt852pbr0/eng/psbooks/tprs/htm/tprs06.htm)
 
@@ -1025,6 +1127,8 @@ PeopleTools 用角色所含许可权列表上的进程组限定可运行的进�
 
 **18　一项薪酬经办职责如何随任职归属覆盖员工。** 原图将名录入口、可否调薪、两份职责不能拼用以及再聘放在一张经办人视角的图上，容易把业务判断表误认作名录功能，也看不出新调入和再聘的区别。本轮保留主图用于 HR 评审，增加真实菜单的静态名录样例及两张范围对照图。
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=18)
+
 本轮在本机 PeopleSoft HR91 打开「员工团队管理 → 职务信息 → 职务数据」，查演示员工 K0HU10 的 0 号和 1 号记录。两份记录的工作地点页同为部门 14000，职务指示分别是「主要职务」和「次要职务」。逐份打开「薪资」和「薪资计划」，两份薪资组均为 KUY，薪资计划均为 KUH1，薪等均为 3。初读 1 号时标签内容仍在切换，复查时等到各标签的专用字段出现，再核对员工记录和取值。这个样例说明相同的部门、薪等和薪资组也可以属于两份不同任职。PeopleSoft 的薪资组、薪等和薪资计划各有其用途；本项目的任职实际职级和基本工资计划取自 M04、M09 的各自合同。[本机职务数据](http://hzg/psp/ps/EMPLOYEE/HRMS/c/ADMINISTER_WORKFORCE_%28GBL%29.JOB_DATA.GBL)
 
 再到「设置 HRMS → 安全性 → 核心行级别安全性 → 安全性数据查询 → 在 SJT_PERSON 中查找」。仅填同一员工 ID 时，查到 4 条安全数据：0 号、1 号各有一条职务部门树（001，SHARE、14000）和一条职务公司（004，GBI）。加填员工记录 1，结果收窄至该记录的两条。勾选其中的职务部门树并点「显示许可权列表」，出现 8 条匹配列表，含 HCDPALL 和 HCDPUSA。另从「员工团队管理 → 职务信息 → 检查职务信息 → 员工团队职务汇总」查 KU0009，1992-06-02 雇用、1999-12-27 离职、2000-01-24 重新雇用均列在 0 号员工记录。截图及按实页行号对齐的值留存本机研究目录 18。上述页面核实了行安全按记录查找，以及再聘可能沿用记录编号；匹配到许可权列表尚不能证明某人有权提交调薪。[本机安全性数据查询](http://hzg/psp/ps/EMPLOYEE/HRMS/c/SETUP_HRMS.SCRTY_TRANS_DISP.GBL) · [本机员工团队职务汇总](http://hzg/psp/ps/EMPLOYEE/HRMS/c/ADMINISTER_WORKFORCE_%28GBL%29.WF_JOB_SUMMARY.GBL)
@@ -1039,6 +1143,8 @@ PeopleTools 用角色所含许可权列表上的进程组限定可运行的进�
 
 **19a　为已有基本月薪的任职办理调薪。** 原总图列有任职、日期、计划、金额、原因、保存与取消。经办人看不到 8,000 元从哪天起适用，也找不到判断 8,500 元是否合规的当日薪带。现将编辑表单单独画出，沿用「人员 → 人员名录 → 所选任职 → 薪酬 → 调薪」。页头保留雇用记录、主兼岗、部门及本次任职起日。[原图](../specs/x03/prototype/033-access-management/19-salary-form.png) · [215 经办页合同](../specs/m09/215-assignment-base-pay.md#pay-page)
 
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=19a)
+
 本轮实际打开本机 PeopleSoft HR91「经理自助服务 → 薪酬和股票 → 请求特殊薪资更改」。汇报截止日 2026-12-01 的选择页列出 7 行，含员工 ID、职务记录和部门。选 KU0101 的 0 号记录后，调薪页并列当前金额、变更金额、新金额、货币和频率。在草稿填增加 100 美元，点击「计算新总额」，当前月薪仍为 4,000.53，新月薪为 4,100.53，页面另列折算年薪。返回人员选择后，从「员工团队管理 → 职务信息 → 职务数据 → 薪酬」重开同一记录，核对原月薪仍为 4,000.53 美元。本次未提交工资申请。经理入口按该日汇报关系选人；本项目 HR 入口按企业授予的组织或人群范围选任职。[本机请求特殊薪资更改](http://hzg/psp/ps/EMPLOYEE/HRMS/c/ROLE_MANAGER.HR_SALCHANGE_ORG.GBL) · [本机职务数据](http://hzg/psp/ps/EMPLOYEE/HRMS/c/ADMINISTER_WORKFORCE_%28GBL%29.JOB_DATA.GBL)
 
 在同一「职务数据 → 薪酬」打开 K6002 的 0 号记录。2008-01-01 的页头薪酬为 6,250.00 元、频率 M，组成行 K6CBS1 为 75,000.00 元、频率 A。打开频率查找框，核实 A 为「每年」、M 为「每月」。图 19a 据此在个人原额、新额和薪带三处标明“元/月”。右侧单列实际职级、基本工资项及新决定生效日的薪带。指导值、计划津贴要有各自的读权才显示。此例仅显示办理所需的制度字段，假设经办人还可点开当日薪标。截图和显示值留在本机研究目录 19a，原额、未提交试算以及频率查找分别可查。[215 月薪计划条件](../specs/m09/215-assignment-base-pay.md#m09-br-009) · [216 月薪核定依据](../specs/m09/216-assignment-base-pay-contract.md#pay-adoption)
@@ -1050,6 +1156,8 @@ PeopleTools 用角色所含许可权列表上的进程组限定可运行的进�
 <a id="review-19b"></a>
 
 **19b　旧调薪表单保存被拒，经办人还能查什么。** 图 19 原稿在被拒后仍列出陈禾的兼岗、8,000 元及「返回薪酬资料」。这条返回路径需要经办人此刻仍能查询该任职和个人工资。新图从 19a 同一笔草稿出发，分别核对只收回办理权、另收回制度资料或个人金额查询权，以及所选兼岗也已超出范围。以下案例的前提都是工资服务已明确拒绝本次保存。[原图](../specs/x03/prototype/033-access-management/19-salary-form.png) · [19a 原调薪表单](../specs/x03/prototype/033-access-management/pages/19a-monthly-adjustment.png) · [216 查询与恢复](../specs/m09/216-assignment-base-pay-contract.md#5-权限恢复与实施验证)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=19b)
 
 本轮在本机 PeopleSoft HR91 从「经理自助服务 → 薪酬和股票」分别进入「查看薪酬历史记录」和「请求特殊薪资更改」。同一经理、同一汇报截止日 2026-12-01，查询首层列出 4 人，调薪首层列出 7 人。KU0065 的 0 号记录出现在查询首层，点开可读到雇用时的月薪；调薪首层没有这一行。再进「设置 HRMS → 通用定义 → 经理的直接报告者 → 直接报告者设置」。查询配置 HR_SS_MG_COMP_LINK 的访问类型为「按部门经理 ID」，目标为查询菜单的 HR_SS_MG_COMP_HIST；调薪配置 HR_SALCHANGE_LNK 的访问类型为本机译名「按兼职职位管理主管」，目标为 HR_SALCHANGE_ORG。将调薪页的汇报截止日改为 1900-01-01 并刷新，实页显示「没有直接报告者」，再改回原日恢复 7 行。本次比较的是这两个入口的首层范围，没有逐级展开员工树。X03 的 HR 仍按获授的部门或人群办理。[本机薪酬历史](http://hzg/psp/ps/EMPLOYEE/HRMS/c/ROLE_MANAGER.HR_SS_MG_COMP_HIST.GBL) · [本机调薪请求](http://hzg/psp/ps/EMPLOYEE/HRMS/c/ROLE_MANAGER.HR_SALCHANGE_ORG.GBL) · [本机直接报告者设置](http://hzg/psp/ps/EMPLOYEE/HRMS/c/SETUP_HRMS.SS_LINK_TBL.GBL)
 
@@ -1067,6 +1175,8 @@ PeopleTools 用角色所含许可权列表上的进程组限定可运行的进�
 <a id="review-20"></a>
 
 **20　撤权和调薪先后发生，工资如何入账和查回。** 原图把管理员收回职责、经办人的个人金额和两类回执放在一张标有「经办人视角」的页面。改为 HR 联合看图的对照单，并画出小王实际看到的两种状态。林岚在「设置 → 安全管理 → 授权」收回一份授予，只取管理回执。小王从「人员 → 人员名录 → 所选任职 → 薪酬」办理，工资回执归本次申请。两边分别核对自己的记录。[三种先后顺序](../specs/x03/prototype/033-access-management/20-salary-save.png) · [031 两会话验收条件](031-assignment-base-pay-write-access.md#6-ac-联合验收保存结果)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=20)
 
 从本机 PeopleSoft HR91「员工团队管理 → 职务信息 → 检查职务信息 → 员工团队职务汇总」打开 K6005 的 0 号任职，四行分别为雇用、薪资系统更改、薪资更改、数据更改。只有 2006-02-02 标作「薪资更改」。在「薪酬」逐笔查看「组成详细信息」，K6CBS1 从上一行的 50,000 元/年变为 60,000 元/年。「更改」页签记录增加 10,000 元/年、20%。从「职务信息 → 更改薪资」勾「包含历史记录」再打开同笔，也可读到生效日、5,000 元/月及 60,000 元/年的组成。2008 年另有数据更改行，年额仍为 60,000 元。由此把 X03 图上的工资核定、日期、金额口径和申请号分别标明。一条职务变更记录不足以计作一笔新调薪。[本机职务汇总](http://hzg/psp/ps/EMPLOYEE/HRMS/c/ADMINISTER_WORKFORCE_%28GBL%29.WF_JOB_SUMMARY.GBL) · [本机更改薪资](http://hzg/psp/ps/EMPLOYEE/HRMS/c/ADMINISTER_WORKFORCE_%28GBL%29.PAY_RT_CHANGE.GBL)
 
@@ -1098,6 +1208,8 @@ PeopleTools 用角色所含许可权列表上的进程组限定可运行的进�
 <a id="review-21a"></a>
 
 **21a　HR 保存基本工资后，工资核算从哪里取数。** 原图要求薪酬经办人再「选择获准的源工资核定」下发。这会使 HR 已经办妥的调薪依赖第二次选择，也使企业多分配一项职责。C 在已推送的 `2f5de25` 明确，HR 在「人员 → 人员名录 → 所选任职 → 薪酬」保存一次即可离开。工资核算员在自己的工作台选择工资期和人员。图 21a 只复核前一页和它交出的工资依据。[C 的 221 办理合同](https://github.com/jacksonlee411/CHNHCM-P/blob/2f5de25521b466caaa4ad5402aa5b8ecb6d22f6a/docs/specs/m10/221-award-delivery-adoption.md#receipt) · [C 的 223 一次保存到试算复验](https://github.com/jacksonlee411/CHNHCM-P/blob/2f5de25521b466caaa4ad5402aa5b8ecb6d22f6a/docs/verification/223-basic-pay-save-retest.md#2-业务与权限复核)
+
+[本项图册](../specs/x03/prototype/033-access-management/index.html#review=21a)
 
 | 在本机 PeopleSoft HR91 实际办理或查询 | 可以据此作的设计决定 |
 | --- | --- |

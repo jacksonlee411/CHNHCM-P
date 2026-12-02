@@ -39,6 +39,9 @@ type manager struct {
 	versions                            map[definitionKey]access.Definition
 	published                           map[definitionKey]bool
 	targets                             []access.Target
+	today                               string
+	schedules                           map[string][]access.Definition
+	roleHeads                           map[string]int64
 }
 
 func lockManager(ctx context.Context, tx pgx.Tx, instance string, write bool) error {
@@ -68,6 +71,11 @@ func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cm
 	if err := lockManager(ctx, tx, s.Instance, cmd != nil); err != nil {
 		return nil, nil, err
 	}
+	if cmd != nil && strings.HasPrefix(cmd.Operation, "role.") {
+		if err := lockRoleSchedule(ctx, tx, s.Instance, true); err != nil {
+			return nil, nil, err
+		}
+	}
 	if cmd != nil {
 		target := cmd.Subject
 		var retireKind, retireID string
@@ -80,13 +88,13 @@ func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cm
 		// Order actor and target before any session/version locks to avoid lock upgrades in opposite order.
 		binding := access.VersionBinding{}
 		switch cmd.Operation {
-		case "grant.issue", "grant.adopt":
+		case "grant.issue":
 			binding = access.VersionBinding{Role: cmd.Role, Scope: cmd.Scope, Fields: cmd.Fields}
 		case "mandate.issue":
 			if l := cmd.Limit; l != nil {
 				binding = access.VersionBinding{Role: l.Role, Scope: l.Scope, Fields: l.Fields}
 			}
-		case "version.publish":
+		case "version.publish", "role.add", "role.correct", "role.delete":
 			if d := cmd.Version; d != nil && d.Kind == "role" {
 				binding.Scope, binding.Fields = d.Scope, d.Fields
 			}
@@ -138,18 +146,24 @@ func (m *manager) isAdministrator(subject string) bool {
 }
 
 const mandateFrom = ` FROM access.management_mandate m
- JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(m.instance_id,'role',m.role_id)
- JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(m.instance_id,'scope',m.scope_id)
- JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(m.instance_id,'fields',m.fields_id) `
+ JOIN access.role_binding_period rb ON (rb.instance_id,rb.original_id)=(m.instance_id,m.role_id)
+ AND rb.period @> (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
+ JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(m.instance_id,'role',rb.config_id)
+ JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(m.instance_id,'scope',CASE WHEN m.scope_id=rb.original_scope THEN rb.scope_id ELSE m.scope_id END)
+ JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(m.instance_id,'fields',coalesce(rb.fields_id,m.fields_id)) `
 
 func (m *manager) ceilings(subject string) ([]app.ManagementCeiling, error) {
-	rows, e := m.tx.Query(m.ctx, `SELECT m.owner_id::text,m.rights,m.role_id::text,m.scope_id::text,m.fields_id::text,m.max_proxy_days,m.valid_until,r.actions,s.scope_kind,s.scope_id::text,f.read_fields,f.write_fields`+mandateFrom+`WHERE m.instance_id=$1 AND m.principal_id=$2 AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp()) AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, m.instance, subject)
+	rows, e := m.tx.Query(m.ctx, `SELECT m.owner_id::text,m.rights,r.version_id::text,s.version_id::text,f.version_id::text,m.max_proxy_days,m.valid_until,r.actions,s.scope_kind,s.scope_id::text,f.read_fields,f.write_fields,upper(rb.period)::timestamp AT TIME ZONE 'Asia/Shanghai'`+mandateFrom+`WHERE m.instance_id=$1 AND m.principal_id=$2 AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp()) AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, m.instance, subject)
 	if e != nil {
 		return nil, e
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (app.ManagementCeiling, error) {
 		var c app.ManagementCeiling
-		e := r.Scan(&c.Owner, &c.Rights, &c.Role, &c.Scope, &c.Fields, &c.MaxProxyDays, &c.Until, &c.Actions, &c.TargetKind, &c.TargetID, &c.Read, &c.Write)
+		var boundary *time.Time
+		e := r.Scan(&c.Owner, &c.Rights, &c.Role, &c.Scope, &c.Fields, &c.MaxProxyDays, &c.Until, &c.Actions, &c.TargetKind, &c.TargetID, &c.Read, &c.Write, &boundary)
+		if boundary != nil && (m.authorityUntil.IsZero() || boundary.Before(m.authorityUntil)) {
+			m.authorityUntil = *boundary
+		}
 		return c, e
 	})
 }
@@ -241,7 +255,10 @@ func (m *manager) prepare() error {
 		}
 		m.versions[key] = v
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return m.loadRoleDates()
 }
 func (m *manager) directory() error {
 	var ids []string

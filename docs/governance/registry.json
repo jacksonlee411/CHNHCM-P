@@ -1242,7 +1242,7 @@
       "modules": [
         "X03"
       ],
-      "scope": "逐页对标本地 PeopleSoft，审核 X03 权限管理模块的账号、角色与策略、业务授予、管理委派、版本影响、日志、受控恢复及规划功能原型。各业务模块用权样例仅供参考。",
+      "scope": "逐页对标本地 PeopleSoft，审核 X03 权限管理模块的账号、角色与策略、业务授予、管理委派、角色生效影响、日志、受控恢复及规划功能原型。各业务模块用权样例仅供参考。",
       "format": "numbered",
       "review": null,
       "execution_status": "in_progress",
@@ -4819,6 +4819,51 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/033-access-management-gallery.md",
+        "related_documents": [
+          "CHNHCM-033",
+          "CHNHCM-028",
+          "CHNHCM-032",
+          "CHNHCM-224"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "4305e2cc2c92aee43e5e414f2cbb81aff998cf07",
+        "working_tree": "dirty",
+        "change_description": "在 033 原型目录增加离线图册、九张可点击核心管理页及原尺寸 PNG，关联原图、逐态复核及办理路径。",
+        "environment": "wt-dev-a，Chromium 140.0.7339.186 断网，本地 HTML。桌面 1440×900，另以有界面窗口 1280×1039 验证原生 200% 的 640×450 内容区。",
+        "scope": "133 张原图、47 条管理与 5 条用权记录、四条原图路径、九张核心参考稿、09b 用途对照、键盘与滚轮定位。",
+        "purpose": "acceptance",
+        "conclusion": "133 张原图可以检索和对照，47 条管理及 5 条业务记录可定位。九张核心样稿和原图浏览路径已离线复验，关键操作另测原生 200%。人工作业签收待办。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "逐图搜索、直达和解码，47 条管理与 5 条业务记录逐项核对。",
+            "result": "passed",
+            "evidence": "docs/verification/data/033-access-management-gallery/browser.json"
+          },
+          {
+            "check": "四条路径在 100% 及原生 200% 键盘翻图并回原焦点、原滚动位置。09b 把两种实测说明放在各自图旁，原尺寸在图栏内滚动。",
+            "result": "passed",
+            "evidence": "docs/verification/033-access-management-gallery.md"
+          },
+          {
+            "check": "HR 和安全管理员具名看图签收。",
+            "result": "not_run",
+            "evidence": "docs/verification/033-access-management-gallery.md"
+          },
+          {
+            "check": "九张核心参考稿在 1440×900 离线导出，关键办理在原生 200% 通过键盘与滚轮复查。",
+            "result": "passed",
+            "evidence": "docs/verification/data/033-access-management-gallery/core-browser.json"
+          }
+        ],
+        "limitations": [
+          "通过范围为离线图册和使用模拟数据的核心页面参考稿。09b 产品表单的用途保存及键盘问题仍按原复核办理。"
+        ]
+      },
       {
         "path": "docs/verification/223-payroll-workbench-list.md",
         "related_documents": [
