@@ -345,7 +345,7 @@ test('223 工资列表跨页排序与原行返回', async ({ page }) => {
   }
   const cal = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-02' });
   expect(cal.status).toBe(200);
-  const later = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-03', basis: 'WEEKDAYS' });
+  const later = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-03' });
   expect(later.status).toBe(200);
   await openDesk(page);
   const search = page.getByRole('textbox', { name: '姓名或人员编号' });
