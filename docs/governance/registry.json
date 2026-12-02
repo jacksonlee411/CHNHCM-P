@@ -31463,16 +31463,41 @@
         ],
         "format": "numbered",
         "purpose": "retest",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-02",
-        "base_commit": "9b62d5ceb76d9235261f391932a1bdddfb8123ba",
-        "working_tree": "dirty",
+        "base_commit": "991c359ab61e59304e9727bd01e22152daa5826c",
+        "working_tree": "clean",
         "change_description": "按用户复核补充 406 中跨部署可用的治理列并落实增量检查。",
-        "environment": "wt-dev-e，隔离 PostgreSQL、桌面 Chromium 及两个固定验收环境。",
-        "scope": "原表 20 列的去向、现有 51 个类型、双角色权限及表格各视图。",
+        "environment": "wt-dev-e，隔离 PostgreSQL 与 HTTP、columns-409-e 的 Chromium 桌面及原生 200%、固定 details-407-e 和 t03-first-e。",
+        "scope": "406 原表 20 列的去向、51 个类型的 21 列、持续登记、管理员授权、筛选分页返回和固定地址保护。",
         "results": [
           {
-            "check": "从 PostgreSQL 会话读取列表及全部详情，对照扩充字段和办理入口权限。",
+            "check": "首版表格五列，缺少 406 中可跨环境复用的业务、实现及验证信息。",
+            "result": "failed",
+            "evidence": "docs/verification/409-business-object-catalog-columns.md"
+          },
+          {
+            "check": "补列首轮，带类别筛选的第二页书签自动回第一页。",
+            "result": "failed",
+            "evidence": "docs/verification/409-business-object-catalog-columns.md"
+          },
+          {
+            "check": "17 个原列逐项迁入，混合列提取可复用证据，51 类的 21 列及 49 个用例定位经项目检查。",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog-columns.md"
+          },
+          {
+            "check": "真实 PostgreSQL 和 HTTP 核对 51 类的新增列、列表与详情一致及两类管理员与普通查询者权限。",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog-columns.md"
+          },
+          {
+            "check": "专属浏览器 7/7，含筛选分页、列组、键盘、原生 200% 和读取失败重试。",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog-columns.md"
+          },
+          {
+            "check": "两处固定环境 51 行与本版登记逐字段一致，两类旧书签及数据指纹保留。4497 额外实跑筛选第二页及原生 200%。",
             "result": "passed",
             "evidence": "docs/verification/409-business-object-catalog-columns.md"
           }
@@ -31480,8 +31505,8 @@
         "limitations": [
           "复核的是类型资料及其出处。各项业务办理的实测范围按所引版本的验收记录查阅。"
         ],
-        "conclusion": "已核对登记和真实接口，页面复验进行中。",
-        "evidence_access": "repository"
+        "conclusion": "已补齐跨环境治理列。管理员目录登记 51 类，浏览器 7/7 通过，两处原地址按本版逐行复查。",
+        "evidence_access": "mixed"
       }
     ]
   },
