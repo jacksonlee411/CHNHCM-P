@@ -266,6 +266,31 @@ shared("调薪分配行从选择到回执", "E27 E13 E30", "SR-08")
 shared("调薪预占从工作表到正式回执", "E27 E13 E30", "BD-SPR-08")
 shared("同日同任职只形成这份后继工资", "E13 E30", "AW-SPR-08")
 
+# 对每个组成项引用独立枚举计划业务日，核对画面标记的首个缺口。
+for page_id in ("A19", "A27"):
+    start = date.fromisoformat(field_value(page_id, "生效日期"))
+    end = date.fromisoformat(field_value(page_id, "制度适用末日"))
+    required = {start + timedelta(days=n) for n in range((end - start).days + 1)}
+    equal("计划覆盖一月至六月", page_id, len(required), 181)
+    for grade, standard, unit, periods, result in rows(page_id, "rows"):
+        covered = set()
+        for first, last in re.findall(r"(\d{4}-\d{2}-\d{2}) 至 (\d{4}-\d{2}-\d{2})", periods):
+            left, right = date.fromisoformat(first), date.fromisoformat(last)
+            covered.update(left + timedelta(days=n) for n in range((right - left).days + 1))
+        missing = sorted(required - covered)
+        equal(grade + " 的全期引用检查", page_id, missing[0].isoformat() + " 起缺失" if missing else "全期覆盖", result)
+        if missing:
+            equal("第一段缺失的全部业务日", page_id, (missing[0], missing[-1], len(missing)),
+                  (date(2027, 3, 1), date(2027, 3, 31), 31))
+equal("同一企业通用范围、BASIC 与两份原标准身份", "A19 A27",
+      (field_value("A19", "适用对象"), field_value("A19", "项编码"), [r[:3] for r in rows("A19", "rows")]),
+      (field_value("A27", "适用对象"), field_value("A27", "项编码"), [r[:3] for r in rows("A27", "rows")]))
+equal("映射改版带回实际原工资项目", "C06 C07", field_value("C06", "目标工资项目"), field_value("C07", "原目标工资项目"))
+equal("原映射起日", "C06 C07", field_value("C06", "生效日期"), field_value("C07", "原生效日期"))
+shared("稳定月额跨映射改版保持月口径", "C06 C07", "原月额，期数 1")
+equal("新目标项目与原采用分别留在各自版本", "C07",
+      (field_value("C07", "新目标工资项目"), rows("C07", "rows")[-1][-1]), ("REG-BASE · 常规基本工资", "保留原采用"))
+
 if len(sys.argv) > 1:
     Path(sys.argv[1]).write_text(json.dumps(checks, ensure_ascii=False, indent=2) + "\n")
 print(f"{len(checks)} 组来源或金额复核通过。")

@@ -3074,10 +3074,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-02",
-        "reviewer": "Codex 按本仓业务合同及用户要求进行多轮原型复验",
-        "scope": "制度起止、普通表单字段、全期引用、两类删除及原件返回的离线原型复验。408 及 210 的实页记录保留。",
+        "reviewer": "Codex 按 408 维护规则和所选计划合同复验",
+        "scope": "按所选非首条删除、整版计划及引用错误的离线浏览器复验。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-policy-access.md"
+        "evidence": "docs/verification/224-payroll-maintenance-alignment.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3470,10 +3470,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-02",
-        "reviewer": "Codex 按用户确定的四项设计复验",
-        "scope": "四项整改的业务图、金额与原件、整册浏览器和 PDF 复验。产品证据按 223 分阶段取得。",
+        "reviewer": "Codex 按 408 维护规则和所选计划合同复验",
+        "scope": "五项维护规范对应的图册、全期覆盖样例、浏览器及 PDF 复验。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-core-decisions.md"
+        "evidence": "docs/verification/224-payroll-maintenance-alignment.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5032,6 +5032,65 @@
         ],
         "limitations": [
           "原型使用预置结果。真实 Go、数据库、工资封存和发放按 223 执行，套件功能差距清单按用户决定暂缓。"
+        ]
+      },
+      {
+        "path": "docs/verification/224-payroll-maintenance-alignment.md",
+        "related_documents": [
+          "CHNHCM-212",
+          "CHNHCM-224",
+          "CHNHCM-408"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "0181931c9bcddcdec87d84751e1a3419cfc30b5c",
+        "working_tree": "dirty",
+        "change_description": "按 408 已归档维护合同调整 212 交互与 224 图册。",
+        "environment": "wt-dev-c，离线 Chromium、原生 200% 和 PDFium。",
+        "scope": "计划与薪标删除、整版计划保存、全期薪标覆盖、工资映射改版和职级菜单。",
+        "purpose": "retest",
+        "conclusion": "五项维护差异已按原型复验。212 既有和专项共 19 组交互通过，224 共 208 张、15 条路径、210 页 PDF。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "按已提交的 207 图基线登记五项问题。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/baseline.json"
+          },
+          {
+            "check": "从正常菜单、样例选择及旧地址走查原有权限、时效和取消。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/configuration.json"
+          },
+          {
+            "check": "逐项复验删除日志、整版成员、依赖中断及恢复、全期引用与受限直达。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/maintenance.json"
+          },
+          {
+            "check": "复核七个部分的页面、角色、输入、来源与逐页图稿。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/summary.json"
+          },
+          {
+            "check": "复算两种薪带接续、映射原值及全册跨图样本。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/samples.json"
+          },
+          {
+            "check": "在离线图册核验选择、路径、键盘及原生缩放。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/gallery.json"
+          },
+          {
+            "check": "独立解码 PDF 逐页核对图号、中文标题、页码及位图。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/export.json"
+          }
+        ],
+        "limitations": [
+          "离线原型使用合成资料和预置覆盖样例。Go 与实库的产品验收按原记录及 223 后续实施。"
         ]
       },
       {

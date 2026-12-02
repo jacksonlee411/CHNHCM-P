@@ -76,7 +76,7 @@
       "architecture policy"
     ],
     "planChoice": ["人员 / 人员名录 / 任职薪酬", "人事经办人", "term architecture"],
-    "gradeDirectory": ["设置 / 职级配置 / 职级目录", "职级目录查询者", "plan policy"],
+    "gradeDirectory": ["设置 / 职务配置 / 职级", "职级目录查询者", "plan policy"],
     "quote": [
       "岗位 / 岗位预算 / 薪酬报价",
       "岗位预算经办人",

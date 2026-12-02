@@ -1,0 +1,31 @@
+{
+  "commit": "0181931c9bcddcdec87d84751e1a3419cfc30b5c",
+  "pages": 207,
+  "checks": [
+    {
+      "check": "非首条删除与原件",
+      "observed": "七月更正后、年标后继缺少删除入口。十月计划原件只有计划、生效日、岗位津贴，回执无法转查删除日志。",
+      "passed": false
+    },
+    {
+      "check": "计划整版保存",
+      "observed": "移除 BASIC 后 BONUS 基准为空仍可打开成功样例。A08 单独生成条件修订，A15、A26 未交代整版保存。",
+      "passed": false
+    },
+    {
+      "check": "职级标准全期覆盖",
+      "observed": "A19 只列 P5、P4 的起日，没有计划末日和中途空档反馈。",
+      "passed": false
+    },
+    {
+      "check": "工资映射维护输入",
+      "observed": "C07 的变更原因要求手填启用后继折算依据。",
+      "passed": false
+    },
+    {
+      "check": "职级入口",
+      "observed": "A18 菜单使用设置 / 职级配置 / 职级目录。",
+      "passed": false
+    }
+  ]
+}

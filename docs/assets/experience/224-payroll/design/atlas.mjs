@@ -58,7 +58,7 @@ function section(block, page) {
       return '<td class="' + cls + '">' + esc(v) + '</td>';
     }).join('');
     const choose = block.selectRow !== undefined;
-    body = '<div class="gridscroll" tabindex="0"><table><thead><tr>' + (choose ? '<th>选择</th>' : '') + block.columns.map((v,i) => '<th class="' + (numeric[i] ? 'numeric' : '') + '">' + esc(v) + '</th>').join('') + '</tr></thead><tbody>' + block.rows.map((row,index) => '<tr>' + (choose ? '<td><input type="radio" name="row" aria-label="选择 ' + esc(row[0]) + '"' + (index===block.selectRow ? ' checked' : '') + '></td>' : '') + cells(row,index) + '</tr>').join('') + '</tbody></table></div>';
+    body = '<div class="gridscroll" tabindex="0"><table><thead><tr>' + (choose ? '<th>选择</th>' : '') + block.columns.map((v,i) => '<th class="' + (numeric[i] ? 'numeric' : '') + '">' + esc(v) + '</th>').join('') + '</tr></thead><tbody>' + block.rows.map((row,index) => '<tr>' + (choose ? '<td><input type="radio" name="' + esc(block.title) + '" aria-label="选择 ' + esc(row[0]) + '"' + (index===block.selectRow ? ' checked' : '') + '></td>' : '') + cells(row,index) + '</tr>').join('') + '</tbody></table></div>';
     if (!page.listTools && ['D01','B01'].includes(page.id)) body += '<div class="pager">每页 20 条　　1–' + block.rows.length + ' / ' + block.rows.length + '　 <button disabled aria-label="上一页">‹</button><button disabled aria-label="下一页">›</button></div>';
   } else throw Error('未知区块 ' + block.type);
   const commands = (block.commands || []).map(a => button(a,false)).join('');
