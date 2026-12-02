@@ -1,0 +1,512 @@
+[
+  {
+    "case": "513 组织原始来源与现行记录分开",
+    "directory": "business-units",
+    "first": "c8573130-11e7-4e0b-96fe-26a1e5e59e52",
+    "selected": "82268ab5-2551-4f81-90e1-80fcfe1a97cb",
+    "unchangedRevision": "4e703e7c-3425-4fc0-9ea0-f94e2fc54e99",
+    "correctedRevision": "8ece41e2-1769-488c-a079-580533b887b4",
+    "originalVersion": "73ca54c0-32f4-436d-9bb8-ef763ae95a1e",
+    "path": "/api/v1/business-units/01d2cd48-7fd0-4ba9-8f58-3e063a011981/records/82268ab5-2551-4f81-90e1-80fcfe1a97cb/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "44a734f6-8d9d-46d0-9223-71f8bbd6a09c",
+    "actualRequest": {
+      "expectedSourceVersion": "73ca54c0-32f4-436d-9bb8-ef763ae95a1e",
+      "expectedRecordRevision": "8b7d3ba6-73e9-42f6-9ad1-e10f82aea3d4"
+    },
+    "receipt": {
+      "submissionId": "44a734f6-8d9d-46d0-9223-71f8bbd6a09c",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "ef4b2ec2-d22e-4c57-9357-b786e39ef6b7",
+      "targetRecordId": "82268ab5-2551-4f81-90e1-80fcfe1a97cb",
+      "targetRevision": "8ece41e2-1769-488c-a079-580533b887b4",
+      "selectedRecordId": "82268ab5-2551-4f81-90e1-80fcfe1a97cb"
+    }
+  },
+  {
+    "case": "513 组织来源返回与已删节点重选 enterprise",
+    "path": "/api/v1/enterprise/8517cd83-fe36-4099-8c2a-fcd143767fbe/records/d3d6f9ac-dbd3-419a-a979-d3b0b111694f/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "9d90db50-143e-4ac3-a5de-4b5f92774c6f",
+    "actualRequest": {
+      "expectedSourceVersion": "9174eaf8-e4d3-4120-ba50-3133b3435d58",
+      "expectedRecordRevision": "8ddccbbf-470d-4624-87b9-fd5e84dc90df"
+    },
+    "receipt": {
+      "submissionId": "9d90db50-143e-4ac3-a5de-4b5f92774c6f",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "2417e48d-b2df-43a8-8668-a2b223e235b8",
+      "targetRecordId": "d3d6f9ac-dbd3-419a-a979-d3b0b111694f",
+      "targetRevision": "702ef686-1af3-4dee-8184-8c2334937c85",
+      "selectedRecordId": "d3d6f9ac-dbd3-419a-a979-d3b0b111694f"
+    },
+    "directory": "enterprise",
+    "first": "40d4ccee-7bab-4a72-82ef-74a0c9f6b8e9",
+    "selected": "d3d6f9ac-dbd3-419a-a979-d3b0b111694f",
+    "unchangedRevision": "609fa45c-e250-4bd0-b7d7-8651e852d255",
+    "correctedRevision": "702ef686-1af3-4dee-8184-8c2334937c85",
+    "originalVersion": "9174eaf8-e4d3-4120-ba50-3133b3435d58"
+  },
+  {
+    "case": "513 组织来源返回与已删节点重选 departments",
+    "path": "/api/v1/departments/928f1145-b2e7-49d4-a8cb-8a6ae86f47e0/records/ce908c5d-3335-4ce6-9755-a8bd0d4bdc2d/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "bd34cbe3-f269-4b0b-a8aa-dc547a7f0e07",
+    "actualRequest": {
+      "expectedSourceVersion": "d3b907cc-e1b1-42a8-9a00-ae7ea988b294",
+      "expectedRecordRevision": "e343feba-4ab6-456b-90c6-639ceb90e00e"
+    },
+    "receipt": {
+      "submissionId": "bd34cbe3-f269-4b0b-a8aa-dc547a7f0e07",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "135baffe-0150-4710-96ff-7d0a4da9a86a",
+      "targetRecordId": "ce908c5d-3335-4ce6-9755-a8bd0d4bdc2d",
+      "targetRevision": "038df03f-2d64-4bd1-becf-b8a8b63b0f12",
+      "selectedRecordId": "ce908c5d-3335-4ce6-9755-a8bd0d4bdc2d"
+    },
+    "directory": "departments",
+    "first": "40bc6514-6cae-4aae-94f9-975b75e4b53c",
+    "selected": "ce908c5d-3335-4ce6-9755-a8bd0d4bdc2d",
+    "unchangedRevision": "3ae6706d-f772-4fd8-ae50-deb5d90d2bee",
+    "correctedRevision": "038df03f-2d64-4bd1-becf-b8a8b63b0f12",
+    "originalVersion": "d3b907cc-e1b1-42a8-9a00-ae7ea988b294"
+  },
+  {
+    "case": "513 组织来源返回与已删节点重选 country-regions",
+    "path": "/api/v1/country-regions/3985daba-ce21-5973-85b5-bfa8fae3f79f/records/a2d75be8-1c58-4c9b-94bf-f098174e10d2/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "1360c430-8f5e-481d-9216-257b32ebd71e",
+    "actualRequest": {
+      "expectedSourceVersion": "aea54d26-b4d6-4a3f-839d-da726f739b51",
+      "expectedRecordRevision": "a6b66fce-b6c0-4c26-b248-565dd93dafdb"
+    },
+    "receipt": {
+      "submissionId": "1360c430-8f5e-481d-9216-257b32ebd71e",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "818adc08-fe37-4f07-aa68-0ea16539fef0",
+      "targetRecordId": "a2d75be8-1c58-4c9b-94bf-f098174e10d2",
+      "targetRevision": "3287c716-f4a8-4f04-9bdb-39cdfcd7a3ed",
+      "selectedRecordId": "a2d75be8-1c58-4c9b-94bf-f098174e10d2"
+    },
+    "directory": "country-regions",
+    "first": "7c89308f-4dfb-48de-bed7-b3e2950660af",
+    "selected": "a2d75be8-1c58-4c9b-94bf-f098174e10d2",
+    "unchangedRevision": "b308d25c-3033-42c0-b68d-6668d82efd7b",
+    "correctedRevision": "3287c716-f4a8-4f04-9bdb-39cdfcd7a3ed",
+    "originalVersion": "aea54d26-b4d6-4a3f-839d-da726f739b51"
+  },
+  {
+    "case": "513 组织来源返回与已删节点重选 geo-areas",
+    "path": "/api/v1/geo-areas/9cd4ae64-5b1d-5fd9-b597-9ad332dd8c2a/records/e72d42b5-e834-444f-8906-d256cff30e0e/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "01915f96-0bfd-45fb-af4f-46ecb4029235",
+    "actualRequest": {
+      "expectedSourceVersion": "aad63db5-9a5c-413a-bfd7-8fbb8151ee66",
+      "expectedRecordRevision": "8f6c8525-2a09-4106-a419-acf0fe4c99bb"
+    },
+    "receipt": {
+      "submissionId": "01915f96-0bfd-45fb-af4f-46ecb4029235",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "766a1558-17f7-4ba1-888d-d6fc4a52e84f",
+      "targetRecordId": "e72d42b5-e834-444f-8906-d256cff30e0e",
+      "targetRevision": "fa93bfcf-d356-4f57-9fb9-5aafb89cb979",
+      "selectedRecordId": "e72d42b5-e834-444f-8906-d256cff30e0e"
+    },
+    "directory": "geo-areas",
+    "first": "1afdfb44-ef32-47b1-be93-5b6f46e00418",
+    "selected": "e72d42b5-e834-444f-8906-d256cff30e0e",
+    "unchangedRevision": "425502cb-0288-4272-a0af-6342177478e7",
+    "correctedRevision": "fa93bfcf-d356-4f57-9fb9-5aafb89cb979",
+    "originalVersion": "aad63db5-9a5c-413a-bfd7-8fbb8151ee66"
+  },
+  {
+    "case": "513 组织来源返回与已删节点重选 locations",
+    "path": "/api/v1/locations/51a93c82-54c5-4f9c-845c-c63dc881fcab/records/6a334fe5-ed41-4be6-aa59-79004a418557/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "e7ca32ca-8563-4519-9ec2-b92829081e57",
+    "actualRequest": {
+      "expectedSourceVersion": "6e418eb3-7337-4295-b43e-08f46a697291",
+      "expectedRecordRevision": "71e39cc4-2313-4cb3-8f32-c2620089582a"
+    },
+    "receipt": {
+      "submissionId": "e7ca32ca-8563-4519-9ec2-b92829081e57",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "f6f42987-e59d-4759-9ac4-9b00b72de9fa",
+      "targetRecordId": "6a334fe5-ed41-4be6-aa59-79004a418557",
+      "targetRevision": "17d50b70-ee78-43ff-a517-249880b0699f",
+      "selectedRecordId": "6a334fe5-ed41-4be6-aa59-79004a418557"
+    },
+    "directory": "locations",
+    "first": "20944bb6-0dfe-46f1-985c-14f122114e16",
+    "selected": "6a334fe5-ed41-4be6-aa59-79004a418557",
+    "unchangedRevision": "f9c4717b-2e41-41da-add8-88c43ee4aabb",
+    "correctedRevision": "17d50b70-ee78-43ff-a517-249880b0699f",
+    "originalVersion": "6e418eb3-7337-4295-b43e-08f46a697291"
+  },
+  {
+    "case": "513 组织来源返回与已删节点重选 legal-entities",
+    "path": "/api/v1/legal-entities/a0bce3f6-cd82-4f46-a118-1e58db1f7dd0/records/28ed80bc-1663-44dc-83c3-1ee403a13f7e/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "c8b20505-6726-4b3b-9768-d7681cabb02e",
+    "actualRequest": {
+      "expectedSourceVersion": "c1e1d4da-a25e-4164-a791-43de5ee41e65",
+      "expectedRecordRevision": "2855bc33-6835-4ea0-beb7-e93ab6a4eaee"
+    },
+    "receipt": {
+      "submissionId": "c8b20505-6726-4b3b-9768-d7681cabb02e",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "1b6402e3-6310-4f3e-bc88-e804c8153021",
+      "targetRecordId": "28ed80bc-1663-44dc-83c3-1ee403a13f7e",
+      "targetRevision": "9b4ff813-66b4-4096-bc8d-525fd781ee2b",
+      "selectedRecordId": "28ed80bc-1663-44dc-83c3-1ee403a13f7e"
+    },
+    "directory": "legal-entities",
+    "first": "3eeddd36-3175-4fb7-a369-85d93399d780",
+    "selected": "28ed80bc-1663-44dc-83c3-1ee403a13f7e",
+    "unchangedRevision": "5f16e813-78d8-4562-bb04-108be198d83e",
+    "correctedRevision": "9b4ff813-66b4-4096-bc8d-525fd781ee2b",
+    "originalVersion": "c1e1d4da-a25e-4164-a791-43de5ee41e65"
+  },
+  {
+    "case": "513 薪酬配置旧日志书签 rate",
+    "kind": "rate",
+    "objectId": "1fbc154f-be29-4dc5-840f-54880903e670",
+    "selected": "afee037a-199e-45e9-af58-ab6a092acab1",
+    "retired": "1b20b6f5-7181-4a58-992b-0df7cd242129",
+    "originalVersion": "4b43e12b-4866-4adf-8ef2-5a5ad813fde0",
+    "correctedRevision": "c13765ef-69e8-458b-95dc-8b531f520ae9",
+    "path": "/api/v1/compensation/grade-rates/1fbc154f-be29-4dc5-840f-54880903e670",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "5ce059ff-c4d9-4ff6-8509-7c4b16282536",
+    "actualRequest": {
+      "action": "CORRECT",
+      "recordId": "afee037a-199e-45e9-af58-ab6a092acab1",
+      "expectedVersion": "448bd6ac-f575-4c93-83ad-bb02267cba73",
+      "expectedRevision": "5554208b-440e-473d-8c2a-cecea7b2a0ac"
+    },
+    "receipt": {
+      "submissionId": "5ce059ff-c4d9-4ff6-8509-7c4b16282536",
+      "outcome": "accepted",
+      "sourceVersion": "6db7c15d-5ac0-4df0-bfb9-1cf364de7e95",
+      "revision": "c13765ef-69e8-458b-95dc-8b531f520ae9",
+      "recordId": "afee037a-199e-45e9-af58-ab6a092acab1"
+    }
+  },
+  {
+    "case": "513 薪酬配置旧日志书签 plan",
+    "kind": "plan",
+    "objectId": "2c95509c-69a1-4a95-b2c3-2ecb72e32c6b",
+    "selected": "db636430-55b3-484c-a374-fe14b1a9f53b",
+    "retired": "2e9333c2-4929-4c12-9c41-da454111de2c",
+    "originalVersion": "0dff29b6-e522-46e2-b12a-8874b5f664f6",
+    "correctedRevision": "36c0bca1-29a6-4abc-aaeb-aaa78c7aec63",
+    "path": "/api/v1/compensation/plans/2c95509c-69a1-4a95-b2c3-2ecb72e32c6b",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "7000b4ec-a59f-4669-9b55-1b9eb14182a8",
+    "actualRequest": {
+      "action": "CORRECT",
+      "recordId": "db636430-55b3-484c-a374-fe14b1a9f53b",
+      "expectedVersion": "c80ef85c-2526-42f0-ac5b-144fdb7ac165",
+      "expectedRevision": "0ada95d6-c075-4362-b035-7029eec17d3b"
+    },
+    "receipt": {
+      "submissionId": "7000b4ec-a59f-4669-9b55-1b9eb14182a8",
+      "outcome": "accepted",
+      "sourceVersion": "223a0069-5b4d-4ba5-878a-d0be4b03dc4e",
+      "revision": "36c0bca1-29a6-4abc-aaeb-aaa78c7aec63",
+      "recordId": "db636430-55b3-484c-a374-fe14b1a9f53b"
+    }
+  },
+  {
+    "case": "513 个人月薪原件复制及返回",
+    "assignment": "17be20a5-1108-450a-9b75-aff6e521925c",
+    "november": "8b2c2fbb-6597-47ab-b0f2-459150ef150d",
+    "novemberRevision": "eacc33e8-e9f6-4fbd-98ea-7c87145e172f",
+    "january": "40332d8d-4299-4bbc-9628-d0bdf94e5bae",
+    "januaryRevision": "b136d125-d1fb-4656-b0e6-a6c2af229129",
+    "correctedRevision": "971b14a0-01ce-4bf0-ba35-a45fe251e33a",
+    "path": "/api/v1/compensation/assignments/17be20a5-1108-450a-9b75-aff6e521925c/base-pay",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "22704f83-4ace-4dee-a20f-4ce05e533a32",
+    "actualRequest": {
+      "action": "CORRECT",
+      "awardId": "40332d8d-4299-4bbc-9628-d0bdf94e5bae",
+      "expectedVersion": "b136d125-d1fb-4656-b0e6-a6c2af229129",
+      "expectedRevision": "b136d125-d1fb-4656-b0e6-a6c2af229129",
+      "effectiveDate": "2027-01-01",
+      "amount": "13100"
+    },
+    "receipt": {
+      "submissionId": "22704f83-4ace-4dee-a20f-4ce05e533a32"
+    },
+    "award": {
+      "awardId": "40332d8d-4299-4bbc-9628-d0bdf94e5bae",
+      "revision": "971b14a0-01ce-4bf0-ba35-a45fe251e33a",
+      "action": "CORRECT",
+      "effectiveDate": "2027-01-01",
+      "amount": "13100.00"
+    }
+  },
+  {
+    "case": "M04 按岗免占首单与岗位补员 1440x900",
+    "position": "b5f05f87-8aaf-4760-97b8-e428442eaed1",
+    "records": [
+      {
+        "date": "2027-05-01",
+        "paused": true,
+        "reason": "五月保留已有任职",
+        "revision": "87baf977-1a6b-4144-aae9-c443551170b2",
+        "recordedAt": "2026-12-02T20:56:18.979653+08:00"
+      },
+      {
+        "date": "2027-06-01",
+        "paused": false,
+        "reason": "六月重开",
+        "revision": "a283ac51-e2ce-4b23-81e6-c56699dfe894",
+        "recordedAt": "2026-12-02T20:56:19.662257+08:00"
+      },
+      {
+        "date": "2027-07-01",
+        "paused": true,
+        "reason": "另一会话先暂停",
+        "revision": "be7a3c79-8dd9-448c-a50a-b591c317c0a3",
+        "recordedAt": "2026-12-02T20:56:22.297729+08:00"
+      }
+    ],
+    "decisions": [
+      {
+        "path": "/api/v1/positions/b5f05f87-8aaf-4760-97b8-e428442eaed1/replenishment",
+        "method": "POST",
+        "status": 200,
+        "submissionId": "87baf977-1a6b-4144-aae9-c443551170b2",
+        "actualRequest": {
+          "expected": "858be02226c1d397cc97820b00988815a799191444160116914ba1e951cffd9c",
+          "date": "2027-05-01",
+          "paused": true
+        },
+        "receipt": {
+          "version": "b8312212d6983dcaadbad4544e2d854d7c307886e4b9602fd36ec3191421ce06"
+        }
+      },
+      {
+        "path": "/api/v1/positions/b5f05f87-8aaf-4760-97b8-e428442eaed1/replenishment",
+        "method": "POST",
+        "status": 200,
+        "submissionId": "a283ac51-e2ce-4b23-81e6-c56699dfe894",
+        "actualRequest": {
+          "expected": "b8312212d6983dcaadbad4544e2d854d7c307886e4b9602fd36ec3191421ce06",
+          "date": "2027-06-01",
+          "paused": false
+        },
+        "receipt": {
+          "version": "a7be076b9b857fe9aae7f8959dce7abd6da849c16f8eeb383463586d8feb3846"
+        }
+      }
+    ],
+    "refused": {
+      "path": "/api/v1/positions/b5f05f87-8aaf-4760-97b8-e428442eaed1/replenishment",
+      "method": "POST",
+      "status": 409,
+      "submissionId": "4128b612-aa00-49e2-8f19-26e34c74805a",
+      "actualRequest": {
+        "expected": "a7be076b9b857fe9aae7f8959dce7abd6da849c16f8eeb383463586d8feb3846",
+        "date": "2027-07-01",
+        "paused": true
+      },
+      "receipt": {}
+    }
+  },
+  {
+    "case": "513 职务资料原件返回及重选 jobfunction",
+    "kind": "jobfunction",
+    "original": "c34b19aa-229b-43b6-89c8-5a8962e1172f",
+    "next": "2a7060b0-6a56-4906-85c9-b57e9e601abd",
+    "retainedRevision": "c4ea8d61-58f8-4114-8d38-d849a980bf13",
+    "correctedRevision": "b16b9f68-88ee-4773-a235-a471680136ea",
+    "oldSource": "7691097f-3d2b-4a4e-bfb3-73390adf9d31",
+    "path": "/api/v1/job-functions/0ebac813-d283-4a2c-b8a2-9ddaf0b9bb56/records/c34b19aa-229b-43b6-89c8-5a8962e1172f/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "80f3e45b-8826-4c1e-b90d-3299561727f9",
+    "actualRequest": {
+      "expectedSourceVersion": "14e0bcd9-c156-400a-aae5-f5d317be1424",
+      "expectedRecordRevision": "c4ea8d61-58f8-4114-8d38-d849a980bf13"
+    },
+    "receipt": {
+      "submissionId": "80f3e45b-8826-4c1e-b90d-3299561727f9",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "512fcc6e-aabb-4ea0-a73e-08e99abb6a83",
+      "selectedRecordId": "c34b19aa-229b-43b6-89c8-5a8962e1172f",
+      "selectedRecordRevision": "b16b9f68-88ee-4773-a235-a471680136ea"
+    }
+  },
+  {
+    "case": "513 职务资料原件返回及重选 jobfamily",
+    "kind": "jobfamily",
+    "original": "54124738-8b10-4dc4-af4b-082b06b094db",
+    "next": "c61474a7-2544-4081-8d36-dd17b38ac619",
+    "retainedRevision": "ba3a0b16-19b4-42ce-b731-4081d5a53f20",
+    "correctedRevision": "5f4d0cc1-db71-427c-9c26-2482924e1ba4",
+    "oldSource": "7c4b945e-7c5c-4541-ade5-4a4ce224f719",
+    "path": "/api/v1/job-families/0269fd3f-98db-497b-b36d-6f0390b1e015/records/54124738-8b10-4dc4-af4b-082b06b094db/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "eb708629-7bc7-4dbb-844e-94400bcb9234",
+    "actualRequest": {
+      "expectedSourceVersion": "c50c8bf3-a840-4a70-ab2a-73d1ed6e6aed",
+      "expectedRecordRevision": "ba3a0b16-19b4-42ce-b731-4081d5a53f20"
+    },
+    "receipt": {
+      "submissionId": "eb708629-7bc7-4dbb-844e-94400bcb9234",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "f6b45d39-e603-4743-ba72-3e4937eb5152",
+      "selectedRecordId": "54124738-8b10-4dc4-af4b-082b06b094db",
+      "selectedRecordRevision": "5f4d0cc1-db71-427c-9c26-2482924e1ba4"
+    }
+  },
+  {
+    "case": "513 职务资料原件返回及重选 job",
+    "kind": "job",
+    "original": "4051508f-2eac-4832-9d1e-f6a73a56e367",
+    "next": "7a400966-6d73-435f-8818-252cdabd561c",
+    "retainedRevision": "35bc81e4-83ed-48b4-a54f-afe1ba21655f",
+    "correctedRevision": "aae2474a-6a01-49d2-a336-37f5733d81d3",
+    "oldSource": "bc539d26-af62-457f-9261-c413383ee4b0",
+    "path": "/api/v1/jobs/80e007c5-c48f-462a-8a58-16e0eb2a314b/records/4051508f-2eac-4832-9d1e-f6a73a56e367/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "8946a17d-9882-4f01-96f4-1f9faa0e2e7a",
+    "actualRequest": {
+      "expectedSourceVersion": "91571565-d990-461c-94d3-eac64dd604b1",
+      "expectedRecordRevision": "35bc81e4-83ed-48b4-a54f-afe1ba21655f"
+    },
+    "receipt": {
+      "submissionId": "8946a17d-9882-4f01-96f4-1f9faa0e2e7a",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "f295aabf-e94c-4ef0-beac-77b569ebe917",
+      "selectedRecordId": "4051508f-2eac-4832-9d1e-f6a73a56e367",
+      "selectedRecordRevision": "aae2474a-6a01-49d2-a336-37f5733d81d3"
+    }
+  },
+  {
+    "case": "513 职务资料原件返回及重选 grade",
+    "kind": "grade",
+    "original": "675fe1b0-a453-40cb-b682-e996f2dbdb88",
+    "next": "5c01eb90-cc34-4ef5-a896-1c55018aae08",
+    "retainedRevision": "cfa9f129-93a8-4a0a-aeda-52e2691b2c42",
+    "correctedRevision": "f2a08b9a-f56d-4ac0-b050-dff08d43e955",
+    "oldSource": "825c05dc-b152-4ff6-93ed-d60883e1375a",
+    "path": "/api/v1/grades/d8c1a3ff-096d-40f5-aaf8-64909cce00d0/records/675fe1b0-a453-40cb-b682-e996f2dbdb88/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "85f2718a-9f58-4be9-866e-08ad93c8c6d6",
+    "actualRequest": {
+      "expectedSourceVersion": "45e7aba8-ef22-489d-8ea7-f0e3cb275b3d",
+      "expectedRecordRevision": "cfa9f129-93a8-4a0a-aeda-52e2691b2c42"
+    },
+    "receipt": {
+      "submissionId": "85f2718a-9f58-4be9-866e-08ad93c8c6d6",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "7fae1668-20cc-448c-a607-f9566c93961f",
+      "selectedRecordId": "675fe1b0-a453-40cb-b682-e996f2dbdb88",
+      "selectedRecordRevision": "f2a08b9a-f56d-4ac0-b050-dff08d43e955"
+    }
+  },
+  {
+    "case": "513 职务资料原件返回及重选 gradeladder",
+    "kind": "gradeladder",
+    "original": "c5401406-0717-4cba-9715-fe1e1fcafb17",
+    "next": "07ad1dc2-773a-4141-80b7-186abe50b8da",
+    "retainedRevision": "30682169-f414-4d94-a1de-9b79c29d43b9",
+    "correctedRevision": "6bbd45f7-4f54-49a8-996f-07390c714f29",
+    "oldSource": "9212ddf1-a696-4f3c-abea-70d89fd3b689",
+    "path": "/api/v1/grade-ladders/438a8827-c7a0-4ee0-a86b-89fcc2513acf/records/c5401406-0717-4cba-9715-fe1e1fcafb17/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "0952a00c-e2f1-48d8-9776-34d5da307b26",
+    "actualRequest": {
+      "expectedSourceVersion": "12ad7bdf-cfc4-4e32-923a-8c9d9a25baca",
+      "expectedRecordRevision": "30682169-f414-4d94-a1de-9b79c29d43b9"
+    },
+    "receipt": {
+      "submissionId": "0952a00c-e2f1-48d8-9776-34d5da307b26",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "9b3abfa7-7421-43cc-8776-51152e9460e0",
+      "selectedRecordId": "c5401406-0717-4cba-9715-fe1e1fcafb17",
+      "selectedRecordRevision": "6bbd45f7-4f54-49a8-996f-07390c714f29"
+    }
+  },
+  {
+    "case": "513 职务资料原件返回及重选 position",
+    "kind": "position",
+    "original": "1bdf27a4-0351-4d0b-b19c-0103b129985e",
+    "next": "04a275eb-60b5-4338-920b-94f03ad3a694",
+    "retainedRevision": "43b03ff7-7086-4473-be92-531d3b9f8c7c",
+    "correctedRevision": "bad26a0e-3ca3-4285-a28b-40e215e67d12",
+    "oldSource": "67b7743f-8d92-4c33-ba57-83f5175ada37",
+    "path": "/api/v1/positions/b18a66a7-d737-410a-9968-ef07c7da3239/records/1bdf27a4-0351-4d0b-b19c-0103b129985e/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "6b45d8af-7d82-4611-80d0-808515248a27",
+    "actualRequest": {
+      "expectedSourceVersion": "245b328e-c9d8-4379-8fd6-5a5bf91f433a",
+      "expectedRecordRevision": "43b03ff7-7086-4473-be92-531d3b9f8c7c"
+    },
+    "receipt": {
+      "submissionId": "6b45d8af-7d82-4611-80d0-808515248a27",
+      "outcome": "accepted",
+      "action": "CORRECT",
+      "sourceVersion": "750ca7dc-0051-45ce-979b-f1b3e334bb59",
+      "selectedRecordId": "1bdf27a4-0351-4d0b-b19c-0103b129985e",
+      "selectedRecordRevision": "bad26a0e-3ca3-4285-a28b-40e215e67d12"
+    }
+  },
+  {
+    "case": "513 同日总额重选、统计及另一笔回读",
+    "department": "90ada149-7ec0-436a-b163-5e137a94abba",
+    "selected": "35ee9c62-658f-41a9-92d7-14ea3ec2715f",
+    "other": "bb5fa686-cab8-47e7-8159-d5e3fe7530a4",
+    "originalRevision": "a13fea51-0558-4b2a-9c80-7727882346c5",
+    "correctedRevision": "fbb61f73-1cd5-4275-958f-864b2a6bfd14",
+    "untouchedRevision": "4d295f78-1a22-4c71-8e3c-f0b5a6dc69c8",
+    "path": "/api/v1/staffing-quotas/6401ffe3-f427-471c-8ce7-344fb439d560/records/35ee9c62-658f-41a9-92d7-14ea3ec2715f/correct",
+    "method": "POST",
+    "status": 200,
+    "submissionId": "4e322d47-693a-4e9b-8077-a8afe154e16d",
+    "actualRequest": {
+      "expectedSourceVersion": "d0c88685-cff8-49d0-9f84-20be3f8d3e14",
+      "expectedRecordRevision": "a13fea51-0558-4b2a-9c80-7727882346c5",
+      "quota": 11
+    },
+    "receipt": {
+      "submissionId": "4e322d47-693a-4e9b-8077-a8afe154e16d",
+      "outcome": "accepted",
+      "action": "correct",
+      "sourceVersion": "7a765872-f5a3-4126-84fb-5922c745f7ef",
+      "selectedRecordId": "35ee9c62-658f-41a9-92d7-14ea3ec2715f",
+      "selectedRecordRevision": "fbb61f73-1cd5-4275-958f-864b2a6bfd14"
+    }
+  }
+]

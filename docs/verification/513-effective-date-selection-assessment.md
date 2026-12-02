@@ -2,7 +2,7 @@
 
 ## 1 受测基线与调查范围
 
-2026-12-02 调查 `wt-dev-f` 提交 `f968a5bc45a852699346611cd65b358f543d090b`。受测产品工作区干净。按共享规范追踪查日后更正或删除指向的记录，也核对办理中改日后实际写入的动作。上一批已验收的薪酬计划提供对照。[维护定位与查日边界](../adr/123-current-maintenance-and-dated-query-boundary.md) · [薪酬计划复验](212-compensation-plan-timeline.md) · [发现与修复计划](../plans/513-effective-date-selection-remediation.md)
+2026-12-02 调查 `wt-dev-f` 提交 `f968a5bc45a852699346611cd65b358f543d090b`。受测产品工作区干净。按共享规范追踪查日后更正或删除指向的记录，也核对办理中改日后实际写入的动作。上一批已验收的薪酬计划提供对照。[维护定位与查日边界](../adr/123-current-maintenance-and-dated-query-boundary.md) · [薪酬计划复验](212-compensation-plan-timeline.md) · [发现与修复计划](../archive/plans/513-effective-date-selection-remediation.md)
 
 盘点 OpenAPI 的 412 个路径模板，逐项追踪显式接受 `businessAt` 的 17 个 GET，同时检查表单日期、统计日、工资期、旧书签及其写入路径。覆盖已实现的人员、组织、职务岗位与编制、任职、招聘、薪酬、工资工作台和授权配置。下列四项有复现样本，其余按对象合同、页面与 Go 读取和写入逻辑核对。[API 合同](../../api/openapi.yaml) · [已实现的领域切片](../architecture/contexts.json)
 
@@ -33,4 +33,4 @@ go test -tags=integration -count=1 ./internal/bootstrap \
 
 固定环境 `details-407-e`（Web 4497、API 8497、DB 54497）只读走查薪标，保留原库。工资撤去、补员写入和编制样本使用临时 profile `date-axis-review-gjrztasb`。浏览器结束后已回收该环境及卷，Go 测试用库亦已回收。4386 与 4497 继续由各自责任工作树保留供用户验收。[固定样本及责任](212-compensation-plan-timeline.md)
 
-第 2 节保留复现所需的角色、输入、可见原值和实际写入。非敏感本机原始输出存于 `.local/date-axis-review-gJRztasB/` 的 `run.log`、`legacy.log`、`controls.log` 及 `.local/date-axis-audit-quota.log`。调查结论归本报告，实施后的实际结果按相同发现编号另作复验登记。[文档登记](../governance/registry.json) · [修复验收用例](../plans/513-effective-date-selection-remediation.md#3-验收用例与关闭条件)
+第 2 节保留复现所需的角色、输入、可见原值和实际写入。非敏感本机原始输出存于 `.local/date-axis-review-gJRztasB/` 的 `run.log`、`legacy.log`、`controls.log` 及 `.local/date-axis-audit-quota.log`。调查结论归本报告，实施后的实际结果按相同发现编号另作复验登记。[文档登记](../governance/registry.json) · [修复验收用例](../archive/plans/513-effective-date-selection-remediation.md#3-验收用例与关闭条件)

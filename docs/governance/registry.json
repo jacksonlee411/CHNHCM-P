@@ -4614,7 +4614,7 @@
     {
       "id": "CHNHCM-513",
       "title": "生效日期查询与办理目标修复计划",
-      "path": "docs/plans/513-effective-date-selection-remediation.md",
+      "path": "docs/archive/plans/513-effective-date-selection-remediation.md",
       "owner_branch": "wt-dev-f",
       "owner_role": "人员、组织、职务与编制、任职、招聘、薪酬及客户应用验证维护者",
       "owner": null,
@@ -4634,14 +4634,21 @@
       "review": {
         "date": "2026-12-02",
         "reviewer": "Codex",
-        "scope": "十项发现的实施方案、五批依赖、46 项对象覆盖、现权与原件、异常恢复和逐项验收。",
+        "scope": "五批实施、十项候选写入和回读、46 项逐项覆盖与跨批末轮评审。",
         "result": "accepted",
-        "evidence": "docs/verification/513-implementation-plan-review.md"
+        "evidence": "docs/verification/513-effective-date-selection-acceptance.md"
       },
-      "execution_status": "not_started",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-02",
+        "reason": "十项关闭，46 项完成，跨批末轮零新增。F 的 4386 及 E 的 4497 已在备份后沿用原库更新并从用户地址复查。"
+      },
+      "archive": {
+        "date": "2026-12-02",
+        "reason": "012、120 及人员、组织、职务与编制、任职、招聘、薪酬各对象合同已承接查询、现行定位与原件读取。",
+        "previous_path": "docs/plans/513-effective-date-selection-remediation.md"
+      }
     },
     {
       "id": "CHNHCM-405",
@@ -31600,13 +31607,60 @@
           {
             "check": "十项发现、五批实施、46 项对象和拟增接口、测试落点交叉核对。",
             "result": "passed",
-            "evidence": "docs/plans/513-effective-date-selection-remediation.md"
+            "evidence": "docs/archive/plans/513-effective-date-selection-remediation.md"
           }
         ],
         "limitations": [
           "本次验证实施设计，产品改动和业务复验另行交付。"
         ],
         "conclusion": "前三轮退回项已修订，第四轮未发现新增方案问题。十项实施方案通过，产品整改待启动。",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/513-effective-date-selection-acceptance.md",
+        "related_documents": [
+          "CHNHCM-513",
+          "CHNHCM-120",
+          "CHNHCM-212",
+          "CHNHCM-215",
+          "CHNHCM-313"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "034881ba265e0bff9af5b8789611822eda639134",
+        "working_tree": "dirty",
+        "change_description": "候选产品提交后补充真实请求、当前无来源夹具及浏览器断言，保留原调查及方案评审。",
+        "environment": "wt-dev-f 合成 PostgreSQL/API、Chromium 1440×900 与原生 200%；F 的 4386 和 E 的 4497 原库。",
+        "scope": "十项发现、46 项对象、五批评审与跨批复验、固定环境备份及用户地址。",
+        "results": [
+          {
+            "check": "隔离候选业务入口、真实写入及另一记录回读",
+            "result": "passed",
+            "evidence": "docs/verification/513-effective-date-selection-acceptance.md"
+          },
+          {
+            "check": "固定用户环境备份、原库构建更新及双角色复查",
+            "result": "passed",
+            "evidence": "docs/verification/513-effective-date-selection-acceptance.md"
+          },
+          {
+            "check": "406 的 25 项直接、10 项随父页和 11 项对照分别核查现行入口或既有合同",
+            "result": "passed",
+            "evidence": "docs/verification/data/513-candidate/coverage.csv"
+          },
+          {
+            "check": "实际请求的动作、记录、修订、回执与对照记录的回读",
+            "result": "passed",
+            "evidence": "docs/verification/data/513-candidate/write-readback.json"
+          }
+        ],
+        "limitations": [
+          "浏览器为桌面 Chromium；写入使用合成数据。",
+          "全包 make integration 遇到 20 分钟上限。逐根分片合计 487 项通过，18 项按工具或样本前置条件跳过，见 integration.csv。"
+        ],
+        "conclusion": "十项发现关闭，46 项均有候选通过证据。跨批末轮零新增，两处固定环境已完成原库交接。",
         "evidence_access": "repository"
       }
     ]

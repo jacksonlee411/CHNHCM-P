@@ -1,6 +1,6 @@
 # CHNHCM-513 生效日期与办理目标整改实施方案评审
 
-2026-12-02，Codex 在 `wt-dev-f` 完成四轮方案评审。前三轮提出的问题已修订，第四轮按同一批次依赖、权限边界及原复现场景复核，通过十项发现的实施方案。产品状态为待实施，各项仍须取得候选构建的 HTTP、数据库与浏览器复验证据后才能关闭。[实施方案第 5 节](../plans/513-effective-date-selection-remediation.md#delivery-design) · [登记表](../governance/registry.json)
+2026-12-02，Codex 在 `wt-dev-f` 完成四轮方案评审。前三轮提出的问题已修订，第四轮按同一批次依赖、权限边界及原复现场景复核，通过十项发现的实施方案。产品状态为待实施，各项仍须取得候选构建的 HTTP、数据库与浏览器复验证据后才能关闭。[实施方案第 5 节](../archive/plans/513-effective-date-selection-remediation.md#delivery-design) · [登记表](../governance/registry.json)
 
 ## 1 受评版本与范围
 
@@ -21,6 +21,6 @@
 
 ## 3 覆盖核对与交付边界
 
-对照 406 原表及 513 附件，45 个类型键展开为 46 项，部门总额和岗位额度分别核对。十个发现编号均能在发现登记、实施批次、业务验收、回归落点与逐对象证据之间对应。另核对六条既有公开读取路径、两条拟增的公开读取路径、Go 定向命令中的两个用例名及所列浏览器文件。首次编号抽取将附件名 `513-406` 的前两位误计为发现编号，限定两位数字的完整编号后重核通过。[406 原表](data/406-detail-object-survey/objects.csv) · [对象判定](data/513-406-object-date-selection/review-rounds.csv) · [OpenAPI 基线](../../api/openapi.yaml) · [逐项验收与测试](../plans/513-effective-date-selection-remediation.md#57-实施时增补的回归)
+对照 406 原表及 513 附件，45 个类型键展开为 46 项，部门总额和岗位额度分别核对。十个发现编号均能在发现登记、实施批次、业务验收、回归落点与逐对象证据之间对应。另核对六条既有公开读取路径、两条拟增的公开读取路径、Go 定向命令中的两个用例名及所列浏览器文件。首次编号抽取将附件名 `513-406` 的前两位误计为发现编号，限定两位数字的完整编号后重核通过。[406 原表](data/406-detail-object-survey/objects.csv) · [对象判定](data/513-406-object-date-selection/review-rounds.csv) · [OpenAPI 基线](../../api/openapi.yaml) · [逐项验收与测试](../archive/plans/513-effective-date-selection-remediation.md#57-实施时增补的回归)
 
-本次运行 `make docs`，217 项脚本测试通过，仓库文档检查通过。`python3 -B scripts/document_catalog.py --check` 与 `git diff --check` 均通过。方案规定的实库与 HTTP 用例、浏览器测试和固定环境验收由实施批次执行；之前的实写结果仅说明修复前的风险。两套固定环境的原库备份、成对更新及回读条件列于计划第 4、5 节。[实施进度与环境交接](../plans/513-effective-date-selection-remediation.md#4-实施进度与交接)
+本次运行 `make docs`，217 项脚本测试通过，仓库文档检查通过。`python3 -B scripts/document_catalog.py --check` 与 `git diff --check` 均通过。方案规定的实库与 HTTP 用例、浏览器测试和固定环境验收由实施批次执行；之前的实写结果仅说明修复前的风险。两套固定环境的原库备份、成对更新及回读条件列于计划第 4、5 节。[实施进度与环境交接](../archive/plans/513-effective-date-selection-remediation.md#4-实施进度与交接)

@@ -1,6 +1,6 @@
 # CHNHCM-513 生效日期与办理目标多轮评审
 
-2026-12-02 复核 `wt-dev-f` 的 `f968a5bc45a852699346611cd65b358f543d090b`。前两轮新增 513-08、513-09、513-10，并补全 513-06 的历史读取分支。第三、第四轮分别从实际保存、准确来源及返回路径反查，新增独立问题均为零。计划累计十项待修。[当前计划与验收](../plans/513-effective-date-selection-remediation.md) · [46 项逐对象结果](data/513-406-object-date-selection/review-rounds.csv)
+2026-12-02 复核 `wt-dev-f` 的 `f968a5bc45a852699346611cd65b358f543d090b`。前两轮新增 513-08、513-09、513-10，并补全 513-06 的历史读取分支。第三、第四轮分别从实际保存、准确来源及返回路径反查，新增独立问题均为零。计划累计十项待修。[当前计划与验收](../archive/plans/513-effective-date-selection-remediation.md) · [46 项逐对象结果](data/513-406-object-date-selection/review-rounds.csv)
 
 ## 1 范围与轮次
 
@@ -46,7 +46,7 @@
 
 ### 2.4 准确旧来源中缺少记录时会显示另一条历史资料 · 513-06 补充
 
-同一职级用真实的一月来源和当前仍存续的七月记录 ID 读取。Go 返回 `readOnly=true`、`selectionMissing=true`，但选中数据是一月记录，页面标题也显示一月名称。此时没有写动作，误导发生在核对历史证据时。与前轮失效现行书签共用同一段 Go 选行逻辑，已在 513-06 中增加历史空选中和页面不得冒示其他行的验收条件。[Go 共用选行](../../internal/contexts/staffing/application/reads.go) · [513 验收条件](../plans/513-effective-date-selection-remediation.md#3-验收用例与关闭条件)
+同一职级用真实的一月来源和当前仍存续的七月记录 ID 读取。Go 返回 `readOnly=true`、`selectionMissing=true`，但选中数据是一月记录，页面标题也显示一月名称。此时没有写动作，误导发生在核对历史证据时。与前轮失效现行书签共用同一段 Go 选行逻辑，已在 513-06 中增加历史空选中和页面不得冒示其他行的验收条件。[Go 共用选行](../../internal/contexts/staffing/application/reads.go) · [513 验收条件](../archive/plans/513-effective-date-selection-remediation.md#3-验收用例与关闭条件)
 
 ## 3 对照、首败及收尾
 
@@ -61,4 +61,4 @@ go test -tags=integration -count=1 -timeout=20m ./internal/bootstrap \
 
 岗位与录用专项首跑把部门名称当作路由 ID，改用真实部门 ID 后整组通过。工资专项首次实写只填了业务原因，Go 以 HTTP 422 要求另填更正缘由；补齐后在新样本上成功保存并回读。写入只发生在临时 profile `rounds-513-f4d1b3673`，Web 48033、API 48385、DB 46433。专项脚本和运行输出在本机 `.local/513-rounds-review/`。临时服务、网络、卷和私有配置已回收。
 
-这四轮评审针对同一产品提交和表中列出的入口。查询者对照用例不能替代各对象的全角色组合测试，真实数据的误办笔数未知。最后两轮没有新增独立问题，十项发现的关闭仍须逐项取得整改后的证据。[实施顺序与关闭条件](../plans/513-effective-date-selection-remediation.md)
+这四轮评审针对同一产品提交和表中列出的入口。查询者对照用例不能替代各对象的全角色组合测试，真实数据的误办笔数未知。最后两轮没有新增独立问题，十项发现的关闭仍须逐项取得整改后的证据。[实施顺序与关闭条件](../archive/plans/513-effective-date-selection-remediation.md)

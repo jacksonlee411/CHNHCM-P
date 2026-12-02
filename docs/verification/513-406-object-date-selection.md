@@ -1,6 +1,6 @@
 # CHNHCM-513 406 详情对象的日期与办理目标逐项复核
 
-2026-12-02 在 `wt-dev-f` 提交 `f968a5bc45a852699346611cd65b358f543d090b` 复核 406 全表，新增三项待修发现。六类职务与岗位详情在「返回当前资料」和打开失效书签时都可能换到另一条生效记录。职级薪酬标准和薪酬计划在打开失效的变更日志书签时也会换条。三项均已用隔离数据复现，编号、修复责任及候选验收条件已登记。[513 修复计划](../plans/513-effective-date-selection-remediation.md) · [46 项逐对象结果](data/513-406-object-date-selection/objects.csv)
+2026-12-02 在 `wt-dev-f` 提交 `f968a5bc45a852699346611cd65b358f543d090b` 复核 406 全表，新增三项待修发现。六类职务与岗位详情在「返回当前资料」和打开失效书签时都可能换到另一条生效记录。职级薪酬标准和薪酬计划在打开失效的变更日志书签时也会换条。三项均已用隔离数据复现，编号、修复责任及候选验收条件已登记。[513 修复计划](../archive/plans/513-effective-date-selection-remediation.md) · [46 项逐对象结果](data/513-406-object-date-selection/objects.csv)
 
 ## 1 范围与判定方法
 
@@ -67,4 +67,4 @@ go test -tags=integration -count=1 -timeout=60m -run "^(${cases})$" ./internal/b
 
 浏览器与业务 API 使用临时 profile `axis-406-c9h1juus` 的合成数据。两种职务与岗位场景覆盖六类，薪酬日志场景覆盖两类，另做业务单元对照、计划组成及范围实写复核。组成及范围的首次附加断言误用了写入字段 `choices` 检查读模型，改按读合同的 `members` 在新样本重跑后通过。原始非敏感运行输出保存在本机 `.local/513-406-review-C9h1JuUs/`。临时服务、容器、数据库卷及私有配置已回收，本轮未向 4386 或 4497 写入。产品代码与受测提交一致。[对象行为矩阵](data/513-406-object-date-selection/objects.csv) · [薪酬范围读模型](../../apps/web/src/features/compensation/plans.ts)
 
-本报告记录修复前的行为。34 项的结论限于所列读写路径及测试，未逐项穷举所有角色和界面组合。实写仅使用获权管理员的合成记录，真实业务误改笔数未知。七项的整改和关闭以新候选构建的验收证据为准。[七项验收条件](../plans/513-effective-date-selection-remediation.md#3-验收用例与关闭条件)
+本报告记录修复前的行为。34 项的结论限于所列读写路径及测试，未逐项穷举所有角色和界面组合。实写仅使用获权管理员的合成记录，真实业务误改笔数未知。七项的整改和关闭以新候选构建的验收证据为准。[七项验收条件](../archive/plans/513-effective-date-selection-remediation.md#3-验收用例与关闭条件)
