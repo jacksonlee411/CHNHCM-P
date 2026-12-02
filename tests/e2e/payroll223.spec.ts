@@ -333,11 +333,29 @@ test('223 工资列表跨页排序与原行返回', async ({ page }) => {
   }
   const cal = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-02', basis: 'WEEKDAYS' });
   expect(cal.status).toBe(200);
+  const later = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-03', basis: 'WEEKDAYS' });
+  expect(later.status).toBe(200);
   await openDesk(page);
-  await choose(page, '工资期', '2027-02');
-  const search = page.getByLabel('姓名或人员编号');
-  await search.fill(prefix);
-  await search.press('Enter');
+  const search = page.getByRole('textbox', { name: '姓名或人员编号' });
+  const unfiltered = (url: URL) =>
+    url.pathname === '/api/v1/payroll/workbench' && url.searchParams.get('period') === cal.body.id && !url.searchParams.has('ref');
+  let release!: () => void;
+  const ready = new Promise<void>(resolve => { release = resolve; });
+  await page.route(unfiltered, async route => {
+    const response = await route.fetch();
+    await ready;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  const periodRead = page.waitForResponse(response => unfiltered(new URL(response.url())));
+  try {
+    await choose(page, '工资期', '2027-02');
+    await search.fill(prefix);
+    await search.press('Enter');
+    await expect(page).toHaveURL(url => url.searchParams.get('period') === cal.body.id && !!url.searchParams.get('ref'));
+  } finally {
+    release();
+  }
+  expect((await periodRead).status()).toBe(200);
   const count = page.locator('.list-pager [role=status]');
   const rowLinks = page.locator('a[data-object-link]');
   const visibleIds = () =>
