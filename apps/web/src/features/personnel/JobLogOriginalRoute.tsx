@@ -1,3 +1,4 @@
+import { invalidIdentifier } from '../../shared/dated/SourceRoute';
 import type { ReactNode } from 'react';
 import { Alert, Box, Button, Typography } from '@mui/material';
 import PersonIcon from '@mui/icons-material/Person';
@@ -12,6 +13,9 @@ export function JobLogOriginalRoute({ session, children }: { session: Models['Pr
   const { id, assignment } = useParams();
   const [params] = useSearchParams();
   const action = params.get('logAction'), revision = params.get('logRevision');
+  if (invalidIdentifier(params,'logRevision') || invalidIdentifier(params,'logAction') ||
+      revision && (!action || params.get('tab')!=='history' || params.has('source') || params.has('sourceVersion')))
+    return <Alert severity="warning">办理原件链接无效，请从变更日志重新选择。</Alert>;
   if (!id || params.get('tab') !== 'history' || !action || !revision || params.has('source') || params.has('sourceVersion')) {
     return children;
   }

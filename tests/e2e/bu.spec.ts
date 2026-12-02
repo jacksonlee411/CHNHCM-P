@@ -1,6 +1,10 @@
+import * as bu from './bu-support';
+import {apiBU, apiDepartment, request} from './dated-object-support';
+import { create as createLocation } from './location204-support';
+import { create as createEntity } from './legal-entity206-support';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { lazyCredentials } from './credentials.mjs';
-import { deferAutomaticConfirmation } from './fixtures';
+import { openMoreActions, deferAutomaticConfirmation } from './fixtures';
 import { applyListOption,recordRange, readCurrentDate,  test, expect, expectCurrentDate, type Page } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -1125,4 +1129,93 @@ test('唯一原因自动呈现，确认保存后的本地清理失败不变成�
   await expect(page.getByRole('button', { name: '重试保存' })).toHaveCount(0);
   expect(writes).toBe(1);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('chnhcm-pending-submissions') ?? '[]').length)).toBe(1);
+});
+
+test('513 组织原始来源与现行记录分开',async({page})=>{
+ await bu.open(page);await bu.create(page,'2026-01-01');
+ const root=new URL(page.url());const api='/api/v1/business-units/'+root.pathname.split('/').at(-1);
+ const first=(await request(page,'GET',api)).body;
+ await bu.add(page,'2098-07-01','七月仍在');
+ const sel=new URL(page.url()).searchParams.get('selectedRecordId')!;
+ const current=(await request(page,'GET',api+'?selectedRecordId='+sel)).body;
+ expect(current.selectedRecord.name).toBe('七月仍在');
+ for(const source of [first.headSourceVersion,randomUUID()]){
+  const probe=await request(page,'GET',api+'?sourceVersion='+source+'&selectedRecordId='+sel);
+  if(source===first.headSourceVersion){expect(probe.body.selectionMissing).toBe(true);expect(probe.body.selectedRecord??null).toBe(null);}
+  else expect(probe.status).toBe(404);
+  const url=new URL(root);url.searchParams.set('sourceVersion',source);url.searchParams.set('selectedRecordId',sel);
+  await page.goto(url.toString());await page.getByRole('button',{name:'返回当前资料',exact:true}).click();
+  await expect(page).toHaveURL(u=>!u.searchParams.has('sourceVersion')&&u.searchParams.get('selectedRecordId')===sel);
+  await bu.enter(page,'更正记录');
+  await expect(page.getByRole('textbox',{name:'中文名称',exact:true})).toHaveValue(current.selectedRecord.name);
+  if(probe.status===404){
+   await page.getByRole('textbox',{name:'中文名称',exact:true}).fill('七月已更正');
+   await bu.save(page);
+   const a=await request(page,'GET',api+'?selectedRecordId='+first.selectedRecord.recordId);
+   const b=await request(page,'GET',api+'?selectedRecordId='+sel);
+   expect(a.body.selectedRecord.revision).toBe(current.timeline.find((r: {recordId: string}) => r.recordId === first.selectedRecord.recordId).revision);expect(b.body.selectedRecord.name).toBe('七月已更正');
+  }
+ }
+});
+
+const directories = ['enterprise', 'departments', 'country-regions', 'geo-areas', 'locations', 'legal-entities'] as const;
+type Directory = typeof directories[number];
+
+async function sample(page: Page, directory: Directory) {
+  if (directory === 'enterprise') return (await request(page, 'GET', '/api/v1/enterprise/context')).body.id;
+  if (directory === 'departments') return (await apiDepartment(page, (await apiBU(page)).id)).id;
+  if (directory === 'locations' || directory === 'legal-entities') {
+    if (directory === 'locations') await createLocation(page, '澳门');
+    else await createEntity(page, '澳门');
+    return new URL(page.url()).pathname.split('/').at(-1)!;
+  }
+  const code = directory === 'country-regions' ? 'AE' : '110101';
+  const result = await request(page, 'GET', '/api/v1/' + directory + '?q=' + code);
+  return result.body.items.find((row: {code: string}) => row.code === code).id;
+}
+
+for (const directory of directories) test('513 组织来源返回与已删节点重选 ' + directory, async ({page}) => {
+  await bu.open(page);
+  const id = await sample(page, directory);
+  const catalog = directory === 'country-regions' || directory === 'geo-areas';
+  const path = '/settings/' + (catalog ? 'basic-data/' : 'organization/') + directory + '/' + id;
+  const api = '/api/v1/' + directory + '/' + id;
+  const read = async (query = '') => (await request(page, 'GET', api + query)).body;
+  const early = await read();
+  const first = early.selectedRecord.recordId;
+  const julyName = '七月组织样本' + randomUUID().slice(0, 8);
+  const added = await request(page, 'POST', api + '/records', {
+    expectedSourceVersion: early.headSourceVersion, anchorRecordId: first, effectiveDate: '2098-07-01',
+    operationType: 'CHANGE', operationReason: catalog ? 'DISPLAY_DATA_UPDATE' : 'NAME_ADJUSTMENT', changes: {name: julyName},
+  }, randomUUID());
+  expect(added.status, added.body.message).toBe(201);
+  const record = added.body.selectedRecordId;
+  const selected = '?selectedRecordId=' + record;
+  const baseline = await read('?selectedRecordId=' + first);
+  const writes: string[] = [];
+  page.on('request', req => {
+    if (req.method() === 'POST' && new URL(req.url()).pathname.startsWith(api + '/records')) writes.push(req.url());
+  });
+  for (const source of [early.headSourceVersion, randomUUID()]) {
+    await page.goto(path + selected + '&sourceVersion=' + source);
+    await page.getByRole('button', {name:'返回当前资料', exact:true}).click();
+    await expect(page).toHaveURL(u => u.searchParams.get('selectedRecordId') === record && !u.searchParams.has('sourceVersion'));
+    await openMoreActions(page);
+    await page.getByRole('menuitem', {name:'更正记录', exact:true}).click();
+    await expect(page.locator('.object-form input[value="' + julyName + '"]')).toHaveValue(julyName);
+    await page.getByRole('button', {name:'取消编辑', exact:true}).click();
+  }
+  expect(writes).toEqual([]);
+  expect((await read('?selectedRecordId=' + first)).selectedRecord.revision).toBe(baseline.selectedRecord.revision);
+  const active = await read(selected);
+  const removed = await request(page, 'POST', api + '/records/' + record + '/delete', {
+    expectedSourceVersion: active.headSourceVersion, expectedRecordRevision: active.selectedRecord.revision,
+  }, randomUUID());
+  expect(removed.status, removed.body.message).toBe(200);
+  await page.goto(path + selected + '&sourceVersion=' + added.body.sourceVersion);
+  await page.getByRole('button', {name:'返回当前资料', exact:true}).click();
+  await expect(page.getByText('当前资料中没有所选记录，请重新选择。')).toBeVisible();
+  await expect(page.locator('.object-form')).toHaveCount(0);
+  expect((await read(selected)).selectionMissing).toBe(true);
+  expect(writes).toHaveLength(1);
 });

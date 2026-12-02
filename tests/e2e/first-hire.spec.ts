@@ -1411,7 +1411,7 @@ async function positionHireJourney(page: Page, sample: Awaited<ReturnType<typeof
   const position = await seedPosition(page,'position',family.id);
   const policyPath='/api/v1/assignment-policies';
   const before=await request(page,'GET',policyPath);
-  const original=before.body.rows.find((r:{category:string;purpose:string;from:string})=>r.category==='Employee'&&r.purpose==='hire'&&r.from==='2027-04-01');
+  const original=before.body.rows.find((r:{category:string;purpose:string;from:string;until?:string})=>r.category==='Employee'&&r.purpose==='hire'&&r.from<='2027-04-01'&&(!r.until || r.until>'2027-04-01'));
   let changedVersion: string | undefined;
   if (original.mode !== 'PositionExempt') {
     const saved = await request(page, 'POST', policyPath, { expectedVersion: before.body.version, row: { ...original, mode: 'PositionExempt' } }, randomUUID());
@@ -1446,8 +1446,60 @@ async function positionHireJourney(page: Page, sample: Awaited<ReturnType<typeof
     await button('暂停补员').click();await page.getByLabel(/补员原因/).fill('五月保留已有任职');
     await button('保存').click();await expect(page.getByText('已保存补员安排。')).toBeVisible();
     await day.fill('2027-06-01');await day.press('Tab');await button('恢复补员').click();
-    await page.getByLabel(/补员原因/).fill('六月重开');await button('保存').click();
+    await page.getByLabel(/补员原因/).fill('六月重开');
+    await day.fill('2027-04-30');
+    await expect(page.getByText('该日已允许补员，请改选日期或取消。')).toBeVisible();
+    await expect(button('保存')).toBeDisabled();
+    const path='/api/v1/positions/'+position.id+'/replenishment';
+    expect((await request(page,'GET',path)).body.records).toHaveLength(1);
+    await day.fill('2027-06-01');
+    await expect(page.getByLabel(/补员原因/)).toHaveValue('六月重开');
+    const post=page.waitForRequest(r=>r.method()==='POST' && new URL(r.url()).pathname===path);
+    await button('保存').click();
+    expect((await post).postDataJSON()).toMatchObject({date:'2027-06-01',paused:false,reason:'六月重开'});
     await expect(page.getByText('2027-06-01 · 恢复补员',{exact:true})).toBeVisible();
+    await day.fill('2027-04-15');
+    await button('暂停补员').click();
+    await page.getByLabel(/补员原因/).fill('四月暂停草稿');
+    await day.fill('2027-05-02');
+    await expect(page.getByText('该日已暂停补员，请改选日期或取消。')).toBeVisible();
+    await expect(button('保存')).toBeDisabled();
+    await expect(page.getByLabel(/补员原因/)).toHaveValue('四月暂停草稿');
+    expect((await request(page,'GET',path)).body.records).toHaveLength(2);
+    // Hold one real dated response until a more recent selection is displayed.
+    let release!: () => void;
+    const gate = new Promise<void>(done => { release = done; });
+    const held = '**/replenishment?businessAt=2027-07-02';
+    await page.route(held,async route => {
+      const response = await route.fetch();
+      await gate;
+      await route.fulfill({response}).catch(() => {});
+    },{times:1});
+    const slow = page.waitForRequest(held);
+    await day.fill('2027-07-02'); await slow;
+    await day.fill('2027-05-03');
+    await expect(page.getByText('该日已暂停补员，请改选日期或取消。')).toBeVisible();
+    release();
+    await expect(button('保存')).toBeDisabled();
+    await day.fill('2027-07-01');
+    await expect(button('保存')).toBeEnabled();
+    const other = await page.context().browser()!.newContext({baseURL:new URL(page.url()).origin});
+    try {
+      const competitor = await other.newPage();
+      await signIn(competitor);
+      const before = await request(competitor,'GET',path+'?businessAt=2027-07-01');
+      const won = await request(competitor,'POST',path,{date:'2027-07-01',paused:true,reason:'另一会话先暂停',expected:before.body.version},randomUUID());
+      expect(won.status,won.body.message).toBe(200);
+      const rejected = page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===path);
+      await button('保存').click();
+      expect((await rejected).status()).toBe(409);
+      await expect(button('保存')).toBeDisabled();
+      await expect(page.getByLabel(/补员原因/)).toHaveValue('四月暂停草稿');
+      const records = (await request(competitor,'GET',path)).body.records;
+      expect(records).toHaveLength(3);
+      expect(records.find((r:{date:string})=>r.date==='2027-07-01')).toMatchObject({paused:true,reason:'另一会话先暂停'});
+      await test.info().attach('岗位补员决定',{contentType:'application/json',body:JSON.stringify({position:position.id,records})});
+    } finally {await other.close();}
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   } finally {
     if (changedVersion) {

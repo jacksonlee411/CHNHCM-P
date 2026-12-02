@@ -349,12 +349,18 @@ func allocationEditorAction(q d.StaffingQuota, day string) string {
 func allocationRecordDay(ctx context.Context, u QuotaTx, enterprise string, query s.QuotaQuery) (string, error) {
 	target := d.QuotaTarget{Kind: "department", ID: query.DepartmentID}
 	history, err := allocationRights(ctx, u, enterprise, target, true)
-	if err != nil || !history.Allowed || !has(history.ReadFields, "quota", "sourceVersion", "effectiveDate", "departmentId", "status") {
-		return query.Day, err
+	if err != nil {
+		return "", err
+	}
+	if !history.Allowed || !has(history.ReadFields, "quota", "sourceVersion", "effectiveDate", "departmentId", "status") {
+		return "", quotaNotFound()
 	}
 	_, fields, err := departmentQuotaSource(ctx, u, enterprise, target.ID, true, false)
-	if err != nil || !has(fields, "name") {
-		return query.Day, err
+	if err != nil {
+		return "", err
+	}
+	if !has(fields, "name") {
+		return "", quotaNotFound()
 	}
 	q, err := u.LoadTargetQuota(ctx, target, query.Source)
 	if err != nil {
@@ -415,6 +421,7 @@ func allocationDetail(ctx context.Context, u QuotaTx, enterprise string, query s
 		}
 	}
 	var dates []string
+	totalRecords := map[string]string{}
 	var canSubtotal bool
 	if !exact && has(historyFields, "name") {
 		dates, canSubtotal, err = visibleMemberDates(ctx, u, enterprise, target.ID, query.Day)
@@ -483,7 +490,7 @@ func allocationDetail(ctx context.Context, u QuotaTx, enterprise string, query s
 			for k, v := range quotaRecord(q, i, read.ReadFields) {
 				detail[k] = v
 			}
-			if active && !exact && q.Records[i].Date == query.Day && has(read.ReadFields, "effectiveDate") {
+			if active && !exact && query.RecordID == q.Records[i].ID && q.Records[i].Date == query.Day && has(read.ReadFields, "effectiveDate") {
 				ops := []string{"correct", "redate"}
 				if i > 0 {
 					ops = append(ops, "delete")
@@ -514,6 +521,9 @@ func allocationDetail(ctx context.Context, u QuotaTx, enterprise string, query s
 		if !exact && has(historyFields, "name") && hist.Allowed && has(hist.ReadFields, "effectiveDate", "departmentId", "status", "quota") {
 			for _, r := range q.Records {
 				dates = append(dates, r.Date)
+				if has(hist.ReadFields, "sourceVersion") {
+					totalRecords[r.Date] = r.ID
+				}
 			}
 		}
 	}
@@ -562,7 +572,15 @@ func allocationDetail(ctx context.Context, u QuotaTx, enterprise string, query s
 	} else {
 		slices.Sort(dates)
 		if len(dates) > 0 {
-			detail["allocationDates"] = slices.Compact(dates)
+			nodes := []s.View{}
+			for _, day := range slices.Compact(dates) {
+				node := s.View{"date": day}
+				if id := totalRecords[day]; id != "" {
+					node["departmentTotalRecordId"] = id
+				}
+				nodes = append(nodes, node)
+			}
+			detail["allocationDates"] = nodes
 		}
 		existing := detail["quotaId"] != nil || slices.ContainsFunc(members, func(row s.View) bool {
 			return row["sourceVersion"] != nil || row["recordId"] != nil

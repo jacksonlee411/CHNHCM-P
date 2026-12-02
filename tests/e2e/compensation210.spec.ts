@@ -3,7 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from './fixtures';
 import { open } from './bu-support';
 import { withPolicy } from './grants';
-import { namedMenu308 } from './staffing308-support';
+import { request } from './dated-object-support';
+import { database } from './community-list-support.mjs';
+import { postAwardFixture } from './compensation214-support';
+import { namedMenu308, seed308 } from './staffing308-support';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 
 const listPath = '/settings/compensation/grade-rates';
@@ -272,4 +275,115 @@ test('210 薪标列表独立金额列、组合条件、取消还焦及受限投�
     await more(page, '列筛选…');
     await expect(panel.getByRole('combobox', { name: '列', exact: true })).toHaveText('标准形式');
   });
+});
+
+for (const kind of ['rate','plan'] as const) test('513 薪酬配置旧日志书签 '+kind,async({page})=>{
+  await open(page);
+  const code='C'+randomUUID().slice(0,7);
+  const since='2026-01-01', future='2098-07-01', rate=kind==='rate';
+  const root=rate?'compensation/grade-rates':'compensation/plans';
+  const one=rate ? await postAwardFixture(page,root,{
+    action:'CREATE',gradeId:(await seed308(page,'grade',undefined,{code})).id,currency:'CNY',frequency:'MONTH',unit:'PER_MONTH',effectiveDate:since,
+    changes:{form:'RANGE',minimum:'10000',maximum:'15000',guidance:'12500'}
+  }):await postAwardFixture(page,root,{
+    action:'CREATE',code,effectiveDate:since,
+    changes:{name:'一月计划'+code,scope:{mode:'ENTERPRISE'},components:[{id:randomUUID(),code:'ALLOW',name:'岗位津贴',nature:'ALLOWANCE',method:'FIXED',currency:'CNY',frequency:'MONTH',unit:'PER_MONTH',precision:2,amount:'300'}]}
+  });
+  const path=root+'/'+one.objectId, web='/settings/'+path;
+  const after=await postAwardFixture(page,path,{action:'ADD',recordId:one.recordId,expectedVersion:one.sourceVersion,expectedRevision:one.revision,
+    effectiveDate:future,changes:rate?{maximum:'16000'}:{name:'七月计划'+code}});
+  await page.goto(web);
+  await page.getByRole('button',{name:future,exact:true}).click();
+  await expect(page).toHaveURL(u=>u.searchParams.get('selectedRecordId')===after.recordId);
+  const ordinary=page.url();
+  if (rate) {
+    await page.getByRole('textbox',{name:'适用日期'}).fill('2098-06-30');
+    await page.getByRole('button',{name:'查看该日'}).click();
+    await expect(page.getByText('制度业务日 2098-06-30（只读）')).toBeVisible();
+    await expect(page.getByText('15,000.00',{exact:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'更多操作'})).toHaveCount(0);
+    await page.reload();
+    await page.getByRole('button',{name:'返回当前记录'}).click();
+    await expect(page.getByRole('button',{name:'查看该日'})).toBeFocused();
+    await expect(page.getByText('16,000.00',{exact:true})).toBeVisible();
+  }
+  await page.getByRole('tab',{name:'变更日志',exact:true}).click();
+  await expect(page).toHaveURL(u=>u.searchParams.get('selectedRecordId')===after.recordId&&u.searchParams.get('tab')==='history');
+  const old=page.url();
+  await postAwardFixture(page,path,{action:'DELETE',recordId:after.recordId,expectedRevision:after.revision,expectedVersion:after.sourceVersion});
+  const denied=await request(page,'GET','/api/v1/'+path+'?recordId='+after.recordId);
+  expect(denied.status).toBe(404);
+  await page.goto(ordinary);
+  await expect(page.getByText('请重新选择需要办理的生效记录。')).toBeVisible();
+  await expect(page.getByRole('button',{name:'更多操作',exact:true})).toHaveCount(0);
+  await page.goto(old);
+  await expect(page).toHaveURL(u=>u.searchParams.get('selectedRecordId')===after.recordId&&u.searchParams.get('tab')==='history');
+  await expect(page.getByRole('tab',{name:'变更日志'})).toHaveAttribute('aria-selected','true');
+  await expect(page.getByRole('button',{name:'更多操作',exact:true})).toHaveCount(0);
+  await page.getByRole('link',{name:'查看当次资料'}).first().click();
+  await page.getByRole('button',{name:'返回变更日志'}).click();
+  await page.getByRole('tab',{name:'基本资料'}).click();
+  const before=(await request(page,'GET','/api/v1/'+path+'?recordId='+one.recordId)).body;
+  expect(before.record.revision).toBe(one.revision);
+  if(!rate) { expect(Number(before.record.components[0].amount)).toBe(300); expect(before.record.scope.mode).toBe('ENTERPRISE'); }
+  await page.getByRole('button',{name:since,exact:true}).click();
+  await page.getByRole('button',{name:'更多操作',exact:true}).click();
+  await page.getByRole('menuitem',{name:'更正记录',exact:true}).click();
+  await expect(page.getByRole('textbox',{name:'生效日期',exact:true})).toHaveValue(since);
+  const f=page.getByRole('textbox',{name:rate?'上限':'计划名称',exact:true});
+  if(rate)expect(Number((await f.inputValue()).replaceAll(',',''))).toBe(15000);
+  else await expect(f).toHaveValue('一月计划'+code);
+  await f.fill(rate?'15555':'旧书签更正'+code);
+  if(!rate){
+    await seed308(page,'grade',undefined,{code});
+    await page.getByRole('button',{name:'编辑 岗位津贴',exact:true}).click();
+    const amount=page.getByRole('textbox',{name:'固定金额',exact:true});
+    expect(Number(await amount.inputValue())).toBe(300);
+    await amount.fill('333');
+    await page.getByRole('dialog').getByRole('button',{name:'确定',exact:true}).click();
+    await page.getByRole('combobox',{name:'适用方式',exact:true}).click();
+    await page.getByRole('option',{name:'指定范围',exact:true}).click();
+    await page.getByRole('combobox',{name:'适用职级',exact:true}).fill(code);
+    await page.getByRole('option',{name:new RegExp(code)}).click();
+    await page.keyboard.press('Escape');
+  }
+  const [s]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/'+path&&r.request().method()==='POST'),page.getByRole('button',{name:'保存',exact:true}).click()]);
+  expect(s.request().postDataJSON().recordId).toBe(one.recordId);
+  expect(s.status()).toBe(200);
+  const current=await request(page,'GET','/api/v1/'+path+'?recordId='+one.recordId);
+  expect(current.status).toBe(200);
+  if(rate)expect(Number(current.body.record.maximum)).toBe(15555);
+  else {
+    expect(current.body.record.name).toBe('旧书签更正'+code);
+    expect(Number(current.body.record.components.find((c:any)=>c.code==='ALLOW').amount)).toBe(333);
+    expect(current.body.record.scope.mode).toBe('SELECTED');
+    expect(current.body.record.scope.members.some((c:any)=>c.dimension==='grade')).toBe(true);
+  }
+  const authority = rate ? 'graderate' : 'compplan';
+  await withPolicy(page, async (where, mutate) => {
+    mutate("DELETE FROM access.subject_grant WHERE "+where+" AND action='"+authority+".history.read'");
+    await page.goto(old);
+    await expect(page.getByRole('button',{name:'更多操作',exact:true})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:since,exact:true})).toBeVisible();
+    expect((await request(page,'GET','/api/v1/'+path+'/history')).status).toBe(403);
+    mutate("DELETE FROM access.subject_grant WHERE "+where+" AND action='"+authority+".read'");
+    await page.reload();
+    await expect(page.getByRole('alert').first()).toBeVisible();
+    await expect(page.getByRole('link',{name:'查看当次资料'})).toHaveCount(0);
+    expect((await request(page,'GET','/api/v1/'+path)).status).toBe(403);
+  });
+  // Existing retained originals can outlive every current period. Model only this synthetic object's projection.
+  expect(one.objectId).toMatch(/^[a-f0-9-]{36}$/);
+  const table=rate?'grade_rate_period':'plan_period', owner=rate?'rate_id':'plan_id';
+  database()("DELETE FROM compensation."+table+" WHERE "+owner+"='"+one.objectId+"'");
+  await page.goto(old);
+  await page.getByRole('link',{name:'查看当次资料'}).first().click();
+  await page.getByRole('button',{name:'返回变更日志'}).click();
+  await page.getByRole('tab',{name:'基本资料'}).click();
+  await expect(page.getByText('当前没有可选记录。')).toBeVisible();
+  await expect(page.getByRole('button',{name:'更多操作',exact:true})).toHaveCount(0);
+  await test.info().attach('配置来源与目标',{contentType:'application/json',body:JSON.stringify({
+    kind,objectId:one.objectId,selected:one.recordId,retired:after.recordId,originalVersion:after.sourceVersion,
+    correctedRevision:current.body.record.revision,actualRequest:s.request().postDataJSON(),
+  })});
 });

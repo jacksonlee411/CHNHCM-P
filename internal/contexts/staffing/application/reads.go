@@ -317,7 +317,20 @@ func detailView(ctx context.Context, u Unit, t d.Timeline, read access.Decision,
 	if e != nil {
 		return nil, e
 	}
-	v := s.View{"id": t.ID, "currentDate": today(u), "resolvedSourceVersion": t.Source, "headSourceVersion": t.Source, "timeline": timeline, "selectedRecord": timeline[index], "selectionMissing": missing, "readOnly": exact, "capabilities": caps, "selectedRecordIsFuture": has(read.ReadFields, "effectiveDate") && t.Records[index].Date > today(u)}
+	v := s.View{"id": t.ID, "currentDate": today(u), "resolvedSourceVersion": t.Source, "headSourceVersion": t.Source, "timeline": timeline, "selectedRecord": nil, "selectionMissing": missing, "readOnly": exact, "capabilities": caps}
+	if missing || len(timeline) == 0 || exact {
+		actions := caps["actions"].(map[string]bool)
+		for op := range caps["actionFields"].(map[string][]string) {
+			actions[op] = false
+		}
+		caps["writeFields"] = []string{}
+		caps["actionFields"] = map[string][]string{}
+	}
+	if missing || len(timeline) == 0 {
+		return v, nil
+	}
+	v["selectedRecord"] = timeline[index]
+	v["selectedRecordIsFuture"] = has(read.ReadFields, "effectiveDate") && t.Records[index].Date > today(u)
 	if t.Kind == d.Position && !exact {
 		quota, e := u.Access().Decide(ctx, access.Intent{Kind: "quota-target", EnterpriseID: t.Enterprise, PositionID: t.ID, Action: "staffingquota.read"})
 		if e != nil {

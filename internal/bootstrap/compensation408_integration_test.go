@@ -54,7 +54,7 @@ func TestCompensation408VersionCoverage(t *testing.T) {
 			t.Fatal("failed plan changed policy, use, revision or event")
 		}
 	}
-	b.call("GET", rp+"?businessAt=2027-03-01", nil, "", 404)
+	b.call("GET", rp+"/on-date?businessAt=2027-03-01", nil, "", 404)
 	b.call("GET", resultPath210(plans210, early)+"/on-date?businessAt=2027-03-01", nil, "", 404)
 	stale := command210("DELETE", apr, "", nil)
 	before := counts()
@@ -116,10 +116,7 @@ func TestCompensation408DeleteReceiptAcrossGap(t *testing.T) {
 			if deleted["applicable"] != nil || deleted["deleted"] != true || deleted["revision"] != july["revision"] || deleted["businessAt"] != "2027-07-01" {
 				t.Fatal(deleted)
 			}
-			lookup := path
-			if kind == "plan" {
-				lookup += "/on-date"
-			}
+			lookup := path + "/on-date"
 			b.call("GET", lookup+"?businessAt=2027-07-01", nil, "", 404)
 			orig := b.call("GET", path+"/history?sourceVersion="+deleted["sourceVersion"].(string), nil, "", 200)["items"].([]any)[0].(planBody)
 			if orig["action"] != "DELETE" || orig["before"].(planBody)["revision"] != july["revision"] || orig["operator"] == nil || orig["recordedAt"] == nil {

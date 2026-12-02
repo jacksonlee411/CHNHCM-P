@@ -14,8 +14,10 @@ export type Receipt = Models['CompensationReceipt'];
 export const rateChannel = submissionChannel<string, Receipt>('compensation.gradeRate', 'chnhcm-compensation-grade-rate-pending');
 export const menuAccess = () => api.GET('/api/v1/compensation/access').then(unwrap);
 export const createContext = () => api.GET('/api/v1/compensation/grade-rates/create-context').then(unwrap);
-export const rateDetail = (id: string, recordId?: string, businessAt?: string) =>
-  api.GET('/api/v1/compensation/grade-rates/{id}', { params: { path: { id }, query: { recordId, businessAt } } }).then(unwrap);
+export const rateDetail = (id: string, recordId?: string) =>
+  api.GET('/api/v1/compensation/grade-rates/{id}', { params: { path: { id }, query: { recordId } } }).then(unwrap);
+export const rateOnDate = (id: string, businessAt: string) =>
+  api.GET('/api/v1/compensation/grade-rates/{id}/on-date', { params: { path: { id }, query: { businessAt } } }).then(unwrap);
 export const rateHistory = (id: string, sourceVersion?: string) =>
   api.GET('/api/v1/compensation/grade-rates/{id}/history', { params: { path: { id }, query: { sourceVersion } } }).then(unwrap);
 export function rateList(query: { gradeId?: string; q?: string; currency?: string; frequency?: string; form?: string; status?: string; page: number; pageSize: number }) {

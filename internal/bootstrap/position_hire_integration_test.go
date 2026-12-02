@@ -50,6 +50,7 @@ func TestExemptPositionFirstHireAndReplenishment(t *testing.T) {
 		t.Fatal("预览后收窄范围仍可入职")
 	}
 	x.h.policy("UPDATE access.employment_grant SET department_id=NULL WHERE principal_id=$1 AND action='hire'", b.subject)
+	b.call("POST", path, M{"date": "2027-05-01", "reason": "动作未指定", "expected": start["version"]}, f.NewID(), 400)
 	pause := M{"date": "2027-05-01", "paused": true, "reason": "五月暂停新增任职", "expected": start["version"]}
 	key := f.NewID()
 	resolve := func(key string) M { return b.call("POST", path+"/submissions/"+key+"/resolve", M{}, "", 200) }
@@ -60,6 +61,19 @@ func TestExemptPositionFirstHireAndReplenishment(t *testing.T) {
 	v := b.call("POST", path, pause, key, 200)
 	if resolve(key)["outcome"] != "accepted" || v["paused"] != true || b.call("POST", path, pause, key, 200)["version"] != v["version"] {
 		t.Fatal("补员回执")
+	}
+	for _, sample := range []struct {
+		day    string
+		paused bool
+	}{{"2027-05-02", true}, {"2027-04-30", false}} {
+		refused := M{"date": sample.day, "paused": sample.paused, "reason": "改日保留原动作", "expected": v["version"]}
+		if b.call("POST", path, refused, f.NewID(), 409)["code"] != "REPLENISHMENT_STATE" {
+			t.Fatal(sample)
+		}
+	}
+	rows := status("2027-05-01")["records"].([]any)
+	if len(rows) != 1 || rows[0].(M)["revision"] != key || rows[0].(M)["paused"] != true || rows[0].(M)["reason"] != pause["reason"] {
+		t.Fatal(rows)
 	}
 	if b.call("POST", "/api/v1/hires", input, f.NewID(), 409)["code"] != "POSITION_PAUSED" {
 		t.Fatal("跨期暂停没有整笔拒绝")

@@ -118,6 +118,15 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	two := draft("CORRECT", first, "12000")
 	two["awardId"], two["expectedRevision"], two["note"] = original["awardId"], original["revision"], "与原通知核对"
 	_, corrected := raceSameRevision(two)
+	resolveDay := func(day string, want any) {
+		t.Helper()
+		v := b.call("GET", path+"/selection?legacyDay="+day, nil, "", 200)
+		if v["dates"] == nil || v["resolvedAwardId"] != want || v["actions"] != nil || v["current"] != nil {
+			t.Fatal(day, v)
+		}
+	}
+	resolveDay(first, original["awardId"])
+	resolveDay("2026-12-14", nil)
 	timeline := func(id any) planBody {
 		return b.call("GET", path+"?selectedAwardId="+id.(string), nil, "", 200)
 	}
@@ -229,7 +238,9 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	if v := readFirst(); v["endInclusive"] != first || len(v["policyPeriods"].([]any)) != 1 {
 		t.Fatal("插入独立工资后未截断前段", v)
 	}
+	resolveDay(dec, inserted["awardId"])
 	b.call("POST", path, del, foundation.NewID(), 200)
+	resolveDay(dec, nil)
 	b.call("GET", path+"?selectedAwardId="+inserted["awardId"].(string), nil, "", 404)
 	if v := readFirst(); v["endInclusive"] != "2026-12-31" || len(v["policyPeriods"].([]any)) != 2 || timeline(later["awardId"])["current"].(planBody)["revision"] != later["revision"] {
 		t.Fatal("撤去后未恢复相邻范围", v)
@@ -427,6 +438,10 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 		return nil
 	}
 	future := b.call("POST", secondaryPath, secDraft("FIRST", jan, "13000"), foundation.NewID(), 200)["award"].(planBody)
+	resolveDay(jan, later["awardId"])
+	if v := reader.call("GET", secondaryPath+"/selection?legacyDay="+jan, nil, "", 200); v["resolvedAwardId"] != future["awardId"] {
+		t.Fatal(v)
+	}
 	if empty := reader.call("POST", logPath, emptyQuery, "", 200); empty["total"] != 0.0 {
 		t.Fatal(empty)
 	}
@@ -453,6 +468,12 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	if secondaryView(dec)["current"] != nil || secondaryView(jan)["current"].(planBody)["revision"] != future["revision"] {
 		t.Fatal("撤去早于首笔的补录篡改了独立后继")
 	}
+	// Reusing a withdrawn start is a new award identity, even if the amount is equal.
+	sameDayAward := b.call("POST", secondaryPath, secDraft("ADJUST", first, "10500"), foundation.NewID(), 200)["award"].(planBody)
+	if sameDayAward["awardId"] == earlier["awardId"] || b.call("GET", secondaryPath+"/selection?legacyDay="+first, nil, "", 200)["resolvedAwardId"] != nil {
+		t.Fatal("同日另办不能认作原核定", sameDayAward)
+	}
+	b.call("POST", secondaryPath, planBody{"action": "WITHDRAW", "effectiveDate": first, "expectedVersion": secondaryView(first)["version"], "awardId": sameDayAward["awardId"], "expectedRevision": sameDayAward["revision"], "note": "结束同日另办样本"}, foundation.NewID(), 200)
 	b.call("POST", "/api/v1/assignments/"+secondary+"/end", planBody{"expectedSourceVersion": head(secondary, jan), "date": jan, "meaning": "last-active", "notice": "兼任届满"}, foundation.NewID(), 200)
 	left := directed.checkDepartedAssignment(x, id, path, "2027-02-02", func() planBody {
 		return b.call("POST", root+"/leave", planBody{"expectedSourceVersion": head(id, "2027-02-01"), "date": "2027-02-01", "meaning": "last-active", "notice": "聘期届满"}, foundation.NewID(), 200)
@@ -561,6 +582,7 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	// The original author may recover a current effective revision, even after
 	// history is removed. A superseded revision and another author's receipt stay private.
 	f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", b.subject, id)
+	resolveDay(first, nil)
 	currentReceipt := "/api/v1/compensation/award-receipts/" + decisionKey
 	receipt := b.call("GET", currentReceipt, nil, "", 200)["award"].(planBody)
 	if receipt["revision"] != decision["revision"] || receipt["basis"] != nil || receipt["operator"] != nil {

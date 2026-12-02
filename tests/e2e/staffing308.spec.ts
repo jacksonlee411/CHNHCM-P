@@ -4,6 +4,8 @@ import { open, choose } from './bu-support';
 import { withPolicy } from './grants';
 import { request } from './dated-object-support';
 import { action308, base308, click308, enter308, menu308, seed308, web308 } from './staffing308-support';
+import { seedPosition } from './staffing312-support';
+import { namedMenu308, labels308, type Kind308 } from './staffing308-support';
 import { staffingPageSuite } from './staffing-page-suite';
 
 staffingPageSuite(['jobfamily', 'job'], '308');
@@ -302,8 +304,8 @@ test('308 冲突重读时原记录已删除，草稿不会落到回退记录', a
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await page.getByRole('button', { name: '重新核对当前资料' }).click();
   await expect(page.locator('.object-form')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: sample.name, exact: true })).toBeVisible();
-  await expect(page.getByText('已删除记录的草稿')).toHaveCount(0);
+  await expect(page.getByText('已删除记录的草稿')).toBeVisible();
+  await expect(page.getByRole('button',{name:'保存',exact:true})).toHaveCount(0);
   const current = (await request(page, 'GET', path)).body;
   expect(current.selectedRecord.recordId).toBe(first.selectedRecord.recordId);
   expect(current.selectedRecord.description).toBe(first.selectedRecord.description);
@@ -378,4 +380,88 @@ test('408 受限经办从系列菜单更正停用日只得到获权字段', asyn
     await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeFocused();
     expect((await request(page, 'GET', path)).body.headSourceVersion).toBe(stopped.body.sourceVersion);
   });
+});
+
+const kinds=[...Object.keys(base308),'position'] as (Kind308|'position')[];
+for(const kind of kinds) test('513 职务资料原件返回及重选 '+kind,async({page})=>{
+  const since='2026-01-01', future='2098-07-01';
+  await open(page);
+  const family=['position','job'].includes(kind) ? (await seed308(page,'jobfamily')).id : undefined;
+  const obj=kind==='position'? await seedPosition(page,'position',family!): await seed308(page,kind,family);
+  const api=(kind==='position'?'/api/v1/positions':base308[kind])+'/'+obj.id;
+  const webPath=kind==='position'?'/settings/staffing/positions':web308[kind];
+  const label=kind==='position'?'岗位':labels308[kind];
+  const early=await request(page,'GET',api);
+  expect(early.status).toBe(200);
+  const original=early.body.selectedRecord.recordId;
+  expect(early.body.selectedRecord.effectiveDate).toBe(since);
+  const secondName='七月样本'+obj.code;
+  const add=await request(page,'POST',api+'/records',{
+    expectedSourceVersion:early.body.headSourceVersion,anchorRecordId:original,effectiveDate:future,
+    operationType:'CHANGE',...(kind==='position'?{operationReason:'NAME_ADJUSTMENT'}:{}),
+    changes:{name:secondName}},randomUUID());
+  expect(add.status,add.body.message).toBe(200);
+  const next=add.body.selectedRecordId;
+  expect(next).not.toBe(original);
+  await namedMenu308(page,label,'职务配置',webPath);
+  await page.getByRole('textbox',{name:'搜索编码或名称',exact:true}).fill(obj.code);
+  await page.getByRole('button',{name:'查询',exact:true}).click();
+  await page.getByRole('link',{name:obj.name,exact:true}).first().click();
+  await page.getByRole('button',{name:future,exact:true}).click();
+  await expect(page).toHaveURL(u=>u.searchParams.get('selectedRecordId')===next);
+  await expect(page.getByRole('heading',{level:1,name:secondName})).toBeVisible();
+  const bookmark=page.url();
+  await page.getByRole('tab',{name:'变更日志',exact:true}).click();
+  const sourceLink=page.locator('a').filter({hasText:'查看当次资料'}).and(page.locator('a[href*="sourceVersion='+add.body.sourceVersion+'"][href*="selectedRecordId='+next+'"]')).first();
+  const originalAddress=await sourceLink.getAttribute('href');
+  await sourceLink.click();
+  await expect(page.getByRole('heading',{level:1,name:secondName})).toBeVisible();
+  await expect(page.getByRole('button',{name:'更多操作',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'返回当前资料',exact:true}).click();
+  await expect(page).toHaveURL(u=>!u.searchParams.has('sourceVersion')&&u.searchParams.get('selectedRecordId')===next);
+  await expect(page.getByRole('button',{name:future,exact:true})).toHaveAttribute('aria-current','date');
+  await action308(page,'更正记录');
+  const field=page.getByRole('textbox',{name:'名称',exact:true});
+  await expect(field).toHaveValue(secondName);
+  await page.getByRole('button',{name:'取消编辑',exact:true}).click();
+  const head=(await request(page,'GET',api+'?selectedRecordId='+next)).body;
+  const moved=await request(page,'POST',api+'/records/'+next+'/redate',{
+    expectedSourceVersion:head.headSourceVersion, expectedRecordRevision:head.selectedRecord.revision,newEffectiveDate:'2098-07-02',
+  },randomUUID());
+  expect(moved.status,moved.body.message).toBe(200);
+  await page.goto(originalAddress!);
+  await page.getByRole('button',{name:'返回当前资料',exact:true}).click();
+  await expect(page.getByRole('button',{name:'2098-07-02',exact:true})).toHaveAttribute('aria-current','date');
+  const selected=(await request(page,'GET',api+'?selectedRecordId='+next)).body;
+  const removed=await request(page,'POST',api+'/records/'+next+'/delete',{
+    expectedSourceVersion:selected.headSourceVersion,expectedRecordRevision:selected.selectedRecord.revision},randomUUID());
+  expect(removed.status,removed.body.message).toBe(200);
+  const retained=(await request(page,'GET',api+'?selectedRecordId='+original)).body.selectedRecord;
+  const stale=(await request(page,'GET',api+'?selectedRecordId='+next)).body;
+  expect(stale.selectionMissing).toBe(true);
+  expect(stale.selectedRecord).toBeNull();
+  expect(stale.capabilities.actions.CORRECT).toBe(false);
+  const missingPast=(await request(page,'GET',api+'?sourceVersion='+early.body.headSourceVersion+'&selectedRecordId='+next)).body;
+  expect(missingPast.selectedRecord).toBeNull();
+  expect(missingPast.timeline[0].recordId).toBe(original);
+  await page.goto(bookmark);
+  await expect(page.getByText('所选记录不在这份时间轴中，请重新选择。')).toBeVisible();
+  await expect(page.getByRole('button',{name:'更多操作'})).toHaveCount(0);
+  const untouched=(await request(page,'GET',api+'?selectedRecordId='+original)).body;
+  expect(untouched.selectedRecord.revision).toBe(retained.revision);
+  await page.getByRole('button',{name:since,exact:true}).click();
+  await action308(page,'更正记录');
+  await expect(field).toHaveValue(obj.name);
+  const changed='旧书签更正验证'+obj.code;
+  await field.fill(changed);
+  const [sent]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===api+'/records/'+original+'/correct'),page.getByRole('button',{name:'保存',exact:true}).click()]);
+  expect(sent.status()).toBe(200);
+  expect(sent.request().postDataJSON().expectedRecordRevision).toBe(retained.revision);
+  const result=(await request(page,'GET',api+'?selectedRecordId='+original)).body;
+  expect(result.selectedRecord.name).toBe(changed);
+  expect(result.timeline).toHaveLength(1);
+  const past=(await request(page,'GET',api+'?sourceVersion='+add.body.sourceVersion+'&selectedRecordId='+next)).body;
+  expect(past.readOnly).toBe(true);
+  expect(past.selectedRecord.name).toBe(secondName);
+  await test.info().attach('记录定位与回读',{contentType:'application/json',body:JSON.stringify({kind,original,next,retainedRevision:retained.revision,correctedRevision:result.selectedRecord.revision,oldSource:add.body.sourceVersion,actualRequest:sent.request().postDataJSON()})});
 });

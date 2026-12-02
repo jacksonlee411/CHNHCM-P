@@ -279,7 +279,20 @@ func TestCompensationPlanLegacyInactiveDates(t *testing.T) {
 			table, owner, nameColumn, nameValue), original["revision"], stop, day, original["sourceVersion"])
 		return stop
 	}
-	appendStop("grade_rate", "rate_id", "", "", rate, "2027-02-01")
+	stoppedRate := appendStop("grade_rate", "rate_id", "", "", rate, "2027-02-01")
+	ratePath := resultPath210(rates210, rate)
+	for _, day := range []string{"2027-02-01", "2027-02-28"} {
+		if v := b.call("GET", ratePath+"/on-date?businessAt="+day, nil, "", 404); v["code"] != "M09_NO_APPLICABLE_VERSION" {
+			t.Fatal(v)
+		}
+	}
+	if r := b.call("GET", ratePath+"/on-date?businessAt=2027-01-31", nil, "", 200)["record"].(planBody); r["amount"] != "180000.00" {
+		t.Fatal(r)
+	}
+	if r := b.call("GET", ratePath+"?recordId="+stoppedRate, nil, "", 200)["record"].(planBody); r["status"] != "INACTIVE" {
+		t.Fatal(r)
+	}
+
 	stop := appendStop("plan", "plan_id", ",name", ",fact#>>'{data,name}'", plan, "2027-03-01")
 	dated := func(day string) planBody {
 		return b.call("GET", path+"/on-date?businessAt="+day, nil, "", 200)["record"].(planBody)

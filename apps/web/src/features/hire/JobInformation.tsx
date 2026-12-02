@@ -113,7 +113,7 @@ export function JobInformation({
     }
   }, [contractDraft, data?.canReadContracts, state.status]);
   const opened = data?.actions.find(a => a.id === chosenId && a.canHistory);
-  const historical = !!source || !!revision && !draft && (!opened || revision !== opened.revision);
+  const historical = !!source || !!revision;
   useEffect(() => {
     if (!data || !draft) return;
     const a = data.actions.find((v) => v.id === draft.action?.id);
@@ -141,12 +141,13 @@ export function JobInformation({
       ),
   );
   const originalSource = historical && revision ? original.data?.action : undefined;
-  const exact = useRead(originalSource && originalSource.sourceVersion!==data?.sourceVersion ?
+  const sourceConflict = !!source && !!originalSource && originalSource.sourceVersion !== source;
+  const exact = useRead(!sourceConflict && originalSource && originalSource.sourceVersion!==data?.sourceVersion ?
     JSON.stringify([originalSource.assignment,originalSource.businessDate,originalSource.sourceVersion]) : undefined, async () =>
       unwrap(await api.GET('/api/v1/assignments/{id}', {params:{path:{id:originalSource!.assignment},
         query:{businessAt:originalSource!.businessDate,sourceVersion:originalSource!.sourceVersion}}})));
-  const facts = historical && revision ? (originalSource && (originalSource.sourceVersion===data?.sourceVersion ? data : exact.data)) : data;
-  const unavailable = !!chosenId && !!data && (!opened || original.status === 403 || original.status === 404);
+  const facts = sourceConflict ? undefined : historical && revision ? (originalSource && (originalSource.sourceVersion===data?.sourceVersion ? data : exact.data)) : data;
+  const unavailable = sourceConflict || !!chosenId && !!data && (!opened || original.status === 403 || original.status === 404);
   const mode: JobPageMode = historical || unavailable ? 'history' : draft || removal || contractDraft ? 'editing' : 'browse';
   useLayoutEffect(() => { onModeChange?.(mode); }, [mode, onModeChange]);
   useLayoutEffect(() => {
@@ -506,6 +507,7 @@ export function JobInformation({
   return (
     <ObjectDetailSection title={selectedAction ? '办理明细' : '职务信息'}>
       {historical && (historySlot ? createPortal(historyNotice, historySlot) : actionSlot ? createPortal(historyNotice, actionSlot) : historyNotice)}
+      {sourceConflict && <Alert severity="warning">所选办理修订与任职来源不一致，请从变更日志重新选择。</Alert>}
       {data && chosenId && !opened && <Alert severity="info" action={!selectedAction && !historical && <Button onClick={returnCurrent}>返回当前职务信息</Button>}>该办理或来源当前不可用。</Alert>}
       {state.error && (
         <Alert severity="error" action={<Button onClick={state.refresh}>重试</Button>}>
@@ -615,7 +617,7 @@ export function JobInformation({
                   {original.error}
                 </Alert>
               )}
-              {!contractDraft && opened && original.data && (
+              {!contractDraft && !sourceConflict && opened && original.data && (
                 <Box id={controlId + '-original'} tabIndex={-1}>
                   <OriginalEvidence original={original.data} setRevision={value => {
                     if (!source && historical && value === opened.revision) returnCurrent();

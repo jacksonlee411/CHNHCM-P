@@ -360,6 +360,8 @@ BU对象表单必须采用同一公共紧凑样式，适用于新建业务单元
 <a id="m02-ui-history"></a>
 ### 3.4 变更日志与来源历史
 
+从组织资料原件返回时保留地址指定的生效记录。即使准确来源已不可读，或该来源早于所选节点，也按原 ID 重读当前资料。当前已删除或失权时只提供获权重选。删除成功的即时返回按该次回执指定的后继定位。
+
 本节按[122](../../archive/plans/122-bu-operation-summary-and-change-log.md)持有当前合同，页面已接线，实际参数和检查见[实施报告](../../verification/122-operation-summary-implementation.md)。基本资料消费Go的operationSummary；日志消费确切前后上下文和差异，前端不从当前详情或当前账户补造。
 
 <a id="m02-ui-operation-summary"></a>

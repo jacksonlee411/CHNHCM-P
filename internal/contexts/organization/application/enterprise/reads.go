@@ -185,7 +185,7 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Detail
 				out.SelectedRecordIsFuture = slices.Contains(rowFields, "effectiveDate") && r.Date > today
 			}
 		}
-		if out.SelectedRecord == nil && in.SelectedRecordID != "" && history.Allowed {
+		if in.SourceVersion != "" && out.SelectedRecord == nil && in.SelectedRecordID != "" && history.Allowed {
 			ops, e := u.History(ctx, in.ID, t.Source)
 			if e != nil {
 				return e

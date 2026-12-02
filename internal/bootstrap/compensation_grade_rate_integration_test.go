@@ -42,14 +42,19 @@ func TestCompensationGradeRateLifecycle(t *testing.T) {
 	july := write(first, "ADD", "2027-07-01", fields{"minimum": "11000", "guidance": "13500", "maximum": "16500"}, 200)
 	write(first, "ADD", "2027-07-01", fields{"maximum": "20000"}, 409)
 	for date, want := range map[string]string{"2027-06-30": "15000.00", "2027-07-01": "16500.00"} {
-		rec := b.call("GET", path+"?businessAt="+date, nil, "", 200)["record"].(map[string]any)
+		b.call("GET", path+"?businessAt="+date, nil, "", 400)
+		query := b.call("GET", path+"/on-date?businessAt="+date, nil, "", 200)
+		if query["actions"] != nil || query["windows"] != nil || query["dates"] != nil {
+			t.Fatal(query)
+		}
+		rec := query["record"].(map[string]any)
 		if rec["maximum"] != want {
 			t.Fatalf("%s: %v", date, rec)
 		}
 	}
 	write(july, "CORRECT", "", fields{"guidance": "17500"}, 422)
 	corrected := write(july, "CORRECT", "", fields{"maximum": "16000", "guidance": nil}, 200)
-	record := b.call("GET", path+"?businessAt=2027-07-01", nil, "", 200)["record"].(map[string]any)
+	record := b.call("GET", path+"/on-date?businessAt=2027-07-01", nil, "", 200)["record"].(map[string]any)
 	if record["maximum"] != "16000.00" || record["guidance"] != nil || corrected["recordId"] != july["recordId"] {
 		t.Fatal(record)
 	}
@@ -61,7 +66,7 @@ func TestCompensationGradeRateLifecycle(t *testing.T) {
 	if removed["recordId"] != corrected["recordId"] {
 		t.Fatal(removed)
 	}
-	if got := b.call("GET", path+"?businessAt=2027-07-01", nil, "", 200)["record"].(fields)["maximum"]; got != "15000.00" {
+	if got := b.call("GET", path+"/on-date?businessAt=2027-07-01", nil, "", 200)["record"].(fields)["maximum"]; got != "15000.00" {
 		t.Fatal(got)
 	}
 	if got := b.call("GET", "/api/v1/compensation/grade-rate-receipts/"+sid, nil, "", 200); !reflect.DeepEqual(got, first) {
@@ -156,8 +161,8 @@ func TestCompensationEffectiveDateAndCurrentGrants(t *testing.T) {
 	end["validThrough"] = "2027-08-31"
 	finite := b.call("POST", path, end, foundation.NewID(), 200)
 	b.call("POST", path, command("ADD", finite, nil, "2027-10-01"), foundation.NewID(), 200)
-	b.call("GET", path+"?businessAt=2027-09-30", nil, "", 404)
-	active := b.call("GET", path+"?businessAt=2027-10-01", nil, "", 200)["record"].(body)
+	b.call("GET", path+"/on-date?businessAt=2027-09-30", nil, "", 404)
+	active := b.call("GET", path+"/on-date?businessAt=2027-10-01", nil, "", 200)["record"].(body)
 	if active["status"] != "ACTIVE" || active["amount"] != "180000.04" {
 		t.Fatal(active)
 	}

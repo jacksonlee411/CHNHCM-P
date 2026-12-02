@@ -1,3 +1,4 @@
+import { ConfigurationSelection } from './ConfigurationSelection';
 import { ConfigurationReceipt } from './Recovery';
 import { payReturn } from './basePay';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -45,20 +46,20 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
   const moreButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const editing = creating ? 'CREATE' : edit;
+  const choosing = params.get('chooseRecord') === '1';
   const context = useRead(creating ? 'create' : undefined, planContext);
-  const read = useRead(!creating && !source && referenceDate === undefined && id && leaving !== location.key ? JSON.stringify([id, selected]) : undefined, () =>
-    readPlan(id, selected),
+  const read = useRead(!creating && !choosing && !source && referenceDate === undefined && id && leaving !== location.key ? JSON.stringify([id, selected]) : undefined, () =>
+    readPlan(id, selected), 'fresh',
   );
   const onDate = useRead(!creating && !source && referenceDate !== undefined && id ? JSON.stringify([id, referenceDate]) : undefined,
     () => planOnDate(id, referenceDate!), 'fresh');
   const data = read.data;
-  const historyTab = !editing && params.get('tab') === 'history' && data?.history;
   const inLog = params.get('tab') === 'history';
-  const log = useRead(
-    !creating && id && !editing && (source || historyTab) ? JSON.stringify([id, source, data?.sourceVersion]) : undefined,
-    () => planHistory(id, source),
-    'fresh',
-  );
+  const missing = !creating && !source && referenceDate === undefined && (choosing || read.status === 404);
+  const log = useRead(!creating && id && !editing && (source || referenceDate === undefined && (inLog || missing)) ?
+    JSON.stringify([id,selected,source,data?.sourceVersion,inLog,missing]) : undefined, () => planHistory(id, source), 'fresh');
+  const hasHistory = !!(data?.history || log.data && !source);
+  const historyTab = !editing && inLog && hasHistory;
   const logFocus = useLogReturn(source, params.get('side'), inLog, !!log.data || (!!data && !data.history));
   const snapshot = source ? log.data?.items[0] : undefined;
   const current = source
@@ -81,11 +82,6 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
     }
     setParams(next, { replace, flushSync: true });
   };
-  useEffect(() => {
-    if (!source && inLog && selected && read.status === 404) {
-      update({ selectedRecordId: undefined }, true);
-    }
-  }, [source, inLog, selected, read.status]);
   const returnToLog = () => update({ sourceVersion: undefined, referenceDate: undefined, side: undefined, tab: 'history' });
   const canEdit = !source && !!data && Object.keys(data.actions).length > 0;
   const start = (action: Action) => {
@@ -134,8 +130,8 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
     at = data?.dates.findIndex((n) => n.recordId === data.record.recordId) ?? -1;
   const addLabel = data && at >= 0 && at < data.dates.length - 1 ? '插入记录' : '新增记录';
   const errors =
-    context.error || read.error || onDate.error || log.error || (source && log.data && !current ? '所选资料不可用' : undefined);
-  const valid = creating ? !!context.data : !!current;
+    context.error || (!missing && read.error) || onDate.error || ((source || inLog) && log.error) || (source && log.data && !current ? '所选资料不可用' : undefined);
+  const valid = creating ? !!context.data : !!current || !!log.data || missing;
   const recovery = useDraftRecovery<PlanDraftBackup>(
     JSON.stringify([id, selected, referenceDate, editing]),
     !!readyToEdit,
@@ -240,7 +236,8 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
           {errors}
         </Alert>
       )}
-      {source && errors && <Button onClick={returnToLog}>返回变更日志</Button>}
+      {missing && !historyTab && <ConfigurationSelection identity={JSON.stringify([id,selected])} read={() => readPlan(id)} select={recordId => update({selectedRecordId:recordId,chooseRecord:undefined})}/>}
+    {source && errors && <Button onClick={returnToLog}>返回变更日志</Button>}
       {!errors && !valid && <Typography role="status">正在读取…</Typography>}
       {valid && (
         <ObjectDetailSheet
@@ -263,14 +260,14 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
           }
           tabs={
             !editing &&
-            !source && data?.history && (
+            !source && hasHistory && (
               <Tabs
                 aria-label="薪酬计划详情"
                 value={historyTab ? 'history' : 'basic'}
                 onChange={(_, value) => update({ tab: value === 'history' ? value : undefined })}
               >
                 <Tab id="plan-basic-tab" aria-controls="plan-basic-panel" label="基本资料" value="basic" />
-                {data?.history && <Tab id="plan-history-tab" aria-controls="plan-history-panel" label="变更日志" value="history" />}
+                {hasHistory && <Tab id="plan-history-tab" aria-controls="plan-history-panel" label="变更日志" value="history" />}
               </Tabs>
             )
           }
@@ -293,7 +290,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
             )
           }
         >
-          <ObjectViewPanels prefix="plan" values={!editing && !source && data?.history ? ['basic', 'history'] : []} selected={historyTab ? 'history' : 'basic'}>
+          <ObjectViewPanels prefix="plan" values={!editing && !source && hasHistory ? ['basic', 'history'] : []} selected={historyTab ? 'history' : 'basic'}>
           {readyToEdit ? (
             <PlanEditor
               recovered={recovery.input}

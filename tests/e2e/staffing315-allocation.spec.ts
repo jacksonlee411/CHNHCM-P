@@ -266,6 +266,12 @@ test('315 空部门定额与原件、未来冲突及获权小计', async ({ page
   await click('查看保存结果');
   await expect(value(page, '待分配')).toHaveText('20');
   await expect(value(page, '操作时间').locator('time')).toHaveAttribute('datetime', /.+/);
+  await click('查看指定日');
+  await date('统计日期').fill(jan);
+  await click('查询统计');
+  await expect(page.getByRole('button',{name:'更多操作',exact:true})).toHaveCount(0);
+  await click(jan);
+  await expect(page).toHaveURL(url=>!!url.searchParams.get('selectedRecordId'));
   await click('更多操作');
   await click308(page, page.getByRole('menuitem', { name: '更正部门总额', exact: true }));
   await expect(page.getByRole('spinbutton', { name: /部门总额/ })).toHaveValue('20');
@@ -319,6 +325,7 @@ test('315 空部门定额与原件、未来冲突及获权小计', async ({ page
   await date('调整原因').fill('五月补三编');
   await click('保存');
   await expect(value(page, '部门总额')).toHaveText('3');
+  await click(may);
   await click('更多操作');
   await click308(page, page.getByRole('menuitem', { name: '更改总额生效日' }));
   await date('生效日期').fill('2027-06-01');
@@ -335,7 +342,7 @@ test('315 空部门定额与原件、未来冲突及获权小计', async ({ page
   await expect(value(page, '部门总额')).toHaveText('3');
   await click('返回当前资料');
   await expect(page.getByText('当前资料中没有所选记录，请重新选择。', { exact: true })).toBeVisible();
-  await click('查看默认记录');
+  await click('返回按日统计');
   await expect(value(page, '部门总额')).toHaveText('0');
   await expect(axis.getByRole('button', { name: '2027-06-01', exact: true })).toHaveCount(0);
   const original = await request(

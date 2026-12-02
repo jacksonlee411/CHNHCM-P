@@ -15,11 +15,12 @@ type ReplenishmentRecord struct {
 }
 type ReplenishmentChange struct {
 	Date     string `json:"date"`
-	Paused   bool   `json:"paused"`
+	Paused   *bool  `json:"paused"`
 	Reason   string `json:"reason"`
 	Expected string `json:"expected"`
 }
 type ReplenishmentView struct {
+	DateAvailable bool                  `json:"dateAvailable"`
 	Handover      *int                  `json:"handoverOccupied,omitempty"`
 	TotalOccupied *int                  `json:"totalOccupied,omitempty"`
 	Quota         *int                  `json:"quota,omitempty"`
