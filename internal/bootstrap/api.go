@@ -39,6 +39,7 @@ type API struct {
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	a.accessRoutes(mux)
+	a.objectCatalogRoutes(mux)
 	a.personnelRoutes(mux)
 	a.departmentRoutes(mux)
 	a.enterpriseRoutes(mux)
@@ -304,6 +305,12 @@ func queryValues(r *http.Request, names ...string) (url.Values, error) {
 		for _, n := range names {
 			if n == k {
 				found = true
+			}
+		}
+		switch k {
+		case "sourceVersion", "selectedRecordId", "recordId", "adoptedRef", "selectedAwardId", "legacyDay":
+			if len(v) == 1 && v[0] == "" {
+				return nil, foundation.Fail(400, "M02_INVALID_INPUT", "所选来源或记录不能为空")
 			}
 		}
 		if !found || len(v) != 1 {

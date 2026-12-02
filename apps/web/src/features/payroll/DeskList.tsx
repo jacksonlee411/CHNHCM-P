@@ -78,7 +78,7 @@ export function DeskList({
     [draft, setDraft] = useState(''),
     [failure, setFailure] = useState<{ keyword: string; text: string }>();
   const [searching, setSearching] = useState(false),
-    request = useRef(0),
+    request = useRef<{ key: string; href: string } | undefined>(undefined),
     edited = useRef(false);
   const ref = params.get('ref') || '',
     sort = params.get('sort') || 'number',
@@ -130,22 +130,25 @@ export function DeskList({
       ownRef.current = undefined;
     }
     if (denied || (desk && !desk.searchable)) {
+      request.current = undefined;
+      waitingFor.current = undefined;
+      setSearching(false);
       edited.current = false;
       setDraft('');
       setFailure(undefined);
     } else if (desk && !edited.current) setDraft(desk.keyword);
   }, [desk, ref, denied]);
   useLayoutEffect(() => {
+    if (request.current?.key === location.key) return;
+    request.current = undefined;
     if (waitingFor.current !== ref || nav === 'POP') {
       waitingFor.current = undefined;
       setSearching(false);
     }
     setFailure(undefined);
     if (nav === 'POP') edited.current = false;
-    return () => {
-      request.current++;
-    };
   }, [location.key, nav, ref]);
+  useLayoutEffect(() => () => { request.current = undefined; }, []);
   useLayoutEffect(() => {
     if (waitingFor.current === ref && (desk || error)) {
       waitingFor.current = undefined;
@@ -158,15 +161,18 @@ export function DeskList({
   };
   async function search(keyword: string) {
     const revision = editVersion.current,
-      token = ++request.current,
+      token = { key: window.history.state?.key ?? 'default', href: window.location.href },
       same = sessionGuard(),
       text = keyword.trim();
+    request.current = token;
+    const active = () => request.current === token && token.href === window.location.href &&
+      token.key === (window.history.state?.key ?? 'default') && same();
     setFailure(undefined);
     setSearching(true);
     waitingFor.current = undefined;
     try {
       const next = text === desk?.keyword ? ref : text ? (await queryRef(session, text)).ref : '';
-      if (request.current !== token || !same()) return;
+      if (!active()) return;
       ownRef.current = next;
       if (next !== ref) waitingFor.current = next;
       if (revision === editVersion.current) {
@@ -175,10 +181,13 @@ export function DeskList({
       }
       change({ ref: next, page: '1' });
     } catch (e) {
-      if (request.current === token && same())
+      if (active())
         setFailure({ keyword, text: e instanceof Error ? e.message : '查询暂不可用' });
     } finally {
-      if (request.current === token && same() && waitingFor.current === undefined) setSearching(false);
+      if (active()) {
+        request.current = undefined;
+        if (waitingFor.current === undefined) setSearching(false);
+      }
     }
   }
   const link = (row: Row) => {

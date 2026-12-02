@@ -11,6 +11,7 @@ import sys
 from urllib.parse import unquote, urlsplit
 import zipfile
 from context_registry import slice_errors
+from object_catalog import REGISTER, catalog_errors, previous_keys
 from design_revisions import resolve_hashes, historical_source_exists
 from document_catalog import catalog_matches
 from document_governance import (
@@ -81,6 +82,8 @@ require(len(contexts['contexts']) == 17 and len(modules) == len(set(modules)), '
 require(set(modules) == {f'M{i:02}' for i in range(1, 21)} | {'X02', 'X03', 'X06'}, 'context module coverage')
 require(contexts['first_slice'] == 'M02', 'context first slice mismatch')
 errors.extend(slice_errors(ROOT, contexts['contexts'], {r['path'] for r in registry['governance']['verification_records']}))
+
+errors.extend(catalog_errors(ROOT, read_json(str(REGISTER)), contexts["contexts"], registry, previous_keys(ROOT)))
 
 baseline = read_json('docs/reference/baselines.json')
 supplemental_sources = read_json('docs/reference/ui-sources.json')['sources']

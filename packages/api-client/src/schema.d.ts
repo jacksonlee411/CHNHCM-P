@@ -36,6 +36,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/object-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBusinessObjectTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/object-catalog/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readBusinessObjectType"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session/login": {
         parameters: {
             query?: never;
@@ -6311,6 +6343,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compensation/grade-rates/{id}/on-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCompensationRateOnDate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compensation/plans/{id}/on-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCompensationPlanOnDate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/compensation/plans/{id}/history": {
         parameters: {
             query?: never;
@@ -6415,6 +6479,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["prepareBasePay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compensation/assignments/{assignmentId}/base-pay/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAwardSelection"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6951,16 +7031,22 @@ export interface components {
             };
             current: boolean;
         };
+        AwardDate: {
+            /** Format: uuid */
+            awardId: string;
+            /** Format: date */
+            effectiveDate: string;
+        };
+        AwardSelection: {
+            /** Format: uuid */
+            resolvedAwardId?: string;
+            dates: components["schemas"]["AwardDate"][];
+        };
         PayTimeline: {
             /** Format: uuid */
             assignmentId: string;
             version: string;
-            dates: {
-                /** Format: uuid */
-                awardId: string;
-                /** Format: date */
-                effectiveDate: string;
-            }[];
+            dates: components["schemas"]["AwardDate"][];
             current?: components["schemas"]["PayAward"];
             /** Format: date */
             from?: string;
@@ -7076,7 +7162,17 @@ export interface components {
             /** Format: uuid */
             rateId: string;
         };
+        CompensationPlanRatePeriod: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            endInclusive?: string;
+            name?: string;
+            code?: string;
+            record?: components["schemas"]["CompensationRateRecord"];
+        };
         CompensationPlanRate: {
+            periods?: components["schemas"]["CompensationPlanRatePeriod"][];
             /** Format: uuid */
             gradeId: string;
             /** Format: uuid */
@@ -7092,6 +7188,10 @@ export interface components {
             open?: boolean;
         };
         CompensationPlanTarget: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            endInclusive?: string;
             /** Format: uuid */
             gradeId?: string;
             amount: string;
@@ -7223,8 +7323,6 @@ export interface components {
                     available: boolean;
                 };
             };
-            /** Format: date */
-            businessAt: string;
             readable: string[];
         };
         CompensationPlanList: {
@@ -7275,7 +7373,7 @@ export interface components {
         CompensationReference: {
             open?: boolean;
             /** Format: date */
-            businessAt: string;
+            businessAt?: string;
             /** Format: uuid */
             sourceVersion: string;
             /** Format: uuid */
@@ -8461,6 +8559,7 @@ export interface components {
             occupied?: number;
             covered: boolean;
             canChange: boolean;
+            dateAvailable: boolean;
             paused: boolean;
             version: string;
             exempt?: number;
@@ -10082,7 +10181,43 @@ export interface components {
             at: string;
             request: string;
         };
+        BusinessObjectType: {
+            key: string;
+            module: string;
+            name: string;
+            model: string;
+            /** @description 维护或使用本类型的业务角色说明。实际权限由业务入口判定。 */
+            roles: string;
+            menu: string;
+            entrySummary: string;
+            unit: string;
+            identity: string;
+            dates: string;
+            lifecycle: string;
+            parent?: string;
+            /** @description 本版仓库内的现行业务合同路径。 */
+            contract: string;
+            pageSource: string;
+            serverSource: string;
+            selection: string;
+            verifiedScope: string;
+            reviewConditions: string;
+            /** @description 本版仓库相对路径，指向已登记的验收资料。 */
+            evidence: string[];
+            /** @description 可复跑的用例名称及其所在项目文件。 */
+            testCases: {
+                file: string;
+                name: string;
+            }[];
+        };
+        BusinessObjectDescription: {
+            object: components["schemas"]["BusinessObjectType"];
+            parentName?: string;
+            entryPath?: string;
+            entryUnavailable?: boolean;
+        };
         AccessManagementView: {
+            canReadObjectCatalog?: boolean;
             /** Format: date */
             today?: string;
             roleRecords?: components["schemas"]["AccessDefinition"][];
@@ -12477,7 +12612,7 @@ export interface components {
             headSourceVersion: string;
             resolvedSourceVersion: string;
             timeline: components["schemas"]["StaffingRecord"][];
-            selectedRecord: components["schemas"]["StaffingRecord"];
+            selectedRecord: components["schemas"]["StaffingRecord"] | null;
             selectionMissing: boolean;
             readOnly: boolean;
             capabilities: components["schemas"]["StaffingCapabilities"];
@@ -12701,7 +12836,7 @@ export interface components {
             headSourceVersion: string;
             resolvedSourceVersion: string;
             timeline: components["schemas"]["StaffingRecord"][];
-            selectedRecord: components["schemas"]["StaffingRecord"];
+            selectedRecord: components["schemas"]["StaffingRecord"] | null;
             selectionMissing: boolean;
             readOnly: boolean;
             capabilities: components["schemas"]["StaffingCapabilities"];
@@ -12872,7 +13007,7 @@ export interface components {
             headSourceVersion: string;
             resolvedSourceVersion: string;
             timeline: components["schemas"]["StaffingRecord"][];
-            selectedRecord: components["schemas"]["StaffingRecord"];
+            selectedRecord: components["schemas"]["StaffingRecord"] | null;
             selectionMissing: boolean;
             readOnly: boolean;
             capabilities: components["schemas"]["StaffingCapabilities"];
@@ -13160,7 +13295,7 @@ export interface components {
             headSourceVersion: string;
             resolvedSourceVersion: string;
             timeline: components["schemas"]["GradeRecord"][];
-            selectedRecord: components["schemas"]["GradeRecord"];
+            selectedRecord: components["schemas"]["GradeRecord"] | null;
             selectionMissing: boolean;
             readOnly: boolean;
             capabilities: components["schemas"]["StaffingCapabilities"];
@@ -13398,7 +13533,7 @@ export interface components {
             headSourceVersion: string;
             resolvedSourceVersion: string;
             timeline: components["schemas"]["GradeLadderRecord"][];
-            selectedRecord: components["schemas"]["GradeLadderRecord"];
+            selectedRecord: components["schemas"]["GradeLadderRecord"] | null;
             selectionMissing: boolean;
             readOnly: boolean;
             capabilities: components["schemas"]["StaffingCapabilities"];
@@ -13824,7 +13959,12 @@ export interface components {
             /** Format: date */
             firstEffectiveDate?: string;
             /** @description 当前获权的部门总额及直属启用岗位分配变化日，升序去重 */
-            allocationDates?: string[];
+            allocationDates?: {
+                /** Format: date */
+                date: string;
+                /** Format: uuid */
+                departmentTotalRecordId?: string;
+            }[];
             /**
              * Format: date
              * @description 调整编制表单的办理日期默认值
@@ -14148,6 +14288,66 @@ export interface operations {
                 };
             };
             /** @description Rejected or unavailable; unknown writes must resolve their original identity. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBusinessObjectTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前构建已交付的对象类型 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessObjectType"][];
+                };
+            };
+            /** @description 读取被拒绝或失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readBusinessObjectType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 对象类型说明及获权办理入口 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessObjectDescription"];
+                };
+            };
+            /** @description 读取被拒绝或失败 */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -29344,7 +29544,6 @@ export interface operations {
         parameters: {
             query?: {
                 recordId?: string;
-                businessAt?: string;
             };
             header?: never;
             path: {
@@ -29612,7 +29811,6 @@ export interface operations {
         parameters: {
             query?: {
                 recordId?: string;
-                businessAt?: string;
             };
             header?: never;
             path: {
@@ -29667,6 +29865,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompensationReceipt"];
+                };
+            };
+            /** @description Request rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCompensationRateOnDate: {
+        parameters: {
+            query: {
+                businessAt: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized compensation result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompensationRate"];
+                };
+            };
+            /** @description Request rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCompensationPlanOnDate: {
+        parameters: {
+            query: {
+                businessAt: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized compensation result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompensationPlan"];
                 };
             };
             /** @description Request rejected or unavailable */
@@ -29913,6 +30177,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayDetail"];
+                };
+            };
+            /** @description Request rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getAwardSelection: {
+        parameters: {
+            query?: {
+                legacyDay?: string;
+            };
+            header: {
+                "X-Base-Pay-Format": "4";
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized base pay result */
+            200: {
+                headers: {
+                    "X-Base-Pay-Format": "4";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwardSelection"];
                 };
             };
             /** @description Request rejected or unavailable */

@@ -42,19 +42,20 @@ function DepartmentDates({
   choose,
 }: {
   day: string;
-  dates?: string[];
-  choose: (day: string, fromAxis: boolean) => void;
+  dates?: Department['allocationDates'];
+  choose: (day: string, fromAxis: boolean, recordId?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState(day);
   const trigger = useRef<HTMLButtonElement>(null);
-  const selected = dates.includes(day) ? day : undefined;
+  const days = dates.map(node => node.date);
+  const selected = days.includes(day) ? day : undefined;
   return (
     <Stack gap={0.5}>
       <Stack direction={{ xs: 'column', md: 'row' }} alignItems={{ md: 'center' }} gap={1}>
         {dates.length > 0 && (
           <Box sx={{ minWidth: 0, flex: 1 }}>
-            <EffectiveDates dates={dates} selected={selected} onSelect={(date) => choose(date, true)} />
+            <EffectiveDates dates={days} selected={selected} onSelect={(date) => choose(date, true, dates.find(node => node.date===date)?.departmentTotalRecordId)} />
           </Box>
         )}
         <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
@@ -188,10 +189,10 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
   for (const k of ['at', 'sourceVersion', 'selectedRecordId', 'tab', ...logKeys]) back.delete(k);
   const selected = view?.selectionMissing ? undefined : view;
   const snapshot = !version && !!selected;
-  function chooseDay(date: string, fromAxis: boolean) {
-    if (date === view?.businessAt && !record) return;
+  function chooseDay(date: string, fromAxis: boolean, selectedRecordId = '') {
+    if (date === view?.businessAt && selectedRecordId === record) return;
     focusDate.current = fromAxis ? 'axis' : 'specified';
-    patch({ at: date, selectedRecordId: '', tab: '', logReturn: '' });
+    patch({ at: date, selectedRecordId, tab: '', logReturn: '' });
   }
   const finish = (result: Result, date: string) => {
     setNotice(quotaSavedNotice(result));
@@ -244,7 +245,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
   type Operation = keyof typeof departmentRecordLabels | 'group';
   const operations: Operation[] = [];
   if (snapshot && (view?.canSetTotal || view?.members.some((m) => m.canAllocate))) operations.push('group');
-  if (snapshot && selected?.recordId) {
+  if (snapshot && record && selected?.recordId === record) {
     for (const op of view?.actions ?? [])
       if (op === 'redate' || op === 'correct' || op === 'delete') operations.push(op);
   }
@@ -309,7 +310,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
       {view && record && !selected && (
         <Alert
           severity="warning"
-          action={<Button onClick={() => patch({ selectedRecordId: '' })}>查看默认记录</Button>}
+          action={<Button onClick={() => patch({ selectedRecordId: '' })}>返回按日统计</Button>}
         >
           {missingQuotaRecord}
         </Alert>

@@ -82,6 +82,9 @@ export const payDetail = (assignmentId: string, selectedAwardId?: string) =>
       params: { header: writeFormat, path: { assignmentId }, query: { selectedAwardId } },
     })
     .then((result) => unwrapPay(result, validTimeline, '4'));
+export const paySelection = (assignmentId: string, legacyDay?: string) =>
+  api.GET('/api/v1/compensation/assignments/{assignmentId}/base-pay/selection', {params:{path:{assignmentId},header:writeFormat,query:{legacyDay}}})
+    .then(result => unwrapPay(result, value => Array.isArray(value.dates), '4'));
 export const payContext = (
   assignmentId: string,
   businessAt: string,

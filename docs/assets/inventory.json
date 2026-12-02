@@ -11929,6 +11929,39 @@
         "internal/bootstrap/directed_query_upgrade_integration_test.go",
         "internal/bootstrap/base_pay_scope_integration_test.go"
       ]
+    },
+    {
+      "id": "NATIVE-V409-OBJECTS",
+      "category": "verification",
+      "document": "CHNHCM-409",
+      "source": {
+        "repository": "CHNHCM",
+        "commit": "466c310240f02b42fd9202400d0b91479363891d",
+        "path": "docs/verification/data/406-detail-object-survey/objects.csv",
+        "excerpt": "406 对象类型总表（完整文件）",
+        "file_sha256": "815c1d2b23ff72d7eb1cce3521111dbf5b8671b76b55ba7731ef32f53e4eb9ed",
+        "sha256": "815c1d2b23ff72d7eb1cce3521111dbf5b8671b76b55ba7731ef32f53e4eb9ed"
+      },
+      "preserved_in": {
+        "file": "docs/verification/data/406-detail-object-survey/objects.csv"
+      },
+      "target_owner": "产品目录及各业务模块维护者",
+      "disposition": "继承 45 个类型键和跨环境治理列，核对现行合同、408 维护边界及六个后续类型，用仓库相对位置和稳定用例名追溯证据。",
+      "state": {
+        "registered": true,
+        "extracted": true,
+        "implemented": true,
+        "verified": true
+      },
+      "new_evidence": [
+        "docs/verification/409-business-object-catalog.md",
+        "docs/verification/409-business-object-catalog-columns.md"
+      ],
+      "target_files": [
+        "internal/bootstrap/objectcatalog/register.json",
+        "scripts/object_catalog.py",
+        "internal/bootstrap/object_catalog_integration_test.go"
+      ]
     }
   ]
 }

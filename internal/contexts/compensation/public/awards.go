@@ -102,6 +102,10 @@ type PayDetail struct {
 	Message           string     `json:"message,omitempty"`
 	Candidates        []PayBasis `json:"candidates"`
 }
+type AwardSelection struct {
+	ResolvedAwardID string      `json:"resolvedAwardId,omitempty"`
+	Dates           []AwardDate `json:"dates"`
+}
 type AwardDate struct {
 	ID  string `json:"awardId"`
 	Day string `json:"effectiveDate"`
@@ -155,6 +159,7 @@ type AwardService interface {
 	PayHistoryAccess(context.Context, foundation.Credentials, string) (bool, error)
 	PayHistory(context.Context, foundation.Credentials, string) ([]foundation.HistoryEntry, error)
 	PayAccess(context.Context, foundation.Credentials, string, string) (bool, error)
+	AwardSelection(context.Context, foundation.Credentials, string, string) (AwardSelection, error)
 	AwardTimeline(context.Context, foundation.Credentials, string, string) (PayTimeline, error)
 	BasePay(context.Context, foundation.Credentials, string, PayQuery) (PayDetail, error)
 	ConfirmAward(context.Context, foundation.Credentials, string, string, string, ConfirmAward) (AwardReceipt, error)

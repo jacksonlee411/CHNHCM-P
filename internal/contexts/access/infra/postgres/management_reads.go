@@ -195,6 +195,7 @@ func (m *manager) view(q access.ManagementQuery) (v access.ManagementView, err e
 		}
 	}
 	if q.Area == "context" {
+		v.CanReadObjectCatalog = m.root
 		return v, nil
 	}
 	if !m.areaOK(q.Area) {

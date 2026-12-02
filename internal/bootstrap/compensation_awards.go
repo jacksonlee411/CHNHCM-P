@@ -42,6 +42,15 @@ func (a *API) compensationAwardRoutes(mux *http.ServeMux) {
 		v, e := a.Runtime.Compensation.AwardTimeline(r.Context(), credentials(r), r.PathValue("assignmentId"), q.Get("selectedAwardId"))
 		respond(w, 200, v, e)
 	})
+	handleAward("GET "+base+"/selection", "4", func(w http.ResponseWriter, r *http.Request) {
+		q, e := queryValues(r, "legacyDay")
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Compensation.AwardSelection(r.Context(), credentials(r), r.PathValue("assignmentId"), q.Get("legacyDay"))
+		respond(w, 200, v, e)
+	})
 	handleAward("GET "+base+"/context", "4", func(w http.ResponseWriter, r *http.Request) {
 		q, e := queryValues(r, "businessAt", "action", "candidatePage", "planId", "comparisonMonths", "selectedAwardId", "expectedRevision")
 		if e != nil {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Alert, Button, MenuItem } from '@mui/material';
-import { ApiError, sessionGuard } from '@chnhcm/api-client';
+import { ApiError } from '@chnhcm/api-client';
 import {
   ObjectDetailField,
   ObjectDetailSection,
@@ -23,7 +23,7 @@ import { type Principal, type Action, type Receipt } from './rates';
 export type PlanDraftBackup = { original: Draft; draft: Draft };
 type Props = {
   recovered?: PlanDraftBackup;
-  onDenied: (input: PlanDraftBackup) => void;
+  onRefresh: (input: PlanDraftBackup, denied?: boolean) => void;
   session: Principal;
   detail?: PlanDetail;
   action: Action;
@@ -35,7 +35,6 @@ type Props = {
   onCancel: () => void;
   onSaved: (r: Receipt) => void;
   onReload: () => void;
-  onRefresh: () => void;
 };
 export function PlanEditor(props: Props) {
   const { session, detail, action, fields, onSaved, onReload } = props;
@@ -56,8 +55,7 @@ export function PlanEditor(props: Props) {
     });
   const [basis, setBasis] = useState({ version: detail?.sourceVersion, revision: detail?.record.revision });
   const [issue, setIssue] = useState<{ field?: string; text: string }>(),
-    [conflict, setConflict] = useState(false),
-    [rereading, setRereading] = useState(false);
+    [conflict, setConflict] = useState(false);
   const capabilityKey = JSON.stringify([fields, props.scopeDimensions]);
   const previousFields = useRef(capabilityKey),
     saved = useRef(false);
@@ -120,29 +118,6 @@ export function PlanEditor(props: Props) {
       previousFields.current = capabilityKey;
     }
   }, [capabilityKey, detail]);
-  const reread = async () => {
-    if (!detail || rereading) return;
-    const current = sessionGuard();
-    setRereading(true);
-    try {
-      const fresh = await readPlan(detail.id, detail.record.recordId);
-      if (!current()) return;
-      if (!fresh.actions[action]) {
-        onReload();
-        return;
-      }
-      refreshFrom(fresh, fresh.actions[action], fresh.scopeDimensions);
-      setConflict(false);
-      props.onRefresh();
-    } catch (e) {
-      if (current()) {
-        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) onReload();
-        else setIssue({ text: message(e) });
-      }
-    } finally {
-      if (current()) setRereading(false);
-    }
-  };
   useEffect(() => {
     if (conflict) { focusObjectField('plan-reread', 'plan-error'); return; }
     if (!issue) return;
@@ -152,7 +127,7 @@ export function PlanEditor(props: Props) {
   const busy = pending || sessionBlocked || flow.inFlight || flow.unknown;
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (busy || stale || rereading) return;
+    if (busy || stale) return;
     const c: PlanInput = { action };
     if (creating) c.code = draft.code;
     else
@@ -174,7 +149,7 @@ export function PlanEditor(props: Props) {
       const e = result.error;
       if (e instanceof ApiError && e.status === 403) {
         flow.clearPayload();
-        props.onDenied({ original, draft });
+        props.onRefresh({ original, draft }, true);
         return;
       }
       if (e instanceof ApiError && [401, 404].includes(e.status)) {
@@ -195,7 +170,7 @@ export function PlanEditor(props: Props) {
         variant="contained"
         type="submit"
         form="compensation-plan-form"
-        disabled={busy || stale || rereading}
+        disabled={busy || stale}
         color={deleting ? 'error' : 'primary'}
       >
         {deleting
@@ -234,7 +209,7 @@ export function PlanEditor(props: Props) {
             <Alert
               severity="warning"
               action={
-                <Button id="plan-reread" disabled={rereading} onClick={() => void reread()}>
+                <Button id="plan-reread" onClick={() => props.onRefresh({ original, draft })}>
                   重新读取
                 </Button>
               }

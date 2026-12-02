@@ -85,8 +85,12 @@ func TestEnterprise304MaintenanceAndRecovery(t *testing.T) {
 		t.Fatal("deletion preview did not show predecessor")
 	}
 	originalSummary := record304(head)["operationSummary"]
-	save("/records/"+rid+"/delete", map[string]any{"expectedSourceVersion": head["headSourceVersion"], "expectedRecordRevision": record304(head)["revision"]}, 200)
-	deleted := b.call("GET", path+"?selectedRecordId="+rid, nil, "", 200)
+	receipt := save("/records/"+rid+"/delete", map[string]any{"expectedSourceVersion": head["headSourceVersion"], "expectedRecordRevision": record304(head)["revision"]}, 200)
+	missing := b.call("GET", path+"?selectedRecordId="+rid, nil, "", 200)
+	if missing["selectionMissing"] != true || missing["selectedRecord"] != nil {
+		t.Fatal("已删企业记录须重选", missing)
+	}
+	deleted := b.call("GET", path+"?selectedRecordId="+rid+"&sourceVersion="+receipt["sourceVersion"].(string), nil, "", 200)
 	if !reflect.DeepEqual(originalSummary, record304(deleted)["operationSummary"]) {
 		t.Fatal("deleted original summary changed")
 	}

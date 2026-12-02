@@ -24,7 +24,7 @@ type WriteRate struct {
 
 type Reference struct {
 	Open          bool   `json:"open,omitempty"`
-	BusinessAt    string `json:"businessAt"`
+	BusinessAt    string `json:"businessAt,omitempty"`
 	SourceVersion string `json:"sourceVersion"`
 	RecordID      string `json:"recordId"`
 	Revision      string `json:"revision"`
@@ -132,7 +132,8 @@ type RateService interface {
 	Menu(context.Context, foundation.Credentials) (MenuAccess, error)
 	RateContext(context.Context, foundation.Credentials) (RateContext, error)
 	ListRates(context.Context, foundation.Credentials, RateQuery) (RateList, error)
-	ReadRate(context.Context, foundation.Credentials, string, string, string) (RateDetail, error)
+	RateOnDate(context.Context, foundation.Credentials, string, string) (Rate, error)
+	ReadRate(context.Context, foundation.Credentials, string, string) (RateDetail, error)
 	RateHistory(context.Context, foundation.Credentials, string, string) ([]Change, error)
 	SaveRate(context.Context, foundation.Credentials, string, string, WriteRate) (Receipt, error)
 	RateReceipt(context.Context, foundation.Credentials, string) (Receipt, error)
