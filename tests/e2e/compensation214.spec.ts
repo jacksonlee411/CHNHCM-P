@@ -370,7 +370,7 @@ test('513 残缺及重复来源在业务父页停止读取', async ({page}) => {
     ['/settings/staffing/positions/'+id+'/quota','sourceVersion','/api/v1/staffing-quotas/positions/'+id],
     ['/settings/staffing/quotas/departments/'+id,'sourceVersion','/api/v1/staffing-quotas/departments/'+id],
     ['/recruiting/offers/'+id,'sourceVersion','/api/v1/recruiting/offers/'+id],
-    ...['allowanceId','allowanceRevision'].map((key):[string,string,string]=>['/personnel/employees/'+id+'/assignments/'+id,key,'/api/v1/compensation/assignments/'+id+'/base-pay']),
+    ...['allowanceId','allowanceRevision'].map((key):[string,string,string]=>['/personnel/employees/'+id+'/assignments/'+id,key,'/api/v1/compensation/assignments/'+id+'/allowances']),
     ...['grade-rates','plans'].map((kind):[string,string,string]=>['/settings/compensation/'+kind+'/'+id,'sourceVersion','/api/v1/compensation/'+kind+'/'+id]),
     ...['job-functions','job-families','jobs','grades','grade-ladders','positions'].map((kind):[string,string,string]=>['/settings/staffing/'+kind+'/'+id,'sourceVersion','/api/v1/'+kind+'/'+id]),
   ];
@@ -379,11 +379,15 @@ test('513 残缺及重复来源在业务父页停止读取', async ({page}) => {
     try {
       const requests: string[] = [];
       bookmark.on('request', req => requests.push(new URL(req.url()).pathname));
-      for (const query of [key+'=',key+'='+id+'&'+key+'='+id]) {
+      const queries = [key+'=',key+'='+id+'&'+key+'='+id];
+      if (api.endsWith('/allowances')) queries.push(key+'='+id);
+      for (const query of queries) {
         const start = requests.length;
         await bookmark.goto(route+'?'+query);
         await expect(bookmark.getByRole('alert').filter({hasText:'资料链接无效'}), route+'?'+query).toBeVisible({timeout:20000});
-        expect(requests.slice(start), route).not.toContain(api);
+        const reads = requests.slice(start);
+        expect(reads, route).not.toContain(api);
+        if (api.endsWith('/allowances')) expect(reads.some(path => path.startsWith('/api/v1/compensation/allowances/')), route).toBe(false);
       }
     } finally {
       await bookmark.close();
@@ -391,7 +395,8 @@ test('513 残缺及重复来源在业务父页停止读取', async ({page}) => {
     let endpoint=api, field='sourceVersion';
     if(key==='adoptedRef') field=key;
     if(key==='source') field='source';
-    if(api.includes('/compensation/')) endpoint+='/history';
+    if (api.endsWith('/allowances')) field=key;
+    else if(api.includes('/compensation/')) endpoint+='/history';
     if(key==='structureVersion') endpoint='/api/v1/position-hierarchies/reporting/structure';
     for (const value of ['',id+'&'+field+'='+id]) {
       const resp=await request(page,'GET',endpoint+'?'+field+'='+value);

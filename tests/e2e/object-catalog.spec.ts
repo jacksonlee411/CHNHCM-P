@@ -211,7 +211,7 @@ test('原生 200% 通过设置查找对象并返回原行', async () => {
     await query.fill('工资期');
     await query.press('Enter');
     await p.getByRole('button', { name: '验证与复核', exact: true }).click();
-    await expect(p.getByRole('grid').getByText(/工作日和自然日工资期分别计算分母/)).toBeVisible();
+    await expect(p.getByRole('grid').getByText(/同月主兼岗共用工资期，按各自组日历计算并保存原件/)).toBeVisible();
     const row = p.getByRole('link', { name: '工资期', exact: true });
     await row.focus();
     await row.press('Enter');
