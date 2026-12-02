@@ -88,7 +88,7 @@ export function StaffingEditor({
   const pair = action.includes('LIFECYCLE_PAIR'),
     maintain = action === 'MAINTAIN_LIFECYCLE_PAIR',
     deleting = action === 'DELETE' || action === 'DELETE_LIFECYCLE_PAIR';
-  const baseline = maintain ? detail?.pairContext?.reactivation : detail?.selectedRecord;
+  const baseline = maintain ? detail?.pairContext?.reactivation : detail?.selectedRecord ?? undefined;
   const fields = (detail?.capabilities ?? context.capabilities).actionFields[action] ?? [];
   const [values, setValues] = useState<Record<string, string>>(() =>
       Object.fromEntries(staff.dataFields(k).map((f) => [f, draft?.values[f] ?? text(baseline, f)])),
@@ -158,7 +158,7 @@ export function StaffingEditor({
     code, date, stop, start, type, reason, stopReason, startReason, reasonTouched,
   });
   const recheck = async () => {
-    if (!detail || reloadRequest.current) return;
+    if (!detail?.selectedRecord || reloadRequest.current) return;
     const abort = new AbortController(), same = sessionGuard();
     reloadRequest.current = abort;
     setReloading(true);
@@ -184,7 +184,7 @@ export function StaffingEditor({
     } catch (e) {
       if (abort.signal.aborted || !same()) return;
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
-        onAccessChanged('denied');
+        onAccessChanged('denied',scalarDraft());
       } else {
         setError(e instanceof ApiError ? e.message : '暂时无法读取当前资料，请重试。');
       }
@@ -268,7 +268,7 @@ export function StaffingEditor({
           v.classification = { operationType: type, operationReason: reason };
       }
     } else if (pair) {
-      if (action === 'INSERT_LIFECYCLE_PAIR') v.anchorRecordId = detail?.selectedRecord.recordId;
+      if (action === 'INSERT_LIFECYCLE_PAIR') v.anchorRecordId = detail?.selectedRecord?.recordId;
       else {
         v.deactivationRecordId = detail?.pairContext?.deactivation.recordId;
         v.deactivationRevision = detail?.pairContext?.deactivation.revision;
@@ -283,7 +283,7 @@ export function StaffingEditor({
         v.changes = changes;
       }
     } else {
-      v.anchorRecordId = detail?.selectedRecord.recordId;
+      v.anchorRecordId = detail?.selectedRecord?.recordId;
       v.effectiveDate = date;
       v.operationType = action === 'ADD' ? 'CHANGE' : action;
       if (k === 'position') v.operationReason = reason;

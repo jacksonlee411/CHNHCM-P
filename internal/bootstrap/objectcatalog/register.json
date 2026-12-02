@@ -922,12 +922,13 @@
       "menu": "设置 → 职务配置 → 部门编制分配",
       "unit": "目标额度记录或同笔部门分配",
       "identity": "额度身份绑定目标种类＋目标 ID",
-      "dates": "统计日决定额度及用量。日节点与原额度修订分开",
+      "dates": "统计日决定额度及用量。维护部门总额须选中该笔生效记录，同日统计仍可单独查看。",
       "state": "delivered",
       "contract": "docs/specs/m03/313-position-capacity-contract.md",
       "evidence": [
         "docs/verification/408-catalog-maintenance-phase5.md",
-        "docs/verification/315-department-quota-allocation.md"
+        "docs/verification/315-department-quota-allocation.md",
+        "docs/verification/513-effective-date-selection-acceptance.md"
       ],
       "slices": [
         "岗位核编"
@@ -1321,12 +1322,13 @@
       "menu": "设置 → 薪酬配置 → 职级薪酬标准",
       "unit": "一份职级薪酬标准记录",
       "identity": "实例内职级、币种、频率、单位共同定位",
-      "dates": "制度期限决定可选日期，资料按所选生效日及确切版本读取。",
+      "dates": "维护时选择一条生效记录。按日查询单独显示制度在查询日的值或空档，返回时保留原选中记录。",
       "state": "delivered",
       "contract": "docs/specs/m09/211-compensation-configuration.md",
       "evidence": [
         "docs/verification/408-catalog-maintenance-phase5.md",
-        "docs/verification/210-compensation-i1.md"
+        "docs/verification/210-compensation-i1.md",
+        "docs/verification/513-effective-date-selection-acceptance.md"
       ],
       "slices": [
         "职级薪酬标准"
@@ -1334,7 +1336,7 @@
       "verifiedScope": "两个独立期限内的标准可选，中间空档拒绝不满足全期覆盖的计划。",
       "roles": "获权薪酬制度维护人维护标准，计划维护人选用，薪酬查询者按字段权查看。",
       "entrySummary": "设置 → 薪酬配置 → 职级薪酬标准。计划选择薪标。",
-      "lifecycle": "标准有自己的制度期限。保护首版，删除误增非首版后按前版约定期限确定原日的值或空档。计划保留采用的标准修订。",
+      "lifecycle": "保护首版，允许删除误增的后续记录。原书签所指记录已删除时须重选才能维护。按日查询按剩余记录的制度期限取值，计划保留原采用。",
       "selection": "选择被两个计划共同采用的同一职级薪酬标准",
       "reviewConditions": "资料更正、改变期限或形成空档时，核对计划全期及原采用。",
       "pageSource": "apps/web/src/features/compensation/RateDetail.tsx",
@@ -1367,12 +1369,13 @@
       "menu": "设置 → 薪酬配置 → 薪酬计划",
       "unit": "一份薪酬计划版本",
       "identity": "实例内稳定计划编码，显式范围由 X02 持有",
-      "dates": "制度期限决定可选日期，资料按所选生效日及确切版本读取。",
+      "dates": "维护时选择一条生效记录。按日查询单独显示制度在查询日的值或空档，返回时保留原选中记录。",
       "state": "delivered",
       "contract": "docs/specs/m09/211-compensation-configuration.md",
       "evidence": [
         "docs/verification/408-catalog-maintenance-phase5.md",
-        "docs/verification/210-compensation-i2.md"
+        "docs/verification/210-compensation-i2.md",
+        "docs/verification/513-effective-date-selection-acceptance.md"
       ],
       "slices": [
         "按日维护薪酬计划及组成"
@@ -1380,7 +1383,7 @@
       "verifiedScope": "共享薪标不应使本计划津贴随另一计划改动",
       "roles": "获权薪酬制度维护人。薪酬经办人或查询者按字段权限读取。",
       "entrySummary": "设置 → 薪酬配置 → 薪酬计划。任职核定可查看制度。",
-      "lifecycle": "名称、期限、组成及适用范围随整版保存。删除误增非首版后按原日和前版期限定位，核定保留当次采用的计划。",
+      "lifecycle": "名称、期限、组成及适用范围随整版保存。书签所指记录已删除时须重选才能维护。核定保留当次采用的计划。",
       "selection": "选择含多个组成项、引用职级薪标并有范围版本的计划",
       "reviewConditions": "改变期限、组成或范围时，核对其他计划、前版约定末日及原标准。",
       "pageSource": "apps/web/src/features/compensation/PlanDetail.tsx",
@@ -1466,7 +1469,8 @@
       "contract": "docs/specs/m09/216-assignment-base-pay-contract.md",
       "evidence": [
         "docs/verification/408-catalog-maintenance-phase5.md",
-        "docs/verification/214-assignment-base-pay-implementation.md"
+        "docs/verification/214-assignment-base-pay-implementation.md",
+        "docs/verification/513-effective-date-selection-acceptance.md"
       ],
       "slices": [
         "任期个人基本月薪核定",
@@ -1476,7 +1480,7 @@
       "roles": "获权人事或薪酬经办人按实际任职办理核定，查询者按薪酬字段权限查阅。",
       "entrySummary": "人员名录 → 任职 → 薪酬 → 核定记录／核定时依据。",
       "lifecycle": "首次定薪、调薪、更正或撤去保存核定修订并形成相应下发版本，原核定按当次工资、计划及标准采用查回。",
-      "selection": "按实际任职、核定生效日和修订选择一次个人基本工资核定",
+      "selection": "按实际任职和核定记录身份选取一笔核定，按原修订查回。旧日期书签须能唯一定位仍有效的原核定。",
       "reviewConditions": "区分核定时的计划、标准和后续可见标准，核对撤去后的原件和下发。",
       "pageSource": "apps/web/src/features/compensation/BasePayPanel.tsx",
       "serverSource": "internal/contexts/compensation/infra/postgres/award_write.go",

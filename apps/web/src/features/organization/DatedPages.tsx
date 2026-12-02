@@ -1,3 +1,4 @@
+import { invalidIdentifier } from '../../shared/dated/SourceRoute';
 import { SubmissionError } from '../../shared/dated/submission';
 import { selectedReason } from './dated/reasons';
 import { usePathCursors } from './dated/usePathCursors';
@@ -317,7 +318,7 @@ export function ObjectNew({ session }: { session: Session }) {
   const { flow, sessionBlocked, pending: blockedByPending } = useSubmission({
     channel: businessUnit.submissions, owner: session, resolve: reference => businessUnit.resolve(session, reference),
     send: (body: CreateInput, id) => businessUnitApi.create!(body, { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': id }),
-    onResolved: result => { setError(''); if (result.outcome === 'accepted') { setDirty(false); navigate(`${BU_PATH}/${result.objectId}?${new URLSearchParams({ selectedRecordId: result.selectedRecordId ?? '', back: selectedBack(params.get('back'), result.objectId ?? ''), saved: '1' })}`, { replace: true }); } else context.reload(); },
+    onResolved: result => { setError(''); if (result.outcome === 'accepted') { setDirty(false); navigate(`${BU_PATH}/${result.objectId}?${new URLSearchParams({ ...(result.selectedRecordId ? {selectedRecordId:result.selectedRecordId} : {}), back: selectedBack(params.get('back'), result.objectId ?? ''), saved: '1' })}`, { replace: true }); } else context.reload(); },
     onDenied: reference => { flow.submittedId = reference.submissionId; flow.unknown = true; clearRestrictedInput(); context.reload(); },
   });
   const { inFlight: busy, unknown } = flow;
@@ -364,7 +365,7 @@ export function ObjectNew({ session }: { session: Session }) {
     const outcome = await flow.submit(body);
     if (outcome.kind === 'saved') {
       setDirty(false); const result = outcome.result;
-      navigate(`${BU_PATH}/${result.objectId}?${new URLSearchParams({ selectedRecordId: result.selectedRecordId ?? '', back: selectedBack(params.get('back'), result.objectId ?? ''), saved: '1' })}`, { replace: true });
+      navigate(`${BU_PATH}/${result.objectId}?${new URLSearchParams({ ...(result.selectedRecordId ? {selectedRecordId:result.selectedRecordId} : {}), back: selectedBack(params.get('back'), result.objectId ?? ''), saved: '1' })}`, { replace: true });
     } else if (outcome.kind === 'failed') {
       const error = outcome.error; setError(flow.unknown ? '' : message(error));
       if (error instanceof ApiError) setFieldError(error.field ?? '');
@@ -425,6 +426,7 @@ export function ObjectDetail({ session }: { session: Session }) {
   const returnAction = useRef<'add' | 'more' | undefined>(undefined);
   const location = useLocation();
   const purposeTab = useRef<HTMLAnchorElement>(null);
+  const navigate = useNavigate();
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const [response, setData] = useState<DetailView>();
@@ -450,7 +452,7 @@ export function ObjectDetail({ session }: { session: Session }) {
   useOwnedRead(`${session.instanceId}/${session.subjectId}/${id}?${readKey}&retry=${retry}`, {
     start: () => { setData(undefined); setError(''); setRetryableRead(false); },
     request: signal => {
-      if (params.getAll('sourceVersion').length > 1 || params.getAll('selectedRecordId').length > 1) throw new ApiError('INVALID_QUERY', '历史资料链接无效，请返回当前资料重新选择。', 400);
+      if (invalidIdentifier(params,'sourceVersion') || invalidIdentifier(params,'selectedRecordId')) throw new ApiError('INVALID_QUERY', '历史资料链接无效，请返回当前资料重新选择。', 400);
       if (params.has('knownAt')) throw new ApiError('INVALID_QUERY', '无法打开此历史链接，请返回当前资料查看变更日志', 400);
       if (Array.from(readParams.keys()).some(key => !['sourceVersion', 'selectedRecordId'].includes(key))) throw new ApiError('INVALID_QUERY', '未知的查询条件，请返回当前资料重新选择。', 400);
       return businessUnitApi.detail(id, { sourceVersion: params.get('sourceVersion') ?? undefined, selectedRecordId: params.get('selectedRecordId') ?? undefined }, signal);
@@ -465,8 +467,8 @@ export function ObjectDetail({ session }: { session: Session }) {
     p.delete("knownAt");
     for (const key of Array.from(p.keys())) if (!["sourceVersion", "selectedRecordId", "tab", "back", "saved", ...logKeys].includes(key)) p.delete(key);
     p.delete("sourceVersion");
-    if(data?.selectedRecord && !data.selectedRecord.deleted) p.set("selectedRecordId",data.selectedRecord.recordId);
-    else p.delete("selectedRecordId");
+    if (invalidIdentifier(p,'selectedRecordId')) { navigate(safeBack(p.get('back'))); return; }
+    if (!p.has("selectedRecordId") && data?.selectedRecord) p.set("selectedRecordId",data.selectedRecord.recordId);
     p.delete("saved");
     p.delete("logThrough"); p.delete("logPage"); p.delete("logReturn");
     setParams(p);

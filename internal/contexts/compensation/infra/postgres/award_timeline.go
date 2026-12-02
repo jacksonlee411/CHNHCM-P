@@ -27,6 +27,66 @@ func endInclusive(until string) string {
 	return day.AddDate(0, 0, -1).Format(time.DateOnly)
 }
 
+type awardNode struct {
+	c.AwardDate
+	until string
+}
+
+func (n awardNode) visible(term st.PayAssignment) bool {
+	return !term.Cancelled && (term.Until == "" || n.Day < term.Until) && (n.until == "" || n.until > term.From)
+}
+
+func (s *Store) awardNodes(ctx context.Context, u *unit, id string) ([]awardNode, error) {
+	rows, e := u.tx.Query(ctx, `SELECT award_id::text, start_date::text, coalesce(until_date::text,'')
+ FROM compensation.award_period WHERE instance_id=$1 AND assignment_id=$2 ORDER BY start_date`, s.Instance, id)
+	if e != nil {
+		return nil, e
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (n awardNode, err error) {
+		err = row.Scan(&n.ID, &n.Day, &n.until)
+		return
+	})
+}
+
+func (s *Store) AwardSelection(ctx context.Context, cred foundation.Credentials, id, legacyDay string) (out c.AwardSelection, err error) {
+	if !foundation.ValidID(id) {
+		return out, unavailable()
+	}
+	if legacyDay != "" && !foundation.ValidDate(legacyDay) {
+		return out, foundation.Fail(400, "M09_INVALID_INPUT", "请选择有效的核定日期")
+	}
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		term, rights, e := s.awardTerm(ctx, u, id, u.today, false)
+		if e != nil {
+			return e
+		}
+		nodes, e := s.awardNodes(ctx, u, id)
+		if e != nil {
+			return e
+		}
+		out = c.AwardSelection{Dates: []c.AwardDate{}}
+		for _, n := range nodes {
+			if n.visible(term) {
+				out.Dates = append(out.Dates, n.AwardDate)
+				if n.Day == legacyDay && rights.Allows("history", "") {
+					var unique bool
+					e = u.tx.QueryRow(ctx, `SELECT coalesce(bool_and(award_id=$4::uuid),false)
+                      FROM compensation.award_revision WHERE instance_id=$1 AND assignment_id=$2 AND effective_date=$3::date`,
+						s.Instance, id, legacyDay, n.ID).Scan(&unique)
+					if e != nil {
+						return e
+					}
+					if unique {
+						out.ResolvedAwardID = n.ID
+					}
+				}
+			}
+		}
+		return nil
+	})
+	return
+}
+
 func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, id, selected string) (out c.PayTimeline, err error) {
 	if !foundation.ValidID(id) || selected != "" && !foundation.ValidID(selected) {
 		return out, unavailable()
@@ -40,27 +100,15 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 		if out.Version, e = s.payHead(ctx, u, id); e != nil {
 			return e
 		}
-		rows, e := u.tx.Query(ctx, `SELECT award_id::text, start_date::text, coalesce(until_date::text,'')
- FROM compensation.award_period WHERE instance_id=$1 AND assignment_id=$2 ORDER BY start_date`, s.Instance, id)
-		if e != nil {
-			return e
-		}
-		type node struct {
-			c.AwardDate
-			until string
-		}
-		nodes, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (n node, err error) {
-			err = row.Scan(&n.ID, &n.Day, &n.until)
-			return
-		})
+		nodes, e := s.awardNodes(ctx, u, id)
 		if e != nil {
 			return e
 		}
 		out.Actions = awardActions(rights, len(nodes), !term.Cancelled)
-		var chosen *node
+		var chosen *awardNode
 		for i := range nodes {
 			n := &nodes[i]
-			if term.Cancelled || term.Until != "" && n.Day >= term.Until || n.until != "" && n.until <= term.From {
+			if !n.visible(term) {
 				continue
 			}
 			out.Dates = append(out.Dates, n.AwardDate)

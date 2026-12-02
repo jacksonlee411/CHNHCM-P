@@ -1,3 +1,4 @@
+import { SourceRoute } from '../shared/dated/SourceRoute';
 import { CatalogList, CatalogDetail, catalogPath, catalogTitle } from '../features/object-catalog/Catalog';
 import { Workbench, payrollAccess, payrollPath, payrollTitle } from '../features/payroll/Workbench';
 import { RateList } from '../features/compensation/RateList';
@@ -284,34 +285,34 @@ export function App() {
             <Route path={catalogPath+'/:key'} element={<CatalogDetail session={session}/>}/>
             <Route path={payrollPath} element={<Workbench key={session.instanceId+session.subjectId} session={session} />} />
             <Route path={planPath} element={<PlanList session={session}/>}/>
-            <Route path={planPath + '/new'} element={<PlanDetailPage key="new-plan" creating session={session}/>}/>
-            <Route path={planPath + '/:id'} element={<PlanDetailPage key={location.pathname} session={session}/>}/>
+            <Route path={planPath + '/new'} element={<SourceRoute allow={[]}><PlanDetailPage key="new-plan" creating session={session}/></SourceRoute>}/>
+            <Route path={planPath + '/:id'} element={<SourceRoute allow={['sourceVersion']}><PlanDetailPage key={location.pathname} session={session}/></SourceRoute>}/>
             <Route path={ratePath} element={<RateList session={session}/>}/>
-            <Route path={ratePath + '/new'} element={<RateDetailPage key="new-rate" creating session={session}/>}/>
-            <Route path={ratePath + '/:id'} element={<RateDetailPage key={location.pathname} session={session}/>}/>
+            <Route path={ratePath + '/new'} element={<SourceRoute allow={[]}><RateDetailPage key="new-rate" creating session={session}/></SourceRoute>}/>
+            <Route path={ratePath + '/:id'} element={<SourceRoute allow={['sourceVersion']}><RateDetailPage key={location.pathname} session={session}/></SourceRoute>}/>
             <Route path={offerPath} element={<OfferList session={session}/>}/>
-            <Route path={offerPath+'/new'} element={<OfferDetail key={location.pathname+location.search} creating session={session}/>}/>
-            <Route path={offerPath+'/:id'} element={<OfferDetail key={location.pathname} session={session}/>}/>
+            <Route path={offerPath+'/new'} element={<SourceRoute allow={[]}><OfferDetail key={location.pathname+location.search} creating session={session}/></SourceRoute>}/>
+            <Route path={offerPath+'/:id'} element={<SourceRoute allow={['sourceVersion']}><OfferDetail key={location.pathname} session={session}/></SourceRoute>}/>
             <Route path={registerPath} element={<EmploymentRegister session={session}/>}/>
-            <Route path={registerPath+'/:actionId'} element={<RegisterActionPage key={location.pathname} session={session}/>}/>
-            <Route path={registerPath+'/:actionId/cancel'} element={<RegisterActionPage key={location.pathname} session={session} cancel/>}/>
+            <Route path={registerPath+'/:actionId'} element={<SourceRoute allow={['sourceVersion','adoptedRef']}><RegisterActionPage key={location.pathname} session={session}/></SourceRoute>}/>
+            <Route path={registerPath+'/:actionId/cancel'} element={<SourceRoute allow={['sourceVersion','adoptedRef']}><RegisterActionPage key={location.pathname} session={session} cancel/></SourceRoute>}/>
             <Route path={person.path+"/:id/assignments/:assignment/additional"} element={<SecondaryAssignmentPage key={location.pathname} session={session}/>}/>
-            <Route path={person.path+"/:id/assignments/:assignment"} element={<JobLogOriginalRoute session={session}><AssignmentPage session={session}/></JobLogOriginalRoute>}/>
+            <Route path={person.path+"/:id/assignments/:assignment"} element={<SourceRoute allow={["sourceVersion","adoptedRef","award","awardRevision"]}><JobLogOriginalRoute session={session}><AssignmentPage session={session}/></JobLogOriginalRoute></SourceRoute>}/>
             <Route path={person.path} element={<PersonList session={session} />}/>
             <Route path={person.path+"/new"} element={<PersonDetail session={session} creating />}/>
             <Route path={person.path+"/:id/employment"} element={<HirePage session={session}/>}/>
-            <Route path={person.path+"/:id"} element={<JobLogOriginalRoute session={session}><PersonDetail session={session}/></JobLogOriginalRoute>}/>
-            <Route path={staffingPaths.position+'/:id/replenishment'} element={<PositionReplenishment session={session}/>}/><Route path={quotaPath} element={<QuotaList/>}/><Route path={quotaPath+'/departments/:id'} element={<QuotaDepartment session={session}/>}/><Route path={staffingPaths.position+'/:id/quota'} element={<QuotaDetail session={session}/>}/>
-            <Route path={hierarchyPath} element={invalidHierarchyLink ? missingPage : <HierarchyPage session={session}/>}/>
+            <Route path={person.path+"/:id"} element={<SourceRoute allow={["source"]}><JobLogOriginalRoute session={session}><PersonDetail session={session}/></JobLogOriginalRoute></SourceRoute>}/>
+            <Route path={staffingPaths.position+'/:id/replenishment'} element={<SourceRoute allow={[]}><PositionReplenishment session={session}/></SourceRoute>}/><Route path={quotaPath} element={<QuotaList/>}/><Route path={quotaPath+'/departments/:id'} element={<SourceRoute allow={['sourceVersion']}><QuotaDepartment session={session}/></SourceRoute>}/><Route path={staffingPaths.position+'/:id/quota'} element={<SourceRoute allow={['sourceVersion']}><QuotaDetail session={session}/></SourceRoute>}/>
+            <Route path={hierarchyPath} element={invalidHierarchyLink ? missingPage : <SourceRoute allow={['sourceVersion']}><HierarchyPage session={session}/></SourceRoute>}/>
             {staffingKinds.map(kind=><Route key={kind} path={staffingPaths[kind]} element={<StaffingList key={kind} kind={kind} session={session}/>}/>)}
             {staffingKinds.map(kind=><Route key={`${kind}-new`} path={`${staffingPaths[kind]}/new`} element={<StaffingDetail key={`${kind}-new`} kind={kind} session={session} creating/>}/>)}
-            {staffingKinds.map(kind=><Route key={`${kind}-detail`} path={`${staffingPaths[kind]}/:id`} element={kind === "position" && invalidHierarchyLink ? missingPage : <StaffingDetail key={kind} kind={kind} session={session}/>}/>)}
+            {staffingKinds.map(kind=><Route key={`${kind}-detail`} path={`${staffingPaths[kind]}/:id`} element={kind === "position" && invalidHierarchyLink ? missingPage : <SourceRoute allow={kind === "position" ? ["sourceVersion","structureVersion"] : ["sourceVersion"]}><StaffingDetail key={kind} kind={kind} session={session}/></SourceRoute>}/>)}
             <Route path="/" element={<Navigate to={BU_PATH} replace />} />
             <Route path={person.addressTypePath + "/:typeId?"} element={<AddressTypes key={session.instanceId+session.subjectId} session={session}/>} />
             <Route path={BU_PATH} element={<BusinessUnitList />} />
             <Route path={GEOAREA_PATH} element={<GeoAreaList />} /><Route path={`${GEOAREA_PATH}/:id`} element={<GeoAreaDetail session={session} />} /><Route path={ENTERPRISE_PATH} element={<EnterpriseEntry />} /><Route path={`${ENTERPRISE_PATH}/:id`} element={<EnterpriseDetail session={session} />} /><Route path={COUNTRY_PATH} element={<CountryList />} />
             <Route path={`${COUNTRY_PATH}/:id`} element={<CountryDetail session={session} />} />
-            <Route path={policyPath} element={<AssignmentPolicyPage session={session}/>}/><Route path={`${LEGAL_ENTITY_PATH}/:id/purposes`} element={<PurposePage session={session}/>}/><Route path={LEGAL_ENTITY_PATH} element={<LegalEntityList/>}/><Route path={`${LEGAL_ENTITY_PATH}/new`} element={<NewLegalEntity session={session}/>}/><Route path={`${LEGAL_ENTITY_PATH}/:id`} element={<LegalEntityDetail session={session}/>}/><Route path={LOCATION_PATH} element={<LocationList/>}/><Route path={`${LOCATION_PATH}/new`} element={<NewLocation session={session}/>}/><Route path={`${LOCATION_PATH}/:id`} element={<LocationDetail session={session}/>}/><Route path={DEPARTMENT_PATH} element={<DepartmentList />} />
+            <Route path={policyPath} element={<SourceRoute allow={['ruleVersion']}><AssignmentPolicyPage session={session}/></SourceRoute>}/><Route path={`${LEGAL_ENTITY_PATH}/:id/purposes`} element={<SourceRoute allow={['ruleVersion']}><PurposePage session={session}/></SourceRoute>}/><Route path={LEGAL_ENTITY_PATH} element={<LegalEntityList/>}/><Route path={`${LEGAL_ENTITY_PATH}/new`} element={<NewLegalEntity session={session}/>}/><Route path={`${LEGAL_ENTITY_PATH}/:id`} element={<LegalEntityDetail session={session}/>}/><Route path={LOCATION_PATH} element={<LocationList/>}/><Route path={`${LOCATION_PATH}/new`} element={<NewLocation session={session}/>}/><Route path={`${LOCATION_PATH}/:id`} element={<LocationDetail session={session}/>}/><Route path={DEPARTMENT_PATH} element={<DepartmentList />} />
             <Route path={`${DEPARTMENT_PATH}/new`} element={<NewDepartment session={session} />} />
             <Route path={`${DEPARTMENT_PATH}/:id`} element={<DepartmentDetail session={session} />} />
             <Route

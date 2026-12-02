@@ -192,8 +192,12 @@ func TestCompensationConfigurationCapacity(t *testing.T) {
 							t.Fatal("unexpected list size or grant", kind, set["total"], set["create"])
 						}
 						year := (round + worker) % 5
-						detail := call(kind+" date", "GET", o.path+fmt.Sprintf("?businessAt=%d-06-30", 2022+year), nil, "")
-						if len(detail["dates"].([]any)) != 6 {
+						lookup := o.path
+						if kind == "plan" {
+							lookup += "/on-date"
+						}
+						detail := call(kind+" date", "GET", lookup+fmt.Sprintf("?businessAt=%d-06-30", 2022+year), nil, "")
+						if kind == "rate" && len(detail["dates"].([]any)) != 6 {
 							t.Fatal("lost effective segment")
 						}
 						o.checkRecord(t, detail["record"].(planBody), year)
@@ -271,7 +275,10 @@ func TestCompensationConfigurationCapacity(t *testing.T) {
 	type snapshot struct{ history, detail planBody }
 	before := make([]snapshot, len(objects))
 	for i, o := range objects {
-		before[i] = snapshot{h.b.call("GET", o.path+"/history", nil, "", 200), h.b.call("GET", o.path+"?businessAt=2027-06-30", nil, "", 200)}
+		before[i] = snapshot{h.b.call("GET", o.path+"/history", nil, "", 200), h.b.call("GET", o.path+"?recordId="+o.saves[5]["recordId"].(string), nil, "", 200)}
+		if len(before[i].detail["dates"].([]any)) != 6 {
+			t.Fatal("lost effective record", o.path)
+		}
 		record := before[i].detail["record"].(planBody)
 		if len(before[i].history["items"].([]any)) != len(o.saves) {
 			t.Fatal("wrong number of versions before restart")
@@ -284,7 +291,7 @@ func TestCompensationConfigurationCapacity(t *testing.T) {
 	}
 	restartFixtureDatabase(t, f)
 	for i, o := range objects {
-		current := snapshot{h.b.call("GET", o.path+"/history", nil, "", 200), h.b.call("GET", o.path+"?businessAt=2027-06-30", nil, "", 200)}
+		current := snapshot{h.b.call("GET", o.path+"/history", nil, "", 200), h.b.call("GET", o.path+"?recordId="+o.saves[5]["recordId"].(string), nil, "", 200)}
 		if !reflect.DeepEqual(current, before[i]) {
 			t.Fatal("history or effective detail changed across restart", o.path)
 		}

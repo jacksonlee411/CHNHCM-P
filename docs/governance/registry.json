@@ -3044,11 +3044,11 @@
       "scope": "薪酬计划及组成、同口径共享薪带、定额与连续薪带、计划内固定津贴、管理员按日维护与历史权限，含制度样例与独立验收预期。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 按用户授权，结合设计走查及 I1 至 I3 产品实施复审",
-        "scope": "首期薪酬体系两类对象、三种组成、按日适用、精度、来源和当前权限以及八项验收口径。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户委托整改后复核",
+        "scope": "计划记录的单一维护定位，期间内的共享标准和目标金额、旧停用日、日期失权及原采用。",
         "result": "accepted",
-        "evidence": "docs/verification/210-compensation-i3.md"
+        "evidence": "docs/verification/212-compensation-plan-timeline.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3073,11 +3073,11 @@
       "scope": "薪酬计划和职级薪酬标准的后台页面、字段、桌面设计原型、错误恢复、来源与返回上下文。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-28",
-        "reviewer": "Codex 按用户授权，结合原设计走查和产品实页复审",
-        "scope": "两类配置的四种页面状态、授权、日期与原件沿用原 I3 联验，本次复核列表准入、独立金额列、查询草稿、按日来源返回和桌面列恢复。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户委托整改后复核",
+        "scope": "从时间轴维护计划，按期间用键盘打开薪标及原件，复核只读书签、权限、原地址和原生缩放。",
         "result": "accepted",
-        "evidence": "docs/verification/210-compensation-list-retest.md"
+        "evidence": "docs/verification/212-compensation-plan-timeline.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4806,6 +4806,45 @@
         "date": "2026-12-02",
         "reason": "316 承接持续登记及评审，409 验收记录承接实测范围与固定环境复查。",
         "previous_path": "docs/plans/409-business-object-catalog.md"
+      }
+    },
+    {
+      "id": "CHNHCM-513",
+      "title": "生效日期查询与办理目标修复计划",
+      "path": "docs/archive/plans/513-effective-date-selection-remediation.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "人员、组织、职务与编制、任职、招聘、薪酬及客户应用验证维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M09",
+        "X02"
+      ],
+      "scope": "以 406 全表为范围，核查业务日、准确来源、显式记录、旧书签与可办动作。十项发现包括组织返回时保留现行目标、复制工资核定原件的返回，以及多域历史定位不完整时的办理保护。按五批明确读写合同、历史与存量兼容、实施依赖和十项回归落点。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex",
+        "scope": "五批实施、十项候选写入和回读、46 项逐项覆盖与跨批末轮评审。",
+        "result": "accepted",
+        "evidence": "docs/verification/513-effective-date-selection-acceptance.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-12-02",
+        "reason": "十项关闭，46 项完成，跨批末轮零新增。F 的 4386 及 E 的 4497 已在备份后沿用原库更新并从用户地址复查。"
+      },
+      "archive": {
+        "date": "2026-12-02",
+        "reason": "012、120 及人员、组织、职务与编制、任职、招聘、薪酬各对象合同已承接查询、现行定位与原件读取。",
+        "previous_path": "docs/plans/513-effective-date-selection-remediation.md"
       }
     }
   ],
@@ -31552,6 +31591,303 @@
         ],
         "conclusion": "已补齐跨环境治理列。管理员目录登记 51 类，浏览器 7/7 通过，两处原地址按本版逐行复查。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/212-compensation-plan-timeline.md",
+        "related_documents": [
+          "CHNHCM-211",
+          "CHNHCM-212",
+          "CHNHCM-123",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "8c1329a1013d6df1d8e5ef29447469141cd02883",
+        "working_tree": "dirty",
+        "change_description": "wt-dev-f 的计划详情、Go 投影、公开接口、页面合同、实库与浏览器用例。",
+        "environment": "独立 PostgreSQL 和 Chromium，本机 4386 与 4497。",
+        "scope": "计划维护定位、跨期薪标、指导值、按日空档、失权裁剪、键盘来源及原采用。",
+        "purpose": "retest",
+        "conclusion": "普通维护只按生效记录定位；按日书签只读、期间金额与准确原采用已在专项实库和浏览器复验。两个原固定环境完成更新和业务对账。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "原 4497 通过适用日期切换了可更正的计划记录。",
+            "result": "failed",
+            "evidence": "docs/verification/212-compensation-plan-timeline.md"
+          },
+          {
+            "check": "普通详情拒绝日期参数，只读结果没有办理能力，期间按选定计划裁切。",
+            "result": "passed",
+            "evidence": "docs/verification/212-compensation-plan-timeline.md"
+          },
+          {
+            "check": "18 项桌面和原生缩放浏览器检查，专属容量库重启与两个固定环境只读复查。",
+            "result": "passed",
+            "evidence": "docs/verification/212-compensation-plan-timeline.md"
+          },
+          {
+            "check": "提交前复评复现旧停用日被计价、日期失权后仍有参考额及同职级的分段链接同名。",
+            "result": "failed",
+            "evidence": "docs/verification/212-compensation-plan-timeline.md"
+          },
+          {
+            "check": "16 个薪酬实库测试和 23 项浏览器用例通过。旧账本、日期权限、停用日及键盘选段返回均已复验，两个固定环境完成原库对账。",
+            "result": "passed",
+            "evidence": "docs/verification/212-compensation-plan-timeline.md"
+          }
+        ],
+        "limitations": [
+          "固定环境沿用现有业务资料和授权。"
+        ]
+      },
+      {
+        "path": "docs/verification/513-effective-date-selection-assessment.md",
+        "related_documents": [
+          "CHNHCM-513",
+          "CHNHCM-123",
+          "CHNHCM-211",
+          "CHNHCM-212",
+          "CHNHCM-215",
+          "CHNHCM-216",
+          "CHNHCM-313"
+        ],
+        "format": "numbered",
+        "purpose": "assessment",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "f968a5bc45a852699346611cd65b358f543d090b",
+        "working_tree": "clean",
+        "change_description": "调查针对 wt-dev-f 已提交的产品代码。补充的浏览器探针和旧停用样本断言仅在隔离验证中执行。",
+        "environment": "details-407-e 的 4497 页面只读走查。合成写入在独立 PostgreSQL 与 Chromium 中验证。",
+        "scope": "盘点 412 个 OpenAPI 路径、17 个接受 businessAt 的 GET、浏览器日期输入及旧书签。四个对象实测，其余按合同、页面及服务端路径核对。",
+        "results": [
+          {
+            "check": "薪标查日后保持原维护记录，停用期间按日读取与计划取值一致。",
+            "result": "failed",
+            "evidence": "docs/verification/513-effective-date-selection-assessment.md"
+          },
+          {
+            "check": "部门任意日统计正确，查询另一总额起日时仍须显式选中原笔才能更正。",
+            "result": "failed",
+            "evidence": "docs/verification/513-effective-date-selection-assessment.md"
+          },
+          {
+            "check": "岗位暂停草稿改查已暂停日，保存方向仍与发起动作一致。",
+            "result": "failed",
+            "evidence": "docs/verification/513-effective-date-selection-assessment.md"
+          },
+          {
+            "check": "旧工资日期书签在原核定撤去后提示重新选择。",
+            "result": "failed",
+            "evidence": "docs/verification/513-effective-date-selection-assessment.md"
+          },
+          {
+            "check": "普通维护记录选择、地址类型、岗位编制与部门分配的既有实库对照。",
+            "result": "passed",
+            "evidence": "docs/verification/513-effective-date-selection-assessment.md"
+          }
+        ],
+        "limitations": [
+          "复现限于合成样本。其余已实现对象以合同和源码检查为主，未逐对象做浏览器验收。",
+          "本报告记录修复前结果。"
+        ],
+        "conclusion": "四项已复现。职级薪标查询会换更正目标且能返回旧停用金额，部门总额限起日可切到另一笔，补员草稿能反向保存，旧工资书签失效后会打开另一笔。",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/513-406-object-date-selection.md",
+        "related_documents": [
+          "CHNHCM-513",
+          "CHNHCM-406",
+          "CHNHCM-123",
+          "CHNHCM-121",
+          "CHNHCM-212",
+          "CHNHCM-308",
+          "CHNHCM-310",
+          "CHNHCM-312",
+          "CHNHCM-313",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "purpose": "assessment",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "f968a5bc45a852699346611cd65b358f543d090b",
+        "working_tree": "dirty",
+        "change_description": "进行调查时仅 513 计划、验证记录及相关文档登记处于工作区。产品代码与受测提交一致。",
+        "environment": "wt-dev-f 独立临时 Web、API 与 PostgreSQL，管理员合成数据、Chromium。Go 集成用例分别使用独立测试库。",
+        "scope": "逐项对照 406 原始 45 个类型键，部门总额和岗位额度各占一行，共 46 个对象核查项。追踪日期和来源到保存目标，并实办共同详情的分支。",
+        "results": [
+          {
+            "check": "原表类型、拆分对象、已知发现和父子影响逐行对应。",
+            "result": "passed",
+            "evidence": "docs/verification/data/513-406-object-date-selection/objects.csv"
+          },
+          {
+            "check": "六类职务和岗位从历史原件返回仍有效的原记录。",
+            "result": "failed",
+            "evidence": "docs/verification/513-406-object-date-selection.md"
+          },
+          {
+            "check": "六类职务和岗位的失效记录书签阻止对其他记录的更正。",
+            "result": "failed",
+            "evidence": "docs/verification/513-406-object-date-selection.md"
+          },
+          {
+            "check": "职级薪酬标准、薪酬计划的失效日志书签阻止对其他记录的更正。",
+            "result": "failed",
+            "evidence": "docs/verification/513-406-object-date-selection.md"
+          },
+          {
+            "check": "406 的 38 个原实库用例及 3 个额外日期对照在当前产品提交重跑。",
+            "result": "passed",
+            "evidence": "docs/verification/data/513-406-object-date-selection/go-cases.csv"
+          }
+        ],
+        "limitations": [
+          "新增缺陷使用获权管理员和隔离合成数据复现。其余路径按每行列明的合同、读写实现和相关实库用例判定。",
+          "本次记录修复前表现。历史生产数据的误改笔数未知。"
+        ],
+        "conclusion": "既有四项和新增三项共七项待修。新发现涉及六类职务与岗位资料，以及薪标和薪酬计划。计划组成和适用范围随父记录受影响。",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/513-date-selection-review-rounds.md",
+        "related_documents": [
+          "CHNHCM-513",
+          "CHNHCM-406",
+          "CHNHCM-123",
+          "CHNHCM-013",
+          "CHNHCM-212",
+          "CHNHCM-215",
+          "CHNHCM-308"
+        ],
+        "format": "numbered",
+        "purpose": "assessment",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "f968a5bc45a852699346611cd65b358f543d090b",
+        "working_tree": "dirty",
+        "change_description": "工作区有 513 系列调查与登记文档。产品实现与受测提交一致。",
+        "environment": "独立临时 Web、API、PostgreSQL 与 Chromium，使用合成业务数据及获权测试账号。",
+        "scope": "按 406 的 46 项核对返回路径、来源与目标组合、损坏书签、读写权限及历史复查。",
+        "results": [
+          {
+            "check": "历史来源失败后仍定位到现行的原记录。",
+            "result": "failed",
+            "evidence": "docs/verification/513-date-selection-review-rounds.md"
+          },
+          {
+            "check": "复制工资原件后返回该核定。",
+            "result": "failed",
+            "evidence": "docs/verification/513-date-selection-review-rounds.md"
+          },
+          {
+            "check": "残缺的来源链接保持只读，准确来源不以其他行代替。",
+            "result": "failed",
+            "evidence": "docs/verification/513-date-selection-review-rounds.md"
+          },
+          {
+            "check": "按全部 46 项复核当前关联、对照及证据范围。",
+            "result": "passed",
+            "evidence": "docs/verification/data/513-406-object-date-selection/review-rounds.csv"
+          }
+        ],
+        "limitations": [
+          "主要复现使用获权管理员。查询者按已列出的真实用例对照。未测所有路由、角色及异常输入的排列。"
+        ],
+        "conclusion": "增列 513-08 至 513-10，补充 513-06 的只读历史分支。后续复核未发现独立新问题。十项待修。",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/513-implementation-plan-review.md",
+        "related_documents": [
+          "CHNHCM-513",
+          "CHNHCM-123",
+          "CHNHCM-212",
+          "CHNHCM-215",
+          "CHNHCM-313"
+        ],
+        "format": "numbered",
+        "purpose": "review",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "5bf12ac22d251072bc4debd80385fc444e4cc617",
+        "working_tree": "dirty",
+        "change_description": "受评变更为 513 计划的实施设计、评审记录与文档登记。参照产品代码与基线一致。",
+        "environment": "wt-dev-f 本地文档、Go 与页面源码、OpenAPI 和已登记的修复前证据。",
+        "scope": "十项发现的实现合同、五批依赖、角色、存量兼容、错误恢复与验收。",
+        "results": [
+          {
+            "check": "前三轮方案审阅发现批次依赖、默认工资读取、日志授权及有效期边界需要调整。",
+            "result": "failed",
+            "evidence": "docs/verification/513-implementation-plan-review.md"
+          },
+          {
+            "check": "第四轮按同一组角色、错误输入、并发及原件场景复查修订条款。",
+            "result": "passed",
+            "evidence": "docs/verification/513-implementation-plan-review.md"
+          },
+          {
+            "check": "十项发现、五批实施、46 项对象和拟增接口、测试落点交叉核对。",
+            "result": "passed",
+            "evidence": "docs/archive/plans/513-effective-date-selection-remediation.md"
+          }
+        ],
+        "limitations": [
+          "本次验证实施设计，产品改动和业务复验另行交付。"
+        ],
+        "conclusion": "前三轮退回项已修订，第四轮未发现新增方案问题。十项实施方案通过，产品整改待启动。",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/513-effective-date-selection-acceptance.md",
+        "related_documents": [
+          "CHNHCM-513",
+          "CHNHCM-120",
+          "CHNHCM-212",
+          "CHNHCM-215",
+          "CHNHCM-313"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "034881ba265e0bff9af5b8789611822eda639134",
+        "working_tree": "dirty",
+        "change_description": "候选产品提交后补充真实请求、当前无来源夹具及浏览器断言，保留原调查及方案评审。",
+        "environment": "wt-dev-f 合成 PostgreSQL/API、Chromium 1440×900 与原生 200%；F 的 4386 和 E 的 4497 原库。",
+        "scope": "十项发现、46 项对象、五批评审与跨批复验、固定环境备份及用户地址。",
+        "results": [
+          {
+            "check": "隔离候选业务入口、真实写入及另一记录回读",
+            "result": "passed",
+            "evidence": "docs/verification/513-effective-date-selection-acceptance.md"
+          },
+          {
+            "check": "固定用户环境备份、原库构建更新及双角色复查",
+            "result": "passed",
+            "evidence": "docs/verification/513-effective-date-selection-acceptance.md"
+          },
+          {
+            "check": "406 的 25 项直接、10 项随父页和 11 项对照分别核查现行入口或既有合同",
+            "result": "passed",
+            "evidence": "docs/verification/data/513-candidate/coverage.csv"
+          },
+          {
+            "check": "实际请求的动作、记录、修订、回执与对照记录的回读",
+            "result": "passed",
+            "evidence": "docs/verification/data/513-candidate/write-readback.json"
+          }
+        ],
+        "limitations": [
+          "浏览器为桌面 Chromium；写入使用合成数据。",
+          "全包 make integration 遇到 20 分钟上限。逐根分片合计 487 项通过，18 项按工具或样本前置条件跳过，见 integration.csv。"
+        ],
+        "conclusion": "十项发现关闭，46 项均有候选通过证据。跨批末轮零新增，两处固定环境已完成原库交接。",
+        "evidence_access": "repository"
       }
     ]
   },

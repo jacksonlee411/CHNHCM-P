@@ -4,7 +4,7 @@ import { test, expect, type Page } from './fixtures';
 import { open } from './bu-support';
 import { click308, date308, namedMenu308, seed308 } from './staffing308-support';
 import { seedPosition } from './staffing312-support';
-import { request } from './dated-object-support';
+import { apiBU, apiDepartment, request, writeEvidence } from './dated-object-support';
 import { staffingZoomCases } from './staffing-zoom-suite';
 import { withPolicy } from './grants';
 
@@ -65,7 +65,7 @@ const value = (page: Page, name: string) =>
     .locator('.object-detail-field')
     .filter({ has: page.locator('label').filter({ hasText: new RegExp('^' + name + '$') }) })
     .locator('.object-field-value');
-async function department(page: Page, name: string) {
+async function department(page: Page, name: string, allocated = 9) {
   await namedMenu308(page, '部门编制分配', '职务配置', '/settings/staffing/quotas', '部门编制统计');
   const date = page.getByLabel('统计日期').and(page.locator('input'));
   await click308(page, date);
@@ -81,9 +81,9 @@ async function department(page: Page, name: string) {
   await click308(page, option);
   await expect.poll(() => new URL(page.url()).searchParams.get('departmentId')).toBe(expected);
   await expect(filter).toHaveText(name);
-  await expect(page.getByText(/部门总额 10 · 直属岗位核定合计 9 · 待分配 1/)).toBeVisible();
+  await expect(page.getByText('部门总额 10 · 直属岗位核定合计 '+allocated+' · 待分配 '+(10-allocated),{exact:false})).toBeVisible();
   await click308(page, page.getByRole('link', { name: '部门编制', exact: true }));
-  await expect(value(page, '待分配')).toHaveText('1');
+  await expect(value(page, '待分配')).toHaveText(String(10-allocated));
 }
 async function journey(page: Page, sample: Awaited<ReturnType<typeof seed>>, _family: unknown, role: string) {
   const click = (name: string) => click308(page, page.getByRole('button', { name, exact: true }));
@@ -266,6 +266,12 @@ test('315 空部门定额与原件、未来冲突及获权小计', async ({ page
   await click('查看保存结果');
   await expect(value(page, '待分配')).toHaveText('20');
   await expect(value(page, '操作时间').locator('time')).toHaveAttribute('datetime', /.+/);
+  await click('查看指定日');
+  await date('统计日期').fill(jan);
+  await click('查询统计');
+  await expect(page.getByRole('button',{name:'更多操作',exact:true})).toHaveCount(0);
+  await click(jan);
+  await expect(page).toHaveURL(url=>!!url.searchParams.get('selectedRecordId'));
   await click('更多操作');
   await click308(page, page.getByRole('menuitem', { name: '更正部门总额', exact: true }));
   await expect(page.getByRole('spinbutton', { name: /部门总额/ })).toHaveValue('20');
@@ -319,6 +325,7 @@ test('315 空部门定额与原件、未来冲突及获权小计', async ({ page
   await date('调整原因').fill('五月补三编');
   await click('保存');
   await expect(value(page, '部门总额')).toHaveText('3');
+  await click(may);
   await click('更多操作');
   await click308(page, page.getByRole('menuitem', { name: '更改总额生效日' }));
   await date('生效日期').fill('2027-06-01');
@@ -335,7 +342,7 @@ test('315 空部门定额与原件、未来冲突及获权小计', async ({ page
   await expect(value(page, '部门总额')).toHaveText('3');
   await click('返回当前资料');
   await expect(page.getByText('当前资料中没有所选记录，请重新选择。', { exact: true })).toBeVisible();
-  await click('查看默认记录');
+  await click('返回按日统计');
   await expect(value(page, '部门总额')).toHaveText('0');
   await expect(axis.getByRole('button', { name: '2027-06-01', exact: true })).toHaveCount(0);
   const original = await request(
@@ -409,4 +416,56 @@ test('315 空部门定额与原件、未来冲突及获权小计', async ({ page
       mutate('DELETE FROM access.subject_grant WHERE ' + condition);
     }
   });
+});
+
+test('513 同日总额重选、统计及另一笔回读', async ({page}) => {
+  await open(page);
+  const dept = await apiDepartment(page, (await apiBU(page)).id);
+  const path = '/api/v1/staffing-quotas/departments/' + dept.id;
+  const read = async (day: string, record?:string) => (await request(page,'GET',path+'?businessAt='+day+(record?'&selectedRecordId='+record:''))).body;
+  const allocate = async (day:string, quota:number, source?:string) => {
+    const saved=await request(page,'POST',path+'/allocations',{effectiveDate:day,reason:'部门年度调编',total:{quota,expectedSourceVersion:source}},randomUUID());
+    expect(saved.status,saved.body.message).toBe(200);
+  };
+  await allocate(jan,10);
+  await allocate(may,12,(await read(jan)).sourceVersion);
+  const axis=(await read(may)).allocationDates;
+  const first=axis.find((r:{date:string})=>r.date===jan).departmentTotalRecordId;
+  const later=axis.find((r:{date:string})=>r.date===may).departmentTotalRecordId;
+  const a=await read(jan,first), b=await read(may,later);
+  await department(page,dept.code,0);
+  const button=(name:string)=>page.getByRole('button',{name,exact:true});
+  const stat=async (day:string) => {
+    await button('查看指定日').click();
+    await page.getByLabel('统计日期').and(page.locator('input')).fill(day);
+    await button('查询统计').click();
+    await expect(page).toHaveURL(u=>u.searchParams.get('at')===day && !u.searchParams.has('selectedRecordId'));
+    await expect(value(page,'部门总额')).toHaveText('10');
+    await expect(button('更多操作')).toHaveCount(0);
+  };
+  await button(may).click();
+  await stat('2027-04-30');
+  await stat(jan);
+  await button(jan).click();
+  await expect(page).toHaveURL(u=>u.searchParams.get('selectedRecordId')===first);
+  await stat(jan);
+  expect((await read(jan,first)).revision).toBe(a.revision);
+  await button(jan).click();
+  await button('更多操作').click();
+  await page.getByRole('menuitem',{name:'更正部门总额'}).click();
+  const amount=page.getByRole('spinbutton',{name:/部门总额/});
+  await expect(amount).toHaveValue('10');
+  await amount.fill('11');
+  const result=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname.endsWith('/records/'+first+'/correct'));
+  await button('保存').click();
+  const response=await result;
+  expect(response.status()).toBe(200);
+  const evidence = await writeEvidence(response);
+  expect(response.request().postDataJSON()).toMatchObject({expectedRecordRevision:a.revision,quota:11});
+  const corrected=await read(jan,first), untouched=await read(may,later);
+  expect(corrected.quota).toBe(11);
+  expect(untouched).toMatchObject({quota:12,revision:b.revision});
+  await test.info().attach('部门总额办理及对照',{contentType:'application/json',body:JSON.stringify({
+    department:dept.id,selected:first,other:later,originalRevision:a.revision,correctedRevision:corrected.revision,untouchedRevision:b.revision,...evidence,
+  })});
 });

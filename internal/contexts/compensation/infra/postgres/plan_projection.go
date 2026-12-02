@@ -89,7 +89,17 @@ func sourceHistoryPermission(dim string) string {
 	}
 	return ""
 }
-func (s *Store) projectPlan(ctx context.Context, u *unit, owner string, v planView, r d.Record[d.PlanTerms], until, day string, historical, withRows bool) (out c.PlanRecord, err error) {
+
+type planProjection int
+
+const (
+	planList planProjection = iota
+	planMaintenance
+	planDay
+	planOriginal
+)
+
+func (s *Store) projectPlan(ctx context.Context, u *unit, owner string, v planView, r d.Record[d.PlanTerms], until, day string, mode planProjection) (out c.PlanRecord, err error) {
 	out.ID, out.Revision = r.ID, r.Revision
 	f := v.fields
 	if has(f, "name") {
@@ -117,16 +127,15 @@ func (s *Store) projectPlan(ctx context.Context, u *unit, owner string, v planVi
 		if e != nil {
 			return out, e
 		}
-		out.Scope, err = s.scopeView(ctx, u, p, historical)
+		out.Scope, err = s.scopeView(ctx, u, p, mode == planOriginal)
 		if err != nil {
 			return out, err
 		}
 	}
-	if !withRows || !has(f, "components") {
+	if mode == planList || !has(f, "components") {
 		return out, nil
 	}
-	visibleFixed := map[string]string{}
-	grades := map[string][]string{}
+	rateRows := map[string][]c.PlanRate{}
 	for _, item := range r.Data.Components {
 		row := c.PlanComponent{ID: item.ID, Code: item.Code, Name: item.Name, Nature: item.Nature, Method: item.Method, Currency: item.Currency, Frequency: item.Frequency, Unit: item.Unit, Precision: item.Precision}
 		if has(f, "amount") {
@@ -137,16 +146,13 @@ func (s *Store) projectPlan(ctx context.Context, u *unit, owner string, v planVi
 		}
 		if v.rateReference {
 			for _, link := range item.Rates {
-				rate, e := s.projectRateLink(ctx, u, v, link, day, historical)
+				rate, e := s.projectRateLink(ctx, u, v, link, day, until, r.ValidThrough, mode)
 				if e != nil {
 					return out, e
 				}
 				row.Rates = append(row.Rates, rate)
-				grades[item.ID] = append(grades[item.ID], link.GradeID)
-				if rate.Record != nil && rate.Record.Form == "FIXED" && rate.Record.Amount != "" {
-					visibleFixed[link.RateID] = rate.Record.Amount
-				}
 			}
+			rateRows[item.ID] = row.Rates
 		}
 		out.Components = append(out.Components, row)
 	}
@@ -166,62 +172,117 @@ func (s *Store) projectPlan(ctx context.Context, u *unit, owner string, v planVi
 		for n := 0; base.Method == "PERCENT" && n < len(byID); n++ {
 			base = byID[base.BaseID]
 		}
-		candidates := grades[base.ID]
-		if base.Method == "FIXED" {
-			candidates = []string{""}
-		}
-		for _, grade := range candidates {
-			amount, ok := d.TargetQuote(r.Data.Components, row.ID, grade, func(link d.RateLink) (string, bool) { a, ok := visibleFixed[link.RateID]; return a, ok })
+		quote := func(rate c.PlanRate, record *c.RateRecord, from, end string) {
+			amount, ok := d.TargetQuote(r.Data.Components, row.ID, rate.GradeID, func(link d.RateLink) (string, bool) {
+				if link.RateID == rate.RateID && record != nil && record.Form == "FIXED" && record.Amount != "" {
+					return record.Amount, true
+				}
+				return "", false
+			})
 			if ok {
-				row.Targets = append(row.Targets, c.Target{GradeID: grade, Amount: amount})
+				row.Targets = append(row.Targets, c.Target{GradeID: rate.GradeID, Amount: amount, From: from, EndInclusive: end})
+			}
+		}
+		if base.Method == "FIXED" {
+			quote(c.PlanRate{}, nil, "", "")
+		}
+		for _, rate := range rateRows[base.ID] {
+			if len(rate.Periods) == 0 {
+				quote(rate, rate.Record, "", "")
+			}
+			for _, period := range rate.Periods {
+				quote(rate, period.Record, period.From, period.EndInclusive)
 			}
 		}
 	}
 	return out, nil
 }
-func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d.RateLink, day string, historical bool) (out c.PlanRate, err error) {
-	out = c.PlanRate{RateID: link.RateID, GradeID: link.GradeID, BusinessAt: day, Open: v.rateCurrent}
+func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d.RateLink, day, planUntil, declaredEnd string, mode planProjection) (out c.PlanRate, err error) {
+	out = c.PlanRate{RateID: link.RateID, GradeID: link.GradeID}
 	ad := link.Adopted
+	planDates := has(v.fields, "effectiveDate")
 	if v.rateHistory {
-		out.Adopted = &c.Reference{Open: true, BusinessAt: ad.BusinessAt, SourceVersion: ad.Source, RecordID: ad.Record, Revision: ad.Revision}
+		out.Adopted = &c.Reference{Open: true, SourceVersion: ad.Source, RecordID: ad.Record, Revision: ad.Revision}
+		if planDates && has(v.rateHistoryFields, "effectiveDate") {
+			out.Adopted.BusinessAt = ad.BusinessAt
+		}
 		out.AdoptedHead = ad.Head
 	}
-	var rec d.Record[d.RateTerms]
-	var until string
 	fields := v.rateFields
-	if historical {
+	if mode == planOriginal {
+		fields = v.rateHistoryFields
+	}
+	dated := planDates && has(fields, "effectiveDate")
+	visible := visibility{fields: fields}
+	if !has(v.fields, "amount") {
+		visible.fields = nil
+		if dated {
+			visible.fields = []string{"effectiveDate"}
+		}
+	} else if !planDates {
+		visible.fields = slices.DeleteFunc(slices.Clone(fields), func(k string) bool { return k == "effectiveDate" })
+	}
+	if mode == planOriginal || !v.rateCurrent || !dated {
+		// The saved reference identifies the grade even when its changing rate
+		// periods cannot be shown. Only the historical view values this snapshot.
 		var raw []byte
+		var until string
 		err = u.tx.QueryRow(ctx, `SELECT r.fact, coalesce(v.until_date::text,'')
-            FROM compensation.grade_rate_revision r
-            JOIN compensation.grade_rate_version v USING (instance_id,rate_id,record_id,revision)
-            WHERE r.instance_id=$1 AND r.rate_id=$2 AND r.record_id=$3 AND r.revision=$4 AND v.id=$5`,
+			FROM compensation.grade_rate_revision r
+			JOIN compensation.grade_rate_version v USING (instance_id,rate_id,record_id,revision)
+			WHERE r.instance_id=$1 AND r.rate_id=$2 AND r.record_id=$3 AND r.revision=$4 AND v.id=$5`,
 			s.Instance, link.RateID, ad.Record, ad.Revision, ad.Source).Scan(&raw, &until)
 		if err != nil {
 			return out, err
 		}
+		var rec d.Record[d.RateTerms]
 		if err = json.Unmarshal(raw, &rec); err != nil {
 			return out, err
 		}
-		out.BusinessAt = ad.BusinessAt
-		fields = v.rateHistoryFields
-	} else {
-		state, e := s.loadRate(ctx, u, link.RateID, false)
-		if e != nil {
-			return out, e
+		out.Name, out.Code = rec.Data.Grade.Name, rec.Data.Grade.Code
+		if mode == planOriginal && v.rateHistory {
+			out.Open, out.BusinessAt = true, out.Adopted.BusinessAt
+			record := visible.record(d.RateKey{GradeID: link.GradeID}, rec, until)
+			out.Record = &record
 		}
-		pos := state.Records.At(day)
-		if pos < 0 {
-			return out, nil
-		}
-		rec = state.Records[pos]
-		until = state.Records.Period(pos).Until
-	}
-	out.Name, out.Code = rec.Data.Grade.Name, rec.Data.Grade.Code
-	if !has(v.fields, "amount") || !v.rateCurrent || historical && !v.rateHistory {
 		return out, nil
 	}
-	visible := visibility{fields: fields}
-	record := visible.record(d.RateKey{GradeID: link.GradeID}, rec, until)
-	out.Record = &record
+
+	state, err := s.loadRate(ctx, u, link.RateID, false)
+	if err != nil {
+		return out, err
+	}
+	out.Open = true
+	periodAt := func(from string) c.PlanRatePeriod {
+		part := c.PlanRatePeriod{From: from}
+		if pos := state.Records.ApplicableAt(from); pos >= 0 {
+			r := state.Records[pos]
+			part.Name, part.Code = r.Data.Grade.Name, r.Data.Grade.Code
+			record := visible.record(state.Key, r, state.Records.Period(pos).Until)
+			part.Record = &record
+		}
+		return part
+	}
+	if mode == planDay {
+		part := periodAt(day)
+		out.BusinessAt, out.Name, out.Code, out.Record = day, part.Name, part.Code, part.Record
+		return out, nil
+	}
+	for from := day; from != ""; {
+		next := state.Records.NextBoundary(from)
+		if planUntil != "" && (next == "" || next > planUntil) {
+			next = planUntil
+		}
+		part := periodAt(from)
+		part.EndInclusive = lastApplicableDay(next, declaredEnd)
+		out.Periods = append(out.Periods, part)
+		if out.Name == "" && out.Code == "" {
+			out.Name, out.Code = part.Name, part.Code
+		}
+		if next == planUntil {
+			break
+		}
+		from = next
+	}
 	return out, nil
 }

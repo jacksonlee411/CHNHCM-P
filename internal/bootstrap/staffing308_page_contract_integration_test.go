@@ -30,6 +30,14 @@ func TestStaffing308LogSourcesPagingAndFilters(t *testing.T) {
 			id := v["id"].(string)
 			path := base307(kind) + "/" + id + "/changes"
 			first := v["headSourceVersion"].(string)
+			for _, suffix := range []string{"", "&sourceVersion=" + first} {
+				missing := h.b.call("GET", base307(kind)+"/"+id+"?selectedRecordId="+foundation.NewID()+suffix, nil, "", 200)
+				if missing["selectionMissing"] != true || missing["selectedRecord"] != nil || missing["additionContext"] != nil ||
+					missing["capabilities"].(map[string]any)["actions"].(map[string]any)["CORRECT"] != false {
+					t.Fatal(missing)
+				}
+			}
+
 			textField := "description"
 			if kind == "job" {
 				textField = "requirements"

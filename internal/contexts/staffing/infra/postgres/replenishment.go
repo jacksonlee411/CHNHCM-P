@@ -54,6 +54,8 @@ func (u *unit) replenishmentView(ctx context.Context, id, day string) (out s.Rep
 	if e != nil {
 		return out, e
 	}
+	i := d.At(pos, day)
+	out.DateAvailable = i >= 0 && pos.Records[i].Active() && !slices.ContainsFunc(out.Records, func(r s.ReplenishmentRecord) bool { return r.Date == day })
 	out.Version, e = hireDigest([]any{pos.Source, out.Records})
 	if e != nil {
 		return out, e
@@ -104,7 +106,7 @@ func (u *unit) replenishmentView(ctx context.Context, id, day string) (out s.Rep
 }
 func (st *Store) ChangeReplenishment(ctx context.Context, c f.Credentials, id, key string, in s.ReplenishmentChange) (out s.ReplenishmentView, err error) {
 	in.Reason = strings.TrimSpace(in.Reason)
-	if !f.ValidID(id) || !f.ValidID(key) || !f.ValidDate(in.Date) || in.Expected == "" || in.Reason == "" || utf8.RuneCountInString(in.Reason) > 1000 {
+	if in.Paused == nil || !f.ValidID(id) || !f.ValidID(key) || !f.ValidDate(in.Date) || in.Expected == "" || in.Reason == "" || utf8.RuneCountInString(in.Reason) > 1000 {
 		return out, f.Fail(400, "REPLENISHMENT_INPUT", "请核对岗位、日期及补员原因")
 	}
 	err = st.within(ctx, c, true, false, func(u *unit) error {
@@ -160,10 +162,10 @@ func (st *Store) ChangeReplenishment(ctx context.Context, c f.Credentials, id, k
 				return f.Fail(409, "REPLENISHMENT_DATE", "当日已有补员决定")
 			}
 		}
-		if in.Paused == v.Paused {
+		if *in.Paused == v.Paused {
 			return f.Fail(409, "REPLENISHMENT_STATE", "请核对该日原补员状态")
 		}
-		_, e = u.tx.Exec(ctx, "INSERT INTO staffing.position_replenishment(instance_id,position_id,revision,actor,business_date,paused,reason,digest) VALUES($1,$2,$3,$4,$5::date,$6,$7,$8)", st.Instance, id, key, u.guard.Principal().ID, in.Date, in.Paused, in.Reason, digest)
+		_, e = u.tx.Exec(ctx, "INSERT INTO staffing.position_replenishment(instance_id,position_id,revision,actor,business_date,paused,reason,digest) VALUES($1,$2,$3,$4,$5::date,$6,$7,$8)", st.Instance, id, key, u.guard.Principal().ID, in.Date, *in.Paused, in.Reason, digest)
 		if e != nil {
 			return e
 		}

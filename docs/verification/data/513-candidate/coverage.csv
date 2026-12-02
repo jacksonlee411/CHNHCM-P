@@ -1,0 +1,47 @@
+406类型键,核查对象,影响分类,发现,候选业务核对,候选通过实库用例,复验结果
+person,人员档案,直接命中,513-10,人员档案 source 空及重复时停止读取；普通父表单与七类行的真实保存见 504 四组浏览器用例。,TestPersonnelBankHealth TestPersonnelPrimaryDocumentLifecycle TestPersonnelWholeProfile,浏览器及实库通过
+addrtype,个人地址类型,本轮未见同类问题,,个人地址类型独立维护；复验目录修订、期间升级及档案地址行保存时采用的原地址类型。,TestPersonnelAddressTypeRevisionAndRowAdoption TestPersonnelAddressTypePeriodUpgrade,实库通过
+document,身份证件,随父记录受影响,513-10,在人员档案父表单验证现行读取及明细保存，残缺 source 时该父页及其更正入口均未挂载。,TestPersonnelPrimaryDocumentLifecycle TestPersonnelWholeProfile,浏览器及实库通过
+address,个人地址,随父记录受影响,513-10,在人员档案父表单验证现行读取及明细保存，残缺 source 时该父页及其更正入口均未挂载。,TestPersonnelAddressTypeRevisionAndRowAdoption TestPersonnelAddressFamily,浏览器及实库通过
+contact,联系方式,随父记录受影响,513-10,在人员档案父表单验证现行读取及明细保存，残缺 source 时该父页及其更正入口均未挂载。,TestPersonnelWholeProfile,浏览器及实库通过
+relative,家庭成员与紧急联系人,随父记录受影响,513-10,在人员档案父表单验证现行读取及明细保存，残缺 source 时该父页及其更正入口均未挂载。,TestPersonnelAddressFamily,浏览器及实库通过
+education,教育经历,随父记录受影响,513-10,在人员档案父表单验证现行读取及明细保存，残缺 source 时该父页及其更正入口均未挂载。,TestPersonnelEducationCredentials,浏览器及实库通过
+credential,专业技术与资格证书,随父记录受影响,513-10,在人员档案父表单验证现行读取及明细保存，残缺 source 时该父页及其更正入口均未挂载。,TestPersonnelEducationCredentials,浏览器及实库通过
+bank,人员银行账户,随父记录受影响,513-10,在人员档案父表单验证现行读取及明细保存，残缺 source 时该父页及其更正入口均未挂载。,TestPersonnelBankHealth,浏览器及实库通过
+enterprise,企业,直接命中,513-08,从准确旧来源缺行、随机不可用来源返回原 ID，核对更正原值、当前缺行重选及对照记录。见组织来源返回浏览器组。,TestEnterprise304MaintenanceAndRecovery,浏览器及实库通过
+bu,业务单元,直接命中,513-08,从准确旧来源缺行、随机不可用来源返回原 ID，核对更正原值、当前缺行重选及对照记录。见组织来源返回浏览器组。,TestBUCreateQuerySourceHistory,浏览器及实库通过
+dept,部门,直接命中,513-08,从准确旧来源缺行、随机不可用来源返回原 ID，核对更正原值、当前缺行重选及对照记录。见组织来源返回浏览器组。,TestDepartment133RenameKeepsHistoryAndRequiredQualification,浏览器及实库通过
+country,国家／地区,直接命中,513-08,从准确旧来源缺行、随机不可用来源返回原 ID，核对更正原值、当前缺行重选及对照记录。见组织来源返回浏览器组。,TestCountry200CatalogRestartAndMaintenance TestGeoArea203Catalog,浏览器及实库通过
+geo,行政区划／地址分区,直接命中,513-08,从准确旧来源缺行、随机不可用来源返回原 ID，核对更正原值、当前缺行重选及对照记录。见组织来源返回浏览器组。,TestGeoArea203Catalog,浏览器及实库通过
+location,企业地点,直接命中,513-08,从准确旧来源缺行、随机不可用来源返回原 ID，核对更正原值、当前缺行重选及对照记录。见组织来源返回浏览器组。,TestLocation204Acceptance,浏览器及实库通过
+legal,法律实体,直接命中,513-08,从准确旧来源缺行、随机不可用来源返回原 ID，核对更正原值、当前缺行重选及对照记录。见组织来源返回浏览器组。,TestLegalEntity206Core,浏览器及实库通过
+purpose,法律实体用途与绑定条目,直接命中,513-10,用途、任职规则在 400 真实办理页验证发布与返回，空或重复 ruleVersion 时未读取普通父页。,TestHire400Readiness,浏览器及实库通过
+function,职类,直接命中,"513-05,513-06,513-10",所选节点查原件、改日后返回、删除后旧书签、主动重选及实际更正；核对 ID、修订、另一行和只读原件。见六类职务浏览器组。,TestStaffing314FixedPeriod TestStaffing307DatedMaintenance,浏览器及实库通过
+family,职务系列,直接命中,"513-05,513-06,513-10",所选节点查原件、改日后返回、删除后旧书签、主动重选及实际更正；核对 ID、修订、另一行和只读原件。见六类职务浏览器组。,TestStaffing307DatedMaintenance,浏览器及实库通过
+job,职务,直接命中,"513-05,513-06,513-10",所选节点查原件、改日后返回、删除后旧书签、主动重选及实际更正；核对 ID、修订、另一行和只读原件。见六类职务浏览器组。,TestStaffing310WholePeriodReverseAndEvidence TestStaffing307DatedMaintenance,浏览器及实库通过
+grade,职级,直接命中,"513-05,513-06,513-10",所选节点查原件、改日后返回、删除后旧书签、主动重选及实际更正；核对 ID、修订、另一行和只读原件。见六类职务浏览器组。,TestStaffing310WholePeriodReverseAndEvidence,浏览器及实库通过
+ladder,职级阶梯,直接命中,"513-05,513-06,513-10",所选节点查原件、改日后返回、删除后旧书签、主动重选及实际更正；核对 ID、修订、另一行和只读原件。见六类职务浏览器组。,TestStaffing310WholePeriodReverseAndEvidence,浏览器及实库通过
+position,岗位,直接命中,"513-03,513-05,513-06,513-10",所选节点查原件、改日后返回、删除后旧书签、主动重选及实际更正；核对 ID、修订、另一行和只读原件。见六类职务浏览器组。,TestStaffing312Hierarchy TestExemptPositionFirstHireAndReplenishment,浏览器及实库通过
+hierarchy,岗位汇报层级,直接命中,513-10,312 查询者从正常菜单按结构日期与版本查看；残缺来源下未读取现行结构或岗位详情。,TestStaffing312Hierarchy,浏览器及实库通过
+quota,编制额度（部门总额）,直接命中,"513-02,513-10",从部门统计明确选择总额并更正一月，原五月总额及修订保持，岗位单独变化日只显示统计。,TestLateHireUsesArrivalRuleAndWholeTermQuota TestStaffing315DepartmentAllocation,浏览器及实库通过
+quota,编制额度（岗位额度）,直接命中,513-10,从部门下钻到岗位额度，按实际岗位额度父页和整笔调编核对原值、岗位变动日期与返回统计日。,TestLateHireUsesArrivalRuleAndWholeTermQuota TestStaffing315DepartmentAllocation,浏览器及实库通过
+staffrule,任职与占编规则行,直接命中,513-10,用途、任职规则在 400 真实办理页验证发布与返回，空或重复 ruleVersion 时未读取普通父页。,TestLateHireUsesArrivalRuleAndWholeTermQuota TestHire400Readiness,浏览器及实库通过
+employment,工作关系,本轮未见同类问题,,工作关系身份随任职、合同和试用办理回读，另一关系单独保持。,TestRelationshipContractsRenewAndCloseOnlyTheSelectedRelationship TestLateHireUsesArrivalRuleAndWholeTermQuota TestAcceptedOfferConvertsItsOwnReservationOnce TestRelationshipProbationSharesOneRealDecision,实库通过
+assignment,任职,直接命中,513-10,人员名录进入所选任职及办理明细；准确办理原件按权读取。损坏地址未进入任职父页或合同办理；合同实库用例按所选关系与版本保存。,TestLateHireUsesArrivalRuleAndWholeTermQuota TestRelationshipProbationSharesOneRealDecision TestExemptPositionFirstHireAndReplenishment,浏览器及实库通过
+action,人事办理记录,直接命中,513-10,人员名录进入所选任职及办理明细；准确办理原件按权读取。损坏地址未进入任职父页或合同办理；合同实库用例按所选关系与版本保存。,TestAppointmentDecisionFirstHire TestLateHireUsesArrivalRuleAndWholeTermQuota TestActualDutyWithoutAttendance TestAcceptedOfferConvertsItsOwnReservationOnce TestRelationshipProbationSharesOneRealDecision,浏览器及实库通过
+contract,工作关系合同,随父记录受影响,513-10,人员名录进入所选任职及办理明细；准确办理原件按权读取。损坏地址未进入任职父页或合同办理；合同实库用例按所选关系与版本保存。,TestRelationshipContractsRenewAndCloseOnlyTheSelectedRelationship,浏览器及实库通过
+appoint,任用决定原单,本轮未见同类问题,,从准确任用原单登记入职，复验原决定及已采用身份。,TestAppointmentDecisionFirstHire,实库通过
+appointrow,任用名单人员行,本轮未见同类问题,,按任用原单的名单人员行办理并复查该行采用。,TestAppointmentDecisionFirstHire,实库通过
+observation,核实的出勤原件,本轮未见同类问题,,沿用核实的履职事实及出勤原件合同，核查无考勤场景的正确依据。,TestActualDutyWithoutAttendance,实库通过
+offer,招聘录用,直接命中,513-10,损坏录用来源时不读取现行通知，不开放登记接受。准确版本与本人预留在招聘、录用转入职实库验证。,TestRecruitingOfferReservationAndDecision TestAcceptedOfferConvertsItsOwnReservationOnce,浏览器及实库通过
+rate,职级薪酬标准,直接命中,"513-01,513-07,513-10",普通和日志旧书签保留 ID；重选后才可写，按父记录修订回读津贴和 X02 范围。含历史失权、零当前节点及准确原件。,TestCompensationEffectiveDateAndCurrentGrants TestCompensationPlanSharedRatesAndAdoptions TestCompensationGradeRateLifecycle,浏览器及实库通过
+plan,薪酬计划,直接命中,"513-07,513-10",普通和日志旧书签保留 ID；重选后才可写，按父记录修订回读津贴和 X02 范围。含历史失权、零当前节点及准确原件。,TestCompensationPlanSharedRatesAndAdoptions TestCompensationPlanFixedAndPermissions TestCompensationPlanScopedReferences TestCompensationPlanGradeChangeAndOriginalScope,浏览器及实库通过
+component,薪酬计划组成项,随父记录受影响,"513-07,513-10",普通和日志旧书签保留 ID；重选后才可写，按父记录修订回读津贴和 X02 范围。含历史失权、零当前节点及准确原件。,TestCompensationPlanSharedRatesAndAdoptions TestCompensationPlanFixedAndPermissions,浏览器及实库通过
+award,个人基本月薪核定,直接命中,"513-04,513-09,513-10",独立标签原件、明确返回 ID、旧日期解析与二读之间撤去以及同日起另办的实库和浏览器回读。,TestCompensationAssignmentBasePayThroughHTTP,浏览器及实库通过
+scope,薪酬计划适用范围,随父记录受影响,"513-07,513-10",普通和日志旧书签保留 ID；重选后才可写，按父记录修订回读津贴和 X02 范围。含历史失权、零当前节点及准确原件。,TestCompensationPlanScopedReferences TestCompensationPlanGradeChangeAndOriginalScope,浏览器及实库通过
+account,本地账号,本轮未见同类问题,,授权管理原接口和实际管理入口继续以账号、角色、授权版本或委派身份维护。另测 027 管理员开户、发布及逐份撤销。,TestAccessManagementAccountsAndRecovery,实库通过
+role,业务角色定义,本轮未见同类问题,,授权管理原接口和实际管理入口继续以账号、角色、授权版本或委派身份维护。另测 027 管理员开户、发布及逐份撤销。,TestAccessManagementDelegationAndSharedVersions,实库通过
+scopeDef,数据范围策略定义,本轮未见同类问题,,授权管理原接口和实际管理入口继续以账号、角色、授权版本或委派身份维护。另测 027 管理员开户、发布及逐份撤销。,TestAccessManagementDelegationAndSharedVersions,实库通过
+fieldDef,字段策略定义,本轮未见同类问题,,授权管理原接口和实际管理入口继续以账号、角色、授权版本或委派身份维护。另测 027 管理员开户、发布及逐份撤销。,TestAccessManagementDelegationAndSharedVersions,实库通过
+grant,业务授予,本轮未见同类问题,,授权管理原接口和实际管理入口继续以账号、角色、授权版本或委派身份维护。另测 027 管理员开户、发布及逐份撤销。,TestAccessManagementDelegationAndSharedVersions TestAccessGrantWorkspacePagingAndOriginalReceipt,实库通过
+mandate,管理职责委派,本轮未见同类问题,,授权管理原接口和实际管理入口继续以账号、角色、授权版本或委派身份维护。另测 027 管理员开户、发布及逐份撤销。,TestAccessManagementDelegationAndSharedVersions,实库通过
