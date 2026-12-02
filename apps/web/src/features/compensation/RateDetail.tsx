@@ -2,7 +2,8 @@ import { ConfigurationSelection } from './ConfigurationSelection';
 import { PolicyDateQuery } from './PolicyDateQuery';
 import { ConfigurationReceipt } from './Recovery';
 import { payReturn } from './basePay';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import { Alert, Box, Button, IconButton, Menu, MenuItem, Tab, Tabs, Typography } from '@mui/material';
@@ -46,6 +47,8 @@ function RateFacts({ record, currency, frequency, precision }: { record: RateRec
 
 export function RateDetailPage({ session, creating = false }: { session: Principal; creating?: boolean }) {
   const route = useLocation();
+  const [leaving, setLeaving] = useState<string>();
+  useLayoutEffect(() => setLeaving(undefined), [route.key]);
   const { id = '' } = useParams(), navigate = useNavigate();
   const [params, setParams] = useMaintenanceSearchParams(ratePath);
   const candidate = params.get('back') ?? ratePath;
@@ -54,14 +57,16 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
   const back = fromPay || candidate.split('?')[0] === ratePath || fromPlan ? candidate : ratePath;
   const selected = params.get('selectedRecordId') || undefined, source = params.get('sourceVersion') || undefined;
   const day = params.get('referenceDate') ?? undefined;
-  const [edit, setEdit] = useState<Action>(), [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [editor, setEdit] = useState<{ action: Action; id: string; recordId: string }>(), [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null), [notice, setNotice] = useState('');
   const moreButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const edit = editor?.action;
+  const target = selected ?? (editor?.id === id ? editor.recordId : undefined);
   const editing = creating ? 'CREATE' : edit;
   const choosing = params.get('chooseRecord') === '1';
   const context = useRead(creating ? 'create' : undefined, createContext);
-  const read = useRead(!creating && !choosing && !source && day === undefined && id ? JSON.stringify([id, selected]) : undefined, () => rateDetail(id, selected), 'fresh');
+  const read = useRead(!creating && !choosing && !source && day === undefined && id && leaving !== route.key ? JSON.stringify([id, target]) : undefined, () => rateDetail(id, target), 'fresh');
   const onDate = useRead(!creating && !source && day !== undefined && id ? JSON.stringify([id,day]) : undefined, () => rateOnDate(id,day!), 'fresh');
   const restoreDateFocus = useRef(false);
   useEffect(() => {
@@ -85,12 +90,16 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
   const update = (values: Record<string,string | undefined>, replace = false) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(values)) { if (v) next.set(k, v); else next.delete(k); }
+    if (next.get('selectedRecordId') !== params.get('selectedRecordId')) {
+      flushSync(() => setLeaving(route.key));
+    }
     setParams(next, { replace, flushSync: true });
   };
   const returnToLog = () => update({ sourceVersion: undefined, side: undefined, tab: 'history' });
   const canEdit = !source && !!data && Object.keys(data.actions).length > 0;
   const start = (action: Action) => {
-    setAnchor(null); setEdit(action); setNotice('');
+    if (!data) return;
+    setAnchor(null); setEdit({ action, id, recordId: data.record.recordId }); setNotice('');
   };
   const cancel = () => {
     if (creating) { navigate(back); return; }
@@ -118,11 +127,12 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
   const addLabel = data && at >= 0 && at < data.dates.length - 1 ? '插入记录' : '新增记录';
   const errors = context.error || onDate.error || (!missing && read.error) || ((source || inLog) && log.error) || (source && log.data && !current ? '所选资料不可用' : undefined);
   const valid = creating ? !!context.data : !!current || !!log.data || missing;
-  const recovery = useDraftRecovery<RateDraftBackup>(JSON.stringify([id, selected, editing]), !!readyToEdit, !!errors);
-  const recoverDenied = (input: RateDraftBackup) => {
+  const recovery = useDraftRecovery<RateDraftBackup>(JSON.stringify([id, target, editing]), !!readyToEdit,
+    [401, 403, 404].includes((creating ? context : read).status ?? 0));
+  const refreshEditor = (input: RateDraftBackup, denied = false) => {
     recovery.remember(input);
     read.invalidate(); context.invalidate(); log.invalidate();
-    setNotice('办理权限已变更，已重新读取当前可维护的资料。');
+    if (denied) setNotice('办理权限已变更，已重新读取当前可维护的资料。');
   };
   useEffect(() => { setEdit(undefined); setAnchor(null); }, [id, selected, source]);
   useEffect(() => {
@@ -130,7 +140,7 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
       setEdit(undefined); setNotice('办理权限已变更，已重新读取。');
     }
   }, [data, edit]);
-  const dateQuery = <PolicyDateQuery buttonId="rate-check-date" referenceDate={day} selectedDate={current?.effectiveDate}
+  const dateQuery = <PolicyDateQuery key={JSON.stringify([day, current?.recordId, current?.effectiveDate])} buttonId="rate-check-date" referenceDate={day} selectedDate={current?.effectiveDate}
     onSelect={referenceDate => {
       if (referenceDate) update({ referenceDate, selectedRecordId: selected ?? data?.record.recordId });
       else if (day !== undefined) {
@@ -171,9 +181,9 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
         onSelect={day => update({ referenceDate: undefined, selectedRecordId: data.dates.find(d => d.effectiveDate === day)?.recordId })}/>}
     >
       <ObjectViewPanels prefix="rate" values={!editing && !source && hasHistory ? ['basic', 'history'] : []} selected={historyTab ? 'history' : 'basic'}>
-      {readyToEdit ? <RateEditor key={JSON.stringify([id, editing, data?.record.recordId])} recovered={recovery.input} onDenied={recoverDenied}
+      {readyToEdit ? <RateEditor key={JSON.stringify([id, editing, data?.record.recordId])} recovered={recovery.input}
         session={session} returnTo={back} detail={data} defaultDate={defaultDate ?? ''} fields={fields} action={editing} units={context.data?.units}
-        host={host} onCancel={cancel} onReload={reload} onRefresh={read.refresh} onSaved={save}/> :
+        host={host} onCancel={cancel} onReload={reload} onRefresh={refreshEditor} onSaved={save}/> :
         source ? <><HistoryNotice label="返回变更日志" onReturn={returnToLog} />
           {time && <Typography component="p"><time dateTime={time}>{recordedTime(time)}</time></Typography>}
           {current && <RateFacts record={current} currency={snapshot?.currency} frequency={snapshot?.frequency} precision={snapshot?.precision}/>}</> :

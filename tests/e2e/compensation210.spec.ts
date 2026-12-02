@@ -133,6 +133,7 @@ test('210 职级薪标并发重读保留输入及响应丢失查回', async ({ p
   await expect(upper).toHaveValue('15666');
   await expect(page.getByRole('textbox',{name:'下限',exact:true})).toHaveValue('10600.00');
   await save(page);
+  await expect(page.getByText('15,666.00', {exact:true})).toBeVisible();
   await more(page,'更正记录');
   await upper.fill('16000');
   await page.route(url=>url.pathname===path, async route=>{
@@ -293,7 +294,28 @@ for (const kind of ['rate','plan'] as const) test('513 薪酬配置旧日志书�
   const after=await postAwardFixture(page,path,{action:'ADD',recordId:one.recordId,expectedVersion:one.sourceVersion,expectedRevision:one.revision,
     effectiveDate:future,changes:rate?{maximum:'16000'}:{name:'七月计划'+code}});
   await page.goto(web);
-  await page.getByRole('button',{name:future,exact:true}).click();
+  const futureNode = page.getByRole('button', {name:future, exact:true});
+  if (rate) {
+    let releaseSelection!: () => void;
+    const released = new Promise<void>(resolve => { releaseSelection = resolve; });
+    const selectedRead = (url: URL) => url.pathname === '/api/v1/'+path && url.searchParams.get('recordId') === after.recordId;
+    await page.route(selectedRead, async route => {
+      const response = await route.fetch();
+      await released;
+      await route.fulfill({response});
+    }, {times:1});
+    const requested = page.waitForRequest(request => selectedRead(new URL(request.url())));
+    try {
+      await futureNode.click();
+      await requested;
+      await expect(page.getByRole('textbox', {name:'适用日期'})).toHaveCount(0);
+      await expect(page.getByRole('button', {name:'更多操作'})).toHaveCount(0);
+    } finally {
+      releaseSelection();
+    }
+  } else {
+    await futureNode.click();
+  }
   await expect(page).toHaveURL(u=>u.searchParams.get('selectedRecordId')===after.recordId);
   const ordinary=page.url();
   if (rate) {

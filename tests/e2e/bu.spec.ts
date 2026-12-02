@@ -141,11 +141,16 @@ test("设置菜单创建未来BU、字段错误、当日事实、只读历史与
   const historical = new URL(page.url());
   const invalid = new URL(historical);
   invalid.searchParams.set("sourceVersion", "");
-  const rejected = page.waitForResponse(r =>
-    new URL(r.url()).pathname.startsWith("/api/v1/business-units/") &&
-    new URL(r.url()).searchParams.get("sourceVersion") === "");
+  const detailPath = "/api/v1/business-units/" + historical.pathname.split("/").at(-1);
+  const reads: string[] = [];
+  page.on("request", request => {
+    const uri = new URL(request.url());
+    if (uri.pathname === detailPath) reads.push(uri.search);
+  });
   await page.goto(invalid.toString());
-  expect((await rejected).status()).toBe(400);
+  await expect(page.getByText("历史资料链接无效", { exact: false })).toBeVisible();
+  expect(reads).toEqual([]);
+  expect((await page.request.get(detailPath + "?sourceVersion=")).status()).toBe(400);
   await expect(page.getByRole("heading", { name: "基本资料" })).toHaveCount(0);
   await expect(page.getByText("正在查看只读历史资料")).toHaveCount(0);
   await page.getByRole("button", { name: "返回当前资料" }).click();
@@ -160,6 +165,8 @@ test("设置菜单创建未来BU、字段错误、当日事实、只读历史与
   await page.goto(invalid.toString());
   await expect(page.getByText("历史资料链接无效", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "返回当前资料" }).click();
+  await expect(page.getByLabel("搜索编码或名称")).toHaveValue(code);
+  await page.getByRole("link", { name: code + " 中文单元" }).click();
   await expect(page.getByText("所选记录尚未生效。", { exact: false })).toBeVisible();
   const old = new URL(historical);
   old.searchParams.set("knownAt", before);

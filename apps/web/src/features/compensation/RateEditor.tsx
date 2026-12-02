@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { Alert, Autocomplete, Button, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, MenuItem, TextField } from '@mui/material';
-import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
+import { api, ApiError, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectFormError, ObjectTextField, UnsavedChangesDialog, focusObjectField } from '@chnhcm/ui';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { useObjectSubmission } from '../../shared/dated/useObjectSubmission';
@@ -20,8 +20,8 @@ function rebaseRate(draft: Draft, original: Draft, fresh: Draft, fields: string[
   }
   return next;
 }
-type Props = { recovered?: RateDraftBackup; onDenied: (input: RateDraftBackup) => void; returnTo: string; session: Principal; detail?: Detail; action: Action; fields: string[]; units?: Record<string,string>; defaultDate: string;
-  host: HTMLElement | null; onCancel: () => void; onSaved: (r: Receipt) => void; onReload: () => void; onRefresh: () => void };
+type Props = { recovered?: RateDraftBackup; onRefresh: (input: RateDraftBackup, denied?: boolean) => void; returnTo: string; session: Principal; detail?: Detail; action: Action; fields: string[]; units?: Record<string,string>; defaultDate: string;
+  host: HTMLElement | null; onCancel: () => void; onSaved: (r: Receipt) => void; onReload: () => void };
 function defaults({ detail, action, defaultDate, fields }: Props): Draft {
   const r = detail?.record;
   const field = (key: AmountKey) => fields.includes(key) ? r?.[key] ?? '' : '';
@@ -48,7 +48,7 @@ export function RateEditor(props: Props) {
   const creating = action === 'CREATE', deleting = action === 'DELETE', correct = action === 'CORRECT';
   const [original, setOriginal] = useState(() => defaults(props));
   const [basis,setBasis] = useState({ version: detail?.sourceVersion, revision: detail?.record.revision });
-  const [conflict,setConflict] = useState(false), [rereading,setRereading] = useState(false);
+  const [conflict,setConflict] = useState(false);
   const stale = conflict || basis.version !== detail?.sourceVersion;
   const [draft, setDraft] = useState(() => props.recovered ? rebaseRate(props.recovered.draft, props.recovered.original, original, fields) : original);
   const [grade, setGrade] = useState<Grade | undefined>(() => fields.includes('gradeId') ? props.recovered?.grade : undefined);
@@ -78,22 +78,6 @@ export function RateEditor(props: Props) {
     if (!fields.includes('gradeId')) setGrade(undefined);
     setIssue(undefined); setNextForm(''); flow.clearPayload();
   }, [fieldKey, detail]);
-  const reread = async () => {
-    if (!detail || rereading) return;
-    const current = sessionGuard();
-    setRereading(true);
-    try {
-      const fresh = await rateDetail(detail.id, detail.record.recordId);
-      if (!current()) return;
-      const allowed = fresh.actions[action];
-      if (!allowed) { onReload(); return; }
-      const baseline = defaults({ ...props, fields: allowed, detail: fresh, defaultDate: fresh.windows[action]?.default ?? fresh.record.effectiveDate ?? '' });
-      setDraft(rebaseRate(draft, original, baseline, allowed)); setOriginal(baseline); setBasis({version:fresh.sourceVersion, revision:fresh.record.revision});
-      setConflict(false); setIssue(undefined); props.onRefresh();
-    } catch (e) {
-      if (current()) { if (e instanceof ApiError && [401,403,404].includes(e.status)) onReload(); else setIssue({text:message(e)}); }
-    } finally { if (current()) setRereading(false); }
-  };
   const valueFields = !deleting && !(correct && detail?.record.status === 'INACTIVE');
   const visibleKeys: AmountKey[] = draft.form === 'FIXED' ? ['amount'] : draft.form === 'RANGE' ? ['minimum', 'guidance', 'maximum'] : amountKeys;
   const set = (key: keyof Draft, value: string) => { setDraft(d => ({ ...d, [key]: value })); setIssue(undefined); };
@@ -109,7 +93,7 @@ export function RateEditor(props: Props) {
   }, [issue, conflict]);
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (busy || stale || rereading) return;
+    if (busy || stale) return;
     const c: Command = { action };
     if (creating) Object.assign(c, { gradeId: draft.gradeId, currency: draft.currency, frequency: draft.frequency,
       unit: props.units?.[draft.frequency], precision: draft.precision === '' ? undefined : Number(draft.precision) });
@@ -132,7 +116,7 @@ export function RateEditor(props: Props) {
     if (result.kind === 'saved') onResult(result.result);
     if (result.kind === 'failed') {
       const e = result.error;
-      if (e instanceof ApiError && e.status === 403) { flow.clearPayload(); props.onDenied({ draft, original, grade }); return; }
+      if (e instanceof ApiError && e.status === 403) { flow.clearPayload(); props.onRefresh({ original, draft, grade }, true); return; }
       if (e instanceof ApiError && [401, 404].includes(e.status)) { saved.current = true; onReload(); return; }
       if (e instanceof ApiError && e.code === 'M09_VERSION_CONFLICT') { setConflict(true); return; }
       setIssue({ text: message(e), field: e instanceof ApiError ? e.field : undefined, duplicate: e instanceof ApiError && e.code === 'M09_DUPLICATE_RATE' });
@@ -140,7 +124,7 @@ export function RateEditor(props: Props) {
   };
   const controls = <>
     <Button variant="contained" color={deleting ? 'error' : 'primary'} type="submit" form="compensation-rate-form"
-      disabled={busy || stale || rereading}>{deleting ? '确认删除' : '保存'}</Button>
+      disabled={busy || stale}>{deleting ? '确认删除' : '保存'}</Button>
     <Button onClick={() => exit.request(onCancel)} disabled={flow.inFlight}>{creating ? '取消' : '取消编辑'}</Button></>;
   const unitLabel = creating ? moneyUnit(draft.currency, draft.frequency) : moneyUnit(detail?.currency,detail?.frequency);
   const text = (key: keyof Draft, label: string, required = false, type = 'text') => <ObjectTextField key={key} id={'rate-' + key} label={label} required={required}
@@ -156,7 +140,7 @@ export function RateEditor(props: Props) {
     () => rateDetail(detail!.id, previous), 'fresh');
   const options = (entries: Record<string, string>) => Object.entries(entries).map(([id, label]) => <MenuItem key={id} value={id}>{label}</MenuItem>);
   return <ObjectForm><form id="compensation-rate-form" onSubmit={save} noValidate><fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-    {stale && <Alert severity="warning" action={<Button id="rate-reread" disabled={rereading} onClick={() => void reread()}>重新读取</Button>}>这份标准已变更，请重新读取并核对输入。</Alert>}
+    {stale && <Alert severity="warning" action={<Button id="rate-reread" onClick={() => props.onRefresh({ original, draft, grade })}>重新读取</Button>}>这份标准已变更，请重新读取并核对输入。</Alert>}
     {issue && <ObjectFormError id="rate-error" message={issue.text} />}
     {issue?.duplicate && existing && <Link to={ratePath + '/' + existing.id + '?' + new URLSearchParams({ back: props.returnTo })}>打开已有职级薪酬标准</Link>}
     {deleting ? <ObjectDetailSection title="撤去这条记录"><p>删除 {state?.effectiveDate} 的记录。{state?.effectiveDate && !previous && '该日将没有适用标准。'}</p>

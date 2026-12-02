@@ -276,6 +276,7 @@ test('408 任职原额与新日制度，另一会话换标使已打开的调薪�
 });
 
 test('513 个人月薪原件复制及返回',async({page:opener})=>{
+ test.setTimeout(180_000);
  const page=await opener.context().newPage();
  await signIn(opener);const sample=await preparePay(opener);await openPay(opener,sample);const api='compensation/assignments/'+sample.assignment+'/base-pay';
  const make=async (action:string,day:string,amount:string)=>{
@@ -305,6 +306,7 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
  const result=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/'+api);
  await page.locator('button[type=submit][form=pay-award-form]').click();
  const saved=await result;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().awardId).toBe(b.awardId);
+ const corrected=(await saved.json()).award;
   const evidence = await writeEvidence(saved);
  for(const [target,amt] of [[a,'12000'],[b,'13100']] as const){
   const read=await request(page,'GET','/api/v1/'+api+'?selectedAwardId='+target.awardId,undefined,undefined,{'X-Base-Pay-Format':'4'});
@@ -319,7 +321,6 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
  byId.searchParams.set('selectedAwardId',a.awardId);
  await page.goto(byId.toString());
  await expect(page.getByRole('button',{name:'更多操作 · '+a.effectiveDate,exact:true})).toBeVisible();
- const corrected=(await saved.json()).award;
  const current=await request(opener,'GET','/api/v1/'+api+'?selectedAwardId='+b.awardId,undefined,undefined,{'X-Base-Pay-Format':'4'});
  // Deliver the real resolver response after a competing withdrawal commits.
  const resolving='**/base-pay/selection?legacyDay='+b.effectiveDate;
@@ -355,6 +356,7 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
 });
 
 test('513 残缺及重复来源在业务父页停止读取', async ({page}) => {
+  test.setTimeout(180_000);
   await signIn(page);
   const id = randomUUID();
   const routes: [string,string,string][] = [

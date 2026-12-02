@@ -213,6 +213,7 @@ test('210 计划并发重读和丢失响应查回', async ({ page }) => {
   await expect(text(page, '说明')).toHaveValue('经办人填写的说明');
   await expect(text(page, '计划名称')).toHaveValue('另一位管理员更名');
   await save(page);
+  await expect(page.getByText('经办人填写的说明', {exact:true})).toBeVisible();
   await more(page, '更正记录');
   await text(page, '说明').fill('查回原提交');
   await page.route(

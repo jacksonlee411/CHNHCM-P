@@ -39,17 +39,19 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
   const selected = params.get('selectedRecordId') || undefined,
     source = params.get('sourceVersion') || undefined;
   const referenceDate = params.get('referenceDate') ?? undefined;
-  const [edit, setEdit] = useState<Action>(),
+  const [editor, setEdit] = useState<{ action: Action; id: string; recordId: string }>(),
     [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null),
     [notice, setNotice] = useState('');
   const moreButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const edit = editor?.action;
+  const target = selected ?? (editor?.id === id ? editor.recordId : undefined);
   const editing = creating ? 'CREATE' : edit;
   const choosing = params.get('chooseRecord') === '1';
   const context = useRead(creating ? 'create' : undefined, planContext);
-  const read = useRead(!creating && !choosing && !source && referenceDate === undefined && id && leaving !== location.key ? JSON.stringify([id, selected]) : undefined, () =>
-    readPlan(id, selected), 'fresh',
+  const read = useRead(!creating && !choosing && !source && referenceDate === undefined && id && leaving !== location.key ? JSON.stringify([id, target]) : undefined, () =>
+    readPlan(id, target), 'fresh',
   );
   const onDate = useRead(!creating && !source && referenceDate !== undefined && id ? JSON.stringify([id, referenceDate]) : undefined,
     () => planOnDate(id, referenceDate!), 'fresh');
@@ -85,8 +87,9 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
   const returnToLog = () => update({ sourceVersion: undefined, referenceDate: undefined, side: undefined, tab: 'history' });
   const canEdit = !source && !!data && Object.keys(data.actions).length > 0;
   const start = (action: Action) => {
+    if (!data) return;
     setAnchor(null);
-    setEdit(action);
+    setEdit({ action, id, recordId: data.record.recordId });
     setNotice('');
   };
   const cancel = () => {
@@ -133,16 +136,16 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
     context.error || (!missing && read.error) || onDate.error || ((source || inLog) && log.error) || (source && log.data && !current ? '所选资料不可用' : undefined);
   const valid = creating ? !!context.data : !!current || !!log.data || missing;
   const recovery = useDraftRecovery<PlanDraftBackup>(
-    JSON.stringify([id, selected, referenceDate, editing]),
+    JSON.stringify([id, target, referenceDate, editing]),
     !!readyToEdit,
-    !!errors,
+    [401, 403, 404].includes((creating ? context : read).status ?? 0),
   );
-  const recoverDenied = (input: PlanDraftBackup) => {
+  const refreshEditor = (input: PlanDraftBackup, denied = false) => {
     recovery.remember(input);
     read.invalidate();
     context.invalidate();
     log.invalidate();
-    setNotice('办理权限已变更，已重新读取当前可维护的资料。');
+    if (denied) setNotice('办理权限已变更，已重新读取当前可维护的资料。');
   };
   useEffect(() => {
     setEdit(undefined);
@@ -294,7 +297,6 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
           {readyToEdit ? (
             <PlanEditor
               recovered={recovery.input}
-              onDenied={recoverDenied}
               key={JSON.stringify([id, editing, data?.record.recordId])}
               session={session}
               detail={data}
@@ -306,7 +308,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
               host={host}
               onCancel={cancel}
               onReload={reload}
-              onRefresh={read.refresh}
+              onRefresh={refreshEditor}
               onSaved={save}
             />
           ) : source ? (
