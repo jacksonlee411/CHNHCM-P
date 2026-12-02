@@ -70,18 +70,23 @@ test('管理员从设置查询类型、筛选及键盘返回；新增工资对�
   await page.getByRole('link', { name: '前往办理入口' }).click();
   await expect(page.getByRole('heading', { name: '业务单元', exact: true, level: 1 })).toBeVisible();
 });
-test('翻至第二页并从合同详情返回同页原行', async ({ page }) => {
+test('翻至第二页并从对象详情返回同页原行', async ({ page }) => {
   await login(page, 'admin');
   await openCatalog(page);
+  const response = await page.request.get('/api/v1/object-catalog');
+  expect(response.ok()).toBe(true);
+  const entries: { key: string; name: string }[] = await response.json();
+  const target = entries[20];
+  expect(target).toBeDefined();
   await page.getByRole('button', { name: '下一页', exact: true }).click();
-  const rows = page.getByRole('status').filter({ hasText: /21–40 \/ / });
-  await expect(rows).toBeVisible();
-  const contract = page.getByRole('link', { name: '工作关系合同', exact: true });
-  await contract.click();
-  await expect(page.getByRole('heading', { name: '工作关系合同', exact: true, level: 1 })).toBeVisible();
+  const count = page.getByRole('status').filter({ hasText: `21–${Math.min(40, entries.length)} / ${entries.length}` });
+  await expect(count).toBeVisible();
+  const link = page.locator(`a[data-object-link][href^="${catalog}/${target.key}?"]`);
+  await link.click();
+  await expect(page.getByRole('heading', { name: target.name, exact: true, level: 1 })).toBeVisible();
   await page.getByRole('link', { name: '返回目录' }).click();
-  await expect(rows).toBeVisible();
-  await expect(contract).toBeFocused();
+  await expect(count).toBeVisible();
+  await expect(link).toBeFocused();
 });
 test('查询者从菜单、书签和直接接口均无法读取目录', async ({ page }) => {
   await login(page, 'reader');
