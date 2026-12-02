@@ -52,7 +52,7 @@ func (m *manager) mandateState(d access.Mandate) string {
 		return "revoked"
 	case d.Limit.Until != nil && !time.Now().Before(*d.Limit.Until):
 		return "expired"
-	case r.Disabled || s.Disabled || f.Disabled:
+	case r.Disabled || r.Inactive || m.roleUnavailable(r) || s.Disabled || f.Disabled:
 		return "disabled"
 	default:
 		return "active"
@@ -100,7 +100,7 @@ func (m *manager) targetLabel(id string) string {
 }
 func (m *manager) bindingLabel(role, scope, fields string) string {
 	r, s, f := m.binding(role, scope, fields)
-	return fmt.Sprintf("%s · V%d / %s · V%d（%s） / %s · V%d", r.Name, r.Number, s.Name, s.Number, m.targetLabel(s.TargetID), f.Name, f.Number)
+	return fmt.Sprintf("%s / %s（%s） / %s", r.Name, s.Name, m.targetLabel(s.TargetID), f.Name)
 }
 func grantSource(source string) string {
 	switch source {
@@ -150,62 +150,6 @@ func (m *manager) mandateLabel(l access.ManagementLimit) string {
 		until = l.Until.In(time.FixedZone("北京时间", 8*60*60)).Format("2006-01-02 15:04:05")
 	}
 	return strings.Join(rights, "、") + " · " + m.targetLabel(l.Owner) + " · " + m.bindingLabel(l.Role, l.Scope, l.Fields) + " · 代理期限上限 " + days + " · 职责到期 " + until
-}
-
-// The list needs the first usable binding. The selected form can choose among all usable versions.
-func (m *manager) adoptions(g access.ManagedGrant, owner string, all bool) ([]access.GrantAdoption, error) {
-	candidates := func(kind, id string) []string {
-		original := m.versions[definitionKey{kind, id}]
-		var versions []access.Definition
-		for _, d := range m.versions {
-			if d.Kind == kind && d.DefinitionID == original.DefinitionID && !d.Disabled && m.definitionVisible(d, "assign") {
-				versions = append(versions, d)
-			}
-		}
-		sort.Slice(versions, func(i, j int) bool { return versions[i].Number > versions[j].Number })
-		ids := make([]string, 0, len(versions))
-		for _, d := range versions {
-			ids = append(ids, d.ID)
-		}
-		return ids
-	}
-	roles, scopes, fields := candidates("role", g.Role), candidates("scope", g.Scope), candidates("fields", g.Fields)
-	var options []access.GrantAdoption
-	targetInScope := map[string]bool{}
-	for _, r := range roles {
-		for _, s := range scopes {
-			for _, f := range fields {
-				if r == g.Role && s == g.Scope && f == g.Fields {
-					continue
-				}
-				next := g
-				next.Role, next.Scope, next.Fields = r, s, f
-				def := m.versions[definitionKey{"role", r}]
-				if !slices.ContainsFunc(def.Actions, func(a string) bool { return purposeFor(a) == g.Purpose }) || m.grantBinding(next, owner, "assign") != nil {
-					continue
-				}
-				if directedFamily(g.Purpose) {
-					available, checked := targetInScope[s]
-					if !checked {
-						target, err := m.queryCandidate(next, false)
-						if err != nil {
-							return nil, err
-						}
-						available = target != nil
-						targetInScope[s] = available
-					}
-					if !available {
-						continue
-					}
-				}
-				options = append(options, access.GrantAdoption{Role: r, Scope: s, Fields: f})
-				if !all {
-					return options, nil
-				}
-			}
-		}
-	}
-	return options, nil
 }
 
 func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccount, v *access.ManagementView) error {
@@ -270,7 +214,7 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 				if err := m.describeQueryTarget(&g); err != nil {
 					return err
 				}
-				if q.Source != "" && q.Source != g.Source || q.State != "" && q.State != g.State || q.Version != "" && q.Version != g.Role && q.Version != g.Scope && q.Version != g.Fields {
+				if q.Source != "" && q.Source != g.Source || q.State != "" && q.State != g.State || q.Version != "" && q.Version != g.Role && q.Version != m.versions[definitionKey{"role", g.Role}].DefinitionID && q.Version != g.Scope && q.Version != g.Fields {
 					continue
 				}
 				if q.Search != "" && !strings.Contains(strings.ToLower(m.grantLabel(g)+" "+g.ID), strings.ToLower(q.Search)) {
@@ -319,9 +263,14 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		q = locate(q, mandates, func(d access.Mandate) string { return d.ID })
 		start, end, page := window(q, len(mandates))
 		v.Total, v.Page, v.Mandates = len(mandates), page, mandates[start:end]
-		for _, d := range v.Mandates {
-			l := d.Limit
+		for i := range v.Mandates {
+			d := &v.Mandates[i]
+			l := &d.Limit
 			addBinding(l.Role, l.Scope, l.Fields)
+			r := m.versions[definitionKey{"role", l.Role}]
+			if _, managed := m.schedules[r.DefinitionID]; managed && d.State != "revoked" && d.State != "expired" {
+				l.Role = r.DefinitionID
+			}
 		}
 	case "grants":
 		labels := map[string]int{}
@@ -340,25 +289,24 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		for i := range v.Grants {
 			g := &v.Grants[i]
 			addBinding(g.Role, g.Scope, g.Fields)
+			origin := m.versions[definitionKey{"role", g.Role}]
+			if _, managed := m.schedules[origin.DefinitionID]; managed && g.State != "expired" && g.State != "revoked" {
+				g.Role = origin.DefinitionID
+			}
 			if slices.Contains(v.Accounts[0].Options, "assign") && g.State != "expired" && g.State != "revoked" {
 				g.CanRevoke = true
-				selecting := q.Choices && q.Record == g.ID
-				options, err := m.adoptions(*g, a.Owner, selecting)
-				if err != nil {
-					return err
-				}
-				if len(options) > 0 {
-					g.Adoption = &options[0]
-					if selecting {
-						g.AdoptionOptions = options
-					}
-				}
 			}
 		}
 	}
 	for k := range needed {
 		if !slices.ContainsFunc(v.Versions, func(d access.Definition) bool { return d.ID == k.id && d.Kind == k.kind }) {
-			v.Versions = append(v.Versions, m.versions[k])
+			d := m.versions[k]
+			if d.Kind == "role" && m.roleRepresentative(d.DefinitionID).ID == d.ID {
+				d.ID = d.DefinitionID
+			}
+			if !slices.ContainsFunc(v.Versions, func(v access.Definition) bool { return v.Kind == d.Kind && v.ID == d.ID }) {
+				v.Versions = append(v.Versions, d)
+			}
 		}
 	}
 	if !q.Choices {

@@ -62,20 +62,24 @@ func (g *guard) queryRules(ctx context.Context) ([]queryRule, error) {
 	}
 	// Take the same ordered version locks as publication before reading any predicates.
 	_, err := g.tx.Exec(ctx, `SELECT v.version_id FROM access.policy_version v WHERE v.instance_id=$1 AND (v.kind,v.version_id) IN (
- SELECT refs.kind,refs.id FROM access.grant_assignment a JOIN access.query_target t USING(instance_id,grant_id)
- JOIN access.grant_revision b USING(instance_id,grant_id,revision)
+ SELECT refs.kind,refs.id FROM access.grant_configuration_period b JOIN access.query_target t USING(instance_id,grant_id)
  CROSS JOIN LATERAL (VALUES ('role',b.role_id),('scope',b.scope_id),('fields',b.fields_id)) refs(kind,id)
- WHERE a.instance_id=$1 AND a.principal_id=$2 AND b.operation<>'revoke') ORDER BY v.kind COLLATE "C",v.version_id FOR SHARE`, g.p.InstanceID, g.p.ID)
+ WHERE b.instance_id=$1 AND b.principal_id=$2 AND b.operation<>'revoke') ORDER BY v.kind COLLATE "C",v.version_id FOR SHARE`, g.p.InstanceID, g.p.ID)
 	if err != nil {
 		return nil, err
 	}
 	// A committed immediate grant has already started. Keep its recorded start
 	// for audit, while explicit schedules and all expirations follow database time.
-	rows, err := g.tx.Query(ctx, `SELECT q.action,q.scope_kind,q.scope_id::text,q.read_fields,q.person_ids::text[],coalesce(q.employer_id::text,''),coalesce(q.department_id::text,''),
- coalesce(q.assignment_id::text,''),coalesce(q.plan_id::text,''),q.denied,coalesce(q.source_version::text,''),coalesce(q.item_id::text,''),
- CASE WHEN original.command->>'StartsOnIssue'='true' THEN NULL ELSE q.valid_from END,q.valid_until
- FROM access.query_permission q JOIN access.grant_revision original ON (original.instance_id,original.grant_id,original.revision)=(q.instance_id,q.grant_id,1)
- WHERE q.instance_id=$1 AND q.principal_id=$2`, g.p.InstanceID, g.p.ID)
+	rows, err := g.tx.Query(ctx, `SELECT op.action,s.scope_kind,s.scope_id::text,f.read_fields,t.person_ids::text[],coalesce(t.employer_id::text,''),coalesce(t.department_id::text,''),
+ coalesce(t.assignment_id::text,''),coalesce(t.plan_id::text,''),t.denied,coalesce(t.source_version::text,''),coalesce(t.item_id::text,''),
+ b.valid_from,b.valid_until
+ FROM access.grant_configuration_period b JOIN access.query_target t USING(instance_id,grant_id)
+ JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(b.instance_id,'role',b.role_id)
+ JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(b.instance_id,'scope',b.scope_id)
+ JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(b.instance_id,'fields',b.fields_id)
+ CROSS JOIN LATERAL unnest(r.actions) op(action)
+ WHERE b.instance_id=$1 AND b.principal_id=$2 AND b.operation<>'revoke' AND b.purpose=t.purpose
+ AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, g.p.InstanceID, g.p.ID)
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,100 @@
+{
+  "chromium": "140.0.7339.186",
+  "desktop": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "window": [
+      1440,
+      900
+    ],
+    "zoom": 1
+  },
+  "searchable": 133,
+  "records": {
+    "management": 47,
+    "business": 5
+  },
+  "fullSize": 133,
+  "originalSizePanels": {
+    "comparison": {
+      "windowWidth": 1395,
+      "contentWidth": 1395,
+      "images": [
+        {
+          "visible": 671,
+          "full": 1440
+        },
+        {
+          "visible": 671,
+          "full": 1440
+        }
+      ]
+    },
+    "comparison-200": {
+      "windowWidth": 611,
+      "contentWidth": 611,
+      "images": [
+        {
+          "visible": 578,
+          "full": 1440
+        },
+        {
+          "visible": 578,
+          "full": 1440
+        }
+      ]
+    }
+  },
+  "desktopPaths": [
+    "onboarding",
+    "revoke-proxy",
+    "version-impact",
+    "adopt-then-revoke"
+  ],
+  "beforeZoom": {
+    "viewport": [
+      1280,
+      900
+    ],
+    "window": [
+      1280,
+      1039
+    ],
+    "zoom": 1
+  },
+  "native200": {
+    "viewport": [
+      640,
+      450
+    ],
+    "window": [
+      1280,
+      1039
+    ],
+    "zoom": 2
+  },
+  "restored": {
+    "viewport": [
+      1280,
+      900
+    ],
+    "window": [
+      1280,
+      1039
+    ],
+    "zoom": 1
+  },
+  "nativePaths": [
+    "onboarding",
+    "revoke-proxy",
+    "version-impact",
+    "adopt-then-revoke"
+  ],
+  "wheelAndPointer": [
+    "100%",
+    "200%"
+  ],
+  "externalRequestsAndErrors": []
+}

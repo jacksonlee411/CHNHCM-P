@@ -227,6 +227,7 @@ func (m *queryManager) readAcrossTransfer(path string, transfer func()) {
 
 type grantExpiryExportGuard struct {
 	access.Guard
+	tx       pgx.Tx
 	deadline time.Time
 }
 
@@ -245,7 +246,23 @@ func (g grantExpiryExportGuard) Decide(ctx context.Context, in access.Intent) (a
 	case <-ctx.Done():
 		return d, ctx.Err()
 	case <-timer.C:
-		return d, nil
+	}
+	// The session deadline is checked against the database clock. Crossing the
+	// test process's wall-clock instant alone does not establish that prerequisite.
+	for {
+		var crossed bool
+		if err := g.tx.QueryRow(ctx, "SELECT clock_timestamp()>=$1", g.deadline).Scan(&crossed); err != nil {
+			return d, err
+		}
+		if crossed {
+			return d, nil
+		}
+		timer.Reset(20 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return d, ctx.Err()
+		case <-timer.C:
+		}
 	}
 }
 
@@ -278,10 +295,19 @@ func TestBUExportExpiryTracksOnlyUsedGrants(t *testing.T) {
 	service := f.runtime.Organization.(application.Service)
 	store := *service.Store.(*orgdb.Store)
 	newGuard := store.Guard
+	nextDeadline := func() time.Time {
+		var dbNow time.Time
+		must(t, f.admin.QueryRow(f.ctx, "SELECT clock_timestamp()").Scan(&dbNow))
+		now := time.Now()
+		if dbNow.After(now) {
+			now = dbNow
+		}
+		return now.Add(4 * time.Second)
+	}
 	var deadline time.Time
 	store.Guard = func(ctx context.Context, tx pgx.Tx, c access.Credentials) (access.Guard, error) {
 		g, err := newGuard(ctx, tx, c)
-		return grantExpiryExportGuard{g, deadline}, err
+		return grantExpiryExportGuard{g, tx, deadline}, err
 	}
 	service.Store = &store
 	f.runtime.Organization = service
@@ -293,13 +319,13 @@ func TestBUExportExpiryTracksOnlyUsedGrants(t *testing.T) {
 		if tc.action == "bu.create" {
 			issue("bu.export", nil, "")
 		}
-		deadline = time.Now().Add(2 * time.Second)
+		deadline = nextDeadline()
 		issue(tc.action, &deadline, "")
 		selectionDownload(t, reader, body, tc.status)
 	}
 	// The selected membership is unchanged but a field in the CSV is no longer readable.
 	f.exec("UPDATE access.subject_grant SET read_fields=ARRAY['code'] WHERE principal_id=$1 AND action='bu.read'", reader.subject)
-	deadline = time.Now().Add(2 * time.Second)
+	deadline = nextDeadline()
 	issue("bu.read", &deadline, "")
 	full := reader.call("GET", "/api/v1/business-units?q=QS", nil, "", 200)
 	selectionDownload(t, reader, selectionBody(full, []string{}, true), 409)
@@ -308,10 +334,10 @@ func TestBUExportExpiryTracksOnlyUsedGrants(t *testing.T) {
 		t.Fatal("lost CSV field left selection version unchanged")
 	}
 	// Losing fields on an object outside the query leaves both membership and the CSV unchanged.
-	deadline = time.Now().Add(2 * time.Second)
+	deadline = nextDeadline()
 	issue("bu.read", &deadline, otherBU)
 	selectionDownload(t, reader, selectionBody(limited, []string{}, true), 200)
-	deadline = time.Now().Add(2 * time.Second)
+	deadline = nextDeadline()
 	f.exec("UPDATE access.session SET idle_expires_at=$2 WHERE principal_id=$1", reader.subject, deadline)
 	selectionDownload(t, reader, selectionBody(limited, []string{}, true), 401)
 	if f.scalar("SELECT count(*) FROM access.security_event WHERE actor_subject_id=$1 AND action='bu.export'", reader.subject) != 2 {
@@ -330,7 +356,7 @@ func TestManagedAccountRetainsPayCeiling(t *testing.T) {
 			enterprise = target.ID
 		}
 	}
-	role := m.cmd(m.root, access.ManagementCommand{Operation: "version.publish", Version: &access.Definition{Kind: "role", Name: "普通经办", Actions: []string{"department.read"}}, NewScope: &access.Definition{Kind: "scope", Name: "本企业", TargetKind: "enterprise", TargetID: enterprise}, NewFields: &access.Definition{Kind: "fields", Name: "名称", Read: []string{"name"}}}, 200)["target"].(string)
+	role := m.cmd(m.root, access.ManagementCommand{Operation: "role.add", Version: &access.Definition{Kind: "role", EffectiveOn: "1900-01-01", Name: "普通经办", Actions: []string{"department.read"}}, NewScope: &access.Definition{Kind: "scope", Name: "本企业", TargetKind: "enterprise", TargetID: enterprise}, NewFields: &access.Definition{Kind: "fields", Name: "名称", Read: []string{"name"}}}, 200)["target"].(string)
 	var limit access.ManagementLimit
 	for _, v := range viewMgmt(t, m.root, "roles?object="+role).Versions {
 		if v.ID == role {

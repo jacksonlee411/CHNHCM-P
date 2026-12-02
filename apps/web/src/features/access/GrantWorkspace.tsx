@@ -43,7 +43,7 @@ export const grantState = (state: string) =>
   state === 'active'
     ? '生效中'
     : state === 'disabled'
-      ? '引用版本已停用'
+      ? '当前配置不可用'
       : label(state);
 export const revokeGrantLabel = (g?: Grant) =>
   g?.denied ? '移除此条拒绝' : '撤销此份授予';
@@ -103,7 +103,7 @@ export function GrantFacts({
     f = version(v, 'fields', g.fields);
   return (
     <div className="grant-facts">
-      <ObjectDetailField label="角色版本">
+      <ObjectDetailField label="角色">
         {r && versionName(r)}
       </ObjectDetailField>
       <ObjectDetailField label="业务范围">
@@ -126,7 +126,7 @@ export function GrantFacts({
       </ObjectDetailField>}
       {!compact && (
         <>
-          <ObjectDetailField label="范围及字段版本">
+          <ObjectDetailField label={g.state === 'expired' || g.state === 'revoked' ? '授予时采用的策略' : '适用的范围和字段策略'}>
             {[s, f].map((d) => d && versionName(d)).join(' / ')}
           </ObjectDetailField>
           <ObjectDetailField label="用途">{label(g.purpose)}</ObjectDetailField>
@@ -346,23 +346,6 @@ export function BusinessGrants({
     rows = v.grants ?? [];
   const operations = (g: Grant) => (
     <>
-      {g.adoption && (
-        <Button
-          size="small"
-          id={'adopt-' + g.id}
-          onClick={() =>
-            open({
-              operation: 'grant.adopt',
-              id: g.id,
-              subject: g.subject,
-              revision: g.revision,
-              ...g.adoption,
-            })
-          }
-        >
-          采用新版本
-        </Button>
-      )}
       {g.canRevoke && (
         <Button
           size="small"
@@ -387,7 +370,7 @@ export function BusinessGrants({
     next.set('inspect', '1');
     return '?' + next;
   };
-  const canAct = rows.some((g) => g.canRevoke || g.adoption);
+  const canAct = rows.some((g) => g.canRevoke);
   const g = rows.find((row) => row.id === selected);
   if (inspect && g)
     return (
@@ -453,7 +436,7 @@ export function BusinessGrants({
           <thead>
             <tr>
               {[
-                '角色版本',
+                '角色',
                 '业务范围',
                 '来源',
                 '有效期（北京时间）',
@@ -478,7 +461,7 @@ export function BusinessGrants({
                   tabIndex={-1}
                   data-selected={g.id === selected}
                 >
-                  <td data-title="角色版本">
+                  <td data-title="角色">
                     <Link
                       className="object-name-link"
                       id={'detail-' + g.id}

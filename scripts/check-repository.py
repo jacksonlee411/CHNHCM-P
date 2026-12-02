@@ -111,10 +111,12 @@ except ValueError as error:
 for path, expected in expected_design.items():
     p = local_file(path)
     require(p.is_file() and digest(p.read_bytes()) == expected, f'adopted design drift outside recorded revisions: {p}')
-builder = ROOT / 'docs/architecture/target/scripts/build_modules.py'
-if builder.is_file():
-    generated = subprocess.run([sys.executable, '-B', str(builder), '--check'], cwd=ROOT, capture_output=True, text=True)
-    require(generated.returncode == 0, 'generated design differs: ' + generated.stdout + generated.stderr)
+for relative in ('docs/architecture/target/scripts/build_modules.py',
+                 'docs/specs/x03/prototype/033-access-management/design/build.py'):
+    builder = ROOT / relative
+    if builder.is_file():
+        generated = subprocess.run([sys.executable, '-B', str(builder), '--check'], cwd=ROOT, capture_output=True, text=True)
+        require(generated.returncode == 0, f'generated design differs ({relative}): ' + generated.stdout + generated.stderr)
 if baseline['architecture']['current_integration_status'] != 'pending':
     evidence = baseline['architecture'].get('integration_evidence', [])
     require(bool(evidence) and all(local_file(p).is_file() for p in evidence), 'integration completion requires new local evidence')

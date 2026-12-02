@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>权限管理原型图册 · CHNHCM-033</title>
+  <style>
+@@CSS@@
+  </style>
+</head>
+<body>
+  <header class="shell">
+    <div class="mast">
+      <strong>CHNHCM <span>/</span> X03 安全管理</strong>
+      <nav aria-label="设计依据">
+        <a href="../033-core-pages/index.html">现行角色时间轴与核心页面</a>
+        <a href="../../028-local-account-and-authorization.md">管理员合同</a>
+        <a href="../../032-cross-module-responsibility-scope-matrix.md">职责与范围矩阵</a>
+        <a href="../../../../plans/033-access-management-prototype-design.md">033 设计计划</a>
+      </nav>
+    </div>
+    <div class="intro">
+      <div>
+        <h1>权限管理原型图册</h1>
+        <p>本册保留 133 张历史评审原图。现行角色按生效日期调整，已有授权自动跟随。<a href="../033-core-pages/index.html">查看当前核心原型</a></p>
+      </div>
+      <a class="map" data-image="01-responsibility-map" href="#image=01-responsibility-map">
+        <img src="01-responsibility-map.png" alt="" width="1440" height="900">
+        <span>图 01<strong>企业职责总览</strong></span>
+      </a>
+    </div>
+  </header>
+  <main class="shell">
+    <nav id="areas" aria-label="按管理入口看图"></nav>
+    <div class="filters" role="search" aria-label="检索图册">
+      <label>查找原型图<input id="query" type="search" placeholder="图号、角色、菜单或要办的事"></label>
+      <label>按办理路径看图<select id="journey"><option value="">全部路径</option></select></label>
+      <label>按复核记录找图<select id="record"><option value="">全部记录</option></select></label>
+      <button type="button" id="reset">清除筛选</button>
+    </div>
+    <p id="report" role="status"></p>
+    <div id="context"></div>
+    <div id="grid"></div>
+    <noscript><p>请在浏览器启用 JavaScript，或从<a href="../../../../plans/033-access-management-prototype-design.md#prototype-gallery">033 原图与复核记录</a>按图号查阅。</p></noscript>
+  </main>
+  <dialog id="viewer" aria-labelledby="viewer-title">
+    <header class="viewer-head">
+      <div><p class="figure-code" id="viewer-code"></p><h2 id="viewer-title"></h2></div>
+      <button type="button" id="close">返回图册</button>
+    </header>
+    <div class="viewer-content">
+      <p id="viewer-route" class="route-note" hidden></p>
+      <div class="metadata"><strong id="viewer-role"></strong><span id="viewer-menu"></span></div>
+      <p id="viewer-task"></p>
+      <p id="viewer-note" class="note" hidden></p>
+      <div class="viewer-tools">
+        <div class="pager" role="group" aria-label="翻图">
+          <button id="prev" type="button">上一张</button><span id="position" aria-live="polite"></span><button id="next" type="button">下一张</button>
+        </div>
+        <label id="compare-label">对照本组图 <select id="compare" aria-label="对照本组图"></select></label>
+        <button id="scale" type="button" aria-pressed="false">原图大小</button>
+      </div>
+      <div id="images">
+        <figure><figcaption id="primary-caption"></figcaption><div class="image-area" tabindex="0" aria-label="当前原型图"><img id="full-image" width="1440" height="900" alt=""></div><p id="primary-note" class="note" hidden></p></figure>
+        <figure id="peer-figure" hidden><figcaption id="peer-caption"></figcaption><div class="image-area" tabindex="0" aria-label="对照原型图"><img id="peer-image" width="1440" height="900" alt=""></div><p id="peer-note" class="note" hidden></p></figure>
+      </div>
+      <div id="sources"></div>
+    </div>
+  </dialog>
+  <script type="application/json" id="catalog">@@DATA@@</script>
+  <script>
+@@JS@@
+  </script>
+</body>
+</html>
