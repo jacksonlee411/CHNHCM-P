@@ -12,3 +12,4 @@
 {"number":"00072","branch":"wt-dev-a","name":"access_role_effective_dates","purpose":"CHNHCM-033 角色按生效日期维护，已有授权自动采用，同日唯一及既有授予历史保护","depends_on":["00069"],"status":"reserved","main":"8c1329a1013d6df1d8e5ef29447469141cd02883"}
 {"number":"00073","branch":"wt-dev-c","name":"payroll_groups_and_allowances","purpose":"CHNHCM-225 双任职归组、成员日历修订、共享工资映射、个人待遇及工资采用","depends_on":["00071"],"status":"reserved","main":"8c1329a1013d6df1d8e5ef29447469141cd02883"}
 {"number":"00074","branch":"wt-dev-c","name":"plan_recommendation_order","purpose":"CHNHCM-225 合格计划推荐顺序、按日修订与分段工资日历","depends_on":["00073"],"status":"reserved","main":"424a26af162303aec8f8e370b84bb5051156a323"}
+{"number":"00075","branch":"wt-dev-c","name":"payroll_settlement","purpose":"CHNHCM-226 出勤与缺勤确认、正式工资封存和更正履行","depends_on":["00074"],"status":"reserved","main":"424a26af162303aec8f8e370b84bb5051156a323"}
