@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -53,7 +55,7 @@ func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bo
 		}
 		return
 	}
-	rights, err = s.PayAccessControl.BasePayRights(ctx, u.guard.Principal().ID, access.QueryTerm{Assignment: id, Person: term.Person, Employer: term.Employer, Department: term.CurrentDepartment, CurrentDepartment: term.CurrentDepartment})
+	rights, err = s.PayAccessControl.BasePayRights(ctx, u.guard.Principal().ID, access.QueryTerm{Assignment: id, Person: term.Person, Employer: term.Employer, Department: term.CurrentDepartment, CurrentDepartment: term.CurrentDepartment, CurrentGrade: term.CurrentGrade, CurrentDay: u.today})
 	if err != nil {
 		return
 	}
@@ -168,6 +170,9 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 	if (query.Award != "") != (query.Revision != "") || query.Award != "" && (!foundation.ValidID(query.Award) || !foundation.ValidID(query.Revision)) {
 		return out, unavailable()
 	}
+	if query.Action != "" && !slices.Contains([]string{"FIRST", "ADJUST", "CORRECT", "WITHDRAW"}, query.Action) {
+		return out, d.Invalid("action", "请选择工资办理动作")
+	}
 	if query.Page < 1 || query.Page > 1000000 || query.Plan != "" && !foundation.ValidID(query.Plan) {
 		return out, d.Invalid("candidatePage", "请选择有效的计划或页码")
 	}
@@ -186,8 +191,9 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		if out.Version, e = s.payHead(ctx, u, id); e != nil {
 			return e
 		}
+		var originalPlan string
 		if query.Award != "" {
-			if !rights.Allows("history", "") || !(rights.Allows("correct", "") || rights.Allows("withdraw", "")) {
+			if !rights.Allows("history", "") {
 				return unavailable()
 			}
 			row, e := s.lookupAward(ctx, u, query.Award, query.Revision)
@@ -197,11 +203,17 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			if row.Assignment != id || row.Day != day || !row.Current {
 				return d.Conflict()
 			}
+			originalPlan = row.adoption.Basis.PlanID
+			canCorrect := rights.Write("correct", originalPlan, false, "note")
+			canWithdraw := rights.Write("withdraw", originalPlan, false, "note")
+			if !canCorrect && !canWithdraw || query.Action == "CORRECT" && !canCorrect || query.Action == "WITHDRAW" && !canWithdraw {
+				return unavailable()
+			}
 			target, e := s.awardDetails(ctx, u, row, true)
 			if e != nil {
 				return e
 			}
-			if rights.Allows("withdraw", "") {
+			if canWithdraw {
 				prior, e := s.previousAward(ctx, u, id, day)
 				if e != nil {
 					return e
@@ -222,7 +234,17 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		if e = u.tx.QueryRow(ctx, "SELECT count(*) FROM compensation.award_period WHERE instance_id=$1 AND assignment_id=$2", s.Instance, id).Scan(&live); e != nil {
 			return e
 		}
-		out.Actions = awardActions(rights, live, term.Active)
+		action := strings.ToLower(query.Action)
+		if action == "" {
+			switch {
+			case query.Award != "":
+				action = "correct"
+			case live == 0:
+				action = "first"
+			default:
+				action = "adjust"
+			}
+		}
 		v, e := u.awardVisibility(ctx, false)
 		if e != nil {
 			return e
@@ -244,7 +266,11 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 				return e
 			}
 		}
-		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, rights, v); e != nil {
+		if originalPlan == "" {
+			originalPlan = policyID
+		}
+		out.Actions = awardActions(rights, live, term.Active, originalPlan)
+		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, action, rights, v); e != nil {
 			return e
 		}
 		out.CandidateCount = len(out.Candidates)
@@ -272,7 +298,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			} else {
 				out.Message = "原计划或薪标在拟生效日已不适用"
 			}
-		case len(out.Candidates) == 0 && rights.Allows("use", ""):
+		case len(out.Candidates) == 0 && rights.MayWrite(action, true, awardCandidateFields(action)...):
 			out.Message = "该日没有可采用的基本工资计划"
 		}
 		return nil

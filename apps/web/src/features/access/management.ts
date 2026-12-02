@@ -54,7 +54,7 @@ export const captions: Record<string, string> = {
   operationReason: '业务原因',
   departmentId: '所属部门',
   quota: '编制额度',
-  amount: '工资金额',
+  amount: '工资金额', planId:'薪酬计划',componentId:'基本工资组成',note:'办理说明',
   payroll: '工资核算',
   reason: '原因',
   audit: '办理来源',

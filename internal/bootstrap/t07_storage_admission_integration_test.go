@@ -52,12 +52,13 @@ func restoreGrantPredecessor(f *fixture) {
  INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'awarddelivery.%';
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_object_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_trial_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 72`)
+ DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 76`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
@@ -107,7 +108,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				must(t, bootstrap.Initialize(ctx, pool, bootstrap.InitInput{
 					Instance: foundation.NewID(), EnterpriseCode: "PRIOR", EnterpriseName: "升级样例企业", Login: "reader", Password: foundation.NewID(), PersonnelProfile: "reader",
 				}))
-				sampleSQL = "SELECT to_jsonb(t) AS fact, t.xmin::text AS original FROM access.query_target t"
+				sampleSQL = "SELECT to_jsonb(t) - 'pay_scope' AS fact, t.xmin::text AS original FROM access.query_target t"
 			case "00070":
 				_, err := pool.Exec(ctx, "INSERT INTO payroll.basic_scheme VALUES($1,gen_random_uuid(),'月薪日历','BASIC','CNY','v1',2)", foundation.NewID())
 				must(t, err)
@@ -125,8 +126,8 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				var preserved bool
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72)) = 4
-					AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*) FROM public.prior_ledger) + $1`, tc.missing).Scan(&preserved))
+					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,76)) = 5
+					AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*) FROM public.prior_ledger) + $1`, tc.missing+1).Scan(&preserved))
 				if sampleSQL != "" {
 					var intact bool
 					must(t, pool.QueryRow(ctx, "SELECT EXISTS(TABLE public.release_sample) AND NOT EXISTS(TABLE public.release_sample EXCEPT ALL "+sampleSQL+")").Scan(&intact))
@@ -180,7 +181,7 @@ func TestOperationAuditUpgradeFillsAddressRevisionGap(t *testing.T) {
 		var preserved bool
 		must(t, pool.QueryRow(ctx, `SELECT
 			NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-			AND (SELECT count(*) FROM public.goose_db_version)=(SELECT count(*)+7 FROM public.prior_ledger)
+			AND (SELECT count(*) FROM public.goose_db_version)=(SELECT count(*)+8 FROM public.prior_ledger)
 			AND (SELECT count(*)=1 FROM public.prior_exports)
 			AND NOT EXISTS (TABLE public.prior_exports EXCEPT ALL
 				SELECT to_jsonb(e),e.xmin::text FROM access.security_event e WHERE event_kind='export')
@@ -232,7 +233,7 @@ func TestCompensationUpgradeFromSalary61(t *testing.T) {
 		var ok bool
 		must(t, pool.QueryRow(ctx, `SELECT
 		 NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-		 AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*)+11 FROM public.prior_ledger)
+		 AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*)+12 FROM public.prior_ledger)
 		 AND (SELECT to_jsonb(r)=a.original AND r.xmin::text=a.tx FROM compensation.award_revision r CROSS JOIN public.prior_award a)
 		 AND NOT EXISTS(TABLE public.prior_receipt EXCEPT ALL TABLE compensation.award_receipt)
 		 AND (SELECT count(*)=1 FROM compensation.award_receipt)

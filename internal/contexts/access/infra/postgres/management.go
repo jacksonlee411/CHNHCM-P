@@ -42,6 +42,9 @@ type manager struct {
 	today                               string
 	schedules                           map[string][]access.Definition
 	roleHeads                           map[string]int64
+	payDepartments                      map[string]access.ScopeValue
+	paySelectionDay                     string
+	paySelectionUntil                   *time.Time
 }
 
 func lockManager(ctx context.Context, tx pgx.Tx, instance string, write bool) error {
@@ -153,14 +156,14 @@ const mandateFrom = ` FROM access.management_mandate m
  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(m.instance_id,'fields',coalesce(rb.fields_id,m.fields_id)) `
 
 func (m *manager) ceilings(subject string) ([]app.ManagementCeiling, error) {
-	rows, e := m.tx.Query(m.ctx, `SELECT m.owner_id::text,m.rights,r.version_id::text,s.version_id::text,f.version_id::text,m.max_proxy_days,m.valid_until,r.actions,s.scope_kind,s.scope_id::text,f.read_fields,f.write_fields,upper(rb.period)::timestamp AT TIME ZONE 'Asia/Shanghai'`+mandateFrom+`WHERE m.instance_id=$1 AND m.principal_id=$2 AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp()) AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, m.instance, subject)
+	rows, e := m.tx.Query(m.ctx, `SELECT m.owner_id::text,m.rights,m.pay_scope,r.version_id::text,s.version_id::text,f.version_id::text,m.max_proxy_days,m.valid_until,r.actions,s.scope_kind,s.scope_id::text,f.read_fields,f.write_fields,upper(rb.period)::timestamp AT TIME ZONE 'Asia/Shanghai'`+mandateFrom+`WHERE m.instance_id=$1 AND m.principal_id=$2 AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp()) AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, m.instance, subject)
 	if e != nil {
 		return nil, e
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (app.ManagementCeiling, error) {
 		var c app.ManagementCeiling
 		var boundary *time.Time
-		e := r.Scan(&c.Owner, &c.Rights, &c.Role, &c.Scope, &c.Fields, &c.MaxProxyDays, &c.Until, &c.Actions, &c.TargetKind, &c.TargetID, &c.Read, &c.Write, &boundary)
+		e := r.Scan(&c.Owner, &c.Rights, &c.PayScope, &c.Role, &c.Scope, &c.Fields, &c.MaxProxyDays, &c.Until, &c.Actions, &c.TargetKind, &c.TargetID, &c.Read, &c.Write, &boundary)
 		if boundary != nil && (m.authorityUntil.IsZero() || boundary.Before(m.authorityUntil)) {
 			m.authorityUntil = *boundary
 		}
@@ -198,12 +201,15 @@ func (m *manager) finish(g access.Guard) error {
 	if err := g.RecordSessionActivity(m.ctx); err != nil {
 		return err
 	}
-	if !m.authorityUntil.IsZero() {
+	if m.paySelectionDay != "" || !m.authorityUntil.IsZero() {
 		var now time.Time
 		if err := m.tx.QueryRow(m.ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
 			return err
 		}
-		if !now.Before(m.authorityUntil) || !time.Now().Before(m.authorityUntil) {
+		if m.paySelectionDay != "" && (now.In(foundation.Shanghai).Format(time.DateOnly) != m.paySelectionDay || m.paySelectionUntil != nil && !now.Before(*m.paySelectionUntil)) {
+			return changedManagement()
+		}
+		if !m.authorityUntil.IsZero() && (!now.Before(m.authorityUntil) || !time.Now().Before(m.authorityUntil)) {
 			return managementDenied()
 		}
 	}
@@ -231,6 +237,7 @@ func (m *manager) prepare() error {
 		if e = rows.Scan(&v.Kind, &v.ID, &v.DefinitionID, &v.Number, &v.Name, &v.Actions, &v.TargetKind, &v.TargetID, &v.Read, &v.Write, &v.Disabled, &v.Scope, &v.Fields); e != nil {
 			return e
 		}
+		v.PayDuty = v.Kind == "role" && app.PayDuty(v.Actions)
 		key := definitionKey{v.Kind, v.ID}
 		m.published[key] = v.Name != ""
 		for _, action := range v.Actions {
@@ -296,6 +303,13 @@ func (m *manager) directory() error {
 		}
 		return targets[i].Code < targets[j].Code
 	})
+	if !m.root && slices.ContainsFunc(m.caps, func(c app.ManagementCeiling) bool { return c.PayScope != nil }) {
+		rows, err := m.store.PayDirectories["departments"](m.ctx, m.today, m.checking)
+		if err != nil {
+			return err
+		}
+		m.payDepartments = scopeIndex(rows)
+	}
 	m.targets = targets
 	return nil
 }
@@ -310,7 +324,7 @@ func (m *manager) binding(role, scope, fields string) (r, s, f access.Definition
 }
 func (m *manager) terms(g access.ManagedGrant, owner string) app.PermissionTerms {
 	r, s, f := m.binding(g.Role, g.Scope, g.Fields)
-	return app.PermissionTerms{Owner: owner, Actions: r.Actions, Read: f.Read, Write: f.Write, TargetKind: s.TargetKind, TargetID: s.TargetID, Purpose: g.Purpose, Source: g.Source, From: g.From, Until: g.Until}
+	return app.PermissionTerms{PayScope: g.PayScope, Departments: m.payDepartments, Owner: owner, Actions: r.Actions, Read: f.Read, Write: f.Write, TargetKind: s.TargetKind, TargetID: s.TargetID, Purpose: g.Purpose, Source: g.Source, From: g.From, Until: g.Until}
 }
 func (m *manager) definitionVisible(v access.Definition, right string) bool {
 	if !m.published[definitionKey{v.Kind, v.ID}] {

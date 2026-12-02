@@ -150,12 +150,12 @@ func (s *Store) Manage(ctx context.Context, c access.Credentials, in access.Mana
 	if e = m.prepare(); e != nil {
 		return v, e
 	}
+	m.checking = true
 	if e = m.directory(); e != nil {
 		return v, e
 	}
 	v = access.ManagementResult{Operation: in.Operation, Request: in.Request, Subject: in.Subject}
 	var owners ownershipChange
-	m.checking = true
 	switch areaFor(in.Operation) {
 	case "accounts":
 		v.Target, e = m.changeAccount(in, &owners)

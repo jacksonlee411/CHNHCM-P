@@ -60,7 +60,7 @@ export function BasePayEditor({
     correction = action === 'CORRECT',
     withdrawing = action === 'WITHDRAW';
   const original = useRead(award?.revision, async () => {
-    const prepared = await payContext(detail.assignmentId, award!.effectiveDate, 1, undefined, false, award);
+    const prepared = await payContext(detail.assignmentId, award!.effectiveDate, 1, undefined, false, award, action);
     if (!prepared.target) throw new Error('所选核定不可用');
     return prepared.target;
   }, 'fresh');
@@ -83,9 +83,9 @@ export function BasePayEditor({
   const chosen = requestedPlan ?? autoPlan;
   const basis = useRead(
     /^\d{4}-\d{2}-\d{2}$/.test(day)
-      ? JSON.stringify([detail.assignmentId, day, candidatePage, requestedPlan, compare])
+      ? JSON.stringify([detail.assignmentId, day, candidatePage, requestedPlan, compare,action,award?.revision])
       : undefined,
-    () => payContext(detail.assignmentId, day, candidatePage, requestedPlan, compare),
+    () => payContext(detail.assignmentId, day, candidatePage, requestedPlan, compare,award,action),
   );
   const candidates = basis.data?.candidates ?? [];
   const selected = chosen ?? (basis.data?.candidateCount === 1 ? candidates[0]?.planId : undefined);
@@ -208,7 +208,7 @@ export function BasePayEditor({
       command.note = note;
     }
     if (!withdrawing) {
-      if (!correction || reason !== originalReason) command.reason = reason;
+      if (correction ? reason !== originalReason : action === 'ADJUST' || reason !== '') command.reason = reason;
       if (!correction || !keepOriginal || (editedAmount !== undefined && amount !== award?.amount)) {
         if (!day) {
           setIssue({ text: '请填写决定生效日期', field: 'effectiveDate' });

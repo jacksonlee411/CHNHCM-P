@@ -844,7 +844,7 @@ function ManagementDetail({
       return !versionChoice?.options?.includes('assign') || versionChoice.disabled;
     });
     if (!unavailable.length) return;
-    const next = { ...draft, queryTarget: undefined, targetVersion: undefined };
+    const next = { ...draft, payScope: undefined, queryTarget: undefined, targetVersion: undefined };
     for (const kind of unavailable) delete next[kind];
     setDraft(next);
     setError('所选版本已不可用，请重新选择');
@@ -1037,7 +1037,7 @@ function ManagementDetail({
                 {(
                   {
                     'grant.revoke': revokeGrantLabel(selectedGrant),
-                    'grant.issue': '授予权限',
+                    'grant.issue': version(v, 'role', draft.role)?.payDuty ? '保存' : '授予权限',
                     'mandate.issue': '委派管理职责',
                     'mandate.revoke': '撤销此份职责',
                     'version.disable': '停用此版本',
@@ -1282,7 +1282,7 @@ function ManagementDetail({
                         策略可在维护角色配置时选用。
                       </Typography>
                     )}
-                    <ManagementFields
+                    <ManagementFields csrf={session.csrf}
                       d={draft}
                       v={v}
                       set={(d) => {

@@ -16,6 +16,7 @@
 
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
+| [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | in_review | in_progress | 原位 |
 | [033 X03 权限管理静态原型图设计计划](../../plans/033-access-management-prototype-design.md) | in_review | in_progress | 原位 |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
@@ -24,9 +25,7 @@
 
 ## 待启动计划
 
-| 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
-| --- | --- | --- | --- |
-| [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | draft | not_started | 原位 |
+当前登记为零。
 
 <a id="catalog-review"></a>
 
@@ -38,7 +37,7 @@
 | --- | --- | --- | --- | --- |
 | [027 X03 本地账号与首批业务授权实施计划](../../archive/plans/027-x03-local-access-rollout.md) | in_review | completed | 物理归档 | [§3 主体与角色版本在业务事务内的加锁顺序 → 013 §6.1.2](../../specs/m02/013-m02-technical-design.md#612-守卫粒度与事务顺序) |
 | [028 X03 客户管理员首批账号与授权合同](../../specs/x03/028-local-account-and-authorization.md) | in_review | — | 原位 | — |
-| [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | draft | not_started | 原位 | — |
+| [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | in_review | in_progress | 原位 | — |
 | [032 HCM 业务角色与职责目录](../../specs/x03/032-cross-module-responsibility-scope-matrix.md) | in_review | — | 原位 | — |
 | [033 X03 权限管理静态原型图设计计划](../../plans/033-access-management-prototype-design.md) | in_review | in_progress | 原位 | — |
 | [034 业务角色与数据范围的组合授权](../../adr/034-business-role-and-data-scope.md) | in_review | — | 原位 | — |
@@ -141,7 +140,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（101）](#evidence-acceptance) · [问题复验（78）](#evidence-retest) · [方案评审（123）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（102）](#evidence-acceptance) · [问题复验（78）](#evidence-retest) · [方案评审（123）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -149,6 +148,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 031、028、032、034、035、215、216 | [CHNHCM-031 基本工资办理授权验证](../../verification/031-assignment-base-pay-write-access.md) | 2026-12-03 定稿 | A 的授权管理和完整用权通过同构建复验。C 环境和责任方独立签收另行登记。 | 本仓报告 |
 | 408、406、213、316、012、120、121、505、313、403、211、216、028、402、014、003 | [CHNHCM-408 第五阶段各模块删除与完整复查](../../verification/408-catalog-maintenance-phase5.md) | 2026-12-02 定稿 | 五阶段实施验收通过。主线集成后的最终构建 45/45，两个固定环境已从用户地址交接。 | 本仓报告，部分原件需权限 |
 | 033、028、032、224 | [CHNHCM-033 权限管理离线图册浏览验收](../../verification/033-access-management-gallery.md) | 2026-12-02 定稿 | 133 张原图可以检索和对照，47 条管理及 5 条业务记录可定位。九张核心样稿和原图浏览路径已离线复验，关键操作另测原生 200%。人工作业签收待办。 | 本仓报告 |
 | 408、406、213、316、012、120、121、211、212、215、216、028 | [CHNHCM-408 第四阶段薪酬制度验收](../../verification/408-catalog-maintenance-phase4.md) | 2026-12-01 定稿 | 第四阶段职级薪酬标准和薪酬计划 2/2 通过。末轮同一构建的两类完整复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase5.md) | 本仓报告，部分原件需权限 |

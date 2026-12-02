@@ -32,7 +32,7 @@
 | 准用薪酬计划 | M09 提供计划身份及业务日资格。选择指定计划集合，或显式选择“本职责下全部合格的基本工资计划”。后者含将来新进入的合格计划。 | 随 031 接入，与负责的任职同时判断。能维护计划、能在本笔采用计划、能读取个人工资各有独立职责。 |
 | 薪资责任主体与工资组 | M10 提供主体下的核算配置、工资组及每份任职的有效计薪归属。只选当前主体下获准的配置和值。 | 工资核算专项接入。同一主体可有多组，同人两份任职可分属不同组。工资期限定本次运算窗口，不能扩大授权。 |
 
-“首批”是本方案的接入顺序。当前管理目录已验部门、单岗位及指定人员／任期的部分动作。工资试算等角色动作现行只可配企业范围。经理层级、按实际职级办理工资、按工资组核算须在相应业务接入后各自验收。[已验部门和岗位](../verification/027-t05-opening-acceptance.md) · [已验定向查询](../verification/030-assignment-base-pay-access.md) · [现行工资角色限制](../../internal/contexts/access/application/management.go) · [实际职级](../specs/m04/506-job-information-records.md#m04-br-013) · [工资组及归属](../specs/m10/221-award-delivery-adoption.md)
+“首批”是本方案的接入顺序。当前管理目录已验部门、单岗位及指定人员／任期的部分动作。工资试算等角色动作现行只可配企业范围。基本工资办理已接入部门与实际职级，按每份授予的清单或全部合格计划核验。经理层级和工资组按相应业务专项验收。[031 接入实测](../verification/031-assignment-base-pay-write-access.md)[已验部门和岗位](../verification/027-t05-opening-acceptance.md) · [已验定向查询](../verification/030-assignment-base-pay-access.md) · [现行工资角色限制](../../internal/contexts/access/application/management.go) · [实际职级](../specs/m04/506-job-information-records.md#m04-br-013) · [工资组及归属](../specs/m10/221-award-delivery-adoption.md)
 
 ## 3 逐份授予怎样匹配
 

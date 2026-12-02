@@ -155,6 +155,8 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		}
 	}
 	compensation := &compdb.Store{Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, Grades: st, Assignments: st, PayAccessControl: a, LegalEntities: o, Scopes: &configdb.Store{Instance: instance}}
+	a.PayDirectories = map[string]access.ScopeDirectory{"departments": o.PayDepartments, "grades": st.PayGrades, "plans": compensation.PayPlans}
+	a.DepartmentLineage = o.PayDepartmentLineage
 	payroll := &paydb.Store{Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, Feed: compensation, People: people.RecognizedPeople}
 	runtime := &Runtime{Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
 	if e = runtime.Ready(ctx); e != nil {
@@ -497,9 +499,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,72)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,72)::bigint) || ARRAY[76::bigint]
           OR ($1 AND (
-            (cardinality(versions) BETWEEN 2 AND 71 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            (cardinality(versions) BETWEEN 2 AND 72 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
             OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,68)::bigint) || ARRAY[70::bigint]
@@ -536,6 +538,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND ((76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
+            AND (76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.management_mandate') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
+            AND (76=ANY(versions))=(to_regprocedure('access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL))
           AND ((72=ANY(versions))=(to_regclass('access.role_period') IS NOT NULL))
           AND ((71=ANY(versions))=(to_regclass('personnel.address_type_stop_deletion') IS NOT NULL)
             AND (71=ANY(versions))=(to_regprocedure('access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)

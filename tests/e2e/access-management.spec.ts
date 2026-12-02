@@ -1352,3 +1352,27 @@ for (const zoom of [1, 2])
       }
     },
   );
+
+test('031 多部门和准用计划在逐份授予中保存、取消和查回', async ({page})=>{
+  test.setTimeout(420000);
+  requireTemporaryProfile();
+  await login(page,'admin');
+  const {verifyPayScopePicker}=await import('./pay-scope-workflow');
+  await verifyPayScopePicker(page,login);
+});
+
+for(const order of ['revoke-first','save-first','proxy-only'] as const){
+  test('031 工资旧表单与逐份撤权 '+order,async({page,browser,baseURL})=>{
+    test.setTimeout(150000);
+    requireTemporaryProfile();bootstrap();await login(page,'admin');
+    const manager=await browser.newPage({baseURL,viewport:{width:1440,height:900}});
+    const native=order==='save-first'?undefined:await nativeZoomBrowser(true,1440);
+    const clerk=native?.page??await browser.newPage({baseURL,viewport:{width:1440,height:900}});
+    try{
+      manager.setDefaultTimeout(12000);clerk.setDefaultTimeout(12000);
+      await login(manager,loginName);
+      const {verifyPaySaveOrder}=await import('./pay-scope-workflow');
+      await verifyPaySaveOrder(page,manager,clerk,login,order,native?async()=>{await calibrateDesktopWindow(clerk,1440);await native.setZoom(2)}:undefined);
+    }finally{await manager.close();if(native)await native.close();else await clerk.close()}
+  });
+}

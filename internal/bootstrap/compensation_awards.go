@@ -43,7 +43,7 @@ func (a *API) compensationAwardRoutes(mux *http.ServeMux) {
 		respond(w, 200, v, e)
 	})
 	handleAward("GET "+base+"/context", "4", func(w http.ResponseWriter, r *http.Request) {
-		q, e := queryValues(r, "businessAt", "candidatePage", "planId", "comparisonMonths", "selectedAwardId", "expectedRevision")
+		q, e := queryValues(r, "businessAt", "action", "candidatePage", "planId", "comparisonMonths", "selectedAwardId", "expectedRevision")
 		if e != nil {
 			writeError(w, e)
 			return
@@ -57,7 +57,7 @@ func (a *API) compensationAwardRoutes(mux *http.ServeMux) {
 			writeError(w, e)
 			return
 		}
-		v, e := a.Runtime.Compensation.BasePay(r.Context(), credentials(r), r.PathValue("assignmentId"), c.PayQuery{Award: q.Get("selectedAwardId"), Revision: q.Get("expectedRevision"), Day: q.Get("businessAt"), Page: page, Plan: q.Get("planId"), CompareTwelveMonths: q.Get("comparisonMonths") == "12"})
+		v, e := a.Runtime.Compensation.BasePay(r.Context(), credentials(r), r.PathValue("assignmentId"), c.PayQuery{Action: q.Get("action"), Award: q.Get("selectedAwardId"), Revision: q.Get("expectedRevision"), Day: q.Get("businessAt"), Page: page, Plan: q.Get("planId"), CompareTwelveMonths: q.Get("comparisonMonths") == "12"})
 		respond(w, 200, v, e)
 	})
 	handleAward("POST "+base, "4", func(w http.ResponseWriter, r *http.Request) {

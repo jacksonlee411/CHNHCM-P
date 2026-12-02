@@ -14,6 +14,15 @@ import (
 )
 
 func (a *API) accessRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/v1/access/scope-candidates", func(w http.ResponseWriter, r *http.Request) {
+		var q access.ScopeSearch
+		if _, e := decodeWithLimit(r, &q, 1<<20); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Management.ScopeCandidates(r.Context(), credentials(r), q)
+		respond(w, 200, v, e)
+	})
 	mux.HandleFunc("GET /api/v1/access/query-targets", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		page := 1
@@ -32,7 +41,7 @@ func (a *API) accessRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /api/v1/access/commands", func(w http.ResponseWriter, r *http.Request) {
 		var in access.ManagementCommand
-		if _, e := decode(r, &in); e != nil {
+		if _, e := decodeWithLimit(r, &in, 1<<20); e != nil {
 			writeError(w, e)
 			return
 		}

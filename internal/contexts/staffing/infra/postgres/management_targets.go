@@ -27,3 +27,25 @@ func (s *Store) ManagementTargets(ctx context.Context, ids []string) ([]access.T
 		return t, err
 	})
 }
+
+func (s *Store) PayGrades(ctx context.Context, day string, protect bool) ([]access.ScopeValue, error) {
+	tx, ok := dbtx.From(ctx)
+	if !ok {
+		return nil, errors.New("grade directory requires a transaction")
+	}
+	query := `SELECT h.id::text,h.code,r.fact->'data'->>'name' FROM staffing.grade h JOIN staffing.grade_read r
+ ON (r.instance_id,r.object_id,r.source_id)=(h.instance_id,h.id,h.source_id)
+ WHERE h.instance_id=$1 AND r.valid_period @> $2::date AND r.fact->>'type'<>'DEACTIVATE' ORDER BY h.id`
+	if protect {
+		query += " FOR SHARE OF h"
+	}
+	rows, e := tx.Query(ctx, query, s.Instance, day)
+	if e != nil {
+		return nil, e
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (access.ScopeValue, error) {
+		var v access.ScopeValue
+		e := r.Scan(&v.ID, &v.Code, &v.Name)
+		return v, e
+	})
+}

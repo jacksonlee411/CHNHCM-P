@@ -1,0 +1,415 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	accessdb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	compdb "chnhcm.local/chnhcm/internal/contexts/compensation/infra/postgres"
+	"chnhcm.local/chnhcm/internal/foundation"
+)
+
+type payScopeScenario struct {
+	*queryManager
+	x                                                         assignmentFixture
+	xu                                                        *queryManager
+	main, secondary, operations, grade, a, b, role, wangGrant string
+	secondaryReadGrant                                        string
+	clock                                                     *compdb.Store
+}
+
+func scopeOf(department, grade, plan string) *access.PayScope {
+	s := &access.PayScope{Departments: []access.ScopeValue{{ID: department}}, Grades: []access.ScopeValue{}, PlanMode: "list", Plans: []access.ScopeValue{{ID: plan}}}
+	if grade != "" {
+		s.Grades = append(s.Grades, access.ScopeValue{ID: grade})
+	}
+	return s
+}
+func (m *queryManager) dutyRole(name, action string) string {
+	return m.cmd(m.root, access.ManagementCommand{Operation: "role.add", Version: &access.Definition{Kind: "role", Name: name, EffectiveOn: "1900-01-01", Actions: []string{"basepay." + action, "basepay.use"}},
+		NewScope:  &access.Definition{Kind: "scope", Name: "负责的任职", TargetKind: "enterprise", TargetID: m.enterprise},
+		NewFields: &access.Definition{Kind: "fields", Name: "办理工资字段", Read: []string{"amount"}, Write: []string{"effectiveDate", "planId", "componentId", "amount", "reason", "note"}}}, 200)["target"].(string)
+}
+func (m *queryManager) duty(role string, s *access.PayScope, proxy bool) string {
+	m.t.Helper()
+	in := access.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: role, Source: "duty", PayScope: s}
+	if proxy {
+		until := time.Now().Add(time.Hour)
+		in.Source = "proxy"
+		in.Until = &until
+	}
+	return m.cmd(m.root, in, 200)["target"].(string)
+}
+func payPath(term string) string { return "/api/v1/compensation/assignments/" + term + "/base-pay" }
+func payInput(w *browser, term, day, action, plan, amount string) planBody {
+	w.f.t.Helper()
+	v := w.call("GET", payPath(term)+"/context?businessAt="+day+"&action="+action+"&planId="+plan, nil, "", 200)
+	basis, ok := v["selectedBasis"].(planBody)
+	if !ok {
+		w.f.t.Fatalf("missing %s plan for %s on %s, candidates %v", action, term, day, v["candidateCount"])
+	}
+	return planBody{"action": action, "effectiveDate": day, "expectedVersion": v["version"], "amount": amount, "reason": "年度调薪", "planId": plan, "componentId": basis["componentId"], "basisToken": basis["token"]}
+}
+func newPayScopeScenario(t *testing.T) *payScopeScenario {
+	t.Helper()
+	const entry = "2026-11-01"
+	x := setupDatedAssignment(t, entry, "陈禾")
+	admin, f := x.h.b, x.h.f
+	staff := staffing307{t, f, admin}
+	grade := staff.create("grade", "P5", "")["id"].(string)
+	p4 := staff.create("grade", "P4", "")["id"].(string)
+	staff.correct("job", staff.detail("job", x.job, ""), planBody{"gradeIds": []string{grade, p4}}, nil, 200)
+	op := departmentCreateBody("OPS031", x.bu)
+	op["name"] = "运营部"
+	dept := admin.call("POST", "/api/v1/departments", op, foundation.NewID(), 201)["departmentId"].(string)
+	policy := admin.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+	admin.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policy["version"], "row": planBody{"id": foundation.NewID(), "category": "Employee", "purpose": "secondary", "mode": "JobOnly", "from": entry}}, foundation.NewID(), 200)
+	main := x.hire["assignment"].(string)
+	head := func(id, day string) any {
+		return admin.call("GET", "/api/v1/assignments/"+id+"?businessAt="+day, nil, "", 200)["sourceVersion"]
+	}
+	second := admin.call("POST", "/api/v1/assignments/"+main+"/additional-assignments", planBody{"expectedSourceVersion": head(main, entry), "from": entry, "parallel": false, "job": x.job, "department": dept, "notice": "合成运营部兼岗"}, foundation.NewID(), 200)["assignment"].(string)
+	for _, v := range [][3]string{{main, entry, grade}, {second, "2026-11-02", p4}, {second, "2026-12-16", grade}} {
+		op := "grade-records"
+		if v[1] == "2026-12-16" {
+			op = "promotions"
+		}
+		admin.call("POST", "/api/v1/assignments/"+v[0]+"/"+op, planBody{"businessDate": v[1], "expectedSourceVersion": head(v[0], v[1]), "grade": v[2], "notice": "实际任用职级"}, foundation.NewID(), 200)
+	}
+	var rates []planBody
+	for _, g := range []string{grade, p4} {
+		r := admin.call("POST", rates210, planBody{"gradeId": g, "currency": "CNY", "frequency": "MONTH", "unit": "PER_MONTH", "action": "CREATE", "effectiveDate": entry, "changes": planBody{"form": "RANGE", "minimum": "7000", "maximum": "12000", "guidance": "9000"}}, foundation.NewID(), 200)
+		rates = append(rates, r)
+	}
+	var plans []string
+	for _, code := range []string{"A031", "B031"} {
+		basic := sourceRow210(grade, rates[0], "MONTH")
+		basic["rates"] = []planBody{{"gradeId": grade, "rateId": rates[0]["objectId"]}, {"gradeId": p4, "rateId": rates[1]["objectId"]}}
+		in := newPlan210(code, planBody{"mode": "ENTERPRISE"}, basic)
+		in["effectiveDate"] = entry
+		plans = append(plans, admin.call("POST", plans210, in, foundation.NewID(), 200)["objectId"].(string))
+	}
+	m := newQueryManager(f, x.bu)
+	xu := *m
+	pwd := foundation.NewID()
+	xu.account = m.create("xu031", x.bu, pwd)
+	xu.clerk = f.login("xu031", pwd)
+	ep, read := m.role("employment", "enterprise", m.enterprise), m.role("basepay.history", "enterprise", m.enterprise)
+	role := m.dutyRole("基本工资经办员 · 调薪", "adjust")
+	p := &payScopeScenario{queryManager: m, x: x, xu: &xu, main: main, secondary: second, operations: dept, grade: grade, a: plans[0], b: plans[1], role: role, clock: f.runtime.Compensation.(*compdb.Store)}
+	for _, term := range []string{main, second} {
+		f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','first','adjust','use'])", f.instance, admin.subject, term)
+		admin.call("POST", payPath(term), payInput(admin, term, "2026-11-30", "FIRST", p.a, "8000"), foundation.NewID(), 200)
+		for _, who := range []*queryManager{m, &xu} {
+			who.grant(ep, term, "duty", nil)
+			readID := who.grant(read, term, "duty", nil)
+			if who == m && term == second {
+				p.secondaryReadGrant = readID
+			}
+		}
+	}
+	for _, who := range []*queryManager{m, &xu} {
+		f.exec(`INSERT INTO access.subject_grant(instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields)
+ SELECT instance_id,gen_random_uuid(),$2,scope_kind,scope_id,action,read_fields,write_fields FROM access.subject_grant WHERE principal_id=$1 AND action IN ('compplan.read','graderate.read','graderate.reference','grade.read')`, admin.subject, who.account)
+	}
+	p.wangGrant = m.duty(role, scopeOf(dept, grade, p.a), false)
+	xu.duty(role, scopeOf(x.dep, "", p.b), false)
+	p.today("2026-12-16")
+	return p
+}
+func (p *payScopeScenario) today(day string) {
+	now, e := time.ParseInLocation(time.DateOnly, day, foundation.Shanghai)
+	must(p.t, e)
+	p.clock.Clock = func() time.Time { return now }
+}
+func (p *payScopeScenario) count(term, key string) (int, int) {
+	return p.scalar("SELECT count(*) FROM compensation.award_revision WHERE assignment_id=$1 AND action='ADJUST'", term), p.scalar("SELECT count(*) FROM compensation.award_receipt WHERE submission_id=$1", key)
+}
+
+func (p *payScopeScenario) salaryFacts(term string) string {
+	p.t.Helper()
+	var facts string
+	err := p.admin.QueryRow(p.ctx, `SELECT jsonb_build_array(
+ (SELECT jsonb_agg(to_jsonb(r) ORDER BY revision) FROM compensation.award_revision r WHERE assignment_id=$1),
+ (SELECT jsonb_agg(to_jsonb(p) ORDER BY start_date) FROM compensation.award_period p WHERE assignment_id=$1),
+ (SELECT head FROM compensation.award_timeline WHERE assignment_id=$1),
+ (SELECT jsonb_agg(to_jsonb(e) ORDER BY revision) FROM compensation.award_outbox e WHERE assignment_id=$1))::text`, term).Scan(&facts)
+	must(p.t, err)
+	return facts
+}
+
+func TestBasePayScopeAssignmentAndDelegation(t *testing.T) {
+	p := newPayScopeScenario(t)
+	const day = "2026-12-16"
+	check := func(who *queryManager, term string, expected ...string) {
+		t.Helper()
+		v := who.clerk.call("GET", payPath(term)+"/context?businessAt="+day+"&action=ADJUST", nil, "", 200)
+		if int(v["candidateCount"].(float64)) != len(expected) {
+			t.Fatalf("candidate count %v expected %d", v["candidateCount"], len(expected))
+		}
+		if len(expected) > 0 && v["candidates"].([]any)[0].(planBody)["planId"] != expected[0] {
+			t.Fatal("wrong eligible plan")
+		}
+	}
+	submit := func(who *queryManager, term, plan string, want int) {
+		t.Helper()
+		key := foundation.NewID()
+		old, _ := p.count(term, key)
+		in := payInput(p.x.h.b, term, day, "ADJUST", plan, "8500")
+		who.clerk.call("POST", payPath(term), in, key, want)
+		added, receipt := p.count(term, key)
+		n := 0
+		if want == 200 {
+			n = 1
+		}
+		if added-old != n || receipt != n {
+			t.Fatalf("核定 %+d, 成功回执 %d", added-old, receipt)
+		}
+	}
+	// On the first day the secondary assignment exists but has no recorded grade.
+	p.today("2026-11-01")
+	check(p.queryManager, p.secondary)
+	submit(p.queryManager, p.secondary, p.a, 403)
+	p.today("2026-12-15")
+	for _, term := range []string{p.main, p.secondary} {
+		check(p.queryManager, term)
+		submit(p.queryManager, term, p.a, 403)
+	}
+	p.today(day)
+	check(p.queryManager, p.main)
+	check(p.queryManager, p.secondary, p.a)
+	check(p.xu, p.main, p.b)
+	check(p.xu, p.secondary)
+	submit(p.queryManager, p.main, p.a, 403)
+	submit(p.queryManager, p.secondary, p.b, 403)
+	submit(p.xu, p.main, p.a, 403)
+	first := p.dutyRole("首次定薪", "first")
+	p.duty(first, scopeOf(p.operations, p.grade, p.b), false)
+	check(p.queryManager, p.secondary, p.a)
+	submit(p.queryManager, p.secondary, p.b, 403)
+	p.checkDelegation()
+	other := p.duty(p.role, scopeOf(p.x.dep, p.grade, p.b), false)
+	check(p.queryManager, p.main, p.b)
+	check(p.queryManager, p.secondary, p.a)
+	submit(p.queryManager, p.secondary, p.b, 403)
+	submit(p.queryManager, p.secondary, p.a, 200)
+	p.revoke(p.wangGrant)
+	check(p.queryManager, p.main, p.b)
+	p.revoke(other)
+	check(p.queryManager, p.secondary)
+	check(p.xu, p.main, p.b)
+	submit(p.xu, p.main, p.b, 200)
+}
+func (p *payScopeScenario) checkDelegation() {
+	p.t.Helper()
+	pwd := foundation.NewID()
+	manager := p.create("limited031", p.owner, pwd)
+	limited := p.login("limited031", pwd)
+	scope := scopeOf(p.operations, p.grade, p.a)
+	p.cmd(p.root, access.ManagementCommand{Operation: "mandate.issue", Subject: manager, Limit: &access.ManagementLimit{Role: p.role, Owner: p.owner, Rights: []string{"assign"}, PayScope: scope}}, 200)
+	for _, dim := range []string{"departments", "grades", "plans"} {
+		page := limited.call("POST", "/api/v1/access/scope-candidates", access.ScopeSearch{Subject: p.account, Role: p.role, Page: 1, Dimension: dim, Draft: access.PayScope{Departments: []access.ScopeValue{}, Grades: []access.ScopeValue{}, Plans: []access.ScopeValue{}, PlanMode: "list"}}, "", 200)
+		if page["total"] != 1.0 || page["allPlans"] != false {
+			p.t.Fatal("委派候选或计数超界", page)
+		}
+	}
+	for _, s := range []*access.PayScope{scopeOf(p.x.dep, p.grade, p.a), scopeOf(p.operations, p.grade, p.b), scopeOf(p.operations, "", p.a), {Departments: scope.Departments, Grades: scope.Grades, PlanMode: "all", Plans: []access.ScopeValue{}}} {
+		p.cmd(limited, access.ManagementCommand{Operation: "grant.issue", Subject: p.account, Role: p.role, Source: "duty", PayScope: s}, 403)
+	}
+	in := access.ManagementCommand{Operation: "grant.issue", Subject: p.account, Role: p.role, Source: "duty", PayScope: scope}
+	id := p.cmd(limited, in, 200)["target"].(string)
+	p.cmd(limited, access.ManagementCommand{Operation: "grant.revoke", Subject: p.account, ID: id, Revision: 1}, 200)
+	limited.call("GET", payPath(p.secondary), nil, "", 404)
+}
+
+type salaryBarrier struct {
+	access.BasePayAuthorizer
+	once           sync.Once
+	ready, release chan struct{}
+}
+
+func (s *salaryBarrier) BasePayRights(ctx context.Context, subject string, t access.QueryTerm) (access.BasePayRights, error) {
+	r, e := s.BasePayAuthorizer.BasePayRights(ctx, subject, t)
+	if e == nil {
+		s.once.Do(func() {
+			close(s.ready)
+			select {
+			case <-s.release:
+			case <-ctx.Done():
+			}
+		})
+	}
+	return r, e
+}
+func TestBasePayScopeTwoSessions(t *testing.T) {
+	for _, order := range []string{"revoke-first", "save-first", "proxy-only"} {
+		t.Run(order, func(t *testing.T) {
+			p := newPayScopeScenario(t)
+			term := p.secondary
+			in := payInput(p.clerk, term, "2026-12-16", "ADJUST", p.a, "8500")
+			before := p.salaryFacts(term)
+			key := foundation.NewID()
+			grant := p.wangGrant
+			if order == "proxy-only" {
+				grant = p.duty(p.role, scopeOf(p.operations, p.grade, p.a), true)
+			}
+			revoke := access.ManagementCommand{Instance: p.instance, Operation: "grant.revoke", Subject: p.account, ID: grant, Revision: 1, Request: foundation.NewID()}
+			type answer struct {
+				status int
+				e      error
+			}
+			start := func(b *browser, path string, body any, id string) chan answer {
+				done := make(chan answer, 1)
+				go func() { code, _, e := b.response("POST", path, body, id); done <- answer{code, e} }()
+				return done
+			}
+			ready, release := make(chan struct{}), make(chan struct{})
+			var once sync.Once
+			unblock := func() { once.Do(func() { close(release) }) }
+			defer unblock()
+			var save, retract chan answer
+			if order == "save-first" {
+				old := p.clock.PayAccessControl
+				p.clock.PayAccessControl = &salaryBarrier{BasePayAuthorizer: old, ready: ready, release: release}
+				defer func() { p.clock.PayAccessControl = old }()
+				save = start(p.clerk, payPath(term), in, key)
+			} else {
+				store := p.runtime.Management.(*accessdb.Store)
+				directory := store.Targets
+				var once sync.Once
+				store.Targets = func(ctx context.Context, ids []string) ([]access.Target, error) {
+					once.Do(func() {
+						close(ready)
+						select {
+						case <-release:
+						case <-ctx.Done():
+						}
+					})
+					return directory(ctx, ids)
+				}
+				defer func() { store.Targets = directory }()
+				retract = start(p.root, "/api/v1/access/commands", revoke, "")
+			}
+			select {
+			case <-ready:
+			case <-time.After(5 * time.Second):
+				t.Fatal("首会话未取得守卫")
+			}
+			if save == nil {
+				save = start(p.clerk, payPath(term), in, key)
+			} else {
+				retract = start(p.root, "/api/v1/access/commands", revoke, "")
+			}
+			deadline := time.Now().Add(2 * time.Second)
+			for p.scalar("SELECT count(*) FROM pg_stat_activity WHERE usename='chnhcm_api' AND cardinality(pg_blocking_pids(pid))>0") == 0 {
+				if time.Now().After(deadline) {
+					t.Fatal("次会话没有等待首会话")
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			unblock()
+			want, n := 200, 1
+			if order == "revoke-first" {
+				want, n = 403, 0
+			}
+			if r := <-retract; r.e != nil || r.status != 200 {
+				t.Fatal("撤销", r)
+			}
+			if r := <-save; r.e != nil || r.status != want {
+				t.Fatal("保存", r)
+			}
+			p.root.call("GET", "/api/v1/access/submissions/"+revoke.Request, nil, "", 200)
+			if n == 0 && p.salaryFacts(term) != before {
+				t.Fatal("被拒的工资请求改变了原修订、有效段、时间轴或事实事件")
+			}
+			if n == 1 {
+				p.clerk.call("POST", payPath(term), in, key, 200)
+			}
+			if order == "save-first" {
+				after := p.salaryFacts(term)
+				later := payInput(p.x.h.b, term, "2026-12-17", "ADJUST", p.a, "8600")
+				newKey := foundation.NewID()
+				p.clerk.call("POST", payPath(term), later, newKey, 403)
+				if _, receipts := p.count(term, newKey); receipts != 0 || p.salaryFacts(term) != after {
+					t.Fatal("撤权后的新号办理改变了工资或留下成功回执")
+				}
+				receipt := "/api/v1/compensation/award-receipts/" + key
+				award := p.clerk.call("GET", receipt, nil, "", 200)["award"].(planBody)
+				if award["amount"] != "8500.00" || award["basis"] != nil {
+					t.Fatal("原号回执的金额或制度历史字段披露有误")
+				}
+				if p.scalar(`SELECT count(*) FROM compensation.award_receipt q
+ JOIN compensation.award_revision r USING(instance_id,award_id,revision)
+ WHERE q.submission_id=$1 AND r.assignment_id=$2 AND q.subject_id=r.operator_id AND r.operator_id=$3
+ AND r.adoption#>>'{basis,planId}'=$4 AND r.revision=$5`, key, term, p.account, p.a, award["revision"]) != 1 {
+					t.Fatal("原号未命中原办理人、原修订及实际采用的计划")
+				}
+				p.revoke(p.secondaryReadGrant)
+				p.clerk.call("GET", receipt, nil, "", 404)
+				p.clerk.call("GET", payPath(term), nil, "", 404)
+			}
+			if a, b := p.count(term, key); a != n || b != n {
+				t.Fatalf("新增核定 %d，成功回执 %d", a, b)
+			}
+			t.Logf("%s 撤销号 %s 工资号 %s 新核定 %d 成功回执 %d", order, revoke.Request, key, n, n)
+		})
+	}
+}
+
+func TestBasePayScopedProxyExpiresBeforeCommit(t *testing.T) {
+	p := newPayScopeScenario(t)
+	p.revoke(p.wangGrant)
+	term := p.secondary
+	in := payInput(p.x.h.b, term, "2026-12-16", "ADJUST", p.a, "8500")
+	old := p.clock.PayAccessControl
+	defer func() { p.clock.PayAccessControl = old }()
+	for _, keepDuty := range []bool{false, true} {
+		if keepDuty {
+			p.duty(p.role, scopeOf(p.operations, p.grade, p.a), false)
+		}
+		var until time.Time
+		must(t, p.admin.QueryRow(p.ctx, "SELECT clock_timestamp()+interval '2 seconds'").Scan(&until))
+		p.cmd(p.root, access.ManagementCommand{Operation: "grant.issue", Subject: p.account, Role: p.role, Source: "proxy", Until: &until, PayScope: scopeOf(p.operations, p.grade, p.a)}, 200)
+		ready, release := make(chan struct{}), make(chan struct{})
+		var once sync.Once
+		resume := func() { once.Do(func() { close(release) }) }
+		defer resume()
+		p.clock.PayAccessControl = &salaryBarrier{BasePayAuthorizer: old, ready: ready, release: release}
+		key := foundation.NewID()
+		type outcome struct {
+			code int
+			err  error
+		}
+		done := make(chan outcome, 1)
+		go func() { code, _, e := p.clerk.response("POST", payPath(term), in, key); done <- outcome{code, e} }()
+		select {
+		case <-ready:
+		case <-time.After(5 * time.Second):
+			t.Fatal("工资请求未进入守卫")
+		}
+		var live bool
+		must(t, p.admin.QueryRow(p.ctx, "SELECT clock_timestamp()<$1::timestamptz", until).Scan(&live))
+		if !live {
+			t.Fatal("工资请求取得守卫时代理已经到期")
+		}
+		_, e := p.admin.Exec(p.ctx, "SELECT pg_sleep(greatest(0,extract(epoch from ($1::timestamptz-clock_timestamp())))::double precision+0.05)", until)
+		must(t, e)
+		resume()
+		want, n := 403, 0
+		if keepDuty {
+			want, n = 200, 1
+		}
+		result := <-done
+		if result.err != nil || result.code != want {
+			t.Fatalf("保留本职 %t，得到 %d %v", keepDuty, result.code, result.err)
+		}
+		if a, b := p.count(term, key); a != n || b != n {
+			t.Fatalf("保留本职 %t，核定/回执 %d/%d", keepDuty, a, b)
+		}
+	}
+}

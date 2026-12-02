@@ -55,12 +55,14 @@ HR 负责人用本目录确定员工、经理和专业经办人能看什么、�
 
 ## 4 路线图接入与验收
 
+基本工资经办员可分别发布首次定薪、调薪、更正或撤去职责。重新采用计划时须在同一职责列明采用权。发给每名经办人的部门、实际职级和准用计划逐份保存。同一人按不同部门负责不同计划时分开发放。工资核算员的责任主体、核算配置和工资组接入归 M10 专项。[基本工资经办实测](../../verification/031-assignment-base-pay-write-access.md)
+
 | 顺序 | 合同及责任 | 如何判定接入 |
 | --- | --- | --- |
 | 核对现有基础 | 027 至 030 提供账户、委派、版本、本职与代理、部门和岗位样本及定向查询。500 提供人员与任职的分工。 | 复用已有授权记录及来源。用部门、从属岗位和多任职名录对照粒度。定向查询的验收只证明原查询范围。[028](028-local-account-and-authorization.md) · [500 路线图交接](../../archive/plans/500-personnel-roadmap.md) |
 | 对照薪酬制度与工资原笔 | 210 定义薪酬制度配置，214 接入个人基本工资。M09 分别维护制度记录和个人核定。 | 查计划、查制度金额、查个人金额、办理新核定分别核权。已有核定及原采用按现权查回。[210 制度路线图](../../archive/plans/210-compensation-configuration-roadmap.md) · [214 个人工资计划](../../archive/plans/214-assignment-base-pay-rollout.md) |
 | 031 首次按责任范围办理 | A 牵头 X03 的范围与授撤，M02/M04 提供组织和任职事实，C 核对 M09 计划与工资保存。 | 一次授予覆盖同组多人的合格任职。人员进入或离开范围、隔离主兼岗、计划限制和保存撤权竞争均可复验。[031](../../plans/031-assignment-base-pay-write-access.md) · [交接 #52](https://github.com/jacksonlee411/CHNHCM-P/issues/52) |
-| 223 承接基本工资来源与试算 | C 第一阶段已记录月薪、年薪一次保存、自动下发和试算的本地验收。工资核定和计薪各有自己的业务权限。 | 031 的跨模块验收仍须在同一候选上核对撤权与工资保存的三种先后。223 第二、三阶段按 C 路线图推进。[223 阶段与实测](https://github.com/jacksonlee411/CHNHCM-P/blob/2f5de25521b466caaa4ad5402aa5b8ecb6d22f6a/docs/plans/223-compensation-payroll-roadmap.md#stage-one) · [031 的联合验收](../../plans/031-assignment-base-pay-write-access.md#6-ac-联合验收保存结果) |
+| 223 承接基本工资来源与试算 | C 第一阶段已记录月薪、年薪一次保存、自动下发和试算的本地验收。工资核定和计薪各有自己的业务权限。 | A 在同一候选上已核对撤权与工资保存的三种先后，C 固定环境复签待登记。223 第二、三阶段按 C 路线图推进。[223 阶段与实测](https://github.com/jacksonlee411/CHNHCM-P/blob/2f5de25521b466caaa4ad5402aa5b8ecb6d22f6a/docs/plans/223-compensation-payroll-roadmap.md#stage-one) · [031 两会话实测](../../verification/031-assignment-base-pay-write-access.md#4-两会话工资保存) |
 
 2026-12-02 与主线 `6ebf8db` 对齐。角色目录已可分别选用「查看工资试算」「办理工资试算」「维护工资期及项目映射」。本版允许这些动作采用企业范围，读取清单限于工资金额或空，可写清单须为空。上表按薪资责任主体、核算配置和计薪归属分工属于目标设计。三个动作复用同一套角色、范围与字段管理页，工资工作台归 M10。[角色目录及范围约束](../../../internal/contexts/access/application/management.go) · [223 阶段一](../../plans/223-compensation-payroll-roadmap.md#stage-one)
 

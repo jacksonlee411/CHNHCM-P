@@ -115,6 +115,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/access/scope-candidates:
+    post:
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      operationId: accessScopeCandidates
+      summary: 按完整委派上限筛选部门、实际职级和基本工资计划
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccessScopeSearch'}
+      responses:
+        '200':
+          description: 授权过滤后的总数与候选，仅含识别字段
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccessScopePage'}
+        '403': {description: 无权委派该职责}
   /api/v1/access/query-targets:
     get:
       operationId: listAccessQueryTargets
@@ -14381,6 +14400,7 @@ paths:
         schema:
           type: string
           format: date
+      - {in: query, name: action, description: 按这份任职和本次动作筛选可采用的计划, schema: {type: string}}
       - {in: query, name: candidatePage, schema: {type: integer, minimum: 1}}
       - {in: query, name: planId, schema: {type: string, format: uuid}}
       - {in: query, name: comparisonMonths, schema: {type: integer, enum: [12]}}
@@ -19771,6 +19791,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        configId: {type: string}
+        payDuty: {type: boolean, readOnly: true}
         effectiveOn: {type: string, format: date}
         recordId: {type: string}
         inactive: {type: boolean}
@@ -19813,10 +19835,68 @@ components:
       required:
       - kind
       - name
+    AccessScopeValue:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {type: string}
+        code: {type: string}
+        name: {type: string}
+        path: {type: string}
+        unit: {type: string}
+        unitName: {type: string}
+        children: {type: boolean}
+        mayIncludeChildren: {type: boolean}
+        measure: {type: string}
+    AccessPayScope:
+      type: object
+      additionalProperties: false
+      required: [departments, grades, planMode, plans]
+      properties:
+        departments: {type: array, items: {$ref: '#/components/schemas/AccessScopeValue'}}
+        grades: {type: array, items: {$ref: '#/components/schemas/AccessScopeValue'}}
+        plans: {type: array, items: {$ref: '#/components/schemas/AccessScopeValue'}}
+        planMode: {type: string, enum: [list, all]}
+    AccessScopeSearch:
+      type: object
+      additionalProperties: false
+      required: [subject, role, dimension, draft, page]
+      properties:
+        configId: {type: string}
+        rights: {type: array, items: {type: string}}
+        maxProxyDays: {type: integer, minimum: 0}
+        subject: {type: string}
+        role: {type: string}
+        scope: {type: string}
+        fields: {type: string}
+        owner: {type: string}
+        source: {type: string}
+        search: {type: string}
+        unit: {type: string}
+        from: {type: string, format: date-time}
+        until: {type: string, format: date-time}
+        dimension: {type: string, enum: [departments, grades, plans]}
+        draft: {$ref: '#/components/schemas/AccessPayScope'}
+        page: {type: integer, minimum: 1}
+        all: {type: boolean}
+    AccessScopePage:
+      type: object
+      additionalProperties: false
+      required: [rows, total, page, allPlans, snapshot]
+      properties:
+        rows: {type: array, items: {$ref: '#/components/schemas/AccessScopeValue'}}
+        units: {type: array, items: {$ref: '#/components/schemas/AccessTarget'}}
+        total: {type: integer}
+        page: {type: integer}
+        allPlans: {type: boolean}
+        snapshot: {type: string}
     AccessManagementLimit:
       type: object
       additionalProperties: false
       properties:
+        configId: {type: string}
+        payScope: {$ref: '#/components/schemas/AccessPayScope'}
         owner:
           type: string
         rights:
@@ -19915,6 +19995,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        payScope: {$ref: '#/components/schemas/AccessPayScope'}
         denied: {type: boolean, description: 为真表示该规则显式拒绝读取}
         queryTarget: {type: string}
         targetLabel: {type: string}
@@ -20070,6 +20151,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        configId: {type: string}
+        payScope: {$ref: '#/components/schemas/AccessPayScope'}
         queryTarget: {type: string}
         targetVersion: {type: string}
         impactToken: {type: string}

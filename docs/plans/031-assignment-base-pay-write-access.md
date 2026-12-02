@@ -38,7 +38,7 @@
 | --- | --- |
 | 首次定薪 `basepay.first` | 对尚未定薪的实际任期核首次权、个人金额读写、所选计划及基本工资组成的采用资格。M09 按本次生效日核任职、计划、组成及所需标准字段。月薪读有效薪带上下限，年薪读该口径的定额。 |
 | 调薪 `basepay.adjust` | 对已有工资的任期核调薪权、拟采用的计划、组成和金额字段，按调薪生效日复核月薪薪带或年薪定额。调薪取得新的核定身份，保留独立后继和此前核定。 |
-| 更正 `basepay.correct` | 核历史权和准确原笔的任期、计划、核定身份及期望修订。只改说明沿用原采用。改金额、计划或组成时按**原生效日**重核拟采用的计划、组成、标准字段及个人金额。跨计划更正拟分别核对原笔的更正权和新计划下的更正及采用资格，由 A、C 在 T01 对齐。更正追加修订，保留旧版。 |
+| 更正 `basepay.correct` | 核历史权和准确原笔的任期、计划、核定身份及期望修订。只改说明沿用原采用。改金额、计划或组成时按**原生效日**重核拟采用的计划、组成、标准字段及个人金额。跨计划更正分别核对原笔的更正权和新计划下的更正及采用资格。更正追加修订，保留旧版。 |
 | 撤去 `basepay.withdraw` | 核历史权和对原笔所属任期、原计划的处置权，以及准确修订和相邻有效段。M09 从原笔取计划身份，原计划后来停用、原日来源已撤回仍可按权撤去。办理理由随修订保存，按日投影恢复到相邻决定，原采用可按现权查回。 |
 
 工资动作、有效段、原采用与回执由 C 维护在 215/216。A 按 032 接入组织或人群范围，逐份管理经办职责，范围的记录粒度按 [035](../architecture/035-hcm-protected-data-and-access-scope.md#protected-records) 确定。存量定向许可沿用原目标。C 的 223 从已有月薪、年薪核定出发，第一阶段交付 M09 下发、M10 采用与试算，按试算对象和金额字段核权。第二阶段的撤权后提交随 223 验收。[216 采用与更正](../specs/m09/216-assignment-base-pay-contract.md#pay-adoption) · [216 原笔处置与回执](../specs/m09/216-assignment-base-pay-contract.md#pay-commit) · [管理范围交接](https://github.com/jacksonlee411/CHNHCM-P/issues/52)
@@ -55,7 +55,7 @@
 
 ## 4 工资保存的事务边界
 
-当前 A 基线的 `BasePayRights` 分别返回动作布尔值与可用计划集合，`ConfirmAward` 分别调用动作检查和计划使用检查。它可表达 00069 迁入的原权限。若直接往发布目录增加动作，这个接口会丢失新授予中“哪项动作对应哪个计划”的关系。[X03 工资端口](../../internal/contexts/access/public/base_pay.go) · [当前权限汇总](../../internal/contexts/access/infra/postgres/query_grants.go) · [M09 工资写入](../../internal/contexts/compensation/infra/postgres/award_write.go)
+立项时 A 基线的 `BasePayRights` 分别返回动作布尔值与可用计划集合，`ConfirmAward` 分别调用动作检查和计划使用检查。它可表达 00069 迁入的原权限。若直接往发布目录增加动作，这个接口会丢失新授予中“哪项动作对应哪个计划”的关系。[X03 工资端口](../../internal/contexts/access/public/base_pay.go) · [当前权限汇总](../../internal/contexts/access/infra/postgres/query_grants.go) · [M09 工资写入](../../internal/contexts/compensation/infra/postgres/award_write.go)
 
 1. A 扩展 X03 的公开 Go 端口，使其能针对**一个实际任期、一项动作、一个具体计划及所需字段**判定本次使用的完整授权条件。组合根传递当前会话、同一事务与守卫。M04 锁定该任期，返回这项范围实际依赖的今日事实与修订。部门与实际职级取同一任期，等待跨越管理日或角色生效日时按新的办理时点复核。M09 从原笔或选定依据取得工资业务日的计划与组成。表单按钮、缓存候选及客户端传来的主兼岗名称均不能代替这些事实。
 2. C 在原 `confirmAward` 写入口先按客户、原主体、原号识别既有结果。新决定在同一 PostgreSQL 事务中核当前权限、锁任期工资时间轴、核原笔及实际采用的来源版本。提交前使用数据库当前时刻，连同父子守卫复核本次完整授权。等待期间最后一份到期则回滚，仍有另一份完整授予则可提交。授权的开始时刻包含在内，到期时刻起失权。[M09 事务入口](../../internal/contexts/compensation/infra/postgres/store.go) · [X03 提交前复核](../../internal/contexts/access/infra/postgres/windows.go) · [守卫顺序](../specs/m02/013-m02-technical-design.md#612-守卫粒度与事务顺序)
@@ -109,3 +109,5 @@
 2026-12-02 按 034、035 补齐角色按日生效、个人范围逐份选择及实际职级跨日样例。后续实施还须在含 00072 角色生效记录的升级起点对照既有、未来角色配置与定向授权的实际许可，保留原授予、修订、回执和已撤历史。[角色按日升级基线](../verification/033-access-management-gallery.md)
 
 关闭前，从两角色正常菜单在同构建 1440×900、100% 核对保存、取消、冲突重读、未保存保护和返回原行，对授撤与旧表单保存另测浏览器原生 200%。据实际改动运行仓库的文档、边界、代码、DB/API 与运行检查。A 负责在产品验证通过后按 003 更新并复查本树的 `x03-manual-a`（4627），C 负责其工资验收环境。固定库备份和升级先在隔离副本核对，竞态与故障注入使用任务自有环境，验证后回收临时资源。032 维护业务角色目录，035 维护各对象的数据范围，028 维护授撤操作，215 和 216 维护工资办理与保存。分支交接及验收记录齐备后按 014 归档。[共享视口验收](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix) · [手工验收环境更新](../adr/003-implementation-stages.md#acceptance-environment-update) · [资源收尾](../adr/003-implementation-stages.md#development-environment-cleanup) · [计划归档](../governance/014-document-management.md#82-归档)
+
+本树 T01、T02 已接入正式授权页与工资办理端口。A 在含 C 工资实现的同一候选上复验管理、旧表单提交和两会话顺序，固定入口、隔离库原号及双方交接边界见[031 实施验证](../verification/031-assignment-base-pay-write-access.md)。

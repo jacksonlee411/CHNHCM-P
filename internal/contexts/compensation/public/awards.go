@@ -78,6 +78,7 @@ type AwardRestoration struct {
 	Amount   string `json:"amount,omitempty"`
 }
 type PayQuery struct {
+	Action              string
 	Award, Revision     string
 	Day                 string
 	Page                int

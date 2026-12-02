@@ -18,6 +18,8 @@ type Target struct {
 type TargetDirectory func(context.Context, []string) ([]Target, error)
 
 type Definition struct {
+	ConfigID    string `json:"configId,omitempty"`
+	PayDuty     bool   `json:"payDuty,omitempty"`
 	EffectiveOn string `json:"effectiveOn,omitempty"`
 	RecordID    string `json:"recordId,omitempty"`
 	Inactive    bool   `json:"inactive,omitempty"`
@@ -40,6 +42,8 @@ type Definition struct {
 }
 
 type ManagementLimit struct {
+	ConfigID     string     `json:"configId,omitempty"`
+	PayScope     *PayScope  `json:"payScope,omitempty"`
 	Owner        string     `json:"owner"`
 	Rights       []string   `json:"rights"`
 	Role         string     `json:"role"`
@@ -71,14 +75,15 @@ type ManagedAccount struct {
 }
 
 type ManagedGrant struct {
-	BoundTarget string   `json:"-"`
-	QueryTarget string   `json:"queryTarget,omitempty"`
-	TargetLabel string   `json:"targetLabel,omitempty"`
-	Denied      bool     `json:"denied"`
-	Read        []string `json:"readFields,omitempty"`
-	Write       []string `json:"writeFields,omitempty"`
-	Distinguish bool     `json:"distinguish,omitempty"`
-	CanRevoke   bool     `json:"canRevoke,omitempty"`
+	PayScope    *PayScope `json:"payScope,omitempty"`
+	BoundTarget string    `json:"-"`
+	QueryTarget string    `json:"queryTarget,omitempty"`
+	TargetLabel string    `json:"targetLabel,omitempty"`
+	Denied      bool      `json:"denied"`
+	Read        []string  `json:"readFields,omitempty"`
+	Write       []string  `json:"writeFields,omitempty"`
+	Distinguish bool      `json:"distinguish,omitempty"`
+	CanRevoke   bool      `json:"canRevoke,omitempty"`
 
 	ID       string     `json:"id"`
 	Subject  string     `json:"subject"`
@@ -161,6 +166,8 @@ type ManagementQuery struct {
 }
 
 type ManagementCommand struct {
+	ConfigID      string           `json:"configId,omitempty"`
+	PayScope      *PayScope        `json:"payScope,omitempty"`
 	QueryTarget   string           `json:"queryTarget,omitempty"`
 	TargetVersion string           `json:"targetVersion,omitempty"`
 	ImpactToken   string           `json:"impactToken,omitempty"`
@@ -195,6 +202,7 @@ type ManagementResult struct {
 	At        time.Time `json:"at"`
 }
 type Management interface {
+	ScopeCandidates(context.Context, Credentials, ScopeSearch) (ScopePage, error)
 	QueryTargets(context.Context, Credentials, string, string, string, string, string, int) (QueryCandidates, error)
 	ManagementView(context.Context, Credentials, ManagementQuery) (ManagementView, error)
 	Manage(context.Context, Credentials, ManagementCommand) (ManagementResult, error)

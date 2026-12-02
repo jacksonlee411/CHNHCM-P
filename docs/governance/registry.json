@@ -1195,7 +1195,7 @@
       "owner_branch": "wt-dev-a",
       "owner_role": "Access 与客户应用维护者牵头，Organization、Staffing、Compensation 及验证维护者参与",
       "owner": null,
-      "status": "draft",
+      "status": "in_review",
       "type": "plan",
       "modules": [
         "X03",
@@ -1208,12 +1208,12 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-02",
-        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
-        "scope": "同角色两份责任范围、同任职部门和实际职级的跨日正反例、工资业务日及零写入预期。实施仍未开始。",
+        "reviewer": "Codex 按工作树及隔离真实产品复核",
+        "scope": "T01 公开端口与按业务日用权，T02 授撤、范围委派及固定环境，T03/T04 两会话在 A 候选的结果。",
         "result": "accepted",
-        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+        "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
       },
-      "execution_status": "not_started",
+      "execution_status": "in_progress",
       "superseded_by": [],
       "closure": null,
       "archive": null
@@ -4868,6 +4868,54 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/031-assignment-base-pay-write-access.md",
+        "related_documents": [
+          "CHNHCM-031",
+          "CHNHCM-028",
+          "CHNHCM-032",
+          "CHNHCM-034",
+          "CHNHCM-035",
+          "CHNHCM-215",
+          "CHNHCM-216"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "3a241570d66c90f527ff5e6806024a78e6ed7547",
+        "working_tree": "dirty",
+        "change_description": "接入逐份部门、实际职级和准用计划，复用角色生效、逐份授撤及工资事务。",
+        "environment": "固定工作树 A，Go HTTP、PostgreSQL、真实 Chromium、固定 4627 及同构建完整样本 4631。",
+        "scope": "多选、取消、跨日任职、委派上限、两会话及代理在途到期、旧账本与固定副本。",
+        "purpose": "acceptance",
+        "conclusion": "A 的授权管理和完整用权通过同构建复验。C 环境和责任方独立签收另行登记。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "两种倍率从授权页勾选、保存、查回与撤销，旧工资表单分别提交。",
+            "result": "passed",
+            "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
+          },
+          {
+            "check": "主兼岗及职级跨日、受限委派、两道实库连接对照提交顺序。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/base_pay_scope_integration_test.go"
+          },
+          {
+            "check": "4627 原卷逐旧行对账和管理员草稿，4631 可搜索小王、徐宁及多选范围，两个入口的只读者权限复查通过。",
+            "result": "passed",
+            "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
+          },
+          {
+            "check": "C 责任方在其固定验收环境独立复签。",
+            "result": "not_run",
+            "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
+          }
+        ],
+        "limitations": [
+          "合成验证数据。跨日采用隔离服务端时钟。员工个人金额及并发样本在任务专属数据库办理。"
+        ]
+      },
       {
         "path": "docs/verification/033-access-management-gallery.md",
         "related_documents": [

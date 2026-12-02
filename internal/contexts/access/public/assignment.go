@@ -17,6 +17,7 @@ type VersionBinding struct{ Role, Scope, Fields string }
 // authorized transaction. Issue uses revision zero. Revocation names the
 // observed revision. The request ID belongs to exactly one command payload.
 type AssignmentChange struct {
+	PayScope                                 *PayScope `json:",omitempty"`
 	Operation, ID, Subject, RequestID, Actor string
 	ExpectedRevision                         int64
 	TargetVersion                            string `json:",omitempty"`
