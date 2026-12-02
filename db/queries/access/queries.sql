@@ -13,9 +13,9 @@ SELECT policy_no FROM access.policy_guard WHERE instance_id=$1 AND principal_id=
 -- The held subject row fixes the dependency set. Classify using the actual
 -- version rows returned by FOR SHARE, including updates committed during a wait.
 WITH bindings AS MATERIALIZED (
- SELECT a.instance_id,a.grant_id,a.purpose,a.valid_from,a.valid_until,b.role_id,b.scope_id,b.fields_id
- FROM access.grant_assignment a JOIN access.grant_revision b USING(instance_id,grant_id,revision)
- WHERE a.instance_id=$1 AND a.principal_id=$2 AND b.operation<>'revoke'
+ SELECT instance_id,grant_id,purpose,valid_from,valid_until,role_id,scope_id,fields_id
+ FROM access.grant_configuration_period c
+ WHERE c.instance_id=$1 AND c.principal_id=$2 AND c.operation<>'revoke'
 ), locked AS MATERIALIZED (
  SELECT v.kind,v.version_id,v.actions,v.scope_kind,v.scope_id,v.read_fields,v.write_fields,v.disabled_at
  FROM access.policy_version v WHERE v.instance_id=$1 AND (v.kind,v.version_id) IN (
@@ -24,7 +24,7 @@ WITH bindings AS MATERIALIZED (
  ) ORDER BY v.kind COLLATE "C",v.version_id FOR SHARE OF v
 )
 SELECT s.scope_kind::text AS scope_kind,s.scope_id::text AS scope_id,op.action::text AS action,
- f.read_fields,f.write_fields,b.purpose,b.valid_from,b.valid_until
+ f.read_fields,f.write_fields,b.purpose,b.valid_from::timestamptz AS valid_from,b.valid_until::timestamptz AS valid_until
 FROM bindings b
 JOIN locked r ON r.kind='role' AND r.version_id=b.role_id AND r.disabled_at IS NULL
 JOIN locked s ON s.kind='scope' AND s.version_id=b.scope_id AND s.disabled_at IS NULL

@@ -133,6 +133,9 @@ func (s *Store) Guard(ctx context.Context, tx pgx.Tx, c access.Credentials) (acc
 }
 
 func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Credentials, objectGrants bool) (access.Guard, error) {
+	if err := lockRoleSchedule(ctx, tx, s.Instance, false); err != nil {
+		return nil, err
+	}
 	q := generated.New(tx)
 	if c.Token == "" {
 		return nil, denied()

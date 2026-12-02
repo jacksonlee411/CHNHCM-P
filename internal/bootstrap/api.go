@@ -39,6 +39,7 @@ type API struct {
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	a.accessRoutes(mux)
+	a.objectCatalogRoutes(mux)
 	a.personnelRoutes(mux)
 	a.departmentRoutes(mux)
 	a.enterpriseRoutes(mux)

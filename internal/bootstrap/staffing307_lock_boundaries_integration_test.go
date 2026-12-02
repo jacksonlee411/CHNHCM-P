@@ -13,42 +13,73 @@ import (
 	"encoding/json"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 )
 
 type replanTrace307 struct {
-	once              sync.Once
-	reached, release  chan struct{}
-	guards, rollbacks atomic.Int32
+	reached, release chan struct{}
+	original         int64
+	union            []int64
+	attempts         [][]int64
+}
+
+func newReplanTrace307(guard, instance, beforeID, afterID string) *replanTrace307 {
+	ids := []string{beforeID, afterID}
+	slices.Sort(ids)
+	return &replanTrace307{
+		reached:  make(chan struct{}),
+		release:  make(chan struct{}),
+		original: key307(guard, instance, beforeID),
+		union:    []int64{key307(guard, instance, ids[0]), key307(guard, instance, ids[1])},
+		attempts: [][]int64{nil},
+	}
 }
 
 func (x *replanTrace307) TraceQueryStart(ctx context.Context, _ *pgx.Conn, v pgx.TraceQueryStartData) context.Context {
-	if strings.Contains(v.SQL, "pg_advisory_xact_lock_shared") {
-		count := 1
-		if len(v.Args) == 1 {
-			if keys, ok := v.Args[0].([]int64); ok {
-				count = len(keys)
-			}
+	if strings.HasPrefix(v.SQL, "rollback to savepoint") {
+		x.attempts = append(x.attempts, nil)
+	}
+	if !strings.Contains(v.SQL, "pg_advisory_xact_lock_shared") || len(v.Args) != 1 {
+		return ctx
+	}
+	var keys []int64
+	switch arg := v.Args[0].(type) {
+	case int64: // Family guards are acquired individually.
+		keys = []int64{arg}
+	case []int64: // Grade guards are acquired in a sorted batch.
+		keys = arg
+	}
+	attempt := len(x.attempts) - 1
+	for _, key := range keys {
+		if !slices.Contains(x.union, key) {
+			continue
 		}
-		x.guards.Add(int32(count))
-		x.once.Do(func() {
+		x.attempts[attempt] = append(x.attempts[attempt], key)
+		if attempt == 0 && len(x.attempts[0]) == 1 {
 			close(x.reached)
 			select {
 			case <-x.release:
 			case <-ctx.Done():
 			}
-		})
-	}
-	if strings.HasPrefix(v.SQL, "rollback to savepoint") {
-		x.rollbacks.Add(1)
+		}
 	}
 	return ctx
 }
 func (x *replanTrace307) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func (x *replanTrace307) checkConflict(t *testing.T, result staff.Result) {
+	t.Helper()
+	if result.Outcome != "rejected" || result.FailureStatus != 409 || result.Failure == nil || result.Failure.Code != "M03_CONFLICT" {
+		t.Fatalf("stale write: %+v", result)
+	}
+	if len(x.attempts) < 2 || !slices.Equal(x.attempts[0], []int64{x.original}) || !slices.Equal(x.attempts[1], x.union) {
+		t.Fatalf("dependency guards per attempt: %v; want [%d] then %v", x.attempts, x.original, x.union)
+	}
+}
+
 func TestStaffing307ReplanAfterUnlockedDependencyChange(t *testing.T) {
 	h := staffingSetup307(t)
 	f := h.f
@@ -56,7 +87,7 @@ func TestStaffing307ReplanAfterUnlockedDependencyChange(t *testing.T) {
 	j := h.create("job", "REPLAN-J", a["id"].(string))
 	original := f.runtime.Staffing.(app.Service)
 	store := *original.Store.(*db.Store)
-	trace := &replanTrace307{reached: make(chan struct{}), release: make(chan struct{})}
+	trace := newReplanTrace307("staffing.family", f.instance, a["id"].(string), b["id"].(string))
 	cfg := store.Pool.Config()
 	cfg.ConnConfig.Tracer = trace
 	p, e := pgxpool.NewWithConfig(f.ctx, cfg)
@@ -72,10 +103,7 @@ func TestStaffing307ReplanAfterUnlockedDependencyChange(t *testing.T) {
 	h.correct("job", j, map[string]any{"jobFamilyId": b["id"]}, nil, 200)
 	close(trace.release)
 	must(t, <-errs)
-	v := <-done
-	if v.Outcome != "rejected" || v.Failure.Code != "M03_CONFLICT" || trace.rollbacks.Load() < 1 || trace.guards.Load() < 3 {
-		t.Fatalf("replan not established: outcome=%s rollback=%d guards=%d", v.Outcome, trace.rollbacks.Load(), trace.guards.Load())
-	}
+	trace.checkConflict(t, <-done)
 	if rec307(h.refresh("job", j))["jobFamilyId"] != b["id"] {
 		t.Fatal("stale writer replaced committed classification")
 	}

@@ -11,6 +11,7 @@ import sys
 from urllib.parse import unquote, urlsplit
 import zipfile
 from context_registry import slice_errors
+from object_catalog import REGISTER, catalog_errors, previous_keys
 from design_revisions import resolve_hashes, historical_source_exists
 from document_catalog import catalog_matches
 from document_governance import (
@@ -82,6 +83,8 @@ require(set(modules) == {f'M{i:02}' for i in range(1, 21)} | {'X02', 'X03', 'X06
 require(contexts['first_slice'] == 'M02', 'context first slice mismatch')
 errors.extend(slice_errors(ROOT, contexts['contexts'], {r['path'] for r in registry['governance']['verification_records']}))
 
+errors.extend(catalog_errors(ROOT, read_json(str(REGISTER)), contexts["contexts"], registry, previous_keys(ROOT)))
+
 baseline = read_json('docs/reference/baselines.json')
 supplemental_sources = read_json('docs/reference/ui-sources.json')['sources']
 all_packages = [baseline['architecture'], baseline['cubebox'], *supplemental_sources]
@@ -111,10 +114,12 @@ except ValueError as error:
 for path, expected in expected_design.items():
     p = local_file(path)
     require(p.is_file() and digest(p.read_bytes()) == expected, f'adopted design drift outside recorded revisions: {p}')
-builder = ROOT / 'docs/architecture/target/scripts/build_modules.py'
-if builder.is_file():
-    generated = subprocess.run([sys.executable, '-B', str(builder), '--check'], cwd=ROOT, capture_output=True, text=True)
-    require(generated.returncode == 0, 'generated design differs: ' + generated.stdout + generated.stderr)
+for relative in ('docs/architecture/target/scripts/build_modules.py',
+                 'docs/specs/x03/prototype/033-access-management/design/build.py'):
+    builder = ROOT / relative
+    if builder.is_file():
+        generated = subprocess.run([sys.executable, '-B', str(builder), '--check'], cwd=ROOT, capture_output=True, text=True)
+        require(generated.returncode == 0, f'generated design differs ({relative}): ' + generated.stdout + generated.stderr)
 if baseline['architecture']['current_integration_status'] != 'pending':
     evidence = baseline['architecture'].get('integration_evidence', [])
     require(bool(evidence) and all(local_file(p).is_file() for p in evidence), 'integration completion requires new local evidence')

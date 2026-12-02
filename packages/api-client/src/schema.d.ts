@@ -36,6 +36,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/object-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBusinessObjectTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/object-catalog/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readBusinessObjectType"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session/login": {
         parameters: {
             query?: never;
@@ -9966,6 +9998,10 @@ export interface components {
             name: string;
         };
         AccessDefinition: {
+            /** Format: date */
+            effectiveOn?: string;
+            recordId?: string;
+            inactive?: boolean;
             readonly actionNames?: string[];
             options?: string[];
             kind: string;
@@ -10014,11 +10050,6 @@ export interface components {
             revision: number;
             options?: string[];
         };
-        AccessGrantAdoption: {
-            role: string;
-            scope: string;
-            fields: string;
-        };
         AccessVersionReference: {
             id: string;
             subject: string;
@@ -10037,14 +10068,12 @@ export interface components {
         AccessManagedGrant: {
             /** @description 为真表示该规则显式拒绝读取 */
             denied: boolean;
-            adoptionOptions?: components["schemas"]["AccessGrantAdoption"][];
             queryTarget?: string;
             targetLabel?: string;
             readFields?: string[];
             writeFields?: string[];
             distinguish?: boolean;
             canRevoke?: boolean;
-            adoption?: components["schemas"]["AccessGrantAdoption"];
             id: string;
             subject: string;
             role: string;
@@ -10082,7 +10111,46 @@ export interface components {
             at: string;
             request: string;
         };
+        BusinessObjectType: {
+            key: string;
+            module: string;
+            name: string;
+            model: string;
+            /** @description 维护或使用本类型的业务角色说明。实际权限由业务入口判定。 */
+            roles: string;
+            menu: string;
+            entrySummary: string;
+            unit: string;
+            identity: string;
+            dates: string;
+            lifecycle: string;
+            parent?: string;
+            /** @description 本版仓库内的现行业务合同路径。 */
+            contract: string;
+            pageSource: string;
+            serverSource: string;
+            selection: string;
+            verifiedScope: string;
+            reviewConditions: string;
+            /** @description 本版仓库相对路径，指向已登记的验收资料。 */
+            evidence: string[];
+            /** @description 可复跑的用例名称及其所在项目文件。 */
+            testCases: {
+                file: string;
+                name: string;
+            }[];
+        };
+        BusinessObjectDescription: {
+            object: components["schemas"]["BusinessObjectType"];
+            parentName?: string;
+            entryPath?: string;
+            entryUnavailable?: boolean;
+        };
         AccessManagementView: {
+            canReadObjectCatalog?: boolean;
+            /** Format: date */
+            today?: string;
+            roleRecords?: components["schemas"]["AccessDefinition"][];
             panel?: string;
             panels?: string[];
             page: number;
@@ -14158,6 +14226,66 @@ export interface operations {
             };
         };
     };
+    listBusinessObjectTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前构建已交付的对象类型 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessObjectType"][];
+                };
+            };
+            /** @description 读取被拒绝或失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readBusinessObjectType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 对象类型说明及获权办理入口 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessObjectDescription"];
+                };
+            };
+            /** @description 读取被拒绝或失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -14294,7 +14422,7 @@ export interface operations {
                 subject?: string;
                 object?: string;
                 panel?: string;
-                /** @description 角色目录按版本类型筛选 */
+                /** @description 按角色、范围策略或字段策略筛选目录 */
                 versionKind?: "role" | "scope" | "fields";
                 /** @description 在变更日志中用 q 匹配操作者、操作代码或北京时间日期 */
                 logField?: "actor" | "action" | "recordedAt";

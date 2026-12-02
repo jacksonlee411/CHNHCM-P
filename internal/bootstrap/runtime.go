@@ -497,9 +497,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,71)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,72)::bigint)
           OR ($1 AND (
-            (cardinality(versions) BETWEEN 2 AND 70 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            (cardinality(versions) BETWEEN 2 AND 71 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
             OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,68)::bigint) || ARRAY[70::bigint]
@@ -536,6 +536,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND ((72=ANY(versions))=(to_regclass('access.role_period') IS NOT NULL))
           AND ((71=ANY(versions))=(to_regclass('personnel.address_type_stop_deletion') IS NOT NULL)
             AND (71=ANY(versions))=(to_regprocedure('access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
             AND (71<>ALL(versions) OR EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('personnel.address_type_stop_deletion') AND tgname='immutable_deletion' AND tgenabled='O')))

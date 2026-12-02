@@ -29,7 +29,7 @@
 
 客户安全管理员可逐份授撤指定任期的个人基本工资查询。固定 4627 入口和已验范围见 [030 实施验证](verification/030-assignment-base-pay-access.md)。人事、薪酬和工资核算如何按职责分配组织、人群及专业范围，见 [032 跨模块职责与范围矩阵](specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix)。[031 薪酬经办职责与管理范围实施方案](plans/031-assignment-base-pay-write-access.md)接续 [030 第 6 节](archive/plans/030-assignment-base-pay-access.md#6-验收后接续)，规定组织或规则人群内的工资办理和保存时的联合验收。
 
-HR 评审权限管理时，可按「账号、角色、授权」查看管理端原型和 47 条逐页或逐态对标记录。[033 权限管理功能核对表](plans/033-access-management-prototype-design.md#x03-functional-coverage)
+HR 评审权限管理时，可先体验按生效日期调整角色的九张核心参考稿，再按「账号、角色、授权」查看原图和 47 条逐页或逐态对标记录。[九张核心参考稿](specs/x03/prototype/033-core-pages/index.html) · [033 权限管理原型图册](specs/x03/prototype/033-access-management/index.html) · [033 权限管理功能核对表](plans/033-access-management-prototype-design.md#x03-functional-coverage)
 
 ## 验证与历史批次
 

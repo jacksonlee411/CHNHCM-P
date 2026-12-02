@@ -294,7 +294,14 @@ func TestAccessManagementDelegationAndSharedVersions(t *testing.T) {
 	limitedID := m.create("limited", a, pwd)
 	limited := m.login("limited", pwd)
 	pub := func(d access.Definition, s, f *access.Definition) string {
-		return m.cmd(m.root, access.ManagementCommand{Operation: "version.publish", Version: &d, NewScope: s, NewFields: f}, 200)["target"].(string)
+		operation := "version.publish"
+		if d.Kind == "role" {
+			operation = "role.add"
+			if d.EffectiveOn == "" {
+				d.EffectiveOn = "1900-01-01"
+			}
+		}
+		return m.cmd(m.root, access.ManagementCommand{Operation: operation, Revision: d.Number, Version: &d, NewScope: s, NewFields: f}, 200)["target"].(string)
 	}
 	r := pub(access.Definition{Kind: "role", Name: "甲部门读取", Actions: []string{"department.read"}}, &access.Definition{Kind: "scope", Name: "甲", TargetKind: "bu", TargetID: a}, &access.Definition{Kind: "fields", Name: "身份", Read: []string{"code", "name"}})
 	v = viewMgmt(t, m.root, "roles?object="+r)
@@ -363,80 +370,48 @@ func TestAccessManagementDelegationAndSharedVersions(t *testing.T) {
 	issue.Until = nil
 	m.cmd(limited, issue, 403)
 	m.cmd(m.root, issue, 200)
-	disable := access.ManagementCommand{Operation: "version.disable", Version: &access.Definition{Kind: "role"}, ID: r, Revision: 1}
+	// A role change reaches all holders. A limited manager cannot change a role held in another BU.
 	visible := viewMgmt(t, limited, "roles?object="+r+"&panel=references&state=impact").Impact
 	if visible == nil || visible.Token != "" || len(visible.References) != 1 || visible.References[0].Subject != alice {
 		t.Fatalf("reference boundary: %+v", visible)
 	}
-	ceilingImpact := viewMgmt(t, m.root, "roles?object="+ceilingRole+"&panel=references&state=impact").Impact
-	if ceilingImpact == nil || ceilingImpact.Mandates != 1 || ceilingImpact.Grants != 0 || ceilingImpact.References[0].ID != mandate {
-		t.Fatalf("missing management mandate: %+v", ceilingImpact)
+	impact := viewMgmt(t, m.root, "roles?object="+ceilingRole+"&panel=references&state=impact").Impact
+	if impact == nil || impact.Mandates != 1 || impact.References[0].ID != mandate {
+		t.Fatal("missing management mandate", impact)
 	}
-	m.cmd(limited, disable, 403)
 	for _, pair := range [][2]string{{"scope", def.Scope}, {"fields", def.Fields}} {
-		other := disable
-		other.Version = &access.Definition{Kind: pair[0]}
-		other.ID = pair[1]
-		m.cmd(limited, other, 403)
+		m.cmd(limited, access.ManagementCommand{Operation: "version.disable", Version: &access.Definition{Kind: pair[0]}, ID: pair[1], Revision: 1}, 403)
 	}
+	today := time.Now().In(foundation.Shanghai).Format(time.DateOnly)
 	d := def
-	d.Name = "甲部门读取与历史"
+	d.EffectiveOn = today
+	d.RecordID = ""
 	d.Actions = []string{"department.read", "department.history.read"}
-	newRole := pub(d, nil, nil)
-	if m.scalar("SELECT count(*) FROM access.bound_permission WHERE principal_id=$1 AND action='department.history.read'", alice) != 0 {
-		t.Fatal("publication changed old grant")
-	}
-	adopt := access.ManagementCommand{Operation: "grant.adopt", ID: own, Subject: alice, Revision: 1, Role: newRole, Scope: def.Scope, Fields: def.Fields}
-	m.cmd(limited, adopt, 403)
-	m.cmd(m.root, adopt, 200)
+	cmd := access.ManagementCommand{Operation: "role.add", Version: &d, Revision: def.Number}
+	m.cmd(limited, cmd, 403)
+	m.cmd(m.root, cmd, 200)
 	if m.scalar("SELECT count(*) FROM access.bound_permission WHERE principal_id=$1 AND action='department.history.read'", alice) != 1 {
-		t.Fatal("explicit adoption missing")
+		t.Fatal("existing grant did not acquire today's role permissions")
 	}
-	// A local account manager cannot reset/disable an account whose new role exceeds their ceiling.
+	m.cmd(m.root, access.ManagementCommand{Operation: "grant.adopt", Subject: alice, ID: own, Revision: 1, Role: r}, 400)
 	m.cmd(limited, access.ManagementCommand{Operation: "account.disable", Subject: alice, Revision: 5}, 403)
-	impactView := func(who *browser) *access.VersionImpact {
-		return viewMgmt(t, who, "roles?object="+r+"&panel=references&state=impact").Impact
-	}
-	scoped := impactView(limited)
-	if scoped == nil || scoped.Token != "" || scoped.Accounts != 0 {
-		t.Fatalf("restricted impact disclosed: %+v", scoped)
-	}
-	current := impactView(m.root)
-	if current == nil || current.Accounts != 1 || current.Grants != 1 || current.Token == "" {
-		t.Fatalf("incorrect impact: %+v", current)
-	}
-	disable.ImpactToken = current.Token
-	issue.Subject = m.create("third", b, id())
-	m.cmd(m.root, issue, 200)
-	m.cmd(m.root, disable, 409)
-	current = impactView(m.root)
-	if current.Grants != 2 || current.Accounts != 2 || current.Token == disable.ImpactToken {
-		t.Fatalf("impact did not follow second assignment: %+v", current)
-	}
-	disable.ImpactToken = current.Token
 	events := viewMgmt(t, m.root, "grants?subject="+alice+"&panel=events&record="+own)
-	if len(events.Events) != 2 || events.Events[0].Before == "" || !strings.Contains(events.Events[0].Summary, "V2") || !strings.Contains(events.Events[0].After, "V2") || !strings.Contains(events.Events[1].After, "V1") {
-		t.Fatalf("lost historical terms: %+v", events.Events)
-	}
-	lists := viewMgmt(t, m.root, "grants?q=alice").Accounts
-	if len(lists) != 1 || lists[0].ActiveGrants == nil || *lists[0].ActiveGrants != 1 {
-		var count any
-		if len(lists) == 1 && lists[0].ActiveGrants != nil {
-			count = *lists[0].ActiveGrants
-		}
-		detail := viewMgmt(t, m.root, "grants?subject="+alice)
-		t.Fatalf("alice grant directory count %v (%d accounts), detail %+v", count, len(lists), detail.Grants)
+	if len(events.Events) != 1 || !strings.Contains(events.Events[0].After, "甲部门读取") {
+		t.Fatalf("original issue missing: %+v", events.Events)
 	}
 	old := viewMgmt(t, m.root, "grants?subject="+alice+"&source=proxy&state=revoked")
-	if old.Total != 1 || len(old.Grants) != 1 || old.Grants[0].ID != proxy || old.Grants[0].CanRevoke || old.Grants[0].Adoption != nil {
-		t.Fatalf("unusable history: %+v", old.Grants)
+	if old.Total != 1 || old.Grants[0].ID != proxy || old.Grants[0].CanRevoke {
+		t.Fatal("lost revoked grant")
 	}
-	m.cmd(m.root, disable, 200)
+	detail := viewMgmt(t, m.root, "roles?object="+r)
+	last := detail.RoleRecords[len(detail.RoleRecords)-1]
+	last.Inactive = true
+	m.cmd(m.root, access.ManagementCommand{Operation: "role.correct", ID: last.ID, Version: &last, Revision: 2}, 200)
 	limited.call("GET", "/api/v1/access/accounts", nil, "", 200)
 	if m.scalar("SELECT count(*) FROM access.bound_permission WHERE principal_id=$1 AND action='department.read'", bob) != 0 {
 		t.Fatal("future reference survived retirement")
 	}
-	if m.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1", own) != 2 {
+	if m.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1", own) != 1 {
 		t.Fatal("original grant binding lost")
 	}
 	m.cmd(m.root, access.ManagementCommand{Operation: "mandate.revoke", Subject: limitedID, ID: mandate}, 200)
@@ -453,7 +428,7 @@ func TestAccessManagementScopedCredentialAndExpiry(t *testing.T) {
 			ent = target.ID
 		}
 	}
-	r := m.cmd(m.root, access.ManagementCommand{Operation: "version.publish", Version: &access.Definition{Kind: "role", Name: "经办名单", Actions: []string{"department.read"}}, NewScope: &access.Definition{Kind: "scope", Name: "本企业", TargetKind: "enterprise", TargetID: ent}, NewFields: &access.Definition{Kind: "fields", Name: "名称", Read: []string{"name"}}}, 200)["target"].(string)
+	r := m.cmd(m.root, access.ManagementCommand{Operation: "role.add", Version: &access.Definition{Kind: "role", EffectiveOn: "1900-01-01", Name: "经办名单", Actions: []string{"department.read"}}, NewScope: &access.Definition{Kind: "scope", Name: "本企业", TargetKind: "enterprise", TargetID: ent}, NewFields: &access.Definition{Kind: "fields", Name: "名称", Read: []string{"name"}}}, 200)["target"].(string)
 	var def access.Definition
 	for _, item := range viewMgmt(t, m.root, "roles?object="+r).Versions {
 		if item.ID == r {
@@ -595,7 +570,7 @@ func TestAccessGrantWorkspacePagingAndOriginalReceipt(t *testing.T) {
 			enterprise = a.ID
 		}
 	}
-	role := m.cmd(m.root, access.ManagementCommand{Operation: "version.publish", Version: &access.Definition{Kind: "role", Name: "同名授予", Actions: []string{"department.read"}}, NewScope: &access.Definition{Kind: "scope", Name: "企业范围", TargetKind: "enterprise", TargetID: enterprise}, NewFields: &access.Definition{Kind: "fields", Name: "编码", Read: []string{"code"}}}, 200)["target"].(string)
+	role := m.cmd(m.root, access.ManagementCommand{Operation: "role.add", Version: &access.Definition{Kind: "role", EffectiveOn: "1900-01-01", Name: "同名授予", Actions: []string{"department.read"}}, NewScope: &access.Definition{Kind: "scope", Name: "企业范围", TargetKind: "enterprise", TargetID: enterprise}, NewFields: &access.Definition{Kind: "fields", Name: "编码", Read: []string{"code"}}}, 200)["target"].(string)
 	var published access.Definition
 	for _, d := range viewMgmt(t, m.root, "roles?object="+role).Versions {
 		if d.ID == role {
@@ -695,4 +670,139 @@ func TestAccessGrantWorkspacePagingAndOriginalReceipt(t *testing.T) {
 		t.Fatal("business-grant history disclosed to mandate manager")
 	}
 
+}
+
+// Two original personal grants follow one stable role across scheduled changes.
+// The HTTP calls reuse the same signed-in sessions throughout.
+func TestRoleEffectiveDatesFollowExistingGrants(t *testing.T) {
+	m := managed(t)
+	today := time.Now().In(foundation.Shanghai)
+	future := today.AddDate(0, 0, 2).Format(time.DateOnly)
+	yesterday := today.AddDate(0, 0, -1).Format(time.DateOnly)
+	root := m.root
+	r := access.Definition{Kind: "role", Name: "部门日常查阅", Actions: []string{"department.read"}, EffectiveOn: "1900-01-01"}
+	roles := viewMgmt(t, root, "roles")
+	var enterprise string
+	for _, v := range roles.Targets {
+		if v.Kind == "enterprise" {
+			enterprise = v.ID
+			break
+		}
+	}
+	if enterprise == "" {
+		t.Fatal("enterprise target missing")
+	}
+	create := access.ManagementCommand{Operation: "role.add", Version: &r, NewScope: &access.Definition{Kind: "scope", Name: "企业部门", TargetKind: "enterprise", TargetID: enterprise}, NewFields: &access.Definition{Kind: "fields", Name: "部门名称", Read: []string{"name"}}}
+	role := m.cmd(root, create, 200)["target"].(string)
+	var sessions []*browser
+	var issues []string
+	for _, name := range []string{"role-dates-wang", "role-dates-xu"} {
+		pw := foundation.NewID()
+		subject := m.create(name, m.instance, pw)
+		sessions = append(sessions, m.login(name, pw))
+		id := m.cmd(root, access.ManagementCommand{Operation: "grant.issue", Subject: subject, Source: "duty", Role: role}, 200)["target"].(string)
+		issues = append(issues, id)
+	}
+	works := func(status int) {
+		t.Helper()
+		for _, s := range sessions {
+			s.call("GET", "/api/v1/departments", nil, "", status)
+		}
+	}
+	works(200)
+	view := func() access.ManagementView { return viewMgmt(t, root, "roles?object="+role) }
+	original := view().RoleRecords[0]
+	schedule := original
+	schedule.RecordID = ""
+	schedule.EffectiveOn = future
+	schedule.Inactive = true
+	add := access.ManagementCommand{Operation: "role.add", Version: &schedule, Revision: 1, Request: foundation.NewID()}
+	m.cmd(root, add, 200)
+	m.cmd(root, add, 200)
+	works(200)
+	if n := m.scalar("SELECT count(*) FROM access.role_period WHERE role_id=$1 AND period @> $2::text::date AND inactive", role, future); n != 1 {
+		t.Fatal("future date does not select precisely the scheduled configuration")
+	}
+	add.Request = foundation.NewID()
+	add.Revision = 2
+	m.cmd(root, add, 400)
+	invalidDate := schedule
+	invalidDate.EffectiveOn = "0000-01-01"
+	m.cmd(root, access.ManagementCommand{Operation: "role.add", Version: &invalidDate, Revision: 2}, 400)
+	planned := view().RoleRecords[1]
+	planned.EffectiveOn = yesterday
+	change := access.ManagementCommand{Operation: "role.correct", ID: planned.ID, Revision: 2, Version: &planned}
+	m.cmd(root, change, 200)
+	works(403)
+	after := view()
+	if len(after.RoleRecords) != 2 || after.RoleRecords[1].RecordID != planned.RecordID {
+		t.Fatal("correction changed date record identity")
+	}
+	m.cmd(root, change, 409)
+	current := after.RoleRecords[1]
+	remove := access.ManagementCommand{Operation: "role.delete", ID: current.ID, Revision: 3, Version: &current}
+	m.cmd(root, remove, 200)
+	for _, id := range issues {
+		if n := m.scalar("SELECT count(*) FROM access.bound_permission WHERE grant_id=$1 AND action='department.read' AND (valid_until IS NULL OR valid_until>clock_timestamp())", id); n != 1 {
+			t.Fatalf("deleted role record did not restore the original rule: permissions=%d, current dates=%+v", n, view().RoleRecords)
+		}
+	}
+	works(200)
+	for _, id := range issues {
+		if m.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1", id) != 1 {
+			t.Fatal("role maintenance reissued the personal grant")
+		}
+	}
+	if m.scalar("SELECT count(*) FROM access.role_record_history WHERE role_id=$1", role) != 4 {
+		t.Fatal("missing original role changes")
+	}
+	if len(view().RoleRecords) != 1 {
+		t.Fatal("deleted date remains selectable")
+	}
+	// The existing accounts acquire the new action and fields today. Their next role
+	// record takes both away at Beijing midnight without touching either assignment.
+	expanded := original
+	expanded.RecordID = ""
+	expanded.EffectiveOn = today.Format(time.DateOnly)
+	expanded.Actions = []string{"department.read", "department.history.read"}
+	m.cmd(root, access.ManagementCommand{Operation: "role.add", Version: &expanded, Revision: 4,
+		NewFields: &access.Definition{Kind: "fields", Name: "部门名称与编码", Read: []string{"name", "code"}}}, 200)
+	for i, session := range sessions {
+		g := viewMgmt(t, root, "grants?panel=grants&subject="+session.subject).Grants[0]
+		if g.ID != issues[i] || g.Role != role || !slices.Contains(g.Read, "code") || g.Revision != 1 {
+			t.Fatalf("personal grant did not acquire the role fields: %+v", g)
+		}
+	}
+	contraction := original
+	contraction.RecordID = ""
+	contraction.EffectiveOn = future
+	m.cmd(root, access.ManagementCommand{Operation: "role.add", Version: &contraction, Revision: 5}, 200)
+	futurePolicy := viewMgmt(t, root, "roles?object="+original.Fields+"&panel=references&state=impact").Impact
+	if futurePolicy == nil || futurePolicy.Grants != 2 || len(futurePolicy.References) != 2 || futurePolicy.References[0].State != "future" {
+		t.Fatalf("policy retirement missed already scheduled personal grants: %+v", futurePolicy)
+	}
+	boundary, err := time.ParseInLocation(time.DateOnly, future, foundation.Shanghai)
+	must(t, err)
+	for _, at := range []struct {
+		when    time.Time
+		holders int
+	}{{boundary.Add(-time.Second), 2}, {boundary, 0}} {
+		n := m.scalar(`SELECT count(DISTINCT b.grant_id) FROM access.grant_configuration_period b
+		  JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(b.instance_id,'role',b.role_id)
+		  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(b.instance_id,'fields',b.fields_id)
+		  WHERE b.grant_id=ANY($1::uuid[]) AND 'department.history.read'=ANY(r.actions) AND 'code'=ANY(f.read_fields)
+		  AND (b.valid_from IS NULL OR b.valid_from<=$2) AND (b.valid_until IS NULL OR $2<b.valid_until)`, issues, at.when)
+		if n != at.holders {
+			t.Fatalf("at %s: %d holders have the additional action and field, want %d", at.when, n, at.holders)
+		}
+	}
+	if m.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=ANY($1::uuid[])", issues) != 2 {
+		t.Fatal("role changes rewrote grants")
+	}
+	entries := view().Events
+	if !slices.ContainsFunc(entries, func(e access.ManagementEvent) bool {
+		return e.Operation == "role.correct" && strings.Contains(e.Before, future) && strings.Contains(e.After, yesterday)
+	}) {
+		t.Fatal("role history lost the effective date before or after correction")
+	}
 }
