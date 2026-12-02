@@ -76,4 +76,4 @@
 
 ## 7 一次动作与具体计划的授权
 
-工资准备接口的 `action` 可取 FIRST、ADJUST、CORRECT、WITHDRAW。选用新依据时传拟用计划和工资业务日，撤去时从准确原笔取得计划。M09 先取 M04 的准确任期及当天部门、实际职级，由 X03 结合 M02 部门层级、当前会话和同一事务返回授权判定。正式保存用 `Write(action, plan, adopt, fields...)` 核本次动作、具体计划、字段及是否重新采用。表单入口的 `MayWrite` 只用于显示动作。读取个人金额和历史分别核读权。M09 再核业务日资格、来源及金额，并在同一事务结束前复核授权。00069 原动作与原采用权的合法组合单独计算。新授予与迁入权限各自完整时可用。新旧任一项残缺均不能借另一份补足。[Go 端口](../../../internal/contexts/access/public/base_pay.go) · [工资 API](../../../api/openapi.yaml) · [两会话实测](../../verification/031-assignment-base-pay-write-access.md)
+工资准备接口的 `action` 可取 FIRST、ADJUST、CORRECT、WITHDRAW。选用新依据时传拟用计划和工资业务日。撤去时从准确原笔取得计划，一次读取返回该笔及撤去后的工资，计划候选为空。页面读到原笔和撤去预览后即可确认。M09 先取 M04 的准确任期及当天部门、实际职级，由 X03 结合 M02 部门层级、当前会话和同一事务返回授权判定。正式保存用 `Write(action, plan, adopt, fields...)` 核本次动作、具体计划、字段及是否重新采用。表单入口的 `MayWrite` 只用于显示动作。读取个人金额和历史分别核读权。M09 再核业务日资格、来源及金额，并在同一事务结束前复核授权。00069 原动作与原采用权的合法组合单独计算。新授予与迁入权限各自完整时可用。新旧任一项残缺均不能借另一份补足。[Go 端口](../../../internal/contexts/access/public/base_pay.go) · [工资 API](../../../api/openapi.yaml) · [两会话实测](../../verification/031-assignment-base-pay-write-access.md)

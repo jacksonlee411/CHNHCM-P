@@ -109,10 +109,33 @@ async function crossUnitJourney(page: Page) {
   await button(page, '取消').click();
   await expect(menu).toBeFocused();
   await menu.click();
-  await page.getByRole('menuitem',{name:'撤去本次核定'}).click();
-  await page.getByLabel('撤去缘由').fill('误建年薪');
-  await button(page, '确认撤去').click();
+  const payPath = '/api/v1/compensation/assignments/' + term.assignment + '/base-pay';
+  const withdrawalContext = (url: URL) => url.pathname === payPath + '/context' && url.searchParams.get('action') === 'WITHDRAW';
+  let reads = 0;
+  let releaseRead!: () => void;
+  const pendingRead = new Promise<void>((resolve) => { releaseRead = resolve; });
+  await page.route(withdrawalContext, async (route) => {
+    reads++;
+    await pendingRead;
+    await route.continue();
+  });
+  const confirm = button(page, '确认撤去');
+  try {
+    await page.getByRole('menuitem',{name:'撤去本次核定'}).click();
+    await page.getByLabel('撤去缘由').fill('误建年薪');
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    await expect(confirm).toBeDisabled();
+  } finally {
+    releaseRead();
+  }
+  const [submitted] = await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === payPath && r.request().method() === 'POST'),
+    confirm.click(),
+  ]);
+  expect(submitted.status()).toBe(200);
   await expect(page.locator('#pay-award-form')).toHaveCount(0);
+  await page.unroute(withdrawalContext);
+  expect(reads).toBe(1);
   for (const [day, expected] of [
     [december, '12,000.00 元/月'],
     [january, '13,200.00 元/月'],

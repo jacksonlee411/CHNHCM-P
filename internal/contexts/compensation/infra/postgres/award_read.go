@@ -245,10 +245,6 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 				action = "adjust"
 			}
 		}
-		v, e := u.awardVisibility(ctx, false)
-		if e != nil {
-			return e
-		}
 		var policyID string
 		if term.Active {
 			r, e := scanAward(u.tx.QueryRow(ctx, awardSelect+`JOIN compensation.award_period p ON (r.instance_id,r.award_id,r.revision)=(p.instance_id,p.award_id,p.revision) WHERE p.instance_id=$1 AND p.assignment_id=$2 AND p.valid_period @> $3::date`, s.Instance, id, day))
@@ -270,6 +266,15 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			originalPlan = policyID
 		}
 		out.Actions = awardActions(rights, live, term.Active, originalPlan)
+		if action == "withdraw" {
+			// Disposal uses the selected original and its restoration. It never adopts a new plan.
+			out.CandidatePage = 1
+			return nil
+		}
+		v, e := u.awardVisibility(ctx, false)
+		if e != nil {
+			return e
+		}
 		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, action, rights, v); e != nil {
 			return e
 		}

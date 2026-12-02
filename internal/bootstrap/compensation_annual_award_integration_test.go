@@ -183,7 +183,10 @@ func TestCompensationAnnualBasePayThroughHTTP(t *testing.T) {
 	pre["amount"] = "12000"
 	save(pre)
 	mistKey, mist := save(draft("ADJUST", "2026-12-15", annual))
-	prepared := b.call("GET", path+"/context?businessAt=2026-12-15&selectedAwardId="+mist["awardId"].(string)+"&expectedRevision="+mist["revision"].(string), nil, "", 200)
+	prepared := b.call("GET", path+"/context?businessAt=2026-12-15&action=WITHDRAW&selectedAwardId="+mist["awardId"].(string)+"&expectedRevision="+mist["revision"].(string), nil, "", 200)
+	if prepared["candidateCount"] != float64(0) || len(prepared["candidates"].([]any)) != 0 || prepared["selectedBasis"] != nil {
+		t.Fatal("撤去原笔不应返回重新采用的薪酬计划")
+	}
 	restore := prepared["target"].(planBody)["restoration"].(planBody)
 	checkAmount(restore, "12000.00", "MONTH")
 	if restore["nextEffectiveDate"] != january {
