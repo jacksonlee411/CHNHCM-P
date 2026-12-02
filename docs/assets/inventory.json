@@ -11909,6 +11909,38 @@
         "internal/bootstrap/compensation_award_integration_test.go",
         "internal/bootstrap/directed_query_upgrade_integration_test.go"
       ]
+    },
+    {
+      "id": "NATIVE-V409-OBJECTS",
+      "category": "verification",
+      "document": "CHNHCM-409",
+      "source": {
+        "repository": "CHNHCM",
+        "commit": "466c310240f02b42fd9202400d0b91479363891d",
+        "path": "docs/verification/data/406-detail-object-survey/objects.csv",
+        "excerpt": "406 对象类型总表（完整文件）",
+        "file_sha256": "815c1d2b23ff72d7eb1cce3521111dbf5b8671b76b55ba7731ef32f53e4eb9ed",
+        "sha256": "815c1d2b23ff72d7eb1cce3521111dbf5b8671b76b55ba7731ef32f53e4eb9ed"
+      },
+      "preserved_in": {
+        "file": "docs/verification/data/406-detail-object-survey/objects.csv"
+      },
+      "target_owner": "产品目录及各业务模块维护者",
+      "disposition": "沿用 45 个独立类型键及父页保存边界，按现行合同核对 408 整改与 M09、M10 增量。",
+      "state": {
+        "registered": true,
+        "extracted": true,
+        "implemented": true,
+        "verified": true
+      },
+      "new_evidence": [
+        "docs/verification/409-business-object-catalog.md"
+      ],
+      "target_files": [
+        "internal/bootstrap/objectcatalog/register.json",
+        "scripts/object_catalog.py",
+        "internal/bootstrap/object_catalog_integration_test.go"
+      ]
     }
   ]
 }

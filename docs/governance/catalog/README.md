@@ -140,7 +140,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（100）](#evidence-acceptance) · [问题复验（78）](#evidence-retest) · [方案评审（123）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（101）](#evidence-acceptance) · [问题复验（78）](#evidence-retest) · [方案评审（123）](#evidence-review) · [实施评审与问题排查（9）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -148,6 +148,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 409、406、316、012、028、221 | [CHNHCM-409 业务对象目录实施与验收](../../verification/409-business-object-catalog.md) | 2026-12-02 草稿 | 真实数据库与 API 已核对，页面复验进行中。 | 本仓报告 |
 | 408、406、213、316、012、120、121、505、313、403、211、216、028、402、014、003 | [CHNHCM-408 第五阶段各模块删除与完整复查](../../verification/408-catalog-maintenance-phase5.md) | 2026-12-02 定稿 | 五阶段实施验收通过。主线集成后的最终构建 45/45，两个固定环境已从用户地址交接。 | 本仓报告，部分原件需权限 |
 | 408、406、213、316、012、120、121、211、212、215、216、028 | [CHNHCM-408 第四阶段薪酬制度验收](../../verification/408-catalog-maintenance-phase4.md) | 2026-12-01 定稿 | 第四阶段职级薪酬标准和薪酬计划 2/2 通过。末轮同一构建的两类完整复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase5.md) | 本仓报告，部分原件需权限 |
 | 408、406、213、316、012、120、121、201、207、312、401、403、506 | [CHNHCM-408 第三阶段组织地点与法律实体验收](../../verification/408-catalog-maintenance-phase3.md) | 2026-12-01 定稿 | 第三阶段 location、legal 两类 2/2 通过，最终逐项完整复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase4.md) | 本仓报告，部分原件需权限 |
@@ -340,7 +341,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
-| 409、316、406、028 | [CHNHCM-409 业务对象目录方案评审](../../verification/409-business-object-catalog-review.md) | 2026-12-02 定稿 | 采纳修订后的方案，可开始实施。 | 本仓报告 |
+| 409、316、406、028 | [CHNHCM-409 业务对象目录方案评审](../../verification/409-business-object-catalog-review.md) | 2026-12-02 定稿 | 采纳修订后的方案，可开始实施。 [后续记录](../../verification/409-business-object-catalog.md) | 本仓报告 |
 | 408、201、505、213、316 | [CHNHCM-408 分阶段维护方案评审](../../verification/408-maintenance-plan-review.md) | 2026-12-01 定稿 | 五阶段方案通过，第一阶段三类进入实施，后续四阶段按计划排期。 [后续记录](../../verification/408-catalog-maintenance-phase1.md) | 本仓报告 |
 | 224 | [CHNHCM-224 薪酬与工资原型逐阶段复审记录](../../verification/224-payroll-prototype-rounds.md) | 2026-12-01 定稿 | 七阶段完成 181 张原型，1,850 项逐图检查及合册回归通过。33 组跨图样本和 183 页 PDF 通过。业务负责人签收及真实工资运行按实施记录。 [后续记录](../../verification/224-payroll-business-review.md) | 本仓报告，部分原件需权限 |
 | 224、220、221、222、223 | [CHNHCM-224 薪酬与工资全流程分批设计评审](../../verification/224-payroll-business-review.md) | 2026-12-01 定稿 | 整体框架性和业务办理可行性均需修改方案。同法人双日历须裁决归组口径。正常奖金授予、逐项更正、机构归单与付款查证明细需补页。阶段一基本工资已有产品验收。 [后续记录](../../verification/224-payroll-prototype-revision.md) | 本仓报告，部分原件需权限 |

@@ -36,6 +36,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/object-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBusinessObjectTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/object-catalog/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readBusinessObjectType"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session/login": {
         parameters: {
             query?: never;
@@ -10015,7 +10047,25 @@ export interface components {
             at: string;
             request: string;
         };
+        BusinessObjectType: {
+            key: string;
+            module: string;
+            name: string;
+            model: string;
+            menu: string;
+            unit: string;
+            identity: string;
+            dates: string;
+            parent?: string;
+        };
+        BusinessObjectDescription: {
+            object: components["schemas"]["BusinessObjectType"];
+            parentName?: string;
+            entryPath?: string;
+            entryUnavailable?: boolean;
+        };
         AccessManagementView: {
+            canReadObjectCatalog?: boolean;
             panel?: string;
             panels?: string[];
             page: number;
@@ -14076,6 +14126,66 @@ export interface operations {
                 };
             };
             /** @description Rejected or unavailable; unknown writes must resolve their original identity. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBusinessObjectTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前构建已交付的对象类型 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessObjectType"][];
+                };
+            };
+            /** @description 读取被拒绝或失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readBusinessObjectType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 对象类型说明及获权办理入口 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessObjectDescription"];
+                };
+            };
+            /** @description 读取被拒绝或失败 */
             default: {
                 headers: {
                     [name: string]: unknown;

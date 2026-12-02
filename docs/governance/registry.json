@@ -31389,6 +31389,39 @@
           "本次评审对应实施方案。产品结果随实施另记。"
         ],
         "conclusion": "采纳修订后的方案，可开始实施。",
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/409-business-object-catalog.md"
+      },
+      {
+        "path": "docs/verification/409-business-object-catalog.md",
+        "related_documents": [
+          "CHNHCM-409",
+          "CHNHCM-406",
+          "CHNHCM-316",
+          "CHNHCM-012",
+          "CHNHCM-028",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "draft",
+        "date": "2026-12-02",
+        "base_commit": "3df77612083ee41fbc4a2103a3c94768ecf74b79",
+        "working_tree": "dirty",
+        "change_description": "在已采纳的 409 计划上实现版本化目录。",
+        "environment": "wt-dev-e，隔离 PostgreSQL、Chromium 及两个原固定地址。",
+        "scope": "51 类登记、33 个领域切片、两个管理员身份及受限查询、正常设置菜单与页面。",
+        "results": [
+          {
+            "check": "51 个类型的真实详情和目录与业务授权的独立裁决",
+            "result": "passed",
+            "evidence": "docs/verification/409-business-object-catalog.md"
+          }
+        ],
+        "limitations": [
+          "目录显示产品类型。业务行为的实测范围由各行所引证据说明。"
+        ],
+        "conclusion": "真实数据库与 API 已核对，页面复验进行中。",
         "evidence_access": "repository"
       }
     ]

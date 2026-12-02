@@ -132,6 +132,8 @@ type VersionImpact struct {
 	Token      string             `json:"token,omitempty"`
 }
 type ManagementView struct {
+	CanReadObjectCatalog bool `json:"canReadObjectCatalog,omitempty"`
+
 	ProxyDays int            `json:"proxyDays,omitempty"`
 	Panel     string         `json:"panel,omitempty"`
 	Panels    []string       `json:"panels,omitempty"`

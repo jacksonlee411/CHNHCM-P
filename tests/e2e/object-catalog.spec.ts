@@ -1,0 +1,130 @@
+import { test, expect, type Page } from './fixtures';
+import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
+
+const catalog = '/settings/business-objects';
+async function login(page: Page, user: string) {
+  await page.goto('/');
+  await page.getByLabel('登录名').fill(user);
+  await page.getByLabel('密码').fill('admin1234567');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(page.getByRole('button', { name: '退出', exact: true })).toBeVisible();
+}
+async function openCatalog(page: Page) {
+  const drawer = page.getByRole('button', { name: '打开导航', exact: true });
+  if (await drawer.isVisible()) {
+    await drawer.click();
+    const settings = page.locator('#navigation-drawer').getByRole('button', { name: '设置', exact: true });
+    if ((await settings.getAttribute('aria-expanded')) !== 'true') await settings.click();
+  } else {
+    await page.getByRole('button', { name: '切换应用', exact: true }).click();
+    await page.getByRole('menuitem', { name: '设置', exact: true }).click();
+  }
+  await page.getByRole('button', { name: '业务对象目录', exact: true }).click();
+  await expect(page.getByRole('grid')).toBeVisible();
+}
+async function apply(page: Page, field: string, value: string) {
+  await page.getByRole('button', { name: '列筛选…' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: '列', exact: true }).click();
+  await page.getByRole('option', { name: field, exact: true }).click();
+  await dialog.getByRole('combobox', { name: '值', exact: true }).click();
+  await page.getByRole('option', { name: value, exact: true }).click();
+  await dialog.getByRole('button', { name: '应用', exact: true }).click();
+}
+test('管理员从设置查询类型、筛选及键盘返回；新增工资对象随本版交付', async ({ page }) => {
+  test.setTimeout(90_000);
+  await login(page, 'admin');
+  const referenceHeader = await page.locator('header').first().boundingBox();
+  await openCatalog(page);
+  await expect(page.locator('header').first()).toHaveCSS('height', referenceHeader!.height + 'px');
+  expect(await page.evaluate(() => [innerWidth, innerHeight, document.documentElement.scrollWidth])).toEqual([
+    1440, 900, 1440,
+  ]);
+  await apply(page, '所属模块', 'M09');
+  await expect(page.getByRole('button', { name: '所属模块：M09' })).toBeVisible();
+  await apply(page, '对象类别', '规则配置');
+  await expect(page.getByRole('button', { name: '对象类别：规则配置' })).toBeVisible();
+  const query = page.getByRole('textbox', { name: '查询对象名称' });
+  await query.fill('组成');
+  await query.press('Enter');
+  await expect(page.getByRole('button', { name: '清除查询「组成」' })).toBeVisible();
+  const item = page.getByRole('link', { name: '薪酬计划组成项', exact: true });
+  await item.focus();
+  await item.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: '薪酬计划组成项' })).toBeVisible();
+  await expect(page.getByText('薪酬计划整版', { exact: true })).toBeVisible();
+  await expect(page.getByText('薪酬计划', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: '返回目录' }).click();
+  await expect(item).toBeFocused();
+  await expect(query).toHaveValue('组成');
+  await expect(page.getByRole('button', { name: '对象类别：规则配置' })).toBeVisible();
+  await page.getByRole('button', { name: '所属模块：M09' }).click();
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(item).toBeVisible();
+  await page.goto(catalog);
+  await query.fill('工资试算');
+  await query.press('Enter');
+  await page.getByRole('link', { name: '工资试算', exact: true }).click();
+  await expect(page.getByText('一份试算结果', { exact: true })).toBeVisible();
+  await page.goto(catalog + '/bu');
+  await page.getByRole('link', { name: '前往办理入口' }).click();
+  await expect(page.getByRole('heading', { name: '业务单元', exact: true, level: 1 })).toBeVisible();
+});
+test('查询者从菜单、书签和直接接口均无法读取目录', async ({ page }) => {
+  await login(page, 'reader');
+  await expect(page.getByRole('button', { name: '组织配置' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '业务对象目录' })).toHaveCount(0);
+  for (const path of [catalog, catalog + '/bank']) {
+    await page.goto(path);
+    await expect(page.getByRole('alert').filter({ hasText: '无权查看业务对象目录' })).toBeVisible();
+    await expect(page.getByText('人员银行账户', { exact: true })).toHaveCount(0);
+  }
+  expect((await page.request.get('/api/v1/object-catalog')).status()).toBe(403);
+});
+test('原生 200% 通过设置查找对象并返回原行', async () => {
+  const browser = await nativeZoomBrowser(true);
+  try {
+    const p = browser.page;
+    await login(p, 'admin');
+    await calibrateDesktopWindow(p);
+    await browser.setZoom(2);
+    await openCatalog(p);
+    const query = p.getByRole('textbox', { name: '查询对象名称' });
+    await query.fill('工资期');
+    await query.press('Enter');
+    const row = p.getByRole('link', { name: '工资期', exact: true });
+    await row.focus();
+    await row.press('Enter');
+    await expect(p.getByText('一个日历月份', { exact: true })).toBeVisible();
+    expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await p.getByRole('link', { name: '返回目录' }).click();
+    await expect(row).toBeFocused();
+  } finally {
+    await browser.close();
+  }
+});
+
+test('读取失败可以重试，零匹配可清除并恢复目录', async ({ page }) => {
+  await login(page, 'admin');
+  await page.route(
+    '**/api/v1/object-catalog',
+    (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'TEMPORARILY_UNAVAILABLE', message: '目录暂时不可用' }),
+      }),
+  );
+  await page.goto(catalog);
+  const error = page.getByRole('alert').filter({ hasText: '目录暂时不可用' });
+  await expect(error).toBeVisible();
+  await page.unroute('**/api/v1/object-catalog');
+  await error.getByRole('button', { name: '重试' }).click();
+  await expect(page.getByRole('link', { name: '人员档案', exact: true })).toBeVisible();
+  const query = page.getByRole('textbox', { name: '查询对象名称' });
+  await query.fill('查无此类对象');
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await expect(page.getByText('没有匹配的业务对象', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '清除查询「查无此类对象」' }).click();
+  await expect(page.getByRole('link', { name: '人员档案', exact: true })).toBeVisible();
+});

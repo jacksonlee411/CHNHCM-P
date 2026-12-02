@@ -54,6 +54,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/object-catalog:
+    get:
+      operationId: listBusinessObjectTypes
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 当前构建已交付的对象类型
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/BusinessObjectType'}}}}
+        default:
+          description: 读取被拒绝或失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/object-catalog/{key}:
+    get:
+      operationId: readBusinessObjectType
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: key, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 对象类型说明及获权办理入口
+          content: {application/json: {schema: {$ref: '#/components/schemas/BusinessObjectDescription'}}}
+        default:
+          description: 读取被拒绝或失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/session/login:
     post:
       operationId: login
@@ -20015,10 +20039,34 @@ components:
       - reason
       - at
       - request
+    BusinessObjectType:
+      type: object
+      additionalProperties: false
+      required: [key, module, name, model, menu, unit, identity, dates]
+      properties:
+        key: {type: string}
+        module: {type: string}
+        name: {type: string}
+        model: {type: string}
+        menu: {type: string}
+        unit: {type: string}
+        identity: {type: string}
+        dates: {type: string}
+        parent: {type: string}
+    BusinessObjectDescription:
+      type: object
+      additionalProperties: false
+      required: [object]
+      properties:
+        object: {$ref: '#/components/schemas/BusinessObjectType'}
+        parentName: {type: string}
+        entryPath: {type: string}
+        entryUnavailable: {type: boolean}
     AccessManagementView:
       type: object
       additionalProperties: false
       properties:
+        canReadObjectCatalog: {type: boolean}
         panel: {type: string}
         panels: {type: array, items: {type: string}}
         page: {type: integer}
