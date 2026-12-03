@@ -14863,6 +14863,298 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/worktime/assignments/{assignmentId}/access:
+    get:
+      operationId: getAssignmentSettlementTasks
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Tasks available for this actual assignment
+          content: {application/json: {schema: {type: object, additionalProperties: {type: boolean}}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/worktime/assignments/{assignmentId}/attendance:
+    get:
+      operationId: readAttendance
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      - {in: query, name: revision, required: false, schema: {type: string}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/TimeRecordView'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: confirmAttendance
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TimeConfirmation'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/TimePublication'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/worktime/assignments/{assignmentId}/absence:
+    get:
+      operationId: readAbsence
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      - {in: query, name: revision, required: false, schema: {type: string}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/TimeRecordView'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: confirmAbsence
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TimeConfirmation'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/TimePublication'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/assignments/{assignmentId}/assessment:
+    get:
+      operationId: readTaxAssessment
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      - {in: query, name: revision, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxAssessmentView'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: confirmTaxAssessment
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TaxConfirmation'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxAssessment'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/assignments/{assignmentId}/assessment:
+    get:
+      operationId: readContributionObligation
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      - {in: query, name: revision, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionObligationView'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: confirmContributionObligation
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ContributionConfirmation'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionObligation'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/settlement:
+    get:
+      operationId: readSettlementDesk
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: periodId, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/SettlementView'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/settlement/prepare:
+    post:
+      operationId: prepareSettlement
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SettlementCommand'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/WageSettlement'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/settlement/confirm:
+    post:
+      operationId: confirmSettlement
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SettlementCommand'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/WageSettlement'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/settlement/cancel:
+    post:
+      operationId: cancelSettlement
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SettlementCommand'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/WageSettlement'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/results/{resultId}/publish:
+    post:
+      operationId: publishPayslip
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollRecoverRequest'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/Payslip'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payment/results/{resultId}:
+    get:
+      operationId: readBankReceipts
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/BankHistory'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: recordBankReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/BankCommand'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PaymentAttempt'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/cost/results/{resultId}:
+    get:
+      operationId: readCostJournals
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/JournalHistory'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: postCostJournal
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CostCommand'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/CostJournal'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/payroll/access:
     get:
       operationId: getPayrollAccess
@@ -15048,6 +15340,19 @@ paths:
   /api/v1/payroll/trials/{id}:
     get:
       operationId: getPayrollTrial
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollTrial'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/trials/{id}/replay:
+    get:
+      operationId: replayPayrollTrial
       security: [{session: []}]
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
@@ -15257,6 +15562,7 @@ components:
       additionalProperties: false
       required: [membershipRevision, selectionBasis, assignmentSource, group, calendar, percent, legal]
       properties:
+        processing: {$ref: '#/components/schemas/PayrollDefinition'}
         membershipRevision: {type: string}
         selectionBasis: {type: string}
         assignmentSource: {type: string}
@@ -15468,11 +15774,298 @@ components:
       required: [periodId]
       properties:
         periodId: {type: string, format: uuid}
+    TimeConfirmation:
+      type: object
+      additionalProperties: false
+      required: [days]
+      properties:
+        expectedRevision: {type: string, format: uuid}
+        days: {type: integer}
+        dates: {type: array, items: {type: string}}
+    TimePublication:
+      type: object
+      additionalProperties: false
+      required: [revision, version, kind, month, assignmentId, assignmentSource, personId, unit, days, operator, recordedAt]
+      properties:
+        revision: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        version: {type: integer}
+        kind: {type: string}
+        month: {type: string}
+        assignmentId: {type: string, format: uuid}
+        assignmentSource: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        unit: {type: string}
+        days: {type: integer}
+        dates: {type: array, items: {type: string}}
+        absenceCoverage: {type: string, format: uuid}
+        operator: {type: string}
+        recordedAt: {type: string}
+    TimeRecordView:
+      type: object
+      additionalProperties: false
+      required: [record, canConfirm]
+      properties:
+        record: {oneOf: [{$ref: '#/components/schemas/TimePublication'}, {type: 'null'}]}
+        canConfirm: {type: boolean}
+    PayrollTimeBasis:
+      type: object
+      additionalProperties: false
+      required: [revision, adoptionId, kind, days]
+      properties:
+        revision: {type: string, format: uuid}
+        adoptionId: {type: string, format: uuid}
+        kind: {type: string}
+        days: {type: integer}
+    TaxConfirmation:
+      type: object
+      additionalProperties: false
+      required: [authorityId, region, evidence, basisKind, amount, gross]
+      properties:
+        expectedRevision: {type: string, format: uuid}
+        authorityId: {type: string, format: uuid}
+        region: {type: string}
+        evidence: {type: string}
+        basisKind: {type: string}
+        amount: {type: string}
+        gross: {type: string}
+    ContributionConfirmation:
+      type: object
+      additionalProperties: false
+      required: [authorityId, region, evidence, basisKind, amount, employerAmount]
+      properties:
+        expectedRevision: {type: string, format: uuid}
+        authorityId: {type: string, format: uuid}
+        region: {type: string}
+        evidence: {type: string}
+        basisKind: {type: string}
+        amount: {type: string}
+        employerAmount: {type: string}
+    TaxAssessment:
+      type: object
+      additionalProperties: false
+      required: [revision, personId, assignmentId, month, authorityId, authorityRevisions, region, evidence, basisKind, amountCents, operator, grossCents]
+      properties:
+        revision: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        month: {type: string}
+        authorityId: {type: string, format: uuid}
+        authorityRevisions: {type: array, items: {type: string}}
+        region: {type: string}
+        evidence: {type: string}
+        basisKind: {type: string}
+        amountCents: {type: integer}
+        operator: {type: string}
+        grossCents: {type: integer}
+    ContributionObligation:
+      type: object
+      additionalProperties: false
+      required: [revision, personId, assignmentId, month, authorityId, authorityRevisions, region, evidence, basisKind, amountCents, operator, employerCents]
+      properties:
+        revision: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        month: {type: string}
+        authorityId: {type: string, format: uuid}
+        authorityRevisions: {type: array, items: {type: string}}
+        region: {type: string}
+        evidence: {type: string}
+        basisKind: {type: string}
+        amountCents: {type: integer}
+        operator: {type: string}
+        employerCents: {type: integer}
+    TaxAssessmentView:
+      type: object
+      additionalProperties: false
+      required: [record]
+      properties:
+        record: {oneOf: [{$ref: '#/components/schemas/TaxAssessment'}, {type: 'null'}]}
+    ContributionObligationView:
+      type: object
+      additionalProperties: false
+      required: [record]
+      properties:
+        record: {oneOf: [{$ref: '#/components/schemas/ContributionObligation'}, {type: 'null'}]}
+    ItemBalance:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, payerId, item, cents, deltaCents]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        item: {type: string}
+        cents: {type: integer}
+        deltaCents: {type: integer}
+    StatutoryBasis:
+      type: object
+      additionalProperties: false
+      required: [revision, authorityId, assignmentId, amountCents, evidence, basisKind, region]
+      properties:
+        revision: {type: string, format: uuid}
+        authorityId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        amountCents: {type: integer}
+        employerCents: {type: integer}
+        evidence: {type: string}
+        basisKind: {type: string}
+        region: {type: string}
+    WageSettlement:
+      type: object
+      additionalProperties: false
+      required: [id, candidateId, personId, periodId, month, state, recordedAt, operator, trials, tax, contribution, earnings, net, grossCents, netCents, grossDeltaCents, netDeltaCents]
+      properties:
+        id: {type: string, format: uuid}
+        candidateId: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        periodId: {type: string, format: uuid}
+        month: {type: string}
+        state: {type: string}
+        recordedAt: {type: string}
+        operator: {type: string}
+        trials: {type: array, items: {$ref: '#/components/schemas/PayrollTrial'}}
+        tax: {$ref: '#/components/schemas/StatutoryBasis'}
+        contribution: {$ref: '#/components/schemas/StatutoryBasis'}
+        earnings: {type: array, items: {$ref: '#/components/schemas/ItemBalance'}}
+        net: {type: array, items: {$ref: '#/components/schemas/ItemBalance'}}
+        grossCents: {type: integer}
+        netCents: {type: integer}
+        grossDeltaCents: {type: integer}
+        netDeltaCents: {type: integer}
+    SettlementCommand:
+      type: object
+      additionalProperties: false
+      required: [periodId]
+      properties:
+        periodId: {type: string, format: uuid}
+        candidateId: {type: string, format: uuid}
+    Payslip:
+      type: object
+      additionalProperties: false
+      required: [id, resultId, recordedAt, operator, channel]
+      properties:
+        id: {type: string, format: uuid}
+        resultId: {type: string, format: uuid}
+        replaces: {type: string, format: uuid}
+        recordedAt: {type: string}
+        operator: {type: string}
+        channel: {type: string}
+    SettlementView:
+      type: object
+      additionalProperties: false
+      required: [canSeal, canPublish, canPay, canPost, canTax, canContribute, needsReview, candidates, results, slips]
+      properties:
+        canSeal: {type: boolean}
+        canPublish: {type: boolean}
+        canPay: {type: boolean}
+        canPost: {type: boolean}
+        canTax: {type: boolean}
+        canContribute: {type: boolean}
+        needsReview: {type: boolean}
+        candidates: {oneOf: [{type: array, items: {$ref: '#/components/schemas/WageSettlement'}}, {type: 'null'}]}
+        results: {oneOf: [{type: array, items: {$ref: '#/components/schemas/WageSettlement'}}, {type: 'null'}]}
+        slips: {oneOf: [{type: array, items: {$ref: '#/components/schemas/Payslip'}}, {type: 'null'}]}
+    BankCommand:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: {type: string}
+        requestId: {type: string, format: uuid}
+        lineId: {type: string, format: uuid}
+        reference: {type: string}
+        amount: {type: string}
+    PaymentLine:
+      type: object
+      additionalProperties: false
+      required: [id, assignmentId, payerId, cents, creditedCents]
+      properties:
+        payerName: {type: string}
+        id: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        cents: {type: integer}
+        creditedCents: {type: integer}
+    BankObservation:
+      type: object
+      additionalProperties: false
+      required: [id, kind, cents, recordedAt]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string}
+        reference: {type: string}
+        lineId: {type: string, format: uuid}
+        cents: {type: integer}
+        recordedAt: {type: string}
+    PaymentAttempt:
+      type: object
+      additionalProperties: false
+      required: [id, resultId, channel, status, lines, history]
+      properties:
+        id: {type: string, format: uuid}
+        resultId: {type: string, format: uuid}
+        channel: {type: string}
+        status: {type: string}
+        lines: {type: array, items: {$ref: '#/components/schemas/PaymentLine'}}
+        history: {oneOf: [{type: array, items: {$ref: '#/components/schemas/BankObservation'}}, {type: 'null'}]}
+    BankHistory:
+      type: object
+      additionalProperties: false
+      required: [records]
+      properties:
+        records: {type: array, items: {$ref: '#/components/schemas/PaymentAttempt'}}
+    CostCommand:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: {type: string}
+        postingMonth: {type: string}
+        journalId: {type: string, format: uuid}
+        reference: {type: string}
+    JournalEntry:
+      type: object
+      additionalProperties: false
+      required: [id, assignmentId, payerId, item, cents, deltaCents]
+      properties:
+        id: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        item: {type: string}
+        cents: {type: integer}
+        deltaCents: {type: integer}
+        previousLine: {type: string, format: uuid}
+        previousJournal: {type: string, format: uuid}
+    CostJournal:
+      type: object
+      additionalProperties: false
+      required: [id, resultId, postingMonth, businessMonth, channel, entries]
+      properties:
+        id: {type: string}
+        resultId: {type: string}
+        postingMonth: {type: string}
+        businessMonth: {type: string}
+        channel: {type: string}
+        receipt: {type: string}
+        postedAt: {type: string}
+        entries: {oneOf: [{type: array, items: {$ref: '#/components/schemas/JournalEntry'}}, {type: 'null'}]}
+    JournalHistory:
+      type: object
+      additionalProperties: false
+      required: [records]
+      properties:
+        records: {type: array, items: {$ref: '#/components/schemas/CostJournal'}}
     PayrollLine:
       type: object
       additionalProperties: false
       required: [from, until, awardId, revision, deliveryId, adoptionId, version, componentId, currency, unit, frequency, amount, appliedSteps, mapping, covered, exact]
       properties:
+        displayAmount: {type: string}
+        time: {$ref: '#/components/schemas/PayrollTimeBasis'}
+        resultItem: {type: string}
         allowance: {$ref: '#/components/schemas/PayrollAllowanceBasis'}
         member: {$ref: '#/components/schemas/PayrollMemberBasis'}
         from: {type: string, format: date}
@@ -15712,6 +16305,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        fullTimeAmount: {type: string}
+        fullTimeFactor: {type: string}
         currency: {type: string, enum: [CNY]}
         frequency: {type: string, enum: [MONTH, YEAR]}
         unit: {type: string, enum: [PER_MONTH, PER_YEAR]}
@@ -15856,6 +16451,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        fullTimeFactor: {type: string}
         action:
           type: string
         effectiveDate:

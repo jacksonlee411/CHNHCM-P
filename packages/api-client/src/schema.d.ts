@@ -6710,6 +6710,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/worktime/assignments/{assignmentId}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssignmentSettlementTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worktime/assignments/{assignmentId}/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAttendance"];
+        put?: never;
+        post: operations["confirmAttendance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worktime/assignments/{assignmentId}/absence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAbsence"];
+        put?: never;
+        post: operations["confirmAbsence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/assignments/{assignmentId}/assessment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTaxAssessment"];
+        put?: never;
+        post: operations["confirmTaxAssessment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contribution/assignments/{assignmentId}/assessment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readContributionObligation"];
+        put?: never;
+        post: operations["confirmContributionObligation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/assignments/{assignmentId}/settlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSettlementDesk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/assignments/{assignmentId}/settlement/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["prepareSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/assignments/{assignmentId}/settlement/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/assignments/{assignmentId}/settlement/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/results/{resultId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["publishPayslip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payment/results/{resultId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readBankReceipts"];
+        put?: never;
+        post: operations["recordBankReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cost/results/{resultId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readCostJournals"];
+        put?: never;
+        post: operations["postCostJournal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/access": {
         parameters: {
             query?: never;
@@ -6886,6 +7078,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/trials/{id}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["replayPayrollTrial"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/trials/{id}/cancel": {
         parameters: {
             query?: never;
@@ -7050,6 +7258,7 @@ export interface components {
             employerId?: string;
         };
         PayrollMemberBasis: {
+            processing?: components["schemas"]["PayrollDefinition"];
             membershipRevision: string;
             selectionBasis: string;
             assignmentSource: string;
@@ -7239,7 +7448,272 @@ export interface components {
             /** Format: uuid */
             periodId: string;
         };
+        TimeConfirmation: {
+            /** Format: uuid */
+            expectedRevision?: string;
+            days: number;
+            dates?: string[];
+        };
+        TimePublication: {
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            previous?: string;
+            version: number;
+            kind: string;
+            month: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            assignmentSource: string;
+            /** Format: uuid */
+            personId: string;
+            unit: string;
+            days: number;
+            dates?: string[];
+            /** Format: uuid */
+            absenceCoverage?: string;
+            operator: string;
+            recordedAt: string;
+        };
+        TimeRecordView: {
+            record: components["schemas"]["TimePublication"] | null;
+            canConfirm: boolean;
+        };
+        PayrollTimeBasis: {
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            adoptionId: string;
+            kind: string;
+            days: number;
+        };
+        TaxConfirmation: {
+            /** Format: uuid */
+            expectedRevision?: string;
+            /** Format: uuid */
+            authorityId: string;
+            region: string;
+            evidence: string;
+            basisKind: string;
+            amount: string;
+            gross: string;
+        };
+        ContributionConfirmation: {
+            /** Format: uuid */
+            expectedRevision?: string;
+            /** Format: uuid */
+            authorityId: string;
+            region: string;
+            evidence: string;
+            basisKind: string;
+            amount: string;
+            employerAmount: string;
+        };
+        TaxAssessment: {
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            previous?: string;
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            assignmentId: string;
+            month: string;
+            /** Format: uuid */
+            authorityId: string;
+            authorityRevisions: string[];
+            region: string;
+            evidence: string;
+            basisKind: string;
+            amountCents: number;
+            operator: string;
+            grossCents: number;
+        };
+        ContributionObligation: {
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            previous?: string;
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            assignmentId: string;
+            month: string;
+            /** Format: uuid */
+            authorityId: string;
+            authorityRevisions: string[];
+            region: string;
+            evidence: string;
+            basisKind: string;
+            amountCents: number;
+            operator: string;
+            employerCents: number;
+        };
+        TaxAssessmentView: {
+            record: components["schemas"]["TaxAssessment"] | null;
+        };
+        ContributionObligationView: {
+            record: components["schemas"]["ContributionObligation"] | null;
+        };
+        ItemBalance: {
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            payerId: string;
+            item: string;
+            cents: number;
+            deltaCents: number;
+        };
+        StatutoryBasis: {
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            authorityId: string;
+            /** Format: uuid */
+            assignmentId: string;
+            amountCents: number;
+            employerCents?: number;
+            evidence: string;
+            basisKind: string;
+            region: string;
+        };
+        WageSettlement: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            candidateId: string;
+            /** Format: uuid */
+            previous?: string;
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            periodId: string;
+            month: string;
+            state: string;
+            recordedAt: string;
+            operator: string;
+            trials: components["schemas"]["PayrollTrial"][];
+            tax: components["schemas"]["StatutoryBasis"];
+            contribution: components["schemas"]["StatutoryBasis"];
+            earnings: components["schemas"]["ItemBalance"][];
+            net: components["schemas"]["ItemBalance"][];
+            grossCents: number;
+            netCents: number;
+            grossDeltaCents: number;
+            netDeltaCents: number;
+        };
+        SettlementCommand: {
+            /** Format: uuid */
+            periodId: string;
+            /** Format: uuid */
+            candidateId?: string;
+        };
+        Payslip: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            resultId: string;
+            /** Format: uuid */
+            replaces?: string;
+            recordedAt: string;
+            operator: string;
+            channel: string;
+        };
+        SettlementView: {
+            canSeal: boolean;
+            canPublish: boolean;
+            canPay: boolean;
+            canPost: boolean;
+            canTax: boolean;
+            canContribute: boolean;
+            needsReview: boolean;
+            candidates: components["schemas"]["WageSettlement"][] | null;
+            results: components["schemas"]["WageSettlement"][] | null;
+            slips: components["schemas"]["Payslip"][] | null;
+        };
+        BankCommand: {
+            action: string;
+            /** Format: uuid */
+            requestId?: string;
+            /** Format: uuid */
+            lineId?: string;
+            reference?: string;
+            amount?: string;
+        };
+        PaymentLine: {
+            payerName?: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            payerId: string;
+            cents: number;
+            creditedCents: number;
+        };
+        BankObservation: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            reference?: string;
+            /** Format: uuid */
+            lineId?: string;
+            cents: number;
+            recordedAt: string;
+        };
+        PaymentAttempt: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            resultId: string;
+            channel: string;
+            status: string;
+            lines: components["schemas"]["PaymentLine"][];
+            history: components["schemas"]["BankObservation"][] | null;
+        };
+        BankHistory: {
+            records: components["schemas"]["PaymentAttempt"][];
+        };
+        CostCommand: {
+            action: string;
+            postingMonth?: string;
+            /** Format: uuid */
+            journalId?: string;
+            reference?: string;
+        };
+        JournalEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            payerId: string;
+            item: string;
+            cents: number;
+            deltaCents: number;
+            /** Format: uuid */
+            previousLine?: string;
+            /** Format: uuid */
+            previousJournal?: string;
+        };
+        CostJournal: {
+            id: string;
+            resultId: string;
+            postingMonth: string;
+            businessMonth: string;
+            channel: string;
+            receipt?: string;
+            postedAt?: string;
+            entries: components["schemas"]["JournalEntry"][] | null;
+        };
+        JournalHistory: {
+            records: components["schemas"]["CostJournal"][];
+        };
         PayrollLine: {
+            displayAmount?: string;
+            time?: components["schemas"]["PayrollTimeBasis"];
+            resultItem?: string;
             allowance?: components["schemas"]["PayrollAllowanceBasis"];
             member?: components["schemas"]["PayrollMemberBasis"];
             /** Format: date */
@@ -7463,6 +7937,8 @@ export interface components {
             revision: string;
         };
         PayAward: {
+            fullTimeAmount?: string;
+            fullTimeFactor?: string;
             /** @enum {string} */
             currency: "CNY";
             /** @enum {string} */
@@ -7554,6 +8030,7 @@ export interface components {
             candidates: components["schemas"]["PayBasis"][];
         };
         ConfirmAward: {
+            fullTimeFactor?: string;
             action: string;
             effectiveDate: string;
             expectedVersion: string;
@@ -31271,6 +31748,660 @@ export interface operations {
             };
         };
     };
+    getAssignmentSettlementTasks: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tasks available for this actual assignment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readAttendance: {
+        parameters: {
+            query: {
+                month: string;
+                revision?: string;
+            };
+            header?: never;
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeRecordView"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmAttendance: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimePublication"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readAbsence: {
+        parameters: {
+            query: {
+                month: string;
+                revision?: string;
+            };
+            header?: never;
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeRecordView"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmAbsence: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimePublication"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readTaxAssessment: {
+        parameters: {
+            query: {
+                month: string;
+                revision?: string;
+            };
+            header?: never;
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxAssessmentView"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmTaxAssessment: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxAssessment"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readContributionObligation: {
+        parameters: {
+            query: {
+                month: string;
+                revision?: string;
+            };
+            header?: never;
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionObligationView"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmContributionObligation: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContributionConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionObligation"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readSettlementDesk: {
+        parameters: {
+            query: {
+                periodId: string;
+            };
+            header?: never;
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementView"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    prepareSettlement: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementCommand"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WageSettlement"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmSettlement: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementCommand"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WageSettlement"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelSettlement: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementCommand"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WageSettlement"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    publishPayslip: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
+            };
+            path: {
+                resultId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollRecoverRequest"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Payslip"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readBankReceipts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resultId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankHistory"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recordBankReceipt: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
+            };
+            path: {
+                resultId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankCommand"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentAttempt"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readCostJournals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resultId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JournalHistory"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postCostJournal: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
+            };
+            path: {
+                resultId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostCommand"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostJournal"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getPayrollAccess: {
         parameters: {
             query?: {
@@ -31659,6 +32790,37 @@ export interface operations {
         };
     };
     getPayrollTrial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTrial"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replayPayrollTrial: {
         parameters: {
             query?: never;
             header?: never;

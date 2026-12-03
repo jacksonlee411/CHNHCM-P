@@ -103,8 +103,12 @@ ORDER BY part->>'assignmentId',part->>'from',envelope->>'sourceId'`, s.Instance,
 
 func deliveryQuote(r awardRow) c.Quote {
 	b := r.adoption.Basis
+	steps := []string{}
+	if r.adoption.FullTimeFactor != "" {
+		steps = append(steps, "全职基本月薪 "+r.adoption.FullTimeAmount+" × 全职当量 "+r.adoption.FullTimeFactor+"，四舍五入到分")
+	}
 	return c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: r.ID, Revision: r.Revision}, PayMeasure: r.adoption.measure(), Amount: r.Amount,
-		Plan: b.PlanID, PlanRevision: b.PlanRevision, RateRevision: b.RateRevision, Component: b.ComponentID, ComponentName: b.ComponentName, Applied: []string{}}
+		Plan: b.PlanID, PlanRevision: b.PlanRevision, RateRevision: b.RateRevision, Component: b.ComponentID, ComponentName: b.ComponentName, Applied: steps}
 }
 func receiptOf(d c.Delivery, key string) c.DeliveryReceipt {
 	return c.DeliveryReceipt{AwardRevisionRef: d.Original.AwardRevisionRef, ID: d.ID, Version: d.Version, Purpose: d.Purpose, Submission: key, From: d.From, Until: d.Until}

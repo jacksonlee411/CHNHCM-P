@@ -213,7 +213,11 @@ for (const annual of [false, true]) {
         await expect(page).toHaveURL(new RegExp('trial=' + (await receipt.json()).id));
       } else await button.press('Enter');
       const expected = annual ? '5,555.56 元' : '2,500.00 元';
-      await expect(page.getByText(expected, { exact: true })).toBeVisible();
+      const amountIn = (label: string) => page.locator('.object-detail-field')
+        .filter({ has: page.getByText(label, { exact: true }) }).getByText(expected, { exact: true });
+      const gross = amountIn('基本工资试算毛薪');
+      await expect(gross).toBeVisible();
+      await expect(amountIn('本段金额（显示到分）')).toBeVisible();
       await expect(page.getByText(new RegExp(annual ? '20 / 30' : '10 / 20'))).toBeVisible();
       await expect(page.getByRole('heading', { name: '试算结果' })).toBeFocused();
       await expect(page.getByRole('heading', { name: '试算结果' })).toBeInViewport();
@@ -249,7 +253,7 @@ for (const annual of [false, true]) {
       await expect(page.getByRole('heading', { name: '首次定薪原件' })).toBeVisible();
       await page.getByRole('button', { name: '返回工资试算' }).press('Enter');
       await expect(link).toBeFocused();
-      await expect(page.getByText(expected, { exact: true })).toBeVisible();
+      await expect(gross).toBeVisible();
       await page.getByRole('button', { name: '取消试算', exact: true }).press('Enter');
       await expect(page.getByText('已取消', { exact: true }).first()).toBeVisible();
       if (!annual) {

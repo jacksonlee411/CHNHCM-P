@@ -7,6 +7,8 @@ import (
 	compdb "chnhcm.local/chnhcm/internal/contexts/compensation/infra/postgres"
 	comp "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	configdb "chnhcm.local/chnhcm/internal/contexts/configuration/infra/postgres"
+	contribdb "chnhcm.local/chnhcm/internal/contexts/contribution/infra/postgres"
+	costdb "chnhcm.local/chnhcm/internal/contexts/cost/infra/postgres"
 	orgapp "chnhcm.local/chnhcm/internal/contexts/organization/application"
 	countryapp "chnhcm.local/chnhcm/internal/contexts/organization/application/country"
 	departmentapp "chnhcm.local/chnhcm/internal/contexts/organization/application/department"
@@ -16,6 +18,7 @@ import (
 	locationapp "chnhcm.local/chnhcm/internal/contexts/organization/application/location"
 	orgdb "chnhcm.local/chnhcm/internal/contexts/organization/infra/postgres"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
+	paymentdb "chnhcm.local/chnhcm/internal/contexts/payment/infra/postgres"
 	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
 	pay "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	persondb "chnhcm.local/chnhcm/internal/contexts/personnel/infra/postgres"
@@ -26,6 +29,8 @@ import (
 	"chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
 	staffingdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
 	staffing "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	taxdb "chnhcm.local/chnhcm/internal/contexts/tax/infra/postgres"
+	workdb "chnhcm.local/chnhcm/internal/contexts/worktime/infra/postgres"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"context"
 	"errors"
@@ -42,6 +47,7 @@ import (
 )
 
 type Runtime struct {
+	settlement         settlementServices
 	Payroll            pay.Service
 	Compensation       comp.ConfigurationService
 	Offers             recruit.Offers
@@ -147,7 +153,10 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		}
 	}
 	compensation := &compdb.Store{Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, Grades: st, Assignments: st, PayAccessControl: a, LegalEntities: o, Scopes: &configdb.Store{Instance: instance}}
-	payroll := &paydb.Store{Purposes: o, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, Feed: compensation, People: people.RecognizedPeople}
+	taxes := &taxdb.Store{Instance: instance}
+	contributions := &contribdb.Store{Instance: instance}
+	times := &workdb.Store{Instance: instance}
+	payroll := &paydb.Store{Tax: taxes, Contributions: contributions, Times: times, Purposes: o, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, Feed: compensation, People: people.RecognizedPeople}
 	a.Targets = func(ctx context.Context, ids []string) ([]access.Target, error) {
 		objects, err := o.ManagementTargets(ctx, ids)
 		if err != nil {
@@ -161,7 +170,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		return append(append(objects, positions...), pay...), err
 	}
 
-	runtime := &Runtime{Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
+	runtime := &Runtime{settlement: settlementServices{payments: &paymentdb.Store{Instance: instance}, costs: &costdb.Store{Instance: instance}, tax: taxes, contribution: contributions, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
 	if e = runtime.Ready(ctx); e != nil {
 		p.Close()
 		return nil, e
@@ -502,12 +511,14 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,74)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
           OR ($1 AND (
-            -- Payroll shipped on 00071 before the effective-dated role migration.
+            -- The payroll branch retained its 00071 baseline before receiving role dates (00072).
             versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint]
-            OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint] OR
-            (cardinality(versions) BETWEEN 2 AND 73 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint]
+            OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint]
+            OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint,77::bigint]
+            OR (cardinality(versions) BETWEEN 2 AND 75 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
             OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,68)::bigint) || ARRAY[70::bigint]
@@ -544,6 +555,20 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('worktime.publication','immutable_publication'),('payroll.time_adoption','immutable_time_adoption'),
+            ('tax.assessment','immutable_assessment'),('tax.commitment','immutable_commitment'),
+            ('contribution.obligation','immutable_obligation'),('contribution.deduction','immutable_deduction'),
+            ('payroll.sealed_result','immutable_sealed_result'),('payroll.formal_allowance','immutable_formal_allowance'),
+            ('payroll.payable','immutable_payable'),('payroll.payslip','immutable_payslip'),
+            ('payment.attempt','immutable_fact'),('payment.observation','immutable_fact'),
+            ('cost.journal','immutable_fact'),('cost.posting_receipt','immutable_fact')) required(rel,trig)
+            WHERE (75=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR
+            (75=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname=trig AND tgenabled='O'))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['payroll.settlement_outbox','tax.settlement_outbox','contribution.settlement_outbox','payment.settlement_inbox','cost.settlement_inbox']) rel
+            WHERE (77=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR
+                  (77=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
+          AND (75=ANY(versions))=(to_regprocedure('access.valid_pre_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND ((72=ANY(versions))=(to_regclass('access.role_period') IS NOT NULL))
           AND ((74=ANY(versions))=(to_regclass('configuration.plan_recommendation_period') IS NOT NULL)
             AND (74=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('configuration.plan_recommendation_revision') AND tgname='immutable_recommendation' AND tgenabled='O'))

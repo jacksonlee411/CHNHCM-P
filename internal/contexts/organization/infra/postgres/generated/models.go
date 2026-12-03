@@ -737,6 +737,82 @@ type ConfigurationPlanScopeVersion struct {
 	Policy       []byte
 }
 
+type ContributionDeduction struct {
+	InstanceID     string
+	PersonID       string
+	Month          pgtype.Date
+	ResultID       string
+	PreviousResult *string
+	AuthorityID    string
+	SourceRevision string
+	AmountCents    int64
+	DeltaCents     int64
+	EntryKind      string
+}
+
+type ContributionObligation struct {
+	InstanceID string
+	PersonID   string
+	Month      pgtype.Date
+	Revision   string
+	Ordinal    *int64
+	Fact       []byte
+	SubjectID  string
+	RequestID  string
+	Digest     []byte
+	RecordedAt pgtype.Timestamptz
+}
+
+type ContributionSettlementOutbox struct {
+	InstanceID     string
+	EventID        string
+	ResultID       string
+	SourceRevision string
+}
+
+type CostCommandReceipt struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	Digest     []byte
+	Fact       []byte
+}
+
+type CostJournal struct {
+	InstanceID   string
+	ID           string
+	ResultID     string
+	PersonID     string
+	PeriodID     string
+	PostingMonth pgtype.Date
+	Fact         []byte
+	Ordinal      *int64
+}
+
+type CostPeriodState struct {
+	InstanceID string
+	Month      pgtype.Date
+	Open       bool
+	Ordinal    int64
+	RecordedAt pgtype.Timestamptz
+}
+
+type CostPostingReceipt struct {
+	InstanceID string
+	JournalID  string
+	Reference  string
+	RecordedAt pgtype.Timestamptz
+}
+
+type CostSettlementInbox struct {
+	InstanceID     string
+	Source         string
+	EventID        string
+	ResultID       string
+	SourceRevision string
+	Amounts        []byte
+}
+
 type LiveRoleBinding struct {
 	InstanceID string
 	RoleID     string
@@ -1548,6 +1624,55 @@ type OriginalQueryGrant struct {
 	ExpiresAt     pgtype.Timestamptz
 }
 
+type PaymentAttempt struct {
+	InstanceID string
+	ID         string
+	ResultID   string
+	PersonID   string
+	PeriodID   string
+	Lines      []byte
+	RecordedAt pgtype.Timestamptz
+}
+
+type PaymentChannelReply struct {
+	InstanceID string
+	ID         string
+	AttemptID  string
+	Reference  string
+	Kind       string
+	LineID     *string
+	Cents      int64
+	Ordinal    *int64
+	RecordedAt pgtype.Timestamptz
+}
+
+type PaymentCommandReceipt struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	Digest     []byte
+	Fact       []byte
+}
+
+type PaymentObservation struct {
+	InstanceID   string
+	ID           string
+	AttemptID    string
+	ChannelReply *string
+	Kind         string
+	LineID       *string
+	Cents        int64
+	Ordinal      *int64
+	RecordedAt   pgtype.Timestamptz
+}
+
+type PaymentSettlementInbox struct {
+	InstanceID string
+	EventID    string
+	ResultID   string
+	Payees     []byte
+}
+
 type PayrollAdoption struct {
 	InstanceID string
 	SourceID   string
@@ -1597,6 +1722,13 @@ type PayrollCalendarRevision struct {
 	Adjustment    string
 }
 
+type PayrollCandidateCancellation struct {
+	InstanceID string
+	ID         string
+	SubjectID  string
+	RecordedAt pgtype.Timestamptz
+}
+
 type PayrollDefinitionPeriod struct {
 	InstanceID  string
 	ID          string
@@ -1620,6 +1752,15 @@ type PayrollDeliveryConflict struct {
 	ClaimedDelivery string
 	Reason          string
 	RecordedAt      pgtype.Timestamptz
+}
+
+type PayrollFormalAllowance struct {
+	InstanceID       string
+	SourceID         string
+	Purpose          string
+	EntitlementMonth pgtype.Date
+	PersonID         string
+	OriginalResult   string
 }
 
 type PayrollGroupPeriod struct {
@@ -1738,11 +1879,62 @@ type PayrollPayPeriod struct {
 	Month      pgtype.Date
 }
 
+type PayrollPayable struct {
+	InstanceID   string
+	ID           string
+	ResultID     string
+	AssignmentID string
+	PayerID      string
+	DeltaCents   int64
+}
+
+type PayrollPayslip struct {
+	InstanceID   string
+	ID           string
+	ResultID     string
+	PreviousSlip *string
+	Fact         []byte
+}
+
 type PayrollProgress struct {
 	InstanceID string
 	SourceID   string
 	Received   int64
 	Adopted    int64
+}
+
+type PayrollSealedResult struct {
+	InstanceID     string
+	ID             string
+	PeriodID       string
+	PersonID       string
+	CandidateID    string
+	PreviousResult *string
+	Fact           []byte
+	Ordinal        *int64
+}
+
+type PayrollSettlementCandidate struct {
+	InstanceID string
+	ID         string
+	PeriodID   string
+	PersonID   string
+	Fact       []byte
+	CreatedAt  pgtype.Timestamptz
+}
+
+type PayrollSettlementOutbox struct {
+	InstanceID string
+	EventID    string
+	ResultID   string
+}
+
+type PayrollSettlementReceipt struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	Digest     []byte
+	Fact       []byte
 }
 
 type PayrollSetupReceipt struct {
@@ -1756,6 +1948,15 @@ type PayrollSetupReceipt struct {
 	Result       []byte
 	RecordedAt   pgtype.Timestamptz
 	OperatorName string
+}
+
+type PayrollTimeAdoption struct {
+	InstanceID     string
+	SourceRevision string
+	ID             string
+	AssignmentID   string
+	Month          pgtype.Date
+	Kind           string
 }
 
 type PayrollTrial struct {
@@ -3116,4 +3317,51 @@ type StaffingTransferExchangeRevision struct {
 	SecondAssignment string
 	SecondAction     string
 	SecondRevision   string
+}
+
+type TaxAssessment struct {
+	InstanceID string
+	PersonID   string
+	Month      pgtype.Date
+	Revision   string
+	Ordinal    *int64
+	Fact       []byte
+	SubjectID  string
+	RequestID  string
+	Digest     []byte
+	RecordedAt pgtype.Timestamptz
+}
+
+type TaxCommitment struct {
+	InstanceID     string
+	PersonID       string
+	Month          pgtype.Date
+	ResultID       string
+	PreviousResult *string
+	AuthorityID    string
+	SourceRevision string
+	AmountCents    int64
+	DeltaCents     int64
+	EntryKind      string
+}
+
+type TaxSettlementOutbox struct {
+	InstanceID     string
+	EventID        string
+	ResultID       string
+	SourceRevision string
+}
+
+type WorktimePublication struct {
+	InstanceID   string
+	Revision     string
+	AssignmentID string
+	Month        pgtype.Date
+	Kind         string
+	Version      int64
+	SubjectID    string
+	RequestID    string
+	Digest       []byte
+	Fact         []byte
+	RecordedAt   pgtype.Timestamptz
 }

@@ -4,6 +4,7 @@ package bootstrap_test
 
 import (
 	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -39,6 +40,7 @@ func restoreGrantPredecessor(f *fixture) {
  ALTER TABLE access.principal DROP COLUMN IF EXISTS management_owner;
  DROP TABLE IF EXISTS personnel.history_query;
  DROP SCHEMA IF EXISTS configuration CASCADE;
+ DROP SCHEMA IF EXISTS worktime,tax,contribution,payment,cost CASCADE;
  DROP SCHEMA IF EXISTS payroll CASCADE;
  DROP SCHEMA IF EXISTS compensation CASCADE;
  DROP TABLE IF EXISTS access.base_pay_grant;
@@ -49,16 +51,17 @@ func restoreGrantPredecessor(f *fixture) {
  ALTER TABLE access.person_grant DROP CONSTRAINT person_address_type_grant_scope;
  DROP VIEW IF EXISTS access.subject_grant;
  CREATE TABLE access.subject_grant (LIKE fixture.prefix_grant INCLUDING ALL);
- INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'awarddelivery.%';
+ INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT IN ('worktime.attendance','worktime.absence','tax.assess','contribution.assess','payment.reconcile','cost.post') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'awarddelivery.%';
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.valid_pre_settlement_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_pay_group_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_object_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_trial_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 74`)
+ DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 77`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
@@ -68,38 +71,42 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		extraFrom, extraTo string
 		missing            int
 	}{
-		{"member_calendar_release", "00071", "00073", "00073", 2},
-		{"recommendation_release_before_role_dates", "00071", "00073", "00074", 1},
-		{"role_dates_release", "00072", "", "", 2},
-		{"role_dates_and_member_calendar", "00073", "", "", 1},
-		{"single_calendar_release", "00071", "", "", 3},
-		{"address_types_release", "00058", "00061", "00061", 15},
-		{"address_types_retry_after_grade_rates", "00059", "00061", "00061", 14},
-		{"compensation_plans_release", "00060", "", "", 14},
-		{"address_periods_release", "00058", "00061", "00062", 14},
-		{"address_periods_retry_after_grade_rates", "00059", "00061", "00062", 13},
-		{"combined_release_before_periods", "00061", "", "", 13},
-		{"combined_address_periods", "00062", "", "", 12},
-		{"main_before_security_management", "00063", "", "", 11},
-		{"main_before_address_revision_links", "00064", "", "", 10},
-		{"main_before_operation_audit", "00065", "", "", 9},
-		{"before_salary_history", "00066", "", "", 8},
-		{"before_unified_log_query", "00067", "", "", 7},
-		{"before_payroll_trial", "00068", "", "", 6},
-		{"directed_query_release", "00066", "00069", "00069", 7},
-		{"directed_query_retry_after_salary_history", "00067", "00069", "00069", 6},
-		{"payroll_trial_release", "00068", "00070", "00070", 5},
-		{"main_before_catalog_deletion", "00070", "", "", 4},
-		{"catalog_deletion_release", "00066", "00071", "00071", 6},
-		{"catalog_deletion_retry_after_salary_history", "00067", "00071", "00071", 5},
-		{"catalog_deletion_retry_after_query", "00069", "00071", "00071", 4},
-		{"main_before_role_dates", "00071", "", "", 3},
+		{"product_225_release", "00074", "", "", 2},
+		{"settlement_release", "00075", "", "", 1},
+		{"settlement_before_role_dates", "00071", "00073", "00075", 2},
+		{"reconciliation_before_role_dates", "00071", "00073", "00077", 1},
+		{"member_calendar_release", "00071", "00073", "00073", 4},
+		{"recommendation_release_before_role_dates", "00071", "00073", "00074", 3},
+		{"role_dates_release", "00072", "", "", 4},
+		{"role_dates_and_member_calendar", "00073", "", "", 3},
+		{"single_calendar_release", "00071", "", "", 5},
+		{"address_types_release", "00058", "00061", "00061", 17},
+		{"address_types_retry_after_grade_rates", "00059", "00061", "00061", 16},
+		{"compensation_plans_release", "00060", "", "", 16},
+		{"address_periods_release", "00058", "00061", "00062", 16},
+		{"address_periods_retry_after_grade_rates", "00059", "00061", "00062", 15},
+		{"combined_release_before_periods", "00061", "", "", 15},
+		{"combined_address_periods", "00062", "", "", 14},
+		{"main_before_security_management", "00063", "", "", 13},
+		{"main_before_address_revision_links", "00064", "", "", 12},
+		{"main_before_operation_audit", "00065", "", "", 11},
+		{"before_salary_history", "00066", "", "", 10},
+		{"before_unified_log_query", "00067", "", "", 9},
+		{"before_payroll_trial", "00068", "", "", 8},
+		{"directed_query_release", "00066", "00069", "00069", 9},
+		{"directed_query_retry_after_salary_history", "00067", "00069", "00069", 8},
+		{"payroll_trial_release", "00068", "00070", "00070", 7},
+		{"main_before_catalog_deletion", "00070", "", "", 6},
+		{"catalog_deletion_release", "00066", "00071", "00071", 8},
+		{"catalog_deletion_retry_after_salary_history", "00067", "00071", "00071", 7},
+		{"catalog_deletion_retry_after_query", "00069", "00071", "00071", 6},
+		{"main_before_role_dates", "00071", "", "", 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := newStaffingMigrationPool(t)
 			ctx := t.Context()
 			prior := hireMigrationSet(t, func(version string) bool {
-				return version <= tc.prefix || (version >= tc.extraFrom && version <= tc.extraTo) || (tc.extraTo == "00071" && version == "00069")
+				return version <= tc.prefix || (version >= tc.extraFrom && version <= tc.extraTo && version != "00076") || (tc.extraTo == "00071" && version == "00069")
 			})
 			must(t, bootstrap.Migrate(ctx, pool, prior))
 			if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
@@ -131,7 +138,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				var preserved bool
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,73,74)) = 6
+					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,73,74,75,77)) = 8
 					AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*) FROM public.prior_ledger) + $1`, tc.missing).Scan(&preserved))
 				if sampleSQL != "" {
 					var intact bool
@@ -152,6 +159,13 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 			}
 		})
 	}
+}
+
+func currentGooseLedgerRows(t *testing.T) int {
+	t.Helper()
+	files, err := fs.Glob(migrations.Files, "*.sql")
+	must(t, err)
+	return len(files) + 1 // Goose records version zero before applying the product migrations.
 }
 
 func TestOperationAuditUpgradeFillsAddressRevisionGap(t *testing.T) {
@@ -186,14 +200,14 @@ func TestOperationAuditUpgradeFillsAddressRevisionGap(t *testing.T) {
 		var preserved bool
 		must(t, pool.QueryRow(ctx, `SELECT
 			NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-			AND (SELECT count(*) FROM public.goose_db_version)=(SELECT count(*)+9 FROM public.prior_ledger)
+			AND (SELECT count(*) FROM public.goose_db_version)= $1
 			AND (SELECT count(*)=1 FROM public.prior_exports)
 			AND NOT EXISTS (TABLE public.prior_exports EXCEPT ALL
 				SELECT to_jsonb(e),e.xmin::text FROM access.security_event e WHERE event_kind='export')
 			AND EXISTS (TABLE public.prior_addresses)
 			AND NOT EXISTS (TABLE public.prior_addresses EXCEPT ALL
 				SELECT to_jsonb(r)-'previous_revision',r.xmin::text FROM personnel.address_type_revision r
-				WHERE previous_revision IS NULL)`).Scan(&preserved))
+				WHERE previous_revision IS NULL)`, currentGooseLedgerRows(t)).Scan(&preserved))
 		if !preserved {
 			t.Fatal("upgrade changed a ledger entry, existing export event or original address revision")
 		}
@@ -238,13 +252,13 @@ func TestCompensationUpgradeFromSalary61(t *testing.T) {
 		var ok bool
 		must(t, pool.QueryRow(ctx, `SELECT
 		 NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-		 AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*)+13 FROM public.prior_ledger)
+		 AND (SELECT count(*) FROM public.goose_db_version) = $1
 		 AND (SELECT to_jsonb(r)=a.original AND r.xmin::text=a.tx FROM compensation.award_revision r CROSS JOIN public.prior_award a)
 		 AND NOT EXISTS(TABLE public.prior_receipt EXCEPT ALL TABLE compensation.award_receipt)
 		 AND (SELECT count(*)=1 FROM compensation.award_receipt)
 		 AND (SELECT count(*)=1 FROM compensation.award_period WHERE valid_period @> '2026-12-01'::date)
 		 AND (SELECT count(*)=1 FROM compensation.award_outbox)
-		 AND to_regclass('personnel.address_type_choices') IS NOT NULL`).Scan(&ok))
+		 AND to_regclass('personnel.address_type_choices') IS NOT NULL`, currentGooseLedgerRows(t)).Scan(&ok))
 		if !ok {
 			t.Fatal("old payroll facts, receipts, periods or ledger changed during upgrade")
 		}
@@ -258,6 +272,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"mutable_sealed_result", `ALTER TABLE payroll.sealed_result DISABLE TRIGGER immutable_sealed_result`, `ALTER TABLE payroll.sealed_result ENABLE TRIGGER immutable_sealed_result`},
+		{"missing_bank_record", `ALTER TABLE payment.observation RENAME TO missing_observation`, `ALTER TABLE payment.missing_observation RENAME TO observation`},
 		{"missing_deletion_audit", `ALTER TABLE personnel.address_type_stop_deletion DISABLE TRIGGER immutable_deletion`, `ALTER TABLE personnel.address_type_stop_deletion ENABLE TRIGGER immutable_deletion`},
 		{"missing_deletion_ledger", `DELETE FROM public.goose_db_version WHERE version_id=71`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(71,true)`},
 		{"missing_export_count", `ALTER TABLE access.security_event RENAME COLUMN export_rows TO absent_rows`, `ALTER TABLE access.security_event RENAME COLUMN absent_rows TO export_rows`},

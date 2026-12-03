@@ -1,6 +1,8 @@
 package postgres
 
 import (
+	contrib "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	"context"
 	"errors"
 	"slices"
@@ -12,6 +14,7 @@ import (
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	person "chnhcm.local/chnhcm/internal/contexts/personnel/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	work "chnhcm.local/chnhcm/internal/contexts/worktime/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
@@ -19,15 +22,18 @@ import (
 )
 
 type Store struct {
-	Pool        *pgxpool.Pool
-	Instance    string
-	Guard       func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
-	Purposes    org.LegalPurposes
-	Enterprise  org.EnterpriseFloor
-	PayAccess   a.BasePayAuthorizer
-	Assignments st.PayAssignments
-	Feed        c.DeliveryFeed
-	People      func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
+	Tax           tax.Service
+	Contributions contrib.Service
+	Times         work.Publications
+	Pool          *pgxpool.Pool
+	Instance      string
+	Guard         func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
+	Purposes      org.LegalPurposes
+	Enterprise    org.EnterpriseFloor
+	PayAccess     a.BasePayAuthorizer
+	Assignments   st.PayAssignments
+	Feed          c.DeliveryFeed
+	People        func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
 type unit struct {
 	guard                      a.Guard
@@ -87,6 +93,9 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		permitted := map[string]bool{"": true, "read": u.access.Read, "refresh": u.access.Read, "run": u.access.Run, "configure": u.access.Configure,
 			"definition": u.access.Configure, "mapping": u.access.Configure, "mapping-read": u.access.Configure, "group": u.access.Group, "calendar": u.access.Calendar, "membership": u.access.Assign,
 			"setup": u.access.Assign || u.access.Group || u.access.Calendar || u.access.Configure}
+		if action == "settlement" {
+			permitted[action] = u.access.Read
+		}
 		if !permitted[action] {
 			return forbidden()
 		}

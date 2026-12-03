@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Stack, Typography } from '@mui/material';
+import { Alert, Button, MenuItem, Stack, Typography } from '@mui/material';
 import { Link } from 'react-router-dom';
 import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import {
@@ -16,6 +16,10 @@ import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { message, useRead } from '../../shared/useRead';
 import { usePageTitle } from '../../shared/navigation';
 
+const rules: Record<string, string> = {
+  'BASIC-CNY-MONTH/HALF_UP-2/v1': '基本工资及缺勤 → 津贴 → 汇总毛薪',
+  'BASIC-GROSS-ALLOWANCE/v1': '基本工资及缺勤 → 汇总毛薪 → 津贴',
+};
 type Definition = Models['PayrollDefinition'];
 export function Definitions({ session }: { session: Models['Principal'] }) {
   usePageTitle('工资定义');
@@ -213,6 +217,19 @@ export function Definitions({ session }: { session: Models['Principal'] }) {
                     value={draft.name}
                     onChange={(e) => change({ name: e.target.value })}
                   />
+                  <ObjectTextField
+                    select
+                    id="rule"
+                    label="工资处理步骤"
+                    value={draft.rule || Object.keys(rules)[0]}
+                    onChange={(e) => change({ rule: e.target.value })}
+                  >
+                    {Object.entries(rules).map(([id, name]) => (
+                      <MenuItem key={id} value={id}>
+                        {name}
+                      </MenuItem>
+                    ))}
+                  </ObjectTextField>
                   <ObjectDetailField label="币种、频率及运行类型">人民币 · 每月 · 常规工资</ObjectDetailField>
                 </ObjectDetailSection>
               </form>
@@ -239,6 +256,9 @@ export function Definitions({ session }: { session: Models['Principal'] }) {
                       onSelect={setDay}
                     />
                     <ObjectDetailField label="定义名称">{current.name}</ObjectDetailField>
+                    <ObjectDetailField label="工资处理步骤">
+                      {rules[current.rule || Object.keys(rules)[0]]}
+                    </ObjectDetailField>
                     <ObjectDetailField label="币种、频率及运行类型">
                       人民币 · 每月 · 常规工资
                     </ObjectDetailField>

@@ -1,0 +1,83 @@
+package postgres
+
+import (
+	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"context"
+	"math/big"
+	"slices"
+	"strings"
+	"time"
+)
+
+func endOfMonth(month string) string {
+	first, _ := time.Parse("2006-01", month)
+	return first.AddDate(0, 1, -1).Format(time.DateOnly)
+}
+
+func includedInGross(line p.Line) bool {
+	return line.Allowance == nil || line.Member == nil || line.Member.Processing == nil || line.Member.Processing.Rule != d.GrossBeforeAllowance
+}
+
+// Replay recalculates each line from its original price, quantity, denominator
+// and share. Older trials used the top-level calendar and a single 100% share.
+func replayGross(t p.Trial) (string, string, error) {
+	amounts := map[string]*big.Rat{}
+	for _, line := range t.Lines {
+		denominator, percent := t.Calendar.Denominator, "100"
+		if line.Member != nil {
+			denominator, percent = line.Member.Calendar.Denominator, line.Member.Percent
+		}
+		var exact *big.Rat
+		var err error
+		if line.Frequency == "DAY" {
+			exact, err = d.Daily(line.Amount, line.Covered)
+		} else {
+			exact, err = d.Portion(line.Amount, line.Mapping.Factor, line.Covered, denominator)
+		}
+		if err != nil {
+			return "", "", err
+		}
+		share, ok := new(big.Rat).SetString(percent)
+		if !ok {
+			return "", "", conflict("原采用分配比例不可读")
+		}
+		exact.Mul(exact, share).Quo(exact, big.NewRat(100, 1))
+		if line.ResultItem == "ABSENCE" {
+			exact.Neg(exact)
+		}
+		original, ok := new(big.Rat).SetString(line.Exact)
+		if !ok || exact.Cmp(original) != 0 {
+			return "", "", conflict("原采用与重演中间量不符")
+		}
+		if !includedInGross(line) {
+			continue
+		}
+		item := line.ResultItem
+		if item == "" {
+			item = line.Mapping.Item
+		}
+		if amounts[item] == nil {
+			amounts[item] = new(big.Rat)
+		}
+		amounts[item].Add(amounts[item], exact)
+	}
+	sum := new(big.Rat)
+	items := make([]string, 0, len(amounts))
+	for item, amount := range amounts {
+		items = append(items, item)
+		rounded, _ := new(big.Rat).SetString(amount.FloatString(2))
+		sum.Add(sum, rounded)
+	}
+	slices.Sort(items)
+	return sum.FloatString(2), strings.Join(items, "、"), nil
+}
+func (s *Store) ReplayTrial(ctx context.Context, cred f.Credentials, id string) (p.Trial, error) {
+	v, err := s.ReadTrial(ctx, cred, id, false)
+	if err != nil {
+		return v, err
+	}
+	v.Gross, v.Item, err = replayGross(v)
+	return v, err
+}

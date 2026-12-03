@@ -15,7 +15,7 @@ var DepartmentWrite = strings.Fields("code name shortName managementBuId parentD
 var QuotaFields = strings.Fields("code name departmentId status effectiveDate quota reason audit usageState sourceVersion")
 
 func DelegableReadFields() []string {
-	return append(append(append(slices.Clone(DepartmentFields), QuotaFields...), QueryFields...), "rule")
+	return append(append(append(slices.Clone(DepartmentFields), QuotaFields...), QueryFields...), "rule", "quantity")
 }
 
 var QuotaWrite = strings.Fields("effectiveDate quota reason")
@@ -58,6 +58,14 @@ func ManagementCatalog() []access.CatalogAction {
 	add("payroll.group", "维护工资组", "工资 → 工资配置 → 核算基础", "savePayrollGroup")
 	add("payroll.calendar", "发布成员日历", "工资 → 工资配置 → 工资日历", "publishMemberCalendar")
 	add("payroll.assign", "办理任职归组", "工资 → 工资配置 → 计薪归属", "assignPayrollGroup")
+	add("worktime.attendance", "确认出勤月结", "工资 → 工资工作台", "confirmAttendance")
+	add("worktime.absence", "确认无薪缺勤", "工资 → 工资工作台", "confirmAbsence")
+	add("tax.assess", "确认适用税务评估", "工资 → 工资工作台", "confirmTaxAssessment")
+	add("contribution.assess", "确认参缴义务", "工资 → 工资工作台", "confirmContributionObligation")
+	add("payroll.seal", "正式封存及确认更正", "工资 → 工资工作台", "confirmSettlement")
+	add("payroll.publish", "发布工资单", "工资 → 工资工作台", "publishPayslip")
+	add("payment.reconcile", "办理工资付款及核销", "工资 → 工资工作台", "recordBankReceipt")
+	add("cost.post", "办理成本凭证及过账", "工资 → 工资工作台", "postCostJournal")
 	const directory = "人员 → 人员名录"
 	add("directory.read", "识别人员姓名和现用编号", directory, "listPersonnelDirectory")
 	add("employment.directory", "在名录定位指定任期", directory, "employeeDirectoryContext, listEmployeeAssignments, listPersonnelDirectory")
@@ -188,6 +196,14 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 			}
 		case a == "legalpurpose.check":
 			if scope.TargetKind != "enterprise" || !slices.Equal(fields.Read, []string{"rule"}) || len(fields.Write) != 0 {
+				return false
+			}
+		case a == "worktime.attendance" || a == "worktime.absence":
+			if scope.TargetKind != "enterprise" || !slices.Equal(fields.Read, []string{"quantity"}) || len(fields.Write) != 0 {
+				return false
+			}
+		case slices.Contains([]string{"tax.assess", "contribution.assess", "payroll.seal", "payroll.publish", "payment.reconcile", "cost.post"}, a):
+			if scope.TargetKind != "enterprise" || !slices.Equal(fields.Read, []string{"amount"}) || len(fields.Write) != 0 {
 				return false
 			}
 		case strings.HasPrefix(a, "payroll."):

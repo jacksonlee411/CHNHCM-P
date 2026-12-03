@@ -8,6 +8,9 @@ import (
 )
 
 func (a *API) payrollRoutes(mux *http.ServeMux) {
+	a.worktimeRoutes(mux)
+	a.settlementRoutes(mux)
+	a.fulfillmentRoutes(mux)
 	const prefix = "/api/v1/payroll"
 	const term = prefix + "/assignments/{assignmentId}"
 	mux.HandleFunc("GET /api/v1/compensation/delivery-receipts/{submissionId}", func(w http.ResponseWriter, r *http.Request) {
@@ -146,6 +149,10 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET "+prefix+"/trials/{id}", func(w http.ResponseWriter, r *http.Request) {
 		v, e := a.Runtime.Payroll.ReadTrial(r.Context(), credentials(r), r.PathValue("id"), false)
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("GET "+prefix+"/trials/{id}/replay", func(w http.ResponseWriter, r *http.Request) {
+		v, e := a.Runtime.Payroll.ReplayTrial(r.Context(), credentials(r), r.PathValue("id"))
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("POST "+prefix+"/trials/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {

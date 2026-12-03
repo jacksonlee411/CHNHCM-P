@@ -148,9 +148,18 @@ type AllowanceBasis struct {
 	ScopeVersion     string `json:"scopeVersion"`
 	AssignmentSource string `json:"assignmentSource"`
 }
+type TimeBasis struct {
+	Revision string `json:"revision"`
+	Adoption string `json:"adoptionId"`
+	Kind     string `json:"kind"`
+	Days     int    `json:"days"`
+}
 type Line struct {
-	Allowance *AllowanceBasis `json:"allowance,omitempty"`
-	Member    *MemberBasis    `json:"member,omitempty"`
+	DisplayAmount string          `json:"displayAmount,omitempty"`
+	Time          *TimeBasis      `json:"time,omitempty"`
+	ResultItem    string          `json:"resultItem,omitempty"`
+	Allowance     *AllowanceBasis `json:"allowance,omitempty"`
+	Member        *MemberBasis    `json:"member,omitempty"`
 	foundation.Period
 	Award     string   `json:"awardId"`
 	Revision  string   `json:"revision"`
@@ -168,13 +177,15 @@ type Line struct {
 	Exact     string   `json:"exact"`
 }
 type Trial struct {
-	AllowanceWindows  *[]foundation.Period `json:"allowanceWindows,omitempty"`
-	AllowanceVersions map[string]int64     `json:"allowanceVersions,omitempty"`
-	PeriodID          string               `json:"periodId"`
-	CalendarID        string               `json:"calendarId"`
-	Item              string               `json:"item"`
-	Submission        string               `json:"submissionId"`
-	Watermark         int64                `json:"watermark"`
+	AttendanceRevision string               `json:"attendanceRevision,omitempty"`
+	AbsenceRevision    string               `json:"absenceRevision,omitempty"`
+	AllowanceWindows   *[]foundation.Period `json:"allowanceWindows,omitempty"`
+	AllowanceVersions  map[string]int64     `json:"allowanceVersions,omitempty"`
+	PeriodID           string               `json:"periodId"`
+	CalendarID         string               `json:"calendarId"`
+	Item               string               `json:"item"`
+	Submission         string               `json:"submissionId"`
+	Watermark          int64                `json:"watermark"`
 	TrialRef
 	Assignment       string   `json:"assignmentId"`
 	Person           string   `json:"personId"`
@@ -197,6 +208,7 @@ type TrialBatch struct {
 	Assignments []string `json:"assignments"`
 }
 type Service interface {
+	Settlements
 	BatchReceipt(context.Context, foundation.Credentials, string) ([]Trial, error)
 	RunBatch(context.Context, foundation.Credentials, TrialBatch, string) ([]Trial, error)
 	GroupService
@@ -208,6 +220,7 @@ type Service interface {
 	State(context.Context, foundation.Credentials, string) (TermState, error)
 	Receive(context.Context, foundation.Credentials, string, *Receive) (TermState, error)
 	Run(context.Context, foundation.Credentials, string, string, string) (Trial, error)
+	ReplayTrial(context.Context, foundation.Credentials, string) (Trial, error)
 	ReadTrial(context.Context, foundation.Credentials, string, bool) (Trial, error)
 	TrialReceipt(context.Context, foundation.Credentials, string) (Trial, error)
 }

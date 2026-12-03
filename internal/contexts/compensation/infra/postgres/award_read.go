@@ -28,6 +28,7 @@ func scanAward(row pgx.Row) (v awardRow, err error) {
 	var stamp time.Time
 	err = row.Scan(&v.ID, &v.Revision, &v.Assignment, &v.Day, &v.Action, &v.Amount, &v.Reason, &v.Note, &stamp, &v.Operator, &v.Previous, &v.adoption, &v.Current)
 	v.PayMeasure = v.adoption.measure()
+	v.FullTimeAmount, v.FullTimeFactor = v.adoption.FullTimeAmount, v.adoption.FullTimeFactor
 	v.RecordedAt = stamp.UTC().Format(time.RFC3339Nano)
 	return
 }

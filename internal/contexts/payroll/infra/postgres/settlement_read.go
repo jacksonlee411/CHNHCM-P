@@ -1,0 +1,218 @@
+package postgres
+
+import (
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"context"
+	"errors"
+	"github.com/jackc/pgx/v5"
+	"time"
+)
+
+func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, period string) (out p.SettlementView, err error) {
+	if !f.ValidID(period) {
+		return out, invalid("请选择工资期")
+	}
+	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
+		term, rights, e := s.term(ctx, u, id, false)
+		if e != nil {
+			return e
+		}
+		if !rights.Allows("history", "") {
+			return forbidden()
+		}
+		for op, flag := range map[string]*bool{"tax.assess": &out.CanTax, "contribution.assess": &out.CanContribute, "payroll.seal": &out.CanSeal, "payroll.publish": &out.CanPublish, "payment.reconcile": &out.CanPay, "cost.post": &out.CanPost} {
+			*flag, e = u.statutoryPermission(ctx, op)
+			if e != nil {
+				return e
+			}
+		}
+		rows, e := u.tx.Query(ctx, `SELECT c.fact,CASE WHEN x.id IS NOT NULL THEN 'CANCELLED' WHEN r.id IS NOT NULL THEN 'CONFIRMED'
+   WHEN coalesce(c.fact->>'previous','') <> coalesce((SELECT h.id::text FROM payroll.sealed_result h WHERE h.instance_id=c.instance_id AND h.person_id=c.person_id AND h.period_id=c.period_id ORDER BY h.ordinal DESC LIMIT 1),'') THEN 'SUPERSEDED' ELSE 'PENDING' END
+   FROM payroll.settlement_candidate c LEFT JOIN payroll.candidate_cancellation x USING(instance_id,id)
+   LEFT JOIN payroll.sealed_result r ON (r.instance_id,r.candidate_id)=(c.instance_id,c.id)
+   WHERE c.instance_id=$1 AND c.person_id=$2 AND c.period_id=$3 ORDER BY c.created_at DESC`, s.Instance, term.Person, period)
+		if e != nil {
+			return e
+		}
+		candidates, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (v p.Settlement, e error) { e = r.Scan(&v, &v.State); return })
+		if e != nil {
+			return e
+		}
+		for _, v := range candidates {
+			if e = s.authorizeSettlement(ctx, u, v, false); hidden(e) {
+				continue
+			} else if e != nil {
+				return e
+			}
+			out.Candidates = append(out.Candidates, v)
+		}
+		rows, e = u.tx.Query(ctx, `SELECT r.fact,s.fact FROM payroll.sealed_result r LEFT JOIN payroll.payslip s ON (s.instance_id,s.result_id)=(r.instance_id,r.id)
+  WHERE r.instance_id=$1 AND r.person_id=$2 AND r.period_id=$3 ORDER BY r.ordinal DESC`, s.Instance, term.Person, period)
+		if e != nil {
+			return e
+		}
+		type entry struct {
+			result p.Settlement
+			slip   *p.Payslip
+		}
+		results, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (v entry, e error) { e = r.Scan(&v.result, &v.slip); return })
+		if e != nil {
+			return e
+		}
+		for i, row := range results {
+			if e = s.authorizeSettlement(ctx, u, row.result, false); hidden(e) {
+				continue
+			} else if e != nil {
+				return e
+			}
+			if i == 0 {
+				for _, trial := range row.result.Trials {
+					if e = s.currentStatus(ctx, u, trial.Assignment, &trial); e != nil {
+						return e
+					}
+					if trial.Status == "STALE" {
+						out.NeedsReview = true
+						break
+					}
+				}
+				tax, e := s.Tax.Current(ctx, row.result.Person, row.result.Month)
+				if e != nil {
+					return e
+				}
+				obligation, e := s.Contributions.Current(ctx, row.result.Person, row.result.Month)
+				if e != nil {
+					return e
+				}
+				out.NeedsReview = out.NeedsReview || tax == nil || tax.Revision != row.result.Tax.Revision ||
+					obligation == nil || obligation.Revision != row.result.Contribution.Revision
+			}
+			out.Results = append(out.Results, row.result)
+			if row.slip != nil {
+				out.Slips = append(out.Slips, *row.slip)
+			}
+		}
+		return nil
+	})
+	return
+}
+
+func (s *Store) authorizedResult(ctx context.Context, u *unit, id, action string) (v p.Settlement, e error) {
+	if !f.ValidID(id) {
+		return v, missing()
+	}
+	if e = u.requireSettlement(ctx, action); e != nil {
+		return v, e
+	}
+	e = u.tx.QueryRow(ctx, "SELECT fact FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&v)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return v, missing()
+	}
+	if e != nil {
+		return v, e
+	}
+	if e = s.authorizeSettlement(ctx, u, v, false); e != nil {
+		return v, e
+	}
+	e = dbtx.Lock(ctx, "payroll/settle/"+s.Instance+"/"+v.Person+"/"+v.Period)
+	return v, e
+}
+func (s *Store) PublishPayslip(ctx context.Context, cred f.Credentials, id, key string) (out p.Payslip, err error) {
+	err = s.within(ctx, cred, "settlement", func(ctx context.Context, u *unit) error {
+		v, e := s.authorizedResult(ctx, u, id, "payroll.publish")
+		if e != nil {
+			return e
+		}
+		out, e = receipt(ctx, s, u, key, "publish", id, func() (slip p.Payslip, e error) {
+			e = u.tx.QueryRow(ctx, "SELECT fact FROM payroll.payslip WHERE instance_id=$1 AND result_id=$2", s.Instance, id).Scan(&slip)
+			if e == nil {
+				return slip, nil
+			}
+			if !errors.Is(e, pgx.ErrNoRows) {
+				return slip, e
+			}
+			head, e := s.settlementHead(ctx, u, v.Person, v.Period)
+			if e != nil {
+				return slip, e
+			}
+			if head.ID != id {
+				return slip, conflict("请发布当前确认结果的工资单")
+			}
+			e = u.tx.QueryRow(ctx, `SELECT coalesce((SELECT s.id::text FROM payroll.payslip s JOIN payroll.sealed_result r ON (r.instance_id,r.id)=(s.instance_id,s.result_id)
+     WHERE r.instance_id=$1 AND r.person_id=$2 AND r.period_id=$3 ORDER BY r.ordinal DESC LIMIT 1),'')`, s.Instance, v.Person, v.Period).Scan(&slip.Replaces)
+			if e != nil {
+				return slip, e
+			}
+			slip.ID = f.NewID()
+			slip.Result = id
+			slip.Operator = u.operator
+			slip.RecordedAt = time.Now().UTC().Format(time.RFC3339Nano)
+			slip.Channel = "INTERNAL"
+			_, e = u.tx.Exec(ctx, "INSERT INTO payroll.payslip(instance_id,id,result_id,previous_slip,fact) VALUES($1,$2,$3,nullif($4,'')::uuid,$5)", s.Instance, slip.ID, id, slip.Replaces, slip)
+			return slip, e
+		})
+		return e
+	})
+	return
+}
+
+// WithResult projects an authorized, sealed source into a downstream command.
+// Submission of new payment and cost instructions requires the current head.
+// Reconciliation of an already sent instruction always uses its original ID.
+func (s *Store) WithResult(ctx context.Context, cred f.Credentials, id, action string, latest bool, fn func(context.Context, string, p.Settlement, bool) error) error {
+	return s.within(ctx, cred, "settlement", func(ctx context.Context, u *unit) error {
+		v, e := s.authorizedResult(ctx, u, id, action)
+		if e != nil {
+			return e
+		}
+		current := true
+		if latest {
+			head, e := s.settlementHead(ctx, u, v.Person, v.Period)
+			if e != nil {
+				return e
+			}
+			current = head.ID == id
+		}
+		return fn(ctx, u.subject, v, current)
+	})
+}
+
+// SettlementEvents replays the original publications for one authorized result
+// and its predecessors. A missing publication must stop downstream adoption.
+func (s *Store) SettlementEvents(ctx context.Context, through string) ([]p.SettlementEvent, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT e.event_id::text, r.fact FROM payroll.sealed_result head
+		JOIN payroll.sealed_result r ON (r.instance_id,r.person_id,r.period_id)=(head.instance_id,head.person_id,head.period_id)
+		LEFT JOIN payroll.settlement_outbox e ON (e.instance_id,e.result_id)=(r.instance_id,r.id)
+		WHERE head.instance_id=$1 AND head.id=$2 AND r.ordinal<=head.ordinal ORDER BY r.ordinal`, s.Instance, through)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (event p.SettlementEvent, err error) {
+		err = row.Scan(&event.ID, &event.Result)
+		if err == nil && event.Result.Contribution.Employer != 0 {
+			event.ContributionPayer = contributionCostPayer(event.Result)
+		}
+		return
+	})
+}
+
+// The seal admits one payer among the bearing assignment's gross earnings.
+// Excluded allowances and zero balances retained from older results may name other payers.
+func contributionCostPayer(v p.Settlement) string {
+	for _, trial := range v.Trials {
+		if trial.Assignment != v.Contribution.Assignment {
+			continue
+		}
+		for _, line := range trial.Lines {
+			if includedInGross(line) && line.Member != nil {
+				return line.Member.Group.Employer
+			}
+		}
+	}
+	return ""
+}

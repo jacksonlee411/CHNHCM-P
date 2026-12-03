@@ -1,0 +1,581 @@
+{
+  "productCommit": "9af431bc4571d2b9f2b2b747945c28be4dfe1e46",
+  "knownBaseline": "33308ac54ada3f0bd2cb1cf8f094118c1fb0d8d7",
+  "reviewer": "Codex，执行者按岗位办理",
+  "independentReview": null,
+  "businessAcceptance": null,
+  "localSources": "上海等国内合成样本，零税合成评估",
+  "build": {
+    "identicalIn": [
+      "第三轮隔离候选",
+      "第四轮固定 Web 冒烟",
+      "C 树 default 4380"
+    ],
+    "baseCommit": "9af431bc4571d2b9f2b2b747945c28be4dfe1e46",
+    "apiSHA256": "e6ec94db00014b0f0cdefb1dbebdd499a2ef4a908781f8bdcc8dba65a6716401",
+    "webSHA256": {
+      "THIRD-PARTY-NOTICES.txt": "97177ea99eb459280f916f681cbcbb055f67f1ce364f7996c9c9be5e5c701493",
+      "assets/NotoSansSC-Regular-1QBZ4P5s.otf": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+      "assets/index-C7j5ACox.js": "2aa618aa9ff7e4b3a9a096a8410562dfbb613c3839271cd71ff53e88c9a1715d",
+      "assets/index-CVHBkHw0.css": "e693958460d566fcc07b3bf66016ce753e92037e3d10930eb771e376f3a82792",
+      "index.html": "7697110a869b9912d5215eb32d43679098b1b405521a17f0ba93a5ecc41dab3b"
+    },
+    "sources": 2186
+  },
+  "round3": {
+    "dbHttp226": [
+      {
+        "test": "TestAttendanceMeal226",
+        "seconds": 118.19
+      },
+      {
+        "test": "TestDualPayerSeal226",
+        "seconds": 176.38
+      },
+      {
+        "test": "TestContinuousSettlement226",
+        "seconds": 289.29
+      },
+      {
+        "test": "TestPayrollProcessing226",
+        "seconds": 105.41
+      }
+    ],
+    "dbHttp225AndPrior": [
+      {
+        "test": "TestCompensationNamedGroupsAndBases225",
+        "seconds": 106.15
+      },
+      {
+        "test": "TestPayrollPersonalAllowances225",
+        "seconds": 166.19
+      },
+      {
+        "test": "TestPayrollTwoCalendarTrial225",
+        "seconds": 179.36
+      },
+      {
+        "test": "TestPayrollAllocationCompetition225",
+        "seconds": 120.75
+      },
+      {
+        "test": "TestPayrollSharedMapping225",
+        "seconds": 108.77
+      },
+      {
+        "test": "TestReview225CalendarsAndEmployment",
+        "seconds": 67.16
+      },
+      {
+        "test": "TestReview225AllowanceHandover",
+        "seconds": 65.81
+      },
+      {
+        "test": "TestReview225Recommendation",
+        "seconds": 107.96
+      },
+      {
+        "test": "TestPayrollTrialQuotesAndRecovery",
+        "seconds": 236.82
+      },
+      {
+        "test": "TestPayrollTrialOrderedCorrections",
+        "seconds": 128.39
+      },
+      {
+        "test": "TestPayrollFromSavedAward",
+        "seconds": 133.54
+      }
+    ],
+    "browser": [
+      "226 餐补 正常菜单 1440×900 (40.5s)",
+      "226 双主体 正常菜单 1440×900 (40.5s)",
+      "226 连续更正 正常菜单 1440×900 (46.5s)",
+      "226 对应角色从任职及工资菜单办理并拒绝越权 (1.7m)"
+    ],
+    "countsOrder": [
+      "工资",
+      "税务承诺",
+      "实扣",
+      "应付"
+    ],
+    "rejections": [
+      {
+        "case": "缺兼岗日历",
+        "status": 409,
+        "before": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "after": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "case": "提交前撤权",
+        "status": 403,
+        "before": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "after": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "case": "M12 中断",
+        "status": 503,
+        "before": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "after": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "case": "两会话竞争",
+        "statuses": [
+          200,
+          409
+        ],
+        "afterBoth": [
+          1,
+          1,
+          1,
+          2
+        ]
+      },
+      {
+        "case": "原号不同内容",
+        "status": 409,
+        "before": [
+          1,
+          1,
+          1,
+          2
+        ],
+        "after": [
+          1,
+          1,
+          1,
+          2
+        ]
+      }
+    ]
+  },
+  "round4": {
+    "smoke": [
+      "140 企业首条后移预览跨闰日，取消后保留来源 (13.3s)",
+      "304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史 (29.1s)",
+      "304 草稿取消、冲突重读和丢失响应查回 (13.2s)",
+      "304 查询者在桌面查看唯一企业、记录与历史只读 (7.2s)",
+      "304 企业更名保持部门当前及历史路径独立 (13.5s)",
+      "225 双岗归组、支付日与原件 1440×900 (53.8s)",
+      "225 双岗归组、支付日与原件 原生 200% (1.2m)",
+      "225 林禾共享对应的前序、当期与保存取消返回 (16.9s)",
+      "225 个人待遇从任职薪酬核给、取消及查阅原件 (12.5s)",
+      "225 C28 主岗只读、主岗办理与提交前撤权 (21.2s)",
+      "225 工资日历原样保存、删除原件与同月重建 (8.3s)",
+      "225 计划适用与推荐保存、更正及取消 1440×900 (10.6s)",
+      "225 计划适用与推荐保存、更正及取消 原生 200% (21.7s)",
+      "226 餐补 正常菜单 1440×900 (37.1s)",
+      "226 双主体 正常菜单 1440×900 (32.9s)",
+      "226 连续更正 正常菜单 1440×900 (38.4s)",
+      "226 餐补 正常菜单 原生 200% (32.9s)",
+      "226 双主体 正常菜单 原生 200% (39.8s)",
+      "226 连续更正 正常菜单 原生 200% (54.1s)",
+      "226 对应角色从任职及工资菜单办理并拒绝越权 (1.1m)"
+    ],
+    "namedRolesNative200": [
+      "226 对应角色从任职及工资菜单办理并拒绝越权 原生 200% (1.9m)"
+    ],
+    "desktopViewport": [
+      1440,
+      900
+    ],
+    "nativeZoom": {
+      "before": [
+        1280,
+        900
+      ],
+      "after": [
+        640,
+        450
+      ],
+      "devicePixelRatio": 2
+    }
+  },
+  "fixed": {
+    "profile": "default",
+    "ports": {
+      "web": 4380,
+      "api": 8380,
+      "postgres": 54370
+    },
+    "backup": {
+      "archive": "226-payroll-4380-20261203T001615",
+      "archiveSha256": "806ecf0c4f177c1da77cb2c96484509957c74f7aedf7a62b77d021b36124b146",
+      "oldTables": 49,
+      "originalTrials": "18|d163bf0d25f728552b7fd8025d338718",
+      "interruption": "rolled back",
+      "upgradeAndRetry": 2,
+      "allOriginalDigestsEqual": true
+    },
+    "originalTables": {
+      "before": {
+        "stage": "before",
+        "version": "74",
+        "tables": 49,
+        "originalTrialRows": 18,
+        "tablesSHA256": "9138369a201ef78f1f1a50d8db5a06c5113ae4b0b7b1fb6155bf1474d02deb40"
+      },
+      "afterBeforeNewSamples": {
+        "stage": "after",
+        "version": "75",
+        "tables": 49,
+        "originalTrialRows": 18,
+        "tablesSHA256": "9138369a201ef78f1f1a50d8db5a06c5113ae4b0b7b1fb6155bf1474d02deb40"
+      }
+    },
+    "oldHTTP": {
+      "before": {
+        "stage": "before",
+        "origin": "http://127.0.0.1:4380",
+        "bookmarks": 18,
+        "receipts": 18,
+        "digest": "6ddfa9c1d1efe471bab2c38bdbc32170d5cdb65ac24d52fa3cc0825524f0472f"
+      },
+      "afterUpgrade": {
+        "stage": "after",
+        "origin": "http://127.0.0.1:4380",
+        "bookmarks": 18,
+        "receipts": 18,
+        "digest": "6ddfa9c1d1efe471bab2c38bdbc32170d5cdb65ac24d52fa3cc0825524f0472f"
+      },
+      "afterNewSamples": {
+        "stage": "after",
+        "origin": "http://127.0.0.1:4380",
+        "bookmarks": 18,
+        "receipts": 18,
+        "digest": "6ddfa9c1d1efe471bab2c38bdbc32170d5cdb65ac24d52fa3cc0825524f0472f"
+      }
+    },
+    "samples": {
+      "origin": "http://127.0.0.1:4380",
+      "meal": {
+        "trial": "6039c791-b027-4469-af1f-9842577b4a0f",
+        "quantity": "ce7f7594-bde0-48a6-b356-45be8b4cddf2",
+        "price": "7835b0ca-6729-41c6-af84-03711bf2498c",
+        "amount": "561"
+      },
+      "dual": {
+        "period": "151f85e6-1826-49b5-82d3-5fd06fe62edb",
+        "result": "5d3848e6-09d3-487a-b78e-004a6dceec73",
+        "payslip": "f63c26ca-9a36-4d95-a4a5-209931f8bc01",
+        "bank": "abc86a97-5fc0-4232-85ab-ca9808ba0739",
+        "status": "PARTIAL"
+      },
+      "corrections": {
+        "source": "30354ad2-f35f-4593-bb73-7fcd2996efa8",
+        "original": "dc5d9d02-87a3-4f8c-82b2-ac70816fd117",
+        "first": "b856f16a-7e53-4ce3-8b6a-cada6283eaef",
+        "second": "7dd0921c-2a7f-4cb9-8f77-0b6a15552c5f",
+        "equal": "e8a4338e-1a1a-4907-a042-b6b20b29e31f",
+        "payslip": "37788bca-00b6-4700-a555-a35662f7e962",
+        "originalJournal": "d676e40c-ed3a-4651-b7f5-f235ff7e0713",
+        "journal": "ce9e66aa-a661-4ed1-b399-42e63297136c",
+        "receipt": "CN-SIM-226-GL-MAY"
+      }
+    },
+    "retiredFixtureOperator": "prep226-c|disabled|0",
+    "countAfterDelivery": {
+      "sealedResults": 5,
+      "taxCommitments": 5,
+      "deductions": 5,
+      "payables": 5,
+      "paymentRequests": 2,
+      "postingReceipts": 2
+    },
+    "receipts": {
+      "payslip": {
+        "id": "37788bca-00b6-4700-a555-a35662f7e962",
+        "resultId": "e8a4338e-1a1a-4907-a042-b6b20b29e31f",
+        "replaces": "047ea65a-d102-409e-a7c9-3eaf8cd59297",
+        "operator": "payroll226-c",
+        "recordedAt": "2026-12-02T16:24:23.018277822Z",
+        "channel": "INTERNAL"
+      },
+      "bankRequest": "abc86a97-5fc0-4232-85ab-ca9808ba0739",
+      "bankChannel": "LOCAL_TEST",
+      "bankEvents": [
+        {
+          "id": "85e96735-33a9-4b09-a214-26e4d1986972",
+          "kind": "accepted",
+          "reference": "CN-SIM-226-XU-ACK",
+          "cents": 0,
+          "recordedAt": "2026-12-02T16:24:04.078141Z"
+        },
+        {
+          "id": "3a0fdc17-4050-4ce3-a58f-a24167dc437b",
+          "kind": "unknown",
+          "cents": 0,
+          "recordedAt": "2026-12-02T16:24:04.177527Z"
+        },
+        {
+          "id": "197d41e0-bd62-46e5-9e57-4dd6fc93839a",
+          "kind": "query",
+          "cents": 0,
+          "recordedAt": "2026-12-02T16:24:04.357178Z"
+        },
+        {
+          "id": "8c9df43a-559c-460c-a986-f52478125458",
+          "kind": "credit",
+          "reference": "CN-SIM-226-XU-SIDE",
+          "lineId": "d0eb0c72-57a4-4f0d-9b5e-1201e200e484",
+          "cents": 200000,
+          "recordedAt": "2026-12-02T16:24:04.359534Z"
+        }
+      ],
+      "creditedLines": [
+        {
+          "id": "d0eb0c72-57a4-4f0d-9b5e-1201e200e484",
+          "payerName": "江南合成第二付款单位",
+          "assignmentId": "1f757a42-9fd7-4dbe-8e7a-a0d8aec4721d",
+          "payerId": "aa82de1c-0565-4437-a57b-b801d071b719",
+          "cents": 200000,
+          "creditedCents": 200000
+        },
+        {
+          "id": "8d8c4416-4a03-439f-acf9-a546fba74d92",
+          "payerName": "薪酬验收用人单位",
+          "assignmentId": "5ed49b4c-9640-499a-86e4-132c3ffcdd8f",
+          "payerId": "3a444665-e801-497f-a629-fef8a4d3d987",
+          "cents": 700000,
+          "creditedCents": 0
+        }
+      ],
+      "journal": {
+        "id": "ce9e66aa-a661-4ed1-b399-42e63297136c",
+        "resultId": "e8a4338e-1a1a-4907-a042-b6b20b29e31f",
+        "postingMonth": "2028-05",
+        "businessMonth": "2028-04",
+        "receipt": "CN-SIM-226-GL-MAY",
+        "postedAt": "2026-12-02T16:24:23.350843Z",
+        "channel": "LOCAL_TEST",
+        "entries": [
+          {
+            "id": "b11fe2ba-0e45-46f8-9c12-55eae2b2da1f",
+            "assignmentId": "93013d32-e806-4a92-9f93-16b30306bb84",
+            "payerId": "3a444665-e801-497f-a629-fef8a4d3d987",
+            "item": "ALLOWANCE",
+            "cents": 740000,
+            "previousLine": "1326f93b-29af-4a26-840c-f2b8f3efb2fe",
+            "previousJournal": "d676e40c-ed3a-4651-b7f5-f235ff7e0713",
+            "deltaCents": -20000
+          },
+          {
+            "id": "c87f089d-3c63-4e31-971f-b5e1b9af826c",
+            "assignmentId": "93013d32-e806-4a92-9f93-16b30306bb84",
+            "payerId": "3a444665-e801-497f-a629-fef8a4d3d987",
+            "item": "REG-BASE",
+            "cents": 320000,
+            "previousLine": "5858c5ee-5535-4e55-a4e9-f4f4f3645a4d",
+            "previousJournal": "d676e40c-ed3a-4651-b7f5-f235ff7e0713",
+            "deltaCents": 20000
+          }
+        ]
+      }
+    },
+    "layout": [
+      {
+        "fixedLayout": true,
+        "reference": {
+          "viewport": [
+            1440,
+            900
+          ],
+          "zoom": 1,
+          "theme": "rgb(6, 107, 104)",
+          "header": {
+            "top": 0,
+            "height": 65,
+            "bottom": 65
+          },
+          "controls": {
+            "top": 64,
+            "height": 64,
+            "bottom": 128
+          },
+          "body": {
+            "top": 128,
+            "height": 772,
+            "bottom": 900
+          },
+          "documentScroll": false,
+          "contentHeight": 2372,
+          "scroll": 0,
+          "overflow": 0
+        },
+        "before": {
+          "viewport": [
+            1440,
+            900
+          ],
+          "zoom": 1,
+          "theme": "rgb(6, 107, 104)",
+          "header": {
+            "top": 0,
+            "height": 65,
+            "bottom": 65
+          },
+          "controls": {
+            "top": 64,
+            "height": 64,
+            "bottom": 128
+          },
+          "body": {
+            "top": 128,
+            "height": 772,
+            "bottom": 900
+          },
+          "documentScroll": false,
+          "contentHeight": 864,
+          "scroll": 0,
+          "overflow": 0
+        },
+        "after": {
+          "viewport": [
+            1440,
+            900
+          ],
+          "zoom": 1,
+          "theme": "rgb(6, 107, 104)",
+          "header": {
+            "top": 0,
+            "height": 65,
+            "bottom": 65
+          },
+          "controls": {
+            "top": 64,
+            "height": 64,
+            "bottom": 128
+          },
+          "body": {
+            "top": 128,
+            "height": 772,
+            "bottom": 900
+          },
+          "documentScroll": false,
+          "contentHeight": 864,
+          "scroll": 80,
+          "overflow": 0
+        }
+      },
+      {
+        "fixedLayout": true,
+        "reference": {
+          "viewport": [
+            640,
+            450
+          ],
+          "zoom": 2,
+          "theme": "rgb(6, 107, 104)",
+          "header": {
+            "top": 0,
+            "height": 65,
+            "bottom": 65
+          },
+          "controls": {
+            "top": 65,
+            "height": 92,
+            "bottom": 157
+          },
+          "body": {
+            "top": 157,
+            "height": 2431.90625,
+            "bottom": 2588.90625
+          },
+          "documentScroll": true,
+          "contentHeight": 2589,
+          "scroll": 0,
+          "overflow": -8
+        },
+        "before": {
+          "viewport": [
+            640,
+            450
+          ],
+          "zoom": 2,
+          "theme": "rgb(6, 107, 104)",
+          "header": {
+            "top": 0,
+            "height": 65,
+            "bottom": 65
+          },
+          "controls": {
+            "top": 65,
+            "height": 92,
+            "bottom": 157
+          },
+          "body": {
+            "top": 157,
+            "height": 692,
+            "bottom": 849
+          },
+          "documentScroll": true,
+          "contentHeight": 849,
+          "scroll": 0,
+          "overflow": -8
+        },
+        "after": {
+          "viewport": [
+            640,
+            450
+          ],
+          "zoom": 2,
+          "theme": "rgb(6, 107, 104)",
+          "header": {
+            "top": -637,
+            "height": 65,
+            "bottom": -572
+          },
+          "controls": {
+            "top": -572,
+            "height": 92,
+            "bottom": -480
+          },
+          "body": {
+            "top": -480,
+            "height": 972,
+            "bottom": 492
+          },
+          "documentScroll": true,
+          "contentHeight": 1129,
+          "scroll": 637,
+          "overflow": -8
+        }
+      }
+    ]
+  },
+  "limits": {
+    "tax": "真实地区和所得期核准参数待税费负责人提供",
+    "bank": "外部银行受理、逐笔到账待资金负责人提供",
+    "gl": "业务账套过账回执待财务负责人提供"
+  }
+}

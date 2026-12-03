@@ -107,7 +107,12 @@ func (s *Store) SaveDefinition(ctx context.Context, cred f.Credentials, key stri
 			}
 		}
 		in.Revision = revision
-		in.Rule = d.Rule
+		if in.Rule == "" {
+			in.Rule = d.Rule
+		}
+		if in.Rule != d.Rule && in.Rule != d.GrossBeforeAllowance {
+			return in, "", field("rule", "请选择可用的工资处理步骤")
+		}
 		return in, in.ID, s.insertDefinition(ctx, u, in)
 	})
 }

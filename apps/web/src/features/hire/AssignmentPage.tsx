@@ -20,6 +20,7 @@ import { logPositions } from '../personnel/historyVisits';
 import { PersonChangeLog } from '../personnel/ChangeLog';
 import { PersonTabs } from '../personnel/PersonTabs';
 import { payAccess } from '../compensation/basePay';
+import { AssignmentSettlementTasks } from '../payroll/AssignmentSettlementTasks';
 import { BasePayPanel } from '../compensation/BasePayPanel';
 import { JobInformation, type JobPageMode } from './JobInformation';
 import { employmentHistoryReturn, personnelReturn, profileReturn } from './jobLinks';
@@ -315,6 +316,7 @@ function AssignmentDetail({
                   onModeChange={setPageMode}
                   onSave={view.refresh}
                 />
+                {browsing && data && <AssignmentSettlementTasks assignmentId={assignment} day={data.businessAt} />}
               </ObjectForm>}
             </Box>
             {hasPay && <ObjectTabPanel prefix="person" value="pay" selected={tab}>{pay && <BasePayPanel assignment={assignment} session={session} host={actionSlot} timelineHost={payTimelineSlot} onDenied={payRight.refresh}/>}</ObjectTabPanel>}

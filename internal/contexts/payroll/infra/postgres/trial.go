@@ -1,11 +1,11 @@
 package postgres
 
 import (
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"context"
 	"errors"
 	"math/big"
 	"slices"
-	"strings"
 
 	"time"
 
@@ -46,6 +46,9 @@ func (s *Store) trialRequestLock(ctx context.Context, u *unit, key string) error
 	return e
 }
 func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string) (out p.Trial, issue, err error) {
+	return s.calculate(ctx, u, id, periodID, key, true)
+}
+func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string, persist bool) (out p.Trial, issue, err error) {
 	err = func() error {
 		term, rights, e := s.term(ctx, u, id, true)
 		if e != nil {
@@ -138,8 +141,8 @@ func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string
 		if e != nil {
 			return e
 		}
-		itemAmounts := map[string]*big.Rat{}
-		sum := new(big.Rat)
+		processing := map[string]p.Definition{}
+		selectionDay := endOfMonth(month)
 		var members []memberWindow
 		for _, w := range active {
 			resolved, e := s.memberWindows(ctx, u, id, periodID, w)
@@ -153,6 +156,16 @@ func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string
 					return e
 				}
 				m.basis.Legal = legal
+				id := m.basis.Group.Definition
+				def, found := processing[id]
+				if !found {
+					def, e = s.resolveDefinition(ctx, u, id, selectionDay)
+					if e != nil {
+						return e
+					}
+					processing[id] = def
+				}
+				m.basis.Processing = &def
 			}
 			members = append(members, resolved...)
 		}
@@ -222,6 +235,13 @@ func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string
 			}
 			out.AllowanceVersions[stream] = adopted
 		}
+		absence, e := s.Times.Current(ctx, id, month, "absence")
+		if e != nil {
+			return e
+		}
+		if absence != nil {
+			out.AbsenceRevision = absence.Revision
+		}
 		for _, v := range inputs {
 			q := v.event.Effective
 			var benefit *p.AllowanceBasis
@@ -238,10 +258,6 @@ func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string
 				}
 				if part.Issue != "" {
 					issue = conflict(part.Issue)
-					return nil
-				}
-				if q.Frequency == "DAY" {
-					issue = conflict(attendanceRequired)
 					return nil
 				}
 				benefit = &p.AllowanceBasis{Source: v.event.Source, Name: q.ComponentName, Mode: part.Mode, Entitlement: part.Entitlement, Month: month, PlanRevision: q.PlanRevision, PlanSource: part.PlanSource, ScopeVersion: part.ScopeVersion, AssignmentSource: part.TermSource}
@@ -274,17 +290,61 @@ func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string
 					cal := member.basis.Calendar
 					count := coveredDays(cal.Days, part)
 					exact, e := d.Portion(q.Amount, m.Factor, count, cal.Denominator)
+					var quantity *p.TimeBasis
+					if q.Frequency == "DAY" {
+						record, pending, err := s.currentAttendance(ctx, id, month, absence)
+						if err != nil {
+							return err
+						}
+						if record == nil {
+							issue = conflict(pending)
+							return nil
+						}
+						count, err = attendanceDays(record, part, period)
+						if err != nil {
+							issue = err
+							return nil
+						}
+						exact, e = d.Daily(q.Amount, count)
+						if e == nil {
+							quantity, e = s.adoptTime(ctx, u, record)
+							out.AttendanceRevision = record.Revision
+						}
+					}
 					if e != nil {
 						return e
 					}
 					share, _ := new(big.Rat).SetString(member.basis.Percent)
 					exact.Mul(exact, share).Quo(exact, big.NewRat(100, 1))
-					out.Lines = append(out.Lines, p.Line{Allowance: benefit, Member: &member.basis, Period: part, Award: q.ID, Revision: q.Revision, Delivery: v.event.ID, Version: v.event.Version, Adoption: v.adoption,
+					out.Lines = append(out.Lines, p.Line{DisplayAmount: exact.FloatString(2), Time: quantity, Allowance: benefit, Member: &member.basis, Period: part, Award: q.ID, Revision: q.Revision, Delivery: v.event.ID, Version: v.event.Version, Adoption: v.adoption,
 						Component: q.Component, Currency: q.Currency, Unit: q.Unit, Frequency: q.Frequency, Amount: q.Amount, Applied: q.Applied, Mapping: *m, Covered: count, Exact: exact.RatString()})
-					if itemAmounts[m.Item] == nil {
-						itemAmounts[m.Item] = new(big.Rat)
+					if benefit == nil && absence != nil {
+						count := 0
+						for _, day := range absence.Dates {
+							if part.Includes(day) && slices.Contains(cal.Days, day) {
+								count++
+							}
+						}
+						if count > 0 {
+							deduction, err := d.Portion(q.Amount, m.Factor, count, cal.Denominator)
+							if err != nil {
+								return err
+							}
+							deduction.Mul(deduction, share).Quo(deduction, big.NewRat(-100, 1))
+							basis, err := s.adoptTime(ctx, u, absence)
+							if err != nil {
+								return err
+							}
+							line := out.Lines[len(out.Lines)-1]
+							line.Time = basis
+							line.ResultItem = "ABSENCE"
+							line.Exact = deduction.RatString()
+							line.DisplayAmount = deduction.FloatString(2)
+							line.Covered = count
+							out.Lines = append(out.Lines, line)
+
+						}
 					}
-					itemAmounts[m.Item].Add(itemAmounts[m.Item], exact)
 				}
 			}
 		}
@@ -297,15 +357,14 @@ func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string
 		first := out.Lines[0].Member
 		out.Calendar, out.CalendarID, out.CalendarName = first.Calendar.Calendar, first.Calendar.ID, first.Group.Name
 		out.Allocation, out.Employer = first.Membership, first.Group.Employer
-		items := []string{}
-		for item, amount := range itemAmounts {
-			items = append(items, item)
-			rounded, _ := new(big.Rat).SetString(amount.FloatString(2))
-			sum.Add(sum, rounded)
+		out.Rule = first.Processing.Rule
+		out.Gross, out.Item, e = replayGross(out)
+		if e != nil {
+			return e
 		}
-		slices.Sort(items)
-		out.Item = strings.Join(items, "、")
-		out.Gross = sum.FloatString(2)
+		if !persist {
+			return nil
+		}
 		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,period_id,result,status) VALUES($1,$2,$3,$4,$5,$6,$7,'READY')", s.Instance, out.ID, u.subject, key, id, periodID, out)
 		return e
 	}()
@@ -452,6 +511,43 @@ func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Tria
 	if v.Status != "READY" {
 		return nil
 	}
+	absence, err := s.Times.Current(ctx, id, v.Month, "absence")
+	if err != nil {
+		return err
+	}
+	if (absence == nil && v.AbsenceRevision != "") || (absence != nil && absence.Revision != v.AbsenceRevision) {
+		v.Status = "STALE"
+		return nil
+	}
+	if v.AttendanceRevision != "" {
+		current, pending, err := s.currentAttendance(ctx, id, v.Month, absence)
+		if err != nil {
+			return err
+		}
+		if pending != "" || current.Revision != v.AttendanceRevision {
+			v.Status = "STALE"
+			return nil
+		}
+	}
+	checked := map[string]bool{}
+	for _, line := range v.Lines {
+		if line.Member == nil || line.Member.Processing == nil {
+			continue
+		}
+		frozen := line.Member.Processing
+		if checked[frozen.ID] {
+			continue
+		}
+		checked[frozen.ID] = true
+		current, e := s.resolveDefinition(ctx, u, frozen.ID, endOfMonth(v.Month))
+		if e != nil {
+			return e
+		}
+		if current.Rule != frozen.Rule {
+			v.Status = "STALE"
+			return nil
+		}
+	}
 	if v.AssignmentSource != "" {
 		changed, e := s.Assignments.PayCoverageChanged(ctx, u.enterprise, u.subject, id, v.AssignmentSource, u.today, monthPeriod(v.Month))
 		if e != nil {
@@ -533,28 +629,7 @@ func (s *Store) TrialReceipt(ctx context.Context, cred f.Credentials, key string
 }
 
 func (s *Store) activeWindows(ctx context.Context, u *unit, id string, period f.Period) ([]f.Period, error) {
-	// M04 owns the active windows in the selected real term. Walk its dated
-	// boundaries so a gap cannot count as paid coverage inside a longer award.
-	active := []f.Period{}
-	for day := period.From; day < period.Until; {
-		state, e := s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, id, day, u.today, false)
-		if e != nil {
-			return nil, e
-		}
-		end := period.Until
-		if state.NextChange > day && state.NextChange < end {
-			end = state.NextChange
-		}
-		if state.Active {
-			if n := len(active); n > 0 && active[n-1].Until == day {
-				active[n-1].Until = end
-			} else {
-				active = append(active, f.Period{From: day, Until: end})
-			}
-		}
-		day = end
-	}
-	return active, nil
+	return st.ActivePayPeriods(ctx, s.Assignments, u.enterprise, u.subject, id, u.today, period)
 }
 
 func (s *Store) readBatchTrials(ctx context.Context, u *unit, ids, trials []string, rights map[string]bool) (out []p.Trial, err error) {

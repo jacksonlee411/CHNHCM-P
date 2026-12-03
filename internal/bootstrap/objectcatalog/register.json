@@ -1938,6 +1938,486 @@
       "parent": "payGroup"
     },
     {
+      "key": "attendanceMonth",
+      "module": "M07",
+      "name": "任职出勤月结",
+      "model": "业务对象／业务记录",
+      "entry": "person",
+      "menu": "人员 → 人员名录 → 任职资料 → 工时与税费 → 出勤月结",
+      "unit": "一份任职一个月的出勤确认",
+      "identity": "任职、所属月和出勤修订",
+      "dates": "按实际任职及所属月确认，保留每次确认的时刻和原修订。",
+      "state": "delivered",
+      "contract": "docs/architecture/target/modules/m07.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "任职出勤月结"
+      ],
+      "verifiedScope": "按日变价和零出勤均已试算，后到的同日无薪缺勤使旧采用待核。",
+      "roles": "工时经办人确认实际出勤，核算员按获权范围核对采用。",
+      "entrySummary": "人员 → 人员名录 → 任职资料 → 工时与税费 → 出勤月结。工资封存页也可按采用修订查阅来源。",
+      "lifecycle": "更正确认追加修订，原日期和数量可按原号查回。",
+      "selection": "选取有餐补单价且月中变价的任职，按实际出勤日核对。",
+      "reviewConditions": "更正出勤或缺勤后复核试算与封存，并查原试算。",
+      "pageSource": "apps/web/src/features/payroll/TimeRecord.tsx",
+      "serverSource": "internal/contexts/worktime/infra/postgres/publication.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_integration_test.go",
+          "name": "TestAttendanceMeal226"
+        }
+      ]
+    },
+    {
+      "key": "unpaidAbsence",
+      "module": "M08",
+      "name": "已确认无薪缺勤",
+      "model": "业务对象／业务记录",
+      "entry": "person",
+      "menu": "人员 → 人员名录 → 任职资料 → 工时与税费 → 无薪缺勤",
+      "unit": "一份任职一个月的缺勤确认",
+      "identity": "任职、所属月和缺勤修订",
+      "dates": "按实际任职及所属月确认，保留每次确认的时刻和原修订。",
+      "state": "delivered",
+      "contract": "docs/architecture/target/modules/m08.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "已确认无薪缺勤"
+      ],
+      "verifiedScope": "重叠出勤被拦截，晚到的缺勤须先重新核对出勤。",
+      "roles": "缺勤经办人确认缺勤，获权核算员查阅采用依据。",
+      "entrySummary": "人员 → 人员名录 → 任职资料 → 工时与税费 → 无薪缺勤。工资封存页也可按采用修订查阅来源。",
+      "lifecycle": "确认或更正缺勤后保留旧修订，影响天数传入工资试算。",
+      "selection": "选择同一任职同月的实际出勤日与无薪缺勤日。",
+      "reviewConditions": "重叠日和月内变价均须保留原日期及原修订。",
+      "pageSource": "apps/web/src/features/payroll/TimeRecord.tsx",
+      "serverSource": "internal/contexts/worktime/infra/postgres/publication.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_integration_test.go",
+          "name": "TestAttendanceMeal226"
+        }
+      ]
+    },
+    {
+      "key": "settlementCandidate",
+      "module": "M10",
+      "name": "工资封存候选",
+      "model": "业务对象／业务记录",
+      "entry": "payroll",
+      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 待确认工资",
+      "unit": "一人一期的一份待确认工资",
+      "identity": "候选号、工资期、人员和所采用的任职试算",
+      "dates": "按工资期归属，候选、确认和发布分别保留办理时刻。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/221-award-delivery-adoption.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "正式封存、更正及工资单"
+      ],
+      "verifiedScope": "缺日历、提交前撤权和并发确认均已检验。",
+      "roles": "工资核算员准备、取消或确认候选。",
+      "entrySummary": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 待确认工资。选择工资期和任职，再按原号查看。",
+      "lifecycle": "准备时固定依据，确认前复核来源。取消保留原候选。",
+      "selection": "选择同人同月分属两个支付主体的两份任职试算。",
+      "reviewConditions": "缺失来源、已取消或已有后继确认时核对拒绝结果。",
+      "pageSource": "apps/web/src/features/payroll/Settlements.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/settlement.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_integration_test.go",
+          "name": "TestDualPayerSeal226"
+        }
+      ]
+    },
+    {
+      "key": "sealedPayroll",
+      "module": "M10",
+      "name": "正式工资封存",
+      "model": "业务对象／业务记录",
+      "entry": "payroll",
+      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已确认工资",
+      "unit": "同一人同一工资期的一次正式确认",
+      "identity": "封存原号关联原候选及上一份已确认工资",
+      "dates": "按工资期归属，候选、确认和发布分别保留办理时刻。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/221-award-delivery-adoption.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "正式封存、更正及工资单"
+      ],
+      "verifiedScope": "先确认和仅待办两种情形均按实际上一确认核对差额。",
+      "roles": "工资核算员确认和更正，获权发布人、资金和会计按原号采用。",
+      "entrySummary": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已确认工资。选择工资期和任职，再按原号查看。",
+      "lifecycle": "确认保存各任职工资和责任主体，后续更正追加并引用上次已确认结果。",
+      "selection": "选择既有原封存又有两次连续更正的同一人员和工资期。",
+      "reviewConditions": "来源变化、竞争确认、事务失败后回读工资与税费原件。",
+      "pageSource": "apps/web/src/features/payroll/Settlements.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/settlement.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_integration_test.go",
+          "name": "TestContinuousSettlement226"
+        }
+      ]
+    },
+    {
+      "key": "payableLine",
+      "module": "M10",
+      "name": "工资应付行",
+      "model": "业务对象／业务记录",
+      "entry": "payroll",
+      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已确认工资",
+      "unit": "一份封存下一个任职及支付主体的应付差额",
+      "identity": "所属封存、任职与支付主体",
+      "dates": "按工资期归属，候选、确认和发布分别保留办理时刻。",
+      "parent": "sealedPayroll",
+      "state": "delivered",
+      "contract": "docs/specs/m10/221-award-delivery-adoption.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "正式封存、更正及工资单"
+      ],
+      "verifiedScope": "跨主体独立计算，净薪相同的项目重分没有新增应付差额。",
+      "roles": "工资核算员确认应付，资金经办人按确认结果办理付款。",
+      "entrySummary": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已确认工资。选择工资期和任职，再按原号查看。",
+      "lifecycle": "随工资正式确认生成，后续更正保留原应付并登记本次差额。",
+      "selection": "选择同一期分属两个主体的任职或已有付款的连续更正。",
+      "reviewConditions": "分别核对应付差额、实际累计到账及各主体，不跨任职冲抵。",
+      "pageSource": "apps/web/src/features/payroll/Settlements.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/settlement.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_integration_test.go",
+          "name": "TestContinuousSettlement226"
+        }
+      ]
+    },
+    {
+      "key": "publishedPayslip",
+      "module": "M10",
+      "name": "已发布工资单",
+      "model": "业务对象／业务记录",
+      "entry": "payroll",
+      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已发布工资单",
+      "unit": "按一份正式工资发布的一份工资单",
+      "identity": "工资单号、确认工资号和被替代工资单号",
+      "dates": "按工资期归属，候选、确认和发布分别保留办理时刻。",
+      "parent": "sealedPayroll",
+      "state": "delivered",
+      "contract": "docs/specs/m10/221-award-delivery-adoption.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "正式封存、更正及工资单"
+      ],
+      "verifiedScope": "原单和替代单都可追溯到其确认工资。",
+      "roles": "工资单发布人发布，获权人员回读工资单原件。",
+      "entrySummary": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已发布工资单。选择工资期和任职，再按原号查看。",
+      "lifecycle": "按已确认工资发布，新工资单引用被替代单，保留历次发布。",
+      "selection": "选择已有工资单和后续更正确认的同一工资期。",
+      "reviewConditions": "更正后核对替代链，使用旧单号复查原件。",
+      "pageSource": "apps/web/src/features/payroll/Settlements.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/settlement.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_integration_test.go",
+          "name": "TestContinuousSettlement226"
+        }
+      ]
+    },
+    {
+      "key": "taxAssessment",
+      "module": "M11",
+      "name": "适用税务评估",
+      "model": "业务对象／业务记录",
+      "entry": "person",
+      "menu": "人员 → 人员名录 → 任职资料 → 工时与税费 → 税务评估",
+      "unit": "一人一个月的一份税务依据",
+      "identity": "人员、所属月和税务评估修订",
+      "dates": "按人员和所属月核定，原依据版本及确认时刻随采用留存。",
+      "state": "delivered",
+      "contract": "docs/architecture/target/modules/m11.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "适用税务评估与承诺"
+      ],
+      "verifiedScope": "单独变更税务依据会触发封存复核，原评估仍可查。",
+      "roles": "获权税务经办人确认依据，核算员在工资封存页复核。",
+      "entrySummary": "人员 → 人员名录 → 任职资料 → 工时与税费 → 税务评估。工资封存页也可按采用修订查阅来源。",
+      "lifecycle": "确认适用地区、责任主体和税额。更正另存修订，按原号查回。",
+      "selection": "选择同人同月由不同责任主体先后承接同额税款的样本。",
+      "reviewConditions": "更换责任主体或税额时核对原件、单位归属和实发工资。",
+      "pageSource": "apps/web/src/features/payroll/Assessment.tsx",
+      "serverSource": "internal/contexts/tax/infra/postgres/assessment.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_reconciliation_integration_test.go",
+          "name": "TestPayrollStatutoryChanges226"
+        }
+      ]
+    },
+    {
+      "key": "taxCommitment",
+      "module": "M11",
+      "name": "工资税务承诺",
+      "model": "业务对象／业务记录",
+      "entry": "payroll",
+      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已确认工资 → 税务依据",
+      "unit": "一份已确认工资按税务主体承担的税款",
+      "identity": "确认工资、责任主体及原评估修订",
+      "dates": "按人员和所属月核定，原依据版本及确认时刻随采用留存。",
+      "state": "delivered",
+      "contract": "docs/architecture/target/modules/m11.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "适用税务评估与承诺"
+      ],
+      "verifiedScope": "同额换主体后原主体累计归零，新主体承担原税款。",
+      "roles": "随工资确认由税务域记账，核算员核对原依据。",
+      "entrySummary": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已确认工资 → 税务依据。选择工资期和任职，再按原号查看。",
+      "lifecycle": "正式封存时记账，更换主体时分别转出、转入并留存原承诺。",
+      "selection": "选择两个税务主体先后承接同一工资税款的确认链。",
+      "reviewConditions": "同时核对各主体余额、确认链和原评估。",
+      "pageSource": "apps/web/src/features/payroll/Assessment.tsx",
+      "serverSource": "internal/contexts/tax/infra/postgres/assessment.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_reconciliation_integration_test.go",
+          "name": "TestPayrollStatutoryChanges226"
+        }
+      ]
+    },
+    {
+      "key": "contributionObligation",
+      "module": "M12",
+      "name": "参缴义务",
+      "model": "业务对象／业务记录",
+      "entry": "person",
+      "menu": "人员 → 人员名录 → 任职资料 → 工时与税费 → 参缴义务",
+      "unit": "一人一个月的一份参缴依据",
+      "identity": "人员、所属月和参缴义务修订",
+      "dates": "按人员和所属月核定，原依据版本及确认时刻随采用留存。",
+      "state": "delivered",
+      "contract": "docs/architecture/target/modules/m12.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "参缴义务与工资实扣"
+      ],
+      "verifiedScope": "只更改参缴依据会触发封存复核，单位缴费保留任职及主体。",
+      "roles": "参缴经办人确认地区、主体和金额，核算员核对采用。",
+      "entrySummary": "人员 → 人员名录 → 任职资料 → 工时与税费 → 参缴义务。工资封存页也可按采用修订查阅来源。",
+      "lifecycle": "更正个人与单位缴费后形成新修订，旧义务仍可查回。",
+      "selection": "选择同一人同月变更参缴主体的两份依据。",
+      "reviewConditions": "复核个人实扣、单位费用和适用期原件。",
+      "pageSource": "apps/web/src/features/payroll/Assessment.tsx",
+      "serverSource": "internal/contexts/contribution/infra/postgres/obligation.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_reconciliation_integration_test.go",
+          "name": "TestPayrollStatutoryChanges226"
+        }
+      ]
+    },
+    {
+      "key": "contributionDeduction",
+      "module": "M12",
+      "name": "工资参缴实扣",
+      "model": "业务对象／业务记录",
+      "entry": "payroll",
+      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已确认工资 → 参缴依据",
+      "unit": "一份已确认工资按主体承担的个人实扣",
+      "identity": "确认工资、参缴主体及原参缴依据",
+      "dates": "按人员和所属月核定，原依据版本及确认时刻随采用留存。",
+      "state": "delivered",
+      "contract": "docs/architecture/target/modules/m12.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "参缴义务与工资实扣"
+      ],
+      "verifiedScope": "原主体实扣累计归零，新主体金额与应扣义务一致。",
+      "roles": "参缴经办人提供义务，工资确认后由参缴域留存实扣。",
+      "entrySummary": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已确认工资 → 参缴依据。选择工资期和任职，再按原号查看。",
+      "lifecycle": "正式确认按采用义务记账，变更主体时分别记入转出、转入。",
+      "selection": "选择发生同额参缴主体变更的工资更正确认。",
+      "reviewConditions": "更改主体后核对历次确认、个人实扣和单位费用来源。",
+      "pageSource": "apps/web/src/features/payroll/Assessment.tsx",
+      "serverSource": "internal/contexts/contribution/infra/postgres/obligation.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_reconciliation_integration_test.go",
+          "name": "TestPayrollStatutoryChanges226"
+        }
+      ]
+    },
+    {
+      "key": "paymentRequest",
+      "module": "M14",
+      "name": "工资付款请求",
+      "model": "业务对象／业务记录",
+      "entry": "payroll",
+      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 付款与到账",
+      "unit": "按一份确认工资登记的一份付款请求",
+      "identity": "付款请求号、确认工资号及其任职支付行",
+      "dates": "归属原工资期，银行受理、查询和到账分别记录时刻。",
+      "state": "delivered",
+      "contract": "docs/architecture/target/modules/m14.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "工资付款与逐行核销"
+      ],
+      "verifiedScope": "按最新工资补发未付余额，同一请求重试复用原件。",
+      "roles": "资金经办人办理，获权人员凭原请求核对渠道记录。",
+      "entrySummary": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 付款与到账。选择工资期和任职，再按原号查看。",
+      "lifecycle": "按应付和实际到账建立请求，未知结果可按原号查询并继续核销。",
+      "selection": "选择原工资已付、连续更正后仍有余款的确认结果。",
+      "reviewConditions": "旧结果、部分到账或受理未知时依原号核对，防止重复付款。",
+      "pageSource": "apps/web/src/features/payroll/Fulfillment.tsx",
+      "serverSource": "internal/contexts/payment/infra/postgres/payments.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_integration_test.go",
+          "name": "TestContinuousSettlement226"
+        }
+      ]
+    },
+    {
+      "key": "paymentLine",
+      "module": "M14",
+      "name": "工资付款行",
+      "model": "业务对象／业务记录",
+      "entry": "payroll",
+      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 付款与到账 → 逐行核销",
+      "unit": "一笔付款请求中的一条逐行核销记录",
+      "identity": "付款请求、付款行号、任职和支付主体",
+      "dates": "归属原工资期，按每次实际到账时刻累加。",
+      "parent": "paymentRequest",
+      "state": "delivered",
+      "contract": "docs/architecture/target/modules/m14.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "工资付款与逐行核销"
+      ],
+      "verifiedScope": "银行受理后到账仍为零，逐行核销后反映实际到账。",
+      "roles": "资金经办人选择原付款行登记到账。",
+      "entrySummary": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 付款与到账 → 逐行核销。选择工资期和任职，再按原号查看。",
+      "lifecycle": "按付款行和渠道回执核销，逐笔累加实际到账。",
+      "selection": "选择同一请求有两个支付主体或仅部分到账的付款行。",
+      "reviewConditions": "重试、重复渠道回执、跨行金额及部分到账时复核余额。",
+      "pageSource": "apps/web/src/features/payroll/Fulfillment.tsx",
+      "serverSource": "internal/contexts/payment/infra/postgres/payments.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_integration_test.go",
+          "name": "TestContinuousSettlement226"
+        }
+      ]
+    },
+    {
+      "key": "payrollJournal",
+      "module": "M15",
+      "name": "工资成本凭证",
+      "model": "业务对象／业务记录",
+      "entry": "payroll",
+      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 成本与过账",
+      "unit": "一份确认工资在会计期间内生成的凭证",
+      "identity": "凭证号、确认工资号和会计期间",
+      "dates": "工资所属月和实际过账月分别保存。",
+      "state": "delivered",
+      "contract": "docs/architecture/target/modules/m15.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "成本调整与过账回执"
+      ],
+      "verifiedScope": "开放期调整逐行引用原凭证，原过账回执可查。",
+      "roles": "成本会计确认凭证、处理关账并登记总账回执。",
+      "entrySummary": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 成本与过账。选择工资期和任职，再按原号查看。",
+      "lifecycle": "按工资、税务和参缴依据生成凭证。原期关闭后在开放期追加调整。",
+      "selection": "选择已过账且原期关闭，后续净薪相同但项目构成改变的工资。",
+      "reviewConditions": "关闭会计期间或再次办理时核对原凭证、行引用和回执。",
+      "pageSource": "apps/web/src/features/payroll/Fulfillment.tsx",
+      "serverSource": "internal/contexts/cost/infra/postgres/journal.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_integration_test.go",
+          "name": "TestContinuousSettlement226"
+        }
+      ]
+    },
+    {
+      "key": "payrollJournalLine",
+      "module": "M15",
+      "name": "工资成本凭证行",
+      "model": "业务对象／业务记录",
+      "entry": "payroll",
+      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 成本与过账 → 会计凭证",
+      "unit": "一张成本凭证中的一条工资项目分录",
+      "identity": "凭证号、行号、任职、支付主体和工资项目",
+      "dates": "随本凭证归入会计期间，并保留原工资月。",
+      "parent": "payrollJournal",
+      "state": "delivered",
+      "contract": "docs/architecture/target/modules/m15.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "slices": [
+        "成本调整与过账回执"
+      ],
+      "verifiedScope": "两笔相反方向的项目调整均可追溯至原行。",
+      "roles": "成本会计按原凭证和行查看成本变动。",
+      "entrySummary": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 成本与过账 → 会计凭证。选择工资期和任职，再按原号查看。",
+      "lifecycle": "随凭证保存，跨期调整行引用原凭证号和原行号。",
+      "selection": "选择同净薪换项目构成并在开放期生成调整的凭证。",
+      "reviewConditions": "并排核对各项目、主体、差额及原会计期间。",
+      "pageSource": "apps/web/src/features/payroll/Fulfillment.tsx",
+      "serverSource": "internal/contexts/cost/infra/postgres/journal.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_integration_test.go",
+          "name": "TestContinuousSettlement226"
+        }
+      ]
+    },
+    {
       "key": "scope",
       "module": "X02",
       "name": "薪酬计划适用范围",

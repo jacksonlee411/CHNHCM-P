@@ -746,17 +746,26 @@ func InitializePrincipal(ctx context.Context, tx pgx.Tx, instance, enterprise, i
 	}
 	// Predecessor fixtures may already have versioned grants but still use
 	// the pre-salary action allowlist. Only seed the installed declarations.
-	var gradeRates, compensationPlans, catalogDeletion, payroll, payrollGroups bool
+	var gradeRates, compensationPlans, catalogDeletion, payroll, payrollGroups, settlement bool
 	if err := tx.QueryRow(ctx, `SELECT
 		to_regprocedure('access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
 		to_regprocedure('access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
         to_regprocedure('access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
-        to_regnamespace('payroll') IS NOT NULL, to_regprocedure('access.valid_pre_pay_group_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL`).Scan(&gradeRates, &compensationPlans, &catalogDeletion, &payroll, &payrollGroups); err != nil {
+        to_regnamespace('payroll') IS NOT NULL, to_regprocedure('access.valid_pre_pay_group_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL,
+        to_regprocedure('access.valid_pre_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL`).Scan(&gradeRates, &compensationPlans, &catalogDeletion, &payroll, &payrollGroups, &settlement); err != nil {
 		return "", err
 	}
 	initializeDepartmentGrants(&batch, instance, enterprise, id, readOnly, catalogDeletion)
 	if payroll {
 		initializePayrollGrants(&batch, instance, enterprise, id, readOnly, payrollGroups)
+		if settlement && !readOnly {
+			for _, action := range []string{"worktime.attendance", "worktime.absence"} {
+				queueDevelopmentGrant(&batch, instance, id, "enterprise", enterprise, action, []string{"quantity"}, []string{})
+			}
+			for _, action := range []string{"tax.assess", "contribution.assess", "payroll.seal", "payroll.publish", "payment.reconcile", "cost.post"} {
+				queueDevelopmentGrant(&batch, instance, id, "enterprise", enterprise, action, []string{"amount"}, []string{})
+			}
+		}
 	}
 	if gradeRates {
 		initializeGradeRateGrants(&batch, instance, enterprise, id, readOnly)

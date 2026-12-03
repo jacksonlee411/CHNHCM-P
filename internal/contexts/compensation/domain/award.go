@@ -1,6 +1,24 @@
 package domain
 
-import "math/big"
+import (
+	"math/big"
+	"strings"
+)
+
+// PartTimeAmount applies the contractual FTE once, at the award. Salary bands
+// apply to the full-time monthly amount before this multiplication.
+func PartTimeAmount(full, factor string) (string, string, error) {
+	normalized, units, err := Decimal("fullTimeFactor", factor, 6)
+	if err != nil || units.Sign() <= 0 || units.Cmp(big.NewInt(1000000)) > 0 {
+		return "", "", Invalid("fullTimeFactor", "全职当量须大于零且不超过一，最多六位小数")
+	}
+	amount, ok := new(big.Rat).SetString(full)
+	if !ok {
+		return "", "", Invalid("amount", "请填写全职基本月薪")
+	}
+	amount.Mul(amount, new(big.Rat).SetFrac(units, big.NewInt(1000000)))
+	return roundReference(amount, 2), strings.TrimRight(strings.TrimRight(normalized, "0"), "."), nil
+}
 
 // MonthlyEquivalent compares an agreed annual amount over twelve equal months.
 func MonthlyEquivalent(annual string) string {

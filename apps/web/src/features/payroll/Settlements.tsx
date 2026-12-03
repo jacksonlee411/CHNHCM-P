@@ -1,0 +1,304 @@
+import { useState } from 'react';
+import { Button, Stack, Typography } from '@mui/material';
+import { Link, useSearchParams } from 'react-router-dom';
+import { api, unwrap, type Models } from '@chnhcm/api-client';
+import { ObjectDetailField, ObjectDetailSection, ObjectForm, recordedTime } from '@chnhcm/ui';
+import { rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
+import { useRead } from '../../shared/useRead';
+import {
+  SettlementPageFrame,
+  cents,
+  useSettlementCommand,
+  useSettlementLocation,
+  settlementLink,
+  type Operator,
+} from './SettlementForm';
+import { TimeRecord } from './TimeRecord';
+import { Assessment } from './Assessment';
+import { Fulfillment } from './Fulfillment';
+
+export function WageOperations({ session }: { session: Operator }) {
+  const { task, assignmentId, periodId, month, revision, resultId } = useSettlementLocation();
+  const key = [task, assignmentId, periodId, month, revision, resultId].join('/');
+  if (task === 'attendance' || task === 'absence') return <TimeRecord key={key} session={session} />;
+  if (task === 'tax' || task === 'contribution') return <Assessment key={key} session={session} />;
+  if (task === 'payment' || task === 'cost') return <Fulfillment key={key} session={session} />;
+  return <Settlements key={key} session={session} />;
+}
+const desk = '/api/v1/payroll/assignments/{assignmentId}/settlement';
+const operations = {
+  prepare: '/api/v1/payroll/assignments/{assignmentId}/settlement/prepare',
+  confirm: '/api/v1/payroll/assignments/{assignmentId}/settlement/confirm',
+  cancel: '/api/v1/payroll/assignments/{assignmentId}/settlement/cancel',
+} as const;
+const names: Record<string, string> = {
+  PENDING: '待确认',
+  CONFIRMED: '已确认',
+  CANCELLED: '已取消',
+  SEALED: '正式封存',
+  BASIC: '基本工资',
+  ALLOWANCE: '津贴',
+  ABSENCE: '无薪缺勤',
+  MEAL: '出勤餐补',
+};
+function amounts(v: Models['WageSettlement']) {
+  return (
+    <>
+      <ObjectDetailField label="应计毛薪">{cents(v.grossCents)} 元</ObjectDetailField>
+      <ObjectDetailField label="个人缴费">{cents(v.contribution.amountCents)} 元</ObjectDetailField>
+      <ObjectDetailField label="适用税额">{cents(v.tax.amountCents)} 元</ObjectDetailField>
+      <ObjectDetailField label="净薪合计">{cents(v.netCents)} 元</ObjectDetailField>
+      <ObjectDetailField label="本次净薪变动">{cents(v.netDeltaCents)} 元</ObjectDetailField>
+      {v.trials.map((t) => (
+        <ObjectDetailField key={t.id} label={t.calendarName}>
+          {t.month} · 工资 {t.gross} 元 · {t.lines[0]?.member?.group.employerName} ·{' '}
+          {t.lines[0]?.member?.calendar.payDate}
+        </ObjectDetailField>
+      ))}
+      {v.net.map((n) => (
+        <ObjectDetailField
+          key={n.assignmentId + n.payerId}
+          label={
+            (v.trials
+              .find((t) => t.assignmentId === n.assignmentId)
+              ?.lines.find((l) => l.member?.group.employerId === n.payerId)?.member?.group.employerName ||
+              n.payerId) + ' 应付'
+          }
+        >
+          {cents(n.cents)} 元 · 本次变动 {cents(n.deltaCents)} 元
+        </ObjectDetailField>
+      ))}
+      <details>
+        <summary>项目明细及采用原件</summary>
+        {v.earnings.map((e) => (
+          <ObjectDetailField key={e.assignmentId + e.payerId + e.item} label={names[e.item] || e.item}>
+            {cents(e.cents)} 元，本次变动 {cents(e.deltaCents)} 元
+          </ObjectDetailField>
+        ))}
+        {v.trials.map((t) => (
+          <Link
+            key={t.id}
+            to={
+              '/payroll/workbench?' +
+              new URLSearchParams({ period: t.periodId, assignment: t.assignmentId, trial: t.id })
+            }
+          >
+            查看{t.calendarName}工资行原件
+          </Link>
+        ))}
+        <ObjectDetailField label="税务依据">
+          {v.tax.region} · {v.tax.evidence} · {v.tax.revision}
+          <Link
+            id={'tax-' + v.id}
+            onClick={rememberDetailOpener}
+            to={settlementLink(
+              {
+                assignment: v.tax.assignmentId,
+                month: v.month,
+                period: v.periodId,
+                revision: v.tax.revision,
+              },
+              'tax',
+            )}
+            state={{ fromPayroll: true, returnLabel: '返回工资封存与更正' }}
+          >
+            查看税务原件
+          </Link>
+        </ObjectDetailField>
+        <ObjectDetailField label="参缴依据">
+          {v.contribution.region} · {v.contribution.evidence} · {v.contribution.revision}
+          <Link
+            id={'contribution-' + v.id}
+            onClick={rememberDetailOpener}
+            to={settlementLink(
+              {
+                assignment: v.contribution.assignmentId,
+                month: v.month,
+                period: v.periodId,
+                revision: v.contribution.revision,
+              },
+              'contribution',
+            )}
+            state={{ fromPayroll: true, returnLabel: '返回工资封存与更正' }}
+          >
+            查看参缴原件
+          </Link>
+        </ObjectDetailField>
+      </details>
+    </>
+  );
+}
+function Settlements({ session }: { session: Operator }) {
+  const { assignmentId, periodId, month, resultId } = useSettlementLocation(),
+    [params, setParams] = useSearchParams();
+  const view = useRead(
+    assignmentId + periodId,
+    () => api.GET(desk, { params: { path: { assignmentId }, query: { periodId } } }).then(unwrap),
+    'fresh',
+  );
+  const cmd = useSettlementCommand(session, view.invalidate),
+    v = view.data;
+  const [selected, setSelected] = useState('');
+  useDetailOpener(!!v);
+  function change(action: keyof typeof operations, candidateId = '') {
+    const body = { periodId, ...(candidateId ? { candidateId } : {}) };
+    void cmd.run(
+      action + JSON.stringify(body),
+      async (header) => {
+        const result = unwrap(
+          await api.POST(operations[action], { params: { path: { assignmentId }, header }, body }),
+        );
+        if (action === 'prepare') setSelected(result.id);
+      },
+      { prepare: '已形成待确认的工资候选', confirm: '工资已正式封存', cancel: '候选已取消' }[action],
+    );
+  }
+  const result =
+    (v?.results || []).find((r) => r.id === resultId) || (resultId ? undefined : v?.results?.[0]);
+  const pending = (v?.candidates || []).filter((c) => c.state === 'PENDING');
+  const candidate = pending.find((c) => c.id === selected) || pending[0];
+  const base = { assignment: assignmentId, period: periodId, month };
+  const link = (task: string, label: string, extra: Record<string, string> = {}) => (
+    <Link
+      id={'to-' + task}
+      state={{ fromPayroll: true, returnLabel: '返回工资封存与更正' }}
+      onClick={rememberDetailOpener}
+      to={settlementLink({ ...base, ...extra }, task)}
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <SettlementPageFrame
+      title="工资封存与更正"
+      ready={!!v}
+      readError={view.error}
+      feedback={cmd}
+      actions={
+        v?.canSeal && (
+          <Button variant="contained" disabled={cmd.busy} onClick={() => change('prepare')}>
+            {v.results?.length ? '建立更正候选' : '准备正式封存'}
+          </Button>
+        )
+      }
+    >
+      {v && (
+        <ObjectForm>
+          <ObjectDetailSection title={month + ' 办理依据'}>
+            <Stack spacing={1} direction="row" flexWrap="wrap" useFlexGap>
+              {link('attendance', '出勤月结')}
+              {link('absence', '无薪缺勤')}
+              {v.canTax && link('tax', '税务评估')}
+              {v.canContribute && link('contribution', '参缴义务')}
+            </Stack>
+          </ObjectDetailSection>
+          {v.needsReview && <Typography role="status">已确认来源发生变化，请核对封存后影响。</Typography>}
+          {!!candidate && (
+            <ObjectDetailSection title="待确认工资">
+              {pending.length > 1 && (
+                <label>
+                  选择候选{' '}
+                  <select value={candidate.id} onChange={(e) => setSelected(e.target.value)}>
+                    {pending.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {recordedTime(c.recordedAt)} · {cents(c.grossCents)} 元
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {amounts(candidate)}
+              {v.canSeal && (
+                <Stack direction="row" flexWrap="wrap">
+                  <Button disabled={cmd.busy} onClick={() => change('confirm', candidate.id)}>
+                    确认封存
+                  </Button>
+                  <Button disabled={cmd.busy} onClick={() => change('cancel', candidate.id)}>
+                    取消候选
+                  </Button>
+                </Stack>
+              )}
+            </ObjectDetailSection>
+          )}
+          <ObjectDetailSection title="已确认工资">
+            {v.results?.length ? (
+              <label>
+                选择确认记录{' '}
+                <select
+                  value={result?.id || ''}
+                  onChange={(e) => {
+                    const next = new URLSearchParams(params);
+                    next.set('result', e.target.value);
+                    setParams(next);
+                  }}
+                >
+                  {v.results.map((r) => (
+                    <option value={r.id} key={r.id}>
+                      {recordedTime(r.recordedAt)} · {cents(r.grossCents)} 元
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <Typography>本期尚无正式工资记录。</Typography>
+            )}
+            {result && (
+              <>
+                {amounts(result)}
+                <ObjectDetailField label="封存原号">{result.id}</ObjectDetailField>
+                {result.previous && <ObjectDetailField label="上一确认">{result.previous}</ObjectDetailField>}
+                {v.canPublish &&
+                  result.id === v.results?.[0].id &&
+                  !v.slips?.some((s) => s.resultId === result.id) && (
+                    <Button
+                      disabled={cmd.busy}
+                      onClick={() =>
+                        void cmd.run(
+                          'publish' + result.id,
+                          (header) =>
+                            api
+                              .POST('/api/v1/payroll/results/{resultId}/publish', {
+                                params: { path: { resultId: result.id }, header },
+                                body: {},
+                              })
+                              .then(unwrap),
+                          '工资单已发布',
+                        )
+                      }
+                    >
+                      发布{v.slips?.length ? '替代' : ''}工资单
+                    </Button>
+                  )}
+                {v.slips
+                  ?.filter((s) => s.resultId === result.id)
+                  .map((s) => (
+                    <ObjectDetailField key={s.id} label={s.replaces ? '替代工资单' : '已发布工资单'}>
+                      {recordedTime(s.recordedAt)} · 系统内发布 · {s.id}
+                      {s.replaces && ' · 原工资单 ' + s.replaces}
+                    </ObjectDetailField>
+                  ))}
+                <Stack direction="row" spacing={2}>
+                  {v.canPay && link('payment', '付款与到账', { result: result.id })}
+                  {v.canPost && link('cost', '成本与过账', { result: result.id })}
+                </Stack>
+              </>
+            )}
+          </ObjectDetailSection>
+          {!!v.candidates?.some((c) => ['CANCELLED', 'SUPERSEDED'].includes(c.state)) && (
+            <details>
+              <summary>已取消或已有后继的候选</summary>
+              {v.candidates
+                .filter((c) => ['CANCELLED', 'SUPERSEDED'].includes(c.state))
+                .map((c) => (
+                  <p key={c.id}>
+                    {recordedTime(c.recordedAt)} · {cents(c.grossCents)} 元 ·{' '}
+                    {c.state === 'CANCELLED' ? '已取消' : '已有后继'} · {c.id}
+                  </p>
+                ))}
+            </details>
+          )}
+        </ObjectForm>
+      )}
+    </SettlementPageFrame>
+  );
+}
