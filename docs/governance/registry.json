@@ -5042,7 +5042,53 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/226-cost-action-keyboard.md",
+        "related_documents": [
+          "CHNHCM-226",
+          "CHNHCM-033",
+          "CHNHCM-012",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "106b2f058b86d8e9219d0bfefefbeb6dc68fd4f4",
+        "working_tree": "dirty",
+        "change_description": "从 PR 首轮候选重现工资履行表单回焦，新增反例和产品修复的完整受测差异保存在 f66ffc25971e11b9155ebccf195ef5263be99490。",
+        "environment": "wt-dev-a，Chromium、Go API、隔离 PostgreSQL，1440×900 和原生 200%。固定前端复查使用 A 的 4627 和 4631。",
+        "scope": "工资连续更正中从开放会计期进入生成凭证、取消回位、独立资金与成本经办，以及 033 授予表单。",
+        "purpose": "retest",
+        "conclusion": "PR 首轮 226 成本办理失败。本地两档倍率重现焦点被抢回，整改后工资和授权六项通过。",
+        "evidence_access": "public_ci",
+        "results": [
+          {
+            "check": "首轮远程第 14 片桌面等不到凭证请求，另一倍率遇到已开放会计期。",
+            "result": "failed",
+            "evidence": "docs/verification/226-cost-action-keyboard.md"
+          },
+          {
+            "check": "分开两套用例的会计期间后，原构建在两档倍率仍失去已选的生成凭证焦点。",
+            "result": "failed",
+            "evidence": "tests/e2e/payroll226.spec.ts"
+          },
+          {
+            "check": "两档倍率的连续更正、独立经办和授予表单，共六项通过。",
+            "result": "passed",
+            "evidence": "docs/verification/226-cost-action-keyboard.md"
+          },
+          {
+            "check": "4627 和 4631 两个原址均通过键盘办理，复核原书签、访问边界及数据库五表摘要。",
+            "result": "passed",
+            "evidence": "docs/verification/226-cost-action-keyboard.md"
+          }
+        ],
+        "limitations": [
+          "工资写入使用隔离验收样本及本地测试渠道。031 工资端复签由 C 登记。"
+        ]
+      },
+      {
         "path": "docs/verification/033-grant-form-keyboard.md",
+        "follow_up": "docs/verification/226-cost-action-keyboard.md",
         "related_documents": [
           "CHNHCM-033",
           "CHNHCM-028",

@@ -144,7 +144,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（106）](#evidence-acceptance) · [问题复验（86）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（12）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
+[业务验收（106）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（12）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -266,7 +266,8 @@
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
 | 226、223、221、220、224、225 | [CHNHCM-226 工资封存、更正及履行验证](../../verification/226-payroll-settlement.md) | 2026-12-03 定稿 | 三个合成分项技术通过并交接。独立复评、业务方签收、真实地区参数和外部银行、总账回执待取得。 [后续记录](../../verification/223-phase-two-settlement-review.md) | 本仓报告 |
-| 033、028、035、032、031、225、012 | [CHNHCM-033 授予表单键盘、用途及计划关闭复验](../../verification/033-grant-form-keyboard.md) | 2026-12-03 定稿 | 两档倍率通过键盘授予、重选用途和取消。028、035 已校正。用户免除核心稿具名签收，033 执行关闭。 | 本仓报告 |
+| 226、033、012、221 | [CHNHCM-226 开放会计期后继续用键盘生成成本凭证](../../verification/226-cost-action-keyboard.md) | 2026-12-03 定稿 | PR 首轮 226 成本办理失败。本地两档倍率重现焦点被抢回，整改后工资和授权六项通过。 | 本仓报告及公开 CI |
+| 033、028、035、032、031、225、012 | [CHNHCM-033 授予表单键盘、用途及计划关闭复验](../../verification/033-grant-form-keyboard.md) | 2026-12-03 定稿 | 两档倍率通过键盘授予、重选用途和取消。028、035 已校正。用户免除核心稿具名签收，033 执行关闭。 [后续记录](../../verification/226-cost-action-keyboard.md) | 本仓报告 |
 | 409、406、316、012、028 | [CHNHCM-409 业务对象目录补列复验](../../verification/409-business-object-catalog-columns.md) | 2026-12-02 定稿 | 已补齐跨环境治理列。管理员目录登记 51 类，浏览器 7/7 通过，两处原地址按本版逐行复查。 | 本仓报告，部分原件需权限 |
 | 225、223、221、220、224 | [CHNHCM-225 产品实施与分项验收](../../verification/225-payroll-product-acceptance.md) | 2026-12-02 定稿 | 许澄三种双岗试算先签收。个人固定及随标、整版资格与基准、共享对应和 C28 分项通过。4380 完成恢复演练、原账核对和新老样本原址复查。M07 确认数量交 223 继续。 | 本仓报告 |
 | 212、224、408、031、032、033、223 | [CHNHCM-224 制度维护、任职授权与双日历原型复验](../../verification/224-payroll-policy-access.md) | 2026-12-02 定稿 | 212 的 10 组交互走查通过，224 最终 199 张、14 条路径、201 页 PDF 和 95 项跨图复核通过。A14 的获权计划明细、031 的办理与保存竞态及二期双日历仍待产品实施。 | 本仓报告 |
