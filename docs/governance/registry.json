@@ -5077,7 +5077,7 @@
             "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
           },
           {
-            "check": "PR #70 第 14 个浏览器分片的工资履行键盘接续、两个独立过账期及固定原件复验。",
+            "check": "PR #70 第 14 个浏览器分片的工资履行键盘接续和两档过账期。同 #69 合流后在 C 原卷补 00078，按现权核回 27 份试算。",
             "result": "passed",
             "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
           }

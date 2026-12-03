@@ -1176,5 +1176,142 @@
         ]
       }
     }
+  },
+  "main69Integration": {
+    "main": "3a6a24c3e0a1a3c85f10a292a358219587a932e0",
+    "previousGreenRun": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47120496316",
+    "productCommit": "797396afaefe1d19b239eedb287f0f7a08170b44",
+    "profile": "default",
+    "ports": {
+      "web": 4380,
+      "api": 8380,
+      "database": 54370
+    },
+    "volume": "chnhcm-bu-b788c5a1e515_database",
+    "privateBackup": {
+      "directory": "031-payroll-4380-20261203T222011",
+      "dumpSHA256": "a89a93095ad8f938cd334f6f2f8a08bb933d980f12634dedf6675c58c0c8dbfe"
+    },
+    "restore": {
+      "runs": 2,
+      "priorPositiveVersions": "00001–00077",
+      "finalPositiveVersions": "00001–00078",
+      "firstNewLedgerRows": 1,
+      "secondNewLedgerRows": 0,
+      "priorTables": 86,
+      "originalRows": 3315,
+      "oldRowsSHA256": "f7fdab9f04e7e01df615c113fdcc4617b386dbed547b1ec1a69c7ca21d8dc2fb",
+      "oldMissing": 0,
+      "newBonusTables": 10,
+      "newBonusRows": 0,
+      "countsBeforeAndAfter": {
+        "compensation.award_revision": 22,
+        "compensation.award_receipt": 22,
+        "payroll.trial": 27,
+        "cost.settlement_inbox": 15
+      }
+    },
+    "fixedBuild": {
+      "baseCommit": "797396afaefe1d19b239eedb287f0f7a08170b44",
+      "apiSHA256": "24f58b52daf171dc743ae7f536436883e28f244f33339835250c63ea1944542e",
+      "webSHA256": {
+        "THIRD-PARTY-NOTICES.txt": "97177ea99eb459280f916f681cbcbb055f67f1ce364f7996c9c9be5e5c701493",
+        "assets/NotoSansSC-Regular-1QBZ4P5s.otf": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+        "assets/index-BXD7i_R-.js": "c5d300e02bada346f3086e68a364bee3b34b0a5eeef20541b4f823f3f6e78217",
+        "assets/index-DBr2dQpm.css": "91e0b68829fab40220262c4bf68350b28cb2738ede3e77e7a79a55448d9c969a",
+        "index.html": "1d1a2539d6e6f7647a911d59a82fb72ba1f143ac8f75ca52a847b3aec9e68a88"
+      }
+    },
+    "trialBookmarks": 27,
+    "previousTrialBookmarksAndReceipts": {
+      "stage": "after",
+      "origin": "http://127.0.0.1:4380",
+      "bookmarks": 25,
+      "receipts": 25,
+      "digest": "69e88a58892e4703c545ed1cef5d2b5a98a98c7b678e2a76214ea814c2487131"
+    },
+    "additionalTrialAccessBeforeAndAfter": [
+      {
+        "user": "payroll225-c",
+        "id": "320114a8-1241-41e3-8440-ef1d48e8188f",
+        "trialStatus": 404,
+        "receiptStatus": 404
+      },
+      {
+        "user": "payroll225-c",
+        "id": "dbee954e-1148-4f75-88b1-4a2f195df622",
+        "trialStatus": 404,
+        "receiptStatus": 404
+      },
+      {
+        "user": "admin",
+        "id": "320114a8-1241-41e3-8440-ef1d48e8188f",
+        "trialStatus": 200,
+        "receiptStatus": 404,
+        "trialSHA256": "24c017aecbb5f71b760a96fe53e6f528efc375917176378a3f1a90d675cc032a"
+      },
+      {
+        "user": "admin",
+        "id": "dbee954e-1148-4f75-88b1-4a2f195df622",
+        "trialStatus": 200,
+        "receiptStatus": 404,
+        "trialSHA256": "3faa7a806862845dfaf40e33a9369a1dfbfde2296a42b139c19c30bd24c0bed6"
+      },
+      {
+        "user": "reader",
+        "id": "320114a8-1241-41e3-8440-ef1d48e8188f",
+        "trialStatus": 200,
+        "receiptStatus": 404,
+        "trialSHA256": "24c017aecbb5f71b760a96fe53e6f528efc375917176378a3f1a90d675cc032a"
+      },
+      {
+        "user": "reader",
+        "id": "dbee954e-1148-4f75-88b1-4a2f195df622",
+        "trialStatus": 200,
+        "receiptStatus": 404,
+        "trialSHA256": "3faa7a806862845dfaf40e33a9369a1dfbfde2296a42b139c19c30bd24c0bed6"
+      }
+    ],
+    "additionalOriginalOwnerReceiptsInCopy": {
+      "grants": 8,
+      "receipts": [
+        {
+          "id": "320114a8-1241-41e3-8440-ef1d48e8188f",
+          "receipt": "cc98f260-7e82-4a46-bf23-5e25b407209b",
+          "gross": "5100.00",
+          "receiptSHA256": "24c017aecbb5f71b760a96fe53e6f528efc375917176378a3f1a90d675cc032a",
+          "withRead": 200,
+          "afterWithdrawal": 404
+        },
+        {
+          "id": "dbee954e-1148-4f75-88b1-4a2f195df622",
+          "receipt": "1b07f002-7814-4627-9157-63bd1e8c7967",
+          "gross": "8333.33",
+          "receiptSHA256": "3faa7a806862845dfaf40e33a9369a1dfbfde2296a42b139c19c30bd24c0bed6",
+          "withRead": 200,
+          "afterWithdrawal": 404
+        }
+      ]
+    },
+    "fixedSalaryReceipts": [
+      "88bb3df9-408e-41d8-867a-ef98afd4e65e",
+      "50db522e-aaee-4faf-b322-c7d587a37343"
+    ],
+    "fixedCostMenu": [
+      {
+        "account": "cost226-c",
+        "resultId": "5d3848e6-09d3-487a-b78e-004a6dceec73",
+        "zoom": 100,
+        "posts": 0,
+        "focus": "do-prepare"
+      },
+      {
+        "account": "cost226-c",
+        "resultId": "5d3848e6-09d3-487a-b78e-004a6dceec73",
+        "zoom": 200,
+        "posts": 0,
+        "focus": "do-prepare"
+      }
+    ]
   }
 }
