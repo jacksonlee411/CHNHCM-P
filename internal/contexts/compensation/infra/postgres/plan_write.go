@@ -103,6 +103,9 @@ func (s *Store) applyPlan(ctx context.Context, u *unit, id string, in c.WritePla
 	out.Outcome = "accepted"
 	err = s.persistPlan(ctx, u, state, change, in.Action, out.Version)
 	if err == nil {
+		err = s.repriceAllowances(ctx, u, state.ID, change.Target.Start)
+	}
+	if err == nil {
 		err = finishReceipt(ctx, u, s.Instance, planCommands, in.Action, &out, change.Target, change.Records)
 	}
 	return

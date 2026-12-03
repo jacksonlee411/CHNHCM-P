@@ -65,7 +65,7 @@ func PlanFields(in c.WritePlan) ([]string, error) {
 					fields = append(fields, "amount")
 				case "rates":
 					fields = append(fields, "rates")
-				case "percent", "baseId", "rounding":
+				case "percent", "baseId", "basis", "rounding":
 					fields = append(fields, "percentage")
 				}
 			}
@@ -163,7 +163,7 @@ func changedTerms(a, b d.Component) []string {
 	if !reflect.DeepEqual(a.Rates, b.Rates) {
 		out = append(out, "rates")
 	}
-	if a.BaseID != b.BaseID || a.Percent != b.Percent || a.Rounding != b.Rounding {
+	if !reflect.DeepEqual(a.Basis, b.Basis) || a.BaseID != b.BaseID || a.Percent != b.Percent || a.Rounding != b.Rounding {
 		out = append(out, "percentage")
 	}
 	return out
@@ -180,16 +180,23 @@ func readComponent(base d.Component, fields map[string]json.RawMessage, ix int) 
 		if method != base.Method {
 			next.Amount = ""
 			next.BaseID = ""
+			next.Basis = nil
 			next.Percent = ""
 			next.Rounding = ""
 			next.Rates = nil
 		}
 	}
-	stringsByKey := map[string]*string{"code": &next.Code, "name": &next.Name, "nature": &next.Nature, "currency": &next.Currency, "frequency": &next.Frequency, "unit": &next.Unit, "method": &next.Method, "amount": &next.Amount, "baseId": &next.BaseID, "percent": &next.Percent, "rounding": &next.Rounding}
+	stringsByKey := map[string]*string{"entitlement": &next.Entitlement, "code": &next.Code, "name": &next.Name, "nature": &next.Nature, "currency": &next.Currency, "frequency": &next.Frequency, "unit": &next.Unit, "method": &next.Method, "amount": &next.Amount, "baseId": &next.BaseID, "percent": &next.Percent, "rounding": &next.Rounding}
 	for key, raw := range fields {
 		switch key {
 		case "id":
 			continue
+		case "basis":
+			var basis *d.BasisGroup
+			if err := strictValue(raw, &basis); err != nil {
+				return next, d.Invalid(path+key, "请填写基准组及成员")
+			}
+			next.Basis = basis
 		case "precision":
 			if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) || json.Unmarshal(raw, &next.Precision) != nil {
 				return next, d.Invalid(path+key, "请填写金额小数位数")

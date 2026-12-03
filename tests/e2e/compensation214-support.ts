@@ -114,7 +114,7 @@ export async function preparePay(page: Page, options: {deferRateChange?: boolean
     'withdraw',
     'use',
   ]);
-  return { ...term, gradeId: grade.id, monthlyCode: code, publishRateChange, planId: plan.objectId };
+  return { ...term, componentId:basic.id,gradeId: grade.id, monthlyCode: code, publishRateChange, planId: plan.objectId };
 }
 export async function openPay(page: Page, sample: { name: string; assignment: string }, expectedSalary = '尚未定薪') {
   await openPersonnel(page);

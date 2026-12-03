@@ -19,12 +19,14 @@ export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.strin
 function rowInput(row: Component, fields: string[]): RowInput {
   const visible: RowInput = Object.fromEntries(common.map((k) => [k, row[k]]));
   visible.id = row.id;
+  if (row.entitlement !== undefined) visible.entitlement = row.entitlement;
   if (row.method === 'FIXED' && fields.includes('amount') && row.amount !== undefined) visible.amount = row.amount;
   if (row.method === 'GRADE_RATE' && fields.includes('rates') && row.rates !== undefined)
     visible.rates = row.rates.map((r) => ({ gradeId: r.gradeId, rateId: r.rateId }));
   if (row.method === 'PERCENT' && fields.includes('percentage')) {
     if (row.percent !== undefined) visible.percent = row.percent;
-    if (row.baseId !== undefined) visible.baseId = row.baseId;
+    if (row.baseId !== undefined || row.basis) visible.baseId = row.baseId ?? null;
+    if (row.basis || row.baseId) visible.basis = row.basis ?? null;
     if (row.rounding !== undefined) visible.rounding = row.rounding;
   }
   return visible;
@@ -44,9 +46,10 @@ function scopeWire(s: ScopeDraft): Changes['scope'] {
   if (s.mode === 'ENTERPRISE') return { mode: s.mode };
   return {
     mode: s.mode,
+    ...(s.groups?.length && {groups:s.groups.filter(name=>name || s.choices.some(c=>!c.exclude && !c.group))}),
     choices: s.choices
-      .map((c) => ({ dimension: c.dimension, id: c.id, exclude: !!c.exclude }))
-      .sort((a, b) => (a.dimension + a.id + a.exclude).localeCompare(b.dimension + b.id + b.exclude)),
+      .map((c) => ({ dimension: c.dimension, id: c.id, exclude: !!c.exclude, ...(c.group && {group:c.group}) }))
+      .sort((a, b) => ((a.group || '') + a.dimension + a.id + a.exclude).localeCompare((b.group || '') + b.dimension + b.id + b.exclude)),
   };
 }
 export function initialDraft(detail: PlanDetail | undefined, action: Action, date: string, fields: string[]): Draft {
@@ -59,14 +62,14 @@ export function initialDraft(detail: PlanDetail | undefined, action: Action, dat
     validThrough: action === 'CORRECT' ? (r?.validThrough ?? '') : '',
     scope: { mode: r?.scope?.mode ?? '', choices: r?.scope?.members?.map((m) => ({ ...m, name: m.name ?? '' })) ?? [] },
     components: (r?.components ?? []).map((item) => {
-      const { amount, rates, baseId, rounding, percent, targets, ...meta } = item;
+      const { amount, rates, baseId, basis, rounding, percent, targets, ...meta } = item;
       return {
         ...meta,
         ...(fields.includes('amount') && { amount }),
         ...(fields.includes('rates') && {
           rates: rates?.map(({ gradeId, rateId, code, name }) => ({ gradeId, rateId, code, name })),
         }),
-        ...(fields.includes('percentage') && { baseId, rounding, percent }),
+        ...(fields.includes('percentage') && { baseId, basis, rounding, percent }),
       };
     }),
   };

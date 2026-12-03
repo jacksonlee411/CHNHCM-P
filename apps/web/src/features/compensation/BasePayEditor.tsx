@@ -339,7 +339,7 @@ export function BasePayEditor({
                   <MenuItem value="">请选择</MenuItem>
                   {options.map((b) => (
                     <MenuItem key={b.planId} value={b.planId}>
-                      {[b.planCode, b.planName].filter(Boolean).join(' · ')}
+                      {[b.planCode, b.planName].filter(Boolean).join(' · ')}{b.recommendationRank && ' · 推荐顺序 ' + b.recommendationRank}
                     </MenuItem>
                   ))}
                 </ObjectTextField>

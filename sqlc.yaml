@@ -7,7 +7,9 @@ sql:
       - db/sqlc/after-00069.sql
       - db/migrations/00070_*.sql
       - db/sqlc/after-00070.sql
-      - db/migrations/0007[1-9]*.sql
+      - db/migrations/0007[1-2]*.sql
+      - db/sqlc/after-00071.sql
+      - db/migrations/0007[3-9]*.sql
       - db/migrations/000[8-9]*.sql
       - db/migrations/00[1-9]*.sql
       - db/migrations/0[1-9]*.sql

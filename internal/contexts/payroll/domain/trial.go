@@ -28,7 +28,7 @@ func MappingIssue(currency, unit, frequency, mappedFrequency string, factor int)
 	if currency != "CNY" || unit != "PER_"+frequency {
 		return "币种或计量单位缺少允许的转换"
 	}
-	if frequency != mappedFrequency || frequency == "YEAR" && factor != 12 || frequency == "MONTH" && factor != 1 || frequency != "MONTH" && frequency != "YEAR" {
+	if frequency != mappedFrequency || frequency == "YEAR" && factor != 12 || (frequency == "MONTH" || frequency == "DAY") && factor != 1 || frequency != "MONTH" && frequency != "YEAR" && frequency != "DAY" {
 		return "来源频率与计薪因子冲突"
 	}
 	return ""

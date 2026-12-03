@@ -770,3 +770,57 @@ test('408 整版组成改名改序、基准依赖与指定范围取消', async (
   expect(archived.items[0].after.scope.members).toEqual(sources);
 
 });
+
+test('225 具名资格组、交叉排除、缺资料及整版原件', async ({ page }) => {
+  test.setTimeout(180000);
+  await open(page);
+  const { create } = await import('./legal-entity206-support');
+  const entityA = await create(page);
+  const entityB = await create(page);
+  const research = await seed308(page, 'jobfamily');
+  const sales = await seed308(page, 'jobfamily');
+  await start(page, code210('G225'), '法人和职务系列组合');
+  await select(page, '适用方式', '指定范围');
+  async function member(id: string, code: string) {
+    const control = page.locator('#' + id);
+    await control.fill(code);
+    await page.getByRole('option', { name: new RegExp(code) }).click();
+    await page.keyboard.press('Escape');
+  }
+  await page.getByLabel('允许组名称').fill('甲研发');
+  await member('plan-scope-legalEntity', entityA);
+  await member('plan-scope-jobFamily', research.code);
+  await button(page, '添加允许组').click();
+  await page.getByLabel('允许组名称').nth(1).fill('乙销售');
+  await member('plan-scope-legalEntity-group-1', entityB);
+  await member('plan-scope-jobFamily-group-1', sales.code);
+  await fixed(page, '300');
+  await save(page);
+  await button(page, '核对资格').click();
+  const preview = page.locator('section[aria-label="核对资格"]');
+  await expect(preview.getByRole('status')).toContainText('资料待补');
+  await member('check-plan-legalEntity', entityA);
+  await member('check-plan-jobFamily', research.code);
+  await expect(preview.getByRole('status')).toContainText('命中 甲研发');
+  await member('check-plan-jobFamily', sales.code);
+  await expect(preview.getByRole('status')).toContainText('不符合资格');
+  await member('check-plan-legalEntity', entityB);
+  await expect(preview.getByRole('status')).toContainText('命中 乙销售');
+  await more(page, '更正记录');
+  await member('plan-scope-jobFamily-exclude', sales.code);
+  await button(page, '取消编辑').click();
+  await page.getByRole('button', { name: /^(放弃修改|离开此页)$/ }).click();
+  const path = base + '/' + new URL(page.url()).pathname.split('/').at(-1);
+  const before = await (await page.request.get(path)).json();
+  expect(before.record.scope.members.filter((v: {exclude: boolean}) => v.exclude)).toHaveLength(0);
+  const originalHistory = await (await page.request.get(path + '/history?sourceVersion=' + before.sourceVersion)).json();
+  const originalMembers = originalHistory.items[0].after.scope.members;
+  expect(originalMembers.map((v: {group: string}) => v.group).sort()).toEqual(['乙销售','乙销售','甲研发','甲研发']);
+  await more(page, '更正记录');
+  await member('plan-scope-jobFamily-exclude', sales.code);
+  await save(page);
+  const current = await (await page.request.get(path)).json();
+  expect(current.record.scope.members.filter((v: {exclude: boolean}) => v.exclude)).toHaveLength(1);
+  const history = await (await page.request.get(path + '/history?sourceVersion=' + before.sourceVersion)).json();
+  expect(history.items[0].after.scope.members).toEqual(originalMembers);
+});

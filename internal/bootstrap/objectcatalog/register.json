@@ -24,7 +24,13 @@
     "account": "/settings/security/accounts",
     "role": "/settings/security/roles",
     "grant": "/settings/security/grants",
-    "payroll": "/payroll/workbench"
+    "payroll": "/payroll/workbench",
+    "payGroup": "/payroll/config/groups",
+    "payDefinition": "/payroll/config/groups/definitions",
+    "payCalendar": "/payroll/config/calendars",
+    "payMembership": "/payroll/config/memberships",
+    "payMapping": "/payroll/config/mappings",
+    "planRecommendation": "/settings/compensation/plan-recommendations"
   },
   "objects": [
     {
@@ -1375,10 +1381,12 @@
       "evidence": [
         "docs/verification/408-catalog-maintenance-phase5.md",
         "docs/verification/210-compensation-i2.md",
-        "docs/verification/513-effective-date-selection-acceptance.md"
+        "docs/verification/513-effective-date-selection-acceptance.md",
+        "docs/verification/225-payroll-product-acceptance.md"
       ],
       "slices": [
-        "按日维护薪酬计划及组成"
+        "按日维护薪酬计划及组成",
+        "具名资格组与个人待遇"
       ],
       "verifiedScope": "共享薪标不应使本计划津贴随另一计划改动",
       "roles": "获权薪酬制度维护人。薪酬经办人或查询者按字段权限读取。",
@@ -1412,6 +1420,10 @@
         {
           "file": "internal/bootstrap/compensation408_integration_test.go",
           "name": "TestCompensation408DeleteReceiptAcrossGap"
+        },
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationNamedGroupsAndBases225"
         }
       ]
     },
@@ -1430,15 +1442,17 @@
       "contract": "docs/specs/m09/211-compensation-configuration.md",
       "evidence": [
         "docs/verification/408-catalog-maintenance-phase5.md",
-        "docs/verification/210-compensation-i2.md"
+        "docs/verification/210-compensation-i2.md",
+        "docs/verification/225-payroll-product-acceptance.md"
       ],
       "slices": [
-        "按日维护薪酬计划及组成"
+        "按日维护薪酬计划及组成",
+        "具名资格组与个人待遇"
       ],
       "verifiedScope": "去掉指定组成后，其余项的次序和金额保留，旧计划版本可回读原组成。",
       "roles": "获权薪酬计划维护人随计划维护组成，核薪经办人按当次采用查阅。",
       "entrySummary": "计划详情 → 薪酬组成。编辑计划 → 维护组成项。",
-      "lifecycle": "组成项按计划整版增删和调序。比例项依赖同计划的基准项，另一计划的同名项及原版的组成维持各自取值。",
+      "lifecycle": "组成项按计划整版增删和调序。比例项依赖同计划的基准项，另一计划的同名项及原版的组成维持各自取值。 具名基准随整版维护成员和比例。",
       "selection": "在有基本工资和津贴的同一薪酬计划版本中按项编码选一行",
       "reviewConditions": "调整顺序或移除基准项时，核对比例依赖、其他行、另一计划及原版。",
       "pageSource": "apps/web/src/features/compensation/PlanComponents.tsx",
@@ -1451,6 +1465,10 @@
         {
           "file": "internal/bootstrap/compensation_plan_integration_test.go",
           "name": "TestCompensationPlanFixedAndPermissions"
+        },
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationNamedGroupsAndBases225"
         }
       ]
     },
@@ -1509,10 +1527,12 @@
       "state": "delivered",
       "contract": "docs/specs/m10/221-award-delivery-adoption.md",
       "evidence": [
-        "docs/verification/223-basic-pay-save-retest.md"
+        "docs/verification/223-basic-pay-save-retest.md",
+        "docs/verification/225-payroll-product-acceptance.md"
       ],
       "slices": [
-        "个人基本工资自动用于试算"
+        "个人基本工资自动用于试算",
+        "具名资格组与个人待遇"
       ],
       "verifiedScope": "核定、后继、更正与撤去随保存形成来源，旧下发回执按原号查回。",
       "roles": "薪酬经办人保存核定，工资核算员在试算时采用。",
@@ -1530,8 +1550,80 @@
         {
           "file": "internal/bootstrap/payroll_trial_integration_test.go",
           "name": "TestPayrollTrialOrderedCorrections"
+        },
+        {
+          "file": "internal/bootstrap/payroll_allowances_integration_test.go",
+          "name": "TestPayrollPersonalAllowances225"
         }
       ]
+    },
+    {
+      "key": "personalAllowance",
+      "module": "M09",
+      "name": "个人待遇核给",
+      "model": "业务对象／业务记录",
+      "entry": "person",
+      "menu": "人员 → 人员名录 → 任职 → 薪酬 → 个人待遇",
+      "unit": "一份个人待遇决定",
+      "identity": "按人或任职确定受益人，并保存发薪任职和组成项",
+      "dates": "按生效期间和核给版本读取，试算采用所属月的待遇",
+      "state": "delivered",
+      "contract": "docs/architecture/220-compensation-payroll-architecture.md",
+      "evidence": [
+        "docs/verification/225-payroll-product-acceptance.md"
+      ],
+      "slices": [
+        "具名资格组与个人待遇"
+      ],
+      "verifiedScope": "按人仅在发薪任职计发，按任职分别计发。",
+      "roles": "获权薪酬经办人核给，工资核算员按任职采用。",
+      "entrySummary": "人员 → 人员名录 → 任职 → 薪酬 → 个人待遇。选择同人两份任职及已核给的待遇。",
+      "lifecycle": "核给、更正或撤回保存独立修订。下发固定额或随标依据，原件按现权读取。",
+      "selection": "选择同人两份任职及已核给的待遇",
+      "reviewConditions": "变更发薪任职、计发口径或待遇截止日后复核原决定。",
+      "pageSource": "apps/web/src/features/compensation/AllowancePanel.tsx",
+      "serverSource": "internal/contexts/compensation/infra/postgres/allowances.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_allowances_integration_test.go",
+          "name": "TestPayrollPersonalAllowances225"
+        }
+      ],
+      "parent": "assignment"
+    },
+    {
+      "key": "planBasis",
+      "module": "M09",
+      "name": "计划组成项基准组",
+      "model": "规则配置",
+      "entry": "plan",
+      "menu": "设置 → 薪酬配置 → 薪酬计划 → 薪酬组成",
+      "unit": "薪酬计划整版",
+      "identity": "基准组身份和所属计划内的成员组成项",
+      "dates": "按计划版本采用成员、比例及获权期间金额",
+      "state": "delivered",
+      "contract": "docs/specs/m09/211-compensation-configuration.md",
+      "evidence": [
+        "docs/verification/225-payroll-product-acceptance.md"
+      ],
+      "slices": [
+        "具名资格组与个人待遇"
+      ],
+      "verifiedScope": "基本工资与技能工资合计后取比例，重复成员或循环会拒绝整份保存。",
+      "roles": "薪酬计划维护人配置，个人薪酬办理采用。",
+      "entrySummary": "设置 → 薪酬配置 → 薪酬计划 → 薪酬组成。选择引用多项基准的比例组成项。",
+      "lifecycle": "随整版计划保存成员和比例，旧计划保留原基准。",
+      "selection": "选择引用多项基准的比例组成项",
+      "reviewConditions": "薪标跨期间、金额无读权及成员变更时核对目标金额。",
+      "pageSource": "apps/web/src/features/compensation/PlanComponents.tsx",
+      "serverSource": "internal/contexts/compensation/infra/postgres/plan_projection.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationNamedGroupsAndBases225"
+        }
+      ],
+      "parent": "plan"
     },
     {
       "key": "payPeriod",
@@ -1542,20 +1634,22 @@
       "menu": "工资 → 工资核算 → 工资工作台 → 更多操作 → 建立工资期",
       "unit": "一个日历月份",
       "identity": "客户实例内的工资期身份，同一月份唯一",
-      "dates": "按月份和计薪日历确定覆盖日期及折算分母。",
+      "dates": "按所属月份建立工资期，同月各工资组分别选取成员日历。",
       "state": "delivered",
       "contract": "docs/specs/m10/221-award-delivery-adoption.md",
       "evidence": [
-        "docs/verification/223-basic-pay-save-retest.md"
+        "docs/verification/223-basic-pay-save-retest.md",
+        "docs/verification/225-payroll-product-acceptance.md"
       ],
       "slices": [
-        "单日历个人基本工资试算"
+        "单日历个人基本工资试算",
+        "工资组、成员日历与多来源试算"
       ],
-      "verifiedScope": "工作日和自然日工资期分别计算分母，缺工资期时拒绝试算。",
+      "verifiedScope": "同月主兼岗共用工资期，按各自组日历计算并保存原件。",
       "roles": "工资配置人员建立工资期，核算员选期试算，查询者按范围查看。",
-      "entrySummary": "工资工作台选择工资期，更多操作建立工资期，试算结果保留当次日历。",
-      "lifecycle": "按月份建立工资期并保存计薪日历，同月同依据可重用，试算固定使用的日历与覆盖分母。",
-      "selection": "选择按工作日或自然日核算的工资期，以及期中生效的实际任职",
+      "entrySummary": "工资工作台选择月份或建立工资期，任职详情可查看本期实际采用的日历。",
+      "lifecycle": "同月共用工资期身份。计薪日、支付日和折算分母由所属工资组的日历确定。",
+      "selection": "选择同一月份内采用不同日历的两份任职",
       "reviewConditions": "复核未建期、同月份重复建立以及不同计薪日历的折算分母。",
       "pageSource": "apps/web/src/features/payroll/Workbench.tsx",
       "serverSource": "internal/contexts/payroll/infra/postgres/configuration.go",
@@ -1567,39 +1661,49 @@
         {
           "file": "internal/bootstrap/payroll_trial_integration_test.go",
           "name": "TestPayrollFromSavedAward"
+        },
+        {
+          "file": "internal/bootstrap/payroll_groups_integration_test.go",
+          "name": "TestPayrollTwoCalendarTrial225"
         }
       ]
     },
     {
       "key": "payMapping",
       "module": "M10",
-      "name": "工资项目映射",
+      "name": "工资项目对应",
       "model": "规则配置",
-      "entry": "payroll",
-      "menu": "工资 → 工资核算 → 工资工作台",
+      "entry": "payMapping",
+      "menu": "工资 → 工资配置 → 工资项目对应",
       "unit": "一份映射修订",
       "identity": "薪酬组成项、用途和生效日定位映射",
       "dates": "按有效日选取折算规则，试算保留采用的映射版本。",
       "state": "delivered",
       "contract": "docs/specs/m10/221-award-delivery-adoption.md",
       "evidence": [
-        "docs/verification/223-basic-pay-save-retest.md"
+        "docs/verification/223-basic-pay-save-retest.md",
+        "docs/verification/225-payroll-product-acceptance.md"
       ],
       "slices": [
-        "单日历个人基本工资试算"
+        "单日历个人基本工资试算",
+        "工资组、成员日历与多来源试算"
       ],
-      "verifiedScope": "按月及按年折算，缺少映射或因子冲突时拒绝。",
+      "verifiedScope": "首次对应默认起日、既有对应的前序缺口、取消及保存后回到工资工作台。",
       "roles": "工资配置人员维护项目映射，核算员查看输入、执行试算。",
-      "entrySummary": "工资工作台的任职详情补正项目映射，结果行可查采用依据。",
+      "entrySummary": "可从工资配置选组成项，或从任职缺项进入相应日期补办。",
       "lifecycle": "按组成项及生效日保存映射修订。缺项或频率冲突会阻止采用，补正后可重核，原结果保留当时映射。",
       "selection": "选择一个薪酬组成项的按日映射，并定位某次试算实际采用的修订",
       "reviewConditions": "核对缺映射、频率冲突、折算因子及换版后的原试算。",
-      "pageSource": "apps/web/src/features/payroll/Workbench.tsx",
+      "pageSource": "apps/web/src/features/payroll/SharedMappings.tsx",
       "serverSource": "internal/contexts/payroll/infra/postgres/configuration.go",
       "testCases": [
         {
           "file": "internal/bootstrap/payroll_trial_integration_test.go",
           "name": "TestPayrollTrialQuotesAndRecovery"
+        },
+        {
+          "file": "internal/bootstrap/payroll_groups_integration_test.go",
+          "name": "TestPayrollSharedMapping225"
         }
       ]
     },
@@ -1608,28 +1712,30 @@
       "module": "M10",
       "name": "任职计薪归属",
       "model": "业务对象／业务记录",
-      "entry": "payroll",
-      "menu": "工资 → 工资核算 → 工资工作台",
+      "entry": "payMembership",
+      "menu": "工资 → 工资配置 → 计薪归属",
       "unit": "一份任职计薪归属",
       "identity": "实际任职关联人员、用人单位与任职来源",
-      "dates": "试算固定当次计薪归属及所用任职来源。",
+      "dates": "按任职和生效日期采用工资组，月中转组按日分段。",
       "parent": "assignment",
       "state": "delivered",
       "contract": "docs/specs/m10/221-award-delivery-adoption.md",
       "evidence": [
-        "docs/verification/223-basic-pay-save-retest.md"
+        "docs/verification/223-basic-pay-save-retest.md",
+        "docs/verification/225-payroll-product-acceptance.md"
       ],
       "slices": [
-        "单日历个人基本工资试算"
+        "单日历个人基本工资试算",
+        "工资组、成员日历与多来源试算"
       ],
-      "verifiedScope": "试算保存所选实际任职、计薪归属及当时任职来源。",
+      "verifiedScope": "同人两岗独立归组。并发更正只有一笔生效，原试算可按当时的归属复核。",
       "roles": "工资核算员按获权任职处理，工资查询者按范围查看结果。",
-      "entrySummary": "工资工作台选择工资期内任职，试算结果的归属和来源。",
+      "entrySummary": "按实际任职登记或更正归组。从试算结果查看当时的归属原件。",
       "lifecycle": "核算按实际任职解析并保留计薪归属和任职来源。同人其他任职有各自来源，历史结果按当前权限读取。",
       "selection": "在同一工资期按人员和实际任职选择计薪归属",
       "reviewConditions": "人员有多份任职或任职范围改变时，核对结果固定的归属及当前读取权限。",
-      "pageSource": "apps/web/src/features/payroll/TrialFacts.tsx",
-      "serverSource": "internal/contexts/payroll/infra/postgres/adoption.go",
+      "pageSource": "apps/web/src/features/payroll/GroupSetup.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/groups.go",
       "testCases": [
         {
           "file": "internal/bootstrap/payroll_trial_integration_test.go",
@@ -1638,28 +1744,34 @@
         {
           "file": "internal/bootstrap/payroll_trial_integration_test.go",
           "name": "TestPayrollTrialQuotesAndRecovery"
+        },
+        {
+          "file": "internal/bootstrap/payroll_groups_integration_test.go",
+          "name": "TestPayrollAllocationCompetition225"
         }
       ]
     },
     {
       "key": "payAdoption",
       "module": "M10",
-      "name": "基本工资采用",
+      "name": "工资输入采用",
       "model": "业务对象／业务记录",
       "entry": "payroll",
       "menu": "工资 → 工资核算 → 工资工作台",
       "unit": "一次下发版本的采用",
-      "identity": "任职及下发版本定位采用原件",
+      "identity": "下发用途、来源身份及版本定位原采用",
       "dates": "试算按期内有效段采用，保存来源版本及映射。",
       "state": "delivered",
       "contract": "docs/specs/m10/221-award-delivery-adoption.md",
       "evidence": [
-        "docs/verification/223-basic-pay-save-retest.md"
+        "docs/verification/223-basic-pay-save-retest.md",
+        "docs/verification/225-payroll-product-acceptance.md"
       ],
       "slices": [
-        "单日历个人基本工资试算"
+        "单日历个人基本工资试算",
+        "工资组、成员日历与多来源试算"
       ],
-      "verifiedScope": "试算接收并采用核定，缺口补拉、撤去、双会话和重发按同一版本核对。",
+      "verifiedScope": "基本工资及待遇按各自来源序列连续采用，重试保留原采用和试算。",
       "roles": "工资核算员按任职执行试算，获权查询者可查工资依据。",
       "entrySummary": "工资工作台的任职输入及适用核定，试算行回查原核定。",
       "lifecycle": "按来源、用途和版本依序采用，缺前驱或映射时待补。重送复用原采用，更正或撤去只重算受影响区间。",
@@ -1675,6 +1787,10 @@
         {
           "file": "internal/bootstrap/payroll_trial_integration_test.go",
           "name": "TestPayrollTrialQuotesAndRecovery"
+        },
+        {
+          "file": "internal/bootstrap/payroll_allowances_integration_test.go",
+          "name": "TestPayrollPersonalAllowances225"
         }
       ]
     },
@@ -1691,12 +1807,14 @@
       "state": "delivered",
       "contract": "docs/specs/m10/221-award-delivery-adoption.md",
       "evidence": [
-        "docs/verification/223-basic-pay-save-retest.md"
+        "docs/verification/223-basic-pay-save-retest.md",
+        "docs/verification/225-payroll-product-acceptance.md"
       ],
       "slices": [
-        "单日历个人基本工资试算"
+        "单日历个人基本工资试算",
+        "工资组、成员日历与多来源试算"
       ],
-      "verifiedScope": "月薪和年薪各一笔试算，可查回结果，取消后可按原权查看。",
+      "verifiedScope": "双岗分别采用成员日历，按人待遇仅在发薪任职计发。按当前权限查原试算、归属和核定。",
       "roles": "核算员执行或取消试算，获权工资查询者查看历史，金额按字段权读取。",
       "entrySummary": "工资工作台的期内任职、历史试算、结果行及核定原件。",
       "lifecycle": "试算保存独立结果及行来源，重复提交可查原结果。取消按原身份记录，原结果仍按当前历史权限读取。",
@@ -1712,8 +1830,112 @@
         {
           "file": "internal/bootstrap/payroll_trial_integration_test.go",
           "name": "TestPayrollFromSavedAward"
+        },
+        {
+          "file": "internal/bootstrap/payroll_groups_integration_test.go",
+          "name": "TestPayrollTwoCalendarTrial225"
         }
       ]
+    },
+    {
+      "key": "payDefinition",
+      "module": "M10",
+      "name": "工资定义",
+      "model": "规则配置",
+      "entry": "payDefinition",
+      "menu": "工资 → 工资配置 → 核算基础 → 工资定义",
+      "unit": "一份工资定义记录",
+      "identity": "按定义编码、身份及生效修订定位",
+      "dates": "按工资组生效日引用频率、币种与运行类型",
+      "state": "delivered",
+      "contract": "docs/specs/m10/221-award-delivery-adoption.md",
+      "evidence": [
+        "docs/verification/225-payroll-product-acceptance.md"
+      ],
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "verifiedScope": "两个组可引用同份常规月薪定义修订。",
+      "roles": "工资配置管理员维护，工资组引用。",
+      "entrySummary": "工资 → 工资配置 → 核算基础 → 工资定义。选择引用同一工资定义的两个组。",
+      "lifecycle": "按生效日建立、调整或更正定义，工资组保存所用修订。",
+      "selection": "选择引用同一工资定义的两个组",
+      "reviewConditions": "复核修订后原工资组采用的定义。",
+      "pageSource": "apps/web/src/features/payroll/Definitions.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/definitions.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_groups_integration_test.go",
+          "name": "TestPayrollTwoCalendarTrial225"
+        }
+      ]
+    },
+    {
+      "key": "payGroup",
+      "module": "M10",
+      "name": "工资组",
+      "model": "规则配置",
+      "entry": "payGroup",
+      "menu": "工资 → 工资配置 → 核算基础",
+      "unit": "一份工资组生效记录",
+      "identity": "实例内工资组编码和修订，关联主体与工资定义",
+      "dates": "按有效日读取折算口径及支付安排",
+      "state": "delivered",
+      "contract": "docs/specs/m10/221-award-delivery-adoption.md",
+      "evidence": [
+        "docs/verification/225-payroll-product-acceptance.md"
+      ],
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "verifiedScope": "月中更名保留已发日历，折算规则变化要求重新发布。",
+      "roles": "获权工资组维护人办理，归组经办人引用。",
+      "entrySummary": "工资 → 工资配置 → 核算基础。选择同一支付主体下折算方式不同的工资组。",
+      "lifecycle": "新建、更正和后续生效记录保留原版本。日历记录发布时的口径。",
+      "selection": "选择同一支付主体下折算方式不同的工资组",
+      "reviewConditions": "月中转组、支付安排变更时复核分段。",
+      "pageSource": "apps/web/src/features/payroll/GroupSetup.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/groups.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_review225_integration_test.go",
+          "name": "TestReview225CalendarsAndEmployment"
+        }
+      ]
+    },
+    {
+      "key": "payCalendar",
+      "module": "M10",
+      "name": "工资组成员日历",
+      "model": "规则配置",
+      "entry": "payCalendar",
+      "menu": "工资 → 工资配置 → 工资日历",
+      "unit": "一个工资组某期的日历修订",
+      "identity": "工资组和工资期定位日历，修订定位当时安排",
+      "dates": "所属月、计薪日期及计划支付日分别保存",
+      "state": "delivered",
+      "contract": "docs/specs/m10/221-award-delivery-adoption.md",
+      "evidence": [
+        "docs/verification/225-payroll-product-acceptance.md"
+      ],
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "verifiedScope": "两岗分别采用完整分母、覆盖日和支付日，删除后可查原件。",
+      "roles": "获权日历经办人发布，工资核算员采用。",
+      "entrySummary": "工资 → 工资配置 → 工资日历。选择同月自然日和工作日两组日历。",
+      "lifecycle": "发布、调整或删除保存原修订。相同月份重建沿用日历身份。",
+      "selection": "选择同月自然日和工作日两组日历",
+      "reviewConditions": "复核原样保存、支付日调整及已保存的试算。",
+      "pageSource": "apps/web/src/features/payroll/GroupSetup.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/groups.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_review225_integration_test.go",
+          "name": "TestReview225CalendarsAndEmployment"
+        }
+      ],
+      "parent": "payGroup"
     },
     {
       "key": "scope",
@@ -1730,12 +1952,13 @@
       "contract": "docs/specs/m09/211-compensation-configuration.md",
       "evidence": [
         "docs/verification/408-catalog-maintenance-phase5.md",
-        "docs/verification/210-compensation-i2.md"
+        "docs/verification/210-compensation-i2.md",
+        "docs/verification/225-payroll-product-acceptance.md"
       ],
       "slices": [
         "薪酬计划显式适用范围"
       ],
-      "verifiedScope": "范围版本随整版保存。剩余成员和已保存原采用可读",
+      "verifiedScope": "组内跨维匹配、组间任选及显式排除，缺少必要维度时返回待补。原计划保留采用的范围版本。",
       "roles": "计划范围维护人。薪酬规则匹配与个人定薪调用。",
       "entrySummary": "计划详情 → 适用范围／适用性核对。随计划提交。",
       "lifecycle": "企业通用、指定、排除按明确维度办理。更改范围保留原成员采用，纯改金额可复用相同范围版本。",
@@ -1751,6 +1974,43 @@
         {
           "file": "internal/bootstrap/compensation_plan_integration_test.go",
           "name": "TestCompensationPlanGradeChangeAndOriginalScope"
+        },
+        {
+          "file": "internal/bootstrap/compensation_plan_integration_test.go",
+          "name": "TestCompensationNamedGroupsAndBases225"
+        }
+      ]
+    },
+    {
+      "key": "planRecommendation",
+      "module": "X02",
+      "name": "薪酬计划推荐顺序",
+      "model": "规则配置",
+      "entry": "planRecommendation",
+      "menu": "设置 → 薪酬配置 → 计划适用与推荐",
+      "unit": "一份企业推荐顺序",
+      "identity": "企业、生效日和推荐修订定位整份顺序",
+      "dates": "按办理日取得生效顺序，核定保留原采用",
+      "state": "delivered",
+      "contract": "docs/specs/m09/211-compensation-configuration.md",
+      "evidence": [
+        "docs/verification/225-payroll-product-acceptance.md"
+      ],
+      "slices": [
+        "按日维护薪酬计划推荐顺序"
+      ],
+      "verifiedScope": "更正优先次序影响后续候选，旧核定按原计划查回。",
+      "roles": "管理员设定顺序，薪酬经办人从合格计划中选择。",
+      "entrySummary": "设置 → 薪酬配置 → 计划适用与推荐。选择同日均合格的两份计划。",
+      "lifecycle": "新增、更正或删除顺序记录，历史修订及回执保留。",
+      "selection": "选择同日均合格的两份计划",
+      "reviewConditions": "只有候选通过资格并有当前读权时才显示。",
+      "pageSource": "apps/web/src/features/compensation/PlanRecommendations.tsx",
+      "serverSource": "internal/contexts/configuration/infra/postgres/recommendations.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_review225_integration_test.go",
+          "name": "TestReview225Recommendation"
         }
       ]
     },

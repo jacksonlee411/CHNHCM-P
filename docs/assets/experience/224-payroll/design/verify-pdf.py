@@ -13,6 +13,7 @@ from PIL import Image
 design = Path(__file__).resolve().parent
 atlas = design.parent
 catalog = json.loads((design / "catalog.json").read_text())
+journeys = json.loads((design / "coverage.json").read_text())["journeys"]
 stages = [json.loads((design / f"{name}.json").read_text()) for name, _, _ in catalog["stages"]]
 pages = [p for stage in stages for p in stage]
 pdf = pdfium.PdfDocument(atlas / "payroll-atlas.pdf")
@@ -25,6 +26,12 @@ for i in range(len(pdf)):
     page = pdf[i]
     textpage = page.get_textpage()
     text = compact(textpage.get_text_bounded())
+    if i == 1:
+        columns = [compact(textpage.get_text_bounded(left=x, right=x+540)) for x in (0, 540)]
+        for journey in journeys:
+            entry = compact(journey["title"] + "→".join(journey["pages"]))
+            assert any(entry in column for column in columns), journey["title"]
+        report["contentsJourneys"] = len(journeys)
     textpage.close()
     assert page.get_size() == (1080.0, 750.0)
     key = ["overview", "contents"][i] if i < 2 else pages[i - 2]["id"]
@@ -51,6 +58,7 @@ for i in range(len(pdf)):
         report["pixelMatches"] += 1
         if i >= 2:
             assert compact(key + pages[i - 2]["title"]) in text, (key, text)
+            assert compact(pages[i - 2]["task"]) in text, (key, "办理说明")
             assert f"{i + 1}/{len(pdf)}" in text, key
             for key_ref in pages[i - 2]["references"]:
                 component = catalog["references"][key_ref]["component"]

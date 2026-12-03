@@ -27,6 +27,12 @@ for file, _, _ in catalog["stages"]:
         refs = page["references"]
         if gallery[id]["refs"] != refs:
             errors.append([id, "HTML 与逐图来源不一致"])
+        if gallery[id]["task"] != page["task"]:
+            errors.append([id, "HTML 的办理说明与逐图设计不一致"])
+        route_keys = catalog["routes"][page["route"]][2].split()
+        contracts = [catalog["blueprints"][key] for key in route_keys + page.get("blueprints", [])]
+        if [path for _, path in gallery[id]["blueprints"]] != contracts:
+            errors.append([id, "HTML 中的对象合同与逐图设计依据不一致"])
         for key in refs:
             component = catalog["references"][key]["component"]
             if page["route"] in registers and component in registers.values() and component != registers[page["route"]]:

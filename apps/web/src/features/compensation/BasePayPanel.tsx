@@ -23,6 +23,7 @@ import { useRead } from '../../shared/useRead';
 import { awardLabels, awardOriginal, payDetail, paySelection, payMoney, type Award } from './basePay';
 import { PayBasisFacts } from './BasePayFacts';
 import { logPositions } from '../personnel/historyVisits';
+import { AllowancePanel } from './AllowancePanel';
 import { BasePayEditor } from './BasePayEditor';
 
 export function BasePayPanel({
@@ -232,6 +233,7 @@ export function BasePayPanel({
     );
   }
   if (!data) return <Typography role="status">正在读取个人基本工资…</Typography>;
+  if (params.has('allowances') || params.has('allowanceId')) return <AllowancePanel key={assignment} assignment={assignment} session={session}/>;
   return (
     <ObjectForm>
       {notice && (
@@ -290,6 +292,7 @@ export function BasePayPanel({
         </ObjectDetailSection>
       )}
       {data.message && <Typography>{data.message}</Typography>}
+      <Button component={Link} to={'?'+new URLSearchParams({...Object.fromEntries(params),allowances:'1'})} state={{benefitFrom:true}}>个人待遇</Button>
       {data.policyPeriods.length > 0 && (
         <ObjectDetailSection title="适用制度">
           <Stack spacing={2}>

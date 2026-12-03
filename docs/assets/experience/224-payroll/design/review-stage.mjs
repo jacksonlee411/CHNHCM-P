@@ -49,7 +49,9 @@ try {
       const rows = [...document.querySelectorAll('tbody tr')].map(r=>[...r.cells].map(td=>td.innerText+' '+[...td.querySelectorAll('input,select')].map(e=>e.value).join(' ')).join(' / '));
       const nodes = [...document.querySelectorAll('.heading,.tabs,.dateaxis,.querybar,.section,.notice,.metrics,.steps,.dialogbox')];
       const outside = nodes.filter(e=>{const r=e.getBoundingClientRect();return r.bottom>900.5 || r.right>1440.5 || r.left<-.5;}).map(e=>e.tagName);
-      return {text:document.body.innerText+'\n'+vals.join('\n'),buttons,fields,choices,rows,outside,role:document.querySelector('.user').innerText};
+      const dates = [...document.querySelectorAll('.dateaxis button')].map(b=>b.textContent);
+      const selectedDate = document.querySelector('.dateaxis [aria-current="date"]')?.textContent;
+      return {text:document.body.innerText+'\n'+vals.join('\n'),buttons,fields,choices,rows,dates,selectedDate,outside,role:document.querySelector('.user').innerText};
     });
     for (const want of c.visible??[]) check(dom.text.includes(want),'画面缺少「'+want+'」');
     for (const want of c.absent??[]) check(!dom.text.includes(want),'画面误示「'+want+'」');
@@ -61,6 +63,8 @@ try {
       check(JSON.stringify(dom.choices[label]) === JSON.stringify(allowed), '获权候选不符「'+label+'」');
     }
     for (const parts of c.rows??[]) check(dom.rows.some(r=>parts.every(v=>r.includes(v))),'同一行应含 '+parts.join(' / '));
+    if (c.dates) check(JSON.stringify(dom.dates)===JSON.stringify(c.dates),'个人日期轴不符 '+dom.dates.join(','));
+    if (c.selectedDate) check(dom.selectedDate===c.selectedDate,'选定的核定日期应为 '+c.selectedDate);
     if (c.role) check(c.role===dom.role,'角色应为「'+c.role+'」');
     check(!dom.outside.length,'桌面区域越界 '+dom.outside.join(','));
     const pngHash = hash(await normal.screenshot({animations:'disabled'}));

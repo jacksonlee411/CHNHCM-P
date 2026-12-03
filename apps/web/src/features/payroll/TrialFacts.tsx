@@ -1,8 +1,8 @@
 import { Button, Stack, Typography } from '@mui/material';
-import { ObjectDetailField, ObjectDetailSection } from '@chnhcm/ui';
+import { HistoryNotice, ObjectDetailField, ObjectDetailSection } from '@chnhcm/ui';
 import type { Models } from '@chnhcm/api-client';
 import { useLayoutEffect, useRef } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { money } from '../compensation/rates';
 
 export const trialStatus: Record<string, string> = {
@@ -19,7 +19,13 @@ type DetailProps = {
   cancel: () => void;
 };
 export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
-  const visit = useLocation().key;
+  const location = useLocation(),
+    visit = location.key,
+    navigate = useNavigate(),
+    [params] = useSearchParams();
+  const membership = params.get('membershipRevision');
+  const selected =
+    membership && value.lines.find((line) => line.member?.membershipRevision === membership)?.member;
   const heading = useRef<HTMLHeadingElement>(null);
   const focused = useRef<{ visit: string; trial: string } | null>(null);
   useLayoutEffect(() => {
@@ -27,37 +33,127 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
     const link = originalLink?.visit === visit ? document.getElementById(originalLink.id) : null;
     (link ?? heading.current)?.focus();
     focused.current = { visit, trial: value.id };
-    originalLink = undefined;
-  }, [visit, value.id]);
+    if (!membership) originalLink = undefined;
+  }, [visit, value.id, membership]);
+  if (membership)
+    return (
+      <ObjectDetailSection>
+        <HistoryNotice
+          label="返回工资试算"
+          onReturn={() => {
+            if (location.state?.payrollMembership) navigate(-1);
+            else {
+              const next = new URLSearchParams(params);
+              next.delete('membershipRevision');
+              navigate('?' + next, { replace: true });
+            }
+          }}
+        />
+        {selected && history ? (
+          <>
+            <Typography component="h2" ref={heading} tabIndex={-1}>
+              计薪归属原件
+            </Typography>
+            <ObjectDetailField label="工资组">{selected.group.name}</ObjectDetailField>
+            <ObjectDetailField label="本任职分配">{selected.percent}%</ObjectDetailField>
+            <ObjectDetailField label="归组依据">{selected.selectionBasis}</ObjectDetailField>
+            <ObjectDetailField label="支付主体">{selected.group.employerName}</ObjectDetailField>
+            <ObjectDetailField label="工资定义">
+              {selected.group.definitionName || selected.group.definitionId}
+            </ObjectDetailField>
+            <ObjectDetailField label="归属修订">{selected.membershipRevision}</ObjectDetailField>
+            <ObjectDetailField label="任职来源">{selected.assignmentSource}</ObjectDetailField>
+          </>
+        ) : (
+          <Typography>所选归属原件不可用</Typography>
+        )}
+      </ObjectDetailSection>
+    );
   return (
     <ObjectDetailSection>
       <Typography component="h2" className="object-section-title" tabIndex={-1} ref={heading}>
         试算结果
       </Typography>
-      <ObjectDetailField label="基本工资试算毛薪">{money(value.gross)} 元</ObjectDetailField>
+      <ObjectDetailField label={value.lines.some((l) => l.allowance) ? '试算毛薪' : '基本工资试算毛薪'}>
+        {money(value.gross)} 元
+      </ObjectDetailField>
       <ObjectDetailField label="工资期">
         {value.calendar.month} · {value.calendarName} ·{' '}
-        {value.calendar.basis === 'WEEKDAYS' ? '周一至周五' : '自然日'}
+        {value.calendar.basis === 'MIXED' ? '按期间折算' : value.calendar.basis === 'WEEKDAYS' ? '周一至周五' : '自然日'}
       </ObjectDetailField>
       <ObjectDetailField label="状态">{trialStatus[value.status]}</ObjectDetailField>
       {value.lines.map((line) => (
-        <Stack key={line.from} spacing={0.5}>
+        <Stack key={line.from + line.adoptionId + (line.member?.group.id || '')} spacing={0.5}>
           <Typography component="h3" variant="subtitle2">
-            基本工资 · {line.from} 起，至 {line.until} 前
+            {line.allowance?.name || '基本工资'} · {line.from} 起，至 {line.until} 前
           </Typography>
+          {line.member && (
+            <>
+              <ObjectDetailField label="工资组">{line.member.group.name}</ObjectDetailField>
+              <ObjectDetailField label="计划支付日">{line.member.calendar.payDate}</ObjectDetailField>
+              {history && (
+                <Link
+                  id={'member-' + line.adoptionId + '-' + line.from + '-' + line.member.group.id}
+                  state={{ payrollMembership: true }}
+                  onClick={(e) => {
+                    originalLink = { visit, id: e.currentTarget.id };
+                  }}
+                  to={
+                    '?' +
+                    new URLSearchParams({
+                      ...Object.fromEntries(params),
+                      membershipRevision: line.member.membershipRevision,
+                    })
+                  }
+                >
+                  查看归组原件
+                </Link>
+              )}
+            </>
+          )}
           <ObjectDetailField label="原约定">
             {money(line.amount)} 元/{line.frequency === 'YEAR' ? '年' : '月'}
           </ObjectDetailField>
           <ObjectDetailField label="原报价折算期数">{line.mapping.factor}</ObjectDetailField>
           <ObjectDetailField label="覆盖量 / 完整期分母">
-            {line.covered} / {value.calendar.denominator}
+            {line.covered} / {line.member?.calendar.denominator ?? value.calendar.denominator}
           </ObjectDetailField>
           <ObjectDetailField label="舍入前金额（元）">{line.exact}</ObjectDetailField>
           <details>
             <summary>查看采用依据</summary>
+            {line.allowance && (
+              <>
+                <ObjectDetailField label="享受口径">
+                  {line.allowance.entitlement === 'PERSON' ? '按人' : '按任职'} ·{' '}
+                  {line.allowance.entitlementMonth}
+                </ObjectDetailField>
+                <ObjectDetailField label="金额取法">
+                  {line.allowance.mode === 'FIXED' ? '个人固定额' : '随计划标准'}
+                </ObjectDetailField>
+                <ObjectDetailField label="计划及资格原版">
+                  {line.allowance.planSource} · {line.allowance.scopeVersion}
+                </ObjectDetailField>
+              </>
+            )}
+            {line.member && (
+              <>
+                <ObjectDetailField label="归组依据">
+                  {line.member.selectionBasis} · {line.member.percent}%
+                </ObjectDetailField>
+                <ObjectDetailField label="支付主体">{line.member.group.employerName}</ObjectDetailField>
+                <ObjectDetailField label="归组原件">{line.member.membershipRevision}</ObjectDetailField>
+                <ObjectDetailField label="日历修订">{line.member.calendar.revision}</ObjectDetailField>
+                <ObjectDetailField label="计薪日">{line.member.calendar.days.join('、')}</ObjectDetailField>
+                {line.member.calendar.adjustment && (
+                  <ObjectDetailField label="支付日调整依据">
+                    {line.member.calendar.adjustment}
+                  </ObjectDetailField>
+                )}
+              </>
+            )}
             <ObjectDetailField label="核定修订">{line.revision}</ObjectDetailField>
             <ObjectDetailField label="项目映射">
-              {line.mapping.from} 起 · {line.mapping.revision}
+              {line.mapping.item || value.item} · {line.mapping.from} 起 · {line.mapping.revision}
             </ObjectDetailField>
           </details>
           {line.appliedSteps.length > 0 && (
@@ -65,7 +161,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
           )}
           {history && (
             <Link
-              id={'trial-original-' + line.from}
+              id={'trial-original-' + line.adoptionId + '-' + line.from + '-' + (line.member?.group.id || '')}
               onClick={(e) => {
                 originalLink = { visit, id: e.currentTarget.id };
               }}
@@ -76,15 +172,19 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
                 '/assignments/' +
                 value.assignmentId +
                 '?' +
-                new URLSearchParams({ tab: 'pay', award: line.awardId, awardRevision: line.revision })
+                new URLSearchParams(
+                  line.allowance
+                    ? { tab: 'pay', allowanceId: line.awardId, allowanceRevision: line.revision }
+                    : { tab: 'pay', award: line.awardId, awardRevision: line.revision },
+                )
               }
             >
-              查看核定原件
+              {line.allowance ? '查看待遇原件' : '查看核定原件'}
             </Link>
           )}
         </Stack>
       ))}
-      <ObjectDetailField label="舍入规则">各段按原额计算，基本工资合计四舍五入到分</ObjectDetailField>
+      <ObjectDetailField label="舍入规则">各段按原额计算，各工资项目合计四舍五入到分</ObjectDetailField>
       <details>
         <summary>日历、任职及规则版本</summary>
         <ObjectDetailField label="日历标识">{value.calendarId}</ObjectDetailField>

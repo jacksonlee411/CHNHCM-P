@@ -22,11 +22,17 @@ type payrollCase struct {
 	f                              *fixture
 	b                              *browser
 	id, pay, term, plan, frequency string
+	sample                         assignmentFixture
+	grade                          string
+	group                          planBody
 }
 
 func newPayrollCase(t *testing.T, frequency string) *payrollCase {
+	return newPayrollNamed(t, frequency, "基本工资试算")
+}
+func newPayrollNamed(t *testing.T, frequency, name string) *payrollCase {
 	const entry = "2026-11-01"
-	x := setupDatedAssignment(t, entry, "基本工资试算")
+	x := setupDatedAssignment(t, entry, name)
 	b, f := x.h.b, x.h.f
 	staff := staffing307{t, f, b}
 	grade := staff.create("grade", "P5", "")["id"].(string)
@@ -35,7 +41,7 @@ func newPayrollCase(t *testing.T, frequency string) *payrollCase {
 	f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", f.instance, b.subject, id)
 	root := "/api/v1/assignments/" + id
 	b.call("POST", root+"/grade-records", planBody{"businessDate": entry, "expectedSourceVersion": b.call("GET", root+"?businessAt="+entry, nil, "", 200)["sourceVersion"], "grade": grade, "notice": "P5 任用依据"}, foundation.NewID(), 200)
-	values := planBody{"form": "RANGE", "minimum": "5000", "maximum": "15000", "guidance": "10000"}
+	values := planBody{"form": "RANGE", "minimum": "2000", "maximum": "15000", "guidance": "10000"}
 	if frequency == "YEAR" {
 		values = planBody{"form": "FIXED", "amount": "100000"}
 	}
@@ -43,7 +49,7 @@ func newPayrollCase(t *testing.T, frequency string) *payrollCase {
 	plan := newPlan210("BASIC-223", planBody{"mode": "ENTERPRISE"}, sourceRow210(grade, rate, frequency))
 	plan["effectiveDate"] = entry
 	saved := b.call("POST", plans210, plan, foundation.NewID(), 200)
-	return &payrollCase{t, f, b, id, "/api/v1/compensation/assignments/" + id + "/base-pay", payrollAPI + "/assignments/" + id, saved["objectId"].(string), frequency}
+	return &payrollCase{t, f, b, id, "/api/v1/compensation/assignments/" + id + "/base-pay", payrollAPI + "/assignments/" + id, saved["objectId"].(string), frequency, x, grade, nil}
 }
 func (x *payrollCase) award(action, day, amount string, prior planBody) planBody {
 	v := x.b.call("GET", x.pay+"/context?businessAt="+day+"&planId="+x.plan, nil, "", 200)
@@ -72,16 +78,27 @@ func (x *payrollCase) source(a planBody) planBody {
 	return nil
 }
 func (x *payrollCase) period(month, basis string) string {
-	return x.b.call("POST", payrollAPI+"/periods", planBody{"month": month, "basis": basis}, "", 200)["id"].(string)
+	if x.group == nil {
+		x.permitPayroll()
+		x.group = x.payGroup("PG-BASE", basis, 10)
+		x.membership(x.group, "2026-11-01", "首次任用通知", "")
+	}
+	cal := x.memberCalendar(x.group, month, "", "", "")
+	return cal["periodId"].(string)
 }
-func (x *payrollCase) mapping(version, factor int, expected string) planBody {
-	return x.b.call("POST", x.term+"/mapping", planBody{"version": version, "from": "1900-01-01", "frequency": x.frequency, "factor": factor, "expectedRevision": expected}, "", 200)
+func (x *payrollCase) mapping(factor int, expected string) planBody {
+	return x.mapOn("1900-01-01", "BASIC", factor, expected)
+}
+func (x *payrollCase) mapOn(day, item string, factor int, expected string) planBody {
+	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt=2027-04-01", nil, "", 200)
+	id := component210(plan["record"].(planBody), "BASIC")["id"]
+	return x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": id, "purpose": "BASE_PAY", "from": day, "frequency": x.frequency, "factor": factor, "item": item, "expectedRevision": expected}, foundation.NewID(), 200)
 }
 func (x *payrollCase) recover() planBody {
 	return x.b.call("POST", x.term+"/recover", planBody{}, "", 200)
 }
 func (x *payrollCase) run(period, key string) planBody {
-	return x.b.call("POST", x.term+"/trials", planBody{"calendarId": period}, key, 200)
+	return x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, key, 200)
 }
 func (x *payrollCase) restart() {
 	f := x.f
@@ -143,15 +160,15 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 			if state["received"] != float64(1) || state["adopted"] != float64(0) || !strings.Contains(source(state)["issue"].(string), "缺少") {
 				t.Fatal(state)
 			}
-			x.b.call("POST", x.term+"/trials", planBody{"calendarId": period}, foundation.NewID(), 409)
+			x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
 			if tc.freq == "YEAR" {
-				wrong := x.mapping(1, 1, "")
+				wrong := x.mapping(1, "")
 				if !strings.Contains(source(x.recover())["issue"].(string), "频率") {
 					t.Fatal("缺失因子冲突")
 				}
-				x.mapping(1, 12, wrong["revision"].(string))
+				x.mapping(12, wrong["revision"].(string))
 			} else {
-				x.mapping(1, 1, "")
+				x.mapping(1, "")
 			}
 			if tc.freq == "MONTH" {
 				x.f.exec("CREATE TRIGGER simulate_interrupted_adoption BEFORE UPDATE OF adopted ON payroll.progress FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()")
@@ -199,7 +216,7 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 			}
 			if tc.freq == "MONTH" {
 				prior := line["mapping"].(planBody)["revision"]
-				replacement := x.b.call("POST", x.term+"/mapping", planBody{"version": 1, "from": "2027-02-22", "frequency": "MONTH", "factor": 1, "expectedRevision": prior}, "", 200)
+				replacement := x.mapOn("2027-02-22", "BASIC", 1, prior.(string))
 				segments := x.run(period, foundation.NewID())
 				lines := segments["lines"].([]any)
 				if segments["gross"] != tc.gross || len(lines) != 2 || lines[0].(planBody)["covered"] != float64(5) || lines[1].(planBody)["covered"] != float64(5) || lines[1].(planBody)["mapping"].(planBody)["revision"] != replacement["revision"] {
@@ -207,7 +224,7 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 				}
 			}
 			reader := x.f.login("reader", x.f.readPassword)
-			reader.call("POST", x.term+"/trials", planBody{"calendarId": period}, foundation.NewID(), 403)
+			reader.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 403)
 			reader.call("POST", path+"/cancel", planBody{}, "", 403)
 			x.f.exec("UPDATE access.subject_grant SET read_fields=ARRAY[]::text[] WHERE principal_id=$1 AND action='payroll.read'", x.b.subject)
 			if x.b.call("GET", payrollAPI+"/access?assignmentId="+x.id, nil, "", 200)["read"] != false {
@@ -228,7 +245,7 @@ func TestPayrollTrialOrderedCorrections(t *testing.T) {
 	x := newPayrollCase(t, "MONTH")
 	original := x.award("FIRST", "2027-01-01", "10000", nil)
 	first := x.source(original)
-	x.mapping(1, 1, "")
+	x.mapping(1, "")
 	x.recover()
 	april := x.award("ADJUST", "2027-04-01", "12000", nil)
 	feb := x.award("ADJUST", "2027-02-01", "11000", nil)
@@ -312,7 +329,7 @@ func TestPayrollTrialOrderedCorrections(t *testing.T) {
 	// Use a pending Inbox row to model the transport discrepancy with the real M09 source.
 	fork := x.award("ADJUST", "2027-06-01", "13000", nil)
 	forkRef := src(fork)
-	x.f.exec(`INSERT INTO payroll.inbox(instance_id,assignment_id,version,delivery_id,envelope)
+	x.f.exec(`INSERT INTO payroll.inbox(instance_id,source_id,version,delivery_id,envelope)
 	SELECT instance_id,assignment_id,version,delivery_id,jsonb_set(envelope,'{original,amount}','"13001.00"'::jsonb)
 	FROM compensation.award_delivery WHERE instance_id=$1 AND delivery_id=$2`, x.f.instance, forkRef["deliveryId"])
 	x.b.call("POST", x.term+"/receive", forkRef, "", 409)
@@ -354,11 +371,11 @@ func TestPayrollFromSavedAward(t *testing.T) {
 	if src := detail["sources"].([]any)[0].(planBody); src["from"] != "2027-02-15" || src["until"] != "2027-03-01" || src["revision"] != a["revision"] {
 		t.Fatal("本期来源边界错误", src)
 	}
-	problem := x.b.call("POST", x.term+"/trials", planBody{"calendarId": period}, foundation.NewID(), 409)
+	problem := x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
 	if !strings.Contains(problem["message"].(string), "映射") {
 		t.Fatal(problem)
 	}
-	x.mapping(1, 1, "")
+	x.mapping(1, "")
 	if readRow(desk)["canRun"] != true {
 		t.Fatal("补齐映射后应可直接执行试算")
 	}

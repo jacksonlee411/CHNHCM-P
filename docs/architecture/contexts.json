@@ -319,6 +319,16 @@
           "entry_source": "apps/web/src/features/compensation/basePay.ts",
           "source": "internal/contexts/compensation/infra/postgres/delivery.go",
           "evidence": "docs/verification/223-basic-pay-save-retest.md"
+        },
+        {
+          "module": "M09",
+          "capability": "具名资格组与个人待遇",
+          "state": "verified_slice",
+          "scope": "计划整版维护允许组、排除与组合基准。按人或任职核给固定额及随标待遇，保留发薪任职、变更、制度原版及分别下发的来源。",
+          "entry": "/api/v1/compensation/assignments/{assignmentId}/allowances",
+          "entry_source": "apps/web/src/features/compensation/AllowancePanel.tsx",
+          "source": "internal/contexts/compensation/infra/postgres/allowances.go",
+          "evidence": "docs/verification/225-payroll-product-acceptance.md"
         }
       ]
     },
@@ -339,6 +349,16 @@
           "entry_source": "apps/web/src/features/payroll/Workbench.tsx",
           "source": "internal/contexts/payroll/infra/postgres/trial.go",
           "evidence": "docs/verification/223-basic-pay-save-retest.md"
+        },
+        {
+          "module": "M10",
+          "capability": "工资组、成员日历与多来源试算",
+          "state": "verified_slice",
+          "scope": "按任职有效归组、成员日历及当前金额办理权试算，同期分别采用基本工资和已核给月津贴。查询共享工资项目对应、历史试算与原件。",
+          "entry": "/payroll/workbench",
+          "entry_source": "apps/web/src/features/payroll/Workbench.tsx",
+          "source": "internal/contexts/payroll/infra/postgres/trial.go",
+          "evidence": "docs/verification/225-payroll-product-acceptance.md"
         }
       ]
     },
@@ -418,6 +438,16 @@
           "entry_source": "apps/web/src/features/compensation/plans.ts",
           "source": "internal/contexts/configuration/application/applicability.go",
           "evidence": "docs/verification/210-compensation-i2.md"
+        },
+        {
+          "module": "X02",
+          "capability": "按日维护薪酬计划推荐顺序",
+          "state": "verified_slice",
+          "scope": "企业按生效日保存合格计划的推荐顺序与原修订，M09 在核给时重验资格。",
+          "entry": "/settings/compensation/plan-recommendations",
+          "entry_source": "apps/web/src/features/compensation/PlanRecommendations.tsx",
+          "source": "internal/contexts/configuration/infra/postgres/recommendations.go",
+          "evidence": "docs/verification/225-payroll-product-acceptance.md"
         }
       ]
     },

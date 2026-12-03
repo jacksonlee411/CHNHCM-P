@@ -251,7 +251,7 @@
 | <a id="term-m09-graderate"></a>GradeRate<br>别名／原称：Grade Rate、职级费率 | 职级薪酬标准 | 与职级关联的金额或区间，包含币种、频率和有效期；用于定薪校验及预算参考。 |
 | <a id="term-m09-rate"></a>Rate<br>别名／原称：费率、工资率 | 计薪标准 | 按币种、单位和频率表示的金额、单价或比例，可用于时薪、津贴等计算；具体类型应明确。 依据：[rates](#source-rates)。 |
 | <a id="term-m09-compensationaward"></a>CompensationAward<br>别名／原称：个人授予、薪酬授予 | 个人薪酬核定 | 确认某人或任职的定薪、调薪或激励安排及依据的目标对象；核定不等同于工资支付。 |
-| <a id="term-m09-awarddelivery"></a>AwardDelivery | 薪酬核定下发记录 | 向工资域交付适用于该任职的约定金额或小时单价、币种、频率、单位及准确授予版本。工资域依自身计薪规则保存采用、换算及期间分摊。 依据：[ddd-contracts](#source-ddd-contracts)。 |
+| <a id="term-m09-awarddelivery"></a>AwardDelivery | 薪酬核定下发记录 | 向工资域交付原待遇身份、确切核定修订、发薪任职、约定金额或单价、币种、频率及单位。按人津贴按有效安排指定发薪任职。工资域保存采用、换算及期间分摊。 依据：[ddd-contracts](#source-ddd-contracts)。 |
 | <a id="term-m09-budgetestimate"></a>BudgetEstimate<br>别名／原称：预算报价、职位报价 | 薪酬预算测算值 | 依据薪酬标准等估算的编制预算参考金额；不是个人已生效薪酬或外部商业报价。 |
 | <a id="term-m09-basic-salary"></a>Basic Salary | 基本工资 | 按岗位或任职约定的基本报酬项目，金额、频率、包含范围及对应工资项目由有效薪酬配置确定。 依据：[cr2018](#source-cr2018)。 原文定位：华润PDF第255页（CD_CRH0_2301）。 |
 | <a id="term-m09-allowances-and-subsidies"></a>Allowances and Subsidies<br>别名／原称：津贴/补贴 | 津贴补贴 | 按岗位、工作条件或企业安排等设置的津贴和补贴项目；种类、标准、适用及计薪税务处理分别采用相应规则。 依据：[cr2018](#source-cr2018)。 原文定位：华润PDF第255页（CD_CRH0_2301）。 |

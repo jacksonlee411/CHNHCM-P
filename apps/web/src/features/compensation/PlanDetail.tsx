@@ -336,7 +336,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
               }}
             />
           ) : (
-            current && <PlanFacts record={current} code={visibleCode} />
+            current && <PlanFacts record={current} code={visibleCode} planId={data ? id : undefined} />
           )}
         </ObjectViewPanels>
         </ObjectDetailSheet>

@@ -3,7 +3,9 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
+	"sort"
 
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
@@ -63,7 +65,7 @@ func (s *Store) scopeView(ctx context.Context, u *unit, policy cfg.Policy, histo
 			out.Restricted = true
 			continue
 		}
-		m := c.ScopeMember{Dimension: member.Dimension, ID: member.ID, Exclude: member.Exclude, Name: member.Name}
+		m := c.ScopeMember{Group: member.Group, Dimension: member.Dimension, ID: member.ID, Exclude: member.Exclude, Name: member.Name}
 		if has(grant.ReadFields, "code") {
 			m.Code = member.Code
 		}
@@ -135,13 +137,17 @@ func (s *Store) projectPlan(ctx context.Context, u *unit, owner string, v planVi
 	if mode == planList || !has(f, "components") {
 		return out, nil
 	}
-	rateRows := map[string][]c.PlanRate{}
+	rates := map[d.RateLink]c.PlanRate{}
 	for _, item := range r.Data.Components {
-		row := c.PlanComponent{ID: item.ID, Code: item.Code, Name: item.Name, Nature: item.Nature, Method: item.Method, Currency: item.Currency, Frequency: item.Frequency, Unit: item.Unit, Precision: item.Precision}
+		row := c.PlanComponent{Entitlement: item.Entitlement, ID: item.ID, Code: item.Code, Name: item.Name, Nature: item.Nature, Method: item.Method, Currency: item.Currency, Frequency: item.Frequency, Unit: item.Unit, Precision: item.Precision}
 		if has(f, "amount") {
 			row.Amount = item.Amount
 		}
 		if has(f, "percentage") && has(f, "amount") {
+			if item.Basis != nil {
+				b := c.BasisGroup(*item.Basis)
+				row.Basis = &b
+			}
 			row.BaseID, row.Percent, row.Rounding = item.BaseID, item.Percent, item.Rounding
 		}
 		if v.rateReference {
@@ -150,52 +156,77 @@ func (s *Store) projectPlan(ctx context.Context, u *unit, owner string, v planVi
 				if e != nil {
 					return out, e
 				}
+				rates[link] = rate
 				row.Rates = append(row.Rates, rate)
 			}
-			rateRows[item.ID] = row.Rates
 		}
 		out.Components = append(out.Components, row)
 	}
 	if !has(f, "amount") || !has(f, "percentage") {
 		return out, nil
 	}
-	byID := map[string]d.Component{}
-	for _, item := range r.Data.Components {
-		byID[item.ID] = item
-	}
 	for i := range out.Components {
 		row := &out.Components[i]
-		if row.Method != "PERCENT" {
-			continue
-		}
-		base := byID[row.BaseID]
-		for n := 0; base.Method == "PERCENT" && n < len(byID); n++ {
-			base = byID[base.BaseID]
-		}
-		quote := func(rate c.PlanRate, record *c.RateRecord, from, end string) {
-			amount, ok := d.TargetQuote(r.Data.Components, row.ID, rate.GradeID, func(link d.RateLink) (string, bool) {
-				if link.RateID == rate.RateID && record != nil && record.Form == "FIXED" && record.Amount != "" {
-					return record.Amount, true
-				}
-				return "", false
-			})
-			if ok {
-				row.Targets = append(row.Targets, c.Target{GradeID: rate.GradeID, Amount: amount, From: from, EndInclusive: end})
-			}
-		}
-		if base.Method == "FIXED" {
-			quote(c.PlanRate{}, nil, "", "")
-		}
-		for _, rate := range rateRows[base.ID] {
-			if len(rate.Periods) == 0 {
-				quote(rate, rate.Record, "", "")
-			}
-			for _, period := range rate.Periods {
-				quote(rate, period.Record, period.From, period.EndInclusive)
-			}
+		if row.Method == "PERCENT" {
+			row.Targets = projectTargets(r.Data.Components, row.ID, rates)
 		}
 	}
 	return out, nil
+}
+
+// Split a target only at changes to rates used by its own basis, including nested groups.
+func projectTargets(items []d.Component, target string, rates map[d.RateLink]c.PlanRate) []c.Target {
+	links := d.TargetRateLinks(items, target)
+	datesByGrade := map[string]map[string]bool{}
+	if len(links) == 0 {
+		datesByGrade[""] = map[string]bool{"": true}
+	}
+	for _, link := range links {
+		rate, visible := rates[link]
+		if !visible {
+			continue
+		}
+		dates := datesByGrade[link.GradeID]
+		if dates == nil {
+			dates = map[string]bool{}
+			datesByGrade[link.GradeID] = dates
+		}
+		if len(rate.Periods) == 0 {
+			dates[""] = true
+		}
+		for _, period := range rate.Periods {
+			dates[period.From] = true
+		}
+	}
+	var targets []c.Target
+	for _, grade := range slices.Sorted(maps.Keys(datesByGrade)) {
+		for _, from := range slices.Sorted(maps.Keys(datesByGrade[grade])) {
+			end := ""
+			amount, ok := d.TargetQuote(items, target, grade, func(link d.RateLink) (string, bool) {
+				rate := rates[link]
+				record := rate.Record
+				if len(rate.Periods) > 0 {
+					index := sort.Search(len(rate.Periods), func(i int) bool { return rate.Periods[i].From > from }) - 1
+					if index < 0 {
+						return "", false
+					}
+					period := rate.Periods[index]
+					if period.EndInclusive != "" && (end == "" || period.EndInclusive < end) {
+						end = period.EndInclusive
+					}
+					record = period.Record
+				}
+				if record == nil || record.Form != "FIXED" || record.Amount == "" {
+					return "", false
+				}
+				return record.Amount, true
+			})
+			if ok && (end == "" || from <= end) {
+				targets = append(targets, c.Target{GradeID: grade, Amount: amount, From: from, EndInclusive: end})
+			}
+		}
+	}
+	return targets
 }
 func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d.RateLink, day, planUntil, declaredEnd string, mode planProjection) (out c.PlanRate, err error) {
 	out = c.PlanRate{RateID: link.RateID, GradeID: link.GradeID}

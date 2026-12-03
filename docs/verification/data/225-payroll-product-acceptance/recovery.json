@@ -1,0 +1,69 @@
+{
+  "backup": "payroll-list-4380-20261201T111055",
+  "dumpSHA256": "4aa4a75e269f70c2085c9dad18bc3d8f3ffb06574f3b7ece7d1d51aedfe68fbe",
+  "beforeAfter": {
+    "compensation.award_revision": "7|4c3eb0a6df622225919b4537dc6a760c",
+    "compensation.award_period": "6|5415be32f025a6cfdb45299f20a8c988",
+    "compensation.award_delivery": "6|195fad71ab681fa18f6e1319e9e6a162",
+    "compensation.delivery_receipt": "3|62589d17a7fde133ec450effc0f0d645",
+    "compensation.delivery_outbox": "6|98d521ec6ccf095d7b2834d8cc89f86b",
+    "payroll.inbox": "2|e1f9a18eb5bbf49be4aebef87e43ca8a",
+    "payroll.input": "2|ce7c1ec37a16f688d2aa2f44ca4ee18d",
+    "payroll.adoption": "2|302993106b932e9750db77824f2b4178",
+    "payroll.progress": "2|78d8bd6f82ec73b250eb9cb1d31f41b6",
+    "payroll.basic_scheme": "1|59057c28310a78dadd652b7b7c1f9143",
+    "payroll.calendar_period": "2|8601016f7828041b9aa237b63109a655",
+    "payroll.allocation": "2|fc2aa3922c3a8675a4edb36877039a39",
+    "payroll.mapping": "2|dee153a235aa8ae6668024bf6b09b675",
+    "payroll.trial": "5|ecc30991c79263158bcdcf8ab2022205"
+  },
+  "interruption": "rolled back",
+  "retry": "passed twice",
+  "trials": [
+    {
+      "id": "039b93f9-618e-4847-9e48-f07601b1e8a7",
+      "periodId": "586a3e63-00a2-4901-8e61-250b795a82c8",
+      "assignment": "894cb7f0-72e1-4ff0-8bd6-7ff31085d7c3",
+      "request": "4ee0b1fe-63d8-4508-b748-60650abdaaf5",
+      "gross": "2500.00",
+      "adoption": "f463b0e2-de03-4bc0-bfc0-14e40d18111e",
+      "award": "4958c09d-ee29-41dd-b85c-dcd96f6aa1a4"
+    },
+    {
+      "id": "133bcc29-a5cc-4b71-b2ea-8f5e40ea8038",
+      "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+      "assignment": "6adedd4d-2b28-4a08-8e81-87a131fccc48",
+      "request": "fa2e1a29-a3ed-43db-9698-438f07fa7fef",
+      "gross": "5555.56",
+      "adoption": "d7f242ae-f477-4d33-8c76-d74f28987d9f",
+      "award": "d2041edb-e9ae-419d-8ab5-3df4ab9c55c4"
+    },
+    {
+      "id": "1830a2d2-5fa5-4f5b-a51a-9878b5b5c518",
+      "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+      "assignment": "6adedd4d-2b28-4a08-8e81-87a131fccc48",
+      "request": "36db1d76-c23d-4a77-9162-b4daee26be24",
+      "gross": "5555.56",
+      "adoption": "d7f242ae-f477-4d33-8c76-d74f28987d9f",
+      "award": "d2041edb-e9ae-419d-8ab5-3df4ab9c55c4"
+    },
+    {
+      "id": "326cfd0f-7ccb-41dc-9f9c-79d598be8497",
+      "periodId": "586a3e63-00a2-4901-8e61-250b795a82c8",
+      "assignment": "894cb7f0-72e1-4ff0-8bd6-7ff31085d7c3",
+      "request": "9ba7cb19-2547-4932-a8cb-e97c6342aa9e",
+      "gross": "2500.00",
+      "adoption": "f463b0e2-de03-4bc0-bfc0-14e40d18111e",
+      "award": "4958c09d-ee29-41dd-b85c-dcd96f6aa1a4"
+    },
+    {
+      "id": "e44071a4-48ac-46e0-962e-652992d7452e",
+      "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+      "assignment": "6adedd4d-2b28-4a08-8e81-87a131fccc48",
+      "request": "3a324312-3063-4164-bd7d-deb40b6fa38b",
+      "gross": "5555.56",
+      "adoption": "d7f242ae-f477-4d33-8c76-d74f28987d9f",
+      "award": "d2041edb-e9ae-419d-8ab5-3df4ab9c55c4"
+    }
+  ]
+}

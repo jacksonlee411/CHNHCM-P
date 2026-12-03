@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Alert, Box, Button, MenuItem, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   recordedTime,
@@ -12,7 +12,7 @@ import {
 } from '@chnhcm/ui';
 import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import { message, useRead } from '../../shared/useRead';
-import { usePageTitle } from '../../shared/navigation';
+import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../shared/navigation';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { useRuleSubmission } from '../readiness/useRuleSubmission';
 import { awardLabels } from '../compensation/basePay';
@@ -28,9 +28,7 @@ const base = '/api/v1/payroll/assignments/{assignmentId}';
 type Session = Models['Principal'];
 type Source = Models['PayrollDelivery'];
 type Trial = Models['PayrollTrial'];
-type Draft =
-  | { kind: 'period'; month: string; basis: string }
-  | { kind: 'mapping'; source: Source; from: string; frequency: string; factor: string };
+type Draft = { month: string };
 
 export function Workbench({ session }: { session: Session }) {
   usePageTitle(payrollTitle);
@@ -73,6 +71,7 @@ export function Workbench({ session }: { session: Session }) {
     setParams(next, { replace: true });
   }, [access, period, term, params, query.page, setParams]);
   const path = { assignmentId: term };
+  useDetailOpener(!!person && !!access);
   const [historyFor, setHistoryFor] = useState('');
   const past = useRead(
     person?.history && historyFor === term ? term : undefined,
@@ -159,7 +158,7 @@ export function Workbench({ session }: { session: Session }) {
       ...unwrap(
         await api.POST('/api/v1/payroll/assignments/{assignmentId}/trials', {
           params: { path: { assignmentId: cmd.assignment }, header: { ...header, 'Idempotency-Key': key } },
-          body: { calendarId: cmd.calendar },
+          body: { periodId: cmd.calendar },
         }),
       ),
       outcome: 'accepted',
@@ -174,7 +173,35 @@ export function Workbench({ session }: { session: Session }) {
     }),
     finished: (v) => {
       setError('');
-      setSelection({ assignment: v.assignmentId, period: v.calendar.id, trial: v.id });
+      setSelection({ assignment: v.assignmentId, period: v.periodId, trial: v.id });
+      desk.invalidate();
+    },
+    failed: failure,
+    definitive: (e) => e instanceof ApiError && e.status >= 400 && e.status < 500,
+  });
+  const batch = useRuleSubmission<
+    { assignments: string[]; periodId: string },
+    Models['PayrollBatchReceipt'] & { outcome: 'accepted' }
+  >('payroll-trial-batch', session, {
+    send: async (cmd, key) => ({
+      ...unwrap(
+        await api.POST('/api/v1/payroll/trial-batches', {
+          params: { header: { ...header, 'Idempotency-Key': key } },
+          body: cmd,
+        }),
+      ),
+      outcome: 'accepted',
+    }),
+    resolve: async (submissionId) => ({
+      ...unwrap(
+        await api.GET('/api/v1/payroll/trial-batches/{submissionId}', { params: { path: { submissionId } } }),
+      ),
+      outcome: 'accepted',
+    }),
+    finished: (value) => {
+      const t = value.trials.find((v) => v.assignmentId === term) || value.trials[0];
+      setError('');
+      setSelection({ assignment: t.assignmentId, period: t.periodId, trial: t.id });
       desk.invalidate();
     },
     failed: failure,
@@ -194,35 +221,16 @@ export function Workbench({ session }: { session: Session }) {
   const save = async () => {
     if (!draft) return;
     const same = sessionGuard();
-    if (draft.kind === 'period') {
-      const v = unwrap(
-        await api.POST('/api/v1/payroll/periods', {
-          params: { header },
-          body: { month: draft.month, basis: draft.basis },
-        }),
-      );
-      if (!same() || !alive.current) return;
-      committed.current = true;
-      setSelection({ period: v.id, trial: '' });
-      desk.invalidate();
-    } else {
-      unwrap(
-        await api.POST('/api/v1/payroll/assignments/{assignmentId}/mapping', {
-          params: { path, header },
-          body: {
-            version: draft.source.version,
-            from: draft.from,
-            frequency: draft.frequency,
-            factor: Number(draft.factor),
-            expectedRevision:
-              [...draft.source.mappings].reverse().find((m) => m.from <= draft.from)?.revision ?? '',
-          },
-        }),
-      );
-      if (!same() || !alive.current) return;
-      desk.invalidate();
-      result.invalidate();
-    }
+    const v = unwrap(
+      await api.POST('/api/v1/payroll/periods', {
+        params: { header },
+        body: { month: draft.month },
+      }),
+    );
+    if (!same() || !alive.current) return;
+    committed.current = true;
+    setSelection({ period: v.id, trial: '' });
+    desk.invalidate();
     close();
   };
   const select = (changes: Record<string, string>) => {
@@ -241,16 +249,12 @@ export function Workbench({ session }: { session: Session }) {
     return () => clearTimeout(timer);
   }, [refresh, access]);
   const lostAccess = desk.status === 401 || desk.status === 403 || desk.status === 404;
-  const sourceUnavailable =
-    draft?.kind === 'mapping' &&
-    !!person &&
-    ![...(person.sources || []), person.blocker].some((s) => s?.deliveryId === draft.source.deliveryId);
   useEffect(() => {
-    if ((access && !access.configure) || lostAccess || sourceUnavailable) {
+    if ((access && !access.configure) || lostAccess) {
       setDraft(undefined);
       setDirty(false);
     }
-  }, [access, lostAccess, sourceUnavailable]);
+  }, [access, lostAccess]);
   useLayoutEffect(() => {
     if (draft || !access || !restoreControl.current) return;
     const target = document.getElementById(lastControl.current) || document.getElementById('payroll-more');
@@ -260,13 +264,13 @@ export function Workbench({ session }: { session: Session }) {
     }
   }, [draft, access]);
   const availableResult =
-    result.data?.assignmentId === term && result.data?.calendar.id === period ? result.data : undefined;
+    result.data?.assignmentId === term && result.data?.periodId === period ? result.data : undefined;
   const fetchError =
     desk.error ||
     past.error ||
     result.error ||
     (result.data && !availableResult ? '所选试算与工资期或任职不符' : undefined);
-  const blocked = busy || submission.busy;
+  const blocked = busy || submission.busy || batch.busy;
   const run = (id: string) => {
     submission.start();
     void submission.submit({ assignment: id, calendar: period });
@@ -296,6 +300,15 @@ export function Workbench({ session }: { session: Session }) {
           {error || fetchError}
         </Alert>
       )}
+      {batch.pending.map((ref) => (
+        <Alert
+          key={ref.submissionId}
+          severity="info"
+          action={<Button onClick={() => void batch.recover(ref)}>按原号查回</Button>}
+        >
+          多岗试算申请 {ref.submissionId}
+        </Alert>
+      ))}
       {submission.pending.map((ref) => (
         <Alert
           key={ref.submissionId}
@@ -310,26 +323,42 @@ export function Workbench({ session }: { session: Session }) {
   const sourceLine = (s: Source, editable: boolean) => (
     <Stack key={s.deliveryId + s.from} spacing={0.5} alignItems="flex-start">
       <Typography>
-        {awardLabels[s.action]} · {s.from}
-        {s.until && ' 至 ' + s.until + ' 前'} · {money(s.amount)} 元/{s.frequency === 'YEAR' ? '年' : '月'}
+        {s.name || awardLabels[s.action]} · {s.from}
+        {s.until && ' 至 ' + s.until + ' 前'} · {money(s.amount)} 元/
+        {s.frequency === 'YEAR' ? '年' : s.frequency === 'DAY' ? '日' : '月'}
       </Typography>
-      {s.issue && <Alert severity="warning">{s.issue}</Alert>}
+      {s.issue && (
+        <Alert severity="warning">
+          {s.issue}
+          {editable && !s.mapping && !access?.configure && ' · 请由工资配置管理员补齐'}
+        </Alert>
+      )}
       {editable && access?.configure && (
         <Button
+          component={Link}
           id={'mapping-' + s.deliveryId + '-' + s.from}
           disabled={blocked}
-          onClick={(e) =>
-            edit(
-              {
-                kind: 'mapping',
-                source: s,
-                from: s.mapping?.from || access.defaultEffectiveDate,
-                frequency: s.mapping?.frequency || s.frequency,
-                factor: s.mapping ? String(s.mapping.factor) : '',
-              },
-              e.currentTarget,
-            )
+          onClick={rememberDetailOpener}
+          to={
+            '/payroll/config/mappings?' +
+            new URLSearchParams({ componentId: s.componentId, purpose: s.purpose })
           }
+          state={{
+            payrollReturn: true,
+            openEditor: true,
+            editAt: s.from,
+            dates: [
+              ...new Set([
+                ...(person?.blocker && person.blocker.componentId === s.componentId
+                  ? [person.blocker.from]
+                  : []),
+                ...(person?.sources || [])
+                  .filter((v) => v.componentId === s.componentId)
+                  .flatMap((v) => [v.originalFrom, v.from]),
+                s.from,
+              ]),
+            ],
+          }}
         >
           {s.mapping ? '维护项目映射' : '建立项目映射'}
         </Button>
@@ -355,7 +384,7 @@ export function Workbench({ session }: { session: Session }) {
         messages={feedback}
         error={desk.error}
         denied={desk.status === 403 || desk.status === 401}
-        create={(el) => edit({ kind: 'period', month: '', basis: 'WEEKDAYS' }, el)}
+        create={(el) => edit({ month: '' }, el)}
       />
     );
   return (
@@ -363,11 +392,7 @@ export function Workbench({ session }: { session: Session }) {
       <RecordControl
         identity={
           <Typography component="h1" className="record-control-name">
-            {draft
-              ? draft.kind === 'period'
-                ? '建立工资期'
-                : '基本工资项目映射'
-              : person?.name || '任职工资试算'}
+            {draft ? '建立工资期' : person?.name || '任职工资试算'}
           </Typography>
         }
         navigation={
@@ -403,7 +428,32 @@ export function Workbench({ session }: { session: Session }) {
                   {access?.calendars.find((c) => c.id === period)?.month} · {person.number} ·{' '}
                   {person.recordNumber} 号{person.primary ? '主岗' : '兼岗'}
                 </Typography>
-                {access?.run && (
+                {person.canAssign && (
+                  <Button
+                    component={Link}
+                    onClick={rememberDetailOpener}
+                    id="open-membership"
+                    to={
+                      '/payroll/config/memberships?' +
+                      new URLSearchParams({ assignment: term, businessAt: person.sources?.[0]?.from || '' })
+                    }
+                    state={{ payrollReturn: true }}
+                  >
+                    计薪归属
+                  </Button>
+                )}
+                {person.runMembers && (
+                  <Button
+                    disabled={blocked || !person.canRun}
+                    onClick={() => {
+                      batch.start();
+                      void batch.submit({ assignments: person.runMembers!, periodId: period });
+                    }}
+                  >
+                    试算本期各岗
+                  </Button>
+                )}
+                {person.runAllowed && (
                   <Button variant="contained" disabled={!person.canRun || blocked} onClick={() => run(term)}>
                     执行试算
                   </Button>
@@ -416,7 +466,7 @@ export function Workbench({ session }: { session: Session }) {
       <Box className="page-scroll" data-page-scroll tabIndex={0} role="region" aria-label="工资工作台正文">
         <Stack spacing={2} sx={{ p: 2, overflowWrap: 'anywhere' }}>
           {feedback}
-          {access && draft && access.configure && !sourceUnavailable ? (
+          {access && draft && access.configure ? (
             <ObjectForm>
               <form
                 id="payroll-configuration"
@@ -425,61 +475,30 @@ export function Workbench({ session }: { session: Session }) {
                   void execute(save);
                 }}
               >
-                {draft.kind === 'period' ? (
-                  <ObjectDetailSection title="建立工资期">
-                    <ObjectTextField
-                      required
-                      label="工资月份"
-                      type="month"
-                      value={draft.month}
-                      onChange={(e) => update({ ...draft, month: e.target.value })}
-                      slotProps={{ inputLabel: { shrink: true } }}
-                    />
-                    <ObjectTextField
-                      select
-                      label="计薪日"
-                      value={draft.basis}
-                      onChange={(e) => update({ ...draft, basis: e.target.value })}
-                    >
-                      <MenuItem value="WEEKDAYS">周一至周五</MenuItem>
-                      <MenuItem value="CALENDAR">自然日</MenuItem>
-                    </ObjectTextField>
-                  </ObjectDetailSection>
-                ) : (
-                  <ObjectDetailSection title="基本工资项目映射">
-                    <ObjectDetailField label="工资项目">基本工资</ObjectDetailField>
-                    <ObjectTextField
-                      required
-                      type="date"
-                      label="映射生效日期"
-                      value={draft.from}
-                      onChange={(e) => update({ ...draft, from: e.target.value })}
-                    />
-                    <ObjectTextField
-                      select
-                      label="约定频率"
-                      value={draft.frequency}
-                      onChange={(e) => update({ ...draft, frequency: e.target.value })}
-                    >
-                      <MenuItem value="MONTH">月薪</MenuItem>
-                      <MenuItem value="YEAR">年薪</MenuItem>
-                    </ObjectTextField>
-                    <ObjectTextField
-                      required
-                      label="原报价折算期数"
-                      type="number"
-                      value={draft.factor}
-                      onChange={(e) => update({ ...draft, factor: e.target.value })}
-                    />
-                  </ObjectDetailSection>
-                )}
+                <ObjectDetailSection title="建立工资期">
+                  <ObjectTextField
+                    required
+                    label="工资月份"
+                    type="month"
+                    value={draft.month}
+                    onChange={(e) => update({ ...draft, month: e.target.value })}
+                    slotProps={{ inputLabel: { shrink: true } }}
+                  />
+                </ObjectDetailSection>
               </form>
             </ObjectForm>
           ) : (
             person &&
             access && (
               <ObjectForm>
-                <ObjectDetailSection title="本期基本工资输入">
+                {person.combinedGross && (
+                  <ObjectDetailField label="本期各岗应计合计">
+                    {money(person.combinedGross)} 元
+                  </ObjectDetailField>
+                )}
+                <ObjectDetailSection
+                  title={person.sources?.some((v) => v.sourceId) ? '本期工资输入' : '本期基本工资输入'}
+                >
                   {person.sources?.map((s) => sourceLine(s, true))}
                   {!person.sources?.length && <Typography>本期没有适用的基本工资输入。</Typography>}
                   {person.blocker && (
@@ -531,7 +550,7 @@ export function Workbench({ session }: { session: Session }) {
                   <TrialFacts
                     value={availableResult}
                     history={person.history}
-                    canCancel={access.run && !blocked}
+                    canCancel={!!person.runAllowed && !blocked}
                     cancel={() =>
                       void execute(async () => {
                         unwrap(

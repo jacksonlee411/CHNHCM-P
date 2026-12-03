@@ -29,12 +29,14 @@ const options = (values: Record<string, string>) =>
     </MenuItem>
   ));
 
-function BindingTarget({
+export function BindingTarget({
   kind,
   value,
   choose,
+  optional = false,
 }: {
   kind: 'bu' | 'location';
+  optional?: boolean;
   value: string;
   choose: (v: string) => void;
 }) {
@@ -63,7 +65,7 @@ function BindingTarget({
   return (
     <>
       <ObjectTextField
-        label="搜索绑定目标"
+        label={optional ? (kind === 'bu' ? '搜索适用业务单元' : '搜索适用地点') : '搜索绑定目标'}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         error={!!error}
@@ -71,11 +73,12 @@ function BindingTarget({
       />
       <ObjectTextField
         select
-        required
+        required={!optional}
         label={kind === 'bu' ? '业务单元' : '地点'}
         value={value}
         onChange={(e) => choose(e.target.value)}
       >
+        {optional && <MenuItem value="">不限</MenuItem>}
         {value && !items.some((r) => r.id === value) && (
           <MenuItem value={value}>
             <TargetLabel kind={kind} id={value} />

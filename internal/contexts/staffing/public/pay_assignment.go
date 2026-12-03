@@ -1,8 +1,13 @@
 package public
 
-import "context"
+import (
+	"chnhcm.local/chnhcm/internal/foundation"
+	"context"
+)
 
 type PayAssignment struct {
+	BU                string `json:"-"`
+	Location          string `json:"-"`
 	CurrentDepartment string `json:"-"`
 	// Read-time bounds from the current head. They are independent of the frozen adoption.
 	RecordNumber  int    `json:"-"`
@@ -30,5 +35,7 @@ type PayAssignment struct {
 	Active        bool   `json:"active"`
 }
 type PayAssignments interface {
+	PayCoverageChanged(ctx context.Context, enterprise, subject, assignment, source, today string, period foundation.Period) (bool, error)
+	PayPersonPosts(context.Context, string, string, string, string, string) ([]PayAssignment, error)
 	PayAssignment(ctx context.Context, enterprise, subject, assignment, businessDay, currentDay string, writing bool) (PayAssignment, error)
 }

@@ -1,26 +1,28 @@
 import { useState } from 'react';
-import { Autocomplete, MenuItem, TextField } from '@mui/material';
+import { Autocomplete, Button, MenuItem, TextField } from '@mui/material';
 import { ObjectDetailField, ObjectTextField } from '@chnhcm/ui';
 import { useRead } from '../../shared/useRead';
 import { dimensionNames, scopeCandidates, type NamedChoice, type ScopeChoice } from './plans';
 
-export type ScopeDraft = { mode: '' | 'ENTERPRISE' | 'SELECTED'; choices: NamedChoice[] };
+export type ScopeDraft = { mode: '' | 'ENTERPRISE' | 'SELECTED'; choices: NamedChoice[]; groups?: string[] };
 
 function ScopePicker({
   dimension,
   exclude,
+  groupIndex,
   value,
   onChange,
 }: {
   dimension: ScopeChoice['dimension'];
   exclude: boolean;
+  groupIndex?: number;
   value: NamedChoice[];
   onChange: (v: NamedChoice[]) => void;
 }) {
   const [search, setSearch] = useState('');
   const list = useRead(JSON.stringify([dimension, search]), () => scopeCandidates(dimension, search), 'fresh');
   const label = (exclude ? '排除' : '适用') + dimensionNames[dimension];
-  const id = 'plan-scope-' + dimension + (exclude ? '-exclude' : '');
+  const id = 'plan-scope-' + dimension + (exclude ? '-exclude' : groupIndex ? '-group-' + groupIndex : '');
   const options = (list.data ?? []).map((r) => ({ ...r, dimension, exclude }));
   return (
     <ObjectDetailField inputId={id} label={label}>
@@ -69,6 +71,15 @@ export function PlanScopeEditor({
   onChange: (v: ScopeDraft) => void;
   error?: string;
 }) {
+  const recorded = [...new Set(value.choices.filter(c=>!c.exclude).map(c=>c.group || ''))];
+  const groups = value.groups ?? (recorded.length ? recorded : ['']);
+  const rename = (i:number,name:string) => onChange({...value,groups:groups.map((g,n)=>n===i?name:g),
+    choices:value.choices.map(c=>!c.exclude && (c.group || '')===groups[i]?{...c,group:name}:c)});
+  const picker = (dimension:ScopeChoice['dimension'], exclude:boolean, group='', index?:number) => {
+    const matches = (c:NamedChoice) => c.dimension === dimension && !!c.exclude === exclude && (exclude || (c.group || '') === group);
+    return <ScopePicker key={dimension} dimension={dimension} exclude={exclude} groupIndex={index}
+      value={value.choices.filter(matches)} onChange={items=>onChange({...value,choices:[...value.choices.filter(c=>!matches(c)),...items.map(c=>({...c,group:exclude?undefined:group}))]})}/>;
+  };
   return (
     <div className="object-detail-columns">
       <ObjectTextField
@@ -84,23 +95,17 @@ export function PlanScopeEditor({
         <MenuItem value="ENTERPRISE">企业通用</MenuItem>
         {(dimensions.length > 0 || value.mode === 'SELECTED') && <MenuItem value="SELECTED">指定范围</MenuItem>}
       </ObjectTextField>
-      {value.mode === 'SELECTED' &&
-        dimensions.flatMap((dimension) =>
-          [false, true].map((exclude) => {
-            const matches = (m: NamedChoice) => m.dimension === dimension && !!m.exclude === exclude;
-            return (
-              <ScopePicker
-                key={dimension + exclude}
-                dimension={dimension}
-                exclude={exclude}
-                value={value.choices.filter(matches)}
-                onChange={(items) =>
-                  onChange({ ...value, choices: [...value.choices.filter((m) => !matches(m)), ...items] })
-                }
-              />
-            );
-          }),
-        )}
+      {value.mode === 'SELECTED' && <>
+        {groups.map((group,i)=><fieldset key={i}><legend>{group || '允许组'}</legend>
+          <ObjectTextField label="允许组名称" value={group} onChange={e=>rename(i,e.target.value)} />
+          {dimensions.map(d=>picker(d,false,group,i))}
+          {groups.length>1 && <Button onClick={()=>onChange({...value,groups:groups.filter((_,n)=>i!==n),
+            choices:value.choices.filter(c=>c.exclude || (c.group || '')!==group)})}>移除允许组</Button>}
+        </fieldset>)}
+        <Button onClick={()=>{let i=groups.length+1;while(groups.includes('允许组 '+i)) i++;
+          onChange({...value,groups:[...groups,'允许组 '+i]});}}>添加允许组</Button>
+        <fieldset><legend>全局排除</legend>{dimensions.map(d=>picker(d,true))}</fieldset>
+      </>}
     </div>
   );
 }

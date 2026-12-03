@@ -1,0 +1,87 @@
+{
+  "baseline": "0181931c9bcddcdec87d84751e1a3419cfc30b5c",
+  "assembledUTC": "2026-12-02T05:59:42.445891+00:00",
+  "initialPages": 207,
+  "changedOriginalPNGs": [
+    "A08",
+    "A15",
+    "A18",
+    "A19",
+    "A26",
+    "C07"
+  ],
+  "untouchedOriginalCount": 201,
+  "added": [
+    "A27"
+  ],
+  "finalPages": 208,
+  "stages": {
+    "A": {
+      "original": 26,
+      "delivered": 27,
+      "finalChecks": 361,
+      "issues": 0,
+      "contactSheetSHA256": "df59e28453abf9d54a9b33ca477569d5434b02f8822101dcb92745e1719a7ba2"
+    },
+    "B": {
+      "original": 29,
+      "delivered": 29,
+      "finalChecks": 356,
+      "issues": 0,
+      "contactSheetSHA256": "2dfe4cefcbaace282ea6210d08df40581b315e727bc48d12f2342dcde0f85679"
+    },
+    "C": {
+      "original": 28,
+      "delivered": 28,
+      "finalChecks": 323,
+      "issues": 0,
+      "contactSheetSHA256": "3cbb9a5a2990acca0df34bf47252c9eda74667494ef74a24e5e3ff3e9661f5b5"
+    },
+    "D": {
+      "original": 40,
+      "delivered": 40,
+      "finalChecks": 439,
+      "issues": 0,
+      "contactSheetSHA256": "e5bd837ec1307d64765b88d6797a8221a959241b833137872bc0ad6e01aae9a7"
+    },
+    "E": {
+      "original": 30,
+      "delivered": 30,
+      "finalChecks": 381,
+      "issues": 0,
+      "contactSheetSHA256": "bc4649736fdc6f62225be75f2d7693d7f7066236e41f55a820051c01f2631021"
+    },
+    "F": {
+      "original": 29,
+      "delivered": 29,
+      "finalChecks": 304,
+      "issues": 0,
+      "contactSheetSHA256": "f78f314f602c87cb88a82949967addd95e51bcc264a6cb08a389b4ec3648243a"
+    },
+    "G": {
+      "original": 25,
+      "delivered": 25,
+      "finalChecks": 267,
+      "issues": 0,
+      "contactSheetSHA256": "b6950133cd43bd9d5c8d6798095c2a356549c167e5bbee0a916572599f241801"
+    }
+  },
+  "finalChecks": 2431,
+  "pdfPages": 210,
+  "pdfPixelMatches": 209,
+  "sampleChecks": 141,
+  "galleryJourneys": 15,
+  "nativeGalleryViews": 55,
+  "coverageCases": 24,
+  "objectGroups": 51,
+  "verifiedLocalSourceComponents": 49,
+  "outputSHA256": {
+    "index.html": "2cccbc862abd9a08e90b75445e36c20bc5dacdd44ab1a4642410238fc188ba9e",
+    "overview.png": "23cb5c638de2ab98cc4e47037c795961cf309aaa2974b8eb192d243006a416b8",
+    "payroll-atlas.pdf": "d659b887eeca3ebb38b159a552869a0afea48fb3543a4968db62adceaacf8818"
+  },
+  "configurationPrototypeSHA256": "d5eb2df79290bf477db994311801032cdb97d0c836540a7b985fb138b55f11f7",
+  "maintenanceScenarios": 9,
+  "configurationScenarios": 10,
+  "configurationAdminRoutes": 621
+}

@@ -21,8 +21,8 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 	if !ok {
 		return out, errors.New("assignment source requires transaction")
 	}
-	var person string
-	e := tx.QueryRow(ctx, "SELECT person_id FROM staffing.assignment WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&person)
+	var person, bu string
+	e := tx.QueryRow(ctx, "SELECT person_id,coalesce(bu_id::text,'') FROM staffing.assignment WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&person, &bu)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return out, unknownAssignment()
 	}
@@ -58,9 +58,9 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 	if !allowed {
 		return st.PayAssignment{}, unknownAssignment()
 	}
-	out = st.PayAssignment{CurrentDepartment: currentDepartment, RecordNumber: a.RecordNumber, Cancelled: a.Cancelled, Person: a.Person, Assignment: id, Employment: a.Employment, Employer: a.Employer, Source: a.SourceVersion, Department: a.Department, Job: a.Job, From: a.From, Until: a.Until}
+	out = st.PayAssignment{BU: bu, CurrentDepartment: currentDepartment, RecordNumber: a.RecordNumber, Cancelled: a.Cancelled, Person: a.Person, Assignment: id, Employment: a.Employment, Employer: a.Employer, Source: a.SourceVersion, Department: a.Department, Job: a.Job, From: a.From, Until: a.Until}
 	var grade *h.GradeRef
-	e = tx.QueryRow(ctx, `SELECT department_id,job_id,grade_ref,lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.Department, &out.Job, &grade, &out.SegmentFrom, &out.SegmentUntil)
+	e = tx.QueryRow(ctx, `SELECT department_id,job_id,grade_ref,coalesce(location_id::text,''),lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.Department, &out.Job, &grade, &out.Location, &out.SegmentFrom, &out.SegmentUntil)
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 		return out, e
 	}
@@ -102,6 +102,58 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 		r := job.Records[ix]
 		out.Family, out.JobSource, out.JobRevision = r.Data["jobFamilyId"], job.Source, r.Revision
 		out.JobRecord = r.ID
+	}
+	return out, nil
+}
+
+// PayCoverageChanged compares the immutable term segments actually covering this payroll period.
+func (s *Store) PayCoverageChanged(ctx context.Context, enterprise, subject, id, source, today string, period foundation.Period) (bool, error) {
+	current, err := s.PayAssignment(ctx, enterprise, subject, id, period.From, today, false)
+	if err != nil || current.Source == source {
+		return false, err
+	}
+	if current.Cancelled {
+		return true, nil
+	}
+	tx, ok := dbtx.From(ctx)
+	if !ok {
+		return false, errors.New("pay coverage requires a bound transaction")
+	}
+	var changed bool
+	err = tx.QueryRow(ctx, `SELECT range_agg(period * daterange($5,$6,'[)')) FILTER (WHERE version=$3)
+ IS DISTINCT FROM range_agg(period * daterange($5,$6,'[)')) FILTER (WHERE version=$4)
+ FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version IN ($3,$4)
+ AND period && daterange($5,$6,'[)')`, s.Instance, id, source, current.Source, period.From, period.Until).Scan(&changed)
+	return changed, err
+}
+
+// Apply the same current M04 query scope to each potential paying post.
+func (s *Store) PayPersonPosts(ctx context.Context, enterprise, subject, person, day, today string) ([]st.PayAssignment, error) {
+	tx, ok := dbtx.From(ctx)
+	if !ok {
+		return nil, errors.New("paying posts require a bound transaction")
+	}
+	rows, e := tx.Query(ctx, "SELECT id::text FROM staffing.assignment WHERE instance_id=$1 AND person_id=$2 ORDER BY record_number,id", s.Instance, person)
+	if e != nil {
+		return nil, e
+	}
+	ids, e := pgx.CollectRows(rows, pgx.RowTo[string])
+	if e != nil {
+		return nil, e
+	}
+	out := []st.PayAssignment{}
+	for _, id := range ids {
+		term, e := s.PayAssignment(ctx, enterprise, subject, id, day, today, false)
+		var unavailable *foundation.Fault
+		if errors.As(e, &unavailable) && (unavailable.Status == 403 || unavailable.Status == 404) {
+			continue
+		}
+		if e != nil {
+			return nil, e
+		}
+		if term.Active {
+			out = append(out, term)
+		}
 	}
 	return out, nil
 }
