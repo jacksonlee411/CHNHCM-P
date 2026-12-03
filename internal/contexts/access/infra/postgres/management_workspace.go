@@ -126,6 +126,17 @@ func period(from, until *time.Time) string {
 }
 func (m *manager) grantLabel(g access.ManagedGrant) string {
 	label := m.bindingLabel(g.Role, g.Scope, g.Fields)
+	if g.PayScope != nil {
+		plans := fmt.Sprintf("%d 项计划", len(g.PayScope.Plans))
+		if g.PayScope.PlanMode == "all" {
+			plans = "全部合格计划"
+		}
+		grade := "不限实际职级"
+		if len(g.PayScope.Grades) > 0 {
+			grade = fmt.Sprintf("%d 项实际职级", len(g.PayScope.Grades))
+		}
+		label += fmt.Sprintf(" · %d 个部门 · %s · %s", len(g.PayScope.Departments), grade, plans)
+	}
 	if g.Denied {
 		label = "显式拒绝 · " + label
 	}
@@ -133,6 +144,23 @@ func (m *manager) grantLabel(g access.ManagedGrant) string {
 		label += " · " + g.TargetLabel
 	}
 	return label + " · " + grantSource(g.Source) + " · " + period(g.From, g.Until)
+}
+
+func (m *manager) grantMatches(g access.ManagedGrant, search string) bool {
+	needle := strings.ToLower(search)
+	if strings.Contains(strings.ToLower(m.grantLabel(g)+" "+g.ID), needle) {
+		return true
+	}
+	if g.PayScope != nil {
+		for _, group := range [][]access.ScopeValue{g.PayScope.Departments, g.PayScope.Grades, g.PayScope.Plans} {
+			for _, v := range group {
+				if strings.Contains(strings.ToLower(v.Name+" "+v.Code+" "+v.Path), needle) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (m *manager) mandateLabel(l access.ManagementLimit) string {
@@ -217,7 +245,7 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 				if q.Source != "" && q.Source != g.Source || q.State != "" && q.State != g.State || q.Version != "" && q.Version != g.Role && q.Version != m.versions[definitionKey{"role", g.Role}].DefinitionID && q.Version != g.Scope && q.Version != g.Fields {
 					continue
 				}
-				if q.Search != "" && !strings.Contains(strings.ToLower(m.grantLabel(g)+" "+g.ID), strings.ToLower(q.Search)) {
+				if q.Search != "" && !m.grantMatches(g, q.Search) {
 					continue
 				}
 			}
@@ -302,7 +330,7 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		if !slices.ContainsFunc(v.Versions, func(d access.Definition) bool { return d.ID == k.id && d.Kind == k.kind }) {
 			d := m.versions[k]
 			if d.Kind == "role" && m.roleRepresentative(d.DefinitionID).ID == d.ID {
-				d.ID = d.DefinitionID
+				d.ConfigID, d.ID = d.ID, d.DefinitionID
 			}
 			if !slices.ContainsFunc(v.Versions, func(v access.Definition) bool { return v.Kind == d.Kind && v.ID == d.ID }) {
 				v.Versions = append(v.Versions, d)

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -71,23 +72,13 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 		if e != nil {
 			return e
 		}
-		switch in.Action {
-		case "FIRST":
-			if !rights.Allows("first", "") {
-				return denied()
-			}
-		case "ADJUST":
-			if !rights.Allows("adjust", "") {
-				return denied()
-			}
-		case "CORRECT":
-			if !rights.Allows("history", "") || !rights.Allows("correct", "") {
-				return denied()
-			}
-		case "WITHDRAW":
-			if !rights.Allows("history", "") || !rights.Allows("withdraw", "") {
-				return denied()
-			}
+		action := strings.ToLower(in.Action)
+		fields := awardWriteFields(action, in)
+		if original && !rights.CanRead("history") {
+			return denied()
+		}
+		if !rights.MayWrite(action, !original, fields...) {
+			return denied()
 		}
 		if !term.Active && in.Action != "WITHDRAW" && !(in.Action == "CORRECT" && in.Amount == nil && in.Plan == "") {
 			return d.Invalid("effectiveDate", "所选日无有效任职")
@@ -107,6 +98,9 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 			}
 			if r.Assignment != assignment || !r.Current || r.Day != in.EffectiveDate {
 				return d.Conflict()
+			}
+			if !rights.Write(action, r.adoption.Basis.PlanID, false, fields...) {
+				return denied()
 			}
 			if in.Note == "" {
 				return d.Invalid("note", "请说明本次更正或撤去的缘由")
@@ -149,7 +143,7 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 			if !foundation.ValidID(plan) {
 				return d.Invalid("planId", "请选择计划")
 			}
-			if !rights.Allows("use", plan) {
+			if !rights.Write(action, plan, true, fields...) {
 				return denied()
 			}
 			v, e := u.awardVisibility(ctx, false)
@@ -191,6 +185,14 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 				r.Amount, adopted.FullTimeFactor, e = d.PartTimeAmount(r.Amount, in.FullTimeFactor)
 				if e != nil {
 					return e
+				}
+			}
+			// Re-adopting an annual fixed amount may change the personal award
+			// without an editable amount in the payload.
+			if original && r.Amount != old.Amount && !slices.Contains(fields, "amount") {
+				changed := append(fields, "amount")
+				if !rights.Write(action, old.adoption.Basis.PlanID, false, changed...) || !rights.Write(action, plan, true, changed...) {
+					return denied()
 				}
 			}
 			r.adoption = *adopted
@@ -296,4 +298,38 @@ func normalizedAward(assignment string, in *c.ConfirmAward) ([]byte, error) {
 	digest := sha256.Sum256(payload)
 	return digest[:], nil
 
+}
+
+func awardWriteFields(action string, in c.ConfirmAward) []string {
+	var fields []string
+	switch action {
+	case "first", "adjust":
+		fields = []string{"effectiveDate", "planId", "componentId", "amount"}
+		if in.Note != "" {
+			fields = append(fields, "note")
+		}
+	case "correct", "withdraw":
+		fields = []string{"note"}
+	}
+	if action == "adjust" || in.Reason != nil {
+		fields = append(fields, "reason")
+	}
+	if action == "correct" {
+		if in.Amount != nil {
+			fields = append(fields, "amount")
+		}
+		if in.Plan != "" {
+			fields = append(fields, "planId")
+		}
+		if in.Component != "" {
+			fields = append(fields, "componentId")
+		}
+	}
+	return fields
+}
+func awardCandidateFields(action string) []string {
+	if action == "correct" {
+		return []string{"note", "planId", "componentId"}
+	}
+	return awardWriteFields(action, c.ConfirmAward{})
 }

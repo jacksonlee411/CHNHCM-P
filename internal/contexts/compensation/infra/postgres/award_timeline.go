@@ -68,7 +68,7 @@ func (s *Store) AwardSelection(ctx context.Context, cred foundation.Credentials,
 		for _, n := range nodes {
 			if n.visible(term) {
 				out.Dates = append(out.Dates, n.AwardDate)
-				if n.Day == legacyDay && rights.Allows("history", "") {
+				if n.Day == legacyDay && rights.CanRead("history") {
 					var unique bool
 					e = u.tx.QueryRow(ctx, `SELECT coalesce(bool_and(award_id=$4::uuid),false)
                       FROM compensation.award_revision WHERE instance_id=$1 AND assignment_id=$2 AND effective_date=$3::date`,
@@ -104,7 +104,7 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 		if e != nil {
 			return e
 		}
-		out.Actions = awardActions(rights, len(nodes), !term.Cancelled)
+		out.Actions = awardActions(rights, len(nodes), !term.Cancelled, "")
 		var chosen *awardNode
 		for i := range nodes {
 			n := &nodes[i]
@@ -131,6 +131,7 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 		if e != nil {
 			return e
 		}
+		out.Actions = awardActions(rights, len(nodes), !term.Cancelled, award.adoption.Basis.PlanID)
 		current, e := s.awardDetails(ctx, u, award, false)
 		if e != nil {
 			return e
@@ -150,18 +151,18 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 	return
 }
 
-func awardActions(rights access.BasePayRights, count int, active bool) []string {
+func awardActions(rights access.BasePayRights, count int, active bool, originalPlan string) []string {
 	actions := []string{}
-	if rights.Allows("first", "") && count == 0 && active {
+	if rights.MayWrite("first", true, awardWriteFields("first", c.ConfirmAward{})...) && count == 0 && active {
 		actions = append(actions, "FIRST")
 	}
-	if rights.Allows("adjust", "") && count > 0 && active {
+	if rights.MayWrite("adjust", true, awardWriteFields("adjust", c.ConfirmAward{})...) && count > 0 && active {
 		actions = append(actions, "ADJUST")
 	}
-	if rights.Allows("history", "") && rights.Allows("correct", "") {
+	if rights.CanRead("history") && rights.Write("correct", originalPlan, false, "note") {
 		actions = append(actions, "CORRECT")
 	}
-	if rights.Allows("history", "") && rights.Allows("withdraw", "") {
+	if rights.CanRead("history") && rights.Write("withdraw", originalPlan, false, "note") {
 		actions = append(actions, "WITHDRAW")
 	}
 	return actions

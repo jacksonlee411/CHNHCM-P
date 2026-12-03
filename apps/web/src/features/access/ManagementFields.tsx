@@ -1,3 +1,4 @@
+import {PayScopeFields,emptyPayScope} from './PayScopeFields';
 import QueryTargetPicker from './QueryTargetPicker';
 import {
   Box,
@@ -244,6 +245,7 @@ function MomentInput({
   );
 }
 export function ManagementFields({
+  csrf,
   v,
   d,
   set,
@@ -251,6 +253,7 @@ export function ManagementFields({
   v: View;
   d: Command;
   set: (d: Command) => void;
+  csrf: string;
 }) {
   const patch = (part: Partial<Command>) => set({ ...d, ...part });
   const op = d.operation;
@@ -366,7 +369,7 @@ export function ManagementFields({
     const selected=version(v,'role',bound?.role);
     const chooseRole=(id:string)=>{
       const role=version(v,'role',id);
-      const binding={role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
+      const binding={configId:role?.payDuty ? role.configId : undefined,payScope:role?.payDuty ? emptyPayScope() : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
       if(mandate && l) patch({limit:{...l,...binding}});
       else patch({...binding,purpose:undefined,queryTarget:undefined,targetVersion:undefined});
     };
@@ -405,6 +408,9 @@ export function ManagementFields({
               options={versionOptions(v,'role',right)}
               change={chooseRole}
             />
+        {selected?.payDuty && d.subject && bound?.role && <PayScopeFields key={bound.role} csrf={csrf} scope={bound.payScope ?? emptyPayScope()}
+          binding={{subject:d.subject,role:bound.role,configId:bound.configId,scope:bound.scope,fields:bound.fields,...(mandate?{owner:l?.owner,until:l?.until,rights:l?.rights,maxProxyDays:l?.maxProxyDays}:{source:d.source,from:d.from,until:d.until})}}
+          change={payScope=>mandate&&l?patch({limit:{...l,payScope}}):patch({payScope})}/>}
             {selected && (
               <>
                 <ObjectDetailField label="范围策略">{version(v,'scope',bound?.scope)?.name}</ObjectDetailField>
@@ -415,7 +421,7 @@ export function ManagementFields({
                   )}
                 </ObjectDetailField>
                 <ObjectDetailField label="字段策略">{version(v,'fields',bound?.fields)?.name}</ObjectDetailField>
-                {op === 'grant.issue' && purposes.length === 1 && ['directory','employment','basepay'].includes(purposes[0]) && d.role && d.scope && d.fields && (
+                {!selected.payDuty && op === 'grant.issue' && purposes.length === 1 && ['directory','employment','basepay'].includes(purposes[0]) && d.role && d.scope && d.fields && (
                   <QueryTargetPicker key={[d.role,d.scope,d.fields].join('/')} subject={d.subject} role={d.role} scope={d.scope} fields={d.fields}
                     title={purposes[0] === 'directory' ? '被查询人员' : '指定任期'} value={d.queryTarget}
                     change={t => patch({queryTarget:t?.id,targetVersion:t?.version})} />

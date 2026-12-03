@@ -124,7 +124,7 @@ func (s *Store) PayHistoryAccess(ctx context.Context, cred f.Credentials, id str
 		if fault, ok := fault(e); ok && (fault.Status == 403 || fault.Status == 404) {
 			return nil
 		}
-		yes = rights.Allows("history", "") && rights.Allows("read", "")
+		yes = rights.CanRead("history") && rights.CanRead("read")
 		return e
 	})
 	return
@@ -136,7 +136,7 @@ func (s *Store) PayHistory(ctx context.Context, cred f.Credentials, id string) (
 		if e != nil {
 			return e
 		}
-		if !rights.Allows("history", "") {
+		if !rights.CanRead("history") {
 			return unavailable()
 		}
 		rows, e := u.tx.Query(ctx, comparisonSelect+"WHERE r.instance_id=$1 AND r.assignment_id=$2 ORDER BY r.recorded_at DESC,r.revision", s.Instance, id)

@@ -71,7 +71,7 @@ func (s *Store) within(ctx context.Context, credentials foundation.Credentials, 
 		var now time.Time
 		if s.Clock != nil {
 			now = s.Clock()
-		} else if err := tx.QueryRow(ctx, "SELECT transaction_timestamp()").Scan(&now); err != nil {
+		} else if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
 			return err
 		}
 		if err = fn(bound, &unit{tx: tx, guard: g, enterprise: ent, today: now.In(foundation.Shanghai).Format(time.DateOnly)}); err != nil {

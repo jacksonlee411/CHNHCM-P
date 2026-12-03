@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 
@@ -54,6 +55,7 @@ func restoreGrantPredecessor(f *fixture) {
  INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT IN ('worktime.attendance','worktime.absence','tax.assess','contribution.assess','payment.reconcile','cost.post') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'awarddelivery.%';
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_settlement_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_pay_group_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_catalog_deletion_permission(uuid,text,uuid,text,text[],text[]);
@@ -66,47 +68,49 @@ func restoreGrantPredecessor(f *fixture) {
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 	for _, tc := range []struct {
-		name               string
-		prefix             string
-		extraFrom, extraTo string
-		missing            int
+		name, prefix string
+		extra        []string
 	}{
-		{"product_225_release", "00074", "", "", 2},
-		{"settlement_release", "00075", "", "", 1},
-		{"settlement_before_role_dates", "00071", "00073", "00075", 2},
-		{"reconciliation_before_role_dates", "00071", "00073", "00077", 1},
-		{"member_calendar_release", "00071", "00073", "00073", 4},
-		{"recommendation_release_before_role_dates", "00071", "00073", "00074", 3},
-		{"role_dates_release", "00072", "", "", 4},
-		{"role_dates_and_member_calendar", "00073", "", "", 3},
-		{"single_calendar_release", "00071", "", "", 5},
-		{"address_types_release", "00058", "00061", "00061", 17},
-		{"address_types_retry_after_grade_rates", "00059", "00061", "00061", 16},
-		{"compensation_plans_release", "00060", "", "", 16},
-		{"address_periods_release", "00058", "00061", "00062", 16},
-		{"address_periods_retry_after_grade_rates", "00059", "00061", "00062", 15},
-		{"combined_release_before_periods", "00061", "", "", 15},
-		{"combined_address_periods", "00062", "", "", 14},
-		{"main_before_security_management", "00063", "", "", 13},
-		{"main_before_address_revision_links", "00064", "", "", 12},
-		{"main_before_operation_audit", "00065", "", "", 11},
-		{"before_salary_history", "00066", "", "", 10},
-		{"before_unified_log_query", "00067", "", "", 9},
-		{"before_payroll_trial", "00068", "", "", 8},
-		{"directed_query_release", "00066", "00069", "00069", 9},
-		{"directed_query_retry_after_salary_history", "00067", "00069", "00069", 8},
-		{"payroll_trial_release", "00068", "00070", "00070", 7},
-		{"main_before_catalog_deletion", "00070", "", "", 6},
-		{"catalog_deletion_release", "00066", "00071", "00071", 8},
-		{"catalog_deletion_retry_after_salary_history", "00067", "00071", "00071", 7},
-		{"catalog_deletion_retry_after_query", "00069", "00071", "00071", 6},
-		{"main_before_role_dates", "00071", "", "", 5},
+		{"pay_scope_release", "00072", []string{"00076"}},
+		{"pay_scope_after_member_calendar", "00073", []string{"00076"}},
+		{"pay_scope_after_recommendations", "00074", []string{"00076"}},
+		{"main_77_before_pay_scope", "00075", []string{"00077"}},
+		{"product_225_release", "00074", nil},
+		{"settlement_release", "00075", nil},
+		{"settlement_before_role_dates", "00071", []string{"00073", "00074", "00075"}},
+		{"reconciliation_before_role_dates", "00071", []string{"00073", "00074", "00075", "00077"}},
+		{"member_calendar_release", "00071", []string{"00073"}},
+		{"recommendation_release_before_role_dates", "00071", []string{"00073", "00074"}},
+		{"role_dates_release", "00072", nil},
+		{"role_dates_and_member_calendar", "00073", nil},
+		{"single_calendar_release", "00071", nil},
+		{"address_types_release", "00058", []string{"00061"}},
+		{"address_types_retry_after_grade_rates", "00059", []string{"00061"}},
+		{"compensation_plans_release", "00060", nil},
+		{"address_periods_release", "00058", []string{"00061", "00062"}},
+		{"address_periods_retry_after_grade_rates", "00059", []string{"00061", "00062"}},
+		{"combined_release_before_periods", "00061", nil},
+		{"combined_address_periods", "00062", nil},
+		{"main_before_security_management", "00063", nil},
+		{"main_before_address_revision_links", "00064", nil},
+		{"main_before_operation_audit", "00065", nil},
+		{"before_salary_history", "00066", nil},
+		{"before_unified_log_query", "00067", nil},
+		{"before_payroll_trial", "00068", nil},
+		{"directed_query_release", "00066", []string{"00069"}},
+		{"directed_query_retry_after_salary_history", "00067", []string{"00069"}},
+		{"payroll_trial_release", "00068", []string{"00070"}},
+		{"main_before_catalog_deletion", "00070", nil},
+		{"catalog_deletion_release", "00066", []string{"00069", "00071"}},
+		{"catalog_deletion_retry_after_salary_history", "00067", []string{"00069", "00071"}},
+		{"catalog_deletion_retry_after_query", "00069", []string{"00069", "00071"}},
+		{"main_before_role_dates", "00071", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := newStaffingMigrationPool(t)
 			ctx := t.Context()
 			prior := hireMigrationSet(t, func(version string) bool {
-				return version <= tc.prefix || (version >= tc.extraFrom && version <= tc.extraTo && version != "00076") || (tc.extraTo == "00071" && version == "00069")
+				return version <= tc.prefix || slices.Contains(tc.extra, version)
 			})
 			must(t, bootstrap.Migrate(ctx, pool, prior))
 			if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
@@ -115,13 +119,13 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 			_, err := pool.Exec(ctx, "CREATE TABLE public.prior_ledger AS TABLE public.goose_db_version")
 			must(t, err)
 			var sampleSQL string
-			switch tc.extraTo {
-			case "00069", "00071":
+			switch {
+			case slices.Contains(tc.extra, "00069"):
 				must(t, bootstrap.Initialize(ctx, pool, bootstrap.InitInput{
 					Instance: foundation.NewID(), EnterpriseCode: "PRIOR", EnterpriseName: "升级样例企业", Login: "reader", Password: foundation.NewID(), PersonnelProfile: "reader",
 				}))
-				sampleSQL = "SELECT to_jsonb(t) AS fact, t.xmin::text AS original FROM access.query_target t"
-			case "00070":
+				sampleSQL = "SELECT to_jsonb(t) - 'pay_scope' AS fact, t.xmin::text AS original FROM access.query_target t"
+			case slices.Contains(tc.extra, "00070"):
 				_, err := pool.Exec(ctx, "INSERT INTO payroll.basic_scheme VALUES($1,gen_random_uuid(),'月薪日历','BASIC','CNY','v1',2)", foundation.NewID())
 				must(t, err)
 				_, err = pool.Exec(ctx, "INSERT INTO payroll.calendar_period SELECT instance_id,gen_random_uuid(),DATE '2027-04-01','WEEKDAYS',ARRAY[DATE '2027-04-01'] FROM payroll.basic_scheme")
@@ -138,20 +142,24 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				var preserved bool
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,73,74,75,77)) = 8
-					AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*) FROM public.prior_ledger) + $1`, tc.missing).Scan(&preserved))
+					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,73,74,75,76,77)) = 9
+					AND (SELECT count(*) FROM public.goose_db_version) = $1`, currentGooseLedgerRows(t)).Scan(&preserved))
 				if sampleSQL != "" {
 					var intact bool
 					must(t, pool.QueryRow(ctx, "SELECT EXISTS(TABLE public.release_sample) AND NOT EXISTS(TABLE public.release_sample EXCEPT ALL "+sampleSQL+")").Scan(&intact))
 					if !intact {
 						t.Fatal("upgrade changed an original query grant or payroll period")
 					}
-					must(t, pool.QueryRow(ctx, `SELECT access.valid_permission(NULL,'person',NULL,'basepay.read',ARRAY['amount'],'{}')
-						AND access.valid_permission(NULL,'enterprise',NULL,'payroll.run',ARRAY['amount'],'{}')
-						AND NOT access.valid_permission(NULL,'person',NULL,'payroll.run',ARRAY['amount'],'{}')`).Scan(&intact))
-					if !intact {
-						t.Fatal("installed permission rules differ by upgrade order")
-					}
+				}
+				var valid bool
+				must(t, pool.QueryRow(ctx, `SELECT access.valid_permission(NULL,'person',NULL,'basepay.read',ARRAY['amount'],'{}')
+                    AND access.valid_permission(NULL,'enterprise',NULL,'basepay.adjust','{}',ARRAY['amount','planId'])
+                    AND NOT access.valid_permission(NULL,'enterprise',NULL,'basepay.adjust','{}',ARRAY['quantity'])
+                    AND access.valid_permission(NULL,'enterprise',NULL,'payroll.run',ARRAY['amount'],'{}')
+                    AND NOT access.valid_permission(NULL,'person',NULL,'payroll.run',ARRAY['amount'],'{}')
+                    AND access.valid_permission(NULL,'enterprise',NULL,'tax.assess',ARRAY['amount'],'{}')`).Scan(&valid))
+				if !valid {
+					t.Fatal("installed permission rules differ by upgrade order")
 				}
 				if !preserved {
 					t.Fatal("upgrade changed a previous ledger row or recorded a migration more than once")

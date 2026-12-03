@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Route } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { seed308 } from './staffing308-support';
@@ -109,10 +110,38 @@ async function crossUnitJourney(page: Page) {
   await button(page, '取消').click();
   await expect(menu).toBeFocused();
   await menu.click();
-  await page.getByRole('menuitem',{name:'撤去本次核定'}).click();
-  await page.getByLabel('撤去缘由').fill('误建年薪');
-  await button(page, '确认撤去').click();
-  await expect(page.locator('#pay-award-form')).toHaveCount(0);
+  const payPath = '/api/v1/compensation/assignments/' + term.assignment + '/base-pay';
+  const withdrawalContext = (url: URL) => url.pathname === payPath + '/context' && url.searchParams.get('action') === 'WITHDRAW';
+  const pendingReads: Route[] = [];
+  await page.route(withdrawalContext, (route) => { pendingReads.push(route); });
+  const confirm = button(page, '确认撤去');
+  try {
+    await page.getByRole('menuitem',{name:'撤去本次核定'}).click();
+    await page.getByLabel('撤去缘由').fill('误建年薪');
+    await expect.poll(() => pendingReads.length).toBeGreaterThan(0);
+    await expect(confirm).toBeDisabled();
+    // As soon as the pay clerk can confirm, a single click must submit
+    // even if another read is still in flight.
+    await expect.poll(async () => {
+      if (await confirm.isEnabled()) return true;
+      const next = pendingReads.shift();
+      if (next) {
+        await next.continue();
+        const response = await next.request().response();
+        if (response) await response.finished();
+      }
+      return confirm.isEnabled();
+    }).toBe(true);
+    const [submitted] = await Promise.all([
+      page.waitForResponse((r) => new URL(r.url()).pathname === payPath && r.request().method() === 'POST'),
+      confirm.click(),
+    ]);
+    expect(submitted.status()).toBe(200);
+    await expect(page.locator('#pay-award-form')).toHaveCount(0);
+  } finally {
+    await page.unroute(withdrawalContext);
+    await Promise.all(pendingReads.map((route) => route.continue()));
+  }
   for (const [day, expected] of [
     [december, '12,000.00 元/月'],
     [january, '13,200.00 元/月'],

@@ -100,6 +100,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/scope-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 按完整委派上限筛选部门、实际职级和基本工资计划 */
+        post: operations["accessScopeCandidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access/query-targets": {
         parameters: {
             query?: never;
@@ -6461,8 +6478,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 按当前待遇办理授权、所选计划及发薪任职返回候选。基本工资专项职责仅用于基本工资核定。 */
         get: operations["getPersonalAllowances"];
         put?: never;
+        /** @description 在同一事务按享受任职、发薪任职、待遇动作和具体计划复核既有授权。改派发薪任职时同时复核原任职的处置权。 */
         post: operations["savePersonalAllowance"];
         delete?: never;
         options?: never;
@@ -11024,6 +11043,8 @@ export interface components {
             name: string;
         };
         AccessDefinition: {
+            configId?: string;
+            readonly payDuty?: boolean;
             /** Format: date */
             effectiveOn?: string;
             recordId?: string;
@@ -11044,7 +11065,57 @@ export interface components {
             fields?: string;
             disabled?: boolean;
         };
+        AccessScopeValue: {
+            id: string;
+            code?: string;
+            name?: string;
+            path?: string;
+            unit?: string;
+            unitName?: string;
+            children?: boolean;
+            mayIncludeChildren?: boolean;
+            measure?: string;
+        };
+        AccessPayScope: {
+            departments: components["schemas"]["AccessScopeValue"][];
+            grades: components["schemas"]["AccessScopeValue"][];
+            plans: components["schemas"]["AccessScopeValue"][];
+            /** @enum {string} */
+            planMode: "list" | "all";
+        };
+        AccessScopeSearch: {
+            configId?: string;
+            rights?: string[];
+            maxProxyDays?: number;
+            subject: string;
+            role: string;
+            scope?: string;
+            fields?: string;
+            owner?: string;
+            source?: string;
+            search?: string;
+            unit?: string;
+            /** Format: date-time */
+            from?: string;
+            /** Format: date-time */
+            until?: string;
+            /** @enum {string} */
+            dimension: "departments" | "grades" | "plans";
+            draft: components["schemas"]["AccessPayScope"];
+            page: number;
+            all?: boolean;
+        };
+        AccessScopePage: {
+            rows: components["schemas"]["AccessScopeValue"][];
+            units?: components["schemas"]["AccessTarget"][];
+            total: number;
+            page: number;
+            allPlans: boolean;
+            snapshot: string;
+        };
         AccessManagementLimit: {
+            configId?: string;
+            payScope?: components["schemas"]["AccessPayScope"];
             owner: string;
             rights: string[];
             role: string;
@@ -11092,6 +11163,7 @@ export interface components {
             token?: string;
         };
         AccessManagedGrant: {
+            payScope?: components["schemas"]["AccessPayScope"];
             /** @description 为真表示该规则显式拒绝读取 */
             denied: boolean;
             queryTarget?: string;
@@ -11198,6 +11270,8 @@ export interface components {
             events?: components["schemas"]["AccessManagementEvent"][];
         };
         AccessManagementCommand: {
+            configId?: string;
+            payScope?: components["schemas"]["AccessPayScope"];
             queryTarget?: string;
             targetVersion?: string;
             impactToken?: string;
@@ -15400,6 +15474,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+        };
+    };
+    accessScopeCandidates: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessScopeSearch"];
+            };
+        };
+        responses: {
+            /** @description 授权过滤后的总数与候选，仅含识别字段 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessScopePage"];
+                };
+            };
+            /** @description 无权委派该职责 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -31251,6 +31358,8 @@ export interface operations {
         parameters: {
             query?: {
                 businessAt?: string;
+                /** @description 按这份任职和本次动作筛选可采用的计划 */
+                action?: string;
                 candidatePage?: number;
                 planId?: string;
                 comparisonMonths?: 12;

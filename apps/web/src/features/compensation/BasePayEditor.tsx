@@ -59,8 +59,8 @@ export function BasePayEditor({
   const target = award ?? detail.current,
     correction = action === 'CORRECT',
     withdrawing = action === 'WITHDRAW';
-  const original = useRead(award?.revision, async () => {
-    const prepared = await payContext(detail.assignmentId, award!.effectiveDate, 1, undefined, false, award);
+  const original = useRead(correction ? award?.revision : undefined, async () => {
+    const prepared = await payContext(detail.assignmentId, award!.effectiveDate, 1, undefined, false, award, action);
     if (!prepared.target) throw new Error('所选核定不可用');
     return prepared.target;
   }, 'fresh');
@@ -84,10 +84,12 @@ export function BasePayEditor({
   const chosen = requestedPlan ?? autoPlan;
   const basis = useRead(
     /^\d{4}-\d{2}-\d{2}$/.test(day)
-      ? JSON.stringify([detail.assignmentId, day, candidatePage, requestedPlan, compare])
+      ? JSON.stringify([detail.assignmentId, day, candidatePage, requestedPlan, compare,action,award?.revision])
       : undefined,
-    () => payContext(detail.assignmentId, day, candidatePage, requestedPlan, compare),
+    () => payContext(detail.assignmentId, day, candidatePage, requestedPlan, compare, award, action),
+    withdrawing ? 'fresh' : 'retain',
   );
+  const preparedTarget = withdrawing ? basis.data?.target : original.data;
   const candidates = basis.data?.candidates ?? [];
   const selected = chosen ?? (basis.data?.candidateCount === 1 ? candidates[0]?.planId : undefined);
   const candidate = basis.data?.selectedBasis ?? candidates.find((b) => b.planId === selected);
@@ -162,7 +164,7 @@ export function BasePayEditor({
   );
   const [reloading, setReloading] = useState(false);
   const targetChanged =
-    !!award && (detail.current?.awardId !== award.awardId || detail.current.revision !== award.revision || original.status === 409);
+    !!award && (detail.current?.awardId !== award.awardId || detail.current.revision !== award.revision || (withdrawing ? basis.status : original.status) === 409);
   const refreshSource = () => {
     setReloading(true);
     setIssue(undefined);
@@ -200,7 +202,7 @@ export function BasePayEditor({
       reloading || checking ||
       targetChanged ||
       (rateRevision && rateRevision !== candidate?.rateRevision) ||
-      (day && !basis.data) || (award && !original.data) ||
+      (day && !basis.data) || (award && !preparedTarget) ||
       version !== detail.version
     )
       return;
@@ -211,7 +213,7 @@ export function BasePayEditor({
       command.note = note;
     }
     if (!withdrawing) {
-      if (!correction || reason !== originalReason) command.reason = reason;
+      if (correction ? reason !== originalReason : action === 'ADJUST' || reason !== '') command.reason = reason;
       if (!correction || !keepOriginal || editedFactor !== undefined || (editedAmount !== undefined && amount !== award?.amount)) {
         if (!day) {
           setIssue({ text: '请填写决定生效日期', field: 'effectiveDate' });
@@ -262,7 +264,7 @@ export function BasePayEditor({
     setIssue(undefined);
   };
   const disabled = checking || flow.inFlight || flow.unknown || pending || sessionBlocked;
-  const readingBasis = !withdrawing && /^\d{4}-\d{2}-\d{2}$/.test(day) && !basis.data && !basis.error;
+  const readingBasis = /^\d{4}-\d{2}-\d{2}$/.test(day) && !basis.data && !basis.error;
   const controls = (
     <>
       <Button disabled={flow.inFlight} onClick={() => exit.request(onCancel)}>
@@ -275,7 +277,7 @@ export function BasePayEditor({
         color={withdrawing ? 'error' : 'primary'}
         disabled={
           disabled ||
-          readingBasis || (!!award && !original.data) ||
+          readingBasis || (!!award && !preparedTarget) ||
           !!basis.error ||
           conflict ||
           reloading ||
@@ -287,7 +289,7 @@ export function BasePayEditor({
       </Button>
     </>
   );
-  const restoration = original.data?.restoration;
+  const restoration = preparedTarget?.restoration;
   if (checking) return <Typography role="status">正在读取个人基本工资…</Typography>;
   return (
     <ObjectForm>

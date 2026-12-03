@@ -153,6 +153,8 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		}
 	}
 	compensation := &compdb.Store{Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, Grades: st, Assignments: st, PayAccessControl: a, LegalEntities: o, Scopes: &configdb.Store{Instance: instance}}
+	a.PayDirectories = map[string]access.ScopeDirectory{"departments": o.PayDepartments, "grades": st.PayGrades, "plans": compensation.PayPlans}
+	a.DepartmentLineage = o.PayDepartmentLineage
 	taxes := &taxdb.Store{Instance: instance}
 	contributions := &contribdb.Store{Instance: instance}
 	times := &workdb.Store{Instance: instance}
@@ -511,14 +513,18 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,77)::bigint)
           OR ($1 AND (
+            -- Released A and C ledgers, including intermediate states of their upgrades.
+            versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
+            OR (cardinality(versions) BETWEEN 73 AND 75
+                AND versions=ARRAY(SELECT generate_series(1,cardinality(versions)-1)::bigint) || ARRAY[76::bigint])
             -- The payroll branch retained its 00071 baseline before receiving role dates (00072).
-            versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint]
+            OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint]
             OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint]
             OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint]
             OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint,77::bigint]
-            OR (cardinality(versions) BETWEEN 2 AND 75 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            OR (cardinality(versions) BETWEEN 2 AND 76 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
             OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,68)::bigint) || ARRAY[70::bigint]
@@ -555,6 +561,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND ((76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
+            AND (76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.management_mandate') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
+            AND (76=ANY(versions))=(to_regprocedure('access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL))
           AND NOT EXISTS (SELECT FROM (VALUES
             ('worktime.publication','immutable_publication'),('payroll.time_adoption','immutable_time_adoption'),
             ('tax.assessment','immutable_assessment'),('tax.commitment','immutable_commitment'),

@@ -1,3 +1,4 @@
+import { PayScopeDetail, payScopeSummary } from './PayScopeFields';
 import { Fragment, useEffect, useState } from 'react';
 import {
   Button,
@@ -107,7 +108,7 @@ export function GrantFacts({
         {r && versionName(r)}
       </ObjectDetailField>
       <ObjectDetailField label="业务范围">
-        {targetName(v, s?.targetId ?? '')}{g.targetLabel && <div>{g.targetLabel}</div>}
+        {g.payScope ? payScopeSummary(g.payScope) : targetName(v, s?.targetId ?? '')}{g.targetLabel && <div>{g.targetLabel}</div>}
       </ObjectDetailField>
       <ObjectDetailField label="授权效果">{g.denied ? '显式拒绝' : '允许'}</ObjectDetailField>
       <ObjectDetailField label="授予来源">{label(g.source)}</ObjectDetailField>
@@ -124,6 +125,7 @@ export function GrantFacts({
       {g.denied && <ObjectDetailField label="拒绝读取的字段">
         {g.readFields?.map(label).join('、') || '全部名录字段'}
       </ObjectDetailField>}
+      {g.payScope && <PayScopeDetail scope={g.payScope}/>}
       {!compact && (
         <>
           <ObjectDetailField label={g.state === 'expired' || g.state === 'revoked' ? '授予时采用的策略' : '适用的范围和字段策略'}>
@@ -474,7 +476,7 @@ export function BusinessGrants({
                     {g.distinguish && <small>授予编号 {g.id}</small>}
                   </td>
                   <td data-title="业务范围">
-                    {targetName(v, s?.targetId ?? '')}{g.targetLabel && <div>{g.targetLabel}</div>}
+                    {g.payScope ? payScopeSummary(g.payScope) : targetName(v, s?.targetId ?? '')}{g.targetLabel && <div>{g.targetLabel}</div>}
                   </td>
                   <td data-title="来源">{label(g.source)}</td>
                   <td data-title="有效期">{term(g)}</td>
@@ -528,6 +530,7 @@ export function MandateFacts({
           )
         );
       })}
+      {l.payScope && <PayScopeDetail scope={l.payScope}/>}
       {m.issuedAt && <ObjectDetailField label="委派生效时刻"><time dateTime={m.issuedAt}>{recordedTime(m.issuedAt)}</time></ObjectDetailField>}
       <ObjectDetailField label="职责到期">
         {l.until ? recordedTime(l.until) : '长期'}

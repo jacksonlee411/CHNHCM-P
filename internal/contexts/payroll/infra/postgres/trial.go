@@ -59,7 +59,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			if out.Assignment != id || out.PeriodID != periodID {
 				return conflict("同一试算申请号已用于其他人员或工资期")
 			}
-			if err := s.authorizeResult(ctx, rights.Allows("history", ""), out); err != nil {
+			if err := s.authorizeResult(ctx, rights.CanRead("history"), out); err != nil {
 				return err
 			}
 			return s.currentStatus(ctx, u, out.Assignment, &out)
@@ -88,7 +88,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			return e
 		}
 		if adopted != head {
-			if !rights.Allows("history", "") && adopted+1 < head {
+			if !rights.CanRead("history") && adopted+1 < head {
 				issue = conflict("工资核算所需的基本工资依据尚未齐备，请联系薪酬核算员")
 				return nil
 			}
@@ -351,7 +351,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		if len(out.Lines) == 0 {
 			return invalid("工资期内没有有效工资输入")
 		}
-		if e := s.authorizeResult(ctx, rights.Allows("history", ""), out); e != nil {
+		if e := s.authorizeResult(ctx, rights.CanRead("history"), out); e != nil {
 			return e
 		}
 		first := out.Lines[0].Member
@@ -405,7 +405,7 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 				return invalid("须选择同一人员的任职")
 			}
 			person = term.Person
-			rights[id] = r.Allows("history", "")
+			rights[id] = r.CanRead("history")
 		}
 		var savedPeriod string
 		var savedIDs, trials []string
@@ -608,7 +608,7 @@ func (s *Store) trial(ctx context.Context, cred f.Credentials, key string, byReq
 		if e != nil {
 			return e
 		}
-		if e := s.authorizeResult(ctx, r.Allows("history", ""), out); e != nil {
+		if e := s.authorizeResult(ctx, r.CanRead("history"), out); e != nil {
 			return e
 		}
 		if cancel {
@@ -667,7 +667,7 @@ func (s *Store) BatchReceipt(ctx context.Context, cred f.Credentials, key string
 			if e != nil {
 				return e
 			}
-			rights[id] = r.Allows("history", "")
+			rights[id] = r.CanRead("history")
 		}
 		out, e = s.readBatchTrials(ctx, u, ids, trials, rights)
 		return e

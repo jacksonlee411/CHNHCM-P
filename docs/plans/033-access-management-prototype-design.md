@@ -1,10 +1,10 @@
 # CHNHCM-033 X03 权限管理静态原型图设计计划
 
-本计划审核 X03 权限管理模块的全部功能及其原型页面。HR 负责人确定企业怎样分工。安全管理员在「设置 → 安全管理」维护可复用的职责、责任范围和字段，按角色允许的用途把职责授给承担本职或代理工作的账号，并能调整、收回和查明变更。主岗、兼岗或多名员工都可以用来检验同一条范围规则。企业如何登记个人信息的使用目的及依据，见图 24a 的规划原型。[032 跨模块职责与范围矩阵](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix) · [计划登记](../governance/registry.json)
+本计划审核 X03 权限管理模块的全部功能及其原型页面。HR 负责人确定企业怎样分工。安全管理员在「设置 → 安全管理」维护可复用的职责、责任范围和字段，按角色允许的用途把职责授给承担本职或代理工作的账号，并能调整、收回和查明变更。主岗、兼岗或多名员工都可以用来检验同一条范围规则。企业如何登记个人信息的使用目的及依据，见图 24a 的规划原型。[032 HCM 业务角色与职责目录](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix) · [计划登记](../governance/registry.json)
 
 2026-12-01 已在本机 PeopleSoft 中文学习实例打开既有角色、许可权列表和 HRMS 行级安全记录。原型调整及可复查的菜单、样例见[实页复评](#ps-local-review)。
 
-**第一次看图**可沿一项职责走完管理员的工作。先看角色能办哪些事，定义它覆盖的组织或人群，再把职责分配给账号，最后查明收回哪一份、还剩哪些有效授予。[04b 定义角色](../specs/x03/prototype/033-access-management/pages/04b-role-publish.png) · [06 定义范围策略](../specs/x03/prototype/033-access-management/06-scope-policy-form.png) · [09 分配职责](../specs/x03/prototype/033-access-management/09-grant-form.png) · [12b 收回一份授予](../specs/x03/prototype/033-access-management/pages/12b-revoke-grant.png)
+**第一次看图**可沿一项职责走完管理员的工作。先看角色能办哪些事、涉及哪类记录，再看可复用的范围规则。给账号授权时确定它实际负责哪些记录，收回前核对结束的授予和仍有效的其他授予。[04b 定义角色](../specs/x03/prototype/033-access-management/pages/04b-role-publish.png) · [06 定义范围策略](../specs/x03/prototype/033-access-management/06-scope-policy-form.png) · [09 分配职责](../specs/x03/prototype/033-access-management/09-grant-form.png) · [12b 收回一份授予](../specs/x03/prototype/033-access-management/pages/12b-revoke-grant.png)
 
 截至 2026-12-02，逐页对照和管理功能清点已完成，共 47 条 X03 管理页或同页状态记录。最后独立复核了已发布字段策略的基本资料，补上仅授部分字段及未授字段两种原型。图稿进入 HR 与安全管理员看图评审。现行授予表单切换角色时仍有一项用途保存问题。[管理功能核对表](#x03-functional-coverage) · [图集](#prototype-gallery) · [字段策略实查](#review-07b) · [授予表单问题](#review-09b)
 
@@ -33,6 +33,14 @@
 点任一缩略图可看原尺寸。图中的管理时刻按北京时间显示。业务金额仅出现在经办人的业务样例中。[012 共享页面约定](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) · [026 日期与时刻](../adr/026-date-display-and-input-format.md)
 
 ### 2.1 企业怎样分工
+
+2026-12-02 的方案修订按 035 区分角色允许的对象和每份授权的实际记录。下表是下一轮看图的依据。前述 47 条对标及九张核心页记录的是各自原受评版本，HR 与安全管理员的签收另行登记。[035 对象与范围](../architecture/035-hcm-protected-data-and-access-scope.md#protected-records) · [028 授权表单](../specs/x03/028-local-account-and-authorization.md#grant-data-scope)
+
+| 核心页 | 评审者应能从该页作出的决定 |
+| --- | --- |
+| 02–04 角色目录、时间轴及生效记录，09 角色影响 | 识别业务角色的动作、适用对象、允许条件和字段上限。查明生效日改变哪些权限，以及两名持有人各自的责任范围。 |
+| 05 账号授权、06 授予、07 收回 | 将同一调薪角色分别分给运营部和研发部，直接选择各自的部门、下级口径、实际职级条件和计划。列表与收回确认能辨认每份分工。 |
+| 08 管理委派 | 核对管理员既能管目标账号，也能委派整条范围及字段、用途和期限。只负责某部门的管理员不能授出全部部门或超出上限的计划。 |
 
 图 01 供 HR 确定企业可分别授予的职责及其责任范围。工资核算行已按 032 校正，可分别授予「执行试算」「查看试算结果」。经办人保存基本工资后，系统自动向计薪提供依据。[032 现行职责矩阵](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix) · [04c 本轮校正](#review-04c)
 

@@ -167,6 +167,7 @@ type AccessManagementMandate struct {
 	MaxProxyDays int32
 	ValidUntil   pgtype.Timestamptz
 	RevokedAt    pgtype.Timestamptz
+	PayScope     []byte
 }
 
 type AccessManagementPublication struct {
@@ -350,6 +351,7 @@ type AccessQueryTarget struct {
 	SourceVersion   pgtype.UUID
 	ItemID          pgtype.UUID
 	SelectedVersion pgtype.UUID
+	PayScope        []byte
 }
 
 type AccessRoleBindingPeriod struct {

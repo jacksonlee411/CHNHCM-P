@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"slices"
-	"strings"
 	"time"
 
 	"chnhcm.local/chnhcm/internal/contexts/access/domain"
@@ -13,6 +12,9 @@ import (
 )
 
 type queryRule struct {
+	payScope                                                                     *access.PayScope
+	actions, write                                                               []string
+	imported                                                                     bool
 	action, scope, scopeID, employer, department, assignment, plan, source, item string
 	ids, fields                                                                  []string
 	deny                                                                         bool
@@ -72,8 +74,9 @@ func (g *guard) queryRules(ctx context.Context) ([]queryRule, error) {
 	// for audit, while explicit schedules and all expirations follow database time.
 	rows, err := g.tx.Query(ctx, `SELECT op.action,s.scope_kind,s.scope_id::text,f.read_fields,t.person_ids::text[],coalesce(t.employer_id::text,''),coalesce(t.department_id::text,''),
  coalesce(t.assignment_id::text,''),coalesce(t.plan_id::text,''),t.denied,coalesce(t.source_version::text,''),coalesce(t.item_id::text,''),
- b.valid_from,b.valid_until
+ b.valid_from,b.valid_until,t.pay_scope,r.actions,f.write_fields,a.source IN ('migration','development')
  FROM access.grant_configuration_period b JOIN access.query_target t USING(instance_id,grant_id)
+ JOIN access.grant_assignment a USING(instance_id,grant_id)
  JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(b.instance_id,'role',b.role_id)
  JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(b.instance_id,'scope',b.scope_id)
  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(b.instance_id,'fields',b.fields_id)
@@ -85,7 +88,7 @@ func (g *guard) queryRules(ctx context.Context) ([]queryRule, error) {
 	}
 	g.query, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (queryRule, error) {
 		var r queryRule
-		e := row.Scan(&r.action, &r.scope, &r.scopeID, &r.fields, &r.ids, &r.employer, &r.department, &r.assignment, &r.plan, &r.deny, &r.source, &r.item, &r.from, &r.until)
+		e := row.Scan(&r.action, &r.scope, &r.scopeID, &r.fields, &r.ids, &r.employer, &r.department, &r.assignment, &r.plan, &r.deny, &r.source, &r.item, &r.from, &r.until, &r.payScope, &r.actions, &r.write, &r.imported)
 		return r, e
 	})
 	if err == nil {
@@ -137,36 +140,6 @@ func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action st
 		g.rememberQuery(match, live)
 	}
 	return allowed, nil
-}
-
-func salaryRights(rules []queryRule, now time.Time) access.BasePayRights {
-	out := access.BasePayRights{Plans: map[string]bool{}}
-	for _, r := range rules {
-		if !r.live(now) {
-			continue
-		}
-		switch strings.TrimPrefix(r.action, "basepay.") {
-		case "read":
-			out.Read = true
-		case "history":
-			out.History = true
-		case "first":
-			out.First = true
-		case "adjust":
-			out.Adjust = true
-		case "correct":
-			out.Correct = true
-		case "withdraw":
-			out.Withdraw = true
-		case "use":
-			if r.plan == "" {
-				out.UseAll = true
-			} else {
-				out.Plans[r.plan] = true
-			}
-		}
-	}
-	return out
 }
 
 func directoryGrants(rules []queryRule, now time.Time) []access.PersonGrant {

@@ -6,6 +6,7 @@ import (
 )
 
 type PayAssignment struct {
+	CurrentGrade      string `json:"-"`
 	BU                string `json:"-"`
 	Location          string `json:"-"`
 	CurrentDepartment string `json:"-"`

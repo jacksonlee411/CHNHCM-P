@@ -16,6 +16,7 @@
 
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
+| [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | in_review | in_progress | 原位 |
 | [033 X03 权限管理静态原型图设计计划](../../plans/033-access-management-prototype-design.md) | in_review | in_progress | 原位 |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
@@ -24,9 +25,7 @@
 
 ## 待启动计划
 
-| 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
-| --- | --- | --- | --- |
-| [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | draft | not_started | 原位 |
+当前登记为零。
 
 <a id="catalog-review"></a>
 
@@ -38,9 +37,11 @@
 | --- | --- | --- | --- | --- |
 | [027 X03 本地账号与首批业务授权实施计划](../../archive/plans/027-x03-local-access-rollout.md) | in_review | completed | 物理归档 | [§3 主体与角色版本在业务事务内的加锁顺序 → 013 §6.1.2](../../specs/m02/013-m02-technical-design.md#612-守卫粒度与事务顺序) |
 | [028 X03 客户管理员首批账号与授权合同](../../specs/x03/028-local-account-and-authorization.md) | in_review | — | 原位 | — |
-| [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | draft | not_started | 原位 | — |
-| [032 X03 跨模块职责与范围矩阵](../../specs/x03/032-cross-module-responsibility-scope-matrix.md) | draft | — | 原位 | — |
+| [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | in_review | in_progress | 原位 | — |
+| [032 HCM 业务角色与职责目录](../../specs/x03/032-cross-module-responsibility-scope-matrix.md) | in_review | — | 原位 | — |
 | [033 X03 权限管理静态原型图设计计划](../../plans/033-access-management-prototype-design.md) | in_review | in_progress | 原位 | — |
+| [034 业务角色与数据范围的组合授权](../../adr/034-business-role-and-data-scope.md) | in_review | — | 原位 | — |
+| [035 HCM 受保护数据对象与访问范围合同](../../architecture/035-hcm-protected-data-and-access-scope.md) | in_review | — | 原位 | — |
 | [132 交互查询与必要校验边界纠正决定](../../adr/132-query-and-validation-boundary.md) | in_review | — | 原位 | [§7.2 部门选择与固定身份草稿 → 120 §4.6](../../specs/m02/120-dated-maintenance-technical-contract.md#46-r133-m1部门选择游标与锚点协议) · [§7.3 单请求游标与读取一致性 → 120 §11](../../specs/m02/120-dated-maintenance-technical-contract.md#11-r133主线读取协议的实施输入) · [§10 BU 完整预览的削减期间检查 → 120 §12](../../specs/m02/120-dated-maintenance-technical-contract.md#12-r129共用边界与日志按页装配) · [§15 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) · [§16 部门大范围写入的阶段目标 → 120](../../specs/m02/120-dated-maintenance-technical-contract.md#department-broad-write-stage-target) |
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
 | [224 薪酬与工资全流程页面原型图册](../../specs/m09/224-compensation-payroll-prototypes.md) | in_review | — | 原位 | — |
@@ -143,7 +144,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（105）](#evidence-acceptance) · [问题复验（85）](#evidence-retest) · [方案评审（126）](#evidence-review) · [实施评审与问题排查（12）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（106）](#evidence-acceptance) · [问题复验（85）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（12）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -153,6 +154,7 @@
 | --- | --- | --- | --- | --- |
 | 223、226、221 | [CHNHCM-223 二期后段整改复验](../../verification/223-settlement-reconciliation.md) | 2026-12-03 定稿 | 三个分项通过本地技术复验并更新固定 4380。全部 25 份旧试算、书签及回执保持一致。完整业务签收待地区核准和外部渠道原件。 | 本仓报告，部分原件需权限 |
 | 223、226、221、220 | [CHNHCM-223 二期后段三分项实施评审与验收](../../verification/223-phase-two-settlement-review.md) | 2026-12-03 定稿 | 三个分项均待整改。出勤与缺勤冲突仍可封存，税费差额错归主体，连续更正后应补给员工的 300 元无法付款。封存事务事件亦待补齐。 [后续记录](../../verification/223-settlement-reconciliation.md) | 本仓报告，部分原件需权限 |
+| 031、028、032、034、035、215、216 | [CHNHCM-031 基本工资办理授权验证](../../verification/031-assignment-base-pay-write-access.md) | 2026-12-03 定稿 | A 的授权管理和完整用权通过同构建复验。C 环境和责任方独立签收另行登记。 | 本仓报告 |
 | 513、120、212、215、313 | [CHNHCM-513 生效记录定位、历史原件与办理目标复验](../../verification/513-effective-date-selection-acceptance.md) | 2026-12-02 定稿 | 十项发现关闭，46 项均有候选通过证据。跨批末轮零新增，两处固定环境已完成原库交接。 | 本仓报告 |
 | 409、406、316、012、028、221 | [CHNHCM-409 业务对象目录实施与验收](../../verification/409-business-object-catalog.md) | 2026-12-02 定稿 | 目录与持续登记机制通过验收。51 类、33 个切片，最终浏览器 5/5，两处原地址保留运行。 [后续记录](../../verification/409-business-object-catalog-columns.md) | 本仓报告，部分原件需权限 |
 | 408、406、213、316、012、120、121、505、313、403、211、216、028、402、014、003 | [CHNHCM-408 第五阶段各模块删除与完整复查](../../verification/408-catalog-maintenance-phase5.md) | 2026-12-02 定稿 | 五阶段实施验收通过。主线集成后的最终构建 45/45，两个固定环境已从用户地址交接。 | 本仓报告，部分原件需权限 |
@@ -359,6 +361,7 @@
 | 409、316、406、028 | [CHNHCM-409 业务对象目录方案评审](../../verification/409-business-object-catalog-review.md) | 2026-12-02 定稿 | 采纳修订后的方案，可开始实施。 [后续记录](../../verification/409-business-object-catalog.md) | 本仓报告 |
 | 225、223、221、224、316 | [CHNHCM-225 双任职双日历与个人待遇实施方案评审](../../verification/225-two-calendar-plan-review.md) | 2026-12-02 定稿 | 四轮方案评审通过。双岗首验、并行待遇和共享映射各有签收条件，产品执行待启动。 | 本仓报告 |
 | 224、211、220、221、222、223 | [CHNHCM-224 薪酬管理原型的架构与功能对标评审](../../verification/224-compensation-management-review.md) | 2026-12-02 定稿 | 制度、个人核定和工资采用的责任清楚。年度奖金主路径有授予状态冲突，按人持续津贴、奖金目标来源、周期调薪预算计量尚缺可验收的决定。市场定位、经理规划和员工薪酬沟通与套件有差距。 [后续记录](../../verification/224-payroll-core-decisions.md) | 本仓报告 |
+| 035、034、032、028、031、033、013 | [CHNHCM-035 角色与数据范围方案走读](../../verification/035-authorization-scope-design-review.md) | 2026-12-02 定稿 | 修订方案能分别表达角色、个人实际范围与业务归属变化，调薪反例可按同一任职和计划核对。 | 本仓报告 |
 | 408、201、505、213、316 | [CHNHCM-408 分阶段维护方案评审](../../verification/408-maintenance-plan-review.md) | 2026-12-01 定稿 | 五阶段方案通过，第一阶段三类进入实施，后续四阶段按计划排期。 [后续记录](../../verification/408-catalog-maintenance-phase1.md) | 本仓报告 |
 | 224 | [CHNHCM-224 薪酬与工资原型逐阶段复审记录](../../verification/224-payroll-prototype-rounds.md) | 2026-12-01 定稿 | 七阶段完成 181 张原型，1,850 项逐图检查及合册回归通过。33 组跨图样本和 183 页 PDF 通过。业务负责人签收及真实工资运行按实施记录。 [后续记录](../../verification/224-payroll-business-review.md) | 本仓报告，部分原件需权限 |
 | 224、220、221、222、223 | [CHNHCM-224 薪酬与工资全流程分批设计评审](../../verification/224-payroll-business-review.md) | 2026-12-01 定稿 | 整体框架性和业务办理可行性均需修改方案。同法人双日历须裁决归组口径。正常奖金授予、逐项更正、机构归单与付款查证明细需补页。阶段一基本工资已有产品验收。 [后续记录](../../verification/224-payroll-prototype-revision.md) | 本仓报告，部分原件需权限 |

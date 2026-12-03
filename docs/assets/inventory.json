@@ -11935,11 +11935,13 @@
         "verified": true
       },
       "new_evidence": [
-        "docs/verification/030-assignment-base-pay-access.md"
+        "docs/verification/030-assignment-base-pay-access.md",
+        "docs/verification/031-assignment-base-pay-write-access.md"
       ],
       "target_files": [
         "tests/e2e/access-management.spec.ts",
-        "internal/bootstrap/directed_query_integration_test.go"
+        "internal/bootstrap/directed_query_integration_test.go",
+        "tests/e2e/pay-scope-workflow.ts"
       ]
     },
     {
@@ -11966,11 +11968,13 @@
         "verified": true
       },
       "new_evidence": [
-        "docs/verification/030-assignment-base-pay-access.md"
+        "docs/verification/030-assignment-base-pay-access.md",
+        "docs/verification/031-assignment-base-pay-write-access.md"
       ],
       "target_files": [
         "internal/bootstrap/compensation_award_integration_test.go",
-        "internal/bootstrap/directed_query_upgrade_integration_test.go"
+        "internal/bootstrap/directed_query_upgrade_integration_test.go",
+        "internal/bootstrap/base_pay_scope_integration_test.go"
       ]
     },
     {

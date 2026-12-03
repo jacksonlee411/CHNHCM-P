@@ -18,6 +18,18 @@ func DelegableReadFields() []string {
 	return append(append(append(slices.Clone(DepartmentFields), QuotaFields...), QueryFields...), "rule", "quantity")
 }
 
+var PayWrite = strings.Fields("amount planId componentId effectiveDate reason note")
+
+func DelegableWriteFields() []string {
+	return append(append(slices.Clone(DepartmentWrite), QuotaWrite...), PayWrite...)
+}
+
+func PayDuty(actions []string) bool {
+	return slices.ContainsFunc(actions, func(a string) bool {
+		return slices.Contains([]string{"basepay.first", "basepay.adjust", "basepay.correct", "basepay.withdraw", "basepay.use"}, a)
+	})
+}
+
 var QuotaWrite = strings.Fields("effectiveDate quota reason")
 
 // These entries are the daily delegation catalog. Migrated rights outside it retain their original meaning.
@@ -72,6 +84,9 @@ func ManagementCatalog() []access.CatalogAction {
 	add("employment.read", "查看指定任期职务信息", directory, "readAssignmentInfo")
 	add("basepay.read", "查看指定任期个人基本工资", directory+" → 薪酬", "getBasePayAccess, getBasePay, getAwardReceipt")
 	add("basepay.history", "查看个人工资核定历史", directory+" → 薪酬", "getAwardOriginal, getAwardReceipt")
+	for _, a := range [][2]string{{"first", "首次定薪"}, {"adjust", "调薪"}, {"correct", "更正工资核定"}, {"withdraw", "撤去工资核定"}, {"use", "采用基本工资计划"}} {
+		add("basepay."+a[0], a[1], directory+" → 薪酬", "getBasePay, confirmAward")
+	}
 	return items
 }
 
@@ -120,14 +135,21 @@ type ManagementCeiling struct {
 	TargetKind, TargetID string
 }
 type PermissionTerms struct {
+	PayScope               *access.PayScope
+	Partial                bool
+	Departments            map[string]access.ScopeValue
 	Owner, Purpose, Source string
 	Actions, Read, Write   []string
 	TargetKind, TargetID   string
 	From, Until            *time.Time
 }
 
+func (c ManagementCeiling) AllowsDelegation(rights []string, days int) bool {
+	return domain.ContainsAll(c.Rights, rights) && (c.MaxProxyDays == 0 || days > 0 && days <= c.MaxProxyDays)
+}
+
 func (c ManagementCeiling) Covers(p PermissionTerms) bool {
-	if c.Owner != p.Owner || c.TargetKind != p.TargetKind || c.TargetID != p.TargetID || !domain.ContainsAll(c.Actions, p.Actions) || !domain.ContainsAll(c.Read, p.Read) || !domain.ContainsAll(c.Write, p.Write) {
+	if !CoversPayScope(c.PayScope, p.PayScope, p.Departments, p.Partial) || c.Owner != p.Owner || c.TargetKind != p.TargetKind || c.TargetID != p.TargetID || !domain.ContainsAll(c.Actions, p.Actions) || !domain.ContainsAll(c.Read, p.Read) || !domain.ContainsAll(c.Write, p.Write) {
 		return false
 	}
 	if c.Until != nil && (p.Until == nil || p.Until.After(*c.Until)) {
@@ -160,6 +182,10 @@ func QueryPurpose(actions []string) string {
 func ValidPublication(role, scope, fields access.Definition) bool {
 	if len(role.Actions) == 0 {
 		return false
+	}
+	if PayDuty(role.Actions) {
+		return scope.TargetKind == "enterprise" && domain.ContainsAll(strings.Fields("basepay.first basepay.adjust basepay.correct basepay.withdraw basepay.use"), role.Actions) &&
+			domain.ContainsAll([]string{"amount"}, fields.Read) && len(fields.Write) > 0 && domain.ContainsAll(PayWrite, fields.Write)
 	}
 	if purpose := QueryPurpose(role.Actions); purpose != "" {
 		if !slices.Contains([]string{"enterprise", "person", "employer", "department"}, scope.TargetKind) || len(fields.Write) > 0 {

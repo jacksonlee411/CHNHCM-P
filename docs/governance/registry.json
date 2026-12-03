@@ -491,11 +491,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-26",
-        "reviewer": "Codex 主代理（本批修订与复核）",
-        "scope": "会话、选择、传输、资源及局部故障分类和客户端消费。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
+        "scope": "本次仅核对 M02 对公共角色按日生效及本份对象范围的引用。",
         "result": "accepted",
-        "evidence": "docs/verification/511-project-standards-implementation.md"
+        "evidence": "docs/verification/035-authorization-scope-design-review.md"
       },
       "execution_status": null,
       "superseded_by": [
@@ -1098,12 +1098,22 @@
       "type": "functional_spec",
       "modules": [
         "X03",
+        "M01",
         "M02",
-        "M03"
+        "M03",
+        "M04",
+        "M09",
+        "M10"
       ],
-      "scope": "内置 admin 的六项长期安全管理权、客户指定管理员及交接、账号管理边界、角色版本与逐份授予、授权选择、正常菜单、异常及历史处理和可复核业务场景。",
+      "scope": "内置及客户指定管理员、管理归属与委派上限、按日角色及逐份授撤。规定按记录对象分配个人责任范围的目标表单，以及首批部门、单岗和定向查询的现有边界。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
+        "scope": "角色和授权表单职责、必需范围、委派上限、取消与收回的设计。首批产品证据沿原记录。",
+        "result": "accepted",
+        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -1185,30 +1195,37 @@
       "owner_branch": "wt-dev-a",
       "owner_role": "Access 与客户应用维护者牵头，Organization、Staffing、Compensation 及验证维护者参与",
       "owner": null,
-      "status": "draft",
+      "status": "in_review",
       "type": "plan",
       "modules": [
         "X03",
         "M02",
+        "M03",
         "M04",
         "M09"
       ],
-      "scope": "按 032 将个人基本工资办理职责授予负责组织或人群的经办人。按实际任期、动作及获准计划联验工资保存、原号查回和含 00069 的存量升级。",
+      "scope": "在同一日生效角色下逐份分配任职、部门或规则人群及准用计划。按实际职级和管理日隔离主兼岗，联验工资保存、回执、撤权与存量升级。",
       "format": "numbered",
-      "review": null,
-      "execution_status": "not_started",
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex 按工作树及隔离真实产品复核",
+        "scope": "T01 公开端口与按业务日用权，T02 授撤、范围委派及固定环境，T03/T04 两会话在 A 候选的结果。",
+        "result": "accepted",
+        "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
+      },
+      "execution_status": "in_progress",
       "superseded_by": [],
       "closure": null,
       "archive": null
     },
     {
       "id": "CHNHCM-032",
-      "title": "X03 跨模块职责与范围矩阵",
+      "title": "HCM 业务角色与职责目录",
       "path": "docs/specs/x03/032-cross-module-responsibility-scope-matrix.md",
       "owner_branch": "wt-dev-a",
       "owner_role": "X03 授权维护者牵头，组织、人事、薪酬及工资核算业务维护者共同维护各自范围",
       "owner": null,
-      "status": "draft",
+      "status": "in_review",
       "type": "business_spec",
       "modules": [
         "X03",
@@ -1222,9 +1239,15 @@
         "X05",
         "X06"
       ],
-      "scope": "规定职责、组织与责任人群、专业范围、字段与用途、来源及期限的组合，映射安全管理、人事、薪酬与工资核算，并给出跨域责任和验收对照。",
+      "scope": "按员工、经理、HR、人事、薪酬、核算和安全职责列明业务动作与对象，按 035 分配实际数据范围，用同角色不同范围、主兼岗与计划限制验证。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
+        "scope": "行业业务角色目录、职责对应对象、个人改派与角色生效、跨任职和跨授予的反例。",
+        "result": "accepted",
+        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -1242,10 +1265,75 @@
       "modules": [
         "X03"
       ],
-      "scope": "逐页对标本地 PeopleSoft，审核 X03 权限管理模块的账号、角色与策略、业务授予、管理委派、角色生效影响、日志、受控恢复及规划功能原型。各业务模块用权样例仅供参考。",
+      "scope": "逐页对标本地 PeopleSoft，审核 X03 权限管理模块的账号、角色与策略、业务授予、管理委派、角色生效影响、日志、受控恢复及规划功能原型。各业务模块用权样例仅供参考。 034、035 的后续看图口径区分角色上限与每份授权的对象范围。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
+        "scope": "本次仅核对核心页后续评审的角色、个人范围及管理委派口径，原图证据及人工签收单列。",
+        "result": "accepted",
+        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+      },
       "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-034",
+      "title": "业务角色与数据范围的组合授权",
+      "path": "docs/adr/034-business-role-and-data-scope.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "X03 授权维护者与 HCM 业务职责维护者",
+      "owner": null,
+      "status": "in_review",
+      "type": "decision",
+      "modules": [
+        "X03"
+      ],
+      "scope": "界定角色的业务职责、可用对象和权限上限，以及每份授予的实际数据范围、角色生效及存量授权边界。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
+        "scope": "角色的对象及字段上限、单份实际范围、三种生效变化及存量边界。",
+        "result": "accepted",
+        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-035",
+      "title": "HCM 受保护数据对象与访问范围合同",
+      "path": "docs/architecture/035-hcm-protected-data-and-access-scope.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "X03 授权维护者牵头，人员、组织、任职、薪酬及工资核算维护者提供业务事实",
+      "owner": null,
+      "status": "in_review",
+      "type": "architecture",
+      "modules": [
+        "X03",
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M09",
+        "M10",
+        "M20"
+      ],
+      "scope": "按受保护记录规定七类责任范围、取值和事实归属，明确字段、日期、逐份组合、定向授权和接入边界。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
+        "scope": "七类范围与各受保护记录的事实来源、日期、缺项、字段及组合方式。",
+        "result": "accepted",
+        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+      },
+      "execution_status": null,
       "superseded_by": [],
       "closure": null,
       "archive": null
@@ -4941,6 +5029,54 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/031-assignment-base-pay-write-access.md",
+        "related_documents": [
+          "CHNHCM-031",
+          "CHNHCM-028",
+          "CHNHCM-032",
+          "CHNHCM-034",
+          "CHNHCM-035",
+          "CHNHCM-215",
+          "CHNHCM-216"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "3a241570d66c90f527ff5e6806024a78e6ed7547",
+        "working_tree": "dirty",
+        "change_description": "接入逐份部门、实际职级和准用计划，复用角色生效、逐份授撤及工资事务。",
+        "environment": "固定工作树 A，Go HTTP、PostgreSQL、真实 Chromium、固定 4627 及同构建完整样本 4631。",
+        "scope": "多选、取消、跨日任职、委派上限、两会话及代理在途到期、旧账本与固定副本。",
+        "purpose": "acceptance",
+        "conclusion": "A 的授权管理和完整用权通过同构建复验。C 环境和责任方独立签收另行登记。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "两种倍率从授权页勾选、保存、查回与撤销，旧工资表单分别提交。",
+            "result": "passed",
+            "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
+          },
+          {
+            "check": "主兼岗及职级跨日、受限委派、两道实库连接对照提交顺序。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/base_pay_scope_integration_test.go"
+          },
+          {
+            "check": "4627 原卷逐旧行对账和管理员草稿，4631 可搜索小王、徐宁及多选范围，两个入口的只读者权限复查通过。",
+            "result": "passed",
+            "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
+          },
+          {
+            "check": "C 责任方在其固定验收环境独立复签。",
+            "result": "not_run",
+            "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
+          }
+        ],
+        "limitations": [
+          "合成验证数据。跨日采用隔离服务端时钟。员工个人金额及并发样本在任务专属数据库办理。"
+        ]
+      },
+      {
         "path": "docs/verification/223-settlement-reconciliation.md",
         "related_documents": [
           "CHNHCM-223",
@@ -5194,6 +5330,54 @@
         ],
         "limitations": [
           "通过范围为离线图册和使用模拟数据的核心页面参考稿。09b 产品表单的用途保存及键盘问题仍按原复核办理。"
+        ]
+      },
+      {
+        "path": "docs/verification/035-authorization-scope-design-review.md",
+        "related_documents": [
+          "CHNHCM-035",
+          "CHNHCM-034",
+          "CHNHCM-032",
+          "CHNHCM-028",
+          "CHNHCM-031",
+          "CHNHCM-033",
+          "CHNHCM-013"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "424a26af162303aec8f8e370b84bb5051156a323",
+        "working_tree": "dirty",
+        "change_description": "新增 034、035，修订角色目录、授予表单、调薪样例、原型评审要求及 X03 架构。",
+        "environment": "wt-dev-a 方案工作区，按现行领域合同、实现入口及既有验收记录走读。",
+        "scope": "从组织、HR、安全管理员及工资核算职责检查受保护记录、七类范围、字段与日期，以及同一任职跨日的允许与拒绝预期。",
+        "purpose": "review",
+        "conclusion": "修订方案能分别表达角色、个人实际范围与业务归属变化，调薪反例可按同一任职和计划核对。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "对象、日期、职责、个人范围和源域合同走读。",
+            "result": "passed",
+            "evidence": "docs/verification/035-authorization-scope-design-review.md"
+          },
+          {
+            "check": "同角色分工、主兼岗升职及分工资组的预期对照。",
+            "result": "passed",
+            "evidence": "docs/verification/035-authorization-scope-design-review.md"
+          },
+          {
+            "check": "make docs 的 217 项脚本回归、文档登记、架构生成与修订链、改动链接章节及空白检查。",
+            "result": "passed",
+            "evidence": "docs/verification/035-authorization-scope-design-review.md"
+          },
+          {
+            "check": "031 产品与数据库联合验收、工资组授权及更新后图稿的业务代表签收。",
+            "result": "not_run",
+            "evidence": "docs/verification/035-authorization-scope-design-review.md"
+          }
+        ],
+        "limitations": [
+          "此次为文档方案走读，未运行产品流程，也未形成 HR 或安全管理员签收。"
         ]
       },
       {

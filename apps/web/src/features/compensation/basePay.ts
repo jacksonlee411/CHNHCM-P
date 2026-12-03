@@ -92,6 +92,7 @@ export const payContext = (
   planId?: string,
   compare?: boolean,
   target?: Award,
+  action?: string,
 ) =>
   api
     .GET('/api/v1/compensation/assignments/{assignmentId}/base-pay/context', {
@@ -99,7 +100,7 @@ export const payContext = (
         header: writeFormat,
         path: { assignmentId },
         query: {
-          businessAt,
+          businessAt, action,
           selectedAwardId: target?.awardId, expectedRevision: target?.revision,
           candidatePage: candidatePage === 1 ? undefined : candidatePage,
           planId,

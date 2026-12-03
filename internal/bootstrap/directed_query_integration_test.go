@@ -283,7 +283,7 @@ type heldSalaryRead struct {
 
 func (g heldSalaryRead) BasePayRights(ctx context.Context, subject string, term access.QueryTerm) (access.BasePayRights, error) {
 	r, e := g.BasePayAuthorizer.BasePayRights(ctx, subject, term)
-	if e == nil && r.Read {
+	if e == nil && r.CanRead("read") {
 		close(g.ready)
 		select {
 		case <-ctx.Done():

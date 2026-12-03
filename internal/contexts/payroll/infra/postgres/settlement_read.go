@@ -19,7 +19,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 		if e != nil {
 			return e
 		}
-		if !rights.Allows("history", "") {
+		if !rights.CanRead("history") {
 			return forbidden()
 		}
 		for op, flag := range map[string]*bool{"tax.assess": &out.CanTax, "contribution.assess": &out.CanContribute, "payroll.seal": &out.CanSeal, "payroll.publish": &out.CanPublish, "payment.reconcile": &out.CanPay, "cost.post": &out.CanPost} {

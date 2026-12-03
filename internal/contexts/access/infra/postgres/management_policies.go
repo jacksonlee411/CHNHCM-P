@@ -67,7 +67,7 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 		v.ScopeKind, v.ScopeID = d.TargetKind, d.TargetID
 	case "fields":
 		allRead := app.DelegableReadFields()
-		allWrite := append(slices.Clone(app.DepartmentWrite), app.QuotaWrite...)
+		allWrite := app.DelegableWriteFields()
 		if !domain.ContainsAll(allRead, d.Read) || !domain.ContainsAll(allWrite, d.Write) {
 			return "", invalidManagement("所选字段未开放委派")
 		}
@@ -200,7 +200,10 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 	}
 	switch op {
 	case "issue":
-		role, err := m.issueRole(g.Role, g.Scope, g.Fields)
+		if a.State != "active" {
+			return "", managementDenied()
+		}
+		role, err := m.issueRole(g.Role, g.Scope, g.Fields, in.ConfigID)
 		if err != nil {
 			return "", err
 		}
@@ -247,10 +250,25 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		if !slices.Contains(purposes, g.Purpose) {
 			return "", invalidManagement("请选择职责可用的用途")
 		}
+		payDuty := app.PayDuty(r.Actions)
+		if payDuty {
+			if in.QueryTarget != "" || in.TargetVersion != "" {
+				return "", invalidManagement("办理职责按部门和职级分配")
+			}
+			g.PayScope = in.PayScope
+			if !m.allowedTerm("assign", m.terms(g, a.Owner)) {
+				return "", managementDenied()
+			}
+			if e = m.resolvePayScope(g.PayScope, g.Until); e != nil {
+				return "", e
+			}
+		} else if in.PayScope != nil {
+			return "", invalidManagement("该职责不接受工资办理范围")
+		}
 		if e = m.grantBinding(g, a.Owner, "assign"); e != nil {
 			return "", e
 		}
-		if directedFamily(g.Purpose) {
+		if directedFamily(g.Purpose) && !payDuty {
 			if op == "issue" {
 				g.BoundTarget = in.QueryTarget
 			}
@@ -274,6 +292,7 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 	}
 	change := access.AssignmentChange{Actor: m.actor, RequestID: in.Request, Operation: op, Subject: a.ID, ID: g.ID, ExpectedRevision: in.Revision, Binding: b}
 	if op == "issue" {
+		change.PayScope = g.PayScope
 		change.QueryTarget = g.BoundTarget
 		change.TargetVersion = in.TargetVersion
 		change.StartsOnIssue = in.From == nil
@@ -293,7 +312,7 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 			return "", invalidManagement("请填写管理职责")
 		}
 		l := *in.Limit
-		role, err := m.issueRole(l.Role, l.Scope, l.Fields)
+		role, err := m.issueRole(l.Role, l.Scope, l.Fields, l.ConfigID)
 		if err != nil {
 			return "", err
 		}
@@ -301,15 +320,25 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 		if len(l.Rights) == 0 || !domain.ContainsAll(app.ManagementRights, l.Rights) || l.MaxProxyDays < 0 || l.MaxProxyDays > 3650 || l.Until != nil && !time.Now().Before(*l.Until) {
 			return "", invalidManagement("请核对委派职责和期限")
 		}
+		if app.PayDuty(role.Actions) {
+			if !m.canDelegate(l, a.Owner) {
+				return "", managementDenied()
+			}
+			if e := m.resolvePayScope(l.PayScope, l.Until); e != nil {
+				return "", e
+			}
+		} else if l.PayScope != nil {
+			return "", invalidManagement("该职责不接受工资办理范围")
+		}
 		if !m.ownerAllowed("delegate", l.Owner) || !m.canDelegate(l, a.Owner) || m.proxyDays > 0 && (l.MaxProxyDays == 0 || l.MaxProxyDays > m.proxyDays) {
 			return "", managementDenied()
 		}
-		g := access.ManagedGrant{Role: l.Role, Scope: l.Scope, Fields: l.Fields, Until: l.Until}
+		g := access.ManagedGrant{Role: l.Role, Scope: l.Scope, Fields: l.Fields, Until: l.Until, PayScope: l.PayScope}
 		if e := m.grantBinding(g, l.Owner, "delegate"); e != nil {
 			return "", e
 		}
 		id = foundation.NewID()
-		_, e := m.tx.Exec(m.ctx, `INSERT INTO access.management_mandate(instance_id,id,principal_id,owner_id,rights,role_id,scope_id,fields_id,max_proxy_days,valid_until) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, m.instance, id, a.ID, l.Owner, l.Rights, l.Role, l.Scope, l.Fields, l.MaxProxyDays, l.Until)
+		_, e := m.tx.Exec(m.ctx, `INSERT INTO access.management_mandate(instance_id,id,principal_id,owner_id,rights,role_id,scope_id,fields_id,max_proxy_days,valid_until,pay_scope) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, m.instance, id, a.ID, l.Owner, l.Rights, l.Role, l.Scope, l.Fields, l.MaxProxyDays, l.Until, l.PayScope)
 		if e != nil {
 			return "", e
 		}

@@ -1607,6 +1607,30 @@
           "after_sha256": "7ac23a3b2c4d96b84e3b6cde4d61916f8c93f19c7a50b30b890e521617aacb4d"
         }
       ]
+    },
+    {
+      "id": "CHNHCM-035",
+      "decision": "docs/adr/034-business-role-and-data-scope.md",
+      "base_commit": "1ddebbff4d50fee290cd6fa5e730a8a2d2409b8c",
+      "scope": "X03 目标架构中业务角色的对象及字段上限、个人数据范围和逐份匹配，按日角色与业务归属分别生效。 合流时接续 221 的同文件修订，原 035 的内容及摘要保存在 3a241570d66c。",
+      "verification": "docs/verification/035-authorization-scope-design-review.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/10-ddd-and-state-contracts.md",
+          "before_sha256": "aea0e9522d80a20f2c7a2d95dc13270b7bb8cd7ab15044b7045e8442c24e2b1d",
+          "after_sha256": "c6d0c32cb381ecc60cca1f5956c3d57c31433caa80f55be9637c07400d517661"
+        },
+        {
+          "path": "docs/architecture/target/data/crosscutting-modules.json",
+          "before_sha256": "77d2c646fce654853b4a98f31818c4caa61951362af4d603a9f04c4f0a4fee6c",
+          "after_sha256": "f5dfac567eaef86da64018d90d893cdc49bd0b4f840d44082a85139bc1e62ae1"
+        },
+        {
+          "path": "docs/architecture/target/modules/x03.md",
+          "before_sha256": "b2290e0e7a194ceba2a2e87d3fe740cafda0ba8f0731fcfe3a343a60eaa5fea1",
+          "after_sha256": "3be44c5f1863fc0e6929446b889df6d38859d6383f22d671e5c95c2dd19a12f7"
+        }
+      ]
     }
   ]
 }

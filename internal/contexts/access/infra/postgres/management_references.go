@@ -151,7 +151,7 @@ func (m *manager) versionImpact(d access.Definition, q access.ManagementQuery) (
 	}
 	rows, err := m.tx.Query(m.ctx, `SELECT m.id::text,m.principal_id::text,m.owner_id::text,m.rights,
  coalesce(p.config_id,m.role_id)::text,CASE WHEN m.scope_id=issued.scope_id THEN coalesce(pub.scope_id,m.scope_id) ELSE m.scope_id END::text,
- coalesce(pub.fields_id,m.fields_id)::text,m.max_proxy_days,m.valid_until,coalesce(p.inactive,false)
+ coalesce(pub.fields_id,m.fields_id)::text,m.max_proxy_days,m.valid_until,m.pay_scope,coalesce(p.inactive,false)
  FROM access.management_mandate m JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(m.instance_id,'role',m.role_id)
  LEFT JOIN access.management_publication issued ON (issued.instance_id,issued.kind,issued.version_id)=(m.instance_id,'role',m.role_id)
  LEFT JOIN access.role_period p ON (p.instance_id,p.role_id)=(m.instance_id,origin.definition_id) AND p.period @> (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
@@ -170,7 +170,7 @@ func (m *manager) versionImpact(d access.Definition, q access.ManagementQuery) (
 	refs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ref, error) {
 		var x ref
 		l := &x.limit
-		err := row.Scan(&x.id, &x.subject, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until, &x.inactive)
+		err := row.Scan(&x.id, &x.subject, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until, &l.PayScope, &x.inactive)
 		return x, err
 	})
 	if err != nil {
@@ -251,13 +251,13 @@ func (m *manager) versionImpact(d access.Definition, q access.ManagementQuery) (
 // Include this in retirement review even if a different policy applies on today's date.
 func (m *manager) futurePolicyReferences(d access.Definition, owners map[string]access.ManagedAccount) ([]access.VersionReference, []string, bool, error) {
 	rows, err := m.tx.Query(m.ctx, `SELECT 'grant',a.grant_id::text,a.principal_id::text,b.role_id::text,b.scope_id::text,b.fields_id::text,
- a.source,a.purpose,a.valid_from,a.valid_until,NULL::text[],NULL::text,0,b.period::text
- FROM access.grant_configuration_period b JOIN access.grant_assignment a USING(instance_id,grant_id)
+ a.source,a.purpose,a.valid_from,a.valid_until,NULL::text[],NULL::text,0,b.period::text,t.pay_scope
+ FROM access.grant_configuration_period b JOIN access.grant_assignment a USING(instance_id,grant_id) LEFT JOIN access.query_target t USING(instance_id,grant_id)
  WHERE b.instance_id=$1 AND b.operation<>'revoke' AND lower(b.period)>(statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
  AND (b.valid_until IS NULL OR b.valid_from<b.valid_until)
  AND (CASE $2 WHEN 'scope' THEN b.scope_id ELSE b.fields_id END)=$3::uuid
  UNION ALL SELECT 'mandate',m.id::text,m.principal_id::text,b.config_id::text,s.version_id::text,coalesce(b.fields_id,m.fields_id)::text,
- '','',NULL,m.valid_until,m.rights,m.owner_id::text,m.max_proxy_days,b.period::text
+ '','',NULL,m.valid_until,m.rights,m.owner_id::text,m.max_proxy_days,b.period::text,m.pay_scope
  FROM access.management_mandate m JOIN access.role_binding_period b ON (b.instance_id,b.original_id)=(m.instance_id,m.role_id)
  JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(m.instance_id,'scope',CASE WHEN m.scope_id=b.original_scope THEN b.scope_id ELSE m.scope_id END)
  WHERE m.instance_id=$1 AND m.revoked_at IS NULL AND lower(b.period)>(statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
@@ -276,13 +276,14 @@ func (m *manager) futurePolicyReferences(d access.Definition, owners map[string]
 		var g access.ManagedGrant
 		var l access.ManagementLimit
 		var owner *string
-		if err := rows.Scan(&kind, &g.ID, &g.Subject, &g.Role, &g.Scope, &g.Fields, &g.Source, &g.Purpose, &g.From, &g.Until, &l.Rights, &owner, &l.MaxProxyDays, &period); err != nil {
+		if err := rows.Scan(&kind, &g.ID, &g.Subject, &g.Role, &g.Scope, &g.Fields, &g.Source, &g.Purpose, &g.From, &g.Until, &l.Rights, &owner, &l.MaxProxyDays, &period, &g.PayScope); err != nil {
 			return nil, nil, false, err
 		}
 		a, known := owners[g.Subject]
 		visible := known && m.ownerScope("assign", a.Owner) && m.allowedTerm("assign", m.terms(g, a.Owner))
 		summary := m.grantLabel(g)
 		if kind == "mandate" {
+			l.PayScope = g.PayScope
 			l.Role, l.Scope, l.Fields, l.Owner, l.Until = g.Role, g.Scope, g.Fields, *owner, g.Until
 			visible = known && m.ownerScope("delegate", a.Owner) && m.canDelegate(l, a.Owner)
 			summary = m.mandateLabel(l)

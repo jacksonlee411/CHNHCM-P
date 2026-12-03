@@ -92,7 +92,7 @@ func (api *API) withPost(r *http.Request, action, field string, allowPayrollRead
 			if e != nil {
 				return e
 			}
-			if !rights.Allows("read", "") || r.URL.Query().Get("revision") != "" && !rights.Allows("history", "") {
+			if !rights.CanRead("read") || r.URL.Query().Get("revision") != "" && !rights.CanRead("history") {
 				return f.Fail(403, "TIME_ORIGINAL", "当前权限不能查看此项原件")
 			}
 		}

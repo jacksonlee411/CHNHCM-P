@@ -43,11 +43,12 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 	}
 	// The current head owns the security scope. A dated segment below supplies salary facts only.
 	var currentDepartment string
+	var todayGrade *h.GradeRef
 	if !a.Cancelled && a.Period.Includes(currentDay) {
-		e = tx.QueryRow(ctx, `SELECT coalesce((SELECT department_id::text FROM staffing.assignment_segment
- WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date),'')`,
-			s.Instance, id, a.SourceVersion, currentDay).Scan(&currentDepartment)
-		if e != nil {
+		e = tx.QueryRow(ctx, `SELECT department_id::text,grade_ref FROM staffing.assignment_segment
+ WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`,
+			s.Instance, id, a.SourceVersion, currentDay).Scan(&currentDepartment, &todayGrade)
+		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 			return out, e
 		}
 	}
@@ -59,6 +60,9 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 		return st.PayAssignment{}, unknownAssignment()
 	}
 	out = st.PayAssignment{BU: bu, CurrentDepartment: currentDepartment, RecordNumber: a.RecordNumber, Cancelled: a.Cancelled, Person: a.Person, Assignment: id, Employment: a.Employment, Employer: a.Employer, Source: a.SourceVersion, Department: a.Department, Job: a.Job, From: a.From, Until: a.Until}
+	if todayGrade != nil {
+		out.CurrentGrade = todayGrade.ID
+	}
 	var grade *h.GradeRef
 	e = tx.QueryRow(ctx, `SELECT department_id,job_id,grade_ref,coalesce(location_id::text,''),lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.Department, &out.Job, &grade, &out.Location, &out.SegmentFrom, &out.SegmentUntil)
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
