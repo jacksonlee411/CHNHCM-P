@@ -90,7 +90,7 @@ func newPayScopeScenario(t *testing.T) *payScopeScenario {
 	for _, code := range []string{"A031", "B031"} {
 		basic := sourceRow210(grade, rates[0], "MONTH")
 		basic["rates"] = []planBody{{"gradeId": grade, "rateId": rates[0]["objectId"]}, {"gradeId": p4, "rateId": rates[1]["objectId"]}}
-		in := newPlan210(code, planBody{"mode": "ENTERPRISE"}, basic)
+		in := newPlan210(code, planBody{"mode": "ENTERPRISE"}, basic, fixed210("MEAL", "岗位津贴", "300", "MONTH"))
 		in["effectiveDate"] = entry
 		plans = append(plans, admin.call("POST", plans210, in, foundation.NewID(), 200)["objectId"].(string))
 	}
@@ -192,6 +192,30 @@ func TestBasePayScopeAssignmentAndDelegation(t *testing.T) {
 	p.duty(first, scopeOf(p.operations, p.grade, p.b), false)
 	check(p.queryManager, p.secondary, p.a)
 	submit(p.queryManager, p.secondary, p.b, 403)
+	t.Run("basic pay duty keeps individual allowances separate", func(t *testing.T) {
+		path := "/api/v1/compensation/assignments/" + p.secondary + "/allowances"
+		v := p.clerk.call("GET", path+"?businessAt="+day, nil, "", 200)
+		if v["canWrite"] != false || len(v["choices"].([]any)) != 0 {
+			t.Fatal("基本工资职责带出了个人待遇办理或候选", v)
+		}
+		approved := p.x.h.b.call("GET", path+"?businessAt="+day, nil, "", 200)
+		for _, raw := range approved["choices"].([]any) {
+			part := raw.(planBody)
+			if part["planId"] != p.b {
+				continue
+			}
+			body := planBody{"planId": p.b, "componentId": part["componentId"], "planRevision": part["planRevision"], "payAssignment": p.secondary, "from": day, "mode": "FIXED", "amount": "300"}
+			revs := p.scalar("SELECT count(*) FROM compensation.allowance_revision")
+			receipts := p.scalar("SELECT count(*) FROM compensation.allowance_receipt")
+			p.clerk.call("POST", path, body, foundation.NewID(), 403)
+			if revs != p.scalar("SELECT count(*) FROM compensation.allowance_revision") || receipts != p.scalar("SELECT count(*) FROM compensation.allowance_receipt") {
+				t.Fatal("拒绝后新增了待遇核给或回执")
+			}
+			p.x.h.b.call("POST", path, body, foundation.NewID(), 200)
+			return
+		}
+		t.Fatal("原有待遇经办人的合格计划缺少岗位津贴")
+	})
 	p.checkDelegation()
 	other := p.duty(p.role, scopeOf(p.x.dep, p.grade, p.b), false)
 	check(p.queryManager, p.main, p.b)

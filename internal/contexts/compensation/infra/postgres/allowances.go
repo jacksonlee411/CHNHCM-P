@@ -69,7 +69,7 @@ func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day stri
 		if e != nil {
 			return e
 		}
-		out.CanWrite = term.Active && fields && rights.Allows("use", "") && (rights.Allows("first", "") || rights.Allows("adjust", "") || rights.Allows("correct", "") || rights.Allows("withdraw", ""))
+		out.CanWrite = term.Active && fields && rights.MayWriteAllowance("")
 		if out.CanWrite {
 			posts, e := s.Assignments.PayPersonPosts(ctx, u.enterprise.ID, u.guard.Principal().ID, term.Person, day, u.today)
 			if e != nil {
@@ -84,7 +84,7 @@ func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day stri
 				if e != nil {
 					return e
 				}
-				if pr.Allows("first", "") || pr.Allows("adjust", "") || pr.Allows("correct", "") || pr.Allows("withdraw", "") {
+				if pr.MayWriteAllowance("") {
 					postRights[p.Assignment] = pr
 				}
 			}
@@ -101,7 +101,7 @@ func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day stri
 				return e
 			}
 			for _, planID := range ids {
-				if !rights.Allows("use", planID) {
+				if !rights.MayWriteAllowance(planID) {
 					continue
 				}
 				plan, e := s.loadPlan(ctx, u, planID, false)
@@ -123,7 +123,8 @@ func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day stri
 					options[i].RecommendationRank = ranks[planID]
 					options[i].Payers = []c.BenefitPost{}
 					for _, post := range posts {
-						if !postRights[post.Assignment].Allows("use", planID) || options[i].Entitlement == "ASSIGNMENT" && post.Assignment != id || s.Scopes.Evaluate(scope, allowanceSubjects(post)).Status != "ELIGIBLE" {
+						pr, ok := postRights[post.Assignment]
+						if !ok || !pr.MayWriteAllowance(planID) || options[i].Entitlement == "ASSIGNMENT" && post.Assignment != id || s.Scopes.Evaluate(scope, allowanceSubjects(post)).Status != "ELIGIBLE" {
 							continue
 						}
 						payer := c.BenefitPost{ID: post.Assignment, RecordNumber: post.RecordNumber}
@@ -146,7 +147,7 @@ WHERE a.instance_id=$1 AND a.person_id=$2 AND (a.term_id IS NULL OR a.term_id=$3
 		if e != nil {
 			return e
 		}
-		history := rights.Allows("history", "")
+		history := rights.CanRead("history")
 		current := map[string]bool{}
 		for _, v := range records {
 			if !history {
@@ -165,7 +166,7 @@ WHERE a.instance_id=$1 AND a.person_id=$2 AND (a.term_id IS NULL OR a.term_id=$3
 			if e != nil {
 				return e
 			}
-			if history && !other.Allows("history", "") {
+			if history && !other.CanRead("history") {
 				continue
 			}
 			if !fields {
@@ -195,7 +196,7 @@ func (s *Store) allowanceOriginal(ctx context.Context, u *unit, source, rev stri
 		return out, err
 	}
 	_, r, err := s.awardTerm(ctx, u, out.PayAssignment, out.From, false)
-	if err == nil && history && !r.Allows("history", "") {
+	if err == nil && history && !r.CanRead("history") {
 		return out, unavailable()
 	}
 	if err != nil {
@@ -270,7 +271,7 @@ WHERE t.instance_id=$1 AND t.subject_id=$2 AND t.request_id=$3`, s.Instance, sub
 		if e != nil {
 			return e
 		}
-		if !fields || !rights.Allows("use", in.Plan) || !pr.Allows("use", in.Plan) {
+		if !fields || !rights.MayWriteAllowance(in.Plan) || !pr.MayWriteAllowance(in.Plan) {
 			return denied()
 		}
 		options, e := s.allowanceChoices(ctx, u, plan, in.From, allowanceSubjects(term))
@@ -322,7 +323,7 @@ WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND 
 				action = "adjust"
 			}
 		}
-		if !rights.Allows(action, "") || !pr.Allows(action, "") {
+		if !rights.WriteAllowance(action, in.Plan, true) || !pr.WriteAllowance(action, in.Plan, true) {
 			return denied()
 		}
 		if previous.Source != "" {
@@ -333,7 +334,7 @@ WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND 
 			if e != nil {
 				return e
 			}
-			if !old.Allows(action, "") {
+			if !old.WriteAllowance(action, in.Plan, false) {
 				return denied()
 			}
 		}

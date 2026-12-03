@@ -74,7 +74,7 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 		}
 		action := strings.ToLower(in.Action)
 		fields := awardWriteFields(action, in)
-		if original && !rights.Allows("history", "") {
+		if original && !rights.CanRead("history") {
 			return denied()
 		}
 		if !rights.MayWrite(action, !original, fields...) {

@@ -60,7 +60,7 @@ func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bo
 	if err != nil {
 		return
 	}
-	if !rights.Allows("read", "") {
+	if !rights.CanRead("read") {
 		err = unavailable()
 		return
 	}
@@ -125,13 +125,13 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 	if e != nil {
 		return c.PayAward{}, e
 	}
-	if !receipt && !rights.Allows("history", "") {
+	if !receipt && !rights.CanRead("history") {
 		return c.PayAward{}, unavailable()
 	}
-	if receipt && !rights.Allows("history", "") && !r.Current {
+	if receipt && !rights.CanRead("history") && !r.Current {
 		return c.PayAward{}, unavailable()
 	}
-	history := rights.Allows("history", "")
+	history := rights.CanRead("history")
 	out, e := s.awardDetails(ctx, u, r, history)
 	if e != nil || !history {
 		return out, e
@@ -194,7 +194,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		}
 		var originalPlan string
 		if query.Award != "" {
-			if !rights.Allows("history", "") {
+			if !rights.CanRead("history") {
 				return unavailable()
 			}
 			row, e := s.lookupAward(ctx, u, query.Award, query.Revision)

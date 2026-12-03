@@ -6478,8 +6478,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 按当前待遇办理授权、所选计划及发薪任职返回候选。基本工资专项职责仅用于基本工资核定。 */
         get: operations["getPersonalAllowances"];
         put?: never;
+        /** @description 在同一事务按享受任职、发薪任职、待遇动作和具体计划复核既有授权。改派发薪任职时同时复核原任职的处置权。 */
         post: operations["savePersonalAllowance"];
         delete?: never;
         options?: never;

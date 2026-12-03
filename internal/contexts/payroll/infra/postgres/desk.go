@@ -215,7 +215,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, span f.Period
 	if e != nil {
 		return candidate, false, e
 	}
-	candidate.term = p.Term{Assignment: id, Person: term.Person, RecordNumber: term.RecordNumber, Primary: term.RecordNumber == 0, History: rights.Allows("history", "")}
+	candidate.term = p.Term{Assignment: id, Person: term.Person, RecordNumber: term.RecordNumber, Primary: term.RecordNumber == 0, History: rights.CanRead("history")}
 	candidate.term.RunAllowed, e = u.permits(ctx, "run", id, "")
 	if e != nil {
 		return candidate, false, e
@@ -224,7 +224,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, span f.Period
 	if e != nil {
 		return candidate, false, e
 	}
-	visible = hasTrial && rights.Allows("history", "")
+	visible = hasTrial && rights.CanRead("history")
 	span.From = max(span.From, term.From)
 	if term.Until != "" {
 		span.Until = min(span.Until, term.Until)
@@ -246,7 +246,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, span f.Period
 			if !input.Period.Overlaps(w) {
 				continue
 			}
-			if !rights.Allows("history", "") && (input.Delivery.Purpose == c.BasePayPurpose && input.Delivery.Version != candidate.head || input.Delivery.Purpose == c.AllowancePurpose && input.Delivery.Effective.Revision != input.Delivery.Original.Revision) {
+			if !rights.CanRead("history") && (input.Delivery.Purpose == c.BasePayPurpose && input.Delivery.Version != candidate.head || input.Delivery.Purpose == c.AllowancePurpose && input.Delivery.Effective.Revision != input.Delivery.Original.Revision) {
 				candidate.masked = true
 				continue
 			}

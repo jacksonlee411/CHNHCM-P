@@ -158,7 +158,7 @@ func (s *Store) term(ctx context.Context, u *unit, id string, write bool) (out s
 	if err != nil {
 		return
 	}
-	if !rights.Allows("read", "") {
+	if !rights.CanRead("read") {
 		err = missing()
 		return
 	}
@@ -176,7 +176,7 @@ func (s *Store) Menu(ctx context.Context, cred f.Credentials, id string) (out p.
 			if e != nil {
 				return e
 			}
-			out.History = rights.Allows("history", "")
+			out.History = rights.CanRead("history")
 			out.Run, e = u.permits(ctx, "run", id, "")
 			if e != nil {
 				return e

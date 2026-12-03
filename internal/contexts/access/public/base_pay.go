@@ -11,12 +11,17 @@ type BasePayRights struct {
 	ReadAccess func(action string) bool
 	MayWrite   func(action string, adopt bool, fields ...string) bool
 	Write      func(action, plan string, adopt bool, fields ...string) bool
+
+	// Individual allowances retain the existing directed term permissions.
+	// A scoped base-pay duty authorizes base-pay awards only.
+	MayWriteAllowance func(plan string) bool
+	WriteAllowance    func(action, plan string, adopt bool) bool
 }
 
 type BasePayAuthorizer interface {
 	BasePayRights(context.Context, string, QueryTerm) (BasePayRights, error)
 }
 
-func (r BasePayRights) Allows(action, _ string) bool {
+func (r BasePayRights) CanRead(action string) bool {
 	return (action == "read" || action == "history") && r.ReadAccess != nil && r.ReadAccess(action)
 }

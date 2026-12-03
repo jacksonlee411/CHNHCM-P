@@ -79,7 +79,7 @@ func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement
 		if e != nil {
 			return e
 		}
-		if !rights.Allows("history", "") {
+		if !rights.CanRead("history") {
 			return forbidden()
 		}
 		if write {

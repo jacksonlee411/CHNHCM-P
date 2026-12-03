@@ -14,6 +14,8 @@ import (
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 )
 
+var salaryWriteActions = []string{"first", "adjust", "correct", "withdraw"}
+
 type salaryUse struct {
 	action, plan string
 	adopt        bool
@@ -99,7 +101,7 @@ func (s *Store) BasePayRights(ctx context.Context, subject string, t access.Quer
 	if err != nil {
 		return out, err
 	}
-	var matched []queryRule
+	var matched, directed []queryRule
 	var lineage []string
 	loaded := false
 	for _, r := range rules {
@@ -121,27 +123,32 @@ func (s *Store) BasePayRights(ctx context.Context, subject string, t access.Quer
 				continue
 			}
 		}
+		if r.payScope == nil && r.imported {
+			directed = append(directed, r)
+		}
 		matched = append(matched, r)
 	}
-	assess := func(u salaryUse) bool {
-		if !salaryAllowed(matched, u, g.now) {
+	retain := func(rules []queryRule, check func(time.Time) bool) bool {
+		if !check(g.now) {
 			return false
 		}
-		check := func(now time.Time) bool { return salaryAllowed(matched, u, now) }
-		g.rememberQuery(matched, check)
+		g.rememberQuery(rules, check)
 		return true
 	}
+	assess := func(rules []queryRule, u salaryUse) bool {
+		return retain(rules, func(now time.Time) bool { return salaryAllowed(rules, u, now) })
+	}
 	out.ReadAccess = func(action string) bool {
-		return (action == "read" || action == "history") && assess(salaryUse{action: action})
+		return (action == "read" || action == "history") && assess(matched, salaryUse{action: action})
 	}
 	out.MayWrite = func(action string, adopt bool, fields ...string) bool {
-		return slices.Contains([]string{"first", "adjust", "correct", "withdraw"}, action) && assess(salaryUse{action: action, adopt: adopt, fields: fields})
+		return slices.Contains(salaryWriteActions, action) && assess(matched, salaryUse{action: action, adopt: adopt, fields: fields})
 	}
 	out.Write = func(action, plan string, adopt bool, fields ...string) bool {
-		if !foundation.ValidID(plan) || !slices.Contains([]string{"first", "adjust", "correct", "withdraw"}, action) {
+		if !foundation.ValidID(plan) || !slices.Contains(salaryWriteActions, action) {
 			return false
 		}
-		if !assess(salaryUse{action: action, plan: plan, adopt: adopt, fields: fields}) {
+		if !assess(matched, salaryUse{action: action, plan: plan, adopt: adopt, fields: fields}) {
 			return false
 		}
 		if loaded {
@@ -151,6 +158,17 @@ func (s *Store) BasePayRights(ctx context.Context, subject string, t access.Quer
 			g.queryChecks = append(g.queryChecks, func(now time.Time) bool { return now.In(foundation.Shanghai).Format(time.DateOnly) == day })
 		}
 		return true
+	}
+	out.MayWriteAllowance = func(plan string) bool {
+		return retain(directed, func(now time.Time) bool {
+			return slices.ContainsFunc(salaryWriteActions, func(action string) bool {
+				return salaryAllowed(directed, salaryUse{action: action, plan: plan, adopt: true}, now)
+			})
+		})
+	}
+	out.WriteAllowance = func(action, plan string, adopt bool) bool {
+		return foundation.ValidID(plan) && slices.Contains(salaryWriteActions, action) &&
+			assess(directed, salaryUse{action: action, plan: plan, adopt: adopt})
 	}
 	return out, nil
 }

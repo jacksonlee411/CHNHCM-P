@@ -68,7 +68,7 @@ func (s *Store) AwardSelection(ctx context.Context, cred foundation.Credentials,
 		for _, n := range nodes {
 			if n.visible(term) {
 				out.Dates = append(out.Dates, n.AwardDate)
-				if n.Day == legacyDay && rights.Allows("history", "") {
+				if n.Day == legacyDay && rights.CanRead("history") {
 					var unique bool
 					e = u.tx.QueryRow(ctx, `SELECT coalesce(bool_and(award_id=$4::uuid),false)
                       FROM compensation.award_revision WHERE instance_id=$1 AND assignment_id=$2 AND effective_date=$3::date`,
@@ -159,10 +159,10 @@ func awardActions(rights access.BasePayRights, count int, active bool, originalP
 	if rights.MayWrite("adjust", true, awardWriteFields("adjust", c.ConfirmAward{})...) && count > 0 && active {
 		actions = append(actions, "ADJUST")
 	}
-	if rights.Allows("history", "") && rights.Write("correct", originalPlan, false, "note") {
+	if rights.CanRead("history") && rights.Write("correct", originalPlan, false, "note") {
 		actions = append(actions, "CORRECT")
 	}
-	if rights.Allows("history", "") && rights.Write("withdraw", originalPlan, false, "note") {
+	if rights.CanRead("history") && rights.Write("withdraw", originalPlan, false, "note") {
 		actions = append(actions, "WITHDRAW")
 	}
 	return actions
