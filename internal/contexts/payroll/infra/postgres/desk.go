@@ -297,12 +297,16 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 			if input.Issue != "" {
 				source.Issue = input.Issue
 			} else if source.Issue == "" && source.Frequency == "DAY" {
-				fact, err := s.Times.Current(ctx, row.Assignment, calendar.Month, "attendance")
+				absence, err := s.Times.Current(ctx, row.Assignment, calendar.Month, "absence")
+				if err != nil {
+					return err
+				}
+				fact, pending, err := s.currentAttendance(ctx, row.Assignment, calendar.Month, absence)
 				if err != nil {
 					return err
 				}
 				if fact == nil {
-					source.Issue = attendanceRequired
+					source.Issue = pending
 				} else {
 					mappings, e := s.mappingRecords(ctx, u, input.Delivery.Effective.Component, input.Delivery.Purpose, false)
 					if e != nil {

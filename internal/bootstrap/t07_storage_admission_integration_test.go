@@ -57,7 +57,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP FUNCTION IF EXISTS access.valid_pre_trial_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 75`)
+ DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 77`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
@@ -128,7 +128,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
 					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71)) = 3
-					AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*) FROM public.prior_ledger) + $1 + (SELECT count(*) FROM (VALUES (73),(74),(75)) v(id) WHERE NOT EXISTS (SELECT FROM public.prior_ledger WHERE version_id=v.id))`, tc.missing).Scan(&preserved))
+					AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*) FROM public.prior_ledger) + $1 + (SELECT count(*) FROM (VALUES (73),(74),(75),(77)) v(id) WHERE NOT EXISTS (SELECT FROM public.prior_ledger WHERE version_id=v.id))`, tc.missing).Scan(&preserved))
 				if sampleSQL != "" {
 					var intact bool
 					must(t, pool.QueryRow(ctx, "SELECT EXISTS(TABLE public.release_sample) AND NOT EXISTS(TABLE public.release_sample EXCEPT ALL "+sampleSQL+")").Scan(&intact))

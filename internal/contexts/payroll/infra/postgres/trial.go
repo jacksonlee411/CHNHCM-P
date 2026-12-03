@@ -292,12 +292,12 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 					exact, e := d.Portion(q.Amount, m.Factor, count, cal.Denominator)
 					var quantity *p.TimeBasis
 					if q.Frequency == "DAY" {
-						record, err := s.Times.Current(ctx, id, month, "attendance")
+						record, pending, err := s.currentAttendance(ctx, id, month, absence)
 						if err != nil {
 							return err
 						}
 						if record == nil {
-							issue = conflict(attendanceRequired)
+							issue = conflict(pending)
 							return nil
 						}
 						count, err = attendanceDays(record, part, period)
@@ -511,15 +511,20 @@ func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Tria
 	if v.Status != "READY" {
 		return nil
 	}
-	for _, ref := range []struct{ kind, revision string }{{"attendance", v.AttendanceRevision}, {"absence", v.AbsenceRevision}} {
-		if ref.kind == "attendance" && ref.revision == "" {
-			continue
+	absence, err := s.Times.Current(ctx, id, v.Month, "absence")
+	if err != nil {
+		return err
+	}
+	if (absence == nil && v.AbsenceRevision != "") || (absence != nil && absence.Revision != v.AbsenceRevision) {
+		v.Status = "STALE"
+		return nil
+	}
+	if v.AttendanceRevision != "" {
+		current, pending, err := s.currentAttendance(ctx, id, v.Month, absence)
+		if err != nil {
+			return err
 		}
-		current, e := s.Times.Current(ctx, id, v.Month, ref.kind)
-		if e != nil {
-			return e
-		}
-		if current != nil && current.Revision != ref.revision || current == nil && ref.revision != "" {
+		if pending != "" || current.Revision != v.AttendanceRevision {
 			v.Status = "STALE"
 			return nil
 		}

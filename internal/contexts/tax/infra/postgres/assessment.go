@@ -115,11 +115,40 @@ func (s *Store) Adopt(ctx context.Context, person, month, expected, result, prev
 	}
 	var prior int64
 	if previous != "" {
-		e = tx.QueryRow(ctx, "SELECT amount_cents FROM tax.commitment WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND result_id=$4", s.Instance, person, month+"-01", previous).Scan(&prior)
+		var authority, revision string
+		e = tx.QueryRow(ctx, `SELECT authority_id::text,source_revision::text,amount_cents FROM tax.commitment
+			WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND result_id=$4 AND entry_kind='adopted'`,
+			s.Instance, person, month+"-01", previous).Scan(&authority, &revision, &prior)
 		if e != nil {
 			return e
 		}
+		if authority != original.Authority && prior != 0 {
+			_, e = tx.Exec(ctx, `INSERT INTO tax.commitment
+				(instance_id,person_id,month,result_id,previous_result,authority_id,source_revision,amount_cents,delta_cents,entry_kind)
+				VALUES($1,$2,$3,$4,$5,$6,$7,0,$8,'transfer')`, s.Instance, person, month+"-01", result, previous, authority, revision, -prior)
+			if e != nil {
+				return e
+			}
+			prior = 0
+		}
 	}
-	_, e = tx.Exec(ctx, "INSERT INTO tax.commitment(instance_id,person_id,month,result_id,previous_result,authority_id,source_revision,amount_cents,delta_cents) VALUES($1,$2,$3,$4,nullif($5,'')::uuid,$6,$7,$8,$9)", s.Instance, person, month+"-01", result, previous, original.Authority, original.Revision, original.AmountCents, original.AmountCents-prior)
+	_, e = tx.Exec(ctx, `INSERT INTO tax.commitment
+		(instance_id,person_id,month,result_id,previous_result,authority_id,source_revision,amount_cents,delta_cents)
+		VALUES($1,$2,$3,$4,nullif($5,'')::uuid,$6,$7,$8,$9)`, s.Instance, person, month+"-01", result, previous, original.Authority, original.Revision, original.AmountCents, original.AmountCents-prior)
+	if e != nil {
+		return e
+	}
+	_, e = tx.Exec(ctx, "INSERT INTO tax.settlement_outbox(instance_id,result_id,source_revision) VALUES($1,$2,$3)", s.Instance, result, original.Revision)
 	return e
+}
+
+func (s *Store) SettlementEvent(ctx context.Context, result string) (id string, original p.Assessment, err error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return "", original, err
+	}
+	err = tx.QueryRow(ctx, `SELECT e.event_id::text,b.fact FROM tax.settlement_outbox e
+		JOIN tax.assessment b ON (b.instance_id,b.revision)=(e.instance_id,e.source_revision)
+		WHERE e.instance_id=$1 AND e.result_id=$2`, s.Instance, result).Scan(&id, &original)
+	return
 }

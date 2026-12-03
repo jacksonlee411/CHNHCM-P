@@ -40,6 +40,16 @@ async function choose(page: Page, label: string, option: string) {
   await page.getByRole('combobox', { name: label, exact: true }).click();
   await page.getByRole('option', { name: option, exact: false }).click();
 }
+async function delayRead(page: Page, matches: (url: URL) => boolean) {
+  let release!: () => void;
+  const ready = new Promise<void>(resolve => { release = resolve; });
+  await page.route(matches, async route => {
+    const response = await route.fetch();
+    await ready;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  return { release, response: page.waitForResponse(response => matches(new URL(response.url()))) };
+}
 async function fixture(page: Page, annual: boolean) {
   const name = (annual ? '试算年薪' : '试算月薪') + randomUUID().slice(0, 6);
   const grade = await seed308(page, 'grade');
@@ -335,11 +345,22 @@ test('223 工资列表跨页排序与原行返回', async ({ page }) => {
   }
   const cal = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-02' });
   expect(cal.status).toBe(200);
+  const later = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-03' });
+  expect(later.status).toBe(200);
   await openDesk(page);
-  await choose(page, '工资期', '2027-02');
-  const search = page.getByLabel('姓名或人员编号');
-  await search.fill(prefix);
-  await search.press('Enter');
+  const search = page.getByRole('textbox', { name: '姓名或人员编号' });
+  const unfiltered = (url: URL) =>
+    url.pathname === '/api/v1/payroll/workbench' && url.searchParams.get('period') === cal.body.id && !url.searchParams.has('ref');
+  const periodRead = await delayRead(page, unfiltered);
+  try {
+    await choose(page, '工资期', '2027-02');
+    await search.fill(prefix);
+    await search.press('Enter');
+    await expect(page).toHaveURL(url => url.searchParams.get('period') === cal.body.id && !!url.searchParams.get('ref'));
+  } finally {
+    periodRead.release();
+  }
+  expect((await periodRead.response).status()).toBe(200);
   const count = page.locator('.list-pager [role=status]');
   const rowLinks = page.locator('a[data-object-link]');
   const visibleIds = () =>
@@ -360,4 +381,21 @@ test('223 工资列表跨页排序与原行返回', async ({ page }) => {
   await page.getByRole('columnheader', { name: /姓名/ }).click();
   await expect(count).toHaveText('1–20 / 23');
   await expect.poll(visibleIds).toEqual(ids.reverse().slice(0, 20));
+
+  const applied = new URL(page.url()).searchParams.get('ref');
+  const isLookup = (url: URL) => url.pathname === '/api/v1/persons/queries';
+  const lookup = await delayRead(page, isLookup);
+  try {
+    const started = page.waitForRequest(request => isLookup(new URL(request.url())));
+    await search.fill(prefix + '01');
+    await search.press('Enter');
+    await started;
+    await choose(page, '工资期', '2027-03');
+    await expect(page).toHaveURL(url => url.searchParams.get('period') === later.body.id);
+  } finally {
+    lookup.release();
+  }
+  expect((await lookup.response).status()).toBe(200);
+  await expect(page.getByRole('combobox', { name: '工资期', exact: true })).toHaveText('2027-03');
+  await expect(page).toHaveURL(url => url.searchParams.get('ref') === applied);
 });

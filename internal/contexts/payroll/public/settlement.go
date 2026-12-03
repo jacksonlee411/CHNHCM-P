@@ -66,7 +66,14 @@ type SettlementView struct {
 	Results       []Settlement `json:"results"`
 	Slips         []Payslip    `json:"slips"`
 }
+type SettlementEvent struct {
+	ID                string
+	Result            Settlement
+	ContributionPayer string
+}
+
 type Settlements interface {
+	SettlementEvents(ctx context.Context, through string) ([]SettlementEvent, error)
 	WithResult(context.Context, f.Credentials, string, string, bool, func(context.Context, string, Settlement, bool) error) error
 	SettlementView(context.Context, f.Credentials, string, string) (SettlementView, error)
 	SettlementAction(context.Context, f.Credentials, string, string, string, SettlementCommand) (Settlement, error)

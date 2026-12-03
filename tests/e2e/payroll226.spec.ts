@@ -16,6 +16,12 @@ async function openLink(page: Page, label: string) {
   await Promise.all([page.waitForURL(target, { timeout: 15000 }), link.press('Enter')]);
 }
 
+async function openSettlement(page: Page) {
+  const title = '工资封存与更正';
+  await openLink(page, title);
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+}
+
 async function submit(page: Page, label: string, suffix: string) {
   const [r] = await Promise.all([
     page.waitForResponse(
@@ -141,6 +147,38 @@ async function action(page: Page, label: string, path: string, fields: Record<st
   for (const [name, value] of Object.entries(fields)) await page.locator('form').getByLabel(name).fill(value);
   return submit(page, label, path);
 }
+async function payAndClear(page: Page, result: string, amount: string) {
+  await openLink(page, '付款与到账');
+  const path = '/payment/results/' + result;
+  const request = await action(page, '建立付款请求', path);
+  expect(request.lines).toHaveLength(1);
+  expect(request.lines[0].cents).toBe(Number(amount) * 100);
+  await nameOf(page, '登记逐笔到账').press('Enter');
+  await page.getByLabel('渠道回执号').fill('CR-' + request.id);
+  await page.getByRole('combobox', { name: '付款行' }).click();
+  await page.getByRole('option').first().click();
+  await page.getByLabel('本次到账金额（元）').fill(amount);
+  const cleared = await submit(page, '登记逐笔到账', path);
+  expect(cleared.status).toBe('CREDITED');
+  expect(cleared.lines[0].creditedCents).toBe(Number(amount) * 100);
+  // Move to the next task as soon as the returned page exposes it, before its next paint.
+  await page.evaluate(() => {
+    const mounted = new MutationObserver(() => {
+      const link = document.getElementById('to-absence');
+      if (!link) return;
+      mounted.disconnect();
+      link.focus();
+    });
+    mounted.observe(document.body, { childList: true, subtree: true });
+  });
+  await nameOf(page, '返回工资封存与更正').press('Enter');
+  const next = page.getByRole('link', { name: '无薪缺勤', exact: true });
+  await expect(next).toBeVisible();
+  await page.evaluate(() => new Promise<void>((done) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => done()));
+  }));
+  await expect(next).toBeFocused();
+}
 for (const zoomed of [false, true]) {
   for (const scenario of ['餐补', '双主体', '连续更正'] as const) {
     test(
@@ -191,6 +229,22 @@ for (const zoomed of [false, true]) {
               exact: '561',
               time: { revision: source.revision },
             });
+            await deskRow(page, '沈青', x.assignment, '2027-06');
+            await openSettlement(page);
+            await openLink(page, '无薪缺勤');
+            await nameOf(page, '登记并确认').press('Enter');
+            await page.getByLabel('无薪缺勤天数').fill('1');
+            await page.getByLabel('实际日期').fill('2027-06-01');
+            const absence = await submit(page, '确认保存', '/absence');
+            await deskRow(page, '沈青', x.assignment, '2027-06');
+            await expect(nameOf(page, '执行试算')).toBeDisabled();
+            await expect(page.getByText(/缺勤确认已变化/).first()).toBeVisible();
+            const reconciled = await days(page, false, 22, true);
+            expect(reconciled.absenceCoverage).toBe(absence.revision);
+            await nameOf(page, '返回工资工作台').press('Enter');
+            const corrected = await submit(page, '执行试算', '/trials');
+            expect(corrected.absenceRevision).toBe(absence.revision);
+            expect(corrected.attendanceRevision).toBe(reconciled.revision);
           } else if (scenario === '双主体') {
             const x = await twoPosts(page, { name: '周澄', sideStart: '2027-04-01', sideAmount: '2000' });
             const cn = (await request(page, 'GET', '/api/v1/country-regions?q=CN')).body.items.find(
@@ -241,7 +295,7 @@ for (const zoomed of [false, true]) {
             }
             await roles(page, x.employerId);
             await deskRow(page, '周澄', x.assignment);
-            await openLink(page, '工资封存与更正');
+            await openSettlement(page);
             await assess(page, 'tax', x.employer, '10000', '0');
             await assess(page, 'contribution', x.employer, '0', '1000');
             await submit(page, '准备正式封存', '/prepare');
@@ -256,7 +310,11 @@ for (const zoomed of [false, true]) {
             await openLink(page, '付款与到账');
             const path = '/payment/results/' + result.id;
             const bank = await action(page, '建立付款请求', path);
+            await action(page, '登记状态未知', path);
             await action(page, '登记银行受理', path, { 渠道回执号: 'ACK-' + bank.id });
+            const acknowledged = await action(page, '查询原付款请求', path);
+            expect(acknowledged.status).toBe('ACCEPTED');
+            expect(acknowledged.lines.every((line: { creditedCents: number }) => line.creditedCents === 0)).toBe(true);
             await expect(page.getByText('银行已受理', { exact: true })).toBeVisible();
             await action(page, '登记状态未知', path);
             await nameOf(page, '登记逐笔到账').press('Enter');
@@ -276,7 +334,7 @@ for (const zoomed of [false, true]) {
             const extra = await allowance(page, x.assignment, '2027-04-01', false);
             await roles(page, x.employerId);
             await deskRow(page, '林禾', x.assignment);
-            await openLink(page, '工资封存与更正');
+            await openSettlement(page);
             await days(page, true, 6);
             await nameOf(page, '返回工资封存与更正').press('Enter');
             const coverage = await days(page, false, 20);
@@ -287,6 +345,7 @@ for (const zoomed of [false, true]) {
             await submit(page, '准备正式封存', '/prepare');
             const original = await submit(page, '确认封存', '/confirm');
             const slip1 = await submit(page, '发布工资单', '/publish');
+            await payAndClear(page, original.id, '10000');
             let prior = original;
             for (const [count, gross, delta] of [
               [1, 10500, 50000],
@@ -301,6 +360,7 @@ for (const zoomed of [false, true]) {
               expect(result).toMatchObject({ grossDeltaCents: delta, previous: prior.id });
               prior = result;
             }
+            await payAndClear(page, prior.id, '300');
             const slip2 = await submit(page, '发布替代工资单', '/publish');
             expect(slip2.replaces).toBe(slip1.id);
             await openLink(page, '成本与过账');
@@ -407,7 +467,7 @@ for (const zoomed of [false, true])
       }
       async function wageTask() {
         await deskRow(actor, x.name, x.assignment, '2027-08');
-        await openLink(actor, '工资封存与更正');
+        await openSettlement(actor);
       }
       try {
         await use('time');

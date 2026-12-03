@@ -349,5 +349,6 @@ func (s *Store) seal(ctx context.Context, u *unit, v p.Settlement) error {
 			return e
 		}
 	}
-	return nil
+	_, e = u.tx.Exec(ctx, "INSERT INTO payroll.settlement_outbox(instance_id,result_id) VALUES($1,$2)", s.Instance, v.ID)
+	return e
 }

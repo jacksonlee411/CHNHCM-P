@@ -5,6 +5,7 @@ import (
 	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	"context"
+	"fmt"
 	"net/http"
 )
 
@@ -20,72 +21,125 @@ func paymentSource(v p.Settlement, current bool) pay.Source {
 		}
 	}
 	for _, n := range v.Net {
-		if n.Delta <= 0 {
-			continue
-		}
 		src.Payees = append(src.Payees, pay.Payee{PayerName: names[n.Payer], Assignment: n.Assignment, Payer: n.Payer, Cents: n.Cents})
 	}
 	return src
 }
-func costSource(v p.Settlement, current bool) cost.Source {
-	src := cost.Source{Current: current, Person: v.Person, Period: v.Period, Month: v.Month, Result: v.ID}
-	for _, item := range v.Earnings {
-		src.Amounts = append(src.Amounts, cost.Amount{Assignment: item.Assignment, Payer: item.Payer, Item: item.Item, Cents: item.Cents})
-	}
-	if v.Contribution.Employer != 0 {
-		for _, n := range v.Net {
-			if n.Assignment == v.Contribution.Assignment {
-				src.Amounts = append(src.Amounts, cost.Amount{Assignment: n.Assignment, Payer: n.Payer, Item: "EMPLOYER_CONTRIBUTION", Cents: v.Contribution.Employer})
-				break
-			}
+func (api *API) paymentBasis(ctx context.Context, events []p.SettlementEvent, current bool) (src pay.Source, err error) {
+	for _, event := range events {
+		src, err = api.Runtime.settlement.payments.Adopt(ctx, event.ID, paymentSource(event.Result, current))
+		if err != nil {
+			return src, err
 		}
 	}
-	return src
+	return src, nil
 }
+
+func (api *API) costBasis(ctx context.Context, events []p.SettlementEvent, current bool) (src cost.Source, err error) {
+	for _, event := range events {
+		v := event.Result
+		taxEvent, tax, err := api.Runtime.settlement.tax.SettlementEvent(ctx, v.ID)
+		if err != nil {
+			return src, err
+		}
+		contributionEvent, obligation, err := api.Runtime.settlement.contribution.SettlementEvent(ctx, v.ID)
+		if err != nil {
+			return src, err
+		}
+		if tax.Revision != v.Tax.Revision || obligation.Revision != v.Contribution.Revision {
+			return src, fmt.Errorf("工资封存与税费投递原件不符")
+		}
+		earnings := make([]cost.Amount, 0, len(v.Earnings))
+		for _, item := range v.Earnings {
+			earnings = append(earnings, cost.Amount{Assignment: item.Assignment, Payer: item.Payer, Item: item.Item, Cents: item.Cents})
+		}
+		var employer []cost.Amount
+		if obligation.EmployerCents != 0 {
+			if event.ContributionPayer == "" {
+				return src, fmt.Errorf("封存工资缺少参缴承担任职的付款主体")
+			}
+			employer = []cost.Amount{{Assignment: obligation.Assignment, Payer: event.ContributionPayer, Item: "EMPLOYER_CONTRIBUTION", Cents: obligation.EmployerCents}}
+		}
+		src = cost.Source{Current: current, Person: v.Person, Period: v.Period, Month: v.Month, Result: v.ID}
+		// The tax commitment supports reconciliation. Personal withholding
+		// contributes no additional employer expense.
+		for _, input := range []cost.SettlementInput{
+			{Source: "payroll", Event: event.ID, Result: v.ID, Revision: v.ID, Amounts: earnings},
+			{Source: "tax", Event: taxEvent, Result: v.ID, Revision: tax.Revision},
+			{Source: "contribution", Event: contributionEvent, Result: v.ID, Revision: obligation.Revision, Amounts: employer},
+		} {
+			amounts, err := api.Runtime.settlement.costs.Adopt(ctx, input)
+			if err != nil {
+				return src, err
+			}
+			src.Amounts = append(src.Amounts, amounts...)
+		}
+	}
+	return src, nil
+}
+
 func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
 	for _, kind := range []string{"payment", "cost"} {
 		path := "/api/v1/" + kind + "/results/{resultId}"
 		role := map[string]string{"payment": "payment.reconcile", "cost": "cost.post"}[kind]
-		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
-			var records any
-			e := api.Runtime.Payroll.WithResult(r.Context(), credentials(r), r.PathValue("resultId"), role, false, func(ctx context.Context, subject string, v p.Settlement, current bool) (err error) {
-				if kind == "payment" {
-					records, err = api.Runtime.settlement.payments.History(ctx, paymentSource(v, current))
-				} else {
-					records, err = api.Runtime.settlement.costs.History(ctx, costSource(v, current))
-				}
-				return
-			})
-			respond(w, 200, map[string]any{"records": records}, e)
-		})
-		mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
+		handle := func(w http.ResponseWriter, r *http.Request) {
 			var bank pay.Command
 			var journal cost.Command
 			var action string
-			if kind == "payment" {
-				if _, e := decode(r, &bank); e != nil {
-					writeError(w, e)
+			write := r.Method == http.MethodPost
+			if write {
+				var err error
+				if kind == "payment" {
+					_, err = decode(r, &bank)
+					action = bank.Action
+				} else {
+					_, err = decode(r, &journal)
+					action = journal.Action
+				}
+				if err != nil {
+					writeError(w, err)
 					return
 				}
-				action = bank.Action
-			} else {
-				if _, e := decode(r, &journal); e != nil {
-					writeError(w, e)
-					return
-				}
-				action = journal.Action
 			}
 			var out any
-			e := api.Runtime.Payroll.WithResult(r.Context(), credentials(r), r.PathValue("resultId"), role, action == "prepare", func(ctx context.Context, subject string, v p.Settlement, current bool) (err error) {
+			err := api.Runtime.Payroll.WithResult(r.Context(), credentials(r), r.PathValue("resultId"), role, action == "prepare", func(ctx context.Context, subject string, v p.Settlement, current bool) error {
+				events, err := api.Runtime.Payroll.SettlementEvents(ctx, v.ID)
+				if err != nil {
+					return err
+				}
+				if len(events) == 0 || events[len(events)-1].Result.ID != v.ID {
+					return fmt.Errorf("工资封存缺少对应的投递原件")
+				}
 				key := r.Header.Get("Idempotency-Key")
 				if kind == "payment" {
-					out, err = api.Runtime.settlement.payments.Apply(ctx, subject, key, paymentSource(v, current), bank)
-				} else {
-					out, err = api.Runtime.settlement.costs.Apply(ctx, subject, key, costSource(v, current), journal)
+					src, err := api.paymentBasis(ctx, events, current)
+					if err != nil {
+						return err
+					}
+					if write {
+						out, err = api.Runtime.settlement.payments.Apply(ctx, subject, key, src, bank)
+					} else {
+						out, err = api.Runtime.settlement.payments.History(ctx, src)
+					}
+					return err
 				}
-				return
+				src, err := api.costBasis(ctx, events, current)
+				if err != nil {
+					return err
+				}
+				if write {
+					out, err = api.Runtime.settlement.costs.Apply(ctx, subject, key, src, journal)
+				} else {
+					out, err = api.Runtime.settlement.costs.History(ctx, src)
+				}
+				return err
 			})
-			respond(w, 200, out, e)
-		})
+			if !write {
+				out = map[string]any{"records": out}
+			}
+			respond(w, 200, out, err)
+		}
+		mux.HandleFunc("GET "+path, handle)
+		mux.HandleFunc("POST "+path, handle)
 	}
 }

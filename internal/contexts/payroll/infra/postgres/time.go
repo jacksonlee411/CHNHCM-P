@@ -7,6 +7,19 @@ import (
 	"context"
 )
 
+// Attendance is usable only against the absence revision that the time clerk
+// actually reconciled, including when the two monthly quantities have no dates.
+func (s *Store) currentAttendance(ctx context.Context, assignment, month string, absence *w.Publication) (*w.Publication, string, error) {
+	record, err := s.Times.Current(ctx, assignment, month, "attendance")
+	if err != nil || record == nil {
+		return nil, attendanceRequired, err
+	}
+	if absence != nil && record.AbsenceCoverage != absence.Revision {
+		return nil, "缺勤确认已变化，请核对并重新确认出勤月结", nil
+	}
+	return record, "", nil
+}
+
 func attendanceDays(v *w.Publication, part, coverage f.Period) (int, error) {
 	if len(v.Dates) == 0 {
 		if v.Days == 0 || part == coverage {

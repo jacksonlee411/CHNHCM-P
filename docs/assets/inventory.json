@@ -11829,6 +11829,41 @@
       ]
     },
     {
+      "id": "NATIVE-V223-SETTLEMENT-REVIEW",
+      "category": "verification",
+      "document": "CHNHCM-223",
+      "source": {
+        "repository": "CHNHCM",
+        "commit": "e518ff8ef8ea6cc3bf13bff04ba6228821ec0c09",
+        "path": "docs/verification/226-payroll-settlement.md",
+        "sha256": "2cbffcb52ec51d962ce582a2f1230aa48bec997d0b07f1b99ff1b1928df50e21"
+      },
+      "preserved_in": {
+        "file": "docs/verification/226-payroll-settlement.md"
+      },
+      "target_owner": "工资核算、工时、税费和资金验证维护者",
+      "disposition": "沿用原工资和回执样本，补验先出勤后缺勤、月中变价、税费更换主体和两次更正间尚未补款的情形。",
+      "state": {
+        "registered": true,
+        "extracted": true,
+        "implemented": true,
+        "verified": true
+      },
+      "verified_scope": "原候选出现三项失败。整改后的四个独立用例通过，逐项复核同日冲突、月中变价、换主体、未付余额、未知后受理，以及真实数据库的事件重送和旧账升级。",
+      "new_evidence": [
+        "docs/verification/223-phase-two-settlement-review.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "target_files": [
+        "docs/verification/data/226-payroll-settlement/testdata/independent_test.go",
+        "internal/bootstrap/payroll_settlement_reconciliation_integration_test.go",
+        "internal/bootstrap/payroll_settlement_integration_test.go",
+        "internal/contexts/payroll/infra/postgres/settlement_cost_test.go",
+        "tests/e2e/payroll223.spec.ts",
+        "tests/e2e/payroll226.spec.ts"
+      ]
+    },
+    {
       "id": "NATIVE-V029-GRANTS",
       "category": "verification",
       "document": "CHNHCM-029",

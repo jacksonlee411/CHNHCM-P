@@ -30,6 +30,7 @@ type Obligation struct {
 	Operator           string   `json:"operator"`
 }
 type Service interface {
+	SettlementEvent(ctx context.Context, result string) (string, Obligation, error)
 	Original(ctx context.Context, person, month, revision string) (*Obligation, error)
 	Current(ctx context.Context, person, month string) (*Obligation, error)
 	Confirm(ctx context.Context, person, assignment, month, subject, operator, key string, authorityRevisions []string, in Confirmation) (Obligation, error)

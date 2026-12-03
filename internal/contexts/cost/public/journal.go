@@ -36,7 +36,13 @@ type Command struct {
 	Journal   string `json:"journalId,omitempty"`
 	Reference string `json:"reference,omitempty"`
 }
+type SettlementInput struct {
+	Source, Event, Result, Revision string
+	Amounts                         []Amount
+}
+
 type Service interface {
+	Adopt(context.Context, SettlementInput) ([]Amount, error)
 	History(context.Context, Source) ([]Journal, error)
 	Apply(context.Context, string, string, Source, Command) (Journal, error)
 }

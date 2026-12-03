@@ -77,6 +77,16 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 						break
 					}
 				}
+				tax, e := s.Tax.Current(ctx, row.result.Person, row.result.Month)
+				if e != nil {
+					return e
+				}
+				obligation, e := s.Contributions.Current(ctx, row.result.Person, row.result.Month)
+				if e != nil {
+					return e
+				}
+				out.NeedsReview = out.NeedsReview || tax == nil || tax.Revision != row.result.Tax.Revision ||
+					obligation == nil || obligation.Revision != row.result.Contribution.Revision
 			}
 			out.Results = append(out.Results, row.result)
 			if row.slip != nil {
@@ -166,4 +176,43 @@ func (s *Store) WithResult(ctx context.Context, cred f.Credentials, id, action s
 		}
 		return fn(ctx, u.subject, v, current)
 	})
+}
+
+// SettlementEvents replays the original publications for one authorized result
+// and its predecessors. A missing publication must stop downstream adoption.
+func (s *Store) SettlementEvents(ctx context.Context, through string) ([]p.SettlementEvent, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT e.event_id::text, r.fact FROM payroll.sealed_result head
+		JOIN payroll.sealed_result r ON (r.instance_id,r.person_id,r.period_id)=(head.instance_id,head.person_id,head.period_id)
+		LEFT JOIN payroll.settlement_outbox e ON (e.instance_id,e.result_id)=(r.instance_id,r.id)
+		WHERE head.instance_id=$1 AND head.id=$2 AND r.ordinal<=head.ordinal ORDER BY r.ordinal`, s.Instance, through)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (event p.SettlementEvent, err error) {
+		err = row.Scan(&event.ID, &event.Result)
+		if err == nil && event.Result.Contribution.Employer != 0 {
+			event.ContributionPayer = contributionCostPayer(event.Result)
+		}
+		return
+	})
+}
+
+// The seal admits one payer among the bearing assignment's gross earnings.
+// Excluded allowances and zero balances retained from older results may name other payers.
+func contributionCostPayer(v p.Settlement) string {
+	for _, trial := range v.Trials {
+		if trial.Assignment != v.Contribution.Assignment {
+			continue
+		}
+		for _, line := range trial.Lines {
+			if includedInGross(line) && line.Member != nil {
+				return line.Member.Group.Employer
+			}
+		}
+	}
+	return ""
 }

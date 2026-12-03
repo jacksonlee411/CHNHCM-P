@@ -42,6 +42,7 @@ type Command struct {
 	Amount    string `json:"amount,omitempty"`
 }
 type Service interface {
+	Adopt(ctx context.Context, event string, src Source) (Source, error)
 	History(context.Context, Source) ([]Attempt, error)
 	Apply(context.Context, string, string, Source, Command) (Attempt, error)
 }

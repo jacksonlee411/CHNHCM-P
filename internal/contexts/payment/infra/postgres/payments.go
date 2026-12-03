@@ -44,13 +44,19 @@ func (s *Store) read(ctx context.Context, source p.Source, id string) (v p.Attem
 	}
 	v.Channel = "LOCAL_TEST"
 	v.Status = "PREPARED"
-	unknown := false
+	accepted := false
 	for _, o := range v.History {
 		switch o.Kind {
 		case "unknown":
-			unknown = true
-		case "query": // An inquiry alone does not prove execution.
+			v.Status = "UNKNOWN"
+		case "query":
+			// A query can confirm an already observed acceptance. Without a
+			// channel reply the original instruction is still unknown.
+			if accepted {
+				v.Status = "ACCEPTED"
+			}
 		case "accepted":
+			accepted = true
 			v.Status = "ACCEPTED"
 		case "credit":
 			for i := range v.Lines {
@@ -70,8 +76,6 @@ func (s *Store) read(ctx context.Context, source p.Source, id string) (v p.Attem
 		v.Status = "CREDITED"
 	case credited > 0:
 		v.Status = "PARTIAL"
-	case unknown:
-		v.Status = "UNKNOWN"
 	}
 	return v, nil
 }
@@ -228,4 +232,21 @@ func (s *Store) reconcile(ctx context.Context, id string) error {
  SELECT instance_id,gen_random_uuid(),attempt_id,id,kind,line_id,cents FROM payment.channel_reply WHERE instance_id=$1 AND attempt_id=$2 ORDER BY ordinal
  ON CONFLICT(instance_id,channel_reply) DO NOTHING`, s.Instance, id)
 	return e
+}
+
+// Adopt retains the full balance per assignment and payer for this result.
+// Retrying the publication reads the original basis for payment.
+func (s *Store) Adopt(ctx context.Context, event string, src p.Source) (p.Source, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return src, err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO payment.settlement_inbox(instance_id,event_id,result_id,payees)
+		VALUES($1,$2,$3,coalesce($4::jsonb,'[]'::jsonb)) ON CONFLICT(instance_id,event_id) DO NOTHING`, s.Instance, event, src.Result, src.Payees)
+	if err != nil {
+		return src, err
+	}
+	err = tx.QueryRow(ctx, `SELECT payees FROM payment.settlement_inbox
+		WHERE instance_id=$1 AND event_id=$2 AND result_id=$3`, s.Instance, event, src.Result).Scan(&src.Payees)
+	return src, err
 }

@@ -162,3 +162,20 @@ func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (out p.Jo
 	_, e = tx.Exec(ctx, "INSERT INTO cost.journal(instance_id,id,result_id,person_id,period_id,posting_month,fact) VALUES($1,$2,$3,$4,$5,$6,$7)", s.Instance, out.ID, src.Result, src.Person, src.Period, in.Month+"-01", out)
 	return out, e
 }
+
+func (s *Store) Adopt(ctx context.Context, in p.SettlementInput) ([]p.Amount, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO cost.settlement_inbox(instance_id,source,event_id,result_id,source_revision,amounts)
+		VALUES($1,$2,$3,$4,$5,coalesce($6::jsonb,'[]'::jsonb)) ON CONFLICT(instance_id,source,event_id) DO NOTHING`,
+		s.Instance, in.Source, in.Event, in.Result, in.Revision, in.Amounts)
+	if err != nil {
+		return nil, err
+	}
+	var amounts []p.Amount
+	err = tx.QueryRow(ctx, `SELECT amounts FROM cost.settlement_inbox WHERE instance_id=$1 AND source=$2 AND event_id=$3
+		AND result_id=$4 AND source_revision=$5`, s.Instance, in.Source, in.Event, in.Result, in.Revision).Scan(&amounts)
+	return amounts, err
+}

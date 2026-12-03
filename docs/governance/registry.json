@@ -4861,7 +4861,170 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/223-settlement-reconciliation.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-226",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "e518ff8ef8ea6cc3bf13bff04ba6228821ec0c09",
+        "working_tree": "dirty",
+        "change_description": "延续独立技术验收记录，修复出勤、税费、资金及事务投递，升级 C 树固定库。",
+        "environment": "C 树、独立 PostgreSQL 18.6、Go HTTP、固定 Web 和 Chromium。",
+        "scope": "223 二期后段三项及两个开放 PR 的依赖影响。",
+        "purpose": "acceptance",
+        "conclusion": "三个分项通过本地技术复验并更新固定 4380。全部 25 份旧试算、书签及回执保持一致。完整业务签收待地区核准和外部渠道原件。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "四个独立反例和对照在整改候选复跑，覆盖餐补冲突、月中改价、税费换主体、欠付 300 元及银行受理。",
+            "result": "passed",
+            "evidence": "docs/verification/data/226-payroll-settlement/testdata/independent_test.go"
+          },
+          {
+            "check": "226 工资实库、225 组合基准、两次失败注入、重启补拉与两域去重，补款后累计实发 10,300 元。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/payroll_settlement_integration_test.go"
+          },
+          {
+            "check": "税务和参缴各自触发复核、不同主体之间转出转回，以及旧版已记错归属的补正与重试。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/payroll_settlement_reconciliation_integration_test.go"
+          },
+          {
+            "check": "00075 的原库恢复、中断回滚、升级重试，70 张原表、25 份试算以及三域各 5 个事件。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          },
+          {
+            "check": "两份已交付旧账本和当前不完整结构的运行准入。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/t07_storage_admission_integration_test.go"
+          },
+          {
+            "check": "两个 PR 的 SQL 三种顺序补齐 00001—00077，并核对工资封存与调薪字段授权。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          },
+          {
+            "check": "223 切换工资期后的查询与原行返回、225 和 226 正常菜单及具名角色，在桌面和原生 200% 实办。连同企业前置共 22/22。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          },
+          {
+            "check": "单位缴费 200 元采用计入毛薪的承担任职及付款主体，兼验排除的待遇和旧方归零。",
+            "result": "passed",
+            "evidence": "internal/contexts/payroll/infra/postgres/settlement_cost_test.go"
+          },
+          {
+            "check": "固定 4380 全部 25 个书签和回执、原 18 份回执、两个布局用例。升级前 70 张表及 API 更新前 75 张表逐表核对。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          },
+          {
+            "check": "最终 API 在 4380 原库隔离副本以原资金账号实办 300 元，按原号复用并核销至 10,300 元。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          },
+          {
+            "check": "C 树 217 年薪、月薪和撤去预览及企业前置 6/6。主兼岗双日历、共享对应及按修订顺序试算另有三项实库回归通过。通用检查 make check 通过。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          },
+          {
+            "check": "共享详情返回在工资、兼岗及地址原件的三项回归均通过。4380 原址分别验证自动返回原入口和保留用户新选择的焦点。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          }
+        ],
+        "limitations": [
+          "税费采用合成参数，银行与总账使用本地渠道。",
+          "开放 PR 的迁移交叉验证覆盖实际 SQL 和字段授权。两个 PR 的远程门禁及合并风险详见第 4 节。"
+        ]
+      },
+      {
+        "path": "docs/verification/223-phase-two-settlement-review.md",
+        "follow_up": "docs/verification/223-settlement-reconciliation.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-226",
+          "CHNHCM-221",
+          "CHNHCM-220"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "e518ff8ef8ea6cc3bf13bff04ba6228821ec0c09",
+        "working_tree": "clean",
+        "change_description": "评审核对 e518ff8 所含产品 9af431b。补验用隔离的工资资料，沿原 API 和页面办理。",
+        "environment": "wt-dev-c，真实 Go HTTP、独立 PostgreSQL 18.6、Chromium 及 C 树 default 的 4380/8380/54370。",
+        "scope": "出勤餐补、双主体正式封存、封存后连续更正与履行的独立技术验收。",
+        "purpose": "acceptance",
+        "conclusion": "三个分项均待整改。出勤与缺勤冲突仍可封存，税费差额错归主体，连续更正后应补给员工的 300 元无法付款。封存事务事件亦待补齐。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "226 原四项实库业务回归。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/payroll_settlement_integration_test.go"
+          },
+          {
+            "check": "225 同候选具名资格和组合基准回归。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/compensation_plan_integration_test.go"
+          },
+          {
+            "check": "月中餐补变价按日期分段，原号重演。",
+            "result": "passed",
+            "evidence": "docs/verification/data/226-payroll-settlement/testdata/independent_test.go"
+          },
+          {
+            "check": "同日先确认出勤再确认无薪缺勤，冲突须待核。",
+            "result": "failed",
+            "evidence": "docs/verification/data/226-payroll-settlement/testdata/independent_test.go"
+          },
+          {
+            "check": "税费原件更正责任主体，工资须提示复核并按主体冲回及承接差额。",
+            "result": "failed",
+            "evidence": "docs/verification/data/226-payroll-settlement/testdata/independent_test.go"
+          },
+          {
+            "check": "连续更正后补齐实际未付工资，未知原请求查到银行受理后反映已确认状态。",
+            "result": "failed",
+            "evidence": "docs/verification/data/226-payroll-settlement/testdata/independent_test.go"
+          },
+          {
+            "check": "封存事务按合同写入 M10、M11、M12 各域可投递事件。",
+            "result": "failed",
+            "evidence": "docs/verification/223-phase-two-settlement-review.md"
+          },
+          {
+            "check": "固定 4380 的三个合成样本、18 份原号回执与书签、桌面及原生 200% 两项布局。",
+            "result": "passed",
+            "evidence": "docs/verification/223-phase-two-settlement-review.md"
+          },
+          {
+            "check": "同一产品构建的临时浏览器 13 项通过，含企业前置 5 项以及桌面和原生 200% 的工资业务 8 项。",
+            "result": "passed",
+            "evidence": "tests/e2e/payroll226.spec.ts"
+          },
+          {
+            "check": "仓库通用检查 make check。",
+            "result": "passed",
+            "evidence": "docs/verification/223-phase-two-settlement-review.md"
+          }
+        ],
+        "limitations": [
+          "所有写入用例使用任务自有隔离库。固定 4380 按角色只读复查，历史回执比对原件保存于 226 私有备份。",
+          "真实地区与期间参数、外部银行与总账回执和业务方签收由相应负责人补验。"
+        ]
+      },
+      {
         "path": "docs/verification/226-payroll-settlement.md",
+        "follow_up": "docs/verification/223-phase-two-settlement-review.md",
         "related_documents": [
           "CHNHCM-226",
           "CHNHCM-223",

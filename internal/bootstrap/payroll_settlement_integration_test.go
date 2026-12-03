@@ -83,7 +83,7 @@ func TestAttendanceMeal226(t *testing.T) {
 	if check(x.run(period, f.NewID()), "561") != adoption {
 		t.Fatal("重复采用")
 	}
-	confirm(20, confirmed["revision"].(string))
+	lastAttendance := confirm(20, confirmed["revision"].(string))
 	if r := x.run(period, f.NewID()); r["gross"] != "8510.00" {
 		t.Fatal("更正后试算", r)
 	}
@@ -102,6 +102,28 @@ func TestAttendanceMeal226(t *testing.T) {
 		t.Fatal("0、22、20 三次采用", n)
 	}
 	t.Log("沈青六月 实际缺数409、零天0、22天561.00、更正20天510.00，重启可查旧数量与采用", run["id"], adoption)
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226("2027-06", "8510", "0")
+	prefix := x.term + "/settlement/"
+	prepared := x.b.call("POST", prefix+"prepare", planBody{"periodId": period}, f.NewID(), 200)
+	absence := x.b.call("POST", "/api/v1/worktime/assignments/"+x.id+"/absence?month=2027-06", planBody{"days": 1, "dates": []string{"2027-06-01"}}, f.NewID(), 200)
+	before := x.f.scalar("SELECT count(*) FROM payroll.trial")
+	if row()["canRun"] != false {
+		t.Fatal("缺勤修订后工作台应提示重新确认出勤")
+	}
+	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, f.NewID(), 409)
+	x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": prepared["id"]}, f.NewID(), 409)
+	x.b.call("POST", prefix+"prepare", planBody{"periodId": period}, f.NewID(), 409)
+	if x.financialCounts() != [4]int{} || x.f.scalar("SELECT count(*) FROM payroll.trial") != before {
+		t.Fatal("出勤待核时新增了工资记录")
+	}
+	x.b.call("POST", path, planBody{"expectedRevision": lastAttendance["revision"], "days": 1, "dates": []string{"2027-06-01"}}, f.NewID(), 422)
+	corrected := confirm(20, lastAttendance["revision"].(string))
+	if corrected["absenceCoverage"] != absence["revision"] || row()["canRun"] != true {
+		t.Fatal("经办人重新核对缺勤后应可试算")
+	}
+
 }
 
 func (x *payrollCase) declare226(entity, role string) {
@@ -153,10 +175,17 @@ func TestDualPayerSeal226(t *testing.T) {
 	x.assess226("2027-04", "10000", "1000")
 	prefix := x.term + "/settlement/"
 	prepare := planBody{"periodId": period}
+	publications := func() [3]int {
+		return [3]int{x.f.scalar("SELECT count(*) FROM payroll.settlement_outbox"), x.f.scalar("SELECT count(*) FROM tax.settlement_outbox"), x.f.scalar("SELECT count(*) FROM contribution.settlement_outbox")}
+	}
 	reject := func(path string, body planBody, key string, status int) {
 		t.Helper()
 		before := x.financialCounts()
+		events := publications()
 		x.b.call("POST", prefix+path, body, key, status)
+		if publications() != events {
+			t.Fatal("拒绝后封存事务事件发生变化", events, publications())
+		}
 		if after := x.financialCounts(); after != before {
 			t.Fatalf("拒绝后工资、税务承诺、实扣、应付 %v → %v", before, after)
 		} else {
@@ -178,6 +207,11 @@ func TestDualPayerSeal226(t *testing.T) {
 	key := f.NewID()
 	reject("confirm", cmd, key, 503)
 	x.f.exec("DROP TRIGGER pause226 ON contribution.deduction")
+	// Fail the last publication after both statutory facts and events exist.
+	x.f.exec("CREATE TRIGGER pause226 BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION public.stop226()")
+	reject("confirm", cmd, key, 503)
+	x.f.exec("DROP TRIGGER pause226 ON payroll.settlement_outbox")
+
 	second := x.f.login("admin", x.f.password)
 	type outcome struct {
 		key    string
@@ -230,6 +264,23 @@ func TestDualPayerSeal226(t *testing.T) {
 		t.Fatal("重启原号重试改变账本")
 	}
 	reject("confirm", planBody{"periodId": period, "candidateId": f.NewID()}, winner.key, 409)
+	if publications() != [3]int{1, 1, 1} {
+		t.Fatal("并发封存和原号重试必须各发布一次", publications())
+	}
+	resultID := replay["id"].(string)
+	for i := 0; i < 2; i++ {
+		x.b.call("GET", "/api/v1/payment/results/"+resultID, nil, "", 200)
+		x.b.call("GET", "/api/v1/cost/results/"+resultID, nil, "", 200)
+		x.restart()
+	}
+	if x.f.scalar("SELECT count(*) FROM payment.settlement_inbox i JOIN payroll.settlement_outbox e USING(instance_id,event_id,result_id)") != 1 {
+		t.Fatal("资金重复采用或丢失工资事件原号")
+	}
+	for _, source := range []string{"payroll", "tax", "contribution"} {
+		if x.f.scalar("SELECT count(*) FROM cost.settlement_inbox i JOIN "+source+".settlement_outbox e USING(instance_id,event_id,result_id) WHERE i.source=$1", source) != 1 {
+			t.Fatal("成本重复采用或丢失来源事件", source)
+		}
+	}
 	x.bank226(replay)
 	costPath := "/api/v1/cost/results/" + replay["id"].(string)
 	x.b.call("POST", costPath, planBody{"action": "open", "postingMonth": "2027-04"}, f.NewID(), 200)
@@ -237,7 +288,10 @@ func TestDualPayerSeal226(t *testing.T) {
 	employer := 0
 	for _, raw := range journal["entries"].([]any) {
 		line := raw.(planBody)
-		if line["item"] == "EMPLOYER_CONTRIBUTION" && line["deltaCents"] == 20000.0 {
+		if line["item"] == "EMPLOYER_CONTRIBUTION" {
+			if line["deltaCents"] != 20000.0 || line["payerId"] != x.sample.entity || line["assignmentId"] != x.id {
+				t.Fatal("单位缴费的金额、承担任职或付款主体不符", line)
+			}
 			employer++
 		}
 	}
@@ -448,6 +502,21 @@ func TestContinuousSettlement226(t *testing.T) {
 					t.Fatal("过期待办改变正式账")
 				}
 				return
+			}
+			bankPath := "/api/v1/payment/results/" + final["id"].(string)
+			x.b.call("POST", "/api/v1/payment/results/"+first["id"].(string), planBody{"action": "prepare"}, f.NewID(), 409)
+			paymentKey := f.NewID()
+			supplement := x.b.call("POST", bankPath, planBody{"action": "prepare"}, paymentKey, 200)
+			lines := supplement["lines"].([]any)
+			if len(lines) != 1 || lines[0].(planBody)["cents"] != 30000.0 {
+				t.Fatal("两次确认间未付，应补300元", lines)
+			}
+			if retry := x.b.call("POST", bankPath, planBody{"action": "prepare"}, paymentKey, 200); retry["id"] != supplement["id"] {
+				t.Fatal("重复生成补款")
+			}
+			cashed := x.b.call("POST", bankPath, planBody{"action": "credit", "requestId": supplement["id"], "lineId": lines[0].(planBody)["id"], "reference": "SH-226-300", "amount": "300.00"}, f.NewID(), 200)
+			if cashed["status"] != "CREDITED" || x.f.scalar("SELECT sum(cents) FROM payment.observation WHERE kind='credit'") != 1030000 {
+				t.Fatal("补款后累计到账应为10300元", cashed)
 			}
 			slip2 := publish(final)
 			if slip2["replaces"] != slip["id"] {

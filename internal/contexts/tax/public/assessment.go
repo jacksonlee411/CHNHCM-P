@@ -30,6 +30,7 @@ type Assessment struct {
 	Operator           string   `json:"operator"`
 }
 type Service interface {
+	SettlementEvent(ctx context.Context, result string) (string, Assessment, error)
 	Original(ctx context.Context, person, month, revision string) (*Assessment, error)
 	Current(ctx context.Context, person, month string) (*Assessment, error)
 	Confirm(ctx context.Context, person, assignment, month, subject, operator, key string, authorityRevisions []string, in Confirmation) (Assessment, error)

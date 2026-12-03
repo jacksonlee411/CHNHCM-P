@@ -161,10 +161,13 @@ export async function payrollMenu(page: Page, label: string) {
 export async function deskRow(page: Page, name: string, id: string, month = '2027-04') {
   await payrollMenu(page, '工资工作台');
   const period = page.getByRole('combobox', { name: '工资期', exact: true });
-  if ((await period.isVisible()) && !((await period.textContent()) || '').includes(month)) {
+  await expect(period).toBeVisible();
+  if (!((await period.textContent()) || '').includes(month)) {
     await period.click();
     await page.getByRole('option', { name: month, exact: true }).click();
   }
+  await expect(period).toHaveText(month);
+  await expect(page).toHaveURL(url => !!url.searchParams.get('period'));
   const search = page.getByLabel('姓名或人员编号');
   await search.fill(name);
   await search.press('Enter');
