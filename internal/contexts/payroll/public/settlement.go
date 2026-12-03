@@ -76,7 +76,13 @@ type SettlementEvent struct {
 	ContributionPayer string
 }
 
+type BonusConsumption struct {
+	Person, Period, Original string
+	Results                  []string
+}
 type Settlements interface {
+	PayableBonusCurrent(context.Context, Settlement) (bool, error)
+	BonusConsumption(context.Context, string) (BonusConsumption, error)
 	SettlementEvents(ctx context.Context, through string) ([]SettlementEvent, error)
 	WithResult(context.Context, f.Credentials, string, string, bool, func(context.Context, string, Settlement, bool) error) error
 	SettlementView(context.Context, f.Credentials, string, string) (SettlementView, error)

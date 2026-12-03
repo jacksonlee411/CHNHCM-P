@@ -63,7 +63,6 @@ test('月中改组名后，从第二段工资打开当时的归组原件', async
   await originals.nth(1).click();
   await expect(page.getByRole('heading', { name: '计薪归属原件' })).toBeVisible();
   const observed = await page.getByText(/^(上半月|下半月)工资组$/).innerText();
-  console.log('第二段归组原件', trial.id, trial.lines[1].from, observed);
   expect(observed).toBe('下半月工资组');
 });
 
@@ -99,10 +98,9 @@ test('工时和税费原件的准确修订、确认时刻与残缺书签', async
     const edit = page.getByRole('button', { name: /^更正/ });
     await expect(edit).toHaveCount(0);
     if (!isWorktime) {
-      console.log('依据确认时刻', kind, first.revision, original.recordedAt ?? null);
       expect.soft(original.recordedAt, title + '原件应能查到确认时刻').toBeTruthy();
     }
-    for (const values of [[''], [first.revision, current.revision]]) {
+    for (const values of [[''], ['invalid'], [first.revision, current.revision]]) {
       bookmark.searchParams.delete('revision');
       for (const value of values) bookmark.searchParams.append('revision', value);
       const revisionQuery = values.map(value => '&revision=' + value).join('');
@@ -112,7 +110,6 @@ test('工时和税费原件的准确修订、确认时刻与残缺书签', async
       const newText = page.getByText(current.revision, { exact: true });
       await expect(oldText.or(newText).or(page.getByRole('alert')).first()).toBeVisible();
       const rendered = { old: await oldText.isVisible(), current: await newText.isVisible(), edit: await edit.isVisible() };
-      console.log('原件书签', kind, values.length === 1 ? '空' : '重复', direct.status, rendered);
       expect.soft([400, 404, 422], title + '应拒绝歧义修订').toContain(direct.status);
       expect.soft(rendered, title + '应停止显示具体原件及办理动作').toEqual({ old: false, current: false, edit: false });
     }
@@ -170,7 +167,6 @@ test('两份任职同额时按到账回执行和次月凭证行查回原任职',
     const anchors = await row.getByRole('link').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).href));
     const evidence = [label, ...anchors].join(' ');
     const postLabel = assignmentId === sample.assignment ? '主岗' : '兼岗';
-    console.log('部分到账', JSON.stringify({ reference, id, assignmentId, label, anchors }));
     expect.soft([id, assignmentId, postLabel].some(value => evidence.includes(value)),
       '两笔同额回执应能各自对应付款行或实际任职').toBe(true);
   }
@@ -182,8 +178,5 @@ test('两份任职同额时按到账回执行和次月凭证行查回原任职',
   const labels = await rows.allInnerTexts();
   const destinations = await rows.evaluateAll(fields =>
     fields.map(field => Array.from(field.querySelectorAll('a[href]'), a => (a as HTMLAnchorElement).href).join(' ')));
-  console.log('凭证行', JSON.stringify({
-    id: voucher.id, businessMonth: voucher.businessMonth, postingMonth: voucher.postingMonth, labels, destinations,
-  }));
   expect(new Set(labels.map((label, i) => label + destinations[i])).size, '两行应能区分实际任职或凭证原行').toBe(2);
 });

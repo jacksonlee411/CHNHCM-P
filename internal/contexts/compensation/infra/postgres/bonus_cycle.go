@@ -3,8 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
@@ -40,13 +40,15 @@ func (s *Store) BonusCycles(ctx context.Context, cred f.Credentials) (out []c.Bo
 	return
 }
 
-const bonusLineSelect = `SELECT l.id::text,l.person_id::text,r.version,r.basis,coalesce(a.version,0),coalesce(a.state,'DRAFT'),coalesce(a.cents,0),coalesce(a.reason,''),coalesce(g.id::text,'')
+const bonusLineSelect = `SELECT l.id::text,l.person_id::text,r.version,r.basis,coalesce(a.version,0),coalesce(a.state,'DRAFT'),coalesce(a.cents,0),coalesce(a.reason,''),coalesce(g.id::text,''),coalesce(l.participant_assignment::text,''),coalesce(a.department_pool::text,''),coalesce(gr.fact,g.fact)
  FROM compensation.bonus_line l JOIN LATERAL (SELECT version,basis FROM compensation.bonus_roster WHERE instance_id=l.instance_id AND line_id=l.id ORDER BY version DESC LIMIT 1) r ON true
- LEFT JOIN LATERAL (SELECT version,state,cents,reason FROM compensation.bonus_allocation WHERE instance_id=l.instance_id AND line_id=l.id ORDER BY version DESC LIMIT 1) a ON true
- LEFT JOIN compensation.bonus_grant g ON (g.instance_id,g.line_id)=(l.instance_id,l.id) WHERE l.instance_id=$1 AND l.cycle_id=$2`
+ LEFT JOIN LATERAL (SELECT version,state,cents,reason,department_pool FROM compensation.bonus_allocation WHERE instance_id=l.instance_id AND line_id=l.id ORDER BY version DESC LIMIT 1) a ON true
+ LEFT JOIN compensation.bonus_grant g ON (g.instance_id,g.line_id)=(l.instance_id,l.id)
+ LEFT JOIN LATERAL (SELECT fact FROM compensation.bonus_grant_revision WHERE instance_id=g.instance_id AND grant_id=g.id ORDER BY version DESC LIMIT 1) gr ON true
+ WHERE l.instance_id=$1 AND l.cycle_id=$2`
 
 func scanBonusLine(r pgx.Row) (v c.BonusLine, e error) {
-	e = r.Scan(&v.ID, &v.Person, &v.Version, &v.Basis, &v.Allocation, &v.State, &v.Amount, &v.Reason, &v.Grant)
+	e = r.Scan(&v.ID, &v.Person, &v.Version, &v.Basis, &v.Allocation, &v.State, &v.Amount, &v.Reason, &v.Grant, &v.Participant, &v.Pool, &v.CurrentGrant)
 	return
 }
 func (s *Store) bonusLine(ctx context.Context, u *unit, cycle, id string) (v c.BonusLine, e error) {
@@ -98,11 +100,6 @@ func (s *Store) readBonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle,
 	}
 	return nil
 }
-func (s *Store) bonusAvailable(ctx context.Context, u *unit, id string) (value int64, e error) {
-	e = u.tx.QueryRow(ctx, `SELECT (SELECT coalesce(sum(cents),0) FROM compensation.bonus_funding WHERE instance_id=$1 AND cycle_id=$2)-
- (SELECT coalesce(sum(cents),0) FROM (SELECT DISTINCT ON (a.line_id) a.cents FROM compensation.bonus_allocation a JOIN compensation.bonus_line l ON (l.instance_id,l.id)=(a.instance_id,a.line_id) WHERE l.instance_id=$1 AND l.cycle_id=$2 ORDER BY a.line_id,a.version DESC) current)`, s.Instance, id).Scan(&value)
-	return
-}
 func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, passive bool) (v c.BonusWorksheet, e error) {
 	e = s.readSalaryWithActivity(ctx, cred, !passive, func(ctx context.Context, u *unit) error {
 		v = c.BonusWorksheet{Lines: []c.BonusLine{}, Actions: []string{}}
@@ -123,7 +120,7 @@ func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, p
 				v.Actions = append(v.Actions, act)
 			}
 			if act == "budget" && ok {
-				balance, err := s.bonusAvailable(ctx, u, id)
+				balance, err := s.bonusAvailable(ctx, u, id, "")
 				if err != nil {
 					return err
 				}
@@ -145,6 +142,30 @@ func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, p
 			}
 			if err != nil {
 				return err
+			}
+			if line.CurrentGrant != nil {
+				if _, _, e := s.awardTerm(ctx, u, line.CurrentGrant.Assignment, v.Cycle.Effective, false); e != nil {
+					if failure, ok := fault(e); ok && (failure.Status == 403 || failure.Status == 404) {
+						continue
+					}
+					return e
+				}
+				if slices.Contains(v.Actions, "grant") {
+					if line.State == "GRANTED" {
+						line.PayAssignments, err = s.bonusPayAssignments(ctx, u, v.Cycle, line)
+						if err != nil {
+							return err
+						}
+					}
+					impact, e := s.BonusImpact(ctx, line.Grant, false)
+					if e != nil {
+						return e
+					}
+					line.Impact = &impact
+				}
+				if err = s.bonusChanges(ctx, u, v.Cycle, &line); err != nil {
+					return err
+				}
 			}
 			v.Lines = append(v.Lines, line)
 		}
@@ -169,6 +190,35 @@ func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, p
 				}
 			}
 			v.Lines = visible
+		}
+		if v.Available != nil && v.Cycle.DepartmentPools {
+			var departments []string
+			for _, line := range v.Lines {
+				for _, post := range line.Basis.Posts {
+					if post.Department != "" {
+						departments = append(departments, post.Department)
+					}
+				}
+				if line.Pool != "" {
+					departments = append(departments, line.Pool)
+				}
+			}
+			labels, err := s.DepartmentDirectory(ctx, v.Cycle.Qualification, false)
+			if err != nil {
+				return err
+			}
+			names := map[string]string{}
+			for _, dep := range labels {
+				names[dep.ID] = dep.Name
+			}
+			slices.Sort(departments)
+			for _, dep := range slices.Compact(departments) {
+				amount, e := s.bonusAvailable(ctx, u, id, dep)
+				if e != nil {
+					return e
+				}
+				v.Pools = append(v.Pools, c.BonusPool{Department: dep, Name: names[dep], Available: amount})
+			}
 		}
 		return nil
 	})
@@ -223,7 +273,7 @@ func (s *Store) BonusPreview(ctx context.Context, cred f.Credentials, id string,
 	return
 }
 
-var bonusDuty = map[string]string{"CREATE": "manage", "FREEZE": "manage", "FUND": "budget", "RESERVE": "allocate", "RELEASE": "allocate", "GRANT": "grant"}
+var bonusDuty = map[string]string{"CREATE": "manage", "FREEZE": "manage", "FUND": "budget", "RESERVE": "allocate", "RELEASE": "allocate", "GRANT": "grant", "CORRECT": "grant", "WITHDRAW": "grant", "TRANSFER": "budget", "RETURN": "budget"}
 
 func (s *Store) BonusAction(ctx context.Context, cred f.Credentials, id, key string, in c.BonusCommand) (out c.BonusReceipt, e error) {
 	duty, ok := bonusDuty[in.Action]
@@ -250,6 +300,9 @@ func (s *Store) BonusAction(ctx context.Context, cred f.Credentials, id, key str
 				return out, err
 			}
 			out = c.BonusReceipt{Cycle: id, Action: in.Action}
+			if in.Action == "TRANSFER" || in.Action == "RETURN" {
+				return out, s.transferBonusPool(ctx, u, cycle, in)
+			}
 			if in.Action == "FUND" {
 				if in.Amount <= 0 || in.Amount > 1e14 || strings.TrimSpace(in.Reference) == "" || len(in.Reference) > 160 {
 					return out, d.Invalid("reference", "请填写拨付原号和正数额度")
@@ -306,12 +359,27 @@ func (s *Store) createBonus(ctx context.Context, u *unit, in c.BonusCommand) (ou
 		if err != nil {
 			return out, err
 		}
-		line := f.NewID()
-		if _, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_line VALUES($1,$2,$3,$4)", s.Instance, line, cycle.ID, person); err != nil {
-			return out, err
+		participants := []string{""}
+		if cycle.Participation == "ASSIGNMENT" {
+			participants = nil
+			for _, post := range basis.Posts {
+				participants = append(participants, post.Assignment)
+			}
 		}
-		if _, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_roster(instance_id,line_id,version,basis,operator_id) VALUES($1,$2,1,$3,$4)", s.Instance, line, basis, u.guard.Principal().ID); err != nil {
-			return out, err
+		for _, participant := range participants {
+			if participant != "" {
+				basis, err = s.bonusBasis(ctx, u, cycle, c.BonusCommand{Person: person, Selected: participant})
+				if err != nil {
+					return out, err
+				}
+			}
+			line := f.NewID()
+			if _, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_line(instance_id,id,cycle_id,person_id,participant_assignment) VALUES($1,$2,$3,$4,nullif($5,'')::uuid)", s.Instance, line, cycle.ID, person, participant); err != nil {
+				return out, err
+			}
+			if _, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_roster(instance_id,line_id,version,basis,operator_id) VALUES($1,$2,1,$3,$4)", s.Instance, line, basis, u.guard.Principal().ID); err != nil {
+				return out, err
+			}
 		}
 	}
 	return out, nil
@@ -327,11 +395,18 @@ func (s *Store) freezeBonus(ctx context.Context, u *unit, cycle c.BonusCycle, in
 		return out, f.Fail(409, "BONUS_PREVIEW_CHANGED", "名单依据已变化，请重新试算后采用")
 	}
 	lineID := f.NewID()
-	_, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_line VALUES($1,$2,$3,$4) ON CONFLICT(instance_id,cycle_id,person_id) DO NOTHING", s.Instance, lineID, id, in.Person)
+	participant := ""
+	if cycle.Participation == "ASSIGNMENT" {
+		participant = in.Selected
+		if !f.ValidID(participant) {
+			return out, d.Invalid("assignmentId", "请指定参评任职")
+		}
+	}
+	_, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_line(instance_id,id,cycle_id,person_id,participant_assignment) VALUES($1,$2,$3,$4,nullif($5,'')::uuid) ON CONFLICT(instance_id,cycle_id,person_id,participant_assignment) DO NOTHING", s.Instance, lineID, id, in.Person, participant)
 	if err != nil {
 		return out, err
 	}
-	err = u.tx.QueryRow(ctx, "SELECT id::text FROM compensation.bonus_line WHERE instance_id=$1 AND cycle_id=$2 AND person_id=$3", s.Instance, id, in.Person).Scan(&out.Line)
+	err = u.tx.QueryRow(ctx, "SELECT id::text FROM compensation.bonus_line WHERE instance_id=$1 AND cycle_id=$2 AND person_id=$3 AND participant_assignment IS NOT DISTINCT FROM nullif($4,'')::uuid", s.Instance, id, in.Person, participant).Scan(&out.Line)
 	if err != nil {
 		return out, err
 	}
@@ -374,6 +449,9 @@ func (s *Store) allocateBonus(ctx context.Context, u *unit, cycle c.BonusCycle, 
 		return out, err
 	}
 	out.Line, out.Version = line.ID, line.Version
+	if in.Action == "CORRECT" || in.Action == "WITHDRAW" {
+		return s.reviseBonusGrant(ctx, u, cycle, line, in)
+	}
 	if in.Action == "GRANT" && line.Grant != "" {
 		out.Grant = line.Grant
 		return out, nil
@@ -381,6 +459,7 @@ func (s *Store) allocateBonus(ctx context.Context, u *unit, cycle c.BonusCycle, 
 	if line.Version != in.ExpectedRoster || line.Allocation != in.ExpectedAllocation || line.Grant != "" {
 		return out, d.Conflict()
 	}
+	pool := line.Pool
 	amount := in.Amount
 	reason := in.Reason
 	state := "RESERVED"
@@ -415,26 +494,22 @@ func (s *Store) allocateBonus(ctx context.Context, u *unit, cycle c.BonusCycle, 
 			if amount < 0 || amount > cycle.Cap || amount != line.Basis.Suggested && strings.TrimSpace(in.Reason) == "" {
 				return out, d.Invalid("amount", "请核对最终金额、个人封顶及改额依据")
 			}
-			available, err := s.bonusAvailable(ctx, u, id)
-			if err != nil {
-				return out, err
+			if line.State != "RESERVED" {
+				pool = in.Pool
+			} else if in.Pool != "" && in.Pool != pool {
+				return out, d.Invalid("departmentPool", "请先释放原池预占")
 			}
-			if diff := amount - line.Amount - available; diff > 0 {
-				allowed, err := u.bonusAllowed(ctx, "budget")
-				if err != nil {
-					return out, err
-				}
-				msg := "本周期可用预算不足"
-				if allowed {
-					msg = fmt.Sprintf("预算缺口 %d.%02d 元", diff/100, diff%100)
-				}
-				return out, f.Fail(409, "BONUS_BUDGET", msg)
+			if err = s.checkBonusAmount(ctx, u, cycle, line, pool, amount); err != nil {
+				return out, err
 			}
 		}
 	}
 	version := line.Allocation + 1
-	_, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_allocation(instance_id,line_id,version,roster_version,state,cents,reason,operator_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", s.Instance, line.ID, version, line.Version, state, amount, reason, u.guard.Principal().ID)
+	_, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_allocation(instance_id,line_id,version,roster_version,state,cents,reason,operator_id,department_pool) VALUES($1,$2,$3,$4,$5,$6,$7,$8,nullif($9,'')::uuid)", s.Instance, line.ID, version, line.Version, state, amount, reason, u.guard.Principal().ID, pool)
 	if err != nil || state != "GRANTED" {
+		return out, err
+	}
+	if err = u.lock(ctx, bonusMonthLock(s.Instance, cycle.Effective)); err != nil {
 		return out, err
 	}
 	g := c.BonusGrant{ID: f.NewID(), Cycle: id, Line: line.ID, RosterVersion: line.Version, Person: line.Person, Assignment: line.Basis.Selected, Component: cycle.Component, Effective: cycle.Effective, Name: cycle.Name, Cents: amount}
@@ -458,7 +533,32 @@ func (s *Store) readBonusReceipt(ctx context.Context, u *unit, v c.BonusReceipt)
 	if err != nil {
 		return err
 	}
-	return s.readBonusBasis(ctx, u, cycle, basis, false)
+	if v.Grant == "" {
+		return s.readBonusBasis(ctx, u, cycle, basis, false)
+	}
+	line, err := s.bonusLine(ctx, u, cycle.ID, v.Line)
+	if err != nil {
+		return err
+	}
+	if line.CurrentGrant == nil {
+		return unavailable()
+	}
+	historical := line.CurrentGrant.Revision != v.Revision
+	selected := basis.Selected
+	if v.Revision != "" {
+		err = u.tx.QueryRow(ctx, "SELECT fact->>'assignmentId' FROM compensation.bonus_grant_revision WHERE instance_id=$1 AND id=$2 AND grant_id=$3", s.Instance, v.Revision, v.Grant).Scan(&selected)
+		if err != nil {
+			return err
+		}
+	}
+	_, rights, err := s.awardTerm(ctx, u, selected, cycle.Effective, false)
+	if err != nil {
+		return err
+	}
+	if historical && !rights.CanRead("history") {
+		return unavailable()
+	}
+	return s.readBonusBasis(ctx, u, cycle, basis, historical)
 }
 func (s *Store) BonusReceipt(ctx context.Context, cred f.Credentials, key string) (v c.BonusReceipt, e error) {
 	if !f.ValidID(key) {
@@ -484,8 +584,13 @@ func (s *Store) BonusGrants(ctx context.Context, assignment string, period f.Per
 	if e != nil {
 		return nil, e
 	}
-	rows, e := tx.Query(ctx, `SELECT g.fact FROM compensation.bonus_grant g JOIN compensation.bonus_outbox o ON (o.instance_id,o.grant_id)=(g.instance_id,g.id)
- WHERE g.instance_id=$1 AND ($2='' OR g.assignment_id=nullif($2,'')::uuid) AND g.effective_date <@ daterange($3::date,$4::date,'[)') ORDER BY g.id`, s.Instance, assignment, period.From, period.Until)
+	if _, e = tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))", bonusMonthLock(s.Instance, period.From)); e != nil {
+		return nil, e
+	}
+	rows, e := tx.Query(ctx, `SELECT coalesce(r.fact,g.fact) FROM compensation.bonus_grant g JOIN compensation.bonus_outbox o ON (o.instance_id,o.grant_id)=(g.instance_id,g.id)
+ LEFT JOIN LATERAL (SELECT v.fact FROM compensation.bonus_grant_revision v JOIN compensation.bonus_revision_outbox d ON (d.instance_id,d.revision_id)=(v.instance_id,v.id)
+ WHERE v.instance_id=g.instance_id AND v.grant_id=g.id ORDER BY v.version DESC LIMIT 1) r ON true
+ WHERE g.instance_id=$1 AND ($2='' OR coalesce(r.fact,g.fact)->>'assignmentId'=$2) AND g.effective_date <@ daterange($3::date,$4::date,'[)') ORDER BY g.id`, s.Instance, assignment, period.From, period.Until)
 	if e != nil {
 		return nil, e
 	}

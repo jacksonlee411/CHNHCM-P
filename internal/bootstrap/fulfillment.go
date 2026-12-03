@@ -102,7 +102,7 @@ func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
 				}
 			}
 			var out any
-			err := api.Runtime.Payroll.WithResult(r.Context(), credentials(r), r.PathValue("resultId"), role, action == "prepare", func(ctx context.Context, subject string, v p.Settlement, current bool) error {
+			err := api.Runtime.Payroll.WithResult(r.Context(), credentials(r), r.PathValue("resultId"), role, kind == "payment" || action == "prepare", func(ctx context.Context, subject string, v p.Settlement, current bool) error {
 				events, err := api.Runtime.Payroll.SettlementEvents(ctx, v.ID)
 				if err != nil {
 					return err
@@ -116,10 +116,17 @@ func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
 					if err != nil {
 						return err
 					}
+					if action == "prepare" {
+						fresh, e := api.Runtime.Payroll.PayableBonusCurrent(ctx, v)
+						if e != nil {
+							return e
+						}
+						src.BonusChanged = !fresh
+					}
 					if write {
 						out, err = api.Runtime.settlement.payments.Apply(ctx, subject, key, src, bank)
 					} else {
-						out, err = api.Runtime.settlement.payments.History(ctx, src)
+						out, err = api.Runtime.settlement.payments.Desk(ctx, src)
 					}
 					return err
 				}
@@ -134,7 +141,7 @@ func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
 				}
 				return err
 			})
-			if !write {
+			if !write && kind == "cost" {
 				out = map[string]any{"records": out}
 			}
 			respond(w, 200, out, err)

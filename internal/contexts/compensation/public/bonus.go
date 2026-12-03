@@ -6,21 +6,25 @@ import (
 )
 
 type BonusPolicy struct {
-	Name          string `json:"name"`
-	Plan          string `json:"planId"`
-	Component     string `json:"componentId"`
-	Start         string `json:"periodFrom"`
-	End           string `json:"periodThrough"`
-	Census        string `json:"censusDate"`
-	Qualification string `json:"qualificationDate"`
-	Target        string `json:"targetDate"`
-	Effective     string `json:"effectiveDate"`
-	Open          string `json:"openDate"`
-	Close         string `json:"closeDate"`
-	Cap           int64  `json:"capCents"`
-	Synthetic     bool   `json:"synthetic"`
+	Participation   string `json:"participation,omitempty"`
+	PersonLimit     *int64 `json:"personLimitCents,omitempty"`
+	DepartmentPools bool   `json:"departmentPools,omitempty"`
+	Name            string `json:"name"`
+	Plan            string `json:"planId"`
+	Component       string `json:"componentId"`
+	Start           string `json:"periodFrom"`
+	End             string `json:"periodThrough"`
+	Census          string `json:"censusDate"`
+	Qualification   string `json:"qualificationDate"`
+	Target          string `json:"targetDate"`
+	Effective       string `json:"effectiveDate"`
+	Open            string `json:"openDate"`
+	Close           string `json:"closeDate"`
+	Cap             int64  `json:"capCents"`
+	Synthetic       bool   `json:"synthetic"`
 }
 type BonusPost struct {
+	Department   string   `json:"departmentId,omitempty"`
 	Assignment   string   `json:"assignmentId"`
 	Number       int      `json:"recordNumber"`
 	Source       string   `json:"qualificationSource"`
@@ -52,29 +56,56 @@ type BonusBasis struct {
 	Suggested      int64               `json:"suggestedCents"`
 	Issue          string              `json:"issue,omitempty"`
 }
+type GrantChange struct {
+	Grant      BonusGrant `json:"grant"`
+	Reason     string     `json:"reason"`
+	RecordedAt string     `json:"recordedAt"`
+}
+type BonusImpact struct {
+	Status string `json:"status"`
+}
+type BonusPayAssignment struct {
+	Assignment string `json:"assignmentId"`
+	Number     int    `json:"recordNumber"`
+}
+
 type BonusLine struct {
-	ID         string     `json:"id"`
-	Person     string     `json:"personId"`
-	Name       string     `json:"name,omitempty"`
-	Version    int        `json:"rosterVersion"`
-	Basis      BonusBasis `json:"basis"`
-	Allocation int        `json:"allocationVersion"`
-	State      string     `json:"state"`
-	Amount     int64      `json:"amountCents"`
-	Reason     string     `json:"reason,omitempty"`
-	Grant      string     `json:"grantId,omitempty"`
+	PayAssignments []BonusPayAssignment `json:"payAssignments,omitempty"`
+	Impact         *BonusImpact         `json:"impact,omitempty"`
+	Changes        []GrantChange        `json:"changes,omitempty"`
+	Participant    string               `json:"participantAssignment,omitempty"`
+	Pool           string               `json:"departmentPool,omitempty"`
+	CurrentGrant   *BonusGrant          `json:"currentGrant,omitempty"`
+	ID             string               `json:"id"`
+	Person         string               `json:"personId"`
+	Name           string               `json:"name,omitempty"`
+	Version        int                  `json:"rosterVersion"`
+	Basis          BonusBasis           `json:"basis"`
+	Allocation     int                  `json:"allocationVersion"`
+	State          string               `json:"state"`
+	Amount         int64                `json:"amountCents"`
+	Reason         string               `json:"reason,omitempty"`
+	Grant          string               `json:"grantId,omitempty"`
 }
 type BonusCycle struct {
 	ID string `json:"id"`
 	BonusPolicy
 }
+type BonusPool struct {
+	Name       string `json:"name,omitempty"`
+	Department string `json:"departmentId"`
+	Available  int64  `json:"availableCents"`
+}
+
 type BonusWorksheet struct {
+	Pools     []BonusPool `json:"pools,omitempty"`
 	Cycle     BonusCycle  `json:"cycle"`
 	Lines     []BonusLine `json:"lines"`
 	Actions   []string    `json:"actions"`
 	Available *int64      `json:"availableCents,omitempty"`
 }
 type BonusCommand struct {
+	Pool               string       `json:"departmentPool,omitempty"`
 	Preview            *BonusBasis  `json:"preview,omitempty"`
 	Action             string       `json:"action"`
 	Policy             *BonusPolicy `json:"policy,omitempty"`
@@ -90,13 +121,17 @@ type BonusCommand struct {
 	Reference          string       `json:"reference,omitempty"`
 }
 type BonusReceipt struct {
-	Cycle   string `json:"cycleId"`
-	Line    string `json:"lineId,omitempty"`
-	Version int    `json:"rosterVersion,omitempty"`
-	Grant   string `json:"grantId,omitempty"`
-	Action  string `json:"action"`
+	Revision string `json:"revisionId,omitempty"`
+	Cycle    string `json:"cycleId"`
+	Line     string `json:"lineId,omitempty"`
+	Version  int    `json:"rosterVersion,omitempty"`
+	Grant    string `json:"grantId,omitempty"`
+	Action   string `json:"action"`
 }
 type BonusGrant struct {
+	Revision      string `json:"revisionId,omitempty"`
+	Version       int    `json:"version,omitempty"`
+	Withdrawn     bool   `json:"withdrawn,omitempty"`
 	ID            string `json:"grantId"`
 	Cycle         string `json:"cycleId"`
 	Line          string `json:"lineId"`

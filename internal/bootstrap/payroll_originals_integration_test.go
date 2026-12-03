@@ -9,7 +9,7 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
-func TestDateHistory513MappingAfterSeal(t *testing.T) {
+func TestPayrollSealedMappingSourceRevision(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "对应修订复核")
 	const month = "2027-04"
 	x.award("FIRST", month+"-01", "8000", nil)
@@ -81,7 +81,7 @@ func TestDateHistory513MappingAfterSeal(t *testing.T) {
 	}
 }
 
-func TestDateHistory513StatutoryConfirmationTime(t *testing.T) {
+func TestPayrollStatutorySourceConfirmationTime(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "确认时刻核查")
 	const month = "2027-04"
 	x.award("FIRST", month+"-01", "8000", nil)

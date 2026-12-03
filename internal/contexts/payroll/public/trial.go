@@ -157,6 +157,8 @@ type TimeBasis struct {
 
 // BonusBasis identifies the M09 grant adopted by this immutable payroll line.
 type BonusBasis struct {
+	Revision      string `json:"revisionId,omitempty"`
+	Withdrawn     bool   `json:"withdrawn,omitempty"`
 	Assignment    string `json:"assignmentId"`
 	ID            string `json:"grantId"`
 	Cycle         string `json:"cycleId"`
