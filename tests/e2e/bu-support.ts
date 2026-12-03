@@ -1,3 +1,4 @@
+import { chooseApplication } from './app-navigation';
 import { lazyCredentials } from './credentials.mjs';
 import { readRecord } from './fixtures';
 import { expect, openMoreActions, readCurrentDate, type Page } from './fixtures';
@@ -5,7 +6,17 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 const credentials= lazyCredentials();
-export async function open(page: Page, login = credentials.login) { await new Promise(r => setTimeout(r, 3100)); await page.goto('/'); await page.getByLabel('登录名').fill(login); await page.getByLabel('密码').fill(credentials.password); await page.getByRole('button', { name: '登录', exact: true }).click(); await page.getByRole('button', { name: '切换应用', exact: true }).click(); await page.getByRole('menuitem', { name: '设置', exact: true }).click(); await page.getByRole('button', { name: '组织配置', exact: true }).click(); await page.getByRole('menuitem', { name: '业务单元', exact: true }).click(); return readCurrentDate(page); }
+export async function open(page: Page, login = credentials.login) {
+  await new Promise(r => setTimeout(r, 3100));
+  await page.goto('/');
+  await page.getByLabel('登录名').fill(login);
+  await page.getByLabel('密码').fill(credentials.password);
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await page.locator('[data-navigation-mode]').waitFor();
+  await chooseApplication(page, '设置');
+  await expect(page.getByRole('heading', { level: 1, name: '业务单元', exact: true })).toBeVisible();
+  return readCurrentDate(page);
+}
 export async function create(page: Page, date = '2026-01-01') {
     const code = 'JOINT_' + randomUUID().slice(0, 8);
     await page.getByRole('link', { name: '新建', exact: true }).click();
@@ -59,4 +70,23 @@ export async function expectSingleClassification(page: Page, readable = ['操作
 export async function editClassification(page: Page) { await enter(page, '更正记录'); await expect(page.getByRole('combobox', {name:'操作原因',exact:true})).toBeVisible(); }
 export async function save(page:Page){const response=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/correct'));await page.getByRole('button',{name:'保存',exact:true}).click();const r=await response;expect(r.status()).toBe(200);await expect(page.locator('.object-form')).toHaveCount(0);return r.json()}
 export async function read(page: Page, date?: string, source?: string) { return readRecord(page, date, source); }
-export async function select(page: Page, date: string) { const [y, m, d] = date.split('-'); await page.getByRole('button', { name: `${y}-${m}-${d}`, exact: true }).click(); await expect(page.getByRole('button', { name: `${y}-${m}-${d}`, exact: true })).toHaveAttribute('aria-current', 'date'); }
+export async function select(page: Page, date: string) {
+  const rail = page.getByRole('navigation', { name: '生效日期', exact: true });
+  await expect(rail).toBeVisible();
+  const dates = rail.locator('button[data-day], button[data-date-menu="all"]');
+  await expect(dates.first()).toBeVisible();
+  const direct = rail.getByRole('button', { name: date, exact: true });
+  if (await direct.isVisible()) {
+    await direct.click();
+  } else {
+    const compact = rail.getByRole('button', { name: /^选择生效日期/ });
+    if (await compact.isVisible()) {
+      await compact.click();
+    } else {
+      const first = await dates.first().getAttribute('data-day');
+      await rail.locator(date < first! ? '[data-date-menu="before"]' : '[data-date-menu="after"]').click();
+    }
+    await page.getByRole('menuitem', { name: date, exact: true }).click();
+  }
+  await expect(rail.locator('[aria-current="date"]')).toContainText(date);
+}

@@ -16,6 +16,7 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
 import time
 import uuid
 import io
@@ -25,6 +26,9 @@ from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT/'tests/capacity'))
+from owned_cold import cold_restart
+
 spec = importlib.util.spec_from_file_location('compact_case', ROOT/'tests/capacity/storage126/measure.py')
 case = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(case)
@@ -49,10 +53,13 @@ def operation_target_ms(kind, action, *, sessions):
 def stats(samples, target):
     values = sorted(s['ms'] for s in samples if s.get('ms') is not None)
     p95 = values[math.ceil(len(values)*.95)-1] if values else None
-    return dict(requests=len(samples), timed=len(values), failures=sum(not s['ok'] for s in samples),
+    failures = sum(not s['ok'] for s in samples)
+    return dict(requests=len(samples), timed=len(values), failures=failures, errorRate=failures/len(samples) if samples else None,
                 httpErrors=sum(s.get('httpError', False) for s in samples),
                 semanticErrors=sum(s.get('semanticError', False) for s in samples),
-                p95MS=p95, maxMS=max(values) if values else None, targetMS=target,
+                p50MS=values[math.ceil(len(values)*.5)-1] if values else None, p95MS=p95,
+                p99MS=values[math.ceil(len(values)*.99)-1] if values else None,
+                maxMS=max(values) if values else None, targetMS=target,
                 passed=bool(values) and all(s['ok'] for s in samples) and (not target or p95 <= target), samples=samples)
 
 
@@ -128,11 +135,15 @@ class Lane:
                            timing='complete real HTTP and JSON decode; semantic validation follows the timed response',
                            before=case.cli('size', private))
         self.receipts = []
-        self.server.start()
-        assert self.server.info['apiConnectionLimit']==12
-        self.result['startup']=self.server.info
-        self.result['model']=self.result['before'].get('model',self.server.info.get('model'))
-        assert self.result['model'], 'record the actual admitted model'
+        try:
+            self.server.start()
+            assert self.server.info['apiConnectionLimit']==12
+            self.result['startup']=self.server.info
+            self.result['model']=self.result['before'].get('model',self.server.info.get('model'))
+            assert self.result['model'], 'record the actual admitted model'
+        except BaseException:
+            self.server.close()
+            raise
 
     def close(self):
         self.server.close()
@@ -158,44 +169,14 @@ class Lane:
         return self.clients[role]
 
     def cold(self, tag):
-        container = self.server.info['container']
-        allowed = {'chnhcm-storage126-product': ('chnhcm-storage126-product-data','storage126-product'),
-                   'chnhcm-storage130-b': ('chnhcm-storage130-b-data','storage130')}
-        assert container in allowed
-        volume, task = allowed[container]
-        inspect = json.loads(subprocess.check_output(['docker','inspect','--format','{{json .Config.Labels}}',container]))
-        assert inspect.get('io.chnhcm.task') == task and inspect.get('io.chnhcm.temporary') == 'true'
-        if container == 'chnhcm-storage130-b':
-            assert inspect.get('io.chnhcm.parent-task') == 'storage130'
-        mounts = json.loads(subprocess.check_output(['docker','inspect','--format','{{json .Mounts}}',container]))
-        assert any(m['Type']=='volume' and m['Name']==volume and m['Destination']=='/var/lib/postgresql' for m in mounts)
-        helper = (ROOT/'.local/bin/125-cache').resolve()
-        assert helper.is_file()
-        self.server.stop()
-        subprocess.run(['docker','stop','--time','30',container],stdout=subprocess.DEVNULL,check=True)
-        image = (ROOT/'deploy/local/postgres-image.txt').read_text().strip()
-        try:
-            completed = subprocess.run(['docker','run','--rm','--network','none','--read-only','--user','postgres',
-                '--mount',f'type=volume,src={volume},dst=/data,readonly',
-                '--mount',f'type=bind,src={helper},dst=/125-cache,readonly',
-                '--env','CHNHCM_T07_CACHE=1','--entrypoint','/125-cache',image],capture_output=True,text=True)
-            reset = json.loads(completed.stdout)
-            reset.update(tag=tag, helperExit=completed.returncode, apiRebuilt=False,
-                         apiBinarySHA256=self.result['binarySHA256'], volume=volume)
+        def record(reset):
             self.result['coldResets'].append(reset)
-            save(self.output,self.result)
-            assert completed.returncode==0 and reset['passed'] is True
-        finally:
-            subprocess.run(['docker','start',container],stdout=subprocess.DEVNULL,check=True)
-        for _ in range(120):
-            if subprocess.run(['docker','exec',container,'pg_isready','-h','127.0.0.1','-U','postgres','-d','storage126'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:
-                break
-            time.sleep(.25)
-        else:
-            raise RuntimeError('owned database did not resume')
-        self.server.start()
-        for clients in self.clients.values():
-            for c in clients: c.base=self.server.base
+            save(self.output, self.result)
+
+        clients = [c for group in self.clients.values() for c in group]
+        helper = getattr(self, 'cache_helper', ROOT/'.local/bin/125-cache')
+        cold_restart(self.server, clients, helper, self.result['binarySHA256'], tag, record,
+                     expected_container_id=getattr(self, 'expected_container_id', None))
 
     def check_list(self, kind, value, page=1):
         codes = self.codes[kind]
@@ -346,9 +327,11 @@ class Lane:
         path=self.oracle.path(code,source);check=self.detail_check(code,source)
         return lambda:measured(c,'GET',path,check=check)
 
-    def write_job(self,c,kind,action,round,w):
+    def write_job(self,c,kind,action,round,w,*,expected_records=None):
         code=f'R6_SOLO_{w:02d}' if kind=='bu' and action=='pair' else f'R6_{"B" if kind=="bu" else "D"}_{600+((round*20+w)%1300):05d}'
         path=self.oracle.path(code); before,ms=c.call('GET',path)
+        if expected_records is not None:
+            assert len(before['timeline'])==expected_records, 'unexpected timeline size before measured write'
         self.result['preparation'].append(dict(ok=True,ms=ms))
         key=str(uuid.uuid4()); receipt={}; baseline=copy.deepcopy(before['timeline'])
         route='/api/v1/'+('organization' if kind=='bu' else 'departments')+'/submissions/'+key+'/resolve'
@@ -421,7 +404,7 @@ class Lane:
         for key,expected in receipt.items():
             if key!='currentChanged':assert value.get(key)==expected
 
-    def matrix(self,phase,*,actions=None,modes=None):
+    def matrix(self,phase,*,actions=None,modes=None,summarize=stats):
         clients=self.login(); cold=phase=='cold'
         selected_actions=ACTIONS if actions is None else actions
         selected_modes=(['mixed-actions'] if phase=='mixed' else ['BU','Department','mixed']+([] if cold else ['mixed-actions'])) if modes is None else modes
@@ -445,7 +428,7 @@ class Lane:
                 # their complete object/action subsets, never a blended P95.
                 target=None if category=='all' or mode=='mixed' and category=='list' else operation_target_ms('dep' if mode=='Department' else 'bu',category,sessions=20)
                 def retain(scheduled_complete=False):
-                    group=stats(samples,target)
+                    group=summarize(samples,target)
                     group.update(expectedRequests=rounds*20,completed=len(samples)==rounds*20,
                                  allScheduledRoundsAttempted=scheduled_complete)
                     group['passed']=group['passed'] and group['completed']
@@ -492,7 +475,7 @@ class Lane:
                             subset=[s for s in samples if s['kind']==kind and s['action']==action]
                             expected=sum(s['kind']==kind and s['action']==action for s in scheduled)
                             tag=f'{phase}/{mode}/{kind}/{action}'
-                            group=stats(subset,operation_target_ms(kind,action,sessions=20))
+                            group=summarize(subset,operation_target_ms(kind,action,sessions=20))
                             group.update(expectedRequests=expected,completed=len(subset)==expected,
                                          allScheduledRoundsAttempted=True)
                             group['passed']=group['passed'] and group['completed']

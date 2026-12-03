@@ -32,7 +32,7 @@ def module(name,path):
     value=importlib.util.module_from_spec(spec);spec.loader.exec_module(value);return value
 
 
-def expected(shape,source,day):
+def expected(shape,source,day,*,include_parent=False):
     rows={}
     if shape=='synthetic':
         oracle=case.Oracle(source)
@@ -60,6 +60,8 @@ def expected(shape,source,day):
             path_day=day if r['status']=='active' else r['effectiveDate'] if r['status']=='not_effective' else (date.fromisoformat(r['effectiveDate'])-timedelta(days=1)).isoformat()
             bu=current[byid[r['bu']]]
             rows[code]=dict(**{k:v for k,v in r.items() if k not in ['bu','parent']},code=code,managementBu=dict(id=bu['id'],code=byid[r['bu']],name=bu['name']),path=path(code,path_day),pathBusinessAt=path_day,pathMode={'active':'active','inactive':'inactive_before_stop','not_effective':'future_first'}[r['status']])
+            if include_parent:
+                rows[code]['parentId'] = r['parent'] or None
         shape_facts=dict(maxFanout=max(Counter(r.get('parent') for r in current.values() if r.get('parent')).values()),maxPathNodes=max(v['path'].count(' / ')+1 for v in rows.values()))
     else:
         mod=module('vanke_oracle',ROOT/'tests/capacity/vanke127/verify.py');oracle=mod.Oracle(source)

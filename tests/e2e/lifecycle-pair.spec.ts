@@ -1,3 +1,4 @@
+import { native200Test } from './native-zoom-support';
 import { deferAutomaticConfirmation } from './fixtures';
 import {test,expect,openMoreActions} from './fixtures';
 import {open,create,read,add,life,select,choose} from './bu-support';
@@ -6,13 +7,16 @@ import type {Page,Locator} from '@playwright/test';
 async function insert(page:Page){await openMoreActions(page);await page.getByRole('menuitem',{name:'插入停用与重新启用',exact:true}).click();return page.getByRole('dialog',{name:'插入停用与重新启用',exact:true})}
 async function fill(dialog:Locator,_page:Page,stop='2026-03-01',resume='2026-04-01'){await dialog.getByLabel('停用日期',{exact:true}).fill(stop);await dialog.getByLabel('重新启用日期',{exact:true}).fill(resume);await choose(dialog,'停用原因','业务终止');await expect(dialog.locator('#pair-reactivationReason')).toHaveText('业务恢复')}
 async function submit(page:Page,dialog:Locator,deletePair=false,status=200){const response=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(deletePair?'/lifecycle-pairs/delete':'/lifecycle-pairs'));await dialog.getByRole('button',{name:deletePair?'删除两条记录':'保存',exact:true}).click();const r=await response;expect(r.status()).toBe(status);if(status===200){await expect(dialog).toHaveCount(0);await expect(page.getByRole('button',{name:'更多操作',exact:true})).toBeEnabled()}return r.json()}
-test('固定插入只填两组日期原因，一次保存两条并保留后继及旧来源',async({page})=>{
+const journeyTitle = '固定插入只填两组日期原因，一次保存两条并保留后继及旧来源';
+async function insertFixedPeriod({ page }: { page: Page }) {
  await open(page);await create(page);await add(page,'2026-06-01','乙');await add(page,'2026-10-01','丙');await select(page,'2026-01-01');const before=await read(page);const d=await insert(page);
  await expect(d.getByLabel('停用日期',{exact:true})).toHaveValue('2026-01-02');await expect(d.getByLabel('重新启用日期',{exact:true})).toHaveValue('2026-01-03');await d.getByLabel('停用日期',{exact:true}).fill('');await expect(d.getByLabel('重新启用日期',{exact:true})).toHaveAttribute('min','2026-01-03');await d.getByLabel('停用日期',{exact:true}).fill('2026-01-02');await expect(d.getByRole('combobox')).toHaveCount(2);await expect(d.getByRole('textbox',{name:/中文名称|英文名称/})).toHaveCount(0);await expect(d.getByRole('button',{name:'预览',exact:true})).toHaveCount(0);
  await d.getByRole('button',{name:'取消',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);expect((await read(page)).headSourceVersion).toBe(before.headSourceVersion);
  const dialog=await insert(page);await fill(dialog,page);let commands=0;page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/lifecycle-pairs'))commands++});await submit(page,dialog);const after=await read(page);expect(commands).toBe(1);expect(after.timeline).toHaveLength(5);expect(after.timeline.find((r:any)=>r.effectiveDate==='2026-03-01')).toMatchObject({operationType:'DEACTIVATE',name:'甲',state:'inactive'});expect(after.timeline.find((r:any)=>r.effectiveDate==='2026-04-01')).toMatchObject({operationType:'REACTIVATE',name:'甲',state:'active'});expect(after.timeline.find((r:any)=>r.effectiveDate==='2026-06-01')).toEqual(before.timeline.find((r:any)=>r.effectiveDate==='2026-06-01'));expect((await read(page,undefined,before.headSourceVersion)).timeline).toEqual(before.timeline);
  await openMoreActions(page);await expect(page.getByRole('menuitem',{name:'联合修订时间线',exact:true})).toHaveCount(0);await page.keyboard.press('Escape');
-});
+}
+test(journeyTitle, insertFixedPeriod);
+native200Test(journeyTitle + '（原生 200%）', insertFixedPeriod);
 test('同一空档不足两日仅禁用，两日空档日期固定，停用段无可插入位置',async({page})=>{
  await open(page);await create(page,'2026-06-01');await add(page,'2026-06-03','乙');await select(page,'2026-06-01');await openMoreActions(page);await expect(page.getByRole('menuitem',{name:'插入停用与重新启用',exact:true})).toBeDisabled();await page.keyboard.press('Escape');
  await page.goto('/settings/organization/business-units');await create(page,'2026-06-01');await add(page,'2026-06-04','乙');await select(page,'2026-06-01');const d=await insert(page);await expect(d.getByLabel('停用日期',{exact:true})).toHaveValue('2026-06-02');await expect(d.getByLabel('停用日期',{exact:true})).toHaveAttribute('max','2026-06-02');await expect(d.getByLabel('重新启用日期',{exact:true})).toHaveValue('2026-06-03');await expect(d.getByLabel('重新启用日期',{exact:true})).toHaveAttribute('max','2026-06-03');await choose(d,'停用原因','业务终止');await expect(d.locator('#pair-reactivationReason')).toHaveText('业务恢复');await submit(page,d);await select(page,'2026-06-02');await openMoreActions(page);await expect(page.getByRole('menuitem',{name:'插入停用与重新启用',exact:true})).toBeDisabled();await page.keyboard.press('Escape');

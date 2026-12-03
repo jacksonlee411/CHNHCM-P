@@ -1,9 +1,12 @@
 import { nativeZoomCases } from './desktop-viewports.mjs';
-import { test, expect } from './fixtures';
-import { login, query, panel, option, policy, connection } from './community-list-support.mjs';
+import { open as openBusinessUnits } from './bu-support';
+import { test, expect, type Page } from './fixtures';
+import { login, query, panel, option, policy, connection, database } from './community-list-support.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, appendFileSync } from 'node:fs';
-import { nativeZoomBrowser } from './native-zoom-support';
+import { native200Test, nativeZoomBrowser } from './native-zoom-support';
+import { request } from './dated-object-support';
+import { namedMenu308 } from './staffing308-support';
 
 const prefix = 'QS' + randomUUID().slice(0, 7);
 const items: { id: string; code: string; name: string }[] = [];
@@ -16,13 +19,13 @@ test.beforeAll(async ({ browser }) => {
   try { const page = await context.newPage(); await login(page);
     const session = await (await page.request.get('/api/v1/session')).json();
     for (let i = 0; i < 137; i++) {
-      const code = prefix + String(i).padStart(3, '0'), name = i === 0 ? '+1+1' : `选择样本${i}`;
+      const code = prefix + String(i).padStart(3, '0'), name = i === 0 ? '+1+1' : i === 2 ? '组织,"甲"' : `选择样本${i}`;
       const response = await page.request.post('/api/v1/business-units', { headers: { Origin: connection.webOrigin, 'X-CSRF-Token': session.csrf, 'Idempotency-Key': randomUUID() }, data: { code, name, effectiveDate: '2026-01-01', operationType: 'CREATE', operationReason: 'NEW_ORGANIZATION' } });
       expect(response.status()).toBe(201); items.push({ id: (await response.json()).buId, code, name });
     }
   } finally { await context.close(); }
 });
-test.beforeEach(async ({ page }) => { await login(page); await query(page, prefix); });
+test.beforeEach(async ({ page }) => { await openBusinessUnits(page); await query(page, prefix); });
 test.afterEach(async ({}, info) => {
   const out = '.local/115-selection'; mkdirSync(out, { recursive: true });
   appendFileSync(out + '/browser.jsonl', JSON.stringify({ title: info.title, status: info.status, durationMs: info.duration }) + '\n');
@@ -42,6 +45,115 @@ test('TL349/351/353/360 全137、跨页排除、大小排序保持及完整CSV',
   expect(csv.replace(/^\uFEFF/, '').split(/\r?\n/)[0]).toBe('编码,名称,状态,生效日期');
   await page.getByRole('button', { name: '取消选择', exact: true }).click(); await expect(page.getByLabel('搜索编码或名称')).toHaveValue(prefix);
 });
+const exportTitle = '业务单元跨首页末页排除并逐行核对 135 行';
+async function exportSelectedRows({ page }: { page: Page }) {
+  test.setTimeout(180000);
+  const session = await (await page.request.get('/api/v1/session')).json();
+  const sql = database();
+  const events = () => Number(sql(`SELECT count(*) FROM access.security_event
+    WHERE actor_subject_id='${session.subjectId}' AND action='bu.export'`));
+  const before = events();
+  await head(page).check();
+  await selected(page, 137);
+  await rowBox(page, 1).uncheck();
+  await selected(page, 136);
+  for (let n = 2; n <= 7; n++) {
+    await page.getByRole('button', { name: '下一页', exact: true }).click();
+    await expect(page.getByText(`${(n - 1) * 20 + 1}–${Math.min(n * 20, 137)} / 137`, { exact: true })).toBeVisible();
+  }
+  await rowBox(page).uncheck();
+  await selected(page, 135);
+  expect(events()).toBe(before);
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出所选', exact: true }).click();
+  const download = await pending;
+  const bytes: Buffer[] = [];
+  for await (const chunk of await download.createReadStream()) bytes.push(Buffer.from(chunk));
+  const expected = ['编码,名称,状态,生效日期'];
+  for (const [i, item] of items.entries()) {
+    if (i === 1 || i === 120) continue;
+    const name = i === 0 ? "'+1+1" : i === 2 ? '"组织,""甲"""' : item.name;
+    expected.push(`${item.code},${name},启用,2026-01-01`);
+  }
+  expect(Buffer.concat(bytes).toString('utf8')).toBe('\uFEFF' + expected.join('\r\n') + '\r\n');
+  expect(events()).toBe(before + 1);
+  const summary = sql(`SELECT json_build_array(export_rows,export_fields,request_id IS NOT NULL)
+    FROM access.security_event WHERE actor_subject_id='${session.subjectId}' AND action='bu.export'
+    ORDER BY occurred_at DESC LIMIT 1`);
+  expect(JSON.parse(summary)).toEqual([135, ['code', 'name', 'status', 'effectiveDate'], true]);
+}
+test(exportTitle + '，桌面 100%', exportSelectedRows);
+native200Test(exportTitle + '（原生 200%）', exportSelectedRows);
+
+test('安全管理员撤去一行业务单元的导出授权后，原选择拒绝下载并保留读权', async ({ page: manager, browser }) => {
+  test.setTimeout(150000);
+  const clerk = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const { instanceId } = (await request(manager, 'GET', '/api/v1/session')).body;
+  const command = async (operation: string, data: object) => {
+    const response = await request(manager, 'POST', '/api/v1/access/commands', {
+      operation, instanceId, requestId: randomUUID(), ...data,
+    });
+    expect(response.status, response.body.message).toBe(200);
+    return response.body.target as string;
+  };
+  let grant: string | undefined;
+  try {
+    const page = await clerk.newPage();
+    await openBusinessUnits(page, 'reader');
+    const { subjectId } = (await request(page, 'GET', '/api/v1/session')).body;
+    const item = items[0];
+    const role = await command('role.add', {
+      version: { kind: 'role', name: prefix + ' 单行导出', actions: ['bu.export'], effectiveOn: '1900-01-01' },
+      newScope: { kind: 'scope', name: prefix + ' 单元', targetKind: 'bu', targetId: item.id },
+      newFields: { kind: 'fields', name: prefix + ' 字段', readFields: ['code', 'name'] },
+    });
+    const detail = await request(manager, 'GET', '/api/v1/access/roles?object=' + role);
+    expect(detail.status).toBe(200);
+    const version = detail.body.versions.find((v: { id: string }) => v.id === role);
+    grant = await command('grant.issue', { subject: subjectId, role, scope: version.scope, fields: version.fields, source: 'duty' });
+    await query(page, item.code);
+    await head(page).check();
+    await selected(page, 1);
+    const exportButton = page.getByRole('button', { name: '导出所选', exact: true });
+    await expect(exportButton).toBeEnabled();
+    const sql = database();
+    const events = () => Number(sql(`SELECT count(*) FROM access.security_event WHERE actor_subject_id='${subjectId}' AND action='bu.export'`));
+    const before = events();
+    const downloads: string[] = [];
+    page.on('download', d => downloads.push(d.suggestedFilename()));
+    await namedMenu308(manager, '授权', '安全管理', '/settings/security/grants');
+    await manager.getByLabel('搜索登录名或显示名').fill('reader');
+    await manager.getByRole('button', { name: '查询', exact: true }).click();
+    await manager.getByRole('link', { name: /^reader(?: ·|$)/ }).click();
+    await manager.locator('#revoke-' + grant).click();
+    const [revoked] = await Promise.all([
+      manager.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/access/commands'),
+      manager.locator('button[type=submit][form=security-command-form]').click(),
+    ]);
+    expect(revoked.status()).toBe(200);
+    grant = undefined;
+    const [denied] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/business-units/export'),
+      exportButton.click(),
+    ]);
+    expect(denied.status()).toBe(403);
+    const rejection = await denied.json();
+    expect(rejection.code).toBe('ACCESS_DENIED');
+    await expect(page.getByText(rejection.message, { exact: true })).toBeVisible();
+    expect(denied.headers()['content-disposition']).toBeUndefined();
+    await expect(page.getByRole('toolbar', { name: '所选业务单元' })).toHaveCount(0);
+    await expect(grid(page).getByText(item.code, { exact: true })).toBeVisible();
+    expect(events()).toBe(before);
+    expect(downloads).toEqual([]);
+  } finally {
+    try {
+      if (grant) await command('grant.revoke', { id: grant, revision: 1 });
+    } finally {
+      await clerk.close();
+    }
+  }
+});
+
 test('TL350/352/355 跨页逐项、空集、返回高亮与刷新独立', async ({ page }) => {
   await rowBox(page).check(); await selected(page, 1); await page.getByRole('button', { name: '下一页', exact: true }).click(); await expect(page.getByText('21–40 / 137', { exact: true })).toBeVisible(); await rowBox(page).check(); await selected(page, 2);
   await page.getByRole('button', { name: '上一页', exact: true }).click(); await expect(page.getByText('1–20 / 137', { exact: true })).toBeVisible(); await expect(rowBox(page)).toBeChecked(); await rowBox(page).uncheck(); await selected(page, 1);
