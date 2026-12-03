@@ -5,7 +5,7 @@ const byId = new Map(catalog.plates.map(plate => [plate.id, plate]));
 const paths = new Map(catalog.journeys.map(path => [path.key, path]));
 const $ = id => document.getElementById(id);
 const viewer = $('viewer');
-const plan = '../../../../plans/033-access-management-prototype-design.md';
+const plan = '../../../../archive/plans/033-access-management-prototype-design.md';
 const searchIndex = new Map(catalog.plates.map(plate => {
   const group = catalog.groups[plate.group];
   const words = [plate.group, plate.id, plate.title, plate.note, group.area, group.role,

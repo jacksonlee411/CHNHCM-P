@@ -17,7 +17,10 @@ class DocumentGovernanceTests(unittest.TestCase):
         self.root.mkdir()
         self.registry = {
             'schema_version': 2,
-            'fixed_branches': [{'branch': 'wt-dev-a', 'document_range': {'start': 1, 'end': 99}}],
+            'fixed_branches': [{
+                'branch': 'wt-dev-a', 'primary_workstream': None,
+                'document_range': {'start': 1, 'end': 99},
+            }],
             'documents': [],
             'governance': {
                 'policy_document': 'CHNHCM-014', 'legacy_documents': [],
@@ -75,6 +78,21 @@ class DocumentGovernanceTests(unittest.TestCase):
     def assert_rejected(self, fragment):
         errors = self.errors()
         self.assertTrue(any(fragment in error for error in errors), errors)
+
+    def test_fixed_branch_primary_workstream(self):
+        branch = self.registry['fixed_branches'][0]
+        for value in (None, '权限管理模块的设计与实施'):
+            with self.subTest(value=value):
+                branch['primary_workstream'] = value
+                self.assertEqual([], self.errors())
+
+        for value in ('', '  ', 42):
+            with self.subTest(value=value):
+                branch['primary_workstream'] = value
+                self.assert_rejected('wt-dev-a: primary_workstream')
+
+        del branch['primary_workstream']
+        self.assert_rejected('wt-dev-a: primary_workstream')
 
     def test_minimal_draft_and_reserved_specification_are_valid(self):
         self.add_document(15, 'business_spec', 'planned', 'specs/m02')

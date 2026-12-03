@@ -31,7 +31,7 @@
 
 客户安全管理员可逐份授撤指定任期的个人基本工资查询。固定 4627 入口和已验范围见 [030 实施验证](verification/030-assignment-base-pay-access.md)。设计业务角色并分配任职和专业范围，查 [034 组合授权](adr/034-business-role-and-data-scope.md)、[032 HCM 业务角色目录](specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix)和 [035 受保护对象与访问范围](architecture/035-hcm-protected-data-and-access-scope.md#scope-dimensions)。[031 薪酬经办实施方案](plans/031-assignment-base-pay-write-access.md)接续定向查询，已接入逐份薪酬办理范围。固定 4627、完整样本 4631、小王与徐宁的分工、陈禾主兼岗跨日及两会话结果见 [031 实施验证](verification/031-assignment-base-pay-write-access.md)。
 
-HR 评审权限管理时，可先体验按生效日期调整角色的九张核心参考稿，再按「账号、角色、授权」查看原图和 47 条逐页或逐态对标记录。[九张核心参考稿](specs/x03/prototype/033-core-pages/index.html) · [033 权限管理原型图册](specs/x03/prototype/033-access-management/index.html) · [033 权限管理功能核对表](plans/033-access-management-prototype-design.md#x03-functional-coverage)
+HR 评审权限管理时，可先体验按生效日期调整角色的九张核心参考稿，再按「账号、角色、授权」查看原图和 47 条逐页或逐态对标记录。[九张核心参考稿](specs/x03/prototype/033-core-pages/index.html) · [033 权限管理原型图册](specs/x03/prototype/033-access-management/index.html) · [033 权限管理功能核对表](archive/plans/033-access-management-prototype-design.md#x03-functional-coverage)
 
 ## 验证与历史批次
 

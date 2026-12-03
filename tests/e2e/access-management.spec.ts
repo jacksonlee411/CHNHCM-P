@@ -701,6 +701,34 @@ test('027 T04 从角色页单独发布范围、字段策略并停用指定版本
   }
 });
 
+test('策略目录切换类型后立即查询仍按所选策略取数', async ({ page }) => {
+  bootstrap();
+  await login(page, loginName);
+  await menu(page, '角色', 'roles');
+  for (const [title, kind] of [['范围策略', 'scope'], ['字段策略', 'fields']]) {
+    const query = title + '查询';
+    await page.getByLabel('搜索名称').fill(query);
+    const tab = page.getByRole('tab', { name: title, exact: true });
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => {
+        const url = new URL(r.url());
+        return url.pathname === '/api/v1/access/roles' && url.searchParams.get('q') === query;
+      }),
+      // Place both user actions in one task so a deferred render cannot mask a lost tab.
+      tab.evaluate((target) => {
+        (target as HTMLElement).click();
+        const input = document.querySelector<HTMLInputElement>('input[aria-label="搜索名称"]');
+        if (!input?.form) throw new Error('未找到策略查询表单');
+        input.form.requestSubmit();
+      }),
+    ]);
+    expect(response.status()).toBe(200);
+    expect(new URL(response.url()).searchParams.get('versionKind')).toBe(kind);
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => new URL(page.url()).searchParams.get('versionKind')).toBe(kind);
+  }
+});
+
 test('原授权的可读和可写字段仅在国家/地区显示英文名称', async ({ page }) => {
   await login(page, 'admin');
   await menu(page, '账号', 'accounts');
@@ -1353,6 +1381,136 @@ for (const zoom of [1, 2])
       }
     },
   );
+
+for (const zoom of [1, 2]) {
+  test(`033 授予表单用键盘提交、重选用途和取消 ${zoom * 100}%`, async () => {
+    requireTemporaryProfile();
+    const browser = await nativeZoomBrowser(true, 1440);
+    const p = browser.page;
+    try {
+      await login(p, 'admin');
+      await calibrateDesktopWindow(p, 1440);
+      await browser.setZoom(zoom);
+      const { instanceId } = (await request(p, 'GET', '/api/v1/session')).body;
+      const catalog = (await request(p, 'GET', '/api/v1/access/roles')).body;
+      const enterprise = catalog.targets.find((t: { kind: string }) => t.kind === 'enterprise');
+      const tag = randomUUID().slice(0, 8);
+      const user = 'focus-' + tag;
+      const command = async (body: object) => {
+        const r = await request(p, 'POST', '/api/v1/access/commands', { ...body, instanceId, requestId: randomUUID() });
+        expect(r.status, r.body.message).toBe(200);
+        return r.body.target as string;
+      };
+      const subject = await command({ operation: 'account.create', login: user, owner: instanceId, password: devPassword });
+      const makeRole = (name: string, actions: string[]) => command({
+        operation: 'role.add',
+        version: { kind: 'role', name: name + tag, effectiveOn: '1900-01-01', actions },
+        newScope: { kind: 'scope', name: '企业 ' + tag, targetKind: 'enterprise', targetId: enterprise.id },
+        newFields: { kind: 'fields', name: '名称 ' + tag, readFields: ['name'] },
+      });
+      const multi = await makeRole('名录查阅', ['bu.reference.read', 'department.read']);
+      const single = await makeRole('部门查阅', ['department.read']);
+      const sql = database();
+      const counts = () => sql(`SELECT
+        (SELECT count(*) FROM access.grant_assignment WHERE principal_id='${subject}'),
+        (SELECT count(*) FROM access.grant_revision JOIN access.grant_assignment USING(instance_id,grant_id) WHERE principal_id='${subject}'),
+        (SELECT count(*) FROM access.management_receipt WHERE subject_id='${subject}' AND operation='grant.issue')`);
+
+      await menu(p, '授权', 'grants');
+      await p.getByLabel('搜索登录名或显示名').fill(user);
+      await click(p, '查询');
+      await p.getByRole('link', { name: user, exact: true }).click();
+      const issue = p.getByRole('button', { name: '授予权限', exact: true });
+      const cancel = p.getByRole('button', { name: '取消', exact: true });
+      const role = p.getByRole('combobox', { name: /^角色\s*\*?$/ });
+      const purpose = p.getByLabel('用途', { exact: false });
+      const until = p.getByLabel('到期，留空为长期');
+      const startDraft = async () => {
+        await issue.click();
+        await role.selectOption(multi);
+        await purpose.selectOption('bu');
+        await role.selectOption(single);
+      };
+      const tabToActions = async () => {
+        // Chromium gives each segment of the two native date-time inputs its own Tab stop.
+        await p.getByLabel('授予来源').focus();
+        await p.keyboard.press('Tab');
+        await expect(p.getByLabel('开始，留空即生效')).toBeFocused();
+        for (const field of [p.getByLabel('开始，留空即生效'), until]) {
+          await expect(field).toBeFocused();
+          for (let i = 0; i < 12 && await field.evaluate(el => el === document.activeElement); i++)
+            await p.keyboard.press('Tab');
+        }
+        await expect(issue).toBeFocused();
+        await expect(issue).toBeInViewport();
+        await p.keyboard.press('Tab');
+        await expect(cancel).toBeFocused();
+        await expect(cancel).toBeInViewport();
+        await p.keyboard.press('Shift+Tab');
+        await expect(issue).toBeFocused();
+        await p.keyboard.press('Shift+Tab');
+        await expect(until).toBeFocused();
+        await p.keyboard.press('Tab');
+        await expect(issue).toBeFocused();
+      };
+      let posts = 0;
+      p.on('request', r => {
+        if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/access/commands') posts++;
+      });
+      const submit = async (expectedPurpose: string) => {
+        const [response] = await Promise.all([
+          p.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/access/commands'),
+          p.keyboard.press('Enter'),
+        ]);
+        expect(response.status()).toBe(200);
+        const receipt = await response.json();
+        expect(receipt).toMatchObject({ operation: 'grant.issue', subject });
+        await expect(p.locator('#row-' + receipt.target)).toBeFocused();
+        const original = await request(p, 'GET', '/api/v1/access/submissions/' + receipt.requestId);
+        expect(original.status).toBe(200);
+        expect(original.body).toMatchObject({ requestId: receipt.requestId, target: receipt.target });
+        const detail = await request(p, 'GET', '/api/v1/access/grants?subject=' + subject + '&record=' + original.body.target);
+        expect(detail.status).toBe(200);
+        expect(detail.body.grants.find((g: { id: string }) => g.id === receipt.target)).toMatchObject({ purpose: expectedPurpose });
+      };
+      expect(counts()).toBe('0|0|0');
+      await startDraft();
+      await role.focus();
+      for (let i = 0; i < 35 && !await cancel.evaluate(el => el === document.activeElement); i++)
+        await p.keyboard.press('Shift+Tab');
+      await expect(cancel).toBeFocused();
+      await p.keyboard.press('Shift+Tab');
+      await expect(issue).toBeFocused();
+      await tabToActions();
+      await submit('department');
+      expect(counts()).toBe('1|1|1');
+
+      await startDraft();
+      await role.selectOption(multi);
+      await expect(purpose).toHaveValue('');
+      await tabToActions();
+      await p.keyboard.press('Enter');
+      await expect(purpose).toBeFocused();
+      expect(posts).toBe(1);
+      expect(counts()).toBe('1|1|1');
+      await purpose.selectOption('bu');
+      await tabToActions();
+      await submit('bu');
+      expect(counts()).toBe('2|2|2');
+
+      await startDraft();
+      await tabToActions();
+      await p.keyboard.press('Tab');
+      await p.keyboard.press('Enter');
+      await p.getByRole('button', { name: '放弃修改' }).press('Enter');
+      await expect(issue).toBeFocused();
+      expect(posts).toBe(2);
+      expect(counts()).toBe('2|2|2');
+    } finally {
+      await browser.close();
+    }
+  });
+}
 
 test('031 多部门和准用计划在逐份授予中保存、取消和查回', async ({page})=>{
   test.setTimeout(420000);

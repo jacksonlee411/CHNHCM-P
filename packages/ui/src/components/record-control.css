@@ -1,5 +1,7 @@
 .record-control.record-control { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-height: 64px; flex-shrink: 0; box-sizing: border-box; padding: 12px 20px; background: #fff; border-bottom: 1px solid #dde3e5; }
 .record-control-main { display: flex; align-items: center; gap: 16px; min-height: 39px; }
+/* Keep the toolbar above the fields while Tab follows the form's DOM order. */
+.record-control-after-form, .record-control-after-form .record-control-identity { order: -1; }
 .record-control-identity { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 45%; }
 .record-control-identity > .MuiButton-root, .record-control-identity > .MuiIconButton-root { flex-shrink: 0; }
 .record-control-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
