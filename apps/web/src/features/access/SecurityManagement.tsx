@@ -995,6 +995,7 @@ function ManagementDetail({
   return (
     <RecordPage
       bodyLabel={areaNames[area] + '详情'}
+      formActionsAfterBody={draft?.operation === 'grant.issue' && !!v && !lost}
       identity={
           <>
             <RecordBackButton
