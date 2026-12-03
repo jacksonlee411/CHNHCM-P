@@ -1197,7 +1197,7 @@
     {
       "id": "CHNHCM-031",
       "title": "薪酬经办职责与管理范围实施方案",
-      "path": "docs/plans/031-assignment-base-pay-write-access.md",
+      "path": "docs/archive/plans/031-assignment-base-pay-write-access.md",
       "owner_branch": "wt-dev-a",
       "owner_role": "Access 与客户应用维护者牵头，Organization、Staffing、Compensation 及验证维护者参与",
       "owner": null,
@@ -1219,10 +1219,17 @@
         "result": "accepted",
         "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-04",
+        "reason": "A 的 T01、T02 与 C 的 T03、T04 已按原计划合验。逐份授撤、工资保存顺序、原库升级及两端原件均有实测记录。"
+      },
+      "archive": {
+        "date": "2026-12-04",
+        "previous_path": "docs/plans/031-assignment-base-pay-write-access.md",
+        "reason": "执行关闭。028、032、034、035、215、216 承接授权与工资保存规则，存量升级、原号及固定环境证据按计划第 8 节查回。"
+      }
     },
     {
       "id": "CHNHCM-032",
