@@ -5187,13 +5187,13 @@
         "format": "numbered",
         "status": "final",
         "date": "2026-12-03",
-        "base_commit": "3a241570d66c90f527ff5e6806024a78e6ed7547",
+        "base_commit": "f16a2830b47e59290ca9dd5dba619037a9e31070",
         "working_tree": "dirty",
-        "change_description": "接入逐份部门、实际职级和准用计划，复用角色生效、逐份授撤及工资事务。",
-        "environment": "固定工作树 A，Go HTTP、PostgreSQL、真实 Chromium、固定 4627 及同构建完整样本 4631。",
-        "scope": "多选、取消、跨日任职、委派上限、两会话及代理在途到期、旧账本与固定副本。",
+        "change_description": "A 在 3a241570d66c90f527ff5e6806024a78e6ed7547 加工作区交付 T01、T02。C 在含 #66 合并提交的本树候选独立复签 T03、T04，补充原计划、再聘、剩余职责和撤读回归。",
+        "environment": "A 固定 4627、4631。C 固定 default 4380/8380/54370 及原卷独立副本，真实 Go HTTP、PostgreSQL、桌面 Chromium。",
+        "scope": "逐份授撤、主兼岗、办理日与生效日、保存并发与到期、原计划和任期、工资回执与试算原件、原卷升级及两档倍率菜单。",
         "purpose": "acceptance",
-        "conclusion": "A 的授权管理和完整用权通过同构建复验。C 环境和责任方独立签收另行登记。",
+        "conclusion": "A 的 T01、T02 已交付。C 在 4380 完成 T03、T04 独立复签，C 侧可关闭，交 wt-dev-a 按 014 汇总关闭及归档。",
         "evidence_access": "repository",
         "results": [
           {
@@ -5212,13 +5212,23 @@
             "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
           },
           {
-            "check": "C 责任方在其固定验收环境独立复签。",
-            "result": "not_run",
+            "check": "C 的 T03 原卷补入 00076、历史及原号逐笔保留、两连接保存与撤权、原计划和再聘匹配。",
+            "result": "passed",
+            "evidence": "docs/verification/data/031-base-pay-scope/c-signoff.json"
+          },
+          {
+            "check": "C 的 T04 从授权及任职薪酬菜单核对同一笔调薪、两档倍率、年薪撤去后原号及待遇办理权限。",
+            "result": "passed",
+            "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
+          },
+          {
+            "check": "PR #70 第 14 个浏览器分片的工资履行键盘接续和两档过账期。同 #69 合流后在 C 原卷补 00078，按现权核回 27 份试算。",
+            "result": "passed",
             "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
           }
         ],
         "limitations": [
-          "合成验证数据。跨日采用隔离服务端时钟。员工个人金额及并发样本在任务专属数据库办理。"
+          "使用合成样本。C 固定原址采用实际办理日 2026-12-03，两笔调薪生效日均为 2026-12-16。跨 12 月 15 / 16 日、并发和故障注入在隔离实例验证。"
         ]
       },
       {
