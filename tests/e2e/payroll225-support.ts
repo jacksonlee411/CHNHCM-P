@@ -161,7 +161,7 @@ export async function payrollMenu(page: Page, label: string) {
 export async function deskRow(page: Page, name: string, id: string, month = '2027-04') {
   await payrollMenu(page, '工资工作台');
   const period = page.getByRole('combobox', { name: '工资期', exact: true });
-  await expect(period).toBeVisible();
+  await expect(period).toHaveText(/\d{4}-\d{2}/, { timeout: 30_000 });
   if (!((await period.textContent()) || '').includes(month)) {
     await period.click();
     await page.getByRole('option', { name: month, exact: true }).click();

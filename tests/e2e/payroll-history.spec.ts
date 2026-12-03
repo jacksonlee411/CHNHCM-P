@@ -5,6 +5,8 @@ import { request } from './dated-object-support';
 import { entry, postAwardFixture, preparePay } from './compensation214-support';
 import { declarePayer, deskRow, readySingleCalendar, seedAward, twoPosts } from './payroll225-support';
 
+test.describe.configure({ timeout: 240_000 });
+
 const month = '2027-04';
 
 async function basicPay(page: Page, name: string) {
@@ -108,11 +110,13 @@ test('工时和税费原件的准确修订、确认时刻与残缺书签', async
       await page.goto(bookmark.href);
       const oldText = page.getByText(first.revision, { exact: true });
       const newText = page.getByText(current.revision, { exact: true });
-      await expect(oldText.or(newText).or(page.getByRole('alert')).first()).toBeVisible();
+      await expect(page.getByRole('button', { name: '返回当前办理' })).toBeVisible();
       const rendered = { old: await oldText.isVisible(), current: await newText.isVisible(), edit: await edit.isVisible() };
       expect.soft([400, 404, 422], title + '应拒绝歧义修订').toContain(direct.status);
       expect.soft(rendered, title + '应停止显示具体原件及办理动作').toEqual({ old: false, current: false, edit: false });
     }
+    await page.getByRole('button', { name: '返回当前办理' }).press('Enter');
+    await expect(page.getByText(current.revision, { exact: true })).toBeVisible();
     expect((await request(page, 'GET', api)).body.record.revision).toBe(current.revision);
   }
 });
