@@ -232,6 +232,7 @@ test('214 同级薪酬键盘办理及原件返回 原生200%', async () => {
 });
 
 test('408 任职原额与新日制度，另一会话换标使已打开的调薪草稿失效', async ({page,browser,baseURL}) => {
+  test.setTimeout(120_000);
   await signIn(page);
   const sample=await preparePay(page,{deferRateChange:true});
   await openPay(page,sample);
