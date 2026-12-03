@@ -3,6 +3,7 @@ package postgres
 import (
 	"bytes"
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -94,13 +95,36 @@ func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement
 	}
 	return nil
 }
-func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period string, prior p.Settlement, persist bool) (out p.Settlement, err error) {
-	ids, e := s.settlementMembers(ctx, u, person, month)
-	if e != nil {
-		return out, e
+func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period string, prior p.Settlement, persist, bonusOnly bool) (out p.Settlement, err error) {
+	var ids []string
+	var grants []c.BonusGrant
+	var e error
+	if bonusOnly {
+		all, err := s.Feed.BonusGrants(ctx, "", monthPeriod(month))
+		if err != nil {
+			return out, err
+		}
+		for _, g := range all {
+			if g.Person == person {
+				grants = append(grants, g)
+				ids = append(ids, g.Assignment)
+			}
+		}
+		for _, t := range prior.Trials {
+			ids = append(ids, t.Assignment)
+		}
+		slices.Sort(ids)
+		ids = slices.Compact(ids)
+	} else {
+		ids, e = s.settlementMembers(ctx, u, person, month)
+		if e != nil {
+			return out, e
+		}
 	}
 	out = p.Settlement{ID: f.NewID(), Person: person, Period: period, Month: month, Previous: prior.ID, State: "PENDING", Operator: u.operator, Time: time.Now().UTC().Format(time.RFC3339Nano)}
 	out.Candidate = out.ID
+	out.BonusOnly = bonusOnly
+	hasNewBonus := false
 	for _, id := range ids {
 		ok, e := u.permits(ctx, "run", id, "")
 		if e != nil {
@@ -109,14 +133,28 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 		if !ok {
 			return out, forbidden()
 		}
-		trial, issue, e := s.calculate(ctx, u, id, period, f.NewID(), persist)
+		var trial p.Trial
+		if bonusOnly {
+			var added bool
+			trial, added, e = s.separateBonusTrial(ctx, u, id, person, period, month, prior, grants, persist)
+			hasNewBonus = hasNewBonus || added
+		} else {
+			var issue error
+			trial, issue, e = s.calculate(ctx, u, id, period, f.NewID(), persist)
+			if e == nil {
+				e = issue
+			}
+		}
 		if e != nil {
 			return out, e
 		}
-		if issue != nil {
-			return out, issue
+		if len(trial.Lines) == 0 {
+			continue
 		}
 		out.Trials = append(out.Trials, trial)
+	}
+	if bonusOnly && !hasNewBonus {
+		return out, conflict("本期没有待单发的奖金授予")
 	}
 	if e = s.authorizeSettlement(ctx, u, out, true); e != nil {
 		return out, e
@@ -167,8 +205,8 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 			}
 		}
 	}
-	out.Tax = p.StatutoryBasis{Revision: tax.Revision, Authority: tax.Authority, Assignment: tax.Assignment, Amount: tax.AmountCents, Evidence: tax.Evidence, Kind: tax.BasisKind, Region: tax.Region}
-	out.Contribution = p.StatutoryBasis{Revision: obligation.Revision, Authority: obligation.Authority, Assignment: obligation.Assignment, Amount: obligation.AmountCents, Employer: obligation.EmployerCents, Evidence: obligation.Evidence, Kind: obligation.BasisKind, Region: obligation.Region}
+	out.Tax = p.StatutoryBasis{Revision: tax.Revision, RecordedAt: tax.RecordedAt, Authority: tax.Authority, Assignment: tax.Assignment, Amount: tax.AmountCents, Evidence: tax.Evidence, Kind: tax.BasisKind, Region: tax.Region}
+	out.Contribution = p.StatutoryBasis{Revision: obligation.Revision, RecordedAt: obligation.RecordedAt, Authority: obligation.Authority, Assignment: obligation.Assignment, Amount: obligation.AmountCents, Employer: obligation.EmployerCents, Evidence: obligation.Evidence, Kind: obligation.BasisKind, Region: obligation.Region}
 	if e = completeBalances(&out, &prior); e != nil {
 		return out, e
 	}
@@ -212,11 +250,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e != nil {
 			return e
 		}
-		var month string
-		e = u.tx.QueryRow(ctx, "SELECT to_char(month,'YYYY-MM') FROM payroll.pay_period WHERE instance_id=$1 AND id=$2", s.Instance, in.Period).Scan(&month)
-		if errors.Is(e, pgx.ErrNoRows) {
-			return missing()
-		}
+		month, e := s.periodMonth(ctx, u, in.Period)
 		if e != nil {
 			return e
 		}
@@ -234,12 +268,13 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 				}
 			}
 			if action == "prepare" {
-				v, e = s.snapshot(ctx, u, term.Person, month, in.Period, head, true)
+				v, e = s.snapshot(ctx, u, term.Person, month, in.Period, head, true, in.BonusOnly)
 				if e != nil {
 					return v, e
 				}
 				if head.ID != "" {
 					base := head
+					base.BonusOnly = v.BonusOnly
 					base.Previous = v.Previous
 					base.GrossDelta = v.GrossDelta
 					base.NetDelta = v.NetDelta
@@ -279,8 +314,11 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			if v.Previous != head.ID {
 				return v, conflict("上一确认结果已变化，请重新核算")
 			}
-			checked, e := s.snapshot(ctx, u, term.Person, month, in.Period, head, false)
+			checked, e := s.snapshot(ctx, u, term.Person, month, in.Period, head, false, v.BonusOnly)
 			if e != nil {
+				return v, e
+			}
+			if e = s.statutoryTimes(ctx, &v); e != nil {
 				return v, e
 			}
 			if !sameSettlementInputs(v, checked) {
@@ -304,13 +342,19 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e != nil {
 			return e
 		}
-		return s.authorizeSettlement(ctx, u, out, true)
+		if e = s.authorizeSettlement(ctx, u, out, true); e != nil {
+			return e
+		}
+		return s.statutoryTimes(ctx, &out)
 	})
 	return
 }
 func (s *Store) seal(ctx context.Context, u *unit, v p.Settlement) error {
 	_, e := u.tx.Exec(ctx, "INSERT INTO payroll.sealed_result(instance_id,id,period_id,person_id,candidate_id,previous_result,fact) VALUES($1,$2,$3,$4,$5,nullif($6,'')::uuid,$7)", s.Instance, v.ID, v.Period, v.Person, v.Candidate, v.Previous, v)
 	if e != nil {
+		return e
+	}
+	if e = s.consumeBonuses(ctx, u, v); e != nil {
 		return e
 	}
 	if e = s.Tax.Adopt(ctx, v.Person, v.Month, v.Tax.Revision, v.ID, v.Previous, v.GrossCents); e != nil {

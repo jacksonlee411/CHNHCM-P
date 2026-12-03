@@ -154,7 +154,21 @@ type TimeBasis struct {
 	Kind     string `json:"kind"`
 	Days     int    `json:"days"`
 }
+
+// BonusBasis identifies the M09 grant adopted by this immutable payroll line.
+type BonusBasis struct {
+	Revision      string `json:"revisionId,omitempty"`
+	Withdrawn     bool   `json:"withdrawn,omitempty"`
+	Assignment    string `json:"assignmentId"`
+	ID            string `json:"grantId"`
+	Cycle         string `json:"cycleId"`
+	Line          string `json:"lineId"`
+	RosterVersion int    `json:"rosterVersion"`
+	Name          string `json:"name"`
+	Cents         int64  `json:"amountCents"`
+}
 type Line struct {
+	Bonus         *BonusBasis     `json:"bonus,omitempty"`
 	DisplayAmount string          `json:"displayAmount,omitempty"`
 	Time          *TimeBasis      `json:"time,omitempty"`
 	ResultItem    string          `json:"resultItem,omitempty"`

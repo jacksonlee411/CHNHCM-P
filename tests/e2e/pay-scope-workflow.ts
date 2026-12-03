@@ -411,6 +411,7 @@ export async function verifyPaySaveOrder(
       },
       newFields: { kind: 'fields', name: '职责字段', readFields, writeFields },
     });
+  let amountReadGrant = '';
   for (const row of [
     {
       name: '名录',
@@ -446,13 +447,14 @@ export async function verifyPaySaveOrder(
       (v: { id: string }) => v.id === row.id,
     );
     expect(target).toBeTruthy();
-    await cmd('grant.issue', {
+    const grantId = await cmd('grant.issue', {
       role: r,
       subject,
       source: 'duty',
       queryTarget: row.id,
       targetVersion: target.version,
     });
+    if (row.actions.includes('basepay.read')) amountReadGrant = grantId;
   }
   const sql = database();
   sql(`INSERT INTO access.subject_grant(instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields)
@@ -564,5 +566,23 @@ export async function verifyPaySaveOrder(
     );
     expect(retry.status).toBe(200);
     expect(counts()).toBe('1|1');
+    if (order === 'save-first') {
+      const receiptPath = '/api/v1/compensation/award-receipts/' + key;
+      const receipt = () => request(clerk, 'GET', receiptPath, undefined, undefined, {
+        'X-Base-Pay-Format': '2',
+      });
+      expect((await receipt()).body.award.amount).toBe('8500.00');
+      await clerk.bringToFront();
+      await cmd('grant.revoke', { subject, id: amountReadGrant, revision: 1 });
+      const [details] = await Promise.all([
+        clerk.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === path),
+        button(clerk, '刷新工资').click(),
+      ]);
+      expect(details.status()).toBe(404);
+      await expect(clerk.getByText(/8,?500\.00|8,?000\.00/)).toHaveCount(0);
+      const hidden = await receipt();
+      expect(hidden.status).toBe(404);
+      expect(hidden.body).not.toHaveProperty('award');
+    }
   }
 }

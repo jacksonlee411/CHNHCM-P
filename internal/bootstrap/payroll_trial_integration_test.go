@@ -31,6 +31,9 @@ func newPayrollCase(t *testing.T, frequency string) *payrollCase {
 	return newPayrollNamed(t, frequency, "基本工资试算")
 }
 func newPayrollNamed(t *testing.T, frequency, name string) *payrollCase {
+	return newPayrollPlan(t, frequency, name, "100000", false)
+}
+func newPayrollPlan(t *testing.T, frequency, name, annualAmount string, withBonus bool) *payrollCase {
 	const entry = "2026-11-01"
 	x := setupDatedAssignment(t, entry, name)
 	b, f := x.h.b, x.h.f
@@ -43,10 +46,15 @@ func newPayrollNamed(t *testing.T, frequency, name string) *payrollCase {
 	b.call("POST", root+"/grade-records", planBody{"businessDate": entry, "expectedSourceVersion": b.call("GET", root+"?businessAt="+entry, nil, "", 200)["sourceVersion"], "grade": grade, "notice": "P5 任用依据"}, foundation.NewID(), 200)
 	values := planBody{"form": "RANGE", "minimum": "2000", "maximum": "15000", "guidance": "10000"}
 	if frequency == "YEAR" {
-		values = planBody{"form": "FIXED", "amount": "100000"}
+		values = planBody{"form": "FIXED", "amount": annualAmount}
 	}
 	rate := b.call("POST", rates210, planBody{"gradeId": grade, "currency": "CNY", "frequency": frequency, "unit": "PER_" + frequency, "action": "CREATE", "effectiveDate": entry, "changes": values}, foundation.NewID(), 200)
-	plan := newPlan210("BASIC-223", planBody{"mode": "ENTERPRISE"}, sourceRow210(grade, rate, frequency))
+	base := sourceRow210(grade, rate, frequency)
+	rows := []planBody{base}
+	if withBonus {
+		rows = append(rows, target210(base["id"].(string), "12.5", "YEAR"))
+	}
+	plan := newPlan210("BASIC-223", planBody{"mode": "ENTERPRISE"}, rows...)
 	plan["effectiveDate"] = entry
 	saved := b.call("POST", plans210, plan, foundation.NewID(), 200)
 	return &payrollCase{t, f, b, id, "/api/v1/compensation/assignments/" + id + "/base-pay", payrollAPI + "/assignments/" + id, saved["objectId"].(string), frequency, x, grade, nil}

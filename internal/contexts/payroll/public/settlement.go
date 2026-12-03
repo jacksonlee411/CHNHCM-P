@@ -13,6 +13,7 @@ type ItemBalance struct {
 	Delta      int64  `json:"deltaCents"`
 }
 type StatutoryBasis struct {
+	RecordedAt string `json:"recordedAt,omitempty"`
 	Revision   string `json:"revision"`
 	Authority  string `json:"authorityId"`
 	Assignment string `json:"assignmentId"`
@@ -23,6 +24,7 @@ type StatutoryBasis struct {
 	Region     string `json:"region"`
 }
 type Settlement struct {
+	BonusOnly    bool           `json:"bonusOnly,omitempty"`
 	ID           string         `json:"id"`
 	Candidate    string         `json:"candidateId"`
 	Previous     string         `json:"previous,omitempty"`
@@ -43,6 +45,7 @@ type Settlement struct {
 	NetDelta     int64          `json:"netDeltaCents"`
 }
 type SettlementCommand struct {
+	BonusOnly bool   `json:"bonusOnly,omitempty"`
 	Period    string `json:"periodId"`
 	Candidate string `json:"candidateId,omitempty"`
 }
@@ -55,6 +58,7 @@ type Payslip struct {
 	Channel    string `json:"channel"`
 }
 type SettlementView struct {
+	Month         string       `json:"month"`
 	CanTax        bool         `json:"canTax"`
 	CanContribute bool         `json:"canContribute"`
 	NeedsReview   bool         `json:"needsReview"`
@@ -72,7 +76,13 @@ type SettlementEvent struct {
 	ContributionPayer string
 }
 
+type BonusConsumption struct {
+	Person, Period, Original string
+	Results                  []string
+}
 type Settlements interface {
+	PayableBonusCurrent(context.Context, Settlement) (bool, error)
+	BonusConsumption(context.Context, string) (BonusConsumption, error)
 	SettlementEvents(ctx context.Context, through string) ([]SettlementEvent, error)
 	WithResult(context.Context, f.Credentials, string, string, bool, func(context.Context, string, Settlement, bool) error) error
 	SettlementView(context.Context, f.Credentials, string, string) (SettlementView, error)

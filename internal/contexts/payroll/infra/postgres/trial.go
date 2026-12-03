@@ -348,27 +348,42 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 				}
 			}
 		}
+		grants, e := s.Feed.BonusGrants(ctx, id, period)
+		if e != nil {
+			return e
+		}
+		bonus, e := s.bonusLines(ctx, u, grants, members)
+		if e != nil {
+			return e
+		}
+		out.Lines = append(out.Lines, bonus...)
+
 		if len(out.Lines) == 0 {
 			return invalid("工资期内没有有效工资输入")
 		}
 		if e := s.authorizeResult(ctx, rights.CanRead("history"), out); e != nil {
 			return e
 		}
-		first := out.Lines[0].Member
-		out.Calendar, out.CalendarID, out.CalendarName = first.Calendar.Calendar, first.Calendar.ID, first.Group.Name
-		out.Allocation, out.Employer = first.Membership, first.Group.Employer
-		out.Rule = first.Processing.Rule
-		out.Gross, out.Item, e = replayGross(out)
-		if e != nil {
-			return e
-		}
-		if !persist {
-			return nil
-		}
-		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,period_id,result,status) VALUES($1,$2,$3,$4,$5,$6,$7,'READY')", s.Instance, out.ID, u.subject, key, id, periodID, out)
-		return e
+		return s.finishTrial(ctx, u, &out, persist)
 	}()
 	return
+}
+
+func (s *Store) finishTrial(ctx context.Context, u *unit, out *p.Trial, persist bool) error {
+	var e error
+	first := out.Lines[0].Member
+	out.Calendar, out.CalendarID, out.CalendarName = first.Calendar.Calendar, first.Calendar.ID, first.Group.Name
+	out.Allocation, out.Employer = first.Membership, first.Group.Employer
+	out.Rule = first.Processing.Rule
+	out.Gross, out.Item, e = replayGross(*out)
+	if e != nil {
+		return e
+	}
+	if !persist {
+		return nil
+	}
+	_, e = u.tx.Exec(ctx, "INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,period_id,result,status) VALUES($1,$2,$3,$4,$5,$6,$7,'READY')", s.Instance, out.ID, u.subject, out.Submission, out.Assignment, out.PeriodID, out)
+	return e
 }
 
 func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatch, key string) (out []p.Trial, err error) {
@@ -480,7 +495,28 @@ func (s *Store) authorizeResult(ctx context.Context, history bool, trial p.Trial
 			return err
 		}
 	}
+	var currentBonuses map[string]string
 	for _, line := range trial.Lines {
+		if line.Bonus != nil {
+			if currentBonuses == nil {
+				grants, e := s.Feed.BonusGrants(ctx, trial.Assignment, monthPeriod(trial.Month))
+				if e != nil {
+					return e
+				}
+				currentBonuses = map[string]string{}
+				for _, g := range grants {
+					currentBonuses[g.ID] = g.Revision
+				}
+			}
+			rev, exists := currentBonuses[line.Bonus.ID]
+			if !exists || rev != line.Bonus.Revision {
+				return missing()
+			}
+			if line.Bonus.Assignment != trial.Assignment {
+				return missing()
+			}
+			continue
+		}
 		if line.Allowance != nil {
 			n, e := s.Feed.AllowanceHead(ctx, line.Allowance.Source)
 			if e != nil {
@@ -509,6 +545,26 @@ func monthPeriod(month string) f.Period {
 }
 func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Trial) error {
 	if v.Status != "READY" {
+		return nil
+	}
+	grants, err := s.Feed.BonusGrants(ctx, id, monthPeriod(v.Month))
+	if err != nil {
+		return err
+	}
+	adoptedBonuses := bonusRevisions(v.Lines)
+	for _, g := range grants {
+		revision, found := adoptedBonuses[g.ID]
+		delete(adoptedBonuses, g.ID)
+		if !found && g.Withdrawn {
+			continue
+		}
+		if !found || revision != g.Revision {
+			v.Status = "STALE"
+			return nil
+		}
+	}
+	if len(adoptedBonuses) > 0 {
+		v.Status = "STALE"
 		return nil
 	}
 	absence, err := s.Times.Current(ctx, id, v.Month, "absence")

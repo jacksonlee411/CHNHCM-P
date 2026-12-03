@@ -13725,6 +13725,108 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/compensation/bonus-cycles:
+    get:
+      operationId: listBonusCycles
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 获权周期办理结果
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/BonusCycle'}}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: createBonusCycle
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/BonusCommand'}}}
+      responses:
+        '200':
+          description: 获权周期办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/BonusReceipt'}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/compensation/bonus-cycles/{id}:
+    get:
+      operationId: readBonusCycle
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}}
+      responses:
+        '200':
+          description: 获权周期办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/BonusWorksheet'}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: applyBonusAction
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/BonusCommand'}}}
+      responses:
+        '200':
+          description: 获权周期办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/BonusReceipt'}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/compensation/bonus-cycles/{id}/preview:
+    post:
+      operationId: previewBonusBasis
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/BonusCommand'}}}
+      responses:
+        '200':
+          description: 获权周期办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/BonusBasis'}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/compensation/bonus-cycles/{id}/lines/{line}/history:
+    get:
+      operationId: readBonusRosterHistory
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: line, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 获权周期办理结果
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/BonusBasis'}}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/compensation/bonus-receipts/{key}:
+    get:
+      operationId: readBonusReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: key, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 获权周期办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/BonusReceipt'}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/compensation/access:
     get:
       operationId: compensationMenu
@@ -15866,8 +15968,9 @@ components:
     TaxAssessment:
       type: object
       additionalProperties: false
-      required: [revision, personId, assignmentId, month, authorityId, authorityRevisions, region, evidence, basisKind, amountCents, operator, grossCents]
+      required: [revision, personId, assignmentId, month, authorityId, authorityRevisions, region, evidence, basisKind, amountCents, operator, grossCents, recordedAt]
       properties:
+        recordedAt: {type: string, format: date-time}
         revision: {type: string, format: uuid}
         previous: {type: string, format: uuid}
         personId: {type: string, format: uuid}
@@ -15884,8 +15987,9 @@ components:
     ContributionObligation:
       type: object
       additionalProperties: false
-      required: [revision, personId, assignmentId, month, authorityId, authorityRevisions, region, evidence, basisKind, amountCents, operator, employerCents]
+      required: [revision, personId, assignmentId, month, authorityId, authorityRevisions, region, evidence, basisKind, amountCents, operator, employerCents, recordedAt]
       properties:
+        recordedAt: {type: string, format: date-time}
         revision: {type: string, format: uuid}
         previous: {type: string, format: uuid}
         personId: {type: string, format: uuid}
@@ -15926,6 +16030,7 @@ components:
       additionalProperties: false
       required: [revision, authorityId, assignmentId, amountCents, evidence, basisKind, region]
       properties:
+        recordedAt: {type: string, format: date-time}
         revision: {type: string, format: uuid}
         authorityId: {type: string, format: uuid}
         assignmentId: {type: string, format: uuid}
@@ -15939,6 +16044,7 @@ components:
       additionalProperties: false
       required: [id, candidateId, personId, periodId, month, state, recordedAt, operator, trials, tax, contribution, earnings, net, grossCents, netCents, grossDeltaCents, netDeltaCents]
       properties:
+        bonusOnly: {type: boolean}
         id: {type: string, format: uuid}
         candidateId: {type: string, format: uuid}
         previous: {type: string, format: uuid}
@@ -15962,6 +16068,7 @@ components:
       additionalProperties: false
       required: [periodId]
       properties:
+        bonusOnly: {type: boolean}
         periodId: {type: string, format: uuid}
         candidateId: {type: string, format: uuid}
     Payslip:
@@ -15978,8 +16085,9 @@ components:
     SettlementView:
       type: object
       additionalProperties: false
-      required: [canSeal, canPublish, canPay, canPost, canTax, canContribute, needsReview, candidates, results, slips]
+      required: [month, canSeal, canPublish, canPay, canPost, canTax, canContribute, needsReview, candidates, results, slips]
       properties:
+        month: {type: string}
         canSeal: {type: boolean}
         canPublish: {type: boolean}
         canPay: {type: boolean}
@@ -16005,6 +16113,7 @@ components:
       additionalProperties: false
       required: [id, assignmentId, payerId, cents, creditedCents]
       properties:
+        returnedCents: {type: integer}
         payerName: {type: string}
         id: {type: string, format: uuid}
         assignmentId: {type: string, format: uuid}
@@ -16016,6 +16125,7 @@ components:
       additionalProperties: false
       required: [id, kind, cents, recordedAt]
       properties:
+        resultId: {type: string}
         id: {type: string, format: uuid}
         kind: {type: string}
         reference: {type: string}
@@ -16038,6 +16148,8 @@ components:
       additionalProperties: false
       required: [records]
       properties:
+        recoverable: {type: array, items: {$ref: '#/components/schemas/RecoveryLine'}}
+        returns: {type: array, items: {$ref: '#/components/schemas/BankObservation'}}
         records: {type: array, items: {$ref: '#/components/schemas/PaymentAttempt'}}
     CostCommand:
       type: object
@@ -16085,6 +16197,7 @@ components:
       additionalProperties: false
       required: [from, until, awardId, revision, deliveryId, adoptionId, version, componentId, currency, unit, frequency, amount, appliedSteps, mapping, covered, exact]
       properties:
+        bonus: {$ref: '#/components/schemas/PayrollBonusBasis'}
         displayAmount: {type: string}
         time: {$ref: '#/components/schemas/PayrollTimeBasis'}
         resultItem: {type: string}
@@ -17165,10 +17278,230 @@ components:
         candidates: {type: array, items: {$ref: '#/components/schemas/PlanPreference'}}
         history: {type: array, items: {$ref: '#/components/schemas/PlanRecommendation'}}
         actions: {type: array, items: {type: string}}
+    BonusPolicy:
+      type: object
+      additionalProperties: false
+      required: [name, planId, componentId, periodFrom, periodThrough, censusDate, qualificationDate, targetDate, effectiveDate, openDate, closeDate, capCents, synthetic]
+      properties:
+        participation: {type: string, enum: [PERSON, ASSIGNMENT]}
+        personLimitCents: {type: integer}
+        departmentPools: {type: boolean}
+        name: {type: string}
+        planId: {type: string}
+        componentId: {type: string}
+        periodFrom: {type: string}
+        periodThrough: {type: string}
+        censusDate: {type: string}
+        qualificationDate: {type: string}
+        targetDate: {type: string}
+        effectiveDate: {type: string}
+        openDate: {type: string}
+        closeDate: {type: string}
+        capCents: {type: integer}
+        synthetic: {type: boolean}
+    BonusPost:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, recordNumber, qualificationSource, censusSource, status]
+      properties:
+        departmentId: {type: string}
+        assignmentId: {type: string}
+        recordNumber: {type: integer}
+        qualificationSource: {type: string}
+        censusSource: {type: string}
+        status: {type: string}
+        matchedGroups: {type: array, items: {type: string}}
+    BonusPayAssignment:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, recordNumber]
+      properties:
+        assignmentId: {type: string}
+        recordNumber: {type: integer}
+    BonusServiceMonth:
+      type: object
+      additionalProperties: false
+      required: [day, assignmentId, sourceVersion]
+      properties:
+        day: {type: string}
+        assignmentId: {type: string}
+        sourceVersion: {type: string}
+    BonusBasis:
+      type: object
+      additionalProperties: false
+      required: [posts, planRevision, scopeVersion, targetRevision, percent, serviceMonths, totalMonths, uncappedCents, suggestedCents]
+      properties:
+        service: {type: array, items: {$ref: '#/components/schemas/BonusServiceMonth'}}
+        posts: {type: array, items: {$ref: '#/components/schemas/BonusPost'}}
+        assignmentId: {type: string}
+        planRevision: {type: string}
+        scopeVersion: {type: string}
+        targetRevision: {type: string}
+        baseAwardId: {type: string}
+        baseRevision: {type: string}
+        base: {type: string}
+        percent: {type: string}
+        coefficient: {type: string}
+        performanceRef: {type: string}
+        serviceMonths: {type: integer}
+        totalMonths: {type: integer}
+        uncappedCents: {type: integer}
+        suggestedCents: {type: integer}
+        issue: {type: string}
+    BonusLine:
+      type: object
+      additionalProperties: false
+      required: [id, personId, rosterVersion, basis, allocationVersion, state, amountCents]
+      properties:
+        payAssignments: {type: array, items: {$ref: '#/components/schemas/BonusPayAssignment'}}
+        participantAssignment: {type: string}
+        departmentPool: {type: string}
+        currentGrant: {$ref: '#/components/schemas/BonusGrant'}
+        changes: {type: array, items: {$ref: '#/components/schemas/BonusGrantChange'}}
+        impact: {$ref: '#/components/schemas/BonusImpact'}
+        id: {type: string}
+        personId: {type: string}
+        name: {type: string}
+        rosterVersion: {type: integer}
+        basis: {$ref: '#/components/schemas/BonusBasis'}
+        allocationVersion: {type: integer}
+        state: {type: string}
+        amountCents: {type: integer}
+        reason: {type: string}
+        grantId: {type: string}
+    BonusCycle:
+      type: object
+      additionalProperties: false
+      required: [id, name, planId, componentId, periodFrom, periodThrough, censusDate, qualificationDate, targetDate, effectiveDate, openDate, closeDate, capCents, synthetic]
+      properties:
+        participation: {type: string, enum: [PERSON, ASSIGNMENT]}
+        personLimitCents: {type: integer}
+        departmentPools: {type: boolean}
+        id: {type: string}
+        name: {type: string}
+        planId: {type: string}
+        componentId: {type: string}
+        periodFrom: {type: string}
+        periodThrough: {type: string}
+        censusDate: {type: string}
+        qualificationDate: {type: string}
+        targetDate: {type: string}
+        effectiveDate: {type: string}
+        openDate: {type: string}
+        closeDate: {type: string}
+        capCents: {type: integer}
+        synthetic: {type: boolean}
+    BonusGrant:
+      type: object
+      additionalProperties: false
+      required: [grantId, cycleId, lineId, personId, rosterVersion, assignmentId, effectiveDate, componentId, name, amountCents]
+      properties:
+        grantId: {type: string}
+        cycleId: {type: string}
+        lineId: {type: string}
+        personId: {type: string}
+        rosterVersion: {type: integer}
+        assignmentId: {type: string}
+        effectiveDate: {type: string}
+        componentId: {type: string}
+        name: {type: string}
+        amountCents: {type: integer}
+        revisionId: {type: string}
+        version: {type: integer}
+        withdrawn: {type: boolean}
+    BonusGrantChange:
+      type: object
+      additionalProperties: false
+      required: [grant, reason, recordedAt]
+      properties:
+        grant: {$ref: '#/components/schemas/BonusGrant'}
+        reason: {type: string}
+        recordedAt: {type: string}
+    BonusImpact:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: {type: string}
+    BonusPool:
+      type: object
+      additionalProperties: false
+      required: [departmentId, availableCents]
+      properties:
+        departmentId: {type: string}
+        name: {type: string}
+        availableCents: {type: integer}
+    RecoveryLine:
+      type: object
+      additionalProperties: false
+      required: [requestId, resultId, lineId, assignmentId, payerId, cents]
+      properties:
+        requestId: {type: string}
+        resultId: {type: string}
+        lineId: {type: string}
+        assignmentId: {type: string}
+        payerId: {type: string}
+        cents: {type: integer}
+    BonusWorksheet:
+      type: object
+      additionalProperties: false
+      required: [cycle, lines, actions]
+      properties:
+        pools: {type: array, items: {$ref: '#/components/schemas/BonusPool'}}
+        cycle: {$ref: '#/components/schemas/BonusCycle'}
+        lines: {type: array, items: {$ref: '#/components/schemas/BonusLine'}}
+        actions: {type: array, items: {type: string}}
+        availableCents: {type: integer}
+    BonusCommand:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        departmentPool: {type: string}
+        action: {type: string}
+        preview: {$ref: '#/components/schemas/BonusBasis'}
+        policy: {$ref: '#/components/schemas/BonusPolicy'}
+        lineId: {type: string}
+        personId: {type: string}
+        assignmentId: {type: string}
+        coefficient: {type: string}
+        performanceRef: {type: string}
+        expectedRoster: {type: integer}
+        expectedAllocation: {type: integer}
+        amountCents: {type: integer}
+        reason: {type: string}
+        reference: {type: string}
+    BonusReceipt:
+      type: object
+      additionalProperties: false
+      required: [cycleId, action]
+      properties:
+        revisionId: {type: string}
+        cycleId: {type: string}
+        lineId: {type: string}
+        rosterVersion: {type: integer}
+        grantId: {type: string}
+        action: {type: string}
+    PayrollBonusBasis:
+      type: object
+      additionalProperties: false
+      required: [grantId, cycleId, lineId, rosterVersion, assignmentId, name, amountCents]
+      properties:
+        revisionId: {type: string}
+        withdrawn: {type: boolean}
+        assignmentId: {type: string}
+        grantId: {type: string}
+        cycleId: {type: string}
+        lineId: {type: string}
+        rosterVersion: {type: integer}
+        name: {type: string}
+        amountCents: {type: integer}
     CompensationMenu:
       type: object
       additionalProperties: false
       properties:
+        bonus: {type: boolean}
+        bonusManage: {type: boolean}
         recommendations: {type: boolean}
         gradeRates:
           type: boolean

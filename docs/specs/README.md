@@ -10,9 +10,9 @@
 
 028 拟定首位客户管理员的引导与恢复、可委派范围和逐份授予规则，并以部门与单岗位核编给出正常菜单、例外处理和验收样例。当前处于文档评审阶段。[028 客户管理员合同](x03/028-local-account-and-authorization.md) · [027 分阶段实施计划](../archive/plans/027-x03-local-access-rollout.md)
 
-确定员工、经理、HR、薪酬及核算经办人的职责，查 [032 HCM 业务角色目录](x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix)。按对象选择授权数据范围，查 [035 受保护对象和七类数据范围](../architecture/035-hcm-protected-data-and-access-scope.md#protected-records)。角色按日期调整和个人改派的区别、赋权表单以及主兼岗调薪样例分别见 [034 组合授权](../adr/034-business-role-and-data-scope.md)、[028 授予流程](x03/028-local-account-and-authorization.md#grant-data-scope)和 [031 同一任职的部门与实际职级](../plans/031-assignment-base-pay-write-access.md#same-assignment-grade)。
+确定员工、经理、HR、薪酬及核算经办人的职责，查 [032 HCM 业务角色目录](x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix)。按对象选择授权数据范围，查 [035 受保护对象和七类数据范围](../architecture/035-hcm-protected-data-and-access-scope.md#protected-records)。角色按日期调整和个人改派的区别、赋权表单以及主兼岗调薪样例分别见 [034 组合授权](../adr/034-business-role-and-data-scope.md)、[028 授予流程](x03/028-local-account-and-authorization.md#grant-data-scope)和 [031 同一任职的部门与实际职级](../archive/plans/031-assignment-base-pay-write-access.md#same-assignment-grade)。
 
-安全管理员和 HR 可先在新稿中办理授予、按份撤销并查看角色生效日期和变更影响，再在原图册对照同页状态、回查设计依据。[九张核心页面参考稿](x03/prototype/033-core-pages/index.html) · [033 权限管理原型图册](x03/prototype/033-access-management/index.html) · [033 设计计划](../plans/033-access-management-prototype-design.md#prototype-gallery)
+安全管理员和 HR 可先在新稿中办理授予、按份撤销并查看角色生效日期和变更影响，再在原图册对照同页状态、回查设计依据。[九张核心页面参考稿](x03/prototype/033-core-pages/index.html) · [033 权限管理原型图册](x03/prototype/033-access-management/index.html) · [033 设计计划](../archive/plans/033-access-management-prototype-design.md#prototype-gallery)
 
 ## M03职务基础
 

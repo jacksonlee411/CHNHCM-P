@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, MenuItem, Stack, Typography } from '@mui/material';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import {
@@ -30,6 +30,7 @@ const observation: Record<string, string> = {
   credit: '逐笔到账',
   unknown: '状态未知',
   query: '原号查询',
+  return: '实际归还',
 };
 
 export function Fulfillment({ session }: { session: Operator }) {
@@ -60,6 +61,14 @@ export function Fulfillment({ session }: { session: Operator }) {
       month: string;
     }>(),
     [dirty, setDirty] = useState(false);
+  const returnAction = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (draft || !returnAction.current) return;
+    if (document.activeElement === document.body) {
+      document.getElementById('do-' + returnAction.current)?.focus();
+    }
+    returnAction.current = undefined;
+  }, [draft]);
   const request = payments.data?.records?.find((v) => v.resultId === resultId),
     voucher = journals.data?.records?.find((v) => v.resultId === resultId);
   const edit = (action: string, label: string) => {
@@ -69,7 +78,7 @@ export function Fulfillment({ session }: { session: Operator }) {
       id: request?.id || voucher?.id || '',
       label,
       ref: '',
-      line: request?.lines[0]?.id || '',
+      line: action === 'return' ? payments.data?.recoverable?.[0]?.lineId || '' : request?.lines[0]?.id || '',
       amount: '',
       month,
     });
@@ -79,10 +88,9 @@ export function Fulfillment({ session }: { session: Operator }) {
     setDirty(true);
   }
   function close() {
-    const k = draft?.action;
+    returnAction.current = draft?.action;
     setDraft(undefined);
     setDirty(false);
-    requestAnimationFrame(() => document.getElementById('do-' + k)?.focus());
   }
   function button(action: string, label: string) {
     return (
@@ -99,6 +107,13 @@ export function Fulfillment({ session }: { session: Operator }) {
       ...(id ? { requestId: id } : {}),
       ...(ref ? { reference: ref } : {}),
       ...(action === 'credit' ? { lineId: line, amount } : {}),
+      ...(action === 'return'
+        ? {
+            lineId: line,
+            amount,
+            requestId: payments.data?.recoverable?.find((r) => r.lineId === line)?.requestId,
+          }
+        : {}),
     };
     const costBody: Models['CostCommand'] = {
       action,
@@ -112,7 +127,7 @@ export function Fulfillment({ session }: { session: Operator }) {
           payment
             ? api.POST(bank, { params: { path, header }, body: bankBody }).then(unwrap)
             : api.POST(journal, { params: { path, header }, body: costBody }).then(unwrap),
-        '已完成'+label,
+        '已完成' + label,
       )
     )
       close();
@@ -151,6 +166,7 @@ export function Fulfillment({ session }: { session: Operator }) {
                   {voucher && !voucher.receipt && button('post', '登记过账回执')}
                 </>
               )}
+              {payment && !!payments.data?.recoverable?.length && button('return', '登记实际归还')}
             </Stack>
           )}
           {draft && (
@@ -170,16 +186,16 @@ export function Fulfillment({ session }: { session: Operator }) {
                   onChange={(e) => update('month', e.target.value)}
                 />
               )}
-              {['credit', 'accepted', 'post'].includes(draft.action) && (
+              {['credit', 'accepted', 'post', 'return'].includes(draft.action) && (
                 <ObjectTextField
                   autoFocus
                   required
-                  label="渠道回执号"
+                  label={draft.action === 'return' ? '收款回执号' : '渠道回执号'}
                   value={draft.ref}
                   onChange={(e) => update('ref', e.target.value)}
                 />
               )}
-              {draft.action === 'credit' && (
+              {(draft.action === 'credit' || draft.action === 'return') && (
                 <>
                   <ObjectTextField
                     select
@@ -188,15 +204,21 @@ export function Fulfillment({ session }: { session: Operator }) {
                     value={draft.line}
                     onChange={(e) => update('line', e.target.value)}
                   >
-                    {request?.lines.map((l) => (
-                      <MenuItem key={l.id} value={l.id}>
-                        {cents(l.cents)} 元 · {l.payerName || l.payerId} · {l.id}
-                      </MenuItem>
-                    ))}
+                    {draft.action === 'return'
+                      ? payments.data?.recoverable?.map((r) => (
+                          <MenuItem key={r.lineId} value={r.lineId}>
+                            原付款行 {r.lineId} · 可追收 {cents(r.cents)} 元
+                          </MenuItem>
+                        ))
+                      : request?.lines.map((l) => (
+                          <MenuItem key={l.id} value={l.id}>
+                            {cents(l.cents)} 元 · {l.payerName || l.payerId} · {l.id}
+                          </MenuItem>
+                        ))}
                   </ObjectTextField>
                   <ObjectTextField
                     required
-                    label="本次到账金额（元）"
+                    label={draft.action === 'return' ? '实际归还（元）' : '本次到账金额（元）'}
                     value={draft.amount}
                     onChange={(e) => update('amount', e.target.value)}
                   />
@@ -209,18 +231,38 @@ export function Fulfillment({ session }: { session: Operator }) {
             </form>
           )}
         </ObjectDetailSection>
+        {payment && !!payments.data?.recoverable?.length && (
+          <ObjectDetailSection title="待追收">
+            {payments.data.recoverable.map((r) => (
+              <ObjectDetailField key={r.lineId} label="超付余额">
+                {cents(r.cents)} 元 · 任职 {r.assignmentId} · 原付款行 {r.lineId}
+              </ObjectDetailField>
+            ))}
+          </ObjectDetailSection>
+        )}
+        {payment && !!payments.data?.returns?.length && (
+          <ObjectDetailSection title="实际归还">
+            {payments.data.returns.map((r) => (
+              <ObjectDetailField key={r.id} label="收款回执">
+                {r.reference} · {cents(r.cents)} 元 · {recordedTime(r.recordedAt)} · 原付款行 {r.lineId}
+              </ObjectDetailField>
+            ))}
+          </ObjectDetailSection>
+        )}
         {payment && request && (
           <ObjectDetailSection title="付款原件">
             <ObjectDetailField label="原付款请求">{request.id}</ObjectDetailField>
             <ObjectDetailField label="银行状态">{bankState[request.status]}</ObjectDetailField>
             {request.lines.map((l) => (
               <ObjectDetailField key={l.id} label="逐行核销">
-                {l.payerName || l.payerId} · {l.id} · 应付 {cents(l.cents)} 元 · 已到账 {cents(l.creditedCents)} 元
+                {l.payerName || l.payerId} · 任职 {l.assignmentId} · 付款行 {l.id} · 应付 {cents(l.cents)} 元
+                · 已到账 {cents(l.creditedCents)} 元
               </ObjectDetailField>
             ))}
             {request.history?.map((o) => (
               <ObjectDetailField key={o.id} label={observation[o.kind]}>
                 {recordedTime(o.recordedAt)} · {o.reference || o.id}
+                {o.lineId && ' · 付款行 ' + o.lineId}
                 {o.cents ? ' · ' + cents(o.cents) + ' 元' : ''}
               </ObjectDetailField>
             ))}
@@ -229,10 +271,11 @@ export function Fulfillment({ session }: { session: Operator }) {
         {!payment && voucher && (
           <ObjectDetailSection title="会计凭证">
             <ObjectDetailField label="凭证号">{voucher.id}</ObjectDetailField>
+            <ObjectDetailField label="工资所属月">{voucher.businessMonth}</ObjectDetailField>
             <ObjectDetailField label="会计期间">{voucher.postingMonth}</ObjectDetailField>
             {voucher.entries?.map((l) => (
               <ObjectDetailField key={l.id} label={l.item}>
-                {cents(l.deltaCents)} 元
+                {cents(l.deltaCents)} 元 · 任职 {l.assignmentId} · 凭证行 {l.id}
                 {l.previousLine && ' · 原凭证 ' + l.previousJournal + ' · 原行 ' + l.previousLine}
               </ObjectDetailField>
             ))}

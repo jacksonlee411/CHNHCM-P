@@ -9230,7 +9230,11 @@
       "registered": true,
       "implemented": false,
       "verified": false,
-      "design_evidence": "docs/plans/033-access-management-prototype-design.md",
+      "design_evidence": "docs/archive/plans/033-access-management-prototype-design.md",
+      "grant_form_verification": {
+        "scope": "09b 产品表单的角色用途、原号查回、键盘提交、取消及焦点。",
+        "evidence": "docs/verification/033-grant-form-keyboard.md"
+      },
       "gallery": {
         "scope": "033 图稿的离线检索、按办理路径翻图、同组对照与复核记录定位。",
         "source_record": "docs/assets/experience/224-payroll/index.html",
@@ -9356,7 +9360,7 @@
       "implemented": true,
       "verified": true,
       "complete_asset_verified": false,
-      "adoption_scope": "226 采用出勤与待遇双原件、双主体封存、封存后差额和分渠道回执的办理结构。",
+      "adoption_scope": "226 采用出勤与待遇双原件、双主体封存、封存后差额和分渠道回执的办理结构。223 年度奖金工作表采用逐行核对原与新名单、封顶建议、预占和转授的办理结构。",
       "adoption_evidence": "docs/verification/226-payroll-settlement.md",
       "design_evidence": "docs/specs/m09/224-compensation-payroll-prototypes.md"
     },

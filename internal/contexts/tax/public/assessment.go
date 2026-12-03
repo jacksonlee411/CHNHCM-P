@@ -15,6 +15,7 @@ type Confirmation struct {
 	Gross     string `json:"gross"`
 }
 type Assessment struct {
+	RecordedAt         string   `json:"recordedAt,omitempty"`
 	Revision           string   `json:"revision"`
 	Previous           string   `json:"previous,omitempty"`
 	Person             string   `json:"personId"`

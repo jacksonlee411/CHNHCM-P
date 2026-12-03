@@ -10,6 +10,7 @@
   "fixed_branches": [
     {
       "branch": "wt-dev-a",
+      "primary_workstream": "牵头 X03 权限管理模块的设计与实施。涉及其他业务模块的授权接入，由双方在对应实施计划中明确分工和联合验收。",
       "document_range": {
         "start": 1,
         "end": 99,
@@ -20,6 +21,7 @@
     },
     {
       "branch": "wt-dev-b",
+      "primary_workstream": null,
       "document_range": {
         "start": 100,
         "end": 199,
@@ -30,6 +32,7 @@
     },
     {
       "branch": "wt-dev-c",
+      "primary_workstream": null,
       "document_range": {
         "start": 200,
         "end": 299,
@@ -40,6 +43,7 @@
     },
     {
       "branch": "wt-dev-d",
+      "primary_workstream": null,
       "document_range": {
         "start": 300,
         "end": 399,
@@ -50,6 +54,7 @@
     },
     {
       "branch": "wt-dev-e",
+      "primary_workstream": null,
       "document_range": {
         "start": 400,
         "end": 499,
@@ -60,6 +65,7 @@
     },
     {
       "branch": "wt-dev-f",
+      "primary_workstream": null,
       "document_range": {
         "start": 500,
         "end": 599,
@@ -183,15 +189,15 @@
       "status": "active",
       "type": "governance",
       "modules": [],
-      "scope": "固定分支、文档号段、开放 PR 和跨分支公共变更的协作及交付。",
+      "scope": "固定分支的工作树、主线分工和文档号段，以及开放 PR 和跨分支公共变更的协作与交付。",
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
+        "date": "2026-12-03",
         "reviewer": "Codex（本次自审）",
-        "scope": "第 2、4、6 节原建仓主机路径与公共 P 仓实际检出，核对 017、134 的开始工作入口。",
+        "scope": "第 2.1 节长期主线的登记和调整，核对六个分支的取值、文档号段与阶段实施分工。",
         "result": "accepted",
-        "evidence": "docs/verification/137-candidate-multiround-review.md"
+        "evidence": "docs/verification/005-fixed-branch-workstreams.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -1108,11 +1114,11 @@
       "scope": "内置及客户指定管理员、管理归属与委派上限、按日角色及逐份授撤。规定按记录对象分配个人责任范围的目标表单，以及首批部门、单岗和定向查询的现有边界。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
-        "scope": "角色和授权表单职责、必需范围、委派上限、取消与收回的设计。首批产品证据沿原记录。",
+        "date": "2026-12-03",
+        "reviewer": "Codex 按用户授权评审",
+        "scope": "工资角色现行范围与逐份授权的边界，换选用途、期限后的键盘提交和取消。",
         "result": "accepted",
-        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+        "evidence": "docs/verification/033-grant-form-keyboard.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -1191,7 +1197,7 @@
     {
       "id": "CHNHCM-031",
       "title": "薪酬经办职责与管理范围实施方案",
-      "path": "docs/plans/031-assignment-base-pay-write-access.md",
+      "path": "docs/archive/plans/031-assignment-base-pay-write-access.md",
       "owner_branch": "wt-dev-a",
       "owner_role": "Access 与客户应用维护者牵头，Organization、Staffing、Compensation 及验证维护者参与",
       "owner": null,
@@ -1213,10 +1219,17 @@
         "result": "accepted",
         "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-04",
+        "reason": "A 的 T01、T02 与 C 的 T03、T04 已按原计划合验。逐份授撤、工资保存顺序、原库升级及两端原件均有实测记录。"
+      },
+      "archive": {
+        "date": "2026-12-04",
+        "previous_path": "docs/plans/031-assignment-base-pay-write-access.md",
+        "reason": "执行关闭。028、032、034、035、215、216 承接授权与工资保存规则，存量升级、原号及固定环境证据按计划第 8 节查回。"
+      }
     },
     {
       "id": "CHNHCM-032",
@@ -1256,7 +1269,7 @@
     {
       "id": "CHNHCM-033",
       "title": "X03 权限管理静态原型图设计计划",
-      "path": "docs/plans/033-access-management-prototype-design.md",
+      "path": "docs/archive/plans/033-access-management-prototype-design.md",
       "owner_branch": "wt-dev-a",
       "owner_role": "X03 授权与客户应用体验维护者，HR 业务代表参与看图评审",
       "owner": null,
@@ -1268,16 +1281,23 @@
       "scope": "逐页对标本地 PeopleSoft，审核 X03 权限管理模块的账号、角色与策略、业务授予、管理委派、角色生效影响、日志、受控恢复及规划功能原型。各业务模块用权样例仅供参考。 034、035 的后续看图口径区分角色上限与每份授权的对象范围。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
-        "scope": "本次仅核对核心页后续评审的角色、个人范围及管理委派口径，原图证据及人工签收单列。",
+        "date": "2026-12-03",
+        "reviewer": "Codex 按用户授权评审",
+        "scope": "逐页及九张核心稿、09b 产品复验、规则和原件去向。用户免除核心稿具名签收。",
         "result": "accepted",
-        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+        "evidence": "docs/verification/033-grant-form-keyboard.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-03",
+        "reason": "图稿逐页复核完成，09b 用途保存、原号、取消及两档倍率的键盘焦点通过产品复验。用户免除核心稿具名签收。"
+      },
+      "archive": {
+        "date": "2026-12-03",
+        "reason": "逐页原件和历史锚点保留，管理、职责及用权规则交 028、032、034、035 和各业务域。归档交接见 033 授予表单复验第 3 节。",
+        "previous_path": "docs/plans/033-access-management-prototype-design.md"
+      }
     },
     {
       "id": "CHNHCM-034",
@@ -1327,11 +1347,11 @@
       "scope": "按受保护记录规定七类责任范围、取值和事实归属，明确字段、日期、逐份组合、定向授权和接入边界。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
-        "scope": "七类范围与各受保护记录的事实来源、日期、缺项、字段及组合方式。",
+        "date": "2026-12-03",
+        "reviewer": "Codex 按用户授权评审",
+        "scope": "核算动作按企业、计薪任职及工资组发布的现状，以及逐份分配主体、配置和组的评估样例。",
         "result": "accepted",
-        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+        "evidence": "docs/verification/033-grant-form-keyboard.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5029,6 +5049,138 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/226-cost-action-keyboard.md",
+        "related_documents": [
+          "CHNHCM-226",
+          "CHNHCM-033",
+          "CHNHCM-012",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "106b2f058b86d8e9219d0bfefefbeb6dc68fd4f4",
+        "working_tree": "dirty",
+        "change_description": "从 PR 首轮候选重现工资履行表单回焦，新增反例和产品修复的完整受测差异保存在 f66ffc25971e11b9155ebccf195ef5263be99490。",
+        "environment": "wt-dev-a，Chromium、Go API、隔离 PostgreSQL，1440×900 和原生 200%。固定前端复查使用 A 的 4627 和 4631。",
+        "scope": "工资连续更正中从开放会计期进入生成凭证、取消回位、独立资金与成本经办，以及 033 授予表单。",
+        "purpose": "retest",
+        "conclusion": "PR 首轮 226 成本办理失败。本地两档倍率重现焦点被抢回，整改后工资和授权六项通过。",
+        "evidence_access": "public_ci",
+        "results": [
+          {
+            "check": "首轮远程第 14 片桌面等不到凭证请求，另一倍率遇到已开放会计期。",
+            "result": "failed",
+            "evidence": "docs/verification/226-cost-action-keyboard.md"
+          },
+          {
+            "check": "分开两套用例的会计期间后，原构建在两档倍率仍失去已选的生成凭证焦点。",
+            "result": "failed",
+            "evidence": "tests/e2e/payroll226.spec.ts"
+          },
+          {
+            "check": "两档倍率的连续更正、独立经办和授予表单，共六项通过。",
+            "result": "passed",
+            "evidence": "docs/verification/226-cost-action-keyboard.md"
+          },
+          {
+            "check": "4627 和 4631 两个原址均通过键盘办理，复核原书签、访问边界及数据库五表摘要。",
+            "result": "passed",
+            "evidence": "docs/verification/226-cost-action-keyboard.md"
+          }
+        ],
+        "limitations": [
+          "工资写入使用隔离验收样本及本地测试渠道。031 工资端复签由 C 登记。"
+        ]
+      },
+      {
+        "path": "docs/verification/033-grant-form-keyboard.md",
+        "follow_up": "docs/verification/226-cost-action-keyboard.md",
+        "related_documents": [
+          "CHNHCM-033",
+          "CHNHCM-028",
+          "CHNHCM-035",
+          "CHNHCM-032",
+          "CHNHCM-031",
+          "CHNHCM-225",
+          "CHNHCM-012"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "a706199619472b0005b6e5a05f2feaab553cefc0",
+        "working_tree": "dirty",
+        "change_description": "复验 09b 授予表单和工资核算授权范围，办理 033 归档。",
+        "environment": "wt-dev-a，Chromium 140、1440×900 及原生 200%，隔离 Go API 和 PostgreSQL，A 的 4627、4631 原址。",
+        "scope": "角色切换、期限到动作的键盘顺序、原号用途、空选和取消，核算角色现行范围及归档交接。",
+        "purpose": "retest",
+        "conclusion": "两档倍率通过键盘授予、重选用途和取消。028、035 已校正。用户免除核心稿具名签收，033 执行关闭。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "4627 原构建在两档倍率都跳过授予和取消。",
+            "result": "failed",
+            "evidence": "docs/verification/033-grant-form-keyboard.md"
+          },
+          {
+            "check": "首次整改正向通过，从角色框反向遍历时权限重读仍会拉回焦点。",
+            "result": "failed",
+            "evidence": "docs/verification/033-grant-form-keyboard.md"
+          },
+          {
+            "check": "同一构建在两档倍率按原号查用途，空选和取消的授予、修订及成功回执增量为零。",
+            "result": "passed",
+            "evidence": "tests/e2e/access-management.spec.ts"
+          },
+          {
+            "check": "32 项 Go 发布范围判断及三项工资 DB/API 用例。",
+            "result": "passed",
+            "evidence": "docs/verification/033-grant-form-keyboard.md"
+          },
+          {
+            "check": "归档后两套图册及 A 的两个验收地址复查。",
+            "result": "passed",
+            "evidence": "docs/verification/033-grant-form-keyboard.md"
+          }
+        ],
+        "limitations": [
+          "031 工资端复签由 C 登记。逐份按薪资责任主体、配置及工资组分配核算角色待 A、C 评估。"
+        ]
+      },
+      {
+        "path": "docs/verification/005-fixed-branch-workstreams.md",
+        "related_documents": ["CHNHCM-005"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "ccbe4942a582d364013c9ebcbda6324c3cf0990b",
+        "working_tree": "dirty",
+        "change_description": "005 增加固定分支主线分工规则，六个分支使用同一登记字段。",
+        "environment": "公共仓 wt-dev-a 工作树。",
+        "scope": "长期主线、阶段实施分工和文档号段的登记边界。",
+        "purpose": "governance",
+        "conclusion": "已登记 A 的 X03 主线，B 至 F 的长期分工待确认。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "核对固定分支字段、已确认分工及各计划的原登记。",
+            "result": "passed",
+            "evidence": "docs/verification/005-fixed-branch-workstreams.md"
+          },
+          {
+            "check": "新增用例在原检查器上发现漏检，补充字段校验后复验通过。",
+            "result": "passed",
+            "evidence": "docs/verification/005-fixed-branch-workstreams.md"
+          },
+          {
+            "check": "make docs、git diff --check 及新增条款和报告的链接核对。",
+            "result": "passed",
+            "evidence": "docs/verification/005-fixed-branch-workstreams.md"
+          }
+        ],
+        "limitations": ["本次确认的长期分工仅涉及 wt-dev-a。"]
+      },
+      {
         "path": "docs/verification/031-assignment-base-pay-write-access.md",
         "related_documents": [
           "CHNHCM-031",
@@ -5042,13 +5194,13 @@
         "format": "numbered",
         "status": "final",
         "date": "2026-12-03",
-        "base_commit": "3a241570d66c90f527ff5e6806024a78e6ed7547",
+        "base_commit": "f16a2830b47e59290ca9dd5dba619037a9e31070",
         "working_tree": "dirty",
-        "change_description": "接入逐份部门、实际职级和准用计划，复用角色生效、逐份授撤及工资事务。",
-        "environment": "固定工作树 A，Go HTTP、PostgreSQL、真实 Chromium、固定 4627 及同构建完整样本 4631。",
-        "scope": "多选、取消、跨日任职、委派上限、两会话及代理在途到期、旧账本与固定副本。",
+        "change_description": "A 在 3a241570d66c90f527ff5e6806024a78e6ed7547 加工作区交付 T01、T02。C 在含 #66 合并提交的本树候选独立复签 T03、T04，补充原计划、再聘、剩余职责和撤读回归。",
+        "environment": "A 固定 4627、4631。C 固定 default 4380/8380/54370 及原卷独立副本，真实 Go HTTP、PostgreSQL、桌面 Chromium。",
+        "scope": "逐份授撤、主兼岗、办理日与生效日、保存并发与到期、原计划和任期、工资回执与试算原件、原卷升级及两档倍率菜单。",
         "purpose": "acceptance",
-        "conclusion": "A 的授权管理和完整用权通过同构建复验。C 环境和责任方独立签收另行登记。",
+        "conclusion": "A 的 T01、T02 已交付。C 在 4380 完成 T03、T04 独立复签，C 侧可关闭，交 wt-dev-a 按 014 汇总关闭及归档。",
         "evidence_access": "repository",
         "results": [
           {
@@ -5067,13 +5219,23 @@
             "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
           },
           {
-            "check": "C 责任方在其固定验收环境独立复签。",
-            "result": "not_run",
+            "check": "C 的 T03 原卷补入 00076、历史及原号逐笔保留、两连接保存与撤权、原计划和再聘匹配。",
+            "result": "passed",
+            "evidence": "docs/verification/data/031-base-pay-scope/c-signoff.json"
+          },
+          {
+            "check": "C 的 T04 从授权及任职薪酬菜单核对同一笔调薪、两档倍率、年薪撤去后原号及待遇办理权限。",
+            "result": "passed",
+            "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
+          },
+          {
+            "check": "PR #70 第 14 个浏览器分片的工资履行键盘接续和两档过账期。同 #69 合流后在 C 原卷补 00078，按现权核回 27 份试算。",
+            "result": "passed",
             "evidence": "docs/verification/031-assignment-base-pay-write-access.md"
           }
         ],
         "limitations": [
-          "合成验证数据。跨日采用隔离服务端时钟。员工个人金额及并发样本在任务专属数据库办理。"
+          "使用合成样本。C 固定原址采用实际办理日 2026-12-03，两笔调薪生效日均为 2026-12-16。跨 12 月 15 / 16 日、并发和故障注入在隔离实例验证。"
         ]
       },
       {
@@ -5289,6 +5451,7 @@
       },
       {
         "path": "docs/verification/033-access-management-gallery.md",
+        "follow_up": "docs/verification/033-grant-form-keyboard.md",
         "related_documents": [
           "CHNHCM-033",
           "CHNHCM-028",
@@ -32715,6 +32878,46 @@
         "evidence_access": "repository"
       },
       {
+        "path": "docs/verification/223-annual-bonus.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-222",
+          "CHNHCM-221",
+          "CHNHCM-031"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "6f6fd49ec7c079f7842c690c2fba4238223e425e",
+        "working_tree": "dirty",
+        "change_description": "在独立 C 工作树接通年度奖金名单、硬预算、逐人授予和常规及单发工资。",
+        "environment": "Go HTTP、PostgreSQL 18.6、独立 Chromium 与固定 C 基本工资环境。",
+        "scope": "按人一个稳定分配行、单币种硬预算池与一次性工资采用。",
+        "purpose": "acceptance",
+        "conclusion": "4380 的月薪与年薪两笔试算和 4420 的年度奖金单发通过正常菜单复验，跨批次只产生一笔奖金应付。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "两次升级已交付账本，验证原号及迁移合同。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/t07_storage_admission_integration_test.go"
+          },
+          {
+            "check": "名单原版、建议额、硬预算并发、重启、跨批次消费与失权查询。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/annual_bonus_integration_test.go"
+          },
+          {
+            "check": "4420 正常菜单建册、冻结、预算不足、改额授予和工资单发。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-annual-bonus/4420.json"
+          }
+        ],
+        "limitations": [
+          "合成绩效系数用于已标明的测试制度。生产地区税费、银行和总账接口另行建设。"
+        ]
+      },
+      {
         "path": "docs/verification/513-payroll-date-history-assessment.md",
         "related_documents": [
           "CHNHCM-513",
@@ -32779,7 +32982,8 @@
           "金额和渠道回执使用合成数据。地区核准参数、外部渠道和业务方签收沿用二期交付边界。"
         ],
         "conclusion": "26 类逐项核查，既有 16 项实库及 25 项浏览器回归通过，专项复现六项待处理问题。优先处理五月页面可确认四月工资。",
-        "evidence_access": "repository"
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/223-annual-bonus.md"
       }
     ]
   },

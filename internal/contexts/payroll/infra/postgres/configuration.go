@@ -25,6 +25,15 @@ func (s *Store) Calendar(ctx context.Context, cred f.Credentials, in p.CalendarC
 	})
 	return
 }
+func (s *Store) periodMonth(ctx context.Context, u *unit, id string) (string, error) {
+	var month string
+	err := u.tx.QueryRow(ctx, "SELECT to_char(month,'YYYY-MM') FROM payroll.pay_period WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&month)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", missing()
+	}
+	return month, err
+}
+
 func (s *Store) payPeriod(ctx context.Context, u *unit, month string) (out p.PayPeriod, err error) {
 	if _, err = d.MonthDays(month, "CALENDAR"); err != nil {
 		return
@@ -123,13 +132,17 @@ func (s *Store) Map(ctx context.Context, cred f.Credentials, key string, in p.Ma
 		if !f.ValidDate(in.From) {
 			return out, "", field("from", "请核对映射生效日期")
 		}
-		if in.Factor < 1 || in.Factor > 366 || !slices.Contains([]string{"YEAR", "MONTH", "DAY"}, in.Frequency) {
+		if in.Purpose == "ONE_TIME_BONUS" {
+			if in.Factor != 1 || in.Frequency != "ONCE" || in.Item != "BONUS" {
+				return out, "", field("item", "一次性奖金只采用最终授予额")
+			}
+		} else if in.Factor < 1 || in.Factor > 366 || !slices.Contains([]string{"YEAR", "MONTH", "DAY"}, in.Frequency) {
 			return out, "", field("factor", "请核对来源频率及折算期数")
 		}
 		if in.Purpose == c.BasePayPurpose && in.Frequency == "DAY" {
 			return out, "", field("frequency", "基本工资仅支持月薪或年薪")
 		}
-		if in.Purpose == c.BasePayPurpose && in.Item != "BASIC" && in.Item != "REG-BASE" || in.Purpose != "BASE_PAY" && in.Item != "ALLOWANCE" && in.Item != "MEAL" {
+		if in.Purpose == c.BasePayPurpose && in.Item != "BASIC" && in.Item != "REG-BASE" || in.Purpose == "RECURRING_ALLOWANCE" && in.Item != "ALLOWANCE" && in.Item != "MEAL" {
 			return out, "", field("item", "请选择适用的目标工资项目")
 		}
 		ms, e := s.mappingRecords(ctx, u, in.Component, in.Purpose, false)

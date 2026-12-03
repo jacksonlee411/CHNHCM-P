@@ -769,6 +769,15 @@ func InitializePrincipal(ctx context.Context, tx pgx.Tx, instance, enterprise, i
 			}
 		}
 	}
+	var bonusInstalled bool
+	if err := tx.QueryRow(ctx, "SELECT to_regprocedure('access.valid_pre_bonus_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL").Scan(&bonusInstalled); err != nil {
+		return "", err
+	}
+	if bonusInstalled && !readOnly {
+		for _, action := range []string{"read", "manage", "allocate", "grant", "budget", "performance"} {
+			queueDevelopmentGrant(&batch, instance, id, "enterprise", enterprise, "bonus."+action, []string{"amount"}, []string{})
+		}
+	}
 	if gradeRates {
 		initializeGradeRateGrants(&batch, instance, enterprise, id, readOnly)
 	}
