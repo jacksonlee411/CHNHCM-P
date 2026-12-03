@@ -39,7 +39,7 @@
   "blueprints": {
     "periodAcceptance": "docs/verification/408-catalog-maintenance-phase4.md",
     "gapAcceptance": "docs/verification/408-catalog-maintenance-phase5.md",
-    "writeDuty": "docs/plans/031-assignment-base-pay-write-access.md",
+    "writeDuty": "docs/archive/plans/031-assignment-base-pay-write-access.md",
     "accessMatrix": "docs/specs/x03/032-cross-module-responsibility-scope-matrix.md",
     "accessViews": "docs/archive/plans/033-access-management-prototype-design.md",
     "plan": "docs/specs/m09/212-compensation-configuration-pages.md",

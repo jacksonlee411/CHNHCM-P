@@ -22,7 +22,7 @@ M07 工时尚在规划。待遇负责人可先交付餐补资格和单价，工�
 | --- | --- |
 | 建期按客户、月份查找。`calendar_period` 同月唯一，同折算返回原日历，异折算冲突。工作台的 `period` 及试算请求目前均指向单本日历。 | M10 拆清“查哪个工资期”和“每行采用哪本成员日历”。工作台按期找任职，Go 依据有效归组解析日历。新旧试算都能由原身份查询。[建期实现](../../../internal/contexts/payroll/infra/postgres/configuration.go) · [名单查询](../../../internal/contexts/payroll/infra/postgres/desk.go) · [试算入口](../../../internal/bootstrap/payroll.go) |
 | 一期归属每任职一行，仅载原雇主和任职来源。下发只许基本工资，接收进度及有效输入按任职归并，同任职的重叠输入受排他约束。 | 双岗首验复用基本工资来源序列。并行待遇另扩展来源、用途及计数身份，使基本工资与独立津贴在同段可以共存，每条待遇自身仍受期间、去重和先后约束。[一期迁移](../../../db/migrations/00070_base_pay_trial.sql) · [221 下发与采用](../../specs/m10/221-award-delivery-adoption.md#delivery) |
-| 目前工资项目对应从任职来源旁办理，保存的映射按客户、组成项、用途共享。工资权限已接入查看、试算、维护工资期及项目映射三项企业范围动作。 | 共享规则回到工资配置办理。扩展归组、日历动作及专业范围时由 M10、X03 共同接入角色目录与提交守卫。031 的 M09 组织范围写权另行联验。[032 已接入范围](../../specs/x03/032-cross-module-responsibility-scope-matrix.md#4-路线图接入与验收) · [031 接入计划](../../plans/031-assignment-base-pay-write-access.md) |
+| 目前工资项目对应从任职来源旁办理，保存的映射按客户、组成项、用途共享。工资权限已接入查看、试算、维护工资期及项目映射三项企业范围动作。 | 共享规则回到工资配置办理。扩展归组、日历动作及专业范围时由 M10、X03 共同接入角色目录与提交守卫。031 的 M09 组织范围写权另行联验。[032 已接入范围](../../specs/x03/032-cross-module-responsibility-scope-matrix.md#4-路线图接入与验收) · [031 接入计划](031-assignment-base-pay-write-access.md) |
 
 ## 3 对象、日期与数据模型
 

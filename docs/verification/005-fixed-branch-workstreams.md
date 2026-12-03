@@ -6,7 +6,7 @@
 
 ## 2 语义复核
 
-以在办的 031 为例，A 负责授权管理，C 负责工资保存端，双方在同一计划约定联合验收。将来 031 归档时，A 仍按已登记的主线接续 X03 工作。125 和 223 各有在办计划，B、C 的长期分工仍待单独确认。文档号段归属按 014 查阅。[031 实施分工](../plans/031-assignment-base-pay-write-access.md#5-实施分工与数据库合流) · [在办计划](../governance/catalog/README.md#catalog-in-progress) · [014 文档元数据](../governance/014-document-management.md#31-编号文档元数据)
+以当时在办的 031 为例，A 负责授权管理，C 负责工资保存端，双方在同一计划约定联合验收。将来 031 归档时，A 仍按已登记的主线接续 X03 工作。125 和 223 各有在办计划，B、C 的长期分工仍待单独确认。文档号段归属按 014 查阅。[031 实施分工](../archive/plans/031-assignment-base-pay-write-access.md#5-实施分工与数据库合流) · [在办计划](../governance/catalog/README.md#catalog-in-progress) · [014 文档元数据](../governance/014-document-management.md#31-编号文档元数据)
 
 ## 3 登记检查
 
