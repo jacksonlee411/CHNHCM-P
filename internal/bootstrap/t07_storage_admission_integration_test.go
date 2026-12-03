@@ -4,6 +4,7 @@ package bootstrap_test
 
 import (
 	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -160,6 +161,13 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 	}
 }
 
+func currentGooseLedgerRows(t *testing.T) int {
+	t.Helper()
+	files, err := fs.Glob(migrations.Files, "*.sql")
+	must(t, err)
+	return len(files) + 1 // Goose records version zero before applying the product migrations.
+}
+
 func TestOperationAuditUpgradeFillsAddressRevisionGap(t *testing.T) {
 	ctx, pool := t.Context(), newStaffingMigrationPool(t)
 	auditRelease := hireMigrationSet(t, func(version string) bool { return version <= "00064" || version == "00066" })
@@ -192,14 +200,14 @@ func TestOperationAuditUpgradeFillsAddressRevisionGap(t *testing.T) {
 		var preserved bool
 		must(t, pool.QueryRow(ctx, `SELECT
 			NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-			AND (SELECT count(*) FROM public.goose_db_version)=(SELECT count(*)+9 FROM public.prior_ledger)
+			AND (SELECT count(*) FROM public.goose_db_version)= $1
 			AND (SELECT count(*)=1 FROM public.prior_exports)
 			AND NOT EXISTS (TABLE public.prior_exports EXCEPT ALL
 				SELECT to_jsonb(e),e.xmin::text FROM access.security_event e WHERE event_kind='export')
 			AND EXISTS (TABLE public.prior_addresses)
 			AND NOT EXISTS (TABLE public.prior_addresses EXCEPT ALL
 				SELECT to_jsonb(r)-'previous_revision',r.xmin::text FROM personnel.address_type_revision r
-				WHERE previous_revision IS NULL)`).Scan(&preserved))
+				WHERE previous_revision IS NULL)`, currentGooseLedgerRows(t)).Scan(&preserved))
 		if !preserved {
 			t.Fatal("upgrade changed a ledger entry, existing export event or original address revision")
 		}
@@ -244,13 +252,13 @@ func TestCompensationUpgradeFromSalary61(t *testing.T) {
 		var ok bool
 		must(t, pool.QueryRow(ctx, `SELECT
 		 NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-		 AND (SELECT count(*) FROM public.goose_db_version) = (SELECT count(*)+13 FROM public.prior_ledger)
+		 AND (SELECT count(*) FROM public.goose_db_version) = $1
 		 AND (SELECT to_jsonb(r)=a.original AND r.xmin::text=a.tx FROM compensation.award_revision r CROSS JOIN public.prior_award a)
 		 AND NOT EXISTS(TABLE public.prior_receipt EXCEPT ALL TABLE compensation.award_receipt)
 		 AND (SELECT count(*)=1 FROM compensation.award_receipt)
 		 AND (SELECT count(*)=1 FROM compensation.award_period WHERE valid_period @> '2026-12-01'::date)
 		 AND (SELECT count(*)=1 FROM compensation.award_outbox)
-		 AND to_regclass('personnel.address_type_choices') IS NOT NULL`).Scan(&ok))
+		 AND to_regclass('personnel.address_type_choices') IS NOT NULL`, currentGooseLedgerRows(t)).Scan(&ok))
 		if !ok {
 			t.Fatal("old payroll facts, receipts, periods or ledger changed during upgrade")
 		}
