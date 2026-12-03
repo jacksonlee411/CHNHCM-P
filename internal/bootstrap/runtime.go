@@ -152,7 +152,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 			slog.Warn("revoked staffing selection cleanup failed")
 		}
 	}
-	compensation := &compdb.Store{Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, Grades: st, Assignments: st, PayAccessControl: a, LegalEntities: o, Scopes: &configdb.Store{Instance: instance}}
+	compensation := &compdb.Store{RosterPeople: st.PayRosterPeople, People: people.RecognizedPeople, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, Grades: st, Assignments: st, PayAccessControl: a, LegalEntities: o, Scopes: &configdb.Store{Instance: instance}}
 	a.PayDirectories = map[string]access.ScopeDirectory{"departments": o.PayDepartments, "grades": st.PayGrades, "plans": compensation.PayPlans}
 	a.DepartmentLineage = o.PayDepartmentLineage
 	taxes := &taxdb.Store{Instance: instance}
@@ -513,7 +513,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,77)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,78)::bigint)
           OR ($1 AND (
             -- Released A and C ledgers, including intermediate states of their upgrades.
             versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
@@ -524,7 +524,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint]
             OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint]
             OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint,77::bigint]
-            OR (cardinality(versions) BETWEEN 2 AND 76 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            OR (cardinality(versions) BETWEEN 2 AND 77 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
             OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,68)::bigint) || ARRAY[70::bigint]
@@ -577,7 +577,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['payroll.settlement_outbox','tax.settlement_outbox','contribution.settlement_outbox','payment.settlement_inbox','cost.settlement_inbox']) rel
             WHERE (77=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR
                   (77=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
-          AND (75=ANY(versions))=(to_regprocedure('access.valid_pre_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['compensation.bonus_cycle','compensation.bonus_line','compensation.bonus_roster','compensation.bonus_allocation','compensation.bonus_funding','compensation.bonus_grant','compensation.bonus_outbox','compensation.bonus_receipt','payroll.bonus_adoption','payroll.bonus_consumption']) rel
+ WHERE (78=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR (78=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
+ AND (75=ANY(versions))=(to_regprocedure('access.valid_pre_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND ((72=ANY(versions))=(to_regclass('access.role_period') IS NOT NULL))
           AND ((74=ANY(versions))=(to_regclass('configuration.plan_recommendation_period') IS NOT NULL)
             AND (74=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('configuration.plan_recommendation_revision') AND tgname='immutable_recommendation' AND tgenabled='O'))

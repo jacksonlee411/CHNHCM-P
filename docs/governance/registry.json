@@ -32859,6 +32859,46 @@
         ],
         "conclusion": "十项发现关闭，46 项均有候选通过证据。跨批末轮零新增，两处固定环境已完成原库交接。",
         "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/223-annual-bonus.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-222",
+          "CHNHCM-221",
+          "CHNHCM-031"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "6f6fd49ec7c079f7842c690c2fba4238223e425e",
+        "working_tree": "dirty",
+        "change_description": "在独立 C 工作树接通年度奖金名单、硬预算、逐人授予和常规及单发工资。",
+        "environment": "Go HTTP、PostgreSQL 18.6、独立 Chromium 与固定 C 基本工资环境。",
+        "scope": "按人一个稳定分配行、单币种硬预算池与一次性工资采用。",
+        "purpose": "acceptance",
+        "conclusion": "4380 的月薪与年薪两笔试算和 4420 的年度奖金单发通过正常菜单复验，跨批次只产生一笔奖金应付。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "两次升级已交付账本，验证原号及迁移合同。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/t07_storage_admission_integration_test.go"
+          },
+          {
+            "check": "名单原版、建议额、硬预算并发、重启、跨批次消费与失权查询。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/annual_bonus_integration_test.go"
+          },
+          {
+            "check": "4420 正常菜单建册、冻结、预算不足、改额授予和工资单发。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-annual-bonus/4420.json"
+          }
+        ],
+        "limitations": [
+          "合成绩效系数用于已标明的测试制度。生产地区税费、银行和总账接口另行建设。"
+        ]
       }
     ]
   },

@@ -50,7 +50,7 @@ async function delayRead(page: Page, matches: (url: URL) => boolean) {
   }, { times: 1 });
   return { release, response: page.waitForResponse(response => matches(new URL(response.url()))) };
 }
-async function fixture(page: Page, annual: boolean) {
+async function fixture(page: Page, annual: boolean, bonus = false) {
   const name = (annual ? '试算年薪' : '试算月薪') + randomUUID().slice(0, 6);
   const grade = await seed308(page, 'grade');
   const term = await prepareTerm(page, grade.id, name);
@@ -74,7 +74,7 @@ async function fixture(page: Page, annual: boolean) {
     unit,
     effectiveDate: entry,
     changes: annual
-      ? { form: 'FIXED', amount: '100000' }
+      ? { form: 'FIXED', amount: bonus ? '180000' : '100000' }
       : { form: 'RANGE', minimum: '5000', maximum: '10000', guidance: '7500' },
   });
   const basic = {
@@ -89,11 +89,12 @@ async function fixture(page: Page, annual: boolean) {
     precision: 2,
     rates: [{ gradeId: grade.id, rateId: rate.objectId }],
   };
+  const target = {id:randomUUID(),code:'BONUS',name:'年度目标奖金',nature:'BONUS',method:'PERCENT',currency:'CNY',frequency:'YEAR',unit:'PER_YEAR',precision:2,baseId:basic.id,percent:'12.50',rounding:'HALF_UP'};
   const plan = await postAwardFixture(page, 'compensation/plans', {
     action: 'CREATE',
     code: 'T' + randomUUID().slice(0, 8),
     effectiveDate: entry,
-    changes: { name, scope: { mode: 'ENTERPRISE' }, components: [basic] },
+    changes: { name, scope: { mode: 'ENTERPRISE' }, components: bonus ? [basic,target] : [basic] },
   });
   return { ...term, who, gradeId: grade.id, planId: plan.objectId };
 }
@@ -402,4 +403,100 @@ test('223 工资列表跨页排序与原行返回', async ({ page }) => {
   expect((await lookup.response).status()).toBe(200);
   await expect(page.getByRole('combobox', { name: '工资期', exact: true })).toHaveText('2027-03');
   await expect(page).toHaveURL(url => url.searchParams.get('ref') === applied);
+});
+
+test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', async () => {
+  test.setTimeout(240000);
+  const zoom = await nativeZoomBrowser(!!process.env.CHNHCM_HEADED_ZOOM, 1440);
+  const page = zoom.page;
+  page.setDefaultTimeout(20000);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  try {
+    await signIn(page);
+    const term = await fixture(page, true, true);
+    await openPersonnel(page);
+    const search = page.getByLabel('姓名或人员编号');
+    await search.fill(term.name);
+    await search.press('Enter');
+    await page
+      .locator('a[data-object-link][href*="/assignments/' + term.assignment + '"]')
+      .first()
+      .click();
+    await page.getByRole('tab', { name: '薪酬', exact: true }).press('Enter');
+    await button('首次定薪').click();
+    await page.getByLabel('生效日期').fill(entry);
+    await choose(page, '薪酬计划', term.name);
+    await button('保存').click();
+    await expect(page.getByText('已保存', { exact: true })).toBeVisible();
+    const reference = await page.locator('.app-header').evaluate((e) => getComputedStyle(e).backgroundColor);
+    if (await button('打开导航').isVisible()) {
+      await button('打开导航').click();
+      const nav = page.locator('#navigation-drawer');
+      const app = nav.getByRole('button', { name: '薪酬管理', exact: true });
+      if ((await app.getAttribute('aria-expanded')) !== 'true') await app.click();
+      await nav.getByRole('button', { name: '调薪与奖金周期', exact: true }).last().click();
+    } else {
+      await button('切换应用').click();
+      await page.getByRole('menuitem', { name: '薪酬管理', exact: true }).click();
+    }
+    await expect(page.getByRole('heading', { name: '调薪与奖金周期' })).toBeVisible();
+    await page.getByRole('link', { name: '建立年度奖金周期', exact: true }).press('Enter');
+    const title = '年度奖金 ' + randomUUID().slice(0, 8);
+    await page.getByLabel('周期名称').fill(title);
+    for (const [label, value] of Object.entries({
+      考核起日: '2026-08-01',
+      考核末日: '2027-07-31',
+      任职资料取数日: '2027-04-02',
+      资格判定日: '2027-04-01',
+      目标取值日: '2027-04-01',
+      授予生效日: '2027-08-01',
+      分配开放日: '2020-01-01',
+      分配截止日: '2099-12-31',
+    }))
+      await page.getByLabel(label).fill(value);
+    await page.getByLabel('查找薪酬计划').fill(term.name);
+    await choose(page, '薪酬计划', term.name);
+    await choose(page, '年度奖金组成', '年度目标奖金');
+    await page.getByLabel('个人封顶（元）').fill('20000');
+    await page.getByRole('combobox', { name: /^绩效来源/ }).click();
+    await page.getByRole('option', { name: '合成制度测试样本', exact: true }).click();
+    await button('保存并建册').click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await page.getByRole('button', { name: new RegExp(term.name) }).press('Enter');
+    await expect(page.getByText('待补已确认绩效', { exact: true })).toBeVisible();
+    await button('核对名单变化').click();
+    await page.getByLabel('合成绩效系数').fill('1.2');
+    await page.getByLabel('合成样本来源及版本').fill('合成评价 v1');
+    await button('试算新建议').press('Enter');
+    await expect(page.getByText(/20,250.00.*20,000.00/)).toBeVisible();
+    await button('采用本次名单与建议').press('Enter');
+    await expect(page.getByRole('heading', { name: /名单第 2 版/ })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /名单第 2 版/ })).toBeVisible();
+    expect(await page.locator('.app-header').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe(
+      reference,
+    );
+    await calibrateDesktopWindow(page, 1440);
+    await zoom.setZoom(2);
+    await button('登记拨付额度').press('Enter');
+    await page.getByLabel('拨付原号').fill(title);
+    await page.getByLabel('本次拨付（元）').fill('19000');
+    await button('保存拨付').press('Enter');
+    await expect(page.getByText('可用预算 19,000.00 元')).toBeVisible();
+    await button('分配奖金').click();
+    await button('保存预占').click();
+    await expect(page.getByRole('alert')).toContainText('1000.00');
+    await page.getByLabel('最终分配（元）').fill('18000');
+    await page.getByLabel('改额依据').fill('合成分配方案 B');
+    await button('保存预占').click();
+    await expect(page.getByText('可用预算 1,000.00 元')).toBeVisible();
+    await button('确认个人授予').press('Enter');
+    await expect(page.getByText(/授予原号/)).toBeVisible();
+    await expect(page.getByText('可用预算 1,000.00 元')).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
+    ).toBeTruthy();
+  } finally {
+    await zoom.close();
+  }
 });
