@@ -1447,6 +1447,12 @@ for (const zoom of [1, 2]) {
       };
       expect(counts()).toBe('0|0|0');
       await startDraft();
+      await role.focus();
+      for (let i = 0; i < 35 && !await cancel.evaluate(el => el === document.activeElement); i++)
+        await p.keyboard.press('Shift+Tab');
+      await expect(cancel).toBeFocused();
+      await p.keyboard.press('Shift+Tab');
+      await expect(issue).toBeFocused();
       await tabToActions();
       await submit('department');
       expect(counts()).toBe('1|1|1');

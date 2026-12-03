@@ -588,7 +588,10 @@ function ManagementDetail({
   useEffect(() => {
     if (!v) return;
     if (draft) {
-      formStart.current?.focus({ preventScroll: true });
+      // Returning from the browser chrome refreshes the grant choices. Keep the user's Tab position.
+      if (draft.operation !== 'grant.issue' || document.activeElement === document.body) {
+        formStart.current?.focus({ preventScroll: true });
+      }
       return;
     }
     const requested =
@@ -995,7 +998,7 @@ function ManagementDetail({
   return (
     <RecordPage
       bodyLabel={areaNames[area] + '详情'}
-      formActionsAfterBody={draft?.operation === 'grant.issue' && !!v && !lost}
+      formActionsAfterBody={draft?.operation === 'grant.issue'}
       identity={
           <>
             <RecordBackButton
