@@ -5,7 +5,6 @@ import { login, query, panel, option, policy, connection, database } from './com
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, appendFileSync } from 'node:fs';
 import { native200Test, nativeZoomBrowser } from './native-zoom-support';
-import { request } from './dated-object-support';
 import { namedMenu308 } from './staffing308-support';
 
 const prefix = 'QS' + randomUUID().slice(0, 7);
@@ -88,35 +87,29 @@ native200Test(exportTitle + '（原生 200%）', exportSelectedRows);
 test('安全管理员撤去一行业务单元的导出授权后，原选择拒绝下载并保留读权', async ({ page: manager, browser }) => {
   test.setTimeout(150000);
   const clerk = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const { instanceId } = (await request(manager, 'GET', '/api/v1/session')).body;
-  const command = async (operation: string, data: object) => {
-    const response = await request(manager, 'POST', '/api/v1/access/commands', {
-      operation, instanceId, requestId: randomUUID(), ...data,
-    });
-    expect(response.status, response.body.message).toBe(200);
-    return response.body.target as string;
-  };
-  let grant: string | undefined;
+  const grant = randomUUID();
+  const sql = database();
+  let cleanGrant: (() => void) | undefined;
   try {
     const page = await clerk.newPage();
     await openBusinessUnits(page, 'reader');
-    const { subjectId } = (await request(page, 'GET', '/api/v1/session')).body;
+    const { subjectId, instanceId } = await (await page.request.get('/api/v1/session')).json();
     const item = items[0];
-    const role = await command('role.add', {
-      version: { kind: 'role', name: prefix + ' 单行导出', actions: ['bu.export'], effectiveOn: '1900-01-01' },
-      newScope: { kind: 'scope', name: prefix + ' 单元', targetKind: 'bu', targetId: item.id },
-      newFields: { kind: 'fields', name: prefix + ' 字段', readFields: ['code', 'name'] },
-    });
-    const detail = await request(manager, 'GET', '/api/v1/access/roles?object=' + role);
-    expect(detail.status).toBe(200);
-    const version = detail.body.versions.find((v: { id: string }) => v.id === role);
-    grant = await command('grant.issue', { subject: subjectId, role, scope: version.scope, fields: version.fields, source: 'duty' });
+    const principal = `instance_id='${instanceId}' AND principal_id='${subjectId}'`;
+    const changeFixture = (statement: string) => sql(`BEGIN;
+      SELECT principal_id FROM access.policy_guard WHERE ${principal} FOR UPDATE;
+      ${statement};
+      UPDATE access.policy_guard SET policy_no=policy_no+1 WHERE ${principal};
+      COMMIT`);
+    // bu.export can exist on a single BU independently of the daily role publication catalog.
+    changeFixture(`INSERT INTO access.subject_grant(instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields)
+      VALUES ('${instanceId}','${grant}','${subjectId}','bu','${item.id}','bu.export','{}','{}')`);
+    cleanGrant = () => changeFixture(`DELETE FROM access.subject_grant WHERE ${principal} AND grant_id='${grant}'`);
     await query(page, item.code);
     await head(page).check();
     await selected(page, 1);
     const exportButton = page.getByRole('button', { name: '导出所选', exact: true });
     await expect(exportButton).toBeEnabled();
-    const sql = database();
     const events = () => Number(sql(`SELECT count(*) FROM access.security_event WHERE actor_subject_id='${subjectId}' AND action='bu.export'`));
     const before = events();
     const downloads: string[] = [];
@@ -125,13 +118,15 @@ test('安全管理员撤去一行业务单元的导出授权后，原选择拒�
     await manager.getByLabel('搜索登录名或显示名').fill('reader');
     await manager.getByRole('button', { name: '查询', exact: true }).click();
     await manager.getByRole('link', { name: /^reader(?: ·|$)/ }).click();
+    await manager.getByLabel('搜索角色或业务范围').fill(grant);
+    await manager.getByRole('search', { name: '业务授予查询' }).getByRole('button', { name: '查询', exact: true }).click();
     await manager.locator('#revoke-' + grant).click();
     const [revoked] = await Promise.all([
       manager.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/access/commands'),
       manager.locator('button[type=submit][form=security-command-form]').click(),
     ]);
     expect(revoked.status()).toBe(200);
-    grant = undefined;
+    cleanGrant = undefined;
     const [denied] = await Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/business-units/export'),
       exportButton.click(),
@@ -147,7 +142,7 @@ test('安全管理员撤去一行业务单元的导出授权后，原选择拒�
     expect(downloads).toEqual([]);
   } finally {
     try {
-      if (grant) await command('grant.revoke', { id: grant, revision: 1 });
+      cleanGrant?.();
     } finally {
       await clerk.close();
     }
