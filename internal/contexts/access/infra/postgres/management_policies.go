@@ -19,7 +19,7 @@ func policyRight(kind string) string {
 }
 func (m *manager) publish(d access.Definition, request string) (string, error) {
 	if !slices.Contains([]string{"role", "scope", "fields"}, d.Kind) || strings.TrimSpace(d.Name) == "" || len(d.Name) > 180 {
-		return "", invalidManagement("请输入版本名称并选择版本类型")
+		return "", invalidManagement("请输入名称并选择角色或策略类型")
 	}
 	right := policyRight(d.Kind)
 	if !m.permits(right, "", nil) {
@@ -103,10 +103,13 @@ func (m *manager) changeVersion(in access.ManagementCommand) (string, error) {
 	}
 	d := *in.Version
 	switch in.Operation {
-	case "version.publish":
+	case "version.publish", "role.add", "role.correct", "role.delete":
+		if (d.Kind == "role") != strings.HasPrefix(in.Operation, "role.") {
+			return "", invalidManagement("角色请按生效日期维护")
+		}
 		if in.NewScope != nil || in.NewFields != nil {
 			if d.Kind != "role" {
-				return "", invalidManagement("只有创建角色或新增角色版本时才可同时新建配套策略")
+				return "", invalidManagement("仅维护角色配置时可以同时新建配套策略")
 			}
 			for _, p := range []struct {
 				value *access.Definition
@@ -126,8 +129,14 @@ func (m *manager) changeVersion(in access.ManagementCommand) (string, error) {
 				*p.ref = id
 			}
 		}
+		if d.Kind == "role" {
+			return m.saveRoleRecord(in, d)
+		}
 		return m.publish(d, in.Request)
 	case "version.disable":
+		if d.Kind == "role" {
+			return "", invalidManagement("角色停用请登记生效日期")
+		}
 		v := m.versions[definitionKey{d.Kind, in.ID}]
 		if !m.definitionVisible(v, policyRight(v.Kind)) {
 			return "", managementDenied()
@@ -191,6 +200,11 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 	}
 	switch op {
 	case "issue":
+		role, err := m.issueRole(g.Role, g.Scope, g.Fields)
+		if err != nil {
+			return "", err
+		}
+		g.Role, g.Scope, g.Fields = role.ID, role.Scope, role.Fields
 		if !slices.Contains([]string{"duty", "proxy"}, g.Source) || in.Revision != 0 {
 			return "", invalidManagement("请选择本职或限期代理")
 		}
@@ -200,7 +214,7 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		if g.Until != nil && (!g.From.Before(*g.Until) || !now.Before(*g.Until)) || g.Source == "proxy" && g.Until == nil {
 			return "", invalidManagement("到期时刻须晚于开始时刻和当前时刻")
 		}
-	case "adopt", "revoke":
+	case "revoke":
 		gs, e := m.grants(a.ID, "", "")
 		if e != nil {
 			return "", e
@@ -213,17 +227,7 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		if g.Revision != in.Revision || g.State == "expired" || g.State == "revoked" {
 			return "", changedManagement()
 		}
-		if op == "adopt" {
-			oldR, oldS, oldF := m.binding(g.Role, g.Scope, g.Fields)
-			r, s, f := m.binding(in.Role, in.Scope, in.Fields)
-			if oldR.DefinitionID != r.DefinitionID || oldS.DefinitionID != s.DefinitionID || oldF.DefinitionID != f.DefinitionID {
-				return "", invalidManagement("换版须选择同一职责和策略的版本")
-			}
-			if g.Role == in.Role && g.Scope == in.Scope && g.Fields == in.Fields {
-				return "", changedManagement()
-			}
-			g.Role, g.Scope, g.Fields = in.Role, in.Scope, in.Fields
-		}
+
 	default:
 		return "", invalidManagement("未知授权操作")
 	}
@@ -272,7 +276,7 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 	if op == "issue" {
 		change.QueryTarget = g.BoundTarget
 		change.TargetVersion = in.TargetVersion
-		change.StartsOnIssue = directedFamily(g.Purpose) && in.From == nil
+		change.StartsOnIssue = in.From == nil
 		change.Source, change.ValidFrom, change.ValidUntil, change.Purpose = g.Source, g.From, g.Until, g.Purpose
 	}
 	_, e = ChangeAssignment(m.ctx, m.tx, m.instance, change)
@@ -289,6 +293,11 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 			return "", invalidManagement("请填写管理职责")
 		}
 		l := *in.Limit
+		role, err := m.issueRole(l.Role, l.Scope, l.Fields)
+		if err != nil {
+			return "", err
+		}
+		l.Role, l.Scope, l.Fields = role.ID, role.Scope, role.Fields
 		if len(l.Rights) == 0 || !domain.ContainsAll(app.ManagementRights, l.Rights) || l.MaxProxyDays < 0 || l.MaxProxyDays > 3650 || l.Until != nil && !time.Now().Before(*l.Until) {
 			return "", invalidManagement("请核对委派职责和期限")
 		}

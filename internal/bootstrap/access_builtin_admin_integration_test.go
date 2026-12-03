@@ -47,8 +47,8 @@ func TestBuiltinAdminKeepsManagementAcrossAppointmentAndRecovery(t *testing.T) {
 			break
 		}
 	}
-	role := m.cmd(admin, access.ManagementCommand{Operation: "version.publish",
-		Version:   &access.Definition{Kind: "role", Name: "部门名录", Actions: []string{"department.read"}},
+	role := m.cmd(admin, access.ManagementCommand{Operation: "role.add",
+		Version:   &access.Definition{Kind: "role", EffectiveOn: "1900-01-01", Name: "部门名录", Actions: []string{"department.read"}},
 		NewScope:  &access.Definition{Kind: "scope", Name: "企业范围", TargetKind: "enterprise", TargetID: enterprise},
 		NewFields: &access.Definition{Kind: "fields", Name: "部门名称", Read: []string{"code", "name"}}}, 200)["target"].(string)
 	defs := viewMgmt(t, admin, "roles?object="+role).Versions

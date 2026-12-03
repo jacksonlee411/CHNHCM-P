@@ -6,7 +6,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import { ObjectDetailField, ObjectTextField, recordedTime } from '@chnhcm/ui';
+import { DateField, ObjectDetailField, ObjectTextField, recordedTime } from '@chnhcm/ui';
 import {
   label,
   targetName,
@@ -18,7 +18,6 @@ import {
   type Definition,
 } from './management';
 import { useId, useState } from 'react';
-import { GrantFacts } from './GrantWorkspace';
 
 type Choice = { id: string; name: string };
 export function Pick({
@@ -302,11 +301,16 @@ export function ManagementFields({
         )}
       </>
     );
-  if (op === 'version.publish' && d.version) {
+  if (op === 'role.delete') return <ObjectDetailField label="删除的生效记录">{d.version?.effectiveOn}</ObjectDetailField>;
+  if ((op === 'version.publish' || op === 'role.add' || op === 'role.correct') && d.version) {
     const def = d.version,
       change = (version: Definition) => patch({ version });
     return (
       <>
+        {def.kind === 'role' && <>
+          <DateField label="生效日期" required value={def.effectiveOn ?? ''} onChange={(e) => change({...def,effectiveOn:e.target.value})} />
+          <Pick title="角色状态" value={def.inactive ? 'off' : 'on'} options={[{id:'on',name:'启用'},{id:'off',name:'停用'}]} change={(state)=>change({...def,inactive:state==='off'})}/>
+        </>}
         <ObjectTextField
           label={label(def.kind) + '名称'}
           required
@@ -356,30 +360,15 @@ export function ManagementFields({
     );
   }
   if (op === 'version.disable') return <></>;
-  const mandate = op === 'mandate.issue',
-    adopting = op === 'grant.adopt';
-  if (mandate || op === 'grant.issue' || adopting) {
-    const l = d.limit,
-      grant = v.grants?.find((g) => g.id === d.id),
-      bound = mandate ? l : d,
-      right = mandate ? 'delegate' : 'assign';
-    const selected = version(v, 'role', bound?.role);
-    type BindingKind = 'role' | 'scope' | 'fields';
-    const adoptions = grant?.adoptionOptions ?? [];
-    const compatible = (kind: BindingKind) => adoptions.filter((option) =>
-      kind === 'role' || option.role === d.role && (kind === 'scope' || option.scope === d.scope));
-    const choicesFor = (kind: BindingKind) => versionOptions(v, kind, right).filter(
-      (option) => !adopting || compatible(kind).some((b) => b[kind] === option.id));
-    const selectVersion = (kind: BindingKind, id: string) => {
-      if (adopting) {
-        const choice = compatible(kind).find((b) => b[kind] === id);
-        if (choice) patch(choice);
-        return;
-      }
-      const role = kind === 'role' ? version(v, 'role', id) : undefined;
-      const binding = kind === 'role' ? {role: id, scope: role?.scope ?? '', fields: role?.fields ?? ''} : {[kind]: id};
-      if (mandate && l) patch({limit: {...l, ...binding}});
-      else patch({...binding, queryTarget: undefined, targetVersion: undefined});
+  const mandate = op === 'mandate.issue';
+  if (mandate || op === 'grant.issue') {
+    const l=d.limit, bound=mandate ? l : d, right=mandate?'delegate':'assign';
+    const selected=version(v,'role',bound?.role);
+    const chooseRole=(id:string)=>{
+      const role=version(v,'role',id);
+      const binding={role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
+      if(mandate && l) patch({limit:{...l,...binding}});
+      else patch({...binding,purpose:undefined,queryTarget:undefined,targetVersion:undefined});
     };
     const purposes = Array.from(
       new Set(selected?.actions?.map((a) => a.split('.')[0])),
@@ -410,34 +399,22 @@ export function ManagementFields({
               </>
             )}
             <Pick
-              title={mandate ? '可委派业务的角色上限' : '角色版本'}
+              title={mandate ? '可委派业务的角色上限' : '角色'}
               required
               value={bound?.role}
-              options={choicesFor('role')}
-              change={(role) => selectVersion('role', role)}
+              options={versionOptions(v,'role',right)}
+              change={chooseRole}
             />
             {selected && (
               <>
-                <Pick
-                  title="范围版本"
-                  required
-                  value={bound?.scope}
-                  options={choicesFor('scope')}
-                  change={(scope) => selectVersion('scope', scope)}
-                />
+                <ObjectDetailField label="范围策略">{version(v,'scope',bound?.scope)?.name}</ObjectDetailField>
                 <ObjectDetailField label="业务目标">
                   {targetName(
                     v,
                     version(v, 'scope', bound?.scope)?.targetId ?? '',
                   )}
                 </ObjectDetailField>
-                <Pick
-                  title="字段版本"
-                  required
-                  value={bound?.fields}
-                  options={choicesFor('fields')}
-                  change={(fields) => selectVersion('fields', fields)}
-                />
+                <ObjectDetailField label="字段策略">{version(v,'fields',bound?.fields)?.name}</ObjectDetailField>
                 {op === 'grant.issue' && purposes.length === 1 && ['directory','employment','basepay'].includes(purposes[0]) && d.role && d.scope && d.fields && (
                   <QueryTargetPicker key={[d.role,d.scope,d.fields].join('/')} subject={d.subject} role={d.role} scope={d.scope} fields={d.fields}
                     title={purposes[0] === 'directory' ? '被查询人员' : '指定任期'} value={d.queryTarget}
@@ -462,8 +439,7 @@ export function ManagementFields({
             )}
           </section>
           <section>
-            <h3>{adopting ? '原授予' : mandate ? '委派期限' : '来源与期限'}</h3>
-            {adopting && grant && <GrantFacts v={v} g={grant} />}
+            <h3>{mandate ? '委派期限' : '来源与期限'}</h3>
             {mandate && l ? (
               <>
                 <ObjectTextField
@@ -483,7 +459,7 @@ export function ManagementFields({
                 />
               </>
             ) : (
-              !adopting && (
+              (
                 <>
                   {purposes.length > 1 ? (
                     <Pick

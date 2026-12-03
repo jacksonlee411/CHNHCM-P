@@ -49,7 +49,7 @@ func (s *Store) loadPlan(ctx context.Context, u *unit, id string, lock bool) (st
 		state.Records = append(state.Records, r)
 	}
 	if err = rows.Err(); err == nil && len(state.Records) == 0 {
-		err = errors.New("missing compensation plan periods")
+		err = unavailable()
 	}
 	return
 }

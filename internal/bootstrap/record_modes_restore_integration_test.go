@@ -52,7 +52,7 @@ func TestRetainedRecordModesUseFirstPublishedSource(t *testing.T) {
 	} {
 		id := example.receipt["action"].(string)
 		for _, rev := range []string{"", example.receipt["revision"].(string)} {
-			original := b.call("GET", "/api/v1/employment-actions/"+id+"?adoptedRef="+rev, nil, "", 200)
+			original := b.call("GET", employmentActionPath(id, rev), nil, "", 200)
 			position, ok := original["initialRecordPosition"].(M)
 			actual, _ := position["effective"].(string)
 			operation := fixture.CurrentOperations[id]

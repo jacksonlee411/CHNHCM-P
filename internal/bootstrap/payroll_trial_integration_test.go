@@ -90,7 +90,7 @@ func (x *payrollCase) mapping(factor int, expected string) planBody {
 	return x.mapOn("1900-01-01", "BASIC", factor, expected)
 }
 func (x *payrollCase) mapOn(day, item string, factor int, expected string) planBody {
-	plan := x.b.call("GET", plans210+"/"+x.plan+"?businessAt=2027-04-01", nil, "", 200)
+	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt=2027-04-01", nil, "", 200)
 	id := component210(plan["record"].(planBody), "BASIC")["id"]
 	return x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": id, "purpose": "BASE_PAY", "from": day, "frequency": x.frequency, "factor": factor, "item": item, "expectedRevision": expected}, foundation.NewID(), 200)
 }

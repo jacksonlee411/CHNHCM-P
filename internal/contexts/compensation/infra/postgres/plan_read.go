@@ -119,7 +119,7 @@ func (s *Store) ListPlans(ctx context.Context, cred foundation.Credentials, q c.
 			return e
 		}
 		for _, x := range found {
-			record, e := s.projectPlan(ctx, u, x.id, v, x.record, x.until, u.today, false, false)
+			record, e := s.projectPlan(ctx, u, x.id, v, x.record, x.until, u.today, planList)
 			if e != nil {
 				return e
 			}
@@ -139,7 +139,7 @@ func (s *Store) ListPlans(ctx context.Context, cred foundation.Credentials, q c.
 	})
 	return
 }
-func (s *Store) ReadPlan(ctx context.Context, cred foundation.Credentials, id, record, day string) (out c.PlanDetail, err error) {
+func (s *Store) ReadPlan(ctx context.Context, cred foundation.Credentials, id, record string) (out c.PlanDetail, err error) {
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
 		v, e := u.planView(ctx, false)
 		if e != nil {
@@ -149,36 +149,19 @@ func (s *Store) ReadPlan(ctx context.Context, cred foundation.Credentials, id, r
 		if e != nil {
 			return e
 		}
-		if day != "" && !foundation.ValidDate(day) || day != "" && record != "" {
-			return d.Invalid("businessAt", "请选择一个适用日期或一条生效记录")
-		}
-		atDay := day
-		if atDay == "" {
-			atDay = u.today
-		}
-		pos := state.Records.At(atDay)
+		pos := state.Records.MaintenanceIndex(u.today)
 		if record != "" {
 			pos = slices.IndexFunc(state.Records, func(r d.Record[d.PlanTerms]) bool { return r.ID == record })
-			if pos >= 0 {
-				atDay = state.Records[pos].Start
-			}
 		}
-		if day == "" && record == "" && pos < 0 {
-			pos = state.Records.MaintenanceIndex(atDay)
-			atDay = state.Records[pos].Start
-		}
-		if pos < 0 {
-			if day != "" && has(v.fields, "effectiveDate") {
-				return foundation.Fail(404, "M09_NO_APPLICABLE_VERSION", "所查业务日没有适用版本")
-			}
+		if pos < 0 || pos >= len(state.Records) {
 			return unavailable()
 		}
 		r := state.Records[pos]
-		out.ID, out.Version, out.Today, out.BusinessAt, out.Readable = id, state.Version, u.today, atDay, v.fields
+		out.ID, out.Version, out.Today, out.Readable = id, state.Version, u.today, v.fields
 		if has(v.fields, "code") {
 			out.Code = state.Code
 		}
-		out.Record, e = s.projectPlan(ctx, u, id, v, r, state.Records.Period(pos).Until, atDay, false, true)
+		out.Record, e = s.projectPlan(ctx, u, id, v, r, state.Records.Period(pos).Until, r.Start, planMaintenance)
 		if e != nil {
 			return e
 		}
@@ -231,6 +214,38 @@ func (s *Store) ReadPlan(ctx context.Context, cred foundation.Credentials, id, r
 	})
 	return
 }
+
+// PlanOnDate explains a caller-supplied business day without granting a maintenance context.
+func (s *Store) PlanOnDate(ctx context.Context, cred foundation.Credentials, id, day string) (out c.Plan, err error) {
+	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
+		v, e := u.planView(ctx, false)
+		if e != nil {
+			return e
+		}
+		if !has(v.fields, "effectiveDate") {
+			return denied()
+		}
+		if !foundation.ValidDate(day) {
+			return d.Invalid("businessAt", "请提供有效的制度业务日")
+		}
+		state, e := s.loadPlan(ctx, u, id, false)
+		if e != nil {
+			return e
+		}
+		pos := state.Records.ApplicableAt(day)
+		if pos < 0 {
+			return foundation.Fail(404, "M09_NO_APPLICABLE_VERSION", "所查业务日没有适用版本")
+		}
+		out.ID, out.Version = id, state.Version
+		if has(v.fields, "code") {
+			out.Code = state.Code
+		}
+		out.Record, e = s.projectPlan(ctx, u, id, v, state.Records[pos], state.Records.Period(pos).Until, day, planDay)
+		return e
+	})
+	return
+}
+
 func (s *Store) PlanHistory(ctx context.Context, cred foundation.Credentials, id, version string) (out []c.PlanChange, err error) {
 	if !foundation.ValidID(id) || version != "" && !foundation.ValidID(version) {
 		return nil, unavailable()
@@ -297,7 +312,7 @@ func (s *Store) PlanHistory(ctx context.Context, cred foundation.Credentials, id
 				if e := json.Unmarshal(raw, &r); e != nil {
 					return nil, e
 				}
-				p, e := s.projectPlan(ctx, u, id, v, r, end, r.Start, true, true)
+				p, e := s.projectPlan(ctx, u, id, v, r, end, r.Start, planOriginal)
 				return &p, e
 			}
 			if x.change.Action != "DELETE" {
@@ -391,8 +406,8 @@ func (s *Store) PlanApplicable(ctx context.Context, cred foundation.Credentials,
 		if e != nil {
 			return e
 		}
-		pos := st.Records.At(day)
-		if pos < 0 || !st.Records[pos].Active {
+		pos := st.Records.ApplicableAt(day)
+		if pos < 0 {
 			return nil
 		}
 		p, e := s.Scopes.ReadPlanScope(ctx, u.enterprise.ID, id, st.Records[pos].Data.ScopeVersion)

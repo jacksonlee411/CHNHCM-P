@@ -1,0 +1,53 @@
+受测构建及环境,Playwright 文件,通过的浏览器用例
+F 隔离固定构建,tests/e2e/bu.spec.ts,513 组织原始来源与现行记录分开
+F 隔离固定构建,tests/e2e/bu.spec.ts,513 组织来源返回与已删节点重选 enterprise
+F 隔离固定构建,tests/e2e/bu.spec.ts,513 组织来源返回与已删节点重选 departments
+F 隔离固定构建,tests/e2e/bu.spec.ts,513 组织来源返回与已删节点重选 country-regions
+F 隔离固定构建,tests/e2e/bu.spec.ts,513 组织来源返回与已删节点重选 geo-areas
+F 隔离固定构建,tests/e2e/bu.spec.ts,513 组织来源返回与已删节点重选 locations
+F 隔离固定构建,tests/e2e/bu.spec.ts,513 组织来源返回与已删节点重选 legal-entities
+F 隔离固定构建,tests/e2e/compensation210.spec.ts,210 职级薪标原生 200% 菜单与表单保存
+F 隔离固定构建,tests/e2e/compensation210.spec.ts,513 薪酬配置旧日志书签 rate
+F 隔离固定构建,tests/e2e/compensation210.spec.ts,513 薪酬配置旧日志书签 plan
+F 隔离固定构建,tests/e2e/compensation214.spec.ts,219 无日志列举权的读者可从复制的链接查阅准确职务原件
+F 隔离固定构建,tests/e2e/compensation214.spec.ts,214 同级薪酬键盘办理及原件返回 原生200%
+F 隔离固定构建,tests/e2e/compensation214.spec.ts,513 个人月薪原件复制及返回
+F 隔离固定构建,tests/e2e/compensation214.spec.ts,513 残缺及重复来源在业务父页停止读取
+F 隔离固定构建,tests/e2e/first-hire.spec.ts,M04 按岗免占首单与岗位补员 1440x900
+F 隔离固定构建,tests/e2e/first-hire.spec.ts,M04 按岗免占首单与岗位补员 原生200%
+F 隔离固定构建,tests/e2e/personnel.spec.ts,504 原文、目录采用与跨栏错误定位后整页保存
+F 隔离固定构建,tests/e2e/personnel.spec.ts,504 第二批两栏六个弹框及取消 1440×900
+F 隔离固定构建,tests/e2e/personnel.spec.ts,504 第三批教育凭证录入、弹框与取消 1440×900
+F 隔离固定构建,tests/e2e/personnel.spec.ts,504 第四批银行三态、健康与整页保存取消 1440×900
+F 隔离固定构建,tests/e2e/staffing308.spec.ts,308 冲突重读时原记录已删除，草稿不会落到回退记录
+F 隔离固定构建,tests/e2e/staffing308.spec.ts,513 职务资料原件返回及重选 jobfunction
+F 隔离固定构建,tests/e2e/staffing308.spec.ts,513 职务资料原件返回及重选 jobfamily
+F 隔离固定构建,tests/e2e/staffing308.spec.ts,513 职务资料原件返回及重选 job
+F 隔离固定构建,tests/e2e/staffing308.spec.ts,513 职务资料原件返回及重选 grade
+F 隔离固定构建,tests/e2e/staffing308.spec.ts,513 职务资料原件返回及重选 gradeladder
+F 隔离固定构建,tests/e2e/staffing308.spec.ts,513 职务资料原件返回及重选 position
+F 隔离固定构建,tests/e2e/staffing315-allocation.spec.ts,315 部门同日调剂及只读复核 1440x900
+F 隔离固定构建,tests/e2e/staffing315-allocation.spec.ts,315 空部门定额与原件、未来冲突及获权小计
+F 隔离固定构建,tests/e2e/access-management.spec.ts,027 T04 管理员开户、发布和逐份撤销
+F 隔离固定构建,tests/e2e/compensation-plans210.spec.ts,408 整版组成改名改序、基准依赖与指定范围取消
+F 隔离固定构建,tests/e2e/hire400.spec.ts,400 用途与任职政策 1440×900
+F 隔离固定构建,tests/e2e/payroll223.spec.ts,223 月薪、原号查回与撤权
+F 隔离固定构建,tests/e2e/staffing312-hierarchy.spec.ts,312 hierarchy reader V01 管理汇报日期与版本
+F 隔离固定构建,tests/e2e/staffing315-allocation.spec.ts,513 同日总额重选、统计及另一笔回读
+F 隔离固定构建,tests/e2e/compensation214.spec.ts,219 失效的人员和任职日志书签返回名录标题
+F 隔离固定构建,tests/e2e/compensation214.spec.ts,214 人员名录同级薪酬、断线查回及跨日原件 1440×900
+F 隔离固定构建,tests/e2e/compensation214.spec.ts,408 任职原额与新日制度，另一会话换标使已打开的调薪草稿失效
+F 隔离固定构建,tests/e2e/staffing-zoom-suite.ts,315 department admin 原生缩放
+F 隔离固定构建,tests/e2e/staffing-zoom-suite.ts,315 department reader 原生缩放
+F 隔离固定构建,tests/e2e/first-hire.spec.ts,513 二月暂停岗位的双向改日及取消
+E 含对象目录的隔离集成构建,tests/e2e/bu.spec.ts,513 组织原始来源与现行记录分开
+E 含对象目录的隔离集成构建,tests/e2e/compensation214.spec.ts,513 个人月薪原件复制及返回
+E 含对象目录的隔离集成构建,tests/e2e/compensation214.spec.ts,513 残缺及重复来源在业务父页停止读取
+E 含对象目录的隔离集成构建,tests/e2e/object-catalog.spec.ts,跨环境治理列可在同一张表查看，返回保留列组和选中行
+E 含对象目录的隔离集成构建,tests/e2e/object-catalog.spec.ts,查询者从菜单、书签和直接接口均无法读取目录
+E 含对象目录的隔离集成构建,tests/e2e/staffing308.spec.ts,513 职务资料原件返回及重选 grade
+E 含对象目录的隔离集成构建,tests/e2e/staffing315-allocation.spec.ts,315 部门同日调剂及只读复核 1440x900
+F 固定用户地址,.local/513-candidate/fixed-visit/visit.spec.ts,4386 admin 固定原样本及查询返回
+F 固定用户地址,.local/513-candidate/fixed-visit/visit.spec.ts,4386 reader 固定原样本及查询返回
+E 固定用户地址,.local/513-candidate/fixed-visit/visit.spec.ts,4497 admin 固定原样本及查询返回
+E 固定用户地址,.local/513-candidate/fixed-visit/visit.spec.ts,4497 reader 固定原样本及查询返回

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>安全管理 · CHNHCM 参考原型</title>
+  <link rel="stylesheet" href="core.css">
+  <script src="samples.js" defer></script>
+  <script src="workspace.js" defer></script>
+</head>
+<body class="work">
+  <a class="skip" href="#content">跳到正文</a>
+  <header class="appbar">
+    <div class="appname"><span class="appgrid" aria-hidden="true"></span>设置</div>
+    <div class="adjacent" aria-hidden="true"><span>组织配置</span><span>职务配置</span><span>基础资料</span><span>人员配置</span></div>
+    <div class="menubox"><button id="navtoggle" type="button" aria-expanded="false" aria-controls="navlinks">安全管理 <span aria-hidden="true">⌄</span></button>
+      <nav id="navlinks" aria-label="安全管理菜单" hidden><a href="#accounts">账号</a><a href="#roles">角色与策略</a><a href="#directory">授权</a></nav>
+    </div>
+    <div class="operator"><span>陈瑜</span><span class="oprole">安全管理员</span></div>
+  </header>
+  <div id="controls" class="controls"></div>
+  <main id="content" tabindex="-1" aria-label="业务页面">
+    <div class="paper"><div id="record"></div><div id="notice" role="status" aria-live="polite" hidden></div><div id="pagebody" class="inside"></div></div>
+    <div class="atlas-return"><a href="index.html">返回核心原型图册</a>　<label>示例时点（北京时间） <select id="demo-time"><option>2026-12-02 10:00:00</option><option>2026-12-05 10:00:00</option><option>2026-12-07 18:00:00</option><option>2026-12-10 10:00:00</option></select></label></div>
+  </main>
+  <dialog id="source-view" aria-labelledby="source-title"><form method="dialog"><h2 id="source-title">角色与策略</h2><div id="source-details"></div><div class="dialog-actions"><button>返回表单</button></div></form></dialog>
+  <dialog id="discard"><form method="dialog"><h2>放弃未保存的修改？</h2><p>放弃后将返回所选页面。</p><div class="dialog-actions"><button value="stay" autofocus>继续编辑</button><button value="leave" class="danger">放弃修改</button></div></form></dialog>
+  <noscript>请启用 JavaScript 体验办理，或返回<a href="index.html">核心原型图册</a>查看 PNG。</noscript>
+</body>
+</html>

@@ -39,6 +39,7 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
   const initial = useRef(true),
     committed = useRef(false),
     key = useRef(''),
+    reread = useRef(0),
     alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -60,6 +61,7 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
     item = data?.components.find((c) => c.id === component);
   const record = data?.records.find((r) => r.from === day) || data?.records.at(-1);
   const reset = () => {
+    reread.current++;
     setDraft(undefined);
     setDirty(false);
     setError('');
@@ -73,14 +75,15 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
   };
   const open = (row?: Mapping) => {
     if (!data || !item) return;
+    reread.current++;
     setError('');
     setDirty(false);
     setConflict(false);
     setNotice('');
     committed.current = false;
     key.current = crypto.randomUUID();
-    const from =
-      row?.from || location.state?.editAt || at || (data.history.length ? '' : data.defaultEffectiveDate);
+    const newRecordDate = data.history.length ? location.state?.editAt || at : data.defaultEffectiveDate;
+    const from = row?.from ?? newRecordDate;
     setDraft({
       componentId: component,
       purpose,
@@ -108,6 +111,33 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
       setDraft({ ...draft, ...v });
       setDirty(true);
       key.current = crypto.randomUUID();
+    }
+  };
+  const rereadDraft = async () => {
+    const generation = ++reread.current;
+    const sessionIsCurrent = sessionGuard();
+    const isCurrent = () => alive.current && sessionIsCurrent() && generation === reread.current;
+    try {
+      const latest = unwrap(
+        await api.GET('/api/v1/payroll/mappings', { params: { query: { componentId: component, purpose } } }),
+      );
+      if (!isCurrent()) return;
+      setDraft(value => value && ({
+        ...value,
+        expectedRevision: latest.records.filter(row => row.from <= value.from).at(-1)?.revision || '',
+      }));
+      key.current = crypto.randomUUID();
+      setConflict(false);
+      setError('');
+      query.refresh();
+    } catch (e) {
+      if (!isCurrent()) return;
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+        reset();
+        query.invalidate();
+      } else {
+        setError(message(e));
+      }
     }
   };
   const expected = (from: string) => data?.records.filter((r) => r.from <= from).at(-1)?.revision || '';
@@ -212,23 +242,7 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
             severity="error"
             action={
               conflict && (
-                <Button
-                  onClick={async () => {
-                    const latest = unwrap(
-                      await api.GET('/api/v1/payroll/mappings', {
-                        params: { query: { componentId: component, purpose } },
-                      }),
-                    );
-                    if (draft)
-                      edit({
-                        expectedRevision:
-                          [...latest.records].reverse().find((r) => r.from <= draft.from)?.revision || '',
-                      });
-                    setConflict(false);
-                    setError('');
-                    query.refresh();
-                  }}
-                >
+                <Button onClick={rereadDraft}>
                   重读并保留草稿
                 </Button>
               )

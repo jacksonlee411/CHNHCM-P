@@ -78,8 +78,8 @@ func changeAssignment(ctx context.Context, tx pgx.Tx, instance string, c access.
 	if !foundation.ValidID(c.RequestID) || !foundation.ValidID(c.ID) {
 		return 0, errors.New("missing assignment identity")
 	}
-	if c.StartsOnIssue && (c.Operation != "issue" || !foundation.ValidID(c.QueryTarget) || !directedFamily(c.Purpose)) {
-		return 0, errors.New("immediate query grant requires a new directed assignment")
+	if c.StartsOnIssue && (c.Operation != "issue" || directedFamily(c.Purpose) && !foundation.ValidID(c.QueryTarget)) {
+		return 0, errors.New("an immediate start requires a new assignment and a valid directed target when applicable")
 	}
 	if err := LockManagement(ctx, tx, instance, c.Actor, c.Subject, c.Binding, "", ""); err != nil {
 		return 0, err
@@ -107,42 +107,25 @@ func changeAssignment(ctx context.Context, tx pgx.Tx, instance string, c access.
 		if c.ExpectedRevision != 0 || (c.Source != "duty" && c.Source != "proxy") || c.ValidFrom == nil {
 			return 0, errors.New("invalid initial assignment")
 		}
-	case "adopt", "revoke":
+	case "revoke":
 		var previous access.VersionBinding
-		var revoked, expired bool
-		err = tx.QueryRow(ctx, `SELECT a.revision,r.role_id,r.scope_id,r.fields_id,r.operation='revoke',coalesce(a.valid_until<=clock_timestamp(),false),a.purpose
+		var revoked bool
+		err = tx.QueryRow(ctx, `SELECT a.revision,r.role_id,r.scope_id,r.fields_id,r.operation='revoke',a.purpose
  FROM access.grant_assignment a JOIN access.grant_revision r USING(instance_id,grant_id,revision)
- WHERE a.instance_id=$1 AND a.principal_id=$2 AND a.grant_id=$3`, instance, c.Subject, c.ID).Scan(&revision, &previous.Role, &previous.Scope, &previous.Fields, &revoked, &expired, &purpose)
+ WHERE a.instance_id=$1 AND a.principal_id=$2 AND a.grant_id=$3`, instance, c.Subject, c.ID).Scan(&revision, &previous.Role, &previous.Scope, &previous.Fields, &revoked, &purpose)
 		if err != nil {
 			return 0, err
 		}
-		if revoked || revision != c.ExpectedRevision || c.Operation == "adopt" && expired {
+		if revoked || revision != c.ExpectedRevision {
 			return 0, errors.New("assignment revision no longer available")
 		}
 		if c.Source != "" || c.Purpose != "" || c.ValidFrom != nil || c.ValidUntil != nil {
 			return 0, errors.New("assignment terms are fixed")
 		}
-		if c.Operation == "revoke" {
-			if binding != (access.VersionBinding{}) {
-				return 0, errors.New("revocation does not take a binding")
-			}
-			binding = previous
-		} else {
-			if binding == previous {
-				return 0, errors.New("assignment already uses these versions")
-			}
-			var related bool
-			err = tx.QueryRow(ctx, `SELECT count(*)=3 FROM (VALUES ('role',$2::uuid,$3::uuid),('scope',$4,$5),('fields',$6,$7)) ref(kind,old_id,new_id)
- JOIN access.policy_version a ON (a.instance_id,a.kind,a.version_id)=($1,ref.kind,ref.old_id)
- JOIN access.policy_version b ON (b.instance_id,b.kind,b.version_id)=(a.instance_id,a.kind,ref.new_id)
- WHERE a.definition_id=b.definition_id`, instance, previous.Role, binding.Role, previous.Scope, binding.Scope, previous.Fields, binding.Fields).Scan(&related)
-			if err != nil {
-				return 0, err
-			}
-			if !related {
-				return 0, errors.New("adoption requires versions of the bound definitions")
-			}
+		if binding != (access.VersionBinding{}) {
+			return 0, errors.New("revocation does not take a binding")
 		}
+		binding = previous
 	default:
 		return 0, errors.New("unknown assignment change")
 	}

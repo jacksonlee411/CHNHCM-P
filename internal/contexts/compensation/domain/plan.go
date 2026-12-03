@@ -209,6 +209,34 @@ func (c Component) basisMembers() []string {
 	return []string{c.BaseID}
 }
 
+// TargetRateLinks returns the rate dependencies of one target across its entire basis.
+func TargetRateLinks(items []Component, target string) []RateLink {
+	byID := make(map[string]Component, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	seen := map[string]bool{}
+	var links []RateLink
+	var visit func(string)
+	visit = func(id string) {
+		if seen[id] {
+			return
+		}
+		seen[id] = true
+		item := byID[id]
+		switch item.Method {
+		case "GRADE_RATE":
+			links = append(links, item.Rates...)
+		case "PERCENT":
+			for _, member := range item.basisMembers() {
+				visit(member)
+			}
+		}
+	}
+	visit(target)
+	return links
+}
+
 // TargetQuote rounds only after evaluating all reachable members, including nested percentages.
 func TargetQuote(items []Component, target, grade string, rateAmount func(RateLink) (string, bool)) (string, bool) {
 	byID := make(map[string]Component, len(items))

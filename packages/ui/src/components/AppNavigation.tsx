@@ -14,11 +14,12 @@ interface AppNavigationProps {
   activeSection?: string;
   activePath?: string;
   desktop: boolean;
+  sectionsPending?: boolean;
   t?: (key: string) => string;
   go: (path: string) => void;
 }
 
-export function AppNavigation({ apps, onOpen, activeApp, activeSection, activePath, desktop, t = uiText, go }: AppNavigationProps) {
+export function AppNavigation({ apps, onOpen, activeApp, activeSection, activePath, desktop, sectionsPending = false, t = uiText, go }: AppNavigationProps) {
   const holder = useRef<HTMLDivElement>(null), desktopBar = useRef<HTMLDivElement>(null);
   const appButton = useRef<HTMLButtonElement>(null), mobileButton = useRef<HTMLButtonElement>(null);
   const drawerFocus = useRef(false), [fits, setFits] = useState(true);
@@ -33,10 +34,14 @@ export function AppNavigation({ apps, onOpen, activeApp, activeSection, activePa
   // The same bar remains measurable while hidden. Its intrinsic width is independent of drawer mode.
   useLayoutEffect(() => {
     const container = holder.current, bar = desktopBar.current; if (!container || !bar) return;
-    const measure = () => setFits(Math.ceil(bar.getBoundingClientRect().width) <= Math.floor(container.getBoundingClientRect().width));
+    const measure = () => {
+      const fitsNow = Math.ceil(bar.getBoundingClientRect().width) <= Math.floor(container.getBoundingClientRect().width);
+      // A permission refresh temporarily removes sections. Wait for the full menu before expanding.
+      if (!sectionsPending || !fitsNow) setFits(fitsNow);
+    };
     measure(); const observer = new ResizeObserver(measure); observer.observe(container); observer.observe(bar);
     return () => observer.disconnect();
-  }, [activeApp, desktop, t]);
+  }, [activeApp, desktop, sectionsPending, t]);
   const focusTrigger = (target?: HTMLElement | null) => requestAnimationFrame(() => {
     const usable = target?.isConnected && target.getClientRects().length && !target.closest('[inert]');
     (usable ? target : holder.current?.dataset.navigationMode === 'desktop' ? appButton.current : mobileButton.current)?.focus();

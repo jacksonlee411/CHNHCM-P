@@ -54,6 +54,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/object-catalog:
+    get:
+      operationId: listBusinessObjectTypes
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 当前构建已交付的对象类型
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/BusinessObjectType'}}}}
+        default:
+          description: 读取被拒绝或失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/object-catalog/{key}:
+    get:
+      operationId: readBusinessObjectType
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: key, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 对象类型说明及获权办理入口
+          content: {application/json: {schema: {$ref: '#/components/schemas/BusinessObjectDescription'}}}
+        default:
+          description: 读取被拒绝或失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/session/login:
     post:
       operationId: login
@@ -179,7 +203,7 @@ paths:
         schema: {type: string}
       - in: query
         name: versionKind
-        description: 角色目录按版本类型筛选
+        description: 按角色、范围策略或字段策略筛选目录
         schema: {type: string, enum: [role, scope, fields]}
       - in: query
         name: logField
@@ -13833,12 +13857,6 @@ paths:
         schema:
           type: string
           format: uuid
-      - in: query
-        name: businessAt
-        required: false
-        schema:
-          type: string
-          format: date
       responses:
         '200':
           description: Authorized compensation result
@@ -14126,12 +14144,6 @@ paths:
         schema:
           type: string
           format: uuid
-      - in: query
-        name: businessAt
-        required: false
-        schema:
-          type: string
-          format: date
       responses:
         '200':
           description: Authorized compensation result
@@ -14180,6 +14192,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CompensationReceipt'
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/compensation/grade-rates/{id}/on-date:
+    get:
+      operationId: getCompensationRateOnDate
+      security:
+      - session: []
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: businessAt
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Authorized compensation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompensationRate'
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/compensation/plans/{id}/on-date:
+    get:
+      operationId: getCompensationPlanOnDate
+      security:
+      - session: []
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: businessAt
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Authorized compensation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompensationPlan'
         default:
           description: Request rejected or unavailable
           content:
@@ -14484,6 +14558,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PayDetail'
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/compensation/assignments/{assignmentId}/base-pay/selection:
+    get:
+      operationId: getAwardSelection
+      security:
+      - session: []
+      parameters:
+      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["4"]}}
+      - in: path
+        name: assignmentId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - {in: query, name: legacyDay, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Authorized base pay result
+          headers:
+            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["4"]}}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AwardSelection'
         default:
           description: Request rejected or unavailable
           content:
@@ -16263,6 +16366,20 @@ components:
       - reason
       - recordedAt
       - current
+    AwardDate:
+      type: object
+      additionalProperties: false
+      required: [awardId, effectiveDate]
+      properties:
+        awardId: {type: string, format: uuid}
+        effectiveDate: {type: string, format: date}
+    AwardSelection:
+      type: object
+      additionalProperties: false
+      required: [dates]
+      properties:
+        resolvedAwardId: {type: string, format: uuid}
+        dates: {type: array, items: {$ref: '#/components/schemas/AwardDate'}}
     PayTimeline:
       type: object
       additionalProperties: false
@@ -16270,15 +16387,7 @@ components:
       properties:
         assignmentId: {type: string, format: uuid}
         version: {type: string}
-        dates:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [awardId, effectiveDate]
-            properties:
-              awardId: {type: string, format: uuid}
-              effectiveDate: {type: string, format: date}
+        dates: {type: array, items: {$ref: '#/components/schemas/AwardDate'}}
         current: {$ref: '#/components/schemas/PayAward'}
         from: {type: string, format: date}
         endInclusive: {type: string, format: date}
@@ -16510,10 +16619,25 @@ components:
       required:
       - gradeId
       - rateId
+    CompensationPlanRatePeriod:
+      type: object
+      additionalProperties: false
+      required: [from]
+      properties:
+        from: {type: string, format: date}
+        endInclusive: {type: string, format: date}
+        name: {type: string}
+        code: {type: string}
+        record:
+          $ref: '#/components/schemas/CompensationRateRecord'
     CompensationPlanRate:
       type: object
       additionalProperties: false
       properties:
+        periods:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompensationPlanRatePeriod'
         gradeId:
           type: string
           format: uuid
@@ -16543,6 +16667,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        from: {type: string, format: date}
+        endInclusive: {type: string, format: date}
         gradeId:
           type: string
           format: uuid
@@ -16846,9 +16972,6 @@ components:
             required:
             - minimum
             - available
-        businessAt:
-          type: string
-          format: date
         readable:
           type: array
           items:
@@ -16862,7 +16985,6 @@ components:
       - history
       - actions
       - windows
-      - businessAt
       - readable
       - scopeDimensions
       - units
@@ -17052,7 +17174,6 @@ components:
           type: string
           format: uuid
       required:
-      - businessAt
       - sourceVersion
       - recordId
       - revision
@@ -18267,7 +18388,7 @@ components:
         relationshipPrimary: {type: boolean}
     ReplenishmentView:
       type: object
-      required: [covered, canChange, paused, version, records]
+      required: [covered, canChange, dateAvailable, paused, version, records]
       properties:
         handoverOccupied: {type: integer}
         totalOccupied: {type: integer}
@@ -18278,6 +18399,7 @@ components:
         occupied: {type: integer}
         covered: {type: boolean}
         canChange: {type: boolean}
+        dateAvailable: {type: boolean}
         paused: {type: boolean}
         version: {type: string}
         exempt: {type: integer}
@@ -21011,6 +21133,9 @@ components:
       type: object
       additionalProperties: false
       properties:
+        effectiveOn: {type: string, format: date}
+        recordId: {type: string}
+        inactive: {type: boolean}
         actionNames: {type: array, items: {type: string}, readOnly: true}
         options:
           type: array
@@ -21127,14 +21252,6 @@ components:
       - owner
       - state
       - revision
-    AccessGrantAdoption:
-      type: object
-      additionalProperties: false
-      properties:
-        role: {type: string}
-        scope: {type: string}
-        fields: {type: string}
-      required: [role, scope, fields]
     AccessVersionReference:
       type: object
       additionalProperties: false
@@ -21161,16 +21278,12 @@ components:
       additionalProperties: false
       properties:
         denied: {type: boolean, description: 为真表示该规则显式拒绝读取}
-        adoptionOptions:
-          type: array
-          items: {$ref: '#/components/schemas/AccessGrantAdoption'}
         queryTarget: {type: string}
         targetLabel: {type: string}
         readFields: {type: array, items: {type: string}}
         writeFields: {type: array, items: {type: string}}
         distinguish: {type: boolean}
         canRevoke: {type: boolean}
-        adoption: {$ref: '#/components/schemas/AccessGrantAdoption'}
         id:
           type: string
         subject:
@@ -21255,10 +21368,63 @@ components:
       - reason
       - at
       - request
+    BusinessObjectType:
+      type: object
+      additionalProperties: false
+      required: [key, module, name, model, roles, menu, entrySummary, unit, identity, dates, lifecycle, contract, pageSource, serverSource, selection, verifiedScope, reviewConditions, evidence, testCases]
+      properties:
+        key: {type: string}
+        module: {type: string}
+        name: {type: string}
+        model: {type: string}
+        roles: {type: string, description: 维护或使用本类型的业务角色说明。实际权限由业务入口判定。}
+        menu: {type: string}
+        entrySummary: {type: string}
+        unit: {type: string}
+        identity: {type: string}
+        dates: {type: string}
+        lifecycle: {type: string}
+        parent: {type: string}
+        contract: {type: string, description: 本版仓库内的现行业务合同路径。}
+        pageSource: {type: string}
+        serverSource: {type: string}
+        selection: {type: string}
+        verifiedScope: {type: string}
+        reviewConditions: {type: string}
+        evidence:
+          description: 本版仓库相对路径，指向已登记的验收资料。
+          type: array
+          minItems: 1
+          items: {type: string}
+        testCases:
+          description: 可复跑的用例名称及其所在项目文件。
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [file, name]
+            properties:
+              file: {type: string}
+              name: {type: string}
+    BusinessObjectDescription:
+      type: object
+      additionalProperties: false
+      required: [object]
+      properties:
+        object: {$ref: '#/components/schemas/BusinessObjectType'}
+        parentName: {type: string}
+        entryPath: {type: string}
+        entryUnavailable: {type: boolean}
     AccessManagementView:
       type: object
       additionalProperties: false
       properties:
+        canReadObjectCatalog: {type: boolean}
+        today: {type: string, format: date}
+        roleRecords:
+          type: array
+          items: {$ref: '#/components/schemas/AccessDefinition'}
         panel: {type: string}
         panels: {type: array, items: {type: string}}
         page: {type: integer}
@@ -27363,7 +27529,9 @@ components:
           items:
             $ref: '#/components/schemas/StaffingRecord'
         selectedRecord:
-          $ref: '#/components/schemas/StaffingRecord'
+          anyOf:
+          - $ref: '#/components/schemas/StaffingRecord'
+          - type: 'null'
         selectionMissing:
           type: boolean
         readOnly:
@@ -27961,7 +28129,9 @@ components:
           items:
             $ref: '#/components/schemas/StaffingRecord'
         selectedRecord:
-          $ref: '#/components/schemas/StaffingRecord'
+          anyOf:
+          - $ref: '#/components/schemas/StaffingRecord'
+          - type: 'null'
         selectionMissing:
           type: boolean
         readOnly:
@@ -28358,7 +28528,9 @@ components:
           items:
             $ref: '#/components/schemas/StaffingRecord'
         selectedRecord:
-          $ref: '#/components/schemas/StaffingRecord'
+          anyOf:
+          - $ref: '#/components/schemas/StaffingRecord'
+          - type: 'null'
         selectionMissing:
           type: boolean
         readOnly:
@@ -29123,7 +29295,9 @@ components:
           items:
             $ref: '#/components/schemas/GradeRecord'
         selectedRecord:
-          $ref: '#/components/schemas/GradeRecord'
+          anyOf:
+          - $ref: '#/components/schemas/GradeRecord'
+          - type: 'null'
         selectionMissing:
           type: boolean
         readOnly:
@@ -29757,7 +29931,9 @@ components:
           items:
             $ref: '#/components/schemas/GradeLadderRecord'
         selectedRecord:
-          $ref: '#/components/schemas/GradeLadderRecord'
+          anyOf:
+          - $ref: '#/components/schemas/GradeLadderRecord'
+          - type: 'null'
         selectionMissing:
           type: boolean
         readOnly:
@@ -30683,7 +30859,16 @@ components:
         actions: {type: array, items: {type: string}}
         correctFields: {type: array, items: {type: string}}
         firstEffectiveDate: {type: string, format: date}
-        allocationDates: {type: array, items: {type: string, format: date}, description: 当前获权的部门总额及直属启用岗位分配变化日，升序去重}
+        allocationDates:
+          type: array
+          description: 当前获权的部门总额及直属启用岗位分配变化日，升序去重
+          items:
+            type: object
+            additionalProperties: false
+            required: [date]
+            properties:
+              date: {type: string, format: date}
+              departmentTotalRecordId: {type: string, format: uuid}
         defaultEffectiveDate: {type: string, format: date, description: 调整编制表单的办理日期默认值}
         canSetTotal: {type: boolean}
         canWithdraw: {type: boolean}

@@ -71,7 +71,10 @@ export const captions: Record<string, string> = {
   'version.disable': '停用版本',
   'grant.issue': '新增授予',
   'grant.revoke': '撤销授予',
-  'grant.adopt': '采用新版本',
+  'grant.adopt': '历史授予调整',
+  'role.add': '新增生效记录',
+  'role.correct': '更正记录',
+  'role.delete': '删除记录',
   'mandate.issue': '委派管理职责',
   'mandate.revoke': '撤销管理职责',
   'admin.bootstrap': '首次引导',
@@ -95,7 +98,7 @@ export const targetName = (v: View, id: string) =>
     .filter((t) => t.id === id)
     .map((t) => [t.code, t.name].filter(Boolean).join(' · '))[0] ||
   (id ? '原范围 ' + id : '待指定归属');
-export const versionName = (v: Definition) => v.name + ' · V' + v.number;
+export const versionName = (v: Definition) => v.kind === 'role' ? v.name : v.name + ' · V' + v.number;
 export const version = (v: View, kind: string, id?: string) =>
   v.versions?.find((d) => d.id === id && d.kind === kind);
 export const read = (

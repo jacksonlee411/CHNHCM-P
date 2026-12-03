@@ -63,7 +63,7 @@ export function readDepartment(
 ) {
   return api
     .GET('/api/v1/staffing-quotas/departments/{departmentId}', {
-      params: { path: { departmentId }, query: { businessAt, sourceVersion, selectedRecordId } },
+      params: { path: { departmentId }, query: { businessAt: businessAt || undefined, sourceVersion: sourceVersion || undefined, selectedRecordId } },
       signal,
     })
     .then(unwrap);

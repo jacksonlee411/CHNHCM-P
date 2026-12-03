@@ -128,7 +128,7 @@ func (s *Store) loadRate(ctx context.Context, u *unit, id string, lock bool) (ap
 		return state, err
 	}
 	if len(state.Records) == 0 {
-		return state, errors.New("missing compensation periods")
+		return state, unavailable()
 	}
 	return state, nil
 }
@@ -234,7 +234,7 @@ func (s *Store) ListRates(ctx context.Context, cred foundation.Credentials, q c.
 	return
 }
 
-func (s *Store) ReadRate(ctx context.Context, cred foundation.Credentials, id, record, day string) (out c.RateDetail, err error) {
+func (s *Store) ReadRate(ctx context.Context, cred foundation.Credentials, id, record string) (out c.RateDetail, err error) {
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
 		v, e := u.visibility(ctx, false)
 		if e != nil {
@@ -244,24 +244,11 @@ func (s *Store) ReadRate(ctx context.Context, cred foundation.Credentials, id, r
 		if e != nil {
 			return e
 		}
-		if day != "" && !foundation.ValidDate(day) || record != "" && day != "" {
-			return d.Invalid("businessAt", "请选择一项有效日期或记录")
-		}
-		asOf := day
-		if asOf == "" {
-			asOf = u.today
-		}
-		pos := state.Records.At(asOf)
-		if day == "" && pos < 0 {
-			pos = state.Records.MaintenanceIndex(asOf)
-		}
+		pos := state.Records.MaintenanceIndex(u.today)
 		if record != "" {
 			pos = slices.IndexFunc(state.Records, func(r d.Record[d.RateTerms]) bool { return r.ID == record })
 		}
 		if pos < 0 {
-			if day != "" && has(v.fields, "effectiveDate") {
-				return foundation.Fail(404, "M09_NO_APPLICABLE_VERSION", "所查业务日没有适用版本")
-			}
 			return unavailable()
 		}
 		r := state.Records[pos]
@@ -300,6 +287,32 @@ func (s *Store) ReadRate(ctx context.Context, cred foundation.Credentials, id, r
 				out.AfterDeleteRecordID = prev.ID
 			}
 		}
+		return nil
+	})
+	return
+}
+
+func (s *Store) RateOnDate(ctx context.Context, cred foundation.Credentials, id, day string) (out c.Rate, err error) {
+	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
+		v, e := u.visibility(ctx, false)
+		if e != nil {
+			return e
+		}
+		if !has(v.fields, "effectiveDate") {
+			return denied()
+		}
+		if !foundation.ValidDate(day) {
+			return d.Invalid("businessAt", "请提供有效的制度业务日")
+		}
+		state, e := s.loadRate(ctx, u, id, false)
+		if e != nil {
+			return e
+		}
+		i := state.Records.ApplicableAt(day)
+		if i < 0 {
+			return foundation.Fail(404, "M09_NO_APPLICABLE_VERSION", "所查业务日没有适用版本")
+		}
+		out = v.rate(state, state.Records[i], state.Records.Period(i).Until)
 		return nil
 	})
 	return

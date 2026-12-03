@@ -154,8 +154,14 @@ test('210 计划引用年标准、百分比年目标及保存时的薪标原件'
   const table = page.getByRole('table', { name: '薪酬组成', exact: true });
   await expect(table).toContainText('参考额 22,500.01');
   await expect(table).toContainText('180,000.04');
-  await text(page, '适用日期').fill('2027-06-30');
-  await button(page, '查看该日').click();
+  await expect(text(page, '适用日期')).toHaveCount(0);
+  const bookmark = new URL(page.url());
+  bookmark.searchParams.delete('selectedRecordId');
+  bookmark.searchParams.set('referenceDate', '2027-06-30');
+  await page.goto(bookmark.toString());
+  await expect(page.getByText('制度业务日 2027-06-30（只读）')).toBeVisible();
+  await expect(button(page, '更多操作')).toHaveCount(0);
+  await expect(button(page, '新增记录')).toHaveCount(0);
   await table.getByRole('link', { name: new RegExp(code) }).click();
   await expect(
     page
@@ -166,7 +172,7 @@ test('210 计划引用年标准、百分比年目标及保存时的薪标原件'
   const returnToPlan = page.getByRole('link', { name: '返回薪酬计划' });
   await expect(returnToPlan).toHaveAttribute('href', /referenceDate=2027-06-30/);
   await returnToPlan.click();
-  await expect(text(page, '适用日期')).toHaveValue('2027-06-30');
+  await expect(page.getByText('制度业务日 2027-06-30（只读）')).toBeVisible();
   await table.getByRole('button', { name: '来源说明' }).click();
   await table.getByRole('link', { name: /查看保存时依据/ }).click();
   await expect(page.getByText('正在查看只读历史资料', { exact: true })).toBeVisible();
@@ -207,6 +213,7 @@ test('210 计划并发重读和丢失响应查回', async ({ page }) => {
   await expect(text(page, '说明')).toHaveValue('经办人填写的说明');
   await expect(text(page, '计划名称')).toHaveValue('另一位管理员更名');
   await save(page);
+  await expect(page.getByText('经办人填写的说明', {exact:true})).toBeVisible();
   await more(page, '更正记录');
   await text(page, '说明').fill('查回原提交');
   await page.route(
@@ -298,17 +305,18 @@ test('210 两份月计划与年计划联验共享薪带、独立津贴及撤去�
     ops = await policy('OPS', '200'),
     mgt = await policy('MGT');
   const table = page.getByRole('table', { name: '薪酬组成', exact: true });
-  async function readPlan(code: string, date: string) {
+  async function readPlan(code: string, date = '2027-01-01') {
     await menu(page);
     const query = text(page, '搜索计划编码或名称');
     await query.fill(code);
     await query.press('Enter');
     await page.getByRole('link', { name: code, exact: true }).click();
-    await text(page, '适用日期').fill(date);
-    await button(page, '查看该日').click();
+    await button(page, date).click();
+    await expect(page.locator('nav [aria-current="date"]')).toHaveText(date);
+    await expect(text(page, '适用日期')).toHaveCount(0);
     await expect(table.getByRole('row')).toHaveCount(3);
   }
-  await readPlan(pro.code, '2027-06-30');
+  await readPlan(pro.code);
   await expect(table).toContainText('15,000.00');
   const link = table.getByRole('link', { name: new RegExp(grade.code) });
   await link.click();
@@ -326,19 +334,30 @@ test('210 两份月计划与年计划联验共享薪带、独立津贴及撤去�
   await button(page, '保存').click();
   await expect(page.getByText('16,000.00', { exact: true })).toBeVisible();
   for (const plan of [pro, ops]) {
-    await readPlan(plan.code, '2027-06-30');
-    await expect(table).toContainText('15,000.00');
-    await text(page, '适用日期').fill('2027-07-01');
-    await button(page, '查看该日').click();
-    await expect(table).toContainText('16,000.00');
-    await expect(link).toHaveAttribute('href', new RegExp(shared.objectId));
+    await readPlan(plan.code);
+    await expect(table).toContainText('10,000.00 – 15,000.00，指导值 12,500.00');
+    await expect(table).toContainText('2027-01-01 至 2027-06-30');
+    await expect(table).toContainText('2027-07-01 起');
+    await expect(table).toContainText('11,000.00 – 16,000.00，指导值 13,500.00');
+    await expect(link).toHaveCount(2);
+    const january = table.getByRole('link', { name: new RegExp(grade.code + '.*2027-01-01 至 2027-06-30') });
+    const july = table.getByRole('link', { name: new RegExp(grade.code + '.*2027-07-01 起') });
+    await expect(january).toHaveAttribute('href', new RegExp(shared.objectId));
+    await expect(july).toHaveAttribute('href', new RegExp(shared.objectId));
+    await january.focus();
+    await page.keyboard.press('Tab');
+    await expect(july).toBeFocused();
+    await july.press('Enter');
+    await expect(page.locator('nav [aria-current="date"]')).toHaveText('2027-07-01');
+    await page.getByRole('link', { name: '返回薪酬计划' }).click();
+    await expect(july).toBeFocused();
     await table.getByRole('button', { name: '来源说明' }).click();
     await table.getByRole('link', { name: /查看保存时依据/ }).click();
     await expect(page.getByText('15,000.00', { exact: true })).toBeVisible();
     await page.getByRole('link', { name: '返回薪酬计划' }).click();
-    await expect(text(page, '适用日期')).toHaveValue('2027-07-01');
+    await expect(page.locator('nav [aria-current="date"]')).toHaveText('2027-01-01');
   }
-  await readPlan(pro.code, '2027-09-30');
+  await readPlan(pro.code);
   await expect(table).toContainText('300.00 人民币元/月');
   await button(page, '新增记录').click();
   await text(page, '生效日期').fill('2027-10-01');
@@ -348,9 +367,9 @@ test('210 两份月计划与年计划联验共享薪带、独立津贴及撤去�
   await dialog(page).getByRole('button', { name: '确定' }).click();
   await save(page);
   await expect(table).toContainText('350.00 人民币元/月');
-  await readPlan(ops.code, '2027-10-01');
+  await readPlan(ops.code);
   await expect(table).toContainText('200.00 人民币元/月');
-  await link.click();
+  await link.last().click();
   await expect(page.getByText('16,000.00', { exact: true })).toBeVisible();
   await more(page, '删除记录');
   await button(page, '确认删除').click();
@@ -362,7 +381,7 @@ test('210 两份月计划与年计划联验共享薪带、独立津贴及撤去�
   await table.getByRole('link', { name: /查看保存时依据/ }).click();
   await expect(page.getByText('16,000.00', { exact: true })).toBeVisible();
   await expect(page.getByText('正在查看只读历史资料', { exact: true })).toBeVisible();
-  await readPlan(mgt.code, '2027-10-01');
+  await readPlan(mgt.code);
   await expect(table).toContainText('180,000.00');
   await expect(table).toContainText('参考额 22,500.00');
   await expect(link).toHaveAttribute('href', new RegExp(annual.objectId));
@@ -555,6 +574,15 @@ for (const zoomed of [false, true]) {
       await text(page,'生效日期').fill('2027-04-01');
       await text(page,'计划名称').fill('四月后继');
       await save(page);
+      await expect(text(page,'适用日期')).toHaveCount(0);
+      const selectedApril = page.url();
+      const gap = new URL(selectedApril);
+      gap.search = '?referenceDate=2027-03-01';
+      await page.goto(gap.toString());
+      await expect(page.getByText('所查业务日没有适用版本', {exact:true})).toBeVisible();
+      await expect(button(page, '更多操作')).toHaveCount(0);
+      await page.goBack();
+      await expect(page.getByRole('heading', {name:'四月后继',exact:true})).toBeVisible();
       await more(page,'更正记录');
       await expect(text(page,'生效日期')).toHaveValue('2027-04-01');
       await text(page,'计划名称').fill('四月独立更名');

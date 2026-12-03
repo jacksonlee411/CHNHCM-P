@@ -139,11 +139,11 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 	if e != nil {
 		return nil, e
 	}
-	pi := plan.Records.At(day)
+	pi := plan.Records.ApplicableAt(day)
 	if next != nil {
 		cutPeriod(&next.Period, plan.Records.NextBoundary(day))
 	}
-	if pi < 0 || !plan.Records[pi].Active {
+	if pi < 0 {
 		return nil, nil
 	}
 	pr := plan.Records[pi]
@@ -171,11 +171,11 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 		if e != nil {
 			return nil, e
 		}
-		ri := rate.Records.At(day)
+		ri := rate.Records.ApplicableAt(day)
 		if next != nil {
 			cutPeriod(&next.Period, rate.Records.NextBoundary(day))
 		}
-		if ri >= 0 && rate.Records[ri].Active && rate.Key.GradeID == term.Grade && rate.Key.Currency == basic.Currency && rate.Key.Frequency == basic.Frequency && rate.Key.Unit == basic.Unit && rate.Places == 2 {
+		if ri >= 0 && rate.Key.GradeID == term.Grade && rate.Key.Currency == basic.Currency && rate.Key.Frequency == basic.Frequency && rate.Key.Unit == basic.Unit && rate.Places == 2 {
 			candidate := rate.Records[ri]
 			if basic.Frequency == "MONTH" && candidate.Data.Amounts.Form == "RANGE" || basic.Frequency == "YEAR" && candidate.Data.Amounts.Form == "FIXED" {
 				rr = candidate

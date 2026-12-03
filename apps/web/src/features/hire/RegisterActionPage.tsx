@@ -87,7 +87,7 @@ function ActionDetail({
   const [mode, setMode] = useState<'browse' | 'editing' | 'history'>('browse');
   const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
   const [historySlot, setHistorySlot] = useState<HTMLDivElement | null>(null);
-  const historical = !!params.get('sourceVersion') || (!!revision && revision !== a?.revision);
+  const historical = params.has('sourceVersion') || !!revision;
   const browsing = mode === 'browse' && !historical;
   const queryForAssignment = new URLSearchParams(params);
   queryForAssignment.set('returnAction', actionId);

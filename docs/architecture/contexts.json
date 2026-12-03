@@ -525,6 +525,16 @@
           "entry_source": "apps/web/src/features/compensation/plans.ts",
           "source": "internal/contexts/configuration/application/applicability.go",
           "evidence": "docs/verification/210-compensation-i2.md"
+        },
+        {
+          "module": "X02",
+          "capability": "按日维护薪酬计划推荐顺序",
+          "state": "verified_slice",
+          "scope": "企业按生效日保存合格计划的推荐顺序与原修订，M09 在核给时重验资格。",
+          "entry": "/settings/compensation/plan-recommendations",
+          "entry_source": "apps/web/src/features/compensation/PlanRecommendations.tsx",
+          "source": "internal/contexts/configuration/infra/postgres/recommendations.go",
+          "evidence": "docs/verification/225-payroll-product-acceptance.md"
         }
       ]
     },

@@ -3,6 +3,7 @@ import {chromium,expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 const credentials=JSON.parse(readFileSync(0,'utf8'));
 const base=process.argv[2];
+const createDefault='1900-01-01';
 const browser=await chromium.launch(process.env.CHNHCM_BROWSER_EXECUTABLE?{executablePath:process.env.CHNHCM_BROWSER_EXECUTABLE}:{});
 let step='start';const evidence=[];
 try{
@@ -14,8 +15,8 @@ try{
    await page.goto(base);await page.getByLabel('登录名').fill(credentials.login);await page.getByLabel('密码').fill(credentials.password);await page.getByRole('button',{name:'登录',exact:true}).click();
    await page.getByRole('button',{name:'切换应用',exact:true}).click();await page.getByRole('menuitem',{name:'设置',exact:true}).click();await page.getByRole('button',{name:'组织配置',exact:true}).click();await page.getByRole('menuitem',{name:'业务单元',exact:true}).click();
    await expect(page.getByLabel('查看日期')).toHaveCount(0);expect(await page.evaluate(async()=>(await(await fetch('/api/v1/business-units')).json()).businessAt)).toBe(day);
-   await page.getByRole('link',{name:'新建',exact:true}).click();await expect(page.getByLabel('生效日期').and(page.locator('input'))).toHaveValue(day);
-   evidence.push({zone,instant,queryDay:day,createDefault:day});await context.close();
+   await page.getByRole('link',{name:'新建',exact:true}).click();await expect(page.getByLabel('生效日期').and(page.locator('input'))).toHaveValue(createDefault);
+   evidence.push({zone,instant,queryDay:day,createDefault});await context.close();
   }
  }
  step='TL031 future lifecycle';

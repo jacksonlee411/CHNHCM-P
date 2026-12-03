@@ -9230,7 +9230,23 @@
       "registered": true,
       "implemented": false,
       "verified": false,
-      "design_evidence": "docs/plans/033-access-management-prototype-design.md"
+      "design_evidence": "docs/plans/033-access-management-prototype-design.md",
+      "gallery": {
+        "scope": "033 图稿的离线检索、按办理路径翻图、同组对照与复核记录定位。",
+        "source_record": "docs/assets/experience/224-payroll/index.html",
+        "target_files": [
+          "docs/specs/x03/prototype/033-access-management/index.html"
+        ],
+        "implemented": true,
+        "verified": true,
+        "delivery_evidence": "docs/verification/033-access-management-gallery.md"
+      },
+      "core_reference": {
+        "scope": "九张核心管理页的离线办理与原尺寸 PNG。两名经办人持有同一角色，演示生效日自动增权、收权及个人代理到期。",
+        "entry": "docs/specs/x03/prototype/033-core-pages/index.html",
+        "overview": "docs/specs/x03/prototype/033-core-pages/overview.png",
+        "verification": "docs/verification/033-access-management-gallery.md"
+      }
     },
     {
       "document": "CHNHCM-221",
@@ -11955,6 +11971,39 @@
       "target_files": [
         "internal/bootstrap/compensation_award_integration_test.go",
         "internal/bootstrap/directed_query_upgrade_integration_test.go"
+      ]
+    },
+    {
+      "id": "NATIVE-V409-OBJECTS",
+      "category": "verification",
+      "document": "CHNHCM-409",
+      "source": {
+        "repository": "CHNHCM",
+        "commit": "466c310240f02b42fd9202400d0b91479363891d",
+        "path": "docs/verification/data/406-detail-object-survey/objects.csv",
+        "excerpt": "406 对象类型总表（完整文件）",
+        "file_sha256": "815c1d2b23ff72d7eb1cce3521111dbf5b8671b76b55ba7731ef32f53e4eb9ed",
+        "sha256": "815c1d2b23ff72d7eb1cce3521111dbf5b8671b76b55ba7731ef32f53e4eb9ed"
+      },
+      "preserved_in": {
+        "file": "docs/verification/data/406-detail-object-survey/objects.csv"
+      },
+      "target_owner": "产品目录及各业务模块维护者",
+      "disposition": "继承 45 个类型键和跨环境治理列，核对现行合同、408 维护边界及六个后续类型，用仓库相对位置和稳定用例名追溯证据。",
+      "state": {
+        "registered": true,
+        "extracted": true,
+        "implemented": true,
+        "verified": true
+      },
+      "new_evidence": [
+        "docs/verification/409-business-object-catalog.md",
+        "docs/verification/409-business-object-catalog-columns.md"
+      ],
+      "target_files": [
+        "internal/bootstrap/objectcatalog/register.json",
+        "scripts/object_catalog.py",
+        "internal/bootstrap/object_catalog_integration_test.go"
       ]
     }
   ]

@@ -511,12 +511,14 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint,77::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
           OR ($1 AND (
-            versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint] OR
-            versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint] OR
-            versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint] OR
-            (cardinality(versions) BETWEEN 2 AND 71 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            -- The payroll branch retained its 00071 baseline before receiving role dates (00072).
+            versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint]
+            OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint]
+            OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint]
+            OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint,77::bigint]
+            OR (cardinality(versions) BETWEEN 2 AND 75 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
             OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,68)::bigint) || ARRAY[70::bigint]
@@ -567,6 +569,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             WHERE (77=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR
                   (77=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
           AND (75=ANY(versions))=(to_regprocedure('access.valid_pre_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND ((72=ANY(versions))=(to_regclass('access.role_period') IS NOT NULL))
           AND ((74=ANY(versions))=(to_regclass('configuration.plan_recommendation_period') IS NOT NULL)
             AND (74=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('configuration.plan_recommendation_revision') AND tgname='immutable_recommendation' AND tgenabled='O'))
           AND ((73=ANY(versions))=(to_regclass('payroll.pay_period') IS NOT NULL)

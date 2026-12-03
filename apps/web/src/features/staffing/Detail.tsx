@@ -20,6 +20,8 @@ import {
 import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
 import { useMaintenanceSearchParams, usePageTitle } from '../../shared/navigation';
 import { OperationSummary } from '../../shared/dated/OperationLog';
+import { useDraftExit } from '../../shared/dated/useDraftExit';
+import { UnsavedChangesDialog } from '@chnhcm/ui';
 import { StaffingEditor, permittedDraft, type StaffingDraft } from './Editor';
 import { GradeMemberList } from './GradeMembers';
 import { StaffingChangeLog, logKeys, logReturnHref } from './ChangeLog';
@@ -57,7 +59,8 @@ export function StaffingDetail({
   const fromStructure=back.split('?')[0]===structurePath;
   const [arranging,setArranging]=useState(false),[childrenPage,setChildrenPage]=useState(1),[relationRetry,setRelationRetry]=useState(0);
   const [context, setContext] = useState<Models['StaffingContext']>(),
-    [data, setData] = useState<staff.Detail>(),
+    [response, setData] = useState<staff.Detail>(),
+    [loadedIdentity,setLoadedIdentity] = useState(''),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [loading, setLoading] = useState(true),
@@ -71,6 +74,7 @@ export function StaffingDetail({
     record?: string;
     draft: StaffingDraft;
   } | undefined>(undefined);
+  const [blocked,setBlocked]=useState<{record?:string;draft:StaffingDraft}>();
   const [draft, setDraft] = useState<StaffingDraft>();
   const [recheckCount, setRecheckCount] = useState(0);
   const [nav, setNav] = useState<Models['StaffingNavigation']>(),
@@ -80,17 +84,18 @@ export function StaffingDetail({
     [editorActions, setEditorActions] = useState<HTMLDivElement | null>(null),
     more = useRef<HTMLButtonElement>(null),
     addButton = useRef<HTMLButtonElement>(null);
+  const data = loadedIdentity === identity ? response : undefined;
   const current = data?.selectedRecord,
     actions = data?.capabilities.actions ?? {},
     formActive = creating || !!editing,
-    hasRelations = k === 'position' && (!data?.readOnly || !!structureVersion) && !!context?.capabilities.actions.positionRelations,
+    hasRelations = !!current && k === 'position' && (!data?.readOnly || !!structureVersion) && !!context?.capabilities.actions.positionRelations,
     hasHistory = !structureVersion && !!actions['history.read'],
     hasTabs = !creating && (hasRelations || hasHistory || !!data?.canReadQuota),
     tab = !formActive && hasRelations && params.get('tab') === 'relations' ? 'relations'
       : !formActive && hasHistory && params.get('tab') === 'history' ? 'history' : 'basic';
   const relations=useStructure({mode:'relation',businessAt:structureDate,sourceVersion:structureVersion,nodeId:id,page:childrenPage},
     k==='position' && !creating && (tab==='relations'||arranging) && (!source || !!structureVersion),relationRetry);
-  const openAdjustment=!source && !structureVersion && !!context?.capabilities.actions.adjustSuperior && data && !data.readOnly;
+  const openAdjustment=!source && !structureVersion && !!context?.capabilities.actions.adjustSuperior && current && data && !data.readOnly;
   const startView=useStructure({mode:'nodes',businessAt:structureDate,pageSize:1},
     !!openAdjustment && arranging && relations?.status===404,relationRetry);
   const initialArrangement=relations?.data ?? startView?.data;
@@ -101,6 +106,7 @@ export function StaffingDetail({
       same = sessionGuard();
     if (pendingDraft.current?.identity !== identity) pendingDraft.current = undefined;
     setRecheckCount(0);
+    setBlocked(undefined);
     setDraft(undefined);
     setArranging(false);
     setLoading(true);
@@ -110,7 +116,7 @@ export function StaffingDetail({
     setEditing(undefined);
     void (async () => {
       const ctx = await staff.context(k, a.signal);
-      let positionSource=source, record=selected;
+      let positionSource=source, record=selected || pendingDraft.current?.record || '';
       if (structureVersion) {
         const sealed=await structureQuery({mode:'node',businessAt:structureDate,nodeId:id,sourceVersion:structureVersion},a.signal);
         if(!sealed.selected)throw new Error('该历史结构内没有可读的岗位资料');
@@ -131,12 +137,16 @@ export function StaffingDetail({
         const caps = detail?.capabilities ?? ctx.capabilities;
         if (
           pending && pending.identity === identity && pending.head === detail?.headSourceVersion &&
-          pending.record === detail?.selectedRecord.recordId && !detail?.readOnly && caps.actions[pending.action]
+          pending.record === detail?.selectedRecord?.recordId && !detail?.readOnly && caps.actions[pending.action]
         ) {
           setDraft(permittedDraft(pending.draft, caps.actionFields[pending.action] ?? []));
           if (!creating) setEditing(pending.action);
         }
+        else if (pending && pending.identity === identity) {
+          setBlocked({record:pending.record,draft:permittedDraft(pending.draft,caps.readFields)});
+        }
         setContext(ctx);
+        setLoadedIdentity(identity);
         setData(detail);
       }
     })()
@@ -170,6 +180,7 @@ export function StaffingDetail({
   useEffect(() => {
     const clear = () => {
       pendingDraft.current = undefined;
+      setBlocked(undefined);
       setDraft(undefined);
       setData(undefined);
       setContext(undefined);
@@ -188,6 +199,7 @@ export function StaffingDetail({
   }, [data, params, hasHistory, formActive]);
   const close = () => {
     setRecheckCount(0);
+    setBlocked(undefined);
     setDraft(undefined);
     setEditing(undefined);
     requestAnimationFrame(() => (editing === 'ADD' ? addButton : more).current?.focus());
@@ -262,12 +274,13 @@ export function StaffingDetail({
           const samePair = op !== 'MAINTAIN_LIFECYCLE_PAIR' && op !== 'DELETE_LIFECYCLE_PAIR' ||
             !!pair && pair.deactivation.recordId === latest.pairContext?.deactivation.recordId &&
             pair.reactivation.recordId === latest.pairContext?.reactivation.recordId;
-          const available = !latest.selectionMissing && latest.selectedRecord.recordId === current?.recordId &&
+          const available = !latest.selectionMissing && latest.selectedRecord?.recordId === current?.recordId &&
             samePair && actionAvailable(latest, op);
           setContext(ctx);
           setData(latest);
           if (!available) {
-            close();
+            setBlocked({record:current?.recordId,draft:permittedDraft(input,latest.capabilities.readFields)});
+            setEditing(undefined);
             setNotice('原记录或办理条件已变化，请在当前资料中重新选择操作。');
             return;
           }
@@ -284,7 +297,7 @@ export function StaffingDetail({
             const { gradeIds: _ids, gradeMembers: _members, ...visible } = record;
             return { ...visible, gradesRestricted: true };
           };
-          setData(value => value && ({ ...value, selectedRecord: restrict(value.selectedRecord),
+          setData(value => value && ({ ...value, selectedRecord: value.selectedRecord && restrict(value.selectedRecord),
             timeline: value.timeline.map(restrict), pairContext: value.pairContext && {
               deactivation: restrict(value.pairContext.deactivation), reactivation: restrict(value.pairContext.reactivation),
             } }));
@@ -292,7 +305,7 @@ export function StaffingDetail({
         onAccessChanged={(cause, input) => {
           pendingDraft.current = input ? {
             identity, action: creating ? 'CREATE' : editing!, head: data?.headSourceVersion,
-            record: data?.selectedRecord.recordId, draft: input,
+            record: data?.selectedRecord?.recordId, draft: input,
           } : undefined;
           setDraft(undefined);
           setData(undefined);
@@ -303,6 +316,10 @@ export function StaffingDetail({
         }}
       />
     ) : null;
+  if (blocked) return <UnavailableDraft record={blocked.record} draft={blocked.draft} close={()=>{
+    setBlocked(undefined);
+    if (blocked.record && !selected) {const next=new URLSearchParams(params);next.set('selectedRecordId',blocked.record);setParams(next)}
+  }}/>;
   if (arranging && openAdjustment && initialArrangement?.canPublish) {
     return <Arrangement key={id} session={session} id={id} initial={initialArrangement}
       onClose={()=>{setArranging(false);requestAnimationFrame(()=>more.current?.focus())}}
@@ -374,12 +391,12 @@ export function StaffingDetail({
             ))}
           </Menu>
           {structureVersion && <HistoryNotice label="返回当前结构" onReturn={returnToCurrentStructure}/>}
-          {data?.readOnly && !structureVersion && (
+          {source && !structureVersion && (
             <HistoryNotice
               onReturn={() => {
                 const p = new URLSearchParams(params);
                 p.delete('sourceVersion');
-                p.delete('selectedRecordId');
+                if (!selected && current) p.set('selectedRecordId',current.recordId);
                 logKeys.forEach((key) => p.delete(key));
                 p.set('tab', 'basic');
                 setParams(p);
@@ -415,7 +432,7 @@ export function StaffingDetail({
         )}
         {nav && nav.position === 0 && <Alert severity="info">当前资料不在原查询结果中。</Alert>}
         {loading && <Typography role="status">正在读取…</Typography>}
-        {data?.selectionMissing && <Alert severity="info">原定位记录已不在当前时间线，已显示当前可读记录。</Alert>}
+        {data?.selectionMissing && <Alert severity="info">所选记录不在这份时间轴中，请重新选择。</Alert>}
         {data?.selectedRecordIsFuture && <Alert severity="info">所选记录尚未生效。</Alert>}
       </Stack>
       {creating && context && !context.capabilities.actions.CREATE && (
@@ -611,7 +628,7 @@ export function StaffingDetail({
 }
 
 function actionAvailable(detail: staff.Detail, action: string) {
-  if (detail.readOnly || !detail.capabilities.actions[action]) return false;
+  if (!detail.selectedRecord || detail.readOnly || !detail.capabilities.actions[action]) return false;
   switch (action) {
     case 'ADD': return !!detail.additionContext?.available;
     case 'DELETE': return detail.selectedRecord.recordId !== detail.timeline[0]?.recordId;
@@ -622,6 +639,19 @@ function actionAvailable(detail: staff.Detail, action: string) {
     case 'DELETE_LIFECYCLE_PAIR': return !!detail.pairContext;
     default: return true;
   }
+}
+
+function UnavailableDraft({record,draft,close}:{record?:string;draft:StaffingDraft;close:()=>void}) {
+  const leave=useDraftExit(true,()=>false,close);
+  const fields = {...draft.values, ...(draft.date && {生效日期:draft.date}), ...(draft.code && {编码:draft.code}),
+    ...(draft.start && {启用日期:draft.start}), ...(draft.stop && {停用日期:draft.stop}),
+    ...(draft.reason && {操作原因:draft.reason}), ...(draft.type && {操作类型:draft.type})};
+  return <Stack spacing={1}>
+    <Alert severity="warning">原记录或办理条件已变化，请核对草稿后重新选择。</Alert>
+    {record && <ObjectDetailField label="原记录">{record}</ObjectDetailField>}
+    {Object.entries(fields).map(([key,value])=><ObjectDetailField key={key} label={staff.fieldLabels[key] ?? key}>{value}</ObjectDetailField>)}
+    <Button onClick={()=>leave.request(()=>{})}>关闭草稿</Button><UnsavedChangesDialog {...leave.dialog}/>
+  </Stack>;
 }
 
 function BasicPanel({ tabs, selected, children }: { tabs: boolean; selected: string; children: ReactNode }) {

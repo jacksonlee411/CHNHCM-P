@@ -80,7 +80,7 @@ func TestStaffing315DepartmentAllocation(t *testing.T) {
 		var got []string
 		if values, ok := view["allocationDates"].([]any); ok {
 			for _, value := range values {
-				got = append(got, value.(string))
+				got = append(got, value.(map[string]any)["date"].(string))
 			}
 		}
 		if !slices.Equal(got, want) {
@@ -275,7 +275,22 @@ func TestStaffing315DepartmentAllocation(t *testing.T) {
 	check(originalRecord["recordId"], origin["recordId"])
 	check(originalRecord["actions"], nil)
 	check(len(originalRecord["members"].([]any)), 0)
+	stats := get(b, eng, jan)
+	check(stats["actions"], nil)
+	for _, raw := range stats["allocationDates"].([]any) {
+		node := raw.(map[string]any)
+		switch node["date"] {
+		case jan:
+			check(node["departmentTotalRecordId"], origin["recordId"])
+		case jun:
+			check(node["departmentTotalRecordId"], nil)
+		}
+	}
 	currentRecord := get(b, eng, later+selectedTotal)
+	if currentRecord["actions"] == nil {
+		t.Fatal("明确选中总额应能办理", currentRecord)
+	}
+	check(get(b, eng, jan)["actions"], nil)
 	check(currentRecord["businessAt"], jan)
 	check(currentRecord["total"], float64(9))
 	missing := get(b, eng, jan+"&selectedRecordId="+foundation.NewID())

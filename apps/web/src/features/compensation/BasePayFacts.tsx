@@ -30,6 +30,7 @@ export function PayBasisFacts({
     if (original && source) query.set('sourceVersion', source);
     else if (path === planPath) query.set('referenceDate', day);
     else if (record) query.set('selectedRecordId', record);
+    else query.set('referenceDate',day);
     const back = new URLSearchParams(location.search);
     const focusId = ['pay-basis', path === planPath ? 'plan' : 'rate', id, day].join('-');
     if (selectedAwardId) back.set('selectedAwardId', selectedAwardId);

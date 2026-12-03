@@ -18,10 +18,12 @@ const base = '/api/v1/compensation/plans';
 export const planContext = () => api.GET('/api/v1/compensation/plans/create-context').then(unwrap);
 export const listPlans = (query: { q?: string; status?: string; page: number; pageSize: number }) =>
   api.GET(base, { params: { query } }).then(unwrap);
-export const readPlan = (id: string, recordId?: string, businessAt?: string) =>
+export const readPlan = (id: string, recordId?: string) =>
   api
-    .GET('/api/v1/compensation/plans/{id}', { params: { path: { id }, query: { recordId, businessAt } } })
+    .GET('/api/v1/compensation/plans/{id}', { params: { path: { id }, query: { recordId } } })
     .then(unwrap);
+export const planOnDate = (id: string, businessAt: string) =>
+  api.GET('/api/v1/compensation/plans/{id}/on-date', { params: { path: { id }, query: { businessAt } } }).then(unwrap);
 export const planHistory = (id: string, sourceVersion?: string) =>
   api
     .GET('/api/v1/compensation/plans/{id}/history', { params: { path: { id }, query: { sourceVersion } } })

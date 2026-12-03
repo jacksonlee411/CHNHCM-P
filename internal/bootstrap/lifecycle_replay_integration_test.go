@@ -80,7 +80,7 @@ func TestExitDepartmentReplayRetainsBoundariesAndIndependentRelationFacts(t *tes
 	x.post(main, "trial-start", "2027-04-05", M{"businessDate": "2027-04-05", "notice": "实际试用开始"}, 200)
 	end := x.exit(one, "end", "2027-06-01", "first-inactive", 200)
 	original := func(row M, rev string) M {
-		return b.call("GET", "/api/v1/employment-actions/"+row["action"].(string)+"?adoptedRef="+rev, nil, "", 200)
+		return b.call("GET", employmentActionPath(row["action"].(string), rev), nil, "", 200)
 	}
 	reg := func(kind, dept string) M {
 		return b.call("GET", "/api/v1/employment-actions?kind="+kind+"&department="+dept, nil, "", 200)
