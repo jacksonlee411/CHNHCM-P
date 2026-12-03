@@ -71,6 +71,12 @@ test('管理员从设置查询类型、筛选及键盘返回；新增工资对�
   await query.press('Enter');
   await page.getByRole('link', { name: '工资试算', exact: true }).click();
   await expect(page.getByText('一份试算结果', { exact: true })).toBeVisible();
+  await page.goto(catalog);
+  await query.fill('工资付款行');
+  await query.press('Enter');
+  await page.getByRole('link', { name: '工资付款行', exact: true }).click();
+  await expect(page.getByText('工资付款请求', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '前往办理入口' })).toHaveAttribute('href', '/payroll/workbench');
   await page.goto(catalog + '/bu');
   await page.getByRole('link', { name: '前往办理入口' }).click();
   await expect(page.getByRole('heading', { name: '业务单元', exact: true, level: 1 })).toBeVisible();
