@@ -1,6 +1,6 @@
 # CHNHCM-005 固定分支及文档编号
 
-登记信息：[registry.json](registry.json)。适用范围：本仓固定分支、工作树与文档号段；该登记表是唯一机器登记。
+本规范适用于本仓固定分支、工作树、主线分工与文档号段。[registry.json](registry.json) 是唯一机器登记表。
 
 ## 1 目的与维护责任
 
@@ -21,6 +21,12 @@
 | wt-dev-f | CHNHCM-500–599 | /home/vivobook/projects/CHNHCM-wt-dev-f |
 
 CHNHCM-000 保留未使用，600 以上暂不分配。编号范围是新仓独立决策，不沿用 CubeBox 的非字母顺序分配。号段属于协作分支，不代表领域归属；领域责任仍由上下文登记控制。
+
+### 2.1 固定分支主线分工
+
+`wt-dev-a` 至 `wt-dev-f` 在[分支登记表](registry.json)的 `fixed_branches` 中各有一条记录。`primary_workstream` 填写该分支长期牵头的工作，分工尚待确认时填 `null`。长期分工调整后，更新该分支的这一字段。
+
+阶段交付的牵头分支、协作分支及各自的实施和验收责任写入 `docs/plans/` 下的编号计划。计划归档后，分支继续按已登记的主线开展工作。当前任务从[在办计划](catalog/README.md#catalog-in-progress)查阅。文档的 `owner_branch` 记录编号所属分支，业务事实及接口归属按模块维护。[014 文档元数据](014-document-management.md#31-编号文档元数据) · [领域上下文登记](../architecture/contexts.json)
 
 ## 3 文档登记与编号例外
 

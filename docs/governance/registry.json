@@ -10,6 +10,7 @@
   "fixed_branches": [
     {
       "branch": "wt-dev-a",
+      "primary_workstream": "牵头 X03 权限管理模块的设计与实施。涉及其他业务模块的授权接入，由双方在对应实施计划中明确分工和联合验收。",
       "document_range": {
         "start": 1,
         "end": 99,
@@ -20,6 +21,7 @@
     },
     {
       "branch": "wt-dev-b",
+      "primary_workstream": null,
       "document_range": {
         "start": 100,
         "end": 199,
@@ -30,6 +32,7 @@
     },
     {
       "branch": "wt-dev-c",
+      "primary_workstream": null,
       "document_range": {
         "start": 200,
         "end": 299,
@@ -40,6 +43,7 @@
     },
     {
       "branch": "wt-dev-d",
+      "primary_workstream": null,
       "document_range": {
         "start": 300,
         "end": 399,
@@ -50,6 +54,7 @@
     },
     {
       "branch": "wt-dev-e",
+      "primary_workstream": null,
       "document_range": {
         "start": 400,
         "end": 499,
@@ -60,6 +65,7 @@
     },
     {
       "branch": "wt-dev-f",
+      "primary_workstream": null,
       "document_range": {
         "start": 500,
         "end": 599,
@@ -183,15 +189,15 @@
       "status": "active",
       "type": "governance",
       "modules": [],
-      "scope": "固定分支、文档号段、开放 PR 和跨分支公共变更的协作及交付。",
+      "scope": "固定分支的工作树、主线分工和文档号段，以及开放 PR 和跨分支公共变更的协作与交付。",
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
+        "date": "2026-12-03",
         "reviewer": "Codex（本次自审）",
-        "scope": "第 2、4、6 节原建仓主机路径与公共 P 仓实际检出，核对 017、134 的开始工作入口。",
+        "scope": "第 2.1 节长期主线的登记和调整，核对六个分支的取值、文档号段与阶段实施分工。",
         "result": "accepted",
-        "evidence": "docs/verification/137-candidate-multiround-review.md"
+        "evidence": "docs/verification/005-fixed-branch-workstreams.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5028,6 +5034,39 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/005-fixed-branch-workstreams.md",
+        "related_documents": ["CHNHCM-005"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "ccbe4942a582d364013c9ebcbda6324c3cf0990b",
+        "working_tree": "dirty",
+        "change_description": "005 增加固定分支主线分工规则，六个分支使用同一登记字段。",
+        "environment": "公共仓 wt-dev-a 工作树。",
+        "scope": "长期主线、阶段实施分工和文档号段的登记边界。",
+        "purpose": "governance",
+        "conclusion": "已登记 A 的 X03 主线，B 至 F 的长期分工待确认。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "核对固定分支字段、已确认分工及各计划的原登记。",
+            "result": "passed",
+            "evidence": "docs/verification/005-fixed-branch-workstreams.md"
+          },
+          {
+            "check": "新增用例在原检查器上发现漏检，补充字段校验后复验通过。",
+            "result": "passed",
+            "evidence": "docs/verification/005-fixed-branch-workstreams.md"
+          },
+          {
+            "check": "make docs、git diff --check 及新增条款和报告的链接核对。",
+            "result": "passed",
+            "evidence": "docs/verification/005-fixed-branch-workstreams.md"
+          }
+        ],
+        "limitations": ["本次确认的长期分工仅涉及 wt-dev-a。"]
+      },
       {
         "path": "docs/verification/031-assignment-base-pay-write-access.md",
         "related_documents": [
