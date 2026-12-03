@@ -37,6 +37,7 @@ const names: Record<string, string> = {
   CANCELLED: '已取消',
   SEALED: '正式封存',
   BASIC: '基本工资',
+  BONUS: '一次性奖金',
   ALLOWANCE: '津贴',
   ABSENCE: '无薪缺勤',
   MEAL: '出勤餐补',
@@ -140,8 +141,8 @@ function Settlements({ session }: { session: Operator }) {
     v = view.data;
   const [selected, setSelected] = useState('');
   useDetailOpener(!!v);
-  function change(action: keyof typeof operations, candidateId = '') {
-    const body = { periodId, ...(candidateId ? { candidateId } : {}) };
+  function change(action: keyof typeof operations, candidateId = '', bonusOnly = false) {
+    const body = { periodId, ...(bonusOnly ? {bonusOnly} : {}), ...(candidateId ? { candidateId } : {}) };
     void cmd.run(
       action + JSON.stringify(body),
       async (header) => {
@@ -176,9 +177,9 @@ function Settlements({ session }: { session: Operator }) {
       feedback={cmd}
       actions={
         v?.canSeal && (
-          <Button variant="contained" disabled={cmd.busy} onClick={() => change('prepare')}>
+          <><Button variant="contained" disabled={cmd.busy} onClick={() => change('prepare')}>
             {v.results?.length ? '建立更正候选' : '准备正式封存'}
-          </Button>
+          </Button><Button disabled={cmd.busy} onClick={() => change('prepare', '', true)}>准备奖金单发</Button></>
         )
       }
     >
@@ -201,7 +202,7 @@ function Settlements({ session }: { session: Operator }) {
                   <select value={candidate.id} onChange={(e) => setSelected(e.target.value)}>
                     {pending.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {recordedTime(c.recordedAt)} · {cents(c.grossCents)} 元
+                        {c.bonusOnly ? '奖金单发' : '常规工资'} · {recordedTime(c.recordedAt)} · {cents(c.grossCents)} 元
                       </option>
                     ))}
                   </select>
@@ -291,7 +292,7 @@ function Settlements({ session }: { session: Operator }) {
                 .filter((c) => ['CANCELLED', 'SUPERSEDED'].includes(c.state))
                 .map((c) => (
                   <p key={c.id}>
-                    {recordedTime(c.recordedAt)} · {cents(c.grossCents)} 元 ·{' '}
+                    {c.bonusOnly ? '奖金单发' : '常规工资'} · {recordedTime(c.recordedAt)} · {cents(c.grossCents)} 元 ·{' '}
                     {c.state === 'CANCELLED' ? '已取消' : '已有后继'} · {c.id}
                   </p>
                 ))}

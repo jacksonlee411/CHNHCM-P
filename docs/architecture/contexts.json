@@ -358,6 +358,16 @@
           "entry_source": "apps/web/src/features/compensation/AllowancePanel.tsx",
           "source": "internal/contexts/compensation/infra/postgres/allowances.go",
           "evidence": "docs/verification/225-payroll-product-acceptance.md"
+        },
+        {
+          "module": "M09",
+          "capability": "年度奖金名单、硬预算及逐人授予",
+          "state": "verified_slice",
+          "scope": "按人保存冻结名单和后继依据，登记单池额度，按行预占、释放和转授，合成制度可采用具名系数。",
+          "entry": "/compensation/bonus-cycles",
+          "entry_source": "apps/web/src/features/compensation/BonusCycles.tsx",
+          "source": "internal/contexts/compensation/infra/postgres/bonus_cycle.go",
+          "evidence": "docs/verification/223-annual-bonus.md"
         }
       ]
     },
@@ -373,7 +383,7 @@
           "module": "M10",
           "capability": "单日历个人基本工资试算",
           "state": "verified_slice",
-          "scope": "选取人员及任职、工资期和按日映射，按来源序列连续采用，以原报价、完整期分母和实际覆盖分段试算，查回原件及取消记录。正式结算及奖金阶段待实施。",
+          "scope": "选取人员及任职、工资期和按日映射，按来源序列连续采用，以原报价、完整期分母和实际覆盖分段试算，查回原件及取消记录。",
           "entry": "/payroll/workbench",
           "entry_source": "apps/web/src/features/payroll/Workbench.tsx",
           "source": "internal/contexts/payroll/infra/postgres/trial.go",
@@ -398,6 +408,16 @@
           "entry": "/payroll/settlement",
           "entry_source": "apps/web/src/features/payroll/SettlementForm.tsx",
           "source": "internal/contexts/payroll/infra/postgres/settlement.go"
+        },
+        {
+          "module": "M10",
+          "capability": "一次性奖金封存及跨批次消费",
+          "state": "verified_slice",
+          "scope": "常规工资及奖金单发通过原授予唯一消费，保留已确认工资、项目映射及本次应付变动。",
+          "entry": "/payroll/settlement",
+          "entry_source": "apps/web/src/features/payroll/SettlementForm.tsx",
+          "source": "internal/contexts/payroll/infra/postgres/bonus.go",
+          "evidence": "docs/verification/223-annual-bonus.md"
         }
       ]
     },

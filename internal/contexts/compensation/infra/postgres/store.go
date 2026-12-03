@@ -10,6 +10,7 @@ import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
+	person "chnhcm.local/chnhcm/internal/contexts/personnel/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -18,6 +19,8 @@ import (
 )
 
 type Store struct {
+	RosterPeople     func(context.Context) ([]string, error)
+	People           func(context.Context, foundation.Credentials, []string, string) ([]person.Summary, string, error)
 	Pool             *pgxpool.Pool
 	Instance         string
 	Guard            func(context.Context, pgx.Tx, foundation.Credentials) (access.Guard, error)
@@ -38,10 +41,13 @@ type unit struct {
 }
 
 func (s *Store) within(ctx context.Context, credentials foundation.Credentials, write bool, fn func(context.Context, *unit) error) error {
+	return s.withActivity(ctx, credentials, write, true, fn)
+}
+func (s *Store) withActivity(ctx context.Context, credentials foundation.Credentials, write, active bool, fn func(context.Context, *unit) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	opts := pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
-	if !write {
+	if !write && active {
 		// Touch the session before starting a consistent snapshot. Parallel menu
 		// and detail reads must not update the same row in repeatable read.
 		if err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -53,6 +59,8 @@ func (s *Store) within(ctx context.Context, credentials foundation.Credentials, 
 		}); err != nil {
 			return err
 		}
+	}
+	if !write {
 		opts.IsoLevel = pgx.RepeatableRead
 	}
 	return pgx.BeginTxFunc(ctx, s.Pool, opts, func(tx pgx.Tx) error {

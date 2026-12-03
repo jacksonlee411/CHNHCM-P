@@ -1,0 +1,235 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"fmt"
+	"maps"
+	"reflect"
+	"strings"
+	"testing"
+
+	f "chnhcm.local/chnhcm/internal/foundation"
+)
+
+const bonusPath = "/api/v1/compensation/bonus-cycles"
+
+func TestAnnualBonusToPayable(t *testing.T) {
+	x := newPayrollPlan(t, "YEAR", "合成年度奖员工", "180000", true)
+	x.award("FIRST", "2026-11-01", "", nil)
+	x.mapping(12, "")
+	period := x.period("2027-08", "CALENDAR")
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226("2027-08", "15000", "0")
+	prepare := func(single bool) planBody {
+		return x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period, "bonusOnly": single}, f.NewID(), 200)
+	}
+	confirm := func(result planBody, code int) planBody {
+		return x.b.call("POST", x.term+"/settlement/confirm", planBody{"candidateId": result["id"], "periodId": period}, f.NewID(), code)
+	}
+	initial := confirm(prepare(false), 200)
+	if initial["grossCents"] != 1500000.0 {
+		t.Fatal("原工资", initial)
+	}
+	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt=2027-04-01", nil, "", 200)
+	component := component210(plan["record"].(planBody), "BONUS")["id"]
+	grantMap := planBody{"componentId": component, "purpose": "ONE_TIME_BONUS", "from": "2026-11-01", "frequency": "ONCE", "factor": 1, "item": "BONUS", "expectedRevision": ""}
+	x.b.call("POST", payrollAPI+"/mappings", grantMap, f.NewID(), 200)
+	policy := planBody{"name": "合成年度奖", "planId": x.plan, "componentId": component, "periodFrom": "2026-08-01", "periodThrough": "2027-07-31", "censusDate": "2027-04-02", "qualificationDate": "2027-04-01", "targetDate": "2027-04-01", "effectiveDate": "2027-08-01", "openDate": "1900-01-01", "closeDate": "9999-12-31", "capCents": 2000000, "synthetic": true}
+	create := planBody{"action": "CREATE", "policy": policy}
+	key := f.NewID()
+	receipt := x.b.call("POST", bonusPath, create, key, 200)
+	id := receipt["cycleId"].(string)
+	if x.b.call("POST", bonusPath, create, key, 200)["cycleId"] != id {
+		t.Fatal("同号重复建册")
+	}
+	path := bonusPath + "/" + id
+	sheet := func() planBody { return x.b.call("GET", path, nil, "", 200) }
+	lines := sheet()["lines"].([]any)
+	if len(lines) != 1 {
+		t.Fatalf("按人建册 %d", len(lines))
+	}
+	l := lines[0].(planBody)
+	if l["basis"].(planBody)["issue"] != "待补已确认绩效" {
+		t.Fatal("缺绩效", l)
+	}
+	// A second qualifying post requires an explicit salary assignment. Reopening
+	// the original roster still returns the first post until the successor is adopted.
+	x.secondPost("2027-03-01")
+	in := planBody{"action": "FREEZE", "personId": x.sample.person, "expectedRoster": 1, "lineId": l["id"], "coefficient": "1.2", "performanceRef": "M17 合成样本 v1"}
+	preview := func() planBody { return x.b.call("POST", path+"/preview", in, f.NewID(), 200) }
+	both := preview()
+	if len(both["posts"].([]any)) != 2 || both["issue"] != "请选择唯一发薪任职" {
+		t.Fatal("双岗", both)
+	}
+	if len(sheet()["lines"].([]any)[0].(planBody)["basis"].(planBody)["posts"].([]any)) != 1 {
+		t.Fatal("冻结原件发生变化")
+	}
+	in["assignmentId"] = x.id
+	b := preview()
+	if b["base"] != "180000.00" && b["base"] != "180000" || b["serviceMonths"] != 9.0 || b["uncappedCents"] != 2025000.0 || b["suggestedCents"] != 2000000.0 {
+		t.Fatalf("年度奖金独立预期不符 %+v", b)
+	}
+	in["preview"] = b
+	// A real retroactive transfer invalidates the preview but preserves the frozen source.
+	root := "/api/v1/assignments/" + x.id
+	transferDay := "2027-04-01"
+	dept := departmentCreateBody("BONUS-RD", x.sample.bu)
+	dept["effectiveDate"] = "2026-11-01"
+	nextDept := x.b.call("POST", "/api/v1/departments", dept, f.NewID(), 201)["departmentId"]
+	policies := x.b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+	x.b.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policies["version"], "row": planBody{"id": f.NewID(), "category": "Employee", "purpose": "transfer", "mode": "JobOnly", "from": transferDay}}, f.NewID(), 200)
+	current := x.b.call("GET", root+"?businessAt="+transferDay, nil, "", 200)
+	x.b.call("POST", root+"/transfers", planBody{"expectedSourceVersion": current["sourceVersion"], "businessDate": transferDay, "department": nextDept, "job": x.sample.job, "notice": "年度奖冻结后收到的调令"}, f.NewID(), 200)
+	x.b.call("POST", path, in, f.NewID(), 409)
+	original := sheet()["lines"].([]any)[0].(planBody)["basis"].(planBody)
+	if !reflect.DeepEqual(original, l["basis"]) {
+		t.Fatal("调动改写冻结原件")
+	}
+	in["preview"] = preview()
+	x.b.call("POST", path, in, f.NewID(), 200)
+	op := func(action string, amount int, ref string) planBody {
+		return planBody{"action": action, "lineId": l["id"], "expectedRoster": 2, "expectedAllocation": 0, "amountCents": amount, "reference": ref}
+	}
+	fund := func(n int, ref string) { x.b.call("POST", path, op("FUND", n, ref), f.NewID(), 200) }
+	fund(1900000, "合成拨付 A")
+	reserve := op("RESERVE", 2000000, "")
+	denied := x.b.call("POST", path, reserve, f.NewID(), 409)
+	if !strings.Contains(fmt.Sprint(denied), "1000.00") || sheet()["availableCents"] != 1900000.0 {
+		t.Fatal("缺口与余额", denied)
+	}
+	fund(100000, "合成拨付 B")
+	x.b.call("POST", path, reserve, f.NewID(), 200)
+	g := op("GRANT", 0, "")
+	g["expectedAllocation"] = 1
+	gkey := f.NewID()
+	first := x.b.call("POST", path, g, gkey, 200)
+	replay := x.b.call("GET", "/api/v1/compensation/bonus-receipts/"+gkey, nil, "", 200)
+	repeat := x.b.call("POST", path, maps.Clone(g), f.NewID(), 200)
+	if first["grantId"] != replay["grantId"] || first["grantId"] != repeat["grantId"] || sheet()["availableCents"] != 0.0 {
+		t.Fatal("个人授予或余额", first, replay, repeat)
+	}
+	x.assess226("2027-08", "35000", "0")
+	regular, single := prepare(false), prepare(true)
+	if single["grossCents"] != 3500000.0 || regular["grossCents"] != 3500000.0 {
+		t.Fatal("单发及常规候选", single, regular)
+	}
+	type sealResponse struct {
+		status int
+		body   planBody
+		err    error
+	}
+	start := make(chan struct{})
+	done := make(chan sealResponse, 2)
+	for i, session := range []*browser{x.b, x.f.login("admin", x.f.password)} {
+		candidate := []planBody{single, regular}[i]
+		go func() {
+			<-start
+			status, body, err := session.response("POST", x.term+"/settlement/confirm", planBody{"candidateId": candidate["id"], "periodId": period}, f.NewID())
+			done <- sealResponse{status, body, err}
+		}()
+	}
+	close(start)
+	success, conflict := 0, 0
+	for range 2 {
+		response := <-done
+		must(t, response.err)
+		switch response.status {
+		case 200:
+			success++
+			if response.body["netDeltaCents"] != 2000000.0 {
+				t.Fatal("应付奖金差额", response.body)
+			}
+		case 409:
+			conflict++
+		default:
+			t.Fatal("跨批次封存返回", response.status, response.body)
+		}
+	}
+	if success != 1 || conflict != 1 || x.f.scalar("SELECT count(*) FROM payroll.bonus_consumption") != 1 || x.f.scalar("SELECT count(*) FROM compensation.bonus_grant") != 1 || x.f.scalar("SELECT count(*) FROM payroll.payable WHERE delta_cents=2000000") != 1 {
+		t.Fatal("跨批次封存须仅一张奖金应付")
+	}
+	x.restart()
+	if x.b.call("GET", "/api/v1/compensation/bonus-receipts/"+gkey, nil, "", 200)["grantId"] != first["grantId"] {
+		t.Fatal("重启丢失原号")
+	}
+	x.checkConcurrentBonus(policy)
+	x.f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='bonus.read'", x.b.subject)
+	x.b.call("GET", path, nil, "", 403)
+	x.b.call("GET", "/api/v1/compensation/bonus-receipts/"+gkey, nil, "", 403)
+}
+
+// Two independent employees draw from the same hard pool in separate sessions.
+func (x *payrollCase) checkConcurrentBonus(policy planBody) {
+	t := x.t
+	day := "2026-11-01"
+	person := x.b.call("POST", "/api/v1/persons", planBody{"submissionId": f.NewID(), "name": "合成奖金第二人", "primaryDocument": planBody{"kind": "passport", "number": "TEST-BONUS-222"}}, "", 200)["id"].(string)
+	hire := x.b.call("POST", "/api/v1/hires", planBody{"person": person, "employer": x.sample.entity, "department": x.sample.dep, "job": x.sample.job, "arrival": day, "location": x.sample.locations[0], "notice": "年度奖合成样本"}, f.NewID(), 200)
+	other := *x
+	other.id = hire["assignment"].(string)
+	other.pay = "/api/v1/compensation/assignments/" + other.id + "/base-pay"
+	root := "/api/v1/assignments/" + other.id
+	x.f.exec("INSERT INTO access.fixture_base_pay_grant SELECT $1,$2,$3,unnest(ARRAY['read','history','first','use'])", x.f.instance, x.b.subject, other.id)
+	x.b.call("POST", root+"/grade-records", planBody{"businessDate": day, "expectedSourceVersion": x.b.call("GET", root+"?businessAt="+day, nil, "", 200)["sourceVersion"], "grade": x.grade, "notice": "授予来源职级"}, f.NewID(), 200)
+	other.award("FIRST", day, "", nil)
+	policy = maps.Clone(policy)
+	policy["name"] = "合成并发硬池"
+	cycle := x.b.call("POST", bonusPath, planBody{"action": "CREATE", "policy": policy}, f.NewID(), 200)
+	path := bonusPath + "/" + cycle["cycleId"].(string)
+	sheet := func() planBody { return x.b.call("GET", path, nil, "", 200) }
+	lines := sheet()["lines"].([]any)
+	if len(lines) != 2 {
+		t.Fatal("双人预占前的名单", len(lines))
+	}
+	x.b.call("POST", path, planBody{"action": "FUND", "amountCents": 1000000, "reference": "并发拨付"}, f.NewID(), 200)
+	for _, l := range lines {
+		line := l.(planBody)
+		post := x.id
+		if line["personId"] == person {
+			post = other.id
+		}
+		freeze := planBody{"action": "FREEZE", "personId": line["personId"], "assignmentId": post, "expectedRoster": 1, "coefficient": "1", "performanceRef": "M17 合成样本 v2"}
+		freeze["preview"] = x.b.call("POST", path+"/preview", freeze, f.NewID(), 200)
+		x.b.call("POST", path, freeze, f.NewID(), 200)
+	}
+	type result struct {
+		line any
+		code int
+		err  error
+	}
+	start := make(chan struct{})
+	responses := make(chan result, 2)
+	for i, b := range []*browser{x.b, x.f.login("admin", x.f.password)} {
+		line := lines[i].(planBody)["id"]
+		go func() {
+			<-start
+			code, _, err := b.response("POST", path, planBody{"action": "RESERVE", "lineId": line, "expectedRoster": 2, "amountCents": 600000, "reason": "合成分配决定"}, f.NewID())
+			responses <- result{line, code, err}
+		}()
+	}
+	close(start)
+	var winner any
+	var refused int
+	for range 2 {
+		r := <-responses
+		must(t, r.err)
+		switch r.code {
+		case 200:
+			winner = r.line
+		case 409:
+			refused++
+		default:
+			t.Fatalf("并发预占返回 %d", r.code)
+		}
+	}
+	if winner == nil || refused != 1 || sheet()["availableCents"] != 400000.0 {
+		t.Fatal("硬池竞争结果错误")
+	}
+	cmd := planBody{"action": "GRANT", "lineId": winner, "expectedRoster": 2, "expectedAllocation": 1}
+	key := f.NewID()
+	receipt := x.b.call("POST", path, cmd, key, 200)
+	if x.b.call("POST", path, cmd, key, 200)["grantId"] != receipt["grantId"] || sheet()["availableCents"] != 400000.0 {
+		t.Fatal("重试或转授导致重复扣减")
+	}
+}

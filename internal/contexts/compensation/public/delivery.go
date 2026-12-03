@@ -68,6 +68,7 @@ type PayComponent struct {
 	Purpose   string `json:"purpose"`
 }
 type DeliveryFeed interface {
+	BonusGrants(context.Context, string, foundation.Period) ([]BonusGrant, error)
 	AllowanceOverlap(ctx context.Context, source, assignment string, span foundation.Period) (bool, error)
 	AllowanceStreams(context.Context, string) ([]string, error)
 	AllowanceHead(context.Context, string) (int64, error)

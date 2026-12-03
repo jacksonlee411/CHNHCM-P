@@ -90,8 +90,11 @@ func (rt *Runtime) catalogEntry(ctx context.Context, c foundation.Credentials, e
 			return v.Assign, e
 		}
 		return v.Read, e
-	case "plan", "rate", "planRecommendation":
+	case "plan", "rate", "planRecommendation", "bonusCycle":
 		v, e := rt.Compensation.Menu(ctx, c)
+		if entry == "bonusCycle" {
+			return v.Bonus, e
+		}
 		if entry == "planRecommendation" {
 			return v.Recommendations, e
 		}
