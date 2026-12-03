@@ -415,6 +415,9 @@ def validate_governance(root, registry):
         if not isinstance(branch.get('branch'), str) or type(limits.get('start')) is not int or type(limits.get('end')) is not int:
             errors.append('invalid branch document range')
             continue
+        workstream = branch.get('primary_workstream')
+        require('primary_workstream' in branch and (workstream is None or nonempty(workstream)),
+                f'{branch["branch"]}: primary_workstream must be present and contain text or null')
         ranges[branch['branch']] = range(limits['start'], limits['end'] + 1)
 
     require(governance.get('legacy_documents') == [], 'legacy_documents must be empty; numbered documents have no format exemption')

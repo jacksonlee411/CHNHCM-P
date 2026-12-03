@@ -85,4 +85,4 @@ HR 负责人用本目录确定员工、经理和专业经办人能看什么、�
 
 Oracle Fusion Cloud HCM 用数据角色组合工作职责与数据安全范围，并建议优先按 HR 责任范围管理人群，减少角色和范围定义的数量。支持任职级安全的业务可按任职匹配实际责任，工资核算定义另有可复用的安全范围。本项目采用这种分工，同时沿用 028 的完整授予及 213 的直接生效规则。[Fusion 数据角色](https://docs.oracle.com/en/cloud/saas/human-resources/faqbs/data-roles.html) · [责任范围最佳实践](https://docs.oracle.com/en/cloud/saas/human-resources/faqbs/best-practices-for-data-roles-and-security-profiles.html) · [任职范围](https://docs.oracle.com/en/cloud/saas/human-resources/fawhr/assignments.html) · [工资核算范围](https://docs.oracle.com/en/cloud/saas/human-resources/faigp/create-payroll-security-profiles.html)
 
-本机 PeopleSoft HR91 的「HR Administrator → 许可权列表」和「核心行级别安全性 → 安全性访问类型」分别展示工作职责与数据范围。客户配置范围时先定业务对象，再列可用条件和取值。分配职责后可以查回所用的角色及范围。薪酬计划准用见 035，逐份授予与工资保存分别见 028、031。菜单、原记录与原型调整见 [033 本机实页复评](../../plans/033-access-management-prototype-design.md#ps-local-review)。
+本机 PeopleSoft HR91 的「HR Administrator → 许可权列表」和「核心行级别安全性 → 安全性访问类型」分别展示工作职责与数据范围。客户配置范围时先定业务对象，再列可用条件和取值。分配职责后可以查回所用的角色及范围。薪酬计划准用见 035，逐份授予与工资保存分别见 028、031。菜单、原记录与原型调整见 [033 本机实页复评](../../archive/plans/033-access-management-prototype-design.md#ps-local-review)。
