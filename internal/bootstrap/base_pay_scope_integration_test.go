@@ -324,15 +324,25 @@ func TestBasePayScopeTwoSessions(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("首会话未取得守卫")
 			}
+			// 第二笔请求尚未启动，先记下持有守卫的数据库连接。
+			holder := p.scalar(`SELECT pid FROM pg_stat_activity WHERE datname=current_database()
+				AND usename='chnhcm_api' AND state='idle in transaction'`)
 			if save == nil {
 				save = start(p.clerk, payPath(term), in, key)
 			} else {
 				retract = start(p.root, "/api/v1/access/commands", revoke, "")
 			}
 			deadline := time.Now().Add(2 * time.Second)
-			for p.scalar("SELECT count(*) FROM pg_stat_activity WHERE usename='chnhcm_api' AND cardinality(pg_blocking_pids(pid))>0") == 0 {
+			var waiter int
+			for {
+				waiter = p.scalar(`SELECT coalesce((SELECT pid FROM pg_stat_activity
+					WHERE datname=current_database() AND usename='chnhcm_api'
+					AND $1::integer = ANY(pg_blocking_pids(pid))), 0)`, holder)
+				if waiter != 0 {
+					break
+				}
 				if time.Now().After(deadline) {
-					t.Fatal("次会话没有等待首会话")
+					t.Fatalf("次会话没有等待首会话 %d", holder)
 				}
 				time.Sleep(10 * time.Millisecond)
 			}
@@ -380,7 +390,22 @@ func TestBasePayScopeTwoSessions(t *testing.T) {
 			if a, b := p.count(term, key); a != n || b != n {
 				t.Fatalf("新增核定 %d，成功回执 %d", a, b)
 			}
-			t.Logf("%s 撤销号 %s 工资号 %s 新核定 %d 成功回执 %d", order, revoke.Request, key, n, n)
+			if order == "proxy-only" {
+				proxy := p.duty(p.role, scopeOf(p.operations, p.grade, p.a), true)
+				p.revoke(p.wangGrant)
+				p.duty(p.role, scopeOf(p.x.dep, p.grade, p.a), false)
+				p.duty(p.role, scopeOf(p.operations, p.grade, p.b), false)
+				p.duty(p.dutyRole("首次定薪", "first"), scopeOf(p.operations, p.grade, p.a), false)
+				later := payInput(p.clerk, term, "2026-12-17", "ADJUST", p.a, "8600")
+				p.revoke(proxy)
+				before := p.salaryFacts(term)
+				newKey := foundation.NewID()
+				p.clerk.call("POST", payPath(term), later, newKey, 403)
+				if _, receipts := p.count(term, newKey); receipts != 0 || p.salaryFacts(term) != before {
+					t.Fatal("仅余不同部门、计划或动作的本职时产生了新工资")
+				}
+			}
+			t.Logf("%s 撤销号 %s 工资号 %s 新核定 %d 成功回执 %d，数据库连接 %d 等待 %d", order, revoke.Request, key, n, n, waiter, holder)
 		})
 	}
 }

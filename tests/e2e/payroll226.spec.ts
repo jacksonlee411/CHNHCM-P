@@ -572,12 +572,14 @@ for (const zoomed of [false, true])
         await wageTask();
         await openLink(actor, '成本与过账');
         const path = '/cost/results/' + result.id;
-        await action(actor, '开放会计期', path);
-        await action(actor, '生成成本凭证', path);
+        const postingMonth = zoomed ? '2027-09' : '2027-08';
+        await action(actor, '开放会计期', path, { 会计期间: postingMonth });
+        const voucher = await action(actor, '生成成本凭证', path, { 会计期间: postingMonth });
+        expect(voucher).toMatchObject({ resultId: result.id, postingMonth });
         expect((await action(actor, '登记过账回执', path, { 渠道回执号: 'GL-' + result.id })).channel).toBe(
           'LOCAL_TEST',
         );
-        await action(actor, '关闭会计期', path);
+        await action(actor, '关闭会计期', path, { 会计期间: postingMonth });
       } finally {
         if (zoom) await zoom.close();
         else await ctx.close();
