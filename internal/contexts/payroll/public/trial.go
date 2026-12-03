@@ -6,6 +6,9 @@ import (
 )
 
 type Access struct {
+	Group     bool `json:"group"`
+	Assign    bool `json:"assign"`
+	Calendar  bool `json:"calendar"`
 	Read      bool `json:"read"`
 	History   bool `json:"history,omitempty"`
 	Run       bool `json:"run"`
@@ -19,7 +22,6 @@ type Calendar struct {
 }
 type CalendarCommand struct {
 	Month string `json:"month"`
-	Basis string `json:"basis"`
 }
 type DeskQuery struct {
 	Passive                                bool
@@ -32,15 +34,19 @@ type TrialSummary struct {
 	RecordedAt string `json:"recordedAt"`
 }
 type Term struct {
-	RecordNumber int            `json:"recordNumber"`
-	Primary      bool           `json:"primary"`
-	CanRun       bool           `json:"canRun"`
-	History      bool           `json:"history"`
-	Issue        string         `json:"issue,omitempty"`
-	Latest       *TrialSummary  `json:"latest,omitempty"`
-	Sources      []Source       `json:"sources,omitempty"`
-	Trials       []TrialSummary `json:"trials,omitempty"`
-	Blocker      *Source        `json:"blocker,omitempty"`
+	RunMembers    []string       `json:"runMembers,omitempty"`
+	RunAllowed    bool           `json:"runAllowed"`
+	CanAssign     bool           `json:"canAssign"`
+	CombinedGross string         `json:"combinedGross,omitempty"`
+	RecordNumber  int            `json:"recordNumber"`
+	Primary       bool           `json:"primary"`
+	CanRun        bool           `json:"canRun"`
+	History       bool           `json:"history"`
+	Issue         string         `json:"issue,omitempty"`
+	Latest        *TrialSummary  `json:"latest,omitempty"`
+	Sources       []Source       `json:"sources,omitempty"`
+	Trials        []TrialSummary `json:"trials,omitempty"`
+	Blocker       *Source        `json:"blocker,omitempty"`
 
 	Assignment string `json:"assignmentId"`
 	Person     string `json:"personId"`
@@ -56,25 +62,55 @@ type Desk struct {
 	Keyword     string `json:"keyword"`
 
 	Access
-	Terms       []Term     `json:"terms"`
-	Calendars   []Calendar `json:"calendars"`
-	DefaultDate string     `json:"defaultEffectiveDate"`
+	Terms       []Term      `json:"terms"`
+	Calendars   []PayPeriod `json:"calendars"`
+	DefaultDate string      `json:"defaultEffectiveDate"`
 }
 type Mapping struct {
+	Item      string `json:"item,omitempty"`
+	Deleted   bool   `json:"deleted,omitempty"`
 	Revision  string `json:"revision"`
 	From      string `json:"from"`
 	Frequency string `json:"frequency"`
 	Factor    int    `json:"factor"`
 }
 type MappingCommand struct {
-	Version   int64  `json:"version"`
+	Component string `json:"componentId"`
+	Purpose   string `json:"purpose"`
+	Item      string `json:"item"`
+	Delete    bool   `json:"delete,omitempty"`
 	From      string `json:"from"`
 	Frequency string `json:"frequency"`
 	Factor    int    `json:"factor"`
 	Expected  string `json:"expectedRevision"`
 }
+type MapComponent struct {
+	PlanCode  string `json:"planCode"`
+	ID        string `json:"id"`
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	Frequency string `json:"frequency"`
+	Purpose   string `json:"purpose"`
+}
+type MappingWindow struct {
+	Day     string   `json:"businessAt"`
+	Mapping *Mapping `json:"mapping,omitempty"`
+}
+type MappingSetup struct {
+	DefaultDate string          `json:"defaultEffectiveDate"`
+	Components  []MapComponent  `json:"components"`
+	Records     []Mapping       `json:"records"`
+	History     []Mapping       `json:"history"`
+	Changes     []SetupChange   `json:"changes"`
+	Coverage    []MappingWindow `json:"coverage"`
+}
 type Source struct {
-	Mappings []Mapping `json:"mappings"`
+	Stream       string    `json:"sourceId,omitempty"`
+	Name         string    `json:"name,omitempty"`
+	OriginalFrom string    `json:"originalFrom"`
+	Component    string    `json:"componentId"`
+	Purpose      string    `json:"purpose"`
+	Mappings     []Mapping `json:"mappings"`
 	foundation.Period
 	Version   int64    `json:"version"`
 	ID        string   `json:"deliveryId"`
@@ -101,7 +137,29 @@ type TrialRef struct {
 	Status string `json:"status"`
 	Month  string `json:"month"`
 }
+type AllowanceBasis struct {
+	Source           string `json:"sourceId"`
+	Name             string `json:"name"`
+	Mode             string `json:"mode"`
+	Entitlement      string `json:"entitlement"`
+	Month            string `json:"entitlementMonth"`
+	PlanRevision     string `json:"planRevision"`
+	PlanSource       string `json:"planSource"`
+	ScopeVersion     string `json:"scopeVersion"`
+	AssignmentSource string `json:"assignmentSource"`
+}
+type TimeBasis struct {
+	Revision string `json:"revision"`
+	Adoption string `json:"adoptionId"`
+	Kind     string `json:"kind"`
+	Days     int    `json:"days"`
+}
 type Line struct {
+	DisplayAmount string          `json:"displayAmount,omitempty"`
+	Time          *TimeBasis      `json:"time,omitempty"`
+	ResultItem    string          `json:"resultItem,omitempty"`
+	Allowance     *AllowanceBasis `json:"allowance,omitempty"`
+	Member        *MemberBasis    `json:"member,omitempty"`
 	foundation.Period
 	Award     string   `json:"awardId"`
 	Revision  string   `json:"revision"`
@@ -119,10 +177,15 @@ type Line struct {
 	Exact     string   `json:"exact"`
 }
 type Trial struct {
-	CalendarID string `json:"calendarId"`
-	Item       string `json:"item"`
-	Submission string `json:"submissionId"`
-	Watermark  int64  `json:"watermark"`
+	AttendanceRevision string               `json:"attendanceRevision,omitempty"`
+	AbsenceRevision    string               `json:"absenceRevision,omitempty"`
+	AllowanceWindows   *[]foundation.Period `json:"allowanceWindows,omitempty"`
+	AllowanceVersions  map[string]int64     `json:"allowanceVersions,omitempty"`
+	PeriodID           string               `json:"periodId"`
+	CalendarID         string               `json:"calendarId"`
+	Item               string               `json:"item"`
+	Submission         string               `json:"submissionId"`
+	Watermark          int64                `json:"watermark"`
 	TrialRef
 	Assignment       string   `json:"assignmentId"`
 	Person           string   `json:"personId"`
@@ -136,17 +199,28 @@ type Trial struct {
 	Gross            string   `json:"gross"`
 }
 type Receive struct {
+	Source   string `json:"sourceId,omitempty"`
 	Version  int64  `json:"version"`
 	Delivery string `json:"deliveryId"`
 }
+type TrialBatch struct {
+	Period      string   `json:"periodId"`
+	Assignments []string `json:"assignments"`
+}
 type Service interface {
+	Settlements
+	BatchReceipt(context.Context, foundation.Credentials, string) ([]Trial, error)
+	RunBatch(context.Context, foundation.Credentials, TrialBatch, string) ([]Trial, error)
+	GroupService
 	Menu(context.Context, foundation.Credentials, string) (Access, error)
 	Desk(context.Context, foundation.Credentials, DeskQuery) (Desk, error)
-	Calendar(context.Context, foundation.Credentials, CalendarCommand) (Calendar, error)
+	Calendar(context.Context, foundation.Credentials, CalendarCommand) (PayPeriod, error)
+	MappingSetup(context.Context, foundation.Credentials, string, string, []string) (MappingSetup, error)
 	Map(context.Context, foundation.Credentials, string, MappingCommand) (Mapping, error)
 	State(context.Context, foundation.Credentials, string) (TermState, error)
 	Receive(context.Context, foundation.Credentials, string, *Receive) (TermState, error)
 	Run(context.Context, foundation.Credentials, string, string, string) (Trial, error)
+	ReplayTrial(context.Context, foundation.Credentials, string) (Trial, error)
 	ReadTrial(context.Context, foundation.Credentials, string, bool) (Trial, error)
 	TrialReceipt(context.Context, foundation.Credentials, string) (Trial, error)
 }

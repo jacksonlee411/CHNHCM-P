@@ -27,7 +27,7 @@ check: docs boundaries runtime-tests
 	$(PNPM) typecheck
 	git diff --check
 smoke:
-	python3 scripts/local-bu.py smoke $(if $(SMOKE_PROFILE),--profile $(SMOKE_PROFILE)) -- $(SMOKE_ARGS)
+	python3 scripts/local-bu.py smoke $(if $(SMOKE_PROFILE),--profile $(SMOKE_PROFILE)) $(if $(SMOKE_FIXED_WEB),--fixed-web) -- $(SMOKE_ARGS)
 integration:
 	go test -tags=integration -timeout=20m ./tests/integration ./internal/bootstrap -count=1
 ci-preview:

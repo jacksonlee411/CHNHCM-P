@@ -9213,6 +9213,16 @@
   ],
   "experience_templates": [
     {
+      "document": "CHNHCM-221",
+      "source_record": "docs/reference/113-department-list-template.json",
+      "source_repository": "CubeBox，经本仓人员名录及共享列表接入",
+      "scope": "同月两份任职沿工资工作台复用桌面名单、紧凑行、原岗返回及键盘定位，对照本构建人员名录控制区。",
+      "implemented": true,
+      "verified": true,
+      "evidence": "docs/verification/225-payroll-product-acceptance.md",
+      "complete_asset_verified": false
+    },
+    {
       "document": "CHNHCM-033",
       "source_record": "docs/specs/x03/032-cross-module-responsibility-scope-matrix.md",
       "source_repository": "CHNHCM-P",
@@ -9340,12 +9350,14 @@
       "document": "CHNHCM-224",
       "source_record": "docs/assets/experience/224-payroll/design/catalog.json",
       "source_repository": "本地 PeopleSoft HRMS 9.1、CubeBox 离线页面核对记录、Oracle PeopleBooks 9.1 / 9.2.055 及 SAP 工资区域、发薪日和浮动薪酬手册",
-      "scope": "工资配置、来源采用、周期分配与履行的桌面设计参照。逐页区分本地组件观察、手册对照及项目自有规则。",
+      "scope": "工资配置、来源采用、周期分配与履行的桌面设计参照。逐页区分本地组件观察、手册对照及项目自有规则。制度期限与删除原件、计划整版保存及全期薪标覆盖、工资映射取版、任职办理权、双日历受限视图、按人津贴和周期分配等项目决定以本仓合同及原型复验为据。",
       "registered": true,
       "extracted": false,
-      "implemented": false,
-      "verified": false,
+      "implemented": true,
+      "verified": true,
       "complete_asset_verified": false,
+      "adoption_scope": "226 采用出勤与待遇双原件、双主体封存、封存后差额和分渠道回执的办理结构。",
+      "adoption_evidence": "docs/verification/226-payroll-settlement.md",
       "design_evidence": "docs/specs/m09/224-compensation-payroll-prototypes.md"
     },
     {
@@ -11830,6 +11842,41 @@
         "internal/bootstrap/first_hire_integration_test.go",
         "internal/bootstrap/appointment_decision_integration_test.go",
         "tests/e2e/first-hire.spec.ts"
+      ]
+    },
+    {
+      "id": "NATIVE-V223-SETTLEMENT-REVIEW",
+      "category": "verification",
+      "document": "CHNHCM-223",
+      "source": {
+        "repository": "CHNHCM",
+        "commit": "e518ff8ef8ea6cc3bf13bff04ba6228821ec0c09",
+        "path": "docs/verification/226-payroll-settlement.md",
+        "sha256": "2cbffcb52ec51d962ce582a2f1230aa48bec997d0b07f1b99ff1b1928df50e21"
+      },
+      "preserved_in": {
+        "file": "docs/verification/226-payroll-settlement.md"
+      },
+      "target_owner": "工资核算、工时、税费和资金验证维护者",
+      "disposition": "沿用原工资和回执样本，补验先出勤后缺勤、月中变价、税费更换主体和两次更正间尚未补款的情形。",
+      "state": {
+        "registered": true,
+        "extracted": true,
+        "implemented": true,
+        "verified": true
+      },
+      "verified_scope": "原候选出现三项失败。整改后的四个独立用例通过，逐项复核同日冲突、月中变价、换主体、未付余额、未知后受理，以及真实数据库的事件重送和旧账升级。",
+      "new_evidence": [
+        "docs/verification/223-phase-two-settlement-review.md",
+        "docs/verification/223-settlement-reconciliation.md"
+      ],
+      "target_files": [
+        "docs/verification/data/226-payroll-settlement/testdata/independent_test.go",
+        "internal/bootstrap/payroll_settlement_reconciliation_integration_test.go",
+        "internal/bootstrap/payroll_settlement_integration_test.go",
+        "internal/contexts/payroll/infra/postgres/settlement_cost_test.go",
+        "tests/e2e/payroll223.spec.ts",
+        "tests/e2e/payroll226.spec.ts"
       ]
     },
     {

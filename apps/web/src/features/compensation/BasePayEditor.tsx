@@ -66,6 +66,7 @@ export function BasePayEditor({
   }, 'fresh');
   const [day, setDay] = useState(initialDay);
   const [editedAmount, setEditedAmount] = useState<string>();
+  const [editedFactor, setFactor] = useState<string>();
   const [rateRevision, setRateRevision] = useState<string>();
   const [compare, setCompare] = useState(false);
   const [editedReason, setReason] = useState<string>();
@@ -107,10 +108,12 @@ export function BasePayEditor({
   const yearToMonth = action === 'ADJUST' && prior?.frequency === 'YEAR' && candidate?.frequency === 'MONTH';
   const priorMonthly = action === 'ADJUST' && prior?.frequency === 'MONTH' ? prior.amount : '';
   const suggestedMonthly = yearToMonth ? candidate?.guidance : priorMonthly;
-  const defaultAmount = keepOriginal ? award?.amount : annual ? candidate?.fixed : suggestedMonthly;
+  const factor = editedFactor ?? (keepOriginal ? award?.fullTimeFactor ?? '' : '');
+  const defaultAmount = keepOriginal ? (award?.fullTimeAmount ?? award?.amount) : annual ? candidate?.fixed : suggestedMonthly;
   const amount = annual ? (defaultAmount ?? '') : (editedAmount ?? defaultAmount ?? '');
   const dirty =
     day !== initialDay ||
+    (editedFactor !== undefined && editedFactor !== (target?.fullTimeFactor ?? '')) ||
     (editedAmount !== undefined && editedAmount !== (target?.amount ?? '')) ||
     rateRevision !== undefined ||
     reason !== originalReason ||
@@ -211,7 +214,7 @@ export function BasePayEditor({
     }
     if (!withdrawing) {
       if (correction ? reason !== originalReason : action === 'ADJUST' || reason !== '') command.reason = reason;
-      if (!correction || !keepOriginal || (editedAmount !== undefined && amount !== award?.amount)) {
+      if (!correction || !keepOriginal || editedFactor !== undefined || (editedAmount !== undefined && amount !== award?.amount)) {
         if (!day) {
           setIssue({ text: '请填写决定生效日期', field: 'effectiveDate' });
           return;
@@ -223,7 +226,7 @@ export function BasePayEditor({
         command.planId = candidate.planId;
         command.componentId = candidate.componentId;
         command.basisToken = candidate.token;
-        if (candidate.frequency === 'MONTH') command.amount = amount;
+        if (candidate.frequency === 'MONTH') { command.amount = amount; if (factor) command.fullTimeFactor = factor; }
       }
     }
     setIssue(undefined);
@@ -254,6 +257,7 @@ export function BasePayEditor({
     setDay(d);
     setCompare(false);
     setEditedAmount(undefined);
+    setFactor(undefined);
     setAutoPlan(undefined);
     setCandidatePage(1);
     setPlan(undefined);
@@ -334,6 +338,7 @@ export function BasePayEditor({
                   onChange={(e) => {
                     setPlan(e.target.value || undefined);
                     setEditedAmount(undefined);
+    setFactor(undefined);
                     setRateRevision(undefined);
                     setCompare(false);
                   }}
@@ -341,7 +346,7 @@ export function BasePayEditor({
                   <MenuItem value="">请选择</MenuItem>
                   {options.map((b) => (
                     <MenuItem key={b.planId} value={b.planId}>
-                      {[b.planCode, b.planName].filter(Boolean).join(' · ')}
+                      {[b.planCode, b.planName].filter(Boolean).join(' · ')}{b.recommendationRank && ' · 推荐顺序 ' + b.recommendationRank}
                     </MenuItem>
                   ))}
                 </ObjectTextField>
@@ -367,6 +372,7 @@ export function BasePayEditor({
                       onChange={(e) => {
                         setRateRevision(e.target.value || undefined);
                         setEditedAmount(undefined);
+    setFactor(undefined);
                       }}
                     >
                       <MenuItem value="">沿用原核定依据</MenuItem>
@@ -391,10 +397,11 @@ export function BasePayEditor({
                   <ObjectDetailField label="个人基本年薪">{money(amount)} 元/年</ObjectDetailField>
                 ) : (
                   (candidate || (correction && award?.frequency === 'MONTH')) && (
+                    <>
                     <ObjectTextField
                       required
                       id="pay-amount"
-                      label="个人基本工资（元/月）"
+                      label={factor ? "全职基本工资（元/月）" : "个人基本工资（元/月）"}
                       value={amount}
                       onChange={(e) => setEditedAmount(e.target.value)}
                       error={issue?.field === 'amount'}
@@ -407,6 +414,8 @@ export function BasePayEditor({
                       }
                       slotProps={{ htmlInput: { inputMode: 'decimal' } }}
                     />
+                    <ObjectTextField id="pay-fullTimeFactor" label="按全职报价核定的全职当量" value={factor} onChange={e => setFactor(e.target.value)} error={issue?.field === 'fullTimeFactor'} helperText={issue?.field === 'fullTimeFactor' ? issue.text : undefined} />
+                    </>
                   )
                 )}
                 <ObjectTextField

@@ -15,14 +15,16 @@ import (
 )
 
 type awardAdoption struct {
-	Currency  string                 `json:"currency"`
-	Frequency string                 `json:"frequency"`
-	Unit      string                 `json:"unit"`
-	Precision int                    `json:"precision"`
-	Day       string                 `json:"businessAt"`
-	Term      st.PayAssignment       `json:"term"`
-	Basis     c.PayBasis             `json:"basis"`
-	Sources   map[string]c.Reference `json:"sources"`
+	FullTimeAmount string                 `json:"fullTimeAmount,omitempty"`
+	FullTimeFactor string                 `json:"fullTimeFactor,omitempty"`
+	Currency       string                 `json:"currency"`
+	Frequency      string                 `json:"frequency"`
+	Unit           string                 `json:"unit"`
+	Precision      int                    `json:"precision"`
+	Day            string                 `json:"businessAt"`
+	Term           st.PayAssignment       `json:"term"`
+	Basis          c.PayBasis             `json:"basis"`
+	Sources        map[string]c.Reference `json:"sources"`
 }
 type awardVisibility struct {
 	plans, rates         []string
@@ -156,12 +158,11 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 	values := map[string]string{"legalEntity": term.Employer, "jobFamily": term.Family, "grade": term.Grade}
 	used := map[string]bool{"grade": true}
 	for _, m := range policy.Members {
-		if values[m.Dimension] == "" {
-			return nil, nil
+		if values[m.Dimension] != "" {
+			used[m.Dimension] = true
 		}
-		used[m.Dimension] = true
 	}
-	if !s.Scopes.Matches(policy, values) {
+	if s.Scopes.Evaluate(policy, values).Status != "ELIGIBLE" {
 		return nil, nil
 	}
 	var rr d.Record[d.RateTerms]
@@ -307,6 +308,10 @@ func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignm
 	if e = rows.Err(); e != nil {
 		return nil, e
 	}
+	ranks, e := s.recommendationRanks(ctx, u, day)
+	if e != nil {
+		return nil, e
+	}
 	for _, id := range ids {
 		adopt, e := s.resolveAward(ctx, u, term, day, id, false)
 		if e != nil {
@@ -314,9 +319,11 @@ func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignm
 		}
 		if adopt != nil && v.canChoose(adopt.Frequency) {
 			b := v.project(adopt)
+			b.RecommendationRank = ranks[id]
 			b.Token = adopt.Basis.Token
 			out = append(out, *b)
 		}
 	}
+	slices.SortStableFunc(out, func(a, b c.PayBasis) int { return compareRank(a.RecommendationRank, b.RecommendationRank) })
 	return out, nil
 }

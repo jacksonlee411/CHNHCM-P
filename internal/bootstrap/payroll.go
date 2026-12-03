@@ -8,6 +8,9 @@ import (
 )
 
 func (a *API) payrollRoutes(mux *http.ServeMux) {
+	a.worktimeRoutes(mux)
+	a.settlementRoutes(mux)
+	a.fulfillmentRoutes(mux)
 	const prefix = "/api/v1/payroll"
 	const term = prefix + "/assignments/{assignmentId}"
 	mux.HandleFunc("GET /api/v1/compensation/delivery-receipts/{submissionId}", func(w http.ResponseWriter, r *http.Request) {
@@ -39,18 +42,81 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 		v, e := a.Runtime.Payroll.Calendar(r.Context(), credentials(r), in)
 		respond(w, 200, v, e)
 	})
+	mux.HandleFunc("GET "+prefix+"/setup-receipts/{id}", func(w http.ResponseWriter, r *http.Request) {
+		v, e := a.Runtime.Payroll.SetupReceipt(r.Context(), credentials(r), r.PathValue("id"))
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("GET "+prefix+"/setup", func(w http.ResponseWriter, r *http.Request) {
+		v, e := a.Runtime.Payroll.Setup(r.Context(), credentials(r), r.URL.Query().Get("assignmentId"))
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("POST "+prefix+"/definitions", func(w http.ResponseWriter, r *http.Request) {
+		var in p.Definition
+		if _, e := decode(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Payroll.SaveDefinition(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("POST "+prefix+"/groups", func(w http.ResponseWriter, r *http.Request) {
+		var in p.GroupInput
+		if _, e := decode(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Payroll.SaveGroup(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("POST "+prefix+"/member-calendars", func(w http.ResponseWriter, r *http.Request) {
+		var in p.CalendarInput
+		if _, e := decode(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Payroll.PublishCalendar(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("POST "+term+"/membership", func(w http.ResponseWriter, r *http.Request) {
+		var in p.MembershipInput
+		if _, e := decode(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Payroll.AssignGroup(r.Context(), credentials(r), r.PathValue("assignmentId"), r.Header.Get("Idempotency-Key"), in)
+		respond(w, 200, v, e)
+	})
 	mux.HandleFunc("GET "+term, func(w http.ResponseWriter, r *http.Request) {
 		v, e := a.Runtime.Payroll.State(r.Context(), credentials(r), r.PathValue("assignmentId"))
 		respond(w, 200, v, e)
 	})
-	mux.HandleFunc("POST "+term+"/mapping", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET "+prefix+"/mappings", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		v, e := a.Runtime.Payroll.MappingSetup(r.Context(), credentials(r), q.Get("componentId"), q.Get("purpose"), q["businessAt"])
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("POST "+prefix+"/mappings", func(w http.ResponseWriter, r *http.Request) {
 		var in p.MappingCommand
 		if _, e := decode(r, &in); e != nil {
 			writeError(w, e)
 			return
 		}
-		v, e := a.Runtime.Payroll.Map(r.Context(), credentials(r), r.PathValue("assignmentId"), in)
+		v, e := a.Runtime.Payroll.Map(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
 		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("GET "+prefix+"/trial-batches/{submissionId}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("submissionId")
+		v, e := a.Runtime.Payroll.BatchReceipt(r.Context(), credentials(r), id)
+		respond(w, 200, map[string]any{"submissionId": id, "trials": v}, e)
+	})
+	mux.HandleFunc("POST "+prefix+"/trial-batches", func(w http.ResponseWriter, r *http.Request) {
+		var in p.TrialBatch
+		if _, e := decode(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Payroll.RunBatch(r.Context(), credentials(r), in, r.Header.Get("Idempotency-Key"))
+		respond(w, 200, map[string]any{"submissionId": r.Header.Get("Idempotency-Key"), "trials": v}, e)
 	})
 	mux.HandleFunc("POST "+term+"/receive", func(w http.ResponseWriter, r *http.Request) {
 		var in p.Receive
@@ -72,17 +138,21 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST "+term+"/trials", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Calendar string `json:"calendarId"`
+			Period string `json:"periodId"`
 		}
 		if _, e := decode(r, &in); e != nil {
 			writeError(w, e)
 			return
 		}
-		v, e := a.Runtime.Payroll.Run(r.Context(), credentials(r), r.PathValue("assignmentId"), in.Calendar, r.Header.Get("Idempotency-Key"))
+		v, e := a.Runtime.Payroll.Run(r.Context(), credentials(r), r.PathValue("assignmentId"), in.Period, r.Header.Get("Idempotency-Key"))
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("GET "+prefix+"/trials/{id}", func(w http.ResponseWriter, r *http.Request) {
 		v, e := a.Runtime.Payroll.ReadTrial(r.Context(), credentials(r), r.PathValue("id"), false)
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("GET "+prefix+"/trials/{id}/replay", func(w http.ResponseWriter, r *http.Request) {
+		v, e := a.Runtime.Payroll.ReplayTrial(r.Context(), credentials(r), r.PathValue("id"))
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("POST "+prefix+"/trials/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {

@@ -43,6 +43,13 @@
     "compensation": {
       "frontend": [
         "apps/web/src/features/payroll/Workbench.tsx",
+        "apps/web/src/features/payroll/Assessment.tsx",
+        "apps/web/src/features/payroll/AssignmentSettlementTasks.tsx",
+        "apps/web/src/features/payroll/Definitions.tsx",
+        "apps/web/src/features/payroll/Fulfillment.tsx",
+        "apps/web/src/features/payroll/SettlementForm.tsx",
+        "apps/web/src/features/payroll/Settlements.tsx",
+        "apps/web/src/features/payroll/TimeRecord.tsx",
         "apps/web/src/features/payroll/TrialFacts.tsx",
         "apps/web/src/features/compensation/BasePayEditor.tsx",
         "apps/web/src/features/compensation/BasePayFacts.tsx",
@@ -51,6 +58,8 @@
         "apps/web/src/features/compensation/PlanDetail.tsx",
         "apps/web/src/features/compensation/PlanComponents.tsx",
         "apps/web/src/features/compensation/PlanScope.tsx",
+        "apps/web/src/features/compensation/PlanEligibility.tsx",
+        "apps/web/src/features/compensation/AllowancePanel.tsx",
         "apps/web/src/features/compensation/PlanEditor.tsx",
         "apps/web/src/features/compensation/PlanFacts.tsx",
         "apps/web/src/features/compensation/PlanList.tsx",
@@ -69,12 +78,19 @@
         "compensation-plans210.spec.ts",
         "compensation214.spec.ts",
         "compensation217.spec.ts",
-        "payroll223.spec.ts"
+        "payroll223.spec.ts",
+        "payroll225.spec.ts",
+        "payroll226.spec.ts"
       ],
       "backend_prefixes": [
         "internal/contexts/payroll/",
         "internal/contexts/compensation/",
-        "internal/contexts/configuration/"
+        "internal/contexts/configuration/",
+        "internal/contexts/worktime/",
+        "internal/contexts/tax/",
+        "internal/contexts/contribution/",
+        "internal/contexts/payment/",
+        "internal/contexts/cost/"
       ],
       "backend_consumers": [
         "compensation"
@@ -362,7 +378,7 @@
   },
   "integration_prefixes": {
     "access_management": ["AccessManagement"],
-    "compensation": ["Compensation", "AssignmentBasePay", "PayrollTrial"],
+    "compensation": ["Compensation", "AssignmentBasePay", "Payroll", "Review225", "AttendanceMeal226", "DualPayerSeal226", "ContinuousSettlement226"],
     "recruiting": ["Recruiting"],
     "personnel": ["Personnel"],
     "businessunit": [

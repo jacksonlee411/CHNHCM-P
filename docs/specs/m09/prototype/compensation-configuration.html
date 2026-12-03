@@ -16,7 +16,7 @@
     header nav a { display:block; padding:.45rem .65rem; }
     header nav b { display:block; padding:.45rem .65rem .15rem; color:#536666; font-size:.85rem; }
     header .samples { margin-left:auto; }
-    header .samples nav { right:0; }
+    header .samples nav { right:0; max-height:calc(100dvh - 5rem); overflow-y:auto; }
     main { flex:1; min-height:0; display:flex; flex-direction:column; }
     .toolbar { background:#fff; border-bottom:1px solid #d7e0df; padding:.8rem max(1rem,calc((100vw - 1200px)/2)); display:flex; flex-wrap:wrap; align-items:center; gap:.6rem 1rem; }
     .toolbar h1 { font-size:1.25rem; margin:0 auto 0 0; }
@@ -73,7 +73,11 @@
       <a href="#professional">专业人员月薪计划</a><a href="#management">管理人员年薪计划</a>
       <a href="#plans?case=allowance">两计划同名津贴</a>
       <a href="#professional-edit?case=grades">一份计划覆盖两个职级</a>
+      <a href="#professional-edit?case=coverage-gap">计划跨过三月薪标空档</a>
       <a href="#rate-add">新增七月薪带</a><a href="#mistyped">七月上限误录</a>
+      <a href="#annual-edit">年标到期与后续版本</a><a href="#rate-limit">缩短薪标期限</a>
+      <a href="#july?case=rate-gap">删除七月薪标 · 前版已到期</a>
+      <a href="#professional-oct?case=plan-gap">删除十月计划 · 前版已到期</a>
       <a href="#duplicate-rate">重复建立 P5 月薪带</a>
       <a href="#invalid">指导值超出薪带</a><a href="#reader">薪酬只读</a><a href="#unavailable">仅有职级目录权</a>
     </nav></details>
@@ -90,9 +94,16 @@
     let draftBaseline = '';
     // The example picker changes this tab's synthetic persona. Normal navigation keeps it.
     let persona = sessionStorage.getItem('compensation-demo-persona') || 'admin';
-    let allowanceCase = false;
-    const draftValues = () => JSON.stringify([...screen.querySelectorAll('.fields input,.fields select')]
-      .map(input => [input.closest('.field').dataset.field, input.value]));
+    let sample = '';
+    const scopeMembers = ['外派未归','借调转出'];
+    const planPreviews = new Map();
+    let originalDraft;
+    const remainingMembers = () => [...screen.querySelectorAll('[data-member]')].map(row => row.dataset.member);
+    const draftValues = () => JSON.stringify([
+      [...screen.querySelectorAll('.fields input,.fields select')].map(input => [input.closest('.field').dataset.field, input.value]),
+      remainingMembers()
+    ]);
+    const escapeText = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
     const hasEdits = () => draftValues() !== draftBaseline;
     const link = (to, label, primary = false) =>
       `<a href="#${to}"${primary ? ' class="primary"' : ''}>${label}</a>`;
@@ -119,12 +130,13 @@
       professional: { code:'PRO-M', name:'专业人员月薪计划', family:'专业', type:'月薪薪带', rate:'monthly',
         second:['ALLOW', '岗位津贴', '固定额', '300.00 元/月'] },
       operations: { code:'OPS-M', name:'运营人员月薪计划', family:'运营', type:'月薪薪带', rate:'monthly' },
-      management: { code:'MGT-Y', name:'管理人员年薪计划', family:'管理', type:'年薪定额', rate:'annual',
+      management: { code:'MGT-Y', name:'管理人员年薪计划', family:'管理', type:'年薪定额', rate:'annual', validThrough:'2027-12-31',
         second:['BONUS', '目标绩效奖金', '目标比例', '基本工资年额 × 12.50%，目标 22,500.00 元/年'] }
     };
     function planAt(id, october = false) {
       if (id === 'professional' && october) return {...plans[id], second:['ALLOW','岗位津贴','固定额','350.00 元/月']};
-      if (id === 'operations' && allowanceCase) return {...plans[id], second:['ALLOW','岗位津贴','固定额','200.00 元/月']};
+      if (id === 'professional' && sample==='plan-gap') return {...plans[id], validThrough:'2027-08-31'};
+      if (id === 'operations' && sample==='allowance') return {...plans[id], second:['ALLOW','岗位津贴','固定额','200.00 元/月']};
       return plans[id];
     }
     const originPlanId = route => route && (Object.hasOwn(plans,route) ? route :
@@ -138,15 +150,25 @@
     const june = {...rates.monthly, period:'2027-01-01 至 2027-06-30'};
     const editorNote = '<p class="note">表单可试填。结果入口展示预置样例，输入仅在本页保留。</p>';
     const tab = (log) => `<div class="tabs"><strong>基本资料</strong>${link(log,'变更日志')}</div>`;
-    function listPage(kind) {
+    function listPage(kind, deleted) {
       const isPlan = kind === 'plans';
       const title = isPlan ? '薪酬计划' : '职级薪酬标准';
       const headers = isPlan ? ['计划编码','名称','适用对象','生效日期','状态'] :
         ['职级','标准','币种 / 频率','定额或区间','生效日期','状态'];
-      const rows = isPlan ? Object.entries(plans).map(([id,p]) =>
-        [p.code,link(id,p.name),'甲公司 · '+p.family+'系列 · P5','2027-01-01','启用']) : [
-        ['P5',link('monthly','P5 月薪标准'),'人民币 / 月','10,000.00–15,000.00 元/月','2027-01-01','启用'],
-        ['P5',link('annual','P5 年薪标准'),'人民币 / 年','180,000.00 元/年','2027-01-01','启用']];
+      const rows = isPlan ? Object.entries(plans).map(([id,p]) => {
+        const preview = planPreviews.get(id);
+        if (preview) {
+          const data = preview.after.meta;
+          return [escapeText(data['计划编码']),link(id+'-saved',escapeText(data['名称'])),escapeText(preview.after.scope),escapeText(data['生效日期']),'已保存样例'];
+        }
+        return [p.code,link(id,p.name),'甲公司 · '+p.family+'系列 · P5','2027-01-01','适用'];
+      }) : [
+        ['P5',link('monthly','P5 月薪标准'),'人民币 / 月','10,000.00–15,000.00 元/月','2027-01-01','适用'],
+        ['P5',link('annual','P5 年薪标准'),'人民币 / 年','180,000.00 元/年','2027-01-01','适用']];
+      if (persona==='admin' && Object.hasOwn(deletionSamples,deleted) && (deleted==='plan')===isPlan) {
+        const row = rows[deleted==='annual'?1:0];
+        row[1]=link('delete-'+deleted+'-current',isPlan?plans.professional.name:deletionSamples[deleted].rate.title);
+      }
       const controls = (persona === 'admin' ? link(isPlan ? 'plan-new' : 'rate-new','新建',true) : '') +
         '<form id="search" role="search"><label class="search">搜索<input name="q" placeholder="' +
         (isPlan ? '计划编码或名称' : '职级或频率')+'"></label><button>查询</button></form>';
@@ -157,8 +179,11 @@
       const october = record === 'oct', dated = october || record === 'jan';
       const p = planAt(id,october), selected = dated ? id+'-'+record : id;
       const start = october ? '2027-10-01' : '2027-01-01';
-      const period = record==='jan' ? '2027-01-01 至 2027-09-30' : '自 '+start+' 起';
-      const info = facts([['计划编码',p.code],['适用期间',period],['状态',october ? '尚未生效' : '启用'],['适用对象','甲公司 · '+p.family+'系列 · P5']]);
+      const end = p.validThrough || (record==='jan' ? '2027-09-30' : '');
+      const period = end ? start+' 至 '+end : '自 '+start+' 起';
+      const info = facts([['计划编码',p.code],['适用期间',period],['制度适用末日',p.validThrough || '未约定'],
+        ['状态',october ? '尚未生效' : '适用'],['适用对象','甲公司 · '+p.family+'系列 · P5'],
+        ['排除成员',id==='professional'?scopeMembers.join('、'):'无']]);
       const standard = october ? 'july' : dated ? 'june' : p.rate;
       const rows = [['BASIC','基本工资','职级标准',link(standard+'?from='+selected,'P5 · '+p.type)]];
       if (p.second) rows.push(p.second);
@@ -167,14 +192,62 @@
         (october ? '<span aria-current="date">2027-10-01</span>' : dated ? link(id+'-oct','2027-10-01') : '')+'</div>';
       const actions = id === 'professional' && !dated ? link(id+'-add','新增记录',true) : '';
       const correction = link(selected+'-edit','更正记录');
-      return layout(p.name,link('plans','返回列表')+actions+correction,
+      const deletion = october ? link('delete-plan','删除记录') : '';
+      return layout(p.name,link('plans','返回列表')+actions+correction+deletion,
         tab(selected+'-log') + dates + card('基本资料',info) + card('薪酬组成',table(['项编码','组成项','取值方式','约定'],rows)) +
         card('保存时依据',link((october?'july-source':'origin-'+p.rate)+'?from='+selected,'查看保存时引用的 P5 标准')));
+    }
+    const coverageExample = () => ['coverage-gap','coverage-full'].includes(sample);
+    const coveragePeriods = new Map([
+      ['2027-01-01/2027-06-30','整段'],
+      ['2027-01-01/2027-02-28','到二月底'],
+      ['2027-04-01/2027-06-30','四月起']
+    ]);
+    function coverageHelp() {
+      const gap = sample==='coverage-gap';
+      const rows = [['P5 · 月薪薪带','2027-01-01 至 2027-02-28',(gap?'2027-04-01':'2027-03-01')+' 至 2027-06-30'],
+        ['P4 · 月薪薪带','2027-01-01 至 2027-06-30','—']];
+      return card('所选薪带在本计划期间的覆盖',table(['共享标准','第一段','同一标准的后继'],rows)+
+        link('professional-edit?case='+(gap?'coverage-full':'coverage-gap'),gap?'查看三月无缝续版样例':'查看三月断档样例'));
+    }
+    function checkCoverageExample() {
+      const start = screen.querySelector('[data-field="生效日期"] input');
+      const end = screen.querySelector('[data-field="制度适用末日"] input');
+      const period = coveragePeriods.get(start.value+'/'+end.value);
+      const choice = [...screen.querySelectorAll('.grade-choice select')].find(input=>input.value==='P5 · 月薪薪带');
+      let control, message;
+      if (!period) {
+        control=end; message='此日期组合没有预置结果。可试2027-01-01 至 2027-06-30、2027-01-01 至 2027-02-28 或 2027-04-01 至 2027-06-30。';
+      } else if (sample==='coverage-gap' && period==='整段' && choice) {
+        control=choice;
+        const code=choice.closest('.composition').querySelector('[data-field="项编码"] input').value;
+        message=code+' / P5 从 2027-03-01 至 2027-03-31 缺少月薪带。计划未保存。';
+      }
+      if (!control) return true;
+      clearCoverageMessage();
+      const error=document.createElement('small');
+      error.id='coverage-feedback';
+      error.className='error';
+      error.setAttribute('role','alert');
+      error.textContent=message;
+      control.after(error);
+      control.setAttribute('aria-invalid','true');
+      control.setAttribute('aria-describedby',error.id);
+      control.focus();
+      return false;
+    }
+    function clearCoverageMessage() {
+      const control=screen.querySelector('[aria-describedby="coverage-feedback"]');
+      if (control) {
+        control.removeAttribute('aria-invalid');
+        control.removeAttribute('aria-describedby');
+      }
+      document.getElementById('coverage-feedback')?.remove();
     }
     function gradeOptions(frequency) {
       const options = [''];
       if (frequency === '月') {
-        if (new URLSearchParams(location.hash.split('?')[1]).get('case') === 'grades') options.push('P4 · 月薪薪带');
+        if (sample==='grades' || coverageExample()) options.push('P4 · 月薪薪带');
         options.push('P5 · 月薪薪带');
       }
       if (frequency === '年') options.push('P5 · 年薪定额');
@@ -184,7 +257,7 @@
       return '<div class="grade-choice">'+field('职级及引用标准',value,gradeOptions(frequency))+'<button type="button" data-remove-grade>移除此职级</button></div>';
     }
     function termFields(mode, value, frequency) {
-      if (mode === '职级标准') return '<div class="grade-choices">'+gradeChoice(value,frequency)+'</div><button type="button" data-add-grade>添加职级标准</button>';
+      if (mode === '职级标准') return '<div class="grade-choices">'+gradeChoice(value,frequency)+(coverageExample() && value==='P5 · 月薪薪带' ? gradeChoice('P4 · 月薪薪带',frequency) : '')+'</div><button type="button" data-add-grade>添加职级标准</button>';
       if (mode === '目标比例') return field('目标比例（%）',value)+field('基准项','',[''])+
         field('目标舍入','四舍五入至分');
       return field('金额',value);
@@ -215,30 +288,85 @@
           if (key === previous || (item.dataset.base && code === item.dataset.base)) opt.selected = true;
         }
         delete item.dataset.base;
+        showBaseError(select);
       }
+    }
+    function showBaseError(select) {
+      const field = select.closest('.field');
+      let message = field.querySelector('[role="alert"]');
+      if (select.value) {
+        message?.remove();
+        select.removeAttribute('aria-invalid');
+        select.removeAttribute('aria-describedby');
+        return;
+      }
+      if (!message) {
+        message = document.createElement('small');
+        message.id = select.id+'-error';
+        message.className = 'error';
+        message.setAttribute('role','alert');
+        message.textContent = '请选择同一计划内的其他基准项，或移除本目标比例项，再保存计划。';
+        select.after(message);
+      }
+      select.setAttribute('aria-invalid','true');
+      select.setAttribute('aria-describedby',message.id);
+    }
+    function scopeEditor(id, blank) {
+      const members = !blank && id==='professional' ? scopeMembers : [];
+      return '<div id="scope-members"><h3>排除成员</h3><ul>'+members.map(member =>
+        '<li data-member="'+member+'">'+member+'　<button type="button" data-remove-member aria-label="移除'+member+'">移除</button></li>').join('')+
+        '</ul><small>随本版计划保存</small></div>';
+    }
+    function readPlanDraft() {
+      const entries = group => [...group.querySelectorAll('.field')].filter(row=>!row.hidden).map(row => {
+        const control = row.querySelector('input,select');
+        return [row.dataset.field,control.tagName==='SELECT' ? control.selectedOptions[0]?.textContent || '' : control.value];
+      });
+      const meta = Object.fromEntries(entries(document.getElementById('plan-meta')));
+      const scope = meta['适用范围']==='指定范围' ? [meta['法律实体'],meta['职务系列'],meta['适用职级']].join(' · ') : meta['适用范围'];
+      const members = meta['适用范围']==='指定范围' ? remainingMembers() : [];
+      return {meta,scope,members,items:[...screen.querySelectorAll('.composition')].map(entries)};
+    }
+    function planSnapshot(draft) {
+      const show = pairs => facts(pairs.map(([k,v])=>[escapeText(k),escapeText(v||'未填写')]));
+      return card('计划资料',show(Object.entries(draft.meta)))+
+        card('本版适用范围',show([['适用对象',draft.scope],['排除成员',draft.members.join('、')||'无']]))+
+        card('本版薪酬组成',draft.items.map(pairs => '<h3>'+escapeText(pairs[0][1])+'</h3>'+show(pairs)).join('')||'无组成项');
+    }
+    function savedPlanPage(selected, original) {
+      const preview = planPreviews.get(selected);
+      if (!preview || (original && !preview.before)) return layout('资料不可用','',card('访问结果','所选资料不可用。'));
+      const draft = original ? preview.before : preview.after;
+      const name = escapeText(draft.meta['名称']);
+      if (original) return layout(name+' · 本次办理前的计划','',planSnapshot(draft),historyStrip(selected+'-saved','返回保存结果'));
+      const origin = preview.before ? link(selected+'-before','查看办理前的整版计划') : '';
+      return layout(name+' · 保存结果',link('plans','返回列表')+link(selected,'查看预置生效记录')+origin,planSnapshot(draft));
     }
     function planEdit(id, action, record = '') {
       const blank = action === 'new', creating = blank || action === 'filled', adding = action === 'add';
       const october = record === 'oct', p = planAt(id,october), annual = id === 'management';
       const selected = record ? id+'-'+record : id;
       const effective = blank ? '1900-01-01' : october || adding ? '2027-10-01' : '2027-01-01';
-      const meta = fields([field('计划编码',blank?'':p.code,null,!creating),field('名称',blank?'':p.name),field('说明',''),field('生效日期',effective,null,!creating && !adding),
-        field('适用范围',blank?'':'指定范围',['','企业通用','指定范围']),field('法律实体',blank?'':'甲公司'),field('职务系列',blank?'':p.family),
-        field('适用职级',blank?'':'P5'),field('办理原因',blank?'':adding||october?'岗位津贴调整':'建立制度',['','建立制度','岗位津贴调整'])]);
+      const meta = fields([field('计划编码',blank?'':p.code,null,!creating),field('名称',blank?'':p.name),field('说明',''),field('生效日期',effective),
+        field('制度适用末日',coverageExample()?'2027-06-30':adding || blank ? '' : p.validThrough || ''),
+        field('适用范围',blank?'':coverageExample()?'企业通用':'指定范围',['','企业通用','指定范围']),field('法律实体',blank?'':'甲公司'),field('职务系列',blank?'':p.family),
+        field('适用职级',blank?'':'P5')]);
       const second = p.second ? componentRow(p.second[1],p.second[0],p.second[2],annual ? '12.50' : p.second[3].split(' ')[0],annual,annual?'BASIC':'') : '';
       const items = blank ? '' : componentRow('基本工资','BASIC','职级标准','P5 · '+p.type,annual) + second;
-      const next = blank ? link('professional-filled','月薪计划填写样例',true)+link('management-filled','年薪计划填写样例') : link(adding?id+'-oct':selected,'查看保存结果样例',true);
+      const templates = blank ? link('professional-filled','月薪计划填写样例',true)+link('management-filled','年薪计划填写样例') : adding || creating ? link(adding?id+'-oct':selected,'查看保存结果样例') : '';
+      const next = (blank?'':'<button type="button" class="primary" data-save-plan="'+selected+'">保存计划</button>')+templates;
       return layout(blank ? '新建薪酬计划' : creating ? '新建薪酬计划 · 已填样例' : adding ? '新增计划生效记录' : '更正计划记录',
         next+link(creating ? 'plans' : selected,'取消'),
-        card('基本资料',meta) + card('薪酬组成','<div id="components">'+items+'</div><button type="button" id="add-component">添加固定额组成项</button>') + editorNote);
+        card('基本资料','<div id="plan-meta">'+meta+'</div>'+scopeEditor(id,blank)) + card('薪酬组成','<div id="components">'+items+'</div><button type="button" id="add-component">添加固定额组成项</button>') + (coverageExample()?coverageHelp():'') +
+        '<p class="note">保存计划可预览本页所填的整版资料。切换设计样例或刷新后重置。</p>');
     }
     function planLog(id, record) {
       const p = plans[id];
       const selected = record ? id+'-'+record : id;
       const sourceContext = record ? '?via='+selected+'-log' : '';
-      const rows = [['2027-01-01','新建','制度经办人',link((record?id+'-jan':id)+'-source'+sourceContext,'查看保存时的计划')]];
-      if (record) rows.unshift(['2027-10-01','新增记录','制度经办人',link(id+'-oct-source'+sourceContext,'查看十月保存的计划')]);
-      return layout(p.name+' · 变更日志',link(selected,'返回基本资料'),card('办理记录',table(['生效日期','操作','办理人','资料'],rows)));
+      const rows = [['2027-01-01','新建','林杉','2026-12-02 10:00:00',link((record?id+'-jan':id)+'-source'+sourceContext,'查看保存时的计划')]];
+      if (record) rows.unshift(['2027-10-01','新增记录','林杉','2026-12-02 10:12:00',link(id+'-oct-source'+sourceContext,'查看十月保存的计划')]);
+      return layout(p.name+' · 变更日志',link(selected,'返回基本资料'),card('办理记录',table(['生效日期','操作','办理人','记录时刻（北京时间）','资料'],rows)));
     }
     function rateFacts(r) {
       const data = [['职级','P5'],['适用期间',r.period],['币种','人民币'],['约定频率',r.amount ? '年' : '月'],
@@ -257,8 +385,10 @@
       const r = route === 'mistyped' ? wrong : ['july','corrected'].includes(route) ? july :
         route.startsWith('june') ? june : isAnnual ? rates.annual : rates.monthly;
       const reader = persona === 'reader';
-      const actions = reader ? '' : route === 'annual' ? link('annual-edit'+suffix,'更正记录',true) : route === 'monthly' ? link('rate-add'+suffix,'新增记录',true) :
+      const edit = reader ? '' : route === 'annual' ? link('annual-edit'+suffix,'更正记录',true) : route === 'monthly' ? link('rate-add'+suffix,'新增记录',true)+link('rate-limit'+suffix,'更正记录') :
         route === 'mistyped' ? link('rate-correct'+suffix,'更正记录',true) : '';
+      const target = {july:'rate',mistyped:'mistyped',corrected:'corrected'}[route];
+      const actions = edit + (!reader && target ? link('delete-'+target+suffix,'删除记录') : '');
       const date = (key, label, active) => active ? '<span aria-current="date">'+label+'</span>' : link(key+suffix,label);
       const hasMistake = route==='mistyped' || route==='june-wrong';
       const hasCorrection = route==='corrected' || route==='june-corrected';
@@ -268,26 +398,116 @@
         (after ? date(later,'2027-07-01',r.start==='2027-07-01') : '')+'</div>';
       const log = hasCorrection ? 'correction-log' : hasMistake ? 'mistyped-log' : isAnnual ? 'annual-log' :
         after ? 'july-log' : 'monthly-log';
+      const end = route.startsWith('june') && sample==='rate-gap' ? '2027-06-30' : '未约定';
       return layout(r.title,back+actions,(reader ? '<p>薪酬查询者 · 只读</p>' : tab(log+suffix))+dates+
-        card(r.start==='2027-07-01' ? '基本资料 · 尚未生效' : '基本资料',rateFacts(r)));
+        card(r.start==='2027-07-01' ? '基本资料 · 尚未生效' : '基本资料',rateFacts(r)+facts([['制度适用末日',end]])));
     }
+    const rateForms = {
+      'rate-new': ['新建职级薪酬标准','rates','rate-first-filled'],
+      'rate-first-filled': ['新建职级薪酬标准','rates','monthly'],
+      'rate-first-annual': ['新建职级薪酬标准','rates','annual'],
+      'rate-add': ['新增七月记录','monthly','july'],
+      'rate-correct': ['更正七月记录','mistyped','corrected'],
+      'rate-limit': ['更正月薪记录','monthly','rate-blocked'],
+      'rate-blocked': ['更正月薪记录','monthly','rate-blocked'],
+      'annual-edit': ['更正年薪记录','annual','annual-ended'],
+      'annual-ended-edit': ['更正年薪记录','annual-ended','annual-ended'],
+      'annual-renew': ['新增年薪后续版本','annual-ended','annual-renewed'],
+      invalid: ['新增七月记录','monthly','rate-add']
+    };
     function rateEdit(route, origin) {
+      const [title,back,dest] = rateForms[route];
       const suffix = originPlanId(origin) ? '?from='+origin : '';
-      const annual = route==='rate-first-annual' || route==='annual-edit';
-      const creating = ['rate-new','rate-first-filled','rate-first-annual'].includes(route), correcting = ['rate-correct','annual-edit'].includes(route), invalid = route==='invalid';
-      const r = annual ? rates.annual : creating || route==='rate-add' ? rates.monthly : correcting ? wrong : july;
-      const effective = route==='rate-new' ? '1900-01-01' : route==='rate-add' ? july.start : r.start;
+      const annual = ['rate-first-annual','annual-edit','annual-ended-edit','annual-renew'].includes(route);
+      const limiting = route==='rate-limit' || route==='rate-blocked';
+      const creating = ['rate-new','rate-first-filled','rate-first-annual'].includes(route), invalid = route==='invalid';
+      const r = annual ? rates.annual : creating || route==='rate-add' || limiting ? rates.monthly : route==='rate-correct' ? wrong : july;
+      const effective = route==='rate-new' ? '1900-01-01' : route==='rate-add' ? july.start : route==='annual-renew' ? '2028-04-01' : r.start;
+      const end = route==='annual-ended-edit' ? '2027-12-31' : route==='rate-blocked' ? '2027-06-30' : '';
       const body = fields([field('职级','P5',null,!creating),field('币种','人民币',null,!creating),field('约定频率',annual?'年':'月',null,!creating),field('计量单位',annual?'元/年':'元/月',null,!creating),
-        field('标准形式',annual?'定额':'薪带',creating?['薪带','定额']:null,!creating),field('生效日期',effective,null,correcting),
-        ...(annual ? [field('金额',r.amount)] : [field('下限',route==='rate-new'?'':r.low),field('指导值',route==='rate-new'?'':invalid?'17,000.00':r.mid,null,false,invalid),field('上限',route==='rate-new'?'':r.high)]),
-        field('办理原因',route==='rate-new'?'':creating||annual?'建立标准':'薪酬制度调整',['','建立标准','薪酬制度调整'])]);
-      const intro = creating ? '<p>本例职级自 2027-01-01 起有效。</p>' : '';
-      const dest = annual ? 'annual' : creating ? 'monthly' : correcting ? 'corrected' : 'july';
-      const next = route==='rate-new' ? link('rate-first-filled','月薪薪带填写样例',true)+link('rate-first-annual','年薪定额填写样例') :
-        link((invalid ? 'rate-add' : dest)+suffix,invalid ? '查看改正样例' : '查看保存结果样例',true);
-      return layout(creating ? '新建职级薪酬标准' : annual ? '更正年薪记录' : correcting ? '更正七月记录' : '新增七月记录',
-        next+link((creating?'rates':annual?'annual':correcting?'mistyped':'monthly')+suffix,'取消'),
-        card('记录资料',intro+body)+editorNote);
+        field('标准形式',annual?'定额':'薪带',creating?['薪带','定额']:null,!creating),field('生效日期',effective),field('制度适用末日',end),
+        ...(annual ? [field('金额',r.amount)] : [field('下限',route==='rate-new'?'':r.low),field('指导值',route==='rate-new'?'':invalid?'17,000.00':r.mid,null,false,invalid),field('上限',route==='rate-new'?'':r.high)])]);
+      const intro = creating ? '<p>本例职级自 2027-01-01 起有效。</p>' : route==='rate-blocked' ? '<p class="error" role="alert">仍有薪酬计划在受影响期间采用这份标准，请先结束相应引用。</p>' : '';
+      const next = route==='rate-new' ? link(dest,'月薪薪带填写样例',true)+link('rate-first-annual','年薪定额填写样例') :
+        link(dest+suffix,invalid ? '查看改正样例' : '查看保存结果样例',true);
+      return layout(title,next+link(back+suffix,'取消'),card('记录资料',intro+body)+editorNote);
+    }
+    function annualTerm(route, origin) {
+      const suffix = originPlanId(origin) ? '?from='+origin : '';
+      const back = originPlanId(origin) ? link(origin,'返回原计划') : link('rates','返回列表');
+      const renewed = route==='annual-renewed', gap = route==='annual-gap', prior = route==='annual-prior';
+      if (gap) return layout(rates.annual.title,back+link('annual-renewed'+suffix,'查看 2028-04-01 后续版本'),
+        card('2028-01-01 的适用标准','<p>该日没有适用版本。</p>'));
+      const active = renewed ? '2028-04-01 起' : '2027-01-01 至 2027-12-31';
+      let controls = '';
+      if (renewed) controls = link('annual-gap'+suffix,'查看 2028-01-01 的适用标准')+(persona==='admin'?link('delete-annual'+suffix,'删除记录'):'');
+      else if (persona!=='reader' && !prior) controls = link('annual-renew'+suffix,'新增记录',true)+link('annual-ended-edit'+suffix,'更正记录');
+      const dates = renewed || prior ? '<div class="dates" aria-label="生效记录">'+
+        (renewed?link('annual-prior'+suffix,'2027-01-01'):'<span aria-current="date">2027-01-01</span>')+
+        (renewed?'<span aria-current="date">2028-04-01</span>':link('annual-renewed'+suffix,'2028-04-01'))+'</div>' : '';
+      return layout(rates.annual.title,back+controls,dates+
+        card(renewed?'基本资料 · 尚未生效':'基本资料',rateFacts({...rates.annual,period:active})+facts([['制度适用末日',renewed?'未约定':'2027-12-31']]))+
+        (renewed ? card('制度期间',table(['期间','标准'],[['2027-01-01 至 2027-12-31','原年定额'],['2028-01-01 至 2028-03-31','没有适用版本'],['2028-04-01 起','后续年定额']])) : ''));
+    }
+    const deletionSamples = {
+      plan: {target:'professional-oct',day:'2027-10-01',revision:1},
+      rate: {target:'july',day:july.start,revision:1,rate:july},
+      mistyped: {target:'mistyped',day:july.start,revision:1,rate:wrong},
+      corrected: {target:'corrected',day:july.start,revision:2,rate:july},
+      annual: {target:'annual-renewed',day:'2028-04-01',revision:1,rate:{...rates.annual,start:'2028-04-01',period:'自 2028-04-01 起'}}
+    };
+    function planHistory(october, last, sourceLink) {
+      const p = planAt('professional',october), day = october?'2027-10-01':'2027-01-01';
+      return facts([['计划编码',p.code],['计划名称',p.name],['生效日期',day],['制度适用末日',october?'未约定':last||'未约定'],
+        ['说明','未填写'],['适用范围','指定范围'],['适用对象','甲公司 · 专业系列 · P5'],['排除成员',scopeMembers.join('、')]])+
+        table(['项编码','组成项','性质','取值方式','币种 / 频率 / 单位','原约定'],[
+          ['BASIC','基本工资','基本工资','职级标准','人民币 / 月 / 元/月','P5 · 月薪薪带　'+sourceLink],
+          [p.second[0],p.second[1],'津贴补贴',p.second[2],'人民币 / 月 / 元/月',p.second[3]]]);
+    }
+    function deletionPage(kind, step, origin) {
+      const sampleRecord = deletionSamples[kind], {day,revision,target} = sampleRecord;
+      const plan = kind==='plan', annual = kind==='annual';
+      const name = plan ? plans.professional.name : sampleRecord.rate.title;
+      const suffix = !plan && originPlanId(origin) ? '?from='+origin : '';
+      const go = (state,label,primary=false) => link('delete-'+kind+'-'+state+suffix,label,primary);
+      const list = (plan?'plans':'rates')+'?deleted='+kind;
+      const last = annual?'2027-12-31':plan && sample==='plan-gap'?'2027-08-31':!plan && sample==='rate-gap'?'2027-06-30':'';
+      const impact = last ? '该日没有适用版本，前版适用至 '+last : '2027-01-01 版本接管';
+      const parent = !plan && originPlanId(origin) ? link(origin,'返回原计划') : '';
+      const controls = link(list,'返回列表')+parent;
+      const stamp = (time) => '2026-12-02 '+time;
+      const ref = day+' · 修订 '+revision;
+      const priorRate = annual ? rates.annual : rates.monthly;
+      const firstRate = last ? {...priorRate,period:'2027-01-01 至 '+last} : priorRate;
+      const prior = plan ? planHistory(false,last,'2027-01-01 · 修订 1') : rateFacts(firstRate)+facts([['制度适用末日',last||'未约定']]);
+      const fromLog = ['archived','initial','added','logstandard','addedstandard'].includes(step);
+      const original = plan ? planHistory(true,'',go(step==='added'?'addedstandard':fromLog?'logstandard':'standard','2027-07-01 · 修订 1 · 查看薪带原件')) :
+        rateFacts(step==='added' && kind==='corrected'?wrong:sampleRecord.rate)+facts([['制度适用末日','未约定']]);
+      if (['standard','logstandard','addedstandard'].includes(step)) {
+        return layout('P5 月薪标准 · 2027-07-01 · 修订 1','',card('计划保存时引用的标准',rateFacts(july)),historyStrip('delete-plan-'+(step==='addedstandard'?'added':fromLog?'archived':'original'),'返回计划原件'));
+      }
+      if (['original','previous','archived','initial','added'].includes(step)) {
+        if (step==='previous' && last) return layout('该日没有适用版本',go('receipt','返回删除结果'),card('适用日期',day));
+        const first = step==='initial' || step==='previous';
+        const identity = first ? '2027-01-01 · 修订 1' : day+' · 修订 '+(step==='added'?1:revision);
+        const strip = historyStrip('delete-'+kind+'-'+(fromLog?'log':'receipt')+suffix,fromLog?'返回变更日志':'返回删除结果');
+        return layout(name,'',card(first && step==='previous' ? '原日适用版本' : step==='initial' || step==='added' ? '办理时原件' : '被删原件',
+          facts([['所选原件',identity]])+(first?prior:original)),strip);
+      }
+      if (step==='log') {
+        const rows = [[stamp('10:24:00'),'周宁','删除记录',ref,go('archived','查看被删原件')]];
+        if (revision===2) rows.push([stamp('10:18:00'),'林杉','更正记录',ref,go('archived','查看更正后原件')]);
+        rows.push([stamp('10:12:00'),'林杉','新增记录',day+' · 修订 1',go('added','查看新增时原件')],
+          [stamp('10:00:00'),'林杉','新建','2027-01-01 · 修订 1',go('initial','查看首条原件')]);
+        return layout(name+' · 变更日志',go('current','返回基本资料'),card('办理记录',table(['记录时刻（北京时间）','办理人','操作','生效日及修订','资料'],rows)));
+      }
+      if (step==='current') return layout(name,controls,
+        tab('delete-'+kind+'-log'+suffix)+card(day+' 的适用情况',facts([['原日适用结果',impact]])+(last?'':prior)));
+      if (step==='receipt') return layout(name+' · 删除结果',controls+go('current','查看原日适用情况')+go('log','变更日志'),
+        card('已删除',facts([['删除记录的原生效日',day],['被删原件',ref+'　'+go('original','查看被删原件')],['办理人','周宁'],
+          ['记录时刻（北京时间）',stamp('10:24:00')],['原日适用结果',impact]])+(last?'':go('previous','查看原日适用版本'))));
+      return layout('删除记录',go('receipt','确认删除',true)+link(target+suffix,'取消'),
+        card('所选记录',facts([['删除对象',ref]])+(plan?planHistory(true,'','2027-07-01 · 修订 1'):original))+card('删除后的适用情况',facts([['原生效日',day],['预计结果',impact]])));
     }
     function rateLog(route, origin) {
       const suffix = originPlanId(origin) ? '?from='+origin : '';
@@ -295,11 +515,11 @@
       const after = correction || mistake || route==='july-log';
       const sourceQuery = '?via='+route+(originPlanId(origin)?'&from='+origin:'');
       const rows = [];
-      if (correction) rows.push(['2027-07-01','更正','上限 16,500.00 → 16,000.00',link('wrong-source'+sourceQuery,'更正前原件')]);
-      if (after) rows.push(['2027-07-01','新增记录',correction||mistake?'上限 16,500.00':'上限 16,000.00',link((correction||mistake?'wrong-source':'july-source')+sourceQuery,'办理时资料')]);
-      rows.push(['2027-01-01','新建',annual?'定额 180,000.00':'上限 15,000.00',link((annual?'origin-annual':'origin-monthly')+sourceQuery,'办理时资料')]);
+      if (correction) rows.push(['2027-07-01','更正','林杉','2026-12-02 10:18:00','上限 16,500.00 → 16,000.00',link('wrong-source'+sourceQuery,'更正前原件')]);
+      if (after) rows.push(['2027-07-01','新增记录','林杉','2026-12-02 10:12:00',correction||mistake?'上限 16,500.00':'上限 16,000.00',link((correction||mistake?'wrong-source':'july-source')+sourceQuery,'办理时资料')]);
+      rows.push(['2027-01-01','新建','林杉','2026-12-02 10:00:00',annual?'定额 180,000.00':'上限 15,000.00',link((annual?'origin-annual':'origin-monthly')+sourceQuery,'办理时资料')]);
       return layout('职级薪酬标准 · 变更日志',link((correction?'corrected':mistake?'mistyped':after?'july':annual?'annual':'monthly')+suffix,'返回基本资料'),
-        card('办理记录',table(['生效日期','操作','金额变化（元）','来源'],rows)));
+        card('办理记录',table(['生效日期','操作','办理人','记录时刻（北京时间）','金额变化（元）','来源'],rows)));
     }
     function sourcePage(route, origin, via, planLogRoute) {
       const standard = route==='wrong-source' ? wrong : route==='july-source' ? july : route==='origin-annual' ? rates.annual : rates.monthly;
@@ -313,7 +533,7 @@
     function render() {
       const [route='plans',query=''] = (location.hash.slice(1)||'plans').split('?');
       const params = new URLSearchParams(query);
-      allowanceCase = params.get('case') === 'allowance';
+      sample = params.get('case') || '';
       const origin = persona === 'admin' ? params.get('from') : null;
       const [planId, first, second] = route.split('-');
       const record = planId === 'professional' && ['jan','oct'].includes(first) ? first : '';
@@ -325,22 +545,27 @@
       controlId=0;
       let html;
       const unavailable = () => layout('资料不可用','',card('访问结果','<p>所选资料不可用。</p>'));
-      if (persona === 'directory' || (persona === 'reader' && !['reader','rates','monthly','annual','june','july'].includes(route))) html=unavailable();
-      else if (route==='plans'||route==='rates') html=listPage(route);
+      if (persona === 'directory' || (persona === 'reader' && !['reader','rates','monthly','annual','june','july','annual-ended','annual-gap','annual-renewed','annual-prior'].includes(route))) html=unavailable();
+      else if (route==='plans'||route==='rates') html=listPage(route,params.get('deleted'));
       else if (Object.hasOwn(plans,planId) && !planAction) html=planPage(planId,record);
       else if (route==='plan-new') html=planEdit('professional','new');
       else if (Object.hasOwn(plans,planId) && ['filled','edit','add'].includes(planAction)) html=planEdit(planId,planAction,record);
+      else if (Object.hasOwn(plans,planId) && ['saved','before'].includes(planAction)) html=savedPlanPage(record?planId+'-'+record:planId,planAction==='before');
       else if (Object.hasOwn(plans,planId) && planAction==='log') html=planLog(planId,record);
       else if (Object.hasOwn(plans,planId) && planAction==='source') {
         const october=record==='oct', p=planAt(planId,october);
         const selected=record ? planId+'-'+record : planId;
         const rows=[['计划编码',p.code],['生效日期',october?'2027-10-01':'2027-01-01'],['适用范围','甲公司 · '+p.family+'系列 · P5'],
           ['基本工资',link((october?'july-source':'origin-'+p.rate)+'?via='+route+(planLogRoute?'&back='+planLogRoute:''),'查看保存时引用的 P5 标准')]];
+        rows.push(['排除成员',planId==='professional'?scopeMembers.join('、'):'无'],['制度适用末日',p.validThrough || '未约定']);
         if (p.second) rows.push([p.second[1],p.second[3]]);
         html=layout(p.name+' · 保存时的计划','',card('办理时资料',facts(rows)),historyStrip(planLogRoute||selected+'-log','返回变更日志'));
       }
       else if (['monthly','annual','june','june-wrong','june-corrected','july','mistyped','corrected','reader'].includes(route)) html=ratePage(route,origin);
-      else if (['rate-new','rate-first-filled','rate-first-annual','rate-add','rate-correct','annual-edit','invalid'].includes(route)) html=rateEdit(route,origin);
+      else if (Object.hasOwn(rateForms,route)) html=rateEdit(route,origin);
+      else if (['annual-ended','annual-gap','annual-renewed','annual-prior'].includes(route)) html=annualTerm(route,origin);
+      else if (/^delete-(plan|rate|mistyped|corrected|annual)(-(receipt|original|previous|current|log|archived|initial|added))?$/.test(route) ||
+        /^delete-plan-(standard|logstandard|addedstandard)$/.test(route)) html=deletionPage(first,second,origin);
       else if (['monthly-log','annual-log','july-log','mistyped-log','correction-log'].includes(route)) html=rateLog(route,origin);
       else if (['origin-monthly','origin-annual','wrong-source','july-source'].includes(route)) html=sourcePage(route,origin,requestedLog,sourceLog);
       else if (route==='duplicate-rate') html=layout('新建职级薪酬标准',link('monthly','打开已有 P5 月薪标准',true)+link('rates','返回列表'),
@@ -355,11 +580,13 @@
       menuLinks[0].hidden=persona!=='admin';
       menuLinks[0].href='#plans';
       menuLinks[1].href='#rates';
-      if (allowanceCase) {
-        for (const anchor of [...menuLinks,...screen.querySelectorAll('a[href^="#"]')]) {
-          anchor.setAttribute('href',anchor.hash+(anchor.hash.includes('?')?'&':'?')+'case=allowance');
-        }
-      }
+      const localLinks = [...screen.querySelectorAll('a[href^="#"]')];
+      let sampleLinks = [];
+      if (sample==='allowance') sampleLinks = [...menuLinks,...localLinks];
+      if (sample==='plan-gap' || sample==='rate-gap')
+        sampleLinks = localLinks.filter(a=>a.hash!=='#plans' && a.hash!=='#rates');
+      for (const anchor of sampleLinks)
+        anchor.setAttribute('href',anchor.hash+(anchor.hash.includes('?')?'&':'?')+'case='+sample);
       document.querySelectorAll('header details[open]').forEach(menu=>menu.removeAttribute('open'));
       const key=location.hash||'#plans';
       const anchors=[...screen.querySelectorAll('a[href]')];
@@ -370,6 +597,7 @@
       const scope=screen.querySelector('[data-field="适用范围"] select');
       if (scope) updateScope(scope);
       refreshBaseOptions();
+      originalDraft = document.getElementById('plan-meta') ? readPlanDraft() : null;
       draftBaseline=draftValues();
       const savedScroll=scrollByRoute.get(key);
       window.scrollTo(0,savedScroll?.page||0);
@@ -391,9 +619,33 @@
     }
     document.addEventListener('click',event=>{
       const a=event.target.closest('a[href^="#"]');
+      const save = event.target.closest('[data-save-plan]');
+      if (save || (a?.textContent==='查看保存结果样例' && originalDraft)) {
+        if (!screen.querySelector('.composition')) {
+          const add=document.getElementById('add-component');
+          if (!document.getElementById('items-error')) add.insertAdjacentHTML('beforebegin','<p class="error" id="items-error" role="alert">计划至少需要一项薪酬组成。</p>');
+          add.setAttribute('aria-describedby','items-error');
+          event.preventDefault();
+          add.focus();
+          return;
+        }
+        const invalid = screen.querySelector('[data-field="基准项"] select[aria-invalid="true"]');
+        if (invalid) { event.preventDefault(); invalid.focus(); return; }
+      }
+      if (save) {
+        if (coverageExample() && !checkCoverageExample()) return;
+        const route = screen.dataset.route.split('?')[0];
+        const creating = route.endsWith('-filled'), adding = route.endsWith('-add');
+        const selected = adding ? save.dataset.savePlan+'-oct' : save.dataset.savePlan;
+        planPreviews.set(selected,{before:creating||adding?null:originalDraft,after:readPlanDraft()});
+        draftBaseline=draftValues();
+        location.hash=selected+'-saved';
+        return;
+      }
       if (a) {
         if (a.textContent!=='查看保存结果样例' && hasEdits() && !confirm('放弃本页试填内容，打开所选样例？')) {event.preventDefault();return;}
         if (a.closest('.samples')) {
+          planPreviews.clear();
           persona = a.hash==='#reader' ? 'reader' : a.hash==='#unavailable' ? 'directory' : 'admin';
           sessionStorage.setItem('compensation-demo-persona',persona);
         }
@@ -406,6 +658,11 @@
         scrollByRoute.set(lastRoute,{page:window.scrollY,body:screen.querySelector('.scroll').scrollTop});
         const i=[...screen.querySelectorAll('a[href]')].indexOf(a);
         if (i>=0) focusByRoute.set(lastRoute,i);
+      }
+      const memberButton=event.target.closest('[data-remove-member]');
+      if (memberButton) {
+        memberButton.closest('[data-member]').remove();
+        (screen.querySelector('[data-remove-member]') || screen.querySelector('[data-field="适用范围"] select')).focus();
       }
       const remove=event.target.closest('[data-remove]');
       if (remove) {remove.closest('.composition').remove();refreshBaseOptions();document.getElementById('add-component').focus();}
@@ -429,12 +686,15 @@
         move.focus();
       }
       if (event.target.id==='add-component') {
+        document.getElementById('items-error')?.remove();
+        event.target.removeAttribute('aria-describedby');
         const group=document.getElementById('components');
         group.insertAdjacentHTML('beforeend',componentRow('新增组成项','','固定额','',location.hash.includes('management')));
         group.lastElementChild.querySelector('input').focus();
       }
     });
     function updateScope(input) {
+      document.getElementById('scope-members').hidden=input.value!=='指定范围';
       for (const name of ['法律实体','职务系列','适用职级']) {
         const row=screen.querySelector('[data-field="'+name+'"]');
         row.hidden=input.value!=='指定范围';
@@ -444,6 +704,8 @@
       if (event.target.tagName==='SELECT') event.target.dataset.original=event.target.value;
     });
     screen.addEventListener('change',event=>{
+      if (coverageExample()) clearCoverageMessage();
+      if(event.target.closest('[data-field="基准项"]')) showBaseError(event.target);
       if(event.target.closest('[data-field="适用范围"]')) updateScope(event.target);
       if(event.target.closest('.composition') && event.target.closest('[data-field="名称"],[data-field="项编码"]')) refreshBaseOptions();
       const component=event.target.closest('.composition');
@@ -480,7 +742,7 @@
         event.target.dataset.original=event.target.value;
         amounts.forEach(row=>row.remove());
         const labels=event.target.value==='定额'?['金额']:['下限','指导值','上限'];
-        grid.querySelector('[data-field="办理原因"]').insertAdjacentHTML('beforebegin',labels.map(label=>field(label,'')).join(''));
+        grid.insertAdjacentHTML('beforeend',labels.map(label=>field(label,'')).join(''));
       }
     });
     document.addEventListener('keydown',event=>{

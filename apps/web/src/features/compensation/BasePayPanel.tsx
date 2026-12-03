@@ -23,6 +23,7 @@ import { useRead } from '../../shared/useRead';
 import { awardLabels, awardOriginal, payDetail, paySelection, payMoney, type Award } from './basePay';
 import { PayBasisFacts } from './BasePayFacts';
 import { logPositions } from '../personnel/historyVisits';
+import { AllowancePanel } from './AllowancePanel';
 import { BasePayEditor } from './BasePayEditor';
 
 export function BasePayPanel({
@@ -215,6 +216,7 @@ export function BasePayPanel({
             <ObjectDetailSection title={awardLabels[record.action] + '原件'}>
               <ObjectDetailField label="生效日期">{record.effectiveDate}</ObjectDetailField>
               <ObjectDetailField label="个人基本工资">{payMoney(record)}</ObjectDetailField>
+              {record.fullTimeFactor && <ObjectDetailField label="已采用全职报价">{record.fullTimeAmount} 元/月 × {record.fullTimeFactor}</ObjectDetailField>}
               {record.comparison && <ObjectDetailField label="办理前后工资">{salarySource(record.comparison.before,record.comparison.beforeOriginal,'查看办理前的工资原件')} → {salarySource(record.comparison.after,record.comparison.afterOriginal,'查看办理后的工资原件')}</ObjectDetailField>}
               {record.reason && <ObjectDetailField label="业务原因">{record.reason}</ObjectDetailField>}
               {record.note && <ObjectDetailField label="本次缘由">{record.note}</ObjectDetailField>}
@@ -232,6 +234,7 @@ export function BasePayPanel({
     );
   }
   if (!data) return <Typography role="status">正在读取个人基本工资…</Typography>;
+  if (params.has('allowances') || params.has('allowanceId')) return <AllowancePanel key={assignment} assignment={assignment} session={session}/>;
   return (
     <ObjectForm>
       {notice && (
@@ -290,6 +293,7 @@ export function BasePayPanel({
         </ObjectDetailSection>
       )}
       {data.message && <Typography>{data.message}</Typography>}
+      <Button component={Link} to={'?'+new URLSearchParams({...Object.fromEntries(params),allowances:'1'})} state={{benefitFrom:true}}>个人待遇</Button>
       {data.policyPeriods.length > 0 && (
         <ObjectDetailSection title="适用制度">
           <Stack spacing={2}>

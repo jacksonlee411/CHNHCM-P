@@ -20,6 +20,8 @@ type Quote struct {
 	Applied       []string `json:"appliedSteps"`
 }
 type Delivery struct {
+	Source string          `json:"sourceId,omitempty"`
+	Parts  []AllowancePart `json:"parts,omitempty"`
 	foundation.Period
 	ID         string `json:"deliveryId"`
 	Instance   string `json:"instanceId"`
@@ -51,12 +53,26 @@ type DeliveryService interface {
 }
 
 type PeriodDelivery struct {
+	Issue    string
 	Period   foundation.Period
 	Delivery Delivery
 }
 
 // DeliveryFeed is the trusted payroll consumer's transaction-bound source port.
+type PayComponent struct {
+	PlanCode  string `json:"planCode"`
+	ID        string `json:"id"`
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	Frequency string `json:"frequency"`
+	Purpose   string `json:"purpose"`
+}
 type DeliveryFeed interface {
+	AllowanceOverlap(ctx context.Context, source, assignment string, span foundation.Period) (bool, error)
+	AllowanceStreams(context.Context, string) ([]string, error)
+	AllowanceHead(context.Context, string) (int64, error)
+	AllowanceEvent(context.Context, string, int64) (Delivery, error)
+	PayComponents(context.Context, string, string) ([]PayComponent, error)
 	DeliveryHead(context.Context, string) (int64, error)
 	DeliveryAt(context.Context, string, int64) (Delivery, error)
 	PeriodDeliveries(context.Context, foundation.Period, string) ([]PeriodDelivery, error)

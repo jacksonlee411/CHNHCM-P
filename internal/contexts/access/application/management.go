@@ -15,7 +15,7 @@ var DepartmentWrite = strings.Fields("code name shortName managementBuId parentD
 var QuotaFields = strings.Fields("code name departmentId status effectiveDate quota reason audit usageState sourceVersion")
 
 func DelegableReadFields() []string {
-	return append(append(slices.Clone(DepartmentFields), QuotaFields...), QueryFields...)
+	return append(append(append(slices.Clone(DepartmentFields), QuotaFields...), QueryFields...), "rule", "quantity")
 }
 
 var PayWrite = strings.Fields("amount planId componentId effectiveDate reason note")
@@ -65,6 +65,19 @@ func ManagementCatalog() []access.CatalogAction {
 	add("payroll.read", "查看工资试算", "工资 → 工资工作台", "getPayrollDesk, getPayrollTerm, getPayrollTrial, getPayrollTrialReceipt")
 	add("payroll.run", "办理工资试算", "工资 → 工资工作台", "receivePayrollDelivery, recoverPayrollDeliveries, runPayrollTrial, cancelPayrollTrial")
 	add("payroll.configure", "维护工资期及项目映射", "工资 → 工资工作台", "createPayrollPeriod, setPayrollMapping")
+	add("legalentity.read", "查看薪资责任主体名称", "工资 → 工资配置 → 核算基础", "legalentityListGet")
+	add("legalpurpose.check", "核对主体的薪资责任用途", "工资 → 工资配置 → 核算基础", "eligibleLegalEntities")
+	add("payroll.group", "维护工资组", "工资 → 工资配置 → 核算基础", "savePayrollGroup")
+	add("payroll.calendar", "发布成员日历", "工资 → 工资配置 → 工资日历", "publishMemberCalendar")
+	add("payroll.assign", "办理任职归组", "工资 → 工资配置 → 计薪归属", "assignPayrollGroup")
+	add("worktime.attendance", "确认出勤月结", "工资 → 工资工作台", "confirmAttendance")
+	add("worktime.absence", "确认无薪缺勤", "工资 → 工资工作台", "confirmAbsence")
+	add("tax.assess", "确认适用税务评估", "工资 → 工资工作台", "confirmTaxAssessment")
+	add("contribution.assess", "确认参缴义务", "工资 → 工资工作台", "confirmContributionObligation")
+	add("payroll.seal", "正式封存及确认更正", "工资 → 工资工作台", "confirmSettlement")
+	add("payroll.publish", "发布工资单", "工资 → 工资工作台", "publishPayslip")
+	add("payment.reconcile", "办理工资付款及核销", "工资 → 工资工作台", "recordBankReceipt")
+	add("cost.post", "办理成本凭证及过账", "工资 → 工资工作台", "postCostJournal")
 	const directory = "人员 → 人员名录"
 	add("directory.read", "识别人员姓名和现用编号", directory, "listPersonnelDirectory")
 	add("employment.directory", "在名录定位指定任期", directory, "employeeDirectoryContext, listEmployeeAssignments, listPersonnelDirectory")
@@ -203,8 +216,25 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 			return false
 		}
 		switch {
+		case a == "legalentity.read":
+			if scope.TargetKind != "enterprise" || !slices.Contains(fields.Read, "name") || !domain.ContainsAll([]string{"name", "code"}, fields.Read) || len(fields.Write) != 0 {
+				return false
+			}
+		case a == "legalpurpose.check":
+			if scope.TargetKind != "enterprise" || !slices.Equal(fields.Read, []string{"rule"}) || len(fields.Write) != 0 {
+				return false
+			}
+		case a == "worktime.attendance" || a == "worktime.absence":
+			if scope.TargetKind != "enterprise" || !slices.Equal(fields.Read, []string{"quantity"}) || len(fields.Write) != 0 {
+				return false
+			}
+		case slices.Contains([]string{"tax.assess", "contribution.assess", "payroll.seal", "payroll.publish", "payment.reconcile", "cost.post"}, a):
+			if scope.TargetKind != "enterprise" || !slices.Equal(fields.Read, []string{"amount"}) || len(fields.Write) != 0 {
+				return false
+			}
 		case strings.HasPrefix(a, "payroll."):
-			if scope.TargetKind != "enterprise" || !domain.ContainsAll([]string{"amount"}, fields.Read) || len(fields.Write) > 0 {
+			scopeOK := scope.TargetKind == "enterprise" || scope.TargetKind == "payroll_member" && slices.Contains([]string{"payroll.read", "payroll.run", "payroll.assign"}, a) || scope.TargetKind == "payroll_group" && (a == "payroll.calendar" || a == "payroll.group")
+			if !scopeOK || !domain.ContainsAll([]string{"amount"}, fields.Read) || len(fields.Write) > 0 {
 				return false
 			}
 		case QueryPurpose([]string{a}) != "":

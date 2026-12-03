@@ -37,6 +37,11 @@
     ]
   ],
   "blueprints": {
+    "periodAcceptance": "docs/verification/408-catalog-maintenance-phase4.md",
+    "gapAcceptance": "docs/verification/408-catalog-maintenance-phase5.md",
+    "writeDuty": "docs/plans/031-assignment-base-pay-write-access.md",
+    "accessMatrix": "docs/specs/x03/032-cross-module-responsibility-scope-matrix.md",
+    "accessViews": "docs/plans/033-access-management-prototype-design.md",
     "plan": "docs/specs/m09/212-compensation-configuration-pages.md",
     "policy": "docs/specs/m09/211-compensation-configuration.md",
     "term": "docs/specs/m09/215-assignment-base-pay.md",
@@ -71,7 +76,7 @@
       "architecture policy"
     ],
     "planChoice": ["人员 / 人员名录 / 任职薪酬", "人事经办人", "term architecture"],
-    "gradeDirectory": ["设置 / 职级配置 / 职级目录", "职级目录查询者", "plan policy"],
+    "gradeDirectory": ["设置 / 职务配置 / 职级", "职级目录查询者", "plan policy"],
     "quote": [
       "岗位 / 岗位预算 / 薪酬报价",
       "岗位预算经办人",
@@ -87,6 +92,7 @@
       "人事经办人",
       "term original"
     ],
+    "jobRead": ["人员 / 人员名录 / 职务信息", "任职查询者", "term original"],
     "termRead": [
       "人员 / 人员名录 / 任职薪酬",
       "任职查询者",
@@ -179,6 +185,11 @@
     "grant": [
       "薪酬管理 / 调薪与奖金周期 / 分配工作表",
       "奖金授予经办人",
+      "cycle adopt"
+    ],
+    "salaryGrant": [
+      "薪酬管理 / 调薪与奖金周期 / 分配工作表",
+      "调薪授予经办人",
       "cycle adopt"
     ],
     "worksheet": [

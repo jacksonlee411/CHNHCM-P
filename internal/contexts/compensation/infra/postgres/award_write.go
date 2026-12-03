@@ -129,10 +129,10 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 		}
 		r.Note = in.Note
 		if in.Action == "WITHDRAW" {
-			if in.Amount != nil || in.Plan != "" || in.Component != "" || in.BasisToken != "" || in.Reason != nil {
+			if in.Amount != nil || in.FullTimeFactor != "" || in.Plan != "" || in.Component != "" || in.BasisToken != "" || in.Reason != nil {
 				return d.Invalid("action", "撤去使用选定原笔和本次缘由")
 			}
-		} else if !original || in.Amount != nil || in.Plan != "" || in.Component != "" || in.BasisToken != "" {
+		} else if !original || in.Amount != nil || in.FullTimeFactor != "" || in.Plan != "" || in.Component != "" || in.BasisToken != "" {
 			if !term.Active {
 				return d.Invalid("effectiveDate", "所选日无有效任职")
 			}
@@ -177,6 +177,16 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 			if e != nil {
 				return e
 			}
+			if in.FullTimeFactor != "" {
+				if adopted.Frequency != "MONTH" || in.Amount == nil {
+					return d.Invalid("fullTimeFactor", "请先填写全职基本月薪")
+				}
+				adopted.FullTimeAmount = r.Amount
+				r.Amount, adopted.FullTimeFactor, e = d.PartTimeAmount(r.Amount, in.FullTimeFactor)
+				if e != nil {
+					return e
+				}
+			}
 			// Re-adopting an annual fixed amount may change the personal award
 			// without an editable amount in the payload.
 			if original && r.Amount != old.Amount && !slices.Contains(fields, "amount") {
@@ -187,7 +197,7 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 			}
 			r.adoption = *adopted
 		}
-		if in.Action == "CORRECT" && old.Amount == r.Amount && old.Reason == r.Reason && old.adoption.Basis.PlanID == r.adoption.Basis.PlanID && old.adoption.Basis.ComponentID == r.adoption.Basis.ComponentID && old.adoption.Basis.RateRevision == r.adoption.Basis.RateRevision {
+		if in.Action == "CORRECT" && old.Amount == r.Amount && old.adoption.FullTimeAmount == r.adoption.FullTimeAmount && old.adoption.FullTimeFactor == r.adoption.FullTimeFactor && old.Reason == r.Reason && old.adoption.Basis.PlanID == r.adoption.Basis.PlanID && old.adoption.Basis.ComponentID == r.adoption.Basis.ComponentID && old.adoption.Basis.RateRevision == r.adoption.Basis.RateRevision {
 			return d.Invalid("amount", "核定内容没有变化")
 		}
 		if in.Action == "ADJUST" {
@@ -195,7 +205,7 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 			if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 				return e
 			}
-			if e == nil && prior.Amount == r.Amount && prior.PayMeasure == r.adoption.measure() && prior.adoption.Basis.PlanID == r.adoption.Basis.PlanID {
+			if e == nil && prior.Amount == r.Amount && prior.adoption.FullTimeAmount == r.adoption.FullTimeAmount && prior.adoption.FullTimeFactor == r.adoption.FullTimeFactor && prior.PayMeasure == r.adoption.measure() && prior.adoption.Basis.PlanID == r.adoption.Basis.PlanID {
 				return d.Invalid("amount", "与前一份核定相比没有变化")
 			}
 		}

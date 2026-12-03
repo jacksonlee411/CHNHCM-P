@@ -20,6 +20,7 @@ type PayTarget struct {
 	Amount     string `json:"amount"`
 }
 type PayBasis struct {
+	RecommendationRank int `json:"recommendationRank,omitempty"`
 	PayMeasure
 	Fixed         string         `json:"fixed,omitempty"`
 	Targets       []PayTarget    `json:"targets,omitempty"`
@@ -44,6 +45,8 @@ type PayBasis struct {
 	Token         string         `json:"token,omitempty"`
 }
 type PayAward struct {
+	FullTimeAmount string `json:"fullTimeAmount,omitempty"`
+	FullTimeFactor string `json:"fullTimeFactor,omitempty"`
 	PayMeasure
 	ID                 string            `json:"awardId"`
 	Revision           string            `json:"revision"`
@@ -129,6 +132,7 @@ type PayTimeline struct {
 	Message       string            `json:"message,omitempty"`
 }
 type ConfirmAward struct {
+	FullTimeFactor  string  `json:"fullTimeFactor,omitempty"`
 	Action          string  `json:"action"`
 	EffectiveDate   string  `json:"effectiveDate"`
 	ExpectedVersion string  `json:"expectedVersion"`

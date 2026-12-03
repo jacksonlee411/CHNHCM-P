@@ -42,10 +42,13 @@ func initializeCompensationPlanGrants(batch *pgx.Batch, instance, enterprise, su
 	}
 }
 
-func initializePayrollGrants(batch *pgx.Batch, instance, enterprise, subject string, reader bool) {
+func initializePayrollGrants(batch *pgx.Batch, instance, enterprise, subject string, reader, groups bool) {
 	actions := []string{"payroll.read"}
 	if !reader {
 		actions = append(actions, "payroll.run", "payroll.configure")
+		if groups {
+			actions = append(actions, "payroll.group", "payroll.calendar", "payroll.assign")
+		}
 	}
 	for _, action := range actions {
 		queueDevelopmentGrant(batch, instance, subject, "enterprise", enterprise, action, []string{"amount"}, []string{})

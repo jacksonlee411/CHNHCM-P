@@ -100,7 +100,7 @@ const server = createServer(async (req,res) => {
 });
 await new Promise(resolveListener=>server.listen(0,'127.0.0.1',resolveListener));
 const origin='http://127.0.0.1:'+server.address().port;
-const criticalViews = ['B02','C06','C21','D02','D25','D06','E07','E08','D22','G05','A08','A23','C25','C26','C27','D16','D29','D39','E23','F14','F29','G06','G24','G25'];
+const criticalViews = ['B02','C06','C21','D02','D25','D06','E07','E08','D22','G05','A08','A18','A19','A27','C07','A23','C25','C26','C27','D16','D29','D39','E23','F14','F29','G06','G24','G25','A11','A13','A14','A22','A24','A25','B08','B12','B22','B25','B26','B27','B28','C28','A15','A26','B29','D40','E04','E05','E13','E16','E26','E27','E28','E29','E30'];
 let native;
 try {
   native=await nativeZoomBrowser();

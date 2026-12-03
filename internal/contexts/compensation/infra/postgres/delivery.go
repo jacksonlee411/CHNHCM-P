@@ -17,6 +17,27 @@ func feedTx(ctx context.Context) (pgx.Tx, error) {
 	}
 	return tx, nil
 }
+
+// Share the stable composition catalog, including items retained by prior plan
+// revisions. Payroll configuration requires no access to any person's award.
+func (s *Store) PayComponents(ctx context.Context, enterprise, id string) ([]c.PayComponent, error) {
+	tx, err := feedTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT plan_code,id,code,name,frequency,purpose FROM (
+ SELECT DISTINCT ON (part->>'id') p.code plan_code,part->>'id' id,part->>'code' code,part->>'name' name,part->>'frequency' frequency,
+ CASE WHEN part->>'nature'='BASIC' THEN 'BASE_PAY' ELSE 'RECURRING_ALLOWANCE' END purpose
+ FROM compensation.plan p JOIN compensation.plan_version v ON (v.instance_id,v.plan_id)=(p.instance_id,p.id)
+ JOIN compensation.plan_revision r ON (r.instance_id,r.plan_id,r.record_id,r.revision)=(v.instance_id,v.plan_id,v.record_id,v.revision)
+ CROSS JOIN LATERAL jsonb_array_elements(r.fact->'data'->'components') part
+ WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND ($3='' OR part->>'id'=$3) AND part->>'nature' IN ('BASIC','ALLOWANCE')
+ ORDER BY part->>'id',v.recorded_at DESC,v.id DESC) c ORDER BY plan_code,code,id`, s.Instance, enterprise, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[c.PayComponent])
+}
 func (s *Store) DeliveryHead(ctx context.Context, assignment string) (n int64, err error) {
 	tx, err := feedTx(ctx)
 	if err != nil {
@@ -44,6 +65,9 @@ func (s *Store) PeriodDeliveries(ctx context.Context, span foundation.Period, as
 	if err != nil {
 		return nil, err
 	}
+	if err = s.readAllowancePublication(ctx, tx); err != nil {
+		return nil, err
+	}
 	rows, err := tx.Query(ctx, `SELECT p.start_date::text,coalesce(p.until_date::text,''),d.envelope
  FROM compensation.award_period p JOIN compensation.award_delivery d USING(instance_id,assignment_id,award_id,revision)
  WHERE p.instance_id=$1 AND d.purpose='BASE_PAY' AND p.valid_period && daterange($2,$3,'[)')
@@ -51,16 +75,40 @@ func (s *Store) PeriodDeliveries(ctx context.Context, span foundation.Period, as
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (v c.PeriodDelivery, err error) {
+	base, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (v c.PeriodDelivery, err error) {
 		err = row.Scan(&v.Period.From, &v.Period.Until, &v.Delivery)
 		return
 	})
+	if err != nil {
+		return nil, err
+	}
+	rows, err = tx.Query(ctx, `WITH latest AS (SELECT DISTINCT ON(source_id) envelope FROM compensation.allowance_outbox WHERE instance_id=$1 ORDER BY source_id,version DESC)
+SELECT envelope-'parts',part FROM latest CROSS JOIN LATERAL jsonb_array_elements(envelope->'parts') part
+WHERE ($4='' OR part->>'assignmentId'=$4) AND daterange((part->>'from')::date,(part->>'until')::date,'[)') && daterange($2::date,$3::date,'[)')
+ORDER BY part->>'assignmentId',part->>'from',envelope->>'sourceId'`, s.Instance, span.From, span.Until, assignment)
+	if err != nil {
+		return nil, err
+	}
+	allowances, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (v c.PeriodDelivery, e error) {
+		var part c.AllowancePart
+		if e = r.Scan(&v.Delivery, &part); e != nil {
+			return
+		}
+		v.Period, v.Issue = part.Period, part.Issue
+		v.Delivery.Assignment, v.Delivery.TermSource, v.Delivery.Effective = part.Assignment, part.TermSource, &part.Quote
+		return
+	})
+	return append(base, allowances...), err
 }
 
 func deliveryQuote(r awardRow) c.Quote {
 	b := r.adoption.Basis
+	steps := []string{}
+	if r.adoption.FullTimeFactor != "" {
+		steps = append(steps, "全职基本月薪 "+r.adoption.FullTimeAmount+" × 全职当量 "+r.adoption.FullTimeFactor+"，四舍五入到分")
+	}
 	return c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: r.ID, Revision: r.Revision}, PayMeasure: r.adoption.measure(), Amount: r.Amount,
-		Plan: b.PlanID, PlanRevision: b.PlanRevision, RateRevision: b.RateRevision, Component: b.ComponentID, ComponentName: b.ComponentName, Applied: []string{}}
+		Plan: b.PlanID, PlanRevision: b.PlanRevision, RateRevision: b.RateRevision, Component: b.ComponentID, ComponentName: b.ComponentName, Applied: steps}
 }
 func receiptOf(d c.Delivery, key string) c.DeliveryReceipt {
 	return c.DeliveryReceipt{AwardRevisionRef: d.Original.AwardRevisionRef, ID: d.ID, Version: d.Version, Purpose: d.Purpose, Submission: key, From: d.From, Until: d.Until}

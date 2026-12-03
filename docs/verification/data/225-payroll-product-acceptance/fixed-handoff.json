@@ -1,0 +1,381 @@
+{
+  "checkedAt": "2026-12-02T17:47:12+08:00",
+  "operator": "Codex 按 C 树验收环境责任执行",
+  "host": "DESKTOP-R1L1LM1",
+  "worktree": "/home/jason/projects/CHNHCM-P-wt-dev-c",
+  "profile": "default",
+  "project": "chnhcm-bu-b788c5a1e515",
+  "volume": "chnhcm-bu-b788c5a1e515_database",
+  "web": "http://127.0.0.1:4380",
+  "api": "http://127.0.0.1:8380",
+  "postgresPort": 54370,
+  "build": {
+    "base": "ffa1ddb438b3ab1d4620cd6dc7551be349dfd939",
+    "apiSHA256": "d9c61bd483c4795a1d943815edc4cd41f259985801a23d6fe6717ad18e8e0d1f",
+    "webSHA256": {
+      "THIRD-PARTY-NOTICES.txt": "97177ea99eb459280f916f681cbcbb055f67f1ce364f7996c9c9be5e5c701493",
+      "assets/NotoSansSC-Regular-1QBZ4P5s.otf": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+      "assets/index-CVHBkHw0.css": "e693958460d566fcc07b3bf66016ce753e92037e3d10930eb771e376f3a82792",
+      "assets/index-YVcmqAxK.js": "a0ec9c233f9d35311c9f42885de06b5273660c70b5b019c8f6bc6cd39422b64f",
+      "index.html": "18a5f33c56f456cbd62ac638ebc59b42779f0bc1adc811485f50e347d918c62c"
+    },
+    "sourceFiles": 2149,
+    "sourceManifestSHA256": "3a73ed9cdbc05bdf6341b870732c50dda609635d27b73e6bee57786100598045",
+    "deliveryRebuild": {
+      "sourceManifestDifference": [
+        "db/migrations/README.md"
+      ],
+      "difference": "迁移说明中计划的文档链接随物理归档迁址",
+      "apiIdentical": true,
+      "upgraderIdentical": true,
+      "upgraderSHA256": "127956eb2e34efffe9637311c24a2f56ed1d8010aa08d7330620e1accbbc0bd3",
+      "identicalWebFiles": 5
+    }
+  },
+  "backup": {
+    "archive": "225-payroll-4380-20261202T172921",
+    "entries": 2027,
+    "dumpSHA256": "7eae6f61c24941ea2b95571379b651d842b092a56a18b8df95479506b407a439",
+    "previousAPI": "08f2ed2edc40aa7750b1d686a4f676259d902f42ee5a218a94fb756f9680fca8",
+    "rehearsal": {
+      "interruption": "rolled back",
+      "retry": "passed twice"
+    }
+  },
+  "oldRecords": {
+    "beforeMigration": {
+      "compensation.award_comparison": 2,
+      "compensation.award_delivery": 6,
+      "compensation.award_outbox": 7,
+      "compensation.award_period": 6,
+      "compensation.award_receipt": 7,
+      "compensation.award_recovery": 0,
+      "compensation.award_revision": 7,
+      "compensation.award_timeline": 4,
+      "compensation.delivery_outbox": 6,
+      "compensation.delivery_receipt": 3,
+      "compensation.grade_rate": 4,
+      "compensation.grade_rate_outbox": 6,
+      "compensation.grade_rate_period": 5,
+      "compensation.grade_rate_receipt": 7,
+      "compensation.grade_rate_revision": 6,
+      "compensation.grade_rate_version": 6,
+      "compensation.plan": 6,
+      "compensation.plan_outbox": 7,
+      "compensation.plan_period": 7,
+      "compensation.plan_rate_use": 7,
+      "compensation.plan_receipt": 7,
+      "compensation.plan_revision": 7,
+      "compensation.plan_version": 7,
+      "payroll.adoption": 2,
+      "payroll.allocation": 2,
+      "payroll.basic_scheme": 1,
+      "payroll.calendar_period": 2,
+      "payroll.delivery_conflict": 0,
+      "payroll.inbox": 2,
+      "payroll.input": 2,
+      "payroll.mapping": 2,
+      "payroll.progress": 2,
+      "payroll.trial": 5
+    },
+    "afterMigration": {
+      "compensation.award_comparison": 2,
+      "compensation.award_delivery": 6,
+      "compensation.award_outbox": 7,
+      "compensation.award_period": 6,
+      "compensation.award_receipt": 7,
+      "compensation.award_recovery": 0,
+      "compensation.award_revision": 7,
+      "compensation.award_timeline": 4,
+      "compensation.delivery_outbox": 6,
+      "compensation.delivery_receipt": 3,
+      "compensation.grade_rate": 4,
+      "compensation.grade_rate_outbox": 6,
+      "compensation.grade_rate_period": 5,
+      "compensation.grade_rate_receipt": 7,
+      "compensation.grade_rate_revision": 6,
+      "compensation.grade_rate_version": 6,
+      "compensation.plan": 6,
+      "compensation.plan_outbox": 7,
+      "compensation.plan_period": 7,
+      "compensation.plan_rate_use": 7,
+      "compensation.plan_receipt": 7,
+      "compensation.plan_revision": 7,
+      "compensation.plan_version": 7,
+      "payroll.adoption": 2,
+      "payroll.allocation": 2,
+      "payroll.basic_scheme": 1,
+      "payroll.calendar_period": 2,
+      "payroll.delivery_conflict": 0,
+      "payroll.inbox": 2,
+      "payroll.input": 2,
+      "payroll.mapping": 2,
+      "payroll.progress": 2,
+      "payroll.trial": 5
+    },
+    "oldRowsPreservedAfterAddingSamples": true,
+    "oldRowHashesSHA256": "0e5fedbc72436c60ae76219565d76f6efca88a81b9ff7b62072d4ea09e32f8bd",
+    "awards": 7,
+    "awardReceipts": 7,
+    "deliveryReceipts": 3,
+    "trialReceipts": 5,
+    "httpProjectionSHA256": "5b4566d54b7637c6a203b1cebcb16f436612f5d61a32ec12b82bab58e79a0e0f",
+    "bookmarks": [
+      {
+        "id": "039b93f9-618e-4847-9e48-f07601b1e8a7",
+        "periodId": "586a3e63-00a2-4901-8e61-250b795a82c8",
+        "assignment": "894cb7f0-72e1-4ff0-8bd6-7ff31085d7c3",
+        "request": "4ee0b1fe-63d8-4508-b748-60650abdaaf5",
+        "gross": "2500.00",
+        "adoption": "f463b0e2-de03-4bc0-bfc0-14e40d18111e",
+        "award": "4958c09d-ee29-41dd-b85c-dcd96f6aa1a4"
+      },
+      {
+        "id": "133bcc29-a5cc-4b71-b2ea-8f5e40ea8038",
+        "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+        "assignment": "6adedd4d-2b28-4a08-8e81-87a131fccc48",
+        "request": "fa2e1a29-a3ed-43db-9698-438f07fa7fef",
+        "gross": "5555.56",
+        "adoption": "d7f242ae-f477-4d33-8c76-d74f28987d9f",
+        "award": "d2041edb-e9ae-419d-8ab5-3df4ab9c55c4"
+      },
+      {
+        "id": "1830a2d2-5fa5-4f5b-a51a-9878b5b5c518",
+        "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+        "assignment": "6adedd4d-2b28-4a08-8e81-87a131fccc48",
+        "request": "36db1d76-c23d-4a77-9162-b4daee26be24",
+        "gross": "5555.56",
+        "adoption": "d7f242ae-f477-4d33-8c76-d74f28987d9f",
+        "award": "d2041edb-e9ae-419d-8ab5-3df4ab9c55c4"
+      },
+      {
+        "id": "326cfd0f-7ccb-41dc-9f9c-79d598be8497",
+        "periodId": "586a3e63-00a2-4901-8e61-250b795a82c8",
+        "assignment": "894cb7f0-72e1-4ff0-8bd6-7ff31085d7c3",
+        "request": "9ba7cb19-2547-4932-a8cb-e97c6342aa9e",
+        "gross": "2500.00",
+        "adoption": "f463b0e2-de03-4bc0-bfc0-14e40d18111e",
+        "award": "4958c09d-ee29-41dd-b85c-dcd96f6aa1a4"
+      },
+      {
+        "id": "e44071a4-48ac-46e0-962e-652992d7452e",
+        "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+        "assignment": "6adedd4d-2b28-4a08-8e81-87a131fccc48",
+        "request": "3a324312-3063-4164-bd7d-deb40b6fa38b",
+        "gross": "5555.56",
+        "adoption": "d7f242ae-f477-4d33-8c76-d74f28987d9f",
+        "award": "d2041edb-e9ae-419d-8ab5-3df4ab9c55c4"
+      }
+    ]
+  },
+  "newTrials": {
+    "mainTrial": {
+      "id": "3b0d7f24-a289-42f7-ac47-1f29913f2ab3",
+      "assignment": "5ed49b4c-9640-499a-86e4-132c3ffcdd8f",
+      "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+      "date": "2027-05-10",
+      "submissionId": "a5355ba8-a6a1-469c-b74d-8e020786b437",
+      "amount": "8000.00",
+      "items": []
+    },
+    "sideOriginal": {
+      "id": "5231176c-c354-44fe-9c8a-499c677a77f4",
+      "assignment": "1f757a42-9fd7-4dbe-8e7a-a0d8aec4721d",
+      "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+      "date": "2027-05-15",
+      "submissionId": "d3262632-8f68-4a80-af8d-b253223d1d05",
+      "amount": "800.00",
+      "items": []
+    },
+    "sideNatural": {
+      "id": "94a8ed64-edfa-40dd-bb09-0ad2d9d9237a",
+      "assignment": "1f757a42-9fd7-4dbe-8e7a-a0d8aec4721d",
+      "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+      "date": "2027-05-12",
+      "submissionId": "36551071-796a-4a71-9024-450bae91aa45",
+      "amount": "733.33",
+      "items": []
+    },
+    "sideCurrent": {
+      "id": "1fe43ab3-6742-45bf-8f78-27a42fc1c0fd",
+      "assignment": "1f757a42-9fd7-4dbe-8e7a-a0d8aec4721d",
+      "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+      "date": "2027-05-14",
+      "submissionId": "bcd56e0a-12b6-453e-8008-7ea666d077b2",
+      "amount": "800.00",
+      "items": []
+    },
+    "linTrialMarch": {
+      "id": "cdda4443-c415-4708-89dc-80617320a107",
+      "assignment": "93013d32-e806-4a92-9f93-16b30306bb84",
+      "periodId": "6a5205df-1023-4322-9e65-e70de20fa03b",
+      "date": "2027-04-10",
+      "submissionId": "626ebadb-e5e7-4079-a097-1f770749d060",
+      "amount": "9000.00",
+      "items": []
+    },
+    "linBeforeApril": {
+      "id": "af8bfc50-34f2-4aec-af4e-eb1adebd0e61",
+      "assignment": "93013d32-e806-4a92-9f93-16b30306bb84",
+      "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+      "date": "2027-05-10",
+      "submissionId": "9c9f7ddc-1951-494b-86ac-a7ac6f20af7a",
+      "amount": "9000.00",
+      "items": []
+    },
+    "linTrialApril": {
+      "id": "a9d2895e-2810-42b9-8954-ea84371a764b",
+      "assignment": "93013d32-e806-4a92-9f93-16b30306bb84",
+      "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+      "date": "2027-05-10",
+      "submissionId": "56d3e082-8004-455d-bffe-40a9a6d4542e",
+      "amount": "9000.00",
+      "items": []
+    },
+    "linTrialMay": {
+      "id": "f41fae03-8736-44a2-be63-7d31e3bdf630",
+      "assignment": "93013d32-e806-4a92-9f93-16b30306bb84",
+      "periodId": "002ec244-30c6-4362-9360-a845748211c8",
+      "date": "2027-06-10",
+      "submissionId": "22fdc210-6c55-4aef-aafb-fe8d8474fe0b",
+      "amount": "9300.00",
+      "items": [
+        {
+          "source": "edecf6d5-5cbf-4cc8-9eae-d5ee861004ca",
+          "amount": "300.00"
+        }
+      ]
+    },
+    "benefitMainApril": {
+      "id": "77aab790-b3e1-4988-af15-ca85702c1e37",
+      "assignment": "c86b6201-3193-4964-b2cb-f395c7bc1092",
+      "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+      "date": "2027-05-10",
+      "submissionId": "b5de24fc-c410-43ea-aae7-4f8aebd77203",
+      "amount": "8900.00",
+      "items": [
+        {
+          "source": "04cdafe7-3a51-4f60-a7a4-36513cd558a8",
+          "amount": "300.00"
+        },
+        {
+          "source": "a4054e1d-4b35-48f3-8b82-e0d28bb15115",
+          "amount": "300.00"
+        },
+        {
+          "source": "e281c4ed-963a-4651-8f9b-07a878374e32",
+          "amount": "300.00"
+        }
+      ]
+    },
+    "benefitSideApril": {
+      "id": "f8e31a82-ca15-4884-b4fc-fb48b47aad6f",
+      "assignment": "e403b929-b2df-4834-93e2-c1f75677adb9",
+      "periodId": "9ae5e25f-7aa5-4cba-8f53-17e9b57fc43f",
+      "date": "2027-05-10",
+      "submissionId": "a4c17f97-4573-4756-ab7b-2719ad82111d",
+      "amount": "2700.00",
+      "items": [
+        {
+          "source": "71553ac2-b596-4328-9d4a-78cb93c53645",
+          "amount": "300.00"
+        },
+        {
+          "source": "7f8e5850-20fb-47c5-973b-9f059e965084",
+          "amount": "200.00"
+        }
+      ]
+    },
+    "benefitMainMay": {
+      "id": "96743096-56ae-425b-8932-2ebd709a1a26",
+      "assignment": "c86b6201-3193-4964-b2cb-f395c7bc1092",
+      "periodId": "002ec244-30c6-4362-9360-a845748211c8",
+      "date": "2027-06-10",
+      "submissionId": "8c8c46f0-23db-4257-91f8-c6fe5e548d11",
+      "amount": "8650.00",
+      "items": [
+        {
+          "source": "a4054e1d-4b35-48f3-8b82-e0d28bb15115",
+          "amount": "300.00"
+        },
+        {
+          "source": "04cdafe7-3a51-4f60-a7a4-36513cd558a8",
+          "amount": "350.00"
+        }
+      ]
+    },
+    "benefitSideMay": {
+      "id": "518bdb52-4b30-4bd2-8de3-60563f3403f8",
+      "assignment": "e403b929-b2df-4834-93e2-c1f75677adb9",
+      "periodId": "002ec244-30c6-4362-9360-a845748211c8",
+      "date": "2027-06-10",
+      "submissionId": "0e478f66-fa81-429a-b80e-a6361f74e02f",
+      "amount": "3000.00",
+      "items": [
+        {
+          "source": "71553ac2-b596-4328-9d4a-78cb93c53645",
+          "amount": "300.00"
+        },
+        {
+          "source": "7f8e5850-20fb-47c5-973b-9f059e965084",
+          "amount": "200.00"
+        },
+        {
+          "source": "e281c4ed-963a-4651-8f9b-07a878374e32",
+          "amount": "300.00"
+        }
+      ]
+    }
+  },
+  "mainOnlyTrial": "8da06f04-4d23-426f-a566-b935bebca411",
+  "sourceHistory": {
+    "mappingGap": "2026-11-30",
+    "professionalPlan": "7537e2a4-3ec3-4b9d-89e6-b0653d13d0a0",
+    "operatingPlan": "50d913ad-0a4e-48ed-be89-179ce98f371f",
+    "mealRevision": "7835b0ca-6729-41c6-af84-03711bf2498c"
+  },
+  "fixedDesktop": {
+    "passed": 2,
+    "sizes": [
+      [
+        1440,
+        900,
+        1
+      ],
+      [
+        640,
+        450,
+        2
+      ]
+    ],
+    "checked": "正常菜单选择唯一四月，按人员编号查到两岗、查三代兼岗试算、归组和个人核定原件，返回焦点落回原链接。"
+  },
+  "accounts": [
+    "clerk225-c=active",
+    "payroll225-c=active",
+    "prep225-c=disabled",
+    "view225-c=active"
+  ],
+  "worktime": {
+    "unit": "CNY/DAY",
+    "rate": "25.50",
+    "quantityStatus": "待 M07 提供确认修订",
+    "confirmedQuantity": null,
+    "expectedOnConfirmed22Days": "561.00",
+    "newTrialsWithMissingQuantity": 0,
+    "observed": {
+      "assignment": "c86b6201-3193-4964-b2cb-f395c7bc1092",
+      "period": "0de7c227-0f95-47f3-a70c-e907b741a950",
+      "rate": "25.50",
+      "planRevision": "e5b1e43e-55a5-4523-b08b-3c619b18f96a",
+      "qualificationRevision": "394220b9-7333-41b7-887b-c629b0be05a2",
+      "allowanceId": "657c4d48-4727-4f7f-9e40-cafec279a841",
+      "sourceRevision": "7835b0ca-6729-41c6-af84-03711bf2498c",
+      "quantity": null,
+      "submissionStatus": 409,
+      "workbench": "待补 M07 已确认出勤数量",
+      "before": 18,
+      "after": 18
+    }
+  }
+}

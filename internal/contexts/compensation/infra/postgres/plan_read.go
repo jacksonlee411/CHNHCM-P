@@ -16,7 +16,7 @@ import (
 
 func (u *unit) planOptions(ctx context.Context, fields []string) (c.PlanOptions, bool, error) {
 	out := c.PlanOptions{ScopeDimensions: []string{}, Units: map[string]string{}}
-	for _, f := range []string{"MONTH", "YEAR", "HOUR", "ONCE"} {
+	for _, f := range []string{"MONTH", "YEAR", "DAY","HOUR", "ONCE"} {
 		out.Units[f], _ = d.FrequencyUnit(f)
 	}
 	if has(fields, "scope") {
@@ -389,9 +389,10 @@ func (s *Store) RateCandidates(ctx context.Context, cred foundation.Credentials,
 	})
 	return
 }
-func (s *Store) PlanApplicable(ctx context.Context, cred foundation.Credentials, id, day string, values map[string]string) (match bool, err error) {
+func (s *Store) PlanApplicable(ctx context.Context, cred foundation.Credentials, id, day string, values map[string]string) (result c.Eligibility, err error) {
+	result.Status, result.BusinessAt = "EXCLUDED", day
 	if !foundation.ValidDate(day) {
-		return false, d.Invalid("businessAt", "请填写有效的适用日期")
+		return result, d.Invalid("businessAt", "请填写有效的适用日期")
 	}
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
 		read, e := u.requireObjectRead(ctx, planCommands)
@@ -422,7 +423,17 @@ func (s *Store) PlanApplicable(ctx context.Context, cred foundation.Credentials,
 				return denied()
 			}
 		}
-		match = s.Scopes.Matches(p, values)
+		decision := s.Scopes.Evaluate(p, values)
+		result.Status, result.Applicable = decision.Status, decision.Status == "ELIGIBLE"
+		result.ScopeVersion, result.MatchedGroups, result.Missing = p.Version, decision.MatchedGroups, decision.Missing
+		if decision.Exclusion != nil {
+			for _, m := range p.Members {
+				if m.Choice == *decision.Exclusion {
+					result.Exclusion = &c.ScopeMember{Dimension: m.Dimension, ID: m.ID, Name: m.Name, Exclude: true}
+					break
+				}
+			}
+		}
 		return nil
 	})
 	return

@@ -1,0 +1,149 @@
+{
+  "base": "ffa1ddb438b3ab1d4620cd6dc7551be349dfd939",
+  "apiSHA256": "d9c61bd483c4795a1d943815edc4cd41f259985801a23d6fe6717ad18e8e0d1f",
+  "postgres": "18.6",
+  "fixture": "独立 PostgreSQL，Go HTTP，按现权真实登录的 Chromium",
+  "http": {
+    "allPayrollAndPlan": [
+      {
+        "test": "TestCompensation408VersionCoverage",
+        "seconds": 45.59
+      },
+      {
+        "test": "TestCompensationNamedGroupsAndBases225",
+        "seconds": 112.94
+      },
+      {
+        "test": "TestPayrollPersonalAllowances225",
+        "seconds": 111.69
+      },
+      {
+        "test": "TestPayrollTwoCalendarTrial225",
+        "seconds": 132.54
+      },
+      {
+        "test": "TestPayrollAllocationCompetition225",
+        "seconds": 102.01
+      },
+      {
+        "test": "TestPayrollSharedMapping225",
+        "seconds": 75.12
+      },
+      {
+        "test": "TestPayrollTrialQuotesAndRecovery",
+        "seconds": 243.16
+      },
+      {
+        "test": "TestPayrollTrialOrderedCorrections",
+        "seconds": 121.11
+      },
+      {
+        "test": "TestPayrollFromSavedAward",
+        "seconds": 122.1
+      }
+    ],
+    "finalCandidate": [
+      {
+        "test": "TestCompensation408VersionCoverage",
+        "seconds": 39.0
+      },
+      {
+        "test": "TestCompensationNamedGroupsAndBases225",
+        "seconds": 117.95
+      },
+      {
+        "test": "TestPayrollPersonalAllowances225",
+        "seconds": 156.86
+      },
+      {
+        "test": "TestPayrollTwoCalendarTrial225",
+        "seconds": 119.07
+      },
+      {
+        "test": "TestPayrollAllocationCompetition225",
+        "seconds": 116.01
+      },
+      {
+        "test": "TestPayrollSharedMapping225",
+        "seconds": 123.66
+      }
+    ],
+    "accessManagement": [
+      {
+        "test": "TestAccessManagementDelegationAndSharedVersions",
+        "seconds": 47.62
+      }
+    ],
+    "migrationGate": [
+      {
+        "test": "TestT07ExactCurrentMigrationSetAdmission",
+        "seconds": 101.84
+      }
+    ],
+    "twoCalendars": "许澄四月 130f9a06-1768-4dc8-b6af-2bd325e01fb6，三组预期均命中；主岗 86cbed7d-ecf7-49b0-a61f-ac298adc4bd4，兼岗 15 日 9f339554-e72c-45c3-8fd3-3c036231b12b、12 日 71a0551b-9b0e-48fc-bec2-bdb7f8e0eb21、14 日 7aa8debb-f789-45da-8a77-96367a821709；235 张业务表与 Outbox 对账一致",
+    "allowances": "四月原试算 6025bd47-fc56-4bd3-8973-30cf5354277f，按人待遇 680c6800-a082-4376-a9b5-7182c14709bd，五月改派 bc6665f2-4eca-47f1-aa84-793605e9beba，按任职主兼岗 0012c9a8-3fe4-4d57-b113-7a76859bba06/2ace3312-5177-479f-9a65-8d5ae476c24f，随标 f451cfe0-a584-4135-9541-55cabe8fc73a，餐补单价 592338ff-b321-4a59-8a1f-524756069a50",
+    "dataComparison": {
+      "businessTablesAndOutbox": 235,
+      "taxObligations": 0,
+      "personalWithholdings": 0,
+      "payables": 0,
+      "funds": 0,
+      "costs": 0
+    },
+    "grantUpgrade": [
+      "TestCompensationUpgradeFromReleasedLedgers"
+    ]
+  },
+  "browser": {
+    "product": [
+      "tests/e2e/compensation-plans210.spec.ts:1094:1 › 225 具名资格组、交叉排除、缺资料及整版原件 (28.6s)",
+      "tests/e2e/payroll225.spec.ts:74:3 › 225 双岗归组、支付日与原件 1440×900 (1.2m)",
+      "tests/e2e/payroll225.spec.ts:74:3 › 225 双岗归组、支付日与原件 原生 200% (1.7m)",
+      "tests/e2e/payroll225.spec.ts:270:1 › 225 林禾共享对应的前序、当期与保存取消返回 (28.9s)",
+      "tests/e2e/payroll225.spec.ts:342:1 › 225 个人待遇从任职薪酬核给、取消及查阅原件 (19.0s)",
+      "tests/e2e/payroll225.spec.ts:414:1 › 225 C28 主岗只读、主岗办理与提交前撤权 (35.3s)"
+    ],
+    "retainedPlans": [
+      "tests/e2e/compensation-plans210.spec.ts:320:1 › 210 计划原生 200% 通过键盘提交组成与保存 (17.8s)",
+      "tests/e2e/compensation-plans210.spec.ts:537:1 › 210 薪酬计划对照本构建的职级阶梯控制区、正文与键盘维护 (16.2s)",
+      "tests/e2e/compensation-plans210.spec.ts:717:3 › 408 制度期限、跨三月拒绝、范围及删除后空档 桌面 (22.3s)",
+      "tests/e2e/compensation-plans210.spec.ts:717:3 › 408 制度期限、跨三月拒绝、范围及删除后空档 原生200% (35.3s)",
+      "tests/e2e/compensation-plans210.spec.ts:865:3 › 408 未来记录仅更正业务字段，离页回包后查第一笔原件 rate (14.0s)",
+      "tests/e2e/compensation-plans210.spec.ts:865:3 › 408 未来记录仅更正业务字段，离页回包后查第一笔原件 plan (16.1s)",
+      "tests/e2e/compensation-plans210.spec.ts:973:1 › 408 整版组成改名改序、基准依赖与指定范围取消 (30.5s)"
+    ],
+    "cleanFirstPayroll": [
+      "tests/e2e/payroll223.spec.ts:128:1 › 223 首次进入工资工作台、取消建期及恢复无效查询 (5.0s)",
+      "tests/e2e/payroll223.spec.ts:159:3 › 223 月薪、原号查回与撤权 (34.4s)",
+      "tests/e2e/payroll223.spec.ts:159:3 › 223 年薪原额与原生放大 (21.6s)",
+      "tests/e2e/payroll223.spec.ts:400:1 › 223 工资列表跨页排序与原行返回 (56.4s)"
+    ],
+    "cleanPrerequisites": 5,
+    "originalTrialLocations": [
+      {
+        "viewport": "1440×900，100%",
+        "period": "c6030d3c-f38a-4b88-8406-b475280430c4",
+        "assignment": "8000dc68-619c-4aa3-b9d2-d1ff2e7fcdd4",
+        "trial": "7b966b2d-2838-4f49-ba42-89cd0e771e70"
+      },
+      {
+        "viewport": "640×450，原生 200%",
+        "period": "c6030d3c-f38a-4b88-8406-b475280430c4",
+        "assignment": "3a8b7d9b-e344-4529-babf-17e7efd828d3",
+        "trial": "4364253c-9a81-4aa8-aec0-5b2d87b44a9a"
+      }
+    ]
+  },
+  "localGates": {
+    "commands": [
+      "make docs",
+      "make boundaries",
+      "make check",
+      "git diff --check"
+    ],
+    "scriptTests": 217,
+    "goSourceFilesChecked": 908,
+    "sqlSourceFilesChecked": 212,
+    "result": "passed"
+  }
+}

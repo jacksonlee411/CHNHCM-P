@@ -3421,11 +3421,11 @@
       "scope": "规定薪酬制度、组合适用、周期分配、工资归集和下发更正的目标边界及参考产品取舍。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 设计整改复验",
-        "scope": "同支付主体多工资组、共享定义及按任职支付责任归组。原五项总体设计按 223 前版评审查回。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户确定的四项设计复验",
+        "scope": "按人或任职的持续津贴身份、目标比例的唯一写入者、名单行身份和持续增资预算的领域责任。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-prototype-revision.md"
+        "evidence": "docs/verification/224-payroll-core-decisions.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3452,11 +3452,11 @@
       "scope": "规定来源顺序、原口径、映射、幂等采用、分段试算、封存与连续更正的职责及验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 设计整改复验",
-        "scope": "同一支付主体按任职试算、两组同折算不同支付日、归组待补、日历修订及原采用查回。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户确定的四项设计复验",
+        "scope": "按待遇所属月守卫正式采用，跨任职、跨日历、跨月改派及原采用的纠正。",
         "result": "accepted",
-        "evidence": "docs/verification/223-payroll-milestone-review.md"
+        "evidence": "docs/verification/224-payroll-core-decisions.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3483,11 +3483,11 @@
       "scope": "规定奖金与调薪周期的日期、名单、预算预占、逐行授予、修订及失败重办。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 设计整改复验",
-        "scope": "按人建册时从合格任职选一份、额度追加和原行预占、首次授予、原授予改派的消费及资金前提。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户确定的四项设计复验",
+        "scope": "名单换版至首次授予、目标组成项与个人基薪原采用、两种增资预算及同日一份后继基本工资。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-prototype-revision.md"
+        "evidence": "docs/verification/224-payroll-core-decisions.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3522,11 +3522,11 @@
       "scope": "将五项设计按基本工资试算、复杂待遇与结算、完整奖金周期安排依赖、责任、交付物及验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 路线图复核",
-        "scope": "二期双任职试算首验、并行待遇与渠道准备、完整封存和履行、三期奖金签收及各自依赖。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按用户确定的四项设计复验",
+        "scope": "持续津贴归既有二期待遇和正式封存分项，周期调薪预算归既有三期授予分项。",
         "result": "accepted",
-        "evidence": "docs/verification/223-payroll-milestone-review.md"
+        "evidence": "docs/verification/224-payroll-core-decisions.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -3557,16 +3557,96 @@
       "scope": "按本仓薪酬蓝图逐页绘制桌面原型，串联制度、个人核定、工资配置、周期、核算、法定义务、履行及历史，逐页标识行业与本仓参照，说明发薪与待遇的日常维护、奖金参与和预算配置。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 设计整改复验",
-        "scope": "C25 至 C27 的应计毛薪及计划支付日、共享映射的保存与取消、奖金追踪及员工读取范围。图册处于业务审阅。",
+        "date": "2026-12-02",
+        "reviewer": "Codex 按 408 维护规则和所选计划合同复验",
+        "scope": "五项维护规范对应的图册、全期覆盖样例、浏览器及 PDF 复验。",
         "result": "accepted",
-        "evidence": "docs/verification/223-payroll-milestone-review.md"
+        "evidence": "docs/verification/224-payroll-maintenance-alignment.md"
       },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
       "archive": null
+    },
+    {
+      "id": "CHNHCM-225",
+      "title": "双任职双日历试算与个人待遇实施方案",
+      "path": "docs/archive/plans/225-two-calendar-trial-and-allowances.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "工资核算维护者牵头首验，薪酬与配置维护者负责并行待遇，人事、组织、授权、体验和验证维护者配合",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M10",
+        "M09",
+        "M04",
+        "M02",
+        "M07",
+        "X02",
+        "X03"
+      ],
+      "scope": "落实 223 二期首个双任职双日历基本工资试算，安排个人待遇、组合资格及共享工资映射的独立交付和后续封存交接。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex 按路线、对象、页面权限和验收样本逐轮复评",
+        "scope": "同主体双日历首验、并行待遇与共享映射的实施依赖、数据升级、角色入口、交付与关闭条件。",
+        "result": "accepted",
+        "evidence": "docs/verification/225-two-calendar-plan-review.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-12-02",
+        "reason": "双岗试算及三个并行产品分项已签收，4380 一期原件及二期样本已复查。M07 确认数量和正式结算已按责任分项交给 223。"
+      },
+      "archive": {
+        "date": "2026-12-02",
+        "previous_path": "docs/plans/225-two-calendar-trial-and-allowances.md",
+        "reason": "220、221、121 与来源域合同承接长期规则；225 产品记录保存移交证据，223 继续跟踪餐补数量及后续阶段。"
+      }
+    },
+    {
+      "id": "CHNHCM-226",
+      "title": "出勤餐补、工资封存与更正履行实施计划",
+      "path": "docs/archive/plans/226-payroll-settlement.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "工资核算维护者牵头，考勤、缺勤、薪酬、税费、资金及成本维护者分别负责本域事实",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M14",
+        "M15",
+        "X03"
+      ],
+      "scope": "落实 223 二期后段三个分项、同一候选回归及 C 树 4380 固定环境交接。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex 执行者按角色走查方案",
+        "scope": "逐项核对正常入口、来源、拒绝、取消、历史、正式提交时点及独立预期。",
+        "result": "accepted",
+        "evidence": "docs/verification/226-payroll-settlement.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-12-03",
+        "reason": "三个技术分项按合同合成样本、本地渠道完成四轮自评和 C 树 4380 交接。真实参数、外部回执和业务签收移交 223 跟踪。"
+      },
+      "archive": {
+        "date": "2026-12-03",
+        "previous_path": "docs/plans/226-payroll-settlement.md",
+        "reason": "实施完结并保存验证原件，正式规则依 220、221，完整业务出口继续归 223。"
+      }
     },
     {
       "id": "CHNHCM-300",
@@ -4997,6 +5077,217 @@
         ]
       },
       {
+        "path": "docs/verification/223-settlement-reconciliation.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-226",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "e518ff8ef8ea6cc3bf13bff04ba6228821ec0c09",
+        "working_tree": "dirty",
+        "change_description": "延续独立技术验收记录，修复出勤、税费、资金及事务投递，升级 C 树固定库。",
+        "environment": "C 树、独立 PostgreSQL 18.6、Go HTTP、固定 Web 和 Chromium。",
+        "scope": "223 二期后段三项及两个开放 PR 的依赖影响。",
+        "purpose": "acceptance",
+        "conclusion": "三个分项通过本地技术复验并更新固定 4380。全部 25 份旧试算、书签及回执保持一致。完整业务签收待地区核准和外部渠道原件。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "四个独立反例和对照在整改候选复跑，覆盖餐补冲突、月中改价、税费换主体、欠付 300 元及银行受理。",
+            "result": "passed",
+            "evidence": "docs/verification/data/226-payroll-settlement/testdata/independent_test.go"
+          },
+          {
+            "check": "226 工资实库、225 组合基准、两次失败注入、重启补拉与两域去重，补款后累计实发 10,300 元。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/payroll_settlement_integration_test.go"
+          },
+          {
+            "check": "税务和参缴各自触发复核、不同主体之间转出转回，以及旧版已记错归属的补正与重试。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/payroll_settlement_reconciliation_integration_test.go"
+          },
+          {
+            "check": "00075 的原库恢复、中断回滚、升级重试，70 张原表、25 份试算以及三域各 5 个事件。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          },
+          {
+            "check": "两份已交付旧账本和当前不完整结构的运行准入。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/t07_storage_admission_integration_test.go"
+          },
+          {
+            "check": "两个 PR 的 SQL 三种顺序补齐 00001—00077，并核对工资封存与调薪字段授权。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          },
+          {
+            "check": "223 切换工资期后的查询与原行返回、225 和 226 正常菜单及具名角色，在桌面和原生 200% 实办。连同企业前置共 22/22。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          },
+          {
+            "check": "单位缴费 200 元采用计入毛薪的承担任职及付款主体，兼验排除的待遇和旧方归零。",
+            "result": "passed",
+            "evidence": "internal/contexts/payroll/infra/postgres/settlement_cost_test.go"
+          },
+          {
+            "check": "固定 4380 全部 25 个书签和回执、原 18 份回执、两个布局用例。升级前 70 张表及 API 更新前 75 张表逐表核对。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          },
+          {
+            "check": "最终 API 在 4380 原库隔离副本以原资金账号实办 300 元，按原号复用并核销至 10,300 元。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          },
+          {
+            "check": "C 树 217 年薪、月薪和撤去预览及企业前置 6/6。主兼岗双日历、共享对应及按修订顺序试算另有三项实库回归通过。通用检查 make check 通过。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          },
+          {
+            "check": "共享详情返回在工资、兼岗及地址原件的三项回归均通过。4380 原址分别验证自动返回原入口和保留用户新选择的焦点。",
+            "result": "passed",
+            "evidence": "docs/verification/223-settlement-reconciliation.md"
+          }
+        ],
+        "limitations": [
+          "税费采用合成参数，银行与总账使用本地渠道。",
+          "开放 PR 的迁移交叉验证覆盖实际 SQL 和字段授权。两个 PR 的远程门禁及合并风险详见第 4 节。"
+        ]
+      },
+      {
+        "path": "docs/verification/223-phase-two-settlement-review.md",
+        "follow_up": "docs/verification/223-settlement-reconciliation.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-226",
+          "CHNHCM-221",
+          "CHNHCM-220"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "e518ff8ef8ea6cc3bf13bff04ba6228821ec0c09",
+        "working_tree": "clean",
+        "change_description": "评审核对 e518ff8 所含产品 9af431b。补验用隔离的工资资料，沿原 API 和页面办理。",
+        "environment": "wt-dev-c，真实 Go HTTP、独立 PostgreSQL 18.6、Chromium 及 C 树 default 的 4380/8380/54370。",
+        "scope": "出勤餐补、双主体正式封存、封存后连续更正与履行的独立技术验收。",
+        "purpose": "acceptance",
+        "conclusion": "三个分项均待整改。出勤与缺勤冲突仍可封存，税费差额错归主体，连续更正后应补给员工的 300 元无法付款。封存事务事件亦待补齐。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "226 原四项实库业务回归。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/payroll_settlement_integration_test.go"
+          },
+          {
+            "check": "225 同候选具名资格和组合基准回归。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/compensation_plan_integration_test.go"
+          },
+          {
+            "check": "月中餐补变价按日期分段，原号重演。",
+            "result": "passed",
+            "evidence": "docs/verification/data/226-payroll-settlement/testdata/independent_test.go"
+          },
+          {
+            "check": "同日先确认出勤再确认无薪缺勤，冲突须待核。",
+            "result": "failed",
+            "evidence": "docs/verification/data/226-payroll-settlement/testdata/independent_test.go"
+          },
+          {
+            "check": "税费原件更正责任主体，工资须提示复核并按主体冲回及承接差额。",
+            "result": "failed",
+            "evidence": "docs/verification/data/226-payroll-settlement/testdata/independent_test.go"
+          },
+          {
+            "check": "连续更正后补齐实际未付工资，未知原请求查到银行受理后反映已确认状态。",
+            "result": "failed",
+            "evidence": "docs/verification/data/226-payroll-settlement/testdata/independent_test.go"
+          },
+          {
+            "check": "封存事务按合同写入 M10、M11、M12 各域可投递事件。",
+            "result": "failed",
+            "evidence": "docs/verification/223-phase-two-settlement-review.md"
+          },
+          {
+            "check": "固定 4380 的三个合成样本、18 份原号回执与书签、桌面及原生 200% 两项布局。",
+            "result": "passed",
+            "evidence": "docs/verification/223-phase-two-settlement-review.md"
+          },
+          {
+            "check": "同一产品构建的临时浏览器 13 项通过，含企业前置 5 项以及桌面和原生 200% 的工资业务 8 项。",
+            "result": "passed",
+            "evidence": "tests/e2e/payroll226.spec.ts"
+          },
+          {
+            "check": "仓库通用检查 make check。",
+            "result": "passed",
+            "evidence": "docs/verification/223-phase-two-settlement-review.md"
+          }
+        ],
+        "limitations": [
+          "所有写入用例使用任务自有隔离库。固定 4380 按角色只读复查，历史回执比对原件保存于 226 私有备份。",
+          "真实地区与期间参数、外部银行与总账回执和业务方签收由相应负责人补验。"
+        ]
+      },
+      {
+        "path": "docs/verification/226-payroll-settlement.md",
+        "follow_up": "docs/verification/223-phase-two-settlement-review.md",
+        "related_documents": [
+          "CHNHCM-226",
+          "CHNHCM-223",
+          "CHNHCM-221",
+          "CHNHCM-220",
+          "CHNHCM-224",
+          "CHNHCM-225"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "9af431bc4571d2b9f2b2b747945c28be4dfe1e46",
+        "working_tree": "dirty",
+        "change_description": "此提交为受测产品，随后调整验证脚本的菜单等待和样本准备，补录 200% 具名角色实测及交接证据。产品及构建摘要见报告。",
+        "environment": "C 固定工作树。Go HTTP、隔离 PostgreSQL、Chromium 原生缩放及 4380/8380/54370 原实例。",
+        "scope": "二期后三分项和 225 回归。",
+        "purpose": "retest",
+        "conclusion": "三个合成分项技术通过并交接。独立复评、业务方签收、真实地区参数和外部银行、总账回执待取得。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "49 张原表和 18 份试算的双备份独立恢复、中断回滚与重试。",
+            "result": "passed",
+            "evidence": "docs/verification/data/226-payroll-settlement/restore.py"
+          },
+          {
+            "check": "三项业务和配置变动、两会话、撤权、重启、失败后的账数及 225 回归。",
+            "result": "passed",
+            "evidence": "docs/verification/data/226-payroll-settlement/results.json"
+          },
+          {
+            "check": "相同构建上 20 项冒烟和补充具名角色原生 200%。",
+            "result": "passed",
+            "evidence": "docs/verification/data/226-payroll-settlement/results.json"
+          },
+          {
+            "check": "原址查原 18 份回执和书签，并按五个职责核三项新业务。",
+            "result": "passed",
+            "evidence": "docs/verification/data/226-payroll-settlement/fixed-handoff.spec.ts"
+          }
+        ],
+        "limitations": [
+          "本批为执行者自评，独立复评和业务签收待取得。",
+          "采用国内合成资料，银行及总账为本地测试渠道；真实参数和外部回执由相应负责人复查。"
+        ]
+      },
+      {
         "path": "docs/verification/033-access-management-gallery.md",
         "related_documents": [
           "CHNHCM-033",
@@ -5279,6 +5570,356 @@
         ],
         "limitations": [
           "范围为合同、交付次序、图册说明与合成算例。产品签收按 223 分阶段办理。"
+        ]
+      },
+      {
+        "path": "docs/verification/224-payroll-core-decisions.md",
+        "related_documents": [
+          "CHNHCM-211",
+          "CHNHCM-220",
+          "CHNHCM-221",
+          "CHNHCM-222",
+          "CHNHCM-223",
+          "CHNHCM-224"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "1a98db990a1b9c205c6015c1ea7392a2be5b1d8d",
+        "working_tree": "dirty",
+        "change_description": "按架构评审的四项决定修订薪酬合同和离线图册。",
+        "environment": "wt-dev-c，合成薪酬样本、桌面 Chromium、浏览器原生 200% 及 PDFium。",
+        "scope": "年度奖金授予、持续津贴、目标奖金来源和周期调薪预算。",
+        "purpose": "retest",
+        "conclusion": "四项业务缺口均按原型样本复验。207 张图、15 条路径、209 页 PDF 和 129 组来源或金额复核通过，产品实施沿 223 阶段验收。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "原 199 图的名单状态、津贴定位、目标维护和调薪预算缺口逐项留存。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-core-decisions/baseline.json"
+          },
+          {
+            "check": "核对年度奖 GR-01 从名单改版、预占到授予和到账，同一目标的只读来源及后继版本。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-core-decisions/E-final.json"
+          },
+          {
+            "check": "按人和按任职两份整月样本、五月改派后的原件与两种调薪预算口径独立复算。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-core-decisions/samples.json"
+          },
+          {
+            "check": "全册桌面逐图、原生 200% 与哈希，以及历次证据的衔接。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-core-decisions/summary.json"
+          },
+          {
+            "check": "15 条路径的角色、浏览、顺序及返回。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-core-decisions/gallery.json"
+          },
+          {
+            "check": "独立解码 PDF 标题、页码和原图并逐像素核对。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-core-decisions/export.json"
+          },
+          {
+            "check": "真实数据库并发封存、授予重试和资金履行。",
+            "result": "not_run",
+            "evidence": "docs/plans/223-compensation-payroll-roadmap.md"
+          }
+        ],
+        "limitations": [
+          "原型使用预置结果。真实 Go、数据库、工资封存和发放按 223 执行，套件功能差距清单按用户决定暂缓。"
+        ]
+      },
+      {
+        "path": "docs/verification/225-two-calendar-plan-review.md",
+        "related_documents": [
+          "CHNHCM-225",
+          "CHNHCM-223",
+          "CHNHCM-221",
+          "CHNHCM-224",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "4dd31593c1c7771902a24dd921d141d60219544f",
+        "working_tree": "dirty",
+        "change_description": "制定 225 实施方案并逐轮核对设计、现状和验收口径。",
+        "environment": "wt-dev-c，本地代码、合同、原型数据及独立合成算例。",
+        "scope": "二期首验及并行任务的范围、对象、交互、权限、迁移和交付证据。",
+        "purpose": "review",
+        "conclusion": "四轮方案评审通过。双岗首验、并行待遇和共享映射各有签收条件，产品执行待启动。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "路线次序、M07 与 X03 上游及二三期交接。",
+            "result": "passed",
+            "evidence": "docs/verification/225-two-calendar-plan-review.md"
+          },
+          {
+            "check": "原工资期与成员日历身份、分配并发、独立待遇来源及原件保留。",
+            "result": "passed",
+            "evidence": "docs/verification/225-two-calendar-plan-review.md"
+          },
+          {
+            "check": "19 张原型的角色路径、维护组件、受限金额、保存与返回。",
+            "result": "passed",
+            "evidence": "docs/verification/225-two-calendar-plan-review.md"
+          },
+          {
+            "check": "独立重算 225 三组金额与支付日，检出四个变异并复跑 223、224 样例。",
+            "result": "passed",
+            "evidence": "docs/verification/225-two-calendar-plan-review.md"
+          },
+          {
+            "check": "二期产品实库迁移、真实授权竞争、正常桌面及原生缩放实操。",
+            "result": "not_run",
+            "evidence": "docs/archive/plans/225-two-calendar-trial-and-allowances.md"
+          }
+        ],
+        "limitations": [
+          "本轮为 Codex 对实施方案的评审。M07 确认数量、X03 计薪归属范围及正式封存按产品分项取证。"
+        ]
+      },
+      {
+        "path": "docs/verification/225-payroll-product-acceptance.md",
+        "related_documents": [
+          "CHNHCM-225",
+          "CHNHCM-223",
+          "CHNHCM-221",
+          "CHNHCM-220",
+          "CHNHCM-224"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "ffa1ddb438b3ab1d4620cd6dc7551be349dfd939",
+        "working_tree": "dirty",
+        "change_description": "双任职双日历、个人待遇、共享配置及专业权限产品验收。",
+        "environment": "同一候选的 Go HTTP、独立 PostgreSQL 18.6、Chromium 1440×900 与原生 200%，C 树 default 的 4380/8380/54370。",
+        "scope": "225 第六节分项样本及一期迁移。",
+        "purpose": "retest",
+        "conclusion": "许澄三种双岗试算先签收。个人固定及随标、整版资格与基准、共享对应和 C28 分项通过。4380 完成恢复演练、原账核对和新老样本原址复查。M07 确认数量交 223 继续。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "两岗不同折算、同折算、仅修正兼岗支付日及旧件。",
+            "result": "passed",
+            "evidence": "docs/verification/225-payroll-product-acceptance.md"
+          },
+          {
+            "check": "真实双连接分配竞争、旧版拒绝及回滚。",
+            "result": "passed",
+            "evidence": "docs/verification/225-payroll-product-acceptance.md"
+          },
+          {
+            "check": "一期有数库升级中断续跑，原五笔试算、采用和回执。",
+            "result": "passed",
+            "evidence": "docs/verification/225-payroll-product-acceptance.md"
+          },
+          {
+            "check": "同一固定构建六项浏览器验收，双岗两种视口、整版资格、个人核给、共享对应、只读及失权。",
+            "result": "passed",
+            "evidence": "docs/verification/225-payroll-product-acceptance.md"
+          },
+          {
+            "check": "4380 当日备份在隔离 PostgreSQL 重建，迁移中断续跑，原号、金额、回执和采用核对。",
+            "result": "passed",
+            "evidence": "docs/verification/data/225-payroll-product-acceptance/fixed-backup-restore.json"
+          },
+          {
+            "check": "各个津贴的个人固定、随标、改派、多来源同段采用、乱序、中断和重送。",
+            "result": "passed",
+            "evidence": "docs/verification/225-payroll-product-acceptance.md"
+          },
+          {
+            "check": "C 树固定 4380 更新，旧账 33 表、5 份旧试算、7 份薪酬核定回执、3 份下发回执以及正常菜单内的新样本。",
+            "result": "passed",
+            "evidence": "docs/verification/data/225-payroll-product-acceptance/fixed-handoff.json"
+          },
+          {
+            "check": "由 M07 已确认 22 天的原件与 M09 25.50 元日单价联验 561.00 元。",
+            "result": "not_run",
+            "evidence": "docs/verification/225-payroll-product-acceptance.md"
+          }
+        ],
+        "limitations": [
+          "25.50 元餐补资格和日单价、缺数量阻断已验证。M07 尚无真实已确认 22 天的公开来源，561.00 元待 M07 与 M10 联验。",
+          "正式封存、税费、银行履行、成本及年度奖金由 223 后续阶段验收。"
+        ]
+      },
+      {
+        "path": "docs/verification/224-payroll-maintenance-alignment.md",
+        "related_documents": [
+          "CHNHCM-212",
+          "CHNHCM-224",
+          "CHNHCM-408"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "0181931c9bcddcdec87d84751e1a3419cfc30b5c",
+        "working_tree": "dirty",
+        "change_description": "按 408 已归档维护合同调整 212 交互与 224 图册。",
+        "environment": "wt-dev-c，离线 Chromium、原生 200% 和 PDFium。",
+        "scope": "计划与薪标删除、整版计划保存、全期薪标覆盖、工资映射改版和职级菜单。",
+        "purpose": "retest",
+        "conclusion": "五项维护差异已按原型复验。212 既有和专项共 19 组交互通过，224 共 208 张、15 条路径、210 页 PDF。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "按已提交的 207 图基线登记五项问题。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/baseline.json"
+          },
+          {
+            "check": "从正常菜单、样例选择及旧地址走查原有权限、时效和取消。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/configuration.json"
+          },
+          {
+            "check": "逐项复验删除日志、整版成员、依赖中断及恢复、全期引用与受限直达。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/maintenance.json"
+          },
+          {
+            "check": "复核七个部分的页面、角色、输入、来源与逐页图稿。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/summary.json"
+          },
+          {
+            "check": "复算两种薪带接续、映射原值及全册跨图样本。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/samples.json"
+          },
+          {
+            "check": "在离线图册核验选择、路径、键盘及原生缩放。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/gallery.json"
+          },
+          {
+            "check": "独立解码 PDF 逐页核对图号、中文标题、页码及位图。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-maintenance-alignment/export.json"
+          }
+        ],
+        "limitations": [
+          "离线原型使用合成资料和预置覆盖样例。Go 与实库的产品验收按原记录及 223 后续实施。"
+        ]
+      },
+      {
+        "path": "docs/verification/224-compensation-management-review.md",
+        "follow_up": "docs/verification/224-payroll-core-decisions.md",
+        "related_documents": [
+          "CHNHCM-224",
+          "CHNHCM-211",
+          "CHNHCM-220",
+          "CHNHCM-221",
+          "CHNHCM-222",
+          "CHNHCM-223"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "1a98db990a1b9c205c6015c1ea7392a2be5b1d8d",
+        "working_tree": "clean",
+        "change_description": "受评对象为已提交的 199 张薪酬与工资图册及同期合同。",
+        "environment": "wt-dev-c，离线图册，Chromium 140.0.7339.186，1440×900，合成样本及厂商公开手册。",
+        "scope": "以 M09 制度、个人待遇、调薪与奖金周期为主，追到 M10 采用和下游履行，按 PeopleSoft HCM、SAP SuccessFactors 及 Oracle Fusion Cloud HCM 对照薪酬管理任务。",
+        "purpose": "review",
+        "conclusion": "制度、个人核定和工资采用的责任清楚。年度奖金主路径有授予状态冲突，按人持续津贴、奖金目标来源、周期调薪预算计量尚缺可验收的决定。市场定位、经理规划和员工薪酬沟通与套件有差距。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "复算图册 95 组金额或来源，核对 199 张交付图与留存的逐图检查。",
+            "result": "passed",
+            "evidence": "docs/verification/224-compensation-management-review.md"
+          },
+          {
+            "check": "从年度奖金路径逐站核查林禾的名单、预占、首次授予和到账，E04 已授予与 E07 待预占冲突。",
+            "result": "failed",
+            "evidence": "docs/verification/224-compensation-management-review.md"
+          },
+          {
+            "check": "按人持续津贴跨任职、同一奖金目标的版本来源、调薪预算按何种增量占用能否从图与合同推出唯一结果。",
+            "result": "failed",
+            "evidence": "docs/verification/224-compensation-management-review.md"
+          },
+          {
+            "check": "二期多待遇及正式结算、三期奖金周期在真实 Go、数据库与外部履行渠道上的产品结果。",
+            "result": "not_run",
+            "evidence": "docs/plans/223-compensation-payroll-roadmap.md"
+          }
+        ],
+        "limitations": [
+          "业务走查针对原型及合同。产品实绩引用 223 的既有验收，本轮未运行产品交易。竞品能力依据注明的官方文档，适用范围按中国客户制度判断。"
+        ]
+      },
+      {
+        "path": "docs/verification/224-payroll-policy-access.md",
+        "related_documents": [
+          "CHNHCM-212",
+          "CHNHCM-224",
+          "CHNHCM-408",
+          "CHNHCM-031",
+          "CHNHCM-032",
+          "CHNHCM-033",
+          "CHNHCM-223"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-02",
+        "base_commit": "4305e2cc2c92aee43e5e414f2cbb81aff998cf07",
+        "working_tree": "dirty",
+        "change_description": "修订制度配置、个人核定授权及双日历试算的页面原型。",
+        "environment": "wt-dev-c，Chromium 140、1440×900 桌面及浏览器原生 200%，PDFium、合成样本及 Go 领域回归。",
+        "scope": "212 可点击表单、224 受影响页面、跨页样本与导出件。",
+        "purpose": "retest",
+        "conclusion": "212 的 10 组交互走查通过，224 最终 199 张、14 条路径、201 页 PDF 和 95 项跨图复核通过。A14 的获权计划明细、031 的办理与保存竞态及二期双日历仍待产品实施。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "从正常菜单验证含末日的年标、后续空档及原计划返回，月标与计划分别检查删除有无接管、原件、取消与受限账号，遍历 315 个管理员页面及来路组合。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-policy-access/configuration.json"
+          },
+          {
+            "check": "199 张桌面图重新渲染，原生 200% 正文或弹窗键盘可达，七章 2,237 项通过。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-policy-access/summary.json"
+          },
+          {
+            "check": "95 项跨图复算含原额、空档相邻日、获准候选后的保存金额和双日历受限归集。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-policy-access/samples.json"
+          },
+          {
+            "check": "离线图册逐图打开，14 条路径、深链、焦点和 38 个原生 200% 视图。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-policy-access/gallery.json"
+          },
+          {
+            "check": "201 页 PDF 的目录路径、页码、图题与 200 幅位图的逐像素比对。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-policy-access/export.json"
+          },
+          {
+            "check": "49 个本地组件、199 张图注及各图合同链接。",
+            "result": "passed",
+            "evidence": "docs/verification/data/224-payroll-policy-access/sources.json"
+          },
+          {
+            "check": "按组织或人群办理的双会话实库竞态、按计薪归属裁剪及双日历产品首验。",
+            "result": "not_run",
+            "evidence": "docs/verification/224-payroll-policy-access.md"
+          }
+        ],
+        "limitations": [
+          "本次复验覆盖离线表单、逐页原图与说明，实页及数据库引用 408 和 030 既有验收记录。组织责任办理、细分工资核算权限及二期产品按各计划另行签收。"
         ]
       },
       {

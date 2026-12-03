@@ -1,6 +1,8 @@
 package postgres
 
 import (
+	contrib "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	"context"
 	"errors"
 	"slices"
@@ -12,6 +14,7 @@ import (
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	person "chnhcm.local/chnhcm/internal/contexts/personnel/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	work "chnhcm.local/chnhcm/internal/contexts/worktime/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
@@ -19,16 +22,24 @@ import (
 )
 
 type Store struct {
-	Pool        *pgxpool.Pool
-	Instance    string
-	Guard       func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
-	Enterprise  org.EnterpriseFloor
-	PayAccess   a.BasePayAuthorizer
-	Assignments st.PayAssignments
-	Feed        c.DeliveryFeed
-	People      func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
+	Tax           tax.Service
+	Contributions contrib.Service
+	Times         work.Publications
+	Pool          *pgxpool.Pool
+	Instance      string
+	Guard         func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
+	Purposes      org.LegalPurposes
+	Enterprise    org.EnterpriseFloor
+	PayAccess     a.BasePayAuthorizer
+	Assignments   st.PayAssignments
+	Feed          c.DeliveryFeed
+	People        func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
 type unit struct {
+	guard                      a.Guard
+	action                     string
+	cred                       f.Credentials
+	operator                   string
 	tx                         pgx.Tx
 	access                     p.Access
 	subject, enterprise, today string
@@ -57,9 +68,9 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		if e != nil {
 			return e
 		}
-		u := &unit{tx: tx, subject: g.Principal().ID, enterprise: ent.ID, today: time.Now().In(f.Shanghai).Format(time.DateOnly)}
-		for _, act := range []string{"read", "configure", "run"} {
-			d, e := g.Decide(ctx, a.Intent{Action: "payroll." + act, Kind: "object", EnterpriseID: ent.ID})
+		u := &unit{guard: g, action: action, cred: cred, operator: g.Principal().Login, tx: tx, subject: g.Principal().ID, enterprise: ent.ID, today: time.Now().In(f.Shanghai).Format(time.DateOnly)}
+		for _, act := range []string{"read", "configure", "run", "group", "assign", "calendar"} {
+			d, e := g.Decide(ctx, a.Intent{Action: "payroll." + act, Kind: "payroll-entry", EnterpriseID: ent.ID})
 			if e != nil {
 				return e
 			}
@@ -68,19 +79,29 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 				u.access.Read = d.Allowed && slices.Contains(d.ReadFields, "amount")
 			case "configure":
 				u.access.Configure = d.Allowed
+			case "group":
+				u.access.Group = d.Allowed
+			case "assign":
+				u.access.Assign = d.Allowed
+			case "calendar":
+				u.access.Calendar = d.Allowed
 			case "run":
 				u.access.Run = d.Allowed
 			}
 		}
-		if !u.access.Read {
-			u.access = p.Access{}
+		u.access.Run = u.access.Read && u.access.Run
+		permitted := map[string]bool{"": true, "read": u.access.Read, "refresh": u.access.Read, "run": u.access.Run, "configure": u.access.Configure,
+			"definition": u.access.Configure, "mapping": u.access.Configure, "mapping-read": u.access.Configure, "group": u.access.Group, "calendar": u.access.Calendar, "membership": u.access.Assign,
+			"setup": u.access.Assign || u.access.Group || u.access.Calendar || u.access.Configure}
+		if action == "settlement" {
+			permitted[action] = u.access.Read
 		}
-		if action != "" && (!u.access.Read || action == "configure" && !u.access.Configure || action == "run" && !u.access.Run) {
+		if !permitted[action] {
 			return forbidden()
 		}
 		// All payroll commands take locks in configuration -> term order. Readers share the configuration lock.
 		lock := "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))"
-		if action == "configure" {
+		if slices.Contains([]string{"configure", "definition", "mapping", "group", "calendar", "membership"}, action) {
 			lock = "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
 		}
 		if _, e = tx.Exec(ctx, lock, "payroll/config/"+s.Instance); e != nil {
@@ -96,10 +117,30 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		return g.RecordSessionActivity(ctx)
 	})
 }
+func (u *unit) permits(ctx context.Context, action, assignment, group string) (bool, error) {
+	d, err := u.guard.Decide(ctx, a.Intent{Action: "payroll." + action, Kind: "payroll-target", EnterpriseID: u.enterprise, PayrollAssignment: assignment, PayrollGroup: group})
+	return d.Allowed && (action != "read" || slices.Contains(d.ReadFields, "amount")), err
+}
 func (s *Store) term(ctx context.Context, u *unit, id string, write bool) (out st.PayAssignment, rights a.BasePayRights, err error) {
 	if !f.ValidID(id) {
 		err = missing()
 		return
+	}
+	visible, e := u.permits(ctx, "read", id, "")
+	if e != nil {
+		return out, rights, e
+	}
+	if !visible {
+		return out, rights, missing()
+	}
+	if u.action == "run" {
+		run, e := u.permits(ctx, "run", id, "")
+		if e != nil {
+			return out, rights, e
+		}
+		if !run {
+			return out, rights, forbidden()
+		}
 	}
 	if write {
 		if _, err = u.tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "base-pay/term/"+s.Instance+"/"+id); err != nil {
@@ -129,13 +170,21 @@ func (s *Store) Menu(ctx context.Context, cred f.Credentials, id string) (out p.
 		if id != "" && out.Read {
 			_, rights, e := s.term(ctx, u, id, false)
 			if hidden(e) {
-				out = p.Access{}
+				out.Read, out.History, out.Run = false, false, false
 				return nil
 			}
 			if e != nil {
 				return e
 			}
 			out.History = rights.Allows("history", "")
+			out.Run, e = u.permits(ctx, "run", id, "")
+			if e != nil {
+				return e
+			}
+			out.Assign, e = u.permits(ctx, "assign", id, "")
+			if e != nil {
+				return e
+			}
 		}
 		return nil
 	})

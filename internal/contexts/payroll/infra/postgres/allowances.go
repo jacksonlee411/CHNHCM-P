@@ -1,0 +1,149 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"reflect"
+
+	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
+)
+
+const attendanceRequired = "待补 M07 已确认出勤数量"
+
+func allowancePeriods(event c.Delivery, id string, span f.Period) []c.AllowancePart {
+	var out []c.AllowancePart
+	for _, part := range event.Parts {
+		if part.Assignment != id || !part.Overlaps(span) {
+			continue
+		}
+		part.From = max(part.From, span.From)
+		if part.Until == "" || span.Until != "" && span.Until < part.Until {
+			part.Until = span.Until
+		}
+		out = append(out, part)
+	}
+	return out
+}
+
+func (s *Store) overlapDuring(ctx context.Context, stream, id string, windows []f.Period) (bool, error) {
+	for _, w := range windows {
+		overlaps, e := s.Feed.AllowanceOverlap(ctx, stream, id, w)
+		if e != nil || overlaps {
+			return overlaps, e
+		}
+	}
+	return false, nil
+}
+func (s *Store) allowanceStatus(ctx context.Context, id string, v *p.Trial) error {
+	streams, e := s.Feed.AllowanceStreams(ctx, id)
+	if e != nil {
+		return e
+	}
+	windows := []f.Period{monthPeriod(v.Month)}
+	if v.AllowanceWindows != nil {
+		windows = *v.AllowanceWindows
+	}
+	for _, stream := range streams {
+		head, e := s.Feed.AllowanceHead(ctx, stream)
+		if e != nil {
+			return e
+		}
+		used := v.AllowanceVersions[stream]
+		if used > 0 {
+			overlap, e := s.overlapDuring(ctx, stream, id, windows)
+			if e != nil {
+				return e
+			}
+			if overlap {
+				v.Status = "STALE"
+				return nil
+			}
+		}
+		if used == head {
+			continue
+		}
+		current, e := s.Feed.AllowanceEvent(ctx, stream, head)
+		if e != nil {
+			return e
+		}
+		var old c.Delivery
+		if used > 0 {
+			old, e = s.Feed.AllowanceEvent(ctx, stream, used)
+			if e != nil {
+				return e
+			}
+		}
+		for _, span := range windows {
+			if !reflect.DeepEqual(allowancePeriods(old, id, span), allowancePeriods(current, id, span)) {
+				v.Status = "STALE"
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
+// Only return sources paid through this assignment. A joint stream may carry
+// other months paid through a second assignment; never project those parts here.
+func (s *Store) allowanceState(ctx context.Context, u *unit, id string, history bool) ([]p.Source, error) {
+	streams, e := s.Feed.AllowanceStreams(ctx, id)
+	if e != nil {
+		return nil, e
+	}
+	var out []p.Source
+	for _, stream := range streams {
+		head, e := s.Feed.AllowanceHead(ctx, stream)
+		if e != nil {
+			return nil, e
+		}
+		_, adopted, e := s.progress(ctx, u, stream)
+		if e != nil {
+			return nil, e
+		}
+		for version := head; version > 0; version-- {
+			if !history && version != head {
+				break
+			}
+			event, e := s.Feed.AllowanceEvent(ctx, stream, version)
+			if e != nil {
+				return nil, e
+			}
+			for _, part := range event.Parts {
+				if part.Assignment != id {
+					continue
+				}
+				projected := event
+				projected.Effective = &part.Quote
+				src, e := s.periodSource(ctx, u, projected, part.Period)
+				if e != nil {
+					return nil, e
+				}
+				src.Stream, src.Name, src.State = stream, part.Quote.ComponentName, "未接收"
+				var issue string
+				e = u.tx.QueryRow(ctx, `SELECT i.issue,coalesce(a.id::text,'') FROM payroll.inbox i LEFT JOIN payroll.adoption a USING(instance_id,source_id,version) WHERE i.instance_id=$1 AND i.source_id=$2 AND i.version=$3`, s.Instance, stream, version).Scan(&issue, &src.Adoption)
+				if e == nil {
+					src.State = "已收到"
+					if issue != "" {
+						src.Issue = "本待遇采用依据待补"
+					}
+					if src.Adoption != "" {
+						src.State = "已采用"
+					} else if version > adopted+1 {
+						src.Issue = "等待采用前序版本"
+					}
+				} else if !errors.Is(e, pgx.ErrNoRows) {
+					return nil, e
+				}
+				if part.Issue != "" {
+					src.Issue = part.Issue
+
+				}
+				out = append(out, src)
+			}
+		}
+	}
+	return out, nil
+}

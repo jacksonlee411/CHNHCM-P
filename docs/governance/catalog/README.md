@@ -92,6 +92,8 @@
 | [217 员工基本年薪核定实施计划](../../archive/plans/217-assignment-pay-next-stage.md) | active | completed | 物理归档 |
 | [218 任职工资核定生效日期与适用制度分段实施计划](../../archive/plans/218-assignment-pay-policy-periods.md) | active | completed | 物理归档 |
 | [219 人员详情薪酬核定与统一变更日志实施方案](../../archive/plans/219-personnel-change-log-and-pay-decisions.md) | active | completed | 物理归档 |
+| [225 双任职双日历试算与个人待遇实施方案](../../archive/plans/225-two-calendar-trial-and-allowances.md) | active | completed | 物理归档 |
+| [226 出勤餐补、工资封存与更正履行实施计划](../../archive/plans/226-payroll-settlement.md) | active | completed | 物理归档 |
 | [300 部门列表左侧部门树实施计划](../../archive/plans/300-department-tree-implementation.md) | active | completed | 物理归档 |
 | [301 用户提示与异常恢复整改方案](../../archive/plans/301-user-feedback-and-recovery.md) | superseded | completed | 物理归档 |
 | [302 详情对象导航位置与响应整改](../../archive/plans/302-detail-navigation.md) | active | completed | 物理归档 |
@@ -142,7 +144,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（104）](#evidence-acceptance) · [问题复验（80）](#evidence-retest) · [方案评审（125）](#evidence-review) · [实施评审与问题排查（12）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
+[业务验收（106）](#evidence-acceptance) · [问题复验（85）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（12）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（21）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -150,6 +152,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 223、226、221 | [CHNHCM-223 二期后段整改复验](../../verification/223-settlement-reconciliation.md) | 2026-12-03 定稿 | 三个分项通过本地技术复验并更新固定 4380。全部 25 份旧试算、书签及回执保持一致。完整业务签收待地区核准和外部渠道原件。 | 本仓报告，部分原件需权限 |
+| 223、226、221、220 | [CHNHCM-223 二期后段三分项实施评审与验收](../../verification/223-phase-two-settlement-review.md) | 2026-12-03 定稿 | 三个分项均待整改。出勤与缺勤冲突仍可封存，税费差额错归主体，连续更正后应补给员工的 300 元无法付款。封存事务事件亦待补齐。 [后续记录](../../verification/223-settlement-reconciliation.md) | 本仓报告，部分原件需权限 |
 | 031、028、032、034、035、215、216 | [CHNHCM-031 基本工资办理授权验证](../../verification/031-assignment-base-pay-write-access.md) | 2026-12-03 定稿 | A 的授权管理和完整用权通过同构建复验。C 环境和责任方独立签收另行登记。 | 本仓报告 |
 | 513、120、212、215、313 | [CHNHCM-513 生效记录定位、历史原件与办理目标复验](../../verification/513-effective-date-selection-acceptance.md) | 2026-12-02 定稿 | 十项发现关闭，46 项均有候选通过证据。跨批末轮零新增，两处固定环境已完成原库交接。 | 本仓报告 |
 | 409、406、316、012、028、221 | [CHNHCM-409 业务对象目录实施与验收](../../verification/409-business-object-catalog.md) | 2026-12-02 定稿 | 目录与持续登记机制通过验收。51 类、33 个切片，最终浏览器 5/5，两处原地址保留运行。 [后续记录](../../verification/409-business-object-catalog-columns.md) | 本仓报告，部分原件需权限 |
@@ -261,7 +265,12 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 226、223、221、220、224、225 | [CHNHCM-226 工资封存、更正及履行验证](../../verification/226-payroll-settlement.md) | 2026-12-03 定稿 | 三个合成分项技术通过并交接。独立复评、业务方签收、真实地区参数和外部银行、总账回执待取得。 [后续记录](../../verification/223-phase-two-settlement-review.md) | 本仓报告 |
 | 409、406、316、012、028 | [CHNHCM-409 业务对象目录补列复验](../../verification/409-business-object-catalog-columns.md) | 2026-12-02 定稿 | 已补齐跨环境治理列。管理员目录登记 51 类，浏览器 7/7 通过，两处原地址按本版逐行复查。 | 本仓报告，部分原件需权限 |
+| 225、223、221、220、224 | [CHNHCM-225 产品实施与分项验收](../../verification/225-payroll-product-acceptance.md) | 2026-12-02 定稿 | 许澄三种双岗试算先签收。个人固定及随标、整版资格与基准、共享对应和 C28 分项通过。4380 完成恢复演练、原账核对和新老样本原址复查。M07 确认数量交 223 继续。 | 本仓报告 |
+| 212、224、408、031、032、033、223 | [CHNHCM-224 制度维护、任职授权与双日历原型复验](../../verification/224-payroll-policy-access.md) | 2026-12-02 定稿 | 212 的 10 组交互走查通过，224 最终 199 张、14 条路径、201 页 PDF 和 95 项跨图复核通过。A14 的获权计划明细、031 的办理与保存竞态及二期双日历仍待产品实施。 | 本仓报告 |
+| 212、224、408 | [CHNHCM-224 薪酬原型按 408 维护合同复验](../../verification/224-payroll-maintenance-alignment.md) | 2026-12-02 定稿 | 五项维护差异已按原型复验。212 既有和专项共 19 组交互通过，224 共 208 张、15 条路径、210 页 PDF。 | 本仓报告 |
+| 211、220、221、222、223、224 | [CHNHCM-224 奖金授予、持续津贴、目标来源与调薪预算复验](../../verification/224-payroll-core-decisions.md) | 2026-12-02 定稿 | 四项业务缺口均按原型样本复验。207 张图、15 条路径、209 页 PDF 和 129 组来源或金额复核通过，产品实施沿 223 阶段验收。 | 本仓报告 |
 | 211、212、123、003 | [CHNHCM-212 薪酬计划时间轴整改复验](../../verification/212-compensation-plan-timeline.md) | 2026-12-02 定稿 | 普通维护只按生效记录定位；按日书签只读、期间金额与准确原采用已在专项实库和浏览器复验。两个原固定环境完成更新和业务对账。 | 本仓报告，部分原件需权限 |
 | 408、213、505、201、012、316 | [CHNHCM-408 第一阶段目录维护复验](../../verification/408-catalog-maintenance-phase1-retest.md) | 2026-12-01 定稿 | 408 第一阶段三类复验通过，最后一轮完整检查未发现新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase2.md) | 本仓报告，部分原件需权限 |
 | 407、012 | [CHNHCM-407 第二阶段分批复评与实页复验](../../verification/407-detail-templates-phase2-retest.md) | 2026-12-01 定稿 | 六轮复评及整改后，第二阶段 30/30，累计 36/45。两个固定地址更新后复查通过。 | 本仓报告 |
@@ -350,6 +359,8 @@
 | --- | --- | --- | --- | --- |
 | 513、123、212、215、313 | [CHNHCM-513 生效日期与办理目标整改实施方案评审](../../verification/513-implementation-plan-review.md) | 2026-12-02 定稿 | 前三轮退回项已修订，第四轮未发现新增方案问题。十项实施方案通过，产品整改待启动。 | 本仓报告 |
 | 409、316、406、028 | [CHNHCM-409 业务对象目录方案评审](../../verification/409-business-object-catalog-review.md) | 2026-12-02 定稿 | 采纳修订后的方案，可开始实施。 [后续记录](../../verification/409-business-object-catalog.md) | 本仓报告 |
+| 225、223、221、224、316 | [CHNHCM-225 双任职双日历与个人待遇实施方案评审](../../verification/225-two-calendar-plan-review.md) | 2026-12-02 定稿 | 四轮方案评审通过。双岗首验、并行待遇和共享映射各有签收条件，产品执行待启动。 | 本仓报告 |
+| 224、211、220、221、222、223 | [CHNHCM-224 薪酬管理原型的架构与功能对标评审](../../verification/224-compensation-management-review.md) | 2026-12-02 定稿 | 制度、个人核定和工资采用的责任清楚。年度奖金主路径有授予状态冲突，按人持续津贴、奖金目标来源、周期调薪预算计量尚缺可验收的决定。市场定位、经理规划和员工薪酬沟通与套件有差距。 [后续记录](../../verification/224-payroll-core-decisions.md) | 本仓报告 |
 | 035、034、032、028、031、033、013 | [CHNHCM-035 角色与数据范围方案走读](../../verification/035-authorization-scope-design-review.md) | 2026-12-02 定稿 | 修订方案能分别表达角色、个人实际范围与业务归属变化，调薪反例可按同一任职和计划核对。 | 本仓报告 |
 | 408、201、505、213、316 | [CHNHCM-408 分阶段维护方案评审](../../verification/408-maintenance-plan-review.md) | 2026-12-01 定稿 | 五阶段方案通过，第一阶段三类进入实施，后续四阶段按计划排期。 [后续记录](../../verification/408-catalog-maintenance-phase1.md) | 本仓报告 |
 | 224 | [CHNHCM-224 薪酬与工资原型逐阶段复审记录](../../verification/224-payroll-prototype-rounds.md) | 2026-12-01 定稿 | 七阶段完成 181 张原型，1,850 项逐图检查及合册回归通过。33 组跨图样本和 183 页 PDF 通过。业务负责人签收及真实工资运行按实施记录。 [后续记录](../../verification/224-payroll-business-review.md) | 本仓报告，部分原件需权限 |

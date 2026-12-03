@@ -1,4 +1,4 @@
-"""核对两轮留存的复审证据、当前逐页 PNG、导出件与图册索引。"""
+"""核对各批次留存的原图摘要、当前逐页 PNG、导出件和原型走查。"""
 
 import hashlib
 import json
@@ -12,7 +12,10 @@ design = Path(__file__).resolve().parent
 atlas = design.parent
 docs = atlas.parents[2]
 history = docs / "verification/data/224-payroll-prototype-rounds"
-evidence = docs / "verification/data/224-payroll-prototype-revision"
+revision = docs / "verification/data/224-payroll-prototype-revision"
+policy_access = docs / "verification/data/224-payroll-policy-access"
+core = docs / "verification/data/224-payroll-core-decisions"
+evidence = docs / "verification/data/224-payroll-maintenance-alignment"
 
 
 def load(path):
@@ -52,7 +55,25 @@ def archived_plates():
     return plates
 
 
-previous = archived_plates()
+def archived_revision(directory, previous, sheets):
+    summary = load(directory / "summary.json")
+    current = {}
+    for stage, counts in summary["stages"].items():
+        final = load(directory / f"{stage}-final.json")
+        assert final["issues"] == 0 and final["checks"] == counts["finalChecks"]
+        assert digest(sheets[stage] / f"{stage}-plates.png") == counts["contactSheetSHA256"]
+        current.update((r["id"], r["pngSHA256"]) for r in final["results"])
+    assert len(current) == summary["finalPages"]
+    assert sorted(k for k in previous if previous[k] != current[k]) == summary["changedOriginalPNGs"]
+    assert sorted(current.keys() - previous.keys()) == summary["added"]
+    return current
+
+
+revision_plates = archived_revision(revision, archived_plates(), dict.fromkeys("ABCDEFG", revision))
+prior_sheets = {stage: policy_access if stage in "ABC" else revision for stage in "ABCDEFG"}
+access_plates = archived_revision(policy_access, revision_plates, prior_sheets)
+core_sheets = {stage: core if stage in "ABDE" else prior_sheets[stage] for stage in "ABCDEFG"}
+previous = archived_revision(core, access_plates, core_sheets)
 screens = {}
 for path in sorted((atlas / "screens").glob("*.png")):
     with path.open("rb") as png:
@@ -75,10 +96,13 @@ for stage in "ABCDEFG":
     assert final["issues"] == 0 and sum(r["checks"] for r in final["results"]) == final["checks"]
     for row in final["results"]:
         assert not row["issues"] and row["pngSHA256"] == screens[row["id"]], row["id"]
+    sheet_dir = evidence if stage in "AC" else core_sheets[stage]
+    if sheet_dir != evidence:
+        assert all(screens[key] == previous[key] for key in expected)
     stages[stage] = {
         "original": sum(k.startswith(stage) for k in previous),
         "delivered": len(expected), "finalChecks": final["checks"], "issues": final["issues"],
-        "contactSheetSHA256": digest(evidence / f"{stage}-plates.png")
+        "contactSheetSHA256": digest(sheet_dir / f"{stage}-plates.png")
     }
 coverage = load(design / "coverage.json")
 modules = {m["id"]: m for m in load(docs / "architecture/target/data/business-modules.json")}
@@ -90,12 +114,12 @@ for case, values in coverage["cases"].items():
     label = case.replace("-", "-AC-")
     line = next(line for line in source.splitlines() if line.startswith(f"| [{label}]"))
     assert re.findall(r"screens/([A-G]\d{2})\.png", line) == values["pages"], case
-gallery = load(docs / "verification/data/223-payroll-milestone-review/gallery.json")
+gallery = load(evidence / "gallery.json")
 assert gallery["journeyDescriptionsChecked"] == len(coverage["journeys"])
-assert gallery["journeyOrders"] == load(evidence / "gallery.json")["journeyOrders"]
 export = load(evidence / "export.json")
 assert gallery["pagesOpened"] == export["captions"] == len(screens)
 assert gallery["journeyOrders"] == [{"key": j["key"], "stops": j["pages"]} for j in coverage["journeys"]]
+assert export["contentsJourneys"] == len(coverage["journeys"])
 assert export["pages"] == len(screens)+2 and export["pixelMatches"] == len(screens)+1
 assert [r["id"] for r in export["results"]] == ["overview", "contents", *sorted(screens)]
 output = {name: digest(atlas / name) for name in ("index.html", "overview.png", "payroll-atlas.pdf")}
@@ -104,7 +128,7 @@ sources = load(evidence / "sources.json")
 assert not sources["errors"] and sources["pages"] == len(screens)
 architecture = docs / "architecture/target/diagrams"
 for name in ("m10", "c02-payroll-concepts"):
-    [rendered] = load(evidence / f"{name}-diagram.json")["diagrams"]
+    [rendered] = load(revision / f"{name}-diagram.json")["diagrams"]
     assert rendered["status"] == "rendered" and rendered["file"] == f"{name}.mmd"
     assert rendered["sourceSha256"] == digest(architecture / rendered["file"])
     assert rendered["svgSha256"] == digest(architecture / f"{name}.svg")
@@ -114,7 +138,22 @@ workbench = load(history / "workbench.json")
 assert workbench["sharedMappingButtons"] == 2 and workbench["sameStableComponent"]
 assert sorted(r["effectiveDate"] for r in workbench["sourceAwards"]) == ["2026-11-30", "2027-01-01"]
 record = load(docs / "governance/registry.json")["governance"]["verification_records"]
-baseline = next(r["base_commit"] for r in record if r["path"].endswith("/224-payroll-business-review.md"))
+core_first = load(core / "baseline.json")
+assert core_first["pages"] == len(access_plates) and len(core_first["checks"]) == 4
+assert all(not row["passed"] for row in core_first["checks"])
+baseline = next(r["base_commit"] for r in record if r["path"].endswith("/224-payroll-maintenance-alignment.md"))
+first = load(evidence / "baseline.json")
+assert first["commit"] == baseline and first["pages"] == len(previous)
+assert len(first["checks"]) == 5 and all(not row["passed"] for row in first["checks"])
+configuration = load(evidence / "configuration.json")
+maintenance = load(evidence / "maintenance.json")
+assert maintenance["prototypeSHA256"] == configuration["prototypeSHA256"]
+assert maintenance["desktop"] == configuration["desktop"] and maintenance["native200"] == configuration["native200"]
+assert len(maintenance["scenarios"]) >= 9 and not maintenance["errors"]
+assert configuration["prototypeSHA256"] == digest(docs / "specs/m09/prototype/compensation-configuration.html")
+assert configuration["desktop"] == [1440, 900, 1] and configuration["native200"] == [640, 450, 2]
+assert configuration["scenarios"] and not configuration["errors"]
+assert configuration["adminRoutes"] >= len(configuration["scenarios"])
 summary = {
     "baseline": baseline, "assembledUTC": datetime.now(timezone.utc).isoformat(),
     "initialPages": len(previous), "changedOriginalPNGs": changed, "untouchedOriginalCount": len(previous)-len(changed),
@@ -123,7 +162,10 @@ summary = {
     "pdfPages": export["pages"], "pdfPixelMatches": export["pixelMatches"], "sampleChecks": len(samples),
     "galleryJourneys": len(gallery["journeyOrders"]), "nativeGalleryViews": gallery["nativeSampleViews"],
     "coverageCases": len(coverage["cases"]), "objectGroups": sum(len(groups) for groups in coverage["entities"].values()),
-    "verifiedLocalSourceComponents": sources["localComponents"], "outputSHA256": output
+    "verifiedLocalSourceComponents": sources["localComponents"], "outputSHA256": output,
+    "configurationPrototypeSHA256": configuration["prototypeSHA256"],
+    "maintenanceScenarios": len(maintenance["scenarios"]),
+    "configurationScenarios": len(configuration["scenarios"]), "configurationAdminRoutes": configuration["adminRoutes"]
 }
 if len(sys.argv) > 1:
     Path(sys.argv[1]).write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")

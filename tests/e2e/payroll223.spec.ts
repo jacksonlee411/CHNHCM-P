@@ -1,3 +1,4 @@
+import { readySingleCalendar } from './payroll225-support';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
@@ -165,9 +166,10 @@ for (const annual of [false, true]) {
       await page.getByRole('button', { name: '更多操作', exact: true }).press('Enter');
       await page.getByRole('menuitem', { name: '建立工资期', exact: true }).press('Enter');
       await page.getByLabel('工资月份').fill(month);
-      if (annual) await choose(page, '计薪日', '自然日');
+
       await page.getByRole('button', { name: '保存', exact: true }).press('Enter');
       await expect(page.getByRole('combobox', { name: '工资期', exact: true })).toContainText(month);
+      await readySingleCalendar(page,term,month,annual);
       const findTerm = page.getByLabel('姓名或人员编号');
       await findTerm.fill(term.name);
       await findTerm.press('Enter');
@@ -179,11 +181,11 @@ for (const annual of [false, true]) {
       await rowLink.press('Enter');
       await expect(page.getByRole('heading', { name: '本期基本工资输入' })).toBeVisible();
       await expect(page.getByText(/缺少生效日适用的工资项目映射/)).toBeVisible();
-      await page.getByRole('button', { name: '建立项目映射' }).press('Enter');
+      await page.getByRole('link', { name: '建立项目映射' }).press('Enter');
       await expect(page.getByLabel('映射生效日期')).toHaveValue('1900-01-01');
       await page.getByRole('button', { name: '取消编辑' }).press('Enter');
-      await expect(page.getByRole('button', { name: '建立项目映射' })).toBeFocused();
-      await page.getByRole('button', { name: '建立项目映射' }).press('Enter');
+      await expect(page.getByRole('link', { name: '建立项目映射' })).toBeFocused();
+      await page.getByRole('link', { name: '建立项目映射' }).press('Enter');
       await page.getByLabel('原报价折算期数').fill(annual ? '12' : '1');
       await page.getByRole('button', { name: '保存', exact: true }).press('Enter');
       const button = page.getByRole('button', { name: '执行试算', exact: true });
@@ -211,7 +213,11 @@ for (const annual of [false, true]) {
         await expect(page).toHaveURL(new RegExp('trial=' + (await receipt.json()).id));
       } else await button.press('Enter');
       const expected = annual ? '5,555.56 元' : '2,500.00 元';
-      await expect(page.getByText(expected, { exact: true })).toBeVisible();
+      const amountIn = (label: string) => page.locator('.object-detail-field')
+        .filter({ has: page.getByText(label, { exact: true }) }).getByText(expected, { exact: true });
+      const gross = amountIn('基本工资试算毛薪');
+      await expect(gross).toBeVisible();
+      await expect(amountIn('本段金额（显示到分）')).toBeVisible();
       await expect(page.getByText(new RegExp(annual ? '20 / 30' : '10 / 20'))).toBeVisible();
       await expect(page.getByRole('heading', { name: '试算结果' })).toBeFocused();
       await expect(page.getByRole('heading', { name: '试算结果' })).toBeInViewport();
@@ -247,7 +253,7 @@ for (const annual of [false, true]) {
       await expect(page.getByRole('heading', { name: '首次定薪原件' })).toBeVisible();
       await page.getByRole('button', { name: '返回工资试算' }).press('Enter');
       await expect(link).toBeFocused();
-      await expect(page.getByText(expected, { exact: true })).toBeVisible();
+      await expect(gross).toBeVisible();
       await page.getByRole('button', { name: '取消试算', exact: true }).press('Enter');
       await expect(page.getByText('已取消', { exact: true }).first()).toBeVisible();
       if (!annual) {
@@ -341,9 +347,9 @@ test('223 工资列表跨页排序与原行返回', async ({ page }) => {
     expect(award.status).toBe(200);
     ids.push(hire.assignment);
   }
-  const cal = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-02', basis: 'WEEKDAYS' });
+  const cal = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-02' });
   expect(cal.status).toBe(200);
-  const later = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-03', basis: 'WEEKDAYS' });
+  const later = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-03' });
   expect(later.status).toBe(200);
   await openDesk(page);
   const search = page.getByRole('textbox', { name: '姓名或人员编号' });

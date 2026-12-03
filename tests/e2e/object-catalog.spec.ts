@@ -71,6 +71,12 @@ test('管理员从设置查询类型、筛选及键盘返回；新增工资对�
   await query.press('Enter');
   await page.getByRole('link', { name: '工资试算', exact: true }).click();
   await expect(page.getByText('一份试算结果', { exact: true })).toBeVisible();
+  await page.goto(catalog);
+  await query.fill('工资付款行');
+  await query.press('Enter');
+  await page.getByRole('link', { name: '工资付款行', exact: true }).click();
+  await expect(page.getByText('工资付款请求', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '前往办理入口' })).toHaveAttribute('href', '/payroll/workbench');
   await page.goto(catalog + '/bu');
   await page.getByRole('link', { name: '前往办理入口' }).click();
   await expect(page.getByRole('heading', { name: '业务单元', exact: true, level: 1 })).toBeVisible();
@@ -200,18 +206,24 @@ test('抽屉打开期间刷新权限后可继续进入目录', async ({ page }) 
 });
 
 test('原生 200% 通过设置查找对象并返回原行', async () => {
-  const browser = await nativeZoomBrowser(true);
+  test.setTimeout(90_000);
+  const browser = await test.step('启动独立桌面浏览器', () => nativeZoomBrowser(true));
   try {
     const p = browser.page;
-    await login(p, 'admin');
-    await calibrateDesktopWindow(p);
-    await browser.setZoom(2);
-    await openCatalog(p);
+    p.setDefaultTimeout(15_000);
+    await test.step('登录并等待 200% 缩放后的抽屉导航', async () => {
+      await login(p, 'admin');
+      await calibrateDesktopWindow(p);
+      await browser.setZoom(2);
+      await expect(p.locator('[data-navigation-mode]')).toHaveAttribute('data-navigation-mode', 'drawer');
+      await expect(p.getByRole('button', { name: '打开导航', exact: true })).toBeVisible();
+    });
+    await test.step('从设置进入目录', () => openCatalog(p));
     const query = p.getByRole('textbox', { name: '查询对象名称' });
     await query.fill('工资期');
     await query.press('Enter');
     await p.getByRole('button', { name: '验证与复核', exact: true }).click();
-    await expect(p.getByRole('grid').getByText(/工作日和自然日工资期分别计算分母/)).toBeVisible();
+    await expect(p.getByRole('grid').getByText(/同月主兼岗共用工资期，按各自组日历计算并保存原件/)).toBeVisible();
     const row = p.getByRole('link', { name: '工资期', exact: true });
     await row.focus();
     await row.press('Enter');

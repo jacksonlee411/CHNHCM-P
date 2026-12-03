@@ -10,15 +10,21 @@ export function rememberDetailOpener(event: MouseEvent<HTMLElement>) {
 
 export function useDetailOpener(ready: boolean) {
   const route = useLocation(), navigation = useNavigationType(), restored = useRef('');
-  useEffect(() => {
+  useLayoutEffect(() => {
     const id = route.state?.detailReturn || (navigation === 'POP' && window.history.state?.detailOpener);
     if (!ready || !id || restored.current === route.key) return;
-    const frame = requestAnimationFrame(() => {
+    const restore = () => {
       const target = document.getElementById(id);
-      if (target) {
-        target.focus();
-        restored.current = route.key;
-      }
+      if (!target) return false;
+      target.focus();
+      restored.current = route.key;
+      return true;
+    };
+    if (restore()) return;
+    // A child may mount its link on the next frame. Keep any focus the user chose meanwhile.
+    const active = document.activeElement;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === active) restore();
     });
     return () => cancelAnimationFrame(frame);
   }, [ready, route.key, route.state, navigation]);

@@ -1,0 +1,183 @@
+import { randomUUID } from 'node:crypto';
+import { expect, type Page } from './fixtures';
+import { entry, postAwardFixture, grantPay, preparePay } from './compensation214-support';
+import { request } from './dated-object-support';
+
+export async function declarePayer(page: Page, employer: string) {
+  const path = 'legal-entities/' + employer + '/purposes';
+  const prev = await request(page, 'GET', '/api/v1/' + path);
+  await postAwardFixture(page, path, {
+    expectedVersion: prev.body.version,
+    row: { id: randomUUID(), role: 'payroll', kind: 'declaration', from: entry, basis: '薪资责任声明' },
+  });
+}
+export async function readySingleCalendar(
+  page: Page,
+  sample: { employerId: string; assignment: string },
+  month: string,
+  annual: boolean,
+) {
+  await declarePayer(page, sample.employerId);
+  const group = await postAwardFixture(page, 'payroll/groups', {
+    code: 'T' + randomUUID().slice(0, 8),
+    name: '单组月薪',
+    employerId: sample.employerId,
+    from: entry,
+    basis: annual ? 'CALENDAR' : 'WEEKDAYS',
+    payDay: 10,
+  });
+  await postAwardFixture(page, 'payroll/assignments/' + sample.assignment + '/membership', {
+    from: entry,
+    basis: '聘任通知',
+    shares: [{ groupId: group.id, percent: '100' }],
+  });
+  await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
+}
+
+export async function twoPosts(page: Page, options: {name?:string; sideStart?:string; sideAmount?:string} = {}) {
+  const name = options.name ?? '许澄',
+    main = await preparePay(page, { name, deferRateChange: true, minimum: '2000', guidance: '8000' });
+  await declarePayer(page, main.employerId);
+  const day = options.sideStart ?? '2027-04-21',
+    root = 'assignments/' + main.assignment;
+  const policy = await request(page, 'GET', '/api/v1/assignment-policies');
+  if (
+    !policy.body.rows.some(
+      (v: { purpose: string; from: string }) => v.purpose === 'secondary' && v.from <= day,
+    )
+  )
+    await postAwardFixture(page, 'assignment-policies', {
+      expectedVersion: policy.body.version,
+      row: { id: randomUUID(), category: 'Employee', purpose: 'secondary', mode: 'JobOnly', from: entry },
+    });
+  const head = await request(page, 'GET', '/api/v1/' + root + '?businessAt=' + day);
+  const side = (
+    await postAwardFixture(page, root + '/additional-assignments', {
+      expectedSourceVersion: head.body.sourceVersion,
+      from: day,
+      parallel: false,
+      job: main.jobId,
+      department: main.departmentId,
+      notice: 'JS-47',
+    })
+  ).assignment as string;
+  const sideHead = await request(page, 'GET', '/api/v1/assignments/' + side + '?businessAt=' + day);
+  await postAwardFixture(page, 'assignments/' + side + '/grade-records', {
+    expectedSourceVersion: sideHead.body.sourceVersion,
+    grade: main.gradeId,
+    businessDate: day,
+    notice: 'JS-47 职级',
+  });
+  const actor = (await request(page, 'GET', '/api/v1/session')).body;
+  grantPay(actor.instanceId, actor.subjectId, side, ['read', 'history', 'first', 'use']);
+  for (const [assignment, from, amount] of [
+    [main.assignment, '2027-04-01', '8000'],
+    [side, day, options.sideAmount ?? '2200'],
+  ]) {
+    const pay = 'compensation/assignments/' + assignment + '/base-pay';
+    const ctx = await request(
+      page,
+      'GET',
+      '/api/v1/' + pay + '/context?businessAt=' + from + '&planId=' + main.planId,
+      undefined,
+      undefined,
+      { 'X-Base-Pay-Format': '4' },
+    );
+    expect(ctx.status, ctx.body.message).toBe(200);
+    await postAwardFixture(page, pay, {
+      action: 'FIRST',
+      effectiveDate: from,
+      expectedVersion: ctx.body.version,
+      planId: main.planId,
+      componentId: ctx.body.selectedBasis.componentId,
+      basisToken: ctx.body.selectedBasis.token,
+      amount,
+      reason: '个人工资决定',
+    });
+  }
+  await postAwardFixture(page, 'payroll/mappings', {
+    componentId: main.componentId,
+    purpose: 'BASE_PAY',
+    item: 'BASIC',
+    from: entry,
+    frequency: 'MONTH',
+    factor: 1,
+    expectedRevision: '',
+  });
+  return { ...main, side };
+}
+
+export async function seedAward(
+  page: Page,
+  assignment: string,
+  planId: string,
+  day: string,
+  amount: string,
+  action = 'FIRST',
+) {
+  const root = 'compensation/assignments/' + assignment + '/base-pay';
+  const q = await request(
+    page,
+    'GET',
+    '/api/v1/' + root + '/context?businessAt=' + day + '&planId=' + planId,
+    undefined,
+    undefined,
+    { 'X-Base-Pay-Format': '4' },
+  );
+  expect(q.status, q.body.message).toBe(200);
+  return postAwardFixture(page, root, {
+    action,
+    effectiveDate: day,
+    expectedVersion: q.body.version,
+    planId,
+    componentId: q.body.selectedBasis.componentId,
+    basisToken: q.body.selectedBasis.token,
+    amount,
+    reason: '个人工资决定',
+  });
+}
+
+export async function payrollMenu(page: Page, label: string) {
+  const section = label === '工资工作台' ? '工资核算' : '工资配置';
+  const drawer = page.getByRole('button', { name: '打开导航', exact: true });
+  if (await drawer.isVisible()) {
+    await drawer.click();
+    const nav = page.locator('#navigation-drawer'),
+      app = nav.getByRole('button', { name: '工资', exact: true });
+    if ((await app.getAttribute('aria-expanded')) !== 'true') await app.click();
+    const group = nav.getByRole('button', { name: section, exact: true });
+    if ((await group.getAttribute('aria-expanded')) !== 'true') await group.click();
+    await nav.getByRole('button', { name: label, exact: true }).click();
+  } else {
+    if (!(await page.getByRole('button', { name: section, exact: true }).isVisible())) {
+      await page.getByRole('button', { name: '切换应用', exact: true }).click();
+      await page.getByRole('menuitem', { name: '工资', exact: true }).click();
+    }
+    await page.getByRole('button', { name: section, exact: true }).click();
+    await page.getByRole('menuitem', { name: label, exact: true }).click();
+  }
+  await expect(page.getByRole('heading', { level: 1, name: label, exact: true })).toBeVisible();
+}
+export async function deskRow(page: Page, name: string, id: string, month = '2027-04') {
+  await payrollMenu(page, '工资工作台');
+  const period = page.getByRole('combobox', { name: '工资期', exact: true });
+  await expect(period).toBeVisible();
+  if (!((await period.textContent()) || '').includes(month)) {
+    await period.click();
+    await page.getByRole('option', { name: month, exact: true }).click();
+  }
+  await expect(period).toHaveText(month);
+  await expect(page).toHaveURL(url => !!url.searchParams.get('period'));
+  const search = page.getByLabel('姓名或人员编号');
+  await search.fill(name);
+  await search.press('Enter');
+  await expect(page).toHaveURL(/[?&]ref=/);
+  const link = page.locator('a[data-object-link][href*="' + id + '"]');
+  const ref = new URL(page.url()).searchParams.get('ref')!;
+  await expect(link).toHaveAttribute('href', new RegExp('ref=' + ref));
+  await link.focus();
+  await expect(link).toBeFocused();
+  await link.press('Enter');
+  await expect(page).toHaveURL(new RegExp('assignment=' + id));
+  await expect(page.getByRole('heading', { name: /本期(基本)?工资输入/ })).toBeVisible();
+}

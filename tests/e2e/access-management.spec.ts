@@ -124,7 +124,8 @@ async function journey(p: Page, changeRole = false) {
     expect((await clerk.request.get('/api/v1/departments')).status()).toBe(403);
     await menu(p, '角色', 'roles');
     await click(p, '新建角色');
-    await expect(p.locator('.object-form')).not.toContainText('发布');
+    await expect(p.getByRole('button', { name: '保存', exact: true })).toBeVisible();
+    await expect(p.getByRole('button', { name: /发布/ })).toHaveCount(0);
     const nameField = p.getByLabel('角色名称');
     await nameField.fill(role);
     await nameField.press('Tab');
@@ -135,14 +136,14 @@ async function journey(p: Page, changeRole = false) {
     await p
       .getByLabel('范围策略', { exact: false })
       .first()
-      .selectOption('new');
+      .selectOption({ label: '新建范围策略' });
     await p
       .getByLabel('业务目标')
       .selectOption({ label: '企业 · LOCAL · 本地学习企业' });
     await p
       .getByLabel('字段策略', { exact: false })
       .first()
-      .selectOption('new');
+      .selectOption({ label: '新建字段策略' });
     const fields = p.getByRole('group', { name: '可读字段', exact: true });
     await fields.getByRole('checkbox', { name: '编码', exact: true }).check();
     await fields.getByRole('checkbox', { name: '名称', exact: true }).check();

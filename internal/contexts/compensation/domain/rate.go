@@ -27,7 +27,7 @@ func (k RateKey) Validate() error {
 		return Invalid("currency", "请输入三位大写币种代码")
 	}
 	unit, ok := FrequencyUnit(k.Frequency)
-	if !ok {
+	if !ok || k.Frequency == "DAY" {
 		return Invalid("frequency", "请选择月、年、小时或一次性")
 	}
 	if k.Unit != unit {
@@ -54,6 +54,8 @@ func FrequencyUnit(frequency string) (string, bool) {
 		return "PER_MONTH", true
 	case "YEAR":
 		return "PER_YEAR", true
+	case "DAY":
+		return "PER_DAY", true
 	case "HOUR":
 		return "PER_HOUR", true
 	case "ONCE":
