@@ -1,3 +1,4 @@
+import { bonusRosterPath } from '../compensation/BonusCycles';
 import { settlementLink } from './SettlementForm';
 import { Button, Stack, Typography } from '@mui/material';
 import { HistoryNotice, ObjectDetailField, ObjectDetailSection } from '@chnhcm/ui';
@@ -233,7 +234,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
                 originalLink = { visit, id: e.currentTarget.id };
               }}
               state={{ payrollSource: true }}
-              to={line.bonus ? '/compensation/bonus-cycles/'+line.bonus.cycleId+'?'+new URLSearchParams({line:line.bonus.lineId,version:String(line.bonus.rosterVersion)}) :
+              to={line.bonus ? bonusRosterPath(line.bonus) :
                 '/personnel/employees/' +
                 value.personId +
                 '/assignments/' +

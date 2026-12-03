@@ -10,6 +10,10 @@ import { listPlans, planOnDate } from './plans';
 
 export const bonusPath = '/compensation/bonus-cycles';
 export const bonusTitle = '调薪与奖金周期';
+export function bonusRosterPath(grant: { cycleId: string; lineId: string; rosterVersion: number }) {
+  const query = new URLSearchParams({ line: grant.lineId, version: String(grant.rosterVersion) });
+  return bonusPath + '/' + grant.cycleId + '?' + query;
+}
 const endpoint = '/api/v1/compensation/bonus-cycles';
 const detail = '/api/v1/compensation/bonus-cycles/{id}';
 type Session = Models['Principal'];
@@ -250,6 +254,8 @@ export function BonusList({
             />
             <ObjectTextField
               select
+              id="bonus-plan"
+              slotProps={{ select: { SelectDisplayProps: { 'aria-labelledby': 'bonus-plan-label' } } }}
               label="薪酬计划"
               value={draft.planId}
               onChange={(e) => update('planId', e.target.value)}
@@ -272,6 +278,8 @@ export function BonusList({
             )}
             <ObjectTextField
               select
+              id="bonus-component"
+              slotProps={{ select: { SelectDisplayProps: { 'aria-labelledby': 'bonus-component-label' } } }}
               label="年度奖金组成"
               value={draft.componentId}
               onChange={(e) => update('componentId', e.target.value)}
@@ -292,6 +300,8 @@ export function BonusList({
             <ObjectTextField label="个人封顶（元）" value={cap} onChange={(e) => setCap(e.target.value)} />
             <ObjectTextField
               select
+              id="bonus-performance"
+              slotProps={{ select: { SelectDisplayProps: { 'aria-labelledby': 'bonus-performance-label' } } }}
               label="绩效来源"
               value={draft.synthetic ? 'synthetic' : 'confirmed'}
               onChange={(e) => update('synthetic', e.target.value === 'synthetic')}
@@ -378,7 +388,7 @@ export function BonusSheet({ session }: { session: Session }) {
           params: { path: { id, line: selected } },
         })
         .then(unwrap),
-    'fresh',
+    'retain',
   );
   const [mode, setMode] = useState(''),
     [payer, setPayer] = useState(''),
@@ -414,10 +424,11 @@ export function BonusSheet({ session }: { session: Session }) {
       if (document.visibilityState === 'visible') {
         passive.current = true;
         view.refresh();
+        if (selected) history.refresh();
       }
     }, 10000);
     return () => window.clearInterval(timer);
-  }, [view.refresh]);
+  }, [view.refresh, history.refresh, selected]);
   const edit = (action: string) => {
     setMode(action);
     setPayer(line?.basis.assignmentId || '');
@@ -492,7 +503,7 @@ export function BonusSheet({ session }: { session: Session }) {
       ready={!!sheet}
       navigation={
         <Button onClick={() => (location.state?.payrollSource ? navigate(-1) : navigate(bonusPath))}>
-          {location.state?.payrollSource ? '返回工资试算' : '返回周期列表'}
+          {location.state?.payrollSource ? (location.state.returnLabel || '返回工资试算') : '返回周期列表'}
         </Button>
       }
     >
@@ -551,6 +562,9 @@ export function BonusSheet({ session }: { session: Session }) {
                 {history.data && (
                   <>
                     <Typography component="h2">原授予采用的名单第 {params.get('version')} 版</Typography>
+                    {line?.grantId && line.rosterVersion === Number(params.get('version')) && (
+                      <Typography>授予金额 {money(line.amountCents)} 元 · 授予原号 {line.grantId}</Typography>
+                    )}
                     {history.data[Number(params.get('version')) - 1] ? (
                       <BasisDetails basis={history.data[Number(params.get('version')) - 1]} />
                     ) : (
@@ -605,6 +619,8 @@ export function BonusSheet({ session }: { session: Session }) {
                   <>
                     <ObjectTextField
                       select
+                      id="bonus-payer"
+                      slotProps={{ select: { SelectDisplayProps: { 'aria-labelledby': 'bonus-payer-label' } } }}
                       label="发薪任职"
                       value={payer}
                       onChange={(e) => change(setPayer, e.target.value)}

@@ -32731,7 +32731,7 @@
         "environment": "Go HTTP、PostgreSQL 18.6、独立 Chromium 与固定 C 基本工资环境。",
         "scope": "按人一个稳定分配行、单币种硬预算池与一次性工资采用。",
         "purpose": "acceptance",
-        "conclusion": "年度奖金实库组合样本通过，重复授予及工资消费均归一。",
+        "conclusion": "4380 的月薪与年薪两笔试算和 4420 的年度奖金单发通过正常菜单复验，跨批次只产生一笔奖金应付。",
         "evidence_access": "mixed",
         "results": [
           {
@@ -32743,6 +32743,11 @@
             "check": "名单原版、建议额、硬预算并发、重启、跨批次消费与失权查询。",
             "result": "passed",
             "evidence": "internal/bootstrap/annual_bonus_integration_test.go"
+          },
+          {
+            "check": "4420 正常菜单建册、冻结、预算不足、改额授予和工资单发。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-annual-bonus/4420.json"
           }
         ],
         "limitations": [

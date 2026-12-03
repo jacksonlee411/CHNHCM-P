@@ -1,3 +1,4 @@
+import { bonusRosterPath } from '../compensation/BonusCycles';
 import { useState } from 'react';
 import { Button, Stack, Typography } from '@mui/material';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -54,6 +55,19 @@ function amounts(v: Models['WageSettlement']) {
         <ObjectDetailField key={t.id} label={t.calendarName}>
           {t.month} · 工资 {t.gross} 元 · {t.lines[0]?.member?.group.employerName} ·{' '}
           {t.lines[0]?.member?.calendar.payDate}
+          {t.lines.filter((line) => line.bonus).map((line) => (
+            <Typography key={line.adoptionId + '/' + line.member?.group.id}>
+              {line.bonus!.name} · 本行 {line.displayAmount} 元 ·{' '}
+              <Link
+                id={'wage-bonus-' + v.id + '-' + line.adoptionId + '-' + line.member?.group.id}
+                to={bonusRosterPath(line.bonus!)}
+                state={{ payrollSource: true, returnLabel: '返回工资封存与更正' }}
+                onClick={rememberDetailOpener}
+              >
+                查看奖金授予原件
+              </Link>
+            </Typography>
+          ))}
         </ObjectDetailField>
       ))}
       {v.net.map((n) => (

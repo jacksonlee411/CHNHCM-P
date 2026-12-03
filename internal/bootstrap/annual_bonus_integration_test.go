@@ -155,6 +155,11 @@ func TestAnnualBonusToPayable(t *testing.T) {
 		t.Fatal("重启丢失原号")
 	}
 	x.checkConcurrentBonus(policy)
+	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE instance_id=$1 AND principal_id=$2 AND assignment_id=$3 AND action='history'", x.f.instance, x.b.subject, x.id)
+	x.b.call("GET", path+"/lines/"+l["id"].(string)+"/history", nil, "", 404)
+	if len(sheet()["lines"].([]any)) != 1 {
+		t.Fatal("只撤历史读权应保留当前名单")
+	}
 	x.f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='bonus.read'", x.b.subject)
 	x.b.call("GET", path, nil, "", 403)
 	x.b.call("GET", "/api/v1/compensation/bonus-receipts/"+gkey, nil, "", 403)

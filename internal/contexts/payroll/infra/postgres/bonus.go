@@ -156,7 +156,7 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 	if len(out.Lines) == 0 {
 		return out, false, nil
 	}
-	if out.Lines[0].Member == nil {
+	if out.Lines[0].Member == nil || out.Lines[0].Member.Processing == nil {
 		return out, false, conflict("原正式工资缺少可追溯的发薪归属")
 	}
 	err = s.finishTrial(ctx, u, &out, persist)

@@ -458,7 +458,8 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await choose(page, '薪酬计划', term.name);
     await choose(page, '年度奖金组成', '年度目标奖金');
     await page.getByLabel('个人封顶（元）').fill('20000');
-    await choose(page, '绩效来源', '合成制度测试样本');
+    await page.getByRole('combobox', { name: /^绩效来源/ }).click();
+    await page.getByRole('option', { name: '合成制度测试样本', exact: true }).click();
     await button('保存并建册').click();
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
     await page.getByRole('button', { name: new RegExp(term.name) }).press('Enter');

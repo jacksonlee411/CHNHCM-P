@@ -175,7 +175,8 @@ func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, p
 	return
 }
 func (s *Store) BonusHistory(ctx context.Context, cred f.Credentials, id, line string) (v []c.BonusBasis, e error) {
-	e = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+	// The worksheet opens and rechecks this subordinate projection in the background.
+	e = s.readSalaryWithActivity(ctx, cred, false, func(ctx context.Context, u *unit) error {
 		if err := u.requireBonus(ctx, "read"); err != nil {
 			return err
 		}
