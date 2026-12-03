@@ -209,14 +209,16 @@ function ManagementList({ area, session }: { area: Area; session: Session }) {
     pageOffset: page * pageSize,
   });
   const update = (changes: Record<string, string>) => {
-    const next = new URLSearchParams(params);
+    // A query or pager event can follow a tab change before the list renders.
+    const current = new URLSearchParams(window.location.search);
+    const next = new URLSearchParams(current);
     next.delete('selected');
     for (const [k, value] of Object.entries(changes)) {
       if (value) next.set(k, value);
       else next.delete(k);
     }
-    if (next.toString() === params.toString()) data.refresh();
-    else set(next);
+    if (next.toString() === current.toString()) data.refresh();
+    else set(next, { flushSync: true });
   };
   const details = (id: string) => {
     const next = new URLSearchParams(params);
@@ -588,7 +590,10 @@ function ManagementDetail({
   useEffect(() => {
     if (!v) return;
     if (draft) {
-      formStart.current?.focus({ preventScroll: true });
+      // Returning from the browser chrome refreshes the grant choices. Keep the user's Tab position.
+      if (draft.operation !== 'grant.issue' || document.activeElement === document.body) {
+        formStart.current?.focus({ preventScroll: true });
+      }
       return;
     }
     const requested =
@@ -995,6 +1000,7 @@ function ManagementDetail({
   return (
     <RecordPage
       bodyLabel={areaNames[area] + '详情'}
+      formActionsAfterBody={draft?.operation === 'grant.issue'}
       identity={
           <>
             <RecordBackButton

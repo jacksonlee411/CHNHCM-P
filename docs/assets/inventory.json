@@ -9230,7 +9230,11 @@
       "registered": true,
       "implemented": false,
       "verified": false,
-      "design_evidence": "docs/plans/033-access-management-prototype-design.md",
+      "design_evidence": "docs/archive/plans/033-access-management-prototype-design.md",
+      "grant_form_verification": {
+        "scope": "09b 产品表单的角色用途、原号查回、键盘提交、取消及焦点。",
+        "evidence": "docs/verification/033-grant-form-keyboard.md"
+      },
       "gallery": {
         "scope": "033 图稿的离线检索、按办理路径翻图、同组对照与复核记录定位。",
         "source_record": "docs/assets/experience/224-payroll/index.html",

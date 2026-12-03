@@ -8,7 +8,7 @@ import { calibrateDesktopWindow, nativeZoomBrowser } from '../../../../../../tes
 
 const folder = fileURLToPath(new URL('../', import.meta.url));
 const index = pathToFileURL(resolve(folder, 'index.html')).href;
-const plan = await readFile(resolve(folder, '../../../../plans/033-access-management-prototype-design.md'), 'utf8');
+const plan = await readFile(resolve(folder, '../../../../archive/plans/033-access-management-prototype-design.md'), 'utf8');
 const files = new Map();
 for (const prefix of ['', 'pages/']) {
   for (const name of await readdir(resolve(folder, prefix))) {
