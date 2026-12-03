@@ -15968,8 +15968,9 @@ components:
     TaxAssessment:
       type: object
       additionalProperties: false
-      required: [revision, personId, assignmentId, month, authorityId, authorityRevisions, region, evidence, basisKind, amountCents, operator, grossCents]
+      required: [revision, personId, assignmentId, month, authorityId, authorityRevisions, region, evidence, basisKind, amountCents, operator, grossCents, recordedAt]
       properties:
+        recordedAt: {type: string, format: date-time}
         revision: {type: string, format: uuid}
         previous: {type: string, format: uuid}
         personId: {type: string, format: uuid}
@@ -15986,8 +15987,9 @@ components:
     ContributionObligation:
       type: object
       additionalProperties: false
-      required: [revision, personId, assignmentId, month, authorityId, authorityRevisions, region, evidence, basisKind, amountCents, operator, employerCents]
+      required: [revision, personId, assignmentId, month, authorityId, authorityRevisions, region, evidence, basisKind, amountCents, operator, employerCents, recordedAt]
       properties:
+        recordedAt: {type: string, format: date-time}
         revision: {type: string, format: uuid}
         previous: {type: string, format: uuid}
         personId: {type: string, format: uuid}
@@ -16028,6 +16030,7 @@ components:
       additionalProperties: false
       required: [revision, authorityId, assignmentId, amountCents, evidence, basisKind, region]
       properties:
+        recordedAt: {type: string, format: date-time}
         revision: {type: string, format: uuid}
         authorityId: {type: string, format: uuid}
         assignmentId: {type: string, format: uuid}

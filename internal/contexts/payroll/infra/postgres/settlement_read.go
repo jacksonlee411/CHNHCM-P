@@ -10,6 +10,25 @@ import (
 	"time"
 )
 
+// Older snapshots identify both original revisions but omit their confirmation times.
+func (s *Store) statutoryTimes(ctx context.Context, v *p.Settlement) error {
+	if v.Tax.RecordedAt == "" {
+		original, err := s.Tax.Original(ctx, v.Person, v.Month, v.Tax.Revision)
+		if err != nil {
+			return err
+		}
+		v.Tax.RecordedAt = original.RecordedAt
+	}
+	if v.Contribution.RecordedAt == "" {
+		original, err := s.Contributions.Original(ctx, v.Person, v.Month, v.Contribution.Revision)
+		if err != nil {
+			return err
+		}
+		v.Contribution.RecordedAt = original.RecordedAt
+	}
+	return nil
+}
+
 func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, period string) (out p.SettlementView, err error) {
 	if !f.ValidID(period) {
 		return out, invalid("请选择工资期")
@@ -50,6 +69,9 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			} else if e != nil {
 				return e
 			}
+			if e = s.statutoryTimes(ctx, &v); e != nil {
+				return e
+			}
 			out.Candidates = append(out.Candidates, v)
 		}
 		rows, e = u.tx.Query(ctx, `SELECT r.fact,s.fact FROM payroll.sealed_result r LEFT JOIN payroll.payslip s ON (s.instance_id,s.result_id)=(r.instance_id,r.id)
@@ -73,6 +95,9 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			}
 			if i == 0 {
 				for _, trial := range row.result.Trials {
+					if e = u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial.ID).Scan(&trial.Status); e != nil {
+						return e
+					}
 					if e = s.currentStatus(ctx, u, trial.Assignment, &trial); e != nil {
 						return e
 					}
@@ -91,6 +116,9 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				}
 				out.NeedsReview = out.NeedsReview || tax == nil || tax.Revision != row.result.Tax.Revision ||
 					obligation == nil || obligation.Revision != row.result.Contribution.Revision
+			}
+			if e = s.statutoryTimes(ctx, &row.result); e != nil {
+				return e
 			}
 			out.Results = append(out.Results, row.result)
 			if row.slip != nil {

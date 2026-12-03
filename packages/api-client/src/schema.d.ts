@@ -7610,6 +7610,8 @@ export interface components {
             employerAmount: string;
         };
         TaxAssessment: {
+            /** Format: date-time */
+            recordedAt: string;
             /** Format: uuid */
             revision: string;
             /** Format: uuid */
@@ -7630,6 +7632,8 @@ export interface components {
             grossCents: number;
         };
         ContributionObligation: {
+            /** Format: date-time */
+            recordedAt: string;
             /** Format: uuid */
             revision: string;
             /** Format: uuid */
@@ -7665,6 +7669,8 @@ export interface components {
             deltaCents: number;
         };
         StatutoryBasis: {
+            /** Format: date-time */
+            recordedAt?: string;
             /** Format: uuid */
             revision: string;
             /** Format: uuid */

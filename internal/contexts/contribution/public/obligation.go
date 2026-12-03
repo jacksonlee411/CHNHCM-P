@@ -15,6 +15,7 @@ type Confirmation struct {
 	EmployerAmount string `json:"employerAmount"`
 }
 type Obligation struct {
+	RecordedAt         string   `json:"recordedAt,omitempty"`
 	Revision           string   `json:"revision"`
 	Previous           string   `json:"previous,omitempty"`
 	Person             string   `json:"personId"`

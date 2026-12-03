@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, MenuItem, Stack } from '@mui/material';
 import { api, unwrap } from '@chnhcm/api-client';
-import { ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField } from '@chnhcm/ui';
+import { ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField, recordedTime } from '@chnhcm/ui';
 import { useRead } from '../../shared/useRead';
 import {
   SettlementPageFrame,
@@ -13,17 +13,17 @@ import {
 const tax = '/api/v1/tax/assignments/{assignmentId}/assessment',
   contribution = '/api/v1/contribution/assignments/{assignmentId}/assessment';
 export function Assessment({ session }: { session: Operator }) {
-  const { task, assignmentId, month, revision } = useSettlementLocation();
+  const { task, assignmentId, month, revision, invalidOriginal } = useSettlementLocation();
   const taxes = task === 'tax',
     title = taxes ? '税务评估' : '参缴义务';
   const path = { assignmentId },
     query = { month, revision };
   const view = useRead(
-    task + assignmentId + month + (revision ?? ''),
+    invalidOriginal ? undefined : task + assignmentId + month + (revision ?? ''),
     () => api.GET(taxes ? tax : contribution, { params: { path, query } }).then(unwrap),
     'fresh',
   );
-  const entities = useRead(!revision ? task + assignmentId + month : undefined, () =>
+  const entities = useRead(!invalidOriginal && !revision ? task + assignmentId + month : undefined, () =>
     api
       .POST('/api/v1/legal-entities/purpose-candidates', {
         params: { header: { 'X-CSRF-Token': session.csrf } },
@@ -60,7 +60,7 @@ export function Assessment({ session }: { session: Operator }) {
       title={title + (revision ? '原件' : '')}
       ready={!!view.data}
       feedback={cmd}
-      readError={view.error || entities.error}
+      readError={invalidOriginal ? '无法定位所选原件，请核对修订' : view.error || entities.error}
       dirty={dirty}
       discard={cancel}
       actions={
@@ -169,6 +169,7 @@ export function Assessment({ session }: { session: Operator }) {
               <ObjectDetailField label={taxes ? '评估毛薪' : '单位承担'}>
                 {cents('grossCents' in v ? v.grossCents : v.employerCents)} 元
               </ObjectDetailField>
+              <ObjectDetailField label="确认时刻">{recordedTime(v.recordedAt)}</ObjectDetailField>
               <ObjectDetailField label="确认人">{v.operator}</ObjectDetailField>
               <ObjectDetailField label="确认修订">{v.revision}</ObjectDetailField>
             </>

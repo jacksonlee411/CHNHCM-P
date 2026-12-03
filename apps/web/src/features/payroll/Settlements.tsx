@@ -19,8 +19,8 @@ import { Assessment } from './Assessment';
 import { Fulfillment } from './Fulfillment';
 
 export function WageOperations({ session }: { session: Operator }) {
-  const { task, assignmentId, periodId, month, revision, resultId } = useSettlementLocation();
-  const key = [task, assignmentId, periodId, month, revision, resultId].join('/');
+  const { task, assignmentId, periodId, month, revision, resultId, invalidOriginal } = useSettlementLocation();
+  const key = [task, assignmentId, periodId, month, revision, resultId, invalidOriginal].join('/');
   if (task === 'attendance' || task === 'absence') return <TimeRecord key={key} session={session} />;
   if (task === 'tax' || task === 'contribution') return <Assessment key={key} session={session} />;
   if (task === 'payment' || task === 'cost') return <Fulfillment key={key} session={session} />;

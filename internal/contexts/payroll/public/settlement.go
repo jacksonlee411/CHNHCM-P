@@ -13,6 +13,7 @@ type ItemBalance struct {
 	Delta      int64  `json:"deltaCents"`
 }
 type StatutoryBasis struct {
+	RecordedAt string `json:"recordedAt,omitempty"`
 	Revision   string `json:"revision"`
 	Authority  string `json:"authorityId"`
 	Assignment string `json:"assignmentId"`

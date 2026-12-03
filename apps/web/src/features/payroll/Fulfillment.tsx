@@ -217,12 +217,13 @@ export function Fulfillment({ session }: { session: Operator }) {
             <ObjectDetailField label="银行状态">{bankState[request.status]}</ObjectDetailField>
             {request.lines.map((l) => (
               <ObjectDetailField key={l.id} label="逐行核销">
-                {l.payerName || l.payerId} · {l.id} · 应付 {cents(l.cents)} 元 · 已到账 {cents(l.creditedCents)} 元
+                {l.payerName || l.payerId} · 任职 {l.assignmentId} · 付款行 {l.id} · 应付 {cents(l.cents)} 元 · 已到账 {cents(l.creditedCents)} 元
               </ObjectDetailField>
             ))}
             {request.history?.map((o) => (
               <ObjectDetailField key={o.id} label={observation[o.kind]}>
                 {recordedTime(o.recordedAt)} · {o.reference || o.id}
+                {o.lineId && ' · 付款行 ' + o.lineId}
                 {o.cents ? ' · ' + cents(o.cents) + ' 元' : ''}
               </ObjectDetailField>
             ))}
@@ -231,10 +232,11 @@ export function Fulfillment({ session }: { session: Operator }) {
         {!payment && voucher && (
           <ObjectDetailSection title="会计凭证">
             <ObjectDetailField label="凭证号">{voucher.id}</ObjectDetailField>
+            <ObjectDetailField label="工资所属月">{voucher.businessMonth}</ObjectDetailField>
             <ObjectDetailField label="会计期间">{voucher.postingMonth}</ObjectDetailField>
             {voucher.entries?.map((l) => (
               <ObjectDetailField key={l.id} label={l.item}>
-                {cents(l.deltaCents)} 元
+                {cents(l.deltaCents)} 元 · 任职 {l.assignmentId} · 凭证行 {l.id}
                 {l.previousLine && ' · 原凭证 ' + l.previousJournal + ' · 原行 ' + l.previousLine}
               </ObjectDetailField>
             ))}

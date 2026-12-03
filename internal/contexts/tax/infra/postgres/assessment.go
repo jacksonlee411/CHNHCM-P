@@ -24,7 +24,7 @@ func (s *Store) Current(ctx context.Context, person, month string) (*p.Assessmen
 		return nil, e
 	}
 	var out p.Assessment
-	e = tx.QueryRow(ctx, "SELECT fact FROM tax.assessment WHERE instance_id=$1 AND person_id=$2 AND month=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01").Scan(&out)
+	e = tx.QueryRow(ctx, "SELECT fact || jsonb_build_object('recordedAt',recorded_at) FROM tax.assessment WHERE instance_id=$1 AND person_id=$2 AND month=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01").Scan(&out)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -39,7 +39,7 @@ func (s *Store) Original(ctx context.Context, person, month, revision string) (*
 		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 	}
 	var v p.Assessment
-	e = tx.QueryRow(ctx, "SELECT fact FROM tax.assessment WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND revision=$4", s.Instance, person, month+"-01", revision).Scan(&v)
+	e = tx.QueryRow(ctx, "SELECT fact || jsonb_build_object('recordedAt',recorded_at) FROM tax.assessment WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND revision=$4", s.Instance, person, month+"-01", revision).Scan(&v)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 	}
@@ -74,7 +74,7 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 	}
 	digest := sha256.Sum256(append([]byte(assignment+"/"+month+"/"), data...))
 	var saved []byte
-	e = tx.QueryRow(ctx, "SELECT digest,fact FROM tax.assessment WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, subject, key).Scan(&saved, &out)
+	e = tx.QueryRow(ctx, "SELECT digest,fact || jsonb_build_object('recordedAt',recorded_at) FROM tax.assessment WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, subject, key).Scan(&saved, &out)
 	if e == nil {
 		if !bytes.Equal(saved, digest[:]) {
 			return p.Assessment{}, f.Fail(409, "STATUTORY_REQUEST", "原申请号已用于其他内容")
@@ -92,7 +92,7 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 		return out, f.Fail(409, "STATUTORY_VERSION", "税务评估已变化，请重读原件")
 	}
 	out = p.Assessment{Revision: f.NewID(), Previous: previous, Person: person, Assignment: assignment, Month: month, Authority: in.Authority, AuthorityRevisions: refs, Region: in.Region, Evidence: in.Evidence, BasisKind: in.BasisKind, AmountCents: amount, GrossCents: other, Operator: operator}
-	_, e = tx.Exec(ctx, "INSERT INTO tax.assessment(instance_id,person_id,month,revision,fact,subject_id,request_id,digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", s.Instance, person, month+"-01", out.Revision, out, subject, key, digest[:])
+	e = tx.QueryRow(ctx, "INSERT INTO tax.assessment(instance_id,person_id,month,revision,fact,subject_id,request_id,digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING to_jsonb(recorded_at)#>>'{}'", s.Instance, person, month+"-01", out.Revision, out, subject, key, digest[:]).Scan(&out.RecordedAt)
 	return out, e
 }
 
@@ -147,7 +147,7 @@ func (s *Store) SettlementEvent(ctx context.Context, result string) (id string, 
 	if err != nil {
 		return "", original, err
 	}
-	err = tx.QueryRow(ctx, `SELECT e.event_id::text,b.fact FROM tax.settlement_outbox e
+	err = tx.QueryRow(ctx, `SELECT e.event_id::text,b.fact || jsonb_build_object('recordedAt',b.recorded_at) FROM tax.settlement_outbox e
 		JOIN tax.assessment b ON (b.instance_id,b.revision)=(e.instance_id,e.source_revision)
 		WHERE e.instance_id=$1 AND e.result_id=$2`, s.Instance, result).Scan(&id, &original)
 	return
