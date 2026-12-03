@@ -31,7 +31,9 @@ func replayGross(t p.Trial) (string, string, error) {
 		}
 		var exact *big.Rat
 		var err error
-		if line.Frequency == "DAY" {
+		if line.Bonus != nil {
+			exact = big.NewRat(line.Bonus.Cents, 100)
+		} else if line.Frequency == "DAY" {
 			exact, err = d.Daily(line.Amount, line.Covered)
 		} else {
 			exact, err = d.Portion(line.Amount, line.Mapping.Factor, line.Covered, denominator)

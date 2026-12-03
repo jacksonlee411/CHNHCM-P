@@ -557,6 +557,71 @@ type CompensationAwardTimeline struct {
 	Head         string
 }
 
+type CompensationBonusAllocation struct {
+	InstanceID    string
+	LineID        string
+	Version       int32
+	RosterVersion int32
+	State         string
+	Cents         int64
+	Reason        string
+	OperatorID    string
+	RecordedAt    pgtype.Timestamptz
+}
+
+type CompensationBonusCycle struct {
+	InstanceID   string
+	ID           string
+	EnterpriseID string
+	Policy       []byte
+}
+
+type CompensationBonusFunding struct {
+	InstanceID string
+	CycleID    string
+	Reference  string
+	Cents      int64
+}
+
+type CompensationBonusGrant struct {
+	InstanceID        string
+	ID                string
+	LineID            string
+	AllocationVersion int32
+	AssignmentID      string
+	EffectiveDate     pgtype.Date
+	Fact              []byte
+}
+
+type CompensationBonusLine struct {
+	InstanceID string
+	ID         string
+	CycleID    string
+	PersonID   string
+}
+
+type CompensationBonusOutbox struct {
+	InstanceID string
+	GrantID    string
+}
+
+type CompensationBonusReceipt struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	Digest     []byte
+	Fact       []byte
+}
+
+type CompensationBonusRoster struct {
+	InstanceID string
+	LineID     string
+	Version    int32
+	Basis      []byte
+	OperatorID string
+	RecordedAt pgtype.Timestamptz
+}
+
 type CompensationDeliveryOutbox struct {
 	InstanceID string
 	DeliveryID string
@@ -1701,6 +1766,20 @@ type PayrollBasicScheme struct {
 	Currency     string
 	RuleVersion  string
 	Places       int32
+}
+
+type PayrollBonusAdoption struct {
+	InstanceID string
+	GrantID    string
+	ID         string
+	Fact       []byte
+}
+
+type PayrollBonusConsumption struct {
+	InstanceID     string
+	GrantID        string
+	Purpose        string
+	OriginalResult string
 }
 
 type PayrollCalendarPeriod struct {

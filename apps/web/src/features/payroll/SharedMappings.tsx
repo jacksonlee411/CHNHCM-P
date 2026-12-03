@@ -88,7 +88,7 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
       componentId: component,
       purpose,
       from,
-      item: row?.item || (purpose === 'BASE_PAY' ? 'BASIC' : item.frequency === 'DAY' ? 'MEAL' : 'ALLOWANCE'),
+      item: row?.item || (purpose === 'BASE_PAY' ? 'BASIC' : purpose === 'ONE_TIME_BONUS' ? 'BONUS' : item.frequency === 'DAY' ? 'MEAL' : 'ALLOWANCE'),
       frequency: row?.frequency || item.frequency,
       factor: row?.factor || (item.frequency === 'YEAR' ? 12 : 1),
       expectedRevision: row?.revision || data.records.filter((r) => r.from <= from).at(-1)?.revision || '',
@@ -303,7 +303,7 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
                     value={draft.item}
                     onChange={(e) => edit({ item: e.target.value })}
                   >
-                    {(purpose === 'BASE_PAY' ? ['BASIC', 'REG-BASE'] : ['ALLOWANCE', 'MEAL']).map((i) => (
+                    {(purpose === 'BASE_PAY' ? ['BASIC', 'REG-BASE'] : purpose === 'ONE_TIME_BONUS' ? ['BONUS'] : ['ALLOWANCE', 'MEAL']).map((i) => (
                       <MenuItem key={i} value={i}>
                         {i}
                       </MenuItem>
@@ -311,16 +311,17 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
                   </ObjectTextField>
                   <ObjectTextField
                     select
-                    label="约定频率"
+                    label="约定频率" disabled={purpose === 'ONE_TIME_BONUS'}
                     value={draft.frequency}
                     onChange={(e) => edit({ frequency: e.target.value })}
                   >
+                    {purpose === 'ONE_TIME_BONUS' && <MenuItem value="ONCE">一次性</MenuItem>}
                     <MenuItem value="MONTH">月薪</MenuItem>
                     <MenuItem value="YEAR">年薪</MenuItem>
                     {purpose !== 'BASE_PAY' && <MenuItem value="DAY">按日单价</MenuItem>}
                   </ObjectTextField>
                   <ObjectTextField
-                    id="mapping-factor"
+                    id="mapping-factor" disabled={purpose === 'ONE_TIME_BONUS'}
                     required
                     type="number"
                     label="原报价折算期数"

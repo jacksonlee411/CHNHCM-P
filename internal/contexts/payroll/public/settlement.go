@@ -23,6 +23,7 @@ type StatutoryBasis struct {
 	Region     string `json:"region"`
 }
 type Settlement struct {
+	BonusOnly    bool           `json:"bonusOnly,omitempty"`
 	ID           string         `json:"id"`
 	Candidate    string         `json:"candidateId"`
 	Previous     string         `json:"previous,omitempty"`
@@ -43,6 +44,7 @@ type Settlement struct {
 	NetDelta     int64          `json:"netDeltaCents"`
 }
 type SettlementCommand struct {
+	BonusOnly bool   `json:"bonusOnly,omitempty"`
 	Period    string `json:"periodId"`
 	Candidate string `json:"candidateId,omitempty"`
 }

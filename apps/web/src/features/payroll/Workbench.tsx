@@ -326,7 +326,7 @@ export function Workbench({ session }: { session: Session }) {
       <Typography>
         {s.name || awardLabels[s.action]} · {s.from}
         {s.until && ' 至 ' + s.until + ' 前'} · {money(s.amount)} 元/
-        {s.frequency === 'YEAR' ? '年' : s.frequency === 'DAY' ? '日' : '月'}
+        {s.frequency === 'ONCE' ? '次' : s.frequency === 'YEAR' ? '年' : s.frequency === 'DAY' ? '日' : '月'}
       </Typography>
       {s.issue && (
         <Alert severity="warning">
