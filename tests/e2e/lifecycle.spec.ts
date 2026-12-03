@@ -240,6 +240,10 @@ test("单条来源冲突重读保留日期和原锚点，明确重选末条后�
  await expect(page.getByText('此处无法完成当前操作，可取消编辑',{exact:true})).toBeVisible();
  await expect(page.getByLabel('生效日期').and(page.locator('input'))).toHaveValue('2028-09-02');await expect(page.getByRole('button',{name:'确认停用',exact:true})).toBeDisabled();
  await page.getByRole('button',{name:'取消编辑',exact:true}).click();await page.getByRole('button',{name:'放弃修改',exact:true}).click();
- await page.getByRole('button',{name:dateLabel('2028-06-01'),exact:true}).click();await form(page,'DEACTIVATE','2028-09-02');await save(page,'DEACTIVATE');
+ await select(page, '2028-06-01');
+ const nameField = page.locator('.object-detail-field').filter({ has: page.getByText('中文名称', { exact: true }) });
+ await expect(nameField).toContainText('并发资料');
+ await form(page, 'DEACTIVATE', '2028-09-02');
+ await save(page, 'DEACTIVATE');
  const d=await read(page,today);expect(d.timeline).toHaveLength(3);expect(d.timeline.at(-1)).toMatchObject({effectiveDate:'2028-09-02',state:'inactive',name:'并发资料'});
 });

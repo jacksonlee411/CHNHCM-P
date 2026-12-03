@@ -701,6 +701,34 @@ test('027 T04 从角色页单独发布范围、字段策略并停用指定版本
   }
 });
 
+test('策略目录切换类型后立即查询仍按所选策略取数', async ({ page }) => {
+  bootstrap();
+  await login(page, loginName);
+  await menu(page, '角色', 'roles');
+  for (const [title, kind] of [['范围策略', 'scope'], ['字段策略', 'fields']]) {
+    const query = title + '查询';
+    await page.getByLabel('搜索名称').fill(query);
+    const tab = page.getByRole('tab', { name: title, exact: true });
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => {
+        const url = new URL(r.url());
+        return url.pathname === '/api/v1/access/roles' && url.searchParams.get('q') === query;
+      }),
+      // Place both user actions in one task so a deferred render cannot mask a lost tab.
+      tab.evaluate((target) => {
+        (target as HTMLElement).click();
+        const input = document.querySelector<HTMLInputElement>('input[aria-label="搜索名称"]');
+        if (!input?.form) throw new Error('未找到策略查询表单');
+        input.form.requestSubmit();
+      }),
+    ]);
+    expect(response.status()).toBe(200);
+    expect(new URL(response.url()).searchParams.get('versionKind')).toBe(kind);
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => new URL(page.url()).searchParams.get('versionKind')).toBe(kind);
+  }
+});
+
 test('原授权的可读和可写字段仅在国家/地区显示英文名称', async ({ page }) => {
   await login(page, 'admin');
   await menu(page, '账号', 'accounts');
