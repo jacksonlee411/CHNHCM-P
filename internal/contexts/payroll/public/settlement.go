@@ -57,6 +57,7 @@ type Payslip struct {
 	Channel    string `json:"channel"`
 }
 type SettlementView struct {
+	Month         string       `json:"month"`
 	CanTax        bool         `json:"canTax"`
 	CanContribute bool         `json:"canContribute"`
 	NeedsReview   bool         `json:"needsReview"`

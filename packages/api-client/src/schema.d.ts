@@ -7722,6 +7722,7 @@ export interface components {
             channel: string;
         };
         SettlementView: {
+            month: string;
             canSeal: boolean;
             canPublish: boolean;
             canPay: boolean;

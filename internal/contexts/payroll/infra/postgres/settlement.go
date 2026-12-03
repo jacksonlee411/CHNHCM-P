@@ -250,11 +250,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e != nil {
 			return e
 		}
-		var month string
-		e = u.tx.QueryRow(ctx, "SELECT to_char(month,'YYYY-MM') FROM payroll.pay_period WHERE instance_id=$1 AND id=$2", s.Instance, in.Period).Scan(&month)
-		if errors.Is(e, pgx.ErrNoRows) {
-			return missing()
-		}
+		month, e := s.periodMonth(ctx, u, in.Period)
 		if e != nil {
 			return e
 		}

@@ -16082,8 +16082,9 @@ components:
     SettlementView:
       type: object
       additionalProperties: false
-      required: [canSeal, canPublish, canPay, canPost, canTax, canContribute, needsReview, candidates, results, slips]
+      required: [month, canSeal, canPublish, canPay, canPost, canTax, canContribute, needsReview, candidates, results, slips]
       properties:
+        month: {type: string}
         canSeal: {type: boolean}
         canPublish: {type: boolean}
         canPay: {type: boolean}

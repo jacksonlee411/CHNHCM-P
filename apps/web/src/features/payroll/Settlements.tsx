@@ -144,7 +144,7 @@ function amounts(v: Models['WageSettlement']) {
   );
 }
 function Settlements({ session }: { session: Operator }) {
-  const { assignmentId, periodId, month, resultId } = useSettlementLocation(),
+  const { assignmentId, periodId, resultId } = useSettlementLocation(),
     [params, setParams] = useSearchParams();
   const view = useRead(
     assignmentId + periodId,
@@ -172,7 +172,7 @@ function Settlements({ session }: { session: Operator }) {
     (v?.results || []).find((r) => r.id === resultId) || (resultId ? undefined : v?.results?.[0]);
   const pending = (v?.candidates || []).filter((c) => c.state === 'PENDING');
   const candidate = pending.find((c) => c.id === selected) || pending[0];
-  const base = { assignment: assignmentId, period: periodId, month };
+  const base = { assignment: assignmentId, period: periodId, month: v?.month ?? '' };
   const link = (task: string, label: string, extra: Record<string, string> = {}) => (
     <Link
       id={'to-' + task}
@@ -199,7 +199,7 @@ function Settlements({ session }: { session: Operator }) {
     >
       {v && (
         <ObjectForm>
-          <ObjectDetailSection title={month + ' 办理依据'}>
+          <ObjectDetailSection title={v.month + ' 办理依据'}>
             <Stack spacing={1} direction="row" flexWrap="wrap" useFlexGap>
               {link('attendance', '出勤月结')}
               {link('absence', '无薪缺勤')}

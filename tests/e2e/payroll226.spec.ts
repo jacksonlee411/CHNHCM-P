@@ -306,6 +306,22 @@ for (const zoomed of [false, true]) {
             await openSettlement(page);
             await assess(page, 'tax', x.employer, '10000', '0');
             await assess(page, 'contribution', x.employer, '0', '1000');
+            const bookmark = new URL(page.url());
+            const desk = '/api/v1/payroll/assignments/' + x.assignment + '/settlement?periodId=' + bookmark.searchParams.get('period');
+            for (const linkedMonth of ['2027-05', '']) {
+              if (linkedMonth) bookmark.searchParams.set('month', linkedMonth);
+              else bookmark.searchParams.delete('month');
+              await page.goto(bookmark.href);
+              await expect(page.getByRole('heading', { name: '2027-04 办理依据' })).toBeVisible();
+              for (const label of ['出勤月结', '无薪缺勤', '税务评估', '参缴义务']) {
+                await expect(page.getByRole('link', { name: label, exact: true })).toHaveAttribute('href', /month=2027-04/);
+              }
+              const before = await request(page, 'GET', desk);
+              expect(before.status).toBe(200);
+              expect(before.body.month).toBe('2027-04');
+              expect(before.body.candidates || []).toHaveLength(0);
+              expect(before.body.results || []).toHaveLength(0);
+            }
             await submit(page, '准备正式封存', '/prepare');
             await submit(page, '取消候选', '/cancel');
             await expect(nameOf(page, '确认封存')).toHaveCount(0);
