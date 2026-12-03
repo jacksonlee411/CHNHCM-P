@@ -44,8 +44,8 @@ export async function settlementOperators(
     const binding = await keep('binding-' + key, async () => {
       const name = '226 ' + actions.join('/') + ' ' + tag;
       const id = await command({
-        operation: 'version.publish',
-        version: { kind: 'role', name, actions },
+        operation: 'role.add',
+        version: { kind: 'role', name, actions, effectiveOn: '1900-01-01' },
         newScope: { kind: 'scope', name: '226 ' + tag + ' 范围', targetKind, targetId },
         newFields: { kind: 'fields', name: '226 ' + tag + ' 字段', readFields },
       });

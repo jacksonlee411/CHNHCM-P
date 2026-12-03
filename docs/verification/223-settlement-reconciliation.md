@@ -85,3 +85,5 @@ GOFLAGS=-buildvcs=false make smoke SMOKE_FIXED_WEB=1 SMOKE_ARGS="payroll223.spec
 合流时首次运行 `make generate` 暴露了 sqlc 静态目录没有应用 00075 的授权函数改名。按既有静态目录的处理方式补齐模型后，生成命令通过。首次运行 `make check` 又发现七个已交付切片缺少对象目录归属。新增出勤和缺勤确认、封存候选与正式工资、税费依据和入账、付款及成本凭证等 14 个可定位类型。工资应付、付款核销和会计调整的行分别标明所属单据及原号，回执随所属业务记录查看。[产品类型登记](../../internal/bootstrap/objectcatalog/register.json) · [目录正常菜单回归](../../tests/e2e/object-catalog.spec.ts)
 
 开放 PR #66 的 00076 属于调薪授权。按其 `48d2264` 与本次候选试合并时，有 11 个文件需协调，包括数据库准入及旧库升级用例、调薪编辑器和待遇写入。合入 00076 时须同时保留两边已交付的账本及原业务权。[交付 PR #67](https://github.com/jacksonlee411/CHNHCM-P/pull/67) · [调薪授权 PR #66](https://github.com/jacksonlee411/CHNHCM-P/pull/66)
+
+合流后从正常菜单执行 22 个浏览器用例，首次 20 项通过。两项具名角色用例在新建角色时返回 400「角色请按生效日期维护」，分别发生在桌面和原生 200%。测试办理改用现行的 `role.add`，新角色首条生效日取 `1900-01-01`。授权对象、可读字段、工时与税费、资金与会计的操作及跨岗 403 断言保持原范围。[按日角色办理](../../tests/e2e/payroll226-operators.ts) · [两种视口的具名角色回归](../../tests/e2e/payroll226.spec.ts)
