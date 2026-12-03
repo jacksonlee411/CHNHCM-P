@@ -1,0 +1,189 @@
+{
+  "baseCommit": "ccbe4942a582d364013c9ebcbda6324c3cf0990b",
+  "date": "2026-12-03",
+  "baseline": {
+    "goPassed": [
+      "TestCompensationNamedGroupsAndBases225",
+      "TestPayrollPersonalAllowances225",
+      "TestPayrollTwoCalendarTrial225",
+      "TestPayrollAllocationCompetition225",
+      "TestPayrollSharedMapping225",
+      "TestReview225CalendarsAndEmployment",
+      "TestReview225AllowanceHandover",
+      "TestReview225Recommendation",
+      "TestAttendanceMeal226",
+      "TestDualPayerSeal226",
+      "TestContinuousSettlement226",
+      "TestPayrollProcessing226",
+      "TestPayrollStatutoryChanges226",
+      "TestPayrollTrialQuotesAndRecovery",
+      "TestPayrollTrialOrderedCorrections",
+      "TestPayrollFromSavedAward"
+    ],
+    "browserPassedBySpec": {
+      "enterprise304.spec.ts": 5,
+      "payroll223.spec.ts": 4,
+      "payroll225.spec.ts": 8,
+      "payroll226.spec.ts": 8
+    }
+  },
+  "independent": {
+    "goFailed": [
+      "TestDateHistory513MappingAfterSeal",
+      "TestDateHistory513StatutoryConfirmationTime"
+    ],
+    "browserEnterprisePrerequisitesPassed": 5,
+    "browserChecksFailed": 4
+  },
+  "settlementPeriod": {
+    "period": "f48d7e73-84ac-4ac1-a274-c9ea660f1c93",
+    "wrongMonth": true,
+    "responses": [
+      200,
+      200
+    ],
+    "candidates": [
+      "2027-04"
+    ],
+    "results": [
+      [
+        "e3aa550b-d251-4a0a-a0b3-9649462ab32e",
+        "2027-04"
+      ]
+    ]
+  },
+  "originalRevisionQueries": [
+    {
+      "source": "absence",
+      "revisionParameter": "空",
+      "http": 200,
+      "oldVisible": false,
+      "currentVisible": true,
+      "editVisible": true
+    },
+    {
+      "source": "absence",
+      "revisionParameter": "重复",
+      "http": 200,
+      "oldVisible": true,
+      "currentVisible": false,
+      "editVisible": false
+    },
+    {
+      "source": "attendance",
+      "revisionParameter": "空",
+      "http": 200,
+      "oldVisible": false,
+      "currentVisible": true,
+      "editVisible": true
+    },
+    {
+      "source": "attendance",
+      "revisionParameter": "重复",
+      "http": 200,
+      "oldVisible": true,
+      "currentVisible": false,
+      "editVisible": false
+    },
+    {
+      "source": "tax",
+      "revisionParameter": "空",
+      "http": 200,
+      "oldVisible": false,
+      "currentVisible": true,
+      "editVisible": true
+    },
+    {
+      "source": "tax",
+      "revisionParameter": "重复",
+      "http": 200,
+      "oldVisible": true,
+      "currentVisible": false,
+      "editVisible": false
+    },
+    {
+      "source": "contribution",
+      "revisionParameter": "空",
+      "http": 200,
+      "oldVisible": false,
+      "currentVisible": true,
+      "editVisible": true
+    },
+    {
+      "source": "contribution",
+      "revisionParameter": "重复",
+      "http": 200,
+      "oldVisible": true,
+      "currentVisible": false,
+      "editVisible": false
+    }
+  ],
+  "sealedMappingChange": {
+    "originalTrial": "77fc5f0c-f2e4-4617-bc70-f86479c6f62e",
+    "status": "STALE",
+    "replayGross": "8000.00",
+    "needsReviewBeforeCorrection": false,
+    "payslips": [
+      {
+        "id": "232f7242-a882-47c6-9701-ba74e55a01da",
+        "result": "937026dd-d098-46e0-bef6-096c986b9a5e"
+      },
+      {
+        "id": "ddd0e046-46bc-47c0-8308-93b8ade92f08",
+        "result": "4a2ba111-65c5-4f6c-b45e-b53cadcb2af8",
+        "replaces": "232f7242-a882-47c6-9701-ba74e55a01da"
+      }
+    ]
+  },
+  "groupFromSecondTrialLine": {
+    "trial": "890be24a-4c23-4400-ac50-4f4b9f146b91",
+    "fromDate": "2027-04-16",
+    "originalGroupName": "上半月工资组",
+    "storedGroupName": "下半月工资组"
+  },
+  "statutoryConfirmationTime": [
+    {
+      "source": "tax",
+      "revision": "2b75f9e5-edf0-40b5-94cb-054c2d9e38b2",
+      "storedAtShanghai": "2026-12-03 18:54:30",
+      "originalRecordedAt": null,
+      "adoptedRecordedAt": null
+    },
+    {
+      "source": "contribution",
+      "revision": "e3aec0c2-85da-4b25-b240-9c2072fa79f0",
+      "storedAtShanghai": "2026-12-03 18:54:30",
+      "originalRecordedAt": null,
+      "adoptedRecordedAt": null
+    }
+  ],
+  "bankReceiptRows": [
+    {
+      "reference": "F-6654ff3e",
+      "id": "ddc1f0a6-5648-4db8-8268-e40adb56c85e",
+      "assignmentId": "e8ea8906-48b1-47e8-b030-dcc5640df1fa",
+      "label": "逐笔到账\n2026-12-03 18:57:58（北京时间 UTC+08:00） · F-6654ff3e · 100.00 元",
+      "anchors": []
+    },
+    {
+      "reference": "F-577a5e0e",
+      "id": "0e45df18-a8ea-4d99-a598-91abdbf869af",
+      "assignmentId": "f3483e14-de5d-4500-91d1-3a493e22ebf0",
+      "label": "逐笔到账\n2026-12-03 18:57:58（北京时间 UTC+08:00） · F-577a5e0e · 100.00 元",
+      "anchors": []
+    }
+  ],
+  "journalRows": {
+    "id": "8dc02cc9-0aab-474c-a0ea-640f11e01a0a",
+    "businessMonth": "2027-04",
+    "postingMonth": "2027-05",
+    "labels": [
+      "BASIC\n8,000.00 元",
+      "BASIC\n8,000.00 元"
+    ],
+    "destinations": [
+      "",
+      ""
+    ]
+  }
+}
