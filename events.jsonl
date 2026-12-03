@@ -17,3 +17,4 @@
 {"number":"00077","branch":"wt-dev-c","name":"settlement_reconciliation","purpose":"CHNHCM-223/226 工资封存三域事务事件、税费主体更正和未付余额对账","depends_on":["00075"],"status":"reserved","main":"254de9923be968d8484a6527cd2041ec2db809c2"}
 {"number":"00075","branch":"wt-dev-c","name":"payroll_settlement","purpose":"CHNHCM-226 出勤与缺勤确认、正式工资封存和更正履行","depends_on":["00074"],"status":"merged","main":"1ddebbff4d50fee290cd6fa5e730a8a2d2409b8c","blob":"887fcbeb66b21b53610da8402c88be89041940f5"}
 {"number":"00077","branch":"wt-dev-c","name":"settlement_reconciliation","purpose":"CHNHCM-223/226 工资封存三域事务事件、税费主体更正和未付余额对账","depends_on":["00075"],"status":"merged","main":"1ddebbff4d50fee290cd6fa5e730a8a2d2409b8c","blob":"346ef45b8b17f37f76d3e7bcfad83523d84a3da5"}
+{"number":"00078","branch":"wt-dev-c","name":"annual_bonus_cycle","purpose":"CHNHCM-223 年度奖金周期、名单版本、预算占用与一次性工资采用","depends_on":["00077"],"status":"reserved","main":"ccbe4942a582d364013c9ebcbda6324c3cf0990b"}
