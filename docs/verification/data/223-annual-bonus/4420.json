@@ -1,0 +1,21 @@
+{
+  "profile": "annual-bonus-fixtures-c",
+  "webPort": 4420,
+  "apiPort": 8420,
+  "databasePort": 54420,
+  "sample": "合成年度奖金",
+  "cycle": "d47c9630-b0f1-4ba0-8c81-379cf55b0ab7",
+  "line": "2c55283a-b3e7-4581-bd2e-310d90e77f4a",
+  "rosterVersion": 2,
+  "selectedAssignment": "dd7b047f-6830-4e43-b9b6-421661660e40",
+  "grant": "b9a8f8d0-47c7-45b2-af8d-1dd06394d500",
+  "period": "2d9260f4-814b-440e-b349-6cfe665c4e4c",
+  "month": "2027-08",
+  "suggestionCents": 2000000,
+  "awardedCents": 1800000,
+  "availableCentsAfterGrant": 100000,
+  "singleCandidate": "f8099c70-3c88-4694-a2cb-d2d4d5e5ed45",
+  "sealedResult": "83722162-4156-48e2-9874-c9150ef1f5a3",
+  "netPayableDeltaCents": 1800000,
+  "testedWithRegularBasePayMapping": false
+}

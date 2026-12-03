@@ -30,7 +30,8 @@
     "payCalendar": "/payroll/config/calendars",
     "payMembership": "/payroll/config/memberships",
     "payMapping": "/payroll/config/mappings",
-    "planRecommendation": "/settings/compensation/plan-recommendations"
+    "planRecommendation": "/settings/compensation/plan-recommendations",
+    "bonusCycle": "/compensation/bonus-cycles"
   },
   "objects": [
     {
@@ -2718,6 +2719,140 @@
         {
           "file": "internal/bootstrap/access_management_integration_test.go",
           "name": "TestAccessManagementDelegationAndSharedVersions"
+        }
+      ]
+    },
+    {
+      "key": "bonusCycle",
+      "module": "M09",
+      "name": "年度奖金周期",
+      "model": "业务对象／业务记录",
+      "entry": "bonusCycle",
+      "menu": "薪酬管理 → 调薪与奖金周期",
+      "unit": "每份制度及年度期间一册",
+      "identity": "客户与周期身份",
+      "dates": "分别按周期取数、资格及目标日期核对事实。",
+      "state": "delivered",
+      "contract": "docs/specs/m09/222-compensation-cycle-allocation.md",
+      "evidence": [
+        "docs/verification/223-annual-bonus.md"
+      ],
+      "slices": [
+        "年度奖金名单、硬预算及逐人授予"
+      ],
+      "verifiedScope": "建册及重开",
+      "roles": "周期管理员、奖金经办人按授予的职责办理。",
+      "entrySummary": "从周期列表打开已保存工作表，选择相应名单行。",
+      "lifecycle": "周期管理员保存计划组成、资格及目标日期，重开原册。",
+      "selection": "选择按人发放的年度周期，核对考核起末及分配开放期间。",
+      "reviewConditions": "来源或权限变化后重读原件。发生竞争时，核对原申请号、占用与授予。",
+      "pageSource": "apps/web/src/features/compensation/BonusCycles.tsx",
+      "serverSource": "internal/contexts/compensation/infra/postgres/bonus_cycle.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/annual_bonus_integration_test.go",
+          "name": "TestAnnualBonusToPayable"
+        }
+      ]
+    },
+    {
+      "key": "bonusLine",
+      "module": "M09",
+      "name": "奖金分配行",
+      "model": "业务对象／业务记录",
+      "entry": "bonusCycle",
+      "menu": "薪酬管理 → 调薪与奖金周期",
+      "unit": "同一周期一人一行",
+      "identity": "周期、受益人及稳定分配行",
+      "dates": "分别按周期取数、资格及目标日期核对事实。",
+      "state": "delivered",
+      "contract": "docs/specs/m09/222-compensation-cycle-allocation.md",
+      "evidence": [
+        "docs/verification/223-annual-bonus.md"
+      ],
+      "slices": [
+        "年度奖金名单、硬预算及逐人授予"
+      ],
+      "verifiedScope": "冻结与后继、缺绩效及建议",
+      "roles": "周期管理员、奖金经办人按授予的职责办理。",
+      "entrySummary": "从周期列表打开已保存工作表，选择相应名单行。",
+      "lifecycle": "从名单第一个版本记录到唯一授予，保留原判定和发薪任职。",
+      "selection": "选含两岗的员工，核对选中的唯一发薪任职及名单版本。",
+      "reviewConditions": "来源或权限变化后重读原件。发生竞争时，核对原申请号、占用与授予。",
+      "pageSource": "apps/web/src/features/compensation/BonusCycles.tsx",
+      "serverSource": "internal/contexts/compensation/infra/postgres/bonus_cycle.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/annual_bonus_integration_test.go",
+          "name": "TestAnnualBonusToPayable"
+        }
+      ],
+      "parent": "bonusCycle"
+    },
+    {
+      "key": "bonusGrant",
+      "module": "M09",
+      "name": "个人年度奖金授予",
+      "model": "业务对象／业务记录",
+      "entry": "bonusCycle",
+      "menu": "薪酬管理 → 调薪与奖金周期",
+      "unit": "已预占的一行确认一笔授予",
+      "identity": "分配行及正式授予身份",
+      "dates": "分别按周期取数、资格及目标日期核对事实。",
+      "state": "delivered",
+      "contract": "docs/specs/m09/222-compensation-cycle-allocation.md",
+      "evidence": [
+        "docs/verification/223-annual-bonus.md"
+      ],
+      "slices": [
+        "年度奖金名单、硬预算及逐人授予"
+      ],
+      "verifiedScope": "硬预算与逐人恢复",
+      "roles": "周期管理员、奖金经办人按授予的职责办理。",
+      "entrySummary": "从周期列表打开已保存工作表，选择相应名单行。",
+      "lifecycle": "转授复用原占用，按原号恢复同笔授予。",
+      "selection": "选择一份已授予的分配行及其预算，核对原号重办后的余额。",
+      "reviewConditions": "来源或权限变化后重读原件。发生竞争时，核对原申请号、占用与授予。",
+      "pageSource": "apps/web/src/features/compensation/BonusCycles.tsx",
+      "serverSource": "internal/contexts/compensation/infra/postgres/bonus_cycle.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/annual_bonus_integration_test.go",
+          "name": "TestAnnualBonusToPayable"
+        }
+      ],
+      "parent": "bonusLine"
+    },
+    {
+      "key": "payBonus",
+      "module": "M10",
+      "name": "一次性奖金工资采用",
+      "model": "业务对象／业务记录",
+      "entry": "payroll",
+      "menu": "工资 → 工资核算 → 工资工作台",
+      "unit": "按原授予及用途唯一正式消费",
+      "identity": "客户、原授予与用途",
+      "dates": "以授予生效日定位成员日历和工资期。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/221-award-delivery-adoption.md",
+      "evidence": [
+        "docs/verification/223-annual-bonus.md"
+      ],
+      "slices": [
+        "一次性奖金封存及跨批次消费"
+      ],
+      "verifiedScope": "两类候选采用及唯一消费",
+      "roles": "获权工资核算员。",
+      "entrySummary": "在工资工作台选择工资期、任职和已确认工资。",
+      "lifecycle": "常规和单发均可建立候选。正式工资消费落在同一次封存事务。",
+      "selection": "选择同期的常规和单发候选，核对工资行原号和正式应付。",
+      "reviewConditions": "来源或权限变化后重读原件。发生竞争时，核对原申请号、占用与授予。",
+      "pageSource": "apps/web/src/features/payroll/TrialFacts.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/bonus.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/annual_bonus_integration_test.go",
+          "name": "TestAnnualBonusToPayable"
         }
       ]
     }

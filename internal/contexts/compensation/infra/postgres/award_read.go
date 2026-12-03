@@ -70,8 +70,11 @@ func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bo
 // A concurrent publication or authorization change can invalidate a repeatable
 // read. Re-run the complete read and its authorization in a new transaction.
 func (s *Store) readSalary(ctx context.Context, cred foundation.Credentials, read func(context.Context, *unit) error) error {
+	return s.readSalaryWithActivity(ctx, cred, true, read)
+}
+func (s *Store) readSalaryWithActivity(ctx context.Context, cred foundation.Credentials, active bool, read func(context.Context, *unit) error) error {
 	for range 2 {
-		err := s.within(ctx, cred, false, read)
+		err := s.withActivity(ctx, cred, false, active, read)
 		var pg *pgconn.PgError
 		if !errors.As(err, &pg) || pg.Code != "40001" {
 			return err

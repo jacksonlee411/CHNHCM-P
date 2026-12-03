@@ -182,6 +182,7 @@ type PlanService interface {
 	PlanApplicable(context.Context, foundation.Credentials, string, string, map[string]string) (Eligibility, error)
 }
 type ConfigurationService interface {
+	BonusService
 	AllowanceService
 	DeliveryService
 	AwardService

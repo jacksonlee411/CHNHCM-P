@@ -403,6 +403,14 @@ func (s *Store) Menu(ctx context.Context, cred foundation.Credentials) (out c.Me
 			return e
 		}
 		out.GradeRates = grant.Allowed
+		out.Bonus, e = u.bonusAllowed(ctx, "read")
+		if e != nil {
+			return e
+		}
+		out.BonusManage, e = u.bonusAllowed(ctx, "manage")
+		if e != nil {
+			return e
+		}
 		plan, e := u.decision(ctx, "compplan.read", nil)
 		out.Plans = plan.Allowed
 		out.Recommendations = plan.Allowed && has(plan.ReadFields, "name") && has(plan.ReadFields, "scope")

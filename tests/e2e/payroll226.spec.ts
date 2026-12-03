@@ -22,12 +22,13 @@ async function openSettlement(page: Page) {
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
 }
 
-async function submit(page: Page, label: string, suffix: string) {
+async function submit(page: Page, label: string, suffix: string, trigger = nameOf(page, label)) {
+  await expect(trigger).toBeEnabled();
   const [r] = await Promise.all([
     page.waitForResponse(
       (r) => new URL(r.url()).pathname.endsWith(suffix) && r.request().method() === 'POST',
     ),
-    nameOf(page, label).press('Enter'),
+    trigger.press('Enter'),
   ]);
   expect(r.status(), await r.text()).toBe(200);
   return r.json();
@@ -143,9 +144,16 @@ async function days(page: Page, absence: boolean, n: number, existing = false) {
   return saved;
 }
 async function action(page: Page, label: string, path: string, fields: Record<string, string> = {}) {
-  await nameOf(page, label).press('Enter');
-  for (const [name, value] of Object.entries(fields)) await page.locator('form').getByLabel(name).fill(value);
-  return submit(page, label, path);
+  const form = page.locator('form');
+  await expect(form).toHaveCount(0);
+  const start = nameOf(page, label);
+  await expect(start).toBeEnabled();
+  await start.press('Enter');
+  await expect(form).toBeVisible();
+  for (const [name, value] of Object.entries(fields)) await form.getByLabel(name).fill(value);
+  const result = await submit(page, label, path, form.getByRole('button', { name: label, exact: true }));
+  await expect(form).toHaveCount(0);
+  return result;
 }
 async function payAndClear(page: Page, result: string, amount: string) {
   await openLink(page, '付款与到账');

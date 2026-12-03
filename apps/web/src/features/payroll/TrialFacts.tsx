@@ -1,3 +1,4 @@
+import { bonusRosterPath } from '../compensation/BonusCycles';
 import { settlementLink } from './SettlementForm';
 import { Button, Stack, Typography } from '@mui/material';
 import { HistoryNotice, ObjectDetailField, ObjectDetailSection } from '@chnhcm/ui';
@@ -77,7 +78,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
       <Typography component="h2" className="object-section-title" tabIndex={-1} ref={heading}>
         试算结果
       </Typography>
-      <ObjectDetailField label={value.lines.some((l) => l.allowance) ? '试算毛薪' : '基本工资试算毛薪'}>
+      <ObjectDetailField label={value.lines.some((l) => l.allowance || l.bonus) ? '试算毛薪' : '基本工资试算毛薪'}>
         {money(value.gross)} 元
       </ObjectDetailField>
       <ObjectDetailField label="工资期">
@@ -114,7 +115,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
           spacing={0.5}
         >
           <Typography component="h3" variant="subtitle2">
-            {line.time?.kind === 'absence' ? '无薪缺勤' : line.allowance?.name || '基本工资'} · {line.from}{' '}
+            {line.time?.kind === 'absence' ? '无薪缺勤' : line.bonus?.name || line.allowance?.name || '基本工资'} · {line.from}{' '}
             起，至 {line.until} 前
           </Typography>
           {line.member && (
@@ -143,7 +144,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
           )}
           <ObjectDetailField label="原约定">
             {money(line.amount)} 元/
-            {line.frequency === 'YEAR' ? '年' : line.frequency === 'DAY' ? '天' : '月'}
+            {line.bonus ? '次' : line.frequency === 'YEAR' ? '年' : line.frequency === 'DAY' ? '天' : '月'}
           </ObjectDetailField>
           {line.time && (
             <>
@@ -174,7 +175,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
               )}
             </>
           )}
-          {line.frequency !== 'DAY' && (
+          {!line.bonus && line.frequency !== 'DAY' && (
             <>
               <ObjectDetailField label="原报价折算期数">{line.mapping.factor}</ObjectDetailField>
               <ObjectDetailField label="覆盖量 / 完整期分母">
@@ -233,7 +234,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
                 originalLink = { visit, id: e.currentTarget.id };
               }}
               state={{ payrollSource: true }}
-              to={
+              to={line.bonus ? bonusRosterPath(line.bonus) :
                 '/personnel/employees/' +
                 value.personId +
                 '/assignments/' +
@@ -246,7 +247,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
                 )
               }
             >
-              {line.frequency === 'DAY' ? '查看单价原件' : line.allowance ? '查看待遇原件' : '查看核定原件'}
+              {line.bonus ? '查看奖金授予原件' : line.frequency === 'DAY' ? '查看单价原件' : line.allowance ? '查看待遇原件' : '查看核定原件'}
             </Link>
           )}
         </Stack>

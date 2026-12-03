@@ -161,3 +161,17 @@ func (s *Store) PayPersonPosts(ctx context.Context, enterprise, subject, person,
 	}
 	return out, nil
 }
+
+// PayRosterPeople enumerates identities for an internal compensation census.
+// The caller resolves every post using the scoped PayPersonPosts port.
+func (s *Store) PayRosterPeople(ctx context.Context) ([]string, error) {
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return nil, e
+	}
+	rows, e := tx.Query(ctx, "SELECT DISTINCT person_id::text FROM staffing.assignment WHERE instance_id=$1 ORDER BY 1", s.Instance)
+	if e != nil {
+		return nil, e
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
