@@ -1,0 +1,38 @@
+{
+  "round": "r9",
+  "role": "admin",
+  "zoom": 100,
+  "observations": [
+    {
+      "test": "人员联系方式新行",
+      "out": {
+        "rowExitGuard": true,
+        "continueKeptValue": true,
+        "rowCommit": "应用",
+        "visibleInWholeDraft": true,
+        "wholeDiscardRemovedInput": true
+      }
+    },
+    {
+      "test": "薪酬计划组成项原行",
+      "out": {
+        "rowExitGuard": false,
+        "original": "300.00",
+        "afterEsc": "300.00",
+        "rowCommit": "确定",
+        "amountInWholeDraft": "452.00",
+        "wholeDiscardRestoredAmount": true,
+        "objectSaveRequests": 0
+      }
+    }
+  ],
+  "viewport": [
+    1440,
+    900,
+    1
+  ],
+  "webBuild": "index-FiEmpb4b.js",
+  "startedAt": "2026-12-03T15:55:44.868Z",
+  "complete": true,
+  "finishedAt": "2026-12-03T15:55:47.607Z"
+}

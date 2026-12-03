@@ -1,0 +1,153 @@
+{
+  "round": "r7",
+  "role": "admin",
+  "zoom": 100,
+  "observations": [
+    {
+      "test": "catalog分页、返回与换页长",
+      "out": {
+        "total": 75,
+        "firstPrevDisabled": true,
+        "expectedSecondRange": "21–40 / 75",
+        "verifiedServiceSecondRow": null,
+        "secondNextEnabled": true,
+        "reopenedObject": "职级",
+        "viaKeyboard": [
+          {
+            "page": "2",
+            "range": "1–20 / 75",
+            "row": "人员档案"
+          },
+          {
+            "page": "2",
+            "range": "21–40 / 75",
+            "row": "职级"
+          }
+        ],
+        "secondPageStable": true,
+        "explicit": {
+          "pageInBackLink": "2",
+          "pageAfterReturn": "2",
+          "secondRangeVisible": true,
+          "rowRefocused": true
+        },
+        "browser": {
+          "pageInBackLink": "2",
+          "pageAfterReturn": "2",
+          "secondRangeVisible": true,
+          "rowRefocused": true
+        },
+        "afterResize": "1–50 / 75",
+        "previousDisabledAfterResize": true,
+        "queryKept": true
+      }
+    },
+    {
+      "test": "grade分页、返回与换页长",
+      "out": {
+        "total": 22,
+        "firstPrevDisabled": true,
+        "expectedSecondRange": "21–22 / 22",
+        "verifiedServiceSecondRow": "分页核读21",
+        "secondNextEnabled": false,
+        "reopenedObject": "分页核读21",
+        "viaKeyboard": [
+          {
+            "page": "2",
+            "range": "正在查询…",
+            "row": ""
+          },
+          {
+            "page": "2",
+            "range": "21–22 / 22",
+            "row": "分页核读21"
+          }
+        ],
+        "secondPageStable": true,
+        "explicit": {
+          "pageInBackLink": "2",
+          "pageAfterReturn": "2",
+          "secondRangeVisible": true,
+          "rowRefocused": true
+        },
+        "browser": {
+          "pageInBackLink": "2",
+          "pageAfterReturn": "2",
+          "secondRangeVisible": true,
+          "rowRefocused": true
+        },
+        "afterResize": "1–22 / 22",
+        "previousDisabledAfterResize": true,
+        "queryKept": true
+      }
+    },
+    {
+      "test": "plan分页、返回与换页长",
+      "out": {
+        "total": 22,
+        "firstPrevDisabled": true,
+        "expectedSecondRange": "21–22 / 22",
+        "verifiedServiceSecondRow": "分页核读21",
+        "secondNextEnabled": true,
+        "reopenedObject": null,
+        "viaKeyboard": [
+          {
+            "page": "2",
+            "range": "正在查询…",
+            "row": ""
+          },
+          {
+            "page": "2",
+            "range": "21–22 / 22",
+            "row": "分页核读21"
+          },
+          {
+            "page": "1",
+            "range": "正在查询…",
+            "row": ""
+          },
+          {
+            "page": "1",
+            "range": "1–20 / 22",
+            "row": "分页核读01"
+          }
+        ],
+        "viaClick": [
+          {
+            "page": "2",
+            "range": "正在查询…",
+            "row": ""
+          },
+          {
+            "page": "2",
+            "range": "21–22 / 22",
+            "row": "分页核读21"
+          },
+          {
+            "page": "1",
+            "range": "正在查询…",
+            "row": ""
+          },
+          {
+            "page": "1",
+            "range": "1–20 / 22",
+            "row": "分页核读01"
+          }
+        ],
+        "secondPageStable": false,
+        "afterResize": "1–22 / 22",
+        "previousDisabledAfterResize": true,
+        "queryKept": true
+      }
+    }
+  ],
+  "viewport": [
+    1440,
+    900,
+    1
+  ],
+  "webBuild": "index-FiEmpb4b.js",
+  "startedAt": "2026-12-03T15:50:28.816Z",
+  "complete": true,
+  "finishedAt": "2026-12-03T15:50:37.900Z"
+}

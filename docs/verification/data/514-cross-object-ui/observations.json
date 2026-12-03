@@ -1,0 +1,338 @@
+{
+  "baseCommit": "f0215cec81f527c35150a7be29bb5600ec66231f",
+  "webBuild": "index-FiEmpb4b.js",
+  "testData": "合成联系方式、两份职级与两份薪酬计划，配置首个生效日均为 2099-01-01。",
+  "register": {
+    "types": 75,
+    "delivered": 75,
+    "modules": 15,
+    "distinctEntryPaths": 32,
+    "withParent": 30,
+    "menusContaining人员名录": 21,
+    "affectedKeysByModule": {
+      "M01": [
+        "person",
+        "document",
+        "address",
+        "contact",
+        "relative",
+        "education",
+        "credential",
+        "bank"
+      ],
+      "M04": [
+        "employment",
+        "assignment",
+        "contract",
+        "appoint",
+        "appointrow",
+        "observation"
+      ],
+      "M07": [
+        "attendanceMonth"
+      ],
+      "M08": [
+        "unpaidAbsence"
+      ],
+      "M09": [
+        "award",
+        "payDelivery",
+        "personalAllowance"
+      ],
+      "M11": [
+        "taxAssessment"
+      ],
+      "M12": [
+        "contributionObligation"
+      ]
+    }
+  },
+  "catalogSearchAt100": {
+    "工资日历": [],
+    "日历": [
+      "工资组成员日历"
+    ],
+    "国家/地区": [],
+    "国家／地区": [
+      "国家／地区"
+    ],
+    "专业技术职称": [],
+    "资格证书": [
+      "专业技术与资格证书"
+    ]
+  },
+  "menuObservations": {
+    "目录中的人员入口": 1,
+    "点击办理入口": [
+      "/personnel/employees",
+      "人员"
+    ],
+    "人员正常菜单结果": "/personnel/employees",
+    "工资日历正常入口": "/payroll/config/calendars",
+    "国家/地区正常入口": "/settings/basic-data/country-regions"
+  },
+  "readerSettingsAt100": {
+    "organizationMenu": 1,
+    "catalogMenu": 0
+  },
+  "browserChecks": {
+    "100%": {
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "dpr": 1
+      },
+      "filters": {
+        "目录应用列条件": {
+          "q": null,
+          "module": "M09",
+          "draft": "薪酬计划",
+          "pending": 1,
+          "分页显示": "1–10 / 10"
+        },
+        "目录再按查询": {
+          "分页显示": "1–2 / 2"
+        },
+        "计划应用列条件": {
+          "q": "横向核查计划A",
+          "status": "FUTURE",
+          "draft": "横向核查计划A",
+          "pending": 0,
+          "分页显示": "1–1 / 1"
+        },
+        "职级应用列条件": {
+          "q": "横向核查职级A",
+          "pending": 0,
+          "分页显示": "1–1 / 1"
+        },
+        "目录取消列条件": {
+          "q": null,
+          "module": null,
+          "draft": "薪酬计划"
+        },
+        "计划取消列条件": {
+          "q": null,
+          "status": null,
+          "draft": "横向核查计划A"
+        }
+      },
+      "detailPages": {
+        "职级": {
+          "listControlTop": 64,
+          "detailControlTop": 64,
+          "sheetWidth": 1260,
+          "horizontalOverflow": [
+            0,
+            0
+          ],
+          "firstRow": "AUDIT-A\n横向核查职级A\n未生效\n2099-01-01",
+          "detail": {
+            "counter": [
+              "1 / 2"
+            ],
+            "previous": 1,
+            "next": 1,
+            "tabs": [
+              "基本资料",
+              "变更日志"
+            ],
+            "futureAlert": 1,
+            "identitySummary": ""
+          },
+          "return": {
+            "q": "横向核查",
+            "focused": "横向核查职级B"
+          },
+          "nextPosition": "2 / 2"
+        },
+        "计划": {
+          "listControlTop": 64,
+          "detailControlTop": 64,
+          "sheetWidth": 1260,
+          "horizontalOverflow": [
+            0,
+            0
+          ],
+          "firstRow": "横向核查计划A\nAUDIT-A\n企业通用\n2099-01-01\n尚未生效",
+          "detail": {
+            "counter": [],
+            "previous": 0,
+            "next": 0,
+            "tabs": [
+              "基本资料",
+              "变更日志"
+            ],
+            "futureAlert": 0,
+            "identitySummary": "薪酬计划 · AUDIT-A · 尚未生效"
+          },
+          "return": {
+            "q": "横向核查",
+            "focused": "横向核查计划A"
+          }
+        }
+      },
+      "formsAndPrivacy": {
+        "人员查询地址": {
+          "hasRef": true,
+          "containsTerm": false
+        },
+        "人员详情页": {
+          "addressGroup": 1,
+          "credentialGroup": 1,
+          "timeline": 0
+        },
+        "联系方式改后按Esc": [
+          "继续编辑",
+          "放弃修改"
+        ],
+        "联系方式应用一行再取消整页": {
+          "mode": "编辑原有行",
+          "cleanEscapeCloses": true,
+          "dirtyEscapeKeepsDraft": true,
+          "rowCommit": "应用",
+          "restored": true
+        },
+        "组成项改后按Esc再开": {
+          "mode": "编辑原有行",
+          "cleanEscapeCloses": true,
+          "tryAmount": "555",
+          "reopenedAmount": "300.00",
+          "rowCommit": "确定"
+        },
+        "组成项确定一行再取消整页": {
+          "restored": true,
+          "writeRequests": 0
+        }
+      }
+    },
+    "200%": {
+      "viewport": {
+        "width": 720,
+        "height": 450,
+        "dpr": 2
+      },
+      "filters": {
+        "目录应用列条件": {
+          "q": null,
+          "module": "M09",
+          "draft": "薪酬计划",
+          "pending": 1,
+          "分页显示": "1–10 / 10"
+        },
+        "目录再按查询": {
+          "分页显示": "1–2 / 2"
+        },
+        "计划应用列条件": {
+          "q": "横向核查计划A",
+          "status": "FUTURE",
+          "draft": "横向核查计划A",
+          "pending": 0,
+          "分页显示": "1–1 / 1"
+        },
+        "职级应用列条件": {
+          "q": "横向核查职级A",
+          "pending": 0,
+          "分页显示": "1–1 / 1"
+        },
+        "目录取消列条件": {
+          "q": null,
+          "module": null,
+          "draft": "薪酬计划"
+        },
+        "计划取消列条件": {
+          "q": null,
+          "status": null,
+          "draft": "横向核查计划A"
+        }
+      },
+      "detailPages": {
+        "职级": {
+          "listControlTop": 64,
+          "detailControlTop": 64,
+          "sheetWidth": 696.5,
+          "horizontalOverflow": [
+            0,
+            0
+          ],
+          "firstRow": "横向核查职级A\n\nAUDIT-A · 未生效 · 2099-01-01",
+          "detail": {
+            "counter": [
+              "1 / 2"
+            ],
+            "previous": 1,
+            "next": 1,
+            "tabs": [
+              "基本资料",
+              "变更日志"
+            ],
+            "futureAlert": 1,
+            "identitySummary": ""
+          },
+          "return": {
+            "q": "横向核查",
+            "focused": "横向核查职级B"
+          },
+          "nextPosition": "2 / 2"
+        },
+        "计划": {
+          "listControlTop": 64,
+          "detailControlTop": 64,
+          "sheetWidth": 696.5,
+          "horizontalOverflow": [
+            0,
+            0
+          ],
+          "firstRow": "横向核查计划A\nAUDIT-A · 企业通用 · 2099-01-01 · 尚未生效",
+          "detail": {
+            "counter": [],
+            "previous": 0,
+            "next": 0,
+            "tabs": [
+              "基本资料",
+              "变更日志"
+            ],
+            "futureAlert": 0,
+            "identitySummary": "薪酬计划 · AUDIT-A · 尚未生效"
+          },
+          "return": {
+            "q": "横向核查",
+            "focused": "横向核查计划A"
+          }
+        }
+      },
+      "formsAndPrivacy": {
+        "人员查询地址": {
+          "hasRef": true,
+          "containsTerm": false
+        },
+        "人员详情页": {
+          "addressGroup": 1,
+          "credentialGroup": 1,
+          "timeline": 0
+        },
+        "联系方式改后按Esc": [
+          "继续编辑",
+          "放弃修改"
+        ],
+        "联系方式应用一行再取消整页": {
+          "mode": "编辑原有行",
+          "cleanEscapeCloses": true,
+          "dirtyEscapeKeepsDraft": true,
+          "rowCommit": "应用",
+          "restored": true
+        },
+        "组成项改后按Esc再开": {
+          "mode": "编辑原有行",
+          "cleanEscapeCloses": true,
+          "tryAmount": "555",
+          "reopenedAmount": "300.00",
+          "rowCommit": "确定"
+        },
+        "组成项确定一行再取消整页": {
+          "restored": true,
+          "writeRequests": 0
+        }
+      }
+    }
+  }
+}

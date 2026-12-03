@@ -1,0 +1,83 @@
+{
+  "round": "r1",
+  "role": "admin",
+  "zoom": 100,
+  "observations": [
+    {
+      "test": "招聘录用草稿和后退",
+      "out": {
+        "pendingHint": false,
+        "queryContainsSyntheticTerm": true,
+        "queryKeys": [
+          "page",
+          "q"
+        ],
+        "restoredInput": "乙",
+        "shownRow": "F-AUD-OFFER-A"
+      }
+    },
+    {
+      "test": "人员草稿和后退",
+      "out": {
+        "pendingHint": true,
+        "queryContainsSyntheticTerm": false,
+        "queryKeys": [
+          "page",
+          "ref"
+        ],
+        "restoredInput": "甲",
+        "shownRow": "巡查合成甲"
+      }
+    },
+    {
+      "test": "办理记录草稿和后退",
+      "out": {
+        "pendingHint": true,
+        "queryContainsSyntheticTerm": false,
+        "queryKeys": [
+          "page",
+          "ref"
+        ],
+        "restoredInput": "空",
+        "shownRow": "无本轮办理行",
+        "matchedRows": 0,
+        "serverRestoredFirstTerm": true
+      }
+    },
+    {
+      "test": "职级草稿和后退",
+      "out": {
+        "pendingHint": true,
+        "queryContainsSyntheticTerm": true,
+        "queryKeys": [
+          "page",
+          "q"
+        ],
+        "restoredInput": "甲",
+        "shownRow": "巡查职级A"
+      }
+    },
+    {
+      "test": "薪酬计划草稿和后退",
+      "out": {
+        "pendingHint": true,
+        "queryContainsSyntheticTerm": true,
+        "queryKeys": [
+          "page",
+          "q"
+        ],
+        "restoredInput": "甲",
+        "shownRow": "巡查计划A"
+      }
+    }
+  ],
+  "viewport": [
+    1440,
+    900,
+    1
+  ],
+  "webBuild": "index-FiEmpb4b.js",
+  "startedAt": "2026-12-03T15:31:42.713Z",
+  "complete": true,
+  "finishedAt": "2026-12-03T15:31:47.208Z"
+}
