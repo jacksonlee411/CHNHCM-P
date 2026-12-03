@@ -17,7 +17,6 @@
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
 | [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | in_review | in_progress | 原位 |
-| [033 X03 权限管理静态原型图设计计划](../../plans/033-access-management-prototype-design.md) | in_review | in_progress | 原位 |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
 
@@ -39,7 +38,7 @@
 | [028 X03 客户管理员首批账号与授权合同](../../specs/x03/028-local-account-and-authorization.md) | in_review | — | 原位 | — |
 | [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | in_review | in_progress | 原位 | — |
 | [032 HCM 业务角色与职责目录](../../specs/x03/032-cross-module-responsibility-scope-matrix.md) | in_review | — | 原位 | — |
-| [033 X03 权限管理静态原型图设计计划](../../plans/033-access-management-prototype-design.md) | in_review | in_progress | 原位 | — |
+| [033 X03 权限管理静态原型图设计计划](../../archive/plans/033-access-management-prototype-design.md) | in_review | completed | 物理归档 | — |
 | [034 业务角色与数据范围的组合授权](../../adr/034-business-role-and-data-scope.md) | in_review | — | 原位 | — |
 | [035 HCM 受保护数据对象与访问范围合同](../../architecture/035-hcm-protected-data-and-access-scope.md) | in_review | — | 原位 | — |
 | [132 交互查询与必要校验边界纠正决定](../../adr/132-query-and-validation-boundary.md) | in_review | — | 原位 | [§7.2 部门选择与固定身份草稿 → 120 §4.6](../../specs/m02/120-dated-maintenance-technical-contract.md#46-r133-m1部门选择游标与锚点协议) · [§7.3 单请求游标与读取一致性 → 120 §11](../../specs/m02/120-dated-maintenance-technical-contract.md#11-r133主线读取协议的实施输入) · [§10 BU 完整预览的削减期间检查 → 120 §12](../../specs/m02/120-dated-maintenance-technical-contract.md#12-r129共用边界与日志按页装配) · [§15 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) · [§16 部门大范围写入的阶段目标 → 120](../../specs/m02/120-dated-maintenance-technical-contract.md#department-broad-write-stage-target) |
@@ -59,6 +58,7 @@
 | [027 X03 本地账号与首批业务授权实施计划](../../archive/plans/027-x03-local-access-rollout.md) | in_review | completed | 物理归档 |
 | [029 X03 授权页面优化方案](../../archive/plans/029-grant-management-experience.md) | active | completed | 物理归档 |
 | [030 指定任期的个人基本工资查询授权实施方案](../../archive/plans/030-assignment-base-pay-access.md) | active | completed | 物理归档 |
+| [033 X03 权限管理静态原型图设计计划](../../archive/plans/033-access-management-prototype-design.md) | in_review | completed | 物理归档 |
 | [100 页面体验优化实施计划](../../archive/plans/100-ui-experience-improvement.md) | active | completed | 物理归档 |
 | [102 M02维护日志与专用表单体验修订](../../archive/plans/102-bu-maintenance-usability.md) | active | completed | 物理归档 |
 | [104 统一更正记录入口实施](../../archive/plans/104-unified-record-correction.md) | active | completed | 物理归档 |
@@ -144,7 +144,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（106）](#evidence-acceptance) · [问题复验（85）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（12）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
+[业务验收（106）](#evidence-acceptance) · [问题复验（86）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（12）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -158,7 +158,7 @@
 | 513、120、212、215、313 | [CHNHCM-513 生效记录定位、历史原件与办理目标复验](../../verification/513-effective-date-selection-acceptance.md) | 2026-12-02 定稿 | 十项发现关闭，46 项均有候选通过证据。跨批末轮零新增，两处固定环境已完成原库交接。 | 本仓报告 |
 | 409、406、316、012、028、221 | [CHNHCM-409 业务对象目录实施与验收](../../verification/409-business-object-catalog.md) | 2026-12-02 定稿 | 目录与持续登记机制通过验收。51 类、33 个切片，最终浏览器 5/5，两处原地址保留运行。 [后续记录](../../verification/409-business-object-catalog-columns.md) | 本仓报告，部分原件需权限 |
 | 408、406、213、316、012、120、121、505、313、403、211、216、028、402、014、003 | [CHNHCM-408 第五阶段各模块删除与完整复查](../../verification/408-catalog-maintenance-phase5.md) | 2026-12-02 定稿 | 五阶段实施验收通过。主线集成后的最终构建 45/45，两个固定环境已从用户地址交接。 | 本仓报告，部分原件需权限 |
-| 033、028、032、224 | [CHNHCM-033 权限管理离线图册浏览验收](../../verification/033-access-management-gallery.md) | 2026-12-02 定稿 | 133 张原图可以检索和对照，47 条管理及 5 条业务记录可定位。九张核心样稿和原图浏览路径已离线复验，关键操作另测原生 200%。人工作业签收待办。 | 本仓报告 |
+| 033、028、032、224 | [CHNHCM-033 权限管理离线图册浏览验收](../../verification/033-access-management-gallery.md) | 2026-12-02 定稿 | 133 张原图可以检索和对照，47 条管理及 5 条业务记录可定位。九张核心样稿和原图浏览路径已离线复验，关键操作另测原生 200%。人工作业签收待办。 [后续记录](../../verification/033-grant-form-keyboard.md) | 本仓报告 |
 | 408、406、213、316、012、120、121、211、212、215、216、028 | [CHNHCM-408 第四阶段薪酬制度验收](../../verification/408-catalog-maintenance-phase4.md) | 2026-12-01 定稿 | 第四阶段职级薪酬标准和薪酬计划 2/2 通过。末轮同一构建的两类完整复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase5.md) | 本仓报告，部分原件需权限 |
 | 408、406、213、316、012、120、121、201、207、312、401、403、506 | [CHNHCM-408 第三阶段组织地点与法律实体验收](../../verification/408-catalog-maintenance-phase3.md) | 2026-12-01 定稿 | 第三阶段 location、legal 两类 2/2 通过，最终逐项完整复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase4.md) | 本仓报告，部分原件需权限 |
 | 408、406、213、316、012、120、121、308、310、312、403、506 | [CHNHCM-408 第二阶段职务基础目录验收](../../verification/408-catalog-maintenance-phase2.md) | 2026-12-01 定稿 | 五类 5/5 通过。最后一轮逐项复评无新增问题。 [后续记录](../../verification/408-catalog-maintenance-phase3.md) | 本仓报告 |
@@ -266,6 +266,7 @@
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
 | 226、223、221、220、224、225 | [CHNHCM-226 工资封存、更正及履行验证](../../verification/226-payroll-settlement.md) | 2026-12-03 定稿 | 三个合成分项技术通过并交接。独立复评、业务方签收、真实地区参数和外部银行、总账回执待取得。 [后续记录](../../verification/223-phase-two-settlement-review.md) | 本仓报告 |
+| 033、028、035、032、031、225、012 | [CHNHCM-033 授予表单键盘、用途及计划关闭复验](../../verification/033-grant-form-keyboard.md) | 2026-12-03 定稿 | 两档倍率通过键盘授予、重选用途和取消。028、035 已校正。用户免除核心稿具名签收，033 执行关闭。 | 本仓报告 |
 | 409、406、316、012、028 | [CHNHCM-409 业务对象目录补列复验](../../verification/409-business-object-catalog-columns.md) | 2026-12-02 定稿 | 已补齐跨环境治理列。管理员目录登记 51 类，浏览器 7/7 通过，两处原地址按本版逐行复查。 | 本仓报告，部分原件需权限 |
 | 225、223、221、220、224 | [CHNHCM-225 产品实施与分项验收](../../verification/225-payroll-product-acceptance.md) | 2026-12-02 定稿 | 许澄三种双岗试算先签收。个人固定及随标、整版资格与基准、共享对应和 C28 分项通过。4380 完成恢复演练、原账核对和新老样本原址复查。M07 确认数量交 223 继续。 | 本仓报告 |
 | 212、224、408、031、032、033、223 | [CHNHCM-224 制度维护、任职授权与双日历原型复验](../../verification/224-payroll-policy-access.md) | 2026-12-02 定稿 | 212 的 10 组交互走查通过，224 最终 199 张、14 条路径、201 页 PDF 和 95 项跨图复核通过。A14 的获权计划明细、031 的办理与保存竞态及二期双日历仍待产品实施。 | 本仓报告 |

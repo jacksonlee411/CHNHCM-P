@@ -12,7 +12,7 @@ from catalog import AREAS, GROUPS, JOURNEYS, KEYWORDS, NOTES, TITLES
 
 DESIGN = Path(__file__).resolve().parent
 GALLERY = DESIGN.parent
-PLAN = GALLERY.parents[3] / "plans/033-access-management-prototype-design.md"
+PLAN = GALLERY.parents[3] / "archive/plans/033-access-management-prototype-design.md"
 IMAGE_LINK = re.compile(r"\[([^\[\]\n]*)\]\([^()\s]*?/033-access-management/((?:pages/)?[\w-]+\.png)\)")
 REVIEW = re.compile(r'^<a id="review-([0-9]+[a-z]?)"></a>$', re.M)
 
