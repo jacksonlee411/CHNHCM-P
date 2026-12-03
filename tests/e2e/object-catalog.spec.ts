@@ -200,13 +200,19 @@ test('抽屉打开期间刷新权限后可继续进入目录', async ({ page }) 
 });
 
 test('原生 200% 通过设置查找对象并返回原行', async () => {
-  const browser = await nativeZoomBrowser(true);
+  test.setTimeout(90_000);
+  const browser = await test.step('启动独立桌面浏览器', () => nativeZoomBrowser(true));
   try {
     const p = browser.page;
-    await login(p, 'admin');
-    await calibrateDesktopWindow(p);
-    await browser.setZoom(2);
-    await openCatalog(p);
+    p.setDefaultTimeout(15_000);
+    await test.step('登录并等待 200% 缩放后的抽屉导航', async () => {
+      await login(p, 'admin');
+      await calibrateDesktopWindow(p);
+      await browser.setZoom(2);
+      await expect(p.locator('[data-navigation-mode]')).toHaveAttribute('data-navigation-mode', 'drawer');
+      await expect(p.getByRole('button', { name: '打开导航', exact: true })).toBeVisible();
+    });
+    await test.step('从设置进入目录', () => openCatalog(p));
     const query = p.getByRole('textbox', { name: '查询对象名称' });
     await query.fill('工资期');
     await query.press('Enter');
