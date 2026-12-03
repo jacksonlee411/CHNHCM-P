@@ -82,7 +82,9 @@ export function Fulfillment({ session }: { session: Operator }) {
     const k = draft?.action;
     setDraft(undefined);
     setDirty(false);
-    requestAnimationFrame(() => document.getElementById('do-' + k)?.focus());
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) document.getElementById('do-' + k)?.focus();
+    });
   }
   function button(action: string, label: string) {
     return (

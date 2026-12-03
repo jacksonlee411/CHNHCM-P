@@ -18,9 +18,11 @@ async function openCatalog(page: Page) {
   } else {
     await page.getByRole('button', { name: '切换应用', exact: true }).click();
     await page.getByRole('menuitem', { name: '设置', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/organization\/business-units(?:\?.*)?$/);
   }
   await page.getByRole('button', { name: '业务对象目录', exact: true }).click();
-  await expect(page.getByRole('grid')).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/business-objects(?:\?.*)?$/);
+  await expect(page.getByRole('grid', { name: '业务对象目录', exact: true })).toBeVisible();
 }
 async function apply(page: Page, field: string, value: string) {
   await page.getByRole('button', { name: '列筛选…' }).click();
