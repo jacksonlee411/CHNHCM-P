@@ -43,6 +43,9 @@ func (api *API) withPost(r *http.Request, action, field string, allowPayrollRead
 	var out any
 	id := r.PathValue("assignmentId")
 	month := r.URL.Query().Get("month")
+	if refs, present := r.URL.Query()["revision"]; present && (r.Method != http.MethodGet || len(refs) != 1 || !f.ValidID(refs[0])) {
+		return nil, f.Fail(422, "SOURCE_REVISION", "无法定位所选原件，请核对修订")
+	}
 	if !f.ValidID(id) || !f.ValidDate(month+"-01") {
 		return nil, f.Fail(422, "SETTLEMENT_PERIOD", "请选择实际任职与所属月")
 	}

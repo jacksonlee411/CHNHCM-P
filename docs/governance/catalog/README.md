@@ -16,7 +16,6 @@
 
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
-| [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | in_review | in_progress | 原位 |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
 
@@ -36,7 +35,7 @@
 | --- | --- | --- | --- | --- |
 | [027 X03 本地账号与首批业务授权实施计划](../../archive/plans/027-x03-local-access-rollout.md) | in_review | completed | 物理归档 | [§3 主体与角色版本在业务事务内的加锁顺序 → 013 §6.1.2](../../specs/m02/013-m02-technical-design.md#612-守卫粒度与事务顺序) |
 | [028 X03 客户管理员首批账号与授权合同](../../specs/x03/028-local-account-and-authorization.md) | in_review | — | 原位 | — |
-| [031 薪酬经办职责与管理范围实施方案](../../plans/031-assignment-base-pay-write-access.md) | in_review | in_progress | 原位 | — |
+| [031 薪酬经办职责与管理范围实施方案](../../archive/plans/031-assignment-base-pay-write-access.md) | in_review | completed | 物理归档 | — |
 | [032 HCM 业务角色与职责目录](../../specs/x03/032-cross-module-responsibility-scope-matrix.md) | in_review | — | 原位 | — |
 | [033 X03 权限管理静态原型图设计计划](../../archive/plans/033-access-management-prototype-design.md) | in_review | completed | 物理归档 | — |
 | [034 业务角色与数据范围的组合授权](../../adr/034-business-role-and-data-scope.md) | in_review | — | 原位 | — |
@@ -58,6 +57,7 @@
 | [027 X03 本地账号与首批业务授权实施计划](../../archive/plans/027-x03-local-access-rollout.md) | in_review | completed | 物理归档 |
 | [029 X03 授权页面优化方案](../../archive/plans/029-grant-management-experience.md) | active | completed | 物理归档 |
 | [030 指定任期的个人基本工资查询授权实施方案](../../archive/plans/030-assignment-base-pay-access.md) | active | completed | 物理归档 |
+| [031 薪酬经办职责与管理范围实施方案](../../archive/plans/031-assignment-base-pay-write-access.md) | in_review | completed | 物理归档 |
 | [033 X03 权限管理静态原型图设计计划](../../archive/plans/033-access-management-prototype-design.md) | in_review | completed | 物理归档 |
 | [100 页面体验优化实施计划](../../archive/plans/100-ui-experience-improvement.md) | active | completed | 物理归档 |
 | [102 M02维护日志与专用表单体验修订](../../archive/plans/102-bu-maintenance-usability.md) | active | completed | 物理归档 |
@@ -155,7 +155,7 @@
 | 223、226、221 | [CHNHCM-223 二期后段整改复验](../../verification/223-settlement-reconciliation.md) | 2026-12-03 定稿 | 三个分项通过本地技术复验并更新固定 4380。全部 25 份旧试算、书签及回执保持一致。完整业务签收待地区核准和外部渠道原件。 | 本仓报告，部分原件需权限 |
 | 223、226、221、220 | [CHNHCM-223 二期后段三分项实施评审与验收](../../verification/223-phase-two-settlement-review.md) | 2026-12-03 定稿 | 三个分项均待整改。出勤与缺勤冲突仍可封存，税费差额错归主体，连续更正后应补给员工的 300 元无法付款。封存事务事件亦待补齐。 [后续记录](../../verification/223-settlement-reconciliation.md) | 本仓报告，部分原件需权限 |
 | 223、222、221、031 | [CHNHCM-223 年度奖金建册、授予与一次性工资复验](../../verification/223-annual-bonus.md) | 2026-12-03 定稿 | 4380 的月薪与年薪两笔试算和 4420 的年度奖金单发通过正常菜单复验，跨批次只产生一笔奖金应付。 | 本仓报告，部分原件需权限 |
-| 031、028、032、034、035、215、216 | [CHNHCM-031 基本工资办理授权验证](../../verification/031-assignment-base-pay-write-access.md) | 2026-12-03 定稿 | A 的授权管理和完整用权通过同构建复验。C 环境和责任方独立签收另行登记。 | 本仓报告 |
+| 031、028、032、034、035、215、216 | [CHNHCM-031 基本工资办理授权验证](../../verification/031-assignment-base-pay-write-access.md) | 2026-12-03 定稿 | A 的 T01、T02 已交付。C 在 4380 完成 T03、T04 独立复签，C 侧可关闭，交 wt-dev-a 按 014 汇总关闭及归档。 | 本仓报告 |
 | 513、120、212、215、313 | [CHNHCM-513 生效记录定位、历史原件与办理目标复验](../../verification/513-effective-date-selection-acceptance.md) | 2026-12-02 定稿 | 十项发现关闭，46 项均有候选通过证据。跨批末轮零新增，两处固定环境已完成原库交接。 | 本仓报告 |
 | 409、406、316、012、028、221 | [CHNHCM-409 业务对象目录实施与验收](../../verification/409-business-object-catalog.md) | 2026-12-02 定稿 | 目录与持续登记机制通过验收。51 类、33 个切片，最终浏览器 5/5，两处原地址保留运行。 [后续记录](../../verification/409-business-object-catalog-columns.md) | 本仓报告，部分原件需权限 |
 | 408、406、213、316、012、120、121、505、313、403、211、216、028、402、014、003 | [CHNHCM-408 第五阶段各模块删除与完整复查](../../verification/408-catalog-maintenance-phase5.md) | 2026-12-02 定稿 | 五阶段实施验收通过。主线集成后的最终构建 45/45，两个固定环境已从用户地址交接。 | 本仓报告，部分原件需权限 |
@@ -494,7 +494,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
-| 513、316、221、225、226 | [CHNHCM-513 工资对象的业务日期与历史原件续查](../../verification/513-payroll-date-history-assessment.md) | 2026-12-03 定稿 | 26 类逐项核查，既有 16 项实库及 25 项浏览器回归通过，专项复现六项待处理问题。优先处理五月页面可确认四月工资。 | 本仓报告 |
+| 513、316、221、225、226 | [CHNHCM-513 工资对象的业务日期与历史原件续查](../../verification/513-payroll-date-history-assessment.md) | 2026-12-03 定稿 | 26 类逐项核查，既有 16 项实库及 25 项浏览器回归通过，专项复现六项待处理问题。优先处理五月页面可确认四月工资。 [后续记录](../../verification/223-annual-bonus.md) | 本仓报告 |
 | 513、123、211、212、215、216、313 | [CHNHCM-513 生效日期查询与办理目标调查记录](../../verification/513-effective-date-selection-assessment.md) | 2026-12-02 定稿 | 四项已复现。职级薪标查询会换更正目标且能返回旧停用金额，部门总额限起日可切到另一笔，补员草稿能反向保存，旧工资书签失效后会打开另一笔。 | 本仓报告 |
 | 513、406、123、013、212、215、308 | [CHNHCM-513 生效日期与办理目标多轮评审](../../verification/513-date-selection-review-rounds.md) | 2026-12-02 定稿 | 增列 513-08 至 513-10，补充 513-06 的只读历史分支。后续复核未发现独立新问题。十项待修。 | 本仓报告 |
 | 513、406、123、121、212、308、310、312、313、316 | [CHNHCM-513 406 详情对象的日期与办理目标逐项复核](../../verification/513-406-object-date-selection.md) | 2026-12-02 定稿 | 既有四项和新增三项共七项待修。新发现涉及六类职务与岗位资料，以及薪标和薪酬计划。计划组成和适用范围随父记录受影响。 | 本仓报告 |

@@ -1,7 +1,10 @@
 package postgres
 
 import (
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"context"
+	"errors"
+	"github.com/jackc/pgx/v5"
 	"math/big"
 	"slices"
 	"time"
@@ -11,9 +14,18 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
-// Each grant has one immutable M10 adoption. Different candidates may reference it.
+// Each source revision has an immutable adoption. Formal consumption is keyed by the original grant.
 func (s *Store) bonusLines(ctx context.Context, u *unit, grants []c.BonusGrant, members []memberWindow) (out []p.Line, e error) {
 	for _, g := range grants {
+		if g.Withdrawn {
+			var consumed bool
+			if err := u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.bonus_consumption WHERE instance_id=$1 AND grant_id=$2)", s.Instance, g.ID).Scan(&consumed); err != nil {
+				return nil, err
+			}
+			if !consumed {
+				continue
+			}
+		}
 		records, err := s.mappingRecords(ctx, u, g.Component, "ONE_TIME_BONUS", false)
 		if err != nil {
 			return nil, err
@@ -22,16 +34,20 @@ func (s *Store) bonusLines(ctx context.Context, u *unit, grants []c.BonusGrant, 
 		if mapping == nil {
 			return nil, conflict("奖金授予日缺少一次性工资项目对应")
 		}
-		basis := p.BonusBasis{Assignment: g.Assignment, ID: g.ID, Cycle: g.Cycle, Line: g.Line, RosterVersion: g.RosterVersion, Name: g.Name, Cents: g.Cents}
+		revision := g.Revision
+		if revision == "" {
+			revision = g.ID
+		}
+		basis := p.BonusBasis{Revision: g.Revision, Withdrawn: g.Withdrawn, Assignment: g.Assignment, ID: g.ID, Cycle: g.Cycle, Line: g.Line, RosterVersion: g.RosterVersion, Name: g.Name, Cents: g.Cents}
 		amount := big.NewRat(g.Cents, 100)
 		day, _ := time.Parse(time.DateOnly, g.Effective)
 		period := f.Period{From: g.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
-		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.bonus_adoption VALUES($1,$2,$3,$4) ON CONFLICT(instance_id,grant_id) DO NOTHING", s.Instance, g.ID, f.NewID(), g)
+		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.bonus_adoption(instance_id,grant_id,id,fact) VALUES($1,$2,$3,$4) ON CONFLICT(instance_id,grant_id,source_revision) DO NOTHING", s.Instance, g.ID, f.NewID(), g)
 		if e != nil {
 			return nil, e
 		}
 		var adoption string
-		if e = u.tx.QueryRow(ctx, "SELECT id::text FROM payroll.bonus_adoption WHERE instance_id=$1 AND grant_id=$2 AND fact=$3", s.Instance, g.ID, g).Scan(&adoption); e != nil {
+		if e = u.tx.QueryRow(ctx, "SELECT id::text FROM payroll.bonus_adoption WHERE instance_id=$1 AND grant_id=$2 AND source_revision=$3 AND fact=$4", s.Instance, g.ID, revision, g).Scan(&adoption); e != nil {
 			return nil, e
 		}
 		shares := new(big.Rat)
@@ -46,7 +62,7 @@ func (s *Store) bonusLines(ctx context.Context, u *unit, grants []c.BonusGrant, 
 			shares.Add(shares, share)
 			exact := new(big.Rat).Mul(amount, share)
 			exact.Quo(exact, big.NewRat(100, 1))
-			out = append(out, p.Line{Bonus: &basis, Member: &m.basis, Period: period, Award: g.ID, Revision: g.ID, Delivery: g.ID, Adoption: adoption, Version: 1, Component: g.Component, Currency: "CNY", Unit: "PER_AWARD", Frequency: "ONCE", Amount: amount.FloatString(2), DisplayAmount: exact.FloatString(2), Applied: []string{"已按原授予折算服务期并封顶"}, ResultItem: "BONUS", Mapping: *mapping, Covered: 1, Exact: exact.RatString()})
+			out = append(out, p.Line{Bonus: &basis, Member: &m.basis, Period: period, Award: g.ID, Revision: revision, Delivery: revision, Adoption: adoption, Version: int64(max(1, g.Version)), Component: g.Component, Currency: "CNY", Unit: "PER_AWARD", Frequency: "ONCE", Amount: amount.FloatString(2), DisplayAmount: exact.FloatString(2), Applied: []string{"已按原授予折算服务期并封顶"}, ResultItem: "BONUS", Mapping: *mapping, Covered: 1, Exact: exact.RatString()})
 		}
 		if shares.Cmp(big.NewRat(100, 1)) != 0 {
 			return nil, conflict("奖金授予日缺少完整的发薪归属与成员日历")
@@ -63,7 +79,7 @@ func (s *Store) consumeBonuses(ctx context.Context, u *unit, result p.Settlement
 				continue
 			}
 			seen[g.ID] = true
-			tag, e := u.tx.Exec(ctx, "INSERT INTO payroll.bonus_consumption VALUES($1,$2,'ONE_TIME_BONUS',$3) ON CONFLICT DO NOTHING", s.Instance, g.ID, result.ID)
+			tag, e := u.tx.Exec(ctx, "INSERT INTO payroll.bonus_consumption(instance_id,grant_id,purpose,original_result,first_revision) VALUES($1,$2,'ONE_TIME_BONUS',$3,nullif($4,'')::uuid) ON CONFLICT DO NOTHING", s.Instance, g.ID, result.ID, g.Revision)
 			if e != nil {
 				return e
 			}
@@ -85,11 +101,11 @@ func (s *Store) consumeBonuses(ctx context.Context, u *unit, result p.Settlement
 	}
 	return nil
 }
-func bonusIDs(lines []p.Line) map[string]bool {
-	ids := map[string]bool{}
+func bonusRevisions(lines []p.Line) map[string]string {
+	ids := map[string]string{}
 	for _, l := range lines {
 		if l.Bonus != nil {
-			ids[l.Bonus.ID] = true
+			ids[l.Bonus.ID] = l.Bonus.Revision
 		}
 	}
 	return ids
@@ -108,9 +124,27 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 	out.Person, out.Assignment, out.PeriodID = person, id, period
 	out.TrialRef = p.TrialRef{ID: f.NewID(), Status: "READY", Month: month}
 	out.Submission = f.NewID()
-	seen := bonusIDs(out.Lines)
+	// Keep unrelated original wages. A changed or reassigned bonus is replaced
+	// within the same wage series, including the outgoing assignment's lines.
+	current := map[string]c.BonusGrant{}
+	for _, g := range grants {
+		current[g.ID] = g
+	}
+	out.Lines = slices.DeleteFunc(out.Lines, func(l p.Line) bool {
+		if l.Bonus == nil {
+			return false
+		}
+		g, ok := current[l.Bonus.ID]
+		replace := ok && (g.Assignment != id || g.Revision != l.Bonus.Revision)
+		if replace {
+			added = true
+		}
+		return replace
+	})
+	seen := bonusRevisions(out.Lines)
 	for _, grant := range grants {
-		if grant.Assignment != id || seen[grant.ID] {
+		_, retained := seen[grant.ID]
+		if grant.Assignment != id || retained {
 			continue
 		}
 		term, rights, e := s.term(ctx, u, id, true)
@@ -146,6 +180,9 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 		if e != nil {
 			return out, false, e
 		}
+		if len(lines) == 0 {
+			continue
+		}
 		out.Lines = append(out.Lines, lines...)
 		if e = s.authorizeResult(ctx, rights.CanRead("history"), out); e != nil {
 			return out, false, e
@@ -154,11 +191,54 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 		added = true
 	}
 	if len(out.Lines) == 0 {
-		return out, false, nil
+		return out, added, nil
 	}
 	if out.Lines[0].Member == nil || out.Lines[0].Member.Processing == nil {
 		return out, false, conflict("原正式工资缺少可追溯的发薪归属")
 	}
 	err = s.finishTrial(ctx, u, &out, persist)
 	return out, added, err
+}
+
+// BonusConsumption exposes only the sealed series that consumed this grant.
+func (s *Store) BonusConsumption(ctx context.Context, grant string) (out p.BonusConsumption, err error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return out, err
+	}
+	err = tx.QueryRow(ctx, `SELECT r.person_id::text,r.period_id::text,r.id::text,array_agg(h.id::text ORDER BY h.ordinal)
+ FROM payroll.bonus_consumption c JOIN payroll.sealed_result r ON (r.instance_id,r.id)=(c.instance_id,c.original_result)
+ JOIN payroll.sealed_result h ON (h.instance_id,h.person_id,h.period_id)=(r.instance_id,r.person_id,r.period_id) AND h.ordinal>=r.ordinal
+ WHERE c.instance_id=$1 AND c.grant_id=$2 GROUP BY r.person_id,r.period_id,r.id`, s.Instance, grant).Scan(&out.Person, &out.Period, &out.Original, &out.Results)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func (s *Store) PayableBonusCurrent(ctx context.Context, v p.Settlement) (bool, error) {
+	var expected = map[string]string{}
+	for _, trial := range v.Trials {
+		for _, line := range trial.Lines {
+			if line.Bonus != nil {
+				expected[line.Bonus.ID] = line.Bonus.Revision
+			}
+		}
+	}
+	if len(expected) == 0 {
+		return true, nil
+	}
+	grants, err := s.Feed.BonusGrants(ctx, "", monthPeriod(v.Month))
+	if err != nil {
+		return false, err
+	}
+	for _, g := range grants {
+		if revision, used := expected[g.ID]; used && g.Person == v.Person && g.Revision == revision {
+			delete(expected, g.ID)
+		}
+	}
+	return len(expected) == 0, nil
 }

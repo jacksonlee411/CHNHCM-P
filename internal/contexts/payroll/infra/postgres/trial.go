@@ -495,8 +495,23 @@ func (s *Store) authorizeResult(ctx context.Context, history bool, trial p.Trial
 			return err
 		}
 	}
+	var currentBonuses map[string]string
 	for _, line := range trial.Lines {
 		if line.Bonus != nil {
+			if currentBonuses == nil {
+				grants, e := s.Feed.BonusGrants(ctx, trial.Assignment, monthPeriod(trial.Month))
+				if e != nil {
+					return e
+				}
+				currentBonuses = map[string]string{}
+				for _, g := range grants {
+					currentBonuses[g.ID] = g.Revision
+				}
+			}
+			rev, exists := currentBonuses[line.Bonus.ID]
+			if !exists || rev != line.Bonus.Revision {
+				return missing()
+			}
 			if line.Bonus.Assignment != trial.Assignment {
 				return missing()
 			}
@@ -536,12 +551,21 @@ func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Tria
 	if err != nil {
 		return err
 	}
-	adoptedBonuses := bonusIDs(v.Lines)
+	adoptedBonuses := bonusRevisions(v.Lines)
 	for _, g := range grants {
-		if !adoptedBonuses[g.ID] {
+		revision, found := adoptedBonuses[g.ID]
+		delete(adoptedBonuses, g.ID)
+		if !found && g.Withdrawn {
+			continue
+		}
+		if !found || revision != g.Revision {
 			v.Status = "STALE"
 			return nil
 		}
+	}
+	if len(adoptedBonuses) > 0 {
+		v.Status = "STALE"
+		return nil
 	}
 	absence, err := s.Times.Current(ctx, id, v.Month, "absence")
 	if err != nil {

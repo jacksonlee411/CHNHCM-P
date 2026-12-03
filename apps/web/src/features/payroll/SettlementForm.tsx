@@ -14,7 +14,9 @@ export type Operator = Models['Principal'];
 
 export function useSettlementLocation() {
   const [params] = useSearchParams();
+  const revisions = params.getAll('revision');
   return {
+    invalidOriginal: revisions.length > 1 || revisions[0] === '',
     assignmentId: params.get('assignment') || '',
     periodId: params.get('period') || '',
     month: params.get('month') || '',
@@ -97,7 +99,8 @@ export function SettlementPageFrame({
 }) {
   const route = useLocation(),
     navigate = useNavigate(),
-    { assignmentId, periodId } = useSettlementLocation();
+    { assignmentId, periodId } = useSettlementLocation(),
+    [params, setParams] = useSearchParams();
   usePageTitle(title);
   const exit = useDraftExit(
     dirty,
@@ -139,6 +142,13 @@ export function SettlementPageFrame({
           {(readError || feedback.error) && (
             <Alert severity="error" ref={errorRef} tabIndex={-1}>
               {feedback.error || readError}
+              {readError && params.has('revision') && (
+                <Button onClick={() => {
+                  const current = new URLSearchParams(params);
+                  current.delete('revision');
+                  setParams(current);
+                }}>返回当前办理</Button>
+              )}
             </Alert>
           )}
           {feedback.notice && <Alert severity="success">{feedback.notice}</Alert>}

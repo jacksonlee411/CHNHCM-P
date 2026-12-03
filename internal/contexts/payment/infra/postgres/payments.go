@@ -27,15 +27,18 @@ func (s *Store) read(ctx context.Context, source p.Source, id string) (v p.Attem
 	if e != nil {
 		return v, e
 	}
-	rows, e := tx.Query(ctx, `SELECT o.id::text,o.kind,coalesce(r.reference,''),coalesce(o.line_id::text,''),o.cents,o.recorded_at
-  FROM payment.observation o LEFT JOIN payment.channel_reply r ON (r.instance_id,r.id)=(o.instance_id,o.channel_reply)
-  WHERE o.instance_id=$1 AND o.attempt_id=$2 ORDER BY o.ordinal`, s.Instance, id)
+	rows, e := tx.Query(ctx, `SELECT id::text,kind,reference,line,cents,recorded_at,result FROM (
+   SELECT o.id,o.kind,coalesce(r.reference,'') AS reference,coalesce(o.line_id::text,'') AS line,o.cents,o.recorded_at,'' AS result,o.ordinal
+   FROM payment.observation o LEFT JOIN payment.channel_reply r ON (r.instance_id,r.id)=(o.instance_id,o.channel_reply)
+   WHERE o.instance_id=$1 AND o.attempt_id=$2
+   UNION ALL SELECT id,'return',reference,line_id::text,cents,recorded_at,result_id::text,0 FROM payment.payroll_recovery WHERE instance_id=$1 AND attempt_id=$2
+  ) obs ORDER BY recorded_at,ordinal,id`, s.Instance, id)
 	if e != nil {
 		return v, e
 	}
 	v.History, e = pgx.CollectRows(rows, func(r pgx.CollectableRow) (o p.Observation, e error) {
 		var t time.Time
-		e = r.Scan(&o.ID, &o.Kind, &o.Reference, &o.Line, &o.Cents, &t)
+		e = r.Scan(&o.ID, &o.Kind, &o.Reference, &o.Line, &o.Cents, &t, &o.Result)
 		o.RecordedAt = t.UTC().Format(time.RFC3339Nano)
 		return
 	})
@@ -58,10 +61,14 @@ func (s *Store) read(ctx context.Context, source p.Source, id string) (v p.Attem
 		case "accepted":
 			accepted = true
 			v.Status = "ACCEPTED"
-		case "credit":
+		case "credit", "return":
 			for i := range v.Lines {
 				if v.Lines[i].ID == o.Line {
-					v.Lines[i].Credited += o.Cents
+					if o.Kind == "return" {
+						v.Lines[i].Returned += o.Cents
+					} else {
+						v.Lines[i].Credited += o.Cents
+					}
 				}
 			}
 		}
@@ -78,9 +85,6 @@ func (s *Store) read(ctx context.Context, source p.Source, id string) (v p.Attem
 		v.Status = "PARTIAL"
 	}
 	return v, nil
-}
-func (s *Store) History(ctx context.Context, src p.Source) ([]p.Attempt, error) {
-	return s.history(ctx, src, src.Result)
 }
 func (s *Store) history(ctx context.Context, src p.Source, result string) ([]p.Attempt, error) {
 	tx, e := dbtx.Require(ctx)
@@ -116,6 +120,9 @@ func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (v p.Atte
 	if e = dbtx.Lock(ctx, "payment/"+s.Instance+"/"+src.Person+"/"+src.Period); e != nil {
 		return v, e
 	}
+	if in.Action == "return" {
+		return s.receiveReturn(ctx, src, in)
+	}
 	if in.Action == "prepare" {
 		history, e := s.history(ctx, src, "")
 		if e != nil {
@@ -127,7 +134,7 @@ func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (v p.Atte
 				return attempt, nil
 			}
 			for _, line := range attempt.Lines {
-				held[line.Assignment+line.Payer] += line.Cents
+				held[line.Assignment+line.Payer] += line.Cents - line.Returned
 			}
 			if attempt.Status != "CREDITED" {
 				return v, conflict("前次付款尚未全部查明，请查原请求")
@@ -135,6 +142,12 @@ func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (v p.Atte
 		}
 		if !src.Current {
 			return v, conflict("请按最新确认工资办理付款")
+		}
+		if src.BonusChanged {
+			return v, conflict("原奖金授予已经撤改，请先更正工资再办理付款")
+		}
+		if len(recoverable(src, history)) > 0 {
+			return v, conflict("原任职有已付超额，请先核对追收后再付款")
 		}
 		v.ID = f.NewID()
 		for _, payee := range src.Payees {

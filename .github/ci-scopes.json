@@ -79,6 +79,7 @@
         "compensation214.spec.ts",
         "compensation217.spec.ts",
         "payroll223.spec.ts",
+        "payroll-history.spec.ts",
         "payroll225.spec.ts",
         "payroll226.spec.ts"
       ],

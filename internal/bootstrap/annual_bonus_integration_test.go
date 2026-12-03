@@ -56,7 +56,7 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	}
 	// A second qualifying post requires an explicit salary assignment. Reopening
 	// the original roster still returns the first post until the successor is adopted.
-	x.secondPost("2027-03-01")
+	side := x.secondPost("2027-03-01")
 	in := planBody{"action": "FREEZE", "personId": x.sample.person, "expectedRoster": 1, "lineId": l["id"], "coefficient": "1.2", "performanceRef": "M17 合成样本 v1"}
 	preview := func() planBody { return x.b.call("POST", path+"/preview", in, f.NewID(), 200) }
 	both := preview()
@@ -154,6 +154,8 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	if x.b.call("GET", "/api/v1/compensation/bonus-receipts/"+gkey, nil, "", 200)["grantId"] != first["grantId"] {
 		t.Fatal("重启丢失原号")
 	}
+	x.checkGrantRevisions(policy, side)
+	x.checkDepartmentBonus(policy, side)
 	x.checkConcurrentBonus(policy)
 	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE instance_id=$1 AND principal_id=$2 AND assignment_id=$3 AND action='history'", x.f.instance, x.b.subject, x.id)
 	x.b.call("GET", path+"/lines/"+l["id"].(string)+"/history", nil, "", 404)

@@ -7610,6 +7610,8 @@ export interface components {
             employerAmount: string;
         };
         TaxAssessment: {
+            /** Format: date-time */
+            recordedAt: string;
             /** Format: uuid */
             revision: string;
             /** Format: uuid */
@@ -7630,6 +7632,8 @@ export interface components {
             grossCents: number;
         };
         ContributionObligation: {
+            /** Format: date-time */
+            recordedAt: string;
             /** Format: uuid */
             revision: string;
             /** Format: uuid */
@@ -7665,6 +7669,8 @@ export interface components {
             deltaCents: number;
         };
         StatutoryBasis: {
+            /** Format: date-time */
+            recordedAt?: string;
             /** Format: uuid */
             revision: string;
             /** Format: uuid */
@@ -7722,6 +7728,7 @@ export interface components {
             channel: string;
         };
         SettlementView: {
+            month: string;
             canSeal: boolean;
             canPublish: boolean;
             canPay: boolean;
@@ -7743,6 +7750,7 @@ export interface components {
             amount?: string;
         };
         PaymentLine: {
+            returnedCents?: number;
             payerName?: string;
             /** Format: uuid */
             id: string;
@@ -7754,6 +7762,7 @@ export interface components {
             creditedCents: number;
         };
         BankObservation: {
+            resultId?: string;
             /** Format: uuid */
             id: string;
             kind: string;
@@ -7774,6 +7783,8 @@ export interface components {
             history: components["schemas"]["BankObservation"][] | null;
         };
         BankHistory: {
+            recoverable?: components["schemas"]["RecoveryLine"][];
+            returns?: components["schemas"]["BankObservation"][];
             records: components["schemas"]["PaymentAttempt"][];
         };
         CostCommand: {
@@ -8477,6 +8488,10 @@ export interface components {
             actions: string[];
         };
         BonusPolicy: {
+            /** @enum {string} */
+            participation?: "PERSON" | "ASSIGNMENT";
+            personLimitCents?: number;
+            departmentPools?: boolean;
             name: string;
             planId: string;
             componentId: string;
@@ -8492,12 +8507,17 @@ export interface components {
             synthetic: boolean;
         };
         BonusPost: {
+            departmentId?: string;
             assignmentId: string;
             recordNumber: number;
             qualificationSource: string;
             censusSource: string;
             status: string;
             matchedGroups?: string[];
+        };
+        BonusPayAssignment: {
+            assignmentId: string;
+            recordNumber: number;
         };
         BonusServiceMonth: {
             day: string;
@@ -8524,6 +8544,12 @@ export interface components {
             issue?: string;
         };
         BonusLine: {
+            payAssignments?: components["schemas"]["BonusPayAssignment"][];
+            participantAssignment?: string;
+            departmentPool?: string;
+            currentGrant?: components["schemas"]["BonusGrant"];
+            changes?: components["schemas"]["BonusGrantChange"][];
+            impact?: components["schemas"]["BonusImpact"];
             id: string;
             personId: string;
             name?: string;
@@ -8536,6 +8562,10 @@ export interface components {
             grantId?: string;
         };
         BonusCycle: {
+            /** @enum {string} */
+            participation?: "PERSON" | "ASSIGNMENT";
+            personLimitCents?: number;
+            departmentPools?: boolean;
             id: string;
             name: string;
             planId: string;
@@ -8551,13 +8581,51 @@ export interface components {
             capCents: number;
             synthetic: boolean;
         };
+        BonusGrant: {
+            grantId: string;
+            cycleId: string;
+            lineId: string;
+            personId: string;
+            rosterVersion: number;
+            assignmentId: string;
+            effectiveDate: string;
+            componentId: string;
+            name: string;
+            amountCents: number;
+            revisionId?: string;
+            version?: number;
+            withdrawn?: boolean;
+        };
+        BonusGrantChange: {
+            grant: components["schemas"]["BonusGrant"];
+            reason: string;
+            recordedAt: string;
+        };
+        BonusImpact: {
+            status: string;
+        };
+        BonusPool: {
+            departmentId: string;
+            name?: string;
+            availableCents: number;
+        };
+        RecoveryLine: {
+            requestId: string;
+            resultId: string;
+            lineId: string;
+            assignmentId: string;
+            payerId: string;
+            cents: number;
+        };
         BonusWorksheet: {
+            pools?: components["schemas"]["BonusPool"][];
             cycle: components["schemas"]["BonusCycle"];
             lines: components["schemas"]["BonusLine"][];
             actions: string[];
             availableCents?: number;
         };
         BonusCommand: {
+            departmentPool?: string;
             action: string;
             preview?: components["schemas"]["BonusBasis"];
             policy?: components["schemas"]["BonusPolicy"];
@@ -8573,6 +8641,7 @@ export interface components {
             reference?: string;
         };
         BonusReceipt: {
+            revisionId?: string;
             cycleId: string;
             lineId?: string;
             rosterVersion?: number;
@@ -8580,6 +8649,8 @@ export interface components {
             action: string;
         };
         PayrollBonusBasis: {
+            revisionId?: string;
+            withdrawn?: boolean;
             assignmentId: string;
             grantId: string;
             cycleId: string;

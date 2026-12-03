@@ -21,12 +21,12 @@ import {
 const attendance = '/api/v1/worktime/assignments/{assignmentId}/attendance';
 const absence = '/api/v1/worktime/assignments/{assignmentId}/absence';
 export function TimeRecord({ session }: { session: Operator }) {
-  const { assignmentId, month, revision, task } = useSettlementLocation(),
+  const { assignmentId, month, revision, task, invalidOriginal } = useSettlementLocation(),
     [params] = useSearchParams();
   const path = task === 'absence' ? absence : attendance,
     title = task === 'absence' ? '已确认无薪缺勤' : '出勤月结';
   const view = useRead(
-    session.subjectId + path + assignmentId + month + (revision || ''),
+    invalidOriginal ? undefined : session.subjectId + path + assignmentId + month + (revision || ''),
     () => api.GET(path, { params: { path: { assignmentId }, query: { month, revision } } }).then(unwrap),
     'fresh',
   );
@@ -57,7 +57,7 @@ export function TimeRecord({ session }: { session: Operator }) {
     <SettlementPageFrame
       title={title + (revision ? '原件' : '')}
       ready={!!view.data}
-      readError={view.error}
+      readError={invalidOriginal ? '无法定位所选原件，请核对修订' : view.error}
       feedback={cmd}
       dirty={dirty}
       discard={() => {

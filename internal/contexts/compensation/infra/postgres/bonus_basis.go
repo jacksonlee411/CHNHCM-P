@@ -33,6 +33,12 @@ func (u *unit) requireBonus(ctx context.Context, action string) error {
 }
 
 func checkBonusPolicy(p c.BonusPolicy) error {
+	if p.Participation != "" && p.Participation != "PERSON" && p.Participation != "ASSIGNMENT" {
+		return d.Invalid("participation", "请选择按人或按任职参与")
+	}
+	if p.PersonLimit != nil && (p.Participation != "ASSIGNMENT" || *p.PersonLimit < 0 || *p.PersonLimit > 1e14) {
+		return d.Invalid("personLimitCents", "请核对跨任职总上限")
+	}
 	if strings.TrimSpace(p.Name) == "" || len([]rune(p.Name)) > 120 || !f.ValidID(p.Plan) || !f.ValidID(p.Component) || p.Cap < 0 || p.Cap > 1e14 {
 		return d.Invalid("policy", "请核对周期名称、计划、奖金组成及个人封顶")
 	}
@@ -104,6 +110,9 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 	b = c.BonusBasis{Posts: []c.BonusPost{}, PlanRevision: rules.planRevision, TargetRevision: rules.targetRevision, ScopeVersion: rules.scope.Version, Percent: rules.percent, Total: 12}
 	var eligible []st.PayAssignment
 	for _, post := range posts {
+		if cycle.Participation == "ASSIGNMENT" && in.Selected != "" && in.Selected != post.Assignment {
+			continue
+		}
 		_, _, err := s.awardTerm(ctx, u, post.Assignment, cycle.Qualification, false)
 		if failure, ok := fault(err); ok && (failure.Status == 404 || failure.Status == 403) {
 			continue
@@ -116,7 +125,11 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 			return b, err
 		}
 		decision := s.Scopes.Evaluate(rules.scope, allowanceSubjects(post))
-		b.Posts = append(b.Posts, c.BonusPost{Assignment: post.Assignment, Number: post.RecordNumber, Source: post.Source, CensusSource: census.Source, Status: decision.Status, Groups: decision.MatchedGroups})
+		var department string
+		if cycle.DepartmentPools {
+			department = post.Department
+		}
+		b.Posts = append(b.Posts, c.BonusPost{Department: department, Assignment: post.Assignment, Number: post.RecordNumber, Source: post.Source, CensusSource: census.Source, Status: decision.Status, Groups: decision.MatchedGroups})
 		if decision.Status == "ELIGIBLE" {
 			eligible = append(eligible, post)
 		}
@@ -174,6 +187,9 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 			return b, err
 		}
 		for _, post := range monthPosts {
+			if cycle.Participation == "ASSIGNMENT" && post.Assignment != chosen {
+				continue
+			}
 			if !slices.ContainsFunc(b.Posts, func(v c.BonusPost) bool { return v.Assignment == post.Assignment }) {
 				_, _, authErr := s.awardTerm(ctx, u, post.Assignment, day, false)
 				if issue, ok := fault(authErr); ok && issue.Status == 404 {
