@@ -25,6 +25,15 @@ func (s *Store) Calendar(ctx context.Context, cred f.Credentials, in p.CalendarC
 	})
 	return
 }
+func (s *Store) periodMonth(ctx context.Context, u *unit, id string) (string, error) {
+	var month string
+	err := u.tx.QueryRow(ctx, "SELECT to_char(month,'YYYY-MM') FROM payroll.pay_period WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&month)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", missing()
+	}
+	return month, err
+}
+
 func (s *Store) payPeriod(ctx context.Context, u *unit, month string) (out p.PayPeriod, err error) {
 	if _, err = d.MonthDays(month, "CALENDAR"); err != nil {
 		return

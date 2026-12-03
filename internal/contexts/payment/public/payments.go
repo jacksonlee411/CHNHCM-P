@@ -10,15 +10,31 @@ type Payee struct {
 }
 type Source struct {
 	Current                bool
+	BonusChanged           bool
 	Person, Period, Result string
 	Payees                 []Payee
 }
 type Line struct {
 	ID string `json:"id"`
 	Payee
+	Returned int64 `json:"returnedCents,omitempty"`
 	Credited int64 `json:"creditedCents"`
 }
+type RecoveryLine struct {
+	Request    string `json:"requestId"`
+	Result     string `json:"resultId"`
+	Line       string `json:"lineId"`
+	Assignment string `json:"assignmentId"`
+	Payer      string `json:"payerId"`
+	Cents      int64  `json:"cents"`
+}
+type Desk struct {
+	Records     []Attempt      `json:"records"`
+	Recoverable []RecoveryLine `json:"recoverable,omitempty"`
+	Returns     []Observation  `json:"returns,omitempty"`
+}
 type Observation struct {
+	Result     string `json:"resultId,omitempty"`
 	ID         string `json:"id"`
 	Kind       string `json:"kind"`
 	Reference  string `json:"reference,omitempty"`
@@ -42,7 +58,8 @@ type Command struct {
 	Amount    string `json:"amount,omitempty"`
 }
 type Service interface {
+	SettlementPaymentStatus(context.Context, string, string, []string, bool) (string, error)
 	Adopt(ctx context.Context, event string, src Source) (Source, error)
-	History(context.Context, Source) ([]Attempt, error)
+	Desk(context.Context, Source) (Desk, error)
 	Apply(context.Context, string, string, Source, Command) (Attempt, error)
 }

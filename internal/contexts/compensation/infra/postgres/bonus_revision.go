@@ -1,0 +1,165 @@
+package postgres
+
+import (
+	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
+	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"context"
+	"github.com/jackc/pgx/v5"
+	"strings"
+	"time"
+)
+
+// The original decision, allocation, roster and payroll consumption retain their IDs.
+func (s *Store) reviseBonusGrant(ctx context.Context, u *unit, cycle c.BonusCycle, line c.BonusLine, in c.BonusCommand) (out c.BonusReceipt, err error) {
+	if line.CurrentGrant == nil || line.State != "GRANTED" || line.Version != in.ExpectedRoster || line.Allocation != in.ExpectedAllocation {
+		return out, d.Conflict()
+	}
+	previous := *line.CurrentGrant
+	if _, _, err = s.awardTerm(ctx, u, previous.Assignment, cycle.Effective, false); err != nil {
+		return out, err
+	}
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" || len([]rune(reason)) > 500 {
+		return out, d.Invalid("reason", "请填写奖金撤改依据")
+	}
+	next := previous
+	next.Revision = f.NewID()
+	next.Version = max(1, previous.Version) + 1
+	state := "GRANTED"
+	if in.Action == "WITHDRAW" {
+		if in.Amount != 0 || in.Selected != "" && in.Selected != previous.Assignment {
+			return out, d.Invalid("amount", "撤回沿用原发薪任职并撤去全额")
+		}
+		next.Cents, next.Withdrawn, state = 0, true, "WITHDRAWN"
+	} else {
+		if in.Amount < 0 || in.Amount > cycle.Cap || !f.ValidID(in.Selected) {
+			return out, d.Invalid("amount", "请核对最终奖金及发薪任职")
+		}
+		next.Cents, next.Assignment = in.Amount, in.Selected
+		if next.Cents == previous.Cents && next.Assignment == previous.Assignment {
+			return out, d.Invalid("lineId", "没有修改内容")
+		}
+		if next.Assignment != previous.Assignment {
+			if line.Participant != "" && next.Assignment != line.Participant {
+				return out, d.Invalid("assignmentId", "按任职参与的奖金应沿原任职办理")
+			}
+			post, _, e := s.awardTerm(ctx, u, next.Assignment, cycle.Effective, false)
+			if e != nil {
+				return out, e
+			}
+			if post.Person != line.Person || !post.Active || post.Cancelled {
+				return out, d.Invalid("assignmentId", "授予日须为该员工有效的发薪任职")
+			}
+			rules, e := s.bonusRules(ctx, u, cycle.BonusPolicy)
+			if e != nil {
+				return out, e
+			}
+			if s.Scopes.Evaluate(rules.scope, allowanceSubjects(post)).Status != "ELIGIBLE" {
+				return out, d.Invalid("assignmentId", "新承接任职不满足奖金制度")
+			}
+		}
+	}
+	if next.Cents > line.Amount {
+		if err = s.checkBonusAmount(ctx, u, cycle, line, line.Pool, next.Cents); err != nil {
+			return out, err
+		}
+	}
+	if err = u.lock(ctx, bonusMonthLock(s.Instance, cycle.Effective)); err != nil {
+		return out, err
+	}
+	impact, err := s.BonusImpact(ctx, line.Grant, true)
+	if err != nil {
+		return out, err
+	}
+	if impact.Status == "IN_FLIGHT" {
+		return out, f.Fail(409, "BONUS_PAYMENT_PENDING", "原工资付款尚在途，请先按原请求查明到账结果")
+	}
+	version := line.Allocation + 1
+	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.bonus_allocation(instance_id,line_id,version,roster_version,state,cents,reason,operator_id,department_pool)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,nullif($9,'')::uuid)`, s.Instance, line.ID, version, line.Version, state, next.Cents, reason, u.guard.Principal().ID, line.Pool)
+	if err != nil {
+		return out, err
+	}
+	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.bonus_grant_revision(instance_id,grant_id,id,version,line_id,allocation_version,fact) VALUES($1,$2,$3,$4,$5,$6,$7)`, s.Instance, next.ID, next.Revision, next.Version, line.ID, version, next)
+	if err != nil {
+		return out, err
+	}
+	_, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_revision_outbox VALUES($1,$2)", s.Instance, next.Revision)
+	return c.BonusReceipt{Cycle: cycle.ID, Line: line.ID, Version: line.Version, Grant: next.ID, Revision: next.Revision, Action: in.Action}, err
+}
+
+func bonusMonthLock(instance, day string) string {
+	return "compensation/bonus-period/" + instance + "/" + day[:7]
+}
+
+func (s *Store) bonusChanges(ctx context.Context, u *unit, cycle c.BonusCycle, line *c.BonusLine) error {
+	if line.CurrentGrant.Version < 2 {
+		return nil
+	}
+	err := s.readBonusBasis(ctx, u, cycle, line.Basis, true)
+	if failure, ok := fault(err); ok && (failure.Status == 403 || failure.Status == 404) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rows, err := u.tx.Query(ctx, `SELECT changes.fact,a.reason,a.recorded_at FROM (
+ SELECT g.fact,g.instance_id,g.line_id,g.allocation_version FROM compensation.bonus_grant g WHERE g.instance_id=$1 AND g.id=$2
+ UNION ALL SELECT r.fact,r.instance_id,r.line_id,r.allocation_version FROM compensation.bonus_grant_revision r WHERE r.instance_id=$1 AND r.grant_id=$2
+ ) changes JOIN compensation.bonus_allocation a ON (a.instance_id,a.line_id,a.version)=(changes.instance_id,changes.line_id,changes.allocation_version)
+ ORDER BY a.version`, s.Instance, line.Grant)
+	if err != nil {
+		return err
+	}
+	changes, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (v c.GrantChange, err error) {
+		var at time.Time
+		err = r.Scan(&v.Grant, &v.Reason, &at)
+		v.RecordedAt = at.UTC().Format(time.RFC3339Nano)
+		return
+	})
+	if err != nil {
+		return err
+	}
+	for _, v := range changes {
+		_, rights, e := s.awardTerm(ctx, u, v.Grant.Assignment, cycle.Effective, false)
+		if failure, ok := fault(e); ok && (failure.Status == 403 || failure.Status == 404) {
+			continue
+		}
+		if e != nil {
+			return e
+		}
+		if rights.CanRead("history") {
+			line.Changes = append(line.Changes, v)
+		}
+	}
+	return nil
+}
+
+func (s *Store) bonusPayAssignments(ctx context.Context, u *unit, cycle c.BonusCycle, line c.BonusLine) (out []c.BonusPayAssignment, err error) {
+	rules, err := s.bonusRules(ctx, u, cycle.BonusPolicy)
+	if err != nil {
+		return nil, err
+	}
+	posts, err := s.Assignments.PayPersonPosts(ctx, u.enterprise.ID, u.guard.Principal().ID, line.Person, cycle.Effective, u.today)
+	if err != nil {
+		return nil, err
+	}
+	for _, post := range posts {
+		if !post.Active || post.Cancelled || line.Participant != "" && line.Participant != post.Assignment {
+			continue
+		}
+		_, _, e := s.awardTerm(ctx, u, post.Assignment, cycle.Effective, false)
+		if failure, ok := fault(e); ok && (failure.Status == 403 || failure.Status == 404) {
+			continue
+		}
+		if e != nil {
+			return nil, e
+		}
+		decision := s.Scopes.Evaluate(rules.scope, allowanceSubjects(post))
+		if decision.Status == "ELIGIBLE" {
+			out = append(out, c.BonusPayAssignment{Assignment: post.Assignment, Number: post.RecordNumber})
+		}
+	}
+	return
+}

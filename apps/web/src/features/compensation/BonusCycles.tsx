@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, MenuItem, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, unwrap, sessionGuard, type Models } from '@chnhcm/api-client';
-import { ObjectTextField, RecordPage, UnsavedChangesDialog } from '@chnhcm/ui';
+import { ObjectTextField, RecordPage, UnsavedChangesDialog, recordedTime } from '@chnhcm/ui';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { usePageTitle } from '../../shared/navigation';
 import { message, useRead } from '../../shared/useRead';
@@ -10,8 +10,14 @@ import { listPlans, planOnDate } from './plans';
 
 export const bonusPath = '/compensation/bonus-cycles';
 export const bonusTitle = '调薪与奖金周期';
-export function bonusRosterPath(grant: { cycleId: string; lineId: string; rosterVersion: number }) {
+export function bonusRosterPath(grant: {
+  cycleId: string;
+  lineId: string;
+  rosterVersion: number;
+  revisionId?: string;
+}) {
   const query = new URLSearchParams({ line: grant.lineId, version: String(grant.rosterVersion) });
+  if (grant.revisionId) query.set('grantRevision', grant.revisionId);
   return bonusPath + '/' + grant.cycleId + '?' + query;
 }
 const endpoint = '/api/v1/compensation/bonus-cycles';
@@ -138,6 +144,7 @@ export function BonusList({
   const navigate = useNavigate();
   const [draft, setDraft] = useState(blank),
     [cap, setCap] = useState(''),
+    [personLimit, setPersonLimit] = useState(''),
     [search, setSearch] = useState(''),
     [page, setPage] = useState(1);
   const cycles = useRead(
@@ -157,20 +164,29 @@ export function BonusList({
   );
   const cmd = useBonusSave(session, '', cycles.invalidate);
   const done = useRef(false);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(blank) || cap !== '';
+  const dirty = JSON.stringify(draft) !== JSON.stringify(blank) || cap !== '' || personLimit !== '';
   const exit = useDraftExit(
     creating && dirty,
     () => done.current,
     () => {
       setDraft(blank);
       setCap('');
+      setPersonLimit('');
     },
   );
   const title = creating ? '建立年度奖金周期' : bonusTitle;
   usePageTitle(title);
   async function create() {
     try {
-      const result = await cmd.save({ action: 'CREATE', policy: { ...draft, capCents: cents(cap) } });
+      const result = await cmd.save({
+        action: 'CREATE',
+        policy: {
+          ...draft,
+          capCents: cents(cap),
+          personLimitCents:
+            draft.participation === 'ASSIGNMENT' && personLimit ? cents(personLimit) : undefined,
+        },
+      });
       if (result) {
         done.current = true;
         navigate(bonusPath + '/' + result.cycleId);
@@ -309,7 +325,39 @@ export function BonusList({
               <MenuItem value="confirmed">已确认绩效</MenuItem>
               <MenuItem value="synthetic">合成制度测试样本</MenuItem>
             </ObjectTextField>
-            <Typography>按人建册。考核年内每个自然月末的合格任职计一个服务月，同月多岗计一次。</Typography>
+            <ObjectTextField
+              select
+              id="bonus-choice-participation"
+              slotProps={{
+                select: { SelectDisplayProps: { 'aria-labelledby': 'bonus-choice-participation-label' } },
+              }}
+              label="参与口径"
+              value={draft.participation || 'PERSON'}
+              onChange={(e) => update('participation', e.target.value)}
+            >
+              <MenuItem value="PERSON">按人</MenuItem>
+              <MenuItem value="ASSIGNMENT">按任职</MenuItem>
+            </ObjectTextField>
+            {draft.participation === 'ASSIGNMENT' && (
+              <ObjectTextField
+                label="跨任职总上限（元）"
+                value={personLimit}
+                onChange={(e) => setPersonLimit(e.target.value)}
+              />
+            )}
+            <ObjectTextField
+              select
+              id="bonus-choice-budget-level"
+              slotProps={{
+                select: { SelectDisplayProps: { 'aria-labelledby': 'bonus-choice-budget-level-label' } },
+              }}
+              label="预算分配层级"
+              value={draft.departmentPools ? 'department' : 'cycle'}
+              onChange={(e) => update('departmentPools', e.target.value === 'department')}
+            >
+              <MenuItem value="cycle">周期额度</MenuItem>
+              <MenuItem value="department">周期及部门额度</MenuItem>
+            </ObjectTextField>
           </>
         )}
       </Stack>
@@ -392,6 +440,7 @@ export function BonusSheet({ session }: { session: Session }) {
   );
   const [mode, setMode] = useState(''),
     [payer, setPayer] = useState(''),
+    [pool, setPool] = useState(''),
     [coef, setCoef] = useState(''),
     [ref, setRef] = useState(''),
     [amount, setAmount] = useState(''),
@@ -431,15 +480,24 @@ export function BonusSheet({ session }: { session: Session }) {
   }, [view.refresh, history.refresh, selected]);
   const edit = (action: string) => {
     setMode(action);
-    setPayer(line?.basis.assignmentId || '');
-    setCoef(line?.basis.coefficient || '');
-    setRef(action === 'FUND' ? '' : line?.basis.performanceRef || '');
-    setAmount(
-      action === 'RESERVE' && line
-        ? ((line.state === 'RESERVED' ? line.amountCents : line.basis.suggestedCents) / 100).toFixed(2)
-        : '',
+    setPayer(
+      line?.currentGrant?.assignmentId || line?.participantAssignment || line?.basis.assignmentId || '',
     );
-    setReason(line?.reason || '');
+    setPool(
+      ['TRANSFER', 'RETURN'].includes(action)
+        ? sheet?.pools?.[0]?.departmentId || ''
+        : line?.departmentPool || '',
+    );
+    setCoef(line?.basis.coefficient || '');
+    setRef(['FUND', 'TRANSFER', 'RETURN'].includes(action) ? '' : line?.basis.performanceRef || '');
+    setAmount(
+      action === 'CORRECT' && line
+        ? (line.amountCents / 100).toFixed(2)
+        : action === 'RESERVE' && line
+          ? ((line.state === 'RESERVED' ? line.amountCents : line.basis.suggestedCents) / 100).toFixed(2)
+          : '',
+    );
+    setReason(['CORRECT', 'WITHDRAW'].includes(action) ? '' : line?.reason || '');
     setPreview(undefined);
     setDirty(false);
     cmd.setError('');
@@ -451,15 +509,14 @@ export function BonusSheet({ session }: { session: Session }) {
     setDirty(true);
   };
   async function submit(action: string) {
-    const input: Command =
-      action === 'FUND'
-        ? { action }
-        : {
-            action,
-            lineId: line?.id,
-            expectedRoster: line?.rosterVersion,
-            expectedAllocation: line?.allocationVersion,
-          };
+    const input: Command = ['FUND', 'TRANSFER', 'RETURN'].includes(action)
+      ? { action }
+      : {
+          action,
+          lineId: line?.id,
+          expectedRoster: line?.rosterVersion,
+          expectedAllocation: line?.allocationVersion,
+        };
     try {
       if (action === 'PREVIEW' || action === 'FREEZE') {
         Object.assign(input, {
@@ -482,15 +539,32 @@ export function BonusSheet({ session }: { session: Session }) {
           return;
         }
       }
-      if (action === 'RESERVE' || action === 'FUND') input.amountCents = cents(amount);
-      if (action === 'FUND') input.reference = ref;
-      if (action === 'RESERVE') input.reason = reason;
+      if (['RESERVE', 'FUND', 'TRANSFER', 'RETURN', 'CORRECT'].includes(action))
+        input.amountCents = cents(amount);
+      if (['FUND', 'TRANSFER', 'RETURN'].includes(action)) input.reference = ref;
+      if (['TRANSFER', 'RETURN', 'RESERVE'].includes(action)) input.departmentPool = pool;
+      if (['RESERVE', 'CORRECT', 'WITHDRAW'].includes(action)) input.reason = reason;
+      if (action === 'CORRECT') input.assignmentId = payer;
       if (await cmd.save(input)) cancel();
     } catch (e) {
       cmd.setError(message(e));
     }
   }
   const acts = sheet?.actions || [];
+  const grantRevision = params.get('grantRevision') || undefined;
+  const originalGrant =
+    line?.currentGrant?.revisionId === grantRevision
+      ? line?.currentGrant
+      : line?.changes?.find(({ grant }) => grant.revisionId === grantRevision)?.grant;
+  const poolDepartment = line?.basis.posts.find(
+    (p) => p.assignmentId === line.basis.assignmentId,
+  )?.departmentId;
+  const impactLabels: Record<string, string> = {
+    UNCONSUMED: '工资尚未正式采用',
+    SEALED: '已封存，尚未付款',
+    IN_FLIGHT: '付款在途，请按原请求查明',
+    PAID: '工资付款已到账',
+  };
   return (
     <RecordPage
       identity={
@@ -503,7 +577,7 @@ export function BonusSheet({ session }: { session: Session }) {
       ready={!!sheet}
       navigation={
         <Button onClick={() => (location.state?.payrollSource ? navigate(-1) : navigate(bonusPath))}>
-          {location.state?.payrollSource ? (location.state.returnLabel || '返回工资试算') : '返回周期列表'}
+          {location.state?.payrollSource ? location.state.returnLabel || '返回工资试算' : '返回周期列表'}
         </Button>
       }
     >
@@ -519,8 +593,37 @@ export function BonusSheet({ session }: { session: Session }) {
               <Typography>可用预算 {money(sheet.availableCents)} 元</Typography>
             )}
             {acts.includes('budget') && !mode && <Button onClick={() => edit('FUND')}>登记拨付额度</Button>}
-            {mode === 'FUND' && (
+            {sheet.pools?.map((p) => (
+              <Typography key={p.departmentId}>
+                部门 {p.name || p.departmentId} · 可用 {money(p.availableCents)} 元
+              </Typography>
+            ))}
+            {acts.includes('budget') && sheet.cycle.departmentPools && !!sheet.pools?.length && !mode && (
+              <Stack direction="row">
+                <Button onClick={() => edit('TRANSFER')}>拨给部门</Button>
+                <Button onClick={() => edit('RETURN')}>收回部门余款</Button>
+              </Stack>
+            )}
+            {['FUND', 'TRANSFER', 'RETURN'].includes(mode) && (
               <>
+                {mode !== 'FUND' && (
+                  <ObjectTextField
+                    select
+                    id="bonus-choice-department"
+                    slotProps={{
+                      select: { SelectDisplayProps: { 'aria-labelledby': 'bonus-choice-department-label' } },
+                    }}
+                    label="部门预算池"
+                    value={pool}
+                    onChange={(e) => change(setPool, e.target.value)}
+                  >
+                    {sheet.pools?.map((p) => (
+                      <MenuItem key={p.departmentId} value={p.departmentId}>
+                        {p.name || p.departmentId}
+                      </MenuItem>
+                    ))}
+                  </ObjectTextField>
+                )}
                 <ObjectTextField
                   label="拨付原号"
                   value={ref}
@@ -531,8 +634,8 @@ export function BonusSheet({ session }: { session: Session }) {
                   value={amount}
                   onChange={(e) => change(setAmount, e.target.value)}
                 />
-                <Button disabled={cmd.busy} onClick={() => submit('FUND')}>
-                  保存拨付
+                <Button disabled={cmd.busy} onClick={() => submit(mode)}>
+                  {mode === 'RETURN' ? '保存退拨' : '保存拨付'}
                 </Button>
               </>
             )}
@@ -548,12 +651,18 @@ export function BonusSheet({ session }: { session: Session }) {
                   })
                 }
               >
-                {l.name} ·{' '}
+                {l.name}
+                {l.participantAssignment &&
+                  ' · 雇用记录 ' +
+                    l.basis.posts.find((p) => p.assignmentId === l.participantAssignment)?.recordNumber}{' '}
+                ·{' '}
                 {l.state === 'GRANTED'
                   ? '已授予'
                   : l.state === 'RESERVED'
                     ? '已预占'
-                    : l.basis.issue || '待分配'}
+                    : l.state === 'WITHDRAWN'
+                      ? '已撤回'
+                      : l.basis.issue || '待分配'}
               </Button>
             ))}
             {original && (
@@ -562,8 +671,10 @@ export function BonusSheet({ session }: { session: Session }) {
                 {history.data && (
                   <>
                     <Typography component="h2">原授予采用的名单第 {params.get('version')} 版</Typography>
-                    {line?.grantId && line.rosterVersion === Number(params.get('version')) && (
-                      <Typography>授予金额 {money(line.amountCents)} 元 · 授予原号 {line.grantId}</Typography>
+                    {originalGrant && originalGrant.rosterVersion === Number(params.get('version')) && (
+                      <Typography>
+                        授予金额 {money(originalGrant.amountCents)} 元 · 授予原号 {originalGrant.grantId}
+                      </Typography>
                     )}
                     {history.data[Number(params.get('version')) - 1] ? (
                       <BasisDetails basis={history.data[Number(params.get('version')) - 1]} />
@@ -597,7 +708,34 @@ export function BonusSheet({ session }: { session: Session }) {
                     ))}
                   </details>
                 )}
-                {!mode && line.state !== 'GRANTED' && (
+                {line.impact && (
+                  <Typography>
+                    {impactLabels[line.impact.status]}
+                  </Typography>
+                )}
+                {line.changes && (
+                  <details>
+                    <summary>授予修订记录</summary>
+                    {line.changes.map(({ grant, reason, recordedAt }) => (
+                      <p key={grant.revisionId || grant.grantId}>
+                        第 {grant.version || 1} 版 ·{' '}
+                        {grant.withdrawn ? '已撤回' : money(grant.amountCents) + ' 元'} · 任职{' '}
+                        {grant.assignmentId} · {reason} · {recordedTime(recordedAt)}
+                      </p>
+                    ))}
+                  </details>
+                )}
+                {!mode && line.state === 'GRANTED' && acts.includes('grant') && (
+                  <Stack direction="row">
+                    <Button disabled={line.impact?.status === 'IN_FLIGHT'} onClick={() => edit('CORRECT')}>
+                      更正原授予
+                    </Button>
+                    <Button disabled={line.impact?.status === 'IN_FLIGHT'} onClick={() => edit('WITHDRAW')}>
+                      撤回原授予
+                    </Button>
+                  </Stack>
+                )}
+                {!mode && !line.grantId && (
                   <Stack direction="row" flexWrap="wrap">
                     {acts.includes('manage') && <Button onClick={() => edit('FREEZE')}>核对名单变化</Button>}
                     {acts.includes('allocate') && !line.basis.issue && (
@@ -620,7 +758,9 @@ export function BonusSheet({ session }: { session: Session }) {
                     <ObjectTextField
                       select
                       id="bonus-payer"
-                      slotProps={{ select: { SelectDisplayProps: { 'aria-labelledby': 'bonus-payer-label' } } }}
+                      slotProps={{
+                        select: { SelectDisplayProps: { 'aria-labelledby': 'bonus-payer-label' } },
+                      }}
                       label="发薪任职"
                       value={payer}
                       onChange={(e) => change(setPayer, e.target.value)}
@@ -660,8 +800,64 @@ export function BonusSheet({ session }: { session: Session }) {
                     )}
                   </>
                 )}
+                {['CORRECT', 'WITHDRAW'].includes(mode) && (
+                  <>
+                    {mode === 'CORRECT' && (
+                      <>
+                        <ObjectTextField
+                          label="更正后奖金（元）"
+                          value={amount}
+                          onChange={(e) => change(setAmount, e.target.value)}
+                        />
+                        <ObjectTextField
+                          select
+                          id="bonus-choice-pay-assignment"
+                          slotProps={{
+                            select: {
+                              SelectDisplayProps: { 'aria-labelledby': 'bonus-choice-pay-assignment-label' },
+                            },
+                          }}
+                          label="承接发薪任职"
+                          value={payer}
+                          onChange={(e) => change(setPayer, e.target.value)}
+                        >
+                          {line.payAssignments?.map((p) => (
+                            <MenuItem key={p.assignmentId} value={p.assignmentId}>
+                              雇用记录 {p.recordNumber}
+                            </MenuItem>
+                          ))}
+                        </ObjectTextField>
+                      </>
+                    )}
+                    <ObjectTextField
+                      label="撤改依据"
+                      value={reason}
+                      onChange={(e) => change(setReason, e.target.value)}
+                    />
+                    <Button disabled={cmd.busy} onClick={() => submit(mode)}>
+                      {mode === 'CORRECT' ? '保存授予更正' : '确认撤回授予'}
+                    </Button>
+                  </>
+                )}
                 {mode === 'RESERVE' && (
                   <>
+                    {sheet.cycle.departmentPools && (
+                      <ObjectTextField
+                        select
+                        id="bonus-choice-pool"
+                        slotProps={{
+                          select: { SelectDisplayProps: { 'aria-labelledby': 'bonus-choice-pool-label' } },
+                        }}
+                        label="占用预算池"
+                        value={pool}
+                        onChange={(e) => change(setPool, e.target.value)}
+                      >
+                        <MenuItem value="">周期额度</MenuItem>
+                        {poolDepartment && (
+                          <MenuItem value={poolDepartment}>承接部门 · {poolDepartment}</MenuItem>
+                        )}
+                      </ObjectTextField>
+                    )}
                     <ObjectTextField
                       label="最终分配（元）"
                       value={amount}

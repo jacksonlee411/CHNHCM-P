@@ -205,8 +205,8 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 			}
 		}
 	}
-	out.Tax = p.StatutoryBasis{Revision: tax.Revision, Authority: tax.Authority, Assignment: tax.Assignment, Amount: tax.AmountCents, Evidence: tax.Evidence, Kind: tax.BasisKind, Region: tax.Region}
-	out.Contribution = p.StatutoryBasis{Revision: obligation.Revision, Authority: obligation.Authority, Assignment: obligation.Assignment, Amount: obligation.AmountCents, Employer: obligation.EmployerCents, Evidence: obligation.Evidence, Kind: obligation.BasisKind, Region: obligation.Region}
+	out.Tax = p.StatutoryBasis{Revision: tax.Revision, RecordedAt: tax.RecordedAt, Authority: tax.Authority, Assignment: tax.Assignment, Amount: tax.AmountCents, Evidence: tax.Evidence, Kind: tax.BasisKind, Region: tax.Region}
+	out.Contribution = p.StatutoryBasis{Revision: obligation.Revision, RecordedAt: obligation.RecordedAt, Authority: obligation.Authority, Assignment: obligation.Assignment, Amount: obligation.AmountCents, Employer: obligation.EmployerCents, Evidence: obligation.Evidence, Kind: obligation.BasisKind, Region: obligation.Region}
 	if e = completeBalances(&out, &prior); e != nil {
 		return out, e
 	}
@@ -250,11 +250,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e != nil {
 			return e
 		}
-		var month string
-		e = u.tx.QueryRow(ctx, "SELECT to_char(month,'YYYY-MM') FROM payroll.pay_period WHERE instance_id=$1 AND id=$2", s.Instance, in.Period).Scan(&month)
-		if errors.Is(e, pgx.ErrNoRows) {
-			return missing()
-		}
+		month, e := s.periodMonth(ctx, u, in.Period)
 		if e != nil {
 			return e
 		}
@@ -322,6 +318,9 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			if e != nil {
 				return v, e
 			}
+			if e = s.statutoryTimes(ctx, &v); e != nil {
+				return v, e
+			}
 			if !sameSettlementInputs(v, checked) {
 				return v, conflict("工资、日历或来源已变化，请重新核算")
 			}
@@ -343,7 +342,10 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e != nil {
 			return e
 		}
-		return s.authorizeSettlement(ctx, u, out, true)
+		if e = s.authorizeSettlement(ctx, u, out, true); e != nil {
+			return e
+		}
+		return s.statutoryTimes(ctx, &out)
 	})
 	return
 }

@@ -27,8 +27,15 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
     navigate = useNavigate(),
     [params] = useSearchParams();
   const membership = params.get('membershipRevision');
-  const selected =
-    membership && value.lines.find((line) => line.member?.membershipRevision === membership)?.member;
+  const originalLine = params.get('memberLine');
+  const matches = value.lines.filter((line, index) =>
+    line.member?.membershipRevision === membership && (originalLine === null || originalLine === String(index)),
+  );
+  const first = matches[0]?.member;
+  const selected = matches.every(({ member }) =>
+    member?.group.revision === first?.group.revision && member?.calendar.revision === first?.calendar.revision &&
+    member?.assignmentSource === first?.assignmentSource && member?.percent === first?.percent,
+  ) ? first : undefined;
   const heading = useRef<HTMLHeadingElement>(null);
   const focused = useRef<{ visit: string; trial: string } | null>(null);
   useLayoutEffect(() => {
@@ -49,6 +56,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
             else {
               const next = new URLSearchParams(params);
               next.delete('membershipRevision');
+              next.delete('memberLine');
               navigate('?' + next, { replace: true });
             }
           }}
@@ -61,6 +69,8 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
             <ObjectDetailField label="工资组">{selected.group.name}</ObjectDetailField>
             <ObjectDetailField label="本任职分配">{selected.percent}%</ObjectDetailField>
             <ObjectDetailField label="归组依据">{selected.selectionBasis}</ObjectDetailField>
+            <ObjectDetailField label="计划支付日">{selected.calendar.payDate}</ObjectDetailField>
+            <ObjectDetailField label="日历修订">{selected.calendar.revision}</ObjectDetailField>
             <ObjectDetailField label="支付主体">{selected.group.employerName}</ObjectDetailField>
             <ObjectDetailField label="工资定义">
               {selected.group.definitionName || selected.group.definitionId}
@@ -109,7 +119,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
           {replayed?.id === value.id && <Typography role="status">{replayed.text}</Typography>}
         </>
       )}
-      {value.lines.map((line) => (
+      {value.lines.map((line, index) => (
         <Stack
           key={(line.time?.kind || '') + line.from + line.adoptionId + (line.member?.group.id || '')}
           spacing={0.5}
@@ -134,6 +144,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
                     new URLSearchParams({
                       ...Object.fromEntries(params),
                       membershipRevision: line.member.membershipRevision,
+                      memberLine: String(index),
                     })
                   }
                 >

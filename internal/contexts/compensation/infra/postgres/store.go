@@ -8,6 +8,7 @@ import (
 	"time"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	person "chnhcm.local/chnhcm/internal/contexts/personnel/public"
@@ -19,18 +20,20 @@ import (
 )
 
 type Store struct {
-	RosterPeople     func(context.Context) ([]string, error)
-	People           func(context.Context, foundation.Credentials, []string, string) ([]person.Summary, string, error)
-	Pool             *pgxpool.Pool
-	Instance         string
-	Guard            func(context.Context, pgx.Tx, foundation.Credentials) (access.Guard, error)
-	Enterprise       org.EnterpriseFloor
-	Grades           st.CompensationGrades
-	Assignments      st.PayAssignments
-	PayAccessControl access.BasePayAuthorizer
-	LegalEntities    org.CompensationLegalEntities
-	Scopes           cfg.Applicability
-	Clock            func() time.Time
+	DepartmentDirectory access.ScopeDirectory
+	BonusImpact         func(context.Context, string, bool) (public.BonusImpact, error)
+	RosterPeople        func(context.Context) ([]string, error)
+	People              func(context.Context, foundation.Credentials, []string, string) ([]person.Summary, string, error)
+	Pool                *pgxpool.Pool
+	Instance            string
+	Guard               func(context.Context, pgx.Tx, foundation.Credentials) (access.Guard, error)
+	Enterprise          org.EnterpriseFloor
+	Grades              st.CompensationGrades
+	Assignments         st.PayAssignments
+	PayAccessControl    access.BasePayAuthorizer
+	LegalEntities       org.CompensationLegalEntities
+	Scopes              cfg.Applicability
+	Clock               func() time.Time
 }
 
 type unit struct {

@@ -13,6 +13,7 @@ type ItemBalance struct {
 	Delta      int64  `json:"deltaCents"`
 }
 type StatutoryBasis struct {
+	RecordedAt string `json:"recordedAt,omitempty"`
 	Revision   string `json:"revision"`
 	Authority  string `json:"authorityId"`
 	Assignment string `json:"assignmentId"`
@@ -57,6 +58,7 @@ type Payslip struct {
 	Channel    string `json:"channel"`
 }
 type SettlementView struct {
+	Month         string       `json:"month"`
 	CanTax        bool         `json:"canTax"`
 	CanContribute bool         `json:"canContribute"`
 	NeedsReview   bool         `json:"needsReview"`
@@ -74,7 +76,13 @@ type SettlementEvent struct {
 	ContributionPayer string
 }
 
+type BonusConsumption struct {
+	Person, Period, Original string
+	Results                  []string
+}
 type Settlements interface {
+	PayableBonusCurrent(context.Context, Settlement) (bool, error)
+	BonusConsumption(context.Context, string) (BonusConsumption, error)
 	SettlementEvents(ctx context.Context, through string) ([]SettlementEvent, error)
 	WithResult(context.Context, f.Credentials, string, string, bool, func(context.Context, string, Settlement, bool) error) error
 	SettlementView(context.Context, f.Credentials, string, string) (SettlementView, error)
