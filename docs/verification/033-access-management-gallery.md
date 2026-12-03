@@ -1,6 +1,6 @@
 # CHNHCM-033 权限管理离线图册浏览验收
 
-2026-12-02，在固定工作树 `wt-dev-a` 的 `4305e2cc2c92aee43e5e414f2cbb81aff998cf07` 基线上核对图册。本批加入浏览入口和复核记录索引，使用 033 已有的 24 张主图与 109 张补充图。办理规则、对标事实及此前产品实测由 033 各轮记录持有。[打开图册](../specs/x03/prototype/033-access-management/index.html) · [设计计划](../plans/033-access-management-prototype-design.md#x03-functional-coverage) · [登记表](../governance/registry.json)
+2026-12-02，在固定工作树 `wt-dev-a` 的 `4305e2cc2c92aee43e5e414f2cbb81aff998cf07` 基线上核对图册。本批加入浏览入口和复核记录索引，使用 033 已有的 24 张主图与 109 张补充图。办理规则、对标事实及此前产品实测由 033 各轮记录持有。[打开图册](../specs/x03/prototype/033-access-management/index.html) · [设计计划](../archive/plans/033-access-management-prototype-design.md#x03-functional-coverage) · [登记表](../governance/registry.json)
 
 ## 1 评审人走读
 
@@ -29,7 +29,7 @@ Chromium 140.0.7339.186 在断网浏览器上下文通过本地文件打开 224 
 
 ## 3 发现与复验
 
-首次对照 09b 时，两张图片已经并排显示，图旁只写了当前选中状态的保存差异。现将唯一用途与重新选择的两段实测说明分别放在对应图片下，单图仍就近显示本图说明。复验逐项核对了旧用途被拒并产生零张成功回执、切回多用途角色后沿用旧选择并成功保存两个不同结果。[初次对照画面](data/033-access-management-gallery/first-comparison.png) · [09b 原复核记录](../plans/033-access-management-prototype-design.md#review-09b)
+首次对照 09b 时，两张图片已经并排显示，图旁只写了当前选中状态的保存差异。现将唯一用途与重新选择的两段实测说明分别放在对应图片下，单图仍就近显示本图说明。复验逐项核对了旧用途被拒并产生零张成功回执、切回多用途角色后沿用旧选择并成功保存两个不同结果。[初次对照画面](data/033-access-management-gallery/first-comparison.png) · [09b 原复核记录](../archive/plans/033-access-management-prototype-design.md#review-09b)
 
 原生 200% 下，双图对照切到「原图大小」时，首轮扩展复验发现单列网格随 1440 像素原图撑宽。窗口可用宽度为 611，内容滚动宽度达到 1454。将网格及图片栏的最小宽度收至零后，同一窗口的可用宽度和滚动宽度均为 611，两幅原图各自在自己的图片栏内滚动。
 
@@ -46,7 +46,7 @@ make docs
 git diff --check
 ```
 
-变更原图说明、复核正文或浏览程序后，运行同一生成器（省略 `--check`）更新 HTML。此次走读使用本地图册，所用浏览器及临时配置在结束后回收。HR 和安全管理员的具名看图签收待办理。09b 产品表单的保存与键盘问题继续按原记录跟进，图旁的实测取自该轮。[033 看图评审分工](../plans/033-access-management-prototype-design.md#3-看图评审如何收口)
+变更原图说明、复核正文或浏览程序后，运行同一生成器（省略 `--check`）更新 HTML。此次走读使用本地图册，所用浏览器及临时配置在结束后回收。HR 和安全管理员的具名看图签收待办理。09b 产品表单的保存与键盘问题继续按原记录跟进，图旁的实测取自该轮。[033 看图评审分工](../archive/plans/033-access-management-prototype-design.md#3-看图评审如何收口)
 
 ## 5 核心页面参考稿
 
