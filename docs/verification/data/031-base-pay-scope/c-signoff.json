@@ -1058,5 +1058,123 @@
       },
       "temporaryProfileCleanup": "passed"
     }
+  },
+  "pr70Retest": {
+    "firstRun": {
+      "head": "7424e3a900c51446c00bfe720f1aadac4c936750",
+      "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47109019094",
+      "quality": "success",
+      "integration": "success",
+      "integrationShardsPassed": 9,
+      "browserShardsPassed": 15,
+      "failedJob": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47109019094/job/144269497847",
+      "firstCase": "226 对应角色，100% 开放会计期后生成凭证等待响应超时",
+      "followingCase": "226 对应角色，原生 200% 再开放同一月份，409 M15_JOURNAL"
+    },
+    "productCommit": "fc61c555dd1964702967b6af4b6e540a21f5d56d",
+    "upstreamFocusFix": "f66ffc25971e11b9155ebccf195ef5263be99490",
+    "chromium": {
+      "passed": 17,
+      "enterprisePrerequisites": 5,
+      "payAndAccess": 8,
+      "settlement226": 4,
+      "rolePostingMonths": {
+        "100%": "2027-08",
+        "200%": "2027-09"
+      }
+    },
+    "fixedBuild": {
+      "profile": "default",
+      "ports": {
+        "web": 4380,
+        "api": 8380,
+        "database": 54370
+      },
+      "baseCommit": "fc61c555dd1964702967b6af4b6e540a21f5d56d",
+      "apiSHA256": "1dee7580564bacb0fe0eb1401aec26e2cb0b3033a07fc2925ebc8673222d9b71",
+      "webSHA256": {
+        "THIRD-PARTY-NOTICES.txt": "97177ea99eb459280f916f681cbcbb055f67f1ce364f7996c9c9be5e5c701493",
+        "assets/NotoSansSC-Regular-1QBZ4P5s.otf": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+        "assets/index-7Z0ibJqk.js": "0caf72cc818c701b3e46efd115b726c529c02983f720ca803334ea399d5e0b0d",
+        "assets/index-DBr2dQpm.css": "91e0b68829fab40220262c4bf68350b28cb2738ede3e77e7a79a55448d9c969a",
+        "index.html": "3a36ee63592ee3b76d2fd3f7a1b18e79f6aff4498fdcd3c83c739418781abf6e"
+      },
+      "frontendBlob": "dbb6dbee769cd0032108a61bed27c74204b0e5d2"
+    },
+    "privateBackup": {
+      "directory": "031-payroll-4380-20261203T212108",
+      "dumpSHA256": "c232fdc383213448b8b3b5b0c6839c09b34ebe80f5eac39e08cd8edb4a15e2ad"
+    },
+    "fixedCostMenu": [
+      {
+        "account": "cost226-c",
+        "resultId": "5d3848e6-09d3-487a-b78e-004a6dceec73",
+        "zoom": 100,
+        "posts": 0,
+        "focus": "do-prepare"
+      },
+      {
+        "account": "cost226-c",
+        "resultId": "5d3848e6-09d3-487a-b78e-004a6dceec73",
+        "zoom": 200,
+        "posts": 0,
+        "focus": "do-prepare"
+      }
+    ],
+    "fixedSalaryReceipts": [
+      "88bb3df9-408e-41d8-867a-ef98afd4e65e",
+      "50db522e-aaee-4faf-b322-c7d587a37343"
+    ],
+    "fixedTrials": {
+      "stage": "after",
+      "origin": "http://127.0.0.1:4380",
+      "bookmarks": 25,
+      "receipts": 25,
+      "digest": "69e88a58892e4703c545ed1cef5d2b5a98a98c7b678e2a76214ea814c2487131"
+    },
+    "originalTables": {
+      "beforeMenu": {
+        "tables": 86,
+        "rows": 3312,
+        "digest": "15be0cdb0ab340219e1e3495d447afcc8cbfb7ec6e17bc01307146ed88e03d51"
+      },
+      "afterMenu": {
+        "tables": 86,
+        "rows": 3315,
+        "digest": "a784abfac278df6e2f08fcb3c6e412be766b3ed3a03c070581ee40585e09d9da"
+      },
+      "afterRepeatMenu": {
+        "tables": 86,
+        "rows": 3315,
+        "digest": "a784abfac278df6e2f08fcb3c6e412be766b3ed3a03c070581ee40585e09d9da"
+      },
+      "missingOriginalRows": 0,
+      "changedTables": [
+        "cost.settlement_inbox"
+      ],
+      "costInbox": {
+        "beforeCount": 12,
+        "afterCount": 15,
+        "oldMissing": 0,
+        "resultId": "5d3848e6-09d3-487a-b78e-004a6dceec73",
+        "adoptions": [
+          {
+            "source": "contribution",
+            "event_id": "54a0dbad-acd4-45f3-b11a-fd6228952738",
+            "source_revision": "0b214257-1517-4e8a-a727-33833e4ecc60"
+          },
+          {
+            "source": "payroll",
+            "event_id": "66969f50-3233-4a50-a9ad-a8b884d549c9",
+            "source_revision": "5d3848e6-09d3-487a-b78e-004a6dceec73"
+          },
+          {
+            "source": "tax",
+            "event_id": "f18c8391-e95d-49e2-bc58-0ce5443c5198",
+            "source_revision": "19d168f4-e147-45da-b09d-ee588df109e3"
+          }
+        ]
+      }
+    }
   }
 }
