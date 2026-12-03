@@ -144,7 +144,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（107）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（12）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
+[业务验收（107）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（13）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -494,6 +494,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 513、316、221、225、226 | [CHNHCM-513 工资对象的业务日期与历史原件续查](../../verification/513-payroll-date-history-assessment.md) | 2026-12-03 定稿 | 26 类逐项核查，既有 16 项实库及 25 项浏览器回归通过，专项复现六项待处理问题。优先处理五月页面可确认四月工资。 [后续记录](../../verification/223-annual-bonus.md) | 本仓报告 |
 | 513、123、211、212、215、216、313 | [CHNHCM-513 生效日期查询与办理目标调查记录](../../verification/513-effective-date-selection-assessment.md) | 2026-12-02 定稿 | 四项已复现。职级薪标查询会换更正目标且能返回旧停用金额，部门总额限起日可切到另一笔，补员草稿能反向保存，旧工资书签失效后会打开另一笔。 | 本仓报告 |
 | 513、406、123、013、212、215、308 | [CHNHCM-513 生效日期与办理目标多轮评审](../../verification/513-date-selection-review-rounds.md) | 2026-12-02 定稿 | 增列 513-08 至 513-10，补充 513-06 的只读历史分支。后续复核未发现独立新问题。十项待修。 | 本仓报告 |
 | 513、406、123、121、212、308、310、312、313、316 | [CHNHCM-513 406 详情对象的日期与办理目标逐项复核](../../verification/513-406-object-date-selection.md) | 2026-12-02 定稿 | 既有四项和新增三项共七项待修。新发现涉及六类职务与岗位资料，以及薪标和薪酬计划。计划组成和适用范围随父记录受影响。 | 本仓报告 |

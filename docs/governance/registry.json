@@ -32916,6 +32916,74 @@
         "limitations": [
           "合成绩效系数用于已标明的测试制度。生产地区税费、银行和总账接口另行建设。"
         ]
+      },
+      {
+        "path": "docs/verification/513-payroll-date-history-assessment.md",
+        "related_documents": [
+          "CHNHCM-513",
+          "CHNHCM-316",
+          "CHNHCM-221",
+          "CHNHCM-225",
+          "CHNHCM-226"
+        ],
+        "format": "numbered",
+        "purpose": "assessment",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "ccbe4942a582d364013c9ebcbda6324c3cf0990b",
+        "working_tree": "dirty",
+        "change_description": "受测产品为主线合并提交，工作区增加核查报告、复现用例、观察值及文档登记。",
+        "environment": "wt-dev-f，隔离 PostgreSQL 18.6、Go HTTP、Chromium 1440×900。既有工资回归含原生 200%。固定 m01-profile-f 保留。",
+        "scope": "原 513 清单外的 26 类已交付对象，逐类核对业务日期、实际办理目标以及原件。其中 14 类来自本次同步。",
+        "results": [
+          {
+            "check": "71 类已交付对象对照原清单 45 个唯一键，逐项登记新增 14 类及此前 12 类",
+            "result": "passed",
+            "evidence": "docs/verification/513-payroll-date-history-assessment.md"
+          },
+          {
+            "check": "既有 16 项 Go 实库及 25 项浏览器回归（含 5 项前置）",
+            "result": "passed",
+            "evidence": "docs/verification/data/513-payroll-history/observations.json"
+          },
+          {
+            "check": "以四月工资期和五月页面标签进入，核对准备及确认的实际所属期",
+            "result": "failed",
+            "evidence": "docs/verification/data/513-payroll-history/observations.json"
+          },
+          {
+            "check": "四类历史来源显式空修订或重复修订时停止选择具体记录",
+            "result": "failed",
+            "evidence": "docs/verification/data/513-payroll-history/observations.json"
+          },
+          {
+            "check": "工资项目对应换版后正式封存按受影响的原试算提示待核",
+            "result": "failed",
+            "evidence": "docs/verification/data/513-payroll-history/observations.json"
+          },
+          {
+            "check": "月中更名后从后半月工资行定位当段归组原件",
+            "result": "failed",
+            "evidence": "docs/verification/data/513-payroll-history/observations.json"
+          },
+          {
+            "check": "从税务评估、参缴义务原件及封存采用回读原确认时刻",
+            "result": "failed",
+            "evidence": "docs/verification/data/513-payroll-history/observations.json"
+          },
+          {
+            "check": "同人双岗同额时从部分到账回执及开放期凭证行辨认原行",
+            "result": "failed",
+            "evidence": "docs/verification/data/513-payroll-history/observations.json"
+          }
+        ],
+        "limitations": [
+          "专项浏览器为桌面 Chromium 1440×900，原生 200% 取自既有业务用例。",
+          "金额和渠道回执使用合成数据。地区核准参数、外部渠道和业务方签收沿用二期交付边界。"
+        ],
+        "conclusion": "26 类逐项核查，既有 16 项实库及 25 项浏览器回归通过，专项复现六项待处理问题。优先处理五月页面可确认四月工资。",
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/223-annual-bonus.md"
       }
     ]
   },
