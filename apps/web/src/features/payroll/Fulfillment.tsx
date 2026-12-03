@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, MenuItem, Stack, Typography } from '@mui/material';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import {
@@ -60,6 +60,14 @@ export function Fulfillment({ session }: { session: Operator }) {
       month: string;
     }>(),
     [dirty, setDirty] = useState(false);
+  const returnAction = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (draft || !returnAction.current) return;
+    if (document.activeElement === document.body) {
+      document.getElementById('do-' + returnAction.current)?.focus();
+    }
+    returnAction.current = undefined;
+  }, [draft]);
   const request = payments.data?.records?.find((v) => v.resultId === resultId),
     voucher = journals.data?.records?.find((v) => v.resultId === resultId);
   const edit = (action: string, label: string) => {
@@ -79,10 +87,9 @@ export function Fulfillment({ session }: { session: Operator }) {
     setDirty(true);
   }
   function close() {
-    const k = draft?.action;
+    returnAction.current = draft?.action;
     setDraft(undefined);
     setDirty(false);
-    requestAnimationFrame(() => document.getElementById('do-' + k)?.focus());
   }
   function button(action: string, label: string) {
     return (

@@ -161,18 +161,21 @@ async function payAndClear(page: Page, result: string, amount: string) {
   const cleared = await submit(page, '登记逐笔到账', path);
   expect(cleared.status).toBe('CREDITED');
   expect(cleared.lines[0].creditedCents).toBe(Number(amount) * 100);
-  // Move to the next task as soon as the returned page exposes it, before its next paint.
-  await page.evaluate(() => {
+  await expectNextTaskFocus(page, 'to-absence', () => nameOf(page, '返回工资封存与更正').press('Enter'));
+}
+// A keyboard user can select the next task as soon as it mounts, before the next paint.
+async function expectNextTaskFocus(page: Page, id: string, finish: () => Promise<unknown>) {
+  await page.evaluate(id => {
     const mounted = new MutationObserver(() => {
-      const link = document.getElementById('to-absence');
-      if (!link) return;
+      const next = document.getElementById(id);
+      if (!next) return;
       mounted.disconnect();
-      link.focus();
+      next.focus();
     });
     mounted.observe(document.body, { childList: true, subtree: true });
-  });
-  await nameOf(page, '返回工资封存与更正').press('Enter');
-  const next = page.getByRole('link', { name: '无薪缺勤', exact: true });
+  }, id);
+  await finish();
+  const next = page.locator('#' + id);
   await expect(next).toBeVisible();
   await page.evaluate(() => new Promise<void>((done) => {
     requestAnimationFrame(() => requestAnimationFrame(() => done()));
@@ -365,10 +368,20 @@ for (const zoomed of [false, true]) {
             expect(slip2.replaces).toBe(slip1.id);
             await openLink(page, '成本与过账');
             const path = '/cost/results/' + prior.id;
-            await action(page, '开放会计期', path);
-            const baseline = await action(page, '生成成本凭证', path);
+            const baselineMonth = zoomed ? '2027-06' : '2027-04';
+            const postingMonth = zoomed ? '2027-07' : '2027-05';
+            await nameOf(page, '开放会计期').press('Enter');
+            await nameOf(page, '取消办理').press('Enter');
+            await expect(nameOf(page, '开放会计期')).toBeFocused();
+            await page.keyboard.press('Enter');
+            await page.locator('form').getByLabel('会计期间').fill(baselineMonth);
+            await expectNextTaskFocus(page, 'do-prepare', () => submit(page, '开放会计期', path));
+            await page.keyboard.press('Enter');
+            await page.locator('form').getByLabel('会计期间').fill(baselineMonth);
+            const baseline = await submit(page, '生成成本凭证', path);
+            expect(baseline.postingMonth).toBe(baselineMonth);
             await action(page, '登记过账回执', path, { 渠道回执号: 'GL-' + prior.id });
-            await action(page, '关闭会计期', path);
+            await action(page, '关闭会计期', path, { 会计期间: baselineMonth });
             await nameOf(page, '返回工资封存与更正').press('Enter');
             await seedAward(page, x.assignment, x.planId, '2027-04-16', '3400', 'ADJUST');
             await postAwardFixture(page, extra.path, {
@@ -383,9 +396,9 @@ for (const zoomed of [false, true]) {
             expect((await submit(page, '发布替代工资单', '/publish')).replaces).toBe(slip2.id);
             await openLink(page, '成本与过账');
             const target = '/cost/results/' + same.id;
-            const postingMonth = zoomed ? '2027-06' : '2027-05';
             await action(page, '开放会计期', target, { 会计期间: postingMonth });
             const correction = await action(page, '生成成本凭证', target, { 会计期间: postingMonth });
+            expect(correction.postingMonth).toBe(postingMonth);
             expect(correction.entries.map((v: { deltaCents: number }) => v.deltaCents).sort()).toEqual([
               -20000, 20000,
             ]);
@@ -535,12 +548,14 @@ for (const zoomed of [false, true])
         await wageTask();
         await openLink(actor, '成本与过账');
         const path = '/cost/results/' + result.id;
-        await action(actor, '开放会计期', path);
-        await action(actor, '生成成本凭证', path);
+        const postingMonth = zoomed ? '2027-09' : '2027-08';
+        await action(actor, '开放会计期', path, { 会计期间: postingMonth });
+        const voucher = await action(actor, '生成成本凭证', path, { 会计期间: postingMonth });
+        expect(voucher).toMatchObject({ resultId: result.id, postingMonth });
         expect((await action(actor, '登记过账回执', path, { 渠道回执号: 'GL-' + result.id })).channel).toBe(
           'LOCAL_TEST',
         );
-        await action(actor, '关闭会计期', path);
+        await action(actor, '关闭会计期', path, { 会计期间: postingMonth });
       } finally {
         if (zoom) await zoom.close();
         else await ctx.close();
