@@ -30,7 +30,7 @@ test('303 一级菜单原生缩放、顺序与直接进入', async () => {
       await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual([1280 / dpr, 900 / dpr, dpr]);
       await page.getByRole('button', { name: '打开导航', exact: true }).click();
       const drawer = page.locator('#navigation-drawer');
-      await expect(drawer.getByRole('button', { name: /^(部门|人员|工资|设置)$/ })).toHaveText(['部门', '人员', '工资', '设置']);
+      await expect(drawer.getByRole('button', { name: /^(部门|人员|薪酬管理|工资|设置)$/ })).toHaveText(['部门', '人员', '薪酬管理', '工资', '设置']);
       await expect(drawer.getByRole('button', { name: '部门', exact: true })).toBeInViewport();
       await drawer.getByRole('button', { name: '部门', exact: true }).click();
       await expect(drawer).not.toBeVisible();

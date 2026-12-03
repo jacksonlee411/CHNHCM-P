@@ -6183,6 +6183,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compensation/bonus-cycles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBonusCycles"];
+        put?: never;
+        post: operations["createBonusCycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compensation/bonus-cycles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readBonusCycle"];
+        put?: never;
+        post: operations["applyBonusAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compensation/bonus-cycles/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewBonusBasis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compensation/bonus-cycles/{id}/lines/{line}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readBonusRosterHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compensation/bonus-receipts/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readBonusReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/compensation/access": {
         parameters: {
             query?: never;
@@ -7598,6 +7678,7 @@ export interface components {
             region: string;
         };
         WageSettlement: {
+            bonusOnly?: boolean;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -7623,6 +7704,7 @@ export interface components {
             netDeltaCents: number;
         };
         SettlementCommand: {
+            bonusOnly?: boolean;
             /** Format: uuid */
             periodId: string;
             /** Format: uuid */
@@ -7730,6 +7812,7 @@ export interface components {
             records: components["schemas"]["CostJournal"][];
         };
         PayrollLine: {
+            bonus?: components["schemas"]["PayrollBonusBasis"];
             displayAmount?: string;
             time?: components["schemas"]["PayrollTimeBasis"];
             resultItem?: string;
@@ -8393,7 +8476,121 @@ export interface components {
             history: components["schemas"]["PlanRecommendation"][];
             actions: string[];
         };
+        BonusPolicy: {
+            name: string;
+            planId: string;
+            componentId: string;
+            periodFrom: string;
+            periodThrough: string;
+            censusDate: string;
+            qualificationDate: string;
+            targetDate: string;
+            effectiveDate: string;
+            openDate: string;
+            closeDate: string;
+            capCents: number;
+            synthetic: boolean;
+        };
+        BonusPost: {
+            assignmentId: string;
+            recordNumber: number;
+            qualificationSource: string;
+            censusSource: string;
+            status: string;
+            matchedGroups?: string[];
+        };
+        BonusServiceMonth: {
+            day: string;
+            assignmentId: string;
+            sourceVersion: string;
+        };
+        BonusBasis: {
+            service?: components["schemas"]["BonusServiceMonth"][];
+            posts: components["schemas"]["BonusPost"][];
+            assignmentId?: string;
+            planRevision: string;
+            scopeVersion: string;
+            targetRevision: string;
+            baseAwardId?: string;
+            baseRevision?: string;
+            base?: string;
+            percent: string;
+            coefficient?: string;
+            performanceRef?: string;
+            serviceMonths: number;
+            totalMonths: number;
+            uncappedCents: number;
+            suggestedCents: number;
+            issue?: string;
+        };
+        BonusLine: {
+            id: string;
+            personId: string;
+            name?: string;
+            rosterVersion: number;
+            basis: components["schemas"]["BonusBasis"];
+            allocationVersion: number;
+            state: string;
+            amountCents: number;
+            reason?: string;
+            grantId?: string;
+        };
+        BonusCycle: {
+            id: string;
+            name: string;
+            planId: string;
+            componentId: string;
+            periodFrom: string;
+            periodThrough: string;
+            censusDate: string;
+            qualificationDate: string;
+            targetDate: string;
+            effectiveDate: string;
+            openDate: string;
+            closeDate: string;
+            capCents: number;
+            synthetic: boolean;
+        };
+        BonusWorksheet: {
+            cycle: components["schemas"]["BonusCycle"];
+            lines: components["schemas"]["BonusLine"][];
+            actions: string[];
+            availableCents?: number;
+        };
+        BonusCommand: {
+            action: string;
+            preview?: components["schemas"]["BonusBasis"];
+            policy?: components["schemas"]["BonusPolicy"];
+            lineId?: string;
+            personId?: string;
+            assignmentId?: string;
+            coefficient?: string;
+            performanceRef?: string;
+            expectedRoster?: number;
+            expectedAllocation?: number;
+            amountCents?: number;
+            reason?: string;
+            reference?: string;
+        };
+        BonusReceipt: {
+            cycleId: string;
+            lineId?: string;
+            rosterVersion?: number;
+            grantId?: string;
+            action: string;
+        };
+        PayrollBonusBasis: {
+            assignmentId: string;
+            grantId: string;
+            cycleId: string;
+            lineId: string;
+            rosterVersion: number;
+            name: string;
+            amountCents: number;
+        };
         CompensationMenu: {
+            bonus?: boolean;
+            bonusManage?: boolean;
             recommendations: boolean;
             gradeRates: boolean;
             plans: boolean;
@@ -30426,6 +30623,242 @@ export interface operations {
                 };
             };
             /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBonusCycles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获权周期办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BonusCycle"][];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createBonusCycle: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BonusCommand"];
+            };
+        };
+        responses: {
+            /** @description 获权周期办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BonusReceipt"];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readBonusCycle: {
+        parameters: {
+            query?: {
+                passive?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获权周期办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BonusWorksheet"];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    applyBonusAction: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BonusCommand"];
+            };
+        };
+        responses: {
+            /** @description 获权周期办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BonusReceipt"];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewBonusBasis: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BonusCommand"];
+            };
+        };
+        responses: {
+            /** @description 获权周期办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BonusBasis"];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readBonusRosterHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                line: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获权周期办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BonusBasis"][];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readBonusReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获权周期办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BonusReceipt"];
+                };
+            };
+            /** @description 办理失败 */
             default: {
                 headers: {
                     [name: string]: unknown;

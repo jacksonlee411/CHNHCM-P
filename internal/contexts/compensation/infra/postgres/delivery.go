@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
+	"time"
 
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	"chnhcm.local/chnhcm/internal/foundation"
@@ -26,12 +28,12 @@ func (s *Store) PayComponents(ctx context.Context, enterprise, id string) ([]c.P
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT plan_code,id,code,name,frequency,purpose FROM (
- SELECT DISTINCT ON (part->>'id') p.code plan_code,part->>'id' id,part->>'code' code,part->>'name' name,part->>'frequency' frequency,
- CASE WHEN part->>'nature'='BASIC' THEN 'BASE_PAY' ELSE 'RECURRING_ALLOWANCE' END purpose
+ SELECT DISTINCT ON (part->>'id') p.code plan_code,part->>'id' id,part->>'code' code,part->>'name' name,CASE WHEN part->>'nature' IN ('BONUS','PERFORMANCE') THEN 'ONCE' ELSE part->>'frequency' END frequency,
+ CASE WHEN part->>'nature'='BASIC' THEN 'BASE_PAY' WHEN part->>'nature' IN ('BONUS','PERFORMANCE') THEN 'ONE_TIME_BONUS' ELSE 'RECURRING_ALLOWANCE' END purpose
  FROM compensation.plan p JOIN compensation.plan_version v ON (v.instance_id,v.plan_id)=(p.instance_id,p.id)
  JOIN compensation.plan_revision r ON (r.instance_id,r.plan_id,r.record_id,r.revision)=(v.instance_id,v.plan_id,v.record_id,v.revision)
  CROSS JOIN LATERAL jsonb_array_elements(r.fact->'data'->'components') part
- WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND ($3='' OR part->>'id'=$3) AND part->>'nature' IN ('BASIC','ALLOWANCE')
+ WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND ($3='' OR part->>'id'=$3) AND (part->>'nature' IN ('BASIC','ALLOWANCE') OR (part->>'nature' IN ('BONUS','PERFORMANCE') AND part->>'method'='PERCENT' AND part->>'frequency'='YEAR'))
  ORDER BY part->>'id',v.recorded_at DESC,v.id DESC) c ORDER BY plan_code,code,id`, s.Instance, enterprise, id)
 	if err != nil {
 		return nil, err
@@ -98,7 +100,22 @@ ORDER BY part->>'assignmentId',part->>'from',envelope->>'sourceId'`, s.Instance,
 		v.Delivery.Assignment, v.Delivery.TermSource, v.Delivery.Effective = part.Assignment, part.TermSource, &part.Quote
 		return
 	})
-	return append(base, allowances...), err
+	if err != nil {
+		return nil, err
+	}
+	all := append(base, allowances...)
+	grants, err := s.BonusGrants(ctx, assignment, span)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range grants {
+		day, _ := time.Parse(time.DateOnly, g.Effective)
+		period := foundation.Period{From: g.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
+		quote := c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: g.ID, Revision: g.ID}, PayMeasure: c.PayMeasure{Currency: "CNY", Frequency: "ONCE", Unit: "PER_AWARD"}, Amount: fmt.Sprintf("%d.%02d", g.Cents/100, g.Cents%100), Component: g.Component, ComponentName: g.Name}
+		event := c.Delivery{Period: period, ID: g.ID, Source: g.ID, Instance: s.Instance, Assignment: g.Assignment, Person: g.Person, Purpose: "ONE_TIME_BONUS", Version: 1, Action: "GRANT", Original: quote, Effective: &quote}
+		all = append(all, c.PeriodDelivery{Period: period, Delivery: event})
+	}
+	return all, nil
 }
 
 func deliveryQuote(r awardRow) c.Quote {

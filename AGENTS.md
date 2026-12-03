@@ -8,9 +8,9 @@
 
 ## 开始工作
 
-- 先核对当前用户指令、cwd、分支、HEAD、工作区、stash 及[登记表](docs/governance/registry.json)，保护已有修改和未跟踪文件。固定工作树不得切换分支，以本机检出路径为准。[005]
-- 一个源分支通常只保留一个开放 PR（含草稿）。[005]
-- 默认只检索现行规范。按需查计划及最新交接，区分文档状态、计划执行状态与实际验收结果。旧批次摘要不能重开已结事项或证明当前实现完成。
+- **早期开发，尚未试点或上线。** 业务角色界定事实归属和权限。计划、评审和交付不得要求业务方确认、审核、会签或签收。试点资料、生产回执留待相应阶段，不列为当前待办或阻塞。
+- 核对用户指令、cwd、分支、HEAD、工作区、stash 及[登记表](docs/governance/registry.json)，保护已有修改和未跟踪文件。固定工作树以本机路径为准，禁止切分支。同一源分支通常只留一个开放 PR（含草稿）。[005]
+- 默认只查现行规范，按需查计划及最新交接。区分文档状态、执行进度和实测结果。旧摘要不能重开已结事项或证明当前实现完成。
 - **保留用户验收环境**（Web/API/DB）。`wt-dev-d` 维护[统一入口](docs/verification/315-department-quota-allocation.md#6-统一验收环境-4486) 4486/8486/54486、[m03-manual-d](docs/guides/017-local-bu-development.md#31-m03职务页面的4380独立验收) 4380/8380/54370、`m03-grade-d` 4381/8381/54371、`m03-grade-g2-d` 4382/8382/54372。原 45300 及岗位、部门专项库停机保留。
 - `wt-dev-f` 维护 [m01-profile-f](docs/verification/316-dates-and-original-adoption.md#4-固定验收与样本) 4386/8386/54376。4383、4388、[原私有仓 4390](docs/guides/017-local-bu-development.md#33-pr19合并后更新原4390)、公共仓 B 的 4490、4627 等也须保留。用户验收结束或下次更新时复查，禁止按自动测试结束回收。
 
@@ -34,10 +34,10 @@
 
 ## 验证与交付
 
-- 非平凡业务工作先明确角色、正常菜单、前置、结果、异常、取消、更正及历史。按合同确定独立预期，按实际影响验证；不得以目录占位、mock或健康接口宣称业务完成。
-- 按[003](docs/adr/003-implementation-stages.md)和[137](docs/governance/137-actions-and-validation.md)优先在本地发现、修复并复验问题，候选稳定后再推送，减少远程 CI 消耗。按影响运行 make 的 docs、boundaries、check、integration、smoke 目标，交付前 `git diff --check`。远程 CI 默认只跑改动所需检查。DB/API 可按需自动全量。本地按影响实测浏览器。公共仓库自动运行所需远程浏览器前置及分片。
-- 如实记录基线、范围、首败、复验及未完成项。产品开发并验证通过后，交付前按[003 验收环境更新规则](docs/adr/003-implementation-stages.md#acceptance-environment-update)更新本工作树负责的手工验收环境，从用户实际地址复查业务并交接。常规更新由固定环境责任方执行。发布须用户授权，合并须最终 PR 的 quality、integration、browser 汇总成功。browser 核对所选远程分片及获准复用的证据，禁止强推。
-- 收尾按[003资源规则](docs/adr/003-implementation-stages.md#development-environment-cleanup)和[017运行指南](docs/guides/017-local-bu-development.md#local-runtime-cleanup)执行：回收自有可丢弃临时资源；持久环境`local-down`只停机保留数据；保留运行须记录用途、责任和复查点。
+- 非平凡业务按合同设定独立预期，可用合成样本从正常菜单验证角色权限、前置、结果、异常、取消、更正和历史。标明模拟范围及未实现项。目录、mock 或健康接口不足以证明业务完成。
+- 按[003](docs/adr/003-implementation-stages.md)和[137](docs/governance/137-actions-and-validation.md)在本地修复复验，候选稳定后推送。按影响实测浏览器并选跑 make 的 docs、boundaries、check、integration、smoke，交付前 `git diff --check`。远程 CI 按改动选测，DB/API 可按需自动全量，公共仓自动运行所需浏览器前置及分片。
+- 记录基线、范围、首败、复验及未完成项。产品验证通过后由本树责任方[更新手工环境](docs/adr/003-implementation-stages.md#acceptance-environment-update)，交付前从用户原址复查交接。发布须用户授权。合并须最终 PR 的 quality、integration、browser 汇总成功，核实所选远程浏览器分片及获准复用的证据。禁止强推。
+- 按[003资源规则](docs/adr/003-implementation-stages.md#development-environment-cleanup)和[017运行指南](docs/guides/017-local-bu-development.md#local-runtime-cleanup)回收自有可丢弃临时资源。持久环境 `local-down` 只停机留数据。保留运行须记录用途、责任和复查点。
 - 本地开发账号为`admin`/`reader`，公开预设密码`admin1234567`；仅限本地开发。数据库随机凭据留仓外，不为登录读取数据库秘密；启动后报告实际profile和端口。
 
 ## 入口维护
