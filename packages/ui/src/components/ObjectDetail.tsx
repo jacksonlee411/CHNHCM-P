@@ -29,8 +29,13 @@ export function ObjectDetailIdentity({ icon, title, summary, related, compactRel
   </Box>;
 }
 
-export function ObjectDetailSection({ title, children }: { title?: string; children: ReactNode }) {
-  return <Box component="section" className="object-detail-section">{title && <Typography component="h2" className="object-section-title">{title}</Typography>}{children}</Box>;
+export function ObjectDetailSection({ title, headingId, children }: { title?: string; headingId?: string; children: ReactNode }) {
+  return (
+    <Box component="section" className="object-detail-section">
+      {title && <Typography component="h2" id={headingId} tabIndex={headingId ? -1 : undefined} className="object-section-title">{title}</Typography>}
+      {children}
+    </Box>
+  );
 }
 
 export function ObjectDetailField({ label, inputId, children, required, error, help }: { label: ReactNode; inputId?: string; children: ReactNode; required?: boolean; error?: string; help?: string }) {

@@ -1023,6 +1023,42 @@ async function open504(page: Page, role = 'admin') {
   await page.getByRole('link', { name, exact: true }).click();
   return name;
 }
+
+test('515 人员联系方式的继续与放弃及名录查询历史对照', async ({ page }) => {
+  const name = await open504(page);
+  const button = (label: string) => page.getByRole('button', { name: label, exact: true });
+  await button('更正资料').click();
+  const contact = page.getByRole('group', { name: '联系方式', exact: true });
+  const opener = contact.getByRole('button', { name: '编辑 · 123456', exact: true });
+  await opener.click();
+  const phone = page.getByRole('textbox', { name: '电话', exact: true });
+  await phone.fill('654321');
+  await phone.press('Escape');
+  await button('继续编辑').click();
+  await expect(phone).toHaveValue('654321');
+  await phone.press('Escape');
+  await button('放弃修改').click();
+  await expect(opener).toBeVisible();
+  await opener.click();
+  await expect(phone).toHaveValue('123456');
+  await phone.press('Escape');
+  await button('取消').click();
+  await menu(page);
+  await search(page, name);
+  const input = page.getByRole('textbox', { name: '姓名或人员编号' });
+  const person = page.getByRole('link', { name, exact: true });
+  const empty = '无此人员' + randomUUID();
+  await input.fill(empty);
+  await input.press('Enter');
+  await expect(page.getByText('没有匹配的人员', { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(person).toBeVisible();
+  await expect(input).toHaveValue(name);
+  await page.goForward();
+  await expect(page.getByText('没有匹配的人员', { exact: true })).toBeVisible();
+  await expect(input).toHaveValue(empty);
+});
+
 async function check504(page: Page, section: string, variant: string, mode: string) {
   const dlg = page.getByRole('dialog');
   const src = reference.layouts.find(

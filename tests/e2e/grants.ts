@@ -1,7 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { expect, type Page } from './fixtures';
 
-export async function withPolicy(page: Page, run: (where: string, mutate: (sql: string) => void) => Promise<void>) {
+export async function withPolicy(
+  page: Page,
+  run: (where: string, mutate: (sql: string) => void) => Promise<void>,
+  action?: string,
+) {
   const connection = JSON.parse(execFileSync('python3', ['scripts/local-bu.py', 'connection'], { encoding: 'utf8' }));
   const container = execFileSync('docker', [
     'ps', '-q', '--filter', 'label=com.docker.compose.project=' + connection.project,
@@ -17,7 +21,8 @@ export async function withPolicy(page: Page, run: (where: string, mutate: (sql: 
     'exec', '-i', container, 'psql', '-U', 'postgres', '-d', 'chnhcm', '-X', '-Atq', '-v', 'ON_ERROR_STOP=1',
   ], { input, encoding: 'utf8' }).trim();
   const where = `instance_id='${instance}' AND principal_id='${subject}'`;
-  const snapshot = sql(`SELECT COALESCE(json_agg(g), '[]') FROM access.subject_grant g WHERE ${where}`);
+  const selection = action ? where + " AND action='" + action.replaceAll("'", "''") + "'" : where;
+  const snapshot = sql(`SELECT COALESCE(json_agg(g), '[]') FROM access.subject_grant g WHERE ${selection}`);
   const mutate = (statement: string) => {
     sql(`BEGIN;
       SELECT principal_id FROM access.policy_guard WHERE ${where} FOR UPDATE;
@@ -26,7 +31,7 @@ export async function withPolicy(page: Page, run: (where: string, mutate: (sql: 
       COMMIT`);
   };
   try {
-    await run(where, mutate);
+    await run(selection, mutate);
   } finally {
     mutate(`INSERT INTO access.subject_grant
       SELECT * FROM json_populate_recordset(NULL::access.subject_grant, '${snapshot.replaceAll("'", "''")}')`);

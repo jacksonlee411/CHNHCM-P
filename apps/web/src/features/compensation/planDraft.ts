@@ -31,6 +31,16 @@ function rowInput(row: Component, fields: string[]): RowInput {
   }
   return visible;
 }
+export function sameComponentDraft(row: Component, initial: Component, fields: string[]) {
+  const values = (item: Component) => rowInput({
+    ...item,
+    amount: item.amount || undefined,
+    percent: item.percent || undefined,
+    baseId: item.baseId || undefined,
+    rates: item.rates?.length ? item.rates : undefined,
+  }, fields);
+  return same(values(row), values(initial));
+}
 function rowPatch(row: Component, old: Component | undefined, fields: string[]): RowInput {
   const next = rowInput(row, fields),
     prior = old && rowInput(old, fields);

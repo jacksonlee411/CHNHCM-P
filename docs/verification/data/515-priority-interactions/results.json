@@ -1,0 +1,402 @@
+{
+  "基线": "71a68821a7ff505325fdd2b67bcd3e534ae93c26",
+  "产品提交": "c93d42c629d3bbb099636ca4650307a3d6e506f2",
+  "浏览器用例定稿提交": "7a433c7c4d17c3c6a20e3bc42a9bddb7193446dd",
+  "基线浏览器观测": {
+    "招聘录用": [
+      {
+        "word": "查询乙",
+        "keys": [
+          "q",
+          "page"
+        ],
+        "actual": "查询乙",
+        "rows": [
+          "通知乙0333e375"
+        ]
+      },
+      {
+        "word": "515零行甲",
+        "keys": [
+          "q",
+          "page"
+        ],
+        "actual": "515零行甲",
+        "rows": []
+      },
+      {
+        "word": "515零行乙",
+        "keys": [
+          "q",
+          "page"
+        ],
+        "actual": "515零行乙",
+        "rows": []
+      },
+      {
+        "dir": "back",
+        "server": "515零行甲",
+        "actual": "515零行乙",
+        "rows": []
+      },
+      {
+        "dir": "back",
+        "server": "查询乙",
+        "actual": "515零行乙",
+        "rows": [
+          "通知乙0333e375"
+        ]
+      },
+      {
+        "dir": "forward",
+        "server": "515零行甲",
+        "actual": "515零行乙",
+        "rows": []
+      }
+    ],
+    "办理记录": [
+      {
+        "word": "查询乙",
+        "keys": [
+          "ref",
+          "page"
+        ],
+        "actual": "查询乙",
+        "rows": [
+          "入职"
+        ]
+      },
+      {
+        "word": "515零行甲",
+        "keys": [
+          "ref",
+          "page"
+        ],
+        "actual": "515零行甲",
+        "rows": []
+      },
+      {
+        "word": "515零行乙",
+        "keys": [
+          "ref",
+          "page"
+        ],
+        "actual": "515零行乙",
+        "rows": []
+      },
+      {
+        "dir": "back",
+        "server": "515零行甲",
+        "actual": "515零行甲",
+        "rows": []
+      },
+      {
+        "dir": "back",
+        "server": "查询乙",
+        "actual": "查询乙",
+        "rows": [
+          "入职"
+        ]
+      },
+      {
+        "dir": "forward",
+        "server": "515零行甲",
+        "actual": "515零行甲",
+        "rows": []
+      }
+    ]
+  },
+  "原薪酬反例": {
+    "原值": "300.00",
+    "行改值": "451",
+    "按Esc": "行关闭，未显示继续编辑",
+    "第二页预期": "21–22 / 22",
+    "第二页稳定后实测": "1–20 / 22",
+    "对照职级": "21–22 / 22"
+  },
+  "候选首败与再验": {
+    "首轮交互": "8 项中 6 项通过。录用旧书签恢复和清空后的导航等待修正后，相关 6 项通过。",
+    "扩展异常": "招聘只读和联系方式通过。薪酬撤权恢复测试改为重读本页权限，定向通过。",
+    "首次完整冒烟": "21 项通过，未含后补的显式空引用断言。",
+    "补充空引用后的整组": "20/21，受控读取失败未稳定显示。",
+    "故障持续到手工重试后": "只读录用场景连续 4 次通过。"
+  },
+  "集成": {
+    "命令": "make integration",
+    "GOFLAGS": "-run=^(TestOfferQueryCurrentAccessAndLifetime|TestRecruitingOfferReservationAndDecision|TestAcceptedOfferConvertsItsOwnReservationOnce|TestOfferHireWithoutReservedSeatsAndIncompleteIdentity|TestT07ExactCurrentMigrationSetAdmission|TestCompensationUpgradeFromReleasedLedgers|TestCompensationPlan.*|TestLeaveRegisterUsesLastActiveDepartmentAndFieldGrant)$ -v",
+    "通过根用例": [
+      "TestCompensationPlanFixedAndPermissions",
+      "TestCompensationPlanSharedRatesAndAdoptions",
+      "TestCompensationPlanLegacyInactiveDates",
+      "TestCompensationPlanScopedReferences",
+      "TestCompensationPlanReferenceOnlyAndGradeMapping",
+      "TestCompensationPlanGradeChangeAndOriginalScope",
+      "TestAcceptedOfferConvertsItsOwnReservationOnce",
+      "TestOfferHireWithoutReservedSeatsAndIncompleteIdentity",
+      "TestLeaveRegisterUsesLastActiveDepartmentAndFieldGrant",
+      "TestRecruitingOfferReservationAndDecision",
+      "TestOfferQueryCurrentAccessAndLifetime",
+      "TestCompensationUpgradeFromReleasedLedgers",
+      "TestT07ExactCurrentMigrationSetAdmission"
+    ],
+    "旧账本升级场景": 37,
+    "准入场景": 54
+  },
+  "浏览器": {
+    "版本": "Chromium 140.0.7339.186",
+    "桌面": "1440×900，100%",
+    "原生缩放": "1280×900 / DPR 1 → 640×450 / DPR 2 → 1280×900 / DPR 1",
+    "命令": "python3 scripts/local-bu.py smoke --profile smoke-515-verified-f --fixed-web -- --no-deps --grep '515|210 薪酬计划企业通用|210 计划并发重读|210 计划列表按状态|210 薪标列表独立|M04 办理列表的姓名慢|M04 到期姓名引用|M04 人员名录的延迟响应|M05 录用预留与本人接受|504 六种弹框与变体.*1440|人员名录重试失败' --output .local/515/verified-smoke",
+    "通过用例": [
+      {
+        "file": "tests/e2e/compensation-plans210.spec.ts",
+        "case": "210 薪酬计划企业通用、十月津贴、取消与原件 900",
+        "duration": "10.8s"
+      },
+      {
+        "file": "tests/e2e/compensation-plans210.spec.ts",
+        "case": "210 计划并发重读和丢失响应查回",
+        "duration": "10.4s"
+      },
+      {
+        "file": "tests/e2e/compensation-plans210.spec.ts",
+        "case": "210 计划列表按状态查询、失败重试与保留搜索草稿",
+        "duration": "10.3s"
+      },
+      {
+        "file": "tests/e2e/compensation-plans210.spec.ts",
+        "case": "515 组成项本行与整份的退出、归焦和原修订",
+        "duration": "10.9s"
+      },
+      {
+        "file": "tests/e2e/compensation-plans210.spec.ts",
+        "case": "515 组成项原生 200% 连续退出",
+        "duration": "12.7s"
+      },
+      {
+        "file": "tests/e2e/compensation-plans210.spec.ts",
+        "case": "515 薪酬计划与职级第二页往返、页长和真实缩页",
+        "duration": "19.8s"
+      },
+      {
+        "file": "tests/e2e/compensation-plans210.spec.ts",
+        "case": "515 薪酬计划原生 200% 第二页键盘返回",
+        "duration": "10.0s"
+      },
+      {
+        "file": "tests/e2e/compensation210.spec.ts",
+        "case": "210 薪标列表独立金额列、组合条件、取消还焦及受限投影",
+        "duration": "13.7s"
+      },
+      {
+        "file": "tests/e2e/first-hire.spec.ts",
+        "case": "M05 录用预留与本人接受 1440x900",
+        "duration": "5.6s"
+      },
+      {
+        "file": "tests/e2e/first-hire.spec.ts",
+        "case": "M05 录用预留与本人接受 原生200%",
+        "duration": "9.3s"
+      },
+      {
+        "file": "tests/e2e/first-hire.spec.ts",
+        "case": "M04 人员名录的延迟响应保留姓名草稿及搜索返回位置",
+        "duration": "3.3s"
+      },
+      {
+        "file": "tests/e2e/first-hire.spec.ts",
+        "case": "人员名录重试失败的查询步骤并保留后来输入的草稿",
+        "duration": "2.7s"
+      },
+      {
+        "file": "tests/e2e/first-hire.spec.ts",
+        "case": "M04 办理列表的姓名慢应答保留新输入并遵从浏览器返回",
+        "duration": "3.5s"
+      },
+      {
+        "file": "tests/e2e/first-hire.spec.ts",
+        "case": "M04 到期姓名引用可重新查询，暂时失败和撤权各按当前条件处理",
+        "duration": "5.5s"
+      },
+      {
+        "file": "tests/e2e/first-hire.spec.ts",
+        "case": "515 录用获权条件、有行和零行历史",
+        "duration": "7.5s"
+      },
+      {
+        "file": "tests/e2e/first-hire.spec.ts",
+        "case": "515 录用原生 200% 查询往返",
+        "duration": "11.7s"
+      },
+      {
+        "file": "tests/e2e/first-hire.spec.ts",
+        "case": "515 办理记录获权条件、有行和零行历史",
+        "duration": "7.0s"
+      },
+      {
+        "file": "tests/e2e/first-hire.spec.ts",
+        "case": "515 办理记录原生 200% 查询往返",
+        "duration": "10.8s"
+      },
+      {
+        "file": "tests/e2e/first-hire.spec.ts",
+        "case": "515 录用只读经办人的重试、草稿、过期及撤权",
+        "duration": "5.6s"
+      },
+      {
+        "file": "tests/e2e/personnel.spec.ts",
+        "case": "515 人员联系方式的继续与放弃及名录查询历史对照",
+        "duration": "4.2s"
+      },
+      {
+        "file": "tests/e2e/personnel.spec.ts",
+        "case": "504 六种弹框与变体 1440×900",
+        "duration": "4.8s"
+      }
+    ]
+  },
+  "独立交互复审": {
+    "legacyScopedRef": true,
+    "issue503Retried": true,
+    "createCancelRestoresList": true,
+    "lateLegacyIssueAfterNavigation": "人员",
+    "plainWordReferrers": 0,
+    "backdropProtected": true,
+    "continueValue": "453.00",
+    "discardedValue": "300.00",
+    "chromium": "140.0.7339.186"
+  },
+  "最终冒烟构建": {
+    "profile": "smoke-515-verified-f",
+    "ports": {
+      "web": 45075,
+      "api": 46469,
+      "database": 48115
+    },
+    "commit": "7a433c7c4d17c3c6a20e3bc42a9bddb7193446dd",
+    "manifest": "cbf3de38fe77bd4d4e51d7409231cfe14e80870f4a6e4d21d68545d201c7c2b3",
+    "web": [
+      "assets/index-CBIchrlQ.js"
+    ],
+    "assets": 5,
+    "sources": 2232,
+    "apiSHA256": "31f640ed8aff0d75fe67b86c84c06e3149ee5bd05cd66089ad889b7d8546a7d2"
+  },
+  "用户入口": {
+    "原环境构建": {
+      "profile": "m01-profile-f",
+      "ports": {
+        "web": 4386,
+        "api": 8386,
+        "database": 54376
+      },
+      "commit": "c93d42c629d3bbb099636ca4650307a3d6e506f2",
+      "manifest": "c61aa865d22d1dd2447f80df74b07345db291f2a6734440f5fc929112b9a57d8",
+      "web": [
+        "assets/index-CBIchrlQ.js"
+      ],
+      "assets": 5,
+      "sources": 2232,
+      "apiSHA256": "31f640ed8aff0d75fe67b86c84c06e3149ee5bd05cd66089ad889b7d8546a7d2"
+    },
+    "薪酬合成库构建": {
+      "profile": "task515-f",
+      "ports": {
+        "web": 4545,
+        "api": 8545,
+        "database": 54545
+      },
+      "commit": "c93d42c629d3bbb099636ca4650307a3d6e506f2",
+      "manifest": "c61aa865d22d1dd2447f80df74b07345db291f2a6734440f5fc929112b9a57d8",
+      "web": [
+        "assets/index-CBIchrlQ.js"
+      ],
+      "assets": 5,
+      "sources": 2232,
+      "apiSHA256": "31f640ed8aff0d75fe67b86c84c06e3149ee5bd05cd66089ad889b7d8546a7d2"
+    },
+    "原环境从菜单及旧书签核对": [
+      {
+        "login": "admin",
+        "title": "招聘录用",
+        "match": 1,
+        "empty": 0,
+        "history": true,
+        "returnFocus": true,
+        "legacy": true,
+        "wordInAddress": false
+      },
+      {
+        "login": "admin",
+        "title": "办理记录",
+        "match": 3,
+        "empty": 0,
+        "history": true,
+        "returnFocus": true,
+        "legacy": false,
+        "wordInAddress": false
+      },
+      {
+        "login": "admin",
+        "bookmark": true,
+        "existingOffers": 2,
+        "existingRegister": 49,
+        "plansStatus": 404,
+        "writes": []
+      },
+      {
+        "login": "reader",
+        "bookmark": true,
+        "employmentStatus": 403,
+        "offersStatus": 403,
+        "plansStatus": 404,
+        "writes": []
+      }
+    ],
+    "薪酬可重复样本": {
+      "profile": "task515-f",
+      "web": 4545,
+      "query": "515分页样本",
+      "range": "21–22 / 22",
+      "row21": "d34861bd-3534-48cf-a3c5-6bf71b5fc5fb",
+      "code": "S515-21",
+      "amountAfterDiscard": "300.00",
+      "revision": "a4e86ccf-7a7f-4370-880e-fddaf1594448",
+      "focus": true,
+      "url": "http://127.0.0.1:4545/settings/compensation/plans?q=515%E5%88%86%E9%A1%B5%E6%A0%B7%E6%9C%AC&page=2",
+      "chromium": "140.0.7339.186"
+    },
+    "原库升级前后相同的表摘要": [
+      {
+        "对象": "档案",
+        "行数": 25,
+        "整表行内容摘要": "2729754252eb9c37eb818277188cc6dc"
+      },
+      {
+        "对象": "录用",
+        "行数": 2,
+        "整表行内容摘要": "927e3cea4469ad31fdda136a38e3b5ba"
+      },
+      {
+        "对象": "录用修订",
+        "行数": 9,
+        "整表行内容摘要": "d9803dfa05455f021c8be9687b52350a"
+      },
+      {
+        "对象": "人事办理",
+        "行数": 50,
+        "整表行内容摘要": "fdc34b6fd8cc55a675669a7bdf7cc7c0"
+      },
+      {
+        "对象": "计划",
+        "行数": 0,
+        "整表行内容摘要": null
+      },
+      {
+        "对象": "授权修订",
+        "行数": 230,
+        "整表行内容摘要": "0d96baa8d7c315adb45a7fa4bc5bbb0a"
+      }
+    ]
+  }
+}

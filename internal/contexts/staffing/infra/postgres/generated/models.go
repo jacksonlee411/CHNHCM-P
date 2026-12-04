@@ -577,6 +577,13 @@ type CompensationBonusCycle struct {
 	Policy       []byte
 }
 
+type CompensationBonusCycleClosure struct {
+	InstanceID string
+	CycleID    string
+	OperatorID string
+	RecordedAt pgtype.Timestamptz
+}
+
 type CompensationBonusFunding struct {
 	InstanceID string
 	CycleID    string
@@ -791,6 +798,63 @@ type CompensationPlanVersion struct {
 	PreviousUntil    pgtype.Date
 	Operator         []byte
 	RecordedAt       pgtype.Timestamptz
+}
+
+type CompensationRaiseAllocation struct {
+	InstanceID   string
+	LineID       string
+	Version      int32
+	State        string
+	Parts        []byte
+	Costs        []byte
+	BasisToken   string
+	AwardID      pgtype.UUID
+	Revision     pgtype.UUID
+	SubmissionID pgtype.UUID
+	OperatorID   string
+	RecordedAt   pgtype.Timestamptz
+}
+
+type CompensationRaiseBudgetEntry struct {
+	InstanceID     string
+	LineID         string
+	Version        int32
+	Reference      string
+	ReservedDelta  int64
+	CommittedDelta int64
+}
+
+type CompensationRaiseCycle struct {
+	InstanceID   string
+	ID           string
+	EnterpriseID string
+	Policy       []byte
+}
+
+type CompensationRaiseLine struct {
+	InstanceID   string
+	ID           string
+	CycleID      string
+	AssignmentID string
+	PersonID     string
+	RecordNumber int32
+	Basis        []byte
+}
+
+type CompensationRaisePool struct {
+	InstanceID string
+	CycleID    string
+	Reference  string
+	Measure    string
+	Funded     int64
+}
+
+type CompensationRaiseReceipt struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	Digest     []byte
+	Fact       []byte
 }
 
 type ConfigurationPlanRecommendationPeriod struct {
@@ -2366,6 +2430,16 @@ type RecruitingOfferHead struct {
 	InstanceID string
 	OfferID    string
 	Version    string
+}
+
+type RecruitingOfferQuery struct {
+	InstanceID string
+	Subject    string
+	SessionID  string
+	Ref        string
+	PersonID   pgtype.UUID
+	Keyword    string
+	ExpiresAt  pgtype.Timestamptz
 }
 
 type RecruitingOfferRevisedTerm struct {

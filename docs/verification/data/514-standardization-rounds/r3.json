@@ -1,0 +1,473 @@
+{
+  "round": "r3",
+  "role": "admin",
+  "zoom": 100,
+  "observations": [
+    {
+      "test": "目录逐类核对",
+      "out": {
+        "list": 75,
+        "uniqueTypes": 75,
+        "registeredTypes": 75,
+        "modules": 15,
+        "parentDescriptions": 30,
+        "entries": 32,
+        "anomalies": [],
+        "mixedEntryDecisions": []
+      }
+    },
+    {
+      "test": "person",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "人员"
+        ],
+        "path": "/personnel/employees",
+        "heading": "人员",
+        "denied": false
+      }
+    },
+    {
+      "test": "addrtype",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "人员配置",
+          "地址类型"
+        ],
+        "path": "/settings/personnel/address-types",
+        "heading": "地址类型",
+        "denied": false
+      }
+    },
+    {
+      "test": "enterprise",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "组织配置",
+          "企业"
+        ],
+        "path": "/settings/organization/enterprise",
+        "heading": "LOCAL · 本地学习企业",
+        "denied": false
+      }
+    },
+    {
+      "test": "bu",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "组织配置",
+          "业务单元"
+        ],
+        "path": "/settings/organization/business-units",
+        "heading": "业务单元",
+        "denied": false
+      }
+    },
+    {
+      "test": "dept",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "部门"
+        ],
+        "path": "/settings/organization/departments",
+        "heading": "部门",
+        "denied": false
+      }
+    },
+    {
+      "test": "country",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "基础资料",
+          "国家/地区"
+        ],
+        "path": "/settings/basic-data/country-regions",
+        "heading": "国家/地区",
+        "denied": false
+      }
+    },
+    {
+      "test": "geo",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "基础资料",
+          "行政区划"
+        ],
+        "path": "/settings/basic-data/geo-areas",
+        "heading": "行政区划",
+        "denied": false
+      }
+    },
+    {
+      "test": "location",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "组织配置",
+          "地点"
+        ],
+        "path": "/settings/organization/locations",
+        "heading": "地点",
+        "denied": false
+      }
+    },
+    {
+      "test": "legal",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "组织配置",
+          "法律实体"
+        ],
+        "path": "/settings/organization/legal-entities",
+        "heading": "法律实体",
+        "denied": false
+      }
+    },
+    {
+      "test": "function",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "职务配置",
+          "职类"
+        ],
+        "path": "/settings/staffing/job-functions",
+        "heading": "职类",
+        "denied": false
+      }
+    },
+    {
+      "test": "family",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "职务配置",
+          "职务系列"
+        ],
+        "path": "/settings/staffing/job-families",
+        "heading": "职务系列",
+        "denied": false
+      }
+    },
+    {
+      "test": "job",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "职务配置",
+          "职务"
+        ],
+        "path": "/settings/staffing/jobs",
+        "heading": "职务",
+        "denied": false
+      }
+    },
+    {
+      "test": "grade",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "职务配置",
+          "职级"
+        ],
+        "path": "/settings/staffing/grades",
+        "heading": "职级",
+        "denied": false
+      }
+    },
+    {
+      "test": "ladder",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "职务配置",
+          "职级阶梯"
+        ],
+        "path": "/settings/staffing/grade-ladders",
+        "heading": "职级阶梯",
+        "denied": false
+      }
+    },
+    {
+      "test": "position",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "职务配置",
+          "岗位"
+        ],
+        "path": "/settings/staffing/positions",
+        "heading": "岗位",
+        "denied": false
+      }
+    },
+    {
+      "test": "quota",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "职务配置",
+          "部门编制分配"
+        ],
+        "path": "/settings/staffing/quotas",
+        "heading": "部门编制统计",
+        "denied": false
+      }
+    },
+    {
+      "test": "staffrule",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "职务配置",
+          "任职与占编规则"
+        ],
+        "path": "/settings/staffing/assignment-policies",
+        "heading": "任职与占编规则",
+        "denied": false
+      }
+    },
+    {
+      "test": "action",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "人员",
+          "人事事务",
+          "办理记录"
+        ],
+        "path": "/personnel/actions",
+        "heading": "办理记录",
+        "denied": false
+      }
+    },
+    {
+      "test": "offer",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "人员",
+          "招聘",
+          "招聘录用"
+        ],
+        "path": "/recruiting/offers",
+        "heading": "招聘录用",
+        "denied": false
+      }
+    },
+    {
+      "test": "rate",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "薪酬配置",
+          "职级薪酬标准"
+        ],
+        "path": "/settings/compensation/grade-rates",
+        "heading": "职级薪酬标准",
+        "denied": false
+      }
+    },
+    {
+      "test": "plan",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "薪酬配置",
+          "薪酬计划"
+        ],
+        "path": "/settings/compensation/plans",
+        "heading": "薪酬计划",
+        "denied": false
+      }
+    },
+    {
+      "test": "account",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "安全管理",
+          "账号"
+        ],
+        "path": "/settings/security/accounts",
+        "heading": "账号",
+        "denied": false
+      }
+    },
+    {
+      "test": "role",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "安全管理",
+          "角色"
+        ],
+        "path": "/settings/security/roles",
+        "heading": "角色",
+        "denied": false
+      }
+    },
+    {
+      "test": "grant",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "安全管理",
+          "授权"
+        ],
+        "path": "/settings/security/grants",
+        "heading": "授权",
+        "denied": false
+      }
+    },
+    {
+      "test": "payroll",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "工资",
+          "工资核算",
+          "工资工作台"
+        ],
+        "path": "/payroll/workbench",
+        "heading": "工资工作台",
+        "denied": false
+      }
+    },
+    {
+      "test": "payGroup",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "工资",
+          "工资配置",
+          "核算基础"
+        ],
+        "path": "/payroll/config/groups",
+        "heading": "核算基础",
+        "denied": false
+      }
+    },
+    {
+      "test": "payDefinition",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "工资",
+          "工资配置",
+          "核算基础",
+          "工资定义"
+        ],
+        "path": "/payroll/config/groups/definitions",
+        "heading": "工资定义",
+        "denied": false
+      }
+    },
+    {
+      "test": "payCalendar",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "工资",
+          "工资配置",
+          "工资日历"
+        ],
+        "path": "/payroll/config/calendars",
+        "heading": "工资日历",
+        "denied": false
+      }
+    },
+    {
+      "test": "payMembership",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "工资",
+          "工资配置",
+          "计薪归属"
+        ],
+        "path": "/payroll/config/memberships",
+        "heading": "计薪归属",
+        "denied": false
+      }
+    },
+    {
+      "test": "payMapping",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "工资",
+          "工资配置",
+          "工资项目对应"
+        ],
+        "path": "/payroll/config/mappings",
+        "heading": "工资项目对应",
+        "denied": false
+      }
+    },
+    {
+      "test": "planRecommendation",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "设置",
+          "薪酬配置",
+          "计划适用与推荐"
+        ],
+        "path": "/settings/compensation/plan-recommendations",
+        "heading": "计划适用与推荐",
+        "denied": false
+      }
+    },
+    {
+      "test": "bonusCycle",
+      "out": {
+        "entryAuthorized": true,
+        "menu": [
+          "薪酬管理",
+          "调薪与奖金周期"
+        ],
+        "path": "/compensation/bonus-cycles",
+        "heading": "调薪与奖金周期",
+        "denied": false
+      }
+    }
+  ],
+  "viewport": [
+    1440,
+    900,
+    1
+  ],
+  "webBuild": "index-FiEmpb4b.js",
+  "startedAt": "2026-12-03T15:36:42.514Z",
+  "complete": true,
+  "finishedAt": "2026-12-03T15:36:54.920Z"
+}

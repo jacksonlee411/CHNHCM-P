@@ -78,6 +78,11 @@ func ManagementCatalog() []access.CatalogAction {
 	add("payroll.publish", "发布工资单", "工资 → 工资工作台", "publishPayslip")
 	add("payment.reconcile", "办理工资付款及核销", "工资 → 工资工作台", "recordBankReceipt")
 	const bonusMenu = "薪酬管理 → 调薪与奖金周期"
+	add("raise.allocate", "办理调薪预占与释放", bonusMenu, "applyRaiseAction")
+	add("raise.confirm", "确认周期调薪", bonusMenu, "applyRaiseAction")
+	add("raise.read", "查看周期调薪", bonusMenu, "readRaiseCycle")
+	add("raise.manage", "建立周期调薪与冻结名单", bonusMenu, "createRaiseCycle")
+	add("raise.budget", "办理调薪预算", bonusMenu, "createRaiseCycle")
 	add("bonus.read", "查看奖金周期", bonusMenu, "readBonusCycle")
 	add("bonus.manage", "建册与冻结奖金名单", bonusMenu, "createBonusCycle")
 	add("bonus.allocate", "办理奖金预占与释放", bonusMenu, "applyBonusAction")
@@ -235,7 +240,7 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 			if scope.TargetKind != "enterprise" || !slices.Equal(fields.Read, []string{"quantity"}) || len(fields.Write) != 0 {
 				return false
 			}
-		case slices.Contains([]string{"tax.assess", "contribution.assess", "payroll.seal", "payroll.publish", "payment.reconcile", "cost.post", "bonus.read", "bonus.manage", "bonus.allocate", "bonus.grant", "bonus.budget", "bonus.performance"}, a):
+		case slices.Contains([]string{"tax.assess", "contribution.assess", "payroll.seal", "payroll.publish", "payment.reconcile", "cost.post", "raise.allocate", "raise.confirm", "raise.read", "raise.manage", "raise.budget", "bonus.read", "bonus.manage", "bonus.allocate", "bonus.grant", "bonus.budget", "bonus.performance"}, a):
 			if scope.TargetKind != "enterprise" || !slices.Equal(fields.Read, []string{"amount"}) || len(fields.Write) != 0 {
 				return false
 			}

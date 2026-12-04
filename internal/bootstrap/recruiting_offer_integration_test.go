@@ -3,8 +3,12 @@
 package bootstrap_test
 
 import (
+	"chnhcm.local/chnhcm/internal/bootstrap"
+	recruitdb "chnhcm.local/chnhcm/internal/contexts/recruiting/infra/postgres"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"maps"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -124,4 +128,113 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 	b.call("GET", path, nil, "", 403)
 	b.call("POST", "/api/v1/recruiting/submissions/"+key+"/resolve", M{}, "", 403)
 	b.call("POST", path, doc, key, 403)
+}
+
+func TestOfferQueryCurrentAccessAndLifetime(t *testing.T) {
+	type M = map[string]any
+	x := setupAssignment(t)
+	b, db := x.h.b, x.h.f
+	const path = "/api/v1/recruiting/offers"
+	day := "2027-04-01"
+	rules := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": rules["version"], "row": M{"id": f.NewID(), "category": "Employee", "purpose": "recruit", "mode": "JobOnly", "from": day}}, f.NewID(), 200)
+	var people, offers []string
+	for _, sample := range []struct{ name, number string }{{"候选甲é", "通知-01"}, {"候选乙", "通知-02"}} {
+		person := b.call("POST", "/api/v1/persons", M{"submissionId": f.NewID(), "name": sample.name}, "", 200)["id"].(string)
+		offer := b.call("POST", path, M{"operation": "issue", "businessDate": day, "basis": "合成通知", "terms": M{"number": sample.number, "person": person, "employer": x.entity, "department": x.dep, "job": x.job, "arrival": day, "reserveFrom": day}}, f.NewID(), 200)
+		people = append(people, person)
+		offers = append(offers, offer["id"].(string))
+	}
+	issue := func(actor *browser, keyword, person string) string {
+		t.Helper()
+		result := actor.call("POST", path+"/queries", M{"keyword": keyword, "person": person}, "", 200)
+		ref, ok := result["ref"].(string)
+		if !ok || !f.ValidID(ref) || len(result) != 1 {
+			t.Fatal("签发结果应只含查询引用")
+		}
+		return ref
+	}
+	read := func(actor *browser, params, keyword string, expect ...string) {
+		t.Helper()
+		result := actor.call("GET", path+params, nil, "", 200)
+		rows := result["offers"].([]any)
+		if result["keyword"] != keyword || len(rows) != len(expect) {
+			t.Fatalf("条件 %q 返回 %q 和 %d 行，预期 %d 行", keyword, result["keyword"], len(rows), len(expect))
+		}
+		for i, id := range expect {
+			if rows[i].(M)["id"] != id {
+				t.Fatal("行身份或排序错误")
+			}
+		}
+	}
+	refused := func(actor *browser, ref string, status int) {
+		t.Helper()
+		response := actor.call("GET", path+"?ref="+ref, nil, "", status)
+		if response["keyword"] != nil || response["offers"] != nil {
+			t.Fatal("不可用引用返回了条件或录用")
+		}
+	}
+	reader := db.login("reader", db.readPassword)
+	db.exec("DELETE FROM access.fixture_person_grant WHERE principal_id=$1", reader.subject)
+	db.exec("INSERT INTO access.offer_grant(instance_id,principal_id,action,person_id) VALUES($1,$2,'read',$3)", db.instance, reader.subject, people[0])
+	reader.call("POST", "/api/v1/persons/queries", M{"keyword": "甲"}, "", 403)
+	read(b, "", "", offers...)
+	read(b, "?person="+people[1], "", offers[1])
+	read(reader, "", "", offers[0])
+	ref := issue(reader, " 甲e\u0301 ", "")
+	read(reader, "?ref="+ref, "甲é", offers[0])
+	read(reader, "?ref="+issue(reader, "02", ""), "02")
+	read(reader, "?ref="+issue(reader, "01", ""), "01", offers[0])
+	scoped := issue(reader, "通知", people[0])
+	read(reader, "?person="+people[0]+"&ref="+scoped, "通知", offers[0])
+	refused(reader, scoped, 404)
+	reader.call("POST", path+"/queries", M{"keyword": "乙", "person": people[1]}, "", 403)
+	refused(b, ref, 404)
+	second := db.login("reader", db.readPassword)
+	refused(second, ref, 404)
+	for _, bad := range []string{"", "bad", f.NewID()} {
+		refused(reader, bad, 404)
+	}
+	reader.call("POST", path+"/queries", M{"keyword": strings.Repeat("甲", 201)}, "", 400)
+	reader.call("POST", path+"/queries", M{"keyword": "  "}, "", 400)
+	issue(reader, strings.Repeat("甲", 200), "")
+	noCSRF := *reader
+	noCSRF.csrf = ""
+	noCSRF.call("POST", path+"/queries", M{"keyword": "甲"}, "", 403)
+	other := &fixture{t: t, ctx: db.ctx, admin: db.admin, instance: f.NewID(), password: db.password}
+	init := x.init
+	init.Instance = other.instance
+	must(t, bootstrap.Initialize(db.ctx, db.admin, init))
+	var err error
+	other.runtime, err = bootstrap.Open(db.ctx, db.runtime.Pool.Config().ConnString(), other.instance)
+	must(t, err)
+	t.Cleanup(other.runtime.Close)
+	api := &bootstrap.API{Runtime: other.runtime, InsecureLocal: true}
+	other.server = httptest.NewUnstartedServer(nil)
+	api.Origin = "http://" + other.server.Listener.Addr().String()
+	other.server.Config.Handler = api.Handler()
+	other.server.Start()
+	t.Cleanup(other.server.Close)
+	foreign := other.login("admin", other.password)
+	read(foreign, "", "")
+	refused(foreign, ref, 404)
+	if db.scalar("SELECT count(*) FROM recruiting.offer_query WHERE ref=$1 AND expires_at BETWEEN clock_timestamp()+interval '29 minutes' AND clock_timestamp()+interval '30 minutes'", ref) != 1 {
+		t.Fatal("引用未按签发时间计时")
+	}
+	db.exec("UPDATE recruiting.offer_query SET expires_at=clock_timestamp()-interval '1 second' WHERE ref=$1", ref)
+	refused(reader, ref, 404)
+	cleanup := &recruitdb.Store{Pool: db.runtime.Pool, Instance: db.instance}
+	must(t, cleanup.Sweep(db.ctx))
+	if db.scalar("SELECT count(*) FROM recruiting.offer_query WHERE ref=$1", ref) != 0 {
+		t.Fatal("过期引用未回收")
+	}
+	db.exec("DELETE FROM access.offer_grant WHERE principal_id=$1", reader.subject)
+	refused(reader, scoped, 403)
+	reader.call("POST", path+"/queries", M{"keyword": "甲"}, "", 403)
+	adminRef := issue(b, "通知", "")
+	reader.call("DELETE", "/api/v1/session", nil, "", 204)
+	if db.scalar("SELECT count(*) FROM recruiting.offer_query WHERE subject=$1", reader.subject) != 0 {
+		t.Fatal("注销后仍保留查询正文")
+	}
+	read(b, "?ref="+adminRef, "通知", offers...)
 }

@@ -1,0 +1,80 @@
+{
+  "round": "r2",
+  "role": "admin",
+  "zoom": 100,
+  "observations": [
+    {
+      "test": "地址类型净变化为零时取消",
+      "out": {
+        "openText": "新增",
+        "cancelText": "取消",
+        "firstDate": "1900-01-01",
+        "saveInitiallyEnabled": false,
+        "blankFormStayed": true,
+        "missingNativeInputs": 2,
+        "invalidFieldFocused": false,
+        "saveAfterRestoreEnabled": false,
+        "promptAfterRestore": false,
+        "realChangePrompt": true,
+        "continueKeepsValue": true
+      }
+    },
+    {
+      "test": "职级净变化为零时取消",
+      "out": {
+        "openText": "新建",
+        "cancelText": "取消",
+        "firstDate": "1900-01-01",
+        "saveInitiallyEnabled": true,
+        "blankFormStayed": true,
+        "missingNativeInputs": 2,
+        "invalidFieldFocused": true,
+        "saveAfterRestoreEnabled": true,
+        "promptAfterRestore": false,
+        "realChangePrompt": true,
+        "continueKeepsValue": true
+      }
+    },
+    {
+      "test": "工资组净变化为零时取消",
+      "out": {
+        "openText": "新建工资组",
+        "cancelText": "取消编辑",
+        "firstDate": "1900-01-01",
+        "saveInitiallyEnabled": true,
+        "blankFormStayed": true,
+        "missingNativeInputs": 3,
+        "invalidFieldFocused": true,
+        "saveAfterRestoreEnabled": true,
+        "promptAfterRestore": true,
+        "realChangePrompt": true,
+        "continueKeepsValue": true
+      }
+    },
+    {
+      "test": "工资定义净变化为零时取消",
+      "out": {
+        "openText": "新建定义",
+        "cancelText": "取消编辑",
+        "firstDate": "1900-01-01",
+        "saveInitiallyEnabled": true,
+        "blankFormStayed": true,
+        "missingNativeInputs": 2,
+        "invalidFieldFocused": true,
+        "saveAfterRestoreEnabled": true,
+        "promptAfterRestore": true,
+        "realChangePrompt": true,
+        "continueKeepsValue": true
+      }
+    }
+  ],
+  "viewport": [
+    1440,
+    900,
+    1
+  ],
+  "webBuild": "index-FiEmpb4b.js",
+  "startedAt": "2026-12-03T15:34:23.754Z",
+  "complete": true,
+  "finishedAt": "2026-12-03T15:34:31.452Z"
+}

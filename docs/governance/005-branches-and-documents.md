@@ -18,7 +18,7 @@
 | wt-dev-c | CHNHCM-200–299 | /home/vivobook/projects/CHNHCM-wt-dev-c |
 | wt-dev-d | CHNHCM-300–399 | /home/vivobook/projects/CHNHCM-wt-dev-d |
 | wt-dev-e | CHNHCM-400–499 | /home/vivobook/projects/CHNHCM-wt-dev-e |
-| wt-dev-f | CHNHCM-500–599 | /home/vivobook/projects/CHNHCM-wt-dev-f |
+| [wt-dev-f](#wt-dev-f-business-objects) | CHNHCM-500–599 | /home/vivobook/projects/CHNHCM-wt-dev-f |
 
 CHNHCM-000 保留未使用，600 以上暂不分配。编号范围是新仓独立决策，不沿用 CubeBox 的非字母顺序分配。号段属于协作分支，不代表领域归属；领域责任仍由上下文登记控制。
 
@@ -27,6 +27,19 @@ CHNHCM-000 保留未使用，600 以上暂不分配。编号范围是新仓独�
 `wt-dev-a` 至 `wt-dev-f` 在[分支登记表](registry.json)的 `fixed_branches` 中各有一条记录。`primary_workstream` 填写该分支长期牵头的工作，分工尚待确认时填 `null`。长期分工调整后，更新该分支的这一字段。
 
 阶段交付的牵头分支、协作分支及各自的实施和验收责任写入 `docs/plans/` 下的编号计划。计划归档后，分支继续按已登记的主线开展工作。当前任务从[在办计划](catalog/README.md#catalog-in-progress)查阅。文档的 `owner_branch` 记录编号所属分支，业务事实及接口归属按模块维护。[014 文档元数据](014-document-management.md#31-编号文档元数据) · [领域上下文登记](../architecture/contexts.json)
+
+<a id="wt-dev-f-business-objects"></a>
+
+### 2.2 wt-dev-f 分支分工
+
+`wt-dev-f` 负责推进业务对象目录的完整性，以及不同对象在页面设计、交互和用语上的一致性。优先处理会让经办人找错入口、误判操作结果，或为同一任务学习两套操作的差异。
+
+- **核对目录。** 从正常菜单、对象详情和页内明细反查产品类型登记，找出遗漏、重复或入口过时的对象。核对中文名、父子归属、一次保存的范围、现行合同和验证证据，与所属模块维护者补齐登记。[目录登记规则](../architecture/316-object-and-configuration-models.md#business-object-register) · [产品类型登记](../../internal/bootstrap/objectcatalog/register.json)
+- **对照列表、详情和表单。** 选取能办理同类任务的多个对象，在同一构建、可比权限和记录状态下，从各自的正常菜单逐页对照。列表看筛选何时生效、从详情返回能否回到原行。详情看对象身份、动作位置和历史入口。表单看字段布局、保存与取消、未保存提示和焦点去向。对外观相同的控件，实际操作并核对结果。[共享页面与维护模板](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-maintenance-templates)
+- **统一概念和动作的用语。** 对照目录、菜单、标题、字段、按钮及反馈，找出同义异名和同名异义。例如，个人地址与薪酬计划组成项都可先修改一行，再保存整份资料。核对两处的按钮是否清楚区分「应用到本页草稿」和「保存整份资料」，为相同动作采用一致的用语。[术语命名规则](015-terminology-naming.md) · [共享动作约定](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-actions)
+- **说明应保留的差异。** 权限、日期口径、保存范围或办理后果确有不同时，在对象合同中写明适用条件和理由。例如，部门详情可以选择生效记录，人员的个人资料页直接打开现行档案。[部门详情](../specs/m02/119-department-functional-design.md) · [个人资料](../specs/m01/505-personal-profile-contract.md)
+
+每项结论写明对照对象、页面入口、实际差异和建议。F 分支推动共用做法写入共享规范，并回到相关页面复核。单一模块的功能缺陷由所属模块维护者处理，F 分支交接问题的入口、表现和影响。调查编号、办理进度和保留差异的理由统一在独立台账续记。[514 跨对象标准化长期跟踪台账](514-cross-object-standardization.md)
 
 ## 3 文档登记与编号例外
 
@@ -67,6 +80,8 @@ git branch --show-current
 远程地址、可见性与默认分支由登记表持有；未配置远程时不运行 fetch/push，也不把本地 refs 称为远程备份。远程创建、推送、PR、合并及同步分别以用户授权范围为准。新仓首次发布先推送 main 的初始化提交，再推送开发分支，通过 PR 集成业务实现；不得将已有远程仓库当作空仓覆盖。
 
 **一个源分支在同一时间通常只保留一个开放 PR，草稿也计入。** 开 PR 前先按源分支和交付范围查现有 PR。同一交付的阶段成果、评审修订和补验都更新原 PR。若多个阶段分支逐级包含前序提交，同一交付只保留一个面向 `main` 的累计 PR。
+
+**所有 PR 的标题以源分支所属工作区结尾。** 开始评审、发草稿和改标题都用「主题(工作区)」，括号使用半角。六个开发工作区用小写字母 `(a)` 至 `(f)`，主工作区用 `(main)`。例如 `wt-dev-f` 或从它开出的 `trial/wt-dev-f-catalog` 提交「修复目录查询与返回(f)」，`delivery/payroll-period-c` 提交「修复工资所属期(c)」。临时、修复及交付分支继承实际归属，跨模块工作按提交方的工作区填写。分支名未标明归属时，由提交者在标题声明，评审时核对。各目标分支的 PR 均需通过 `pr-title` 检查。
 
 原 PR 合并或关闭后，固定分支可承接下一项交付。需要并行、独立合并的任务各用一个源分支和一个 PR。有前后依赖且需分次合入时，先合入前一阶段，再基于更新后的 `main` 提交后一阶段的增量。确需同一源分支同时向不同目标分支交付时，在各 PR 中写明目标和原因，并相互关联。
 

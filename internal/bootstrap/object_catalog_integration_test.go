@@ -42,7 +42,7 @@ func TestAccessManagementBusinessObjectCatalog(t *testing.T) {
 		names[key] = name
 		for field := range row {
 			switch field {
-			case "key", "name", "module", "model", "menu", "unit", "identity", "dates", "parent",
+			case "key", "name", "aliases", "module", "model", "menu", "unit", "identity", "dates", "parent",
 				"roles", "entrySummary", "lifecycle", "selection", "verifiedScope", "reviewConditions",
 				"contract", "pageSource", "serverSource", "testCases", "evidence":
 			default:
@@ -68,6 +68,13 @@ func TestAccessManagementBusinessObjectCatalog(t *testing.T) {
 			!strings.Contains(row["roles"].(string), "核算员")) {
 			t.Fatal("工资试算未带实际办理角色及结果实现")
 		}
+		menu := row["menu"].(string)
+		if strings.Contains(menu, "人员名录") || strings.Contains(row["entrySummary"].(string), "人员名录") {
+			t.Fatalf("%s 的现行入口仍指向人员名录", key)
+		}
+		if detail["entryPath"] == "/personnel/employees" && menu != "人员 → 人员" && !strings.HasPrefix(menu, "人员 → 人员 → ") {
+			t.Fatalf("%s 的目录路径与人员入口不符: %s", key, menu)
+		}
 	}
 	if names["payTrial"] != "工资试算" || names["contract"] != "工作关系合同" || names["payDelivery"] != "基本工资核定下发" {
 		t.Fatal("missing shipped object types")
@@ -81,9 +88,21 @@ func TestAccessManagementBusinessObjectCatalog(t *testing.T) {
 	_, err = bootstrap.RecoverManagement(f.ctx, f.admin, f.instance, appointed)
 	must(t, err)
 	governor := f.login(appointed.Login, appointed.Password)
-	item := governor.call("GET", path+"/component", nil, "", 200)
-	if item["parentName"] != "薪酬计划" || item["entryPath"] != nil || item["entryUnavailable"] != nil {
-		t.Fatalf("目录和业务权限未独立裁决: %v", item)
+	for _, pair := range []struct{ key, parent, entry string }{
+		{"component", "薪酬计划", "/settings/compensation/plans"},
+		{"payCalendar", "工资组", "/payroll/config/calendars"},
+		{"paymentLine", "工资付款请求", "/payroll/workbench"},
+		{"payrollJournalLine", "工资成本凭证", "/payroll/workbench"},
+	} {
+		detail := path + "/" + pair.key
+		reader.call("GET", detail, nil, "", 403)
+		if got := admin.call("GET", detail, nil, "", 200)["entryPath"]; got != pair.entry {
+			t.Fatalf("%s 的管理员办理入口为 %v", pair.key, got)
+		}
+		item := governor.call("GET", detail, nil, "", 200)
+		if item["parentName"] != pair.parent || item["entryPath"] != nil || item["entryUnavailable"] != nil {
+			t.Fatalf("%s 的目录和办理权限未独立裁决", pair.key)
+		}
 	}
 	if !viewMgmt(t, governor, "context").CanReadObjectCatalog || viewMgmt(t, reader, "context").CanReadObjectCatalog {
 		t.Fatal("incorrect catalog menu authorization")

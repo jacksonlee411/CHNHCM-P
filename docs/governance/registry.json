@@ -65,7 +65,7 @@
     },
     {
       "branch": "wt-dev-f",
-      "primary_workstream": null,
+      "primary_workstream": "推进业务对象目录的完整性，统筹跨对象列表、详情和表单的页面设计、交互与业务用语标准化，登记确有业务理由保留的差异。",
       "document_range": {
         "start": 500,
         "end": 599,
@@ -189,15 +189,15 @@
       "status": "active",
       "type": "governance",
       "modules": [],
-      "scope": "固定分支的工作树、主线分工和文档号段，以及开放 PR 和跨分支公共变更的协作与交付。",
+      "scope": "固定分支的工作树、主线分工和文档号段，以及开放 PR 和跨分支公共变更的协作与交付，含 F 分支的目录及跨对象标准化分工。",
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-03",
+        "date": "2026-12-04",
         "reviewer": "Codex（本次自审）",
-        "scope": "第 2.1 节长期主线的登记和调整，核对六个分支的取值、文档号段与阶段实施分工。",
+        "scope": "复核第 2.1 节六个固定分支长期主线的登记与调整，并按用户指定分工、316、012、015 和两份跨对象调查复核第 2.2 节及 F 的机器登记。",
         "result": "accepted",
-        "evidence": "docs/verification/005-fixed-branch-workstreams.md"
+        "evidence": "docs/verification/514-cross-object-standardization-rounds.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5061,6 +5061,67 @@
         "reason": "012、120 及人员、组织、职务与编制、任职、招聘、薪酬各对象合同已承接查询、现行定位与原件读取。",
         "previous_path": "docs/plans/513-effective-date-selection-remediation.md"
       }
+    },
+    {
+      "id": "CHNHCM-514",
+      "title": "业务对象目录与跨对象标准化长期跟踪台账",
+      "path": "docs/governance/514-cross-object-standardization.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "F 分支及各业务对象维护者",
+      "owner": null,
+      "status": "active",
+      "type": "governance",
+      "modules": [],
+      "scope": "长期追踪业务对象目录、页面设计、交互与用语的跨对象调查。维护稳定问题编号、保留差异、对象归属、实施计划与复验依据。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-04",
+        "reviewer": "Codex（本次自审）",
+        "scope": "正式采纳 03、04、05、11、18，核对同一 F 提交的专项复验、两个用户入口和其余原编号。",
+        "result": "accepted",
+        "evidence": "docs/verification/514-catalog-adoption.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-515",
+      "title": "四项优先跨对象交互问题实施方案",
+      "path": "docs/archive/plans/515-priority-cross-object-interactions.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "F 分支、招聘、任职、薪酬配置和 Web 验证维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M03",
+        "M04",
+        "M05",
+        "M09"
+      ],
+      "scope": "按 514 的 01、10、12、19 四项安排明细退出保护、录用查询引用、历史导航和零行条件恢复、薪酬计划稳定翻页的实施与分项验收。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-04",
+        "reviewer": "Codex（自审）",
+        "scope": "三轮方案评审、四项实现和参照对象、末两轮按真实菜单、现权、书签和构建复查。",
+        "result": "accepted",
+        "evidence": "docs/verification/515-priority-cross-object-acceptance.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-12-04",
+        "reason": "四项的取消、查询、历史和分页均已实测通过。4386 原址与 4545 合成计划入口完成复查。"
+      },
+      "archive": {
+        "date": "2026-12-04",
+        "reason": "212、401、507 的现行对象合同已承接组成项退出、录用姓名查询、历史条件恢复及分页规则。",
+        "previous_path": "docs/plans/515-priority-cross-object-interactions.md"
+      }
     }
   ],
   "first_slice": {
@@ -5176,7 +5237,9 @@
       },
       {
         "path": "docs/verification/005-fixed-branch-workstreams.md",
-        "related_documents": ["CHNHCM-005"],
+        "related_documents": [
+          "CHNHCM-005"
+        ],
         "format": "numbered",
         "status": "final",
         "date": "2026-12-03",
@@ -5205,7 +5268,9 @@
             "evidence": "docs/verification/005-fixed-branch-workstreams.md"
           }
         ],
-        "limitations": ["本次确认的长期分工仅涉及 wt-dev-a。"]
+        "limitations": [
+          "本次确认的长期分工仅涉及 wt-dev-a。"
+        ]
       },
       {
         "path": "docs/verification/031-assignment-base-pay-write-access.md",
@@ -33011,6 +33076,267 @@
         "conclusion": "26 类逐项核查，既有 16 项实库及 25 项浏览器回归通过，专项复现六项待处理问题。优先处理五月页面可确认四月工资。",
         "evidence_access": "repository",
         "follow_up": "docs/verification/223-annual-bonus.md"
+      },
+      {
+        "path": "docs/verification/514-cross-object-ui-assessment.md",
+        "related_documents": [
+          "CHNHCM-514",
+          "CHNHCM-316",
+          "CHNHCM-012",
+          "CHNHCM-015"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "f0215cec81f527c35150a7be29bb5600ec66231f",
+        "working_tree": "dirty",
+        "change_description": "受测产品取自本次 HEAD。基线外已有 F 分支职责、治理导航及登记的文档改动。",
+        "environment": "本工作树固定前端构建、真实 Go API 与 PostgreSQL。临时 profile f-ui-audit-e01176f5，Chromium 桌面 1440×900，关键路径另测原生 200%。",
+        "scope": "逐行统计业务对象目录，以正常菜单、同类查询、详情连续浏览和嵌套明细编辑作跨对象抽查，分辨共享约定和业务差异。",
+        "purpose": "assessment",
+        "conclusion": "75 类登记中有 21 条沿用旧人员入口。复现明细弹窗退出保护、列筛选应用和详情连续浏览的差异，另有两项可独立办理的事实需确认目录归属。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "按模块和父键核对全部已交付登记，逐词验证工资日历、国家/地区等实际入口在目录中的可发现性。",
+            "result": "failed",
+            "evidence": "docs/verification/data/514-cross-object-ui/observations.json"
+          },
+          {
+            "check": "比对列表有关键词草稿时应用列条件的结果，按共享约定应一次采用整组条件。",
+            "result": "failed",
+            "evidence": "docs/verification/data/514-cross-object-ui/observations.json"
+          },
+          {
+            "check": "改动一行后按 Escape，人员联系方式提供继续编辑，计划组成项丢弃行内金额输入。",
+            "result": "failed",
+            "evidence": "docs/verification/data/514-cross-object-ui/observations.json"
+          },
+          {
+            "check": "分别回到原列表焦点，核对整份取消保留原值、人员查询保护姓名以及不同角色的目录菜单。",
+            "result": "passed",
+            "evidence": "docs/verification/data/514-cross-object-ui/observations.json"
+          },
+          {
+            "check": "从已交付办理位置及保存身份反查拨付和会计期的目录归属。",
+            "result": "passed",
+            "evidence": "docs/verification/514-cross-object-ui-assessment.md"
+          }
+        ],
+        "limitations": [
+          "目录行数是全表盘点，页面实测为所列菜单和角色的样本。拨付与会计期依据现行源码及既有业务用例判定，本轮未重新运行发放或过账。"
+        ],
+        "follow_up": "docs/verification/514-cross-object-standardization-rounds.md"
+      },
+      {
+        "path": "docs/verification/514-cross-object-standardization-rounds.md",
+        "related_documents": [
+          "CHNHCM-514",
+          "CHNHCM-012",
+          "CHNHCM-015",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "c4acae73b61428c787111f63883311dece274db4",
+        "working_tree": "dirty",
+        "change_description": "第一至九轮基线为 f0215cec81f527c35150a7be29bb5600ec66231f。主线更新后合并至 c4acae73b61428c787111f63883311dece274db4，另查安全策略列表、授权表单与工资履行。",
+        "environment": "第一至九轮使用临时 f-rounds-4bd2370c、独立 Chromium 会话、真实 Web/Go/PostgreSQL 与两档倍率。第十、十一轮在 f-audit-r10-837ab1、f-audit-r11-e9c64d 两个独立实例使用同一新版固定构建。",
+        "scope": "汇总首轮发现，按轮独立从正常入口对照目录、列表、详情、表单和术语，登记新增、复现及保留差异。",
+        "purpose": "assessment",
+        "conclusion": "十一轮新增 10 项待统一和 5 项保留差异。累计 17 项待统一、2 项目录归属候选、9 项应保留。合入最新主线后，第十、十一轮连续零新增。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首轮九项待统一或待定归属、四项保留差异。",
+            "result": "passed",
+            "evidence": "docs/verification/514-cross-object-ui-assessment.md"
+          },
+          {
+            "check": "五个列表的查询草稿、姓名地址和浏览器后退。录用页及办理记录未满足对应恢复预期。",
+            "result": "failed",
+            "evidence": "docs/verification/data/514-standardization-rounds/r1.json"
+          },
+          {
+            "check": "四类配置新建与取消。工资组、工资定义在名称还原后仍提示放弃修改。",
+            "result": "failed",
+            "evidence": "docs/verification/data/514-standardization-rounds/r2.json"
+          },
+          {
+            "check": "75 类目录列表与详情、30 条父类型关系、32 个实际菜单入口及付款回执归属。",
+            "result": "passed",
+            "evidence": "docs/verification/data/514-standardization-rounds/r3.json"
+          },
+          {
+            "check": "六类详情的原生 200% 键盘查阅。法律实体用途页签打开独立页面。",
+            "result": "failed",
+            "evidence": "docs/verification/data/514-standardization-rounds/r4.json"
+          },
+          {
+            "check": "管理员和只读者的查询刷新、空结果及新建准入。相同无创建权下动作呈现不同。",
+            "result": "failed",
+            "evidence": "docs/verification/data/514-standardization-rounds/r5.json"
+          },
+          {
+            "check": "四类嵌套类型的父对象及办理入口。浏览器退回类型详情未恢复入口焦点。",
+            "result": "failed",
+            "evidence": "docs/verification/data/514-standardization-rounds/r6.json"
+          },
+          {
+            "check": "目录、职级、计划跨页查找。计划第二页自动退回第一页，鼠标和键盘均复现。",
+            "result": "failed",
+            "evidence": "docs/verification/data/514-standardization-rounds/r7.json"
+          },
+          {
+            "check": "四张表单双倍率复查日期、真实改动、还原值与取消。只扩充 13 的证据，零新增。",
+            "result": "passed",
+            "evidence": "docs/verification/data/514-standardization-rounds/r8.json"
+          },
+          {
+            "check": "两份明细草稿纵向核对，复现 01、02。第二轮连续零新增，达到本轮调查停止条件。",
+            "result": "passed",
+            "evidence": "docs/verification/data/514-standardization-rounds/r9.json"
+          },
+          {
+            "check": "同步后重新核对策略目录连续查询和带筛选的第二页书签。2 条实测通过，零新增。",
+            "result": "passed",
+            "evidence": "docs/verification/data/514-standardization-rounds/r10.json"
+          },
+          {
+            "check": "独立实例双倍率核对授予表单及工资履行，含双主体部分到账、连续更正与会计期开放。4 条实测通过，新构建连续两轮零新增。",
+            "result": "passed",
+            "evidence": "docs/verification/data/514-standardization-rounds/r11.json"
+          }
+        ],
+        "limitations": [
+          "逐类核对 75 项登记与 32 个办理入口；详情、表单、深层办理及角色按各轮样本检查。新基线补查主线涉及的查询、键盘和焦点路径。",
+          "M09 奖金拨付、M15 会计期间的登记单位待所属模块确认。停止条件针对本次检查样本，各项整改另行验收。"
+        ]
+      },
+      {
+        "path": "docs/verification/515-priority-cross-object-acceptance.md",
+        "related_documents": [
+          "CHNHCM-515",
+          "CHNHCM-514",
+          "CHNHCM-012",
+          "CHNHCM-212",
+          "CHNHCM-401",
+          "CHNHCM-507"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "c93d42c629d3bbb099636ca4650307a3d6e506f2",
+        "working_tree": "dirty",
+        "change_description": "基线 71a6882。最终产品与测试已提交，执行时工作区另有本次验收文稿。",
+        "environment": "F 工作树的固定构建、PostgreSQL 18.6、Go HTTP 及 Chromium 140.0.7339.186。4386 原卷、4545 合成库。",
+        "scope": "514 的 01、10、12、19，含 M01 联系方式及人员名录、M03 职级和职级薪酬标准对照。",
+        "purpose": "acceptance",
+        "conclusion": "514 的 01、10、12、19 已关闭。21 项浏览器、13 个定向集成根用例通过，末两轮无新增。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "基线组成项改值 Esc 丢失、录用姓名出现在地址且后退输入仍为后一词、薪酬计划回到首页。",
+            "result": "failed",
+            "evidence": "docs/verification/data/515-priority-interactions/results.json"
+          },
+          {
+            "check": "四项在桌面及原生缩放的候选实测、参照页、真实现权、旧账本和原修订。",
+            "result": "passed",
+            "evidence": "docs/verification/data/515-priority-interactions/results.json"
+          },
+          {
+            "check": "4386 从原书签及两个菜单复查，六表摘要相同。4545 第 21 条样本还原 300.00 并归焦。",
+            "result": "passed",
+            "evidence": "docs/verification/515-priority-cross-object-acceptance.md"
+          }
+        ],
+        "limitations": [
+          "本地合成业务数据，定向集成和浏览器回归。503 和延迟由浏览器控制，引用、权限及业务记录经真实服务读取。",
+          "4386 的原有两账号均缺少计划读权。可操作的 22 份薪酬计划保留在 4545。"
+        ]
+      },
+      {
+        "path": "docs/verification/514-catalog-and-recruiting-acceptance.md",
+        "related_documents": [
+          "CHNHCM-514",
+          "CHNHCM-515",
+          "CHNHCM-012",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "764425c0edc9be3f7b2aa1fca5f027d3f50f96c6",
+        "working_tree": "clean",
+        "change_description": "515 基线 bef8a8f，复用 56a2741，在 F 的 29dd7b9 上合入本地候选。两轮均在相同已提交的产品、测试和固定构建上运行。",
+        "environment": "F 独立候选工作树，两套独占临时 Web、Go API、PostgreSQL 18.6，Chromium 140.0.7339.186。桌面 1440×900 及原生 200%。",
+        "scope": "514-03、04、05、11、18。涵盖 7 个模块 21 条人员菜单路径、四个嵌套对象和三类目录身份。",
+        "purpose": "acceptance",
+        "conclusion": "五项本地候选通过。连续两轮各通过 make check、目录实库集成和 32 个浏览器用例，均无新增问题。正式采纳后回写 514 台账。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "515 基线一次应用得到 10 类，工资日历查无类型，办理页返回失焦。首版及后续复验新增同词后退残留草稿、原生放大滚动偏移与撤权标题移出视口。",
+            "result": "failed",
+            "evidence": "docs/verification/data/514-catalog-and-recruiting/results.json"
+          },
+          {
+            "check": "03 一次得到 plan、component。05 三个页面词和正式名各命中同一稳定类型。11 有行、零行、还原、提交及只读录用。",
+            "result": "passed",
+            "evidence": "docs/verification/514-catalog-and-recruiting-acceptance.md"
+          },
+          {
+            "check": "04 由目录核对再从正常菜单走完 21 条人员路径，核到各自栏目、办理页或原件。",
+            "result": "passed",
+            "evidence": "docs/verification/514-catalog-and-recruiting-acceptance.md"
+          },
+          {
+            "check": "18 四类对象逐一实库撤权，复核可见焦点、原行、页码和离开前的两处滚动值。两轮构建与运行证据相同。",
+            "result": "passed",
+            "evidence": "docs/verification/data/514-catalog-and-recruiting/results.json"
+          }
+        ],
+        "limitations": [
+          "使用合成样本，浏览器仅在故障和延迟场景控制应答。工资下发核到核定原件，工时与税费四页核到可办理入口。"
+        ],
+        "follow_up": "docs/verification/514-catalog-adoption.md"
+      },
+      {
+        "path": "docs/verification/514-catalog-adoption.md",
+        "related_documents": [
+          "CHNHCM-514",
+          "CHNHCM-515",
+          "CHNHCM-012",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "66de3758b0726fc85c40eadf17467fba3be3cca6",
+        "working_tree": "clean",
+        "change_description": "在 F 的 1b4e15c 上采纳 7635941，保留连续查询的后续输入、503 应答检查、原生放大后的可见焦点和列表位置。",
+        "environment": "独占临时 PostgreSQL 和 Chromium。F 手工环境 m01-profile-f（4386）及 task515-f（4545）原库原端口。",
+        "scope": "514 的 03、04、05、11、18 正式采纳。核对候选与 F 的重叠改动、两轮专项、现有档案与薪酬样本。",
+        "purpose": "handoff",
+        "conclusion": "五项按原编号关闭。F 上 32 个专项浏览器用例各实跑两次通过，两个原址与原有数据已复查。台账余 8 项待统一、2 项待判定目录归属。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "两轮目录、人员路径、招聘、真实撤权、共享返回与缩页专项，目录实库集成及 make check。",
+            "result": "passed",
+            "evidence": "docs/verification/514-catalog-adoption.md"
+          },
+          {
+            "check": "原 4386、4545 按各自现权从菜单查目录和旧样本，更新前后两库六表内容摘要及计数一致。",
+            "result": "passed",
+            "evidence": "docs/verification/514-catalog-adoption.md"
+          }
+        ],
+        "limitations": [
+          "独占环境使用合成样本，故障与延迟用可控应答。持久环境按既有角色和既有样本复查。"
+        ]
       },
       {
         "path": "docs/verification/143-capacity-plan-review.md",

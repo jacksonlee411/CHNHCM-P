@@ -35,9 +35,10 @@ type Store struct {
 }
 type unit struct {
 	*Store
-	tx    pgx.Tx
-	actor string
-	cred  f.Credentials
+	tx      pgx.Tx
+	actor   string
+	session string
+	cred    f.Credentials
 }
 
 func (s *Store) within(ctx context.Context, c f.Credentials, write bool, run func(context.Context, *unit) error) error {
@@ -51,7 +52,7 @@ func (s *Store) within(ctx context.Context, c f.Credentials, write bool, run fun
 	if e != nil {
 		return e
 	}
-	if e = run(dbtx.With(g.Bind(ctx), tx), &unit{s, tx, g.Principal().ID, c}); e != nil {
+	if e = run(dbtx.With(g.Bind(ctx), tx), &unit{Store: s, tx: tx, actor: g.Principal().ID, session: g.Principal().SessionID, cred: c}); e != nil {
 		return e
 	}
 	if e = g.RecordSessionActivity(ctx); e != nil {
@@ -158,7 +159,7 @@ func (s *Store) Entry(ctx context.Context, c f.Credentials, person string) (out 
 	})
 	return
 }
-func (s *Store) List(ctx context.Context, c f.Credentials, person string) (out r.Directory, err error) {
+func (s *Store) List(ctx context.Context, c f.Credentials, person, ref string) (out r.Directory, err error) {
 	if person != "" && !f.ValidID(person) {
 		return out, f.Fail(400, "OFFER_INPUT", "人员无效")
 	}
@@ -171,6 +172,12 @@ func (s *Store) List(ctx context.Context, c f.Credentials, person string) (out r
 		}
 		if e = u.require(ctx, "read", r.Terms{Person: person}, true); e != nil {
 			return e
+		}
+		if ref != "" {
+			out.Keyword, e = u.queryKeyword(ctx, ref, person)
+			if e != nil {
+				return e
+			}
 		}
 		rows, e := u.tx.Query(ctx, `SELECT id FROM recruiting.offer WHERE instance_id=$1 AND ($2='' OR person_id=nullif($2,'')::uuid) ORDER BY number,id`, s.Instance, person)
 		if e != nil {
@@ -189,7 +196,7 @@ func (s *Store) List(ctx context.Context, c f.Credentials, person string) (out r
 			if e != nil {
 				return e
 			}
-			if ok {
+			if ok && (out.Keyword == "" || strings.Contains(f.NFC(v.Number), out.Keyword) || strings.Contains(f.NFC(v.PersonName), out.Keyword)) {
 				out.Offers = append(out.Offers, v)
 			}
 		}

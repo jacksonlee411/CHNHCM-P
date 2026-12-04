@@ -21,6 +21,10 @@ func (a *API) listEmploymentRegister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if v.Has("ref") && v.Get("ref") == "" {
+		writeError(w, f.Fail(404, "QUERY_UNAVAILABLE", "查询条件已失效，请重新查询"))
+		return
+	}
 	q := h.RegisterQuery{Anchor: v.Get("anchor"), Ref: v.Get("ref"), Kind: v.Get("kind"), Status: v.Get("status"), BusinessFrom: v.Get("businessFrom"), BusinessTo: v.Get("businessTo"),
 		RecordedFrom: v.Get("recordedFrom"), RecordedTo: v.Get("recordedTo"), Department: v.Get("department"), FromDepartment: v.Get("fromDepartment"), ToDepartment: v.Get("toDepartment"),
 		Operator: v.Get("operator"), Sort: v.Get("sort"), Page: 1, PageSize: 20}
