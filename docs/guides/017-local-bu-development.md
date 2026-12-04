@@ -26,6 +26,8 @@
 
 当前 `wt-dev-d` 日常使用 `m03-current-4486-d`，Web 4486、API 8486、DB 54486。在该工作树运行 `python3 scripts/local-bu.py connection` 可查看实际 profile 和端口，运行 `python3 scripts/local-bu.py verify` 可核实在线服务。指定 `CHNHCM_LOCAL_PROFILE` 始终优先。将一个已登记的持久环境设为本工作树默认值，可运行 `CHNHCM_LOCAL_PROFILE=环境名 python3 scripts/local-bu.py set-default`。选择保存在仓外，其他工作树沿用各自的配置。[4486 切换及原环境恢复](../verification/315-department-quota-allocation.md#6-统一验收环境-4486)
 
+公共仓 `wt-dev-f` 的人员、招聘和办理记录验收沿用 `m01-profile-f` 的 4386/8386/54376。原账号缺少薪酬计划读权，515 的 22 份合成计划暂留在本树 `task515-f` 的 4545/8545/54545。F 在用户验收结束或下次更新时复查这个专用入口。[515 手工样本与保留责任](../verification/515-priority-cross-object-acceptance.md#fixed-handoff)
+
 日常开发每个工作树通常复用一个当前模型的持久profile；普通代码修改不逐批新建环境。`make smoke`默认新建独占临时profile、自动选择端口、启动当前模型空库和Web/API，验收结束后回收；不使用当前手工验证库。特定故障或容量现场确需留存时才另建持久profile。既有环境保持原分类，临时属性不能用于将已有持久库改成可删除。
 
 128／130 批次按[128决定](../adr/128-authorization-evidence-removal.md)和[130方案](../archive/plans/130-department-storage-optimization.md)安装00001身份及必要认证/安全事件、00002 BU紧凑历史、00003 BU导出授权、00004账号身份、00005部门紧凑历史及关系、00006字典引用侧索引、00007由Go生成的确切来源分段读取索引；00008增加选择草稿。该批 API 要求 m02-compact-5/read-segment-4/query-seal /3 及连续 00001—00008；新开发环境使用当前迁移空库。4390已用00008，但已应用00002未重跑，不能将其原DDL视为新环境当前迁移的逐字副本。同模型完整前缀仅由显式upgrader推进，不同模型、空洞与未知版本拒绝；既有m02-compact-1、m02-department-1、m02-timeline-7等库保留原数据和匹配程序，不自动升级或清空。历史迁移过程保留在原报告与Git；126原结果见[126实施报告](../verification/126-compact-history-implementation.md)，当前删除授权档案和独立候选验证见[128实施记录](../verification/128-implementation.md)。

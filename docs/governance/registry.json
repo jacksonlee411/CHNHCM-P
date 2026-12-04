@@ -5050,9 +5050,9 @@
       "review": {
         "date": "2026-12-04",
         "reviewer": "Codex（本次自审）",
-        "scope": "按首轮与十一轮定稿核对 01–19、保1–保9 的归属、原始证据及四项方案编号，审阅后续登记、复验与分项关闭规则。",
+        "scope": "按原调查逐项保留 01–19 与九项保留差异，另核对 515 定稿证据和四项关闭后的余数。",
         "result": "accepted",
-        "evidence": "docs/verification/514-cross-object-standardization-rounds.md"
+        "evidence": "docs/verification/515-priority-cross-object-acceptance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5062,11 +5062,11 @@
     {
       "id": "CHNHCM-515",
       "title": "四项优先跨对象交互问题实施方案",
-      "path": "docs/plans/515-priority-cross-object-interactions.md",
+      "path": "docs/archive/plans/515-priority-cross-object-interactions.md",
       "owner_branch": "wt-dev-f",
       "owner_role": "F 分支、招聘、任职、薪酬配置和 Web 验证维护者",
       "owner": null,
-      "status": "in_review",
+      "status": "active",
       "type": "plan",
       "modules": [
         "M01",
@@ -5077,11 +5077,24 @@
       ],
       "scope": "按 514 的 01、10、12、19 四项安排明细退出保护、录用查询引用、历史导航和零行条件恢复、薪酬计划稳定翻页的实施与分项验收。",
       "format": "numbered",
-      "review": null,
-      "execution_status": "not_started",
+      "review": {
+        "date": "2026-12-04",
+        "reviewer": "Codex（自审）",
+        "scope": "三轮方案评审、四项实现和参照对象、末两轮按真实菜单、现权、书签和构建复查。",
+        "result": "accepted",
+        "evidence": "docs/verification/515-priority-cross-object-acceptance.md"
+      },
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-04",
+        "reason": "四项的取消、查询、历史和分页均已实测通过。4386 原址与 4545 合成计划入口完成复查。"
+      },
+      "archive": {
+        "date": "2026-12-04",
+        "reason": "212、401、507 的现行对象合同已承接组成项退出、录用姓名查询、历史条件恢复及分页规则。",
+        "previous_path": "docs/plans/515-priority-cross-object-interactions.md"
+      }
     }
   ],
   "first_slice": {
@@ -33172,6 +33185,49 @@
         "limitations": [
           "逐类核对 75 项登记与 32 个办理入口；详情、表单、深层办理及角色按各轮样本检查。新基线补查主线涉及的查询、键盘和焦点路径。",
           "M09 奖金拨付、M15 会计期间的登记单位待所属模块确认。停止条件针对本次检查样本，各项整改另行验收。"
+        ]
+      },
+      {
+        "path": "docs/verification/515-priority-cross-object-acceptance.md",
+        "related_documents": [
+          "CHNHCM-515",
+          "CHNHCM-514",
+          "CHNHCM-012",
+          "CHNHCM-212",
+          "CHNHCM-401",
+          "CHNHCM-507"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "c93d42c629d3bbb099636ca4650307a3d6e506f2",
+        "working_tree": "dirty",
+        "change_description": "基线 71a6882。最终产品与测试已提交，执行时工作区另有本次验收文稿。",
+        "environment": "F 工作树的固定构建、PostgreSQL 18.6、Go HTTP 及 Chromium 140.0.7339.186。4386 原卷、4545 合成库。",
+        "scope": "514 的 01、10、12、19，含 M01 联系方式及人员名录、M03 职级和职级薪酬标准对照。",
+        "purpose": "acceptance",
+        "conclusion": "514 的 01、10、12、19 已关闭。21 项浏览器、13 个定向集成根用例通过，末两轮无新增。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "基线组成项改值 Esc 丢失、录用姓名出现在地址且后退输入仍为后一词、薪酬计划回到首页。",
+            "result": "failed",
+            "evidence": "docs/verification/data/515-priority-interactions/results.json"
+          },
+          {
+            "check": "四项在桌面及原生缩放的候选实测、参照页、真实现权、旧账本和原修订。",
+            "result": "passed",
+            "evidence": "docs/verification/data/515-priority-interactions/results.json"
+          },
+          {
+            "check": "4386 从原书签及两个菜单复查，六表摘要相同。4545 第 21 条样本还原 300.00 并归焦。",
+            "result": "passed",
+            "evidence": "docs/verification/515-priority-cross-object-acceptance.md"
+          }
+        ],
+        "limitations": [
+          "本地合成业务数据，定向集成和浏览器回归。503 和延迟由浏览器控制，引用、权限及业务记录经真实服务读取。",
+          "4386 的原有两账号均缺少计划读权。可操作的 22 份薪酬计划保留在 4545。"
         ]
       }
     ]

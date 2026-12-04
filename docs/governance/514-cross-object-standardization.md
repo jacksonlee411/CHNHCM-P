@@ -4,7 +4,7 @@
 
 ## 1 当前进展
 
-2026-12-04 登记 **17 项待统一、2 项待判定目录归属、9 项保留差异**。其中 01、10、12、19 已有实施方案，四项均待实施和复验。其余 13 项待统一事项由表中责任方继续核对。读者可按下表编号从方案或原始观察查回实际操作。[四项实施方案](../plans/515-priority-cross-object-interactions.md) · [首轮调查](../verification/514-cross-object-ui-assessment.md) · [十一轮检查记录](../verification/514-cross-object-standardization-rounds.md)
+2026-12-04，首批 01、10、12、19 已关闭。当前还有 **13 项待统一、2 项待判定目录归属、9 项保留差异**。下表保留各项发现时的操作和读数。[四项验收](../verification/515-priority-cross-object-acceptance.md) · [四项实施方案](../archive/plans/515-priority-cross-object-interactions.md) · [首轮调查](../verification/514-cross-object-ui-assessment.md) · [十一轮检查记录](../verification/514-cross-object-standardization-rounds.md)
 
 首轮及前九轮的产品基线为 `f0215ce`，第十、十一轮为 `c4acae7`。第三轮从正常菜单核过 75 类对象、15 个模块、30 项父类型关系和 32 个办理入口。第八、九轮和同步主线后的第十、十一轮，各自达到连续两轮零新增的停止条件。该条件用于结束当批查找，已有编号按各自行的复验结果关闭。[目录实测](../verification/data/514-standardization-rounds/r3.json) · [第九轮](../verification/data/514-standardization-rounds/r9.json) · [第十一轮](../verification/data/514-standardization-rounds/r11.json)
 
@@ -12,7 +12,7 @@
 
 | 编号 | 办理中观察到的差异 | 责任方 | 进展及下次复核 |
 | --- | --- | --- | --- |
-| <a id="issue-01"></a>01 | 人员联系方式改值后按 Esc 可以继续编辑。薪酬计划组成项会直接丢弃刚输入的金额。 | M09，M01 提供参照 | 待实施。逐项验证继续编辑、放弃本行和取消整份。[方案 01](../plans/515-priority-cross-object-interactions.md#plan-01) · [第九轮](../verification/data/514-standardization-rounds/r9.json) |
+| <a id="issue-01"></a>01 | 人员联系方式改值后按 Esc 可以继续编辑。薪酬计划组成项会直接丢弃刚输入的金额。 | M09，M01 提供参照 | 已关闭。继续编辑保值并归焦，放弃本行保留父表草稿，取消整份恢复原修订。[验收](../verification/515-priority-cross-object-acceptance.md#cases) · [方案 01](../archive/plans/515-priority-cross-object-interactions.md#plan-01) · [第九轮](../verification/data/514-standardization-rounds/r9.json) |
 | 02 | 将一行带回整份草稿，联系方式叫「应用」，计划组成项叫「确定」。 | M01、M09 | 待统一。核对行内按钮与整份「保存」各自承诺的结果。[第九轮](../verification/data/514-standardization-rounds/r9.json) |
 | 03 | 目录输入关键词后应用列条件仍显示 M09 的 10 类，再按查询才剩 2 类。职级和计划一次即可应用两种条件。 | 目录维护者、M03、M09 | 待统一。核对待查询的词在应用、取消列条件及翻页时何时生效。[首轮调查](../verification/514-cross-object-ui-assessment.md) |
 | 04 | 调查时 7 个模块的 21 条目录路径仍写「人员名录」，实际菜单和页名为「人员」。 | 目录维护者、各登记模块 | 待统一。逐段走菜单、校准办理路径。[首轮观测](../verification/data/514-cross-object-ui/observations.json) |
@@ -21,16 +21,16 @@
 | 07 | 同一未来生效日，职级写「未生效」，计划写「尚未生效」，详情提示位置也不同。 | M03、M09 | 待统一。对照同一业务日的列表标签及详情所指记录。[首轮调查](../verification/514-cross-object-ui-assessment.md) |
 | 08 | 年度奖金周期中可按原号分别办理多笔拨付。目录已有周期、分配行和个人授予。 | M09、目录维护者 | 待定归属。查明拨付的独立身份、父类型和办理入口，周期可用预算按汇总值处理。[第三轮检查](../verification/514-cross-object-standardization-rounds.md#round-03) |
 | 09 | 会计期间可以按月独立开放、关闭，目录现有工资成本凭证及凭证行。 | M15、目录维护者 | 待定归属。按期间的维护单位、生命周期和凭证引用关系判定。[首轮调查](../verification/514-cross-object-ui-assessment.md) |
-| <a id="issue-10"></a>10 | 招聘录用按姓名查询时，姓名出现在地址和浏览器历史。人员、办理记录可凭会话引用找回条件。 | M05 | 待实施。核对姓名、录用号、详情往返及失效引用。[方案 10](../plans/515-priority-cross-object-interactions.md#plan-10) · [第一轮](../verification/data/514-standardization-rounds/r1.json) |
+| <a id="issue-10"></a>10 | 招聘录用按姓名查询时，姓名出现在地址和浏览器历史。人员、办理记录可凭会话引用找回条件。 | M05 | 已关闭。姓名及录用号通过会话引用查询，旧地址替换、当前授权及失效均已复核。[验收](../verification/515-priority-cross-object-acceptance.md#cases) · [方案 10](../archive/plans/515-priority-cross-object-interactions.md#plan-10) · [第一轮](../verification/data/514-standardization-rounds/r1.json) |
 | 11 | 输入新词尚未提交，四个对照列表会提示条件待生效，招聘录用仍显示旧结果且没有提示。 | M05 | 待统一。分别核对输入、还原和提交后的反馈。[第一轮](../verification/data/514-standardization-rounds/r1.json) |
-| <a id="issue-12"></a>12 | 浏览器从乙退回甲，录用结果为甲、输入框仍写乙。办理记录零命中时，服务端返回甲、输入框为空。 | M05、M04，M01 提供参照 | 待实施。两处分别测有行、零行、前进、后退及刷新。[方案 12](../plans/515-priority-cross-object-interactions.md#plan-12) · [第一轮](../verification/data/514-standardization-rounds/r1.json) |
+| <a id="issue-12"></a>12 | 浏览器从乙退回甲，录用结果为甲、输入框仍写乙。办理记录零命中时，服务端返回甲、输入框为空。 | M05、M04，M01 提供参照 | 已关闭。两个入口分别通过有行、零行、前进后退、刷新、原件返回及慢应答复验。[验收](../verification/515-priority-cross-object-acceptance.md#cases) · [方案 12](../archive/plans/515-priority-cross-object-interactions.md#plan-12) · [第一轮](../verification/data/514-standardization-rounds/r1.json) |
 | 13 | 名称或日期改回原值，工资组、工资定义或业务单元仍可能提示放弃修改。职级或职务系列能直接退出。 | M10、M02，M01、M03 提供参照 | 待统一。用名称或日期对应的原样本复查，还要验证真正有修改时能继续编辑。[第二轮](../verification/data/514-standardization-rounds/r2.json) · [第八轮](../verification/data/514-standardization-rounds/r8.json) |
 | 14 | 创建新的配置身份，地址类型叫「新增」，职级叫「新建」，工资组叫「新建工资组」。 | M01、M03、M10 | 待统一。按首次创建与已有对象「新增生效记录」分别核对动词和目标。[第二轮](../verification/data/514-standardization-rounds/r2.json) |
 | 15 | 空白新建页上，地址类型禁用「保存」，职级、工资组和工资定义允许提交并定位必填缺项。 | M01、M03、M10 | 待统一。核对空表单能否获知缺项、用键盘找到字段并完成保存。[第二轮](../verification/data/514-standardization-rounds/r2.json) |
 | 16 | 法律实体的「用途与绑定」外观是页签，按 Enter 却进入独立页面，其他五个详情在当前页切换面板。 | M02 | 待统一。按实际目的地选择链接或页签语义，保留独立授权、保存和返回焦点。[第四轮](../verification/data/514-standardization-rounds/r4.json) |
 | 17 | 同一只读者无创建权，法律实体禁用「新建」，职务、职级隐藏该动作。 | M02、M03 | 待统一。按相同授权原因对照普通读者与管理员。[第五轮](../verification/data/514-standardization-rounds/r5.json) |
 | 18 | 从目录类型的「前往办理入口」后退到详情，焦点落在页面主体。详情退回列表能恢复原行。 | 目录维护者 | 待统一。四个嵌套类型复核入口焦点和失权后的落点。[第六轮](../verification/data/514-standardization-rounds/r6.json) |
-| <a id="issue-19"></a>19 | 筛出 22 条记录、每页 20 条时，薪酬计划短暂显示第 21–22 条后自行回到首页。职级能留在第二页。 | M09，M03 提供参照 | 待实施。核对鼠标、键盘、页码、首行和详情返回。[方案 19](../plans/515-priority-cross-object-interactions.md#plan-19) · [第七轮](../verification/data/514-standardization-rounds/r7.json) |
+| <a id="issue-19"></a>19 | 筛出 22 条记录、每页 20 条时，薪酬计划短暂显示第 21–22 条后自行回到首页。职级能留在第二页。 | M09，M03 提供参照 | 已关闭。两种翻页方式均稳定停留第 21–22 条，返回还焦，真实缩页只校正一次。[验收](../verification/515-priority-cross-object-acceptance.md#cases) · [方案 19](../archive/plans/515-priority-cross-object-interactions.md#plan-19) · [第七轮](../verification/data/514-standardization-rounds/r7.json) |
 
 ## 3 有业务理由保留的差异
 
@@ -55,4 +55,5 @@
 
 | 日期 | 本次跟踪变动 | 依据 |
 | --- | --- | --- |
-| 2026-12-04 | 从首轮及十一轮记录逐项核对 01–19 和保1–保9，以独立编号承接。01、10、12、19 转入方案，其余事项保留原调查状态。 | [首轮定稿](../verification/514-cross-object-ui-assessment.md) · [逐轮定稿](../verification/514-cross-object-standardization-rounds.md) · [515 实施方案](../plans/515-priority-cross-object-interactions.md) |
+| 2026-12-04 | 从首轮及十一轮记录逐项核对 01–19 和保1–保9，以独立编号承接。01、10、12、19 转入方案，其余事项保留原调查状态。 | [首轮定稿](../verification/514-cross-object-ui-assessment.md) · [逐轮定稿](../verification/514-cross-object-standardization-rounds.md) · [515 实施方案](../archive/plans/515-priority-cross-object-interactions.md) |
+| 2026-12-04 | 515 在 `c93d42c` 逐项复验 01、10、12、19，将四项关闭。 | [产品验收与固定样本](../verification/515-priority-cross-object-acceptance.md) |
