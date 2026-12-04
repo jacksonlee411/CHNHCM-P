@@ -24,3 +24,4 @@
 {"number":"00082","branch":"wt-dev-a","name":"payroll_trial_save_order","purpose":"036 按任职锁内的试算保存次序定位最新原件，保留原记录时刻与历史","depends_on":["00080"],"status":"reserved","main":"8b4da3240951f19a8a0176c7bf0734c64fb89862"}
 {"number":"00083","branch":"wt-dev-c","name":"raise_cycle_worksheet","purpose":"CHNHCM-222 周期调薪冻结任职和原基薪、增资预算池及逐行后继核定","depends_on":["00079"],"status":"reserved","main":"c1fa0ea61d4ded89e8e9e77d32259c1c531e87bb"}
 {"number":"00084","branch":"wt-dev-c","name":"annual_bonus_closure","purpose":"CHNHCM-222 年度奖金逐行退出及周期关闭","depends_on":["00079"],"status":"reserved","main":"c1fa0ea61d4ded89e8e9e77d32259c1c531e87bb"}
+{"number":"00085","branch":"wt-dev-c","name":"raise_cycle_allocation","purpose":"CHNHCM-222 增资逐行预占、预算转用、后继核定回执","depends_on":["00083"],"status":"reserved","main":"c1fa0ea61d4ded89e8e9e77d32259c1c531e87bb"}
