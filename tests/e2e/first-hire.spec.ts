@@ -3348,14 +3348,17 @@ test('515 录用只读经办人的重试、草稿、过期及撤权', async ({ p
     const second = new URL(screen.url()).searchParams.get('ref')!;
     await expect(link).toBeVisible();
     await expect(box).toHaveValue('后一草稿');
+    const secondQuery = (u: URL) => u.pathname === path && u.searchParams.get('ref') === second;
     await screen.route(
-      (u) => u.pathname === path && u.searchParams.get('ref') === second,
+      secondQuery,
       (r) => r.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '临时读取失败' } }),
-      { times: 1 },
     );
+    const unavailable = screen.waitForResponse(r => r.status() === 503 && secondQuery(new URL(r.url())));
     await screen.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await unavailable;
     await expect(screen.getByRole('alert')).toHaveText(/临时读取失败/);
     await expect(link).toHaveCount(0);
+    await screen.unroute(secondQuery);
     const retried = screen.waitForResponse(
       (r) => r.ok() && new URL(r.url()).searchParams.get('ref') === second,
     );
