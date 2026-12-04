@@ -474,13 +474,18 @@ export function ObjectDetail({ session }: { session: Session }) {
   };
   const objectNavigation = useObjectNavigation(definition.navigation, BU_PATH, id, safeBack(params.get('back')), Boolean(data), businessUnitApi.list ? (query, signal) => businessUnitApi.list!(query, undefined, signal) : undefined, Boolean(error));
   const savedOutcome = params.get('saved');
+  const lastSaveNotice = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (editing || pairMode) window.dispatchEvent(new Event('chnhcm-edit-started'));
     if ((editing || pairMode) && params.has('saved')) { const next = new URLSearchParams(params); next.delete('saved'); setParams(next, { replace: true }); }
   }, [editing, pairMode]);
   useEffect(() => {
-    if (data && savedOutcome && !location.state?.detailReturn && !window.history.state?.detailOpener) document.getElementById(`${definition.prefix}-save-result`)?.focus({ preventScroll: true });
-  }, [data, savedOutcome, location.key, location.state]);
+    const notice = data && savedOutcome ? document.getElementById(`${definition.prefix}-save-result`) : null;
+    if (notice && notice !== lastSaveNotice.current && !location.state?.detailReturn && !window.history.state?.detailOpener) {
+      notice.focus({ preventScroll: true });
+    }
+    lastSaveNotice.current = notice;
+  }, [data, savedOutcome, definition.prefix, location.state]);
   const record = data?.selectedRecord;
   const tab = !editing && params.get('tab') === 'history' && data?.capabilities.history ? 'history' : 'basic';
   const hasMoreActions = data && !history && (data.capabilities.correct || data.capabilities.delete || data.capabilities.redate || data.pairInsertion || data.pairDeletion || data.selectionEndContext || data.capabilities.deactivate || data.capabilities.reactivate);

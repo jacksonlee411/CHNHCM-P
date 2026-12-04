@@ -102,6 +102,7 @@ test('122复修 TL375/380 成功200收窄权限清除详情缓存，普通与历
 
 test('122复修 TL376/382/383 键盘翻页、页大小、筛选、空结果及失败焦点', async ({ page }) => {
   await open(page); await create(page); const d = await displayed(page);
+  await expect(page.getByRole('status').filter({ hasText: '已保存' })).toBeFocused();
   await page.evaluate(async d => {
     const session = await (await fetch('/api/v1/session')).json(); let source = d.headSourceVersion, revision = d.selectedRecord.revision;
     for (let n = 2; n <= 45; n++) {
@@ -110,6 +111,7 @@ test('122复修 TL376/382/383 键盘翻页、页大小、筛选、空结果及�
     }
   }, d);
   await logs(page);
+  await expect(page.getByRole('tab', { name: '变更日志', exact: true })).toBeFocused();
   const next = page.getByRole('button', { name: '下一页', exact: true }), previous = page.getByRole('button', { name: '上一页', exact: true });
   await next.focus(); await page.keyboard.press('Enter'); await expect(page.getByText('21–40 / 45 项操作', { exact: true })).toBeVisible(); await expect(next).toBeFocused();
   await page.keyboard.press('Enter'); await expect(page.getByText('41–45 / 45 项操作', { exact: true })).toBeVisible();
