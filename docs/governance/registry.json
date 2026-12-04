@@ -2310,7 +2310,7 @@
         "M02",
         "X03"
       ],
-      "scope": "R6容量P01/P02仍开放；统一接收116、131、133剩余容量/成本及最终证据交接，C125-01—C125-10持有唯一执行责任。保留完整两形状、角色/工况、176查询单元、20条及模型5决定、原目标和阶段接受；最新12单元结果另列，原19400后置及1827观察不机械重跑。",
+      "scope": "统一跟踪 R6 查询与保存容量 P1、存储成本及最终交接。C125-01 至 C125-11 涵盖 116、131、133 的移交及部门树范围。按两种完整背景、角色和工况核对 176 个原查询单元、模型 5 和单对象 20 条场景，分组保留原目标及阶段接受。原 19,400 个后置请求及 1,827 次观察按实际影响接续。143 细化本批选择、导出和冷态保存。",
       "format": "numbered",
       "review": {
         "date": "2026-11-26",
@@ -2883,6 +2883,33 @@
         "reason": "现行验收条件归 012 第 6.2 节，实施前原件、首败及复验已在同号验证记录交接。",
         "previous_path": "docs/plans/142-retired-desktop-conditions.md"
       }
+    },
+    {
+      "id": "CHNHCM-143",
+      "title": "部门全选、业务单元导出与冷态保存实施方案",
+      "path": "docs/plans/143-department-selection-bu-export-and-cold-save.md",
+      "owner_branch": "wt-dev-b",
+      "owner_role": "Organization 与容量验证维护者牵头，Access、存储及体验维护者参与",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M02",
+        "X03"
+      ],
+      "scope": "承接 125 本批部门子树查询与全选、业务单元按当前授权导出，以及模型 5 下两对象的冷态更正、固定期间、混合负载与原提交恢复。分组结果回交 125。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-03",
+        "reviewer": "Codex 主代理本地逐项复核",
+        "scope": "输入身份、完整选择、导出授权、冷缓存、恢复和逐组交接。",
+        "result": "accepted",
+        "evidence": "docs/verification/143-capacity-plan-review.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     },
     {
       "id": "CHNHCM-200",
@@ -33465,6 +33492,121 @@
         "limitations": [
           "独占环境使用合成样本，故障与延迟用可控应答。持久环境按既有角色和既有样本复查。"
         ]
+      },
+      {
+        "path": "docs/verification/143-capacity-plan-review.md",
+        "related_documents": [
+          "CHNHCM-143",
+          "CHNHCM-125",
+          "CHNHCM-120",
+          "CHNHCM-114"
+        ],
+        "format": "numbered",
+        "purpose": "review",
+        "status": "final",
+        "date": "2026-12-03",
+        "base_commit": "ccbe4942a582d364013c9ebcbda6324c3cf0990b",
+        "working_tree": "dirty",
+        "change_description": "核查 143 草案与既有驱动，修正输入身份、跨页操作、冷态及判定条件。",
+        "environment": "wt-dev-b 当前合同、产品源代码、容量驱动与仓外输入清单。",
+        "scope": "三种背景，部门筛选与草稿，业务单元 CSV，20 条记录的更正、固定期间和恢复。",
+        "results": [
+          {
+            "check": "按独立清单和两个不同的 87,343 节点背景复核样本准入",
+            "result": "passed",
+            "evidence": "docs/verification/143-capacity-plan-review.md"
+          },
+          {
+            "check": "按角色逐项推演计时、选择、授权、历史和失败分母",
+            "result": "passed",
+            "evidence": "docs/verification/143-capacity-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "本记录为方案评审。实际容量、浏览器、产品签收及发布各按执行证据登记。"
+        ],
+        "conclusion": "两轮复核后方案通过，转实施，125 容量 P1 继续计入。",
+        "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/143-selection-export-cold-save.md",
+        "related_documents": [
+          "CHNHCM-143",
+          "CHNHCM-125",
+          "CHNHCM-120",
+          "CHNHCM-114"
+        ],
+        "format": "numbered",
+        "purpose": "retest",
+        "status": "draft",
+        "date": "2026-12-04",
+        "base_commit": "02b9ecbbf6d887c511e238514f51c1bfdc59f07c",
+        "working_tree": "dirty",
+        "change_description": "迁移 77 原始基线及迁移 78 中间结果保留。交付基线外改动为 143 实施方案、验证驱动、业务单元测试导航及逐组判定。",
+        "environment": "wt-dev-b，任务自有 PostgreSQL 18.6、Go API、桌面 Chromium 和仓外容量副本。",
+        "scope": "部门全选、业务单元选中 135 行导出及 20 条按日记录冷态保存。",
+        "results": [
+          {
+            "check": "业务单元跨页导出 135 行，逐行四列和成功审计",
+            "result": "passed",
+            "evidence": "docs/verification/143-selection-export-cold-save.md"
+          },
+          {
+            "check": "9 项实库基线，部门草稿、业务单元授权与 20 条办理",
+            "result": "passed",
+            "evidence": "docs/verification/143-selection-export-cold-save.md"
+          },
+          {
+            "check": "R6 原输入以当前解码表示逐份与历史清单复核",
+            "result": "passed",
+            "evidence": "docs/verification/143-selection-export-cold-save.md"
+          },
+          {
+            "check": "R6 稀疏读者暖态单会话大子树及路径全选、第二页核对，四组各 200 次",
+            "result": "passed",
+            "evidence": "docs/verification/143-selection-export-cold-save.md"
+          },
+          {
+            "check": "R6 部门第 11 条，单会话 200 笔真实冷态更正",
+            "result": "passed",
+            "evidence": "docs/verification/143-selection-export-cold-save.md"
+          },
+          {
+            "check": "R6 部门第 11 条，基线 20 会话 200 笔真实冷态更正，按运行当时 500 ms 判定，P95 586.603 ms",
+            "result": "failed",
+            "evidence": "docs/verification/143-selection-export-cold-save.md"
+          },
+          {
+            "check": "按 1,000 ms 阶段上限复评，R6 与冻结背景部门第 1、11 条的 20 会话独占冷写均通过，四组各 200 笔零错误",
+            "result": "passed",
+            "evidence": "docs/verification/143-selection-export-cold-save.md"
+          },
+          {
+            "check": "迁移 79 独占复验部门显示路径与全选 13 项，2,600 次零错误并核对 2,000 份草稿的全部成员",
+            "result": "passed",
+            "evidence": "docs/verification/data/143-selection-export-cold-save/metrics.csv"
+          },
+          {
+            "check": "迁移 79 的 R6 冷写 30 波 600 笔，六个主组及四个混合子组均满足 1,000 ms 阶段目标",
+            "result": "passed",
+            "evidence": "docs/verification/data/143-selection-export-cold-save/coverage.csv"
+          },
+          {
+            "check": "业务单元普通更正，桌面与原生 200% 在同一操作中核对名称、日期及原因的原值与新值",
+            "result": "passed",
+            "evidence": "docs/verification/143-selection-export-cold-save.md"
+          },
+          {
+            "check": "迁移 79 重启后，900 份原单及 900 份准确历史来源全部查回，未新增来源或终态",
+            "result": "passed",
+            "evidence": "docs/verification/data/143-selection-export-cold-save/restart-1204.json"
+          }
+        ],
+        "limitations": [
+          "完整 399 项中，本构建还有 376 项缺实测，其中 338 项在原基线也缺实测。冻结背景路径暖态首屏高于 300 ms 长期目标。容量 P1 仍在 125。"
+        ],
+        "conclusion": "原基线 135 行跨页导出及 4 项并发冷写阶段结论保留。迁移 79 的目标 23 项独占正式实测全部阶段通过，桌面与原生 200% 普通更正日志复验通过。",
+        "evidence_access": "mixed"
       }
     ]
   },

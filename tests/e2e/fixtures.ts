@@ -180,7 +180,9 @@ export function recordRange(page: Page, count: number, currentPage: number) {
 }
 
 export async function expectLogChange(page: Page, field: string, before: string, after: string) {
-  const row = page.locator('.change-operation').first().getByRole('row').filter({has: page.getByRole('cell', {name: field, exact: true})});
+  const fieldCell = page.locator('[data-label="变更字段"]').and(page.getByText(field, { exact: true }));
+  const row = page.locator('.change-operation').first().locator('tr').filter({ has: fieldCell });
+  await row.scrollIntoViewIfNeeded();
   await expect(row.locator('[data-label="原值"]')).toHaveText(before);
   await expect(row.locator('[data-label="新值"]')).toHaveText(after);
 }

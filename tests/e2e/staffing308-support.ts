@@ -4,6 +4,7 @@ import { request } from './dated-object-support';
 export type Kind308 = 'jobfamily' | 'jobfunction' | 'job' | 'grade' | 'gradeladder';
 export const labels308 = { jobfunction: '职类', jobfamily: '职务系列', job: '职务', grade: '职级', gradeladder: '职级阶梯' };
 export const web308 = { jobfunction: '/settings/staffing/job-functions', jobfamily: '/settings/staffing/job-families', job: '/settings/staffing/jobs', grade: '/settings/staffing/grades', gradeladder: '/settings/staffing/grade-ladders' };
+const settingsHomePath = '/settings/organization/business-units';
 export const base308 = { jobfunction: '/api/v1/job-functions', jobfamily: '/api/v1/job-families', job: '/api/v1/jobs', grade: '/api/v1/grades', gradeladder: '/api/v1/grade-ladders' };
 const traces308 = new WeakMap<Page, unknown[]>();
 export async function evidence308(page: Page, label: string) {
@@ -108,8 +109,13 @@ export async function namedMenu308(page: Page, label: string, category: string, 
     if ((await section.getAttribute('aria-expanded')) !== 'true') await click308(page, section);
     await click308(page, drawer.getByRole('button', { name: label, exact: true }));
   } else {
-    await click308(page, page.getByRole('button', { name: '切换应用', exact: true }));
-    await click308(page, page.getByRole('menuitem', { name: '设置', exact: true }));
+    // Returning through the Settings home starts a fresh list query.
+    // Login already lands there and can open another section directly.
+    if (new URL(page.url()).pathname !== settingsHomePath || path === settingsHomePath) {
+      await click308(page, page.getByRole('button', { name: '切换应用', exact: true }));
+      await click308(page, page.getByRole('menuitem', { name: '设置', exact: true }));
+      await expect(page).toHaveURL(url => url.pathname === settingsHomePath);
+    }
     await click308(page, page.getByRole('button', { name: category, exact: true }));
     await click308(page, page.getByRole('menuitem', { name: label, exact: true }));
   }
@@ -122,7 +128,7 @@ export async function menu308(page: Page, kind: Kind308) {
   await namedMenu308(page, labels308[kind], '职务配置', web308[kind]);
 }
 export async function reference308(page: Page, role: string) {
-  await namedMenu308(page, '业务单元', '组织配置', '/settings/organization/business-units');
+  await namedMenu308(page, '业务单元', '组织配置', settingsHomePath);
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   await reach308(page, page.getByRole('textbox', { name: '搜索编码或名称', exact: true }));
   if (role === 'admin') {

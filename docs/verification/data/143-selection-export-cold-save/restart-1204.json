@@ -1,0 +1,26 @@
+[
+  {
+    "commit": "4a20815c9d482a46aedf3f08a4fd647dfce3b1e8",
+    "binarySHA256": "4c3dbbdbc1a8ef1b79da919a08942fd16a16c842cedada6adb1a9f2b102074cd",
+    "migration": 78,
+    "expectedReceipts": 900,
+    "recoveredReceipts": 900,
+    "exactSources": 900,
+    "databaseRestarted": true,
+    "recoveryFailures": 0,
+    "newSources": 0,
+    "newTerminals": 0
+  },
+  {
+    "commit": "02b9ecbbf6d887c511e238514f51c1bfdc59f07c",
+    "binarySHA256": "c93ae3394dba0fcb08cc90bba9b0743486c8728ce9abe9947d30a64126262d0b",
+    "migration": 79,
+    "expectedReceipts": 900,
+    "recoveredReceipts": 900,
+    "exactSources": 900,
+    "databaseRestarted": true,
+    "recoveryFailures": 0,
+    "newSources": 0,
+    "newTerminals": 0
+  }
+]

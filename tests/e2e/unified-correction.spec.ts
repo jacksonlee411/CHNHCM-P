@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+import { native200Test } from './native-zoom-support';
 import { deferAutomaticConfirmation } from './fixtures';
 import { expectLogChange } from './fixtures';
 import {test,expect,openMoreActions} from './fixtures';
@@ -19,7 +21,8 @@ async function save(page: Parameters<typeof open>[0], status=200) {
   return r.json();
 }
 
-test('统一入口一次保存名称日期分类，原日默认、旧来源及逐项日志准确',async({page})=>{
+const journeyTitle = '统一入口一次保存名称日期分类，原日默认、旧来源及逐项日志准确';
+async function correctBusinessUnit({ page }: { page: Page }) {
   await open(page);await create(page,'2025-12-01');await add(page,'2026-01-01','一月名称');await add(page,'2026-06-01','乙');
   await select(page,'2026-01-01');const before=await read(page);const first=before.timeline[1];
   await edit(page);
@@ -34,10 +37,12 @@ test('统一入口一次保存名称日期分类，原日默认、旧来源及�
   expect(after.timeline[1].nameEn).toBeUndefined();expect(after.timeline[2]).toMatchObject({name:'乙'});
   expect(saved.previousEffectiveDate).toBe('2026-01-01');
   expect((await read(page,undefined,before.headSourceVersion)).timeline).toEqual(before.timeline);
-  await page.getByRole('tab',{name:'变更日志',exact:true}).click();const log=page.locator('.change-operation').first();
+  await page.getByRole('tab',{name:'变更日志',exact:true}).click();
   await expectLogChange(page, '中文名称', '一月名称', '甲2');await expect(page.getByText('英文名称', {exact:true})).toHaveCount(0);
   await expectLogChange(page, '生效日期', '2026-01-01', '2026-02-01');await expectLogChange(page, '操作原因', '名称调整', '其他数据调整');
-});
+}
+test(journeyTitle, correctBusinessUnit);
+native200Test(journeyTitle + '（原生 200%）', correctBusinessUnit);
 
 test('普通更正日期只能在原邻居之间，越界组合整笔拒绝',async({page})=>{
   await open(page);await create(page);await add(page,'2026-06-01','乙');await add(page,'2026-10-01','丙');await select(page,'2026-06-01');

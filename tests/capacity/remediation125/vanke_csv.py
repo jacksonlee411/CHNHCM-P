@@ -31,7 +31,7 @@ def protected_text(value):
     return "'"+value if value.startswith(('\t','\r','\n')) or first.startswith(('=','+','-','@')) else value
 
 
-def raw_export(client,body,pid):
+def raw_export(client,body,pid,*,route='/api/v1/departments/export'):
     peak=[];stop=threading.Event()
     def memory():
         while not stop.is_set():
@@ -41,7 +41,7 @@ def raw_export(client,body,pid):
             except (OSError,ValueError):pass
             stop.wait(.02)
     watcher=threading.Thread(target=memory);watcher.start()
-    req=urllib.request.Request(client.base+'/api/v1/departments/export',method='POST',data=json.dumps(body).encode(),headers={'Content-Type':'application/json','Origin':client.base,'X-CSRF-Token':client.csrf})
+    req=urllib.request.Request(client.base+route,method='POST',data=json.dumps(body).encode(),headers={'Content-Type':'application/json','Origin':client.base,'X-CSRF-Token':client.csrf})
     start=time.perf_counter()
     try:
         try:
