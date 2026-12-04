@@ -116,7 +116,7 @@ export async function checkCatalogReceipt(
   }, { times: 1 });
   await button('确认删除').click();
   await expect(button('查看保存结果')).toBeVisible();
-  await page.reload();
+  await page.reload({ waitUntil: 'domcontentloaded' });
   const region = page.getByRole('region', { name: (segment === 'locations' ? '地点' : '法律实体') + '提交结果' });
   await region.getByRole('button', { name: '查看保存结果' }).click();
   const applicable = region.getByRole('link', { name: '查看删除后当日资料' });

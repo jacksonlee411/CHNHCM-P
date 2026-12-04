@@ -180,3 +180,14 @@ export function payReturn(path: string) {
     new URLSearchParams(query).get('tab') === 'pay'
   );
 }
+
+export function basePayOriginalPath(person: string, assignment: string, award: string, revision: string) {
+  return (
+    '/personnel/employees/' +
+    person +
+    '/assignments/' +
+    assignment +
+    '?' +
+    new URLSearchParams({ tab: 'pay', award, awardRevision: revision })
+  );
+}

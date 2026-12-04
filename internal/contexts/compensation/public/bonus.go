@@ -3,6 +3,7 @@ package public
 import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"context"
+	"time"
 )
 
 type BonusPolicy struct {
@@ -78,6 +79,7 @@ type BonusPayAssignment struct {
 }
 
 type BonusLine struct {
+	CloseIssue     string               `json:"closeIssue,omitempty"`
 	PayAssignments []BonusPayAssignment `json:"payAssignments,omitempty"`
 	Impact         *BonusImpact         `json:"impact,omitempty"`
 	Changes        []GrantChange        `json:"changes,omitempty"`
@@ -96,7 +98,8 @@ type BonusLine struct {
 	Grant          string               `json:"grantId,omitempty"`
 }
 type BonusCycle struct {
-	ID string `json:"id"`
+	ClosedAt *time.Time `json:"closedAt,omitempty"`
+	ID       string     `json:"id"`
 	BonusPolicy
 }
 type BonusPool struct {

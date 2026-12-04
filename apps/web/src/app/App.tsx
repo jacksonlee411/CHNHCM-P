@@ -1,3 +1,4 @@
+import { RaiseCreate, RaiseSheet, raisePath } from '../features/compensation/RaiseCycles';
 import { BonusList, BonusSheet, bonusTitle, bonusPath } from '../features/compensation/BonusCycles';
 import { SharedMappings, mappingItem } from '../features/payroll/SharedMappings';
 import { Definitions } from '../features/payroll/Definitions';
@@ -131,7 +132,7 @@ export function App() {
   const activeApp = bonusPage ? bonusApp : payrollPage ? payrollApp : personPage ? personnelApp : departmentPage ? departmentApp : settingsApp;
   const activeSection = bonusPage ? bonusTitle : catalogPage ? catalogTitle : payrollConfig ? "工资配置" : payrollPage ? "工资核算" : securityPage ? '安全管理' : compensationPage ? '薪酬配置' : onAddressTypes ? '人员配置' : onOffer ? '招聘' : onRegister ? '人事事务' : personPage ? '人员' : location.pathname.startsWith("/settings/staffing/") ? "职务配置" : departmentPage ? undefined : (location.pathname.startsWith(GEOAREA_PATH) || location.pathname.startsWith(COUNTRY_PATH)) ? "基础资料" : "组织配置";
   const apps = canArchive || canRegister || recruiting.data?.canRead ? [departmentApp, personnelApp, settingsApp] : [departmentApp, settingsApp];
-  if(compensation.data?.bonus) apps.splice(apps.length-1,0,bonusApp);
+  if(compensation.data?.bonus || compensation.data?.raise) apps.splice(apps.length-1,0,bonusApp);
   if(payroll.data?.read || payrollSetup.length)apps.splice(apps.length-1,0,payrollApp);
   useEffect(() => {
     if (!session) document.title = "登录 · CHNHCM";
@@ -299,7 +300,9 @@ export function App() {
             <Route path={settlementPath} element={<WageOperations key={session.instanceId+session.subjectId} session={session}/>}/>
             <Route path={catalogPath} element={<CatalogList session={session}/>}/>
             <Route path={catalogPath+'/:key'} element={<CatalogDetail session={session}/>}/>
-            <Route path={bonusPath} element={<BonusList key={session.instanceId+session.subjectId+'list'} session={session} canManage={!!compensation.data?.bonusManage}/>}/>
+            <Route path={raisePath+'/new'} element={<RaiseCreate key={session.instanceId+session.subjectId} session={session} allowed={!!compensation.data?.raiseManage}/>}/>
+            <Route path={raisePath+'/:id'} element={<RaiseSheet key={session.instanceId+session.subjectId+location.pathname} session={session}/>}/>
+            <Route path={bonusPath} element={<BonusList canRead={!!compensation.data?.bonus} canRaise={!!compensation.data?.raise} canCreateRaise={!!compensation.data?.raiseManage} key={session.instanceId+session.subjectId+'list'} session={session} canManage={!!compensation.data?.bonusManage}/>}/>
             <Route path={bonusPath+'/new'} element={<BonusList key={session.instanceId+session.subjectId+'new'} creating session={session} canManage={!!compensation.data?.bonusManage}/>}/>
             <Route path={bonusPath+'/:id'} element={<BonusSheet key={session.instanceId+session.subjectId+location.pathname} session={session}/>}/>
             <Route path={payrollPath} element={<Workbench key={session.instanceId+session.subjectId} session={session} />} />
