@@ -192,7 +192,7 @@ test('300查询者正常菜单、独立树失败不阻断无范围列表',async(
   await menu(page,departmentKind);
   await expect(page.getByText('受控树读取失败',{exact:true})).toBeVisible();
   await expect(page.getByRole('grid',{name:'部门列表',exact:true})).toBeVisible();
-  await expect(page.getByRole('link',{name:'新建',exact:true})).toHaveAttribute('aria-disabled','true');
+  await expect(page.getByRole('link',{name:'新建',exact:true})).toHaveCount(0);
   await page.unroute('**/api/v1/departments/tree/nodes*');
   await page.getByRole('button',{name:'重试',exact:true}).click();
   await expect(page.getByText('受控树读取失败',{exact:true})).toHaveCount(0);

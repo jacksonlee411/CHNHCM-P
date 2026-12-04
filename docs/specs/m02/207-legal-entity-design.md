@@ -59,7 +59,7 @@ LegalEntity是企业内独立组织主体，稳定UUID及企业内唯一编码�
 
 独立legal_entity身份、history、dictionary、shape、read、terminal及selection表组，沿用模型5/read-segment-4/query-seal /3的既有紧凑存储机制。集成后追加迁移00015（原分支00014在与企业维护合并时重编号）；无破坏性down。对象锁、提交锁、封套类型和事件为LegalEntity独立命名空间，来源/修订/记录UUID完整，准确历史不可变。与其他对象共用企业身份但不共享业务来源表。法律实体写入与企业首条日期修改共同锁定企业行，并在锁内重新读取日期下界；企业后移首条日期不得越过已有法律实体首条日期。企业停用期间不追加法律实体有效期间限制。
 
-HTTP前缀`/api/v1/legal-entities`，类型为LegalEntityContext/Record/Detail/Result等；入口包含context、operation-reasons、reference-context、列表、详情、changes、navigation、selection/start/resolve/cancel、export、创建、records及correct/delete/redate、deactivate（停止新选）、preview和submissions/{id}/resolve。reactivate 与 lifecycle-pairs 系列保留旧提交的幂等终态，新提交拒绝。基础资料命令拒绝用途、BU、地点或人员字段。用途及必要的组织绑定按第 7 节在「用途与绑定」入口办理。
+HTTP前缀`/api/v1/legal-entities`，类型为LegalEntityContext/Record/Detail/Result等；入口包含context、operation-reasons、reference-context、列表、详情、changes、navigation、selection/start/resolve/cancel、export、创建、records及correct/delete/redate、deactivate（停止新选）、preview和submissions/{id}/resolve。reactivate 与 lifecycle-pairs 系列保留旧提交的幂等终态，新提交拒绝。基础资料命令拒绝用途、BU、地点或人员字段。用途及必要的组织绑定按第 7 节通过实体详情控制区的「用途与绑定」链接进入独立页面办理。返回时保留原实体、所选记录和列表条件，焦点回到仍获权的入口。
 
 X03动作前缀legalentity，read/history.read/export/create/record.add/record.correct/record.delete/record.redate/deactivate/reactivate/lifecycle.pair。scope_kind为enterprise；读取和各动作写字段分别裁决，客户端不得指定另一企业扩大授权。查询者获得read/history.read/export；管理员按现行维护能力办理。旧恢复与固定期间动作只用于识别历史权限及原回执。身份/动作先于目标诊断，显式要求与最终差异均核验。
 

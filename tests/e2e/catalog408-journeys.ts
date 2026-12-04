@@ -104,7 +104,7 @@ export async function location408(page: Page, sample: Sample) {
 export async function legal408(page: Page, sample: Sample) {
   await reference308(page, 'admin');
   await enterLegal(page, sample.employer);
-  await page.getByRole('tab', { name: '用途与绑定', exact: true }).click();
+  await page.getByRole('link', { name: '用途与绑定', exact: true }).click();
   await expect(page.getByRole('heading', { name: '用途与绑定' })).toBeVisible();
   const path = '/api/v1/legal-entities/' + sample.employerId + '/purposes';
   const purposePage = page;
@@ -194,7 +194,7 @@ export async function legal408(page: Page, sample: Sample) {
       purposeVersion: ended.version,
       entityVersion: before.body.headSourceVersion,
     });
-    await purposePage.getByRole('tab', { name: '用途与绑定' }).click();
+    await purposePage.getByRole('link', { name: '用途与绑定' }).click();
     await button(purposePage, '新增').click();
     await purposePage.getByRole('combobox', { name: '主体用途' }).click();
     await purposePage.getByRole('option', { name: '付款', exact: true }).click();

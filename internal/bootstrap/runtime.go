@@ -533,16 +533,17 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,86)::bigint) || ARRAY[88::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint)
           OR ($1 AND (
             -- Independent releases and their retry states retain the dependency
-            -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 (raises).
+            -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,88]::bigint[]
+              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88]::bigint[]
               AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
               AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
               AND (NOT (88=ANY(versions)) OR 86=ANY(versions))
-              AND (NOT (85=ANY(versions)) OR 83=ANY(versions)))
+              AND (NOT (85=ANY(versions)) OR 83=ANY(versions))
+              AND (NOT (87=ANY(versions)) OR 85=ANY(versions)))
             OR
             -- Released A and C ledgers, including intermediate states of their upgrades.
             versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
@@ -598,6 +599,15 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['access.grant_assignment','access.management_mandate']) rel
             WHERE (80=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname='attribution' AND atttypid='jsonb'::regtype AND NOT attisdropped))
           AND (81=ANY(versions))=(to_regclass('recruiting.offer_query') IS NOT NULL)
+          AND NOT EXISTS (
+            SELECT FROM (VALUES ('attributes','jsonb',true),('issuing_country_adoption','jsonb',true),
+              ('document_name','text',false),('issuing_country','text',false),('issuer','text',false),
+              ('issue_date','date',false),('expiry_date','date',false),('issuing_country_id','uuid',false),
+              ('issuing_country_source_version','uuid',false),('issuing_country_record_id','uuid',false),
+              ('issuing_country_revision','uuid',false),('issuing_country_adoption_date','date',false)) col(name,typ,legacy)
+            LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('personnel.document_payload') AND a.attname=col.name AND NOT a.attisdropped
+            WHERE CASE WHEN 31=ANY(versions) AND col.legacy<>(87=ANY(versions))
+                       THEN a.atttypid IS DISTINCT FROM col.typ::regtype ELSE a.attname IS NOT NULL END)
           AND (82=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.trial') AND attname='save_order' AND atttypid='bigint'::regtype AND NOT attisdropped)
           AND ((76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
             AND (76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.management_mandate') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)

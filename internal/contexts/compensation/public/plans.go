@@ -128,7 +128,8 @@ type PlanContext struct {
 	Writable    []string `json:"writable"`
 }
 type PlanDetail struct {
-	AfterDeleteRecordID string `json:"afterDeleteRecordId,omitempty"`
+	SelectedRecordIsFuture bool   `json:"selectedRecordIsFuture,omitempty"`
+	AfterDeleteRecordID    string `json:"afterDeleteRecordId,omitempty"`
 	PlanOptions
 	Plan
 	Today string `json:"today"`
@@ -138,6 +139,13 @@ type PlanDetail struct {
 	History  bool                `json:"history"`
 	Actions  map[string][]string `json:"actions"`
 	Windows  map[string]Window   `json:"windows"`
+}
+type PlanNavigation struct {
+	Target   *string `json:"targetId"`
+	Previous *string `json:"previousId,omitempty"`
+	Next     *string `json:"nextId,omitempty"`
+	Position int     `json:"position,omitempty"`
+	Count    int     `json:"count,omitempty"`
 }
 type PlanList struct {
 	Readable []string `json:"readable"`
@@ -171,6 +179,7 @@ type PlanService interface {
 	Recommendations(context.Context, foundation.Credentials, string) (RecommendationView, error)
 	SaveRecommendation(context.Context, foundation.Credentials, string, RecommendationInput) (Recommendation, error)
 	PlanContext(context.Context, foundation.Credentials) (PlanContext, error)
+	NavigatePlan(context.Context, foundation.Credentials, string, string, RateQuery) (PlanNavigation, error)
 	ListPlans(context.Context, foundation.Credentials, RateQuery) (PlanList, error)
 	ReadPlan(context.Context, foundation.Credentials, string, string) (PlanDetail, error)
 	PlanOnDate(context.Context, foundation.Credentials, string, string) (Plan, error)

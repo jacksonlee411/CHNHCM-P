@@ -277,7 +277,7 @@ test("未保存输入保护、正常取消、只读账号与退出", async ({ pa
   await login(page, true);
   await expect(
     page.getByRole("link", { name: "新建", exact: true }),
-  ).toHaveAttribute("aria-disabled", "true");
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "退出", exact: true }).click();
   await expect(page.getByRole("heading", { name: "登录" })).toBeVisible();
 });

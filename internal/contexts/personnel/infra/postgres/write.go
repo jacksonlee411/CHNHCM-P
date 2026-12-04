@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
-	"maps"
 	"slices"
 	"strings"
 )
@@ -198,6 +197,16 @@ func (s *Store) Resolve(ctx context.Context, c f.Credentials, id string) (p.Resu
 		return result, e
 	})
 }
+
+// Preserve the absence of optional text when copying an unchanged document to a new source.
+func documentText(fields map[string]string, key string) *string {
+	value, ok := fields[key]
+	if !ok {
+		return nil
+	}
+	return &value
+}
+
 func (r *request) save(v *snapshot, action, previous string) (p.Result, error) {
 	version := f.NewID()
 	actor := r.a.Principal
@@ -228,11 +237,21 @@ func (r *request) save(v *snapshot, action, previous string) (p.Result, error) {
 		return p.Result{}, err
 	}
 	for i, row := range v.docs {
-		attrs := maps.Clone(row.Fields)
-		delete(attrs, "documentKind")
-		delete(attrs, "documentNumber")
-		tag, err := r.tx.Exec(r.ctx, `insert into personnel.document_payload(instance_id,person_id,version,item_id,revision,ordinal,kind,number,attributes,long_term,is_primary,occupied,issuing_country_adoption)
-	 values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12) on conflict(instance_id,number) where occupied do nothing`, r.instance, v.ID, version, row.ItemID, row.Revision, i, row.Fields["documentKind"], row.Fields["documentNumber"], attrs, row.LongTerm, row.Primary, row.IssuingCountry)
+		var country p.CountryAdoption
+		if row.IssuingCountry != nil {
+			country = *row.IssuingCountry
+		}
+		fields := row.Fields
+		tag, err := r.tx.Exec(r.ctx, `insert into personnel.document_payload(
+			instance_id,person_id,version,item_id,revision,ordinal,kind,number,long_term,is_primary,occupied,
+			document_name,issuing_country,issuer,issue_date,expiry_date,
+			issuing_country_id,issuing_country_source_version,issuing_country_record_id,issuing_country_revision,issuing_country_adoption_date)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10, $11,$12,$13,nullif($14,'')::date,nullif($15,'')::date,
+				nullif($16,'')::uuid,nullif($17,'')::uuid,nullif($18,'')::uuid,nullif($19,'')::uuid,nullif($20,'')::date)
+			on conflict(instance_id,number) where occupied do nothing`,
+			r.instance, v.ID, version, row.ItemID, row.Revision, i, fields["documentKind"], fields["documentNumber"], row.LongTerm, row.Primary,
+			documentText(fields, "documentName"), documentText(fields, "issuingCountry"), documentText(fields, "issuer"), fields["issueDate"], fields["expiryDate"],
+			country.ID, country.SourceVersion, country.RecordID, country.Revision, country.Date)
 		if err != nil {
 			return p.Result{}, err
 		}

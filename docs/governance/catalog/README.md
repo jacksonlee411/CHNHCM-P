@@ -19,6 +19,7 @@
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [143 部门全选、业务单元导出与冷态保存实施方案](../../plans/143-department-selection-bu-export-and-cold-save.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
+| [517 存量 JSONB 字段逐列整改清单](../../plans/517-jsonb-column-remediation.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
@@ -123,6 +124,7 @@
 | [511 项目规范体系建设与文档治理方案](../../archive/plans/511-project-standards.md) | active | completed | 物理归档 |
 | [513 生效日期查询与办理目标修复计划](../../archive/plans/513-effective-date-selection-remediation.md) | active | completed | 物理归档 |
 | [515 四项优先跨对象交互问题实施方案](../../archive/plans/515-priority-cross-object-interactions.md) | active | completed | 物理归档 |
+| [516 八项跨对象维护交互实施方案](../../archive/plans/516-cross-object-maintenance.md) | active | completed | 物理归档 |
 
 <a id="catalog-history"></a>
 
@@ -147,7 +149,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（110）](#evidence-acceptance) · [问题复验（88）](#evidence-retest) · [方案评审（129）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
+[业务验收（111）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（50）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -155,6 +157,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 516、514、012、207、212、505 | [CHNHCM-516 八项跨对象维护交互验收](../../verification/516-cross-object-maintenance.md) | 2026-12-04 定稿 | 八项关闭。08、09 继续调查目录归属。 | 本仓报告 |
 | 515、514、012、212、401、507 | [CHNHCM-515 四项跨对象交互验收](../../verification/515-priority-cross-object-acceptance.md) | 2026-12-04 定稿 | 514 的 01、10、12、19 已关闭。21 项浏览器、13 个定向集成根用例通过，末两轮无新增。 | 本仓报告 |
 | 514、515、012、316 | [CHNHCM-514 目录与招聘录用五项候选验收](../../verification/514-catalog-and-recruiting-acceptance.md) | 2026-12-04 定稿 | 五项本地候选通过。连续两轮各通过 make check、目录实库集成和 32 个浏览器用例，均无新增问题。正式采纳后回写 514 台账。 [后续记录](../../verification/514-catalog-adoption.md) | 本仓报告 |
 | 036、028、032、035、034、216、221 | [CHNHCM-036 工资组授权产品验证](../../verification/036-payroll-group-authorization.md) | 2026-12-04 定稿 | T01 至 T04 已完成。按组查询和试算、主线与两个固定库升级、原书签及最终 PR 作业均有实测。 | 本仓报告 |
@@ -272,6 +275,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 003、004、505、517 | [CHNHCM-517 身份证件升级时限与旧备份复验](../../verification/517-m01-document-upgrade-retest.md) | 2026-12-04 定稿 | 两项复审问题已修复。120 万行正式升级和重跑、旧备份原表及回执、固定原址复验通过，实库余 129 列。 | 本仓报告，部分原件需权限 |
 | 143、125、120、114 | [CHNHCM-143 部门全选、业务单元导出与冷态保存复验](../../verification/143-selection-export-cold-save.md) | 2026-12-04 草稿 | 原基线 135 行跨页导出及 4 项并发冷写阶段结论保留。迁移 79 的目标 23 项独占正式实测全部阶段通过，桌面与原生 200% 普通更正日志复验通过。 | 本仓报告，部分原件需权限 |
 | 226、223、221、220、224、225 | [CHNHCM-226 工资封存、更正及履行验证](../../verification/226-payroll-settlement.md) | 2026-12-03 定稿 | 三个合成分项技术通过并交接。独立复评、业务方签收、真实地区参数和外部银行、总账回执待取得。 [后续记录](../../verification/223-phase-two-settlement-review.md) | 本仓报告 |
 | 226、033、012、221 | [CHNHCM-226 开放会计期后继续用键盘生成成本凭证](../../verification/226-cost-action-keyboard.md) | 2026-12-03 定稿 | PR 首轮 226 成本办理失败。本地两档倍率重现焦点被抢回，整改后工资和授权六项通过。 | 本仓报告及公开 CI |
@@ -367,6 +371,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 004、517 | [CHNHCM-517 同步主线后的 JSONB 整改方案评审](../../verification/517-jsonb-post-main-review.md) | 2026-12-04 定稿 | 已补齐 5 个调薪字段，修正证件姓名、档案来源以及授权范围的升级及启动条件。131 列均待整改，逐列授权为零。 | 本仓报告 |
 | 036、028、032、034、035、221、225 | [CHNHCM-036 工资核算员按组授权实施方案评审](../../verification/036-payroll-group-authorization-plan-review.md) | 2026-12-04 定稿 | 六轮方案评审通过，产品实施尚未启动。既有 225 全权合计首跑缺失，同版本两次复验通过，原因待定位。 | 本仓报告 |
 | 143、125、120、114 | [CHNHCM-143 实施方案评审](../../verification/143-capacity-plan-review.md) | 2026-12-03 定稿 | 两轮复核后方案通过，转实施，125 容量 P1 继续计入。 | 本仓报告 |
 | 513、123、212、215、313 | [CHNHCM-513 生效日期与办理目标整改实施方案评审](../../verification/513-implementation-plan-review.md) | 2026-12-02 定稿 | 前三轮退回项已修订，第四轮未发现新增方案问题。十项实施方案通过，产品整改待启动。 | 本仓报告 |
@@ -525,6 +530,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 004、505、517 | [CHNHCM-517 首批 M01 身份证件具名列验证](../../verification/517-m01-document-columns.md) | 2026-12-04 定稿 | 已整改 2 列，131 列实测余 129 列，固定原库和旧档案、原回执核对通过。 [后续记录](../../verification/517-m01-document-upgrade-retest.md) | 本仓报告，部分原件需权限 |
 | 137 | [CHNHCM-137 完整 DB/API 分片容量复验](../../verification/137-pr54-full-integration-capacity.md) | 2026-11-30 定稿 | 仅校准权重仍触及包预算。九片方案按逐根耗时回放进入 15 分钟目标范围，清单覆盖全部根。 | 本仓报告及公开 CI |
 | 012、023、124、137 | [CHNHCM-012 标准桌面与关键流程放大验收](../../verification/012-standard-desktop-validation.md) | 2026-11-28 定稿 | 已取消短屏和 400% 专项。标准桌面与关键流程原生 200% 分批实测，18 项去重通过，4490 只读历史往返通过。 [后续记录](../../verification/142-retired-desktop-conditions.md) | 本仓报告，部分原件需权限 |
 | 141、137、136 | [CHNHCM-141 本地预检设施验证](../../verification/141-local-preflight.md) | 2026-11-23 定稿 | 本地预检能区分候选、首败与复验，空分片和目标遮蔽反例保留。远程门禁及托管成本未验。 | 本仓报告，部分原件需权限 |
@@ -612,6 +618,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 004、517 | [CHNHCM-517 存量 JSONB 整改清单复核](../../verification/517-jsonb-remediation-register-review.md) | 2026-12-04 定稿 | 126 个完整列名与基线实库逐一相符，全部待整改，已整改和逐列授权均为零。数据库迁移尚未启动。 [后续记录](../../verification/517-jsonb-post-main-review.md) | 本仓报告 |
+| 004、013、025、316 | [CHNHCM-004 JSONB 字段选型与存量核对](../../verification/004-jsonb-column-review.md) | 2026-12-04 定稿 | 基线有 126 个 JSONB 物理列。004 本次授权清单为空，存量按所属对象逐步迁出。 [后续记录](../../verification/517-jsonb-remediation-register-review.md) | 本仓报告 |
 | 005 | [CHNHCM-005 固定分支主线分工登记复核](../../verification/005-fixed-branch-workstreams.md) | 2026-12-03 定稿 | 已登记 A 的 X03 主线，B 至 F 的长期分工待确认。 | 本仓报告 |
 | 014、005、006、134 | [CHNHCM-014 文档、来源与变更治理复核](../../verification/014-document-and-asset-governance.md) | 2026-11-29 定稿 | 五项初评问题及后续同类问题已修复。四轮自审核对了合同、来源、采用范围及历史证据，末轮未发现新增问题。私有附件按对象元数据查证。 | 本仓报告，部分原件需权限 |
 | 405、012、119、003、502、124 | [CHNHCM-405 从人员名录提炼列表标准的评审与复验](../../verification/405-list-standards-review.md) | 2026-11-27 定稿 | 从人员名录提炼列表、部门树和验收样本标准。勾选时序及跨页返回两轮首败均保留。第 21 人及第 21 份任职返回经隔离实库复验，4496 已更新。 [后续记录](../../verification/142-retired-desktop-conditions.md) | 本仓报告，部分原件需权限 |

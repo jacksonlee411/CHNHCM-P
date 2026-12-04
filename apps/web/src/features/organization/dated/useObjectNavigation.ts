@@ -16,7 +16,7 @@ export function useObjectNavigation(request: NavigationPort | undefined, base: s
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const query = new URL(back, window.location.origin).searchParams;
   const positions = usePathCursors(base, query);
-  const pathMode = query.get('filterField') === 'departmentPath';
+  const pathMode = !!readPage && query.get('filterField') === 'departmentPath';
   const fail = (e: unknown) => { setCounter(undefined); setNeighbors(undefined); setError(e instanceof ApiError && e.status === 409 ? '当前记录不在查询结果中' : '暂时无法切换记录'); };
   useEffect(() => {
     const controller = new AbortController(); inFlight.current = controller;
@@ -63,7 +63,11 @@ export function useObjectNavigation(request: NavigationPort | undefined, base: s
       const returned = new URLSearchParams(query);
       // Ordinary return pages use the server position. Path cursor pages
       // retain their bounded current/adjacent-page lookup.
-      if (!pathMode && value.position) returned.set('page', String(Math.floor((value.position - 1) / Number(query.get('pageSize') ?? 20)) + 1));
+      if (!pathMode && value.position) {
+        const requested = Number(query.get('pageSize'));
+        const size = [20, 50, 100].includes(requested) ? requested : 20;
+        returned.set('page', String(Math.floor((value.position - 1) / size) + 1));
+      }
       if (pathMode && readPage) try {
         const current = unwrap(await readPage(query, controller.signal));
         if (!current.items.some(row => row.id === target)) {

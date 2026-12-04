@@ -434,12 +434,15 @@ func checkPersonnelProfileBackup(t *testing.T, version int) {
 	if version >= 34 {
 		tables = append(tables, "profile_item_payload")
 	}
-	fingerprint := func() map[string]string {
+	fingerprint := func(documentRow string) map[string]string {
 		values := map[string]string{}
 		for _, table := range tables {
 			var checksum string
 			projection := "to_jsonb(v)"
-			if table == "profile_item_payload" {
+			switch table {
+			case "document_payload":
+				projection = documentRow
+			case "profile_item_payload":
 				// Compare the columns present in the backup. 00040 and 00061 add references.
 				projection += " - 'account_id' - 'address_type_id' - 'address_type_revision' - 'address_type_day'"
 			}
@@ -448,11 +451,15 @@ func checkPersonnelProfileBackup(t *testing.T, version int) {
 		}
 		return values
 	}
-	before := fingerprint()
-	must(t, bootstrap.Migrate(f.ctx, db, migrations.Files))
-	must(t, bootstrap.Migrate(f.ctx, db, migrations.Files))
-	if !reflect.DeepEqual(before, fingerprint()) {
-		t.Fatal("prior profile data changed")
+	before := fingerprint("to_jsonb(v)")
+	for attempt := 1; attempt <= 2; attempt++ {
+		must(t, bootstrap.Migrate(f.ctx, db, migrations.Files))
+		after := fingerprint(documentRowInBackupFormat)
+		for _, table := range tables {
+			if before[table] != after[table] {
+				t.Fatalf("upgrade attempt %d changed original personnel.%s rows from %05d", attempt, table, version)
+			}
+		}
 	}
 	var inventedAdoption bool
 	must(t, db.QueryRow(f.ctx, `SELECT EXISTS (SELECT FROM personnel.profile_item_payload

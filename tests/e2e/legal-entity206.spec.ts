@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { test, expect, openMoreActions, deferAutomaticConfirmation } from './fixtures';
 import { open, choose, select } from './bu-support';
 import { checkAdoptedLabelOnDelete, checkFutureReceipt, request } from './dated-object-support';
+import { menu308 } from './staffing308-support';
+import { withPolicy } from './grants';
 import { create, detail, menu, root } from './legal-entity206-support';
 
 test.describe.configure({ timeout: 90000 });
@@ -66,7 +68,7 @@ test('法律实体206 查询者菜单、完整条件导航、选择与CSV', asyn
   for (let i = 0; i < 23; i++) {
     const saved = await request(page, 'POST', '/api/v1/legal-entities', { code: `${prefix}-${String(i).padStart(2, '0')}`, name: `${prefix}主体${i}`, countryRegionId: country.id, subjectType: 'branch', registrationType: '登记证', registrationNumber: `00${i}`, effectiveDate: '2020-01-01', operationType: 'CREATE', operationReason: 'NEW_LEGAL_ENTITY' }, randomUUID()); expect(saved.status).toBe(201);
   }
-  await page.context().clearCookies(); await open(page, 'reader'); await menu(page); await expect(page.getByRole('link', { name: '新建', exact: true })).toBeDisabled();
+  await page.context().clearCookies(); await open(page, 'reader'); await menu(page); await expect(page.getByRole('link', { name: '新建', exact: true })).toHaveCount(0);
   await page.getByRole('textbox', { name: '搜索编码或名称', exact: true }).fill(prefix); await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page.getByRole('link', { name: `${prefix}主体0`, exact: true })).toBeVisible(); await page.getByRole('link', { name: `${prefix}主体0`, exact: true }).click();
   await expect(page.getByRole('button', { name: '新增记录', exact: true })).toHaveCount(0);
@@ -146,7 +148,7 @@ test('法律实体206 资料、停选与记录日志', async ({ page }) => {
 
 });
 for (const role of ['admin', 'reader'])
-    test(`法律实体206 ${role}列表筛选和正常菜单`, async ({ page }) => { await open(page, role); await menu(page); await expect(page.getByRole('link', { name: '新建', exact: true }))[role === 'reader' ? 'toBeDisabled' : 'toBeEnabled'](); await expect(page.getByRole('combobox', { name: '国家/地区', exact: true })).toBeVisible(); });
+    test(`法律实体206 ${role}列表筛选和正常菜单`, async ({ page }) => { await open(page, role); await menu(page); if (role === 'reader') await expect(page.getByRole('link', { name: '新建', exact: true })).toHaveCount(0); else await expect(page.getByRole('link', { name: '新建', exact: true })).toBeEnabled(); await expect(page.getByRole('combobox', { name: '国家/地区', exact: true })).toBeVisible(); });
 
 test('408 法律实体十六日误停后保留十七日的独立资料', async ({page}) => {
   await open(page);
@@ -269,4 +271,42 @@ test('408 法律实体经办字段受限和打开后撤权', async ({ page }) =>
 
 test('408 法律实体受限停选资料和旧修订的错误焦点', async ({ page }) => {
   await checkCatalogCorrection(page, 'legal-entities', create);
+});
+
+test('516 法律实体、职务和职级的双角色创建入口及用途撤权返回', async ({ page }) => {
+  const createLink = page.getByRole('link', { name: '新建', exact: true });
+  await open(page);
+  const code = await create(page);
+  const id = new URL(page.url()).pathname.split('/').at(-1)!;
+  const country = (await request(page, 'GET', '/api/v1/country-regions?q=US')).body.items.find((r: {code: string}) => r.code === 'US');
+  for (const role of ['admin', 'reader']) {
+    if (role === 'reader') { await page.context().clearCookies(); await open(page, role); }
+    for (const kind of ['job', 'grade', 'legal'] as const) {
+      if (kind === 'legal') await menu(page); else await menu308(page, kind);
+      if (role === 'admin') await expect(createLink).toBeEnabled();
+      else await expect(createLink).toHaveCount(0);
+    }
+  }
+  const req = await request(page, 'POST', '/api/v1/legal-entities', {
+    code: code + 'R', name: '受限创建', countryRegionId: country.id, subjectType: 'branch',
+    effectiveDate: '2020-01-01', operationType: 'CREATE', operationReason: 'NEW_LEGAL_ENTITY',
+  }, randomUUID());
+  expect(req.status).toBe(403);
+  const search = page.getByRole('textbox', { name: '搜索编码或名称' });
+  await search.fill(code);
+  await search.press('Enter');
+  await page.getByRole('link', { name: code + '主体', exact: true }).press('Enter');
+  const link = page.getByRole('link', { name: '用途与绑定' });
+  const original = page.url();
+  await expect(page.getByRole('tab', { name: '用途与绑定' })).toHaveCount(0);
+  await link.press('Enter');
+  await expect(page.getByRole('heading', { name: '用途与绑定' })).toBeVisible();
+  await withPolicy(page, async (where, mutate) => {
+    mutate('DELETE FROM access.subject_grant WHERE ' + where);
+    expect((await page.request.get('/api/v1/legal-entities/' + id + '/purposes')).ok()).toBe(false);
+    await page.goBack();
+    await expect(page).toHaveURL(original);
+    await expect(page.getByRole('tab', { name: '基本资料' })).toBeFocused();
+    await expect(link).toHaveCount(0);
+  }, 'legalpurpose.read');
 });

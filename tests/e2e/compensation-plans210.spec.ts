@@ -45,7 +45,7 @@ async function fixed(page: Page, amount: string) {
   await text(page, '项名称').fill('岗位津贴');
   await select(page, '性质', '津贴补贴');
   await text(page, '固定金额').fill(amount);
-  await dialog(page).getByRole('button', { name: '确定' }).click();
+  await dialog(page).getByRole('button', { name: '应用' }).click();
 }
 async function save(page: Page, label = '保存') {
   const result = page.waitForResponse(
@@ -82,7 +82,7 @@ for (const [, height] of desktopViewports) {
     await button(page, '编辑 岗位津贴').click();
     await expect(text(page, '固定金额')).toHaveValue('300.00');
     await text(page, '固定金额').fill('350');
-    await dialog(page).getByRole('button', { name: '确定' }).click();
+    await dialog(page).getByRole('button', { name: '应用' }).click();
     await save(page);
     await expect(table).toContainText('350.00 人民币元/月');
     await button(page, '2027-01-01').click();
@@ -143,7 +143,7 @@ test('210 计划引用年标准、百分比年目标及保存时的薪标原件'
   await page.getByRole('combobox', { name: '职级及引用标准' }).fill(code);
   await page.getByRole('option', { name: new RegExp(code) }).click();
   await expect(page.getByRole('listbox')).toHaveCount(0);
-  await dialog(page).getByRole('button', { name: '确定' }).click();
+  await dialog(page).getByRole('button', { name: '应用' }).click();
   await button(page, '添加组成项').click();
   await text(page, '项编码').fill('BONUS');
   await text(page, '项名称').fill('目标奖金');
@@ -152,7 +152,7 @@ test('210 计划引用年标准、百分比年目标及保存时的薪标原件'
   await select(page, '取值方式', '目标比例');
   await select(page, '基准项', 'BASIC 基本工资');
   await text(page, '目标比例（%）').fill('12.50');
-  await dialog(page).getByRole('button', { name: '确定' }).click();
+  await dialog(page).getByRole('button', { name: '应用' }).click();
   await save(page);
   const table = page.getByRole('table', { name: '薪酬组成', exact: true });
   await expect(table).toContainText('参考额 22,500.01');
@@ -368,7 +368,7 @@ test('210 两份月计划与年计划联验共享薪带、独立津贴及撤去�
   await expect(page.getByLabel('办理原因')).toHaveCount(0);
   await button(page, '编辑 岗位津贴').click();
   await text(page, '固定金额').fill('350');
-  await dialog(page).getByRole('button', { name: '确定' }).click();
+  await dialog(page).getByRole('button', { name: '应用' }).click();
   await save(page);
   await expect(table).toContainText('350.00 人民币元/月');
   await readPlan(ops.code);
@@ -440,7 +440,7 @@ test('210 计划撤去金额权后保留可维护的名称与原津贴', async (
   await text(page, '计划名称').fill(name);
   await button(page, '编辑 岗位津贴').click();
   await text(page, '固定金额').fill('380');
-  await dialog(page).getByRole('button', { name: '确定' }).click();
+  await dialog(page).getByRole('button', { name: '应用' }).click();
   await withPolicy(page, async (where, mutate) => {
     mutate(
       `UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'amount') WHERE ${where} AND action IN ('compplan.read','compplan.history.read'); UPDATE access.subject_grant SET write_fields=array_remove(write_fields,'amount') WHERE ${where} AND action='compplan.correct'`,
@@ -474,13 +474,13 @@ test('210 计划列表按状态查询、失败重试与保留搜索草稿', asyn
   await q.fill(code);
   await more(page, '列筛选…');
   const panel = page.getByRole('dialog', { name: '列筛选' });
-  await select(page, '值', '尚未生效');
+  await select(page, '值', '未生效');
   const dbURL = (url: URL) => url.pathname === base && url.searchParams.get('q') === code && url.searchParams.get('status') === 'FUTURE';
   const applied = page.waitForResponse(r => dbURL(new URL(r.url())));
   await panel.getByRole('button', { name: '应用' }).click();
   expect((await applied).status()).toBe(200);
   await expect(page.getByRole('link', { name })).toBeVisible();
-  await expect(button(page, '状态：尚未生效')).toBeVisible();
+  await expect(button(page, '状态：未生效')).toBeVisible();
   let failed = false;
   await page.route(dbURL, async route => {
     if (failed) return route.continue();
@@ -497,9 +497,9 @@ test('210 计划列表按状态查询、失败重试与保留搜索草稿', asyn
   await expect(page.getByRole('link', { name })).toBeVisible();
   await expect(q).toHaveValue('下一次输入');
   expect(new URL(page.url()).searchParams.get('q')).toBe(code);
-  await button(page, '状态：尚未生效').click();
+  await button(page, '状态：未生效').click();
   await panel.getByRole('button', { name: '取消' }).click();
-  await expect(button(page, '状态：尚未生效')).toBeFocused();
+  await expect(button(page, '状态：未生效')).toBeFocused();
   await expect(q).toHaveValue('下一次输入');
   const nameColumn = page.locator('[role="columnheader"][data-field="name"]');
   const originalWidth = await nameColumn.evaluate(el => el.getBoundingClientRect().width);
@@ -564,7 +564,7 @@ for (const zoomed of [false, true]) {
       await select(page,'取值方式','职级标准');
       await page.getByRole('combobox',{name:'职级及引用标准'}).fill(code);
       await page.getByRole('option',{name:new RegExp(code)}).click();
-      await dialog(page).getByRole('button',{name:'确定'}).click();
+      await dialog(page).getByRole('button',{name:'应用'}).click();
       const [reject] = await Promise.all([
         page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===base),
         button(page,'保存').press('Enter'),
@@ -700,7 +700,7 @@ test('408 整版组成改名改序、基准依赖与指定范围取消', async (
     await select(page, '取值方式', '目标比例');
     await select(page, '基准项', baseName);
     await text(page, '目标比例（%）').fill('12.50');
-    await dialog(page).getByRole('button', {name: '确定'}).click();
+    await dialog(page).getByRole('button', {name: '应用'}).click();
   }
   await addTarget('ONE', '一次奖金', 'ALLOW 岗位津贴');
   await addTarget('TWO', '二次奖金', 'ONE 一次奖金');
@@ -718,7 +718,7 @@ test('408 整版组成改名改序、基准依赖与指定范围取消', async (
   await button(page, '编辑 一次奖金').click();
   await text(page, '项名称').fill('改名奖金');
   await select(page, '基准项', 'TWO 二次奖金');
-  await dialog(page).getByRole('button', {name: '确定'}).click();
+  await dialog(page).getByRole('button', {name: '应用'}).click();
   async function reject(message: RegExp) {
     const [response] = await Promise.all([
       page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path),
@@ -735,7 +735,7 @@ test('408 整版组成改名改序、基准依赖与指定范围取消', async (
   await reject(/循环/);
   await button(page, '编辑 改名奖金').click();
   await select(page, '基准项', 'ALLOW 岗位津贴');
-  await dialog(page).getByRole('button', {name: '确定'}).click();
+  await dialog(page).getByRole('button', {name: '应用'}).click();
   await button(page, '上移 二次奖金').click();
   await button(page, '移除 岗位津贴').click();
   await reject(/仍存在的基准项/);
@@ -746,13 +746,13 @@ test('408 整版组成改名改序、基准依赖与指定范围取消', async (
   await more(page, '更正记录');
   await button(page, '编辑 一次奖金').click();
   await text(page, '项名称').fill('改名奖金');
-  await dialog(page).getByRole('button', {name: '确定'}).click();
+  await dialog(page).getByRole('button', {name: '应用'}).click();
   await button(page, '上移 二次奖金').click();
   await button(page, '添加组成项').click();
   await text(page, '项编码').fill('EXTRA');
   await text(page, '项名称').fill('误加项');
   await text(page, '固定金额').fill('0');
-  await dialog(page).getByRole('button', {name: '确定'}).click();
+  await dialog(page).getByRole('button', {name: '应用'}).click();
   await button(page, '移除 误加项').click();
   await save(page);
   const after = (await read()).record;
@@ -862,7 +862,7 @@ async function componentExitJourney(page: Page) {
   await select(page, '取值方式', '目标比例');
   await button(page, '保留当前方式').click();
   await expect(amount).toHaveValue('452.00');
-  await dialog(page).getByRole('button', { name: '确定' }).click();
+  await dialog(page).getByRole('button', { name: '应用' }).click();
   await edit.click();
   await expect(amount).toHaveValue('452.00');
   await amount.fill('700');
@@ -886,7 +886,7 @@ async function componentExitJourney(page: Page) {
   await more(page, '更正记录');
   await edit.click();
   await amount.fill('452.00');
-  await dialog(page).getByRole('button', { name: '确定' }).click();
+  await dialog(page).getByRole('button', { name: '应用' }).click();
   await save(page);
   const path = base + '/' + before.id;
   const current = await (await page.request.get(path)).json();
@@ -1001,6 +1001,14 @@ async function paginationJourney(page: Page, operator?: APIRequestContext) {
   }
   await menu(page);
   const pager = await verifyPages('搜索计划编码或名称', false);
+  await button(page, '下一页').click();
+  await page.getByRole('link', { name: names[20], exact: true }).press('Enter');
+  await expect(page.getByRole('navigation', { name: '对象导航' })).toContainText('21 / 22');
+  await button(page, '上一个对象').press('Enter');
+  await expect(page.getByRole('navigation', { name: '对象导航' })).toContainText('20 / 22');
+  await page.getByRole('link', { name: '返回列表' }).press('Enter');
+  await expect(page.getByRole('link', { name: names[19], exact: true })).toBeFocused();
+  await expect(pager).toContainText('1–20 / 22');
   if (operator) {
     const secondPage = (u: URL) => u.pathname === base && u.searchParams.get('page') === '2';
     await page.route(
@@ -1122,3 +1130,53 @@ test('515 薪酬计划原生 200% 第二页键盘返回', async () => {
     await zoom.close();
   }
 });
+
+for (const zoomed of [false, true]) {
+  test('516 职级与计划的未来首条、详情位置和相邻返回 ' + (zoomed ? '原生200%' : '桌面'), async ({ page: desktop }) => {
+    test.setTimeout(150000);
+    const zoom = zoomed ? await nativeZoomBrowser(true) : undefined;
+    const page = zoom?.page ?? desktop;
+    try {
+      await open(page);
+      if (zoom) { await calibrateDesktopWindow(page); await zoom.setZoom(2); }
+      const prefix = code210('N516');
+      for (const n of [1, 2]) {
+        const code = prefix + n;
+        await seed308(page, 'grade', undefined, { code, name: code, date: '2099-01-01' });
+        await post(page, base, { action: 'CREATE', code, effectiveDate: '2099-01-01', changes: {
+          name: code, scope: { mode: 'ENTERPRISE' }, components: [{
+            id: randomUUID(), code: 'FIX', name: '合成津贴', nature: 'ALLOWANCE', method: 'FIXED',
+            currency: 'CNY', frequency: 'MONTH', unit: 'PER_MONTH', precision: 2, amount: '300',
+          }],
+        } });
+      }
+      for (const grade of [true, false]) {
+        if (grade) await namedMenu308(page, '职级', '职务配置', '/settings/staffing/grades');
+        else await menu(page);
+        const search = text(page, grade ? '搜索编码或名称' : '搜索计划编码或名称');
+        await search.fill(prefix);
+        await search.press('Enter');
+        if (!grade) {
+          await button(page, '更多操作').click();
+          await page.getByRole('menuitem', { name: '列筛选…' }).click();
+          await select(page, '值', '未生效');
+          await button(page, '应用').click();
+        }
+        const row = (n: number) => page.getByRole('link', { name: prefix + n, exact: true });
+        await expect(row(1).locator('xpath=ancestor::*[@role="row"][1]')).toContainText('未生效');
+        await row(1).press('Enter');
+        await expect(page.getByText('所选记录尚未生效。', { exact: true })).toBeVisible();
+        const nav = page.getByRole('navigation', { name: '对象导航' });
+        await expect(nav).toContainText('1 / 2');
+        await expect(button(page, '上一个对象')).toBeDisabled();
+        await button(page, '下一个对象').press('Enter');
+        await expect(nav).toContainText('2 / 2');
+        await expect(button(page, '下一个对象')).toBeDisabled();
+        if (!grade) await expect(button(page, '上一个对象')).toBeFocused();
+        await page.getByRole('link', { name: '返回列表' }).press('Enter');
+        await expect(row(2)).toBeFocused();
+        await expect(search).toHaveValue(prefix);
+      }
+    } finally { await zoom?.close(); }
+  });
+}

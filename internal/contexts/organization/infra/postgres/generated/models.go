@@ -2255,19 +2255,27 @@ type PersonnelDisposition struct {
 }
 
 type PersonnelDocumentPayload struct {
-	InstanceID             string
-	PersonID               string
-	Version                string
-	ItemID                 string
-	Revision               string
-	Ordinal                int32
-	Kind                   string
-	Number                 string
-	Attributes             []byte
-	IssuingCountryAdoption []byte
-	LongTerm               bool
-	IsPrimary              bool
-	Occupied               bool
+	InstanceID                  string
+	PersonID                    string
+	Version                     string
+	ItemID                      string
+	Revision                    string
+	Ordinal                     int32
+	Kind                        string
+	Number                      string
+	LongTerm                    bool
+	IsPrimary                   bool
+	Occupied                    bool
+	DocumentName                *string
+	IssuingCountry              *string
+	Issuer                      *string
+	IssueDate                   pgtype.Date
+	ExpiryDate                  pgtype.Date
+	IssuingCountryID            *string
+	IssuingCountrySourceVersion *string
+	IssuingCountryRecordID      *string
+	IssuingCountryRevision      *string
+	IssuingCountryAdoptionDate  pgtype.Date
 }
 
 type PersonnelEvidencePayload struct {

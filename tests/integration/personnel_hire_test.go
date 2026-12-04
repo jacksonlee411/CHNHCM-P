@@ -63,7 +63,11 @@ func TestHireIdentityArchiveAndGuards(t *testing.T) {
 		r := row()
 		correct([]M{{"itemId": r["itemId"], "expectedRevision": r["revision"], "fields": fields}})
 	}
-	change(M{"expiryDate": ""})
+	change(M{"issueDate": "2027-04-02", "expiryDate": ""})
+	if got := check(200); !reflect.DeepEqual(got.Missing, []string{"document"}) {
+		t.Fatal("document issued after arrival was accepted", got)
+	}
+	change(M{"issueDate": in.Arrival})
 	if check(200).Source.PersonID != id {
 		t.Fatal("ordinary rule rejected unknown expiry")
 	}

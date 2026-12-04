@@ -539,3 +539,35 @@ func TestCompensationNamedGroupsAndBases225(t *testing.T) {
 		t.Fatal("失败的整版修改留下了修订")
 	}
 }
+
+func TestCompensationPlanQueryNavigation516(t *testing.T) {
+	h := staffingSetup307(t)
+	b := h.b
+	create := func(code string) string {
+		input := newPlan210(code, planBody{"mode": "ENTERPRISE"}, fixed210("ALLOW", "合成津贴", "300", "MONTH"))
+		input["effectiveDate"] = "2099-01-01"
+		return resultPath210(plans210, b.call("POST", plans210, input, foundation.NewID(), 200))
+	}
+	first, second := create("NAV516-A"), create("NAV516-B")
+	create("OTHER516")
+	url := first + "/navigation?q=NAV516&status=FUTURE&direction="
+	next := b.call("GET", url+"next", nil, "", 200)
+	if next["position"] != float64(2) || next["count"] != float64(2) || next["targetId"] != strings.TrimPrefix(second, plans210+"/") || next["nextId"] != nil {
+		t.Fatal(next)
+	}
+	if edge := b.call("GET", url+"previous", nil, "", 200); edge["targetId"] != nil || edge["count"] != nil {
+		t.Fatal(edge)
+	}
+	b.call("GET", first+"/navigation?direction=current&q=OTHER516", nil, "", 409)
+	b.call("GET", url+"bad", nil, "", 422)
+	if v := b.call("GET", first, nil, "", 200); v["selectedRecordIsFuture"] != true {
+		t.Fatal(v)
+	}
+	h.f.exec("UPDATE access.subject_grant SET read_fields=array_remove(array_remove(read_fields,'effectiveDate'),'status') WHERE principal_id=$1 AND action='compplan.read'", b.subject)
+	b.call("GET", url+"current", nil, "", 403)
+	if v := b.call("GET", first, nil, "", 200); v["selectedRecordIsFuture"] != nil {
+		t.Fatal(v)
+	}
+	h.f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='compplan.read'", b.subject)
+	b.call("GET", first+"/navigation?direction=next", nil, "", 404)
+}

@@ -165,15 +165,15 @@
       "status": "active",
       "type": "architecture",
       "modules": [],
-      "scope": "仓库目录、上下文归属及代码依赖方向",
+      "scope": "仓库目录、上下文归属、代码依赖及迁移职责。持久字段使用具名列或明细表，JSONB 须逐列明确授权，未获授权的存量列必须整改并以实库证据销项。",
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
-        "reviewer": "Codex 按用户委托分轮复核",
-        "scope": "M02 国家与行政区公开端口、M01 路径复核及原采用，M09 任期定薪的唯一写者和 214 验证边界，以及两种 00061 的前向升级入口。",
+        "date": "2026-12-04",
+        "reviewer": "Codex 按用户指定的选型原则自审",
+        "scope": "第 4.1 节的具名列、明细与原修订、JSONB 逐列授权、全部未授权存量强制整改和证据销项。基线 126 项均列入 517。",
         "result": "accepted",
-        "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+        "evidence": "docs/verification/517-jsonb-remediation-register-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -425,11 +425,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 按用户决定复核现行合同与实现基线",
-        "scope": "第 4.1 节后台更正、选中误增记录后删除、成功定位及日志回查。区分共享动作和 BU 专用业务分类。",
+        "date": "2026-12-04",
+        "reviewer": "Codex（方案及实施自审）",
+        "scope": "首次创建、净变化、必填定位、页签与独立链接及权限动作。",
         "result": "accepted",
-        "evidence": "docs/verification/213-backoffice-maintenance-design-review.md"
+        "evidence": "docs/verification/516-cross-object-maintenance.md"
       },
       "execution_status": null,
       "superseded_by": [
@@ -497,11 +497,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
-        "scope": "本次仅核对 M02 对公共角色按日生效及本份对象范围的引用。",
+        "date": "2026-12-04",
+        "reviewer": "Codex（本次自审）",
+        "scope": "仅核对第 4.4 节早期 Outbox 列名与第 3.1、6.3 节现行物理布局的关系，以及对 004 字段选型规则的引用。",
         "result": "accepted",
-        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+        "evidence": "docs/verification/004-jsonb-column-review.md"
       },
       "execution_status": null,
       "superseded_by": [
@@ -3151,11 +3151,11 @@
       "scope": "法律实体基础资料与 L1-V01 至 V15 验收，用途与必要组织绑定、直接入职采用保护，以及其他真实消费场景的接续责任。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-26",
-        "reviewer": "Codex 主代理（按用户归档要求、原采纳合同及验收证据复核）",
-        "scope": "206 基础维护 15 项验收条件、容量判据、直接入职 L2/L3 范围以及其他组织用途与运营分工。",
+        "date": "2026-12-04",
+        "reviewer": "Codex（方案及实施自审）",
+        "scope": "用途独立入口、返回原主体及当前授权焦点。",
         "result": "accepted",
-        "evidence": "docs/verification/136-206-plan-archive.md"
+        "evidence": "docs/verification/516-cross-object-maintenance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3245,11 +3245,11 @@
       "scope": "薪酬计划和职级薪酬标准的后台页面、字段、桌面设计原型、错误恢复、来源与返回上下文。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 按用户委托整改后复核",
-        "scope": "从时间轴维护计划，按期间用键盘打开薪标及原件，复核只读书签、权限、原地址和原生缩放。",
+        "date": "2026-12-04",
+        "reviewer": "Codex（方案及实施自审）",
+        "scope": "组成项应用与持久化、计划相邻导航、列表状态与所选记录未来提示。",
         "result": "accepted",
-        "evidence": "docs/verification/212-compensation-plan-timeline.md"
+        "evidence": "docs/verification/516-cross-object-maintenance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4629,11 +4629,11 @@
       "scope": "九栏字段和多条资料、同人共享、敏感字段授权、整页办理、事务边界与独立验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 按用户实施授权与合成实库复核",
-        "scope": "兼岗日志与当前扩展资料的披露边界。",
+        "date": "2026-12-04",
+        "reviewer": "Codex（方案及实施自审）",
+        "scope": "地址类型首次新建、必填字段的键盘反馈。",
         "result": "accepted",
-        "evidence": "docs/verification/219-personnel-change-log-implementation.md"
+        "evidence": "docs/verification/516-cross-object-maintenance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5113,10 +5113,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-04",
-        "reviewer": "Codex（本次自审）",
-        "scope": "正式采纳 03、04、05、11、18，核对同一 F 提交的专项复验、两个用户入口和其余原编号。",
+        "reviewer": "Codex（方案及实施自审）",
+        "scope": "02、06、07、13–17 按原编号复验及关闭。",
         "result": "accepted",
-        "evidence": "docs/verification/514-catalog-adoption.md"
+        "evidence": "docs/verification/516-cross-object-maintenance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5159,6 +5159,83 @@
         "reason": "212、401、507 的现行对象合同已承接组成项退出、录用姓名查询、历史条件恢复及分页规则。",
         "previous_path": "docs/plans/515-priority-cross-object-interactions.md"
       }
+    },
+    {
+      "id": "CHNHCM-516",
+      "title": "八项跨对象维护交互实施方案",
+      "path": "docs/archive/plans/516-cross-object-maintenance.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "F 分支及 M01、M02、M03、M09、M10 页面和领域维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M09",
+        "M10"
+      ],
+      "scope": "按 514 的 02、06、07、13–17 实施草稿、相邻对象、未来记录、首次创建、用途入口与读权呈现，逐项验收。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-04",
+        "reviewer": "Codex（自审）",
+        "scope": "核对八项的保存单位、筛选和权限、默认输入、用途独立办理及验证边界。",
+        "result": "accepted",
+        "evidence": "docs/verification/516-cross-object-maintenance.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-12-04",
+        "reason": "八个原编号按菜单、真实权限及原生缩放完成连续两轮复验。"
+      },
+      "archive": {
+        "date": "2026-12-04",
+        "reason": "012、207、212 和 505 承接现行维护交互；逐项菜单结果及固定入口由验收记录承接。",
+        "previous_path": "docs/plans/516-cross-object-maintenance.md"
+      }
+    },
+    {
+      "id": "CHNHCM-517",
+      "title": "存量 JSONB 字段逐列整改清单",
+      "path": "docs/plans/517-jsonb-column-remediation.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "F 分支维护清单，各物理表所属领域负责整改与验证",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M14",
+        "M15",
+        "X02",
+        "X03"
+      ],
+      "scope": "逐列登记 JSONB 物理列的对象、实施分支、整改去向和销项证据。六个固定分支分担 00087 基线的 129 列，另列 036 合流新增的 2 列。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-04",
+        "reviewer": "Codex（同步主线后方案复审）",
+        "scope": "核对 00085 新装实库的 131 列、调薪及奖金的原版、证件与工资组的历史消费、两列授权范围的数据库准入和销项条件。",
+        "result": "accepted",
+        "evidence": "docs/verification/517-jsonb-post-main-review.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     }
   ],
   "first_slice": {
@@ -5289,6 +5366,254 @@
         "limitations": [
           "本次结论限于实施方案。既有合计首败无法从当次响应定位原因，T03 保留完整与受限两组对照。",
           "新增权限功能与 C 工资端同候选验证留待实施。"
+        ]
+      },
+      {
+        "path": "docs/verification/517-m01-document-upgrade-retest.md",
+        "related_documents": [
+          "CHNHCM-003",
+          "CHNHCM-004",
+          "CHNHCM-505",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "c69cff7649053bea80a00cf95da89a15b9717e5c",
+        "working_tree": "clean",
+        "change_description": "从 478d0bf 修复正式迁移时限与保留备份整行比较，复验 00087。",
+        "environment": "wt-dev-f，PostgreSQL 18.6，两份 120 万行隔离旧库、四份保留备份、新装库及 m01-profile-f 固定原址。",
+        "scope": "正式 upgrader 的超时、升级与重跑，逐来源证件和旧回执核对，固定环境数据与受测构建。",
+        "purpose": "retest",
+        "conclusion": "两项复审问题已修复。120 万行正式升级和重跑、旧备份原表及回执、固定原址复验通过，实库余 129 列。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "原正式 upgrader 在 120 万行旧库两次达到一分钟时限，账本停在 00085。",
+            "result": "failed",
+            "evidence": "docs/verification/517-m01-document-upgrade-retest.md"
+          },
+          {
+            "check": "00031、00036、00038 原恢复用例把物理列变化判为资料变化。",
+            "result": "failed",
+            "evidence": "docs/verification/517-m01-document-upgrade-retest.md"
+          },
+          {
+            "check": "两份 120 万行旧库经 3 秒超时回滚，随后按默认和显式时限升级、重跑并逐行核对。",
+            "result": "passed",
+            "evidence": "docs/verification/517-m01-document-upgrade-retest.md"
+          },
+          {
+            "check": "四份备份和新装库复验，14 项 DB/API 用例均通过，三份复审备份分别查回 7、9、11 笔原回执。",
+            "result": "passed",
+            "evidence": "docs/verification/517-m01-document-upgrade-retest.md"
+          },
+          {
+            "check": "补验记录调整为问题复验时，派生目录尚未同步，文档检查报错。",
+            "result": "failed",
+            "evidence": "docs/verification/517-m01-document-upgrade-retest.md"
+          },
+          {
+            "check": "固定环境更新前还原备份，22 张表的 595 行在更新后仍相符，双角色原址复查及通用检查通过。",
+            "result": "passed",
+            "evidence": "docs/verification/517-m01-document-upgrade-retest.md"
+          }
+        ],
+        "limitations": [
+          "120 万行使用合成历史。保留备份、固定原构建和原回执均由本树在仓外私有位置保存。"
+        ]
+      },
+      {
+        "path": "docs/verification/517-m01-document-columns.md",
+        "follow_up": "docs/verification/517-m01-document-upgrade-retest.md",
+        "related_documents": [
+          "CHNHCM-004",
+          "CHNHCM-505",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "f347333409e56de8cee2a3c95cfbbc6d1dba9213",
+        "working_tree": "clean",
+        "change_description": "按 469e304 方案实施 00087，替换证件属性和签发国家采用两列，在受测产品提交上验证。",
+        "environment": "wt-dev-f，PostgreSQL 18.6 专用新装库、带历史的 00085 旧库、固定库备份还原和 m01-profile-f 原址。",
+        "scope": "M01 每版证件十个具名字段、原修订及顺序、当前与历史、撤权、冲突、幂等、入职采用和逐列目录差集。",
+        "purpose": "technical",
+        "conclusion": "已整改 2 列，131 列实测余 129 列，固定原库和旧档案、原回执核对通过。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "评审基线新装 131 列，与 517 已登记完整列名一致。",
+            "result": "passed",
+            "evidence": "docs/verification/data/517-document-columns/before-00085.tsv"
+          },
+          {
+            "check": "00087 新装、旧库升级和固定库均仅退出指定两列，最终 129 列一致。",
+            "result": "passed",
+            "evidence": "docs/verification/data/517-document-columns/after-00087.tsv"
+          },
+          {
+            "check": "非法值和漏迁历史行均按字段与数量回滚，修复后逐行核对及二次升级成功。",
+            "result": "passed",
+            "evidence": "docs/verification/517-m01-document-columns.md"
+          },
+          {
+            "check": "旧 API 六条历史证件行及三笔回执，以及受测提交上的十项 DB/API 集成回归通过。",
+            "result": "passed",
+            "evidence": "docs/verification/517-m01-document-columns.md"
+          },
+          {
+            "check": "计划由待启动进入在办时首次通用检查发现派生文档目录尚未更新。",
+            "result": "failed",
+            "evidence": "docs/verification/517-m01-document-columns.md"
+          },
+          {
+            "check": "重建目录后 make check 通过，固定原址逐角色复查及既有 22 表内容核对通过。",
+            "result": "passed",
+            "evidence": "docs/verification/517-m01-document-columns.md"
+          }
+        ],
+        "limitations": [
+          "本批仅核销 M01 身份证件两列。原构建、固定库备份和原回执由责任树在仓外私有位置保管。"
+        ]
+      },
+      {
+        "path": "docs/verification/517-jsonb-post-main-review.md",
+        "related_documents": [
+          "CHNHCM-004",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "c81c093c7cf8bd7f1d59569a4ddee4569c93d714",
+        "working_tree": "dirty",
+        "change_description": "在同步主线后的代码上评审 517，并复核清单和销项条件的文档修订。",
+        "environment": "wt-dev-f，本次专用的 PostgreSQL 18.6 和本仓 Go 测试环境。",
+        "scope": "物理列差集、M09 调薪与奖金、M01 证件、M10 工资组及 X03 授权范围的升级准入。",
+        "purpose": "review",
+        "conclusion": "已补齐 5 个调薪字段，修正证件姓名、档案来源以及授权范围的升级及启动条件。131 列均待整改，逐列授权为零。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "两种系统目录一致，原清单比同步主线的新装库少 5 个调薪列。",
+            "result": "failed",
+            "evidence": "docs/verification/517-jsonb-post-main-review.md"
+          },
+          {
+            "check": "修订后 131 项与实库逐列相同，四类小计、状态、262 个物理定义与代码定位均已核对。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-post-main-review.md"
+          },
+          {
+            "check": "分别改名两列授权范围，实测现行 upgrader 拒绝，两次恢复后均成功。517 已为两行列明版本准入条件。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-post-main-review.md"
+          },
+          {
+            "check": "人员资料、入职取证及主要证件生命周期的 3 个现行 DB/API 集成用例通过。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-post-main-review.md"
+          },
+          {
+            "check": "工资日历、调薪工作表、分配与双池冲突、后继核定进入正式工资的 5 个现行 DB/API 集成用例通过。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-post-main-review.md"
+          },
+          {
+            "check": "make check 和带分支引用的仓库检查通过。由合并后的 OpenAPI 再生成的客户端类型与提交内容一致。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-post-main-review.md"
+          }
+        ],
+        "limitations": [
+          "本次为方案评审，业务字段替换与存量回填另行实施。"
+        ]
+      },
+      {
+        "path": "docs/verification/517-jsonb-remediation-register-review.md",
+        "follow_up": "docs/verification/517-jsonb-post-main-review.md",
+        "related_documents": [
+          "CHNHCM-004",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "5e4ef69fe7e5d7ff803aa36ec2f49a971ecd1ace",
+        "working_tree": "dirty",
+        "change_description": "004 补入存量强制整改与证据销项条款，517 建立以现有物理列为键的整改清单。",
+        "environment": "wt-dev-f，m01-profile-f 的 PostgreSQL 系统目录和本分支已交付的 Go、SQL。",
+        "scope": "核对逐列清单的覆盖、对象与整改去向、例外和迁移销项边界。",
+        "purpose": "governance",
+        "conclusion": "126 个完整列名与基线实库逐一相符，全部待整改，已整改和逐列授权均为零。数据库迁移尚未启动。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "pg_catalog、information_schema 和清单的完整列名三方相同。126 行的四类去向和逐行状态均已核对。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-remediation-register-review.md"
+          },
+          {
+            "check": "首次定位检查发现六个选择草稿的依据链接指向函数前的空行。",
+            "result": "failed",
+            "evidence": "docs/verification/517-jsonb-remediation-register-review.md"
+          },
+          {
+            "check": "修正后 252 个定义及读写或模型依据的位置全部通过。工资日历原修订、选择条件及空列退役边界逐例走查。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-remediation-register-review.md"
+          },
+          {
+            "check": "make docs 的 227 项脚本测试、仓库文档检查和 git diff --check。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-remediation-register-review.md"
+          }
+        ],
+        "limitations": [
+          "仅核对规则、清单和当前读写依据，数据库改造及存量回填尚未实施。"
+        ]
+      },
+      {
+        "path": "docs/verification/004-jsonb-column-review.md",
+        "follow_up": "docs/verification/517-jsonb-remediation-register-review.md",
+        "related_documents": [
+          "CHNHCM-004",
+          "CHNHCM-013",
+          "CHNHCM-025",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "5e4ef69fe7e5d7ff803aa36ec2f49a971ecd1ace",
+        "working_tree": "dirty",
+        "change_description": "在 F 树修订 004 的物理列选型规则，并补充对象建模、迁移和开发入口。",
+        "environment": "wt-dev-f，m01-profile-f 的 PostgreSQL 18.6，只读查询系统目录及迁移账本。",
+        "scope": "持久属性与明细的选型、JSONB 逐列授权、已有列的兼容范围与规则评审样本。",
+        "purpose": "governance",
+        "conclusion": "基线有 126 个 JSONB 物理列。004 本次授权清单为空，存量按所属对象逐步迁出。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "从固定库系统目录核对 JSON 和 JSONB 物理列，并比对工资组、付款指令及 M02 文档所述投影。",
+            "result": "passed",
+            "evidence": "docs/verification/004-jsonb-column-review.md"
+          },
+          {
+            "check": "按字段、明细、原修订、旧列加键、复制表、外部回执与临时 JSON 参数复核授权边界。",
+            "result": "passed",
+            "evidence": "docs/verification/004-jsonb-column-review.md"
+          },
+          {
+            "check": "make docs 的 227 项脚本测试、仓库文档检查及 git diff --check。",
+            "result": "passed",
+            "evidence": "docs/verification/004-jsonb-column-review.md"
+          }
+        ],
+        "limitations": [
+          "检查范围为规范和基线结构，未执行数据迁移。"
         ]
       },
       {
@@ -33491,6 +33816,43 @@
         ],
         "limitations": [
           "独占环境使用合成样本，故障与延迟用可控应答。持久环境按既有角色和既有样本复查。"
+        ]
+      },
+      {
+        "path": "docs/verification/516-cross-object-maintenance.md",
+        "related_documents": [
+          "CHNHCM-516",
+          "CHNHCM-514",
+          "CHNHCM-012",
+          "CHNHCM-207",
+          "CHNHCM-212",
+          "CHNHCM-505"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "95913ab0e6922b1aeaae818688fae55c86e54d77",
+        "working_tree": "clean",
+        "change_description": "F 在 29fc0a3 上制定并评审 516 方案，实施八项维护交互。",
+        "environment": "两套自有临时实例、真实 PostgreSQL 和 Chromium；4386 与 4545 复查原有资料。",
+        "scope": "514-02、06、07、13、14、15、16、17 的基线、首败、修复、现权和两轮回归。",
+        "purpose": "acceptance",
+        "conclusion": "八项关闭。08、09 继续调查目录归属。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "基线实测、候选连续两轮专项及受影响的浏览器用例。",
+            "result": "passed",
+            "evidence": "docs/verification/data/516-maintenance/results.json"
+          },
+          {
+            "check": "make check、计划与目录实库及手工环境原址返回。",
+            "result": "passed",
+            "evidence": "docs/verification/516-cross-object-maintenance.md"
+          }
+        ],
+        "limitations": [
+          "所有写入用例使用独占库和合成数据，固定入口按原样本和现权复查。"
         ]
       },
       {

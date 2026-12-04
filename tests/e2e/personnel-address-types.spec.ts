@@ -49,8 +49,11 @@ for (const mode of ['1440×900', '1440×540', '原生200%']) {
         title = '宿舍' + randomUUID().slice(0, 6);
       await namedMenu308(page, '地址类型', '人员配置', '/settings/personnel/address-types');
       const beforeCancel = (await request(page, 'GET', catalog)).body.items;
-      await page.getByRole('link', { name: '新增' }).click();
-      await expect(page.getByRole('heading', { name: '新增地址类型', exact: true })).toBeVisible();
+      await page.getByRole('link', { name: '新建' }).click();
+      await expect(page.getByRole('heading', { name: '新建地址类型', exact: true })).toBeVisible();
+      await button('保存').press('Enter');
+      await expect(page.getByRole('textbox', { name: '编码', exact: true })).toBeFocused();
+      expect(await page.locator('#type-code').evaluate(el => (el as HTMLInputElement).validity.valueMissing)).toBe(true);
       const nameField = page.getByRole('textbox', { name: '名称', exact: true });
       await reach308(page, nameField);
       expect(
@@ -64,8 +67,8 @@ for (const mode of ['1440×900', '1440×540', '原生200%']) {
       await button('取消').click();
       await button('放弃修改').click();
       expect((await request(page, 'GET', catalog)).body.items).toEqual(beforeCancel);
-      await page.getByRole('link', { name: '新增' }).click();
-      await expect(page.getByRole('heading', { name: '新增地址类型', exact: true })).toBeVisible();
+      await page.getByRole('link', { name: '新建' }).click();
+      await expect(page.getByRole('heading', { name: '新建地址类型', exact: true })).toBeVisible();
       await expect(page.getByRole('textbox', { name: '首次生效日', exact: true })).toHaveValue(
         '1900-01-01',
       );
@@ -276,7 +279,7 @@ test('408 新增地址类型已提交，离开表单后按原提交查回', asyn
   await page.getByLabel('密码').fill('admin1234567');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await namedMenu308(page, '地址类型', '人员配置', list);
-  await page.getByRole('link', { name: '新增', exact: true }).click();
+  await page.getByRole('link', { name: '新建', exact: true }).click();
   const title = '保存后离开' + randomUUID().slice(0, 8);
   await page.getByRole('textbox', { name: '编码', exact: true }).fill('AW-' + randomUUID().slice(0, 8));
   await page.getByRole('textbox', { name: '名称', exact: true }).fill(title);

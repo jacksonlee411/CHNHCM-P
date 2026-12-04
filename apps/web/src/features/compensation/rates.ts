@@ -25,7 +25,7 @@ export function rateList(query: { gradeId?: string; q?: string; currency?: strin
 }
 export const actionLabel: Record<Action | 'DEACTIVATE' | 'REACTIVATE', string> = { CREATE: '新建', ADD: '新增记录', CORRECT: '更正记录', DEACTIVATE: '停用', REACTIVATE: '重新启用', DELETE: '删除记录' };
 export const formLabels: Record<string, string> = { FIXED: '定额', RANGE: '连续薪带' };
-export const statusLabels: Record<string, string> = { ACTIVE: '适用', INACTIVE: '已结束', FUTURE: '尚未生效' };
+export const statusLabels: Record<string, string> = { ACTIVE: '适用', INACTIVE: '已结束', FUTURE: '未生效' };
 export const frequencies: Record<string, { name: string; unitName: string }> = {
   DAY: {name:'按确认出勤日',unitName:'天'},
   MONTH: { name: '月', unitName: '每月' },

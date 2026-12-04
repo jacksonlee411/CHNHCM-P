@@ -217,7 +217,7 @@ export function DatedRules<R extends Period>({
       bodyLabel={title + '正文'}
       ready={!!view}
       busy={!view && !error}
-      identity={back && <RecordBackButton component={Link} label="返回法律实体" to={back} state={{ focusPurposeTab: true }} />}
+      identity={back && <RecordBackButton component={Link} label="返回法律实体" to={back} state={{ detailReturn: 'legal-entity-purposes' }} />}
       actions={draft && view?.canWrite && !version ? (
         <>
           <Button ref={saveButton} size="small" type="submit" form="dated-rule-form" variant="contained" disabled={submission.busy}>

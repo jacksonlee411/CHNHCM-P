@@ -1,0 +1,283 @@
+{
+  "baseline": {
+    "commit": "29fc0a3",
+    "web": "index-DjZWO-JI.js",
+    "profile": "verify516-f",
+    "observations": [
+      {
+        "id": "07",
+        "listLabel": "尚未生效"
+      },
+      {
+        "id": "06",
+        "matches": 2,
+        "recordNavigationCount": 0
+      },
+      {
+        "id": "07",
+        "identitySummaryMatches": 1,
+        "futureNoticeCount": 0
+      },
+      {
+        "id": "02",
+        "rowAction": "确定"
+      },
+      {
+        "id": "14",
+        "heading": "新增地址类型"
+      },
+      {
+        "id": "15",
+        "saveDisabled": true
+      },
+      {
+        "id": "13",
+        "form": "工资组",
+        "promptAfterRestore": true
+      },
+      {
+        "id": "13",
+        "form": "工资定义",
+        "promptAfterRestore": true
+      },
+      {
+        "id": "13",
+        "form": "业务单元",
+        "promptAfterRestore": true
+      },
+      {
+        "id": "16",
+        "role": "tab",
+        "destination": "/settings/organization/legal-entities/{id}/purposes"
+      },
+      {
+        "id": "17",
+        "readerDisabled": true
+      }
+    ]
+  },
+  "candidate": {
+    "commit": "95913ab0e6922b1aeaae818688fae55c86e54d77",
+    "planReview": "5919e66",
+    "web": "index-DAf_bBw3.js",
+    "viewports": [
+      "1440×900 @ 100%",
+      "1280×900 @ native 200% (640×450 CSS)"
+    ]
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "tests": [
+        "515 组成项本行与整份的退出、归焦和原修订",
+        "515 组成项原生 200% 连续退出",
+        "516 职级与计划的未来首条、详情位置和相邻返回 桌面",
+        "516 职级与计划的未来首条、详情位置和相邻返回 原生200%",
+        "408 从用途返回时迟到的主体资料保留查询人员已选的焦点",
+        "516 法律实体、职务和职级的双角色创建入口及用途撤权返回",
+        "516 工资组、工资定义和业务单元还原后退出 桌面",
+        "516 工资组、工资定义和业务单元还原后退出 原生200%",
+        "317 地址类型配置与个人资料整页保存 1440×900",
+        "317 地址类型配置与个人资料整页保存 原生200%",
+        "309 grade 新建无需输入原因即可一次保存"
+      ],
+      "newFindings": 0
+    },
+    {
+      "round": 2,
+      "tests": [
+        "515 组成项本行与整份的退出、归焦和原修订",
+        "515 组成项原生 200% 连续退出",
+        "516 职级与计划的未来首条、详情位置和相邻返回 桌面",
+        "516 职级与计划的未来首条、详情位置和相邻返回 原生200%",
+        "408 从用途返回时迟到的主体资料保留查询人员已选的焦点",
+        "516 法律实体、职务和职级的双角色创建入口及用途撤权返回",
+        "516 工资组、工资定义和业务单元还原后退出 桌面",
+        "516 工资组、工资定义和业务单元还原后退出 原生200%",
+        "317 地址类型配置与个人资料整页保存 1440×900",
+        "317 地址类型配置与个人资料整页保存 原生200%",
+        "309 grade 新建无需输入原因即可一次保存"
+      ],
+      "newFindings": 0
+    }
+  ],
+  "additionalBrowser": {
+    "affected": [
+      "仅有目录资格的客户管理员查看四个类型及父对象",
+      "TL326/331 查询者、真实字段裁剪、撤权及迟到真实响应",
+      "210 薪酬计划企业通用、十月津贴、取消与原件 900",
+      "210 计划原生 200% 通过键盘提交组成与保存",
+      "210 计划列表按状态查询、失败重试与保留搜索草稿",
+      "515 薪酬计划与职级第二页往返、页长和真实缩页",
+      "515 薪酬计划原生 200% 第二页键盘返回",
+      "地理205 三对象正常菜单：目录更名停选、旧采用保持、新采用拒绝恢复和双角色",
+      "400 原生 200% 规则维护、保存及返回",
+      "法律实体206 查询者菜单、完整条件导航、选择与CSV",
+      "地点204 reader列表国家列和正常菜单",
+      "408 新增地址类型已提交，离开表单后按原提交查回"
+    ],
+    "shared": [
+      "513 薪酬配置旧日志书签 plan",
+      "408 法律实体与直接入职 桌面完整办理",
+      "408 法律实体与直接入职 原生200%完整办理",
+      "四类办理入口后退和真实撤权，返回原页原行及滚动位置",
+      "原生 200% 四类办理入口后退与失权还焦",
+      "目录详情直达保留原生焦点，后退读取失败时聚焦错误",
+      "515 人员联系方式的继续与放弃及名录查询历史对照"
+    ]
+  },
+  "integration": [
+    "TestCompensationPlanFixedAndPermissions",
+    "TestCompensationPlanSharedRatesAndAdoptions",
+    "TestCompensationPlanLegacyInactiveDates",
+    "TestCompensationPlanScopedReferences",
+    "TestCompensationPlanReferenceOnlyAndGradeMapping",
+    "TestCompensationPlanGradeChangeAndOriginalScope",
+    "TestCompensationPlanQueryNavigation516",
+    "TestAccessManagementBusinessObjectCatalog"
+  ],
+  "references": {
+    "dateSelection": [
+      "1900-01-01",
+      "2099-01-01",
+      "1900-01-01"
+    ],
+    "futureNotice": [
+      false,
+      true,
+      false
+    ],
+    "single": "1 / 1",
+    "disabledBoth": true,
+    "historyWithoutPager": true,
+    "directWithoutPager": true,
+    "outsideQuery": 409
+  },
+  "fixed": [
+    {
+      "port": 4386,
+      "user": "admin",
+      "addressBlankFocus": "type-code"
+    },
+    {
+      "port": 4386,
+      "user": "admin",
+      "businessUnitRestore": true
+    },
+    {
+      "port": 4386,
+      "user": "reader",
+      "legalCreate": false
+    },
+    {
+      "port": 4545,
+      "user": "admin",
+      "addressBlankFocus": "type-code"
+    },
+    {
+      "port": 4545,
+      "user": "admin",
+      "planPositions": [
+        21,
+        20,
+        21
+      ],
+      "total": 22,
+      "amount": "300.00",
+      "page": 2,
+      "returnedFocus": true
+    },
+    {
+      "port": 4545,
+      "user": "admin",
+      "businessUnitRestore": true
+    },
+    {
+      "port": 4545,
+      "user": "reader",
+      "legalCreate": false
+    }
+  ],
+  "leapDayReturn": [
+    {
+      "profile": "task515-f",
+      "factor": 1,
+      "kind": "业务单元",
+      "restored": "1900-01-01",
+      "continued": "2000-02-29",
+      "promptAfterRestore": false
+    },
+    {
+      "profile": "task515-f",
+      "factor": 1,
+      "kind": "职务系列",
+      "restored": "1900-01-01",
+      "continued": "2000-02-29",
+      "promptAfterRestore": false
+    },
+    {
+      "profile": "task515-f",
+      "factor": 1,
+      "kind": "薪酬计划",
+      "restored": "1900-01-01",
+      "continued": "2000-02-29",
+      "promptAfterRestore": false
+    },
+    {
+      "profile": "task515-f",
+      "factor": 1,
+      "kind": "工资组",
+      "restored": "1900-01-01",
+      "continued": "2000-02-29",
+      "promptAfterRestore": false
+    },
+    {
+      "profile": "task515-f",
+      "factor": 1,
+      "kind": "工资定义",
+      "restored": "1900-01-01",
+      "continued": "2000-02-29",
+      "promptAfterRestore": false
+    },
+    {
+      "profile": "task515-f",
+      "factor": 2,
+      "kind": "业务单元",
+      "restored": "1900-01-01",
+      "continued": "2000-02-29",
+      "promptAfterRestore": false
+    },
+    {
+      "profile": "task515-f",
+      "factor": 2,
+      "kind": "职务系列",
+      "restored": "1900-01-01",
+      "continued": "2000-02-29",
+      "promptAfterRestore": false
+    },
+    {
+      "profile": "task515-f",
+      "factor": 2,
+      "kind": "薪酬计划",
+      "restored": "1900-01-01",
+      "continued": "2000-02-29",
+      "promptAfterRestore": false
+    },
+    {
+      "profile": "task515-f",
+      "factor": 2,
+      "kind": "工资组",
+      "restored": "1900-01-01",
+      "continued": "2000-02-29",
+      "promptAfterRestore": false
+    },
+    {
+      "profile": "task515-f",
+      "factor": 2,
+      "kind": "工资定义",
+      "restored": "1900-01-01",
+      "continued": "2000-02-29",
+      "promptAfterRestore": false
+    }
+  ]
+}

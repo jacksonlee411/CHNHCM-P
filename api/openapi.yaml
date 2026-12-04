@@ -14476,6 +14476,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/compensation/plans/{id}/navigation:
+    get:
+      operationId: navigateCompensationPlan
+      security:
+      - session: []
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: direction, required: true, schema: {type: string, enum: [current, previous, next]}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: status, schema: {type: string}}
+      responses:
+        '200':
+          description: Position and neighbors within the authorized plan query
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentNavigationPage'
+        default:
+          description: Request rejected or anchor outside the current query
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/compensation/plans/{id}/on-date:
     get:
       operationId: getCompensationPlanOnDate
@@ -17215,6 +17238,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        selectedRecordIsFuture: {type: boolean}
         scopeDimensions:
           type: array
           items:

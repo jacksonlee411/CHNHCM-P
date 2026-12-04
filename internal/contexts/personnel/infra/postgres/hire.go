@@ -68,7 +68,7 @@ func (r *request) hireIdentity(in p.HireIdentityRequest) (p.HireIdentityResult, 
 	if in.Expected != nil && (in.Expected.PersonID != in.PersonID || in.Expected.PersonVersion != version) {
 		return result, d.Conflict()
 	}
-	rows, err := r.tx.Query(r.ctx, `SELECT item_id,revision,kind,coalesce(attributes->>'issueDate',''),coalesce(attributes->>'expiryDate',''),long_term
+	rows, err := r.tx.Query(r.ctx, `SELECT item_id,revision,kind,coalesce(to_char(issue_date,'YYYY-MM-DD'),''),expiry_date IS NOT NULL,long_term
 	FROM personnel.document_payload WHERE instance_id=$1 AND person_id=$2 AND version=$3 AND number<>'' ORDER BY is_primary DESC,ordinal,item_id`, r.instance, in.PersonID, version)
 	if err != nil {
 		return result, err
@@ -76,15 +76,15 @@ func (r *request) hireIdentity(in p.HireIdentityRequest) (p.HireIdentityResult, 
 	defer rows.Close()
 	missing := "document"
 	for rows.Next() {
-		var id, revision, kind, issue, expiry string
-		var longTerm bool
-		if err = rows.Scan(&id, &revision, &kind, &issue, &expiry, &longTerm); err != nil {
+		var id, revision, kind, issue string
+		var knownExpiry, longTerm bool
+		if err = rows.Scan(&id, &revision, &kind, &issue, &knownExpiry, &longTerm); err != nil {
 			return result, err
 		}
 		if !slices.Contains(in.AcceptedDocuments, kind) || issue > in.Arrival {
 			continue
 		}
-		if in.RequireKnownExpiry && !longTerm && expiry == "" {
+		if in.RequireKnownExpiry && !longTerm && !knownExpiry {
 			missing = "expiryDate"
 			continue
 		}

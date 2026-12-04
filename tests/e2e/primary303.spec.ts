@@ -26,7 +26,9 @@ for (const role of ['admin', 'reader']) test(`303 ${role}一级顺序、直接�
   await expect(app).toHaveText('部门');
   await expect(page.getByRole('button', { name: '组织配置', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '部门', exact: true })).toHaveCount(0);
-  if (role === 'reader') await expect(page.getByRole('link', { name: '新建', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  const create = page.getByRole('link', { name: '新建', exact: true });
+  if (role === 'reader') await expect(create).toHaveCount(0);
+  else await expect(create).toBeEnabled();
   await page.getByRole('textbox', { name: '搜索编码或名称', exact: true }).fill(dep.code);
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await page.getByRole('link', { name, exact: true }).click();

@@ -267,7 +267,7 @@ function ComponentDialog({
         <DialogActions>
           <Button onClick={closeRow}>取消</Button>
           <Button variant="contained" onClick={() => accept(row)}>
-            确定
+            应用
           </Button>
         </DialogActions>
       </Dialog>
