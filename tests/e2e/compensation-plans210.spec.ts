@@ -76,6 +76,7 @@ for (const [, height] of desktopViewports) {
     await expect(text(page, '固定金额')).toHaveValue('300.00');
     await text(page, '固定金额').fill('999');
     await dialog(page).getByRole('button', { name: '取消' }).click();
+    await button(page, '放弃修改').click();
     await button(page, '编辑 岗位津贴').click();
     await expect(text(page, '固定金额')).toHaveValue('300.00');
     await text(page, '固定金额').fill('350');
@@ -194,6 +195,7 @@ test('210 计划并发重读和丢失响应查回', async ({ page }) => {
   await guard.getByRole('button', { name: '继续编辑' }).click();
   await expect(text(page, '固定金额')).toHaveValue('999');
   await dialog(page).getByRole('button', { name: '取消' }).click();
+  await button(page, '放弃修改').click();
   await button(page, '取消编辑').click();
   await expect(button(page, '更多操作')).toBeFocused();
   await expect(page.getByRole('table', { name: '薪酬组成', exact: true })).toContainText('0.00');
@@ -823,4 +825,274 @@ test('225 具名资格组、交叉排除、缺资料及整版原件', async ({ p
   expect(current.record.scope.members.filter((v: {exclude: boolean}) => v.exclude)).toHaveLength(1);
   const history = await (await page.request.get(path + '/history?sourceVersion=' + before.sourceVersion)).json();
   expect(history.items[0].after.scope.members).toEqual(originalMembers);
+});
+
+async function componentExitJourney(page: Page) {
+  const name = code210('退出515');
+  await start(page, code210('Q'), name);
+  await fixed(page, '300');
+  await save(page);
+  const original = await page.request.get(base + '/' + new URL(page.url()).pathname.split('/').at(-1));
+  const before = await original.json();
+  const writes: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname.startsWith(base)) writes.push(r.url());
+  });
+  const edit = button(page, '编辑 岗位津贴'),
+    amount = text(page, '固定金额');
+  const guard = page.getByRole('dialog', { name: '尚有未保存修改' });
+  await more(page, '更正记录');
+  await text(page, '说明').fill('父表另改');
+  await edit.click();
+  await amount.fill('451');
+  await amount.press('Escape');
+  await expect(guard).toBeVisible();
+  await guard.getByRole('button', { name: '继续编辑' }).press('Enter');
+  await expect(amount).toBeFocused();
+  await expect(amount).toHaveValue('451');
+  await dialog(page).getByRole('button', { name: '取消' }).click();
+  await guard.getByRole('button', { name: '放弃修改' }).press('Enter');
+  await expect(edit).toBeFocused();
+  await expect(text(page, '说明')).toHaveValue('父表另改');
+  await edit.click();
+  await expect(amount).toHaveValue('300.00');
+  await amount.fill('452.00');
+  await select(page, '取值方式', '目标比例');
+  await button(page, '保留当前方式').click();
+  await expect(amount).toHaveValue('452.00');
+  await dialog(page).getByRole('button', { name: '确定' }).click();
+  await edit.click();
+  await expect(amount).toHaveValue('452.00');
+  await amount.fill('700');
+  await amount.fill('452.00');
+  await amount.press('Escape');
+  await expect(edit).toBeFocused();
+  const add = button(page, '添加组成项');
+  await add.click();
+  await text(page, '项名称').fill('新行草稿');
+  await page.keyboard.press('Escape');
+  await expect(guard).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(text(page, '项名称')).toHaveValue('新行草稿');
+  await page.keyboard.press('Escape');
+  await guard.getByRole('button', { name: '放弃修改' }).click();
+  await expect(add).toBeFocused();
+  await button(page, '取消编辑').click();
+  await guard.getByRole('button', { name: '放弃修改' }).click();
+  await expect(page.getByRole('table', { name: '薪酬组成', exact: true })).toContainText('300.00');
+  expect(writes).toHaveLength(0);
+  await more(page, '更正记录');
+  await edit.click();
+  await amount.fill('452.00');
+  await dialog(page).getByRole('button', { name: '确定' }).click();
+  await save(page);
+  const path = base + '/' + before.id;
+  const current = await (await page.request.get(path)).json();
+  expect(current.record.components[0].amount).toBe('452.00');
+  expect(current.record.revision).not.toBe(before.record.revision);
+  const old = await (await page.request.get(path + '/history?sourceVersion=' + before.sourceVersion)).json();
+  expect(old.items[0].after.components[0].amount).toBe('300.00');
+}
+
+test('515 组成项本行与整份的退出、归焦和原修订', async ({ page }) => {
+  await open(page);
+  await componentExitJourney(page);
+});
+test('515 组成项原生 200% 连续退出', async () => {
+  const zoom = await nativeZoomBrowser(true);
+  try {
+    await open(zoom.page);
+    await calibrateDesktopWindow(zoom.page);
+    await zoom.setZoom(2);
+    await componentExitJourney(zoom.page);
+    await zoom.setZoom(1);
+  } finally {
+    await zoom.close();
+  }
+});
+
+async function paginationJourney(page: Page, shrink: boolean) {
+  const prefix = code210('L');
+  const names: string[] = [],
+    ids: string[] = [];
+  for (let i = 1; i <= 22; i++) {
+    const code = prefix + String(i).padStart(2, '0');
+    const name = '分页' + code;
+    const receipt = await post(page, base, {
+      action: 'CREATE',
+      code,
+      effectiveDate: '1900-01-01',
+      changes: {
+        name,
+        scope: { mode: 'ENTERPRISE' },
+        components: [
+          {
+            id: randomUUID(),
+            code: 'BASE',
+            name: '基本工资',
+            nature: 'BASIC',
+            currency: 'CNY',
+            frequency: 'MONTH',
+            unit: 'PER_MONTH',
+            precision: 2,
+            method: 'FIXED',
+            amount: '300',
+          },
+        ],
+      },
+    });
+    ids.push(receipt.objectId);
+    names.push(name);
+    if (shrink) await seed308(page, 'grade', undefined, { code, name });
+  }
+  async function verifyPages(queryLabel: string, refPage: boolean) {
+    const search = text(page, queryLabel);
+    await search.fill('分页' + prefix);
+    await search.press('Enter');
+    const pager = page.locator('.list-pager');
+    await expect(pager).toContainText('1–20 / 22');
+    const pages: string[] = [];
+    const track = (req: import('@playwright/test').Request) => {
+      const url = new URL(req.url());
+      if (url.pathname === base && req.method() === 'GET') pages.push(url.searchParams.get('page') ?? '1');
+    };
+    page.on('request', track);
+    const row = page.getByRole('link', { name: names[20], exact: true });
+    try {
+      for (const keyboard of [false, true]) {
+        const next = button(page, '下一页');
+        if (keyboard) await next.press('Enter');
+        else await next.click();
+        await expect(pager).toContainText('21–22 / 22');
+        await expect(row).toBeVisible();
+        await expect(page.getByRole('link', { name: names[21], exact: true })).toBeVisible();
+        await row.press('Enter');
+        await expect(page).toHaveURL((url) => !url.pathname.endsWith(refPage ? '/grades' : '/plans'));
+        if (keyboard) await page.goBack();
+        else await page.getByRole('link', { name: '返回列表', exact: true }).click();
+        await expect(row).toBeFocused();
+        await expect(pager).toContainText('21–22 / 22');
+        await expect(search).toHaveValue('分页' + prefix);
+        expect(new URL(page.url()).searchParams.get('page')).toBe('2');
+        if (!keyboard) {
+          expect(pages).not.toContain('1');
+          await button(page, '上一页').click();
+          await expect(pager).toContainText('1–20 / 22');
+          pages.length = 0;
+        }
+      }
+    } finally {
+      page.off('request', track);
+    }
+    const size = page.getByRole('combobox', { name: '每页条数' });
+    await size.click();
+    await page.getByRole('option', { name: '50', exact: true }).click();
+    await expect(pager).toContainText('1–22 / 22');
+    await size.click();
+    await page.getByRole('option', { name: '20', exact: true }).click();
+    await expect(pager).toContainText('1–20 / 22');
+    return pager;
+  }
+  if (shrink) {
+    await namedMenu308(page, '职级', '职务配置', '/settings/staffing/grades');
+    await verifyPages('搜索编码或名称', true);
+  }
+  await menu(page);
+  const pager = await verifyPages('搜索计划编码或名称', false);
+  if (shrink) {
+    const secondPage = (u: URL) => u.pathname === base && u.searchParams.get('page') === '2';
+    await page.route(
+      secondPage,
+      (route) => route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '第二页读取失败' } }),
+      { times: 1 },
+    );
+    await button(page, '下一页').click();
+    await expect(page.getByRole('alert')).toHaveText(/第二页读取失败/);
+    await expect(page).toHaveURL((u) => u.searchParams.get('page') === '2');
+    let received!: () => void, release!: () => void;
+    const arrived = new Promise<void>((resolve) => {
+      received = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      secondPage,
+      async (route) => {
+        const response = await route.fetch();
+        received();
+        await held;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    try {
+      await button(page, '重试').click();
+      await arrived;
+      await expect(pager).toContainText('正在查询');
+      await expect(page.locator('a[data-object-link]')).toHaveCount(0);
+      expect(new URL(page.url()).searchParams.get('page')).toBe('2');
+    } finally {
+      release();
+    }
+    await expect(pager).toContainText('21–22 / 22');
+    const other = await page
+      .context()
+      .browser()!
+      .newContext({ baseURL: new URL(page.url()).origin });
+    try {
+      const operator = await other.newPage();
+      await open(operator);
+      for (const id of ids.slice(-2)) {
+        const record = await (await operator.request.get(base + '/' + id)).json();
+        await post(operator, base + '/' + id, {
+          action: 'CORRECT',
+          recordId: record.record.recordId,
+          expectedRevision: record.record.revision,
+          expectedVersion: record.sourceVersion,
+          changes: { name: '已调出' + id },
+        });
+      }
+    } finally {
+      await other.close();
+    }
+    const reads: string[] = [];
+    page.on('request', (r) => {
+      const u = new URL(r.url());
+      if (u.pathname === base) reads.push(u.searchParams.get('page') || '1');
+    });
+    await page.reload();
+    await expect(pager).toContainText('1–20 / 20');
+    await expect(page).toHaveURL((u) => u.searchParams.get('page') === '1');
+    expect(reads).toEqual(['2', '1']);
+    await withPolicy(page, async (where, mutate) => {
+      mutate(`DELETE FROM access.subject_grant WHERE ${where} AND action='compplan.read'`);
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(page.locator('a[data-object-link]')).toHaveCount(0);
+      await expect(pager).not.toContainText('/ 20');
+    });
+    await page.reload();
+    const box = text(page, '搜索计划编码或名称');
+    await box.fill('无匹配' + prefix);
+    await box.press('Enter');
+    await expect(page.getByText('没有符合条件的薪酬计划', { exact: true })).toBeVisible();
+    await expect(pager).toContainText('0–0 / 0');
+  }
+}
+test('515 薪酬计划与职级第二页往返、页长和真实缩页', async ({ page }) => {
+  await open(page);
+  await paginationJourney(page, true);
+});
+test('515 薪酬计划原生 200% 第二页键盘返回', async () => {
+  const zoom = await nativeZoomBrowser(true);
+  try {
+    await open(zoom.page);
+    await calibrateDesktopWindow(zoom.page);
+    await zoom.setZoom(2);
+    await paginationJourney(zoom.page, false);
+    await zoom.setZoom(1);
+  } finally {
+    await zoom.close();
+  }
 });

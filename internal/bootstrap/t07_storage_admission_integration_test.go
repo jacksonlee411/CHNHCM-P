@@ -39,7 +39,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP TABLE IF EXISTS access.management_mandate,access.management_publication,access.management_receipt,access.management_root;
  DROP FUNCTION IF EXISTS access.protect_management_mandate();
  ALTER TABLE access.principal DROP COLUMN IF EXISTS management_owner;
- DROP TABLE IF EXISTS personnel.history_query;
+ DROP TABLE IF EXISTS recruiting.offer_query,personnel.history_query;
  DROP SCHEMA IF EXISTS configuration CASCADE;
  DROP SCHEMA IF EXISTS worktime,tax,contribution,payment,cost CASCADE;
  DROP SCHEMA IF EXISTS payroll CASCADE;
@@ -64,7 +64,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP FUNCTION IF EXISTS access.valid_pre_trial_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 79`)
+ DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 81`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
@@ -72,6 +72,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"before_offer_query", "00079", nil},
 		{"annual_bonus_release", "00078", nil},
 		{"main_before_bonus", "00077", nil},
 		{"pay_scope_release", "00072", []string{"00076"}},
@@ -145,7 +146,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				var preserved bool
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,73,74,75,76,77,78,79)) = 11
+					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,73,74,75,76,77,78,79,81)) = 12
 					AND (SELECT count(*) FROM public.goose_db_version) = $1`, currentGooseLedgerRows(t)).Scan(&preserved))
 				if sampleSQL != "" {
 					var intact bool
@@ -326,6 +327,7 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"function_revision", `ALTER TABLE staffing.job_function_revision DISABLE TRIGGER immutable_revision`, `ALTER TABLE staffing.job_function_revision ENABLE TRIGGER immutable_revision`},
 		{"position_table", `ALTER TABLE staffing.position RENAME TO t07_hidden_position`, `ALTER TABLE staffing.t07_hidden_position RENAME TO position`},
 		{"position_revision", `ALTER TABLE staffing.position_revision DISABLE TRIGGER immutable_revision`, `ALTER TABLE staffing.position_revision ENABLE TRIGGER immutable_revision`},
+		{"offer_query", `ALTER TABLE recruiting.offer_query RENAME TO missing_offer_query`, `ALTER TABLE recruiting.missing_offer_query RENAME TO offer_query`},
 		{"missing_first", `DELETE FROM public.goose_db_version WHERE version_id=1`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(1,true)`},
 		{"missing_second", `DELETE FROM public.goose_db_version WHERE version_id=2`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(2,true)`},
 		{"geoarea_assigned_code", `ALTER INDEX organization.geoarea_assigned_code RENAME TO t07_hidden_code`, `ALTER INDEX organization.t07_hidden_code RENAME TO geoarea_assigned_code`},

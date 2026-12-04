@@ -142,6 +142,9 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	st.EmploymentQuery = a.EmploymentQuery
 	o.EmploymentUses = st.EmploymentPurposeUses
 	a.AfterLogout = func(ctx context.Context, principal access.Principal) {
+		if err := recruitment.DropSession(ctx, principal.SessionID); err != nil {
+			slog.Warn("revoked offer query cleanup failed")
+		}
 		if err := people.DropSession(ctx, instance, principal.SessionID); err != nil {
 			slog.Warn("revoked person query cleanup failed")
 		}
@@ -198,10 +201,10 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		p.Close()
 		return nil, e
 	}
-	runtime.startDraftCleanup(o, st, people)
+	runtime.startDraftCleanup(o, st, people, recruitment)
 	return runtime, nil
 }
-func (r *Runtime) startDraftCleanup(store *orgdb.Store, staff *staffingdb.Store, people *persondb.Store) {
+func (r *Runtime) startDraftCleanup(store *orgdb.Store, staff *staffingdb.Store, people *persondb.Store, offers *recruitdb.Store) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.draftCleanupCancel = cancel
 	r.draftCleanupDone = make(chan struct{})
@@ -221,6 +224,9 @@ func (r *Runtime) startDraftCleanup(store *orgdb.Store, staff *staffingdb.Store,
 				}
 				if err == nil {
 					err = staff.Sweep(bounded)
+				}
+				if err == nil {
+					err = offers.Sweep(bounded)
 				}
 				done()
 				if err != nil && ctx.Err() == nil {
@@ -526,7 +532,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,79)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,79)::bigint) || ARRAY[81::bigint]
           OR ($1 AND (
             -- Released A and C ledgers, including intermediate states of their upgrades.
             versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
@@ -537,7 +543,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint]
             OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint]
             OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint,77::bigint]
-            OR (cardinality(versions) BETWEEN 2 AND 78 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            OR (cardinality(versions) BETWEEN 2 AND 79 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
             OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,68)::bigint) || ARRAY[70::bigint]
@@ -574,6 +580,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND (81=ANY(versions))=(to_regclass('recruiting.offer_query') IS NOT NULL)
           AND ((76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
             AND (76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.management_mandate') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
             AND (76=ANY(versions))=(to_regprocedure('access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL))

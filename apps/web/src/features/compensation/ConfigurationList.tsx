@@ -18,6 +18,7 @@ import {
   useGridApiRef,
   type GridColDef,
   type GridFilterModel,
+  type GridSortModel,
 } from '@mui/x-data-grid';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { DataGridPage, ListControl, ListPager, SearchControl } from '@chnhcm/ui';
@@ -44,6 +45,7 @@ export function filterColumn(field: string, label: string, labels?: Record<strin
 export const statusFilter = filterColumn('status', '状态', statusLabels);
 // The Community grid handles one filter item. M09 can combine several server conditions.
 // Header indicators, the dialog and the applied summary all read the same URL conditions.
+const sortModel: GridSortModel = [];
 const serverFilters: GridFilterModel = { items: [] };
 type ListResult<T> = { readable: string[]; items: T[]; total: number; create: boolean };
 type Props<T extends { id: string }> = {
@@ -79,7 +81,22 @@ export function ConfigurationList<T extends { id: string }>(props: Props<T>) {
   const query = { ...conditions, q, page, pageSize };
   const [leaving, setLeaving] = useState<string>();
   useLayoutEffect(() => setLeaving(undefined), [location.key]);
-  const list = useRead(leaving === location.key ? undefined : JSON.stringify(query), () => props.read(query), 'fresh');
+  const countKey = JSON.stringify([path, session.instanceId, session.subjectId, conditions, q, pageSize]);
+  const lastCount = useRef<{key: string; total: number} | undefined>(undefined);
+  const list = useRead(leaving === location.key ? undefined : JSON.stringify([countKey, page]), () => props.read(query), 'fresh');
+  const total = list.data?.total ?? (!list.error && lastCount.current?.key === countKey ? lastCount.current.total : undefined);
+  useLayoutEffect(() => {
+    if (list.error || lastCount.current?.key !== countKey) lastCount.current = undefined;
+    if (!list.data) return;
+    lastCount.current = {key: countKey, total: list.data.total};
+    const lastPage = Math.max(1, Math.ceil(list.data.total / pageSize));
+    if (page > lastPage) {
+      const next = new URLSearchParams(params);
+      next.delete('selected');
+      next.set('page', String(lastPage));
+      setParams(next, {replace: true});
+    }
+  }, [countKey, list.data, list.error, page, pageSize, params, setParams]);
   const [draft, setDraft] = useState(q);
   const previousFields = useRef<string[]>([]);
   const forbidden = list.status === 401 || list.status === 403 || list.status === 404;
@@ -213,16 +230,15 @@ export function ConfigurationList<T extends { id: string }>(props: Props<T>) {
             ),
           }}
           paginationModel={{ page: page - 1, pageSize }}
-          rowCount={list.data?.total}
-          hasNextPage={list.data ? page * pageSize < list.data.total : undefined}
+          rowCount={total}
           onPaginationModelChange={(m) => {
-            if (list.data && (m.page + 1 !== page || m.pageSize !== pageSize))
+            if (list.data && page <= Math.max(1, Math.ceil(list.data.total / pageSize)) && (m.page + 1 !== page || m.pageSize !== pageSize))
               update({
                 page: String(m.pageSize === pageSize ? m.page + 1 : 1),
                 pageSize: String(m.pageSize),
               });
           }}
-          sortModel={[]}
+          sortModel={sortModel}
           onSortModelChange={() => {}}
           loading={!list.data && !list.error}
           ready={!!list.data}

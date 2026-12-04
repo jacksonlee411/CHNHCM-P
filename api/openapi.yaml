@@ -13615,12 +13615,37 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/recruiting/offers/queries:
+    post:
+      operationId: createOfferQuery
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [keyword]
+              properties:
+                keyword: {type: string, description: 去空白并规范化后为 1 至 200 个字符}
+                person: {type: string, format: uuid}
+      responses:
+        '200':
+          description: 仅限当前会话和人员范围的 30 分钟查询引用
+          content: {application/json: {schema: {type: object, required: [ref], properties: {ref: {type: string, format: uuid}}}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/recruiting/offers:
     get:
       operationId: listOffers
       security: [{session: []}]
       parameters:
       - {in: query, name: person, required: false, schema: {type: string}}
+      - {in: query, name: ref, required: false, schema: {type: string, format: uuid}}
       responses:
         '200':
           description: Authorized result
@@ -17916,8 +17941,9 @@ components:
         canIssue: {type: boolean}
     OfferDirectory:
       type: object
-      required: [canIssue, offers]
+      required: [canIssue, offers, keyword]
       properties:
+        keyword: {type: string}
         canIssue: {type: boolean}
         offers: {type: array, items: {$ref: '#/components/schemas/RecruitingOffer'}}
     EmploymentLocationRef:

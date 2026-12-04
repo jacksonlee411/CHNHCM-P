@@ -6087,6 +6087,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recruiting/offers/queries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createOfferQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recruiting/offers": {
         parameters: {
             query?: never;
@@ -8936,6 +8952,7 @@ export interface components {
             canIssue: boolean;
         };
         OfferDirectory: {
+            keyword: string;
             canIssue: boolean;
             offers: components["schemas"]["RecruitingOffer"][];
         };
@@ -30459,10 +30476,54 @@ export interface operations {
             };
         };
     };
+    createOfferQuery: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 去空白并规范化后为 1 至 200 个字符 */
+                    keyword: string;
+                    /** Format: uuid */
+                    person?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 仅限当前会话和人员范围的 30 分钟查询引用 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        ref: string;
+                    };
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listOffers: {
         parameters: {
             query?: {
                 person?: string;
+                ref?: string;
             };
             header?: never;
             path?: never;

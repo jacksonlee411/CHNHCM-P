@@ -23,7 +23,7 @@ func (s *Store) handoffUnit(ctx context.Context, c f.Credentials, offer string, 
 			return nil, e
 		}
 	}
-	return &unit{s, tx, guard.Principal().ID, c}, nil
+	return &unit{Store: s, tx: tx, actor: guard.Principal().ID, session: guard.Principal().SessionID, cred: c}, nil
 }
 func (s *Store) OfferForHire(ctx context.Context, c f.Credentials, id, expected string, forUpdate bool) (v r.Offer, err error) {
 	u, e := s.handoffUnit(ctx, c, id, forUpdate)

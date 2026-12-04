@@ -2368,6 +2368,16 @@ type RecruitingOfferHead struct {
 	Version    string
 }
 
+type RecruitingOfferQuery struct {
+	InstanceID string
+	Subject    string
+	SessionID  string
+	Ref        string
+	PersonID   *string
+	Keyword    string
+	ExpiresAt  pgtype.Timestamptz
+}
+
 type RecruitingOfferRevisedTerm struct {
 	InstanceID string
 	OfferID    string
