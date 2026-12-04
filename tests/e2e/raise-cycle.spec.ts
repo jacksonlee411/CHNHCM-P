@@ -6,7 +6,10 @@ import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support
 
 async function openCycles(page: Page) {
   const drawer = page.getByRole('button', { name: '打开导航', exact: true });
-  if (await drawer.isVisible()) {
+  // The media query changes before React finishes replacing the desktop header.
+  // Wait for the control corresponding to the actual post-zoom viewport.
+  const desktop = await page.evaluate(() => matchMedia('(min-width:900px)').matches);
+  if (!desktop) {
     await drawer.click();
     const nav = page.locator('#navigation-drawer'),
       app = nav.getByRole('button', { name: '薪酬管理', exact: true });
@@ -22,8 +25,12 @@ async function openCycles(page: Page) {
 for (const zoomed of [false, true]) {
   test('222 春季调薪工作表与取消草稿 ' + (zoomed ? '原生200%' : '桌面'), async ({ page: initial }) => {
     test.setTimeout(240000);
-    const zoom = zoomed ? await nativeZoomBrowser(!!process.env.CHNHCM_HEADED_ZOOM) : undefined;
+    const zoom = zoomed
+      ? await test.step('启动有界面的原生缩放窗口', () => nativeZoomBrowser(true))
+      : undefined;
     const page = zoom?.page ?? initial;
+    page.setDefaultTimeout(30_000);
+    page.setDefaultNavigationTimeout(30_000);
     try {
       if (!zoom) await page.setViewportSize({ width: 1440, height: 900 });
       await signIn(page);
@@ -42,7 +49,7 @@ for (const zoomed of [false, true]) {
         await calibrateDesktopWindow(page);
         await zoom.setZoom(2);
       }
-      await openCycles(page);
+      await test.step('从当前视口的导航进入调薪周期', () => openCycles(page));
       await page.getByRole('link', { name: '建立调薪周期', exact: true }).press('Enter');
       await expect(page.locator('.app-header')).toHaveCSS('background-color', theme);
       const title = '春季调薪 ' + randomUUID().slice(0, 8),
@@ -89,6 +96,18 @@ for (const zoomed of [false, true]) {
       await expect(page.getByText('原基本月薪 10,000.00 元', { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (zoom) await zoom.setZoom(1);
+    } catch (error) {
+      if (zoom && !page.isClosed()) {
+        // The native zoom page has its own browser context, separate from the fixture screenshot.
+        await page
+          .screenshot({
+            path: test.info().outputPath('native-zoom-masked.png'),
+            mask: [page.locator('.app-account-name'), page.getByLabel('登录名'), page.getByLabel('密码')],
+            timeout: 5000,
+          })
+          .catch(() => {});
+      }
+      throw error;
     } finally {
       await zoom?.close();
     }
