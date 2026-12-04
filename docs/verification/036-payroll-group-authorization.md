@@ -149,3 +149,5 @@ T04 保持在办。复查时公共仓 `wt-dev-a` 指向 `8b4da324`，开放 PR �
 PR #81 的产品提交 `1eb58204` 合入主线 `5b51d0d1` 后，DB/API 第 8 片发现普通部门读取角色的管理委派无法按原份收回。管理员可发放委派并查看其持有人，提交收回却返回 400。该问题在本地相同提交复现，PostgreSQL 的原条款保护触发器返回 23514。它在行更新前把新旧整行转为 JSON 比较，此时新行的三个存储生成列尚未计算。[首次失败作业](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47335956148/job/145057107711)
 
 00088 在行更新完成时核对原条款。经办人首次收回原委派成功，原号重送仍成功，另号再次收回返回 409，原管理账号随即失去入口。实库还验证了随撤销更换委派上限、恢复已撤销委派和删除原件均被拒绝。已有库由正式升级器替换触发器，保留原委派及回执。[迁移](../../db/migrations/00088_access_mandate_revocation.sql) · [委派业务回归](../../internal/bootstrap/access_management_integration_test.go)
+
+同轮浏览器第 9 片的旧表单撤权也停在同一条委派收回命令。DB/API 第 1 片还暴露了原 00059 升级夹具的比对问题。它用当前表整行计算摘要，计入了旧表没有的归属列。复验先从 00059 实库取得全部原列，再逐表摘要对账，另逐笔核对旧授予的新增归属列均为空。失败回滚、中断续升、两次正式升级及部署恢复回执重送均通过。[旧库首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47335956148/job/145057107773) · [旧表单首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47335956148/job/145057108193) · [原 00059 对账用例](../../internal/bootstrap/access_management_lineage_integration_test.go)
