@@ -532,7 +532,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,79)::bigint) || ARRAY[81,83,84,85]::bigint[]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,79)::bigint) || ARRAY[81,83,84,85,87]::bigint[]
           OR ($1 AND (
             -- Offer queries (81) and bonus closure (84) can upgrade independently.
             -- Allocation (85) always follows the worksheet (83), including on retry.
@@ -587,6 +587,15 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
           AND (81=ANY(versions))=(to_regclass('recruiting.offer_query') IS NOT NULL)
+          AND NOT EXISTS (
+            SELECT FROM (VALUES ('attributes','jsonb',true),('issuing_country_adoption','jsonb',true),
+              ('document_name','text',false),('issuing_country','text',false),('issuer','text',false),
+              ('issue_date','date',false),('expiry_date','date',false),('issuing_country_id','uuid',false),
+              ('issuing_country_source_version','uuid',false),('issuing_country_record_id','uuid',false),
+              ('issuing_country_revision','uuid',false),('issuing_country_adoption_date','date',false)) col(name,typ,legacy)
+            LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('personnel.document_payload') AND a.attname=col.name AND NOT a.attisdropped
+            WHERE CASE WHEN 31=ANY(versions) AND col.legacy<>(87=ANY(versions))
+                       THEN a.atttypid IS DISTINCT FROM col.typ::regtype ELSE a.attname IS NOT NULL END)
           AND ((76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
             AND (76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.management_mandate') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
             AND (76=ANY(versions))=(to_regprocedure('access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL))

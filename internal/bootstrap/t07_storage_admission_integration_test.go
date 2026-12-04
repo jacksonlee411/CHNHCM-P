@@ -320,6 +320,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_document_country_revision", `ALTER TABLE personnel.document_payload RENAME COLUMN issuing_country_revision TO missing_revision`, `ALTER TABLE personnel.document_payload RENAME COLUMN missing_revision TO issuing_country_revision`},
+		{"document_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=87`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(87,true)`},
 		{"mutable_bonus_close", `ALTER TABLE compensation.bonus_cycle_closure DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_cycle_closure ENABLE TRIGGER immutable_fact`},
 		{"mutable_raise_roster", `ALTER TABLE compensation.raise_line DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.raise_line ENABLE TRIGGER immutable_fact`},
 		{"mutable_grant_revision", `ALTER TABLE compensation.bonus_grant_revision DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_grant_revision ENABLE TRIGGER immutable_fact`},

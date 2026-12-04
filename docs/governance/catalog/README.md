@@ -18,14 +18,13 @@
 | --- | --- | --- | --- |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
+| [517 存量 JSONB 字段逐列整改清单](../../plans/517-jsonb-column-remediation.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
 ## 待启动计划
 
-| 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
-| --- | --- | --- | --- |
-| [517 存量 JSONB 字段逐列整改清单](../../plans/517-jsonb-column-remediation.md) | active | not_started | 原位 |
+当前登记为零。
 
 <a id="catalog-review"></a>
 

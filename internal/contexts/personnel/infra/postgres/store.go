@@ -144,7 +144,14 @@ func (r *request) load(id, version string) (snapshot, error) {
 	}
 	// Read all payloads against the selected source version in one round trip.
 	payloads := &pgx.Batch{}
-	payloads.Queue(`select item_id,revision,attributes || jsonb_build_object('documentKind',kind,'documentNumber',number),issuing_country_adoption,long_term,is_primary from personnel.document_payload where instance_id=$1 and person_id=$2 and version=$3 order by ordinal`, r.instance, id, v.Version).Query(func(rows pgx.Rows) error {
+	payloads.Queue(`select item_id,revision,
+		jsonb_strip_nulls(jsonb_build_object('documentKind',kind,'documentNumber',number,'documentName',document_name,
+			'issuingCountry',issuing_country,'issuer',issuer,'issueDate',issue_date,'expiryDate',expiry_date)),
+		case when issuing_country_id is not null then jsonb_build_object('id',issuing_country_id,
+			'sourceVersion',issuing_country_source_version,'recordId',issuing_country_record_id,
+			'revision',issuing_country_revision,'date',issuing_country_adoption_date) end,
+		long_term,is_primary from personnel.document_payload
+		where instance_id=$1 and person_id=$2 and version=$3 order by ordinal`, r.instance, id, v.Version).Query(func(rows pgx.Rows) error {
 		var err error
 		v.docs, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (p.DocumentRow, error) {
 			var x p.DocumentRow

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -125,5 +126,68 @@ func TestPersonnelWholeProfile(t *testing.T) {
 	recovered := get()
 	if recovered["basic"].(M)["formerName"] != "Retry Profile" || recovered["documents"].([]any)[1].(M)["fields"].(M)["documentName"] != "重试样本" || recovered["contacts"].([]any)[1].(M)["value"] != "98765" {
 		t.Fatal("retried sections did not become visible together")
+	}
+}
+
+func TestPersonnelDocumentCountryAdoption(t *testing.T) {
+	type M = map[string]any
+	f := personnelFixture(t)
+	hr := f.login("admin", f.password)
+	must(t, f.runtime.InitializeCountryCatalog(f.ctx, access.LoginInput{Login: "admin", Password: f.password}))
+	const catalog = "/api/v1/country-regions"
+	options := hr.call("GET", catalog+"?q=CN&status=active", nil, "", 200)["items"].([]any)
+	var country M
+	for _, item := range options {
+		if item.(M)["code"] == "CN" {
+			country = item.(M)
+			break
+		}
+	}
+	if country == nil {
+		t.Fatal("missing active CN option")
+	}
+	countryPath := catalog + "/" + country["id"].(string)
+	detail := hr.call("GET", countryPath, nil, "", 200)
+	record := detail["selectedRecord"].(M)
+	person := hr.call("POST", persons, M{"submissionId": foundation.NewID(), "name": "档案现名"}, "", 200)
+	path := persons + "/" + person["id"].(string)
+	document := func() M {
+		return hr.call("GET", path+"?view=edit", nil, "", 200)["documents"].([]any)[0].(M)
+	}
+	manual := hr.call("POST", path+"/corrections", M{"submissionId": foundation.NewID(), "expectedSourceVersion": person["sourceVersion"],
+		"documents": []M{{"primary": true, "fields": M{"documentKind": "passport", "documentNumber": "000517", "documentName": "证载旧名", "issuingCountry": "手工旧地名"}}}}, "", 200)
+	row := document()
+	if row["issuingCountryAdoption"] != nil || row["fields"].(M)["issuingCountry"] != "手工旧地名" {
+		t.Fatal("manual place acquired a catalog reference")
+	}
+	edit := M{"submissionId": foundation.NewID(), "expectedSourceVersion": manual["sourceVersion"],
+		"documents": []M{{"itemId": row["itemId"], "expectedRevision": row["revision"],
+			"issuingCountryChoice": M{"id": country["id"], "sourceVersion": country["sourceVersion"]}}}}
+	accepted := hr.call("POST", path+"/corrections", edit, "", 200)
+	chosen := document()
+	want := M{"id": country["id"], "sourceVersion": country["sourceVersion"], "recordId": record["recordId"],
+		"revision": record["revision"], "date": detail["currentDate"]}
+	if !reflect.DeepEqual(chosen["issuingCountryAdoption"], want) || chosen["fields"].(M)["issuingCountry"] != country["name"] ||
+		chosen["fields"].(M)["documentName"] != "证载旧名" || chosen["fields"].(M)["documentNumber"] != "000517" {
+		t.Fatal("selected document lost its literal values or original adoption")
+	}
+	hr.call("POST", countryPath+"/records/"+record["recordId"].(string)+"/correct", M{"expectedSourceVersion": country["sourceVersion"],
+		"expectedRecordRevision": record["revision"], "changes": M{"name": "更名后的目录样本"}}, foundation.NewID(), 200)
+	hr.call("POST", path+"/corrections", M{"submissionId": foundation.NewID(), "expectedSourceVersion": accepted["sourceVersion"], "name": "档案更正名"}, "", 200)
+	if !reflect.DeepEqual(chosen, document()) || !reflect.DeepEqual(accepted, hr.call("POST", path+"/corrections", edit, "", 200)) {
+		t.Fatal("unrelated correction changed the original document or its receipt")
+	}
+	_, err := f.admin.Exec(f.ctx, `INSERT INTO access.person_grant(instance_id,principal_id,action,purpose,fields,person_ids,denied)
+		VALUES($1,$2,'profile.read','personal-profile','{issuingCountry}',ARRAY[$3::uuid],true)`, f.instance, hr.subject, person["id"])
+	must(t, err)
+	hidden := document()
+	_, hasName := hidden["fields"].(M)["issuingCountry"]
+	_, hasRef := hidden["issuingCountryAdoption"]
+	if hasName || hasRef || hidden["fields"].(M)["documentName"] != "证载旧名" {
+		t.Fatal("revocation must remove both country fields from the visible document")
+	}
+	original := hr.call("GET", path+"/sources/"+accepted["sourceVersion"].(string)+"?view=fullDocument", nil, "", 200)
+	if original["primaryDocument"].(M)["number"] != "000517" || original["documents"] != nil {
+		t.Fatal("historical primary document projection changed")
 	}
 }

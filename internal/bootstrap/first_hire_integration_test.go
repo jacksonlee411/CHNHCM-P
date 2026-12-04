@@ -269,8 +269,8 @@ func TestFirstHireAndPurposeProtection(t *testing.T) {
 		t.Fatal("incorrect original source or action permission")
 	}
 	if n := h.f.scalar(`SELECT count(*) FROM personnel.document_payload
-		WHERE person_id=$1 AND version=$2 AND item_id=$3 AND revision=$4 AND attributes->>'expiryDate'='2027-03-31'`,
-		person, identity["personVersion"], identity["documentId"], identity["documentRevision"]); n != 1 {
+		WHERE instance_id=$1 AND person_id=$2 AND version=$3 AND item_id=$4 AND revision=$5 AND expiry_date=DATE '2027-03-31'`,
+		h.f.instance, person, identity["personVersion"], identity["documentId"], identity["documentRevision"]); n != 1 {
 		t.Fatal("hire did not adopt the original document that expired before arrival")
 	}
 	h.policy("DELETE FROM access.employment_grant WHERE principal_id=$1 AND action='history'", b.subject)
