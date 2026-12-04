@@ -1,3 +1,4 @@
+import { PayrollScopeDetail, payrollScopeSummary } from './PayrollScopeFields';
 import { PayScopeDetail, payScopeSummary } from './PayScopeFields';
 import { Fragment, useEffect, useState } from 'react';
 import {
@@ -108,7 +109,7 @@ export function GrantFacts({
         {r && versionName(r)}
       </ObjectDetailField>
       <ObjectDetailField label="业务范围">
-        {g.payScope ? payScopeSummary(g.payScope) : targetName(v, s?.targetId ?? '')}{g.targetLabel && <div>{g.targetLabel}</div>}
+        {g.attribution ? payrollScopeSummary(g.attribution) : g.payScope ? payScopeSummary(g.payScope) : targetName(v, s?.targetId ?? '', s?.targetKind)}{g.targetLabel && <div>{g.targetLabel}</div>}
       </ObjectDetailField>
       <ObjectDetailField label="授权效果">{g.denied ? '显式拒绝' : '允许'}</ObjectDetailField>
       <ObjectDetailField label="授予来源">{label(g.source)}</ObjectDetailField>
@@ -125,6 +126,7 @@ export function GrantFacts({
       {g.denied && <ObjectDetailField label="拒绝读取的字段">
         {g.readFields?.map(label).join('、') || '全部名录字段'}
       </ObjectDetailField>}
+      {g.attribution && <PayrollScopeDetail scope={g.attribution}/>}
       {g.payScope && <PayScopeDetail scope={g.payScope}/>}
       {!compact && (
         <>
@@ -476,7 +478,7 @@ export function BusinessGrants({
                     {g.distinguish && <small>授予编号 {g.id}</small>}
                   </td>
                   <td data-title="业务范围">
-                    {g.payScope ? payScopeSummary(g.payScope) : targetName(v, s?.targetId ?? '')}{g.targetLabel && <div>{g.targetLabel}</div>}
+                    {g.attribution ? payrollScopeSummary(g.attribution) : g.payScope ? payScopeSummary(g.payScope) : targetName(v, s?.targetId ?? '', s?.targetKind)}{g.targetLabel && <div>{g.targetLabel}</div>}
                   </td>
                   <td data-title="来源">{label(g.source)}</td>
                   <td data-title="有效期">{term(g)}</td>
@@ -530,6 +532,7 @@ export function MandateFacts({
           )
         );
       })}
+      {l.attribution && <PayrollScopeDetail scope={l.attribution}/>}
       {l.payScope && <PayScopeDetail scope={l.payScope}/>}
       {m.issuedAt && <ObjectDetailField label="委派生效时刻"><time dateTime={m.issuedAt}>{recordedTime(m.issuedAt)}</time></ObjectDetailField>}
       <ObjectDetailField label="职责到期">

@@ -27,3 +27,30 @@ func (s *Store) ManagementTargets(ctx context.Context, ids []string) ([]a.Target
 		return
 	})
 }
+
+// AttributionDirectory returns only identification fields for effective group relationships.
+func (s *Store) AttributionDirectory(ctx context.Context, day string, protect bool) ([]a.PayrollChoice, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if protect {
+		if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))", "payroll/config/"+s.Instance); err != nil {
+			return nil, err
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT g.employer_id::text,coalesce(adopted.fact->>'entityName',g.details->>'employerName'),coalesce(adopted.fact->>'entityRevision',''),
+ d.id::text,d.code,d.name,d.revision::text,g.group_id::text,g.details->>'code',g.details->>'name',g.revision::text
+ FROM payroll.group_period g JOIN payroll.definition_period d ON d.instance_id=g.instance_id AND d.id=(g.details->>'definitionId')::uuid
+ LEFT JOIN LATERAL (SELECT fact FROM jsonb_array_elements(g.details->'legal') fact
+    WHERE (fact->>'from')::date <= $2::date AND (nullif(fact->>'until','') IS NULL OR (fact->>'until')::date > $2::date)
+    ORDER BY fact->>'from' DESC LIMIT 1) adopted ON true
+ WHERE g.instance_id=$1 AND g.period @> $2::date AND d.period @> $2::date ORDER BY g.group_id`, s.Instance, day)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (v a.PayrollChoice, err error) {
+		err = row.Scan(&v.Payer.ID, &v.Payer.Name, &v.Payer.Revision, &v.Definition.ID, &v.Definition.Code, &v.Definition.Name, &v.Definition.Revision, &v.Group.ID, &v.Group.Code, &v.Group.Name, &v.Group.Revision)
+		return
+	})
+}

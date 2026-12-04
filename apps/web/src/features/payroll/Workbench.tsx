@@ -75,23 +75,32 @@ export function Workbench({ session }: { session: Session }) {
   useDetailOpener(!!person && !!access);
   const [historyFor, setHistoryFor] = useState('');
   const past = useRead(
-    person?.history && historyFor === term ? term : undefined,
-    () => api.GET(base, { params: { path } }).then(unwrap),
+    person?.history && historyFor === term ? JSON.stringify([session.subjectId, term, period, person.periodOnly, person.trials, person.sources]) : undefined,
+    () => api.GET(base, { params: { path, query: person?.periodOnly ? { period } : {} } }).then(unwrap),
     'fresh',
   );
+  const passiveResult = useRef(false);
   const result = useRead(
     person && trial
       ? JSON.stringify([
+          session.subjectId,
           term,
           period,
           trial,
+          person.runAllowed,
           person.history,
           person.history
             ? person.trials?.find((t) => t.id === trial)?.status
             : person.sources?.map((s) => s.revision),
         ])
       : undefined,
-    () => api.GET('/api/v1/payroll/trials/{id}', { params: { path: { id: trial } } }).then(unwrap),
+    () => {
+      const poll = passiveResult.current;
+      passiveResult.current = false;
+      return api.GET('/api/v1/payroll/trials/{id}', {
+        params: { path: { id: trial }, query: { actions: true, passive: poll } },
+      }).then(unwrap);
+    },
     'fresh',
   );
   const [draft, setDraft] = useState<Draft>(),
@@ -135,6 +144,7 @@ export function Workbench({ session }: { session: Session }) {
       close();
       desk.invalidate();
       result.invalidate();
+      past.invalidate();
     }
   };
   const execute = async (work: () => Promise<void>) => {
@@ -239,16 +249,21 @@ export function Workbench({ session }: { session: Session }) {
     setSelection(changes);
   };
   const { refresh } = desk;
+  const refreshResult = result.refresh;
   useEffect(() => {
     if (!access) return;
     const timer = window.setTimeout(() => {
       if (document.visibilityState === 'visible') {
         passive.current = true;
         refresh();
+        if (trial) {
+          passiveResult.current = true;
+          refreshResult();
+        }
       }
     }, 10000);
     return () => clearTimeout(timer);
-  }, [refresh, access]);
+  }, [refresh, refreshResult, trial, access]);
   const lostAccess = desk.status === 401 || desk.status === 403 || desk.status === 404;
   useEffect(() => {
     if ((access && !access.configure) || lostAccess) {
@@ -557,7 +572,7 @@ export function Workbench({ session }: { session: Session }) {
                   <TrialFacts
                     value={availableResult}
                     history={person.history}
-                    canCancel={!!person.runAllowed && !blocked}
+                    canCancel={!!availableResult.canCancel && !blocked}
                     cancel={() =>
                       void execute(async () => {
                         unwrap(
@@ -574,7 +589,7 @@ export function Workbench({ session }: { session: Session }) {
                 )}
                 {person.history && (
                   <details onToggle={(e) => setHistoryFor(e.currentTarget.open ? term : '')}>
-                    <summary>查看历次工资核定</summary>
+                    <summary>{person.periodOnly ? '本期工资来源' : '查看历次工资核定'}</summary>
                     {past.data?.sources.map((s) => sourceLine(s, false))}
                   </details>
                 )}

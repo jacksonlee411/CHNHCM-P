@@ -54,7 +54,7 @@ func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month st
 	ids = slices.Compact(ids)
 	var required []string
 	for _, id := range ids {
-		term, _, err := s.term(ctx, u, id, true)
+		term, _, err := s.assignmentRights(ctx, u, id, true)
 		if err != nil {
 			return nil, err
 		}
@@ -76,21 +76,15 @@ func (s *Store) settlementHead(ctx context.Context, u *unit, person, period stri
 }
 func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement, write bool) error {
 	for _, t := range v.Trials {
-		_, rights, e := s.term(ctx, u, t.Assignment, write)
+		_, rights, e := s.assignmentRights(ctx, u, t.Assignment, write)
 		if e != nil {
 			return e
 		}
 		if !rights.CanRead("history") {
 			return forbidden()
 		}
-		if write {
-			allowed, e := u.permits(ctx, "run", t.Assignment, "")
-			if e != nil {
-				return e
-			}
-			if !allowed {
-				return forbidden()
-			}
+		if e = u.requireOriginal(ctx, t, write); e != nil {
+			return e
 		}
 	}
 	return nil
@@ -126,12 +120,9 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 	out.BonusOnly = bonusOnly
 	hasNewBonus := false
 	for _, id := range ids {
-		ok, e := u.permits(ctx, "run", id, "")
+		e := s.requirePeriodRun(ctx, u, id, month)
 		if e != nil {
 			return out, e
-		}
-		if !ok {
-			return out, forbidden()
 		}
 		var trial p.Trial
 		if bonusOnly {
@@ -246,7 +237,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e := u.requireSettlement(ctx, "payroll.seal"); e != nil {
 			return e
 		}
-		term, _, e := s.term(ctx, u, id, false)
+		term, _, e := s.assignmentRights(ctx, u, id, false)
 		if e != nil {
 			return e
 		}

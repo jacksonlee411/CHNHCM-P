@@ -45,6 +45,8 @@ func TestAccessManagementUpgradeRetainsRevokedAssignments(t *testing.T) {
 			switch table {
 			case "principal":
 				row += " - 'management_owner'"
+			case "grant_assignment":
+				row += " - 'attribution'"
 			case "security_event":
 				row += " - ARRAY['session_ref','export_object_type','export_fields','export_rows']"
 			}

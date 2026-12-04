@@ -156,14 +156,14 @@ const mandateFrom = ` FROM access.management_mandate m
  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(m.instance_id,'fields',coalesce(rb.fields_id,m.fields_id)) `
 
 func (m *manager) ceilings(subject string) ([]app.ManagementCeiling, error) {
-	rows, e := m.tx.Query(m.ctx, `SELECT m.owner_id::text,m.rights,m.pay_scope,r.version_id::text,s.version_id::text,f.version_id::text,m.max_proxy_days,m.valid_until,r.actions,s.scope_kind,s.scope_id::text,f.read_fields,f.write_fields,upper(rb.period)::timestamp AT TIME ZONE 'Asia/Shanghai'`+mandateFrom+`WHERE m.instance_id=$1 AND m.principal_id=$2 AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp()) AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, m.instance, subject)
+	rows, e := m.tx.Query(m.ctx, `SELECT m.owner_id::text,m.rights,m.pay_scope,m.attribution,r.definition_id::text,r.version_id::text,s.version_id::text,f.version_id::text,m.max_proxy_days,m.valid_until,r.actions,s.scope_kind,s.scope_id::text,f.read_fields,f.write_fields,upper(rb.period)::timestamp AT TIME ZONE 'Asia/Shanghai'`+mandateFrom+`WHERE m.instance_id=$1 AND m.principal_id=$2 AND (s.scope_kind='payroll_attribution')=(m.attribution IS NOT NULL) AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp()) AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, m.instance, subject)
 	if e != nil {
 		return nil, e
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (app.ManagementCeiling, error) {
 		var c app.ManagementCeiling
 		var boundary *time.Time
-		e := r.Scan(&c.Owner, &c.Rights, &c.PayScope, &c.Role, &c.Scope, &c.Fields, &c.MaxProxyDays, &c.Until, &c.Actions, &c.TargetKind, &c.TargetID, &c.Read, &c.Write, &boundary)
+		e := r.Scan(&c.Owner, &c.Rights, &c.PayScope, &c.Attribution, &c.RoleDefinition, &c.Role, &c.Scope, &c.Fields, &c.MaxProxyDays, &c.Until, &c.Actions, &c.TargetKind, &c.TargetID, &c.Read, &c.Write, &boundary)
 		if boundary != nil && (m.authorityUntil.IsZero() || boundary.Before(m.authorityUntil)) {
 			m.authorityUntil = *boundary
 		}
@@ -296,6 +296,7 @@ func (m *manager) directory() error {
 			targets = append(targets, access.Target{Kind: "person", ID: p.ID, Name: p.Name, Code: p.Number})
 		}
 	}
+	targets = append(targets, access.Target{Kind: "payroll_attribution", ID: m.instance, Name: "按计薪归属"})
 	targets = append(targets, access.Target{Kind: "instance", ID: m.instance, Name: "实例直管"})
 	sort.Slice(targets, func(i, j int) bool {
 		if targets[i].Kind != targets[j].Kind {
@@ -324,7 +325,7 @@ func (m *manager) binding(role, scope, fields string) (r, s, f access.Definition
 }
 func (m *manager) terms(g access.ManagedGrant, owner string) app.PermissionTerms {
 	r, s, f := m.binding(g.Role, g.Scope, g.Fields)
-	return app.PermissionTerms{PayScope: g.PayScope, Departments: m.payDepartments, Owner: owner, Actions: r.Actions, Read: f.Read, Write: f.Write, TargetKind: s.TargetKind, TargetID: s.TargetID, Purpose: g.Purpose, Source: g.Source, From: g.From, Until: g.Until}
+	return app.PermissionTerms{RoleDefinition: r.DefinitionID, Attribution: g.Attribution, PayScope: g.PayScope, Departments: m.payDepartments, Owner: owner, Actions: r.Actions, Read: f.Read, Write: f.Write, TargetKind: s.TargetKind, TargetID: s.TargetID, Purpose: g.Purpose, Source: g.Source, From: g.From, Until: g.Until}
 }
 func (m *manager) definitionVisible(v access.Definition, right string) bool {
 	if !m.published[definitionKey{v.Kind, v.ID}] {
@@ -334,7 +335,7 @@ func (m *manager) definitionVisible(v access.Definition, right string) bool {
 		switch v.Kind {
 		case "role":
 			_, s, f := m.binding(v.ID, v.Scope, v.Fields)
-			return domain.ContainsAll(c.Actions, v.Actions) && c.TargetKind == s.TargetKind && c.TargetID == s.TargetID && domain.ContainsAll(c.Read, f.Read) && domain.ContainsAll(c.Write, f.Write)
+			return (c.TargetKind != "payroll_attribution" || c.RoleDefinition == v.DefinitionID) && domain.ContainsAll(c.Actions, v.Actions) && c.TargetKind == s.TargetKind && c.TargetID == s.TargetID && domain.ContainsAll(c.Read, f.Read) && domain.ContainsAll(c.Write, f.Write)
 		case "scope":
 			return c.TargetKind == v.TargetKind && c.TargetID == v.TargetID
 		case "fields":

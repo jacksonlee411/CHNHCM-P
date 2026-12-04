@@ -63,6 +63,12 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 	if todayGrade != nil {
 		out.CurrentGrade = todayGrade.ID
 	}
+	// A month can begin before this assignment exists. Let period readers advance
+	// to its first day instead of treating the entire month as inactive.
+	if !a.Cancelled && day < a.From {
+		out.NextChange = a.From
+		return out, nil
+	}
 	var grade *h.GradeRef
 	e = tx.QueryRow(ctx, `SELECT department_id,job_id,grade_ref,coalesce(location_id::text,''),lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.Department, &out.Job, &grade, &out.Location, &out.SegmentFrom, &out.SegmentUntil)
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {

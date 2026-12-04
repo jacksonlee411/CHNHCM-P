@@ -87,7 +87,12 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("GET "+term, func(w http.ResponseWriter, r *http.Request) {
-		v, e := a.Runtime.Payroll.State(r.Context(), credentials(r), r.PathValue("assignmentId"))
+		period := r.URL.Query().Get("period")
+		v, e := a.Runtime.Payroll.State(r.Context(), credentials(r), r.PathValue("assignmentId"), period)
+		if period != "" {
+			respond(w, 200, v.PeriodSources, e)
+			return
+		}
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("GET "+prefix+"/mappings", func(w http.ResponseWriter, r *http.Request) {
@@ -148,7 +153,14 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("GET "+prefix+"/trials/{id}", func(w http.ResponseWriter, r *http.Request) {
-		v, e := a.Runtime.Payroll.ReadTrial(r.Context(), credentials(r), r.PathValue("id"), false)
+		lookup := p.OriginalTrial
+		if r.URL.Query().Get("actions") == "true" {
+			lookup = p.TrialWithActions
+			if r.URL.Query().Get("passive") == "true" {
+				lookup = p.RefreshTrialActions
+			}
+		}
+		v, e := a.Runtime.Payroll.ReadTrial(r.Context(), credentials(r), r.PathValue("id"), lookup)
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("GET "+prefix+"/trials/{id}/replay", func(w http.ResponseWriter, r *http.Request) {
@@ -161,7 +173,7 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 			writeError(w, e)
 			return
 		}
-		v, e := a.Runtime.Payroll.ReadTrial(r.Context(), credentials(r), r.PathValue("id"), true)
+		v, e := a.Runtime.Payroll.ReadTrial(r.Context(), credentials(r), r.PathValue("id"), p.CancelTrial)
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("GET "+prefix+"/trial-receipts/{submissionId}", func(w http.ResponseWriter, r *http.Request) {

@@ -1,3 +1,4 @@
+import { PayrollScopeFields, emptyPayrollScope } from './PayrollScopeFields';
 import {PayScopeFields,emptyPayScope} from './PayScopeFields';
 import QueryTargetPicker from './QueryTargetPicker';
 import {
@@ -128,14 +129,14 @@ function TargetField({
 }) {
   const [selectPerson, setSelectPerson] = useState(d.targetKind === 'person');
   return (<>
-    <Pick title="业务目标" required value={selectPerson ? 'person-search' : d.targetId}
+    <Pick title="业务目标" required value={selectPerson ? 'person-search' : d.targetKind === 'payroll_attribution' ? 'payroll-attribution' : d.targetId}
       options={[...(view.targets ?? []).filter(t => t.kind !== 'person').map(t => ({
-        id: t.id, name: label(t.kind) + ' · ' + targetName(view,t.id),
+        id: t.kind === 'payroll_attribution' ? 'payroll-attribution' : t.id, name: t.kind==='payroll_attribution' ? t.name : label(t.kind) + ' · ' + targetName(view,t.id),
       })), {id: 'person-search', name: '指定人员'}]}
       change={id => {
         setSelectPerson(id === 'person-search');
-        change({...d, targetId: id === 'person-search' ? undefined : id,
-          targetKind: id === 'person-search' ? 'person' : view.targets?.find(t => t.id === id)?.kind});
+        const target = id === 'payroll-attribution' ? view.targets?.find(t => t.kind === 'payroll_attribution') : view.targets?.find(t => t.id === id && t.kind !== 'payroll_attribution');
+        change({...d, targetId: target?.id, targetKind: id === 'person-search' ? 'person' : target?.kind});
       }}/>
     {selectPerson && <QueryTargetPicker role="person-scope" value={d.targetId} title="范围内人员"
       change={p => change({...d, targetKind:'person',targetId:p?.id})}/>}
@@ -369,7 +370,8 @@ export function ManagementFields({
     const selected=version(v,'role',bound?.role);
     const chooseRole=(id:string)=>{
       const role=version(v,'role',id);
-      const binding={configId:role?.payDuty ? role.configId : undefined,payScope:role?.payDuty ? emptyPayScope() : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
+      const attributed=version(v,'scope',role?.scope)?.targetKind==='payroll_attribution';
+      const binding={attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || attributed ? role?.configId : undefined,payScope:role?.payDuty ? emptyPayScope() : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
       if(mandate && l) patch({limit:{...l,...binding}});
       else patch({...binding,purpose:undefined,queryTarget:undefined,targetVersion:undefined});
     };
@@ -408,6 +410,9 @@ export function ManagementFields({
               options={versionOptions(v,'role',right)}
               change={chooseRole}
             />
+        {bound?.attribution && d.subject && bound?.role && <PayrollScopeFields key={bound.role} csrf={csrf} scope={bound.attribution}
+          binding={{subject:d.subject,role:bound.role,configId:bound.configId,scope:bound.scope,fields:bound.fields,...(mandate?{owner:l?.owner,until:l?.until,rights:l?.rights,maxProxyDays:l?.maxProxyDays}:{source:d.source,from:d.from,until:d.until})}}
+          change={attribution=>mandate&&l?patch({limit:{...l,attribution}}):patch({attribution})}/>}
         {selected?.payDuty && d.subject && bound?.role && <PayScopeFields key={bound.role} csrf={csrf} scope={bound.payScope ?? emptyPayScope()}
           binding={{subject:d.subject,role:bound.role,configId:bound.configId,scope:bound.scope,fields:bound.fields,...(mandate?{owner:l?.owner,until:l?.until,rights:l?.rights,maxProxyDays:l?.maxProxyDays}:{source:d.source,from:d.from,until:d.until})}}
           change={payScope=>mandate&&l?patch({limit:{...l,payScope}}):patch({payScope})}/>}
@@ -417,7 +422,7 @@ export function ManagementFields({
                 <ObjectDetailField label="业务目标">
                   {targetName(
                     v,
-                    version(v, 'scope', bound?.scope)?.targetId ?? '',
+                    version(v, 'scope', bound?.scope)?.targetId ?? '', version(v, 'scope', bound?.scope)?.targetKind,
                   )}
                 </ObjectDetailField>
                 <ObjectDetailField label="字段策略">{version(v,'fields',bound?.fields)?.name}</ObjectDetailField>

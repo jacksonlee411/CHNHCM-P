@@ -16,6 +16,8 @@ type Principal struct {
 	InstanceID string `json:"instanceId"`
 }
 type Grant struct {
+	ID          string
+	Attribution *PayrollScope
 	ScopeKind   string
 	ScopeID     string
 	Action      string
@@ -25,6 +27,7 @@ type Grant struct {
 type Intent struct {
 	// PermissionOnly asks for the allow/deny outcome and no field projection.
 	// A command can then survive expiry of rights it never used in its result.
+	Attribution                     *PayrollAttribution
 	PermissionOnly                  bool
 	PayrollAssignment, PayrollGroup string
 	PositionID                      string

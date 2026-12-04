@@ -16,7 +16,7 @@ import { useRead } from '../../shared/useRead';
 type Scope = Models['AccessPayScope'];
 type Value = Models['AccessScopeValue'];
 type Query = Models['AccessScopeSearch'];
-type Dimension = Query['dimension'];
+type Dimension = 'departments' | 'grades' | 'plans';
 type Binding = Pick<
   Query,
   | 'subject'

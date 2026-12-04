@@ -19,7 +19,27 @@ func (s *Store) progress(ctx context.Context, u *unit, id string) (received, ado
 	}
 	return
 }
-func (s *Store) State(ctx context.Context, cred f.Credentials, id string) (out p.TermState, err error) {
+func (s *Store) State(ctx context.Context, cred f.Credentials, id, period string) (out p.TermState, err error) {
+	if period != "" {
+		desk, e := s.Desk(ctx, cred, p.DeskQuery{Assignment: id, Period: period, Page: 1, Size: 20})
+		if e != nil {
+			return out, e
+		}
+		if len(desk.Terms) != 1 {
+			return out, missing()
+		}
+		row := desk.Terms[0]
+		out.Sources = row.Sources
+		if out.Sources == nil {
+			out.Sources = []p.Source{}
+		}
+		out.History = row.History
+		out.Trials = []p.TrialRef{}
+		for _, v := range row.Trials {
+			out.Trials = append(out.Trials, v.TrialRef)
+		}
+		return out, nil
+	}
 	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
 		_, r, e := s.term(ctx, u, id, true)
 		if e != nil {
@@ -88,7 +108,7 @@ func (s *Store) state(ctx context.Context, u *unit, id string, history bool) (ou
 	}
 	out.Sources = append(out.Sources, other...)
 	if history {
-		rows, e := u.tx.Query(ctx, `SELECT t.id::text,t.status,to_char(c.month,'YYYY-MM'),(t.result->>'watermark')::bigint,t.result->'allowanceVersions',t.result->'allowanceWindows',coalesce(t.result->>'assignmentSource',''),t.result->'lines' FROM payroll.trial t JOIN payroll.pay_period c ON (t.instance_id,t.period_id)=(c.instance_id,c.id) WHERE t.instance_id=$1 AND t.assignment_id=$2 ORDER BY t.recorded_at DESC`, s.Instance, id)
+		rows, e := u.tx.Query(ctx, `SELECT t.id::text,t.status,to_char(c.month,'YYYY-MM'),(t.result->>'watermark')::bigint,t.result->'allowanceVersions',t.result->'allowanceWindows',coalesce(t.result->>'assignmentSource',''),t.result->'lines' FROM payroll.trial t JOIN payroll.pay_period c ON (t.instance_id,t.period_id)=(c.instance_id,c.id) WHERE t.instance_id=$1 AND t.assignment_id=$2 ORDER BY t.save_order DESC NULLS LAST,t.recorded_at DESC,t.id DESC`, s.Instance, id)
 		if e != nil {
 			return out, e
 		}

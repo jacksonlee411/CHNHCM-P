@@ -142,6 +142,12 @@ func (s *Store) term(ctx context.Context, u *unit, id string, write bool) (out s
 			return out, rights, forbidden()
 		}
 	}
+	return s.assignmentRights(ctx, u, id, write)
+}
+func (s *Store) assignmentRights(ctx context.Context, u *unit, id string, write bool) (out st.PayAssignment, rights a.BasePayRights, err error) {
+	if !f.ValidID(id) {
+		return out, rights, missing()
+	}
 	if write {
 		if _, err = u.tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "base-pay/term/"+s.Instance+"/"+id); err != nil {
 			return

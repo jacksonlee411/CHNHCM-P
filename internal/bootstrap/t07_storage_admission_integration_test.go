@@ -55,6 +55,7 @@ func restoreGrantPredecessor(f *fixture) {
  INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT IN ('worktime.attendance','worktime.absence','tax.assess','contribution.assess','payment.reconcile','cost.post') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'bonus.%' AND action NOT LIKE 'awarddelivery.%';
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.check_attribution_binding(),access.valid_attribution(jsonb),access.valid_pre_attribution_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_bonus_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_settlement_permission(uuid,text,uuid,text,text[],text[]);
@@ -64,7 +65,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP FUNCTION IF EXISTS access.valid_pre_trial_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 79`)
+ DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 80`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
@@ -72,6 +73,8 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"before_trial_save_order", "00080", nil},
+		{"last_pre_attribution_release", "00079", nil},
 		{"annual_bonus_release", "00078", nil},
 		{"main_before_bonus", "00077", nil},
 		{"pay_scope_release", "00072", []string{"00076"}},
@@ -123,6 +126,18 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 			must(t, err)
 			var sampleSQL string
 			switch {
+			case tc.prefix == "00079" || tc.prefix == "00080":
+				// The last released schema could already hold a two-post batch. Seed
+				// the original IDs, amounts and receipt before running either upgrade.
+				_, err := pool.Exec(ctx, `INSERT INTO payroll.pay_period VALUES(gen_random_uuid(),gen_random_uuid(),'2027-04-01');
+INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,period_id,result,status)
+ SELECT instance_id,gen_random_uuid(),instance_id,gen_random_uuid(),gen_random_uuid(),id,
+ jsonb_build_object('month','2027-04','gross',gross),'READY'
+ FROM payroll.pay_period CROSS JOIN (VALUES ('8000.00'),('800.00')) v(gross);
+INSERT INTO payroll.trial_batch SELECT instance_id,subject_id,gen_random_uuid(),period_id,
+ array_agg(assignment_id ORDER BY id),array_agg(id ORDER BY id) FROM payroll.trial GROUP BY instance_id,subject_id,period_id`)
+				must(t, err)
+				sampleSQL = "SELECT to_jsonb(t)-'save_order' AS fact,t.xmin::text AS original FROM payroll.trial t UNION ALL SELECT to_jsonb(b),b.xmin::text FROM payroll.trial_batch b"
 			case slices.Contains(tc.extra, "00069"):
 				must(t, bootstrap.Initialize(ctx, pool, bootstrap.InitInput{
 					Instance: foundation.NewID(), EnterpriseCode: "PRIOR", EnterpriseName: "升级样例企业", Login: "reader", Password: foundation.NewID(), PersonnelProfile: "reader",
@@ -145,11 +160,11 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				var preserved bool
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,73,74,75,76,77,78,79)) = 11
+					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,73,74,75,76,77,78,79,80,82)) = 13
 					AND (SELECT count(*) FROM public.goose_db_version) = $1`, currentGooseLedgerRows(t)).Scan(&preserved))
 				if sampleSQL != "" {
 					var intact bool
-					must(t, pool.QueryRow(ctx, "SELECT EXISTS(TABLE public.release_sample) AND NOT EXISTS(TABLE public.release_sample EXCEPT ALL "+sampleSQL+")").Scan(&intact))
+					must(t, pool.QueryRow(ctx, "SELECT EXISTS(TABLE public.release_sample) AND NOT EXISTS(TABLE public.release_sample EXCEPT ALL ("+sampleSQL+"))").Scan(&intact))
 					if !intact {
 						t.Fatal("upgrade changed an original query grant or payroll period")
 					}

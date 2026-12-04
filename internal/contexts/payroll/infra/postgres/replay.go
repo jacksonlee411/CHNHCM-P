@@ -76,7 +76,7 @@ func replayGross(t p.Trial) (string, string, error) {
 	return sum.FloatString(2), strings.Join(items, "、"), nil
 }
 func (s *Store) ReplayTrial(ctx context.Context, cred f.Credentials, id string) (p.Trial, error) {
-	v, err := s.ReadTrial(ctx, cred, id, false)
+	v, err := s.ReadTrial(ctx, cred, id, p.OriginalTrial)
 	if err != nil {
 		return v, err
 	}

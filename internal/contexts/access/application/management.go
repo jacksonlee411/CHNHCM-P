@@ -138,17 +138,18 @@ func ManagementActionName(key string) string {
 // A mandate is one complete ceiling. Authorization never forms a Cartesian product of different mandates.
 type ManagementCeiling struct {
 	access.ManagementLimit
-	Actions, Read, Write []string
-	TargetKind, TargetID string
+	Actions, Read, Write                 []string
+	TargetKind, TargetID, RoleDefinition string
 }
 type PermissionTerms struct {
-	PayScope               *access.PayScope
-	Partial                bool
-	Departments            map[string]access.ScopeValue
-	Owner, Purpose, Source string
-	Actions, Read, Write   []string
-	TargetKind, TargetID   string
-	From, Until            *time.Time
+	Attribution                          *access.PayrollScope
+	PayScope                             *access.PayScope
+	Partial                              bool
+	Departments                          map[string]access.ScopeValue
+	Owner, Purpose, Source               string
+	Actions, Read, Write                 []string
+	TargetKind, TargetID, RoleDefinition string
+	From, Until                          *time.Time
 }
 
 func (c ManagementCeiling) AllowsDelegation(rights []string, days int) bool {
@@ -156,7 +157,10 @@ func (c ManagementCeiling) AllowsDelegation(rights []string, days int) bool {
 }
 
 func (c ManagementCeiling) Covers(p PermissionTerms) bool {
-	if !CoversPayScope(c.PayScope, p.PayScope, p.Departments, p.Partial) || c.Owner != p.Owner || c.TargetKind != p.TargetKind || c.TargetID != p.TargetID || !domain.ContainsAll(c.Actions, p.Actions) || !domain.ContainsAll(c.Read, p.Read) || !domain.ContainsAll(c.Write, p.Write) {
+	if c.TargetKind == "payroll_attribution" && c.RoleDefinition != p.RoleDefinition {
+		return false
+	}
+	if !CoversPayrollScope(c.Attribution, p.Attribution) || !CoversPayScope(c.PayScope, p.PayScope, p.Departments, p.Partial) || c.Owner != p.Owner || c.TargetKind != p.TargetKind || c.TargetID != p.TargetID || !domain.ContainsAll(c.Actions, p.Actions) || !domain.ContainsAll(c.Read, p.Read) || !domain.ContainsAll(c.Write, p.Write) {
 		return false
 	}
 	if c.Until != nil && (p.Until == nil || p.Until.After(*c.Until)) {
@@ -240,7 +244,7 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 				return false
 			}
 		case strings.HasPrefix(a, "payroll."):
-			scopeOK := scope.TargetKind == "enterprise" || scope.TargetKind == "payroll_member" && slices.Contains([]string{"payroll.read", "payroll.run", "payroll.assign"}, a) || scope.TargetKind == "payroll_group" && (a == "payroll.calendar" || a == "payroll.group")
+			scopeOK := scope.TargetKind == "payroll_attribution" && (a == "payroll.read" || a == "payroll.run") || scope.TargetKind == "enterprise" || scope.TargetKind == "payroll_member" && slices.Contains([]string{"payroll.read", "payroll.run", "payroll.assign"}, a) || scope.TargetKind == "payroll_group" && (a == "payroll.calendar" || a == "payroll.group")
 			if !scopeOK || !domain.ContainsAll([]string{"amount"}, fields.Read) || len(fields.Write) > 0 {
 				return false
 			}

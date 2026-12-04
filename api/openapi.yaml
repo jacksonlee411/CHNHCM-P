@@ -145,7 +145,7 @@ paths:
       parameters:
       - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
       operationId: accessScopeCandidates
-      summary: 按完整委派上限筛选部门、实际职级和基本工资计划
+      summary: 按单份管理委派筛选基本工资办理范围或计薪归属
       requestBody:
         required: true
         content:
@@ -15333,11 +15333,17 @@ paths:
       operationId: getPayrollTerm
       security: [{session: []}]
       parameters:
+      - {in: query, name: period, schema: {type: string, format: uuid}}
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
       responses:
         '200':
           description: Authorized result
-          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollTermState'}}}
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/PayrollTermState'}
+                  - {$ref: '#/components/schemas/PayrollPeriodSources'}
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -15467,6 +15473,8 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: actions, schema: {type: boolean}, description: Include current capability to cancel this original.}
+      - {in: query, name: passive, schema: {type: boolean}, description: Refresh actions without extending the session.}
       responses:
         '200':
           description: Authorized result
@@ -15739,6 +15747,7 @@ components:
       additionalProperties: false
       required: [assignmentId, personId, name, number, recordNumber, primary, runAllowed, canAssign, canRun, history]
       properties:
+        periodOnly: {type: boolean}
         canAssign: {type: boolean}
         runAllowed: {type: boolean}
         runMembers: {type: array, items: {type: string, format: uuid}}
@@ -15870,6 +15879,14 @@ components:
         id: {type: string, format: uuid}
         status: {type: string}
         month: {type: string}
+    PayrollPeriodSources:
+      type: object
+      additionalProperties: false
+      required: [sources, trials, history]
+      properties:
+        sources: {type: array, items: {$ref: '#/components/schemas/PayrollDelivery'}}
+        trials: {type: array, items: {$ref: '#/components/schemas/PayrollTrialRef'}}
+        history: {type: boolean}
     PayrollTermState:
       type: object
       additionalProperties: false
@@ -16226,11 +16243,27 @@ components:
       properties:
         submissionId: {type: string, format: uuid}
         trials: {type: array, items: {$ref: '#/components/schemas/PayrollTrial'}}
+    PayrollAttributionSegment:
+      type: object
+      additionalProperties: false
+      required: [from, until, payerId, definitionId, groupId, membershipRevision, groupRevision, definitionRevision, percent]
+      properties:
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        payerId: {type: string, format: uuid}
+        definitionId: {type: string, format: uuid}
+        groupId: {type: string, format: uuid}
+        membershipRevision: {type: string, format: uuid}
+        groupRevision: {type: string, format: uuid}
+        definitionRevision: {type: string, format: uuid}
+        percent: {type: string}
     PayrollTrial:
       type: object
       additionalProperties: false
       required: [periodId, calendarId, item, submissionId, id, month, status, assignmentId, personId, allocationId, assignmentSource, employerId, calendar, calendarName, rule, watermark, lines, gross]
       properties:
+        canCancel: {type: boolean, description: Returned when cancellation of this original is currently allowed and actions were requested.}
+        attributions: {type: array, items: {$ref: '#/components/schemas/PayrollAttributionSegment'}}
         allowanceVersions: {type: object, additionalProperties: {type: integer}}
         allowanceWindows:
           type: array
@@ -21545,7 +21578,16 @@ components:
         unitName: {type: string}
         children: {type: boolean}
         mayIncludeChildren: {type: boolean}
+        revision: {type: string}
         measure: {type: string}
+    AccessPayrollScope:
+      type: object
+      additionalProperties: false
+      required: [payer, definition, groups]
+      properties:
+        payer: {$ref: '#/components/schemas/AccessScopeValue'}
+        definition: {$ref: '#/components/schemas/AccessScopeValue'}
+        groups: {type: array, items: {$ref: '#/components/schemas/AccessScopeValue'}}
     AccessPayScope:
       type: object
       additionalProperties: false
@@ -21558,7 +21600,7 @@ components:
     AccessScopeSearch:
       type: object
       additionalProperties: false
-      required: [subject, role, dimension, draft, page]
+      required: [subject, role, dimension, page]
       properties:
         configId: {type: string}
         rights: {type: array, items: {type: string}}
@@ -21573,7 +21615,8 @@ components:
         unit: {type: string}
         from: {type: string, format: date-time}
         until: {type: string, format: date-time}
-        dimension: {type: string, enum: [departments, grades, plans]}
+        dimension: {type: string, enum: [departments, grades, plans, payers, definitions, groups, selection]}
+        payrollDraft: {$ref: '#/components/schemas/AccessPayrollScope'}
         draft: {$ref: '#/components/schemas/AccessPayScope'}
         page: {type: integer, minimum: 1}
         all: {type: boolean}
@@ -21582,6 +21625,8 @@ components:
       additionalProperties: false
       required: [rows, total, page, allPlans, snapshot]
       properties:
+        invalidSelections: {type: array, items: {type: string}}
+        selectionIssue: {type: string}
         rows: {type: array, items: {$ref: '#/components/schemas/AccessScopeValue'}}
         units: {type: array, items: {$ref: '#/components/schemas/AccessTarget'}}
         total: {type: integer}
@@ -21593,6 +21638,7 @@ components:
       additionalProperties: false
       properties:
         configId: {type: string}
+        attribution: {$ref: '#/components/schemas/AccessPayrollScope'}
         payScope: {$ref: '#/components/schemas/AccessPayScope'}
         owner:
           type: string
@@ -21692,6 +21738,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        attribution: {$ref: '#/components/schemas/AccessPayrollScope'}
         payScope: {$ref: '#/components/schemas/AccessPayScope'}
         denied: {type: boolean, description: 为真表示该规则显式拒绝读取}
         queryTarget: {type: string}
@@ -21898,6 +21945,7 @@ components:
       additionalProperties: false
       properties:
         configId: {type: string}
+        attribution: {$ref: '#/components/schemas/AccessPayrollScope'}
         payScope: {$ref: '#/components/schemas/AccessPayScope'}
         queryTarget: {type: string}
         targetVersion: {type: string}

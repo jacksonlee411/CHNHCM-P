@@ -23,9 +23,9 @@ WITH bindings AS MATERIALIZED (
  UNION ALL SELECT 'fields',fields_id FROM bindings
  ) ORDER BY v.kind COLLATE "C",v.version_id FOR SHARE OF v
 )
-SELECT s.scope_kind::text AS scope_kind,s.scope_id::text AS scope_id,op.action::text AS action,
+SELECT b.grant_id,a.attribution,s.scope_kind::text AS scope_kind,s.scope_id::text AS scope_id,op.action::text AS action,
  f.read_fields,f.write_fields,b.purpose,b.valid_from::timestamptz AS valid_from,b.valid_until::timestamptz AS valid_until
-FROM bindings b
+FROM bindings b JOIN access.grant_assignment a USING(instance_id,grant_id)
 JOIN locked r ON r.kind='role' AND r.version_id=b.role_id AND r.disabled_at IS NULL
 JOIN locked s ON s.kind='scope' AND s.version_id=b.scope_id AND s.disabled_at IS NULL
 JOIN locked f ON f.kind='fields' AND f.version_id=b.fields_id AND f.disabled_at IS NULL

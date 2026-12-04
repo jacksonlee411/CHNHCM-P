@@ -1361,7 +1361,7 @@
     {
       "id": "CHNHCM-036",
       "title": "工资核算员按主体、核算配置与工资组授权实施方案",
-      "path": "docs/plans/036-payroll-group-authorization.md",
+      "path": "docs/archive/plans/036-payroll-group-authorization.md",
       "owner_branch": "wt-dev-a",
       "owner_role": "X03 授权与 M10 工资核算维护者，wt-dev-a 牵头实施",
       "owner": null,
@@ -1383,10 +1383,17 @@
         "result": "accepted",
         "evidence": "docs/verification/036-payroll-group-authorization-plan-review.md"
       },
-      "execution_status": "not_started",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-04",
+        "reason": "T01 至 T04 由 A 同树实施。计薪归属授权、三组工资案例、并发和存量升级见产品验证。"
+      },
+      "archive": {
+        "date": "2026-12-04",
+        "previous_path": "docs/plans/036-payroll-group-authorization.md",
+        "reason": "028、032、035 和 221 承接管理、权限与工资原件合同，产品验证记录保留办理及恢复证据。"
+      }
     },
     {
       "id": "CHNHCM-100",
@@ -5079,6 +5086,47 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/036-payroll-group-authorization.md",
+        "related_documents": [
+          "CHNHCM-036",
+          "CHNHCM-028",
+          "CHNHCM-032",
+          "CHNHCM-035",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "b43d82e8829ba98f96319975976399197829863b",
+        "working_tree": "dirty",
+        "change_description": "工资组授权、期内试算、按原归属读取及原库升级。",
+        "environment": "A 固定分支，Go HTTP、PostgreSQL 18.6、Chromium。",
+        "scope": "036 三组案例、委派范围、并发撤权与历史原件。",
+        "purpose": "acceptance",
+        "conclusion": "T01 至 T04 已完成。空合计在末笔试算记录时刻倒退时复现并修复；真实浏览器、Go HTTP、隔离库及 A 原址复验。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "旧排序在记录时刻倒退时返回空合计，保留首败",
+            "result": "failed",
+            "evidence": "docs/verification/data/036-payroll-scope/clock-control.json"
+          },
+          {
+            "check": "新排序、两种计薪规则和撤权、保存的事务顺序",
+            "result": "passed",
+            "evidence": "docs/verification/036-payroll-group-authorization.md"
+          },
+          {
+            "check": "4631 双岗工资并发读取曾返回 503，工时共享读取及确认独占经两会话复验",
+            "result": "passed",
+            "evidence": "docs/verification/data/036-payroll-scope/verification.json"
+          }
+        ],
+        "limitations": [
+          "本轮覆盖受影响的分片；C 的 4380、远程 CI 及发布另行办理。"
+        ]
+      },
+      {
         "path": "docs/verification/036-payroll-group-authorization-plan-review.md",
         "related_documents": [
           "CHNHCM-036",
@@ -5124,7 +5172,7 @@
           {
             "check": "036 新范围正常菜单、真实授权竞争、旧库升级与固定环境验收。",
             "result": "not_run",
-            "evidence": "docs/plans/036-payroll-group-authorization.md"
+            "evidence": "docs/archive/plans/036-payroll-group-authorization.md"
           }
         ],
         "limitations": [
@@ -5233,7 +5281,9 @@
       },
       {
         "path": "docs/verification/005-fixed-branch-workstreams.md",
-        "related_documents": ["CHNHCM-005"],
+        "related_documents": [
+          "CHNHCM-005"
+        ],
         "format": "numbered",
         "status": "final",
         "date": "2026-12-03",
@@ -5262,7 +5312,9 @@
             "evidence": "docs/verification/005-fixed-branch-workstreams.md"
           }
         ],
-        "limitations": ["本次确认的长期分工仅涉及 wt-dev-a。"]
+        "limitations": [
+          "本次确认的长期分工仅涉及 wt-dev-a。"
+        ]
       },
       {
         "path": "docs/verification/031-assignment-base-pay-write-access.md",

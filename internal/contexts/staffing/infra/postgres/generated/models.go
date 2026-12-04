@@ -114,6 +114,7 @@ type AccessGrantAssignment struct {
 	ValidFrom   pgtype.Timestamptz
 	ValidUntil  pgtype.Timestamptz
 	Revision    int64
+	Attribution []byte
 }
 
 type AccessGrantConfigurationPeriod struct {
@@ -168,6 +169,7 @@ type AccessManagementMandate struct {
 	ValidUntil   pgtype.Timestamptz
 	RevokedAt    pgtype.Timestamptz
 	PayScope     []byte
+	Attribution  []byte
 }
 
 type AccessManagementPublication struct {
@@ -2094,6 +2096,7 @@ type PayrollTrial struct {
 	Result       []byte
 	Status       string
 	RecordedAt   pgtype.Timestamptz
+	SaveOrder    pgtype.Int8
 }
 
 type PayrollTrialBatch struct {

@@ -269,15 +269,7 @@ type groupWindow struct {
 // The calendar has one full-period denominator. Each dated group contributes its own pay days.
 func (s *Store) calendarRules(ctx context.Context, u *unit, group, month string) (windows []groupWindow, basis string, days []string, err error) {
 	span := monthPeriod(month)
-	rows, err := u.tx.Query(ctx, `SELECT details,lower(period * daterange($3,$4,'[)'))::text,upper(period * daterange($3,$4,'[)'))::text
- FROM payroll.group_period WHERE instance_id=$1 AND group_id=$2 AND period && daterange($3,$4,'[)') ORDER BY lower(period)`, s.Instance, group, span.From, span.Until)
-	if err != nil {
-		return
-	}
-	windows, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (w groupWindow, e error) {
-		e = r.Scan(&w.group, &w.span.From, &w.span.Until)
-		return
-	})
+	windows, err = s.groupWindows(ctx, u, group, span)
 	if err != nil {
 		return
 	}
@@ -606,19 +598,7 @@ func (s *Store) calendarPayDayMatches(ctx context.Context, u *unit, cal p.Member
 }
 
 func (s *Store) memberWindows(ctx context.Context, u *unit, id, periodID string, span f.Period) ([]memberWindow, error) {
-	rows, e := u.tx.Query(ctx, `SELECT details,lower(period * daterange($3,$4,'[)'))::text,upper(period * daterange($3,$4,'[)'))::text
- FROM payroll.membership_period WHERE instance_id=$1 AND assignment_id=$2 AND purpose='REGULAR' AND period && daterange($3,$4,'[)') ORDER BY lower(period)`, s.Instance, id, span.From, span.Until)
-	if e != nil {
-		return nil, e
-	}
-	type record struct {
-		m    p.Membership
-		span f.Period
-	}
-	recs, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (v record, err error) {
-		err = r.Scan(&v.m, &v.span.From, &v.span.Until)
-		return
-	})
+	recs, e := s.membershipWindows(ctx, u, id, span)
 	if e != nil {
 		return nil, e
 	}

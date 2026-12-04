@@ -137,7 +137,7 @@ function RoleChangeImpact({ view, base, draft, change }: {
     ...before.filter((key) => !after.includes(key)).map((key) => '收回' + group + ' · ' + name(key)),
   ]);
   if (beforeScope?.targetId !== afterScope?.targetId && afterScope?.targetId) {
-    changes.push('业务范围从' + targetName(view, beforeScope?.targetId ?? '') + '变更为' + targetName(view, afterScope.targetId));
+    changes.push('业务范围从' + targetName(view, beforeScope?.targetId ?? '', beforeScope?.targetKind) + '变更为' + targetName(view, afterScope.targetId, afterScope.targetKind));
   }
   const page = view.page ?? 0;
   return <ObjectDetailSection title="变更影响">
@@ -848,8 +848,18 @@ function ManagementDetail({
       const versionChoice = version(v, kind, draft[kind]);
       return !versionChoice?.options?.includes('assign') || versionChoice.disabled;
     });
+    const previous = version(v, 'role', draft.role);
+    if (draft.attribution && previous?.definitionId) {
+      const current = v.versions?.find(row => row.kind === 'role' && row.definitionId === previous.definitionId &&
+        !row.disabled && row.options?.includes('assign') && version(v, 'scope', row.scope)?.targetKind === 'payroll_attribution');
+      if (current && (draft.configId !== current.configId || draft.role !== current.id || draft.scope !== current.scope || draft.fields !== current.fields)) {
+        setDraft({...draft, role:current.id, scope:current.scope, fields:current.fields, configId:current.configId});
+        setError('角色配置已更新，请核对起授日及已选工资组');
+        return;
+      }
+    }
     if (!unavailable.length) return;
-    const next = { ...draft, payScope: undefined, queryTarget: undefined, targetVersion: undefined };
+    const next = { ...draft, attribution:undefined, payScope: undefined, queryTarget: undefined, targetVersion: undefined };
     for (const kind of unavailable) delete next[kind];
     setDraft(next);
     setError('所选版本已不可用，请重新选择');
@@ -1339,7 +1349,7 @@ function ManagementDetail({
                                 <ObjectDetailField label="生效日期">{datedRecord?.effectiveOn ?? '无有效配置'}</ObjectDetailField>
                                 <ObjectDetailField label="该记录的状态">{datedRecord?.inactive ? '停用' : datedRecord ? '启用' : '无有效配置'}</ObjectDetailField>
                                 <ObjectDetailField label="业务动作">{datedRecord?.actionNames?.join('、') || '无'}</ObjectDetailField>
-                                <ObjectDetailField label="业务范围">{roleScope?.targetId ? targetName(v, roleScope.targetId) : '无'}</ObjectDetailField>
+                                <ObjectDetailField label="业务范围">{roleScope?.targetId ? targetName(v, roleScope.targetId, roleScope.targetKind) : '无'}</ObjectDetailField>
                               </div>
                               <div>
                                 <ObjectDetailField label="可读字段">{roleFields?.readFields?.map(label).join('、') || '无'}</ObjectDetailField>
@@ -1352,7 +1362,7 @@ function ManagementDetail({
                         )}
                         {def.kind === 'scope' && (
                           <ObjectDetailField label="目标">
-                            {targetName(v, def.targetId ?? '')}
+                            {targetName(v, def.targetId ?? '', def.targetKind)}
                           </ObjectDetailField>
                         )}
                         {def.kind === 'fields' && (
