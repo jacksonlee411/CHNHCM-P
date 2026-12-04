@@ -144,12 +144,14 @@ func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, p
 				return err
 			}
 			if line.CurrentGrant != nil {
-				if _, _, e := s.awardTerm(ctx, u, line.CurrentGrant.Assignment, v.Cycle.Effective, false); e != nil {
+				post, _, e := s.awardTerm(ctx, u, line.CurrentGrant.Assignment, v.Cycle.Effective, false)
+				if e != nil {
 					if failure, ok := fault(e); ok && (failure.Status == 403 || failure.Status == 404) {
 						continue
 					}
 					return e
 				}
+				line.CurrentGrant.RecordNumber = post.RecordNumber
 				if slices.Contains(v.Actions, "grant") {
 					if line.State == "GRANTED" {
 						line.PayAssignments, err = s.bonusPayAssignments(ctx, u, v.Cycle, line)
@@ -452,9 +454,15 @@ func (s *Store) allocateBonus(ctx context.Context, u *unit, cycle c.BonusCycle, 
 	if in.Action == "CORRECT" || in.Action == "WITHDRAW" {
 		return s.reviseBonusGrant(ctx, u, cycle, line, in)
 	}
-	if in.Action == "GRANT" && line.Grant != "" {
-		out.Grant = line.Grant
-		return out, nil
+	if in.Action == "GRANT" && line.State == "GRANTED" && line.Version == in.ExpectedRoster && line.CurrentGrant != nil {
+		grant := line.CurrentGrant
+		// Two batches may confirm the same reservation. Once the grant changes,
+		// a new request must refer to the current allocation.
+		sameReservation := grant.Revision == "" && in.ExpectedAllocation == line.Allocation-1
+		if sameReservation || in.ExpectedAllocation == line.Allocation {
+			out.Grant, out.Revision = grant.ID, grant.Revision
+			return out, nil
+		}
 	}
 	if line.Version != in.ExpectedRoster || line.Allocation != in.ExpectedAllocation || line.Grant != "" {
 		return out, d.Conflict()

@@ -56,10 +56,18 @@ type BonusBasis struct {
 	Suggested      int64               `json:"suggestedCents"`
 	Issue          string              `json:"issue,omitempty"`
 }
+
+// WorksheetGrant adds the employment record number from the authorized assignment
+// to the original grant fact when reading the worksheet.
+type WorksheetGrant struct {
+	BonusGrant
+	RecordNumber int `json:"recordNumber"`
+}
+
 type GrantChange struct {
-	Grant      BonusGrant `json:"grant"`
-	Reason     string     `json:"reason"`
-	RecordedAt string     `json:"recordedAt"`
+	Grant      WorksheetGrant `json:"grant"`
+	Reason     string         `json:"reason"`
+	RecordedAt string         `json:"recordedAt"`
 }
 type BonusImpact struct {
 	Status string `json:"status"`
@@ -75,7 +83,7 @@ type BonusLine struct {
 	Changes        []GrantChange        `json:"changes,omitempty"`
 	Participant    string               `json:"participantAssignment,omitempty"`
 	Pool           string               `json:"departmentPool,omitempty"`
-	CurrentGrant   *BonusGrant          `json:"currentGrant,omitempty"`
+	CurrentGrant   *WorksheetGrant      `json:"currentGrant,omitempty"`
 	ID             string               `json:"id"`
 	Person         string               `json:"personId"`
 	Name           string               `json:"name,omitempty"`

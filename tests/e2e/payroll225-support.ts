@@ -32,14 +32,13 @@ export async function readySingleCalendar(
     shares: [{ groupId: group.id, percent: '100' }],
   });
   await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
+  return group.id as string;
 }
 
-export async function twoPosts(page: Page, options: {name?:string; sideStart?:string; sideAmount?:string} = {}) {
-  const name = options.name ?? '许澄',
-    main = await preparePay(page, { name, deferRateChange: true, minimum: '2000', guidance: '8000' });
-  await declarePayer(page, main.employerId);
-  const day = options.sideStart ?? '2027-04-21',
-    root = 'assignments/' + main.assignment;
+export async function addSecondaryPost(
+  page: Page, main: { assignment: string; jobId: string; departmentId: string }, day: string, gradeId: string,
+) {
+  const root = 'assignments/' + main.assignment;
   const policy = await request(page, 'GET', '/api/v1/assignment-policies');
   if (
     !policy.body.rows.some(
@@ -64,12 +63,21 @@ export async function twoPosts(page: Page, options: {name?:string; sideStart?:st
   const sideHead = await request(page, 'GET', '/api/v1/assignments/' + side + '?businessAt=' + day);
   await postAwardFixture(page, 'assignments/' + side + '/grade-records', {
     expectedSourceVersion: sideHead.body.sourceVersion,
-    grade: main.gradeId,
+    grade: gradeId,
     businessDate: day,
     notice: 'JS-47 职级',
   });
   const actor = (await request(page, 'GET', '/api/v1/session')).body;
   grantPay(actor.instanceId, actor.subjectId, side, ['read', 'history', 'first', 'use']);
+  return side;
+}
+
+export async function twoPosts(page: Page, options: {name?:string; sideStart?:string; sideAmount?:string} = {}) {
+  const name = options.name ?? '许澄',
+    main = await preparePay(page, { name, deferRateChange: true, minimum: '2000', guidance: '8000' });
+  await declarePayer(page, main.employerId);
+  const day = options.sideStart ?? '2027-04-21';
+  const side = await addSecondaryPost(page, main, day, main.gradeId);
   for (const [assignment, from, amount] of [
     [main.assignment, '2027-04-01', '8000'],
     [side, day, options.sideAmount ?? '2200'],
