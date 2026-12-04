@@ -1,4 +1,3 @@
-import { chooseApplication } from './app-navigation';
 import { lazyCredentials } from './credentials.mjs';
 import { readRecord } from './fixtures';
 import { expect, openMoreActions, readCurrentDate, type Page } from './fixtures';
@@ -12,9 +11,9 @@ export async function open(page: Page, login = credentials.login) {
   await page.getByLabel('登录名').fill(login);
   await page.getByLabel('密码').fill(credentials.password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page.locator('[data-navigation-mode]').waitFor();
-  await chooseApplication(page, '设置');
+  await expect(page).toHaveURL(url => url.pathname === '/settings/organization/business-units');
   await expect(page.getByRole('heading', { level: 1, name: '业务单元', exact: true })).toBeVisible();
+  await expect(page.getByRole('menu', { name: '应用', exact: true })).toBeHidden();
   return readCurrentDate(page);
 }
 export async function create(page: Page, date = '2026-01-01') {
