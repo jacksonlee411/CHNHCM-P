@@ -247,9 +247,11 @@ func (x *payrollCase) checkConcurrentBonus(policy planBody) {
 	if winner == nil || refused != 1 || sheet()["availableCents"] != 400000.0 {
 		t.Fatal("硬池竞争结果错误")
 	}
+	var outstandingPost string
 	for _, row := range sheet()["lines"].([]any) {
 		l := row.(planBody)
 		if l["id"] == winner {
+			outstandingPost = l["basis"].(planBody)["assignmentId"].(string)
 			if l["closeIssue"] != "预占尚未转授或释放" {
 				t.Fatal("未定位预占行", l)
 			}
@@ -266,7 +268,16 @@ func (x *payrollCase) checkConcurrentBonus(policy planBody) {
 		x.b.call("POST", path, planBody{"action": "RESERVE", "lineId": l["id"], "expectedRoster": 2, "expectedAllocation": 2, "amountCents": 100, "reason": "已退出后继续"}, f.NewID(), 409)
 	}
 	closeCommand := planBody{"action": "CLOSE"}
-	x.b.call("POST", path, closeCommand, f.NewID(), 409)
+	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE instance_id=$1 AND principal_id=$2 AND assignment_id=$3 AND action='read'", x.f.instance, x.b.subject, outstandingPost)
+	visible := sheet()["lines"].([]any)
+	if len(visible) != 1 || visible[0].(planBody)["state"] != "EXITED" {
+		t.Fatal("收回待办行的读取授权后应只看到已退出行", visible)
+	}
+	refusal := x.b.call("POST", path, closeCommand, f.NewID(), 409)
+	if strings.Contains(fmt.Sprint(refusal), winner.(string)) || strings.Contains(fmt.Sprint(refusal), outstandingPost) {
+		t.Fatal("关闭提示披露未授权行", refusal)
+	}
+	x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'read')", x.f.instance, x.b.subject, outstandingPost)
 	cmd := planBody{"action": "GRANT", "lineId": winner, "expectedRoster": 2, "expectedAllocation": 1}
 	key, closeKey := f.NewID(), f.NewID()
 	second := x.f.login("admin", x.f.password)
