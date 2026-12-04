@@ -1,3 +1,4 @@
+import { basePayOriginalPath } from './basePay';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, FormControlLabel, MenuItem, Stack, Typography } from '@mui/material';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -492,18 +493,7 @@ function RaiseLineEditor({
               {line.allocation.awardId && (
                 <Link
                   state={{ raiseSource: sheet.cycle.id, raiseLine: line.id }}
-                  to={
-                    '/personnel/employees/' +
-                    line.personId +
-                    '/assignments/' +
-                    line.assignmentId +
-                    '?' +
-                    new URLSearchParams({
-                      tab: 'pay',
-                      award: line.allocation.awardId,
-                      awardRevision: line.allocation.revision!,
-                    })
-                  }
+                  to={basePayOriginalPath(line.personId,line.assignmentId,line.allocation.awardId,line.allocation.revision!)}
                 >
                   查看调薪核定
                 </Link>

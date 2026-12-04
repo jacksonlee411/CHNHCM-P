@@ -1,6 +1,8 @@
+import { deskRow, readySingleCalendar } from './payroll225-support';
+import { request } from './dated-object-support';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from './fixtures';
-import { entry, openPay, preparePay } from './compensation214-support';
+import { entry, openPay, preparePay, postAwardFixture } from './compensation214-support';
 import { signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 
@@ -31,9 +33,79 @@ async function enterRaiseParts(page: Page) {
   }
 }
 
+// Use the same monthly pay group in all three periods. The zero tax and
+// contribution decisions are synthetic prerequisites for a formal settlement.
+async function springPayroll(page: Page, sample: Awaited<ReturnType<typeof preparePay>>) {
+  const group = await readySingleCalendar(page, sample, '2027-03', true);
+  for (const month of ['2027-04', '2027-05'])
+    await postAwardFixture(page, 'payroll/member-calendars', { groupId: group, month, payDate: '' });
+  await postAwardFixture(page, 'payroll/mappings', {
+    componentId: sample.componentId,
+    purpose: 'BASE_PAY',
+    item: 'BASIC',
+    from: entry,
+    frequency: 'MONTH',
+    factor: 1,
+    expectedRevision: '',
+  });
+  const path = 'legal-entities/' + sample.employerId + '/purposes';
+  for (const role of ['withholding', 'contribution']) {
+    const view = await request(page, 'GET', '/api/v1/' + path);
+    await postAwardFixture(page, path, {
+      expectedVersion: view.body.version,
+      row: { id: randomUUID(), role, kind: 'declaration', from: entry, basis: '合成春季调薪计发' },
+    });
+  }
+  for (const month of ['2027-03', '2027-04', '2027-05']) {
+    for (const kind of ['tax', 'contribution']) {
+      await postAwardFixture(
+        page,
+        kind + '/assignments/' + sample.assignment + '/assessment?month=' + month,
+        {
+          authorityId: sample.employerId,
+          region: '合成地区',
+          basisKind: 'SYNTHETIC',
+          evidence: '合成春季调薪零税费',
+          amount: '0',
+          ...(kind === 'tax' ? { gross: month === '2027-03' ? '10000' : '10500' } : { employerAmount: '0' }),
+        },
+      );
+    }
+  }
+}
+async function sealMonth(
+  page: Page,
+  sample: Awaited<ReturnType<typeof preparePay>>,
+  month: string,
+  amount: number,
+) {
+  await deskRow(page, sample.name, sample.assignment, month);
+  await page.getByRole('link', { name: '工资封存与更正', exact: true }).press('Enter');
+  await page.getByRole('button', { name: '准备正式封存', exact: true }).press('Enter');
+  const [result] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/settlement/confirm'),
+    ),
+    page.getByRole('button', { name: '确认封存', exact: true }).press('Enter'),
+  ]);
+  expect(result.status()).toBe(200);
+  const value = await result.json();
+  expect(value.grossCents).toBe(amount * 100);
+  await expect(page.getByText(value.id, { exact: true })).toBeVisible({ timeout: 30000 });
+  const link = page.getByRole('link', { name: '查看基本工资核定原件', exact: true });
+  await expect(link).toHaveCount(1);
+  const href = await link.getAttribute('href');
+  await link.press('Enter');
+  await expect(
+    page.getByRole('heading', { name: month === '2027-03' ? '首次定薪原件' : '调薪原件', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '返回工资封存与更正', exact: true }).press('Enter');
+  await expect(link).toBeFocused();
+  return { href, id: value.id as string, url: page.url() };
+}
 for (const zoomed of [false, true]) {
   test('222 春季调薪工作表与取消草稿 ' + (zoomed ? '原生200%' : '桌面'), async ({ page: initial }) => {
-    test.setTimeout(240000);
+    test.setTimeout(420000);
     const zoom = zoomed ? await nativeZoomBrowser(!!process.env.CHNHCM_HEADED_ZOOM) : undefined;
     const page = zoom?.page ?? initial;
     try {
@@ -50,6 +122,11 @@ for (const zoomed of [false, true]) {
       await button('保存').click();
       await expect(page.getByText('已保存', { exact: true })).toBeVisible();
       const theme = await page.locator('.app-header').evaluate((e) => getComputedStyle(e).backgroundColor);
+      let march: Awaited<ReturnType<typeof sealMonth>> | undefined;
+      if (zoomed) {
+        await springPayroll(page, sample);
+        march = await sealMonth(page, sample, '2027-03', 10000);
+      }
       if (zoom) {
         await calibrateDesktopWindow(page);
         await zoom.setZoom(2);
@@ -141,10 +218,24 @@ for (const zoomed of [false, true]) {
       } finally {
         await other.close();
       }
+      const awardLink = await page.getByRole('link', { name: '查看调薪核定' }).getAttribute('href');
       await page.getByRole('link', { name: '查看调薪核定' }).press('Enter');
       await expect(page.getByRole('heading', { name: '调薪原件', exact: true })).toBeVisible();
       await button('返回调薪工作表').press('Enter');
       await expect(page.getByText('已确认', { exact: true })).toBeVisible();
+      if (march) {
+        const april = await sealMonth(page, sample, '2027-04', 10500);
+        const may = await sealMonth(page, sample, '2027-05', 10500);
+        expect(april.href).toBe(awardLink);
+        expect(may.href).toBe(awardLink);
+        expect(march.href).not.toBe(awardLink);
+        await page.goto(march.url);
+        await expect(page.getByText(march.id, { exact: true })).toBeVisible();
+        await expect(page.getByRole('link', { name: '查看基本工资核定原件' })).toHaveAttribute(
+          'href',
+          march.href!,
+        );
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (zoom) await zoom.setZoom(1);
     } finally {
