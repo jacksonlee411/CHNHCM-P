@@ -12,7 +12,7 @@ import { database } from './community-list-support.mjs';
 import { action308, namedMenu308, seed308 } from './staffing308-support';
 import { seedPosition } from './staffing312-support';
 
-import { signIn, seed } from './hire-fixture';
+import { signIn, seed, issueAppointment } from './hire-fixture';
 async function openPerson(page: Page, name: string) {
   await openPersonnel(page);
   await page.getByLabel('姓名或人员编号').fill(name);
@@ -50,55 +50,20 @@ async function fillHire(page: Page, sample: Awaited<ReturnType<typeof seed>>) {
     .toBe(true);
 }
 async function selectIssuedDecision(page: Page, sample: Awaited<ReturnType<typeof seed>>, roster: boolean) {
-  const number = '合成人事任字-' + randomUUID().slice(0, 8);
-  const ref = { source: randomUUID(), version: randomUUID(), line: roster ? randomUUID() : undefined };
-  const rows = [
-    {
-      person: sample.id,
-      line: ref.line,
-      employer: { id: sample.employerId, name: sample.employer },
-      arrival: '2027-04-01',
-      department: { id: sample.departmentId, name: sample.department },
-      job: { id: sample.jobId, name: sample.job },
-    },
-  ];
-  const otherName = '同份名单乙' + randomUUID().slice(0, 8);
-  if (roster) {
-    const other = await request(page, 'POST', '/api/v1/persons', {
-      submissionId: randomUUID(),
-      name: otherName,
-      primaryDocument: {kind: 'passport', number: 'SYN-' + randomUUID()},
-    });
-    expect(other.status).toBe(200);
-    rows.push({ ...rows[0], person: other.body.id, line: randomUUID() });
-  }
-  const issued = await request(
-    page,
-    'POST',
-    '/api/v1/appointment-decisions',
-    {
-      source: ref.source,
-      number,
-      roster,
-      withdrawn: false,
-      rows,
-    },
-    ref.version,
-  );
-  expect(issued.status, issued.body.message).toBe(200);
+  const ref = await issueAppointment(page, sample, roster);
   await openPerson(page, sample.name);
   await page.getByRole('link', { name: '办理入职', exact: true }).click();
   const basis = page.getByRole('combobox', { name: '任用依据' });
   await basis.focus();
   await basis.press('ArrowDown');
-  await page.getByRole('option', { name: number, exact: true }).click();
+  await page.getByRole('option', { name: ref.number, exact: true }).click();
   for (const text of [sample.employer, sample.department, sample.job, '2027-04-01'])
     await expect(page.getByText(text, { exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: /任用通知说明/ })).toHaveCount(0);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
     .toBe(true);
-  return { ...ref, number, rows, otherName };
+  return ref;
 }
 async function journey(
   page: Page,
@@ -1632,7 +1597,7 @@ for (const [width,height] of desktopViewports) {
 }
 test('M04 按岗位调入并更正原岗 原生200%',async()=>{await native200(positionTransferJourney)});
 
-async function recruitingJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>) {
+async function offerPosition(page: Page) {
   const path='/api/v1/assignment-policies';
   const policy=await request(page,'GET',path);
   const row=policy.body.rows.find((r:{category:string;purpose:string})=>r.category==='Employee'&&r.purpose==='recruit');
@@ -1644,6 +1609,10 @@ async function recruitingJourney(page:Page,sample:Awaited<ReturnType<typeof seed
   const position=await seedPosition(page,'position',family.id);
   const quota=await request(page,'POST','/api/v1/staffing-quotas',{positionId:position.id,effectiveDate:'2027-04-01',quota:1,reason:'为本次招聘核定一人'},randomUUID());
   expect(quota.status,quota.body.message).toBe(200);
+  return position;
+}
+async function recruitingJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>) {
+  const position = await offerPosition(page);
   await openPerson(page,sample.name);
   await page.getByRole('link',{name:'招聘录用',exact:true}).click();
   await page.getByRole('link',{name:'发出录用',exact:true}).click();
@@ -2867,7 +2836,8 @@ test('M04 到期姓名引用可重新查询，暂时失败和撤权各按当前�
     await screen.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expired;
     await expect(screen.getByRole('alert')).toBeVisible();
-    await expect(search).toHaveValue(sample.name);
+    await expect(search).toHaveValue('');
+    await search.fill(sample.name);
     const renewed = list(200);
     await search.press('Enter');
     const nextRef = new URL((await renewed).url()).searchParams.get('ref')!;
@@ -3046,3 +3016,362 @@ for (const [kind, journey408] of [['地点与岗位',location408],['法律实体
     await native200(journey408);
   });
 }
+
+async function openOffers(page: Page) {
+  await openPersonnel(page);
+  if (await page.getByRole('button', { name: '打开导航', exact: true }).isVisible()) {
+    await page.getByRole('button', { name: '打开导航', exact: true }).click();
+    const drawer = page.locator('#navigation-drawer');
+    const recruiting = drawer.getByRole('button', { name: '招聘', exact: true });
+    if ((await recruiting.getAttribute('aria-expanded')) !== 'true') await recruiting.click();
+    await drawer.getByRole('button', { name: '招聘录用', exact: true }).click();
+  } else {
+    await page.getByRole('button', { name: '招聘', exact: true }).click();
+    await page.getByRole('menuitem', { name: '招聘录用', exact: true }).click();
+  }
+  await expect(page.getByRole('heading', { name: '招聘录用', exact: true })).toBeVisible();
+}
+
+async function queryHistoryJourney(page: Page, sample: Awaited<ReturnType<typeof seed>>, offers: boolean) {
+  const suffix = randomUUID().slice(0, 8);
+  const second = await seed(page, true, '2027-04-01', { name: '查询乙' + suffix });
+  const path = offers ? '/api/v1/recruiting/offers' : '/api/v1/employment-actions';
+  const listPath = offers ? '/recruiting/offers' : '/personnel/actions';
+  const words = [sample.name, second.name, '未命中甲' + suffix, '未命中乙' + suffix];
+  const ids: string[] = [];
+  const numbers = ['通知甲' + suffix, '通知乙' + suffix];
+  for (const [i, candidate] of [sample, second].entries()) {
+    if (offers) {
+      const position = await offerPosition(page);
+      const reply = await request(
+        page,
+        'POST',
+        path,
+        {
+          operation: 'issue',
+          businessDate: '2027-04-01',
+          basis: '合成录用通知',
+          terms: {
+            number: numbers[i],
+            person: candidate.id,
+            employer: candidate.employerId,
+            position: position.id,
+            arrival: '2027-05-01',
+            reserveFrom: '2027-04-01',
+          },
+        },
+        randomUUID(),
+      );
+      expect(reply.status, reply.body.message).toBe(200);
+      ids.push(reply.body.id);
+    } else {
+      const { hire } = await hireAtLocation(page, candidate);
+      ids.push(hire.action);
+    }
+  }
+  if (offers) await openOffers(page);
+  else await openRegister(page);
+  const search = page.getByRole('textbox', { name: offers ? '录用编号或姓名' : '姓名或人员编号' });
+  const links = page.locator('a[data-object-link]');
+  const applied = (ref?: string) =>
+    page.waitForResponse(
+      (r) => {
+        const u = new URL(r.url());
+        return (
+          r.ok() &&
+          r.request().method() === 'GET' &&
+          u.pathname === path &&
+          (ref ? u.searchParams.get('ref') === ref : u.searchParams.has('ref'))
+        );
+      },
+      { timeout: 12000 },
+    );
+  async function evidence(response: import('@playwright/test').Response, word: string, index: number) {
+    const result = await response.json();
+    expect(result.keyword).toBe(word);
+    const expected = index < 2 ? [ids[index]] : [];
+    expect((result.offers ?? result.rows).map((r: { id: string }) => r.id)).toEqual(expected);
+    await expect(search).toHaveValue(word);
+    await expect(links).toHaveCount(expected.length);
+    if (index < 2) await expect(links).toHaveAttribute('href', new RegExp(ids[index]));
+    else
+      await expect(
+        page.getByText(offers ? '没有匹配的录用' : '没有匹配的办理记录', { exact: true }),
+      ).toBeVisible();
+    expect(decodeURIComponent(page.url())).not.toContain(word);
+  }
+  const refs: string[] = [];
+  for (const [i, word] of words.entries()) {
+    await search.fill(word);
+    const pending = page.getByRole('status').filter({ hasText: '输入已修改' });
+    if (offers && (i === 1 || i === 3)) {
+      await expect(pending).toContainText(words[i - 1]);
+      await expect(links).toHaveCount(i === 1 ? 1 : 0);
+      if (i === 1) await expect(links).toHaveAttribute('href', new RegExp(ids[0]));
+      expect(new URL(page.url()).searchParams.get('ref')).toBe(refs[i - 1]);
+      await search.fill(words[i - 1]);
+      await expect(pending).toHaveCount(0);
+      await expect(links).toHaveCount(i === 1 ? 1 : 0);
+      await search.fill(word);
+    }
+    const reading = applied();
+    await search.press('Enter');
+    const response = await reading;
+    await evidence(response, word, i);
+    if (offers) await expect(pending).toHaveCount(0);
+    refs.push(new URL(response.url()).searchParams.get('ref')!);
+  }
+  for (const i of [2, 1, 0, 1, 2, 3]) {
+    const reading = applied(refs[i]);
+    if (i < refs.indexOf(new URL(page.url()).searchParams.get('ref')!)) await page.goBack();
+    else await page.goForward();
+    await evidence(await reading, words[i], i);
+  }
+  let reading = applied(refs[3]);
+  await page.reload();
+  await evidence(await reading, words[3], 3);
+  const cleared = page.waitForResponse(
+    (r) => r.ok() && new URL(r.url()).pathname === path && !new URL(r.url()).searchParams.has('ref'),
+  );
+  await search.fill('');
+  await search.press('Enter');
+  expect((await (await cleared).json()).keyword).toBe('');
+  await expect(search).toHaveValue('');
+  await expect(links.first()).toBeVisible();
+  await expect(page).toHaveURL((u) => u.pathname === listPath && !u.searchParams.has('ref'));
+  reading = applied(refs[3]);
+  await page.goBack();
+  await evidence(await reading, words[3], 3);
+  // Hold a real authorized response for the previous history entry until the new one has rendered.
+  let arrived!: () => void, release!: () => void;
+  const started = new Promise<void>((resolve) => {
+    arrived = resolve;
+  });
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (u) => u.pathname === path && u.searchParams.get('ref') === refs[2],
+    async (route) => {
+      const response = await route.fetch();
+      arrived();
+      await held;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  const late = applied(refs[2]);
+  try {
+    await page.goBack();
+    await started;
+    reading = applied(refs[1]);
+    await page.goBack();
+    await evidence(await reading, words[1], 1);
+    await search.fill('尚未提交' + suffix);
+  } finally {
+    release();
+  }
+  await late;
+  await expect(search).toHaveValue('尚未提交' + suffix);
+  await expect(links).toHaveAttribute('href', new RegExp(ids[1]));
+  await links.press('Enter');
+  await expect(page).toHaveURL((u) => u.pathname.endsWith('/' + ids[1]));
+  if (offers) {
+    await page.getByRole('button', { name: '2027-04-01 · 发出录用', exact: true }).click();
+    await expect(page).toHaveURL(
+      (u) => u.searchParams.has('sourceVersion') && u.searchParams.get('ref') === refs[1],
+    );
+  }
+  await page.getByRole('link', { name: offers ? '返回列表' : '返回办理记录', exact: true }).click();
+  await expect(links).toBeFocused();
+  await expect(search).toHaveValue(words[1]);
+  if (offers) {
+    const fragment = numbers[0].slice(2);
+    await search.fill(fragment);
+    reading = applied();
+    await search.press('Enter');
+    await evidence(await reading, fragment, 0);
+    // Open a pre-515 detail bookmark. Check the replaced history entry and existing row-position keys.
+    const legacy =
+      listPath +
+      '/' +
+      ids[0] +
+      '?' +
+      new URLSearchParams({ q: words[0], back: listPath + '?' + new URLSearchParams({ q: words[0] }) });
+    await page.evaluate(
+      (word) => sessionStorage.setItem(JSON.stringify(['offer-list', 'old', null, word]), '{}'),
+      words[0],
+    );
+    await page.goto(legacy);
+    await expect(page).toHaveURL(
+      (u) =>
+        u.pathname.endsWith(ids[0]) &&
+        u.searchParams.has('ref') &&
+        !decodeURIComponent(u.search).includes(words[0]),
+    );
+    await page.getByRole('link', { name: '返回列表', exact: true }).click();
+    await expect(search).toHaveValue(words[0]);
+    await expect(links).toBeFocused();
+    const cdp = await page.context().newCDPSession(page);
+    const history = await cdp.send('Page.getNavigationHistory');
+    await cdp.detach();
+    expect(history.entries.map((entry) => decodeURIComponent(entry.url)).join(' ')).not.toContain(words[0]);
+    expect(await page.evaluate(() => Object.keys(sessionStorage))).not.toEqual(
+      expect.arrayContaining([expect.stringContaining(words[0])]),
+    );
+  }
+  const invalid = page.waitForResponse((r) => new URL(r.url()).pathname === path && r.status() === 404);
+  await page.goto(listPath + '?ref=');
+  const refused = await (await invalid).json();
+  expect(refused).not.toHaveProperty('keyword');
+  await expect(links).toHaveCount(0);
+  await expect(search).toHaveValue('');
+  await page.getByRole('button', { name: '清除查询条件' }).click();
+  await expect(page).toHaveURL((u) => !u.searchParams.has('ref'));
+  await expect(links.first()).toBeVisible();
+}
+for (const [name, offers] of [
+  ['录用', true],
+  ['办理记录', false],
+] as const) {
+  test('515 ' + name + '获权条件、有行和零行历史', async ({ page }) => {
+    test.setTimeout(120000);
+    await signIn(page);
+    await queryHistoryJourney(page, await seed(page), offers);
+  });
+  test('515 ' + name + '原生 200% 查询往返', async () => {
+    await native200((page, sample) => queryHistoryJourney(page, sample, offers));
+  });
+}
+
+test('515 录用只读经办人的重试、草稿、过期及撤权', async ({ page, browser }) => {
+  test.setTimeout(90000);
+  await signIn(page);
+  const sample = await seed(page),
+    pos = await offerPosition(page);
+  const path = '/api/v1/recruiting/offers',
+    number = '只读通知' + randomUUID().slice(0, 8);
+  const reply = await request(
+    page,
+    'POST',
+    path,
+    {
+      operation: 'issue',
+      businessDate: '2027-04-01',
+      basis: '合成通知',
+      terms: {
+        number,
+        person: sample.id,
+        employer: sample.employerId,
+        position: pos.id,
+        arrival: '2027-05-01',
+        reserveFrom: '2027-04-01',
+      },
+    },
+    randomUUID(),
+  );
+  expect(reply.status).toBe(200);
+  const sql = database(),
+    grant = randomUUID();
+  const reader = await browser.newContext({ baseURL: localConnection().webOrigin });
+  try {
+    sql(`INSERT INTO access.offer_grant(instance_id,principal_id,grant_id,action,person_id)
+      SELECT instance_id,principal_id,'${grant}','read','${sample.id}' FROM access.principal WHERE login='reader'`);
+    const screen = await reader.newPage();
+    await signIn(screen, 'reader');
+    await openOffers(screen);
+    const box = screen.getByRole('textbox', { name: '录用编号或姓名' });
+    const link = screen.getByRole('link', { name: number, exact: true });
+    await expect(link).toBeVisible();
+    await expect(screen.getByRole('link', { name: '发出录用' })).toHaveCount(0);
+    const apply = async (word: string) => {
+      await box.fill(word);
+      await box.press('Enter');
+      await expect(screen).toHaveURL((u) => u.searchParams.has('ref'));
+      await expect(link).toBeVisible();
+      return new URL(screen.url()).searchParams.get('ref')!;
+    };
+    const first = await apply(sample.name);
+    const pending = screen.getByRole('status').filter({ hasText: '输入已修改' });
+    await box.fill(number);
+    await expect(pending).toContainText(sample.name);
+    expect(new URL(screen.url()).searchParams.get('ref')).toBe(first);
+    await expect(link).toBeVisible();
+    await box.fill(sample.name);
+    await expect(pending).toHaveCount(0);
+    await screen.route(
+      '**/api/v1/recruiting/offers/queries',
+      (r) => r.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '临时签发失败' } }),
+      { times: 1 },
+    );
+    await box.fill(number);
+    await box.press('Enter');
+    await expect(screen.getByRole('alert')).toHaveText(/临时签发失败/);
+    expect(new URL(screen.url()).searchParams.get('ref')).toBe(first);
+    await expect(link).toBeVisible();
+    await expect(box).toHaveValue(number);
+    let arrived!: () => void, release!: () => void;
+    const issued = new Promise<void>((resolve) => {
+      arrived = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await screen.route(
+      '**/api/v1/recruiting/offers/queries',
+      async (route) => {
+        const response = await route.fetch();
+        arrived();
+        await held;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    try {
+      await screen.getByRole('button', { name: '重试', exact: true }).click();
+      await issued;
+      await box.fill('后一草稿');
+    } finally {
+      release();
+    }
+    await expect(screen).toHaveURL((u) => !!u.searchParams.get('ref') && u.searchParams.get('ref') !== first);
+    const second = new URL(screen.url()).searchParams.get('ref')!;
+    await expect(link).toBeVisible();
+    await expect(box).toHaveValue('后一草稿');
+    const secondQuery = (u: URL) => u.pathname === path && u.searchParams.get('ref') === second;
+    await screen.route(
+      secondQuery,
+      (r) => r.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '临时读取失败' } }),
+    );
+    const unavailable = screen.waitForResponse(r => r.status() === 503 && secondQuery(new URL(r.url())));
+    await screen.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await unavailable;
+    await expect(screen.getByRole('alert')).toHaveText(/临时读取失败/);
+    await expect(link).toHaveCount(0);
+    await screen.unroute(secondQuery);
+    const retried = screen.waitForResponse(
+      (r) => r.ok() && new URL(r.url()).searchParams.get('ref') === second,
+    );
+    await screen.getByRole('button', { name: '重试', exact: true }).click();
+    expect((await (await retried).json()).keyword).toBe(number);
+    await expect(box).toHaveValue('后一草稿');
+    sql(
+      `UPDATE recruiting.offer_query SET expires_at=clock_timestamp()-interval '1 second' WHERE ref='${second}'`,
+    );
+    await screen.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(screen.getByRole('alert')).toHaveText(/失效/);
+    await expect(box).toHaveValue('');
+    await expect(link).toHaveCount(0);
+    await box.fill(sample.name);
+    await box.press('Enter');
+    await expect(link).toBeVisible();
+    sql(`DELETE FROM access.offer_grant WHERE grant_id='${grant}'`);
+    await screen.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(screen.getByRole('alert')).toBeVisible();
+    await expect(box).toHaveCount(0);
+    await expect(link).toHaveCount(0);
+  } finally {
+    sql(`DELETE FROM access.offer_grant WHERE grant_id='${grant}'`);
+    await reader.close();
+  }
+});

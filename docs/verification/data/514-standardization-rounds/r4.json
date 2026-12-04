@@ -1,0 +1,119 @@
+{
+  "round": "r4",
+  "role": "admin",
+  "zoom": 200,
+  "observations": [
+    {
+      "test": "country键盘查阅",
+      "out": {
+        "tabCount": 2,
+        "initial": "基本资料",
+        "arrowMoved": true,
+        "arrowKeptSelection": true,
+        "target": "变更日志",
+        "activatedTab": "变更日志",
+        "standaloneHeading": false,
+        "activationKeptFocus": true,
+        "namedVisiblePanel": true,
+        "rowFocusOnReturn": true,
+        "retainedListQuery": true,
+        "horizontalBodyFits": true
+      }
+    },
+    {
+      "test": "legal键盘查阅",
+      "out": {
+        "tabCount": 3,
+        "initial": "基本资料",
+        "arrowMoved": true,
+        "arrowKeptSelection": true,
+        "target": "用途与绑定",
+        "activatedTab": null,
+        "standaloneHeading": true,
+        "activationKeptFocus": false,
+        "namedVisiblePanel": false,
+        "returnedToTab": true,
+        "rowFocusOnReturn": true,
+        "retainedListQuery": true,
+        "horizontalBodyFits": true
+      }
+    },
+    {
+      "test": "job键盘查阅",
+      "out": {
+        "tabCount": 2,
+        "initial": "基本资料",
+        "arrowMoved": true,
+        "arrowKeptSelection": true,
+        "target": "变更日志",
+        "activatedTab": "变更日志",
+        "standaloneHeading": false,
+        "activationKeptFocus": true,
+        "namedVisiblePanel": true,
+        "rowFocusOnReturn": true,
+        "retainedListQuery": true,
+        "horizontalBodyFits": true
+      }
+    },
+    {
+      "test": "grade键盘查阅",
+      "out": {
+        "tabCount": 2,
+        "initial": "基本资料",
+        "arrowMoved": true,
+        "arrowKeptSelection": true,
+        "target": "变更日志",
+        "activatedTab": "变更日志",
+        "standaloneHeading": false,
+        "activationKeptFocus": true,
+        "namedVisiblePanel": true,
+        "rowFocusOnReturn": true,
+        "retainedListQuery": true,
+        "horizontalBodyFits": true
+      }
+    },
+    {
+      "test": "plan键盘查阅",
+      "out": {
+        "tabCount": 2,
+        "initial": "基本资料",
+        "arrowMoved": true,
+        "arrowKeptSelection": true,
+        "target": "变更日志",
+        "activatedTab": "变更日志",
+        "standaloneHeading": false,
+        "activationKeptFocus": true,
+        "namedVisiblePanel": true,
+        "rowFocusOnReturn": true,
+        "retainedListQuery": true,
+        "horizontalBodyFits": true
+      }
+    },
+    {
+      "test": "person键盘查阅",
+      "out": {
+        "tabCount": 2,
+        "initial": "个人资料",
+        "arrowMoved": true,
+        "arrowKeptSelection": true,
+        "target": "变更日志",
+        "activatedTab": "变更日志",
+        "standaloneHeading": false,
+        "activationKeptFocus": true,
+        "namedVisiblePanel": true,
+        "rowFocusOnReturn": true,
+        "retainedListQuery": true,
+        "horizontalBodyFits": true
+      }
+    }
+  ],
+  "viewport": [
+    720,
+    450,
+    2
+  ],
+  "webBuild": "index-FiEmpb4b.js",
+  "startedAt": "2026-12-03T15:39:38.794Z",
+  "complete": true,
+  "finishedAt": "2026-12-03T15:39:45.776Z"
+}

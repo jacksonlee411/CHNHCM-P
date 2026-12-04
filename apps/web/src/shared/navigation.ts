@@ -8,13 +8,13 @@ export function rememberDetailOpener(event: MouseEvent<HTMLElement>) {
   window.history.replaceState({...window.history.state, detailOpener:event.currentTarget.id}, '');
 }
 
-export function useDetailOpener(ready: boolean) {
+export function useDetailOpener(ready: boolean, fallbackId?: string) {
   const route = useLocation(), navigation = useNavigationType(), restored = useRef('');
   useLayoutEffect(() => {
     const id = route.state?.detailReturn || (navigation === 'POP' && window.history.state?.detailOpener);
     if (!ready || !id || restored.current === route.key) return;
     const restore = () => {
-      const target = document.getElementById(id);
+      const target = document.getElementById(id) ?? (fallbackId ? document.getElementById(fallbackId) : null);
       if (!target) return false;
       target.focus();
       restored.current = route.key;
@@ -27,7 +27,7 @@ export function useDetailOpener(ready: boolean) {
       if (document.activeElement === active) restore();
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, route.key, route.state, navigation]);
+  }, [ready, route.key, route.state, navigation, fallbackId]);
 }
 
 /** Ordinary maintenance links locate a record. Only a return to a report keeps its as-of date. */
@@ -139,7 +139,7 @@ export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }
     }
     let frame = 0, focused = false;
     let unsubscribe: (() => void) | undefined;
-    const stop = () => { observer.disconnect(); unsubscribe?.(); cancelAnimationFrame(frame); };
+    const stop = () => { observer.disconnect(); resize.disconnect(); unsubscribe?.(); cancelAnimationFrame(frame); };
     const focus = () => {
       if (interrupted.current || !node.isConnected) { stop(); return; }
       const row = api.getRowElement(targetId!);
@@ -155,6 +155,15 @@ export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }
           finally { focusing.current = false; }
         }
         const rect = link.getBoundingClientRect();
+        // Auto-height rows can finish measuring after focus. Restore the saved
+        // document offset once it can show the original link in full.
+        if (natural && saved?.rowId === targetId && saved?.documentTop != null) {
+          const delta = saved.documentTop - documentScroll.scrollTop;
+          if (delta && rect.top - delta >= 0 && rect.bottom - delta <= innerHeight) {
+            documentScroll.scrollTop = saved.documentTop;
+            return;
+          }
+        }
         const bounds = natural ? { top: 0, bottom: innerHeight } : node.querySelector('.MuiDataGrid-virtualScroller')?.getBoundingClientRect();
         if (rect.top < Math.max(0, bounds?.top ?? 0) || rect.bottom > Math.min(innerHeight, bounds?.bottom ?? innerHeight)) link.scrollIntoView({ block: 'nearest' });
         return;
@@ -169,6 +178,8 @@ export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }
     };
     const observer = new MutationObserver(schedule);
     observer.observe(node, { childList: true, subtree: true });
+    const resize = new ResizeObserver(schedule);
+    if (natural) resize.observe(node);
     // Auto row measurements can shift the target after its link first receives focus.
     unsubscribe = api.subscribeEvent('stateChange', schedule);
     cancelRestore.current = stop;
@@ -200,6 +211,13 @@ export function usePageScrollRestoration() {
       if (restored || !node || node.dataset.pageScrollReady === 'false') return;
       restored = true;
       scrollContainer(node).scrollTop = target;
+      // A returned detail can be shorter after an authorization change.
+      // Keep its restored opener or fallback visible at the new offset.
+      const detailReturn = location.state?.detailReturn || (navigation === 'POP' && window.history.state?.detailOpener);
+      const focused = document.activeElement;
+      if (detailReturn && focused instanceof HTMLElement && focused !== node && node.contains(focused)) {
+        focused.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
       observer.disconnect();
     };
     const observer = new MutationObserver(restore);
@@ -212,5 +230,5 @@ export function usePageScrollRestoration() {
     };
     document.addEventListener('scroll', remember, true);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); document.removeEventListener('scroll', remember, true); };
-  }, [location.key, navigation]);
+  }, [location.key, location.state, navigation]);
 }

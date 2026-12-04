@@ -1,0 +1,72 @@
+{
+  "round": "r6",
+  "role": "admin",
+  "zoom": 100,
+  "observations": [
+    {
+      "test": "薪酬计划组成项反查与返回",
+      "out": {
+        "type": "component",
+        "parent": "薪酬计划",
+        "entry": "/settings/compensation/plans",
+        "actualHeading": "薪酬计划",
+        "backFromEntryFocus": false,
+        "backFromEntryActiveElement": "BODY",
+        "originalFilterRestored": true,
+        "rowRefocused": true,
+        "browserBackFromDetailRowRefocused": true
+      }
+    },
+    {
+      "test": "工资组成员日历反查与返回",
+      "out": {
+        "type": "payCalendar",
+        "parent": "工资组",
+        "entry": "/payroll/config/calendars",
+        "actualHeading": "工资日历",
+        "backFromEntryFocus": false,
+        "backFromEntryActiveElement": "BODY",
+        "originalFilterRestored": true,
+        "rowRefocused": true,
+        "browserBackFromDetailRowRefocused": true
+      }
+    },
+    {
+      "test": "工资付款行反查与返回",
+      "out": {
+        "type": "paymentLine",
+        "parent": "工资付款请求",
+        "entry": "/payroll/workbench",
+        "actualHeading": "工资工作台",
+        "backFromEntryFocus": false,
+        "backFromEntryActiveElement": "BODY",
+        "originalFilterRestored": true,
+        "rowRefocused": true,
+        "browserBackFromDetailRowRefocused": true
+      }
+    },
+    {
+      "test": "工资成本凭证行反查与返回",
+      "out": {
+        "type": "payrollJournalLine",
+        "parent": "工资成本凭证",
+        "entry": "/payroll/workbench",
+        "actualHeading": "工资工作台",
+        "backFromEntryFocus": false,
+        "backFromEntryActiveElement": "BODY",
+        "originalFilterRestored": true,
+        "rowRefocused": true,
+        "browserBackFromDetailRowRefocused": true
+      }
+    }
+  ],
+  "viewport": [
+    1440,
+    900,
+    1
+  ],
+  "webBuild": "index-FiEmpb4b.js",
+  "startedAt": "2026-12-03T15:44:29.359Z",
+  "complete": true,
+  "finishedAt": "2026-12-03T15:44:37.264Z"
+}

@@ -101,3 +101,43 @@ export async function seed(
     jobId: positionJob.id,
   };
 }
+
+export async function issueAppointment(page: Page, sample: Awaited<ReturnType<typeof seed>>, roster: boolean, arrival = '2027-04-01') {
+  const number = '合成人事任字-' + randomUUID().slice(0, 8);
+  const ref = { source: randomUUID(), version: randomUUID(), line: roster ? randomUUID() : undefined };
+  const rows = [
+    {
+      person: sample.id,
+      line: ref.line,
+      employer: { id: sample.employerId, name: sample.employer },
+      arrival,
+      department: { id: sample.departmentId, name: sample.department },
+      job: { id: sample.jobId, name: sample.job },
+    },
+  ];
+  const otherName = '同份名单乙' + randomUUID().slice(0, 8);
+  if (roster) {
+    const other = await request(page, 'POST', '/api/v1/persons', {
+      submissionId: randomUUID(),
+      name: otherName,
+      primaryDocument: {kind: 'passport', number: 'SYN-' + randomUUID()},
+    });
+    expect(other.status).toBe(200);
+    rows.push({ ...rows[0], person: other.body.id, line: randomUUID() });
+  }
+  const issued = await request(
+    page,
+    'POST',
+    '/api/v1/appointment-decisions',
+    {
+      source: ref.source,
+      number,
+      roster,
+      withdrawn: false,
+      rows,
+    },
+    ref.version,
+  );
+  expect(issued.status, issued.body.message).toBe(200);
+  return { ...ref, number, rows, otherName };
+}

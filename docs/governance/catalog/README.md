@@ -120,6 +120,7 @@
 | [510 人员页面二十项问题整改与验收](../../archive/plans/510-personnel-page-remediation.md) | active | completed | 物理归档 |
 | [511 项目规范体系建设与文档治理方案](../../archive/plans/511-project-standards.md) | active | completed | 物理归档 |
 | [513 生效日期查询与办理目标修复计划](../../archive/plans/513-effective-date-selection-remediation.md) | active | completed | 物理归档 |
+| [515 四项优先跨对象交互问题实施方案](../../archive/plans/515-priority-cross-object-interactions.md) | active | completed | 物理归档 |
 
 <a id="catalog-history"></a>
 
@@ -144,7 +145,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（107）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（13）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
+[业务验收（109）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -152,6 +153,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 515、514、012、212、401、507 | [CHNHCM-515 四项跨对象交互验收](../../verification/515-priority-cross-object-acceptance.md) | 2026-12-04 定稿 | 514 的 01、10、12、19 已关闭。21 项浏览器、13 个定向集成根用例通过，末两轮无新增。 | 本仓报告 |
+| 514、515、012、316 | [CHNHCM-514 目录与招聘录用五项候选验收](../../verification/514-catalog-and-recruiting-acceptance.md) | 2026-12-04 定稿 | 五项本地候选通过。连续两轮各通过 make check、目录实库集成和 32 个浏览器用例，均无新增问题。正式采纳后回写 514 台账。 [后续记录](../../verification/514-catalog-adoption.md) | 本仓报告 |
 | 223、226、221 | [CHNHCM-223 二期后段整改复验](../../verification/223-settlement-reconciliation.md) | 2026-12-03 定稿 | 三个分项通过本地技术复验并更新固定 4380。全部 25 份旧试算、书签及回执保持一致。完整业务签收待地区核准和外部渠道原件。 | 本仓报告，部分原件需权限 |
 | 223、226、221、220 | [CHNHCM-223 二期后段三分项实施评审与验收](../../verification/223-phase-two-settlement-review.md) | 2026-12-03 定稿 | 三个分项均待整改。出勤与缺勤冲突仍可封存，税费差额错归主体，连续更正后应补给员工的 300 元无法付款。封存事务事件亦待补齐。 [后续记录](../../verification/223-settlement-reconciliation.md) | 本仓报告，部分原件需权限 |
 | 223、222、221、031 | [CHNHCM-223 年度奖金建册、授予与一次性工资复验](../../verification/223-annual-bonus.md) | 2026-12-03 定稿 | 4380 的月薪与年薪两笔试算和 4420 的年度奖金单发通过正常菜单复验，跨批次只产生一笔奖金应付。 | 本仓报告，部分原件需权限 |
@@ -494,6 +497,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 514、012、015、316 | [CHNHCM-514 业务对象标准化十一轮检查记录](../../verification/514-cross-object-standardization-rounds.md) | 2026-12-04 定稿 | 十一轮新增 10 项待统一和 5 项保留差异。累计 17 项待统一、2 项目录归属候选、9 项应保留。合入最新主线后，第十、十一轮连续零新增。 | 本仓报告 |
+| 514、316、012、015 | [CHNHCM-514 业务对象目录与跨对象页面标准化首轮调查](../../verification/514-cross-object-ui-assessment.md) | 2026-12-03 定稿 | 75 类登记中有 21 条沿用旧人员入口。复现明细弹窗退出保护、列筛选应用和详情连续浏览的差异，另有两项可独立办理的事实需确认目录归属。 [后续记录](../../verification/514-cross-object-standardization-rounds.md) | 本仓报告 |
 | 513、316、221、225、226 | [CHNHCM-513 工资对象的业务日期与历史原件续查](../../verification/513-payroll-date-history-assessment.md) | 2026-12-03 定稿 | 26 类逐项核查，既有 16 项实库及 25 项浏览器回归通过，专项复现六项待处理问题。优先处理五月页面可确认四月工资。 [后续记录](../../verification/223-annual-bonus.md) | 本仓报告 |
 | 513、123、211、212、215、216、313 | [CHNHCM-513 生效日期查询与办理目标调查记录](../../verification/513-effective-date-selection-assessment.md) | 2026-12-02 定稿 | 四项已复现。职级薪标查询会换更正目标且能返回旧停用金额，部门总额限起日可切到另一笔，补员草稿能反向保存，旧工资书签失效后会打开另一笔。 | 本仓报告 |
 | 513、406、123、013、212、215、308 | [CHNHCM-513 生效日期与办理目标多轮评审](../../verification/513-date-selection-review-rounds.md) | 2026-12-02 定稿 | 增列 513-08 至 513-10，补充 513-06 的只读历史分支。后续复核未发现独立新问题。十项待修。 | 本仓报告 |
@@ -570,6 +575,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 514、515、012、316 | [CHNHCM-514 五项正式采纳与 F 手工验收交接](../../verification/514-catalog-adoption.md) | 2026-12-04 定稿 | 五项按原编号关闭。F 上 32 个专项浏览器用例各实跑两次通过，两个原址与原有数据已复查。台账余 8 项待统一、2 项待判定目录归属。 | 本仓报告 |
 | 214、215、216、507 | [CHNHCM-214 员工薪酬页签与基本月薪实施验证](../../verification/214-assignment-base-pay-implementation.md) | 2026-11-28 定稿 | 员工详情同级薪酬页签按实际任期办理。实库、三个视口、两角色正常菜单及 4380 重启比对通过。 | 本仓报告 |
 | 210、211、212、213、017 | [CHNHCM-210 默认端口薪酬配置实页维护与留数验收](../../verification/210-compensation-default-port.md) | 2026-11-28 定稿 | 管理员从网页完成 12 次保存。重启整套服务后，三份计划的 12 个按日页面结果、八份薪酬原修订和八份原回执均与重启前一致。4380 保留运行供试用。 [后续记录](../../verification/142-retired-desktop-conditions.md) | 本仓报告 |
 | 210、211、212、213 | [CHNHCM-210 I3 薪酬体系联合验收与交接](../../verification/210-compensation-i3.md) | 2026-11-27 定稿 | 八组业务场景联验，768 次容量请求零错误，重启后 408 份原修订及回执一致。4521 已交接，业务签收及客户容量另记。 [后续记录](../../verification/210-compensation-list-retest.md) | 本仓报告 |

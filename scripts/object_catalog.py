@@ -109,6 +109,13 @@ def catalog_errors(root, register, contexts, documents, known_keys=()):
             errors.append(f'{key}: 登记状态无效')
         if not all(isinstance(row.get(field), str) and row[field].strip() for field in BUSINESS_FIELDS):
             errors.append(f'{key}: 缺少类型说明')
+        if 'aliases' in row:
+            aliases = row['aliases']
+            if (not isinstance(aliases, list) or not aliases
+                    or any(not isinstance(name, str) or not name.strip() or name != name.strip()
+                           or LOCAL_REFERENCE.search(name) for name in aliases)
+                    or len(set(aliases)) != len(aliases)):
+                errors.append(f'{key}: 检索别名须为互异的跨环境页面名称')
         contract = row.get('contract', '')
         if (not repository_file(root, contract, 'docs/')
                 or (contract not in contracts and not contract.startswith('docs/architecture/target/'))):

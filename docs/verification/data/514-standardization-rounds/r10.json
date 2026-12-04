@@ -1,0 +1,40 @@
+{
+  "round": "r10",
+  "complete": true,
+  "baseCommit": "c4acae73b61428c787111f63883311dece274db4",
+  "webBuild": "index-y0209u1F.js",
+  "profile": "f-audit-r10-837ab1",
+  "ports": {
+    "web": 46273,
+    "api": 45177,
+    "db": 45829
+  },
+  "runner": "scripts/local-bu.py smoke --fixed-web / Playwright chromium",
+  "filter": "策略目录切换类型后立即查询|带筛选的第二页书签",
+  "startedAt": "2026-12-03T16:07:06.541Z",
+  "durationMs": 10232,
+  "expected": 2,
+  "skipped": 0,
+  "unexpected": 0,
+  "flaky": 0,
+  "observations": [
+    {
+      "test": "策略目录切换类型后立即查询仍按所选策略取数",
+      "source": "tests/e2e/access-management.spec.ts",
+      "reportedLine": 783,
+      "project": "chromium",
+      "startedAt": "2026-12-03T16:07:08.934Z",
+      "durationMs": 4535,
+      "result": "passed"
+    },
+    {
+      "test": "带筛选的第二页书签切换列组后仍返回同页原行",
+      "source": "tests/e2e/object-catalog.spec.ts",
+      "reportedLine": 297,
+      "project": "chromium",
+      "startedAt": "2026-12-03T16:07:13.720Z",
+      "durationMs": 2981,
+      "result": "passed"
+    }
+  ]
+}
