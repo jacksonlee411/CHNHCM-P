@@ -75,6 +75,10 @@
 
 036 的跨入口验收适用于三个阶段。基本工资阶段核对任职与金额分别授撤，多任职及结算阶段核对全期分摊、无金额段、日历与封存原件，年度奖金阶段核对发布、撤回、消费和准确修订返回。阶段新增或调整上述行为时，沿用 [221 跨入口验收](../specs/m10/221-award-delivery-adoption.md#cross-entry-checks) 和 [034 工具选择](../adr/034-business-role-and-data-scope.md#policy-execution)。
 
+<a id="payroll-group-settlement-proposal"></a>
+
+**后续立项建议。** 036 已按组验收工资查询和试算。现行封存、工资单发布分别按企业范围授予。X03 与 M10 后续可用一笔工资验证两项动作的边界。工资全部归甲组时，持甲组封存权的经办人可以封存。工资由甲乙两组分摊时，封存须覆盖两组。即使两组封存权齐备，发布工资单仍须独立的发布授权。待多个独立部署的服务确需执行同一策略时，再依 034 评估 Casbin。[036 验收](../verification/036-payroll-group-authorization.md#t04-acceptance) · [当前动作与范围](../../internal/contexts/access/application/management.go) · [034 工具选型](../adr/034-business-role-and-data-scope.md#policy-execution)
+
 | 复查点 | 责任方和处理 | 进度及证据 |
 | --- | --- | --- |
 | 一期基本工资试算 | M09、M10 确认首个真实消费者的输入、日期、原号和授权。在阶段内按 221 落库验证。 | 已通过。4380 的二月月薪试算 2,500.00 元、四月年薪试算 5,555.56 元分别可查回原核定。缺口补拉、双会话、撤去恢复、撤权和取消均已实测。[第一阶段原验收](../verification/223-basic-pay-trial.md) · [一次保存到试算整改复验](../verification/223-basic-pay-save-retest.md) |

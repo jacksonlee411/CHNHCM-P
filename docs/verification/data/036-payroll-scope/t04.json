@@ -1,0 +1,686 @@
+{
+  "date": "2026-12-04",
+  "remediationCommit": "c3edd5693ad2cb0ee8e5bf6bc86cb3e062fee0e4",
+  "mainCommit": "5b51d0d113e73f94624d2bda07e2f22588923f22",
+  "initialMergedCommit": "1eb58204e3de53c69048a3ceee3c366ea3d7c06a",
+  "productCommit": "4d4c9be7dbc890bb77273474dfb81e5c1ab2da60",
+  "effectiveLedger": "00001–00086 + 00088",
+  "databaseCopies": [
+    {
+      "profile": "main-5b51d0d1",
+      "originalVersionsFrom79": [
+        79,
+        81,
+        83,
+        84,
+        85
+      ],
+      "finalLedger": "00001–00086 + 00088",
+      "upgraderRuns": 2,
+      "originalTables": 114,
+      "originalRows": 1825,
+      "missingOrChangedOriginalRows": 0,
+      "addedLedgerRows": 4,
+      "runtimeReady": true,
+      "originalTrials": 9,
+      "trialGrossAmounts": [
+        "0.00",
+        "15000.00",
+        "16000.00",
+        "18000.00",
+        "35000.00"
+      ],
+      "sealedResults": 7
+    },
+    {
+      "profile": "x03-manual-a",
+      "originalVersionsFrom79": [
+        79,
+        80,
+        82,
+        86
+      ],
+      "finalLedger": "00001–00086 + 00088",
+      "upgraderRuns": 2,
+      "originalTables": 107,
+      "originalRows": 1910,
+      "missingOrChangedOriginalRows": 0,
+      "addedLedgerRows": 5,
+      "runtimeReady": true,
+      "originalTrials": 0
+    },
+    {
+      "profile": "x03-sample-031-a",
+      "originalVersionsFrom79": [
+        79,
+        80,
+        82,
+        86
+      ],
+      "finalLedger": "00001–00086 + 00088",
+      "upgraderRuns": 2,
+      "originalTables": 107,
+      "originalRows": 2670,
+      "missingOrChangedOriginalRows": 0,
+      "addedLedgerRows": 5,
+      "runtimeReady": true,
+      "originalTrials": 9,
+      "bookmarks": [
+        {
+          "bookmark": "四月原自然日",
+          "original": "834f0051-f55d-46db-8590-c6232024d7c9",
+          "gross": "733.33",
+          "amounts": [
+            "733.33"
+          ]
+        },
+        {
+          "bookmark": "六月主岗分摊",
+          "original": "fd006e02-1e64-4342-a4a5-f8153be21524",
+          "gross": "8000.00",
+          "amounts": [
+            "4800.00",
+            "3200.00"
+          ]
+        }
+      ]
+    }
+  ],
+  "full86FixedCopies": [
+    {
+      "profile": "x03-manual-a",
+      "originalVersionsFrom79": [
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86
+      ],
+      "finalLedger": "00001–00086 + 00088",
+      "upgraderRuns": 2,
+      "originalTables": 114,
+      "originalRows": 1917,
+      "missingOrChangedOriginalRows": 0,
+      "addedLedgerRows": 1,
+      "runtimeReady": true,
+      "originalTrials": 0
+    },
+    {
+      "profile": "x03-sample-031-a",
+      "originalVersionsFrom79": [
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86
+      ],
+      "finalLedger": "00001–00086 + 00088",
+      "upgraderRuns": 2,
+      "originalTables": 114,
+      "originalRows": 2679,
+      "missingOrChangedOriginalRows": 0,
+      "addedLedgerRows": 1,
+      "runtimeReady": true,
+      "originalTrials": 9,
+      "bookmarks": [
+        {
+          "bookmark": "四月原自然日",
+          "original": "834f0051-f55d-46db-8590-c6232024d7c9",
+          "gross": "733.33",
+          "amounts": [
+            "733.33"
+          ]
+        },
+        {
+          "bookmark": "六月主岗分摊",
+          "original": "fd006e02-1e64-4342-a4a5-f8153be21524",
+          "gross": "8000.00",
+          "amounts": [
+            "4800.00",
+            "3200.00"
+          ]
+        }
+      ]
+    }
+  ],
+  "databaseComparison": {
+    "domains": [
+      "access",
+      "compensation",
+      "payroll"
+    ],
+    "excludedTables": [
+      "access.session",
+      "access.credential",
+      "access.policy_guard"
+    ],
+    "method": "每张旧表对全部旧列投影转 JSONB，对各行计算 SHA-256 并比较多重集合。另比对试算毛薪、实算明细和有效迁移账本。",
+    "mainFixture": "在主线提交的独立源码副本执行 TestAnnualBonusToPayable，在业务完成后导出 PostgreSQL 库，从备份恢复到独立实例升级。"
+  },
+  "localChecks": {
+    "ciReady": {
+      "scope": "full",
+      "tree": "5d62a9df824562c671680231534445aa80dd5834",
+      "checks": {
+        "generated": "passed",
+        "db_upgrades": "passed",
+        "browser_regressions": "passed"
+      }
+    },
+    "threeReviewGoRoots": [
+      "TestPayrollCorrectionScope036",
+      "TestReview036BonusSourceCoverage",
+      "TestReview036CorrectionComposition",
+      "TestReview036PayerRename",
+      "TestReview036UnpaidWindow",
+      "TestReview036ScopedBonus",
+      "TestAssignmentPopulationReadScope",
+      "TestPayrollAttribution036",
+      "TestPayrollCalendarAcrossEntries036",
+      "TestPayrollPayerPurposeAtGrantStart036",
+      "TestPayrollEffectivePayerAndUnpaidPeriod036",
+      "TestIndependent036Bonus",
+      "TestIndependent036PeriodAndHistory",
+      "TestIndependent036SealedCalendar"
+    ],
+    "legacyGoRoots": [
+      "TestReviewLegacyRead",
+      "TestReview036LegacyScopeEvidence",
+      "TestReview036ResumeCandidate",
+      "TestReview036UpgradeWithOpenCandidate"
+    ],
+    "legacyWriter": "b43d82e8829ba98f96319975976399197829863b",
+    "mandate": [
+      "TestAccessManagementDelegationAndSharedVersions",
+      "TestAccessManagementUpgradeFromOriginal59"
+    ],
+    "admissionRoots": [
+      "TestCompensationUpgradeFromReleasedLedgers",
+      "TestT07ExactCurrentMigrationSetAdmission"
+    ],
+    "browserCases": {
+      "threeReviewIncludingFivePrerequisites": 13,
+      "ciReadyIncludingFivePrerequisites": 10
+    }
+  },
+  "business": {
+    "withdrawnBonus": {
+      "workbenchGross": "15000.00",
+      "apiGross": "15000.00",
+      "pageTrial": "eac52d25-2984-48a9-a3a3-f896cd352b3c",
+      "apiTrial": "d6abd35f-4fbf-4133-ac23-e7e5e578d254"
+    },
+    "missingEarlyCalendar": {
+      "trial": "5430629e-4745-42b5-bd3e-75378a8e376e",
+      "gross": "2666.67",
+      "byOriginal": "STALE",
+      "latestOnWorkbench": "STALE",
+      "history": "STALE",
+      "rerunStatus": 409,
+      "addedTrials": 0
+    },
+    "zeroDayAbsence": {
+      "byOriginal": "READY",
+      "latestOnWorkbench": "READY",
+      "history": "READY"
+    },
+    "alreadyOpenSubmitAfterFinalRevocation": {
+      "viewports": [
+        "1440×900 100%",
+        "1440×900 原生 200%"
+      ],
+      "revokeHTTP": 200,
+      "submitHTTP": 403,
+      "addedTrials": 0,
+      "addedBatchReceipts": 0
+    },
+    "managementMandate": {
+      "firstRevoke": 200,
+      "sameRequestRetry": 200,
+      "newRequestAfterRevoke": 409,
+      "formerManagerAccess": 403,
+      "mutateCeilingReinstateOrDelete": "23514"
+    }
+  },
+  "fixed": [
+    {
+      "profile": "x03-manual-a",
+      "ports": {
+        "web": 4627,
+        "api": 8627,
+        "database": 54627
+      },
+      "originalVolume": "chnhcm-bu-71853b221a7c_database",
+      "baseCommit": "4d4c9be7dbc890bb77273474dfb81e5c1ab2da60",
+      "sources": 2258,
+      "originalTables": 114,
+      "originalRows": 1917,
+      "missingOrChangedOriginalRows": 0,
+      "differences": {
+        "access.security_event": {
+          "missing": 0,
+          "added": 4
+        },
+        "public.goose_db_version": {
+          "missing": 0,
+          "added": 1
+        }
+      },
+      "apiSHA256": "98469a26c57a0472f278120e06eac768a4a2de5382720ddbb024077f9e05f0d5",
+      "webSHA256": {
+        "THIRD-PARTY-NOTICES.txt": "97177ea99eb459280f916f681cbcbb055f67f1ce364f7996c9c9be5e5c701493",
+        "assets/NotoSansSC-Regular-1QBZ4P5s.otf": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+        "assets/index-DnH4I-HM.js": "efeeaaaf67b680dfee886650f71b8181ea1377365361be2881e9d5e5b3958127",
+        "assets/index-SnfxsHxW.css": "09801a717b14171b23ed6491cd5c78824bd04c11bc284cf7949e83b82f65d7ee",
+        "index.html": "6dfef388f80c9a6b77fbd0485c4b0c7266f5d3dc0ad2666938649ce1d0d8d3e8"
+      }
+    },
+    {
+      "profile": "x03-sample-031-a",
+      "ports": {
+        "web": 4631,
+        "api": 8631,
+        "database": 54631
+      },
+      "originalVolume": "chnhcm-bu-f7825869fb99_database",
+      "baseCommit": "4d4c9be7dbc890bb77273474dfb81e5c1ab2da60",
+      "sources": 2258,
+      "originalTables": 114,
+      "originalRows": 2679,
+      "missingOrChangedOriginalRows": 0,
+      "differences": {
+        "access.security_event": {
+          "missing": 0,
+          "added": 4
+        },
+        "public.goose_db_version": {
+          "missing": 0,
+          "added": 1
+        }
+      },
+      "apiSHA256": "98469a26c57a0472f278120e06eac768a4a2de5382720ddbb024077f9e05f0d5",
+      "webSHA256": {
+        "THIRD-PARTY-NOTICES.txt": "97177ea99eb459280f916f681cbcbb055f67f1ce364f7996c9c9be5e5c701493",
+        "assets/NotoSansSC-Regular-1QBZ4P5s.otf": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+        "assets/index-DnH4I-HM.js": "efeeaaaf67b680dfee886650f71b8181ea1377365361be2881e9d5e5b3958127",
+        "assets/index-SnfxsHxW.css": "09801a717b14171b23ed6491cd5c78824bd04c11bc284cf7949e83b82f65d7ee",
+        "index.html": "6dfef388f80c9a6b77fbd0485c4b0c7266f5d3dc0ad2666938649ce1d0d8d3e8"
+      }
+    }
+  ],
+  "physicalRestore": [
+    {
+      "profile": "x03-manual-a",
+      "backupManifestVerified": true,
+      "originalLedgerRestored": true,
+      "originalRows": 1917,
+      "missingOrChangedOriginalRows": 0,
+      "trialCount": 0,
+      "retainedProgramAndWebHashesMatch": true
+    },
+    {
+      "profile": "x03-sample-031-a",
+      "backupManifestVerified": true,
+      "originalLedgerRestored": true,
+      "originalRows": 2679,
+      "missingOrChangedOriginalRows": 0,
+      "trialCount": 9,
+      "retainedProgramAndWebHashesMatch": true
+    }
+  ],
+  "fixedBookmarks": {
+    "4627-original": "http://127.0.0.1:4627/settings/security/grants/c85bf264-ed11-4024-9266-e7ffa98fb060?q=x03-4627-1128&page=0&fromList=1",
+    "4631-original-grant": {
+      "grant": "a3c39426-9269-41e0-b9f2-246940f727ae",
+      "account": "880bc5a0-5013-4742-9226-38f7e206f983",
+      "scope": "指定任职 · 031 陈禾 P00000001 · 兼岗 1 · 运营部 2026-11-01",
+      "returnedFocus": true
+    },
+    "trials": [
+      {
+        "id": "834f0051-f55d-46db-8590-c6232024d7c9",
+        "amounts": [
+          "733.33"
+        ],
+        "gross": "733.33",
+        "url": "http://127.0.0.1:4631/payroll/workbench?period=17e3774d-d9b6-4e6f-9b4e-540b0f40b513&assignment=aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc&trial=834f0051-f55d-46db-8590-c6232024d7c9",
+        "http": 200
+      },
+      {
+        "id": "fd006e02-1e64-4342-a4a5-f8153be21524",
+        "amounts": [
+          "4800.00",
+          "3200.00"
+        ],
+        "gross": "8000.00",
+        "url": "http://127.0.0.1:4631/payroll/workbench?period=e65a2149-7644-42b6-9c15-8e7e7245617b&assignment=9bb84d11-74bf-49f4-ba15-b904989da42c&trial=fd006e02-1e64-4342-a4a5-f8153be21524",
+        "http": 200
+      }
+    ]
+  },
+  "legacyAccessObservations": {
+    "4627": 4,
+    "4631": 4
+  },
+  "readOnlySource": {
+    "reader": "036-read",
+    "period": "2027-04",
+    "amount": "8000.00",
+    "path": "http://127.0.0.1:4631/personnel/employees/5e153495-362c-4cfd-b163-42c7d9000da2/assignments/9bb84d11-74bf-49f4-ba15-b904989da42c?tab=pay&award=b1990421-fd1e-4982-8b69-8e89dddbd3ae&awardRevision=18801751-5ffd-4524-a09d-5f4e9112e83e",
+    "returnedFocus": true,
+    "status": 200
+  },
+  "firstFailures": [
+    {
+      "stage": "副本金额对账",
+      "finding": "初次读到月薪基数 amount。改取原件 displayAmount 后重新从备份恢复、连续升级两次，原列逐行仍相符。"
+    },
+    {
+      "stage": "合流后首次远程分片",
+      "commit": "1eb58204e3de53c69048a3ceee3c366ea3d7c06a",
+      "run": 47335956148,
+      "job": 145057107711,
+      "check": "TestAccessManagementDelegationAndSharedVersions",
+      "http": 400,
+      "finding": "更新前的存储生成列导致委派撤销被误判为原条款改变。相同提交本地复现 23514，00088 改在更新后核对。"
+    },
+    {
+      "stage": "00059 旧库升级",
+      "job": 145057107773,
+      "finding": "旧夹具误将新增空归属列计入摘要，现对旧库全部原列核账并逐笔验证未新增归属。"
+    },
+    {
+      "stage": "撤销管理委派的旧表单",
+      "job": 145057108193,
+      "finding": "撤销返回 400，与 DB/API 第 8 片同因。"
+    },
+    {
+      "stage": "M04 满编门店的三天实况补录 原生200%",
+      "job": 145057108074,
+      "finding": "首次远程第 6 片超过原 140 秒时限。"
+    },
+    {
+      "stage": "408 地点删除回执",
+      "job": 145057108084,
+      "finding": "首次远程第 4 片重载页面超过原 90 秒时限。"
+    }
+  ],
+  "ci": {
+    "pullRequest": "https://github.com/jacksonlee411/CHNHCM-P/pull/81",
+    "productRun": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47344703764",
+    "attempt": 1,
+    "base": "5b51d0d113e73f94624d2bda07e2f22588923f22",
+    "head": "4d4c9be7dbc890bb77273474dfb81e5c1ab2da60",
+    "testedMerge": "2faebc97ef1348e2c5369851cd186a602aeb0ff1",
+    "testedTree": "5d62a9df824562c671680231534445aa80dd5834",
+    "scope": "full",
+    "carriedJobs": 0,
+    "gates": {
+      "quality": 145081247543,
+      "integration": 145099902945,
+      "browser": 145104067156
+    },
+    "preflight": {
+      "run": 47344703764,
+      "job": 145082657281,
+      "attempt": 1,
+      "executedOnProductRun": true
+    },
+    "shards": {
+      "integration": [
+        {
+          "shard": "1/9",
+          "run": 47344703764,
+          "job": 145086624318,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "2/9",
+          "run": 47344703764,
+          "job": 145086624498,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "3/9",
+          "run": 47344703764,
+          "job": 145086624410,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "4/9",
+          "run": 47344703764,
+          "job": 145086624321,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "5/9",
+          "run": 47344703764,
+          "job": 145086624450,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "6/9",
+          "run": 47344703764,
+          "job": 145086624389,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "7/9",
+          "run": 47344703764,
+          "job": 145086624476,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "8/9",
+          "run": 47344703764,
+          "job": 145086624483,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "9/9",
+          "run": 47344703764,
+          "job": 145086624551,
+          "attempt": 1,
+          "executedOnProductRun": true
+        }
+      ],
+      "browser": [
+        {
+          "shard": "1/16",
+          "run": 47344703764,
+          "job": 145086624728,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "2/16",
+          "run": 47344703764,
+          "job": 145086624709,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "3/16",
+          "run": 47344703764,
+          "job": 145086624772,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "4/16",
+          "run": 47344703764,
+          "job": 145086624725,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "5/16",
+          "run": 47344703764,
+          "job": 145086624705,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "6/16",
+          "run": 47344703764,
+          "job": 145086624775,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "7/16",
+          "run": 47344703764,
+          "job": 145086624795,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "8/16",
+          "run": 47344703764,
+          "job": 145086624692,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "9/16",
+          "run": 47344703764,
+          "job": 145086624823,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "10/16",
+          "run": 47344703764,
+          "job": 145086625029,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "11/16",
+          "run": 47344703764,
+          "job": 145086631114,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "12/16",
+          "run": 47344703764,
+          "job": 145086624890,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "13/16",
+          "run": 47344703764,
+          "job": 145086624745,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "14/16",
+          "run": 47344703764,
+          "job": 145086633255,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "15/16",
+          "run": 47344703764,
+          "job": 145086625074,
+          "attempt": 1,
+          "executedOnProductRun": true
+        },
+        {
+          "shard": "16/16",
+          "run": 47344703764,
+          "job": 145086624865,
+          "attempt": 1,
+          "executedOnProductRun": true
+        }
+      ]
+    },
+    "relevantInventoryMembers": {
+      "integration 4/9": [
+        "TestPayrollAttribution036"
+      ],
+      "integration 5/9": [
+        "TestAnnualBonusToPayable",
+        "TestPayrollCalendarAcrossEntries036"
+      ],
+      "integration 6/9": [
+        "TestPayrollCorrectionScope036"
+      ],
+      "integration 7/9": [
+        "TestPayrollEffectivePayerAndUnpaidPeriod036"
+      ],
+      "integration 8/9": [
+        "TestAccessManagementDelegationAndSharedVersions"
+      ],
+      "integration 9/9": [
+        "TestPayrollPayerPurposeAtGrantStart036"
+      ],
+      "browser 5/16": [
+        "payroll225.spec.ts"
+      ],
+      "browser 14/16": [
+        "payroll223.spec.ts"
+      ]
+    },
+    "retestedFailures": [
+      {
+        "case": "00059 旧库升级",
+        "seconds": 6.8,
+        "run": 47344703764,
+        "job": 145086624318,
+        "attempt": 1,
+        "executedOnProductRun": true
+      },
+      {
+        "case": "委派撤销与版本",
+        "seconds": 7.85,
+        "run": 47344703764,
+        "job": 145086624483,
+        "attempt": 1,
+        "executedOnProductRun": true
+      },
+      {
+        "case": "地点删除回执",
+        "seconds": 16.2,
+        "run": 47344703764,
+        "job": 145086624725,
+        "attempt": 1,
+        "executedOnProductRun": true
+      },
+      {
+        "case": "满编门店原生 200%",
+        "seconds": 17.9,
+        "run": 47344703764,
+        "job": 145086624775,
+        "attempt": 1,
+        "executedOnProductRun": true
+      },
+      {
+        "case": "委派撤销后已打开的表单",
+        "seconds": 13.1,
+        "run": 47344703764,
+        "job": 145086624823,
+        "attempt": 1,
+        "executedOnProductRun": true
+      }
+    ]
+  }
+}
