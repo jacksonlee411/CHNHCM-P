@@ -5095,6 +5095,36 @@
         "reason": "212、401、507 的现行对象合同已承接组成项退出、录用姓名查询、历史条件恢复及分页规则。",
         "previous_path": "docs/plans/515-priority-cross-object-interactions.md"
       }
+    },
+    {
+      "id": "CHNHCM-516",
+      "title": "八项跨对象维护交互实施方案",
+      "path": "docs/plans/516-cross-object-maintenance.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "F 分支及 M01、M02、M03、M09、M10 页面和领域维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M09",
+        "M10"
+      ],
+      "scope": "按 514 的 02、06、07、13–17 实施草稿、相邻对象、未来记录、首次创建、用途入口与读权呈现，逐项验收。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-04",
+        "reviewer": "Codex（自审）",
+        "scope": "核对八项的保存单位、筛选和权限、默认输入、用途独立办理及验证边界。",
+        "result": "accepted",
+        "evidence": "docs/plans/516-cross-object-maintenance.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     }
   ],
   "first_slice": {

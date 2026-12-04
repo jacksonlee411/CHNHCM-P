@@ -18,6 +18,7 @@
 | --- | --- | --- | --- |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
+| [516 八项跨对象维护交互实施方案](../../plans/516-cross-object-maintenance.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
