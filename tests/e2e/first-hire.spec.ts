@@ -3132,10 +3132,22 @@ async function queryHistoryJourney(page: Page, sample: Awaited<ReturnType<typeof
   const refs: string[] = [];
   for (const [i, word] of words.entries()) {
     await search.fill(word);
+    const pending = page.getByRole('status').filter({ hasText: '输入已修改' });
+    if (offers && i === 1) {
+      await expect(pending).toContainText(words[0]);
+      await expect(links).toHaveCount(1);
+      await expect(links).toHaveAttribute('href', new RegExp(ids[0]));
+      expect(new URL(page.url()).searchParams.get('ref')).toBe(refs[0]);
+      await search.fill(words[0]);
+      await expect(pending).toHaveCount(0);
+      await expect(links).toHaveAttribute('href', new RegExp(ids[0]));
+      await search.fill(word);
+    }
     const reading = applied();
     await search.press('Enter');
     const response = await reading;
     await evidence(response, word, i);
+    if (offers) await expect(pending).toHaveCount(0);
     refs.push(new URL(response.url()).searchParams.get('ref')!);
   }
   for (const i of [2, 1, 0, 1, 2, 3]) {

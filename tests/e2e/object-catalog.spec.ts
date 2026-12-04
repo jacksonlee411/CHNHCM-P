@@ -1,5 +1,8 @@
 import { test, expect, type Page } from './fixtures';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
+import { randomUUID } from 'node:crypto';
+import { request } from './dated-object-support';
+import { withPolicy } from './grants';
 
 const catalog = '/settings/business-objects';
 async function login(page: Page, user: string) {
@@ -122,6 +125,159 @@ test('跨环境治理列可在同一张表查看，返回保留列组和选中�
   await expect(grid.getByRole('columnheader', { name: '可重跑用例定位' })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+test('目录列筛选一次应用查询草稿，取消和翻页保留原条件', async ({ page }) => {
+  await login(page, 'admin');
+  await openCatalog(page);
+  const grid = page.getByRole('grid');
+  const query = page.getByRole('textbox', { name: '查询对象名称' });
+  await query.fill('薪酬计划');
+  await page.getByRole('button', { name: '列筛选…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '取消' }).click();
+  await expect(query).toHaveValue('薪酬计划');
+  await expect(grid.getByRole('link', { name: '人员档案', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '下一页', exact: true }).click();
+  expect(new URL(page.url()).searchParams.get('q')).toBeNull();
+  await expect(query).toHaveValue('薪酬计划');
+  await page.getByRole('button', { name: '办理与历史', exact: true }).click();
+  await apply(page, '所属模块', 'M09');
+  await expect(grid.getByRole('link')).toHaveCount(2);
+  await expect(grid.getByRole('link', { name: '薪酬计划', exact: true })).toHaveAttribute('href', /\/plan\?/);
+  await expect(grid.getByRole('link', { name: '薪酬计划组成项', exact: true })).toHaveAttribute('href', /\/component\?/);
+  const params = new URL(page.url()).searchParams;
+  expect([params.get('q'), params.get('module'), params.get('page'), params.get('view')])
+    .toEqual(['薪酬计划', 'M09', '1', 'maintenance']);
+  await query.fill('基准组');
+  await apply(page, '对象类别', '规则配置');
+  await expect(grid.getByRole('link')).toHaveCount(1);
+  await expect(grid.getByRole('link')).toHaveText('计划组成项基准组');
+  await expect(page.getByRole('button', { name: '所属模块：M09' })).toBeVisible();
+});
+
+test('目录按页面用词与正式名称查到同一类型', async ({ page }) => {
+  await login(page, 'admin');
+  await openCatalog(page);
+  const query = page.getByRole('textbox', { name: '查询对象名称' });
+  const links = page.getByRole('grid').getByRole('link');
+  for (const [key, name, keyword] of [
+    ['payCalendar', '工资组成员日历', '工资日历'],
+    ['country', '国家／地区', '国家/地区'],
+    ['credential', '专业技术与资格证书', '专业技术职称'],
+  ]) {
+    for (const term of [keyword, name]) {
+      await query.fill(term);
+      await query.press('Enter');
+      await expect(links).toHaveCount(1);
+      await expect(links).toHaveText(name);
+      await expect(links).toHaveAttribute('href', new RegExp('/' + key + '\\?'));
+    }
+  }
+});
+
+test('目录登记的人员路径通到人员列表和个人资料的真实栏目', async ({ page }) => {
+  await login(page, 'admin');
+  const name = '目录核对' + randomUUID().slice(0, 8);
+  const saved = await request(page, 'POST', '/api/v1/persons', { name, submissionId: randomUUID() }, randomUUID());
+  expect(saved.status, saved.body.message).toBe(200);
+  await openCatalog(page);
+  const query = page.getByRole('textbox', { name: '查询对象名称' });
+  await query.fill('专业技术职称');
+  await query.press('Enter');
+  await page.getByRole('link', { name: '专业技术与资格证书', exact: true }).press('Enter');
+  const sectionName = '专业技术职称、职业资格与技能等级证书';
+  await expect(page.getByText('人员 → 人员 → 个人资料 → ' + sectionName, { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: '前往办理入口' }).press('Enter');
+  await expect(page.getByRole('heading', { name: '人员', level: 1, exact: true })).toBeVisible();
+  const people = page.getByRole('textbox', { name: '姓名或人员编号' });
+  await people.fill(name);
+  await people.press('Enter');
+  await page.getByRole('link', { name, exact: true }).press('Enter');
+  for (const title of ['地址', sectionName]) {
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  }
+});
+
+test('目录四个嵌套对象的办理入口后退恢复键盘焦点和原行', async ({ page }) => {
+  test.setTimeout(90_000);
+  await login(page, 'admin');
+  await openCatalog(page);
+  const query = page.getByRole('textbox', { name: '查询对象名称' });
+  for (const [name, parent, path, heading] of [
+    ['薪酬计划组成项', '薪酬计划', '/settings/compensation/plans', '薪酬计划'],
+    ['工资组成员日历', '工资组', '/payroll/config/calendars', '工资日历'],
+    ['工资付款行', '工资付款请求', '/payroll/workbench', '工资工作台'],
+    ['工资成本凭证行', '工资成本凭证', '/payroll/workbench', '工资工作台'],
+  ]) {
+    await query.fill(name);
+    await query.press('Enter');
+    const row = page.getByRole('grid').getByRole('link', { name, exact: true });
+    await row.focus();
+    await row.press('Enter');
+    await expect(page.getByText(parent, { exact: true })).toBeVisible();
+    const entry = page.getByRole('link', { name: '前往办理入口' });
+    await expect(entry).toHaveAttribute('href', path);
+    await entry.focus();
+    await entry.press('Enter');
+    await expect(page.getByRole('heading', { name: heading, exact: true, level: 1 })).toBeVisible();
+    await page.goBack();
+    await expect(entry).toBeFocused();
+    await page.getByRole('link', { name: '返回目录' }).press('Enter');
+    await expect(row).toBeFocused();
+    await expect(query).toHaveValue(name);
+  }
+});
+
+test('目录后退时办理入口失权，键盘回到业务概览标题', async ({ page }) => {
+  await login(page, 'admin');
+  await openCatalog(page);
+  const query = page.getByRole('textbox', { name: '查询对象名称' });
+  await query.fill('薪酬计划组成项');
+  await query.press('Enter');
+  const row = page.getByRole('link', { name: '薪酬计划组成项', exact: true });
+  await row.click();
+  const entry = page.getByRole('link', { name: '前往办理入口' });
+  await entry.click();
+  await expect(page.getByRole('heading', { name: '薪酬计划', exact: true, level: 1 })).toBeVisible();
+  await withPolicy(page, async (where, mutate) => {
+    mutate(`DELETE FROM access.subject_grant WHERE ${where} AND action='compplan.read'`);
+    const reading = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/object-catalog/component' && r.ok());
+    await page.goBack();
+    const detail = await (await reading).json();
+    expect(detail.object.key).toBe('component');
+    expect(detail).not.toHaveProperty('entryPath');
+    await expect(page.getByRole('heading', { name: '业务概览', level: 2 })).toBeFocused();
+    await expect(entry).toHaveCount(0);
+    await page.getByRole('link', { name: '返回目录' }).press('Enter');
+    await expect(row).toBeFocused();
+  });
+  const restored = await page.request.get('/api/v1/object-catalog/component');
+  expect((await restored.json()).entryPath).toBe('/settings/compensation/plans');
+});
+
+test('目录详情直达保留原生焦点，后退读取失败时聚焦错误', async ({ page, context }) => {
+  await login(page, 'admin');
+  await page.goto(catalog + '/component');
+  const entry = page.getByRole('link', { name: '前往办理入口' });
+  await expect(entry).toBeVisible();
+  await expect(entry).not.toBeFocused();
+  const popup = context.waitForEvent('page');
+  await entry.click({ modifiers: ['Control'] });
+  const other = await popup;
+  await expect(other.getByRole('heading', { name: '薪酬计划', exact: true, level: 1 })).toBeVisible();
+  await other.close();
+  await page.bringToFront();
+  expect(await page.evaluate(() => history.state?.detailOpener)).toBeUndefined();
+  await entry.press('Enter');
+  await expect(page.getByRole('heading', { name: '薪酬计划', exact: true, level: 1 })).toBeVisible();
+  await page.route('**/api/v1/object-catalog/component', route =>
+    route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '目录暂时不可用' } }), { times: 1 });
+  await page.goBack();
+  const error = page.getByRole('alert').filter({ hasText: '目录暂时不可用' });
+  await expect(error).toBeFocused();
+  await expect(entry).toHaveCount(0);
+  await error.getByRole('button', { name: '重试' }).click();
+  await expect(entry).toBeVisible();
+});
+
 test('翻至第二页并从对象详情返回同页原行', async ({ page }) => {
   await login(page, 'admin');
   await openCatalog(page);
@@ -234,6 +390,19 @@ test('原生 200% 通过设置查找对象并返回原行', async () => {
     await p.getByRole('link', { name: '返回目录' }).click();
     await expect(row).toBeFocused();
     await expect(p.getByRole('button', { name: '验证与复核', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await query.fill('工资日历');
+    await apply(p, '所属模块', 'M10');
+    const calendar = p.getByRole('link', { name: '工资组成员日历', exact: true });
+    await calendar.press('Enter');
+    const entry = p.getByRole('link', { name: '前往办理入口' });
+    await entry.press('Enter');
+    await expect(p.getByRole('heading', { name: '工资日历', exact: true, level: 1 })).toBeVisible();
+    await p.goBack();
+    await expect(entry).toBeFocused();
+    await p.getByRole('link', { name: '返回目录' }).press('Enter');
+    await expect(calendar).toBeFocused();
+    await expect(query).toHaveValue('工资日历');
+    expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally {
     await browser.close();
   }

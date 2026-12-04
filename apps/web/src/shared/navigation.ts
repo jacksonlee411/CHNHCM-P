@@ -8,13 +8,13 @@ export function rememberDetailOpener(event: MouseEvent<HTMLElement>) {
   window.history.replaceState({...window.history.state, detailOpener:event.currentTarget.id}, '');
 }
 
-export function useDetailOpener(ready: boolean) {
+export function useDetailOpener(ready: boolean, fallbackId?: string) {
   const route = useLocation(), navigation = useNavigationType(), restored = useRef('');
   useLayoutEffect(() => {
     const id = route.state?.detailReturn || (navigation === 'POP' && window.history.state?.detailOpener);
     if (!ready || !id || restored.current === route.key) return;
     const restore = () => {
-      const target = document.getElementById(id);
+      const target = document.getElementById(id) ?? (fallbackId ? document.getElementById(fallbackId) : null);
       if (!target) return false;
       target.focus();
       restored.current = route.key;
@@ -27,7 +27,7 @@ export function useDetailOpener(ready: boolean) {
       if (document.activeElement === active) restore();
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, route.key, route.state, navigation]);
+  }, [ready, route.key, route.state, navigation, fallbackId]);
 }
 
 /** Ordinary maintenance links locate a record. Only a return to a report keeps its as-of date. */

@@ -42,7 +42,7 @@ func TestAccessManagementBusinessObjectCatalog(t *testing.T) {
 		names[key] = name
 		for field := range row {
 			switch field {
-			case "key", "name", "module", "model", "menu", "unit", "identity", "dates", "parent",
+			case "key", "name", "aliases", "module", "model", "menu", "unit", "identity", "dates", "parent",
 				"roles", "entrySummary", "lifecycle", "selection", "verifiedScope", "reviewConditions",
 				"contract", "pageSource", "serverSource", "testCases", "evidence":
 			default:
@@ -67,6 +67,13 @@ func TestAccessManagementBusinessObjectCatalog(t *testing.T) {
 		if key == "payTrial" && (row["serverSource"] != "internal/contexts/payroll/infra/postgres/trial.go" ||
 			!strings.Contains(row["roles"].(string), "核算员")) {
 			t.Fatal("工资试算未带实际办理角色及结果实现")
+		}
+		menu := row["menu"].(string)
+		if strings.Contains(menu, "人员名录") || strings.Contains(row["entrySummary"].(string), "人员名录") {
+			t.Fatalf("%s 的现行入口仍指向人员名录", key)
+		}
+		if detail["entryPath"] == "/personnel/employees" && menu != "人员 → 人员" && !strings.HasPrefix(menu, "人员 → 人员 → ") {
+			t.Fatalf("%s 的目录路径与人员入口不符: %s", key, menu)
 		}
 	}
 	if names["payTrial"] != "工资试算" || names["contract"] != "工作关系合同" || names["payDelivery"] != "基本工资核定下发" {

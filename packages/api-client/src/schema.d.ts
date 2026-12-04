@@ -11498,6 +11498,8 @@ export interface components {
             key: string;
             module: string;
             name: string;
+            /** @description 当前菜单或栏目中用于查找此类型的名称。 */
+            aliases?: string[];
             model: string;
             /** @description 维护或使用本类型的业务角色说明。实际权限由业务入口判定。 */
             roles: string;

@@ -1,7 +1,7 @@
 import type { Models } from '@chnhcm/api-client';
 
 type ObjectType = Models['BusinessObjectType'];
-type FieldKey = Exclude<keyof ObjectType, 'name' | 'testCases'> | 'caseFiles' | 'caseNames';
+type FieldKey = Exclude<keyof ObjectType, 'name' | 'aliases' | 'testCases'> | 'caseFiles' | 'caseNames';
 type Field = { key: FieldKey; label: string; width: number };
 type ColumnGroup = { key: string; label: string; fields: Field[]; compact: FieldKey[] };
 
