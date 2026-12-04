@@ -252,7 +252,7 @@ export function CatalogList({ session }: Props) {
                 {views.map((choice) => <ToggleButton key={choice.key} value={choice.key}>{choice.label}</ToggleButton>)}
               </ToggleButtonGroup>
               {draft !== keyword && (
-                <Typography variant="body2">
+                <Typography role="status" variant="body2">
                   输入已修改，查询或应用列筛选后生效{keyword && '。已应用：' + keyword}
                 </Typography>
               )}
