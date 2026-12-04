@@ -6,6 +6,7 @@ import (
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,13 +23,21 @@ func main() {
 	apply := flag.Bool("apply", false, "apply the selected reconciliation; defaults to preview")
 	optionalCatalog := flag.Bool("skip-unauthorized-catalog", false, "during local startup, skip a catalog when the account lacks current access")
 	roleCutover := flag.String("role-cutover", "", "JSON file of reviewed conflicting role choices for migration 00072")
+	migrationTimeout := flag.String("migration-timeout", cmp.Or(os.Getenv("CHNHCM_MIGRATION_TIMEOUT"), "20m"), "time limit for migrate, also set by CHNHCM_MIGRATION_TIMEOUT")
 	flag.Parse()
 	reconcile := *mode == "probation-reconcile" || *mode == "t04-reconcile"
 	if *apply && !reconcile {
 		fail("-apply requires a reconciliation mode")
 	}
 	budget := time.Minute
-	if *mode == "country-catalog" || *mode == "geoarea-catalog" || reconcile {
+	switch {
+	case *mode == "migrate":
+		limit, err := time.ParseDuration(*migrationTimeout)
+		if err != nil || limit <= 0 {
+			fail("migration timeout must be a positive duration, e.g. 20m")
+		}
+		budget = limit
+	case *mode == "country-catalog" || *mode == "geoarea-catalog" || reconcile:
 		budget = 20 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), budget)

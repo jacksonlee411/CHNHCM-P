@@ -13,6 +13,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// Rebuild the complete pre-00087 document row, including absent keys and empty text.
+const documentRowInBackupFormat = `(to_jsonb(v) - ARRAY['document_name','issuing_country','issuer','issue_date','expiry_date',
+	'issuing_country_id','issuing_country_source_version','issuing_country_record_id','issuing_country_revision','issuing_country_adoption_date'])
+	|| jsonb_build_object('attributes',jsonb_strip_nulls(jsonb_build_object('documentName',document_name,'issuingCountry',issuing_country,
+		'issuer',issuer,'issueDate',issue_date,'expiryDate',expiry_date)),
+	'issuing_country_adoption',CASE WHEN issuing_country_id IS NOT NULL THEN jsonb_build_object('id',issuing_country_id,
+		'sourceVersion',issuing_country_source_version,'recordId',issuing_country_record_id,'revision',issuing_country_revision,'date',issuing_country_adoption_date) END)`
+
 func TestPersonnelDocumentColumnsUpgrade(t *testing.T) {
 	pool := newStaffingMigrationPool(t)
 	ctx := t.Context()
@@ -51,14 +59,14 @@ func TestPersonnelDocumentColumnsUpgrade(t *testing.T) {
 	// occupancy, optional key presence and the literal adoption display.
 	readRows := func(projection string) []string {
 		t.Helper()
-		rows, err := pool.Query(ctx, `SELECT (`+projection+`)::text FROM personnel.document_payload d
+		rows, err := pool.Query(ctx, `SELECT (`+projection+`)::text FROM personnel.document_payload v
 			ORDER BY instance_id,person_id,version,item_id`)
 		must(t, err)
 		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		must(t, err)
 		return out
 	}
-	const old = "to_jsonb(d)"
+	const old = "to_jsonb(v)"
 	before := readRows(old)
 	if len(before) != 4 {
 		t.Fatalf("want four old source/document rows, got %d", len(before))
@@ -95,18 +103,10 @@ func TestPersonnelDocumentColumnsUpgrade(t *testing.T) {
 	_, err = pool.Exec(ctx, `DROP TRIGGER skip_old_document ON personnel.document_payload; DROP FUNCTION personnel.skip_old_document()`)
 	must(t, err)
 
-	// Rebuild the old row independently from the ten typed columns, comparing
-	// even empty text against an absent optional key. No current catalog lookup.
-	const migrated = `(to_jsonb(d) - ARRAY['document_name','issuing_country','issuer','issue_date','expiry_date',
-		'issuing_country_id','issuing_country_source_version','issuing_country_record_id','issuing_country_revision','issuing_country_adoption_date'])
-		|| jsonb_build_object('attributes',jsonb_strip_nulls(jsonb_build_object('documentName',document_name,'issuingCountry',issuing_country,
-			'issuer',issuer,'issueDate',issue_date,'expiryDate',expiry_date)),
-		'issuing_country_adoption',CASE WHEN issuing_country_id IS NOT NULL THEN jsonb_build_object('id',issuing_country_id,
-			'sourceVersion',issuing_country_source_version,'recordId',issuing_country_record_id,'revision',issuing_country_revision,'date',issuing_country_adoption_date) END)`
 	for attempt := 1; attempt <= 2; attempt++ {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
-		if !slices.Equal(before, readRows(migrated)) {
+		if !slices.Equal(before, readRows(documentRowInBackupFormat)) {
 			t.Fatalf("upgrade attempt %d changed a source/document row", attempt)
 		}
 	}
