@@ -8618,6 +8618,8 @@ export interface components {
             issue?: string;
         };
         RaiseLine: {
+            canConfirm: boolean;
+            canReadOriginal: boolean;
             /** Format: uuid */
             id: string;
             /** Format: uuid */

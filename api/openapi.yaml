@@ -17426,8 +17426,10 @@ components:
         issue: {type: string}
     RaiseLine:
       type: object
-      required: [id, personId, name, assignmentId, recordNumber, basis, allocation]
+      required: [id, personId, name, assignmentId, recordNumber, basis, allocation, canConfirm, canReadOriginal]
       properties:
+        canConfirm: {type: boolean}
+        canReadOriginal: {type: boolean}
         id: {type: string, format: uuid}
         personId: {type: string, format: uuid}
         name: {type: string}
