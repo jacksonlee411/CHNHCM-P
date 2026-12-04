@@ -171,6 +171,16 @@ test('目录按页面用词与正式名称查到同一类型', async ({ page }) 
       await expect(links).toHaveAttribute('href', new RegExp('/' + key + '\\?'));
     }
   }
+  await query.fill('工资日历');
+  await query.press('Enter');
+  await query.fill('国家/地区');
+  await expect(links).toHaveText('工资组成员日历');
+  await expect(query).toHaveValue('国家/地区');
+  await query.press('Enter');
+  await expect(links).toHaveText('国家／地区');
+  await page.goBack();
+  await expect(query).toHaveValue('工资日历');
+  await expect(links).toHaveText('工资组成员日历');
 });
 
 test('目录登记的人员路径通到人员列表和个人资料的真实栏目', async ({ page }) => {
@@ -268,13 +278,21 @@ test('目录详情直达保留原生焦点，后退读取失败时聚焦错误',
   expect(await page.evaluate(() => history.state?.detailOpener)).toBeUndefined();
   await entry.press('Enter');
   await expect(page.getByRole('heading', { name: '薪酬计划', exact: true, level: 1 })).toBeVisible();
-  await page.route('**/api/v1/object-catalog/component', route =>
-    route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '目录暂时不可用' } }), { times: 1 });
-  await page.goBack();
+  const detailApi = '/api/v1/object-catalog/component';
+  await page.route('**' + detailApi, route =>
+    route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '目录暂时不可用' } }));
+  await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === detailApi && r.status() === 503),
+    page.goBack(),
+  ]);
   const error = page.getByRole('alert').filter({ hasText: '目录暂时不可用' });
   await expect(error).toBeFocused();
   await expect(entry).toHaveCount(0);
-  await error.getByRole('button', { name: '重试' }).click();
+  await page.unroute('**' + detailApi);
+  await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === detailApi && r.ok()),
+    error.getByRole('button', { name: '重试' }).click(),
+  ]);
   await expect(entry).toBeVisible();
 });
 

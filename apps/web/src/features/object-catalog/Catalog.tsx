@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { CategoryOutlined } from '@mui/icons-material';
 import { useGridApiRef, type GridColDef, type GridFilterModel, type GridSortModel } from '@mui/x-data-grid';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import {
   DataGridPage,
@@ -91,7 +91,12 @@ export function CatalogList({ session }: Props) {
   const view = columnView(params.get('view'));
   const keyword = params.get('q') || '';
   const [draft, setDraft] = useState(keyword);
-  useEffect(() => setDraft(keyword), [keyword]);
+  const location = useLocation(), navigation = useNavigationType();
+  useLayoutEffect(() => {
+    // Returning to a saved query restores its text. A local submission already set the draft
+    // and its delayed navigation must leave the user's next keystroke intact.
+    if (navigation === 'POP' || !location.state?.catalogListChange) setDraft(keyword);
+  }, [location.key, location.state, navigation, keyword]);
   const read = useRead(
     JSON.stringify([session.instanceId, session.subjectId]),
     () => api.GET('/api/v1/object-catalog').then(unwrap),
@@ -152,7 +157,7 @@ export function CatalogList({ session }: Props) {
     }
     if (next.toString() !== current.toString()) {
       if (!keepSelection) returned.clearReturn();
-      setParams(next, { flushSync: true });
+      setParams(next, { flushSync: true, state: { catalogListChange: true } });
     }
   };
   const applyQuery = (fields: Record<string, string> = {}) => {

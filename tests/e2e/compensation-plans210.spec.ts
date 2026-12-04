@@ -1,7 +1,9 @@
 import { desktopViewports } from './desktop-viewports.mjs';
 import { randomUUID } from 'node:crypto';
+import type { APIRequestContext, Frame } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
 import { open } from './bu-support';
+import { lazyCredentials } from './credentials.mjs';
 import { withPolicy } from './grants';
 import { enter308, namedMenu308, seed308 } from './staffing308-support';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
@@ -911,7 +913,7 @@ test('515 组成项原生 200% 连续退出', async () => {
   }
 });
 
-async function paginationJourney(page: Page, shrink: boolean) {
+async function paginationJourney(page: Page, operator?: APIRequestContext) {
   const prefix = code210('L');
   const names: string[] = [],
     ids: string[] = [];
@@ -943,7 +945,7 @@ async function paginationJourney(page: Page, shrink: boolean) {
     });
     ids.push(receipt.objectId);
     names.push(name);
-    if (shrink) await seed308(page, 'grade', undefined, { code, name });
+    if (operator) await seed308(page, 'grade', undefined, { code, name });
   }
   async function verifyPages(queryLabel: string, refPage: boolean) {
     const search = text(page, queryLabel);
@@ -993,13 +995,13 @@ async function paginationJourney(page: Page, shrink: boolean) {
     await expect(pager).toContainText('1–20 / 22');
     return pager;
   }
-  if (shrink) {
+  if (operator) {
     await namedMenu308(page, '职级', '职务配置', '/settings/staffing/grades');
     await verifyPages('搜索编码或名称', true);
   }
   await menu(page);
   const pager = await verifyPages('搜索计划编码或名称', false);
-  if (shrink) {
+  if (operator) {
     const secondPage = (u: URL) => u.pathname === base && u.searchParams.get('page') === '2';
     await page.route(
       secondPage,
@@ -1036,35 +1038,59 @@ async function paginationJourney(page: Page, shrink: boolean) {
       release();
     }
     await expect(pager).toContainText('21–22 / 22');
-    const other = await page
-      .context()
-      .browser()!
-      .newContext({ baseURL: new URL(page.url()).origin });
-    try {
-      const operator = await other.newPage();
-      await open(operator);
-      for (const id of ids.slice(-2)) {
-        const record = await (await operator.request.get(base + '/' + id)).json();
-        await post(operator, base + '/' + id, {
+    // A separate login changes the data without bringing a second browser window to the foreground.
+    const origin = new URL(page.url()).origin;
+    const credentials = lazyCredentials();
+    const login = await operator.post('/api/v1/session/login', {
+      headers: { Origin: origin },
+      data: { login: credentials.login, password: credentials.password },
+    });
+    expect(login.status()).toBe(200);
+    const { csrf } = await login.json();
+    for (const id of ids.slice(-2)) {
+      const path = base + '/' + id;
+      const detail = await operator.get(path);
+      expect(detail.status()).toBe(200);
+      const record = await detail.json();
+      const change = await operator.post(path, {
+        headers: { Origin: origin, 'X-CSRF-Token': csrf, 'Idempotency-Key': randomUUID() },
+        data: {
           action: 'CORRECT',
           recordId: record.record.recordId,
           expectedRevision: record.record.revision,
           expectedVersion: record.sourceVersion,
           changes: { name: '已调出' + id },
-        });
-      }
-    } finally {
-      await other.close();
+        },
+      });
+      expect(change.status()).toBe(200);
     }
-    const reads: string[] = [];
-    page.on('request', (r) => {
-      const u = new URL(r.url());
-      if (u.pathname === base) reads.push(u.searchParams.get('page') || '1');
+    const listResponse = (number: string) => page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && url.pathname === base
+        && url.searchParams.get('q') === '分页' + prefix && url.searchParams.get('page') === number;
     });
-    await page.reload();
-    await expect(pager).toContainText('1–20 / 20');
-    await expect(page).toHaveURL((u) => u.searchParams.get('page') === '1');
-    expect(reads).toEqual(['2', '1']);
+    const pages: string[] = [];
+    const navigated = (frame: Frame) => {
+      if (frame !== page.mainFrame()) return;
+      const url = new URL(frame.url());
+      if (url.pathname === route) pages.push(url.searchParams.get('page') || '1');
+    };
+    page.on('framenavigated', navigated);
+    try {
+      const [pastEnd, firstPage] = await Promise.all([listResponse('2'), listResponse('1'), page.reload()]);
+      expect(pastEnd.status()).toBe(200);
+      expect(await pastEnd.json()).toMatchObject({ total: 20, items: [] });
+      expect(firstPage.status()).toBe(200);
+      const result = await firstPage.json();
+      expect(result.total).toBe(20);
+      expect(result.items.map((item: { id: string }) => item.id)).toEqual(ids.slice(0, 20));
+      await expect(page.getByRole('link', { name: names[0], exact: true })).toBeVisible();
+      await expect(pager).toContainText('1–20 / 20');
+      await expect(page).toHaveURL((u) => u.searchParams.get('page') === '1');
+      expect(pages).toEqual(['2', '1']);
+    } finally {
+      page.off('framenavigated', navigated);
+    }
     await withPolicy(page, async (where, mutate) => {
       mutate(`DELETE FROM access.subject_grant WHERE ${where} AND action='compplan.read'`);
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -1080,9 +1106,9 @@ async function paginationJourney(page: Page, shrink: boolean) {
     await expect(pager).toContainText('0–0 / 0');
   }
 }
-test('515 薪酬计划与职级第二页往返、页长和真实缩页', async ({ page }) => {
+test('515 薪酬计划与职级第二页往返、页长和真实缩页', async ({ page, request }) => {
   await open(page);
-  await paginationJourney(page, true);
+  await paginationJourney(page, request);
 });
 test('515 薪酬计划原生 200% 第二页键盘返回', async () => {
   const zoom = await nativeZoomBrowser(true);
@@ -1090,7 +1116,7 @@ test('515 薪酬计划原生 200% 第二页键盘返回', async () => {
     await open(zoom.page);
     await calibrateDesktopWindow(zoom.page);
     await zoom.setZoom(2);
-    await paginationJourney(zoom.page, false);
+    await paginationJourney(zoom.page);
     await zoom.setZoom(1);
   } finally {
     await zoom.close();
