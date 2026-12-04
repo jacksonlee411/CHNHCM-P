@@ -403,6 +403,19 @@ func (s *Store) Menu(ctx context.Context, cred foundation.Credentials) (out c.Me
 			return e
 		}
 		out.GradeRates = grant.Allowed
+		out.Raise, e = u.raiseAllowed(ctx, "read")
+		if e != nil {
+			return e
+		}
+		out.RaiseManage, e = u.raiseAllowed(ctx, "manage")
+		if e != nil {
+			return e
+		}
+		budget, e := u.raiseAllowed(ctx, "budget")
+		if e != nil {
+			return e
+		}
+		out.RaiseManage = out.Raise && out.RaiseManage && budget
 		out.Bonus, e = u.bonusAllowed(ctx, "read")
 		if e != nil {
 			return e

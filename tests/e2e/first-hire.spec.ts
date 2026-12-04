@@ -20,8 +20,14 @@ async function openPerson(page: Page, name: string) {
   await expect(page).toHaveURL((url) => url.pathname === '/personnel/employees' && url.searchParams.has('ref'));
   const target = page.locator('a[data-object-link]').filter({ hasText: name }).first();
   await expect(target).toBeVisible();
+  const destination = new URL((await target.getAttribute('href'))!, page.url());
   await target.click();
-  if(new URL(page.url()).pathname.includes('/assignments/')) await page.getByRole('tab',{name:'个人资料'}).click();
+  await expect(page).toHaveURL(url => url.pathname === destination.pathname);
+  if (destination.pathname.includes('/assignments/')) {
+    const profile = page.getByRole('tab', {name: '个人资料', exact: true});
+    await profile.click();
+    await expect(profile).toHaveAttribute('aria-selected', 'true');
+  }
 }
 async function fillHire(page: Page, sample: Awaited<ReturnType<typeof seed>>) {
   await openPerson(page, sample.name);
