@@ -76,6 +76,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"merged_before_mandate_revocation", "00086", nil},
 		{"department_grants_release", "00080", []string{"00082", "00086"}},
 		{"before_population_reads", "00080", []string{"00082"}},
 		{"before_trial_save_order", "00080", nil},
@@ -202,7 +203,7 @@ INSERT INTO payroll.trial_batch SELECT instance_id,subject_id,gen_random_uuid(),
 				var preserved bool
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id BETWEEN 69 AND 86) = 18
+					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id BETWEEN 69 AND 88) = 19
 					AND (SELECT count(*) FROM public.goose_db_version) = $1`, currentGooseLedgerRows(t)).Scan(&preserved))
 				if sampleSQL != "" {
 					var intact bool
@@ -344,6 +345,7 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"mutable_management_mandate", `ALTER TABLE access.management_mandate DISABLE TRIGGER immutable_management_mandate`, `ALTER TABLE access.management_mandate ENABLE TRIGGER immutable_management_mandate`},
 		{"mutable_bonus_close", `ALTER TABLE compensation.bonus_cycle_closure DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_cycle_closure ENABLE TRIGGER immutable_fact`},
 		{"mutable_raise_roster", `ALTER TABLE compensation.raise_line DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.raise_line ENABLE TRIGGER immutable_fact`},
 		{"mutable_grant_revision", `ALTER TABLE compensation.bonus_grant_revision DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_grant_revision ENABLE TRIGGER immutable_fact`},

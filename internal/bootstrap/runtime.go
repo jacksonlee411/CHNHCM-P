@@ -533,14 +533,15 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,86)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,86)::bigint) || ARRAY[88::bigint]
           OR ($1 AND (
             -- Independent releases and their retry states retain the dependency
-            -- chains 80 -> 82 -> 86 (access/payroll) and 83 -> 85 (raises).
+            -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 (raises).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86]::bigint[]
+              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,88]::bigint[]
               AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
               AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
+              AND (NOT (88=ANY(versions)) OR 86=ANY(versions))
               AND (NOT (85=ANY(versions)) OR 83=ANY(versions)))
             OR
             -- Released A and C ledgers, including intermediate states of their upgrades.
@@ -589,6 +590,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          -- tgtype 25 is the AFTER ROW trigger for UPDATE and DELETE.
+          AND (88=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate')
+            AND tgname='immutable_management_mandate' AND tgtype=25 AND tgenabled='O' AND tgfoid=to_regprocedure('access.protect_management_mandate()'))
           AND (86=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate') AND tgname='population_mandate' AND tgenabled='O')
           AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['access.grant_assignment','access.management_mandate']) rel
