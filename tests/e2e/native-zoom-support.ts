@@ -8,6 +8,21 @@ import { join } from 'node:path';
 import { test } from './fixtures';
 import { localConnection } from '../../scripts/local-runtime.mjs';
 
+// At native browser zoom Playwright may crop to CSS pixels. Capture the visible window.
+export async function captureDesktopWindow(page: Page, path: string, width: number, height: number) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const capture = await cdp.send('Page.captureScreenshot', {
+      format: 'png', fromSurface: false, captureBeyondViewport: false,
+    });
+    const pixels = Buffer.from(capture.data, 'base64');
+    expect([pixels.readUInt32BE(16), pixels.readUInt32BE(20)]).toEqual([width, height]);
+    writeFileSync(path, pixels);
+  } finally {
+    await cdp.detach();
+  }
+}
+
 export async function calibrateDesktopWindow(page: Page, width = 1280) {
   const cdp = await page.context().newCDPSession(page);
   try {

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	app "chnhcm.local/chnhcm/internal/contexts/access/application"
 	"chnhcm.local/chnhcm/internal/contexts/access/domain"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
@@ -52,6 +53,8 @@ func (r queryRule) matches(t access.QueryTerm, capability bool) bool {
 		return r.scopeID == t.Employer
 	case "department":
 		return r.scopeID == t.CurrentDepartment
+	case "assignment_population":
+		return r.payScope != nil && r.payScope.PlanMode == "none" && t.Assignment != ""
 	}
 	return false
 }
@@ -82,6 +85,7 @@ func (g *guard) queryRules(ctx context.Context) ([]queryRule, error) {
  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(b.instance_id,'fields',b.fields_id)
  CROSS JOIN LATERAL unnest(r.actions) op(action)
  WHERE b.instance_id=$1 AND b.principal_id=$2 AND b.operation<>'revoke' AND b.purpose=t.purpose
+ AND (s.scope_kind='assignment_population')=coalesce(t.pay_scope->>'planMode'='none',false)
  AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, g.p.InstanceID, g.p.ID)
 	if err != nil {
 		return nil, err
@@ -117,6 +121,37 @@ func (g *guard) rememberQuery(rules []queryRule, check func(time.Time) bool) {
 	}
 }
 
+// M04 supplies one assignment's current department and grade. The same
+// department tree is reused for all assignments read in this transaction.
+func (s *Store) matchesResponsibility(ctx context.Context, g *guard, scope *access.PayScope, t access.QueryTerm) (bool, error) {
+	if t.CurrentDay == "" || t.CurrentDepartment == "" || len(scope.Grades) > 0 && !app.ContainsScopeID(scope.Grades, t.CurrentGrade) {
+		return false, nil
+	}
+	key := [2]string{t.CurrentDay, t.CurrentDepartment}
+	path, ok := g.departmentPaths[key]
+	if !ok {
+		var err error
+		path, err = s.DepartmentLineage(ctx, t.CurrentDepartment, t.CurrentDay)
+		if err != nil {
+			return false, err
+		}
+		if g.departmentPaths == nil {
+			g.departmentPaths = make(map[[2]string][]string)
+		}
+		g.departmentPaths[key] = path
+	}
+	return len(path) != 0 && app.IncludesDepartment(scope.Departments, t.CurrentDepartment, path, false), nil
+}
+
+func (g *guard) rememberManagementDay() {
+	if g.managementDayChecked {
+		return
+	}
+	g.managementDayChecked = true
+	day := g.now.In(foundation.Shanghai).Format(time.DateOnly)
+	g.queryChecks = append(g.queryChecks, func(now time.Time) bool { return now.In(foundation.Shanghai).Format(time.DateOnly) == day })
+}
+
 func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action string, t access.QueryTerm, capability bool, fields ...string) (bool, error) {
 	g, e := queryGuard(ctx, tx, actor)
 	if e != nil {
@@ -129,6 +164,16 @@ func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action st
 	var match []queryRule
 	for _, r := range rules {
 		if r.action == "employment."+action && r.matches(t, capability) && domain.ContainsAll(r.fields, []string{"arrangement", "basis"}) && domain.ContainsAll(r.fields, fields) {
+			if r.scope == "assignment_population" && !(capability && t == (access.QueryTerm{})) {
+				ok, err := s.matchesResponsibility(ctx, g, r.payScope, t)
+				if err != nil {
+					return false, err
+				}
+				if !ok {
+					continue
+				}
+				g.rememberManagementDay()
+			}
 			match = append(match, r)
 		}
 	}

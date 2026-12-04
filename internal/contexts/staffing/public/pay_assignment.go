@@ -36,6 +36,7 @@ type PayAssignment struct {
 	Active        bool   `json:"active"`
 }
 type PayAssignments interface {
+	OriginalPayPeriods(ctx context.Context, assignment, source string, period foundation.Period) ([]foundation.Period, error)
 	PayCoverageChanged(ctx context.Context, enterprise, subject, assignment, source, today string, period foundation.Period) (bool, error)
 	PayPersonPosts(context.Context, string, string, string, string, string) ([]PayAssignment, error)
 	PayAssignment(ctx context.Context, enterprise, subject, assignment, businessDay, currentDay string, writing bool) (PayAssignment, error)

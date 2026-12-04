@@ -26,7 +26,8 @@ for (const zoomed of [false, true]) {
       page.setDefaultTimeout(17000);
       try {
         await signIn(page);
-        const sample = await twoPosts(page);
+        const name = '许澄 ' + randomUUID().slice(0, 8);
+        const sample = await twoPosts(page, { name });
         if (zoom) {await calibrateDesktopWindow(page);await zoom.setZoom(2);}
         else await page.setViewportSize({ width: 1440, height: 900 });
         await openPersonnel(page);
@@ -72,7 +73,7 @@ for (const zoomed of [false, true]) {
           await page.locator('.list-control').evaluate((el) => Math.round(el.getBoundingClientRect().top)),
         ).toBe(top);
         const row = async (id: string) => {
-          await deskRow(page, '许澄', id);
+          await deskRow(page, name, id);
         };
         const assign = async (id: string, name: string, basis: string, cancel: boolean) => {
           await row(id);
@@ -296,7 +297,8 @@ test('225 个人待遇从任职薪酬核给、取消及查阅原件', async ({ p
 test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, browser, baseURL },info) => {
   test.setTimeout(300000);
   await signIn(page);
-  const x = await twoPosts(page);
+  const name = '许澄 ' + randomUUID().slice(0, 8);
+  const x = await twoPosts(page, { name });
   const group = async (id: string, code: string, basis: string, payDay: number, from: string) => {
     const g = await postAwardFixture(page, 'payroll/groups', {
       code: code + randomUUID().slice(0, 5),
@@ -392,7 +394,7 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
     await expect(reader.getByRole('button', { name: /执行试算|试算本期各岗|取消试算/ })).toHaveCount(0);
     await expect(reader.getByText('本期各岗应计合计')).toHaveCount(0);
     expect((await request(reader, 'GET', '/api/v1/payroll/trials/' + hidden)).status).toBe(404);
-    await deskRow(page, '许澄', x.assignment);
+    await deskRow(page, name, x.assignment);
     const batch = page.getByRole('button', { name: '试算本期各岗' });
     await expect(batch).toBeEnabled();
     const before = db('SELECT count(*) FROM payroll.trial');
@@ -520,4 +522,12 @@ for (const zoomed of [false, true]) {
       }
     },
   );
+}
+
+for (const zoomed of [false, true]) {
+  test('036 计薪归属授予、跨页取消与单岗试算 ' + (zoomed ? '原生 200%' : '1440×900'), async ({ page }) => {
+    test.setTimeout(360000);
+    const { payrollAttributionWorkflow } = await import('./payroll-attribution-workflow');
+    await payrollAttributionWorkflow(page, zoomed);
+  });
 }

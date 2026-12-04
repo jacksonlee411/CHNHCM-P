@@ -163,6 +163,10 @@ func (u *purposeUnit) checkTarget(ctx context.Context, kind, id string, period f
 	if !grant.Allowed || !slices.Contains(grant.ReadFields, "name") {
 		return f.Fail(403, "ACCESS_DENIED", "绑定目标不可读")
 	}
+	return u.activePurposeTarget(ctx, kind, id, period, locked)
+}
+
+func (u *purposeUnit) activePurposeTarget(ctx context.Context, kind, id string, period f.Period, locked bool) error {
 	if kind == "bu" {
 		if locked {
 			var target string
@@ -325,6 +329,10 @@ func (s *Store) CheckPurpose(ctx context.Context, c f.Credentials, id string, in
 }
 
 func (u *purposeUnit) resolvePurpose(ctx context.Context, in org.PurposeCheck, locked bool) ([]org.LegalAdoption, error) {
+	return u.resolvePurposeTargets(ctx, in, locked, u.checkTarget)
+}
+
+func (u *purposeUnit) resolvePurposeTargets(ctx context.Context, in org.PurposeCheck, locked bool, check func(context.Context, string, string, f.Period, bool) error) ([]org.LegalAdoption, error) {
 	version, e := u.Head(ctx)
 	if e != nil {
 		return nil, e
@@ -344,7 +352,7 @@ func (u *purposeUnit) resolvePurpose(ctx context.Context, in org.PurposeCheck, l
 		}
 		for _, r := range rows {
 			if slices.Contains(p.Bindings, r.Revision) {
-				if e = u.checkTarget(ctx, r.Kind, r.Target, p.Period, locked); e != nil {
+				if e = check(ctx, r.Kind, r.Target, p.Period, locked); e != nil {
 					return nil, e
 				}
 			}

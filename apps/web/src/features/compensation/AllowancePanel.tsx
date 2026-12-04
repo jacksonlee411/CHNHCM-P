@@ -220,7 +220,7 @@ export function AllowancePanel({
     return (
       <ObjectForm>
         <HistoryNotice
-          label={location.state?.payrollSource ? '返回工资试算' : '返回个人待遇'}
+          label={location.state?.payrollSource ? (location.state.returnLabel || '返回工资试算') : '返回个人待遇'}
           onReturn={back}
         />
         {original.error && <Alert severity="error">{original.error}</Alert>}

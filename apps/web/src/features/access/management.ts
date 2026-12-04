@@ -60,7 +60,7 @@ export const captions: Record<string, string> = {
   componentId: '基本工资组成',
   note: '办理说明',
   payroll: '工资核算', rule: '按日用途规则', legalentity: '法律实体', legalpurpose: '主体用途',
-  payroll_member:'计薪归属',payroll_group:'工资组',
+  assignment_population:'按部门匹配任职',payroll_attribution:'按计薪归属',payroll_member:'指定计薪任职',payroll_group:'工资组',
   reason: '原因',
   audit: '办理来源',
   usageState: '占用状态',
@@ -96,9 +96,11 @@ export const pages = (rights: string[] = []) =>
       grants: ['assign', 'delegate'],
     })[area].some((r) => rights.includes(r)),
   );
-export const targetName = (v: View, id: string) =>
+export const isSelectionScope = (kind?: string) =>
+  kind === 'assignment_population' || kind === 'payroll_attribution';
+export const targetName = (v: View, id: string, kind?: string) =>
   [...(v.targets ?? []), ...(v.owners ?? [])]
-    .filter((t) => t.id === id)
+    .filter((t) => t.id === id && (kind ? t.kind === kind : !isSelectionScope(t.kind)))
     .map((t) => [t.code, t.name].filter(Boolean).join(' · '))[0] ||
   (id ? '原范围 ' + id : '待指定归属');
 export const versionName = (v: Definition) => v.kind === 'role' ? v.name : v.name + ' · V' + v.number;

@@ -39,9 +39,9 @@ async function enterRaiseParts(page: Page) {
 // Use the same monthly pay group in all three periods. The zero tax and
 // contribution decisions are synthetic prerequisites for a formal settlement.
 async function springPayroll(page: Page, sample: Awaited<ReturnType<typeof preparePay>>) {
-  const group = await readySingleCalendar(page, sample, '2027-03', true);
+  const { id: groupId } = await readySingleCalendar(page, sample, '2027-03', true);
   for (const month of ['2027-04', '2027-05'])
-    await postAwardFixture(page, 'payroll/member-calendars', { groupId: group, month, payDate: '' });
+    await postAwardFixture(page, 'payroll/member-calendars', { groupId, month, payDate: '' });
   await postAwardFixture(page, 'payroll/mappings', {
     componentId: sample.componentId,
     purpose: 'BASE_PAY',

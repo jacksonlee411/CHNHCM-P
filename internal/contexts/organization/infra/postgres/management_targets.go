@@ -3,11 +3,15 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	department "chnhcm.local/chnhcm/internal/contexts/organization/domain/department"
+	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"chnhcm.local/chnhcm/internal/platform/rulesource"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -68,4 +72,64 @@ func (s *Store) ManagementTargets(ctx context.Context, ids []string) ([]access.T
 		}
 	}
 	return out, nil
+}
+
+// X03 authorizes the directory. M02 verifies the same payroll designation and
+// required bindings used for a payment, returning only the effective entity label.
+func (s *Store) PayrollPayers(ctx context.Context, groups []access.PayerContext, day string, protect bool) (map[access.PayerContext]access.ScopeValue, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.historyCatalog.Enter()
+	defer s.historyCatalog.Leave()
+	u := &unit{tx: tx, instance: s.Instance, catalog: &s.historyCatalog}
+	ent, err := u.Enterprise(ctx, protect)
+	if err != nil {
+		return nil, err
+	}
+	byEntity := make(map[string][]access.PayerContext)
+	var ids []string
+	for _, group := range groups {
+		if _, seen := byEntity[group.Entity]; !seen {
+			ids = append(ids, group.Entity)
+		}
+		if !slices.Contains(byEntity[group.Entity], group) {
+			byEntity[group.Entity] = append(byEntity[group.Entity], group)
+		}
+	}
+	if protect {
+		_, err = tx.Exec(ctx, `SELECT legal_entity_id FROM organization.legal_entity
+ WHERE instance_id=$1 AND enterprise_id=$2 AND legal_entity_id=ANY($3::uuid[]) ORDER BY legal_entity_id FOR SHARE`, s.Instance, ent.ID, ids)
+		if err != nil {
+			return nil, err
+		}
+	}
+	lu := &legalentityUnit{unit: u, enterprise: ent}
+	states, err := lu.legalentityCurrent(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	start, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return nil, err
+	}
+	span := f.Period{From: day, Until: start.AddDate(0, 0, 1).Format(time.DateOnly)}
+	result := make(map[access.PayerContext]access.ScopeValue)
+	for _, state := range states {
+		t := state.Timeline
+		pu := purposeUnit{legalentityUnit: lu, entity: state, Store: rulesource.Store[org.LegalPurpose]{SQL: purposeSQL, Tx: tx, Instance: s.Instance, Owner: t.ID}}
+		for _, group := range byEntity[t.ID] {
+			facts, e := pu.resolvePurposeTargets(ctx, org.PurposeCheck{Role: "payroll", Period: span, BU: group.BU, Location: group.Location}, protect, pu.activePurposeTarget)
+			if e != nil {
+				var fault *f.Fault
+				if errors.As(e, &fault) && (fault.Status == 409 || fault.Status == 404) {
+					continue
+				}
+				return nil, e
+			}
+			result[group] = access.ScopeValue{ID: t.ID, Code: t.Code, Name: facts[0].EntityName, Revision: facts[0].EntityRevision}
+		}
+	}
+	return result, nil
 }

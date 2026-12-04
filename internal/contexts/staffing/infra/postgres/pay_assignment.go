@@ -52,7 +52,11 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 			return out, e
 		}
 	}
-	allowed, e := s.EmploymentQuery(ctx, tx, subject, "read", access.QueryTerm{Assignment: id, Person: a.Person, Employer: a.Employer, Department: currentDepartment, CurrentDepartment: currentDepartment}, false)
+	query := access.QueryTerm{Assignment: id, Person: a.Person, Employer: a.Employer, Department: currentDepartment, CurrentDepartment: currentDepartment, CurrentDay: currentDay}
+	if todayGrade != nil {
+		query.CurrentGrade = todayGrade.ID
+	}
+	allowed, e := s.EmploymentQuery(ctx, tx, subject, "read", query, false)
 	if e != nil {
 		return out, e
 	}
@@ -62,6 +66,12 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 	out = st.PayAssignment{BU: bu, CurrentDepartment: currentDepartment, RecordNumber: a.RecordNumber, Cancelled: a.Cancelled, Person: a.Person, Assignment: id, Employment: a.Employment, Employer: a.Employer, Source: a.SourceVersion, Department: a.Department, Job: a.Job, From: a.From, Until: a.Until}
 	if todayGrade != nil {
 		out.CurrentGrade = todayGrade.ID
+	}
+	// A month can begin before this assignment exists. Let period readers advance
+	// to its first day instead of treating the entire month as inactive.
+	if !a.Cancelled && day < a.From {
+		out.NextChange = a.From
+		return out, nil
 	}
 	var grade *h.GradeRef
 	e = tx.QueryRow(ctx, `SELECT department_id,job_id,grade_ref,coalesce(location_id::text,''),lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.Department, &out.Job, &grade, &out.Location, &out.SegmentFrom, &out.SegmentUntil)
@@ -108,6 +118,25 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 		out.JobRecord = r.ID
 	}
 	return out, nil
+}
+
+// OriginalPayPeriods projects only the dates of the pinned M04 revision.
+func (s *Store) OriginalPayPeriods(ctx context.Context, assignment, source string, span foundation.Period) ([]foundation.Period, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT lower(active)::text, upper(active)::text FROM (
+        SELECT period * daterange($4,$5,'[)') AS active FROM staffing.assignment_segment
+        WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period && daterange($4,$5,'[)')
+    ) segments ORDER BY lower(active)`, s.Instance, assignment, source, span.From, span.Until)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (v foundation.Period, err error) {
+		err = row.Scan(&v.From, &v.Until)
+		return
+	})
 }
 
 // PayCoverageChanged compares the immutable term segments actually covering this payroll period.

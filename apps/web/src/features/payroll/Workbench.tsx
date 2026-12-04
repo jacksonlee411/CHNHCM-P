@@ -16,6 +16,7 @@ import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../share
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { useRuleSubmission } from '../readiness/useRuleSubmission';
 import { awardLabels } from '../compensation/basePay';
+import { bonusRosterPath } from '../compensation/BonusCycles';
 import { money } from '../compensation/rates';
 import './workbench.css';
 import { settlementLink } from './SettlementForm';
@@ -72,26 +73,37 @@ export function Workbench({ session }: { session: Session }) {
     setParams(next, { replace: true });
   }, [access, period, term, params, query.page, setParams]);
   const path = { assignmentId: term };
-  useDetailOpener(!!person && !!access);
-  const [historyFor, setHistoryFor] = useState('');
+  const [historyFor, setHistoryFor] = useState(() =>
+    window.history.state?.detailOpener?.startsWith('pay-source-') ? term : '',
+  );
   const past = useRead(
-    person?.history && historyFor === term ? term : undefined,
-    () => api.GET(base, { params: { path } }).then(unwrap),
+    person?.history && historyFor === term ? JSON.stringify([session.subjectId, term, period, person.periodOnly, person.trials, person.sources]) : undefined,
+    () => api.GET(base, { params: { path, query: person?.periodOnly ? { period } : {} } }).then(unwrap),
     'fresh',
   );
+  useDetailOpener(!!person && !!access && (historyFor !== term || !!past.data));
+  const passiveResult = useRef(false);
   const result = useRead(
     person && trial
       ? JSON.stringify([
+          session.subjectId,
           term,
           period,
           trial,
+          person.runAllowed,
           person.history,
           person.history
             ? person.trials?.find((t) => t.id === trial)?.status
             : person.sources?.map((s) => s.revision),
         ])
       : undefined,
-    () => api.GET('/api/v1/payroll/trials/{id}', { params: { path: { id: trial } } }).then(unwrap),
+    () => {
+      const poll = passiveResult.current;
+      passiveResult.current = false;
+      return api.GET('/api/v1/payroll/trials/{id}', {
+        params: { path: { id: trial }, query: { actions: true, passive: poll } },
+      }).then(unwrap);
+    },
     'fresh',
   );
   const [draft, setDraft] = useState<Draft>(),
@@ -135,6 +147,7 @@ export function Workbench({ session }: { session: Session }) {
       close();
       desk.invalidate();
       result.invalidate();
+      past.invalidate();
     }
   };
   const execute = async (work: () => Promise<void>) => {
@@ -239,16 +252,21 @@ export function Workbench({ session }: { session: Session }) {
     setSelection(changes);
   };
   const { refresh } = desk;
+  const refreshResult = result.refresh;
   useEffect(() => {
     if (!access) return;
     const timer = window.setTimeout(() => {
       if (document.visibilityState === 'visible') {
         passive.current = true;
         refresh();
+        if (trial) {
+          passiveResult.current = true;
+          refreshResult();
+        }
       }
     }, 10000);
     return () => clearTimeout(timer);
-  }, [refresh, access]);
+  }, [refresh, refreshResult, trial, access]);
   const lostAccess = desk.status === 401 || desk.status === 403 || desk.status === 404;
   useEffect(() => {
     if ((access && !access.configure) || lostAccess) {
@@ -322,12 +340,25 @@ export function Workbench({ session }: { session: Session }) {
     </>
   );
   const sourceLine = (s: Source, editable: boolean) => (
-    <Stack key={s.deliveryId + s.from} spacing={0.5} alignItems="flex-start">
+    <Stack key={s.deliveryId + s.revision + s.from} spacing={0.5} alignItems="flex-start">
       <Typography>
-        {s.name || awardLabels[s.action]} · {s.from}
+        {s.name || awardLabels[s.action]}{s.bonus?.withdrawn && ' · 已撤回'} · {s.from}
         {s.until && ' 至 ' + s.until + ' 前'} · {money(s.amount)} 元/
         {s.frequency === 'ONCE' ? '次' : s.frequency === 'YEAR' ? '年' : s.frequency === 'DAY' ? '日' : '月'}
       </Typography>
+      {!editable && person?.history && s.awardId && s.revision && (
+        <Link
+          id={'pay-source-' + s.deliveryId + '-' + s.from + (s.bonus?.revisionId ? '-' + s.revision : '')}
+          onClick={rememberDetailOpener}
+          state={{ payrollSource: true, returnLabel: '返回工资工作台' }}
+          to={s.bonus ? bonusRosterPath(s.bonus) : '/personnel/employees/' + person.personId + '/assignments/' + term + '?' +
+            new URLSearchParams(s.sourceId
+              ? { tab: 'pay', allowanceId: s.awardId, allowanceRevision: s.revision }
+              : { tab: 'pay', award: s.awardId, awardRevision: s.revision })}
+        >
+          {s.bonus ? '查看奖金授予原件' : s.sourceId ? '查看待遇原件' : '查看核定原件'}
+        </Link>
+      )}
       {s.issue && (
         <Alert severity="warning">
           {s.issue}
@@ -504,7 +535,7 @@ export function Workbench({ session }: { session: Session }) {
                   </ObjectDetailField>
                 )}
                 <ObjectDetailSection
-                  title={person.sources?.some((v) => v.sourceId) ? '本期工资输入' : '本期基本工资输入'}
+                  title={person.sources?.some((v) => v.sourceId || v.bonus) ? '本期工资输入' : '本期基本工资输入'}
                 >
                   {person.sources?.map((s) => sourceLine(s, true))}
                   {!person.sources?.length && <Typography>本期没有适用的基本工资输入。</Typography>}
@@ -557,7 +588,7 @@ export function Workbench({ session }: { session: Session }) {
                   <TrialFacts
                     value={availableResult}
                     history={person.history}
-                    canCancel={!!person.runAllowed && !blocked}
+                    canCancel={!!availableResult.canCancel && !blocked}
                     cancel={() =>
                       void execute(async () => {
                         unwrap(
@@ -573,8 +604,8 @@ export function Workbench({ session }: { session: Session }) {
                   />
                 )}
                 {person.history && (
-                  <details onToggle={(e) => setHistoryFor(e.currentTarget.open ? term : '')}>
-                    <summary>查看历次工资核定</summary>
+                  <details open={historyFor === term} onToggle={(e) => setHistoryFor(e.currentTarget.open ? term : '')}>
+                    <summary>{person.periodOnly ? '本期工资来源' : '查看历次工资核定'}</summary>
                     {past.data?.sources.map((s) => sourceLine(s, false))}
                   </details>
                 )}

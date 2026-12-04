@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/url"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type managementFixture struct {
@@ -45,6 +47,8 @@ func TestAccessManagementUpgradeRetainsRevokedAssignments(t *testing.T) {
 			switch table {
 			case "principal":
 				row += " - 'management_owner'"
+			case "grant_assignment":
+				row += " - 'attribution'"
 			case "security_event":
 				row += " - ARRAY['session_ref','export_object_type','export_fields','export_rows']"
 			}
@@ -414,8 +418,25 @@ func TestAccessManagementDelegationAndSharedVersions(t *testing.T) {
 	if m.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1", own) != 1 {
 		t.Fatal("original grant binding lost")
 	}
-	m.cmd(m.root, access.ManagementCommand{Operation: "mandate.revoke", Subject: limitedID, ID: mandate}, 200)
+	// Even a writer with direct table access cannot change the original ceiling
+	// while revoking it, reinstate it, or erase the original mandate.
+	rejectChange := func(query string) {
+		t.Helper()
+		_, err := m.admin.Exec(m.ctx, query, m.instance, mandate)
+		var constraint *pgconn.PgError
+		if !errors.As(err, &constraint) || constraint.Code != "23514" || constraint.Message != "management mandate terms are immutable" {
+			t.Fatalf("expected the mandate terms to be protected, got %v", err)
+		}
+	}
+	rejectChange("UPDATE access.management_mandate SET max_proxy_days=2,revoked_at=clock_timestamp() WHERE instance_id=$1 AND id=$2")
+	withdraw := access.ManagementCommand{Operation: "mandate.revoke", Request: id(), Subject: limitedID, ID: mandate}
+	m.cmd(m.root, withdraw, 200)
+	m.cmd(m.root, withdraw, 200)
 	limited.call("GET", "/api/v1/access/accounts", nil, "", 403)
+	withdraw.Request = id()
+	m.cmd(m.root, withdraw, 409)
+	rejectChange("UPDATE access.management_mandate SET revoked_at=NULL WHERE instance_id=$1 AND id=$2")
+	rejectChange("DELETE FROM access.management_mandate WHERE instance_id=$1 AND id=$2")
 }
 
 func TestAccessManagementScopedCredentialAndExpiry(t *testing.T) {
