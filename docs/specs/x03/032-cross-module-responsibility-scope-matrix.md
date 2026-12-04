@@ -55,14 +55,14 @@ HR 负责人用本目录确定员工、经理和专业经办人能看什么、�
 
 ## 4 路线图接入与验收
 
-基本工资经办员可分别发布首次定薪、调薪、更正或撤去职责。重新采用计划时须在同一职责列明采用权。发给每名经办人的部门、实际职级和准用计划逐份保存。同一人按不同部门负责不同计划时分开发放。工资核算员的责任主体、核算配置和工资组接入归 M10 专项。[基本工资经办实测](../../verification/031-assignment-base-pay-write-access.md)
+基本工资经办员可分别发布首次定薪、调薪、更正或撤去职责。重新采用计划时须在同一职责列明采用权。发给每名经办人的部门、实际职级和准用计划逐份保存。同一人按不同部门负责不同计划时分开发放。工资核算员按薪资责任主体、核算配置和工资组逐份授权的实施范围见 [036 计划](../../plans/036-payroll-group-authorization.md#grant-scope)。[基本工资经办实测](../../verification/031-assignment-base-pay-write-access.md)
 
 | 顺序 | 合同及责任 | 如何判定接入 |
 | --- | --- | --- |
 | 核对现有基础 | 027 至 030 提供账户、委派、版本、本职与代理、部门和岗位样本及定向查询。500 提供人员与任职的分工。 | 复用已有授权记录及来源。用部门、从属岗位和多任职名录对照粒度。定向查询的验收只证明原查询范围。[028](028-local-account-and-authorization.md) · [500 路线图交接](../../archive/plans/500-personnel-roadmap.md) |
 | 对照薪酬制度与工资原笔 | 210 定义薪酬制度配置，214 接入个人基本工资。M09 分别维护制度记录和个人核定。 | 查计划、查制度金额、查个人金额、办理新核定分别核权。已有核定及原采用按现权查回。[210 制度路线图](../../archive/plans/210-compensation-configuration-roadmap.md) · [214 个人工资计划](../../archive/plans/214-assignment-base-pay-rollout.md) |
 | 031 首次按责任范围办理 | A 牵头 X03 的范围与授撤，M02/M04 提供组织和任职事实，C 核对 M09 计划与工资保存。 | 一次授予覆盖同组多人的合格任职。人员进入或离开范围、隔离主兼岗、计划限制和保存撤权竞争均可复验。[031](../../archive/plans/031-assignment-base-pay-write-access.md) · [交接 #52](https://github.com/jacksonlee411/CHNHCM-P/issues/52) |
-| 223 承接基本工资来源与试算 | C 第一阶段已记录月薪、年薪一次保存、自动下发和试算的本地验收。工资核定和计薪各有自己的业务权限。 | A 在同一候选上已核对撤权与工资保存的三种先后，C 固定环境复签待登记。223 第二、三阶段按 C 路线图推进。[223 阶段与实测](https://github.com/jacksonlee411/CHNHCM-P/blob/2f5de25521b466caaa4ad5402aa5b8ecb6d22f6a/docs/plans/223-compensation-payroll-roadmap.md#stage-one) · [031 两会话实测](../../verification/031-assignment-base-pay-write-access.md#4-两会话工资保存) |
+| 223 承接基本工资来源与试算 | C 第一阶段已记录月薪、年薪一次保存、自动下发和试算的本地验收。工资核定和计薪各有自己的业务权限。 | A 已核对撤权与工资保存的三种先后，C 已在固定工资环境复核两岗原件并登记。[031 工资端复验](../../verification/031-assignment-base-pay-write-access.md#c-t04) 223 第二、三阶段按 C 路线图推进。[223 阶段与实测](https://github.com/jacksonlee411/CHNHCM-P/blob/2f5de25521b466caaa4ad5402aa5b8ecb6d22f6a/docs/plans/223-compensation-payroll-roadmap.md#stage-one) · [031 两会话实测](../../verification/031-assignment-base-pay-write-access.md#4-两会话工资保存) |
 
 工资查询和试算分别核验金额读权、运行权、任职信息与原核定。225 接入后，查询、试算和任职归组可选企业或指定计薪任职。工资组维护和成员日历可选企业或指定工资组。工资定义、建期和共享项目对应按企业配置职责办理。各职责沿用角色、范围与字段策略。工资金额是查询清单中的独立字段。核对支付主体还须具备法律实体名称读取及主体用途校验权。工作台、试算提交、历史和原号查回由 M10 逐岗复核当前权限。[角色目录及范围约束](../../../internal/contexts/access/application/management.go) · [225 分项验收](../../verification/225-payroll-product-acceptance.md)
 

@@ -23,7 +23,9 @@
 
 ## 待启动计划
 
-当前登记为零。
+| 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
+| --- | --- | --- | --- |
+| [036 工资核算员按主体、核算配置与工资组授权实施方案](../../plans/036-payroll-group-authorization.md) | active | not_started | 原位 |
 
 <a id="catalog-review"></a>
 
@@ -144,7 +146,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（107）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（13）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
+[业务验收（107）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（128）](#evidence-review) · [实施评审与问题排查（13）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（23）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -360,6 +362,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 036、028、032、034、035、221、225 | [CHNHCM-036 工资核算员按组授权实施方案评审](../../verification/036-payroll-group-authorization-plan-review.md) | 2026-12-04 定稿 | 六轮方案评审通过，产品实施尚未启动。既有 225 全权合计首跑缺失，同版本两次复验通过，原因待定位。 | 本仓报告 |
 | 513、123、212、215、313 | [CHNHCM-513 生效日期与办理目标整改实施方案评审](../../verification/513-implementation-plan-review.md) | 2026-12-02 定稿 | 前三轮退回项已修订，第四轮未发现新增方案问题。十项实施方案通过，产品整改待启动。 | 本仓报告 |
 | 409、316、406、028 | [CHNHCM-409 业务对象目录方案评审](../../verification/409-business-object-catalog-review.md) | 2026-12-02 定稿 | 采纳修订后的方案，可开始实施。 [后续记录](../../verification/409-business-object-catalog.md) | 本仓报告 |
 | 225、223、221、224、316 | [CHNHCM-225 双任职双日历与个人待遇实施方案评审](../../verification/225-two-calendar-plan-review.md) | 2026-12-02 定稿 | 四轮方案评审通过。双岗首验、并行待遇和共享映射各有签收条件，产品执行待启动。 | 本仓报告 |
