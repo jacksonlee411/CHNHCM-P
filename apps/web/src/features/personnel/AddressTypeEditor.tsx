@@ -135,7 +135,7 @@ export function AddressTypeEditor({
     }
   }
   async function submit() {
-    if (busy || stale || (!dirty && !uncertain)) return;
+    if (busy || stale || (!!basis && !dirty && !uncertain)) return;
     const command = uncertain ?? {
       submissionId: crypto.randomUUID(),
       ...(basis
@@ -176,7 +176,7 @@ export function AddressTypeEditor({
     }
   }
   const disabled = busy || !!uncertain;
-  const title = stopping ? '停用地址类型' : basis ? '更正地址类型' : '新增地址类型';
+  const title = stopping ? '停用地址类型' : basis ? '更正地址类型' : '新建地址类型';
   const dateField = (
     <ObjectTextField
       id="type-stop"
@@ -199,7 +199,7 @@ export function AddressTypeEditor({
             type="submit"
             form="address-type-form"
             variant="contained"
-            disabled={busy || stale || (!dirty && !uncertain)}
+            disabled={busy || stale || (!!basis && !dirty && !uncertain)}
           >
             {uncertain ? '重试保存' : '保存'}
           </Button>

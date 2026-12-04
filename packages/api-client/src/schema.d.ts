@@ -6471,6 +6471,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compensation/plans/{id}/navigation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["navigateCompensationPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/compensation/plans/{id}/on-date": {
         parameters: {
             query?: never;
@@ -8383,6 +8399,7 @@ export interface components {
             writable: string[];
         };
         CompensationPlanDetail: {
+            selectedRecordIsFuture?: boolean;
             scopeDimensions: ("legalEntity" | "jobFamily" | "grade")[];
             units: {
                 [key: string]: string;
@@ -31564,6 +31581,41 @@ export interface operations {
                 };
             };
             /** @description Request rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    navigateCompensationPlan: {
+        parameters: {
+            query: {
+                direction: "current" | "previous" | "next";
+                q?: string;
+                status?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Position and neighbors within the authorized plan query */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentNavigationPage"];
+                };
+            };
+            /** @description Request rejected or anchor outside the current query */
             default: {
                 headers: {
                     [name: string]: unknown;

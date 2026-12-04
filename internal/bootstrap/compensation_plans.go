@@ -113,6 +113,15 @@ func (a *API) compensationPlanRoutes(mux *http.ServeMux) {
 		v, e := a.Runtime.Compensation.ReadPlan(r.Context(), credentials(r), r.PathValue("id"), q.Get("recordId"))
 		respond(w, 200, v, e)
 	})
+	mux.HandleFunc("GET "+base+"/{id}/navigation", func(w http.ResponseWriter, r *http.Request) {
+		q, e := queryValues(r, "direction", "q", "status")
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Compensation.NavigatePlan(r.Context(), credentials(r), r.PathValue("id"), q.Get("direction"), c.RateQuery{Q: q.Get("q"), Status: q.Get("status")})
+		respond(w, 200, v, e)
+	})
 	mux.HandleFunc("GET "+base+"/{id}/on-date", func(w http.ResponseWriter, r *http.Request) {
 		q, err := queryValues(r, "businessAt")
 		if err != nil {

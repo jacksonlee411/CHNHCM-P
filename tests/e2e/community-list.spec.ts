@@ -126,7 +126,7 @@ test('TL326/331 查询者、真实字段裁剪、撤权及迟到真实响应', a
   const readContext = await browser.newContext();
   try {
     const reader = await readContext.newPage(); await login(reader, true); await query(reader, fixture.prefix);
-    await expect(reader.getByRole('link', { name: '新建', exact: true })).toBeDisabled();
+    await expect(reader.getByRole('link', { name: '新建', exact: true })).toHaveCount(0);
     await reader.setViewportSize({ width: 899, height: 900 }); await query(reader, fixture.items[72].code); await expect(reader.locator('.list-row-metadata')).toContainText('未生效');
     await query(reader, fixture.items[22].code); expect(await reader.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await expect(reader.getByRole('link', { name: fixture.items[22].name, exact: true })).toBeVisible();
     await policy(reader, async (where, mutate) => {

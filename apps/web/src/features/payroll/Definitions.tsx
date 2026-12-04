@@ -27,8 +27,8 @@ export function Definitions({ session }: { session: Models['Principal'] }) {
   const [id, setId] = useState(''),
     [day, setDay] = useState(''),
     [draft, setDraft] = useState<Definition>();
-  const [dirty, setDirty] = useState(false),
-    [error, setError] = useState(''),
+  const baseline = useRef<Definition | undefined>(undefined);
+  const [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false);
   const key = useRef(''),
@@ -43,9 +43,12 @@ export function Definitions({ session }: { session: Models['Principal'] }) {
   }, []);
   const reset = () => {
     setDraft(undefined);
-    setDirty(false);
+    baseline.current = undefined;
   };
-  const exit = useDraftExit(!!draft && dirty, () => committed.current, reset);
+  const original = baseline.current;
+  const dirty = !!draft && !!original && (draft.code !== original.code || draft.name !== original.name ||
+    draft.from !== original.from || (draft.rule || Object.keys(rules)[0]) !== (original.rule || Object.keys(rules)[0]));
+  const exit = useDraftExit(dirty, () => committed.current, reset);
   const data = view.data?.manageDefinitions ? view.data : undefined;
   const all = data?.definitions || [];
   const rows = all.filter(
@@ -61,9 +64,7 @@ export function Definitions({ session }: { session: Models['Principal'] }) {
     opener.current = action;
     setError('');
     setNotice('');
-    setDirty(false);
-    setDraft(
-      action === 'new' || !current
+    const initial: Definition = action === 'new' || !current
         ? {
             from: data.defaultEffectiveDate,
             code: '',
@@ -72,8 +73,9 @@ export function Definitions({ session }: { session: Models['Principal'] }) {
             frequency: 'MONTH',
             runType: 'REGULAR',
           }
-        : { ...current, expectedVersion: head?.revision },
-    );
+        : { ...current, expectedVersion: head?.revision };
+    baseline.current = initial;
+    setDraft(initial);
   };
   const save = async (input: Definition, request: string) => {
     if (busy) return;
@@ -112,7 +114,6 @@ export function Definitions({ session }: { session: Models['Principal'] }) {
   const change = (v: Partial<Definition>) => {
     if (draft) {
       setDraft({ ...draft, ...v });
-      setDirty(true);
       key.current = crypto.randomUUID();
     }
   };

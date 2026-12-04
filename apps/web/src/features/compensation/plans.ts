@@ -18,6 +18,10 @@ const base = '/api/v1/compensation/plans';
 export const planContext = () => api.GET('/api/v1/compensation/plans/create-context').then(unwrap);
 export const listPlans = (query: { q?: string; status?: string; page: number; pageSize: number }) =>
   api.GET(base, { params: { query } }).then(unwrap);
+export const navigatePlan = (query: URLSearchParams, id: string, direction: 'current' | 'previous' | 'next', signal: AbortSignal) =>
+  api.GET('/api/v1/compensation/plans/{id}/navigation', {
+    signal, params: { path: { id }, query: { direction, q: query.get('q') || undefined, status: query.get('status') || undefined } },
+  });
 export const readPlan = (id: string, recordId?: string) =>
   api
     .GET('/api/v1/compensation/plans/{id}', { params: { path: { id }, query: { recordId } } })

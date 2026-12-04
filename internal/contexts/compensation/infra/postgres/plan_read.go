@@ -3,6 +3,9 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
 	"slices"
 	"strings"
 	"time"
@@ -16,7 +19,7 @@ import (
 
 func (u *unit) planOptions(ctx context.Context, fields []string) (c.PlanOptions, bool, error) {
 	out := c.PlanOptions{ScopeDimensions: []string{}, Units: map[string]string{}}
-	for _, f := range []string{"MONTH", "YEAR", "DAY","HOUR", "ONCE"} {
+	for _, f := range []string{"MONTH", "YEAR", "DAY", "HOUR", "ONCE"} {
 		out.Units[f], _ = d.FrequencyUnit(f)
 	}
 	if has(fields, "scope") {
@@ -65,6 +68,48 @@ func (s *Store) PlanContext(ctx context.Context, cred foundation.Credentials) (o
 	})
 	return
 }
+
+const planSelection = ` FROM compensation.plan h JOIN LATERAL (
+		 SELECT p.* FROM compensation.plan_period p WHERE p.instance_id=h.instance_id AND p.plan_id=h.id ORDER BY (p.start_date <= $3::date) DESC, CASE WHEN p.start_date <= $3::date THEN p.start_date END DESC, p.start_date LIMIT 1
+		) p ON true JOIN compensation.plan_revision r ON (r.instance_id,r.plan_id,r.record_id,r.revision)=(p.instance_id,p.plan_id,p.record_id,p.revision)
+		WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND ($4='' OR ($5 AND strpos(lower(h.code),lower($4))>0) OR ($6 AND strpos(lower(p.name),lower($4))>0))
+		AND ($7='' OR (CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active AND p.valid_period @> $3::date THEN 'ACTIVE' ELSE 'INACTIVE' END)=$7)`
+const planOrder = "CASE WHEN $5 THEN h.code END,h.id"
+
+func (s *Store) planQueryArgs(u *unit, q c.RateQuery, fields []string) []any {
+	return []any{s.Instance, u.enterprise.ID, u.today, strings.TrimSpace(q.Q), has(fields, "code"), has(fields, "name"), q.Status}
+}
+
+func (s *Store) NavigatePlan(ctx context.Context, cred foundation.Credentials, id, direction string, q c.RateQuery) (out c.PlanNavigation, err error) {
+	offsets := map[string]int{"current": 0, "previous": -1, "next": 1}
+	offset, ok := offsets[direction]
+	if !ok {
+		return out, d.Invalid("direction", "请选择有效的浏览方向")
+	}
+	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
+		read, e := u.requireObjectRead(ctx, planCommands)
+		if e != nil {
+			return e
+		}
+		if q.Status != "" && !has(read.ReadFields, "status") {
+			return denied()
+		}
+		// Resolve the anchor and its destination in one authorized, ordered snapshot.
+		const query = `WITH matches AS (
+    SELECT h.id, row_number() OVER w AS pos, lag(h.id) OVER w AS prev, lead(h.id) OVER w AS next,
+           count(*) OVER () AS total` + planSelection + ` WINDOW w AS (ORDER BY ` + planOrder + `)
+   ) SELECT dest.id::text, dest.prev::text, dest.next::text, coalesce(dest.pos,0), coalesce(dest.total,0)
+     FROM matches anchor LEFT JOIN matches dest ON dest.pos=anchor.pos+$9::int WHERE anchor.id::text=$8`
+		args := append(s.planQueryArgs(u, q, read.ReadFields), id, offset)
+		e = u.tx.QueryRow(ctx, query, args...).Scan(&out.Target, &out.Previous, &out.Next, &out.Position, &out.Count)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return foundation.Fail(409, "M09_PLAN_OUTSIDE_QUERY", "当前记录不在查询结果中")
+		}
+		return e
+	})
+	return
+}
+
 func (s *Store) ListPlans(ctx context.Context, cred foundation.Credentials, q c.RateQuery) (out c.PlanList, err error) {
 	out.Items = []c.Plan{}
 	if q.Page < 1 || q.Size < 1 || q.Size > 100 || q.Page > 1000000 {
@@ -83,16 +128,11 @@ func (s *Store) ListPlans(ctx context.Context, cred foundation.Credentials, q c.
 		if q.Status != "" && !has(v.fields, "status") {
 			return denied()
 		}
-		const selection = ` FROM compensation.plan h JOIN LATERAL (
-		 SELECT p.* FROM compensation.plan_period p WHERE p.instance_id=h.instance_id AND p.plan_id=h.id ORDER BY (p.start_date <= $3::date) DESC, CASE WHEN p.start_date <= $3::date THEN p.start_date END DESC, p.start_date LIMIT 1
-		) p ON true JOIN compensation.plan_revision r ON (r.instance_id,r.plan_id,r.record_id,r.revision)=(p.instance_id,p.plan_id,p.record_id,p.revision)
-		WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND ($4='' OR ($5 AND strpos(lower(h.code),lower($4))>0) OR ($6 AND strpos(lower(p.name),lower($4))>0))
-		AND ($7='' OR (CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active AND p.valid_period @> $3::date THEN 'ACTIVE' ELSE 'INACTIVE' END)=$7)`
-		args := []any{s.Instance, u.enterprise.ID, u.today, strings.TrimSpace(q.Q), has(v.fields, "code"), has(v.fields, "name"), q.Status}
-		if e = u.tx.QueryRow(ctx, "SELECT count(*)"+selection, args...).Scan(&out.Total); e != nil {
+		args := s.planQueryArgs(u, q, v.fields)
+		if e = u.tx.QueryRow(ctx, "SELECT count(*)"+planSelection, args...).Scan(&out.Total); e != nil {
 			return e
 		}
-		rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.head::text,h.code,r.fact,coalesce(p.until_date::text,'')`+selection+" ORDER BY CASE WHEN $5 THEN h.code END,h.id LIMIT $8 OFFSET $9", append(args, q.Size, (q.Page-1)*q.Size)...)
+		rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.head::text,h.code,r.fact,coalesce(p.until_date::text,'')`+planSelection+" ORDER BY "+planOrder+" LIMIT $8 OFFSET $9", append(args, q.Size, (q.Page-1)*q.Size)...)
 		if e != nil {
 			return e
 		}
@@ -165,6 +205,7 @@ func (s *Store) ReadPlan(ctx context.Context, cred foundation.Credentials, id, r
 		if e != nil {
 			return e
 		}
+		out.SelectedRecordIsFuture = has(v.fields, "effectiveDate") && r.Start > u.today
 		out.Dates = []c.DateNode{}
 		if has(v.fields, "effectiveDate") {
 			for _, rr := range state.Records {

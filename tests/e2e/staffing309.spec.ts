@@ -17,6 +17,8 @@ test('309 grade 新建无需输入原因即可一次保存', async ({ page }) =>
   const name = '延迟加载 ' + code;
   const save = page.getByRole('button', { name: '保存', exact: true });
   await page.getByRole('link', {name: '新建', exact: true}).click();
+  await save.press('Enter');
+  await expect(page.getByRole('textbox', { name: '编码', exact: true })).toBeFocused();
   await page.getByRole('textbox', { name: '编码', exact: true }).fill(code);
   await page.getByRole('textbox', { name: '名称', exact: true }).fill(name);
   await page.getByLabel('生效日期').and(page.locator('input')).fill('2026-01-01');

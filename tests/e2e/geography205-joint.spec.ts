@@ -116,7 +116,7 @@ test('地理205 三对象正常菜单：目录更名停选、旧采用保持、�
   await directory(page, 'geo-areas', 'CW');
   await expect(page.getByRole('button', {name: '新增记录', exact: true})).toHaveCount(0);
   await locationMenu(page);
-  await expect(page.getByRole('link', {name: '新建', exact: true})).toBeDisabled();
+  await expect(page.getByRole('link', {name: '新建', exact: true})).toHaveCount(0);
   await page.getByRole('textbox', {name: '搜索编码或名称', exact: true}).fill(code);
   await page.getByRole('button', {name: '查询', exact: true}).click();
   await page.getByRole('link', {name: original.selectedRecord.name, exact: true}).click();

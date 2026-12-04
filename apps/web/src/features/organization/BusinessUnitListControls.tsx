@@ -70,7 +70,7 @@ export function BusinessUnitListControls({
   }, [narrow, anchor, panel]);
   const apply = (values: Record<string, string>) => { awaitingApplied.current = values; onApply(values); closePanel(); };
   return <ListControl title={title}
-    action={createHref && <Button size="small" variant="contained" disabled={!canCreate} component={Link} onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) rememberScroll(); }} to={createHref}>新建</Button>}
+    action={canCreate && createHref && <Button size="small" variant="contained" component={Link} onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) rememberScroll(); }} to={createHref}>新建</Button>}
     more={<>
       <Tooltip title="更多操作"><IconButton ref={more} size="small" aria-label="更多操作" aria-haspopup="menu"
         aria-controls={anchor ? 'bu-list-menu' : undefined} aria-expanded={Boolean(anchor)}

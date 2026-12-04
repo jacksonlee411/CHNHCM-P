@@ -33,6 +33,11 @@ type Draft =
   | { kind: 'group'; input: GroupInput }
   | { kind: 'calendar'; input: CalendarInput }
   | { kind: 'member'; input: MembershipInput };
+// Optional empty fields and the displayed default eligibility have the same form value.
+function draftValues(draft?: Draft) {
+  return JSON.stringify(draft, (key, value) =>
+    value === '' || (key === 'eligibility' && value === 'REGULAR') ? undefined : value);
+}
 type Group = Models['PayrollGroup'];
 function firstPer<T>(rows: T[], key: (v: T) => string | undefined) {
   const seen = new Set<string | undefined>();
@@ -64,8 +69,8 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   const [selected, setSelected] = useState(''),
     [day, setDay] = useState('');
   const [draft, setDraft] = useState<Draft>(),
-    [dirty, setDirty] = useState(false),
     [busy, setBusy] = useState(false);
+  const baseline = useRef<Draft | undefined>(undefined);
   const [error, setError] = useState(''),
     [notice, setNotice] = useState('');
   const [searchDay, setSearchDay] = useState(
@@ -85,7 +90,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   }, []);
   const reset = () => {
     setDraft(undefined);
-    setDirty(false);
+    baseline.current = undefined;
     setError('');
   };
   const back = () => {
@@ -94,10 +99,10 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     if (location.state?.payrollReturn) navigate(-1);
     else requestAnimationFrame(() => (document.getElementById(trigger.current) || head.current)?.focus());
   };
-  const exit = useDraftExit(!!draft && dirty, () => submitted.current, reset);
+  const exit = useDraftExit(!!draft && draftValues(draft) !== draftValues(baseline.current), () => submitted.current, reset);
   const begin = (v: Draft, id: string) => {
+    baseline.current = v;
     setDraft(v);
-    setDirty(false);
     setError('');
     setNotice('');
     submitted.current = false;
@@ -106,7 +111,6 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   };
   const edit = (v: Draft) => {
     setDraft(v);
-    setDirty(true);
     requestKey.current = crypto.randomUUID();
   };
   useLayoutEffect(() => {
@@ -215,7 +219,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
         const r = unwrap(await api.POST('/api/v1/payroll/member-calendars', { params, body: v.input }));
         if (r.unchanged) {
           if (alive.current && same()) {
-            setDirty(false);
+            baseline.current = v;
             setNotice('未检测到变更');
           }
           return;

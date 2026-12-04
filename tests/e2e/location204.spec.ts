@@ -226,7 +226,7 @@ for (const role of ['admin', 'reader'])
         await open(page); const code=await create(page,'澳门'); const saved=await detail(page);
         if(role==='reader'){await page.getByRole('button',{name:'退出',exact:true}).click();await open(page,role);}
         await menu(page);
-        await expect(page.getByRole('link', { name: '新建', exact: true }))[role === 'reader' ? 'toBeDisabled' : 'toBeEnabled']();
+        if (role === 'reader') await expect(page.getByRole('link', { name: '新建', exact: true })).toHaveCount(0); else await expect(page.getByRole('link', { name: '新建', exact: true })).toBeEnabled();
         await expect(page.getByRole('combobox', { name: '国家/地区', exact: true })).toHaveCount(0);
         await expect(page.getByRole('columnheader',{name:'国家/地区',exact:true})).toBeVisible();
         await page.getByRole('textbox',{name:'搜索编码或名称',exact:true}).fill(code);await page.getByRole('button',{name:'查询',exact:true}).click();

@@ -48,7 +48,7 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 import CloseIcon from '@mui/icons-material/Close';
 import { DataGridPage, RecordPage, RecordBackButton, RecordPager, ObjectDetailSheet, ObjectDetailIdentity, ObjectDetailSection, ObjectDetailField, ObjectForm, ObjectTextField, ObjectFormError, ObjectTabPanel, EffectiveDates, StatusChip, UnsavedChangesDialog, HistoryNotice, businessDate, businessPeriod, focusObjectField } from '@chnhcm/ui';
 
-import { useListReturn, usePageTitle } from '../../shared/navigation';
+import { rememberDetailOpener, useDetailOpener, useListReturn, usePageTitle } from '../../shared/navigation';
 import { useObjectNavigation } from './dated/useObjectNavigation';
 import { TimelineEditor } from './TimelineEditor';
 import { LifecyclePairDialog } from './LifecyclePairDialog';
@@ -303,12 +303,11 @@ export function ObjectNew({ session }: { session: Session }) {
   const context = useContext();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
   const [values, setValues] = useState<DataFields>({ name: "" });
   const [date, setDate] = useState("");
-  const dateInitialized = useRef(false);
+  const initialDate = useRef<string | undefined>(undefined);
   const [reason, setReason] = useState("");
   const [reasons, setReasons] = useState<Models["Reason"][]>([]);
   const [reasonRevision, retryReasons] = useState(0);
@@ -318,7 +317,7 @@ export function ObjectNew({ session }: { session: Session }) {
   const { flow, sessionBlocked, pending: blockedByPending } = useSubmission({
     channel: businessUnit.submissions, owner: session, resolve: reference => businessUnit.resolve(session, reference),
     send: (body: CreateInput, id) => businessUnitApi.create!(body, { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': id }),
-    onResolved: result => { setError(''); if (result.outcome === 'accepted') { setDirty(false); navigate(`${BU_PATH}/${result.objectId}?${new URLSearchParams({ ...(result.selectedRecordId ? {selectedRecordId:result.selectedRecordId} : {}), back: selectedBack(params.get('back'), result.objectId ?? ''), saved: '1' })}`, { replace: true }); } else context.reload(); },
+    onResolved: result => { setError(''); if (result.outcome === 'accepted') { navigate(`${BU_PATH}/${result.objectId}?${new URLSearchParams({ ...(result.selectedRecordId ? {selectedRecordId:result.selectedRecordId} : {}), back: selectedBack(params.get('back'), result.objectId ?? ''), saved: '1' })}`, { replace: true }); } else context.reload(); },
     onDenied: reference => { flow.submittedId = reference.submissionId; flow.unknown = true; clearRestrictedInput(); context.reload(); },
   });
   const { inFlight: busy, unknown } = flow;
@@ -326,9 +325,8 @@ export function ObjectNew({ session }: { session: Session }) {
     setCode("");
     setValues({ name: "" });
     setDate("");
-    dateInitialized.current = false;
+    initialDate.current = undefined;
     setReason("");
-    setDirty(false);
     flow.clearPayload();
   }, [flow]);
   useEffect(() => {
@@ -340,8 +338,8 @@ export function ObjectNew({ session }: { session: Session }) {
     }
   }, [fieldError, busy]);
   useEffect(() => {
-    if (context.value && !dateInitialized.current) {
-      dateInitialized.current = true;
+    if (context.value && initialDate.current === undefined) {
+      initialDate.current = context.value.defaultEffectiveDate;
       setDate(context.value.defaultEffectiveDate);
     }
   }, [context.value]);
@@ -349,13 +347,15 @@ export function ObjectNew({ session }: { session: Session }) {
     request: signal => businessUnitApi.reasons('CREATE', signal), start: () => setReasonError(''),
     accept: values => { setReasons(values); setReason(previous => selectedReason(previous, values)); }, reject: error => setReasonError(message(error)),
   });
+  const dirty = !!code || Object.values(values).some(Boolean) ||
+    (initialDate.current !== undefined && date !== initialDate.current) ||
+    (!context.denied && reason !== selectedReason('', reasons));
   const leave = useDraftExit(dirty, () => flow.saved, () => {
-    setCode(''); setValues({ name: '' }); setDate(context.value?.defaultEffectiveDate ?? ''); dateInitialized.current = !!context.value; setReason(selectedReason('', reasons)); setFieldError(''); flow.clearPayload(); setDirty(false);
+    setCode(''); setValues({ name: '' }); setDate(initialDate.current ?? ''); setReason(selectedReason('', reasons)); setFieldError(''); flow.clearPayload();
   });
   const changed = (fn: (s: string) => void) => (e: React.SyntheticEvent) => {
     const value = (e.target as HTMLInputElement).value;
     fn(value);
-    setDirty(true);
   };
   const submit = async (event?: React.FormEvent) => {
     event?.preventDefault();
@@ -364,7 +364,7 @@ export function ObjectNew({ session }: { session: Session }) {
     const body: CreateInput = { code, name: values.name ?? '', ...values, effectiveDate: date, operationType: 'CREATE', operationReason: reason };
     const outcome = await flow.submit(body);
     if (outcome.kind === 'saved') {
-      setDirty(false); const result = outcome.result;
+      const result = outcome.result;
       navigate(`${BU_PATH}/${result.objectId}?${new URLSearchParams({ ...(result.selectedRecordId ? {selectedRecordId:result.selectedRecordId} : {}), back: selectedBack(params.get('back'), result.objectId ?? ''), saved: '1' })}`, { replace: true });
     } else if (outcome.kind === 'failed') {
       const error = outcome.error; setError(flow.unknown ? '' : message(error));
@@ -397,7 +397,7 @@ export function ObjectNew({ session }: { session: Session }) {
               <ObjectDetailSection title="基本资料">
                 <ObjectTextField id={`${definition.prefix}-code`} name="code" label={businessUnitFields.code.label} value={code} onChange={changed(setCode)} required disabled={disabled} error={fieldError === 'code'} helperText={fieldError === 'code' ? error : '1 至 40 位字母、数字、下划线或连字符，以字母或数字开头。'} />
                 <DataEditor session={session} values={values} fields={context.value?.capabilities.writeFields ?? definition.fields.map(f => f.key)} writes={context.value?.capabilities.writeFields ?? []} disabled={disabled} prefix={definition.prefix} fieldError={fieldError} error={error} guidance={context.value?.nameGuidance}
-                  onReadDenied={() => { clearRestrictedInput(); context.reload(); }} context={definition.createReferenceContext?.(date, values)} onChange={(field, value) => { setValues(v => ({ ...v, [field]: value })); setDirty(true); }} />
+                  onReadDenied={() => { clearRestrictedInput(); context.reload(); }} context={definition.createReferenceContext?.(date, values)} onChange={(field, value) => setValues(v => ({ ...v, [field]: value }))} />
               </ObjectDetailSection>
               <ObjectDetailSection title="记录信息">
                 <ObjectTextField id={`${definition.prefix}-effectiveDate`} name="effectiveDate" label={businessUnitFields.effectiveDate.label} type="date" value={date} onChange={changed(setDate)} required disabled={disabled} error={fieldError === 'effectiveDate'} helperText={fieldError === 'effectiveDate' ? error : undefined}  />
@@ -425,7 +425,6 @@ export function ObjectDetail({ session }: { session: Session }) {
   const addButton = useRef<HTMLButtonElement>(null);
   const returnAction = useRef<'add' | 'more' | undefined>(undefined);
   const location = useLocation();
-  const purposeTab = useRef<HTMLAnchorElement>(null);
   const navigate = useNavigate();
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
@@ -480,24 +479,21 @@ export function ObjectDetail({ session }: { session: Session }) {
     if ((editing || pairMode) && params.has('saved')) { const next = new URLSearchParams(params); next.delete('saved'); setParams(next, { replace: true }); }
   }, [editing, pairMode]);
   useEffect(() => {
-    if (data && savedOutcome) document.getElementById(`${definition.prefix}-save-result`)?.focus({ preventScroll: true });
-  }, [data, savedOutcome]);
+    if (data && savedOutcome && !location.state?.detailReturn && !window.history.state?.detailOpener) document.getElementById(`${definition.prefix}-save-result`)?.focus({ preventScroll: true });
+  }, [data, savedOutcome, location.key, location.state]);
   const record = data?.selectedRecord;
   const tab = !editing && params.get('tab') === 'history' && data?.capabilities.history ? 'history' : 'basic';
   const hasMoreActions = data && !history && (data.capabilities.correct || data.capabilities.delete || data.capabilities.redate || data.pairInsertion || data.pairDeletion || data.selectionEndContext || data.capabilities.deactivate || data.capabilities.reactivate);
   const title = data ? `${data.code ?? definition.label}${record?.name ? ` · ${record.name}` : ''}` : `${definition.label}详情`;
   usePageTitle(title);
-  useEffect(() => {
-    if (data?.canReadPurposes && location.state?.focusPurposeTab && document.activeElement === document.body) {
-      purposeTab.current?.focus();
-    }
-  }, [data?.canReadPurposes, location.key, location.state]);
+  useDetailOpener(!!data || !!error, error ? definition.prefix + '-detail-error' : definition.prefix + '-basic-tab');
   return <RecordPage
     bodyLabel={`${definition.label}详情正文`}
     ready={!!error || (!!data && loadedKey === `${session.instanceId}/${session.subjectId}/${id}?${readKey}` && (tab !== 'history' || logsReady))}
     identity={<>
       {!definition.singleton && <RecordBackButton component={Link} to={safeBack(params.get('back'))} />}
       <Typography className="record-control-name">{data?.code ?? `${definition.label}详情`}</Typography>
+      {data?.canReadPurposes && !editing && !pairMode && <Button id="legal-entity-purposes" size="small" component={Link} to={`${BU_PATH}/${id}/purposes${location.search}`} onClick={rememberDetailOpener}>用途与绑定</Button>}
       {hasMoreActions && <Tooltip title="更多操作" disableInteractive><span><IconButton ref={moreButton} size="small" aria-label="更多操作" aria-haspopup="menu" aria-expanded={!!moreAnchor} disabled={!data || !!editing} onClick={event => setMoreAnchor(event.currentTarget)}><MoreVertIcon /></IconButton></span></Tooltip>}
     </>}
     actions={editing ? <Box ref={setEditorActions} /> : data && !history && data.capabilities.add && data.additionContext ? <Button ref={addButton} size="small" variant="contained" disabled={!data.additionContext.available} onClick={() => setEditing('ADD')}>{data.additionContext.mode==='INSERT'?'插入记录':'新增记录'}</Button> : null}
@@ -541,9 +537,8 @@ export function ObjectDetail({ session }: { session: Session }) {
         {data?.selectionMissing && <Alert severity="warning">当前资料中没有所选记录，请重新选择。</Alert>}
       </Stack>
       {data && <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<BusinessIcon />} title={title} summary={data.enterprise && <Typography variant="body2">所属企业：{data.enterprise.name}</Typography>} />}
-        tabs={<Tabs aria-label={definition.label + '详情'} value={tab} variant="scrollable" allowScrollButtonsMobile onChange={(_, value: string) => { if (value === 'purposes') return; const p = new URLSearchParams(params); p.set('tab', value); setParams(p); }}>
+        tabs={<Tabs aria-label={definition.label + '详情'} value={tab} variant="scrollable" allowScrollButtonsMobile onChange={(_, value: string) => { const p = new URLSearchParams(params); p.set('tab', value); setParams(p); }}>
           <Tab id={`${definition.prefix}-basic-tab`} value="basic" label="基本资料" aria-controls={`${definition.prefix}-basic-panel`} />
-          {data.canReadPurposes && !editing && !pairMode && <Tab label="用途与绑定" ref={purposeTab} component={Link} to={`${BU_PATH}/${id}/purposes${location.search}`} value="purposes" onClick={event => event.stopPropagation()} />}
           {data.capabilities.history && <Tab id={`${definition.prefix}-history-tab`} value="history" label="变更日志" disabled={!!editing} aria-controls={`${definition.prefix}-history-panel`} />}
         </Tabs>}
         timeline={!editing && tab === 'basic' && data.capabilities.readFields.includes('effectiveDate') && !!data.timeline.length && <EffectiveDates dates={data.timeline.flatMap(r => r.effectiveDate ? [r.effectiveDate] : [])} selected={record?.effectiveDate ?? undefined} onSelect={date => { const r = data.timeline.find(r => r.effectiveDate === date); if (r) { const p = new URLSearchParams(params); p.set('selectedRecordId', r.recordId); p.delete('saved'); setParams(p); } }} />}>

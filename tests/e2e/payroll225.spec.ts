@@ -3,6 +3,7 @@ import { expect, test, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { namedMenu308 } from './staffing308-support';
+import { create as createLegalEntity } from './legal-entity206-support';
 import { payrollMenu as menu, deskRow, declarePayer, twoPosts, readySingleCalendar, seedAward } from './payroll225-support';
 import { preparePay, postAwardFixture, openPay, grantPay } from './compensation214-support';
 import { request } from './dated-object-support';
@@ -520,4 +521,60 @@ for (const zoomed of [false, true]) {
       }
     },
   );
+}
+
+for (const zoomed of [false, true]) {
+  test('516 工资组、工资定义和业务单元还原后退出 ' + (zoomed ? '原生200%' : '桌面'), async ({ page: desktop }) => {
+    test.setTimeout(150000);
+    const zoom = zoomed ? await nativeZoomBrowser(true) : undefined;
+    const page = zoom?.page ?? desktop;
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const link = (name: string) => page.getByRole('link', { name, exact: true });
+    try {
+      await signIn(page);
+      const suffix = randomUUID().slice(0, 8);
+      await createLegalEntity(page);
+      const employer = new URL(page.url()).pathname.split('/').at(-1)!;
+      await declarePayer(page, employer);
+      await postAwardFixture(page, 'payroll/groups', { code: 'G' + suffix, name: '组' + suffix,
+        employerId: employer, from: '2027-04-01', basis: 'CALENDAR', payDay: 10 });
+      await postAwardFixture(page, 'payroll/definitions', { code: 'D' + suffix, name: '定义' + suffix,
+        from: '1900-01-01', currency: 'CNY', frequency: 'MONTH', runType: 'REGULAR' });
+      if (zoom) { await calibrateDesktopWindow(page); await zoom.setZoom(2); }
+      await menu(page, '核算基础');
+      for (const [kind, name] of [['工资组', '工资组名称'], ['定义', '定义名称'], ['业务单元', '中文名称']]) {
+        if (kind === '定义') await link('工资定义').press('Enter');
+        if (kind === '业务单元') await namedMenu308(page, kind, '组织配置', '/settings/organization/business-units');
+        const open = kind === '业务单元' ? link('新建') : button('新建' + kind);
+        const cancel = kind === '业务单元' ? link('取消') : button('取消编辑');
+        await open.press('Enter');
+        const field = page.getByRole('textbox', { name, exact: true });
+        await expect(field).toHaveValue('');
+        if (kind !== '业务单元') {
+          await button('保存').press('Enter');
+          await expect(page.locator('#code')).toBeFocused();
+        }
+        await field.fill('合成修改');
+        await cancel.press('Enter');
+        await button('继续编辑').press('Enter');
+        await expect(field).toHaveValue('合成修改');
+        await field.fill('');
+        await cancel.press('Enter');
+        await expect(open).toBeVisible();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        if (kind !== '业务单元') {
+          await expect(open).toBeFocused();
+          const original = (kind === '定义' ? '定义' : '组') + suffix;
+          await button((kind === '定义' ? 'D' : 'G') + suffix + ' · ' + original).press('Enter');
+          const add = button('新增生效记录');
+          await add.press('Enter');
+          await expect(field).toHaveValue(original);
+          await field.fill(original + '临时');
+          await field.fill(original);
+          await cancel.press('Enter');
+          await expect(add).toBeFocused();
+        }
+      }
+    } finally { await zoom?.close(); }
+  });
 }

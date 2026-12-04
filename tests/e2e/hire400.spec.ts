@@ -26,7 +26,7 @@ async function purposeMenu(page: Page, code: string) {
   await page.getByRole('textbox', { name: '搜索编码或名称' }).fill(code);
   await button(page, '查询').click();
   await page.getByRole('link', { name: code + '主体', exact: true }).click();
-  await page.getByRole('tab', { name: '用途与绑定' }).click();
+  await page.getByRole('link', { name: '用途与绑定' }).click();
   await expect(page.getByRole('heading', { name: '用途与绑定' })).toBeVisible();
 }
 
@@ -37,11 +37,16 @@ test('408 从用途返回时迟到的主体资料保留查询人员已选的焦�
   await open(page, 'reader');
   await purposeMenu(page, code);
   const detail = new URL(page.url()).pathname.replace(/\/purposes$/, '');
-  const tab = page.getByRole('tab', { name: '用途与绑定' });
+  const tab = page.getByRole('link', { name: '用途与绑定' });
   const returnToEntity = page.getByRole('link', { name: '返回法律实体' });
   await returnToEntity.press('Enter');
   await expect(tab).toBeFocused();
   await page.keyboard.press('Enter');
+  await expect(returnToEntity).toBeVisible();
+
+  await page.goBack();
+  await expect(tab).toBeFocused();
+  await tab.press('Enter');
   await expect(returnToEntity).toBeVisible();
 
   let received!: () => void;
@@ -243,7 +248,7 @@ test('400 原生 200% 规则维护、保存及返回', async () => {
     await button(page, '放弃修改').click();
     await expect(button(page, '更正记录')).toBeFocused();
     await page.getByRole('link', { name: /返回/ }).click();
-    await expect(page.getByRole('tab', { name: '用途与绑定' })).toBeFocused();
+    await expect(page.getByRole('link', { name: '用途与绑定' })).toBeFocused();
     await policyMenu(page);
     await publish(page, '原生' + randomUUID().slice(0, 8));
     console.log(

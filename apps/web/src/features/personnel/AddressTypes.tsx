@@ -330,7 +330,7 @@ export function AddressTypes({ session }: { session: person.Principal }) {
                     state={{ fromList: true }}
                     disabled={!!pending}
                   >
-                    新增
+                    新建
                   </Button>
                 )
               }

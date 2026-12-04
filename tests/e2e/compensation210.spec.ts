@@ -415,7 +415,7 @@ for (const kind of ['rate','plan'] as const) test('513 薪酬配置旧日志书�
     const amount=page.getByRole('textbox',{name:'固定金额',exact:true});
     expect(Number(await amount.inputValue())).toBe(300);
     await amount.fill('333');
-    await page.getByRole('dialog').getByRole('button',{name:'确定',exact:true}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'应用',exact:true}).click();
     await page.getByRole('combobox',{name:'适用方式',exact:true}).click();
     await page.getByRole('option',{name:'指定范围',exact:true}).click();
     await page.getByRole('combobox',{name:'适用职级',exact:true}).fill(code);

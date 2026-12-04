@@ -13,6 +13,7 @@ export function useDetailOpener(ready: boolean, fallbackId?: string) {
   useLayoutEffect(() => {
     const id = route.state?.detailReturn || (navigation === 'POP' && window.history.state?.detailOpener);
     if (!ready || !id || restored.current === route.key) return;
+    if (document.activeElement && document.activeElement !== document.body) return;
     const restore = () => {
       const target = document.getElementById(id) ?? (fallbackId ? document.getElementById(fallbackId) : null);
       if (!target) return false;

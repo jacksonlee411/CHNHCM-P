@@ -15,6 +15,7 @@ import {
   ObjectViewPanels,
   RecordBackButton,
   RecordPage,
+  RecordPager,
   recordedTime,
 } from '@chnhcm/ui';
 import { useMaintenanceSearchParams, usePageTitle } from '../../shared/navigation';
@@ -23,7 +24,8 @@ import { useRead } from '../../shared/useRead';
 import { PlanEditor, type PlanDraftBackup } from './PlanEditor';
 import { useDraftRecovery } from './useDraftRecovery';
 import { PlanFacts, PlanLog } from './PlanFacts';
-import { planContext, planHistory, planOnDate, planPath, planTitle, readPlan } from './plans';
+import { useObjectNavigation } from '../organization/dated/useObjectNavigation';
+import { navigatePlan, planContext, planHistory, planOnDate, planPath, planTitle, readPlan } from './plans';
 import { actionLabel, type Action, type Receipt, type Principal } from './rates';
 
 export function PlanDetailPage({ session, creating = false }: { session: Principal; creating?: boolean }) {
@@ -157,6 +159,8 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
       setNotice('办理权限已变更，已重新读取。');
     }
   }, [data, edit]);
+  const browse = useObjectNavigation(navigatePlan, planPath, id, fromPay ? planPath : back,
+    !!data && !creating && !source && referenceDate === undefined && !choosing && !fromPay, undefined, !!read.error);
   const time = snapshot?.recordedAt;
   return (
     <RecordPage
@@ -194,7 +198,11 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
           )
         )
       }
-      navigation={null}
+      navigation={!!data && browse.available && !source && !fromPay && referenceDate === undefined && !creating && !choosing && (
+        <RecordPager counter={browse.counter} previous={browse.previous} next={browse.next}
+          focusOnMount={location.state?.recordPagerFocus} disabled={!!editing || browse.busy}
+          onChange={direction => void browse.move(direction)} />
+      )}
       bodyLabel="薪酬计划资料"
       ready={valid}
       busy={!valid && !errors}
@@ -213,6 +221,8 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
         </>
       }
     >
+      {browse.error && !source && !fromPay && <Alert severity="info" action={<Button onClick={browse.retry}>重试</Button>}>{browse.error}</Alert>}
+      {data?.selectedRecordIsFuture && !source && referenceDate === undefined && !editing && <Alert severity="info">所选记录尚未生效。</Alert>}
       {notice && (
         <Alert severity="info" onClose={() => setNotice('')}>
           {notice}
@@ -248,17 +258,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
             <ObjectDetailIdentity
               icon={<PaymentsOutlinedIcon />}
               title={title}
-              summary={
-                creating
-                  ? planTitle
-                  : [
-                      planTitle,
-                      visibleCode,
-                      current?.effectiveDate && data && current.effectiveDate > data.today ? '尚未生效' : undefined,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')
-              }
+              summary={creating ? planTitle : [planTitle, visibleCode].filter(Boolean).join(' · ')}
             />
           }
           tabs={
