@@ -26,3 +26,4 @@
 {"number":"00084","branch":"wt-dev-c","name":"annual_bonus_closure","purpose":"CHNHCM-222 年度奖金逐行退出及周期关闭","depends_on":["00079"],"status":"reserved","main":"c1fa0ea61d4ded89e8e9e77d32259c1c531e87bb"}
 {"number":"00085","branch":"wt-dev-c","name":"raise_cycle_allocation","purpose":"CHNHCM-222 增资逐行预占、预算转用、后继核定回执","depends_on":["00083"],"status":"reserved","main":"c1fa0ea61d4ded89e8e9e77d32259c1c531e87bb"}
 {"number":"00086","branch":"wt-dev-a","name":"assignment_population_read_scope","purpose":"CHNHCM-036 日常薪酬经办按部门范围独立授予任职及个人基本工资查询","depends_on":["00082"],"status":"reserved","main":"a0fac768c6fa10fa23f004638f205ec146c84f13"}
+{"number":"00087","branch":"wt-dev-f","name":"personnel_document_columns","purpose":"CHNHCM-517 首批将 M01 每版证件的资料和签发国家采用迁为具名列","depends_on":["00085"],"status":"reserved","main":"5b51d0d113e73f94624d2bda07e2f22588923f22"}
