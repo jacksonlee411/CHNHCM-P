@@ -257,16 +257,20 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		if e = m.validatePayrollScope(g.Scope, g.Attribution, g.From, g.Until); e != nil {
 			return "", e
 		}
-		payDuty := app.PayDuty(r.Actions)
-		if payDuty {
+		population := m.versions[definitionKey{"scope", g.Scope}].TargetKind == "assignment_population"
+		if population && in.ConfigID != r.ID {
+			return "", changedManagement()
+		}
+		payScope := app.PayDuty(r.Actions) || population
+		if payScope {
 			if in.QueryTarget != "" || in.TargetVersion != "" {
-				return "", invalidManagement("办理职责按部门和职级分配")
+				return "", invalidManagement("该职责按部门和实际职级匹配任职")
 			}
 			g.PayScope = in.PayScope
 			if !m.allowedTerm("assign", m.terms(g, a.Owner)) {
 				return "", managementDenied()
 			}
-			if e = m.resolvePayScope(g.PayScope, g.Until); e != nil {
+			if e = m.resolvePayScope(g.PayScope, g.Until, population); e != nil {
 				return "", e
 			}
 		} else if in.PayScope != nil {
@@ -275,7 +279,7 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		if e = m.grantBinding(g, a.Owner, "assign"); e != nil {
 			return "", e
 		}
-		if directedFamily(g.Purpose) && !payDuty {
+		if directedFamily(g.Purpose) && !payScope {
 			if op == "issue" {
 				g.BoundTarget = in.QueryTarget
 			}
@@ -334,11 +338,15 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 		if e := m.validatePayrollScope(l.Scope, l.Attribution, nil, l.Until); e != nil {
 			return "", e
 		}
-		if app.PayDuty(role.Actions) {
+		population := m.versions[definitionKey{"scope", l.Scope}].TargetKind == "assignment_population"
+		if population && l.ConfigID != role.ID {
+			return "", changedManagement()
+		}
+		if app.PayDuty(role.Actions) || population {
 			if !m.canDelegate(l, a.Owner) {
 				return "", managementDenied()
 			}
-			if e := m.resolvePayScope(l.PayScope, l.Until); e != nil {
+			if e := m.resolvePayScope(l.PayScope, l.Until, population); e != nil {
 				return "", e
 			}
 		} else if l.PayScope != nil {

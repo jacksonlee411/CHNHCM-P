@@ -20,6 +20,8 @@ type ScopeValue struct {
 	MayIncludeChildren bool     `json:"mayIncludeChildren,omitempty"`
 	Ancestors          []string `json:"-"`
 }
+
+// Department-based employment and salary reads use plan mode none.
 type PayScope struct {
 	Departments []ScopeValue `json:"departments"`
 	Grades      []ScopeValue `json:"grades"`

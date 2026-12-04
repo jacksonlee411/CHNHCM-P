@@ -16250,6 +16250,7 @@ components:
       required: [from, until, payerId, definitionId, groupId, membershipRevision, groupRevision, definitionRevision, percent]
       properties:
         bonusGrantId: {type: string, format: uuid}
+        calendarRevision: {type: string, format: uuid}
         from: {type: string, format: date}
         until: {type: string, format: date}
         payerId: {type: string, format: uuid}
@@ -21548,6 +21549,7 @@ components:
             type: string
         targetKind:
           type: string
+          description: assignment_population 逐份选择部门及实际职级，payroll_attribution 逐份选择薪资责任主体、工资定义及工资组。
         targetId:
           type: string
         readFields:
@@ -21598,7 +21600,7 @@ components:
         departments: {type: array, items: {$ref: '#/components/schemas/AccessScopeValue'}}
         grades: {type: array, items: {$ref: '#/components/schemas/AccessScopeValue'}}
         plans: {type: array, items: {$ref: '#/components/schemas/AccessScopeValue'}}
-        planMode: {type: string, enum: [list, all]}
+        planMode: {type: string, enum: [list, all, none], description: 任职查询使用 none。基本工资办理选择清单或全部合格计划。}
     AccessScopeSearch:
       type: object
       additionalProperties: false

@@ -36,24 +36,26 @@ type Store struct {
 	AfterLogout       func(context.Context, access.Principal)
 }
 type guard struct {
-	requestContext context.Context
-	queryLoaded    bool
-	query          []queryRule
-	queryChecks    []func(time.Time) bool
-	sessionUntil   time.Time
-	policyVersion  int64
-	tx             pgx.Tx
-	p              access.Principal
-	grants         []access.Grant
-	readActions    map[string][]access.Grant
-	windows        []timedGrant
-	boundary       time.Time
-	checks         []func(*guard) bool
-	dependents     []*guard
-	changedWindow  bool
-	buReadPlans    []buQueryUse
-	exportRecorded bool
-	now            time.Time
+	requestContext       context.Context
+	queryLoaded          bool
+	query                []queryRule
+	queryChecks          []func(time.Time) bool
+	managementDayChecked bool
+	departmentPaths      map[[2]string][]string
+	sessionUntil         time.Time
+	policyVersion        int64
+	tx                   pgx.Tx
+	p                    access.Principal
+	grants               []access.Grant
+	readActions          map[string][]access.Grant
+	windows              []timedGrant
+	boundary             time.Time
+	checks               []func(*guard) bool
+	dependents           []*guard
+	changedWindow        bool
+	buReadPlans          []buQueryUse
+	exportRecorded       bool
+	now                  time.Time
 }
 
 type guardContextKey struct{}

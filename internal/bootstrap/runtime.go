@@ -527,10 +527,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,80)::bigint) || ARRAY[82::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,80)::bigint) || ARRAY[82::bigint,86::bigint]
           OR ($1 AND (
             -- Released A and C ledgers, including intermediate states of their upgrades.
-            versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
+            versions=ARRAY(SELECT generate_series(1,80)::bigint) || ARRAY[82::bigint]
+            OR versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
             OR (cardinality(versions) BETWEEN 73 AND 75
                 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions)-1)::bigint) || ARRAY[76::bigint])
             -- The payroll branch retained its 00071 baseline before receiving role dates (00072).
@@ -575,6 +576,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND (86=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate') AND tgname='population_mandate' AND tgenabled='O')
+          AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['access.grant_assignment','access.management_mandate']) rel
  WHERE (80=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname='attribution' AND atttypid='jsonb'::regtype AND NOT attisdropped))
  AND ((76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)

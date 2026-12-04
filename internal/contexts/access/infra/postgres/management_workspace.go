@@ -89,7 +89,7 @@ func (m *manager) countVisibleGrants(accounts []access.ManagedAccount) error {
 
 func (m *manager) targetLabel(id string) string {
 	for _, t := range m.targets {
-		if t.ID == id {
+		if t.ID == id && t.Kind != "assignment_population" && t.Kind != "payroll_attribution" {
 			return strings.TrimSpace(strings.TrimSpace(t.Code) + " " + t.Name)
 		}
 	}
@@ -101,6 +101,9 @@ func (m *manager) targetLabel(id string) string {
 func (m *manager) scopeLabel(s access.Definition) string {
 	if s.TargetKind == "payroll_attribution" {
 		return "按计薪归属"
+	}
+	if s.TargetKind == "assignment_population" {
+		return "按部门匹配任职"
 	}
 	return m.targetLabel(s.TargetID)
 }
@@ -148,7 +151,10 @@ func (m *manager) grantLabel(g access.ManagedGrant) string {
 		if len(g.PayScope.Grades) > 0 {
 			grade = fmt.Sprintf("%d 项实际职级", len(g.PayScope.Grades))
 		}
-		label += fmt.Sprintf(" · %d 个部门 · %s · %s", len(g.PayScope.Departments), grade, plans)
+		label += fmt.Sprintf(" · %d 个部门 · %s", len(g.PayScope.Departments), grade)
+		if g.PayScope.PlanMode != "none" {
+			label += " · " + plans
+		}
 	}
 	if g.Denied {
 		label = "显式拒绝 · " + label

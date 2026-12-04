@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"math/big"
 	"slices"
 	"time"
@@ -33,46 +34,68 @@ func (s *Store) attributions(ctx context.Context, u *unit, id string, span f.Per
 	}
 	var out []a.PayrollAttribution
 	for _, w := range windows {
-		members, err := s.membershipWindows(ctx, u, id, w)
+		parts, err := s.allocationWindows(ctx, u, id, w)
 		if err != nil {
+			var fault *f.Fault
+			if errors.As(err, &fault) && fault.Status == 409 {
+				return nil, nil
+			}
 			return nil, err
 		}
-		next := w.From
-		for _, m := range members {
-			if next != m.span.From {
-				return nil, nil
+		for _, part := range parts {
+			group := part.basis.Group
+			out = append(out, a.PayrollAttribution{Payer: group.Employer, Definition: group.Definition, Group: group.ID})
+		}
+	}
+	return out, nil
+}
+
+// Both scope checks and salary calculation use every share of every active day.
+// Calendar and monetary facts are only resolved after the scope is established.
+func (s *Store) allocationWindows(ctx context.Context, u *unit, id string, span f.Period) ([]memberWindow, error) {
+	members, err := s.membershipWindows(ctx, u, id, span)
+	if err != nil {
+		return nil, err
+	}
+	var out []memberWindow
+	next := span.From
+	for _, m := range members {
+		if next != m.span.From {
+			return nil, conflict(next + " 起缺少任职计薪归属")
+		}
+		next = m.span.Until
+		sum := new(big.Rat)
+		for _, share := range m.m.Shares {
+			percent, ok := new(big.Rat).SetString(share.Percent)
+			if !ok || percent.Sign() <= 0 {
+				return nil, conflict("归组比例无效")
 			}
-			next = m.span.Until
-			sum := new(big.Rat)
-			for _, share := range m.m.Shares {
-				percent, ok := new(big.Rat).SetString(share.Percent)
-				if !ok || percent.Sign() <= 0 {
-					return nil, nil
-				}
-				sum.Add(sum, percent)
-				groups, err := s.groupWindows(ctx, u, share.Group, m.span)
-				if err != nil {
-					return nil, err
-				}
-				from := m.span.From
-				for _, g := range groups {
-					if from != g.span.From || share.Employer != g.group.Employer || g.group.Definition == "" {
-						return nil, nil
-					}
-					from = g.span.Until
-					out = append(out, a.PayrollAttribution{Payer: g.group.Employer, Definition: g.group.Definition, Group: g.group.ID})
-				}
-				if from != m.span.Until {
-					return nil, nil
-				}
+			sum.Add(sum, percent)
+			groups, err := s.groupWindows(ctx, u, share.Group, m.span)
+			if err != nil {
+				return nil, err
 			}
-			if sum.Cmp(big.NewRat(100, 1)) != 0 {
-				return nil, nil
+			from := m.span.From
+			for _, g := range groups {
+				if from != g.span.From || g.group.Definition == "" {
+					return nil, conflict(from + " 起缺少有效工资组或工资定义")
+				}
+				if share.Employer != g.group.Employer {
+					return nil, conflict(from + " 起支付主体已变化，请复核计薪归属")
+				}
+				from = g.span.Until
+				out = append(out, memberWindow{g.span, p.MemberBasis{Membership: m.m.Revision, Reason: m.m.Basis, AssignmentSource: m.m.Source, Group: g.group, Percent: share.Percent, Legal: share.Legal}})
+			}
+			if from != m.span.Until {
+				return nil, conflict(from + " 起缺少有效工资组")
 			}
 		}
-		if next != w.Until {
-			return nil, nil
+		if sum.Cmp(big.NewRat(100, 1)) != 0 {
+			return nil, conflict(m.span.From + " 起本任职分配未达 100%")
 		}
+	}
+	if next != span.Until {
+		return nil, conflict(next + " 起缺少任职计薪归属")
 	}
 	return out, nil
 }
@@ -215,7 +238,7 @@ func memberSegment(span f.Period, m *p.MemberBasis) p.AttributionSegment {
 	}
 	return p.AttributionSegment{Period: span, Payer: m.Group.Employer, Definition: m.Group.Definition,
 		Group: m.Group.ID, Membership: m.Membership, GroupRevision: m.Group.Revision,
-		DefinitionRevision: revision, Percent: m.Percent}
+		DefinitionRevision: revision, CalendarRevision: m.Calendar.Revision, Percent: m.Percent}
 }
 
 func (s *Store) originalPermit(ctx context.Context, u *unit, action string, t p.Trial) (bool, error) {

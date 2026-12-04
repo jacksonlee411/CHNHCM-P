@@ -15,6 +15,7 @@ import {
   managementRightName,
   versionName,
   version,
+  isSelectionScope,
   type View,
   type Command,
   type Definition,
@@ -129,13 +130,13 @@ function TargetField({
 }) {
   const [selectPerson, setSelectPerson] = useState(d.targetKind === 'person');
   return (<>
-    <Pick title="业务目标" required value={selectPerson ? 'person-search' : d.targetKind === 'payroll_attribution' ? 'payroll-attribution' : d.targetId}
+    <Pick title="业务目标" required value={selectPerson ? 'person-search' : isSelectionScope(d.targetKind) ? d.targetKind : d.targetId}
       options={[...(view.targets ?? []).filter(t => t.kind !== 'person').map(t => ({
-        id: t.kind === 'payroll_attribution' ? 'payroll-attribution' : t.id, name: t.kind==='payroll_attribution' ? t.name : label(t.kind) + ' · ' + targetName(view,t.id),
+        id: isSelectionScope(t.kind) ? t.kind : t.id, name: isSelectionScope(t.kind) ? t.name : label(t.kind) + ' · ' + targetName(view,t.id),
       })), {id: 'person-search', name: '指定人员'}]}
       change={id => {
         setSelectPerson(id === 'person-search');
-        const target = id === 'payroll-attribution' ? view.targets?.find(t => t.kind === 'payroll_attribution') : view.targets?.find(t => t.id === id && t.kind !== 'payroll_attribution');
+        const target = isSelectionScope(id) ? view.targets?.find(t => t.kind === id) : view.targets?.find(t => t.id === id && !isSelectionScope(t.kind));
         change({...d, targetId: target?.id, targetKind: id === 'person-search' ? 'person' : target?.kind});
       }}/>
     {selectPerson && <QueryTargetPicker role="person-scope" value={d.targetId} title="范围内人员"
@@ -368,10 +369,13 @@ export function ManagementFields({
   if (mandate || op === 'grant.issue') {
     const l=d.limit, bound=mandate ? l : d, right=mandate?'delegate':'assign';
     const selected=version(v,'role',bound?.role);
+    const population = version(v, 'scope', bound?.scope)?.targetKind === 'assignment_population';
     const chooseRole=(id:string)=>{
       const role=version(v,'role',id);
-      const attributed=version(v,'scope',role?.scope)?.targetKind==='payroll_attribution';
-      const binding={attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || attributed ? role?.configId : undefined,payScope:role?.payDuty ? emptyPayScope() : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
+      const kind = version(v,'scope',role?.scope)?.targetKind;
+      const attributed = kind === 'payroll_attribution';
+      const population = kind === 'assignment_population';
+      const binding={attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || isSelectionScope(kind) ? role?.configId : undefined,payScope: role?.payDuty || population ? emptyPayScope(population) : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
       if(mandate && l) patch({limit:{...l,...binding}});
       else patch({...binding,purpose:undefined,queryTarget:undefined,targetVersion:undefined});
     };
@@ -413,7 +417,7 @@ export function ManagementFields({
         {bound?.attribution && d.subject && bound?.role && <PayrollScopeFields key={bound.role} csrf={csrf} scope={bound.attribution}
           binding={{subject:d.subject,role:bound.role,configId:bound.configId,scope:bound.scope,fields:bound.fields,...(mandate?{owner:l?.owner,until:l?.until,rights:l?.rights,maxProxyDays:l?.maxProxyDays}:{source:d.source,from:d.from,until:d.until})}}
           change={attribution=>mandate&&l?patch({limit:{...l,attribution}}):patch({attribution})}/>}
-        {selected?.payDuty && d.subject && bound?.role && <PayScopeFields key={bound.role} csrf={csrf} scope={bound.payScope ?? emptyPayScope()}
+        {(selected?.payDuty || population) && d.subject && bound?.role && <PayScopeFields key={bound.role} csrf={csrf} scope={bound.payScope ?? emptyPayScope(population)}
           binding={{subject:d.subject,role:bound.role,configId:bound.configId,scope:bound.scope,fields:bound.fields,...(mandate?{owner:l?.owner,until:l?.until,rights:l?.rights,maxProxyDays:l?.maxProxyDays}:{source:d.source,from:d.from,until:d.until})}}
           change={payScope=>mandate&&l?patch({limit:{...l,payScope}}):patch({payScope})}/>}
             {selected && (
@@ -426,7 +430,7 @@ export function ManagementFields({
                   )}
                 </ObjectDetailField>
                 <ObjectDetailField label="字段策略">{version(v,'fields',bound?.fields)?.name}</ObjectDetailField>
-                {!selected.payDuty && op === 'grant.issue' && purposes.length === 1 && ['directory','employment','basepay'].includes(purposes[0]) && d.role && d.scope && d.fields && (
+                {!population && !selected.payDuty && op === 'grant.issue' && purposes.length === 1 && ['directory','employment','basepay'].includes(purposes[0]) && d.role && d.scope && d.fields && (
                   <QueryTargetPicker key={[d.role,d.scope,d.fields].join('/')} subject={d.subject} role={d.role} scope={d.scope} fields={d.fields}
                     title={purposes[0] === 'directory' ? '被查询人员' : '指定任期'} value={d.queryTarget}
                     change={t => patch({queryTarget:t?.id,targetVersion:t?.version})} />

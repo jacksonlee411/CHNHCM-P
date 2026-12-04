@@ -110,15 +110,54 @@ ORDER BY part->>'assignmentId',part->>'from',envelope->>'sourceId'`, s.Instance,
 		return nil, err
 	}
 	for _, g := range grants {
-		day, _ := time.Parse(time.DateOnly, g.Effective)
-		period := foundation.Period{From: g.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
-		quote := c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: g.ID, Revision: cmp.Or(g.Revision, g.ID)}, PayMeasure: c.PayMeasure{Currency: "CNY", Frequency: "ONCE", Unit: "PER_AWARD"}, Amount: fmt.Sprintf("%d.%02d", g.Cents/100, g.Cents%100), Component: g.Component, ComponentName: g.Name}
-		event := c.Delivery{Period: period, ID: g.ID, Source: g.ID, Instance: s.Instance, Assignment: g.Assignment, Person: g.Person, Purpose: "ONE_TIME_BONUS", Version: int64(max(1, g.Version)), Action: "GRANT", Original: quote, Effective: &quote}
-		all = append(all, c.PeriodDelivery{Period: period, Delivery: event, Bonus: &g})
+		all = append(all, s.bonusDelivery(g))
 	}
 	return all, nil
 }
 
+func (s *Store) bonusDelivery(g c.BonusGrant) c.PeriodDelivery {
+	day, _ := time.Parse(time.DateOnly, g.Effective)
+	period := foundation.Period{From: g.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
+	quote := c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: g.ID, Revision: cmp.Or(g.Revision, g.ID)}, PayMeasure: c.PayMeasure{Currency: "CNY", Frequency: "ONCE", Unit: "PER_AWARD"}, Amount: fmt.Sprintf("%d.%02d", g.Cents/100, g.Cents%100), Component: g.Component, ComponentName: g.Name}
+	action := "GRANT"
+	if g.Withdrawn {
+		action = "WITHDRAW"
+	} else if g.Version > 1 {
+		action = "CORRECT"
+	}
+	event := c.Delivery{Period: period, ID: g.ID, Source: g.ID, Instance: s.Instance, Assignment: g.Assignment, Person: g.Person, Purpose: "ONE_TIME_BONUS", Version: int64(max(1, g.Version)), Action: action, Original: quote, Effective: &quote}
+	return c.PeriodDelivery{Period: period, Delivery: event, Bonus: &g}
+}
+
+// Every published revision belongs to its original pay assignment. For a current-only
+// read, select the latest revision before filtering out moved or withdrawn grants.
+func (s *Store) AssignmentBonusDeliveries(ctx context.Context, assignment string, history bool) ([]c.PeriodDelivery, error) {
+	tx, err := feedTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `WITH assigned AS (
+ SELECT g.id,1 AS version,g.fact FROM compensation.bonus_grant g
+ JOIN compensation.bonus_outbox o ON (o.instance_id,o.grant_id)=(g.instance_id,g.id)
+ WHERE g.instance_id=$1 AND g.assignment_id=$2::text::uuid
+ UNION ALL
+ SELECT r.grant_id,r.version,r.fact FROM compensation.bonus_grant_revision r
+ JOIN compensation.bonus_revision_outbox o ON (o.instance_id,o.revision_id)=(r.instance_id,r.id)
+ WHERE r.instance_id=$1 AND r.fact->>'assignmentId'=$2::text)
+ SELECT a.fact FROM assigned a WHERE $3 OR (NOT coalesce((a.fact->>'withdrawn')::boolean,false) AND NOT EXISTS (
+  SELECT FROM compensation.bonus_grant_revision newer
+  JOIN compensation.bonus_revision_outbox o ON (o.instance_id,o.revision_id)=(newer.instance_id,newer.id)
+  WHERE newer.instance_id=$1 AND newer.grant_id=a.id AND newer.version>a.version))
+ ORDER BY a.fact->>'effectiveDate' DESC,a.id,a.version DESC`, s.Instance, assignment, history)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (c.PeriodDelivery, error) {
+		var g c.BonusGrant
+		err := row.Scan(&g)
+		return s.bonusDelivery(g), err
+	})
+}
 func deliveryQuote(r awardRow) c.Quote {
 	b := r.adoption.Basis
 	steps := []string{}

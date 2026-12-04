@@ -87,9 +87,9 @@ func ManagementCatalog() []access.CatalogAction {
 	add("cost.post", "办理成本凭证及过账", "工资 → 工资工作台", "postCostJournal")
 	const directory = "人员 → 人员名录"
 	add("directory.read", "识别人员姓名和现用编号", directory, "listPersonnelDirectory")
-	add("employment.directory", "在名录定位指定任期", directory, "employeeDirectoryContext, listEmployeeAssignments, listPersonnelDirectory")
-	add("employment.read", "查看指定任期职务信息", directory, "readAssignmentInfo")
-	add("basepay.read", "查看指定任期个人基本工资", directory+" → 薪酬", "getBasePayAccess, getBasePay, getAwardReceipt")
+	add("employment.directory", "在名录定位任职", directory, "employeeDirectoryContext, listEmployeeAssignments, listPersonnelDirectory")
+	add("employment.read", "查看任职职务信息", directory, "readAssignmentInfo")
+	add("basepay.read", "查看任职的个人基本工资", directory+" → 薪酬", "getBasePayAccess, getBasePay, getAwardReceipt")
 	add("basepay.history", "查看个人工资核定历史", directory+" → 薪酬", "getAwardOriginal, getAwardReceipt")
 	for _, a := range [][2]string{{"first", "首次定薪"}, {"adjust", "调薪"}, {"correct", "更正工资核定"}, {"withdraw", "撤去工资核定"}, {"use", "采用基本工资计划"}} {
 		add("basepay."+a[0], a[1], directory+" → 薪酬", "getBasePay, confirmAward")
@@ -157,7 +157,7 @@ func (c ManagementCeiling) AllowsDelegation(rights []string, days int) bool {
 }
 
 func (c ManagementCeiling) Covers(p PermissionTerms) bool {
-	if c.TargetKind == "payroll_attribution" && c.RoleDefinition != p.RoleDefinition {
+	if (c.TargetKind == "payroll_attribution" || c.TargetKind == "assignment_population") && c.RoleDefinition != p.RoleDefinition {
 		return false
 	}
 	if !CoversPayrollScope(c.Attribution, p.Attribution) || !CoversPayScope(c.PayScope, p.PayScope, p.Departments, p.Partial) || c.Owner != p.Owner || c.TargetKind != p.TargetKind || c.TargetID != p.TargetID || !domain.ContainsAll(c.Actions, p.Actions) || !domain.ContainsAll(c.Read, p.Read) || !domain.ContainsAll(c.Write, p.Write) {
@@ -199,7 +199,7 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 			domain.ContainsAll([]string{"amount"}, fields.Read) && len(fields.Write) > 0 && domain.ContainsAll(PayWrite, fields.Write)
 	}
 	if purpose := QueryPurpose(role.Actions); purpose != "" {
-		if !slices.Contains([]string{"enterprise", "person", "employer", "department"}, scope.TargetKind) || len(fields.Write) > 0 {
+		if !slices.Contains([]string{"enterprise", "person", "employer", "department", "assignment_population"}, scope.TargetKind) || len(fields.Write) > 0 {
 			return false
 		}
 		actions := []string{purpose + ".read"}

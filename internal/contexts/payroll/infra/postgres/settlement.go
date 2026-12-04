@@ -254,6 +254,15 @@ func sameSettlementInputs(a, b p.Settlement) bool {
 				t.Attributions = slices.DeleteFunc(slices.Clone(t.Attributions), func(part p.AttributionSegment) bool { return part.BonusGrant != "" })
 			}
 		}
+		if len(left.Attributions) == len(right.Attributions) {
+			left.Attributions = slices.Clone(left.Attributions)
+			right.Attributions = slices.Clone(right.Attributions)
+			for j, old := range left.Attributions {
+				if old.CalendarRevision == "" || right.Attributions[j].CalendarRevision == "" {
+					left.Attributions[j].CalendarRevision, right.Attributions[j].CalendarRevision = "", ""
+				}
+			}
+		}
 	}
 	x, e := json.Marshal(a)
 	y, err := json.Marshal(b)

@@ -106,3 +106,5 @@
 028 承接角色发布、按份授撤与管理候选，032 和 035 承接职责组合、数据范围及事实归属。221 承接工资期内名单、逐段核权、原采用、整单及完整合计。按权限重送和撤权竞争由 Go 与实库回归覆盖。实施评审、三组案例、两次升级及 A 的手工入口记入[产品验证](../verification/036-payroll-group-authorization.md)。
 
 T01 至 T03 的产品整改及 T04 本地验证见[第二次实施评审复验](../verification/036-payroll-group-authorization.md#second-review)。T04 继续在办，待同一最终 PR 核实 quality、integration、browser 汇总及所选分片后登记归档。
+
+第三次实施评审后的整改，将部门日常查询、工资期内取数和原件复核分别落在既有合同。管理操作见 [028 按部门匹配任职](../specs/x03/028-local-account-and-authorization.md#assignment-population)，工资验收见 [221 跨入口判定](../specs/m10/221-award-delivery-adoption.md#cross-entry-checks)，实际结果见[第三次复验](../verification/036-payroll-group-authorization.md#third-review)。

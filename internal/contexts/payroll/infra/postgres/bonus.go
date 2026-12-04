@@ -26,17 +26,24 @@ func bonusMapping(records []p.Mapping, day string) (*p.Mapping, string) {
 	return mapping, ""
 }
 
+func (s *Store) payableBonus(ctx context.Context, u *unit, g c.BonusGrant) (bool, error) {
+	if !g.Withdrawn {
+		return true, nil
+	}
+	var consumed bool
+	err := u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.bonus_consumption WHERE instance_id=$1 AND grant_id=$2)", s.Instance, g.ID).Scan(&consumed)
+	return consumed, err
+}
+
 // Each source revision has an immutable adoption. Formal consumption is keyed by the original grant.
 func (s *Store) bonusLines(ctx context.Context, u *unit, grants []c.BonusGrant, members []memberWindow) (out []p.Line, e error) {
 	for _, g := range grants {
-		if g.Withdrawn {
-			var consumed bool
-			if err := u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.bonus_consumption WHERE instance_id=$1 AND grant_id=$2)", s.Instance, g.ID).Scan(&consumed); err != nil {
-				return nil, err
-			}
-			if !consumed {
-				continue
-			}
+		include, err := s.payableBonus(ctx, u, g)
+		if err != nil {
+			return nil, err
+		}
+		if !include {
+			continue
 		}
 		records, err := s.mappingRecords(ctx, u, g.Component, "ONE_TIME_BONUS", false)
 		if err != nil {

@@ -70,6 +70,7 @@ type PayComponent struct {
 }
 type DeliveryFeed interface {
 	BonusGrants(context.Context, string, foundation.Period) ([]BonusGrant, error)
+	AssignmentBonusDeliveries(ctx context.Context, assignment string, history bool) ([]PeriodDelivery, error)
 	AllowanceOverlap(ctx context.Context, source, assignment string, span foundation.Period) (bool, error)
 	AllowanceStreams(context.Context, string) ([]string, error)
 	AllowanceHead(context.Context, string) (int64, error)

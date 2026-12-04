@@ -71,7 +71,7 @@ func (s *Store) QueryTargets(ctx context.Context, c access.Credentials, subject,
 		role, scopeID, fieldsID = r.ID, r.Scope, r.Fields
 		_, scope, f := m.binding(role, scopeID, fieldsID)
 		purpose := app.QueryPurpose(r.Actions)
-		if purpose == "" || app.PayDuty(r.Actions) || r.Disabled || scope.Disabled || f.Disabled || !app.ValidPublication(r, scope, f) || !m.definitionVisible(r, "assign") || !m.definitionVisible(scope, "assign") || !m.definitionVisible(f, "assign") ||
+		if purpose == "" || app.PayDuty(r.Actions) || scope.TargetKind == "assignment_population" || r.Disabled || scope.Disabled || f.Disabled || !app.ValidPublication(r, scope, f) || !m.definitionVisible(r, "assign") || !m.definitionVisible(scope, "assign") || !m.definitionVisible(f, "assign") ||
 			!m.permits("assign", a.Owner, func(cap app.ManagementCeiling) bool {
 				terms := m.terms(access.ManagedGrant{Role: r.ID, Scope: scopeID, Fields: fieldsID, Purpose: purpose, Until: cap.Until}, a.Owner)
 				return cap.Covers(terms)

@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { apiBU, apiDepartment, request } from './dated-object-support';
 import { namedMenu308, seed308 } from './staffing308-support';
@@ -8,6 +7,7 @@ import { database } from './community-list-support.mjs';
 import {
   nativeZoomBrowser,
   calibrateDesktopWindow,
+  captureDesktopWindow,
 } from './native-zoom-support';
 
 const button = (p: Page, name: string) =>
@@ -285,21 +285,7 @@ export async function verifyPayScopePicker(
       .filter({ hasText: v.code + 'D119' });
     await hit.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await expect(hit).toBeInViewport();
-    const cdp = await p.context().newCDPSession(p);
-    try {
-      const capture = await cdp.send('Page.captureScreenshot', {
-        format: 'png',
-        fromSurface: false,
-        captureBeyondViewport: false,
-      });
-      const pixels = Buffer.from(capture.data, 'base64');
-      expect([pixels.readUInt32BE(16), pixels.readUInt32BE(20)]).toEqual([
-        1440, 900,
-      ]);
-      writeFileSync(scopeImage, pixels);
-    } finally {
-      await cdp.detach();
-    }
+    await captureDesktopWindow(p, scopeImage, 1440, 900);
     await test
       .info()
       .attach('031-saved-native-200', {

@@ -55,6 +55,15 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		}
 		byTerm := map[string][]c.PeriodDelivery{}
 		for _, input := range inputs {
+			if input.Bonus != nil {
+				include, err := s.payableBonus(ctx, u, *input.Bonus)
+				if err != nil {
+					return err
+				}
+				if !include {
+					continue
+				}
+			}
 			id := input.Delivery.Assignment
 			byTerm[id] = append(byTerm[id], input)
 		}
@@ -301,13 +310,9 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 		return nil
 	}
 	for _, input := range candidate.inputs {
-		source, e := s.periodSource(ctx, u, input.Delivery, input.Period, row.PeriodOnly)
+		source, e := s.inputSource(ctx, u, input, row.PeriodOnly)
 		if e != nil {
 			return e
-		}
-		if input.Bonus != nil {
-			basis := bonusBasis(*input.Bonus)
-			source.Bonus, source.Name = &basis, basis.Name
 		}
 		if input.Delivery.Purpose == c.AllowancePurpose {
 			members, e := s.memberWindows(ctx, u, row.Assignment, calendar.ID, input.Period)
@@ -408,6 +413,15 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 	}
 	row.CanRun = row.RunAllowed && !candidate.masked && row.Issue == ""
 	return nil
+}
+
+func (s *Store) inputSource(ctx context.Context, u *unit, input c.PeriodDelivery, periodOnly bool) (p.Source, error) {
+	source, err := s.periodSource(ctx, u, input.Delivery, input.Period, periodOnly)
+	if err == nil && input.Bonus != nil {
+		basis := bonusBasis(*input.Bonus)
+		source.Bonus, source.Name = &basis, basis.Name
+	}
+	return source, err
 }
 
 func (s *Store) periodSource(ctx context.Context, u *unit, event c.Delivery, span f.Period, periodOnly bool) (p.Source, error) {

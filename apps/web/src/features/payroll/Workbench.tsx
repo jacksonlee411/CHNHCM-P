@@ -340,15 +340,15 @@ export function Workbench({ session }: { session: Session }) {
     </>
   );
   const sourceLine = (s: Source, editable: boolean) => (
-    <Stack key={s.deliveryId + s.from} spacing={0.5} alignItems="flex-start">
+    <Stack key={s.deliveryId + s.revision + s.from} spacing={0.5} alignItems="flex-start">
       <Typography>
-        {s.name || awardLabels[s.action]} · {s.from}
+        {s.name || awardLabels[s.action]}{s.bonus?.withdrawn && ' · 已撤回'} · {s.from}
         {s.until && ' 至 ' + s.until + ' 前'} · {money(s.amount)} 元/
         {s.frequency === 'ONCE' ? '次' : s.frequency === 'YEAR' ? '年' : s.frequency === 'DAY' ? '日' : '月'}
       </Typography>
       {!editable && person?.history && s.awardId && s.revision && (
         <Link
-          id={'pay-source-' + s.deliveryId + '-' + s.from}
+          id={'pay-source-' + s.deliveryId + '-' + s.from + (s.bonus?.revisionId ? '-' + s.revision : '')}
           onClick={rememberDetailOpener}
           state={{ payrollSource: true, returnLabel: '返回工资工作台' }}
           to={s.bonus ? bonusRosterPath(s.bonus) : '/personnel/employees/' + person.personId + '/assignments/' + term + '?' +

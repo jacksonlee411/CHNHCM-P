@@ -21,6 +21,9 @@ func CoversPayScope(ceiling, proposed *access.PayScope, departments map[string]a
 	if proposed == nil || ceiling == nil {
 		return proposed == nil && ceiling == nil
 	}
+	if (ceiling.PlanMode == "none") != (proposed.PlanMode == "none") {
+		return false
+	}
 	for _, d := range proposed.Departments {
 		if !IncludesDepartment(ceiling.Departments, d.ID, departments[d.ID].Ancestors, d.Children) {
 			return false

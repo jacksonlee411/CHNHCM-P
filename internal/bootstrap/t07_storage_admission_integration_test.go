@@ -38,6 +38,8 @@ func restoreGrantPredecessor(f *fixture) {
  ADD CONSTRAINT security_event_event_kind_check CHECK(event_kind IN ('authentication','security_change'));
  DROP TABLE IF EXISTS access.management_mandate,access.management_publication,access.management_receipt,access.management_root;
  DROP FUNCTION IF EXISTS access.protect_management_mandate();
+ DROP FUNCTION IF EXISTS access.check_population_mandate();
+ DROP FUNCTION IF EXISTS access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[]);
  ALTER TABLE access.principal DROP COLUMN IF EXISTS management_owner;
  DROP TABLE IF EXISTS personnel.history_query;
  DROP SCHEMA IF EXISTS configuration CASCADE;
@@ -65,7 +67,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP FUNCTION IF EXISTS access.valid_pre_trial_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 80 OR version_id=82`)
+ DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 80 OR version_id IN (82,86)`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
@@ -73,6 +75,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"before_population_reads", "00082", nil},
 		{"before_trial_save_order", "00080", nil},
 		{"last_pre_attribution_release", "00079", nil},
 		{"annual_bonus_release", "00078", nil},
@@ -126,7 +129,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 			must(t, err)
 			var sampleSQL string
 			switch {
-			case tc.prefix == "00079" || tc.prefix == "00080":
+			case tc.prefix == "00079" || tc.prefix == "00080" || tc.prefix == "00082":
 				// The last released schema could already hold a two-post batch. Seed
 				// the original IDs, amounts and receipt before running either upgrade.
 				_, err := pool.Exec(ctx, `INSERT INTO payroll.pay_period VALUES(gen_random_uuid(),gen_random_uuid(),'2027-04-01');
@@ -160,7 +163,7 @@ INSERT INTO payroll.trial_batch SELECT instance_id,subject_id,gen_random_uuid(),
 				var preserved bool
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,73,74,75,76,77,78,79,80,82)) = 13
+					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,73,74,75,76,77,78,79,80,82,86)) = 14
 					AND (SELECT count(*) FROM public.goose_db_version) = $1`, currentGooseLedgerRows(t)).Scan(&preserved))
 				if sampleSQL != "" {
 					var intact bool

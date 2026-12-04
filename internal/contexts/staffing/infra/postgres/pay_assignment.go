@@ -52,7 +52,11 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 			return out, e
 		}
 	}
-	allowed, e := s.EmploymentQuery(ctx, tx, subject, "read", access.QueryTerm{Assignment: id, Person: a.Person, Employer: a.Employer, Department: currentDepartment, CurrentDepartment: currentDepartment}, false)
+	query := access.QueryTerm{Assignment: id, Person: a.Person, Employer: a.Employer, Department: currentDepartment, CurrentDepartment: currentDepartment, CurrentDay: currentDay}
+	if todayGrade != nil {
+		query.CurrentGrade = todayGrade.ID
+	}
+	allowed, e := s.EmploymentQuery(ctx, tx, subject, "read", query, false)
 	if e != nil {
 		return out, e
 	}

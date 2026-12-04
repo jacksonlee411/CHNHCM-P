@@ -1,0 +1,209 @@
+{
+  "date": "2026-12-04",
+  "baseline": "992eed3b0c7a3cb8d54371ad09aedfc3801e6e12",
+  "branch": "wt-dev-a",
+  "workingTree": "dirty",
+  "migration": 86,
+  "thirdReviewBaseline": [
+    "分组经办历史=1 项；企业经办当前=1 项；企业经办按期历史=1 项、页面使用的跨期历史=0 项；企业经办直接读 M09 原件=200",
+    "奖金采用=0 笔；工作台可算=false、原因=奖金授予日缺少一次性工资项目对应；同人同权从公开试算入口成功，正常工资=15000.00",
+    "原号=026e057e-8027-4d89-bc1b-30c1a8e02c14；原毛薪=2666.67；当期可算=false；新算=409 2027-04-01 起缺少所选工资组的已发布日历；新增试算=0；原号/工作台最近/跨期历史=READY/READY/READY",
+    "原号=468385c1-2be4-4ba9-88a1-c6c98ad251a3；采用的零天缺勤修订=54d7143b-0ead-4a1c-8dde-66e45464b500；原号/工作台最近/跨期历史=READY/READY/STALE",
+    "M02 拟起授日用途核验=409 2027-05-01 起缺少所选用途资格；X03 结束前一天=1 个候选，结束后=1 个候选",
+    "封存原号=916cd381-6fa9-4c54-9bac-c0d44e1c34a4 毛薪=266667 分；移除必需日历后仍可读原件，封存页 needsReview=false；准备新结果=409 2027-04-01 起缺少所选工资组的已发布日历"
+  ],
+  "tests": {
+    "assignmentPopulation": "internal/bootstrap/assignment_population_integration_test.go",
+    "rehire": "internal/bootstrap/base_pay_scope_lifecycle_integration_test.go",
+    "payrollPeriodAndCalendar": "internal/bootstrap/payroll_cross_entry_integration_test.go",
+    "bonusRevisions": "internal/bootstrap/annual_bonus_integration_test.go",
+    "accessUI": "tests/e2e/access-management.spec.ts",
+    "bonusUI": "tests/e2e/payroll223.spec.ts"
+  },
+  "apiSHA256": "2422554f8e4813aa1d0113f6fa0b37a54e503082c0cd424b994d6eb70542844b",
+  "webSHA256": {
+    "THIRD-PARTY-NOTICES.txt": "97177ea99eb459280f916f681cbcbb055f67f1ce364f7996c9c9be5e5c701493",
+    "assets/NotoSansSC-Regular-1QBZ4P5s.otf": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+    "assets/index-Bqa6YFk8.js": "b2a96805386f97324094cadd6ae93debadc688864b0bd599a14494f25d01328f",
+    "assets/index-SnfxsHxW.css": "09801a717b14171b23ed6491cd5c78824bd04c11bc284cf7949e83b82f65d7ee",
+    "index.html": "43198b539c60b62363bf9dd7dc97ad99b90580adcf8db3ece9fd9b7484ba3270"
+  },
+  "clientSHA256": "7c79a55e8d5f24a4be15a6ba77ac6c88f5ae579642d7d40a2d8d7db065b93c3d",
+  "payrollGoHTTP": [
+    "TestAnnualBonusToPayable",
+    "TestIndependent036Bonus",
+    "TestIndependent036PeriodAndHistory",
+    "TestIndependent036SealedCalendar",
+    "TestPayrollCalendarAcrossEntries036",
+    "TestPayrollPayerPurposeAtGrantStart036",
+    "TestPayrollTwoCalendarTrial225",
+    "TestDualPayerSeal226",
+    "TestContinuousSettlement226"
+  ],
+  "assignmentGoHTTP": [
+    "TestAssignmentPopulationReadScope",
+    "TestBasePayScopeTwoSessions",
+    "TestBasePayScopedProxyExpiresBeforeCommit",
+    "TestBasePayScopeTransferAndRehire",
+    "TestPayrollAttribution036",
+    "TestPayrollCorrectionScope036",
+    "TestPayrollEffectivePayerAndUnpaidPeriod036"
+  ],
+  "migrationRegistration": {
+    "number": "00086",
+    "dependsOn": "00082",
+    "registryCommit": "c3c584671f8ed6f1d401b4f16c405977ca2ffdf9"
+  },
+  "storageChecks": [
+    "TestCountry200SourceFieldRemovalMigration",
+    "TestT07ExactCurrentMigrationSetAdmission"
+  ],
+  "finalUpgradeStarts": [
+    "00079",
+    "00080",
+    "00082"
+  ],
+  "releasedLedgers": 39,
+  "correctedObservations": [
+    "同一期同一奖金：分组经办历史=1 项；企业经办当前=1 项；企业经办按期历史=1 项、页面使用的跨期历史=1 项；企业经办直接读 M09 原件=200",
+    "奖金采用=0 笔；工作台可算=true、原因=<nil>；同人同权从公开试算入口成功，正常工资=15000.00",
+    "原号=a413d619-e6cd-41ae-a014-13802db2dcaa；原毛薪=2666.67；当期可算=false；新算=409 2027-04-01 起缺少所选工资组的已发布日历；新增试算=0；原号/工作台最近/跨期历史=STALE/STALE/STALE",
+    "原号=9334c0f9-b494-41e7-b196-0e4bc1134383；采用的零天缺勤修订=86569d34-c6b7-4d11-8f20-f4f7642b1407；原号/工作台最近/跨期历史=READY/READY/READY",
+    "M02 拟起授日用途核验=409 2027-05-01 起缺少所选用途资格；X03 结束前一天=1 个候选，结束后=0 个候选",
+    "封存原号=17dfaea6-45ef-4f34-8091-322bb4c873a7 毛薪=266667 分；移除必需日历后仍可读原件，封存页 needsReview=true；准备新结果=409 2027-04-01 起缺少所选工资组的已发布日历"
+  ],
+  "makeCheck": "passed",
+  "browser": [
+    {
+      "project": "enterprise-maintenance",
+      "case": "140 企业首条后移预览跨闰日，取消后保留来源"
+    },
+    {
+      "project": "enterprise-maintenance",
+      "case": "304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史"
+    },
+    {
+      "project": "enterprise-maintenance",
+      "case": "304 草稿取消、冲突重读和丢失响应查回"
+    },
+    {
+      "project": "enterprise-maintenance",
+      "case": "304 查询者在桌面查看唯一企业、记录与历史只读"
+    },
+    {
+      "project": "enterprise-maintenance",
+      "case": "304 企业更名保持部门当前及历史路径独立"
+    },
+    {
+      "project": "chromium",
+      "case": "036 按部门授予任职查询并按原授予查回"
+    },
+    {
+      "project": "chromium",
+      "case": "222 年度奖金从菜单建册、冻结、硬预算与逐人授予"
+    },
+    {
+      "project": "chromium",
+      "case": "036 计薪归属授予、跨页取消与单岗试算 1440×900"
+    },
+    {
+      "project": "chromium",
+      "case": "036 计薪归属授予、跨页取消与单岗试算 原生 200%"
+    }
+  ],
+  "independentBonusBrowser": [
+    {
+      "project": "enterprise-maintenance",
+      "case": "140 企业首条后移预览跨闰日，取消后保留来源"
+    },
+    {
+      "project": "enterprise-maintenance",
+      "case": "304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史"
+    },
+    {
+      "project": "enterprise-maintenance",
+      "case": "304 草稿取消、冲突重读和丢失响应查回"
+    },
+    {
+      "project": "enterprise-maintenance",
+      "case": "304 查询者在桌面查看唯一企业、记录与历史只读"
+    },
+    {
+      "project": "enterprise-maintenance",
+      "case": "304 企业更名保持部门当前及历史路径独立"
+    },
+    {
+      "project": "chromium",
+      "case": "036复核 广域经办工资来源、撤回奖金后的常规试算"
+    }
+  ],
+  "fixed": [
+    {
+      "profile": "x03-manual-a",
+      "web": 4627,
+      "originalTables": 107,
+      "originalRows": 1904,
+      "changedOriginalRows": 0,
+      "startupAuditAdded": 4,
+      "migrationReplays": 2
+    },
+    {
+      "profile": "x03-sample-031-a",
+      "web": 4631,
+      "originalTables": 107,
+      "originalRows": 2657,
+      "changedOriginalRows": 0,
+      "startupAuditAdded": 4,
+      "migrationReplays": 2
+    }
+  ],
+  "originalGrant": {
+    "url": "http://127.0.0.1:4631/settings/security/grants/880bc5a0-5013-4742-9226-38f7e206f983?selected=880bc5a0-5013-4742-9226-38f7e206f983&fromList=1&grant=a3c39426-9269-41e0-b9f2-246940f727ae&inspect=1",
+    "account": "880bc5a0-5013-4742-9226-38f7e206f983",
+    "grant": "a3c39426-9269-41e0-b9f2-246940f727ae",
+    "displayed": "业务范围\n指定任职 · 031 陈禾 P00000001 · 兼岗 1 · 运营部 2026-11-01",
+    "roleTargetAvailable": true,
+    "returnedFocus": true
+  },
+  "payrollReader": {
+    "reader": "036-read",
+    "period": "2027-04",
+    "amount": "8000.00",
+    "path": "http://127.0.0.1:4631/personnel/employees/5e153495-362c-4cfd-b163-42c7d9000da2/assignments/9bb84d11-74bf-49f4-ba15-b904989da42c?tab=pay&award=b1990421-fd1e-4982-8b69-8e89dddbd3ae&awardRevision=18801751-5ffd-4524-a09d-5f4e9112e83e",
+    "returnedFocus": true,
+    "status": 200
+  },
+  "screenshots": [
+    "department-grant-desktop.png",
+    "department-grant-200.png",
+    "withdrawn-bonus-run.png"
+  ],
+  "reviewBaselines": [
+    "dc95efa0",
+    "e6dcc9d8",
+    "992eed3b"
+  ],
+  "fixedTrialBookmarks": [
+    {
+      "bookmark": "四月原自然日",
+      "original": "834f0051-f55d-46db-8590-c6232024d7c9",
+      "gross": "733.33",
+      "amounts": [
+        "733.33"
+      ]
+    },
+    {
+      "bookmark": "六月主岗分摊",
+      "original": "fd006e02-1e64-4342-a4a5-f8153be21524",
+      "gross": "8000.00",
+      "amounts": [
+        "4800.00",
+        "3200.00"
+      ]
+    }
+  ],
+  "legacyAccessChecks": {
+    "4627": 4,
+    "4631": 4
+  }
+}

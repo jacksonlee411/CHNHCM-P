@@ -34,12 +34,16 @@ func scopeIndex(rows []access.ScopeValue) map[string]access.ScopeValue {
 	}
 	return out
 }
-func (m *manager) resolvePayScope(s *access.PayScope, until *time.Time) error {
+func (m *manager) resolvePayScope(s *access.PayScope, until *time.Time, population bool) error {
 	m.paySelectionDay, m.paySelectionUntil = m.today, until
 	if s == nil || len(s.Departments) == 0 {
 		return invalidManagement("请选择负责的部门")
 	}
-	if (s.PlanMode != "all" && s.PlanMode != "list") || (s.PlanMode == "all") != (len(s.Plans) == 0) {
+	if population {
+		if s.PlanMode != "none" || len(s.Plans) != 0 {
+			return invalidManagement("任职查询范围只接受部门及实际职级")
+		}
+	} else if (s.PlanMode != "all" && s.PlanMode != "list") || (s.PlanMode == "all") != (len(s.Plans) == 0) {
 		return invalidManagement("请选择准用计划清单或全部合格计划")
 	}
 	for _, dim := range []string{"departments", "grades", "plans"} {
@@ -116,8 +120,12 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 		return out, e
 	}
 	_, scope, fields := m.binding(r.ID, r.Scope, r.Fields)
-	if (payroll != (scope.TargetKind == "payroll_attribution")) || (!payroll && !app.PayDuty(r.Actions)) || !app.ValidPublication(r, scope, fields) || scope.Disabled || fields.Disabled || !m.definitionVisible(r, right) {
+	population := scope.TargetKind == "assignment_population"
+	if (payroll != (scope.TargetKind == "payroll_attribution")) || (!payroll && !population && !app.PayDuty(r.Actions)) || !app.ValidPublication(r, scope, fields) || scope.Disabled || fields.Disabled || !m.definitionVisible(r, right) {
 		return out, managementDenied()
+	}
+	if population && (q.ConfigID != r.ID || q.Dimension == "plans" || q.Draft.PlanMode != "none" || len(q.Draft.Plans) != 0) {
+		return out, invalidManagement("请核对任职查询职责及部门范围")
 	}
 	now := time.Now()
 	from := q.From
@@ -131,7 +139,7 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 	if !slices.Contains([]string{"duty", "proxy"}, source) || q.Until != nil && (!from.Before(*q.Until) || !now.Before(*q.Until)) || source == "proxy" && q.Until == nil || !app.ProxyWithin(m.proxyDays, source, from, q.Until) {
 		return out, invalidManagement("请核对本职或代理的起止时刻")
 	}
-	grant := access.ManagedGrant{Role: r.ID, Scope: r.Scope, Fields: r.Fields, Purpose: "basepay", Source: source, From: from, Until: q.Until}
+	grant := access.ManagedGrant{Role: r.ID, Scope: r.Scope, Fields: r.Fields, Purpose: app.QueryPurpose(r.Actions), Source: source, From: from, Until: q.Until}
 	terms := m.terms(grant, owner)
 	if payroll {
 		if q.ConfigID != r.ID {
@@ -169,7 +177,7 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 	all := *q.Draft
 	all.PlanMode = "all"
 	all.Plans = nil
-	out.AllPlans = allows(&all)
+	out.AllPlans = !population && allows(&all)
 	units := map[string]string{}
 	needle := strings.ToLower(strings.TrimSpace(q.Search))
 	sort.Slice(rows, func(i, j int) bool {

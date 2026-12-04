@@ -652,6 +652,15 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     };
     await zoom.setZoom(1);
     const firstVersion = await inspectSource('18,000.00');
+    await deskRow(page, term.name, term.assignment, '2027-08');
+    const past = page.locator('details').filter({has: page.locator('summary', {hasText: '查看历次工资核定'})});
+    await past.locator('summary').press('Enter');
+    const originalBonus = past.getByRole('link', {name: '查看奖金授予原件'});
+    await expect(originalBonus).toHaveCount(1);
+    await originalBonus.press('Enter');
+    await expect(page.getByText(/授予金额 18,000\.00 元 · 授予原号/)).toBeVisible();
+    await button('返回工资工作台').press('Enter');
+    await expect(originalBonus).toBeFocused();
     await zoom.setZoom(2);
     await expect(button('打开导航')).toBeVisible();
     const sealBonus = async () => {

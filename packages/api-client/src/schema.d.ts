@@ -7868,6 +7868,8 @@ export interface components {
         PayrollAttributionSegment: {
             /** Format: uuid */
             bonusGrantId?: string;
+            /** Format: uuid */
+            calendarRevision?: string;
             /** Format: date */
             from: string;
             /** Format: date */
@@ -11356,6 +11358,7 @@ export interface components {
             definitionId?: string;
             number?: number;
             actions?: string[];
+            /** @description assignment_population 逐份选择部门及实际职级，payroll_attribution 逐份选择薪资责任主体、工资定义及工资组。 */
             targetKind?: string;
             targetId?: string;
             readFields?: string[];
@@ -11385,8 +11388,11 @@ export interface components {
             departments: components["schemas"]["AccessScopeValue"][];
             grades: components["schemas"]["AccessScopeValue"][];
             plans: components["schemas"]["AccessScopeValue"][];
-            /** @enum {string} */
-            planMode: "list" | "all";
+            /**
+             * @description 任职查询使用 none。基本工资办理选择清单或全部合格计划。
+             * @enum {string}
+             */
+            planMode: "list" | "all" | "none";
         };
         AccessScopeSearch: {
             configId?: string;

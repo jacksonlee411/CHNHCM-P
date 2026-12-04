@@ -107,13 +107,28 @@ func (s *Store) state(ctx context.Context, u *unit, id string, history bool) (ou
 		return out, e
 	}
 	out.Sources = append(out.Sources, other...)
+	bonuses, e := s.Feed.AssignmentBonusDeliveries(ctx, id, history)
+	if e != nil {
+		return out, e
+	}
+	for _, bonus := range bonuses {
+		source, err := s.inputSource(ctx, u, bonus, false)
+		if err != nil {
+			return out, err
+		}
+		if history {
+			// A published source revision remains readable after its mapping is withdrawn.
+			source.Issue = ""
+		}
+		out.Sources = append(out.Sources, source)
+	}
 	if history {
-		rows, e := u.tx.Query(ctx, `SELECT t.id::text,t.status,to_char(c.month,'YYYY-MM'),(t.result->>'watermark')::bigint,t.result->'allowanceVersions',t.result->'allowanceWindows',coalesce(t.result->>'assignmentSource',''),t.result->'lines',t.result->'attributions' FROM payroll.trial t JOIN payroll.pay_period c ON (t.instance_id,t.period_id)=(c.instance_id,c.id) WHERE t.instance_id=$1 AND t.assignment_id=$2 ORDER BY t.save_order DESC NULLS LAST,t.recorded_at DESC,t.id DESC`, s.Instance, id)
+		rows, e := u.tx.Query(ctx, `SELECT result,id::text,status FROM payroll.trial WHERE instance_id=$1 AND assignment_id=$2 ORDER BY save_order DESC NULLS LAST,recorded_at DESC,id DESC`, s.Instance, id)
 		if e != nil {
 			return out, e
 		}
 		trials, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (t p.Trial, e error) {
-			e = row.Scan(&t.ID, &t.Status, &t.Month, &t.Watermark, &t.AllowanceVersions, &t.AllowanceWindows, &t.AssignmentSource, &t.Lines, &t.Attributions)
+			e = row.Scan(&t, &t.ID, &t.Status)
 			return
 		})
 		if e != nil {

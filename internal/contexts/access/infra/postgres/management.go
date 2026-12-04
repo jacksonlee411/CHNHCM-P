@@ -296,7 +296,7 @@ func (m *manager) directory() error {
 			targets = append(targets, access.Target{Kind: "person", ID: p.ID, Name: p.Name, Code: p.Number})
 		}
 	}
-	targets = append(targets, access.Target{Kind: "payroll_attribution", ID: m.instance, Name: "按计薪归属"})
+	targets = append(targets, access.Target{Kind: "payroll_attribution", ID: m.instance, Name: "按计薪归属"}, access.Target{Kind: "assignment_population", ID: m.instance, Name: "按部门匹配任职"})
 	targets = append(targets, access.Target{Kind: "instance", ID: m.instance, Name: "实例直管"})
 	sort.Slice(targets, func(i, j int) bool {
 		if targets[i].Kind != targets[j].Kind {
@@ -335,7 +335,7 @@ func (m *manager) definitionVisible(v access.Definition, right string) bool {
 		switch v.Kind {
 		case "role":
 			_, s, f := m.binding(v.ID, v.Scope, v.Fields)
-			return (c.TargetKind != "payroll_attribution" || c.RoleDefinition == v.DefinitionID) && domain.ContainsAll(c.Actions, v.Actions) && c.TargetKind == s.TargetKind && c.TargetID == s.TargetID && domain.ContainsAll(c.Read, f.Read) && domain.ContainsAll(c.Write, f.Write)
+			return (c.TargetKind != "payroll_attribution" && c.TargetKind != "assignment_population" || c.RoleDefinition == v.DefinitionID) && domain.ContainsAll(c.Actions, v.Actions) && c.TargetKind == s.TargetKind && c.TargetID == s.TargetID && domain.ContainsAll(c.Read, f.Read) && domain.ContainsAll(c.Write, f.Write)
 		case "scope":
 			return c.TargetKind == v.TargetKind && c.TargetID == v.TargetID
 		case "fields":

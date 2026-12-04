@@ -128,7 +128,8 @@ func (m *manager) checkRoleHolders(d access.Definition) error {
 		if (intended.TargetKind == "payroll_attribution") != (attribution != nil) {
 			return invalidManagement("已有分配使用不同的计薪范围，请另建角色")
 		}
-		if (payScope != nil) != app.PayDuty(d.Actions) {
+		population := intended.TargetKind == "assignment_population"
+		if (payScope != nil) != (app.PayDuty(d.Actions) || population) || population != (payScope != nil && payScope.PlanMode == "none") {
 			return invalidManagement("已有分配使用不同的范围方式，请另建角色")
 		}
 		terms := app.PermissionTerms{RoleDefinition: d.DefinitionID, Attribution: attribution, PayScope: payScope, Departments: m.payDepartments, Owner: owner, Actions: d.Actions, Read: field.Read, Write: field.Write, TargetKind: intended.TargetKind, TargetID: intended.TargetID, Purpose: purpose, Source: source, From: from, Until: until}

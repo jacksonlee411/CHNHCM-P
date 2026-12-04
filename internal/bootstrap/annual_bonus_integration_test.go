@@ -36,7 +36,7 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt=2027-04-01", nil, "", 200)
 	component := component210(plan["record"].(planBody), "BONUS")["id"]
 	grantMap := planBody{"componentId": component, "purpose": "ONE_TIME_BONUS", "from": "2026-11-01", "frequency": "ONCE", "factor": 1, "item": "BONUS", "expectedRevision": ""}
-	x.b.call("POST", payrollAPI+"/mappings", grantMap, f.NewID(), 200)
+	bonusMapping := x.b.call("POST", payrollAPI+"/mappings", grantMap, f.NewID(), 200)
 	policy := planBody{"name": "合成年度奖", "planId": x.plan, "componentId": component, "periodFrom": "2026-08-01", "periodThrough": "2027-07-31", "censusDate": "2027-04-02", "qualificationDate": "2027-04-01", "targetDate": "2027-04-01", "effectiveDate": "2027-08-01", "openDate": "1900-01-01", "closeDate": "9999-12-31", "capCents": 2000000, "synthetic": true}
 	create := planBody{"action": "CREATE", "policy": policy}
 	key := f.NewID()
@@ -200,6 +200,50 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	x.checkGrantRevisions(policy, side)
 	x.checkDepartmentBonus(policy, side)
 	x.checkConcurrentBonus(policy)
+	// A new October award withdrawn before formal consumption must remain in
+	// source history without making the regular 15,000 wage depend on its mapping.
+	october := maps.Clone(policy)
+	october["effectiveDate"], october["name"] = "2027-10-01", "十月撤回样本"
+	octPeriod := x.period("2027-10", "CALENDAR")
+	book := x.bonusWorkbook(october)
+	var own planBody
+	for _, raw := range book.sheet()["lines"].([]any) {
+		row := raw.(planBody)
+		if row["personId"] == x.sample.person {
+			own = row
+			break
+		}
+	}
+	if own == nil {
+		t.Fatal("缺少本人奖金名单")
+	}
+	book.freeze(own, x.id)
+	book.call(planBody{"action": "FUND", "amountCents": 1800000, "reference": "合成拨付"}, 200)
+	book.call(planBody{"action": "RESERVE", "lineId": own["id"], "expectedRoster": 2, "amountCents": 1800000, "reason": "合成分配"}, 200)
+	issued := book.call(planBody{"action": "GRANT", "lineId": own["id"], "expectedRoster": 2, "expectedAllocation": 1}, 200)
+	withdrawal := book.call(planBody{"action": "WITHDRAW", "lineId": own["id"], "expectedRoster": 2, "expectedAllocation": 2, "reason": "封存前撤回"}, 200)
+	if x.f.scalar("SELECT count(*) FROM payroll.bonus_consumption WHERE grant_id=$1", issued["grantId"]) != 0 {
+		t.Fatal("未参与封存的奖金已有消费")
+	}
+	grantMap["delete"], grantMap["expectedRevision"] = true, bonusMapping["revision"]
+	x.b.call("POST", payrollAPI+"/mappings", grantMap, f.NewID(), 200)
+	desk = x.b.call("GET", payrollAPI+"/workbench?period="+octPeriod+"&assignment="+x.id, nil, "", 200)["terms"].([]any)[0].(planBody)
+	if desk["canRun"] != true || desk["issue"] != nil || x.run(octPeriod, f.NewID())["gross"] != "15000.00" {
+		t.Fatal("撤回奖金影响了正常试算", desk["issue"])
+	}
+	var history []any
+	for _, raw := range x.b.call("GET", x.term, nil, "", 200)["sources"].([]any) {
+		source := raw.(planBody)
+		if source["awardId"] == issued["grantId"] {
+			if source["issue"] != nil {
+				t.Fatal("当前项目对应不能阻断历史奖金来源", source)
+			}
+			history = append(history, source["revision"])
+		}
+	}
+	if !reflect.DeepEqual(history, []any{withdrawal["revisionId"], issued["grantId"]}) {
+		t.Fatal("工资来源未按原授予及撤回修订查回", history)
+	}
 	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE instance_id=$1 AND principal_id=$2 AND assignment_id=$3 AND action='history'", x.f.instance, x.b.subject, x.id)
 	x.b.call("GET", path+"/lines/"+l["id"].(string)+"/history", nil, "", 404)
 	if len(sheet()["lines"].([]any)) != 1 {

@@ -586,7 +586,11 @@ func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Tria
 	for _, g := range grants {
 		revision, found := adoptedBonuses[g.ID]
 		delete(adoptedBonuses, g.ID)
-		if !found && g.Withdrawn {
+		include, err := s.payableBonus(ctx, u, g)
+		if err != nil {
+			return err
+		}
+		if !include && !found {
 			continue
 		}
 		if !found || revision != g.Revision {
@@ -618,15 +622,22 @@ func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Tria
 	}
 	// Regular trials use every active segment, including days without earnings.
 	// A separate bonus deliberately carries the sealed regular wage unchanged.
-	if len(v.Attributions) > 0 && !slices.ContainsFunc(v.Attributions, func(part p.AttributionSegment) bool { return part.BonusGrant != "" }) {
+	parts := v.Attributions
+	if slices.ContainsFunc(parts, func(part p.AttributionSegment) bool { return part.BonusGrant != "" }) {
+		parts = slices.DeleteFunc(slices.Clone(parts), func(part p.AttributionSegment) bool { return part.BonusGrant == "" })
+	}
+	if len(parts) > 0 {
 		var changed bool
 		err := u.tx.QueryRow(ctx, `SELECT EXISTS (
  SELECT FROM jsonb_array_elements($2::jsonb) a WHERE NOT EXISTS (
   SELECT FROM payroll.group_period g
   JOIN payroll.pay_definition original ON original.instance_id=g.instance_id AND original.id=(a->>'definitionId')::uuid AND original.revision=(a->>'definitionRevision')::uuid
   JOIN payroll.definition_period d ON d.instance_id=original.instance_id AND d.id=original.id AND d.period @> $3::date AND d.rule_version=original.rule_version
+  JOIN payroll.member_calendar c ON c.instance_id=g.instance_id AND c.group_id=g.group_id AND c.period_id=$4 AND c.run_type='REGULAR'
+  JOIN LATERAL (SELECT r.revision,r.deleted FROM payroll.calendar_revision r WHERE r.instance_id=c.instance_id AND r.calendar_id=c.id ORDER BY r.ordinal DESC LIMIT 1) cal ON NOT cal.deleted
   WHERE g.instance_id=$1 AND g.group_id=(a->>'groupId')::uuid AND g.revision=(a->>'groupRevision')::uuid
-    AND g.period @> daterange((a->>'from')::date,(a->>'until')::date,'[)')))`, s.Instance, v.Attributions, endOfMonth(v.Month)).Scan(&changed)
+    AND (a->>'calendarRevision' IS NULL OR cal.revision=(a->>'calendarRevision')::uuid)
+    AND g.period @> daterange((a->>'from')::date,(a->>'until')::date,'[)')))`, s.Instance, parts, endOfMonth(v.Month), v.PeriodID).Scan(&changed)
 		if err != nil {
 			return err
 		}
