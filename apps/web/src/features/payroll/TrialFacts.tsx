@@ -1,3 +1,4 @@
+import { basePayOriginalPath } from '../compensation/basePay';
 import { bonusRosterPath } from '../compensation/BonusCycles';
 import { settlementLink } from './SettlementForm';
 import { Button, Stack, Typography } from '@mui/material';
@@ -245,17 +246,10 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
                 originalLink = { visit, id: e.currentTarget.id };
               }}
               state={{ payrollSource: true }}
-              to={line.bonus ? bonusRosterPath(line.bonus) :
-                '/personnel/employees/' +
-                value.personId +
-                '/assignments/' +
-                value.assignmentId +
-                '?' +
-                new URLSearchParams(
-                  line.allowance
-                    ? { tab: 'pay', allowanceId: line.awardId, allowanceRevision: line.revision }
-                    : { tab: 'pay', award: line.awardId, awardRevision: line.revision },
-                )
+              to={line.bonus ? bonusRosterPath(line.bonus) : line.allowance ?
+                '/personnel/employees/' + value.personId + '/assignments/' + value.assignmentId + '?' +
+                  new URLSearchParams({ tab: 'pay', allowanceId: line.awardId, allowanceRevision: line.revision }) :
+                basePayOriginalPath(value.personId, value.assignmentId, line.awardId, line.revision)
               }
             >
               {line.bonus ? '查看奖金授予原件' : line.frequency === 'DAY' ? '查看单价原件' : line.allowance ? '查看待遇原件' : '查看核定原件'}

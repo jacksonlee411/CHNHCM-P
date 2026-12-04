@@ -183,6 +183,7 @@ type PlanService interface {
 }
 type ConfigurationService interface {
 	BonusService
+	RaiseService
 	AllowanceService
 	DeliveryService
 	AwardService

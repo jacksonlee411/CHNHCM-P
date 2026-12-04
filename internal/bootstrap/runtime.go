@@ -532,8 +532,14 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,79)::bigint) || ARRAY[81::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,79)::bigint) || ARRAY[81,83,84,85]::bigint[]
           OR ($1 AND (
+            -- Offer queries (81) and bonus closure (84) can upgrade independently.
+            -- Allocation (85) always follows the worksheet (83), including on retry.
+            (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
+              AND versions[80:] <@ ARRAY[81,83,84,85]::bigint[]
+              AND (NOT (85=ANY(versions)) OR 83=ANY(versions)))
+            OR
             -- Released A and C ledgers, including intermediate states of their upgrades.
             versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
             OR (cardinality(versions) BETWEEN 73 AND 75
@@ -601,6 +607,13 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
  WHERE (78=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR (78=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['compensation.bonus_grant_revision','compensation.bonus_revision_outbox','compensation.bonus_pool_transfer','payment.payroll_recovery']) rel
             WHERE (79=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR (79=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
+          AND ((84=ANY(versions))=(to_regclass('compensation.bonus_cycle_closure') IS NOT NULL)
+            AND (84=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('compensation.bonus_cycle_closure') AND tgname='immutable_fact' AND tgenabled='O')
+            AND (84=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('compensation.bonus_allocation') AND conname='bonus_exit_evidence' AND convalidated))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['compensation.raise_allocation','compensation.raise_budget_entry']) rel
+            WHERE (85=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR (85=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['compensation.raise_cycle','compensation.raise_line','compensation.raise_pool','compensation.raise_receipt']) rel
+            WHERE (83=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR (83=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
  AND (75=ANY(versions))=(to_regprocedure('access.valid_pre_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND ((72=ANY(versions))=(to_regclass('access.role_period') IS NOT NULL))
           AND ((74=ANY(versions))=(to_regclass('configuration.plan_recommendation_period') IS NOT NULL)
