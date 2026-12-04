@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ import (
 )
 
 type Store struct {
+	PayrollDirectory  access.PayrollDirectory
 	PayDirectories    map[string]access.ScopeDirectory
 	DepartmentLineage func(context.Context, string, string) ([]string, error)
 	GrantPeople       access.GrantPeople
@@ -34,24 +36,26 @@ type Store struct {
 	AfterLogout       func(context.Context, access.Principal)
 }
 type guard struct {
-	requestContext context.Context
-	queryLoaded    bool
-	query          []queryRule
-	queryChecks    []func(time.Time) bool
-	sessionUntil   time.Time
-	policyVersion  int64
-	tx             pgx.Tx
-	p              access.Principal
-	grants         []access.Grant
-	readActions    map[string][]access.Grant
-	windows        []timedGrant
-	boundary       time.Time
-	checks         []func(*guard) bool
-	dependents     []*guard
-	changedWindow  bool
-	buReadPlans    []buQueryUse
-	exportRecorded bool
-	now            time.Time
+	requestContext       context.Context
+	queryLoaded          bool
+	query                []queryRule
+	queryChecks          []func(time.Time) bool
+	managementDayChecked bool
+	departmentPaths      map[[2]string][]string
+	sessionUntil         time.Time
+	policyVersion        int64
+	tx                   pgx.Tx
+	p                    access.Principal
+	grants               []access.Grant
+	readActions          map[string][]access.Grant
+	windows              []timedGrant
+	boundary             time.Time
+	checks               []func(*guard) bool
+	dependents           []*guard
+	changedWindow        bool
+	buReadPlans          []buQueryUse
+	exportRecorded       bool
+	now                  time.Time
 }
 
 type guardContextKey struct{}
@@ -186,7 +190,17 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 		if r.Purpose != purposeFor(r.Action) || directedFamily(r.Purpose) {
 			continue
 		}
-		v := access.Grant{ScopeKind: r.ScopeKind, ScopeID: r.ScopeID, Action: r.Action, ReadFields: r.ReadFields, WriteFields: r.WriteFields}
+		v := access.Grant{ID: r.GrantID, ScopeKind: r.ScopeKind, ScopeID: r.ScopeID, Action: r.Action, ReadFields: r.ReadFields, WriteFields: r.WriteFields}
+		if len(r.Attribution) > 0 {
+			if r.ScopeKind != "payroll_attribution" {
+				continue
+			}
+			if err = json.Unmarshal(r.Attribution, &v.Attribution); err != nil {
+				return nil, err
+			}
+		} else if r.ScopeKind == "payroll_attribution" {
+			continue
+		}
 		g.windows = append(g.windows, timedGrant{v, r.ValidFrom.Time, r.ValidUntil.Time})
 	}
 	g.selectAt(time.Now())
@@ -250,6 +264,20 @@ func validIntentScope(in access.Intent, day string) bool {
 
 func matchesValidatedIntent(grant access.Grant, in access.Intent) bool {
 	if grant.Action != in.Action {
+		return false
+	}
+	if grant.ScopeKind == "payroll_attribution" {
+		v := grant.Attribution
+		if v == nil || v.Payer.ID == "" || v.Definition.ID == "" || len(v.Groups) == 0 || (in.Action != "payroll.read" && in.Action != "payroll.run") {
+			return false
+		}
+		if in.Kind == "payroll-entry" || in.Kind == "payroll-attribution-entry" {
+			return true
+		}
+		t := in.Attribution
+		return in.Kind == "payroll-target" && t != nil && t.Payer == v.Payer.ID && t.Definition == v.Definition.ID && slices.ContainsFunc(v.Groups, func(g access.ScopeValue) bool { return g.ID == t.Group })
+	}
+	if in.Kind == "payroll-attribution-entry" {
 		return false
 	}
 	if strings.HasPrefix(in.Action, "payroll.") && (grant.ScopeKind == "payroll_member" || grant.ScopeKind == "payroll_group") {

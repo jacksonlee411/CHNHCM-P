@@ -65,7 +65,7 @@ func (m *manager) grants(subject, kind, version string) ([]access.ManagedGrant, 
 	return m.grantRows(subjects, kind, version)
 }
 func (m *manager) grantRows(subjects []string, kind, version string) ([]access.ManagedGrant, error) {
-	rows, e := m.tx.Query(m.ctx, `SELECT a.grant_id::text,a.principal_id::text,coalesce(live.config_id,b.role_id)::text,(CASE WHEN b.scope_id=issued.scope_id THEN coalesce(pub.scope_id,b.scope_id) ELSE b.scope_id END)::text,coalesce(pub.fields_id,b.fields_id)::text,a.revision,a.source,a.purpose,a.valid_from,a.valid_until,b.operation,coalesce(t.assignment_id::text,CASE WHEN t.purpose='directory' AND cardinality(t.person_ids)=1 THEN t.person_ids[1]::text END,''),coalesce(t.denied,false),t.pay_scope, CASE WHEN t.purpose='directory' AND a.source IN ('migration','development') THEN
+	rows, e := m.tx.Query(m.ctx, `SELECT a.grant_id::text,a.principal_id::text,coalesce(live.config_id,b.role_id)::text,(CASE WHEN b.scope_id=issued.scope_id THEN coalesce(pub.scope_id,b.scope_id) ELSE b.scope_id END)::text,coalesce(pub.fields_id,b.fields_id)::text,a.revision,a.source,a.purpose,a.valid_from,a.valid_until,b.operation,coalesce(t.assignment_id::text,CASE WHEN t.purpose='directory' AND cardinality(t.person_ids)=1 THEN t.person_ids[1]::text END,''),coalesce(t.denied,false),t.pay_scope,a.attribution, CASE WHEN t.purpose='directory' AND a.source IN ('migration','development') THEN
  CASE WHEN t.person_ids IS NULL THEN '全部人员' WHEN cardinality(t.person_ids)=0 THEN '无适用人员'
  WHEN cardinality(t.person_ids)>1 THEN '指定 '||cardinality(t.person_ids)||' 名人员' ELSE '' END ELSE '' END,coalesce(original.command->>'StartsOnIssue'='true',false)
  FROM access.grant_assignment a JOIN access.grant_revision b USING(instance_id,grant_id,revision) LEFT JOIN access.query_target t USING(instance_id,grant_id)
@@ -85,7 +85,7 @@ func (m *manager) grantRows(subjects []string, kind, version string) ([]access.M
 		var g access.ManagedGrant
 		var op string
 		var startsOnIssue bool
-		e := row.Scan(&g.ID, &g.Subject, &g.Role, &g.Scope, &g.Fields, &g.Revision, &g.Source, &g.Purpose, &g.From, &g.Until, &op, &g.BoundTarget, &g.Denied, &g.PayScope, &g.TargetLabel, &startsOnIssue)
+		e := row.Scan(&g.ID, &g.Subject, &g.Role, &g.Scope, &g.Fields, &g.Revision, &g.Source, &g.Purpose, &g.From, &g.Until, &op, &g.BoundTarget, &g.Denied, &g.PayScope, &g.Attribution, &g.TargetLabel, &startsOnIssue)
 		r, s, f := m.binding(g.Role, g.Scope, g.Fields)
 		switch {
 		case op == "revoke":
@@ -103,7 +103,7 @@ func (m *manager) grantRows(subjects []string, kind, version string) ([]access.M
 	})
 }
 func (m *manager) mandates(subject string) ([]access.Mandate, error) {
-	rows, e := m.tx.Query(m.ctx, `SELECT m.id::text,m.owner_id::text,m.rights,coalesce(live.config_id,m.role_id)::text,(CASE WHEN m.scope_id=issued.scope_id THEN coalesce(pub.scope_id,m.scope_id) ELSE m.scope_id END)::text,coalesce(pub.fields_id,m.fields_id)::text,m.max_proxy_days,m.valid_until,m.pay_scope,m.revoked_at IS NOT NULL,
+	rows, e := m.tx.Query(m.ctx, `SELECT m.id::text,m.owner_id::text,m.rights,coalesce(live.config_id,m.role_id)::text,(CASE WHEN m.scope_id=issued.scope_id THEN coalesce(pub.scope_id,m.scope_id) ELSE m.scope_id END)::text,coalesce(pub.fields_id,m.fields_id)::text,m.max_proxy_days,m.valid_until,m.pay_scope,m.attribution,m.revoked_at IS NOT NULL,
  (SELECT r.recorded_at FROM access.management_receipt r WHERE r.instance_id=m.instance_id AND r.target_id=m.id AND r.subject_id=m.principal_id AND r.operation='mandate.issue')
  FROM access.management_mandate m JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(m.instance_id,'role',m.role_id)
  LEFT JOIN access.management_publication issued ON (issued.instance_id,issued.kind,issued.version_id)=(m.instance_id,'role',m.role_id)
@@ -117,7 +117,7 @@ func (m *manager) mandates(subject string) ([]access.Mandate, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (access.Mandate, error) {
 		var v access.Mandate
 		l := &v.Limit
-		e := r.Scan(&v.ID, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until, &l.PayScope, &v.Revoked, &v.IssuedAt)
+		e := r.Scan(&v.ID, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until, &l.PayScope, &l.Attribution, &v.Revoked, &v.IssuedAt)
 		v.State = m.mandateState(v)
 		return v, e
 	})
@@ -129,7 +129,7 @@ func (m *manager) canDelegate(l access.ManagementLimit, accountOwner string) boo
 	if accountOwner != l.Owner {
 		return false
 	}
-	t := m.terms(access.ManagedGrant{Role: l.Role, Scope: l.Scope, Fields: l.Fields, Until: l.Until, PayScope: l.PayScope}, l.Owner)
+	t := m.terms(access.ManagedGrant{Role: l.Role, Scope: l.Scope, Fields: l.Fields, Until: l.Until, Attribution: l.Attribution, PayScope: l.PayScope}, l.Owner)
 	return m.permits("delegate", accountOwner, func(c app.ManagementCeiling) bool {
 		return c.Covers(t) && c.AllowsDelegation(l.Rights, l.MaxProxyDays)
 	})

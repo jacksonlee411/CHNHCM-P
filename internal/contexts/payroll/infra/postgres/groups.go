@@ -269,15 +269,7 @@ type groupWindow struct {
 // The calendar has one full-period denominator. Each dated group contributes its own pay days.
 func (s *Store) calendarRules(ctx context.Context, u *unit, group, month string) (windows []groupWindow, basis string, days []string, err error) {
 	span := monthPeriod(month)
-	rows, err := u.tx.Query(ctx, `SELECT details,lower(period * daterange($3,$4,'[)'))::text,upper(period * daterange($3,$4,'[)'))::text
- FROM payroll.group_period WHERE instance_id=$1 AND group_id=$2 AND period && daterange($3,$4,'[)') ORDER BY lower(period)`, s.Instance, group, span.From, span.Until)
-	if err != nil {
-		return
-	}
-	windows, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (w groupWindow, e error) {
-		e = r.Scan(&w.group, &w.span.From, &w.span.Until)
-		return
-	})
+	windows, err = s.groupWindows(ctx, u, group, span)
 	if err != nil {
 		return
 	}
@@ -411,8 +403,9 @@ func (s *Store) SaveGroup(ctx context.Context, cred f.Credentials, key string, i
 		_, e = u.tx.Exec(ctx, `INSERT INTO payroll.group_revision(instance_id,group_id,effective_date,revision,deleted,details,definition_revision,employer_id)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, s.Instance, id, in.From, revision, in.Delete, v, v.DefinitionRevision, v.Employer)
 		if e == nil {
-			_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY' AND EXISTS
- (SELECT FROM jsonb_array_elements(result->'lines') l WHERE l#>>'{member,group,id}'=$2 AND daterange((l->>'from')::date,(l->>'until')::date,'[)') && daterange($3,nullif($4,'')::date,'[)'))`, s.Instance, id, in.From, until)
+			_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY' AND (
+ EXISTS (SELECT FROM jsonb_array_elements(result->'attributions') a WHERE a->>'groupId'=$2 AND daterange((a->>'from')::date,(a->>'until')::date,'[)') && daterange($3,nullif($4,'')::date,'[)'))
+ OR EXISTS (SELECT FROM jsonb_array_elements(result->'lines') l WHERE l#>>'{member,group,id}'=$2 AND daterange((l->>'from')::date,(l->>'until')::date,'[)') && daterange($3,nullif($4,'')::date,'[)')))`, s.Instance, id, in.From, until)
 		}
 		return v, id, e
 	})
@@ -480,7 +473,11 @@ func (s *Store) PublishCalendar(ctx context.Context, cred f.Credentials, key str
 		_, e = u.tx.Exec(ctx, `INSERT INTO payroll.calendar_revision(instance_id,calendar_id,revision,group_revision,deleted,basis,days,pay_date,adjustment)
  VALUES($1,$2,$3,$4,$5,$6,$7::text[]::date[],$8,$9)`, s.Instance, v.ID, revision, v.GroupRevision, v.Deleted, v.Basis, v.Days, v.PayDate, v.Adjustment)
 		if e == nil && prev.ID != "" {
-			_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND period_id=$2 AND status='READY' AND EXISTS(SELECT FROM jsonb_array_elements(result->'lines') l WHERE l#>>'{member,calendar,id}'=$3)`, s.Instance, period.ID, v.ID)
+			_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND period_id=$2 AND status='READY'
+ AND CASE WHEN jsonb_array_length(coalesce(result->'attributions','[]'))>0 THEN
+  EXISTS(SELECT FROM jsonb_array_elements(result->'attributions') a WHERE a->>'groupId'=$4
+    AND (a ? 'bonusGrantId' OR NOT jsonb_path_exists(result,'$.attributions[*].bonusGrantId')))
+ ELSE EXISTS(SELECT FROM jsonb_array_elements(result->'lines') l WHERE l#>>'{member,calendar,id}'=$3) END`, s.Instance, period.ID, v.ID, in.Group)
 		}
 		return v, v.ID, e
 	})
@@ -606,44 +603,23 @@ func (s *Store) calendarPayDayMatches(ctx context.Context, u *unit, cal p.Member
 }
 
 func (s *Store) memberWindows(ctx context.Context, u *unit, id, periodID string, span f.Period) ([]memberWindow, error) {
-	rows, e := u.tx.Query(ctx, `SELECT details,lower(period * daterange($3,$4,'[)'))::text,upper(period * daterange($3,$4,'[)'))::text
- FROM payroll.membership_period WHERE instance_id=$1 AND assignment_id=$2 AND purpose='REGULAR' AND period && daterange($3,$4,'[)') ORDER BY lower(period)`, s.Instance, id, span.From, span.Until)
-	if e != nil {
-		return nil, e
+	parts, err := s.allocationWindows(ctx, u, id, span)
+	if err != nil {
+		return nil, err
 	}
-	type record struct {
-		m    p.Membership
-		span f.Period
-	}
-	recs, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (v record, err error) {
-		err = r.Scan(&v.m, &v.span.From, &v.span.Until)
-		return
-	})
-	if e != nil {
-		return nil, e
-	}
-	result := []memberWindow{}
-	next := span.From
-	for _, r := range recs {
-		if r.span.From != next {
-			return nil, conflict(next + " 起缺少任职计薪归属")
-		}
-		next = r.span.Until
-		total := new(big.Rat)
-		for _, a := range r.m.Shares {
-			n, ok := new(big.Rat).SetString(a.Percent)
-			if !ok {
-				return nil, invalid("归组比例无效")
+	calendars := make(map[string]p.MemberCalendar)
+	for i := range parts {
+		group := parts[i].basis.Group.ID
+		cal, ok := calendars[group]
+		if !ok {
+			cal, err = scanCalendar(u.tx.QueryRow(ctx, calendarQuery+" WHERE c.instance_id=$1 AND c.group_id=$2 AND c.period_id=$3 AND c.run_type='REGULAR' ORDER BY r.ordinal DESC LIMIT 1", s.Instance, group, periodID))
+			if errors.Is(err, pgx.ErrNoRows) || err == nil && cal.Deleted {
+				return nil, conflict(parts[i].span.From + " 起缺少所选工资组的已发布日历")
 			}
-			total.Add(total, n)
-			cal, e := scanCalendar(u.tx.QueryRow(ctx, calendarQuery+" WHERE c.instance_id=$1 AND c.group_id=$2 AND c.period_id=$3 AND c.run_type='REGULAR' ORDER BY r.ordinal DESC LIMIT 1", s.Instance, a.Group, periodID))
-			if errors.Is(e, pgx.ErrNoRows) || e == nil && cal.Deleted {
-				return nil, conflict(r.span.From + " 起缺少所选工资组的已发布日历")
+			if err != nil {
+				return nil, err
 			}
-			if e != nil {
-				return nil, e
-			}
-			windows, basis, days, e := s.calendarRules(ctx, u, a.Group, cal.Month)
+			windows, basis, days, e := s.calendarRules(ctx, u, group, cal.Month)
 			if e != nil {
 				return nil, e
 			}
@@ -654,25 +630,11 @@ func (s *Store) memberWindows(ctx context.Context, u *unit, id, periodID string,
 			if !same || basis != cal.Basis || !slices.Equal(days, cal.Days) {
 				return nil, conflict("工资组的计薪或支付规则已变化，请重新发布本期日历")
 			}
-			for _, w := range windows {
-				if !w.span.Overlaps(r.span) {
-					continue
-				}
-				segment := f.Period{From: max(w.span.From, r.span.From), Until: min(w.span.Until, r.span.Until)}
-				if a.Employer != w.group.Employer {
-					return nil, conflict(segment.From + " 起支付主体已变化，请复核计薪归属")
-				}
-				result = append(result, memberWindow{segment, p.MemberBasis{Membership: r.m.Revision, Reason: r.m.Basis, AssignmentSource: r.m.Source, Group: w.group, Calendar: cal, Percent: a.Percent, Legal: a.Legal}})
-			}
+			calendars[group] = cal
 		}
-		if total.Cmp(big.NewRat(100, 1)) != 0 {
-			return nil, conflict(r.span.From + " 起本任职分配未达 100%")
-		}
+		parts[i].basis.Calendar = cal
 	}
-	if next != span.Until {
-		return nil, conflict(next + " 起缺少任职计薪归属")
-	}
-	return result, nil
+	return parts, nil
 }
 
 type memberWindow struct {

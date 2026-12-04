@@ -78,7 +78,7 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 		today := u.now.In(f.Shanghai).Format(time.DateOnly)
 		rows, e := u.tx.Query(ctx, `SELECT h.version,t.id,t.person_id,t.employment_id,t.record_number,d.department_id,e.employer_id,
  d.adoption->>'departmentName',d.adoption->>'jobName',coalesce(d.adoption->>'positionName',''),lower(t.period)::text,
- coalesce(ended.first_inactive::text,upper(t.period)::text,''),coalesce(s.department_id::text,'')`+queryTermSource+`
+ coalesce(ended.first_inactive::text,upper(t.period)::text,''),coalesce(s.department_id::text,''),coalesce(s.grade_ref->>'id','')`+queryTermSource+`
  JOIN staffing.assignment_segment d ON (d.instance_id,d.assignment_id,d.version)=(t.instance_id,t.id,h.version)
  WHERE t.instance_id=$1 AND $4 AND (d.period @> $6::date OR ($5 AND lower(t.period)>$6::date AND d.period @> lower(t.period)))
  AND ($3='' OR t.person_id=NULLIF($3,'')::uuid) ORDER BY t.person_id,t.record_number,lower(t.period),t.id`, s.Instance, today, q.Person, ok, personnel, out.BusinessAt)
@@ -90,15 +90,15 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 			employer string
 		}
 		var candidates []candidate
-		u.queryDepartments = map[string]string{}
+		u.queryTerms = map[string]assignmentScopeFacts{}
 		for rows.Next() {
 			var r candidate
-			var currentDepartment string
-			if e = rows.Scan(&r.SourceVersion, &r.ID, &r.Person, &r.Employment, &r.RecordNumber, &r.Department, &r.employer, &r.DepartmentName, &r.JobName, &r.PositionName, &r.From, &r.Until, &currentDepartment); e != nil {
+			var current assignmentScopeFacts
+			if e = rows.Scan(&r.SourceVersion, &r.ID, &r.Person, &r.Employment, &r.RecordNumber, &r.Department, &r.employer, &r.DepartmentName, &r.JobName, &r.PositionName, &r.From, &r.Until, &current.department, &current.grade); e != nil {
 				rows.Close()
 				return e
 			}
-			u.queryDepartments[r.ID] = currentDepartment
+			u.queryTerms[r.ID] = current
 			r.PrimaryJob = r.RecordNumber == 0
 			candidates = append(candidates, r)
 		}

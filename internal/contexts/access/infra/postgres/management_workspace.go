@@ -89,7 +89,7 @@ func (m *manager) countVisibleGrants(accounts []access.ManagedAccount) error {
 
 func (m *manager) targetLabel(id string) string {
 	for _, t := range m.targets {
-		if t.ID == id {
+		if t.ID == id && t.Kind != "assignment_population" && t.Kind != "payroll_attribution" {
 			return strings.TrimSpace(strings.TrimSpace(t.Code) + " " + t.Name)
 		}
 	}
@@ -98,9 +98,18 @@ func (m *manager) targetLabel(id string) string {
 	}
 	return "原范围未登记"
 }
+func (m *manager) scopeLabel(s access.Definition) string {
+	if s.TargetKind == "payroll_attribution" {
+		return "按计薪归属"
+	}
+	if s.TargetKind == "assignment_population" {
+		return "按部门匹配任职"
+	}
+	return m.targetLabel(s.TargetID)
+}
 func (m *manager) bindingLabel(role, scope, fields string) string {
 	r, s, f := m.binding(role, scope, fields)
-	return fmt.Sprintf("%s / %s（%s） / %s", r.Name, s.Name, m.targetLabel(s.TargetID), f.Name)
+	return fmt.Sprintf("%s / %s（%s） / %s", r.Name, s.Name, m.scopeLabel(s), f.Name)
 }
 func grantSource(source string) string {
 	switch source {
@@ -126,6 +135,13 @@ func period(from, until *time.Time) string {
 }
 func (m *manager) grantLabel(g access.ManagedGrant) string {
 	label := m.bindingLabel(g.Role, g.Scope, g.Fields)
+	if s := g.Attribution; s != nil {
+		groups := make([]string, 0, len(s.Groups))
+		for _, v := range s.Groups {
+			groups = append(groups, v.Code+" "+v.Name)
+		}
+		label += " · " + s.Payer.Name + " · " + s.Definition.Name + " · " + strings.Join(groups, "、")
+	}
 	if g.PayScope != nil {
 		plans := fmt.Sprintf("%d 项计划", len(g.PayScope.Plans))
 		if g.PayScope.PlanMode == "all" {
@@ -135,7 +151,10 @@ func (m *manager) grantLabel(g access.ManagedGrant) string {
 		if len(g.PayScope.Grades) > 0 {
 			grade = fmt.Sprintf("%d 项实际职级", len(g.PayScope.Grades))
 		}
-		label += fmt.Sprintf(" · %d 个部门 · %s · %s", len(g.PayScope.Departments), grade, plans)
+		label += fmt.Sprintf(" · %d 个部门 · %s", len(g.PayScope.Departments), grade)
+		if g.PayScope.PlanMode != "none" {
+			label += " · " + plans
+		}
 	}
 	if g.Denied {
 		label = "显式拒绝 · " + label

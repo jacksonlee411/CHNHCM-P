@@ -1359,6 +1359,36 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-036",
+      "title": "工资核算员按主体、核算配置与工资组授权实施方案",
+      "path": "docs/plans/036-payroll-group-authorization.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "X03 授权与 M10 工资核算维护者，wt-dev-a 牵头实施",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "X03",
+        "M10",
+        "M02",
+        "M04",
+        "M09"
+      ],
+      "scope": "在同一核算角色下逐份分配薪资责任主体、工资定义和工资组，按期内计薪归属控制查询、试算、合计与历史查回。部门经办的任职及个人工资查询可分别按实际任职归属发放。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-04",
+        "reviewer": "Codex 在 wt-dev-a 按用户要求逐轮自评与复核",
+        "scope": "单分支实施的授予与委派上限、工资期内计薪归属、旧原件、撤权竞争、存量升级和三组验收样本。",
+        "result": "accepted",
+        "evidence": "docs/verification/036-payroll-group-authorization-plan-review.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-100",
       "title": "页面体验优化实施计划",
       "path": "docs/archive/plans/100-ui-experience-improvement.md",
@@ -5109,6 +5139,119 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/036-payroll-group-authorization.md",
+        "related_documents": [
+          "CHNHCM-036",
+          "CHNHCM-028",
+          "CHNHCM-032",
+          "CHNHCM-035",
+          "CHNHCM-034",
+          "CHNHCM-216",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "b43d82e8829ba98f96319975976399197829863b",
+        "working_tree": "dirty",
+        "change_description": "三轮实施评审与复验。工资组授权、部门查询、跨入口的奖金、日历、原件与原库升级。",
+        "environment": "A 固定分支，Go HTTP、PostgreSQL 18.6、Chromium。",
+        "scope": "036 三组案例、部门任职及工资查询、委派范围、并发撤权与跨入口原件。",
+        "purpose": "acceptance",
+        "conclusion": "T01 至 T03 已实施。T04 已有本地实库、浏览器和固定原址记录，最终 PR 检查待登记。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "旧排序在记录时刻倒退时返回空合计，保留首败",
+            "result": "failed",
+            "evidence": "docs/verification/data/036-payroll-scope/clock-control.json"
+          },
+          {
+            "check": "新排序、两种计薪规则和撤权、保存的事务顺序",
+            "result": "passed",
+            "evidence": "docs/verification/036-payroll-group-authorization.md"
+          },
+          {
+            "check": "4631 双岗工资并发读取曾返回 503，工时共享读取及确认独占经两会话复验",
+            "result": "passed",
+            "evidence": "docs/verification/data/036-payroll-scope/verification.json"
+          },
+          {
+            "check": "实施评审整改：跨组差额、奖金单发、旧原件与候选、授权重选及来源返回",
+            "result": "passed",
+            "evidence": "docs/verification/036-payroll-group-authorization.md"
+          },
+          {
+            "check": "第二次实施评审复验，同一主体跨修订合授、奖金办理与原件、无金额前段、旧库准入及两处原址",
+            "result": "passed",
+            "evidence": "docs/verification/data/036-payroll-scope/second-review.json"
+          },
+          {
+            "check": "第三轮的工资、奖金、日历和主体用途反例，按部门查询、实际职级、再聘及逐份撤读。",
+            "result": "passed",
+            "evidence": "docs/verification/data/036-payroll-scope/cross-entry.json"
+          }
+        ],
+        "limitations": [
+          "A 的两处固定原址保留既有样本。新增跨修订、无金额段与奖金样本在隔离环境办理。",
+          "T04 待最终 PR 的 quality、integration、browser 与所选分片记录。"
+        ]
+      },
+      {
+        "path": "docs/verification/036-payroll-group-authorization-plan-review.md",
+        "related_documents": [
+          "CHNHCM-036",
+          "CHNHCM-028",
+          "CHNHCM-032",
+          "CHNHCM-034",
+          "CHNHCM-035",
+          "CHNHCM-221",
+          "CHNHCM-225"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "8b4da3240951f19a8a0176c7bf0734c64fb89862",
+        "working_tree": "dirty",
+        "change_description": "在 A 工作树制定跨 X03 与 M10 的单分支实施方案。",
+        "environment": "wt-dev-a，仓内合同与代码、独立合成算例、Go HTTP 及三套隔离 PostgreSQL 18.6。",
+        "scope": "工资核算责任范围、办理与撤权、原件、升级和交付安排的方案评审。",
+        "purpose": "review",
+        "conclusion": "六轮方案评审通过，产品实施尚未启动。既有 225 全权合计首跑缺失，同版本两次复验通过，原因待定位。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "五轮修改及最终复核，覆盖管理候选、工资期内归属、原件、事务与封存发布职责。",
+            "result": "passed",
+            "evidence": "docs/verification/036-payroll-group-authorization-plan-review.md"
+          },
+          {
+            "check": "逐份授权 16 项、委派上限 2 项，以及主兼岗两种计薪金额的独立预期。",
+            "result": "passed",
+            "evidence": "docs/verification/036-payroll-group-authorization-plan-review.md"
+          },
+          {
+            "check": "既有 225 双岗试算基线首跑，改自然日后完整读权工作台的合计为空。",
+            "result": "failed",
+            "evidence": "docs/verification/036-payroll-group-authorization-plan-review.md"
+          },
+          {
+            "check": "既有 225 双岗试算基线同版本连续两次复跑，含 C28 受限账号。",
+            "result": "passed",
+            "evidence": "docs/verification/036-payroll-group-authorization-plan-review.md"
+          },
+          {
+            "check": "036 新范围正常菜单、真实授权竞争、旧库升级与固定环境验收。",
+            "result": "not_run",
+            "evidence": "docs/plans/036-payroll-group-authorization.md"
+          }
+        ],
+        "limitations": [
+          "本次结论限于实施方案。既有合计首败无法从当次响应定位原因，T03 保留完整与受限两组对照。",
+          "新增权限功能与 C 工资端同候选验证留待实施。"
+        ]
+      },
       {
         "path": "docs/verification/226-cost-action-keyboard.md",
         "related_documents": [

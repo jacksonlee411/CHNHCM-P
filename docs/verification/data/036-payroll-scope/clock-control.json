@@ -1,0 +1,265 @@
+{
+  "expected": "8733.33",
+  "primary": {
+    "assign": false,
+    "calendar": false,
+    "calendars": [
+      {
+        "id": "6cf7b6a0-4252-4cb5-bb2d-baded16d9206",
+        "month": "2027-04"
+      }
+    ],
+    "configure": false,
+    "defaultEffectiveDate": "1900-01-01",
+    "group": false,
+    "keyword": "",
+    "page": 1,
+    "period": "6cf7b6a0-4252-4cb5-bb2d-baded16d9206",
+    "read": true,
+    "run": true,
+    "searchable": false,
+    "showHistory": true,
+    "terms": [
+      {
+        "assignmentId": "fccd1105-ecac-41a4-aca2-8c0659195bf2",
+        "canAssign": false,
+        "canRun": true,
+        "history": true,
+        "latest": {
+          "gross": "8000.00",
+          "id": "ff7725a8-c52e-4b9f-af53-dcd6dda779b8",
+          "month": "2027-04",
+          "recordedAt": "2026-12-04T02:17:43.677942Z",
+          "status": "READY"
+        },
+        "name": "",
+        "number": "",
+        "periodOnly": true,
+        "personId": "44d15f38-b185-4256-8c93-a031ec932951",
+        "primary": true,
+        "recordNumber": 0,
+        "runAllowed": true,
+        "runMembers": [
+          "39921919-859d-412a-badd-31958770253e",
+          "fccd1105-ecac-41a4-aca2-8c0659195bf2"
+        ],
+        "sources": [
+          {
+            "action": "FIRST",
+            "amount": "8000.00",
+            "awardId": "3ba045b4-0e04-4615-8b65-d1a704d4c004",
+            "componentId": "5e325c14-39ad-40b3-a84f-887846de7a2f",
+            "deliveryId": "9b01cd28-4486-4d0c-9c53-fad59de59108",
+            "frequency": "MONTH",
+            "from": "2027-04-01",
+            "mapping": {
+              "factor": 1,
+              "frequency": "MONTH",
+              "from": "1900-01-01",
+              "item": "BASIC",
+              "revision": "e5570d61-b419-49c6-be4c-e74662087c97"
+            },
+            "mappings": [
+              {
+                "factor": 1,
+                "frequency": "MONTH",
+                "from": "1900-01-01",
+                "item": "BASIC",
+                "revision": "e5570d61-b419-49c6-be4c-e74662087c97"
+              }
+            ],
+            "originalFrom": "2027-04-01",
+            "purpose": "BASE_PAY",
+            "revision": "65a07a85-5174-431a-a155-b80ec39abcd4",
+            "state": "",
+            "until": "2027-05-01",
+            "version": 1
+          }
+        ],
+        "trials": [
+          {
+            "gross": "8000.00",
+            "id": "ff7725a8-c52e-4b9f-af53-dcd6dda779b8",
+            "month": "2027-04",
+            "recordedAt": "2026-12-04T02:17:43.677942Z",
+            "status": "READY"
+          },
+          {
+            "gross": "8000.00",
+            "id": "4608cb66-1767-4e93-aaa5-7c599e75fd6e",
+            "month": "2027-04",
+            "recordedAt": "2026-12-04T02:17:42.266555Z",
+            "status": "READY"
+          }
+        ]
+      }
+    ],
+    "total": 1
+  },
+  "secondary": {
+    "assign": false,
+    "calendar": false,
+    "calendars": [
+      {
+        "id": "6cf7b6a0-4252-4cb5-bb2d-baded16d9206",
+        "month": "2027-04"
+      }
+    ],
+    "configure": false,
+    "defaultEffectiveDate": "1900-01-01",
+    "group": false,
+    "keyword": "",
+    "page": 1,
+    "period": "6cf7b6a0-4252-4cb5-bb2d-baded16d9206",
+    "read": true,
+    "run": true,
+    "searchable": false,
+    "showHistory": true,
+    "terms": [
+      {
+        "assignmentId": "39921919-859d-412a-badd-31958770253e",
+        "canAssign": false,
+        "canRun": true,
+        "history": true,
+        "latest": {
+          "gross": "800.00",
+          "id": "313533b2-829b-4e6c-9e3a-d9e73f028238",
+          "month": "2027-04",
+          "recordedAt": "2026-12-04T02:17:43.584336Z",
+          "status": "STALE"
+        },
+        "name": "",
+        "number": "",
+        "periodOnly": true,
+        "personId": "44d15f38-b185-4256-8c93-a031ec932951",
+        "primary": false,
+        "recordNumber": 1,
+        "runAllowed": true,
+        "runMembers": [
+          "39921919-859d-412a-badd-31958770253e",
+          "fccd1105-ecac-41a4-aca2-8c0659195bf2"
+        ],
+        "sources": [
+          {
+            "action": "FIRST",
+            "amount": "2200.00",
+            "awardId": "45c654b2-cc2e-4983-a16e-6048600dbf60",
+            "componentId": "5e325c14-39ad-40b3-a84f-887846de7a2f",
+            "deliveryId": "191df95c-7aab-48d4-a82d-dbc31237fe43",
+            "frequency": "MONTH",
+            "from": "2027-04-21",
+            "mapping": {
+              "factor": 1,
+              "frequency": "MONTH",
+              "from": "1900-01-01",
+              "item": "BASIC",
+              "revision": "e5570d61-b419-49c6-be4c-e74662087c97"
+            },
+            "mappings": [
+              {
+                "factor": 1,
+                "frequency": "MONTH",
+                "from": "1900-01-01",
+                "item": "BASIC",
+                "revision": "e5570d61-b419-49c6-be4c-e74662087c97"
+              }
+            ],
+            "originalFrom": "2027-04-21",
+            "purpose": "BASE_PAY",
+            "revision": "c68cf8d4-b9bb-4d67-b49c-f801f3576d95",
+            "state": "",
+            "until": "2027-05-01",
+            "version": 1
+          }
+        ],
+        "trials": [
+          {
+            "gross": "800.00",
+            "id": "313533b2-829b-4e6c-9e3a-d9e73f028238",
+            "month": "2027-04",
+            "recordedAt": "2026-12-04T02:17:43.584336Z",
+            "status": "STALE"
+          },
+          {
+            "gross": "800.00",
+            "id": "1d5c9514-9d79-4c2e-996f-baa8d9a28f1e",
+            "month": "2027-04",
+            "recordedAt": "2026-12-04T02:17:42.354691Z",
+            "status": "STALE"
+          },
+          {
+            "gross": "733.33",
+            "id": "b3d33cd5-6187-429b-980d-614d23a8b9e3",
+            "month": "2027-04",
+            "recordedAt": "2026-12-04T02:12:44.706265Z",
+            "status": "READY"
+          }
+        ]
+      }
+    ],
+    "total": 1
+  },
+  "workbench": {
+    "assign": false,
+    "calendar": false,
+    "calendars": [
+      {
+        "id": "6cf7b6a0-4252-4cb5-bb2d-baded16d9206",
+        "month": "2027-04"
+      }
+    ],
+    "configure": false,
+    "defaultEffectiveDate": "1900-01-01",
+    "group": false,
+    "keyword": "",
+    "page": 1,
+    "period": "6cf7b6a0-4252-4cb5-bb2d-baded16d9206",
+    "read": true,
+    "run": true,
+    "searchable": false,
+    "showHistory": true,
+    "terms": [
+      {
+        "assignmentId": "fccd1105-ecac-41a4-aca2-8c0659195bf2",
+        "canAssign": false,
+        "canRun": true,
+        "history": true,
+        "latest": {
+          "gross": "8000.00",
+          "id": "ff7725a8-c52e-4b9f-af53-dcd6dda779b8",
+          "month": "2027-04",
+          "recordedAt": "2026-12-04T02:17:43.677942Z",
+          "status": "READY"
+        },
+        "name": "",
+        "number": "",
+        "periodOnly": true,
+        "personId": "44d15f38-b185-4256-8c93-a031ec932951",
+        "primary": true,
+        "recordNumber": 0,
+        "runAllowed": true
+      },
+      {
+        "assignmentId": "39921919-859d-412a-badd-31958770253e",
+        "canAssign": false,
+        "canRun": true,
+        "history": true,
+        "latest": {
+          "gross": "800.00",
+          "id": "313533b2-829b-4e6c-9e3a-d9e73f028238",
+          "month": "2027-04",
+          "recordedAt": "2026-12-04T02:17:43.584336Z",
+          "status": "STALE"
+        },
+        "name": "",
+        "number": "",
+        "periodOnly": true,
+        "personId": "44d15f38-b185-4256-8c93-a031ec932951",
+        "primary": false,
+        "recordNumber": 1,
+        "runAllowed": true
+      }
+    ],
+    "total": 2
+  }
+}

@@ -38,6 +38,8 @@ func restoreGrantPredecessor(f *fixture) {
  ADD CONSTRAINT security_event_event_kind_check CHECK(event_kind IN ('authentication','security_change'));
  DROP TABLE IF EXISTS access.management_mandate,access.management_publication,access.management_receipt,access.management_root;
  DROP FUNCTION IF EXISTS access.protect_management_mandate();
+ DROP FUNCTION IF EXISTS access.check_population_mandate();
+ DROP FUNCTION IF EXISTS access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[]);
  ALTER TABLE access.principal DROP COLUMN IF EXISTS management_owner;
  DROP TABLE IF EXISTS recruiting.offer_query,personnel.history_query;
  DROP SCHEMA IF EXISTS configuration CASCADE;
@@ -55,6 +57,7 @@ func restoreGrantPredecessor(f *fixture) {
  INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT IN ('worktime.attendance','worktime.absence','tax.assess','contribution.assess','payment.reconcile','cost.post') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'raise.%' AND action NOT LIKE 'bonus.%' AND action NOT LIKE 'awarddelivery.%';
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.check_attribution_binding(),access.valid_attribution(jsonb),access.valid_pre_attribution_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_raise_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_bonus_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[]);
@@ -73,6 +76,12 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"merged_before_mandate_revocation", "00086", nil},
+		{"department_grants_release", "00080", []string{"00082", "00086"}},
+		{"before_population_reads", "00080", []string{"00082"}},
+		{"before_trial_save_order", "00080", nil},
+		{"last_pre_attribution_release", "00079", nil},
+		{"main_before_department_grants", "00079", []string{"00081", "00083", "00084", "00085"}},
 		{"offer_query_release", "00079", []string{"00081"}},
 		{"offer_query_with_worksheet", "00079", []string{"00081", "00083"}},
 		{"offer_query_with_closure", "00079", []string{"00081", "00084"}},
@@ -160,6 +169,18 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 					VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'录用查询样例',now()+interval '1 day')`)
 				must(t, err)
 				sampleSQL = "SELECT to_jsonb(t) AS fact, t.xmin::text AS original FROM recruiting.offer_query t"
+			case tc.prefix >= "00079":
+				// The last released schema could already hold a two-post batch. Seed
+				// the original IDs, amounts and receipt before running either upgrade.
+				_, err := pool.Exec(ctx, `INSERT INTO payroll.pay_period VALUES(gen_random_uuid(),gen_random_uuid(),'2027-04-01');
+INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,period_id,result,status)
+ SELECT instance_id,gen_random_uuid(),instance_id,gen_random_uuid(),gen_random_uuid(),id,
+ jsonb_build_object('month','2027-04','gross',gross),'READY'
+ FROM payroll.pay_period CROSS JOIN (VALUES ('8000.00'),('800.00')) v(gross);
+INSERT INTO payroll.trial_batch SELECT instance_id,subject_id,gen_random_uuid(),period_id,
+ array_agg(assignment_id ORDER BY id),array_agg(id ORDER BY id) FROM payroll.trial GROUP BY instance_id,subject_id,period_id`)
+				must(t, err)
+				sampleSQL = "SELECT to_jsonb(t)-'save_order' AS fact,t.xmin::text AS original FROM payroll.trial t UNION ALL SELECT to_jsonb(b),b.xmin::text FROM payroll.trial_batch b"
 			case slices.Contains(tc.extra, "00069"):
 				must(t, bootstrap.Initialize(ctx, pool, bootstrap.InitInput{
 					Instance: foundation.NewID(), EnterpriseCode: "PRIOR", EnterpriseName: "升级样例企业", Login: "reader", Password: foundation.NewID(), PersonnelProfile: "reader",
@@ -182,7 +203,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				var preserved bool
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,73,74,75,76,77,78,79,81,83,84,85)) = 15
+					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id BETWEEN 69 AND 88) = 19
 					AND (SELECT count(*) FROM public.goose_db_version) = $1`, currentGooseLedgerRows(t)).Scan(&preserved))
 				if sampleSQL != "" {
 					var intact bool
@@ -197,7 +218,11 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
                     AND NOT access.valid_permission(NULL,'enterprise',NULL,'basepay.adjust','{}',ARRAY['quantity'])
                     AND access.valid_permission(NULL,'enterprise',NULL,'payroll.run',ARRAY['amount'],'{}')
                     AND NOT access.valid_permission(NULL,'person',NULL,'payroll.run',ARRAY['amount'],'{}')
-                    AND access.valid_permission(NULL,'enterprise',NULL,'tax.assess',ARRAY['amount'],'{}')`).Scan(&valid))
+                    AND access.valid_permission(NULL,'enterprise',NULL,'tax.assess',ARRAY['amount'],'{}')
+                    AND access.valid_permission(NULL,'enterprise',NULL,'raise.read',ARRAY['amount'],'{}')
+                    AND access.valid_permission(id,'payroll_attribution',id,'payroll.run',ARRAY['amount'],'{}')
+                    AND access.valid_permission(id,'assignment_population',id,'basepay.read',ARRAY['amount'],'{}')
+                    FROM (SELECT gen_random_uuid() AS id) ids`).Scan(&valid))
 				if !valid {
 					t.Fatal("installed permission rules differ by upgrade order")
 				}
@@ -320,6 +345,7 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"mutable_management_mandate", `ALTER TABLE access.management_mandate DISABLE TRIGGER immutable_management_mandate`, `ALTER TABLE access.management_mandate ENABLE TRIGGER immutable_management_mandate`},
 		{"mutable_bonus_close", `ALTER TABLE compensation.bonus_cycle_closure DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_cycle_closure ENABLE TRIGGER immutable_fact`},
 		{"mutable_raise_roster", `ALTER TABLE compensation.raise_line DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.raise_line ENABLE TRIGGER immutable_fact`},
 		{"mutable_grant_revision", `ALTER TABLE compensation.bonus_grant_revision DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_grant_revision ENABLE TRIGGER immutable_fact`},
@@ -366,6 +392,7 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"function_revision", `ALTER TABLE staffing.job_function_revision DISABLE TRIGGER immutable_revision`, `ALTER TABLE staffing.job_function_revision ENABLE TRIGGER immutable_revision`},
 		{"position_table", `ALTER TABLE staffing.position RENAME TO t07_hidden_position`, `ALTER TABLE staffing.t07_hidden_position RENAME TO position`},
 		{"position_revision", `ALTER TABLE staffing.position_revision DISABLE TRIGGER immutable_revision`, `ALTER TABLE staffing.position_revision ENABLE TRIGGER immutable_revision`},
+		{"unrecorded_trial_save_order", `DELETE FROM public.goose_db_version WHERE version_id=82`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(82,true)`},
 		{"offer_query", `ALTER TABLE recruiting.offer_query RENAME TO missing_offer_query`, `ALTER TABLE recruiting.missing_offer_query RENAME TO offer_query`},
 		{"missing_first", `DELETE FROM public.goose_db_version WHERE version_id=1`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(1,true)`},
 		{"missing_second", `DELETE FROM public.goose_db_version WHERE version_id=2`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(2,true)`},

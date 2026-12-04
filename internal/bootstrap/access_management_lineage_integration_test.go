@@ -36,16 +36,21 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 	must(t, err)
 	_, err = pool.Exec(ctx, "CREATE TABLE public.original_ledger AS TABLE public.goose_db_version")
 	must(t, err)
+	// Compare every column present in the original 00059 schema, including on upgrade retries.
+	originalColumns := map[string]string{}
+	for _, name := range []string{"principal", "credential", "grant_assignment", "grant_revision", "policy_version", "management_root", "management_receipt", "security_event"} {
+		var columns string
+		must(t, pool.QueryRow(ctx, `SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum)
+			FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped`, "access."+name).Scan(&columns))
+		originalColumns[name] = columns
+	}
 	snapshot := func() map[string]string {
 		t.Helper()
 		digests := map[string]string{}
-		for _, name := range []string{"principal", "credential", "grant_assignment", "grant_revision", "policy_version", "management_root", "management_receipt", "security_event"} {
+		for name, columns := range originalColumns {
 			var digest string
-			row := "to_jsonb(t)"
-			if name == "security_event" {
-				row += " - ARRAY['session_ref','export_object_type','export_fields','export_rows']"
-			}
-			must(t, pool.QueryRow(ctx, "SELECT md5(jsonb_agg(row ORDER BY row)::text) FROM (SELECT "+row+" row FROM access."+name+" t) rows").Scan(&digest))
+			query := "SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t))::text) FROM (SELECT " + columns + " FROM access." + name + ") t"
+			must(t, pool.QueryRow(ctx, query).Scan(&digest))
 			digests[name] = digest
 		}
 		return digests
@@ -111,6 +116,11 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
 		checkLedger(migrations.Files)
+		var legacyGrantsUnscoped bool
+		must(t, pool.QueryRow(ctx, "SELECT NOT EXISTS (SELECT FROM access.grant_assignment WHERE attribution IS NOT NULL)").Scan(&legacyGrantsUnscoped))
+		if !legacyGrantsUnscoped {
+			t.Fatal("upgrade assigned a payroll attribution to an original grant")
+		}
 	}
 	replay, err := bootstrap.RecoverManagement(ctx, pool, init.Instance, cmd)
 	must(t, err)

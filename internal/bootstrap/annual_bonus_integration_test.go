@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -35,7 +36,7 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt=2027-04-01", nil, "", 200)
 	component := component210(plan["record"].(planBody), "BONUS")["id"]
 	grantMap := planBody{"componentId": component, "purpose": "ONE_TIME_BONUS", "from": "2026-11-01", "frequency": "ONCE", "factor": 1, "item": "BONUS", "expectedRevision": ""}
-	x.b.call("POST", payrollAPI+"/mappings", grantMap, f.NewID(), 200)
+	bonusMapping := x.b.call("POST", payrollAPI+"/mappings", grantMap, f.NewID(), 200)
 	policy := planBody{"name": "合成年度奖", "planId": x.plan, "componentId": component, "periodFrom": "2026-08-01", "periodThrough": "2027-07-31", "censusDate": "2027-04-02", "qualificationDate": "2027-04-01", "targetDate": "2027-04-01", "effectiveDate": "2027-08-01", "openDate": "1900-01-01", "closeDate": "9999-12-31", "capCents": 2000000, "synthetic": true}
 	create := planBody{"action": "CREATE", "policy": policy}
 	key := f.NewID()
@@ -125,7 +126,49 @@ func TestAnnualBonusToPayable(t *testing.T) {
 		t.Fatal("周期关闭状态未持久或重复")
 	}
 	x.assess226("2027-08", "35000", "0")
-	regular, single := prepare(false), prepare(true)
+	oldMember := initial["trials"].([]any)[0].(planBody)["lines"].([]any)[0].(planBody)["member"].(planBody)
+	bonusGroup := x.payGroup("PG-AUG-BONUS", "CALENDAR", 10)
+	x.memberCalendar(bonusGroup, "2027-08", "", "", "")
+	transfer := x.membership(bonusGroup, "2027-08-01", "八月奖金归组", oldMember["membershipRevision"].(string))
+	x.membership(x.group, "2027-09-01", "九月恢复原组", transfer["revision"].(string))
+	m := x.newPeriodClerk("payroll.seal", "bonus.read")
+	role := m.payrollRole("八月奖金核算员", "payroll.read", "payroll.run")
+	scope := &a.PayrollScope{
+		Payer: a.ScopeValue{ID: x.sample.entity}, Definition: a.ScopeValue{ID: x.group["definitionId"].(string)},
+		Groups: []a.ScopeValue{{ID: x.group["id"].(string)}, {ID: bonusGroup["id"].(string)}},
+	}
+	m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Source: "duty", Role: role, ConfigID: role, Attribution: scope}, 200)
+	desk := m.clerk.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+x.id, nil, "", 200)["terms"].([]any)[0].(planBody)
+	if desk["canRun"] != true || desk["issue"] != nil {
+		t.Fatal("一次性奖金与基本工资映射齐全，应可从工作台试算", desk)
+	}
+	trial := m.clerk.call("POST", x.term+"/trials", planBody{"periodId": period}, f.NewID(), 200)
+	if trial["gross"] != "35000.00" {
+		t.Fatal("月工资和一次性奖金应各计一次", trial)
+	}
+	sources := m.clerk.call("GET", x.term+"?period="+period, nil, "", 200)["sources"].([]any)
+	var grant planBody
+	for _, raw := range sources {
+		s := raw.(planBody)
+		if s["purpose"] == "ONE_TIME_BONUS" {
+			grant = s["bonus"].(planBody)
+			if grant["revisionId"] != nil || s["revision"] != first["grantId"] {
+				t.Fatal("首次授予以原授予号标识第一版", s)
+			}
+		}
+	}
+	if grant["grantId"] != first["grantId"] || grant["lineId"] != l["id"] || grant["cycleId"] != id || grant["amountCents"] != 2000000.0 {
+		t.Fatal("工作台应打开本人的本次奖金原件", grant)
+	}
+	regular := prepare(false)
+	single := m.clerk.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
+	groups := map[any]bool{}
+	for _, seg := range single["trials"].([]any)[0].(planBody)["attributions"].([]any) {
+		groups[seg.(planBody)["groupId"]] = true
+	}
+	if !groups[x.group["id"]] || !groups[bonusGroup["id"]] {
+		t.Fatal("单发原件必须同时覆盖原工资及新增奖金归属")
+	}
 	if single["grossCents"] != 3500000.0 || regular["grossCents"] != 3500000.0 {
 		t.Fatal("单发及常规候选", single, regular)
 	}
@@ -171,6 +214,50 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	x.checkGrantRevisions(policy, side)
 	x.checkDepartmentBonus(policy, side)
 	x.checkConcurrentBonus(policy)
+	// A new October award withdrawn before formal consumption must remain in
+	// source history without making the regular 15,000 wage depend on its mapping.
+	october := maps.Clone(policy)
+	october["effectiveDate"], october["name"] = "2027-10-01", "十月撤回样本"
+	octPeriod := x.period("2027-10", "CALENDAR")
+	book := x.bonusWorkbook(october)
+	var own planBody
+	for _, raw := range book.sheet()["lines"].([]any) {
+		row := raw.(planBody)
+		if row["personId"] == x.sample.person {
+			own = row
+			break
+		}
+	}
+	if own == nil {
+		t.Fatal("缺少本人奖金名单")
+	}
+	book.freeze(own, x.id)
+	book.call(planBody{"action": "FUND", "amountCents": 1800000, "reference": "合成拨付"}, 200)
+	book.call(planBody{"action": "RESERVE", "lineId": own["id"], "expectedRoster": 2, "amountCents": 1800000, "reason": "合成分配"}, 200)
+	issued := book.call(planBody{"action": "GRANT", "lineId": own["id"], "expectedRoster": 2, "expectedAllocation": 1}, 200)
+	withdrawal := book.call(planBody{"action": "WITHDRAW", "lineId": own["id"], "expectedRoster": 2, "expectedAllocation": 2, "reason": "封存前撤回"}, 200)
+	if x.f.scalar("SELECT count(*) FROM payroll.bonus_consumption WHERE grant_id=$1", issued["grantId"]) != 0 {
+		t.Fatal("未参与封存的奖金已有消费")
+	}
+	grantMap["delete"], grantMap["expectedRevision"] = true, bonusMapping["revision"]
+	x.b.call("POST", payrollAPI+"/mappings", grantMap, f.NewID(), 200)
+	desk = x.b.call("GET", payrollAPI+"/workbench?period="+octPeriod+"&assignment="+x.id, nil, "", 200)["terms"].([]any)[0].(planBody)
+	if desk["canRun"] != true || desk["issue"] != nil || x.run(octPeriod, f.NewID())["gross"] != "15000.00" {
+		t.Fatal("撤回奖金影响了正常试算", desk["issue"])
+	}
+	var history []any
+	for _, raw := range x.b.call("GET", x.term, nil, "", 200)["sources"].([]any) {
+		source := raw.(planBody)
+		if source["awardId"] == issued["grantId"] {
+			if source["issue"] != nil {
+				t.Fatal("当前项目对应不能阻断历史奖金来源", source)
+			}
+			history = append(history, source["revision"])
+		}
+	}
+	if !reflect.DeepEqual(history, []any{withdrawal["revisionId"], issued["grantId"]}) {
+		t.Fatal("工资来源未按原授予及撤回修订查回", history)
+	}
 	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE instance_id=$1 AND principal_id=$2 AND assignment_id=$3 AND action='history'", x.f.instance, x.b.subject, x.id)
 	x.b.call("GET", path+"/lines/"+l["id"].(string)+"/history", nil, "", 404)
 	if len(sheet()["lines"].([]any)) != 1 {

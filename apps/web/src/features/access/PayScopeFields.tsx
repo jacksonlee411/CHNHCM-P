@@ -16,7 +16,7 @@ import { useRead } from '../../shared/useRead';
 type Scope = Models['AccessPayScope'];
 type Value = Models['AccessScopeValue'];
 type Query = Models['AccessScopeSearch'];
-type Dimension = Query['dimension'];
+type Dimension = 'departments' | 'grades' | 'plans';
 type Binding = Pick<
   Query,
   | 'subject'
@@ -32,12 +32,12 @@ type Binding = Pick<
   | 'until'
 >;
 const names = { departments: '部门', grades: '实际职级', plans: '准用计划' };
-const dimensions: Dimension[] = ['departments', 'grades', 'plans'];
-export const emptyPayScope = (): Scope => ({
+const dimensions = (scope: Scope): Dimension[] => scope.planMode === 'none' ? ['departments', 'grades'] : ['departments', 'grades', 'plans'];
+export const emptyPayScope = (population = false): Scope => ({
   departments: [],
   grades: [],
   plans: [],
-  planMode: 'list',
+  planMode: population ? 'none' : 'list',
 });
 const matches = (v: Value, q: string) =>
   [v.name, v.code, v.path].some((s) =>
@@ -63,7 +63,7 @@ const summary = (scope: Scope, d: Dimension) => {
   );
 };
 export const payScopeSummary = (s: Scope) =>
-  dimensions.map((d) => names[d] + ' · ' + summary(s, d)).join(' / ');
+  dimensions(s).map((d) => names[d] + ' · ' + summary(s, d)).join(' / ');
 
 function ScopePicker({
   scope,
@@ -418,7 +418,7 @@ export function PayScopeFields({
   };
   return (
     <section aria-label="职责数据范围" className="pay-scope-fields">
-      {dimensions.map((d) => (
+      {dimensions(scope).map((d) => (
         <div className="pay-scope-line" key={d}>
           <strong>{names[d]}</strong>
           <span>
@@ -463,7 +463,7 @@ export function PayScopeDetail({ scope }: { scope: Scope }) {
         value={q}
         onChange={(e) => setQuery(e.target.value)}
       />
-      {dimensions.map((d) => (
+      {dimensions(scope).map((d) => (
         <div key={d}>
           <h4>
             {names[d]} ·{' '}

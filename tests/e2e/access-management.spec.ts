@@ -6,7 +6,7 @@ import { chromium } from '@playwright/test';
 import { test, expect, type Page } from './fixtures';
 import { namedMenu308 } from './staffing308-support';
 import { localConnection } from '../../scripts/local-runtime.mjs';
-import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
+import { calibrateDesktopWindow, captureDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { apiBU, apiDepartment, request } from './dated-object-support';
 import { open as openBU } from './bu-support';
 import { database } from './community-list-support.mjs';
@@ -980,10 +980,10 @@ for (const zoom of [1, 2])
         );
         await publish(
           termRole,
-          ['在名录定位指定任期', '查看指定任期职务信息'],
+          ['在名录定位任职', '查看任职职务信息'],
           ['任职安排', '任职依据'],
         );
-        await publish(payRole, ['查看指定任期个人基本工资'], ['工资金额']);
+        await publish(payRole, ['查看任职的个人基本工资'], ['工资金额']);
         async function accountGrants(operator: Page) {
           await menu(operator, '授权', 'grants');
           const filter = operator.getByLabel('搜索登录名或显示名');
@@ -1163,7 +1163,7 @@ for (const zoom of [1, 2])
             newRole = '现部门工资-' + tag;
           const oldID = await publish(
             oldRole,
-            ['查看指定任期个人基本工资'],
+            ['查看任职的个人基本工资'],
             ['工资金额'],
             sample.departmentId,
           );
@@ -1293,7 +1293,7 @@ for (const zoom of [1, 2])
           }
           await publish(
             newRole,
-            ['查看指定任期个人基本工资'],
+            ['查看任职的个人基本工资'],
             ['工资金额'],
             destination.id,
           );
@@ -1512,6 +1512,81 @@ for (const zoom of [1, 2]) {
     }
   });
 }
+
+test('036 按部门授予任职查询并按原授予查回', async () => {
+  test.setTimeout(120000);
+  requireTemporaryProfile();
+  const zoom = await nativeZoomBrowser(true, 1440);
+  const page = zoom.page;
+  const tag = randomUUID().slice(0, 8);
+  try {
+    await login(page, 'admin');
+    await calibrateDesktopWindow(page, 1440);
+    await zoom.setZoom(1);
+    const session = (await request(page, 'GET', '/api/v1/session')).body;
+    const bu = await apiBU(page, '查询事业部 ' + tag);
+    const department = await apiDepartment(page, bu.id, { name: '运营部 ' + tag });
+    const loginName = 'scope-' + tag;
+    const account = await request(page, 'POST', '/api/v1/access/commands', {
+      requestId: randomUUID(), instanceId: session.instanceId, operation: 'account.create',
+      login: loginName, displayName: '部门经办 ' + tag, owner: bu.id, password: devPassword,
+    });
+    expect(account.status, account.body.message).toBe(200);
+    const name = '部门工资查询 ' + tag;
+    await menu(page, '角色', 'roles');
+    await click(page, '新建角色');
+    await page.getByLabel('角色名称').fill(name);
+    for (const action of ['查看任职的个人基本工资', '查看个人工资核定历史']) {
+      await page.getByRole('checkbox', {name: new RegExp(' · ' + action + '$')}).check();
+    }
+    await page.getByLabel('范围策略').first().selectOption('new');
+    await page.getByLabel('业务目标').selectOption({label: '按部门匹配任职'});
+    await page.getByLabel('字段策略').first().selectOption('new');
+    for (const field of ['工资金额', '核定历史']) {
+      await page.getByRole('group', {name: '可读字段', exact: true}).getByRole('checkbox', {name: field, exact: true}).check();
+    }
+    const published = page.waitForResponse(r => r.url().endsWith('/access/commands') && r.request().method() === 'POST');
+    await save(page);
+    const receipt = await published;
+    expect(receipt.status()).toBe(200);
+    const role = (await receipt.json()).target;
+    await expect(page.getByRole('heading', {name, exact:true})).toBeVisible();
+    await namedMenu308(page, '授权', '安全管理', '/settings/security/grants');
+    await page.getByLabel('搜索登录名或显示名').fill(loginName);
+    await click(page, '查询');
+    await page.getByRole('link', {name: new RegExp(loginName)}).click();
+    await click(page, '授予权限');
+    await page.getByRole('combobox', {name: /^角色/}).selectOption(role);
+    await expect(page.getByRole('button', {name: '选择准用计划'})).toHaveCount(0);
+    await click(page, '选择部门');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('名称、编码或组织路径').fill(department.code);
+    await dialog.getByRole('checkbox', {name: new RegExp(department.code)}).check();
+    await dialog.getByRole('button', {name: '应用选择'}).press('Enter');
+    await expect(page.locator('.pay-scope-line').first()).toContainText('运营部 ' + tag);
+    const response = page.waitForResponse(r => r.url().endsWith('/access/commands') && r.request().method() === 'POST');
+    await page.locator('button[form=security-command-form]').press('Enter');
+    const saved = await response;
+    expect(saved.status()).toBe(200);
+    const grant = (await saved.json()).target;
+    const link = page.locator('#detail-' + grant);
+    await link.click();
+    const facts = page.locator('.grant-facts').last();
+    await expect(facts).toContainText('按部门匹配任职');
+    await expect(facts).toContainText('运营部 ' + tag);
+    await page.screenshot({path: test.info().outputPath('department-grant-desktop.png'), mask: [page.locator('.app-account-name')]});
+    await zoom.setZoom(2);
+    const selectedDepartment = facts.locator('.pay-scope-detail li').filter({hasText: department.code});
+    await selectedDepartment.evaluate(el => el.scrollIntoView({block: 'center'}));
+    await expect(selectedDepartment).toBeInViewport();
+    await expect(selectedDepartment).toContainText('仅本部门');
+    await captureDesktopWindow(page, test.info().outputPath('department-grant-200.png'), 1440, 900);
+    await page.getByRole('button', {name: '返回业务授予'}).press('Enter');
+    await expect(link).toBeFocused();
+  } finally {
+    await zoom.close();
+  }
+});
 
 test('031 多部门和准用计划在逐份授予中保存、取消和查回', async ({page})=>{
   test.setTimeout(420000);

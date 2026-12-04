@@ -1,0 +1,80 @@
+{
+  "date": "2026-12-04",
+  "branch": "wt-dev-a",
+  "baseline": "e6dcc9d85e9acb09f220b5729db99bc620c6a24e",
+  "workingTree": "dirty",
+  "apiSHA256": "1f5eeacb65063deacf1e7986dd29676d4f81a4591d7ac14794f06be747da6f3f",
+  "webFileCount": 5,
+  "webManifestSHA256": "a685c7be53f25adab77893d25b471ea871871efd6055b6d813ee53140eba3892",
+  "checks": {
+    "makeCheck": "passed",
+    "openapiClientSHA256": "05f2f09117a6eb13233536d4a701f2624b7172e6b172789c87d7dbf57cd5545e",
+    "migrationPreflight": {
+      "TestCountry200SourceFieldRemovalMigration": "passed",
+      "TestT07ExactCurrentMigrationSetAdmission": "passed"
+    },
+    "goHTTP": {
+      "TestAnnualBonusToPayable": "passed",
+      "TestPayrollAttribution036": "passed",
+      "TestPayrollCorrectionScope036": "passed",
+      "TestPayrollTwoCalendarTrial225": "passed",
+      "TestPayrollEffectivePayerAndUnpaidPeriod036": "passed",
+      "TestDualPayerSeal226": "passed",
+      "TestContinuousSettlement226": "passed",
+      "TestPayrollProcessing226": "passed",
+      "TestCompensationUpgradeFromReleasedLedgers": "passed"
+    },
+    "releasedUpgradePrefixes": 38
+  },
+  "browser": {
+    "firstFullRun": {
+      "passed": 19,
+      "failed": 1,
+      "step": "native zoom navigation after re-login"
+    },
+    "files": [
+      "tests/e2e/payroll223.spec.ts",
+      "tests/e2e/payroll225.spec.ts"
+    ],
+    "passed": 20,
+    "enterprisePrerequisites": 5,
+    "payrollCases": 15,
+    "sourceScreenshots": [
+      "bonus-source-issued-100.png",
+      "bonus-source-revised-200.png"
+    ],
+    "issuedCNY": "18000.00",
+    "correctedCNY": "16000.00",
+    "firstBookmarkAfterCorrectionCNY": "18000.00",
+    "keyboardReturnFocus": true
+  },
+  "fixed": [
+    {
+      "profile": "x03-manual-a",
+      "web": 4627,
+      "api": 8627,
+      "database": 54627,
+      "originalTables": 107,
+      "originalRows": 1896,
+      "changedOriginalRows": 0,
+      "startupAuditAdded": 4,
+      "restoredMigrationRuns": 2
+    },
+    {
+      "profile": "x03-sample-031-a",
+      "web": 4631,
+      "api": 8631,
+      "database": 54631,
+      "originalTables": 107,
+      "originalRows": 2635,
+      "changedOriginalRows": 0,
+      "startupAuditAdded": 4,
+      "restoredMigrationRuns": 2
+    }
+  ],
+  "remote": {
+    "branchAtCheck": "8b4da3240951f19a8a0176c7bf0734c64fb89862",
+    "openPR": [],
+    "executionStatus": "in_progress"
+  }
+}

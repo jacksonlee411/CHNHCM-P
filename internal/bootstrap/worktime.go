@@ -15,19 +15,21 @@ import (
 	"github.com/jackc/pgx/v5"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 )
 
 type settlementServices struct {
-	payments     payment.Service
-	costs        cost.Service
-	tax          tax.Service
-	contribution contrib.Service
-	guard        func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
-	enterprise   org.EnterpriseFloor
-	payAccess    a.BasePayAuthorizer
-	posts        st.PayAssignments
-	times        work.Publications
+	payrollTimeRead func(context.Context, a.Guard, string, string, string, string, string) (bool, error)
+	payments        payment.Service
+	costs           cost.Service
+	tax             tax.Service
+	contribution    contrib.Service
+	guard           func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
+	enterprise      org.EnterpriseFloor
+	payAccess       a.BasePayAuthorizer
+	posts           st.PayAssignments
+	times           work.Publications
 }
 type assignmentSession struct {
 	post                                 st.PayAssignment
@@ -79,6 +81,12 @@ func (api *API) withPost(r *http.Request, action, field string, allowPayrollRead
 				allowed, e := decide("payroll.read", "amount")
 				if e != nil {
 					return e
+				}
+				if !allowed && (action == "worktime.attendance" || action == "worktime.absence") {
+					allowed, e = s.payrollTimeRead(ctx, g, ent.ID, id, month, strings.TrimPrefix(action, "worktime."), r.URL.Query().Get("revision"))
+					if e != nil {
+						return e
+					}
 				}
 				if !allowed {
 					return f.Fail(403, "SETTLEMENT_FORBIDDEN", "当前权限不能查看此项业务")

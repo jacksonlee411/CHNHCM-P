@@ -5,6 +5,8 @@ package bootstrap_test
 import (
 	"testing"
 
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+
 	"chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -138,6 +140,12 @@ func TestBasePayScopeTransferAndRehire(t *testing.T) {
 	end := func(term, action, day string) planBody {
 		return admin.call("POST", "/api/v1/assignments/"+term+"/"+action, planBody{"expectedSourceVersion": head(term, day), "date": day, "meaning": "last-active", "notice": "任期结束"}, foundation.NewID(), 200)
 	}
+	// The department clerk already has independent reads for future assignments in Operations.
+	population := &access.PayScope{Departments: []access.ScopeValue{{ID: p.operations}}, Grades: []access.ScopeValue{}, Plans: []access.ScopeValue{}, PlanMode: "none"}
+	for _, purpose := range []string{"employment", "basepay"} {
+		role := p.queryManager.role(purpose, "assignment_population", p.instance)
+		p.cmd(p.root, access.ManagementCommand{Operation: "grant.issue", Subject: p.account, Role: role.ID, ConfigID: role.ID, Source: "duty", PayScope: population}, 200)
+	}
 	end(secondary, "end", "2026-12-20")
 	left := end(main, "leave", "2026-12-21")
 	const start = "2027-01-01"
@@ -153,13 +161,12 @@ func TestBasePayScopeTransferAndRehire(t *testing.T) {
 	first := payInput(admin, fresh, start, "FIRST", p.a, "8500")
 	firstRole := p.dutyRole("再聘首次定薪", "first")
 	p.xu.duty(firstRole, scopeOf(p.x.dep, "", p.a), false)
-	// Both have only the previous terms' directed reads at this point.
-	p.clerk.call("GET", payPath(fresh), nil, "", 404)
-	denied(p.clerk, fresh, first, 404)
-	for _, m := range []*queryManager{p.queryManager, p.xu} {
-		m.grant(m.role("employment", "enterprise", m.enterprise), fresh, "duty", nil)
-		m.grant(m.role("basepay.history", "enterprise", m.enterprise), fresh, "duty", nil)
-	}
+	// A fresh post matches the department clerk automatically. A directed grant still names the old post.
+	p.clerk.call("GET", payPath(fresh), nil, "", 200)
+	p.xu.clerk.call("GET", payPath(fresh), nil, "", 404)
+	denied(p.xu.clerk, fresh, first, 404)
+	p.xu.grant(p.xu.role("employment", "enterprise", p.xu.enterprise), fresh, "duty", nil)
+	p.xu.grant(p.xu.role("basepay.history", "enterprise", p.xu.enterprise), fresh, "duty", nil)
 	denied(p.clerk, fresh, first, 403)
 	denied(p.xu.clerk, fresh, first, 403)
 	p.duty(firstRole, scopeOf(p.operations, p.grade, p.a), false)

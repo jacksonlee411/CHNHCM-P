@@ -1,3 +1,4 @@
+import { PayrollScopeDetail, payrollScopeSummary } from './PayrollScopeFields';
 import { PayScopeDetail, payScopeSummary } from './PayScopeFields';
 import { Fragment, useEffect, useState } from 'react';
 import {
@@ -90,6 +91,22 @@ export function GrantTabs({ v, change }: { v: View; change: Change }) {
     </Tabs>
   );
 }
+function GrantScope({ v, g }: { v: View; g: Grant }) {
+  if (g.attribution) return payrollScopeSummary(g.attribution);
+  if (g.payScope) {
+    const summary = payScopeSummary(g.payScope);
+    return g.payScope.planMode === 'none' ? '按部门匹配任职 · ' + summary : summary;
+  }
+  const scope = version(v, 'scope', g.scope);
+  const boundary = targetName(v, scope?.targetId ?? '', scope?.targetKind);
+  if (g.targetLabel && (g.purpose === 'basepay' || g.purpose === 'employment')) {
+    return <>
+      指定任职 · {g.targetLabel}
+      {scope?.targetKind && !['enterprise', 'instance'].includes(scope.targetKind) && <div>适用范围 · {boundary}</div>}
+    </>;
+  }
+  return <>{boundary}{g.targetLabel && <div>{g.targetLabel}</div>}</>;
+}
 export function GrantFacts({
   v,
   g,
@@ -108,7 +125,7 @@ export function GrantFacts({
         {r && versionName(r)}
       </ObjectDetailField>
       <ObjectDetailField label="业务范围">
-        {g.payScope ? payScopeSummary(g.payScope) : targetName(v, s?.targetId ?? '')}{g.targetLabel && <div>{g.targetLabel}</div>}
+        <GrantScope v={v} g={g} />
       </ObjectDetailField>
       <ObjectDetailField label="授权效果">{g.denied ? '显式拒绝' : '允许'}</ObjectDetailField>
       <ObjectDetailField label="授予来源">{label(g.source)}</ObjectDetailField>
@@ -125,6 +142,7 @@ export function GrantFacts({
       {g.denied && <ObjectDetailField label="拒绝读取的字段">
         {g.readFields?.map(label).join('、') || '全部名录字段'}
       </ObjectDetailField>}
+      {g.attribution && <PayrollScopeDetail scope={g.attribution}/>}
       {g.payScope && <PayScopeDetail scope={g.payScope}/>}
       {!compact && (
         <>
@@ -453,8 +471,7 @@ export function BusinessGrants({
           </thead>
           <tbody>
             {rows.map((g) => {
-              const r = version(v, 'role', g.role),
-                s = version(v, 'scope', g.scope);
+              const r = version(v, 'role', g.role);
               return (
                 <tr
                   key={g.id}
@@ -476,7 +493,7 @@ export function BusinessGrants({
                     {g.distinguish && <small>授予编号 {g.id}</small>}
                   </td>
                   <td data-title="业务范围">
-                    {g.payScope ? payScopeSummary(g.payScope) : targetName(v, s?.targetId ?? '')}{g.targetLabel && <div>{g.targetLabel}</div>}
+                    <GrantScope v={v} g={g} />
                   </td>
                   <td data-title="来源">{label(g.source)}</td>
                   <td data-title="有效期">{term(g)}</td>
@@ -530,6 +547,7 @@ export function MandateFacts({
           )
         );
       })}
+      {l.attribution && <PayrollScopeDetail scope={l.attribution}/>}
       {l.payScope && <PayScopeDetail scope={l.payScope}/>}
       {m.issuedAt && <ObjectDetailField label="委派生效时刻"><time dateTime={m.issuedAt}>{recordedTime(m.issuedAt)}</time></ObjectDetailField>}
       <ObjectDetailField label="职责到期">

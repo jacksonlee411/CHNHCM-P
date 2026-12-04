@@ -34,12 +34,16 @@ func scopeIndex(rows []access.ScopeValue) map[string]access.ScopeValue {
 	}
 	return out
 }
-func (m *manager) resolvePayScope(s *access.PayScope, until *time.Time) error {
+func (m *manager) resolvePayScope(s *access.PayScope, until *time.Time, population bool) error {
 	m.paySelectionDay, m.paySelectionUntil = m.today, until
 	if s == nil || len(s.Departments) == 0 {
 		return invalidManagement("请选择负责的部门")
 	}
-	if (s.PlanMode != "all" && s.PlanMode != "list") || (s.PlanMode == "all") != (len(s.Plans) == 0) {
+	if population {
+		if s.PlanMode != "none" || len(s.Plans) != 0 {
+			return invalidManagement("任职查询范围只接受部门及实际职级")
+		}
+	} else if (s.PlanMode != "all" && s.PlanMode != "list") || (s.PlanMode == "all") != (len(s.Plans) == 0) {
 		return invalidManagement("请选择准用计划清单或全部合格计划")
 	}
 	for _, dim := range []string{"departments", "grades", "plans"} {
@@ -72,7 +76,8 @@ func (m *manager) resolvePayScope(s *access.PayScope, until *time.Time) error {
 
 func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q access.ScopeSearch) (out access.ScopePage, err error) {
 	out.Rows = []access.ScopeValue{}
-	if !foundation.ValidID(q.Subject) || !foundation.ValidID(q.Role) || scopeValues(&q.Draft, q.Dimension) == nil || q.Page < 1 || q.Page > 100000 || utf8.RuneCountInString(q.Search) > 200 {
+	payroll := slices.Contains([]string{"payers", "definitions", "groups", "selection"}, q.Dimension)
+	if !foundation.ValidID(q.Subject) || !foundation.ValidID(q.Role) || payroll == (q.Draft != nil) || payroll != (q.PayrollDraft != nil) || !payroll && scopeValues(q.Draft, q.Dimension) == nil || q.Page < 1 || q.Page > 100000 || utf8.RuneCountInString(q.Search) > 200 {
 		return out, invalidManagement("请核对角色、维度和页码")
 	}
 	tx, e := s.Pool.Begin(ctx)
@@ -92,6 +97,9 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 	right, owner := "assign", a.Owner
 	if q.Owner != "" {
 		right, owner = "delegate", q.Owner
+		if a.ID == m.builtin {
+			return out, managementDenied()
+		}
 	}
 	if a.State != "active" || a.ID == m.actor || a.ID == m.protected || !m.ownerScope(right, a.Owner) || (!m.root && owner != a.Owner) {
 		return out, managementDenied()
@@ -99,13 +107,25 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 	if e = m.prepare(); e != nil {
 		return out, e
 	}
+	if q.Owner != "" {
+		if e = m.directory(); e != nil {
+			return out, e
+		}
+		if !m.ownerAllowed(right, owner) {
+			return out, managementDenied()
+		}
+	}
 	r, e := m.issueRole(q.Role, q.Scope, q.Fields, q.ConfigID)
 	if e != nil {
 		return out, e
 	}
 	_, scope, fields := m.binding(r.ID, r.Scope, r.Fields)
-	if !app.PayDuty(r.Actions) || !app.ValidPublication(r, scope, fields) || scope.Disabled || fields.Disabled || !m.definitionVisible(r, right) {
+	population := scope.TargetKind == "assignment_population"
+	if (payroll != (scope.TargetKind == "payroll_attribution")) || (!payroll && !population && !app.PayDuty(r.Actions)) || !app.ValidPublication(r, scope, fields) || scope.Disabled || fields.Disabled || !m.definitionVisible(r, right) {
 		return out, managementDenied()
+	}
+	if population && (q.ConfigID != r.ID || q.Dimension == "plans" || q.Draft.PlanMode != "none" || len(q.Draft.Plans) != 0) {
+		return out, invalidManagement("请核对任职查询职责及部门范围")
 	}
 	now := time.Now()
 	from := q.From
@@ -119,8 +139,18 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 	if !slices.Contains([]string{"duty", "proxy"}, source) || q.Until != nil && (!from.Before(*q.Until) || !now.Before(*q.Until)) || source == "proxy" && q.Until == nil || !app.ProxyWithin(m.proxyDays, source, from, q.Until) {
 		return out, invalidManagement("请核对本职或代理的起止时刻")
 	}
-	grant := access.ManagedGrant{Role: r.ID, Scope: r.Scope, Fields: r.Fields, Purpose: "basepay", Source: source, From: from, Until: q.Until}
+	grant := access.ManagedGrant{Role: r.ID, Scope: r.Scope, Fields: r.Fields, Purpose: app.QueryPurpose(r.Actions), Source: source, From: from, Until: q.Until}
 	terms := m.terms(grant, owner)
+	if payroll {
+		if q.ConfigID != r.ID {
+			return out, changedManagement()
+		}
+		out, e = m.payrollCandidates(q, right, terms)
+		if e != nil {
+			return out, e
+		}
+		return out, m.finish(g)
+	}
 	terms.Partial = true
 	rows, e := s.PayDirectories[q.Dimension](m.ctx, m.today, false)
 	if e != nil {
@@ -144,10 +174,10 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 	}
 	// Count a candidate only if a single delegation covers it together with the
 	// other draft choices, account owner, role fields, purpose and time window.
-	all := q.Draft
+	all := *q.Draft
 	all.PlanMode = "all"
 	all.Plans = nil
-	out.AllPlans = allows(&all)
+	out.AllPlans = !population && allows(&all)
 	units := map[string]string{}
 	needle := strings.ToLower(strings.TrimSpace(q.Search))
 	sort.Slice(rows, func(i, j int) bool {
@@ -156,7 +186,7 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 		}
 		return rows[i].Code < rows[j].Code
 	})
-	draft := q.Draft
+	draft := *q.Draft
 	values := scopeValues(&draft, q.Dimension)
 	*values = slices.Clone(*values)
 	if q.Dimension == "plans" {

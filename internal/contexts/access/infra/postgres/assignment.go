@@ -136,7 +136,7 @@ func changeAssignment(ctx context.Context, tx pgx.Tx, instance string, c access.
 	}
 	revision++
 	if c.Operation == "issue" {
-		_, err = tx.Exec(ctx, issueAssignmentSQL, instance, c.ID, c.Subject, c.Source, purpose, c.ValidFrom, c.ValidUntil)
+		_, err = tx.Exec(ctx, `INSERT INTO access.grant_assignment(instance_id,grant_id,principal_id,source,purpose,valid_from,valid_until,revision,attribution) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8)`, instance, c.ID, c.Subject, c.Source, purpose, c.ValidFrom, c.ValidUntil, c.Attribution)
 	} else {
 		_, err = tx.Exec(ctx, `UPDATE access.grant_assignment SET revision=$3 WHERE instance_id=$1 AND grant_id=$2`, instance, c.ID, revision)
 	}

@@ -34,7 +34,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 		return out, invalid("请选择工资期")
 	}
 	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
-		term, rights, e := s.term(ctx, u, id, false)
+		term, rights, e := s.assignmentRights(ctx, u, id, false)
 		if e != nil {
 			return e
 		}
@@ -44,6 +44,19 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 		out.Month, e = s.periodMonth(ctx, u, period)
 		if e != nil {
 			return e
+		}
+		visible, e := s.periodPermit(ctx, u, "read", id, monthPeriod(out.Month))
+		if e != nil {
+			return e
+		}
+		if !visible {
+			trials, e := s.periodTrials(ctx, u, id, p.PayPeriod{ID: period, Month: out.Month}, false)
+			if e != nil {
+				return e
+			}
+			if len(trials) == 0 {
+				return missing()
+			}
 		}
 		for op, flag := range map[string]*bool{"tax.assess": &out.CanTax, "contribution.assess": &out.CanContribute, "payroll.seal": &out.CanSeal, "payroll.publish": &out.CanPublish, "payment.reconcile": &out.CanPay, "cost.post": &out.CanPost} {
 			*flag, e = u.statutoryPermission(ctx, op)

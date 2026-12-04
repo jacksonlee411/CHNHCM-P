@@ -73,6 +73,8 @@
 
 每阶段由领域负责人从合同独立写出预期，在真实 Go API、隔离 PostgreSQL 和正常菜单核对录入、取消、当期及历史、重复提交及失权后的读取。跨域及预算项目增加双会话并发、故障回滚和重启复读。页面沿 012 对照同构建参考页，覆盖桌面及关键路径原生 200%。文档、边界、集成和浏览器按实际变更检查。产品候选稳定后按 003 更新所负责的手工环境，对照旧数据并交接。[阶段与持久环境](../adr/003-implementation-stages.md#acceptance-environment-update) · [体验验收](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix)
 
+036 的跨入口验收适用于三个阶段。基本工资阶段核对任职与金额分别授撤，多任职及结算阶段核对全期分摊、无金额段、日历与封存原件，年度奖金阶段核对发布、撤回、消费和准确修订返回。阶段新增或调整上述行为时，沿用 [221 跨入口验收](../specs/m10/221-award-delivery-adoption.md#cross-entry-checks) 和 [034 工具选择](../adr/034-business-role-and-data-scope.md#policy-execution)。
+
 | 复查点 | 责任方和处理 | 进度及证据 |
 | --- | --- | --- |
 | 一期基本工资试算 | M09、M10 确认首个真实消费者的输入、日期、原号和授权。在阶段内按 221 落库验证。 | 已通过。4380 的二月月薪试算 2,500.00 元、四月年薪试算 5,555.56 元分别可查回原核定。缺口补拉、双会话、撤去恢复、撤权和取消均已实测。[第一阶段原验收](../verification/223-basic-pay-trial.md) · [一次保存到试算整改复验](../verification/223-basic-pay-save-retest.md) |

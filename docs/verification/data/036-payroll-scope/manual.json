@@ -1,0 +1,980 @@
+{
+  "person": "5e153495-362c-4cfd-b163-42c7d9000da2",
+  "name": "036 许澄",
+  "primary": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+  "secondary": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+  "periods": {
+    "2027-04": "17e3774d-d9b6-4e6f-9b4e-540b0f40b513",
+    "2027-05": "90adeb1b-18bc-4a20-84d9-149a3849ee97",
+    "2027-06": "e65a2149-7644-42b6-9c15-8e7e7245617b"
+  },
+  "accounts": {
+    "wang": {
+      "login": "036-wang",
+      "subject": "274fdfe5-0533-4b2f-983f-b7319697a8f2",
+      "grant": "1deaf6a6-816e-4cfe-a58d-4f917f0d5594"
+    },
+    "xu": {
+      "login": "036-xu",
+      "subject": "00bbef1f-72b4-40e6-8622-92e6b328a345",
+      "grant": "e7363a98-88b2-4df1-94bc-e280b2a6a072"
+    },
+    "both": {
+      "login": "036-both",
+      "subject": "a26a2899-7c9a-4602-b436-41cb3c00aa9f",
+      "grant": "c1692893-e9a9-48d9-93db-7008884c1188"
+    },
+    "read": {
+      "login": "036-read",
+      "subject": "923c45a5-4e1f-4764-aa36-c3e74959e1d6",
+      "grant": "ca2e9915-e4f5-42bc-a5d4-e661309b244e"
+    },
+    "manager": {
+      "login": "036-manager",
+      "subject": "9583085e-1071-4444-9c6f-8b4c7380c8c4",
+      "grant": "dd334bb2-c32a-4c52-ab71-61da8ef21f21"
+    }
+  },
+  "groups": {
+    "main": "cf1922be-a6f5-42a0-8713-7110928ade95",
+    "side": "69b7bcb9-eccb-4d33-ab49-cce3134e3fcb",
+    "natural": "776c4c49-4eff-4464-be7e-4b340321f6f5",
+    "other": "3d656de6-ff8f-459a-8cf8-0bb3d977982e"
+  },
+  "definition": "802fbec7-a288-4394-b775-7c73792b9fba",
+  "trialOriginals": {
+    "首算主岗": {
+      "id": "72b770be-9080-4361-b366-7cee56f4adc1",
+      "submissionId": "844c41f9-1f78-56b4-a6c6-a769308dd72a",
+      "status": "READY",
+      "month": "2027-04",
+      "gross": "8000.00",
+      "assignmentId": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+      "attributions": [
+        {
+          "from": "2027-04-01",
+          "until": "2027-05-01",
+          "payerId": "0bdc7078-4e7f-4044-9980-2f42e102b51c",
+          "definitionId": "802fbec7-a288-4394-b775-7c73792b9fba",
+          "groupId": "cf1922be-a6f5-42a0-8713-7110928ade95",
+          "membershipRevision": "7e55cd83-a788-4957-b620-802d88662c28",
+          "groupRevision": "df265a70-0d45-4af7-b29a-cdb97e386f92",
+          "definitionRevision": "ff36c979-0f7f-49d6-81ed-4e737cf5dd01",
+          "percent": "100"
+        }
+      ],
+      "sources": [
+        {
+          "from": "2027-04-01",
+          "until": "2027-05-01",
+          "adoptionId": "9ec78dfd-78ec-4cc1-8705-b6dc034776d4",
+          "amount": "8000.00",
+          "displayAmount": "8000.00",
+          "covered": 30,
+          "revision": "18801751-5ffd-4524-a09d-5f4e9112e83e"
+        }
+      ]
+    },
+    "首算兼岗": {
+      "id": "d9e8890b-05b1-4f3c-b79f-fe9b00101e76",
+      "submissionId": "ff8842e5-831b-5b66-9410-f4e00b346d62",
+      "status": "READY",
+      "month": "2027-04",
+      "gross": "800.00",
+      "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+      "attributions": [
+        {
+          "from": "2027-04-01",
+          "until": "2027-05-01",
+          "payerId": "0bdc7078-4e7f-4044-9980-2f42e102b51c",
+          "definitionId": "802fbec7-a288-4394-b775-7c73792b9fba",
+          "groupId": "69b7bcb9-eccb-4d33-ab49-cce3134e3fcb",
+          "membershipRevision": "77548039-e0ab-4816-b8f3-721eb2125146",
+          "groupRevision": "09e1cb3e-c6c3-41c0-94d8-853e007ffef9",
+          "definitionRevision": "ff36c979-0f7f-49d6-81ed-4e737cf5dd01",
+          "percent": "100"
+        }
+      ],
+      "sources": [
+        {
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "adoptionId": "bbcd05fd-bf0c-4d60-86d3-ed4981e945d2",
+          "amount": "2200.00",
+          "displayAmount": "800.00",
+          "covered": 8,
+          "revision": "29f0d464-2eab-400f-9dda-ded5e04c46ac"
+        }
+      ]
+    },
+    "自然日兼岗": {
+      "id": "bbabfcb3-c328-40ae-bcf4-b7a72b4f429e",
+      "submissionId": "84919d9c-d7d1-5930-8af0-9bdb27dc18b8",
+      "status": "READY",
+      "month": "2027-04",
+      "gross": "733.33",
+      "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+      "attributions": [
+        {
+          "from": "2027-04-01",
+          "until": "2027-05-01",
+          "payerId": "0bdc7078-4e7f-4044-9980-2f42e102b51c",
+          "definitionId": "802fbec7-a288-4394-b775-7c73792b9fba",
+          "groupId": "776c4c49-4eff-4464-be7e-4b340321f6f5",
+          "membershipRevision": "10ed7717-1c52-4de6-a29a-7e07dae1bc2e",
+          "groupRevision": "89e8667d-8573-4b16-bb0e-34faa4e3d550",
+          "definitionRevision": "ff36c979-0f7f-49d6-81ed-4e737cf5dd01",
+          "percent": "100"
+        }
+      ],
+      "sources": [
+        {
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "adoptionId": "bbcd05fd-bf0c-4d60-86d3-ed4981e945d2",
+          "amount": "2200.00",
+          "displayAmount": "733.33",
+          "covered": 10,
+          "revision": "29f0d464-2eab-400f-9dda-ded5e04c46ac"
+        }
+      ]
+    },
+    "工作日复算": {
+      "id": "6e66389a-f5a8-468b-b539-8ed8d6f4bc1e",
+      "submissionId": "d47c1212-0cf5-5532-b841-cc430bc7b205",
+      "status": "READY",
+      "month": "2027-04",
+      "gross": "800.00",
+      "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+      "attributions": [
+        {
+          "from": "2027-04-01",
+          "until": "2027-05-01",
+          "payerId": "0bdc7078-4e7f-4044-9980-2f42e102b51c",
+          "definitionId": "802fbec7-a288-4394-b775-7c73792b9fba",
+          "groupId": "69b7bcb9-eccb-4d33-ab49-cce3134e3fcb",
+          "membershipRevision": "10510313-325a-4d3f-bbd0-fff1fd01ea17",
+          "groupRevision": "09e1cb3e-c6c3-41c0-94d8-853e007ffef9",
+          "definitionRevision": "ff36c979-0f7f-49d6-81ed-4e737cf5dd01",
+          "percent": "100"
+        }
+      ],
+      "sources": [
+        {
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "adoptionId": "bbcd05fd-bf0c-4d60-86d3-ed4981e945d2",
+          "amount": "2200.00",
+          "displayAmount": "800.00",
+          "covered": 8,
+          "revision": "29f0d464-2eab-400f-9dda-ded5e04c46ac"
+        }
+      ]
+    }
+  },
+  "snapshots": {
+    "主岗可见": [
+      {
+        "assignment": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+        "latest": {
+          "id": "72b770be-9080-4361-b366-7cee56f4adc1",
+          "status": "READY",
+          "month": "2027-04",
+          "gross": "8000.00",
+          "recordedAt": "2026-12-04T02:00:46.16448Z"
+        },
+        "total": null
+      }
+    ],
+    "兼岗可见": [
+      {
+        "assignment": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+        "latest": {
+          "id": "d9e8890b-05b1-4f3c-b79f-fe9b00101e76",
+          "status": "READY",
+          "month": "2027-04",
+          "gross": "800.00",
+          "recordedAt": "2026-12-04T02:00:46.294496Z"
+        },
+        "total": null
+      }
+    ],
+    "首算合计": [
+      {
+        "assignment": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+        "latest": {
+          "id": "72b770be-9080-4361-b366-7cee56f4adc1",
+          "status": "READY",
+          "month": "2027-04",
+          "gross": "8000.00",
+          "recordedAt": "2026-12-04T02:00:46.16448Z"
+        },
+        "total": "8800.00"
+      },
+      {
+        "assignment": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+        "latest": {
+          "id": "d9e8890b-05b1-4f3c-b79f-fe9b00101e76",
+          "status": "READY",
+          "month": "2027-04",
+          "gross": "800.00",
+          "recordedAt": "2026-12-04T02:00:46.294496Z"
+        },
+        "total": "8800.00"
+      }
+    ],
+    "自然日合计": [
+      {
+        "assignment": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+        "latest": {
+          "id": "72b770be-9080-4361-b366-7cee56f4adc1",
+          "status": "READY",
+          "month": "2027-04",
+          "gross": "8000.00",
+          "recordedAt": "2026-12-04T02:00:46.16448Z"
+        },
+        "total": "8733.33"
+      },
+      {
+        "assignment": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+        "latest": {
+          "id": "bbabfcb3-c328-40ae-bcf4-b7a72b4f429e",
+          "status": "READY",
+          "month": "2027-04",
+          "gross": "733.33",
+          "recordedAt": "2026-12-04T02:00:46.973613Z"
+        },
+        "total": "8733.33"
+      }
+    ],
+    "恢复合计": [
+      {
+        "assignment": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+        "latest": {
+          "id": "72b770be-9080-4361-b366-7cee56f4adc1",
+          "status": "READY",
+          "month": "2027-04",
+          "gross": "8000.00",
+          "recordedAt": "2026-12-04T02:00:46.16448Z"
+        },
+        "total": "8800.00"
+      },
+      {
+        "assignment": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+        "latest": {
+          "id": "6e66389a-f5a8-468b-b539-8ed8d6f4bc1e",
+          "status": "READY",
+          "month": "2027-04",
+          "gross": "800.00",
+          "recordedAt": "2026-12-04T02:00:47.298858Z"
+        },
+        "total": "8800.00"
+      }
+    ],
+    "归组维护后四月合计": [
+      {
+        "assignment": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+        "latest": {
+          "id": "72b770be-9080-4361-b366-7cee56f4adc1",
+          "status": "READY",
+          "month": "2027-04",
+          "gross": "8000.00",
+          "recordedAt": "2026-12-04T02:00:46.16448Z"
+        },
+        "total": "8800.00"
+      },
+      {
+        "assignment": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+        "latest": {
+          "id": "6e66389a-f5a8-468b-b539-8ed8d6f4bc1e",
+          "status": "READY",
+          "month": "2027-04",
+          "gross": "800.00",
+          "recordedAt": "2026-12-04T02:00:47.298858Z"
+        },
+        "total": "8800.00"
+      }
+    ],
+    "只读者合计": [
+      {
+        "assignment": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+        "latest": {
+          "id": "72b770be-9080-4361-b366-7cee56f4adc1",
+          "status": "READY",
+          "month": "2027-04",
+          "gross": "8000.00",
+          "recordedAt": "2026-12-04T02:00:46.16448Z"
+        },
+        "total": "8800.00"
+      },
+      {
+        "assignment": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+        "latest": {
+          "id": "6e66389a-f5a8-468b-b539-8ed8d6f4bc1e",
+          "status": "READY",
+          "month": "2027-04",
+          "gross": "800.00",
+          "recordedAt": "2026-12-04T02:00:47.298858Z"
+        },
+        "total": "8800.00"
+      }
+    ]
+  },
+  "datedMemberships": {
+    "五月主岗转组": {
+      "revision": "cf6f1f4d-9a0b-43a4-b07f-2cf4bd1ceeb9",
+      "from": "2027-05-01",
+      "shares": [
+        {
+          "groupId": "69b7bcb9-eccb-4d33-ab49-cce3134e3fcb",
+          "percent": "100"
+        }
+      ]
+    },
+    "六月主岗分摊": {
+      "revision": "955dbbb6-ca04-4e85-9019-174935a986a9",
+      "from": "2027-06-01",
+      "shares": [
+        {
+          "groupId": "cf1922be-a6f5-42a0-8713-7110928ade95",
+          "percent": "60"
+        },
+        {
+          "groupId": "69b7bcb9-eccb-4d33-ab49-cce3134e3fcb",
+          "percent": "40"
+        }
+      ]
+    }
+  },
+  "latestEvidence": {
+    "batch": "71a48525-1023-52b2-8d3a-07c2c85f2715",
+    "trials": {
+      "四月主岗及兼岗 8d8b72e5-4858-4684-b099-0809aa8f2440": {
+        "id": "8d8b72e5-4858-4684-b099-0809aa8f2440",
+        "assignmentId": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+        "month": "2027-04",
+        "gross": "8000.00",
+        "status": "READY",
+        "submissionId": "73fffcae-2eab-40dc-8e49-b4c4adbac5e6",
+        "periodId": "17e3774d-d9b6-4e6f-9b4e-540b0f40b513",
+        "attributions": [
+          {
+            "from": "2027-04-01",
+            "until": "2027-05-01",
+            "payerId": "0bdc7078-4e7f-4044-9980-2f42e102b51c",
+            "definitionId": "802fbec7-a288-4394-b775-7c73792b9fba",
+            "groupId": "cf1922be-a6f5-42a0-8713-7110928ade95",
+            "membershipRevision": "7e55cd83-a788-4957-b620-802d88662c28",
+            "groupRevision": "df265a70-0d45-4af7-b29a-cdb97e386f92",
+            "definitionRevision": "ff36c979-0f7f-49d6-81ed-4e737cf5dd01",
+            "percent": "100"
+          }
+        ],
+        "sources": [
+          {
+            "from": "2027-04-01",
+            "until": "2027-05-01",
+            "adoptionId": "9ec78dfd-78ec-4cc1-8705-b6dc034776d4",
+            "amount": "8000.00",
+            "displayAmount": "8000.00",
+            "covered": 30,
+            "revision": "18801751-5ffd-4524-a09d-5f4e9112e83e",
+            "group": "cf1922be-a6f5-42a0-8713-7110928ade95",
+            "share": "100"
+          }
+        ]
+      },
+      "四月主岗及兼岗 8a15f8dd-790e-44fe-8c1f-409774a82198": {
+        "id": "8a15f8dd-790e-44fe-8c1f-409774a82198",
+        "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+        "month": "2027-04",
+        "gross": "800.00",
+        "status": "READY",
+        "submissionId": "3986210c-1765-4832-975f-5e3afe90930a",
+        "periodId": "17e3774d-d9b6-4e6f-9b4e-540b0f40b513",
+        "attributions": [
+          {
+            "from": "2027-04-01",
+            "until": "2027-05-01",
+            "payerId": "0bdc7078-4e7f-4044-9980-2f42e102b51c",
+            "definitionId": "802fbec7-a288-4394-b775-7c73792b9fba",
+            "groupId": "69b7bcb9-eccb-4d33-ab49-cce3134e3fcb",
+            "membershipRevision": "10510313-325a-4d3f-bbd0-fff1fd01ea17",
+            "groupRevision": "09e1cb3e-c6c3-41c0-94d8-853e007ffef9",
+            "definitionRevision": "ff36c979-0f7f-49d6-81ed-4e737cf5dd01",
+            "percent": "100"
+          }
+        ],
+        "sources": [
+          {
+            "from": "2027-04-21",
+            "until": "2027-05-01",
+            "adoptionId": "bbcd05fd-bf0c-4d60-86d3-ed4981e945d2",
+            "amount": "2200.00",
+            "displayAmount": "800.00",
+            "covered": 8,
+            "revision": "29f0d464-2eab-400f-9dda-ded5e04c46ac",
+            "group": "69b7bcb9-eccb-4d33-ab49-cce3134e3fcb",
+            "share": "100"
+          }
+        ]
+      },
+      "r82-自然日试算 834f0051-f55d-46db-8590-c6232024d7c9": {
+        "id": "834f0051-f55d-46db-8590-c6232024d7c9",
+        "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+        "month": "2027-04",
+        "gross": "733.33",
+        "status": "READY",
+        "submissionId": "20b85916-21f8-5c64-a83a-52c400e7ce5e",
+        "periodId": "17e3774d-d9b6-4e6f-9b4e-540b0f40b513",
+        "attributions": [
+          {
+            "from": "2027-04-01",
+            "until": "2027-05-01",
+            "payerId": "0bdc7078-4e7f-4044-9980-2f42e102b51c",
+            "definitionId": "802fbec7-a288-4394-b775-7c73792b9fba",
+            "groupId": "776c4c49-4eff-4464-be7e-4b340321f6f5",
+            "membershipRevision": "dbafc51f-a7a4-44e8-84d0-7ea52cb2cc97",
+            "groupRevision": "89e8667d-8573-4b16-bb0e-34faa4e3d550",
+            "definitionRevision": "ff36c979-0f7f-49d6-81ed-4e737cf5dd01",
+            "percent": "100"
+          }
+        ],
+        "sources": [
+          {
+            "from": "2027-04-21",
+            "until": "2027-05-01",
+            "adoptionId": "bbcd05fd-bf0c-4d60-86d3-ed4981e945d2",
+            "amount": "2200.00",
+            "displayAmount": "733.33",
+            "covered": 10,
+            "revision": "29f0d464-2eab-400f-9dda-ded5e04c46ac",
+            "group": "776c4c49-4eff-4464-be7e-4b340321f6f5",
+            "share": "100"
+          }
+        ]
+      },
+      "r82-工作日试算 bf1ff571-1d6f-4d5e-b6f9-6e26235c2ed3": {
+        "id": "bf1ff571-1d6f-4d5e-b6f9-6e26235c2ed3",
+        "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+        "month": "2027-04",
+        "gross": "800.00",
+        "status": "READY",
+        "submissionId": "d4f403a3-91d6-5333-955b-dae680529682",
+        "periodId": "17e3774d-d9b6-4e6f-9b4e-540b0f40b513",
+        "attributions": [
+          {
+            "from": "2027-04-01",
+            "until": "2027-05-01",
+            "payerId": "0bdc7078-4e7f-4044-9980-2f42e102b51c",
+            "definitionId": "802fbec7-a288-4394-b775-7c73792b9fba",
+            "groupId": "69b7bcb9-eccb-4d33-ab49-cce3134e3fcb",
+            "membershipRevision": "63250849-5793-48f2-bb00-01f3705340f7",
+            "groupRevision": "09e1cb3e-c6c3-41c0-94d8-853e007ffef9",
+            "definitionRevision": "ff36c979-0f7f-49d6-81ed-4e737cf5dd01",
+            "percent": "100"
+          }
+        ],
+        "sources": [
+          {
+            "from": "2027-04-21",
+            "until": "2027-05-01",
+            "adoptionId": "bbcd05fd-bf0c-4d60-86d3-ed4981e945d2",
+            "amount": "2200.00",
+            "displayAmount": "800.00",
+            "covered": 8,
+            "revision": "29f0d464-2eab-400f-9dda-ded5e04c46ac",
+            "group": "69b7bcb9-eccb-4d33-ab49-cce3134e3fcb",
+            "share": "100"
+          }
+        ]
+      },
+      "r82-六月分摊 fd006e02-1e64-4342-a4a5-f8153be21524": {
+        "id": "fd006e02-1e64-4342-a4a5-f8153be21524",
+        "assignmentId": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+        "month": "2027-06",
+        "gross": "8000.00",
+        "status": "READY",
+        "submissionId": "8161ebd9-a6c3-5259-b9ad-c40fd6dcecdb",
+        "periodId": "e65a2149-7644-42b6-9c15-8e7e7245617b",
+        "attributions": [
+          {
+            "from": "2027-06-01",
+            "until": "2027-07-01",
+            "payerId": "0bdc7078-4e7f-4044-9980-2f42e102b51c",
+            "definitionId": "802fbec7-a288-4394-b775-7c73792b9fba",
+            "groupId": "cf1922be-a6f5-42a0-8713-7110928ade95",
+            "membershipRevision": "955dbbb6-ca04-4e85-9019-174935a986a9",
+            "groupRevision": "df265a70-0d45-4af7-b29a-cdb97e386f92",
+            "definitionRevision": "ff36c979-0f7f-49d6-81ed-4e737cf5dd01",
+            "percent": "60"
+          },
+          {
+            "from": "2027-06-01",
+            "until": "2027-07-01",
+            "payerId": "0bdc7078-4e7f-4044-9980-2f42e102b51c",
+            "definitionId": "802fbec7-a288-4394-b775-7c73792b9fba",
+            "groupId": "69b7bcb9-eccb-4d33-ab49-cce3134e3fcb",
+            "membershipRevision": "955dbbb6-ca04-4e85-9019-174935a986a9",
+            "groupRevision": "09e1cb3e-c6c3-41c0-94d8-853e007ffef9",
+            "definitionRevision": "ff36c979-0f7f-49d6-81ed-4e737cf5dd01",
+            "percent": "40"
+          }
+        ],
+        "sources": [
+          {
+            "from": "2027-06-01",
+            "until": "2027-07-01",
+            "adoptionId": "9ec78dfd-78ec-4cc1-8705-b6dc034776d4",
+            "amount": "8000.00",
+            "displayAmount": "4800.00",
+            "covered": 30,
+            "revision": "18801751-5ffd-4524-a09d-5f4e9112e83e",
+            "group": "cf1922be-a6f5-42a0-8713-7110928ade95",
+            "share": "60"
+          },
+          {
+            "from": "2027-06-01",
+            "until": "2027-07-01",
+            "adoptionId": "9ec78dfd-78ec-4cc1-8705-b6dc034776d4",
+            "amount": "8000.00",
+            "displayAmount": "3200.00",
+            "covered": 22,
+            "revision": "18801751-5ffd-4524-a09d-5f4e9112e83e",
+            "group": "69b7bcb9-eccb-4d33-ab49-cce3134e3fcb",
+            "share": "40"
+          }
+        ]
+      }
+    },
+    "workbench": {
+      "首次两岗": [
+        {
+          "assignmentId": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+          "latest": {
+            "id": "8d8b72e5-4858-4684-b099-0809aa8f2440",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "8000.00",
+            "recordedAt": "2026-12-04T02:17:20.772065Z"
+          },
+          "combinedGross": "8800.00",
+          "history": true,
+          "canRun": true
+        },
+        {
+          "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "latest": {
+            "id": "8a15f8dd-790e-44fe-8c1f-409774a82198",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "800.00",
+            "recordedAt": "2026-12-04T02:17:20.841879Z"
+          },
+          "combinedGross": "8800.00",
+          "history": true,
+          "canRun": true
+        }
+      ],
+      "原主岗分工": [
+        {
+          "assignmentId": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+          "latest": {
+            "id": "8d8b72e5-4858-4684-b099-0809aa8f2440",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "8000.00",
+            "recordedAt": "2026-12-04T02:17:20.772065Z"
+          },
+          "history": true,
+          "canRun": true
+        }
+      ],
+      "原兼岗分工": [
+        {
+          "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "latest": {
+            "id": "8a15f8dd-790e-44fe-8c1f-409774a82198",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "800.00",
+            "recordedAt": "2026-12-04T02:17:20.841879Z"
+          },
+          "history": true,
+          "canRun": true
+        }
+      ],
+      "自然日两岗": [
+        {
+          "assignmentId": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+          "latest": {
+            "id": "8d8b72e5-4858-4684-b099-0809aa8f2440",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "8000.00",
+            "recordedAt": "2026-12-04T02:17:20.772065Z"
+          },
+          "combinedGross": "8733.33",
+          "history": true,
+          "canRun": true
+        },
+        {
+          "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "latest": {
+            "id": "834f0051-f55d-46db-8590-c6232024d7c9",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "733.33",
+            "recordedAt": "2026-12-04T02:17:21.439532Z"
+          },
+          "combinedGross": "8733.33",
+          "history": true,
+          "canRun": true
+        }
+      ],
+      "自然日主岗": [
+        {
+          "assignmentId": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+          "latest": {
+            "id": "8d8b72e5-4858-4684-b099-0809aa8f2440",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "8000.00",
+            "recordedAt": "2026-12-04T02:17:20.772065Z"
+          },
+          "history": true,
+          "canRun": true
+        }
+      ],
+      "自然日兼岗仅历史": [
+        {
+          "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "latest": {
+            "id": "8a15f8dd-790e-44fe-8c1f-409774a82198",
+            "status": "STALE",
+            "month": "2027-04",
+            "gross": "800.00",
+            "recordedAt": "2026-12-04T02:17:20.841879Z"
+          },
+          "history": true,
+          "canRun": false
+        }
+      ],
+      "恢复两岗": [
+        {
+          "assignmentId": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+          "latest": {
+            "id": "8d8b72e5-4858-4684-b099-0809aa8f2440",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "8000.00",
+            "recordedAt": "2026-12-04T02:17:20.772065Z"
+          },
+          "combinedGross": "8800.00",
+          "history": true,
+          "canRun": true
+        },
+        {
+          "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "latest": {
+            "id": "bf1ff571-1d6f-4d5e-b6f9-6e26235c2ed3",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "800.00",
+            "recordedAt": "2026-12-04T02:17:21.875552Z"
+          },
+          "combinedGross": "8800.00",
+          "history": true,
+          "canRun": true
+        }
+      ],
+      "工作日主岗": [
+        {
+          "assignmentId": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+          "latest": {
+            "id": "8d8b72e5-4858-4684-b099-0809aa8f2440",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "8000.00",
+            "recordedAt": "2026-12-04T02:17:20.772065Z"
+          },
+          "history": true,
+          "canRun": true
+        }
+      ],
+      "工作日兼岗": [
+        {
+          "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "latest": {
+            "id": "bf1ff571-1d6f-4d5e-b6f9-6e26235c2ed3",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "800.00",
+            "recordedAt": "2026-12-04T02:17:21.875552Z"
+          },
+          "history": true,
+          "canRun": true
+        }
+      ],
+      "只读两岗": [
+        {
+          "assignmentId": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+          "latest": {
+            "id": "8d8b72e5-4858-4684-b099-0809aa8f2440",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "8000.00",
+            "recordedAt": "2026-12-04T02:17:20.772065Z"
+          },
+          "combinedGross": "8800.00",
+          "history": true,
+          "canRun": false
+        },
+        {
+          "assignmentId": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "latest": {
+            "id": "bf1ff571-1d6f-4d5e-b6f9-6e26235c2ed3",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "800.00",
+            "recordedAt": "2026-12-04T02:17:21.875552Z"
+          },
+          "combinedGross": "8800.00",
+          "history": true,
+          "canRun": false
+        }
+      ]
+    }
+  },
+  "fixed-browser": [
+    {
+      "user": "036-wang",
+      "month": "2027-04",
+      "url": "http://127.0.0.1:4631/payroll/workbench?period=17e3774d-d9b6-4e6f-9b4e-540b0f40b513&page=1&assignment=9bb84d11-74bf-49f4-ba15-b904989da42c&trial=8d8b72e5-4858-4684-b099-0809aa8f2440",
+      "rows": [
+        {
+          "assignment": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+          "latest": {
+            "id": "8d8b72e5-4858-4684-b099-0809aa8f2440",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "8000.00",
+            "recordedAt": "2026-12-04T02:17:20.772065Z"
+          },
+          "canRun": true
+        }
+      ]
+    },
+    {
+      "user": "036-wang",
+      "month": "2027-05",
+      "url": "http://127.0.0.1:4631/payroll/workbench?period=90adeb1b-18bc-4a20-84d9-149a3849ee97&page=1",
+      "rows": []
+    },
+    {
+      "user": "036-wang",
+      "month": "2027-06",
+      "url": "http://127.0.0.1:4631/payroll/workbench?period=e65a2149-7644-42b6-9c15-8e7e7245617b&page=1",
+      "rows": []
+    },
+    {
+      "user": "036-xu",
+      "month": "2027-04",
+      "url": "http://127.0.0.1:4631/payroll/workbench?period=17e3774d-d9b6-4e6f-9b4e-540b0f40b513&page=1&assignment=aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc&trial=bf1ff571-1d6f-4d5e-b6f9-6e26235c2ed3",
+      "rows": [
+        {
+          "assignment": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "latest": {
+            "id": "bf1ff571-1d6f-4d5e-b6f9-6e26235c2ed3",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "800.00",
+            "recordedAt": "2026-12-04T02:17:21.875552Z"
+          },
+          "canRun": true
+        }
+      ]
+    },
+    {
+      "user": "036-xu",
+      "month": "2027-05",
+      "url": "http://127.0.0.1:4631/payroll/workbench?period=90adeb1b-18bc-4a20-84d9-149a3849ee97&page=1&assignment=9bb84d11-74bf-49f4-ba15-b904989da42c",
+      "rows": [
+        {
+          "assignment": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+          "canRun": true
+        },
+        {
+          "assignment": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "canRun": true
+        }
+      ]
+    },
+    {
+      "user": "036-xu",
+      "month": "2027-06",
+      "url": "http://127.0.0.1:4631/payroll/workbench?period=e65a2149-7644-42b6-9c15-8e7e7245617b&page=1&assignment=aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+      "rows": [
+        {
+          "assignment": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "canRun": true
+        }
+      ]
+    },
+    {
+      "user": "036-both",
+      "month": "2027-04",
+      "url": "http://127.0.0.1:4631/payroll/workbench?period=17e3774d-d9b6-4e6f-9b4e-540b0f40b513&page=1&assignment=9bb84d11-74bf-49f4-ba15-b904989da42c&trial=8d8b72e5-4858-4684-b099-0809aa8f2440",
+      "rows": [
+        {
+          "assignment": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+          "latest": {
+            "id": "8d8b72e5-4858-4684-b099-0809aa8f2440",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "8000.00",
+            "recordedAt": "2026-12-04T02:17:20.772065Z"
+          },
+          "total": "8800.00",
+          "canRun": true
+        },
+        {
+          "assignment": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "latest": {
+            "id": "bf1ff571-1d6f-4d5e-b6f9-6e26235c2ed3",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "800.00",
+            "recordedAt": "2026-12-04T02:17:21.875552Z"
+          },
+          "total": "8800.00",
+          "canRun": true
+        }
+      ]
+    },
+    {
+      "user": "036-both",
+      "month": "2027-06",
+      "url": "http://127.0.0.1:4631/payroll/workbench?period=e65a2149-7644-42b6-9c15-8e7e7245617b&page=1&assignment=9bb84d11-74bf-49f4-ba15-b904989da42c",
+      "rows": [
+        {
+          "assignment": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+          "latest": {
+            "id": "fd006e02-1e64-4342-a4a5-f8153be21524",
+            "status": "READY",
+            "month": "2027-06",
+            "gross": "8000.00",
+            "recordedAt": "2026-12-04T02:17:22.448941Z"
+          },
+          "canRun": true
+        },
+        {
+          "assignment": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "canRun": true
+        }
+      ]
+    },
+    {
+      "bookmark": "四月原自然日",
+      "url": "http://127.0.0.1:4631/payroll/workbench?period=17e3774d-d9b6-4e6f-9b4e-540b0f40b513&assignment=aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc&trial=834f0051-f55d-46db-8590-c6232024d7c9",
+      "gross": "733.33",
+      "original": "834f0051-f55d-46db-8590-c6232024d7c9",
+      "amounts": [
+        "733.33"
+      ]
+    },
+    {
+      "bookmark": "六月主岗分摊",
+      "url": "http://127.0.0.1:4631/payroll/workbench?period=e65a2149-7644-42b6-9c15-8e7e7245617b&assignment=9bb84d11-74bf-49f4-ba15-b904989da42c&trial=fd006e02-1e64-4342-a4a5-f8153be21524",
+      "gross": "8000.00",
+      "original": "fd006e02-1e64-4342-a4a5-f8153be21524",
+      "amounts": [
+        "4800.00",
+        "3200.00"
+      ]
+    },
+    {
+      "user": "036-read",
+      "month": "2027-04",
+      "url": "http://127.0.0.1:4631/payroll/workbench?period=17e3774d-d9b6-4e6f-9b4e-540b0f40b513&page=1&assignment=9bb84d11-74bf-49f4-ba15-b904989da42c&trial=8d8b72e5-4858-4684-b099-0809aa8f2440",
+      "rows": [
+        {
+          "assignment": "9bb84d11-74bf-49f4-ba15-b904989da42c",
+          "latest": {
+            "id": "8d8b72e5-4858-4684-b099-0809aa8f2440",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "8000.00",
+            "recordedAt": "2026-12-04T02:17:20.772065Z"
+          },
+          "total": "8800.00",
+          "canRun": false
+        },
+        {
+          "assignment": "aa6a86c4-8215-4dfe-a3c6-2bc960cc57dc",
+          "latest": {
+            "id": "bf1ff571-1d6f-4d5e-b6f9-6e26235c2ed3",
+            "status": "READY",
+            "month": "2027-04",
+            "gross": "800.00",
+            "recordedAt": "2026-12-04T02:17:21.875552Z"
+          },
+          "total": "8800.00",
+          "canRun": false
+        }
+      ]
+    },
+    {
+      "manager": "http://127.0.0.1:4631/settings/security/grants/274fdfe5-0533-4b2f-983f-b7319697a8f2?q=036-wang&page=0&fromList=1&grant=1deaf6a6-816e-4cfe-a58d-4f917f0d5594&inspect=1"
+    },
+    {
+      "managerCandidate": "同名工资组仅有 S036MAIN，草稿放弃"
+    }
+  ],
+  "fixed-legacy-browser": {
+    "4627": [
+      {
+        "user": "031-wang",
+        "detail": "http://127.0.0.1:4627/settings/security/grants/8fb11212-9a7c-40c0-8c77-464cf1a8106f",
+        "fact": "调薪角色、部门和职级候选，放弃范围草稿"
+      },
+      {
+        "user": "031-xu",
+        "detail": "http://127.0.0.1:4627/settings/security/grants/6a3fd5dd-444a-4423-831a-1d471b8e0144",
+        "fact": "调薪角色、部门和职级候选，放弃范围草稿"
+      },
+      {
+        "original": "http://127.0.0.1:4627/settings/security/grants/c85bf264-ed11-4024-9266-e7ffa98fb060?q=x03-4627-1128&page=0&fromList=1"
+      },
+      {
+        "readerRoles": 403
+      }
+    ],
+    "4631": [
+      {
+        "user": "031-wang",
+        "id": "b38755fa-1c73-4158-a80b-b82655d1022c",
+        "detail": "http://127.0.0.1:4631/settings/security/grants/03a8004a-c6ca-4a3d-946f-6893c5f22800?q=031-wang&page=0&fromList=1&grant=b38755fa-1c73-4158-a80b-b82655d1022c&inspect=1",
+        "code": "S031D001",
+        "fact": "部门编码、计划清单、逐份编号"
+      },
+      {
+        "user": "031-xu",
+        "id": "977fabb8-4484-4e8c-8890-8837ee09ea0a",
+        "detail": "http://127.0.0.1:4631/settings/security/grants/880bc5a0-5013-4742-9226-38f7e206f983?q=031-xu&page=0&fromList=1&grant=977fabb8-4484-4e8c-8890-8837ee09ea0a&inspect=1",
+        "code": "S031D002",
+        "fact": "部门编码、计划清单、逐份编号"
+      },
+      {
+        "user": "031-many",
+        "id": "ce4b5eab-897b-4912-bea9-10f037629929",
+        "detail": "http://127.0.0.1:4631/settings/security/grants/7820ac2a-f993-4855-8ef7-dde63bf79ed0?q=031-many&page=0&fromList=1&grant=ce4b5eab-897b-4912-bea9-10f037629929&inspect=1",
+        "code": "S031D007",
+        "fact": "部门编码、计划清单、逐份编号"
+      },
+      {
+        "readerRoles": 403
+      }
+    ]
+  }
+}

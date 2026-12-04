@@ -14,31 +14,50 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
+func bonusBasis(g c.BonusGrant) p.BonusBasis {
+	return p.BonusBasis{Revision: g.Revision, Withdrawn: g.Withdrawn, Assignment: g.Assignment, ID: g.ID, Cycle: g.Cycle, Line: g.Line, RosterVersion: g.RosterVersion, Name: g.Name, Cents: g.Cents}
+}
+
+func bonusMapping(records []p.Mapping, day string) (*p.Mapping, string) {
+	mapping := mappingAt(records, day)
+	if mapping == nil {
+		return nil, "奖金授予日缺少一次性工资项目对应"
+	}
+	return mapping, ""
+}
+
+func (s *Store) payableBonus(ctx context.Context, u *unit, g c.BonusGrant) (bool, error) {
+	if !g.Withdrawn {
+		return true, nil
+	}
+	var consumed bool
+	err := u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.bonus_consumption WHERE instance_id=$1 AND grant_id=$2)", s.Instance, g.ID).Scan(&consumed)
+	return consumed, err
+}
+
 // Each source revision has an immutable adoption. Formal consumption is keyed by the original grant.
 func (s *Store) bonusLines(ctx context.Context, u *unit, grants []c.BonusGrant, members []memberWindow) (out []p.Line, e error) {
 	for _, g := range grants {
-		if g.Withdrawn {
-			var consumed bool
-			if err := u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.bonus_consumption WHERE instance_id=$1 AND grant_id=$2)", s.Instance, g.ID).Scan(&consumed); err != nil {
-				return nil, err
-			}
-			if !consumed {
-				continue
-			}
+		include, err := s.payableBonus(ctx, u, g)
+		if err != nil {
+			return nil, err
+		}
+		if !include {
+			continue
 		}
 		records, err := s.mappingRecords(ctx, u, g.Component, "ONE_TIME_BONUS", false)
 		if err != nil {
 			return nil, err
 		}
-		mapping := mappingAt(records, g.Effective)
-		if mapping == nil {
-			return nil, conflict("奖金授予日缺少一次性工资项目对应")
+		mapping, issue := bonusMapping(records, g.Effective)
+		if issue != "" {
+			return nil, conflict(issue)
 		}
 		revision := g.Revision
 		if revision == "" {
 			revision = g.ID
 		}
-		basis := p.BonusBasis{Revision: g.Revision, Withdrawn: g.Withdrawn, Assignment: g.Assignment, ID: g.ID, Cycle: g.Cycle, Line: g.Line, RosterVersion: g.RosterVersion, Name: g.Name, Cents: g.Cents}
+		basis := bonusBasis(g)
 		amount := big.NewRat(g.Cents, 100)
 		day, _ := time.Parse(time.DateOnly, g.Effective)
 		period := f.Period{From: g.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
@@ -114,9 +133,18 @@ func bonusRevisions(lines []p.Line) map[string]string {
 // A separate candidate retains the previously sealed lines and values only new
 // grants. Unrelated regular earnings and attendance can be prepared independently.
 func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, period, month string, prior p.Settlement, grants []c.BonusGrant, persist bool) (out p.Trial, added bool, err error) {
+	scopeKnown := true
 	for _, t := range prior.Trials {
 		if t.Assignment == id {
 			out = t
+			out.Attributions = slices.DeleteFunc(slices.Clone(t.Attributions), func(part p.AttributionSegment) bool { return part.BonusGrant != "" })
+			if len(t.Attributions) == 0 {
+				out.Attributions, err = s.legacyTrialSegments(ctx, t)
+				if err != nil {
+					return out, false, err
+				}
+				scopeKnown = len(out.Attributions) > 0
+			}
 			out.Lines = slices.Clone(t.Lines)
 			break
 		}
@@ -147,7 +175,7 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 		if grant.Assignment != id || retained {
 			continue
 		}
-		term, rights, e := s.term(ctx, u, id, true)
+		term, rights, e := s.assignmentRights(ctx, u, id, true)
 		if e != nil {
 			return out, false, e
 		}
@@ -195,6 +223,18 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 	}
 	if out.Lines[0].Member == nil || out.Lines[0].Member.Processing == nil {
 		return out, false, conflict("原正式工资缺少可追溯的发薪归属")
+	}
+	if scopeKnown {
+		for _, line := range out.Lines {
+			if line.Bonus != nil {
+				if line.Member == nil || line.Member.Processing == nil {
+					return out, false, conflict("原奖金缺少可追溯的发薪归属")
+				}
+				part := memberSegment(line.Period, line.Member)
+				part.BonusGrant = line.Bonus.ID
+				out.Attributions = append(out.Attributions, part)
+			}
+		}
 	}
 	err = s.finishTrial(ctx, u, &out, persist)
 	return out, added, err

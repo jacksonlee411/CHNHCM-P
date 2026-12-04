@@ -237,7 +237,7 @@ func (p *payScopeScenario) checkDelegation() {
 	scope := scopeOf(p.operations, p.grade, p.a)
 	p.cmd(p.root, access.ManagementCommand{Operation: "mandate.issue", Subject: manager, Limit: &access.ManagementLimit{Role: p.role, Owner: p.owner, Rights: []string{"assign"}, PayScope: scope}}, 200)
 	for _, dim := range []string{"departments", "grades", "plans"} {
-		page := limited.call("POST", "/api/v1/access/scope-candidates", access.ScopeSearch{Subject: p.account, Role: p.role, Page: 1, Dimension: dim, Draft: access.PayScope{Departments: []access.ScopeValue{}, Grades: []access.ScopeValue{}, Plans: []access.ScopeValue{}, PlanMode: "list"}}, "", 200)
+		page := limited.call("POST", "/api/v1/access/scope-candidates", access.ScopeSearch{Subject: p.account, Role: p.role, Page: 1, Dimension: dim, Draft: &access.PayScope{Departments: []access.ScopeValue{}, Grades: []access.ScopeValue{}, Plans: []access.ScopeValue{}, PlanMode: "list"}}, "", 200)
 		if page["total"] != 1.0 || page["allPlans"] != false {
 			p.t.Fatal("委派候选或计数超界", page)
 		}
