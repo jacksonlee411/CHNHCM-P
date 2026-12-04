@@ -8,6 +8,8 @@
 
 首轮及前九轮的产品基线为 `f0215ce`，第十、十一轮为 `c4acae7`。第三轮从正常菜单核过 75 类对象、15 个模块、30 项父类型关系和 32 个办理入口。第八、九轮和同步主线后的第十、十一轮，各自达到连续两轮零新增的停止条件。该条件用于结束当批查找，已有编号按各自行的复验结果关闭。[目录实测](../verification/data/514-standardization-rounds/r3.json) · [第九轮](../verification/data/514-standardization-rounds/r9.json) · [第十一轮](../verification/data/514-standardization-rounds/r11.json)
 
+515 后的目录候选已复验 03、05、11、18。04 的 21 条人员路径逐条核对了登记、API 及获权入口，深层业务办理按实际走查范围续验。[候选结果与范围](../verification/514-cross-object-standardization-rounds.md#catalog-candidate)
+
 ## 2 待统一事项与目录候选
 
 | 编号 | 办理中观察到的差异 | 责任方 | 进展及下次复核 |
