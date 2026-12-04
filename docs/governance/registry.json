@@ -5050,9 +5050,9 @@
       "review": {
         "date": "2026-12-04",
         "reviewer": "Codex（本次自审）",
-        "scope": "按原调查逐项保留 01–19 与九项保留差异，另核对 515 定稿证据和四项关闭后的余数。",
+        "scope": "正式采纳 03、04、05、11、18，核对同一 F 提交的专项复验、两个用户入口和其余原编号。",
         "result": "accepted",
-        "evidence": "docs/verification/515-priority-cross-object-acceptance.md"
+        "evidence": "docs/verification/514-catalog-adoption.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -33273,6 +33273,42 @@
         ],
         "limitations": [
           "使用合成样本，浏览器仅在故障和延迟场景控制应答。工资下发核到核定原件，工时与税费四页核到可办理入口。"
+        ],
+        "follow_up": "docs/verification/514-catalog-adoption.md"
+      },
+      {
+        "path": "docs/verification/514-catalog-adoption.md",
+        "related_documents": [
+          "CHNHCM-514",
+          "CHNHCM-515",
+          "CHNHCM-012",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "66de3758b0726fc85c40eadf17467fba3be3cca6",
+        "working_tree": "clean",
+        "change_description": "在 F 的 1b4e15c 上采纳 7635941，保留连续查询的后续输入、503 应答检查、原生放大后的可见焦点和列表位置。",
+        "environment": "独占临时 PostgreSQL 和 Chromium。F 手工环境 m01-profile-f（4386）及 task515-f（4545）原库原端口。",
+        "scope": "514 的 03、04、05、11、18 正式采纳。核对候选与 F 的重叠改动、两轮专项、现有档案与薪酬样本。",
+        "purpose": "handoff",
+        "conclusion": "五项按原编号关闭。F 上 32 个专项浏览器用例各实跑两次通过，两个原址与原有数据已复查。台账余 8 项待统一、2 项待判定目录归属。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "两轮目录、人员路径、招聘、真实撤权、共享返回与缩页专项，目录实库集成及 make check。",
+            "result": "passed",
+            "evidence": "docs/verification/514-catalog-adoption.md"
+          },
+          {
+            "check": "原 4386、4545 按各自现权从菜单查目录和旧样本，更新前后两库六表内容摘要及计数一致。",
+            "result": "passed",
+            "evidence": "docs/verification/514-catalog-adoption.md"
+          }
+        ],
+        "limitations": [
+          "独占环境使用合成样本，故障与延迟用可控应答。持久环境按既有角色和既有样本复查。"
         ]
       }
     ]
