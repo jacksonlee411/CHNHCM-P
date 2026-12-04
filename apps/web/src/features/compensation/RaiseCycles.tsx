@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, FormControlLabel, MenuItem, Stack, Typography } from '@mui/material';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectTextField, RecordPage, UnsavedChangesDialog } from '@chnhcm/ui';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
@@ -332,26 +332,51 @@ export function RaiseSheet({ session }: { session: Session }) {
               分配期间 {sheet.data.cycle.openDate} 至 {sheet.data.cycle.closeDate}
             </Typography>
             {sheet.data.pools?.map((p) => (
-              <Typography key={p.reference}>
-                {p.reference} · {labelMeasure(p.measure)}
-                {p.fundedCents !== undefined && ' · 拨付 ' + money(p.fundedCents) + ' 元'}
-              </Typography>
+              <Stack key={p.reference}>
+                <Typography>
+                  {p.reference} · {labelMeasure(p.measure)}
+                  {p.fundedCents !== undefined && ' · 拨付 ' + money(p.fundedCents) + ' 元'}
+                </Typography>
+                {p.availableCents !== undefined && (
+                  <Typography>
+                    可用 {money(p.availableCents)} 元 · 预占 {money(p.reservedCents!)} 元 · 正式占用{' '}
+                    {money(p.committedCents!)} 元
+                  </Typography>
+                )}
+              </Stack>
             ))}
-            <RaiseLineEditor session={session} sheet={sheet.data} />
+            <RaiseLineEditor session={session} sheet={sheet.data} refresh={sheet.refresh} />
           </>
         )}
       </Stack>
     </RecordPage>
   );
 }
-function RaiseLineEditor({ session, sheet }: { session: Session; sheet: Models['RaiseWorksheet'] }) {
-  const [selected, setSelected] = useState(''),
+function RaiseLineEditor({
+  session,
+  sheet,
+  refresh,
+}: {
+  session: Session;
+  sheet: Models['RaiseWorksheet'];
+  refresh: () => void;
+}) {
+  const [query] = useSearchParams();
+  const [selected, setSelected] = useState(query.get('line') ?? ''),
     [parts, setParts] = useState<PartDraft[]>([]);
   const [impact, setImpact] = useState<Models['RaiseImpact']>(),
     [error, setError] = useState('');
   const pending = useRef(0);
   const line = sheet.lines.find((l) => l.id === (selected || sheet.lines[0]?.id));
+  const [expected, setExpected] = useState<number>(),
+    [confirmVersion, setConfirmVersion] = useState<number>();
+  const [notice, setNotice] = useState('');
+  const cmd = useRaiseSave(session, sheet.cycle.id + '/' + (line?.id ?? ''));
   const reset = () => {
+    setExpected(undefined);
+    setConfirmVersion(undefined);
+    setNotice('');
+    cmd.setError('');
     pending.current++;
     setParts([]);
     setImpact(undefined);
@@ -359,6 +384,10 @@ function RaiseLineEditor({ session, sheet }: { session: Session; sheet: Models['
   };
   const exit = useDraftExit(parts.length > 0, () => false, reset);
   const edit = (next: PartDraft[]) => {
+    if (expected === undefined) setExpected(line?.allocation.version);
+    setConfirmVersion(undefined);
+    setNotice('');
+    cmd.setError('');
     pending.current++;
     setParts(next);
     setImpact(undefined);
@@ -369,19 +398,40 @@ function RaiseLineEditor({ session, sheet }: { session: Session; sheet: Models['
   function change(i: number, k: keyof PartDraft, value: string) {
     edit(parts.map((p, n) => (n === i ? { ...p, [k]: value } : p)));
   }
+  function enteredParts() {
+    return parts.map((p) => ({
+      reference: p.reference,
+      reason: p.reason.trim(),
+      monthlyCents: toCents(p.amount),
+    }));
+  }
+  async function apply(action: Models['RaiseAction']['action']) {
+    if (!line) return;
+    try {
+      const body: Models['RaiseAction'] = {
+        action,
+        lineId: line.id,
+        expectedVersion: confirmVersion ?? expected ?? line.allocation.version,
+      };
+      if (action === 'RESERVE') body.parts = enteredParts();
+      const result = await cmd.save(body, (header) =>
+        api.POST(detail, { params: { path: { id: sheet.cycle.id }, header }, body }).then(unwrap),
+      );
+      if (result) {
+        reset();
+        setNotice({ RESERVE: '已保存预占', RELEASE: '已释放预占', CONFIRM: '调薪已确认' }[action]);
+      }
+      refresh();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   async function preview() {
     if (!line) return;
     const own = ++pending.current,
       same = sessionGuard();
     try {
-      const body = {
-        lineId: line.id,
-        parts: parts.map((p) => ({
-          reference: p.reference,
-          reason: p.reason.trim(),
-          monthlyCents: toCents(p.amount),
-        })),
-      };
+      const body = { lineId: line.id, parts: enteredParts() };
       const result = unwrap(
         await api.POST('/api/v1/compensation/raise-cycles/{id}/preview', {
           params: { path: { id: sheet.cycle.id }, header: { 'X-CSRF-Token': session.csrf } },
@@ -422,6 +472,44 @@ function RaiseLineEditor({ session, sheet }: { session: Session; sheet: Models['
       ) : (
         <>
           <Typography>原基本月薪 {money(line.basis.monthlyCents)} 元</Typography>
+          {line.allocation.state !== 'DRAFT' && (
+            <Stack spacing={1}>
+              <Typography>
+                {{ RESERVED: '已预占', RELEASED: '已释放', CONFIRMED: '已确认' }[line.allocation.state]}
+              </Typography>
+              {line.allocation.impact && (
+                <Typography>
+                  核对月薪 {money(line.allocation.impact.newMonthlyCents)} 元 · 本财年{' '}
+                  {money(line.allocation.impact.fiscalCents)} 元 · 年化{' '}
+                  {money(line.allocation.impact.annualCents)} 元
+                </Typography>
+              )}
+              {line.allocation.parts?.map((p, i) => (
+                <Typography key={i}>
+                  {p.reason} · {p.reference} · 月增 {money(p.monthlyCents)} 元
+                </Typography>
+              ))}
+              {line.allocation.awardId && (
+                <Link
+                  state={{ raiseSource: sheet.cycle.id, raiseLine: line.id }}
+                  to={
+                    '/personnel/employees/' +
+                    line.personId +
+                    '/assignments/' +
+                    line.assignmentId +
+                    '?' +
+                    new URLSearchParams({
+                      tab: 'pay',
+                      award: line.allocation.awardId,
+                      awardRevision: line.allocation.revision!,
+                    })
+                  }
+                >
+                  查看调薪核定
+                </Link>
+              )}
+            </Stack>
+          )}
           {parts.map((p, i) => (
             <Stack key={i} {...row}>
               <ObjectTextField
@@ -450,7 +538,51 @@ function RaiseLineEditor({ session, sheet }: { session: Session; sheet: Models['
             </Stack>
           ))}
           <Stack {...row}>
-            <Button onClick={add}>添加增资项</Button>
+            {line.allocation.state !== 'CONFIRMED' &&
+              (line.allocation.state !== 'RESERVED' || parts.length > 0) &&
+              confirmVersion === undefined && <Button onClick={add}>添加增资项</Button>}
+            {line.allocation.state === 'RESERVED' && parts.length === 0 && (
+              <>
+                {sheet.actions.includes('allocate') && confirmVersion === undefined && (
+                  <>
+                    <Button
+                      onClick={() =>
+                        edit(
+                          (line.allocation.parts ?? []).map((p) => ({
+                            reason: p.reason,
+                            reference: p.reference,
+                            amount: (p.monthlyCents / 100).toFixed(2),
+                          })),
+                        )
+                      }
+                    >
+                      调整预占
+                    </Button>
+                    <Button disabled={cmd.busy} onClick={() => apply('RELEASE')}>
+                      释放预占
+                    </Button>
+                  </>
+                )}
+                {sheet.actions.includes('confirm') &&
+                  (confirmVersion === undefined ? (
+                    <Button onClick={() => setConfirmVersion(line.allocation.version)}>办理调薪</Button>
+                  ) : (
+                    <>
+                      <Button variant="contained" disabled={cmd.busy} onClick={() => apply('CONFIRM')}>
+                        确认调薪
+                      </Button>
+                      <Button onClick={() => setConfirmVersion(undefined)}>返回工作表</Button>
+                    </>
+                  ))}
+              </>
+            )}
+            {parts.length > 0 &&
+              line.allocation.state !== 'CONFIRMED' &&
+              sheet.actions.includes('allocate') && (
+                <Button disabled={cmd.busy} onClick={() => apply('RESERVE')}>
+                  保存预占
+                </Button>
+              )}
             {parts.length > 0 && (
               <>
                 <Button variant="contained" onClick={preview}>
@@ -462,7 +594,8 @@ function RaiseLineEditor({ session, sheet }: { session: Session; sheet: Models['
           </Stack>
         </>
       )}
-      {error && <Alert severity="error">{error}</Alert>}
+      {(error || cmd.error) && <Alert severity="error">{error || cmd.error}</Alert>}
+      {notice && <Alert severity="success">{notice}</Alert>}
       {impact && (
         <Stack spacing={1} role="status">
           <Typography>调后月薪 {money(impact.newMonthlyCents)} 元</Typography>

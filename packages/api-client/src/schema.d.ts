@@ -6224,7 +6224,7 @@ export interface paths {
         };
         get: operations["readRaiseCycle"];
         put?: never;
-        post?: never;
+        post: operations["applyRaiseAction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8626,14 +8626,19 @@ export interface components {
             /** Format: uuid */
             assignmentId: string;
             recordNumber: number;
+            allocation: components["schemas"]["RaiseAllocation"];
             basis: components["schemas"]["RaiseBasis"];
         };
         RaisePoolView: {
             reference: string;
             measure: string;
             fundedCents?: number;
+            availableCents?: number;
+            reservedCents?: number;
+            committedCents?: number;
         };
         RaiseWorksheet: {
+            actions: string[];
             cycle: components["schemas"]["RaiseCycle"];
             lines: components["schemas"]["RaiseLine"][];
             pools: components["schemas"]["RaisePoolView"][];
@@ -8658,7 +8663,34 @@ export interface components {
             fiscalCents: number;
             annualCents: number;
         };
+        RaiseAction: {
+            /** @enum {string} */
+            action: "RESERVE" | "RELEASE" | "CONFIRM";
+            /** Format: uuid */
+            lineId: string;
+            expectedVersion: number;
+            parts?: components["schemas"]["RaisePart"][];
+        };
+        RaiseAllocation: {
+            impact?: components["schemas"]["RaiseImpact"];
+            version: number;
+            state: string;
+            parts?: components["schemas"]["RaisePart"][];
+            /** Format: uuid */
+            awardId?: string;
+            /** Format: uuid */
+            revision?: string;
+            /** Format: uuid */
+            awardSubmission?: string;
+        };
         RaiseReceipt: {
+            /** Format: uuid */
+            lineId?: string;
+            version?: number;
+            /** Format: uuid */
+            awardId?: string;
+            /** Format: uuid */
+            revision?: string;
             /** Format: uuid */
             cycleId: string;
         };
@@ -30997,6 +31029,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RaiseWorksheet"];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    applyRaiseAction: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaiseAction"];
+            };
+        };
+        responses: {
+            /** @description 调薪办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaiseReceipt"];
                 };
             };
             /** @description 办理失败 */

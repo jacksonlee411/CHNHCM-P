@@ -192,8 +192,9 @@ export function BasePayPanel({
     return (
       <>
         <HistoryNotice
-          label={route.state?.payrollSource ? '返回工资试算' : route.state?.comparisonParent ? '返回核定原件' : params.has('returnLog') ? '返回变更日志' : '返回工资核定'}
+          label={route.state?.raiseSource ? '返回调薪工作表' : route.state?.payrollSource ? '返回工资试算' : route.state?.comparisonParent ? '返回核定原件' : params.has('returnLog') ? '返回变更日志' : '返回工资核定'}
           onReturn={() => {
+            if(route.state?.raiseSource){navigate('/compensation/bonus-cycles/raises/'+route.state.raiseSource+'?'+new URLSearchParams({line:route.state.raiseLine}),{replace:true});return;}
             if (route.state?.comparisonParent || route.state?.payrollSource) { navigate(-1); return; }
             if (params.has('returnLog')) {
               const saved=logPositions(session).get(route.state?.logVisit);

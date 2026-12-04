@@ -40,17 +40,22 @@ type RaiseBasis struct {
 type RaiseLine struct {
 	ID string `json:"id"`
 	RaiseCandidate
-	Basis RaiseBasis `json:"basis"`
+	Allocation RaiseAllocation `json:"allocation"`
+	Basis      RaiseBasis      `json:"basis"`
 }
 type RaisePoolView struct {
+	Available *int64 `json:"availableCents,omitempty"`
+	Reserved  *int64 `json:"reservedCents,omitempty"`
+	Committed *int64 `json:"committedCents,omitempty"`
 	Reference string `json:"reference"`
 	Measure   string `json:"measure"`
 	Funded    *int64 `json:"fundedCents,omitempty"`
 }
 type RaiseWorksheet struct {
-	Cycle RaiseCycle      `json:"cycle"`
-	Lines []RaiseLine     `json:"lines"`
-	Pools []RaisePoolView `json:"pools"`
+	Actions []string        `json:"actions"`
+	Cycle   RaiseCycle      `json:"cycle"`
+	Lines   []RaiseLine     `json:"lines"`
+	Pools   []RaisePoolView `json:"pools"`
 }
 type CreateRaise struct {
 	Policy      RaisePolicy `json:"policy"`
@@ -71,10 +76,31 @@ type RaiseImpact struct {
 	Fiscal  int64 `json:"fiscalCents"`
 	Annual  int64 `json:"annualCents"`
 }
+type RaiseAllocation struct {
+	Impact     *RaiseImpact `json:"impact,omitempty"`
+	Version    int          `json:"version"`
+	State      string       `json:"state"`
+	Parts      []RaisePart  `json:"parts,omitempty"`
+	Award      string       `json:"awardId,omitempty"`
+	Revision   string       `json:"revision,omitempty"`
+	Submission string       `json:"awardSubmission,omitempty"`
+}
+type RaiseAction struct {
+	Action   string      `json:"action"`
+	Line     string      `json:"lineId"`
+	Expected int         `json:"expectedVersion"`
+	Parts    []RaisePart `json:"parts,omitempty"`
+}
 type RaiseReceipt struct {
+	Line     string `json:"lineId,omitempty"`
+	Version  int    `json:"version,omitempty"`
+	Award    string `json:"awardId,omitempty"`
+	Revision string `json:"revision,omitempty"`
+
 	Cycle string `json:"cycleId"`
 }
 type RaiseService interface {
+	ApplyRaise(context.Context, f.Credentials, string, string, RaiseAction) (RaiseReceipt, error)
 	RaiseCandidates(context.Context, f.Credentials, string, string) ([]RaiseCandidate, error)
 	RaiseCycles(context.Context, f.Credentials) ([]RaiseCycle, error)
 	CreateRaise(context.Context, f.Credentials, string, CreateRaise) (RaiseReceipt, error)

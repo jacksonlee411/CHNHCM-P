@@ -173,6 +173,23 @@ func validateRaise(in c.CreateRaise) error {
 	}
 	return nil
 }
+
+// A customer's appropriation number identifies one payment of funds, even
+// when two administrators open different kinds of compensation cycle.
+func (s *Store) guardCycleFunding(ctx context.Context, u *unit, ref string) error {
+	if e := u.lock(ctx, "compensation/funding/"+s.Instance+"/"+ref); e != nil {
+		return e
+	}
+	var used bool
+	e := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM compensation.raise_pool WHERE instance_id=$1 AND reference=$2 UNION ALL SELECT FROM compensation.bonus_funding WHERE instance_id=$1 AND reference=$2)`, s.Instance, ref).Scan(&used)
+	if e != nil {
+		return e
+	}
+	if used {
+		return f.Fail(409, "CYCLE_FUNDING_USED", "拨付原号已经使用")
+	}
+	return nil
+}
 func (s *Store) CreateRaise(ctx context.Context, cred f.Credentials, key string, in c.CreateRaise) (out c.RaiseReceipt, err error) {
 	if e := validateRaise(in); e != nil {
 		return out, e
@@ -191,6 +208,9 @@ func (s *Store) CreateRaise(ctx context.Context, cred f.Credentials, key string,
 			pools := slices.Clone(in.Pools)
 			slices.SortFunc(pools, func(a, b c.RaisePool) int { return cmp.Compare(a.Reference, b.Reference) })
 			for _, p := range pools {
+				if e := s.guardCycleFunding(ctx, u, p.Reference); e != nil {
+					return receipt, e
+				}
 				cmd, e := u.tx.Exec(ctx, "INSERT INTO compensation.raise_pool VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING", s.Instance, receipt.Cycle, p.Reference, p.Measure, p.Funded)
 				if e != nil {
 					return receipt, e
@@ -271,7 +291,16 @@ func (s *Store) RaiseSheet(ctx context.Context, cred f.Credentials, id string) (
 			return e
 		}
 		var e error
-		out = c.RaiseWorksheet{Lines: []c.RaiseLine{}}
+		out = c.RaiseWorksheet{Lines: []c.RaiseLine{}, Actions: []string{}}
+		for _, action := range []string{"allocate", "confirm"} {
+			ok, e := u.raiseAllowed(ctx, action)
+			if e != nil {
+				return e
+			}
+			if ok {
+				out.Actions = append(out.Actions, action)
+			}
+		}
 		out.Cycle, e = s.raiseCycle(ctx, u, id)
 		if e != nil {
 			return e
@@ -288,6 +317,12 @@ func (s *Store) RaiseSheet(ctx context.Context, cred f.Credentials, id string) (
 			view := c.RaisePoolView{Reference: p.Reference, Measure: p.Measure}
 			if budget {
 				view.Funded = &p.Funded
+				reserved, committed, e := s.raiseUsed(ctx, u, p.Reference)
+				if e != nil {
+					return e
+				}
+				available := p.Funded - reserved - committed
+				view.Available, view.Reserved, view.Committed = &available, &reserved, &committed
 			}
 			out.Pools = append(out.Pools, view)
 		}
@@ -306,6 +341,18 @@ func (s *Store) RaiseSheet(ctx context.Context, cred f.Credentials, id string) (
 			}
 			if e != nil {
 				return e
+			}
+			a, e := s.raiseAllocation(ctx, u, line.ID)
+			if e != nil {
+				return e
+			}
+			line.Allocation = a.RaiseAllocation
+			if len(a.Parts) > 0 {
+				impact, _, e := raiseImpact(out.Cycle, line, pools, a.Parts)
+				if e != nil {
+					return e
+				}
+				line.Allocation.Impact = &impact
 			}
 			line.Basis.Plan = ""
 			out.Lines = append(out.Lines, line)
@@ -407,7 +454,19 @@ func (s *Store) ReadRaiseReceipt(ctx context.Context, cred f.Credentials, key st
 		if e != nil {
 			return e
 		}
-		_, e = s.raiseCycle(ctx, u, out.Cycle)
+		cycle, e := s.raiseCycle(ctx, u, out.Cycle)
+		if e != nil {
+			return e
+		}
+		if out.Line != "" {
+			_, e = s.readRaiseLine(ctx, u, cred, cycle, out.Line)
+			if e != nil {
+				return e
+			}
+		}
+		if out.Award != "" {
+			_, e = s.readOriginal(ctx, u, out.Award, out.Revision, true)
+		}
 		return e
 	})
 	return

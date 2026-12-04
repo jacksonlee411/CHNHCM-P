@@ -19,6 +19,18 @@ async function openCycles(page: Page) {
   await expect(page.getByRole('heading', { name: '调薪与奖金周期', exact: true })).toBeVisible();
 }
 
+async function enterRaiseParts(page: Page) {
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  for (const [i, reason, amount] of [
+    [0, '绩效加薪', '300'],
+    [1, '普调', '200'],
+  ] as const) {
+    await button('添加增资项').click();
+    await page.getByLabel('增资原因', { exact: true }).nth(i).fill(reason);
+    await page.getByLabel('月增额（元）', { exact: true }).nth(i).fill(amount);
+  }
+}
+
 for (const zoomed of [false, true]) {
   test('222 春季调薪工作表与取消草稿 ' + (zoomed ? '原生200%' : '桌面'), async ({ page: initial }) => {
     test.setTimeout(240000);
@@ -68,14 +80,7 @@ for (const zoomed of [false, true]) {
       await button('保存并冻结名单').press('Enter');
       await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 30000 });
       await expect(page.getByText('原基本月薪 10,000.00 元', { exact: true })).toBeVisible();
-      for (const [i, reason, amount] of [
-        [0, '绩效加薪', '300'],
-        [1, '普调', '200'],
-      ] as const) {
-        await button('添加增资项').click();
-        await page.getByLabel('增资原因', { exact: true }).nth(i).fill(reason);
-        await page.getByLabel('月增额（元）', { exact: true }).nth(i).fill(amount);
-      }
+      await enterRaiseParts(page);
       await button('试算增资').press('Enter');
       await expect(page.getByText('调后月薪 10,500.00 元', { exact: true })).toBeVisible();
       await expect(page.getByText('本财年增资 4,500.00 元', { exact: true })).toBeVisible();
@@ -87,6 +92,59 @@ for (const zoomed of [false, true]) {
       await button('返回周期列表').press('Enter');
       await page.getByRole('link', { name: new RegExp(title) }).press('Enter');
       await expect(page.getByText('原基本月薪 10,000.00 元', { exact: true })).toBeVisible();
+      await enterRaiseParts(page);
+      await button('保存预占').press('Enter');
+      const balance = page.getByText('可用 500.00 元 · 预占 4,500.00 元 · 正式占用 0.00 元', { exact: true });
+      await expect(balance).toBeVisible();
+      await button('办理调薪').press('Enter');
+      await button('返回工作表').press('Enter');
+      await expect(balance).toBeVisible();
+      const other = await page.context().newPage();
+      try {
+        await other.goto(page.url());
+        await expect(other.getByText('已预占', { exact: true })).toBeVisible();
+        await other.getByRole('button', { name: '办理调薪', exact: true }).press('Enter');
+        await button('办理调薪').press('Enter');
+        // Release both real HTTP submissions together after both windows have
+        // committed their forms. A focus refresh must not turn this into two serial clicks.
+        let arrived = 0,
+          release!: () => void;
+        const both = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        for (const w of [page, other]) {
+          await w.route('**/api/v1/compensation/raise-cycles/*', async (route) => {
+            if (route.request().method() === 'POST') {
+              if (++arrived === 2) release();
+              await both;
+            }
+            await route.continue();
+          });
+        }
+        const confirms = await Promise.all(
+          [page, other].map(async (w) => {
+            const [response] = await Promise.all([
+              w.waitForResponse(
+                (r) => r.request().method() === 'POST' && r.url().includes('/compensation/raise-cycles/'),
+              ),
+              w.getByRole('button', { name: '确认调薪', exact: true }).press('Enter'),
+            ]);
+            expect(response.status()).toBe(200);
+            return response.json();
+          }),
+        );
+        expect(confirms[0].awardId).toBe(confirms[1].awardId);
+        expect(confirms[0].revision).toBe(confirms[1].revision);
+        await expect(
+          page.getByText('可用 500.00 元 · 预占 0.00 元 · 正式占用 4,500.00 元', { exact: true }),
+        ).toBeVisible();
+      } finally {
+        await other.close();
+      }
+      await page.getByRole('link', { name: '查看调薪核定' }).press('Enter');
+      await expect(page.getByRole('heading', { name: '调薪原件', exact: true })).toBeVisible();
+      await button('返回调薪工作表').press('Enter');
+      await expect(page.getByText('已确认', { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (zoom) await zoom.setZoom(1);
     } finally {

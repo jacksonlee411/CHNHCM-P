@@ -23,6 +23,15 @@ func (a *API) raiseRoutes(mux *http.ServeMux) {
 		v, e := a.Runtime.Compensation.ReadRaiseReceipt(r.Context(), credentials(r), r.PathValue("key"))
 		respond(w, 200, v, e)
 	})
+	mux.HandleFunc("POST "+base+"/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var in c.RaiseAction
+		if _, e := decode(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Compensation.ApplyRaise(r.Context(), credentials(r), r.PathValue("id"), r.Header.Get("Idempotency-Key"), in)
+		respond(w, 200, v, e)
+	})
 	mux.HandleFunc("POST "+base, func(w http.ResponseWriter, r *http.Request) {
 		var in c.CreateRaise
 		if _, e := decode(r, &in); e != nil {

@@ -778,7 +778,7 @@ func InitializePrincipal(ctx context.Context, tx pgx.Tx, instance, enterprise, i
 		return "", err
 	}
 	if raiseInstalled && !readOnly {
-		for _, action := range []string{"read", "manage", "budget"} {
+		for _, action := range []string{"read", "manage", "budget", "allocate", "confirm"} {
 			queueDevelopmentGrant(&batch, instance, id, "enterprise", enterprise, "raise."+action, []string{"amount"}, []string{})
 		}
 	}

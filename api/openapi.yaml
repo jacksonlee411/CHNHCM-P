@@ -13779,6 +13779,23 @@ paths:
         default:
           description: 办理失败
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: applyRaiseAction
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/RaiseAction'}}}
+      responses:
+        '200':
+          description: 调薪办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RaiseReceipt'}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/compensation/raise-cycles/{id}/preview:
     post:
       operationId: previewRaise
@@ -17409,13 +17426,14 @@ components:
         issue: {type: string}
     RaiseLine:
       type: object
-      required: [id, personId, name, assignmentId, recordNumber, basis]
+      required: [id, personId, name, assignmentId, recordNumber, basis, allocation]
       properties:
         id: {type: string, format: uuid}
         personId: {type: string, format: uuid}
         name: {type: string}
         assignmentId: {type: string, format: uuid}
         recordNumber: {type: integer}
+        allocation: {$ref: '#/components/schemas/RaiseAllocation'}
         basis: {$ref: '#/components/schemas/RaiseBasis'}
     RaisePoolView:
       type: object
@@ -17424,10 +17442,14 @@ components:
         reference: {type: string}
         measure: {type: string}
         fundedCents: {type: integer}
+        availableCents: {type: integer}
+        reservedCents: {type: integer}
+        committedCents: {type: integer}
     RaiseWorksheet:
       type: object
-      required: [cycle, lines, pools]
+      required: [cycle, lines, pools, actions]
       properties:
+        actions: {type: array, items: {type: string}}
         cycle: {$ref: '#/components/schemas/RaiseCycle'}
         lines: {type: array, items: {$ref: '#/components/schemas/RaiseLine'}}
         pools: {type: array, items: {$ref: '#/components/schemas/RaisePoolView'}}
@@ -17458,10 +17480,33 @@ components:
         newMonthlyCents: {type: integer}
         fiscalCents: {type: integer}
         annualCents: {type: integer}
+    RaiseAction:
+      type: object
+      required: [action, lineId, expectedVersion]
+      properties:
+        action: {type: string, enum: [RESERVE, RELEASE, CONFIRM]}
+        lineId: {type: string, format: uuid}
+        expectedVersion: {type: integer}
+        parts: {type: array, items: {$ref: '#/components/schemas/RaisePart'}}
+    RaiseAllocation:
+      type: object
+      required: [version, state]
+      properties:
+        impact: {$ref: '#/components/schemas/RaiseImpact'}
+        version: {type: integer}
+        state: {type: string}
+        parts: {type: array, items: {$ref: '#/components/schemas/RaisePart'}}
+        awardId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        awardSubmission: {type: string, format: uuid}
     RaiseReceipt:
       type: object
       required: [cycleId]
       properties:
+        lineId: {type: string, format: uuid}
+        version: {type: integer}
+        awardId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
         cycleId: {type: string, format: uuid}
     BonusPolicy:
       type: object
