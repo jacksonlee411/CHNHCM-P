@@ -36,6 +36,8 @@
 
 上述自动触发实现必须显式覆盖`opened / synchronize / reopened / ready_for_review / converted_to_draft`，不能只跳过草稿却漏掉转ready事件。当前工作流已覆盖这些事件；实际远程验证范围见发布记录。
 
+各目标分支的 PR 另行校验标题所标的源工作区。独立工作流 `pr-title` 也接收 `edited`，改标题后即可复验。合并时一并核对标题结果及适用于该候选的业务检查。[005 标题约定](005-branches-and-documents.md#5-远程操作与交付检查)
+
 ## 4 按影响选择验证
 
 ### 4.1 分类规则
