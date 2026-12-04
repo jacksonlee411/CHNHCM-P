@@ -108,8 +108,12 @@ export async function namedMenu308(page: Page, label: string, category: string, 
     if ((await section.getAttribute('aria-expanded')) !== 'true') await click308(page, section);
     await click308(page, drawer.getByRole('button', { name: label, exact: true }));
   } else {
-    await click308(page, page.getByRole('button', { name: '切换应用', exact: true }));
-    await click308(page, page.getByRole('menuitem', { name: '设置', exact: true }));
+    const app = page.getByRole('button', { name: '切换应用', exact: true });
+    if ((await app.innerText()).trim() !== '设置') {
+      await click308(page, app);
+      await click308(page, page.getByRole('menuitem', { name: '设置', exact: true }));
+      await expect(app).toHaveText('设置');
+    }
     await click308(page, page.getByRole('button', { name: category, exact: true }));
     await click308(page, page.getByRole('menuitem', { name: label, exact: true }));
   }
