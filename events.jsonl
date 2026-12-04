@@ -20,3 +20,4 @@
 {"number":"00078","branch":"wt-dev-c","name":"annual_bonus_cycle","purpose":"CHNHCM-223 年度奖金周期、名单版本、预算占用与一次性工资采用","depends_on":["00077"],"status":"reserved","main":"ccbe4942a582d364013c9ebcbda6324c3cf0990b"}
 {"number":"00079","branch":"wt-dev-c","name":"bonus_grant_revisions_and_funding","purpose":"CHNHCM-223 原奖金修订、按任职及部门额度、工资采用与超付追收","depends_on":["00078"],"status":"reserved","main":"3a6a24c3e0a1a3c85f10a292a358219587a932e0"}
 {"number":"00080","branch":"wt-dev-a","name":"payroll_attribution_scope","purpose":"CHNHCM-036 按薪资责任主体、工资定义与具名工资组授予核算职责","depends_on":["00079"],"status":"reserved","main":"8b4da3240951f19a8a0176c7bf0734c64fb89862"}
+{"number":"00081","branch":"wt-dev-f","name":"recruiting_offer_query","purpose":"CHNHCM-515 招聘录用会话查询引用与到期清理","depends_on":["00079"],"status":"reserved","main":"8b4da3240951f19a8a0176c7bf0734c64fb89862"}
