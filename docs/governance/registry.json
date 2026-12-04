@@ -33229,6 +33229,51 @@
           "本地合成业务数据，定向集成和浏览器回归。503 和延迟由浏览器控制，引用、权限及业务记录经真实服务读取。",
           "4386 的原有两账号均缺少计划读权。可操作的 22 份薪酬计划保留在 4545。"
         ]
+      },
+      {
+        "path": "docs/verification/514-catalog-and-recruiting-acceptance.md",
+        "related_documents": [
+          "CHNHCM-514",
+          "CHNHCM-515",
+          "CHNHCM-012",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "764425c0edc9be3f7b2aa1fca5f027d3f50f96c6",
+        "working_tree": "clean",
+        "change_description": "515 基线 bef8a8f，复用 56a2741，在 F 的 29dd7b9 上合入本地候选。两轮均在相同已提交的产品、测试和固定构建上运行。",
+        "environment": "F 独立候选工作树，两套独占临时 Web、Go API、PostgreSQL 18.6，Chromium 140.0.7339.186。桌面 1440×900 及原生 200%。",
+        "scope": "514-03、04、05、11、18。涵盖 7 个模块 21 条人员菜单路径、四个嵌套对象和三类目录身份。",
+        "purpose": "acceptance",
+        "conclusion": "五项本地候选通过。连续两轮各通过 make check、目录实库集成和 32 个浏览器用例，均无新增问题。正式采纳后回写 514 台账。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "515 基线一次应用得到 10 类，工资日历查无类型，办理页返回失焦。首版及后续复验新增同词后退残留草稿、原生放大滚动偏移与撤权标题移出视口。",
+            "result": "failed",
+            "evidence": "docs/verification/data/514-catalog-and-recruiting/results.json"
+          },
+          {
+            "check": "03 一次得到 plan、component。05 三个页面词和正式名各命中同一稳定类型。11 有行、零行、还原、提交及只读录用。",
+            "result": "passed",
+            "evidence": "docs/verification/514-catalog-and-recruiting-acceptance.md"
+          },
+          {
+            "check": "04 由目录核对再从正常菜单走完 21 条人员路径，核到各自栏目、办理页或原件。",
+            "result": "passed",
+            "evidence": "docs/verification/514-catalog-and-recruiting-acceptance.md"
+          },
+          {
+            "check": "18 四类对象逐一实库撤权，复核可见焦点、原行、页码和离开前的两处滚动值。两轮构建与运行证据相同。",
+            "result": "passed",
+            "evidence": "docs/verification/data/514-catalog-and-recruiting/results.json"
+          }
+        ],
+        "limitations": [
+          "使用合成样本，浏览器仅在故障和延迟场景控制应答。工资下发核到核定原件，工时与税费四页核到可办理入口。"
+        ]
       }
     ]
   },
