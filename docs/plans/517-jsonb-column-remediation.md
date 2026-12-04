@@ -4,14 +4,16 @@
 
 所有未获逐列明确授权的存量 JSONB 都必须纠正。各表所属域以本清单安排整改，同一物理列只记一项，共用该列的对象在同一项中核对。F 分支维护跨域清单。权威规则与有效例外见 [004 第 4.1 节](../architecture/004-repository-layout.md#jsonb)，计划身份和执行进度见[登记表](../governance/registry.json)。
 
-在 `5e4ef69fe7e5d7ff803aa36ec2f49a971ecd1ace` 基线上，`m01-profile-f` 的 13 个业务 schema、106 张基表含 126 个 JSONB 物理列。首次登记 **126 项待整改、0 项已整改、0 项获授权例外**。本次交付为规则和清单，数据库迁移尚未启动。[基线实库 SQL](../verification/004-jsonb-column-review.md#2-如何复查物理列) · [逐列清单核对](../verification/517-jsonb-remediation-register-review.md)
+首次盘点以 `5e4ef69fe7e5d7ff803aa36ec2f49a971ecd1ace` 的 `m01-profile-f` 为基线，在 13 个业务 schema 的 106 张基表登记 126 个待整改 JSONB 物理列。[基线实库 SQL](../verification/004-jsonb-column-review.md#2-如何复查物理列) · [首次逐列核对](../verification/517-jsonb-remediation-register-review.md)
 
-| 整改去向 | 基线列数 | 怎样处理 |
-| --- | ---: | --- |
-| 具名列 | 61 | 标识、日期、金额、状态、名称或固定结构的原值进入具有明确业务含义和 SQL 类型的列，沿用已有约束和可空语义。 |
-| 具名列和明细表 | 42 | 主记录保存单值，每个成员、分段、分摊、收款行或重复的采用依据按父记录或确切修订保存。 |
-| 原修订或关系投影 | 22 | 头、快照、查询或回执复用可准确定位的不可变原版。成员、次序和当时独有的值补为具名列或明细，核对能还原后退出旧副本。 |
-| 核实后退役 | 1 | 核对应保留的旧库及原件。遇到非空值，查明并迁存其中事实，再退役旧列。 |
+同步主线至 `c81c093c7cf8bd7f1d59569a4ddee4569c93d714` 后，在独立新装库复核至迁移 00085。原 126 列全部仍在，另在 M09 的 4 张调薪表发现 5 列。当前清单覆盖 **13 个 schema、110 张基表、131 列，全部待整改，已整改 0 项，获授权例外 0 项**。业务字段迁移尚未启动。[同步主线后的方案评审](../verification/517-jsonb-post-main-review.md)
+
+| 整改去向 | 首次盘点 | 同步主线新增 | 当前列数 | 怎样处理 |
+| --- | ---: | ---: | ---: | --- |
+| 具名列 | 61 | 3 | 64 | 标识、日期、金额、状态、名称或固定结构的原值进入具有明确业务含义和 SQL 类型的列，沿用已有约束和可空语义。 |
+| 具名列和明细表 | 42 | 2 | 44 | 主记录保存单值，每个成员、分段、分摊、收款行或重复的采用依据按父记录或确切修订保存。 |
+| 原修订或关系投影 | 22 | 0 | 22 | 头、快照、查询或回执复用可准确定位的不可变原版。成员、次序和当时独有的值补为具名列或明细，核对能还原后退出旧副本。 |
+| 核实后退役 | 1 | 0 | 1 | 核对应保留的旧库及原件。遇到非空值，查明并迁存其中事实，再退役旧列。 |
 
 ## 2 逐列销项条件
 
@@ -30,11 +32,11 @@
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 状态／销项证据 |
 | --- | --- | --- | --- | --- |
-| [personnel.document_payload.attributes](../../db/migrations/00031_person_profile.sql#L8) | 身份证件 | 具名列 | 证件修订单列证件名称、签发国家原文、签发机关、签发日和到期日。复用种类、证号、长期和主要标志，核对长期证件的空到期日及原证号前导零。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L230) | 待整改 |
-| [personnel.document_payload.issuing_country_adoption](../../db/migrations/00031_person_profile.sql#L8) | 身份证件 | 具名列 | 在证件修订上保存签发国家 ID、来源版本、记录 ID、修订和采用日。手工原文和当时确有目录采用的记录分别核对。[依据](../../internal/contexts/personnel/public/contracts.go#L33) | 待整改 |
+| [personnel.document_payload.attributes](../../db/migrations/00031_person_profile.sql#L8) | 身份证件 | 具名列 | 在各档案来源的证件行单列证件姓名、签发国家/地区原文、签发机关、签发日期和到期日期。复用证件类型、文本证号、长期和主要标志。核对证件姓名与档案姓名不同、证号含前导零、长期与到期日缺失的场景。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L234) | 待整改 |
+| [personnel.document_payload.issuing_country_adoption](../../db/migrations/00031_person_profile.sql#L8) | 身份证件 | 具名列 | 按原证件行单列签发国家/地区 ID、来源版本、记录 ID、修订和采用日。手工原文保留空引用。采用过目录的按当时版本和名称核对，撤去该字段读权后连同采用引用一起隐藏。[依据](../../internal/contexts/personnel/infra/postgres/personal_profile.go#L320) | 待整改 |
 | [personnel.history_query.scope](../../db/migrations/00068_personnel_history_query.sql#L10) | 人员档案 | 具名列和明细表 | 复用查询头的实例、主体、会话和到期时刻，单列截止点，按查询存来源清单和来源下的版本、布尔标记。按原查询号恢复后逐项重验当前读权。[依据](../../internal/contexts/personnel/public/contracts.go#L314) | 待整改 |
 | [personnel.identity_payload.basic](../../db/migrations/00031_person_profile.sql#L2) | 人员档案 | 具名列 | 在人员身份版本单列曾用名、出生日期、性别、婚姻、国籍原文、民族、籍贯、出生地、户别、户口性质、政治面貌。生日用 date，按原版本和原保留期核对。[依据](../../internal/contexts/personnel/domain/personal_fields.go#L11) | 待整改 |
-| [personnel.identity_payload.nationality_adoption](../../db/migrations/00031_person_profile.sql#L2) | 人员档案 | 具名列 | 在原人员版本保存国籍目录 ID、来源版本、记录 ID、修订及采用日。手工国籍保留原文，不能用今天的目录补出旧引用。[依据](../../internal/contexts/personnel/public/contracts.go#L33) | 待整改 |
+| [personnel.identity_payload.nationality_adoption](../../db/migrations/00031_person_profile.sql#L2) | 人员档案 | 具名列 | 在原人员版本保存国籍目录 ID、来源版本、记录 ID、修订及采用日。手工国籍保留原文，不能用今天的目录补出旧引用。[依据](../../internal/contexts/personnel/public/contracts.go#L34) | 待整改 |
 | [personnel.profile_item_payload.adoptions](../../db/migrations/00034_person_address_family.sql#L5) | 个人地址 | 具名列和明细表 | 在地址行修订下按国家、省、区划等选择位置存目标和来源、记录、修订、采用日，父级采用逐层存有序明细。沿用地址类型的既有采用列。[依据](../../internal/contexts/personnel/infra/postgres/address_family.go#L435) | 待整改 |
 | [personnel.profile_item_payload.fields](../../db/migrations/00034_person_address_family.sql#L5) | 人员档案（含健康摘要）、地址、家庭成员与紧急联系人、教育经历、专业技术与资格证书、银行账户 | 具名列和明细表 | 按行修订分为地址、家庭、教育、证书、银行账户及健康摘要的类型化记录。核对主要地址、紧急联系人、两个最高教育标记、证书有效期、主账户唯一性、账号前导零和敏感资料处置。各栏目所有原字段一并迁出。[依据](../../db/migrations/00040_person_bank_health.sql#L32) | 待整改 |
 | [personnel.source.decision](../../db/migrations/00029_persons.sql#L51) | 人员档案 | 具名列 | 按改号来源修订单列原号码、新号码、原因、决定依据和可空有效截止日。号码用文本，按原决定查回。[依据](../../internal/contexts/personnel/public/contracts.go#L150) | 待整改 |
@@ -140,7 +142,7 @@
 | --- | --- | --- | --- | --- |
 | [worktime.publication.fact](../../db/migrations/00075_payroll_settlement.sql#L15) | 任职出勤月结、已确认无薪缺勤 | 具名列和明细表 | 在发布修订保存人员、任职来源、月份、类型、单位、天数及采用的缺勤版本。实际日期按发布分行。月合计没有逐日依据时只保留当时的合计。[依据](../../internal/contexts/worktime/public/publication.go#L16) | 待整改 |
 
-### 3.7 M09 薪酬（18 列）
+### 3.7 M09 薪酬（23 列）
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 状态／销项证据 |
 | --- | --- | --- | --- | --- |
@@ -149,11 +151,11 @@
 | [compensation.award_comparison.operator_snapshot](../../db/migrations/00067_assignment_pay_history_comparison.sql#L14) | 个人基本工资核定 | 具名列 | 以已有核定对照和修订键单列办理主体、当时显示名、登录名、身份类别及依据。旧资料缺失的属性保留空值。[依据](../../db/migrations/00067_assignment_pay_history_comparison.sql#L4) | 待整改 |
 | [compensation.award_delivery.envelope](../../db/migrations/00070_base_pay_trial.sql#L5) | 基本工资核定下发 | 具名列和明细表 | 下发头定位原来源、序号、前驱、用途、动作、有效期间。原报价、有效报价、计算步骤按下发版本分行或引用同域不可变原件。乱序补送和同号重送核对金额、计量及次序。[依据](../../internal/contexts/compensation/public/delivery.go#L22) | 待整改 |
 | [compensation.award_revision.adoption](../../db/migrations/00063_assignment_base_pay.sql#L18) | 个人基本工资核定 | 具名列和明细表 | 在核定修订保存业务日、币种、频率、单位、精度、全职额和系数，复用核定金额。任职、计划、组成项、标准和目标逐项保存原采用版本及原显示值。[依据](../../internal/contexts/compensation/infra/postgres/award_basis.go#L17) | 待整改 |
-| [compensation.bonus_cycle.policy](../../db/migrations/00078_annual_bonus_cycle.sql#L4) | 年度奖金周期 | 具名列 | 周期头单列计划、组成项、奖励期间、名册日、资格日、目标日、生效日、开闭日期、预算及个人上限和参与配置。按原版区分无个人上限与金额零。[依据](../../internal/contexts/compensation/infra/postgres/bonus_cycle.go#L33) | 待整改 |
-| [compensation.bonus_grant.fact](../../db/migrations/00078_annual_bonus_cycle.sql#L28) | 个人年度奖金授予 | 具名列 | 首版授予保存受益人、发薪任职、组成项、金额（分）、生效日、原显示名、名单及分配版本。核对原始授予定额。[依据](../../internal/contexts/compensation/public/bonus.go#L139) | 待整改 |
-| [compensation.bonus_grant_revision.fact](../../db/migrations/00079_bonus_grant_revisions_and_funding.sql#L14) | 个人年度奖金授予 | 具名列 | 后继授予修订沿用同一组业务列，保存版本、前序、撤回及准确分配版本。按任一原修订核对金额和发薪任职。[依据](../../internal/contexts/compensation/infra/postgres/bonus_cycle.go#L557) | 待整改 |
-| [compensation.bonus_receipt.fact](../../db/migrations/00078_annual_bonus_cycle.sql#L39) | 年度奖金周期、奖金分配行、个人年度奖金授予 | 具名列 | 回执单列动作、周期、分配行、名单版本、授予 ID 及修订。按原提交还原各动作的可空结果字段。[依据](../../internal/contexts/compensation/public/bonus.go#L131) | 待整改 |
-| [compensation.bonus_roster.basis](../../db/migrations/00078_annual_bonus_cycle.sql#L13) | 奖金分配行 | 具名列和明细表 | 名单版保存所选任职，计划、范围、目标、基薪原版，以及比例、系数和金额。候选任职、命中组和服务月份分行，按原名册核对建议金额。[依据](../../internal/contexts/compensation/public/bonus.go#L40) | 待整改 |
+| [compensation.bonus_cycle.policy](../../db/migrations/00078_annual_bonus_cycle.sql#L4) | 年度奖金周期 | 具名列 | 周期头单列计划、组成项、奖励期间、名册日、资格日、目标日、生效日、开闭日期、预算及个人上限和参与配置。按原版区分无个人上限与金额零。实际结案时刻取已记录的结案事实。[依据](../../internal/contexts/compensation/infra/postgres/bonus_cycle.go#L17) | 待整改 |
+| [compensation.bonus_grant.fact](../../db/migrations/00078_annual_bonus_cycle.sql#L28) | 个人年度奖金授予 | 具名列 | 首版授予保存受益人、发薪任职、组成项、金额（分）、生效日、原显示名、名单及分配版本。核对原始授予定额。[依据](../../internal/contexts/compensation/public/bonus.go#L142) | 待整改 |
+| [compensation.bonus_grant_revision.fact](../../db/migrations/00079_bonus_grant_revisions_and_funding.sql#L14) | 个人年度奖金授予 | 具名列 | 后继授予修订沿用同一组业务列，保存版本、前序、撤回及准确分配版本。按任一原修订核对金额和发薪任职。[依据](../../internal/contexts/compensation/infra/postgres/bonus_cycle.go#L621) | 待整改 |
+| [compensation.bonus_receipt.fact](../../db/migrations/00078_annual_bonus_cycle.sql#L39) | 年度奖金周期、奖金分配行、个人年度奖金授予 | 具名列 | 回执单列动作、周期、分配行、名单版本、授予 ID 及修订。结案回执仅返回动作和周期，退出行回执保留该行和名单版本，授予引用为空。均按原提交核对。[依据](../../internal/contexts/compensation/public/bonus.go#L134) | 待整改 |
+| [compensation.bonus_roster.basis](../../db/migrations/00078_annual_bonus_cycle.sql#L13) | 奖金分配行 | 具名列和明细表 | 名单版保存所选任职，计划、范围、目标、基薪原版，以及比例、系数和金额。候选任职、命中组和服务月份分行，按原名册核对建议金额。[依据](../../internal/contexts/compensation/public/bonus.go#L41) | 待整改 |
 | [compensation.grade_rate_outbox.event](../../db/migrations/00059_compensation_grade_rate.sql#L49) | 职级薪酬标准 | 具名列 | 复用薪标 ID 和版本，保留事件种类、来源及记录 ID，或由该次不可变版本还原。按同一事件身份重送。[依据](../../internal/contexts/compensation/infra/postgres/rate_write.go#L140) | 待整改 |
 | [compensation.grade_rate_receipt.result](../../db/migrations/00059_compensation_grade_rate.sql#L42) | 职级薪酬标准 | 具名列 | 按提交保存结果、消息、业务日、原来源、记录及修订、删除及其他返回标志。无变化与删除均能按原号查回。[依据](../../internal/contexts/compensation/public/rates.go#L108) | 待整改 |
 | [compensation.grade_rate_revision.fact](../../db/migrations/00059_compensation_grade_rate.sql#L15) | 职级薪酬标准 | 具名列 | 在薪标修订单列计量、定额或下限／指导／上限、职级原标识、原码、原名和来源。金额保持原精度，分别核对零额与可空指导值。[依据](../../internal/contexts/compensation/domain/rate.go#L93) | 待整改 |
@@ -162,6 +164,11 @@
 | [compensation.plan_receipt.result](../../db/migrations/00060_compensation_plans.sql#L56) | 薪酬计划 | 具名列 | 按提交号单列计划 ID、原来源、记录和修订、业务日、原结果及删除标志。与被复制结构的薪标回执分别销项。[依据](../../internal/contexts/compensation/infra/postgres/receipts.go#L45) | 待整改 |
 | [compensation.plan_revision.fact](../../db/migrations/00060_compensation_plans.sql#L26) | 薪酬计划、薪酬计划组成项、计划组成项基准组 | 具名列和明细表 | 计划修订保存名称、说明和范围版本。每版逐行保存组成项的 ID、性质、频率、币种、金额或比例，以及标准采用、基准组和组成员。核对原版组成、顺序和报价。[依据](../../internal/contexts/compensation/infra/postgres/delivery.go#L30) | 待整改 |
 | [compensation.plan_version.operator](../../db/migrations/00060_compensation_plans.sql#L32) | 薪酬计划 | 具名列 | 在计划版本单列办理主体、原显示名、登录名、身份类别及依据。以原版查回当时姓名和缺失值。[依据](../../internal/contexts/access/public/contracts.go#L110) | 待整改 |
+| [compensation.raise_allocation.costs](../../db/migrations/00085_raise_cycle_allocation.sql#L5) | 调薪分配及预算占用 | 具名列和明细表 | 按实例、工作表行、分配版本和拨付原号保存该版计入此池的金额（分）。分别用本财年、年化池核对原额，再与各次预占、释放和转用的预算流水对账。[依据](../../internal/contexts/compensation/infra/postgres/raise_cycle.go#L416) | 待整改 |
+| [compensation.raise_allocation.parts](../../db/migrations/00085_raise_cycle_allocation.sql#L5) | 调薪分配 | 具名列和明细表 | 按实例、工作表行及分配版本保存有序增资明细。每行单列序位、增资原因、拨付原号、月增额（分）。同一拨付来源的多条理由逐条保留，按原顺序还原确认时的核定说明。[依据](../../internal/contexts/compensation/public/raise.go#L67) | 待整改 |
+| [compensation.raise_cycle.policy](../../db/migrations/00083_raise_cycle_worksheet.sql#L3) | 调薪周期 | 具名列 | 按周期单列名称、财年起止、生效日、开放日和关闭日。核对跨月生效时按原财年期间和拨付口径重算的影响金额。[依据](../../internal/contexts/compensation/public/raise.go#L9) | 待整改 |
+| [compensation.raise_line.basis](../../db/migrations/00083_raise_cycle_worksheet.sql#L14) | 调薪工作表行 | 具名列 | 在冻结的行上单列任职来源、原基薪核定及修订、原月薪（分）、计划和待补原因。原基薪缺失的行保留当时的待补结果。后续调薪后仍能从已冻结的行定位原核定。[依据](../../internal/contexts/compensation/public/raise.go#L32) | 待整改 |
+| [compensation.raise_receipt.fact](../../db/migrations/00083_raise_cycle_worksheet.sql#L20) | 调薪周期与逐行办理回执 | 具名列 | 沿用实例、办理人、提交号和摘要，单列周期、可空的行、分配版本、核定 ID 与修订。建册只返周期，预占和释放返行及版本，确认可按原号查回同一份后继核定，并复核当前读权。[依据](../../internal/contexts/compensation/public/raise.go#L96) | 待整改 |
 
 ### 3.8 M10 工资核算（11 列）
 
@@ -169,7 +176,7 @@
 | --- | --- | --- | --- | --- |
 | [payroll.adoption.mappings](../../db/migrations/00070_base_pay_trial.sql#L67) | 工资输入采用 | 具名列和明细表 | 按本次采用保存每项映射修订、工资项目、生效日、频率、系数和原次序。可引用本域不可变映射，原工资仍使用当时对应关系。[依据](../../internal/contexts/payroll/infra/postgres/adoption.go#L313) | 待整改 |
 | [payroll.bonus_adoption.fact](../../db/migrations/00078_annual_bonus_cycle.sql#L46) | 一次性奖金工资采用 | 具名列 | 单列奖金授予及其修订、受益人、发薪任职、组成项、生效日、金额（分）、撤回等本域采用字段。按原工资采用核对授予更正前后的值。[依据](../../internal/contexts/payroll/infra/postgres/bonus.go#L45) | 待整改 |
-| [payroll.group_revision.details](../../db/migrations/00073_payroll_groups_and_allowances.sql#L31) | 工资组 | 具名列和明细表 | 工资组修订单列名称、次月发薪日 pay_day（整数，1 至 31）、依据、资格、BU、地点及原显示值。支付主体采用和绑定按版分行。以旧工资日历引用的修订核对发薪日。[依据](../../internal/contexts/payroll/infra/postgres/groups.go#L604) | 待整改 |
+| [payroll.group_revision.details](../../db/migrations/00073_payroll_groups_and_allowances.sql#L31) | 工资组 | 具名列和明细表 | 工资组修订单列名称、次月发薪日 pay_day（整数，1 至 31）、折算规则、资格、BU、地点及原显示值。每项支付主体采用保留期间、实体版本与修订、用途版本和声明，绑定关联到该项采用。以旧工资日历引用的工资组修订核对发薪日。[依据](../../internal/contexts/payroll/infra/postgres/groups.go#L604) | 待整改 |
 | [payroll.inbox.envelope](../../db/migrations/00070_base_pay_trial.sql#L57) | 工资输入采用 | 具名列和明细表 | 工资收件头保存事件、前驱、来源、版本、用途和原摘要。接到的报价、计量、分段归属本域原收件版本。复验乱序、同号重送和内容冲突。[依据](../../internal/contexts/payroll/infra/postgres/adoption.go#L212) | 待整改 |
 | [payroll.membership_revision.details](../../db/migrations/00073_payroll_groups_and_allowances.sql#L61) | 任职计薪归属 | 具名列和明细表 | 工资归属修订复用任职、来源和生效日，份额逐行存工资组及其修订、比例、支付主体及原采用。核对多份额和变更前的组归属。[依据](../../internal/contexts/payroll/infra/postgres/groups.go#L378) | 待整改 |
 | [payroll.payslip.fact](../../db/migrations/00075_payroll_settlement.sql#L114) | 已发布工资单 | 具名列 | 复用工资单、封存及前一工资单标识，单列签发时刻、当时办理人及渠道。更正后按原工资单号仍能查回首次签发信息。[依据](../../internal/contexts/payroll/public/settlement.go#L52) | 待整改 |
@@ -219,11 +226,17 @@
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 状态／销项证据 |
 | --- | --- | --- | --- | --- |
 | [access.grant_revision.command](../../db/migrations/00058_access_grant_versions.sql#L34) | 业务授予 | 具名列和明细表 | 授权动作单列原请求、授撤类别、主体、角色／范围／字段版本和适用期间，各动作所需多值按原提交分行。按现行等价规则复验同号同内容返回原修订、同号不同内容拒绝。[依据](../../internal/contexts/access/infra/postgres/assignment.go#L93) | 待整改 |
-| [access.management_mandate.pay_scope](../../db/migrations/00076_base_pay_grant_scope.sql#L15) | 管理职责委派 | 具名列和明细表 | 管理职责委派保存计划模式、部门、职级和可委派计划上限，部门明细逐项保存是否包含下级。分别复验委派上限与已发授予。[依据](../../internal/contexts/access/application/pay_scope.go#L24) | 待整改 |
-| [access.query_target.pay_scope](../../db/migrations/00076_base_pay_grant_scope.sql#L3) | 业务授予 | 具名列和明细表 | 每份授予保存计划模式及部门、实际职级、计划明细，保留原显示值和部门含下级标志。复验至少一个部门、空职级不限、全部计划与指定计划等语义。[依据](../../db/migrations/00076_base_pay_grant_scope.sql#L5) | 待整改 |
+| [access.management_mandate.pay_scope](../../db/migrations/00076_base_pay_grant_scope.sql#L15) | 管理职责委派 | 具名列和明细表 | 管理职责委派保存计划模式、部门、职级和可委派计划上限，部门明细逐项保存是否包含下级。分别复验委派上限与已发授予，同时验证第 4 节的数据库版本准入。[依据](../../internal/contexts/access/application/pay_scope.go#L24) | 待整改 |
+| [access.query_target.pay_scope](../../db/migrations/00076_base_pay_grant_scope.sql#L3) | 业务授予 | 具名列和明细表 | 每份授予保存计划模式及部门、实际职级、计划明细，保留原显示值和部门含下级标志。复验至少一个部门、空职级不限、全部计划与指定计划，以及第 4 节的数据库版本准入。[依据](../../db/migrations/00076_base_pay_grant_scope.sql#L5) | 待整改 |
 
 ## 4 执行与关闭
 
-按所属对象及其消费依赖安排批次。例如先确定工资组修订、支付主体采用和份额的对应关系，再验证旧日历及工资归属。职务类对象要把原修订、来源成员、当前投影、历史和回执作为同一条读取链验证。付款和成本保留各自收到的原行，按原事件和提交号重放。各域独占自己的表及迁移，实施阶段按 [003](../adr/003-implementation-stages.md) 保护持久环境并回收自有临时资源。
+**建议首批处理 M01 身份证件的两列。** 在受支持的旧库副本上按实例、人员、档案来源版本和证件行 ID 逐行比对，保留证件修订和行序。同一证件修订可出现在多个档案来源中。用同一人的两版档案检验更正前后的证件姓名、手工签发国家和目录采用，按现行字段权限读取历史。入职核验按到岗日及适用规则测试签发日、到期日缺失和明确长期，核对返回的人员来源、证件行及修订。用原提交号重送，复查主要证号占用和旧回执。[证件与权限合同](../specs/m01/505-personal-profile-contract.md#profile-items-and-access) · [按档案版本读取](../../internal/contexts/personnel/infra/postgres/store.go#L147) · [入职取证](../../internal/contexts/personnel/infra/postgres/hire.go#L71)
 
-每批结束时，表所属域按完整物理列名将迁移前后实库清单和本表对齐，保留原行以便追溯。新发现的遗漏另记首次发现基线。若整改后又引入同名未授权列，重新列为待整改。全部行都有销项或有效逐列授权的证据，且实库剩余未授权列为零后，方可关闭本计划并依 [014](../governance/014-document-management.md#82-归档) 归档。
+**下一批建议处理 M10 工资组修订。** 选取发薪日从次月 10 日改为 15 日的同一工资组。迁移后旧日历引用的原修订仍取 10 日，新修订取 15 日。前后两版的支付主体采用、声明和各自绑定逐项核对，再复查日历发布与工资归属。[采用结构](../../internal/contexts/payroll/public/groups.go#L44) · [日历按原工资组修订取数](../../internal/contexts/payroll/infra/postgres/groups.go#L604)
+
+**X03 的两列授权范围涉及升级和启动。** 当前存储准入依迁移账本 00076 同时核对两列的类型。切换其中任一列时，按迁移版本识别旧结构和替代结构，随当前权限查询一并更新。用受支持的旧账本带原授予升级、重跑 upgrader、启动 API，再核对已有委派和授权范围。新装库也须通过当前结构校验。[准入判定](../../internal/bootstrap/runtime.go#L590) · [旧账本用例](../../internal/bootstrap/t07_storage_admission_integration_test.go#L89)
+
+其余批次按对象及消费依赖安排。职务类对象要把原修订、来源成员、当前投影、历史和回执作为同一条读取链验证。付款和成本保留各自收到的原行，按原事件和提交号重放。各域独占自己的表及迁移，实施阶段按 [003](../adr/003-implementation-stages.md) 保护持久环境并回收自有临时资源。
+
+同步含数据库结构变更的主线时，用该提交的新装库复核本表。每批实施结束时，表所属域再将迁移前后实库清单按完整物理列名对齐，保留原行以便追溯。主线中首次发现的遗漏登记其基线。评审中的候选变更新增未授权列，须在该候选中改为具名列或明细表。已整改的同名列若在实库再次发现且未经授权，重新列为待整改。全部行都有销项或有效逐列授权的证据，且实库剩余未授权列为零后，方可关闭本计划并依 [014](../governance/014-document-management.md#82-归档) 归档。

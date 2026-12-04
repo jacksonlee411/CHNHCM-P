@@ -5163,10 +5163,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-04",
-        "reviewer": "Codex（规则与清单自审）",
-        "scope": "对齐基线全部物理列、对象、整改去向和可复核的销项条件，确认计划编制与实际数据库迁移的边界。",
+        "reviewer": "Codex（同步主线后方案复审）",
+        "scope": "核对 00085 新装实库的 131 列、调薪及奖金的原版、证件与工资组的历史消费、两列授权范围的数据库准入和销项条件。",
         "result": "accepted",
-        "evidence": "docs/verification/517-jsonb-remediation-register-review.md"
+        "evidence": "docs/verification/517-jsonb-post-main-review.md"
       },
       "execution_status": "not_started",
       "superseded_by": [],
@@ -5187,7 +5187,61 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/517-jsonb-post-main-review.md",
+        "related_documents": [
+          "CHNHCM-004",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "c81c093c7cf8bd7f1d59569a4ddee4569c93d714",
+        "working_tree": "dirty",
+        "change_description": "在同步主线后的代码上评审 517，并复核清单和销项条件的文档修订。",
+        "environment": "wt-dev-f，本次专用的 PostgreSQL 18.6 和本仓 Go 测试环境。",
+        "scope": "物理列差集、M09 调薪与奖金、M01 证件、M10 工资组及 X03 授权范围的升级准入。",
+        "purpose": "review",
+        "conclusion": "已补齐 5 个调薪字段，修正证件姓名、档案来源以及授权范围的升级及启动条件。131 列均待整改，逐列授权为零。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "两种系统目录一致，原清单比同步主线的新装库少 5 个调薪列。",
+            "result": "failed",
+            "evidence": "docs/verification/517-jsonb-post-main-review.md"
+          },
+          {
+            "check": "修订后 131 项与实库逐列相同，四类小计、状态、262 个物理定义与代码定位均已核对。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-post-main-review.md"
+          },
+          {
+            "check": "分别改名两列授权范围，实测现行 upgrader 拒绝，两次恢复后均成功。517 已为两行列明版本准入条件。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-post-main-review.md"
+          },
+          {
+            "check": "人员资料、入职取证及主要证件生命周期的 3 个现行 DB/API 集成用例通过。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-post-main-review.md"
+          },
+          {
+            "check": "工资日历、调薪工作表、分配与双池冲突、后继核定进入正式工资的 5 个现行 DB/API 集成用例通过。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-post-main-review.md"
+          },
+          {
+            "check": "make check 和带分支引用的仓库检查通过。由合并后的 OpenAPI 再生成的客户端类型与提交内容一致。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-post-main-review.md"
+          }
+        ],
+        "limitations": [
+          "本次为方案评审，业务字段替换与存量回填另行实施。"
+        ]
+      },
+      {
         "path": "docs/verification/517-jsonb-remediation-register-review.md",
+        "follow_up": "docs/verification/517-jsonb-post-main-review.md",
         "related_documents": [
           "CHNHCM-004",
           "CHNHCM-517"

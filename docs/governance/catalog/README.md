@@ -148,7 +148,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（110）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
+[业务验收（110）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（128）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -367,6 +367,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 004、517 | [CHNHCM-517 同步主线后的 JSONB 整改方案评审](../../verification/517-jsonb-post-main-review.md) | 2026-12-04 定稿 | 已补齐 5 个调薪字段，修正证件姓名、档案来源以及授权范围的升级及启动条件。131 列均待整改，逐列授权为零。 | 本仓报告 |
 | 513、123、212、215、313 | [CHNHCM-513 生效日期与办理目标整改实施方案评审](../../verification/513-implementation-plan-review.md) | 2026-12-02 定稿 | 前三轮退回项已修订，第四轮未发现新增方案问题。十项实施方案通过，产品整改待启动。 | 本仓报告 |
 | 409、316、406、028 | [CHNHCM-409 业务对象目录方案评审](../../verification/409-business-object-catalog-review.md) | 2026-12-02 定稿 | 采纳修订后的方案，可开始实施。 [后续记录](../../verification/409-business-object-catalog.md) | 本仓报告 |
 | 225、223、221、224、316 | [CHNHCM-225 双任职双日历与个人待遇实施方案评审](../../verification/225-two-calendar-plan-review.md) | 2026-12-02 定稿 | 四轮方案评审通过。双岗首验、并行待遇和共享映射各有签收条件，产品执行待启动。 | 本仓报告 |
@@ -610,7 +611,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
-| 004、517 | [CHNHCM-517 存量 JSONB 整改清单复核](../../verification/517-jsonb-remediation-register-review.md) | 2026-12-04 定稿 | 126 个完整列名与基线实库逐一相符，全部待整改，已整改和逐列授权均为零。数据库迁移尚未启动。 | 本仓报告 |
+| 004、517 | [CHNHCM-517 存量 JSONB 整改清单复核](../../verification/517-jsonb-remediation-register-review.md) | 2026-12-04 定稿 | 126 个完整列名与基线实库逐一相符，全部待整改，已整改和逐列授权均为零。数据库迁移尚未启动。 [后续记录](../../verification/517-jsonb-post-main-review.md) | 本仓报告 |
 | 004、013、025、316 | [CHNHCM-004 JSONB 字段选型与存量核对](../../verification/004-jsonb-column-review.md) | 2026-12-04 定稿 | 基线有 126 个 JSONB 物理列。004 本次授权清单为空，存量按所属对象逐步迁出。 [后续记录](../../verification/517-jsonb-remediation-register-review.md) | 本仓报告 |
 | 005 | [CHNHCM-005 固定分支主线分工登记复核](../../verification/005-fixed-branch-workstreams.md) | 2026-12-03 定稿 | 已登记 A 的 X03 主线，B 至 F 的长期分工待确认。 | 本仓报告 |
 | 014、005、006、134 | [CHNHCM-014 文档、来源与变更治理复核](../../verification/014-document-and-asset-governance.md) | 2026-11-29 定稿 | 五项初评问题及后续同类问题已修复。四轮自审核对了合同、来源、采用范围及历史证据，末轮未发现新增问题。私有附件按对象元数据查证。 | 本仓报告，部分原件需权限 |
