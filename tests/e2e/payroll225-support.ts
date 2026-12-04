@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type Page } from './fixtures';
 import { entry, postAwardFixture, grantPay, preparePay } from './compensation214-support';
 import { request } from './dated-object-support';
+import { ensureEmployeePolicy } from './hire-fixture';
 
 export async function declarePayer(page: Page, employer: string) {
   const path = 'legal-entities/' + employer + '/purposes';
@@ -39,16 +40,7 @@ export async function addSecondaryPost(
   page: Page, main: { assignment: string; jobId: string; departmentId: string }, day: string, gradeId: string,
 ) {
   const root = 'assignments/' + main.assignment;
-  const policy = await request(page, 'GET', '/api/v1/assignment-policies');
-  if (
-    !policy.body.rows.some(
-      (v: { purpose: string; from: string }) => v.purpose === 'secondary' && v.from <= day,
-    )
-  )
-    await postAwardFixture(page, 'assignment-policies', {
-      expectedVersion: policy.body.version,
-      row: { id: randomUUID(), category: 'Employee', purpose: 'secondary', mode: 'JobOnly', from: entry },
-    });
+  await ensureEmployeePolicy(page, 'secondary', day);
   const head = await request(page, 'GET', '/api/v1/' + root + '?businessAt=' + day);
   const side = (
     await postAwardFixture(page, root + '/additional-assignments', {

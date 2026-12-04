@@ -2,7 +2,7 @@ import { addSecondaryPost, deskRow, readySingleCalendar } from './payroll225-sup
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
-import { signIn } from './hire-fixture';
+import { ensureEmployeePolicy, signIn } from './hire-fixture';
 import { openPersonnel } from './app-navigation';
 import { grantPay, postAwardFixture, prepareTerm, entry } from './compensation214-support';
 import { seed308 } from './staffing308-support';
@@ -496,6 +496,8 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     const otherGrade = await seed308(page, 'grade');
     const family = await seed308(page, 'jobfamily');
     const sideJob = await seed308(page, 'job', family.id, { gradeIds: [otherGrade.id, term.gradeId] });
+    // The enterprise already has a secondary assignment rule effective in April.
+    await ensureEmployeePolicy(page, 'secondary', '2027-04-01');
     const side = await addSecondaryPost(page, { ...term, jobId: sideJob.id }, '2027-03-01', otherGrade.id);
     const promotionDay = '2027-05-01';
     const secondary = await request(page, 'GET', '/api/v1/assignments/' + side + '?businessAt=' + promotionDay);
