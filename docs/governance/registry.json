@@ -5187,6 +5187,60 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/517-m01-document-columns.md",
+        "related_documents": [
+          "CHNHCM-004",
+          "CHNHCM-505",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "f347333409e56de8cee2a3c95cfbbc6d1dba9213",
+        "working_tree": "clean",
+        "change_description": "按 469e304 方案实施 00087，替换证件属性和签发国家采用两列，在受测产品提交上验证。",
+        "environment": "wt-dev-f，PostgreSQL 18.6 专用新装库、带历史的 00085 旧库、固定库备份还原和 m01-profile-f 原址。",
+        "scope": "M01 每版证件十个具名字段、原修订及顺序、当前与历史、撤权、冲突、幂等、入职采用和逐列目录差集。",
+        "purpose": "technical",
+        "conclusion": "已整改 2 列，131 列实测余 129 列，固定原库和旧档案、原回执核对通过。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "评审基线新装 131 列，与 517 已登记完整列名一致。",
+            "result": "passed",
+            "evidence": "docs/verification/data/517-document-columns/before-00085.tsv"
+          },
+          {
+            "check": "00087 新装、旧库升级和固定库均仅退出指定两列，最终 129 列一致。",
+            "result": "passed",
+            "evidence": "docs/verification/data/517-document-columns/after-00087.tsv"
+          },
+          {
+            "check": "非法值和漏迁历史行均按字段与数量回滚，修复后逐行核对及二次升级成功。",
+            "result": "passed",
+            "evidence": "docs/verification/517-m01-document-columns.md"
+          },
+          {
+            "check": "旧 API 六条历史证件行及三笔回执，以及受测提交上的十项 DB/API 集成回归通过。",
+            "result": "passed",
+            "evidence": "docs/verification/517-m01-document-columns.md"
+          },
+          {
+            "check": "计划由待启动进入在办时首次通用检查发现派生文档目录尚未更新。",
+            "result": "failed",
+            "evidence": "docs/verification/517-m01-document-columns.md"
+          },
+          {
+            "check": "重建目录后 make check 通过，固定原址逐角色复查及既有 22 表内容核对通过。",
+            "result": "passed",
+            "evidence": "docs/verification/517-m01-document-columns.md"
+          }
+        ],
+        "limitations": [
+          "本批仅核销 M01 身份证件两列。原构建、固定库备份和原回执由责任树在仓外私有位置保管。"
+        ]
+      },
+      {
         "path": "docs/verification/517-jsonb-post-main-review.md",
         "related_documents": [
           "CHNHCM-004",

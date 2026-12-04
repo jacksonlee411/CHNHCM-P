@@ -8,14 +8,14 @@
 
 同步主线至 `c81c093c7cf8bd7f1d59569a4ddee4569c93d714` 后，在独立新装库复核至迁移 00085。原 126 列全部仍在，另在 M09 的 4 张调薪表发现 5 列。评审时清单覆盖 **13 个 schema、110 张基表、131 列**。[同步主线后的方案评审](../verification/517-jsonb-post-main-review.md)
 
-M01 身份证件两列已进入实施，其余 129 列待整改。已整改和获授权例外均为 0 项。
+首批迁移 00087 已完成 M01 身份证件两列的整改。**累计登记 131 列，已整改 2 列，待整改 129 列，获授权例外 0 列。** 剩余 129 列分布在 13 个 schema 的 109 张基表。[第一批实库验证](../verification/517-m01-document-columns.md)
 
-| 整改去向 | 首次盘点 | 同步主线新增 | 当前列数 | 怎样处理 |
-| --- | ---: | ---: | ---: | --- |
-| 具名列 | 61 | 3 | 64 | 标识、日期、金额、状态、名称或固定结构的原值进入具有明确业务含义和 SQL 类型的列，沿用已有约束和可空语义。 |
-| 具名列和明细表 | 42 | 2 | 44 | 主记录保存单值，每个成员、分段、分摊、收款行或重复的采用依据按父记录或确切修订保存。 |
-| 原修订或关系投影 | 22 | 0 | 22 | 头、快照、查询或回执复用可准确定位的不可变原版。成员、次序和当时独有的值补为具名列或明细，核对能还原后退出旧副本。 |
-| 核实后退役 | 1 | 0 | 1 | 核对应保留的旧库及原件。遇到非空值，查明并迁存其中事实，再退役旧列。 |
+| 整改去向 | 首次盘点 | 同步主线新增 | 登记总数 | 待整改 | 怎样处理 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 具名列 | 61 | 3 | 64 | 62 | 标识、日期、金额、状态、名称或固定结构的原值进入具有明确业务含义和 SQL 类型的列，沿用已有约束和可空语义。 |
+| 具名列和明细表 | 42 | 2 | 44 | 44 | 主记录保存单值，每个成员、分段、分摊、收款行或重复的采用依据按父记录或确切修订保存。 |
+| 原修订或关系投影 | 22 | 0 | 22 | 22 | 头、快照、查询或回执复用可准确定位的不可变原版。成员、次序和当时独有的值补为具名列或明细，核对能还原后退出旧副本。 |
+| 核实后退役 | 1 | 0 | 1 | 1 | 核对应保留的旧库及原件。遇到非空值，查明并迁存其中事实，再退役旧列。 |
 
 ## 2 逐列销项条件
 
@@ -32,18 +32,20 @@ M01 身份证件两列已进入实施，其余 129 列待整改。已整改和�
 
 ### 3.1 M01 人员资料（10 列）
 
-| 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 状态／销项证据 |
+本节登记 10 列，已整改 2 列，待整改 8 列。
+
+| 登记物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 状态／销项证据 |
 | --- | --- | --- | --- | --- |
-| [personnel.document_payload.attributes](../../db/migrations/00031_person_profile.sql#L8) | 身份证件 | 具名列 | 在各档案来源的证件行单列证件姓名、签发国家/地区原文、签发机关、签发日期和到期日期。复用证件类型、文本证号、长期和主要标志。核对证件姓名与档案姓名不同、证号含前导零、长期与到期日缺失的场景。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L234) | 实施中，00087 |
-| [personnel.document_payload.issuing_country_adoption](../../db/migrations/00031_person_profile.sql#L8) | 身份证件 | 具名列 | 按原证件行单列签发国家/地区 ID、来源版本、记录 ID、修订和采用日。手工原文保留空引用。采用过目录的按当时版本和名称核对，撤去该字段读权后连同采用引用一起隐藏。[依据](../../internal/contexts/personnel/infra/postgres/personal_profile.go#L320) | 实施中，00087 |
+| [personnel.document_payload.attributes](../../db/migrations/00031_person_profile.sql#L8) | 身份证件 | 具名列 | 在各档案来源的证件行单列证件姓名、签发国家/地区原文、签发机关、签发日期和到期日期。复用证件类型、文本证号、长期和主要标志。核对证件姓名与档案姓名不同、证号含前导零、长期与到期日缺失的场景。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L245) | 已整改 · 00087 · `f347333` · [逐列验证](../verification/517-m01-document-columns.md#document-attributes) |
+| [personnel.document_payload.issuing_country_adoption](../../db/migrations/00031_person_profile.sql#L8) | 身份证件 | 具名列 | 按原证件行单列签发国家/地区 ID、来源版本、记录 ID、修订和采用日。手工原文保留空引用。采用过目录的按当时版本和名称核对，撤去该字段读权后连同采用引用一起隐藏。[依据](../../internal/contexts/personnel/infra/postgres/personal_profile.go#L320) | 已整改 · 00087 · `f347333` · [逐列验证](../verification/517-m01-document-columns.md#issuing-country-adoption) |
 | [personnel.history_query.scope](../../db/migrations/00068_personnel_history_query.sql#L10) | 人员档案 | 具名列和明细表 | 复用查询头的实例、主体、会话和到期时刻，单列截止点，按查询存来源清单和来源下的版本、布尔标记。按原查询号恢复后逐项重验当前读权。[依据](../../internal/contexts/personnel/public/contracts.go#L314) | 待整改 |
 | [personnel.identity_payload.basic](../../db/migrations/00031_person_profile.sql#L2) | 人员档案 | 具名列 | 在人员身份版本单列曾用名、出生日期、性别、婚姻、国籍原文、民族、籍贯、出生地、户别、户口性质、政治面貌。生日用 date，按原版本和原保留期核对。[依据](../../internal/contexts/personnel/domain/personal_fields.go#L11) | 待整改 |
 | [personnel.identity_payload.nationality_adoption](../../db/migrations/00031_person_profile.sql#L2) | 人员档案 | 具名列 | 在原人员版本保存国籍目录 ID、来源版本、记录 ID、修订及采用日。手工国籍保留原文，不能用今天的目录补出旧引用。[依据](../../internal/contexts/personnel/public/contracts.go#L34) | 待整改 |
 | [personnel.profile_item_payload.adoptions](../../db/migrations/00034_person_address_family.sql#L5) | 个人地址 | 具名列和明细表 | 在地址行修订下按国家、省、区划等选择位置存目标和来源、记录、修订、采用日，父级采用逐层存有序明细。沿用地址类型的既有采用列。[依据](../../internal/contexts/personnel/infra/postgres/address_family.go#L435) | 待整改 |
 | [personnel.profile_item_payload.fields](../../db/migrations/00034_person_address_family.sql#L5) | 人员档案（含健康摘要）、地址、家庭成员与紧急联系人、教育经历、专业技术与资格证书、银行账户 | 具名列和明细表 | 按行修订分为地址、家庭、教育、证书、银行账户及健康摘要的类型化记录。核对主要地址、紧急联系人、两个最高教育标记、证书有效期、主账户唯一性、账号前导零和敏感资料处置。各栏目所有原字段一并迁出。[依据](../../db/migrations/00040_person_bank_health.sql#L32) | 待整改 |
 | [personnel.source.decision](../../db/migrations/00029_persons.sql#L51) | 人员档案 | 具名列 | 按改号来源修订单列原号码、新号码、原因、决定依据和可空有效截止日。号码用文本，按原决定查回。[依据](../../internal/contexts/personnel/public/contracts.go#L150) | 待整改 |
-| [personnel.source.verification](../../db/migrations/00029_persons.sql#L51) | 人员档案 | 核实后退役 | 逐一核对支持的持久库和旧升级路径是否存在非空原值。发现非空即查明历史结构，按原身份迁存并复核。全部应保留原件可解释后，移除旧写入和该列。固定库查询结果仅覆盖该库。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L209) | 待整改 |
-| [personnel.terminal.fault](../../db/migrations/00029_persons.sql#L82) | 人员档案 | 具名列 | 回执单列 HTTP 状态、错误码、字段、原文，沿用既有办理结果。原提交重试仍返回原错误，证件冲突中的人员身份按当前读权投影。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L24) | 待整改 |
+| [personnel.source.verification](../../db/migrations/00029_persons.sql#L51) | 人员档案 | 核实后退役 | 逐一核对支持的持久库和旧升级路径是否存在非空原值。发现非空即查明历史结构，按原身份迁存并复核。全部应保留原件可解释后，移除旧写入和该列。固定库查询结果仅覆盖该库。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L218) | 待整改 |
+| [personnel.terminal.fault](../../db/migrations/00029_persons.sql#L82) | 人员档案 | 具名列 | 回执单列 HTTP 状态、错误码、字段、原文，沿用既有办理结果。原提交重试仍返回原错误，证件冲突中的人员身份按当前读权投影。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L25) | 待整改 |
 
 ### 3.2 M02 组织参考数据（1 列）
 
@@ -233,11 +235,11 @@ M01 身份证件两列已进入实施，其余 129 列待整改。已整改和�
 
 ## 4 执行与关闭
 
-**建议首批处理 M01 身份证件的两列。** 在受支持的旧库副本上按实例、人员、档案来源版本和证件行 ID 逐行比对，保留证件修订和行序。同一证件修订可出现在多个档案来源中。用同一人的两版档案检验更正前后的证件姓名、手工签发国家和目录采用，按现行字段权限读取历史。入职核验按到岗日及适用规则测试签发日、到期日缺失和明确长期，核对返回的人员来源、证件行及修订。用原提交号重送，复查主要证号占用和旧回执。[证件与权限合同](../specs/m01/505-personal-profile-contract.md#profile-items-and-access) · [按档案版本读取](../../internal/contexts/personnel/infra/postgres/store.go#L147) · [入职取证](../../internal/contexts/personnel/infra/postgres/hire.go#L71)
+**首批已完成 M01 身份证件两列。** 00087 按实例、人员、档案来源版本、证件行 ID 核对全部回填，保留证件修订和行序。两版共用修订、目录与手工签发地、字段撤权、入职原件及原号重送均已实测。固定验收环境已保留原数据更新到受测提交 `f347333`。[首批验证及原址样本](../verification/517-m01-document-columns.md)
 
 **下一批建议处理 M10 工资组修订。** 选取发薪日从次月 10 日改为 15 日的同一工资组。迁移后旧日历引用的原修订仍取 10 日，新修订取 15 日。前后两版的支付主体采用、声明和各自绑定逐项核对，再复查日历发布与工资归属。[采用结构](../../internal/contexts/payroll/public/groups.go#L44) · [日历按原工资组修订取数](../../internal/contexts/payroll/infra/postgres/groups.go#L604)
 
-**X03 的两列授权范围涉及升级和启动。** 当前存储准入依迁移账本 00076 同时核对两列的类型。切换其中任一列时，按迁移版本识别旧结构和替代结构，随当前权限查询一并更新。用受支持的旧账本带原授予升级、重跑 upgrader、启动 API，再核对已有委派和授权范围。新装库也须通过当前结构校验。[准入判定](../../internal/bootstrap/runtime.go#L590) · [旧账本用例](../../internal/bootstrap/t07_storage_admission_integration_test.go#L89)
+**X03 的两列授权范围涉及升级和启动。** 当前存储准入依迁移账本 00076 同时核对两列的类型。切换其中任一列时，按迁移版本识别旧结构和替代结构，随当前权限查询一并更新。用受支持的旧账本带原授予升级、重跑 upgrader、启动 API，再核对已有委派和授权范围。新装库也须通过当前结构校验。[准入判定](../../internal/bootstrap/runtime.go#L599) · [旧账本用例](../../internal/bootstrap/t07_storage_admission_integration_test.go#L89)
 
 其余批次按对象及消费依赖安排。职务类对象要把原修订、来源成员、当前投影、历史和回执作为同一条读取链验证。付款和成本保留各自收到的原行，按原事件和提交号重放。各域独占自己的表及迁移，实施阶段按 [003](../adr/003-implementation-stages.md) 保护持久环境并回收自有临时资源。
 
