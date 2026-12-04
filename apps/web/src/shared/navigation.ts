@@ -211,6 +211,13 @@ export function usePageScrollRestoration() {
       if (restored || !node || node.dataset.pageScrollReady === 'false') return;
       restored = true;
       scrollContainer(node).scrollTop = target;
+      // A returned detail can be shorter after an authorization change.
+      // Keep its restored opener or fallback visible at the new offset.
+      const detailReturn = location.state?.detailReturn || (navigation === 'POP' && window.history.state?.detailOpener);
+      const focused = document.activeElement;
+      if (detailReturn && focused instanceof HTMLElement && focused !== node && node.contains(focused)) {
+        focused.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
       observer.disconnect();
     };
     const observer = new MutationObserver(restore);
@@ -223,5 +230,5 @@ export function usePageScrollRestoration() {
     };
     document.addEventListener('scroll', remember, true);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); document.removeEventListener('scroll', remember, true); };
-  }, [location.key, navigation]);
+  }, [location.key, location.state, navigation]);
 }
