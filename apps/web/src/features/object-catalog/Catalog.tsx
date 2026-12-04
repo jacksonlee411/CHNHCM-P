@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { CategoryOutlined } from '@mui/icons-material';
 import { useGridApiRef, type GridColDef, type GridFilterModel, type GridSortModel } from '@mui/x-data-grid';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import {
   DataGridPage,
@@ -91,7 +91,13 @@ export function CatalogList({ session }: Props) {
   const view = columnView(params.get('view'));
   const keyword = params.get('q') || '';
   const [draft, setDraft] = useState(keyword);
-  useEffect(() => setDraft(keyword), [keyword]);
+  const location = useLocation();
+  const navigation = useNavigationType();
+  const previousKeyword = useRef(keyword);
+  useLayoutEffect(() => {
+    if (navigation === 'POP' || previousKeyword.current !== keyword) setDraft(keyword);
+    previousKeyword.current = keyword;
+  }, [location.key, navigation, keyword]);
   const read = useRead(
     JSON.stringify([session.instanceId, session.subjectId]),
     () => api.GET('/api/v1/object-catalog').then(unwrap),
@@ -247,7 +253,7 @@ export function CatalogList({ session }: Props) {
                 {views.map((choice) => <ToggleButton key={choice.key} value={choice.key}>{choice.label}</ToggleButton>)}
               </ToggleButtonGroup>
               {draft !== keyword && (
-                <Typography variant="body2">
+                <Typography role="status" variant="body2">
                   输入已修改，查询或应用列筛选后生效{keyword && '。已应用：' + keyword}
                 </Typography>
               )}

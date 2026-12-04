@@ -12,7 +12,7 @@ import { database } from './community-list-support.mjs';
 import { action308, namedMenu308, seed308 } from './staffing308-support';
 import { seedPosition } from './staffing312-support';
 
-import { signIn, seed } from './hire-fixture';
+import { signIn, seed, issueAppointment } from './hire-fixture';
 async function openPerson(page: Page, name: string) {
   await openPersonnel(page);
   await page.getByLabel('姓名或人员编号').fill(name);
@@ -44,55 +44,20 @@ async function fillHire(page: Page, sample: Awaited<ReturnType<typeof seed>>) {
     .toBe(true);
 }
 async function selectIssuedDecision(page: Page, sample: Awaited<ReturnType<typeof seed>>, roster: boolean) {
-  const number = '合成人事任字-' + randomUUID().slice(0, 8);
-  const ref = { source: randomUUID(), version: randomUUID(), line: roster ? randomUUID() : undefined };
-  const rows = [
-    {
-      person: sample.id,
-      line: ref.line,
-      employer: { id: sample.employerId, name: sample.employer },
-      arrival: '2027-04-01',
-      department: { id: sample.departmentId, name: sample.department },
-      job: { id: sample.jobId, name: sample.job },
-    },
-  ];
-  const otherName = '同份名单乙' + randomUUID().slice(0, 8);
-  if (roster) {
-    const other = await request(page, 'POST', '/api/v1/persons', {
-      submissionId: randomUUID(),
-      name: otherName,
-      primaryDocument: {kind: 'passport', number: 'SYN-' + randomUUID()},
-    });
-    expect(other.status).toBe(200);
-    rows.push({ ...rows[0], person: other.body.id, line: randomUUID() });
-  }
-  const issued = await request(
-    page,
-    'POST',
-    '/api/v1/appointment-decisions',
-    {
-      source: ref.source,
-      number,
-      roster,
-      withdrawn: false,
-      rows,
-    },
-    ref.version,
-  );
-  expect(issued.status, issued.body.message).toBe(200);
+  const ref = await issueAppointment(page, sample, roster);
   await openPerson(page, sample.name);
   await page.getByRole('link', { name: '办理入职', exact: true }).click();
   const basis = page.getByRole('combobox', { name: '任用依据' });
   await basis.focus();
   await basis.press('ArrowDown');
-  await page.getByRole('option', { name: number, exact: true }).click();
+  await page.getByRole('option', { name: ref.number, exact: true }).click();
   for (const text of [sample.employer, sample.department, sample.job, '2027-04-01'])
     await expect(page.getByText(text, { exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: /任用通知说明/ })).toHaveCount(0);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
     .toBe(true);
-  return { ...ref, number, rows, otherName };
+  return ref;
 }
 async function journey(
   page: Page,
@@ -3133,14 +3098,14 @@ async function queryHistoryJourney(page: Page, sample: Awaited<ReturnType<typeof
   for (const [i, word] of words.entries()) {
     await search.fill(word);
     const pending = page.getByRole('status').filter({ hasText: '输入已修改' });
-    if (offers && i === 1) {
-      await expect(pending).toContainText(words[0]);
-      await expect(links).toHaveCount(1);
-      await expect(links).toHaveAttribute('href', new RegExp(ids[0]));
-      expect(new URL(page.url()).searchParams.get('ref')).toBe(refs[0]);
-      await search.fill(words[0]);
+    if (offers && (i === 1 || i === 3)) {
+      await expect(pending).toContainText(words[i - 1]);
+      await expect(links).toHaveCount(i === 1 ? 1 : 0);
+      if (i === 1) await expect(links).toHaveAttribute('href', new RegExp(ids[0]));
+      expect(new URL(page.url()).searchParams.get('ref')).toBe(refs[i - 1]);
+      await search.fill(words[i - 1]);
       await expect(pending).toHaveCount(0);
-      await expect(links).toHaveAttribute('href', new RegExp(ids[0]));
+      await expect(links).toHaveCount(i === 1 ? 1 : 0);
       await search.fill(word);
     }
     const reading = applied();
@@ -3321,6 +3286,13 @@ test('515 录用只读经办人的重试、草稿、过期及撤权', async ({ p
       return new URL(screen.url()).searchParams.get('ref')!;
     };
     const first = await apply(sample.name);
+    const pending = screen.getByRole('status').filter({ hasText: '输入已修改' });
+    await box.fill(number);
+    await expect(pending).toContainText(sample.name);
+    expect(new URL(screen.url()).searchParams.get('ref')).toBe(first);
+    await expect(link).toBeVisible();
+    await box.fill(sample.name);
+    await expect(pending).toHaveCount(0);
     await screen.route(
       '**/api/v1/recruiting/offers/queries',
       (r) => r.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '临时签发失败' } }),

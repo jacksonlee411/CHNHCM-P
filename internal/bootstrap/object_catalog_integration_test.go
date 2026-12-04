@@ -88,9 +88,21 @@ func TestAccessManagementBusinessObjectCatalog(t *testing.T) {
 	_, err = bootstrap.RecoverManagement(f.ctx, f.admin, f.instance, appointed)
 	must(t, err)
 	governor := f.login(appointed.Login, appointed.Password)
-	item := governor.call("GET", path+"/component", nil, "", 200)
-	if item["parentName"] != "薪酬计划" || item["entryPath"] != nil || item["entryUnavailable"] != nil {
-		t.Fatalf("目录和业务权限未独立裁决: %v", item)
+	for _, pair := range []struct{ key, parent, entry string }{
+		{"component", "薪酬计划", "/settings/compensation/plans"},
+		{"payCalendar", "工资组", "/payroll/config/calendars"},
+		{"paymentLine", "工资付款请求", "/payroll/workbench"},
+		{"payrollJournalLine", "工资成本凭证", "/payroll/workbench"},
+	} {
+		detail := path + "/" + pair.key
+		reader.call("GET", detail, nil, "", 403)
+		if got := admin.call("GET", detail, nil, "", 200)["entryPath"]; got != pair.entry {
+			t.Fatalf("%s 的管理员办理入口为 %v", pair.key, got)
+		}
+		item := governor.call("GET", detail, nil, "", 200)
+		if item["parentName"] != pair.parent || item["entryPath"] != nil || item["entryUnavailable"] != nil {
+			t.Fatalf("%s 的目录和办理权限未独立裁决", pair.key)
+		}
 	}
 	if !viewMgmt(t, governor, "context").CanReadObjectCatalog || viewMgmt(t, reader, "context").CanReadObjectCatalog {
 		t.Fatal("incorrect catalog menu authorization")
