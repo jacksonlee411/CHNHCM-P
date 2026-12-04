@@ -17419,7 +17419,7 @@ components:
     BonusGrant:
       type: object
       additionalProperties: false
-      required: [grantId, cycleId, lineId, personId, rosterVersion, assignmentId, effectiveDate, componentId, name, amountCents]
+      required: [grantId, cycleId, lineId, personId, rosterVersion, assignmentId, recordNumber, effectiveDate, componentId, name, amountCents]
       properties:
         grantId: {type: string}
         cycleId: {type: string}
@@ -17427,6 +17427,7 @@ components:
         personId: {type: string}
         rosterVersion: {type: integer}
         assignmentId: {type: string}
+        recordNumber: {type: integer}
         effectiveDate: {type: string}
         componentId: {type: string}
         name: {type: string}

@@ -8604,6 +8604,7 @@ export interface components {
             personId: string;
             rosterVersion: number;
             assignmentId: string;
+            recordNumber: number;
             effectiveDate: string;
             componentId: string;
             name: string;
