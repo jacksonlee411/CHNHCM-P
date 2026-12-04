@@ -112,7 +112,7 @@ T01 至 T03 的产品整改及 T04 本地验证见[第二次实施评审复验](
 
 ## 9 执行关闭与承接
 
-T01 至 T04 已完成。三轮整改先保存为 `c3edd569`，再合入主线 `5b51d0d1`。远程首验发现管理委派不能收回，A 在 `285a136b` 修复，并用 `4d4c9be7` 重新核对主线样本库、两套固定库、正常菜单、原号及同一 PR 的实际作业。[T04 验收记录](../../verification/036-payroll-group-authorization.md#t04-acceptance) · [PR 检查](https://github.com/jacksonlee411/CHNHCM-P/pull/81/checks)
+T01 至 T04 已完成。三轮整改先保存为 `c3edd569`，再合入主线 `5b51d0d1`。远程首验发现管理委派不能收回，A 在 `285a136b` 修复，并用 `4d4c9be7` 重新核对主线样本库、两套固定库、正常菜单、原号及产品 PR #81 的实际作业。维护者将产品合入主线 `c3f7a2ca` 后，A 以 PR #82 提交归档资料。[T04 验收记录](../../verification/036-payroll-group-authorization.md#t04-acceptance) · [产品 PR 检查](https://github.com/jacksonlee411/CHNHCM-P/pull/81/checks) · [归档 PR 检查](https://github.com/jacksonlee411/CHNHCM-P/pull/82/checks)
 
 | 原计划 | 现行规则与验证入口 |
 | --- | --- |
