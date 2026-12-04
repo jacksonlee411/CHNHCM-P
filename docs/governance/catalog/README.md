@@ -17,6 +17,7 @@
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
+| [143 部门全选、业务单元导出与冷态保存实施方案](../../plans/143-department-selection-bu-export-and-cold-save.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
 | [517 存量 JSONB 字段逐列整改清单](../../plans/517-jsonb-column-remediation.md) | active | in_progress | 原位 |
 
@@ -148,7 +149,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（111）](#evidence-acceptance) · [问题复验（88）](#evidence-retest) · [方案评审（129）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（50）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
+[业务验收（111）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（50）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -275,6 +276,7 @@
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
 | 003、004、505、517 | [CHNHCM-517 身份证件升级时限与旧备份复验](../../verification/517-m01-document-upgrade-retest.md) | 2026-12-04 定稿 | 两项复审问题已修复。120 万行正式升级和重跑、旧备份原表及回执、固定原址复验通过，实库余 129 列。 | 本仓报告，部分原件需权限 |
+| 143、125、120、114 | [CHNHCM-143 部门全选、业务单元导出与冷态保存复验](../../verification/143-selection-export-cold-save.md) | 2026-12-04 草稿 | 原基线 135 行跨页导出及 4 项并发冷写阶段结论保留。迁移 79 的目标 23 项独占正式实测全部阶段通过，桌面与原生 200% 普通更正日志复验通过。 | 本仓报告，部分原件需权限 |
 | 226、223、221、220、224、225 | [CHNHCM-226 工资封存、更正及履行验证](../../verification/226-payroll-settlement.md) | 2026-12-03 定稿 | 三个合成分项技术通过并交接。独立复评、业务方签收、真实地区参数和外部银行、总账回执待取得。 [后续记录](../../verification/223-phase-two-settlement-review.md) | 本仓报告 |
 | 226、033、012、221 | [CHNHCM-226 开放会计期后继续用键盘生成成本凭证](../../verification/226-cost-action-keyboard.md) | 2026-12-03 定稿 | PR 首轮 226 成本办理失败。本地两档倍率重现焦点被抢回，整改后工资和授权六项通过。 | 本仓报告及公开 CI |
 | 033、028、035、032、031、225、012 | [CHNHCM-033 授予表单键盘、用途及计划关闭复验](../../verification/033-grant-form-keyboard.md) | 2026-12-03 定稿 | 两档倍率通过键盘授予、重选用途和取消。028、035 已校正。用户免除核心稿具名签收，033 执行关闭。 [后续记录](../../verification/226-cost-action-keyboard.md) | 本仓报告 |
@@ -371,6 +373,7 @@
 | --- | --- | --- | --- | --- |
 | 004、517 | [CHNHCM-517 同步主线后的 JSONB 整改方案评审](../../verification/517-jsonb-post-main-review.md) | 2026-12-04 定稿 | 已补齐 5 个调薪字段，修正证件姓名、档案来源以及授权范围的升级及启动条件。131 列均待整改，逐列授权为零。 | 本仓报告 |
 | 036、028、032、034、035、221、225 | [CHNHCM-036 工资核算员按组授权实施方案评审](../../verification/036-payroll-group-authorization-plan-review.md) | 2026-12-04 定稿 | 六轮方案评审通过，产品实施尚未启动。既有 225 全权合计首跑缺失，同版本两次复验通过，原因待定位。 | 本仓报告 |
+| 143、125、120、114 | [CHNHCM-143 实施方案评审](../../verification/143-capacity-plan-review.md) | 2026-12-03 定稿 | 两轮复核后方案通过，转实施，125 容量 P1 继续计入。 | 本仓报告 |
 | 513、123、212、215、313 | [CHNHCM-513 生效日期与办理目标整改实施方案评审](../../verification/513-implementation-plan-review.md) | 2026-12-02 定稿 | 前三轮退回项已修订，第四轮未发现新增方案问题。十项实施方案通过，产品整改待启动。 | 本仓报告 |
 | 409、316、406、028 | [CHNHCM-409 业务对象目录方案评审](../../verification/409-business-object-catalog-review.md) | 2026-12-02 定稿 | 采纳修订后的方案，可开始实施。 [后续记录](../../verification/409-business-object-catalog.md) | 本仓报告 |
 | 225、223、221、224、316 | [CHNHCM-225 双任职双日历与个人待遇实施方案评审](../../verification/225-two-calendar-plan-review.md) | 2026-12-02 定稿 | 四轮方案评审通过。双岗首验、并行待遇和共享映射各有签收条件，产品执行待启动。 | 本仓报告 |

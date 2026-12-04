@@ -48,6 +48,15 @@ class MatrixFixture:
 
 
 class MatrixAccountingTests(unittest.TestCase):
+    def test_cold_reset_remains_available_to_existing_read_drivers(self):
+        state = types.SimpleNamespace(server=object(), output=None, clients={'reader': ['one']},
+                                      result={'coldResets': [], 'binarySHA256': 'build'})
+        with patch.object(measure, 'cold_restart') as reset:
+            measure.Lane.cold(state, 'first')
+        args, kwargs = reset.call_args
+        self.assertEqual(args[:5], (state.server, ['one'], measure.ROOT/'.local/bin/125-cache', 'build', 'first'))
+        self.assertIsNone(kwargs['expected_container_id'])
+
     def test_department_list_target_keeps_other_reads_separate(self):
         self.assertEqual(measure.operation_target_ms('dep', 'list', sessions=1), 300)
         self.assertEqual(measure.operation_target_ms('dep', 'list', sessions=20), 1000)

@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+import { native200Test } from './native-zoom-support';
 import {randomUUID} from 'node:crypto';
 import {test,expect,openMoreActions} from './fixtures';
 import {open} from './bu-support';
@@ -5,7 +7,8 @@ import {departmentKind as dep,menu,reference,request,apiBU,apiDepartment} from '
 import {withPolicy} from './grants';
 import {readFileSync} from 'node:fs';
 
-test('部门137项固定身份、跨页排除、八列CSV及祖先更名导出当前资料',async({page})=>{
+const journeyTitle = '部门137项固定身份、跨页排除、八列CSV及祖先更名导出当前资料';
+async function selectDepartments({ page }: { page: Page }) {
  test.setTimeout(180000);await open(page);const bu=await apiBU(page,'筛选事业部'),parent=await apiDepartment(page,bu.id,{name:'导出路径上级'}),prefix='R5Q'+randomUUID().slice(0,5);
  const seeded=await page.evaluate(async({bu,parent,prefix})=>{const session=await(await fetch('/api/v1/session')).json();const rows=[];for(let i=0;i<137;i++){const code=prefix+String(i).padStart(3,'0');const r=await fetch('/api/v1/departments',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({code,name:i===0?'+1+1':`选择部门${i}`,shortName:`简称${i}`,managementBuId:bu,parentDepartmentId:parent,effectiveDate:'2026-01-01',operationType:'CREATE',operationReason:'NEW_ORGANIZATION'})});if(r.status!==201)throw Error('seed status '+r.status);rows.push((await r.json()).departmentId)}return rows},{bu:bu.id,parent:parent.id,prefix});expect(seeded).toHaveLength(137);
  const requests:string[]=[];page.on('request',r=>{const u=new URL(r.url());if(u.pathname==='/api/v1/departments'&&r.method()==='GET'||u.pathname.includes('/departments/selection/'))requests.push(r.method()+' '+u.pathname)});
@@ -20,7 +23,9 @@ test('部门137项固定身份、跨页排除、八列CSV及祖先更名导出�
  const currentDownload=page.waitForEvent('download');await page.getByRole('button',{name:'导出所选',exact:true}).click();const currentFile=await currentDownload;expect(readFileSync((await currentFile.path())!,'utf8')).toContain('上级当前新名');await expect(page.getByText('已选择136项',{exact:true})).toBeVisible();await page.getByRole('button',{name:'取消选择',exact:true}).click();
  const bd=(await request(page,'GET','/api/v1/business-units/'+bu.id)).body;expect((await request(page,'POST',`/api/v1/business-units/${bu.id}/records/${bd.selectedRecord.recordId}/correct`,{expectedSourceVersion:bd.headSourceVersion,expectedRecordRevision:bd.selectedRecord.revision,changes:{name:'筛选事业部改名'}},randomUUID())).status).toBe(200);await page.getByRole('button',{name:'查询',exact:true}).click();await expect(page.getByText('1–50 / 137',{exact:true})).toBeVisible();expect(new URL(page.url()).searchParams.get('filterValue')).toBe(bu.id);await expect(page.getByRole('grid',{name:'部门列表',exact:true})).toContainText('筛选事业部改名');
  await withPolicy(page,async(where,mutate)=>{await head.check();await expect(page.getByText('已选择137项',{exact:true})).toBeVisible();mutate(`DELETE FROM access.subject_grant WHERE ${where} AND action='department.export'`);await page.getByRole('button',{name:'导出所选',exact:true}).click();await expect(page.getByRole('toolbar',{name:'所选部门',exact:true})).toHaveCount(0);});
-});
+}
+test(journeyTitle, selectDepartments);
+native200Test(journeyTitle + '（原生 200%）', selectDepartments);
 
 
 test('部门详情锚点跨页导航，页外变化不阻断跳转',async({page})=>{

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,7 +58,14 @@ func TestQuerySelectionAuthorizationAndSnapshots(t *testing.T) {
 	reader := f.login("reader", f.readPassword)
 	ids := []string{}
 	for i := 0; i < 137; i++ {
-		v := b.call("POST", "/api/v1/business-units", createBody(fmt.Sprintf("QS%03d", i), "2026-01-01"), foundation.NewID(), 201)
+		input := createBody(fmt.Sprintf("QS%03d", i), "2026-01-01")
+		switch i {
+		case 1:
+			input["name"] = "+1+1"
+		case 2:
+			input["name"] = `组织,"甲"`
+		}
+		v := b.call("POST", "/api/v1/business-units", input, foundation.NewID(), 201)
 		ids = append(ids, v["buId"].(string))
 	}
 	b.call("POST", "/api/v1/business-units", createBody("OTHER", "2026-01-01"), foundation.NewID(), 201)
@@ -81,6 +89,42 @@ func TestQuerySelectionAuthorizationAndSnapshots(t *testing.T) {
 	v := b.call("POST", "/api/v1/business-units/selection/resolve", body, "", 200)
 	if v["selectedCount"] != float64(137) || v["canExport"] != true {
 		t.Fatal(v)
+	}
+	lastPage := b.call("GET", path+"&page=7", nil, "", 200)
+	firstID := list["items"].([]any)[0].(map[string]any)["id"].(string)
+	lastRows := lastPage["items"].([]any)
+	lastID := lastRows[len(lastRows)-1].(map[string]any)["id"].(string)
+	if firstID != ids[0] || lastID != ids[136] || len(lastRows) != 17 {
+		t.Fatal("unexpected first or last member of 137")
+	}
+	across := selectionBody(list, []string{firstID, lastID}, true)
+	checked := b.call("POST", "/api/v1/business-units/selection/resolve", across, "", 200)
+	if checked["selectedCount"] != float64(135) || f.scalar("SELECT count(*) FROM access.security_event WHERE action='bu.export'") != 0 {
+		t.Fatal("cross-page selection count or audit mismatch")
+	}
+	across["sort"] = "code"
+	data135 := selectionDownload(t, b, across, 200)
+	rows135, err := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data135, []byte("\xef\xbb\xbf")))).ReadAll()
+	must(t, err)
+	if len(rows135) != 136 || !slices.Equal(rows135[0], []string{"编码", "名称", "状态", "生效日期"}) {
+		t.Fatal("CSV header or data row count differs")
+	}
+	for i, row := range rows135[1:] {
+		name := "未来业务单元"
+		switch i + 1 {
+		case 1:
+			name = "'+1+1"
+		case 2:
+			name = `组织,"甲"`
+		}
+		want := []string{fmt.Sprintf("QS%03d", i+1), name, "启用", "2026-01-01"}
+		if !slices.Equal(row, want) {
+			t.Fatalf("CSV member %d got %q, want %q", i+1, row, want)
+		}
+	}
+	if f.scalar(`SELECT count(*) FROM access.security_event WHERE actor_subject_id=$1 AND request_id IS NOT NULL
+        AND action='bu.export' AND decision='allow' AND export_fields=ARRAY['code','name','status','effectiveDate'] AND export_rows=135`, b.subject) != 1 {
+		t.Fatal("missing complete export event for this actor")
 	}
 	body = selectionBody(list, []string{ids[24]}, true)
 	v = b.call("POST", "/api/v1/business-units/selection/resolve", body, "", 200)

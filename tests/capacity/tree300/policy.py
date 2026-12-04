@@ -15,7 +15,16 @@ def sparse_reads(private, session, allowed, label, container=None):
     if allowed is None:
         yield;return
     frozen=frozen_database(private,container)
-    if frozen:
+    current = private/'capacity143-background.json'
+    if current.is_file():
+        proof = json.loads(current.read_text())
+        assert proof['completeInputVerified'] and proof['container'] == container
+        actual = subprocess.check_output(['docker','inspect','--format','{{.Id}}',container], text=True).strip()
+        assert proof['containerID'] == actual
+        task={'chnhcm-storage126-product':'storage126-product','chnhcm-storage130-b':'storage130'}[container]
+        database='storage126'
+        expected={'io.chnhcm.task':task,'io.chnhcm.parent-task':'storage130','io.chnhcm.temporary':'true'}
+    elif frozen:
         container,database=frozen
         task='storage126-product' if container=='chnhcm-storage126-product' else 'storage130'
         expected={'io.chnhcm.task':task,'io.chnhcm.parent-task':'storage130','io.chnhcm.temporary':'true'}
@@ -46,4 +55,7 @@ def sparse_reads(private, session, allowed, label, container=None):
     try:
         mutate(f"DELETE FROM access.subject_grant WHERE {where} AND action='department.read'; INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),principal_id,'department',id,action,read_fields,write_fields FROM {original} g CROSS JOIN unnest(ARRAY[{ids}]) id")
         yield
-    finally:mutate(f"DELETE FROM access.subject_grant WHERE {where} AND action='department.read'; INSERT INTO access.subject_grant SELECT * FROM {original}")
+    finally:
+        mutate(f"DELETE FROM access.subject_grant WHERE {where} AND action='department.read'; INSERT INTO access.subject_grant SELECT * FROM {original}")
+        restored = sql("SELECT json_agg(g) FROM access.subject_grant g WHERE "+where+" AND action='department.read'")
+        assert json.loads(restored) == json.loads(snapshot), 'original department read grant differs after cleanup'
