@@ -484,7 +484,7 @@ async function bonusCashFixture(page: Page, term: Awaited<ReturnType<typeof fixt
   };
 }
 
-test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', async () => {
+test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', async ({ browser, baseURL }) => {
   test.setTimeout(7 * 60000);
   const zoom = await nativeZoomBrowser(!!process.env.CHNHCM_HEADED_ZOOM, 1440);
   const page = zoom.page;
@@ -495,6 +495,8 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
   try {
     await signIn(page);
     const term = await fixture(page, true, true);
+    const exiting = await prepareTerm(page, term.gradeId, '待补奖金' + randomUUID().slice(0, 6));
+    grantPay(term.who.instanceId, term.who.subjectId, exiting.assignment, ['read', 'history']);
     const otherGrade = await seed308(page, 'grade');
     const family = await seed308(page, 'jobfamily');
     const sideJob = await seed308(page, 'job', family.id, { gradeIds: [otherGrade.id, term.gradeId] });
@@ -567,6 +569,22 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     expect(new URL(worksheetRead.url()).pathname).toBe(cyclePath + '/' + cycleId);
     expect(worksheetRead.status()).toBe(200);
     await expectView(page.getByRole('heading', { name: title })).toBeVisible();
+    const cycleURL = cyclePath + '/' + cycleId;
+    const { lines } = await worksheetRead.json();
+    await button('关闭周期').press('Enter');
+    await expectView(page.getByRole('alert')).toContainText('未结案行');
+    await page.getByRole('button', { name: new RegExp(exiting.name) }).press('Enter');
+    await expectView(page.getByText(/结案待办 · 待补目标日已核个人年基薪/)).toBeVisible();
+    await button('登记退出').press('Enter');
+    await page.getByLabel('退出依据').fill('本轮没有已核基准');
+    await button('保存退出').press('Enter');
+    await expectView(page.getByRole('button', { name: new RegExp(exiting.name + '.*已退出') })).toBeVisible();
+    // Other scenarios sharing this temporary database may have left additional roster candidates.
+    for (const row of lines.filter((r: { name: string }) => !r.name.startsWith(term.name) && !r.name.startsWith(exiting.name))) {
+      const result = await request(page, 'POST', cycleURL, { action: 'EXIT', lineId: row.id,
+        expectedRoster: row.rosterVersion, expectedAllocation: row.allocationVersion, reason: '合成样本不参与本轮分配' }, randomUUID());
+      expect(result.status, result.body.message).toBe(200);
+    }
     await page.getByRole('button', { name: new RegExp(term.name) }).press('Enter');
     await expectView(page.getByText('待补已确认绩效', { exact: true })).toBeVisible();
     await expectView(page.getByText(/雇用记录 1 · 排除/)).toBeVisible();
@@ -606,8 +624,39 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await page.getByLabel('改额依据').fill('合成分配方案 B');
     await button('保存预占').click();
     await expectView(page.getByText('可用预算 1,000.00 元')).toBeVisible();
-    await button('确认个人授予').press('Enter');
-    await expectView(page.getByText(/授予原号/)).toBeVisible();
+    await expectView(page.getByText('结案待办 · 预占尚未转授或释放')).toBeVisible();
+    const closer = await browser.newContext({ baseURL });
+    try {
+      const second = await closer.newPage();
+      await signIn(second);
+      await second.goto(page.url());
+      await expectView(second.getByRole('button', { name: '关闭周期' })).toBeVisible();
+      let grantStatus = 0;
+      await page.route('**' + cycleURL, async route => {
+        if (route.request().method() !== 'POST' || route.request().postDataJSON().action !== 'GRANT') return route.fallback();
+        grantStatus = (await route.fetch()).status();
+        await route.abort('failed');
+      });
+      const [close] = await Promise.all([
+        second.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === cycleURL),
+        second.getByRole('button', { name: '关闭周期' }).press('Enter'),
+        button('确认个人授予').press('Enter'),
+      ]);
+      expect([200, 409]).toContain(close.status());
+      await expectView(page.getByRole('button', { name: new RegExp(term.name + '.*办理结果待查明') })).toBeVisible();
+      expect(grantStatus).toBe(200);
+      await page.unroute('**' + cycleURL);
+      await button('按原号查明本行结果').press('Enter');
+      await expectView(page.getByText(/授予原号/)).toBeVisible();
+      if (close.status() === 409) {
+        await second.getByRole('button', { name: '关闭周期' }).press('Enter');
+      }
+      await expectView(second.getByText(/周期已关闭 · /)).toBeVisible();
+    } finally {
+      await closer.close();
+    }
+    await page.reload();
+    await expectView(page.getByText(/周期已关闭 · /)).toBeVisible();
     await expectView(page.getByText('可用预算 1,000.00 元')).toBeVisible();
     const worksheet = page.url();
     const assess = await bonusCashFixture(page, term, side);
@@ -627,6 +676,9 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
       return id as string;
     };
     const originalSeal = await sealBonus();
+    await page.getByLabel('选择确认记录').selectOption(originalSeal);
+    await page.waitForURL(url => url.searchParams.get('result') === originalSeal);
+    const originalBookmark = page.url();
     const openPayment = () => page.getByRole('link', { name: '付款与到账', exact: true }).click();
     await openPayment();
     const paymentForm = page.locator('form').filter({ has: page.getByRole('button', { name: '取消办理' }) });
@@ -726,6 +778,19 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await button('确认撤回授予').press('Enter');
     await expectView(page.getByText('可用预算 19,000.00 元')).toBeVisible();
     await expectView(page.getByRole('button', { name: new RegExp(term.name + '.*已撤回') })).toBeVisible();
+    await page.goto(originalBookmark);
+    const originalLink = page.getByRole('link', { name: '查看奖金授予原件' }).and(page.locator('a[id^="wage-bonus-' + originalSeal + '-"]'));
+    await originalLink.press('Enter');
+    await expectView(page.getByText(/授予金额 18,000.00 元 · 授予原号/)).toBeVisible();
+    const originalURL = page.url();
+    database()(`DELETE FROM access.fixture_base_pay_grant WHERE instance_id='${term.who.instanceId}' AND principal_id='${term.who.subjectId}' AND assignment_id='${term.assignment}' AND action='history'`);
+    const [restricted] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === rosterHistory),
+      page.goto(originalURL),
+    ]);
+    expect(restricted.status()).toBe(404);
+    await expectView(page.getByRole('heading', { name: '原授予采用的名单第 2 版' })).toHaveCount(0);
+    await expectView(page.getByText(/授予金额 18,000.00 元 · 授予原号/)).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
     ).toBeTruthy();

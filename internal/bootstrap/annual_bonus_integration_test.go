@@ -51,9 +51,13 @@ func TestAnnualBonusToPayable(t *testing.T) {
 		t.Fatalf("按人建册 %d", len(lines))
 	}
 	l := lines[0].(planBody)
-	if l["basis"].(planBody)["issue"] != "待补已确认绩效" {
+	if l["closeIssue"] != "待补已确认绩效" || l["basis"].(planBody)["issue"] != "待补已确认绩效" {
 		t.Fatal("缺绩效", l)
 	}
+	closeCommand := planBody{"action": "CLOSE"}
+	blockedKey := f.NewID()
+	x.b.call("POST", path, closeCommand, blockedKey, 409)
+	x.b.call("GET", "/api/v1/compensation/bonus-receipts/"+blockedKey, nil, "", 404)
 	// A second qualifying post requires an explicit salary assignment. Reopening
 	// the original roster still returns the first post until the successor is adopted.
 	side := x.secondPost("2027-03-01")
@@ -109,6 +113,16 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	repeat := x.b.call("POST", path, maps.Clone(g), f.NewID(), 200)
 	if first["grantId"] != replay["grantId"] || first["grantId"] != repeat["grantId"] || sheet()["availableCents"] != 0.0 {
 		t.Fatal("个人授予或余额", first, replay, repeat)
+	}
+	closeKey := f.NewID()
+	closed := x.b.call("POST", path, closeCommand, closeKey, 200)
+	if again := x.b.call("POST", path, closeCommand, closeKey, 200); !maps.Equal(again, closed) {
+		t.Fatal("关闭重送丢失原回执", again)
+	}
+	x.b.call("POST", path, closeCommand, f.NewID(), 409)
+	x.b.call("POST", path, op("FUND", 100, "关闭后拨款"), f.NewID(), 409)
+	if sheet()["cycle"].(planBody)["closedAt"] == nil || x.f.scalar("SELECT count(*) FROM compensation.bonus_cycle_closure WHERE cycle_id=$1", id) != 1 {
+		t.Fatal("周期关闭状态未持久或重复")
 	}
 	x.assess226("2027-08", "35000", "0")
 	regular, single := prepare(false), prepare(true)
@@ -233,10 +247,68 @@ func (x *payrollCase) checkConcurrentBonus(policy planBody) {
 	if winner == nil || refused != 1 || sheet()["availableCents"] != 400000.0 {
 		t.Fatal("硬池竞争结果错误")
 	}
-	cmd := planBody{"action": "GRANT", "lineId": winner, "expectedRoster": 2, "expectedAllocation": 1}
-	key := f.NewID()
-	receipt := x.b.call("POST", path, cmd, key, 200)
-	if x.b.call("POST", path, cmd, key, 200)["grantId"] != receipt["grantId"] || sheet()["availableCents"] != 400000.0 {
-		t.Fatal("重试或转授导致重复扣减")
+	for _, row := range sheet()["lines"].([]any) {
+		l := row.(planBody)
+		if l["id"] == winner {
+			if l["closeIssue"] != "预占尚未转授或释放" {
+				t.Fatal("未定位预占行", l)
+			}
+			continue
+		}
+		x.b.call("POST", path, planBody{"action": "RESERVE", "lineId": l["id"], "expectedRoster": 2, "amountCents": 100000, "reason": "合成备选分配"}, f.NewID(), 200)
+		exit := planBody{"action": "EXIT", "lineId": l["id"], "expectedRoster": 2, "expectedAllocation": 1}
+		x.b.call("POST", path, exit, f.NewID(), 422)
+		if sheet()["availableCents"] != 300000.0 {
+			t.Fatal("缺少退出依据时应保留原预占")
+		}
+		exit["reason"] = "本周期无分配"
+		x.b.call("POST", path, exit, f.NewID(), 200)
+		x.b.call("POST", path, planBody{"action": "RESERVE", "lineId": l["id"], "expectedRoster": 2, "expectedAllocation": 2, "amountCents": 100, "reason": "已退出后继续"}, f.NewID(), 409)
 	}
+	closeCommand := planBody{"action": "CLOSE"}
+	x.b.call("POST", path, closeCommand, f.NewID(), 409)
+	cmd := planBody{"action": "GRANT", "lineId": winner, "expectedRoster": 2, "expectedAllocation": 1}
+	key, closeKey := f.NewID(), f.NewID()
+	second := x.f.login("admin", x.f.password)
+	start = make(chan struct{})
+	responses = make(chan result, 2)
+	for i, b := range []*browser{x.b, second} {
+		in, request := cmd, key
+		if i == 1 {
+			in, request = closeCommand, closeKey
+		}
+		go func() {
+			<-start
+			code, _, err := b.response("POST", path, in, request)
+			responses <- result{line: in["action"], code: code, err: err}
+		}()
+	}
+	close(start)
+	for range 2 {
+		r := <-responses
+		must(t, r.err)
+		if r.line == "CLOSE" && r.code == 409 {
+			second.call("GET", "/api/v1/compensation/bonus-receipts/"+closeKey, nil, "", 404)
+			second.call("POST", path, closeCommand, closeKey, 200)
+		} else if r.code != 200 {
+			t.Fatal("并发关闭与授予结果异常", r.line, r.code)
+		}
+	}
+	closed := sheet()
+	if closed["cycle"].(planBody)["closedAt"] == nil || closed["availableCents"] != 400000.0 ||
+		x.f.scalar("SELECT count(*) FROM compensation.bonus_grant g JOIN compensation.bonus_line l ON l.id=g.line_id WHERE l.cycle_id=$1", cycle["cycleId"]) != 1 {
+		t.Fatal("关闭后的核定或额度不符", closed)
+	}
+	for _, row := range closed["lines"].([]any) {
+		l := row.(planBody)
+		if l["closeIssue"] != nil || (l["id"] != winner && (l["state"] != "EXITED" || l["reason"] != "本周期无分配")) {
+			t.Fatal("关闭后的行依据不符", l)
+		}
+	}
+	if replay := x.b.call("POST", path, cmd, key, 200); replay["grantId"] == nil {
+		t.Fatal("关闭后仍须按原号取得授予回执")
+	}
+	rejected := f.NewID()
+	x.b.call("POST", path, cmd, rejected, 409)
+	x.b.call("GET", "/api/v1/compensation/bonus-receipts/"+rejected, nil, "", 404)
 }

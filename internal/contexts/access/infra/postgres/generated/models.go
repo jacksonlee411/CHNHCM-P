@@ -577,6 +577,13 @@ type CompensationBonusCycle struct {
 	Policy       []byte
 }
 
+type CompensationBonusCycleClosure struct {
+	InstanceID string
+	CycleID    string
+	OperatorID string
+	RecordedAt pgtype.Timestamptz
+}
+
 type CompensationBonusFunding struct {
 	InstanceID string
 	CycleID    string

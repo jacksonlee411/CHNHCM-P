@@ -8544,6 +8544,7 @@ export interface components {
             issue?: string;
         };
         BonusLine: {
+            closeIssue?: string;
             payAssignments?: components["schemas"]["BonusPayAssignment"][];
             participantAssignment?: string;
             departmentPool?: string;
@@ -8562,6 +8563,8 @@ export interface components {
             grantId?: string;
         };
         BonusCycle: {
+            /** Format: date-time */
+            closedAt?: string;
             /** @enum {string} */
             participation?: "PERSON" | "ASSIGNMENT";
             personLimitCents?: number;

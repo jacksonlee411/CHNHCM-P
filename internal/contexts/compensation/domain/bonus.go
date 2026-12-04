@@ -30,3 +30,29 @@ func BonusSuggestion(base, percent, coefficient string, months, total int, capCe
 	gross := rounded.Int64()
 	return gross, min(gross, capCents), nil
 }
+
+// BonusCloseIssue checks the recorded disposition, including the grant or exit evidence.
+func BonusCloseIssue(state, grant, reason, issue string) string {
+	switch state {
+	case "GRANTED":
+		if grant != "" {
+			return ""
+		}
+	case "WITHDRAWN":
+		if grant != "" && reason != "" {
+			return ""
+		}
+	case "EXITED":
+		if reason != "" {
+			return ""
+		}
+	case "RESERVED":
+		return "预占尚未转授或释放"
+	case "DRAFT", "RELEASED":
+		if issue != "" {
+			return issue
+		}
+		return "尚待授予或登记退出"
+	}
+	return "结果待查明"
+}
