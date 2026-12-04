@@ -1,0 +1,864 @@
+{
+  "date": "2026-12-04",
+  "branch": "trial/wt-dev-f-catalog",
+  "baseline515": "bef8a8f0bcb61b7e84ccf16e6fdb2f79f28c4fc4",
+  "initialCandidate": "56a27419190fdd63dd670acfb2ba2d6a2961e8f8",
+  "incorporatedF": "29dd7b9b9d6aff3cb261220de31868a406713921",
+  "testedCommit": "764425c0edc9be3f7b2aa1fca5f027d3f50f96c6",
+  "beforeFSync": {
+    "commit": "c65f9b1c30273fcf45bedf2af444d2f09d34fe60",
+    "check": "passed",
+    "catalogIntegration": "passed",
+    "browserPassed": 32,
+    "elapsed": "8.1m",
+    "countsTowardFinalRounds": false
+  },
+  "tools": {
+    "go": "1.26.0",
+    "postgresql": "18.6",
+    "chromium": "140.0.7339.186",
+    "desktopViewport": [
+      1440,
+      900
+    ],
+    "desktopZoom": 1
+  },
+  "catalogComparison": {
+    "types": 75,
+    "entryMappings": 32,
+    "changedFields": {
+      "aliases": 2,
+      "entrySummary": 14,
+      "menu": 22
+    },
+    "personnelModules": 7,
+    "personnelRoutes": [
+      {
+        "module": "M01",
+        "key": "person",
+        "name": "人员档案",
+        "menu": "人员 → 人员"
+      },
+      {
+        "module": "M01",
+        "key": "document",
+        "name": "身份证件",
+        "menu": "人员 → 人员 → 个人资料 → 身份证件"
+      },
+      {
+        "module": "M01",
+        "key": "address",
+        "name": "个人地址",
+        "menu": "人员 → 人员 → 个人资料 → 地址"
+      },
+      {
+        "module": "M01",
+        "key": "contact",
+        "name": "联系方式",
+        "menu": "人员 → 人员 → 个人资料 → 联系方式"
+      },
+      {
+        "module": "M01",
+        "key": "relative",
+        "name": "家庭成员与紧急联系人",
+        "menu": "人员 → 人员 → 个人资料 → 家庭成员与紧急联系人"
+      },
+      {
+        "module": "M01",
+        "key": "education",
+        "name": "教育经历",
+        "menu": "人员 → 人员 → 个人资料 → 教育经历"
+      },
+      {
+        "module": "M01",
+        "key": "credential",
+        "name": "专业技术与资格证书",
+        "menu": "人员 → 人员 → 个人资料 → 专业技术职称、职业资格与技能等级证书"
+      },
+      {
+        "module": "M01",
+        "key": "bank",
+        "name": "人员银行账户",
+        "menu": "人员 → 人员 → 个人资料 → 银行账户"
+      },
+      {
+        "module": "M04",
+        "key": "employment",
+        "name": "工作关系",
+        "menu": "人员 → 人员 → 本人办理历史 → 查看原办理 → 工作关系"
+      },
+      {
+        "module": "M04",
+        "key": "assignment",
+        "name": "任职",
+        "menu": "人员 → 人员 → 职务信息"
+      },
+      {
+        "module": "M04",
+        "key": "contract",
+        "name": "工作关系合同",
+        "menu": "人员 → 人员 → 职务信息 → 工作关系合同"
+      },
+      {
+        "module": "M04",
+        "key": "appoint",
+        "name": "任用决定原单",
+        "menu": "人员 → 人员 → 办理入职 → 拟任安排 → 任用依据"
+      },
+      {
+        "module": "M04",
+        "key": "appointrow",
+        "name": "任用名单人员行",
+        "menu": "人员 → 人员 → 本人办理历史 → 查看原办理 → 名单行"
+      },
+      {
+        "module": "M04",
+        "key": "observation",
+        "name": "核实的出勤原件",
+        "menu": "人员 → 人员 → 职务信息 → 新增记录 → 办理类型 → 补录实际履职 → 实际履职岗位 → 引用已有资料"
+      },
+      {
+        "module": "M09",
+        "key": "award",
+        "name": "个人基本工资核定",
+        "menu": "人员 → 人员 → 薪酬 → 个人基本工资"
+      },
+      {
+        "module": "M09",
+        "key": "payDelivery",
+        "name": "基本工资核定下发",
+        "menu": "人员 → 人员 → 薪酬 → 个人基本工资"
+      },
+      {
+        "module": "M09",
+        "key": "personalAllowance",
+        "name": "个人待遇核给",
+        "menu": "人员 → 人员 → 薪酬 → 个人待遇"
+      },
+      {
+        "module": "M07",
+        "key": "attendanceMonth",
+        "name": "任职出勤月结",
+        "menu": "人员 → 人员 → 职务信息 → 工时与税费 → 出勤月结"
+      },
+      {
+        "module": "M08",
+        "key": "unpaidAbsence",
+        "name": "已确认无薪缺勤",
+        "menu": "人员 → 人员 → 职务信息 → 工时与税费 → 无薪缺勤"
+      },
+      {
+        "module": "M11",
+        "key": "taxAssessment",
+        "name": "适用税务评估",
+        "menu": "人员 → 人员 → 职务信息 → 工时与税费 → 税务评估"
+      },
+      {
+        "module": "M12",
+        "key": "contributionObligation",
+        "name": "参缴义务",
+        "menu": "人员 → 人员 → 职务信息 → 工时与税费 → 参缴义务"
+      }
+    ]
+  },
+  "intermediateBrowserRuns": [
+    {
+      "issues": [
+        "514-03",
+        "514-18"
+      ],
+      "result": {
+        "failed": 3
+      },
+      "observation": "同词历史目标应为「工资」，实际仍为「尚未提交」。首次列表定位同时发现同名文本的定位歧义。原生 200% 滚动位置预期 1500，实际 1441.5。",
+      "localLogSHA256": "fe286c0b0cad9aed7bf77278db177ff55ef3236436557987e89a754d442e4449"
+    },
+    {
+      "issues": [
+        "514-04",
+        "514-18"
+      ],
+      "result": {
+        "failed": 1,
+        "passed": 4
+      },
+      "observation": "四项通过。M04 在入职预检完成前向禁用的保存控件发送按键，等待超时。",
+      "localLogSHA256": "62936d2551eadb70c91983f4d7fc94bb0ce5b774506cd3e40e377667ecda01a1"
+    },
+    {
+      "issues": [
+        "514-04"
+      ],
+      "result": {
+        "failed": 2
+      },
+      "observation": "按真实回执修正两个预期。工作关系采用入职回执标识，首次定薪采用回执中 award 内的核定标识与修订。",
+      "localLogSHA256": "1931c269a17c6942e2f00fa54045896440062a50823103a8d6b3d5e88acd7d0d"
+    },
+    {
+      "issues": [
+        "514-18"
+      ],
+      "result": {
+        "failed": 2
+      },
+      "observation": "工资组成员日历在滚动为零时进入，不足以验证位置恢复。改为用滚轮将目标移入可视区且记录非零位置，再对比两次返回。",
+      "localLogSHA256": "c8e5fc4b1ee6b24559ab805dc63814145a6b38d312594ea9f9041d67284d7110"
+    },
+    {
+      "issues": [
+        "514-03",
+        "514-04",
+        "514-18"
+      ],
+      "result": {
+        "failed": 2,
+        "passed": 5
+      },
+      "observation": "查询、薪酬和工时路径及两种视口的列表返回已通过。M04 在两种视口都查不到实际履职岗位。补齐履职日适用的调动规则和岗位编制。",
+      "localLogSHA256": "91e5af6cfd2ed624ae51cd75c5cafc8fd048a03278d0872048c0bdf706bbbda0"
+    },
+    {
+      "issues": [
+        "514-04",
+        "514-18"
+      ],
+      "result": {
+        "failed": 1,
+        "passed": 3
+      },
+      "observation": "M04 六条、原生 200% 的 21 条和桌面四入口通过。工资付款行在原生 200% 撤权后标题已获焦，但 viewport ratio 为 0。",
+      "localLogSHA256": "35c1fa2680d703559e080e9e368d3a57609a8458acb426c23c8354b03d25d0ba"
+    },
+    {
+      "issues": [
+        "514-05",
+        "514-18"
+      ],
+      "result": {
+        "passed": 3
+      },
+      "observation": "保持焦点可见后，两种视口的四类返回和原生 200% 菜单查找均通过。",
+      "localLogSHA256": "7f0568549f3c5a2c4ff29881deb0d579c1303b301ce0cda35408d0928b5a79bc"
+    }
+  ],
+  "observations": [
+    {
+      "id": "514-03",
+      "baseline": "应用 M09 实得 10 条，预期 2 条。",
+      "firstCandidate": "同词切换列组后后退，输入仍为尚未提交。",
+      "verifiedKeys": [
+        "plan",
+        "component"
+      ]
+    },
+    {
+      "id": "514-04",
+      "baseline": "21 条旧路径包含人员名录。首版候选曾深查两个资料栏目。",
+      "firstCandidate": "实际履职岗位尚未选定时，合成原件选择框不存在。",
+      "verifiedRouteCount": 21
+    },
+    {
+      "id": "514-05",
+      "baseline": "原调查的三词无命中，515 基线红例首先查工资日历并得到 0 条。",
+      "singleResultKeys": {
+        "工资日历": "payCalendar",
+        "国家/地区": "country",
+        "专业技术职称": "credential"
+      }
+    },
+    {
+      "id": "514-11",
+      "historicalFirstFailure": "514 第一轮招聘录用 pendingHint=false。",
+      "baseline515": "录用页已包含待查询提示，此后到最终候选的该产品页面源码一致。",
+      "verifiedStates": [
+        "一行 / 零行：新词待应用、改回、提交",
+        "当前获权响应及返回行",
+        "只读经办范围与查询引用"
+      ]
+    },
+    {
+      "id": "514-18",
+      "historicalFirstFailure": "四类从办理页返回详情均落到 BODY。",
+      "firstCandidate": "原生 200% 原列表位置 1500，返回 1441.5。",
+      "laterFailure": "原生 200% 工资付款行撤权后业务概览获焦但可见比例为 0。",
+      "verified": [
+        "原入口获焦且可见",
+        "真实撤权后标题获焦且可见",
+        "原页、原行及两处滚动值相等",
+        "恢复动作授权后由服务重新给出入口"
+      ]
+    }
+  ],
+  "isolation": "每轮独占固定 Web、Go API 与 PostgreSQL。四个业务入口逐一在数据库撤去相关动作，推进权限版本，复核后恢复。浏览器仅控制故障与延迟场景的响应。数据均为合成。",
+  "commands": {
+    "check": "make check",
+    "integration": "go test -tags=integration -timeout=20m ./internal/bootstrap -run '^TestAccessManagementBusinessObjectCatalog$' -count=1 -v",
+    "browser": "playwright test --config tests/e2e/playwright.config.ts --no-deps object-catalog.spec.ts access-management.spec.ts first-hire.spec.ts compensation-plans210.spec.ts list-return-notice.spec.ts personnel-address-types.spec.ts --grep 'object-catalog.spec|list-return-notice.spec|仅有目录资格|515 (录用|办理记录|薪酬计划)|T03 首单入职与未来撤销|M04 员工列表跨第21份|408 地址类型从列表查回删除回执'",
+    "extra": "corepack pnpm generate:api，生成文件与候选提交一致。"
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "runtime": {
+        "profile": "review514-f-catalog",
+        "project": "chnhcm-bu-ab3cfe93d17d",
+        "ports": {
+          "web": 46507,
+          "api": 48343,
+          "database": 45583
+        },
+        "commit": "764425c0edc9be3f7b2aa1fca5f027d3f50f96c6",
+        "sourceFiles": 2232,
+        "sourceMapSHA256": "29c7a4c9c7249675e19c3c9f10a999f9cf08b6e3e7645b7a723f260629a542bb",
+        "runningApiSHA256": "d42f9de5570cd03a43f227372aea9d7f00436b9629fe7a7c8121264fe7db5f22",
+        "servedWebSHA256": {
+          "THIRD-PARTY-NOTICES.txt": "97177ea99eb459280f916f681cbcbb055f67f1ce364f7996c9c9be5e5c701493",
+          "assets/NotoSansSC-Regular-1QBZ4P5s.otf": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+          "assets/index-DNpKLQjC.js": "77643c014c9b25b890b792fad6cd1fc4c4d61a0713ffc7c6cab837eb01d364ae",
+          "assets/index-SnfxsHxW.css": "09801a717b14171b23ed6491cd5c78824bd04c11bc284cf7949e83b82f65d7ee",
+          "index.html": "f025ec6947ab454b49468e3c634a1534b59d9e0be0dfdc1f14fb6e901f69c9d3"
+        }
+      },
+      "makeCheck": "passed",
+      "catalogIntegration": {
+        "test": "TestAccessManagementBusinessObjectCatalog",
+        "status": "passed",
+        "elapsed": "38.72s"
+      },
+      "browser": {
+        "status": "passed",
+        "passed": 32,
+        "failed": 0,
+        "retries": 0,
+        "elapsed": "8.5m",
+        "cases": [
+          {
+            "file": "access-management.spec.ts",
+            "case": "仅有目录资格的客户管理员查看四个类型及父对象",
+            "elapsed": "6.2s"
+          },
+          {
+            "file": "compensation-plans210.spec.ts",
+            "case": "515 薪酬计划与职级第二页往返、页长和真实缩页",
+            "elapsed": "30.5s"
+          },
+          {
+            "file": "compensation-plans210.spec.ts",
+            "case": "515 薪酬计划原生 200% 第二页键盘返回",
+            "elapsed": "17.1s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "T03 首单入职与未来撤销 · 名单行",
+            "elapsed": "12.2s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "T03 首单入职与未来撤销 · 个人决定，回执中断",
+            "elapsed": "8.0s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "M04 员工列表跨第21份任职后返回姓名、页码和原行",
+            "elapsed": "16.1s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "515 录用获权条件、有行和零行历史",
+            "elapsed": "13.3s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "515 录用原生 200% 查询往返",
+            "elapsed": "15.7s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "515 办理记录获权条件、有行和零行历史",
+            "elapsed": "17.2s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "515 办理记录原生 200% 查询往返",
+            "elapsed": "20.4s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "515 录用只读经办人的重试、草稿、过期及撤权",
+            "elapsed": "9.0s"
+          },
+          {
+            "file": "list-return-notice.spec.ts",
+            "case": "业务单元返回定位随主动查询结束，缺失目标不额外提示",
+            "elapsed": "32.0s"
+          },
+          {
+            "file": "list-return-notice.spec.ts",
+            "case": "部门返回定位随主动查询结束，缺失目标不额外提示",
+            "elapsed": "34.7s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "管理员从设置查询类型、筛选及键盘返回；新增工资对象随本版交付",
+            "elapsed": "10.9s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "跨环境治理列可在同一张表查看，返回保留列组和选中行",
+            "elapsed": "6.0s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "目录列筛选一次应用查询草稿，取消和翻页保留原条件",
+            "elapsed": "7.4s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "浏览器退回同词的目录页时丢弃未提交输入",
+            "elapsed": "3.1s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "目录按页面用词与正式名称查到同一类型",
+            "elapsed": "5.7s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "人员路径逐段走查 · M01 个人资料八条",
+            "elapsed": "21.4s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "人员路径逐段走查 · M04 任用与任职六条",
+            "elapsed": "21.8s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "人员路径逐段走查 · 薪酬、工时与税费七条",
+            "elapsed": "25.7s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "原生 200% 从目录逐段走查人员路径",
+            "elapsed": "1.6m"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "四类办理入口后退和真实撤权，返回原页原行及滚动位置",
+            "elapsed": "15.9s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "原生 200% 四类办理入口后退与失权还焦",
+            "elapsed": "21.4s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "目录详情直达保留原生焦点，后退读取失败时聚焦错误",
+            "elapsed": "3.4s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "翻至第二页并从对象详情返回同页原行",
+            "elapsed": "4.0s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "带筛选的第二页书签切换列组后仍返回同页原行",
+            "elapsed": "3.8s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "查询者从菜单、书签和直接接口均无法读取目录",
+            "elapsed": "2.7s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "抽屉打开期间刷新权限后可继续进入目录",
+            "elapsed": "2.9s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "原生 200% 通过设置查找对象并返回原行",
+            "elapsed": "12.0s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "读取失败可以重试，零匹配可清除并恢复目录",
+            "elapsed": "3.1s"
+          },
+          {
+            "file": "personnel-address-types.spec.ts",
+            "case": "408 地址类型从列表查回删除回执，后来更名仍打开原修订",
+            "elapsed": "4.5s"
+          }
+        ]
+      },
+      "nativeWindow": {
+        "viewport": [
+          640,
+          450
+        ],
+        "outer": [
+          1280,
+          1039
+        ],
+        "zoom": 2
+      },
+      "listReturnPositions": {
+        "100%": [
+          {
+            "key": "component",
+            "page": 2,
+            "size": 20,
+            "grid": 600,
+            "document": 0
+          },
+          {
+            "key": "payCalendar",
+            "page": 3,
+            "size": 20,
+            "grid": 200,
+            "document": 0
+          },
+          {
+            "key": "paymentLine",
+            "page": 2,
+            "size": 50,
+            "grid": 200,
+            "document": 0
+          },
+          {
+            "key": "payrollJournalLine",
+            "page": 2,
+            "size": 50,
+            "grid": 400,
+            "document": 0
+          }
+        ],
+        "200%": [
+          {
+            "key": "component",
+            "page": 2,
+            "size": 20,
+            "grid": 0,
+            "document": 1500
+          },
+          {
+            "key": "payCalendar",
+            "page": 3,
+            "size": 20,
+            "grid": 0,
+            "document": 600
+          },
+          {
+            "key": "paymentLine",
+            "page": 2,
+            "size": 50,
+            "grid": 0,
+            "document": 700
+          },
+          {
+            "key": "payrollJournalLine",
+            "page": 2,
+            "size": 50,
+            "grid": 0,
+            "document": 800
+          }
+        ]
+      },
+      "newFindings": 0
+    },
+    {
+      "round": 2,
+      "runtime": {
+        "profile": "review514-f-catalog-r2",
+        "project": "chnhcm-bu-62af4664c09b",
+        "ports": {
+          "web": 47809,
+          "api": 46529,
+          "database": 46613
+        },
+        "commit": "764425c0edc9be3f7b2aa1fca5f027d3f50f96c6",
+        "sourceFiles": 2232,
+        "sourceMapSHA256": "29c7a4c9c7249675e19c3c9f10a999f9cf08b6e3e7645b7a723f260629a542bb",
+        "runningApiSHA256": "d42f9de5570cd03a43f227372aea9d7f00436b9629fe7a7c8121264fe7db5f22",
+        "servedWebSHA256": {
+          "THIRD-PARTY-NOTICES.txt": "97177ea99eb459280f916f681cbcbb055f67f1ce364f7996c9c9be5e5c701493",
+          "assets/NotoSansSC-Regular-1QBZ4P5s.otf": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+          "assets/index-DNpKLQjC.js": "77643c014c9b25b890b792fad6cd1fc4c4d61a0713ffc7c6cab837eb01d364ae",
+          "assets/index-SnfxsHxW.css": "09801a717b14171b23ed6491cd5c78824bd04c11bc284cf7949e83b82f65d7ee",
+          "index.html": "f025ec6947ab454b49468e3c634a1534b59d9e0be0dfdc1f14fb6e901f69c9d3"
+        }
+      },
+      "makeCheck": "passed",
+      "catalogIntegration": {
+        "test": "TestAccessManagementBusinessObjectCatalog",
+        "status": "passed",
+        "elapsed": "28.44s"
+      },
+      "browser": {
+        "status": "passed",
+        "passed": 32,
+        "failed": 0,
+        "retries": 0,
+        "elapsed": "6.2m",
+        "cases": [
+          {
+            "file": "access-management.spec.ts",
+            "case": "仅有目录资格的客户管理员查看四个类型及父对象",
+            "elapsed": "5.8s"
+          },
+          {
+            "file": "compensation-plans210.spec.ts",
+            "case": "515 薪酬计划与职级第二页往返、页长和真实缩页",
+            "elapsed": "22.5s"
+          },
+          {
+            "file": "compensation-plans210.spec.ts",
+            "case": "515 薪酬计划原生 200% 第二页键盘返回",
+            "elapsed": "12.0s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "T03 首单入职与未来撤销 · 名单行",
+            "elapsed": "9.0s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "T03 首单入职与未来撤销 · 个人决定，回执中断",
+            "elapsed": "6.0s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "M04 员工列表跨第21份任职后返回姓名、页码和原行",
+            "elapsed": "11.2s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "515 录用获权条件、有行和零行历史",
+            "elapsed": "9.2s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "515 录用原生 200% 查询往返",
+            "elapsed": "12.4s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "515 办理记录获权条件、有行和零行历史",
+            "elapsed": "9.4s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "515 办理记录原生 200% 查询往返",
+            "elapsed": "12.0s"
+          },
+          {
+            "file": "first-hire.spec.ts",
+            "case": "515 录用只读经办人的重试、草稿、过期及撤权",
+            "elapsed": "5.7s"
+          },
+          {
+            "file": "list-return-notice.spec.ts",
+            "case": "业务单元返回定位随主动查询结束，缺失目标不额外提示",
+            "elapsed": "27.9s"
+          },
+          {
+            "file": "list-return-notice.spec.ts",
+            "case": "部门返回定位随主动查询结束，缺失目标不额外提示",
+            "elapsed": "25.6s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "管理员从设置查询类型、筛选及键盘返回；新增工资对象随本版交付",
+            "elapsed": "6.7s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "跨环境治理列可在同一张表查看，返回保留列组和选中行",
+            "elapsed": "4.2s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "目录列筛选一次应用查询草稿，取消和翻页保留原条件",
+            "elapsed": "6.2s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "浏览器退回同词的目录页时丢弃未提交输入",
+            "elapsed": "2.1s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "目录按页面用词与正式名称查到同一类型",
+            "elapsed": "4.0s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "人员路径逐段走查 · M01 个人资料八条",
+            "elapsed": "12.8s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "人员路径逐段走查 · M04 任用与任职六条",
+            "elapsed": "16.1s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "人员路径逐段走查 · 薪酬、工时与税费七条",
+            "elapsed": "16.5s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "原生 200% 从目录逐段走查人员路径",
+            "elapsed": "1.2m"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "四类办理入口后退和真实撤权，返回原页原行及滚动位置",
+            "elapsed": "12.9s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "原生 200% 四类办理入口后退与失权还焦",
+            "elapsed": "19.0s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "目录详情直达保留原生焦点，后退读取失败时聚焦错误",
+            "elapsed": "3.3s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "翻至第二页并从对象详情返回同页原行",
+            "elapsed": "2.4s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "带筛选的第二页书签切换列组后仍返回同页原行",
+            "elapsed": "2.4s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "查询者从菜单、书签和直接接口均无法读取目录",
+            "elapsed": "1.9s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "抽屉打开期间刷新权限后可继续进入目录",
+            "elapsed": "2.2s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "原生 200% 通过设置查找对象并返回原行",
+            "elapsed": "10.2s"
+          },
+          {
+            "file": "object-catalog.spec.ts",
+            "case": "读取失败可以重试，零匹配可清除并恢复目录",
+            "elapsed": "2.5s"
+          },
+          {
+            "file": "personnel-address-types.spec.ts",
+            "case": "408 地址类型从列表查回删除回执，后来更名仍打开原修订",
+            "elapsed": "4.4s"
+          }
+        ]
+      },
+      "nativeWindow": {
+        "viewport": [
+          640,
+          450
+        ],
+        "outer": [
+          1280,
+          1039
+        ],
+        "zoom": 2
+      },
+      "listReturnPositions": {
+        "100%": [
+          {
+            "key": "component",
+            "page": 2,
+            "size": 20,
+            "grid": 600,
+            "document": 0
+          },
+          {
+            "key": "payCalendar",
+            "page": 3,
+            "size": 20,
+            "grid": 200,
+            "document": 0
+          },
+          {
+            "key": "paymentLine",
+            "page": 2,
+            "size": 50,
+            "grid": 200,
+            "document": 0
+          },
+          {
+            "key": "payrollJournalLine",
+            "page": 2,
+            "size": 50,
+            "grid": 400,
+            "document": 0
+          }
+        ],
+        "200%": [
+          {
+            "key": "component",
+            "page": 2,
+            "size": 20,
+            "grid": 0,
+            "document": 1500
+          },
+          {
+            "key": "payCalendar",
+            "page": 3,
+            "size": 20,
+            "grid": 0,
+            "document": 600
+          },
+          {
+            "key": "paymentLine",
+            "page": 2,
+            "size": 50,
+            "grid": 0,
+            "document": 700
+          },
+          {
+            "key": "payrollJournalLine",
+            "page": 2,
+            "size": 50,
+            "grid": 0,
+            "document": 800
+          }
+        ]
+      },
+      "newFindings": 0
+    }
+  ],
+  "cleanup": [
+    {
+      "containers": 0,
+      "volumes": 0,
+      "networks": 0,
+      "listeningPorts": 0,
+      "profile": "review514-f-catalog",
+      "project": "chnhcm-bu-ab3cfe93d17d"
+    },
+    {
+      "containers": 0,
+      "volumes": 0,
+      "networks": 0,
+      "listeningPorts": 0,
+      "profile": "review514-f-catalog-r2",
+      "project": "chnhcm-bu-62af4664c09b"
+    }
+  ]
+}

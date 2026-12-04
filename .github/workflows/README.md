@@ -1,5 +1,7 @@
 # .github/workflows
 
+所有目标分支的正式及草稿 PR 都运行独立的 `pr-title` 检查。标题须以源工作区标记结尾，例如 `修复目录查询(f)`。改标题会重新校验，业务 CI 按代码候选单独执行。[标题约定](../../docs/governance/005-branches-and-documents.md#5-远程操作与交付检查) · [标题工作流](pr-title.yml)
+
 [CHNHCM CI](ci.yml)在面向main的PR、main推送和手动触发时执行。三个检查都成功后才可合并；工作流定义或本地检查通过不代替GitHub实际运行结果。
 
 长期规则见[137规范](../../docs/governance/137-actions-and-validation.md)，本轮实现和验证见[136按影响选择记录](../../docs/verification/136-impact-selection.md)。本节描述当前实现，远程生效及首轮失败接续见[发布记录](../../docs/verification/136-actions-publication.md)；下文按日期保留历史运行事实。普通开发分支push不触发，正式PR覆盖草稿/转ready事件，标签变化不触发；同PR新候选取消旧运行，手动诊断有独立并发组和diagnostic检查名称。

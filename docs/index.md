@@ -13,6 +13,8 @@
 
 ## 当前交付与规格
 
+F 分支持续按对象、责任方和证据跟踪目录完整性及页面差异。首批四项已关闭，组成项退出保护、录用查询与历史条件恢复、薪酬计划翻页均已按实际菜单复验。[514 长期跟踪台账](governance/514-cross-object-standardization.md) · [515 四项验收及手工入口](verification/515-priority-cross-object-acceptance.md) · [归档方案](archive/plans/515-priority-cross-object-interactions.md)
+
 生效日期与办理目标的五批修复已完成。46 项逐项复验，十项发现关闭；4386 和 4497 均已沿用原库更新。[实施验收](verification/513-effective-date-selection-acceptance.md) · [46 项复验结果](verification/data/513-candidate/coverage.csv) · [513 归档方案](archive/plans/513-effective-date-selection-remediation.md#delivery-design) · [方案评审](verification/513-implementation-plan-review.md)
 
 F 在 `ccbe494` 核查原清单外的 26 类工资对象，其中 14 类在该次同步时新增。六项发现的原始读数与修复后的验收分别见[513 工资对象续查](verification/513-payroll-date-history-assessment.md)和[223 工资历史原件复验](verification/223-annual-bonus.md#5-工资历史原件奖金撤改和部门额度)。
@@ -38,6 +40,8 @@ F 在 `ccbe494` 核查原清单外的 26 类工资对象，其中 14 类在该�
 HR 评审权限管理时，可先体验按生效日期调整角色的九张核心参考稿，再按「账号、角色、授权」查看原图和 47 条逐页或逐态对标记录。[九张核心参考稿](specs/x03/prototype/033-core-pages/index.html) · [033 权限管理原型图册](specs/x03/prototype/033-access-management/index.html) · [033 权限管理功能核对表](archive/plans/033-access-management-prototype-design.md#x03-functional-coverage)
 
 ## 验证与历史批次
+
+跨对象调查定稿保留当时的受测版本、逐轮新增和浏览器观察值。[514 首轮调查](verification/514-cross-object-ui-assessment.md) · [514 十一轮检查](verification/514-cross-object-standardization-rounds.md)
 
 后台维护的五阶段复评、最终构建 45 行结果、两个固定用户入口与长期规则承接见[408 完整验收](verification/408-catalog-maintenance-phase5.md)和[归档计划](archive/plans/408-catalog-maintenance.md)。
 

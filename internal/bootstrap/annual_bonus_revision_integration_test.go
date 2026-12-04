@@ -85,8 +85,28 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	x.assess226("2027-09", "18000", "0")
 	stale := prepare()
 	check("UNCONSUMED", 200000)
-	revise("CORRECT", x.id, 1600000, 200)
+	reduced := revise("CORRECT", x.id, 1600000, 200)
 	check("UNCONSUMED", 400000)
+	// A different batch may recognize a current grant, but cannot acknowledge
+	// the original reservation after its amount has changed.
+	refuseGrant := func(in planBody) {
+		t.Helper()
+		key := f.NewID()
+		x.b.call("POST", w.path, in, key, 409)
+		x.b.call("GET", "/api/v1/compensation/bonus-receipts/"+key, nil, "", 404)
+		if x.f.scalar("SELECT count(*) FROM compensation.bonus_receipt WHERE instance_id=$1 AND request_id=$2", x.f.instance, key) != 0 {
+			t.Fatal("过时的授予申请产生了成功回执")
+		}
+	}
+	refuseGrant(cmd)
+	currentGrant := maps.Clone(cmd)
+	currentGrant["expectedAllocation"] = revision
+	if r := w.call(currentGrant, 200); r["grantId"] != first["grantId"] || r["revisionId"] != reduced["revisionId"] {
+		t.Fatal("按当前分配版本跨批次查回的授予不符", r)
+	}
+	wrongRoster := maps.Clone(currentGrant)
+	wrongRoster["expectedRoster"] = 1
+	refuseGrant(wrongRoster)
 	confirm(stale, 409)
 	original := seal(16000)
 	check("SEALED", 400000)
@@ -142,7 +162,7 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	if book["creditedCents"] != 1800000.0 || book["returnedCents"] != 200000.0 {
 		t.Fatal("原始到账和实际归还", book)
 	}
-	revise("CORRECT", side.id, 1600000, 200)
+	reassigned := revise("CORRECT", side.id, 1600000, 200)
 	// Both source assessments keep their own bearing assignment even when a bonus moves.
 	for _, kind := range []string{"tax", "contribution"} {
 		path := "/api/v1/" + kind + "/assignments/" + side.id + "/assessment?month=2027-09"
@@ -166,9 +186,23 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	if withdrawn["netDeltaCents"] != -1600000.0 || x.f.scalar("SELECT count(*) FROM payroll.bonus_consumption WHERE grant_id=$1", first["grantId"]) != 1 {
 		t.Fatal("撤回或换岗后正式消费不唯一", withdrawn["netDeltaCents"])
 	}
+	if replay := x.b.call("POST", w.path, cmd, originalKey, 200); !maps.Equal(replay, first) {
+		t.Fatal("撤回后重送原申请应查回原授予回执", replay)
+	}
+	refuseGrant(cmd)
+	currentGrant["expectedAllocation"] = revision
+	refuseGrant(currentGrant)
 	l := w.sheet()["lines"].([]any)[0].(planBody)
-	if len(l["changes"].([]any)) != 6 || l["state"] != "WITHDRAWN" {
+	changes := l["changes"].([]any)
+	if len(changes) != 6 || l["state"] != "WITHDRAWN" || l["amountCents"] != 0.0 || l["allocationVersion"] != float64(revision) {
 		t.Fatal("撤改历史不完整", l["state"], l["changes"])
+	}
+	initial := changes[0].(planBody)["grant"].(planBody)
+	movedGrant := changes[4].(planBody)["grant"].(planBody)
+	if initial["assignmentId"] != x.id || initial["recordNumber"] != 0.0 ||
+		movedGrant["revisionId"] != reassigned["revisionId"] || movedGrant["assignmentId"] != side.id || movedGrant["recordNumber"] != 1.0 ||
+		l["currentGrant"].(planBody)["recordNumber"] != 1.0 {
+		t.Fatal("授予原版与历次修订的承接任职不符", initial, movedGrant)
 	}
 	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE instance_id=$1 AND principal_id=$2 AND assignment_id=$3 AND action='history'", x.f.instance, x.b.subject, x.id)
 	x.b.call("GET", "/api/v1/compensation/bonus-receipts/"+originalKey, nil, "", 404)

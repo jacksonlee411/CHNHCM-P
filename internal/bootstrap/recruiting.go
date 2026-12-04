@@ -3,6 +3,7 @@ package bootstrap
 import (
 	r "chnhcm.local/chnhcm/internal/contexts/recruiting/public"
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"net/http"
 )
 
@@ -18,14 +19,22 @@ func (a *API) recruitingRoutes(mux *http.ServeMux) {
 		respond(w, 200, out, e)
 	})
 	mux.HandleFunc("GET /api/v1/recruiting/offers", func(w http.ResponseWriter, req *http.Request) {
-		q, e := queryValues(req, "person")
+		q, e := queryValues(req, "person", "ref")
 		if e != nil {
 			writeError(w, e)
 			return
 		}
-		out, e := offers.List(req.Context(), credentials(req), q.Get("person"))
+		if q.Has("ref") && !f.ValidID(q.Get("ref")) {
+			writeError(w, f.Fail(404, "OFFER_QUERY_UNAVAILABLE", "录用查询条件已失效，请重新查询"))
+			return
+		}
+		out, e := offers.List(req.Context(), credentials(req), q.Get("person"), q.Get("ref"))
 		respond(w, 200, out, e)
 	})
+	mux.HandleFunc("POST /api/v1/recruiting/offers/queries", ruleBody(func(req *http.Request, in r.OfferSearch) (any, error) {
+		ref, err := offers.CreateQuery(req.Context(), credentials(req), in)
+		return map[string]string{"ref": ref}, err
+	}))
 	mux.HandleFunc("GET /api/v1/recruiting/offers/{id}", ruleGet(func(req *http.Request, source string) (any, error) {
 		return offers.Get(req.Context(), credentials(req), req.PathValue("id"), source)
 	}))

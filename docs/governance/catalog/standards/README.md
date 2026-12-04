@@ -7,7 +7,7 @@
 | [002 继承 CubeBox 技术方向](../../../adr/002-technology-stack.md) | — | — |
 | [003 全新实施的阶段与完成口径](../../../adr/003-implementation-stages.md) | [手工验收样本](../../../adr/003-implementation-stages.md#acceptance-sample-coverage) · [验收环境更新](../../../adr/003-implementation-stages.md#acceptance-environment-update) | — |
 | [004 目录、领域及依赖](../../../architecture/004-repository-layout.md) | — | — |
-| [005 固定分支及文档编号](../../005-branches-and-documents.md) | — | — |
+| [005 固定分支及文档编号](../../005-branches-and-documents.md) | [wt-dev-f 的目录与页面标准化分工](../../005-branches-and-documents.md#wt-dev-f-business-objects) | — |
 | [006 三类资产保留与重新验证](../../../assets/006-preservation-contract.md) | — | — |
 | [007 首个切片 M02](../../../architecture/007-m02-entry.md) | — | — |
 | [009 M02 大陆组织角色与工作关系术语](../../../adr/009-mainland-organization-terms.md) | [大陆用人单位、用工单位与付款主体](../../../adr/009-mainland-organization-terms.md#2-决定与用户任务) | — |
@@ -68,3 +68,4 @@
 | [506 M04 职务信息与任职记录业务规则](../../../specs/m04/506-job-information-records.md) | [任职编号与再聘](../../../specs/m04/506-job-information-records.md#m04-br-009) · [同日人事办理](../../../specs/m04/506-job-information-records.md#m04-scn-018) · [兼岗与人员计数](../../../specs/m04/506-job-information-records.md#m04-scn-002) · [调动、离职与再聘](../../../specs/m04/506-job-information-records.md#m04-scn-003) · [同日动作与经理](../../../specs/m04/506-job-information-records.md#m04-scn-006) | — |
 | [507 人员详情职务信息与人事事务办理记录页面设计](../../../specs/m04/507-job-information-tab.md) | [人员主兼岗入口与页签](../../../specs/m04/507-job-information-tab.md#job-tab-layout) | — |
 | [512 工作关系合同业务规格](../../../specs/m04/512-employment-contracts.md) | [合同续订](../../../specs/m04/512-employment-contracts.md#m04-scn-004) | — |
+| [514 业务对象目录与跨对象标准化长期跟踪台账](../../514-cross-object-standardization.md) | — | — |

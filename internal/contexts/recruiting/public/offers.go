@@ -99,7 +99,13 @@ type Receipt struct {
 	ID           string `json:"id,omitempty"`
 	Version      string `json:"version,omitempty"`
 }
+type OfferSearch struct {
+	Person  string `json:"person,omitempty"`
+	Keyword string `json:"keyword"`
+}
+
 type Directory struct {
+	Keyword  string  `json:"keyword"`
 	CanIssue bool    `json:"canIssue"`
 	Offers   []Offer `json:"offers"`
 }
@@ -126,7 +132,8 @@ type Entry struct {
 }
 type Offers interface {
 	Entry(context.Context, f.Credentials, string) (Entry, error)
-	List(context.Context, f.Credentials, string) (Directory, error)
+	CreateQuery(context.Context, f.Credentials, OfferSearch) (string, error)
+	List(context.Context, f.Credentials, string, string) (Directory, error)
 	Get(context.Context, f.Credentials, string, string) (Offer, error)
 	Submit(context.Context, f.Credentials, string, string, Change) (Receipt, error)
 	Resolve(context.Context, f.Credentials, string) (Receipt, error)

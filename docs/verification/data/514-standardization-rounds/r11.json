@@ -1,0 +1,58 @@
+{
+  "round": "r11",
+  "complete": true,
+  "baseCommit": "c4acae73b61428c787111f63883311dece274db4",
+  "webBuild": "index-y0209u1F.js",
+  "profile": "f-audit-r11-e9c64d",
+  "ports": {
+    "web": 46605,
+    "api": 47601,
+    "db": 46269
+  },
+  "runner": "scripts/local-bu.py up --fixed-web / Playwright chromium",
+  "filter": "033 授予表单用键盘提交、重选用途和取消|226 连续更正 正常菜单 1440×900|226 双主体 正常菜单 原生 200%",
+  "startedAt": "2026-12-03T16:11:03.186Z",
+  "durationMs": 48002,
+  "expected": 4,
+  "skipped": 0,
+  "unexpected": 0,
+  "flaky": 0,
+  "observations": [
+    {
+      "test": "033 授予表单用键盘提交、重选用途和取消 100%",
+      "source": "tests/e2e/access-management.spec.ts",
+      "reportedLine": 1411,
+      "project": "chromium",
+      "startedAt": "2026-12-03T16:11:04.808Z",
+      "durationMs": 8172,
+      "result": "passed"
+    },
+    {
+      "test": "033 授予表单用键盘提交、重选用途和取消 200%",
+      "source": "tests/e2e/access-management.spec.ts",
+      "reportedLine": 1411,
+      "project": "chromium",
+      "startedAt": "2026-12-03T16:11:12.998Z",
+      "durationMs": 8519,
+      "result": "passed"
+    },
+    {
+      "test": "226 连续更正 正常菜单 1440×900",
+      "source": "tests/e2e/payroll226.spec.ts",
+      "reportedLine": 229,
+      "project": "chromium",
+      "startedAt": "2026-12-03T16:11:21.556Z",
+      "durationMs": 16147,
+      "result": "passed"
+    },
+    {
+      "test": "226 双主体 正常菜单 原生 200%",
+      "source": "tests/e2e/payroll226.spec.ts",
+      "reportedLine": 229,
+      "project": "chromium",
+      "startedAt": "2026-12-03T16:11:37.773Z",
+      "durationMs": 13341,
+      "result": "passed"
+    }
+  ]
+}

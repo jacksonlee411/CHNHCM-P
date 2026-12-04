@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { CategoryOutlined } from '@mui/icons-material';
 import { useGridApiRef, type GridColDef, type GridFilterModel, type GridSortModel } from '@mui/x-data-grid';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import {
   DataGridPage,
@@ -23,7 +23,7 @@ import {
   columnFilterSlots,
   type FilterRequest,
 } from '../../shared/dated/ColumnFilter';
-import { useListReturn, usePageTitle } from '../../shared/navigation';
+import { rememberDetailOpener, useDetailOpener, useListReturn, usePageTitle } from '../../shared/navigation';
 import { columnView, fieldValues, groups, views } from './columns';
 import { useRead } from '../../shared/useRead';
 
@@ -77,9 +77,9 @@ function Values({ values }: { values: string[] }) {
   </Box>;
 }
 
-function Feedback({ error, retry }: { error?: string; retry: () => void }) {
+function Feedback({ error, retry, id }: { error?: string; retry: () => void; id?: string }) {
   return error ? (
-    <Alert severity="error" action={<Button onClick={retry}>重试</Button>}>
+    <Alert id={id} tabIndex={id ? -1 : undefined} severity="error" action={<Button onClick={retry}>重试</Button>}>
       {error}
     </Alert>
   ) : null;
@@ -91,7 +91,12 @@ export function CatalogList({ session }: Props) {
   const view = columnView(params.get('view'));
   const keyword = params.get('q') || '';
   const [draft, setDraft] = useState(keyword);
-  useEffect(() => setDraft(keyword), [keyword]);
+  const location = useLocation(), navigation = useNavigationType();
+  useLayoutEffect(() => {
+    // Returning to a saved query restores its text. A local submission already set the draft
+    // and its delayed navigation must leave the user's next keystroke intact.
+    if (navigation === 'POP' || !location.state?.catalogListChange) setDraft(keyword);
+  }, [location.key, location.state, navigation, keyword]);
   const read = useRead(
     JSON.stringify([session.instanceId, session.subjectId]),
     () => api.GET('/api/v1/object-catalog').then(unwrap),
@@ -120,9 +125,10 @@ export function CatalogList({ session }: Props) {
         value: params.get(field)!,
       })),
   };
+  const searchName = keyword.replaceAll('／', '/');
   const matching = registered.filter(
     (row) =>
-      row.name.includes(keyword) &&
+      [row.name, ...(row.aliases ?? [])].some(name => name.replaceAll('／', '/').includes(searchName)) &&
       facets.every(({ field }) => !params.get(field) || params.get(field) === row[field]),
   );
   const requestedSize = Number(params.get('size'));
@@ -151,8 +157,13 @@ export function CatalogList({ session }: Props) {
     }
     if (next.toString() !== current.toString()) {
       if (!keepSelection) returned.clearReturn();
-      setParams(next, { flushSync: true });
+      setParams(next, { flushSync: true, state: { catalogListChange: true } });
     }
+  };
+  const applyQuery = (fields: Record<string, string> = {}) => {
+    const q = draft.trim();
+    setDraft(q);
+    change({ ...fields, q, page: '1' });
   };
   const link = (row: TypeRow) => <ObjectLink row={row} remember={returned.rememberRow} />;
   const columns: GridColDef<TypeRow>[] = [
@@ -227,11 +238,7 @@ export function CatalogList({ session }: Props) {
                   label="查询对象名称"
                   value={draft}
                   onChange={setDraft}
-                  onSearch={() => {
-                    const q = draft.trim();
-                    setDraft(q);
-                    change({ q, page: '1' });
-                  }}
+                  onSearch={() => applyQuery()}
                 />
               }
             >
@@ -245,8 +252,8 @@ export function CatalogList({ session }: Props) {
                 {views.map((choice) => <ToggleButton key={choice.key} value={choice.key}>{choice.label}</ToggleButton>)}
               </ToggleButtonGroup>
               {draft !== keyword && (
-                <Typography variant="body2">
-                  输入已修改，点击查询后生效{keyword && '。已应用：' + keyword}
+                <Typography role="status" variant="body2">
+                  输入已修改，查询或应用列筛选后生效{keyword && '。已应用：' + keyword}
                 </Typography>
               )}
               <Stack direction="row" flexWrap="wrap">
@@ -274,7 +281,7 @@ export function CatalogList({ session }: Props) {
                   request={filter}
                   applied={applied}
                   columns={filterColumns}
-                  onApply={(values, field) => change({ [field]: values.filterValue, page: '1' })}
+                  onApply={(values, field) => applyQuery({ [field]: values.filterValue })}
                   onClose={() => {
                     const trigger = filter.source;
                     setFilter(undefined);
@@ -304,6 +311,9 @@ export function CatalogDetail({ session }: Props) {
   );
   const detail = read.data,
     row = detail?.object;
+  const overviewId = 'catalog-overview-heading';
+  const errorId = 'catalog-detail-error';
+  useDetailOpener(!!row || !!read.error, read.error ? errorId : overviewId);
   usePageTitle(row?.name || catalogTitle);
   const view = columnView(params.get('view'));
   return (
@@ -317,7 +327,7 @@ export function CatalogDetail({ session }: Props) {
           返回目录
         </Button>
       }
-      notices={<Feedback error={read.error} retry={read.refresh} />}
+      notices={<Feedback id={errorId} error={read.error} retry={read.refresh} />}
     >
       {row ? (
         <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<CategoryOutlined />} title={row.name} />}>
@@ -338,10 +348,10 @@ export function CatalogDetail({ session }: Props) {
               return <ObjectFormSection key={group.key} title={group.label}
                 defaultOpen={view.key === group.key || view.key === 'all'}>{fields}</ObjectFormSection>;
             }
-            return <ObjectDetailSection key={group.key} title={group.label}>
+            return <ObjectDetailSection key={group.key} title={group.label} headingId={group.key === 'overview' ? overviewId : undefined}>
               {fields}
               {group.key === 'overview' && detail.entryPath && (
-                <Button component={Link} to={detail.entryPath}>前往办理入口</Button>
+                <Button id="catalog-business-entry" component={Link} onClick={rememberDetailOpener} to={detail.entryPath}>前往办理入口</Button>
               )}
               {group.key === 'overview' && detail.entryUnavailable && (
                 <Alert severity="warning" action={<Button onClick={read.refresh}>重试</Button>}>

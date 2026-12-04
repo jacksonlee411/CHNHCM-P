@@ -10,6 +10,20 @@ export async function signIn(page: Page, login = 'admin') {
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('button', { name: '退出', exact: true })).toBeVisible();
 }
+export async function ensureEmployeePolicy(page: Page, purpose: 'hire' | 'secondary', day: string) {
+  const path = '/api/v1/assignment-policies';
+  const policy = await request(page, 'GET', path);
+  expect(policy.status, policy.body.message).toBe(200);
+  const rows: { category: string; purpose: string; from: string; until?: string }[] = policy.body.rows;
+  const rules = rows.filter(row => row.category === 'Employee' && row.purpose === purpose);
+  if (rules.some(row => row.from <= day && (!row.until || day < row.until))) return;
+  const nextStart = rules.map(row => row.from).filter(from => from > day).sort()[0];
+  const saved = await request(page, 'POST', path, {
+    expectedVersion: policy.body.version,
+    row: { id: randomUUID(), category: 'Employee', purpose, mode: 'JobOnly', from: day, until: nextStart },
+  }, randomUUID());
+  expect(saved.status, saved.body.message).toBe(200);
+}
 export async function seed(
   page: Page,
   withDocument = true,
@@ -65,20 +79,7 @@ export async function seed(
     },
     200,
   );
-  const policy = await request(page, 'GET', '/api/v1/assignment-policies');
-  const rows: { category: string; purpose: string; from: string; until?: string }[] = policy.body.rows;
-  const hireRules = rows.filter(row => row.category === 'Employee' && row.purpose === 'hire');
-  if (!hireRules.some(row => row.from <= arrival && (!row.until || arrival < row.until))) {
-    const nextStart = hireRules.map(row => row.from).filter(from => from > arrival).sort()[0];
-    await send(
-      'assignment-policies',
-      {
-        expectedVersion: policy.body.version,
-        row: { id: randomUUID(), category: 'Employee', purpose: 'hire', mode: 'JobOnly', from: arrival, until: nextStart },
-      },
-      200,
-    );
-  }
+  await ensureEmployeePolicy(page, 'hire', arrival);
   const saved = await send(
     'persons',
     {
@@ -99,4 +100,44 @@ export async function seed(
     employerId: entity.legalEntityId,
     jobId: positionJob.id,
   };
+}
+
+export async function issueAppointment(page: Page, sample: Awaited<ReturnType<typeof seed>>, roster: boolean, arrival = '2027-04-01') {
+  const number = '合成人事任字-' + randomUUID().slice(0, 8);
+  const ref = { source: randomUUID(), version: randomUUID(), line: roster ? randomUUID() : undefined };
+  const rows = [
+    {
+      person: sample.id,
+      line: ref.line,
+      employer: { id: sample.employerId, name: sample.employer },
+      arrival,
+      department: { id: sample.departmentId, name: sample.department },
+      job: { id: sample.jobId, name: sample.job },
+    },
+  ];
+  const otherName = '同份名单乙' + randomUUID().slice(0, 8);
+  if (roster) {
+    const other = await request(page, 'POST', '/api/v1/persons', {
+      submissionId: randomUUID(),
+      name: otherName,
+      primaryDocument: {kind: 'passport', number: 'SYN-' + randomUUID()},
+    });
+    expect(other.status).toBe(200);
+    rows.push({ ...rows[0], person: other.body.id, line: randomUUID() });
+  }
+  const issued = await request(
+    page,
+    'POST',
+    '/api/v1/appointment-decisions',
+    {
+      source: ref.source,
+      number,
+      roster,
+      withdrawn: false,
+      rows,
+    },
+    ref.version,
+  );
+  expect(issued.status, issued.body.message).toBe(200);
+  return { ...ref, number, rows, otherName };
 }

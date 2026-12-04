@@ -142,6 +142,9 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	st.EmploymentQuery = a.EmploymentQuery
 	o.EmploymentUses = st.EmploymentPurposeUses
 	a.AfterLogout = func(ctx context.Context, principal access.Principal) {
+		if err := recruitment.DropSession(ctx, principal.SessionID); err != nil {
+			slog.Warn("revoked offer query cleanup failed")
+		}
 		if err := people.DropSession(ctx, instance, principal.SessionID); err != nil {
 			slog.Warn("revoked person query cleanup failed")
 		}
@@ -199,10 +202,10 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		p.Close()
 		return nil, e
 	}
-	runtime.startDraftCleanup(o, st, people)
+	runtime.startDraftCleanup(o, st, people, recruitment)
 	return runtime, nil
 }
-func (r *Runtime) startDraftCleanup(store *orgdb.Store, staff *staffingdb.Store, people *persondb.Store) {
+func (r *Runtime) startDraftCleanup(store *orgdb.Store, staff *staffingdb.Store, people *persondb.Store, offers *recruitdb.Store) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.draftCleanupCancel = cancel
 	r.draftCleanupDone = make(chan struct{})
@@ -222,6 +225,9 @@ func (r *Runtime) startDraftCleanup(store *orgdb.Store, staff *staffingdb.Store,
 				}
 				if err == nil {
 					err = staff.Sweep(bounded)
+				}
+				if err == nil {
+					err = offers.Sweep(bounded)
 				}
 				done()
 				if err != nil && ctx.Err() == nil {
@@ -527,11 +533,18 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,80)::bigint) || ARRAY[82::bigint,86::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,86)::bigint)
           OR ($1 AND (
+            -- Independent releases and their retry states retain the dependency
+            -- chains 80 -> 82 -> 86 (access/payroll) and 83 -> 85 (raises).
+            (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
+              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86]::bigint[]
+              AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
+              AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
+              AND (NOT (85=ANY(versions)) OR 83=ANY(versions)))
+            OR
             -- Released A and C ledgers, including intermediate states of their upgrades.
-            versions=ARRAY(SELECT generate_series(1,80)::bigint) || ARRAY[82::bigint]
-            OR versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
+            versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
             OR (cardinality(versions) BETWEEN 73 AND 75
                 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions)-1)::bigint) || ARRAY[76::bigint])
             -- The payroll branch retained its 00071 baseline before receiving role dates (00072).
@@ -539,7 +552,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint]
             OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint]
             OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint,77::bigint]
-            OR (cardinality(versions) BETWEEN 2 AND 80 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
+            OR (cardinality(versions) BETWEEN 2 AND 79 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
             OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint]
             OR versions=ARRAY(SELECT generate_series(1,68)::bigint) || ARRAY[70::bigint]
@@ -579,8 +592,10 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (86=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate') AND tgname='population_mandate' AND tgenabled='O')
           AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['access.grant_assignment','access.management_mandate']) rel
- WHERE (80=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname='attribution' AND atttypid='jsonb'::regtype AND NOT attisdropped))
- AND ((76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
+            WHERE (80=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname='attribution' AND atttypid='jsonb'::regtype AND NOT attisdropped))
+          AND (81=ANY(versions))=(to_regclass('recruiting.offer_query') IS NOT NULL)
+          AND (82=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.trial') AND attname='save_order' AND atttypid='bigint'::regtype AND NOT attisdropped)
+          AND ((76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
             AND (76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.management_mandate') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
             AND (76=ANY(versions))=(to_regprocedure('access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL))
           AND NOT EXISTS (SELECT FROM (VALUES
@@ -600,6 +615,13 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
  WHERE (78=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR (78=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['compensation.bonus_grant_revision','compensation.bonus_revision_outbox','compensation.bonus_pool_transfer','payment.payroll_recovery']) rel
             WHERE (79=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR (79=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
+          AND ((84=ANY(versions))=(to_regclass('compensation.bonus_cycle_closure') IS NOT NULL)
+            AND (84=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('compensation.bonus_cycle_closure') AND tgname='immutable_fact' AND tgenabled='O')
+            AND (84=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('compensation.bonus_allocation') AND conname='bonus_exit_evidence' AND convalidated))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['compensation.raise_allocation','compensation.raise_budget_entry']) rel
+            WHERE (85=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR (85=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['compensation.raise_cycle','compensation.raise_line','compensation.raise_pool','compensation.raise_receipt']) rel
+            WHERE (83=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR (83=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
  AND (75=ANY(versions))=(to_regprocedure('access.valid_pre_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND ((72=ANY(versions))=(to_regclass('access.role_period') IS NOT NULL))
           AND ((74=ANY(versions))=(to_regclass('configuration.plan_recommendation_period') IS NOT NULL)

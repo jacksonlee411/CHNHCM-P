@@ -1,15 +1,16 @@
 import { personnelReturn } from '../hire/jobLinks';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
-import { useGridApiRef, type GridColDef } from '@mui/x-data-grid';
+import { useGridApiRef, type GridColDef, type GridSortModel } from '@mui/x-data-grid';
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
 } from 'react-router-dom';
-import { api, unwrap, type Models } from '@chnhcm/api-client';
+import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import {
   DataGridPage,
   ListControl,
@@ -35,7 +36,9 @@ import { useRuleSubmission } from '../readiness/useRuleSubmission';
 
 import { OfferHireHandoff } from './OfferHireHandoff';
 
-export const offerPath = '/recruiting/offers';
+import { issueOfferQuery, offerPath } from './OfferQuery';
+import { useListKeyword } from '../../shared/useListKeyword';
+const sortModel: GridSortModel = [];
 type Session = Models['Principal'];
 type Offer = Models['RecruitingOffer'];
 type Change = Models['OfferChange'];
@@ -66,49 +69,89 @@ export function OfferList({ session }: { session: Session }) {
   usePageTitle('招聘录用');
   const [params, setParams] = useSearchParams(),
     apiRef = useGridApiRef();
+  const route = useLocation();
   const person = params.get('person') || undefined,
-    keyword = params.get('q') ?? '';
-  const [text, setText] = useState(keyword);
-  const data = useRead(JSON.stringify([session.subjectId, person]), () =>
-    api
-      .GET('/api/v1/recruiting/offers', { params: { query: { person } } })
-      .then(unwrap),
+    ref = params.get('ref') ?? undefined;
+  const pageNumber = Number(params.get('page')),
+    page = Number.isSafeInteger(pageNumber) && pageNumber > 0 ? pageNumber - 1 : 0;
+  const sizeParam = Number(params.get('size')),
+    size = [20, 50, 100].includes(sizeParam) ? sizeParam : 20;
+  const data = useRead(
+    JSON.stringify([route.key, person, ref]),
+    () => api.GET('/api/v1/recruiting/offers', { params: { query: { person, ref } } }).then(unwrap),
+    'fresh',
   );
-  const rows = useMemo(
-    () =>
-      (data.data?.offers ?? []).filter((v) =>
-        [v.number, v.personName].some((s) => s?.includes(keyword)),
-      ),
-    [data.data, keyword],
-  );
-  const page = Math.max(0, Number(params.get('page') || 1) - 1),
-    size = Number(params.get('size') || 20);
+  const [failure, setFailure] = useState<{ message: string; status?: number; word: string }>();
+  const issued = useRef(0);
+  useLayoutEffect(() => {
+    setFailure(undefined);
+    return () => {
+      issued.current++;
+    };
+  }, [route.key]);
+  const readDenied = data.status === 401 || data.status === 403;
+  const denied = readDenied || failure?.status === 401 || failure?.status === 403;
+  const expired = data.status === 404 && ref !== undefined;
+  const found = denied ? undefined : data.data;
+  const input = useListKeyword(found?.keyword, denied || expired);
+  const rows = found?.offers ?? [];
+  useLayoutEffect(() => {
+    if (denied || expired) issued.current++;
+  }, [denied, expired]);
+  useLayoutEffect(() => {
+    if (readDenied || expired) setFailure(undefined);
+  }, [readDenied, expired]);
   const visible = rows.slice(page * size, (page + 1) * size);
   const returned = useListReturn({
-    key: JSON.stringify(['offer-list', session.subjectId, person, keyword]),
-    ready: !!data.data,
+    key: JSON.stringify(['offer-list', session.instanceId, session.subjectId, person, ref]),
+    ready: !!found,
     apiRef,
     selected: params.get('selected'),
     rows: visible,
     pageOffset: page * size,
   });
-  function update(changes: Record<string, string>) {
+  function update(changes: Record<string, string>, word?: string, replace = false) {
     const q = new URLSearchParams(params);
     q.delete('selected');
-    for (const [k, v] of Object.entries(changes))
+    for (const [k, v] of Object.entries(changes)) {
       if (v) q.set(k, v);
       else q.delete(k);
-    setParams(q);
+    }
+    if (q.toString() === params.toString()) {
+      data.refresh();
+      return;
+    }
+    input.carry(q, word);
+    setParams(q, { replace });
   }
+  async function search(word = input.text.trim()) {
+    if (denied) return;
+    const token = ++issued.current,
+      current = sessionGuard();
+    try {
+      const next = word ? (await issueOfferQuery(session.csrf, word, person)).ref : '';
+      if (token !== issued.current || !current()) return;
+      setFailure(undefined);
+      update({ ref: next, page: '1' }, word);
+    } catch (e) {
+      if (token !== issued.current || !current()) return;
+      const status = e instanceof ApiError ? e.status : undefined;
+      setFailure({
+        status,
+        message: e instanceof Error ? e.message : '录用查询暂时不可用',
+        word: status === 403 || status === 401 ? '' : word,
+      });
+    }
+  }
+  const lastPage = Math.max(0, Math.ceil(rows.length / size) - 1);
+  useLayoutEffect(() => {
+    if (found && page > lastPage) update({ page: String(lastPage + 1) }, undefined, true);
+  }, [found, page, lastPage]);
   const link = (v: Offer) => {
     const q = new URLSearchParams(params);
     q.set('selected', v.id);
     return (
-      <Link
-        data-object-link
-        to={detailURL(v.id, q)}
-        onClick={() => returned.rememberRow(v.id)}
-      >
+      <Link data-object-link to={detailURL(v.id, q)} onClick={() => returned.rememberRow(v.id)}>
         {v.number}
       </Link>
     );
@@ -137,11 +180,11 @@ export function OfferList({ session }: { session: Session }) {
         scrollerRef={returned.scroller}
         selected={returned.selected}
         label="招聘录用列表"
-        loading={!data.data && !data.error}
-        ready={!!data.data}
+        loading={!found && !data.error && !denied}
+        ready={!!found}
         empty="没有匹配的录用"
         rows={visible}
-        rowCount={rows.length}
+        rowCount={found ? rows.length : undefined}
         columns={cols.map((c) => ({ ...c, sortable: false }))}
         summaryColumn={{
           field: 'summary',
@@ -157,10 +200,13 @@ export function OfferList({ session }: { session: Session }) {
             </Stack>
           ),
         }}
-        sortModel={[]}
+        sortModel={sortModel}
         onSortModelChange={() => {}}
         paginationModel={{ page, pageSize: size }}
         onPaginationModelChange={(v) =>
+          found &&
+          page <= lastPage &&
+          (v.page !== page || v.pageSize !== size) &&
           update({
             page: String(v.pageSize === size ? v.page + 1 : 1),
             size: String(v.pageSize),
@@ -171,25 +217,60 @@ export function OfferList({ session }: { session: Session }) {
             title="招聘录用"
             pager={<ListPager />}
             search={
-              <SearchControl
-                label="录用编号或姓名"
-                value={text}
-                onChange={setText}
-                onSearch={() => update({ q: text.trim(), page: '1' })}
-              />
+              !denied && (
+                <SearchControl
+                  label="录用编号或姓名"
+                  value={input.text}
+                  onChange={input.edit}
+                  onSearch={() => void search()}
+                />
+              )
             }
           >
-            {data.data?.canIssue && (
-              <Button
-                component={Link}
-                to={person ? detailURL('new', params) : people}
-              >
+            {found && input.text.trim() !== found.keyword && (
+              <Typography role="status" variant="body2">
+                输入已修改，点击查询后生效。已应用关键词：{found.keyword || '无'}
+              </Typography>
+            )}
+            {found?.canIssue && (
+              <Button component={Link} to={person ? detailURL('new', params) : people}>
                 {person ? '发出录用' : '选择录用人员'}
               </Button>
             )}
           </ListControl>
         }
-        messages={data.error && <Alert severity="error">{data.error}</Alert>}
+        messages={
+          (failure || data.error) && (
+            <Alert
+              severity="error"
+              action={
+                denied ? (
+                  <Button
+                    onClick={() => {
+                      setFailure(undefined);
+                      data.invalidate();
+                    }}
+                  >
+                    重新核对权限
+                  </Button>
+                ) : expired && !failure ? (
+                  <Button
+                    onClick={() => {
+                      input.edit('');
+                      void search('');
+                    }}
+                  >
+                    清除查询条件
+                  </Button>
+                ) : (
+                  <Button onClick={() => (failure ? void search(failure.word) : data.refresh())}>重试</Button>
+                )
+              }
+            >
+              {failure?.message || data.error}
+            </Alert>
+          )
+        }
       />
     </div>
   );

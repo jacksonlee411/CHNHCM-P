@@ -20,6 +20,7 @@ type Object struct {
 	Key              string     `json:"key"`
 	Module           string     `json:"module"`
 	Name             string     `json:"name"`
+	Aliases          []string   `json:"aliases,omitempty"`
 	Model            string     `json:"model"`
 	Roles            string     `json:"roles"`
 	Menu             string     `json:"menu"`

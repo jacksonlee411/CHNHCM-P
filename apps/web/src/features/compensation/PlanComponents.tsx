@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Autocomplete,
   Button,
@@ -16,11 +16,11 @@ import {
   TableRow,
   TextField,
 } from '@mui/material';
-import { ObjectDetailField, ObjectForm, ObjectTextField } from '@chnhcm/ui';
+import { ObjectDetailField, ObjectForm, ObjectTextField, UnsavedChangesDialog } from '@chnhcm/ui';
 import { useRead } from '../../shared/useRead';
 import { methods, natures, rateCandidates, type Component } from './plans';
 import { frequencies, money, moneyUnit } from './rates';
-import { same } from './planDraft';
+import { sameComponentDraft } from './planDraft';
 
 type RateRef = NonNullable<Component['rates']>[number] & { effectiveDate?: string; endExclusive?: string };
 type Method = Component['method'];
@@ -122,10 +122,17 @@ function ComponentDialog({
 }) {
   const [row, setRow] = useState(initial),
     [nextMethod, setNextMethod] = useState<Method>();
+  const [discard, setDiscard] = useState(false);
+  const lastField = useRef<HTMLElement | null>(null);
+  const dirty = !sameComponentDraft(row, initial, fields);
+  function closeRow() {
+    if (dirty) setDiscard(true);
+    else cancel();
+  }
   useEffect(() => {
-    onScratchChange(!same(row, initial));
+    onScratchChange(dirty);
     return () => onScratchChange(false);
-  }, [row, initial, onScratchChange]);
+  }, [dirty, onScratchChange]);
   const input = (key: 'code' | 'name' | 'currency' | 'amount' | 'percent', label: string) => (
     <ObjectTextField
       id={'plan-row-' + key}
@@ -160,9 +167,11 @@ function ComponentDialog({
   );
   return (
     <>
-      <Dialog open onClose={cancel} fullWidth maxWidth="sm" aria-labelledby="plan-row-title">
+      <Dialog open onClose={closeRow} fullWidth maxWidth="sm" aria-labelledby="plan-row-title">
         <DialogTitle id="plan-row-title">维护组成项</DialogTitle>
-        <DialogContent dividers>
+        <DialogContent dividers onFocusCapture={event => {
+          if (event.target instanceof HTMLElement) lastField.current = event.target;
+        }}>
           <ObjectForm>
             <div className="object-detail-columns">
               {input('code', '项编码')}
@@ -256,12 +265,16 @@ function ComponentDialog({
           </ObjectForm>
         </DialogContent>
         <DialogActions>
-          <Button onClick={cancel}>取消</Button>
+          <Button onClick={closeRow}>取消</Button>
           <Button variant="contained" onClick={() => accept(row)}>
             确定
           </Button>
         </DialogActions>
       </Dialog>
+      <UnsavedChangesDialog open={discard} onContinue={() => {
+        setDiscard(false);
+        requestAnimationFrame(() => lastField.current?.focus());
+      }} onDiscard={cancel} />
       <Dialog open={!!nextMethod} onClose={() => setNextMethod(undefined)}>
         <DialogTitle>切换取值方式</DialogTitle>
         <DialogContent>切换会清除本行原取值方式已填的约定。</DialogContent>

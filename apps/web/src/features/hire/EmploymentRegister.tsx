@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Stack, Typography } from '@mui/material';
-import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useGridApiRef, type GridColDef, type GridSortModel } from '@mui/x-data-grid';
 import { api, ApiError, unwrap, sessionGuard, type Models } from '@chnhcm/api-client';
 import {
@@ -13,6 +13,7 @@ import {
 } from '@chnhcm/ui';
 import { useListReturn, usePageTitle } from '../../shared/navigation';
 import * as person from '../personnel/api';
+import { useListKeyword } from '../../shared/useListKeyword';
 import { registerListParams } from './jobLinks';
 
 export const registerPath = '/personnel/actions';
@@ -163,7 +164,7 @@ export function registerQuery(params: URLSearchParams) {
   const value = (name: string) => params.get(name) || undefined;
   const page = Number(value('page') ?? 1),
     pageSize = Number(value('pageSize') ?? 20) as 20 | 50 | 100;
-  const ref = value('ref'),
+  const ref = params.get('ref') ?? undefined,
     sort = (value('sort') ?? '-recordedAt') as Sort;
   return {
     ref,
@@ -187,17 +188,20 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
   usePageTitle('办理记录');
   const [params, setParams] = useSearchParams(),
     apiRef = useGridApiRef();
-  const route = useLocation(), navigation = useNavigationType();
+  const route = useLocation();
   const value = (name: string) => params.get(name) || undefined;
   const query = registerQuery(params);
   const {page, pageSize, ref, sort} = query;
   const listing = person.useRead(JSON.stringify([route.key, query]), async () =>
-    unwrap(await api.GET('/api/v1/employment-actions', { params: { query } })),
+    unwrap(await api.GET('/api/v1/employment-actions', { params: { query } })), 'fresh',
   );
   const [preparingQuery, setPreparingQuery] = useState(false);
   const data = preparingQuery ? undefined : listing.data,
-    [draft, setDraft] = useState(''),
     [error, setError] = useState('');
+  const denied = listing.status === 401 || listing.status === 403;
+  const expired = listing.status === 404 && ref !== undefined;
+  const input = useListKeyword(listing.data?.keyword, denied || expired);
+  const draft = input.text;
   // A name, type or date filter can legitimately have no intersection with
   // a selected department. Check the authorized scope on its own before
   // removing an applied selection or discarding its display name.
@@ -227,40 +231,21 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
   const lastCount=useRef<{key:string;total:number} | undefined>(undefined);
   useEffect(()=>{if(data)lastCount.current={key:countKey,total:data.total};},[countKey,data]);
   const knownTotal = data?.total ?? (!preparingQuery && !listing.error && lastCount.current?.key===countKey ? lastCount.current.total : undefined);
-  const localSearch = useRef<string | undefined>(undefined);
   const request = useRef(0);
-  const initializeDraft = useRef(true);
-  const appliedName = useRef<{ref: string; keyword: string} | undefined>(undefined);
   const nameRef = ref ?? '';
   useLayoutEffect(() => {
-    const local = navigation !== 'POP' && localSearch.current === route.search;
-    localSearch.current = undefined;
     request.current++;
     setPreparingQuery(false);
     setError('');
-    if (!local) {
-      initializeDraft.current = true;
-      appliedName.current = undefined;
-      setDraft('');
-    }
-  }, [route.key, route.search, navigation]);
+  }, [route.key]);
   useLayoutEffect(() => {
-    if (listing.status === 401 || listing.status === 403) {
+    if (denied || expired) {
       request.current++;
+      setError('');
       setPreparingQuery(false);
-      initializeDraft.current = true;
-      appliedName.current = undefined;
       lastCount.current = undefined;
-      setDraft('');
-      return;
     }
-    if (!data) return;
-    appliedName.current = {ref:nameRef, keyword:data.keyword};
-    if (initializeDraft.current) {
-      setDraft(data.keyword);
-      initializeDraft.current = false;
-    }
-  }, [data, nameRef, listing.status]);
+  }, [denied, expired]);
   useEffect(
     () => () => {
       request.current++;
@@ -275,7 +260,7 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
     rows: data?.rows ?? [],
     pageOffset: (page - 1) * pageSize,
   });
-  function update(values: Record<string, string>) {
+  function update(values: Record<string, string>, submitted?: string) {
     if (location.pathname !== registerPath) return;
     const next = registerListParams(new URLSearchParams(location.search));
     next.delete('selected');
@@ -284,14 +269,13 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
       else next.delete(key);
     }
     if (next.toString() !== location.search.slice(1)) {
-      localSearch.current = '?' + next;
+      input.carry(next, submitted);
       setParams(next);
     } else {
       setPreparingQuery(false);
       listing.refresh();
     }
   }
-  const denied = listing.status === 401 || listing.status === 403;
   async function apply(values: Record<string,string> = {}, newQuery = false) {
     if (denied) return;
     const path = location.pathname + location.search;
@@ -299,8 +283,8 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
     const active = () => token === request.current && current() && location.pathname + location.search === path;
     try {
       const word = draft.trim();
-      const applied = data?.keyword ?? (appliedName.current?.ref === nameRef ? appliedName.current.keyword : undefined);
-      const carryApplied = initializeDraft.current || !newQuery && listing.status !== 404 && word === applied;
+      const waitingForInitialKeyword = !input.edited && !listing.data;
+      const carryApplied = !expired && (waitingForInitialKeyword || !newQuery && word === listing.data?.keyword);
       let nextRef = nameRef;
       if (!carryApplied) {
         if (word) {
@@ -308,9 +292,7 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
           const access = unwrap(await api.GET('/api/v1/employment-actions/context'));
           if (!active()) return;
           if (!access.canList) {
-            initializeDraft.current = true;
-            appliedName.current = undefined;
-            setDraft('');
+            input.edit(undefined);
             setPreparingQuery(false);
             listing.invalidate();
             return;
@@ -318,18 +300,15 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
           nextRef = (await person.queryRef(session, word)).ref;
         } else nextRef = '';
         if (!active()) return;
-        appliedName.current = {ref:nextRef, keyword:word};
       }
       setError('');
-      update({ ...values, ref: nextRef, page: '1' });
+      update({ ...values, ref: nextRef, page: '1' }, word);
     } catch (e) {
       if (active()) {
         setPreparingQuery(false);
         setError(person.message(e));
         if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-          initializeDraft.current = true;
-          appliedName.current = undefined;
-          setDraft('');
+          input.edit(undefined);
           listing.invalidate();
         }
       }
@@ -448,10 +427,7 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
               <SearchControl
                 label="姓名或人员编号"
                 value={draft}
-                onChange={(v) => {
-                  initializeDraft.current = false;
-                  setDraft(v);
-                }}
+                onChange={input.edit}
                 onSearch={() => void apply({}, true)}
               />
             }
@@ -463,7 +439,13 @@ export function EmploymentRegister({ session }: { session: Models['Principal'] }
         }
         messages={
           (error || listing.error) && (
-            <Alert severity="error" action={<Button onClick={() => {setError(''); listing.refresh();}}>重试</Button>}>
+            <Alert severity="error" action={
+              expired ? <Button onClick={() => {
+                input.edit('');
+                update({ref: '', page: '1'}, '');
+              }}>清除查询条件</Button> :
+              <Button onClick={() => {setError(''); listing.refresh();}}>重试</Button>
+            }>
               {error || listing.error}
             </Alert>
           )

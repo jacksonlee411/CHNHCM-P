@@ -1,3 +1,4 @@
+import { nestedTypes, openCatalog } from './catalog-support';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -1610,3 +1611,29 @@ for(const order of ['revoke-first','save-first','proxy-only'] as const){
     }finally{await manager.close();if(native)await native.close();else await clerk.close()}
   });
 }
+
+test('仅有目录资格的客户管理员查看四个类型及父对象', async ({ page }) => {
+  bootstrap();
+  await login(page, loginName);
+  await openCatalog(page);
+  const search = page.getByRole('textbox', { name: '查询对象名称' });
+  for (const item of nestedTypes) {
+    await search.fill(item.name);
+    await search.press('Enter');
+    const row = page.getByRole('grid').getByRole('link', { name: item.name, exact: true });
+    const reading = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/object-catalog/' + item.key);
+    await row.press('Enter');
+    const response = await reading;
+    expect(response.status()).toBe(200);
+    const detail = await response.json();
+    expect(detail.object.key).toBe(item.key);
+    expect(detail).not.toHaveProperty('entryPath');
+    expect(detail).not.toHaveProperty('entryUnavailable');
+    await expect(page.getByRole('heading', { name: item.name, level: 1 })).toBeVisible();
+    await expect(page.getByText(item.parent, { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: '前往办理入口' })).toHaveCount(0);
+    await page.getByRole('link', { name: '返回目录' }).press('Enter');
+    await expect(row).toBeFocused();
+    await expect(search).toHaveValue(item.name);
+  }
+});

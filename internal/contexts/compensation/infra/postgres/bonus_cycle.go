@@ -14,11 +14,15 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const bonusCycleSelect = `SELECT c.id::text,c.policy,closed.recorded_at FROM compensation.bonus_cycle c
+ LEFT JOIN compensation.bonus_cycle_closure closed ON (closed.instance_id,closed.cycle_id)=(c.instance_id,c.id)
+ WHERE c.instance_id=$1 AND c.enterprise_id=$2`
+
 func (s *Store) bonusCycle(ctx context.Context, u *unit, id string) (v c.BonusCycle, e error) {
 	if !f.ValidID(id) {
 		return v, unavailable()
 	}
-	e = u.tx.QueryRow(ctx, "SELECT id::text,policy FROM compensation.bonus_cycle WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3", s.Instance, u.enterprise.ID, id).Scan(&v.ID, &v.BonusPolicy)
+	e = u.tx.QueryRow(ctx, bonusCycleSelect+" AND c.id=$3", s.Instance, u.enterprise.ID, id).Scan(&v.ID, &v.BonusPolicy, &v.ClosedAt)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return v, unavailable()
 	}
@@ -30,25 +34,32 @@ func (s *Store) BonusCycles(ctx context.Context, cred f.Credentials) (out []c.Bo
 		if err := u.requireBonus(ctx, "read"); err != nil {
 			return err
 		}
-		rows, err := u.tx.Query(ctx, "SELECT id::text,policy FROM compensation.bonus_cycle WHERE instance_id=$1 AND enterprise_id=$2 ORDER BY policy->>'effectiveDate' DESC,policy->>'name',id", s.Instance, u.enterprise.ID)
+		rows, err := u.tx.Query(ctx, bonusCycleSelect+" ORDER BY c.policy->>'effectiveDate' DESC,c.policy->>'name',c.id", s.Instance, u.enterprise.ID)
 		if err != nil {
 			return err
 		}
-		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (v c.BonusCycle, e error) { e = r.Scan(&v.ID, &v.BonusPolicy); return })
+		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (v c.BonusCycle, e error) {
+			e = r.Scan(&v.ID, &v.BonusPolicy, &v.ClosedAt)
+			return
+		})
 		return err
 	})
 	return
 }
 
-const bonusLineSelect = `SELECT l.id::text,l.person_id::text,r.version,r.basis,coalesce(a.version,0),coalesce(a.state,'DRAFT'),coalesce(a.cents,0),coalesce(a.reason,''),coalesce(g.id::text,''),coalesce(l.participant_assignment::text,''),coalesce(a.department_pool::text,''),coalesce(gr.fact,g.fact)
- FROM compensation.bonus_line l JOIN LATERAL (SELECT version,basis FROM compensation.bonus_roster WHERE instance_id=l.instance_id AND line_id=l.id ORDER BY version DESC LIMIT 1) r ON true
+const bonusLineDispositions = ` FROM compensation.bonus_line l
  LEFT JOIN LATERAL (SELECT version,state,cents,reason,department_pool FROM compensation.bonus_allocation WHERE instance_id=l.instance_id AND line_id=l.id ORDER BY version DESC LIMIT 1) a ON true
- LEFT JOIN compensation.bonus_grant g ON (g.instance_id,g.line_id)=(l.instance_id,l.id)
- LEFT JOIN LATERAL (SELECT fact FROM compensation.bonus_grant_revision WHERE instance_id=g.instance_id AND grant_id=g.id ORDER BY version DESC LIMIT 1) gr ON true
- WHERE l.instance_id=$1 AND l.cycle_id=$2`
+ LEFT JOIN compensation.bonus_grant g ON (g.instance_id,g.line_id)=(l.instance_id,l.id)`
+
+const bonusCycleLines = " WHERE l.instance_id=$1 AND l.cycle_id=$2"
+
+const bonusLineSelect = `SELECT l.id::text,l.person_id::text,r.version,r.basis,coalesce(a.version,0),coalesce(a.state,'DRAFT'),coalesce(a.cents,0),coalesce(a.reason,''),coalesce(g.id::text,''),coalesce(l.participant_assignment::text,''),coalesce(a.department_pool::text,''),coalesce(gr.fact,g.fact)` + bonusLineDispositions + `
+ JOIN LATERAL (SELECT version,basis FROM compensation.bonus_roster WHERE instance_id=l.instance_id AND line_id=l.id ORDER BY version DESC LIMIT 1) r ON true
+ LEFT JOIN LATERAL (SELECT fact FROM compensation.bonus_grant_revision WHERE instance_id=g.instance_id AND grant_id=g.id ORDER BY version DESC LIMIT 1) gr ON true` + bonusCycleLines
 
 func scanBonusLine(r pgx.Row) (v c.BonusLine, e error) {
 	e = r.Scan(&v.ID, &v.Person, &v.Version, &v.Basis, &v.Allocation, &v.State, &v.Amount, &v.Reason, &v.Grant, &v.Participant, &v.Pool, &v.CurrentGrant)
+	v.CloseIssue = d.BonusCloseIssue(v.State, v.Grant, v.Reason, v.Basis.Issue)
 	return
 }
 func (s *Store) bonusLine(ctx context.Context, u *unit, cycle, id string) (v c.BonusLine, e error) {
@@ -144,12 +155,14 @@ func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, p
 				return err
 			}
 			if line.CurrentGrant != nil {
-				if _, _, e := s.awardTerm(ctx, u, line.CurrentGrant.Assignment, v.Cycle.Effective, false); e != nil {
+				post, _, e := s.awardTerm(ctx, u, line.CurrentGrant.Assignment, v.Cycle.Effective, false)
+				if e != nil {
 					if failure, ok := fault(e); ok && (failure.Status == 403 || failure.Status == 404) {
 						continue
 					}
 					return e
 				}
+				line.CurrentGrant.RecordNumber = post.RecordNumber
 				if slices.Contains(v.Actions, "grant") {
 					if line.State == "GRANTED" {
 						line.PayAssignments, err = s.bonusPayAssignments(ctx, u, v.Cycle, line)
@@ -267,13 +280,16 @@ func (s *Store) BonusPreview(ctx context.Context, cred f.Credentials, id string,
 		if err != nil {
 			return err
 		}
+		if cycle.ClosedAt != nil {
+			return f.Fail(409, "BONUS_CYCLE_CLOSED", "该周期已关闭")
+		}
 		v, err = s.bonusBasis(ctx, u, cycle, in)
 		return err
 	})
 	return
 }
 
-var bonusDuty = map[string]string{"CREATE": "manage", "FREEZE": "manage", "FUND": "budget", "RESERVE": "allocate", "RELEASE": "allocate", "GRANT": "grant", "CORRECT": "grant", "WITHDRAW": "grant", "TRANSFER": "budget", "RETURN": "budget"}
+var bonusDuty = map[string]string{"CLOSE": "manage", "EXIT": "manage", "CREATE": "manage", "FREEZE": "manage", "FUND": "budget", "RESERVE": "allocate", "RELEASE": "allocate", "GRANT": "grant", "CORRECT": "grant", "WITHDRAW": "grant", "TRANSFER": "budget", "RETURN": "budget"}
 
 func (s *Store) BonusAction(ctx context.Context, cred f.Credentials, id, key string, in c.BonusCommand) (out c.BonusReceipt, e error) {
 	duty, ok := bonusDuty[in.Action]
@@ -292,20 +308,29 @@ func (s *Store) BonusAction(ctx context.Context, cred f.Credentials, id, key str
 			if in.Action == "CREATE" {
 				return s.createBonus(ctx, u, in)
 			}
+			if err := u.lock(ctx, "bonus/cycle/"+s.Instance+"/"+id); err != nil {
+				return out, err
+			}
 			cycle, err := s.bonusCycle(ctx, u, id)
 			if err != nil {
 				return out, err
 			}
-			if err = u.lock(ctx, "bonus/cycle/"+s.Instance+"/"+id); err != nil {
-				return out, err
-			}
 			out = c.BonusReceipt{Cycle: id, Action: in.Action}
+			if cycle.ClosedAt != nil && in.Action != "CORRECT" && in.Action != "WITHDRAW" {
+				return out, f.Fail(409, "BONUS_CYCLE_CLOSED", "该周期已关闭")
+			}
+			if in.Action == "CLOSE" {
+				return out, s.closeBonus(ctx, u, cycle)
+			}
 			if in.Action == "TRANSFER" || in.Action == "RETURN" {
 				return out, s.transferBonusPool(ctx, u, cycle, in)
 			}
 			if in.Action == "FUND" {
 				if in.Amount <= 0 || in.Amount > 1e14 || strings.TrimSpace(in.Reference) == "" || len(in.Reference) > 160 {
 					return out, d.Invalid("reference", "请填写拨付原号和正数额度")
+				}
+				if e := s.guardCycleFunding(ctx, u, strings.TrimSpace(in.Reference)); e != nil {
+					return out, e
 				}
 				row, e := u.tx.Exec(ctx, "INSERT INTO compensation.bonus_funding VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", s.Instance, id, strings.TrimSpace(in.Reference), in.Amount)
 				if e == nil && row.RowsAffected() != 1 {
@@ -328,6 +353,32 @@ func (s *Store) BonusAction(ctx context.Context, cred f.Credentials, id, key str
 	})
 	return
 }
+
+// Called under the same cycle lock as line, grant and funding writes. Inspect
+// every row here, including rows the caller cannot read on the worksheet.
+func (s *Store) closeBonus(ctx context.Context, u *unit, cycle c.BonusCycle) error {
+	const dispositions = `SELECT coalesce(a.state,'DRAFT'),coalesce(g.id::text,''),coalesce(a.reason,'')` + bonusLineDispositions + bonusCycleLines
+	rows, err := u.tx.Query(ctx, dispositions, s.Instance, cycle.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var state, grant, reason string
+		if err := rows.Scan(&state, &grant, &reason); err != nil {
+			return err
+		}
+		if d.BonusCloseIssue(state, grant, reason, "") != "" {
+			return f.Fail(409, "BONUS_CLOSE_INCOMPLETE", "周期内仍有未结案行，请核对名单及办理范围")
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_cycle_closure(instance_id,cycle_id,operator_id) VALUES($1,$2,$3)", s.Instance, cycle.ID, u.guard.Principal().ID)
+	return err
+}
+
 func (s *Store) createBonus(ctx context.Context, u *unit, in c.BonusCommand) (out c.BonusReceipt, err error) {
 	if in.Policy == nil {
 		return out, d.Invalid("policy", "请填写周期制度")
@@ -424,7 +475,7 @@ func (s *Store) freezeBonus(ctx context.Context, u *unit, cycle c.BonusCycle, in
 			return out, err
 		}
 	}
-	if prior.Version != in.ExpectedRoster || prior.Allocation != in.ExpectedAllocation || prior.Grant != "" {
+	if prior.Version != in.ExpectedRoster || prior.Allocation != in.ExpectedAllocation || prior.Grant != "" || prior.State == "EXITED" {
 		return out, d.Conflict()
 	}
 	if reflect.DeepEqual(b, prior.Basis) {
@@ -452,18 +503,39 @@ func (s *Store) allocateBonus(ctx context.Context, u *unit, cycle c.BonusCycle, 
 	if in.Action == "CORRECT" || in.Action == "WITHDRAW" {
 		return s.reviseBonusGrant(ctx, u, cycle, line, in)
 	}
-	if in.Action == "GRANT" && line.Grant != "" {
-		out.Grant = line.Grant
-		return out, nil
+	if in.Action == "GRANT" && line.State == "GRANTED" && line.Version == in.ExpectedRoster && line.CurrentGrant != nil {
+		grant := line.CurrentGrant
+		// Two batches may confirm the same reservation. Once the grant changes,
+		// a new request must refer to the current allocation.
+		sameReservation := grant.Revision == "" && in.ExpectedAllocation == line.Allocation-1
+		if sameReservation || in.ExpectedAllocation == line.Allocation {
+			out.Grant, out.Revision = grant.ID, grant.Revision
+			return out, nil
+		}
 	}
-	if line.Version != in.ExpectedRoster || line.Allocation != in.ExpectedAllocation || line.Grant != "" {
+	if line.Version != in.ExpectedRoster || line.Allocation != in.ExpectedAllocation || line.Grant != "" || line.State == "EXITED" {
 		return out, d.Conflict()
 	}
 	pool := line.Pool
 	amount := in.Amount
 	reason := in.Reason
 	state := "RESERVED"
-	if in.Action == "RELEASE" {
+	if in.Action == "EXIT" {
+		reason = strings.TrimSpace(reason)
+		if reason == "" || len([]rune(reason)) > 500 {
+			return out, d.Invalid("reason", "请填写退出依据（最多 500 字）")
+		}
+		switch line.State {
+		case "RESERVED":
+			if err := u.requireBonus(ctx, "allocate"); err != nil {
+				return out, err
+			}
+		case "DRAFT", "RELEASED":
+		default:
+			return out, d.Conflict()
+		}
+		amount, state = 0, "EXITED"
+	} else if in.Action == "RELEASE" {
 		if line.State != "RESERVED" {
 			return out, d.Conflict()
 		}

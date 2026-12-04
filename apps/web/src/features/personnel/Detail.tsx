@@ -1,4 +1,5 @@
-import {offerAccess,offerPath} from '../recruiting/Offers';
+import {offerAccess} from '../recruiting/Offers';
+import {offerPath} from '../recruiting/OfferQuery';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams, useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Box, Button, IconButton, Menu, MenuItem } from '@mui/material';

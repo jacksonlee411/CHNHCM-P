@@ -41,7 +41,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP FUNCTION IF EXISTS access.check_population_mandate();
  DROP FUNCTION IF EXISTS access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[]);
  ALTER TABLE access.principal DROP COLUMN IF EXISTS management_owner;
- DROP TABLE IF EXISTS personnel.history_query;
+ DROP TABLE IF EXISTS recruiting.offer_query,personnel.history_query;
  DROP SCHEMA IF EXISTS configuration CASCADE;
  DROP SCHEMA IF EXISTS worktime,tax,contribution,payment,cost CASCADE;
  DROP SCHEMA IF EXISTS payroll CASCADE;
@@ -54,10 +54,11 @@ func restoreGrantPredecessor(f *fixture) {
  ALTER TABLE access.person_grant DROP CONSTRAINT person_address_type_grant_scope;
  DROP VIEW IF EXISTS access.subject_grant;
  CREATE TABLE access.subject_grant (LIKE fixture.prefix_grant INCLUDING ALL);
- INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT IN ('worktime.attendance','worktime.absence','tax.assess','contribution.assess','payment.reconcile','cost.post') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'bonus.%' AND action NOT LIKE 'awarddelivery.%';
+ INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT IN ('worktime.attendance','worktime.absence','tax.assess','contribution.assess','payment.reconcile','cost.post') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'raise.%' AND action NOT LIKE 'bonus.%' AND action NOT LIKE 'awarddelivery.%';
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.check_attribution_binding(),access.valid_attribution(jsonb),access.valid_pre_attribution_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.valid_pre_raise_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_bonus_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_settlement_permission(uuid,text,uuid,text,text[],text[]);
@@ -67,7 +68,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP FUNCTION IF EXISTS access.valid_pre_trial_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 80 OR version_id IN (82,86)`)
+ DELETE FROM public.goose_db_version WHERE version_id >= 58`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
@@ -75,9 +76,22 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
-		{"before_population_reads", "00082", nil},
+		{"department_grants_release", "00080", []string{"00082", "00086"}},
+		{"before_population_reads", "00080", []string{"00082"}},
 		{"before_trial_save_order", "00080", nil},
 		{"last_pre_attribution_release", "00079", nil},
+		{"main_before_department_grants", "00079", []string{"00081", "00083", "00084", "00085"}},
+		{"offer_query_release", "00079", []string{"00081"}},
+		{"offer_query_with_worksheet", "00079", []string{"00081", "00083"}},
+		{"offer_query_with_closure", "00079", []string{"00081", "00084"}},
+		{"offer_query_with_worksheet_and_closure", "00079", []string{"00081", "00083", "00084"}},
+		{"offer_query_with_allocation", "00079", []string{"00081", "00083", "00085"}},
+		{"raise_and_close_before_offer_query", "00079", []string{"00083", "00084", "00085"}},
+		{"raise_worksheet_release", "00079", []string{"00083"}},
+		{"bonus_revisions_release", "00079", nil},
+		{"bonus_close_release", "00079", []string{"00084"}},
+		{"raise_allocation_release", "00079", []string{"00083", "00085"}},
+		{"worksheet_with_closure", "00079", []string{"00083", "00084"}},
 		{"annual_bonus_release", "00078", nil},
 		{"main_before_bonus", "00077", nil},
 		{"pay_scope_release", "00072", []string{"00076"}},
@@ -129,7 +143,32 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 			must(t, err)
 			var sampleSQL string
 			switch {
-			case tc.prefix == "00079" || tc.prefix == "00080" || tc.prefix == "00082":
+			case slices.Contains(tc.extra, "00084"):
+				_, err = pool.Exec(ctx, `WITH cycle AS (
+					INSERT INTO compensation.bonus_cycle VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'{}') RETURNING instance_id,id
+				) INSERT INTO compensation.bonus_cycle_closure(instance_id,cycle_id,operator_id)
+				  SELECT instance_id,id,gen_random_uuid() FROM cycle`)
+				must(t, err)
+				sampleSQL = "SELECT to_jsonb(t) AS fact, t.xmin::text AS original FROM compensation.bonus_cycle_closure t"
+			case slices.Contains(tc.extra, "00083"):
+				_, err = pool.Exec(ctx, `INSERT INTO compensation.raise_cycle VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'{}');
+					INSERT INTO compensation.raise_pool SELECT instance_id,id,'春季合成拨付','FISCAL',500000 FROM compensation.raise_cycle`)
+				must(t, err)
+				sampleSQL = "SELECT to_jsonb(t) AS fact, t.xmin::text AS original FROM compensation.raise_pool t"
+				if slices.Contains(tc.extra, "00085") {
+					_, err = pool.Exec(ctx, `INSERT INTO compensation.raise_line SELECT instance_id,gen_random_uuid(),id,gen_random_uuid(),gen_random_uuid(),0,'{}' FROM compensation.raise_cycle;
+						INSERT INTO compensation.raise_allocation(instance_id,line_id,version,state,parts,costs,basis_token,operator_id)
+						SELECT instance_id,id,1,'RESERVED','[]','[]','原冻结依据',gen_random_uuid() FROM compensation.raise_line;
+						INSERT INTO compensation.raise_budget_entry SELECT instance_id,line_id,version,'春季合成拨付',450000,0 FROM compensation.raise_allocation`)
+					must(t, err)
+					sampleSQL += " UNION ALL SELECT to_jsonb(t), t.xmin::text FROM compensation.raise_budget_entry t"
+				}
+			case slices.Contains(tc.extra, "00081"):
+				_, err = pool.Exec(ctx, `INSERT INTO recruiting.offer_query(instance_id,subject,session_id,ref,keyword,expires_at)
+					VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'录用查询样例',now()+interval '1 day')`)
+				must(t, err)
+				sampleSQL = "SELECT to_jsonb(t) AS fact, t.xmin::text AS original FROM recruiting.offer_query t"
+			case tc.prefix >= "00079":
 				// The last released schema could already hold a two-post batch. Seed
 				// the original IDs, amounts and receipt before running either upgrade.
 				_, err := pool.Exec(ctx, `INSERT INTO payroll.pay_period VALUES(gen_random_uuid(),gen_random_uuid(),'2027-04-01');
@@ -163,7 +202,7 @@ INSERT INTO payroll.trial_batch SELECT instance_id,subject_id,gen_random_uuid(),
 				var preserved bool
 				must(t, pool.QueryRow(ctx, `SELECT
 					NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
-					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id IN (69,70,71,72,73,74,75,76,77,78,79,80,82,86)) = 14
+					AND (SELECT count(*) FROM public.goose_db_version WHERE is_applied AND version_id BETWEEN 69 AND 86) = 18
 					AND (SELECT count(*) FROM public.goose_db_version) = $1`, currentGooseLedgerRows(t)).Scan(&preserved))
 				if sampleSQL != "" {
 					var intact bool
@@ -178,7 +217,11 @@ INSERT INTO payroll.trial_batch SELECT instance_id,subject_id,gen_random_uuid(),
                     AND NOT access.valid_permission(NULL,'enterprise',NULL,'basepay.adjust','{}',ARRAY['quantity'])
                     AND access.valid_permission(NULL,'enterprise',NULL,'payroll.run',ARRAY['amount'],'{}')
                     AND NOT access.valid_permission(NULL,'person',NULL,'payroll.run',ARRAY['amount'],'{}')
-                    AND access.valid_permission(NULL,'enterprise',NULL,'tax.assess',ARRAY['amount'],'{}')`).Scan(&valid))
+                    AND access.valid_permission(NULL,'enterprise',NULL,'tax.assess',ARRAY['amount'],'{}')
+                    AND access.valid_permission(NULL,'enterprise',NULL,'raise.read',ARRAY['amount'],'{}')
+                    AND access.valid_permission(id,'payroll_attribution',id,'payroll.run',ARRAY['amount'],'{}')
+                    AND access.valid_permission(id,'assignment_population',id,'basepay.read',ARRAY['amount'],'{}')
+                    FROM (SELECT gen_random_uuid() AS id) ids`).Scan(&valid))
 				if !valid {
 					t.Fatal("installed permission rules differ by upgrade order")
 				}
@@ -301,6 +344,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"mutable_bonus_close", `ALTER TABLE compensation.bonus_cycle_closure DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_cycle_closure ENABLE TRIGGER immutable_fact`},
+		{"mutable_raise_roster", `ALTER TABLE compensation.raise_line DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.raise_line ENABLE TRIGGER immutable_fact`},
 		{"mutable_grant_revision", `ALTER TABLE compensation.bonus_grant_revision DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_grant_revision ENABLE TRIGGER immutable_fact`},
 		{"mutable_cash_return", `ALTER TABLE payment.payroll_recovery DISABLE TRIGGER immutable_fact`, `ALTER TABLE payment.payroll_recovery ENABLE TRIGGER immutable_fact`},
 		{"mutable_sealed_result", `ALTER TABLE payroll.sealed_result DISABLE TRIGGER immutable_sealed_result`, `ALTER TABLE payroll.sealed_result ENABLE TRIGGER immutable_sealed_result`},
@@ -317,6 +362,7 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"missing_grade_rate_periods", `ALTER TABLE compensation.grade_rate_period RENAME TO hidden_periods`, `ALTER TABLE compensation.hidden_periods RENAME TO grade_rate_period`},
 		{"unrecorded_compensation_migrations", `DELETE FROM public.goose_db_version WHERE version_id IN (59,60)`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(59,true),(60,true)`},
 		{"mutable_address_type_revision", `ALTER TABLE personnel.address_type_revision DISABLE TRIGGER immutable_revision`, `ALTER TABLE personnel.address_type_revision ENABLE TRIGGER immutable_revision`},
+		{"mutable_bonus_close", `ALTER TABLE compensation.bonus_cycle_closure DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_cycle_closure ENABLE TRIGGER immutable_fact`},
 		{"mutable_grant_revision", `ALTER TABLE access.grant_revision DISABLE TRIGGER immutable_revision`, `ALTER TABLE access.grant_revision ENABLE TRIGGER immutable_revision`},
 		{"missing_f_reserved_versions", `DELETE FROM public.goose_db_version WHERE version_id IN (32,33)`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(32,true),(33,true)`},
 		{"missing_person_profile_table", `ALTER TABLE personnel.document_payload RENAME TO t07_hidden_documents`, `ALTER TABLE personnel.t07_hidden_documents RENAME TO document_payload`},
@@ -344,6 +390,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"function_revision", `ALTER TABLE staffing.job_function_revision DISABLE TRIGGER immutable_revision`, `ALTER TABLE staffing.job_function_revision ENABLE TRIGGER immutable_revision`},
 		{"position_table", `ALTER TABLE staffing.position RENAME TO t07_hidden_position`, `ALTER TABLE staffing.t07_hidden_position RENAME TO position`},
 		{"position_revision", `ALTER TABLE staffing.position_revision DISABLE TRIGGER immutable_revision`, `ALTER TABLE staffing.position_revision ENABLE TRIGGER immutable_revision`},
+		{"unrecorded_trial_save_order", `DELETE FROM public.goose_db_version WHERE version_id=82`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(82,true)`},
+		{"offer_query", `ALTER TABLE recruiting.offer_query RENAME TO missing_offer_query`, `ALTER TABLE recruiting.missing_offer_query RENAME TO offer_query`},
 		{"missing_first", `DELETE FROM public.goose_db_version WHERE version_id=1`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(1,true)`},
 		{"missing_second", `DELETE FROM public.goose_db_version WHERE version_id=2`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(2,true)`},
 		{"geoarea_assigned_code", `ALTER INDEX organization.geoarea_assigned_code RENAME TO t07_hidden_code`, `ALTER INDEX organization.t07_hidden_code RENAME TO geoarea_assigned_code`},

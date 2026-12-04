@@ -1,0 +1,182 @@
+{
+  "round": "r8",
+  "complete": true,
+  "sessions": [
+    {
+      "round": "r8",
+      "role": "admin",
+      "zoom": 100,
+      "observations": [
+        {
+          "test": "bu日期与取消",
+          "out": {
+            "initial": "1900-01-01",
+            "baselineField": "1900-01-01",
+            "untouchedExitPrompt": false,
+            "dateAfterInput": "2000-02-29",
+            "immediateRestore": "1900-01-01",
+            "dateAfterRestore": "1900-01-01",
+            "changedExitPrompt": true,
+            "continuePreservesDate": true,
+            "restoredDateExitPrompt": true,
+            "fieldsCompared": 3,
+            "changedFieldsAfterRestore": [],
+            "returnedTo": "业务单元",
+            "horizontalBodyFits": true
+          }
+        },
+        {
+          "test": "family日期与取消",
+          "out": {
+            "initial": "1900-01-01",
+            "baselineField": "1900-01-01",
+            "untouchedExitPrompt": false,
+            "dateAfterInput": "2000-02-29",
+            "immediateRestore": "1900-01-01",
+            "dateAfterRestore": "1900-01-01",
+            "changedExitPrompt": true,
+            "continuePreservesDate": true,
+            "restoredDateExitPrompt": false,
+            "fieldsCompared": 5,
+            "changedFieldsAfterRestore": [],
+            "returnedTo": "职务系列",
+            "horizontalBodyFits": true
+          }
+        },
+        {
+          "test": "plan日期与取消",
+          "out": {
+            "initial": "1900-01-01",
+            "baselineField": "1900-01-01",
+            "untouchedExitPrompt": false,
+            "dateAfterInput": "2000-02-29",
+            "immediateRestore": "1900-01-01",
+            "dateAfterRestore": "1900-01-01",
+            "changedExitPrompt": true,
+            "continuePreservesDate": true,
+            "restoredDateExitPrompt": false,
+            "fieldsCompared": 5,
+            "changedFieldsAfterRestore": [],
+            "returnedTo": "薪酬计划",
+            "horizontalBodyFits": true
+          }
+        },
+        {
+          "test": "payGroup日期与取消",
+          "out": {
+            "initial": "1900-01-01",
+            "baselineField": "1900-01-01",
+            "untouchedExitPrompt": false,
+            "dateAfterInput": "2000-02-29",
+            "immediateRestore": "1900-01-01",
+            "dateAfterRestore": "1900-01-01",
+            "changedExitPrompt": true,
+            "continuePreservesDate": true,
+            "restoredDateExitPrompt": true,
+            "fieldsCompared": 7,
+            "changedFieldsAfterRestore": [],
+            "returnedTo": "核算基础",
+            "horizontalBodyFits": true
+          }
+        }
+      ],
+      "viewport": [
+        1440,
+        900,
+        1
+      ],
+      "webBuild": "index-FiEmpb4b.js",
+      "startedAt": "2026-12-03T15:53:45.026Z",
+      "complete": true,
+      "finishedAt": "2026-12-03T15:53:51.974Z"
+    },
+    {
+      "round": "r8",
+      "role": "admin",
+      "zoom": 200,
+      "observations": [
+        {
+          "test": "bu日期与取消",
+          "out": {
+            "initial": "1900-01-01",
+            "baselineField": "1900-01-01",
+            "untouchedExitPrompt": false,
+            "dateAfterInput": "2000-02-29",
+            "immediateRestore": "1900-01-01",
+            "dateAfterRestore": "1900-01-01",
+            "changedExitPrompt": true,
+            "continuePreservesDate": true,
+            "restoredDateExitPrompt": true,
+            "fieldsCompared": 3,
+            "changedFieldsAfterRestore": [],
+            "returnedTo": "业务单元",
+            "horizontalBodyFits": true
+          }
+        },
+        {
+          "test": "family日期与取消",
+          "out": {
+            "initial": "1900-01-01",
+            "baselineField": "1900-01-01",
+            "untouchedExitPrompt": false,
+            "dateAfterInput": "2000-02-29",
+            "immediateRestore": "1900-01-01",
+            "dateAfterRestore": "1900-01-01",
+            "changedExitPrompt": true,
+            "continuePreservesDate": true,
+            "restoredDateExitPrompt": false,
+            "fieldsCompared": 5,
+            "changedFieldsAfterRestore": [],
+            "returnedTo": "职务系列",
+            "horizontalBodyFits": true
+          }
+        },
+        {
+          "test": "plan日期与取消",
+          "out": {
+            "initial": "1900-01-01",
+            "baselineField": "1900-01-01",
+            "untouchedExitPrompt": false,
+            "dateAfterInput": "2000-02-29",
+            "immediateRestore": "1900-01-01",
+            "dateAfterRestore": "1900-01-01",
+            "changedExitPrompt": true,
+            "continuePreservesDate": true,
+            "restoredDateExitPrompt": false,
+            "fieldsCompared": 5,
+            "changedFieldsAfterRestore": [],
+            "returnedTo": "薪酬计划",
+            "horizontalBodyFits": true
+          }
+        },
+        {
+          "test": "payGroup日期与取消",
+          "out": {
+            "initial": "1900-01-01",
+            "baselineField": "1900-01-01",
+            "untouchedExitPrompt": false,
+            "dateAfterInput": "2000-02-29",
+            "immediateRestore": "1900-01-01",
+            "dateAfterRestore": "1900-01-01",
+            "changedExitPrompt": true,
+            "continuePreservesDate": true,
+            "restoredDateExitPrompt": true,
+            "fieldsCompared": 7,
+            "changedFieldsAfterRestore": [],
+            "returnedTo": "核算基础",
+            "horizontalBodyFits": true
+          }
+        }
+      ],
+      "viewport": [
+        720,
+        450,
+        2
+      ],
+      "webBuild": "index-FiEmpb4b.js",
+      "startedAt": "2026-12-03T15:53:22.092Z",
+      "complete": true,
+      "finishedAt": "2026-12-03T15:53:30.528Z"
+    }
+  ]
+}
