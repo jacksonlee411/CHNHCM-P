@@ -125,6 +125,8 @@ type RateContext struct {
 	Writable    []string          `json:"writable"`
 }
 type MenuAccess struct {
+	Raise           bool `json:"raise,omitempty"`
+	RaiseManage     bool `json:"raiseManage,omitempty"`
 	Bonus           bool `json:"bonus,omitempty"`
 	BonusManage     bool `json:"bonusManage,omitempty"`
 	Recommendations bool `json:"recommendations"`

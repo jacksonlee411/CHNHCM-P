@@ -1,3 +1,4 @@
+import { RaiseLinks, raisePath } from './RaiseCycles';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, MenuItem, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -164,11 +165,11 @@ const blank: Policy = {
 const group = { p: 2, maxWidth: 1150, mx: 'auto', width: '100%', boxSizing: 'border-box' } as const;
 export function BonusList({
   session,
-  creating = false,
+  creating = false, canRead = true, canRaise = false, canCreateRaise = false,
   canManage,
 }: {
   session: Session;
-  creating?: boolean;
+  creating?: boolean; canRead?: boolean; canRaise?: boolean; canCreateRaise?: boolean;
   canManage: boolean;
 }) {
   const navigate = useNavigate();
@@ -178,7 +179,7 @@ export function BonusList({
     [search, setSearch] = useState(''),
     [page, setPage] = useState(1);
   const cycles = useRead(
-    !creating ? session.subjectId : undefined,
+    !creating && canRead ? session.subjectId : undefined,
     () => api.GET(endpoint).then(unwrap),
     'fresh',
   );
@@ -239,7 +240,7 @@ export function BonusList({
         </Typography>
       }
       bodyLabel={title + '正文'}
-      ready={creating || !!cycles.data}
+      ready={creating || !!cycles.data || canRaise}
       actions={
         creating ? (
           <>
@@ -249,11 +250,13 @@ export function BonusList({
             <Button onClick={() => navigate(bonusPath)}>取消</Button>
           </>
         ) : (
-          canManage && (
+          <>
+          {canCreateRaise && <Button variant="contained" component={Link} to={raisePath+'/new'}>建立调薪周期</Button>}
+          {canManage && (
             <Button variant="contained" component={Link} to={bonusPath + '/new'}>
               建立年度奖金周期
             </Button>
-          )
+          )}</>
         )
       }
     >
@@ -265,6 +268,7 @@ export function BonusList({
         ))}
         {!creating ? (
           <>
+            {canRaise && <RaiseLinks session={session}/>}
             {cycles.data?.map((c) => (
               <Link key={c.id} to={bonusPath + '/' + c.id}>
                 {c.name} · {c.periodFrom} 至 {c.periodThrough}{c.closedAt && ' · 已关闭'}

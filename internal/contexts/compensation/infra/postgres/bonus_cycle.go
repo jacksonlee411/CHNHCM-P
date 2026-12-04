@@ -329,6 +329,9 @@ func (s *Store) BonusAction(ctx context.Context, cred f.Credentials, id, key str
 				if in.Amount <= 0 || in.Amount > 1e14 || strings.TrimSpace(in.Reference) == "" || len(in.Reference) > 160 {
 					return out, d.Invalid("reference", "请填写拨付原号和正数额度")
 				}
+				if e := s.guardCycleFunding(ctx, u, strings.TrimSpace(in.Reference)); e != nil {
+					return out, e
+				}
 				row, e := u.tx.Exec(ctx, "INSERT INTO compensation.bonus_funding VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", s.Instance, id, strings.TrimSpace(in.Reference), in.Amount)
 				if e == nil && row.RowsAffected() != 1 {
 					return out, f.Fail(409, "BONUS_FUNDING", "拨付原号已经使用")

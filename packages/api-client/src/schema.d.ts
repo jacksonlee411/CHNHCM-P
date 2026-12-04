@@ -6183,6 +6183,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compensation/raise-cycles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRaiseCycles"];
+        put?: never;
+        post: operations["createRaiseCycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compensation/raise-cycles/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRaiseCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compensation/raise-cycles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readRaiseCycle"];
+        put?: never;
+        post: operations["applyRaiseAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compensation/raise-cycles/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewRaise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compensation/raise-receipts/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readRaiseReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/compensation/bonus-cycles": {
         parameters: {
             query?: never;
@@ -8487,6 +8567,135 @@ export interface components {
             history: components["schemas"]["PlanRecommendation"][];
             actions: string[];
         };
+        RaisePolicy: {
+            name: string;
+            /** Format: date */
+            fiscalFrom: string;
+            /** Format: date */
+            fiscalThrough: string;
+            /** Format: date */
+            effectiveDate: string;
+            /** Format: date */
+            openDate: string;
+            /** Format: date */
+            closeDate: string;
+        };
+        RaiseCycle: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date */
+            fiscalFrom: string;
+            /** Format: date */
+            fiscalThrough: string;
+            /** Format: date */
+            effectiveDate: string;
+            /** Format: date */
+            openDate: string;
+            /** Format: date */
+            closeDate: string;
+        };
+        RaiseCandidate: {
+            /** Format: uuid */
+            personId: string;
+            name: string;
+            /** Format: uuid */
+            assignmentId: string;
+            recordNumber: number;
+        };
+        RaisePool: {
+            reference: string;
+            measure: string;
+            fundedCents: number;
+        };
+        RaiseBasis: {
+            assignmentSource: string;
+            /** Format: uuid */
+            baseAwardId?: string;
+            /** Format: uuid */
+            baseRevision?: string;
+            monthlyCents: number;
+            issue?: string;
+        };
+        RaiseLine: {
+            canConfirm: boolean;
+            canReadOriginal: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            personId: string;
+            name: string;
+            /** Format: uuid */
+            assignmentId: string;
+            recordNumber: number;
+            allocation: components["schemas"]["RaiseAllocation"];
+            basis: components["schemas"]["RaiseBasis"];
+        };
+        RaisePoolView: {
+            reference: string;
+            measure: string;
+            fundedCents?: number;
+            availableCents?: number;
+            reservedCents?: number;
+            committedCents?: number;
+        };
+        RaiseWorksheet: {
+            actions: string[];
+            cycle: components["schemas"]["RaiseCycle"];
+            lines: components["schemas"]["RaiseLine"][];
+            pools: components["schemas"]["RaisePoolView"][];
+        };
+        CreateRaise: {
+            policy: components["schemas"]["RaisePolicy"];
+            pools: components["schemas"]["RaisePool"][];
+            assignments: string[];
+        };
+        RaisePart: {
+            reason: string;
+            reference: string;
+            monthlyCents: number;
+        };
+        RaiseDraft: {
+            /** Format: uuid */
+            lineId: string;
+            parts: components["schemas"]["RaisePart"][];
+        };
+        RaiseImpact: {
+            newMonthlyCents: number;
+            fiscalCents: number;
+            annualCents: number;
+        };
+        RaiseAction: {
+            /** @enum {string} */
+            action: "RESERVE" | "RELEASE" | "CONFIRM";
+            /** Format: uuid */
+            lineId: string;
+            expectedVersion: number;
+            parts?: components["schemas"]["RaisePart"][];
+        };
+        RaiseAllocation: {
+            impact?: components["schemas"]["RaiseImpact"];
+            version: number;
+            state: string;
+            parts?: components["schemas"]["RaisePart"][];
+            /** Format: uuid */
+            awardId?: string;
+            /** Format: uuid */
+            revision?: string;
+            /** Format: uuid */
+            awardSubmission?: string;
+        };
+        RaiseReceipt: {
+            /** Format: uuid */
+            lineId?: string;
+            version?: number;
+            /** Format: uuid */
+            awardId?: string;
+            /** Format: uuid */
+            revision?: string;
+            /** Format: uuid */
+            cycleId: string;
+        };
         BonusPolicy: {
             /** @enum {string} */
             participation?: "PERSON" | "ASSIGNMENT";
@@ -8665,6 +8874,8 @@ export interface components {
         };
         CompensationMenu: {
             bonus?: boolean;
+            raise?: boolean;
+            raiseManage?: boolean;
             bonusManage?: boolean;
             recommendations: boolean;
             gradeRates: boolean;
@@ -30698,6 +30909,240 @@ export interface operations {
                 };
             };
             /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listRaiseCycles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 调薪办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaiseCycle"][];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createRaiseCycle: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRaise"];
+            };
+        };
+        responses: {
+            /** @description 调薪办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaiseReceipt"];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listRaiseCandidates: {
+        parameters: {
+            query: {
+                effectiveDate: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 调薪办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaiseCandidate"][];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readRaiseCycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 调薪办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaiseWorksheet"];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    applyRaiseAction: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaiseAction"];
+            };
+        };
+        responses: {
+            /** @description 调薪办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaiseReceipt"];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewRaise: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaiseDraft"];
+            };
+        };
+        responses: {
+            /** @description 调薪办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaiseImpact"];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readRaiseReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 调薪办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaiseReceipt"];
+                };
+            };
+            /** @description 办理失败 */
             default: {
                 headers: {
                     [name: string]: unknown;

@@ -800,6 +800,63 @@ type CompensationPlanVersion struct {
 	RecordedAt       pgtype.Timestamptz
 }
 
+type CompensationRaiseAllocation struct {
+	InstanceID   string
+	LineID       string
+	Version      int32
+	State        string
+	Parts        []byte
+	Costs        []byte
+	BasisToken   string
+	AwardID      *string
+	Revision     *string
+	SubmissionID *string
+	OperatorID   string
+	RecordedAt   pgtype.Timestamptz
+}
+
+type CompensationRaiseBudgetEntry struct {
+	InstanceID     string
+	LineID         string
+	Version        int32
+	Reference      string
+	ReservedDelta  int64
+	CommittedDelta int64
+}
+
+type CompensationRaiseCycle struct {
+	InstanceID   string
+	ID           string
+	EnterpriseID string
+	Policy       []byte
+}
+
+type CompensationRaiseLine struct {
+	InstanceID   string
+	ID           string
+	CycleID      string
+	AssignmentID string
+	PersonID     string
+	RecordNumber int32
+	Basis        []byte
+}
+
+type CompensationRaisePool struct {
+	InstanceID string
+	CycleID    string
+	Reference  string
+	Measure    string
+	Funded     int64
+}
+
+type CompensationRaiseReceipt struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	Digest     []byte
+	Fact       []byte
+}
+
 type ConfigurationPlanRecommendationPeriod struct {
 	InstanceID    string
 	EnterpriseID  string
