@@ -2,6 +2,8 @@
 
 六个开发分支共用公共仓的 `migration-registry`。已获授权的实施任务需要新增迁移时，责任工作树直接运行登记工具，向公共 `migration-registry` 推送本次领号记录，无需另行请求授权。登记内容包括负责分支、迁移名称、用途和依赖，取得远端接受的编号后创建 SQL。产品分支推送、合并和发布沿用[交付授权规则](../../docs/adr/003-implementation-stages.md)。并发领号由登记工具刷新重试。合入公共主线后登记为 `merged`。[领号与状态更新](https://github.com/jacksonlee411/CHNHCM-P/blob/migration-registry/docs/README.md)
 
+设计迁移时，新字段用具名列或明细表。未获逐列明确授权的存量 JSONB 必须整改。升级原库、核对历史结果并退出旧列后，在对应行登记迁移和验证证据。引入或扩大使用 JSONB 须核对具体物理列的有效授权，复制已有表也适用。[004 字段选型与授权登记](../../docs/architecture/004-repository-layout.md#jsonb) · [517 逐列整改清单](../../docs/plans/517-jsonb-column-remediation.md#column-register)
+
 2026-11-14合并国家目录、G3和部门树：保留00009国家目录、00010国家字段精简、00011必要行政区划；部门树索引由分支内00010顺延为00012，SQL内容保持。当前未对外交付的开发迁移按025统一整理，旧报告编号及原环境证据保留，不自动升级固定环境。
 
 2026-11-14时点运行程序要求m02-compact-5及完整00001—00012；显式upgrader允许同模型00001—00002至00001—00011的连续前缀推进。API/Worker不执行迁移，未知版本、空洞及旧模型拒绝。原d分支[1—8,10]不属于当前连续前缀，不接入现有d持久库；开发验证在独立空库进行。模型6未采纳决定见[记录](../../docs/verification/135-model5-and-20-record-adoption.md)。

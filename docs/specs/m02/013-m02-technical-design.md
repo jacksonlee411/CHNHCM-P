@@ -586,7 +586,9 @@ ADD的no_change从原执行意图及observedSource定位原锚点，不写入请
 
 每次真实BU变化只产生一个`BusinessUnitSourceChanged`，信封包含eventId、instanceId、aggregateId、aggregateRevision/source_no、sourceVersion、correlationId及动作。CREATE及全部维护命令统一使用当前schemaVersion＝2，携带第3.6节dataAffectedRanges、structuralChanges及前后来源安全引用；联合另有逐项source_change_item引用。CREATE无前来源，数据影响为首条生效日起的完整区间，结构为新增首条；维护允许业务值差异为空但结构非空，不把分离区间合成一个范围。敏感正文通过当前授权的来源查询读取。
 
-Outbox以一份当前`impact` JSON保存完整影响，`data_affected_ranges datemultirange`与`structural_changes jsonb`由数据库从该输入生成存储投影，两列非空且不得同时为空；不接受额外输入或应用双写，投影不得成为第二个事实源。不保留单范围affected_range或v1分支。Go负责精确集合、结构枚举/引用及与完整来源差异一致，DB CHECK保护唯一当前版本、列组合及JSON数组形态，来源封口仍有效。创建、单条维护和联合同步更新存储、API及客户端；未接入消费者的真实投递/采用仍不计通过。
+以下列名描述早期 Outbox 设计。现行物理布局见第 3.1、6.3 节。新增或扩展持久字段须遵循[004 字段选型与逐列授权](../../architecture/004-repository-layout.md#jsonb)。
+
+该设计以一份 `impact` JSON 保存完整影响，`data_affected_ranges datemultirange` 与 `structural_changes jsonb` 由数据库从该输入生成存储投影，两列非空且不得同时为空。禁止额外输入或应用双写，投影不得成为第二个事实源。单范围 affected_range 和 v1 分支已退出。Go 负责精确集合、结构枚举及引用与完整来源差异一致，DB CHECK 保护唯一当前版本、列组合及 JSON 数组形态，来源封口仍有效。创建、单条维护和联合同步更新存储、API 及客户端。未接入消费者的真实投递和采用仍不计通过。
 
 当前实际写入口为企业受控初始化、BU创建、资料新增、更正、改日、删除、停用、重新启用、联合修订及提交结果查回/封闭，经过Organization用例核验企业和BU内来源关系；实际范围见010及各批报告。M03/M04、付款、税费和其他消费者没有写入口，不调用恒为空的虚假引用服务。后续消费者若要建立引用，必须先通过 M02 公开资格端口加入同事务日期/版本守卫；其采用记录和 Inbox 仍归消费者，另行验证后才能宣称接入。
 

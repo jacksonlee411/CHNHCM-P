@@ -23,7 +23,9 @@
 
 ## 待启动计划
 
-当前登记为零。
+| 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
+| --- | --- | --- | --- |
+| [517 存量 JSONB 字段逐列整改清单](../../plans/517-jsonb-column-remediation.md) | active | not_started | 原位 |
 
 <a id="catalog-review"></a>
 
@@ -146,7 +148,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（110）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
+[业务验收（110）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -608,6 +610,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 004、517 | [CHNHCM-517 存量 JSONB 整改清单复核](../../verification/517-jsonb-remediation-register-review.md) | 2026-12-04 定稿 | 126 个完整列名与基线实库逐一相符，全部待整改，已整改和逐列授权均为零。数据库迁移尚未启动。 | 本仓报告 |
+| 004、013、025、316 | [CHNHCM-004 JSONB 字段选型与存量核对](../../verification/004-jsonb-column-review.md) | 2026-12-04 定稿 | 基线有 126 个 JSONB 物理列。004 本次授权清单为空，存量按所属对象逐步迁出。 [后续记录](../../verification/517-jsonb-remediation-register-review.md) | 本仓报告 |
 | 005 | [CHNHCM-005 固定分支主线分工登记复核](../../verification/005-fixed-branch-workstreams.md) | 2026-12-03 定稿 | 已登记 A 的 X03 主线，B 至 F 的长期分工待确认。 | 本仓报告 |
 | 014、005、006、134 | [CHNHCM-014 文档、来源与变更治理复核](../../verification/014-document-and-asset-governance.md) | 2026-11-29 定稿 | 五项初评问题及后续同类问题已修复。四轮自审核对了合同、来源、采用范围及历史证据，末轮未发现新增问题。私有附件按对象元数据查证。 | 本仓报告，部分原件需权限 |
 | 405、012、119、003、502、124 | [CHNHCM-405 从人员名录提炼列表标准的评审与复验](../../verification/405-list-standards-review.md) | 2026-11-27 定稿 | 从人员名录提炼列表、部门树和验收样本标准。勾选时序及跨页返回两轮首败均保留。第 21 人及第 21 份任职返回经隔离实库复验，4496 已更新。 [后续记录](../../verification/142-retired-desktop-conditions.md) | 本仓报告，部分原件需权限 |

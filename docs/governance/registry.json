@@ -165,15 +165,15 @@
       "status": "active",
       "type": "architecture",
       "modules": [],
-      "scope": "仓库目录、上下文归属及代码依赖方向",
+      "scope": "仓库目录、上下文归属、代码依赖及迁移职责。持久字段使用具名列或明细表，JSONB 须逐列明确授权，未获授权的存量列必须整改并以实库证据销项。",
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
-        "reviewer": "Codex 按用户委托分轮复核",
-        "scope": "M02 国家与行政区公开端口、M01 路径复核及原采用，M09 任期定薪的唯一写者和 214 验证边界，以及两种 00061 的前向升级入口。",
+        "date": "2026-12-04",
+        "reviewer": "Codex 按用户指定的选型原则自审",
+        "scope": "第 4.1 节的具名列、明细与原修订、JSONB 逐列授权、全部未授权存量强制整改和证据销项。基线 126 项均列入 517。",
         "result": "accepted",
-        "evidence": "docs/verification/004-domain-contracts-and-replay.md"
+        "evidence": "docs/verification/517-jsonb-remediation-register-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -497,11 +497,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
-        "scope": "本次仅核对 M02 对公共角色按日生效及本份对象范围的引用。",
+        "date": "2026-12-04",
+        "reviewer": "Codex（本次自审）",
+        "scope": "仅核对第 4.4 节早期 Outbox 列名与第 3.1、6.3 节现行物理布局的关系，以及对 004 字段选型规则的引用。",
         "result": "accepted",
-        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+        "evidence": "docs/verification/004-jsonb-column-review.md"
       },
       "execution_status": null,
       "superseded_by": [
@@ -5132,6 +5132,46 @@
         "reason": "012、207、212 和 505 承接现行维护交互；逐项菜单结果及固定入口由验收记录承接。",
         "previous_path": "docs/plans/516-cross-object-maintenance.md"
       }
+    },
+    {
+      "id": "CHNHCM-517",
+      "title": "存量 JSONB 字段逐列整改清单",
+      "path": "docs/plans/517-jsonb-column-remediation.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "F 分支维护清单，各物理表所属领域负责整改与验证",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M14",
+        "M15",
+        "X02",
+        "X03"
+      ],
+      "scope": "逐列登记 13 个域现有 JSONB 物理列的对象、强制整改去向和销项条件，跟踪具名列、明细表、原修订投影及核实后退役的实施证据。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-04",
+        "reviewer": "Codex（规则与清单自审）",
+        "scope": "对齐基线全部物理列、对象、整改去向和可复核的销项条件，确认计划编制与实际数据库迁移的边界。",
+        "result": "accepted",
+        "evidence": "docs/verification/517-jsonb-remediation-register-review.md"
+      },
+      "execution_status": "not_started",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     }
   ],
   "first_slice": {
@@ -5146,6 +5186,90 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/517-jsonb-remediation-register-review.md",
+        "related_documents": [
+          "CHNHCM-004",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "5e4ef69fe7e5d7ff803aa36ec2f49a971ecd1ace",
+        "working_tree": "dirty",
+        "change_description": "004 补入存量强制整改与证据销项条款，517 建立以现有物理列为键的整改清单。",
+        "environment": "wt-dev-f，m01-profile-f 的 PostgreSQL 系统目录和本分支已交付的 Go、SQL。",
+        "scope": "核对逐列清单的覆盖、对象与整改去向、例外和迁移销项边界。",
+        "purpose": "governance",
+        "conclusion": "126 个完整列名与基线实库逐一相符，全部待整改，已整改和逐列授权均为零。数据库迁移尚未启动。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "pg_catalog、information_schema 和清单的完整列名三方相同。126 行的四类去向和逐行状态均已核对。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-remediation-register-review.md"
+          },
+          {
+            "check": "首次定位检查发现六个选择草稿的依据链接指向函数前的空行。",
+            "result": "failed",
+            "evidence": "docs/verification/517-jsonb-remediation-register-review.md"
+          },
+          {
+            "check": "修正后 252 个定义及读写或模型依据的位置全部通过。工资日历原修订、选择条件及空列退役边界逐例走查。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-remediation-register-review.md"
+          },
+          {
+            "check": "make docs 的 227 项脚本测试、仓库文档检查和 git diff --check。",
+            "result": "passed",
+            "evidence": "docs/verification/517-jsonb-remediation-register-review.md"
+          }
+        ],
+        "limitations": [
+          "仅核对规则、清单和当前读写依据，数据库改造及存量回填尚未实施。"
+        ]
+      },
+      {
+        "path": "docs/verification/004-jsonb-column-review.md",
+        "follow_up": "docs/verification/517-jsonb-remediation-register-review.md",
+        "related_documents": [
+          "CHNHCM-004",
+          "CHNHCM-013",
+          "CHNHCM-025",
+          "CHNHCM-316"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "5e4ef69fe7e5d7ff803aa36ec2f49a971ecd1ace",
+        "working_tree": "dirty",
+        "change_description": "在 F 树修订 004 的物理列选型规则，并补充对象建模、迁移和开发入口。",
+        "environment": "wt-dev-f，m01-profile-f 的 PostgreSQL 18.6，只读查询系统目录及迁移账本。",
+        "scope": "持久属性与明细的选型、JSONB 逐列授权、已有列的兼容范围与规则评审样本。",
+        "purpose": "governance",
+        "conclusion": "基线有 126 个 JSONB 物理列。004 本次授权清单为空，存量按所属对象逐步迁出。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "从固定库系统目录核对 JSON 和 JSONB 物理列，并比对工资组、付款指令及 M02 文档所述投影。",
+            "result": "passed",
+            "evidence": "docs/verification/004-jsonb-column-review.md"
+          },
+          {
+            "check": "按字段、明细、原修订、旧列加键、复制表、外部回执与临时 JSON 参数复核授权边界。",
+            "result": "passed",
+            "evidence": "docs/verification/004-jsonb-column-review.md"
+          },
+          {
+            "check": "make docs 的 227 项脚本测试、仓库文档检查及 git diff --check。",
+            "result": "passed",
+            "evidence": "docs/verification/004-jsonb-column-review.md"
+          }
+        ],
+        "limitations": [
+          "检查范围为规范和基线结构，未执行数据迁移。"
+        ]
+      },
       {
         "path": "docs/verification/226-cost-action-keyboard.md",
         "related_documents": [
