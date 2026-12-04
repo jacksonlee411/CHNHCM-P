@@ -46,6 +46,9 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
       displayName: '036 委派管理员',
       password: 'admin1234567',
     });
+    const definition = await postAwardFixture(page, 'payroll/definitions', {
+      code: 'D' + tag, name: '本期月薪 ' + tag, frequency: 'MONTH', currency: 'CNY', runType: 'REGULAR', from: '1900-01-01',
+    });
     const groups = [];
     const revisions = new Map<string, string>();
     for (let i = 0; i < 21; i++) {
@@ -53,6 +56,7 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
       const group = await postAwardFixture(page, 'payroll/groups', {
         code,
         name: '月薪 ' + code,
+        definitionId: definition.id,
         from: '2026-11-01',
         employerId: sample.employerId,
         basis: i === 20 ? 'WEEKDAYS' : 'CALENDAR',
@@ -148,6 +152,22 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
       ),
     ).toBe('0');
     await selectGroups(false);
+    const nextDefinition = await postAwardFixture(page, 'payroll/definitions', {
+      ...definition, expectedVersion: definition.revision, name: '新版月薪 ' + tag, from: '2099-01-01',
+    });
+    const start = page.getByLabel('开始，留空即生效', { exact: false });
+    const warning = page.getByText(/在所选起授日或当前委派内已不可用/);
+    for (const [date, name] of [['2099-03-01T09:00', nextDefinition.name], ['', definition.name]]) {
+      await start.fill(date);
+      await expect(warning).toBeVisible();
+      const picker = await open('工资定义');
+      const version = picker.getByRole('radio', { name: new RegExp(name) });
+      await expect(version).not.toBeChecked();
+      await version.check();
+      await picker.getByRole('button', { name: '应用选择' }).click();
+      await expect(warning).toHaveCount(0);
+      await expect(page.getByText(groups[0].code + ' · ' + groups[0].name, { exact: true })).toBeVisible();
+    }
     await page.locator('button[form=security-command-form]').click();
     const row = page.locator('.access-grant').filter({ hasText: role });
     await expect(row).toContainText('生效中');
@@ -206,6 +226,13 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
     };
     await switchUser(login);
     await deskRow(page, name, sample.assignment);
+    const sources = page.locator('details').filter({has:page.getByText('本期工资来源', {exact:true})});
+    await sources.locator('summary').press('Enter');
+    const original = sources.getByRole('link', {name:'查看核定原件'});
+    await original.press('Enter');
+    await expect(page.getByRole('heading', {name:'首次定薪原件'})).toBeVisible();
+    await btn('返回工资工作台').press('Enter');
+    await expect(original).toBeFocused();
     const done = page.waitForResponse(
       (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/trials'),
     );

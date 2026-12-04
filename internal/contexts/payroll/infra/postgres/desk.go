@@ -454,7 +454,7 @@ func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p
 	out := make([]p.TrialSummary, 0, len(entries))
 	for _, v := range entries {
 		if !general {
-			ok, e := u.originalPermit(ctx, "read", v.trial)
+			ok, e := s.originalPermit(ctx, u, "read", v.trial)
 			if e != nil {
 				return nil, e
 			}

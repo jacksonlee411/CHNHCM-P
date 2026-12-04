@@ -197,6 +197,7 @@ type Line struct {
 
 // AttributionSegment records every applicable share, including intervals without an earning line.
 type AttributionSegment struct {
+	BonusGrant string `json:"bonusGrantId,omitempty"`
 	foundation.Period
 	Payer              string `json:"payerId"`
 	Definition         string `json:"definitionId"`

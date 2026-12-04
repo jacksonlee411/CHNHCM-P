@@ -111,19 +111,17 @@ function PayrollPicker({
     lastChoice.current = v.id;
     if (dimension === 'payers')
       setDraft(
-        v.id === draft.payer.id ? draft : { ...emptyPayrollScope(), payer: v },
+        { ...(v.id === draft.payer.id ? draft : emptyPayrollScope()), payer: v },
       );
     else if (dimension === 'definitions')
       setDraft(
-        v.id === draft.definition.id
-          ? draft
-          : { ...draft, definition: v, groups: [] },
+        { ...draft, definition: v, groups: v.id === draft.definition.id ? draft.groups : [] },
       );
     else
       setDraft({
         ...draft,
         groups: checked
-          ? [...draft.groups, v]
+          ? [...draft.groups.filter((g) => g.id !== v.id), v]
           : draft.groups.filter((g) => g.id !== v.id),
       });
   }
@@ -163,7 +161,7 @@ function PayrollPicker({
                   type={dimension === 'groups' ? 'checkbox' : 'radio'}
                   value={v.id}
                   name="payroll-scope-choice"
-                  checked={chosen.some((item) => item.id === v.id)}
+                  checked={chosen.some((item) => item.id === v.id && item.revision === v.revision)}
                   onChange={(e) => choose(v, e.target.checked)}
                 />
                 {title(v)}

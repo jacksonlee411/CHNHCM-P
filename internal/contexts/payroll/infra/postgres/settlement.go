@@ -75,7 +75,23 @@ func (s *Store) settlementHead(ctx context.Context, u *unit, person, period stri
 	return
 }
 func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement, write bool) error {
-	for _, t := range v.Trials {
+	if v.Previous != "" {
+		// Earnings and net deltas carry the preceding result's amounts even
+		// when that assignment or its group is absent from the new result.
+		var previous p.Settlement
+		err := u.tx.QueryRow(ctx, "SELECT fact FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 AND person_id=$3 AND period_id=$4", s.Instance, v.Previous, v.Person, v.Period).Scan(&previous)
+		if err != nil {
+			return err
+		}
+		if err := s.authorizeSettlementTrials(ctx, u, previous.Trials, false); err != nil {
+			return err
+		}
+	}
+	return s.authorizeSettlementTrials(ctx, u, v.Trials, write)
+}
+
+func (s *Store) authorizeSettlementTrials(ctx context.Context, u *unit, trials []p.Trial, write bool) error {
+	for _, t := range trials {
 		_, rights, e := s.assignmentRights(ctx, u, t.Assignment, write)
 		if e != nil {
 			return e
@@ -83,7 +99,7 @@ func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement
 		if !rights.CanRead("history") {
 			return forbidden()
 		}
-		if e = u.requireOriginal(ctx, t, write); e != nil {
+		if e = s.requireOriginal(ctx, u, t, write); e != nil {
 			return e
 		}
 	}
@@ -221,6 +237,24 @@ func sameSettlementInputs(a, b p.Settlement) bool {
 			v.Trials[i].Submission = ""
 		}
 	}
+	// Compare legacy originals on the evidence their writer actually stored.
+	// Monetary lines still compare their exact group, membership, calendar and
+	// source revisions. Both modern snapshots must match every regular segment.
+	for i := range a.Trials {
+		if i >= len(b.Trials) || a.Trials[i].Assignment != b.Trials[i].Assignment {
+			return false
+		}
+		left, right := &a.Trials[i], &b.Trials[i]
+		if len(left.Attributions) == 0 || len(right.Attributions) == 0 {
+			left.Attributions, right.Attributions = nil, nil
+		} else if a.BonusOnly && b.BonusOnly {
+			// Separately paid bonus segments repeat the frozen bonus line.
+			// Originals from before that annotation still have the same line.
+			for _, t := range []*p.Trial{left, right} {
+				t.Attributions = slices.DeleteFunc(slices.Clone(t.Attributions), func(part p.AttributionSegment) bool { return part.BonusGrant != "" })
+			}
+		}
+	}
 	x, e := json.Marshal(a)
 	y, err := json.Marshal(b)
 	return e == nil && err == nil && bytes.Equal(x, y)
@@ -254,7 +288,8 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 				return v, e
 			}
 			if head.ID != "" {
-				if e = s.authorizeSettlement(ctx, u, head, true); e != nil {
+				// This command uses the head's wages, not its delta against an older result.
+				if e = s.authorizeSettlementTrials(ctx, u, head.Trials, true); e != nil {
 					return v, e
 				}
 			}

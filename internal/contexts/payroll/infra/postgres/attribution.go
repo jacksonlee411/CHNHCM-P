@@ -109,7 +109,12 @@ func (u *unit) permitsAttributions(ctx context.Context, action, id string, facts
 	if len(facts) == 0 {
 		return false, nil
 	}
+	seen := make(map[a.PayrollAttribution]bool)
 	for _, fact := range facts {
+		if seen[fact] {
+			continue
+		}
+		seen[fact] = true
 		d, e := u.guard.Decide(ctx, a.Intent{Kind: "payroll-target", EnterpriseID: u.enterprise, Action: "payroll." + action, PayrollAssignment: id, Attribution: &fact})
 		if e != nil || !d.Allowed || action == "read" && !slices.Contains(d.ReadFields, "amount") {
 			return false, e
@@ -133,20 +138,107 @@ func (s *Store) periodPermit(ctx context.Context, u *unit, action, id string, sp
 	return u.permitsAttributions(ctx, action, id, facts)
 }
 
-// Each original monetary line carries its adopted member, including split shares.
-// A legacy original without this evidence remains accessible under its independent assignment rights.
-func (u *unit) originalPermit(ctx context.Context, action string, t p.Trial) (bool, error) {
+func (s *Store) legacyTrialSegments(ctx context.Context, t p.Trial) ([]p.AttributionSegment, error) {
+	month := monthPeriod(t.Month)
+	active := []f.Period{month}
+	// A historical bonus supplement could replace the regular assignment
+	// source with the bonus day's source. It cannot narrow the regular term.
+	if f.ValidID(t.AssignmentSource) && !slices.ContainsFunc(t.Lines, func(l p.Line) bool { return l.Bonus != nil }) {
+		var err error
+		active, err = s.Assignments.OriginalPayPeriods(ctx, t.Assignment, t.AssignmentSource, month)
+		if err != nil {
+			return nil, err
+		}
+	}
+	var out []p.AttributionSegment
+	for _, window := range active {
+		parts := reconstructLegacySegments(t.Lines, window)
+		if len(parts) == 0 {
+			return nil, nil
+		}
+		out = append(out, parts...)
+	}
+	return out, nil
+}
+
+// reconstructLegacySegments uses only immutable monetary line evidence. A missing
+// day cannot be assumed inactive, and two earnings for one share count only once.
+func reconstructLegacySegments(lines []p.Line, window f.Period) []p.AttributionSegment {
+	var cuts []string
+	for _, line := range lines {
+		cuts = append(cuts, line.From, line.Until)
+	}
+	var segments []p.AttributionSegment
+	for _, span := range window.Split(cuts) {
+		shares := make(map[string]p.AttributionSegment)
+		var membership string
+		total := new(big.Rat)
+		for _, line := range lines {
+			if line.Bonus != nil || !line.Period.Includes(span.From) {
+				continue
+			}
+			m := line.Member
+			if m == nil || m.Membership == "" || membership != "" && membership != m.Membership {
+				return nil
+			}
+			membership = m.Membership
+			part := memberSegment(span, m)
+			if part.Payer == "" || part.Definition == "" || part.Group == "" || part.GroupRevision == "" || part.DefinitionRevision == "" {
+				return nil
+			}
+			if prior, ok := shares[part.Group]; ok {
+				if prior != part {
+					return nil
+				}
+				continue
+			}
+			share, ok := new(big.Rat).SetString(part.Percent)
+			if !ok || share.Sign() <= 0 {
+				return nil
+			}
+			total.Add(total, share)
+			shares[part.Group] = part
+			segments = append(segments, part)
+		}
+		if total.Cmp(big.NewRat(100, 1)) != 0 {
+			return nil
+		}
+	}
+	return segments
+}
+
+func memberSegment(span f.Period, m *p.MemberBasis) p.AttributionSegment {
+	// Early group-based trials pinned the definition on the group itself.
+	revision := m.Group.DefinitionRevision
+	if m.Processing != nil {
+		revision = m.Processing.Revision
+	}
+	return p.AttributionSegment{Period: span, Payer: m.Group.Employer, Definition: m.Group.Definition,
+		Group: m.Group.ID, Membership: m.Membership, GroupRevision: m.Group.Revision,
+		DefinitionRevision: revision, Percent: m.Percent}
+}
+
+func (s *Store) originalPermit(ctx context.Context, u *unit, action string, t p.Trial) (bool, error) {
 	ok, err := u.permits(ctx, action, t.Assignment, "")
 	if err != nil || ok {
 		return ok, err
 	}
-	var facts []a.PayrollAttribution
-	if len(t.Attributions) > 0 {
-		for _, part := range t.Attributions {
-			facts = append(facts, a.PayrollAttribution{Payer: part.Payer, Definition: part.Definition, Group: part.Group})
+	segments := t.Attributions
+	if len(segments) == 0 {
+		segments, err = s.legacyTrialSegments(ctx, t)
+		if err != nil {
+			return false, err
 		}
-		return u.permitsAttributions(ctx, action, t.Assignment, facts)
+		if len(segments) == 0 {
+			return false, nil
+		}
 	}
+	var facts []a.PayrollAttribution
+	for _, part := range segments {
+		facts = append(facts, a.PayrollAttribution{Payer: part.Payer, Definition: part.Definition, Group: part.Group})
+	}
+	// Previously sealed bonus supplements can have complete regular segments
+	// but omit the group of a separately paid bonus.
 	for _, line := range t.Lines {
 		if line.Member == nil {
 			return false, nil
@@ -156,8 +248,8 @@ func (u *unit) originalPermit(ctx context.Context, action string, t p.Trial) (bo
 	}
 	return u.permitsAttributions(ctx, action, t.Assignment, facts)
 }
-func (u *unit) requireOriginal(ctx context.Context, t p.Trial, run bool) error {
-	ok, e := u.originalPermit(ctx, "read", t)
+func (s *Store) requireOriginal(ctx context.Context, u *unit, t p.Trial, run bool) error {
+	ok, e := s.originalPermit(ctx, u, "read", t)
 	if e != nil {
 		return e
 	}
@@ -165,7 +257,7 @@ func (u *unit) requireOriginal(ctx context.Context, t p.Trial, run bool) error {
 		return missing()
 	}
 	if run {
-		ok, e = u.originalPermit(ctx, "run", t)
+		ok, e = s.originalPermit(ctx, u, "run", t)
 		if e != nil {
 			return e
 		}
@@ -211,7 +303,7 @@ func (s *Store) CanReadTimeSource(ctx context.Context, guard a.Guard, enterprise
 			return false, e
 		}
 		for _, t := range trials {
-			ok, e := u.originalPermit(ctx, "read", t)
+			ok, e := s.originalPermit(ctx, u, "read", t)
 			if ok || e != nil {
 				return ok, e
 			}

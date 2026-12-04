@@ -116,6 +116,25 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 	return out, nil
 }
 
+// OriginalPayPeriods projects only the dates of the pinned M04 revision.
+func (s *Store) OriginalPayPeriods(ctx context.Context, assignment, source string, span foundation.Period) ([]foundation.Period, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT lower(active)::text, upper(active)::text FROM (
+        SELECT period * daterange($4,$5,'[)') AS active FROM staffing.assignment_segment
+        WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period && daterange($4,$5,'[)')
+    ) segments ORDER BY lower(active)`, s.Instance, assignment, source, span.From, span.Until)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (v foundation.Period, err error) {
+		err = row.Scan(&v.From, &v.Until)
+		return
+	})
+}
+
 // PayCoverageChanged compares the immutable term segments actually covering this payroll period.
 func (s *Store) PayCoverageChanged(ctx context.Context, enterprise, subject, id, source, today string, period foundation.Period) (bool, error) {
 	current, err := s.PayAssignment(ctx, enterprise, subject, id, period.From, today, false)

@@ -16248,6 +16248,7 @@ components:
       additionalProperties: false
       required: [from, until, payerId, definitionId, groupId, membershipRevision, groupRevision, definitionRevision, percent]
       properties:
+        bonusGrantId: {type: string, format: uuid}
         from: {type: string, format: date}
         until: {type: string, format: date}
         payerId: {type: string, format: uuid}

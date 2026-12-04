@@ -5120,6 +5120,11 @@
             "check": "4631 双岗工资并发读取曾返回 503，工时共享读取及确认独占经两会话复验",
             "result": "passed",
             "evidence": "docs/verification/data/036-payroll-scope/verification.json"
+          },
+          {
+            "check": "实施评审整改：跨组差额、奖金单发、旧原件与候选、授权重选及来源返回",
+            "result": "passed",
+            "evidence": "docs/verification/036-payroll-group-authorization.md"
           }
         ],
         "limitations": [

@@ -515,3 +515,53 @@ func (x *payrollCase) clerkCheckSplit(t *testing.T, b *browser, period, old stri
 	}
 	b.call("POST", x.term+"/trials", planBody{"periodId": period}, f.NewID(), 403)
 }
+
+func TestPayrollCorrectionScope036(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "036 跨组更正")
+	award := x.award("FIRST", "2027-04-01", "8000", nil)
+	x.mapping(1, "")
+	period := x.period("2027-04", "CALENDAR")
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	seal := func(gross string) planBody {
+		x.assess226("2027-04", gross, "0")
+		pending := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period}, f.NewID(), 200)
+		return x.b.call("POST", x.term+"/settlement/confirm", planBody{"periodId": period, "candidateId": pending["id"]}, f.NewID(), 200)
+	}
+	first := seal("8000")
+	member := first["trials"].([]any)[0].(planBody)["lines"].([]any)[0].(planBody)["member"].(planBody)
+	next := x.payGroup("G-NEXT", "CALENDAR", 10)
+	x.memberCalendar(next, "2027-04", "", "", "")
+	x.membership(next, "2027-04-01", "四月调组", member["membershipRevision"].(string))
+	correction := x.award("CORRECT", "2027-04-01", "8200", award)
+	corrected := seal("8200")
+	slip := x.b.call("POST", payrollAPI+"/results/"+corrected["id"].(string)+"/publish", planBody{}, f.NewID(), 200)
+	if corrected["grossDeltaCents"] != 20000.0 || corrected["previous"] != first["id"] {
+		t.Fatal("缺少前版差额", corrected["grossDeltaCents"])
+	}
+	m := newQueryManager(x.f, x.sample.bu)
+	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
+	m.grant(m.role("basepay.history", "enterprise", m.enterprise), x.id, "duty", nil)
+	role := m.cmd(m.root, a.ManagementCommand{Operation: "role.add", Version: &a.Definition{Kind: "role", Name: "更正结果读者", EffectiveOn: "1900-01-01", Actions: []string{"payroll.read"}}, NewScope: &a.Definition{Kind: "scope", Name: "按计薪归属", TargetKind: "payroll_attribution", TargetID: x.f.instance}, NewFields: &a.Definition{Kind: "fields", Name: "金额", Read: []string{"amount"}}}, 200)["target"].(string)
+	grant := func(group planBody) {
+		scope := &a.PayrollScope{Payer: a.ScopeValue{ID: x.sample.entity}, Definition: a.ScopeValue{ID: group["definitionId"].(string)}, Groups: []a.ScopeValue{{ID: group["id"].(string)}}}
+		m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Source: "duty", Role: role, ConfigID: role, Attribution: scope}, 200)
+	}
+	view := func() planBody { return m.clerk.call("GET", x.term+"/settlement?periodId="+period, nil, "", 200) }
+	grant(next)
+	limited := view()
+	if limited["results"] != nil || limited["candidates"] != nil || limited["slips"] != nil {
+		t.Fatal("组读者不应取得缺少前版权限的整单")
+	}
+	x.award("CORRECT", "2027-04-01", "8400", correction)
+	latest := seal("8400")
+	results := fmt.Sprint(view()["results"])
+	if !strings.Contains(results, latest["id"].(string)) || strings.Contains(results, first["id"].(string)) {
+		t.Fatal("两版均属新组时，该组应能读取本次更正，第一版仍须隐藏")
+	}
+	grant(x.group)
+	full := view()
+	if !strings.Contains(fmt.Sprint(full["slips"]), slip["id"].(string)) || !strings.Contains(fmt.Sprint(full["results"]), corrected["id"].(string)) {
+		t.Fatal("补齐两组应能读回更正结果与工资单")
+	}
+}

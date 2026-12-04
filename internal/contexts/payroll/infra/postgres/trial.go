@@ -56,7 +56,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		}
 		e = u.tx.QueryRow(ctx, "SELECT result,status,period_id::text FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&out, &out.Status, &out.PeriodID)
 		if e == nil {
-			if err := u.requireOriginal(ctx, out, true); err != nil {
+			if err := s.requireOriginal(ctx, u, out, true); err != nil {
 				return err
 			}
 			if out.Assignment != id {
@@ -185,7 +185,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 					processing[id] = def
 				}
 				m.basis.Processing = &def
-				out.Attributions = append(out.Attributions, p.AttributionSegment{Period: m.span, Payer: m.basis.Group.Employer, Definition: id, Group: m.basis.Group.ID, Membership: m.basis.Membership, GroupRevision: m.basis.Group.Revision, DefinitionRevision: def.Revision, Percent: m.basis.Percent})
+				out.Attributions = append(out.Attributions, memberSegment(m.span, &m.basis))
 			}
 			members = append(members, resolved...)
 		}
@@ -699,14 +699,14 @@ func (s *Store) ReadTrial(ctx context.Context, cred f.Credentials, key string, l
 		if e != nil {
 			return e
 		}
-		if e := u.requireOriginal(ctx, out, cancel); e != nil {
+		if e := s.requireOriginal(ctx, u, out, cancel); e != nil {
 			return e
 		}
 		if e := s.authorizeResult(ctx, r.CanRead("history"), out); e != nil {
 			return e
 		}
 		if (lookup == p.TrialWithActions || lookup == p.RefreshTrialActions) && out.Status != "CANCELLED" {
-			out.CanCancel, e = u.originalPermit(ctx, "run", out)
+			out.CanCancel, e = s.originalPermit(ctx, u, "run", out)
 			if e != nil {
 				return e
 			}
@@ -742,7 +742,7 @@ func (s *Store) readBatchTrials(ctx context.Context, u *unit, ids, trials []stri
 			}
 			rights[ids[i]] = r.CanRead("history")
 		}
-		if e := u.requireOriginal(ctx, v, u.action == "run"); e != nil {
+		if e := s.requireOriginal(ctx, u, v, u.action == "run"); e != nil {
 			return nil, e
 		}
 		if e := s.authorizeResult(ctx, rights[ids[i]], v); e != nil {

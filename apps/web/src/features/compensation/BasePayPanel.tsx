@@ -192,7 +192,7 @@ export function BasePayPanel({
     return (
       <>
         <HistoryNotice
-          label={route.state?.payrollSource ? '返回工资试算' : route.state?.comparisonParent ? '返回核定原件' : params.has('returnLog') ? '返回变更日志' : '返回工资核定'}
+          label={route.state?.payrollSource ? (route.state.returnLabel || '返回工资试算') : route.state?.comparisonParent ? '返回核定原件' : params.has('returnLog') ? '返回变更日志' : '返回工资核定'}
           onReturn={() => {
             if (route.state?.comparisonParent || route.state?.payrollSource) { navigate(-1); return; }
             if (params.has('returnLog')) {

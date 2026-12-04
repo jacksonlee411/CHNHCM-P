@@ -111,7 +111,19 @@ func TestAnnualBonusToPayable(t *testing.T) {
 		t.Fatal("个人授予或余额", first, replay, repeat)
 	}
 	x.assess226("2027-08", "35000", "0")
+	oldMember := initial["trials"].([]any)[0].(planBody)["lines"].([]any)[0].(planBody)["member"].(planBody)
+	bonusGroup := x.payGroup("PG-AUG-BONUS", "CALENDAR", 10)
+	x.memberCalendar(bonusGroup, "2027-08", "", "", "")
+	transfer := x.membership(bonusGroup, "2027-08-01", "八月奖金归组", oldMember["membershipRevision"].(string))
+	x.membership(x.group, "2027-09-01", "九月恢复原组", transfer["revision"].(string))
 	regular, single := prepare(false), prepare(true)
+	groups := map[any]bool{}
+	for _, seg := range single["trials"].([]any)[0].(planBody)["attributions"].([]any) {
+		groups[seg.(planBody)["groupId"]] = true
+	}
+	if !groups[x.group["id"]] || !groups[bonusGroup["id"]] {
+		t.Fatal("单发原件必须同时覆盖原工资及新增奖金归属")
+	}
 	if single["grossCents"] != 3500000.0 || regular["grossCents"] != 3500000.0 {
 		t.Fatal("单发及常规候选", single, regular)
 	}

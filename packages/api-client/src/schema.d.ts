@@ -7865,6 +7865,8 @@ export interface components {
             trials: components["schemas"]["PayrollTrial"][];
         };
         PayrollAttributionSegment: {
+            /** Format: uuid */
+            bonusGrantId?: string;
             /** Format: date */
             from: string;
             /** Format: date */

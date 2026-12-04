@@ -114,9 +114,18 @@ func bonusRevisions(lines []p.Line) map[string]string {
 // A separate candidate retains the previously sealed lines and values only new
 // grants. Unrelated regular earnings and attendance can be prepared independently.
 func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, period, month string, prior p.Settlement, grants []c.BonusGrant, persist bool) (out p.Trial, added bool, err error) {
+	scopeKnown := true
 	for _, t := range prior.Trials {
 		if t.Assignment == id {
 			out = t
+			out.Attributions = slices.DeleteFunc(slices.Clone(t.Attributions), func(part p.AttributionSegment) bool { return part.BonusGrant != "" })
+			if len(t.Attributions) == 0 {
+				out.Attributions, err = s.legacyTrialSegments(ctx, t)
+				if err != nil {
+					return out, false, err
+				}
+				scopeKnown = len(out.Attributions) > 0
+			}
 			out.Lines = slices.Clone(t.Lines)
 			break
 		}
@@ -195,6 +204,18 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 	}
 	if out.Lines[0].Member == nil || out.Lines[0].Member.Processing == nil {
 		return out, false, conflict("原正式工资缺少可追溯的发薪归属")
+	}
+	if scopeKnown {
+		for _, line := range out.Lines {
+			if line.Bonus != nil {
+				if line.Member == nil || line.Member.Processing == nil {
+					return out, false, conflict("原奖金缺少可追溯的发薪归属")
+				}
+				part := memberSegment(line.Period, line.Member)
+				part.BonusGrant = line.Bonus.ID
+				out.Attributions = append(out.Attributions, part)
+			}
+		}
 	}
 	err = s.finishTrial(ctx, u, &out, persist)
 	return out, added, err

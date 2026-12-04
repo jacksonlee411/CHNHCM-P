@@ -72,13 +72,15 @@ export function Workbench({ session }: { session: Session }) {
     setParams(next, { replace: true });
   }, [access, period, term, params, query.page, setParams]);
   const path = { assignmentId: term };
-  useDetailOpener(!!person && !!access);
-  const [historyFor, setHistoryFor] = useState('');
+  const [historyFor, setHistoryFor] = useState(() =>
+    window.history.state?.detailOpener?.startsWith('pay-source-') ? term : '',
+  );
   const past = useRead(
     person?.history && historyFor === term ? JSON.stringify([session.subjectId, term, period, person.periodOnly, person.trials, person.sources]) : undefined,
     () => api.GET(base, { params: { path, query: person?.periodOnly ? { period } : {} } }).then(unwrap),
     'fresh',
   );
+  useDetailOpener(!!person && !!access && (historyFor !== term || !!past.data));
   const passiveResult = useRef(false);
   const result = useRead(
     person && trial
@@ -343,6 +345,19 @@ export function Workbench({ session }: { session: Session }) {
         {s.until && ' 至 ' + s.until + ' 前'} · {money(s.amount)} 元/
         {s.frequency === 'ONCE' ? '次' : s.frequency === 'YEAR' ? '年' : s.frequency === 'DAY' ? '日' : '月'}
       </Typography>
+      {!editable && person?.history && s.awardId && s.revision && (
+        <Link
+          id={'pay-source-' + s.deliveryId + '-' + s.from}
+          onClick={rememberDetailOpener}
+          state={{ payrollSource: true, returnLabel: '返回工资工作台' }}
+          to={'/personnel/employees/' + person.personId + '/assignments/' + term + '?' +
+            new URLSearchParams(s.sourceId
+              ? { tab: 'pay', allowanceId: s.awardId, allowanceRevision: s.revision }
+              : { tab: 'pay', award: s.awardId, awardRevision: s.revision })}
+        >
+          {s.sourceId ? '查看待遇原件' : '查看核定原件'}
+        </Link>
+      )}
       {s.issue && (
         <Alert severity="warning">
           {s.issue}
@@ -588,7 +603,7 @@ export function Workbench({ session }: { session: Session }) {
                   />
                 )}
                 {person.history && (
-                  <details onToggle={(e) => setHistoryFor(e.currentTarget.open ? term : '')}>
+                  <details open={historyFor === term} onToggle={(e) => setHistoryFor(e.currentTarget.open ? term : '')}>
                     <summary>{person.periodOnly ? '本期工资来源' : '查看历次工资核定'}</summary>
                     {past.data?.sources.map((s) => sourceLine(s, false))}
                   </details>
