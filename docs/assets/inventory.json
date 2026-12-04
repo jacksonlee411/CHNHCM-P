@@ -11941,7 +11941,8 @@
       "new_evidence": [
         "docs/verification/030-assignment-base-pay-access.md",
         "docs/verification/031-assignment-base-pay-write-access.md",
-        "docs/verification/036-payroll-group-authorization.md"
+        "docs/verification/036-payroll-group-authorization.md",
+        "docs/verification/data/036-payroll-scope/t04.json"
       ],
       "target_files": [
         "tests/e2e/access-management.spec.ts",

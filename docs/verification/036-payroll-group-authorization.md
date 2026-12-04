@@ -1,8 +1,10 @@
 # CHNHCM-036 工资组授权产品验证
 
+最终合流候选的三轮复验、固定原库对账与远程作业见 [T04 验收](#t04-acceptance)。
+
 ## 1 受测范围
 
-2026-12-04，A 以已采纳方案提交 `b43d82e8829ba98f96319975976399197829863b` 为基线，在同一工作树实施 X03 与 M10。以下结果来自合成账号、真实 Chromium、Go HTTP 和 PostgreSQL 18.6。复查使用 `chnhcm-p-review`、`chnhcm-p-testing`，按工资经办人、查询者及只有授权权的管理员分别验证。[实施方案](../plans/036-payroll-group-authorization.md) · [Go/PG 用例](../../internal/bootstrap/payroll_attribution_integration_test.go) · [浏览器用例](../../tests/e2e/payroll-attribution-workflow.ts)
+2026-12-04，A 以已采纳方案提交 `b43d82e8829ba98f96319975976399197829863b` 为基线，在同一工作树实施 X03 与 M10。以下结果来自合成账号、真实 Chromium、Go HTTP 和 PostgreSQL 18.6。复查使用 `chnhcm-p-review`、`chnhcm-p-testing`，按工资经办人、查询者及只有授权权的管理员分别验证。[实施方案](../archive/plans/036-payroll-group-authorization.md) · [Go/PG 用例](../../internal/bootstrap/payroll_attribution_integration_test.go) · [浏览器用例](../../tests/e2e/payroll-attribution-workflow.ts)
 
 | 批次 | 办理与实测 |
 | --- | --- |
@@ -96,7 +98,7 @@ A 的 4627、4631 使用原数据卷。更新前分别备份了物理集群、�
 
 <a id="second-review"></a>
 
-2026-12-04，以 `e6dcc9d8` 为首败基线。三项追加 Go 用例、HTTP 响应、实际浏览器首败截图和旧库预检日志保存在 A 的 `.local/verification/036-implementation-review-e6dcc9d8/`。本轮复验使用同树修改后的候选，实库办理使用隔离合成数据。[在办方案](../plans/036-payroll-group-authorization.md#8-实施交接)
+2026-12-04，以 `e6dcc9d8` 为首败基线。三项追加 Go 用例、HTTP 响应、实际浏览器首败截图和旧库预检日志保存在 A 的 `.local/verification/036-implementation-review-e6dcc9d8/`。本轮复验使用同树修改后的候选，实库办理使用隔离合成数据。[实施方案](../archive/plans/036-payroll-group-authorization.md#8-实施交接)
 
 | 首败场景 | 整改后的业务判据 |
 | --- | --- |
@@ -151,3 +153,31 @@ PR #81 的产品提交 `1eb58204` 合入主线 `5b51d0d1` 后，DB/API 第 8 片
 00088 在行更新完成时核对原条款。经办人首次收回原委派成功，原号重送仍成功，另号再次收回返回 409，原管理账号随即失去入口。实库还验证了随撤销更换委派上限、恢复已撤销委派和删除原件均被拒绝。已有库由正式升级器替换触发器，保留原委派及回执。[迁移](../../db/migrations/00088_access_mandate_revocation.sql) · [委派业务回归](../../internal/bootstrap/access_management_integration_test.go)
 
 同轮浏览器第 9 片的旧表单撤权也停在同一条委派收回命令。DB/API 第 1 片还暴露了原 00059 升级夹具的比对问题。它用当前表整行计算摘要，计入了旧表没有的归属列。复验先从 00059 实库取得全部原列，再逐表摘要对账，另逐笔核对旧授予的新增归属列均为空。失败回滚、中断续升、两次正式升级及部署恢复回执重送均通过。[旧库首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47335956148/job/145057107773) · [旧表单首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47335956148/job/145057108193) · [原 00059 对账用例](../../internal/bootstrap/access_management_lineage_integration_test.go)
+
+<a id="t04-acceptance"></a>
+
+## 9 T04 合流验收
+
+2026-12-04，A 先提交第三轮整改 `c3edd569`，再合入公共主线 `5b51d0d1`。合流提交 `1eb58204` 的远程首验发现第 8.1 节的委派收回问题。委派收回由 `285a136b` 修复，随后补齐 00059 对账用例。下列工资反例、数据库升级和固定入口均用候选 `4d4c9be7` 重新验证。主线含 00081、00083 至 00085，A 的相关迁移为 00080、00082、00086 与 00088。[整改提交](https://github.com/jacksonlee411/CHNHCM-P/commit/c3edd5693ad2cb0ee8e5bf6bc86cb3e062fee0e4) · [合流提交](https://github.com/jacksonlee411/CHNHCM-P/commit/1eb58204e3de53c69048a3ceee3c366ea3d7c06a) · [收回委派的修复](https://github.com/jacksonlee411/CHNHCM-P/commit/285a136b605433b5261e5b4dd6558891a894230b)
+
+| 同一笔工资怎样复验 | 实际结果 |
+| --- | --- |
+| 八月的奖金在封存前撤回，再撤一次性项目映射。同一经办人、工资期和任职先在工作台点击「执行试算」，再直接提交一次单岗试算。 | 两次 HTTP 200，两份不同编号的原件均为 15,000.00 元。工作台显示该毛薪。企业与组经办仍能从历史读回原 18,000 元授予。 |
+| 四月 15 日换组，21 日起薪，先试算出 2,666.67 元，再撤下月初无金额段的日历。 | 按原号、工作台最近一笔、跨期历史均返回待重算。直接重算返回 409，指出 4 月 1 日起缺日历，试算增量为零。原封存仍可读且提示复核。另以已确认零天缺勤对照，三个入口均为就绪。 |
+| 经办已打开双岗试算表单。提交请求发出时，另一浏览器会话的管理员先撤最后一份必要办理权。 | 桌面 100% 及原生 200% 各次撤权均为 200，提交均为 403，新增 0 笔试算、0 张批回执。实库另用两连接验证先撤、先保存及代理到期，并核对同号重送。 |
+
+三轮复验包括 14 个 Go HTTP 与实库顶层用例，另由旧程序 `b43d82e8` 写入两个跨版本样本。旧四月候选升级后按原号确认，新增一份封存。五月已封存不变更输入，再准备返回 409。旧计薪归属证据不足的四月原号对组读者返回 404，证据齐全的五月返回 200。Chromium 专项通过 13/13，含 5 项企业前置，另验了奖金来源、授权起日重选及双档撤权。合流版的 `make check`、生成物、迁移与 `git diff --check` 均通过，`make ci-ready` 单独通过两个升级测试根和 10 项浏览器检查。[实库反例](../../internal/bootstrap/payroll_cross_entry_integration_test.go) · [提交前撤权步骤](../../tests/e2e/payroll-attribution-workflow.ts) · [试算编号、用例及分片](data/036-payroll-scope/t04.json)
+
+| 升级起点 | 旧表 / 旧行 | 工资对账 |
+| --- | ---: | --- |
+| 主线 `5b51d0d1` 的工资样本库 | 114 / 1,825 | 用该提交的年度奖金业务用例生成 PostgreSQL 基线，业务办理后备份。保留 9 笔试算、7 份封存，原试算毛薪及明细逐笔一致。 |
+| 4627 的 `x03-manual-a` 原库副本 | 107 / 1,910 | 该库保留存量授权，原试算 0 笔。 |
+| 4631 的 `x03-sample-031-a` 原库副本 | 107 / 2,670 | 9 笔试算逐笔一致，含四月自然日 733.33 元，六月主岗 8,000 元分为 4,800 元和 3,200 元。 |
+
+三份备份各自在独立 PostgreSQL 实例恢复，再用正式升级器连续执行两次。每次均校验有效账本为 00001–00086 加 00088。00087 属于独立的人事迁移。对授权、薪酬和工资各旧表的所有旧列逐行计算摘要，原行变更或缺失均为零。会话、凭据与权限锁表沿用既有验证边界。首轮金额断言把四月兼岗的月薪基数 `amount`（2,200 元）当成了折算后的工资明细。改取原件 `displayAmount` 后重新从备份恢复并升级，逐行对账仍覆盖两个字段。[升级结果与首败](data/036-payroll-scope/t04.json)
+
+A 在仓外保留两个原库的物理集群、逻辑备份、角色、运行配置及配套程序。两套物理备份另在隔离实例通过 pg_verifybackup 并实际启动，从原账本和全部旧行对回备份时的状态。两处先后在原卷更新，原记录全部保留，初次合流升级后各追加 4 条主线迁移。修复版更新前，又从完整 00086 原库做两次隔离升级，两库各核 114 张表，4627 的 1,917 行和 4631 的 2,679 行完整保留。固定原址从 00086 更新至 00088 时，每库只追加 1 条迁移记录和 4 条启动认证审计。实际 API 进程和各 5 个原址 Web 文件均与隔离实测构建相符，构建清单核对了 2,258 个源文件。4627 从原授权书签打开既有账号。4631 直接打开原份定向授予，键盘返回定位原授予，工资书签逐笔与 API 金额核对。只读账号从四月主岗打开 8,000 元核定并返回原来源。两处继续供手工验收，由 A 在下次更新或验收结束时复查。[4627 原授权账号](http://127.0.0.1:4627/settings/security/grants/c85bf264-ed11-4024-9266-e7ffa98fb060?q=x03-4627-1128&page=0&fromList=1) · [4631 原份授予](http://127.0.0.1:4631/settings/security/grants/880bc5a0-5013-4742-9226-38f7e206f983?selected=880bc5a0-5013-4742-9226-38f7e206f983&fromList=1&grant=a3c39426-9269-41e0-b9f2-246940f727ae&inspect=1) · [两笔工资书签](data/036-payroll-scope/t04.json)
+
+产品 PR #81 的最终提交 `4d4c9be7` 通过 quality、升级与浏览器前置、integration 及 browser。9/9 个 DB/API 分片和 16/16 个浏览器分片均实际运行。工资组及撤权在浏览器第 5 片，年度奖金在第 14 片。首轮超时的满编门店原生 200% 和地点删除回执在第 6、4 片沿用原时限，分别用 17.9 秒和 16.2 秒通过。旧库升级、委派及其旧表单也在原分片通过。各片作业编号及关键测试归属可按清单查回。[产品候选全量运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47344703764) · [产品 PR 最终检查](https://github.com/jacksonlee411/CHNHCM-P/pull/81/checks)
+
+北京时间 22:17，维护者将该产品候选合入主线 `c3f7a2ca`。其 Git 树与已验候选相同，主线的三项汇总成功。A 同步这次合并后，以 PR #82 归档计划和验收记录。该 PR 相对主线的变动全部在文档目录。[主线合并](https://github.com/jacksonlee411/CHNHCM-P/pull/81) · [主线运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47352393763) · [归档 PR 检查](https://github.com/jacksonlee411/CHNHCM-P/pull/82/checks)

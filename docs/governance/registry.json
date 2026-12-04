@@ -1361,7 +1361,7 @@
     {
       "id": "CHNHCM-036",
       "title": "工资核算员按主体、核算配置与工资组授权实施方案",
-      "path": "docs/plans/036-payroll-group-authorization.md",
+      "path": "docs/archive/plans/036-payroll-group-authorization.md",
       "owner_branch": "wt-dev-a",
       "owner_role": "X03 授权与 M10 工资核算维护者，wt-dev-a 牵头实施",
       "owner": null,
@@ -1383,10 +1383,17 @@
         "result": "accepted",
         "evidence": "docs/verification/036-payroll-group-authorization-plan-review.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-04",
+        "reason": "T01 至 T04 已在合流候选完成。主线和固定原库连续升级、三轮反例、原书签与同一 PR 的实际作业均已核实。"
+      },
+      "archive": {
+        "date": "2026-12-04",
+        "previous_path": "docs/plans/036-payroll-group-authorization.md",
+        "reason": "执行关闭。028、032、034、035、221 承接授权与工资原件规则。原方案第 9 节移交固定环境、升级和分片证据。"
+      }
     },
     {
       "id": "CHNHCM-100",
@@ -5230,13 +5237,13 @@
         "format": "numbered",
         "status": "final",
         "date": "2026-12-04",
-        "base_commit": "b43d82e8829ba98f96319975976399197829863b",
-        "working_tree": "dirty",
-        "change_description": "三轮实施评审与复验。工资组授权、部门查询、跨入口的奖金、日历、原件与原库升级。",
-        "environment": "A 固定分支，Go HTTP、PostgreSQL 18.6、Chromium。",
+        "base_commit": "4d4c9be7dbc890bb77273474dfb81e5c1ab2da60",
+        "working_tree": "clean",
+        "change_description": "三轮整改及合流验收。早期工作区基线见第 1、6 至 8 节，T04 使用已提交的产品候选。",
+        "environment": "A 的 Chromium、Go HTTP、PostgreSQL 18.6、固定 4627/4631 与公共仓 GitHub Actions。",
         "scope": "036 三组案例、部门任职及工资查询、委派范围、并发撤权与跨入口原件。",
         "purpose": "acceptance",
-        "conclusion": "T01 至 T03 已实施。T04 已有本地实库、浏览器和固定原址记录，最终 PR 检查待登记。",
+        "conclusion": "T01 至 T04 已完成。按组查询和试算、主线与两个固定库升级、原书签及最终 PR 作业均有实测。",
         "evidence_access": "repository",
         "results": [
           {
@@ -5268,11 +5275,16 @@
             "check": "第三轮的工资、奖金、日历和主体用途反例，按部门查询、实际职级、再聘及逐份撤读。",
             "result": "passed",
             "evidence": "docs/verification/data/036-payroll-scope/cross-entry.json"
+          },
+          {
+            "check": "合流候选的奖金、日历、提交前撤权、三处库升级、两个固定原址与 PR 实际分片。",
+            "result": "passed",
+            "evidence": "docs/verification/data/036-payroll-scope/t04.json"
           }
         ],
         "limitations": [
           "A 的两处固定原址保留既有样本。新增跨修订、无金额段与奖金样本在隔离环境办理。",
-          "T04 待最终 PR 的 quality、integration、browser 与所选分片记录。"
+          "主线样本库由相应提交办理合成工资生成。固定原址限 A 的 4627 和 4631。按组封存及发布留待后续立项。"
         ]
       },
       {
@@ -5321,7 +5333,7 @@
           {
             "check": "036 新范围正常菜单、真实授权竞争、旧库升级与固定环境验收。",
             "result": "not_run",
-            "evidence": "docs/plans/036-payroll-group-authorization.md"
+            "evidence": "docs/archive/plans/036-payroll-group-authorization.md"
           }
         ],
         "limitations": [
