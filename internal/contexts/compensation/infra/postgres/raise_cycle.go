@@ -1,0 +1,414 @@
+package postgres
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"slices"
+	"strings"
+
+	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
+	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+func (u *unit) raiseAllowed(ctx context.Context, action string) (bool, error) {
+	g, e := u.decision(ctx, "raise."+action, nil)
+	return g.Allowed && has(g.ReadFields, "amount"), e
+}
+func (u *unit) requireRaise(ctx context.Context, actions ...string) error {
+	for _, action := range actions {
+		ok, e := u.raiseAllowed(ctx, action)
+		if e != nil {
+			return e
+		}
+		if !ok {
+			return denied()
+		}
+	}
+	return nil
+}
+func (s *Store) raiseNames(ctx context.Context, cred f.Credentials, people []string) (map[string]string, error) {
+	names, _, e := s.People(ctx, cred, people, "")
+	if e != nil {
+		return nil, e
+	}
+	out := make(map[string]string, len(names))
+	for _, p := range names {
+		out[p.ID] = p.Name + " · " + p.Number
+	}
+	return out, nil
+}
+func (s *Store) RaiseCandidates(ctx context.Context, cred f.Credentials, day, query string) (out []c.RaiseCandidate, err error) {
+	if !f.ValidDate(day) {
+		return nil, d.Invalid("effectiveDate", "请选择调薪生效日")
+	}
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		if e := u.requireRaise(ctx, "read", "manage"); e != nil {
+			return e
+		}
+		ids, e := s.RosterPeople(ctx)
+		if e != nil {
+			return e
+		}
+		names, e := s.raiseNames(ctx, cred, ids)
+		if e != nil {
+			return e
+		}
+		out = []c.RaiseCandidate{}
+		for person, label := range names {
+			if !strings.Contains(strings.ToLower(label), strings.ToLower(strings.TrimSpace(query))) {
+				continue
+			}
+			posts, e := s.Assignments.PayPersonPosts(ctx, u.enterprise.ID, u.guard.Principal().ID, person, day, u.today)
+			if e != nil {
+				return e
+			}
+			for _, p := range posts {
+				if !p.Active {
+					continue
+				}
+				_, _, e = s.awardTerm(ctx, u, p.Assignment, day, false)
+				if problem, ok := fault(e); ok && (problem.Status == 403 || problem.Status == 404) {
+					continue
+				}
+				if e != nil {
+					return e
+				}
+				out = append(out, c.RaiseCandidate{Person: person, Name: label, Assignment: p.Assignment, Number: p.RecordNumber})
+			}
+		}
+		slices.SortFunc(out, func(a, b c.RaiseCandidate) int {
+			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Number, b.Number), cmp.Compare(a.Assignment, b.Assignment))
+		})
+		return nil
+	})
+	return
+}
+func (s *Store) raiseCycle(ctx context.Context, u *unit, id string) (cycle c.RaiseCycle, err error) {
+	if !f.ValidID(id) {
+		return cycle, unavailable()
+	}
+	err = u.tx.QueryRow(ctx, "SELECT id::text,policy FROM compensation.raise_cycle WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3", s.Instance, u.enterprise.ID, id).Scan(&cycle.ID, &cycle.RaisePolicy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return cycle, unavailable()
+	}
+	return
+}
+func (s *Store) RaiseCycles(ctx context.Context, cred f.Credentials) (out []c.RaiseCycle, err error) {
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		if e := u.requireRaise(ctx, "read"); e != nil {
+			return e
+		}
+		rows, e := u.tx.Query(ctx, "SELECT id::text,policy FROM compensation.raise_cycle WHERE instance_id=$1 AND enterprise_id=$2 ORDER BY policy->>'effectiveDate' DESC,policy->>'name',id", s.Instance, u.enterprise.ID)
+		if e != nil {
+			return e
+		}
+		out, e = pgx.CollectRows(rows, func(r pgx.CollectableRow) (v c.RaiseCycle, e error) { e = r.Scan(&v.ID, &v.RaisePolicy); return })
+		return e
+	})
+	return
+}
+
+func (s *Store) freezeRaise(ctx context.Context, u *unit, assignment, day string) (line c.RaiseLine, err error) {
+	if !f.ValidID(assignment) {
+		return line, d.Invalid("assignmentId", "请选择有效任职")
+	}
+	if err = u.lock(ctx, "base-pay/term/"+s.Instance+"/"+assignment); err != nil {
+		return
+	}
+	post, _, err := s.awardTerm(ctx, u, assignment, day, true)
+	if err != nil {
+		return
+	}
+	if !post.Active {
+		return line, d.Invalid("assignmentId", "所选任职在生效日无效")
+	}
+	line.ID = f.NewID()
+	line.Person, line.Assignment, line.Number = post.Person, assignment, post.RecordNumber
+	line.Basis.Source = post.Source
+	row, e := scanAward(u.tx.QueryRow(ctx, awardSelect+`JOIN compensation.award_period p USING(instance_id,award_id,revision)
+ WHERE p.instance_id=$1 AND p.assignment_id=$2 AND p.valid_period @> $3::date`, s.Instance, assignment, day))
+	if errors.Is(e, pgx.ErrNoRows) {
+		line.Basis.Issue = "待补生效日的原基本月薪"
+		return line, nil
+	}
+	if e != nil {
+		return line, e
+	}
+	line.Basis.Award, line.Basis.Revision, line.Basis.Plan = row.ID, row.Revision, row.adoption.Basis.PlanID
+	if row.Frequency != "MONTH" || row.Currency != "CNY" {
+		line.Basis.Issue = "原核定须为人民币月薪"
+		return line, nil
+	}
+	if row.Day == day {
+		line.Basis.Issue = "生效日已有独立核定"
+		return line, nil
+	}
+	_, amount, e := d.Decimal("amount", row.Amount, 2)
+	if e != nil {
+		return line, e
+	}
+	line.Basis.Monthly = amount.Int64()
+	return line, nil
+}
+
+func validateRaise(in c.CreateRaise) error {
+	p := in.Policy
+	if _, e := d.NewRaiseCalendar(p.FiscalFrom, p.FiscalThrough, p.Effective); e != nil {
+		return e
+	}
+	if !d.ValidRaiseText(p.Name, 120) || !f.ValidDate(p.Open) || !f.ValidDate(p.Close) || p.Open > p.Close {
+		return d.Invalid("policy", "请核对周期名称和开放期间")
+	}
+	if len(in.Pools) == 0 || len(in.Assignments) == 0 {
+		return d.Invalid("assignments", "请登记拨付额度并选择调薪任职")
+	}
+	for _, p := range in.Pools {
+		if !d.ValidRaiseText(p.Reference, 160) || (p.Measure != "FISCAL" && p.Measure != "ANNUAL") || p.Funded <= 0 || p.Funded > 1e14 {
+			return d.Invalid("pools", "请核对拨付原号、正数额度和预算口径")
+		}
+	}
+	return nil
+}
+func (s *Store) CreateRaise(ctx context.Context, cred f.Credentials, key string, in c.CreateRaise) (out c.RaiseReceipt, err error) {
+	if e := validateRaise(in); e != nil {
+		return out, e
+	}
+	err = s.within(ctx, cred, true, func(ctx context.Context, u *unit) error {
+		if e := u.requireRaise(ctx, "read", "manage", "budget"); e != nil {
+			return e
+		}
+		var e error
+		out, e = dbtx.CommandReceipt(ctx, pgx.Identifier{"compensation", "raise_receipt"}, s.Instance, u.guard.Principal().ID, key, "create", in, func() (receipt c.RaiseReceipt, e error) {
+			receipt.Cycle = f.NewID()
+			_, e = u.tx.Exec(ctx, "INSERT INTO compensation.raise_cycle(instance_id,id,enterprise_id,policy) VALUES($1,$2,$3,$4)", s.Instance, receipt.Cycle, u.enterprise.ID, in.Policy)
+			if e != nil {
+				return
+			}
+			pools := slices.Clone(in.Pools)
+			slices.SortFunc(pools, func(a, b c.RaisePool) int { return cmp.Compare(a.Reference, b.Reference) })
+			for _, p := range pools {
+				cmd, e := u.tx.Exec(ctx, "INSERT INTO compensation.raise_pool VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING", s.Instance, receipt.Cycle, p.Reference, p.Measure, p.Funded)
+				if e != nil {
+					return receipt, e
+				}
+				if cmd.RowsAffected() != 1 {
+					return receipt, f.Fail(409, "RAISE_FUNDING", "拨付原号已经使用")
+				}
+			}
+			ids := slices.Clone(in.Assignments)
+			slices.Sort(ids)
+			if len(slices.Compact(slices.Clone(ids))) != len(ids) {
+				return receipt, d.Invalid("assignments", "同一任职只能入选一次")
+			}
+			for _, id := range ids {
+				line, e := s.freezeRaise(ctx, u, id, in.Policy.Effective)
+				if e != nil {
+					return receipt, e
+				}
+				names, e := s.raiseNames(ctx, cred, []string{line.Person})
+				if e != nil {
+					return receipt, e
+				}
+				if names[line.Person] == "" {
+					return receipt, unavailable()
+				}
+				_, e = u.tx.Exec(ctx, `INSERT INTO compensation.raise_line(instance_id,id,cycle_id,assignment_id,person_id,record_number,basis) VALUES($1,$2,$3,$4,$5,$6,$7)`, s.Instance, line.ID, receipt.Cycle, line.Assignment, line.Person, line.Number, line.Basis)
+				if e != nil {
+					return receipt, e
+				}
+			}
+			return
+		})
+		return e
+	})
+	return
+}
+
+const raiseLineSelect = `SELECT id::text,assignment_id::text,person_id::text,record_number,basis FROM compensation.raise_line WHERE instance_id=$1 AND cycle_id=$2`
+
+func scanRaiseLine(r pgx.Row) (v c.RaiseLine, e error) {
+	e = r.Scan(&v.ID, &v.Assignment, &v.Person, &v.Number, &v.Basis)
+	return
+}
+func (s *Store) visibleRaiseLine(ctx context.Context, u *unit, cred f.Credentials, cycle c.RaiseCycle, v *c.RaiseLine) error {
+	_, rights, e := s.awardTerm(ctx, u, v.Assignment, cycle.Effective, false)
+	if e != nil {
+		return e
+	}
+	if v.Basis.Revision != "" && !rights.CanRead("history") {
+		row, e := s.lookupAward(ctx, u, v.Basis.Award, v.Basis.Revision)
+		if e != nil {
+			return e
+		}
+		if !row.Current {
+			return unavailable()
+		}
+	}
+	names, e := s.raiseNames(ctx, cred, []string{v.Person})
+	if e != nil {
+		return e
+	}
+	v.Name = names[v.Person]
+	if v.Name == "" {
+		return unavailable()
+	}
+	return nil
+}
+func (s *Store) raisePools(ctx context.Context, u *unit, id string) ([]c.RaisePool, error) {
+	rows, e := u.tx.Query(ctx, "SELECT reference,measure,funded FROM compensation.raise_pool WHERE instance_id=$1 AND cycle_id=$2 ORDER BY reference", s.Instance, id)
+	if e != nil {
+		return nil, e
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[c.RaisePool])
+}
+func (s *Store) RaiseSheet(ctx context.Context, cred f.Credentials, id string) (out c.RaiseWorksheet, err error) {
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		if e := u.requireRaise(ctx, "read"); e != nil {
+			return e
+		}
+		var e error
+		out = c.RaiseWorksheet{Lines: []c.RaiseLine{}}
+		out.Cycle, e = s.raiseCycle(ctx, u, id)
+		if e != nil {
+			return e
+		}
+		budget, e := u.raiseAllowed(ctx, "budget")
+		if e != nil {
+			return e
+		}
+		pools, e := s.raisePools(ctx, u, id)
+		if e != nil {
+			return e
+		}
+		for _, p := range pools {
+			view := c.RaisePoolView{Reference: p.Reference, Measure: p.Measure}
+			if budget {
+				view.Funded = &p.Funded
+			}
+			out.Pools = append(out.Pools, view)
+		}
+		rows, e := u.tx.Query(ctx, raiseLineSelect+" ORDER BY person_id,record_number,id", s.Instance, id)
+		if e != nil {
+			return e
+		}
+		lines, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (c.RaiseLine, error) { return scanRaiseLine(r) })
+		if e != nil {
+			return e
+		}
+		for _, line := range lines {
+			e = s.visibleRaiseLine(ctx, u, cred, out.Cycle, &line)
+			if p, ok := fault(e); ok && (p.Status == 403 || p.Status == 404) {
+				continue
+			}
+			if e != nil {
+				return e
+			}
+			line.Basis.Plan = ""
+			out.Lines = append(out.Lines, line)
+		}
+		return nil
+	})
+	return
+}
+func (s *Store) readRaiseLine(ctx context.Context, u *unit, cred f.Credentials, cycle c.RaiseCycle, id string) (line c.RaiseLine, err error) {
+	if !f.ValidID(id) {
+		return line, unavailable()
+	}
+	line, err = scanRaiseLine(u.tx.QueryRow(ctx, raiseLineSelect+" AND id=$3", s.Instance, cycle.ID, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return line, unavailable()
+	}
+	if err != nil {
+		return
+	}
+	err = s.visibleRaiseLine(ctx, u, cred, cycle, &line)
+	return
+}
+func raiseImpact(cycle c.RaiseCycle, line c.RaiseLine, pools []c.RaisePool, parts []c.RaisePart) (impact c.RaiseImpact, charges map[string]int64, err error) {
+	if line.Basis.Issue != "" {
+		return impact, nil, d.Invalid("basis", line.Basis.Issue)
+	}
+	if len(parts) == 0 {
+		return impact, nil, d.Invalid("parts", "请填写增资原因、月增额和拨付来源")
+	}
+	calendar, e := d.NewRaiseCalendar(cycle.FiscalFrom, cycle.FiscalThrough, cycle.Effective)
+	if e != nil {
+		return impact, nil, e
+	}
+	amounts := map[string]int64{}
+	impact.Monthly = line.Basis.Monthly
+	for _, part := range parts {
+		if !d.ValidRaiseText(part.Reason, 160) || part.Increment <= 0 || part.Increment > 1e14 || !slices.ContainsFunc(pools, func(p c.RaisePool) bool { return p.Reference == part.Reference }) {
+			return impact, nil, d.Invalid("parts", "请核对增资原因、正数月增额和本周期拨付来源")
+		}
+		impact.Monthly += part.Increment
+		if impact.Monthly > 1e14 {
+			return impact, nil, d.Invalid("parts", "调后月薪超出支持范围")
+		}
+		amounts[part.Reference] += part.Increment
+	}
+	charges = map[string]int64{}
+	for _, p := range pools {
+		amount := amounts[p.Reference]
+		if amount == 0 {
+			continue
+		}
+		fiscal, annual, e := calendar.Cost(amount)
+		if e != nil {
+			return impact, nil, e
+		}
+		impact.Fiscal += fiscal
+		impact.Annual += annual
+		charges[p.Reference] = fiscal
+		if p.Measure == "ANNUAL" {
+			charges[p.Reference] = annual
+		}
+	}
+	return
+}
+func (s *Store) PreviewRaise(ctx context.Context, cred f.Credentials, id string, in c.RaiseDraft) (out c.RaiseImpact, err error) {
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		if e := u.requireRaise(ctx, "read"); e != nil {
+			return e
+		}
+		cycle, e := s.raiseCycle(ctx, u, id)
+		if e != nil {
+			return e
+		}
+		line, e := s.readRaiseLine(ctx, u, cred, cycle, in.Line)
+		if e != nil {
+			return e
+		}
+		pools, e := s.raisePools(ctx, u, id)
+		if e != nil {
+			return e
+		}
+		out, _, e = raiseImpact(cycle, line, pools, in.Parts)
+		return e
+	})
+	return
+}
+func (s *Store) ReadRaiseReceipt(ctx context.Context, cred f.Credentials, key string) (out c.RaiseReceipt, err error) {
+	if !f.ValidID(key) {
+		return out, unavailable()
+	}
+	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+		if e := u.requireRaise(ctx, "read"); e != nil {
+			return e
+		}
+		e := u.tx.QueryRow(ctx, "SELECT fact FROM compensation.raise_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.guard.Principal().ID, key).Scan(&out)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return unavailable()
+		}
+		if e != nil {
+			return e
+		}
+		_, e = s.raiseCycle(ctx, u, out.Cycle)
+		return e
+	})
+	return
+}

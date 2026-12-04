@@ -52,9 +52,10 @@ func restoreGrantPredecessor(f *fixture) {
  ALTER TABLE access.person_grant DROP CONSTRAINT person_address_type_grant_scope;
  DROP VIEW IF EXISTS access.subject_grant;
  CREATE TABLE access.subject_grant (LIKE fixture.prefix_grant INCLUDING ALL);
- INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT IN ('worktime.attendance','worktime.absence','tax.assess','contribution.assess','payment.reconcile','cost.post') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'bonus.%' AND action NOT LIKE 'awarddelivery.%';
+ INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT IN ('worktime.attendance','worktime.absence','tax.assess','contribution.assess','payment.reconcile','cost.post') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'raise.%' AND action NOT LIKE 'bonus.%' AND action NOT LIKE 'awarddelivery.%';
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.valid_pre_raise_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_bonus_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_settlement_permission(uuid,text,uuid,text,text[],text[]);
@@ -64,7 +65,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP FUNCTION IF EXISTS access.valid_pre_trial_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 79`)
+ DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 79 OR version_id=83`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
@@ -72,6 +73,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"bonus_revisions_release", "00079", nil},
 		{"annual_bonus_release", "00078", nil},
 		{"main_before_bonus", "00077", nil},
 		{"pay_scope_release", "00072", []string{"00076"}},
@@ -283,6 +285,7 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"mutable_raise_roster", `ALTER TABLE compensation.raise_line DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.raise_line ENABLE TRIGGER immutable_fact`},
 		{"mutable_grant_revision", `ALTER TABLE compensation.bonus_grant_revision DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_grant_revision ENABLE TRIGGER immutable_fact`},
 		{"mutable_cash_return", `ALTER TABLE payment.payroll_recovery DISABLE TRIGGER immutable_fact`, `ALTER TABLE payment.payroll_recovery ENABLE TRIGGER immutable_fact`},
 		{"mutable_sealed_result", `ALTER TABLE payroll.sealed_result DISABLE TRIGGER immutable_sealed_result`, `ALTER TABLE payroll.sealed_result ENABLE TRIGGER immutable_sealed_result`},

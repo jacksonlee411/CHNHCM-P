@@ -13725,6 +13725,90 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/compensation/raise-cycles:
+    get:
+      operationId: listRaiseCycles
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 调薪办理结果
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/RaiseCycle'}}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: createRaiseCycle
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CreateRaise'}}}
+      responses:
+        '200':
+          description: 调薪办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RaiseReceipt'}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/compensation/raise-cycles/candidates:
+    get:
+      operationId: listRaiseCandidates
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: effectiveDate, required: true, schema: {type: string, format: date}}
+      - {in: query, name: q, required: false, schema: {type: string}}
+      responses:
+        '200':
+          description: 调薪办理结果
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/RaiseCandidate'}}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/compensation/raise-cycles/{id}:
+    get:
+      operationId: readRaiseCycle
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 调薪办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RaiseWorksheet'}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/compensation/raise-cycles/{id}/preview:
+    post:
+      operationId: previewRaise
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/RaiseDraft'}}}
+      responses:
+        '200':
+          description: 调薪办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RaiseImpact'}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/compensation/raise-receipts/{key}:
+    get:
+      operationId: readRaiseReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: key, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 调薪办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RaiseReceipt'}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/compensation/bonus-cycles:
     get:
       operationId: listBonusCycles
@@ -17278,6 +17362,107 @@ components:
         candidates: {type: array, items: {$ref: '#/components/schemas/PlanPreference'}}
         history: {type: array, items: {$ref: '#/components/schemas/PlanRecommendation'}}
         actions: {type: array, items: {type: string}}
+    RaisePolicy:
+      type: object
+      required: [name, fiscalFrom, fiscalThrough, effectiveDate, openDate, closeDate]
+      properties:
+        name: {type: string}
+        fiscalFrom: {type: string, format: date}
+        fiscalThrough: {type: string, format: date}
+        effectiveDate: {type: string, format: date}
+        openDate: {type: string, format: date}
+        closeDate: {type: string, format: date}
+    RaiseCycle:
+      type: object
+      required: [id, name, fiscalFrom, fiscalThrough, effectiveDate, openDate, closeDate]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        fiscalFrom: {type: string, format: date}
+        fiscalThrough: {type: string, format: date}
+        effectiveDate: {type: string, format: date}
+        openDate: {type: string, format: date}
+        closeDate: {type: string, format: date}
+    RaiseCandidate:
+      type: object
+      required: [personId, name, assignmentId, recordNumber]
+      properties:
+        personId: {type: string, format: uuid}
+        name: {type: string}
+        assignmentId: {type: string, format: uuid}
+        recordNumber: {type: integer}
+    RaisePool:
+      type: object
+      required: [reference, measure, fundedCents]
+      properties:
+        reference: {type: string}
+        measure: {type: string}
+        fundedCents: {type: integer}
+    RaiseBasis:
+      type: object
+      required: [assignmentSource, monthlyCents]
+      properties:
+        assignmentSource: {type: string}
+        baseAwardId: {type: string, format: uuid}
+        baseRevision: {type: string, format: uuid}
+        monthlyCents: {type: integer}
+        issue: {type: string}
+    RaiseLine:
+      type: object
+      required: [id, personId, name, assignmentId, recordNumber, basis]
+      properties:
+        id: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        name: {type: string}
+        assignmentId: {type: string, format: uuid}
+        recordNumber: {type: integer}
+        basis: {$ref: '#/components/schemas/RaiseBasis'}
+    RaisePoolView:
+      type: object
+      required: [reference, measure]
+      properties:
+        reference: {type: string}
+        measure: {type: string}
+        fundedCents: {type: integer}
+    RaiseWorksheet:
+      type: object
+      required: [cycle, lines, pools]
+      properties:
+        cycle: {$ref: '#/components/schemas/RaiseCycle'}
+        lines: {type: array, items: {$ref: '#/components/schemas/RaiseLine'}}
+        pools: {type: array, items: {$ref: '#/components/schemas/RaisePoolView'}}
+    CreateRaise:
+      type: object
+      required: [policy, pools, assignments]
+      properties:
+        policy: {$ref: '#/components/schemas/RaisePolicy'}
+        pools: {type: array, items: {$ref: '#/components/schemas/RaisePool'}}
+        assignments: {type: array, items: {type: string, format: uuid}}
+    RaisePart:
+      type: object
+      required: [reason, reference, monthlyCents]
+      properties:
+        reason: {type: string}
+        reference: {type: string}
+        monthlyCents: {type: integer}
+    RaiseDraft:
+      type: object
+      required: [lineId, parts]
+      properties:
+        lineId: {type: string, format: uuid}
+        parts: {type: array, items: {$ref: '#/components/schemas/RaisePart'}}
+    RaiseImpact:
+      type: object
+      required: [newMonthlyCents, fiscalCents, annualCents]
+      properties:
+        newMonthlyCents: {type: integer}
+        fiscalCents: {type: integer}
+        annualCents: {type: integer}
+    RaiseReceipt:
+      type: object
+      required: [cycleId]
+      properties:
+        cycleId: {type: string, format: uuid}
     BonusPolicy:
       type: object
       additionalProperties: false
@@ -17502,6 +17687,8 @@ components:
       additionalProperties: false
       properties:
         bonus: {type: boolean}
+        raise: {type: boolean}
+        raiseManage: {type: boolean}
         bonusManage: {type: boolean}
         recommendations: {type: boolean}
         gradeRates:

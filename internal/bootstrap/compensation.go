@@ -7,6 +7,7 @@ import (
 
 func (a *API) compensationRoutes(mux *http.ServeMux) {
 	a.bonusRoutes(mux)
+	a.raiseRoutes(mux)
 	a.compensationPlanRoutes(mux)
 	a.compensationAwardRoutes(mux)
 	const base = "/api/v1/compensation/grade-rates"
