@@ -56,16 +56,28 @@ function amounts(v: Models['WageSettlement']) {
         <ObjectDetailField key={t.id} label={t.calendarName}>
           {t.month} · 工资 {t.gross} 元 · {t.lines[0]?.member?.group.employerName} ·{' '}
           {t.lines[0]?.member?.calendar.payDate}
-          {t.lines.filter(line=>!line.bonus && !line.allowance).map(line=>(
-            <Typography key={[line.adoptionId,line.from,line.member?.group.id].join('/')}>
-              {line.from} 起 · 核定 {line.amount} {line.frequency === 'YEAR' ? '元/年' : '元/月'} ·{' '}
-              <Link id={['wage-base',v.id,t.assignmentId,line.adoptionId,line.from,line.member?.group.id].join('-')}
-                to={basePayOriginalPath(t.personId,t.assignmentId,line.awardId,line.revision)}
-                state={{payrollSource:true,returnLabel:'返回工资封存与更正'}} onClick={rememberDetailOpener}>
-                查看基本工资核定原件
-              </Link>
-            </Typography>
-          ))}
+          {t.lines
+            .filter((line) => !line.bonus && !line.allowance)
+            .map((line) => (
+              <Typography key={[line.adoptionId, line.from, line.member?.group.id].join('/')}>
+                {line.from} 起 · 核定 {line.amount} {line.frequency === 'YEAR' ? '元/年' : '元/月'} ·{' '}
+                <Link
+                  id={[
+                    'wage-base',
+                    v.id,
+                    t.assignmentId,
+                    line.adoptionId,
+                    line.from,
+                    line.member?.group.id,
+                  ].join('-')}
+                  to={basePayOriginalPath(t.personId, t.assignmentId, line.awardId, line.revision)}
+                  state={{ payrollSource: true, returnLabel: '返回工资封存与更正' }}
+                  onClick={rememberDetailOpener}
+                >
+                  查看基本工资核定原件
+                </Link>
+              </Typography>
+            ))}
           {t.lines.filter((line) => line.bonus).map((line) => (
             <Typography key={line.adoptionId + '/' + line.member?.group.id}>
               {line.bonus!.name} · 本行 {line.displayAmount} 元 ·{' '}

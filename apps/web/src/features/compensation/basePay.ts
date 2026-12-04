@@ -182,6 +182,12 @@ export function payReturn(path: string) {
 }
 
 export function basePayOriginalPath(person: string, assignment: string, award: string, revision: string) {
-  return '/personnel/employees/' + person + '/assignments/' + assignment + '?' +
-    new URLSearchParams({ tab: 'pay', award, awardRevision: revision });
+  return (
+    '/personnel/employees/' +
+    person +
+    '/assignments/' +
+    assignment +
+    '?' +
+    new URLSearchParams({ tab: 'pay', award, awardRevision: revision })
+  );
 }
