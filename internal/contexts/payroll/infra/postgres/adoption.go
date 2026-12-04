@@ -108,12 +108,12 @@ func (s *Store) state(ctx context.Context, u *unit, id string, history bool) (ou
 	}
 	out.Sources = append(out.Sources, other...)
 	if history {
-		rows, e := u.tx.Query(ctx, `SELECT t.id::text,t.status,to_char(c.month,'YYYY-MM'),(t.result->>'watermark')::bigint,t.result->'allowanceVersions',t.result->'allowanceWindows',coalesce(t.result->>'assignmentSource',''),t.result->'lines' FROM payroll.trial t JOIN payroll.pay_period c ON (t.instance_id,t.period_id)=(c.instance_id,c.id) WHERE t.instance_id=$1 AND t.assignment_id=$2 ORDER BY t.save_order DESC NULLS LAST,t.recorded_at DESC,t.id DESC`, s.Instance, id)
+		rows, e := u.tx.Query(ctx, `SELECT t.id::text,t.status,to_char(c.month,'YYYY-MM'),(t.result->>'watermark')::bigint,t.result->'allowanceVersions',t.result->'allowanceWindows',coalesce(t.result->>'assignmentSource',''),t.result->'lines',t.result->'attributions' FROM payroll.trial t JOIN payroll.pay_period c ON (t.instance_id,t.period_id)=(c.instance_id,c.id) WHERE t.instance_id=$1 AND t.assignment_id=$2 ORDER BY t.save_order DESC NULLS LAST,t.recorded_at DESC,t.id DESC`, s.Instance, id)
 		if e != nil {
 			return out, e
 		}
 		trials, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (t p.Trial, e error) {
-			e = row.Scan(&t.ID, &t.Status, &t.Month, &t.Watermark, &t.AllowanceVersions, &t.AllowanceWindows, &t.AssignmentSource, &t.Lines)
+			e = row.Scan(&t.ID, &t.Status, &t.Month, &t.Watermark, &t.AllowanceVersions, &t.AllowanceWindows, &t.AssignmentSource, &t.Lines, &t.Attributions)
 			return
 		})
 		if e != nil {
@@ -311,6 +311,13 @@ func applicableMappings(event c.Delivery, ms []p.Mapping) ([]p.Mapping, string) 
 	q := event.Effective
 	if q == nil {
 		return used, ""
+	}
+	if event.Purpose == "ONE_TIME_BONUS" {
+		mapping, issue := bonusMapping(ms, event.From)
+		if issue != "" {
+			return used, issue
+		}
+		return append(used, *mapping), ""
 	}
 	var boundaries []string
 	for _, m := range ms {

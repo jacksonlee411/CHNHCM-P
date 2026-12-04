@@ -32,6 +32,7 @@ export async function readySingleCalendar(
     shares: [{ groupId: group.id, percent: '100' }],
   });
   await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
+  return group;
 }
 
 export async function twoPosts(page: Page, options: {name?:string; sideStart?:string; sideAmount?:string} = {}) {

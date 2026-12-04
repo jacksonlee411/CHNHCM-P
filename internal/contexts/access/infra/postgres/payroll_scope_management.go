@@ -27,7 +27,7 @@ func (m *manager) validatePayrollScope(scope string, proposed *access.PayrollSco
 		return invalidManagement("请选择薪资责任主体、工资定义及工资组")
 	}
 	day := m.payrollDay(from)
-	rows, e := m.store.PayrollDirectory(m.ctx, day, true)
+	rows, e := m.store.PayrollDirectory(m.ctx, day, proposed.Payer.ID, true)
 	if e != nil {
 		return e
 	}
@@ -60,7 +60,11 @@ func (m *manager) payrollCandidates(q access.ScopeSearch, right string, terms ap
 	if draft == nil || q.All {
 		return out, invalidManagement("请核对计薪归属选择")
 	}
-	rows, e := m.store.PayrollDirectory(m.ctx, m.payrollDay(q.From), false)
+	payer := draft.Payer.ID
+	if q.Dimension == "payers" {
+		payer = ""
+	}
+	rows, e := m.store.PayrollDirectory(m.ctx, m.payrollDay(q.From), payer, false)
 	if e != nil {
 		return out, e
 	}

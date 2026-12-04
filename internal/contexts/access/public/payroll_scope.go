@@ -11,4 +11,5 @@ type PayrollScope struct {
 
 type PayrollAttribution struct{ Payer, Definition, Group string }
 type PayrollChoice struct{ Payer, Definition, Group ScopeValue }
-type PayrollDirectory func(context.Context, string, bool) ([]PayrollChoice, error)
+type PayrollDirectory func(ctx context.Context, day, payer string, protect bool) ([]PayrollChoice, error)
+type PayrollPayerDirectory func(ctx context.Context, ids []string, day string, protect bool) (map[string]ScopeValue, error)

@@ -50,12 +50,9 @@ func TestPayrollAttribution036(t *testing.T) {
 			who.grant(bp, id, "duty", nil)
 		}
 	}
-	createRole := func(name string, actions ...string) string {
-		return m.cmd(m.root, a.ManagementCommand{Operation: "role.add", Version: &a.Definition{Kind: "role", Name: name, EffectiveOn: "1900-01-01", Actions: actions}, NewScope: &a.Definition{Kind: "scope", Name: "按计薪归属", TargetKind: "payroll_attribution", TargetID: fx.instance}, NewFields: &a.Definition{Kind: "fields", Name: "工资金额", Read: []string{"amount"}}}, 200)["target"].(string)
-	}
-	role := createRole("036 工资核算员", "payroll.read", "payroll.run")
-	readRole := createRole("036 工资查询", "payroll.read")
-	runRole := createRole("036 工资试算", "payroll.run")
+	role := m.payrollRole("036 工资核算员", "payroll.read", "payroll.run")
+	readRole := m.payrollRole("036 工资查询", "payroll.read")
+	runRole := m.payrollRole("036 工资试算", "payroll.run")
 	scope := func(groups ...planBody) *a.PayrollScope {
 		s := &a.PayrollScope{Payer: a.ScopeValue{ID: main.sample.entity}, Definition: a.ScopeValue{ID: primary["definitionId"].(string)}, Groups: []a.ScopeValue{}}
 		for _, group := range groups {
@@ -151,7 +148,7 @@ func TestPayrollAttribution036(t *testing.T) {
 	m.clerk.call("POST", main.term+"/receive", planBody{"version": source["version"], "deliveryId": source["deliveryId"]}, "", 404)
 	m.clerk.call("POST", main.term+"/recover", planBody{}, "", 404)
 	// A second complete role with identical actions cannot use the first role's mandate.
-	twin := createRole("036 相同动作的另一角色", "payroll.read", "payroll.run")
+	twin := m.payrollRole("036 相同动作的另一角色", "payroll.read", "payroll.run")
 	foreignRole := cmd(m.account, scope(primary))
 	foreignRole.Role, foreignRole.ConfigID = twin, twin
 	m.cmd(manager, foreignRole, 403)

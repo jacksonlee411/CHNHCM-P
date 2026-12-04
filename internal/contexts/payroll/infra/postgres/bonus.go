@@ -14,6 +14,18 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
+func bonusBasis(g c.BonusGrant) p.BonusBasis {
+	return p.BonusBasis{Revision: g.Revision, Withdrawn: g.Withdrawn, Assignment: g.Assignment, ID: g.ID, Cycle: g.Cycle, Line: g.Line, RosterVersion: g.RosterVersion, Name: g.Name, Cents: g.Cents}
+}
+
+func bonusMapping(records []p.Mapping, day string) (*p.Mapping, string) {
+	mapping := mappingAt(records, day)
+	if mapping == nil {
+		return nil, "奖金授予日缺少一次性工资项目对应"
+	}
+	return mapping, ""
+}
+
 // Each source revision has an immutable adoption. Formal consumption is keyed by the original grant.
 func (s *Store) bonusLines(ctx context.Context, u *unit, grants []c.BonusGrant, members []memberWindow) (out []p.Line, e error) {
 	for _, g := range grants {
@@ -30,15 +42,15 @@ func (s *Store) bonusLines(ctx context.Context, u *unit, grants []c.BonusGrant, 
 		if err != nil {
 			return nil, err
 		}
-		mapping := mappingAt(records, g.Effective)
-		if mapping == nil {
-			return nil, conflict("奖金授予日缺少一次性工资项目对应")
+		mapping, issue := bonusMapping(records, g.Effective)
+		if issue != "" {
+			return nil, conflict(issue)
 		}
 		revision := g.Revision
 		if revision == "" {
 			revision = g.ID
 		}
-		basis := p.BonusBasis{Revision: g.Revision, Withdrawn: g.Withdrawn, Assignment: g.Assignment, ID: g.ID, Cycle: g.Cycle, Line: g.Line, RosterVersion: g.RosterVersion, Name: g.Name, Cents: g.Cents}
+		basis := bonusBasis(g)
 		amount := big.NewRat(g.Cents, 100)
 		day, _ := time.Parse(time.DateOnly, g.Effective)
 		period := f.Period{From: g.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
@@ -156,7 +168,7 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 		if grant.Assignment != id || retained {
 			continue
 		}
-		term, rights, e := s.term(ctx, u, id, true)
+		term, rights, e := s.assignmentRights(ctx, u, id, true)
 		if e != nil {
 			return out, false, e
 		}

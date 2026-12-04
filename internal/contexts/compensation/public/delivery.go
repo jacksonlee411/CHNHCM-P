@@ -53,6 +53,7 @@ type DeliveryService interface {
 }
 
 type PeriodDelivery struct {
+	Bonus    *BonusGrant
 	Issue    string
 	Period   foundation.Period
 	Delivery Delivery

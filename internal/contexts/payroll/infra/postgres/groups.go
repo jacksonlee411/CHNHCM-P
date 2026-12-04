@@ -403,8 +403,9 @@ func (s *Store) SaveGroup(ctx context.Context, cred f.Credentials, key string, i
 		_, e = u.tx.Exec(ctx, `INSERT INTO payroll.group_revision(instance_id,group_id,effective_date,revision,deleted,details,definition_revision,employer_id)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, s.Instance, id, in.From, revision, in.Delete, v, v.DefinitionRevision, v.Employer)
 		if e == nil {
-			_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY' AND EXISTS
- (SELECT FROM jsonb_array_elements(result->'lines') l WHERE l#>>'{member,group,id}'=$2 AND daterange((l->>'from')::date,(l->>'until')::date,'[)') && daterange($3,nullif($4,'')::date,'[)'))`, s.Instance, id, in.From, until)
+			_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY' AND (
+ EXISTS (SELECT FROM jsonb_array_elements(result->'attributions') a WHERE a->>'groupId'=$2 AND daterange((a->>'from')::date,(a->>'until')::date,'[)') && daterange($3,nullif($4,'')::date,'[)'))
+ OR EXISTS (SELECT FROM jsonb_array_elements(result->'lines') l WHERE l#>>'{member,group,id}'=$2 AND daterange((l->>'from')::date,(l->>'until')::date,'[)') && daterange($3,nullif($4,'')::date,'[)')))`, s.Instance, id, in.From, until)
 		}
 		return v, id, e
 	})

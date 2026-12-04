@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -116,7 +117,37 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	x.memberCalendar(bonusGroup, "2027-08", "", "", "")
 	transfer := x.membership(bonusGroup, "2027-08-01", "八月奖金归组", oldMember["membershipRevision"].(string))
 	x.membership(x.group, "2027-09-01", "九月恢复原组", transfer["revision"].(string))
-	regular, single := prepare(false), prepare(true)
+	m := x.newPeriodClerk("payroll.seal", "bonus.read")
+	role := m.payrollRole("八月奖金核算员", "payroll.read", "payroll.run")
+	scope := &a.PayrollScope{
+		Payer: a.ScopeValue{ID: x.sample.entity}, Definition: a.ScopeValue{ID: x.group["definitionId"].(string)},
+		Groups: []a.ScopeValue{{ID: x.group["id"].(string)}, {ID: bonusGroup["id"].(string)}},
+	}
+	m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Source: "duty", Role: role, ConfigID: role, Attribution: scope}, 200)
+	desk := m.clerk.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+x.id, nil, "", 200)["terms"].([]any)[0].(planBody)
+	if desk["canRun"] != true || desk["issue"] != nil {
+		t.Fatal("一次性奖金与基本工资映射齐全，应可从工作台试算", desk)
+	}
+	trial := m.clerk.call("POST", x.term+"/trials", planBody{"periodId": period}, f.NewID(), 200)
+	if trial["gross"] != "35000.00" {
+		t.Fatal("月工资和一次性奖金应各计一次", trial)
+	}
+	sources := m.clerk.call("GET", x.term+"?period="+period, nil, "", 200)["sources"].([]any)
+	var grant planBody
+	for _, raw := range sources {
+		s := raw.(planBody)
+		if s["purpose"] == "ONE_TIME_BONUS" {
+			grant = s["bonus"].(planBody)
+			if grant["revisionId"] != nil || s["revision"] != first["grantId"] {
+				t.Fatal("首次授予以原授予号标识第一版", s)
+			}
+		}
+	}
+	if grant["grantId"] != first["grantId"] || grant["lineId"] != l["id"] || grant["cycleId"] != id || grant["amountCents"] != 2000000.0 {
+		t.Fatal("工作台应打开本人的本次奖金原件", grant)
+	}
+	regular := prepare(false)
+	single := m.clerk.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
 	groups := map[any]bool{}
 	for _, seg := range single["trials"].([]any)[0].(planBody)["attributions"].([]any) {
 		groups[seg.(planBody)["groupId"]] = true

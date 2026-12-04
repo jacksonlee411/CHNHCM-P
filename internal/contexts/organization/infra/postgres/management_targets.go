@@ -69,3 +69,40 @@ func (s *Store) ManagementTargets(ctx context.Context, ids []string) ([]access.T
 	}
 	return out, nil
 }
+
+// PayrollPayers resolves the effective M02 identity once for all groups of a payer.
+func (s *Store) PayrollPayers(ctx context.Context, ids []string, day string, protect bool) (map[string]access.ScopeValue, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.historyCatalog.Enter()
+	defer s.historyCatalog.Leave()
+	u := &unit{tx: tx, instance: s.Instance, catalog: &s.historyCatalog}
+	ent, err := u.Enterprise(ctx, protect)
+	if err != nil {
+		return nil, err
+	}
+	if protect {
+		_, err = tx.Exec(ctx, `SELECT legal_entity_id FROM organization.legal_entity
+ WHERE instance_id=$1 AND enterprise_id=$2 AND legal_entity_id=ANY($3::uuid[]) ORDER BY legal_entity_id FOR SHARE`, s.Instance, ent.ID, ids)
+		if err != nil {
+			return nil, err
+		}
+	}
+	states, err := (&legalentityUnit{unit: u, enterprise: ent}).legalentityCurrent(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]access.ScopeValue, len(states))
+	for _, state := range states {
+		t := state.Timeline
+		for _, r := range t.Records {
+			if r.State == "active" && r.Date <= day && (r.End == "" || day < r.End) {
+				result[t.ID] = access.ScopeValue{ID: t.ID, Code: t.Code, Name: r.Data.Name, Revision: r.Revision}
+				break
+			}
+		}
+	}
+	return result, nil
+}

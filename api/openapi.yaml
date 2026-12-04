@@ -15852,6 +15852,7 @@ components:
       additionalProperties: false
       required: [componentId, purpose, originalFrom, mappings, from, version, deliveryId, awardId, revision, frequency, amount, action, state]
       properties:
+        bonus: {$ref: '#/components/schemas/PayrollBonusBasis'}
         sourceId: {type: string, format: uuid}
         name: {type: string}
         componentId: {type: string, format: uuid}

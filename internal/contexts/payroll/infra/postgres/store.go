@@ -29,6 +29,7 @@ type Store struct {
 	Instance      string
 	Guard         func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
 	Purposes      org.LegalPurposes
+	Payers        a.PayrollPayerDirectory
 	Enterprise    org.EnterpriseFloor
 	PayAccess     a.BasePayAuthorizer
 	Assignments   st.PayAssignments

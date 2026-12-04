@@ -65,7 +65,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP FUNCTION IF EXISTS access.valid_pre_trial_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_plan_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_compensation_permission(uuid,text,uuid,text,text[],text[]);
- DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 80`)
+ DELETE FROM public.goose_db_version WHERE version_id BETWEEN 58 AND 80 OR version_id=82`)
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {

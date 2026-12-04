@@ -199,6 +199,7 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 
 type deskCandidate struct {
 	coverage f.Period
+	active   []f.Period
 	term     p.Term
 	inputs   []c.PeriodDelivery
 	head     int64
@@ -257,6 +258,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 	if e != nil {
 		return candidate, false, e
 	}
+	candidate.active = windows
 	candidate.head, e = s.Feed.DeliveryHead(ctx, id)
 	if e != nil {
 		return candidate, false, e
@@ -274,7 +276,9 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 			if input.Period.Until != "" {
 				part.Until = min(part.Until, input.Period.Until)
 			}
-			candidate.inputs = append(candidate.inputs, c.PeriodDelivery{Period: part, Delivery: input.Delivery, Issue: input.Issue})
+			segment := input
+			segment.Period = part
+			candidate.inputs = append(candidate.inputs, segment)
 		}
 	}
 	return candidate, visible || len(candidate.inputs) > 0, nil
@@ -301,8 +305,9 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 		if e != nil {
 			return e
 		}
-		if input.Delivery.Purpose == "ONE_TIME_BONUS" {
-			source.Name = input.Delivery.Effective.ComponentName
+		if input.Bonus != nil {
+			basis := bonusBasis(*input.Bonus)
+			source.Bonus, source.Name = &basis, basis.Name
 		}
 		if input.Delivery.Purpose == c.AllowancePurpose {
 			members, e := s.memberWindows(ctx, u, row.Assignment, calendar.ID, input.Period)
@@ -389,8 +394,8 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 		break
 	}
 	if row.Issue == "" {
-		for _, input := range candidate.inputs {
-			_, e := s.memberWindows(ctx, u, row.Assignment, calendar.ID, input.Period)
+		for _, window := range candidate.active {
+			_, e := s.memberWindows(ctx, u, row.Assignment, calendar.ID, window)
 			if e != nil {
 				var fault *f.Fault
 				if !errors.As(e, &fault) || fault.Status >= 500 {

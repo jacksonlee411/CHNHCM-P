@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -111,9 +112,9 @@ ORDER BY part->>'assignmentId',part->>'from',envelope->>'sourceId'`, s.Instance,
 	for _, g := range grants {
 		day, _ := time.Parse(time.DateOnly, g.Effective)
 		period := foundation.Period{From: g.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
-		quote := c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: g.ID, Revision: g.ID}, PayMeasure: c.PayMeasure{Currency: "CNY", Frequency: "ONCE", Unit: "PER_AWARD"}, Amount: fmt.Sprintf("%d.%02d", g.Cents/100, g.Cents%100), Component: g.Component, ComponentName: g.Name}
-		event := c.Delivery{Period: period, ID: g.ID, Source: g.ID, Instance: s.Instance, Assignment: g.Assignment, Person: g.Person, Purpose: "ONE_TIME_BONUS", Version: 1, Action: "GRANT", Original: quote, Effective: &quote}
-		all = append(all, c.PeriodDelivery{Period: period, Delivery: event})
+		quote := c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: g.ID, Revision: cmp.Or(g.Revision, g.ID)}, PayMeasure: c.PayMeasure{Currency: "CNY", Frequency: "ONCE", Unit: "PER_AWARD"}, Amount: fmt.Sprintf("%d.%02d", g.Cents/100, g.Cents%100), Component: g.Component, ComponentName: g.Name}
+		event := c.Delivery{Period: period, ID: g.ID, Source: g.ID, Instance: s.Instance, Assignment: g.Assignment, Person: g.Person, Purpose: "ONE_TIME_BONUS", Version: int64(max(1, g.Version)), Action: "GRANT", Original: quote, Effective: &quote}
+		all = append(all, c.PeriodDelivery{Period: period, Delivery: event, Bonus: &g})
 	}
 	return all, nil
 }

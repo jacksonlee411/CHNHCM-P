@@ -11948,6 +11948,9 @@
         "internal/bootstrap/directed_query_integration_test.go",
         "tests/e2e/pay-scope-workflow.ts",
         "internal/bootstrap/payroll_attribution_integration_test.go",
+        "internal/bootstrap/payroll_period_scope_integration_test.go",
+        "internal/bootstrap/annual_bonus_integration_test.go",
+        "tests/e2e/payroll223.spec.ts",
         "tests/e2e/payroll-attribution-workflow.ts"
       ]
     },

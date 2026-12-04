@@ -616,6 +616,25 @@ func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Tria
 			return nil
 		}
 	}
+	// Regular trials use every active segment, including days without earnings.
+	// A separate bonus deliberately carries the sealed regular wage unchanged.
+	if len(v.Attributions) > 0 && !slices.ContainsFunc(v.Attributions, func(part p.AttributionSegment) bool { return part.BonusGrant != "" }) {
+		var changed bool
+		err := u.tx.QueryRow(ctx, `SELECT EXISTS (
+ SELECT FROM jsonb_array_elements($2::jsonb) a WHERE NOT EXISTS (
+  SELECT FROM payroll.group_period g
+  JOIN payroll.pay_definition original ON original.instance_id=g.instance_id AND original.id=(a->>'definitionId')::uuid AND original.revision=(a->>'definitionRevision')::uuid
+  JOIN payroll.definition_period d ON d.instance_id=original.instance_id AND d.id=original.id AND d.period @> $3::date AND d.rule_version=original.rule_version
+  WHERE g.instance_id=$1 AND g.group_id=(a->>'groupId')::uuid AND g.revision=(a->>'groupRevision')::uuid
+    AND g.period @> daterange((a->>'from')::date,(a->>'until')::date,'[)')))`, s.Instance, v.Attributions, endOfMonth(v.Month)).Scan(&changed)
+		if err != nil {
+			return err
+		}
+		if changed {
+			v.Status = "STALE"
+			return nil
+		}
+	}
 	checked := map[string]bool{}
 	for _, line := range v.Lines {
 		if line.Member == nil || line.Member.Processing == nil {

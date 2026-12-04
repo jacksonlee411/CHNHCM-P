@@ -16,6 +16,7 @@ import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../share
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { useRuleSubmission } from '../readiness/useRuleSubmission';
 import { awardLabels } from '../compensation/basePay';
+import { bonusRosterPath } from '../compensation/BonusCycles';
 import { money } from '../compensation/rates';
 import './workbench.css';
 import { settlementLink } from './SettlementForm';
@@ -350,12 +351,12 @@ export function Workbench({ session }: { session: Session }) {
           id={'pay-source-' + s.deliveryId + '-' + s.from}
           onClick={rememberDetailOpener}
           state={{ payrollSource: true, returnLabel: '返回工资工作台' }}
-          to={'/personnel/employees/' + person.personId + '/assignments/' + term + '?' +
+          to={s.bonus ? bonusRosterPath(s.bonus) : '/personnel/employees/' + person.personId + '/assignments/' + term + '?' +
             new URLSearchParams(s.sourceId
               ? { tab: 'pay', allowanceId: s.awardId, allowanceRevision: s.revision }
               : { tab: 'pay', award: s.awardId, awardRevision: s.revision })}
         >
-          {s.sourceId ? '查看待遇原件' : '查看核定原件'}
+          {s.bonus ? '查看奖金授予原件' : s.sourceId ? '查看待遇原件' : '查看核定原件'}
         </Link>
       )}
       {s.issue && (
@@ -534,7 +535,7 @@ export function Workbench({ session }: { session: Session }) {
                   </ObjectDetailField>
                 )}
                 <ObjectDetailSection
-                  title={person.sources?.some((v) => v.sourceId) ? '本期工资输入' : '本期基本工资输入'}
+                  title={person.sources?.some((v) => v.sourceId || v.bonus) ? '本期工资输入' : '本期基本工资输入'}
                 >
                   {person.sources?.map((s) => sourceLine(s, true))}
                   {!person.sources?.length && <Typography>本期没有适用的基本工资输入。</Typography>}

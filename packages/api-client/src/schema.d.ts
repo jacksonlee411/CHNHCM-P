@@ -7493,6 +7493,7 @@ export interface components {
             expectedRevision: string;
         };
         PayrollDelivery: {
+            bonus?: components["schemas"]["PayrollBonusBasis"];
             /** Format: uuid */
             sourceId?: string;
             name?: string;

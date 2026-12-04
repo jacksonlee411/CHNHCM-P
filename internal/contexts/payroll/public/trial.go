@@ -106,12 +106,13 @@ type MappingSetup struct {
 	Coverage    []MappingWindow `json:"coverage"`
 }
 type Source struct {
-	Stream       string    `json:"sourceId,omitempty"`
-	Name         string    `json:"name,omitempty"`
-	OriginalFrom string    `json:"originalFrom"`
-	Component    string    `json:"componentId"`
-	Purpose      string    `json:"purpose"`
-	Mappings     []Mapping `json:"mappings"`
+	Bonus        *BonusBasis `json:"bonus,omitempty"`
+	Stream       string      `json:"sourceId,omitempty"`
+	Name         string      `json:"name,omitempty"`
+	OriginalFrom string      `json:"originalFrom"`
+	Component    string      `json:"componentId"`
+	Purpose      string      `json:"purpose"`
+	Mappings     []Mapping   `json:"mappings"`
 	foundation.Period
 	Version   int64    `json:"version"`
 	ID        string   `json:"deliveryId"`
