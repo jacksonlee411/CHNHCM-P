@@ -18,7 +18,6 @@
 | --- | --- | --- | --- |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
-| [516 八项跨对象维护交互实施方案](../../plans/516-cross-object-maintenance.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
@@ -122,6 +121,7 @@
 | [511 项目规范体系建设与文档治理方案](../../archive/plans/511-project-standards.md) | active | completed | 物理归档 |
 | [513 生效日期查询与办理目标修复计划](../../archive/plans/513-effective-date-selection-remediation.md) | active | completed | 物理归档 |
 | [515 四项优先跨对象交互问题实施方案](../../archive/plans/515-priority-cross-object-interactions.md) | active | completed | 物理归档 |
+| [516 八项跨对象维护交互实施方案](../../archive/plans/516-cross-object-maintenance.md) | active | completed | 物理归档 |
 
 <a id="catalog-history"></a>
 
@@ -146,7 +146,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（109）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
+[业务验收（110）](#evidence-acceptance) · [问题复验（87）](#evidence-retest) · [方案评审（127）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（49）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（22）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -154,6 +154,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 516、514、012、207、212、505 | [CHNHCM-516 八项跨对象维护交互验收](../../verification/516-cross-object-maintenance.md) | 2026-12-04 定稿 | 八项关闭。08、09 继续调查目录归属。 | 本仓报告 |
 | 515、514、012、212、401、507 | [CHNHCM-515 四项跨对象交互验收](../../verification/515-priority-cross-object-acceptance.md) | 2026-12-04 定稿 | 514 的 01、10、12、19 已关闭。21 项浏览器、13 个定向集成根用例通过，末两轮无新增。 | 本仓报告 |
 | 514、515、012、316 | [CHNHCM-514 目录与招聘录用五项候选验收](../../verification/514-catalog-and-recruiting-acceptance.md) | 2026-12-04 定稿 | 五项本地候选通过。连续两轮各通过 make check、目录实库集成和 32 个浏览器用例，均无新增问题。正式采纳后回写 514 台账。 [后续记录](../../verification/514-catalog-adoption.md) | 本仓报告 |
 | 223、226、221 | [CHNHCM-223 二期后段整改复验](../../verification/223-settlement-reconciliation.md) | 2026-12-03 定稿 | 三个分项通过本地技术复验并更新固定 4380。全部 25 份旧试算、书签及回执保持一致。完整业务签收待地区核准和外部渠道原件。 | 本仓报告，部分原件需权限 |

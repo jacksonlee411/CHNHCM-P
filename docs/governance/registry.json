@@ -425,11 +425,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 按用户决定复核现行合同与实现基线",
-        "scope": "第 4.1 节后台更正、选中误增记录后删除、成功定位及日志回查。区分共享动作和 BU 专用业务分类。",
+        "date": "2026-12-04",
+        "reviewer": "Codex（方案及实施自审）",
+        "scope": "首次创建、净变化、必填定位、页签与独立链接及权限动作。",
         "result": "accepted",
-        "evidence": "docs/verification/213-backoffice-maintenance-design-review.md"
+        "evidence": "docs/verification/516-cross-object-maintenance.md"
       },
       "execution_status": null,
       "superseded_by": [
@@ -3087,11 +3087,11 @@
       "scope": "法律实体基础资料与 L1-V01 至 V15 验收，用途与必要组织绑定、直接入职采用保护，以及其他真实消费场景的接续责任。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-26",
-        "reviewer": "Codex 主代理（按用户归档要求、原采纳合同及验收证据复核）",
-        "scope": "206 基础维护 15 项验收条件、容量判据、直接入职 L2/L3 范围以及其他组织用途与运营分工。",
+        "date": "2026-12-04",
+        "reviewer": "Codex（方案及实施自审）",
+        "scope": "用途独立入口、返回原主体及当前授权焦点。",
         "result": "accepted",
-        "evidence": "docs/verification/136-206-plan-archive.md"
+        "evidence": "docs/verification/516-cross-object-maintenance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3181,11 +3181,11 @@
       "scope": "薪酬计划和职级薪酬标准的后台页面、字段、桌面设计原型、错误恢复、来源与返回上下文。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 按用户委托整改后复核",
-        "scope": "从时间轴维护计划，按期间用键盘打开薪标及原件，复核只读书签、权限、原地址和原生缩放。",
+        "date": "2026-12-04",
+        "reviewer": "Codex（方案及实施自审）",
+        "scope": "组成项应用与持久化、计划相邻导航、列表状态与所选记录未来提示。",
         "result": "accepted",
-        "evidence": "docs/verification/212-compensation-plan-timeline.md"
+        "evidence": "docs/verification/516-cross-object-maintenance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4565,11 +4565,11 @@
       "scope": "九栏字段和多条资料、同人共享、敏感字段授权、整页办理、事务边界与独立验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 按用户实施授权与合成实库复核",
-        "scope": "兼岗日志与当前扩展资料的披露边界。",
+        "date": "2026-12-04",
+        "reviewer": "Codex（方案及实施自审）",
+        "scope": "地址类型首次新建、必填字段的键盘反馈。",
         "result": "accepted",
-        "evidence": "docs/verification/219-personnel-change-log-implementation.md"
+        "evidence": "docs/verification/516-cross-object-maintenance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5049,10 +5049,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-04",
-        "reviewer": "Codex（本次自审）",
-        "scope": "正式采纳 03、04、05、11、18，核对同一 F 提交的专项复验、两个用户入口和其余原编号。",
+        "reviewer": "Codex（方案及实施自审）",
+        "scope": "02、06、07、13–17 按原编号复验及关闭。",
         "result": "accepted",
-        "evidence": "docs/verification/514-catalog-adoption.md"
+        "evidence": "docs/verification/516-cross-object-maintenance.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5099,7 +5099,7 @@
     {
       "id": "CHNHCM-516",
       "title": "八项跨对象维护交互实施方案",
-      "path": "docs/plans/516-cross-object-maintenance.md",
+      "path": "docs/archive/plans/516-cross-object-maintenance.md",
       "owner_branch": "wt-dev-f",
       "owner_role": "F 分支及 M01、M02、M03、M09、M10 页面和领域维护者",
       "owner": null,
@@ -5119,12 +5119,19 @@
         "reviewer": "Codex（自审）",
         "scope": "核对八项的保存单位、筛选和权限、默认输入、用途独立办理及验证边界。",
         "result": "accepted",
-        "evidence": "docs/plans/516-cross-object-maintenance.md"
+        "evidence": "docs/verification/516-cross-object-maintenance.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-04",
+        "reason": "八个原编号按菜单、真实权限及原生缩放完成连续两轮复验。"
+      },
+      "archive": {
+        "date": "2026-12-04",
+        "reason": "012、207、212 和 505 承接现行维护交互；逐项菜单结果及固定入口由验收记录承接。",
+        "previous_path": "docs/plans/516-cross-object-maintenance.md"
+      }
     }
   ],
   "first_slice": {
@@ -33339,6 +33346,43 @@
         ],
         "limitations": [
           "独占环境使用合成样本，故障与延迟用可控应答。持久环境按既有角色和既有样本复查。"
+        ]
+      },
+      {
+        "path": "docs/verification/516-cross-object-maintenance.md",
+        "related_documents": [
+          "CHNHCM-516",
+          "CHNHCM-514",
+          "CHNHCM-012",
+          "CHNHCM-207",
+          "CHNHCM-212",
+          "CHNHCM-505"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "95913ab0e6922b1aeaae818688fae55c86e54d77",
+        "working_tree": "clean",
+        "change_description": "F 在 29fc0a3 上制定并评审 516 方案，实施八项维护交互。",
+        "environment": "两套自有临时实例、真实 PostgreSQL 和 Chromium；4386 与 4545 复查原有资料。",
+        "scope": "514-02、06、07、13、14、15、16、17 的基线、首败、修复、现权和两轮回归。",
+        "purpose": "acceptance",
+        "conclusion": "八项关闭。08、09 继续调查目录归属。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "基线实测、候选连续两轮专项及受影响的浏览器用例。",
+            "result": "passed",
+            "evidence": "docs/verification/data/516-maintenance/results.json"
+          },
+          {
+            "check": "make check、计划与目录实库及手工环境原址返回。",
+            "result": "passed",
+            "evidence": "docs/verification/516-cross-object-maintenance.md"
+          }
+        ],
+        "limitations": [
+          "所有写入用例使用独占库和合成数据，固定入口按原样本和现权复查。"
         ]
       }
     ]
