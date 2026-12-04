@@ -11940,12 +11940,20 @@
       },
       "new_evidence": [
         "docs/verification/030-assignment-base-pay-access.md",
-        "docs/verification/031-assignment-base-pay-write-access.md"
+        "docs/verification/031-assignment-base-pay-write-access.md",
+        "docs/verification/036-payroll-group-authorization.md"
       ],
       "target_files": [
         "tests/e2e/access-management.spec.ts",
         "internal/bootstrap/directed_query_integration_test.go",
-        "tests/e2e/pay-scope-workflow.ts"
+        "tests/e2e/pay-scope-workflow.ts",
+        "internal/bootstrap/payroll_attribution_integration_test.go",
+        "internal/bootstrap/payroll_period_scope_integration_test.go",
+        "internal/bootstrap/payroll_cross_entry_integration_test.go",
+        "internal/bootstrap/assignment_population_integration_test.go",
+        "internal/bootstrap/annual_bonus_integration_test.go",
+        "tests/e2e/payroll223.spec.ts",
+        "tests/e2e/payroll-attribution-workflow.ts"
       ]
     },
     {

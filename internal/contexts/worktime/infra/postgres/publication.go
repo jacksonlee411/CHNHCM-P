@@ -17,12 +17,21 @@ import (
 type Store struct{ Instance string }
 
 func (s *Store) Current(ctx context.Context, assignment, month, kind string) (*p.Publication, error) {
+	return s.head(ctx, assignment, month, kind, false)
+}
+
+// Readers pin the observed head, including its absence. Confirmation obtains
+// the writer lock before looking up a predecessor or an idempotent receipt.
+func (s *Store) head(ctx context.Context, assignment, month, kind string, confirm bool) (*p.Publication, error) {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
 		return nil, e
 	}
-	// A missing head must be protected against a concurrent first confirmation.
-	if e = dbtx.Lock(ctx, "worktime/"+s.Instance+"/"+assignment+"/"+month); e != nil {
+	lock := "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))"
+	if confirm {
+		lock = "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
+	}
+	if _, e = tx.Exec(ctx, lock, "worktime/"+s.Instance+"/"+assignment+"/"+month); e != nil {
 		return nil, e
 	}
 	var v p.Publication
@@ -56,7 +65,7 @@ func (s *Store) Confirm(ctx context.Context, post p.Assignment, month, kind, sub
 	if e != nil {
 		return v, e
 	}
-	head, e := s.Current(ctx, post.ID, month, kind)
+	head, e := s.head(ctx, post.ID, month, kind, true)
 	if e != nil {
 		return v, e
 	}

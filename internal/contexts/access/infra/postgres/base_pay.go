@@ -72,6 +72,12 @@ func salaryPlanAllowed(rules []queryRule, u salaryUse, now time.Time) bool {
 			continue
 		}
 		if u.action == "read" || u.action == "history" {
+			if r.scope == "assignment_population" && r.payScope.PlanMode == "none" && action && slices.Contains(r.fields, "amount") && (u.action == "read" || slices.Contains(r.fields, "awardHistory")) {
+				if r.deny {
+					return false
+				}
+				complete = true
+			}
 			continue
 		}
 		scope := r.payScope
@@ -102,26 +108,20 @@ func (s *Store) BasePayRights(ctx context.Context, subject string, t access.Quer
 		return out, err
 	}
 	var matched, directed []queryRule
-	var lineage []string
 	loaded := false
 	for _, r := range rules {
 		if !strings.HasPrefix(r.action, "basepay.") || !r.matches(t, false) {
 			continue
 		}
 		if scope := r.payScope; scope != nil {
-			if t.CurrentDepartment == "" || t.CurrentDay == "" || len(scope.Grades) > 0 && !app.ContainsScopeID(scope.Grades, t.CurrentGrade) {
+			ok, err := s.matchesResponsibility(ctx, g, scope, t)
+			if err != nil {
+				return out, err
+			}
+			if !ok {
 				continue
 			}
-			if !loaded {
-				lineage, err = s.DepartmentLineage(ctx, t.CurrentDepartment, t.CurrentDay)
-				if err != nil {
-					return out, err
-				}
-				loaded = true
-			}
-			if len(lineage) == 0 || !app.IncludesDepartment(scope.Departments, t.CurrentDepartment, lineage, false) {
-				continue
-			}
+			loaded = true
 		}
 		if r.payScope == nil && r.imported {
 			directed = append(directed, r)
@@ -139,7 +139,11 @@ func (s *Store) BasePayRights(ctx context.Context, subject string, t access.Quer
 		return retain(rules, func(now time.Time) bool { return salaryAllowed(rules, u, now) })
 	}
 	out.ReadAccess = func(action string) bool {
-		return (action == "read" || action == "history") && assess(matched, salaryUse{action: action})
+		allowed := (action == "read" || action == "history") && assess(matched, salaryUse{action: action})
+		if allowed && loaded {
+			g.rememberManagementDay()
+		}
+		return allowed
 	}
 	out.MayWrite = func(action string, adopt bool, fields ...string) bool {
 		return slices.Contains(salaryWriteActions, action) && assess(matched, salaryUse{action: action, adopt: adopt, fields: fields})
@@ -154,8 +158,7 @@ func (s *Store) BasePayRights(ctx context.Context, subject string, t access.Quer
 		if loaded {
 			// A new management day needs fresh M04/M02 facts. Roll back a request
 			// that has waited across midnight so it can be retried on the new day.
-			day := g.now.In(foundation.Shanghai).Format(time.DateOnly)
-			g.queryChecks = append(g.queryChecks, func(now time.Time) bool { return now.In(foundation.Shanghai).Format(time.DateOnly) == day })
+			g.rememberManagementDay()
 		}
 		return true
 	}

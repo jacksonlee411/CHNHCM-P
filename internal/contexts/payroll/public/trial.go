@@ -34,6 +34,7 @@ type TrialSummary struct {
 	RecordedAt string `json:"recordedAt"`
 }
 type Term struct {
+	PeriodOnly    bool           `json:"periodOnly,omitempty"`
 	RunMembers    []string       `json:"runMembers,omitempty"`
 	RunAllowed    bool           `json:"runAllowed"`
 	CanAssign     bool           `json:"canAssign"`
@@ -105,12 +106,13 @@ type MappingSetup struct {
 	Coverage    []MappingWindow `json:"coverage"`
 }
 type Source struct {
-	Stream       string    `json:"sourceId,omitempty"`
-	Name         string    `json:"name,omitempty"`
-	OriginalFrom string    `json:"originalFrom"`
-	Component    string    `json:"componentId"`
-	Purpose      string    `json:"purpose"`
-	Mappings     []Mapping `json:"mappings"`
+	Bonus        *BonusBasis `json:"bonus,omitempty"`
+	Stream       string      `json:"sourceId,omitempty"`
+	Name         string      `json:"name,omitempty"`
+	OriginalFrom string      `json:"originalFrom"`
+	Component    string      `json:"componentId"`
+	Purpose      string      `json:"purpose"`
+	Mappings     []Mapping   `json:"mappings"`
 	foundation.Period
 	Version   int64    `json:"version"`
 	ID        string   `json:"deliveryId"`
@@ -125,12 +127,15 @@ type Source struct {
 	Mapping   *Mapping `json:"mapping,omitempty"`
 }
 type TermState struct {
-	Head     int64      `json:"head"`
-	Received int64      `json:"received"`
-	Adopted  int64      `json:"adopted"`
-	Sources  []Source   `json:"sources"`
-	Trials   []TrialRef `json:"trials"`
-	History  bool       `json:"history"`
+	Head     int64 `json:"head"`
+	Received int64 `json:"received"`
+	Adopted  int64 `json:"adopted"`
+	PeriodSources
+}
+type PeriodSources struct {
+	Sources []Source   `json:"sources"`
+	Trials  []TrialRef `json:"trials"`
+	History bool       `json:"history"`
 }
 type TrialRef struct {
 	ID     string `json:"id"`
@@ -190,7 +195,24 @@ type Line struct {
 	Covered   int      `json:"covered"`
 	Exact     string   `json:"exact"`
 }
+
+// AttributionSegment records every applicable share, including intervals without an earning line.
+type AttributionSegment struct {
+	BonusGrant       string `json:"bonusGrantId,omitempty"`
+	CalendarRevision string `json:"calendarRevision,omitempty"`
+	foundation.Period
+	Payer              string `json:"payerId"`
+	Definition         string `json:"definitionId"`
+	Group              string `json:"groupId"`
+	Membership         string `json:"membershipRevision"`
+	GroupRevision      string `json:"groupRevision"`
+	DefinitionRevision string `json:"definitionRevision"`
+	Percent            string `json:"percent"`
+}
 type Trial struct {
+	// CanCancel is a current capability on a requested detail view. It is never stored in an original.
+	CanCancel          bool                 `json:"canCancel,omitempty"`
+	Attributions       []AttributionSegment `json:"attributions,omitempty"`
 	AttendanceRevision string               `json:"attendanceRevision,omitempty"`
 	AbsenceRevision    string               `json:"absenceRevision,omitempty"`
 	AllowanceWindows   *[]foundation.Period `json:"allowanceWindows,omitempty"`
@@ -221,6 +243,16 @@ type TrialBatch struct {
 	Period      string   `json:"periodId"`
 	Assignments []string `json:"assignments"`
 }
+type TrialLookup uint8
+
+const (
+	OriginalTrial TrialLookup = iota
+	TrialWithActions
+	RefreshTrialActions
+	CancelTrial
+	TrialByRequest
+)
+
 type Service interface {
 	Settlements
 	BatchReceipt(context.Context, foundation.Credentials, string) ([]Trial, error)
@@ -231,10 +263,10 @@ type Service interface {
 	Calendar(context.Context, foundation.Credentials, CalendarCommand) (PayPeriod, error)
 	MappingSetup(context.Context, foundation.Credentials, string, string, []string) (MappingSetup, error)
 	Map(context.Context, foundation.Credentials, string, MappingCommand) (Mapping, error)
-	State(context.Context, foundation.Credentials, string) (TermState, error)
+	State(context.Context, foundation.Credentials, string, string) (TermState, error)
 	Receive(context.Context, foundation.Credentials, string, *Receive) (TermState, error)
 	Run(context.Context, foundation.Credentials, string, string, string) (Trial, error)
 	ReplayTrial(context.Context, foundation.Credentials, string) (Trial, error)
-	ReadTrial(context.Context, foundation.Credentials, string, bool) (Trial, error)
+	ReadTrial(context.Context, foundation.Credentials, string, TrialLookup) (Trial, error)
 	TrialReceipt(context.Context, foundation.Credentials, string) (Trial, error)
 }

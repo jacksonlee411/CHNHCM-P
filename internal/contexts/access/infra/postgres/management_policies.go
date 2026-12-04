@@ -250,16 +250,27 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		if !slices.Contains(purposes, g.Purpose) {
 			return "", invalidManagement("请选择职责可用的用途")
 		}
-		payDuty := app.PayDuty(r.Actions)
-		if payDuty {
+		g.Attribution = in.Attribution
+		if g.Attribution != nil && (!m.allowedTerm("assign", m.terms(g, a.Owner)) || in.ConfigID != r.ID) {
+			return "", managementDenied()
+		}
+		if e = m.validatePayrollScope(g.Scope, g.Attribution, g.From, g.Until); e != nil {
+			return "", e
+		}
+		population := m.versions[definitionKey{"scope", g.Scope}].TargetKind == "assignment_population"
+		if population && in.ConfigID != r.ID {
+			return "", changedManagement()
+		}
+		payScope := app.PayDuty(r.Actions) || population
+		if payScope {
 			if in.QueryTarget != "" || in.TargetVersion != "" {
-				return "", invalidManagement("办理职责按部门和职级分配")
+				return "", invalidManagement("该职责按部门和实际职级匹配任职")
 			}
 			g.PayScope = in.PayScope
 			if !m.allowedTerm("assign", m.terms(g, a.Owner)) {
 				return "", managementDenied()
 			}
-			if e = m.resolvePayScope(g.PayScope, g.Until); e != nil {
+			if e = m.resolvePayScope(g.PayScope, g.Until, population); e != nil {
 				return "", e
 			}
 		} else if in.PayScope != nil {
@@ -268,7 +279,7 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		if e = m.grantBinding(g, a.Owner, "assign"); e != nil {
 			return "", e
 		}
-		if directedFamily(g.Purpose) && !payDuty {
+		if directedFamily(g.Purpose) && !payScope {
 			if op == "issue" {
 				g.BoundTarget = in.QueryTarget
 			}
@@ -292,6 +303,7 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 	}
 	change := access.AssignmentChange{Actor: m.actor, RequestID: in.Request, Operation: op, Subject: a.ID, ID: g.ID, ExpectedRevision: in.Revision, Binding: b}
 	if op == "issue" {
+		change.Attribution = g.Attribution
 		change.PayScope = g.PayScope
 		change.QueryTarget = g.BoundTarget
 		change.TargetVersion = in.TargetVersion
@@ -320,11 +332,21 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 		if len(l.Rights) == 0 || !domain.ContainsAll(app.ManagementRights, l.Rights) || l.MaxProxyDays < 0 || l.MaxProxyDays > 3650 || l.Until != nil && !time.Now().Before(*l.Until) {
 			return "", invalidManagement("请核对委派职责和期限")
 		}
-		if app.PayDuty(role.Actions) {
+		if l.Attribution != nil && (!m.canDelegate(l, a.Owner) || l.ConfigID != role.ID) {
+			return "", managementDenied()
+		}
+		if e := m.validatePayrollScope(l.Scope, l.Attribution, nil, l.Until); e != nil {
+			return "", e
+		}
+		population := m.versions[definitionKey{"scope", l.Scope}].TargetKind == "assignment_population"
+		if population && l.ConfigID != role.ID {
+			return "", changedManagement()
+		}
+		if app.PayDuty(role.Actions) || population {
 			if !m.canDelegate(l, a.Owner) {
 				return "", managementDenied()
 			}
-			if e := m.resolvePayScope(l.PayScope, l.Until); e != nil {
+			if e := m.resolvePayScope(l.PayScope, l.Until, population); e != nil {
 				return "", e
 			}
 		} else if l.PayScope != nil {
@@ -333,12 +355,12 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 		if !m.ownerAllowed("delegate", l.Owner) || !m.canDelegate(l, a.Owner) || m.proxyDays > 0 && (l.MaxProxyDays == 0 || l.MaxProxyDays > m.proxyDays) {
 			return "", managementDenied()
 		}
-		g := access.ManagedGrant{Role: l.Role, Scope: l.Scope, Fields: l.Fields, Until: l.Until, PayScope: l.PayScope}
+		g := access.ManagedGrant{Role: l.Role, Scope: l.Scope, Fields: l.Fields, Until: l.Until, Attribution: l.Attribution, PayScope: l.PayScope}
 		if e := m.grantBinding(g, l.Owner, "delegate"); e != nil {
 			return "", e
 		}
 		id = foundation.NewID()
-		_, e := m.tx.Exec(m.ctx, `INSERT INTO access.management_mandate(instance_id,id,principal_id,owner_id,rights,role_id,scope_id,fields_id,max_proxy_days,valid_until,pay_scope) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, m.instance, id, a.ID, l.Owner, l.Rights, l.Role, l.Scope, l.Fields, l.MaxProxyDays, l.Until, l.PayScope)
+		_, e := m.tx.Exec(m.ctx, `INSERT INTO access.management_mandate(instance_id,id,principal_id,owner_id,rights,role_id,scope_id,fields_id,max_proxy_days,valid_until,pay_scope,attribution) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, m.instance, id, a.ID, l.Owner, l.Rights, l.Role, l.Scope, l.Fields, l.MaxProxyDays, l.Until, l.PayScope, l.Attribution)
 		if e != nil {
 			return "", e
 		}

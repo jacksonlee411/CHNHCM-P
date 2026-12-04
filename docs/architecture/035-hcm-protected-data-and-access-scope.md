@@ -30,9 +30,9 @@
 | 本人、汇报与服务关系 | 本人核账号与人员关联。直接或含间接下属核 M04 两端任职、汇报用途及有效区间。对口 HR 用 X03 明确授予的组织或服务人群。 | 各自随员工服务、经理服务、HR 对口分工接入。已知负责两个部门时可直接选两个部门。 |
 | 工作关系与任职属性 | 关系性质取 M04 工作关系。职务、岗位、实际职级、工作地点取 M04 的同一份任职，定义引用 M02/M03 的对应目录。P5 表示实际职级等于 P5。 | 031 已验同一任职的实际职级。职务、岗位、地点等按对应服务分工开放。属地服务取任职工作地点，职级取任职已记录值。 |
 | 准用薪酬计划 | M09 提供计划身份及业务日资格。选择指定计划集合，或显式选择“本职责下全部合格的基本工资计划”。后者含将来新进入的合格计划。 | 基本工资办理已按 031 同时核对准用计划和负责的任职。能维护计划、能在本笔采用计划、能读取个人工资各有独立职责。 |
-| 薪资责任主体与工资组 | M10 提供主体下的核算配置、工资组及每份任职的有效计薪归属。只选当前主体下获准的配置和值。 | 现行角色可按指定计薪任职或工资组限定相应动作。同一核算角色逐份分配主体、配置和组的规则待 A、C 评估。工资期限定本次运算窗口。 |
+| 薪资责任主体与工资组 | M10 提供主体下的核算配置、工资组及每份任职的有效计薪归属。只选当前主体下获准的配置和值。 | 角色显式选择按计薪归属时，每份业务授予须同时命中主体、工资定义、具名组及对应动作和字段。工资期限定本次运算窗口。其他范围类型沿用原绑定。[管理合同](../specs/x03/028-local-account-and-authorization.md#8-发放工资核算职责) |
 
-“首批”是本方案的接入顺序。当前管理目录已验部门、单岗位及指定人员／任期的部分动作。基本工资办理已接入部门与实际职级，按每份授予的清单或全部合格计划核验。工资查询、试算及任职归组按企业或指定计薪任职核权，工资组维护及成员日历按企业或指定工资组核权。工资定义、建期及共享项目对应使用企业范围。经理层级按经理服务专项验收。[032 工资职责](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix) · [225 工资实测](../verification/225-payroll-product-acceptance.md) · [031 接入实测](../verification/031-assignment-base-pay-write-access.md) · [已验部门和岗位](../verification/027-t05-opening-acceptance.md) · [已验定向查询](../verification/030-assignment-base-pay-access.md) · [Go 动作与范围判定](../../internal/contexts/access/application/management.go) · [实际职级](../specs/m04/506-job-information-records.md#m04-br-013) · [工资组及归属](../specs/m10/221-award-delivery-adoption.md)
+“首批”是本方案的接入顺序。当前管理目录已验部门、单岗位及指定人员／任期的部分动作。任职查询和个人基本工资查询可分别显式选择按部门及实际职级匹配，普通定向授予按原任职查回。[按部门的查询职责](../specs/x03/028-local-account-and-authorization.md#assignment-population) 基本工资办理已接入部门与实际职级，按每份授予的清单或全部合格计划核验。工资查询和试算可采用计薪归属范围。原企业或指定计薪任职范围仍支持查询、试算及任职归组，工资组维护及成员日历按企业或指定工资组核权。工资定义、建期及共享项目对应使用企业范围。经理层级按经理服务专项验收。[032 工资职责](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix) · [225 工资实测](../verification/225-payroll-product-acceptance.md) · [031 接入实测](../verification/031-assignment-base-pay-write-access.md) · [已验部门和岗位](../verification/027-t05-opening-acceptance.md) · [已验定向查询](../verification/030-assignment-base-pay-access.md) · [Go 动作与范围判定](../../internal/contexts/access/application/management.go) · [实际职级](../specs/m04/506-job-information-records.md#m04-br-013) · [工资组及归属](../specs/m10/221-award-delivery-adoption.md)
 
 ## 3 逐份授予怎样匹配
 
@@ -47,4 +47,4 @@
 
 组织维护者管理甲 BU 的部门，应能更正甲部门的获权字段。换到人员名录或工资时，服务端应分别要求人员和任职工资权限。只获一岗核编权时，仅该岗数值进入小计。薪酬经办的新增样例固定为同人的“研发部 P5 主岗、运营部 P4 兼岗”，验证 P5 生效前后以及同一角色分给另一名经办人后的结果。[028 业务走查](../specs/x03/028-local-account-and-authorization.md#4-三组业务走查) · [031 同人两份任职](../archive/plans/031-assignment-base-pay-write-access.md#same-assignment-grade)
 
-经理服务接入时用一名直接下属及一名间接下属分别验证，再检查变更汇报后的历史读权。后续由 A 评估同一角色可委派的范围，C 核对计薪归属、配置及工资期事实。拟评估的场景是将同一核算角色分别授给两位经办人，按每份授予限定薪资责任主体、核算配置和工资组。用同主体两组、同人两份任职及另一主体的同名组，检查候选、试算、受限合计、工资单及单独收回一份后的结果。该项尚未单独立项。各模块新增范围条件时，应在本合同登记具体职责、受保护记录、事实提供者、适用日期、字段边界和一条可区分允许与拒绝的业务样例。[经理服务](target/modules/m20.md) · [核算职责](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix) · [文档登记](../governance/registry.json)
+经理服务接入时用一名直接下属及一名间接下属分别验证，再检查变更汇报后的历史读权。[036 工资核算员按组授权](../plans/036-payroll-group-authorization.md#delivery)由 A 在同一分支接入 X03 与 M10。同一角色授给两位经办人的候选、试算、受限合计、工资单和按份收回见[三组验收样本](../plans/036-payroll-group-authorization.md#cases)。各模块新增范围条件时，应在本合同登记具体职责、受保护记录、事实提供者、适用日期、字段边界和一条可区分允许与拒绝的业务样例。[经理服务](target/modules/m20.md) · [核算职责](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix) · [文档登记](../governance/registry.json)

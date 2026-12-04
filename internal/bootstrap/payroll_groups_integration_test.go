@@ -107,7 +107,8 @@ func TestPayrollTwoCalendarTrial225(t *testing.T) {
 		t.Helper()
 		list := main.b.call("GET", desk+"&assignment="+main.id, nil, "", 200)
 		if row := list["terms"].([]any)[0].(planBody); row["combinedGross"] != want {
-			t.Fatal("两岗合计", row["combinedGross"], want)
+			sideDesk := main.b.call("GET", desk+"&assignment="+side.id, nil, "", 200)
+			t.Fatalf("两岗合计 %v，预期 %s；主岗工作台 %v；兼岗工作台 %v", row["combinedGross"], want, list, sideDesk)
 		}
 	}
 	total("8800.00")

@@ -42,15 +42,16 @@ type Definition struct {
 }
 
 type ManagementLimit struct {
-	ConfigID     string     `json:"configId,omitempty"`
-	PayScope     *PayScope  `json:"payScope,omitempty"`
-	Owner        string     `json:"owner"`
-	Rights       []string   `json:"rights"`
-	Role         string     `json:"role"`
-	Scope        string     `json:"scope"`
-	Fields       string     `json:"fields"`
-	MaxProxyDays int        `json:"maxProxyDays"`
-	Until        *time.Time `json:"until,omitempty"`
+	Attribution  *PayrollScope `json:"attribution,omitempty"`
+	ConfigID     string        `json:"configId,omitempty"`
+	PayScope     *PayScope     `json:"payScope,omitempty"`
+	Owner        string        `json:"owner"`
+	Rights       []string      `json:"rights"`
+	Role         string        `json:"role"`
+	Scope        string        `json:"scope"`
+	Fields       string        `json:"fields"`
+	MaxProxyDays int           `json:"maxProxyDays"`
+	Until        *time.Time    `json:"until,omitempty"`
 }
 type Mandate struct {
 	IssuedAt  *time.Time      `json:"issuedAt,omitempty"`
@@ -75,15 +76,16 @@ type ManagedAccount struct {
 }
 
 type ManagedGrant struct {
-	PayScope    *PayScope `json:"payScope,omitempty"`
-	BoundTarget string    `json:"-"`
-	QueryTarget string    `json:"queryTarget,omitempty"`
-	TargetLabel string    `json:"targetLabel,omitempty"`
-	Denied      bool      `json:"denied"`
-	Read        []string  `json:"readFields,omitempty"`
-	Write       []string  `json:"writeFields,omitempty"`
-	Distinguish bool      `json:"distinguish,omitempty"`
-	CanRevoke   bool      `json:"canRevoke,omitempty"`
+	Attribution *PayrollScope `json:"attribution,omitempty"`
+	PayScope    *PayScope     `json:"payScope,omitempty"`
+	BoundTarget string        `json:"-"`
+	QueryTarget string        `json:"queryTarget,omitempty"`
+	TargetLabel string        `json:"targetLabel,omitempty"`
+	Denied      bool          `json:"denied"`
+	Read        []string      `json:"readFields,omitempty"`
+	Write       []string      `json:"writeFields,omitempty"`
+	Distinguish bool          `json:"distinguish,omitempty"`
+	CanRevoke   bool          `json:"canRevoke,omitempty"`
 
 	ID       string     `json:"id"`
 	Subject  string     `json:"subject"`
@@ -167,6 +169,7 @@ type ManagementQuery struct {
 }
 
 type ManagementCommand struct {
+	Attribution   *PayrollScope    `json:"attribution,omitempty"`
 	ConfigID      string           `json:"configId,omitempty"`
 	PayScope      *PayScope        `json:"payScope,omitempty"`
 	QueryTarget   string           `json:"queryTarget,omitempty"`

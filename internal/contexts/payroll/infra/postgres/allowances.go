@@ -117,7 +117,7 @@ func (s *Store) allowanceState(ctx context.Context, u *unit, id string, history 
 				}
 				projected := event
 				projected.Effective = &part.Quote
-				src, e := s.periodSource(ctx, u, projected, part.Period)
+				src, e := s.periodSource(ctx, u, projected, part.Period, false)
 				if e != nil {
 					return nil, e
 				}

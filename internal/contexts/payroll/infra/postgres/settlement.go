@@ -54,7 +54,7 @@ func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month st
 	ids = slices.Compact(ids)
 	var required []string
 	for _, id := range ids {
-		term, _, err := s.term(ctx, u, id, true)
+		term, _, err := s.assignmentRights(ctx, u, id, true)
 		if err != nil {
 			return nil, err
 		}
@@ -75,22 +75,32 @@ func (s *Store) settlementHead(ctx context.Context, u *unit, person, period stri
 	return
 }
 func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement, write bool) error {
-	for _, t := range v.Trials {
-		_, rights, e := s.term(ctx, u, t.Assignment, write)
+	if v.Previous != "" {
+		// Earnings and net deltas carry the preceding result's amounts even
+		// when that assignment or its group is absent from the new result.
+		var previous p.Settlement
+		err := u.tx.QueryRow(ctx, "SELECT fact FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 AND person_id=$3 AND period_id=$4", s.Instance, v.Previous, v.Person, v.Period).Scan(&previous)
+		if err != nil {
+			return err
+		}
+		if err := s.authorizeSettlementTrials(ctx, u, previous.Trials, false); err != nil {
+			return err
+		}
+	}
+	return s.authorizeSettlementTrials(ctx, u, v.Trials, write)
+}
+
+func (s *Store) authorizeSettlementTrials(ctx context.Context, u *unit, trials []p.Trial, write bool) error {
+	for _, t := range trials {
+		_, rights, e := s.assignmentRights(ctx, u, t.Assignment, write)
 		if e != nil {
 			return e
 		}
 		if !rights.CanRead("history") {
 			return forbidden()
 		}
-		if write {
-			allowed, e := u.permits(ctx, "run", t.Assignment, "")
-			if e != nil {
-				return e
-			}
-			if !allowed {
-				return forbidden()
-			}
+		if e = s.requireOriginal(ctx, u, t, write); e != nil {
+			return e
 		}
 	}
 	return nil
@@ -126,12 +136,9 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 	out.BonusOnly = bonusOnly
 	hasNewBonus := false
 	for _, id := range ids {
-		ok, e := u.permits(ctx, "run", id, "")
+		e := s.requirePeriodRun(ctx, u, id, month)
 		if e != nil {
 			return out, e
-		}
-		if !ok {
-			return out, forbidden()
 		}
 		var trial p.Trial
 		if bonusOnly {
@@ -230,6 +237,33 @@ func sameSettlementInputs(a, b p.Settlement) bool {
 			v.Trials[i].Submission = ""
 		}
 	}
+	// Compare legacy originals on the evidence their writer actually stored.
+	// Monetary lines still compare their exact group, membership, calendar and
+	// source revisions. Both modern snapshots must match every regular segment.
+	for i := range a.Trials {
+		if i >= len(b.Trials) || a.Trials[i].Assignment != b.Trials[i].Assignment {
+			return false
+		}
+		left, right := &a.Trials[i], &b.Trials[i]
+		if len(left.Attributions) == 0 || len(right.Attributions) == 0 {
+			left.Attributions, right.Attributions = nil, nil
+		} else if a.BonusOnly && b.BonusOnly {
+			// Separately paid bonus segments repeat the frozen bonus line.
+			// Originals from before that annotation still have the same line.
+			for _, t := range []*p.Trial{left, right} {
+				t.Attributions = slices.DeleteFunc(slices.Clone(t.Attributions), func(part p.AttributionSegment) bool { return part.BonusGrant != "" })
+			}
+		}
+		if len(left.Attributions) == len(right.Attributions) {
+			left.Attributions = slices.Clone(left.Attributions)
+			right.Attributions = slices.Clone(right.Attributions)
+			for j, old := range left.Attributions {
+				if old.CalendarRevision == "" || right.Attributions[j].CalendarRevision == "" {
+					left.Attributions[j].CalendarRevision, right.Attributions[j].CalendarRevision = "", ""
+				}
+			}
+		}
+	}
 	x, e := json.Marshal(a)
 	y, err := json.Marshal(b)
 	return e == nil && err == nil && bytes.Equal(x, y)
@@ -246,7 +280,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e := u.requireSettlement(ctx, "payroll.seal"); e != nil {
 			return e
 		}
-		term, _, e := s.term(ctx, u, id, false)
+		term, _, e := s.assignmentRights(ctx, u, id, false)
 		if e != nil {
 			return e
 		}
@@ -263,7 +297,8 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 				return v, e
 			}
 			if head.ID != "" {
-				if e = s.authorizeSettlement(ctx, u, head, true); e != nil {
+				// This command uses the head's wages, not its delta against an older result.
+				if e = s.authorizeSettlementTrials(ctx, u, head.Trials, true); e != nil {
 					return v, e
 				}
 			}

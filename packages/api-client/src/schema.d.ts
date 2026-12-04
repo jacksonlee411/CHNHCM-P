@@ -109,7 +109,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 按完整委派上限筛选部门、实际职级和基本工资计划 */
+        /** 按单份管理委派筛选基本工资办理范围或计薪归属 */
         post: operations["accessScopeCandidates"];
         delete?: never;
         options?: never;
@@ -7513,6 +7513,7 @@ export interface components {
             month: string;
         };
         PayrollTerm: {
+            periodOnly?: boolean;
             canAssign: boolean;
             runAllowed: boolean;
             runMembers?: string[];
@@ -7604,6 +7605,7 @@ export interface components {
             expectedRevision: string;
         };
         PayrollDelivery: {
+            bonus?: components["schemas"]["PayrollBonusBasis"];
             /** Format: uuid */
             sourceId?: string;
             name?: string;
@@ -7638,6 +7640,11 @@ export interface components {
             id: string;
             status: string;
             month: string;
+        };
+        PayrollPeriodSources: {
+            sources: components["schemas"]["PayrollDelivery"][];
+            trials: components["schemas"]["PayrollTrialRef"][];
+            history: boolean;
         };
         PayrollTermState: {
             head: number;
@@ -7970,7 +7977,33 @@ export interface components {
             submissionId: string;
             trials: components["schemas"]["PayrollTrial"][];
         };
+        PayrollAttributionSegment: {
+            /** Format: uuid */
+            bonusGrantId?: string;
+            /** Format: uuid */
+            calendarRevision?: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until: string;
+            /** Format: uuid */
+            payerId: string;
+            /** Format: uuid */
+            definitionId: string;
+            /** Format: uuid */
+            groupId: string;
+            /** Format: uuid */
+            membershipRevision: string;
+            /** Format: uuid */
+            groupRevision: string;
+            /** Format: uuid */
+            definitionRevision: string;
+            percent: string;
+        };
         PayrollTrial: {
+            /** @description Returned when cancellation of this original is currently allowed and actions were requested. */
+            canCancel?: boolean;
+            attributions?: components["schemas"]["PayrollAttributionSegment"][];
             allowanceVersions?: {
                 [key: string]: number;
             };
@@ -11574,6 +11607,7 @@ export interface components {
             definitionId?: string;
             number?: number;
             actions?: string[];
+            /** @description assignment_population 逐份选择部门及实际职级，payroll_attribution 逐份选择薪资责任主体、工资定义及工资组。 */
             targetKind?: string;
             targetId?: string;
             readFields?: string[];
@@ -11591,14 +11625,23 @@ export interface components {
             unitName?: string;
             children?: boolean;
             mayIncludeChildren?: boolean;
+            revision?: string;
             measure?: string;
+        };
+        AccessPayrollScope: {
+            payer: components["schemas"]["AccessScopeValue"];
+            definition: components["schemas"]["AccessScopeValue"];
+            groups: components["schemas"]["AccessScopeValue"][];
         };
         AccessPayScope: {
             departments: components["schemas"]["AccessScopeValue"][];
             grades: components["schemas"]["AccessScopeValue"][];
             plans: components["schemas"]["AccessScopeValue"][];
-            /** @enum {string} */
-            planMode: "list" | "all";
+            /**
+             * @description 任职查询使用 none。基本工资办理选择清单或全部合格计划。
+             * @enum {string}
+             */
+            planMode: "list" | "all" | "none";
         };
         AccessScopeSearch: {
             configId?: string;
@@ -11617,12 +11660,15 @@ export interface components {
             /** Format: date-time */
             until?: string;
             /** @enum {string} */
-            dimension: "departments" | "grades" | "plans";
-            draft: components["schemas"]["AccessPayScope"];
+            dimension: "departments" | "grades" | "plans" | "payers" | "definitions" | "groups" | "selection";
+            payrollDraft?: components["schemas"]["AccessPayrollScope"];
+            draft?: components["schemas"]["AccessPayScope"];
             page: number;
             all?: boolean;
         };
         AccessScopePage: {
+            invalidSelections?: string[];
+            selectionIssue?: string;
             rows: components["schemas"]["AccessScopeValue"][];
             units?: components["schemas"]["AccessTarget"][];
             total: number;
@@ -11632,6 +11678,7 @@ export interface components {
         };
         AccessManagementLimit: {
             configId?: string;
+            attribution?: components["schemas"]["AccessPayrollScope"];
             payScope?: components["schemas"]["AccessPayScope"];
             owner: string;
             rights: string[];
@@ -11680,6 +11727,7 @@ export interface components {
             token?: string;
         };
         AccessManagedGrant: {
+            attribution?: components["schemas"]["AccessPayrollScope"];
             payScope?: components["schemas"]["AccessPayScope"];
             /** @description 为真表示该规则显式拒绝读取 */
             denied: boolean;
@@ -11790,6 +11838,7 @@ export interface components {
         };
         AccessManagementCommand: {
             configId?: string;
+            attribution?: components["schemas"]["AccessPayrollScope"];
             payScope?: components["schemas"]["AccessPayScope"];
             queryTarget?: string;
             targetVersion?: string;
@@ -33685,7 +33734,9 @@ export interface operations {
     };
     getPayrollTerm: {
         parameters: {
-            query?: never;
+            query?: {
+                period?: string;
+            };
             header?: never;
             path: {
                 assignmentId: string;
@@ -33700,7 +33751,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PayrollTermState"];
+                    "application/json": components["schemas"]["PayrollTermState"] | components["schemas"]["PayrollPeriodSources"];
                 };
             };
             /** @description Unavailable */
@@ -33968,7 +34019,12 @@ export interface operations {
     };
     getPayrollTrial: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Include current capability to cancel this original. */
+                actions?: boolean;
+                /** @description Refresh actions without extending the session. */
+                passive?: boolean;
+            };
             header?: never;
             path: {
                 id: string;

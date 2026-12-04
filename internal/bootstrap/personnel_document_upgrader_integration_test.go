@@ -18,7 +18,7 @@ import (
 func TestPersonnelDocumentUpgraderTimeout(t *testing.T) {
 	ctx := t.Context()
 	pool := newStaffingMigrationPool(t)
-	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v <= "00085" })))
+	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v <= "00086" })))
 	conn, err := pool.Acquire(ctx)
 	must(t, err)
 	defer conn.Release()
@@ -69,7 +69,7 @@ func TestPersonnelDocumentUpgraderTimeout(t *testing.T) {
 	must(t, reader.Rollback(ctx))
 	var last int
 	must(t, conn.QueryRow(ctx, "SELECT max(version_id) FROM goose_db_version WHERE is_applied").Scan(&last))
-	if last != 85 {
+	if last != 86 {
 		t.Fatalf("timeout advanced ledger to %05d", last)
 	}
 	checkRows("to_jsonb(v)")

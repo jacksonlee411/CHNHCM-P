@@ -12,7 +12,10 @@ sql:
       - db/migrations/0007[3-4]*.sql
       - db/sqlc/after-00074.sql
       - db/migrations/0007[5-9]*.sql
-      - db/migrations/000[8-9]*.sql
+      - db/migrations/0008[0-5]*.sql
+      - db/sqlc/after-00085.sql
+      - db/migrations/0008[6-9]*.sql
+      - db/migrations/0009*.sql
       - db/migrations/00[1-9]*.sql
       - db/migrations/0[1-9]*.sql
       - db/migrations/[1-9]*.sql

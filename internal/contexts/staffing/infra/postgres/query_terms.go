@@ -67,27 +67,30 @@ func nullableQueryID(id string) any {
 	return id
 }
 
+type assignmentScopeFacts struct{ department, grade string }
+
 func (u *unit) termQuery(ctx context.Context, action, assignment, person, employer, department string, capability bool, fields ...string) (bool, error) {
 	if action != "directory" && action != "read" {
 		return u.employmentAllowed(ctx, action, person, employer, department, capability, fields...)
 	}
 	term := access.QueryTerm{Assignment: assignment, Person: person, Employer: employer, Department: department}
 	if assignment != "" {
-		if u.queryDepartments == nil {
-			u.queryDepartments = map[string]string{}
+		if u.queryTerms == nil {
+			u.queryTerms = map[string]assignmentScopeFacts{}
 		}
-		current, found := u.queryDepartments[assignment]
+		term.CurrentDay = u.now.In(f.Shanghai).Format(time.DateOnly)
+		current, found := u.queryTerms[assignment]
 		if !found {
-			err := u.tx.QueryRow(ctx, `SELECT coalesce(s.department_id::text,'')`+queryTermSource+` WHERE t.instance_id=$1 AND t.id=$3`, u.store.Instance, u.now.In(f.Shanghai).Format(time.DateOnly), assignment).Scan(&current)
+			err := u.tx.QueryRow(ctx, `SELECT coalesce(s.department_id::text,''),coalesce(s.grade_ref->>'id','')`+queryTermSource+` WHERE t.instance_id=$1 AND t.id=$3`, u.store.Instance, term.CurrentDay, assignment).Scan(&current.department, &current.grade)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return false, nil
 			}
 			if err != nil {
 				return false, err
 			}
-			u.queryDepartments[assignment] = current
+			u.queryTerms[assignment] = current
 		}
-		term.CurrentDepartment = current
+		term.CurrentDepartment, term.CurrentGrade = current.department, current.grade
 	}
 	return u.store.EmploymentQuery(u.transactionContext(ctx), u.tx, u.guard.Principal().ID, action, term, capability, fields...)
 }
