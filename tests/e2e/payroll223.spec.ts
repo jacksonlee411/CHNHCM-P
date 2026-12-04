@@ -1,8 +1,8 @@
-import { deskRow, readySingleCalendar } from './payroll225-support';
+import { addSecondaryPost, deskRow, readySingleCalendar } from './payroll225-support';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
-import { signIn } from './hire-fixture';
+import { ensureEmployeePolicy, signIn } from './hire-fixture';
 import { openPersonnel } from './app-navigation';
 import { grantPay, postAwardFixture, prepareTerm, entry } from './compensation214-support';
 import { seed308 } from './staffing308-support';
@@ -113,7 +113,11 @@ async function fixture(page: Page, annual: boolean, bonus = false) {
     action: 'CREATE',
     code: 'T' + randomUUID().slice(0, 8),
     effectiveDate: entry,
-    changes: { name, scope: { mode: 'ENTERPRISE' }, components: bonus ? [basic, target] : [basic] },
+    changes: {
+      name,
+      scope: bonus ? { mode: 'SELECTED', choices: [{ dimension: 'grade', id: grade.id }] } : { mode: 'ENTERPRISE' },
+      components: bonus ? [basic, target] : [basic],
+    },
   });
   return { ...term, who, gradeId: grade.id, planId: plan.objectId, bonusComponent: target.id };
 }
@@ -436,9 +440,12 @@ test('223 工资列表跨页排序与原行返回', async ({ page }) => {
   await expect(page).toHaveURL((url) => url.searchParams.get('ref') === applied);
 });
 
-async function bonusCashFixture(page: Page, term: Awaited<ReturnType<typeof fixture>>) {
+async function bonusCashFixture(page: Page, term: Awaited<ReturnType<typeof fixture>>, side: string) {
   const month = '2027-08';
-  await readySingleCalendar(page, term, month, true);
+  const group = await readySingleCalendar(page, term, month, true);
+  await postAwardFixture(page, 'payroll/assignments/' + side + '/membership', {
+    from: '2027-08-01', basis: '兼岗奖金单发', shares: [{ groupId: group, percent: '100' }],
+  });
   await postAwardFixture(page, 'payroll/mappings', {
     componentId: term.bonusComponent,
     purpose: 'ONE_TIME_BONUS',
@@ -456,8 +463,6 @@ async function bonusCashFixture(page: Page, term: Awaited<ReturnType<typeof fixt
       row: { id: randomUUID(), role, kind: 'declaration', from: entry, basis: '合成奖金计发' },
     });
   }
-  const assessment = (kind: string) =>
-    kind + '/assignments/' + term.assignment + '/assessment?month=' + month;
   const basis = {
     authorityId: term.employerId,
     region: '合成地区',
@@ -465,26 +470,43 @@ async function bonusCashFixture(page: Page, term: Awaited<ReturnType<typeof fixt
     evidence: '合成零税费奖金单发',
     amount: '0',
   };
-  await postAwardFixture(page, assessment('contribution'), { ...basis, employerAmount: '0' });
-  const tax = await postAwardFixture(page, assessment('tax'), { ...basis, gross: '18000' });
-  return async () => {
-    await postAwardFixture(page, assessment('tax'), {
-      ...basis,
-      gross: '16000',
-      expectedRevision: tax.revision,
-    });
+  return async (assignment: string, gross: string) => {
+    for (const kind of ['tax', 'contribution']) {
+      const path = kind + '/assignments/' + assignment + '/assessment?month=' + month;
+      const view = await request(page, 'GET', '/api/v1/' + path);
+      expect(view.status).toBe(200);
+      if (kind === 'contribution' && view.body.record?.assignmentId === assignment) continue;
+      await postAwardFixture(page, path, {
+        ...basis, ...(kind === 'tax' ? { gross } : { employerAmount: '0' }),
+        expectedRevision: view.body.record?.revision,
+      });
+    }
   };
 }
 
 test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', async () => {
-  test.setTimeout(240000);
+  test.setTimeout(7 * 60000);
   const zoom = await nativeZoomBrowser(!!process.env.CHNHCM_HEADED_ZOOM, 1440);
   const page = zoom.page;
-  page.setDefaultTimeout(20000);
+  const responseTimeout = 45000;
+  const expectView = expect.configure({ timeout: responseTimeout });
+  page.setDefaultTimeout(responseTimeout);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   try {
     await signIn(page);
     const term = await fixture(page, true, true);
+    const otherGrade = await seed308(page, 'grade');
+    const family = await seed308(page, 'jobfamily');
+    const sideJob = await seed308(page, 'job', family.id, { gradeIds: [otherGrade.id, term.gradeId] });
+    // The enterprise already has a secondary assignment rule effective in April.
+    await ensureEmployeePolicy(page, 'secondary', '2027-04-01');
+    const side = await addSecondaryPost(page, { ...term, jobId: sideJob.id }, '2027-03-01', otherGrade.id);
+    const promotionDay = '2027-05-01';
+    const secondary = await request(page, 'GET', '/api/v1/assignments/' + side + '?businessAt=' + promotionDay);
+    await postAwardFixture(page, 'assignments/' + side + '/promotions', {
+      expectedSourceVersion: secondary.body.sourceVersion, businessDate: promotionDay,
+      grade: term.gradeId, notice: '兼岗在资格日后晋级',
+    });
     await openPersonnel(page);
     const search = page.getByLabel('姓名或人员编号');
     await search.fill(term.name);
@@ -498,7 +520,7 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await page.getByLabel('生效日期').fill(entry);
     await choose(page, '薪酬计划', term.name);
     await button('保存').click();
-    await expect(page.getByText('已保存', { exact: true })).toBeVisible();
+    await expectView(page.getByText('已保存', { exact: true })).toBeVisible();
     const reference = await page.locator('.app-header').evaluate((e) => getComputedStyle(e).backgroundColor);
     if (await button('打开导航').isVisible()) {
       await button('打开导航').click();
@@ -510,7 +532,7 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
       await button('切换应用').click();
       await page.getByRole('menuitem', { name: '薪酬管理', exact: true }).click();
     }
-    await expect(page.getByRole('heading', { name: '调薪与奖金周期' })).toBeVisible();
+    await expectView(page.getByRole('heading', { name: '调薪与奖金周期' })).toBeVisible();
     await page.getByRole('link', { name: '建立年度奖金周期', exact: true }).press('Enter');
     const title = '年度奖金 ' + randomUUID().slice(0, 8);
     await page.getByLabel('周期名称').fill(title);
@@ -533,19 +555,30 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await page.getByRole('option', { name: '合成制度测试样本', exact: true }).click();
     await page.getByRole('combobox', { name: '预算分配层级' }).click();
     await page.getByRole('option', { name: '周期及部门额度' }).click();
-    await button('保存并建册').click();
-    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    const cyclePath = '/api/v1/compensation/bonus-cycles';
+    const [creation, worksheetRead] = await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === cyclePath),
+      page.waitForResponse((r) => r.request().method() === 'GET' &&
+        /^\/api\/v1\/compensation\/bonus-cycles\/[\da-f-]+$/.test(new URL(r.url()).pathname)),
+      button('保存并建册').click(),
+    ]);
+    expect(creation.status()).toBe(200);
+    const { cycleId } = await creation.json();
+    expect(new URL(worksheetRead.url()).pathname).toBe(cyclePath + '/' + cycleId);
+    expect(worksheetRead.status()).toBe(200);
+    await expectView(page.getByRole('heading', { name: title })).toBeVisible();
     await page.getByRole('button', { name: new RegExp(term.name) }).press('Enter');
-    await expect(page.getByText('待补已确认绩效', { exact: true })).toBeVisible();
+    await expectView(page.getByText('待补已确认绩效', { exact: true })).toBeVisible();
+    await expectView(page.getByText(/雇用记录 1 · 排除/)).toBeVisible();
     await button('核对名单变化').click();
     await page.getByLabel('合成绩效系数').fill('1.2');
     await page.getByLabel('合成样本来源及版本').fill('合成评价 v1');
     await button('试算新建议').press('Enter');
-    await expect(page.getByText(/20,250.00.*20,000.00/)).toBeVisible();
+    await expectView(page.getByText(/20,250.00.*20,000.00/)).toBeVisible();
     await button('采用本次名单与建议').press('Enter');
-    await expect(page.getByRole('heading', { name: /名单第 2 版/ })).toBeVisible();
+    await expectView(page.getByRole('heading', { name: /名单第 2 版/ })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole('heading', { name: /名单第 2 版/ })).toBeVisible();
+    await expectView(page.getByRole('heading', { name: /名单第 2 版/ })).toBeVisible();
     expect(await page.locator('.app-header').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe(
       reference,
     );
@@ -555,7 +588,7 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await page.getByLabel('拨付原号').fill(title);
     await page.getByLabel('本次拨付（元）').fill('19000');
     await button('保存拨付').press('Enter');
-    await expect(page.getByText('可用预算 19,000.00 元')).toBeVisible();
+    await expectView(page.getByText('可用预算 19,000.00 元')).toBeVisible();
     for (const [action, save, balance] of [
       ['拨给部门', '保存拨付', '18,000.00'],
       ['收回部门余款', '保存退拨', '19,000.00'],
@@ -564,29 +597,38 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
       await page.getByLabel('拨付原号').fill(title + action);
       await page.getByLabel('本次拨付（元）').fill('1000');
       await button(save).press('Enter');
-      await expect(page.getByText('可用预算 ' + balance + ' 元')).toBeVisible();
+      await expectView(page.getByText('可用预算 ' + balance + ' 元')).toBeVisible();
     }
     await button('分配奖金').click();
     await button('保存预占').click();
-    await expect(page.getByRole('alert')).toContainText('1000.00');
+    await expectView(page.getByRole('alert')).toContainText('1000.00');
     await page.getByLabel('最终分配（元）').fill('18000');
     await page.getByLabel('改额依据').fill('合成分配方案 B');
     await button('保存预占').click();
-    await expect(page.getByText('可用预算 1,000.00 元')).toBeVisible();
+    await expectView(page.getByText('可用预算 1,000.00 元')).toBeVisible();
     await button('确认个人授予').press('Enter');
-    await expect(page.getByText(/授予原号/)).toBeVisible();
-    await expect(page.getByText('可用预算 1,000.00 元')).toBeVisible();
+    await expectView(page.getByText(/授予原号/)).toBeVisible();
+    await expectView(page.getByText('可用预算 1,000.00 元')).toBeVisible();
     const worksheet = page.url();
-    const reviseAssessment = await bonusCashFixture(page, term);
+    const assess = await bonusCashFixture(page, term, side);
+    await assess(term.assignment, '18000');
     const sealBonus = async () => {
       await deskRow(page, term.name, term.assignment, '2027-08');
       await page.getByRole('link', { name: '工资封存与更正', exact: true }).click();
       await button('准备奖金单发').press('Enter');
-      await button('确认封存').press('Enter');
-      await expect(page.getByText('工资已正式封存', { exact: true })).toBeVisible();
-      await page.getByRole('link', { name: '付款与到账', exact: true }).click();
+      const [confirmation] = await Promise.all([
+        page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/settlement/confirm')),
+        button('确认封存').press('Enter'),
+      ]);
+      expect(confirmation.status()).toBe(200);
+      const { id } = await confirmation.json();
+      await expectView(page.getByText('工资已正式封存', { exact: true })).toBeVisible();
+      await expectView(page.getByLabel('选择确认记录')).toHaveValue(id);
+      return id as string;
     };
-    await sealBonus();
+    const originalSeal = await sealBonus();
+    const openPayment = () => page.getByRole('link', { name: '付款与到账', exact: true }).click();
+    await openPayment();
     const paymentForm = page.locator('form').filter({ has: page.getByRole('button', { name: '取消办理' }) });
     await button('建立付款请求').press('Enter');
     await paymentForm.getByRole('button', { name: '建立付款请求' }).press('Enter');
@@ -594,33 +636,96 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await page.getByLabel('渠道回执号').fill(title + '-到账');
     await page.getByLabel('本次到账金额（元）').fill('18000');
     await paymentForm.getByRole('button', { name: '登记逐笔到账' }).press('Enter');
-    await expect(page.getByText('已全部到账', { exact: true })).toBeVisible();
+    await expectView(page.getByText('已全部到账', { exact: true })).toBeVisible();
     await page.goto(worksheet);
+    const older = await page.context().newPage();
+    await older.goto(worksheet);
+    await older.getByRole('button', { name: '更正原授予' }).click();
+    await older.getByLabel('更正后奖金（元）').fill('17000');
+    await older.getByLabel('撤改依据').fill('按原授予 18,000 元拟办');
+    await page.bringToFront();
     await button('更正原授予').press('Enter');
     await page.getByLabel('更正后奖金（元）').fill('16000');
     await page.getByLabel('撤改依据').fill('合成授予差额');
     await button('保存授予更正').press('Enter');
-    await expect(page.getByText('可用预算 3,000.00 元')).toBeVisible();
+    await expectView(page.getByText('可用预算 3,000.00 元')).toBeVisible();
+    await older.bringToFront();
+    await expectView(older.getByText(/分配金额 16,000.00/)).toBeVisible();
+    const [conflict] = await Promise.all([
+      older.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/compensation/bonus-cycles/')),
+      older.getByRole('button', { name: '保存授予更正' }).click(),
+    ]);
+    expect(conflict.status()).toBe(409);
+    expect(conflict.request().postDataJSON().expectedAllocation).toBe(2);
+    await expectView(older.getByLabel('更正后奖金（元）')).toHaveValue('17000');
+    await expectView(older.getByLabel('撤改依据')).toHaveValue('按原授予 18,000 元拟办');
+    await page.bringToFront();
     await page.reload();
     await page.getByText('授予修订记录', { exact: true }).click();
-    await expect(page.getByText(/第 1 版 · 18,000.00 元/)).toBeVisible();
-    await expect(page.getByText(/第 2 版 · 16,000.00 元/)).toBeVisible();
-    await reviseAssessment();
-    await sealBonus();
-    await expect(page.getByText(/2,000.00 元 · 任职.*原付款行/)).toBeVisible();
+    await expectView(page.getByText(/第 1 版 · 18,000.00 元/)).toBeVisible();
+    await expectView(page.getByText(/第 2 版 · 16,000.00 元/)).toBeVisible();
+    await assess(term.assignment, '16000');
+    const reducedSeal = await sealBonus();
+    await openPayment();
+    await expectView(page.getByText(/2,000.00 元 · 任职.*原付款行/)).toBeVisible();
     await button('登记实际归还').press('Enter');
     await page.getByLabel('收款回执号').fill(title + '-实际归还');
     await page.getByLabel('实际归还（元）').fill('2000');
     await paymentForm.getByRole('button', { name: '登记实际归还' }).press('Enter');
-    await expect(page.getByText(new RegExp(title + '-实际归还'))).toBeVisible();
-    await expect(button('登记实际归还')).toHaveCount(0);
+    await expectView(page.getByText(new RegExp(title + '-实际归还'))).toBeVisible();
+    await expectView(button('登记实际归还')).toHaveCount(0);
+    await older.bringToFront();
+    await older.getByRole('button', { name: '核对后沿用草稿' }).click();
+    await expectView(older.getByLabel('更正后奖金（元）')).toHaveValue('17000');
+    await older.getByLabel('更正后奖金（元）').fill('16000');
+    await choose(older, '承接发薪任职', '雇用记录 1');
+    await older.getByLabel('撤改依据').fill('同额改由兼岗承接');
+    await older.getByRole('button', { name: '保存授予更正' }).click();
+    await expectView(older.getByText(/本版授予承接任职：雇用记录 1/)).toBeVisible();
+    await older.close();
+    await page.bringToFront();
+    await assess(side, '16000');
+    const reassignedSeal = await sealBonus();
+    const sheetURL = new URL(worksheet);
+    const rosterHistory = '/api/v1' + sheetURL.pathname + '/lines/' + sheetURL.searchParams.get('line') + '/history';
+    for (const [seal, payRecord, amount] of [
+      [reassignedSeal, '1', '16,000.00'], [reducedSeal, '0', '16,000.00'], [originalSeal, '0', '18,000.00'],
+    ]) {
+      await test.step('从工资查看 ' + amount + ' 元、雇用记录 ' + payRecord + ' 的授予原件', async () => {
+        const selection = page.getByLabel('选择确认记录');
+        await selection.selectOption(seal);
+        await expectView(selection).toHaveValue(seal);
+        const link = page.getByRole('link', { name: '查看奖金授予原件' })
+          .and(page.locator('a[id^="wage-bonus-' + seal + '-"]'));
+        await expectView(link).toBeVisible();
+        const target = new URL((await link.getAttribute('href'))!, page.url());
+        expect(target.pathname).toBe(sheetURL.pathname);
+        expect(target.searchParams.get('line')).toBe(sheetURL.searchParams.get('line'));
+        expect(target.searchParams.get('version')).toBe('2');
+        expect(target.searchParams.has('grantRevision')).toBe(seal !== originalSeal);
+        const [history] = await Promise.all([
+          page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === rosterHistory),
+          page.waitForURL(target.href, { waitUntil: 'commit' }),
+          link.press('Enter'),
+        ]);
+        expect(history.status()).toBe(200);
+        await expectView(page.getByRole('heading', { name: '原授予采用的名单第 2 版' })).toBeVisible();
+        const source = page.getByText(/授予金额.*授予原号/);
+        await expectView(source).toContainText('授予金额 ' + amount + ' 元');
+        await expectView(source).toContainText('本版授予承接任职：雇用记录 ' + payRecord);
+        await expectView(page.getByText(/雇用记录 0 · 符合资格.*名单所选发薪任职/)).toBeVisible();
+        await expectView(page.getByText(/雇用记录 1 · 排除/)).toBeVisible();
+        await button('返回工资封存与更正').press('Enter');
+        await expectView(selection).toHaveValue(seal);
+      });
+    }
     await page.goto(worksheet);
     await zoom.setZoom(1);
     await button('撤回原授予').press('Enter');
     await page.getByLabel('撤改依据').fill('合成撤回');
     await button('确认撤回授予').press('Enter');
-    await expect(page.getByText('可用预算 19,000.00 元')).toBeVisible();
-    await expect(page.getByRole('button', { name: new RegExp(term.name + '.*已撤回') })).toBeVisible();
+    await expectView(page.getByText('可用预算 19,000.00 元')).toBeVisible();
+    await expectView(page.getByRole('button', { name: new RegExp(term.name + '.*已撤回') })).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
     ).toBeTruthy();

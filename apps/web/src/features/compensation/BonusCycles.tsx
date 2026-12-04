@@ -26,6 +26,12 @@ type Session = Models['Principal'];
 type Command = Models['BonusCommand'];
 type Basis = Models['BonusBasis'];
 type Policy = Models['BonusPolicy'];
+function lineVersion(line: Models['BonusLine']) {
+  return { lineId: line.id, expectedRoster: line.rosterVersion, expectedAllocation: line.allocationVersion };
+}
+function isFundingAction(action: string) {
+  return ['FUND', 'TRANSFER', 'RETURN'].includes(action);
+}
 const money = (v: number) =>
   (v / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function cents(text: string) {
@@ -371,8 +377,8 @@ function BasisDetails({ basis }: { basis: Basis }) {
       {basis.posts.map((p) => (
         <Typography key={p.assignmentId}>
           雇用记录 {p.recordNumber} ·{' '}
-          {p.status === 'ELIGIBLE' ? '符合资格' : p.status === 'INELIGIBLE' ? '排除' : '待核'}{' '}
-          {p.matchedGroups?.join('、')} {p.assignmentId === basis.assignmentId && '· 发薪任职'}
+          {p.status === 'ELIGIBLE' ? '符合资格' : p.status === 'EXCLUDED' ? '排除' : '待核'}{' '}
+          {p.matchedGroups?.join('、')} {p.assignmentId === basis.assignmentId && '· 名单所选发薪任职'}
         </Typography>
       ))}
       {basis.base && (
@@ -438,7 +444,7 @@ export function BonusSheet({ session }: { session: Session }) {
         .then(unwrap),
     'retain',
   );
-  const [mode, setMode] = useState(''),
+  const [editor, setEditor] = useState<{ action: string; line?: ReturnType<typeof lineVersion> }>(),
     [payer, setPayer] = useState(''),
     [pool, setPool] = useState(''),
     [coef, setCoef] = useState(''),
@@ -447,11 +453,12 @@ export function BonusSheet({ session }: { session: Session }) {
     [reason, setReason] = useState(''),
     [preview, setPreview] = useState<Basis>();
   const [dirty, setDirty] = useState(false);
+  const mode = editor?.action ?? '';
   const cmd = useBonusSave(session, id, view.invalidate);
   const sequence = useRef(0);
   const cancel = () => {
     sequence.current++;
-    setMode('');
+    setEditor(undefined);
     setPreview(undefined);
     setDirty(false);
   };
@@ -459,7 +466,8 @@ export function BonusSheet({ session }: { session: Session }) {
   const title = sheet?.cycle.name || '年度奖金工作表';
   usePageTitle(title);
   useEffect(() => {
-    if (view.status === 403 || view.status === 404 || (sheet && selected && !line)) {
+    if (view.status === 403 || view.status === 404 || (sheet && selected && !line) ||
+        (editor?.line && editor.line.lineId !== selected)) {
       cancel();
       setAmount('');
       setPayer('');
@@ -467,7 +475,7 @@ export function BonusSheet({ session }: { session: Session }) {
       setReason('');
       setRef('');
     }
-  }, [view.status, sheet, selected, line]);
+  }, [view.status, sheet, selected, line, editor]);
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -479,7 +487,7 @@ export function BonusSheet({ session }: { session: Session }) {
     return () => window.clearInterval(timer);
   }, [view.refresh, history.refresh, selected]);
   const edit = (action: string) => {
-    setMode(action);
+    setEditor({ action, line: line && !isFundingAction(action) ? lineVersion(line) : undefined });
     setPayer(
       line?.currentGrant?.assignmentId || line?.participantAssignment || line?.basis.assignmentId || '',
     );
@@ -489,7 +497,7 @@ export function BonusSheet({ session }: { session: Session }) {
         : line?.departmentPool || '',
     );
     setCoef(line?.basis.coefficient || '');
-    setRef(['FUND', 'TRANSFER', 'RETURN'].includes(action) ? '' : line?.basis.performanceRef || '');
+    setRef(isFundingAction(action) ? '' : line?.basis.performanceRef || '');
     setAmount(
       action === 'CORRECT' && line
         ? (line.amountCents / 100).toFixed(2)
@@ -509,14 +517,9 @@ export function BonusSheet({ session }: { session: Session }) {
     setDirty(true);
   };
   async function submit(action: string) {
-    const input: Command = ['FUND', 'TRANSFER', 'RETURN'].includes(action)
+    const input: Command = isFundingAction(action)
       ? { action }
-      : {
-          action,
-          lineId: line?.id,
-          expectedRoster: line?.rosterVersion,
-          expectedAllocation: line?.allocationVersion,
-        };
+      : { action, ...(editor?.line ?? (line && lineVersion(line))) };
     try {
       if (action === 'PREVIEW' || action === 'FREEZE') {
         Object.assign(input, {
@@ -541,7 +544,7 @@ export function BonusSheet({ session }: { session: Session }) {
       }
       if (['RESERVE', 'FUND', 'TRANSFER', 'RETURN', 'CORRECT'].includes(action))
         input.amountCents = cents(amount);
-      if (['FUND', 'TRANSFER', 'RETURN'].includes(action)) input.reference = ref;
+      if (isFundingAction(action)) input.reference = ref;
       if (['TRANSFER', 'RETURN', 'RESERVE'].includes(action)) input.departmentPool = pool;
       if (['RESERVE', 'CORRECT', 'WITHDRAW'].includes(action)) input.reason = reason;
       if (action === 'CORRECT') input.assignmentId = payer;
@@ -551,11 +554,20 @@ export function BonusSheet({ session }: { session: Session }) {
     }
   }
   const acts = sheet?.actions || [];
-  const grantRevision = params.get('grantRevision') || undefined;
+  const grantRevisions = params.getAll('grantRevision');
+  const grantRevision = grantRevisions[0];
+  const rosterVersion = Number(params.get('version'));
+  const originalBasis = history.data?.[rosterVersion - 1];
   const originalGrant =
     line?.currentGrant?.revisionId === grantRevision
       ? line?.currentGrant
       : line?.changes?.find(({ grant }) => grant.revisionId === grantRevision)?.grant;
+  const versionChanged =
+    editor?.line && line && editor.line.lineId === line.id &&
+    (editor.line.expectedRoster !== line.rosterVersion || editor.line.expectedAllocation !== line.allocationVersion);
+  const canContinue = mode === 'CORRECT' || mode === 'WITHDRAW'
+    ? line?.state === 'GRANTED' && line.impact?.status !== 'IN_FLIGHT' && acts.includes('grant')
+    : !line?.grantId && (mode === 'FREEZE' ? acts.includes('manage') : acts.includes('allocate') && !line?.basis.issue);
   const poolDepartment = line?.basis.posts.find(
     (p) => p.assignmentId === line.basis.assignmentId,
   )?.departmentId;
@@ -604,7 +616,7 @@ export function BonusSheet({ session }: { session: Session }) {
                 <Button onClick={() => edit('RETURN')}>收回部门余款</Button>
               </Stack>
             )}
-            {['FUND', 'TRANSFER', 'RETURN'].includes(mode) && (
+            {isFundingAction(mode) && (
               <>
                 {mode !== 'FUND' && (
                   <ObjectTextField
@@ -671,13 +683,16 @@ export function BonusSheet({ session }: { session: Session }) {
                 {history.data && (
                   <>
                     <Typography component="h2">原授予采用的名单第 {params.get('version')} 版</Typography>
-                    {originalGrant && originalGrant.rosterVersion === Number(params.get('version')) && (
+                    {originalGrant && originalGrant.rosterVersion === rosterVersion && grantRevisions.length <= 1 ? (
                       <Typography>
                         授予金额 {money(originalGrant.amountCents)} 元 · 授予原号 {originalGrant.grantId}
+                        {' · '}本版授予承接任职：雇用记录 {originalGrant.recordNumber}
                       </Typography>
+                    ) : (
+                      grantRevisions.length > 0 && <Typography>所选授予修订不可用</Typography>
                     )}
-                    {history.data[Number(params.get('version')) - 1] ? (
-                      <BasisDetails basis={history.data[Number(params.get('version')) - 1]} />
+                    {originalBasis ? (
+                      <BasisDetails basis={originalBasis} />
                     ) : (
                       <Typography>所选名单版本不可用</Typography>
                     )}
@@ -696,7 +711,11 @@ export function BonusSheet({ session }: { session: Session }) {
                     分配金额 {money(line.amountCents)} 元　{line.reason}
                   </Typography>
                 )}
-                {line.grantId && <Typography>授予原号　{line.grantId}</Typography>}
+                {line.currentGrant && (
+                  <Typography>
+                    授予原号　{line.currentGrant.grantId} · 本版授予承接任职：雇用记录 {line.currentGrant.recordNumber}
+                  </Typography>
+                )}
                 {history.data && history.data.length > 1 && (
                   <details>
                     <summary>历版名单</summary>
@@ -719,11 +738,31 @@ export function BonusSheet({ session }: { session: Session }) {
                     {line.changes.map(({ grant, reason, recordedAt }) => (
                       <p key={grant.revisionId || grant.grantId}>
                         第 {grant.version || 1} 版 ·{' '}
-                        {grant.withdrawn ? '已撤回' : money(grant.amountCents) + ' 元'} · 任职{' '}
-                        {grant.assignmentId} · {reason} · {recordedTime(recordedAt)}
+                        {grant.withdrawn ? '已撤回' : money(grant.amountCents) + ' 元'} · 雇用记录{' '}
+                        {grant.recordNumber} · {reason} · {recordedTime(recordedAt)}
                       </p>
                     ))}
                   </details>
+                )}
+                {versionChanged && (
+                  <Alert
+                    severity="warning"
+                    action={canContinue && (
+                      <Button
+                        disabled={cmd.busy}
+                        onClick={() => {
+                          sequence.current++;
+                          setPreview(undefined);
+                          setEditor({ action: mode, line: lineVersion(line) });
+                          cmd.setError('');
+                        }}
+                      >
+                        核对后沿用草稿
+                      </Button>
+                    )}
+                  >
+                    {canContinue ? '本行已更新，请核对当前记录与草稿。' : '本行状态已改变，请退出编辑查看当前记录。'}
+                  </Alert>
                 )}
                 {!mode && line.state === 'GRANTED' && acts.includes('grant') && (
                   <Stack direction="row">

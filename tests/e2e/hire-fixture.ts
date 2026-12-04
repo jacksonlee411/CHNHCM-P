@@ -10,6 +10,20 @@ export async function signIn(page: Page, login = 'admin') {
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('button', { name: '退出', exact: true })).toBeVisible();
 }
+export async function ensureEmployeePolicy(page: Page, purpose: 'hire' | 'secondary', day: string) {
+  const path = '/api/v1/assignment-policies';
+  const policy = await request(page, 'GET', path);
+  expect(policy.status, policy.body.message).toBe(200);
+  const rows: { category: string; purpose: string; from: string; until?: string }[] = policy.body.rows;
+  const rules = rows.filter(row => row.category === 'Employee' && row.purpose === purpose);
+  if (rules.some(row => row.from <= day && (!row.until || day < row.until))) return;
+  const nextStart = rules.map(row => row.from).filter(from => from > day).sort()[0];
+  const saved = await request(page, 'POST', path, {
+    expectedVersion: policy.body.version,
+    row: { id: randomUUID(), category: 'Employee', purpose, mode: 'JobOnly', from: day, until: nextStart },
+  }, randomUUID());
+  expect(saved.status, saved.body.message).toBe(200);
+}
 export async function seed(
   page: Page,
   withDocument = true,
@@ -65,20 +79,7 @@ export async function seed(
     },
     200,
   );
-  const policy = await request(page, 'GET', '/api/v1/assignment-policies');
-  const rows: { category: string; purpose: string; from: string; until?: string }[] = policy.body.rows;
-  const hireRules = rows.filter(row => row.category === 'Employee' && row.purpose === 'hire');
-  if (!hireRules.some(row => row.from <= arrival && (!row.until || arrival < row.until))) {
-    const nextStart = hireRules.map(row => row.from).filter(from => from > arrival).sort()[0];
-    await send(
-      'assignment-policies',
-      {
-        expectedVersion: policy.body.version,
-        row: { id: randomUUID(), category: 'Employee', purpose: 'hire', mode: 'JobOnly', from: arrival, until: nextStart },
-      },
-      200,
-    );
-  }
+  await ensureEmployeePolicy(page, 'hire', arrival);
   const saved = await send(
     'persons',
     {
