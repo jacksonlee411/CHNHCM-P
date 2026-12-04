@@ -8,12 +8,14 @@
 
 同步主线至 `c81c093c7cf8bd7f1d59569a4ddee4569c93d714` 后，在独立新装库复核至迁移 00085。原 126 列全部仍在，另在 M09 的 4 张调薪表发现 5 列。评审时清单覆盖 **13 个 schema、110 张基表、131 列**。[同步主线后的方案评审](../verification/517-jsonb-post-main-review.md)
 
-首批迁移 00087 已完成 M01 身份证件两列的整改。**累计登记 131 列，已整改 2 列，待整改 129 列，获授权例外 0 列。** 剩余 129 列分布在 13 个 schema 的 109 张基表。[第一批实库验证](../verification/517-m01-document-columns.md) · [升级时限与旧备份复验](../verification/517-m01-document-upgrade-retest.md)
+首批迁移 00087 已完成 M01 身份证件两列的整改。首批交付时余 129 列，分布在 13 个 schema 的 109 张基表。[第一批实库验证](../verification/517-m01-document-columns.md) · [升级时限与旧备份复验](../verification/517-m01-document-upgrade-retest.md)
+
+接入主线 `c3f7a2c` 的 036 工资授权后，正式 upgrader 在独立新装库两次运行，账本均为 00001–00088。004 系统目录实测比 00087 清单增加两个 X03 的 `attribution` 列。**累计登记 133 列，已整改 2 列，待整改 131 列，获授权例外 0 列。** 现存列分布在 13 个 schema 的 110 张基表。第二批选取其中 M09、M10 共 34 列。[合流后的完整列名](../verification/data/517-document-columns/after-00088.tsv) · [临时分支实施提示词](#batch-2-prompt)
 
 | 整改去向 | 首次盘点 | 同步主线新增 | 登记总数 | 待整改 | 怎样处理 |
 | --- | ---: | ---: | ---: | ---: | --- |
 | 具名列 | 61 | 3 | 64 | 62 | 标识、日期、金额、状态、名称或固定结构的原值进入具有明确业务含义和 SQL 类型的列，沿用已有约束和可空语义。 |
-| 具名列和明细表 | 42 | 2 | 44 | 44 | 主记录保存单值，每个成员、分段、分摊、收款行或重复的采用依据按父记录或确切修订保存。 |
+| 具名列和明细表 | 42 | 4 | 46 | 46 | 主记录保存单值，每个成员、分段、分摊、收款行或重复的采用依据按父记录或确切修订保存。 |
 | 原修订或关系投影 | 22 | 0 | 22 | 22 | 头、快照、查询或回执复用可准确定位的不可变原版。成员、次序和当时独有的值补为具名列或明细，核对能还原后退出旧副本。 |
 | 核实后退役 | 1 | 0 | 1 | 1 | 核对应保留的旧库及原件。遇到非空值，查明并迁存其中事实，再退役旧列。 |
 
@@ -225,11 +227,13 @@
 | [configuration.plan_recommendation_revision.entries](../../db/migrations/00074_plan_recommendation_order.sql#L5) | 薪酬计划推荐顺序 | 具名列和明细表 | 按推荐修订存计划 ID、优先级、行序、计划原名及修订、范围版本。一版内计划唯一，允许相同优先级，核对同级的原显示顺序。[依据](../../internal/contexts/compensation/infra/postgres/recommendations.go#L189) | 待整改 |
 | [configuration.plan_scope_version.policy](../../db/migrations/00060_compensation_plans.sql#L9) | 薪酬计划适用范围 | 具名列和明细表 | 规则版保存模式和观察期间，逐行保存维度、组、目标、排除标志、原码／名及来源记录和修订。用命中和排除样本复核当版适用范围。[依据](../../internal/contexts/configuration/public/applicability.go#L23) | 待整改 |
 
-### 3.14 X03 访问授权（3 列）
+### 3.14 X03 访问授权（5 列）
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 状态／销项证据 |
 | --- | --- | --- | --- | --- |
+| [access.grant_assignment.attribution](../../db/migrations/00080_payroll_attribution_scope.sql#L21) | 工资核算业务授予 | 具名列和明细表 | 以原授予保存支付主体、工资定义和有序工资组的原 ID、修订及显示值，区分空范围与逐组范围。核对撤权前后的旧工资读取及原授权查询。[依据](../../internal/contexts/access/infra/postgres/assignment.go#L139) | 待整改 |
 | [access.grant_revision.command](../../db/migrations/00058_access_grant_versions.sql#L34) | 业务授予 | 具名列和明细表 | 授权动作单列原请求、授撤类别、主体、角色／范围／字段版本和适用期间，各动作所需多值按原提交分行。按现行等价规则复验同号同内容返回原修订、同号不同内容拒绝。[依据](../../internal/contexts/access/infra/postgres/assignment.go#L93) | 待整改 |
+| [access.management_mandate.attribution](../../db/migrations/00080_payroll_attribution_scope.sql#L22) | 工资管理职责委派 | 具名列和明细表 | 按原委派单列支付主体与工资定义，逐项保留工资组原选值、修订及顺序。复验一份有效委派覆盖所选组、发放上限和原份收回。[依据](../../internal/contexts/access/infra/postgres/management_policies.go#L363) | 待整改 |
 | [access.management_mandate.pay_scope](../../db/migrations/00076_base_pay_grant_scope.sql#L15) | 管理职责委派 | 具名列和明细表 | 管理职责委派保存计划模式、部门、职级和可委派计划上限，部门明细逐项保存是否包含下级。分别复验委派上限与已发授予，同时验证第 4 节的数据库版本准入。[依据](../../internal/contexts/access/application/pay_scope.go#L24) | 待整改 |
 | [access.query_target.pay_scope](../../db/migrations/00076_base_pay_grant_scope.sql#L3) | 业务授予 | 具名列和明细表 | 每份授予保存计划模式及部门、实际职级、计划明细，保留原显示值和部门含下级标志。复验至少一个部门、空职级不限、全部计划与指定计划，以及第 4 节的数据库版本准入。[依据](../../db/migrations/00076_base_pay_grant_scope.sql#L5) | 待整改 |
 
@@ -237,10 +241,72 @@
 
 **首批已完成 M01 身份证件两列。** 00087 按实例、人员、档案来源版本、证件行 ID 核对全部回填，保留证件修订和行序。两版共用修订、目录与手工签发地、字段撤权、入职原件及原号重送均已实测。复审修复后，两份各含 120 万行证件的旧库均通过正式命令升级及重跑，00031、00036、00038 原备份通过逐表及回执核对。固定验收环境已保留原数据更新到受测提交 `c69cff7`。[首批验证及原址样本](../verification/517-m01-document-columns.md) · [升级时限与旧备份复验](../verification/517-m01-document-upgrade-retest.md)
 
-**下一批建议处理 M10 工资组修订。** 选取发薪日从次月 10 日改为 15 日的同一工资组。迁移后旧日历引用的原修订仍取 10 日，新修订取 15 日。前后两版的支付主体采用、声明和各自绑定逐项核对，再复查日历发布与工资归属。[采用结构](../../internal/contexts/payroll/public/groups.go#L44) · [日历按原工资组修订取数](../../internal/contexts/payroll/infra/postgres/groups.go#L604)
+**第二批从 M10 工资组修订开始，覆盖 M09、M10 的 34 列。** 选取发薪日从次月 10 日改为 15 日的同一工资组。迁移后旧日历引用的原修订仍取 10 日，新修订取 15 日。前后两版的支付主体采用、声明和各自绑定逐项核对，再复查日历发布与工资归属。[采用结构](../../internal/contexts/payroll/public/groups.go#L44) · [日历按原工资组修订取数](../../internal/contexts/payroll/infra/postgres/groups.go#L604)
 
-**X03 的两列授权范围涉及升级和启动。** 当前存储准入依迁移账本 00076 同时核对两列的类型。切换其中任一列时，按迁移版本识别旧结构和替代结构，随当前权限查询一并更新。用受支持的旧账本带原授予升级、重跑 upgrader、启动 API，再核对已有委派和授权范围。新装库也须通过当前结构校验。[准入判定](../../internal/bootstrap/runtime.go#L599) · [旧账本用例](../../internal/bootstrap/t07_storage_admission_integration_test.go#L89)
+**X03 的授权范围涉及升级和启动。** 当前存储准入依迁移账本 00076 核对两个 `pay_scope` 列，依 00080 核对两个 `attribution` 列。切换其中任一列时，按迁移版本识别旧结构和替代结构，随当前权限查询一并更新。用受支持的旧账本带原授予升级、重跑 upgrader、启动 API，再核对已有委派和授权范围。新装库也须通过当前结构校验。[准入判定](../../internal/bootstrap/runtime.go#L599) · [旧账本用例](../../internal/bootstrap/t07_storage_admission_integration_test.go#L89)
 
 其余批次按对象及消费依赖安排。职务类对象要把原修订、来源成员、当前投影、历史和回执作为同一条读取链验证。付款和成本保留各自收到的原行，按原事件和提交号重放。各域独占自己的表及迁移，实施阶段按 [003](../adr/003-implementation-stages.md) 保护持久环境并回收自有临时资源。
 
 同步含数据库结构变更的主线时，用该提交的新装库复核本表。每批实施结束时，表所属域再将迁移前后实库清单按完整物理列名对齐，保留原行以便追溯。主线中首次发现的遗漏登记其基线。评审中的候选变更新增未授权列，须在该候选中改为具名列或明细表。已整改的同名列若在实库再次发现且未经授权，重新列为待整改。全部行都有销项或有效逐列授权的证据，且实库剩余未授权列为零后，方可关闭本计划并依 [014](../governance/014-document-management.md#82-归档) 归档。
+
+<a id="batch-2-prompt"></a>
+
+### 4.1 可复制的第二批临时分支实施提示词
+
+请在 CHNHCM-P 实施 517 第二批。范围为下列 34 个仍在用的 JSONB 物理列，M09 薪酬 23 列，M10 工资核算 11 列。按本计划第 3.7、3.8 节逐行执行，每行都已有物理定义、消费方和需要保留的业务事实。
+
+**工作树与基线。** 在 F 树获取远端 `main` 和 `wt-dev-f`，从第一批已跑绿的 PR 头建立独立工作树和临时分支 `trial/wt-dev-f-517-batch2`。若该 PR 已合入，选包含其提交的最新 `origin/main`。先核对 `git worktree list`、同名分支和目标目录。一个可用的创建命令是 `git worktree add -b trial/wt-dev-f-517-batch2 ../CHNHCM-P-517-batch2-f <核实的基线SHA>`。已有的本批工作树从原址接续。固定树继续留在 `wt-dev-f`，临时树使用独立依赖、profile、端口和数据库。记录所用 SHA、状态、stash、迁移账本及 004 系统目录完整列名。先读 AGENTS.md、004 第 4.1 节、本计划第 2、4 节，以及 211、216、220、221、222 和 036 的现行合同。
+
+**施工清单。** 先从工资组修订和历史日历验证同一项事实，再按 M09 来源、M10 收件采用、试算、封存与回执的依赖分组提交。
+
+```text
+payroll.group_revision.details
+payroll.membership_revision.details
+payroll.setup_receipt.result
+
+compensation.grade_rate_revision.fact
+compensation.grade_rate_version.operator
+compensation.grade_rate_receipt.result
+compensation.grade_rate_outbox.event
+compensation.plan_revision.fact
+compensation.plan_version.operator
+compensation.plan_receipt.result
+compensation.plan_outbox.event
+
+compensation.award_revision.adoption
+compensation.award_comparison.operator_snapshot
+compensation.award_delivery.envelope
+compensation.allowance_revision.fact
+compensation.allowance_outbox.envelope
+
+compensation.raise_cycle.policy
+compensation.raise_line.basis
+compensation.raise_allocation.parts
+compensation.raise_allocation.costs
+compensation.raise_receipt.fact
+compensation.bonus_cycle.policy
+compensation.bonus_roster.basis
+compensation.bonus_grant.fact
+compensation.bonus_grant_revision.fact
+compensation.bonus_receipt.fact
+
+payroll.inbox.envelope
+payroll.adoption.mappings
+payroll.bonus_adoption.fact
+payroll.trial.result
+payroll.settlement_candidate.fact
+payroll.sealed_result.fact
+payroll.payslip.fact
+payroll.settlement_receipt.fact
+```
+
+**迁移与应用切换。** 先于受支持旧库盘点键、类型、空值、金额精度及历史差异。按 `db/migrations/README.md` 从公开号簿领号并登记依赖，只由正式 upgrader 执行前向迁移。标量使用具名类型，重复项按原父修订和顺序建明细。跨域通过公开合同交付，各域保留自己的原件、原采用、事件和回执。按实例、原身份、来源、修订及行键逐行核对成员、次序、金额和历史显示值，覆盖无键、显式空、零、空集合、同一原件多处采用。遇到无法无损转换的旧值，回滚该步并报告物理字段和行数，补齐映射再重试。核对通过后切换 Go/SQL、sqlc、索引、约束、触发器、视图、数据库准入及所有直接消费方，移除旧列。保持公开 API、Go 业务规则、原精度、字段权限及原提交号结果。
+
+**实库与业务验收。** 分别用正式 upgrader 跑新装库和带历史样本的受支持旧库。包括两条已交付的 00087 人事、00088 授权账本及完整账本，核对升级失败、原库重试和成功后的再运行。对账以升前采集的原值和原提交独立确定预期。从正常菜单或 API 验证以下办理。
+
+1. 同一工资组把次月发薪日从 10 日改成 15 日，旧日历仍按原修订取 10 日，新日历取 15 日。核对原支付主体的声明、绑定、主兼岗分摊和原采用修订。
+2. 薪标、计划、核定和待遇更正后仍能定位原报价、频率和范围。下发跨域测试乱序、前驱补到、同事件同内容重送及异内容冲突，逐段核对金额和对应关系。
+3. 调薪两类预算池分别对账，同一拨付的多条理由保留原顺序。奖金覆盖授予、更正、撤回、退出及结案空引用，核对原回执与一次性工资采用。
+4. 用双岗双日历走试算、取消、封存候选、正式封存、重封和工资单。逐行及汇总核对应发、实发、差额和原分录。再次读取或重送旧号得到原结果。按 036 以完整与受限经办人复查跨岗范围、撤权后读取和越权写入整笔回滚。付款、成本、税费通过其现有入口验证消费结果。
+
+**销项与交付。** 运行 `make check`、`git diff --check`、相关真实 DB/API 和浏览器回归，增加能检出漏迁历史行、乱序或错误回执的旧库用例。至少覆盖 `TestCompensationPlanSharedRatesAndAdoptions`、`TestSpringRaiseContinuesIntoSealedPayroll`、`TestAnnualBonusToPayable`、`TestPayrollTwoCalendarTrial225`、`TestPayrollSealedMappingSourceRevision`、`TestContinuousSettlement226`。保留首败、修复和重跑结果，以 004 系统目录对比升前升后全部物理列名。以本次合流后的 131 列开工且没有并行结构变化时，应恰好退出以上 34 列，余 97 列。实际基线有变化时报告新增和退出的完整差集。按列登记迁移号、受测 SHA 和证据，通过一列再标一列。按 003 保护已有验收数据，将本批的新样本、旧书签和原回执交给 F 树责任方按原址更新复查，回收任务自有的临时资源。最后在临时分支本地提交，报告 34 列的实际结果、余数及验证记录。
