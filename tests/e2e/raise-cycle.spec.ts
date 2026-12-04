@@ -49,7 +49,7 @@ async function createWorkbook(page: Page, sample: { name: string; assignment: st
     await page.getByLabel(label, { exact: true }).fill(value);
   }
   if (annual) {
-    await page.getByRole('combobox', { name: '预算口径', exact: true }).click();
+    await page.getByLabel('预算口径', { exact: true }).click();
     await page.getByRole('option', { name: '年化增资', exact: true }).click();
   }
   await page.getByLabel('姓名或人员编号').fill(sample.name);
