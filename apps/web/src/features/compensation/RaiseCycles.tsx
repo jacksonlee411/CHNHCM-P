@@ -489,7 +489,7 @@ function RaiseLineEditor({
                   {p.reason} · {p.reference} · 月增 {money(p.monthlyCents)} 元
                 </Typography>
               ))}
-              {line.allocation.awardId && (
+              {line.canReadOriginal && line.allocation.awardId && (
                 <Link
                   state={{ raiseSource: sheet.cycle.id, raiseLine: line.id }}
                   to={
@@ -563,7 +563,7 @@ function RaiseLineEditor({
                     </Button>
                   </>
                 )}
-                {sheet.actions.includes('confirm') &&
+                {line.canConfirm && sheet.actions.includes('confirm') &&
                   (confirmVersion === undefined ? (
                     <Button onClick={() => setConfirmVersion(line.allocation.version)}>办理调薪</Button>
                   ) : (

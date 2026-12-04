@@ -38,7 +38,9 @@ type RaiseBasis struct {
 	Issue    string `json:"issue,omitempty"`
 }
 type RaiseLine struct {
-	ID string `json:"id"`
+	CanConfirm      bool   `json:"canConfirm"`
+	CanReadOriginal bool   `json:"canReadOriginal"`
+	ID              string `json:"id"`
 	RaiseCandidate
 	Allocation RaiseAllocation `json:"allocation"`
 	Basis      RaiseBasis      `json:"basis"`

@@ -259,7 +259,9 @@ func (s *Store) visibleRaiseLine(ctx context.Context, u *unit, cred f.Credential
 	if e != nil {
 		return e
 	}
-	if v.Basis.Revision != "" && !rights.CanRead("history") {
+	v.CanReadOriginal = rights.CanRead("history")
+	v.CanConfirm = v.Basis.Issue == "" && rights.Write("adjust", v.Basis.Plan, true, awardWriteFields("adjust", c.ConfirmAward{})...)
+	if v.Basis.Revision != "" && !v.CanReadOriginal {
 		row, e := s.lookupAward(ctx, u, v.Basis.Award, v.Basis.Revision)
 		if e != nil {
 			return e

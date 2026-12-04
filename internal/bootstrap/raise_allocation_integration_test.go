@@ -67,6 +67,10 @@ func TestSpringRaiseAllocation(t *testing.T) {
 	confirm := w.action("CONFIRM", 4, nil)
 	deniedKey := f.NewID()
 	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE assignment_id=$1 AND action='adjust'", x.id)
+	deniedLine := x.b.call("GET", w.path, nil, "", 200)["lines"].([]any)[0].(planBody)
+	if deniedLine["canConfirm"] != false || deniedLine["canReadOriginal"] != true {
+		t.Fatal("工作表的现权动作和原件读权", deniedLine)
+	}
 	x.b.call("POST", w.path, confirm, deniedKey, 403)
 	if x.f.scalar("SELECT count(*) FROM compensation.award_revision") != 1 || x.f.scalar("SELECT count(*) FROM compensation.raise_receipt WHERE request_id=$1", deniedKey) != 0 {
 		t.Fatal("撤去031调薪权后新增核定或回执")
