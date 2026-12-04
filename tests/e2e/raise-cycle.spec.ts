@@ -31,9 +31,42 @@ async function enterRaiseParts(page: Page) {
   }
 }
 
+async function createWorkbook(page: Page, sample: { name: string; assignment: string }, annual: boolean) {
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.getByRole('link', { name: '建立调薪周期', exact: true }).press('Enter');
+  const title = (annual ? '年化调薪 ' : '春季调薪 ') + randomUUID().slice(0, 8),
+    ref = '调薪拨付 ' + randomUUID().slice(0, 8);
+  for (const [label, value] of Object.entries({
+    周期名称: title,
+    财年起日: '2027-01-01',
+    财年末日: '2027-12-31',
+    调薪生效日: '2027-04-01',
+    分配开放日: '1900-01-01',
+    分配截止日: '9999-12-31',
+    拨付原号: ref,
+    '拨付额度（元）': '5000',
+  })) {
+    await page.getByLabel(label, { exact: true }).fill(value);
+  }
+  if (annual) {
+    await page.getByRole('combobox', { name: '预算口径', exact: true }).click();
+    await page.getByRole('option', { name: '年化增资', exact: true }).click();
+  }
+  await page.getByLabel('姓名或人员编号').fill(sample.name);
+  await button('查询任职').press('Enter');
+  const candidate = page
+    .getByRole('checkbox', { name: new RegExp(sample.name) })
+    .and(page.locator('input[value="' + sample.assignment + '"]'));
+  await candidate.check();
+  await button('保存并冻结名单').press('Enter');
+  await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByText('原基本月薪 10,000.00 元', { exact: true })).toBeVisible();
+  return { title, ref };
+}
+
 for (const zoomed of [false, true]) {
   test('222 春季调薪工作表与取消草稿 ' + (zoomed ? '原生200%' : '桌面'), async ({ page: initial }) => {
-    test.setTimeout(240000);
+    test.setTimeout(420000);
     const zoom = zoomed ? await nativeZoomBrowser(!!process.env.CHNHCM_HEADED_ZOOM) : undefined;
     const page = zoom?.page ?? initial;
     try {
@@ -55,31 +88,30 @@ for (const zoomed of [false, true]) {
         await zoom.setZoom(2);
       }
       await openCycles(page);
-      await page.getByRole('link', { name: '建立调薪周期', exact: true }).press('Enter');
-      await expect(page.locator('.app-header')).toHaveCSS('background-color', theme);
-      const title = '春季调薪 ' + randomUUID().slice(0, 8),
-        ref = '调薪拨付 ' + randomUUID().slice(0, 8);
-      for (const [label, value] of Object.entries({
-        周期名称: title,
-        财年起日: '2027-01-01',
-        财年末日: '2027-12-31',
-        调薪生效日: '2027-04-01',
-        分配开放日: '1900-01-01',
-        分配截止日: '9999-12-31',
-        拨付原号: ref,
-        '拨付额度（元）': '5000',
-      })) {
-        await page.getByLabel(label, { exact: true }).fill(value);
+      if (!zoomed) {
+        const annual = await createWorkbook(page, sample, true);
+        await enterRaiseParts(page);
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              r.request().method() === 'POST' &&
+              new URL(r.url()).pathname.includes('/compensation/raise-cycles/'),
+          ),
+          button('保存预占').press('Enter'),
+        ]);
+        expect(response.status()).toBe(409);
+        await expect(
+          page.getByText('拨付 ' + annual.ref + ' 预算缺 1000.00 元', { exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.getByText('可用 5,000.00 元 · 预占 0.00 元 · 正式占用 0.00 元', { exact: true }),
+        ).toBeVisible();
+        await button('取消草稿').press('Enter');
+        await page.getByRole('dialog').getByRole('button', { name: '放弃修改' }).press('Enter');
+        await button('返回周期列表').press('Enter');
       }
-      await page.getByLabel('姓名或人员编号').fill(sample.name);
-      await button('查询任职').press('Enter');
-      const candidate = page
-        .getByRole('checkbox', { name: new RegExp(sample.name) })
-        .and(page.locator('input[value="' + sample.assignment + '"]'));
-      await candidate.check();
-      await button('保存并冻结名单').press('Enter');
-      await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 30000 });
-      await expect(page.getByText('原基本月薪 10,000.00 元', { exact: true })).toBeVisible();
+      const { title, ref } = await createWorkbook(page, sample, false);
+      await expect(page.locator('.app-header')).toHaveCSS('background-color', theme);
       await enterRaiseParts(page);
       await button('试算增资').press('Enter');
       await expect(page.getByText('调后月薪 10,500.00 元', { exact: true })).toBeVisible();
