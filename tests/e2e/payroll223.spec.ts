@@ -674,19 +674,38 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await page.bringToFront();
     await assess(side, '16000');
     const reassignedSeal = await sealBonus();
+    const sheetURL = new URL(worksheet);
+    const rosterHistory = '/api/v1' + sheetURL.pathname + '/lines/' + sheetURL.searchParams.get('line') + '/history';
     for (const [seal, payRecord, amount] of [
       [reassignedSeal, '1', '16,000.00'], [reducedSeal, '0', '16,000.00'], [originalSeal, '0', '18,000.00'],
     ]) {
-      await page.getByLabel('选择确认记录').selectOption(seal);
-      await page.getByRole('link', { name: '查看奖金授予原件' }).press('Enter');
-      await expect(page.getByText('原授予采用的名单第 2 版')).toBeVisible();
-      const source = page.getByText(/授予金额.*授予原号/);
-      await expect(source).toContainText('授予金额 ' + amount + ' 元');
-      await expect(source).toContainText('本版授予承接任职：雇用记录 ' + payRecord);
-      await expect(page.getByText(/雇用记录 0 · 符合资格.*名单所选发薪任职/)).toBeVisible();
-      await expect(page.getByText(/雇用记录 1 · 排除/)).toBeVisible();
-      await button('返回工资封存与更正').press('Enter');
-      await expect(page.getByLabel('选择确认记录')).toHaveValue(seal);
+      await test.step('从工资查看 ' + amount + ' 元、雇用记录 ' + payRecord + ' 的授予原件', async () => {
+        const selection = page.getByLabel('选择确认记录');
+        await selection.selectOption(seal);
+        await expect(selection).toHaveValue(seal);
+        const link = page.getByRole('link', { name: '查看奖金授予原件' })
+          .and(page.locator('a[id^="wage-bonus-' + seal + '-"]'));
+        await expect(link).toBeVisible();
+        const target = new URL((await link.getAttribute('href'))!, page.url());
+        expect(target.pathname).toBe(sheetURL.pathname);
+        expect(target.searchParams.get('line')).toBe(sheetURL.searchParams.get('line'));
+        expect(target.searchParams.get('version')).toBe('2');
+        expect(target.searchParams.has('grantRevision')).toBe(seal !== originalSeal);
+        const [history] = await Promise.all([
+          page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === rosterHistory),
+          page.waitForURL(target.href, { waitUntil: 'commit' }),
+          link.press('Enter'),
+        ]);
+        expect(history.status()).toBe(200);
+        await expect(page.getByRole('heading', { name: '原授予采用的名单第 2 版' })).toBeVisible();
+        const source = page.getByText(/授予金额.*授予原号/);
+        await expect(source).toContainText('授予金额 ' + amount + ' 元');
+        await expect(source).toContainText('本版授予承接任职：雇用记录 ' + payRecord);
+        await expect(page.getByText(/雇用记录 0 · 符合资格.*名单所选发薪任职/)).toBeVisible();
+        await expect(page.getByText(/雇用记录 1 · 排除/)).toBeVisible();
+        await button('返回工资封存与更正').press('Enter');
+        await expect(selection).toHaveValue(seal);
+      });
     }
     await page.goto(worksheet);
     await zoom.setZoom(1);
