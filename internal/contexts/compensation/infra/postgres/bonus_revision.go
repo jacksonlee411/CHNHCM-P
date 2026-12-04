@@ -15,7 +15,7 @@ func (s *Store) reviseBonusGrant(ctx context.Context, u *unit, cycle c.BonusCycl
 	if line.CurrentGrant == nil || line.State != "GRANTED" || line.Version != in.ExpectedRoster || line.Allocation != in.ExpectedAllocation {
 		return out, d.Conflict()
 	}
-	previous := *line.CurrentGrant
+	previous := line.CurrentGrant.BonusGrant
 	if _, _, err = s.awardTerm(ctx, u, previous.Assignment, cycle.Effective, false); err != nil {
 		return out, err
 	}
@@ -122,7 +122,7 @@ func (s *Store) bonusChanges(ctx context.Context, u *unit, cycle c.BonusCycle, l
 		return err
 	}
 	for _, v := range changes {
-		_, rights, e := s.awardTerm(ctx, u, v.Grant.Assignment, cycle.Effective, false)
+		post, rights, e := s.awardTerm(ctx, u, v.Grant.Assignment, cycle.Effective, false)
 		if failure, ok := fault(e); ok && (failure.Status == 403 || failure.Status == 404) {
 			continue
 		}
@@ -130,6 +130,7 @@ func (s *Store) bonusChanges(ctx context.Context, u *unit, cycle c.BonusCycle, l
 			return e
 		}
 		if rights.CanRead("history") {
+			v.Grant.RecordNumber = post.RecordNumber
 			line.Changes = append(line.Changes, v)
 		}
 	}
