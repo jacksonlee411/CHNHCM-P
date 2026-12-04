@@ -177,6 +177,7 @@ for (const zoomed of [false, true]) {
       await expect(page.getByRole('heading', { name: '调薪原件', exact: true })).toBeVisible();
       await button('返回调薪工作表').press('Enter');
       await expect(page.getByText('已确认', { exact: true })).toBeVisible();
+      await expect(page.getByRole('link', { name: '查看调薪核定' })).toBeFocused();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (zoom) await zoom.setZoom(1);
     } finally {

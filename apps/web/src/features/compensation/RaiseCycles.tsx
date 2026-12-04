@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectTextField, RecordPage, UnsavedChangesDialog } from '@chnhcm/ui';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
-import { usePageTitle } from '../../shared/navigation';
+import { useDetailOpener, usePageTitle } from '../../shared/navigation';
 import { message, useRead } from '../../shared/useRead';
 
 const listPath = '/compensation/bonus-cycles';
@@ -312,6 +312,7 @@ export function RaiseSheet({ session }: { session: Session }) {
     navigate = useNavigate();
   const sheet = useRead(id, () => api.GET(detail, { params: { path: { id } } }).then(unwrap));
   const title = sheet.data?.cycle.name || '调薪工作表';
+  useDetailOpener(!!sheet.data);
   usePageTitle(title);
   return (
     <RecordPage
@@ -491,6 +492,7 @@ function RaiseLineEditor({
               ))}
               {line.canReadOriginal && line.allocation.awardId && (
                 <Link
+                  id={'raise-award-' + line.id}
                   state={{ raiseSource: sheet.cycle.id, raiseLine: line.id }}
                   to={
                     '/personnel/employees/' +
