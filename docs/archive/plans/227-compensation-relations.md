@@ -2,11 +2,11 @@
 
 ## 1 办理结果和开工基线
 
-薪酬经办人可从薪标、计划、个人授予及工作表查回保存当时的依据、金额和成员。工资经办人以原下发号和序号补拉，取得当时生效的报价和所属任职。原件和提交结果按读取时的权限开放。[分工](517-jsonb-column-remediation.md#column-register) · [配置合同](../specs/m09/211-compensation-configuration.md) · [核定](../specs/m09/216-assignment-base-pay-contract.md) · [下发采用](../specs/m10/221-award-delivery-adoption.md) · [周期](../specs/m09/222-compensation-cycle-allocation.md)
+薪酬经办人可从薪标、计划、个人授予及工作表查回保存当时的依据、金额和成员。工资经办人以原下发号和序号补拉，取得当时生效的报价和所属任职。原件和提交结果按读取时的权限开放。[分工](../../plans/517-jsonb-column-remediation.md#column-register) · [配置合同](../../specs/m09/211-compensation-configuration.md) · [核定](../../specs/m09/216-assignment-base-pay-contract.md) · [下发采用](../../specs/m10/221-award-delivery-adoption.md) · [周期](../../specs/m09/222-compensation-cycle-allocation.md)
 
 本机固定树为 `/home/jason/projects/CHNHCM-P-wt-dev-c`。开工 HEAD 为 `ca03271eac26f464dc7674c8155ce4ea733b2255`，工作区及未跟踪清单为空，无同源开放 PR。两份原 stash 分别是基于 8960695 的八文件差异及基于 050a7f2 的 208 工作。先快进远端 C 的 25 个提交至 `a0fac768c6fa10fa23f004638f205ec146c84f13`，再快进主线。开工 main 和同步后 C 均为 `69c62463d93e08ac13705b5a473643028551549f`，祖先检查成功。
 
-在本树专用 PostgreSQL 17.10 用该提交编译的正式 upgrader 新装，goose 有初始化行 0 和 00001 至 00088。004 第 2 节 SQL 导出的 131 行与已登记 TSV 按完整四列逐字节一致。C 认领的 25 个全名均在，其中 M09 有 23 列，X02 有 2 列。开工已销项 0，增项 0。[目录 SQL](../verification/004-jsonb-column-review.md#2-如何复查物理列) · [相同的开工导出](../verification/data/517-document-columns/after-00088.tsv)
+在本树专用 PostgreSQL 17.10 用该提交编译的正式 upgrader 新装，goose 有初始化行 0 和 00001 至 00088。004 第 2 节 SQL 导出的 131 行与已登记 TSV 按完整四列逐字节一致。C 认领的 25 个全名均在，其中 M09 有 23 列，X02 有 2 列。开工已销项 0，增项 0。[目录 SQL](../../verification/004-jsonb-column-review.md#2-如何复查物理列) · [相同的开工导出](../../verification/data/517-document-columns/after-00088.tsv)
 
 <a id="column-design"></a>
 
@@ -44,12 +44,18 @@
 
 ## 3 实施与联验次序
 
-先处理可独立交付的调薪五列。薪标与计划及 X02 的十列一同核对计划采用；核定、下发及待遇五列核对 M10 已有采用；奖金五列核对名册、预算及原授予。后续批次沿用最新含分工主线及实际公开号簿依赖。F 的任职与出勤分别用已公开的任职来源和工作量原版联验；A 的工资采用以同一下发原号、版本、前驱及用途重放。各域各自保存来源或采用。[合同](../specs/m10/221-award-delivery-adoption.md#receipt)
+先处理可独立交付的调薪五列。薪标与计划及 X02 的十列一同核对计划采用；核定、下发及待遇五列核对 M10 已有采用；奖金五列核对名册、预算及原授予。后续批次沿用最新含分工主线及实际公开号簿依赖。F 的任职与出勤分别用已公开的任职来源和工作量原版联验；A 的工资采用以同一下发原号、版本、前驱及用途重放。各域各自保存来源或采用。[合同](../../specs/m10/221-award-delivery-adoption.md#receipt)
 
 ## 4 第一轮方案评审与复查
 
-在开工提交按薪酬保存、修订、日志、原回执、事件补拉、工资试算和封存的 Go 入口走查。发现工作表的两条增资理由可以使用同一拨付号，按拨付号合并会丢理由及分录顺序，故增资明细按序、池影响按拨付号分存。薪标与计划的失败回执还保存提交所需字段，直接从当前配置推断会改变历史读取，须核旧字段清单及现权。配置推荐的按日视图投影了旧数组，须随关系明细切换。以上为设计复核，尚待旧库及产品验证。[分配写入](../../internal/contexts/compensation/infra/postgres/raise_allocation.go) · [薪标及计划回执](../../internal/contexts/compensation/infra/postgres/receipts.go) · [推荐读取](../../internal/contexts/configuration/infra/postgres/recommendations.go)
+在开工提交按薪酬保存、修订、日志、原回执、事件补拉、工资试算和封存的 Go 入口走查。发现工作表的两条增资理由可以使用同一拨付号，按拨付号合并会丢理由及分录顺序，故增资明细按序、池影响按拨付号分存。薪标与计划的失败回执还保存提交所需字段，直接从当前配置推断会改变历史读取，须核旧字段清单及现权。配置推荐的按日视图投影了旧数组，须随关系明细切换。以上为设计复核，尚待旧库及产品验证。[分配写入](../../../internal/contexts/compensation/infra/postgres/raise_allocation.go) · [薪标及计划回执](../../../internal/contexts/compensation/infra/postgres/receipts.go) · [推荐读取](../../../internal/contexts/configuration/infra/postgres/recommendations.go)
 
 ## 5 验证及交付条件
 
-各迁移由正式 upgrader 在一个事务执行。按完整业务键核对旧形态及具名事实，未能无损解释的形态报物理列、影响行数并回滚。独立旧库留存原账本和原件，验证修复后升级、同库重跑及新装；正常 API、现权、原号重试、冲突回滚及直接消费均按上表的预期验证。通过后更新本树的固定验收入口，先保存可恢复构建、数据及原书签。每批复核最新主线、CI 实跑与合并后状态，再更新号簿及 517 对应行。[验证规范](../governance/137-actions-and-validation.md) · [运行交接](../adr/003-implementation-stages.md#acceptance-environment-update)
+各迁移由正式 upgrader 在一个事务执行。按完整业务键核对旧形态及具名事实，未能无损解释的形态报物理列、影响行数并回滚。独立旧库留存原账本和原件，验证修复后升级、同库重跑及新装；正常 API、现权、原号重试、冲突回滚及直接消费均按上表的预期验证。通过后更新本树的固定验收入口，先保存可恢复构建、数据及原书签。每批复核最新主线、CI 实跑与合并后状态，再更新号簿及 517 对应行。[验证规范](../../governance/137-actions-and-validation.md) · [运行交接](../../adr/003-implementation-stages.md#acceptance-environment-update)
+
+## 6 执行关闭与规则去向
+
+调薪 5 列通过 00090 交付，主线合并提交为 `5eb1922d3cf00b539850707fb0336229e7a4f449`。其余 20 列在 `ca2b8690a3838fdc731f2ad64c9184e01e74eb90` 完成 00096、00102、00103 的迁移和所有直接读写切换。实际验证及固定环境的重查记录由两份报告持有。[调薪逐列实测](../../verification/227-raise-relations.md) · [薪标、工资与奖金逐列实测](../../verification/227-pay-relations.md)
+
+复核了第 2 节的 25 个事实、读写方、采用与对账键，第 3 节的上下游边界及第 5 节的验证条件。薪标和计划由 211、按任职核定由 216、待遇与奖金由对应 M09 对象合同继续维护，工资领取下发依 221。原修订、顺序、幂等及存储布局的通用约定由 004 与 120 继续维护。该计划中的拆批、迁移号及按日数据均为本次执行记录。后续用户验收或再次更新 4380、4521 时由固定 C 树复核，整仓数量由 517 的 F 树负责人按实库差集汇总。[领域目录](../../specs/README.md) · [存储归属](../../architecture/004-repository-layout.md) · [按日技术合同](../../specs/m02/120-dated-maintenance-technical-contract.md)

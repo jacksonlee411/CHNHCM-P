@@ -1,0 +1,182 @@
+{
+  "original_ledgers": {
+    "salary": "00001–00078",
+    "bonus": "00001–00079, 00083, 00084, 00085"
+  },
+  "salary": {
+    "compensation.grade_rate_outbox.event": {
+      "rows": 10,
+      "sha256": "30f8496d499d0db4c3e728160b08c30c9b4f22287a1f637fae9fafe854de4347"
+    },
+    "compensation.grade_rate_version.operator": {
+      "rows": 10,
+      "sha256": "d0d7c746bdaa5beffe0458ebbe02a69e12d776d3164d10da84bf37a5314f06dc"
+    },
+    "compensation.grade_rate_revision.fact": {
+      "rows": 10,
+      "sha256": "572080da395cda1ac7eda1b172a2f1a4e63dffd520f27eb011f214c1736ed85a"
+    },
+    "compensation.grade_rate_receipt.result": {
+      "rows": 11,
+      "sha256": "3496aaf62d2908e9071c5a5374d694be1459959f402a56847c94b2597aa6bfbf"
+    },
+    "compensation.plan_outbox.event": {
+      "rows": 18,
+      "sha256": "e637666f6d2e2b9cb65f49d9b92329b83ec8497df54d8228013ac606d2db63c8"
+    },
+    "compensation.plan_version.operator": {
+      "rows": 18,
+      "sha256": "cf93e66bc90cab7cc6777d91c7ea661915f89fe4d1727fff458ba6269ba83600"
+    },
+    "compensation.plan_revision.fact": {
+      "rows": 18,
+      "sha256": "fd6d4bf78db10a87ea2427b0c2685b201095d3e8025feb1999c1bb700f72dc0b"
+    },
+    "compensation.plan_receipt.result": {
+      "rows": 18,
+      "sha256": "6ebfa215c7dd65c931965eaadd7ea86b39071e01e769dce81f14c75ef45e235e"
+    },
+    "configuration.plan_scope_version.policy": {
+      "rows": 13,
+      "sha256": "32b3c213acf8e600795dbb4af2e6f02f1e9ecb174c53fc72bbe691533de57cb9"
+    },
+    "configuration.plan_recommendation_revision.entries": {
+      "rows": 1,
+      "sha256": "9f5a9971014597a0fe623413acc690505152b3eff9bbabb594441fa792c36f8d"
+    },
+    "compensation.award_revision.adoption": {
+      "rows": 22,
+      "sha256": "a9dd237b8ee8c54d9679ef8bb3af679e4e7d906e117616902ce1afdeb8fcc6f7"
+    },
+    "compensation.award_comparison.operator_snapshot": {
+      "rows": 17,
+      "sha256": "e79faf1c900e3b519b98dc7e8c3dbfa39790572f0937b6a9b9a65f88ec5cd53c"
+    },
+    "compensation.award_delivery.envelope": {
+      "rows": 21,
+      "sha256": "56c8a8f02634f58cc42d577a54d209e2b101101633debdaa53ad834b8a0c6572"
+    },
+    "compensation.allowance_revision.fact": {
+      "rows": 10,
+      "sha256": "30927236bb043cbd0bebf6c76033aa1035708657578f60dc64909b0e4b34a43b"
+    },
+    "compensation.allowance_outbox.envelope": {
+      "rows": 11,
+      "sha256": "a55423401b9ebaeb675fab19fb33b4374a851edee8de19c04ae52ab48a07da2b"
+    },
+    "compensation.bonus_cycle.policy": {
+      "rows": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "compensation.bonus_roster.basis": {
+      "rows": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "compensation.bonus_grant.fact": {
+      "rows": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "compensation.bonus_grant_revision.fact": {
+      "rows": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "compensation.bonus_receipt.fact": {
+      "rows": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "ordered_members": {
+      "plan_components": 35,
+      "allowance_parts": 15,
+      "bonus_posts": 0,
+      "bonus_months": 0
+    }
+  },
+  "bonus": {
+    "compensation.grade_rate_outbox.event": {
+      "rows": 3,
+      "sha256": "155c52e7e0cd84006ac5c2a99cb5ab1e99e20164da833a33dace3bb059716ed0"
+    },
+    "compensation.grade_rate_version.operator": {
+      "rows": 3,
+      "sha256": "6d2ab4b387b0bb7f6e28490e9cc828d8ad918dc1da430270371b87a135cb2592"
+    },
+    "compensation.grade_rate_revision.fact": {
+      "rows": 3,
+      "sha256": "26ea60da1efd150c51a71fb33d27e722babe4d88afece630195987414d860a0a"
+    },
+    "compensation.grade_rate_receipt.result": {
+      "rows": 3,
+      "sha256": "73e25d9e6cde685eec288b7239785933aef81e5a52b336cd733517de860dd988"
+    },
+    "compensation.plan_outbox.event": {
+      "rows": 3,
+      "sha256": "eda279d69bb89ece1b4768bb794d1e1c6d091cd9b25971fa07e2ea70b8ae54f8"
+    },
+    "compensation.plan_version.operator": {
+      "rows": 3,
+      "sha256": "60bb9e713d9292df92cc8cca9f0ae3d6c9ba3c1626a4bdf2bbae0293812b7066"
+    },
+    "compensation.plan_revision.fact": {
+      "rows": 3,
+      "sha256": "37864f48546e10aa26cd5aa83c657e9adc8dc31979197ad0b0e32e69f28c5602"
+    },
+    "compensation.plan_receipt.result": {
+      "rows": 3,
+      "sha256": "af19e4a39533fe77c1ad8376cebe76245b371644b6545cc9c619b8d2563f3d8c"
+    },
+    "configuration.plan_scope_version.policy": {
+      "rows": 3,
+      "sha256": "14386405a83546cc3f806063d63bbd6c5cc3b12727268d69b2c6424778f02646"
+    },
+    "configuration.plan_recommendation_revision.entries": {
+      "rows": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "compensation.award_revision.adoption": {
+      "rows": 3,
+      "sha256": "ebf73d1416ba4ad57134abd4edc75c156e320304aecfbbce2c5c5b690cc3e0fb"
+    },
+    "compensation.award_comparison.operator_snapshot": {
+      "rows": 3,
+      "sha256": "92b85dbb49817f61b6b22f4c1e0ead3a5cfd4f15a1880bab2735ddcbc0453ab0"
+    },
+    "compensation.award_delivery.envelope": {
+      "rows": 3,
+      "sha256": "91585fb03664b989781924a6161b7ba678473c2d7ee58a91bb228943ca181d35"
+    },
+    "compensation.allowance_revision.fact": {
+      "rows": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "compensation.allowance_outbox.envelope": {
+      "rows": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "compensation.bonus_cycle.policy": {
+      "rows": 2,
+      "sha256": "3bf58a2740112b5e9606980fd24c3291aa23785f4c8ef01b46f120ac4cfc416a"
+    },
+    "compensation.bonus_roster.basis": {
+      "rows": 7,
+      "sha256": "631c8183ac5ab5f0c493f461130728bae26581269fb9bdeecc5fec77d02780e1"
+    },
+    "compensation.bonus_grant.fact": {
+      "rows": 2,
+      "sha256": "cfa88358f20a06484535009710c33da7d80f08dd99930d5cdb0badfddcfea522"
+    },
+    "compensation.bonus_grant_revision.fact": {
+      "rows": 1,
+      "sha256": "d30294f658c214aa2c06a6182917a97f85be125ea26908e5f79e19488310f595"
+    },
+    "compensation.bonus_receipt.fact": {
+      "rows": 10,
+      "sha256": "69c55622943fb4da018ce71384528910371f36e7dd5c00092b93337d8bc50ee9"
+    },
+    "ordered_members": {
+      "plan_components": 6,
+      "allowance_parts": 0,
+      "bonus_posts": 7,
+      "bonus_months": 36
+    }
+  }
+}
