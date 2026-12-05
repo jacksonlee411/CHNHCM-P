@@ -1,4 +1,4 @@
--- psql -XqAt -F tab -v migrated=off (before) or -v migrated=on (after).
+-- Use -v migrated=off for the original ledger, or -v migrated=on after upgrading.
 -- The output contains two SHA-256 digests for each original row. No payload or personal identifier is exported.
 \set ON_ERROR_STOP on
 \if :migrated
