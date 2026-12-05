@@ -1398,7 +1398,7 @@
     {
       "id": "CHNHCM-037",
       "title": "授权与工资结算存量字段整改",
-      "path": "docs/plans/037-access-payroll-column-remediation.md",
+      "path": "docs/archive/plans/037-access-payroll-column-remediation.md",
       "owner_branch": "wt-dev-a",
       "owner_role": "A 分支及授权、工资、税务、参缴、付款、成本各表所属域",
       "owner": null,
@@ -1417,14 +1417,21 @@
       "review": {
         "date": "2026-12-05",
         "reviewer": "Codex",
-        "scope": "逐列确定所属事实、父键、消费方及验收反例。",
+        "scope": "按原身份、权限与用途逐列复查数据、四轮评审、六笔迁移及收尾交接。",
         "result": "accepted",
-        "evidence": "docs/plans/037-access-payroll-column-remediation.md"
+        "evidence": "docs/archive/plans/037-access-payroll-column-remediation.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-05",
+        "reason": "A 的 22 个基线列与 2 个计薪归属增项已逐列完成新装、旧库升级、原件及回执对账、正常办理、原址复查。六笔前向迁移在同一 PR 核验最终候选。"
+      },
+      "archive": {
+        "date": "2026-12-05",
+        "previous_path": "docs/plans/037-access-payroll-column-remediation.md",
+        "reason": "037 第 5 节逐项移交领域合同、迁移号及三份实库证据。517 维护全仓逐列清单。"
+      }
     },
     {
       "id": "CHNHCM-100",

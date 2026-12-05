@@ -2,7 +2,7 @@
 
 ## 1 逐列证据
 
-本批包含工资 11 列、授权基线 3 列，另列两个计薪归属增项。方案为 `94f1bae1d910b763f3ca109d1f73520d9518e15a`，第一份完整产品提交为 `dd4db1fdf7f05250ec28fe44449790b13629bf02`。表中数量来自 PostgreSQL 18.6 上五份独立的 00088 合成业务备份。每份都保留迁移前的列集合，以完整业务键排序，分别在正式升级和同库重跑后逐行比对。授权数量计有值原件，该列原为 SQL 空的整行也参与比较。[逐列合同、消费方与预期](../plans/037-access-payroll-column-remediation.md) · [各列根类型与空值](data/037-column-remediation/opening-shapes-summary.tsv) · [各原键的类型、缺省及集合](data/037-column-remediation/opening-shapes-paths.tsv)
+本批包含工资 11 列、授权基线 3 列，另列两个计薪归属增项。方案为 `94f1bae1d910b763f3ca109d1f73520d9518e15a`，第一份完整产品提交为 `dd4db1fdf7f05250ec28fe44449790b13629bf02`。表中数量来自 PostgreSQL 18.6 上五份独立的 00088 合成业务备份。每份都保留迁移前的列集合，以完整业务键排序，分别在正式升级和同库重跑后逐行比对。授权数量计有值原件，该列原为 SQL 空的整行也参与比较。[逐列合同、消费方与预期](../archive/plans/037-access-payroll-column-remediation.md) · [各列根类型与空值](data/037-column-remediation/opening-shapes-summary.tsv) · [各原键的类型、缺省及集合](data/037-column-remediation/opening-shapes-paths.tsv)
 
 | 完整原列 | 迁移 | 有值原件 | 属于谁、怎样取回当时结果 |
 | --- | --- | ---: | --- |
@@ -148,3 +148,13 @@ B 的 00094 随 PR #84 进入主线 `fb3df251b92df62951724e4992fae825471a325a`�
 ```sh
 go test -tags=integration -timeout=25m -count=1 -v -run '^(TestLegalPurposeMemberColumnsPreserveSources|TestPayrollPayerPurposeAtGrantStart036|TestPayrollEffectivePayerAndUnpaidPeriod036|TestContinuousSettlement226|TestStatutoryOriginalsRetryAndPermissions|TestPayrollCorrectionScope036)$' ./internal/bootstrap
 ```
+
+正常菜单的 11 个浏览器用例全部实际通过。五个企业维护前置之外，法律实体删除回执分别查回被删原件和接管资料，管理员与查询者验证用途撤权后的返回，工资原书签查回工时、税费、付款和成本的修订及明细。桌面 1440×900 和原生 200% 均完成计薪归属授予、取消和单岗试算。
+
+```sh
+make smoke SMOKE_PROFILE=purpose-payroll-b94-037-a SMOKE_FIXED_WEB=1 "SMOKE_ARGS=tests/e2e/legal-entity206.spec.ts tests/e2e/payroll225.spec.ts tests/e2e/payroll-history.spec.ts --grep '516 法律实体、职务和职级|408 法律实体删除回执分别打开|工时和税费原件|两份任职同额|计薪归属授予'"
+```
+
+从两处原址复查后分别备份原程序、配置与实库。两份备份在独立库恢复后连续两次运行正式 upgrader，分别逐行复核 370 张业务和审计表。4627 原有 17,521 行，4631 原有 20,118 行，两份恢复库只增加 00094 一条账本。更新两个原址到 `18949941cba12386eec3af61825686efeae997d2` 后，API 构建摘要同为 `fb09cb4522144948077519445d6271bf139355bf5bae0c738b6aea4aff7b4d86`。原库均保留全部旧行，各增加一条账本、四条登录审计，两份系统目录均与 104 列新装库逐字相同。
+
+管理员从原授权书签查回所属账户。036-both 从原试算号查回四月 733.33 元、六月 8,000.00 元及两组 4,800.00 / 3,200.00 元。更新前后原书签结果逐项相同。A 负责在下一次更新或用户验收结束时复查两份持久环境及其仓外恢复资料。[4627 · x03-manual-a，API 8627、DB 54627](http://127.0.0.1:4627) · [4631 · x03-sample-031-a，API 8631、DB 54631](http://127.0.0.1:4631)

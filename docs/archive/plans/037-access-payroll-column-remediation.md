@@ -2,13 +2,13 @@
 
 ## 1 范围与开工基线
 
-本计划承接 [517 第 3 节](517-jsonb-column-remediation.md#column-register) 的 A 树 22 列，另按两列计入 036 的计薪归属。字段整改须让经办人继续凭原标识办理和读取，按当前职责裁剪。工资核算采用来源当时交付的原版，各域各自持有收件与办理回执。[004 存储规则](../architecture/004-repository-layout.md#jsonb) · [025 历史保留](../adr/025-greenfield-implementation-policy.md) · [计划登记](../governance/registry.json)
+本计划承接 [517 第 3 节](../../plans/517-jsonb-column-remediation.md#column-register) 的 A 树 22 列，另按两列计入 036 的计薪归属。字段整改须让经办人继续凭原标识办理和读取，按当前职责裁剪。工资核算采用来源当时交付的原版，各域各自持有收件与办理回执。[004 存储规则](../../architecture/004-repository-layout.md#jsonb) · [025 历史保留](../../adr/025-greenfield-implementation-policy.md) · [计划登记](../../governance/registry.json)
 
-2026-12-05 在固定树 `/home/vivobook/projects/CHNHCM-P-wt-dev-a` 开工。分支与远端同名分支均在 `96ca32a431e21d8d5ae3e99bcec6ae16aa37dd3b`，工作区、未跟踪文件、stash 为空，A 最近的 PR #82 已合并。fetch 后先核对同名分支，随后快进。此时 HEAD 与 origin/main 均为 `69c62463d93e08ac13705b5a473643028551549f`，祖先检查成功。用该提交编译的正式 upgrader 在 A 的独立 PostgreSQL 18.6 空库安装，账本 00001–00088 共 88 个正版本。执行 [004 的递归类型查询](../verification/004-jsonb-column-review.md#2-如何复查物理列)，131 行逐项等于 F 的 00088 清单，A 原列 22、增项 2，已退出 0。两列已销项的人员证件归 F。[开工实库导出](../verification/data/037-column-remediation/before-00088.tsv)
+2026-12-05 在固定树 `/home/vivobook/projects/CHNHCM-P-wt-dev-a` 开工。分支与远端同名分支均在 `96ca32a431e21d8d5ae3e99bcec6ae16aa37dd3b`，工作区、未跟踪文件、stash 为空，A 最近的 PR #82 已合并。fetch 后先核对同名分支，随后快进。此时 HEAD 与 origin/main 均为 `69c62463d93e08ac13705b5a473643028551549f`，祖先检查成功。用该提交编译的正式 upgrader 在 A 的独立 PostgreSQL 18.6 空库安装，账本 00001–00088 共 88 个正版本。执行 [004 的递归类型查询](../../verification/004-jsonb-column-review.md#2-如何复查物理列)，131 行逐项等于 F 的 00088 清单，A 原列 22、增项 2，已退出 0。两列已销项的人员证件归 F。[开工实库导出](../../verification/data/037-column-remediation/before-00088.tsv)
 
 ## 2 逐列业务预期与目标
 
-下列每个父键均含客户实例。明细的次序属于收件、采用、业务修订或回执自身。多个来源引用同一修订分别保存各自的成员关系和行序。能逐项核对原件时才使用不可变引用。合同要求保存的当时名称、状态或值随其原版保留。表中原列、业务身份及等价条件与 [517 清单](517-jsonb-column-remediation.md#column-register) 逐行相配。
+下列每个父键均含客户实例。明细的次序属于收件、采用、业务修订或回执自身。多个来源引用同一修订分别保存各自的成员关系和行序。能逐项核对原件时才使用不可变引用。合同要求保存的当时名称、状态或值随其原版保留。表中原列、业务身份及等价条件与 [517 清单](../../plans/517-jsonb-column-remediation.md#column-register) 逐行相配。
 
 | 原物理列 | 写方、旧形态和业务身份 | 具名列、明细或原版关联 | 直接读取方及验收结果 |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@
 
 第一批先迁 M11 与 M12。两者分别由本域确认，在工资封存时联合采用。第二批办理 M14、M15 的收件、指令、凭证与各自响应，按原事件重放。随后迁 M10 配置、输入和试算，再迁封存与工资单。X03 的三个基线字段单列，最后两个增项另列计数并联验启动准入。各批均通过正式 upgrader 和相应领域的实际读写事务切换。
 
-F 的任职按原任期与任职修订、出勤按原发布身份与版本对账。C 的个人薪酬下发按源序列、用途、前驱和下发号对账。B 的支付主体采用按区段、实体版本、用途版本、声明和每段绑定对账。消费侧按当时采用读取，不依赖源域物理表切换的先后。跨域联验沿用现行公开端口。[工资采用](../specs/m10/221-award-delivery-adoption.md) · [工资架构与履行](../architecture/220-compensation-payroll-architecture.md) · [授权合同](../specs/x03/028-local-account-and-authorization.md)
+F 的任职按原任期与任职修订、出勤按原发布身份与版本对账。C 的个人薪酬下发按源序列、用途、前驱和下发号对账。B 的支付主体采用按区段、实体版本、用途版本、声明和每段绑定对账。消费侧按当时采用读取，不依赖源域物理表切换的先后。跨域联验沿用现行公开端口。[工资采用](../../specs/m10/221-award-delivery-adoption.md) · [工资架构与履行](../../architecture/220-compensation-payroll-architecture.md) · [授权合同](../../specs/x03/028-local-account-and-authorization.md)
 
 ## 4 评审、验证与销项
 
@@ -49,4 +49,19 @@ F 的任职按原任期与任职修订、出勤按原发布身份与版本对账
 
 每批验证依次比较新装与带历史旧账本、未知值整笔回滚、同库修复重跑、完整父键和明细次序、正常授权入口及撤权后的历史。原件和重试分别核对记录数、值、金额分与汇总。004 系统目录按完整列名取差。第二至四轮记录实际受测版本、反例、修复、重测与未覆盖部分。取得可恢复原构建和备份后，A 在本树持有的固定环境从原入口复查。逐列证据回填 517，本树的备份与历史签发事实继续保留。独立新装、故障注入的临时库由 A 完成验证后回收。
 
-税务、参缴通过 00092 先行交付。第二份候选把 00101 付款成本、00106 工资输入、00107 设置、00108 试算封存、00109 授权放在一条原号业务链上联验。各号保持独立迁移、旧库回滚和证据。F 的 00089 工时发布进入主线后，以原任职来源与原发布修订补验出勤到工资及后续付款、成本的路径。[税费](../verification/037-statutory-original-columns.md) · [付款成本](../verification/037-fulfillment-original-columns.md) · [工资授权](../verification/037-payroll-access-original-columns.md)
+税务、参缴通过 00092 先行交付。第二份候选把 00101 付款成本、00106 工资输入、00107 设置、00108 试算封存、00109 授权放在一条原号业务链上联验。各号保持独立迁移、旧库回滚和证据。F 的 00089 工时发布进入主线后，以原任职来源与原发布修订补验出勤到工资及后续付款、成本的路径。[税费](../../verification/037-statutory-original-columns.md) · [付款成本](../../verification/037-fulfillment-original-columns.md) · [工资授权](../../verification/037-payroll-access-original-columns.md)
+
+## 5 执行关闭与条款承接
+
+A 认领的 22 个基线列和两列计薪归属增项均按第 2 节的完整列名销项。原标识、采用修订、金额、顺序和按现有权限回读的长期口径由下列现行合同承接。六个迁移的依赖和回填入口见[迁移说明](../../../db/migrations/README.md)，全仓各分支数量继续由 [517](../../plans/517-jsonb-column-remediation.md#column-register) 汇总。
+
+| 第 2 节对应范围 | 长期合同与可重复验证 |
+| --- | --- |
+| 税务、参缴 2 列 | 责任主体和权威金额归各确认域，封存按原修订采用。[220 核算](../../architecture/220-compensation-payroll-architecture.md#calculation) · [实库与重送](../../verification/037-statutory-original-columns.md) |
+| 付款、成本 6 列 | 原收件、付款尝试、过账及各次回执均可按办理身份分别读取。连续更正和下游履行由 221 规定。[221 正式封存](../../specs/m10/221-award-delivery-adoption.md#correction) · [回执与逐行金额](../../verification/037-fulfillment-original-columns.md) |
+| 工资输入、设置和结算 11 列 | 原采用随工资组、工资期、试算和封存各版保存，来源、单位和逐段金额按 221 核对。[221 下发与采用](../../specs/m10/221-award-delivery-adoption.md#receipt) · [工资原件](../../verification/037-payroll-access-original-columns.md) |
+| 授权 3 个基线列与 2 个增项 | 授予及委派分别持有成员和顺序，历史查询按当下能读取的范围投影。[028 安全管理](../../specs/x03/028-local-account-and-authorization.md) · [授权与原试算](../../verification/037-payroll-access-original-columns.md#3-跨已交付账本与正常办理) |
+
+团队按 [004 第 4.1 节](../../architecture/004-repository-layout.md#jsonb) 和 [025](../../adr/025-greenfield-implementation-policy.md) 维护具名关系和不可变历史。原列清单、空值与缺省、异常回滚、并行账本、权限交错、固定用户书签和原构建的证据分别保留在三份验证记录。后续版本按 003 复查 A 的 4627 和 4631。[固定原址复验](../../verification/037-payroll-access-original-columns.md)
+
+前三组分别按税务参缴 2 列、付款成本 6 列、工资与授权 16 列实施历次升级和复验。最后一组中的 2 列计薪归属另计。F、E、B 的独立迁移先后成为最新主线，六笔迁移改在同一在办 PR 完成最终合流。源域及消费域仍保留各自的原标识与受测提交。B 主线 `fb3df251b92df62951724e4992fae825471a325a` 的 128 列经本批正式升级变为 104 列，准确退出 A 的全部 24 列。逐列记录及真实固定环境由三份验证保留。最终候选的 head、base、分片、合并提交和主线运行可从原 PR 追溯。[执行中的各次复核](../../verification/037-payroll-access-original-columns.md#6-法律实体用途迁移与工资原采用) · [同一交付 PR](https://github.com/jacksonlee411/CHNHCM-P/pull/85)

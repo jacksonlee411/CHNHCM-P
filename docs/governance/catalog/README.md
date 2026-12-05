@@ -16,7 +16,6 @@
 
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
-| [037 授权与工资结算存量字段整改](../../plans/037-access-payroll-column-remediation.md) | active | in_progress | 原位 |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [143 部门全选、业务单元导出与冷态保存实施方案](../../plans/143-department-selection-bu-export-and-cold-save.md) | active | in_progress | 原位 |
 | [145 法律实体用途、职务系列与职类字段整改](../../plans/145-purpose-and-job-classification-columns.md) | active | in_progress | 原位 |
@@ -66,6 +65,7 @@
 | [031 薪酬经办职责与管理范围实施方案](../../archive/plans/031-assignment-base-pay-write-access.md) | in_review | completed | 物理归档 |
 | [033 X03 权限管理静态原型图设计计划](../../archive/plans/033-access-management-prototype-design.md) | in_review | completed | 物理归档 |
 | [036 工资核算员按主体、核算配置与工资组授权实施方案](../../archive/plans/036-payroll-group-authorization.md) | active | completed | 物理归档 |
+| [037 授权与工资结算存量字段整改](../../archive/plans/037-access-payroll-column-remediation.md) | active | completed | 物理归档 |
 | [100 页面体验优化实施计划](../../archive/plans/100-ui-experience-improvement.md) | active | completed | 物理归档 |
 | [102 M02维护日志与专用表单体验修订](../../archive/plans/102-bu-maintenance-usability.md) | active | completed | 物理归档 |
 | [104 统一更正记录入口实施](../../archive/plans/104-unified-record-correction.md) | active | completed | 物理归档 |

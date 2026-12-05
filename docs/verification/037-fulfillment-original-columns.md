@@ -2,7 +2,7 @@
 
 ## 1 按原件核对
 
-A 的受评方案为 94f1bae1，产品提交为 `eb64b878e987610d93d925b80a38035957cbd706`。公开号簿 00101 依赖 00079 的付款追收。以 PostgreSQL 18.6 和正式 upgrader 从 00088、含 00092 的账本及空库验证。下表将两份有存量的 00088 业务备份合计，另三份 00088 备份亦完成升级。[实施计划](../plans/037-access-payroll-column-remediation.md) · [迁移](../../db/migrations/00101_settlement_fulfillment_columns.sql)
+A 的受评方案为 94f1bae1，产品提交为 `eb64b878e987610d93d925b80a38035957cbd706`。公开号簿 00101 依赖 00079 的付款追收。以 PostgreSQL 18.6 和正式 upgrader 从 00088、含 00092 的账本及空库验证。下表将两份有存量的 00088 业务备份合计，另三份 00088 备份亦完成升级。[实施计划](../archive/plans/037-access-payroll-column-remediation.md) · [迁移](../../db/migrations/00101_settlement_fulfillment_columns.sql)
 
 | 原列 | 旧份数 | 逐列对账及业务结果 |
 | --- | ---: | --- |

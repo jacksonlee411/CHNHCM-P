@@ -2,7 +2,7 @@
 
 ## 1 两列与受评候选
 
-A 从最新主线 `69c62463d93e08ac13705b5a473643028551549f` 开工，按 [037 逐列实施计划](../plans/037-access-payroll-column-remediation.md) 分批交付。首轮受评方案为 `94f1bae1d910b763f3ca109d1f73520d9518e15a`。第二至四轮产品代码为 `ecb4d4aba7ef037f62712621a38f699bae92dcce`。公开号簿接受 00092，依赖 00077 的税费封存事件，实际运行账本含 00001–00088、00092。[数据库迁移](../../db/migrations/00092_statutory_original_columns.sql)
+A 从最新主线 `69c62463d93e08ac13705b5a473643028551549f` 开工，按 [037 逐列实施计划](../archive/plans/037-access-payroll-column-remediation.md) 分批交付。首轮受评方案为 `94f1bae1d910b763f3ca109d1f73520d9518e15a`。第二至四轮产品代码为 `ecb4d4aba7ef037f62712621a38f699bae92dcce`。公开号簿接受 00092，依赖 00077 的税费封存事件，实际运行账本含 00001–00088、00092。[数据库迁移](../../db/migrations/00092_statutory_original_columns.sql)
 
 | 原列 | 源域写入及读取 | 跨域消费及逐列结果 |
 | --- | --- | --- |
