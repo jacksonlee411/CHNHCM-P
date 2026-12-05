@@ -19,8 +19,11 @@ import (
 var purposeSQL = rulesource.Statements{
 	Head:         `SELECT version::text FROM organization.legal_purpose_source WHERE instance_id=$1 AND owner_id=$2 ORDER BY sequence DESC LIMIT 1`,
 	SourceExists: `SELECT EXISTS(SELECT FROM organization.legal_purpose_source WHERE instance_id=$1 AND owner_id=$2 AND version=$3)`,
-	Members:      `SELECT fact FROM organization.legal_purpose_member WHERE instance_id=$1 AND owner_id=$2 AND version=$3 ORDER BY lower(period),record_id`,
-	History:      `SELECT version::text,recorded_at FROM organization.legal_purpose_source WHERE instance_id=$1 AND owner_id=$2 ORDER BY sequence DESC`,
+	Members: `SELECT jsonb_strip_nulls(jsonb_build_object(
+        'from',lower(period),'until',upper(period),'id',record_id,'revision',revision,'role',purpose_role,
+        'kind',member_kind,'basis',basis,'target',target_id,'requireBU',require_bu,'requireLocation',require_location))
+        FROM organization.legal_purpose_member WHERE instance_id=$1 AND owner_id=$2 AND version=$3 ORDER BY lower(period),record_id`,
+	History: `SELECT version::text,recorded_at FROM organization.legal_purpose_source WHERE instance_id=$1 AND owner_id=$2 ORDER BY sequence DESC`,
 	Deletions: `SELECT s.version::text, prev.version::text, m.record_id::text, m.revision::text, lower(m.period)::text, s.subject_id::text,s.recorded_at
         FROM organization.legal_purpose_source s
         JOIN LATERAL (SELECT version FROM organization.legal_purpose_source p
@@ -36,8 +39,10 @@ var purposeSQL = rulesource.Statements{
 		(instance_id,subject_id,submission_id,owner_id,outcome,version,input_digest,failure_status,failure_code,failure_message)
 		VALUES($1,$2,$3,NULLIF($4,'')::uuid,$5,NULLIF($6,'')::uuid,$7,$8,$9,$10)`,
 	InsertSource: `INSERT INTO organization.legal_purpose_source(instance_id,owner_id,version,subject_id,submission_id,input_digest) VALUES($1,$2,$3,$4,$5,$6)`,
-	InsertMember: `INSERT INTO organization.legal_purpose_member(instance_id,owner_id,version,record_id,revision,period,fact) VALUES($1,$2,$3,$4,$5,daterange($6::date,NULLIF($7,'')::date,'[)'),$8)`,
-	Publish:      `INSERT INTO organization.legal_purpose_outbox(instance_id,owner_id,version) VALUES($1,$2,$3)`,
+	InsertMember: `INSERT INTO organization.legal_purpose_member(instance_id,owner_id,version,record_id,revision,period,purpose_role,member_kind,basis,target_id,require_bu,require_location)
+        SELECT $1,$2,$3,$4,$5,daterange($6::date,NULLIF($7,'')::date,'[)'),t.role,t.kind,t.basis,t.target,t."requireBU",t."requireLocation"
+        FROM jsonb_to_record($8::jsonb) AS t(role text,kind text,basis text,target uuid,"requireBU" boolean,"requireLocation" boolean)`,
+	Publish: `INSERT INTO organization.legal_purpose_outbox(instance_id,owner_id,version) VALUES($1,$2,$3)`,
 }
 
 type purposeUnit struct {
@@ -445,7 +450,7 @@ func protectLegalPurposes[T any](ctx context.Context, u *unit, kind, id string, 
      WHERE instance_id=$1 AND ($3<>'entity' OR owner_id=$2::uuid) ORDER BY owner_id,sequence DESC
    ) SELECT coalesce(min(greatest(lower(m.period),$4::date))::text,'') FROM heads h
    JOIN organization.legal_purpose_member m ON m.instance_id=$1 AND (m.owner_id,m.version)=(h.owner_id,h.version)
-   WHERE ($3='entity' OR (m.fact->>'kind'=$3 AND m.fact->>'target'=$2::text))
+   WHERE ($3='entity' OR (m.member_kind=$3 AND m.target_id=$2::uuid))
    AND m.period && daterange($4::date,NULLIF($5,'')::date,'[)')`, u.instance, id, kind, span.Start, span.End).Scan(&first)
 		if e != nil {
 			return e

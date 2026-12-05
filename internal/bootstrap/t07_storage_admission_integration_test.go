@@ -89,6 +89,11 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"assignment_policy_on_worktime", "00089", []string{"00093"}},
+		{"purpose_on_worktime", "00089", []string{"00094"}},
+		{"standalone_policy_columns", "00088", []string{"00093"}},
+		{"worktime_publication_release", "00089", nil},
+		{"standalone_purpose_columns", "00088", []string{"00094"}},
 		{"published_time_89", "00089", nil},
 		{"assignment_policy_without_time", "00088", []string{"00093"}},
 		{"released_assignment_policy", "00089", []string{"00093"}},
@@ -96,6 +101,8 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		{"profile_without_time", "00088", []string{"00095"}},
 		{"recruiting_without_profile", "00089", []string{"00100"}},
 		{"employment_without_recruiting", "00089", []string{"00095", "00104"}},
+		{"legal_purpose_and_policy_release", "00089", []string{"00093", "00094"}},
+		{"personnel_employment_before_legal_purpose", "00089", []string{"00093", "00095", "00100", "00104"}},
 		{"main_before_document_columns", "00086", []string{"00088"}},
 		{"personnel_document_release", "00079", []string{"00081", "00083", "00084", "00085", "00087"}},
 		{"merged_before_mandate_revocation", "00086", nil},
@@ -375,6 +382,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"unsealed_action_evidence", `ALTER TABLE staffing.action_placement DISABLE TRIGGER seal_original`, `ALTER TABLE staffing.action_placement ENABLE TRIGGER seal_original`},
 		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},
 		{"publication_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=89`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(89,true)`},
+		{"missing_purpose_target", `ALTER TABLE organization.legal_purpose_member RENAME COLUMN target_id TO missing_target`, `ALTER TABLE organization.legal_purpose_member RENAME COLUMN missing_target TO target_id`},
+		{"purpose_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=94`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(94,true)`},
 		{"missing_document_country_revision", `ALTER TABLE personnel.document_payload RENAME COLUMN issuing_country_revision TO missing_revision`, `ALTER TABLE personnel.document_payload RENAME COLUMN missing_revision TO issuing_country_revision`},
 		{"document_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=87`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(87,true)`},
 		{"mutable_management_mandate", `ALTER TABLE access.management_mandate DISABLE TRIGGER immutable_management_mandate`, `ALTER TABLE access.management_mandate ENABLE TRIGGER immutable_management_mandate`},

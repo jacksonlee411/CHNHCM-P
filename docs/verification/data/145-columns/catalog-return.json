@@ -1,0 +1,99 @@
+{
+  "candidateBefore": "c60ff2e0cc3f89ff1c33d9a2f2e457c73b156446",
+  "candidateAfter": "f8056057c0ab2b9656db2e395b682ee68df24c09",
+  "firstFailure": {
+    "run": 47459806611,
+    "attempt": 1,
+    "job": 145486205752,
+    "shard": "6/16",
+    "route": "payCalendar",
+    "expectedMaintenancePressed": "true",
+    "observed": "false"
+  },
+  "environment": {
+    "browser": "Chromium",
+    "viewport": [
+      1440,
+      900
+    ],
+    "cpuThrottlingRate": 4,
+    "backend": "真实 Go API 与 PostgreSQL 合成旧库，保留登录角色权限"
+  },
+  "before": {
+    "view-click-1": {
+      "url": "/settings/business-objects",
+      "maintenancePressed": "true",
+      "gridStatus": [
+        "41–60 / 75"
+      ]
+    },
+    "page-click-1-2": {
+      "url": "/settings/business-objects?page=4&size=20",
+      "maintenancePressed": "true",
+      "gridStatus": [
+        "41–60 / 75"
+      ]
+    }
+  },
+  "after": {
+    "view-click-1": {
+      "url": "/settings/business-objects?view=maintenance",
+      "maintenancePressed": "false",
+      "gridStatus": [
+        "1–20 / 75"
+      ]
+    },
+    "page-click-1-2": {
+      "url": "/settings/business-objects?view=maintenance&page=2&size=20",
+      "maintenancePressed": "false",
+      "gridStatus": [
+        "1–20 / 75"
+      ]
+    },
+    "page-click-1-3": {
+      "url": "/settings/business-objects?view=maintenance&page=3&size=20",
+      "maintenancePressed": "true",
+      "gridStatus": [
+        "21–40 / 75"
+      ]
+    }
+  },
+  "returned": [
+    {
+      "round": 1,
+      "original": "/settings/business-objects?view=maintenance&page=3&size=20",
+      "returnedQuery": "?view=maintenance&page=3&size=20",
+      "returnedMaintenancePressed": "true"
+    },
+    {
+      "round": 2,
+      "original": "/settings/business-objects?view=maintenance&page=3&size=20",
+      "returnedQuery": "?view=maintenance&page=3&size=20",
+      "returnedMaintenancePressed": "true"
+    },
+    {
+      "round": 3,
+      "original": "/settings/business-objects?view=maintenance&page=3&size=20",
+      "returnedQuery": "?view=maintenance&page=3&size=20",
+      "returnedMaintenancePressed": "true"
+    },
+    {
+      "round": 4,
+      "original": "/settings/business-objects?view=maintenance&page=3&size=20",
+      "returnedQuery": "?view=maintenance&page=3&size=20",
+      "returnedMaintenancePressed": "true"
+    },
+    {
+      "round": 5,
+      "original": "/settings/business-objects?view=maintenance&page=3&size=20",
+      "returnedQuery": "?view=maintenance&page=3&size=20",
+      "returnedMaintenancePressed": "true"
+    },
+    {
+      "round": 6,
+      "original": "/settings/business-objects?view=maintenance&page=3&size=20",
+      "returnedQuery": "?view=maintenance&page=3&size=20",
+      "returnedMaintenancePressed": "true"
+    }
+  ]
+}
