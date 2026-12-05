@@ -110,3 +110,13 @@ E 的 PR #86 合并至 `13d652313d32636c2877066675d13bb580900749`。在 PostgreS
 在 `3f67ce4699985ed7fbb9747b0eb0c7db0df2d12c` 实跑 `go test -tags=integration ./internal/bootstrap -run '^TestCompensationUpgradeFromReleasedLedgers$/(assignment_policy_without_time|released_assignment_policy|personnel_employment_without_policy)$' -count=1 -v`，三个子用例通过。规则升级、任用就绪与规则恢复、删除已采用首行、双岗工资归属、三个 F 迁移的失败与重试另有七个根用例通过。在 `1c2e9f009e0c6ac215dc196d68e07ec51364b26d` 以 00025、00026、00027 的原产品备份再次恢复通过，正式新装和带数据旧库仍为 111 列。从旧原址和独立测试环境再走人员目录的现权与保留边界、原成员、多任职、旧号、日志、登记和查询寿命，九个实库根用例及含五项前置的十一项浏览器用例通过。[三种旧账本](../../internal/bootstrap/t07_storage_admission_integration_test.go#L76) · [占编规则旧库](../../internal/bootstrap/assignment_policy_columns_integration_test.go)
 
 合流前的 PR 候选 `4842d521ca6738383d97c239d5a1cd83414b8fa0` 在浏览器 14/16 的“223 工资列表跨页排序与原行返回”超时。遮罩截图中二月的新查询已返回 23 人，测试仍在等旧工资期请求的响应。复查发现用例在选择工资期后立即提交筛选，没有确认旧请求已被拦截。修复 `7127a38285d64fe630da0a70c16280c33198d8c9` 先从正常控件定位三月，再等待二月未筛选请求真正命中后提交人员筛选。反向切期前也等待人员查询被拦截，原行、焦点、排序、分页和过期响应的业务断言继续执行。[分片首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47467242906/job/145511193144) · [工资列表原请求与排序用例](../../tests/e2e/payroll223.spec.ts)
+
+<a id="merged-purpose-ledger"></a>
+
+## 7 已交付的法律实体用途绑定及迁移依赖
+
+第四轮在 `9767d242827c411de3eab0b25002f886600d3d37` 对照公开号簿，发现合流时扩大了 00093 的升级准入。构造 00001–00087 加 00093 的隔离库，首次实测 upgrader 接受了缺少真实前置 00088 的账本。在 `db7a091328fe86a22c3264db973eba7238512ab3` 补上依赖判定。原负例明确拒绝后，逐项核实原账本未动。另测 00088 加 00093、00089 加 00093、F 的 00089 加 00095、00100 和 00104，三个正例均可升级。[公开号簿](https://github.com/jacksonlee411/CHNHCM-P/blob/migration-registry/events.jsonl) · [拒绝及正例的实库断言](../../internal/bootstrap/t07_storage_admission_integration_test.go#L76)
+
+B 的 PR #84 随 `fb3df251b92df62951724e4992fae825471a325a` 合入。正式新装和 00089 旧库副本各跑两次，91 个正版本实存 128 列，完整有序目录与 B 留存的 TSV 相同。相对上一主线的 129 列只退出 `organization.legal_purpose_member.fact`。合流提交 `b80788632a7c0bfc83653a82afe8c64554cd9632` 保留支付主体、声明和绑定原标识及 已交付的占编规则和用途账本，沿用 F 的原资料、签发名单和发布修订。B 同时改动了工资菜单和录用列表草稿，复核共享菜单的指针位置、列表已应用条件和 F 的工资期请求等待。[B 的 PR](https://github.com/jacksonlee411/CHNHCM-P/pull/84) · [128 列主线目录](data/145-columns/joined-00089-00093-00094.tsv) · [B 的合流与页面复验](145-field-migration.md)
+
+合流后由正式 upgrader 独立新装及恢复，均重跑。同一目录包含 9 个 schema、95 张带 JSON 类列的表、110 个物理列，SHA-256 为 `66ac763ff217fc324bcb5085cc26b64d04cffbde30d804eb2c761e01ad23c6ab`。账本为 00001–00089 加 00093、00094、00095、00100、00104，共 94 个正版本。以 B 已交付的 91 个正版本、F 在 E 合流后受测的 93 个正版本分别作带资料的起点，正式补齐后在两库分别再跑。两条路径的 21 个法律用途与绑定成员按实例、归属、来源、成员、修订和原值逐行一致。成员 SHA-256 为 `4fcc6f26b4f3a0863d751dff2dfd53bf1d97b70e5083679614a0f56f48331b00`。452 项 F 原件及成员保持第 2 节摘要。相对最新主线仍只退出 F 的 18 列。[110 列完整目录](data/518-personnel-employment/after-f-00093-00094.tsv) · [按原修订对账的查询](data/518-personnel-employment/original-row-digests.sql)

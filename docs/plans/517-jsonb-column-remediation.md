@@ -249,6 +249,8 @@
 
 E 的任职与占编规则于主线 `13d652313d32636c2877066675d13bb580900749` 退出 `staffing.assignment_policy_member.fact`。该版正式新装和 00089 带数据旧库实存 129 列。相对 00088 开工的 131 列，E、F 各退出 1 列。含此主线的 F 受测提交 `3f67ce4699985ed7fbb9747b0eb0c7db0df2d12c` 在相同条件下实存 111 列，退出本批 18 列，新增 0。此候选累计登记 133 列、已整改 22 列，A 余 22 加两项增列、B 余 19、C 余 25、D 余 22、E 余 21、F 余 0。[E 合并后的主线实库](../verification/data/518-personnel-employment/main-00089-00093.tsv) · [E、F 合流实库及两侧旧账本](../verification/518-personnel-employment-offer.md#merged-policy-ledger)
 
+B 的法律实体用途绑定在主线 `fb3df251b92df62951724e4992fae825471a325a` 退出 1 列，与 00088 开工基线相比已退出 B、E、F 各 1 列，实库余 128 列。含 B、E 两批的 F 受测提交 `b80788632a7c0bfc83653a82afe8c64554cd9632` 实存 110 列，F 本批恰退出 18 列。该候选累计登记 133 列，已整改 23 列。按实施分支实存 A 22 加两项增列、B 18、C 25、D 22、E 21、F 0。[主线与候选的实库账本及逐键比较](../verification/518-personnel-employment-offer.md#merged-purpose-ledger)
+
 工资组修订由 A 负责。旧日历取原修订的次月 10 日，新日历取更正后的 15 日，作为跨批对账样本。核对前后支付主体采用、声明、绑定及工资归属。[工资组采用结构](../../internal/contexts/payroll/public/groups.go#L44) · [日历按原修订取数](../../internal/contexts/payroll/infra/postgres/groups.go#L604)
 
 **X03 的授权范围涉及升级和启动。** 当前存储准入依迁移账本 00076 核对两个 `pay_scope` 列，依 00080 核对两个 `attribution` 列。切换其中任一列时，按迁移版本识别旧结构和替代结构，随当前权限查询一并更新。用受支持的旧账本带原授予升级、重跑 upgrader、启动 API，再核对已有委派和授权范围。新装库也须通过当前结构校验。[准入判定](../../internal/bootstrap/runtime.go#L599) · [旧账本用例](../../internal/bootstrap/t07_storage_admission_integration_test.go#L89)
