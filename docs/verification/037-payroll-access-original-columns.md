@@ -122,3 +122,13 @@ go test -tags=integration -count=1 -timeout=35m -v -run '^(TestAccessGrantWorksp
 go test -tags=integration -v -count=1 -timeout=25m -run '^(TestHire400Readiness|TestAssignmentPolicy408DeleteAdoptedFirstRow|TestPayrollScopeColumnRecovery037|TestPayrollAttribution036|TestContinuousSettlement226|TestPayrollPayerPurposeAtGrantStart036)$' ./internal/bootstrap
 go test -tags=integration -v -count=2 -timeout=20m -run '^TestPayrollAttribution036$' ./internal/bootstrap
 ```
+
+复查任职规则对工资浏览器入口的影响时，下列 9 个用例全部实际通过。除 5 个共用前置外，另查回工时与税费修订、同额不同任职的到账与凭证行，并在 1440×900 和原生 200% 各办理一次归属授予、跨页取消与单岗试算。
+
+```sh
+make smoke SMOKE_PROFILE=joined-payroll-e93-037-a SMOKE_FIXED_WEB=1 "SMOKE_ARGS=tests/e2e/payroll-history.spec.ts tests/e2e/payroll225.spec.ts --grep '工时和税费原件|两份任职同额|计薪归属授予'"
+```
+
+切换前从旧书签读回原件，各自保留原构建、配置和数据库，并从两份备份独立恢复。4627 的 370 张表原有 17,514 行，4631 的 370 张表原有 20,109 行。恢复库连续两次运行正式 upgrader，只增加 00093 一条账本，所有旧行均保留原值。
+
+两个固定环境实际更新至 `e067e23b3932c6dbf2e57419662a6c4861386af0`，API 构建摘要均为 `c577110d0a05a6559dd6d822cc22b75b2d536a1ba9be7b314323e4fa11ecba49`。各原库查回全部旧行，各增加一条账本和四条登录审计。两处系统目录均与本节 105 列目录完整相同。原用户和原书签复查了授权记录、四月 733.33 元、六月 8,000.00 元和 4,800.00 / 3,200.00 元分摊，结果与更新前逐项相同。A 继续维护 Web/API/DB 三端，下一次更新或用户验收结束时复查。[4627 · x03-manual-a，API 8627、DB 54627](http://127.0.0.1:4627) · [4631 · x03-sample-031-a，API 8631、DB 54631](http://127.0.0.1:4631)
