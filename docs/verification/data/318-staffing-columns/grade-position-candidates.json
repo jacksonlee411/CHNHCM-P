@@ -1,0 +1,451 @@
+{
+  "product": "4809b90c76fcfd371afe0a1ccee57d101b53073c",
+  "finalProduct": "ebd2838b57298a623dfd657e515e72c34dfb65cf",
+  "testCommit": "ebd2838b57298a623dfd657e515e72c34dfb65cf",
+  "offerAndPromotion": {
+    "originalBrowser": {
+      "tests": [
+        [
+          "✓",
+          "M04 同日转正晋升调动、从登记撤销 1440x900",
+          "1.3m"
+        ],
+        [
+          "✘",
+          "M04 同日转正晋升调动、从登记撤销 原生200%",
+          "1.2m"
+        ],
+        [
+          "✓",
+          "M04 晋升共同办理与反序补录 pair",
+          "43.4s"
+        ],
+        [
+          "✓",
+          "M04 晋升共同办理与反序补录 reverse",
+          "52.6s"
+        ],
+        [
+          "✓",
+          "M05 录用预留与本人接受 1440x900",
+          "30.7s"
+        ],
+        [
+          "✓",
+          "M05 录用预留与本人接受 原生200%",
+          "34.2s"
+        ],
+        [
+          "✓",
+          "M04 占编岗位晋升与调动 1440x900",
+          "40.2s"
+        ],
+        [
+          "✓",
+          "M04 占编岗位晋升与调动 原生200%",
+          "44.7s"
+        ]
+      ],
+      "code": 1,
+      "profile": "smoke-318-position-4809b90c"
+    },
+    "repairedBrowser": {
+      "tests": [
+        [
+          "✓",
+          "M04 同日转正晋升调动、从登记撤销 1440x900",
+          "1.1m"
+        ],
+        [
+          "✓",
+          "M04 同日转正晋升调动、从登记撤销 原生200%",
+          "58.3s"
+        ],
+        [
+          "✓",
+          "M04 晋升共同办理与反序补录 pair",
+          "36.3s"
+        ],
+        [
+          "✓",
+          "M04 晋升共同办理与反序补录 reverse",
+          "33.8s"
+        ],
+        [
+          "✓",
+          "M05 录用预留与本人接受 1440x900",
+          "23.4s"
+        ],
+        [
+          "✓",
+          "M05 录用预留与本人接受 原生200%",
+          "21.1s"
+        ],
+        [
+          "✓",
+          "M04 占编岗位晋升与调动 1440x900",
+          "25.2s"
+        ],
+        [
+          "✓",
+          "M04 占编岗位晋升与调动 原生200%",
+          "38.3s"
+        ]
+      ],
+      "code": 0,
+      "profile": "smoke-318-position-4809b90c"
+    },
+    "gestureBefore": {
+      "profile": "smoke-318-position-4809b90c",
+      "status": 409,
+      "beforeY": 631,
+      "afterY": 679.015625,
+      "insideOriginalButton": false,
+      "firstClickOpenedHistory": false,
+      "issuedAndReturnVerified": true
+    },
+    "gestureAfter": {
+      "profile": "smoke-318-position-4809b90c",
+      "status": 409,
+      "beforeY": 627,
+      "afterY": 627,
+      "insideOriginalButton": true,
+      "firstClickOpenedHistory": true,
+      "issuedAndReturnVerified": true
+    }
+  },
+  "firstPR": {
+    "head": "5cb10d38e8a371070727f3be7d3cceaf2d0cda17",
+    "base": "5eb1922d3cf00b539850707fb0336229e7a4f449",
+    "run": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47523689776",
+    "attempt": 1,
+    "failedShards": {
+      "integration shard 4/9": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47523689776/job/145688749837",
+      "browser shard 1/16": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47523689776/job/145688749987",
+      "browser shard 7/16": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47523689776/job/145688750015",
+      "browser shard 5/16": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47523689776/job/145688750066",
+      "browser shard 12/16": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47523689776/job/145688750159"
+    },
+    "successfulShards": [
+      "integration shard 3/9",
+      "integration shard 2/9",
+      "integration shard 9/9",
+      "integration shard 1/9",
+      "integration shard 8/9",
+      "integration shard 6/9",
+      "integration shard 7/9",
+      "integration shard 5/9",
+      "browser shard 3/16",
+      "browser shard 14/16",
+      "browser shard 2/16",
+      "browser shard 9/16",
+      "browser shard 13/16",
+      "browser shard 6/16",
+      "browser shard 10/16",
+      "browser shard 11/16",
+      "browser shard 16/16",
+      "browser shard 8/16",
+      "browser shard 15/16",
+      "browser shard 4/16"
+    ]
+  },
+  "postgresVersion": "18.6",
+  "historical": {
+    "databaseBefore": 38,
+    "databaseAfter": 20,
+    "oldProgram": "5eb1922d3cf00b539850707fb0336229e7a4f449",
+    "firstProduct": "3c5cb27bbbc54c13cc1afb238c4ea6801d0b6b42",
+    "correctedProduct": "4809b90c76fcfd371afe0a1ccee57d101b53073c",
+    "upgraderRuns": 2,
+    "seedSHA256": "b8de143c510651ef4788a2745befa4580247ee72cd2c68fa3f2f77094d9f17ca",
+    "businessAt": "2026-11-01",
+    "results": {
+      "position-match": {
+        "before": 200,
+        "beforeRepair": 503,
+        "originalErrorCode": "M03_DEPENDENCY_UNAVAILABLE",
+        "after": 200,
+        "responseSHA256": "be20ba644178ebe11c46fbeba7883a63257c660679538cec18433e29ed967ce4"
+      },
+      "hire-match": {
+        "before": 200,
+        "beforeRepair": 503,
+        "originalErrorCode": "M02_DEPENDENCY_UNAVAILABLE",
+        "after": 200,
+        "responseSHA256": "8ca0da190942e870ffb6385db149ba729c8a72fe707aefcdca75e9a53b6e9902"
+      },
+      "promotion-match": {
+        "before": 200,
+        "beforeRepair": 503,
+        "originalErrorCode": "M02_DEPENDENCY_UNAVAILABLE",
+        "after": 200,
+        "responseSHA256": "e084126c6727b5771bfac5612499089a669ac5cb537aaef2eab259a2bef871c8"
+      },
+      "position-empty": {
+        "before": 200,
+        "beforeRepair": 503,
+        "originalErrorCode": "M03_DEPENDENCY_UNAVAILABLE",
+        "after": 200,
+        "responseSHA256": "4ebf32da9974c52817e69beb5655a5f2a6b3c9bd6b776c9cb2be7349a7550923"
+      },
+      "hire-empty": {
+        "before": 200,
+        "beforeRepair": 503,
+        "originalErrorCode": "M02_DEPENDENCY_UNAVAILABLE",
+        "after": 200,
+        "responseSHA256": "dda36aed23db4bf0b610044b8c8759f3a84341c2ef074651e24c2107ebdcc7f7"
+      },
+      "promotion-empty": {
+        "before": 200,
+        "beforeRepair": 503,
+        "originalErrorCode": "M02_DEPENDENCY_UNAVAILABLE",
+        "after": 200,
+        "responseSHA256": "dda36aed23db4bf0b610044b8c8759f3a84341c2ef074651e24c2107ebdcc7f7"
+      }
+    }
+  },
+  "dbTests": [
+    "TestAssignmentPromotionUsesActualGradeAndOneDailySource",
+    "TestCountedPositionAdmissionAndPromotion",
+    "TestHire400Readiness",
+    "TestHire400PositionBackups",
+    "TestStaffing310CandidateAndDigest",
+    "TestStaffing312Position",
+    "TestLocation408PositionTerms",
+    "TestStaffing318HireAndPromotionGradeCandidates"
+  ],
+  "originalDatabaseSubcases": [
+    "TestHire400PositionBackups/26",
+    "TestHire400PositionBackups/27"
+  ],
+  "browser": {
+    "product": "4809b90c76fcfd371afe0a1ccee57d101b53073c",
+    "build": "4809b90c76fcfd371afe0a1ccee57d101b53073c",
+    "apiSha": "6b5e4eb82fae24ad522cb0224ea3a728d9b53b2ac8f0093cb6f826f5c4fc8d75",
+    "profile": "smoke-318-position-4809b90c",
+    "ports": {
+      "web": 55615,
+      "api": 59597,
+      "database": 58355
+    },
+    "tests": [
+      [
+        "312 position admin 原生缩放",
+        "40.6s"
+      ],
+      [
+        "312 position reader 原生缩放",
+        "27.5s"
+      ],
+      [
+        "312 position admin V01 岗位维护与历史",
+        "27.6s"
+      ],
+      [
+        "312 position reader V01 岗位维护与历史",
+        "23.0s"
+      ]
+    ],
+    "passed": true
+  },
+  "businessUnitCorrection": {
+    "original": [
+      [
+        "✓",
+        "统一入口一次保存名称日期分类，原日默认、旧来源及逐项日志准确",
+        "19.5s"
+      ],
+      [
+        "✓",
+        "统一入口一次保存名称日期分类，原日默认、旧来源及逐项日志准确（原生 200%）",
+        "26.3s"
+      ]
+    ],
+    "final": [
+      [
+        "✓",
+        "统一入口一次保存名称日期分类，原日默认、旧来源及逐项日志准确",
+        "17.0s"
+      ],
+      [
+        "✓",
+        "统一入口一次保存名称日期分类，原日默认、旧来源及逐项日志准确（原生 200%）",
+        "22.9s"
+      ]
+    ]
+  },
+  "fixed": {
+    "profile": "m01-profile-current-d",
+    "ports": {
+      "web": 45317,
+      "api": 45318,
+      "database": 48317
+    },
+    "postgresVersion": "18.6",
+    "fixedBuild": "ebd2838b57298a623dfd657e515e72c34dfb65cf",
+    "apiDigest": "6b5e4eb82fae24ad522cb0224ea3a728d9b53b2ac8f0093cb6f826f5c4fc8d75",
+    "product": "ebd2838b57298a623dfd657e515e72c34dfb65cf",
+    "beforeLedger": "{88,89,90,91,92,93,94,95,97,98,99,100,101,104,105,106,107,108,109,110,111}",
+    "afterLedger": "{88,89,90,91,92,93,94,95,97,98,99,100,101,104,105,106,107,108,109,110,111}",
+    "oldCatalog": 20,
+    "newCatalog": 20,
+    "roles": {
+      "admin": {
+        "grade-ladders": 403,
+        "grades": 403,
+        "person-address-types": 200,
+        "原人员档案": 200,
+        "原人员列表": 200,
+        "staffing-quotas/statistics": 403
+      },
+      "reader": {
+        "grade-ladders": 403,
+        "grades": 403,
+        "person-address-types": 403,
+        "原人员档案": 200,
+        "原人员列表": 200,
+        "staffing-quotas/statistics": 403
+      }
+    },
+    "bookmarksChecked": 2,
+    "backup": "318-before-position-grade-read-gnsc7ez9",
+    "backupSha256": "a8b90e9b1dd07fa17267a0f625366bbeb334abbf88ecc9cd2b65aaef47ff53c8",
+    "restoreAndRepetition": true
+  },
+  "parallelCompensation": {
+    "pullRequest": "https://github.com/jacksonlee411/CHNHCM-P/pull/95",
+    "compensation": "bd8b8710be31763dc807ee9615bbaa9943c23475",
+    "staffing": "ebd2838b57298a623dfd657e515e72c34dfb65cf",
+    "base": "5eb1922d3cf00b539850707fb0336229e7a4f449",
+    "combinedTree": "1e668ec60f7aee8763071c24020fd18e290ea8a0",
+    "fixtureSHA256": "b8de143c510651ef4788a2745befa4580247ee72cd2c68fa3f2f77094d9f17ca",
+    "orders": {
+      "C-first": {
+        "catalogCounts": [
+          38,
+          18,
+          0
+        ],
+        "firstRemoved": [
+          "compensation.allowance_outbox.envelope",
+          "compensation.allowance_revision.fact",
+          "compensation.award_comparison.operator_snapshot",
+          "compensation.award_delivery.envelope",
+          "compensation.award_revision.adoption",
+          "compensation.bonus_cycle.policy",
+          "compensation.bonus_grant.fact",
+          "compensation.bonus_grant_revision.fact",
+          "compensation.bonus_receipt.fact",
+          "compensation.bonus_roster.basis",
+          "compensation.grade_rate_outbox.event",
+          "compensation.grade_rate_receipt.result",
+          "compensation.grade_rate_revision.fact",
+          "compensation.grade_rate_version.operator",
+          "compensation.plan_outbox.event",
+          "compensation.plan_receipt.result",
+          "compensation.plan_revision.fact",
+          "compensation.plan_version.operator",
+          "configuration.plan_recommendation_revision.entries",
+          "configuration.plan_scope_version.policy"
+        ],
+        "lastRemoved": [
+          "staffing.grade.head",
+          "staffing.grade_ladder.head",
+          "staffing.grade_ladder_outbox.event",
+          "staffing.grade_ladder_read.fact",
+          "staffing.grade_ladder_revision.fact",
+          "staffing.grade_ladder_selection.query",
+          "staffing.grade_ladder_source.operation",
+          "staffing.grade_ladder_source.operator",
+          "staffing.grade_ladder_source.snapshot",
+          "staffing.grade_ladder_terminal.result",
+          "staffing.grade_outbox.event",
+          "staffing.grade_read.fact",
+          "staffing.grade_revision.fact",
+          "staffing.grade_selection.query",
+          "staffing.grade_source.operation",
+          "staffing.grade_source.operator",
+          "staffing.grade_source.snapshot",
+          "staffing.grade_terminal.result"
+        ],
+        "upgraderRunsEachStage": 2,
+        "appliedMigrations": [
+          1,
+          111
+        ]
+      },
+      "D-first": {
+        "catalogCounts": [
+          38,
+          20,
+          0
+        ],
+        "firstRemoved": [
+          "staffing.grade.head",
+          "staffing.grade_ladder.head",
+          "staffing.grade_ladder_outbox.event",
+          "staffing.grade_ladder_read.fact",
+          "staffing.grade_ladder_revision.fact",
+          "staffing.grade_ladder_selection.query",
+          "staffing.grade_ladder_source.operation",
+          "staffing.grade_ladder_source.operator",
+          "staffing.grade_ladder_source.snapshot",
+          "staffing.grade_ladder_terminal.result",
+          "staffing.grade_outbox.event",
+          "staffing.grade_read.fact",
+          "staffing.grade_revision.fact",
+          "staffing.grade_selection.query",
+          "staffing.grade_source.operation",
+          "staffing.grade_source.operator",
+          "staffing.grade_source.snapshot",
+          "staffing.grade_terminal.result"
+        ],
+        "lastRemoved": [
+          "compensation.allowance_outbox.envelope",
+          "compensation.allowance_revision.fact",
+          "compensation.award_comparison.operator_snapshot",
+          "compensation.award_delivery.envelope",
+          "compensation.award_revision.adoption",
+          "compensation.bonus_cycle.policy",
+          "compensation.bonus_grant.fact",
+          "compensation.bonus_grant_revision.fact",
+          "compensation.bonus_receipt.fact",
+          "compensation.bonus_roster.basis",
+          "compensation.grade_rate_outbox.event",
+          "compensation.grade_rate_receipt.result",
+          "compensation.grade_rate_revision.fact",
+          "compensation.grade_rate_version.operator",
+          "compensation.plan_outbox.event",
+          "compensation.plan_receipt.result",
+          "compensation.plan_revision.fact",
+          "compensation.plan_version.operator",
+          "configuration.plan_recommendation_revision.entries",
+          "configuration.plan_scope_version.policy"
+        ],
+        "upgraderRunsEachStage": 2,
+        "appliedMigrations": [
+          1,
+          111
+        ]
+      }
+    },
+    "gradeResponseDigests": {
+      "position-match": "be20ba644178ebe11c46fbeba7883a63257c660679538cec18433e29ed967ce4",
+      "hire-match": "8ca0da190942e870ffb6385db149ba729c8a72fe707aefcdca75e9a53b6e9902",
+      "promotion-match": "e084126c6727b5771bfac5612499089a669ac5cb537aaef2eab259a2bef871c8",
+      "position-empty": "4ebf32da9974c52817e69beb5655a5f2a6b3c9bd6b776c9cb2be7349a7550923",
+      "hire-empty": "dda36aed23db4bf0b610044b8c8759f3a84341c2ef074651e24c2107ebdcc7f7",
+      "promotion-empty": "dda36aed23db4bf0b610044b8c8759f3a84341c2ef074651e24c2107ebdcc7f7"
+    },
+    "paySourceAndReceiptDigests": {
+      "0": "5063a2379f1df47003cb78133f43866468ba7270b4bebea9b369f18aa32b5a2c",
+      "1": "99b2d6c54f5385621582ed10563447c86cd54bf0e9e6b7b66c9e8284f33896e6",
+      "2": "81f5de9d9dd0b4b7948b36d839010417715cef24e6f1f3242a7391fc65ef6d94",
+      "3": "43ca56f53250d66d1db8758d672a334cf7cffef4d6c06df80f9dcbdca3155b04",
+      "4": "3ac5dc5425622417924796ee2b576fede9b901040d2a800f82871d0302f0cf0c",
+      "5": "c69155ea834059f1b548487b8af90ea0b1cd0280ec102f84759f8d676486e2ab",
+      "preview": "c648e1da181c0c33be0e6ad8dd69b07aca41dd878706bde22ca6f5c85ff80252",
+      "resend": "99b2d6c54f5385621582ed10563447c86cd54bf0e9e6b7b66c9e8284f33896e6"
+    }
+  }
+}

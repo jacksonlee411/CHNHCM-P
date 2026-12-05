@@ -87,6 +87,24 @@ B 树的法律实体支付用途 00094 随 [PR #84](https://github.com/jacksonle
 
 交付登记第一次生成目录时缺少 014 要求的证据位置，随后文档检查发现两个容量小节缺少编号。登记已补为 `mixed`，容量记录分别归入 4.1 和 4.2。逐列对照、摘要、分片链接在仓内可读，固定环境原转储与两角色的完整响应由本树在仓外保管。
 
+### 4.3 岗位、入职与晋升的职级候选
+
+正式 [PR #94](https://github.com/jacksonlee411/CHNHCM-P/pull/94) 的首次候选 `5cb10d38e8a371070727f3be7d3cceaf2d0cda17` 已接入调薪主线。管理员在岗位新增记录中选职级，普通桌面和原生 200% 都显示服务暂不可用。数据库集成也命中 `POST /api/v1/positions/reference-context?field=gradeId` 返回 503。独立 PostgreSQL 18.6 在同一候选运行 `go test -tags=integration -p 1 -count=1 -v ./internal/bootstrap -run '^TestStaffing312Position$'`，在原断言复现。问题出在 `PositionCandidateIDs` 动态拼接的职级查询仍读取已移除的 `grade_read.fact`。岗位、入职拟任和晋升共用这个读取入口。[数据库首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47523689776/job/145688749837) · [桌面首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47523689776/job/145688750015) · [原生缩放首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47523689776/job/145688749987)
+
+在产品提交 `4809b90c76fcfd371afe0a1ccee57d101b53073c`，按实例、对象、记录及修订将当前有效的读行联到不可变修订。职级以 `grade_revision.name` 搜索和排序，职务以 `job_revision.data_name` 取值。评审复核按日范围、职务可用成员、权限裁剪、分页与原采用。三种业务入口在同一份有工资和任职的旧库中分别按已有名称和无匹配名称查询，保留原 HTTP 全值。正式 upgrader 执行两次，目录从 38 列变为 20 列。首次候选在迁后库的这六个请求均为 503，修复后六个状态、成员、名称和修订逐项等于迁前结果。晋升的职务来源和修订也与当日原采用相同。首轮对账工具把三个域的 503 错误码当成同一个，停在入职查询。按原接口分别记录岗位的 M03 和入职、晋升的 M02 错误码后，六个迁前响应均与修复后完整响应相同。[共用查询](../../internal/contexts/staffing/infra/postgres/position.go) · [按日期核对入职与晋升](../../internal/bootstrap/staffing318_grade_upgrade_integration_test.go)
+
+`go test -tags=integration -p 1 -count=1 -v ./internal/bootstrap -run '^Test(Staffing312Position|Location408PositionTerms|AssignmentPromotionUsesActualGradeAndOneDailySource|CountedPositionAdmissionAndPromotion|Hire400Readiness|Staffing310CandidateAndDigest|Hire400PositionBackups)$'` 实跑七个根用例，含原 26、27 两份备份和六种晋升办理。另跑 `^TestStaffing318HireAndPromotionGradeCandidates$`，首次在建立前置任职时 HTTP 超时，尚未进入候选断言。独立复验在六月末查旧名，七月初分别查新名和旧名，检查职级及职务两份采用修订，并确认旧名在七月退出候选。两条命令的八个根用例均通过。岗位管理员、只读用户的 `pnpm test:smoke --project=chromium --no-deps staffing312.spec.ts staffing312-zoom.spec.ts` 四项通过，含键盘选择、保存、更正、取消和原历史。G1、G2 的职级与阶梯容量使用不同的 `grade-reference-context`，沿用实际合流产品的 65 组独占计时。[容量运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47520728427)
+
+同一首次 CI 的业务单元统一更正流程在原生 200% 定位到日期菜单项后达到整例 30 秒，未走到更正保存。本地沿用原版分别为 19.5s、26.3s。测试提交 `4e567ad318667481bdb4b0d313d7715b16a879b0` 仅为这个原生缩放流程设置 60 秒总时限。使用 `pnpm test:smoke --project=chromium --no-deps --grep '统一入口一次保存名称日期分类' unified-correction.spec.ts` 复测普通和原生缩放，分别为 17.0s、22.9s，两者均核对三条业务日期、保存结果、旧来源及逐项日志。[统一更正首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47523689776/job/145688750159) · [业务用例](../../tests/e2e/unified-correction.spec.ts)
+
+首次远端浏览器第 5 片另有六个晋升或占编调动用例在原职级选择或后续办理阶段中断，并有一个录用用例未能打开「发出录用」原件。职级读取修复后的独立 Chromium 首轮八例通过七例，余下一次在原生 200% 撤销晋升后等待页面展示，五秒内未出现「已撤销」。在 `ebd2838b57298a623dfd657e515e72c34dfb65cf` 对实际撤销 POST 的 200 和已接受回执增加断言，再核对已撤销状态及撤销前原件。[任职与录用首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47523689776/job/145688750066) · [晋升与录用实测](../../tests/e2e/first-hire.spec.ts)
+
+录用历史可在不同入职规则下独立查回。经办人点击原发出通知时，异步交接读可能同时返回「仅按职务不能指定岗位」。在真实已接受通知上，按下鼠标后放行该读取，历史按钮顶边从 631 移到 679.015625 像素，松开后仍显示当前通知。交接结果改在办理历史之后展示，修复前后使用相同的历史、账号、原地址和请求。按钮顶边保持在 627 像素，首次松开即查回原发出通知，返回后仍为已接受。修复构建上复验同日任职、并行与反序办理、占编调动、招聘通知及原历史共八项，普通桌面及原生 200% 均实际运行。[录用历史位置](../../apps/web/src/features/recruiting/Offers.tsx)
+
+另用开放的工资 [PR #95](https://github.com/jacksonlee411/CHNHCM-P/pull/95) 提交 `bd8b8710be31763dc807ee9615bbaa9943c23475` 与 D 提交 `ebd2838b57298a623dfd657e515e72c34dfb65cf` 在独立副本合流。对同一份已有工资原采用和任职的备份，先执行 C 正式升级时目录列数为 38 → 18 → 0，先执行 D 时为 38 → 20 → 0。每段均运行 upgrader 两次，两个结果账本均从 00001 连续到 00111。两个方向的六份岗位、入职、晋升候选均等于原 HTTP 响应，八项工资、来源、预览及原回执也逐值相同。完整列名差集与响应摘要见下方实测数据。此项覆盖该提交的并行升级顺序。公共固定环境仍按已合入的主线及本次 D 修复验收。
+
+按用户指定的公共 D 地址更新 `m01-profile-current-d`，构建 `ebd2838b57298a623dfd657e515e72c34dfb65cf`。更新前转储 `318-before-position-grade-read-gnsc7ez9` 并保留原构建，转储 SHA-256 为 `a8b90e9b1dd07fa17267a0f625366bbeb334abbf88ecc9cd2b65aaef47ff53c8`。在独立库恢复并正式升级两次。固定库及恢复库仍为 20 列，迁移账本逐项相同。在 Web 45317、API 45318、DB 48317 以原 admin、reader 各核六项响应及两份原书签，原三个未获权 M03 接口均返回 403。非空岗位办理在本次独立环境 `smoke-318-position-4809b90c` 验证。[完整命令所用的版本、用例、逐响应摘要和固定备份](data/318-staffing-columns/grade-position-candidates.json)
+
 ## 5 交付范围
 
 D 树本次负责职级九列、职级阶梯九列和编制额度四列，共 22 列。验证按归属登记到 517 的逐列行。工作树的固定档案、历次数据库备份和原构建按本机交接记录保留，持续运行用途为原地址用户验收。[额度批](318-staffing-quota-columns.md) · [全仓分工](../plans/517-jsonb-column-remediation.md#parallel-assignment)
