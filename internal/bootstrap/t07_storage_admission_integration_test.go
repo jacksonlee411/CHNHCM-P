@@ -79,6 +79,9 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		extra        []string
 	}{
 		{"published_time_89", "00089", nil},
+		{"assignment_policy_without_time", "00088", []string{"00093"}},
+		{"released_assignment_policy", "00089", []string{"00093"}},
+		{"personnel_employment_without_policy", "00089", []string{"00095", "00100", "00104"}},
 		{"profile_without_time", "00088", []string{"00095"}},
 		{"recruiting_without_profile", "00089", []string{"00100"}},
 		{"employment_without_recruiting", "00089", []string{"00095", "00104"}},
@@ -420,6 +423,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"latest_first_unapplied", `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(1,false)`, `DELETE FROM public.goose_db_version WHERE version_id=1 AND NOT is_applied`},
 		{"collision_enterprise14", `ALTER TABLE organization.enterprise_profile RENAME TO t07_hidden_enterprise`, `ALTER TABLE organization.t07_hidden_enterprise RENAME TO enterprise_profile`},
 		{"collision_legalentity15", `ALTER TABLE organization.legal_entity RENAME TO t07_hidden_legalentity`, `ALTER TABLE organization.t07_hidden_legalentity RENAME TO legal_entity`},
+		{"assignment_policy_legacy_column", `ALTER TABLE staffing.assignment_policy_member ADD COLUMN fact text`, `ALTER TABLE staffing.assignment_policy_member DROP COLUMN fact`},
+		{"assignment_policy_missing_mode", `ALTER TABLE staffing.assignment_policy_member RENAME assignment_mode TO hidden_mode`, `ALTER TABLE staffing.assignment_policy_member RENAME hidden_mode TO assignment_mode`},
 		{"missing_ledger", `ALTER TABLE public.goose_db_version RENAME TO t07_hidden_versions`, `ALTER TABLE public.t07_hidden_versions RENAME TO goose_db_version`},
 		{"previous_layout", `UPDATE organization.storage_contract SET contract='m02-compact-1'`, `UPDATE organization.storage_contract SET contract='m02-compact-5'`},
 		{"previous_no_index_layout", `UPDATE organization.storage_contract SET contract='m02-compact-2'`, `UPDATE organization.storage_contract SET contract='m02-compact-5'`},
