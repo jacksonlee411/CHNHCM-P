@@ -5236,6 +5236,38 @@
       "superseded_by": [],
       "closure": null,
       "archive": null
+    },
+    {
+      "id": "CHNHCM-518",
+      "title": "人员、任职、录用及出勤的原件字段整改",
+      "path": "docs/plans/518-personnel-employment-publications.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "F 分支及人员、任职、招聘、工时与缺勤来源域维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M04",
+        "M05",
+        "M07",
+        "M08",
+        "M09",
+        "M10"
+      ],
+      "scope": "按 517 分工替换 F 的 19 个物理列，保留档案与任职来源、录用原条款、出勤发布及直接消费者的原采用。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-05",
+        "reviewer": "Codex（方案自审）",
+        "scope": "逐列核对主线读写方、来源与修订身份、顺序、直接消费及现权读取。",
+        "result": "accepted",
+        "evidence": "docs/plans/518-personnel-employment-publications.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     }
   ],
   "first_slice": {
@@ -33968,6 +34000,51 @@
           "完整 399 项中，本构建还有 376 项缺实测，其中 338 项在原基线也缺实测。冻结背景路径暖态首屏高于 300 ms 长期目标。容量 P1 仍在 125。"
         ],
         "conclusion": "原基线 135 行跨页导出及 4 项并发冷写阶段结论保留。迁移 79 的目标 23 项独占正式实测全部阶段通过，桌面与原生 200% 普通更正日志复验通过。",
+        "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/518-worktime-publication.md",
+        "related_documents": [
+          "CHNHCM-518",
+          "CHNHCM-517",
+          "CHNHCM-226",
+          "CHNHCM-004"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "42ffbe70c17dc3c47c1c27f64ca114a3758ca512",
+        "working_tree": "clean",
+        "change_description": "00089 工时发布及三个 sqlc 包派生模型。",
+        "environment": "wt-dev-f，PostgreSQL 18.6，真实旧库副本、任务旧账本及 m01-profile-f。",
+        "scope": "一列工时原件、下游工资采用和原址复查。",
+        "results": [
+          {
+            "check": "正式 upgrader、原件重送、失败整笔回滚及同库重跑",
+            "result": "passed",
+            "evidence": "docs/verification/518-worktime-publication.md"
+          },
+          {
+            "check": "9 位原发布时间及三个原件的有序实日逐项对账",
+            "result": "passed",
+            "evidence": "docs/verification/518-worktime-publication.md"
+          },
+          {
+            "check": "两个试算原采用、现权、桌面及原生 200% 浏览器",
+            "result": "passed",
+            "evidence": "docs/verification/518-worktime-publication.md"
+          },
+          {
+            "check": "原址两位角色的旧档案书签及四笔旧回执",
+            "result": "passed",
+            "evidence": "docs/verification/518-worktime-publication.md"
+          }
+        ],
+        "limitations": [
+          "4386 旧库无工时发布原件，非空工时历史使用独立旧账本合成样本。"
+        ],
+        "conclusion": "00089 只退出 worktime.publication.fact；本轮 F 余 18 列。",
         "evidence_access": "mixed"
       }
     ]
