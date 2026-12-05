@@ -175,3 +175,32 @@ make smoke SMOKE_PROFILE=purpose-payroll-b94-037-a SMOKE_FIXED_WEB=1 "SMOKE_ARGS
 go test -tags=integration -timeout=22m -count=1 -v -p=1 -run '^(TestDepartmentCapacitySaturationCancellationAndRecovery|TestStaffing307HTTPAdmissionIdentityAndConcurrentReads|TestDepartmentPreview133ScopedFactsAndReverseQualification|TestAccess027AssignmentOrderAndExpiry|TestDepartmentIndependentLeafWritesProtectNewIncomingEdge|TestDepartmentReadProjectionCurrentScopeWithoutPersistentDecisions|TestDepartmentV07GuardBudgetWithoutDatabaseLockTimer|TestT07SessionTouchDoesNotExtendAbsoluteExpiry|TestPayrollAttribution036)$' ./internal/bootstrap ./tests/integration
 go test -tags=integration -timeout=25m -count=1 -v -run '^(TestIndependentTL207RealSubmissionLockTimeout|TestStaffing307FamilyWriteRaces|TestStaffing309EnterpriseBothLockOrders|TestPayrollScopeColumnRecovery037|TestAccessManagementUpgradeRetainsRevokedAssignments|TestAccessManagementUpgradeFromOriginal59|TestT07ExactCurrentMigrationSetAdmission)$' ./internal/bootstrap
 ```
+
+
+在 00111 实施构建所属的源树上，另有 13 个浏览器用例实际通过。5 个企业前置和 8 个业务用例覆盖逐份授予、先撤权、先保存、仅撤代理、同额任职两笔付款、两种缩放的归属授予及职务桌面操作。固定前端启动记录为 `52f515b786c98d1e187542907bb9f994a155bc45`，与修复提交之间为验证文档变更。
+
+```sh
+make smoke SMOKE_PROFILE=subject-read-037-111-a SMOKE_FIXED_WEB=1 "SMOKE_ARGS=tests/e2e/access-management.spec.ts tests/e2e/payroll225.spec.ts tests/e2e/payroll-history.spec.ts tests/e2e/staffing307.spec.ts --grep '多部门和准用计划|工资旧表单与逐份撤权|计薪归属授予|两份任职同额|Staffing307 admin 双对象桌面布局及取消'"
+```
+
+## 8 职务系列、职类与工资办理的最终汇合
+
+受评主线 `d1ff9bc51f8ba125b8537df94f93069d675d0814` 已含 B 的 00099。A 汇合产品为 `ec0d943030a1c2c51cd6bad5cd41d109764aafbc`。第一轮核对职务来源、修订、原顺序、归属与当前权限。第二轮复查正式账本、存储准入、职务与授权读写、sqlc 产物和 517 的其他分工行。保留 B 的独立已交付账本及 A 的 00111 对 00109 的依赖。517 的 109 条其他现行及历史行与该主线逐字相同，登记表除 037 与三份 037 验证外逐项相等。[B 的原件与合并](https://github.com/jacksonlee411/CHNHCM-P/pull/92) · [本次准入](../../internal/bootstrap/runtime.go)
+
+第三轮按同一份双岗合成库分别建立已交付账本，两条路径及新装库均由正式 upgrader 连续执行两次。A 先行 00111 的 104 列旧库有 370 表、3,385 行，补入 00099 后增加一条账本，退出 B 的 18 列。主线的 110 列旧库有 327 表、3,163 行，补入 A 的七条账本后退出 A 的 24 列，新增物理 JSON 列为零。三库的 86 列目录逐字相同，SHA-256 为 `5484742b4272c1a3b84498545949a84ec4e059931b105eae575fa2a56eb6480a`。两份旧库均逐行核回全部原值。两条路线的 343 行逐份授权分别与既有读取结果相等。[最新主线开工目录](data/037-column-remediation/after-00089-00093-00094-00099.tsv) · [汇合及新装目录](data/037-column-remediation/after-00089-00093-00094-00099-00111.tsv)
+
+在本轮产品上，6 个 DB/API 根实际通过。职务系列及职类按原成员、修订和顺序核对，未知形态触发事务回滚，再复验并发写入与导航。按授予起日的支付主体用途、工资双日历试算、部门获权后的预览均通过。两个包分别耗时 168.403 秒和 21.018 秒。
+
+```sh
+go test -tags=integration -timeout=25m -count=1 -v -p=1 -run '^(TestClassificationColumnsUpgradeAndRollback|TestStaffing307HTTPAdmissionIdentityAndConcurrentReads|TestStaffing307FamilyWriteRaces|TestPayrollTwoCalendarTrial225|TestPayrollPayerPurposeAtGrantStart036|TestDepartmentPreview133ScopedFactsAndReverseQualification)$' ./internal/bootstrap ./tests/integration
+```
+
+本轮正常菜单浏览器共 12 个用例实际通过，包含 5 个企业前置。办理人从菜单创建系列和职务、更正系列记录并取消草稿，查询者核对只读及直接新建拒绝。工资按同额任职查回原付款、成本及分摊，两种缩放下分别完成计薪归属授予、跨页取消及试算。两个产品阶段的临时浏览器库已按各自 profile 回收。
+
+```sh
+make smoke SMOKE_PROFILE=classification-subject-037-a SMOKE_FIXED_WEB=1 "SMOKE_ARGS=tests/e2e/staffing307.spec.ts tests/e2e/payroll225.spec.ts tests/e2e/payroll-history.spec.ts --grep '正常菜单完整创建职务系列和职务|系列记录维护及取消草稿|查询者正常菜单只读及直接新建拒绝|两份任职同额|计薪归属授予'"
+```
+
+两个固定原址的旧构建、配置和实库已分别保留在仓外并实际恢复。各 370 张表原有的 17,528 行及 20,127 行全部保留，恢复副本连续升级两次后各只增加 00099 和 00111 两条账本。按原身份逐行比较读权限，4627 的 6 个主体共 170 行，4631 的 9 个主体共 339 行，其中 7 行含计薪归属，增减均为零。两个原址均更新到 `ec0d943030a1c2c51cd6bad5cd41d109764aafbc`，API 构建摘要同为 `8ed51b7c23fecb0b15ce3eeddc7ffdf55f7c44d0799e50d476947f9d599ee5a7`。管理员重开原授权书签，036-both 重开原试算号。四月 733.33 元、六月 8,000.00 元与 4,800.00 / 3,200.00 元两行分摊均与更新前相等。[4627 · x03-manual-a，API 8627、DB 54627](http://127.0.0.1:4627) · [4631 · x03-sample-031-a，API 8631、DB 54631](http://127.0.0.1:4631)
+
+第四轮在固定分支核对本次受测产品与主线的完整祖先、两个共享冲突、准入依赖和所有 sqlc 生成物。A 对其他 109 条登记的比对及已发布迁移的差异检查通过。本地 `make check`、`git diff --check` 通过。最终文档提交的 head、base、CI 选择、逐片终态、合并提交及主线等价检查由同一 PR 保留。[交付 PR](https://github.com/jacksonlee411/CHNHCM-P/pull/85)

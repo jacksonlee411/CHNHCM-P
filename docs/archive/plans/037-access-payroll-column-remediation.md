@@ -65,3 +65,5 @@ A 认领的 22 个基线列和两列计薪归属增项均按第 2 节的完整�
 团队按 [004 第 4.1 节](../../architecture/004-repository-layout.md#jsonb) 和 [025](../../adr/025-greenfield-implementation-policy.md) 维护具名关系和不可变历史。原列清单、空值与缺省、异常回滚、并行账本、权限交错、固定用户书签和原构建的证据分别保留在三份验证记录。后续版本按 003 复查 A 的 4627 和 4631。[固定原址复验](../../verification/037-payroll-access-original-columns.md)
 
 前三组分别按税务参缴 2 列、付款成本 6 列、工资与授权 16 列实施历次升级和复验。最后一组中的 2 列计薪归属另计。F、E、B 的独立迁移先后成为最新主线，六笔迁移改在同一在办 PR 完成最终合流。源域及消费域仍保留各自的原标识与受测提交。B 主线 `fb3df251b92df62951724e4992fae825471a325a` 的 128 列经本批正式升级变为 104 列，准确退出 A 的全部 24 列。逐列记录及真实固定环境由三份验证保留。最终候选的 head、base、分片、合并提交和主线运行可从原 PR 追溯。[执行中的各次复核](../../verification/037-payroll-access-original-columns.md#6-法律实体用途迁移与工资原采用) · [同一交付 PR](https://github.com/jacksonlee411/CHNHCM-P/pull/85)
+
+共享授权读取的首次全量远端检查暴露并发办理超时，随后加入前向迁移 00111，依赖 00109。六个字段迁移退出的 24 列原计数继续有效。接入职务系列和职类主线 `d1ff9bc51f8ba125b8537df94f93069d675d0814` 后，正式 upgrader 将 110 列准确降至 86 列。最终产品 `ec0d943030a1c2c51cd6bad5cd41d109764aafbc` 的逐行核对、撤权、原书签及两处固定构建见[最新汇合验收](../../verification/037-payroll-access-original-columns.md#8-职务系列职类与工资办理的最终汇合)。
