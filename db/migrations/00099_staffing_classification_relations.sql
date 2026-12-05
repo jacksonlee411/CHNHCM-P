@@ -758,6 +758,7 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
+DROP FUNCTION pg_temp.classification_differences(jsonb,jsonb,text);
 -- Deferred foreign-key events produced by the backfill must be checked before ALTER TABLE.
 SET CONSTRAINTS ALL IMMEDIATE;
 -- +goose StatementBegin
