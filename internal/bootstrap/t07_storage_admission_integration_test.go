@@ -23,10 +23,33 @@ func restoreGrantPredecessor(f *fixture) {
 	// Restore the original 00057 tables in this test-owned database, removing
 	// later foreign keys before the prior grants are loaded.
 	f.exec(`DROP VIEW IF EXISTS access.fixture_person_grant,access.fixture_employment_grant,access.fixture_base_pay_grant;
+ DROP FUNCTION IF EXISTS access.read_subject_grants(uuid,uuid);
  DROP VIEW access.query_permission;
  CREATE TEMP TABLE original_bound_permission ON COMMIT DROP AS TABLE access.bound_permission;
  DROP VIEW IF EXISTS access.subject_grant;
  DROP VIEW access.bound_permission,access.grant_configuration_period,access.role_binding_period,access.role_period;
+ -- Only this fixture reconstructs the pre-00058 database. Remove the new
+ -- selection ownership links before removing the historical grant parents.
+ DROP TABLE IF EXISTS access.authorization_selection,
+    access.salary_selection,
+    access.salary_scope_department,
+    access.salary_scope_grade,
+    access.salary_scope_plan,
+    access.attribution_selection,
+    access.attribution_group,
+    access.assignment_input CASCADE;
+ DO $$ DECLARE proc regprocedure;
+ BEGIN
+   FOR proc IN SELECT oid::regprocedure FROM pg_proc WHERE pronamespace='access'::regnamespace AND proname=ANY(ARRAY[
+     'freeze_scope_original','salary_scope_department_value','salary_scope_department_store','salary_scope_grade_value',
+     'salary_scope_grade_store','salary_scope_plan_value','salary_scope_plan_store','salary_selection_value',
+     'salary_selection_store','salary_selection_complete','capture_salary','attribution_group_value',
+     'attribution_group_store','attribution_selection_value','attribution_selection_store','attribution_selection_complete',
+     'capture_attribution','assignment_input_value','assignment_input_store','command_fields',
+     'capture_assignment_input','original_command','allowed_query_selection','check_query_selection_members','check_input_selection_owners']) LOOP
+     EXECUTE format('DROP FUNCTION %s CASCADE',proc);
+   END LOOP;
+ END $$;
  DROP TABLE access.role_cutover,access.role_record_history,access.role_record,access.role_identity;
  DROP TRIGGER check_query_binding ON access.grant_revision;
  DROP FUNCTION access.check_query_binding(),access.import_query_grant(uuid,uuid,uuid,text,text,text[],uuid[],uuid,uuid,uuid,uuid,boolean,uuid,uuid,timestamptz);
@@ -153,7 +176,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 			}
 			_, err := pool.Exec(ctx, "CREATE TABLE public.prior_ledger AS TABLE public.goose_db_version")
 			must(t, err)
-			var sampleSQL string
+			var sampleSQL, upgradedSampleSQL string
 			switch {
 			case slices.Contains(tc.extra, "00084"):
 				_, err = pool.Exec(ctx, `WITH cycle AS (
@@ -184,19 +207,31 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				// The last released schema could already hold a two-post batch. Seed
 				// the original IDs, amounts and receipt before running either upgrade.
 				_, err := pool.Exec(ctx, `INSERT INTO payroll.pay_period VALUES(gen_random_uuid(),gen_random_uuid(),'2027-04-01');
-INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,period_id,result,status)
- SELECT instance_id,gen_random_uuid(),instance_id,gen_random_uuid(),gen_random_uuid(),id,
- jsonb_build_object('month','2027-04','gross',gross),'READY'
- FROM payroll.pay_period CROSS JOIN (VALUES ('8000.00'),('800.00')) v(gross);
+WITH originals AS (
+ SELECT p.instance_id,p.id AS period_id,gen_random_uuid() trial_id,gen_random_uuid() submission,gen_random_uuid() assignment,gross
+ FROM payroll.pay_period p CROSS JOIN (VALUES ('8000.00'),('800.00')) v(gross)
+) INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,period_id,result,status)
+ SELECT instance_id,trial_id,instance_id,submission,assignment,period_id,jsonb_build_object(
+     'id',trial_id,'status','READY','month','2027-04','periodId',period_id,'submissionId',submission,'calendarId',period_id,
+     'item','BASIC','watermark',1,'assignmentId',assignment,'personId',instance_id,'allocationId',assignment,'assignmentSource',assignment,
+     'employerId',instance_id,'calendar',jsonb_build_object('id',period_id,'month','2027-04','basis','CALENDAR','denominator',30),
+     'calendarName','合成双任职','rule','BASIC-CNY-MONTH/HALF_UP-2/v1','gross',gross,'lines',jsonb_build_array(
+       jsonb_build_object('from','2027-04-01','until','2027-05-01','awardId',assignment,'revision',assignment,'deliveryId',trial_id,
+         'adoptionId',trial_id,'version',1,'componentId',instance_id,'currency','CNY','unit','PER_MONTH','frequency','MONTH',
+         'amount',gross,'appliedSteps','[]'::jsonb,'mapping',jsonb_build_object('from','1900-01-01','revision',assignment,'factor',1,'frequency','MONTH'),
+         'covered',30,'exact',trunc(gross::numeric)::text))), 'READY'
+ FROM originals;
 INSERT INTO payroll.trial_batch SELECT instance_id,subject_id,gen_random_uuid(),period_id,
  array_agg(assignment_id ORDER BY id),array_agg(id ORDER BY id) FROM payroll.trial GROUP BY instance_id,subject_id,period_id`)
 				must(t, err)
 				sampleSQL = "SELECT to_jsonb(t)-'save_order' AS fact,t.xmin::text AS original FROM payroll.trial t UNION ALL SELECT to_jsonb(b),b.xmin::text FROM payroll.trial_batch b"
+				upgradedSampleSQL = "SELECT (to_jsonb(t)-'save_order')||jsonb_build_object('result',payroll.trial_original_result(t.instance_id,t.id)),t.xmin::text FROM payroll.trial t UNION ALL SELECT to_jsonb(b),b.xmin::text FROM payroll.trial_batch b"
 			case slices.Contains(tc.extra, "00069"):
 				must(t, bootstrap.Initialize(ctx, pool, bootstrap.InitInput{
 					Instance: foundation.NewID(), EnterpriseCode: "PRIOR", EnterpriseName: "升级样例企业", Login: "reader", Password: foundation.NewID(), PersonnelProfile: "reader",
 				}))
 				sampleSQL = "SELECT to_jsonb(t) - 'pay_scope' AS fact, t.xmin::text AS original FROM access.query_target t"
+				upgradedSampleSQL = "SELECT to_jsonb(t)-'salary_selection_id', t.xmin::text FROM access.query_target t"
 			case slices.Contains(tc.extra, "00070"):
 				_, err := pool.Exec(ctx, "INSERT INTO payroll.basic_scheme VALUES($1,gen_random_uuid(),'月薪日历','BASIC','CNY','v1',2)", foundation.NewID())
 				must(t, err)
@@ -207,6 +242,9 @@ INSERT INTO payroll.trial_batch SELECT instance_id,subject_id,gen_random_uuid(),
 			if sampleSQL != "" {
 				_, err := pool.Exec(ctx, "CREATE TABLE public.release_sample AS "+sampleSQL)
 				must(t, err)
+				if upgradedSampleSQL != "" {
+					sampleSQL = upgradedSampleSQL
+				}
 			}
 			for range 2 {
 				must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
@@ -356,6 +394,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_subject_grant_reader", `ALTER FUNCTION access.read_subject_grants(uuid,uuid) RENAME TO missing_subject_reader`, `ALTER FUNCTION access.missing_subject_reader(uuid,uuid) RENAME TO read_subject_grants`},
+		{"subject_grant_reader_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=111`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(111,true)`},
 		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},
 		{"missing_submitted_name_presence", `ALTER TABLE staffing.job_source RENAME COLUMN submitted_name_en_present TO hidden_presence`, `ALTER TABLE staffing.job_source RENAME COLUMN hidden_presence TO submitted_name_en_present`},
 		{"missing_position_submission_fields", `ALTER VIEW staffing.position_submission_fields RENAME TO hidden_submission_fields`, `ALTER VIEW staffing.hidden_submission_fields RENAME TO position_submission_fields`},

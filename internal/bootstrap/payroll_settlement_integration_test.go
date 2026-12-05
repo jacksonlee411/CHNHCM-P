@@ -4,6 +4,7 @@ package bootstrap_test
 
 import (
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"reflect"
 	"testing"
 )
 
@@ -523,9 +524,24 @@ func TestContinuousSettlement226(t *testing.T) {
 				t.Fatal(slip2)
 			}
 			costs(final, planBody{"action": "open", "postingMonth": "2027-04"}, 200)
-			oldJournal := costs(final, planBody{"action": "prepare", "postingMonth": "2027-04"}, 200)
+			costURL := "/api/v1/cost/results/" + final["id"].(string)
+			prepareCost := planBody{"action": "prepare", "postingMonth": "2027-04"}
+			costKey := f.NewID()
+			oldJournal := x.b.call("POST", costURL, prepareCost, costKey, 200)
 			costs(final, planBody{"action": "post", "journalId": oldJournal["id"], "reference": "TGL-APR-226"}, 200)
 			costs(final, planBody{"action": "close", "postingMonth": "2027-04"}, 200)
+			if again := x.b.call("POST", costURL, prepareCost, costKey, 200); !reflect.DeepEqual(again, oldJournal) {
+				t.Fatalf("过账后重送原建凭证命令应返回当时的分录且无过账回执: %v", again)
+			}
+			if again := x.b.call("POST", bankPath, planBody{"action": "prepare"}, paymentKey, 200); !reflect.DeepEqual(again, supplement) {
+				t.Fatalf("到账后重送原请求应返回原行累计及原观察成员: %v", again)
+			}
+			payCount, costCount := x.f.scalar("SELECT count(*) FROM payment.command_receipt"), x.f.scalar("SELECT count(*) FROM cost.command_receipt")
+			x.b.call("POST", bankPath, planBody{"action": "query", "requestId": supplement["id"]}, paymentKey, 409)
+			x.b.call("POST", costURL, planBody{"action": "open", "postingMonth": "2027-05"}, costKey, 409)
+			if payCount != x.f.scalar("SELECT count(*) FROM payment.command_receipt") || costCount != x.f.scalar("SELECT count(*) FROM cost.command_receipt") {
+				t.Fatal("异内容重送改动了命令原件")
+			}
 			x.award("ADJUST", "2027-04-16", "3400", nil)
 			originalCmd["amount"] = "7400"
 			originalCmd["expectedVersion"] = allowance["revision"]
@@ -586,6 +602,14 @@ func TestContinuousSettlement226(t *testing.T) {
 			replayed := x.b.call("GET", payrollAPI+"/trials/"+originalTrial["id"].(string)+"/replay", nil, "", 200)
 			if replayed["gross"] != "10000.00" {
 				t.Fatal("重演缺勤更正前的原封存", replayed)
+			}
+			x.f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action IN ('payment.reconcile','cost.post')", x.b.subject)
+			for _, item := range []struct {
+				url, key string
+				body     planBody
+			}{{bankPath, paymentKey, planBody{"action": "prepare"}}, {costURL, costKey, prepareCost}} {
+				x.b.call("GET", item.url, nil, "", 403)
+				x.b.call("POST", item.url, item.body, item.key, 403)
 			}
 			t.Log("原封存、两次差额、替代工资单和开放期过账", original["id"], first["grossDeltaCents"], final["grossDeltaCents"], slip2["id"], posted["receipt"], deltas)
 		})

@@ -81,9 +81,9 @@ func TestPayrollTwoCalendarTrial225(t *testing.T) {
 		t.Fatal("应有一个四月、两份实际任职", list)
 	}
 	side.b.call("POST", side.term+"/trials", planBody{"periodId": period}, f.NewID(), 409)
-	before := main.ledger()
+	before := main.ledger("")
 	m := main.run(period, f.NewID())
-	if after := main.ledger(); !maps.Equal(before, after) {
+	if after := main.ledger(m["id"].(string)); !maps.Equal(before, after) {
 		t.Fatal("主岗试算改变业务账")
 	}
 	check := func(v planBody, amount, payDate string, n, den float64) {
@@ -118,14 +118,14 @@ func TestPayrollTwoCalendarTrial225(t *testing.T) {
 	total("8733.33")
 	side.membership(work, "2027-04-21", "核对 JS-47 更正工资组", wrong["revision"].(string))
 	newer := main.memberCalendar(work, "2027-04", "2027-05-14", "休息日提前至前一工作日", weekend["revision"].(string))
-	before = main.ledger()
+	before = main.ledger("")
 	revised := side.run(period, f.NewID())
 	check(revised, "800.00", "2027-05-14", 8, 22)
 	total("8800.00")
 	if newer["id"] != weekend["id"] || newer["revision"] == weekend["revision"] {
 		t.Fatal("支付日调整应在原日历上追加修订")
 	}
-	if !maps.Equal(before, main.ledger()) {
+	if !maps.Equal(before, main.ledger(revised["id"].(string))) {
 		t.Fatal("试算前后税费、应付、资金或其他业务账有增量")
 	}
 	side.restart()

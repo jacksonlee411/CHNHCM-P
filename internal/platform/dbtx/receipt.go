@@ -13,6 +13,15 @@ import (
 // CommandReceipt preserves an operator's exact request and response inside
 // the participating domain transaction. The owning adapter supplies its table.
 func CommandReceipt[T any](ctx context.Context, table pgx.Identifier, instance, subject, key, resource string, input any, write func() (T, error)) (out T, err error) {
+	read := "SELECT digest,fact FROM " + table.Sanitize() + " WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3"
+	save := "INSERT INTO " + table.Sanitize() + "(instance_id,subject_id,request_id,digest,fact) VALUES($1,$2,$3,$4,$5)"
+	return RecordedCommand(ctx, table, instance, subject, key, resource, input, read, save, write)
+}
+
+// RecordedCommand shares the request lock and digest convention while the owner
+// selects and stores its original response using its own typed relations.
+func RecordedCommand[T any](ctx context.Context, table pgx.Identifier, instance, subject, key, resource string,
+	input any, read, save string, write func() (T, error)) (out T, err error) {
 	if !f.ValidID(key) {
 		return out, f.Fail(422, "COMMAND_ID", "请使用有效的办理申请号")
 	}
@@ -29,7 +38,7 @@ func CommandReceipt[T any](ctx context.Context, table pgx.Identifier, instance, 
 	}
 	digest := sha256.Sum256(append([]byte(resource+"/"), raw...))
 	var prior []byte
-	e = tx.QueryRow(ctx, "SELECT digest,fact FROM "+table.Sanitize()+" WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", instance, subject, key).Scan(&prior, &out)
+	e = tx.QueryRow(ctx, read, instance, subject, key).Scan(&prior, &out)
 	if e == nil {
 		if !bytes.Equal(digest[:], prior) {
 			return out, f.Fail(409, "COMMAND_REUSE", "此申请号已用于其他办理内容")
@@ -43,6 +52,6 @@ func CommandReceipt[T any](ctx context.Context, table pgx.Identifier, instance, 
 	if e != nil {
 		return out, e
 	}
-	_, e = tx.Exec(ctx, "INSERT INTO "+table.Sanitize()+"(instance_id,subject_id,request_id,digest,fact) VALUES($1,$2,$3,$4,$5)", instance, subject, key, digest[:], out)
+	_, e = tx.Exec(ctx, save, instance, subject, key, digest[:], out)
 	return out, e
 }

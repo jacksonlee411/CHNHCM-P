@@ -1837,7 +1837,38 @@ for(const [width,height] of desktopViewports){
 }
 test('M04 内部接任十天交接 原生200%',async()=>{await native200(successionJourney)});
 
-async function dutyJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>){
+async function returnDuringDutyRead(page: Page, day: string, evidenceVersion: string) {
+  const action = new URL(page.url()).searchParams.get('action');
+  expect(action).toBeTruthy();
+  const original = (url: URL) => url.pathname === '/api/v1/employment-actions/' + action;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const issued = page.waitForRequest(request => original(new URL(request.url())));
+  await page.route(original, async route => {
+    await gate;
+    await route.continue();
+  }, {times: 1});
+  try {
+    await page.getByRole('button', {name: '返回当前职务信息'}).click();
+    await issued;
+    const axis = page.getByRole('navigation', {name: '生效日期'});
+    const nextDay = axis.locator('button[data-day="' + day + '"]');
+    await nextDay.focus();
+    await expect(nextDay).toBeFocused();
+    const returned = page.waitForResponse(response => response.ok() && original(new URL(response.url())));
+    release();
+    await returned;
+    await expect(page.getByText(evidenceVersion, {exact: true})).toBeVisible();
+    await expect(nextDay).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(axis.locator('[aria-current=date]')).toContainText(day);
+  } finally {
+    release();
+    await page.unroute(original);
+  }
+}
+
+async function dutyJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>, holdReturnRead = false){
   const entry='2026-04-01', first='2026-04-05', last='2026-04-07', after='2026-04-08';
   const send=async(path:string,body:object,status=200)=>{
     const r=await request(page,'POST','/api/v1/'+path,body,randomUUID());expect(r.status,r.body.message).toBe(status);return r.body;
@@ -1912,14 +1943,19 @@ async function dutyJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>){
   await expect(revisions).toHaveCount(2);
   await revisions.last().click();
   await expect(page.getByText(first+' 至 '+last,{exact:true})).toBeVisible();
-  await button('返回当前职务信息').click();
-  await chooseEffectiveDate(page,after);await expect(page.getByText(home.name+' · 占编',{exact:true})).toBeVisible();
+  if (holdReturnRead) {
+    await returnDuringDutyRead(page, after, paper.version);
+  } else {
+    await button('返回当前职务信息').click();
+    await chooseEffectiveDate(page, after);
+  }
+  await expect(page.getByText(home.name+' · 占编',{exact:true})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 }
 const seedDuty=(page:Page)=>seed(page,true,'2026-04-01');
 for(const [width,height] of [...desktopViewports,[1440,540] as const]){
   test(`M04 满编门店的三天实况补录 ${width}x${height}`,async({page})=>{
-    test.setTimeout(150000);await signIn(page);const sample=await seedDuty(page);await page.setViewportSize({width,height});await dutyJourney(page,sample);
+    test.setTimeout(150000);await signIn(page);const sample=await seedDuty(page);await page.setViewportSize({width,height});await dutyJourney(page,sample,height===540);
   });
 }
 test('M04 满编门店的三天实况补录 原生200%',async()=>{await native200(dutyJourney,seedDuty)});

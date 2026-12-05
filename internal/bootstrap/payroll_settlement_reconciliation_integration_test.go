@@ -94,9 +94,11 @@ func TestPayrollSettlementUpgrade226(t *testing.T) {
 	// Recreate the two immutable entries written by 00075 for an accepted
 	// authority change. Both the original deltas and source identifiers survive.
 	for _, d := range []struct{ schema, ledger, basis string }{{"tax", "commitment", "assessment"}, {"contribution", "deduction", "obligation"}} {
-		_, err := pool.Exec(ctx, "INSERT INTO "+d.schema+"."+d.basis+"(instance_id,person_id,month,revision,fact,subject_id,request_id,digest) VALUES ($1,$2,'2027-04-01',$3,'{}',$2,$3,'x'),($1,$2,'2027-04-01',$4,'{}',$2,$4,'x')", instance, person, r1, r2)
-		must(t, err)
-		_, err = pool.Exec(ctx, "INSERT INTO "+d.schema+"."+d.ledger+"(instance_id,person_id,month,result_id,previous_result,authority_id,source_revision,amount_cents,delta_cents) VALUES ($1,$2,'2027-04-01',$3,NULL,$5,$7,10000,10000),($1,$2,'2027-04-01',$4,$3,$6,$8,8000,-2000)", instance, person, previous, result, a, b, r1, r2)
+		assignment, purpose, declaration := f.NewID(), f.NewID(), f.NewID()
+		refs := []string{purpose, declaration}
+		insertLegacyStatutory(t, pool, d.schema+"."+d.basis, instance, legacyStatutory(d.schema, person, assignment, r1, "", a, refs, 10000))
+		insertLegacyStatutory(t, pool, d.schema+"."+d.basis, instance, legacyStatutory(d.schema, person, assignment, r2, r1, b, refs, 8000))
+		_, err := pool.Exec(ctx, "INSERT INTO "+d.schema+"."+d.ledger+"(instance_id,person_id,month,result_id,previous_result,authority_id,source_revision,amount_cents,delta_cents) VALUES ($1,$2,'2027-04-01',$3,NULL,$5,$7,10000,10000),($1,$2,'2027-04-01',$4,$3,$6,$8,8000,-2000)", instance, person, previous, result, a, b, r1, r2)
 		must(t, err)
 	}
 	for i := 0; i < 2; i++ {

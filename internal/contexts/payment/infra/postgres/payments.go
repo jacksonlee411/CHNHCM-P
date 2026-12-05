@@ -20,7 +20,7 @@ func (s *Store) read(ctx context.Context, source p.Source, id string) (v p.Attem
 	if e != nil {
 		return v, e
 	}
-	e = tx.QueryRow(ctx, "SELECT id::text,result_id::text,lines FROM payment.attempt WHERE instance_id=$1 AND id=$2 AND person_id=$3 AND period_id=$4", s.Instance, id, source.Person, source.Period).Scan(&v.ID, &v.Result, &v.Lines)
+	e = tx.QueryRow(ctx, "SELECT id::text,result_id::text,payment.original_lines(instance_id,id) FROM payment.attempt WHERE instance_id=$1 AND id=$2 AND person_id=$3 AND period_id=$4", s.Instance, id, source.Person, source.Period).Scan(&v.ID, &v.Result, &v.Lines)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return v, f.Fail(404, "M14_REQUEST", "付款原请求不可用")
 	}
@@ -110,7 +110,7 @@ func (s *Store) history(ctx context.Context, src p.Source, result string) ([]p.A
 	return out, nil
 }
 func (s *Store) Apply(ctx context.Context, subject, key string, src p.Source, in p.Command) (p.Attempt, error) {
-	return dbtx.CommandReceipt(ctx, pgx.Identifier{"payment", "command_receipt"}, s.Instance, subject, key, src.Result, in, func() (p.Attempt, error) { return s.apply(ctx, src, in) })
+	return dbtx.RecordedCommand(ctx, pgx.Identifier{"payment", "command_receipt"}, s.Instance, subject, key, src.Result, in, readCommand, saveCommand, func() (p.Attempt, error) { return s.apply(ctx, src, in) })
 }
 func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (v p.Attempt, err error) {
 	tx, e := dbtx.Require(ctx)
@@ -159,7 +159,7 @@ func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (v p.Atte
 		if len(v.Lines) == 0 {
 			return v, conflict("本次没有新增付款")
 		}
-		_, e = tx.Exec(ctx, "INSERT INTO payment.attempt(instance_id,id,result_id,person_id,period_id,lines) VALUES($1,$2,$3,$4,$5,$6)", s.Instance, v.ID, src.Result, src.Person, src.Period, v.Lines)
+		_, e = tx.Exec(ctx, insertAttempt, s.Instance, v.ID, src.Result, src.Person, src.Period, v.Lines)
 		if e != nil {
 			return v, e
 		}
@@ -254,12 +254,11 @@ func (s *Store) Adopt(ctx context.Context, event string, src p.Source) (p.Source
 	if err != nil {
 		return src, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO payment.settlement_inbox(instance_id,event_id,result_id,payees)
-		VALUES($1,$2,$3,coalesce($4::jsonb,'[]'::jsonb)) ON CONFLICT(instance_id,event_id) DO NOTHING`, s.Instance, event, src.Result, src.Payees)
+	_, err = tx.Exec(ctx, insertSettlementPayees, s.Instance, event, src.Result, src.Payees)
 	if err != nil {
 		return src, err
 	}
-	err = tx.QueryRow(ctx, `SELECT payees FROM payment.settlement_inbox
+	err = tx.QueryRow(ctx, `SELECT payment.received_payees(instance_id,event_id) FROM payment.settlement_inbox
 		WHERE instance_id=$1 AND event_id=$2 AND result_id=$3`, s.Instance, event, src.Result).Scan(&src.Payees)
 	return src, err
 }

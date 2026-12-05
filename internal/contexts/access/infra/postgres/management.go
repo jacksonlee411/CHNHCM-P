@@ -156,7 +156,7 @@ const mandateFrom = ` FROM access.management_mandate m
  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(m.instance_id,'fields',coalesce(rb.fields_id,m.fields_id)) `
 
 func (m *manager) ceilings(subject string) ([]app.ManagementCeiling, error) {
-	rows, e := m.tx.Query(m.ctx, `SELECT m.owner_id::text,m.rights,m.pay_scope,m.attribution,r.definition_id::text,r.version_id::text,s.version_id::text,f.version_id::text,m.max_proxy_days,m.valid_until,r.actions,s.scope_kind,s.scope_id::text,f.read_fields,f.write_fields,upper(rb.period)::timestamp AT TIME ZONE 'Asia/Shanghai'`+mandateFrom+`WHERE m.instance_id=$1 AND m.principal_id=$2 AND (s.scope_kind='payroll_attribution')=(m.attribution IS NOT NULL) AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp()) AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, m.instance, subject)
+	rows, e := m.tx.Query(m.ctx, `SELECT m.owner_id::text,m.rights,access.salary_selection_value(m.instance_id,m.salary_selection_id),access.attribution_selection_value(m.instance_id,m.attribution_selection_id),r.definition_id::text,r.version_id::text,s.version_id::text,f.version_id::text,m.max_proxy_days,m.valid_until,r.actions,s.scope_kind,s.scope_id::text,f.read_fields,f.write_fields,upper(rb.period)::timestamp AT TIME ZONE 'Asia/Shanghai'`+mandateFrom+`WHERE m.instance_id=$1 AND m.principal_id=$2 AND (s.scope_kind='payroll_attribution')=(m.attribution_selection_id IS NOT NULL) AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp()) AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, m.instance, subject)
 	if e != nil {
 		return nil, e
 	}
