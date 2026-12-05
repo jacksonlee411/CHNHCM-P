@@ -119,22 +119,24 @@ func (q *Queries) ListClassificationReferenceFacts(ctx context.Context, arg List
 }
 
 const listDependentJobPeriods = `-- name: ListDependentJobPeriods :many
+WITH dependent_jobs AS MATERIALIZED (
+    SELECT DISTINCT j.instance_id, j.id, j.code, j.source_id, j.source_no
+    FROM staffing.job j
+    JOIN staffing.job_source_member hit ON (hit.instance_id,hit.object_id,hit.source_id)=(j.instance_id,j.id,j.source_id)
+    JOIN staffing.job_revision ref ON (ref.instance_id,ref.object_id,ref.record_id,ref.revision)=(hit.instance_id,hit.object_id,hit.record_id,hit.revision)
+    WHERE j.instance_id=$1 AND j.enterprise_id=$2
+      AND (($3::boolean AND ref.data_job_function_id=$4::uuid)
+        OR (NOT $3::boolean AND ref.data_job_family_id=$4::uuid
+            AND ref.record_type<>'DEACTIVATE'))
+)
 SELECT j.id::text AS job_id, j.code, j.source_id::text AS source_id, j.source_no,
        m.record_id::text AS record_id, m.revision::text AS revision,
        r.record_date::text AS start_date, coalesce(r.record_end::text,'')::text AS end_date,
        r.record_type, coalesce(r.data_job_family_id::text,'')::text AS family_id,
        coalesce(r.data_job_function_id::text,'')::text AS function_id
-FROM staffing.job j
+FROM dependent_jobs j
 JOIN staffing.job_source_member m ON (m.instance_id,m.object_id,m.source_id)=(j.instance_id,j.id,j.source_id)
 JOIN staffing.job_revision r ON (r.instance_id,r.object_id,r.record_id,r.revision)=(m.instance_id,m.object_id,m.record_id,m.revision)
-WHERE j.instance_id=$1 AND j.enterprise_id=$2
-  AND EXISTS (
-      SELECT FROM staffing.job_source_member hit
-      JOIN staffing.job_revision ref USING (instance_id,object_id,record_id,revision)
-      WHERE (hit.instance_id,hit.object_id,hit.source_id)=(j.instance_id,j.id,j.source_id)
-        AND (($3::boolean AND ref.data_job_function_id=$4::uuid)
-          OR (NOT $3::boolean AND ref.data_job_family_id=$4::uuid
-              AND ref.record_type<>'DEACTIVATE')))
 ORDER BY j.id,m.ordinal
 `
 
