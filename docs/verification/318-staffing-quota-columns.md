@@ -45,3 +45,18 @@
 两条升级路径分别使用原岗位样本的副本。路径一从主线 00089 正式程序出发，执行合流 upgrader 两次。004 清单由 130 降为 126，只退出本批的四个额度列。路径二从 00001–00088 加 00091 的正式程序出发，顺序补齐 00089 并同库重跑。004 清单由 127 降为 126，差集只有 `worktime.publication.fact`。两库各对账 14 个原来源、14 个原事件、22 份原回执及 10 条当前记录。两条路径各 47 次原主体和只读者的办理结果及原来源响应全部相同。两库的终态目录完全一致。[双向逐行与 HTTP 摘要](data/318-staffing-columns/quota-worktime-upgrade.json) · [两迁移合流后的目录](data/318-staffing-columns/after-00089-and-00091.tsv) · [额度旧值形态及缺键计数](data/318-staffing-columns/quota-shapes.tsv)
 
 在 `03242ca` 额外运行原到岗、留任占编和接续占编三个 DB/API 消费用例，均已通过。独立 Chromium 的 1440×900 岗位核编、部门同日调剂只读查回及双管理员保存通过。五项用例首轮有两项超时，岗位核编的读者登录停在根路径，记录删除的末段查询达到整例 90 秒。两项均在同一构建、同库、原断言下单独复验通过。所用选择为 `staffing313.spec.ts`、`staffing315.spec.ts` 和 `staffing315-allocation.spec.ts` 中对应的五项中文标题。合流后另以 `go test -tags=integration -timeout=20m -v ./internal/bootstrap -run '^Test(Staffing318(QuotaUpgrade|OriginalPositionQuota)|WorktimePublicationColumns.*)$'` 实测两个额度升级和非空工时原件升级。
+
+## 6 接入 00093 后的复验
+
+E 树的任职与占编规则迁移在 [PR #86](https://github.com/jacksonlee411/CHNHCM-P/pull/86) 合入 main `13d652313d32636c2877066675d13bb580900749`。D 树在 `4ca2e7ea66fc226015ab25662baf76a635663dcc` 纳入此提交。复核原资格规则的读写、旧账本的准入、M03 额度终态分派、sqlc、517 逐列登记和两树的历史记录。正式程序的迁移集合为 00001 至 00089 加 00091 和 00093。
+
+在含 14 个额度来源的 00088 旧库，由原管理员经 API 发布三份规则。首次发布的入职规则采用 JobOnly，第二份增加有终止日的兼任规则，第三份把入职规则更正为 PositionCounted。分别以原 E 程序和原 D 程序升级两个副本，核对管理员和只读者的当前规则、三个原版本、各自提交的查回结果，以及原额度来源和提交。正式合流 upgrader 在每个库各运行两次。
+
+| 起始账本 | 004 目录变化 | 额度 HTTP | 规则 HTTP 和成员 |
+| --- | --- | ---: | --- |
+| 00001–00089 加 00093 | 129 → 125，退出额度四列 | 47 次 | 14 次，原三个版本的 1、2、2 行逐行相同 |
+| 00001–00089 加 00091 | 126 → 125，退出 `staffing.assignment_policy_member.fact` | 47 次 | 14 次，原三个版本的 1、2、2 行逐行相同 |
+
+两条路径的原回复内容和状态均一致，各 14 个额度来源、14 个事件、22 份回执和 10 行当前索引逐键一致。首轮差集断言将 004 的制表符行按点分列名解析，原升级和逐行比较均已成功。更正对账工具后复核原输出，再完成反向实测。运行 `go test -count=1 -tags=integration -v ./internal/bootstrap -run '^Test(Staffing318QuotaUpgrade|Staffing318OriginalPositionQuota|Hire400AssignmentPolicyColumnUpgrade)$'`，三项真实升级测试均通过。[两个方向的原账本、行数及摘要](data/318-staffing-columns/quota-assignment-policy-upgrade.json) · [合流 004 目录](data/318-staffing-columns/after-00089-00091-00093.tsv)
+
+前一轮已提交候选 `b10914f398926815a815089d01e9d3afb56c6811` 对 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 的 `make ci-ready` 复验通过。两个 DB/API 测试和十个浏览器前置均实际执行成功。独立额度专项另跑 `315 (position|department) (admin|reader) 原生缩放`，首次因本机缺 Xvfb 未进入业务。补齐任务独立的 X11 运行依赖后，管理员和只读者在岗位与部门页面的四项原生缩放均通过。45317 更新前的数据库及原构建保存于仓外 `318-before-00093-z_ilpl1g`。该数据库的 SHA-256 为 `0effb086cee87591d2c03e7a144006dd340c21a7e0848c9661780352fe1365b5`，已独立恢复并由本批正式程序连续升级两次。最终候选、固定原址复查与远端分片见[额度 PR #90](https://github.com/jacksonlee411/CHNHCM-P/pull/90)。
