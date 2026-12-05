@@ -248,7 +248,7 @@ func (u *unit) GradeConsumerHeads(ctx context.Context) ([]d.Timeline, error) {
 	out := []d.Timeline{}
 	for _, k := range []d.Kind{d.Job, d.Ladder} {
 		// Derive reverse obligations from complete, sealed current heads.
-		rows, e := u.tx.Query(ctx, "SELECT head FROM "+table(k)+" WHERE instance_id=$1 AND enterprise_id=$2 ORDER BY id", u.store.Instance, ent.ID)
+		rows, e := u.tx.Query(ctx, headQuery(k)+" WHERE instance_id=$1 AND enterprise_id=$2 ORDER BY id", u.store.Instance, ent.ID)
 		if e != nil {
 			return nil, e
 		}

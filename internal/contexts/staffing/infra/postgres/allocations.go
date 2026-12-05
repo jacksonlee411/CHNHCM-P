@@ -38,13 +38,15 @@ func (u *unit) DepartmentMembers(ctx context.Context, id string) ([]d.AllocatedP
    AND q.target_kind='position'
  WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND EXISTS (
    SELECT 1 FROM staffing.position_read member
+   JOIN staffing.position_revision used USING(instance_id,object_id,record_id,revision)
    WHERE (member.instance_id,member.object_id,member.source_id)=(p.instance_id,p.id,p.source_id)
-     AND member.fact->'data'->>'departmentId'=$3
+     AND used.data_department_id::text=$3
  )
 )
-SELECT p.id,p.source_id,r.start_date::text,COALESCE(r.end_date::text,''),r.active,r.fact->'data'->>'departmentId',p.quota_snapshot
+SELECT p.id,p.source_id,r.start_date::text,COALESCE(r.end_date::text,''),r.active,v.data_department_id::text,p.quota_snapshot
 FROM department_positions p
 JOIN staffing.position_read r ON (r.instance_id,r.object_id,r.source_id)=(p.instance_id,p.id,p.source_id)
+JOIN staffing.position_revision v ON (v.instance_id,v.object_id,v.record_id,v.revision)=(r.instance_id,r.object_id,r.record_id,r.revision)
 ORDER BY p.id,r.start_date`, u.store.Instance, ent.ID, id)
 	if err != nil {
 		return nil, err

@@ -533,10 +533,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,93,94,99]::bigint[]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,93,94,98,99,105,110]::bigint[]
           OR ($1 AND (
+            -- Existing catalog release stages may precede the worktime or legal-purpose migration.
             (versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint)
-             AND versions[89:] <@ ARRAY[89,91,93,94,99]::bigint[])
+              AND array_remove(array_remove(array_remove(array_remove(versions[89:],91::bigint),89::bigint),94::bigint),99::bigint)
+                  IN (ARRAY[]::bigint[],ARRAY[93]::bigint[],ARRAY[93,98]::bigint[],ARRAY[93,98,105]::bigint[],ARRAY[93,98,105,110]::bigint[]))
             OR
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
@@ -594,6 +596,78 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND NOT EXISTS (
+              SELECT FROM (VALUES ('job',17),('position',21)) k(name,first_version)
+              CROSS JOIN (VALUES ('','head'),('_source','snapshot'),('_source','operation'),('_source','operator'),
+                  ('_revision','fact'),('_read','fact'),('_terminal','result'),('_selection','query'),('_outbox','event')) c(suffix,field)
+              LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.'||k.name||c.suffix) AND a.attname=c.field AND NOT a.attisdropped
+              WHERE CASE WHEN k.first_version=ANY(versions) AND NOT 105=ANY(versions)
+                         THEN a.attname IS NULL OR a.atttypid<>'jsonb'::regtype OR NOT a.attnotnull
+                         ELSE a.attname IS NOT NULL END)
+          AND NOT EXISTS (
+              SELECT FROM (VALUES ('job'),('position')) k(name)
+              CROSS JOIN (VALUES ('_source_member'),('_requested_grade'),('_publication'),('_record_details'),('_current_record'),
+                  ('_publication_event'),('_receipt'),('_selection_criteria'),('_submission_details'),('_published_head')) r(suffix)
+              WHERE (105=ANY(versions))<>(to_regclass('staffing.'||k.name||r.suffix) IS NOT NULL))
+          AND NOT EXISTS (
+              SELECT FROM (VALUES ('job'),('position')) k(name)
+              CROSS JOIN (VALUES ('_source','catalog_operation_fields'),('_source','catalog_operator_fields'),
+                  ('_revision','_revision_fields'),('_terminal','catalog_receipt_fields'),('_selection','catalog_selection_fields')) f(rel,func)
+              LEFT JOIN pg_proc p ON p.oid=to_regprocedure('staffing.'||
+                  CASE WHEN f.func='_revision_fields' THEN k.name||f.func ELSE f.func END||'(jsonb)')
+              WHERE CASE WHEN 105=ANY(versions) THEN p.oid IS NULL OR EXISTS (
+                  SELECT FROM unnest(p.proargnames,p.proallargtypes,p.proargmodes) fields(name,kind,mode)
+                  LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.'||k.name||f.rel) AND a.attname=fields.name AND NOT a.attisdropped
+                  WHERE fields.mode='t' AND (a.attname IS NULL OR a.atttypid<>fields.kind))
+                  ELSE p.oid IS NOT NULL END)
+          AND NOT EXISTS (
+              SELECT FROM (VALUES ('job'),('position')) k(name)
+              CROSS JOIN (VALUES ('_source','timeline_recorded','boolean'),('_source_member','ordinal','integer'),
+                  ('_source_member','revision','uuid'),('_requested_grade','grade_id','uuid'),('_outbox','event_type','text'),
+                  ('_outbox','event_action','text'),('_read','revision','uuid')) c(rel,col,kind)
+              LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.'||k.name||c.rel) AND a.attname=c.col AND NOT a.attisdropped
+              WHERE CASE WHEN 105=ANY(versions) THEN a.attname IS NULL OR a.atttypid<>c.kind::regtype ELSE a.attname IS NOT NULL END)
+          AND NOT EXISTS (
+              SELECT FROM (VALUES ('job'),('position')) k(name)
+              CROSS JOIN (VALUES ('submitted_name_en','text',false),('submitted_name_en_present','boolean',true)) c(col,kind,required)
+              LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.'||k.name||'_source')
+                  AND a.attname=c.col AND NOT a.attisdropped
+              WHERE (110=ANY(versions) AND a.attname IS NULL)
+                 OR ((to_regclass('staffing.'||k.name||'_submission_fields') IS NOT NULL)<>(a.attname IS NOT NULL))
+                 OR (a.attname IS NOT NULL AND (NOT 105=ANY(versions) OR a.atttypid<>c.kind::regtype OR a.attnotnull<>c.required)))
+          AND ((to_regclass('staffing.job_submission_fields') IS NULL)=(to_regclass('staffing.position_submission_fields') IS NULL))
+          AND NOT EXISTS (
+              SELECT FROM (VALUES ('job'),('position')) k(name)
+              WHERE (110=ANY(versions))<>EXISTS(SELECT FROM pg_constraint
+                  WHERE conrelid=to_regclass('staffing.'||k.name||'_source') AND conname=k.name||'_submitted_name_presence'
+                      AND contype='c' AND convalidated)
+                 OR (110=ANY(versions) AND to_regclass('staffing.'||k.name||'_submission_fields') IS NULL))
+          AND NOT EXISTS (
+              SELECT FROM (VALUES ('job'),('position')) k(name)
+              CROSS JOIN (VALUES ('_source_member','immutable_member'),('_source_member','publication_seal'),
+                  ('_requested_grade','immutable_member'),('_requested_grade','publication_seal'),('_outbox','publication_seal')) tr(rel,trig)
+              WHERE (105=ANY(versions))<>EXISTS(SELECT FROM pg_trigger t WHERE t.tgrelid=to_regclass('staffing.'||k.name||tr.rel)
+                  AND t.tgname=tr.trig AND t.tgenabled='O' AND NOT t.tgisinternal))
+          AND NOT EXISTS (
+              SELECT FROM (VALUES
+                ('version','operator','jsonb',true,true),('outbox','event','jsonb',true,true),('terminal','result','jsonb',true,true),
+                ('version','operator_subject_id','uuid',false,false),('version','operator_display_name','text',false,false),
+                ('version','operator_login','text',false,false),('version','operator_kind','text',false,false),
+                ('version','operator_identity_evidence','text',false,false),
+                ('version','operator_display_name_present','boolean',false,true),('version','operator_login_present','boolean',false,true),
+                ('outbox','event_type','text',false,false),('outbox','original_purpose','text',false,false),
+                ('terminal','outcome','text',false,true),('terminal','hierarchy_id','uuid',false,false),
+                ('terminal','source_id','uuid',false,false),('terminal','action','text',false,false),
+                ('terminal','failure_status','integer',false,false),('terminal','failure_code','text',false,false),
+                ('terminal','failure_message','text',false,false),('terminal','failure_field','text',false,false),
+                ('terminal','original_purpose','text',false,false)) col(tbl,name,kind,legacy,required)
+              LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.position_hierarchy_' || col.tbl)
+                AND a.attname=col.name AND NOT a.attisdropped
+              WHERE CASE WHEN 22=ANY(versions) AND col.legacy<>(98=ANY(versions))
+                         THEN a.attname IS NULL OR a.atttypid<>col.kind::regtype OR a.attnotnull<>col.required
+                         ELSE a.attname IS NOT NULL END)
+          AND (98=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE
+                conrelid=to_regclass('staffing.position_hierarchy_terminal') AND conname='hierarchy_receipt_source' AND convalidated)
           AND NOT EXISTS (
             SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
             CROSS JOIN (VALUES ('','head'),('_source','snapshot'),('_source','operation'),('_source','operator'),

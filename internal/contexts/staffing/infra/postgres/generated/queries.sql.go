@@ -110,6 +110,86 @@ func (q *Queries) ListClassificationReferenceFacts(ctx context.Context, arg List
 	return items, nil
 }
 
+const listDependentJobPeriods = `-- name: ListDependentJobPeriods :many
+WITH dependent_jobs AS MATERIALIZED (
+    SELECT DISTINCT j.instance_id, j.id, j.code, j.source_id, j.source_no
+    FROM staffing.job j
+    JOIN staffing.job_source_member hit ON (hit.instance_id,hit.object_id,hit.source_id)=(j.instance_id,j.id,j.source_id)
+    JOIN staffing.job_revision ref ON (ref.instance_id,ref.object_id,ref.record_id,ref.revision)=(hit.instance_id,hit.object_id,hit.record_id,hit.revision)
+    WHERE j.instance_id=$1 AND j.enterprise_id=$2
+      AND (($3::boolean AND ref.data_job_function_id=$4::uuid)
+        OR (NOT $3::boolean AND ref.data_job_family_id=$4::uuid
+            AND ref.record_type<>'DEACTIVATE'))
+)
+SELECT j.id::text AS job_id, j.code, j.source_id::text AS source_id, j.source_no,
+       m.record_id::text AS record_id, m.revision::text AS revision,
+       r.record_date::text AS start_date, coalesce(r.record_end::text,'')::text AS end_date,
+       r.record_type, coalesce(r.data_job_family_id::text,'')::text AS family_id,
+       coalesce(r.data_job_function_id::text,'')::text AS function_id
+FROM dependent_jobs j
+JOIN staffing.job_source_member m ON (m.instance_id,m.object_id,m.source_id)=(j.instance_id,j.id,j.source_id)
+JOIN staffing.job_revision r ON (r.instance_id,r.object_id,r.record_id,r.revision)=(m.instance_id,m.object_id,m.record_id,m.revision)
+ORDER BY j.id,m.ordinal
+`
+
+type ListDependentJobPeriodsParams struct {
+	InstanceID   string
+	EnterpriseID string
+	ByFunction   bool
+	ReferenceID  string
+}
+
+type ListDependentJobPeriodsRow struct {
+	JobID      string
+	Code       string
+	SourceID   string
+	SourceNo   int64
+	RecordID   string
+	Revision   string
+	StartDate  string
+	EndDate    string
+	RecordType string
+	FamilyID   string
+	FunctionID string
+}
+
+func (q *Queries) ListDependentJobPeriods(ctx context.Context, arg ListDependentJobPeriodsParams) ([]ListDependentJobPeriodsRow, error) {
+	rows, err := q.db.Query(ctx, listDependentJobPeriods,
+		arg.InstanceID,
+		arg.EnterpriseID,
+		arg.ByFunction,
+		arg.ReferenceID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDependentJobPeriodsRow{}
+	for rows.Next() {
+		var i ListDependentJobPeriodsRow
+		if err := rows.Scan(
+			&i.JobID,
+			&i.Code,
+			&i.SourceID,
+			&i.SourceNo,
+			&i.RecordID,
+			&i.Revision,
+			&i.StartDate,
+			&i.EndDate,
+			&i.RecordType,
+			&i.FamilyID,
+			&i.FunctionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGradeReferenceFacts = `-- name: ListGradeReferenceFacts :many
 SELECT h.id::text AS grade_id,h.code,r.start_date::text AS start_date,
  COALESCE(r.end_date::text,'')::text AS end_date,
@@ -299,7 +379,9 @@ func (q *Queries) LoadJobFunctionSource(ctx context.Context, arg LoadJobFunction
 }
 
 const loadJobHead = `-- name: LoadJobHead :one
-SELECT head FROM staffing.job WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3
+SELECT v.publication::jsonb FROM staffing.job h JOIN staffing.job_publication v
+  ON (v.instance_id,v.object_id,v.source_id)=(h.instance_id,h.id,h.source_id)
+WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND h.id=$3
 `
 
 type LoadJobHeadParams struct {
@@ -310,13 +392,13 @@ type LoadJobHeadParams struct {
 
 func (q *Queries) LoadJobHead(ctx context.Context, arg LoadJobHeadParams) ([]byte, error) {
 	row := q.db.QueryRow(ctx, loadJobHead, arg.InstanceID, arg.EnterpriseID, arg.ID)
-	var head []byte
-	err := row.Scan(&head)
-	return head, err
+	var v_publication []byte
+	err := row.Scan(&v_publication)
+	return v_publication, err
 }
 
 const loadJobSource = `-- name: LoadJobSource :one
-SELECT snapshot FROM staffing.job_source WHERE instance_id=$1 AND object_id=$2 AND source_id=$3
+SELECT publication::jsonb FROM staffing.job_publication WHERE instance_id=$1 AND object_id=$2 AND source_id=$3
 `
 
 type LoadJobSourceParams struct {
@@ -327,13 +409,15 @@ type LoadJobSourceParams struct {
 
 func (q *Queries) LoadJobSource(ctx context.Context, arg LoadJobSourceParams) ([]byte, error) {
 	row := q.db.QueryRow(ctx, loadJobSource, arg.InstanceID, arg.ObjectID, arg.SourceID)
-	var snapshot []byte
-	err := row.Scan(&snapshot)
-	return snapshot, err
+	var publication []byte
+	err := row.Scan(&publication)
+	return publication, err
 }
 
 const loadPositionHead = `-- name: LoadPositionHead :one
-SELECT head FROM staffing.position WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3
+SELECT v.publication::jsonb FROM staffing.position h JOIN staffing.position_publication v
+  ON (v.instance_id,v.object_id,v.source_id)=(h.instance_id,h.id,h.source_id)
+WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND h.id=$3
 `
 
 type LoadPositionHeadParams struct {
@@ -344,13 +428,13 @@ type LoadPositionHeadParams struct {
 
 func (q *Queries) LoadPositionHead(ctx context.Context, arg LoadPositionHeadParams) ([]byte, error) {
 	row := q.db.QueryRow(ctx, loadPositionHead, arg.InstanceID, arg.EnterpriseID, arg.ID)
-	var head []byte
-	err := row.Scan(&head)
-	return head, err
+	var v_publication []byte
+	err := row.Scan(&v_publication)
+	return v_publication, err
 }
 
 const loadPositionSource = `-- name: LoadPositionSource :one
-SELECT snapshot FROM staffing.position_source WHERE instance_id=$1 AND object_id=$2 AND source_id=$3
+SELECT publication::jsonb FROM staffing.position_publication WHERE instance_id=$1 AND object_id=$2 AND source_id=$3
 `
 
 type LoadPositionSourceParams struct {
@@ -361,7 +445,7 @@ type LoadPositionSourceParams struct {
 
 func (q *Queries) LoadPositionSource(ctx context.Context, arg LoadPositionSourceParams) ([]byte, error) {
 	row := q.db.QueryRow(ctx, loadPositionSource, arg.InstanceID, arg.ObjectID, arg.SourceID)
-	var snapshot []byte
-	err := row.Scan(&snapshot)
-	return snapshot, err
+	var publication []byte
+	err := row.Scan(&publication)
+	return publication, err
 }
