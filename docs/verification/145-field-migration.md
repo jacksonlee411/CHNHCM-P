@@ -47,6 +47,12 @@ B 固定环境原卷停在 00058，有 4 个法律实体和 4 份历史块，用
 - 从 00001–00088 加 00094 的 B 原账本升级，004 系统目录同样 130 → 129，该路径的唯一差异为 F 的 `worktime.publication.fact`。B 原来退出的用途列及其 4 份来源保持。原 4490 备份独立还原后跑两次，4 个原实体、4 份历史块及另外四张原表的行数和逐行摘要相同。
 - `TestCompensationUpgradeFromReleasedLedgers` 新增并实跑 `worktime_publication_release` 和 `standalone_purpose_columns`，两项通过。原 4490 构建 fd0a72b9 的两角色实体书签和删除前原件均复查通过。管理员在 75 行目录连续两次返回第 2 页的「职级」及「办理与历史」列组，查询者访问目录得到原 403。
 
+### 4.3 首次进入工资工作台的菜单点击
+
+受评候选 `8b2bd54025fc1f7ea675af81f2796ae6c0cb0842` 的浏览器 14/16 在首次通过「切换应用 → 工资」办理时等不到工作台标题。截图保留在原设置页，应用菜单仍开着。原管理员具有工资读权及薪酬权限。用同一候选服务、真实 PostgreSQL 和 Chromium，仅推迟返回正常的薪酬权限响应，在「工资」上按下鼠标、放行响应、原坐标松开。菜单把「薪酬管理」加入「工资」上方，按下和松开落在不同控件，页面留在设置。[首次失败分片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47467503580/job/145511022546) · [同点点击及逐次结果](data/145-columns/app-menu-gesture.json)
+
+产品提交 `f3959c0ddfeb2d2ea90882ad60679189fbf9bccf` 在本次打开的应用菜单末尾加入新获权入口，按当前权限移除失权入口；重新打开时使用当时的标准应用顺序。以原操作连续 4 次在原坐标进入工资工作台。永久浏览器回归使用真实权限响应，还核对了重开菜单时的次序。以 `make smoke SMOKE_PROFILE=smoke-517b-menu-targets SMOKE_FIXED_WEB=1` 在 Chromium 将新回归、工资首次进入及目录四类办理共跑两轮，合计 13 例通过，包括 5 个企业前置及 100%、原生 200% 的目录返回。共用入口、工资和目录外的业务读取沿用第 3 节及 4.2 节证据。[应用菜单](../../packages/ui/src/components/AppNavigation.tsx) · [真实工资入口回归](../../tests/e2e/payroll223.spec.ts)
+
 ## 5 职务系列与职类的迁移和读写复审
 
 本批受评起点 c60ff2e0，M03 产品提交 d41cc469。两个目录使用各自的原实例、对象和来源。每份来源保存有序成员，即使修订在前一份来源产生，也按本份来源的成员号还原。当前读模的来源和记录受成员外键保护。原提交仍按主体、提交号、摘要处理。目录输出、职务原采用及薪酬计划以原来源和该成员的确切修订取值。具名 SQL 字段装配成现有 Go 传输结构。经办摘要中的原 RFC3339 文本须保留其时区和小数位，登记时刻仍由原来源上的 timestamptz 提供。[迁移 00099](../../db/migrations/00099_staffing_classification_relations.sql) · [正常写入](../../internal/contexts/staffing/infra/postgres/classification.go) · [列表、读模重建与下游](../../db/queries/staffing/queries.sql)

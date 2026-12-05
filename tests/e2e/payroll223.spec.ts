@@ -136,6 +136,42 @@ test('223 首次进入工资工作台、取消建期及恢复无效查询', asyn
   await page.getByRole('button', { name: '重置查询' }).press('Enter');
   await expect(page.getByText('尚未建立工资期', { exact: true })).toBeVisible();
 });
+test('223 按住工资菜单时补到的薪酬权限保留点击位置', async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/compensation/access', async route => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  try {
+    await signIn(page);
+    const switchApp = page.getByRole('button', { name: '切换应用', exact: true });
+    await switchApp.click();
+    const payroll = page.getByRole('menuitem', { name: '工资', exact: true });
+    const compensation = page.getByRole('menuitem', { name: '薪酬管理', exact: true });
+    await expect(payroll).toBeVisible();
+    await expect(compensation).toHaveCount(0);
+    const point = await payroll.evaluate(element => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    });
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    release();
+    await expect(compensation).toBeVisible();
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[role="menuitem"]')?.textContent, point)).toBe('工资');
+    await page.mouse.up();
+    await expect(page).toHaveURL(/\/payroll\/workbench$/);
+    await expect(page.getByRole('heading', { name: '工资工作台', exact: true })).toBeVisible();
+    await switchApp.click();
+    const reopened = await page.getByRole('menuitem').allTextContents();
+    expect(reopened.indexOf('薪酬管理')).toBeGreaterThanOrEqual(0);
+    expect(reopened.indexOf('工资')).toBeGreaterThan(reopened.indexOf('薪酬管理'));
+  } finally {
+    release();
+  }
+});
 for (const annual of [false, true]) {
   test('223 ' + (annual ? '年薪原额与原生放大' : '月薪、原号查回与撤权'), async ({ page: initial }, info) => {
     test.setTimeout(180000);
