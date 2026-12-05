@@ -75,8 +75,8 @@ export type {Page} from '@playwright/test';
 // Manual recovery scenarios deliberately keep the first automatic lookup
 // pending. Subsequent lookups and writes still reach the real API. The 301
 // suite separately verifies automatic confirmation without this fault.
-export async function deferAutomaticConfirmation(page: Page) {
-  await page.addInitScript(() => {
+export async function deferAutomaticConfirmation(page: Page, loseDeleteResponse?: 'locations' | 'legal-entities') {
+  await page.addInitScript((deleteSegment) => {
     const original = window.fetch;
     const uncertain = new Set<string>();
     const attempted = new Set<string>();
@@ -96,8 +96,18 @@ export async function deferAutomaticConfirmation(page: Page) {
           status: 202, headers: { 'Content-Type': 'application/json' },
         });
       }
+      // Drop only the application's copy of the real delete receipt. Chromium
+      // keeps its ordinary module cache when the test refreshes the page.
+      const loseDelete = first && kind === deleteSegment && request.method === 'POST' && /\/records\/[^/]+\/delete$/.test(url.pathname);
+      const release = loseDelete && new Promise<void>(resolve => {
+        window.addEventListener('release-test-delete-response', () => resolve(), { once: true });
+      });
       try {
         const response = await original(request);
+        if (release && response.ok) {
+          await release;
+          throw new TypeError('Failed to fetch');
+        }
         if (identity && first && response.status >= 500) uncertain.add(identity);
         return response;
       } catch (error) {
@@ -105,7 +115,7 @@ export async function deferAutomaticConfirmation(page: Page) {
         throw error;
       }
     };
-  });
+  }, loseDeleteResponse);
 }
 
 // Current day is server metadata, not an editable view-date control.

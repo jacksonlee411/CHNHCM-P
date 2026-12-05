@@ -111,24 +111,21 @@ export async function checkCatalogReceipt(
   await page.getByRole('menuitem', { name: '删除记录', exact: true }).click();
   const region = page.getByRole('region', { name: (segment === 'locations' ? '地点' : '法律实体') + '提交结果' });
   const recover = region.getByRole('button', { name: '查看保存结果', exact: true });
-  let releaseResponse!: () => void;
-  const held = new Promise<void>(resolve => { releaseResponse = resolve; });
-  await page.route('**' + path + '/records/' + stop.targetRecordId + '/delete', async route => {
-    const response = await route.fetch();
+  const deletion = path + '/records/' + stop.targetRecordId + '/delete';
+  try {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === deletion),
+      button('确认删除').click(),
+    ]);
     expect(response.status()).toBe(200);
     expect(await response.json()).toMatchObject({
       targetRecordId: stop.targetRecordId, targetRevision: stop.targetRevision,
       selectedRecordId: original.selectedRecord.recordId,
     });
-    await held;
-    await route.abort('connectionreset');
-  }, { times: 1 });
-  try {
-    await button('确认删除').click();
     await expect(recover).toBeVisible();
     await expect(recover).toBeDisabled();
   } finally {
-    releaseResponse();
+    await page.evaluate(() => window.dispatchEvent(new Event('release-test-delete-response')));
   }
   await expect(recover).toBeEnabled();
   await page.reload({ waitUntil: 'domcontentloaded' });
