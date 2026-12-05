@@ -348,6 +348,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_classification_login", `ALTER TABLE staffing.job_family_source RENAME COLUMN operator_login TO missing_login`, `ALTER TABLE staffing.job_family_source RENAME COLUMN missing_login TO operator_login`},
+		{"unexpected_repacked_classification_history", `ALTER TABLE staffing.job_function_source ADD COLUMN snapshot text`, `ALTER TABLE staffing.job_function_source DROP COLUMN snapshot`},
 		{"missing_classification_member_ordinal", `ALTER TABLE staffing.job_function_source_member RENAME COLUMN ordinal TO missing_order`, `ALTER TABLE staffing.job_function_source_member RENAME COLUMN missing_order TO ordinal`},
 		{"unsealed_family_members", `ALTER TABLE staffing.job_family_source_member DISABLE TRIGGER sealed_member`, `ALTER TABLE staffing.job_family_source_member ENABLE TRIGGER sealed_member`},
 		{"classification_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=99`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(99,true)`},

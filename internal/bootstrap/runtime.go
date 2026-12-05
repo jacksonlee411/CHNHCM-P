@@ -597,8 +597,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
             CROSS JOIN (VALUES ('','head'),('_source','snapshot'),('_source','operation'),('_source','operator'),
                     ('_revision','fact'),('_read','fact'),('_selection','query'),('_outbox','event'),('_terminal','result')) legacy(suffix,col)
-            WHERE (to_regclass('staffing.'||d.tbl) IS NOT NULL AND NOT 99=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute
-                WHERE attrelid=to_regclass('staffing.'||d.tbl||legacy.suffix) AND attname=legacy.col AND atttypid='jsonb'::regtype AND NOT attisdropped))
+            LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.'||d.tbl||legacy.suffix) AND a.attname=legacy.col AND NOT a.attisdropped
+            WHERE CASE WHEN to_regclass('staffing.'||d.tbl) IS NOT NULL AND NOT 99=ANY(versions)
+                THEN a.atttypid IS DISTINCT FROM 'jsonb'::regtype ELSE a.attname IS NOT NULL END)
           AND NOT EXISTS (
             SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
             CROSS JOIN (VALUES ('_source','member_count','integer'),('_source','created_xid','xid8'),('_source','action','text'),
@@ -607,6 +608,22 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 ('_terminal','outcome','text'),('_selection','search_term','text')) col(suffix,name,typ)
             WHERE (99=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('staffing.'||d.tbl||col.suffix)
                     AND attname=col.name AND atttypid=col.typ::regtype AND NOT attisdropped))
+          -- Each transport reader declares the complete named SQL shape written by the application.
+          AND NOT EXISTS (
+            SELECT FROM (VALUES ('_revision','record'),('_source','operator'),('_source','command'),
+                ('_terminal','receipt'),('_selection','query')) f(suffix,shape)
+            LEFT JOIN pg_proc p ON p.oid=to_regprocedure('staffing.classification_'||f.shape||'_fields(jsonb)')
+            WHERE (99=ANY(versions))<>(p.oid IS NOT NULL) OR EXISTS (
+                SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
+                CROSS JOIN unnest(p.proargnames,p.proallargtypes,p.proargmodes) col(name,typ,mode)
+                LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.'||d.tbl||f.suffix)
+                    AND a.attname=col.name AND NOT a.attisdropped
+                WHERE col.mode='t' AND a.atttypid IS DISTINCT FROM col.typ))
+          AND NOT EXISTS (
+            SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
+            CROSS JOIN (VALUES ('_read','_source_member'),('_source_member','_source'),('_source_member','_revision')) f(suffix,target)
+            WHERE (99=ANY(versions))<>EXISTS (SELECT FROM pg_constraint WHERE contype='f' AND convalidated
+                AND conrelid=to_regclass('staffing.'||d.tbl||f.suffix) AND confrelid=to_regclass('staffing.'||d.tbl||f.target)))
           AND NOT EXISTS (
             SELECT FROM unnest(ARRAY['record','source','receipt','draft','member','identity','timeline','current','read','event']) v(name)
             WHERE (99=ANY(versions)) <> (to_regclass('staffing.classification_'||v.name) IS NOT NULL))
