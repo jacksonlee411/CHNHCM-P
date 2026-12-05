@@ -123,7 +123,7 @@ func (s *Store) state(ctx context.Context, u *unit, id string, history bool) (ou
 		out.Sources = append(out.Sources, source)
 	}
 	if history {
-		rows, e := u.tx.Query(ctx, `SELECT result,id::text,status FROM payroll.trial WHERE instance_id=$1 AND assignment_id=$2 ORDER BY save_order DESC NULLS LAST,recorded_at DESC,id DESC`, s.Instance, id)
+		rows, e := u.tx.Query(ctx, `SELECT payroll.trial_original_result(instance_id,id),id::text,status FROM payroll.trial WHERE instance_id=$1 AND assignment_id=$2 ORDER BY save_order DESC NULLS LAST,recorded_at DESC,id DESC`, s.Instance, id)
 		if e != nil {
 			return out, e
 		}
@@ -231,7 +231,7 @@ func (s *Store) syncSource(ctx context.Context, u *unit, id, person, purpose str
 			claimed = in.Delivery
 		}
 		var same bool
-		e = u.tx.QueryRow(ctx, `SELECT envelope=$4::jsonb AND delivery_id=$5 FROM payroll.inbox WHERE instance_id=$1 AND source_id=$2 AND version=$3`, s.Instance, id, v, event, claimed).Scan(&same)
+		e = u.tx.QueryRow(ctx, `SELECT payroll.received_delivery_value(instance_id,delivery_id)=$4::jsonb AND delivery_id=$5 FROM payroll.inbox WHERE instance_id=$1 AND source_id=$2 AND version=$3`, s.Instance, id, v, event, claimed).Scan(&same)
 		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 			return nil, e
 		}
@@ -244,7 +244,7 @@ func (s *Store) syncSource(ctx context.Context, u *unit, id, person, purpose str
 		if e == nil {
 			continue
 		}
-		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.inbox(instance_id,source_id,version,delivery_id,envelope) VALUES($1,$2,$3,$4,$5)", s.Instance, id, v, event.ID, event)
+		_, e = u.tx.Exec(ctx, insertDelivery, s.Instance, id, v, event.ID, event)
 		if e != nil {
 			return nil, e
 		}
@@ -263,7 +263,7 @@ func (s *Store) syncSource(ctx context.Context, u *unit, id, person, purpose str
 	if in == nil || in.Version > adopted {
 		for v := adopted + 1; v <= head; v++ {
 			var event c.Delivery
-			e = u.tx.QueryRow(ctx, "SELECT envelope FROM payroll.inbox WHERE instance_id=$1 AND source_id=$2 AND version=$3", s.Instance, id, v).Scan(&event)
+			e = u.tx.QueryRow(ctx, "SELECT payroll.received_delivery_value(instance_id,delivery_id) FROM payroll.inbox WHERE instance_id=$1 AND source_id=$2 AND version=$3", s.Instance, id, v).Scan(&event)
 			if errors.Is(e, pgx.ErrNoRows) {
 				break
 			}
@@ -363,7 +363,7 @@ func (s *Store) adopt(ctx context.Context, u *unit, event c.Delivery, maps []p.M
 			return conflict("下发前驱与已采用序列不符")
 		}
 	}
-	_, e := u.tx.Exec(ctx, "INSERT INTO payroll.adoption(instance_id,source_id,version,id,mappings) VALUES($1,$2,$3,$4,$5)", s.Instance, id, v, f.NewID(), maps)
+	_, e := u.tx.Exec(ctx, insertAdoption, s.Instance, id, v, f.NewID(), maps)
 	if e != nil {
 		return e
 	}

@@ -65,6 +65,7 @@
 | [031 薪酬经办职责与管理范围实施方案](../../archive/plans/031-assignment-base-pay-write-access.md) | in_review | completed | 物理归档 |
 | [033 X03 权限管理静态原型图设计计划](../../archive/plans/033-access-management-prototype-design.md) | in_review | completed | 物理归档 |
 | [036 工资核算员按主体、核算配置与工资组授权实施方案](../../archive/plans/036-payroll-group-authorization.md) | active | completed | 物理归档 |
+| [037 授权与工资结算存量字段整改](../../archive/plans/037-access-payroll-column-remediation.md) | active | completed | 物理归档 |
 | [100 页面体验优化实施计划](../../archive/plans/100-ui-experience-improvement.md) | active | completed | 物理归档 |
 | [102 M02维护日志与专用表单体验修订](../../archive/plans/102-bu-maintenance-usability.md) | active | completed | 物理归档 |
 | [104 统一更正记录入口实施](../../archive/plans/104-unified-record-correction.md) | active | completed | 物理归档 |
@@ -153,7 +154,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（115）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（52）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
+[业务验收（118）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（52）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -165,6 +166,9 @@
 | 410、517、312 | [CHNHCM-410 岗位管理汇报字段整改实测](../../verification/410-position-hierarchy-columns.md) | 2026-12-05 定稿 | 00098 的 3 列完成实库和原址复验。 | 本仓报告，部分原件需权限 |
 | 410、517、308、312、315 | [CHNHCM-410 职务与岗位字段整改实测](../../verification/410-job-position-columns.md) | 2026-12-05 定稿 | 00105 的 18 列完成实库和原址复验。 | 本仓报告，部分原件需权限 |
 | 410、517、313、401 | [CHNHCM-410 任职与占编规则字段整改实测](../../verification/410-assignment-policy-columns.md) | 2026-12-05 定稿 | 00093 完成任职与占编规则一列的实库整改，原固定库 36 条成员及原号可查。 | 本仓报告 |
+| 003、004、025、037、221、517 | [CHNHCM-037 税务评估和参缴义务原件整改验证](../../verification/037-statutory-original-columns.md) | 2026-12-05 定稿 | 两列在 00092 退出，11 份保留税费原件两次完整相等，固定环境原书签可用。 | 本仓报告，部分原件需权限 |
+| 003、004、025、028、037、221、517、518 | [CHNHCM-037 工资与逐份授权的原件对账](../../verification/037-payroll-access-original-columns.md) | 2026-12-05 定稿 | 198 份工资原件、81 份有值授权字段逐行对平。五种实库账本及两个原址升级重跑，14 个浏览器用例通过。 | 本仓报告，部分原件需权限 |
+| 003、004、025、037、221、517 | [CHNHCM-037 付款与成本六列验证](../../verification/037-fulfillment-original-columns.md) | 2026-12-05 定稿 | 新装及旧库重跑对平 45 份原件，付款累计及过账前原回执可查。首败修复后两个 DB/API 和十个浏览器预检通过。 | 本仓报告，部分原件需权限 |
 | 516、514、012、207、212、505 | [CHNHCM-516 八项跨对象维护交互验收](../../verification/516-cross-object-maintenance.md) | 2026-12-04 定稿 | 八项关闭。08、09 继续调查目录归属。 | 本仓报告 |
 | 515、514、012、212、401、507 | [CHNHCM-515 四项跨对象交互验收](../../verification/515-priority-cross-object-acceptance.md) | 2026-12-04 定稿 | 514 的 01、10、12、19 已关闭。21 项浏览器、13 个定向集成根用例通过，末两轮无新增。 | 本仓报告 |
 | 514、515、012、316 | [CHNHCM-514 目录与招聘录用五项候选验收](../../verification/514-catalog-and-recruiting-acceptance.md) | 2026-12-04 定稿 | 五项本地候选通过。连续两轮各通过 make check、目录实库集成和 32 个浏览器用例，均无新增问题。正式采纳后回写 514 台账。 [后续记录](../../verification/514-catalog-adoption.md) | 本仓报告 |

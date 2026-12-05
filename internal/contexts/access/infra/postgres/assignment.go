@@ -62,8 +62,8 @@ func versionEvent(ctx context.Context, tx pgx.Tx, instance, actor, request, kind
 
 const issueAssignmentSQL = `INSERT INTO access.grant_assignment(instance_id,grant_id,principal_id,source,purpose,valid_from,valid_until,revision)
  VALUES($1,$2,$3,$4,$5,$6,$7,1)`
-const appendRevisionSQL = `INSERT INTO access.grant_revision(instance_id,grant_id,revision,role_id,scope_id,fields_id,operation,actor_id,request_id,recorded_at,command)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp(),$10)`
+const appendRevisionSQL = `INSERT INTO access.grant_revision(instance_id,grant_id,revision,role_id,scope_id,fields_id,operation,actor_id,request_id,recorded_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp())`
 
 // ChangeAssignment serializes one subject's mutations. Every business request
 // locks the same row before resolving its version dependencies.
@@ -90,7 +90,7 @@ func changeAssignment(ctx context.Context, tx pgx.Tx, instance string, c access.
 	}
 	var revision int64
 	var same bool
-	err = tx.QueryRow(ctx, `SELECT revision,command=$3::jsonb FROM access.grant_revision WHERE instance_id=$1 AND request_id=$2`, instance, c.RequestID, payload).Scan(&revision, &same)
+	err = tx.QueryRow(ctx, `SELECT revision,access.original_command(instance_id,request_id) IS NOT DISTINCT FROM $3::jsonb FROM access.grant_revision WHERE instance_id=$1 AND request_id=$2`, instance, c.RequestID, payload).Scan(&revision, &same)
 	if err == nil {
 		if !same {
 			return 0, errors.New("submission already used with different content")
@@ -136,7 +136,7 @@ func changeAssignment(ctx context.Context, tx pgx.Tx, instance string, c access.
 	}
 	revision++
 	if c.Operation == "issue" {
-		_, err = tx.Exec(ctx, `INSERT INTO access.grant_assignment(instance_id,grant_id,principal_id,source,purpose,valid_from,valid_until,revision,attribution) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8)`, instance, c.ID, c.Subject, c.Source, purpose, c.ValidFrom, c.ValidUntil, c.Attribution)
+		_, err = tx.Exec(ctx, `INSERT INTO access.grant_assignment(instance_id,grant_id,principal_id,source,purpose,valid_from,valid_until,revision,attribution_selection_id) VALUES($1,$2,$3,$4,$5,$6,$7,1,access.capture_attribution($1,$2,NULL,NULL,$8::jsonb))`, instance, c.ID, c.Subject, c.Source, purpose, c.ValidFrom, c.ValidUntil, c.Attribution)
 	} else {
 		_, err = tx.Exec(ctx, `UPDATE access.grant_assignment SET revision=$3 WHERE instance_id=$1 AND grant_id=$2`, instance, c.ID, revision)
 	}
@@ -144,7 +144,7 @@ func changeAssignment(ctx context.Context, tx pgx.Tx, instance string, c access.
 		return 0, err
 	}
 	if c.Operation == "issue" && c.PayScope != nil {
-		_, err = tx.Exec(ctx, `INSERT INTO access.query_target(instance_id,grant_id,purpose,pay_scope) VALUES($1,$2,$3,$4)`, instance, c.ID, purpose, c.PayScope)
+		_, err = tx.Exec(ctx, `INSERT INTO access.query_target(instance_id,grant_id,purpose,salary_selection_id) VALUES($1,$2,$3,access.capture_salary($1,$2,NULL,NULL,$4::jsonb))`, instance, c.ID, purpose, c.PayScope)
 		if err != nil {
 			return 0, err
 		}
@@ -156,7 +156,11 @@ func changeAssignment(ctx context.Context, tx pgx.Tx, instance string, c access.
 			return 0, err
 		}
 	}
-	_, err = tx.Exec(ctx, appendRevisionSQL, instance, c.ID, revision, binding.Role, binding.Scope, binding.Fields, c.Operation, nullable(c.Actor), c.RequestID, payload)
+	_, err = tx.Exec(ctx, appendRevisionSQL, instance, c.ID, revision, binding.Role, binding.Scope, binding.Fields, c.Operation, nullable(c.Actor), c.RequestID)
+	if err != nil {
+		return 0, err
+	}
+	_, err = tx.Exec(ctx, "SELECT access.capture_assignment_input($1,$2,$3,$4::jsonb)", instance, c.ID, c.RequestID, payload)
 	if err != nil {
 		return 0, err
 	}
@@ -212,7 +216,7 @@ func queueInitialGrant(batch *pgx.Batch, instance, id, subject, kind, scope, act
 	if source == "migration" {
 		batch.Queue(`INSERT INTO access.grant_revision(instance_id,grant_id,revision,role_id,scope_id,fields_id,operation) VALUES($1,$2,1,$2,$2,$2,'issue')`, instance, id)
 	} else {
-		batch.Queue(appendRevisionSQL, instance, id, 1, id, id, id, "issue", nil, foundation.NewID(), nil)
+		batch.Queue(appendRevisionSQL, instance, id, 1, id, id, id, "issue", nil, foundation.NewID())
 	}
 }
 

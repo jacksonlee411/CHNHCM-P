@@ -352,10 +352,10 @@ func TestBasePayScopeTwoSessions(t *testing.T) {
 				want, n = 403, 0
 			}
 			if r := <-retract; r.e != nil || r.status != 200 {
-				t.Fatal("撤销", r)
+				t.Fatalf("撤销返回 %d，传输错误 %v", r.status, r.e)
 			}
 			if r := <-save; r.e != nil || r.status != want {
-				t.Fatal("保存", r)
+				t.Fatalf("保存返回 %d，预期 %d，传输错误 %v", r.status, want, r.e)
 			}
 			p.root.call("GET", "/api/v1/access/submissions/"+revoke.Request, nil, "", 200)
 			if n == 0 && p.salaryFacts(term) != before {

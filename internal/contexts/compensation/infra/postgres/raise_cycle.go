@@ -104,8 +104,8 @@ const raiseReceiptInsert = `INSERT INTO compensation.raise_receipt(instance_id,s
  AS r("cycleId" uuid,"lineId" uuid,version integer,"awardId" uuid,revision uuid)`
 
 func (s *Store) saveRaiseReceipt(ctx context.Context, u *unit, key, resource string, input any, write func() (c.RaiseReceipt, error)) (c.RaiseReceipt, error) {
-	return dbtx.CommandReceiptSQL(ctx, pgx.Identifier{"compensation", "raise_receipt"},
-		"SELECT digest,"+raiseReceiptResult+raiseReceiptWhere, raiseReceiptInsert, s.Instance, u.guard.Principal().ID, key, resource, input, write)
+	return dbtx.RecordedCommand(ctx, pgx.Identifier{"compensation", "raise_receipt"},
+		s.Instance, u.guard.Principal().ID, key, resource, input, "SELECT digest,"+raiseReceiptResult+raiseReceiptWhere, raiseReceiptInsert, write)
 }
 
 func (s *Store) raiseCycle(ctx context.Context, u *unit, id string) (cycle c.RaiseCycle, err error) {

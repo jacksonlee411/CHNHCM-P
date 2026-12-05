@@ -61,12 +61,12 @@ func (s *Store) bonusLines(ctx context.Context, u *unit, grants []c.BonusGrant, 
 		amount := big.NewRat(g.Cents, 100)
 		day, _ := time.Parse(time.DateOnly, g.Effective)
 		period := f.Period{From: g.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
-		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.bonus_adoption(instance_id,grant_id,id,fact) VALUES($1,$2,$3,$4) ON CONFLICT(instance_id,grant_id,source_revision) DO NOTHING", s.Instance, g.ID, f.NewID(), g)
+		_, e = u.tx.Exec(ctx, insertBonus, s.Instance, g.ID, f.NewID(), g)
 		if e != nil {
 			return nil, e
 		}
 		var adoption string
-		if e = u.tx.QueryRow(ctx, "SELECT id::text FROM payroll.bonus_adoption WHERE instance_id=$1 AND grant_id=$2 AND source_revision=$3 AND fact=$4", s.Instance, g.ID, revision, g).Scan(&adoption); e != nil {
+		if e = u.tx.QueryRow(ctx, "SELECT id::text FROM payroll.bonus_adoption WHERE instance_id=$1 AND grant_id=$2 AND source_revision=$3 AND payroll.adopted_bonus_value(instance_id,id)=$4::jsonb", s.Instance, g.ID, revision, g).Scan(&adoption); e != nil {
 			return nil, e
 		}
 		shares := new(big.Rat)

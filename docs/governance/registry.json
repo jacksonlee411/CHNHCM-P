@@ -1396,6 +1396,44 @@
       }
     },
     {
+      "id": "CHNHCM-037",
+      "title": "授权与工资结算存量字段整改",
+      "path": "docs/archive/plans/037-access-payroll-column-remediation.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "A 分支及授权、工资、税务、参缴、付款、成本各表所属域",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "X03",
+        "M10",
+        "M11",
+        "M12",
+        "M14",
+        "M15"
+      ],
+      "scope": "517 分配给 A 的 22 列与两个工资归属增项，逐修订迁存并核对公开读取、原采用、回执与固定库。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-05",
+        "reviewer": "Codex",
+        "scope": "按原身份、权限与用途逐列复查数据、四轮评审、六笔迁移及收尾交接。",
+        "result": "accepted",
+        "evidence": "docs/archive/plans/037-access-payroll-column-remediation.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-12-05",
+        "reason": "A 的 22 个基线列与 2 个计薪归属增项已逐列完成新装、旧库升级、原件及回执对账、正常办理、原址复查。六笔前向迁移在同一 PR 核验最终候选。"
+      },
+      "archive": {
+        "date": "2026-12-05",
+        "previous_path": "docs/plans/037-access-payroll-column-remediation.md",
+        "reason": "037 第 5 节逐项移交领域合同、迁移号及三份实库证据。517 维护全仓逐列清单。"
+      }
+    },
+    {
       "id": "CHNHCM-100",
       "title": "页面体验优化实施计划",
       "path": "docs/archive/plans/100-ui-experience-improvement.md",
@@ -34386,6 +34424,179 @@
         ],
         "conclusion": "00105 的 18 列完成实库和原址复验。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/037-statutory-original-columns.md",
+        "related_documents": [
+          "CHNHCM-003",
+          "CHNHCM-004",
+          "CHNHCM-025",
+          "CHNHCM-037",
+          "CHNHCM-221",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "ecb4d4aba7ef037f62712621a38f699bae92dcce",
+        "working_tree": "clean",
+        "change_description": "以正式产品提交复验税务、参缴两列及其原修订读取。",
+        "environment": "wt-dev-a，PostgreSQL 18.6，Go HTTP、Chromium、两套 A 固定原址。",
+        "scope": "00092 新装、带历史旧库、失败回滚、正式重跑、撤权、原号和两域下游采用。",
+        "purpose": "acceptance",
+        "conclusion": "两列在 00092 退出，11 份保留税费原件两次完整相等，固定环境原书签可用。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "226 升级测试以四个空对象充当原件，被缺失字段检查拒绝。",
+            "result": "failed",
+            "evidence": "docs/verification/037-statutory-original-columns.md"
+          },
+          {
+            "check": "补入旧合同真实形态；实际命中的七个 DB/API 顶层用例及六个浏览器用例通过。",
+            "result": "passed",
+            "evidence": "docs/verification/037-statutory-original-columns.md"
+          },
+          {
+            "check": "旧库漏迁回滚、两次对账、两处备份及原址复核。",
+            "result": "passed",
+            "evidence": "docs/verification/037-statutory-original-columns.md"
+          }
+        ],
+        "limitations": [
+          "生产、真实员工或外部报税与缴费渠道不在该批实测范围。固定库旧数据中这两张表为空；历史原件来自保留主线备份和合成升级库。"
+        ]
+      },
+      {
+        "path": "docs/verification/037-fulfillment-original-columns.md",
+        "related_documents": [
+          "CHNHCM-003",
+          "CHNHCM-004",
+          "CHNHCM-025",
+          "CHNHCM-037",
+          "CHNHCM-221",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "eb64b878e987610d93d925b80a38035957cbd706",
+        "working_tree": "clean",
+        "change_description": "六列付款与成本原件按请求、来源、修订和成员重建，新装与五份旧库逐行比较。",
+        "environment": "wt-dev-a，PostgreSQL 18.6，Go HTTP、Chromium、两套 A 固定原址。",
+        "scope": "00101 付款与成本六列。核对五份旧库、付款到账与重放、成本收件分录、过账、撤权和两个固定原址。",
+        "purpose": "acceptance",
+        "conclusion": "新装及旧库重跑对平 45 份原件，付款累计及过账前原回执可查。首败修复后两个 DB/API 和十个浏览器预检通过。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "按原请求、来源、修订和成员核对六列。",
+            "result": "passed",
+            "evidence": "docs/verification/037-fulfillment-original-columns.md"
+          },
+          {
+            "check": "新装、五份旧库、故障回滚和重试均实测。",
+            "result": "passed",
+            "evidence": "docs/verification/037-fulfillment-original-columns.md"
+          },
+          {
+            "check": "五个实库业务和六个浏览器用例通过。",
+            "result": "passed",
+            "evidence": "docs/verification/037-fulfillment-original-columns.md"
+          },
+          {
+            "check": "两个固定用户原址完成备份、恢复及书签复查。",
+            "result": "passed",
+            "evidence": "docs/verification/037-fulfillment-original-columns.md"
+          },
+          {
+            "check": "同一连接重跑时临时函数重名。",
+            "result": "failed",
+            "evidence": "docs/verification/037-fulfillment-original-columns.md"
+          },
+          {
+            "check": "00101 显式清理会话函数，原连接与两个前置升级用例复验通过。",
+            "result": "passed",
+            "evidence": "docs/verification/037-fulfillment-original-columns.md"
+          }
+        ],
+        "limitations": [
+          "本地支付与总账使用合同约定的测试渠道。"
+        ]
+      },
+      {
+        "path": "docs/verification/037-payroll-access-original-columns.md",
+        "related_documents": [
+          "CHNHCM-003",
+          "CHNHCM-004",
+          "CHNHCM-025",
+          "CHNHCM-028",
+          "CHNHCM-037",
+          "CHNHCM-221",
+          "CHNHCM-517",
+          "CHNHCM-518"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "4c1673db8760282a9f14d7304a98cf834f6944d5",
+        "working_tree": "clean",
+        "change_description": "按原输入、采用、业务修订与逐份授权对账，单列两个计薪归属增项。",
+        "environment": "wt-dev-a，PostgreSQL 18.6，Go HTTP、Chromium、两套 A 固定原址。",
+        "scope": "00106–00109 工资 11 列、授权 3 列加 2 个增项。覆盖 00088、独立账本、故障回滚、当前授权及原号重试。",
+        "purpose": "acceptance",
+        "conclusion": "198 份工资原件、81 份有值授权字段逐行对平。五种实库账本及两个原址升级重跑，14 个浏览器用例通过。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "旧授权的范围明细尚未恢复时，数据库转储还原失败。",
+            "result": "failed",
+            "evidence": "docs/verification/037-payroll-access-original-columns.md"
+          },
+          {
+            "check": "候选转储恢复对平，部门选择在事务提交时校验。",
+            "result": "passed",
+            "evidence": "docs/verification/037-payroll-access-original-columns.md"
+          },
+          {
+            "check": "旧命令日期及选择分别出现缺省和显式空时，对账拒绝一行。",
+            "result": "failed",
+            "evidence": "docs/verification/037-payroll-access-original-columns.md"
+          },
+          {
+            "check": "修复四项原字段的出现状态，同一原库升级后重跑。",
+            "result": "passed",
+            "evidence": "docs/verification/037-payroll-access-original-columns.md"
+          },
+          {
+            "check": "F 与 A 五种历史账本、四项未知键和缺少一行回填，完成原件核对及修复后重跑。",
+            "result": "passed",
+            "evidence": "docs/verification/037-payroll-access-original-columns.md"
+          },
+          {
+            "check": "最早的业务浏览器候选止于地理目录前置，业务未执行。",
+            "result": "failed",
+            "evidence": "docs/verification/037-payroll-access-original-columns.md"
+          },
+          {
+            "check": "授予无归属时直接返回空值，重跑 5 个企业前置与 9 个桌面业务用例通过。",
+            "result": "passed",
+            "evidence": "docs/verification/037-payroll-access-original-columns.md"
+          },
+          {
+            "check": "基于真实到期时刻的 403、试算明细按原号隔离、更正和原提交重送均通过。",
+            "result": "passed",
+            "evidence": "docs/verification/037-payroll-access-original-columns.md"
+          },
+          {
+            "check": "从 4627、4631 原址分别验证可恢复的原数据，更新后原授权及工资书签逐项一致。",
+            "result": "passed",
+            "evidence": "docs/verification/037-payroll-access-original-columns.md"
+          }
+        ],
+        "limitations": [
+          "使用本地开发用合成工资、税费、付款与授权。实际范围按验证记录逐项登记。"
+        ]
       }
     ]
   },

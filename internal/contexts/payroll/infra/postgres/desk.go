@@ -444,7 +444,7 @@ func (s *Store) periodSource(ctx context.Context, u *unit, event c.Delivery, spa
 }
 
 func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p.PayPeriod, all bool) ([]p.TrialSummary, error) {
-	sql := `SELECT id::text,status,result,recorded_at FROM payroll.trial
+	sql := `SELECT id::text,status,payroll.trial_original_result(instance_id,id),recorded_at FROM payroll.trial
  WHERE instance_id=$1 AND period_id=$2 AND assignment_id=$3 ORDER BY save_order DESC NULLS LAST,recorded_at DESC,id DESC`
 	general, e := u.permits(ctx, "read", id, "")
 	if e != nil {
