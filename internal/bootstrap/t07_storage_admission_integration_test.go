@@ -176,15 +176,21 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := newStaffingMigrationPool(t)
 			ctx := t.Context()
-			prior := hireMigrationSet(t, func(version string) bool {
+			inRelease := func(version string) bool {
 				return version <= tc.prefix || slices.Contains(tc.extra, version)
-			})
-			must(t, bootstrap.Migrate(ctx, pool, prior))
-			if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
-				t.Fatal("runtime admitted an incomplete release")
 			}
-			_, err := pool.Exec(ctx, "CREATE TABLE public.prior_ledger AS TABLE public.goose_db_version")
-			must(t, err)
+			prior := hireMigrationSet(t, inRelease)
+			hasSettlementOriginals := tc.prefix >= "00108" || slices.Contains(tc.extra, "00108")
+			seedSchema := prior
+			if hasSettlementOriginals {
+				// Record the two-post batch while the original payroll writer is available.
+				// Then take it through the released payroll migrations before testing this upgrade.
+				seedSchema = hireMigrationSet(t, func(version string) bool {
+					return version < "00108" && inRelease(version)
+				})
+			}
+			must(t, bootstrap.Migrate(ctx, pool, seedSchema))
+			var err error
 			var sampleSQL, upgradedSampleSQL string
 			switch {
 			case slices.Contains(tc.extra, "00084"):
@@ -255,6 +261,22 @@ INSERT INTO payroll.trial_batch SELECT instance_id,subject_id,gen_random_uuid(),
 					sampleSQL = upgradedSampleSQL
 				}
 			}
+			if hasSettlementOriginals {
+				must(t, bootstrap.Migrate(ctx, pool, prior))
+				var originalsMatch bool
+				must(t, pool.QueryRow(ctx, "WITH actual AS ("+sampleSQL+`) SELECT
+					(SELECT count(*) FROM public.release_sample) = 3
+					AND NOT EXISTS (TABLE public.release_sample EXCEPT ALL TABLE actual)
+					AND NOT EXISTS (TABLE actual EXCEPT ALL TABLE public.release_sample)`).Scan(&originalsMatch))
+				if !originalsMatch {
+					t.Fatal("released payroll ledger did not preserve both original trials and their batch")
+				}
+			}
+			if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
+				t.Fatal("runtime admitted an incomplete release")
+			}
+			_, err = pool.Exec(ctx, "CREATE TABLE public.prior_ledger AS TABLE public.goose_db_version")
+			must(t, err)
 			for range 2 {
 				must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 				must(t, bootstrap.CheckCurrentStorage(ctx, pool))
