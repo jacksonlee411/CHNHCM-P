@@ -15,13 +15,13 @@ import (
 // which later relationship decisions were known in that edition.
 func (u *unit) probationAt(ctx context.Context, a h.Action, version, day string) (state h.ProbationState, err error) {
 	err = u.tx.QueryRow(ctx, `SELECT coalesce(
-     (SELECT rr.adoption->>'trialStart' FROM staffing.employment_action origin JOIN staffing.employment_action_revision rr
+     (SELECT rr.entry_trial_start::text FROM staffing.employment_action origin JOIN staffing.employment_revision_details rr
       ON (rr.instance_id,rr.action_id,rr.revision)=(origin.instance_id,origin.id,origin.revision)
       WHERE origin.instance_id=$1 AND origin.employment_id=$2 AND origin.kind IN ('Hire','Rehire')),
      max(r.business_date::text) FILTER(WHERE evt.kind='ProbationStart'),''),
      coalesce(max(r.business_date::text) FILTER(WHERE evt.kind='ConfirmEmployment'),'')
      FROM staffing.assignment_member m JOIN staffing.employment_action evt ON (evt.instance_id,evt.id)=(m.instance_id,m.action_id)
-     JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
+     JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
      WHERE m.instance_id=$1 AND m.assignment_id=$3 AND m.version=$4`, u.store.Instance, a.Employment, a.Assignment, version).Scan(&state.Start, &state.Confirmed)
 	return state.At(day), err
 }
@@ -33,17 +33,17 @@ type relationDepartment struct {
 
 func (u *unit) relationDepartments(ctx context.Context, employment, day string) ([]relationDepartment, error) {
 	rows, e := u.tx.Query(ctx, `WITH daily AS (
-      SELECT t.id,head.version,s.department_id,s.adoption->>'departmentName' AS name,
+      SELECT t.id,head.version,s.department_id,s.adopted_department_name AS name,
       EXISTS(SELECT FROM staffing.employment_primary p WHERE p.instance_id=t.instance_id AND p.layer='assignment' AND p.owner_id=t.employment_id AND p.target_id=t.id AND p.purpose='personnel_management' AND p.period @> $3::date) AS primary_job
       FROM staffing.assignment t JOIN staffing.assignment_head head ON (head.instance_id,head.assignment_id)=(t.instance_id,t.id)
-      JOIN staffing.assignment_segment s ON (s.instance_id,s.assignment_id,s.version)=(head.instance_id,head.assignment_id,head.version)
+      JOIN staffing.assignment_placement_details s ON (s.instance_id,s.assignment_id,s.version)=(head.instance_id,head.assignment_id,head.version)
       WHERE t.instance_id=$1 AND t.employment_id=$2 AND s.period @> $3::date)
       SELECT department_id,name,id,primary_job FROM daily
-      UNION SELECT (r.adoption#>>'{transfer,beforeDepartment}')::uuid,r.adoption#>>'{transfer,beforeDepartmentName}',d.id,d.primary_job FROM daily d
+      UNION SELECT (r.published_transfer->>'beforeDepartment')::uuid,r.published_transfer->>'beforeDepartmentName',d.id,d.primary_job FROM daily d
       JOIN staffing.assignment_member m ON (m.instance_id,m.assignment_id,m.version)=($1,d.id,d.version)
       JOIN staffing.employment_action a ON (a.instance_id,a.id)=(m.instance_id,m.action_id)
-      JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
-      WHERE r.adoption ? 'transfer' AND r.operation NOT IN ('Delete','Withdraw') AND r.business_date=$3::date ORDER BY 2,1`, u.store.Instance, employment, day)
+      JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
+      WHERE r.adopted_facts ? 'transfer' AND r.operation NOT IN ('Delete','Withdraw') AND r.business_date=$3::date ORDER BY 2,1`, u.store.Instance, employment, day)
 	if e != nil {
 		return nil, e
 	}
@@ -203,11 +203,11 @@ func (st *Store) RecordProbation(ctx context.Context, c f.Credentials, id, key, 
 				var namedSuccessor string
 				err = u.tx.QueryRow(ctx, `SELECT coalesce((
 					SELECT pr.action_id::text FROM staffing.employment_action act
-					JOIN staffing.employment_action_revision first ON (first.instance_id,first.action_id,first.revision)=(act.instance_id,act.id,act.revision)
+					JOIN staffing.employment_revision_details first ON (first.instance_id,first.action_id,first.revision)=(act.instance_id,act.id,act.revision)
 					JOIN staffing.employment_revision_publication issued ON (issued.instance_id,issued.action_id,issued.revision)=(act.instance_id,act.id,act.revision)
 					JOIN staffing.assignment_member m ON (m.instance_id,m.assignment_id,m.version)=(issued.instance_id,issued.assignment_id,issued.version)
-					JOIN staffing.employment_action_revision pr ON (pr.instance_id,pr.action_id,pr.revision)=(m.instance_id,m.action_id,m.revision)
-					WHERE act.instance_id=$1 AND act.id=$2 AND first.operation='Insert' AND pr.adoption#>>'{previous,action}'=act.id::text), '')`, st.Instance, existing.ID).Scan(&namedSuccessor)
+					JOIN staffing.employment_revision_details pr ON (pr.instance_id,pr.action_id,pr.revision)=(m.instance_id,m.action_id,m.revision)
+					WHERE act.instance_id=$1 AND act.id=$2 AND first.operation='Insert' AND pr.entry_previous_action::text=act.id::text), '')`, st.Instance, existing.ID).Scan(&namedSuccessor)
 				if err != nil {
 					return result, err
 				}
@@ -304,7 +304,7 @@ func (u *unit) relationVisibleAssignment(ctx context.Context, a h.Action, requir
 	}
 	rows, e := u.tx.Query(ctx, `SELECT t.id,t.record_number,coalesce(s.department_id,t.department_id),coalesce(s.job_id,t.job_id),h.version
       FROM staffing.assignment t JOIN staffing.assignment_head h ON (h.instance_id,h.assignment_id)=(t.instance_id,t.id)
-      LEFT JOIN staffing.assignment_segment s ON (s.instance_id,s.assignment_id,s.version)=(h.instance_id,h.assignment_id,h.version) AND s.period @> greatest($3::date,lower(t.period))
+      LEFT JOIN staffing.assignment_placement_details s ON (s.instance_id,s.assignment_id,s.version)=(h.instance_id,h.assignment_id,h.version) AND s.period @> greatest($3::date,lower(t.period))
       WHERE t.instance_id=$1 AND t.employment_id=$2 AND (t.id=$4 OR s.assignment_id IS NOT NULL) ORDER BY (t.id=$4) DESC,t.record_number`, u.store.Instance, a.Employment, scopeDay, a.Assignment)
 	if e != nil {
 		return a, false, e
@@ -361,7 +361,7 @@ func (u *unit) relationOriginal(ctx context.Context, a h.Action, revision string
 		return out, f.Fail(403, "HIRE_DENIED", "当前权限不允许读取关系原件")
 	}
 	var ev h.Original
-	e = u.tx.QueryRow(ctx, `SELECT adoption,operation,notice FROM staffing.employment_action_revision WHERE instance_id=$1 AND action_id=$2 AND revision=$3`, u.store.Instance, a.ID, revision).Scan(&ev, &a.Operation, &a.Notice)
+	e = u.tx.QueryRow(ctx, `SELECT adopted_facts,operation,notice FROM staffing.employment_revision_details WHERE instance_id=$1 AND action_id=$2 AND revision=$3`, u.store.Instance, a.ID, revision).Scan(&ev, &a.Operation, &a.Notice)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return out, f.Fail(404, "ACTION_REVISION_UNAVAILABLE", "所选修订不可用")
 	}
@@ -378,7 +378,7 @@ func (u *unit) relationOriginal(ctx context.Context, a h.Action, revision string
 	}
 	if ev.Probation != nil && ev.Probation.AfterAction != "" {
 		var evidence h.Original
-		err := u.tx.QueryRow(ctx, `SELECT adoption FROM staffing.employment_action_revision
+		err := u.tx.QueryRow(ctx, `SELECT adopted_facts FROM staffing.employment_revision_details
 			WHERE instance_id=$1 AND action_id=$2 AND revision=$3`, u.store.Instance, ev.Probation.AfterAction, ev.Probation.AfterRevision).Scan(&evidence)
 		if err != nil {
 			return out, err
@@ -418,8 +418,8 @@ func (u *unit) relationOriginal(ctx context.Context, a h.Action, revision string
 	ev.Action = scoped
 	if a.Kind == "Leave" {
 		var department, name string
-		e = u.tx.QueryRow(ctx, `SELECT coalesce(r.adoption->>'department',''),coalesce(exit_department.name,'')
-			FROM staffing.employment_action a JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id)=(a.instance_id,a.id)
+		e = u.tx.QueryRow(ctx, `SELECT coalesce(r.entry_department,''),coalesce(exit_department.name,'')
+			FROM staffing.employment_action a JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id)=(a.instance_id,a.id)
 			JOIN staffing.employment_revision_publication issued ON (issued.instance_id,issued.action_id,issued.revision)=(r.instance_id,r.action_id,r.revision) `+exitDepartmentJoin+`
 			WHERE a.instance_id=$1 AND a.id=$2 AND r.revision=$3`, u.store.Instance, a.ID, revision).Scan(&department, &name)
 		if e != nil {
@@ -441,7 +441,7 @@ func (u *unit) relationOriginal(ctx context.Context, a h.Action, revision string
 			}
 		}
 	}
-	rows, e := u.tx.Query(ctx, `SELECT coalesce(nullif(operator_snapshot->>'displayName',''),operator_snapshot->>'login',actor::text),revision,actor,to_char(recorded_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') FROM staffing.employment_action_revision WHERE instance_id=$1 AND action_id=$2 ORDER BY recorded_at DESC`, u.store.Instance, a.ID)
+	rows, e := u.tx.Query(ctx, `SELECT coalesce(nullif(operator_display_name,''),operator_login,actor::text),revision,actor,to_char(recorded_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') FROM staffing.employment_revision_details WHERE instance_id=$1 AND action_id=$2 ORDER BY recorded_at DESC`, u.store.Instance, a.ID)
 	if e != nil {
 		return out, e
 	}
@@ -477,10 +477,10 @@ func (u *unit) relationOriginal(ctx context.Context, a h.Action, revision string
 func (u *unit) relationshipSummary(ctx context.Context, a, scoped h.Action, includeTerms bool) (*h.RelationSummary, error) {
 	out := &h.RelationSummary{Terms: []h.TermLink{}}
 	e := u.tx.QueryRow(ctx, `SELECT lower(e.period)::text,coalesce(upper(e.period)::text,''),coalesce(
-      (SELECT x->>'entityName' FROM jsonb_array_elements(coalesce(r.adoption#>'{sources,legal}',r.adoption#>'{secondary,legal}')) x WHERE x->>'from'<=$3 AND coalesce(nullif(x->>'until',''),'9999-12-31')>$3 LIMIT 1),
-      r.adoption#>>'{sources,legal,0,entityName}',r.adoption#>>'{secondary,legal,0,entityName}','')
+      (SELECT x->>'entityName' FROM jsonb_array_elements(coalesce(r.published_hire->'legal',r.published_secondary->'legal')) x WHERE x->>'from'<=$3 AND coalesce(nullif(x->>'until',''),'9999-12-31')>$3 LIMIT 1),
+      r.published_hire#>>'{legal,0,entityName}',r.published_secondary#>>'{legal,0,entityName}','')
       FROM staffing.employment e JOIN staffing.employment_action origin ON (origin.instance_id,origin.employment_id)=(e.instance_id,e.id)
-      JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.revision)=(origin.instance_id,origin.id,origin.revision)
+      JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(origin.instance_id,origin.id,origin.revision)
       WHERE e.instance_id=$1 AND origin.assignment_id=$2 AND origin.kind IN ('Hire','AdditionalAssignment','ParallelEmployment','Rehire')`, u.store.Instance, scoped.Assignment, a.BusinessDate).Scan(&out.From, &out.Until, &out.EmployerName)
 	if e != nil || !includeTerms {
 		return out, e
@@ -491,7 +491,7 @@ func (u *unit) relationshipSummary(ctx context.Context, a, scoped h.Action, incl
 
 func (u *unit) relationshipTerms(ctx context.Context, a h.Action, onlyOpen bool) ([]h.TermLink, error) {
 	rows, e := u.tx.Query(ctx, `SELECT t.id,t.record_number,lower(t.period)::text,s.department_id FROM staffing.assignment t JOIN staffing.assignment_head head ON (head.instance_id,head.assignment_id)=(t.instance_id,t.id)
-       JOIN staffing.assignment_segment s ON (s.instance_id,s.assignment_id,s.version)=(head.instance_id,head.assignment_id,head.version)
+       JOIN staffing.assignment_placement_details s ON (s.instance_id,s.assignment_id,s.version)=(head.instance_id,head.assignment_id,head.version)
        WHERE t.instance_id=$1 AND t.employment_id=$2 AND s.period @> $3::date
        AND (NOT $4 OR NOT EXISTS (SELECT FROM staffing.assignment_exit x WHERE (x.instance_id,x.assignment_id)=(t.instance_id,t.id)))
        ORDER BY t.record_number`, u.store.Instance, a.Employment, a.BusinessDate, onlyOpen)

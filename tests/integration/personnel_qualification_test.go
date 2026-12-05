@@ -180,7 +180,7 @@ func TestPersonnelEducationCredentials(t *testing.T) {
 	sql("update personnel.profile_item_payload set ordinary_until=now()-interval '2 days', evidence_until=now()-interval '1 day' where person_id=$1 and section in ('education','credentials')", id)
 	sql("insert into personnel.hold values($1,$2,$3,'education',now()+interval '1 day','合成保全')", f.instance, id, saved["sourceVersion"])
 	// Take a database copy before the disposition, just as an earlier backup would contain the payload.
-	sql("create table public.qualification_backup as select instance_id,person_id,version,section,item_id,revision,ordinal,fields,adoptions,ordinary_until,evidence_until,collection_policy from personnel.profile_item_payload where person_id=$1", id)
+	sql("create table public.qualification_backup as select * from personnel.profile_item_payload where person_id=$1", id)
 	must(t, bootstrap.Migrate(f.ctx, f.admin, migrations.Files))
 	verifyDisposition := func() {
 		var kept, other, disposed int
@@ -194,7 +194,11 @@ func TestPersonnelEducationCredentials(t *testing.T) {
 		}
 	}
 	verifyDisposition()
-	sql("insert into personnel.profile_item_payload select * from public.qualification_backup on conflict do nothing")
+	// The generated account identity follows item_id and is omitted on restore.
+	var columns string
+	must(t, f.admin.QueryRow(f.ctx, `SELECT string_agg(quote_ident(attname),',' ORDER BY attnum)
+		FROM pg_attribute WHERE attrelid='personnel.profile_item_payload'::regclass AND attnum>0 AND NOT attisdropped AND attgenerated=''`).Scan(&columns))
+	sql("insert into personnel.profile_item_payload (" + columns + ") select " + columns + " from public.qualification_backup on conflict do nothing")
 	must(t, bootstrap.Migrate(f.ctx, f.admin, migrations.Files))
 	verifyDisposition()
 

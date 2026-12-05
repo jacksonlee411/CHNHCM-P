@@ -2172,6 +2172,31 @@ type PayrollTrialBatch struct {
 	Trials      []string
 }
 
+type PersonnelAddressPlaceAdoption struct {
+	InstanceID         string
+	PersonID           string
+	Version            string
+	ItemID             string
+	Position           string
+	PlaceID            string
+	PlaceSourceVersion string
+	PlaceRecordID      string
+	PlaceRevision      string
+	AdoptionDate       pgtype.Date
+	HasParentList      bool
+}
+
+type PersonnelAddressPlaceParent struct {
+	InstanceID   string
+	PersonID     string
+	Version      string
+	ItemID       string
+	Position     string
+	Ordinal      int32
+	ParentID     string
+	ParentSource string
+}
+
 type PersonnelAddressType struct {
 	InstanceID    string
 	ItemID        string
@@ -2287,14 +2312,33 @@ type PersonnelEvidencePayload struct {
 }
 
 type PersonnelHistoryQuery struct {
-	InstanceID   string
-	SubjectID    string
-	SessionID    string
-	PersonID     string
-	AssignmentID *string
-	Ref          string
-	ExpiresAt    pgtype.Timestamptz
-	Scope        []byte
+	InstanceID     string
+	SubjectID      string
+	SessionID      string
+	PersonID       string
+	AssignmentID   *string
+	Ref            string
+	ExpiresAt      pgtype.Timestamptz
+	ThroughVersion *string
+	IssuedIn       pgtype.Uint64
+}
+
+type PersonnelHistoryQuerySource struct {
+	Ref        string
+	Ordinal    int32
+	SourceName string
+}
+
+type PersonnelHistoryQueryVersion struct {
+	Ref        string
+	SourceName string
+	VersionRef string
+	Included   bool
+}
+
+type PersonnelHistoryQueryVersionSet struct {
+	Ref        string
+	SourceName string
 }
 
 type PersonnelHold struct {
@@ -2307,12 +2351,26 @@ type PersonnelHold struct {
 }
 
 type PersonnelIdentityPayload struct {
-	InstanceID          string
-	PersonID            string
-	Version             string
-	Name                string
-	Basic               []byte
-	NationalityAdoption []byte
+	InstanceID               string
+	PersonID                 string
+	Version                  string
+	Name                     string
+	FormerName               *string
+	BirthDate                pgtype.Date
+	Gender                   *string
+	MaritalStatus            *string
+	Nationality              *string
+	Ethnicity                *string
+	NativePlace              *string
+	BirthPlace               *string
+	HouseholdCategory        *string
+	HouseholdNature          *string
+	PoliticalStatus          *string
+	NationalityID            *string
+	NationalitySourceVersion *string
+	NationalityRecordID      *string
+	NationalityRevision      *string
+	NationalityAdoptionDate  pgtype.Date
 }
 
 type PersonnelMaterial struct {
@@ -2357,8 +2415,6 @@ type PersonnelProfileItemPayload struct {
 	ItemID              string
 	Revision            string
 	Ordinal             int32
-	Fields              []byte
-	Adoptions           []byte
 	OrdinaryUntil       pgtype.Timestamptz
 	EvidenceUntil       pgtype.Timestamptz
 	CollectionPolicy    string
@@ -2366,6 +2422,52 @@ type PersonnelProfileItemPayload struct {
 	AddressTypeID       *string
 	AddressTypeRevision *string
 	AddressTypeDay      pgtype.Date
+	AddressType         *string
+	AddressCountry      *string
+	Province            *string
+	Area                *string
+	Street              *string
+	PostalCode          *string
+	AddressPrimary      *bool
+	FamilyName          *string
+	Relationship        *string
+	FamilyBirthDate     pgtype.Date
+	Employer            *string
+	FamilyJob           *string
+	FamilyPhone         *string
+	FamilyEmail         *string
+	Emergency           *bool
+	EducationType       *string
+	School              *string
+	Major               *string
+	EducationLevel      *string
+	Degree              *string
+	StudyMode           *string
+	EducationPath       *string
+	StartMonth          pgtype.Date
+	EndMonth            pgtype.Date
+	Completion          *string
+	AwardDate           pgtype.Date
+	HighestEducation    *bool
+	HighestDegree       *bool
+	CredentialKind      *string
+	CredentialName      *string
+	CredentialLevel     *string
+	Specialty           *string
+	CertificateNumber   *string
+	AwardingBody        *string
+	IssuedOn            pgtype.Date
+	ValidFrom           pgtype.Date
+	ValidUntil          pgtype.Date
+	Indefinite          *bool
+	BankName            *string
+	BranchName          *string
+	AccountHolder       *string
+	AccountNumber       *string
+	Currency            *string
+	BankPrimary         *bool
+	HealthSummary       *string
+	IssuedIn            pgtype.Uint64
 }
 
 type PersonnelQuery struct {
@@ -2378,18 +2480,24 @@ type PersonnelQuery struct {
 }
 
 type PersonnelSource struct {
-	InstanceID    string
-	PersonID      string
-	Version       string
-	Previous      *string
-	Number        string
-	Actor         string
-	OperatorName  string
-	RecordedAt    pgtype.Timestamptz
-	Action        string
-	Decision      []byte
-	PolicyVersion string
-	Verification  []byte
+	InstanceID                  string
+	PersonID                    string
+	Version                     string
+	Previous                    *string
+	Number                      string
+	Actor                       string
+	OperatorName                string
+	RecordedAt                  pgtype.Timestamptz
+	Action                      string
+	PolicyVersion               string
+	PreviousNumber              *string
+	AssignedNumber              *string
+	NumberChangeReason          *string
+	NumberDecisionRef           *string
+	NumberValidUntil            pgtype.Date
+	VerificationConfirmed       *bool
+	VerificationCandidateDigest []byte
+	VerificationMaterialDigest  []byte
 }
 
 type PersonnelTerminal struct {
@@ -2400,7 +2508,10 @@ type PersonnelTerminal struct {
 	Outcome      string
 	PersonID     *string
 	Version      *string
-	Fault        []byte
+	FaultStatus  *int32
+	FaultCode    *string
+	FaultField   *string
+	FaultMessage *string
 }
 
 type RecruitingHandoffCancellation struct {
@@ -2434,13 +2545,37 @@ type RecruitingOffer struct {
 	Arrival      pgtype.Date
 	ReserveFrom  pgtype.Date
 	UntilDate    pgtype.Date
-	Terms        []byte
+	IssuedIn     pgtype.Uint64
 }
 
 type RecruitingOfferHead struct {
 	InstanceID string
 	OfferID    string
 	Version    string
+}
+
+type RecruitingOfferLegalBinding struct {
+	InstanceID    string
+	OfferID       string
+	TermsID       string
+	PeriodOrdinal int32
+	Ordinal       int32
+	BindingID     string
+}
+
+type RecruitingOfferLegalPeriod struct {
+	InstanceID     string
+	OfferID        string
+	TermsID        string
+	Ordinal        int32
+	BindingsIsList *bool
+	ValidFrom      pgtype.Date
+	ValidUntil     pgtype.Date
+	EntityName     *string
+	EntityVersion  *string
+	EntityRevision *string
+	PurposeVersion *string
+	DeclarationRef *string
 }
 
 type RecruitingOfferQuery struct {
@@ -2451,13 +2586,6 @@ type RecruitingOfferQuery struct {
 	PersonID   *string
 	Keyword    string
 	ExpiresAt  pgtype.Timestamptz
-}
-
-type RecruitingOfferRevisedTerm struct {
-	InstanceID string
-	OfferID    string
-	Version    string
-	Terms      []byte
 }
 
 type RecruitingOfferRevision struct {
@@ -2471,16 +2599,40 @@ type RecruitingOfferRevision struct {
 	Basis        string
 	Actor        string
 	RecordedAt   pgtype.Timestamptz
+	IssuedIn     pgtype.Uint64
 }
 
 type RecruitingOfferSegment struct {
-	InstanceID string
-	OfferID    string
-	Version    string
-	Period     pgtype.Range[pgtype.Date]
-	PositionID *string
-	Effect     string
-	Adoption   []byte
+	InstanceID          string
+	OfferID             string
+	Version             string
+	Period              pgtype.Range[pgtype.Date]
+	PositionID          *string
+	Effect              string
+	HasFrom             bool
+	HasUntil            bool
+	SuccessionSource    *string
+	HandoverSource      *string
+	QuotaSource         *string
+	QuotaRevision       *string
+	RecruitingCoverage  *string
+	DepartmentID        *string
+	JobID               *string
+	PositionName        *string
+	PositionSource      *string
+	PositionRevision    *string
+	ReplenishmentSource *string
+	CoverageSource      *string
+	DepartmentName      *string
+	JobName             *string
+	PolicyVersion       *string
+	PolicyRevision      *string
+	DepartmentSource    *string
+	DepartmentRevision  *string
+	JobSource           *string
+	JobRevision         *string
+	PositionRef         *string
+	Seats               *int32
 }
 
 type RecruitingOfferSubmission struct {
@@ -2508,6 +2660,318 @@ type RecruitingPositionIntake struct {
 	RecordedAt     pgtype.Timestamptz
 }
 
+type RecruitingPublishedTerm struct {
+	IssuedIn               pgtype.Uint64
+	InstanceID             string
+	OfferID                string
+	TermsID                string
+	Revision               *string
+	EmployerAdoptionIsList *bool
+	OfferNumber            *string
+	PersonRef              *string
+	EmployerRef            *string
+	DepartmentRef          *string
+	JobRef                 *string
+	PositionRef            *string
+	ArrivalDay             pgtype.Date
+	ReserveFrom            pgtype.Date
+	LastDay                pgtype.Date
+	ReservationRequired    *bool
+	PersonName             *string
+	EmployerName           *string
+}
+
+type StaffingActionExitEvidence struct {
+	InstanceID        string
+	ActionID          string
+	Revision          string
+	IsObject          bool
+	FactDate          pgtype.Date
+	FactFirstInactive pgtype.Date
+	FactMeaning       *string
+}
+
+type StaffingActionHireEvidence struct {
+	InstanceID                     string
+	ActionID                       string
+	Revision                       string
+	IsObject                       bool
+	FactDecisionIsObject           *bool
+	FactDecisionLine               *string
+	FactDecisionLineRevision       *string
+	FactDecisionSource             *string
+	FactDecisionVersion            *string
+	FactGradeIsObject              *bool
+	FactGradeID                    *string
+	FactGradeJob                   *string
+	FactGradeJobRevision           *string
+	FactGradeJobSource             *string
+	FactGradeName                  *string
+	FactGradeRevision              *string
+	FactGradeSourceVersion         *string
+	FactIdentityIsObject           *bool
+	FactIdentityDocumentID         *string
+	FactIdentityDocumentRevision   *string
+	FactIdentityInspectionRevision *string
+	FactIdentityPersonID           *string
+	FactIdentityPersonVersion      *string
+	FactLegalIsList                *bool
+	FactOfferIsObject              *bool
+	FactOfferNumber                *string
+	FactOfferOffer                 *string
+	FactOfferVersion               *string
+	FactRule                       *string
+	FactSegmentsIsList             *bool
+}
+
+type StaffingActionLegalBinding struct {
+	InstanceID    string
+	ActionID      string
+	Revision      string
+	UsedFor       string
+	PeriodOrdinal int32
+	Ordinal       int32
+	BindingID     string
+}
+
+type StaffingActionLegalPeriod struct {
+	InstanceID            string
+	ActionID              string
+	Revision              string
+	UsedFor               string
+	Ordinal               int32
+	AdoptedBindingsIsList *bool
+	AdoptedDeclaration    *string
+	AdoptedEntityName     *string
+	AdoptedEntityRevision *string
+	AdoptedEntityVersion  *string
+	AdoptedFrom           pgtype.Date
+	AdoptedPurposeVersion *string
+	AdoptedUntil          pgtype.Date
+}
+
+type StaffingActionLocationEvidence struct {
+	InstanceID                string
+	ActionID                  string
+	Revision                  string
+	IsObject                  bool
+	FactAfterIsObject         *bool
+	FactAfterID               *string
+	FactAfterName             *string
+	FactAfterRevision         *string
+	FactAfterSourceVersion    *string
+	FactBeforeIsObject        *bool
+	FactBeforeID              *string
+	FactBeforeName            *string
+	FactBeforeRevision        *string
+	FactBeforeSourceVersion   *string
+	FactLegalIsList           *bool
+	FactReason                *string
+	FactReplacedIsObject      *bool
+	FactReplacedID            *string
+	FactReplacedName          *string
+	FactReplacedRevision      *string
+	FactReplacedSourceVersion *string
+}
+
+type StaffingActionManagerEvidence struct {
+	InstanceID       string
+	ActionID         string
+	Revision         string
+	IsObject         bool
+	FactFrom         pgtype.Date
+	FactManager      *string
+	FactName         *string
+	FactPurpose      *string
+	FactRecordNumber *int32
+	FactUntil        pgtype.Date
+}
+
+type StaffingActionPlacement struct {
+	InstanceID                 string
+	ActionID                   string
+	Revision                   string
+	UsedFor                    string
+	Ordinal                    int32
+	AdoptedCoverageSource      *string
+	AdoptedDepartmentID        *string
+	AdoptedDepartmentName      *string
+	AdoptedDepartmentRevision  *string
+	AdoptedDepartmentSource    *string
+	AdoptedFrom                pgtype.Date
+	AdoptedHandoverSource      *string
+	AdoptedJobID               *string
+	AdoptedJobName             *string
+	AdoptedJobRevision         *string
+	AdoptedJobSource           *string
+	AdoptedPolicy              *string
+	AdoptedPolicyVersion       *string
+	AdoptedPosition            *string
+	AdoptedPositionName        *string
+	AdoptedPositionRevision    *string
+	AdoptedPositionSource      *string
+	AdoptedQuotaRevision       *string
+	AdoptedQuotaSource         *string
+	AdoptedRecruitingCoverage  *string
+	AdoptedReplenishmentSource *string
+	AdoptedSeats               *int32
+	AdoptedSuccessionSource    *string
+	AdoptedUntil               pgtype.Date
+}
+
+type StaffingActionProbationEvidence struct {
+	InstanceID             string
+	ActionID               string
+	Revision               string
+	IsObject               bool
+	FactAfterAction        *string
+	FactAfterRevision      *string
+	FactAttribution        *string
+	FactDepartment         *string
+	FactDepartmentName     *string
+	FactDepartmentRevision *string
+	FactDepartmentSource   *string
+	FactStart              pgtype.Date
+}
+
+type StaffingActionPromotionEvidence struct {
+	InstanceID                  string
+	ActionID                    string
+	Revision                    string
+	IsObject                    bool
+	FactAfterIsObject           *bool
+	FactAfterID                 *string
+	FactAfterJob                *string
+	FactAfterJobRevision        *string
+	FactAfterJobSource          *string
+	FactAfterName               *string
+	FactAfterRevision           *string
+	FactAfterSourceVersion      *string
+	FactBeforeIsObject          *bool
+	FactBeforeID                *string
+	FactBeforeJob               *string
+	FactBeforeJobRevision       *string
+	FactBeforeJobSource         *string
+	FactBeforeName              *string
+	FactBeforeRevision          *string
+	FactBeforeSourceVersion     *string
+	FactDepartment              *string
+	FactDepartmentName          *string
+	FactPriorSource             *string
+	FactReason                  *string
+	FactWithdrawal              *string
+	FactWithdrawalBasisIsObject *bool
+	FactWithdrawalBasisAction   *string
+	FactWithdrawalBasisRevision *string
+}
+
+type StaffingActionSecondaryEvidence struct {
+	InstanceID              string
+	ActionID                string
+	Revision                string
+	IsObject                bool
+	FactGradeIsObject       *bool
+	FactGradeID             *string
+	FactGradeJob            *string
+	FactGradeJobRevision    *string
+	FactGradeJobSource      *string
+	FactGradeName           *string
+	FactGradeRevision       *string
+	FactGradeSourceVersion  *string
+	FactLegalIsList         *bool
+	FactRelationshipPrimary *bool
+	FactSegmentsIsList      *bool
+}
+
+type StaffingActionTransferEvidence struct {
+	InstanceID                        string
+	ActionID                          string
+	Revision                          string
+	IsObject                          bool
+	FactAfterIsObject                 *bool
+	FactAfterDepartment               *string
+	FactAfterDutyIsObject             *bool
+	FactAfterDutyDispatchIsObject     *bool
+	FactAfterDutyDispatchLine         *string
+	FactAfterDutyDispatchLineRevision *string
+	FactAfterDutyDispatchSource       *string
+	FactAfterDutyDispatchVersion      *string
+	FactAfterDutyDispatchNumber       *string
+	FactAfterDutyFrom                 pgtype.Date
+	FactAfterDutyID                   *string
+	FactAfterDutyIssuer               *string
+	FactAfterDutyNumber               *string
+	FactAfterDutyObservedThrough      pgtype.Date
+	FactAfterDutyPosition             *string
+	FactAfterDutyPositionName         *string
+	FactAfterDutyUntil                pgtype.Date
+	FactAfterDutyVersion              *string
+	FactAfterJob                      *string
+	FactAfterPosition                 *string
+	FactAfterSegmentsIsList           *bool
+	FactAfterSuccessionIsObject       *bool
+	FactAfterSuccessionAssignment     *string
+	FactAfterSuccessionContinues      *bool
+	FactAfterSuccessionFrom           pgtype.Date
+	FactAfterSuccessionID             *string
+	FactAfterSuccessionName           *string
+	FactAfterSuccessionRecordNumber   *int32
+	FactAfterSuccessionSourceVersion  *string
+	FactAfterSuccessionUntil          pgtype.Date
+	FactAfterGradeIsObject            *bool
+	FactAfterGradeID                  *string
+	FactAfterGradeJob                 *string
+	FactAfterGradeJobRevision         *string
+	FactAfterGradeJobSource           *string
+	FactAfterGradeName                *string
+	FactAfterGradeRevision            *string
+	FactAfterGradeSourceVersion       *string
+	FactBeforeDepartment              *string
+	FactBeforeDepartmentName          *string
+	FactBeforeGradeIsObject           *bool
+	FactBeforeGradeID                 *string
+	FactBeforeGradeJob                *string
+	FactBeforeGradeJobRevision        *string
+	FactBeforeGradeJobSource          *string
+	FactBeforeGradeName               *string
+	FactBeforeGradeRevision           *string
+	FactBeforeGradeSourceVersion      *string
+	FactBeforeJob                     *string
+	FactBeforeJobName                 *string
+	FactBeforePosition                *string
+	FactBeforePositionName            *string
+}
+
+type StaffingAppointmentMember struct {
+	InstanceID               string
+	Source                   string
+	Version                  string
+	Ordinal                  int32
+	RosterArrival            pgtype.Date
+	RosterBuIsObject         *bool
+	RosterBuID               *string
+	RosterBuName             *string
+	RosterDepartmentIsObject *bool
+	RosterDepartmentID       *string
+	RosterDepartmentName     *string
+	RosterEmployerIsObject   *bool
+	RosterEmployerID         *string
+	RosterEmployerName       *string
+	RosterJobIsObject        *bool
+	RosterJobID              *string
+	RosterJobName            *string
+	RosterLastDay            pgtype.Date
+	RosterLine               *string
+	RosterLocationIsObject   *bool
+	RosterLocationID         *string
+	RosterLocationName       *string
+	RosterPerson             *string
+	RosterPositionIsObject   *bool
+	RosterPositionID         *string
+	RosterPositionName       *string
+	RosterLineRevision       *string
+}
+
 type StaffingAppointmentOutbox struct {
 	InstanceID string
 	Source     string
@@ -2515,17 +2979,17 @@ type StaffingAppointmentOutbox struct {
 }
 
 type StaffingAppointmentVersion struct {
-	InstanceID string
-	Source     string
-	Version    string
-	Edition    int32
-	Number     string
-	Roster     bool
-	Withdrawn  bool
-	Members    []byte
-	Digest     string
-	Actor      string
-	RecordedAt pgtype.Timestamptz
+	InstanceID         string
+	Source             string
+	Version            string
+	Edition            int32
+	Number             string
+	Roster             bool
+	Withdrawn          bool
+	Digest             string
+	Actor              string
+	RecordedAt         pgtype.Timestamptz
+	IssuingTransaction pgtype.Uint64
 }
 
 type StaffingAssignment struct {
@@ -2561,6 +3025,56 @@ type StaffingAssignmentMember struct {
 	Version      string
 	ActionID     string
 	Revision     string
+}
+
+type StaffingAssignmentPlacementDetail struct {
+	InstanceID                 string
+	AssignmentID               string
+	Period                     pgtype.Range[pgtype.Date]
+	Version                    string
+	LocationID                 *string
+	DepartmentID               string
+	JobID                      string
+	AdoptedCoverageSource      *string
+	AdoptedDepartmentID        *string
+	AdoptedDepartmentName      *string
+	AdoptedDepartmentRevision  *string
+	AdoptedDepartmentSource    *string
+	AdoptedFrom                pgtype.Date
+	AdoptedHandoverSource      *string
+	AdoptedJobID               *string
+	AdoptedJobName             *string
+	AdoptedJobRevision         *string
+	AdoptedJobSource           *string
+	AdoptedPolicy              *string
+	AdoptedPolicyVersion       *string
+	AdoptedPosition            *string
+	AdoptedPositionName        *string
+	AdoptedPositionRevision    *string
+	AdoptedPositionSource      *string
+	AdoptedQuotaRevision       *string
+	AdoptedQuotaSource         *string
+	AdoptedRecruitingCoverage  *string
+	AdoptedReplenishmentSource *string
+	AdoptedSeats               *int32
+	AdoptedSuccessionSource    *string
+	AdoptedUntil               pgtype.Date
+	GradeID                    *string
+	GradeJob                   *string
+	GradeJobRevision           *string
+	GradeJobSource             *string
+	GradeName                  *string
+	GradeRevision              *string
+	GradeSourceVersion         *string
+	PlaceID                    *string
+	PlaceName                  *string
+	PlaceRevision              *string
+	PlaceSourceVersion         *string
+	GradeIsObject              *bool
+	PlaceIsObject              *bool
+	AdoptedTargets             []byte
+	PublishedGrade             []byte
+	PublishedPlace             []byte
 }
 
 type StaffingAssignmentPolicyMember struct {
@@ -2612,16 +3126,50 @@ type StaffingAssignmentPublication struct {
 }
 
 type StaffingAssignmentSegment struct {
-	InstanceID   string
-	AssignmentID string
-	Period       pgtype.Range[pgtype.Date]
-	Adoption     []byte
-	Version      string
-	LocationID   *string
-	LocationRef  []byte
-	DepartmentID string
-	JobID        string
-	GradeRef     []byte
+	InstanceID                 string
+	AssignmentID               string
+	Period                     pgtype.Range[pgtype.Date]
+	Version                    string
+	LocationID                 *string
+	DepartmentID               string
+	JobID                      string
+	AdoptedCoverageSource      *string
+	AdoptedDepartmentID        *string
+	AdoptedDepartmentName      *string
+	AdoptedDepartmentRevision  *string
+	AdoptedDepartmentSource    *string
+	AdoptedFrom                pgtype.Date
+	AdoptedHandoverSource      *string
+	AdoptedJobID               *string
+	AdoptedJobName             *string
+	AdoptedJobRevision         *string
+	AdoptedJobSource           *string
+	AdoptedPolicy              *string
+	AdoptedPolicyVersion       *string
+	AdoptedPosition            *string
+	AdoptedPositionName        *string
+	AdoptedPositionRevision    *string
+	AdoptedPositionSource      *string
+	AdoptedQuotaRevision       *string
+	AdoptedQuotaSource         *string
+	AdoptedRecruitingCoverage  *string
+	AdoptedReplenishmentSource *string
+	AdoptedSeats               *int32
+	AdoptedSuccessionSource    *string
+	AdoptedUntil               pgtype.Date
+	GradeID                    *string
+	GradeJob                   *string
+	GradeJobRevision           *string
+	GradeJobSource             *string
+	GradeName                  *string
+	GradeRevision              *string
+	GradeSourceVersion         *string
+	PlaceID                    *string
+	PlaceName                  *string
+	PlaceRevision              *string
+	PlaceSourceVersion         *string
+	GradeIsObject              *bool
+	PlaceIsObject              *bool
 }
 
 type StaffingAssignmentSource struct {
@@ -2683,16 +3231,58 @@ type StaffingDutyObservationHead struct {
 }
 
 type StaffingDutyObservationRevision struct {
-	InstanceID      string
-	ObservationID   string
-	Version         string
-	Previous        *string
-	Actor           string
-	RecordedAt      pgtype.Timestamptz
-	Digest          string
-	Dispatch        string
-	DispatchVersion string
-	Fact            []byte
+	InstanceID                string
+	ObservationID             string
+	Version                   string
+	Previous                  *string
+	Actor                     string
+	RecordedAt                pgtype.Timestamptz
+	Digest                    string
+	Dispatch                  string
+	DispatchVersion           string
+	PaperDispatchIsObject     *bool
+	PaperDispatchLine         *string
+	PaperDispatchLineRevision *string
+	PaperDispatchSource       *string
+	PaperDispatchVersion      *string
+	PaperDispatchNumber       *string
+	PaperFrom                 pgtype.Date
+	PaperID                   *string
+	PaperIssuer               *string
+	PaperNumber               *string
+	PaperObservedThrough      pgtype.Date
+	PaperPosition             *string
+	PaperPositionName         *string
+	PaperUntil                pgtype.Date
+	PaperVersion              *string
+}
+
+type StaffingDutyRevisionDetail struct {
+	InstanceID                string
+	ObservationID             string
+	Version                   string
+	Previous                  *string
+	Actor                     string
+	RecordedAt                pgtype.Timestamptz
+	Digest                    string
+	Dispatch                  string
+	DispatchVersion           string
+	PaperDispatchIsObject     *bool
+	PaperDispatchLine         *string
+	PaperDispatchLineRevision *string
+	PaperDispatchSource       *string
+	PaperDispatchVersion      *string
+	PaperDispatchNumber       *string
+	PaperFrom                 pgtype.Date
+	PaperID                   *string
+	PaperIssuer               *string
+	PaperNumber               *string
+	PaperObservedThrough      pgtype.Date
+	PaperPosition             *string
+	PaperPositionName         *string
+	PaperUntil                pgtype.Date
+	PaperVersion              *string
+	PaperEvidence             []byte
 }
 
 type StaffingEmployment struct {
@@ -2717,18 +3307,55 @@ type StaffingEmploymentAction struct {
 }
 
 type StaffingEmploymentActionRevision struct {
-	InstanceID       string
-	AssignmentID     string
-	ActionID         string
-	Revision         string
-	PreviousRevision *string
-	BusinessDate     pgtype.Date
-	Notice           string
-	Actor            string
-	OperatorSnapshot []byte
-	RecordedAt       pgtype.Timestamptz
-	Adoption         []byte
-	Operation        string
+	InstanceID                  string
+	AssignmentID                string
+	ActionID                    string
+	Revision                    string
+	PreviousRevision            *string
+	BusinessDate                pgtype.Date
+	Notice                      string
+	Actor                       string
+	RecordedAt                  pgtype.Timestamptz
+	Operation                   string
+	IssuingTransaction          pgtype.Uint64
+	EntryDepartment             *string
+	EntryDepartmentSource       *string
+	EntryDepartmentRevision     *string
+	EntryOriginalRevision       *string
+	EntryPlannedPosition        *string
+	EntryPrimaryAssignment      *string
+	EntryPrimaryEmployment      *string
+	EntryPrimaryPurpose         *string
+	EntryReason                 *string
+	EntryState                  *string
+	EntryTrialStart             pgtype.Date
+	EntryPreviousIsObject       *bool
+	EntryPreviousAction         *string
+	EntryPreviousRevision       *string
+	EntryRehireOfIsObject       *bool
+	EntryRehireOfAction         *string
+	EntryRehireOfRevision       *string
+	EntryManagerExitIsObject    *bool
+	EntryManagerExitAction      *string
+	EntryManagerExitRevision    *string
+	EntryNoticeRefIsObject      *bool
+	EntryNoticeRefAction        *string
+	EntryNoticeRefRevision      *string
+	EntryRequiresIsObject       *bool
+	EntryRequiresAction         *string
+	EntryRequiresDepartment     *string
+	EntryRequiresJob            *string
+	EntryRequiresLocation       *string
+	EntryRequiresPosition       *string
+	EntryRequiresRevision       *string
+	OperatorDisplayNameRecorded *bool
+	OperatorDisplayName         *string
+	OperatorIdentityEvidence    *string
+	OperatorKind                *string
+	OperatorLoginRecorded       *bool
+	OperatorLogin               *string
+	OperatorSubjectID           *string
+	OperatorIsObject            *bool
 }
 
 type StaffingEmploymentContract struct {
@@ -2770,6 +3397,68 @@ type StaffingEmploymentRecord struct {
 	InstanceID   string
 	PersonID     string
 	RecordNumber int32
+}
+
+type StaffingEmploymentRevisionDetail struct {
+	InstanceID                  string
+	AssignmentID                string
+	ActionID                    string
+	Revision                    string
+	PreviousRevision            *string
+	BusinessDate                pgtype.Date
+	Notice                      string
+	Actor                       string
+	RecordedAt                  pgtype.Timestamptz
+	Operation                   string
+	IssuingTransaction          pgtype.Uint64
+	EntryDepartment             *string
+	EntryDepartmentSource       *string
+	EntryDepartmentRevision     *string
+	EntryOriginalRevision       *string
+	EntryPlannedPosition        *string
+	EntryPrimaryAssignment      *string
+	EntryPrimaryEmployment      *string
+	EntryPrimaryPurpose         *string
+	EntryReason                 *string
+	EntryState                  *string
+	EntryTrialStart             pgtype.Date
+	EntryPreviousIsObject       *bool
+	EntryPreviousAction         *string
+	EntryPreviousRevision       *string
+	EntryRehireOfIsObject       *bool
+	EntryRehireOfAction         *string
+	EntryRehireOfRevision       *string
+	EntryManagerExitIsObject    *bool
+	EntryManagerExitAction      *string
+	EntryManagerExitRevision    *string
+	EntryNoticeRefIsObject      *bool
+	EntryNoticeRefAction        *string
+	EntryNoticeRefRevision      *string
+	EntryRequiresIsObject       *bool
+	EntryRequiresAction         *string
+	EntryRequiresDepartment     *string
+	EntryRequiresJob            *string
+	EntryRequiresLocation       *string
+	EntryRequiresPosition       *string
+	EntryRequiresRevision       *string
+	OperatorDisplayNameRecorded *bool
+	OperatorDisplayName         *string
+	OperatorIdentityEvidence    *string
+	OperatorKind                *string
+	OperatorLoginRecorded       *bool
+	OperatorLogin               *string
+	OperatorSubjectID           *string
+	OperatorIsObject            *bool
+	RecordedOperator            []byte
+	AdoptedFacts                []byte
+	PublishedHire               []byte
+	PublishedSecondary          []byte
+	PublishedTransfer           []byte
+	PublishedLocation           []byte
+	PublishedPromotion          []byte
+	PublishedProbation          []byte
+	PublishedManager            []byte
+	PublishedExit               []byte
 }
 
 type StaffingEmploymentRevisionPublication struct {

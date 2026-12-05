@@ -18,8 +18,8 @@ type savedRecord struct {
 }
 
 func (u *unit) historyRows(ctx context.Context, a h.Action) ([]h.Placement, []savedRecord, error) {
-	rows, err := u.tx.Query(ctx, `SELECT lower(s.period)::text,coalesce(upper(s.period)::text,''),s.department_id,s.job_id,s.adoption,
-        coalesce(s.location_id::text,''),s.location_ref,s.grade_ref FROM staffing.assignment_segment s
+	rows, err := u.tx.Query(ctx, `SELECT lower(s.period)::text,coalesce(upper(s.period)::text,''),s.department_id,s.job_id,s.adopted_targets,
+        coalesce(s.location_id::text,''),s.published_place,s.published_grade FROM staffing.assignment_placement_details s
         JOIN staffing.employment_revision_publication p USING(instance_id,assignment_id,version)
         WHERE p.instance_id=$1 AND p.assignment_id=$2 AND p.action_id=$3 AND p.revision=$4 ORDER BY lower(s.period)`, u.store.Instance, a.Assignment, a.ID, a.Revision)
 	if err != nil {
@@ -36,9 +36,9 @@ func (u *unit) historyRows(ctx context.Context, a h.Action) ([]h.Placement, []sa
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, err = u.tx.Query(ctx, `SELECT a.id,r.revision,r.business_date::text,a.kind,r.operation,r.notice,r.adoption
+	rows, err = u.tx.Query(ctx, `SELECT a.id,r.revision,r.business_date::text,a.kind,r.operation,r.notice,r.adopted_facts
         FROM staffing.assignment_member m JOIN staffing.employment_action a ON (a.instance_id,a.id)=(m.instance_id,m.action_id)
-        JOIN staffing.employment_action_revision r ON (r.instance_id,r.assignment_id,r.action_id,r.revision)=(m.instance_id,m.assignment_id,m.action_id,m.revision)
+        JOIN staffing.employment_revision_details r ON (r.instance_id,r.assignment_id,r.action_id,r.revision)=(m.instance_id,m.assignment_id,m.action_id,m.revision)
         WHERE m.instance_id=$1 AND m.assignment_id=$2 AND m.version=$3 AND a.kind IN ('DataChange','Transfer','GradeRecord','Promotion')`, u.store.Instance, a.Assignment, a.SourceVersion)
 	if err != nil {
 		return nil, nil, err
@@ -77,8 +77,7 @@ func (u *unit) appendRecordRevision(ctx context.Context, assignment string, r sa
 	if e != nil {
 		return e
 	}
-	_, e = u.tx.Exec(ctx, `INSERT INTO staffing.employment_action_revision(instance_id,assignment_id,action_id,revision,previous_revision,business_date,operation,notice,actor,operator_snapshot,adoption)
-        VALUES($1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10,$11)`, u.store.Instance, assignment, r.ID, r.Revision, previous, r.Day, r.Operation, r.Notice, u.guard.Principal().ID, actor, recordAdoption(r))
+	_, e = u.tx.Exec(ctx, `SELECT staffing.record_action_revision($1,$2,$3,$4,$5,$6::date,$7,$8,$9,NULL,$10,$11)`, u.store.Instance, assignment, r.ID, r.Revision, previous, r.Day, r.Operation, r.Notice, u.guard.Principal().ID, actor, recordAdoption(r))
 	return e
 }
 
@@ -133,8 +132,7 @@ func (u *unit) saveReplayedSource(ctx context.Context, a h.Action, version strin
 		if s.Location != nil {
 			id = s.Location.ID
 		}
-		_, e = u.tx.Exec(ctx, `INSERT INTO staffing.assignment_segment(instance_id,assignment_id,version,period,department_id,job_id,adoption,location_id,location_ref,grade_ref)
-            VALUES($1,$2,$3,daterange($4::date,nullif($5,'')::date,'[)'),$6,$7,$8,nullif($9,'')::uuid,$10,$11)`,
+		_, e = u.tx.Exec(ctx, `SELECT staffing.record_assignment_segment($1,$2,$3,daterange($4::date,nullif($5,'')::date,'[)'),$6,$7,nullif($9,'')::uuid,$8,$10,$11)`,
 			instance, a.Assignment, version, s.From, s.Until, s.Department, s.Job, s.Adoption, id, s.Location, s.Grade)
 		if e != nil {
 			return e
@@ -145,8 +143,8 @@ func (u *unit) saveReplayedSource(ctx context.Context, a h.Action, version strin
 
 func (u *unit) assignmentPlacement(ctx context.Context, a h.Action, day string) (p h.Placement, err error) {
 	var location string
-	err = u.tx.QueryRow(ctx, `SELECT lower(period)::text,coalesce(upper(period)::text,''),department_id,job_id,adoption,coalesce(location_id::text,''),location_ref,grade_ref
-        FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`,
+	err = u.tx.QueryRow(ctx, `SELECT lower(period)::text,coalesce(upper(period)::text,''),department_id,job_id,adopted_targets,coalesce(location_id::text,''),published_place,published_grade
+        FROM staffing.assignment_placement_details WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`,
 		u.store.Instance, a.Assignment, a.SourceVersion, day).Scan(&p.From, &p.Until, &p.Department, &p.Job, &p.Adoption, &location, &p.Location, &p.Grade)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, f.Fail(409, "ASSIGNMENT_PERIOD", "所选日期没有有效任职")
@@ -178,8 +176,8 @@ func (u *unit) actionDisclosure(ctx context.Context, a h.Action, history bool) (
 		return
 	}
 	var before, after string
-	err = u.tx.QueryRow(ctx, `SELECT adoption#>>'{transfer,beforeDepartment}',adoption#>>'{transfer,after,department}',adoption#>>'{transfer,beforeJob}',coalesce(jsonb_typeof(adoption#>'{transfer,after,duty}')='object',false)
-        FROM staffing.employment_action_revision WHERE instance_id=$1 AND action_id=$2 AND revision=$3`,
+	err = u.tx.QueryRow(ctx, `SELECT published_transfer->>'beforeDepartment',published_transfer#>>'{after,department}',published_transfer->>'beforeJob',coalesce(jsonb_typeof(published_transfer#>'{after,duty}')='object',false)
+        FROM staffing.employment_revision_details WHERE instance_id=$1 AND action_id=$2 AND revision=$3`,
 		u.store.Instance, a.ID, a.Revision).Scan(&before, &after, &v.beforeJob, &v.actualDuty)
 	v.before = before
 	if err != nil {

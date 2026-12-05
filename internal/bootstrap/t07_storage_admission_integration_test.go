@@ -41,6 +41,8 @@ func restoreGrantPredecessor(f *fixture) {
  DROP FUNCTION IF EXISTS access.check_population_mandate();
  DROP FUNCTION IF EXISTS access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[]);
  ALTER TABLE access.principal DROP COLUMN IF EXISTS management_owner;
+ DROP TABLE IF EXISTS personnel.history_query_version,personnel.history_query_version_set,personnel.history_query_source;
+ DROP FUNCTION IF EXISTS personnel.history_selection(personnel.history_query);
  DROP TABLE IF EXISTS recruiting.offer_query,personnel.history_query;
  DROP SCHEMA IF EXISTS configuration CASCADE;
  DROP SCHEMA IF EXISTS worktime,tax,contribution,payment,cost CASCADE;
@@ -76,6 +78,10 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"published_time_89", "00089", nil},
+		{"profile_without_time", "00088", []string{"00095"}},
+		{"recruiting_without_profile", "00089", []string{"00100"}},
+		{"employment_without_recruiting", "00089", []string{"00095", "00104"}},
 		{"main_before_document_columns", "00086", []string{"00088"}},
 		{"personnel_document_release", "00079", []string{"00081", "00083", "00084", "00085", "00087"}},
 		{"merged_before_mandate_revocation", "00086", nil},
@@ -347,6 +353,12 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_profile_country", `ALTER TABLE personnel.identity_payload RENAME COLUMN nationality_revision TO missing_revision`, `ALTER TABLE personnel.identity_payload RENAME COLUMN missing_revision TO nationality_revision`},
+		{"missing_history_members", `ALTER TABLE personnel.history_query_version RENAME TO missing_members`, `ALTER TABLE personnel.missing_members RENAME TO history_query_version`},
+		{"expired_profile_query_members", `ALTER TABLE personnel.history_query_version RENAME TO missing_query_version`, `ALTER TABLE personnel.missing_query_version RENAME TO history_query_version`},
+		{"unsealed_published_offer", `ALTER TABLE recruiting.offer_legal_binding DISABLE TRIGGER seal_original`, `ALTER TABLE recruiting.offer_legal_binding ENABLE TRIGGER seal_original`},
+		{"missing_issued_roster", `ALTER TABLE staffing.appointment_member RENAME TO missing_roster`, `ALTER TABLE staffing.missing_roster RENAME TO appointment_member`},
+		{"unsealed_action_evidence", `ALTER TABLE staffing.action_placement DISABLE TRIGGER seal_original`, `ALTER TABLE staffing.action_placement ENABLE TRIGGER seal_original`},
 		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},
 		{"publication_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=89`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(89,true)`},
 		{"missing_document_country_revision", `ALTER TABLE personnel.document_payload RENAME COLUMN issuing_country_revision TO missing_revision`, `ALTER TABLE personnel.document_payload RENAME COLUMN missing_revision TO issuing_country_revision`},

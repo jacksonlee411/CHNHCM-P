@@ -17,7 +17,7 @@ const queryTermSource = ` FROM staffing.assignment t JOIN staffing.employment e 
  JOIN staffing.assignment_head h ON (h.instance_id,h.assignment_id)=(t.instance_id,t.id)
  LEFT JOIN LATERAL (SELECT x.first_inactive FROM staffing.assignment_exit x JOIN staffing.assignment_member m USING(instance_id,assignment_id,action_id)
  WHERE (x.instance_id,x.assignment_id,m.version)=(t.instance_id,t.id,h.version)) ended ON true
- LEFT JOIN staffing.assignment_segment s ON (s.instance_id,s.assignment_id,s.version)=(t.instance_id,t.id,h.version) AND s.period @> $2::date
+ LEFT JOIN staffing.assignment_placement_details s ON (s.instance_id,s.assignment_id,s.version)=(t.instance_id,t.id,h.version) AND s.period @> $2::date
  AND t.period @> $2::date AND (ended.first_inactive IS NULL OR $2::date<ended.first_inactive)
  AND NOT EXISTS(SELECT FROM staffing.assignment_member m JOIN staffing.employment_action a ON (a.instance_id,a.id)=(m.instance_id,m.action_id)
  WHERE (m.instance_id,m.assignment_id,m.version)=(t.instance_id,t.id,h.version) AND a.kind='CancelHire') `
@@ -39,7 +39,7 @@ func (s *Store) GrantTerms(ctx context.Context, kind, scope, id, day string, pro
 		}
 	}
 	rows, e := tx.Query(ctx, `SELECT t.id,t.person_id,e.employer_id,h.version,t.record_number,lower(t.period)::text,
- coalesce(ended.first_inactive,upper(t.period))::text,coalesce(s.department_id::text,''),coalesce(s.adoption->>'departmentName','')`+queryTermSource+
+ coalesce(ended.first_inactive,upper(t.period))::text,coalesce(s.department_id::text,''),coalesce(s.adopted_department_name,'')`+queryTermSource+
 		`WHERE t.instance_id=$1 AND ($3::uuid IS NULL OR t.id=$3) AND (CASE $4::text WHEN 'enterprise' THEN true WHEN 'person' THEN t.person_id=$5::uuid
  WHEN 'employer' THEN e.employer_id=$5::uuid WHEN 'department' THEN s.department_id=$5::uuid ELSE false END) ORDER BY t.person_id,t.record_number,lower(t.period),t.id`,
 		s.Instance, day, nullableQueryID(id), kind, scope)
@@ -81,7 +81,7 @@ func (u *unit) termQuery(ctx context.Context, action, assignment, person, employ
 		term.CurrentDay = u.now.In(f.Shanghai).Format(time.DateOnly)
 		current, found := u.queryTerms[assignment]
 		if !found {
-			err := u.tx.QueryRow(ctx, `SELECT coalesce(s.department_id::text,''),coalesce(s.grade_ref->>'id','')`+queryTermSource+` WHERE t.instance_id=$1 AND t.id=$3`, u.store.Instance, term.CurrentDay, assignment).Scan(&current.department, &current.grade)
+			err := u.tx.QueryRow(ctx, `SELECT coalesce(s.department_id::text,''),coalesce(s.grade_id::text,'')`+queryTermSource+` WHERE t.instance_id=$1 AND t.id=$3`, u.store.Instance, term.CurrentDay, assignment).Scan(&current.department, &current.grade)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return false, nil
 			}

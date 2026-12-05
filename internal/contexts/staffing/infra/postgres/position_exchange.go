@@ -325,9 +325,9 @@ func (st *Store) ExchangeOptions(ctx context.Context, c f.Credentials, id string
 			assignment, source, person, employer, dept, name string
 			number                                           int
 		}
-		rows, e := u.tx.Query(ctx, `SELECT t.id,s.version,t.person_id,rel.employer_id,s.department_id,s.adoption->>'positionName',t.record_number FROM staffing.assignment_head h JOIN staffing.assignment_segment s USING(instance_id,assignment_id,version)
+		rows, e := u.tx.Query(ctx, `SELECT t.id,s.version,t.person_id,rel.employer_id,s.department_id,s.adopted_position_name,t.record_number FROM staffing.assignment_head h JOIN staffing.assignment_placement_details s USING(instance_id,assignment_id,version)
         JOIN staffing.assignment t ON (t.instance_id,t.id)=(s.instance_id,s.assignment_id) JOIN staffing.employment rel ON (rel.instance_id,rel.id)=(t.instance_id,t.employment_id)
-        WHERE s.instance_id=$1 AND s.period @> $2::date AND t.person_id<>$3 AND coalesce(s.adoption->>'position','') NOT IN ('',$4)`, st.Instance, in.BusinessDate, a.Person, own.Adoption.Position)
+        WHERE s.instance_id=$1 AND s.period @> $2::date AND t.person_id<>$3 AND coalesce(s.adopted_position,'') NOT IN ('',$4)`, st.Instance, in.BusinessDate, a.Person, own.Adoption.Position)
 		if e != nil {
 			return e
 		}
