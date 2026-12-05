@@ -399,15 +399,10 @@ func TestPersonnelMainlinePrefixes(t *testing.T) {
 			must(t, err)
 			_, err = db.Exec(ctx, "insert into staffing.position_hierarchy_outbox values($1,$2,$3,'{}')", instance, root, source)
 			must(t, err)
-			check := func() string {
-				var facts string
-				must(t, db.QueryRow(ctx, "select row_to_json(v)::text||e.event::text from staffing.position_hierarchy_version v join staffing.position_hierarchy_outbox e using(instance_id,hierarchy_id,source_id) where source_id=$1", source).Scan(&facts))
-				return facts
-			}
-			before := check()
+			before := hierarchyPublicationForUpgrade(t, db, source, true)
 			must(t, bootstrap.Migrate(ctx, db, migrations.Files))
 			must(t, bootstrap.CheckCurrentStorage(ctx, db))
-			if before != check() {
+			if before != hierarchyPublicationForUpgrade(t, db, source, false) {
 				t.Fatal("lost management hierarchy source or event")
 			}
 			var count int

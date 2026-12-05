@@ -54,10 +54,15 @@ func (s *Store) rebuildOne(ctx context.Context, k d.Kind, id string) error {
 		return e
 	}
 	name := table(k)
-	var head, source []byte
-	if isClassification(k) {
+	var source []byte
+	var sourceNo int64
+	var firstDate string
+	if hasPublicationMembers(k) {
+		e = tx.QueryRow(ctx, "SELECT source_no,first_date::text,publication FROM "+name+"_published_head WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&sourceNo, &firstDate, &source)
+	} else if isClassification(k) {
 		e = tx.QueryRow(ctx, "SELECT timeline FROM staffing.classification_current WHERE directory_kind="+classificationTag(k)+" AND instance_id=$1 AND object_id=$2", s.Instance, id).Scan(&source)
 	} else {
+		var head []byte
 		e = tx.QueryRow(ctx, "SELECT h.head,s.snapshot FROM "+name+" h JOIN "+name+"_source s ON (s.instance_id,s.object_id,s.source_id)=(h.instance_id,h.id,h.source_id) WHERE h.instance_id=$1 AND h.id=$2", s.Instance, id).Scan(&head, &source)
 		if e == nil && !bytes.Equal(head, source) {
 			return errors.New("current staffing head differs from immutable source")
@@ -69,6 +74,9 @@ func (s *Store) rebuildOne(ctx context.Context, k d.Kind, id string) error {
 	t, e := decode(source, k)
 	if e != nil {
 		return e
+	}
+	if hasPublicationMembers(k) && (t.Number != sourceNo || t.Records[0].Date != firstDate) {
+		return errors.New("current staffing head indexes differ from immutable source")
 	}
 	u := &unit{store: s, tx: tx}
 	if e = u.hydrateMembers(ctx, &t); e != nil {

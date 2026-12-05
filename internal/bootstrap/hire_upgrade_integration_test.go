@@ -59,20 +59,21 @@ func TestHire400PositionBackups(t *testing.T) {
 				r.Close()
 				t.Fatal("opened old Staffing database")
 			}
-			facts := func() map[string]string {
+			facts := func(typed bool) map[string]string {
 				digests := map[string]string{}
-				tables := []string{"position", "position_source", "position_revision", "position_terminal", "position_outbox"}
-				if version == 27 {
-					tables = append(tables, "quota_control", "quota_terminal")
+				for _, suffix := range []string{"", "_source", "_revision", "_terminal", "_outbox"} {
+					digests["position"+suffix] = catalogUpgradeRows(t, db, "position", suffix, typed)
 				}
-				for _, table := range tables {
-					var digest string
-					must(t, db.QueryRow(f.ctx, "SELECT md5(string_agg(to_jsonb(r)::text, '|' ORDER BY to_jsonb(r)::text)) FROM staffing."+table+" r").Scan(&digest))
-					digests[table] = digest
+				if version == 27 {
+					for _, table := range []string{"quota_control", "quota_terminal"} {
+						var digest string
+						must(t, db.QueryRow(f.ctx, "SELECT md5(string_agg(to_jsonb(r)::text, '|' ORDER BY to_jsonb(r)::text)) FROM staffing."+table+" r").Scan(&digest))
+						digests[table] = digest
+					}
 				}
 				return digests
 			}
-			before := facts()
+			before := facts(false)
 			var source, submission string
 			type quotaSource struct {
 				Original, Submission, Version, Record, Action, RecordSource string
@@ -96,7 +97,7 @@ func TestHire400PositionBackups(t *testing.T) {
 			for range 2 {
 				must(t, bootstrap.Migrate(f.ctx, db, migrations.Files))
 			}
-			if !reflect.DeepEqual(before, facts()) {
+			if !reflect.DeepEqual(before, facts(true)) {
 				t.Fatal("position or quota evidence changed")
 			}
 			r, err := bootstrap.Open(f.ctx, u.String(), seed.Instance)
@@ -134,6 +135,7 @@ func TestHire400PositionBackups(t *testing.T) {
 				}
 			}
 			if len(quotaSources) != 0 {
+				installPolicyFixture(t, db)
 				currentInput := map[string]any{"positionId": seed.Position, "effectiveDate": "2027-04-01", "quota": 2, "reason": "首次核编"}
 				conflict := b.call("POST", "/api/v1/staffing-quotas", currentInput, quotaSources[0].Submission, 409)
 				if conflict["code"] != "M03_SUBMISSION_MISMATCH" {
@@ -149,7 +151,7 @@ func TestHire400PositionBackups(t *testing.T) {
 					}
 				}
 			}
-			if !reflect.DeepEqual(before, facts()) {
+			if !reflect.DeepEqual(before, facts(true)) {
 				t.Fatal("recovering original receipts changed stored evidence")
 			}
 		})

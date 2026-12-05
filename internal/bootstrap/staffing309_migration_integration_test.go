@@ -156,20 +156,12 @@ func staffingMigrationPreservesPriorFacts(t *testing.T, prior int) {
 		}
 		for _, table := range tables {
 			for _, suffix := range []string{"", "_source", "_revision", "_terminal", "_outbox", "_read", "_selection"} {
-				var hash string
 				name := "staffing." + table + suffix
 				if table == "job_family" {
 					out[name] = legacyFamily.digest(t, pool, suffix, normalized)
-					continue
+				} else {
+					out[name] = catalogUpgradeRows(t, pool, table, suffix, normalized)
 				}
-				row := "row_to_json(v)::text"
-				if name == "staffing.job_read" {
-					// 00025 adds only the provenance pointer to the derived read row.
-					// Compare every pre-existing field and check the pointer separately.
-					row = "jsonb_set(to_jsonb(v),'{fact}',v.fact-'functionEvidence')::text"
-				}
-				must(pool.QueryRow(ctx, "SELECT md5(COALESCE(string_agg("+row+",E'\\n' ORDER BY "+row+"),'')) FROM "+name+" v").Scan(&hash))
-				out[name] = hash
 			}
 		}
 		if prior >= 20 {
@@ -193,8 +185,8 @@ func staffingMigrationPreservesPriorFacts(t *testing.T, prior int) {
 	}
 	var marked int
 	must(pool.QueryRow(ctx, `SELECT count(*) FROM staffing.job_read r JOIN staffing.job_function_legacy l
-        USING(instance_id,object_id,source_id,record_id) WHERE l.revision=(r.fact->>'revision')::uuid
-        AND r.fact->'functionEvidence'=jsonb_build_object('sourceVersion',l.source_id,'recordId',l.record_id,'revision',l.revision)`).Scan(&marked))
+        USING(instance_id,object_id,source_id,record_id) WHERE l.revision=r.revision
+        AND (r.legacy_function_source,r.legacy_function_record,r.legacy_function_revision)=(l.source_id,l.record_id,l.revision)`).Scan(&marked))
 	if marked != 1 {
 		t.Fatal("upgraded read missing exact original evidence")
 	}
@@ -267,12 +259,7 @@ func TestReportingOnlyMigration(t *testing.T) {
 			must(t, err)
 			_, err = pool.Exec(ctx, "INSERT INTO staffing.position_hierarchy_outbox VALUES($1,$2,$3,jsonb_build_object('purpose',$4::text))", instance, root, source, purpose)
 			must(t, err)
-			snapshot := func() string {
-				var facts string
-				must(t, pool.QueryRow(ctx, `SELECT row_to_json(v)::text||e.event::text FROM staffing.position_hierarchy_version v JOIN staffing.position_hierarchy_outbox e USING(instance_id,hierarchy_id,source_id) WHERE v.source_id=$1`, source).Scan(&facts))
-				return facts
-			}
-			before := snapshot()
+			before := hierarchyPublicationForUpgrade(t, pool, source, true)
 			err = bootstrap.Migrate(ctx, pool, migrationfiles.Files)
 			must(t, err)
 			must(t, bootstrap.CheckCurrentStorage(ctx, pool))
@@ -285,7 +272,7 @@ func TestReportingOnlyMigration(t *testing.T) {
 			}
 			if scenario == "reporting" {
 				wantVersions = 1
-				if before != snapshot() {
+				if before != hierarchyPublicationForUpgrade(t, pool, source, false) {
 					t.Fatal("管理汇报的发布来源或事件变化")
 				}
 			}

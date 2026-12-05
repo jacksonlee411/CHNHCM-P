@@ -20,7 +20,6 @@
 | [143 部门全选、业务单元导出与冷态保存实施方案](../../plans/143-department-selection-bu-export-and-cold-save.md) | active | in_progress | 原位 |
 | [145 法律实体用途、职务系列与职类字段整改](../../plans/145-purpose-and-job-classification-columns.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
-| [410 职务、岗位、管理汇报与占编规则字段整改](../../plans/410-staffing-column-remediation.md) | active | in_progress | 原位 |
 | [517 存量 JSONB 字段逐列整改清单](../../plans/517-jsonb-column-remediation.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
@@ -118,6 +117,7 @@
 | [407 三套详情维护模板实施方案](../../archive/plans/407-detail-maintenance-templates.md) | active | completed | 物理归档 |
 | [408 后台维护删除记录与目录单区间整改计划](../../archive/plans/408-catalog-maintenance.md) | active | completed | 物理归档 |
 | [409 业务对象目录与持续登记实施计划](../../archive/plans/409-business-object-catalog.md) | active | completed | 物理归档 |
+| [410 职务、岗位、管理汇报与占编规则字段整改](../../archive/plans/410-staffing-column-remediation.md) | active | completed | 物理归档 |
 | [500 人员模块实施路线图](../../archive/plans/500-personnel-roadmap.md) | active | completed | 物理归档 |
 | [504 M01 个人资料扩展实施方案](../../archive/plans/504-personal-profile-extension.md) | active | completed | 物理归档 |
 | [508 人员职务信息评审问题修复实施方案](../../archive/plans/508-job-information-remediation.md) | active | completed | 物理归档 |
@@ -152,7 +152,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（114）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（51）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
+[业务验收（116）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（51）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -162,6 +162,8 @@
 | --- | --- | --- | --- | --- |
 | 518、517、226、004 | [CHNHCM-518 工时与缺勤发布原件验证](../../verification/518-worktime-publication.md) | 2026-12-05 定稿 | 00089 只退出 worktime.publication.fact；本轮 F 余 18 列。 | 本仓报告，部分原件需权限 |
 | 518、517、004、505、403、506、226 | [CHNHCM-518 人员档案、任用任职及招聘录用原件验证](../../verification/518-personnel-employment-offer.md) | 2026-12-05 定稿 | 本批 18 列逐一退出；与工时合计 F 19 列均已整改。 | 本仓报告，部分原件需权限 |
+| 410、517、312 | [CHNHCM-410 岗位管理汇报字段整改实测](../../verification/410-position-hierarchy-columns.md) | 2026-12-05 定稿 | 00098 的 3 列完成实库和原址复验。 | 本仓报告，部分原件需权限 |
+| 410、517、308、312、315 | [CHNHCM-410 职务与岗位字段整改实测](../../verification/410-job-position-columns.md) | 2026-12-05 定稿 | 00105 的 18 列完成实库和原址复验。 | 本仓报告，部分原件需权限 |
 | 410、517、313、401 | [CHNHCM-410 任职与占编规则字段整改实测](../../verification/410-assignment-policy-columns.md) | 2026-12-05 定稿 | 00093 完成任职与占编规则一列的实库整改，原固定库 36 条成员及原号可查。 | 本仓报告 |
 | 516、514、012、207、212、505 | [CHNHCM-516 八项跨对象维护交互验收](../../verification/516-cross-object-maintenance.md) | 2026-12-04 定稿 | 八项关闭。08、09 继续调查目录归属。 | 本仓报告 |
 | 515、514、012、212、401、507 | [CHNHCM-515 四项跨对象交互验收](../../verification/515-priority-cross-object-acceptance.md) | 2026-12-04 定稿 | 514 的 01、10、12、19 已关闭。21 项浏览器、13 个定向集成根用例通过，末两轮无新增。 | 本仓报告 |

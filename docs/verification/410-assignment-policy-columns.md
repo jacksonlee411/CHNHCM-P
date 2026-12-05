@@ -2,11 +2,11 @@
 
 ## 1 受评版本与作用范围
 
-wt-dev-e 在 PostgreSQL 18.6 上验证 `staffing.assignment_policy_member.fact`。开工主线为 `69c62463d93e08ac13705b5a473643028551549f`，方案提交为 `f3f355f7af0045f8077f0aecdd4e823f8daed7e2`。产品和相应回归提交为 `96096176a726e0b33f1cfc36f11ffe124434e236`。本批没有金额字段。岗位额度消费规则的日期、模式和原修订仍属于验收范围。[逐列计划](../plans/410-staffing-column-remediation.md) · [原规则合同](../specs/m04/401-direct-hire-requirements.md)
+wt-dev-e 在 PostgreSQL 18.6 上验证 `staffing.assignment_policy_member.fact`。开工主线为 `69c62463d93e08ac13705b5a473643028551549f`，方案提交为 `f3f355f7af0045f8077f0aecdd4e823f8daed7e2`。产品和相应回归提交为 `96096176a726e0b33f1cfc36f11ffe124434e236`。本批没有金额字段。岗位额度消费规则的日期、模式和原修订仍属于验收范围。[逐列计划](../archive/plans/410-staffing-column-remediation.md) · [原规则合同](../specs/m04/401-direct-hire-requirements.md)
 
 ## 2 方案与实现复审
 
-第一轮从规则菜单、原来源历史、删除回执、入职和录用准入、额度检查反查数据。发现一个记录修订可同时属于数个来源，且原 JSON 重复记录身份和期间。按实例、企业、发布版本、记录、修订和期间就地回填，每个成员独立还原；一个来源里漏掉成员或取错修订就会改变该版结果。[受评方案及原件预期](../plans/410-staffing-column-remediation.md#3-逐列目标与等价依据)
+第一轮从规则菜单、原来源历史、删除回执、入职和录用准入、额度检查反查数据。发现一个记录修订可同时属于数个来源，且原 JSON 重复记录身份和期间。按实例、企业、发布版本、记录、修订和期间就地回填，每个成员独立还原；一个来源里漏掉成员或取错修订就会改变该版结果。[受评方案及原件预期](../archive/plans/410-staffing-column-remediation.md#3-逐列目标与等价依据)
 
 第二轮对照 `f3f355f..9609617` 的实际差异，追到 `rulesource.Store.Save/Load`、M03 规则发布与历史、岗位反查、存储准入、原账本测试以及三处 sqlc 模型。岗位接管读取以前只按 version 连规则成员，若两份归属恰好使用同一版本号，可能混入另一企业的行。已改用实例、企业和版本三元键。原 00032 的直读用例在升级后的断言仍解 JSON，已改读具名模式；造旧库的步骤继续使用原 00032 数据形态。准入复审时发现，仅比较类型匹配列的存在性会放过另一个类型的同名旧列；改为按账本同时验证出现、缺席、类型及必填性。对应反例为重新加入 text 型 fact、移走 assignment_mode。修复均在 `9609617`。[消费查询](../../internal/contexts/staffing/infra/postgres/position_intake.go) · [规则读写](../../internal/contexts/staffing/infra/postgres/assignment_policy.go) · [准入反例](../../internal/bootstrap/t07_storage_admission_integration_test.go)
 
@@ -36,3 +36,19 @@ wt-dev-e 在 PostgreSQL 18.6 上验证 `staffing.assignment_policy_member.fact`�
 从 `origin/main` 再次 fetch，祖先核对为 `69c62463d93e08ac13705b5a473643028551549f`。本批在 00088 上追加 00093，其他在途编号由各负责分支交付。核对迁移依赖、旧账本、具名列和触发器准入、规则历史与额度读取，未发现其他入口仍须读取已经退出的列。数据库会校验是否为受支持的账本和实际布局。产品候选的 `make check`、`git diff --check` 通过。`make ci-preview` 选出 full，责任范围为 9 个 DB/API 分片和 16 个浏览器分片。产品提交的 `make ci-ready` 完成生成物检查、2 个 DB/API 前置根用例和 10 个浏览器前置用例。远端候选 head、base、正式分片与合并后的 main 检查随本批 PR 记录。
 
 本批用户界面合同沿用原页，固定地址验证涵盖原角色、书签和原回执；合成库承担故障注入、更正和重送。其余 21 列分别由后续批次实施与验证。
+
+### 5.1 工时发布进入主线后的复验
+
+规则的迁移前原值逐键分布保留于[00093 开工旧值形态](data/410-assignment-policy/shape-before-00093.tsv)。
+
+F 的 00089 于 2026-12-05 经 PR #87 合入。E 接入主线 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 后，在 `47a6c231e81d17f9bbad2582341c3d11178ed90b` 上将同一份 00088 原库分别升级成 00089 独立库和 00093 独立库。两库均有 5 条原规则成员和 1 份含纳秒时刻、两个有序日期的缺勤原件。再由共同候选各升级和重跑，原身份、期间、整行及原日期全部相同。规则的全行 SHA-256 仍为 `d26b4f077c5069627cfb9892a0f8c9af7c31a3ce0d3cbcc2e1d61943447d7bae`。新装和两种旧库的 004 清单同为 129 行。在 F 的 130 行清单上只退出本批规则。[共同目录](data/410-assignment-policy/main-00089-and-00093.tsv) · [PR #86 及正式分片](https://github.com/jacksonlee411/CHNHCM-P/pull/86)
+
+### 5.2 最终 PR、失败复验和主线
+
+[PR #86](https://github.com/jacksonlee411/CHNHCM-P/pull/86) 的最终基线为 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398`，头提交为 `47a6c231e81d17f9bbad2582341c3d11178ed90b`。正式 CI 实测合并检出 `1b51f0e07827e0abd12de26d648d24c36c332fe2`，文件树 `d7d78bf8b3262aa9c188477fe5eaa61fda1426fb`。quality、integration、browser 均成功，前置和 9 个 DB/API、16 个浏览器分片均实跑。按各分片最终有效作业累计，Go 通过 524 个根用例，23 个有单独启用条件的根用例跳过。浏览器完成 889 次用例执行，含各分片声明的企业前置，跳过 0。[PR 正式 CI](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47467285644) · [逐片实跑数](data/410-assignment-policy/pr86-shards.tsv) · [跳过的用例及本分支后续实测](data/410-assignment-policy/pr86-skipped.tsv)
+
+第 15 个浏览器分片首次在法律实体被删原件与接管资料的回执场景等待页面刷新超过 90 秒，57 项通过，1 项失败。相同提交在独立本地库关闭自动重试后连续通过两次，分别为 10.6 秒、11.4 秒。保持原用例、断言及超时，远端只重新执行失败分片和汇总。第二次该场景 17.1 秒通过，分片 58 项全过。未确认首次刷新的超时原因。普通合并产生 `13d652313d32636c2877066675d13bb580900749`，其文件树与受测候选一致。[首次失败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47467285644/job/145510244878) · [原提交远端复验](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47467285644/job/145520714276)
+
+main 的 quality、integration 和 browser 已全部成功。工作流核对合并提交的两个父提交、受测文件树及 CI 合同后复用同一 PR 最终有效的分片证据。[main CI](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47473187469)
+
+公共 migration-registry 已在 main CI 成功后把 00093 登记为 merged，对应 SQL blob `6d6808bd2396361b05aa83b1b8837b58e7a9ce58`。[公共迁移号簿](https://github.com/jacksonlee411/CHNHCM-P/blob/migration-registry/events.jsonl)
