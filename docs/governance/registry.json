@@ -33997,6 +33997,56 @@
         ],
         "conclusion": "原基线 135 行跨页导出及 4 项并发冷写阶段结论保留。迁移 79 的目标 23 项独占正式实测全部阶段通过，桌面与原生 200% 普通更正日志复验通过。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/227-raise-relations.md",
+        "follow_up": "docs/plans/227-compensation-relations.md",
+        "related_documents": [
+          "CHNHCM-004",
+          "CHNHCM-227",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "ef5d8f779d69d7e8178f034b81b948bd2c80ccc4",
+        "working_tree": "clean",
+        "change_description": "调薪周期、行、分配的有序理由与池分值、原回执从五列迁至具名关系。",
+        "environment": "C 树 PostgreSQL 17.10、18.6 独立库、两类旧账本和 default 的 4380/8380/54370。",
+        "scope": "调薪 5 列，历史原行、业务角色与权限、预算、工资直接消费及固定旧试算。",
+        "purpose": "technical",
+        "conclusion": "调薪新装、旧库、失败回滚、原版逐行对账、五项业务及迁移用例、固定原址通过。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "新装与两个旧账本的 131→126 列差集。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/after-00090.tsv"
+          },
+          {
+            "check": "稀疏账本、控制样本回滚、修复后同库重复升级并逐行对账。",
+            "result": "passed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "同连接临时函数重名，首次本地预检另发现 sqlc 模型遗漏。",
+            "result": "failed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "调薪四个业务用例、一个升级回归及生成物同步。",
+            "result": "passed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "固定原书签试算及两角色现权。",
+            "result": "passed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          }
+        ],
+        "limitations": [
+          "真实旧库及原固定构建的备份由本树在仓外私有目录保管。"
+        ]
       }
     ]
   },

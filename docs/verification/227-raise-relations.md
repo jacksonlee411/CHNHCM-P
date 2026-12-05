@@ -1,0 +1,45 @@
+# CHNHCM-227 调薪五列整改实测
+
+## 1 范围与开工证据
+
+开工主线为 `69c62463d93e08ac13705b5a473643028551549f`，受测产品为 `ef5d8f779d69d7e8178f034b81b948bd2c80ccc4`。本批领用公共迁移 00090，依赖 00085。C 树共认领 25 列，本页核对调薪 5 列。其余 20 列按原分工登记。[开工清单](../plans/227-compensation-relations.md#column-design) · [前向迁移](../../db/migrations/00090_raise_cycle_relations.sql)
+
+用 004 第 2 节的系统目录 SQL 从开工库和候选库导出。00001—00088 实测 131 列。在相同账本增加 00090 后实测 126 列。两份导出以完整 schema、表、列及类型排序，差集只有下表五行，新增 0 行。另从原分支账本升级到最新时，两项早先的人员证件退出、两项授权归因加入，与开工主线一致。[开工 TSV](data/517-document-columns/after-00088.tsv) · [00090 实库 TSV](data/227-compensation-relations/after-00090.tsv) · [目录 SQL](004-jsonb-column-review.md#2-如何复查物理列)
+
+| 原完整列 | 升级前后按原业务身份对账 |
+| --- | --- |
+| <a id="compensation-raise-cycle-policy"></a>`compensation.raise_cycle.policy` | 3 个周期逐个比较名称、生效日、开放关闭日和财年区间。 |
+| <a id="compensation-raise-line-basis"></a>`compensation.raise_line.basis` | 3 条行逐个比较任职源、原核定及修订、原月薪分值、适用计划及待补原因。 |
+| <a id="compensation-raise-allocation-parts"></a>`compensation.raise_allocation.parts` | 4 份分配版各有两条同拨付号的增资，共 8 条。逐版逐序比较原因与金额，两个理由均可见。 |
+| <a id="compensation-raise-allocation-costs"></a>`compensation.raise_allocation.costs` | 4 份分配版逐池比较拨付号和分值，另比对 4 条原预算流水。专项测试覆盖零分值及两池。 |
+| <a id="compensation-raise-receipt-fact"></a>`compensation.raise_receipt.fact` | 9 份原回执按实例、主体和提交号逐份比较周期、可空行、分配版及核定修订。 |
+
+## 2 方案及迁移复审
+
+第一轮在方案 `24f85f2b6bc11ce408a39c39f1523151540132eb` 检查建册、测算、预算、确认、工资采用、旧版读取及撤权。发现同一拨付号可支持两条不同增资理由，逐版以序位认定增资行，另以拨付号认定该版的预算占用。合同预期包括后补基薪不会改写建册依据，同行版本的预占、释放、确认须各自恢复当时成员和顺序。[逐列方案](../plans/227-compensation-relations.md#column-design) · [分配及两池用例](../../internal/bootstrap/raise_allocation_integration_test.go)
+
+第二轮对照 `880c582beeac72227bb3dcf3fb1c64d430a5a7b3` 的 SQL、Go 存储、存储准入、回执共用入口、工资消费者及直接读库的用例。原池及预算流水持有独立事实。每个新明细用复合外键指向确切分配版，触发器拒绝事后补行、修改或删除，事务结束时校验成员数与序位。原提交摘要仍在原主体、原号下判断，异内容冲突先于再次执行业务。首轮存储回归发现同一连接再次校验账本时临时函数重名。00090 在使用后显式删除该函数，覆盖相同连接再次迁移。首轮本地 CI 预检发现三个域的 sqlc 模型尚未同步，提交 `ef5d8f7` 重建了生成物。[迁移](../../db/migrations/00090_raise_cycle_relations.sql) · [回执共用入口](../../internal/platform/dbtx/receipt.go) · [升级回归](../../internal/bootstrap/raise_relation_upgrade_integration_test.go)
+
+## 3 新装、旧库、失败回滚和业务
+
+PostgreSQL 17.10 和产品镜像 PostgreSQL 18.6 各从空库执行两遍本仓 `go build ./cmd/upgrader` 生成的 upgrader。两个新库的目录结果逐字节一致。在独立 PostgreSQL 18.6 完整还原带授权的两个旧库，原账本分别为 1—78，以及 1—79 加 83、85。后者含本页逐行样本。给其中两个旧周期加入未映射键，正式 upgrader 报 `compensation.raise_cycle.policy=2`，原数据和旧列完整，00090 未记入账本。只移除注入的键，再对同一旧库连续迁移两次。通过独立查询从具名列和两个明细表重组每个原业务键的值，全部相等。两类旧库均成功。专项测试另在回执注入未知键，确认五列的迁移一起回滚，再按旧分配版核对顺序、零分及不可追加。
+
+在受测代码运行 `go test -tags=integration -count=1 -v ./internal/bootstrap -run '^(TestSpringRaise.*|TestRaiseRelationUpgradeRollbackAndOrder)$'`，实际命中下列 5 项，全部通过。[建册及撤权](../../internal/bootstrap/raise_cycle_integration_test.go) · [预算](../../internal/bootstrap/raise_allocation_integration_test.go) · [工资](../../internal/bootstrap/raise_payroll_integration_test.go) · [升级](../../internal/bootstrap/raise_relation_upgrade_integration_test.go)
+
+| 用例 | 实际结果 |
+| --- | --- |
+| TestSpringRaiseWorksheet | 同号同内容查回，异内容 409。两个不同理由将 10,000 元月薪试算至 10,500 元，九个月影响 450,000 分、年化 600,000 分。撤去调薪读取权后原工作表、原回执、预览均返回 403。 |
+| TestSpringRaiseAllocation | 预占、释放、确认按原分配版及原受款任职核对。 |
+| TestSpringRaiseConflictsAndTwoPools | 两池分别占用，另一周期确认时的基薪冲突整笔回滚。 |
+| TestSpringRaiseContinuesIntoSealedPayroll | 主岗 10,500 元及精确核定修订连续进入两期工资，兼岗原工资独立。 |
+| TestRaiseRelationUpgradeRollbackAndOrder | 旧回执中注入未知键后整笔回滚，修复后两次升级，分配原序与两池分值一致。 |
+
+另跑 `TestCompensationUpgradeFromReleasedLedgers` 的调薪账本及 `TestT07ExactCurrentMigrationSetAdmission` 实际子例，修复临时函数后通过。 `make check` 和 `git diff --check` 通过。没有修改 Web 交互。
+
+## 4 固定环境及主线候选
+
+C 树 `default` 实例 `chnhcm-bu-b788c5a1e515` 使用 Web 4380、API 8380、DB 54370。切换前将原构建 `797396afaefe1d19b239eedb287f0f7a08170b44`、配置、角色和完整数据库留存仓外，核对两份 SHA-256，并将最新转储完整恢复到独立 PostgreSQL 18.6。两次正式升级通过后用 `python3 scripts/local-bu.py up --fixed-web` 更新原实例。原工资核算员在更新前后均从试算书签 `6039c791-b027-4469-af1f-9842577b4a0f` 读到毛薪 9,211.00 元及餐补 561.00 元。更新后普通 reader 与 admin 的调薪读取均被拒绝，此前旧服务未提供该入口。随后使用原申请人账号逐项打开 25 个工资书签，按每个原提交号取回相应回执，金额、来源和修订与上次留存的全部 25 份原件一致，摘要为 `69e88a58892e4703c545ed1cef5d2b5a98a98c7b678e2a76214ea814c2487131`。Web 原址及 API 归属复核通过。固定环境和备份由 C 树维护，下次更新或本轮用户验收结束时复查。[固定书签](http://127.0.0.1:4380/payroll/workbench?period=0de7c227-0f95-47f3-a70c-e907b741a950&assignment=c86b6201-3193-4964-b2cb-f395c7bc1092&trial=6039c791-b027-4469-af1f-9842577b4a0f)
+
+第四轮 fetch 后，主线仍为 `69c62463d93e08ac13705b5a473643028551549f`，为受测提交的祖先。对照公共迁移号、登记、五列差集和同一工资采用原件，复查无新增改动。 `make ci-preview` 在此主线选中 9 个 DB/API 和 16 个浏览器分片。远端实跑和合并结果按最终 PR 的 head、base 和运行号核实。
+
+受测产品在实际主线上完成 `make ci-ready`，生成物一致，实际命中 2 个 DB/API 预检及 10 个浏览器预检。独立的 `make check` 在相同提交通过。
