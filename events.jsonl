@@ -41,3 +41,4 @@
 {"number":"00098","branch":"wt-dev-e","name":"position_hierarchy_columns","purpose":"CHNHCM-410 管理汇报发布人、原发布事件和按主体提交查回的终态具名化，保留早期发布形态","depends_on":["00028"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00099","branch":"wt-dev-b","name":"staffing_classification_relations","purpose":"CHNHCM-145 职务系列与职类 18 列按确切修订、每份来源的有序成员、原动作及终态迁移","depends_on":["00024"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00100","branch":"wt-dev-f","name":"recruiting_offer_columns","purpose":"CHNHCM-518 录用首版及改发条款、用途绑定、预留分段原采用","depends_on":["00055"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
+{"number":"00101","branch":"wt-dev-a","name":"settlement_fulfillment_columns","purpose":"CHNHCM-037/517 付款及成本原收件、有序付款行分录和按提交的履行回执","depends_on":["00079"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
