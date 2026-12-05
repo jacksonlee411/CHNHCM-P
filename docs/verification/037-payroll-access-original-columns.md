@@ -94,3 +94,11 @@ make ci-ready
 | [4631 · x03-sample-031-a](http://127.0.0.1:4631) 管理员、036-both | 8631 / 54631 | 原授权书签、四月试算 733.33 元、六月 8,000.00 元与原 4,800.00 / 3,200.00 分摊均查回。 |
 
 两个原址在更新前后用同一角色、原 URL 和完整业务结果比较，逐项相同。持久 Web、API 和 DB 始终按各自原 profile 留存。
+
+两份在用库分别执行 004 系统目录 SQL。4627、4631 的 106 个完整列名及类型均逐行等于独立新装库，三份导出的 SHA-256 均为 `448e04df3912ace1fdb069dddf45ae73219ddd507120c623e052f1ada0b49117`。[新装库逐列目录](data/037-column-remediation/after-00089-00109.tsv)
+
+在 `fcb4cf8536b3eadbaeafe462288b215f39a68c14` 补查原回执分页、授权到期与角色变更、00066 旧定向查询升级及初始化重送。工资侧核对同一付款主体更名前后的采用、跨入口日历、授予起日的主体用途、竞争归组、封存所用映射原修订、未计薪期间、个人津贴、出勤餐补及已保存的待遇。下列 11 个 DB/API 根全部实际运行并通过，合计 558.268 秒。
+
+```sh
+go test -tags=integration -count=1 -timeout=35m -v -run '^(TestAccessGrantWorkspacePagingAndOriginalReceipt|TestAccessDirectedGrantExpiryDenialAndRoleChanges|TestDirectedQueryUpgradeAndInitializerReplay|TestPayrollPayerPurposeAtGrantStart036|TestPayrollCalendarAcrossEntries036|TestPayrollEffectivePayerAndUnpaidPeriod036|TestPayrollSealedMappingSourceRevision|TestPayrollAllocationCompetition225|TestPayrollPersonalAllowances225|TestPayrollFromSavedAward|TestAttendanceMeal226)$' ./internal/bootstrap
+```
