@@ -3733,6 +3733,34 @@
       }
     },
     {
+      "id": "CHNHCM-227",
+      "title": "薪酬与适用配置二十五列关系化实施计划",
+      "path": "docs/plans/227-compensation-relations.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "薪酬及适用配置维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M09",
+        "X02",
+        "M10"
+      ],
+      "scope": "按 517 分配给 C 的 25 列保护原修订、顺序、下发、回执与工资原采用，逐列升级验证。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-05",
+        "reviewer": "Codex（方案自审）",
+        "scope": "核对逐列目标、来源归属、现权和按原标识查回的方法。",
+        "result": "accepted",
+        "evidence": "docs/plans/227-compensation-relations.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-300",
       "title": "部门列表左侧部门树实施计划",
       "path": "docs/archive/plans/300-department-tree-implementation.md",
