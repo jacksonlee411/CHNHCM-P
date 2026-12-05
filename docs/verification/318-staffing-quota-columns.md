@@ -60,3 +60,18 @@ E 树的任职与占编规则迁移在 [PR #86](https://github.com/jacksonlee411
 两条路径的原回复内容和状态均一致，各 14 个额度来源、14 个事件、22 份回执和 10 行当前索引逐键一致。首轮差集断言将 004 的制表符行按点分列名解析，原升级和逐行比较均已成功。更正对账工具后复核原输出，再完成反向实测。运行 `go test -count=1 -tags=integration -v ./internal/bootstrap -run '^Test(Staffing318QuotaUpgrade|Staffing318OriginalPositionQuota|Hire400AssignmentPolicyColumnUpgrade)$'`，三项真实升级测试均通过。[两个方向的原账本、行数及摘要](data/318-staffing-columns/quota-assignment-policy-upgrade.json) · [合流 004 目录](data/318-staffing-columns/after-00089-00091-00093.tsv)
 
 前一轮已提交候选 `b10914f398926815a815089d01e9d3afb56c6811` 对 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 的 `make ci-ready` 复验通过。两个 DB/API 测试和十个浏览器前置均实际执行成功。独立额度专项另跑 `315 (position|department) (admin|reader) 原生缩放`，首次因本机缺 Xvfb 未进入业务。补齐任务独立的 X11 运行依赖后，管理员和只读者在岗位与部门页面的四项原生缩放均通过。45317 更新前的数据库及原构建保存于仓外 `318-before-00093-z_ilpl1g`。该数据库的 SHA-256 为 `0effb086cee87591d2c03e7a144006dd340c21a7e0848c9661780352fe1365b5`，已独立恢复并由本批正式程序连续升级两次。最终候选、固定原址复查与远端分片见[额度 PR #90](https://github.com/jacksonlee411/CHNHCM-P/pull/90)。
+
+## 7 支付主体用途与额度的双向升级
+
+B 树三份支付用途原件在 [PR #84](https://github.com/jacksonlee411/CHNHCM-P/pull/84) 合入 main `fb3df251b92df62951724e4992fae825471a325a`。D 合流版本为 `09ec6221c957f38d941251c222c8089749326420`。复核共享准入的完整账本及历史账本条件、sqlc 的实际输出、M03 终态分派和两树的列登记。原 00088 库先经业务入口声明法律实体的支付用途，新增 BU 绑定，再更正绑定终止日。三个原用途版本共有五行成员。库内还有三个任职规则版本、十四份额度来源和二十二份额度回执。
+
+| 出发程序与数据库 | 004 原目录 → 合流目录 | 逐行与角色响应 |
+| --- | --- | --- |
+| B 主线，00001–00089 加 00093、00094 | 128 → 124，退出 D 的四个额度列 | 额度 47 次、任职规则 14 次、支付用途 16 次 |
+| D 额度，00001–00089 加 00091、00093 | 125 → 124，退出 `organization.legal_purpose_member.fact` | 额度 47 次、任职规则 14 次、支付用途 16 次 |
+
+每个方向均在原库执行合流 upgrader 两次。两名角色读取原来源、原回执、当前资料及规则。三份用途提交按原号重送。响应状态、内容、成员顺序和原采用相同。运行 `go test -count=1 -tags=integration -v ./internal/bootstrap -run '^Test(Staffing318QuotaUpgrade|Staffing318OriginalPositionQuota|LegalPurposeMemberColumnsPreserveSources)$'`，三项均通过。[逐路径数据、回执与响应摘要](data/318-staffing-columns/quota-legal-purposes-upgrade.json) · [004 目录](data/318-staffing-columns/after-00089-00091-00093-00094.tsv)
+
+对上一候选 `969ecf68466520a19426e6a2abe095f81eb0d6c8`，临时库第一次初始化行政区划超时，已提交 2,006 项。同库以正式命令继续。该次两个数据库前置通过，浏览器十项中有 9 项通过、1 项失败。逐项保留首败与最终复验。45317 更新前的数据库和原构建保存在仓外 `318-before-00094-rt_8z_fc`，数据库 SHA-256 为 `03a9a8cfca845b82b2a953bf4be60e3348e73e1ec3d3afe8ad9584d0b5098ee2`。原库在独立副本中恢复，使用正式程序连续升级两次得到 00089、00091、00093、00094 的账本。固定服务实际版本、原地址复查及合并门禁记录在[额度 PR #90](https://github.com/jacksonlee411/CHNHCM-P/pull/90)。
+
+E 的下一批岗位和 F 的下一批任职在两份独立旧库预演共用入口。与 E 原候选合流后，按原岗位修订定位部门，按原额度来源取值。管理员和只读者分别查回五个岗位、一项职务及其来源，共 53 个响应。与 F 原候选合流后，按任职段采用的额度来源和修订查回原额。两份预演库各有 47 次额度响应和六十项额度事实或回执逐键一致。到岗和接续占编两个实库用例通过。留任用例首轮缺所需原提交的 Git 对象，补齐私有试验库的历史后从头复验通过。各候选合入次序及最新主线仍以各自 PR 为准。[原候选与比较摘要](data/318-staffing-columns/quota-peer-source-checks.json)
