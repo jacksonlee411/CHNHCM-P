@@ -533,13 +533,10 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[94,99]::bigint[]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[93,94,99]::bigint[]
           OR ($1 AND (
-            -- The standalone B ledgers and the combined publication/purpose release
-            -- can precede this combined product. All are checked against their physical layout below.
-            versions IN (ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[94]::bigint[],
-                         ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[94,99]::bigint[],
-                         ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[94]::bigint[])
+            (versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint)
+             AND versions[89:] <@ ARRAY[89,93,94,99]::bigint[])
             OR
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
@@ -637,6 +634,16 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 ('_source','complete_members','classification_complete_source')) t(suffix,name,fn)
             WHERE (99=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||d.tbl||t.suffix)
                 AND tgname=t.name AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.'||t.fn||'()')))
+          AND NOT EXISTS (
+              SELECT FROM (VALUES ('fact','jsonb',true),('person_category','text',false),
+                ('assignment_purpose','text',false),('assignment_mode','text',false)) col(name,kind,legacy)
+              LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.assignment_policy_member')
+                AND a.attname=col.name AND NOT a.attisdropped
+              WHERE CASE WHEN 32=ANY(versions) AND col.legacy<>(93=ANY(versions))
+                         THEN a.attname IS NULL OR a.atttypid<>col.kind::regtype OR NOT a.attnotnull
+                         ELSE a.attname IS NOT NULL END)
+          AND (93=ANY(versions)) = EXISTS(SELECT FROM pg_constraint
+              WHERE conrelid=to_regclass('staffing.assignment_policy_member') AND conname='assignment_policy_values' AND convalidated)
           -- tgtype 25 is the AFTER ROW trigger for UPDATE and DELETE.
           AND (88=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate')
             AND tgname='immutable_management_mandate' AND tgtype=25 AND tgenabled='O' AND tgfoid=to_regprocedure('access.protect_management_mandate()'))

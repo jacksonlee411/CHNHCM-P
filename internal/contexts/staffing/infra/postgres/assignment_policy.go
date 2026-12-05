@@ -17,8 +17,12 @@ import (
 var assignmentPolicySQL = rulesource.Statements{
 	Head:         `SELECT version::text FROM staffing.assignment_policy_source WHERE instance_id=$1 AND owner_id=$2 ORDER BY sequence DESC LIMIT 1`,
 	SourceExists: `SELECT EXISTS(SELECT FROM staffing.assignment_policy_source WHERE instance_id=$1 AND owner_id=$2 AND version=$3)`,
-	Members:      `SELECT fact FROM staffing.assignment_policy_member WHERE instance_id=$1 AND owner_id=$2 AND version=$3 ORDER BY lower(period),record_id`,
-	History:      `SELECT version::text,recorded_at FROM staffing.assignment_policy_source WHERE instance_id=$1 AND owner_id=$2 ORDER BY sequence DESC`,
+	Members: `SELECT jsonb_strip_nulls(jsonb_build_object('id',record_id,'revision',revision,
+        'from',to_char(lower(period),'YYYY-MM-DD'),'until',to_char(upper(period),'YYYY-MM-DD'),
+        'category',person_category,'purpose',assignment_purpose,'mode',assignment_mode))
+        FROM staffing.assignment_policy_member WHERE instance_id=$1 AND owner_id=$2 AND version=$3
+        ORDER BY lower(period),record_id`,
+	History: `SELECT version::text,recorded_at FROM staffing.assignment_policy_source WHERE instance_id=$1 AND owner_id=$2 ORDER BY sequence DESC`,
 	Deletions: `SELECT s.version::text, prev.version::text, m.record_id::text, m.revision::text, lower(m.period)::text, s.subject_id::text,s.recorded_at
         FROM staffing.assignment_policy_source s
         JOIN LATERAL (SELECT version FROM staffing.assignment_policy_source p
@@ -34,8 +38,11 @@ var assignmentPolicySQL = rulesource.Statements{
 		(instance_id,subject_id,submission_id,owner_id,outcome,version,input_digest,failure_status,failure_code,failure_message)
 		VALUES($1,$2,$3,$4,$5,NULLIF($6,'')::uuid,$7,$8,$9,$10)`,
 	InsertSource: `INSERT INTO staffing.assignment_policy_source(instance_id,owner_id,version,subject_id,submission_id,input_digest) VALUES($1,$2,$3,$4,$5,$6)`,
-	InsertMember: `INSERT INTO staffing.assignment_policy_member(instance_id,owner_id,version,record_id,revision,period,fact) VALUES($1,$2,$3,$4,$5,daterange($6::date,NULLIF($7,'')::date,'[)'),$8)`,
-	Publish:      `INSERT INTO staffing.assignment_policy_outbox(instance_id,owner_id,version) VALUES($1,$2,$3)`,
+	InsertMember: `INSERT INTO staffing.assignment_policy_member
+        (instance_id,owner_id,version,record_id,revision,period,person_category,assignment_purpose,assignment_mode)
+        SELECT $1,$2,$3,$4,$5,daterange($6::date,NULLIF($7,'')::date,'[)'),r.category,r.purpose,r.mode
+        FROM jsonb_to_record($8::jsonb) AS r(category text,purpose text,mode text)`,
+	Publish: `INSERT INTO staffing.assignment_policy_outbox(instance_id,owner_id,version) VALUES($1,$2,$3)`,
 }
 
 func (u *unit) policyStore() rulesource.Store[s.AssignmentPolicy] {

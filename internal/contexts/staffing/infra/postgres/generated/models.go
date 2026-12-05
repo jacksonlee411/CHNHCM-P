@@ -2569,13 +2569,15 @@ type StaffingAssignmentMember struct {
 }
 
 type StaffingAssignmentPolicyMember struct {
-	InstanceID string
-	OwnerID    string
-	Version    string
-	RecordID   string
-	Revision   string
-	Period     pgtype.Range[pgtype.Date]
-	Fact       []byte
+	InstanceID        string
+	OwnerID           string
+	Version           string
+	RecordID          string
+	Revision          string
+	Period            pgtype.Range[pgtype.Date]
+	PersonCategory    string
+	AssignmentPurpose string
+	AssignmentMode    string
 }
 
 type StaffingAssignmentPolicyOutbox struct {
