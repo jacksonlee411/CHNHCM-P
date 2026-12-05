@@ -4583,5 +4583,82 @@
       "failures": []
     },
     "separate_retest_passed": true
+  },
+  "after_original_management59_storage_fix": {
+    "product": "f7b4bcbcacb7ccc8738aa7ffd47186e7efaa601a",
+    "prior_full_regression_product": "ca2b8690a3838fdc731f2ad64c9184e01e74eb90",
+    "unchanged_files_outside": [
+      "internal/bootstrap/access_management_lineage_integration_test.go",
+      "internal/bootstrap/runtime.go"
+    ],
+    "actual": [
+      {
+        "project": "enterprise-maintenance",
+        "id": "d4fbd184eb35d95decd3-ea7982b0154767780b6d",
+        "title": "140 企业首条后移预览跨闰日，取消后保留来源",
+        "status": "passed"
+      },
+      {
+        "project": "enterprise-maintenance",
+        "id": "d4fbd184eb35d95decd3-b589180a58863a7bfbd0",
+        "title": "304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+        "status": "passed"
+      },
+      {
+        "project": "enterprise-maintenance",
+        "id": "d4fbd184eb35d95decd3-03e138b1b0bd2238158b",
+        "title": "304 草稿取消、冲突重读和丢失响应查回",
+        "status": "passed"
+      },
+      {
+        "project": "enterprise-maintenance",
+        "id": "d4fbd184eb35d95decd3-9f94bd2c69c192348cc6",
+        "title": "304 查询者在桌面查看唯一企业、记录与历史只读",
+        "status": "passed"
+      },
+      {
+        "project": "enterprise-maintenance",
+        "id": "d4fbd184eb35d95decd3-b5a44610109641458dfb",
+        "title": "304 企业更名保持部门当前及历史路径独立",
+        "status": "passed"
+      },
+      {
+        "project": "chromium",
+        "id": "8efda09d12ffdaa59430-5e759ebc2072d713972f",
+        "title": "516 职级与计划的未来首条、详情位置和相邻返回 桌面",
+        "status": "passed"
+      },
+      {
+        "project": "chromium",
+        "id": "8efda09d12ffdaa59430-40b8de491be7505867ff",
+        "title": "516 职级与计划的未来首条、详情位置和相邻返回 原生200%",
+        "status": "passed"
+      },
+      {
+        "project": "chromium",
+        "id": "2b7384bf6854ac6b54d1-80b7b66a72fb7bbf5fad",
+        "title": "210 职级薪标正常菜单、未来调整、更正撤去与原件 900",
+        "status": "passed"
+      },
+      {
+        "project": "chromium",
+        "id": "457138d74b8b0194bde1-446e23f3c7098726b658",
+        "title": "217 实际任职年薪、月薪和撤去预览 1440×900",
+        "status": "passed"
+      },
+      {
+        "project": "chromium",
+        "id": "374418401b6eccfaa23c-914656b491eed133e1cc",
+        "title": "036 计薪归属授予、跨页取消与单岗试算 1440×900",
+        "status": "passed"
+      },
+      {
+        "project": "chromium",
+        "id": "374418401b6eccfaa23c-5677f41f249d6ab5a449",
+        "title": "036 计薪归属授予、跨页取消与单岗试算 原生 200%",
+        "status": "passed"
+      }
+    ],
+    "log_sha256": "a31900c5c639a3734aa43f8d68da3caa117546097172053ee24193ce7587da42"
   }
 }

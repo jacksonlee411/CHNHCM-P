@@ -1,5 +1,5 @@
 {
-  "product": "ca2b8690a3838fdc731f2ad64c9184e01e74eb90",
+  "product": "f7b4bcbcacb7ccc8738aa7ffd47186e7efaa601a",
   "main": "5eb1922d3cf00b539850707fb0336229e7a4f449",
   "previous_pr_merge": "5eb1922d3cf00b539850707fb0336229e7a4f449",
   "catalog_rows": {
@@ -2919,48 +2919,39 @@
     }
   },
   "cases": {
-    "originals": [
-      "TestRoleEffectiveDatesFollowExistingGrants",
+    "original_management59_and_released_ledgers": [
+      "TestAccessManagementUpgradeFromOriginal59",
+      "TestCompensationUpgradeFromReleasedLedgers",
       "TestCompensationPlanSharedRatesAndAdoptions",
       "TestCompensationScopeRelationUpgradeAndOrder",
       "TestCompensationOriginalOperatorsFollowCurrentFieldAccess",
-      "TestT07PoolWaitThenAuthorizationLockUsesOriginalDeadline",
-      "TestBasePayScopeOriginalPlanEnds",
-      "TestStaffing312OriginalPositionMembersUpgrade",
-      "TestStaffing312HierarchyColumnUpgrade",
-      "TestLegalPurposeMemberColumnsPreserveSources",
-      "TestT07ExactCurrentMigrationSetAdmission",
-      "TestClassificationColumnsUpgradeAndRollback",
-      "TestCompensationAssignmentBasePayThroughHTTP",
-      "TestEmploymentRecordUpgradePreservesWithdrawnAndReplacementHires",
-      "TestStaffing318QuotaUpgrade",
-      "TestStaffing318OriginalPositionQuota"
-    ],
-    "downstream": [
-      "TestAnnualBonusToPayable",
-      "TestPayrollPersonalAllowances225",
-      "TestPayrollTrialOrderedCorrections"
+      "TestT07ExactCurrentMigrationSetAdmission"
     ]
   },
   "original_fixed_builds": {
-    "default": "a049143cf4b97bfae8e5c857a37747d23c47a097",
-    "m09-compensation-c": "4822889148d855cad0adbf6f3e798b1a138620bb"
+    "default": "ca2b8690a3838fdc731f2ad64c9184e01e74eb90",
+    "m09-compensation-c": "ca2b8690a3838fdc731f2ad64c9184e01e74eb90"
   },
   "fixed_profiles": {
     "default": {
       "web": 4380,
       "api": 8380,
       "db": 54370,
+      "config_requests": 18,
+      "restored_prior_fields": 208,
+      "previous_build": "ca2b8690a3838fdc731f2ad64c9184e01e74eb90",
       "bookmarks": 25,
       "receipts": 25,
-      "config_requests": 18,
-      "digest": "69e88a58892e4703c545ed1cef5d2b5a98a98c7b678e2a76214ea814c2487131"
+      "digest": "69e88a58892e4703c545ed1cef5d2b5a98a98c7b678e2a76214ea814c2487131",
+      "denied": 2
     },
     "m09-compensation-c": {
       "web": 4521,
       "api": 8521,
       "db": 54521,
-      "config_requests": 18
+      "config_requests": 18,
+      "restored_prior_fields": 40,
+      "previous_build": "ca2b8690a3838fdc731f2ad64c9184e01e74eb90"
     }
   },
   "fixed_processes_before_update": {
@@ -4239,5 +4230,56 @@
       "receipts": 25,
       "digest": "69e88a58892e4703c545ed1cef5d2b5a98a98c7b678e2a76214ea814c2487131"
     }
-  }
+  },
+  "prior_full_business_validation": {
+    "product": "ca2b8690a3838fdc731f2ad64c9184e01e74eb90",
+    "tested_candidate": "bd8b8710be31763dc807ee9615bbaa9943c23475",
+    "cases": {
+      "originals": [
+        "TestRoleEffectiveDatesFollowExistingGrants",
+        "TestCompensationPlanSharedRatesAndAdoptions",
+        "TestCompensationScopeRelationUpgradeAndOrder",
+        "TestCompensationOriginalOperatorsFollowCurrentFieldAccess",
+        "TestT07PoolWaitThenAuthorizationLockUsesOriginalDeadline",
+        "TestBasePayScopeOriginalPlanEnds",
+        "TestStaffing312OriginalPositionMembersUpgrade",
+        "TestStaffing312HierarchyColumnUpgrade",
+        "TestLegalPurposeMemberColumnsPreserveSources",
+        "TestT07ExactCurrentMigrationSetAdmission",
+        "TestClassificationColumnsUpgradeAndRollback",
+        "TestCompensationAssignmentBasePayThroughHTTP",
+        "TestEmploymentRecordUpgradePreservesWithdrawnAndReplacementHires",
+        "TestStaffing318QuotaUpgrade",
+        "TestStaffing318OriginalPositionQuota"
+      ],
+      "downstream": [
+        "TestAnnualBonusToPayable",
+        "TestPayrollPersonalAllowances225",
+        "TestPayrollTrialOrderedCorrections"
+      ]
+    },
+    "fixed_profiles": {
+      "default": {
+        "web": 4380,
+        "api": 8380,
+        "db": 54370,
+        "bookmarks": 25,
+        "receipts": 25,
+        "config_requests": 18,
+        "digest": "69e88a58892e4703c545ed1cef5d2b5a98a98c7b678e2a76214ea814c2487131"
+      },
+      "m09-compensation-c": {
+        "web": 4521,
+        "api": 8521,
+        "db": 54521,
+        "config_requests": 18
+      }
+    },
+    "original_fixed_builds": {
+      "default": "a049143cf4b97bfae8e5c857a37747d23c47a097",
+      "m09-compensation-c": "4822889148d855cad0adbf6f3e798b1a138620bb"
+    },
+    "previous_evidence": "https://github.com/jacksonlee411/CHNHCM-P/blob/bd8b8710be31763dc807ee9615bbaa9943c23475/docs/verification/data/227-compensation-relations/pay-final-checks.json"
+  },
+  "updated_product_evidence": "pay-original59-upgrade.json"
 }
