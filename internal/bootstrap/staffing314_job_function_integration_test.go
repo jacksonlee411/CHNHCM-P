@@ -54,11 +54,11 @@ func TestStaffing314FunctionRaces(t *testing.T) {
 			if x.result.Outcome != "accepted" || y.result.Outcome != "rejected" || y.result.Failure.Code != "M03_REFERENCE_CONFLICT" {
 				t.Fatalf("竞争终态 %+v / %+v", x.result, y.result)
 			}
-			eventCheck := "SELECT count(*) FROM staffing." + table + "_outbox WHERE event->>'submissionId'=$1"
-			if table == "job" {
-				eventCheck = "SELECT count(*) FROM staffing.job_outbox e JOIN staffing.job_source s USING(instance_id,object_id,source_id) WHERE s.submission_id=$1"
+			eventQuery := "SELECT count(*) FROM staffing.job_outbox e JOIN staffing.job_source s USING(instance_id,object_id,source_id) WHERE s.submission_id=$1"
+			if table == "job_function" {
+				eventQuery = "SELECT count(*) FROM staffing.classification_event WHERE directory_kind='jobfunction' AND submission_id=$1"
 			}
-			if f.scalar("SELECT count(*) FROM staffing."+table+"_source WHERE submission_id=$1", lose.SubmissionID) != 0 || f.scalar(eventCheck, lose.SubmissionID) != 0 {
+			if f.scalar("SELECT count(*) FROM staffing."+table+"_source WHERE submission_id=$1", lose.SubmissionID) != 0 || f.scalar(eventQuery, lose.SubmissionID) != 0 {
 				t.Fatal("拒绝方留下业务写入")
 			}
 		})
@@ -98,9 +98,10 @@ func TestStaffing314FunctionRaces(t *testing.T) {
 		}
 		if f.scalar(`SELECT count(*) FROM staffing.job_published_head j JOIN staffing.job_function fn
             ON fn.instance_id=j.instance_id AND fn.enterprise_id=j.enterprise_id AND fn.id=$2
+            JOIN staffing.job_function_source_member m ON (m.instance_id,m.object_id,m.source_id,m.ordinal)=(fn.instance_id,fn.id,fn.source_id,1)
             WHERE j.id=$1 AND j.publication#>>'{records,0,data,jobFunctionId}'=fn.id::text
             AND j.publication#>'{records,0,functionEvidence}'=jsonb_build_object('functionId',fn.id,'businessAt','2000-01-01',
-                'sourceVersion',fn.source_id,'recordId',fn.head#>>'{records,0,id}','revision',fn.head#>>'{records,0,revision}')
+                'sourceVersion',fn.source_id,'recordId',m.record_id,'revision',m.revision)
             AND j.publication#>'{records,0,adoption}'=(SELECT publication#>'{records,0,adoption}' FROM staffing.job_publication
                 WHERE instance_id=j.instance_id AND object_id=j.id AND source_id=$3)`, jobs[i].ObjectID, []string{b, a}[i], jobs[i].SourceVersion) != 1 {
 			t.Fatal("对调后的分类或原系列采用不符")

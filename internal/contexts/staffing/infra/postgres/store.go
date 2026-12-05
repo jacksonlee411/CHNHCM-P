@@ -229,6 +229,8 @@ func (u *unit) Terminal(ctx context.Context, k d.Kind, id string) (out app.Store
 	query := "SELECT digest,result FROM " + table(k) + "_terminal"
 	if hasPublicationMembers(k) {
 		query = "SELECT digest,receipt FROM " + table(k) + "_receipt"
+	} else if isClassification(k) {
+		query = "SELECT digest,result FROM (SELECT * FROM staffing.classification_receipt WHERE directory_kind=" + classificationTag(k) + ") receipt"
 	}
 	e = u.tx.QueryRow(ctx, query+" WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3", u.store.Instance, u.guard.Principal().ID, id).Scan(&out.Digest, &b)
 	if errors.Is(e, pgx.ErrNoRows) {
@@ -253,7 +255,11 @@ func (u *unit) Close(ctx context.Context, k d.Kind, id string, digest []byte, re
 		_, e = u.tx.Exec(ctx, "SELECT "+table(k)+"_close_submission($1,$2,$3,$4,$5)", u.store.Instance, u.guard.Principal().ID, id, digest, b)
 		return e
 	}
-	_, e = u.tx.Exec(ctx, "INSERT INTO "+table(k)+"_terminal(instance_id,subject_id,submission_id,digest,result) VALUES($1,$2,$3,$4,$5)", u.store.Instance, u.guard.Principal().ID, id, digest, b)
+	sql := "INSERT INTO " + table(k) + "_terminal(instance_id,subject_id,submission_id,digest,result) VALUES($1,$2,$3,$4,$5)"
+	if isClassification(k) {
+		sql = "INSERT INTO " + table(k) + "_terminal(instance_id,subject_id,submission_id,digest," + classificationReceiptColumns + ") SELECT $1,$2,$3,$4,r.* FROM staffing.classification_receipt_fields($5::jsonb) r"
+	}
+	_, e = u.tx.Exec(ctx, sql, u.store.Instance, u.guard.Principal().ID, id, digest, b)
 	return e
 }
 func decode(b []byte, k d.Kind) (d.Timeline, error) {
@@ -408,7 +414,11 @@ func (u *unit) Heads(ctx context.Context, k d.Kind, ids []string) ([]d.Timeline,
 }
 
 func (u *unit) canonicalHeads(ctx context.Context, k d.Kind, enterprise string, ids []string) ([]d.Timeline, error) {
-	rows, e := u.tx.Query(ctx, headQuery(k)+" WHERE instance_id=$1 AND enterprise_id=$2 AND id=ANY($3::uuid[])", u.store.Instance, enterprise, ids)
+	query := headQuery(k) + " WHERE instance_id=$1 AND enterprise_id=$2 AND id=ANY($3::uuid[])"
+	if isClassification(k) {
+		query = "SELECT timeline FROM staffing.classification_current WHERE directory_kind=" + classificationTag(k) + " AND instance_id=$1 AND enterprise_id=$2 AND object_id=ANY($3::uuid[])"
+	}
+	rows, e := u.tx.Query(ctx, query, u.store.Instance, enterprise, ids)
 	if e != nil {
 		return nil, e
 	}
@@ -487,6 +497,8 @@ func (u *unit) current(ctx context.Context, k d.Kind, offset, limit int, byCode,
 	if hasPublicationMembers(k) {
 		read = table(k) + "_current_record"
 		value = "r.record_value"
+	} else if isClassification(k) {
+		read = "(SELECT * FROM staffing.classification_read WHERE directory_kind=" + classificationTag(k) + ")"
 	}
 	rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.code,h.source_id::text,
  r.record_id::text,`+value+`->>'revision',r.start_date::text,COALESCE(r.end_date::text,''),`+value+`->>'type',`+value+`->'data',`+value+`->'functionEvidence'
@@ -678,6 +690,9 @@ func (u *unit) Business(ctx context.Context, fn func() error) (err error) {
 }
 func (u *unit) Save(ctx context.Context, p d.Plan, c s.Command, operator access.OperatorSnapshot) error {
 	t := p.After
+	if isClassification(t.Kind) {
+		return u.saveClassification(ctx, t, c, operator)
+	}
 	name := table(t.Kind)
 	b, e := json.Marshal(t)
 	if e != nil {
@@ -785,6 +800,8 @@ func (u *unit) Sources(ctx context.Context, k d.Kind, id string) ([]app.Source, 
 	query := "SELECT snapshot,operation,operator,recorded_at FROM " + name + "_source WHERE instance_id=$1 AND object_id=$2 ORDER BY source_no DESC"
 	if hasPublicationMembers(k) {
 		query = "SELECT v.publication,d.command,d.actor,s.recorded_at FROM " + name + "_source s JOIN " + name + "_publication v USING(instance_id,object_id,source_id) JOIN " + name + "_submission_details d USING(instance_id,object_id,source_id) WHERE s.instance_id=$1 AND s.object_id=$2 ORDER BY s.source_no DESC"
+	} else if isClassification(k) {
+		query = `SELECT t.timeline,s.operation,s.operator,s.recorded_at FROM staffing.classification_source s JOIN staffing.classification_timeline t USING(directory_kind,instance_id,object_id,source_id) WHERE directory_kind=` + classificationTag(k) + ` AND instance_id=$1 AND object_id=$2 ORDER BY s.source_no DESC`
 	}
 	rows, e := u.tx.Query(ctx, query, u.store.Instance, id)
 	if e != nil {
@@ -827,6 +844,9 @@ func (u *unit) Draft(ctx context.Context, k d.Kind, id string, locking bool) (v 
 	if hasPublicationMembers(k) {
 		query = "v.criteria"
 		relation += " JOIN " + name + "_selection_criteria v USING(instance_id,session_id,id)"
+	} else if isClassification(k) {
+		query = "q.query"
+		relation += " JOIN (SELECT * FROM staffing.classification_draft WHERE directory_kind=" + classificationTag(k) + ") q USING(instance_id,session_id,id)"
 	}
 	sql := "SELECT t.revision::text,t.business_date::text," + query + ",t.members::text[],t.excluded::text[],t.expires_at,t.cancelled FROM " + relation + " WHERE t.instance_id=$1 AND t.session_id=$2 AND t.id=$3"
 	if locking {
@@ -858,7 +878,12 @@ func (u *unit) SaveDraft(ctx context.Context, k d.Kind, v app.Draft) error {
 		_, e = u.tx.Exec(ctx, "SELECT "+table(k)+"_save_selection($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", u.store.Instance, u.guard.Principal().SessionID, v.DraftID, v.Revision, v.BusinessAt, b, v.Members, v.ExcludedIDs, v.Expiry, v.Cancelled)
 		return e
 	}
-	_, e = u.tx.Exec(ctx, "INSERT INTO "+table(k)+"_selection(instance_id,session_id,id,revision,business_date,query,members,excluded,expires_at,cancelled) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(instance_id,session_id,id) DO UPDATE SET revision=excluded.revision,excluded=excluded.excluded,cancelled=excluded.cancelled", u.store.Instance, u.guard.Principal().SessionID, v.DraftID, v.Revision, v.BusinessAt, b, v.Members, v.ExcludedIDs, v.Expiry, v.Cancelled)
+	sql := "INSERT INTO " + table(k) + "_selection(instance_id,session_id,id,revision,business_date,query,members,excluded,expires_at,cancelled) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)"
+	if isClassification(k) {
+		sql = "INSERT INTO " + table(k) + "_selection(instance_id,session_id,id,revision,business_date,members,excluded,expires_at,cancelled," + classificationQueryColumns + ") SELECT $1,$2,$3,$4,$5,$7,$8,$9,$10,q.* FROM staffing.classification_query_fields($6::jsonb) q"
+	}
+	sql += " ON CONFLICT(instance_id,session_id,id) DO UPDATE SET revision=excluded.revision,excluded=excluded.excluded,cancelled=excluded.cancelled"
+	_, e = u.tx.Exec(ctx, sql, u.store.Instance, u.guard.Principal().SessionID, v.DraftID, v.Revision, v.BusinessAt, b, v.Members, v.ExcludedIDs, v.Expiry, v.Cancelled)
 	return e
 }
 func (s *Store) EarliestStaffingDate(ctx context.Context, enterprise string) (string, error) {

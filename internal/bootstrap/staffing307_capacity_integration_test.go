@@ -244,11 +244,7 @@ func TestStaffing307Capacity(t *testing.T) {
 		if k == "jobfamily" {
 			table = "job_family"
 		}
-		outcome := "result->>'outcome'"
-		if k == "job" {
-			outcome = "outcome"
-		}
-		rows, e := f.admin.Query(f.ctx, "SELECT submission_id::text FROM staffing."+table+"_terminal WHERE "+outcome+"='accepted' ORDER BY submission_id")
+		rows, e := f.admin.Query(f.ctx, "SELECT submission_id::text FROM staffing."+table+"_terminal WHERE outcome='accepted' ORDER BY submission_id")
 		must(t, e)
 		ids := []string{}
 		for rows.Next() {

@@ -359,6 +359,8 @@ func TestStaffing310Capacity(t *testing.T) {
 		query := "SELECT submission_id::text,result FROM staffing." + table + "_terminal"
 		if k == "job" {
 			query = "SELECT submission_id::text,receipt FROM staffing.job_receipt"
+		} else if table == "job_family" {
+			query = "SELECT submission_id::text,result FROM staffing.classification_receipt WHERE directory_kind='jobfamily'"
 		}
 		rows, e := f.admin.Query(f.ctx, query+" ORDER BY submission_id")
 		must(t, e)

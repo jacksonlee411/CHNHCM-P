@@ -135,19 +135,19 @@ func (s *staffing307) refresh(k string, v map[string]any) map[string]any {
 }
 func (s *staffing307) raw(k, id string) map[string]any {
 	s.t.Helper()
-	table := "job"
-	if k == "grade" {
-		table = "grade"
+	query := "SELECT publication FROM staffing.job_published_head WHERE instance_id=$1 AND id=$2"
+	switch k {
+	case "grade":
+		query = "SELECT head FROM staffing.grade WHERE instance_id=$1 AND id=$2"
+	case "jobfamily", "jobfunction":
+		query = "SELECT timeline FROM staffing.classification_current WHERE directory_kind=$3 AND instance_id=$1 AND object_id=$2"
 	}
-	if k == "jobfamily" {
-		table = "job_family"
+	args := []any{s.f.instance, id}
+	if k == "jobfamily" || k == "jobfunction" {
+		args = append(args, k)
 	}
 	var data []byte
-	query := "SELECT head FROM staffing." + table
-	if table == "job" || table == "position" {
-		query = "SELECT publication FROM staffing." + table + "_published_head"
-	}
-	must(s.t, s.f.admin.QueryRow(s.f.ctx, query+" WHERE instance_id=$1 AND id=$2", s.f.instance, id).Scan(&data))
+	must(s.t, s.f.admin.QueryRow(s.f.ctx, query, args...).Scan(&data))
 	var out map[string]any
 	must(s.t, json.Unmarshal(data, &out))
 	return out

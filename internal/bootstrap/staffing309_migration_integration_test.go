@@ -147,7 +147,8 @@ func staffingMigrationPreservesPriorFacts(t *testing.T, prior int) {
 		_, err = pool.Exec(ctx, "INSERT INTO staffing.position_terminal(instance_id,subject_id,submission_id,result) VALUES($1,$2,$3,$4)", instance, subject, key, result)
 		must(err)
 	}
-	facts := func(typed bool) map[string]string {
+	legacyFamily := classificationBaseline(t, pool, "job_family")
+	facts := func(normalized bool) map[string]string {
 		out := map[string]string{}
 		tables := []string{"job_family", "job"}
 		if prior == 21 {
@@ -155,15 +156,12 @@ func staffingMigrationPreservesPriorFacts(t *testing.T, prior int) {
 		}
 		for _, table := range tables {
 			for _, suffix := range []string{"", "_source", "_revision", "_terminal", "_outbox", "_read", "_selection"} {
-				var hash string
 				name := "staffing." + table + suffix
-				if table == "job" || table == "position" {
-					out[name] = catalogUpgradeRows(t, pool, table, suffix, typed)
-					continue
+				if table == "job_family" {
+					out[name] = legacyFamily.digest(t, pool, suffix, normalized)
+				} else {
+					out[name] = catalogUpgradeRows(t, pool, table, suffix, normalized)
 				}
-				row := "row_to_json(v)::text"
-				must(pool.QueryRow(ctx, "SELECT md5(COALESCE(string_agg("+row+",E'\\n' ORDER BY "+row+"),'')) FROM "+name+" v").Scan(&hash))
-				out[name] = hash
 			}
 		}
 		if prior >= 20 {
