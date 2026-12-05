@@ -82,3 +82,9 @@ B 固定环境原卷停在 00058，有 4 个法律实体和 4 份历史块，用
 含合并模型的 `524834d351a9f29fa3f744d1600baa7ab329f80f` 通过 `make check`，从独立临时环境再次实跑第 6 节列明的全部 11 个 Chromium 用例。`11bf5d1c531b16095f120f588803e69837e10397` 另以真实 PostgreSQL 逐项复跑以下 7 个直接消费、权限及恢复用例，均通过。
 
 `TestCompensationPlanScopedReferences` · `TestCompensationPlanGradeChangeAndOriginalScope` · `TestStaffing307PairAndExactAdoption` · `TestStaffing307SelectionCSVAndNavigation` · `TestStaffing308LogCurrentGrantsAndDeletedOriginal` · `TestStaffing314FunctionRaces` · `TestStaffing314ClassificationQueryAndSelection`
+
+### 6.2 与 E 任职及占编规则的联验
+
+E 的 #86 候选 `47a6c231e81d17f9bbad2582341c3d11178ed90b` 已含 F 的 00089，并单独接管 `staffing.assignment_policy_member.fact`。在任务私有副本里拼合两边的已发布候选代码和物理准入，保留 E 管理规则、B 管理分类的正式读写。E 当时的主线基数为 129 列。从带 00093 的库只追加 B 的 00094，得到 128 列。追加 B 的 00094 和 00099，得到 110 列。这一差集含两批 B 的 19 列。4 份用途来源的 9 个成员以及 18 列分类的 58 个旧值按原键、修订和顺序相同，重跑无差异。
+
+从正常 PostgreSQL 测试入口联跑 E 的规则迁移、B 的分类不完整原件回滚、职务原采用和并发改类，4 项均通过。联验时 #86 仍开放，B 的正式交付基线随主线推进另行登记。[双方受评版本、账本、差集和实际用例](data/145-columns/assignment-policy-compatibility.json)
