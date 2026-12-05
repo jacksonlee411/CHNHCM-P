@@ -124,6 +124,8 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
+DROP FUNCTION pg_temp.quota_invalid(jsonb,jsonb);
+
 -- Check identities and natural uniqueness before child inserts can encounter a constraint error.
 -- +goose StatementBegin
 DO $$

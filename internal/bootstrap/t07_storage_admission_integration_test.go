@@ -382,6 +382,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"immutable_reference_check", `ALTER TABLE staffing.grade_source DISABLE TRIGGER immutable_source`, `ALTER TABLE staffing.grade_source ENABLE TRIGGER immutable_source`},
 		{"quota_source", `ALTER TABLE staffing.quota_source DISABLE TRIGGER immutable_source`, `ALTER TABLE staffing.quota_source ENABLE TRIGGER immutable_source`},
 		{"quota_control", `ALTER TABLE staffing.quota_control DISABLE TRIGGER immutable_control`, `ALTER TABLE staffing.quota_control ENABLE TRIGGER immutable_control`},
+		{"unsealed_quota_history", `ALTER TABLE staffing.quota_source_record DISABLE TRIGGER sealed_source_record`, `ALTER TABLE staffing.quota_source_record ENABLE TRIGGER sealed_source_record`},
+		{"mutable_allocation_receipt", `ALTER TABLE staffing.quota_terminal_change DISABLE TRIGGER immutable_change`, `ALTER TABLE staffing.quota_terminal_change ENABLE TRIGGER immutable_change`},
 		{"quota_outbox", `ALTER TABLE staffing.quota_outbox DISABLE TRIGGER immutable_event`, `ALTER TABLE staffing.quota_outbox ENABLE TRIGGER immutable_event`},
 		{"quota_projection", `ALTER TABLE staffing.quota_record RENAME TO t07_missing_quota_record`, `ALTER TABLE staffing.t07_missing_quota_record RENAME TO quota_record`},
 		{"quota_terminal", `ALTER TABLE staffing.quota_terminal DISABLE TRIGGER immutable_terminal`, `ALTER TABLE staffing.quota_terminal ENABLE TRIGGER immutable_terminal`},
