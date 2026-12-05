@@ -468,7 +468,7 @@ func TestHire400UpgradeFrom28(t *testing.T) {
  AND (SELECT count(*)=1 FROM public.goose_db_version WHERE version_id=33 AND is_applied)
  AND EXISTS(SELECT FROM staffing.assignment_policy_source s JOIN staffing.assignment_policy_member m USING(instance_id,owner_id,version)
  JOIN staffing.assignment_policy_outbox o USING(instance_id,owner_id,version)
- WHERE s.instance_id=$1 AND s.version=$3 AND s.submission_id=$4 AND m.revision=$5 AND m.fact->>'mode'='JobOnly')
+ WHERE s.instance_id=$1 AND s.version=$3 AND s.submission_id=$4 AND m.revision=$5 AND m.assignment_mode='JobOnly')
  AND (SELECT count(*)=0 FROM staffing.assignment_policy_terminal)
  AND (SELECT count(*)=2 FROM access.bound_permission WHERE instance_id=$1 AND action IN ('assignmentpolicy.maintain','legalpurpose.maintain'))
  FROM organization.enterprise_profile WHERE instance_id=$1`, id, original, version, key, rev).Scan(&preserved))

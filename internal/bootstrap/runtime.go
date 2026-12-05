@@ -537,65 +537,77 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,90)::bigint)
-          OR ($1 AND (
+     (SELECT (versions=ARRAY(SELECT generate_series(1,90)::bigint) || ARRAY[93]::bigint[]
+          OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
+            -- The raise release can arrive independently of the other released branches.
+            AND (pre_raise_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[93::bigint] OR
+            pre_raise_versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[93::bigint] OR
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
-            (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89,90]::bigint[]
-              AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
-              AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
-              AND (NOT (88=ANY(versions)) OR 86=ANY(versions))
-              AND (NOT (85=ANY(versions)) OR 83=ANY(versions))
-              AND (NOT (87=ANY(versions)) OR 85=ANY(versions))
-              AND (NOT (90=ANY(versions)) OR 85=ANY(versions)))
+            (pre_raise_versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
+              AND pre_raise_versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89]::bigint[]
+              AND (NOT (82=ANY(pre_raise_versions)) OR 80=ANY(pre_raise_versions))
+              AND (NOT (86=ANY(pre_raise_versions)) OR 82=ANY(pre_raise_versions))
+              AND (NOT (88=ANY(pre_raise_versions)) OR 86=ANY(pre_raise_versions))
+              AND (NOT (85=ANY(pre_raise_versions)) OR 83=ANY(pre_raise_versions))
+              AND (NOT (87=ANY(pre_raise_versions)) OR 85=ANY(pre_raise_versions)))
             OR
             -- Released A and C ledgers, including intermediate states of their upgrades.
-            versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
-            OR (cardinality(versions) BETWEEN 73 AND 75
-                AND versions=ARRAY(SELECT generate_series(1,cardinality(versions)-1)::bigint) || ARRAY[76::bigint])
+            pre_raise_versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
+            OR (cardinality(pre_raise_versions) BETWEEN 73 AND 75
+                AND pre_raise_versions=ARRAY(SELECT generate_series(1,cardinality(pre_raise_versions)-1)::bigint) || ARRAY[76::bigint])
             -- The payroll branch retained its 00071 baseline before receiving role dates (00072).
-            OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint]
-            OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint]
-            OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint]
-            OR versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint,77::bigint]
-            OR (cardinality(versions) BETWEEN 2 AND 79 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions))::bigint))
-            OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
-            OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint]
-            OR versions=ARRAY(SELECT generate_series(1,68)::bigint) || ARRAY[70::bigint]
+            OR pre_raise_versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint]
+            OR pre_raise_versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint]
+            OR pre_raise_versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint]
+            OR pre_raise_versions=ARRAY(SELECT generate_series(1,71)::bigint) || ARRAY[73::bigint,74::bigint,75::bigint,77::bigint]
+            OR (cardinality(pre_raise_versions) BETWEEN 2 AND 79 AND pre_raise_versions=ARRAY(SELECT generate_series(1,cardinality(pre_raise_versions))::bigint))
+            OR pre_raise_versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint]
+            OR pre_raise_versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint]
+            OR pre_raise_versions=ARRAY(SELECT generate_series(1,68)::bigint) || ARRAY[70::bigint]
             -- Catalog deletion shipped on 66 plus 69. The upgrader may already have filled 67 or 68.
-            OR versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint,71::bigint]
-            OR versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint,71::bigint]
-            OR versions=ARRAY(SELECT generate_series(1,69)::bigint) || ARRAY[71::bigint]
+            OR pre_raise_versions=ARRAY(SELECT generate_series(1,66)::bigint) || ARRAY[69::bigint,71::bigint]
+            OR pre_raise_versions=ARRAY(SELECT generate_series(1,67)::bigint) || ARRAY[69::bigint,71::bigint]
+            OR pre_raise_versions=ARRAY(SELECT generate_series(1,69)::bigint) || ARRAY[71::bigint]
             -- The audit release shipped 66 on 64 before address revision links at 65.
-            OR versions=ARRAY(SELECT generate_series(1,64)::bigint) || ARRAY[66::bigint]
+            OR pre_raise_versions=ARRAY(SELECT generate_series(1,64)::bigint) || ARRAY[66::bigint]
             -- The security installation reached 64 before the salary release at 63.
-            OR (versions=ARRAY(SELECT generate_series(1,62)::bigint) || ARRAY[64::bigint]
+            OR (pre_raise_versions=ARRAY(SELECT generate_series(1,62)::bigint) || ARRAY[64::bigint]
                 AND NOT EXISTS (SELECT FROM unnest(`+basePayRelations+`) rel WHERE to_regclass(rel) IS NOT NULL))
             -- Address-type releases 61 and 62 shipped on 58. A retry may already contain 59.
-            OR (last_version IN (61,62) AND 61=ANY(versions)
-                AND array_remove(array_remove(versions,61::bigint),62::bigint) IN
+            OR (last_version IN (61,62) AND 61=ANY(pre_raise_versions)
+                AND array_remove(array_remove(pre_raise_versions,61::bigint),62::bigint) IN
                     (ARRAY(SELECT generate_series(1,58)::bigint), ARRAY(SELECT generate_series(1,59)::bigint))
-                AND (59=ANY(versions) OR to_regnamespace('compensation') IS NULL)
+                AND (59=ANY(pre_raise_versions) OR to_regnamespace('compensation') IS NULL)
                 AND to_regnamespace('configuration') IS NULL)
             -- e shipped 32 (then 33) on 28. A retry may already have installed 29 or 30.
-            OR (versions=ARRAY(SELECT generate_series(1,person_prefix)::bigint) || ARRAY(SELECT generate_series(32,least(last_version,33))::bigint)
+            OR (pre_raise_versions=ARRAY(SELECT generate_series(1,person_prefix)::bigint) || ARRAY(SELECT generate_series(32,least(last_version,33))::bigint)
                 AND person_prefix BETWEEN 28 AND 30 AND last_version IN (32,33)
                 AND (person_prefix>=29 OR to_regclass('personnel.person') IS NULL)
                 AND (person_prefix>=30 OR to_regclass('personnel.current_document_number') IS NULL)
                 AND to_regclass('personnel.document_payload') IS NULL)
             -- f applied 36, then 38, on 31+34. Allow only known backfill and retry steps.
-            OR (last_version IN (36,38) AND array_remove(versions,38::bigint) IN (ARRAY(SELECT generate_series(1,31)::bigint) || ARRAY[34::bigint,36::bigint], ARRAY(SELECT generate_series(1,32)::bigint) || ARRAY[34::bigint,36::bigint], ARRAY(SELECT generate_series(1,34)::bigint) || ARRAY[36::bigint])
+            OR (last_version IN (36,38) AND array_remove(pre_raise_versions,38::bigint) IN (ARRAY(SELECT generate_series(1,31)::bigint) || ARRAY[34::bigint,36::bigint], ARRAY(SELECT generate_series(1,32)::bigint) || ARRAY[34::bigint,36::bigint], ARRAY(SELECT generate_series(1,34)::bigint) || ARRAY[36::bigint])
                 AND to_regclass('staffing.hire_rule_source') IS NULL
                 AND (last_version=36 OR to_regclass('staffing.employment_primary') IS NULL))
-            OR (last_version=38 AND versions=ARRAY(SELECT generate_series(1,36)::bigint) || ARRAY[38::bigint]
+            OR (last_version=38 AND pre_raise_versions=ARRAY(SELECT generate_series(1,36)::bigint) || ARRAY[38::bigint]
                 AND to_regclass('staffing.employment_primary') IS NULL)
             -- f shipped 34 on 31. A retry may already have installed 32.
-            OR (last_version=34 AND versions=ARRAY(SELECT generate_series(1,cardinality(versions)-1)::bigint) || ARRAY[34::bigint]
-                AND cardinality(versions) IN (32,33)
-                AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
+            OR (last_version=34 AND pre_raise_versions=ARRAY(SELECT generate_series(1,cardinality(pre_raise_versions)-1)::bigint) || ARRAY[34::bigint]
+                AND cardinality(pre_raise_versions) IN (32,33)
+                AND (32=ANY(pre_raise_versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND NOT EXISTS (
+              SELECT FROM (VALUES ('fact','jsonb',true),('person_category','text',false),
+                ('assignment_purpose','text',false),('assignment_mode','text',false)) col(name,kind,legacy)
+              LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.assignment_policy_member')
+                AND a.attname=col.name AND NOT a.attisdropped
+              WHERE CASE WHEN 32=ANY(versions) AND col.legacy<>(93=ANY(versions))
+                         THEN a.attname IS NULL OR a.atttypid<>col.kind::regtype OR NOT a.attnotnull
+                         ELSE a.attname IS NOT NULL END)
+          AND (93=ANY(versions)) = EXISTS(SELECT FROM pg_constraint
+              WHERE conrelid=to_regclass('staffing.assignment_policy_member') AND conname='assignment_policy_values' AND convalidated)
           -- tgtype 25 is the AFTER ROW trigger for UPDATE and DELETE.
           AND (88=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate')
             AND tgname='immutable_management_mandate' AND tgtype=25 AND tgenabled='O' AND tgfoid=to_regprocedure('access.protect_management_mandate()'))
@@ -781,7 +793,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
              WHEN cardinality(versions)=18 THEN $2='staffing-grade-1'
              WHEN cardinality(versions)=17 THEN $2='staffing-job-foundation-1'
              ELSE $2='' END
-         FROM (SELECT array_agg(version_id ORDER BY version_id) versions, max(version_id) last_version,
+         FROM (SELECT array_agg(version_id ORDER BY version_id) versions,
+            array_agg(version_id ORDER BY version_id) FILTER (WHERE version_id<>90) pre_raise_versions, max(version_id) last_version,
                     max(version_id) FILTER (WHERE version_id<=31) person_prefix FROM
        (SELECT DISTINCT ON (version_id) version_id,is_applied FROM public.goose_db_version ORDER BY version_id,id DESC) latest
        WHERE is_applied AND version_id>0) ledger)
