@@ -40,14 +40,14 @@
 | --- | --- | --- | --- | --- | --- |
 | [personnel.document_payload.attributes](../../db/migrations/00031_person_profile.sql#L8) | 身份证件 | 具名列 | 在各档案来源的证件行单列证件姓名、签发国家/地区原文、签发机关、签发日期和到期日期。复用证件类型、文本证号、长期和主要标志。核对证件姓名与档案姓名不同、证号含前导零、长期与到期日缺失的场景。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L245) | 首批已完成 | 已整改 · 00087 · `c69cff7` · [逐列验证](../verification/517-m01-document-columns.md#document-attributes) · [升级复验](../verification/517-m01-document-upgrade-retest.md) |
 | [personnel.document_payload.issuing_country_adoption](../../db/migrations/00031_person_profile.sql#L8) | 身份证件 | 具名列 | 按原证件行单列签发国家/地区 ID、来源版本、记录 ID、修订和采用日。手工原文保留空引用。采用过目录的按当时版本和名称核对，撤去该字段读权后连同采用引用一起隐藏。[依据](../../internal/contexts/personnel/infra/postgres/personal_profile.go#L320) | 首批已完成 | 已整改 · 00087 · `c69cff7` · [逐列验证](../verification/517-m01-document-columns.md#issuing-country-adoption) · [升级复验](../verification/517-m01-document-upgrade-retest.md) |
-| [personnel.history_query.scope](../../db/migrations/00068_personnel_history_query.sql#L10) | 人员档案 | 具名列和明细表 | 复用查询头的实例、主体、会话和到期时刻，单列截止点，按查询存来源清单和来源下的版本、布尔标记。按原查询号恢复后逐项重验当前读权。[依据](../../internal/contexts/personnel/public/contracts.go#L314) | `wt-dev-f` | 待整改 |
-| [personnel.identity_payload.basic](../../db/migrations/00031_person_profile.sql#L2) | 人员档案 | 具名列 | 在人员身份版本单列曾用名、出生日期、性别、婚姻、国籍原文、民族、籍贯、出生地、户别、户口性质、政治面貌。生日用 date，按原版本和原保留期核对。[依据](../../internal/contexts/personnel/domain/personal_fields.go#L11) | `wt-dev-f` | 待整改 |
-| [personnel.identity_payload.nationality_adoption](../../db/migrations/00031_person_profile.sql#L2) | 人员档案 | 具名列 | 在原人员版本保存国籍目录 ID、来源版本、记录 ID、修订及采用日。手工国籍保留原文，不能用今天的目录补出旧引用。[依据](../../internal/contexts/personnel/public/contracts.go#L34) | `wt-dev-f` | 待整改 |
-| [personnel.profile_item_payload.adoptions](../../db/migrations/00034_person_address_family.sql#L5) | 个人地址 | 具名列和明细表 | 在地址行修订下按国家、省、区划等选择位置存目标和来源、记录、修订、采用日，父级采用逐层存有序明细。沿用地址类型的既有采用列。[依据](../../internal/contexts/personnel/infra/postgres/address_family.go#L435) | `wt-dev-f` | 待整改 |
-| [personnel.profile_item_payload.fields](../../db/migrations/00034_person_address_family.sql#L5) | 人员档案（含健康摘要）、地址、家庭成员与紧急联系人、教育经历、专业技术与资格证书、银行账户 | 具名列和明细表 | 按行修订分为地址、家庭、教育、证书、银行账户及健康摘要的类型化记录。核对主要地址、紧急联系人、两个最高教育标记、证书有效期、主账户唯一性、账号前导零和敏感资料处置。各栏目所有原字段一并迁出。[依据](../../db/migrations/00040_person_bank_health.sql#L32) | `wt-dev-f` | 待整改 |
-| [personnel.source.decision](../../db/migrations/00029_persons.sql#L51) | 人员档案 | 具名列 | 按改号来源修订单列原号码、新号码、原因、决定依据和可空有效截止日。号码用文本，按原决定查回。[依据](../../internal/contexts/personnel/public/contracts.go#L150) | `wt-dev-f` | 待整改 |
-| [personnel.source.verification](../../db/migrations/00029_persons.sql#L51) | 人员档案 | 核实后退役 | 逐一核对支持的持久库和旧升级路径是否存在非空原值。发现非空即查明历史结构，按原身份迁存并复核。全部应保留原件可解释后，移除旧写入和该列。固定库查询结果仅覆盖该库。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L218) | `wt-dev-f` | 待整改 |
-| [personnel.terminal.fault](../../db/migrations/00029_persons.sql#L82) | 人员档案 | 具名列 | 回执单列 HTTP 状态、错误码、字段、原文，沿用既有办理结果。原提交重试仍返回原错误，证件冲突中的人员身份按当前读权投影。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L25) | `wt-dev-f` | 待整改 |
+| [personnel.history_query.scope](../../db/migrations/00068_personnel_history_query.sql#L10) | 人员档案 | 具名列和明细表 | 复用查询头的实例、主体、会话和到期时刻，单列截止点，按查询存来源清单和来源下的版本、布尔标记。按原查询号恢复后逐项重验当前读权。[依据](../../internal/contexts/personnel/public/contracts.go#L314) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [personnel.identity_payload.basic](../../db/migrations/00031_person_profile.sql#L2) | 人员档案 | 具名列 | 在人员身份版本单列曾用名、出生日期、性别、婚姻、国籍原文、民族、籍贯、出生地、户别、户口性质、政治面貌。生日用 date，按原版本和原保留期核对。[依据](../../internal/contexts/personnel/domain/personal_fields.go#L11) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [personnel.identity_payload.nationality_adoption](../../db/migrations/00031_person_profile.sql#L2) | 人员档案 | 具名列 | 在原人员版本保存国籍目录 ID、来源版本、记录 ID、修订及采用日。手工国籍保留原文，不能用今天的目录补出旧引用。[依据](../../internal/contexts/personnel/public/contracts.go#L34) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [personnel.profile_item_payload.adoptions](../../db/migrations/00034_person_address_family.sql#L5) | 个人地址 | 具名列和明细表 | 在地址行修订下按国家、省、区划等选择位置存目标和来源、记录、修订、采用日，父级采用逐层存有序明细。沿用地址类型的既有采用列。[依据](../../internal/contexts/personnel/infra/postgres/address_family.go#L435) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [personnel.profile_item_payload.fields](../../db/migrations/00034_person_address_family.sql#L5) | 人员档案（含健康摘要）、地址、家庭成员与紧急联系人、教育经历、专业技术与资格证书、银行账户 | 具名列和明细表 | 按行修订分为地址、家庭、教育、证书、银行账户及健康摘要的类型化记录。核对主要地址、紧急联系人、两个最高教育标记、证书有效期、主账户唯一性、账号前导零和敏感资料处置。各栏目所有原字段一并迁出。[依据](../../db/migrations/00040_person_bank_health.sql#L32) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [personnel.source.decision](../../db/migrations/00029_persons.sql#L51) | 人员档案 | 具名列 | 按改号来源修订单列原号码、新号码、原因、决定依据和可空有效截止日。号码用文本，按原决定查回。[依据](../../internal/contexts/personnel/public/contracts.go#L150) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [personnel.source.verification](../../db/migrations/00029_persons.sql#L51) | 人员档案 | 核实后退役 | 逐一核对支持的持久库和旧升级路径是否存在非空原值。发现非空即查明历史结构，按原身份迁存并复核。全部应保留原件可解释后，移除旧写入和该列。固定库查询结果仅覆盖该库。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L218) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [personnel.terminal.fault](../../db/migrations/00029_persons.sql#L82) | 人员档案 | 具名列 | 回执单列 HTTP 状态、错误码、字段、原文，沿用既有办理结果。原提交重试仍返回原错误，证件冲突中的人员身份按当前读权投影。[依据](../../internal/contexts/personnel/infra/postgres/write.go#L25) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
 
 ### 3.2 M02 组织参考数据（1 列）
 
@@ -59,7 +59,7 @@
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 实施分支 | 状态／销项证据 |
 | --- | --- | --- | --- | --- | --- |
-| [staffing.assignment_policy_member.fact](../../db/migrations/00032_hire_readiness.sql#L51) | 任职与占编规则行 | 具名列 | 在规则行单列人员类别、任职用途和占岗模式，沿用原期间和修订。用当日类别及用途核对岗位准入与占编结果。[依据](../../internal/contexts/staffing/infra/postgres/position_intake.go#L38) | `wt-dev-e` | [实施中](410-staffing-column-remediation.md) |
+| [staffing.assignment_policy_member.fact](../../db/migrations/00032_hire_readiness.sql#L51) | 任职与占编规则行 | 具名列 | 在规则行单列人员类别、任职用途和占岗模式，沿用原期间和修订。用当日类别及用途核对岗位准入与占编结果。[依据](../../internal/contexts/staffing/infra/postgres/position_intake.go#L38) | `wt-dev-e` | 已整改，00093，`9609617`，[逐行对账、原址与重送](../verification/410-assignment-policy-columns.md) |
 | [staffing.grade_outbox.event](../../db/migrations/00018_grade.sql#L39) | 职级 | 具名列 | 按原事件保存或由同笔不可变来源还原职级事件种类、对象、来源版本及序号、动作、提交号。按原身份和顺序重送。[依据](../../internal/contexts/staffing/infra/postgres/store.go#L714) | `wt-dev-d` | 待整改 |
 | [staffing.grade_read.fact](../../db/migrations/00018_grade.sql#L27) | 职级 | 原修订或关系投影 | 查询行保留期间、现有索引键并绑定确切记录修订。职级筛选所需属性按需投影为具名列，更正后分别核对当前查询和原件。[依据](../../internal/contexts/staffing/infra/postgres/store.go#L699) | `wt-dev-d` | 待整改 |
 | [staffing.grade_revision.fact](../../db/migrations/00018_grade.sql#L21) | 职级 | 具名列 | 在不可变记录修订保存生效期间、原操作类别、原因和标签，以及名称、说明。用记录 ID 和修订核对原值及当时的办理摘要。[依据](../../internal/contexts/staffing/domain/timeline.go#L78) | `wt-dev-d` | 待整改 |
@@ -126,27 +126,27 @@
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 实施分支 | 状态／销项证据 |
 | --- | --- | --- | --- | --- | --- |
-| [staffing.appointment_version.members](../../db/migrations/00039_appointment_decision.sql#L11) | 任用决定原单、任用名单人员行 | 具名列和明细表 | 任用决定的每次签发版本下建立有序人员行，保存人员、签发方行号、任期、单位、部门、职务和岗位采用。核对跨版行绑定及合法无行号的单人原单。[依据](../../internal/contexts/staffing/infra/postgres/appointment.go#L64) | `wt-dev-f` | 待整改 |
-| [staffing.assignment_segment.adoption](../../db/migrations/00037_employee_hire.sql#L24) | 任职 | 具名列和明细表 | 任职分段保留部门、职务、岗位、座位数、政策版本和额度、接续、交接来源。多项采用按段分行，重新核对历史占用与当次来源。[依据](../../internal/contexts/staffing/infra/postgres/position_intake.go#L47) | `wt-dev-f` | 待整改 |
-| [staffing.assignment_segment.grade_ref](../../db/migrations/00047_assignment_promotion.sql#L2) | 任职 | 具名列 | 在任职分段单列实际职级 ID、原名、来源与修订，以及原职务 ID、来源和修订。按原分段核对实际职级及其与岗位预设职级的区别。[依据](../../internal/contexts/staffing/application/hireprep/promotion.go#L6) | `wt-dev-f` | 待整改 |
-| [staffing.assignment_segment.location_ref](../../db/migrations/00042_job_information_sources.sql#L52) | 任职 | 具名列 | 复用地点 ID，单列地点原名、来源版本和修订等原采用字段。历史未记录来源的保留空值。[依据](../../internal/contexts/staffing/application/hireprep/job_information.go#L10) | `wt-dev-f` | 待整改 |
-| [staffing.duty_observation_revision.fact](../../db/migrations/00053_actual_duty.sql#L10) | 核实的出勤原件 | 具名列 | 在出勤原件修订保存派令及原号、出具方、出勤原件号、岗位和原名、核实期间、核实截止日。按旧修订核对完整原件。[依据](../../internal/contexts/staffing/application/hireprep/duty.go#L18) | `wt-dev-f` | 待整改 |
-| [staffing.employment_action_revision.adoption](../../db/migrations/00042_job_information_sources.sql#L16) | 人事办理记录 | 具名列和明细表 | 按入职、调动、晋升、试用、离职等动作分型保存前后值、原动作和分段来源。撤销和更正按准确修订查回当次办理。[依据](../../internal/contexts/staffing/infra/postgres/assignment_history.go#L181) | `wt-dev-f` | 待整改 |
-| [staffing.employment_action_revision.operator_snapshot](../../db/migrations/00042_job_information_sources.sql#L16) | 人事办理记录 | 具名列 | 在人事办理修订单列主体、原显示名、登录名、身份类别及身份证据。改名或收窄读权后仍按原值、当前权限展示。[依据](../../internal/contexts/access/public/contracts.go#L110) | `wt-dev-f` | 待整改 |
+| [staffing.appointment_version.members](../../db/migrations/00039_appointment_decision.sql#L11) | 任用决定原单、任用名单人员行 | 具名列和明细表 | 任用决定的每次签发版本下建立有序人员行，保存人员、签发方行号、任期、单位、部门、职务和岗位采用。核对跨版行绑定及合法无行号的单人原单。[依据](../../internal/contexts/staffing/infra/postgres/appointment.go#L64) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [staffing.assignment_segment.adoption](../../db/migrations/00037_employee_hire.sql#L24) | 任职 | 具名列和明细表 | 任职分段保留部门、职务、岗位、座位数、政策版本和额度、接续、交接来源。多项采用按段分行，重新核对历史占用与当次来源。[依据](../../internal/contexts/staffing/infra/postgres/position_intake.go#L47) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [staffing.assignment_segment.grade_ref](../../db/migrations/00047_assignment_promotion.sql#L2) | 任职 | 具名列 | 在任职分段单列实际职级 ID、原名、来源与修订，以及原职务 ID、来源和修订。按原分段核对实际职级及其与岗位预设职级的区别。[依据](../../internal/contexts/staffing/application/hireprep/promotion.go#L6) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [staffing.assignment_segment.location_ref](../../db/migrations/00042_job_information_sources.sql#L52) | 任职 | 具名列 | 复用地点 ID，单列地点原名、来源版本和修订等原采用字段。历史未记录来源的保留空值。[依据](../../internal/contexts/staffing/application/hireprep/job_information.go#L10) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [staffing.duty_observation_revision.fact](../../db/migrations/00053_actual_duty.sql#L10) | 核实的出勤原件 | 具名列 | 在出勤原件修订保存派令及原号、出具方、出勤原件号、岗位和原名、核实期间、核实截止日。按旧修订核对完整原件。[依据](../../internal/contexts/staffing/application/hireprep/duty.go#L18) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [staffing.employment_action_revision.adoption](../../db/migrations/00042_job_information_sources.sql#L16) | 人事办理记录 | 具名列和明细表 | 按入职、调动、晋升、试用、离职等动作分型保存前后值、原动作和分段来源。撤销和更正按准确修订查回当次办理。[依据](../../internal/contexts/staffing/infra/postgres/assignment_history.go#L181) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [staffing.employment_action_revision.operator_snapshot](../../db/migrations/00042_job_information_sources.sql#L16) | 人事办理记录 | 具名列 | 在人事办理修订单列主体、原显示名、登录名、身份类别及身份证据。改名或收窄读权后仍按原值、当前权限展示。[依据](../../internal/contexts/access/public/contracts.go#L110) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
 
 ### 3.5 M05 招聘录用（3 列）
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 实施分支 | 状态／销项证据 |
 | --- | --- | --- | --- | --- | --- |
-| [recruiting.offer.terms](../../db/migrations/00050_recruiting_offers.sql#L14) | 招聘录用 | 具名列和明细表 | 首版录用条款封存人员、单位、部门、职务、岗位、日期、原名及预留标志。用途及绑定按原采用分行，与本版预留逐段核对。[依据](../../internal/contexts/recruiting/infra/postgres/store.go#L532) | `wt-dev-f` | 待整改 |
-| [recruiting.offer_revised_terms.terms](../../db/migrations/00055_offer_hire_handoff.sql#L5) | 招聘录用 | 具名列和明细表 | 每份修订与首版共用具名的条款结构，按录用 ID 和条款版本关联其任职安排、日期和原采用明细。改发后仍能取回首版与指定后继版。[依据](../../internal/contexts/recruiting/infra/postgres/store.go#L570) | `wt-dev-f` | 待整改 |
-| [recruiting.offer_segment.adoption](../../db/migrations/00050_recruiting_offers.sql#L33) | 招聘录用 | 具名列和明细表 | 预留分段复用岗位、期间和影响，补部门、职务、政策、席数及准确采用版本，多项绑定分行。核对发出、释放与转入职时的原占用。[依据](../../internal/contexts/recruiting/infra/postgres/store.go#L96) | `wt-dev-f` | 待整改 |
+| [recruiting.offer.terms](../../db/migrations/00050_recruiting_offers.sql#L14) | 招聘录用 | 具名列和明细表 | 首版录用条款封存人员、单位、部门、职务、岗位、日期、原名及预留标志。用途及绑定按原采用分行，与本版预留逐段核对。[依据](../../internal/contexts/recruiting/infra/postgres/store.go#L532) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [recruiting.offer_revised_terms.terms](../../db/migrations/00055_offer_hire_handoff.sql#L5) | 招聘录用 | 具名列和明细表 | 每份修订与首版共用具名的条款结构，按录用 ID 和条款版本关联其任职安排、日期和原采用明细。改发后仍能取回首版与指定后继版。[依据](../../internal/contexts/recruiting/infra/postgres/store.go#L570) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [recruiting.offer_segment.adoption](../../db/migrations/00050_recruiting_offers.sql#L33) | 招聘录用 | 具名列和明细表 | 预留分段复用岗位、期间和影响，补部门、职务、政策、席数及准确采用版本，多项绑定分行。核对发出、释放与转入职时的原占用。[依据](../../internal/contexts/recruiting/infra/postgres/store.go#L96) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
 
 ### 3.6 M07／M08 工时与缺勤（1 列）
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 实施分支 | 状态／销项证据 |
 | --- | --- | --- | --- | --- | --- |
-| [worktime.publication.fact](../../db/migrations/00075_payroll_settlement.sql#L15) | 任职出勤月结、已确认无薪缺勤 | 具名列和明细表 | 在发布修订保存人员、任职来源、月份、类型、单位、天数及采用的缺勤版本。实际日期按发布分行。月合计没有逐日依据时只保留当时的合计。[依据](../../internal/contexts/worktime/public/publication.go#L16) | `wt-dev-f` | 待整改 |
+| [worktime.publication.fact](../../db/migrations/00075_payroll_settlement.sql#L15) | 任职出勤月结、已确认无薪缺勤 | 具名列和明细表 | 在发布修订保存人员、任职来源、月份、类型、单位、天数及采用的缺勤版本。实际日期按发布分行。月合计没有逐日依据时只保留当时的合计。[依据](../../internal/contexts/worktime/public/publication.go#L16) | `wt-dev-f` | 已整改 · 00089 · [42ffbe7 实库与业务验证](../verification/518-worktime-publication.md) |
 
 ### 3.7 M09 薪酬（23 列）
 
@@ -242,6 +242,8 @@
 **首批已完成 M01 身份证件两列。** 00087 按实例、人员、档案来源版本、证件行 ID 核对全部回填，保留证件修订和行序。两版共用修订、目录与手工签发地、字段撤权、入职原件及原号重送均已实测。复审修复后，两份各含 120 万行证件的旧库均通过正式命令升级及重跑，00031、00036、00038 原备份通过逐表及回执核对。该轮固定验收环境以保留的原数据复验提交 `c69cff7`。[首批验证及原址样本](../verification/517-m01-document-columns.md) · [升级时限与旧备份复验](../verification/517-m01-document-upgrade-retest.md)
 
 接入 036 主线后，固定环境 `m01-profile-f` 已更新至 `e54ca92`。原址 Web 4386、API 8386、DB 54376 继续使用原卷。备份还原、升级重跑和原库更新后，22 张业务表共 595 行逐表核对一致。经办人及只读者从原菜单查回历史证件并复核遮罩，经办人查回四笔原回执。F 在验收结束或下次更新时复查。[固定样本](http://127.0.0.1:4386/personnel/employees/41740bc8-d671-430e-a39c-c9abc8569a33)
+
+工时发布批在 00089 受测实库退出 1 列。以 00088 的 131 列为基准，新装、带数据旧库和 4386 原库目录一致，剩 130 列。累计登记 133 列，已整改 3 列。F 本轮认领 19 列，已整改 1 列，余 18 列，增项 0。[实库差集与逐原件核对](../verification/518-worktime-publication.md)
 
 工资组修订由 A 负责。旧日历取原修订的次月 10 日，新日历取更正后的 15 日，作为跨批对账样本。核对前后支付主体采用、声明、绑定及工资归属。[工资组采用结构](../../internal/contexts/payroll/public/groups.go#L44) · [日历按原修订取数](../../internal/contexts/payroll/infra/postgres/groups.go#L604)
 
