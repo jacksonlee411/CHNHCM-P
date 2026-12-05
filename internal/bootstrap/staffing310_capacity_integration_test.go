@@ -356,7 +356,11 @@ func TestStaffing310Capacity(t *testing.T) {
 	// terminals before and after an actual database and API restart.
 	for _, k := range []string{"grade", "gradeladder", "job", "jobfamily"} {
 		table := map[string]string{"grade": "grade", "gradeladder": "grade_ladder", "job": "job", "jobfamily": "job_family"}[k]
-		rows, e := f.admin.Query(f.ctx, "SELECT submission_id::text,result FROM staffing."+table+"_terminal ORDER BY submission_id")
+		query := "SELECT submission_id::text,result FROM staffing." + table + "_terminal ORDER BY submission_id"
+		if table == "job_family" {
+			query = "SELECT submission_id::text,result FROM staffing.classification_receipt WHERE directory_kind='jobfamily' ORDER BY submission_id"
+		}
+		rows, e := f.admin.Query(f.ctx, query)
 		must(t, e)
 		ids := []string{}
 		for rows.Next() {
