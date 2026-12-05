@@ -15,8 +15,9 @@ func (s *Store) ManagementTargets(ctx context.Context, ids []string) ([]access.T
 		return nil, errors.New("management directory requires a transaction")
 	}
 	day := time.Now().In(time.FixedZone("CST", 8*60*60)).Format(time.DateOnly)
-	rows, e := tx.Query(ctx, `SELECT 'position',p.id::text,p.code,r.fact->'data'->>'name'
+	rows, e := tx.Query(ctx, `SELECT 'position',p.id::text,p.code,v.data_name
  FROM staffing.position p JOIN staffing.position_read r ON (p.instance_id,p.id,p.source_id)=(r.instance_id,r.object_id,r.source_id)
+ JOIN staffing.position_revision v ON (v.instance_id,v.object_id,v.record_id,v.revision)=(r.instance_id,r.object_id,r.record_id,r.revision)
  WHERE p.instance_id=$1 AND ($2::uuid[] IS NULL OR p.id=ANY($2)) AND r.valid_period @> $3::date`, s.Instance, ids, day)
 	if e != nil {
 		return nil, e

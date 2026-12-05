@@ -19,9 +19,11 @@ ORDER BY code,object_id,start_date;
 -- name: LoadFamilySource :one
 SELECT snapshot FROM staffing.job_family_source WHERE instance_id=$1 AND object_id=$2 AND source_id=$3;
 -- name: LoadJobHead :one
-SELECT head FROM staffing.job WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3;
+SELECT v.publication::jsonb FROM staffing.job h JOIN staffing.job_publication v
+  ON (v.instance_id,v.object_id,v.source_id)=(h.instance_id,h.id,h.source_id)
+WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND h.id=$3;
 -- name: LoadJobSource :one
-SELECT snapshot FROM staffing.job_source WHERE instance_id=$1 AND object_id=$2 AND source_id=$3;
+SELECT publication::jsonb FROM staffing.job_publication WHERE instance_id=$1 AND object_id=$2 AND source_id=$3;
 -- name: LoadGradeHead :one
 SELECT head FROM staffing.grade WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3;
 -- name: LoadGradeSource :one
@@ -43,9 +45,11 @@ WHERE h.instance_id=$1 AND h.enterprise_id=$2
 ORDER BY h.code,h.id,r.start_date;
 
 -- name: LoadPositionHead :one
-SELECT head FROM staffing.position WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3;
+SELECT v.publication::jsonb FROM staffing.position h JOIN staffing.position_publication v
+  ON (v.instance_id,v.object_id,v.source_id)=(h.instance_id,h.id,h.source_id)
+WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND h.id=$3;
 -- name: LoadPositionSource :one
-SELECT snapshot FROM staffing.position_source WHERE instance_id=$1 AND object_id=$2 AND source_id=$3;
+SELECT publication::jsonb FROM staffing.position_publication WHERE instance_id=$1 AND object_id=$2 AND source_id=$3;
 
 -- name: LoadJobFunctionHead :one
 SELECT head FROM staffing.job_function WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3;

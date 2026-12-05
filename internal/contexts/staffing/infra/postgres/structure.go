@@ -13,16 +13,18 @@ import (
 // Current reads use the dated projection. Old versions select the record in
 // each sealed position source at the requested business date.
 const liveStructurePositions = `
- SELECT h.id,h.code,h.source_id AS position_source,r.record_id,r.fact->'data'->>'name' AS name
+ SELECT h.id,h.code,h.source_id AS position_source,r.record_id,v.data_name AS name
  FROM staffing.position h JOIN staffing.position_read r ON (r.instance_id,r.object_id,r.source_id)=(h.instance_id,h.id,h.source_id)
+ JOIN staffing.position_revision v ON (v.instance_id,v.object_id,v.record_id,v.revision)=(r.instance_id,r.object_id,r.record_id,r.revision)
  WHERE h.instance_id=@instance AND h.enterprise_id=@enterprise AND r.active AND r.valid_period @> @day::date`
 const sealedStructurePositions = `
- SELECT n.position_id AS id,p.snapshot->>'code' AS code,n.position_source,(f.record->>'id')::uuid AS record_id,f.record->'data'->>'name' AS name
- FROM staffing.position_hierarchy_node n
- JOIN staffing.position_source p ON (p.instance_id,p.object_id,p.source_id)=(n.instance_id,n.position_id,n.position_source)
- CROSS JOIN LATERAL (SELECT record FROM jsonb_array_elements(p.snapshot->'records') record
- WHERE (record->>'date')::date <= @day::date ORDER BY (record->>'date')::date DESC LIMIT 1) f
- WHERE n.instance_id=@instance AND n.hierarchy_id=@root AND n.source_id=@version AND f.record->>'type'<>'DEACTIVATE'`
+ SELECT n.position_id AS id,p.code,n.position_source,f.record_id,f.data_name AS name
+ FROM staffing.position_hierarchy_node n JOIN staffing.position p ON (p.instance_id,p.id)=(n.instance_id,n.position_id)
+ CROSS JOIN LATERAL (SELECT r.record_id,r.record_type,r.data_name FROM staffing.position_source_member m
+ JOIN staffing.position_revision r USING(instance_id,object_id,record_id,revision)
+ WHERE (m.instance_id,m.object_id,m.source_id)=(n.instance_id,n.position_id,n.position_source)
+ AND r.record_date<=@day::date ORDER BY r.record_date DESC LIMIT 1) f
+ WHERE n.instance_id=@instance AND n.hierarchy_id=@root AND n.source_id=@version AND f.record_type<>'DEACTIVATE'`
 
 const structureEdges = `), edges AS (
  SELECT child_id,parent_id FROM staffing.position_hierarchy_edge

@@ -222,8 +222,15 @@ func (u *unit) LockSubmission(ctx context.Context, k d.Kind, id string) error {
 	return u.guardLock(ctx, u.tx, false, "staffing.submission", string(k), u.store.Instance, u.guard.Principal().ID, id)
 }
 func (u *unit) Terminal(ctx context.Context, k d.Kind, id string) (out app.StoredResult, e error) {
+	if k == d.Kind(s.Hierarchy) {
+		return u.hierarchyTerminal(ctx, id)
+	}
 	var b []byte
-	e = u.tx.QueryRow(ctx, "SELECT digest,result FROM "+table(k)+"_terminal WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3", u.store.Instance, u.guard.Principal().ID, id).Scan(&out.Digest, &b)
+	query := "SELECT digest,result FROM " + table(k) + "_terminal"
+	if hasPublicationMembers(k) {
+		query = "SELECT digest,receipt FROM " + table(k) + "_receipt"
+	}
+	e = u.tx.QueryRow(ctx, query+" WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3", u.store.Instance, u.guard.Principal().ID, id).Scan(&out.Digest, &b)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return out, nil
 	}
@@ -235,8 +242,15 @@ func (u *unit) Terminal(ctx context.Context, k d.Kind, id string) (out app.Store
 	return
 }
 func (u *unit) Close(ctx context.Context, k d.Kind, id string, digest []byte, result s.Result) error {
+	if k == d.Kind(s.Hierarchy) {
+		return u.closeHierarchy(ctx, id, digest, result)
+	}
 	b, e := json.Marshal(result)
 	if e != nil {
+		return e
+	}
+	if hasPublicationMembers(k) {
+		_, e = u.tx.Exec(ctx, "SELECT "+table(k)+"_close_submission($1,$2,$3,$4,$5)", u.store.Instance, u.guard.Principal().ID, id, digest, b)
 		return e
 	}
 	_, e = u.tx.Exec(ctx, "INSERT INTO "+table(k)+"_terminal(instance_id,subject_id,submission_id,digest,result) VALUES($1,$2,$3,$4,$5)", u.store.Instance, u.guard.Principal().ID, id, digest, b)
@@ -394,7 +408,7 @@ func (u *unit) Heads(ctx context.Context, k d.Kind, ids []string) ([]d.Timeline,
 }
 
 func (u *unit) canonicalHeads(ctx context.Context, k d.Kind, enterprise string, ids []string) ([]d.Timeline, error) {
-	rows, e := u.tx.Query(ctx, "SELECT head FROM "+table(k)+" WHERE instance_id=$1 AND enterprise_id=$2 AND id=ANY($3::uuid[])", u.store.Instance, enterprise, ids)
+	rows, e := u.tx.Query(ctx, headQuery(k)+" WHERE instance_id=$1 AND enterprise_id=$2 AND id=ANY($3::uuid[])", u.store.Instance, enterprise, ids)
 	if e != nil {
 		return nil, e
 	}
@@ -468,9 +482,15 @@ func (u *unit) current(ctx context.Context, k d.Kind, offset, limit int, byCode,
 		// Preserve its public order at the outermost result boundary as well.
 		outerOrder = " ORDER BY h." + strings.ReplaceAll(order, ",id", ",h.id")
 	}
+	read := table(k) + "_read"
+	value := "r.fact"
+	if hasPublicationMembers(k) {
+		read = table(k) + "_current_record"
+		value = "r.record_value"
+	}
 	rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.code,h.source_id::text,
- r.record_id::text,r.fact->>'revision',r.start_date::text,COALESCE(r.end_date::text,''),r.fact->>'type',r.fact->'data', r.fact->'functionEvidence'
- FROM `+head+` h JOIN `+table(k)+`_read r ON r.instance_id=h.instance_id AND r.object_id=h.id AND r.source_id=h.source_id
+ r.record_id::text,`+value+`->>'revision',r.start_date::text,COALESCE(r.end_date::text,''),`+value+`->>'type',`+value+`->'data',`+value+`->'functionEvidence'
+ FROM `+head+` h JOIN `+read+` r ON r.instance_id=h.instance_id AND r.object_id=h.id AND r.source_id=h.source_id
  WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND ((r.start_date<=$3::date AND (r.end_date IS NULL OR r.end_date>$3::date)) OR (h.first_date>$3::date AND r.start_date=h.first_date))`+outerOrder, u.store.Instance, ent.ID, u.now.In(time.FixedZone("CST", 8*3600)).Format("2006-01-02"))
 	if e != nil {
 		return nil, e
@@ -610,11 +630,14 @@ func (u *unit) Dependents(ctx context.Context, kind d.Kind, id string) ([]d.Time
 	if e != nil {
 		return nil, e
 	}
-	predicate := "EXISTS(SELECT 1 FROM staffing.job_read r WHERE r.instance_id=j.instance_id AND r.object_id=j.id AND r.family_id=$3 AND r.active)"
+	reference := "r.data_job_family_id=$3 AND r.record_type<>'DEACTIVATE'"
 	if kind == d.JobFunction {
-		predicate = `jsonb_path_query_array(j.head,'$.records[*].data.jobFunctionId') @> jsonb_build_array($3::text)`
+		reference = "r.data_job_function_id=$3"
 	}
-	rows, e := u.tx.Query(ctx, `SELECT j.head FROM staffing.job j WHERE j.instance_id=$1 AND j.enterprise_id=$2 AND `+predicate+` ORDER BY j.id`, u.store.Instance, ent.ID, id)
+	query := `SELECT h.publication FROM staffing.job_published_head h WHERE h.instance_id=$1 AND h.enterprise_id=$2
+		AND EXISTS(SELECT FROM staffing.job_source_member m JOIN staffing.job_revision r USING(instance_id,object_id,record_id,revision)
+			WHERE (m.instance_id,m.object_id,m.source_id)=(h.instance_id,h.id,h.source_id) AND ` + reference + `) ORDER BY h.id`
+	rows, e := u.tx.Query(ctx, query, u.store.Instance, ent.ID, id)
 	if e != nil {
 		return nil, e
 	}
@@ -672,8 +695,13 @@ func (u *unit) Save(ctx context.Context, p d.Plan, c s.Command, operator access.
 		return e
 	}
 	batch := &pgx.Batch{}
-	batch.Queue("INSERT INTO "+name+"(instance_id,enterprise_id,id,code,source_id,source_no,first_date,head) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(instance_id,id) DO UPDATE SET source_id=excluded.source_id,source_no=excluded.source_no,first_date=excluded.first_date,head=excluded.head", u.store.Instance, t.Enterprise, t.ID, t.Code, t.Source, t.Number, t.Records[0].Date, b)
-	batch.Queue("INSERT INTO "+name+"_source(instance_id,object_id,source_id,source_no,subject_id,submission_id,digest,snapshot,operation,operator,recorded_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", u.store.Instance, t.ID, t.Source, t.Number, u.guard.Principal().ID, c.SubmissionID, c.Digest, b, op, actor, u.Now())
+	if hasPublicationMembers(t.Kind) {
+		batch.Queue("INSERT INTO "+name+"(instance_id,enterprise_id,id,code,source_id,source_no,first_date) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(instance_id,id) DO UPDATE SET source_id=excluded.source_id,source_no=excluded.source_no,first_date=excluded.first_date", u.store.Instance, t.Enterprise, t.ID, t.Code, t.Source, t.Number, t.Records[0].Date)
+		batch.Queue("SELECT "+name+"_write_submission($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", u.store.Instance, t.ID, t.Source, t.Number, u.guard.Principal().ID, c.SubmissionID, c.Digest, op, actor, u.Now())
+	} else {
+		batch.Queue("INSERT INTO "+name+"(instance_id,enterprise_id,id,code,source_id,source_no,first_date,head) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(instance_id,id) DO UPDATE SET source_id=excluded.source_id,source_no=excluded.source_no,first_date=excluded.first_date,head=excluded.head", u.store.Instance, t.Enterprise, t.ID, t.Code, t.Source, t.Number, t.Records[0].Date, b)
+		batch.Queue("INSERT INTO "+name+"_source(instance_id,object_id,source_id,source_no,subject_id,submission_id,digest,snapshot,operation,operator,recorded_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", u.store.Instance, t.ID, t.Source, t.Number, u.guard.Principal().ID, c.SubmissionID, c.Digest, b, op, actor, u.Now())
+	}
 	if t.Kind == d.Position && len(p.Before.Records) == 0 {
 		batch.Queue("INSERT INTO staffing.position_intake(instance_id,position_id,source_id,period) VALUES($1,$2,$3,daterange($4::date,NULL,'[)'))", u.store.Instance, t.ID, t.Source, t.Records[0].Date)
 	}
@@ -700,7 +728,11 @@ func (u *unit) Save(ctx context.Context, p d.Plan, c s.Command, operator access.
 		if e != nil {
 			return e
 		}
-		batch.Queue("INSERT INTO "+name+"_revision VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING", u.store.Instance, t.ID, r.ID, r.Revision, t.Source, rb)
+		if hasPublicationMembers(t.Kind) {
+			batch.Queue("SELECT "+name+"_write_revision($1,$2,$3,$4,$5,$6)", u.store.Instance, t.ID, r.ID, r.Revision, t.Source, rb)
+		} else {
+			batch.Queue("INSERT INTO "+name+"_revision VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING", u.store.Instance, t.ID, r.ID, r.Revision, t.Source, rb)
+		}
 		var end, family any
 		if r.End != "" {
 			end = r.End
@@ -711,8 +743,13 @@ func (u *unit) Save(ctx context.Context, p d.Plan, c s.Command, operator access.
 		queueRead(batch, t.Kind, u.store.Instance, t, r, end, family, rb)
 	}
 	memberCopies := u.queueMemberCopies(batch, t, p.Before)
-	event, _ := json.Marshal(map[string]any{"type": "staffing." + string(t.Kind) + ".changed", "objectId": t.ID, "sourceVersion": t.Source, "sourceNumber": t.Number, "action": c.Input.Action, "submissionId": c.SubmissionID})
-	batch.Queue("INSERT INTO "+name+"_outbox VALUES($1,$2,$3,$4)", u.store.Instance, t.ID, t.Source, event)
+	if hasPublicationMembers(t.Kind) {
+		batch.Queue("SELECT "+name+"_write_members($1,$2,$3,$4::jsonb->'records')", u.store.Instance, t.ID, t.Source, b)
+		batch.Queue("INSERT INTO "+name+"_outbox(instance_id,object_id,source_id,event_type,event_action) VALUES($1,$2,$3,$4,$5)", u.store.Instance, t.ID, t.Source, "staffing."+string(t.Kind)+".changed", c.Input.Action)
+	} else {
+		event, _ := json.Marshal(map[string]any{"type": "staffing." + string(t.Kind) + ".changed", "objectId": t.ID, "sourceVersion": t.Source, "sourceNumber": t.Number, "action": c.Input.Action, "submissionId": c.SubmissionID})
+		batch.Queue("INSERT INTO "+name+"_outbox VALUES($1,$2,$3,$4)", u.store.Instance, t.ID, t.Source, event)
+	}
 	if t.Kind == d.Position && p.Before.ID == "" {
 		batch.Queue("INSERT INTO staffing.quota_control VALUES($1,$2,$3,$4)", u.store.Instance, t.ID, t.Source, t.Records[0].Date)
 	}
@@ -747,7 +784,12 @@ func (u *unit) Save(ctx context.Context, p d.Plan, c s.Command, operator access.
 	return nil
 }
 func (u *unit) Sources(ctx context.Context, k d.Kind, id string) ([]app.Source, error) {
-	rows, e := u.tx.Query(ctx, "SELECT snapshot,operation,operator,recorded_at FROM "+table(k)+"_source WHERE instance_id=$1 AND object_id=$2 ORDER BY source_no DESC", u.store.Instance, id)
+	name := table(k)
+	query := "SELECT snapshot,operation,operator,recorded_at FROM " + name + "_source WHERE instance_id=$1 AND object_id=$2 ORDER BY source_no DESC"
+	if hasPublicationMembers(k) {
+		query = "SELECT v.publication,d.command,d.actor,s.recorded_at FROM " + name + "_source s JOIN " + name + "_publication v USING(instance_id,object_id,source_id) JOIN " + name + "_submission_details d USING(instance_id,object_id,source_id) WHERE s.instance_id=$1 AND s.object_id=$2 ORDER BY s.source_no DESC"
+	}
+	rows, e := u.tx.Query(ctx, query, u.store.Instance, id)
 	if e != nil {
 		return nil, e
 	}
@@ -782,9 +824,16 @@ func (u *unit) Sources(ctx context.Context, k d.Kind, id string) ([]app.Source, 
 	return out, nil
 }
 func (u *unit) Draft(ctx context.Context, k d.Kind, id string, locking bool) (v app.Draft, found bool, e error) {
-	sql := "SELECT revision::text,business_date::text,query,members::text[],excluded::text[],expires_at,cancelled FROM " + table(k) + "_selection WHERE instance_id=$1 AND session_id=$2 AND id=$3"
+	name := table(k)
+	query := "query"
+	relation := name + "_selection t"
+	if hasPublicationMembers(k) {
+		query = "v.criteria"
+		relation += " JOIN " + name + "_selection_criteria v USING(instance_id,session_id,id)"
+	}
+	sql := "SELECT t.revision::text,t.business_date::text," + query + ",t.members::text[],t.excluded::text[],t.expires_at,t.cancelled FROM " + relation + " WHERE t.instance_id=$1 AND t.session_id=$2 AND t.id=$3"
 	if locking {
-		sql += " FOR UPDATE"
+		sql += " FOR UPDATE OF t"
 	}
 	var b []byte
 	e = u.tx.QueryRow(ctx, sql, u.store.Instance, u.guard.Principal().SessionID, id).Scan(&v.Revision, &v.BusinessAt, &b, &v.Members, &v.ExcludedIDs, &v.Expiry, &v.Cancelled)
@@ -806,6 +855,10 @@ func (u *unit) Draft(ctx context.Context, k d.Kind, id string, locking bool) (v 
 func (u *unit) SaveDraft(ctx context.Context, k d.Kind, v app.Draft) error {
 	b, e := json.Marshal(v.Query)
 	if e != nil {
+		return e
+	}
+	if hasPublicationMembers(k) {
+		_, e = u.tx.Exec(ctx, "SELECT "+table(k)+"_save_selection($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", u.store.Instance, u.guard.Principal().SessionID, v.DraftID, v.Revision, v.BusinessAt, b, v.Members, v.ExcludedIDs, v.Expiry, v.Cancelled)
 		return e
 	}
 	_, e = u.tx.Exec(ctx, "INSERT INTO "+table(k)+"_selection(instance_id,session_id,id,revision,business_date,query,members,excluded,expires_at,cancelled) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(instance_id,session_id,id) DO UPDATE SET revision=excluded.revision,excluded=excluded.excluded,cancelled=excluded.cancelled", u.store.Instance, u.guard.Principal().SessionID, v.DraftID, v.Revision, v.BusinessAt, b, v.Members, v.ExcludedIDs, v.Expiry, v.Cancelled)

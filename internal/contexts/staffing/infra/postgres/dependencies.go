@@ -18,11 +18,24 @@ func (u *unit) dependencyIDs(ctx context.Context, k d.Kind, id string) (families
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	err = u.tx.QueryRow(ctx, `SELECT
+	query := `SELECT
  ARRAY(SELECT DISTINCT r->'data'->>'jobFamilyId' FROM jsonb_array_elements(h.head->'records') r WHERE COALESCE(r->'data'->>'jobFamilyId','')<>''),
  ARRAY(SELECT DISTINCT r->'data'->>'jobFunctionId' FROM jsonb_array_elements(h.head->'records') r WHERE COALESCE(r->'data'->>'jobFunctionId','')<>''),
- ARRAY(SELECT DISTINCT m.grade_id::text FROM `+table(k)+`_grade_member m WHERE m.instance_id=h.instance_id AND m.object_id=h.id AND m.source_id=h.source_id)
- FROM `+table(k)+` h WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND h.id=$3`, u.store.Instance, ent.ID, id).Scan(&families, &functions, &grades)
+ ARRAY(SELECT DISTINCT m.grade_id::text FROM ` + table(k) + `_grade_member m WHERE m.instance_id=h.instance_id AND m.object_id=h.id AND m.source_id=h.source_id)
+ FROM ` + table(k) + ` h WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND h.id=$3`
+	if k == d.Job {
+		query = `SELECT
+			ARRAY(SELECT DISTINCT r.data_job_family_id::text FROM staffing.job_source_member m
+				JOIN staffing.job_revision r USING(instance_id,object_id,record_id,revision)
+				WHERE (m.instance_id,m.object_id,m.source_id)=(h.instance_id,h.id,h.source_id) AND r.data_job_family_id IS NOT NULL),
+			ARRAY(SELECT DISTINCT r.data_job_function_id::text FROM staffing.job_source_member m
+				JOIN staffing.job_revision r USING(instance_id,object_id,record_id,revision)
+				WHERE (m.instance_id,m.object_id,m.source_id)=(h.instance_id,h.id,h.source_id) AND r.data_job_function_id IS NOT NULL),
+			ARRAY(SELECT DISTINCT m.grade_id::text FROM staffing.job_grade_member m
+				WHERE (m.instance_id,m.object_id,m.source_id)=(h.instance_id,h.id,h.source_id))
+			FROM staffing.job h WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND h.id=$3`
+	}
+	err = u.tx.QueryRow(ctx, query, u.store.Instance, ent.ID, id).Scan(&families, &functions, &grades)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
 	}
