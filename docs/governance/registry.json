@@ -5324,11 +5324,11 @@
       "scope": "逐列登记 JSONB 物理列的对象、实施分支、整改去向和销项证据。六个固定分支分担 00087 基线的 129 列，另列 036 合流新增的 2 列。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-04",
-        "reviewer": "Codex（同步主线后方案复审）",
-        "scope": "核对 00085 新装实库的 131 列、调薪及奖金的原版、证件与工资组的历史消费、两列授权范围的数据库准入和销项条件。",
+        "date": "2026-12-05",
+        "reviewer": "Codex（F 分支逐列与主线差集复核）",
+        "scope": "复核 F 的 19 个销项、00088 开工目录及同一最终候选已合入的其他批次。",
         "result": "accepted",
-        "evidence": "docs/verification/517-jsonb-post-main-review.md"
+        "evidence": "docs/verification/518-personnel-employment-offer.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -5338,7 +5338,7 @@
     {
       "id": "CHNHCM-518",
       "title": "人员、任职、录用及出勤的原件字段整改",
-      "path": "docs/plans/518-personnel-employment-publications.md",
+      "path": "docs/archive/plans/518-personnel-employment-publications.md",
       "owner_branch": "wt-dev-f",
       "owner_role": "F 分支及人员、任职、招聘、工时与缺勤来源域维护者",
       "owner": null,
@@ -5357,15 +5357,22 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-05",
-        "reviewer": "Codex（方案自审）",
-        "scope": "逐列核对主线读写方、来源与修订身份、顺序、直接消费及现权读取。",
+        "reviewer": "Codex（四轮逐列复评）",
+        "scope": "档案、任用任职、录用、出勤的原来源与修订，实库升级、直接消费者及固定环境。",
         "result": "accepted",
-        "evidence": "docs/plans/518-personnel-employment-publications.md"
+        "evidence": "docs/verification/518-personnel-employment-offer.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-05",
+        "reason": "本树 19 个字段逐列验收；操作者、来源成员和当时采用均按原标识复验。"
+      },
+      "archive": {
+        "date": "2026-12-05",
+        "reason": "004 及现行人员、任职、录用和工时合同承接长期规则，517 继续按实库维护跨分支总表。",
+        "previous_path": "docs/plans/518-personnel-employment-publications.md"
+      }
     }
   ],
   "first_slice": {
@@ -34480,6 +34487,55 @@
         "limitations": [
           "使用本地开发用合成工资、税费、付款与授权。实际范围按验证记录逐项登记。"
         ]
+      },
+      {
+        "path": "docs/verification/518-personnel-employment-offer.md",
+        "related_documents": [
+          "CHNHCM-518",
+          "CHNHCM-517",
+          "CHNHCM-004",
+          "CHNHCM-505",
+          "CHNHCM-403",
+          "CHNHCM-506",
+          "CHNHCM-226"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "8b9d209f27dd8442bdd80b141d9cb1b05183e532",
+        "working_tree": "clean",
+        "change_description": "00095、00100、00104 迁存 18 个资料、录用及任职原件字段。",
+        "environment": "wt-dev-f，PostgreSQL 18.6，正式 upgrader、持久库还原副本、Chromium、m01-profile-f。",
+        "scope": "按原业务键、各来源成员与顺序对账；验证失败回滚、旧回执、撤权及直接消费者。",
+        "results": [
+          {
+            "check": "新装、旧账本、整笔回滚、同库重跑和目录差集",
+            "result": "passed",
+            "evidence": "docs/verification/518-personnel-employment-offer.md"
+          },
+          {
+            "check": "按原身份逐行核对及不同来源共享同一修订",
+            "result": "passed",
+            "evidence": "docs/verification/518-personnel-employment-offer.md"
+          },
+          {
+            "check": "业务入口、原回执、现权和直接消费读取",
+            "result": "passed",
+            "evidence": "docs/verification/518-personnel-employment-offer.md"
+          },
+          {
+            "check": "桌面及原生 200% 浏览器、固定环境原址复查",
+            "result": "passed",
+            "evidence": "docs/verification/518-personnel-employment-offer.md"
+          }
+        ],
+        "limitations": [
+          "4386 旧库没有人员历史查询；非空查询与不同来源的布尔成员、顺序由带样本的旧账本验证。",
+          "定号前临时 00039 备份属于 504 已封存的另一模型；其个人资料核验为空，正式 00039 任用账本已独立升级实测。"
+        ],
+        "conclusion": "本批 18 列逐一退出；与工时合计 F 19 列均已整改。",
+        "evidence_access": "mixed"
       }
     ]
   },

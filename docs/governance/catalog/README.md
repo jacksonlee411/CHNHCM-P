@@ -21,7 +21,6 @@
 | [145 法律实体用途、职务系列与职类字段整改](../../plans/145-purpose-and-job-classification-columns.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
 | [517 存量 JSONB 字段逐列整改清单](../../plans/517-jsonb-column-remediation.md) | active | in_progress | 原位 |
-| [518 人员、任职、录用及出勤的原件字段整改](../../plans/518-personnel-employment-publications.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
@@ -129,6 +128,7 @@
 | [513 生效日期查询与办理目标修复计划](../../archive/plans/513-effective-date-selection-remediation.md) | active | completed | 物理归档 |
 | [515 四项优先跨对象交互问题实施方案](../../archive/plans/515-priority-cross-object-interactions.md) | active | completed | 物理归档 |
 | [516 八项跨对象维护交互实施方案](../../archive/plans/516-cross-object-maintenance.md) | active | completed | 物理归档 |
+| [518 人员、任职、录用及出勤的原件字段整改](../../archive/plans/518-personnel-employment-publications.md) | active | completed | 物理归档 |
 
 <a id="catalog-history"></a>
 
@@ -153,7 +153,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（118）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（51）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
+[业务验收（119）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（51）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -162,6 +162,7 @@
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
 | 518、517、226、004 | [CHNHCM-518 工时与缺勤发布原件验证](../../verification/518-worktime-publication.md) | 2026-12-05 定稿 | 00089 只退出 worktime.publication.fact；本轮 F 余 18 列。 | 本仓报告，部分原件需权限 |
+| 518、517、004、505、403、506、226 | [CHNHCM-518 人员档案、任用任职及招聘录用原件验证](../../verification/518-personnel-employment-offer.md) | 2026-12-05 定稿 | 本批 18 列逐一退出；与工时合计 F 19 列均已整改。 | 本仓报告，部分原件需权限 |
 | 410、517、312 | [CHNHCM-410 岗位管理汇报字段整改实测](../../verification/410-position-hierarchy-columns.md) | 2026-12-05 定稿 | 00098 的 3 列完成实库和原址复验。 | 本仓报告，部分原件需权限 |
 | 410、517、308、312、315 | [CHNHCM-410 职务与岗位字段整改实测](../../verification/410-job-position-columns.md) | 2026-12-05 定稿 | 00105 的 18 列完成实库和原址复验。 | 本仓报告，部分原件需权限 |
 | 410、517、313、401 | [CHNHCM-410 任职与占编规则字段整改实测](../../verification/410-assignment-policy-columns.md) | 2026-12-05 定稿 | 00093 完成任职与占编规则一列的实库整改，原固定库 36 条成员及原号可查。 | 本仓报告 |

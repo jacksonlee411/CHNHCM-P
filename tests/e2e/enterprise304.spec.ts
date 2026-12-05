@@ -40,7 +40,13 @@ async function reset(page: Page) {
   d = (await request(page, 'GET', path)).body;
   const result = await request(page, 'POST', path + '/records/' + d.timeline[0].recordId + '/correct', { expectedSourceVersion: d.headSourceVersion, expectedRecordRevision: d.timeline[0].revision, newEffectiveDate: '1900-01-01', changes: { name: '本地验证企业' } }, randomUUID());
   expect(result.status).toBe(200);
-  await page.goto(base); await expect(page).toHaveURL(new RegExp(`${base}/[0-9a-f-]+$`));
+  const [entry] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/enterprise/context'),
+    page.goto(base),
+  ]);
+  expect(entry.status()).toBe(200);
+  expect((await entry.json()).id).toBe(context.body.id);
+  await expect(page).toHaveURL(new URL(base + '/' + context.body.id, page.url()).href);
 }
 
 test('140 企业首条后移预览跨闰日，取消后保留来源', async ({page}) => {

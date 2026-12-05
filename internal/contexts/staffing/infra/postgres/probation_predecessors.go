@@ -18,11 +18,11 @@ type probationPredecessor struct {
 // The personnel-management primary belongs to the relationship, even when the
 // operator opens the confirmation from a secondary assignment.
 func (u *unit) probationPredecessors(ctx context.Context, a h.Action, day string) ([]probationPredecessor, error) {
-	rows, err := u.tx.Query(ctx, `SELECT act.id,r.revision,act.kind,r.notice,r.business_date::text,act.assignment_id,r.adoption
+	rows, err := u.tx.Query(ctx, `SELECT act.id,r.revision,act.kind,r.notice,r.business_date::text,act.assignment_id,r.adopted_facts
 		FROM staffing.employment_primary p JOIN staffing.assignment_head hd ON (hd.instance_id,hd.assignment_id)=(p.instance_id,p.target_id)
 		JOIN staffing.assignment_member m ON (m.instance_id,m.assignment_id,m.version)=(hd.instance_id,hd.assignment_id,hd.version)
 		JOIN staffing.employment_action act ON (act.instance_id,act.id,act.assignment_id)=(m.instance_id,m.action_id,m.assignment_id)
-		JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
+		JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
 		WHERE p.instance_id=$1 AND p.layer='assignment' AND p.owner_id=$2 AND p.purpose='personnel_management'
 		AND p.period @> $3::date AND act.kind IN ('Transfer','Promotion') AND r.business_date=$3::date
 		AND r.operation NOT IN ('Delete','Withdraw') ORDER BY act.id`, u.store.Instance, a.Employment, day)

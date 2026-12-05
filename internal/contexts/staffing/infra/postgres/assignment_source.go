@@ -17,9 +17,9 @@ type employmentEntry struct {
 // already ended. Use only the effective nodes belonging to the chosen term.
 const activeRecordMembers = ` FROM staffing.assignment_member m
 	JOIN staffing.employment_action a ON (a.instance_id,a.id)=(m.instance_id,m.action_id)
-	JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
+	JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
 	WHERE r.operation NOT IN ('Delete','Withdraw') AND a.kind<>'CancelHire'
-	AND (a.kind NOT IN ('ProbationStart','ConfirmEmployment') OR EXISTS(SELECT FROM staffing.assignment_segment seg
+	AND (a.kind NOT IN ('ProbationStart','ConfirmEmployment') OR EXISTS(SELECT FROM staffing.assignment_placement_details seg
 		WHERE (seg.instance_id,seg.assignment_id,seg.version)=(m.instance_id,m.assignment_id,m.version) AND seg.period @> r.business_date)) `
 
 func (u *unit) newRecordOperation(ctx context.Context, assignment, day string) (string, error) {
@@ -49,8 +49,8 @@ func (u *unit) newEmploymentAction(ctx context.Context, e employmentEntry) error
 	_, err = u.tx.Exec(ctx, `WITH new_action AS (
 		INSERT INTO staffing.employment_action(instance_id,id,revision,kind,employment_id,assignment_id,original_id,actor)
 		VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,'')::uuid,$8) RETURNING *)
-		INSERT INTO staffing.employment_action_revision(instance_id,assignment_id,action_id,revision,business_date,notice,actor,recorded_at,adoption,operator_snapshot,operation)
-		SELECT instance_id,assignment_id,id,revision,$9::date,$10,actor,recorded_at,$11,$12,coalesce(nullif($13,''),'Add') FROM new_action`,
+		SELECT staffing.record_action_revision(instance_id,assignment_id,id,revision,NULL,$9::date,
+            coalesce(nullif($13,''),'Add'),$10,actor,recorded_at,$12,$11) FROM new_action`,
 		u.store.Instance, e.id, e.revision, e.kind, e.employment, e.assignment, e.original, u.guard.Principal().ID, e.date, e.notice, e.adoption, operator, e.operation)
 	return err
 }
@@ -61,7 +61,7 @@ func (u *unit) startAssignmentSource(ctx context.Context, assignment, previous, 
 
 func (u *unit) startSourceReplacing(ctx context.Context, assignment, previous, version, action, revision string, refs []h.ActionRef) error {
 	if previous != "" {
-		rows, e := u.tx.Query(ctx, `SELECT DISTINCT adoption->>'position' AS id FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND coalesce(adoption->>'position','')<>'' ORDER BY id`, u.store.Instance, assignment, previous)
+		rows, e := u.tx.Query(ctx, `SELECT DISTINCT adopted_position AS id FROM staffing.assignment_placement_details WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND coalesce(adopted_position,'')<>'' ORDER BY id`, u.store.Instance, assignment, previous)
 		if e != nil {
 			return e
 		}
@@ -97,12 +97,12 @@ func (u *unit) publishAssignmentSource(ctx context.Context, assignment, previous
 	// periods against other current terms of the same working relationship.
 	var overlapping bool
 	if err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM staffing.assignment a
-      JOIN staffing.assignment_segment proposed ON proposed.instance_id=a.instance_id AND proposed.assignment_id=a.id
+      JOIN staffing.assignment_placement_details proposed ON proposed.instance_id=a.instance_id AND proposed.assignment_id=a.id
       JOIN staffing.assignment other ON other.instance_id=a.instance_id AND other.employment_id=a.employment_id AND other.id<>a.id
       JOIN staffing.assignment_head current ON current.instance_id=other.instance_id AND current.assignment_id=other.id
-      JOIN staffing.assignment_segment active ON (active.instance_id,active.assignment_id,active.version)=(current.instance_id,current.assignment_id,current.version)
+      JOIN staffing.assignment_placement_details active ON (active.instance_id,active.assignment_id,active.version)=(current.instance_id,current.assignment_id,current.version)
       WHERE a.instance_id=$1 AND a.id=$2 AND proposed.version=$3 AND proposed.period && active.period
-      AND proposed.adoption->>'position'<>'' AND proposed.adoption->>'position'=active.adoption->>'position')`,
+      AND proposed.adopted_position<>'' AND proposed.adopted_position=active.adopted_position)`,
 		u.store.Instance, assignment, version).Scan(&overlapping); err != nil {
 		return err
 	}

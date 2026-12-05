@@ -67,7 +67,7 @@ func TestPersonnelAddressTypeUpgrade(t *testing.T) {
  create table expected.grants as table access.person_grant`)
 	must(t, err)
 	must(t, tx.Commit(ctx))
-	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
+	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v <= "00089" })))
 	installPolicyFixture(t, pool)
 	var ok bool
 	must(t, pool.QueryRow(ctx, `select (select count(*)=4 from personnel.address_type where instance_id=$1)
@@ -79,6 +79,18 @@ func TestPersonnelAddressTypeUpgrade(t *testing.T) {
  and (select count(*)=2 from access.person_grant where purpose='address-types')`, instance).Scan(&ok))
 	if !ok {
 		t.Fatal("legacy address, receipt, source, rights or initial revision changed")
+	}
+	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
+	must(t, pool.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM expected.item old WHERE NOT EXISTS(
+		SELECT FROM personnel.profile_item_payload v WHERE old.value=(`+profileBackupRow("profile_item_payload", true)+`
+		-'address_type_id'-'address_type_revision'-'address_type_day')))
+		AND (SELECT count(*) FROM expected.item)=(SELECT count(*) FROM personnel.profile_item_payload)
+		AND NOT EXISTS((SELECT to_jsonb(s) FROM expected.source s EXCEPT ALL SELECT `+profileBackupRow("source", true)+` FROM personnel.source v)
+			UNION ALL (SELECT `+profileBackupRow("source", true)+` FROM personnel.source v EXCEPT ALL SELECT to_jsonb(s) FROM expected.source s))
+		AND NOT EXISTS((SELECT to_jsonb(s) FROM expected.receipt s EXCEPT ALL SELECT `+profileBackupRow("terminal", true)+` FROM personnel.terminal v)
+			UNION ALL (SELECT `+profileBackupRow("terminal", true)+` FROM personnel.terminal v EXCEPT ALL SELECT to_jsonb(s) FROM expected.receipt s))`).Scan(&ok))
+	if !ok {
+		t.Fatal("profile migration changed the older address, source or receipt")
 	}
 	_, err = pool.Exec(ctx, "delete from access.person_grant where purpose='address-types'")
 	must(t, err)

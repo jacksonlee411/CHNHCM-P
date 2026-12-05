@@ -93,7 +93,7 @@ func (s *Store) Usage(ctx context.Context, instance, position string) (out r.Usa
 	if err != nil {
 		return out, err
 	}
-	rows, e := tx.Query(ctx, `SELECT lower(period)::text,coalesce(upper(period)::text,''),s.version,adoption->>'policy',effect,adoption->>'departmentId',adoption->>'jobId'
+	rows, e := tx.Query(ctx, `SELECT lower(period)::text,coalesce(upper(period)::text,''),s.version,coalesce(s.policy_revision,''),effect,coalesce(s.department_id::text,''),coalesce(s.job_id::text,'')
     FROM recruiting.offer_head h JOIN recruiting.offer_segment s USING(instance_id,offer_id,version) WHERE h.instance_id=$1 AND s.position_id=$2`, instance, position)
 	if e != nil {
 		return out, e
@@ -105,9 +105,12 @@ func (s *Store) Usage(ctx context.Context, instance, position string) (out r.Usa
 	return
 }
 
-const offerHead = `SELECT coalesce(d.terms,o.terms),d.version IS NOT NULL,v.version,v.operation,v.status,v.business_date::text,v.basis,to_char(v.recorded_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+const offerHead = `SELECT recruiting.published_value(t),t.revision IS NOT NULL,v.version,v.operation,v.status,v.business_date::text,v.basis,to_char(v.recorded_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
  FROM recruiting.offer o JOIN recruiting.offer_head h ON (h.instance_id,h.offer_id)=(o.instance_id,o.id)
- JOIN recruiting.offer_revision v ON (v.instance_id,v.offer_id,v.version)=(h.instance_id,h.offer_id,coalesce(nullif($3,'')::uuid,h.version)) LEFT JOIN recruiting.offer_revised_terms d ON (d.instance_id,d.offer_id,d.version)=(v.instance_id,v.offer_id,v.version) WHERE o.instance_id=$1 AND o.id=$2`
+ JOIN recruiting.offer_revision v ON (v.instance_id,v.offer_id,v.version)=(h.instance_id,h.offer_id,coalesce(nullif($3,'')::uuid,h.version)) JOIN LATERAL (
+     SELECT p.* FROM recruiting.published_terms p WHERE (p.instance_id,p.offer_id)=(v.instance_id,v.offer_id)
+       AND (p.revision=v.version OR p.revision IS NULL) ORDER BY p.revision NULLS LAST LIMIT 1
+ ) t ON true WHERE o.instance_id=$1 AND o.id=$2`
 
 func (u *unit) load(ctx context.Context, id, version string) (v r.Offer, err error) {
 	v.ID = id
@@ -118,7 +121,7 @@ func (u *unit) load(ctx context.Context, id, version string) (v r.Offer, err err
 	if err != nil {
 		return
 	}
-	rows, e := u.tx.Query(ctx, `SELECT adoption FROM recruiting.offer_segment WHERE instance_id=$1 AND offer_id=$2 AND version=$3 ORDER BY lower(period)`, u.Instance, id, v.Version)
+	rows, e := u.tx.Query(ctx, `SELECT recruiting.reservation_value(s) FROM recruiting.offer_segment s WHERE instance_id=$1 AND offer_id=$2 AND version=$3 ORDER BY lower(period)`, u.Instance, id, v.Version)
 	if e != nil {
 		return v, e
 	}
@@ -529,7 +532,7 @@ func (u *unit) change(ctx context.Context, id string, in r.Change) (out r.Receip
 		v.Segments = beforeDate(v.Segments, in.BusinessDate)
 	}
 	if in.Operation == "issue" {
-		_, e = u.tx.Exec(ctx, `INSERT INTO recruiting.offer(instance_id,id,number,person_id,employer_id,department_id,job_id,position_id,arrival,reserve_from,until_date,terms) VALUES($1,$2,$3,$4,$5,$6,$7,nullif($8,'')::uuid,$9::date,$10::date,nullif($11,'')::date,$12)`, u.Instance, v.ID, v.Number, v.Person, v.Employer, v.Department, v.Job, v.Position, v.Arrival, v.ReserveFrom, span.Until, v.PublishedTerms)
+		_, e = u.tx.Exec(ctx, `INSERT INTO recruiting.offer(instance_id,id,number,person_id,employer_id,department_id,job_id,position_id,arrival,reserve_from,until_date) VALUES($1,$2,$3,$4,$5,$6,$7,nullif($8,'')::uuid,$9::date,$10::date,nullif($11,'')::date)`, u.Instance, v.ID, v.Number, v.Person, v.Employer, v.Department, v.Job, v.Position, v.Arrival, v.ReserveFrom, span.Until)
 		var fault *pgconn.PgError
 		if errors.As(e, &fault) && fault.Code == "23505" {
 			return out, f.Fail(409, "OFFER_NUMBER", "录用编号已使用")
@@ -566,8 +569,12 @@ func (u *unit) append(ctx context.Context, v r.Offer, op, status, day, basis str
 	if e != nil {
 		return r.Receipt{}, e
 	}
-	if v.RevisedTerms {
-		if _, e = u.tx.Exec(ctx, "INSERT INTO recruiting.offer_revised_terms VALUES($1,$2,$3,$4)", u.Instance, v.ID, version, v.PublishedTerms); e != nil {
+	if op == "issue" || v.RevisedTerms {
+		var revisedVersion any
+		if v.RevisedTerms {
+			revisedVersion = version
+		}
+		if _, e = u.tx.Exec(ctx, "SELECT recruiting.record_terms($1,$2,$3,$4)", u.Instance, v.ID, revisedVersion, v.PublishedTerms); e != nil {
 			return r.Receipt{}, e
 		}
 	}
@@ -576,7 +583,19 @@ func (u *unit) append(ctx context.Context, v r.Offer, op, status, day, basis str
 		if seg.Seats > 0 {
 			effect = "reserved"
 		}
-		_, e = u.tx.Exec(ctx, `INSERT INTO recruiting.offer_segment(instance_id,offer_id,version,period,position_id,effect,adoption) VALUES($1,$2,$3,daterange($4::date,nullif($5,'')::date,'[)'),nullif($6,'')::uuid,$7,$8)`, u.Instance, v.ID, version, seg.From, seg.Until, seg.Position, effect, seg)
+		_, e = u.tx.Exec(ctx, `INSERT INTO recruiting.offer_segment(instance_id,offer_id,version,period,position_id,effect,has_from,has_until,
+            succession_source, handover_source, quota_source, quota_revision, recruiting_coverage, department_id,
+        job_id, position_name, position_source, position_revision, replenishment_source, coverage_source,
+        department_name, job_name, policy_version, policy_revision, department_source, department_revision,
+        job_source, job_revision, position_ref, seats)
+        SELECT $1,$2,$3,daterange($4::date,nullif($5,'')::date,'[)'),nullif($6,'')::uuid,$7,doc ? 'from',doc ? 'until',
+            (doc->>'successionSource')::uuid, (doc->>'handoverSource')::uuid, (doc->>'quotaSource')::uuid,
+        (doc->>'quotaRevision')::uuid, (doc->>'recruitingCoverage')::uuid, (doc->>'departmentId')::uuid,
+        (doc->>'jobId')::uuid, (doc->>'positionName'), (doc->>'positionSource')::uuid,
+        (doc->>'positionRevision')::uuid, (doc->>'replenishmentSource')::uuid, (doc->>'coverageSource')::uuid,
+        (doc->>'departmentName'), (doc->>'jobName'), (doc->>'policyVersion'), (doc->>'policy'),
+        (doc->>'departmentSource'), (doc->>'departmentRevision'), (doc->>'jobSource'), (doc->>'jobRevision'),
+        (doc->>'position'), (doc->>'seats')::integer FROM (SELECT $8::jsonb AS doc) source`, u.Instance, v.ID, version, seg.From, seg.Until, seg.Position, effect, seg)
 		if e != nil {
 			return r.Receipt{}, e
 		}

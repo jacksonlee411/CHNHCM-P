@@ -144,7 +144,7 @@ func (st *Store) DutySources(ctx context.Context, c f.Credentials, id string) (o
 				}
 			}
 		}
-		rows, e = u.tx.Query(ctx, `SELECT r.fact FROM staffing.duty_observation o JOIN staffing.duty_observation_head x ON (o.instance_id,o.id)=(x.instance_id,x.observation_id) JOIN staffing.duty_observation_revision r ON (r.instance_id,r.observation_id,r.version)=(x.instance_id,x.observation_id,x.version)
+		rows, e = u.tx.Query(ctx, `SELECT r.paper_evidence FROM staffing.duty_observation o JOIN staffing.duty_observation_head x ON (o.instance_id,o.id)=(x.instance_id,x.observation_id) JOIN staffing.duty_revision_details r ON (r.instance_id,r.observation_id,r.version)=(x.instance_id,x.observation_id,x.version)
        WHERE o.instance_id=$1 AND o.assignment_id=$2 ORDER BY o.issuer,o.number`, u.store.Instance, id)
 		if e != nil {
 			return e
@@ -234,7 +234,7 @@ func (u *unit) receiveDuty(ctx context.Context, id, key string, in h.DutyObserva
 		return out, e
 	}
 	var priorDigest string
-	e = u.tx.QueryRow(ctx, `SELECT digest,fact FROM staffing.duty_observation_revision WHERE instance_id=$1 AND version=$2 AND actor=$3`, u.store.Instance, key, u.guard.Principal().ID).Scan(&priorDigest, &out)
+	e = u.tx.QueryRow(ctx, `SELECT digest,paper_evidence FROM staffing.duty_revision_details WHERE instance_id=$1 AND version=$2 AND actor=$3`, u.store.Instance, key, u.guard.Principal().ID).Scan(&priorDigest, &out)
 	if e == nil {
 		if digest != priorDigest {
 			return out, assignmentConflict()
@@ -266,7 +266,7 @@ func (u *unit) receiveDuty(ctx context.Context, id, key string, in h.DutyObserva
 	}
 	if previous != "" {
 		var old h.DutyEvidence
-		if e = u.tx.QueryRow(ctx, `SELECT fact FROM staffing.duty_observation_revision WHERE instance_id=$1 AND observation_id=$2 AND version=$3`, u.store.Instance, proof, previous).Scan(&old); e != nil {
+		if e = u.tx.QueryRow(ctx, `SELECT paper_evidence FROM staffing.duty_revision_details WHERE instance_id=$1 AND observation_id=$2 AND version=$3`, u.store.Instance, proof, previous).Scan(&old); e != nil {
 			return out, e
 		}
 		was, e := u.assignmentAt(ctx, id, old.From, "")
@@ -287,7 +287,7 @@ func (u *unit) receiveDuty(ctx context.Context, id, key string, in h.DutyObserva
 		}
 	}
 	out = h.DutyEvidence{DutyRef: h.DutyRef{ID: proof, Version: key}, Period: term, Dispatch: dispatch.Ref, DispatchNumber: dispatch.Number, Number: in.Number, Issuer: in.Issuer, ObservedThrough: in.ObservedThrough, Position: dispatch.Position.ID, PositionName: name}
-	_, e = u.tx.Exec(ctx, `INSERT INTO staffing.duty_observation_revision(instance_id,observation_id,version,previous,actor,digest,dispatch,dispatch_version,fact) VALUES($1,$2,$3,nullif($4,'')::uuid,$5,$6,$7,$8,$9)`, u.store.Instance, proof, key, previous, u.guard.Principal().ID, digest, dispatch.Ref.Source, dispatch.Ref.Version, out)
+	_, e = u.tx.Exec(ctx, `SELECT staffing.record_duty_revision($1,$2,$3,nullif($4,'')::uuid,$5,$6,$7,$8,$9)`, u.store.Instance, proof, key, previous, u.guard.Principal().ID, digest, dispatch.Ref.Source, dispatch.Ref.Version, out)
 	if e == nil {
 		_, e = u.tx.Exec(ctx, `INSERT INTO staffing.duty_observation_head VALUES($1,$2,$3) ON CONFLICT(instance_id,observation_id) DO UPDATE SET version=excluded.version`, u.store.Instance, proof, key)
 	}
@@ -300,8 +300,8 @@ func (u *unit) originalAttendancePeriod(ctx context.Context, a h.Action, duty *h
 		return nil, nil
 	}
 	var p f.Period
-	err := u.tx.QueryRow(ctx, `SELECT r.fact->>'from',coalesce(r.fact->>'until','')
- FROM staffing.duty_observation o JOIN staffing.duty_observation_revision r ON (r.instance_id,r.observation_id)=(o.instance_id,o.id)
+	err := u.tx.QueryRow(ctx, `SELECT r.paper_from::text,coalesce(r.paper_until::text,'')
+ FROM staffing.duty_observation o JOIN staffing.duty_revision_details r ON (r.instance_id,r.observation_id)=(o.instance_id,o.id)
  WHERE o.instance_id=$1 AND o.assignment_id=$2 AND o.id=$3 AND r.version=$4`,
 		u.store.Instance, a.Assignment, duty.ID, duty.Version).Scan(&p.From, &p.Until)
 	if err != nil {
@@ -329,9 +329,9 @@ func (u *unit) currentDutyObservation(ctx context.Context, id string, ref h.Duty
 	if !f.ValidID(ref.ID) || !f.ValidID(ref.Version) {
 		return proof, assignmentConflict()
 	}
-	err := u.tx.QueryRow(ctx, `SELECT r.fact FROM staffing.duty_observation o
+	err := u.tx.QueryRow(ctx, `SELECT r.paper_evidence FROM staffing.duty_observation o
 		JOIN staffing.duty_observation_head x ON (o.instance_id,o.id)=(x.instance_id,x.observation_id)
-		JOIN staffing.duty_observation_revision r ON (r.instance_id,r.observation_id,r.version)=(x.instance_id,x.observation_id,x.version)
+		JOIN staffing.duty_revision_details r ON (r.instance_id,r.observation_id,r.version)=(x.instance_id,x.observation_id,x.version)
 		WHERE o.instance_id=$1 AND o.assignment_id=$2 AND o.id=$3 AND x.version=$4 FOR SHARE OF x`,
 		u.store.Instance, id, ref.ID, ref.Version).Scan(&proof)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -342,7 +342,7 @@ func (u *unit) currentDutyObservation(ctx context.Context, id string, ref h.Duty
 
 func (u *unit) priorActualDuty(ctx context.Context, assignment string, action h.ActionRef) (*h.ActualDuty, error) {
 	var prior *h.ActualDuty
-	err := u.tx.QueryRow(ctx, `SELECT adoption#>'{transfer,after,duty}' FROM staffing.employment_action_revision
+	err := u.tx.QueryRow(ctx, `SELECT published_transfer#>'{after,duty}' FROM staffing.employment_revision_details
 		WHERE instance_id=$1 AND assignment_id=$2 AND action_id=$3 AND revision=$4`, u.store.Instance, assignment, action.Action, action.Revision).Scan(&prior)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && prior == nil {
 		return nil, assignmentConflict()

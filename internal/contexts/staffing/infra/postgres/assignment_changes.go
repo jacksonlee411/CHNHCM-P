@@ -23,7 +23,7 @@ func (u *unit) historyScope(ctx context.Context, person, id string) (h.Action, b
 	// Listing can be scoped to either side of a move on this actual term.
 	// Capability reads use its published arrangements, even for an empty log.
 	rows, err := u.tx.Query(ctx, `SELECT $4::uuid::text UNION
-		SELECT department_id::text FROM staffing.assignment_segment
+		SELECT department_id::text FROM staffing.assignment_placement_details
 		WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND department_id IS NOT NULL`,
 		u.store.Instance, id, a.SourceVersion, a.Department)
 	if err != nil {
@@ -145,8 +145,8 @@ func (s *Store) AssignmentChanges(ctx context.Context, c f.Credentials, person, 
 		// The publication which first included a revision identifies the operation
 		// that issued it, including any companion and derived revisions.
 		rows, e := u.tx.Query(ctx, `SELECT r.action_id::text,r.revision::text,issued.version::text,coalesce(src.previous::text,''),
-			coalesce(r.previous_revision::text,''),r.operation,r.recorded_at,coalesce(nullif(r.operator_snapshot->>'displayName',''),nullif(r.operator_snapshot->>'login',''),r.actor::text)
-		FROM staffing.employment_action_revision r JOIN staffing.employment_revision_publication issued USING(instance_id,assignment_id,action_id,revision)
+			coalesce(r.previous_revision::text,''),r.operation,r.recorded_at,coalesce(nullif(r.operator_display_name,''),nullif(r.operator_login,''),r.actor::text)
+		FROM staffing.employment_revision_details r JOIN staffing.employment_revision_publication issued USING(instance_id,assignment_id,action_id,revision)
 		JOIN staffing.assignment_source src USING(instance_id,assignment_id,version)
 		JOIN staffing.employment_action a ON (a.instance_id,a.id)=(r.instance_id,r.action_id)
 		WHERE r.instance_id=$1 AND (r.assignment_id=$2 OR (a.employment_id=$3 AND a.kind IN ('ProbationStart','ConfirmEmployment','Leave')))

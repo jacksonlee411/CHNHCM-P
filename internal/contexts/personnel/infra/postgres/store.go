@@ -129,7 +129,7 @@ type item struct {
 func (r *request) load(id, version string) (snapshot, error) {
 	var v snapshot
 	var name, kind, ref *string
-	e := r.tx.QueryRow(r.ctx, `select s.person_id,s.number,s.version,s.recorded_at,s.operator_name,s.action,s.decision,n.name,e.kind,e.reference,coalesce(n.basic,'{}'),n.nationality_adoption,b.ordinary_until,b.evidence_until,b.policy_version,b.material_until,b.material_evidence_until
+	e := r.tx.QueryRow(r.ctx, `select s.person_id,s.number,s.version,s.recorded_at,s.operator_name,s.action,personnel.renumber_decision(s),n.name,e.kind,e.reference,coalesce(personnel.basic_fields(n),'{}'),personnel.nationality_reference(n),b.ordinary_until,b.evidence_until,b.policy_version,b.material_until,b.material_evidence_until
  from personnel.person b join personnel.source s on s.instance_id=b.instance_id and s.person_id=b.person_id and s.version=coalesce(nullif($3,'')::uuid,b.head)
  left join personnel.identity_payload n on (n.instance_id,n.person_id,n.version)=(s.instance_id,s.person_id,s.version) left join personnel.evidence_payload e on (e.instance_id,e.person_id,e.version)=(s.instance_id,s.person_id,s.version)
  where b.instance_id=$1 and b.person_id=$2`, r.instance, id, version).Scan(&v.ID, &v.Number, &v.Version, &v.At, &v.Operator, &v.Action, &v.Decision, &name, &kind, &ref, &v.Basic, &v.Nationality, &v.ordinary, &v.evidence, &v.policy, &v.materialUntil, &v.materialEvidenceUntil)
@@ -161,8 +161,8 @@ func (r *request) load(id, version string) (snapshot, error) {
 		return err
 	})
 	if version == "" {
-		payloads.Queue(`select section,item_id,revision,fields,adoptions,
-            case when address_type_id is not null then jsonb_build_object('id',address_type_id,'revision',address_type_revision,'date',address_type_day) end,ordinary_until,evidence_until,collection_policy from personnel.profile_item_payload where instance_id=$1 and person_id=$2 and version=$3 and ordinary_until>$4 order by section,ordinal`, r.instance, id, v.Version, r.a.At).Query(func(rows pgx.Rows) error {
+		payloads.Queue(`select section,item_id,revision,personnel.item_fields(i),personnel.item_place_references(i),
+            case when address_type_id is not null then jsonb_build_object('id',address_type_id,'revision',address_type_revision,'date',address_type_day) end,ordinary_until,evidence_until,collection_policy from personnel.profile_item_payload i where instance_id=$1 and person_id=$2 and version=$3 and ordinary_until>$4 order by section,ordinal`, r.instance, id, v.Version, r.a.At).Query(func(rows pgx.Rows) error {
 			var err error
 			v.profileItems, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (profileItem, error) {
 				var x profileItem

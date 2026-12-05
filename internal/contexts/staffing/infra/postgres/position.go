@@ -171,12 +171,12 @@ func (s *Store) PositionUses(ctx context.Context, enterprise, field, id string) 
 	}
 	// Adopted assignment usage follows the current published intervals, including
 	// corrections. A cancelled hire has no intervals in its current source.
-	column := map[string]string{"locationId": "s.location_id", "buId": "t.bu_id", "departmentId": "s.department_id", "jobId": "s.job_id", "gradeId": "(s.grade_ref->>'id')::uuid"}[field]
+	column := map[string]string{"locationId": "s.location_id", "buId": "t.bu_id", "departmentId": "s.department_id", "jobId": "s.job_id", "gradeId": "s.grade_id"}[field]
 	if column == "" {
 		return uses, nil
 	}
-	assignmentRows, err := tx.Query(ctx, `SELECT lower(s.period)::text,coalesce(upper(s.period)::text,''),coalesce(s.grade_ref->>'id','') FROM staffing.assignment_head h
-		JOIN staffing.assignment_segment s USING(instance_id,assignment_id,version)
+	assignmentRows, err := tx.Query(ctx, `SELECT lower(s.period)::text,coalesce(upper(s.period)::text,''),coalesce(s.grade_id::text,'') FROM staffing.assignment_head h
+		JOIN staffing.assignment_placement_details s USING(instance_id,assignment_id,version)
 		JOIN staffing.assignment t ON (t.instance_id,t.id)=(s.instance_id,s.assignment_id)
 		WHERE s.instance_id=$1 AND `+column+`=$2`, s.Instance, id)
 	if err != nil {

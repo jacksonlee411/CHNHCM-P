@@ -51,6 +51,44 @@ func loadPersons(t *testing.T, f *fixture, actor, reader string) {
 	_, e = f.admin.Exec(f.ctx, "analyze")
 	must(t, e)
 }
+
+// Warm the same number of active sessions that the timed group will use.
+// Keep the first concurrent requests visible in the cold-start measurements.
+func warmPersonnelSessions(t *testing.T, chain string, sessions int, work func(int, int) error) {
+	t.Helper()
+	const attempts = 20
+	var latencies [attempts]time.Duration
+	var failures [attempts]error
+	var workers sync.WaitGroup
+	start := make(chan struct{})
+	for worker := range sessions {
+		workers.Go(func() {
+			<-start
+			for i := worker; i < attempts; i += sessions {
+				at := time.Now()
+				failures[i] = work(worker, i)
+				latencies[i] = time.Since(at)
+			}
+		})
+	}
+	began := time.Now()
+	close(start)
+	workers.Wait()
+	elapsed := time.Since(began)
+	errorCount := 0
+	for i, err := range failures {
+		if err != nil {
+			errorCount++
+			t.Errorf("%s warmup request %d failed: %v", chain, i+1, err)
+		}
+	}
+	sort.Slice(latencies[:], func(i, j int) bool { return latencies[i] < latencies[j] })
+	t.Logf("%s warmup sessions=%d N=%d errors=%d total=%s P95=%s max=%s", chain, sessions, attempts, errorCount, elapsed, latencies[18], latencies[19])
+	if errorCount != 0 {
+		t.FailNow()
+	}
+}
+
 func TestPersonnelCapacity(t *testing.T) {
 	if os.Getenv("CHNHCM_PERSONNEL_CAPACITY") != "1" {
 		t.Skip("explicit 10,000 person HTTP measurement")
@@ -188,9 +226,7 @@ func TestPersonnelCapacity(t *testing.T) {
 						return nil
 					}
 				}
-				for i := 0; i < 20; i++ {
-					must(t, work(i%sessions, i))
-				}
+				warmPersonnelSessions(t, group, sessions, work)
 				httpCount.Store(0)
 				times := make(chan time.Duration, 200)
 				failures := make(chan error, 200)

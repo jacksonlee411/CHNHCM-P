@@ -498,7 +498,7 @@ test('408 地点未来记录保存后离开，独立更改后回读第一笔修�
 });
 
 test('408 地点删除回执分别打开被删修订和接管资料', async ({ page }) => {
-  await deferAutomaticConfirmation(page);
+  await deferAutomaticConfirmation(page, 'locations');
   await checkCatalogReceipt(page, 'locations', create);
 });
 

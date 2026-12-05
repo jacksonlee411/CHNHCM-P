@@ -20,14 +20,14 @@ func exitBoundary(exit *h.ExitEvidence) string {
 // adopt its revision while retaining their own placements and exit boundaries.
 func (u *unit) reconcileExitDepartment(ctx context.Context, assignment string, proposed []h.Placement, apply bool) (*h.ActionRef, error) {
 	var action, revision, kind, last, department, oldSource, oldRevision string
-	err := u.tx.QueryRow(ctx, `SELECT a.id,m.revision,a.kind,(x.first_inactive-1)::text,r.adoption->>'department',
-	  coalesce(r.adoption->>'departmentSource',exit_department.source,''),
-	  coalesce(r.adoption->>'departmentRevision',exit_department.revision,'')
+	err := u.tx.QueryRow(ctx, `SELECT a.id,m.revision,a.kind,(x.first_inactive-1)::text,r.entry_department,
+	  coalesce(r.entry_department_source,exit_department.source,''),
+	  coalesce(r.entry_department_revision,exit_department.revision,'')
 	FROM staffing.assignment_exit x
 	JOIN staffing.employment_action a ON (a.instance_id,a.id,a.assignment_id)=(x.instance_id,x.action_id,x.assignment_id)
 	JOIN staffing.assignment_head hd ON (hd.instance_id,hd.assignment_id)=(x.instance_id,x.assignment_id)
 	JOIN staffing.assignment_member m ON (m.instance_id,m.assignment_id,m.version,m.action_id)=(hd.instance_id,hd.assignment_id,hd.version,a.id)
-	JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
+	JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
 	JOIN staffing.employment_revision_publication issued ON (issued.instance_id,issued.action_id,issued.revision)=(r.instance_id,r.action_id,r.revision)
 	`+exitDepartmentJoin+`
 	WHERE x.instance_id=$1 AND x.assignment_id=$2`, u.store.Instance, assignment).Scan(&action, &revision, &kind, &last, &department, &oldSource, &oldRevision)
@@ -82,10 +82,9 @@ func (u *unit) reconcileExitDepartment(ctx context.Context, assignment string, p
 		return nil, err
 	}
 	ref.Revision = f.NewID()
-	_, err = u.tx.Exec(ctx, `INSERT INTO staffing.employment_action_revision(instance_id,assignment_id,action_id,revision,previous_revision,business_date,operation,notice,actor,operator_snapshot,adoption)
-	SELECT instance_id,assignment_id,action_id,$4,revision,business_date,'Rebase',notice,$5,$6,adoption ||
-	  jsonb_build_object('department',$7::text,'departmentSource',$8::text,'departmentRevision',$9::text)
-	FROM staffing.employment_action_revision WHERE instance_id=$1 AND action_id=$2 AND revision=$3`, u.store.Instance, action, revision, ref.Revision, u.guard.Principal().ID, operator, at.Department, at.Adoption.DepartmentSource, at.Adoption.DepartmentRevision)
+	_, err = u.tx.Exec(ctx, `SELECT staffing.record_action_revision(instance_id,assignment_id,action_id,$4,revision,business_date,'Rebase',notice,$5,NULL,$6,adopted_facts ||
+	  jsonb_build_object('department',$7::text,'departmentSource',$8::text,'departmentRevision',$9::text))
+	FROM staffing.employment_revision_details WHERE instance_id=$1 AND action_id=$2 AND revision=$3`, u.store.Instance, action, revision, ref.Revision, u.guard.Principal().ID, operator, at.Department, at.Adoption.DepartmentSource, at.Adoption.DepartmentRevision)
 	if err != nil {
 		return nil, err
 	}
@@ -112,13 +111,13 @@ func (u *unit) reconcileExitDepartment(ctx context.Context, assignment string, p
 func (u *unit) exitConflictsWithDuty(ctx context.Context, assignment, boundary string) (bool, error) {
 	var conflicts bool
 	err := u.tx.QueryRow(ctx, `WITH evidence AS (
-	SELECT r.fact FROM staffing.duty_observation o
+	SELECT r.paper_evidence AS fact FROM staffing.duty_observation o
 	JOIN staffing.duty_observation_head hd ON (hd.instance_id,hd.observation_id)=(o.instance_id,o.id)
-	JOIN staffing.duty_observation_revision r ON (r.instance_id,r.observation_id,r.version)=(hd.instance_id,hd.observation_id,hd.version)
+	JOIN staffing.duty_revision_details r ON (r.instance_id,r.observation_id,r.version)=(hd.instance_id,hd.observation_id,hd.version)
 	WHERE o.instance_id=$1 AND o.assignment_id=$2
 	UNION ALL
-	SELECT r.adoption#>'{transfer,after,duty}' FROM staffing.assignment_head hd JOIN staffing.assignment_member m USING(instance_id,assignment_id,version)
-	JOIN staffing.employment_action_revision r USING(instance_id,action_id,revision)
+	SELECT r.published_transfer#>'{after,duty}' FROM staffing.assignment_head hd JOIN staffing.assignment_member m USING(instance_id,assignment_id,version)
+	JOIN staffing.employment_revision_details r USING(instance_id,action_id,revision)
 	WHERE hd.instance_id=$1 AND hd.assignment_id=$2 AND r.operation NOT IN ('Delete','Withdraw'))
 	SELECT EXISTS(SELECT FROM evidence WHERE coalesce((fact->>'until')::date-1,(fact->>'observedThrough')::date)>=$3::date)`,
 		u.store.Instance, assignment, boundary).Scan(&conflicts)
