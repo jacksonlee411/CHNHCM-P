@@ -62,3 +62,9 @@ B 固定环境原卷停在 00058，有 4 个法律实体和 4 份历史块，用
 - 以 `go test -tags=integration -count=1 -v ./internal/bootstrap -run` 分组实跑 307 的双目录维护、停启和原采用、撤权与期间、反向保护与归档、不可变重建和重启、选择导出、冲突与原提交查回；308 的日志分页、字段撤权、删除前原件；314 的职类读写、企业边界、固定期间、并发改类、双维候选和固定选择。薪酬计划的系列范围与原采用通过 TestCompensationPlanScopedReferences 和 TestCompensationPlanGradeChangeAndOriginalScope。00017、00018、00020、00021、完整 00088 及 00094 的获支持旧账本升级均命中。逐列受测产品提交为 `74da44ba987efeb68dedff7571286829bbf69022`，该版复跑准入、重装和同库升级通过。
 - `9219fbc68234c416f8bfd7b25b267533c6547b91` 加入三项同库反例。旧来源引用不存在的修订、旧发布动作不符、旧经办有未知字段时，同时报出三条实际路径与各 1 个影响行。按原值修复后全部业务表对账通过。提交后追加成员、在缺失成员时提交新来源均被数据库拒绝。
 - 本地 `make check` 通过。`make smoke` 在任务独立 Chromium 环境实际运行 11 例并通过。5 例是企业前置，6 例经正常菜单覆盖系列与职务新建、系列维护与取消、更正后旧采用和撤权、管理员原生 200% 旅程、职类新建与查询者越权拒绝、职类到职务的双维保存查询。测试期间预设的拒绝与依赖错误由用例核对。独立临时环境在测试结束后回收。[系列与职务旅程](../../tests/e2e/staffing307.spec.ts) · [职类与双维查询](../../tests/e2e/staffing314.spec.ts)
+
+### 6.1 工时发布合入后的第二批候选
+
+`510c59b6a2f734a8261399aee2c4c29e517d0c23` 在 F 的 00089 和 B 的 00094 同时存在时复查 00099。以前一批受测产品 `8c923f3542af3ba92cb35d673520ffaf70df774d` 的正式 upgrader 将含真实 HTTP 历史的旧库升至 00001–00089 加 00094，再用本候选升级两次。新装库也执行两次。004 系统目录为 129 → 111，差集正好是本分支的 18 列。按实例、对象、原来源、记录、修订、提交和会话逐列核对的 58 个旧值与开工原件摘要全部相等。[升级后完整列清单](data/145-columns/joined-00089-00094-00099.tsv) · [每列行数和原件摘要](data/145-columns/original-classification-rows.json)
+
+复用原业务账号、原来源 URL 与原提交号，36 个当前、历史、日志、同号同内容及异内容的完整 HTTP 响应摘要仍为 `91e31b5f76ea7e16e0574868e13c17e57f5abd3e8a7148c9a78cedfbde206994`。存储准入同时覆盖已有工时发布和用途的库，以及在 B 的独立库已先完成 00094、00099 再接入 00089 的场景。`TestCompensationUpgradeFromReleasedLedgers` 的 `combined_worktime_and_purpose`、`standalone_classification_with_purpose` 两项实跑通过。
