@@ -1,5 +1,8 @@
 """Failure accounting for the capacity driver; no database or HTTP traffic."""
 import copy
+import json
+from pathlib import Path
+import tempfile
 import types
 import unittest
 from unittest.mock import patch
@@ -48,6 +51,28 @@ class MatrixFixture:
 
 
 class MatrixAccountingTests(unittest.TestCase):
+    def test_interrupted_single_save_keeps_the_prepared_submission(self):
+        path = '/api/v1/business-units/test-bu'
+        records = [dict(recordId=f'r{i}', revision=f'v{i}') for i in range(20)]
+        before = dict(id='test-bu', headSourceVersion='before', timeline=records)
+        fixture = types.SimpleNamespace(oracle=types.SimpleNamespace(path=lambda code: path),
+                                        result=dict(preparation=[]))
+        client = types.SimpleNamespace(call=lambda method, route: (before, 1))
+        with tempfile.TemporaryDirectory() as directory:
+            journal_path = Path(directory) / 'attempts.jsonl'
+            with journal_path.open('x') as journal, patch.object(measure, 'measured') as post:
+                send, _ = measure.Lane.write_job(fixture, client, 'bu', 'save', 0, 0,
+                                                 expected_records=20, attempt_journal=journal)
+                attempt = json.loads(journal_path.read_text())
+                post.assert_not_called()
+                self.assertEqual(attempt['resolve'], '/api/v1/organization/submissions/' + attempt['submissionId'] + '/resolve')
+                self.assertEqual(attempt['endpoint'], path + '/records/r0/correct')
+                self.assertEqual(attempt['body']['expectedSourceVersion'], 'before')
+                self.assertEqual(attempt['body']['expectedRecordRevision'], 'v0')
+                send()
+                self.assertEqual(post.call_args.args[:5], (client, 'POST', attempt['endpoint'],
+                                                          attempt['body'], attempt['submissionId']))
+
     def test_cold_reset_remains_available_to_existing_read_drivers(self):
         state = types.SimpleNamespace(server=object(), output=None, clients={'reader': ['one']},
                                       result={'coldResets': [], 'binarySHA256': 'build'})

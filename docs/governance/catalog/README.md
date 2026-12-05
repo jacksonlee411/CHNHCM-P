@@ -18,7 +18,6 @@
 | --- | --- | --- | --- |
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [143 部门全选、业务单元导出与冷态保存实施方案](../../plans/143-department-selection-bu-export-and-cold-save.md) | active | in_progress | 原位 |
-| [145 法律实体用途、职务系列与职类字段整改](../../plans/145-purpose-and-job-classification-columns.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
 | [227 薪酬与适用配置二十五列关系化实施计划](../../plans/227-compensation-relations.md) | active | in_progress | 原位 |
 | [318 职级、职级阶梯及编制额度逐列整改](../../plans/318-staffing-column-remediation.md) | active | in_progress | 原位 |
@@ -89,6 +88,7 @@
 | [140 模块边界、日期显示与实施登记收敛路线图](../../archive/plans/140-module-cohesion-roadmap.md) | active | completed | 物理归档 |
 | [141 本地预检结果与生成物核对优化计划](../../archive/plans/141-local-preflight.md) | active | completed | 物理归档 |
 | [142 桌面短屏与原生 400% 开发内容清理计划](../../archive/plans/142-retired-desktop-conditions.md) | active | completed | 物理归档 |
+| [145 法律实体用途、职务系列与职类字段整改](../../archive/plans/145-purpose-and-job-classification-columns.md) | active | completed | 物理归档 |
 | [200 国家地区行政区划与地点实施路线图](../../archive/plans/200-geography-and-location-roadmap.md) | active | completed | 物理归档 |
 | [203 G3必要行政区划接入实施方案](../../archive/plans/203-g3-geo-area-admission.md) | active | completed | 物理归档 |
 | [204 G4地点纵向交付实施方案](../../archive/plans/204-g4-location-implementation.md) | active | completed | 物理归档 |
@@ -290,8 +290,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 143、125、120、114 | [CHNHCM-143 部门全选、业务单元导出与冷态保存复验](../../verification/143-selection-export-cold-save.md) | 2026-12-05 草稿 | 迁移 79 的 23 项交付证据保留。5eb1922d 完成排程首批 18 组 3,400 笔，逐组阶段 P95、零错误、原回执与准确来源回读全部通过。 | 本仓报告，部分原件需权限 |
 | 003、004、505、517 | [CHNHCM-517 身份证件升级时限与旧备份复验](../../verification/517-m01-document-upgrade-retest.md) | 2026-12-04 定稿 | 两项复审问题已修复。120 万行正式升级和重跑、旧备份原表及回执、固定原址复验通过，实库余 129 列。 | 本仓报告，部分原件需权限 |
-| 143、125、120、114 | [CHNHCM-143 部门全选、业务单元导出与冷态保存复验](../../verification/143-selection-export-cold-save.md) | 2026-12-04 草稿 | 原基线 135 行跨页导出及 4 项并发冷写阶段结论保留。迁移 79 的目标 23 项独占正式实测全部阶段通过，桌面与原生 200% 普通更正日志复验通过。 | 本仓报告，部分原件需权限 |
 | 226、223、221、220、224、225 | [CHNHCM-226 工资封存、更正及履行验证](../../verification/226-payroll-settlement.md) | 2026-12-03 定稿 | 三个合成分项技术通过并交接。独立复评、业务方签收、真实地区参数和外部银行、总账回执待取得。 [后续记录](../../verification/223-phase-two-settlement-review.md) | 本仓报告 |
 | 226、033、012、221 | [CHNHCM-226 开放会计期后继续用键盘生成成本凭证](../../verification/226-cost-action-keyboard.md) | 2026-12-03 定稿 | PR 首轮 226 成本办理失败。本地两档倍率重现焦点被抢回，整改后工资和授权六项通过。 | 本仓报告及公开 CI |
 | 033、028、035、032、031、225、012 | [CHNHCM-033 授予表单键盘、用途及计划关闭复验](../../verification/033-grant-form-keyboard.md) | 2026-12-03 定稿 | 两档倍率通过键盘授予、重选用途和取消。028、035 已校正。用户免除核心稿具名签收，033 执行关闭。 [后续记录](../../verification/226-cost-action-keyboard.md) | 本仓报告 |
@@ -546,7 +546,7 @@
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
 | 004、227、517 | [CHNHCM-227 调薪五列整改实测](../../verification/227-raise-relations.md) | 2026-12-05 定稿 | 调薪新装、旧库、失败回滚、原版逐行对账、五项业务及迁移用例、固定原址通过。 | 本仓报告，部分原件需权限 |
-| 145、517、207、308、025、004 | [CHNHCM-145 用途绑定、职务系列与职类字段整改验证](../../verification/145-field-migration.md) | 2026-12-05 草稿 | B 已验证 00094 的用途成员 1 列，另 18 列按第二批实施。 | 本仓报告 |
+| 145、517、207、308、025、004 | [CHNHCM-145 用途绑定、职务系列与职类字段整改验证](../../verification/145-field-migration.md) | 2026-12-05 定稿 | B 的 19 列全部退出，两个 PR 已合入。合并后主线新装、重跑及四项实库回归通过。 | 本仓报告 |
 | 004、505、517 | [CHNHCM-517 首批 M01 身份证件具名列验证](../../verification/517-m01-document-columns.md) | 2026-12-04 定稿 | 已整改 2 列，131 列实测余 129 列，固定原库和旧档案、原回执核对通过。 [后续记录](../../verification/517-m01-document-upgrade-retest.md) | 本仓报告，部分原件需权限 |
 | 137 | [CHNHCM-137 完整 DB/API 分片容量复验](../../verification/137-pr54-full-integration-capacity.md) | 2026-11-30 定稿 | 仅校准权重仍触及包预算。九片方案按逐根耗时回放进入 15 分钟目标范围，清单覆盖全部根。 | 本仓报告及公开 CI |
 | 012、023、124、137 | [CHNHCM-012 标准桌面与关键流程放大验收](../../verification/012-standard-desktop-validation.md) | 2026-11-28 定稿 | 已取消短屏和 400% 专项。标准桌面与关键流程原生 200% 分批实测，18 项去重通过，4490 只读历史往返通过。 [后续记录](../../verification/142-retired-desktop-conditions.md) | 本仓报告，部分原件需权限 |
