@@ -5399,6 +5399,34 @@
       "superseded_by": [],
       "closure": null,
       "archive": null
+    },
+    {
+      "id": "CHNHCM-227",
+      "title": "薪酬与适用配置二十五列关系化实施计划",
+      "path": "docs/plans/227-compensation-relations.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "薪酬及适用配置维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M09",
+        "X02",
+        "M10"
+      ],
+      "scope": "按 517 分配给 C 的 25 列保护原修订、顺序、下发、回执与工资原采用，逐列升级验证。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-05",
+        "reviewer": "Codex（方案自审）",
+        "scope": "核对逐列目标、来源归属、现权和按原标识查回的方法。",
+        "result": "accepted",
+        "evidence": "docs/plans/227-compensation-relations.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     }
   ],
   "first_slice": {
@@ -34608,6 +34636,110 @@
         ],
         "conclusion": "四个额度字段按完整业务键比对通过，151 次新旧 API 响应相同，004 清单由 131 降至 127。",
         "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/227-raise-relations.md",
+        "related_documents": [
+          "CHNHCM-004",
+          "CHNHCM-227",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "ef5d8f779d69d7e8178f034b81b948bd2c80ccc4",
+        "working_tree": "clean",
+        "change_description": "调薪周期、行、分配的有序理由与池分值、原回执从五列迁至具名关系。",
+        "environment": "C 树 PostgreSQL 17.10、18.6 独立库、两类旧账本和 default 的 4380/8380/54370。",
+        "scope": "调薪 5 列，历史原行、业务角色与权限、预算、工资直接消费及固定旧试算。",
+        "purpose": "technical",
+        "conclusion": "调薪新装、旧库、失败回滚、原版逐行对账、五项业务及迁移用例、固定原址通过。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "新装与两个旧账本的 131→126 列差集。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/after-00090.tsv"
+          },
+          {
+            "check": "稀疏账本、控制样本回滚、修复后同库重复升级并逐行对账。",
+            "result": "passed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "同连接临时函数重名，首次本地预检另发现 sqlc 模型遗漏。",
+            "result": "failed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "调薪四个业务用例、一个升级回归及生成物同步。",
+            "result": "passed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "固定原书签试算及两角色现权。",
+            "result": "passed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "首次验证报告登记把后续实施计划误填为后续验证报告，文档治理检查拒绝该关系。",
+            "result": "failed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "汇入 00089 后，130→125 的完整列名差集、C/F 两条旧账本重跑、原工时与工资采用。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/shared-00089-00090.json"
+          },
+          {
+            "check": "测试误用了有事务标记的开发样本；按实际结构拒绝，改用有成员数及延迟封口的已交付 C 副本通过。",
+            "result": "failed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "两列同时有悬空原引用时，原候选只报告第一项外键错误。",
+            "result": "failed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "正式迁移回滚后逐列报告两个原引用，三套旧账本、两种数据库版本及原址回执复核通过。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-final-checks.json"
+          },
+          {
+            "check": "E 的两条占编规则账本和 C 调薪、工时旧库分别带原件升级两次，在最新主线复核 004 差集、两种数据库版本及原址。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-joined-34292f02.json"
+          },
+          {
+            "check": "三套独立用途账本与原调薪、占编、工时来源逐键升级，复核支付用途、工资采用与固定原址。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-joined-455f7f1a.json"
+          },
+          {
+            "check": "三套分类来源与八个已交付旧账本分别升级，检查原分类和调薪、工资采用、固定原址。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-joined-2fb9b1be.json"
+          },
+          {
+            "check": "E 岗位和 A 工资授权主线的独立旧库、逐月调薪与封存、固定原址及原提交。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-joined-6ae442f3.json"
+          },
+          {
+            "check": "人员、任职、出勤与工资均已发布后的五列，八份旧账本、两个发布次序、按任职查薪及原址。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-employment-6708a81e.json"
+          },
+          {
+            "check": "编制额度、任职和工资合流后五列，十份旧账本、两个相反次序、封存工资和原址。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-quota-a049143c.json"
+          }
+        ],
+        "limitations": [
+          "真实旧库及原固定构建的备份由本树在仓外私有目录保管。"
+        ]
       }
     ]
   },

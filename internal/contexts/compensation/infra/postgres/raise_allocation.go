@@ -10,7 +10,6 @@ import (
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
-	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -21,8 +20,12 @@ type raiseAllocation struct {
 }
 
 func (s *Store) raiseAllocation(ctx context.Context, u *unit, line string) (a raiseAllocation, e error) {
-	e = u.tx.QueryRow(ctx, `SELECT version,state,parts,costs,basis_token,coalesce(award_id::text,''),coalesce(revision::text,''),coalesce(submission_id::text,'')
- FROM compensation.raise_allocation WHERE instance_id=$1 AND line_id=$2 ORDER BY version DESC LIMIT 1`, s.Instance, line).Scan(&a.Version, &a.State, &a.Parts, &a.costs, &a.token, &a.Award, &a.Revision, &a.Submission)
+	e = u.tx.QueryRow(ctx, `SELECT version,state,
+ (SELECT coalesce(jsonb_agg(jsonb_build_object('reason',p.reason,'reference',p.reference,'monthlyCents',p.monthly_cents) ORDER BY p.ordinal),'[]')
+ FROM compensation.raise_increment p WHERE (p.instance_id,p.line_id,p.version)=(a.instance_id,a.line_id,a.version)),
+ (SELECT coalesce(jsonb_object_agg(c.reference,c.cents),'{}') FROM compensation.raise_pool_charge c
+ WHERE (c.instance_id,c.line_id,c.version)=(a.instance_id,a.line_id,a.version)),basis_token,coalesce(award_id::text,''),coalesce(revision::text,''),coalesce(submission_id::text,'')
+ FROM compensation.raise_allocation a WHERE instance_id=$1 AND line_id=$2 ORDER BY version DESC LIMIT 1`, s.Instance, line).Scan(&a.Version, &a.State, &a.Parts, &a.costs, &a.token, &a.Award, &a.Revision, &a.Submission)
 	if errors.Is(e, pgx.ErrNoRows) {
 		a.State = "DRAFT"
 		return a, nil
@@ -89,12 +92,24 @@ func (s *Store) confirmRaiseAward(ctx context.Context, u *unit, cycle c.RaiseCyc
 }
 
 func (s *Store) recordRaiseAllocation(ctx context.Context, u *unit, line string, prior, next raiseAllocation, pools []c.RaisePool) error {
-	_, e := u.tx.Exec(ctx, `INSERT INTO compensation.raise_allocation(instance_id,line_id,version,state,parts,costs,basis_token,award_id,revision,submission_id,operator_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,nullif($8,'')::uuid,nullif($9,'')::uuid,nullif($10,'')::uuid,$11)`, s.Instance, line, next.Version, next.State, next.Parts, next.costs, next.token, next.Award, next.Revision, next.Submission, u.guard.Principal().ID)
+	_, e := u.tx.Exec(ctx, `INSERT INTO compensation.raise_allocation(instance_id,line_id,version,state,basis_token,award_id,revision,submission_id,operator_id,increment_count,pool_count)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, s.Instance, line, next.Version, next.State, next.token, optional(next.Award), optional(next.Revision), optional(next.Submission), u.guard.Principal().ID, len(next.Parts), len(next.costs))
 	if e != nil {
 		return e
 	}
+	for i, part := range next.Parts {
+		if _, e := u.tx.Exec(ctx, `INSERT INTO compensation.raise_increment(instance_id,line_id,version,ordinal,reason,reference,monthly_cents)
+ VALUES($1,$2,$3,$4,$5,$6,$7)`, s.Instance, line, next.Version, i+1, part.Reason, part.Reference, part.Increment); e != nil {
+			return e
+		}
+	}
 	for _, p := range pools {
+		if cents, ok := next.costs[p.Reference]; ok {
+			if _, e := u.tx.Exec(ctx, `INSERT INTO compensation.raise_pool_charge(instance_id,line_id,version,reference,cents)
+ VALUES($1,$2,$3,$4,$5)`, s.Instance, line, next.Version, p.Reference, cents); e != nil {
+				return e
+			}
+		}
 		var reserved, committed int64
 		if prior.State == "RESERVED" {
 			reserved -= prior.costs[p.Reference]
@@ -143,7 +158,7 @@ func (s *Store) ApplyRaise(ctx context.Context, cred f.Credentials, id, key stri
 		if e != nil {
 			return e
 		}
-		out, e = dbtx.CommandReceipt(ctx, pgx.Identifier{"compensation", "raise_receipt"}, s.Instance, u.guard.Principal().ID, key, id, in, func() (r c.RaiseReceipt, e error) {
+		out, e = s.saveRaiseReceipt(ctx, u, key, id, in, func() (r c.RaiseReceipt, e error) {
 			if e = u.requireRaise(ctx, duty); e != nil {
 				return
 			}

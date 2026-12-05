@@ -150,11 +150,24 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		{"classification_before_policy", "00089", []string{"00094", "00099"}},
 		{"combined_worktime_and_purpose", "00089", []string{"00094"}},
 		{"standalone_classification_with_purpose", "00088", []string{"00094", "00099"}},
+		{"raise_relations_before_worktime", "00088", []string{"00090"}},
+		{"raise_relations_with_worktime", "00090", nil},
+		{"raise_with_assignment_policy", "00090", []string{"00093"}},
+		{"assignment_policy_and_purpose_on_worktime", "00089", []string{"00093", "00094"}},
+		{"raise_with_purpose_and_classification", "00090", []string{"00094", "00099"}},
+		{"raise_with_position_sources", "00090", []string{"00093", "00098", "00105"}},
+		{"raise_and_job_position_before_payroll_originals", "00090", []string{"00093", "00094", "00098", "00099", "00105", "00110"}},
+		{"released_payroll_access_originals_before_raise", "00089", []string{"00092", "00093", "00094", "00098", "00099", "00101", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
+		{"job_originals_with_raise_and_classification", "00090", []string{"00093", "00094", "00098", "00099", "00105"}},
 		{"classification_on_complete_base_without_purpose", "00088", []string{"00099"}},
 		{"released_job_position_before_personnel", "00089", []string{"00093", "00094", "00098", "00099", "00105", "00110"}},
 		{"released_personnel_before_job_position", "00089", []string{"00093", "00094", "00095", "00099", "00100", "00104"}},
 		{"released_classification_before_personnel", "00089", []string{"00093", "00094", "00099"}},
 		{"released_personnel_before_classification", "00089", []string{"00093", "00094", "00095", "00100", "00104"}},
+		{"released_employment_payroll_before_raise", "00089", []string{"00092", "00093", "00094", "00095", "00098", "00099", "00100", "00101", "00104", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
+		{"released_quota_before_raise", "00089", []string{"00091", "00092", "00093", "00094", "00095", "00098", "00099", "00100", "00101", "00104", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
+		{"released_raise_before_quota", "00090", []string{"00092", "00093", "00094", "00095", "00098", "00099", "00100", "00101", "00104", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
+		{"raise_payroll_before_employment_sources", "00090", []string{"00092", "00093", "00094", "00098", "00099", "00101", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
 		{"main_before_document_columns", "00086", []string{"00088"}},
 		{"personnel_document_release", "00079", []string{"00081", "00083", "00084", "00085", "00087"}},
 		{"merged_before_mandate_revocation", "00086", nil},
@@ -214,15 +227,21 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := newLedgerPool(t)
 			ctx := t.Context()
-			prior := hireMigrationSet(t, func(version string) bool {
+			inRelease := func(version string) bool {
 				return version <= tc.prefix || slices.Contains(tc.extra, version)
-			})
-			must(t, bootstrap.Migrate(ctx, pool, prior))
-			if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
-				t.Fatal("runtime admitted an incomplete release")
 			}
-			_, err := pool.Exec(ctx, "CREATE TABLE public.prior_ledger AS TABLE public.goose_db_version")
-			must(t, err)
+			prior := hireMigrationSet(t, inRelease)
+			hasSettlementOriginals := tc.prefix >= "00108" || slices.Contains(tc.extra, "00108")
+			seedSchema := prior
+			if hasSettlementOriginals {
+				// Record the two-post batch while the original payroll writer is available.
+				// Then take it through the released payroll migrations before testing this upgrade.
+				seedSchema = hireMigrationSet(t, func(version string) bool {
+					return version < "00108" && inRelease(version)
+				})
+			}
+			must(t, bootstrap.Migrate(ctx, pool, seedSchema))
+			var err error
 			var sampleSQL, upgradedSampleSQL string
 			switch {
 			case slices.Contains(tc.extra, "00084"):
@@ -233,14 +252,14 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				must(t, err)
 				sampleSQL = "SELECT to_jsonb(t) AS fact, t.xmin::text AS original FROM compensation.bonus_cycle_closure t"
 			case slices.Contains(tc.extra, "00083"):
-				_, err = pool.Exec(ctx, `INSERT INTO compensation.raise_cycle VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'{}');
+				_, err = pool.Exec(ctx, `INSERT INTO compensation.raise_cycle VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(), '{"name":"春季","fiscalFrom":"2027-01-01","fiscalThrough":"2027-12-31","effectiveDate":"2027-04-01","openDate":"2027-01-01","closeDate":"2027-04-01"}');
 					INSERT INTO compensation.raise_pool SELECT instance_id,id,'春季合成拨付','FISCAL',500000 FROM compensation.raise_cycle`)
 				must(t, err)
 				sampleSQL = "SELECT to_jsonb(t) AS fact, t.xmin::text AS original FROM compensation.raise_pool t"
 				if slices.Contains(tc.extra, "00085") {
-					_, err = pool.Exec(ctx, `INSERT INTO compensation.raise_line SELECT instance_id,gen_random_uuid(),id,gen_random_uuid(),gen_random_uuid(),0,'{}' FROM compensation.raise_cycle;
+					_, err = pool.Exec(ctx, `INSERT INTO compensation.raise_line SELECT instance_id,gen_random_uuid(),id,gen_random_uuid(),gen_random_uuid(),0,jsonb_build_object('assignmentSource',gen_random_uuid(),'monthlyCents',1000000) FROM compensation.raise_cycle;
 						INSERT INTO compensation.raise_allocation(instance_id,line_id,version,state,parts,costs,basis_token,operator_id)
-						SELECT instance_id,id,1,'RESERVED','[]','[]','原冻结依据',gen_random_uuid() FROM compensation.raise_line;
+						SELECT instance_id,id,1, 'RESERVED','[{"reason":"春调","reference":"春季合成拨付","monthlyCents":50000}]','{"春季合成拨付":450000}','原冻结依据' ,gen_random_uuid() FROM compensation.raise_line;
 						INSERT INTO compensation.raise_budget_entry SELECT instance_id,line_id,version,'春季合成拨付',450000,0 FROM compensation.raise_allocation`)
 					must(t, err)
 					sampleSQL += " UNION ALL SELECT to_jsonb(t), t.xmin::text FROM compensation.raise_budget_entry t"
@@ -293,6 +312,22 @@ INSERT INTO payroll.trial_batch SELECT instance_id,subject_id,gen_random_uuid(),
 					sampleSQL = upgradedSampleSQL
 				}
 			}
+			if hasSettlementOriginals {
+				must(t, bootstrap.Migrate(ctx, pool, prior))
+				var originalsMatch bool
+				must(t, pool.QueryRow(ctx, "WITH actual AS ("+sampleSQL+`) SELECT
+					(SELECT count(*) FROM public.release_sample) = 3
+					AND NOT EXISTS (TABLE public.release_sample EXCEPT ALL TABLE actual)
+					AND NOT EXISTS (TABLE actual EXCEPT ALL TABLE public.release_sample)`).Scan(&originalsMatch))
+				if !originalsMatch {
+					t.Fatal("released payroll ledger did not preserve both original trials and their batch")
+				}
+			}
+			if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
+				t.Fatal("runtime admitted an incomplete release")
+			}
+			_, err = pool.Exec(ctx, "CREATE TABLE public.prior_ledger AS TABLE public.goose_db_version")
+			must(t, err)
 			for range 2 {
 				must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 				must(t, bootstrap.CheckCurrentStorage(ctx, pool))
@@ -465,6 +500,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"document_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=87`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(87,true)`},
 		{"mutable_management_mandate", `ALTER TABLE access.management_mandate DISABLE TRIGGER immutable_management_mandate`, `ALTER TABLE access.management_mandate ENABLE TRIGGER immutable_management_mandate`},
 		{"mutable_bonus_close", `ALTER TABLE compensation.bonus_cycle_closure DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_cycle_closure ENABLE TRIGGER immutable_fact`},
+		{"missing_raise_increment", `ALTER TABLE compensation.raise_increment RENAME COLUMN monthly_cents TO missing_cents`, `ALTER TABLE compensation.raise_increment RENAME COLUMN missing_cents TO monthly_cents`},
+		{"unsealed_raise_charge", `ALTER TABLE compensation.raise_pool_charge DISABLE TRIGGER complete_members`, `ALTER TABLE compensation.raise_pool_charge ENABLE TRIGGER complete_members`},
 		{"mutable_raise_roster", `ALTER TABLE compensation.raise_line DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.raise_line ENABLE TRIGGER immutable_fact`},
 		{"mutable_grant_revision", `ALTER TABLE compensation.bonus_grant_revision DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_grant_revision ENABLE TRIGGER immutable_fact`},
 		{"mutable_cash_return", `ALTER TABLE payment.payroll_recovery DISABLE TRIGGER immutable_fact`, `ALTER TABLE payment.payroll_recovery ENABLE TRIGGER immutable_fact`},
