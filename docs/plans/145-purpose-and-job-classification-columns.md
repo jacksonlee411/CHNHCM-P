@@ -35,6 +35,22 @@ M03 两个目录各自保留对象身份、记录和不可变修订。设置经�
 | `staffing.job_family_selection.query` | 系列会话草稿的关键词、状态、列筛选具名存储，保留原日期、成员、排除项、到期和取消 | 通过原草稿恢复、重新鉴权及导出，分页和排序不参与查询身份 |
 | `staffing.job_function_selection.query` | 职类草稿按实例、会话、草稿存查询条件，沿用原成员数组及排除数组 | 翻页保留原选择，过期、条件变化或失权按原合同处理 |
 
+### 2.1 系列与职类逐列读写入口
+
+下表中的“原对象”分别指 `staffing.job_family`、`staffing.job_function`，对应上表各自的 9 个完整列名。非持久化读取视图以 `directory_kind` 和实例隔离两个对象。新旧列对照见 [00099 迁移](../../db/migrations/00099_staffing_classification_relations.sql)，提交、查回及固定选择分别见 [分类写入](../../internal/contexts/staffing/infra/postgres/classification.go)、[存储事务](../../internal/contexts/staffing/infra/postgres/store.go)和[按日读取](../../internal/contexts/staffing/infra/postgres/read_projection.go)。
+
+| 两个对象各自的旧字段 | 持久化目标和写入口 | 直接读取和消费 |
+| --- | --- | --- |
+| 主表 `head` | `saveClassification` 更新原对象的 `source_id`、`source_no`、`first_date`。代码及企业沿用原对象身份。 | `classification_current` 只取头指向的来源。当前详情、批读及重建按它查回时间线。 |
+| `_source.snapshot` | `saveClassification` 在各自的 `_source_member` 按 `ordinal` 写 `record_id`、`revision`，所属 `_source.member_count` 封口。 | `classification_timeline` 通过原对象、原来源和位置组装。日志、历史查回和职务原有系列或职类采用可读回原成员。 |
+| `_revision.fact` | `saveClassification` 在原 `_revision` 写 `effective_date`、`end_date`、动作和原因、名称及说明、`audit_*`、`adoption_form`。同一修订重复使用时保留首次写入。 | `classification_record` 按记录和修订供历史时间线及当前读行读取。获权的职务、薪酬计划通过所属域端口消费。 |
+| `_read.fact` | `queueRead` 保存原读行的 `source_id`、`record_id`、期间及 `active`。来源成员给出该读行的确切修订。 | `classification_read` 供列表、选择、导出及职务引用资格按日查询。 |
+| `_source.operation` | `saveClassification` 在原 `_source` 写 `action`、请求对象、原期望、目标、双端记录及日期和 `changes_*` 等字段。 | `Sources` 读 `classification_source`，还原变更日志的当时动作、目标及输入。 |
+| `_source.operator` | 同一次来源写入 `operator_subject`、`operator_kind`、`identity_evidence`、显示名及登录名，以及两者原有的存在标志。 | `Sources` 还原该来源经办快照，日志按当前权限显示。 |
+| `_terminal.result` | `Close` 在各自 `_terminal` 保存 `outcome`、原对象与来源、选中和删除的记录与修订、失败状态及字段。 | `Terminal` 按实例、主体、提交号及摘要读 `classification_receipt`，供原号查回及同号重送。 |
+| `_outbox.event` | `saveClassification` 在各自 `_outbox` 写入实例、对象和确切来源。原来源行拥有序号、动作和提交号。 | `classification_event` 按原来源恢复事件。迁移逐事件对账，直接读库回归核对发布及顺序。 |
+| `_selection.query` | `SaveDraft` 在原 `_selection` 存储 `search_term`、状态、筛选字段和值、排序及分页等具名输入。原会话、草稿修订、日期、成员、排除、到期和取消仍归原行。 | `Draft` 按会话与原草稿读 `classification_draft`，列表选择恢复和导出重核当前权限及对应的原成员。 |
+
 ## 3 验证与合入
 
 正式 upgrader 在空库和留有历史的受支持旧账本运行。同一事务先检查原形态，以完整主键和顺序核对候选列能还原的内容，再退出旧列。原件无法表达的行须报告具体字段及行数，保留原账本、原内容和约束；修复样本或补齐合法映射后原库重跑。SQL 与 Go 同时更新正常写入、日志、历史、选择、下游访问和直接读库测试。系统目录按 004 原 SQL 前后导出，逐个完整列名对差。[迁移登记](../../db/migrations/README.md) · [实库查询](../verification/004-jsonb-column-review.md#2-如何复查物理列)
