@@ -13,21 +13,21 @@
 | payroll.membership_revision.details | 00107 | 16 | 任职归属修订持有各组原修订、顺序和份额。改组后仍可查回旧段。 |
 | payroll.setup_receipt.result | 00107 | 44 | 按原主体、提交号及动作读取定义、组、日历、归属或映射，保留该次期望修订与未变化标志。 |
 | payroll.trial.result | 00108 | 31 | 原试算持有金额、分段、折算分子分母、输入水位、整岗及组内份额。历史投影仍经过当前授权。 |
-| payroll.settlement_candidate.fact | 00108 | 17 | 各候选持有自己的试算清单和行序；每个成员指向该份原试算。税费采用、津贴奖金、差额和当时状态逐项对平。 |
+| payroll.settlement_candidate.fact | 00108 | 17 | 各候选持有自己的试算清单和行序。每个成员指向该份原试算。税费采用、津贴奖金、差额和当时状态逐项对平。 |
 | payroll.sealed_result.fact | 00108 | 14 | 封存引用准确候选与前序封存，保留原经办、确认时刻、纳秒与时区，原号及更正号分别对账。 |
 | payroll.payslip.fact | 00108 | 5 | 按工资单号回取当时封存、渠道、签发人、时刻与前工资单。 |
 | payroll.settlement_receipt.fact | 00108 | 36 | 准备、确认、取消、签发分别按原主体和提交号查询冻结的结果和该次响应状态。 |
 | access.grant_revision.command | 00109 | 57 | 命令持有原授予、请求、输入绑定、当时范围和有效时刻。收回后重送，仍按原请求和当时内容判断。 |
-| access.query_target.pay_scope | 00109 | 5 | 部门、职级、计划成员归各自授予，成员按原序保存；同修订、不同授予可有不同顺序。 |
+| access.query_target.pay_scope | 00109 | 5 | 部门、职级、计划成员归各自授予，成员按原序保存。同修订、不同授予可有不同顺序。 |
 | access.management_mandate.pay_scope | 00109 | 1 | 原管理委派持有独立选择，收回或后继委派不能改写本份。 |
 | access.grant_assignment.attribution | 00109 增项 | 16 | 按单份工资授权保留原主体、定义、工资组修订及组序，撤权后原工资按当前范围裁剪。 |
-| access.management_mandate.attribution | 00109 增项 | 2 | 工资管理委派逐份绑定其支付主体、定义、组和顺序；本份收回不改写另一份委派。 |
+| access.management_mandate.attribution | 00109 增项 | 2 | 工资管理委派逐份绑定其支付主体、定义、组和顺序。本份收回不改写另一份委派。 |
 
 每份库单独统计。逐键表的 `rows_without_path` 是有值原件中完整路径没有出现的行数，一行中多个数组成员按出现次数另计。整列 SQL 空、JSON 空、空对象和空数组分列。仅输出路径和计数。合成旧库分别来自原主线的年度奖金、基本工资职责委派、连续结算已确认及待处理、计薪归属五种场景。各表都有存量的用例数不同，例如基本工资委派样本的工资核算表为空。[开工目录](data/037-column-remediation/before-00088.tsv)
 
 ## 2 四轮评审与复验
 
-方案评审沿 M09 下发、F 的任职及工时、B 的支付主体用途、工资配置、试算封存和 X03 授撤追到各自原修订。核算结果和历史授权都需要原输入及当前权限。若两个候选共同采用同一试算，成员序号归各自候选；若原税费修订被更正，旧候选仍取形成时的数值。方案逐列列出写入者、键、直接读者、预期及反例。付款和成本回执与工资封存共同验证，分别保留 00101 及四个后继迁移的独立证据，在同一候选交付。[工资采用合同](../specs/m10/221-award-delivery-adoption.md) · [X03 合同](../specs/x03/028-local-account-and-authorization.md) · [付款成本验证](037-fulfillment-original-columns.md)
+方案评审沿 M09 下发、F 的任职及工时、B 的支付主体用途、工资配置、试算封存和 X03 授撤追到各自原修订。核算结果和历史授权都需要原输入及当前权限。若两个候选共同采用同一试算，成员序号归各自候选。若原税费修订被更正，旧候选仍取形成时的数值。方案逐列列出写入者、键、直接读者、预期及反例。付款和成本回执与工资封存共同验证，分别保留 00101 及四个后继迁移的独立证据，在同一候选交付。[工资采用合同](../specs/m10/221-award-delivery-adoption.md) · [X03 合同](../specs/x03/028-local-account-and-authorization.md) · [付款成本验证](037-fulfillment-original-columns.md)
 
 差异评审核对 Go 领域金额与职责、SQL/sqlc、所有者与明细复合键、唯一与封口约束、配置期间视图、历史回执和直接读库的测试。发现旧设置历史仍取 `result.unchanged`、00079 奖金键有入向外键以及授权期间视图依赖原 `StartsOnIssue`。新读写保留原设置回执，原处移除生成表达式继续保护奖金物理身份，授权期间从发放时原命令读取。00106 约束确保工资原下发的来源、版本与接收头相同。00108 写入与对账均逐个比对源试算。[输入](../../db/migrations/00106_payroll_input_original_columns.sql) · [设置](../../db/migrations/00107_payroll_configuration_original_columns.sql) · [试算与封存](../../db/migrations/00108_payroll_settlement_original_columns.sql) · [授权](../../db/migrations/00109_access_grant_original_columns.sql)
 
@@ -55,7 +55,7 @@ F 的 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 已进入本批。在 `0a3f56c8
 
 旧授权无计薪归属时曾逐行执行完整投影。以同一份备份的 306 条授予在一个事务先后执行相同的计数查询，显式声明空引用直接返回 SQL 空后，单次实测执行时间为 151.606 毫秒与 0.308 毫秒。结果均为零个已选归属。该测量只用于定位空范围路径。旧命令的有效期边界通过 00058、原 00059 升级及正式 109 的正常受理共同核对。[空引用读取](../../db/migrations/00109_access_grant_original_columns.sql)
 
-036 双岗代理首轮按测试进程休眠后释放业务锁，意外得到 HTTP 200、两份试算和一条批回执，当次未记录释放时该授权是否已真正到期。提交 `ddbc04fd0cf4bdb9792598bbb1d887705ff67d8f` 采用库内该份授权的实际截止时刻，保持原业务锁至到期。复验时截止为北京时间 10:21:00.732987，数据库释放前为 10:21:00.740722，服务端为 10:21:00.741158，返回 403、新增试算及批回执均为零；同场先保存的合法操作得到两份试算和一条回执。00058 测试曾用新授权写入器构造旧库，原 00059 测试在升到当前后曾读取已退出的归属列，修复后均保留原撤权和恢复回执。旧各独立账本根另实际运行 55 个子情形。[并发与撤权](../../internal/bootstrap/payroll_attribution_integration_test.go) · [旧账本矩阵](../../internal/bootstrap/t07_storage_admission_integration_test.go)
+036 双岗代理首轮按测试进程休眠后释放业务锁，意外得到 HTTP 200、两份试算和一条批回执，当次未记录释放时该授权是否已真正到期。提交 `ddbc04fd0cf4bdb9792598bbb1d887705ff67d8f` 采用库内该份授权的实际截止时刻，保持原业务锁至到期。复验时截止为北京时间 10:21:00.732987，数据库释放前为 10:21:00.740722，服务端为 10:21:00.741158，返回 403、新增试算及批回执均为零。同场先保存的合法操作得到两份试算和一条回执。00058 测试曾用新授权写入器构造旧库，原 00059 测试在升到当前后曾读取已退出的归属列，修复后均保留原撤权和恢复回执。旧各独立账本根另实际运行 55 个子情形。[并发与撤权](../../internal/bootstrap/payroll_attribution_integration_test.go) · [旧账本矩阵](../../internal/bootstrap/t07_storage_admission_integration_test.go)
 
 ```sh
 go test -tags=integration -count=1 -timeout=25m -run '^TestCompensationUpgradeFromReleasedLedgers$' -v ./internal/bootstrap
@@ -63,3 +63,34 @@ go test -tags=integration -count=1 -timeout=15m -run '^(TestPayrollScopeColumnRe
 go test -tags=integration -count=1 -timeout=12m -run '^TestAccessManagementUpgradeFromOriginal59$' -v ./internal/bootstrap
 go test -tags=integration -count=1 -timeout=15m -run '^TestPayrollAttribution036$' -v ./internal/bootstrap
 ```
+
+## 4 试算对账、浏览器与固定验收
+
+首轮双日历测试把新拆出的试算明细算作“其他业务账”的变化，报主岗试算改变业务账。修复 `602255fd652c06f04febb925b320418d80401a50` 在升级后的模型中只扣除本次明确试算号及其明细，对以往试算、所有其他业务表和源域 Outbox 继续逐表比对。双日历正常通过，全年与月薪的保存、取消和原号重送也通过。主岗工资 8,000.00 元，兼岗按工作日为 800.00 元，换用自然日后为 733.33 元，改回原日历后仍可从早期保存号查回当时版本。[逐表比对](../../internal/bootstrap/payroll_trial_integration_test.go) · [双日历正常办理](../../internal/bootstrap/payroll_groups_integration_test.go)
+
+早期浏览器候选在地理目录准备阶段报 M02_DEPENDENCY_UNAVAILABLE，当次业务用例实际命中零。授权空范围读路径修复后，在 `ddbc04fd0cf4bdb9792598bbb1d887705ff67d8f` 的独立固定构建运行下列浏览器回归，14 个用例全部通过，含 5 个企业前置和 9 个业务用例。实际覆盖部门和准用计划逐份保存与取消，工资旧表单与先撤权、先保存、单撤代理三种顺序，旧归组、工时、税费、付款及过账原件，以及桌面 1440×900 和原生 200% 两次计薪归属授予、跨页取消与试算。该临时 profile 已回收。[逐份授权](../../tests/e2e/access-management.spec.ts) · [工资原件](../../tests/e2e/payroll-history.spec.ts) · [桌面和原生缩放](../../tests/e2e/payroll225.spec.ts)
+
+```sh
+go test -tags=integration -timeout=18m -count=1 -v -run '^(TestPayrollTwoCalendarTrial225|TestPayrollTrialQuotesAndRecovery)$' ./internal/bootstrap
+make smoke SMOKE_PROFILE=payroll-scope-final-037-a SMOKE_FIXED_WEB=1 "SMOKE_ARGS=tests/e2e/payroll-history.spec.ts tests/e2e/access-management.spec.ts tests/e2e/payroll225.spec.ts --grep '多部门和准用计划|工资旧表单与逐份撤权|计薪归属授予|月中改组名后|工时和税费原件|两份任职同额'"
+```
+
+在汇合候选 `4c1673db8760282a9f14d7304a98cf834f6944d5`，下列 8 个 DB/API 根一次运行全部通过，连续结算覆盖已确认和待处理。另将部门及国家字段授予原件、基本工资代理到期、00058 原撤权、原 00059 管理账本和正式 109 故障矩阵定向复验。make check 和 git diff --check 通过。以 75ad6c99 为基线，make ci-preview 选中 9 个集成、16 个浏览器分片，make ci-ready 在此提交实际运行两个 DB 升级及十个浏览器前置，全部通过。实际渠道采用本地合成付款和过账。
+
+```sh
+go test -tags=integration -timeout=30m -count=1 -v -run '^(TestAnnualBonusToPayable|TestBasePayScopeAssignmentAndDelegation|TestContinuousSettlement226|TestDualPayerSeal226|TestPayrollProcessing226|TestPayrollTrialOrderedCorrections|TestPayrollSharedMapping225|TestPayrollCorrectionScope036)$' ./internal/bootstrap
+go test -tags=integration -timeout=12m -count=1 -v -run '^(TestBasePayScopedProxyExpiresBeforeCommit|TestAccessManagementCountryNameFieldInOriginalGrants)$' ./internal/bootstrap
+make check
+git diff --check
+make ci-preview
+make ci-ready
+```
+
+切换前再次从两个用户原址核对旧书签并各自备份数据库、原 API/Web 和配置，恢复到新库后用正式 upgrader 升级和重跑。对账覆盖 332 张旧表，4627 原有 17,480 行、4631 原有 19,847 行。两份副本各只增加 5 条账本，两次原行快照均相等。依次更新两个持久 profile 到 `4c1673db8760282a9f14d7304a98cf834f6944d5`，API 构建摘要均为 `1e31b8568efe1790d437339f59c511ab83598014387cbb85f4db614cfd137e86`。两个实例的固定地址及归属检查通过。原库复核时各多出 5 条账本和 4 条认证审计，原行均可原样读取。返回书签再次产生正常的认证审计。仓外私有备份保留原程序与可恢复数据，由 A 在下一次更新或用户验收结束时复查。
+
+| 用户原址及角色 | API / DB | 实际查回 |
+| --- | --- | --- |
+| [4627 · x03-manual-a](http://127.0.0.1:4627) 管理员 | 8627 / 54627 | 由原授权记录书签进入，原授权及所属账户仍相同，键盘返回可用。 |
+| [4631 · x03-sample-031-a](http://127.0.0.1:4631) 管理员、036-both | 8631 / 54631 | 原授权书签、四月试算 733.33 元、六月 8,000.00 元与原 4,800.00 / 3,200.00 分摊均查回。 |
+
+两个原址在更新前后用同一角色、原 URL 和完整业务结果比较，逐项相同。持久 Web、API 和 DB 始终按各自原 profile 留存。
