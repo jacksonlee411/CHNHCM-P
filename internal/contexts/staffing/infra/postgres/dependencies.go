@@ -18,6 +18,15 @@ func (u *unit) dependencyIDs(ctx context.Context, k d.Kind, id string) (families
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	if k == d.Ladder {
+		rows, e := u.tx.Query(ctx, `SELECT DISTINCT m.grade_id::text FROM staffing.grade_ladder h JOIN staffing.grade_ladder_grade_member m
+   ON (m.instance_id,m.object_id,m.source_id)=(h.instance_id,h.id,h.source_id) WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND h.id=$3`, u.store.Instance, ent.ID, id)
+		if e != nil {
+			return nil, nil, nil, e
+		}
+		grades, e = pgx.CollectRows(rows, pgx.RowTo[string])
+		return nil, nil, grades, e
+	}
 	query := `SELECT
  ARRAY(SELECT DISTINCT r->'data'->>'jobFamilyId' FROM jsonb_array_elements(h.head->'records') r WHERE COALESCE(r->'data'->>'jobFamilyId','')<>''),
  ARRAY(SELECT DISTINCT r->'data'->>'jobFunctionId' FROM jsonb_array_elements(h.head->'records') r WHERE COALESCE(r->'data'->>'jobFunctionId','')<>''),
@@ -47,8 +56,8 @@ func (u *unit) dependencyIDs(ctx context.Context, k d.Kind, id string) (families
 // projection used by candidates, with record/revision identity for adoption.
 // Accurate historical display continues to read the immutable original source.
 func (u *unit) gradeHeads(ctx context.Context, enterprise string, ids []string) ([]d.Timeline, error) {
-	rows, err := u.tx.Query(ctx, `SELECT h.id::text,h.code,h.source_id::text,r.record_id::text,r.fact->>'revision',r.start_date::text,COALESCE(r.end_date::text,''),r.fact->>'type',r.fact->'data'->>'name'
- FROM staffing.grade h JOIN staffing.grade_read r ON (r.instance_id,r.object_id,r.source_id)=(h.instance_id,h.id,h.source_id)
+	rows, err := u.tx.Query(ctx, `SELECT h.id::text,h.code,h.source_id::text,r.record_id::text,r.revision::text,r.start_date::text,COALESCE(r.end_date::text,''),r.operation_type,r.name
+ FROM staffing.grade h JOIN staffing.grade_current_record r ON (r.instance_id,r.object_id,r.source_id)=(h.instance_id,h.id,h.source_id)
  WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND h.id=ANY($3::uuid[]) ORDER BY h.id,r.start_date`, u.store.Instance, enterprise, ids)
 	if err != nil {
 		return nil, err

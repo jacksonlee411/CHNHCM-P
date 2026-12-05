@@ -39,22 +39,22 @@ WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND h.id=$3;
 -- name: LoadJobSource :one
 SELECT publication::jsonb FROM staffing.job_publication WHERE instance_id=$1 AND object_id=$2 AND source_id=$3;
 -- name: LoadGradeHead :one
-SELECT head FROM staffing.grade WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3;
+SELECT head::jsonb AS head FROM staffing.grade_current WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3;
 -- name: LoadGradeSource :one
-SELECT snapshot FROM staffing.grade_source WHERE instance_id=$1 AND object_id=$2 AND source_id=$3;
+SELECT snapshot::jsonb AS snapshot FROM staffing.grade_timeline WHERE instance_id=$1 AND object_id=$2 AND source_id=$3;
 
 -- name: LoadGradeLadderHead :one
-SELECT head FROM staffing.grade_ladder WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3;
+SELECT head::jsonb AS head FROM staffing.grade_ladder_current WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3;
 -- name: LoadGradeLadderSource :one
-SELECT snapshot FROM staffing.grade_ladder_source WHERE instance_id=$1 AND object_id=$2 AND source_id=$3;
+SELECT snapshot::jsonb AS snapshot FROM staffing.grade_ladder_timeline WHERE instance_id=$1 AND object_id=$2 AND source_id=$3;
 
 -- name: ListGradeReferenceFacts :many
 SELECT h.id::text AS grade_id,h.code,r.start_date::text AS start_date,
  COALESCE(r.end_date::text,'')::text AS end_date,
- COALESCE(r.fact->>'type','')::text AS operation_type,
- COALESCE(r.fact->'data'->>'name','')::text AS name
+ COALESCE(r.operation_type,'')::text AS operation_type,
+ COALESCE(r.name,'')::text AS name
 FROM staffing.grade h
-JOIN staffing.grade_read r ON (r.instance_id,r.object_id,r.source_id)=(h.instance_id,h.id,h.source_id)
+JOIN staffing.grade_current_record r ON (r.instance_id,r.object_id,r.source_id)=(h.instance_id,h.id,h.source_id)
 WHERE h.instance_id=$1 AND h.enterprise_id=$2
 ORDER BY h.code,h.id,r.start_date;
 

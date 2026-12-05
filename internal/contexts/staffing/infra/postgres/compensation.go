@@ -33,7 +33,7 @@ func (s *Store) compensationCatalog(ctx context.Context, enterprise, id string, 
 		}
 	}
 	var raw []byte
-	query := "SELECT head FROM staffing.grade WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3"
+	query := "SELECT head FROM staffing.grade_current WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3"
 	if kind == d.Family {
 		query = "SELECT timeline FROM staffing.classification_current WHERE directory_kind='jobfamily' AND instance_id=$1 AND enterprise_id=$2 AND object_id=$3"
 	}

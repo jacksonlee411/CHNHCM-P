@@ -180,12 +180,7 @@ func TestStaffing309Capacity(t *testing.T) {
 	// Restart the real owned PostgreSQL container and API, recover every accepted
 	// receipt and exact source, and compare all independent immutable facts.
 	for _, k := range []string{"grade"} {
-		table := "grade"
-		query := "SELECT submission_id::text FROM staffing." + table + "_terminal WHERE result->>'outcome'='accepted' ORDER BY submission_id"
-		if table == "job_family" {
-			query = "SELECT submission_id::text FROM staffing.job_family_terminal WHERE outcome='accepted' ORDER BY submission_id"
-		}
-		rows, e := f.admin.Query(f.ctx, query)
+		rows, e := f.admin.Query(f.ctx, "SELECT submission_id::text FROM staffing.grade_terminal WHERE outcome='accepted' ORDER BY submission_id")
 		must(t, e)
 		ids := []string{}
 		for rows.Next() {

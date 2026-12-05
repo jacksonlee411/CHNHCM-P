@@ -34,9 +34,9 @@ func (s *Store) PayGrades(ctx context.Context, day string, protect bool) ([]acce
 	if !ok {
 		return nil, errors.New("grade directory requires a transaction")
 	}
-	query := `SELECT h.id::text,h.code,r.fact->'data'->>'name' FROM staffing.grade h JOIN staffing.grade_read r
+	query := `SELECT h.id::text,h.code,r.name FROM staffing.grade h JOIN staffing.grade_current_record r
  ON (r.instance_id,r.object_id,r.source_id)=(h.instance_id,h.id,h.source_id)
- WHERE h.instance_id=$1 AND r.valid_period @> $2::date AND r.fact->>'type'<>'DEACTIVATE' ORDER BY h.id`
+ WHERE h.instance_id=$1 AND r.valid_period @> $2::date AND r.operation_type<>'DEACTIVATE' ORDER BY h.id`
 	if protect {
 		query += " FOR SHARE OF h"
 	}

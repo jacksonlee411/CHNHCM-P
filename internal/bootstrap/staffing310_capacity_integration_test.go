@@ -357,7 +357,9 @@ func TestStaffing310Capacity(t *testing.T) {
 	for _, k := range []string{"grade", "gradeladder", "job", "jobfamily"} {
 		table := map[string]string{"grade": "grade", "gradeladder": "grade_ladder", "job": "job", "jobfamily": "job_family"}[k]
 		query := "SELECT submission_id::text,result FROM staffing." + table + "_terminal"
-		if k == "job" {
+		if k == "grade" || k == "gradeladder" {
+			query = "SELECT submission_id::text,result FROM staffing.grade_receipt_history WHERE catalog_kind='" + k + "'"
+		} else if k == "job" {
 			query = "SELECT submission_id::text,receipt FROM staffing.job_receipt"
 		} else if table == "job_family" {
 			query = "SELECT submission_id::text,result FROM staffing.classification_receipt WHERE directory_kind='jobfamily'"

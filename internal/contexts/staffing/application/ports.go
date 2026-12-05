@@ -17,7 +17,7 @@ type StoredResult struct {
 }
 type Source struct {
 	Timeline   d.Timeline
-	Command    s.Command
+	Action     string
 	Operator   access.OperatorSnapshot
 	RecordedAt time.Time
 }
