@@ -1,0 +1,113 @@
+{
+  "failedHead": "8b2bd54025fc1f7ea675af81f2796ae6c0cb0842",
+  "failureJob": 145511022499,
+  "failureArtifact": 15912112191,
+  "beforeBuild": "f7bb4d0092ec7f46dc0cc24d1b4899157650ffa2",
+  "afterBuild": "d1a09537f6e5c491c54a4d7179f2d854944d2f1a",
+  "before": [
+    {
+      "role": "reader",
+      "saved": "录用原词0",
+      "arrived": "录用原词0",
+      "offerCount": 0,
+      "canIssue": false,
+      "written": true,
+      "draft": "下一份草稿0",
+      "observed": "录用原词0",
+      "mentionsApplied": false
+    },
+    {
+      "role": "reader",
+      "saved": "录用原词1",
+      "arrived": "录用原词1",
+      "offerCount": 0,
+      "canIssue": false,
+      "written": true,
+      "draft": "下一份草稿1",
+      "observed": "录用原词1",
+      "mentionsApplied": false
+    },
+    {
+      "role": "reader",
+      "saved": "录用原词2",
+      "arrived": "录用原词2",
+      "offerCount": 0,
+      "canIssue": false,
+      "written": true,
+      "draft": "下一份草稿2",
+      "observed": "录用原词2",
+      "mentionsApplied": false
+    },
+    {
+      "role": "reader",
+      "saved": "录用原词3",
+      "arrived": "录用原词3",
+      "offerCount": 0,
+      "canIssue": false,
+      "written": true,
+      "draft": "下一份草稿3",
+      "observed": "录用原词3",
+      "mentionsApplied": false
+    }
+  ],
+  "after": [
+    {
+      "role": "reader",
+      "saved": "录用原词0",
+      "arrived": "录用原词0",
+      "offerCount": 0,
+      "canIssue": false,
+      "written": true,
+      "draft": "下一份草稿0",
+      "observed": "下一份草稿0",
+      "mentionsApplied": true
+    },
+    {
+      "role": "reader",
+      "saved": "录用原词1",
+      "arrived": "录用原词1",
+      "offerCount": 0,
+      "canIssue": false,
+      "written": true,
+      "draft": "下一份草稿1",
+      "observed": "下一份草稿1",
+      "mentionsApplied": true
+    },
+    {
+      "role": "reader",
+      "saved": "录用原词2",
+      "arrived": "录用原词2",
+      "offerCount": 0,
+      "canIssue": false,
+      "written": true,
+      "draft": "下一份草稿2",
+      "observed": "下一份草稿2",
+      "mentionsApplied": true
+    },
+    {
+      "role": "reader",
+      "saved": "录用原词3",
+      "arrived": "录用原词3",
+      "offerCount": 0,
+      "canIssue": false,
+      "written": true,
+      "draft": "下一份草稿3",
+      "observed": "下一份草稿3",
+      "mentionsApplied": true
+    }
+  ],
+  "actualChromium": [
+    "tests/e2e/enterprise304.spec.ts:78:1 › 140 企业首条后移预览跨闰日，取消后保留来源",
+    "tests/e2e/enterprise304.spec.ts:95:1 › 304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+    "tests/e2e/enterprise304.spec.ts:223:1 › 304 草稿取消、冲突重读和丢失响应查回",
+    "tests/e2e/enterprise304.spec.ts:326:1 › 304 查询者在桌面查看唯一企业、记录与历史只读",
+    "tests/e2e/enterprise304.spec.ts:369:1 › 304 企业更名保持部门当前及历史路径独立",
+    "tests/e2e/first-hire.spec.ts:5457:3 › 515 录用获权条件、有行和零行历史",
+    "tests/e2e/first-hire.spec.ts:5464:3 › 515 录用原生 200% 查询往返",
+    "tests/e2e/first-hire.spec.ts:5457:3 › 515 办理记录获权条件、有行和零行历史",
+    "tests/e2e/first-hire.spec.ts:5464:3 › 515 办理记录原生 200% 查询往返",
+    "tests/e2e/first-hire.spec.ts:5468:1 › 515 录用只读经办人的重试、草稿、过期及撤权",
+    "tests/e2e/payroll223.spec.ts:169:1 › 223 首次进入工资工作台、取消建期及恢复无效查询",
+    "tests/e2e/payroll223.spec.ts:199:1 › 223 按住工资菜单时补到的薪酬权限保留点击位置"
+  ]
+}
