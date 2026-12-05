@@ -151,7 +151,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（114）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（50）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
+[业务验收（115）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（50）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -161,7 +161,8 @@
 | --- | --- | --- | --- | --- |
 | 518、517、226、004 | [CHNHCM-518 工时与缺勤发布原件验证](../../verification/518-worktime-publication.md) | 2026-12-05 定稿 | 00089 只退出 worktime.publication.fact；本轮 F 余 18 列。 | 本仓报告，部分原件需权限 |
 | 003、004、025、037、221、517 | [CHNHCM-037 税务评估和参缴义务原件整改验证](../../verification/037-statutory-original-columns.md) | 2026-12-05 定稿 | 两列在 00092 退出，11 份保留税费原件两次完整相等，固定环境原书签可用。 | 本仓报告，部分原件需权限 |
-| 003、004、025、037、221、517 | [CHNHCM-037 付款与成本六列验证](../../verification/037-fulfillment-original-columns.md) | 2026-12-05 定稿 | 两列在 00092 退出，11 份保留税费原件两次完整相等，固定环境原书签可用。 | 本仓报告，部分原件需权限 |
+| 003、004、025、028、037、221、517、518 | [CHNHCM-037 工资与逐份授权的原件对账](../../verification/037-payroll-access-original-columns.md) | 2026-12-05 草稿 | 五份 00088 业务样本内 198 份工资原件、81 份有值授权字段逐行对平。 | 本仓报告，部分原件需权限 |
+| 003、004、025、037、221、517 | [CHNHCM-037 付款与成本六列验证](../../verification/037-fulfillment-original-columns.md) | 2026-12-05 定稿 | 新装及旧库重跑对平 45 份原件，付款累计及过账前原回执可查。首败修复后两个 DB/API 和十个浏览器预检通过。 | 本仓报告，部分原件需权限 |
 | 516、514、012、207、212、505 | [CHNHCM-516 八项跨对象维护交互验收](../../verification/516-cross-object-maintenance.md) | 2026-12-04 定稿 | 八项关闭。08、09 继续调查目录归属。 | 本仓报告 |
 | 515、514、012、212、401、507 | [CHNHCM-515 四项跨对象交互验收](../../verification/515-priority-cross-object-acceptance.md) | 2026-12-04 定稿 | 514 的 01、10、12、19 已关闭。21 项浏览器、13 个定向集成根用例通过，末两轮无新增。 | 本仓报告 |
 | 514、515、012、316 | [CHNHCM-514 目录与招聘录用五项候选验收](../../verification/514-catalog-and-recruiting-acceptance.md) | 2026-12-04 定稿 | 五项本地候选通过。连续两轮各通过 make check、目录实库集成和 32 个浏览器用例，均无新增问题。正式采纳后回写 514 台账。 [后续记录](../../verification/514-catalog-adoption.md) | 本仓报告 |
