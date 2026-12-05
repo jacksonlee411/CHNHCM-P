@@ -34289,6 +34289,11 @@
             "check": "三套独立用途账本与原调薪、占编、工时来源逐键升级，复核支付用途、工资采用与固定原址。",
             "result": "passed",
             "evidence": "docs/verification/data/227-compensation-relations/raise-joined-455f7f1a.json"
+          },
+          {
+            "check": "三套分类来源与八个已交付旧账本分别升级，检查原分类和调薪、工资采用、固定原址。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-joined-2fb9b1be.json"
           }
         ],
         "limitations": [
