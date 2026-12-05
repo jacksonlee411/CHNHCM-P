@@ -328,6 +328,10 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, migrations fs.FS) error {
 		options = append(options, goose.WithGoMigrations(adoptBasePay(migrations)),
 			goose.WithExcludeNames([]string{basePayFile}))
 	}
+	if _, err := fs.Stat(migrations, raiseRelationsFile); err == nil {
+		options = append(options, goose.WithGoMigrations(raiseRelationsMigration(migrations)),
+			goose.WithExcludeNames([]string{raiseRelationsFile}))
+	}
 	provider, e := goose.NewProvider(goose.DialectPostgres, db, migrations, options...)
 	if e != nil {
 		return e

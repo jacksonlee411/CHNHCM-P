@@ -46,6 +46,31 @@ func TestRaiseRelationUpgradeRollbackAndOrder(t *testing.T) {
  UPDATE compensation.raise_receipt SET fact=fact-'unknown';
  ALTER TABLE compensation.raise_receipt ENABLE TRIGGER immutable_fact`)
 	must(t, err)
+	_, err = pool.Exec(ctx, `ALTER TABLE compensation.raise_receipt DISABLE TRIGGER immutable_fact;
+ UPDATE compensation.raise_receipt SET fact=jsonb_set(fact,'{cycleId}',to_jsonb(gen_random_uuid()));
+ ALTER TABLE compensation.raise_receipt ENABLE TRIGGER immutable_fact;
+ ALTER TABLE compensation.raise_line DISABLE TRIGGER immutable_fact;
+ UPDATE compensation.raise_line SET basis=basis||jsonb_build_object('baseAwardId',gen_random_uuid(),'baseRevision',gen_random_uuid());
+ ALTER TABLE compensation.raise_line ENABLE TRIGGER immutable_fact`)
+	must(t, err)
+	err = bootstrap.Migrate(ctx, pool, migrations.Files)
+	if err == nil || !strings.Contains(err.Error(), "compensation.raise_receipt.fact=1") || !strings.Contains(err.Error(), "compensation.raise_line.basis=1") {
+		t.Fatalf("两个原引用均无目标，应分别报告各列影响的一行，实际为 %v", err)
+	}
+	must(t, pool.QueryRow(ctx, `SELECT to_regclass('compensation.raise_increment') IS NULL
+ AND NOT EXISTS(SELECT FROM goose_db_version WHERE version_id=90)
+ AND (SELECT basis ? 'baseAwardId' FROM compensation.raise_line)
+ AND (SELECT fact->>'cycleId' <> c.id::text FROM compensation.raise_receipt r JOIN compensation.raise_cycle c USING(instance_id))`).Scan(&intact))
+	if !intact {
+		t.Fatal("无对应原件的旧行或账本在迁移失败后有变")
+	}
+	_, err = pool.Exec(ctx, `ALTER TABLE compensation.raise_receipt DISABLE TRIGGER immutable_fact;
+ UPDATE compensation.raise_receipt r SET fact=jsonb_set(fact,'{cycleId}',to_jsonb(c.id)) FROM compensation.raise_cycle c WHERE c.instance_id=r.instance_id;
+ ALTER TABLE compensation.raise_receipt ENABLE TRIGGER immutable_fact;
+ ALTER TABLE compensation.raise_line DISABLE TRIGGER immutable_fact;
+ UPDATE compensation.raise_line SET basis=basis-'baseAwardId'-'baseRevision';
+ ALTER TABLE compensation.raise_line ENABLE TRIGGER immutable_fact`)
+	must(t, err)
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))

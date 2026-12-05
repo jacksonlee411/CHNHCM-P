@@ -34,7 +34,7 @@ PostgreSQL 17.10 和产品镜像 PostgreSQL 18.6 各从空库执行两遍本仓 
 | TestSpringRaiseContinuesIntoSealedPayroll | 主岗 10,500 元及精确核定修订连续进入两期工资，兼岗原工资独立。 |
 | TestRaiseRelationUpgradeRollbackAndOrder | 旧回执中注入未知键后整笔回滚，修复后两次升级，分配原序与两池分值一致。 |
 
-另跑 `TestCompensationUpgradeFromReleasedLedgers` 的调薪账本及 `TestT07ExactCurrentMigrationSetAdmission` 实际子例，修复临时函数后通过。 `make check` 和 `git diff --check` 通过。没有修改 Web 交互。
+另跑 `TestCompensationUpgradeFromReleasedLedgers` 的调薪账本及 `TestT07ExactCurrentMigrationSetAdmission` 实际子例，修复临时函数后通过。 `make check` 和 `git diff --check` 通过。该轮产品改动集中在迁移、Go 存储及准入。后续键盘回归见第 6 节。
 
 ## 4 固定环境及主线候选
 
@@ -63,3 +63,10 @@ F 的 00089 合入主线 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 后，在固
 本次在办理按钮重新挂载时恢复焦点。复核日历、工资组、计薪归属共用取消路径及返回原任职的分支。日历用例在桌面 1440×900 和原生 200% 都从正常菜单验证原样保存、取消后更正按钮获得焦点、Tab 到删除、回车提交的原身份及独立删除修订、日志原件与同月重建。[工资配置](../../apps/web/src/features/payroll/GroupSetup.tsx) · [两种倍率的回归](../../tests/e2e/payroll225.spec.ts) · [修复提交与检查结果](https://github.com/jacksonlee411/CHNHCM-P/pull/88)
 
 复审新增的原生缩放用例时，还发现窗口初始化沿用 1280 宽默认值，校准用的是 1440。缩放助手按初始化宽度核验 CSS 视口，两个入口现均传入 1440。原生 200% 的预期为 720×450、设备像素比 2。[缩放助手](../../tests/e2e/native-zoom-support.ts)
+
+
+## 7 旧调薪引用的失败条件
+
+两种旧值可以符合 UUID 格式而没有对应的历史原件。复验同时破坏工作表行的原核定及回执的原周期，原候选只返回第一处外键错误 23503。旧值和账本虽已回滚，经办方仍无法获知另一处需要修复的原引用。
+
+正式 upgrader 在原事务持有源表和核定修订锁后执行既有 00090 SQL。外键拒绝时返回到保存点，按实例、任职、核定、原修订及回执所指的周期和分配版统计受影响的旧行。同一回执的多处坏引用只计一行。专项用例核对 `compensation.raise_line.basis=1` 和 `compensation.raise_receipt.fact=1`，核实原表和失败样本都保留，修复两笔原数据后在同库升级并重跑。[正式迁移入口](../../internal/bootstrap/raise_relations_migration.go) · [失败、原件修复与同库重跑](../../internal/bootstrap/raise_relation_upgrade_integration_test.go)
