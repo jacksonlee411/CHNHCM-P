@@ -45,3 +45,4 @@
 {"number":"00102","branch":"wt-dev-c","name":"award_and_allowance_relations","purpose":"CHNHCM-227／517 基本工资采用、比较、下发及待遇版本和事件五列","depends_on":["00073"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00103","branch":"wt-dev-c","name":"annual_bonus_relations","purpose":"CHNHCM-227／517 奖金周期、限额、名单、初次及后继授予和办理回执五列","depends_on":["00079","00084"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00104","branch":"wt-dev-f","name":"staffing_employment_evidence","purpose":"518 按任用签发版、任职原来源、具体办理与出勤原件修订迁存七项采用及经办事实","depends_on":["00055"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
+{"number":"00105","branch":"wt-dev-e","name":"job_position_fields","purpose":"CHNHCM-410 职务与岗位来源成员、修订、办理、选择及原回执，保留确切采用和顺序","depends_on":["00025","00049"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
