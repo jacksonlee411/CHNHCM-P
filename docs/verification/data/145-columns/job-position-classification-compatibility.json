@@ -1,0 +1,97 @@
+{
+  "B": "37f9b7b6d310e90d605f0dad911adccad093149b",
+  "E": "4ebdc05380cec5f5d28ece0389a42182dad69800",
+  "paths": [
+    {
+      "previous": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,98,105",
+      "joined": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,94,98,99,105",
+      "previousColumns": 108,
+      "joinedColumns": 89,
+      "dropped": [
+        "organization.legal_purpose_member.fact",
+        "staffing.job_family.head",
+        "staffing.job_family_outbox.event",
+        "staffing.job_family_read.fact",
+        "staffing.job_family_revision.fact",
+        "staffing.job_family_selection.query",
+        "staffing.job_family_source.operation",
+        "staffing.job_family_source.operator",
+        "staffing.job_family_source.snapshot",
+        "staffing.job_family_terminal.result",
+        "staffing.job_function.head",
+        "staffing.job_function_outbox.event",
+        "staffing.job_function_read.fact",
+        "staffing.job_function_revision.fact",
+        "staffing.job_function_selection.query",
+        "staffing.job_function_source.operation",
+        "staffing.job_function_source.operator",
+        "staffing.job_function_source.snapshot",
+        "staffing.job_function_terminal.result"
+      ],
+      "purposeRows": 9,
+      "classificationValues": 58
+    },
+    {
+      "previous": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,94,99",
+      "joined": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,94,98,99,105",
+      "previousColumns": 110,
+      "joinedColumns": 89,
+      "dropped": [
+        "staffing.job.head",
+        "staffing.job_outbox.event",
+        "staffing.job_read.fact",
+        "staffing.job_revision.fact",
+        "staffing.job_selection.query",
+        "staffing.job_source.operation",
+        "staffing.job_source.operator",
+        "staffing.job_source.snapshot",
+        "staffing.job_terminal.result",
+        "staffing.position.head",
+        "staffing.position_hierarchy_outbox.event",
+        "staffing.position_hierarchy_terminal.result",
+        "staffing.position_hierarchy_version.operator",
+        "staffing.position_outbox.event",
+        "staffing.position_read.fact",
+        "staffing.position_revision.fact",
+        "staffing.position_selection.query",
+        "staffing.position_source.operation",
+        "staffing.position_source.operator",
+        "staffing.position_source.snapshot",
+        "staffing.position_terminal.result"
+      ],
+      "purposeRows": 9,
+      "classificationValues": 58
+    }
+  ],
+  "code": {
+    "internal/bootstrap/runtime.go": "db09f4c10907ef08445d309051f47acc80b7dc21a8efd042d150ed422ed22af8",
+    "internal/contexts/staffing/infra/postgres/store.go": "0303998ff88f8cd5dde5e55854ae3a979ab230524d3326061198460a3d33be5a",
+    "internal/contexts/staffing/infra/postgres/rebuild.go": "7e8939514401a5082644b51c640b52215822fc4fc1ebf9b84e1e4c5b62e3c5d1",
+    "internal/contexts/staffing/infra/postgres/read_projection.go": "cc2970d41043a8711308f5e38b29bceb6602832e9638b73b8b852ad383430e48"
+  },
+  "postgres": "18.6",
+  "testGroups": [
+    {
+      "command": "go test -tags=integration -count=1 -v ./internal/bootstrap -run '^(TestStaffing312OriginalPositionMembersUpgrade|TestClassificationColumnsUpgradeAndRollback|TestStaffing307PairAndExactAdoption|TestStaffing307SelectionCSVAndNavigation|TestStaffing314FunctionRaces|TestStaffing314ClassificationQueryAndSelection)$'",
+      "passed": [
+        "TestStaffing312OriginalPositionMembersUpgrade",
+        "TestClassificationColumnsUpgradeAndRollback",
+        "TestStaffing307PairAndExactAdoption",
+        "TestStaffing307SelectionCSVAndNavigation",
+        "TestStaffing314FunctionRaces",
+        "TestStaffing314ClassificationQueryAndSelection"
+      ]
+    },
+    {
+      "command": "go test -tags=integration -count=1 -v ./internal/bootstrap -run '^(TestStaffing309MigrationPreservesPriorFacts|TestStaffing310MigrationPreservesPriorFacts|TestStaffing312MigrationPreservesPriorFacts|TestReportingBranch24JobClassificationUpgrade)$'",
+      "passed": [
+        "TestStaffing309MigrationPreservesPriorFacts",
+        "TestStaffing310MigrationPreservesPriorFacts",
+        "TestStaffing312MigrationPreservesPriorFacts",
+        "TestReportingBranch24JobClassificationUpgrade"
+      ]
+    }
+  ],
+  "migrationMode": "两条路径均由对应旧程序建立原账本并导入已存在的合成业务历史，再由联验构建运行正式 upgrader 两次。",
+  "comparisonScope": "逐键对比 B 的 9 个用途成员及 58 份分类旧值。岗位历史、职务原采用和历史迁移由列出的测试另设独立预期。E 的其余产品验收由其分支负责。"
+}

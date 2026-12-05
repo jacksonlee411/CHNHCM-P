@@ -533,15 +533,15 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[93,94,95,100,104]::bigint[]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[93,94,95,99,100,104]::bigint[]
           OR ($1 AND (
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89,93,94,95,100,104]::bigint[]
+              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89,93,94,95,99,100,104]::bigint[]
               AND (NOT (93=ANY(versions)) OR 88=ANY(versions))
-              -- The independently released legal-purpose ledger starts at the complete 00088 baseline.
-              AND (NOT (94=ANY(versions)) OR versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint))
+              -- The independently released legal-purpose and classification ledgers start at the complete 00088 baseline.
+              AND (NOT (versions && ARRAY[94,99]::bigint[]) OR versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint))
               AND (NOT (95=ANY(versions)) OR 87=ANY(versions))
               AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
               AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
@@ -595,6 +595,46 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND NOT EXISTS (
+            SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
+            CROSS JOIN (VALUES ('','head'),('_source','snapshot'),('_source','operation'),('_source','operator'),
+                    ('_revision','fact'),('_read','fact'),('_selection','query'),('_outbox','event'),('_terminal','result')) legacy(suffix,col)
+            LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.'||d.tbl||legacy.suffix) AND a.attname=legacy.col AND NOT a.attisdropped
+            WHERE CASE WHEN to_regclass('staffing.'||d.tbl) IS NOT NULL AND NOT 99=ANY(versions)
+                THEN a.atttypid IS DISTINCT FROM 'jsonb'::regtype ELSE a.attname IS NOT NULL END)
+          AND NOT EXISTS (
+            SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
+            CROSS JOIN (VALUES ('_source','member_count','integer'),('_source','created_xid','xid8'),('_source','action','text'),
+                ('_source','operator_display_name','text'),('_source_member','record_id','uuid'),('_source_member','revision','uuid'),
+                ('_source_member','ordinal','integer'),('_revision','effective_date','date'),('_revision','name_en','text'),
+                ('_terminal','outcome','text'),('_selection','search_term','text')) col(suffix,name,typ)
+            WHERE (99=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('staffing.'||d.tbl||col.suffix)
+                    AND attname=col.name AND atttypid=col.typ::regtype AND NOT attisdropped))
+          -- Each transport reader declares the complete named SQL shape written by the application.
+          AND NOT EXISTS (
+            SELECT FROM (VALUES ('_revision','record'),('_source','operator'),('_source','command'),
+                ('_terminal','receipt'),('_selection','query')) f(suffix,shape)
+            LEFT JOIN pg_proc p ON p.oid=to_regprocedure('staffing.classification_'||f.shape||'_fields(jsonb)')
+            WHERE (99=ANY(versions))<>(p.oid IS NOT NULL) OR EXISTS (
+                SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
+                CROSS JOIN unnest(p.proargnames,p.proallargtypes,p.proargmodes) col(name,typ,mode)
+                LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.'||d.tbl||f.suffix)
+                    AND a.attname=col.name AND NOT a.attisdropped
+                WHERE col.mode='t' AND a.atttypid IS DISTINCT FROM col.typ))
+          AND NOT EXISTS (
+            SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
+            CROSS JOIN (VALUES ('_read','_source_member'),('_source_member','_source'),('_source_member','_revision')) f(suffix,target)
+            WHERE (99=ANY(versions))<>EXISTS (SELECT FROM pg_constraint WHERE contype='f' AND convalidated
+                AND conrelid=to_regclass('staffing.'||d.tbl||f.suffix) AND confrelid=to_regclass('staffing.'||d.tbl||f.target)))
+          AND NOT EXISTS (
+            SELECT FROM unnest(ARRAY['record','source','receipt','draft','member','identity','timeline','current','read','event']) v(name)
+            WHERE (99=ANY(versions)) <> (to_regclass('staffing.classification_'||v.name) IS NOT NULL))
+          AND NOT EXISTS (
+            SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
+            CROSS JOIN (VALUES ('_source_member','immutable_member','immutable_fact'),('_source_member','sealed_member','classification_seal_member'),
+                ('_source','complete_members','classification_complete_source')) t(suffix,name,fn)
+            WHERE (99=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||d.tbl||t.suffix)
+                AND tgname=t.name AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.'||t.fn||'()')))
           AND NOT EXISTS (
               SELECT FROM (VALUES ('fact','jsonb',true),('person_category','text',false),
                 ('assignment_purpose','text',false),('assignment_mode','text',false)) col(name,kind,legacy)
