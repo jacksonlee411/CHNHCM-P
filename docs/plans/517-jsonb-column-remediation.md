@@ -146,7 +146,7 @@
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 实施分支 | 状态／销项证据 |
 | --- | --- | --- | --- | --- | --- |
-| [worktime.publication.fact](../../db/migrations/00075_payroll_settlement.sql#L15) | 任职出勤月结、已确认无薪缺勤 | 具名列和明细表 | 在发布修订保存人员、任职来源、月份、类型、单位、天数及采用的缺勤版本。实际日期按发布分行。月合计没有逐日依据时只保留当时的合计。[依据](../../internal/contexts/worktime/public/publication.go#L16) | `wt-dev-f` | 实施中 · [518](518-personnel-employment-publications.md) |
+| [worktime.publication.fact](../../db/migrations/00075_payroll_settlement.sql#L15) | 任职出勤月结、已确认无薪缺勤 | 具名列和明细表 | 在发布修订保存人员、任职来源、月份、类型、单位、天数及采用的缺勤版本。实际日期按发布分行。月合计没有逐日依据时只保留当时的合计。[依据](../../internal/contexts/worktime/public/publication.go#L16) | `wt-dev-f` | 已整改 · 00089 · [42ffbe7 实库与业务验证](../verification/518-worktime-publication.md) |
 
 ### 3.7 M09 薪酬（23 列）
 
@@ -242,6 +242,8 @@
 **首批已完成 M01 身份证件两列。** 00087 按实例、人员、档案来源版本、证件行 ID 核对全部回填，保留证件修订和行序。两版共用修订、目录与手工签发地、字段撤权、入职原件及原号重送均已实测。复审修复后，两份各含 120 万行证件的旧库均通过正式命令升级及重跑，00031、00036、00038 原备份通过逐表及回执核对。该轮固定验收环境以保留的原数据复验提交 `c69cff7`。[首批验证及原址样本](../verification/517-m01-document-columns.md) · [升级时限与旧备份复验](../verification/517-m01-document-upgrade-retest.md)
 
 接入 036 主线后，固定环境 `m01-profile-f` 已更新至 `e54ca92`。原址 Web 4386、API 8386、DB 54376 继续使用原卷。备份还原、升级重跑和原库更新后，22 张业务表共 595 行逐表核对一致。经办人及只读者从原菜单查回历史证件并复核遮罩，经办人查回四笔原回执。F 在验收结束或下次更新时复查。[固定样本](http://127.0.0.1:4386/personnel/employees/41740bc8-d671-430e-a39c-c9abc8569a33)
+
+工时发布批在 00089 受测实库退出 1 列。以 00088 的 131 列为基准，新装、带数据旧库和 4386 原库目录一致，剩 130 列。累计登记 133 列，已整改 3 列。F 本轮认领 19 列，已整改 1 列，余 18 列，增项 0。[实库差集与逐原件核对](../verification/518-worktime-publication.md)
 
 工资组修订由 A 负责。旧日历取原修订的次月 10 日，新日历取更正后的 15 日，作为跨批对账样本。核对前后支付主体采用、声明、绑定及工资归属。[工资组采用结构](../../internal/contexts/payroll/public/groups.go#L44) · [日历按原修订取数](../../internal/contexts/payroll/infra/postgres/groups.go#L604)
 
