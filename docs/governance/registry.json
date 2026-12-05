@@ -34000,7 +34000,6 @@
       },
       {
         "path": "docs/verification/227-raise-relations.md",
-        "follow_up": "docs/plans/227-compensation-relations.md",
         "related_documents": [
           "CHNHCM-004",
           "CHNHCM-227",
@@ -34041,6 +34040,11 @@
           {
             "check": "固定原书签试算及两角色现权。",
             "result": "passed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "首次验证报告登记把后续实施计划误填为后续验证报告，文档治理检查拒绝该关系。",
+            "result": "failed",
             "evidence": "docs/verification/227-raise-relations.md"
           }
         ],
