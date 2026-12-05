@@ -7,3 +7,26 @@
 在 B 专用 PostgreSQL 18.6 独立库以主线构建 `go build ./cmd/upgrader` 并执行 `upgrader -mode migrate`。88 个正版本为连续 00001–00088。004 第 2 节 SQL 以制表符分隔原样导出 131 行，逐字节等于 F 的 00088 清单。按 517 第 3 节完整列名交集核对 B 的 19 行，新增差异 0。[B 实库导出](data/145-columns/before-00088.tsv) · [分工基线](data/517-document-columns/after-00088.tsv)
 
 对上述受评主线，逐列核对了用途声明与绑定、工资组采用、职务分类资料、命令、审计、固定选择与回执。用途来源可复用成员修订，原来源的主键包含版本。M03 修订的产生来源单独存放，查询该来源产生的修订会漏掉从上次沿用的成员，故每份来源须保留成员及位置。当前读模也需连接确切修订。领域仍保留历史英文名；只迁现行可编辑字段会丢失旧值。旧回执按原主体、提交号和摘要读取，历史内容重查当前权限。已将以上三项反例和验证方法纳入[逐列方案](../plans/145-purpose-and-job-classification-columns.md#2-逐列模型与等价预期)。本轮覆盖方案，产品和升级实测按批登记。
+
+## 2 法律实体用途实施复审
+
+受评方案提交 `419f521ef55f1bd92399aef2f27771227c73bdca`，第一批产品提交 `db853db503b137795025b27a51185bed908269e7`。将 00032 的原成员表、207 法律实体合同、403 入职合同、M10 支付主体采用与实际 Git 差异逐项对照。发现两处绕过成员装配直接读取 fact 的消费者。收窄业务单元或地点生效区间时，反向保护需要原目标与期间。设置目录列用人主体时，需要当日声明的角色和种类。已在上述产品提交改用具名列，保留上层公开接口和原来源权限判定。[用途、重核与反向保护](../../internal/contexts/organization/infra/postgres/legal_purpose.go) · [管理目录和支付主体选择](../../internal/contexts/organization/infra/postgres/management_targets.go)
+
+公共迁移 00094 依赖 00032。表锁覆盖旧键检查、回填、按原键 FULL JOIN、恢复不可变触发器及退出旧列。两种限定为可空布尔，保存缺键与显式 false。来源成员封口、按原日期和记录 ID 排列、提交摘要及 Outbox 沿用原约束。新旧结构按 94 账本核对六个新列、旧列和绑定约束；缺目标列或缺账本须拒绝启动。SQLC v1.31.1 重新生成三个包。[迁移](../../db/migrations/00094_legal_purpose_member_columns.sql) · [存储准入及破坏样本](../../internal/bootstrap/t07_storage_admission_integration_test.go)
+
+## 3 法律实体用途实库与业务验收
+
+| 入口和实测命令 | 实际命中与结果 |
+| --- | --- |
+| 以 69c62463 的真实 HTTP 和 PostgreSQL 18.6 办理，pg_dump/pg_restore 留存原 00088 账本 | 支付主体声明、BU、地点、一次更正，共 4 份来源、9 个成员行。id、revision、from、role、kind、basis 均为 9 个字符串；target 5 个，until 2 个，两种限定各 4 个布尔值；其余为缺键。地点绑定含截止日，声明与 BU 有跨来源共用的修订。 |
+| 产品 `upgrader -mode migrate` 在两份旧备份、新装库运行，并在各库重跑 | 旧库按实例、实体、来源、原记录和修订比对全部 9 行、起止日及成员排序，升级前后 SHA-256 均为 `88305d8f58ee64d8521b2a89ed8a5e815200603bcd6fc4a08a0b06e737e376b5`。一份旧库在同一行写入 requireBU 显式 null 和未知数组键，首跑报 `fact.requireBU=1, fact.unexpected=1`，账本停在 88，全部旧值相同，新列不存在。还原原值后原库升级及重跑相同。 |
+| 004 第 2 节 SQL，对 3 个最终数据库逐行比较完整列名 | 新装、正常旧库、修复后旧库都是 00001–00088 加 00094。131 → 130，差集只有 `organization.legal_purpose_member.fact`。[升级后全清单](data/145-columns/after-00094.tsv) |
+| 候选 HTTP 用旧主体逐个回访旧请求、历史 URL 和提交号 | 4 个确切用途来源、1 个当前用途及 2 个职务目录对照的整个响应相同。4 个同号同内容重送均为原回执，3 个异内容获 409。旧用途按原版本仍是原依据，两个绑定修订依次指 BU、地点。更正后新声明修订只作用于新采用。 |
+| `go test -v -count=1 -tags=integration ./internal/bootstrap` 按测试名分别筛选 | TestFirstHireAndPurposeProtection、TestHire400Readiness、TestHire400PurposeRecheckOrdering（narrow/recheck）、TestHire400RuleRecovery（两个对象）、TestPayrollPayerPurposeAtGrantStart036、TestPayrollEffectivePayerAndUnpaidPeriod036、TestLegalPurposeMemberColumnsPreserveSources 和 TestT07ExactCurrentMigrationSetAdmission 实跑通过。覆盖冲突后无新来源、提交号、当前历史读权、资格收窄竞态、旧工资期间的支付主体、缺账本及缺列的拒绝。[专项回归](../../internal/bootstrap/legal_purpose_columns_integration_test.go) · [工资消费](../../internal/bootstrap/payroll_period_scope_integration_test.go) |
+| `make check`、`git diff --check` 与同版本 sqlc 生成 | 227 项 Python 检查、文档和边界、Node、Go 测试与 vet、前端类型检查均通过。 |
+
+B 固定环境原卷停在 00058，有 4 个法律实体和 4 份历史块，用途成员为 0。停机状态下已在仓外保留原卷、原二进制、Web、构建清单和 profile，校验备份摘要。先在还原出的独立副本跑受测 upgrader 两次，再按原 profile 更新原卷。实际 `m02-manual-public-b` Web 4490、API 8490、DB 54490；固定构建清单指向 db853db5。管理员和查询者在 1440×900 的 Chromium 从旧实体书签查看「变更日志 → 查看删除前原件」，看到 2022-01-01 的旧值，另查回原 T04-OLD-LE。首轮脚本等待「用途与绑定」链接超时。复核实际旧授予后，两账号都有法律实体读权，均无用途读权。两角色复测原件成功，直读用途均为 403。含用途的正向样本在独立旧库及候选验证。固定验收由 B 保留至下次更新或用户验收结束。[原址实体](http://127.0.0.1:4490/settings/organization/legal-entities/119349a4-2574-4706-8b8f-22c1fffa8d25) · [双角色实测](data/145-columns/4490-00094.json)
+
+## 4 法律实体用途主线候选复审
+
+推送前再次 fetch，主线仍为 69c62463，远端 B 为 b513be38，未发现开放的 B 树 PR。复审原 00058 的同卷升级、00088 旧数据、00094 存储准入、生成物、用途反向保护、工资主体与目录直接读取。此批次未调整 M03 共用读写，其余 18 列继续按第二批实施。最终候选及正式分片以对应 PR 的 head 和运行记录为准。

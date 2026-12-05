@@ -5290,23 +5290,33 @@
         "format": "numbered",
         "status": "draft",
         "date": "2026-12-05",
-        "base_commit": "69c62463d93e08ac13705b5a473643028551549f",
+        "base_commit": "db853db503b137795025b27a51185bed908269e7",
         "working_tree": "clean",
         "change_description": "以分工主线新装独立数据库。方案、实现以及后续受测版本按轮登记。",
         "environment": "公共 B 树、PostgreSQL 18.6、正式 upgrader。",
         "scope": "19 列的设计复核、分批旧库升级和业务回读。",
         "purpose": "technical",
-        "conclusion": "开工核实 131 个存量列，其中 B 分支负责 19 列。",
+        "conclusion": "B 已验证 00094 的用途成员 1 列，另 18 列按第二批实施。",
         "evidence_access": "repository",
         "results": [
           {
             "check": "00088 新装完整系统目录与分工基线逐行相同",
             "result": "passed",
             "evidence": "docs/verification/data/145-columns/before-00088.tsv"
+          },
+          {
+            "check": "00088 旧程序保存四份用途来源、九行成员，升级、失败回滚、重跑及原提交回读",
+            "result": "passed",
+            "evidence": "docs/verification/145-field-migration.md"
+          },
+          {
+            "check": "4490 以旧授予核对两角色原件和用途 403",
+            "result": "passed",
+            "evidence": "docs/verification/data/145-columns/4490-00094.json"
           }
         ],
         "limitations": [
-          "开工清单覆盖实际物理列。各批业务实测分别登记。"
+          "4490 的原卷没有用途成员，两角色均无用途读权。含历史及原采用的正向场景在专属旧库复验。"
         ]
       },
       {

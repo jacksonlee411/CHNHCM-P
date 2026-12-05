@@ -53,7 +53,7 @@
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 实施分支 | 状态／销项证据 |
 | --- | --- | --- | --- | --- | --- |
-| [organization.legal_purpose_member.fact](../../db/migrations/00032_hire_readiness.sql#L13) | 法律实体用途与绑定条目 | 具名列 | 在原规则成员行单列用途角色、声明或绑定类别、依据、目标、是否要求 BU／地点，复用原期间及修订。按原版核对声明和每项绑定。[依据](../../internal/contexts/organization/public/legal_purpose.go#L8) | `wt-dev-b` | [实施中](145-purpose-and-job-classification-columns.md) |
+| [organization.legal_purpose_member.fact](../../db/migrations/00032_hire_readiness.sql#L13) | 法律实体用途与绑定条目 | 具名列 | 在原规则成员行单列用途角色、声明或绑定类别、依据、目标、是否要求 BU／地点，复用原期间及修订。按原版核对声明和每项绑定。[依据](../../internal/contexts/organization/public/legal_purpose.go#L8) | `wt-dev-b` | [已整改，00094，db853db5](../verification/145-field-migration.md#3-法律实体用途实库与业务验收) |
 
 ### 3.3 M03 职务、岗位与编制（62 列）
 
