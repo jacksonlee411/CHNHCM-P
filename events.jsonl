@@ -46,3 +46,4 @@
 {"number":"00103","branch":"wt-dev-c","name":"annual_bonus_relations","purpose":"CHNHCM-227／517 奖金周期、限额、名单、初次及后继授予和办理回执五列","depends_on":["00079","00084"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00104","branch":"wt-dev-f","name":"staffing_employment_evidence","purpose":"518 按任用签发版、任职原来源、具体办理与出勤原件修订迁存七项采用及经办事实","depends_on":["00055"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00105","branch":"wt-dev-e","name":"job_position_fields","purpose":"CHNHCM-410 职务与岗位来源成员、修订、办理、选择及原回执，保留确切采用和顺序","depends_on":["00025","00049"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
+{"number":"00106","branch":"wt-dev-a","name":"payroll_input_original_columns","purpose":"037 工资下发收件、原映射明细及奖金采用三列整改","depends_on":["00079"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
