@@ -533,8 +533,10 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[94::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[94,99]::bigint[]
           OR ($1 AND (
+            versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[94]::bigint[]
+            OR
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
@@ -591,6 +593,29 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND NOT EXISTS (
+            SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
+            CROSS JOIN (VALUES ('','head'),('_source','snapshot'),('_source','operation'),('_source','operator'),
+                    ('_revision','fact'),('_read','fact'),('_selection','query'),('_outbox','event'),('_terminal','result')) legacy(suffix,col)
+            WHERE (to_regclass('staffing.'||d.tbl) IS NOT NULL AND NOT 99=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute
+                WHERE attrelid=to_regclass('staffing.'||d.tbl||legacy.suffix) AND attname=legacy.col AND atttypid='jsonb'::regtype AND NOT attisdropped))
+          AND NOT EXISTS (
+            SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
+            CROSS JOIN (VALUES ('_source','member_count','integer'),('_source','created_xid','xid8'),('_source','action','text'),
+                ('_source','operator_display_name','text'),('_source_member','record_id','uuid'),('_source_member','revision','uuid'),
+                ('_source_member','ordinal','integer'),('_revision','effective_date','date'),('_revision','name_en','text'),
+                ('_terminal','outcome','text'),('_selection','search_term','text')) col(suffix,name,typ)
+            WHERE (99=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('staffing.'||d.tbl||col.suffix)
+                    AND attname=col.name AND atttypid=col.typ::regtype AND NOT attisdropped))
+          AND NOT EXISTS (
+            SELECT FROM unnest(ARRAY['record','source','receipt','draft','member','identity','timeline','current','read','event']) v(name)
+            WHERE (99=ANY(versions)) <> (to_regclass('staffing.classification_'||v.name) IS NOT NULL))
+          AND NOT EXISTS (
+            SELECT FROM unnest(ARRAY['job_family','job_function']) d(tbl)
+            CROSS JOIN (VALUES ('_source_member','immutable_member','immutable_fact'),('_source_member','sealed_member','classification_seal_member'),
+                ('_source','complete_members','classification_complete_source')) t(suffix,name,fn)
+            WHERE (99=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||d.tbl||t.suffix)
+                AND tgname=t.name AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.'||t.fn||'()')))
           -- tgtype 25 is the AFTER ROW trigger for UPDATE and DELETE.
           AND (88=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate')
             AND tgname='immutable_management_mandate' AND tgtype=25 AND tgenabled='O' AND tgfoid=to_regprocedure('access.protect_management_mandate()'))

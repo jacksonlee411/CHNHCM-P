@@ -54,7 +54,11 @@ func TestStaffing314FunctionRaces(t *testing.T) {
 			if x.result.Outcome != "accepted" || y.result.Outcome != "rejected" || y.result.Failure.Code != "M03_REFERENCE_CONFLICT" {
 				t.Fatalf("竞争终态 %+v / %+v", x.result, y.result)
 			}
-			if f.scalar("SELECT count(*) FROM staffing."+table+"_source WHERE submission_id=$1", lose.SubmissionID) != 0 || f.scalar("SELECT count(*) FROM staffing."+table+"_outbox WHERE event->>'submissionId'=$1", lose.SubmissionID) != 0 {
+			eventQuery := "SELECT count(*) FROM staffing.job_outbox WHERE event->>'submissionId'=$1"
+			if table == "job_function" {
+				eventQuery = "SELECT count(*) FROM staffing.classification_event WHERE directory_kind='jobfunction' AND submission_id=$1"
+			}
+			if f.scalar("SELECT count(*) FROM staffing."+table+"_source WHERE submission_id=$1", lose.SubmissionID) != 0 || f.scalar(eventQuery, lose.SubmissionID) != 0 {
 				t.Fatal("拒绝方留下业务写入")
 			}
 		})

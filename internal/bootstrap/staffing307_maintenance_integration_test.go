@@ -139,11 +139,12 @@ func (s *staffing307) raw(k, id string) map[string]any {
 	if k == "grade" {
 		table = "grade"
 	}
+	query := "SELECT head FROM staffing." + table + " WHERE instance_id=$1 AND id=$2"
 	if k == "jobfamily" {
-		table = "job_family"
+		query = "SELECT timeline FROM staffing.classification_current WHERE directory_kind='jobfamily' AND instance_id=$1 AND object_id=$2"
 	}
 	var data []byte
-	must(s.t, s.f.admin.QueryRow(s.f.ctx, "SELECT head FROM staffing."+table+" WHERE instance_id=$1 AND id=$2", s.f.instance, id).Scan(&data))
+	must(s.t, s.f.admin.QueryRow(s.f.ctx, query, s.f.instance, id).Scan(&data))
 	var out map[string]any
 	must(s.t, json.Unmarshal(data, &out))
 	return out

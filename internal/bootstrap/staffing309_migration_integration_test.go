@@ -147,7 +147,8 @@ func staffingMigrationPreservesPriorFacts(t *testing.T, prior int) {
 		_, err = pool.Exec(ctx, "INSERT INTO staffing.position_terminal(instance_id,subject_id,submission_id,result) VALUES($1,$2,$3,$4)", instance, subject, key, result)
 		must(err)
 	}
-	facts := func() map[string]string {
+	legacyFamily := classificationBaseline(t, pool, "job_family")
+	facts := func(normalized bool) map[string]string {
 		out := map[string]string{}
 		tables := []string{"job_family", "job"}
 		if prior == 21 {
@@ -157,6 +158,10 @@ func staffingMigrationPreservesPriorFacts(t *testing.T, prior int) {
 			for _, suffix := range []string{"", "_source", "_revision", "_terminal", "_outbox", "_read", "_selection"} {
 				var hash string
 				name := "staffing." + table + suffix
+				if table == "job_family" {
+					out[name] = legacyFamily.digest(t, pool, suffix, normalized)
+					continue
+				}
 				row := "row_to_json(v)::text"
 				if name == "staffing.job_read" {
 					// 00025 adds only the provenance pointer to the derived read row.
@@ -176,14 +181,14 @@ func staffingMigrationPreservesPriorFacts(t *testing.T, prior int) {
 		}
 		return out
 	}
-	before := facts()
+	before := facts(false)
 	if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
 		t.Fatal("API admitted unupgraded ledger", prior)
 	}
 	must(bootstrap.Migrate(ctx, pool, migrationfiles.Files))
 	must(bootstrap.CheckCurrentStorage(ctx, pool))
 	must(bootstrap.Migrate(ctx, pool, migrationfiles.Files))
-	if !reflect.DeepEqual(before, facts()) {
+	if !reflect.DeepEqual(before, facts(true)) {
 		t.Fatal("upgrade changed prior identities, histories, adoption, receipts or outbox")
 	}
 	var marked int

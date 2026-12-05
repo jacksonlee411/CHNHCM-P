@@ -76,6 +76,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"purpose_member_release", "00088", []string{"00094"}},
 		{"main_before_document_columns", "00086", []string{"00088"}},
 		{"personnel_document_release", "00079", []string{"00081", "00083", "00084", "00085", "00087"}},
 		{"merged_before_mandate_revocation", "00086", nil},
@@ -347,6 +348,9 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_classification_member_ordinal", `ALTER TABLE staffing.job_function_source_member RENAME COLUMN ordinal TO missing_order`, `ALTER TABLE staffing.job_function_source_member RENAME COLUMN missing_order TO ordinal`},
+		{"unsealed_family_members", `ALTER TABLE staffing.job_family_source_member DISABLE TRIGGER sealed_member`, `ALTER TABLE staffing.job_family_source_member ENABLE TRIGGER sealed_member`},
+		{"classification_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=99`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(99,true)`},
 		{"missing_purpose_target", `ALTER TABLE organization.legal_purpose_member RENAME COLUMN target_id TO missing_target`, `ALTER TABLE organization.legal_purpose_member RENAME COLUMN missing_target TO target_id`},
 		{"purpose_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=94`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(94,true)`},
 		{"missing_document_country_revision", `ALTER TABLE personnel.document_payload RENAME COLUMN issuing_country_revision TO missing_revision`, `ALTER TABLE personnel.document_payload RENAME COLUMN missing_revision TO issuing_country_revision`},
