@@ -34,3 +34,4 @@
 {"number":"00091","branch":"wt-dev-d","name":"staffing_quota_columns","purpose":"CHNHCM-318 编制额度来源、办理人、事件及分配回执四列关系化，对账并保留 00028 所有原件","depends_on":["00028"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00092","branch":"wt-dev-a","name":"statutory_original_columns","purpose":"CHNHCM-037/517 税务评估及参缴义务原修订、金额和有序主体采用","depends_on":["00077"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00093","branch":"wt-dev-e","name":"assignment_policy_columns","purpose":"CHNHCM-410 任职与占编规则按原来源和记录修订回填人员类别、任职用途与占岗模式","depends_on":["00088"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
+{"number":"00094","branch":"wt-dev-b","name":"legal_purpose_member_columns","purpose":"CHNHCM-145 法律实体用途声明与 BU、地点绑定按原来源修订保存具名字段，核对工资支付主体原采用","depends_on":["00032"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
