@@ -76,7 +76,10 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
-		{"purpose_member_release", "00088", []string{"00094"}},
+		{"worktime_publication_release", "00089", nil},
+		{"standalone_purpose_columns", "00088", []string{"00094"}},
+		{"combined_worktime_and_purpose", "00089", []string{"00094"}},
+		{"standalone_classification_with_purpose", "00088", []string{"00094", "00099"}},
 		{"main_before_document_columns", "00086", []string{"00088"}},
 		{"personnel_document_release", "00079", []string{"00081", "00083", "00084", "00085", "00087"}},
 		{"merged_before_mandate_revocation", "00086", nil},
@@ -348,6 +351,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},
+		{"publication_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=89`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(89,true)`},
 		{"missing_classification_login", `ALTER TABLE staffing.job_family_source RENAME COLUMN operator_login TO missing_login`, `ALTER TABLE staffing.job_family_source RENAME COLUMN missing_login TO operator_login`},
 		{"unexpected_repacked_classification_history", `ALTER TABLE staffing.job_function_source ADD COLUMN snapshot text`, `ALTER TABLE staffing.job_function_source DROP COLUMN snapshot`},
 		{"missing_classification_member_ordinal", `ALTER TABLE staffing.job_function_source_member RENAME COLUMN ordinal TO missing_order`, `ALTER TABLE staffing.job_function_source_member RENAME COLUMN missing_order TO ordinal`},
