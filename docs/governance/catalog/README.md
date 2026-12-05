@@ -20,6 +20,7 @@
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [143 部门全选、业务单元导出与冷态保存实施方案](../../plans/143-department-selection-bu-export-and-cold-save.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
+| [410 职务、岗位、管理汇报与占编规则字段整改](../../plans/410-staffing-column-remediation.md) | active | in_progress | 原位 |
 | [517 存量 JSONB 字段逐列整改清单](../../plans/517-jsonb-column-remediation.md) | active | in_progress | 原位 |
 | [518 人员、任职、录用及出勤的原件字段整改](../../plans/518-personnel-employment-publications.md) | active | in_progress | 原位 |
 
@@ -151,7 +152,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（115）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（50）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
+[业务验收（116）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（50）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -160,6 +161,7 @@
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
 | 518、517、226、004 | [CHNHCM-518 工时与缺勤发布原件验证](../../verification/518-worktime-publication.md) | 2026-12-05 定稿 | 00089 只退出 worktime.publication.fact；本轮 F 余 18 列。 | 本仓报告，部分原件需权限 |
+| 410、517、313、401 | [CHNHCM-410 任职与占编规则字段整改实测](../../verification/410-assignment-policy-columns.md) | 2026-12-05 定稿 | 00093 完成任职与占编规则一列的实库整改，原固定库 36 条成员及原号可查。 | 本仓报告 |
 | 003、004、025、037、221、517 | [CHNHCM-037 税务评估和参缴义务原件整改验证](../../verification/037-statutory-original-columns.md) | 2026-12-05 定稿 | 两列在 00092 退出，11 份保留税费原件两次完整相等，固定环境原书签可用。 | 本仓报告，部分原件需权限 |
 | 003、004、025、028、037、221、517、518 | [CHNHCM-037 工资与逐份授权的原件对账](../../verification/037-payroll-access-original-columns.md) | 2026-12-05 定稿 | 198 份工资原件、81 份有值授权字段逐行对平。五种实库账本及两个原址升级重跑，14 个浏览器用例通过。 | 本仓报告，部分原件需权限 |
 | 003、004、025、037、221、517 | [CHNHCM-037 付款与成本六列验证](../../verification/037-fulfillment-original-columns.md) | 2026-12-05 定稿 | 新装及旧库重跑对平 45 份原件，付款累计及过账前原回执可查。首败修复后两个 DB/API 和十个浏览器预检通过。 | 本仓报告，部分原件需权限 |
