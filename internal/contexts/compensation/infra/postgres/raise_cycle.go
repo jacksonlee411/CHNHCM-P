@@ -87,11 +87,32 @@ func (s *Store) RaiseCandidates(ctx context.Context, cred f.Credentials, day, qu
 	})
 	return
 }
+
+const raiseCycleSelect = `SELECT id::text,name,fiscal_from::text,fiscal_through::text,effective_date::text,open_date::text,close_date::text
+ FROM compensation.raise_cycle WHERE instance_id=$1 AND enterprise_id=$2`
+
+func scanRaiseCycle(row pgx.Row) (v c.RaiseCycle, err error) {
+	err = row.Scan(&v.ID, &v.Name, &v.FiscalFrom, &v.FiscalThrough, &v.Effective, &v.Open, &v.Close)
+	return
+}
+
+const raiseReceiptResult = `jsonb_strip_nulls(jsonb_build_object('cycleId',cycle_id,'lineId',line_id,
+ 'version',allocation_version,'awardId',award_id,'revision',revision))`
+const raiseReceiptWhere = " FROM compensation.raise_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3"
+const raiseReceiptInsert = `INSERT INTO compensation.raise_receipt(instance_id,subject_id,request_id,digest,cycle_id,line_id,allocation_version,award_id,revision)
+ SELECT $1,$2,$3,$4,r."cycleId",r."lineId",r.version,r."awardId",r.revision FROM jsonb_to_record($5::jsonb)
+ AS r("cycleId" uuid,"lineId" uuid,version integer,"awardId" uuid,revision uuid)`
+
+func (s *Store) saveRaiseReceipt(ctx context.Context, u *unit, key, resource string, input any, write func() (c.RaiseReceipt, error)) (c.RaiseReceipt, error) {
+	return dbtx.CommandReceiptSQL(ctx, pgx.Identifier{"compensation", "raise_receipt"},
+		"SELECT digest,"+raiseReceiptResult+raiseReceiptWhere, raiseReceiptInsert, s.Instance, u.guard.Principal().ID, key, resource, input, write)
+}
+
 func (s *Store) raiseCycle(ctx context.Context, u *unit, id string) (cycle c.RaiseCycle, err error) {
 	if !f.ValidID(id) {
 		return cycle, unavailable()
 	}
-	err = u.tx.QueryRow(ctx, "SELECT id::text,policy FROM compensation.raise_cycle WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3", s.Instance, u.enterprise.ID, id).Scan(&cycle.ID, &cycle.RaisePolicy)
+	cycle, err = scanRaiseCycle(u.tx.QueryRow(ctx, raiseCycleSelect+" AND id=$3", s.Instance, u.enterprise.ID, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return cycle, unavailable()
 	}
@@ -102,11 +123,11 @@ func (s *Store) RaiseCycles(ctx context.Context, cred f.Credentials) (out []c.Ra
 		if e := u.requireRaise(ctx, "read"); e != nil {
 			return e
 		}
-		rows, e := u.tx.Query(ctx, "SELECT id::text,policy FROM compensation.raise_cycle WHERE instance_id=$1 AND enterprise_id=$2 ORDER BY policy->>'effectiveDate' DESC,policy->>'name',id", s.Instance, u.enterprise.ID)
+		rows, e := u.tx.Query(ctx, raiseCycleSelect+" ORDER BY effective_date DESC,name,id", s.Instance, u.enterprise.ID)
 		if e != nil {
 			return e
 		}
-		out, e = pgx.CollectRows(rows, func(r pgx.CollectableRow) (v c.RaiseCycle, e error) { e = r.Scan(&v.ID, &v.RaisePolicy); return })
+		out, e = pgx.CollectRows(rows, func(r pgx.CollectableRow) (c.RaiseCycle, error) { return scanRaiseCycle(r) })
 		return e
 	})
 	return
@@ -199,9 +220,11 @@ func (s *Store) CreateRaise(ctx context.Context, cred f.Credentials, key string,
 			return e
 		}
 		var e error
-		out, e = dbtx.CommandReceipt(ctx, pgx.Identifier{"compensation", "raise_receipt"}, s.Instance, u.guard.Principal().ID, key, "create", in, func() (receipt c.RaiseReceipt, e error) {
+		out, e = s.saveRaiseReceipt(ctx, u, key, "create", in, func() (receipt c.RaiseReceipt, e error) {
 			receipt.Cycle = f.NewID()
-			_, e = u.tx.Exec(ctx, "INSERT INTO compensation.raise_cycle(instance_id,id,enterprise_id,policy) VALUES($1,$2,$3,$4)", s.Instance, receipt.Cycle, u.enterprise.ID, in.Policy)
+			p := in.Policy
+			_, e = u.tx.Exec(ctx, `INSERT INTO compensation.raise_cycle(instance_id,id,enterprise_id,name,fiscal_from,fiscal_through,effective_date,open_date,close_date)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, s.Instance, receipt.Cycle, u.enterprise.ID, p.Name, p.FiscalFrom, p.FiscalThrough, p.Effective, p.Open, p.Close)
 			if e != nil {
 				return
 			}
@@ -236,7 +259,10 @@ func (s *Store) CreateRaise(ctx context.Context, cred f.Credentials, key string,
 				if names[line.Person] == "" {
 					return receipt, unavailable()
 				}
-				_, e = u.tx.Exec(ctx, `INSERT INTO compensation.raise_line(instance_id,id,cycle_id,assignment_id,person_id,record_number,basis) VALUES($1,$2,$3,$4,$5,$6,$7)`, s.Instance, line.ID, receipt.Cycle, line.Assignment, line.Person, line.Number, line.Basis)
+				b := line.Basis
+				_, e = u.tx.Exec(ctx, `INSERT INTO compensation.raise_line(instance_id,id,cycle_id,assignment_id,person_id,record_number,
+ assignment_source,base_award_id,base_revision,monthly_cents,plan_id,issue) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+					s.Instance, line.ID, receipt.Cycle, line.Assignment, line.Person, line.Number, b.Source, optional(b.Award), optional(b.Revision), b.Monthly, optional(b.Plan), optional(b.Issue))
 				if e != nil {
 					return receipt, e
 				}
@@ -248,10 +274,11 @@ func (s *Store) CreateRaise(ctx context.Context, cred f.Credentials, key string,
 	return
 }
 
-const raiseLineSelect = `SELECT id::text,assignment_id::text,person_id::text,record_number,basis FROM compensation.raise_line WHERE instance_id=$1 AND cycle_id=$2`
+const raiseLineSelect = `SELECT id::text,assignment_id::text,person_id::text,record_number,assignment_source::text,coalesce(base_award_id::text,''),
+ coalesce(base_revision::text,''),monthly_cents,coalesce(plan_id::text,''),coalesce(issue,'') FROM compensation.raise_line WHERE instance_id=$1 AND cycle_id=$2`
 
 func scanRaiseLine(r pgx.Row) (v c.RaiseLine, e error) {
-	e = r.Scan(&v.ID, &v.Assignment, &v.Person, &v.Number, &v.Basis)
+	e = r.Scan(&v.ID, &v.Assignment, &v.Person, &v.Number, &v.Basis.Source, &v.Basis.Award, &v.Basis.Revision, &v.Basis.Monthly, &v.Basis.Plan, &v.Basis.Issue)
 	return
 }
 func (s *Store) visibleRaiseLine(ctx context.Context, u *unit, cred f.Credentials, cycle c.RaiseCycle, v *c.RaiseLine) error {
@@ -449,7 +476,7 @@ func (s *Store) ReadRaiseReceipt(ctx context.Context, cred f.Credentials, key st
 		if e := u.requireRaise(ctx, "read"); e != nil {
 			return e
 		}
-		e := u.tx.QueryRow(ctx, "SELECT fact FROM compensation.raise_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.guard.Principal().ID, key).Scan(&out)
+		e := u.tx.QueryRow(ctx, "SELECT "+raiseReceiptResult+raiseReceiptWhere, s.Instance, u.guard.Principal().ID, key).Scan(&out)
 		if errors.Is(e, pgx.ErrNoRows) {
 			return unavailable()
 		}

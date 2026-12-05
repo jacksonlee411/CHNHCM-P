@@ -533,17 +533,18 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[90::bigint]
           OR ($1 AND (
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88]::bigint[]
+              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,90]::bigint[]
               AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
               AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
               AND (NOT (88=ANY(versions)) OR 86=ANY(versions))
               AND (NOT (85=ANY(versions)) OR 83=ANY(versions))
-              AND (NOT (87=ANY(versions)) OR 85=ANY(versions)))
+              AND (NOT (87=ANY(versions)) OR 85=ANY(versions))
+              AND (NOT (90=ANY(versions)) OR 85=ANY(versions)))
             OR
             -- Released A and C ledgers, including intermediate states of their upgrades.
             versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
@@ -632,6 +633,27 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND ((84=ANY(versions))=(to_regclass('compensation.bonus_cycle_closure') IS NOT NULL)
             AND (84=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('compensation.bonus_cycle_closure') AND tgname='immutable_fact' AND tgenabled='O')
             AND (84=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('compensation.bonus_allocation') AND conname='bonus_exit_evidence' AND convalidated))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('raise_cycle',83,'policy','jsonb'),('raise_line',83,'basis','jsonb'),('raise_receipt',83,'fact','jsonb'),
+            ('raise_allocation',85,'parts','jsonb'),('raise_allocation',85,'costs','jsonb'),
+            ('raise_cycle',90,'name','text'),('raise_cycle',90,'fiscal_from','date'),('raise_cycle',90,'fiscal_through','date'),
+            ('raise_cycle',90,'effective_date','date'),('raise_cycle',90,'open_date','date'),('raise_cycle',90,'close_date','date'),
+            ('raise_line',90,'assignment_source','uuid'),('raise_line',90,'base_award_id','uuid'),('raise_line',90,'base_revision','uuid'),
+            ('raise_line',90,'monthly_cents','bigint'),('raise_line',90,'plan_id','uuid'),('raise_line',90,'issue','text'),
+            ('raise_receipt',90,'cycle_id','uuid'),('raise_receipt',90,'line_id','uuid'),('raise_receipt',90,'allocation_version','integer'),
+            ('raise_receipt',90,'award_id','uuid'),('raise_receipt',90,'revision','uuid'),('raise_allocation',90,'increment_count','integer'),('raise_allocation',90,'pool_count','integer'),
+            ('raise_increment',90,'ordinal','bigint'),('raise_increment',90,'reason','text'),('raise_increment',90,'reference','text'),
+            ('raise_increment',90,'monthly_cents','bigint'),('raise_pool_charge',90,'reference','text'),('raise_pool_charge',90,'cents','bigint')
+          ) col(rel,introduced,name,typ)
+            LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('compensation.'||col.rel) AND a.attname=col.name AND NOT a.attisdropped
+            WHERE CASE WHEN col.introduced=ANY(versions) AND (col.introduced=90 OR NOT 90=ANY(versions))
+                 THEN a.atttypid IS DISTINCT FROM col.typ::regtype ELSE a.attname IS NOT NULL END)
+          AND (90=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('compensation.raise_allocation')
+            AND tgname='complete_members' AND tgenabled='O' AND tgdeferrable AND tginitdeferred)
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['compensation.raise_increment','compensation.raise_pool_charge']) rel
+            WHERE (90=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR EXISTS (
+              SELECT FROM unnest(ARRAY['complete_members','immutable_fact']) trig WHERE (90=ANY(versions)) <>
+                EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname=trig AND tgenabled='O')))
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['compensation.raise_allocation','compensation.raise_budget_entry']) rel
             WHERE (85=ANY(versions)) <> (to_regclass(rel) IS NOT NULL) OR (85=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='immutable_fact' AND tgenabled='O'))
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['compensation.raise_cycle','compensation.raise_line','compensation.raise_pool','compensation.raise_receipt']) rel

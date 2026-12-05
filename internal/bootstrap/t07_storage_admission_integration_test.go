@@ -154,14 +154,14 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 				must(t, err)
 				sampleSQL = "SELECT to_jsonb(t) AS fact, t.xmin::text AS original FROM compensation.bonus_cycle_closure t"
 			case slices.Contains(tc.extra, "00083"):
-				_, err = pool.Exec(ctx, `INSERT INTO compensation.raise_cycle VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'{}');
+				_, err = pool.Exec(ctx, `INSERT INTO compensation.raise_cycle VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(), '{"name":"春季","fiscalFrom":"2027-01-01","fiscalThrough":"2027-12-31","effectiveDate":"2027-04-01","openDate":"2027-01-01","closeDate":"2027-04-01"}');
 					INSERT INTO compensation.raise_pool SELECT instance_id,id,'春季合成拨付','FISCAL',500000 FROM compensation.raise_cycle`)
 				must(t, err)
 				sampleSQL = "SELECT to_jsonb(t) AS fact, t.xmin::text AS original FROM compensation.raise_pool t"
 				if slices.Contains(tc.extra, "00085") {
-					_, err = pool.Exec(ctx, `INSERT INTO compensation.raise_line SELECT instance_id,gen_random_uuid(),id,gen_random_uuid(),gen_random_uuid(),0,'{}' FROM compensation.raise_cycle;
+					_, err = pool.Exec(ctx, `INSERT INTO compensation.raise_line SELECT instance_id,gen_random_uuid(),id,gen_random_uuid(),gen_random_uuid(),0,jsonb_build_object('assignmentSource',gen_random_uuid(),'monthlyCents',1000000) FROM compensation.raise_cycle;
 						INSERT INTO compensation.raise_allocation(instance_id,line_id,version,state,parts,costs,basis_token,operator_id)
-						SELECT instance_id,id,1,'RESERVED','[]','[]','原冻结依据',gen_random_uuid() FROM compensation.raise_line;
+						SELECT instance_id,id,1, 'RESERVED','[{"reason":"春调","reference":"春季合成拨付","monthlyCents":50000}]','{"春季合成拨付":450000}','原冻结依据' ,gen_random_uuid() FROM compensation.raise_line;
 						INSERT INTO compensation.raise_budget_entry SELECT instance_id,line_id,version,'春季合成拨付',450000,0 FROM compensation.raise_allocation`)
 					must(t, err)
 					sampleSQL += " UNION ALL SELECT to_jsonb(t), t.xmin::text FROM compensation.raise_budget_entry t"
@@ -351,6 +351,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"document_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=87`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(87,true)`},
 		{"mutable_management_mandate", `ALTER TABLE access.management_mandate DISABLE TRIGGER immutable_management_mandate`, `ALTER TABLE access.management_mandate ENABLE TRIGGER immutable_management_mandate`},
 		{"mutable_bonus_close", `ALTER TABLE compensation.bonus_cycle_closure DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_cycle_closure ENABLE TRIGGER immutable_fact`},
+		{"missing_raise_increment", `ALTER TABLE compensation.raise_increment RENAME COLUMN monthly_cents TO missing_cents`, `ALTER TABLE compensation.raise_increment RENAME COLUMN missing_cents TO monthly_cents`},
+		{"unsealed_raise_charge", `ALTER TABLE compensation.raise_pool_charge DISABLE TRIGGER complete_members`, `ALTER TABLE compensation.raise_pool_charge ENABLE TRIGGER complete_members`},
 		{"mutable_raise_roster", `ALTER TABLE compensation.raise_line DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.raise_line ENABLE TRIGGER immutable_fact`},
 		{"mutable_grant_revision", `ALTER TABLE compensation.bonus_grant_revision DISABLE TRIGGER immutable_fact`, `ALTER TABLE compensation.bonus_grant_revision ENABLE TRIGGER immutable_fact`},
 		{"mutable_cash_return", `ALTER TABLE payment.payroll_recovery DISABLE TRIGGER immutable_fact`, `ALTER TABLE payment.payroll_recovery ENABLE TRIGGER immutable_fact`},
