@@ -50,3 +50,4 @@
 {"number":"00107","branch":"wt-dev-a","name":"payroll_configuration_original_columns","purpose":"037 工资组、归属及按原命令的配置回执三列","depends_on":["00088"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00108","branch":"wt-dev-a","name":"payroll_settlement_original_columns","purpose":"037 工资试算、核对封存、工资单与原提交五列","depends_on":["00107"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00109","branch":"wt-dev-a","name":"access_grant_original_columns","purpose":"037 授权原命令、授予委派范围三列及两项计薪归属增项","depends_on":["00088"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
+{"number":"00089","branch":"wt-dev-f","name":"worktime_publication_columns","purpose":"CHNHCM-518 出勤与缺勤原发布修订具名列及有序实日，保留原采用与回执","depends_on":["00075"],"status":"merged","main":"75ad6c99f27e06cdf434ac8bc52f9298b8b40398","blob":"83b30d9d41fb0de208e5adaa03d638ecbd01c2ef"}
