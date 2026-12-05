@@ -43,3 +43,4 @@
 {"number":"00100","branch":"wt-dev-f","name":"recruiting_offer_columns","purpose":"CHNHCM-518 录用首版及改发条款、用途绑定、预留分段原采用","depends_on":["00055"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00101","branch":"wt-dev-a","name":"settlement_fulfillment_columns","purpose":"CHNHCM-037/517 付款及成本原收件、有序付款行分录和按提交的履行回执","depends_on":["00079"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00102","branch":"wt-dev-c","name":"award_and_allowance_relations","purpose":"CHNHCM-227／517 基本工资采用、比较、下发及待遇版本和事件五列","depends_on":["00073"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
+{"number":"00103","branch":"wt-dev-c","name":"annual_bonus_relations","purpose":"CHNHCM-227／517 奖金周期、限额、名单、初次及后继授予和办理回执五列","depends_on":["00079","00084"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
