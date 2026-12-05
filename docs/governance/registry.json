@@ -34339,6 +34339,11 @@
             "check": "三套分类来源与八个已交付旧账本分别升级，检查原分类和调薪、工资采用、固定原址。",
             "result": "passed",
             "evidence": "docs/verification/data/227-compensation-relations/raise-joined-2fb9b1be.json"
+          },
+          {
+            "check": "E 岗位和 A 工资授权主线的独立旧库、逐月调薪与封存、固定原址及原提交。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-joined-6ae442f3.json"
           }
         ],
         "limitations": [

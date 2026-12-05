@@ -103,3 +103,19 @@ B 的 00094 随 PR #84 进入主线 `fb3df251b92df62951724e4992fae825471a325a`�
 在 B、F 和 C 的独立合流中，桌面 222 由工作表跳到调薪核定原件时，五秒断言先于多项获权请求完成。失败现场仍显示 2027-04-01 起的 10,500.00 元、原额 10,000.00 元及 300.00、200.00 两项加薪。原生 200% 的四月封存也遇工资期读取未完成。针对两项正路，按键盘链接核对确切核定号、修订号、返回 200 和金额，按选中的工资期核对同一授权工作台响应。在本批产品之上的修正提交 `ef384dcb7d15282bd5a15192670d765a97ef850d`，正式前置五项和两种倍率春季调薪均通过。源代码见 [调薪原件](../../tests/e2e/raise-cycle.spec.ts) 和 [工资期原查询](../../tests/e2e/payroll225-support.ts)。
 
 先保存 4380 前版构建和持久数据库，完整恢复副本并连续升级两次，再更新该实例。按原角色复核 25 个工资书签、25 份提交回执、18 次薪酬配置读取及两处拒读，原工资仍为 9,211.00 元、餐补 561.00 元。桌面和原生 200% 分别复核工资日历 30 天。上版候选 `de70400a023d27ad45b85e4642611bd6f9b97300` 在用途主线上本地 ci-ready 实跑 2 项 DB、10 项浏览器，其远端 quality、integration、browser 汇总全部成功。远端运行期间分类合入主线。[前一基线的远端运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47484247558) · [B 的已合入 PR](https://github.com/jacksonlee411/CHNHCM-P/pull/92) · [工资验收原址](http://127.0.0.1:4380)
+
+## 11 职务、岗位和汇报层级合流复核
+
+在 E 主线 `bcd0bf85e04bf145580d8565d7ac21e5b360a19a` 与调薪产品 `8397537fb427e2d08943e65f8752a6865780826d` 上，分别用正式 upgrader 建新库，004 实库目录由 89 列变为 84 列，退出的五个调薪全名与下节一致。在 PostgreSQL 17.10、18.6 分别新装和同库重跑，三套独立 E 账本各有 208 条 C 原件，另核对已有调薪库和非空金额、顺序合成库。六项真实 DB/API 涵盖职务、岗位、汇报层级、按任职查工资、调薪回滚、原工资封存及完整账本准入，另有三种组合账本分别命中。生成物和 make check 均通过。[E 主线目录](data/227-compensation-relations/raise-base-bcd0bf85.tsv) · [调薪目录](data/227-compensation-relations/raise-after-8397537f.tsv) · [逐份结果](data/227-compensation-relations/raise-joined-6ae442f3.json)
+
+在原生 200% 中，先发现四月封存的工资链接打开后，测试在原件标题出现前超时。首轮六过一败。`7a29740686a7e770eb056cd0532ee694ccd3950c` 按链接上的核定号和修订核对三、四、五月的获权原件，返回三月书签时又在原封存号出现前超时，六过一败。`993bf6a749b92c93c2ae7f8651580ea9914c1733` 从同一任职与原工资期核查三月实际封存原号、毛薪 1,000,000 分和原件返回焦点。该次旧环境的启动与 A 合流重叠，实际构建归属未单独核实。其通过、失败和未运行均见附件，A 主线上的七项实跑见下节。[按月份查原件](../../tests/e2e/raise-cycle.spec.ts) · [各次结果与位置](data/227-compensation-relations/raise-joined-6ae442f3.json)
+
+前一候选 `661dc9f337d614f6621f44110b6e82f9feda0de3` 的本地预检通过两项 DB，用空库导入完整地区包触及默认 20 分钟，浏览器命中零项。最后一次实查为 2,583 个地区。该临时库已由正式工具销毁。完整地区包在本机预检采用 50 分钟导入时限，默认值、正时限、零、负数和非时长分别经过验证。[导入参数](../../cmd/upgrader/main.go)
+
+## 12 已合入的工资下游、授权与最终候选
+
+主线 `de7f74563c63abe63d17ed9fe57c4ac7ec81bced` 含 A 发布的 00092、00101、00106 至 00109 及 00111。调薪产品为 `6ae442f331fda9b0cb6a2c1940cd185ad4f562dd`。逐项复审 A 的原收件与采用、工资封存、字段访问、锁等待和按提交号的正式回执。调薪接入 A 已交付的 RecordedCommand，提供自己的回执读取与写入 SQL。按主线现行账本判定既有工资和授权资料，再核准独立交付的 00090 及其对 00085 的依赖，保存主线原有物理布局检查。两个新的账本分开验证先有调薪和岗位再到工资，以及先有工资授权全部修订再到调薪。首测 `473085f3e3efd350c21ef8cdabf18121e2ed710f` 的第一条通过，第二条的样本在 00108 已移除 payroll.trial.result 后仍向该列写入，数据库报 42703，未进入调薪升级。修复 `6ae442f331fda9b0cb6a2c1940cd185ad4f562dd` 在原写入合同仍有效时保存两份任职工资及一份批次，再运行 A 已交付迁移，分别双向比对三份原件、成员顺序、原金额及原事务标识，最后执行本批升级和同库重跑。两条混合账本在该提交均实际通过。[共用回执](../../internal/platform/dbtx/receipt.go) · [调薪写入](../../internal/contexts/compensation/infra/postgres/raise_cycle.go) · [账本准入与实际用例](../../internal/bootstrap/t07_storage_admission_integration_test.go) · [工资及授权主线 PR](https://github.com/jacksonlee411/CHNHCM-P/pull/85)
+
+仅上述测试文件在 `473085f3e3efd350c21ef8cdabf18121e2ed710f` 与 `6ae442f331fda9b0cb6a2c1940cd185ad4f562dd` 之间有差异。九份升级及四项 DB/API 的受测产品为 `473085f3e3efd350c21ef8cdabf18121e2ed710f`，七项实际浏览器读取的构建为 `6ae442f331fda9b0cb6a2c1940cd185ad4f562dd`，两个组合账本、固定原址和再次执行的 004 差集对应 `6ae442f331fda9b0cb6a2c1940cd185ad4f562dd`。用 004 SQL 对同版本空库和历史库执行查询，完整列数为 65→60，只有计划中的五个全名退出，新增零列。两种 PostgreSQL 版本新装及重跑，而后以 9 份独立账本运行两次正式 upgrader，按来源和业务原键核对工资原件、回执、工资采用、发布及明细。四项 DB/API 和两条专项账本实际命中，正常菜单从冻结名单、预算预占、取消、确认至工资封存及三月书签核对，桌面和原生 200% 加五项前置共七项通过。make generate、make check、git diff --check 已运行。[A 主线目录](data/227-compensation-relations/raise-base-de7f7456.tsv) · [本次调薪目录](data/227-compensation-relations/raise-after-6ae442f3.tsv) · [逐列及逐账本实测](data/227-compensation-relations/raise-joined-6ae442f3.json)
+
+default 实例另存原有 Web、API 构建、角色和整库，恢复副本并升级两次后从 4380/8380/54370 复查。保留 25 个原书签、25 份原提交回执、18 份获权配置及两处撤权拒读，原工资为 9,211.00 元、餐补 561.00 元。[实际构建、摘要与端口](data/227-compensation-relations/raise-joined-6ae442f3.json) · [验收原址](http://127.0.0.1:4380)
