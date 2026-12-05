@@ -41,16 +41,16 @@ func (s *Store) allowanceOverlap(ctx context.Context, source, assignment string,
 	}
 	var overlaps bool
 	e = tx.QueryRow(ctx, `WITH decisions AS (
-  SELECT DISTINCT ON(a.id,r.from_date) a.id,a.entitlement,r.from_date,r.pay_assignment,r.fact
+  SELECT DISTINCT ON(a.id,r.from_date) a.id,a.entitlement,r.from_date,r.pay_assignment,r.until_date,r.withdraw
   FROM compensation.allowance root JOIN compensation.allowance a USING(instance_id,person_id,component_id)
   JOIN compensation.allowance_revision r ON (r.instance_id,r.source_id)=(a.instance_id,a.id)
   WHERE root.instance_id=$1 AND root.id=$2 ORDER BY a.id,r.from_date,r.ordinal DESC
  ), spans AS (
-  SELECT *,daterange(from_date,least((fact->>'until')::date,lead(from_date) OVER(PARTITION BY id ORDER BY from_date)),'[)') AS period FROM decisions
+  SELECT *,daterange(from_date,least(until_date,lead(from_date) OVER(PARTITION BY id ORDER BY from_date)),'[)') AS period FROM decisions
  ) SELECT EXISTS(SELECT FROM spans chosen JOIN spans other ON other.entitlement<>chosen.entitlement AND other.period && chosen.period
    WHERE chosen.id=$2 AND chosen.pay_assignment=$3 AND (nullif($6,'')::date IS NULL OR chosen.from_date=nullif($6,'')::date)
    AND (chosen.period * other.period) && daterange($4,nullif($5,'')::date,'[)')
-   AND NOT coalesce((chosen.fact->>'withdraw')::boolean,false) AND NOT coalesce((other.fact->>'withdraw')::boolean,false))`,
+   AND NOT coalesce(chosen.withdraw,false) AND NOT coalesce(other.withdraw,false))`,
 		s.Instance, source, assignment, span.From, span.Until, decisionDay).Scan(&overlaps)
 	return overlaps, e
 }
@@ -67,7 +67,7 @@ func (s *Store) AllowanceEvent(ctx context.Context, id string, version int64) (o
 	if err != nil {
 		return
 	}
-	err = tx.QueryRow(ctx, "SELECT envelope FROM compensation.allowance_outbox WHERE instance_id=$1 AND source_id=$2 AND version=$3", s.Instance, id, version).Scan(&out)
+	err = tx.QueryRow(ctx, "SELECT compensation.allowance_delivery_event(r) FROM compensation.allowance_outbox r WHERE instance_id=$1 AND source_id=$2 AND version=$3", s.Instance, id, version).Scan(&out)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, unavailable()
 	}
@@ -75,7 +75,7 @@ func (s *Store) AllowanceEvent(ctx context.Context, id string, version int64) (o
 }
 
 func (s *Store) allowanceParts(ctx context.Context, u *unit, id string) ([]c.AllowancePart, error) {
-	rows, e := u.tx.Query(ctx, `SELECT DISTINCT ON(from_date) fact FROM compensation.allowance_revision WHERE instance_id=$1 AND source_id=$2 ORDER BY from_date,ordinal DESC`, s.Instance, id)
+	rows, e := u.tx.Query(ctx, `SELECT DISTINCT ON(from_date) compensation.allowance_decision(r) FROM compensation.allowance_revision r WHERE instance_id=$1 AND source_id=$2 ORDER BY from_date,ordinal DESC`, s.Instance, id)
 	if e != nil {
 		return nil, e
 	}
@@ -170,7 +170,7 @@ func (s *Store) publishAllowance(ctx context.Context, u *unit, id string, origin
 	action := "DECISION"
 	if origin.Source == "" {
 		action = "STANDARD"
-		if e = u.tx.QueryRow(ctx, "SELECT fact FROM compensation.allowance_revision WHERE instance_id=$1 AND source_id=$2 ORDER BY ordinal DESC LIMIT 1", s.Instance, id).Scan(&origin); e != nil {
+		if e = u.tx.QueryRow(ctx, "SELECT compensation.allowance_decision(r) FROM compensation.allowance_revision r WHERE instance_id=$1 AND source_id=$2 ORDER BY ordinal DESC LIMIT 1", s.Instance, id).Scan(&origin); e != nil {
 			return e
 		}
 	} else if origin.Withdraw {
@@ -182,14 +182,14 @@ func (s *Store) publishAllowance(ctx context.Context, u *unit, id string, origin
 		return e
 	}
 	event := c.Delivery{Source: id, ID: f.NewID(), Instance: s.Instance, Person: person, Assignment: origin.PayAssignment, Employer: origin.Subjects["legalEntity"], TermSource: origin.TermSource, Version: head + 1, Previous: previous, Purpose: c.AllowancePurpose, Action: action, DecidedAt: day, RecordedAt: stamp.UTC().Format(time.RFC3339Nano), Original: origin.Quote, Parts: parts, Period: f.Period{From: day}}
-	_, e = u.tx.Exec(ctx, "INSERT INTO compensation.allowance_outbox(instance_id,source_id,version,delivery_id,envelope) VALUES($1,$2,$3,$4,$5)", s.Instance, id, event.Version, event.ID, event)
+	_, e = u.tx.Exec(ctx, "SELECT compensation.insert_allowance_delivery_event($1,$2,$3,$4,$5)", s.Instance, id, event.Version, event.ID, event)
 	return e
 }
 
 // The plan writer already owns the same plan lock as personal decision writers.
 // Repricing uses the original person's recorded eligibility and keeps every old quote.
 func (s *Store) repriceAllowances(ctx context.Context, u *unit, plan, day string) error {
-	rows, e := u.tx.Query(ctx, "SELECT DISTINCT source_id::text FROM compensation.allowance_revision WHERE instance_id=$1 AND plan_id=$2 AND fact->>'mode'='FOLLOW' ORDER BY 1", s.Instance, plan)
+	rows, e := u.tx.Query(ctx, "SELECT DISTINCT source_id::text FROM compensation.allowance_revision WHERE instance_id=$1 AND plan_id=$2 AND mode='FOLLOW' ORDER BY 1", s.Instance, plan)
 	if e != nil {
 		return e
 	}

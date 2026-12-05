@@ -380,7 +380,7 @@ func TestBasePayScopeTwoSessions(t *testing.T) {
 				if p.scalar(`SELECT count(*) FROM compensation.award_receipt q
  JOIN compensation.award_revision r USING(instance_id,award_id,revision)
  WHERE q.submission_id=$1 AND r.assignment_id=$2 AND q.subject_id=r.operator_id AND r.operator_id=$3
- AND r.adoption#>>'{basis,planId}'=$4 AND r.revision=$5`, key, term, p.account, p.a, award["revision"]) != 1 {
+ AND r.basis_plan_id=$4 AND r.revision=$5`, key, term, p.account, p.a, award["revision"]) != 1 {
 					t.Fatal("原号未命中原办理人、原修订及实际采用的计划")
 				}
 				p.revoke(p.secondaryReadGrant)

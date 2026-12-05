@@ -4,12 +4,15 @@ package bootstrap_test
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
@@ -88,6 +91,14 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 	must(t, err)
 	checkLedger(previous)
 	to60 := hireMigrationSet(t, func(n string) bool { return n <= "00060" })
+	_, err = pool.Exec(ctx, "CREATE SCHEMA compensation")
+	must(t, err)
+	if bootstrap.Migrate(ctx, pool, to60) == nil {
+		t.Fatal("upgrader accepted a partial compensation schema on the original management ledger")
+	}
+	checkLedger(previous)
+	_, err = pool.Exec(ctx, "DROP SCHEMA compensation")
+	must(t, err)
 	const plan = "00060_compensation_plans.sql"
 	broken := maps.Clone(to60)
 	up, down, found := strings.Cut(string(to60[plan].Data), "-- +goose Down")
@@ -95,8 +106,9 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 		t.Fatal("missing plan migration boundary")
 	}
 	broken[plan] = &fstest.MapFile{Data: []byte(up + "\nSELECT 1/0;\n-- +goose Down" + down)}
-	if bootstrap.Migrate(ctx, pool, broken) == nil {
-		t.Fatal("expected a failure inside the plan transaction")
+	var planError *pgconn.PgError
+	if err := bootstrap.Migrate(ctx, pool, broken); !errors.As(err, &planError) || planError.Code != "22012" {
+		t.Fatalf("expected division by zero inside the plan transaction, got %v", err)
 	}
 	var untouched bool
 	must(t, pool.QueryRow(ctx, "SELECT to_regnamespace('compensation') IS NULL AND to_regnamespace('configuration') IS NULL").Scan(&untouched))

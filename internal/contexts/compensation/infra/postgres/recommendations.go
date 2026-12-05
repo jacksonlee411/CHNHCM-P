@@ -49,7 +49,7 @@ func (s *Store) Recommendations(ctx context.Context, cred f.Credentials, day str
 			v := recommendationView(current)
 			out.Current = &v
 		}
-		rows, e := u.tx.Query(ctx, `SELECT h.id::text,p.name,p.revision::text,r.fact#>>'{data,scopeVersion}' FROM compensation.plan h
+		rows, e := u.tx.Query(ctx, `SELECT h.id::text,p.name,p.revision::text,r.scope_version::text FROM compensation.plan h
    JOIN compensation.plan_period p ON (h.instance_id,h.id)=(p.instance_id,p.plan_id)
    JOIN compensation.plan_revision r ON (r.instance_id,r.plan_id,r.record_id,r.revision)=(p.instance_id,p.plan_id,p.record_id,p.revision)
    WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND p.active AND p.valid_period @> $3::date ORDER BY h.code,h.id`, s.Instance, u.enterprise.ID, day)

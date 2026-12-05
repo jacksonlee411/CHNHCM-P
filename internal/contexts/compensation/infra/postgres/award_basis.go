@@ -284,12 +284,18 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 	return &adoption, nil
 }
 
+const activePlanIDsAt = `SELECT p.plan_id::text
+ FROM compensation.plan_period p
+ JOIN compensation.plan h ON (h.instance_id,h.id)=(p.instance_id,p.plan_id)
+ WHERE p.instance_id=$1 AND h.enterprise_id=$2 AND p.active AND p.valid_period @> $3::date
+ ORDER BY h.code,h.id`
+
 func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignment, day, action string, rights access.BasePayRights, v awardVisibility) ([]c.PayBasis, error) {
 	out := []c.PayBasis{}
 	if !term.Active || term.Grade == "" || (!v.canChoose("MONTH") && !v.canChoose("YEAR")) || !rights.MayWrite(action, true, awardCandidateFields(action)...) {
 		return out, nil
 	}
-	rows, e := u.tx.Query(ctx, `SELECT p.plan_id::text FROM compensation.plan_period p JOIN compensation.plan h ON (h.instance_id,h.id)=(p.instance_id,p.plan_id) WHERE p.instance_id=$1 AND h.enterprise_id=$2 AND p.active AND p.valid_period @> $3::date ORDER BY h.code,h.id`, s.Instance, u.enterprise.ID, day)
+	rows, e := u.tx.Query(ctx, activePlanIDsAt, s.Instance, u.enterprise.ID, day)
 	if e != nil {
 		return nil, e
 	}

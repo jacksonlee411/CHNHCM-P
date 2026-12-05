@@ -20,7 +20,6 @@
 | [143 部门全选、业务单元导出与冷态保存实施方案](../../plans/143-department-selection-bu-export-and-cold-save.md) | active | in_progress | 原位 |
 | [145 法律实体用途、职务系列与职类字段整改](../../plans/145-purpose-and-job-classification-columns.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
-| [227 薪酬与适用配置二十五列关系化实施计划](../../plans/227-compensation-relations.md) | active | in_progress | 原位 |
 | [517 存量 JSONB 字段逐列整改清单](../../plans/517-jsonb-column-remediation.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
@@ -100,6 +99,7 @@
 | [219 人员详情薪酬核定与统一变更日志实施方案](../../archive/plans/219-personnel-change-log-and-pay-decisions.md) | active | completed | 物理归档 |
 | [225 双任职双日历试算与个人待遇实施方案](../../archive/plans/225-two-calendar-trial-and-allowances.md) | active | completed | 物理归档 |
 | [226 出勤餐补、工资封存与更正履行实施计划](../../archive/plans/226-payroll-settlement.md) | active | completed | 物理归档 |
+| [227 薪酬与适用配置二十五列关系化实施计划](../../archive/plans/227-compensation-relations.md) | active | completed | 物理归档 |
 | [300 部门列表左侧部门树实施计划](../../archive/plans/300-department-tree-implementation.md) | active | completed | 物理归档 |
 | [301 用户提示与异常恢复整改方案](../../archive/plans/301-user-feedback-and-recovery.md) | superseded | completed | 物理归档 |
 | [302 详情对象导航位置与响应整改](../../archive/plans/302-detail-navigation.md) | active | completed | 物理归档 |
@@ -155,7 +155,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（121）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（52）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
+[业务验收（121）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -546,7 +546,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
-| 004、227、517 | [CHNHCM-227 调薪五列整改实测](../../verification/227-raise-relations.md) | 2026-12-05 定稿 | 调薪新装、旧库、失败回滚、原版逐行对账、五项业务及迁移用例、固定原址通过。 | 本仓报告，部分原件需权限 |
+| 004、227、517 | [CHNHCM-227 调薪五列整改实测](../../verification/227-raise-relations.md) | 2026-12-05 定稿 | 调薪新装、旧库、失败回滚、原版逐行对账、五项业务及迁移用例、固定原址通过。 [后续记录](../../verification/227-pay-relations.md) | 本仓报告，部分原件需权限 |
+| 004、211、216、221、227、517 | [CHNHCM-227 薪标、计划、工资原件、待遇及奖金二十列实测](../../verification/227-pay-relations.md) | 2026-12-05 定稿 | 20 列逐项通过旧库、新装、异常回滚、同库重试及原身份业务读取，两组固定原址保持可验。 | 本仓报告，部分原件需权限 |
 | 145、517、207、308、025、004 | [CHNHCM-145 用途绑定、职务系列与职类字段整改验证](../../verification/145-field-migration.md) | 2026-12-05 草稿 | B 已验证 00094 的用途成员 1 列，另 18 列按第二批实施。 | 本仓报告 |
 | 004、505、517 | [CHNHCM-517 首批 M01 身份证件具名列验证](../../verification/517-m01-document-columns.md) | 2026-12-04 定稿 | 已整改 2 列，131 列实测余 129 列，固定原库和旧档案、原回执核对通过。 [后续记录](../../verification/517-m01-document-upgrade-retest.md) | 本仓报告，部分原件需权限 |
 | 137 | [CHNHCM-137 完整 DB/API 分片容量复验](../../verification/137-pr54-full-integration-capacity.md) | 2026-11-30 定稿 | 仅校准权重仍触及包预算。九片方案按逐根耗时回放进入 15 分钟目标范围，清单覆盖全部根。 | 本仓报告及公开 CI |

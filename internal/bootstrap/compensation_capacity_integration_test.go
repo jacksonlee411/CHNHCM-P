@@ -120,8 +120,23 @@ func (o capacityObject210) checkRecord(t *testing.T, record planBody, year int) 
 	if len(record["components"].([]any)) != 3 || len(links) != 5 || allow["amount"] != fmt.Sprintf("%d.00", 300+offset) {
 		t.Fatal("plan composition differs")
 	}
+	expectedLinks := o.components[0]["rates"].([]planBody)
+	targetByGrade := map[string]any{}
+	if o.yearly {
+		targets := bonus["targets"].([]any)
+		if len(targets) != len(expectedLinks) {
+			t.Fatal("wrong number of annual targets")
+		}
+		for _, item := range targets {
+			target := item.(planBody)
+			targetByGrade[target["gradeId"].(string)] = target["amount"]
+		}
+	}
 	for index, item := range links {
 		link := item.(planBody)
+		if link["gradeId"] != expectedLinks[index]["gradeId"] || link["rateId"] != expectedLinks[index]["rateId"] {
+			t.Fatal("stored rate links are out of order")
+		}
 		grade := (o.number*2 + index) % 20
 		data := link["record"].(planBody)
 		if data["effectiveDate"] != record["effectiveDate"] {
@@ -131,9 +146,9 @@ func (o capacityObject210) checkRecord(t *testing.T, record planBody, year int) 
 			// Values in whole yuan yield exact half-fen cases in eighths of a yuan.
 			cents := ((180000+grade*10+year)*100 + 4) / 8
 			want := fmt.Sprintf("%d.%02d", cents/100, cents%100)
-			target := bonus["targets"].([]any)[index].(planBody)
-			if target["gradeId"] != link["gradeId"] || target["amount"] != want {
-				t.Fatalf("annual target %v, want %s", target, want)
+			id := link["gradeId"].(string)
+			if targetByGrade[id] != want {
+				t.Fatalf("annual target for grade %s is %v, want %s", id, targetByGrade[id], want)
 			}
 		} else if data["maximum"] != fmt.Sprintf("%d.00", 15000+grade*10+year) || bonus["targets"] != nil {
 			t.Fatal("monthly band or percentage formula differs")
@@ -192,13 +207,9 @@ func TestCompensationConfigurationCapacity(t *testing.T) {
 							t.Fatal("unexpected list size or grant", kind, set["total"], set["create"])
 						}
 						year := (round + worker) % 5
-						lookup := o.path
-						if kind == "plan" {
-							lookup += "/on-date"
-						}
-						detail := call(kind+" date", "GET", lookup+fmt.Sprintf("?businessAt=%d-06-30", 2022+year), nil, "")
-						if kind == "rate" && len(detail["dates"].([]any)) != 6 {
-							t.Fatal("lost effective segment")
+						detail := call(kind+" date", "GET", o.path+fmt.Sprintf("/on-date?businessAt=%d-06-30", 2022+year), nil, "")
+						if detail["dates"] != nil || detail["windows"] != nil || detail["actions"] != nil {
+							t.Fatal("date lookup exposed maintenance fields")
 						}
 						o.checkRecord(t, detail["record"].(planBody), year)
 						original := o.saves[year]

@@ -592,12 +592,91 @@ type CompensationAllowance struct {
 	TermID      *string
 }
 
+type CompensationAllowanceEventPart struct {
+	InstanceID         string
+	SourceID           string
+	Version            int64
+	PartOrdinal        int64
+	PartFrom           pgtype.Date
+	PartUntil          pgtype.Date
+	AssignmentID       *string
+	AssignmentSource   *string
+	ScopeVersion       *string
+	PlanSource         *string
+	Entitlement        *string
+	Mode               *string
+	Issue              *string
+	QuoteAwardID       *string
+	QuoteRevision      *string
+	QuotePlanID        *string
+	QuotePlanRevision  *string
+	QuoteRateRevision  *string
+	QuoteComponentID   *string
+	QuoteCurrency      *string
+	QuoteFrequency     *string
+	QuoteUnit          *string
+	QuoteComponentName *string
+	QuoteAmount        pgtype.Numeric
+	HasQuoteSteps      *bool
+	QuoteStepsCount    int32
+}
+
+type CompensationAllowanceEventQuoteStep struct {
+	InstanceID  string
+	SourceID    string
+	Version     int64
+	StepOrdinal int64
+	Step        string
+}
+
 type CompensationAllowanceOutbox struct {
-	InstanceID string
-	SourceID   string
-	Version    int64
-	DeliveryID string
-	Envelope   []byte
+	InstanceID            string
+	SourceID              string
+	Version               int64
+	DeliveryID            string
+	PersonID              *string
+	EmployerID            *string
+	AssignmentSource      *string
+	PeriodFrom            pgtype.Date
+	PeriodUntil           pgtype.Date
+	DecisionDate          pgtype.Date
+	OccurredAt            pgtype.Timestamptz
+	Action                *string
+	Reason                *string
+	AssignmentID          *string
+	Purpose               *string
+	Predecessor           *string
+	OriginalAwardID       *string
+	OriginalRevision      *string
+	OriginalPlanID        *string
+	OriginalPlanRevision  *string
+	OriginalRateRevision  *string
+	OriginalComponentID   *string
+	OriginalCurrency      *string
+	OriginalFrequency     *string
+	OriginalUnit          *string
+	OriginalComponentName *string
+	OriginalAmount        pgtype.Numeric
+	HasOriginalSteps      *bool
+	OriginalStepsCount    int32
+	HasParts              *bool
+	PartsCount            int32
+}
+
+type CompensationAllowancePartQuoteStep struct {
+	InstanceID  string
+	SourceID    string
+	Version     int64
+	PartOrdinal int64
+	StepOrdinal int64
+	Step        string
+}
+
+type CompensationAllowanceQuoteStep struct {
+	InstanceID  string
+	ID          string
+	StepOrdinal int64
+	Step        string
 }
 
 type CompensationAllowanceReceipt struct {
@@ -609,14 +688,55 @@ type CompensationAllowanceReceipt struct {
 }
 
 type CompensationAllowanceRevision struct {
+	InstanceID         string
+	SourceID           string
+	ID                 string
+	FromDate           pgtype.Date
+	PlanID             string
+	PayAssignment      string
+	Ordinal            *int64
+	UntilDate          pgtype.Date
+	Entitlement        *string
+	Mode               *string
+	AssignmentSource   *string
+	ScopeVersion       *string
+	PlanSource         *string
+	OperatorLogin      *string
+	DecisionTime       pgtype.Timestamptz
+	HasSubjects        *bool
+	SubjectGrade       *string
+	SubjectFamily      *string
+	SubjectEntity      *string
+	QuotePlanRevision  *string
+	QuoteRateRevision  *string
+	QuoteComponentID   *string
+	QuoteCurrency      *string
+	QuoteFrequency     *string
+	QuoteUnit          *string
+	QuoteComponentName *string
+	QuoteAmount        pgtype.Numeric
+	HasQuoteSteps      *bool
+	QuoteStepsCount    int32
+	Withdraw           *bool
+}
+
+type CompensationAwardAdoptedAllowance struct {
+	InstanceID       string
+	AwardID          string
+	Revision         string
+	AllowanceOrdinal int64
+	Name             string
+	Amount           pgtype.Numeric
+}
+
+type CompensationAwardAdoptedTarget struct {
 	InstanceID    string
-	SourceID      string
-	ID            string
-	FromDate      pgtype.Date
-	PlanID        string
-	PayAssignment string
-	Ordinal       *int64
-	Fact          []byte
+	AwardID       string
+	Revision      string
+	TargetOrdinal int64
+	Name          string
+	Percentage    pgtype.Numeric
+	Amount        pgtype.Numeric
 }
 
 type CompensationAwardComparison struct {
@@ -629,19 +749,76 @@ type CompensationAwardComparison struct {
 	BeforeRevision   *string
 	AfterAward       *string
 	AfterRevision    *string
-	OperatorSnapshot []byte
+	OperatorSubject  *string
+	OperatorName     *string
+	OperatorLogin    *string
+	OperatorKind     *string
+	OperatorEvidence *string
+	NameProvided     bool
+	LoginProvided    bool
 }
 
 type CompensationAwardDelivery struct {
+	InstanceID             string
+	AssignmentID           string
+	Purpose                string
+	Version                int64
+	DeliveryID             string
+	AwardID                string
+	Revision               string
+	Predecessor            *string
+	PersonID               *string
+	EmployerID             *string
+	AssignmentSource       *string
+	PeriodFrom             pgtype.Date
+	PeriodUntil            pgtype.Date
+	DecisionDate           pgtype.Date
+	OccurredAt             pgtype.Timestamptz
+	Action                 *string
+	Reason                 *string
+	OriginalPlanID         *string
+	OriginalPlanRevision   *string
+	OriginalRateRevision   *string
+	OriginalComponentID    *string
+	OriginalCurrency       *string
+	OriginalFrequency      *string
+	OriginalUnit           *string
+	OriginalComponentName  *string
+	OriginalAmount         pgtype.Numeric
+	HasOriginalSteps       *bool
+	OriginalStepsCount     int32
+	HasEffective           *bool
+	EffectiveAwardID       *string
+	EffectiveRevision      *string
+	EffectivePlanID        *string
+	EffectivePlanRevision  *string
+	EffectiveRateRevision  *string
+	EffectiveComponentID   *string
+	EffectiveCurrency      *string
+	EffectiveFrequency     *string
+	EffectiveUnit          *string
+	EffectiveComponentName *string
+	EffectiveAmount        pgtype.Numeric
+	HasEffectiveSteps      *bool
+	EffectiveStepsCount    int32
+}
+
+type CompensationAwardEffectiveQuoteStep struct {
 	InstanceID   string
 	AssignmentID string
 	Purpose      string
 	Version      int64
-	DeliveryID   string
-	AwardID      string
-	Revision     string
-	Predecessor  *string
-	Envelope     []byte
+	StepOrdinal  int64
+	Step         string
+}
+
+type CompensationAwardOriginalQuoteStep struct {
+	InstanceID   string
+	AssignmentID string
+	Purpose      string
+	Version      int64
+	StepOrdinal  int64
+	Step         string
 }
 
 type CompensationAwardOutbox struct {
@@ -679,19 +856,94 @@ type CompensationAwardRecovery struct {
 }
 
 type CompensationAwardRevision struct {
-	InstanceID    string
-	AssignmentID  string
-	AwardID       string
-	Revision      string
-	EffectiveDate pgtype.Date
-	Amount        pgtype.Numeric
-	Previous      *string
-	Action        string
-	Reason        string
-	Note          string
-	Adoption      []byte
-	OperatorID    string
-	RecordedAt    pgtype.Timestamptz
+	InstanceID           string
+	AssignmentID         string
+	AwardID              string
+	Revision             string
+	EffectiveDate        pgtype.Date
+	Amount               pgtype.Numeric
+	Previous             *string
+	Action               string
+	Reason               string
+	Note                 string
+	OperatorID           string
+	RecordedAt           pgtype.Timestamptz
+	FullTimeAmount       pgtype.Numeric
+	FullTimeFactor       pgtype.Numeric
+	Currency             *string
+	Frequency            *string
+	Unit                 *string
+	Places               *int16
+	BusinessAt           pgtype.Date
+	OriginalBand         pgtype.Numeric
+	HasTerm              *bool
+	TermPersonID         *string
+	TermAssignmentID     *string
+	TermEmploymentID     *string
+	TermEmployerID       *string
+	TermAssignmentSource *string
+	TermDepartmentID     *string
+	TermJobID            *string
+	TermFamilyID         *string
+	TermJobSource        *string
+	TermJobRevision      *string
+	TermGradeID          *string
+	TermJobRecord        *string
+	TermGradeSource      *string
+	TermGradeAdoption    *string
+	TermGradeName        *string
+	TermSegmentFrom      pgtype.Date
+	TermSegmentUntil     pgtype.Date
+	TermFrom             pgtype.Date
+	TermUntil            pgtype.Date
+	TermActive           *bool
+	HasBasis             *bool
+	BasisCurrency        *string
+	BasisFrequency       *string
+	BasisUnit            *string
+	BasisPlanName        *string
+	BasisPlanCode        *string
+	BasisComponentName   *string
+	BasisGrade           *string
+	BasisToken           *string
+	BasisFixed           pgtype.Numeric
+	BasisMinimum         pgtype.Numeric
+	BasisGuidance        pgtype.Numeric
+	BasisMaximum         pgtype.Numeric
+	BasisPlanID          *string
+	BasisPlanSource      *string
+	BasisPlanRecord      *string
+	BasisPlanRevision    *string
+	BasisScopeVersion    *string
+	BasisComponentID     *string
+	BasisRateID          *string
+	BasisRateSource      *string
+	BasisRateRecord      *string
+	BasisRateRevision    *string
+	RecommendationRank   *int32
+	HasTargets           *bool
+	TargetsCount         int32
+	HasAllowances        *bool
+	AllowancesCount      int32
+	HasSources           *bool
+	HasGradeReference    *bool
+	GradeOpen            *bool
+	GradeBusinessAt      pgtype.Date
+	GradeSourceVersion   *string
+	GradeRecordID        *string
+	GradeRevision        *string
+	HasFamilyReference   *bool
+	FamilyOpen           *bool
+	FamilyBusinessAt     pgtype.Date
+	FamilySourceVersion  *string
+	FamilyRecordID       *string
+	FamilyRevision       *string
+	HasEntityReference   *bool
+	EntityOpen           *bool
+	EntityBusinessAt     pgtype.Date
+	EntitySourceVersion  *string
+	EntityRecordID       *string
+	EntityRevision       *string
 }
 
 type CompensationAwardTimeline struct {
@@ -714,10 +966,25 @@ type CompensationBonusAllocation struct {
 }
 
 type CompensationBonusCycle struct {
-	InstanceID   string
-	ID           string
-	EnterpriseID string
-	Policy       []byte
+	InstanceID        string
+	ID                string
+	EnterpriseID      string
+	Name              *string
+	Participation     *string
+	PlanID            *string
+	ComponentID       *string
+	PeriodFrom        pgtype.Date
+	PeriodThrough     pgtype.Date
+	CensusDate        pgtype.Date
+	QualificationDate pgtype.Date
+	TargetDate        pgtype.Date
+	EffectiveDate     pgtype.Date
+	OpenDate          pgtype.Date
+	CloseDate         pgtype.Date
+	PersonLimitCents  *int64
+	CapCents          *int64
+	DepartmentPools   *bool
+	Synthetic         *bool
 }
 
 type CompensationBonusCycleClosure struct {
@@ -741,7 +1008,15 @@ type CompensationBonusGrant struct {
 	AllocationVersion int32
 	AssignmentID      string
 	EffectiveDate     pgtype.Date
-	Fact              []byte
+	RevisionID        *string
+	GrantVersion      *int32
+	Withdrawn         *bool
+	CycleID           string
+	PersonID          string
+	RosterVersion     int32
+	ComponentID       string
+	Name              string
+	AmountCents       int64
 }
 
 type CompensationBonusGrantRevision struct {
@@ -751,7 +1026,15 @@ type CompensationBonusGrantRevision struct {
 	Version           int32
 	LineID            string
 	AllocationVersion int32
-	Fact              []byte
+	Withdrawn         *bool
+	CycleID           string
+	PersonID          string
+	RosterVersion     int32
+	AssignmentID      string
+	EffectiveDate     pgtype.Date
+	ComponentID       string
+	Name              string
+	AmountCents       int64
 }
 
 type CompensationBonusLine struct {
@@ -778,12 +1061,41 @@ type CompensationBonusPoolTransfer struct {
 	RecordedAt   pgtype.Timestamptz
 }
 
+type CompensationBonusPostGroup struct {
+	InstanceID   string
+	LineID       string
+	Version      int32
+	PostOrdinal  int64
+	GroupOrdinal int64
+	GroupName    string
+}
+
+type CompensationBonusQualifyingPost struct {
+	InstanceID          string
+	LineID              string
+	Version             int32
+	PostOrdinal         int64
+	AssignmentID        string
+	RecordNumber        int32
+	QualificationSource *string
+	CensusSource        *string
+	Status              string
+	DepartmentID        *string
+	HasGroups           *bool
+	GroupsCount         int32
+}
+
 type CompensationBonusReceipt struct {
-	InstanceID string
-	SubjectID  string
-	RequestID  string
-	Digest     []byte
-	Fact       []byte
+	InstanceID    string
+	SubjectID     string
+	RequestID     string
+	Digest        []byte
+	CycleID       string
+	Action        string
+	LineID        *string
+	GrantID       *string
+	RevisionID    *string
+	RosterVersion *int32
 }
 
 type CompensationBonusRevisionOutbox struct {
@@ -792,12 +1104,40 @@ type CompensationBonusRevisionOutbox struct {
 }
 
 type CompensationBonusRoster struct {
-	InstanceID string
-	LineID     string
-	Version    int32
-	Basis      []byte
-	OperatorID string
-	RecordedAt pgtype.Timestamptz
+	InstanceID     string
+	LineID         string
+	Version        int32
+	OperatorID     string
+	RecordedAt     pgtype.Timestamptz
+	HasPosts       *bool
+	PostsCount     int32
+	HasService     *bool
+	ServiceCount   int32
+	AssignmentID   *string
+	BaseAwardID    *string
+	BaseRevision   *string
+	PlanRevision   *string
+	ScopeVersion   *string
+	TargetRevision *string
+	Base           pgtype.Numeric
+	Coefficient    pgtype.Numeric
+	Percent        pgtype.Numeric
+	PerformanceRef *string
+	Issue          *string
+	ServiceMonths  *int32
+	TotalMonths    *int32
+	UncappedCents  *int64
+	SuggestedCents *int64
+}
+
+type CompensationBonusServiceMonth struct {
+	InstanceID    string
+	LineID        string
+	Version       int32
+	MonthOrdinal  int64
+	ServiceDay    pgtype.Date
+	AssignmentID  string
+	SourceVersion string
 }
 
 type CompensationDeliveryOutbox struct {
@@ -826,11 +1166,18 @@ type CompensationGradeRate struct {
 	Head         string
 }
 
+type CompensationGradeRateEvent struct {
+	InstanceID string
+	RateID     string
+	Version    string
+	RecordID   string
+	EventType  string
+}
+
 type CompensationGradeRateOutbox struct {
 	InstanceID string
 	RateID     string
 	Version    string
-	Event      []byte
 }
 
 type CompensationGradeRatePeriod struct {
@@ -845,19 +1192,65 @@ type CompensationGradeRatePeriod struct {
 }
 
 type CompensationGradeRateReceipt struct {
+	InstanceID         string
+	SubjectID          string
+	SubmissionID       string
+	Digest             []byte
+	Outcome            string
+	Message            *string
+	ObjectID           *string
+	SourceVersion      *string
+	RecordID           *string
+	Revision           *string
+	OriginalSource     *string
+	OpenOriginal       *bool
+	BusinessAt         pgtype.Date
+	Deleted            *bool
+	HasApplicable      *bool
+	ApplicableOpen     *bool
+	ApplicableDay      pgtype.Date
+	ApplicableSource   *string
+	ApplicableRecord   *string
+	ApplicableRevision *string
+	HasFailure         *bool
+	FailureCode        *string
+	FailureMessage     *string
+	FailureField       *string
+	HttpStatus         *int32
+	Action             string
+	HasFields          *bool
+	FieldsCount        int32
+}
+
+type CompensationGradeRateReceiptField struct {
 	InstanceID   string
 	SubjectID    string
 	SubmissionID string
-	Digest       []byte
-	Result       []byte
+	Ordinal      int64
+	FieldName    string
 }
 
 type CompensationGradeRateRevision struct {
-	InstanceID string
-	RateID     string
-	RecordID   string
-	Revision   string
-	Fact       []byte
+	InstanceID         string
+	RateID             string
+	RecordID           string
+	Revision           string
+	StartDate          pgtype.Date
+	ValidThrough       pgtype.Date
+	Active             bool
+	Operation          string
+	Reason             *string
+	Form               string
+	Amount             pgtype.Numeric
+	Minimum            pgtype.Numeric
+	Guidance           pgtype.Numeric
+	Maximum            pgtype.Numeric
+	GradeBusinessAt    pgtype.Date
+	GradeSourceVersion string
+	GradeRecordID      string
+	GradeRevision      string
+	GradeName          string
+	GradeCode          string
 }
 
 type CompensationGradeRateVersion struct {
@@ -872,8 +1265,14 @@ type CompensationGradeRateVersion struct {
 	PreviousRevision *string
 	UntilDate        pgtype.Date
 	PreviousUntil    pgtype.Date
-	Operator         []byte
 	RecordedAt       pgtype.Timestamptz
+	OperatorSubject  *string
+	OperatorName     *string
+	OperatorLogin    *string
+	OperatorKind     *string
+	OperatorEvidence *string
+	NameProvided     bool
+	LoginProvided    bool
 }
 
 type CompensationPlan struct {
@@ -884,11 +1283,73 @@ type CompensationPlan struct {
 	Head         string
 }
 
+type CompensationPlanBasisMember struct {
+	InstanceID       string
+	PlanID           string
+	RecordID         string
+	Revision         string
+	ComponentOrdinal int64
+	MemberOrdinal    int64
+	MemberID         string
+}
+
+type CompensationPlanComponent struct {
+	InstanceID       string
+	PlanID           string
+	RecordID         string
+	Revision         string
+	ComponentOrdinal int64
+	ComponentID      string
+	Code             string
+	Name             string
+	Nature           string
+	Currency         string
+	Frequency        string
+	Unit             string
+	Places           int16
+	Method           string
+	Amount           pgtype.Numeric
+	BaseID           *string
+	Percent          pgtype.Numeric
+	Rounding         *string
+	Entitlement      *string
+	HasRates         *bool
+	RatesCount       int32
+	HasBasis         *bool
+	BasisID          *string
+	BasisName        *string
+	HasMembers       *bool
+	MembersCount     int32
+}
+
+type CompensationPlanComponentRate struct {
+	InstanceID       string
+	PlanID           string
+	RecordID         string
+	Revision         string
+	ComponentOrdinal int64
+	RateOrdinal      int64
+	GradeID          string
+	RateID           string
+	BusinessAt       pgtype.Date
+	RateHead         string
+	SourceVersion    string
+	RateRecordID     string
+	AdoptedRevision  string
+}
+
+type CompensationPlanEvent struct {
+	InstanceID string
+	PlanID     string
+	Version    string
+	RecordID   string
+	EventType  string
+}
+
 type CompensationPlanOutbox struct {
 	InstanceID string
 	PlanID     string
 	Version    string
-	Event      []byte
 }
 
 type CompensationPlanPeriod struct {
@@ -912,19 +1373,59 @@ type CompensationPlanRateUse struct {
 }
 
 type CompensationPlanReceipt struct {
+	InstanceID         string
+	SubjectID          string
+	SubmissionID       string
+	Digest             []byte
+	Outcome            string
+	Message            *string
+	ObjectID           *string
+	SourceVersion      *string
+	RecordID           *string
+	Revision           *string
+	OriginalSource     *string
+	OpenOriginal       *bool
+	BusinessAt         pgtype.Date
+	Deleted            *bool
+	HasApplicable      *bool
+	ApplicableOpen     *bool
+	ApplicableDay      pgtype.Date
+	ApplicableSource   *string
+	ApplicableRecord   *string
+	ApplicableRevision *string
+	HasFailure         *bool
+	FailureCode        *string
+	FailureMessage     *string
+	FailureField       *string
+	HttpStatus         *int32
+	Action             string
+	HasFields          *bool
+	FieldsCount        int32
+}
+
+type CompensationPlanReceiptField struct {
 	InstanceID   string
 	SubjectID    string
 	SubmissionID string
-	Digest       []byte
-	Result       []byte
+	Ordinal      int64
+	FieldName    string
 }
 
 type CompensationPlanRevision struct {
-	InstanceID string
-	PlanID     string
-	RecordID   string
-	Revision   string
-	Fact       []byte
+	InstanceID      string
+	PlanID          string
+	RecordID        string
+	Revision        string
+	StartDate       pgtype.Date
+	ValidThrough    pgtype.Date
+	Active          bool
+	Operation       string
+	Reason          *string
+	Name            string
+	Description     *string
+	ScopeVersion    string
+	HasComponents   *bool
+	ComponentsCount int32
 }
 
 type CompensationPlanVersion struct {
@@ -939,8 +1440,14 @@ type CompensationPlanVersion struct {
 	PreviousRevision *string
 	UntilDate        pgtype.Date
 	PreviousUntil    pgtype.Date
-	Operator         []byte
 	RecordedAt       pgtype.Timestamptz
+	OperatorSubject  *string
+	OperatorName     *string
+	OperatorLogin    *string
+	OperatorKind     *string
+	OperatorEvidence *string
+	NameProvided     bool
+	LoginProvided    bool
 }
 
 type CompensationRaiseAllocation struct {
@@ -1032,19 +1539,30 @@ type CompensationRaiseReceipt struct {
 	Revision          *string
 }
 
+type ConfigurationPlanRecommendationEntry struct {
+	InstanceID   string
+	EnterpriseID string
+	Revision     string
+	Ordinal      int64
+	PlanID       string
+	Priority     int32
+	Name         string
+	PlanRevision string
+	ScopeVersion string
+}
+
 type ConfigurationPlanRecommendationPeriod struct {
 	InstanceID    string
 	EnterpriseID  string
 	Revision      string
-	Ordinal       *int64
 	EffectiveDate pgtype.Date
 	Deleted       bool
-	Entries       []byte
 	SubjectID     string
 	RequestID     string
 	Digest        []byte
 	OperatorName  string
 	RecordedAt    pgtype.Timestamptz
+	Ordinal       *int64
 	Period        pgtype.Range[pgtype.Date]
 }
 
@@ -1055,20 +1573,42 @@ type ConfigurationPlanRecommendationRevision struct {
 	Ordinal       *int64
 	EffectiveDate pgtype.Date
 	Deleted       bool
-	Entries       []byte
 	SubjectID     string
 	RequestID     string
 	Digest        []byte
 	OperatorName  string
 	RecordedAt    pgtype.Timestamptz
+	HasEntries    *bool
+	EntriesCount  int32
+}
+
+type ConfigurationPlanScopeMember struct {
+	InstanceID      string
+	EnterpriseID    string
+	PlanID          string
+	Version         string
+	Ordinal         int64
+	GroupName       *string
+	Dimension       string
+	TargetID        string
+	Excluded        *bool
+	Code            *string
+	Name            *string
+	AdoptedSource   string
+	AdoptedRecord   string
+	AdoptedRevision string
 }
 
 type ConfigurationPlanScopeVersion struct {
-	InstanceID   string
-	EnterpriseID string
-	PlanID       string
-	Version      string
-	Policy       []byte
+	InstanceID    string
+	EnterpriseID  string
+	PlanID        string
+	Version       string
+	Mode          string
+	ObservedFrom  pgtype.Date
+	ObservedUntil pgtype.Date
+	HasMembers    *bool
+	MembersCount  int32
 }
 
 type ContributionDeduction struct {

@@ -5410,7 +5410,7 @@
     {
       "id": "CHNHCM-227",
       "title": "薪酬与适用配置二十五列关系化实施计划",
-      "path": "docs/plans/227-compensation-relations.md",
+      "path": "docs/archive/plans/227-compensation-relations.md",
       "owner_branch": "wt-dev-c",
       "owner_role": "薪酬及适用配置维护者",
       "owner": null,
@@ -5428,12 +5428,19 @@
         "reviewer": "Codex（方案自审）",
         "scope": "核对逐列目标、来源归属、现权和按原标识查回的方法。",
         "result": "accepted",
-        "evidence": "docs/plans/227-compensation-relations.md"
+        "evidence": "docs/archive/plans/227-compensation-relations.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-05",
+        "reason": "25 列完成旧库逐键对账、失败重试、现权和原采用业务验证，两处固定环境保有原件并完成重查。"
+      },
+      "archive": {
+        "date": "2026-12-05",
+        "reason": "长期业务约定由各对象合同及 004、120、221 持有。第 6 节逐项说明本计划的关闭依据、验证报告和固定原址责任。",
+        "previous_path": "docs/plans/227-compensation-relations.md"
+      }
     }
   ],
   "first_slice": {
@@ -34746,6 +34753,94 @@
         ],
         "limitations": [
           "真实旧库及原固定构建的备份由本树在仓外私有目录保管。"
+        ],
+        "follow_up": "docs/verification/227-pay-relations.md"
+      },
+      {
+        "path": "docs/verification/227-pay-relations.md",
+        "related_documents": [
+          "CHNHCM-004",
+          "CHNHCM-211",
+          "CHNHCM-216",
+          "CHNHCM-221",
+          "CHNHCM-227",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "5ce8ea7894031fb75bf233b7b5337904a6b8ab7a",
+        "working_tree": "clean",
+        "change_description": "薪标与计划及其配置、工资核定及下发、个人待遇与年度奖金的 20 列迁至具名关系，原始引用、顺序及历史查回同步切换。",
+        "environment": "C 固定树，独立 PostgreSQL 17.10、18.6 和多个原账本的恢复副本。default（4380/8380/54370）、m09-compensation-c（4521/8521/54521）。",
+        "scope": "20 列的原版逐键比较、三笔迁移与准入、真实角色及跨工资域采用、两处固定库与原书签。",
+        "purpose": "technical",
+        "conclusion": "20 列逐项通过旧库、新装、异常回滚、同库重试及原身份业务读取，两组固定原址保持可验。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "五套真实来源账本的薪酬下发、工资收件、逐笔采用和旧奖金，以及五个实际下游用例。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/pay-issuance-consumption.json"
+          },
+          {
+            "check": "六组连续浏览器的首轮未通过项及保留计划触发的待遇 404。",
+            "result": "failed",
+            "evidence": "docs/verification/data/227-compensation-relations/pay-browser-regressions.json"
+          },
+          {
+            "check": "同库保留原修订、按日选择核给待遇、原生键盘焦点与跨工资消费复验。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/pay-browser-regressions.json"
+          },
+          {
+            "check": "两种数据库新装、主线与各独立历史账本、三次注错和回滚后同库重试。",
+            "result": "passed",
+            "evidence": "docs/verification/227-pay-relations.md"
+          },
+          {
+            "check": "208、58 份工资和奖金原件以旧键对账，另有 40 份跨版本旧薪酬配置。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/keyed-comparison.json"
+          },
+          {
+            "check": "工资乱序重放测试直接取旧列，容量测试仍沿用旧查询路径和派生金额排序。",
+            "result": "failed",
+            "evidence": "docs/verification/227-pay-relations.md"
+          },
+          {
+            "check": "旧调薪原号不存在时，原 SQL 返回第一处外键错误，补充正式 upgrader 逐字段计数并在同一库复验。",
+            "result": "passed",
+            "evidence": "docs/verification/227-pay-relations.md"
+          },
+          {
+            "check": "三个迁移目录逐版差集、关系化字段归属、并发封口、现权、幂等及工资直接采用。",
+            "result": "passed",
+            "evidence": "docs/verification/227-pay-relations.md"
+          },
+          {
+            "check": "备份构建、数据和角色，恢复后用两个固定地址复查原书签及回执。",
+            "result": "passed",
+            "evidence": "docs/verification/227-pay-relations.md"
+          },
+          {
+            "check": "由原 4627 的安全管理 00059 升级，验证部分结构拒绝、00060 事务回滚、原账本与回执重放，再核对两处固定原址。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/pay-original59-upgrade.json"
+          },
+          {
+            "check": "核对业务目录每页可见范围、双倍率的四类办理与撤权返回，实测事务先提交的403及锁等待超时503。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/pay-catalog-and-revocation-tests.json"
+          },
+          {
+            "check": "在已经合入 00097 的实际主线上重验 20→10→5→0、原工资采用、两处固定原址及顺序。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/pay-final-checks.json"
+          }
+        ],
+        "limitations": [
+          "旧库备份、角色与原始应答留在仓外私有目录。公开附件仅含系统目录、合成示例或摘要。"
         ]
       },
       {

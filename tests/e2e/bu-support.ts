@@ -10,7 +10,9 @@ export async function open(page: Page, login = credentials.login) {
   await page.goto('/');
   await page.getByLabel('登录名').fill(login);
   await page.getByLabel('密码').fill(credentials.password);
+  const signedIn = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/session/login');
   await page.getByRole('button', { name: '登录', exact: true }).click();
+  expect((await signedIn).status()).toBe(200);
   await expect(page).toHaveURL(url => url.pathname === '/settings/organization/business-units');
   await expect(page.getByRole('heading', { level: 1, name: '业务单元', exact: true })).toBeVisible();
   await expect(page.getByRole('menu', { name: '应用', exact: true })).toBeHidden();

@@ -88,7 +88,7 @@ func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day stri
 					postRights[p.Assignment] = pr
 				}
 			}
-			rows, e := u.tx.Query(ctx, "SELECT id::text FROM compensation.plan WHERE instance_id=$1 AND enterprise_id=$2 ORDER BY code", s.Instance, u.enterprise.ID)
+			rows, e := u.tx.Query(ctx, activePlanIDsAt, s.Instance, u.enterprise.ID, day)
 			if e != nil {
 				return e
 			}
@@ -138,7 +138,7 @@ func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day stri
 			}
 			slices.SortStableFunc(out.Choices, func(a, b c.AllowanceChoice) int { return compareRank(a.RecommendationRank, b.RecommendationRank) })
 		}
-		rows, e := u.tx.Query(ctx, `SELECT r.fact FROM compensation.allowance_revision r JOIN compensation.allowance a ON (r.instance_id,r.source_id)=(a.instance_id,a.id)
+		rows, e := u.tx.Query(ctx, `SELECT compensation.allowance_decision(r) FROM compensation.allowance_revision r JOIN compensation.allowance a ON (r.instance_id,r.source_id)=(a.instance_id,a.id)
 WHERE a.instance_id=$1 AND a.person_id=$2 AND (a.term_id IS NULL OR a.term_id=$3) ORDER BY r.ordinal DESC`, s.Instance, term.Person, id)
 		if e != nil {
 			return e
@@ -188,7 +188,7 @@ func (s *Store) allowanceOriginal(ctx context.Context, u *unit, source, rev stri
 	if !f.ValidID(source) || !f.ValidID(rev) {
 		return out, unavailable()
 	}
-	err = u.tx.QueryRow(ctx, "SELECT fact FROM compensation.allowance_revision WHERE instance_id=$1 AND source_id=$2 AND id=$3", s.Instance, source, rev).Scan(&out)
+	err = u.tx.QueryRow(ctx, "SELECT compensation.allowance_decision(r) FROM compensation.allowance_revision r WHERE instance_id=$1 AND source_id=$2 AND id=$3", s.Instance, source, rev).Scan(&out)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, unavailable()
 	}
@@ -291,7 +291,7 @@ WHERE t.instance_id=$1 AND t.subject_id=$2 AND t.request_id=$3`, s.Instance, sub
 		}
 		var previous c.AllowanceDecision
 		if in.Source != "" {
-			e = u.tx.QueryRow(ctx, `SELECT r.fact FROM compensation.allowance a JOIN compensation.allowance_revision r ON (a.instance_id,a.id)=(r.instance_id,r.source_id)
+			e = u.tx.QueryRow(ctx, `SELECT compensation.allowance_decision(r) FROM compensation.allowance a JOIN compensation.allowance_revision r ON (a.instance_id,a.id)=(r.instance_id,r.source_id)
 WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND (a.term_id IS NULL OR a.term_id=$5) ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, in.Source, term.Person, in.Component, id).Scan(&previous)
 			if errors.Is(e, pgx.ErrNoRows) {
 				return unavailable()
@@ -402,7 +402,7 @@ WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND 
 			return e
 		}
 		out.RecordedAt = stamp.UTC().Format(time.RFC3339Nano)
-		if _, e = u.tx.Exec(ctx, "INSERT INTO compensation.allowance_revision(instance_id,source_id,id,from_date,plan_id,pay_assignment,fact) VALUES($1,$2,$3,$4,$5,$6,$7)", s.Instance, sid, rev, in.From, in.Plan, in.PayAssignment, out); e != nil {
+		if _, e = u.tx.Exec(ctx, "SELECT compensation.insert_allowance_decision($1,$2,$3,$4,$5,$6,$7)", s.Instance, sid, rev, in.From, in.Plan, in.PayAssignment, out); e != nil {
 			return e
 		}
 		if !in.Withdraw {

@@ -32,7 +32,7 @@ func (s *Store) loadPlan(ctx context.Context, u *unit, id string, lock bool) (st
 	if err != nil {
 		return
 	}
-	rows, err := u.tx.Query(ctx, `SELECT r.fact FROM compensation.plan_period p JOIN compensation.plan_revision r USING(instance_id,plan_id,record_id,revision) WHERE p.instance_id=$1 AND p.plan_id=$2 ORDER BY p.start_date`, s.Instance, id)
+	rows, err := u.tx.Query(ctx, `SELECT compensation.plan_record(r) FROM compensation.plan_period p JOIN compensation.plan_revision r USING(instance_id,plan_id,record_id,revision) WHERE p.instance_id=$1 AND p.plan_id=$2 ORDER BY p.start_date`, s.Instance, id)
 	if err != nil {
 		return state, err
 	}
@@ -246,10 +246,6 @@ func (s *Store) persistPlan(ctx context.Context, u *unit, state app.PlanState, c
 	if err != nil {
 		return err
 	}
-	actor, err := json.Marshal(op)
-	if err != nil {
-		return err
-	}
 	if state.Version == "" {
 		_, err = u.tx.Exec(ctx, "INSERT INTO compensation.plan(instance_id,enterprise_id,id,code,head) VALUES($1,$2,$3,$4,$5)", s.Instance, u.enterprise.ID, state.ID, state.Code, version)
 		var pe *pgconn.PgError
@@ -273,7 +269,7 @@ func (s *Store) persistPlan(ctx context.Context, u *unit, state app.PlanState, c
 			if e != nil {
 				return e
 			}
-			if _, e = u.tx.Exec(ctx, `INSERT INTO compensation.plan_revision(instance_id,plan_id,record_id,revision,fact) VALUES($1,$2,$3,$4,$5)`, s.Instance, state.ID, r.ID, r.Revision, raw); e != nil {
+			if _, e = u.tx.Exec(ctx, `SELECT compensation.insert_plan_record($1,$2,$3,$4,$5)`, s.Instance, state.ID, r.ID, r.Revision, raw); e != nil {
 				return e
 			}
 		}
@@ -304,7 +300,8 @@ func (s *Store) persistPlan(ctx context.Context, u *unit, state app.PlanState, c
 	if change.Previous != nil {
 		prevID, prevRev = change.Previous.ID, change.Previous.Revision
 	}
-	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.plan_version(instance_id,plan_id,id,predecessor,action,record_id,revision,previous_record_id,previous_revision,until_date,previous_until,operator) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, s.Instance, state.ID, version, optional(state.Version), action, change.Target.ID, change.Target.Revision, prevID, prevRev, optional(change.Until), optional(change.PreviousUntil), actor)
+	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.plan_version(instance_id,plan_id,id,predecessor,action,record_id,revision,previous_record_id,previous_revision,until_date,previous_until,
+ operator_subject,operator_name,operator_login,operator_kind,operator_evidence) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, s.Instance, state.ID, version, optional(state.Version), action, change.Target.ID, change.Target.Revision, prevID, prevRev, optional(change.Until), optional(change.PreviousUntil), op.SubjectID, op.DisplayName, op.Login, op.Kind, op.IdentityEvidence)
 	if err != nil {
 		return err
 	}
@@ -313,6 +310,6 @@ func (s *Store) persistPlan(ctx context.Context, u *unit, state app.PlanState, c
 			return err
 		}
 	}
-	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.plan_outbox VALUES($1,$2,$3,jsonb_build_object('type','CompensationPlanChanged','sourceVersion',$3::uuid,'recordId',$4::uuid))`, s.Instance, state.ID, version, change.Target.ID)
+	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.plan_outbox(instance_id,plan_id,version) VALUES($1,$2,$3)`, s.Instance, state.ID, version)
 	return err
 }

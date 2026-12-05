@@ -2,7 +2,7 @@
 
 ## 1 范围与开工证据
 
-开工主线为 `69c62463d93e08ac13705b5a473643028551549f`，受测产品为 `ef5d8f779d69d7e8178f034b81b948bd2c80ccc4`。本批领用公共迁移 00090，依赖 00085。C 树共认领 25 列，本页核对调薪 5 列。其余 20 列按原分工登记。[开工清单](../plans/227-compensation-relations.md#column-design) · [前向迁移](../../db/migrations/00090_raise_cycle_relations.sql)
+开工主线为 `69c62463d93e08ac13705b5a473643028551549f`，受测产品为 `ef5d8f779d69d7e8178f034b81b948bd2c80ccc4`。本批领用公共迁移 00090，依赖 00085。C 树共认领 25 列，本页核对调薪 5 列。其余 20 列按原分工登记。[开工清单](../archive/plans/227-compensation-relations.md#column-design) · [前向迁移](../../db/migrations/00090_raise_cycle_relations.sql)
 
 用 004 第 2 节的系统目录 SQL 从开工库和候选库导出。00001—00088 实测 131 列。在相同账本增加 00090 后实测 126 列。两份导出以完整 schema、表、列及类型排序，差集只有下表五行，新增 0 行。另从原分支账本升级到最新时，两项早先的人员证件退出、两项授权归因加入，与开工主线一致。[开工 TSV](data/517-document-columns/after-00088.tsv) · [00090 实库 TSV](data/227-compensation-relations/after-00090.tsv) · [目录 SQL](004-jsonb-column-review.md#2-如何复查物理列)
 
@@ -16,7 +16,7 @@
 
 ## 2 方案及迁移复审
 
-第一轮在方案 `24f85f2b6bc11ce408a39c39f1523151540132eb` 检查建册、测算、预算、确认、工资采用、旧版读取及撤权。发现同一拨付号可支持两条不同增资理由，逐版以序位认定增资行，另以拨付号认定该版的预算占用。合同预期包括后补基薪不会改写建册依据，同行版本的预占、释放、确认须各自恢复当时成员和顺序。[逐列方案](../plans/227-compensation-relations.md#column-design) · [分配及两池用例](../../internal/bootstrap/raise_allocation_integration_test.go)
+第一轮在方案 `24f85f2b6bc11ce408a39c39f1523151540132eb` 检查建册、测算、预算、确认、工资采用、旧版读取及撤权。发现同一拨付号可支持两条不同增资理由，逐版以序位认定增资行，另以拨付号认定该版的预算占用。合同预期包括后补基薪不会改写建册依据，同行版本的预占、释放、确认须各自恢复当时成员和顺序。[逐列方案](../archive/plans/227-compensation-relations.md#column-design) · [分配及两池用例](../../internal/bootstrap/raise_allocation_integration_test.go)
 
 第二轮对照 `880c582beeac72227bb3dcf3fb1c64d430a5a7b3` 的 SQL、Go 存储、存储准入、回执共用入口、工资消费者及直接读库的用例。原池及预算流水持有独立事实。每个新明细用复合外键指向确切分配版，触发器拒绝事后补行、修改或删除，事务结束时校验成员数与序位。原提交摘要仍在原主体、原号下判断，异内容冲突先于再次执行业务。首轮存储回归发现同一连接再次校验账本时临时函数重名。00090 在使用后显式删除该函数，覆盖相同连接再次迁移。首轮本地 CI 预检发现三个域的 sqlc 模型尚未同步，提交 `ef5d8f7` 重建了生成物。[迁移](../../db/migrations/00090_raise_cycle_relations.sql) · [回执共用入口](../../internal/platform/dbtx/receipt.go) · [升级回归](../../internal/bootstrap/raise_relation_upgrade_integration_test.go)
 

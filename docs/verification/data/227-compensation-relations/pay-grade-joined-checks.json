@@ -1,0 +1,1883 @@
+{
+  "product": "5ce8ea7894031fb75bf233b7b5337904a6b8ab7a",
+  "two_source_names": {
+    "D_before_C": "pr94f9d40cdb3",
+    "C_before_D": "c2rf7b4bcbboth0"
+  },
+  "two_original_source_keys": {
+    "pr94f9d40cdb3": {
+      "old_ledger": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        97,
+        98,
+        99,
+        100,
+        101,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111
+      ],
+      "c_originals": 208,
+      "worktime_revisions": 7,
+      "payroll": {
+        "trial": 27,
+        "inbox": 24,
+        "adoption": 24,
+        "bonus_adoption": 0,
+        "time_adoption": 4
+      }
+    },
+    "c2rf7b4bcbboth0": {
+      "old_ledger": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111
+      ],
+      "c_originals": 208,
+      "worktime_revisions": 7,
+      "payroll": {
+        "trial": 27,
+        "inbox": 24,
+        "adoption": 24,
+        "bonus_adoption": 0,
+        "time_adoption": 4
+      }
+    }
+  },
+  "distinct_ledgers": 28,
+  "nonempty_sources": 30,
+  "mixed_grade_and_pay_order_cases": [
+    "released_raise_quota_before_grade",
+    "released_grade_raise_before_pay_relations",
+    "released_grade_before_raise",
+    "released_pay_relations_before_grade"
+  ],
+  "local_all_ledger_cases": {
+    "product": "5ce8ea7894031fb75bf233b7b5337904a6b8ab7a",
+    "source_file_sha256": "4339b2e735f0ebd252dd5d31aed80ba9df4ee7f7c89de54070d3e8ce4446d9d0",
+    "partitions": [
+      {
+        "group": 1,
+        "command": [
+          "go",
+          "test",
+          "-count=1",
+          "-v",
+          "-tags=integration",
+          "-timeout=90m",
+          "./internal/bootstrap",
+          "-run",
+          "^TestCompensationUpgradeFromReleasedLedgers$/^(assignment_policy_on_worktime|worktime_publication_release|assignment_policy_without_time|profile_without_time|legal_purpose_and_policy_release|classification_before_policy|raise_relations_before_worktime|assignment_policy_and_purpose_on_worktime|raise_and_job_position_before_payroll_originals|classification_on_complete_base_without_purpose|released_classification_before_personnel|released_quota_before_raise|released_raise_quota_before_grade|raise_payroll_before_employment_sources|merged_before_mandate_revocation|before_trial_save_order|offer_query_release|offer_query_with_worksheet_and_closure|raise_worksheet_release|raise_allocation_release|main_before_bonus|pay_scope_after_recommendations|settlement_release|member_calendar_release|role_dates_and_member_calendar|address_types_retry_after_grade_rates|address_periods_retry_after_grade_rates|main_before_security_management|before_salary_history|directed_query_release|main_before_catalog_deletion|catalog_deletion_retry_after_query)$"
+        ],
+        "sha256": "6843e3e4b7f20086328b4669c921d794c533c8c374247f0369a49f04762ac2b1",
+        "results": [
+          [
+            "PASS",
+            "assignment_policy_on_worktime",
+            "108.49s"
+          ],
+          [
+            "PASS",
+            "worktime_publication_release",
+            "106.72s"
+          ],
+          [
+            "PASS",
+            "assignment_policy_without_time",
+            "93.39s"
+          ],
+          [
+            "PASS",
+            "profile_without_time",
+            "97.71s"
+          ],
+          [
+            "PASS",
+            "legal_purpose_and_policy_release",
+            "90.82s"
+          ],
+          [
+            "PASS",
+            "classification_before_policy",
+            "101.16s"
+          ],
+          [
+            "PASS",
+            "raise_relations_before_worktime",
+            "92.91s"
+          ],
+          [
+            "PASS",
+            "assignment_policy_and_purpose_on_worktime",
+            "103.22s"
+          ],
+          [
+            "PASS",
+            "raise_and_job_position_before_payroll_originals",
+            "94.80s"
+          ],
+          [
+            "PASS",
+            "classification_on_complete_base_without_purpose",
+            "75.32s"
+          ],
+          [
+            "PASS",
+            "released_classification_before_personnel",
+            "80.58s"
+          ],
+          [
+            "PASS",
+            "released_quota_before_raise",
+            "80.18s"
+          ],
+          [
+            "PASS",
+            "released_raise_quota_before_grade",
+            "77.18s"
+          ],
+          [
+            "PASS",
+            "raise_payroll_before_employment_sources",
+            "84.24s"
+          ],
+          [
+            "PASS",
+            "merged_before_mandate_revocation",
+            "80.90s"
+          ],
+          [
+            "PASS",
+            "before_trial_save_order",
+            "61.82s"
+          ],
+          [
+            "PASS",
+            "offer_query_release",
+            "71.30s"
+          ],
+          [
+            "PASS",
+            "offer_query_with_worksheet_and_closure",
+            "64.02s"
+          ],
+          [
+            "PASS",
+            "raise_worksheet_release",
+            "63.44s"
+          ],
+          [
+            "PASS",
+            "raise_allocation_release",
+            "63.64s"
+          ],
+          [
+            "PASS",
+            "main_before_bonus",
+            "69.39s"
+          ],
+          [
+            "PASS",
+            "pay_scope_after_recommendations",
+            "74.84s"
+          ],
+          [
+            "PASS",
+            "settlement_release",
+            "68.72s"
+          ],
+          [
+            "PASS",
+            "member_calendar_release",
+            "57.25s"
+          ],
+          [
+            "PASS",
+            "role_dates_and_member_calendar",
+            "55.90s"
+          ],
+          [
+            "PASS",
+            "address_types_retry_after_grade_rates",
+            "55.31s"
+          ],
+          [
+            "PASS",
+            "address_periods_retry_after_grade_rates",
+            "62.17s"
+          ],
+          [
+            "PASS",
+            "main_before_security_management",
+            "59.96s"
+          ],
+          [
+            "PASS",
+            "before_salary_history",
+            "55.56s"
+          ],
+          [
+            "PASS",
+            "directed_query_release",
+            "55.99s"
+          ],
+          [
+            "PASS",
+            "main_before_catalog_deletion",
+            "53.03s"
+          ],
+          [
+            "PASS",
+            "catalog_deletion_retry_after_query",
+            "54.15s"
+          ]
+        ]
+      },
+      {
+        "group": 2,
+        "command": [
+          "go",
+          "test",
+          "-count=1",
+          "-v",
+          "-tags=integration",
+          "-timeout=90m",
+          "./internal/bootstrap",
+          "-run",
+          "^TestCompensationUpgradeFromReleasedLedgers$/^(purpose_on_worktime|standalone_purpose_columns|released_assignment_policy|recruiting_without_profile|personnel_employment_before_legal_purpose|combined_worktime_and_purpose|raise_relations_with_worktime|raise_with_purpose_and_classification|released_payroll_access_originals_before_raise|released_job_position_before_personnel|released_personnel_before_classification|released_raise_before_quota|released_grade_raise_before_pay_relations|main_before_document_columns|department_grants_release|last_pre_attribution_release|offer_query_with_worksheet|offer_query_with_allocation|bonus_revisions_release|worksheet_with_closure|pay_scope_release|main_77_before_pay_scope|settlement_before_role_dates|recommendation_release_before_role_dates|single_calendar_release|compensation_plans_release|combined_release_before_periods|main_before_address_revision_links|before_unified_log_query|directed_query_retry_after_salary_history|catalog_deletion_release|main_before_role_dates)$"
+        ],
+        "sha256": "9b722020e4737543103ae6f7aaab4510553045d37f263af5804d28182aed33bc",
+        "results": [
+          [
+            "PASS",
+            "purpose_on_worktime",
+            "112.09s"
+          ],
+          [
+            "PASS",
+            "standalone_purpose_columns",
+            "105.38s"
+          ],
+          [
+            "PASS",
+            "released_assignment_policy",
+            "93.58s"
+          ],
+          [
+            "PASS",
+            "recruiting_without_profile",
+            "98.02s"
+          ],
+          [
+            "PASS",
+            "personnel_employment_before_legal_purpose",
+            "97.52s"
+          ],
+          [
+            "PASS",
+            "combined_worktime_and_purpose",
+            "98.62s"
+          ],
+          [
+            "PASS",
+            "raise_relations_with_worktime",
+            "95.76s"
+          ],
+          [
+            "PASS",
+            "raise_with_purpose_and_classification",
+            "101.14s"
+          ],
+          [
+            "PASS",
+            "released_payroll_access_originals_before_raise",
+            "92.38s"
+          ],
+          [
+            "PASS",
+            "released_job_position_before_personnel",
+            "77.26s"
+          ],
+          [
+            "PASS",
+            "released_personnel_before_classification",
+            "78.14s"
+          ],
+          [
+            "PASS",
+            "released_raise_before_quota",
+            "80.59s"
+          ],
+          [
+            "PASS",
+            "released_grade_raise_before_pay_relations",
+            "76.54s"
+          ],
+          [
+            "PASS",
+            "main_before_document_columns",
+            "85.24s"
+          ],
+          [
+            "PASS",
+            "department_grants_release",
+            "76.05s"
+          ],
+          [
+            "PASS",
+            "last_pre_attribution_release",
+            "59.78s"
+          ],
+          [
+            "PASS",
+            "offer_query_with_worksheet",
+            "69.18s"
+          ],
+          [
+            "PASS",
+            "offer_query_with_allocation",
+            "67.51s"
+          ],
+          [
+            "PASS",
+            "bonus_revisions_release",
+            "65.38s"
+          ],
+          [
+            "PASS",
+            "worksheet_with_closure",
+            "61.75s"
+          ],
+          [
+            "PASS",
+            "pay_scope_release",
+            "69.85s"
+          ],
+          [
+            "PASS",
+            "main_77_before_pay_scope",
+            "71.40s"
+          ],
+          [
+            "PASS",
+            "settlement_before_role_dates",
+            "70.13s"
+          ],
+          [
+            "PASS",
+            "recommendation_release_before_role_dates",
+            "58.02s"
+          ],
+          [
+            "PASS",
+            "single_calendar_release",
+            "55.32s"
+          ],
+          [
+            "PASS",
+            "compensation_plans_release",
+            "56.44s"
+          ],
+          [
+            "PASS",
+            "combined_release_before_periods",
+            "61.75s"
+          ],
+          [
+            "PASS",
+            "main_before_address_revision_links",
+            "60.64s"
+          ],
+          [
+            "PASS",
+            "before_unified_log_query",
+            "55.06s"
+          ],
+          [
+            "PASS",
+            "directed_query_retry_after_salary_history",
+            "57.33s"
+          ],
+          [
+            "PASS",
+            "catalog_deletion_release",
+            "54.09s"
+          ],
+          [
+            "PASS",
+            "main_before_role_dates",
+            "52.63s"
+          ]
+        ]
+      },
+      {
+        "group": 3,
+        "command": [
+          "go",
+          "test",
+          "-count=1",
+          "-v",
+          "-tags=integration",
+          "-timeout=90m",
+          "./internal/bootstrap",
+          "-run",
+          "^TestCompensationUpgradeFromReleasedLedgers$/^(standalone_policy_columns|published_time_89|personnel_employment_without_policy|employment_without_recruiting|worktime_policy_and_purpose|standalone_classification_with_purpose|raise_with_assignment_policy|raise_with_position_sources|job_originals_with_raise_and_classification|released_personnel_before_job_position|released_employment_payroll_before_raise|released_grade_before_raise|released_pay_relations_before_grade|personnel_document_release|before_population_reads|main_before_department_grants|offer_query_with_closure|raise_and_close_before_offer_query|bonus_close_release|annual_bonus_release|pay_scope_after_member_calendar|product_225_release|reconciliation_before_role_dates|role_dates_release|address_types_release|address_periods_release|combined_address_periods|main_before_operation_audit|before_payroll_trial|payroll_trial_release|catalog_deletion_retry_after_salary_history|assignment_policy_requires_88)$"
+        ],
+        "sha256": "89751b916a8c7cdba93332cf8f0041bf916e65223a659bbe6baf73550b4a9556",
+        "results": [
+          [
+            "PASS",
+            "assignment_policy_requires_88",
+            "41.19s"
+          ],
+          [
+            "PASS",
+            "standalone_policy_columns",
+            "108.81s"
+          ],
+          [
+            "PASS",
+            "published_time_89",
+            "97.89s"
+          ],
+          [
+            "PASS",
+            "personnel_employment_without_policy",
+            "96.73s"
+          ],
+          [
+            "PASS",
+            "employment_without_recruiting",
+            "92.18s"
+          ],
+          [
+            "PASS",
+            "worktime_policy_and_purpose",
+            "96.54s"
+          ],
+          [
+            "PASS",
+            "standalone_classification_with_purpose",
+            "102.27s"
+          ],
+          [
+            "PASS",
+            "raise_with_assignment_policy",
+            "90.37s"
+          ],
+          [
+            "PASS",
+            "raise_with_position_sources",
+            "98.83s"
+          ],
+          [
+            "PASS",
+            "job_originals_with_raise_and_classification",
+            "88.49s"
+          ],
+          [
+            "PASS",
+            "released_personnel_before_job_position",
+            "73.41s"
+          ],
+          [
+            "PASS",
+            "released_employment_payroll_before_raise",
+            "86.10s"
+          ],
+          [
+            "PASS",
+            "released_grade_before_raise",
+            "81.56s"
+          ],
+          [
+            "PASS",
+            "released_pay_relations_before_grade",
+            "75.53s"
+          ],
+          [
+            "PASS",
+            "personnel_document_release",
+            "84.87s"
+          ],
+          [
+            "PASS",
+            "before_population_reads",
+            "72.09s"
+          ],
+          [
+            "PASS",
+            "main_before_department_grants",
+            "62.80s"
+          ],
+          [
+            "PASS",
+            "offer_query_with_closure",
+            "68.06s"
+          ],
+          [
+            "PASS",
+            "raise_and_close_before_offer_query",
+            "66.23s"
+          ],
+          [
+            "PASS",
+            "bonus_close_release",
+            "63.45s"
+          ],
+          [
+            "PASS",
+            "annual_bonus_release",
+            "64.11s"
+          ],
+          [
+            "PASS",
+            "pay_scope_after_member_calendar",
+            "71.92s"
+          ],
+          [
+            "PASS",
+            "product_225_release",
+            "70.72s"
+          ],
+          [
+            "PASS",
+            "reconciliation_before_role_dates",
+            "65.18s"
+          ],
+          [
+            "PASS",
+            "role_dates_release",
+            "55.93s"
+          ],
+          [
+            "PASS",
+            "address_types_release",
+            "55.15s"
+          ],
+          [
+            "PASS",
+            "address_periods_release",
+            "57.60s"
+          ],
+          [
+            "PASS",
+            "combined_address_periods",
+            "61.63s"
+          ],
+          [
+            "PASS",
+            "main_before_operation_audit",
+            "59.89s"
+          ],
+          [
+            "PASS",
+            "before_payroll_trial",
+            "55.16s"
+          ],
+          [
+            "PASS",
+            "payroll_trial_release",
+            "55.60s"
+          ],
+          [
+            "PASS",
+            "catalog_deletion_retry_after_salary_history",
+            "53.29s"
+          ]
+        ]
+      }
+    ],
+    "cases": [
+      [
+        "PASS",
+        "assignment_policy_on_worktime",
+        "108.49s"
+      ],
+      [
+        "PASS",
+        "worktime_publication_release",
+        "106.72s"
+      ],
+      [
+        "PASS",
+        "assignment_policy_without_time",
+        "93.39s"
+      ],
+      [
+        "PASS",
+        "profile_without_time",
+        "97.71s"
+      ],
+      [
+        "PASS",
+        "legal_purpose_and_policy_release",
+        "90.82s"
+      ],
+      [
+        "PASS",
+        "classification_before_policy",
+        "101.16s"
+      ],
+      [
+        "PASS",
+        "raise_relations_before_worktime",
+        "92.91s"
+      ],
+      [
+        "PASS",
+        "assignment_policy_and_purpose_on_worktime",
+        "103.22s"
+      ],
+      [
+        "PASS",
+        "raise_and_job_position_before_payroll_originals",
+        "94.80s"
+      ],
+      [
+        "PASS",
+        "classification_on_complete_base_without_purpose",
+        "75.32s"
+      ],
+      [
+        "PASS",
+        "released_classification_before_personnel",
+        "80.58s"
+      ],
+      [
+        "PASS",
+        "released_quota_before_raise",
+        "80.18s"
+      ],
+      [
+        "PASS",
+        "released_raise_quota_before_grade",
+        "77.18s"
+      ],
+      [
+        "PASS",
+        "raise_payroll_before_employment_sources",
+        "84.24s"
+      ],
+      [
+        "PASS",
+        "merged_before_mandate_revocation",
+        "80.90s"
+      ],
+      [
+        "PASS",
+        "before_trial_save_order",
+        "61.82s"
+      ],
+      [
+        "PASS",
+        "offer_query_release",
+        "71.30s"
+      ],
+      [
+        "PASS",
+        "offer_query_with_worksheet_and_closure",
+        "64.02s"
+      ],
+      [
+        "PASS",
+        "raise_worksheet_release",
+        "63.44s"
+      ],
+      [
+        "PASS",
+        "raise_allocation_release",
+        "63.64s"
+      ],
+      [
+        "PASS",
+        "main_before_bonus",
+        "69.39s"
+      ],
+      [
+        "PASS",
+        "pay_scope_after_recommendations",
+        "74.84s"
+      ],
+      [
+        "PASS",
+        "settlement_release",
+        "68.72s"
+      ],
+      [
+        "PASS",
+        "member_calendar_release",
+        "57.25s"
+      ],
+      [
+        "PASS",
+        "role_dates_and_member_calendar",
+        "55.90s"
+      ],
+      [
+        "PASS",
+        "address_types_retry_after_grade_rates",
+        "55.31s"
+      ],
+      [
+        "PASS",
+        "address_periods_retry_after_grade_rates",
+        "62.17s"
+      ],
+      [
+        "PASS",
+        "main_before_security_management",
+        "59.96s"
+      ],
+      [
+        "PASS",
+        "before_salary_history",
+        "55.56s"
+      ],
+      [
+        "PASS",
+        "directed_query_release",
+        "55.99s"
+      ],
+      [
+        "PASS",
+        "main_before_catalog_deletion",
+        "53.03s"
+      ],
+      [
+        "PASS",
+        "catalog_deletion_retry_after_query",
+        "54.15s"
+      ],
+      [
+        "PASS",
+        "purpose_on_worktime",
+        "112.09s"
+      ],
+      [
+        "PASS",
+        "standalone_purpose_columns",
+        "105.38s"
+      ],
+      [
+        "PASS",
+        "released_assignment_policy",
+        "93.58s"
+      ],
+      [
+        "PASS",
+        "recruiting_without_profile",
+        "98.02s"
+      ],
+      [
+        "PASS",
+        "personnel_employment_before_legal_purpose",
+        "97.52s"
+      ],
+      [
+        "PASS",
+        "combined_worktime_and_purpose",
+        "98.62s"
+      ],
+      [
+        "PASS",
+        "raise_relations_with_worktime",
+        "95.76s"
+      ],
+      [
+        "PASS",
+        "raise_with_purpose_and_classification",
+        "101.14s"
+      ],
+      [
+        "PASS",
+        "released_payroll_access_originals_before_raise",
+        "92.38s"
+      ],
+      [
+        "PASS",
+        "released_job_position_before_personnel",
+        "77.26s"
+      ],
+      [
+        "PASS",
+        "released_personnel_before_classification",
+        "78.14s"
+      ],
+      [
+        "PASS",
+        "released_raise_before_quota",
+        "80.59s"
+      ],
+      [
+        "PASS",
+        "released_grade_raise_before_pay_relations",
+        "76.54s"
+      ],
+      [
+        "PASS",
+        "main_before_document_columns",
+        "85.24s"
+      ],
+      [
+        "PASS",
+        "department_grants_release",
+        "76.05s"
+      ],
+      [
+        "PASS",
+        "last_pre_attribution_release",
+        "59.78s"
+      ],
+      [
+        "PASS",
+        "offer_query_with_worksheet",
+        "69.18s"
+      ],
+      [
+        "PASS",
+        "offer_query_with_allocation",
+        "67.51s"
+      ],
+      [
+        "PASS",
+        "bonus_revisions_release",
+        "65.38s"
+      ],
+      [
+        "PASS",
+        "worksheet_with_closure",
+        "61.75s"
+      ],
+      [
+        "PASS",
+        "pay_scope_release",
+        "69.85s"
+      ],
+      [
+        "PASS",
+        "main_77_before_pay_scope",
+        "71.40s"
+      ],
+      [
+        "PASS",
+        "settlement_before_role_dates",
+        "70.13s"
+      ],
+      [
+        "PASS",
+        "recommendation_release_before_role_dates",
+        "58.02s"
+      ],
+      [
+        "PASS",
+        "single_calendar_release",
+        "55.32s"
+      ],
+      [
+        "PASS",
+        "compensation_plans_release",
+        "56.44s"
+      ],
+      [
+        "PASS",
+        "combined_release_before_periods",
+        "61.75s"
+      ],
+      [
+        "PASS",
+        "main_before_address_revision_links",
+        "60.64s"
+      ],
+      [
+        "PASS",
+        "before_unified_log_query",
+        "55.06s"
+      ],
+      [
+        "PASS",
+        "directed_query_retry_after_salary_history",
+        "57.33s"
+      ],
+      [
+        "PASS",
+        "catalog_deletion_release",
+        "54.09s"
+      ],
+      [
+        "PASS",
+        "main_before_role_dates",
+        "52.63s"
+      ],
+      [
+        "PASS",
+        "assignment_policy_requires_88",
+        "41.19s"
+      ],
+      [
+        "PASS",
+        "standalone_policy_columns",
+        "108.81s"
+      ],
+      [
+        "PASS",
+        "published_time_89",
+        "97.89s"
+      ],
+      [
+        "PASS",
+        "personnel_employment_without_policy",
+        "96.73s"
+      ],
+      [
+        "PASS",
+        "employment_without_recruiting",
+        "92.18s"
+      ],
+      [
+        "PASS",
+        "worktime_policy_and_purpose",
+        "96.54s"
+      ],
+      [
+        "PASS",
+        "standalone_classification_with_purpose",
+        "102.27s"
+      ],
+      [
+        "PASS",
+        "raise_with_assignment_policy",
+        "90.37s"
+      ],
+      [
+        "PASS",
+        "raise_with_position_sources",
+        "98.83s"
+      ],
+      [
+        "PASS",
+        "job_originals_with_raise_and_classification",
+        "88.49s"
+      ],
+      [
+        "PASS",
+        "released_personnel_before_job_position",
+        "73.41s"
+      ],
+      [
+        "PASS",
+        "released_employment_payroll_before_raise",
+        "86.10s"
+      ],
+      [
+        "PASS",
+        "released_grade_before_raise",
+        "81.56s"
+      ],
+      [
+        "PASS",
+        "released_pay_relations_before_grade",
+        "75.53s"
+      ],
+      [
+        "PASS",
+        "personnel_document_release",
+        "84.87s"
+      ],
+      [
+        "PASS",
+        "before_population_reads",
+        "72.09s"
+      ],
+      [
+        "PASS",
+        "main_before_department_grants",
+        "62.80s"
+      ],
+      [
+        "PASS",
+        "offer_query_with_closure",
+        "68.06s"
+      ],
+      [
+        "PASS",
+        "raise_and_close_before_offer_query",
+        "66.23s"
+      ],
+      [
+        "PASS",
+        "bonus_close_release",
+        "63.45s"
+      ],
+      [
+        "PASS",
+        "annual_bonus_release",
+        "64.11s"
+      ],
+      [
+        "PASS",
+        "pay_scope_after_member_calendar",
+        "71.92s"
+      ],
+      [
+        "PASS",
+        "product_225_release",
+        "70.72s"
+      ],
+      [
+        "PASS",
+        "reconciliation_before_role_dates",
+        "65.18s"
+      ],
+      [
+        "PASS",
+        "role_dates_release",
+        "55.93s"
+      ],
+      [
+        "PASS",
+        "address_types_release",
+        "55.15s"
+      ],
+      [
+        "PASS",
+        "address_periods_release",
+        "57.60s"
+      ],
+      [
+        "PASS",
+        "combined_address_periods",
+        "61.63s"
+      ],
+      [
+        "PASS",
+        "main_before_operation_audit",
+        "59.89s"
+      ],
+      [
+        "PASS",
+        "before_payroll_trial",
+        "55.16s"
+      ],
+      [
+        "PASS",
+        "payroll_trial_release",
+        "55.60s"
+      ],
+      [
+        "PASS",
+        "catalog_deletion_retry_after_salary_history",
+        "53.29s"
+      ]
+    ]
+  },
+  "pg17_original59": {
+    "product": "5ce8ea7894031fb75bf233b7b5337904a6b8ab7a",
+    "compiled_from_fixed_tree": true,
+    "image_only_fixture_override": true,
+    "image": "docker.m.daocloud.io/library/postgres@sha256:a426e44bac0b759c95894d68e1a0ac03ecc20b619f498a91aae373bf06d8508d",
+    "postgres": "17.10 (Debian 17.10-1.pgdg13+1)",
+    "compiled_sha256": "695771b76ec1150e6e6583168c88dd88892f993e5ca5ee3e2660811219b1381a",
+    "actual": [
+      [
+        "PASS",
+        "TestAccessManagementUpgradeFromOriginal59",
+        "116.82s"
+      ]
+    ],
+    "log_sha256": "9cc0051fb6cb7ddde76327e0d331b2f4dce5409fde00dfad7844f735c6e42475"
+  },
+  "real_18_management_grade_hire": {
+    "product": "5ce8ea7894031fb75bf233b7b5337904a6b8ab7a",
+    "actual": [
+      [
+        "PASS",
+        "TestAccessManagementUpgradeFromOriginal59",
+        "170.54s"
+      ],
+      [
+        "PASS",
+        "TestCompensationPlanGradeChangeAndOriginalScope",
+        "158.28s"
+      ],
+      [
+        "PASS",
+        "TestStaffing318HireAndPromotionGradeCandidates",
+        "252.05s"
+      ]
+    ],
+    "command": [
+      "go",
+      "test",
+      "-tags=integration",
+      "-count=1",
+      "-timeout=40m",
+      "-v",
+      "./internal/bootstrap",
+      "-run",
+      "^(TestAccessManagementUpgradeFromOriginal59|TestCompensationPlanGradeChangeAndOriginalScope|TestStaffing318HireAndPromotionGradeCandidates)$"
+    ],
+    "sha256": "e064b1d5816bd5a8ea76068e6c28469e29683acce463009183943637d3897adf"
+  },
+  "real_BU": {
+    "revocation": {
+      "product": "5ce8ea7894031fb75bf233b7b5337904a6b8ab7a",
+      "actual": [
+        [
+          "PASS",
+          "TestBURevocationOrderingAndStrictInput",
+          "175.33s"
+        ],
+        [
+          "PASS",
+          "TestBURevocationOrderingAndStrictInput",
+          "148.21s"
+        ],
+        [
+          "PASS",
+          "TestBURevocationOrderingAndStrictInput",
+          "153.94s"
+        ]
+      ],
+      "command": [
+        "go",
+        "test",
+        "-tags=integration",
+        "-count=3",
+        "-timeout=40m",
+        "-v",
+        "./tests/integration",
+        "-run",
+        "^(TestBURevocationOrderingAndStrictInput)$"
+      ],
+      "sha256": "64253ba406d69181565ad6ccff90545acd4159a73f37232440e7f23375ef619d"
+    },
+    "other_waiters": {
+      "product": "5ce8ea7894031fb75bf233b7b5337904a6b8ab7a",
+      "actual": [
+        [
+          "PASS",
+          "TestBUCommitVisibilityAndRevocationOrdering",
+          "142.04s"
+        ],
+        [
+          "PASS",
+          "TestTimelineClientCancellationReleasesLocks",
+          "371.12s"
+        ]
+      ],
+      "command": [
+        "go",
+        "test",
+        "-tags=integration",
+        "-count=1",
+        "-timeout=40m",
+        "-v",
+        "./tests/integration",
+        "-run",
+        "^(TestBUCommitVisibilityAndRevocationOrdering|TestTimelineClientCancellationReleasesLocks)$"
+      ],
+      "sha256": "dc9600f5fb4ec06ad2a7dfdc3886de074768c72ab7444cbf47269364117a411e"
+    }
+  },
+  "catalog_hire_correction_browser": {
+    "business_cases": [
+      "M04 同日转正晋升调动、从登记撤销 1440x900",
+      "M04 同日转正晋升调动、从登记撤销 原生200%",
+      "M05 录用预留与本人接受 1440x900",
+      "M05 录用预留与本人接受 原生200%",
+      "原生 200% 四类办理入口后退与失权还焦",
+      "四类办理入口后退和真实撤权，返回原页原行及滚动位置",
+      "统一入口一次保存名称日期分类，原日默认、旧来源及逐项日志准确（原生 200%）"
+    ],
+    "prerequisites": [
+      "140 企业首条后移预览跨闰日，取消后保留来源",
+      "304 企业更名保持部门当前及历史路径独立",
+      "304 查询者在桌面查看唯一企业、记录与历史只读",
+      "304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+      "304 草稿取消、冲突重读和丢失响应查回"
+    ],
+    "attempts": [
+      {
+        "attempt": 1,
+        "exit": 1,
+        "cases": [
+          {
+            "title": "140 企业首条后移预览跨闰日，取消后保留来源",
+            "status": "passed",
+            "project": "enterprise-maintenance"
+          },
+          {
+            "title": "304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+            "status": "passed",
+            "project": "enterprise-maintenance"
+          },
+          {
+            "title": "304 草稿取消、冲突重读和丢失响应查回",
+            "status": "passed",
+            "project": "enterprise-maintenance"
+          },
+          {
+            "title": "304 查询者在桌面查看唯一企业、记录与历史只读",
+            "status": "passed",
+            "project": "enterprise-maintenance"
+          },
+          {
+            "title": "304 企业更名保持部门当前及历史路径独立",
+            "status": "passed",
+            "project": "enterprise-maintenance"
+          },
+          {
+            "title": "M04 同日转正晋升调动、从登记撤销 1440x900",
+            "status": "passed",
+            "project": "chromium"
+          },
+          {
+            "title": "M04 同日转正晋升调动、从登记撤销 原生200%",
+            "status": "failed",
+            "project": "chromium"
+          },
+          {
+            "title": "M05 录用预留与本人接受 1440x900",
+            "status": "passed",
+            "project": "chromium"
+          },
+          {
+            "title": "M05 录用预留与本人接受 原生200%",
+            "status": "failed",
+            "project": "chromium"
+          },
+          {
+            "title": "四类办理入口后退和真实撤权，返回原页原行及滚动位置",
+            "status": "passed",
+            "project": "chromium"
+          },
+          {
+            "title": "原生 200% 四类办理入口后退与失权还焦",
+            "status": "passed",
+            "project": "chromium"
+          },
+          {
+            "title": "统一入口一次保存名称日期分类，原日默认、旧来源及逐项日志准确（原生 200%）",
+            "status": "passed",
+            "project": "chromium"
+          }
+        ],
+        "sha256": "d2c01069c7a4e18268ff6d597f21790c3dac6ec88b9e75fc516c1593215525b3",
+        "executed_selection_arguments": [
+          "playwright",
+          "test",
+          "--config",
+          "tests/e2e/playwright.config.ts",
+          "tests/e2e/object-catalog.spec.ts",
+          "tests/e2e/first-hire.spec.ts",
+          "tests/e2e/unified-correction.spec.ts",
+          "--grep",
+          "(?:M05\\ 录用预留与本人接受\\ 1440x900|M04\\ 同日转正晋升调动、从登记撤销\\ 原生200%|原生\\ 200%\\ 四类办理入口后退与失权还焦|统一入口一次保存名称日期分类，原日默认、旧来源及逐项日志准确（原生\\ 200%）|M05\\ 录用预留与本人接受\\ 原生200%|四类办理入口后退和真实撤权，返回原页原行及滚动位置|M04\\ 同日转正晋升调动、从登记撤销\\ 1440x900)$"
+        ]
+      },
+      {
+        "attempt": 2,
+        "exit": 0,
+        "cases": [
+          {
+            "title": "140 企业首条后移预览跨闰日，取消后保留来源",
+            "status": "passed",
+            "project": "enterprise-maintenance"
+          },
+          {
+            "title": "304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+            "status": "passed",
+            "project": "enterprise-maintenance"
+          },
+          {
+            "title": "304 草稿取消、冲突重读和丢失响应查回",
+            "status": "passed",
+            "project": "enterprise-maintenance"
+          },
+          {
+            "title": "304 查询者在桌面查看唯一企业、记录与历史只读",
+            "status": "passed",
+            "project": "enterprise-maintenance"
+          },
+          {
+            "title": "304 企业更名保持部门当前及历史路径独立",
+            "status": "passed",
+            "project": "enterprise-maintenance"
+          },
+          {
+            "title": "M04 同日转正晋升调动、从登记撤销 原生200%",
+            "status": "passed",
+            "project": "chromium"
+          },
+          {
+            "title": "M05 录用预留与本人接受 原生200%",
+            "status": "passed",
+            "project": "chromium"
+          }
+        ],
+        "sha256": "0bc0a2578d082184d46320076af77371dcb6b26f6436144c92a8e6aa61c3e4bb",
+        "executed_selection_arguments": [
+          "playwright",
+          "test",
+          "--config",
+          "tests/e2e/playwright.config.ts",
+          "tests/e2e/object-catalog.spec.ts",
+          "tests/e2e/first-hire.spec.ts",
+          "tests/e2e/unified-correction.spec.ts",
+          "--grep",
+          "(?:M04\\ 同日转正晋升调动、从登记撤销\\ 原生200%|M05\\ 录用预留与本人接受\\ 原生200%)$"
+        ]
+      }
+    ]
+  },
+  "prospective_pair_at_premerge_head": {
+    "prospective": true,
+    "C_head": "0ac68dd8a9d42bbb0ca6805086fd4f651ff0a726",
+    "D_head": "f9d40cdb37e9b83d771048b23f6d3373176ac876",
+    "source": "b4e60780c50e4e0277c7e292c28c71c744cee4c0",
+    "prior_combination": "dcc089d6bbd95bf0d5287d0d3768e4d9b97de83c",
+    "D_product_delta": [
+      "apps/web/src/features/recruiting/Offers.tsx",
+      "internal/bootstrap/staffing318_grade_upgrade_integration_test.go",
+      "internal/contexts/staffing/infra/postgres/position.go",
+      "tests/e2e/first-hire.spec.ts",
+      "tests/e2e/unified-correction.spec.ts"
+    ],
+    "business": {
+      "actual": [
+        [
+          "PASS",
+          "TestAccessManagementUpgradeFromOriginal59",
+          "43.78s"
+        ],
+        [
+          "PASS",
+          "TestCompensationPlanGradeChangeAndOriginalScope",
+          "35.31s"
+        ],
+        [
+          "PASS",
+          "TestStaffing318HireAndPromotionGradeCandidates",
+          "96.31s"
+        ]
+      ],
+      "log_sha256": "e5d27ca307f049c00fa041b4be2579b841c238154868ae3455eff135a7246206"
+    },
+    "ledgers": {
+      "pr94f9d40cdb3": {
+        "old_ledger": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          97,
+          98,
+          99,
+          100,
+          101,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111
+        ],
+        "c_originals": 208,
+        "worktime_revisions": 7,
+        "payroll": {
+          "trial": 27,
+          "inbox": 24,
+          "adoption": 24,
+          "bonus_adoption": 0,
+          "time_adoption": 4
+        }
+      },
+      "c2rf7b4bcbboth0": {
+        "old_ledger": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111
+        ],
+        "c_originals": 208,
+        "worktime_revisions": 7,
+        "payroll": {
+          "trial": 27,
+          "inbox": 24,
+          "adoption": 24,
+          "bonus_adoption": 0,
+          "time_adoption": 4
+        }
+      }
+    }
+  },
+  "original_grade_sources_and_revisions_by_release_order": {
+    "source": "5ce8ea7894031fb75bf233b7b5337904a6b8ab7a",
+    "rows_by_original_and_release_order": {
+      "pr94f9d40cdb3": {
+        "target_clone": "c2r5ce8ea7both28",
+        "compare": {
+          "source": {
+            "counts": {
+              "grade": 6,
+              "gradeladder": 0
+            },
+            "keyed_content_sha256": "f418978f7c81d8642359d6bf4110258fb6e028c1d1f4588aaf6265a2cbc568ee"
+          },
+          "revision": {
+            "counts": {
+              "grade": 6,
+              "gradeladder": 0
+            },
+            "keyed_content_sha256": "9af2e03e89a503490e7ae6a27ee1161b48f02a4f1dab42ff026da9ad439519e3"
+          }
+        }
+      },
+      "c2rf7b4bcbboth0": {
+        "target_clone": "c2r5ce8ea7both29",
+        "compare": {
+          "source": {
+            "counts": {
+              "grade": 6,
+              "gradeladder": 0
+            },
+            "keyed_content_sha256": "f418978f7c81d8642359d6bf4110258fb6e028c1d1f4588aaf6265a2cbc568ee"
+          },
+          "revision": {
+            "counts": {
+              "grade": 6,
+              "gradeladder": 0
+            },
+            "keyed_content_sha256": "9af2e03e89a503490e7ae6a27ee1161b48f02a4f1dab42ff026da9ad439519e3"
+          }
+        }
+      }
+    }
+  },
+  "browser_first_missing_display": {
+    "error": "spawn Xvfb ENOENT",
+    "cases": [
+      "M04 同日转正晋升调动、从登记撤销 原生200%",
+      "M05 录用预留与本人接受 原生200%"
+    ],
+    "scope": "升级辅助显示前未进入这两项业务",
+    "first_log_sha256": "d2c01069c7a4e18268ff6d597f21790c3dac6ec88b9e75fc516c1593215525b3",
+    "host_package_changes": false,
+    "ubuntu_packages": {
+      "xvfb": "2:21.1.22-1ubuntu1.3",
+      "x11-utils": "7.7+7build1"
+    },
+    "readiness": "python3 scripts/check-x11.py",
+    "readiness_log_sha256": "e9c77716805fc61fea3f5c82ff0897a8496e213e6de245f78a072380507c673e"
+  }
+}

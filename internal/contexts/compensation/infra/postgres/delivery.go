@@ -29,13 +29,12 @@ func (s *Store) PayComponents(ctx context.Context, enterprise, id string) ([]c.P
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT plan_code,id,code,name,frequency,purpose FROM (
- SELECT DISTINCT ON (part->>'id') p.code plan_code,part->>'id' id,part->>'code' code,part->>'name' name,CASE WHEN part->>'nature' IN ('BONUS','PERFORMANCE') THEN 'ONCE' ELSE part->>'frequency' END frequency,
- CASE WHEN part->>'nature'='BASIC' THEN 'BASE_PAY' WHEN part->>'nature' IN ('BONUS','PERFORMANCE') THEN 'ONE_TIME_BONUS' ELSE 'RECURRING_ALLOWANCE' END purpose
+ SELECT DISTINCT ON (part.component_id::text) p.code plan_code,part.component_id::text id,part.code code,part.name name,CASE WHEN part.nature IN ('BONUS','PERFORMANCE') THEN 'ONCE' ELSE part.frequency END frequency,
+ CASE WHEN part.nature='BASIC' THEN 'BASE_PAY' WHEN part.nature IN ('BONUS','PERFORMANCE') THEN 'ONE_TIME_BONUS' ELSE 'RECURRING_ALLOWANCE' END purpose
  FROM compensation.plan p JOIN compensation.plan_version v ON (v.instance_id,v.plan_id)=(p.instance_id,p.id)
- JOIN compensation.plan_revision r ON (r.instance_id,r.plan_id,r.record_id,r.revision)=(v.instance_id,v.plan_id,v.record_id,v.revision)
- CROSS JOIN LATERAL jsonb_array_elements(r.fact->'data'->'components') part
- WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND ($3='' OR part->>'id'=$3) AND (part->>'nature' IN ('BASIC','ALLOWANCE') OR (part->>'nature' IN ('BONUS','PERFORMANCE') AND part->>'method'='PERCENT' AND part->>'frequency'='YEAR'))
- ORDER BY part->>'id',v.recorded_at DESC,v.id DESC) c ORDER BY plan_code,code,id`, s.Instance, enterprise, id)
+ JOIN compensation.plan_component part ON (part.instance_id,part.plan_id,part.record_id,part.revision)=(v.instance_id,v.plan_id,v.record_id,v.revision)
+ WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND ($3='' OR part.component_id::text=$3) AND (part.nature IN ('BASIC','ALLOWANCE') OR (part.nature IN ('BONUS','PERFORMANCE') AND part.method='PERCENT' AND part.frequency='YEAR'))
+ ORDER BY part.component_id::text,v.recorded_at DESC,v.id DESC) c ORDER BY plan_code,code,id`, s.Instance, enterprise, id)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +53,7 @@ func (s *Store) DeliveryAt(ctx context.Context, assignment string, version int64
 	if err != nil {
 		return
 	}
-	err = tx.QueryRow(ctx, `SELECT d.envelope FROM compensation.delivery_outbox o JOIN compensation.award_delivery d USING(instance_id,delivery_id)
+	err = tx.QueryRow(ctx, `SELECT compensation.award_delivery_event(d) FROM compensation.delivery_outbox o JOIN compensation.award_delivery d USING(instance_id,delivery_id)
  WHERE d.instance_id=$1 AND d.assignment_id=$2 AND d.purpose='BASE_PAY' AND d.version=$3`, s.Instance, assignment, version).Scan(&out)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = unavailable()
@@ -71,7 +70,7 @@ func (s *Store) PeriodDeliveries(ctx context.Context, span foundation.Period, as
 	if err = s.readAllowancePublication(ctx, tx); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT p.start_date::text,coalesce(p.until_date::text,''),d.envelope
+	rows, err := tx.Query(ctx, `SELECT p.start_date::text,coalesce(p.until_date::text,''),compensation.award_delivery_event(d)
  FROM compensation.award_period p JOIN compensation.award_delivery d USING(instance_id,assignment_id,award_id,revision)
  WHERE p.instance_id=$1 AND d.purpose='BASE_PAY' AND p.valid_period && daterange($2,$3,'[)')
  AND ($4='' OR p.assignment_id=nullif($4,'')::uuid) ORDER BY p.assignment_id,p.start_date`, s.Instance, span.From, span.Until, assignment)
@@ -85,10 +84,13 @@ func (s *Store) PeriodDeliveries(ctx context.Context, span foundation.Period, as
 	if err != nil {
 		return nil, err
 	}
-	rows, err = tx.Query(ctx, `WITH latest AS (SELECT DISTINCT ON(source_id) envelope FROM compensation.allowance_outbox WHERE instance_id=$1 ORDER BY source_id,version DESC)
-SELECT envelope-'parts',part FROM latest CROSS JOIN LATERAL jsonb_array_elements(envelope->'parts') part
-WHERE ($4='' OR part->>'assignmentId'=$4) AND daterange((part->>'from')::date,(part->>'until')::date,'[)') && daterange($2::date,$3::date,'[)')
-ORDER BY part->>'assignmentId',part->>'from',envelope->>'sourceId'`, s.Instance, span.From, span.Until, assignment)
+	rows, err = tx.Query(ctx, `WITH latest AS (
+ SELECT DISTINCT ON(source_id) e FROM compensation.allowance_outbox e WHERE instance_id=$1 ORDER BY source_id,version DESC
+) SELECT compensation.allowance_delivery_header(e),compensation.allowance_part_original(p)
+FROM latest JOIN compensation.allowance_event_part p ON (p.instance_id,p.source_id,p.version)=((e).instance_id,(e).source_id,(e).version)
+WHERE ($4='' OR p.assignment_id::text=$4)
+ AND daterange(p.part_from,p.part_until,'[)') && daterange($2::date,$3::date,'[)')
+ORDER BY p.assignment_id,p.part_from,p.source_id,p.part_ordinal`, s.Instance, span.From, span.Until, assignment)
 	if err != nil {
 		return nil, err
 	}
@@ -137,18 +139,18 @@ func (s *Store) AssignmentBonusDeliveries(ctx context.Context, assignment string
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `WITH assigned AS (
- SELECT g.id,1 AS version,g.fact FROM compensation.bonus_grant g
+ SELECT g.id,1 AS version,compensation.bonus_original_grant(g) AS fact,g.withdrawn,g.effective_date FROM compensation.bonus_grant g
  JOIN compensation.bonus_outbox o ON (o.instance_id,o.grant_id)=(g.instance_id,g.id)
  WHERE g.instance_id=$1 AND g.assignment_id=$2::text::uuid
  UNION ALL
- SELECT r.grant_id,r.version,r.fact FROM compensation.bonus_grant_revision r
+ SELECT r.grant_id,r.version,compensation.bonus_revised_grant(r),r.withdrawn,r.effective_date FROM compensation.bonus_grant_revision r
  JOIN compensation.bonus_revision_outbox o ON (o.instance_id,o.revision_id)=(r.instance_id,r.id)
- WHERE r.instance_id=$1 AND r.fact->>'assignmentId'=$2::text)
- SELECT a.fact FROM assigned a WHERE $3 OR (NOT coalesce((a.fact->>'withdrawn')::boolean,false) AND NOT EXISTS (
+ WHERE r.instance_id=$1 AND r.assignment_id=$2::text::uuid)
+ SELECT a.fact FROM assigned a WHERE $3 OR (NOT coalesce(a.withdrawn,false) AND NOT EXISTS (
   SELECT FROM compensation.bonus_grant_revision newer
   JOIN compensation.bonus_revision_outbox o ON (o.instance_id,o.revision_id)=(newer.instance_id,newer.id)
   WHERE newer.instance_id=$1 AND newer.grant_id=a.id AND newer.version>a.version))
- ORDER BY a.fact->>'effectiveDate' DESC,a.id,a.version DESC`, s.Instance, assignment, history)
+ ORDER BY a.effective_date DESC,a.id,a.version DESC`, s.Instance, assignment, history)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +208,7 @@ func (s *Store) createDelivery(ctx context.Context, u *unit, r awardRow) error {
 	} else {
 		d.Effective = &d.Original
 	}
-	_, e = u.tx.Exec(ctx, `INSERT INTO compensation.award_delivery(instance_id,assignment_id,purpose,version,delivery_id,award_id,revision,predecessor,envelope) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, s.Instance, r.Assignment, d.Purpose, d.Version, d.ID, r.ID, r.Revision, optional(d.Previous), d)
+	_, e = u.tx.Exec(ctx, `SELECT compensation.insert_award_delivery_event($1,$2,$3,$4,$5,$6,$7,$8,$9)`, s.Instance, r.Assignment, d.Purpose, d.Version, d.ID, r.ID, r.Revision, optional(d.Previous), d)
 	if e != nil {
 		return e
 	}
@@ -215,7 +217,7 @@ func (s *Store) createDelivery(ctx context.Context, u *unit, r awardRow) error {
 }
 func (s *Store) readDeliveryReceipt(ctx context.Context, u *unit, key string) (out c.DeliveryReceipt, err error) {
 	var d c.Delivery
-	err = u.tx.QueryRow(ctx, `SELECT d.envelope FROM compensation.delivery_receipt r JOIN compensation.award_delivery d USING(instance_id,delivery_id)
+	err = u.tx.QueryRow(ctx, `SELECT compensation.award_delivery_event(d) FROM compensation.delivery_receipt r JOIN compensation.award_delivery d USING(instance_id,delivery_id)
  WHERE r.instance_id=$1 AND r.subject_id=$2 AND r.request_id=$3`, s.Instance, u.guard.Principal().ID, key).Scan(&d)
 	if err != nil {
 		return

@@ -1,19 +1,17 @@
 package postgres
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
-	"slices"
-	"strings"
-	"time"
-
-	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	app "chnhcm.local/chnhcm/internal/contexts/compensation/application"
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"context"
+	"encoding/json"
+	"errors"
 	"github.com/jackc/pgx/v5"
+	"slices"
+	"strings"
+	"time"
 )
 
 type visibility struct {
@@ -108,7 +106,7 @@ func (s *Store) loadRate(ctx context.Context, u *unit, id string, lock bool) (ap
 	if err != nil {
 		return state, err
 	}
-	rows, err := u.tx.Query(ctx, `SELECT r.fact FROM compensation.grade_rate_period p JOIN compensation.grade_rate_revision r USING(instance_id,rate_id,record_id,revision) WHERE p.instance_id=$1 AND p.rate_id=$2 ORDER BY p.start_date`, s.Instance, id)
+	rows, err := u.tx.Query(ctx, `SELECT compensation.grade_rate_record(r) FROM compensation.grade_rate_period p JOIN compensation.grade_rate_revision r USING(instance_id,rate_id,record_id,revision) WHERE p.instance_id=$1 AND p.rate_id=$2 ORDER BY p.start_date`, s.Instance, id)
 	if err != nil {
 		return state, err
 	}
@@ -196,15 +194,15 @@ func (s *Store) ListRates(ctx context.Context, cred foundation.Credentials, q c.
 		  ORDER BY (p.start_date <= $3::date) DESC, CASE WHEN p.start_date <= $3::date THEN p.start_date END DESC, p.start_date LIMIT 1) p ON true
 		JOIN compensation.grade_rate_revision v ON (v.instance_id,v.rate_id,v.record_id,v.revision)=(p.instance_id,p.rate_id,p.record_id,p.revision)
 		WHERE r.instance_id=$1 AND r.enterprise_id=$2 AND
-		($4='' OR ($5 AND strpos(lower(v.fact#>>'{data,grade,name}'),lower($4))>0) OR ($6 AND strpos(lower(v.fact#>>'{data,grade,code}'),lower($4))>0))
+		($4='' OR ($5 AND strpos(lower(v.grade_name),lower($4))>0) OR ($6 AND strpos(lower(v.grade_code),lower($4))>0))
 		AND ($7='' OR r.currency=$7) AND ($8='' OR r.frequency=$8)
-		AND ($9='' OR v.fact#>>'{data,amounts,form}'=$9)
+		AND ($9='' OR v.form=$9)
 		AND ($10='' OR (CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active AND p.valid_period @> $3::date THEN 'ACTIVE' ELSE 'INACTIVE' END)=$10) AND ($11::uuid IS NULL OR r.grade_id=$11::uuid)`
 		args := []any{s.Instance, u.enterprise.ID, u.today, strings.TrimSpace(q.Q), v.gradeName, v.gradeCode, q.Currency, q.Frequency, q.Form, q.Status, optional(q.GradeID)}
 		if e = u.tx.QueryRow(ctx, "SELECT count(*)"+selection, args...).Scan(&out.Total); e != nil {
 			return e
 		}
-		rows, e := u.tx.Query(ctx, `SELECT r.id::text,r.head::text,r.grade_id::text,r.currency,r.frequency,r.unit,r.places,v.fact,coalesce(p.until_date::text,'')`+selection+" ORDER BY r.id LIMIT $12 OFFSET $13", append(args, q.Size, (q.Page-1)*q.Size)...)
+		rows, e := u.tx.Query(ctx, `SELECT r.id::text,r.head::text,r.grade_id::text,r.currency,r.frequency,r.unit,r.places,compensation.grade_rate_record(v),coalesce(p.until_date::text,'')`+selection+" ORDER BY r.id LIMIT $12 OFFSET $13", append(args, q.Size, (q.Page-1)*q.Size)...)
 		if e != nil {
 			return e
 		}
@@ -328,7 +326,7 @@ func (s *Store) RateHistory(ctx context.Context, cred foundation.Credentials, id
 		if !foundation.ValidID(id) || version != "" && !foundation.ValidID(version) {
 			return unavailable()
 		}
-		rows, e := u.tx.Query(ctx, `SELECT h.id::text,coalesce(h.predecessor::text,''),h.action,h.recorded_at,h.operator,r.grade_id::text,r.currency,r.frequency,r.unit,r.places,a.fact,b.fact,coalesce(h.until_date::text,''),coalesce(h.previous_until::text,'')
+		rows, e := u.tx.Query(ctx, `SELECT h.id::text,coalesce(h.predecessor::text,''),h.action,h.recorded_at,coalesce(h.operator_name,h.operator_login,''),r.grade_id::text,r.currency,r.frequency,r.unit,r.places,compensation.grade_rate_record(a),compensation.grade_rate_record(b),coalesce(h.until_date::text,''),coalesce(h.previous_until::text,'')
 		FROM compensation.grade_rate r JOIN compensation.grade_rate_version h ON r.instance_id=h.instance_id AND r.id=h.rate_id
 		JOIN compensation.grade_rate_revision a ON (a.instance_id,a.rate_id,a.record_id,a.revision)=(h.instance_id,h.rate_id,h.record_id,h.revision)
 		LEFT JOIN compensation.grade_rate_revision b ON (b.instance_id,b.rate_id,b.record_id,b.revision)=(h.instance_id,h.rate_id,h.previous_record_id,h.previous_revision)
@@ -342,7 +340,8 @@ func (s *Store) RateHistory(ctx context.Context, cred foundation.Credentials, id
 			var change c.Change
 			var key d.RateKey
 			var recorded time.Time
-			var op, after, before []byte
+			var op string
+			var after, before []byte
 			var end, prevEnd string
 			var places int
 			if e = rows.Scan(&change.Version, &change.Previous, &change.Action, &recorded, &op, &key.GradeID, &key.Currency, &key.Frequency, &key.Unit, &places, &after, &before, &end, &prevEnd); e != nil {
@@ -354,15 +353,7 @@ func (s *Store) RateHistory(ctx context.Context, cred foundation.Credentials, id
 			}
 			change.RecordedAt = recorded.UTC().Format(time.RFC3339Nano)
 			if has(v.fields, "operator") {
-				var actor access.OperatorSnapshot
-				if e = json.Unmarshal(op, &actor); e != nil {
-					return e
-				}
-				if actor.DisplayName != nil {
-					change.Operator = *actor.DisplayName
-				} else if actor.Login != nil {
-					change.Operator = *actor.Login
-				}
+				change.Operator = op
 			}
 			project := func(raw []byte, until string) (*c.RateRecord, error) {
 				if raw == nil {

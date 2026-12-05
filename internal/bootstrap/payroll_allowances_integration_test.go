@@ -31,6 +31,14 @@ func TestPayrollPersonalAllowances225(t *testing.T) {
 	all := []planBody{transport, perPost, follow, meal}
 	plan := x.b.call("POST", plans210, newPlan210("PRO-225", planBody{"mode": "ENTERPRISE"}, all...), f.NewID(), 200)
 	operations := x.b.call("POST", plans210, newPlan210("OPS-225", planBody{"mode": "ENTERPRISE"}, ops), f.NewID(), 200)
+	retained := x.b.call("POST", plans210, newPlan210("RETAINED-225", planBody{"mode": "ENTERPRISE"},
+		fixed210("OLD", "已退出的津贴", "99", "MONTH")), f.NewID(), 200)
+	// A retained source can outlive its current projection, as in the historical bookmark fixture.
+	x.f.exec("DELETE FROM compensation.plan_period WHERE instance_id=$1 AND plan_id=$2", x.f.instance, retained["objectId"])
+	original := x.b.call("GET", resultPath210(plans210, retained)+"/history?sourceVersion="+retained["sourceVersion"].(string), nil, "", 200)
+	if original["items"].([]any)[0].(planBody)["after"].(planBody)["revision"] != retained["revision"] {
+		t.Fatal("无现行期间的计划没有保留原修订", original)
+	}
 	path := func(post *payrollCase) string { return "/api/v1/compensation/assignments/" + post.id + "/allowances" }
 	decide := func(post *payrollCase, plan, component planBody, day, mode, pay string, prior planBody) planBody {
 		t.Helper()
@@ -38,6 +46,9 @@ func TestPayrollPersonalAllowances225(t *testing.T) {
 		var option planBody
 		for _, raw := range view["choices"].([]any) {
 			v := raw.(planBody)
+			if v["planId"] == retained["objectId"] {
+				t.Fatal("已退出的计划进入待遇候选", v)
+			}
 			if v["planId"] == plan["objectId"] && v["componentId"] == component["id"] {
 				option = v
 				break

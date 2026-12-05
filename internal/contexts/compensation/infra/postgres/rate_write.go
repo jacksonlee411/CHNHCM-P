@@ -79,10 +79,6 @@ func (s *Store) applyRate(ctx context.Context, u *unit, id string, in c.WriteRat
 	if err != nil {
 		return out, err
 	}
-	operator, err := json.Marshal(op)
-	if err != nil {
-		return out, err
-	}
 	out.Outcome, out.Version = "accepted", foundation.NewID()
 	if id == "" {
 		_, err = u.tx.Exec(ctx, `INSERT INTO compensation.grade_rate(instance_id,enterprise_id,id,grade_id,currency,frequency,unit,places,head) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, s.Instance, state.Enterprise, state.ID, state.Key.GradeID, state.Key.Currency, state.Key.Frequency, state.Key.Unit, state.Places, out.Version)
@@ -105,7 +101,7 @@ func (s *Store) applyRate(ctx context.Context, u *unit, id string, in c.WriteRat
 			if e != nil {
 				return out, e
 			}
-			if _, e = u.tx.Exec(ctx, `INSERT INTO compensation.grade_rate_revision(instance_id,rate_id,record_id,revision,fact) VALUES($1,$2,$3,$4,$5)`, s.Instance, state.ID, r.ID, r.Revision, raw); e != nil {
+			if _, e = u.tx.Exec(ctx, `SELECT compensation.insert_grade_rate_record($1,$2,$3,$4,$5)`, s.Instance, state.ID, r.ID, r.Revision, raw); e != nil {
 				return out, e
 			}
 		}
@@ -128,7 +124,8 @@ func (s *Store) applyRate(ctx context.Context, u *unit, id string, in c.WriteRat
 	if change.Previous != nil {
 		previousRecord, previousRevision = change.Previous.ID, change.Previous.Revision
 	}
-	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.grade_rate_version(instance_id,rate_id,id,predecessor,action,record_id,revision,previous_record_id,previous_revision,until_date,previous_until,operator) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, s.Instance, state.ID, out.Version, optional(state.Version), in.Action, change.Target.ID, change.Target.Revision, previousRecord, previousRevision, optional(change.Until), optional(change.PreviousUntil), operator)
+	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.grade_rate_version(instance_id,rate_id,id,predecessor,action,record_id,revision,previous_record_id,previous_revision,until_date,previous_until,
+ operator_subject,operator_name,operator_login,operator_kind,operator_evidence) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, s.Instance, state.ID, out.Version, optional(state.Version), in.Action, change.Target.ID, change.Target.Revision, previousRecord, previousRevision, optional(change.Until), optional(change.PreviousUntil), op.SubjectID, op.DisplayName, op.Login, op.Kind, op.IdentityEvidence)
 	if err != nil {
 		return out, err
 	}
@@ -137,7 +134,7 @@ func (s *Store) applyRate(ctx context.Context, u *unit, id string, in c.WriteRat
 			return out, err
 		}
 	}
-	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.grade_rate_outbox VALUES($1,$2,$3,jsonb_build_object('type','GradeRateChanged','sourceVersion',$3::uuid,'recordId',$4::uuid))`, s.Instance, state.ID, out.Version, change.Target.ID)
+	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.grade_rate_outbox(instance_id,rate_id,version) VALUES($1,$2,$3)`, s.Instance, state.ID, out.Version)
 	if err == nil {
 		err = finishReceipt(ctx, u, s.Instance, rateCommands, in.Action, &out, change.Target, change.Records)
 	}

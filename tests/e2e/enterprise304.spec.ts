@@ -90,7 +90,10 @@ test('304 正常菜单完整维护：首条、插入、更正、删除、固定�
   await select(page, '1900-01-01'); await openMoreActions(page); await page.getByRole('menuitem', { name: '停用企业', exact: true }).click();
   await page.getByLabel('生效日期').and(page.locator('input')).fill('2000-01-01'); await choose(page, '操作原因', '业务终止'); await submit(page, '/deactivate', '确认停用', 201);
   await select(page, '2000-01-01'); await openMoreActions(page); await page.getByRole('menuitem', { name: '重新启用企业', exact: true }).click();
-  await page.getByLabel('生效日期').and(page.locator('input')).fill('2001-01-01'); await page.getByRole('textbox', { name: '中文名称', exact: true }).fill('企业恢复'); await submit(page, '/reactivate', '确认重新启用', 201);
+  await page.getByLabel('生效日期').and(page.locator('input')).fill('2001-01-01');
+  await page.getByRole('textbox', { name: '中文名称', exact: true }).fill('企业恢复');
+  await expect(page.getByRole('combobox', { name: '操作原因', exact: true })).toHaveText('业务恢复', { timeout: 30_000 });
+  await submit(page, '/reactivate', '确认重新启用', 201);
   const head = await read(page); expect(head.id).toBe(id); expect(head.timeline[0].recordId).toBe(original.timeline[0].recordId);
   await page.getByRole('tab', { name: '变更日志', exact: true }).click(); await expect(page.locator('.change-operation').first()).toContainText('重新启用');
   await page.getByRole('link', { name: '查看当次资料', exact: true }).first().click(); await expect(page.getByText('正在查看只读历史资料', { exact: true })).toBeVisible();

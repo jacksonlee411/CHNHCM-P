@@ -258,7 +258,7 @@ func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d
 		// periods cannot be shown. Only the historical view values this snapshot.
 		var raw []byte
 		var until string
-		err = u.tx.QueryRow(ctx, `SELECT r.fact, coalesce(v.until_date::text,'')
+		err = u.tx.QueryRow(ctx, `SELECT compensation.grade_rate_record(r), coalesce(v.until_date::text,'')
 			FROM compensation.grade_rate_revision r
 			JOIN compensation.grade_rate_version v USING (instance_id,rate_id,record_id,revision)
 			WHERE r.instance_id=$1 AND r.rate_id=$2 AND r.record_id=$3 AND r.revision=$4 AND v.id=$5`,

@@ -1,0 +1,5 @@
+compensation	bonus_cycle	policy	jsonb
+compensation	bonus_grant	fact	jsonb
+compensation	bonus_grant_revision	fact	jsonb
+compensation	bonus_receipt	fact	jsonb
+compensation	bonus_roster	basis	jsonb
