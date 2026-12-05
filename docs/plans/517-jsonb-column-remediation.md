@@ -245,7 +245,7 @@
 
 工时发布批在主线合并提交 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 的 00089 实库退出 1 列。以 00088 的 131 列为基准，新装、带数据旧库和 4386 原库目录一致，剩 130 列。累计登记 133 列，已整改 3 列。F 本轮认领 19 列，已整改 1 列，余 18 列，增项 0。[实库差集与逐原件核对](../verification/518-worktime-publication.md)
 
-本批最终候选 `fac4cb5cb79c` 含主线 `75ad6c99f27e`。004 系统目录实测 10 个 schema、97 张有 JSON 类列的表、112 个物理列。与 00088 的 131 列按完整列名对齐，退出 19 列，新增 0 列。按实施分支的“已退出 / 开工”计数为 A 0/24、B 0/19、C 0/25、D 0/22、E 0/22、F 19/19。A 的开工数含两项增列。F 认领 19，已整改 19，剩 0，增项 0。此前证件两列另计，全仓累计登记 133，已整改 21。[实库目录](../verification/data/518-personnel-employment/after-f-00104.tsv) · [逐列与直接消费验收](../verification/518-personnel-employment-offer.md) · [按 517 实施分支比较两份实库目录](../verification/data/518-personnel-employment/compare-catalogs.py)
+第二批目录对账提交 `fac4cb5cb79c` 含主线 `75ad6c99f27e`。004 系统目录实测 10 个 schema、97 张有 JSON 类列的表、112 个物理列。与 00088 的 131 列按完整列名对齐，退出 19 列，新增 0 列。按实施分支的“已退出 / 开工”计数为 A 0/24、B 0/19、C 0/25、D 0/22、E 0/22、F 19/19。A 的开工数含两项增列。F 认领 19，已整改 19，剩 0，增项 0。此前证件两列另计，全仓累计登记 133，已整改 21。[实库目录](../verification/data/518-personnel-employment/after-f-00104.tsv) · [逐列与直接消费验收](../verification/518-personnel-employment-offer.md) · [按 517 实施分支比较两份实库目录](../verification/data/518-personnel-employment/compare-catalogs.py)
 
 工资组修订由 A 负责。旧日历取原修订的次月 10 日，新日历取更正后的 15 日，作为跨批对账样本。核对前后支付主体采用、声明、绑定及工资归属。[工资组采用结构](../../internal/contexts/payroll/public/groups.go#L44) · [日历按原修订取数](../../internal/contexts/payroll/infra/postgres/groups.go#L604)
 
