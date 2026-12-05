@@ -39,6 +39,14 @@ B 固定环境原卷停在 00058，有 4 个法律实体和 4 份历史块，用
 
 用 `make smoke SMOKE_PROFILE=smoke-517b-catalog-fix SMOKE_FIXED_WEB=1 SMOKE_ARGS="--project=chromium --grep '四类办理入口后退' --repeat-each=2"` 实跑 9 例通过。5 例为必需的企业前置，目录专项在 100% 和原生 200% 各跑 2 次，四种办理入口、真实撤权和返回焦点均命中。临时库、卷和浏览器环境已回收。首次文档检查报告小节缺编号，已补为 4.1。
 
+### 4.2 接入 F 已合入的工时发布账本
+
+主线 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 已含 F 的 00089。原候选 fd0a72b9 在旧主线上的 `ci-ready` 有一项 DB 检查通过后中止。合并提交 `8c923f3542af3ba92cb35d673520ffaf70df774d` 保留 F 的发布日明细、存储准入及首败用例，和 B 的具名用途字段、约束及旧用途账本。SQLC v1.31.1 重新生成后没有差异。两条真实账本各自升级并同库重跑，全部 9 个用途成员原键、值和顺序相同。[双路径实测](data/145-columns/joined-00089-00094.json)
+
+- 从 00001–00089 的最新主线升级，新装及带原用途历史的旧库均为 00001–00089 加 00094。004 系统目录 130 → 129，唯一退出列为 `organization.legal_purpose_member.fact`。[主线完整列清单](data/145-columns/main-00089.tsv) · [合并候选完整列清单](data/145-columns/joined-00089-00094.tsv)
+- 从 00001–00088 加 00094 的 B 原账本升级，004 系统目录同样 130 → 129，该路径的唯一差异为 F 的 `worktime.publication.fact`。B 原来退出的用途列及其 4 份来源保持。原 4490 备份独立还原后跑两次，4 个原实体、4 份历史块及另外四张原表的行数和逐行摘要相同。
+- `TestCompensationUpgradeFromReleasedLedgers` 新增并实跑 `worktime_publication_release` 和 `standalone_purpose_columns`，两项通过。原 4490 构建 fd0a72b9 的两角色实体书签和删除前原件均复查通过。管理员在 75 行目录连续两次返回第 2 页的「职级」及「办理与历史」列组，查询者访问目录得到原 403。
+
 ## 5 职务系列与职类的迁移和读写复审
 
 本批受评起点 c60ff2e0，M03 产品提交 d41cc469。两个目录使用各自的原实例、对象和来源。每份来源保存有序成员，即使修订在前一份来源产生，也按本份来源的成员号还原。当前读模的来源和记录受成员外键保护。原提交仍按主体、提交号、摘要处理。目录输出、职务原采用及薪酬计划以原来源和该成员的确切修订取值。具名 SQL 字段装配成现有 Go 传输结构。经办摘要中的原 RFC3339 文本须保留其时区和小数位，登记时刻仍由原来源上的 timestamptz 提供。[迁移 00099](../../db/migrations/00099_staffing_classification_relations.sql) · [正常写入](../../internal/contexts/staffing/infra/postgres/classification.go) · [列表、读模重建与下游](../../db/queries/staffing/queries.sql)
