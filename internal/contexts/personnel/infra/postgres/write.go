@@ -22,18 +22,22 @@ type terminal struct {
 
 func (r *request) terminal(id string) (terminal, error) {
 	var t terminal
-	e := r.tx.QueryRow(r.ctx, `select digest,outcome,coalesce(person_id::text,''),coalesce(version::text,''),fault,coalesce((fault->>'status')::int,0) from personnel.terminal where instance_id=$1 and actor=$2 and submission_id=$3`, r.instance, r.a.Principal.ID, id).Scan(&t.digest, &t.Outcome, &t.ID, &t.Version, &t.fault, &t.status)
+	e := r.tx.QueryRow(r.ctx, `select digest,outcome,coalesce(person_id::text,''),coalesce(version::text,''),personnel.rejection_fields(t),coalesce(fault_status,0) from personnel.terminal t where instance_id=$1 and actor=$2 and submission_id=$3`, r.instance, r.a.Principal.ID, id).Scan(&t.digest, &t.Outcome, &t.ID, &t.Version, &t.fault, &t.status)
 	if t.fault != nil {
 		t.fault.Status = t.status
 	}
 	return t, e
 }
 func (r *request) record(id string, t terminal) error {
-	var fault any
+	var status *int
+	var code, field, message *string
 	if t.fault != nil {
-		fault = map[string]any{"status": t.fault.Status, "code": t.fault.Code, "field": t.fault.Field, "message": t.fault.Message}
+		status, code, field, message = &t.fault.Status, &t.fault.Code, &t.fault.Field, &t.fault.Message
 	}
-	_, e := r.tx.Exec(r.ctx, `insert into personnel.terminal values($1,$2,$3,$4,$5,nullif($6,'')::uuid,nullif($7,'')::uuid,$8)`, r.instance, r.a.Principal.ID, id, t.digest, t.Outcome, t.ID, t.Version, fault)
+	_, e := r.tx.Exec(r.ctx, `insert into personnel.terminal(instance_id,actor,submission_id,digest,outcome,person_id,version,
+		fault_status,fault_code,fault_field,fault_message)
+		values($1,$2,$3,$4,$5,nullif($6,'')::uuid,nullif($7,'')::uuid,$8,$9,$10,$11)`,
+		r.instance, r.a.Principal.ID, id, t.digest, t.Outcome, t.ID, t.Version, status, code, field, message)
 	return e
 }
 func (r *request) project(t terminal) (p.Result, error) {
@@ -215,20 +219,18 @@ func (r *request) save(v *snapshot, action, previous string) (p.Result, error) {
 		policy = r.a.Policy.Version
 	}
 	payload := &pgx.Batch{}
-	payload.Queue(`insert into personnel.source values($1,$2,$3,nullif($4,'')::uuid,$5,$6,$7,$8,$9,$10,$11,$12)`, r.instance, v.ID, version, previous, v.Number, actor.ID, actor.Login, r.a.At, action, v.Decision, policy, nil)
-	if v.Basic == nil {
-		v.Basic = map[string]string{}
-	}
-	payload.Queue("insert into personnel.identity_payload(instance_id,person_id,version,name,basic,nationality_adoption) values($1,$2,$3,$4,$5,$6)", r.instance, v.ID, version, v.Name, v.Basic, v.Nationality)
-	for i, x := range v.profileItems {
-		if !r.a.At.Before(x.ordinary) {
-			continue
+	payload.Queue(`insert into personnel.source(instance_id,person_id,version,previous,number,actor,operator_name,recorded_at,action,policy_version,
+		previous_number,assigned_number,number_change_reason,number_decision_ref,number_valid_until)
+		values($1,$2,$3,nullif($4,'')::uuid,$5,$6,$7,$8,$9,$10,
+			$11::jsonb->>'oldNumber',$11::jsonb->>'newNumber',$11::jsonb->>'reason',$11::jsonb->>'decisionRef',($11::jsonb->>'validUntil')::date)`,
+		r.instance, v.ID, version, previous, v.Number, actor.ID, actor.Login, r.a.At, action, policy, v.Decision)
+	queueIdentity(payload, r.instance, v, version)
+	for i, item := range v.profileItems {
+		if r.a.At.Before(item.ordinary) {
+			if err := queueProfileItem(payload, r.instance, v.ID, version, i, item); err != nil {
+				return p.Result{}, err
+			}
 		}
-		var typeID, typeRevision, typeDay any
-		if a := x.AddressType; a != nil {
-			typeID, typeRevision, typeDay = a.ID, a.Revision, a.Date
-		}
-		payload.Queue(`insert into personnel.profile_item_payload(instance_id,person_id,version,section,item_id,revision,ordinal,fields,adoptions,ordinary_until,evidence_until,collection_policy,address_type_id,address_type_revision,address_type_day) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, r.instance, v.ID, version, x.Section, x.ItemID, x.Revision, i, x.Fields, x.Adoptions, x.ordinary, x.evidence, x.policy, typeID, typeRevision, typeDay)
 	}
 	if previous != "" {
 		payload.Queue("update personnel.document_payload set occupied=false where instance_id=$1 and person_id=$2 and version=$3 and occupied", r.instance, v.ID, previous)

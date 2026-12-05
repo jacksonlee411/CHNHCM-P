@@ -120,7 +120,7 @@ func TestPersonnelAddressTypeRevisionAndRowAdoption(t *testing.T) {
 		adoption, fields := row["addressTypeAdoption"].(M), row["fields"].(M)
 		if f.scalar(`select count(*) from personnel.profile_item_payload where instance_id=$1 and person_id=$2 and version=$3
 			and section='addresses' and item_id=$4 and revision=$5 and address_type_id=$6 and address_type_revision=$7
-			and address_type_day=$8::date and fields->>'addressType'=$9 and fields->>'street'=$10`,
+			and address_type_day=$8::date and address_type=$9 and street=$10`,
 			f.instance, person["id"], both["sourceVersion"], row["itemId"], row["revision"], id, adoption["revision"], adoption["date"], fields["addressType"], fields["street"]) != 1 {
 			t.Fatal("original personnel source lost the row or field adoption", row["itemId"])
 		}

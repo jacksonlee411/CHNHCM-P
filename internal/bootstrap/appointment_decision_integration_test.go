@@ -213,7 +213,7 @@ func TestAppointmentDecisionFirstHire(t *testing.T) {
 	}
 	checkDay("2027-03-31", 0)
 	checkDay("2027-04-01", 1)
-	if h.f.scalar("SELECT count(*) FROM staffing.assignment_segment WHERE adoption->>'position'='' AND adoption->>'seats'='0'") != 1 {
+	if h.f.scalar("SELECT count(*) FROM staffing.assignment_segment WHERE adopted_position='' AND adopted_seats=0") != 1 {
 		t.Fatal("expected job only")
 	}
 	path := "/api/v1/employment-actions/" + winner.body["action"].(string)

@@ -261,7 +261,7 @@ test('408 法律实体未来记录保存后离开，独立更改后回读第一�
 });
 
 test('408 法律实体删除回执分别打开被删修订和接管资料', async ({ page }) => {
-  await deferAutomaticConfirmation(page);
+  await deferAutomaticConfirmation(page, 'legal-entities');
   await checkCatalogReceipt(page, 'legal-entities', create);
 });
 

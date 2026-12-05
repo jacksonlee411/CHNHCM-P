@@ -125,6 +125,34 @@ func TestPersonnelUpgradeFromBackup(t *testing.T) {
 	}
 }
 
+// profileBackupRow returns the shape used by the original backup so that each
+// source, receipt and retained payload is compared on its original business key.
+func profileBackupRow(table string, migrated bool) string {
+	if !migrated {
+		return "to_jsonb(v)"
+	}
+	switch table {
+	case "identity_payload":
+		return `jsonb_build_object('instance_id',v.instance_id,'person_id',v.person_id,'version',v.version,'name',v.name,
+			'basic',personnel.basic_fields(v),'nationality_adoption',personnel.nationality_reference(v))`
+	case "profile_item_payload":
+		return `jsonb_build_object('instance_id',v.instance_id,'person_id',v.person_id,'version',v.version,'section',v.section,
+			'item_id',v.item_id,'revision',v.revision,'ordinal',v.ordinal,'fields',personnel.item_fields(v),
+			'adoptions',personnel.item_place_references(v),'ordinary_until',v.ordinary_until,'evidence_until',v.evidence_until,
+			'collection_policy',v.collection_policy,'account_id',v.account_id,'address_type_id',v.address_type_id,
+			'address_type_revision',v.address_type_revision,'address_type_day',v.address_type_day)`
+	case "source":
+		return `jsonb_build_object('instance_id',v.instance_id,'person_id',v.person_id,'version',v.version,'previous',v.previous,
+			'number',v.number,'actor',v.actor,'operator_name',v.operator_name,'recorded_at',v.recorded_at,'action',v.action,
+			'policy_version',v.policy_version,'decision',personnel.renumber_decision(v),'verification',personnel.source_verification(v))`
+	case "terminal":
+		return `jsonb_build_object('instance_id',v.instance_id,'actor',v.actor,'submission_id',v.submission_id,
+			'digest',v.digest,'outcome',v.outcome,'person_id',v.person_id,'version',v.version,'fault',personnel.rejection_fields(v))`
+	default:
+		return "to_jsonb(v)"
+	}
+}
+
 // Exercise a protected 00026 backup without opening its database for writes.
 func TestPersonnelPrimaryDocumentUpgrade(t *testing.T) {
 	path := os.Getenv("CHNHCM_PERSONNEL_V26_DUMP")
@@ -148,12 +176,12 @@ func TestPersonnelPrimaryDocumentUpgrade(t *testing.T) {
 	admin, err := pgxpool.NewWithConfig(f.ctx, cfg)
 	must(t, err)
 	defer admin.Close()
-	fingerprint := func() map[string]string {
+	fingerprint := func(migrated bool) map[string]string {
 		tables := []string{"person", "number", "source", "identity_payload", "evidence_payload", "contact_payload", "counter", "material", "outbox", "terminal", "hold", "disposition"}
 		out := map[string]string{}
 		for _, table := range tables {
 			var state string
-			fields := "to_jsonb(v)"
+			fields := profileBackupRow(table, migrated)
 			if table == "identity_payload" {
 				fields += " - 'document_kind' - 'document_number' - 'current_document' - 'basic' - 'nationality_adoption'"
 			}
@@ -180,11 +208,11 @@ func TestPersonnelPrimaryDocumentUpgrade(t *testing.T) {
 		runtime.Close()
 		t.Fatal("new service admitted migration 00026")
 	}
-	before := fingerprint()
+	before := fingerprint(false)
 	for range 2 {
 		must(t, bootstrap.Migrate(f.ctx, admin, migrations.Files))
 	}
-	if !reflect.DeepEqual(before, fingerprint()) {
+	if !reflect.DeepEqual(before, fingerprint(true)) {
 		t.Fatal("upgrade changed an existing personnel fact")
 	}
 	var people, numbers, sources, materials, receipts, documents int
@@ -276,17 +304,17 @@ func TestPersonnelProfileV27Backup(t *testing.T) {
 	must(t, db.QueryRow(f.ctx, `select p.instance_id,p.person_id,p.head,s.previous from personnel.person p join personnel.source s on (p.instance_id,p.person_id,p.head)=(s.instance_id,s.person_id,s.version) where s.previous is not null limit 1`).Scan(&instance, &id, &head, &previous))
 	_, err = db.Exec(f.ctx, `update personnel.identity_payload set document_kind='passport',document_number=case when version=$2 then 'SYNTH-OLD-27' else 'SYNTH-NEW-27' end,current_document=(version=$3) where person_id=$1 and version in ($2,$3)`, id, previous, head)
 	must(t, err)
-	fingerprint := func() map[string]string {
+	fingerprint := func(migrated bool) map[string]string {
 		out := map[string]string{}
 		for _, table := range []string{"person", "number", "counter", "source", "material", "evidence_payload", "terminal", "outbox", "hold", "disposition", "identity_payload", "contact_payload"} {
 			var state string
-			query := "select md5(coalesce(string_agg(row_value,'|' order by row_value),'')) from (select (to_jsonb(v)-'basic'-'nationality_adoption'-'document_kind'-'document_number'-'current_document'-'purpose'-'is_primary')::text row_value from personnel." + table + " v) rows"
+			query := "select md5(coalesce(string_agg(row_value,'|' order by row_value),'')) from (select (" + profileBackupRow(table, migrated) + "-'basic'-'nationality_adoption'-'document_kind'-'document_number'-'current_document'-'purpose'-'is_primary')::text row_value from personnel." + table + " v) rows"
 			must(t, db.QueryRow(f.ctx, query).Scan(&state))
 			out[table] = state
 		}
 		return out
 	}
-	before := fingerprint()
+	before := fingerprint(false)
 	_, err = db.Exec(f.ctx, "create table personnel.document_payload(test_obstacle int)")
 	must(t, err)
 	if bootstrap.Migrate(f.ctx, db, migrations.Files) == nil {
@@ -295,7 +323,7 @@ func TestPersonnelProfileV27Backup(t *testing.T) {
 	var ledger int
 	var partial bool
 	must(t, db.QueryRow(f.ctx, `select max(version_id),exists(select from pg_attribute where attrelid='personnel.identity_payload'::regclass and attname='basic') from goose_db_version where is_applied`).Scan(&ledger, &partial))
-	if ledger != 30 || partial || !reflect.DeepEqual(before, fingerprint()) {
+	if ledger != 30 || partial || !reflect.DeepEqual(before, fingerprint(false)) {
 		t.Fatalf("failed migration left changes: version=%d", ledger)
 	}
 	_, err = db.Exec(f.ctx, "drop table personnel.document_payload")
@@ -303,7 +331,7 @@ func TestPersonnelProfileV27Backup(t *testing.T) {
 	for range 2 {
 		must(t, bootstrap.Migrate(f.ctx, db, migrations.Files))
 	}
-	if !reflect.DeepEqual(before, fingerprint()) {
+	if !reflect.DeepEqual(before, fingerprint(true)) {
 		t.Fatal("existing facts changed on retry")
 	}
 	var count int
@@ -433,7 +461,7 @@ func checkPersonnelProfileBackup(t *testing.T, version int) {
 		values := map[string]string{}
 		for _, table := range tables {
 			var checksum string
-			projection := "to_jsonb(v)"
+			projection := profileBackupRow(table, documentRow != "to_jsonb(v)")
 			switch table {
 			case "document_payload":
 				projection = documentRow

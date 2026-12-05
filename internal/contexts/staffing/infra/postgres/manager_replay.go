@@ -28,9 +28,9 @@ type managerDecision struct {
 
 func (u *unit) managerDecisions(ctx context.Context, purpose string) ([]managerDecision, error) {
 	rows, err := u.tx.Query(ctx, currentReporting+`SELECT g.assignment_id,coalesce(g.manager_assignment::text,''),lower(g.period)::text,coalesce(upper(g.period)::text,''),
-		g.action_id,g.revision,r.adoption#>>'{managerExit,action}' IS NOT NULL,
-		ARRAY(SELECT x.assignment_id::text FROM staffing.assignment_exit x WHERE x.instance_id=g.instance_id AND x.action_id=(r.adoption#>>'{managerExit,action}')::uuid)
-		FROM reporting g JOIN staffing.employment_action_revision r USING(instance_id,action_id,revision)
+		g.action_id,g.revision,r.entry_manager_exit_action::text IS NOT NULL,
+		ARRAY(SELECT x.assignment_id::text FROM staffing.assignment_exit x WHERE x.instance_id=g.instance_id AND x.action_id=(r.entry_manager_exit_action::text)::uuid)
+		FROM reporting g JOIN staffing.employment_revision_details r USING(instance_id,action_id,revision)
 		WHERE g.purpose=$2 ORDER BY g.assignment_id,lower(g.period)`, u.store.Instance, purpose)
 	if err != nil {
 		return nil, err
@@ -82,9 +82,8 @@ func (u *unit) withdrawManagerEnds(ctx context.Context, ends []managerDecision) 
 	var refs []h.ActionRef
 	for _, end := range ends {
 		ref := h.ActionRef{Action: end.action, Revision: f.NewID()}
-		_, err = u.tx.Exec(ctx, `INSERT INTO staffing.employment_action_revision(instance_id,assignment_id,action_id,revision,previous_revision,business_date,operation,notice,actor,operator_snapshot,adoption)
-			SELECT instance_id,assignment_id,action_id,$4,revision,business_date,'Withdraw',notice,$5,$6,adoption || jsonb_build_object('reason','已核对退出日的独立汇报安排')
-			FROM staffing.employment_action_revision WHERE instance_id=$1 AND action_id=$2 AND revision=$3`, u.store.Instance, end.action, end.revision, ref.Revision, u.guard.Principal().ID, operator)
+		_, err = u.tx.Exec(ctx, `SELECT staffing.record_action_revision(instance_id,assignment_id,action_id,$4,revision,business_date,'Withdraw',notice,$5,NULL,$6,adopted_facts || jsonb_build_object('reason','已核对退出日的独立汇报安排'))
+			FROM staffing.employment_revision_details WHERE instance_id=$1 AND action_id=$2 AND revision=$3`, u.store.Instance, end.action, end.revision, ref.Revision, u.guard.Principal().ID, operator)
 		if err != nil {
 			return nil, err
 		}

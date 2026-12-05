@@ -2,7 +2,7 @@
 
 ## 1 原件、消费合同与迁移差集
 
-2026-12-05，固定树 wt-dev-f。受评主线为 `69c62463d93e08ac13705b5a473643028551549f`，方案提交为 `171f3bfe1b8b503309ab684918398d152a1098f2`。产品提交 `5ab9b49dc0319a9c1ffddfcd8094b14bdb9c874a` 实施迁移 00089，依赖原发布迁移 00075。补全派生模型后的实测提交为 `42ffbe70c17dc3c47c1c27f64ca114a3758ca512`。[逐列方案](../plans/518-personnel-employment-publications.md) · [迁移](../../db/migrations/00089_worktime_publication_columns.sql)
+2026-12-05，固定树 wt-dev-f。受评主线为 `69c62463d93e08ac13705b5a473643028551549f`，方案提交为 `171f3bfe1b8b503309ab684918398d152a1098f2`。产品提交 `5ab9b49dc0319a9c1ffddfcd8094b14bdb9c874a` 实施迁移 00089，依赖原发布迁移 00075。补全派生模型后的实测提交为 `42ffbe70c17dc3c47c1c27f64ca114a3758ca512`。[逐列方案](../archive/plans/518-personnel-employment-publications.md) · [迁移](../../db/migrations/00089_worktime_publication_columns.sql)
 
 | PostgreSQL 18.6 实测账本 | schema / 表 / JSON 类物理列 | 004 系统目录结果及 SHA-256 |
 | --- | --- | --- |
@@ -28,3 +28,7 @@
 - `make smoke SMOKE_PROFILE=worktime-columns-518-f SMOKE_FIXED_WEB=1 SMOKE_ARGS="tests/e2e/payroll226.spec.ts --grep '226 餐补 正常菜单' --workers=1"`。实跑 7 条，其中 5 条建业务前置，另 2 条从正常菜单验证 1440×900 与原生 200%。本次未更改页面。临时浏览器环境已回收。
 - 新装库及 4386 的仓外备份还原库各运行两次 `cmd/upgrader -mode migrate`。固定库原来没有工时发布，含历史发布的升级证据来自独立的带样本旧库。固定库确认切换前先保留原 API、Web 和可恢复的原库备份。在该备份还原副本与更新后原库间核对 133 张表共 2147 行及两条原目录查询。首轮整表比较计入两位用户复查时各新增的一次短期目录查询，遂用精确切换时备份作为基准，按原查询键和完整行复核，两条原查询保留，复查后共四条。
 - `CHNHCM_LOCAL_PROFILE=m01-profile-f python3 scripts/local-bu.py up --first-hire --sensitive-profile --fixed-web`。固定环境运行 42ffbe7，Web 4386、API 8386、DB 54376。核对 2263 个源文件、5 个发布 Web 文件及运行的 API。admin 与 reader 均从原菜单及旧书签查回证件与历史档案，分别验证号码显示和遮罩，admin 查回四份旧回执。升级前后两角色的业务摘要逐一相同。固定库、原构建及备份继续保留，责任树 F 在下次更新或用户验收结束时复查。[原档案书签](http://127.0.0.1:4386/personnel/employees/41740bc8-d671-430e-a39c-c9abc8569a33?source=1e0d2568-da43-4652-910e-d25e33d7dd64)
+
+## 4 首批合并与主线目录
+
+PR #87 受测 head 为 `866ba7d8df5f08f8a2d65d6f7ede684d988d287e`，base 为 `69c62463d93e08ac13705b5a473643028551549f`。quality、integration、browser 汇总通过。9 个 DB/API 分片执行了 PostgreSQL 集成，16 个浏览器分片执行了浏览器运行步骤。实际合并提交 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 与受测候选树相同。用该合并提交的正式 upgrader 对新装及持久旧库副本独立重跑，目录 SHA-256 仍为第 1 节的 `c5215e02…`。[PR #87](https://github.com/jacksonlee411/CHNHCM-P/pull/87) · [PR 检查](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47460973104) · [主线检查](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47465697511)

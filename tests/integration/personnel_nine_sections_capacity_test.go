@@ -217,9 +217,7 @@ func TestPersonnelNineSectionsCapacity(t *testing.T) {
 					}
 					return p.verify(detail, seq, head)
 				}
-				for i := range 20 {
-					must(t, work(i%sessions, i))
-				}
+				warmPersonnelSessions(t, chain, sessions, work)
 				var wg sync.WaitGroup
 				gate := make(chan struct{})
 				times := make(chan time.Duration, 200)

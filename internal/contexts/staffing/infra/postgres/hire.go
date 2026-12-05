@@ -319,8 +319,7 @@ func (u *unit) openAssignment(ctx context.Context, item employmentEntry, in h.Hi
 		if segment.DepartmentID != "" {
 			dept, job = segment.DepartmentID, segment.JobID
 		}
-		_, err = u.tx.Exec(ctx, `INSERT INTO staffing.assignment_segment(instance_id,assignment_id,version,period,location_id,adoption,location_ref,department_id,job_id,grade_ref)
-                VALUES($1,$2,$3,daterange($4::date,NULLIF($5,'')::date,'[)'),NULLIF($6,'')::uuid,$7,$8,$9,$10,$11)`, instance, item.assignment, version, segment.From, segment.Until, in.Location, segment, location, dept, job, grade)
+		_, err = u.tx.Exec(ctx, `SELECT staffing.record_assignment_segment($1,$2,$3,daterange($4::date,nullif($5,'')::date,'[)'),$9,$10,nullif($6,'')::uuid,$7,$8,$11)`, instance, item.assignment, version, segment.From, segment.Until, in.Location, segment, location, dept, job, grade)
 		if err != nil {
 			return err
 		}
@@ -348,7 +347,7 @@ func (st *Store) EmploymentPurposeUses(ctx context.Context, instance, employer s
 	rows, err := tx.Query(ctx, `SELECT greatest(lower(s.period),(clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date)::text,coalesce(upper(s.period)::text,''),coalesce(a.bu_id::text,''),coalesce(s.location_id::text,'')
 	FROM staffing.employment e JOIN staffing.assignment a ON (a.instance_id,a.employment_id)=(e.instance_id,e.id)
 	JOIN staffing.assignment_head h ON (h.instance_id,h.assignment_id)=(a.instance_id,a.id)
-	JOIN staffing.assignment_segment s ON (s.instance_id,s.assignment_id,s.version)=(h.instance_id,h.assignment_id,h.version)
+	JOIN staffing.assignment_placement_details s ON (s.instance_id,s.assignment_id,s.version)=(h.instance_id,h.assignment_id,h.version)
 	WHERE e.instance_id=$1 AND e.employer_id=$2 AND (upper_inf(s.period) OR upper(s.period)>(clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date)`, instance, employer)
 	if err != nil {
 		return nil, err

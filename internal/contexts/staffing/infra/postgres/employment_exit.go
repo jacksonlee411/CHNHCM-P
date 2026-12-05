@@ -47,7 +47,7 @@ func (st *Store) ExitAssignment(ctx context.Context, c f.Credentials, id, key st
 		}
 		var primary, unresolved bool
 		e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM staffing.employment_primary WHERE instance_id=$1 AND layer='assignment' AND target_id=$2 AND period @> $3::date),
-  EXISTS(SELECT FROM staffing.assignment t JOIN staffing.assignment_head h ON (h.instance_id,h.assignment_id)=(t.instance_id,t.id) JOIN staffing.assignment_segment s ON (s.instance_id,s.assignment_id,s.version)=(h.instance_id,h.assignment_id,h.version)
+  EXISTS(SELECT FROM staffing.assignment t JOIN staffing.assignment_head h ON (h.instance_id,h.assignment_id)=(t.instance_id,t.id) JOIN staffing.assignment_placement_details s ON (s.instance_id,s.assignment_id,s.version)=(h.instance_id,h.assignment_id,h.version)
     WHERE t.instance_id=$1 AND t.person_id=$4 AND t.employment_id<>$5 AND s.period && daterange($6::date,NULL,'[)'))`,
 			st.Instance, id, last, anchor.Person, anchor.Employment, exit.FirstInactive).Scan(&primary, &unresolved)
 		if e != nil {
@@ -104,7 +104,7 @@ func (st *Store) ExitAssignment(ctx context.Context, c f.Credentials, id, key st
 				return "", f.Fail(409, "EXIT_DUTY", "退出日期与已核实的履职日冲突，请核对退出日期和实际履职记录")
 			}
 			var successor bool
-			if e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM staffing.assignment_member m JOIN staffing.employment_action_revision r USING(instance_id,action_id,revision)
+			if e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM staffing.assignment_member m JOIN staffing.employment_revision_details r USING(instance_id,action_id,revision)
       JOIN staffing.employment_action a ON (a.instance_id,a.id)=(m.instance_id,m.action_id)
       WHERE m.instance_id=$1 AND m.assignment_id=$2 AND m.version=$3 AND r.business_date >= $4::date AND r.operation NOT IN ('Delete','Withdraw')
       AND ($5 OR a.kind NOT IN ('ProbationStart','ConfirmEmployment')))`, st.Instance, term.ID, term.Version, exit.FirstInactive, leave).Scan(&successor); e != nil {
@@ -165,7 +165,7 @@ func (st *Store) ExitAssignment(ctx context.Context, c f.Credentials, id, key st
 func (u *unit) closeReporting(ctx context.Context, closing []string, day string, cause employmentEntry) error {
 	var future bool
 	if err := u.tx.QueryRow(ctx, currentReporting+`SELECT EXISTS(SELECT FROM reporting g JOIN staffing.assignment_head hd USING(instance_id,assignment_id)
-        JOIN staffing.assignment_segment s USING(instance_id,assignment_id,version)
+        JOIN staffing.assignment_placement_details s USING(instance_id,assignment_id,version)
         WHERE g.manager_assignment=ANY($2::uuid[]) AND lower(g.period)>=$3::date AND g.effective && s.period)`, u.store.Instance, closing, day).Scan(&future); err != nil {
 		return err
 	}
@@ -175,7 +175,7 @@ func (u *unit) closeReporting(ctx context.Context, closing []string, day string,
 	rows, e := u.tx.Query(ctx, currentReporting+`SELECT g.assignment_id,g.purpose FROM reporting g
  JOIN staffing.assignment_head h USING(instance_id,assignment_id)
  WHERE g.manager_assignment=ANY($2::uuid[]) AND NOT(g.assignment_id=ANY($2::uuid[])) AND g.effective @> $3::date
- AND EXISTS(SELECT FROM staffing.assignment_segment s WHERE (s.instance_id,s.assignment_id,s.version)=(h.instance_id,h.assignment_id,h.version) AND s.period @> $3::date)
+ AND EXISTS(SELECT FROM staffing.assignment_placement_details s WHERE (s.instance_id,s.assignment_id,s.version)=(h.instance_id,h.assignment_id,h.version) AND s.period @> $3::date)
  ORDER BY g.assignment_id,g.purpose`, u.store.Instance, closing, day)
 	if e != nil {
 		return e

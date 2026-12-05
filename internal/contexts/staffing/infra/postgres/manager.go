@@ -24,9 +24,25 @@ func (u *unit) cloneAssignmentSource(ctx context.Context, assignment, old, actio
 	if err := u.startSourceReplacing(ctx, assignment, old, version, action, revision, refs); err != nil {
 		return err
 	}
-	_, err := u.tx.Exec(ctx, `INSERT INTO staffing.assignment_segment(instance_id,assignment_id,version,period,location_id,location_ref,adoption,department_id,job_id,grade_ref)
-		SELECT instance_id,assignment_id,$4,period * daterange(NULL,nullif($5,'')::date,'[)'),location_id,location_ref,adoption,department_id,job_id,grade_ref
-		FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period && daterange(NULL,nullif($5,'')::date,'[)')`,
+	_, err := u.tx.Exec(ctx, `INSERT INTO staffing.assignment_segment(instance_id,assignment_id,version,period,location_id,department_id,job_id,
+        adopted_coverage_source, adopted_department_id, adopted_department_name, adopted_department_revision,
+        adopted_department_source, adopted_from, adopted_handover_source, adopted_job_id, adopted_job_name,
+        adopted_job_revision, adopted_job_source, adopted_policy, adopted_policy_version, adopted_position,
+        adopted_position_name, adopted_position_revision, adopted_position_source, adopted_quota_revision,
+        adopted_quota_source, adopted_recruiting_coverage, adopted_replenishment_source, adopted_seats,
+        adopted_succession_source, adopted_until, place_id, place_name, place_revision, place_source_version,
+        grade_id, grade_job, grade_job_revision, grade_job_source, grade_name, grade_revision,
+        grade_source_version, place_is_object, grade_is_object)
+        SELECT instance_id,assignment_id,$4,period * daterange(NULL,nullif($5,'')::date,'[)'),location_id,department_id,job_id,
+        adopted_coverage_source, adopted_department_id, adopted_department_name, adopted_department_revision,
+        adopted_department_source, adopted_from, adopted_handover_source, adopted_job_id, adopted_job_name,
+        adopted_job_revision, adopted_job_source, adopted_policy, adopted_policy_version, adopted_position,
+        adopted_position_name, adopted_position_revision, adopted_position_source, adopted_quota_revision,
+        adopted_quota_source, adopted_recruiting_coverage, adopted_replenishment_source, adopted_seats,
+        adopted_succession_source, adopted_until, place_id, place_name, place_revision, place_source_version,
+        grade_id, grade_job, grade_job_revision, grade_job_source, grade_name, grade_revision,
+        grade_source_version, place_is_object, grade_is_object
+        FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period && daterange(NULL,nullif($5,'')::date,'[)')`,
 		u.store.Instance, assignment, old, version, cutoff)
 	if err != nil {
 		return err
@@ -36,8 +52,8 @@ func (u *unit) cloneAssignmentSource(ctx context.Context, assignment, old, actio
 
 func (u *unit) managerFacts(ctx context.Context, a h.Action, day, version string) ([]h.ManagerFact, error) {
 	rows, e := u.tx.Query(ctx, `SELECT purpose,coalesce(manager_assignment::text,''),lower(period)::text,coalesce(upper(period)::text,''),name
-	FROM (SELECT DISTINCT ON (g.purpose) g.*,coalesce(r.adoption#>>'{manager,name}','') AS name FROM staffing.manager_agreement g
-	JOIN staffing.employment_action_revision r USING(instance_id,assignment_id,action_id,revision)
+	FROM (SELECT DISTINCT ON (g.purpose) g.*,coalesce(r.published_manager->>'name','') AS name FROM staffing.manager_agreement g
+	JOIN staffing.employment_revision_details r USING(instance_id,assignment_id,action_id,revision)
 	JOIN staffing.assignment_member m USING(instance_id,assignment_id,action_id,revision)
 	WHERE g.instance_id=$1 AND g.assignment_id=$2 AND m.version=$3 AND lower(g.period)<=$4::date
 	ORDER BY g.purpose,lower(g.period) DESC) at_day WHERE period @> $4::date AND manager_assignment IS NOT NULL ORDER BY purpose`,
@@ -73,7 +89,7 @@ func (u *unit) discloseManager(ctx context.Context, fact *h.ManagerFact, day str
 		return false, e
 	}
 	var dept string
-	e = u.tx.QueryRow(ctx, `SELECT coalesce((SELECT department_id FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date),$5::uuid)`, u.store.Instance, manager.Assignment, manager.SourceVersion, day, manager.Department).Scan(&dept)
+	e = u.tx.QueryRow(ctx, `SELECT coalesce((SELECT department_id FROM staffing.assignment_placement_details WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date),$5::uuid)`, u.store.Instance, manager.Assignment, manager.SourceVersion, day, manager.Department).Scan(&dept)
 	if e != nil {
 		return false, e
 	}
@@ -139,7 +155,7 @@ func (st *Store) SetManager(ctx context.Context, c f.Credentials, id, key string
 		for _, endpoint := range endpoints {
 			var until string
 			e := u.tx.QueryRow(ctx, `SELECT coalesce(upper(piece)::text,'') FROM
-			(SELECT unnest(range_agg(s.period)) piece FROM staffing.assignment_head head JOIN staffing.assignment_segment s USING(instance_id,assignment_id,version) WHERE head.instance_id=$1 AND head.assignment_id=$2) ranges WHERE piece @> $3::date`, st.Instance, endpoint, term.From).Scan(&until)
+			(SELECT unnest(range_agg(s.period)) piece FROM staffing.assignment_head head JOIN staffing.assignment_placement_details s USING(instance_id,assignment_id,version) WHERE head.instance_id=$1 AND head.assignment_id=$2) ranges WHERE piece @> $3::date`, st.Instance, endpoint, term.From).Scan(&until)
 			if e == pgx.ErrNoRows {
 				return "", f.Fail(409, "MANAGER_PERIOD", "所选日期缺少有效任职")
 			}

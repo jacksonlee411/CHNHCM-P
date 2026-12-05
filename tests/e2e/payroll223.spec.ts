@@ -41,6 +41,10 @@ async function choose(page: Page, label: string, option: string) {
   await page.getByRole('option', { name: option, exact: false }).click();
 }
 async function delayRead(page: Page, matches: (url: URL) => boolean) {
+  let intercepted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    intercepted = resolve;
+  });
   let release!: () => void;
   const ready = new Promise<void>((resolve) => {
     release = resolve;
@@ -48,13 +52,14 @@ async function delayRead(page: Page, matches: (url: URL) => boolean) {
   await page.route(
     matches,
     async (route) => {
+      intercepted();
       const response = await route.fetch();
       await ready;
       await route.fulfill({ response });
     },
     { times: 1 },
   );
-  return { release, response: page.waitForResponse((response) => matches(new URL(response.url()))) };
+  return { started, release, response: page.waitForResponse((response) => matches(new URL(response.url()))) };
 }
 async function fixture(page: Page, annual: boolean, bonus = false) {
   const name = (annual ? '试算年薪' : '试算月薪') + randomUUID().slice(0, 6);
@@ -420,6 +425,9 @@ test('223 工资列表跨页排序与原行返回', async ({ page }) => {
   const later = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-03' });
   expect(later.status).toBe(200);
   await openDesk(page);
+  await choose(page, '工资期', '2027-03');
+  await expect(page).toHaveURL((url) => url.searchParams.get('period') === later.body.id);
+  await expect(page.getByRole('combobox', { name: '工资期', exact: true })).toHaveText('2027-03');
   const search = page.getByRole('textbox', { name: '姓名或人员编号' });
   const unfiltered = (url: URL) =>
     url.pathname === '/api/v1/payroll/workbench' &&
@@ -428,6 +436,7 @@ test('223 工资列表跨页排序与原行返回', async ({ page }) => {
   const periodRead = await delayRead(page, unfiltered);
   try {
     await choose(page, '工资期', '2027-02');
+    await periodRead.started;
     await search.fill(prefix);
     await search.press('Enter');
     await expect(page).toHaveURL(
@@ -462,10 +471,9 @@ test('223 工资列表跨页排序与原行返回', async ({ page }) => {
   const isLookup = (url: URL) => url.pathname === '/api/v1/persons/queries';
   const lookup = await delayRead(page, isLookup);
   try {
-    const started = page.waitForRequest((request) => isLookup(new URL(request.url())));
     await search.fill(prefix + '01');
     await search.press('Enter');
-    await started;
+    await lookup.started;
     await choose(page, '工资期', '2027-03');
     await expect(page).toHaveURL((url) => url.searchParams.get('period') === later.body.id);
   } finally {

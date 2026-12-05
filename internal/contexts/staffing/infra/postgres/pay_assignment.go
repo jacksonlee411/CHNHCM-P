@@ -45,7 +45,7 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 	var currentDepartment string
 	var todayGrade *h.GradeRef
 	if !a.Cancelled && a.Period.Includes(currentDay) {
-		e = tx.QueryRow(ctx, `SELECT department_id::text,grade_ref FROM staffing.assignment_segment
+		e = tx.QueryRow(ctx, `SELECT department_id::text,published_grade FROM staffing.assignment_placement_details
  WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`,
 			s.Instance, id, a.SourceVersion, currentDay).Scan(&currentDepartment, &todayGrade)
 		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
@@ -74,13 +74,13 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 		return out, nil
 	}
 	var grade *h.GradeRef
-	e = tx.QueryRow(ctx, `SELECT department_id,job_id,grade_ref,coalesce(location_id::text,''),lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.Department, &out.Job, &grade, &out.Location, &out.SegmentFrom, &out.SegmentUntil)
+	e = tx.QueryRow(ctx, `SELECT department_id,job_id,published_grade,coalesce(location_id::text,''),lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_placement_details WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.Department, &out.Job, &grade, &out.Location, &out.SegmentFrom, &out.SegmentUntil)
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 		return out, e
 	}
 	out.NextChange = out.SegmentUntil
 	if errors.Is(e, pgx.ErrNoRows) && !a.Cancelled && a.Period.Includes(day) {
-		e = tx.QueryRow(ctx, `SELECT coalesce(min(lower(period))::text,'') FROM staffing.assignment_segment
+		e = tx.QueryRow(ctx, `SELECT coalesce(min(lower(period))::text,'') FROM staffing.assignment_placement_details
  WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND lower(period)>$4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.NextChange)
 		return out, e
 	}
@@ -127,7 +127,7 @@ func (s *Store) OriginalPayPeriods(ctx context.Context, assignment, source strin
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT lower(active)::text, upper(active)::text FROM (
-        SELECT period * daterange($4,$5,'[)') AS active FROM staffing.assignment_segment
+        SELECT period * daterange($4,$5,'[)') AS active FROM staffing.assignment_placement_details
         WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period && daterange($4,$5,'[)')
     ) segments ORDER BY lower(active)`, s.Instance, assignment, source, span.From, span.Until)
 	if err != nil {
@@ -155,7 +155,7 @@ func (s *Store) PayCoverageChanged(ctx context.Context, enterprise, subject, id,
 	var changed bool
 	err = tx.QueryRow(ctx, `SELECT range_agg(period * daterange($5,$6,'[)')) FILTER (WHERE version=$3)
  IS DISTINCT FROM range_agg(period * daterange($5,$6,'[)')) FILTER (WHERE version=$4)
- FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version IN ($3,$4)
+ FROM staffing.assignment_placement_details WHERE instance_id=$1 AND assignment_id=$2 AND version IN ($3,$4)
  AND period && daterange($5,$6,'[)')`, s.Instance, id, source, current.Source, period.From, period.Until).Scan(&changed)
 	return changed, err
 }

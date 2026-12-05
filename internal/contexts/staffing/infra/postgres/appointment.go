@@ -61,8 +61,8 @@ func (st *Store) PublishDecision(ctx context.Context, c f.Credentials, key strin
 		for _, row := range in.Rows {
 			if edition > 0 && roster {
 				var moved bool
-				e := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM staffing.appointment_version v CROSS JOIN LATERAL jsonb_array_elements(v.members) m
-     WHERE v.instance_id=$1 AND v.source=$2 AND m->>'person'=$3 AND m->>'line'<>$4)`, st.Instance, in.Source, row.Person, row.Line).Scan(&moved)
+				e := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM staffing.appointment_member m
+       WHERE m.instance_id=$1 AND m.source=$2 AND m.roster_person=$3 AND m.roster_line<>$4)`, st.Instance, in.Source, row.Person, row.Line).Scan(&moved)
 				if e != nil {
 					return e
 				}
@@ -80,13 +80,16 @@ func (st *Store) PublishDecision(ctx context.Context, c f.Credentials, key strin
 		if e := u.requireEmployment(ctx, "appointment.issue", "", "", ""); e != nil {
 			return e
 		}
-		tag, e := u.tx.Exec(ctx, `INSERT INTO staffing.appointment_version(instance_id,source,version,edition,number,roster,withdrawn,members,digest,actor)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING`, st.Instance, in.Source, key, edition+1, in.Number, in.Roster, in.Withdrawn, in.Rows, digest, u.guard.Principal().ID)
+		tag, e := u.tx.Exec(ctx, `INSERT INTO staffing.appointment_version(instance_id,source,version,edition,number,roster,withdrawn,digest,actor)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`, st.Instance, in.Source, key, edition+1, in.Number, in.Roster, in.Withdrawn, digest, u.guard.Principal().ID)
 		if e != nil {
 			return e
 		}
 		if tag.RowsAffected() != 1 {
 			return appointmentConflict()
+		}
+		if _, e = u.tx.Exec(ctx, "SELECT staffing.record_appointment_members($1,$2,$3,$4)", st.Instance, in.Source, key, in.Rows); e != nil {
+			return e
 		}
 		_, e = u.tx.Exec(ctx, `INSERT INTO staffing.appointment_outbox VALUES($1,$2,$3)`, st.Instance, in.Source, key)
 		return e
@@ -105,7 +108,9 @@ func scanDecision(row pgx.Row) (opt h.DecisionOption, err error) {
 	return
 }
 
-const memberSelect = `SELECT v.source,v.version,v.number,m FROM versions v CROSS JOIN LATERAL jsonb_array_elements(v.members) m WHERE NOT v.withdrawn AND m->>'person'=$2`
+const memberSelect = `SELECT v.source,v.version,v.number,staffing.appointment_row(m)
+       FROM versions v JOIN staffing.appointment_member m USING(instance_id,source,version)
+       WHERE NOT v.withdrawn AND m.roster_person=$2`
 const latestDecisions = `WITH versions AS (SELECT DISTINCT ON(source) * FROM staffing.appointment_version WHERE instance_id=$1 ORDER BY source,edition DESC) `
 
 func targetID(v *org.EligibleEntity) string {
@@ -231,13 +236,13 @@ func (u *unit) findDecisionHire(ctx context.Context, in h.Hire, plan *hirePlan, 
 	var adopted h.Adoption
 	var usedVersion string
 	var same bool
-	err := u.tx.QueryRow(ctx, `SELECT d.action_id,h.revision,d.version,r.adoption->'sources',a.department_id,a.job_id,
+	err := u.tx.QueryRow(ctx, `SELECT d.action_id,h.revision,d.version,r.published_hire,a.department_id,a.job_id,
  e.person_id=$4 AND e.employer_id=$5 AND e.period=daterange($6::date,NULLIF($7,'')::date,'[)')
  AND a.bu_id IS NOT DISTINCT FROM NULLIF($8,'')::uuid AND a.location_id IS NOT DISTINCT FROM NULLIF($9,'')::uuid
- AND coalesce(r.adoption#>>'{sources,grade,id}','')=$10 AND coalesce(r.adoption->>'trialStart','')=$11
- AND (r.adoption->'rehireOf') IS NOT DISTINCT FROM $12::jsonb AND coalesce(r.adoption->>'plannedPosition','')=$13
+ AND coalesce(r.published_hire#>>'{grade,id}','')=$10 AND coalesce(r.entry_trial_start::text,'')=$11
+ AND (r.adopted_facts->'rehireOf') IS NOT DISTINCT FROM $12::jsonb AND coalesce(r.entry_planned_position::text,'')=$13
  FROM staffing.hire_decision_use d JOIN staffing.employment_action h ON (h.instance_id,h.id)=(d.instance_id,d.action_id)
- JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.revision)=(h.instance_id,h.id,h.revision)
+ JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(h.instance_id,h.id,h.revision)
  JOIN staffing.employment e ON (e.instance_id,e.id)=(h.instance_id,h.employment_id)
  JOIN staffing.assignment a ON (a.instance_id,a.id)=(h.instance_id,h.assignment_id)
  WHERE d.instance_id=$1 AND d.source=$2 AND d.line_id IS NOT DISTINCT FROM NULLIF($3,'')::uuid`,

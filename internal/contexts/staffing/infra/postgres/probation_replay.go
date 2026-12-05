@@ -13,10 +13,10 @@ import (
 // The relation owns one decision. Its immutable revisions belong to the
 // original assignment even when a different assignment triggers a replay.
 func (u *unit) currentConfirmation(ctx context.Context, a h.Action) (r savedRecord, err error) {
-	err = u.tx.QueryRow(ctx, `SELECT act.id,act.assignment_id,rv.revision,rv.business_date::text,rv.notice,rv.operation,rv.adoption
+	err = u.tx.QueryRow(ctx, `SELECT act.id,act.assignment_id,rv.revision,rv.business_date::text,rv.notice,rv.operation,rv.adopted_facts
 		FROM staffing.employment_action act JOIN staffing.assignment_head hd ON (hd.instance_id,hd.assignment_id)=(act.instance_id,act.assignment_id)
 		JOIN staffing.assignment_member m ON (m.instance_id,m.assignment_id,m.version,m.action_id)=(hd.instance_id,hd.assignment_id,hd.version,act.id)
-		JOIN staffing.employment_action_revision rv ON (rv.instance_id,rv.action_id,rv.revision)=(m.instance_id,m.action_id,m.revision)
+		JOIN staffing.employment_revision_details rv ON (rv.instance_id,rv.action_id,rv.revision)=(m.instance_id,m.action_id,m.revision)
 		WHERE act.instance_id=$1 AND act.employment_id=$2 AND act.kind='ConfirmEmployment'`, u.store.Instance, a.Employment).Scan(&r.ID, &r.Owner, &r.Revision, &r.Day, &r.Notice, &r.Operation, &r.Evidence)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return savedRecord{}, nil
@@ -131,9 +131,9 @@ func (u *unit) adoptConfirmationDepartment(ctx context.Context, a h.Action, row 
 	prior := old.Evidence.Probation
 	if prior != nil && prior.Department == ev.Department && prior.DepartmentSource == "" && prior.DepartmentRevision == "" {
 		var same *bool
-		err := u.tx.QueryRow(ctx, `SELECT (SELECT (s.adoption->>'departmentSource',s.adoption->>'departmentRevision')=($7::text,$8::text)
+		err := u.tx.QueryRow(ctx, `SELECT (SELECT (s.adopted_department_source,s.adopted_department_revision)=($7::text,$8::text)
 			FROM staffing.assignment_source src JOIN staffing.assignment_member m USING(instance_id,assignment_id,version)
-			JOIN staffing.assignment_segment s USING(instance_id,assignment_id,version)
+			JOIN staffing.assignment_placement_details s USING(instance_id,assignment_id,version)
 			WHERE m.instance_id=$1 AND m.assignment_id=$2 AND m.action_id=$3 AND m.revision=$4
 			AND NOT EXISTS(SELECT FROM staffing.assignment_member prev WHERE (prev.instance_id,prev.assignment_id,prev.version,prev.action_id,prev.revision)=(m.instance_id,m.assignment_id,src.previous,m.action_id,m.revision))
 			AND s.period @> $5::date AND s.department_id=$6)`, u.store.Instance, a.Assignment, row.ID, old.Revision, row.Day, ev.Department, source, revision).Scan(&same)
@@ -149,9 +149,9 @@ func (u *unit) adoptConfirmationDepartment(ctx context.Context, a h.Action, row 
 }
 
 func (u *unit) publishRelationMembers(ctx context.Context, a h.Action, action, revision, skip string) error {
-	rows, err := u.tx.Query(ctx, `SELECT t.id,hd.version,EXISTS(SELECT FROM staffing.assignment_member m JOIN staffing.employment_action_revision r USING(instance_id,action_id,revision)
+	rows, err := u.tx.Query(ctx, `SELECT t.id,hd.version,EXISTS(SELECT FROM staffing.assignment_member m JOIN staffing.employment_revision_details r USING(instance_id,action_id,revision)
 		WHERE (m.instance_id,m.assignment_id,m.version)=(hd.instance_id,hd.assignment_id,hd.version)
-		AND r.operation NOT IN ('Delete','Withdraw') AND r.adoption#>>'{previous,action}'=$3)
+		AND r.operation NOT IN ('Delete','Withdraw') AND r.entry_previous_action::text=$3)
 		FROM staffing.assignment t JOIN staffing.assignment_head hd ON (hd.instance_id,hd.assignment_id)=(t.instance_id,t.id)
 		WHERE t.instance_id=$1 AND t.employment_id=$2 AND t.id IS DISTINCT FROM nullif($4,'')::uuid ORDER BY t.id`, u.store.Instance, a.Employment, action, skip)
 	if err != nil {

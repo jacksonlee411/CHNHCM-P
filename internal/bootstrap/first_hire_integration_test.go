@@ -236,13 +236,13 @@ func TestFirstHireAndPurposeProtection(t *testing.T) {
 		t.Fatal("首任期未接入本人 0 号", action)
 	}
 	if n := h.f.scalar(`SELECT count(*) FROM staffing.assignment_segment WHERE assignment_id=$1 AND period @> date '2027-04-01'
-        AND adoption->>'seats'='0' AND adoption->>'position'='' AND adoption->>'jobRevision'<>'' AND adoption->>'departmentRevision'<>''`, receipt["assignment"]); n != 1 {
+        AND adopted_seats=0 AND adopted_position='' AND adopted_job_revision<>'' AND adopted_department_revision<>''`, receipt["assignment"]); n != 1 {
 		t.Fatal("missing adopted JobOnly segment", n)
 	}
 	if n := h.f.scalar("SELECT count(*) FROM staffing.employment_primary"); n != 2 {
 		t.Fatal(n)
 	}
-	if n := h.f.scalar("SELECT count(*) FROM staffing.employment_action_revision WHERE adoption->'sources'->'identity'->>'personVersion'=$1 AND adoption->'sources'->>'rule'='T02-employee-1'", p["sourceVersion"]); n != 1 {
+	if n := h.f.scalar("SELECT count(*) FROM staffing.action_hire_evidence WHERE fact_identity_person_version=$1 AND fact_rule='T02-employee-1'", p["sourceVersion"]); n != 1 {
 		t.Fatal("missing immutable adoption")
 	}
 	b.call("POST", "/api/v1/employment-actions/"+action["id"].(string)+"/cancel", M{"revision": action["revision"], "reason": "任用通知于到岗前撤回"}, f.NewID(), 200)

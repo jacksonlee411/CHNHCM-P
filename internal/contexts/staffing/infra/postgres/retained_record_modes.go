@@ -23,7 +23,7 @@ func (u *unit) initialRecordModes(ctx context.Context, action string) ([]initial
 	}
 	rows, err := u.tx.Query(ctx, `WITH first_issue AS (
 		SELECT a.instance_id,a.assignment_id,a.id,r.revision,r.operation,r.business_date,src.version,src.previous
-		FROM staffing.employment_action a JOIN staffing.employment_action_revision r
+		FROM staffing.employment_action a JOIN staffing.employment_revision_details r
 			ON (r.instance_id,r.action_id,r.revision)=(a.instance_id,a.id,a.revision)
 		LEFT JOIN staffing.employment_revision_publication p
 			ON (p.instance_id,p.assignment_id,p.action_id,p.revision)=(a.instance_id,a.assignment_id,a.id,r.revision)
@@ -37,8 +37,8 @@ func (u *unit) initialRecordModes(ctx context.Context, action string) ([]initial
 			AND (m.instance_id,m.assignment_id,m.version)=(f.instance_id,f.assignment_id,f.previous)
 		), same_day AS (
 			SELECT a.id,r.revision,
-				coalesce(r.adoption#>>'{previous,action}',r.adoption#>>'{probation,afterAction}') AS prior_id,
-				coalesce(r.adoption#>>'{previous,revision}',r.adoption#>>'{probation,afterRevision}') AS prior_revision`+activeRecordMembers+`
+				coalesce(r.entry_previous_action::text,r.published_probation->>'afterAction') AS prior_id,
+				coalesce(r.entry_previous_revision::text,r.published_probation->>'afterRevision') AS prior_revision`+activeRecordMembers+`
 			AND (m.instance_id,m.assignment_id,m.version)=(f.instance_id,f.assignment_id,f.version)
 			AND r.business_date=f.business_date
 		), successors(id,revision) AS (

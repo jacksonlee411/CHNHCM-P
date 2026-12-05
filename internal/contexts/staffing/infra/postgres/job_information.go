@@ -46,7 +46,7 @@ func (u *unit) assignmentAt(ctx context.Context, id, day, source string) (h.Acti
 	// Before entry or after exit the original identity remains addressable.
 	// Inside a covered period, authorize the arrangement in the requested source.
 	e = u.tx.QueryRow(ctx, `SELECT coalesce(s.department_id,$5::uuid),coalesce(s.job_id,$6::uuid) FROM (SELECT 1) anchor
-      LEFT JOIN staffing.assignment_segment s ON s.instance_id=$1 AND s.assignment_id=$2 AND s.version=$3 AND s.period @> $4::date`,
+      LEFT JOIN staffing.assignment_placement_details s ON s.instance_id=$1 AND s.assignment_id=$2 AND s.version=$3 AND s.period @> $4::date`,
 		u.store.Instance, id, source, day, a.Department, a.Job).Scan(&a.Department, &a.Job)
 	if e == nil {
 		e = u.requireTerm(ctx, a.Assignment, a.Person, a.Employer, a.Department)
@@ -166,14 +166,14 @@ func (u *unit) assignmentView(ctx context.Context, c f.Credentials, id, day, ver
 			last, _ := time.Parse(time.DateOnly, out.Until)
 			out.LastActive = last.AddDate(0, 0, -1).Format(time.DateOnly)
 		}
-		e = u.tx.QueryRow(ctx, `SELECT e.relationship,coalesce((SELECT elem->>'entityName' FROM jsonb_array_elements(coalesce(r.adoption#>'{sources,legal}',r.adoption#>'{secondary,legal}')) elem WHERE (elem->>'from')<=$3 AND (coalesce(elem->>'until','')='' OR (elem->>'until')>$3) LIMIT 1),r.adoption#>>'{sources,legal,0,entityName}',r.adoption#>>'{secondary,legal,0,entityName}','') FROM staffing.employment e JOIN staffing.employment_action a ON (a.instance_id,a.employment_id)=(e.instance_id,e.id) JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.revision)=(a.instance_id,a.id,a.revision) WHERE a.instance_id=$1 AND a.assignment_id=$2 AND a.kind IN ('Hire','AdditionalAssignment','ParallelEmployment','Rehire')`, st.Instance, id, day).Scan(&out.Relationship, &out.EmployerName)
+		e = u.tx.QueryRow(ctx, `SELECT e.relationship,coalesce((SELECT elem->>'entityName' FROM jsonb_array_elements(coalesce(r.published_hire->'legal',r.published_secondary->'legal')) elem WHERE (elem->>'from')<=$3 AND (coalesce(elem->>'until','')='' OR (elem->>'until')>$3) LIMIT 1),r.published_hire#>>'{legal,0,entityName}',r.published_secondary#>>'{legal,0,entityName}','') FROM staffing.employment e JOIN staffing.employment_action a ON (a.instance_id,a.employment_id)=(e.instance_id,e.id) JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(a.instance_id,a.id,a.revision) WHERE a.instance_id=$1 AND a.assignment_id=$2 AND a.kind IN ('Hire','AdditionalAssignment','ParallelEmployment','Rehire')`, st.Instance, id, day).Scan(&out.Relationship, &out.EmployerName)
 		if e != nil {
 			return e
 		}
 		var state h.State
 		var location string
-		e = u.tx.QueryRow(ctx, `SELECT lower(period)::text,coalesce(upper(period)::text,''),department_id,job_id,adoption->>'departmentName',adoption->>'jobName',coalesce(adoption->>'position',''),coalesce(adoption->>'positionName',''),coalesce(location_id::text,''),location_ref,grade_ref,(adoption->>'seats')::int,coalesce(adoption->>'handoverSource','')<>''
-			FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, st.Instance, id, version, day).Scan(&state.From, &state.Until, &state.DepartmentID, &state.JobID, &state.Department, &state.Job, &state.Position, &state.PositionName, &location, &state.Location, &state.Grade, &state.Seats, &state.Handover)
+		e = u.tx.QueryRow(ctx, `SELECT lower(period)::text,coalesce(upper(period)::text,''),department_id,job_id,adopted_department_name,adopted_job_name,coalesce(adopted_position,''),coalesce(adopted_position_name,''),coalesce(location_id::text,''),published_place,published_grade,adopted_seats,coalesce(adopted_handover_source,'')<>''
+			FROM staffing.assignment_placement_details WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, st.Instance, id, version, day).Scan(&state.From, &state.Until, &state.DepartmentID, &state.JobID, &state.Department, &state.Job, &state.Position, &state.PositionName, &location, &state.Location, &state.Grade, &state.Seats, &state.Handover)
 		if e == nil {
 			if state.Location == nil && location != "" {
 				// The original 00037 hire stored only the location identity.
@@ -241,7 +241,7 @@ func (u *unit) assignmentView(ctx context.Context, c f.Credentials, id, day, ver
 
 		e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM staffing.assignment_member m JOIN staffing.employment_action a ON (a.instance_id,a.id)=(m.instance_id,m.action_id)
             WHERE m.instance_id=$1 AND m.assignment_id=$2 AND m.version=$3 AND a.kind IN ('Hire','Rehire','ParallelEmployment'))
-            AND EXISTS(SELECT FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date)`, st.Instance, id, version, day).Scan(&out.RelationshipPrimary)
+            AND EXISTS(SELECT FROM staffing.assignment_placement_details WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date)`, st.Instance, id, version, day).Scan(&out.RelationshipPrimary)
 		if e != nil {
 			return e
 		}
@@ -426,9 +426,9 @@ func (u *unit) effectiveDates(ctx context.Context, a h.Action, version string, p
 	}
 	rows, err := u.tx.Query(ctx, `WITH dates AS (
   SELECT unnest($4::text[])::date AS day UNION
-  SELECT lower(period) FROM staffing.assignment_segment WHERE instance_id=$1 AND assignment_id=$2 AND version=$3
+  SELECT lower(period) FROM staffing.assignment_placement_details WHERE instance_id=$1 AND assignment_id=$2 AND version=$3
  ) SELECT dates.day::text,coalesce(seg.department_id,$5::uuid) FROM dates
- LEFT JOIN staffing.assignment_segment seg ON seg.instance_id=$1 AND seg.assignment_id=$2 AND seg.version=$3 AND seg.period @> dates.day
+ LEFT JOIN staffing.assignment_placement_details seg ON seg.instance_id=$1 AND seg.assignment_id=$2 AND seg.version=$3 AND seg.period @> dates.day
  ORDER BY dates.day`, u.store.Instance, a.Assignment, version, actionDays, source.Department)
 	if err != nil {
 		return nil, err
@@ -470,8 +470,8 @@ func (u *unit) maintenancePeriod(ctx context.Context, a h.Action, day, kind stri
 	var next string
 	err := u.tx.QueryRow(ctx, `SELECT coalesce(min(r.business_date)::text,'') FROM staffing.assignment_member m
 		JOIN staffing.employment_action a ON (a.instance_id,a.id)=(m.instance_id,m.action_id)
-		JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
-		WHERE m.instance_id=$1 AND m.assignment_id=$2 AND m.version=$3 AND (a.kind=$5 OR ($5='Transfer' AND r.adoption ? 'transfer')) AND r.operation NOT IN ('Delete','Withdraw') AND r.business_date>$4::date`, u.store.Instance, a.Assignment, a.SourceVersion, day, kind).Scan(&next)
+		JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
+		WHERE m.instance_id=$1 AND m.assignment_id=$2 AND m.version=$3 AND (a.kind=$5 OR ($5='Transfer' AND r.adopted_facts ? 'transfer')) AND r.operation NOT IN ('Delete','Withdraw') AND r.business_date>$4::date`, u.store.Instance, a.Assignment, a.SourceVersion, day, kind).Scan(&next)
 	if next != "" {
 		term.Until = next
 	}

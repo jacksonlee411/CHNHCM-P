@@ -22,8 +22,8 @@ func (u *unit) rehireAnchor(ctx context.Context, person, day string) (*h.ActionR
  JOIN staffing.assignment_member member ON (member.instance_id,member.assignment_id,member.version,member.action_id)=(head.instance_id,head.assignment_id,head.version,x.action_id)
  JOIN staffing.assignment t ON t.instance_id=x.instance_id AND t.employment_id=x.employment_id AND t.record_number=0
  WHERE x.instance_id=$1 AND t.person_id=$2 AND x.first_inactive<=$3::date AND NOT EXISTS(
- SELECT FROM staffing.employment_action a JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.revision)=(a.instance_id,a.id,a.revision)
- WHERE a.instance_id=x.instance_id AND a.kind='Rehire' AND r.adoption#>>'{rehireOf,action}'=x.action_id::text
+ SELECT FROM staffing.employment_action a JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(a.instance_id,a.id,a.revision)
+ WHERE a.instance_id=x.instance_id AND a.kind='Rehire' AND r.entry_rehire_of_action::text=x.action_id::text
  AND NOT EXISTS(SELECT FROM staffing.employment_action c WHERE c.instance_id=a.instance_id AND c.original_id=a.id))
  ORDER BY x.first_inactive DESC LIMIT 1`, u.store.Instance, person, day).Scan(&ref.Action, &ref.Revision)
 	if e == pgx.ErrNoRows {
