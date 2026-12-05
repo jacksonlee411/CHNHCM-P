@@ -1,0 +1,30 @@
+[
+  {
+    "role": "admin",
+    "original": "/settings/organization/legal-entities/119349a4-2574-4706-8b8f-22c1fffa8d25",
+    "code": "LE206-1795770899666",
+    "originalSource": "http://127.0.0.1:4490/settings/organization/legal-entities/119349a4-2574-4706-8b8f-22c1fffa8d25?sourceVersion=fb77b518-d39f-4fa1-a55b-81f0c0f86396&selectedRecordId=053d961c-b4eb-496f-ae64-4f22c117338c&logReturn=%2Fsettings%2Forganization%2Flegal-entities%2F119349a4-2574-4706-8b8f-22c1fffa8d25%3Ftab%3Dhistory%26logThrough%3D17252cfb-8d48-46ec-9034-b8cf8bc49601%26logPage%3D1",
+    "purposeStatus": 403,
+    "history": {
+      "http": 200,
+      "code": "T04-OLD-LE",
+      "id": "05f33d33-d6e3-424e-b1fb-c8a46c96eaab",
+      "source": "6677f3c7-43f0-45db-875a-e39ec9553376",
+      "selected": "d40073c4-f16e-464b-b344-c4f82ba9730c"
+    }
+  },
+  {
+    "role": "reader",
+    "original": "/settings/organization/legal-entities/119349a4-2574-4706-8b8f-22c1fffa8d25",
+    "code": "LE206-1795770899666",
+    "originalSource": "http://127.0.0.1:4490/settings/organization/legal-entities/119349a4-2574-4706-8b8f-22c1fffa8d25?sourceVersion=fb77b518-d39f-4fa1-a55b-81f0c0f86396&selectedRecordId=053d961c-b4eb-496f-ae64-4f22c117338c&logReturn=%2Fsettings%2Forganization%2Flegal-entities%2F119349a4-2574-4706-8b8f-22c1fffa8d25%3Ftab%3Dhistory%26logThrough%3D17252cfb-8d48-46ec-9034-b8cf8bc49601%26logPage%3D1",
+    "purposeStatus": 403,
+    "history": {
+      "http": 200,
+      "code": "T04-OLD-LE",
+      "id": "05f33d33-d6e3-424e-b1fb-c8a46c96eaab",
+      "source": "6677f3c7-43f0-45db-875a-e39ec9553376",
+      "selected": "d40073c4-f16e-464b-b344-c4f82ba9730c"
+    }
+  }
+]
