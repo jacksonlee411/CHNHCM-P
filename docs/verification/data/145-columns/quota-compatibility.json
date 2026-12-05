@@ -1,0 +1,41 @@
+{
+  "B": "522f2e54938112e39d53fc57582eaddec2199d0a",
+  "D": "b10914f398926815a815089d01e9d3afb56c6811",
+  "file": "internal/contexts/staffing/infra/postgres/store.go",
+  "sharedStoreSHA": "2b7bb4990217946d15edd16ec82aeac800ab62dbbf7ab2159b06fa0ab569835f",
+  "beforeLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91",
+  "afterLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,94,99",
+  "columnsBefore": 126,
+  "columnsAfter": 107,
+  "dropped": [
+    "organization.legal_purpose_member.fact",
+    "staffing.job_family.head",
+    "staffing.job_family_outbox.event",
+    "staffing.job_family_read.fact",
+    "staffing.job_family_revision.fact",
+    "staffing.job_family_selection.query",
+    "staffing.job_family_source.operation",
+    "staffing.job_family_source.operator",
+    "staffing.job_family_source.snapshot",
+    "staffing.job_family_terminal.result",
+    "staffing.job_function.head",
+    "staffing.job_function_outbox.event",
+    "staffing.job_function_read.fact",
+    "staffing.job_function_revision.fact",
+    "staffing.job_function_selection.query",
+    "staffing.job_function_source.operation",
+    "staffing.job_function_source.operator",
+    "staffing.job_function_source.snapshot",
+    "staffing.job_function_terminal.result"
+  ],
+  "legalMembers": 9,
+  "classificationValues": 58,
+  "cases": [
+    "TestClassificationColumnsUpgradeAndRollback",
+    "TestStaffing307PairAndExactAdoption",
+    "TestStaffing314FunctionRaces",
+    "TestStaffing315DepartmentAllocation",
+    "TestStaffing318QuotaUpgrade",
+    "TestStaffing318OriginalPositionQuota"
+  ]
+}

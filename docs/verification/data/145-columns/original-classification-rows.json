@@ -1,0 +1,74 @@
+{
+  "staffing.job_family.head": {
+    "rows": 1,
+    "sha256": "e9f8d4faf5b66e11f9de58a41dfdd81a9bd912344548c4d9b92e5b2edd625114"
+  },
+  "staffing.job_family_outbox.event": {
+    "rows": 4,
+    "sha256": "964e33574d5d508c6085ee158f30ea609f1ee8a029fd7bacf45e772ef07d76d4"
+  },
+  "staffing.job_family_read.fact": {
+    "rows": 2,
+    "sha256": "e4f32c8d32c59b8a47699328cd7dad72da2472151a17a4530f49ebdd487ea223"
+  },
+  "staffing.job_family_revision.fact": {
+    "rows": 5,
+    "sha256": "a48b5a47d5d845a5031b5faaf94978ba37a3c679761b7140fd77407dffd9426e"
+  },
+  "staffing.job_family_selection.query": {
+    "rows": 1,
+    "sha256": "3f6fcdbbbc140dc12863e9f4b11753bc44b90ea4dc716a7022e03894a87359bb"
+  },
+  "staffing.job_family_source.operation": {
+    "rows": 4,
+    "sha256": "df1d55eab6b3117c5bcbf37c8896ac75cef3076e5744d6a43b0a8eee391591d6"
+  },
+  "staffing.job_family_source.operator": {
+    "rows": 4,
+    "sha256": "ffd02aaa1ab0bd26ccede7bb964eeb22eb9f400d119b767dba683af008ea1d10"
+  },
+  "staffing.job_family_source.snapshot": {
+    "rows": 4,
+    "sha256": "872297af3670571103fe5f7922706f3004c42ff0fd4fc35033d189440b2a1e7e"
+  },
+  "staffing.job_family_terminal.result": {
+    "rows": 4,
+    "sha256": "557ceb706380671e211c61a6a6083207d236e724e81a2ea452eef6f52eae961f"
+  },
+  "staffing.job_function.head": {
+    "rows": 1,
+    "sha256": "8415a152b8dcee9f0ff991a9cd9f40400e225f671d555b2a76f6362b8ba612ba"
+  },
+  "staffing.job_function_outbox.event": {
+    "rows": 4,
+    "sha256": "35f46df1dbccf2cc41f9e4911de08458197f1b4478ae0cb8ad17efebc4ab9455"
+  },
+  "staffing.job_function_read.fact": {
+    "rows": 2,
+    "sha256": "efc41dbe2ab35fb022cf2fdd9f0aa7865d1fd813208882b8ea7d935c611fee0a"
+  },
+  "staffing.job_function_revision.fact": {
+    "rows": 5,
+    "sha256": "1b96b3e99a5e539ab434f7c4008e58b2fcdb6f938faa7978321054cad7c899e2"
+  },
+  "staffing.job_function_selection.query": {
+    "rows": 1,
+    "sha256": "2173ce8008a4e00fc58bc89930a3d6054151345bab33661df879237bec61b908"
+  },
+  "staffing.job_function_source.operation": {
+    "rows": 4,
+    "sha256": "c664d10e6667b0c9c6d55e3edc399cbe437e1ca39e682cb68c98def66da7c129"
+  },
+  "staffing.job_function_source.operator": {
+    "rows": 4,
+    "sha256": "b7a6867d6914f8c9d273eac4d7d413300b410573b30550c0b8b899aa1a815f9c"
+  },
+  "staffing.job_function_source.snapshot": {
+    "rows": 4,
+    "sha256": "e732b098cffc915bd430c1047f97714a4307a263d0cac34ad9efe629155db17a"
+  },
+  "staffing.job_function_terminal.result": {
+    "rows": 4,
+    "sha256": "14098c504970ddeaebc275850241dfc16a4ba4c11ec81de933a5e2692401b567"
+  }
+}
