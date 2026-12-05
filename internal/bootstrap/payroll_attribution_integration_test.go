@@ -347,16 +347,17 @@ func TestPayrollAttribution036(t *testing.T) {
 		return 0
 	}
 	for _, order := range []string{"revoke-first", "save-first", "proxy-expiry"} {
-		var until time.Time
+		var expiringGrant string
 		if order == "save-first" {
 			sideGrant = issue(manager, cmd(m.account, scope(secondary)))
 		}
 		if order == "proxy-expiry" {
 			c := cmd(m.account, scope(secondary))
 			c.Source = "proxy"
-			until = time.Now().Add(3 * time.Second)
+			var until time.Time
+			must(t, fx.admin.QueryRow(fx.ctx, "SELECT clock_timestamp() + interval '10 seconds'").Scan(&until))
 			c.Until = &until
-			issue(manager, c)
+			expiringGrant = issue(manager, c)
 		}
 		lock, e := fx.admin.Begin(fx.ctx)
 		must(t, e)
@@ -386,7 +387,7 @@ func TestPayrollAttribution036(t *testing.T) {
 			revoke = start(manager, "/api/v1/access/commands", rev, "")
 			second = waiter(first)
 		case "proxy-expiry":
-			time.Sleep(time.Until(until) + 100*time.Millisecond)
+			waitForStoredGrantExpiry(t, fx, lock, expiringGrant)
 		}
 		must(t, lock.Commit(fx.ctx))
 		if revoke != nil {
