@@ -76,3 +76,9 @@ B 固定环境原卷停在 00058，有 4 个法律实体和 4 份历史块，用
 `510c59b6a2f734a8261399aee2c4c29e517d0c23` 在 F 的 00089 和 B 的 00094 同时存在时复查 00099。以前一批受测产品 `8c923f3542af3ba92cb35d673520ffaf70df774d` 的正式 upgrader 将含真实 HTTP 历史的旧库升至 00001–00089 加 00094，再用本候选升级两次。新装库也执行两次。004 系统目录为 129 → 111，差集正好是本分支的 18 列。按实例、对象、原来源、记录、修订、提交和会话逐列核对的 58 个旧值与开工原件摘要全部相等。[升级后完整列清单](data/145-columns/joined-00089-00094-00099.tsv) · [每列行数和原件摘要](data/145-columns/original-classification-rows.json)
 
 复用原业务账号、原来源 URL 与原提交号，36 个当前、历史、日志、同号同内容及异内容的完整 HTTP 响应摘要仍为 `91e31b5f76ea7e16e0574868e13c17e57f5abd3e8a7148c9a78cedfbde206994`。存储准入同时覆盖已有工时发布和用途的库，以及在 B 的独立库已先完成 00094、00099 再接入 00089 的场景。`TestCompensationUpgradeFromReleasedLedgers` 的 `combined_worktime_and_purpose`、`standalone_classification_with_purpose` 两项实跑通过。
+
+用 00089 的一份含原件旧库串行检验两批首败。在用途成员植入明确空值和未知键，00094 报出两项各 1 行，原账本及 9 行旧值完整。修复并在原库重跑两次后，再在职类修订和系列经办原件各植入一项异常。00099 报出两项各 1 行，账本保留 00089 加 00094，18 列 58 个按键旧值及顺序相同。还原两项后，同库升级及重跑各一次，原件与开工摘要相等。`TestClassificationColumnsUpgradeAndRollback` 在本轮又运行一次通过。
+
+含合并模型的 `524834d351a9f29fa3f744d1600baa7ab329f80f` 通过 `make check`，从独立临时环境再次实跑第 6 节列明的全部 11 个 Chromium 用例。`11bf5d1c531b16095f120f588803e69837e10397` 另以真实 PostgreSQL 逐项复跑以下 7 个直接消费、权限及恢复用例，均通过。
+
+`TestCompensationPlanScopedReferences` · `TestCompensationPlanGradeChangeAndOriginalScope` · `TestStaffing307PairAndExactAdoption` · `TestStaffing307SelectionCSVAndNavigation` · `TestStaffing308LogCurrentGrantsAndDeletedOriginal` · `TestStaffing314FunctionRaces` · `TestStaffing314ClassificationQueryAndSelection`
