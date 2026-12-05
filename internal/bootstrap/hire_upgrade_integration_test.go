@@ -139,8 +139,9 @@ func TestHire400PositionBackups(t *testing.T) {
 				if conflict["code"] != "M03_SUBMISSION_MISMATCH" {
 					t.Fatal("reusing an original submission ID must not open a new write")
 				}
-				_, err := db.Exec(f.ctx, "DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='staffingquota.history.read'", b.subject)
-				must(t, err)
+				must(t, bootstrap.ChangeAccess(f.ctx, db, bootstrap.AccessChange{
+					Instance: seed.Instance, Login: "admin", Operation: "revoke", Action: "staffingquota.history.read",
+				}))
 				for _, q := range quotaSources {
 					limited := b.call("POST", "/api/v1/staffing-quotas/submissions/"+q.Submission+"/resolve", nil, "", 200)
 					if limited["outcome"] != "accepted" || limited["sourceVersion"] != nil || limited["originalSourceVersion"] != nil || limited["selectedRecordId"] != nil {
