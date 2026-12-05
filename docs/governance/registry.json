@@ -34123,6 +34123,16 @@
             "check": "首次验证报告登记把后续实施计划误填为后续验证报告，文档治理检查拒绝该关系。",
             "result": "failed",
             "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "汇入 00089 后，130→125 的完整列名差集、C/F 两条旧账本重跑、原工时与工资采用。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/shared-00089-00090.json"
+          },
+          {
+            "check": "测试误用了有事务标记的开发样本；按实际结构拒绝，改用有成员数及延迟封口的已交付 C 副本通过。",
+            "result": "failed",
+            "evidence": "docs/verification/227-raise-relations.md"
           }
         ],
         "limitations": [

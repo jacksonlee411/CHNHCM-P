@@ -45,3 +45,13 @@ C 树 `default` 实例 `chnhcm-bu-b788c5a1e515` 使用 Web 4380、API 8380、DB 
 受测产品在实际主线上完成 `make ci-ready`，生成物一致，实际命中 2 个 DB/API 预检及 10 个浏览器预检。独立的 `make check` 在相同提交通过。
 
 报告登记提交 `9d3ee3b` 的首轮文档检查指出后续报告关系误指向实施计划。移除该关系并保留正文的计划链接。
+
+## 5 工时独立账本汇合与第四轮复核
+
+F 的 00089 合入主线 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 后，在固定 C 树合入并验证 `389da5b96566fa47645209f0467689a579bde130`。复核存储准入、两个公共号及其真实依赖、三份 sqlc 生成物、517 双方的逐列登记，以及工时发布、工资采用和封存调薪。运行时要求 00001 至 00090。upgrader 按账本和实际表结构分别接入 00001 至 00089 与 00001 至 00088 加 00090 两条独立交付路径。[准入](../../internal/bootstrap/runtime.go) · [F 原发布与工资](518-worktime-publication.md)
+
+从两个提交分别构建正式 upgrader，在 PostgreSQL 18.6 的两个新装库各运行两次。004 目录分别有 130 和 125 列。130 列的开工导出与 F 的已合入原件逐字节一致，差集仍为第 1 节的五列，新增 0。[F 的 130 列](data/518-publication/after-00089.tsv) · [汇合后的 125 列](data/227-compensation-relations/after-00089-00090.tsv)
+
+在包含 208 份 C 原件的 F 独立账本上升级并重跑，核对 7 版工时的原提交、日期顺序与完整发布时间、27 份试算、24 份工资下发采用和 4 份工时采用。在 C 的已交付旧库上反向补入 00089，77 份 C 原件、3 份试算和 2 份工资采用均保留。第一次选取的独立 C 副本还带开发期间的事务号试验结构。正式 upgrader 拒绝该布局，随后改用经过前轮核验的真实交付副本。两个方向均两次通过。[两种旧账本及固定库逐项计数](data/227-compensation-relations/shared-00089-00090.json)
+
+执行 `go test -tags=integration -count=1 -v ./internal/bootstrap -run '^(TestWorktimePublicationColumnsUpgrade|TestRaiseRelationUpgradeRollbackAndOrder|TestSpringRaiseContinuesIntoSealedPayroll)$'`，三个用例全部通过。另执行 `make generate`、`make check`、`git diff --check`。复查 4380 的最新原转储并在独立恢复副本往返核对 208 份原件后，将现址更新到 `389da5b96566fa47645209f0467689a579bde130`。原试算、25 个原书签及 25 份回执、两角色的 18 次薪酬配置原件请求、调薪拒读结果均与更新前相同。复核范围包含 C 与 F 的交付交叉以及 M10 直接消费。其他分支的后续字段继续由各自验证记录更新。[C 树 PR 与最终检查](https://github.com/jacksonlee411/CHNHCM-P/pull/88)
