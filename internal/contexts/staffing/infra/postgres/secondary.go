@@ -80,7 +80,7 @@ func (st *Store) AddSecondary(ctx context.Context, c f.Credentials, id, key stri
 		// facts. An independent relationship does not become the person's primary.
 		e = u.tx.QueryRow(ctx, `SELECT coalesce((SELECT range_agg(s.period) @> daterange($4::date,nullif($5,'')::date,'[)')
             FROM staffing.assignment t JOIN staffing.assignment_head head ON (head.instance_id,head.assignment_id)=(t.instance_id,t.id)
-            JOIN staffing.assignment_segment s ON (s.instance_id,s.assignment_id,s.version)=(head.instance_id,head.assignment_id,head.version)
+            JOIN staffing.assignment_placement_details s ON (s.instance_id,s.assignment_id,s.version)=(head.instance_id,head.assignment_id,head.version)
             WHERE t.instance_id=$1 AND t.person_id=$2 AND t.record_number=0),false)
             AND ($6 OR EXISTS(SELECT FROM staffing.employment WHERE instance_id=$1 AND id=$3 AND period @> daterange($4::date,nullif($5,'')::date,'[)') AND NOT EXISTS(SELECT FROM staffing.employment_exit x WHERE x.instance_id=$1 AND x.employment_id=$3 AND ($5='' OR x.first_inactive<nullif($5,'')::date))))`,
 			st.Instance, a.Person, a.Employment, term.From, term.Until, in.Parallel).Scan(&covered)
@@ -193,18 +193,18 @@ func (st *Store) AddSecondary(ctx context.Context, c f.Credentials, id, key stri
 // person's numbering lock. A later transfer or end preserves this identity.
 func (u *unit) originalSecondary(ctx context.Context, anchor h.Action, in h.Secondary, employer, kind string, term f.Period) (employmentResult, error) {
 	rows, err := u.tx.Query(ctx, `SELECT act.id,act.revision,t.department_id,t.job_id,NOT EXISTS (
-	    SELECT FROM jsonb_array_elements(r.adoption#>'{secondary,segments}') seg WHERE coalesce(seg->>'position','')='')
+	    SELECT FROM jsonb_array_elements(r.published_secondary->'segments') seg WHERE coalesce(seg->>'position','')='')
 	FROM staffing.assignment t
 	JOIN staffing.employment e ON (e.instance_id,e.id)=(t.instance_id,t.employment_id)
 	JOIN staffing.employment_action act ON (act.instance_id,act.assignment_id)=(t.instance_id,t.id)
-	JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.revision)=(act.instance_id,act.id,act.revision)
+	JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(act.instance_id,act.id,act.revision)
 	WHERE t.instance_id=$1 AND t.person_id=$2 AND act.kind=$3 AND e.employer_id=$4
 	AND ($3='ParallelEmployment' OR t.employment_id=$5)
 	AND t.period=daterange($6::date,nullif($7,'')::date,'[)')
 	AND t.bu_id IS NOT DISTINCT FROM nullif($8,'')::uuid AND t.location_id IS NOT DISTINCT FROM nullif($9,'')::uuid
-	AND coalesce(r.adoption#>>'{secondary,grade,id}','')=$10
-	AND coalesce((SELECT max(nullif(seg->>'position','')) FROM jsonb_array_elements(r.adoption#>'{secondary,segments}') seg),'')=$11
-	AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.adoption#>'{secondary,segments}') seg
+	AND coalesce(r.published_secondary#>>'{grade,id}','')=$10
+	AND coalesce((SELECT max(nullif(seg->>'position','')) FROM jsonb_array_elements(r.published_secondary->'segments') seg),'')=$11
+	AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.published_secondary->'segments') seg
 		WHERE coalesce(seg->>'position','')='' AND (coalesce(nullif(seg->>'departmentId',''),t.department_id::text)<>$12
 		OR coalesce(nullif(seg->>'jobId',''),t.job_id::text)<>$13)) LIMIT 2`,
 		u.store.Instance, anchor.Person, kind, employer, anchor.Employment, term.From, term.Until, in.BU, in.Location, in.Grade, in.Position, in.Department, in.Job)
@@ -250,8 +250,8 @@ func (u *unit) originalSecondary(ctx context.Context, anchor h.Action, in h.Seco
 		}
 		if disclosure.to {
 			rows, e := u.tx.Query(ctx, `SELECT DISTINCT coalesce(nullif(seg->>'departmentId',''),t.department_id::text)
-			  FROM staffing.employment_action_revision r JOIN staffing.assignment t ON (t.instance_id,t.id)=(r.instance_id,r.assignment_id)
-			  CROSS JOIN LATERAL jsonb_array_elements(r.adoption#>'{secondary,segments}') seg
+			  FROM staffing.employment_revision_details r JOIN staffing.assignment t ON (t.instance_id,t.id)=(r.instance_id,r.assignment_id)
+			  CROSS JOIN LATERAL jsonb_array_elements(r.published_secondary->'segments') seg
 			  WHERE r.instance_id=$1 AND r.action_id=$2 AND r.revision=$3`, u.store.Instance, a.ID, matches[0].revision)
 			if e != nil {
 				return employmentResult{}, e

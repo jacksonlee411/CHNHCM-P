@@ -2957,6 +2957,31 @@ type PayrollTrialOriginal struct {
 	AllowanceVersionsCount pgtype.Int4
 }
 
+type PersonnelAddressPlaceAdoption struct {
+	InstanceID         string
+	PersonID           string
+	Version            string
+	ItemID             string
+	Position           string
+	PlaceID            string
+	PlaceSourceVersion string
+	PlaceRecordID      string
+	PlaceRevision      string
+	AdoptionDate       pgtype.Date
+	HasParentList      bool
+}
+
+type PersonnelAddressPlaceParent struct {
+	InstanceID   string
+	PersonID     string
+	Version      string
+	ItemID       string
+	Position     string
+	Ordinal      int32
+	ParentID     string
+	ParentSource string
+}
+
 type PersonnelAddressType struct {
 	InstanceID    string
 	ItemID        string
@@ -3072,14 +3097,33 @@ type PersonnelEvidencePayload struct {
 }
 
 type PersonnelHistoryQuery struct {
-	InstanceID   string
-	SubjectID    string
-	SessionID    string
-	PersonID     string
-	AssignmentID pgtype.UUID
-	Ref          string
-	ExpiresAt    pgtype.Timestamptz
-	Scope        []byte
+	InstanceID     string
+	SubjectID      string
+	SessionID      string
+	PersonID       string
+	AssignmentID   pgtype.UUID
+	Ref            string
+	ExpiresAt      pgtype.Timestamptz
+	ThroughVersion pgtype.UUID
+	IssuedIn       pgtype.Uint64
+}
+
+type PersonnelHistoryQuerySource struct {
+	Ref        string
+	Ordinal    int32
+	SourceName string
+}
+
+type PersonnelHistoryQueryVersion struct {
+	Ref        string
+	SourceName string
+	VersionRef string
+	Included   bool
+}
+
+type PersonnelHistoryQueryVersionSet struct {
+	Ref        string
+	SourceName string
 }
 
 type PersonnelHold struct {
@@ -3092,12 +3136,26 @@ type PersonnelHold struct {
 }
 
 type PersonnelIdentityPayload struct {
-	InstanceID          string
-	PersonID            string
-	Version             string
-	Name                string
-	Basic               []byte
-	NationalityAdoption []byte
+	InstanceID               string
+	PersonID                 string
+	Version                  string
+	Name                     string
+	FormerName               pgtype.Text
+	BirthDate                pgtype.Date
+	Gender                   pgtype.Text
+	MaritalStatus            pgtype.Text
+	Nationality              pgtype.Text
+	Ethnicity                pgtype.Text
+	NativePlace              pgtype.Text
+	BirthPlace               pgtype.Text
+	HouseholdCategory        pgtype.Text
+	HouseholdNature          pgtype.Text
+	PoliticalStatus          pgtype.Text
+	NationalityID            pgtype.UUID
+	NationalitySourceVersion pgtype.UUID
+	NationalityRecordID      pgtype.UUID
+	NationalityRevision      pgtype.UUID
+	NationalityAdoptionDate  pgtype.Date
 }
 
 type PersonnelMaterial struct {
@@ -3142,8 +3200,6 @@ type PersonnelProfileItemPayload struct {
 	ItemID              string
 	Revision            string
 	Ordinal             int32
-	Fields              []byte
-	Adoptions           []byte
 	OrdinaryUntil       pgtype.Timestamptz
 	EvidenceUntil       pgtype.Timestamptz
 	CollectionPolicy    string
@@ -3151,6 +3207,52 @@ type PersonnelProfileItemPayload struct {
 	AddressTypeID       pgtype.UUID
 	AddressTypeRevision pgtype.UUID
 	AddressTypeDay      pgtype.Date
+	AddressType         pgtype.Text
+	AddressCountry      pgtype.Text
+	Province            pgtype.Text
+	Area                pgtype.Text
+	Street              pgtype.Text
+	PostalCode          pgtype.Text
+	AddressPrimary      pgtype.Bool
+	FamilyName          pgtype.Text
+	Relationship        pgtype.Text
+	FamilyBirthDate     pgtype.Date
+	Employer            pgtype.Text
+	FamilyJob           pgtype.Text
+	FamilyPhone         pgtype.Text
+	FamilyEmail         pgtype.Text
+	Emergency           pgtype.Bool
+	EducationType       pgtype.Text
+	School              pgtype.Text
+	Major               pgtype.Text
+	EducationLevel      pgtype.Text
+	Degree              pgtype.Text
+	StudyMode           pgtype.Text
+	EducationPath       pgtype.Text
+	StartMonth          pgtype.Date
+	EndMonth            pgtype.Date
+	Completion          pgtype.Text
+	AwardDate           pgtype.Date
+	HighestEducation    pgtype.Bool
+	HighestDegree       pgtype.Bool
+	CredentialKind      pgtype.Text
+	CredentialName      pgtype.Text
+	CredentialLevel     pgtype.Text
+	Specialty           pgtype.Text
+	CertificateNumber   pgtype.Text
+	AwardingBody        pgtype.Text
+	IssuedOn            pgtype.Date
+	ValidFrom           pgtype.Date
+	ValidUntil          pgtype.Date
+	Indefinite          pgtype.Bool
+	BankName            pgtype.Text
+	BranchName          pgtype.Text
+	AccountHolder       pgtype.Text
+	AccountNumber       pgtype.Text
+	Currency            pgtype.Text
+	BankPrimary         pgtype.Bool
+	HealthSummary       pgtype.Text
+	IssuedIn            pgtype.Uint64
 }
 
 type PersonnelQuery struct {
@@ -3163,18 +3265,24 @@ type PersonnelQuery struct {
 }
 
 type PersonnelSource struct {
-	InstanceID    string
-	PersonID      string
-	Version       string
-	Previous      pgtype.UUID
-	Number        string
-	Actor         string
-	OperatorName  string
-	RecordedAt    pgtype.Timestamptz
-	Action        string
-	Decision      []byte
-	PolicyVersion string
-	Verification  []byte
+	InstanceID                  string
+	PersonID                    string
+	Version                     string
+	Previous                    pgtype.UUID
+	Number                      string
+	Actor                       string
+	OperatorName                string
+	RecordedAt                  pgtype.Timestamptz
+	Action                      string
+	PolicyVersion               string
+	PreviousNumber              pgtype.Text
+	AssignedNumber              pgtype.Text
+	NumberChangeReason          pgtype.Text
+	NumberDecisionRef           pgtype.Text
+	NumberValidUntil            pgtype.Date
+	VerificationConfirmed       pgtype.Bool
+	VerificationCandidateDigest []byte
+	VerificationMaterialDigest  []byte
 }
 
 type PersonnelTerminal struct {
@@ -3185,7 +3293,10 @@ type PersonnelTerminal struct {
 	Outcome      string
 	PersonID     pgtype.UUID
 	Version      pgtype.UUID
-	Fault        []byte
+	FaultStatus  pgtype.Int4
+	FaultCode    pgtype.Text
+	FaultField   pgtype.Text
+	FaultMessage pgtype.Text
 }
 
 type RecruitingHandoffCancellation struct {
@@ -3219,13 +3330,37 @@ type RecruitingOffer struct {
 	Arrival      pgtype.Date
 	ReserveFrom  pgtype.Date
 	UntilDate    pgtype.Date
-	Terms        []byte
+	IssuedIn     pgtype.Uint64
 }
 
 type RecruitingOfferHead struct {
 	InstanceID string
 	OfferID    string
 	Version    string
+}
+
+type RecruitingOfferLegalBinding struct {
+	InstanceID    string
+	OfferID       string
+	TermsID       string
+	PeriodOrdinal int32
+	Ordinal       int32
+	BindingID     string
+}
+
+type RecruitingOfferLegalPeriod struct {
+	InstanceID     string
+	OfferID        string
+	TermsID        string
+	Ordinal        int32
+	BindingsIsList pgtype.Bool
+	ValidFrom      pgtype.Date
+	ValidUntil     pgtype.Date
+	EntityName     pgtype.Text
+	EntityVersion  pgtype.UUID
+	EntityRevision pgtype.UUID
+	PurposeVersion pgtype.UUID
+	DeclarationRef pgtype.UUID
 }
 
 type RecruitingOfferQuery struct {
@@ -3236,13 +3371,6 @@ type RecruitingOfferQuery struct {
 	PersonID   pgtype.UUID
 	Keyword    string
 	ExpiresAt  pgtype.Timestamptz
-}
-
-type RecruitingOfferRevisedTerm struct {
-	InstanceID string
-	OfferID    string
-	Version    string
-	Terms      []byte
 }
 
 type RecruitingOfferRevision struct {
@@ -3256,16 +3384,40 @@ type RecruitingOfferRevision struct {
 	Basis        string
 	Actor        string
 	RecordedAt   pgtype.Timestamptz
+	IssuedIn     pgtype.Uint64
 }
 
 type RecruitingOfferSegment struct {
-	InstanceID string
-	OfferID    string
-	Version    string
-	Period     pgtype.Range[pgtype.Date]
-	PositionID pgtype.UUID
-	Effect     string
-	Adoption   []byte
+	InstanceID          string
+	OfferID             string
+	Version             string
+	Period              pgtype.Range[pgtype.Date]
+	PositionID          pgtype.UUID
+	Effect              string
+	HasFrom             bool
+	HasUntil            bool
+	SuccessionSource    pgtype.UUID
+	HandoverSource      pgtype.UUID
+	QuotaSource         pgtype.UUID
+	QuotaRevision       pgtype.UUID
+	RecruitingCoverage  pgtype.UUID
+	DepartmentID        pgtype.UUID
+	JobID               pgtype.UUID
+	PositionName        pgtype.Text
+	PositionSource      pgtype.UUID
+	PositionRevision    pgtype.UUID
+	ReplenishmentSource pgtype.UUID
+	CoverageSource      pgtype.UUID
+	DepartmentName      pgtype.Text
+	JobName             pgtype.Text
+	PolicyVersion       pgtype.Text
+	PolicyRevision      pgtype.Text
+	DepartmentSource    pgtype.Text
+	DepartmentRevision  pgtype.Text
+	JobSource           pgtype.Text
+	JobRevision         pgtype.Text
+	PositionRef         pgtype.Text
+	Seats               pgtype.Int4
 }
 
 type RecruitingOfferSubmission struct {
@@ -3293,6 +3445,318 @@ type RecruitingPositionIntake struct {
 	RecordedAt     pgtype.Timestamptz
 }
 
+type RecruitingPublishedTerm struct {
+	IssuedIn               pgtype.Uint64
+	InstanceID             string
+	OfferID                string
+	TermsID                string
+	Revision               pgtype.UUID
+	EmployerAdoptionIsList pgtype.Bool
+	OfferNumber            pgtype.Text
+	PersonRef              pgtype.UUID
+	EmployerRef            pgtype.UUID
+	DepartmentRef          pgtype.UUID
+	JobRef                 pgtype.UUID
+	PositionRef            pgtype.UUID
+	ArrivalDay             pgtype.Date
+	ReserveFrom            pgtype.Date
+	LastDay                pgtype.Date
+	ReservationRequired    pgtype.Bool
+	PersonName             pgtype.Text
+	EmployerName           pgtype.Text
+}
+
+type StaffingActionExitEvidence struct {
+	InstanceID        string
+	ActionID          string
+	Revision          string
+	IsObject          bool
+	FactDate          pgtype.Date
+	FactFirstInactive pgtype.Date
+	FactMeaning       pgtype.Text
+}
+
+type StaffingActionHireEvidence struct {
+	InstanceID                     string
+	ActionID                       string
+	Revision                       string
+	IsObject                       bool
+	FactDecisionIsObject           pgtype.Bool
+	FactDecisionLine               pgtype.UUID
+	FactDecisionLineRevision       pgtype.UUID
+	FactDecisionSource             pgtype.Text
+	FactDecisionVersion            pgtype.Text
+	FactGradeIsObject              pgtype.Bool
+	FactGradeID                    pgtype.UUID
+	FactGradeJob                   pgtype.Text
+	FactGradeJobRevision           pgtype.Text
+	FactGradeJobSource             pgtype.Text
+	FactGradeName                  pgtype.Text
+	FactGradeRevision              pgtype.UUID
+	FactGradeSourceVersion         pgtype.Text
+	FactIdentityIsObject           pgtype.Bool
+	FactIdentityDocumentID         pgtype.UUID
+	FactIdentityDocumentRevision   pgtype.UUID
+	FactIdentityInspectionRevision pgtype.UUID
+	FactIdentityPersonID           pgtype.UUID
+	FactIdentityPersonVersion      pgtype.UUID
+	FactLegalIsList                pgtype.Bool
+	FactOfferIsObject              pgtype.Bool
+	FactOfferNumber                pgtype.Text
+	FactOfferOffer                 pgtype.UUID
+	FactOfferVersion               pgtype.Text
+	FactRule                       pgtype.Text
+	FactSegmentsIsList             pgtype.Bool
+}
+
+type StaffingActionLegalBinding struct {
+	InstanceID    string
+	ActionID      string
+	Revision      string
+	UsedFor       string
+	PeriodOrdinal int32
+	Ordinal       int32
+	BindingID     string
+}
+
+type StaffingActionLegalPeriod struct {
+	InstanceID            string
+	ActionID              string
+	Revision              string
+	UsedFor               string
+	Ordinal               int32
+	AdoptedBindingsIsList pgtype.Bool
+	AdoptedDeclaration    pgtype.UUID
+	AdoptedEntityName     pgtype.Text
+	AdoptedEntityRevision pgtype.UUID
+	AdoptedEntityVersion  pgtype.UUID
+	AdoptedFrom           pgtype.Date
+	AdoptedPurposeVersion pgtype.UUID
+	AdoptedUntil          pgtype.Date
+}
+
+type StaffingActionLocationEvidence struct {
+	InstanceID                string
+	ActionID                  string
+	Revision                  string
+	IsObject                  bool
+	FactAfterIsObject         pgtype.Bool
+	FactAfterID               pgtype.UUID
+	FactAfterName             pgtype.Text
+	FactAfterRevision         pgtype.UUID
+	FactAfterSourceVersion    pgtype.Text
+	FactBeforeIsObject        pgtype.Bool
+	FactBeforeID              pgtype.UUID
+	FactBeforeName            pgtype.Text
+	FactBeforeRevision        pgtype.UUID
+	FactBeforeSourceVersion   pgtype.Text
+	FactLegalIsList           pgtype.Bool
+	FactReason                pgtype.Text
+	FactReplacedIsObject      pgtype.Bool
+	FactReplacedID            pgtype.UUID
+	FactReplacedName          pgtype.Text
+	FactReplacedRevision      pgtype.UUID
+	FactReplacedSourceVersion pgtype.Text
+}
+
+type StaffingActionManagerEvidence struct {
+	InstanceID       string
+	ActionID         string
+	Revision         string
+	IsObject         bool
+	FactFrom         pgtype.Date
+	FactManager      pgtype.Text
+	FactName         pgtype.Text
+	FactPurpose      pgtype.Text
+	FactRecordNumber pgtype.Int4
+	FactUntil        pgtype.Date
+}
+
+type StaffingActionPlacement struct {
+	InstanceID                 string
+	ActionID                   string
+	Revision                   string
+	UsedFor                    string
+	Ordinal                    int32
+	AdoptedCoverageSource      pgtype.Text
+	AdoptedDepartmentID        pgtype.Text
+	AdoptedDepartmentName      pgtype.Text
+	AdoptedDepartmentRevision  pgtype.Text
+	AdoptedDepartmentSource    pgtype.Text
+	AdoptedFrom                pgtype.Date
+	AdoptedHandoverSource      pgtype.Text
+	AdoptedJobID               pgtype.Text
+	AdoptedJobName             pgtype.Text
+	AdoptedJobRevision         pgtype.Text
+	AdoptedJobSource           pgtype.Text
+	AdoptedPolicy              pgtype.Text
+	AdoptedPolicyVersion       pgtype.Text
+	AdoptedPosition            pgtype.Text
+	AdoptedPositionName        pgtype.Text
+	AdoptedPositionRevision    pgtype.Text
+	AdoptedPositionSource      pgtype.Text
+	AdoptedQuotaRevision       pgtype.Text
+	AdoptedQuotaSource         pgtype.Text
+	AdoptedRecruitingCoverage  pgtype.Text
+	AdoptedReplenishmentSource pgtype.Text
+	AdoptedSeats               pgtype.Int4
+	AdoptedSuccessionSource    pgtype.Text
+	AdoptedUntil               pgtype.Date
+}
+
+type StaffingActionProbationEvidence struct {
+	InstanceID             string
+	ActionID               string
+	Revision               string
+	IsObject               bool
+	FactAfterAction        pgtype.UUID
+	FactAfterRevision      pgtype.UUID
+	FactAttribution        pgtype.Text
+	FactDepartment         pgtype.Text
+	FactDepartmentName     pgtype.Text
+	FactDepartmentRevision pgtype.Text
+	FactDepartmentSource   pgtype.Text
+	FactStart              pgtype.Date
+}
+
+type StaffingActionPromotionEvidence struct {
+	InstanceID                  string
+	ActionID                    string
+	Revision                    string
+	IsObject                    bool
+	FactAfterIsObject           pgtype.Bool
+	FactAfterID                 pgtype.UUID
+	FactAfterJob                pgtype.Text
+	FactAfterJobRevision        pgtype.Text
+	FactAfterJobSource          pgtype.Text
+	FactAfterName               pgtype.Text
+	FactAfterRevision           pgtype.UUID
+	FactAfterSourceVersion      pgtype.Text
+	FactBeforeIsObject          pgtype.Bool
+	FactBeforeID                pgtype.UUID
+	FactBeforeJob               pgtype.Text
+	FactBeforeJobRevision       pgtype.Text
+	FactBeforeJobSource         pgtype.Text
+	FactBeforeName              pgtype.Text
+	FactBeforeRevision          pgtype.UUID
+	FactBeforeSourceVersion     pgtype.Text
+	FactDepartment              pgtype.Text
+	FactDepartmentName          pgtype.Text
+	FactPriorSource             pgtype.UUID
+	FactReason                  pgtype.Text
+	FactWithdrawal              pgtype.Text
+	FactWithdrawalBasisIsObject pgtype.Bool
+	FactWithdrawalBasisAction   pgtype.UUID
+	FactWithdrawalBasisRevision pgtype.UUID
+}
+
+type StaffingActionSecondaryEvidence struct {
+	InstanceID              string
+	ActionID                string
+	Revision                string
+	IsObject                bool
+	FactGradeIsObject       pgtype.Bool
+	FactGradeID             pgtype.UUID
+	FactGradeJob            pgtype.Text
+	FactGradeJobRevision    pgtype.Text
+	FactGradeJobSource      pgtype.Text
+	FactGradeName           pgtype.Text
+	FactGradeRevision       pgtype.UUID
+	FactGradeSourceVersion  pgtype.Text
+	FactLegalIsList         pgtype.Bool
+	FactRelationshipPrimary pgtype.Bool
+	FactSegmentsIsList      pgtype.Bool
+}
+
+type StaffingActionTransferEvidence struct {
+	InstanceID                        string
+	ActionID                          string
+	Revision                          string
+	IsObject                          bool
+	FactAfterIsObject                 pgtype.Bool
+	FactAfterDepartment               pgtype.Text
+	FactAfterDutyIsObject             pgtype.Bool
+	FactAfterDutyDispatchIsObject     pgtype.Bool
+	FactAfterDutyDispatchLine         pgtype.UUID
+	FactAfterDutyDispatchLineRevision pgtype.UUID
+	FactAfterDutyDispatchSource       pgtype.Text
+	FactAfterDutyDispatchVersion      pgtype.Text
+	FactAfterDutyDispatchNumber       pgtype.Text
+	FactAfterDutyFrom                 pgtype.Date
+	FactAfterDutyID                   pgtype.UUID
+	FactAfterDutyIssuer               pgtype.Text
+	FactAfterDutyNumber               pgtype.Text
+	FactAfterDutyObservedThrough      pgtype.Date
+	FactAfterDutyPosition             pgtype.Text
+	FactAfterDutyPositionName         pgtype.Text
+	FactAfterDutyUntil                pgtype.Date
+	FactAfterDutyVersion              pgtype.Text
+	FactAfterJob                      pgtype.Text
+	FactAfterPosition                 pgtype.Text
+	FactAfterSegmentsIsList           pgtype.Bool
+	FactAfterSuccessionIsObject       pgtype.Bool
+	FactAfterSuccessionAssignment     pgtype.Text
+	FactAfterSuccessionContinues      pgtype.Bool
+	FactAfterSuccessionFrom           pgtype.Date
+	FactAfterSuccessionID             pgtype.UUID
+	FactAfterSuccessionName           pgtype.Text
+	FactAfterSuccessionRecordNumber   pgtype.Int4
+	FactAfterSuccessionSourceVersion  pgtype.Text
+	FactAfterSuccessionUntil          pgtype.Date
+	FactAfterGradeIsObject            pgtype.Bool
+	FactAfterGradeID                  pgtype.UUID
+	FactAfterGradeJob                 pgtype.Text
+	FactAfterGradeJobRevision         pgtype.Text
+	FactAfterGradeJobSource           pgtype.Text
+	FactAfterGradeName                pgtype.Text
+	FactAfterGradeRevision            pgtype.UUID
+	FactAfterGradeSourceVersion       pgtype.Text
+	FactBeforeDepartment              pgtype.Text
+	FactBeforeDepartmentName          pgtype.Text
+	FactBeforeGradeIsObject           pgtype.Bool
+	FactBeforeGradeID                 pgtype.UUID
+	FactBeforeGradeJob                pgtype.Text
+	FactBeforeGradeJobRevision        pgtype.Text
+	FactBeforeGradeJobSource          pgtype.Text
+	FactBeforeGradeName               pgtype.Text
+	FactBeforeGradeRevision           pgtype.UUID
+	FactBeforeGradeSourceVersion      pgtype.Text
+	FactBeforeJob                     pgtype.Text
+	FactBeforeJobName                 pgtype.Text
+	FactBeforePosition                pgtype.Text
+	FactBeforePositionName            pgtype.Text
+}
+
+type StaffingAppointmentMember struct {
+	InstanceID               string
+	Source                   string
+	Version                  string
+	Ordinal                  int32
+	RosterArrival            pgtype.Date
+	RosterBuIsObject         pgtype.Bool
+	RosterBuID               pgtype.UUID
+	RosterBuName             pgtype.Text
+	RosterDepartmentIsObject pgtype.Bool
+	RosterDepartmentID       pgtype.UUID
+	RosterDepartmentName     pgtype.Text
+	RosterEmployerIsObject   pgtype.Bool
+	RosterEmployerID         pgtype.UUID
+	RosterEmployerName       pgtype.Text
+	RosterJobIsObject        pgtype.Bool
+	RosterJobID              pgtype.UUID
+	RosterJobName            pgtype.Text
+	RosterLastDay            pgtype.Date
+	RosterLine               pgtype.UUID
+	RosterLocationIsObject   pgtype.Bool
+	RosterLocationID         pgtype.UUID
+	RosterLocationName       pgtype.Text
+	RosterPerson             pgtype.UUID
+	RosterPositionIsObject   pgtype.Bool
+	RosterPositionID         pgtype.UUID
+	RosterPositionName       pgtype.Text
+	RosterLineRevision       pgtype.UUID
+}
+
 type StaffingAppointmentOutbox struct {
 	InstanceID string
 	Source     string
@@ -3300,17 +3764,17 @@ type StaffingAppointmentOutbox struct {
 }
 
 type StaffingAppointmentVersion struct {
-	InstanceID string
-	Source     string
-	Version    string
-	Edition    int32
-	Number     string
-	Roster     bool
-	Withdrawn  bool
-	Members    []byte
-	Digest     string
-	Actor      string
-	RecordedAt pgtype.Timestamptz
+	InstanceID         string
+	Source             string
+	Version            string
+	Edition            int32
+	Number             string
+	Roster             bool
+	Withdrawn          bool
+	Digest             string
+	Actor              string
+	RecordedAt         pgtype.Timestamptz
+	IssuingTransaction pgtype.Uint64
 }
 
 type StaffingAssignment struct {
@@ -3346,6 +3810,56 @@ type StaffingAssignmentMember struct {
 	Version      string
 	ActionID     string
 	Revision     string
+}
+
+type StaffingAssignmentPlacementDetail struct {
+	InstanceID                 string
+	AssignmentID               string
+	Period                     pgtype.Range[pgtype.Date]
+	Version                    string
+	LocationID                 pgtype.UUID
+	DepartmentID               string
+	JobID                      string
+	AdoptedCoverageSource      pgtype.Text
+	AdoptedDepartmentID        pgtype.Text
+	AdoptedDepartmentName      pgtype.Text
+	AdoptedDepartmentRevision  pgtype.Text
+	AdoptedDepartmentSource    pgtype.Text
+	AdoptedFrom                pgtype.Date
+	AdoptedHandoverSource      pgtype.Text
+	AdoptedJobID               pgtype.Text
+	AdoptedJobName             pgtype.Text
+	AdoptedJobRevision         pgtype.Text
+	AdoptedJobSource           pgtype.Text
+	AdoptedPolicy              pgtype.Text
+	AdoptedPolicyVersion       pgtype.Text
+	AdoptedPosition            pgtype.Text
+	AdoptedPositionName        pgtype.Text
+	AdoptedPositionRevision    pgtype.Text
+	AdoptedPositionSource      pgtype.Text
+	AdoptedQuotaRevision       pgtype.Text
+	AdoptedQuotaSource         pgtype.Text
+	AdoptedRecruitingCoverage  pgtype.Text
+	AdoptedReplenishmentSource pgtype.Text
+	AdoptedSeats               pgtype.Int4
+	AdoptedSuccessionSource    pgtype.Text
+	AdoptedUntil               pgtype.Date
+	GradeID                    pgtype.UUID
+	GradeJob                   pgtype.Text
+	GradeJobRevision           pgtype.Text
+	GradeJobSource             pgtype.Text
+	GradeName                  pgtype.Text
+	GradeRevision              pgtype.UUID
+	GradeSourceVersion         pgtype.Text
+	PlaceID                    pgtype.UUID
+	PlaceName                  pgtype.Text
+	PlaceRevision              pgtype.UUID
+	PlaceSourceVersion         pgtype.Text
+	GradeIsObject              pgtype.Bool
+	PlaceIsObject              pgtype.Bool
+	AdoptedTargets             []byte
+	PublishedGrade             []byte
+	PublishedPlace             []byte
 }
 
 type StaffingAssignmentPolicyMember struct {
@@ -3399,16 +3913,50 @@ type StaffingAssignmentPublication struct {
 }
 
 type StaffingAssignmentSegment struct {
-	InstanceID   string
-	AssignmentID string
-	Period       pgtype.Range[pgtype.Date]
-	Adoption     []byte
-	Version      string
-	LocationID   pgtype.UUID
-	LocationRef  []byte
-	DepartmentID string
-	JobID        string
-	GradeRef     []byte
+	InstanceID                 string
+	AssignmentID               string
+	Period                     pgtype.Range[pgtype.Date]
+	Version                    string
+	LocationID                 pgtype.UUID
+	DepartmentID               string
+	JobID                      string
+	AdoptedCoverageSource      pgtype.Text
+	AdoptedDepartmentID        pgtype.Text
+	AdoptedDepartmentName      pgtype.Text
+	AdoptedDepartmentRevision  pgtype.Text
+	AdoptedDepartmentSource    pgtype.Text
+	AdoptedFrom                pgtype.Date
+	AdoptedHandoverSource      pgtype.Text
+	AdoptedJobID               pgtype.Text
+	AdoptedJobName             pgtype.Text
+	AdoptedJobRevision         pgtype.Text
+	AdoptedJobSource           pgtype.Text
+	AdoptedPolicy              pgtype.Text
+	AdoptedPolicyVersion       pgtype.Text
+	AdoptedPosition            pgtype.Text
+	AdoptedPositionName        pgtype.Text
+	AdoptedPositionRevision    pgtype.Text
+	AdoptedPositionSource      pgtype.Text
+	AdoptedQuotaRevision       pgtype.Text
+	AdoptedQuotaSource         pgtype.Text
+	AdoptedRecruitingCoverage  pgtype.Text
+	AdoptedReplenishmentSource pgtype.Text
+	AdoptedSeats               pgtype.Int4
+	AdoptedSuccessionSource    pgtype.Text
+	AdoptedUntil               pgtype.Date
+	GradeID                    pgtype.UUID
+	GradeJob                   pgtype.Text
+	GradeJobRevision           pgtype.Text
+	GradeJobSource             pgtype.Text
+	GradeName                  pgtype.Text
+	GradeRevision              pgtype.UUID
+	GradeSourceVersion         pgtype.Text
+	PlaceID                    pgtype.UUID
+	PlaceName                  pgtype.Text
+	PlaceRevision              pgtype.UUID
+	PlaceSourceVersion         pgtype.Text
+	GradeIsObject              pgtype.Bool
+	PlaceIsObject              pgtype.Bool
 }
 
 type StaffingAssignmentSource struct {
@@ -3667,16 +4215,58 @@ type StaffingDutyObservationHead struct {
 }
 
 type StaffingDutyObservationRevision struct {
-	InstanceID      string
-	ObservationID   string
-	Version         string
-	Previous        pgtype.UUID
-	Actor           string
-	RecordedAt      pgtype.Timestamptz
-	Digest          string
-	Dispatch        string
-	DispatchVersion string
-	Fact            []byte
+	InstanceID                string
+	ObservationID             string
+	Version                   string
+	Previous                  pgtype.UUID
+	Actor                     string
+	RecordedAt                pgtype.Timestamptz
+	Digest                    string
+	Dispatch                  string
+	DispatchVersion           string
+	PaperDispatchIsObject     pgtype.Bool
+	PaperDispatchLine         pgtype.UUID
+	PaperDispatchLineRevision pgtype.UUID
+	PaperDispatchSource       pgtype.Text
+	PaperDispatchVersion      pgtype.Text
+	PaperDispatchNumber       pgtype.Text
+	PaperFrom                 pgtype.Date
+	PaperID                   pgtype.UUID
+	PaperIssuer               pgtype.Text
+	PaperNumber               pgtype.Text
+	PaperObservedThrough      pgtype.Date
+	PaperPosition             pgtype.Text
+	PaperPositionName         pgtype.Text
+	PaperUntil                pgtype.Date
+	PaperVersion              pgtype.Text
+}
+
+type StaffingDutyRevisionDetail struct {
+	InstanceID                string
+	ObservationID             string
+	Version                   string
+	Previous                  pgtype.UUID
+	Actor                     string
+	RecordedAt                pgtype.Timestamptz
+	Digest                    string
+	Dispatch                  string
+	DispatchVersion           string
+	PaperDispatchIsObject     pgtype.Bool
+	PaperDispatchLine         pgtype.UUID
+	PaperDispatchLineRevision pgtype.UUID
+	PaperDispatchSource       pgtype.Text
+	PaperDispatchVersion      pgtype.Text
+	PaperDispatchNumber       pgtype.Text
+	PaperFrom                 pgtype.Date
+	PaperID                   pgtype.UUID
+	PaperIssuer               pgtype.Text
+	PaperNumber               pgtype.Text
+	PaperObservedThrough      pgtype.Date
+	PaperPosition             pgtype.Text
+	PaperPositionName         pgtype.Text
+	PaperUntil                pgtype.Date
+	PaperVersion              pgtype.Text
+	PaperEvidence             []byte
 }
 
 type StaffingEmployment struct {
@@ -3701,18 +4291,55 @@ type StaffingEmploymentAction struct {
 }
 
 type StaffingEmploymentActionRevision struct {
-	InstanceID       string
-	AssignmentID     string
-	ActionID         string
-	Revision         string
-	PreviousRevision pgtype.UUID
-	BusinessDate     pgtype.Date
-	Notice           string
-	Actor            string
-	OperatorSnapshot []byte
-	RecordedAt       pgtype.Timestamptz
-	Adoption         []byte
-	Operation        string
+	InstanceID                  string
+	AssignmentID                string
+	ActionID                    string
+	Revision                    string
+	PreviousRevision            pgtype.UUID
+	BusinessDate                pgtype.Date
+	Notice                      string
+	Actor                       string
+	RecordedAt                  pgtype.Timestamptz
+	Operation                   string
+	IssuingTransaction          pgtype.Uint64
+	EntryDepartment             pgtype.Text
+	EntryDepartmentSource       pgtype.Text
+	EntryDepartmentRevision     pgtype.Text
+	EntryOriginalRevision       pgtype.UUID
+	EntryPlannedPosition        pgtype.UUID
+	EntryPrimaryAssignment      pgtype.UUID
+	EntryPrimaryEmployment      pgtype.UUID
+	EntryPrimaryPurpose         pgtype.Text
+	EntryReason                 pgtype.Text
+	EntryState                  pgtype.Text
+	EntryTrialStart             pgtype.Date
+	EntryPreviousIsObject       pgtype.Bool
+	EntryPreviousAction         pgtype.UUID
+	EntryPreviousRevision       pgtype.UUID
+	EntryRehireOfIsObject       pgtype.Bool
+	EntryRehireOfAction         pgtype.UUID
+	EntryRehireOfRevision       pgtype.UUID
+	EntryManagerExitIsObject    pgtype.Bool
+	EntryManagerExitAction      pgtype.UUID
+	EntryManagerExitRevision    pgtype.UUID
+	EntryNoticeRefIsObject      pgtype.Bool
+	EntryNoticeRefAction        pgtype.UUID
+	EntryNoticeRefRevision      pgtype.UUID
+	EntryRequiresIsObject       pgtype.Bool
+	EntryRequiresAction         pgtype.UUID
+	EntryRequiresDepartment     pgtype.Text
+	EntryRequiresJob            pgtype.Text
+	EntryRequiresLocation       pgtype.Text
+	EntryRequiresPosition       pgtype.Text
+	EntryRequiresRevision       pgtype.UUID
+	OperatorDisplayNameRecorded pgtype.Bool
+	OperatorDisplayName         pgtype.Text
+	OperatorIdentityEvidence    pgtype.Text
+	OperatorKind                pgtype.Text
+	OperatorLoginRecorded       pgtype.Bool
+	OperatorLogin               pgtype.Text
+	OperatorSubjectID           pgtype.UUID
+	OperatorIsObject            pgtype.Bool
 }
 
 type StaffingEmploymentContract struct {
@@ -3754,6 +4381,68 @@ type StaffingEmploymentRecord struct {
 	InstanceID   string
 	PersonID     string
 	RecordNumber int32
+}
+
+type StaffingEmploymentRevisionDetail struct {
+	InstanceID                  string
+	AssignmentID                string
+	ActionID                    string
+	Revision                    string
+	PreviousRevision            pgtype.UUID
+	BusinessDate                pgtype.Date
+	Notice                      string
+	Actor                       string
+	RecordedAt                  pgtype.Timestamptz
+	Operation                   string
+	IssuingTransaction          pgtype.Uint64
+	EntryDepartment             pgtype.Text
+	EntryDepartmentSource       pgtype.Text
+	EntryDepartmentRevision     pgtype.Text
+	EntryOriginalRevision       pgtype.UUID
+	EntryPlannedPosition        pgtype.UUID
+	EntryPrimaryAssignment      pgtype.UUID
+	EntryPrimaryEmployment      pgtype.UUID
+	EntryPrimaryPurpose         pgtype.Text
+	EntryReason                 pgtype.Text
+	EntryState                  pgtype.Text
+	EntryTrialStart             pgtype.Date
+	EntryPreviousIsObject       pgtype.Bool
+	EntryPreviousAction         pgtype.UUID
+	EntryPreviousRevision       pgtype.UUID
+	EntryRehireOfIsObject       pgtype.Bool
+	EntryRehireOfAction         pgtype.UUID
+	EntryRehireOfRevision       pgtype.UUID
+	EntryManagerExitIsObject    pgtype.Bool
+	EntryManagerExitAction      pgtype.UUID
+	EntryManagerExitRevision    pgtype.UUID
+	EntryNoticeRefIsObject      pgtype.Bool
+	EntryNoticeRefAction        pgtype.UUID
+	EntryNoticeRefRevision      pgtype.UUID
+	EntryRequiresIsObject       pgtype.Bool
+	EntryRequiresAction         pgtype.UUID
+	EntryRequiresDepartment     pgtype.Text
+	EntryRequiresJob            pgtype.Text
+	EntryRequiresLocation       pgtype.Text
+	EntryRequiresPosition       pgtype.Text
+	EntryRequiresRevision       pgtype.UUID
+	OperatorDisplayNameRecorded pgtype.Bool
+	OperatorDisplayName         pgtype.Text
+	OperatorIdentityEvidence    pgtype.Text
+	OperatorKind                pgtype.Text
+	OperatorLoginRecorded       pgtype.Bool
+	OperatorLogin               pgtype.Text
+	OperatorSubjectID           pgtype.UUID
+	OperatorIsObject            pgtype.Bool
+	RecordedOperator            []byte
+	AdoptedFacts                []byte
+	PublishedHire               []byte
+	PublishedSecondary          []byte
+	PublishedTransfer           []byte
+	PublishedLocation           []byte
+	PublishedPromotion          []byte
+	PublishedProbation          []byte
+	PublishedManager            []byte
+	PublishedExit               []byte
 }
 
 type StaffingEmploymentRevisionPublication struct {

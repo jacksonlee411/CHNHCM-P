@@ -155,7 +155,7 @@ func TestPersonnelExpiredPrimaryAddress(t *testing.T) {
 		t.Fatal("current primary address")
 	}
 	var retained, copied int
-	must(t, f.admin.QueryRow(f.ctx, `select count(*) filter (where version=$4 and revision=$5 and fields->>'addressPrimary'='yes'), count(*) filter (where version=$6) from personnel.profile_item_payload where instance_id=$1 and person_id=$2 and item_id=$3`, f.instance, id, old["itemId"], current["sourceVersion"], old["revision"], saved["sourceVersion"]).Scan(&retained, &copied))
+	must(t, f.admin.QueryRow(f.ctx, `select count(*) filter (where version=$4 and revision=$5 and address_primary), count(*) filter (where version=$6) from personnel.profile_item_payload where instance_id=$1 and person_id=$2 and item_id=$3`, f.instance, id, old["itemId"], current["sourceVersion"], old["revision"], saved["sourceVersion"]).Scan(&retained, &copied))
 	if retained != 1 || copied != 0 {
 		t.Fatalf("sealed primary %d, copied %d", retained, copied)
 	}
@@ -250,9 +250,8 @@ func TestPersonnelAddressDirectory(t *testing.T) {
 	storedProvince := func(version string) string {
 		t.Helper()
 		var source string
-		must(t, f.admin.QueryRow(f.ctx, `SELECT adoptions #>> '{area,parents,1,sourceVersion}'
-			FROM personnel.profile_item_payload
-			WHERE instance_id=$1 AND person_id=$2 AND item_id=$3 AND version=$4 AND section='addresses'`,
+		must(t, f.admin.QueryRow(f.ctx, `SELECT parent_source FROM personnel.address_place_parent
+			WHERE instance_id=$1 AND person_id=$2 AND item_id=$3 AND version=$4 AND position='area' AND ordinal=2`,
 			f.instance, root["id"], updated["itemId"], version).Scan(&source))
 		return source
 	}

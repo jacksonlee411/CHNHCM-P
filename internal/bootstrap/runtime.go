@@ -537,24 +537,26 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,90)::bigint) || ARRAY[92,93,94,98,99,101,105,106,107,108,109,110,111]::bigint[]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,90)::bigint) || ARRAY[92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[]
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
-            AND (pre_raise_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[92,93,94,98,99,101,105,106,107,108,109,110,111]::bigint[] OR
-            -- Existing catalog release stages may precede the worktime or legal-purpose migration.
+            AND (pre_raise_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
+            -- Keep each released job and position stage with the independently delivered F, classification and purpose migrations.
             (pre_raise_versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint)
-              AND array_remove(array_remove(array_remove(pre_raise_versions[89:],89::bigint),94::bigint),99::bigint)
+              AND ARRAY(SELECT v FROM unnest(pre_raise_versions[89:]) v
+                        WHERE v <> ALL(ARRAY[89,94,95,99,100,104]::bigint[]) ORDER BY v)
                   IN (ARRAY[]::bigint[],ARRAY[93]::bigint[],ARRAY[93,98]::bigint[],ARRAY[93,98,105]::bigint[],ARRAY[93,98,105,110]::bigint[]))
             OR
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (pre_raise_versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND pre_raise_versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89,92,93,94,98,99,101,105,106,107,108,109,110,111]::bigint[]
+              AND pre_raise_versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[]
               AND (NOT (98=ANY(pre_raise_versions)) OR (93=ANY(pre_raise_versions) AND pre_raise_versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint)))
               AND (NOT (105=ANY(pre_raise_versions)) OR 98=ANY(pre_raise_versions))
               AND (NOT (110=ANY(pre_raise_versions)) OR 105=ANY(pre_raise_versions))
               AND (NOT (99=ANY(pre_raise_versions)) OR pre_raise_versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint))
               AND (NOT (94=ANY(pre_raise_versions)) OR pre_raise_versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint))
               AND (NOT (93=ANY(pre_raise_versions)) OR 88=ANY(pre_raise_versions))
+              AND (NOT (95=ANY(pre_raise_versions)) OR 87=ANY(pre_raise_versions))
               AND (NOT (82=ANY(pre_raise_versions)) OR 80=ANY(pre_raise_versions))
               AND (NOT (86=ANY(pre_raise_versions)) OR 82=ANY(pre_raise_versions))
               AND (NOT (88=ANY(pre_raise_versions)) OR 86=ANY(pre_raise_versions))
@@ -822,6 +824,40 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (94=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('organization.legal_purpose_member')
             AND conname='legal_purpose_member_target' AND contype='c' AND convalidated)
           AND (81=ANY(versions))=(to_regclass('recruiting.offer_query') IS NOT NULL)
+          AND NOT EXISTS(SELECT FROM (VALUES
+              (95,'personnel.address_place_parent','parent_source','uuid'),(95,'personnel.history_query_version','included','boolean'),
+              (95,'personnel.source','verification_material_digest','bytea'),(95,'personnel.profile_item_payload','issued_in','xid8'),
+              (100,'recruiting.published_terms','arrival_day','date'),(100,'recruiting.offer_legal_binding','binding_id','uuid'),
+              (104,'staffing.appointment_member','roster_line','uuid'),(104,'staffing.assignment_segment','grade_id','uuid'),
+              (104,'staffing.assignment_segment','place_id','uuid'),(104,'staffing.assignment_segment','adopted_seats','integer'),
+              (104,'staffing.duty_observation_revision','paper_observed_through','date'),
+              (104,'staffing.employment_action_revision','operator_display_name','text')
+          ) field(ver,rel,col,typ) WHERE (ver=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute
+              WHERE attrelid=to_regclass(rel) AND attname=col AND atttypid=typ::regtype AND NOT attisdropped))
+          AND NOT EXISTS(SELECT FROM (VALUES (95,'personnel.address_place_parent'),(95,'personnel.history_query_source'),
+              (100,'recruiting.published_terms'),(100,'recruiting.offer_legal_binding'),(100,'recruiting.offer_segment'),
+              (104,'staffing.appointment_member'),(104,'staffing.action_placement'),(104,'staffing.action_legal_period')) tab(ver,rel)
+              WHERE (ver=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='seal_original' AND tgenabled='O'))
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['staffing.assignment_placement_details','staffing.duty_revision_details',
+              'staffing.employment_revision_details']) rel WHERE (104=ANY(versions)) <> (to_regclass(rel) IS NOT NULL))
+          AND NOT EXISTS(SELECT FROM (VALUES ('staffing.appointment_version','members',39),
+              ('staffing.assignment_segment','adoption',37),('staffing.assignment_segment','grade_ref',47),
+              ('staffing.assignment_segment','location_ref',42),('staffing.duty_observation_revision','fact',53),
+              ('staffing.employment_action_revision','adoption',42),('staffing.employment_action_revision','operator_snapshot',42)) m(rel,col,introduced)
+              WHERE (m.introduced=ANY(versions) AND NOT 104=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute
+                WHERE attrelid=to_regclass(m.rel) AND attname=m.col AND atttypid='jsonb'::regtype AND NOT attisdropped))
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['staffing.appointment_member','staffing.action_hire_evidence','staffing.action_legal_period',
+              'staffing.action_legal_binding','staffing.action_placement','staffing.action_transfer_evidence','staffing.action_location_evidence',
+              'staffing.action_secondary_evidence','staffing.action_promotion_evidence','staffing.action_probation_evidence',
+              'staffing.action_manager_evidence','staffing.action_exit_evidence']) rel
+              WHERE (104=ANY(versions)) <> (to_regclass(rel) IS NOT NULL))
+          AND NOT EXISTS(SELECT FROM (VALUES ('recruiting.offer','terms',50),('recruiting.offer_segment','adoption',50)) m(rel,col,introduced)
+              WHERE (m.introduced=ANY(versions) AND NOT 100=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute
+                WHERE attrelid=to_regclass(m.rel) AND attname=m.col AND atttypid='jsonb'::regtype AND NOT attisdropped))
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['recruiting.published_terms','recruiting.offer_legal_period','recruiting.offer_legal_binding']) rel
+              WHERE (100=ANY(versions)) <> (to_regclass(rel) IS NOT NULL))
+          AND (100=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('recruiting.offer_segment')
+              AND attname='policy_revision' AND atttypid='text'::regtype AND NOT attisdropped)
           AND NOT EXISTS (
             SELECT FROM (VALUES ('attributes','jsonb',true),('issuing_country_adoption','jsonb',true),
               ('document_name','text',false),('issuing_country','text',false),('issuer','text',false),
@@ -831,6 +867,20 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('personnel.document_payload') AND a.attname=col.name AND NOT a.attisdropped
             WHERE CASE WHEN 31=ANY(versions) AND col.legacy<>(87=ANY(versions))
                        THEN a.atttypid IS DISTINCT FROM col.typ::regtype ELSE a.attname IS NOT NULL END)
+          AND NOT EXISTS (SELECT FROM (VALUES ('personnel.identity_payload','basic',31,'former_name','text'),
+            ('personnel.identity_payload','nationality_adoption',31,'nationality_revision','uuid'),
+            ('personnel.source','decision',29,'assigned_number','text'),('personnel.source','verification',29,'verification_confirmed','boolean'),
+            ('personnel.terminal','fault',29,'fault_status','integer'),('personnel.profile_item_payload','fields',34,'account_number','text'),
+            ('personnel.profile_item_payload','adoptions',34,'street','text'),('personnel.history_query','scope',68,'through_version','uuid'))
+            m(rel,legacy,introduced,current_col,typ)
+            WHERE ((m.introduced=ANY(versions) OR (m.introduced=29 AND to_regclass('personnel.person') IS NOT NULL))
+                   AND NOT 95=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute
+              WHERE attrelid=to_regclass(m.rel) AND attname=m.legacy AND atttypid='jsonb'::regtype AND NOT attisdropped)
+            OR (95=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(m.rel)
+              AND attname=m.current_col AND atttypid=m.typ::regtype AND NOT attisdropped))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['personnel.address_place_adoption','personnel.address_place_parent',
+            'personnel.history_query_source','personnel.history_query_version_set','personnel.history_query_version']) rel
+            WHERE (95=ANY(versions)) <> (to_regclass(rel) IS NOT NULL))
           AND (89=ANY(versions))=(to_regclass('worktime.publication_date') IS NOT NULL)
           AND (89=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('worktime.publication_date')
             AND tgname='immutable_publication_date' AND tgenabled='O')
@@ -942,7 +992,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (NOT (57=ANY(versions)) OR (EXISTS(SELECT FROM pg_index WHERE indexrelid=to_regclass('staffing.manager_start_per_purpose') AND NOT indisunique AND indisvalid)
             AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.assignment_publication') AND tgname='check_reporting_starts' AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.check_reporting_starts()'))))
           AND (NOT (56=ANY(versions)) OR to_regclass('staffing.probation_receipt_assignment') IS NOT NULL)
-          AND (NOT (55=ANY(versions)) OR (to_regclass('staffing.hired_offer') IS NOT NULL AND to_regclass('recruiting.hire_handoff') IS NOT NULL AND to_regclass('recruiting.offer_revised_terms') IS NOT NULL AND to_regclass('recruiting.handoff_cancellation') IS NOT NULL))
+          AND (NOT (55=ANY(versions)) OR (to_regclass('staffing.hired_offer') IS NOT NULL AND to_regclass('recruiting.hire_handoff') IS NOT NULL AND (NOT 100=ANY(versions))=(to_regclass('recruiting.offer_revised_terms') IS NOT NULL) AND to_regclass('recruiting.handoff_cancellation') IS NOT NULL))
           AND (NOT (54=ANY(versions)) OR (to_regclass('staffing.employment_contract') IS NOT NULL AND to_regclass('staffing.contract_process') IS NOT NULL AND to_regclass('access.contract_fixture') IS NOT NULL))
           AND (NOT (53=ANY(versions)) OR (to_regclass('staffing.duty_application') IS NOT NULL AND to_regclass('staffing.duty_observation_revision') IS NOT NULL AND to_regclass('access.duty_fixture') IS NOT NULL))
           AND (NOT (52=ANY(versions)) OR (to_regclass('staffing.position_succession') IS NOT NULL AND to_regclass('access.employment_succession_fixture') IS NOT NULL))
@@ -1023,8 +1073,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
        AND (NOT EXISTS(SELECT FROM public.goose_db_version WHERE version_id=31 AND is_applied) OR (
            to_regclass('personnel.document_payload') IS NOT NULL AND to_regclass('personnel.document_occupied') IS NOT NULL AND to_regclass('personnel.document_primary') IS NOT NULL
            AND to_regclass('personnel.contact_channel_primary') IS NOT NULL AND to_regclass('access.person_profile_fixture') IS NOT NULL
-           AND EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.person_grant') AND attname='item_id' AND NOT attisdropped)
-           AND EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('personnel.identity_payload') AND attname='basic' AND NOT attisdropped)))
+           AND EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.person_grant') AND attname='item_id' AND NOT attisdropped)))
        AND (NOT EXISTS(SELECT FROM public.goose_db_version WHERE version_id=63 AND is_applied) OR (CASE WHEN EXISTS(SELECT FROM public.goose_db_version WHERE version_id=69 AND is_applied) THEN `+directedSalaryLayout+` ELSE `+basePayLayout+` END))
        AND (NOT EXISTS(SELECT FROM public.goose_db_version WHERE version_id=62 AND is_applied) OR (
            EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('personnel.address_type') AND attname='valid_during' AND atttypid='daterange'::regtype AND attgenerated='s' AND NOT attisdropped)

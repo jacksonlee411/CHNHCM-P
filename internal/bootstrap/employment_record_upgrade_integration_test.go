@@ -52,7 +52,7 @@ func TestEmploymentRecordUpgradePreservesWithdrawnAndReplacementHires(t *testing
 	must(t, tx.Commit(ctx))
 	// Compare each original tuple, including the immutable notice, version, time and line.
 	tables := []string{"employment", "assignment", "assignment_segment", "employment_action", "hire_terminal", "employment_primary", "employment_outbox", "hire_decision_use", "appointment_version", "appointment_outbox"}
-	snapshot := func(table string, upgraded bool) string {
+	snapshot := func(table string, upgraded, relational bool) string {
 		t.Helper()
 		expression := "to_jsonb(t)"
 		if table == "assignment" {
@@ -70,17 +70,27 @@ func TestEmploymentRecordUpgradePreservesWithdrawnAndReplacementHires(t *testing
 				expression += " || jsonb_build_object('business_date',r.business_date,'notice',r.notice,'adoption',r.adoption)"
 			}
 		}
+		if relational {
+			switch table {
+			case "appointment_version":
+				expression = "(to_jsonb(t)-'issuing_transaction') || jsonb_build_object('members', (SELECT coalesce(jsonb_agg(staffing.appointment_row(m) ORDER BY m.ordinal),'[]') FROM staffing.appointment_member m WHERE (m.instance_id,m.source,m.version)=(t.instance_id,t.source,t.version)))"
+			case "assignment_segment":
+				expression = "jsonb_build_object('instance_id',t.instance_id,'assignment_id',t.assignment_id,'period',t.period,'adoption',staffing.segment_adoption(t))"
+			case "employment_action":
+				expression = "to_jsonb(t) || jsonb_build_object('business_date',r.business_date,'notice',r.notice,'adoption',staffing.action_evidence(r))"
+			}
+		}
 		var data string
 		must(t, pool.QueryRow(ctx, "SELECT jsonb_agg(row_data ORDER BY row_data)::text FROM (SELECT "+expression+" AS row_data FROM "+from+") rows").Scan(&data))
 		return data
 	}
 	before := map[string]string{}
 	for _, table := range tables {
-		before[table] = snapshot(table, false)
+		before[table] = snapshot(table, false, false)
 	}
 	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v <= "00047" })))
 	for _, table := range tables {
-		if snapshot(table, true) != before[table] {
+		if snapshot(table, true, false) != before[table] {
 			t.Fatalf("00047 前置升级改变了 %s", table)
 		}
 	}
@@ -172,12 +182,12 @@ func TestEmploymentRecordUpgradePreservesWithdrawnAndReplacementHires(t *testing
 		t.Fatal("录用交接升级改变既有合同、前后继或回执")
 	}
 	var retainedPaper bool
-	must(t, pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM staffing.duty_observation_head h JOIN staffing.duty_observation_revision r USING(instance_id,observation_id,version) WHERE h.instance_id=$1 AND h.observation_id=$2 AND h.version=$3 AND r.dispatch_version=$4 AND r.fact->>'number'='原出勤')`, instance, dutyPaper, paperVersion, version).Scan(&retainedPaper))
+	must(t, pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM staffing.duty_observation_head h JOIN staffing.duty_observation_revision r USING(instance_id,observation_id,version) WHERE h.instance_id=$1 AND h.observation_id=$2 AND h.version=$3 AND r.dispatch_version=$4 AND r.paper_number='原出勤')`, instance, dutyPaper, paperVersion, version).Scan(&retainedPaper))
 	if !retainedPaper {
 		t.Fatal("合同升级丢失原出勤资料")
 	}
 	var surviving string
-	must(t, pool.QueryRow(ctx, `SELECT jsonb_agg(to_jsonb(v) ORDER BY v.source,v.version)::text FROM staffing.appointment_version v`).Scan(&surviving))
+	must(t, pool.QueryRow(ctx, `SELECT jsonb_agg((to_jsonb(t)-'issuing_transaction') || jsonb_build_object('members',(SELECT coalesce(jsonb_agg(staffing.appointment_row(m) ORDER BY m.ordinal),'[]') FROM staffing.appointment_member m WHERE (m.instance_id,m.source,m.version)=(t.instance_id,t.source,t.version))) ORDER BY t.source,t.version)::text FROM staffing.appointment_version t`).Scan(&surviving))
 	if proofSources != surviving || beforeDuty != publications() {
 		t.Fatal("履职资料升级改变原派岗或任期来源")
 	}
@@ -207,12 +217,12 @@ func TestEmploymentRecordUpgradePreservesWithdrawnAndReplacementHires(t *testing
 		t.Fatal("升级改变了旧任期的已发布来源")
 	}
 	for _, table := range tables {
-		if snapshot(table, true) != before[table] {
+		if snapshot(table, true, true) != before[table] {
 			t.Fatalf("升级改变了旧数据 %s", table)
 		}
 	}
 	var covered bool
-	must(t, pool.QueryRow(ctx, `SELECT bool_and(s.department_id=t.department_id AND s.job_id=t.job_id AND s.grade_ref IS NULL) FROM staffing.assignment_segment s JOIN staffing.assignment t ON (t.instance_id,t.id)=(s.instance_id,s.assignment_id)`).Scan(&covered))
+	must(t, pool.QueryRow(ctx, `SELECT bool_and(s.department_id=t.department_id AND s.job_id=t.job_id AND s.grade_is_object IS NULL) FROM staffing.assignment_segment s JOIN staffing.assignment t ON (t.instance_id,t.id)=(s.instance_id,s.assignment_id)`).Scan(&covered))
 	if !covered {
 		t.Fatal("旧采用的部门或职务没有按原任职身份回填")
 	}

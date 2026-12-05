@@ -32,8 +32,8 @@ func (u *unit) lockRecordPositions(ctx context.Context, initial []h.Placement, r
 }
 
 func (u *unit) lockExitingPositions(ctx context.Context, assignments []string, firstInactive string) error {
-	rows, err := u.tx.Query(ctx, `SELECT DISTINCT s.adoption->>'position' FROM staffing.assignment_head h JOIN staffing.assignment_segment s USING(instance_id,assignment_id,version)
-       WHERE h.instance_id=$1 AND h.assignment_id=ANY($2::uuid[]) AND coalesce(s.adoption->>'position','')<>'' AND s.period && daterange($3::date,NULL,'[)')`, u.store.Instance, assignments, firstInactive)
+	rows, err := u.tx.Query(ctx, `SELECT DISTINCT s.adopted_position FROM staffing.assignment_head h JOIN staffing.assignment_placement_details s USING(instance_id,assignment_id,version)
+       WHERE h.instance_id=$1 AND h.assignment_id=ANY($2::uuid[]) AND coalesce(s.adopted_position,'')<>'' AND s.period && daterange($3::date,NULL,'[)')`, u.store.Instance, assignments, firstInactive)
 	if err != nil {
 		return err
 	}
@@ -86,8 +86,8 @@ func (u *unit) lockPositions(ctx context.Context, positions []string) error {
 
 // Only the current published assignment can carry its existing duty through a pause.
 func (u *unit) retainedPosition(ctx context.Context, a h.Action, position string) ([]f.Period, error) {
-	rows, e := u.tx.Query(ctx, `SELECT lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_segment
-        WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND adoption->>'position'=$4 ORDER BY lower(period)`, u.store.Instance, a.Assignment, a.SourceVersion, position)
+	rows, e := u.tx.Query(ctx, `SELECT lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_placement_details
+        WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND adopted_position=$4 ORDER BY lower(period)`, u.store.Instance, a.Assignment, a.SourceVersion, position)
 	if e != nil {
 		return nil, e
 	}

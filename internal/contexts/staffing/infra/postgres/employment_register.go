@@ -48,34 +48,34 @@ type registerCandidate struct {
 }
 
 const exitDepartmentJoin = `    LEFT JOIN LATERAL (
-      SELECT s.adoption->>'departmentName' AS name,s.adoption->>'departmentSource' AS source,s.adoption->>'departmentRevision' AS revision
+      SELECT s.adopted_department_name AS name,s.adopted_department_source AS source,s.adopted_department_revision AS revision
       FROM staffing.assignment_source src
-      JOIN staffing.assignment_segment s ON (s.instance_id,s.assignment_id)=(src.instance_id,src.assignment_id)
+      JOIN staffing.assignment_placement_details s ON (s.instance_id,s.assignment_id)=(src.instance_id,src.assignment_id)
         AND s.version IN (src.version,src.previous)
       WHERE (src.instance_id,src.assignment_id,src.version)=(issued.instance_id,issued.assignment_id,issued.version)
-        AND s.department_id=(r.adoption->>'department')::uuid AND s.period @> ((r.adoption#>>'{exit,firstInactive}')::date-1)
+        AND s.department_id=(r.entry_department)::uuid AND s.period @> ((r.published_exit->>'firstInactive')::date-1)
       ORDER BY (s.version=src.version) DESC LIMIT 1) exit_department ON a.kind IN ('Leave','EndAssignment')`
 
 // The current source selects the adopted revision. The source which published that
 // revision supplies the department as recorded then, even if the hire was cancelled later.
 const registerSQL = `SELECT a.id,r.revision,issued.version,a.kind,r.business_date::text,a.recorded_at,
     e.id,t.id,t.record_number,e.person_id,e.employer_id,
-    CASE WHEN a.kind IN ('Leave','EndAssignment') THEN coalesce(r.adoption->>'department','')
-      WHEN a.kind='ConfirmEmployment' THEN coalesce(r.adoption#>>'{probation,department}','') WHEN a.kind='ProbationStart' THEN ''
-      ELSE coalesce(r.adoption#>>'{promotion,department}',origin.department_id::text,t.department_id::text) END,
+    CASE WHEN a.kind IN ('Leave','EndAssignment') THEN coalesce(r.entry_department,'')
+      WHEN a.kind='ConfirmEmployment' THEN coalesce(r.published_probation->>'department','') WHEN a.kind='ProbationStart' THEN ''
+      ELSE coalesce(r.published_promotion->>'department',origin.department_id::text,t.department_id::text) END,
     CASE WHEN a.kind IN ('Leave','EndAssignment') THEN coalesce(exit_department.name,'')
-      WHEN a.kind='ConfirmEmployment' THEN coalesce(r.adoption#>>'{probation,departmentName}','') WHEN a.kind='ProbationStart' THEN ''
-      ELSE coalesce(r.adoption#>>'{promotion,departmentName}',origin.adoption->>'departmentName','') END,a.actor,
-    coalesce(nullif(first.operator_snapshot->>'displayName',''),nullif(first.operator_snapshot->>'login',''),a.actor::text),
+      WHEN a.kind='ConfirmEmployment' THEN coalesce(r.published_probation->>'departmentName','') WHEN a.kind='ProbationStart' THEN ''
+      ELSE coalesce(r.published_promotion->>'departmentName',origin.adopted_department_name,'') END,a.actor,
+    coalesce(nullif(first.operator_display_name,''),nullif(first.operator_login,''),a.actor::text),
     EXISTS (SELECT FROM staffing.employment_action cancelled WHERE cancelled.instance_id=a.instance_id AND cancelled.original_id=a.id AND cancelled.kind='CancelHire') OR r.operation='Withdraw',
-    r.operation='Delete',coalesce(r.adoption#>>'{transfer,beforeDepartment}',''),coalesce(r.adoption#>>'{transfer,beforeDepartmentName}',''),
-    coalesce(r.adoption#>>'{transfer,after,department}',''),coalesce(r.adoption#>>'{transfer,after,segments,0,departmentName}','')
+    r.operation='Delete',coalesce(r.published_transfer->>'beforeDepartment',''),coalesce(r.published_transfer->>'beforeDepartmentName',''),
+    coalesce(r.published_transfer#>>'{after,department}',''),coalesce(r.published_transfer#>>'{after,segments,0,departmentName}','')
     FROM staffing.employment_action a JOIN staffing.employment e ON (e.instance_id,e.id)=(a.instance_id,a.employment_id)
     JOIN staffing.assignment t ON (t.instance_id,t.id)=(a.instance_id,a.assignment_id)
     JOIN staffing.assignment_head h ON (h.instance_id,h.assignment_id)=(a.instance_id,a.assignment_id) ` + assignmentRevisionJoin + `
-    JOIN staffing.employment_action_revision first ON (first.instance_id,first.action_id,first.revision)=(a.instance_id,a.id,a.revision)
+    JOIN staffing.employment_revision_details first ON (first.instance_id,first.action_id,first.revision)=(a.instance_id,a.id,a.revision)
 ` + exitDepartmentJoin + `
-    WHERE a.instance_id=$1 AND a.kind<>'CancelHire' AND (a.kind<>'SetManager' OR nullif(r.adoption->'managerExit','null'::jsonb) IS NULL)
+    WHERE a.instance_id=$1 AND a.kind<>'CancelHire' AND (a.kind<>'SetManager' OR nullif(r.adopted_facts->'managerExit','null'::jsonb) IS NULL)
     AND (NULLIF($2,'')::date IS NULL OR r.business_date>=NULLIF($2,'')::date) AND (NULLIF($3,'')::date IS NULL OR r.business_date<=NULLIF($3,'')::date)
     AND (NULLIF($4,'')::date IS NULL OR a.recorded_at >= (NULLIF($4,'')::date::timestamp AT TIME ZONE 'Asia/Shanghai'))
     AND (NULLIF($5,'')::date IS NULL OR a.recorded_at < ((NULLIF($5,'')::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai'))

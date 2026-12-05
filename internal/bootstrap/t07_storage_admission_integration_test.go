@@ -64,6 +64,8 @@ func restoreGrantPredecessor(f *fixture) {
  DROP FUNCTION IF EXISTS access.check_population_mandate();
  DROP FUNCTION IF EXISTS access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[]);
  ALTER TABLE access.principal DROP COLUMN IF EXISTS management_owner;
+ DROP TABLE IF EXISTS personnel.history_query_version,personnel.history_query_version_set,personnel.history_query_source;
+ DROP FUNCTION IF EXISTS personnel.history_selection(personnel.history_query);
  DROP TABLE IF EXISTS recruiting.offer_query,personnel.history_query;
  DROP SCHEMA IF EXISTS configuration CASCADE;
  DROP SCHEMA IF EXISTS worktime,tax,contribution,payment,cost CASCADE;
@@ -95,6 +97,37 @@ func restoreGrantPredecessor(f *fixture) {
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
+	cluster := newStaffingMigrationPool(t)
+	clusterContext := t.Context()
+	// Each old ledger starts in an empty database. Only the PostgreSQL server
+	// is shared across cases, so every case installs and upgrades its own files.
+	newLedgerPool := func(t *testing.T) *pgxpool.Pool {
+		t.Helper()
+		name := "ledger_" + strings.ReplaceAll(foundation.NewID(), "-", "")
+		_, err := cluster.Exec(t.Context(), "CREATE DATABASE "+name)
+		must(t, err)
+		t.Cleanup(func() {
+			_, err := cluster.Exec(clusterContext, "DROP DATABASE "+name)
+			must(t, err)
+		})
+		config := cluster.Config()
+		config.ConnConfig.Database = name
+		pool, err := pgxpool.NewWithConfig(t.Context(), config)
+		must(t, err)
+		t.Cleanup(pool.Close)
+		return pool
+	}
+	t.Run("assignment_policy_requires_88", func(t *testing.T) {
+		pool := newLedgerPool(t)
+		prior := hireMigrationSet(t, func(version string) bool {
+			return version <= "00087" || version == "00093"
+		})
+		must(t, bootstrap.Migrate(t.Context(), pool, prior))
+		if err := bootstrap.Migrate(t.Context(), pool, migrations.Files); err == nil || !strings.Contains(err.Error(), "refusing to migrate") {
+			t.Fatalf("upgrading 00093 without its 00088 prerequisite: %v", err)
+		}
+		checkAppliedMigrations(t, pool, prior)
+	})
 	for _, tc := range []struct {
 		name, prefix string
 		extra        []string
@@ -104,6 +137,15 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		{"standalone_policy_columns", "00088", []string{"00093"}},
 		{"worktime_publication_release", "00089", nil},
 		{"standalone_purpose_columns", "00088", []string{"00094"}},
+		{"published_time_89", "00089", nil},
+		{"assignment_policy_without_time", "00088", []string{"00093"}},
+		{"released_assignment_policy", "00089", []string{"00093"}},
+		{"personnel_employment_without_policy", "00089", []string{"00095", "00100", "00104"}},
+		{"profile_without_time", "00088", []string{"00095"}},
+		{"recruiting_without_profile", "00089", []string{"00100"}},
+		{"employment_without_recruiting", "00089", []string{"00095", "00104"}},
+		{"legal_purpose_and_policy_release", "00089", []string{"00093", "00094"}},
+		{"personnel_employment_before_legal_purpose", "00089", []string{"00093", "00095", "00100", "00104"}},
 		{"worktime_policy_and_purpose", "00089", []string{"00093", "00094"}},
 		{"classification_before_policy", "00089", []string{"00094", "00099"}},
 		{"combined_worktime_and_purpose", "00089", []string{"00094"}},
@@ -117,6 +159,13 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		{"raise_and_job_position_before_payroll_originals", "00090", []string{"00093", "00094", "00098", "00099", "00105", "00110"}},
 		{"released_payroll_access_originals_before_raise", "00089", []string{"00092", "00093", "00094", "00098", "00099", "00101", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
 		{"job_originals_with_raise_and_classification", "00090", []string{"00093", "00094", "00098", "00099", "00105"}},
+		{"classification_on_complete_base_without_purpose", "00088", []string{"00099"}},
+		{"released_job_position_before_personnel", "00089", []string{"00093", "00094", "00098", "00099", "00105", "00110"}},
+		{"released_personnel_before_job_position", "00089", []string{"00093", "00094", "00095", "00099", "00100", "00104"}},
+		{"released_classification_before_personnel", "00089", []string{"00093", "00094", "00099"}},
+		{"released_personnel_before_classification", "00089", []string{"00093", "00094", "00095", "00100", "00104"}},
+		{"released_employment_payroll_before_raise", "00089", []string{"00092", "00093", "00094", "00095", "00098", "00099", "00100", "00101", "00104", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
+		{"raise_payroll_before_employment_sources", "00090", []string{"00092", "00093", "00094", "00098", "00099", "00101", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
 		{"main_before_document_columns", "00086", []string{"00088"}},
 		{"personnel_document_release", "00079", []string{"00081", "00083", "00084", "00085", "00087"}},
 		{"merged_before_mandate_revocation", "00086", nil},
@@ -174,7 +223,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		{"main_before_role_dates", "00071", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			pool := newStaffingMigrationPool(t)
+			pool := newLedgerPool(t)
 			ctx := t.Context()
 			inRelease := func(version string) bool {
 				return version <= tc.prefix || slices.Contains(tc.extra, version)
@@ -425,6 +474,12 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_profile_country", `ALTER TABLE personnel.identity_payload RENAME COLUMN nationality_revision TO missing_revision`, `ALTER TABLE personnel.identity_payload RENAME COLUMN missing_revision TO nationality_revision`},
+		{"missing_history_members", `ALTER TABLE personnel.history_query_version RENAME TO missing_members`, `ALTER TABLE personnel.missing_members RENAME TO history_query_version`},
+		{"expired_profile_query_members", `ALTER TABLE personnel.history_query_version RENAME TO missing_query_version`, `ALTER TABLE personnel.missing_query_version RENAME TO history_query_version`},
+		{"unsealed_published_offer", `ALTER TABLE recruiting.offer_legal_binding DISABLE TRIGGER seal_original`, `ALTER TABLE recruiting.offer_legal_binding ENABLE TRIGGER seal_original`},
+		{"missing_issued_roster", `ALTER TABLE staffing.appointment_member RENAME TO missing_roster`, `ALTER TABLE staffing.missing_roster RENAME TO appointment_member`},
+		{"unsealed_action_evidence", `ALTER TABLE staffing.action_placement DISABLE TRIGGER seal_original`, `ALTER TABLE staffing.action_placement ENABLE TRIGGER seal_original`},
 		{"missing_subject_grant_reader", `ALTER FUNCTION access.read_subject_grants(uuid,uuid) RENAME TO missing_subject_reader`, `ALTER FUNCTION access.missing_subject_reader(uuid,uuid) RENAME TO read_subject_grants`},
 		{"subject_grant_reader_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=111`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(111,true)`},
 		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},

@@ -17,11 +17,11 @@ func (s *Store) ReconcileT04(ctx context.Context, c f.Credentials, apply bool) (
 	report.Items = []h.ProbationRepairItem{}
 	var candidates []lifecycleRepairCandidate
 	err = s.within(ctx, c, false, true, func(u *unit) error {
-		rows, err := u.tx.Query(ctx, `SELECT a.id,t.id,t.person_id,coalesce(r.adoption#>>'{manager,purpose}',''),a.kind
+		rows, err := u.tx.Query(ctx, `SELECT a.id,t.id,t.person_id,coalesce(r.published_manager->>'purpose',''),a.kind
 			FROM staffing.employment_action a JOIN staffing.assignment t ON (t.instance_id,t.id)=(a.instance_id,a.assignment_id)
-			JOIN staffing.employment_action_revision r ON (r.instance_id,r.action_id,r.revision)=(a.instance_id,a.id,a.revision)
+			JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(a.instance_id,a.id,a.revision)
 			WHERE a.instance_id=$1 AND (a.kind IN ('Leave','EndAssignment') OR
-				(a.kind='SetManager' AND r.adoption#>>'{managerExit,action}' IS NOT NULL)) ORDER BY t.person_id,t.id,a.id`, s.Instance)
+				(a.kind='SetManager' AND r.entry_manager_exit_action::text IS NOT NULL)) ORDER BY t.person_id,t.id,a.id`, s.Instance)
 		if err != nil {
 			return err
 		}
