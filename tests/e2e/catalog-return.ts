@@ -48,12 +48,17 @@ export async function nestedReturns(page: Page) {
     const rows: {key: string}[] = await list.json();
     const pageNo = Math.floor(rows.findIndex(r => r.key === item.key) / size) + 1;
     expect(pageNo).toBeGreaterThan(1);
+    const pageRange = (pageNumber: number) => page.getByRole('status').filter({
+      hasText: `${(pageNumber - 1) * size + 1}–${Math.min(pageNumber * size, rows.length)} / ${rows.length}`,
+    });
+    await expect(pageRange(1)).toBeVisible();
     for (let n = 1; n < pageNo; n++) {
       await page.getByRole('button', { name: '下一页', exact: true }).click();
       await expect(page).toHaveURL(url => url.searchParams.get('page') === String(n + 1) && url.searchParams.get('view') === 'maintenance');
+      // The URL can advance before the pager displays the new record range.
+      await expect(pageRange(n + 1)).toBeVisible();
     }
-    const counter = page.getByRole('status').filter({ hasText: `${(pageNo - 1) * size + 1}–${Math.min(pageNo * size, rows.length)} / ${rows.length}` });
-    await expect(counter).toBeVisible();
+    const counter = pageRange(pageNo);
     const row = await reachRow(page, item.name);
     await expect(row).toBeInViewport();
     await row.focus();
