@@ -537,11 +537,14 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,90)::bigint) || ARRAY[93]::bigint[]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,90)::bigint) || ARRAY[93,94]::bigint[]
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
-            -- The raise release can arrive independently of the other released branches.
-            AND (pre_raise_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[93::bigint] OR
-            pre_raise_versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[93::bigint] OR
+            -- The raise release can arrive independently of legal purpose and assignment policies.
+            AND (pre_raise_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[93,94]::bigint[] OR
+            -- Both independently delivered schemas and either order of their upgrades retain the complete 88 baseline.
+            (pre_raise_versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint)
+              AND pre_raise_versions[89:] <@ ARRAY[89,93,94]::bigint[])
+            OR
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (pre_raise_versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
@@ -615,6 +618,14 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['access.grant_assignment','access.management_mandate']) rel
             WHERE (80=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname='attribution' AND atttypid='jsonb'::regtype AND NOT attisdropped))
+          AND NOT EXISTS (
+            SELECT FROM (VALUES ('fact','jsonb',true),('purpose_role','text',false),('member_kind','text',false),
+              ('basis','text',false),('target_id','uuid',false),('require_bu','boolean',false),('require_location','boolean',false)) col(name,typ,legacy)
+            LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('organization.legal_purpose_member') AND a.attname=col.name AND NOT a.attisdropped
+            WHERE CASE WHEN 32=ANY(versions) AND col.legacy<>(94=ANY(versions))
+                       THEN a.atttypid IS DISTINCT FROM col.typ::regtype ELSE a.attname IS NOT NULL END)
+          AND (94=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('organization.legal_purpose_member')
+            AND conname='legal_purpose_member_target' AND contype='c' AND convalidated)
           AND (81=ANY(versions))=(to_regclass('recruiting.offer_query') IS NOT NULL)
           AND NOT EXISTS (
             SELECT FROM (VALUES ('attributes','jsonb',true),('issuing_country_adoption','jsonb',true),

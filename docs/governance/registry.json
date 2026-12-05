@@ -2912,6 +2912,33 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-145",
+      "title": "法律实体用途、职务系列与职类字段整改",
+      "path": "docs/plans/145-purpose-and-job-classification-columns.md",
+      "owner_branch": "wt-dev-b",
+      "owner_role": "Organization 与 Staffing 存储维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M02",
+        "M03"
+      ],
+      "scope": "517 分配给 B 的 19 列，以原用途来源、分类成员修订、当时办理与回执验证迁移。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-05",
+        "reviewer": "Codex 逐列合同复核",
+        "scope": "19 列的身份、顺序、原件、现权、办理及支付主体采用和职务分类依赖。",
+        "result": "accepted",
+        "evidence": "docs/verification/145-field-migration.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-200",
       "title": "国家地区行政区划与地点实施路线图",
       "path": "docs/archive/plans/200-geography-and-location-roadmap.md",
@@ -5336,6 +5363,48 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/145-field-migration.md",
+        "related_documents": [
+          "CHNHCM-145",
+          "CHNHCM-517",
+          "CHNHCM-207",
+          "CHNHCM-308",
+          "CHNHCM-025",
+          "CHNHCM-004"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-05",
+        "base_commit": "db853db503b137795025b27a51185bed908269e7",
+        "working_tree": "clean",
+        "change_description": "以分工主线新装独立数据库。方案、实现以及后续受测版本按轮登记。",
+        "environment": "公共 B 树、PostgreSQL 18.6、正式 upgrader。",
+        "scope": "19 列的设计复核、分批旧库升级和业务回读。",
+        "purpose": "technical",
+        "conclusion": "B 已验证 00094 的用途成员 1 列，另 18 列按第二批实施。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "00088 新装完整系统目录与分工基线逐行相同",
+            "result": "passed",
+            "evidence": "docs/verification/data/145-columns/before-00088.tsv"
+          },
+          {
+            "check": "00088 旧程序保存四份用途来源、九行成员，升级、失败回滚、重跑及原提交回读",
+            "result": "passed",
+            "evidence": "docs/verification/145-field-migration.md"
+          },
+          {
+            "check": "4490 以旧授予核对两角色原件和用途 403",
+            "result": "passed",
+            "evidence": "docs/verification/data/145-columns/4490-00094.json"
+          }
+        ],
+        "limitations": [
+          "4490 的原卷没有用途成员，两角色均无用途读权。含历史及原采用的正向场景在专属旧库复验。"
+        ]
+      },
       {
         "path": "docs/verification/036-payroll-group-authorization.md",
         "related_documents": [

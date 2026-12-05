@@ -1642,13 +1642,18 @@ type OrganizationLegalEntityTerminal struct {
 }
 
 type OrganizationLegalPurposeMember struct {
-	InstanceID string
-	OwnerID    string
-	Version    string
-	RecordID   string
-	Revision   string
-	Period     pgtype.Range[pgtype.Date]
-	Fact       []byte
+	InstanceID      string
+	OwnerID         string
+	Version         string
+	RecordID        string
+	Revision        string
+	Period          pgtype.Range[pgtype.Date]
+	PurposeRole     string
+	MemberKind      string
+	Basis           string
+	TargetID        *string
+	RequireBu       *bool
+	RequireLocation *bool
 }
 
 type OrganizationLegalPurposeOutbox struct {
