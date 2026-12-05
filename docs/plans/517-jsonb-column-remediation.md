@@ -208,17 +208,17 @@
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 实施分支 | 状态／销项证据 |
 | --- | --- | --- | --- | --- | --- |
-| [payment.attempt.lines](../../db/migrations/00075_payroll_settlement.sql#L141) | 工资付款请求、工资付款行 | 具名列和明细表 | 付款请求下按原 line_id 建行，保存任职、付款主体及原名、金额（分）与顺序。到账、退回按实例、请求和行号关联，核对逐行核销及整笔总额。[依据](../../internal/contexts/payment/infra/postgres/payments.go#L192) | `wt-dev-a` | 实施中 · [037 实施计划](037-access-payroll-column-remediation.md) |
-| [payment.command_receipt.fact](../../db/migrations/00075_payroll_settlement.sql#L186) | 工资付款请求 | 原修订或关系投影 | 按提交关联原请求，保存当时渠道状态、每行当时已到账和退回的金额，或可准确还原它们的不可变记录边界。后续到账后重送旧号，返回原结果。[依据](../../internal/contexts/payment/infra/postgres/payments.go#L113) | `wt-dev-a` | 实施中 · [037 实施计划](037-access-payroll-column-remediation.md) |
-| [payment.settlement_inbox.payees](../../db/migrations/00077_settlement_reconciliation.sql#L71) | 工资付款请求 | 具名列和明细表 | 按原收件事件保存应付行的任职、付款主体、原名和金额（分）。核对首次收件及同事件重送的原清单。[依据](../../internal/contexts/payment/infra/postgres/payments.go#L257) | `wt-dev-a` | 实施中 · [037 实施计划](037-access-payroll-column-remediation.md) |
+| [payment.attempt.lines](../../db/migrations/00075_payroll_settlement.sql#L141) | 工资付款请求、工资付款行 | 具名列和明细表 | 付款请求下按原 line_id 建行，保存任职、付款主体及原名、金额（分）与顺序。到账、退回按实例、请求和行号关联，核对逐行核销及整笔总额。[依据](../../internal/contexts/payment/infra/postgres/payments.go#L192) | `wt-dev-a` | 已整改 · 00101 · `eb64b878` · [逐列实库与回执](../verification/037-fulfillment-original-columns.md) |
+| [payment.command_receipt.fact](../../db/migrations/00075_payroll_settlement.sql#L186) | 工资付款请求 | 原修订或关系投影 | 按提交关联原请求，保存当时渠道状态、每行当时已到账和退回的金额，或可准确还原它们的不可变记录边界。后续到账后重送旧号，返回原结果。[依据](../../internal/contexts/payment/infra/postgres/payments.go#L113) | `wt-dev-a` | 已整改 · 00101 · `eb64b878` · [逐列实库与回执](../verification/037-fulfillment-original-columns.md) |
+| [payment.settlement_inbox.payees](../../db/migrations/00077_settlement_reconciliation.sql#L71) | 工资付款请求 | 具名列和明细表 | 按原收件事件保存应付行的任职、付款主体、原名和金额（分）。核对首次收件及同事件重送的原清单。[依据](../../internal/contexts/payment/infra/postgres/payments.go#L257) | `wt-dev-a` | 已整改 · 00101 · `eb64b878` · [逐列实库与回执](../verification/037-fulfillment-original-columns.md) |
 
 ### 3.12 M15 成本（3 列）
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 实施分支 | 状态／销项证据 |
 | --- | --- | --- | --- | --- | --- |
-| [cost.command_receipt.fact](../../db/migrations/00075_payroll_settlement.sql#L192) | 工资成本凭证 | 原修订或关系投影 | 关联原凭证、过账回执及当时的分录和过账状态。后来过账后重送先前的命令，仍还原该次结果。[依据](../../internal/contexts/cost/infra/postgres/journal.go#L41) | `wt-dev-a` | 实施中 · [037 实施计划](037-access-payroll-column-remediation.md) |
-| [cost.journal.fact](../../db/migrations/00075_payroll_settlement.sql#L165) | 工资成本凭证、工资成本凭证行 | 具名列和明细表 | 凭证头保存业务月、渠道与过账依据。分录按行 ID 存任职、付款主体、项目、本次额和差额（分）及前序凭证和行。核对调整分录的原行。[依据](../../internal/contexts/cost/infra/postgres/journal.go#L150) | `wt-dev-a` | 实施中 · [037 实施计划](037-access-payroll-column-remediation.md) |
-| [cost.settlement_inbox.amounts](../../db/migrations/00077_settlement_reconciliation.sql#L76) | 工资成本凭证 | 具名列和明细表 | 按来源、事件和修订保存收件头，逐项保存任职、付款主体、项目和金额（分）。分别对照工资、税和参缴三类来源的原金额。[依据](../../internal/contexts/cost/infra/postgres/journal.go#L171) | `wt-dev-a` | 实施中 · [037 实施计划](037-access-payroll-column-remediation.md) |
+| [cost.command_receipt.fact](../../db/migrations/00075_payroll_settlement.sql#L192) | 工资成本凭证 | 原修订或关系投影 | 关联原凭证、过账回执及当时的分录和过账状态。后来过账后重送先前的命令，仍还原该次结果。[依据](../../internal/contexts/cost/infra/postgres/journal.go#L41) | `wt-dev-a` | 已整改 · 00101 · `eb64b878` · [逐列实库与回执](../verification/037-fulfillment-original-columns.md) |
+| [cost.journal.fact](../../db/migrations/00075_payroll_settlement.sql#L165) | 工资成本凭证、工资成本凭证行 | 具名列和明细表 | 凭证头保存业务月、渠道与过账依据。分录按行 ID 存任职、付款主体、项目、本次额和差额（分）及前序凭证和行。核对调整分录的原行。[依据](../../internal/contexts/cost/infra/postgres/journal.go#L150) | `wt-dev-a` | 已整改 · 00101 · `eb64b878` · [逐列实库与回执](../verification/037-fulfillment-original-columns.md) |
+| [cost.settlement_inbox.amounts](../../db/migrations/00077_settlement_reconciliation.sql#L76) | 工资成本凭证 | 具名列和明细表 | 按来源、事件和修订保存收件头，逐项保存任职、付款主体、项目和金额（分）。分别对照工资、税和参缴三类来源的原金额。[依据](../../internal/contexts/cost/infra/postgres/journal.go#L171) | `wt-dev-a` | 已整改 · 00101 · `eb64b878` · [逐列实库与回执](../verification/037-fulfillment-original-columns.md) |
 
 ### 3.13 X02 配置（2 列）
 

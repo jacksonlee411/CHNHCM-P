@@ -5324,6 +5324,53 @@
         ]
       },
       {
+        "path": "docs/verification/037-fulfillment-original-columns.md",
+        "related_documents": [
+          "CHNHCM-003",
+          "CHNHCM-004",
+          "CHNHCM-025",
+          "CHNHCM-037",
+          "CHNHCM-221",
+          "CHNHCM-517"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "eb64b878e987610d93d925b80a38035957cbd706",
+        "working_tree": "clean",
+        "change_description": "六列付款与成本原件按请求、来源、修订和成员重建，新装与五份旧库逐行比较。",
+        "environment": "wt-dev-a，PostgreSQL 18.6，Go HTTP、Chromium、两套 A 固定原址。",
+        "scope": "00092 新装、带历史旧库、失败回滚、正式重跑、撤权、原号和两域下游采用。",
+        "purpose": "acceptance",
+        "conclusion": "两列在 00092 退出，11 份保留税费原件两次完整相等，固定环境原书签可用。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "按原请求、来源、修订和成员核对六列。",
+            "result": "passed",
+            "evidence": "docs/verification/037-fulfillment-original-columns.md"
+          },
+          {
+            "check": "新装、五份旧库、故障回滚和重试均实测。",
+            "result": "passed",
+            "evidence": "docs/verification/037-fulfillment-original-columns.md"
+          },
+          {
+            "check": "五个实库业务和六个浏览器用例通过。",
+            "result": "passed",
+            "evidence": "docs/verification/037-fulfillment-original-columns.md"
+          },
+          {
+            "check": "两个固定用户原址完成备份、恢复及书签复查。",
+            "result": "passed",
+            "evidence": "docs/verification/037-fulfillment-original-columns.md"
+          }
+        ],
+        "limitations": [
+          "本地支付与总账使用合同约定的测试渠道。"
+        ]
+      },
+      {
         "path": "docs/verification/036-payroll-group-authorization.md",
         "related_documents": [
           "CHNHCM-036",
