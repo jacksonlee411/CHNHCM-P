@@ -55,3 +55,9 @@ F 的 00089 合入主线 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 后，在固
 在包含 208 份 C 原件的 F 独立账本上升级并重跑，核对 7 版工时的原提交、日期顺序与完整发布时间、27 份试算、24 份工资下发采用和 4 份工时采用。在 C 的已交付旧库上反向补入 00089，77 份 C 原件、3 份试算和 2 份工资采用均保留。第一次选取的独立 C 副本还带开发期间的事务号试验结构。正式 upgrader 拒绝该布局，随后改用经过前轮核验的真实交付副本。两个方向均两次通过。[两种旧账本及固定库逐项计数](data/227-compensation-relations/shared-00089-00090.json)
 
 执行 `go test -tags=integration -count=1 -v ./internal/bootstrap -run '^(TestWorktimePublicationColumnsUpgrade|TestRaiseRelationUpgradeRollbackAndOrder|TestSpringRaiseContinuesIntoSealedPayroll)$'`，三个用例全部通过。另执行 `make generate`、`make check`、`git diff --check`。复查 4380 的最新原转储并在独立恢复副本往返核对 208 份原件后，将现址更新到 `389da5b96566fa47645209f0467689a579bde130`。原试算、25 个原书签及 25 份回执、两角色的 18 次薪酬配置原件请求、调薪拒读结果均与更新前相同。复核范围包含 C 与 F 的交付交叉以及 M10 直接消费。其他分支的后续字段继续由各自验证记录更新。[C 树 PR 与最终检查](https://github.com/jacksonlee411/CHNHCM-P/pull/88)
+
+## 6 工资日历键盘路径的首败
+
+首个 PR 候选 `e1c4c5a68659c55aca4671f07c9567457ef77c9c` 的浏览器分片 5/16 中，67 个用例有 1 个失败。工资日历原样保存、取消编辑后立即按删除，屏幕停在编辑态，用户无法从日志查回被删原件。检查 `GroupSetup` 的取消处理发现它在下一动画帧再次聚焦“更正”，可把已经移到“删除记录”的焦点取回。以前的用例只断言列表行消失，进入编辑亦会隐藏列表。[首败与截图](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47463770522/job/145500380297)
+
+本次在办理按钮重新挂载时恢复焦点。复核日历、工资组、计薪归属共用取消路径及返回原任职的分支。日历用例在桌面 1440×900 和原生 200% 都从正常菜单验证原样保存、取消后更正按钮获得焦点、Tab 到删除、回车提交的原身份及独立删除修订、日志原件与同月重建。[工资配置](../../apps/web/src/features/payroll/GroupSetup.tsx) · [两种倍率的回归](../../tests/e2e/payroll225.spec.ts) · [修复提交与检查结果](https://github.com/jacksonlee411/CHNHCM-P/pull/88)

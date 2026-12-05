@@ -80,7 +80,8 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   const head = useRef<HTMLHeadingElement>(null),
     submitted = useRef(false),
     requestKey = useRef(''),
-    trigger = useRef('');
+    trigger = useRef(''),
+    returnFocus = useRef(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -94,10 +95,10 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     setError('');
   };
   const back = () => {
+    returnFocus.current = !location.state?.payrollReturn;
     reset();
     submitted.current = true;
     if (location.state?.payrollReturn) navigate(-1);
-    else requestAnimationFrame(() => (document.getElementById(trigger.current) || head.current)?.focus());
   };
   const exit = useDraftExit(!!draft && draftValues(draft) !== draftValues(baseline.current), () => submitted.current, reset);
   const begin = (v: Draft, id: string) => {
@@ -114,7 +115,11 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     requestKey.current = crypto.randomUUID();
   };
   useLayoutEffect(() => {
-    if (!draft && notice) head.current?.focus();
+    if (draft) return;
+    if (returnFocus.current) {
+      returnFocus.current = false;
+      (document.getElementById(trigger.current) || head.current)?.focus();
+    } else if (notice) head.current?.focus();
   }, [draft, notice]);
   useEffect(() => {
     if (setup.status === 403 || setup.status === 404) {
