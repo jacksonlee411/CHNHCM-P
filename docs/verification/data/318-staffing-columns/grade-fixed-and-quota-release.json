@@ -1,0 +1,121 @@
+{
+  "grade": {
+    "postgresVersion": "18.6",
+    "profile": "m01-profile-current-d",
+    "ports": {
+      "web": 45317,
+      "api": 45318,
+      "database": 48317
+    },
+    "product": "3c5cb27bbbc54c13cc1afb238c4ea6801d0b6b42",
+    "gradeSourceProduct": "3bab67afd47458ed97de3bb00b18ac9fa14ca75c",
+    "joinedCatalog": {
+      "before": 43,
+      "afterRaise": 38,
+      "afterGrade": 20,
+      "raiseRemoved": [
+        "compensation\traise_allocation\tcosts\tjsonb",
+        "compensation\traise_allocation\tparts\tjsonb",
+        "compensation\traise_cycle\tpolicy\tjsonb",
+        "compensation\traise_line\tbasis\tjsonb",
+        "compensation\traise_receipt\tfact\tjsonb"
+      ],
+      "gradeRemoved": [
+        "staffing\tgrade\thead\tjsonb",
+        "staffing\tgrade_ladder\thead\tjsonb",
+        "staffing\tgrade_ladder_outbox\tevent\tjsonb",
+        "staffing\tgrade_ladder_read\tfact\tjsonb",
+        "staffing\tgrade_ladder_revision\tfact\tjsonb",
+        "staffing\tgrade_ladder_selection\tquery\tjsonb",
+        "staffing\tgrade_ladder_source\toperation\tjsonb",
+        "staffing\tgrade_ladder_source\toperator\tjsonb",
+        "staffing\tgrade_ladder_source\tsnapshot\tjsonb",
+        "staffing\tgrade_ladder_terminal\tresult\tjsonb",
+        "staffing\tgrade_outbox\tevent\tjsonb",
+        "staffing\tgrade_read\tfact\tjsonb",
+        "staffing\tgrade_revision\tfact\tjsonb",
+        "staffing\tgrade_selection\tquery\tjsonb",
+        "staffing\tgrade_source\toperation\tjsonb",
+        "staffing\tgrade_source\toperator\tjsonb",
+        "staffing\tgrade_source\tsnapshot\tjsonb",
+        "staffing\tgrade_terminal\tresult\tjsonb"
+      ]
+    },
+    "build": "3c5cb27bbbc54c13cc1afb238c4ea6801d0b6b42",
+    "beforeLedger": "{88,89,91,92,93,94,95,97,98,99,100,101,104,105,106,107,108,109,110,111}",
+    "afterLedger": "{88,89,90,91,92,93,94,95,97,98,99,100,101,104,105,106,107,108,109,110,111}",
+    "oldCatalog": 25,
+    "newCatalog": 20,
+    "backup": "318-before-grade-00097-4x3fc_oi",
+    "sha256": "f941fbc81811fad20d91a811a584936b3ecf03bff0a12c3e5a2d10f809b66825",
+    "bookmarks": 2,
+    "status": {
+      "admin": [
+        200,
+        200,
+        200,
+        403,
+        403,
+        403
+      ],
+      "reader": [
+        200,
+        200,
+        403,
+        403,
+        403,
+        403
+      ]
+    }
+  },
+  "quotaPR": {
+    "pr": "https://github.com/jacksonlee411/CHNHCM-P/pull/90",
+    "merge": "d290a6ffc5564d05c51ab0321552cdafc1f855fd",
+    "tree": "f924ad0e8a7412b0aefc8e8d8bf7eb0a7848ae7e",
+    "main": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47508699386",
+    "attempt": 1,
+    "scope": "reuse",
+    "gates": {
+      "quality": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47508699386/job/145638766785",
+      "integration": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47508699386/job/145638981826",
+      "browser": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47508699386/job/145639038930"
+    },
+    "source": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522",
+    "actual": []
+  },
+  "fixedGradeBeforeRaise": {
+    "postgresVersion": "18.6",
+    "profile": "m01-profile-current-d",
+    "ports": {
+      "web": 45317,
+      "api": 45318,
+      "database": 48317
+    },
+    "product": "3bab67afd47458ed97de3bb00b18ac9fa14ca75c",
+    "fixedBuild": "387940bb02429af4275a6d3555e6149e78ffc07a",
+    "oldCatalog": 43,
+    "newCatalog": 25,
+    "bookmarksChecked": 2,
+    "backup": "318-before-grade-00097-0oxkpr1o",
+    "backupSha256": "82ae29af8e6fc70a92223fb36e838481ba07537194ae778d4a749ddc3d61d2bf",
+    "restoreAndRepetition": true,
+    "statuses": {
+      "admin": [
+        200,
+        200,
+        200,
+        403,
+        403,
+        403
+      ],
+      "reader": [
+        200,
+        200,
+        403,
+        403,
+        403,
+        403
+      ]
+    }
+  }
+}

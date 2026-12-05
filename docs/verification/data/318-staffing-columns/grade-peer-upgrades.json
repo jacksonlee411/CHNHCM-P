@@ -1,0 +1,2382 @@
+{
+  "branches": {
+    "B": "a593e4b52439305fc977b232b4908065027e964f",
+    "E": "4ebdc05380cec5f5d28ece0389a42182dad69800",
+    "F": "e28489edf18b959b9d0f64463444664da4144eb0"
+  },
+  "B": {
+    "both_sources_b99_then_grade": {
+      "before": 106,
+      "after": 88,
+      "grade": {
+        "oldProgram": "bd99quota",
+        "newProgram": "bd99grade",
+        "ledgerBefore": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,99}",
+        "ledgerAfter": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,97,99}",
+        "catalogCount": 88,
+        "rows": {
+          "grade.head": [
+            2,
+            "308faa277e72f871996631017a35a56658cf6547608f19f19481a064138ef572"
+          ],
+          "grade.revision": [
+            2,
+            "8fcc7a3c57385c9ac44e9f23dc94ee27c61fc42466fcebe5b4574a916fb6b6fe"
+          ],
+          "grade.terminal": [
+            2,
+            "c31e5e2bf65337c1f4eb27f5ad50b66d923a1e9bf63fdc8e4abfcc0834810fdf"
+          ],
+          "grade.selection": [
+            1,
+            "19c7d445d84df5c7a970f8c7aad0976090ba4552a69e85cd012dda5c07c25833"
+          ],
+          "grade.source": [
+            2,
+            "e128bda4103556ef63e2768d542ba0dab1f512210174fa50a8eb250a1ec96827"
+          ],
+          "grade.read": [
+            2,
+            "f5cdb9c7ccc7f3bbbeb59763b844034af7ba3801a1eed9c6d215e68233d3d96f"
+          ],
+          "grade.outbox": [
+            2,
+            "bc41ab5eb9840f6e6ff95d181be490b4e6671be33d5ea920ee6cf6f3888c3262"
+          ],
+          "gradeladder.head": [
+            1,
+            "397b0d687e16b1cfffce0aa6d93c5f265c090f9dda16efcaa752b97e82fbb1e9"
+          ],
+          "gradeladder.revision": [
+            2,
+            "fd3dc0a26229aef70f1d96577c6c8ce1f897b041dee3a4f15c054d1a2016be0b"
+          ],
+          "gradeladder.terminal": [
+            2,
+            "e3b76f71f0b51311b5ceef35f970bc82c10ca4c6019b89024c3790e2deb1a85f"
+          ],
+          "gradeladder.selection": [
+            1,
+            "7060fe495a1d0c60bb17250e02ec5d80726fd76709ca259831ff2319ec255c4f"
+          ],
+          "gradeladder.source": [
+            2,
+            "56b5e437b069e77db67e709b94c274e010b0cf0137abd027bd2c2f98ab9c277e"
+          ],
+          "gradeladder.read": [
+            1,
+            "2c6d713893d6f378de5f14eee3a975e4fba08a1bf287112c31f9c1e249993861"
+          ],
+          "gradeladder.outbox": [
+            2,
+            "59e05198e1b54d0f73a4b802b088601891dd00ed19d802849285a1ec66219280"
+          ],
+          "job_grade_manifest": [
+            1,
+            "de72c08bedacb760722df7c49bfcb6b9a9d1e26f2baba73c340a09786e966985"
+          ],
+          "grade_ladder_grade_manifest": [
+            2,
+            "163237b13f44645c91c31202b971deb4168c74d51ebd72c20da2cba5cc2548da"
+          ],
+          "grade_ladder_grade_member": [
+            4,
+            "3b51be4232f10653324643f01451520e6f2390dd99dd030cee439b5daadf8cac"
+          ]
+        },
+        "apiResponses": 30,
+        "statuses": {
+          "200": 30
+        },
+        "drafts": 2,
+        "removed": [
+          "staffing\tgrade\thead\tjsonb",
+          "staffing\tgrade_ladder\thead\tjsonb",
+          "staffing\tgrade_ladder_outbox\tevent\tjsonb",
+          "staffing\tgrade_ladder_read\tfact\tjsonb",
+          "staffing\tgrade_ladder_revision\tfact\tjsonb",
+          "staffing\tgrade_ladder_selection\tquery\tjsonb",
+          "staffing\tgrade_ladder_source\toperation\tjsonb",
+          "staffing\tgrade_ladder_source\toperator\tjsonb",
+          "staffing\tgrade_ladder_source\tsnapshot\tjsonb",
+          "staffing\tgrade_ladder_terminal\tresult\tjsonb",
+          "staffing\tgrade_outbox\tevent\tjsonb",
+          "staffing\tgrade_read\tfact\tjsonb",
+          "staffing\tgrade_revision\tfact\tjsonb",
+          "staffing\tgrade_selection\tquery\tjsonb",
+          "staffing\tgrade_source\toperation\tjsonb",
+          "staffing\tgrade_source\toperator\tjsonb",
+          "staffing\tgrade_source\tsnapshot\tjsonb",
+          "staffing\tgrade_terminal\tresult\tjsonb"
+        ],
+        "added": []
+      },
+      "quota": {
+        "rows": {
+          "source": [
+            14,
+            "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+          ],
+          "event": [
+            14,
+            "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+          ],
+          "receipt": [
+            22,
+            "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+          ],
+          "current": [
+            10,
+            "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+          ]
+        },
+        "apiResponses": 47,
+        "responseSHA256": "c8abde4f60415c2445e5da8f4ddf978191c84e97174719fd46dac15b0852bd97"
+      },
+      "classification": {
+        "sourceCounts": {
+          "job_family": 3,
+          "job_function": 3,
+          "job": 1
+        },
+        "http": 39,
+        "originalSubmissionRetries": 4,
+        "statuses": {
+          "200": 39
+        },
+        "responseSHA256": "39b5d6b7fd4803d771e899d168cae777e2ce3bcad64e1bb5e56b74232e8142e3"
+      },
+      "gradeRetry": {
+        "originalRetries": 4,
+        "originalSourcesSHA256": "b4a758265ad20002530b7e1a017db2822018cc1a54f14e9097b7b9e12d0ee354"
+      }
+    },
+    "both_sources_grade_then_b99": {
+      "before": 106,
+      "after": 88,
+      "grade": {
+        "oldProgram": "bed97",
+        "newProgram": "bd99grade",
+        "ledgerBefore": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,97}",
+        "ledgerAfter": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,97,99}",
+        "catalogCount": 88,
+        "rows": {
+          "grade.head": [
+            2,
+            "308faa277e72f871996631017a35a56658cf6547608f19f19481a064138ef572"
+          ],
+          "grade.revision": [
+            2,
+            "8fcc7a3c57385c9ac44e9f23dc94ee27c61fc42466fcebe5b4574a916fb6b6fe"
+          ],
+          "grade.terminal": [
+            2,
+            "c31e5e2bf65337c1f4eb27f5ad50b66d923a1e9bf63fdc8e4abfcc0834810fdf"
+          ],
+          "grade.selection": [
+            1,
+            "e46545489ce4343445ef4fd8b42d9b44d27758a4af4f139f0ac0a09f4433d1fd"
+          ],
+          "grade.source": [
+            2,
+            "e128bda4103556ef63e2768d542ba0dab1f512210174fa50a8eb250a1ec96827"
+          ],
+          "grade.read": [
+            2,
+            "f5cdb9c7ccc7f3bbbeb59763b844034af7ba3801a1eed9c6d215e68233d3d96f"
+          ],
+          "grade.outbox": [
+            2,
+            "bc41ab5eb9840f6e6ff95d181be490b4e6671be33d5ea920ee6cf6f3888c3262"
+          ],
+          "gradeladder.head": [
+            1,
+            "397b0d687e16b1cfffce0aa6d93c5f265c090f9dda16efcaa752b97e82fbb1e9"
+          ],
+          "gradeladder.revision": [
+            2,
+            "fd3dc0a26229aef70f1d96577c6c8ce1f897b041dee3a4f15c054d1a2016be0b"
+          ],
+          "gradeladder.terminal": [
+            2,
+            "e3b76f71f0b51311b5ceef35f970bc82c10ca4c6019b89024c3790e2deb1a85f"
+          ],
+          "gradeladder.selection": [
+            1,
+            "3face89cbcf5e8ee9e281de477c42b4c878d69297664bf9a5e94459ee551b135"
+          ],
+          "gradeladder.source": [
+            2,
+            "56b5e437b069e77db67e709b94c274e010b0cf0137abd027bd2c2f98ab9c277e"
+          ],
+          "gradeladder.read": [
+            1,
+            "2c6d713893d6f378de5f14eee3a975e4fba08a1bf287112c31f9c1e249993861"
+          ],
+          "gradeladder.outbox": [
+            2,
+            "59e05198e1b54d0f73a4b802b088601891dd00ed19d802849285a1ec66219280"
+          ],
+          "job_grade_manifest": [
+            1,
+            "de72c08bedacb760722df7c49bfcb6b9a9d1e26f2baba73c340a09786e966985"
+          ],
+          "grade_ladder_grade_manifest": [
+            2,
+            "163237b13f44645c91c31202b971deb4168c74d51ebd72c20da2cba5cc2548da"
+          ],
+          "grade_ladder_grade_member": [
+            4,
+            "3b51be4232f10653324643f01451520e6f2390dd99dd030cee439b5daadf8cac"
+          ]
+        },
+        "apiResponses": 30,
+        "statuses": {
+          "200": 30
+        },
+        "drafts": 2,
+        "removed": [
+          "staffing\tjob_family\thead\tjsonb",
+          "staffing\tjob_family_outbox\tevent\tjsonb",
+          "staffing\tjob_family_read\tfact\tjsonb",
+          "staffing\tjob_family_revision\tfact\tjsonb",
+          "staffing\tjob_family_selection\tquery\tjsonb",
+          "staffing\tjob_family_source\toperation\tjsonb",
+          "staffing\tjob_family_source\toperator\tjsonb",
+          "staffing\tjob_family_source\tsnapshot\tjsonb",
+          "staffing\tjob_family_terminal\tresult\tjsonb",
+          "staffing\tjob_function\thead\tjsonb",
+          "staffing\tjob_function_outbox\tevent\tjsonb",
+          "staffing\tjob_function_read\tfact\tjsonb",
+          "staffing\tjob_function_revision\tfact\tjsonb",
+          "staffing\tjob_function_selection\tquery\tjsonb",
+          "staffing\tjob_function_source\toperation\tjsonb",
+          "staffing\tjob_function_source\toperator\tjsonb",
+          "staffing\tjob_function_source\tsnapshot\tjsonb",
+          "staffing\tjob_function_terminal\tresult\tjsonb"
+        ],
+        "added": []
+      },
+      "quota": {
+        "rows": {
+          "source": [
+            14,
+            "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+          ],
+          "event": [
+            14,
+            "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+          ],
+          "receipt": [
+            22,
+            "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+          ],
+          "current": [
+            10,
+            "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+          ]
+        },
+        "apiResponses": 47,
+        "responseSHA256": "c8abde4f60415c2445e5da8f4ddf978191c84e97174719fd46dac15b0852bd97"
+      },
+      "classification": {
+        "sourceCounts": {
+          "job_family": 3,
+          "job_function": 3,
+          "job": 1
+        },
+        "http": 39,
+        "originalSubmissionRetries": 4,
+        "statuses": {
+          "200": 39
+        },
+        "responseSHA256": "39b5d6b7fd4803d771e899d168cae777e2ce3bcad64e1bb5e56b74232e8142e3"
+      },
+      "gradeRetry": {
+        "originalRetries": 4,
+        "originalSourcesSHA256": "b4a758265ad20002530b7e1a017db2822018cc1a54f14e9097b7b9e12d0ee354"
+      }
+    }
+  },
+  "E": {
+    "peer": "edgrade",
+    "oldCatalogCount": 106,
+    "newCatalogCount": 85,
+    "grade": {
+      "oldProgram": "bed97",
+      "newProgram": "edgrade",
+      "ledgerBefore": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,97}",
+      "ledgerAfter": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,97,98,105}",
+      "catalogCount": 85,
+      "rows": {
+        "grade.head": [
+          2,
+          "308faa277e72f871996631017a35a56658cf6547608f19f19481a064138ef572"
+        ],
+        "grade.revision": [
+          2,
+          "8fcc7a3c57385c9ac44e9f23dc94ee27c61fc42466fcebe5b4574a916fb6b6fe"
+        ],
+        "grade.terminal": [
+          2,
+          "c31e5e2bf65337c1f4eb27f5ad50b66d923a1e9bf63fdc8e4abfcc0834810fdf"
+        ],
+        "grade.selection": [
+          1,
+          "0b67472e09bd27513f963f7ee02d429b189254680a79a59fad463cb20cb3ba60"
+        ],
+        "grade.source": [
+          2,
+          "e128bda4103556ef63e2768d542ba0dab1f512210174fa50a8eb250a1ec96827"
+        ],
+        "grade.read": [
+          2,
+          "f5cdb9c7ccc7f3bbbeb59763b844034af7ba3801a1eed9c6d215e68233d3d96f"
+        ],
+        "grade.outbox": [
+          2,
+          "bc41ab5eb9840f6e6ff95d181be490b4e6671be33d5ea920ee6cf6f3888c3262"
+        ],
+        "gradeladder.head": [
+          1,
+          "397b0d687e16b1cfffce0aa6d93c5f265c090f9dda16efcaa752b97e82fbb1e9"
+        ],
+        "gradeladder.revision": [
+          2,
+          "fd3dc0a26229aef70f1d96577c6c8ce1f897b041dee3a4f15c054d1a2016be0b"
+        ],
+        "gradeladder.terminal": [
+          2,
+          "e3b76f71f0b51311b5ceef35f970bc82c10ca4c6019b89024c3790e2deb1a85f"
+        ],
+        "gradeladder.selection": [
+          1,
+          "05524103f5a7098e65bafc23f59c41682f264ff4c81d022396e199347b6dcb6b"
+        ],
+        "gradeladder.source": [
+          2,
+          "56b5e437b069e77db67e709b94c274e010b0cf0137abd027bd2c2f98ab9c277e"
+        ],
+        "gradeladder.read": [
+          1,
+          "2c6d713893d6f378de5f14eee3a975e4fba08a1bf287112c31f9c1e249993861"
+        ],
+        "gradeladder.outbox": [
+          2,
+          "59e05198e1b54d0f73a4b802b088601891dd00ed19d802849285a1ec66219280"
+        ],
+        "job_grade_manifest": [
+          1,
+          "de72c08bedacb760722df7c49bfcb6b9a9d1e26f2baba73c340a09786e966985"
+        ],
+        "grade_ladder_grade_manifest": [
+          2,
+          "163237b13f44645c91c31202b971deb4168c74d51ebd72c20da2cba5cc2548da"
+        ],
+        "grade_ladder_grade_member": [
+          4,
+          "3b51be4232f10653324643f01451520e6f2390dd99dd030cee439b5daadf8cac"
+        ]
+      },
+      "apiResponses": 30,
+      "statuses": {
+        "200": 30
+      },
+      "drafts": 2,
+      "removed": [
+        "staffing\tjob\thead\tjsonb",
+        "staffing\tjob_outbox\tevent\tjsonb",
+        "staffing\tjob_read\tfact\tjsonb",
+        "staffing\tjob_revision\tfact\tjsonb",
+        "staffing\tjob_selection\tquery\tjsonb",
+        "staffing\tjob_source\toperation\tjsonb",
+        "staffing\tjob_source\toperator\tjsonb",
+        "staffing\tjob_source\tsnapshot\tjsonb",
+        "staffing\tjob_terminal\tresult\tjsonb",
+        "staffing\tposition\thead\tjsonb",
+        "staffing\tposition_hierarchy_outbox\tevent\tjsonb",
+        "staffing\tposition_hierarchy_terminal\tresult\tjsonb",
+        "staffing\tposition_hierarchy_version\toperator\tjsonb",
+        "staffing\tposition_outbox\tevent\tjsonb",
+        "staffing\tposition_read\tfact\tjsonb",
+        "staffing\tposition_revision\tfact\tjsonb",
+        "staffing\tposition_selection\tquery\tjsonb",
+        "staffing\tposition_source\toperation\tjsonb",
+        "staffing\tposition_source\toperator\tjsonb",
+        "staffing\tposition_source\tsnapshot\tjsonb",
+        "staffing\tposition_terminal\tresult\tjsonb"
+      ],
+      "added": []
+    },
+    "quota": {
+      "rows": {
+        "source": [
+          14,
+          "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+        ],
+        "event": [
+          14,
+          "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+        ],
+        "receipt": [
+          22,
+          "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+        ],
+        "current": [
+          10,
+          "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+        ]
+      },
+      "apiResponses": 47,
+      "responseSHA256": "c8abde4f60415c2445e5da8f4ddf978191c84e97174719fd46dac15b0852bd97"
+    },
+    "originalGradeSubmissions": {
+      "originalRetries": 4,
+      "originalSourcesSHA256": "b4a758265ad20002530b7e1a017db2822018cc1a54f14e9097b7b9e12d0ee354"
+    },
+    "jobAndPosition": {
+      "count": 53,
+      "objects": {
+        "job": {
+          "objects": 1,
+          "sources": 1
+        },
+        "position": {
+          "objects": 5,
+          "sources": 7
+        }
+      },
+      "status": {
+        "200": 53
+      },
+      "digest": "9cf09595fa50d8a5354b437d498c1e511b90db73ca851f6cc90395db3f49e0d0"
+    }
+  },
+  "F": {
+    "peer": "fdgrade",
+    "oldCatalogCount": 106,
+    "newCatalogCount": 88,
+    "grade": {
+      "oldProgram": "bed97",
+      "newProgram": "fdgrade",
+      "ledgerBefore": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,97}",
+      "ledgerAfter": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,95,97,100,104}",
+      "catalogCount": 88,
+      "rows": {
+        "grade.head": [
+          2,
+          "308faa277e72f871996631017a35a56658cf6547608f19f19481a064138ef572"
+        ],
+        "grade.revision": [
+          2,
+          "8fcc7a3c57385c9ac44e9f23dc94ee27c61fc42466fcebe5b4574a916fb6b6fe"
+        ],
+        "grade.terminal": [
+          2,
+          "c31e5e2bf65337c1f4eb27f5ad50b66d923a1e9bf63fdc8e4abfcc0834810fdf"
+        ],
+        "grade.selection": [
+          1,
+          "3161c715ba1c31f1d849f33e49fb4709881c7a44f4c0588ed9d4f8205e3a32fe"
+        ],
+        "grade.source": [
+          2,
+          "e128bda4103556ef63e2768d542ba0dab1f512210174fa50a8eb250a1ec96827"
+        ],
+        "grade.read": [
+          2,
+          "f5cdb9c7ccc7f3bbbeb59763b844034af7ba3801a1eed9c6d215e68233d3d96f"
+        ],
+        "grade.outbox": [
+          2,
+          "bc41ab5eb9840f6e6ff95d181be490b4e6671be33d5ea920ee6cf6f3888c3262"
+        ],
+        "gradeladder.head": [
+          1,
+          "397b0d687e16b1cfffce0aa6d93c5f265c090f9dda16efcaa752b97e82fbb1e9"
+        ],
+        "gradeladder.revision": [
+          2,
+          "fd3dc0a26229aef70f1d96577c6c8ce1f897b041dee3a4f15c054d1a2016be0b"
+        ],
+        "gradeladder.terminal": [
+          2,
+          "e3b76f71f0b51311b5ceef35f970bc82c10ca4c6019b89024c3790e2deb1a85f"
+        ],
+        "gradeladder.selection": [
+          1,
+          "4344ff574e73367b3bff0ed2e5bba96559dd9ee5481bc3b79eb4acd6c6b91a2f"
+        ],
+        "gradeladder.source": [
+          2,
+          "56b5e437b069e77db67e709b94c274e010b0cf0137abd027bd2c2f98ab9c277e"
+        ],
+        "gradeladder.read": [
+          1,
+          "2c6d713893d6f378de5f14eee3a975e4fba08a1bf287112c31f9c1e249993861"
+        ],
+        "gradeladder.outbox": [
+          2,
+          "59e05198e1b54d0f73a4b802b088601891dd00ed19d802849285a1ec66219280"
+        ],
+        "job_grade_manifest": [
+          1,
+          "de72c08bedacb760722df7c49bfcb6b9a9d1e26f2baba73c340a09786e966985"
+        ],
+        "grade_ladder_grade_manifest": [
+          2,
+          "163237b13f44645c91c31202b971deb4168c74d51ebd72c20da2cba5cc2548da"
+        ],
+        "grade_ladder_grade_member": [
+          4,
+          "3b51be4232f10653324643f01451520e6f2390dd99dd030cee439b5daadf8cac"
+        ]
+      },
+      "apiResponses": 30,
+      "statuses": {
+        "200": 30
+      },
+      "drafts": 2,
+      "removed": [
+        "personnel\thistory_query\tscope\tjsonb",
+        "personnel\tidentity_payload\tbasic\tjsonb",
+        "personnel\tidentity_payload\tnationality_adoption\tjsonb",
+        "personnel\tprofile_item_payload\tadoptions\tjsonb",
+        "personnel\tprofile_item_payload\tfields\tjsonb",
+        "personnel\tsource\tdecision\tjsonb",
+        "personnel\tsource\tverification\tjsonb",
+        "personnel\tterminal\tfault\tjsonb",
+        "recruiting\toffer\tterms\tjsonb",
+        "recruiting\toffer_revised_terms\tterms\tjsonb",
+        "recruiting\toffer_segment\tadoption\tjsonb",
+        "staffing\tappointment_version\tmembers\tjsonb",
+        "staffing\tassignment_segment\tadoption\tjsonb",
+        "staffing\tassignment_segment\tgrade_ref\tjsonb",
+        "staffing\tassignment_segment\tlocation_ref\tjsonb",
+        "staffing\tduty_observation_revision\tfact\tjsonb",
+        "staffing\temployment_action_revision\tadoption\tjsonb",
+        "staffing\temployment_action_revision\toperator_snapshot\tjsonb"
+      ],
+      "added": []
+    },
+    "quota": {
+      "rows": {
+        "source": [
+          14,
+          "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+        ],
+        "event": [
+          14,
+          "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+        ],
+        "receipt": [
+          22,
+          "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+        ],
+        "current": [
+          10,
+          "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+        ]
+      },
+      "apiResponses": 47,
+      "responseSHA256": "c8abde4f60415c2445e5da8f4ddf978191c84e97174719fd46dac15b0852bd97"
+    },
+    "originalGradeSubmissions": {
+      "originalRetries": 4,
+      "originalSourcesSHA256": "b4a758265ad20002530b7e1a017db2822018cc1a54f14e9097b7b9e12d0ee354"
+    },
+    "jobAndPosition": {
+      "count": 53,
+      "objects": {
+        "job": {
+          "objects": 1,
+          "sources": 1
+        },
+        "position": {
+          "objects": 5,
+          "sources": 7
+        }
+      },
+      "status": {
+        "200": 53
+      },
+      "digest": "9cf09595fa50d8a5354b437d498c1e511b90db73ca851f6cc90395db3f49e0d0"
+    }
+  },
+  "originalExportInFirstCombination": {
+    "status": 503,
+    "reason": "FOR UPDATE OF t 引用了缺少别名的职级筛选草稿",
+    "corrected": "导出时使用原草稿所在的具名表别名，锁定该草稿；在新旧程序之间保留原会话。"
+  },
+  "jobPositionQuota": {
+    "base": "d184d9abb215eb7eba86ceff78ebddeac7e59313",
+    "preview": "80484e4c02a49f04797fe02dc56274a3f33343cf",
+    "rows": {
+      "oldProgram": "releasepositions91",
+      "newProgram": "releasepositions97",
+      "ledgerBefore": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,98,99,105,110}",
+      "ledgerAfter": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,97,98,99,105,110}",
+      "catalogCount": 67,
+      "rows": {
+        "grade.head": [
+          2,
+          "308faa277e72f871996631017a35a56658cf6547608f19f19481a064138ef572"
+        ],
+        "grade.revision": [
+          2,
+          "8fcc7a3c57385c9ac44e9f23dc94ee27c61fc42466fcebe5b4574a916fb6b6fe"
+        ],
+        "grade.terminal": [
+          2,
+          "c31e5e2bf65337c1f4eb27f5ad50b66d923a1e9bf63fdc8e4abfcc0834810fdf"
+        ],
+        "grade.selection": [
+          1,
+          "ba72f23b3cf1461b987b36548ea518f3ae1c600ccc614764fcdd104e7ce2e28e"
+        ],
+        "grade.source": [
+          2,
+          "e128bda4103556ef63e2768d542ba0dab1f512210174fa50a8eb250a1ec96827"
+        ],
+        "grade.read": [
+          2,
+          "f5cdb9c7ccc7f3bbbeb59763b844034af7ba3801a1eed9c6d215e68233d3d96f"
+        ],
+        "grade.outbox": [
+          2,
+          "bc41ab5eb9840f6e6ff95d181be490b4e6671be33d5ea920ee6cf6f3888c3262"
+        ],
+        "gradeladder.head": [
+          1,
+          "397b0d687e16b1cfffce0aa6d93c5f265c090f9dda16efcaa752b97e82fbb1e9"
+        ],
+        "gradeladder.revision": [
+          2,
+          "fd3dc0a26229aef70f1d96577c6c8ce1f897b041dee3a4f15c054d1a2016be0b"
+        ],
+        "gradeladder.terminal": [
+          2,
+          "e3b76f71f0b51311b5ceef35f970bc82c10ca4c6019b89024c3790e2deb1a85f"
+        ],
+        "gradeladder.selection": [
+          1,
+          "bf13577cbe041a1cc705fa09dfe523c84f664efea3a0b16fc3a72c481b7d4b22"
+        ],
+        "gradeladder.source": [
+          2,
+          "56b5e437b069e77db67e709b94c274e010b0cf0137abd027bd2c2f98ab9c277e"
+        ],
+        "gradeladder.read": [
+          1,
+          "2c6d713893d6f378de5f14eee3a975e4fba08a1bf287112c31f9c1e249993861"
+        ],
+        "gradeladder.outbox": [
+          2,
+          "59e05198e1b54d0f73a4b802b088601891dd00ed19d802849285a1ec66219280"
+        ],
+        "job_grade_manifest": [
+          1,
+          "de72c08bedacb760722df7c49bfcb6b9a9d1e26f2baba73c340a09786e966985"
+        ],
+        "grade_ladder_grade_manifest": [
+          2,
+          "163237b13f44645c91c31202b971deb4168c74d51ebd72c20da2cba5cc2548da"
+        ],
+        "grade_ladder_grade_member": [
+          4,
+          "3b51be4232f10653324643f01451520e6f2390dd99dd030cee439b5daadf8cac"
+        ]
+      },
+      "apiResponses": 30,
+      "statuses": {
+        "200": 30
+      },
+      "drafts": 2,
+      "removed": [
+        "staffing\tgrade\thead\tjsonb",
+        "staffing\tgrade_ladder\thead\tjsonb",
+        "staffing\tgrade_ladder_outbox\tevent\tjsonb",
+        "staffing\tgrade_ladder_read\tfact\tjsonb",
+        "staffing\tgrade_ladder_revision\tfact\tjsonb",
+        "staffing\tgrade_ladder_selection\tquery\tjsonb",
+        "staffing\tgrade_ladder_source\toperation\tjsonb",
+        "staffing\tgrade_ladder_source\toperator\tjsonb",
+        "staffing\tgrade_ladder_source\tsnapshot\tjsonb",
+        "staffing\tgrade_ladder_terminal\tresult\tjsonb",
+        "staffing\tgrade_outbox\tevent\tjsonb",
+        "staffing\tgrade_read\tfact\tjsonb",
+        "staffing\tgrade_revision\tfact\tjsonb",
+        "staffing\tgrade_selection\tquery\tjsonb",
+        "staffing\tgrade_source\toperation\tjsonb",
+        "staffing\tgrade_source\toperator\tjsonb",
+        "staffing\tgrade_source\tsnapshot\tjsonb",
+        "staffing\tgrade_terminal\tresult\tjsonb"
+      ],
+      "added": []
+    },
+    "shared": {
+      "positions": {
+        "http": 53,
+        "objects": {
+          "job": {
+            "objects": 1,
+            "sources": 1
+          },
+          "position": {
+            "objects": 5,
+            "sources": 7
+          }
+        },
+        "status": {
+          "200": 53
+        },
+        "digest": "9cf09595fa50d8a5354b437d498c1e511b90db73ca851f6cc90395db3f49e0d0"
+      },
+      "quota": {
+        "rows": {
+          "source": [
+            14,
+            "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+          ],
+          "event": [
+            14,
+            "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+          ],
+          "receipt": [
+            22,
+            "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+          ],
+          "current": [
+            10,
+            "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+          ]
+        },
+        "apiResponses": 47,
+        "responseSHA256": "c8abde4f60415c2445e5da8f4ddf978191c84e97174719fd46dac15b0852bd97"
+      },
+      "classification": {
+        "sourceCounts": {
+          "job_family": 3,
+          "job_function": 3,
+          "job": 1
+        },
+        "http": 39,
+        "originalSubmissionRetries": 4,
+        "statuses": {
+          "200": 39
+        },
+        "responseSHA256": "39b5d6b7fd4803d771e899d168cae777e2ce3bcad64e1bb5e56b74232e8142e3"
+      },
+      "gradeSubmissions": {
+        "originalRetries": 4,
+        "originalSourcesSHA256": "b4a758265ad20002530b7e1a017db2822018cc1a54f14e9097b7b9e12d0ee354"
+      },
+      "purposes": {
+        "sources": 3,
+        "members": 5,
+        "responses": 16,
+        "replays": 3,
+        "rowsSHA256": "cfa9d8d9a00fb1784eaebfb2f247a6a9f1378f1d5430cb63db2db1a5c90e17f3",
+        "responseSHA256": "49493c753f85389d8324019d2e6751c4e462fa79b41f19ab5cad2d4ad2ec48c9",
+        "status": {
+          "200": 16
+        }
+      }
+    }
+  },
+  "payroll": {
+    "base": "32fcd46f52a592fad79eef575e5c9b6242b8b52f",
+    "preview": "b45e870f34e9c85b4a2dec1e9d1882a4c560881f",
+    "rows": {
+      "oldProgram": "officialposa",
+      "newProgram": "gradepayrollpositions97",
+      "ledgerBefore": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,92,93,94,98,99,101,105,106,107,108,109,110,111}",
+      "ledgerAfter": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,92,93,94,97,98,99,101,105,106,107,108,109,110,111}",
+      "catalogCount": 43,
+      "rows": {
+        "grade.head": [
+          2,
+          "308faa277e72f871996631017a35a56658cf6547608f19f19481a064138ef572"
+        ],
+        "grade.revision": [
+          2,
+          "8fcc7a3c57385c9ac44e9f23dc94ee27c61fc42466fcebe5b4574a916fb6b6fe"
+        ],
+        "grade.terminal": [
+          2,
+          "c31e5e2bf65337c1f4eb27f5ad50b66d923a1e9bf63fdc8e4abfcc0834810fdf"
+        ],
+        "grade.selection": [
+          1,
+          "220ac5e3e17efdc5340388ffeeaeb00a7d33249dc95b5d978261fcaddb6c55bc"
+        ],
+        "grade.source": [
+          2,
+          "e128bda4103556ef63e2768d542ba0dab1f512210174fa50a8eb250a1ec96827"
+        ],
+        "grade.read": [
+          2,
+          "f5cdb9c7ccc7f3bbbeb59763b844034af7ba3801a1eed9c6d215e68233d3d96f"
+        ],
+        "grade.outbox": [
+          2,
+          "bc41ab5eb9840f6e6ff95d181be490b4e6671be33d5ea920ee6cf6f3888c3262"
+        ],
+        "gradeladder.head": [
+          1,
+          "397b0d687e16b1cfffce0aa6d93c5f265c090f9dda16efcaa752b97e82fbb1e9"
+        ],
+        "gradeladder.revision": [
+          2,
+          "fd3dc0a26229aef70f1d96577c6c8ce1f897b041dee3a4f15c054d1a2016be0b"
+        ],
+        "gradeladder.terminal": [
+          2,
+          "e3b76f71f0b51311b5ceef35f970bc82c10ca4c6019b89024c3790e2deb1a85f"
+        ],
+        "gradeladder.selection": [
+          1,
+          "3ddaab64f75eaff65faeb513b716f229b94e10d965baccde62568611b43ea93f"
+        ],
+        "gradeladder.source": [
+          2,
+          "56b5e437b069e77db67e709b94c274e010b0cf0137abd027bd2c2f98ab9c277e"
+        ],
+        "gradeladder.read": [
+          1,
+          "2c6d713893d6f378de5f14eee3a975e4fba08a1bf287112c31f9c1e249993861"
+        ],
+        "gradeladder.outbox": [
+          2,
+          "59e05198e1b54d0f73a4b802b088601891dd00ed19d802849285a1ec66219280"
+        ],
+        "job_grade_manifest": [
+          1,
+          "de72c08bedacb760722df7c49bfcb6b9a9d1e26f2baba73c340a09786e966985"
+        ],
+        "grade_ladder_grade_manifest": [
+          2,
+          "163237b13f44645c91c31202b971deb4168c74d51ebd72c20da2cba5cc2548da"
+        ],
+        "grade_ladder_grade_member": [
+          4,
+          "3b51be4232f10653324643f01451520e6f2390dd99dd030cee439b5daadf8cac"
+        ]
+      },
+      "apiResponses": 30,
+      "statuses": {
+        "200": 30
+      },
+      "drafts": 2,
+      "removed": [
+        "staffing\tgrade\thead\tjsonb",
+        "staffing\tgrade_ladder\thead\tjsonb",
+        "staffing\tgrade_ladder_outbox\tevent\tjsonb",
+        "staffing\tgrade_ladder_read\tfact\tjsonb",
+        "staffing\tgrade_ladder_revision\tfact\tjsonb",
+        "staffing\tgrade_ladder_selection\tquery\tjsonb",
+        "staffing\tgrade_ladder_source\toperation\tjsonb",
+        "staffing\tgrade_ladder_source\toperator\tjsonb",
+        "staffing\tgrade_ladder_source\tsnapshot\tjsonb",
+        "staffing\tgrade_ladder_terminal\tresult\tjsonb",
+        "staffing\tgrade_outbox\tevent\tjsonb",
+        "staffing\tgrade_read\tfact\tjsonb",
+        "staffing\tgrade_revision\tfact\tjsonb",
+        "staffing\tgrade_selection\tquery\tjsonb",
+        "staffing\tgrade_source\toperation\tjsonb",
+        "staffing\tgrade_source\toperator\tjsonb",
+        "staffing\tgrade_source\tsnapshot\tjsonb",
+        "staffing\tgrade_terminal\tresult\tjsonb"
+      ],
+      "added": []
+    },
+    "shared": {
+      "positions": {
+        "http": 53,
+        "objects": {
+          "job": {
+            "objects": 1,
+            "sources": 1
+          },
+          "position": {
+            "objects": 5,
+            "sources": 7
+          }
+        },
+        "status": {
+          "200": 53
+        },
+        "digest": "9cf09595fa50d8a5354b437d498c1e511b90db73ca851f6cc90395db3f49e0d0"
+      },
+      "quota": {
+        "rows": {
+          "source": [
+            14,
+            "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+          ],
+          "event": [
+            14,
+            "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+          ],
+          "receipt": [
+            22,
+            "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+          ],
+          "current": [
+            10,
+            "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+          ]
+        },
+        "apiResponses": 47,
+        "responseSHA256": "c8abde4f60415c2445e5da8f4ddf978191c84e97174719fd46dac15b0852bd97"
+      },
+      "classification": {
+        "sourceCounts": {
+          "job_family": 3,
+          "job_function": 3,
+          "job": 1
+        },
+        "http": 39,
+        "originalSubmissionRetries": 4,
+        "statuses": {
+          "200": 39
+        },
+        "responseSHA256": "39b5d6b7fd4803d771e899d168cae777e2ce3bcad64e1bb5e56b74232e8142e3"
+      },
+      "gradeSubmissions": {
+        "originalRetries": 4,
+        "originalSourcesSHA256": "b4a758265ad20002530b7e1a017db2822018cc1a54f14e9097b7b9e12d0ee354"
+      },
+      "purposes": {
+        "sources": 3,
+        "members": 5,
+        "responses": 16,
+        "replays": 3,
+        "rowsSHA256": "cfa9d8d9a00fb1784eaebfb2f247a6a9f1378f1d5430cb63db2db1a5c90e17f3",
+        "responseSHA256": "49493c753f85389d8324019d2e6751c4e462fa79b41f19ab5cad2d4ad2ec48c9",
+        "status": {
+          "200": 16
+        }
+      }
+    }
+  },
+  "payrollPersonnel": {
+    "base": "154ad9f2004eb897d4b4f11c963360dee11af420",
+    "preview": "2083382ea95afb16882f582736cfa84a84dec4e1",
+    "rows": {
+      "oldProgram": "cleanpayrollposfcombined",
+      "newProgram": "gradepayrollpersonnel97",
+      "ledgerBefore": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111}",
+      "ledgerAfter": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,92,93,94,95,97,98,99,100,101,104,105,106,107,108,109,110,111}",
+      "catalogCount": 25,
+      "rows": {
+        "grade.head": [
+          2,
+          "308faa277e72f871996631017a35a56658cf6547608f19f19481a064138ef572"
+        ],
+        "grade.revision": [
+          2,
+          "8fcc7a3c57385c9ac44e9f23dc94ee27c61fc42466fcebe5b4574a916fb6b6fe"
+        ],
+        "grade.terminal": [
+          2,
+          "c31e5e2bf65337c1f4eb27f5ad50b66d923a1e9bf63fdc8e4abfcc0834810fdf"
+        ],
+        "grade.selection": [
+          1,
+          "60a880110219a5178fb39319302bf3388bc1622482ff7d157dbc33136b778012"
+        ],
+        "grade.source": [
+          2,
+          "e128bda4103556ef63e2768d542ba0dab1f512210174fa50a8eb250a1ec96827"
+        ],
+        "grade.read": [
+          2,
+          "f5cdb9c7ccc7f3bbbeb59763b844034af7ba3801a1eed9c6d215e68233d3d96f"
+        ],
+        "grade.outbox": [
+          2,
+          "bc41ab5eb9840f6e6ff95d181be490b4e6671be33d5ea920ee6cf6f3888c3262"
+        ],
+        "gradeladder.head": [
+          1,
+          "397b0d687e16b1cfffce0aa6d93c5f265c090f9dda16efcaa752b97e82fbb1e9"
+        ],
+        "gradeladder.revision": [
+          2,
+          "fd3dc0a26229aef70f1d96577c6c8ce1f897b041dee3a4f15c054d1a2016be0b"
+        ],
+        "gradeladder.terminal": [
+          2,
+          "e3b76f71f0b51311b5ceef35f970bc82c10ca4c6019b89024c3790e2deb1a85f"
+        ],
+        "gradeladder.selection": [
+          1,
+          "8900cc57b2aeccea8cf9fc0d092bc47cd84358b8b7cc890edd3105648c67581d"
+        ],
+        "gradeladder.source": [
+          2,
+          "56b5e437b069e77db67e709b94c274e010b0cf0137abd027bd2c2f98ab9c277e"
+        ],
+        "gradeladder.read": [
+          1,
+          "2c6d713893d6f378de5f14eee3a975e4fba08a1bf287112c31f9c1e249993861"
+        ],
+        "gradeladder.outbox": [
+          2,
+          "59e05198e1b54d0f73a4b802b088601891dd00ed19d802849285a1ec66219280"
+        ],
+        "job_grade_manifest": [
+          1,
+          "de72c08bedacb760722df7c49bfcb6b9a9d1e26f2baba73c340a09786e966985"
+        ],
+        "grade_ladder_grade_manifest": [
+          2,
+          "163237b13f44645c91c31202b971deb4168c74d51ebd72c20da2cba5cc2548da"
+        ],
+        "grade_ladder_grade_member": [
+          4,
+          "3b51be4232f10653324643f01451520e6f2390dd99dd030cee439b5daadf8cac"
+        ]
+      },
+      "apiResponses": 30,
+      "statuses": {
+        "200": 30
+      },
+      "drafts": 2,
+      "removed": [
+        "staffing\tgrade\thead\tjsonb",
+        "staffing\tgrade_ladder\thead\tjsonb",
+        "staffing\tgrade_ladder_outbox\tevent\tjsonb",
+        "staffing\tgrade_ladder_read\tfact\tjsonb",
+        "staffing\tgrade_ladder_revision\tfact\tjsonb",
+        "staffing\tgrade_ladder_selection\tquery\tjsonb",
+        "staffing\tgrade_ladder_source\toperation\tjsonb",
+        "staffing\tgrade_ladder_source\toperator\tjsonb",
+        "staffing\tgrade_ladder_source\tsnapshot\tjsonb",
+        "staffing\tgrade_ladder_terminal\tresult\tjsonb",
+        "staffing\tgrade_outbox\tevent\tjsonb",
+        "staffing\tgrade_read\tfact\tjsonb",
+        "staffing\tgrade_revision\tfact\tjsonb",
+        "staffing\tgrade_selection\tquery\tjsonb",
+        "staffing\tgrade_source\toperation\tjsonb",
+        "staffing\tgrade_source\toperator\tjsonb",
+        "staffing\tgrade_source\tsnapshot\tjsonb",
+        "staffing\tgrade_terminal\tresult\tjsonb"
+      ],
+      "added": []
+    },
+    "shared": {
+      "positions": {
+        "http": 53,
+        "objects": {
+          "job": {
+            "objects": 1,
+            "sources": 1
+          },
+          "position": {
+            "objects": 5,
+            "sources": 7
+          }
+        },
+        "status": {
+          "200": 53
+        },
+        "digest": "9cf09595fa50d8a5354b437d498c1e511b90db73ca851f6cc90395db3f49e0d0"
+      },
+      "quota": {
+        "rows": {
+          "source": [
+            14,
+            "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+          ],
+          "event": [
+            14,
+            "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+          ],
+          "receipt": [
+            22,
+            "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+          ],
+          "current": [
+            10,
+            "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+          ]
+        },
+        "apiResponses": 47,
+        "responseSHA256": "c8abde4f60415c2445e5da8f4ddf978191c84e97174719fd46dac15b0852bd97"
+      },
+      "classification": {
+        "sourceCounts": {
+          "job_family": 3,
+          "job_function": 3,
+          "job": 1
+        },
+        "http": 39,
+        "originalSubmissionRetries": 4,
+        "statuses": {
+          "200": 39
+        },
+        "responseSHA256": "39b5d6b7fd4803d771e899d168cae777e2ce3bcad64e1bb5e56b74232e8142e3"
+      },
+      "gradeSubmissions": {
+        "originalRetries": 4,
+        "originalSourcesSHA256": "b4a758265ad20002530b7e1a017db2822018cc1a54f14e9097b7b9e12d0ee354"
+      },
+      "purposes": {
+        "sources": 3,
+        "members": 5,
+        "responses": 16,
+        "replays": 3,
+        "rowsSHA256": "cfa9d8d9a00fb1784eaebfb2f247a6a9f1378f1d5430cb63db2db1a5c90e17f3",
+        "responseSHA256": "49493c753f85389d8324019d2e6751c4e462fa79b41f19ab5cad2d4ad2ec48c9",
+        "status": {
+          "200": 16
+        }
+      }
+    }
+  },
+  "payrollPreviewCLI": {
+    "base": "32fcd46f52a592fad79eef575e5c9b6242b8b52f",
+    "product": "b45e870f34e9c85b4a2dec1e9d1882a4c560881f",
+    "new": {
+      "freshRuns": 2,
+      "catalogCount": 43,
+      "completeLedgerSHA256": "731808dbb4be76d1293ab2bade6b12a1587384171bdf96c4c899d67f63bda27b",
+      "missingQuotaPredecessor": {
+        "error": "refusing to migrate a different development model",
+        "exit": 1,
+        "ledgerSHA256": "ed7eccc7b70e509f0c421b698783ebbc49a9bd9d012d7cba4e90a2ad501a5199",
+        "physicalSchemaSHA256": "97af5c40456254698266392b3b19fee4edfa1183dd17db60f4f28e084a2fca90",
+        "columnCount": 43,
+        "tables": {
+          "grade": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_source": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_read": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_outbox": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_terminal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_source": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_read": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_outbox": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_terminal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "repairedSameDatabaseTwice": true
+    },
+    "rollback": {
+      "unknownInput": {
+        "error": "staffing.grade_source.operation=2",
+        "exit": 1,
+        "ledgerSHA256": "30145e4e8d003e6bfd8ea77345ec63672ea3c1baee9507a3628b7939e11a3ee9",
+        "physicalSchemaSHA256": "4a6788cfb23c566b85cc9414594c1f8ba8724fab66e2964dddf1888585cddb63",
+        "columnCount": 61,
+        "tables": {
+          "grade": "a77dd67fd3cb28b38e2a350e48171c6fb0340028af5047bdbdd0b874e2525d8f",
+          "grade_source": "94b8cfe88434731174edaa4a18d2953cad0419b36444dad4b4747e97c571b7e6",
+          "grade_revision": "ee7e3a1cee3b452ee5dd41dd33c5878236bef401de74e5f3073276efde95e131",
+          "grade_read": "0fd301471935cb8cc9ec45e9c2c181dd1d15cfaae01cfcb4620609a296036ae3",
+          "grade_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_outbox": "c825c10b83c954cc13f3b2832dfa4e7f51c3c47c04ce8ee2c146b65bcc9c2006",
+          "grade_terminal": "6d139b7243bc57b69989175be6f2e1d8afa4d53babd98ac3b14038eb52dbd3d9",
+          "grade_ladder": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_source": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_read": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_outbox": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_terminal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "missingBackfill": {
+        "error": "staffing.grade_source.operator=1",
+        "exit": 1,
+        "ledgerSHA256": "30145e4e8d003e6bfd8ea77345ec63672ea3c1baee9507a3628b7939e11a3ee9",
+        "physicalSchemaSHA256": "4a6788cfb23c566b85cc9414594c1f8ba8724fab66e2964dddf1888585cddb63",
+        "columnCount": 61,
+        "tables": {
+          "grade": "a77dd67fd3cb28b38e2a350e48171c6fb0340028af5047bdbdd0b874e2525d8f",
+          "grade_source": "1621cc38d6f0436650088d424b8710ac6bceb18d55a63664780f754a46608064",
+          "grade_revision": "ee7e3a1cee3b452ee5dd41dd33c5878236bef401de74e5f3073276efde95e131",
+          "grade_read": "0fd301471935cb8cc9ec45e9c2c181dd1d15cfaae01cfcb4620609a296036ae3",
+          "grade_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_outbox": "c825c10b83c954cc13f3b2832dfa4e7f51c3c47c04ce8ee2c146b65bcc9c2006",
+          "grade_terminal": "6d139b7243bc57b69989175be6f2e1d8afa4d53babd98ac3b14038eb52dbd3d9",
+          "grade_ladder": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_source": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_read": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_outbox": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_terminal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "repairedOldTableDigests": {
+        "grade": "a77dd67fd3cb28b38e2a350e48171c6fb0340028af5047bdbdd0b874e2525d8f",
+        "grade_source": "1621cc38d6f0436650088d424b8710ac6bceb18d55a63664780f754a46608064",
+        "grade_revision": "ee7e3a1cee3b452ee5dd41dd33c5878236bef401de74e5f3073276efde95e131",
+        "grade_read": "0fd301471935cb8cc9ec45e9c2c181dd1d15cfaae01cfcb4620609a296036ae3",
+        "grade_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_outbox": "c825c10b83c954cc13f3b2832dfa4e7f51c3c47c04ce8ee2c146b65bcc9c2006",
+        "grade_terminal": "6d139b7243bc57b69989175be6f2e1d8afa4d53babd98ac3b14038eb52dbd3d9",
+        "grade_ladder": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_ladder_source": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_ladder_revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_ladder_read": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_ladder_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_ladder_outbox": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_ladder_terminal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "repairedAndRepeated": true,
+    "diff": [
+      "staffing\tgrade\thead\tjsonb",
+      "staffing\tgrade_ladder\thead\tjsonb",
+      "staffing\tgrade_ladder_outbox\tevent\tjsonb",
+      "staffing\tgrade_ladder_read\tfact\tjsonb",
+      "staffing\tgrade_ladder_revision\tfact\tjsonb",
+      "staffing\tgrade_ladder_selection\tquery\tjsonb",
+      "staffing\tgrade_ladder_source\toperation\tjsonb",
+      "staffing\tgrade_ladder_source\toperator\tjsonb",
+      "staffing\tgrade_ladder_source\tsnapshot\tjsonb",
+      "staffing\tgrade_ladder_terminal\tresult\tjsonb",
+      "staffing\tgrade_outbox\tevent\tjsonb",
+      "staffing\tgrade_read\tfact\tjsonb",
+      "staffing\tgrade_revision\tfact\tjsonb",
+      "staffing\tgrade_selection\tquery\tjsonb",
+      "staffing\tgrade_source\toperation\tjsonb",
+      "staffing\tgrade_source\toperator\tjsonb",
+      "staffing\tgrade_source\tsnapshot\tjsonb",
+      "staffing\tgrade_terminal\tresult\tjsonb"
+    ]
+  },
+  "personnelPreviewCLI": {
+    "base": "154ad9f2004eb897d4b4f11c963360dee11af420",
+    "releasedBaselineProgram": "6a20f32b832fcd9488b1f634b8a40fa3df075590",
+    "product": "2083382ea95afb16882f582736cfa84a84dec4e1",
+    "new": {
+      "freshRuns": 2,
+      "catalogCount": 25,
+      "completeLedgerSHA256": "bdb9ae472de1656affb787a3fe56db6cce98e87ed575e3a6c37507da6efe4ab5",
+      "missingQuotaPredecessor": {
+        "error": "refusing to migrate a different development model",
+        "exit": 1,
+        "ledgerSHA256": "23777ebabb7c14990562e6e06b37665cbacfa8eeec58e6d04c9d5808204c19bf",
+        "physicalSchemaSHA256": "97af5c40456254698266392b3b19fee4edfa1183dd17db60f4f28e084a2fca90",
+        "columnCount": 25,
+        "tables": {
+          "grade": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_source": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_read": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_outbox": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_terminal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_source": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_read": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_outbox": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_terminal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "repairedSameDatabaseTwice": true
+    },
+    "rollback": {
+      "unknownInput": {
+        "error": "staffing.grade_source.operation=2",
+        "exit": 1,
+        "ledgerSHA256": "b216e755dcc976b54a025a4c78a90686c7bac1075e0b9d2135d094a21db278f3",
+        "physicalSchemaSHA256": "4a6788cfb23c566b85cc9414594c1f8ba8724fab66e2964dddf1888585cddb63",
+        "columnCount": 43,
+        "tables": {
+          "grade": "a77dd67fd3cb28b38e2a350e48171c6fb0340028af5047bdbdd0b874e2525d8f",
+          "grade_source": "94b8cfe88434731174edaa4a18d2953cad0419b36444dad4b4747e97c571b7e6",
+          "grade_revision": "ee7e3a1cee3b452ee5dd41dd33c5878236bef401de74e5f3073276efde95e131",
+          "grade_read": "0fd301471935cb8cc9ec45e9c2c181dd1d15cfaae01cfcb4620609a296036ae3",
+          "grade_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_outbox": "c825c10b83c954cc13f3b2832dfa4e7f51c3c47c04ce8ee2c146b65bcc9c2006",
+          "grade_terminal": "6d139b7243bc57b69989175be6f2e1d8afa4d53babd98ac3b14038eb52dbd3d9",
+          "grade_ladder": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_source": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_read": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_outbox": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_terminal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "missingBackfill": {
+        "error": "staffing.grade_source.operator=1",
+        "exit": 1,
+        "ledgerSHA256": "b216e755dcc976b54a025a4c78a90686c7bac1075e0b9d2135d094a21db278f3",
+        "physicalSchemaSHA256": "4a6788cfb23c566b85cc9414594c1f8ba8724fab66e2964dddf1888585cddb63",
+        "columnCount": 43,
+        "tables": {
+          "grade": "a77dd67fd3cb28b38e2a350e48171c6fb0340028af5047bdbdd0b874e2525d8f",
+          "grade_source": "1621cc38d6f0436650088d424b8710ac6bceb18d55a63664780f754a46608064",
+          "grade_revision": "ee7e3a1cee3b452ee5dd41dd33c5878236bef401de74e5f3073276efde95e131",
+          "grade_read": "0fd301471935cb8cc9ec45e9c2c181dd1d15cfaae01cfcb4620609a296036ae3",
+          "grade_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_outbox": "c825c10b83c954cc13f3b2832dfa4e7f51c3c47c04ce8ee2c146b65bcc9c2006",
+          "grade_terminal": "6d139b7243bc57b69989175be6f2e1d8afa4d53babd98ac3b14038eb52dbd3d9",
+          "grade_ladder": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_source": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_read": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_outbox": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "grade_ladder_terminal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "repairedOldTableDigests": {
+        "grade": "a77dd67fd3cb28b38e2a350e48171c6fb0340028af5047bdbdd0b874e2525d8f",
+        "grade_source": "1621cc38d6f0436650088d424b8710ac6bceb18d55a63664780f754a46608064",
+        "grade_revision": "ee7e3a1cee3b452ee5dd41dd33c5878236bef401de74e5f3073276efde95e131",
+        "grade_read": "0fd301471935cb8cc9ec45e9c2c181dd1d15cfaae01cfcb4620609a296036ae3",
+        "grade_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_outbox": "c825c10b83c954cc13f3b2832dfa4e7f51c3c47c04ce8ee2c146b65bcc9c2006",
+        "grade_terminal": "6d139b7243bc57b69989175be6f2e1d8afa4d53babd98ac3b14038eb52dbd3d9",
+        "grade_ladder": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_ladder_source": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_ladder_revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_ladder_read": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_ladder_selection": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_ladder_outbox": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grade_ladder_terminal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "repairedAndRepeated": true,
+    "diff": [
+      "staffing\tgrade\thead\tjsonb",
+      "staffing\tgrade_ladder\thead\tjsonb",
+      "staffing\tgrade_ladder_outbox\tevent\tjsonb",
+      "staffing\tgrade_ladder_read\tfact\tjsonb",
+      "staffing\tgrade_ladder_revision\tfact\tjsonb",
+      "staffing\tgrade_ladder_selection\tquery\tjsonb",
+      "staffing\tgrade_ladder_source\toperation\tjsonb",
+      "staffing\tgrade_ladder_source\toperator\tjsonb",
+      "staffing\tgrade_ladder_source\tsnapshot\tjsonb",
+      "staffing\tgrade_ladder_terminal\tresult\tjsonb",
+      "staffing\tgrade_outbox\tevent\tjsonb",
+      "staffing\tgrade_read\tfact\tjsonb",
+      "staffing\tgrade_revision\tfact\tjsonb",
+      "staffing\tgrade_selection\tquery\tjsonb",
+      "staffing\tgrade_source\toperation\tjsonb",
+      "staffing\tgrade_source\toperator\tjsonb",
+      "staffing\tgrade_source\tsnapshot\tjsonb",
+      "staffing\tgrade_terminal\tresult\tjsonb"
+    ]
+  },
+  "personnelPreviewBulk": {
+    "base": "154ad9f2004eb897d4b4f11c963360dee11af420",
+    "releasedBaselineProgram": "6a20f32b832fcd9488b1f634b8a40fa3df075590",
+    "product": "2083382ea95afb16882f582736cfa84a84dec4e1",
+    "tree": "5ae2e28838fe5d9347f054655b024e5573c4b0d4",
+    "orderedRowsCompared": true,
+    "oldCount": 43,
+    "result": {
+      "oldProgram": "officialposf",
+      "newProgram": "gradepayrollpersonnel97",
+      "rows": {
+        "grade.head": [
+          1000,
+          "7f3d0b2d462374e2464a81ff375320719726c335a24469d83f06c834780dac3e"
+        ],
+        "grade.revision": [
+          1760,
+          "d3cba2ff4bfba0836795bd3a7ea0eb07123705b3af5c39d9d3a3a5b48d3e0716"
+        ],
+        "grade.terminal": [
+          1380,
+          "55102c9263a34eff339e8e1c8981254d59b4343fb73c47bc8341ac66d65987e3"
+        ],
+        "grade.source": [
+          1380,
+          "5a03c2a086d5a4e5883d2ae777d48900dbfa450ea9ca685d7a7183763cab50f1"
+        ],
+        "grade.read": [
+          1380,
+          "1c1128a10835d5f09ec853477fe79ffe99b3278c5b945ba0b72e5374d28c40da"
+        ],
+        "grade.outbox": [
+          1380,
+          "1b3955659db0f3c9fb5fd36fd9d58bc0e654e2df68ff21c777883bdb9990c95f"
+        ]
+      },
+      "migrationSeconds": 5.991,
+      "catalogCount": 25,
+      "removed": [
+        "staffing\tgrade\thead\tjsonb",
+        "staffing\tgrade_ladder\thead\tjsonb",
+        "staffing\tgrade_ladder_outbox\tevent\tjsonb",
+        "staffing\tgrade_ladder_read\tfact\tjsonb",
+        "staffing\tgrade_ladder_revision\tfact\tjsonb",
+        "staffing\tgrade_ladder_selection\tquery\tjsonb",
+        "staffing\tgrade_ladder_source\toperation\tjsonb",
+        "staffing\tgrade_ladder_source\toperator\tjsonb",
+        "staffing\tgrade_ladder_source\tsnapshot\tjsonb",
+        "staffing\tgrade_ladder_terminal\tresult\tjsonb",
+        "staffing\tgrade_outbox\tevent\tjsonb",
+        "staffing\tgrade_read\tfact\tjsonb",
+        "staffing\tgrade_revision\tfact\tjsonb",
+        "staffing\tgrade_selection\tquery\tjsonb",
+        "staffing\tgrade_source\toperation\tjsonb",
+        "staffing\tgrade_source\toperator\tjsonb",
+        "staffing\tgrade_source\tsnapshot\tjsonb",
+        "staffing\tgrade_terminal\tresult\tjsonb"
+      ],
+      "added": []
+    }
+  },
+  "quotaCandidateFileComparison": {
+    "base": "6056557fae630cd0f5f04d50e5ef3a8f3e892406",
+    "quotaCandidate": "f9821bd01a474d29d750e0865cb576b1aac7611c",
+    "preliminaryGrade": "2083382ea95afb16882f582736cfa84a84dec4e1",
+    "candidateTreeWithGradePatch": "e595d6544af654a5c5cb35f5fa1c22139d9489d6",
+    "nonDocumentationFilesCompared": 2755,
+    "newAndChangedPaths": [
+      "db/migrations/00097_staffing_grade_columns.sql",
+      "db/queries/staffing/queries.sql",
+      "internal/bootstrap/runtime.go",
+      "internal/bootstrap/staffing307_maintenance_integration_test.go",
+      "internal/bootstrap/staffing307_restore_integration_test.go",
+      "internal/bootstrap/staffing309_capacity_integration_test.go",
+      "internal/bootstrap/staffing309_grade_integration_test.go",
+      "internal/bootstrap/staffing310_capacity_integration_test.go",
+      "internal/bootstrap/staffing318_grade_upgrade_integration_test.go",
+      "internal/bootstrap/t07_storage_admission_integration_test.go",
+      "internal/contexts/access/infra/postgres/generated/models.go",
+      "internal/contexts/organization/infra/postgres/generated/models.go",
+      "internal/contexts/staffing/application/changes.go",
+      "internal/contexts/staffing/application/ports.go",
+      "internal/contexts/staffing/infra/postgres/catalog_publication.go",
+      "internal/contexts/staffing/infra/postgres/classification.go",
+      "internal/contexts/staffing/infra/postgres/compensation.go",
+      "internal/contexts/staffing/infra/postgres/dependencies.go",
+      "internal/contexts/staffing/infra/postgres/generated/models.go",
+      "internal/contexts/staffing/infra/postgres/generated/queries.sql.go",
+      "internal/contexts/staffing/infra/postgres/grade_storage.go",
+      "internal/contexts/staffing/infra/postgres/management_targets.go",
+      "internal/contexts/staffing/infra/postgres/read_projection.go",
+      "internal/contexts/staffing/infra/postgres/rebuild.go",
+      "internal/contexts/staffing/infra/postgres/store.go",
+      "tests/e2e/staffing310-permissions.spec.ts"
+    ],
+    "patchSHA256": "84026f6abc4329b0a1be55208d764ca163a54ae1ac7e2c3775980515fe473ae3"
+  },
+  "officialProductFileComparison": {
+    "product": "3bab67afd47458ed97de3bb00b18ac9fa14ca75c",
+    "preview": "2083382ea95afb16882f582736cfa84a84dec4e1",
+    "compared": 2755,
+    "differingOutsideDocs": [
+      "db/migrations/README.md"
+    ]
+  },
+  "payrollPreviewBulk": {
+    "base": "32fcd46f52a592fad79eef575e5c9b6242b8b52f",
+    "product": "b45e870f34e9c85b4a2dec1e9d1882a4c560881f",
+    "tree": "4ab94c1d119568def084206b288153ce6c222ada",
+    "orderedRowsCompared": true,
+    "oldCount": 61,
+    "result": {
+      "oldProgram": "officialposa",
+      "newProgram": "gradepayrollpositions97",
+      "rows": {
+        "grade.head": [
+          1000,
+          "7f3d0b2d462374e2464a81ff375320719726c335a24469d83f06c834780dac3e"
+        ],
+        "grade.revision": [
+          1760,
+          "d3cba2ff4bfba0836795bd3a7ea0eb07123705b3af5c39d9d3a3a5b48d3e0716"
+        ],
+        "grade.terminal": [
+          1380,
+          "55102c9263a34eff339e8e1c8981254d59b4343fb73c47bc8341ac66d65987e3"
+        ],
+        "grade.source": [
+          1380,
+          "5a03c2a086d5a4e5883d2ae777d48900dbfa450ea9ca685d7a7183763cab50f1"
+        ],
+        "grade.read": [
+          1380,
+          "1c1128a10835d5f09ec853477fe79ffe99b3278c5b945ba0b72e5374d28c40da"
+        ],
+        "grade.outbox": [
+          1380,
+          "1b3955659db0f3c9fb5fd36fd9d58bc0e654e2df68ff21c777883bdb9990c95f"
+        ]
+      },
+      "migrationSeconds": 19.238,
+      "catalogCount": 43,
+      "removed": [
+        "staffing\tgrade\thead\tjsonb",
+        "staffing\tgrade_ladder\thead\tjsonb",
+        "staffing\tgrade_ladder_outbox\tevent\tjsonb",
+        "staffing\tgrade_ladder_read\tfact\tjsonb",
+        "staffing\tgrade_ladder_revision\tfact\tjsonb",
+        "staffing\tgrade_ladder_selection\tquery\tjsonb",
+        "staffing\tgrade_ladder_source\toperation\tjsonb",
+        "staffing\tgrade_ladder_source\toperator\tjsonb",
+        "staffing\tgrade_ladder_source\tsnapshot\tjsonb",
+        "staffing\tgrade_ladder_terminal\tresult\tjsonb",
+        "staffing\tgrade_outbox\tevent\tjsonb",
+        "staffing\tgrade_read\tfact\tjsonb",
+        "staffing\tgrade_revision\tfact\tjsonb",
+        "staffing\tgrade_selection\tquery\tjsonb",
+        "staffing\tgrade_source\toperation\tjsonb",
+        "staffing\tgrade_source\toperator\tjsonb",
+        "staffing\tgrade_source\tsnapshot\tjsonb",
+        "staffing\tgrade_terminal\tresult\tjsonb"
+      ],
+      "added": []
+    }
+  },
+  "preliminaryPersonnelEntryPoints": {
+    "product": "2083382ea95afb16882f582736cfa84a84dec4e1",
+    "tree": "5ae2e28838fe5d9347f054655b024e5573c4b0d4",
+    "actual": [
+      "TestCompensationGradeCoverageAndOrigins",
+      "TestStaffing318GradeRequiresQuotaPredecessor",
+      "TestStaffing318OriginalLadderMembers",
+      "TestStaffing318GradeProjection"
+    ]
+  },
+  "preliminarySharedDatabaseSetup": {
+    "first": "共用实验实例的两个程序同时安装运行账号，实库拒绝该次账号配置，首轮尚未进入该项业务请求。",
+    "retry": "在相同原库等待前一任务结束，再依次运行两个正常程序。各入口、值与断言保持。"
+  },
+  "additionalOfficialConsumers": {
+    "product": "3bab67afd47458ed97de3bb00b18ac9fa14ca75c",
+    "tree": "e4dbde01297a19618aa6a5913c6d3700e68e0a22",
+    "command": [
+      "go",
+      "test",
+      "-tags=integration",
+      "-p",
+      "1",
+      "-count=1",
+      "-v",
+      "-timeout=95m",
+      "-run",
+      "^(TestAssignmentPromotionUsesActualGradeAndOneDailySource|TestBasePayScopeAssignmentAndDelegation|TestCompensationGradeRateLifecycle|TestGradeOnlyPredecessorPreservesUnknownTransferOrder)$",
+      "./internal/bootstrap"
+    ],
+    "passed": {
+      "TestAssignmentPromotionUsesActualGradeAndOneDailySource": "1246.74s",
+      "TestBasePayScopeAssignmentAndDelegation": "133.27s",
+      "TestCompensationGradeRateLifecycle": "50.76s",
+      "TestGradeOnlyPredecessorPreservesUnknownTransferOrder": "111.61s"
+    },
+    "skipped": [],
+    "failed": [],
+    "exit": 0
+  },
+  "additionalPreliminaryConsumers": {
+    "product": "2083382ea95afb16882f582736cfa84a84dec4e1",
+    "tree": "5ae2e28838fe5d9347f054655b024e5573c4b0d4",
+    "command": [
+      "go",
+      "test",
+      "-tags=integration",
+      "-p",
+      "1",
+      "-count=1",
+      "-v",
+      "-timeout=95m",
+      "-run",
+      "^(TestAssignmentPromotionUsesActualGradeAndOneDailySource|TestBasePayScopeAssignmentAndDelegation|TestCompensationGradeRateLifecycle|TestGradeOnlyPredecessorPreservesUnknownTransferOrder)$",
+      "./internal/bootstrap"
+    ],
+    "passed": {
+      "TestBasePayScopeAssignmentAndDelegation": "116.19s",
+      "TestCompensationGradeRateLifecycle": "32.77s",
+      "TestGradeOnlyPredecessorPreservesUnknownTransferOrder": "57.99s"
+    },
+    "skipped": [],
+    "failed": [
+      "TestAssignmentPromotionUsesActualGradeAndOneDailySource"
+    ],
+    "exit": 1
+  },
+  "additionalPreliminaryConsumerRetry": {
+    "product": "2083382ea95afb16882f582736cfa84a84dec4e1",
+    "tree": "5ae2e28838fe5d9347f054655b024e5573c4b0d4",
+    "initialRootOutcomes": {
+      "product": "2083382ea95afb16882f582736cfa84a84dec4e1",
+      "tree": "5ae2e28838fe5d9347f054655b024e5573c4b0d4",
+      "command": [
+        "go",
+        "test",
+        "-tags=integration",
+        "-p",
+        "1",
+        "-count=1",
+        "-v",
+        "-timeout=95m",
+        "-run",
+        "^(TestAssignmentPromotionUsesActualGradeAndOneDailySource|TestBasePayScopeAssignmentAndDelegation|TestCompensationGradeRateLifecycle|TestGradeOnlyPredecessorPreservesUnknownTransferOrder)$",
+        "./internal/bootstrap"
+      ],
+      "passed": {
+        "TestBasePayScopeAssignmentAndDelegation": "116.19s",
+        "TestCompensationGradeRateLifecycle": "32.77s",
+        "TestGradeOnlyPredecessorPreservesUnknownTransferOrder": "57.99s"
+      },
+      "skipped": [],
+      "failed": [
+        "TestAssignmentPromotionUsesActualGradeAndOneDailySource"
+      ],
+      "exit": 1
+    },
+    "initialPromotionSubtests": {
+      "forward": "PASS",
+      "reverse": "PASS",
+      "pair": "PASS",
+      "separate": "FAIL",
+      "single": "PASS",
+      "independent": "PASS"
+    },
+    "firstFailure": "单独通知的晋升与调动用例准备样本时，POST /api/v1/hires 等待响应头超过原测试客户端的 10 秒上限，当轮未进入晋升断言。",
+    "unchangedRetry": {
+      "command": "GOMAXPROCS=3 go test -tags=integration -p 1 -count=1 -v -timeout=30m -run '^TestAssignmentPromotionUsesActualGradeAndOneDailySource$/^separate$' ./internal/bootstrap",
+      "rootAndChildPassed": true,
+      "case": "TestAssignmentPromotionUsesActualGradeAndOneDailySource/separate",
+      "elapsed": "64.39s"
+    }
+  },
+  "raiseGradeCandidate": {
+    "base": "d290a6ffc5564d05c51ab0321552cdafc1f855fd",
+    "raiseHead": "7ff3973bc34dd185f198b817b0631f82a05731c2",
+    "grade": "3bab67afd47458ed97de3bb00b18ac9fa14ca75c",
+    "gradeTestCheckout": "f0ed42d330f06b3956e85683d6ad4cfe9348ee75",
+    "tree": "75f6e790826d61fe26deae78ba1dd6175772d7f7",
+    "runtimeBlob": "c273385bb4b1b117017c04bba12f8957cdfafc18",
+    "fromRaise": {
+      "grade": {
+        "oldProgram": "raisenewbaseC",
+        "newProgram": "raisegrade318",
+        "ledgerBefore": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111}",
+        "ledgerAfter": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,97,98,99,100,101,104,105,106,107,108,109,110,111}",
+        "catalogCount": 20,
+        "rows": {
+          "grade.head": [
+            1,
+            "2dd17749a1b3e40bbd14b7b4de6175a9b25501abf5fb13f03f6e93bbb579a865"
+          ],
+          "grade.revision": [
+            11,
+            "9e6ab133a2b20cc43b742afaf01542f1c57696549e9fc76d524dbe68b892fdea"
+          ],
+          "grade.terminal": [
+            9,
+            "f734182926a7c29cd582f8f42471b9f4356c916823234becaa88dbf4b70c36c3"
+          ],
+          "grade.selection": [
+            1,
+            "cfd61142d00fffc4675ffbb7a780a86cbe8ec697897a820d3675b7fc58b249a7"
+          ],
+          "grade.source": [
+            7,
+            "61efc4301451cc2641729403cf554db4138143ddfbf1d350d49b3ea19c5a327e"
+          ],
+          "grade.read": [
+            3,
+            "3d92ce1ee5f4591af740efb61dcc52b2b628c2ec0b4c3d7116e15d01880dcc7e"
+          ],
+          "grade.outbox": [
+            7,
+            "627d9e36d2bf9b75ba63e2ce7944624cb4072393916ee8833cf1f8d31e786309"
+          ]
+        },
+        "apiResponses": 30,
+        "statuses": {
+          "200": 30
+        },
+        "drafts": 1,
+        "removed": [
+          "staffing\tgrade\thead\tjsonb",
+          "staffing\tgrade_ladder\thead\tjsonb",
+          "staffing\tgrade_ladder_outbox\tevent\tjsonb",
+          "staffing\tgrade_ladder_read\tfact\tjsonb",
+          "staffing\tgrade_ladder_revision\tfact\tjsonb",
+          "staffing\tgrade_ladder_selection\tquery\tjsonb",
+          "staffing\tgrade_ladder_source\toperation\tjsonb",
+          "staffing\tgrade_ladder_source\toperator\tjsonb",
+          "staffing\tgrade_ladder_source\tsnapshot\tjsonb",
+          "staffing\tgrade_ladder_terminal\tresult\tjsonb",
+          "staffing\tgrade_outbox\tevent\tjsonb",
+          "staffing\tgrade_read\tfact\tjsonb",
+          "staffing\tgrade_revision\tfact\tjsonb",
+          "staffing\tgrade_selection\tquery\tjsonb",
+          "staffing\tgrade_source\toperation\tjsonb",
+          "staffing\tgrade_source\toperator\tjsonb",
+          "staffing\tgrade_source\tsnapshot\tjsonb",
+          "staffing\tgrade_terminal\tresult\tjsonb"
+        ],
+        "added": []
+      },
+      "ladder": {
+        "oldProgram": "raisenewbaseC",
+        "newProgram": "raisegrade318",
+        "ledgerBefore": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111}",
+        "ledgerAfter": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,97,98,99,100,101,104,105,106,107,108,109,110,111}",
+        "catalogCount": 20,
+        "rows": {
+          "grade.head": [
+            2,
+            "8b1382c0b35e8363860c5b68e04f13493ac7f4cea5bc3cf8a45e285c330eada4"
+          ],
+          "grade.revision": [
+            2,
+            "3703e56617ef1f0f51b1927c9d28f2375a191c3ecdcc9ab00ec3d56863624c77"
+          ],
+          "grade.terminal": [
+            2,
+            "ba81402966a4ed7ffdff5e175ad6c8e1b2aa6edfbd8c8db815075b3d84b1ebda"
+          ],
+          "grade.selection": [
+            1,
+            "75c465dd2c109c3ba05c712e18bfacc9f198f152cdef73e7fc2a3b26fa91f7d4"
+          ],
+          "grade.source": [
+            2,
+            "f3e3bcd0925143ad331c2f761cab8bfc567f146a542d545e95db5487495e65ec"
+          ],
+          "grade.read": [
+            2,
+            "560917eb12a9c55deb41be57de940a5eae8e56dd5e4b73337f5c19b88706c294"
+          ],
+          "grade.outbox": [
+            2,
+            "f1d0098b8e83e9d33ac8eeebfa6c50b3704d1ea02515bea09e347a8d4c1a2264"
+          ],
+          "gradeladder.head": [
+            1,
+            "d29bc957d3a5e69af224e088b60996f85881465573cde4ace2c1ef698b84bbdd"
+          ],
+          "gradeladder.revision": [
+            3,
+            "9db1537b67f99a0002fc5719f1182e77fef7f9dd72631af2d1e847a9bf3763e3"
+          ],
+          "gradeladder.terminal": [
+            6,
+            "df934f9e3137631fe75db78de5aaa0166b6dfe56aee8c3eba300697cb6309024"
+          ],
+          "gradeladder.selection": [
+            1,
+            "f0118121cf7ab38ebddb90e2108b2e87cffd3156c7d0eeb2f9dec917cb99398a"
+          ],
+          "gradeladder.source": [
+            3,
+            "1ce43815f5b5dccb0583cd28039896a3f73d99e561d1282f945f0611ec76d039"
+          ],
+          "gradeladder.read": [
+            1,
+            "6d824368cc4c4f55c89e220cb4bfe51aa87a6e5512c43ffd8fb3091fdb5594dc"
+          ],
+          "gradeladder.outbox": [
+            3,
+            "4859a03524534210e680384a05209e22beaddb7699a7034da81771465cc3f3d7"
+          ],
+          "job_grade_manifest": [
+            3,
+            "e26349d1a8c349e162a7a26a069c643b3a739e2443ee13e749b1da78a03d1482"
+          ],
+          "job_grade_member": [
+            4,
+            "03975db55a6dbe0ac2ec6bbe9297db4bb84f357c238876b991db07936713b31b"
+          ],
+          "grade_ladder_grade_manifest": [
+            3,
+            "ffd5436803403067e69cecb7ca35db5f5b6cef5ba7639f64d1ac85457f360e2f"
+          ],
+          "grade_ladder_grade_member": [
+            6,
+            "65025a787310215c83d22c404d2a52d68299abe53ef1c7618a6401bd05e8e61f"
+          ]
+        },
+        "apiResponses": 36,
+        "statuses": {
+          "200": 36
+        },
+        "drafts": 2,
+        "removed": [
+          "staffing\tgrade\thead\tjsonb",
+          "staffing\tgrade_ladder\thead\tjsonb",
+          "staffing\tgrade_ladder_outbox\tevent\tjsonb",
+          "staffing\tgrade_ladder_read\tfact\tjsonb",
+          "staffing\tgrade_ladder_revision\tfact\tjsonb",
+          "staffing\tgrade_ladder_selection\tquery\tjsonb",
+          "staffing\tgrade_ladder_source\toperation\tjsonb",
+          "staffing\tgrade_ladder_source\toperator\tjsonb",
+          "staffing\tgrade_ladder_source\tsnapshot\tjsonb",
+          "staffing\tgrade_ladder_terminal\tresult\tjsonb",
+          "staffing\tgrade_outbox\tevent\tjsonb",
+          "staffing\tgrade_read\tfact\tjsonb",
+          "staffing\tgrade_revision\tfact\tjsonb",
+          "staffing\tgrade_selection\tquery\tjsonb",
+          "staffing\tgrade_source\toperation\tjsonb",
+          "staffing\tgrade_source\toperator\tjsonb",
+          "staffing\tgrade_source\tsnapshot\tjsonb",
+          "staffing\tgrade_terminal\tresult\tjsonb"
+        ],
+        "added": []
+      }
+    },
+    "combinedRaiseCases": [
+      "TestSpringRaiseWorksheet",
+      "TestRaiseRelationUpgradeRollbackAndOrder"
+    ]
+  },
+  "raiseAndGradeBothOrders": {
+    "base": "d290a6ffc5564d05c51ab0321552cdafc1f855fd",
+    "raiseHead": "7ff3973bc34dd185f198b817b0631f82a05731c2",
+    "grade": "3bab67afd47458ed97de3bb00b18ac9fa14ca75c",
+    "gradeTestCheckout": "f0ed42d330f06b3956e85683d6ad4cfe9348ee75",
+    "tree": "75f6e790826d61fe26deae78ba1dd6175772d7f7",
+    "runtimeBlob": "c273385bb4b1b117017c04bba12f8957cdfafc18",
+    "orders": {
+      "D": {
+        "originalProgram": "3bab67afd47458ed97de3bb00b18ac9fa14ca75c",
+        "combinedTree": "75f6e790826d61fe26deae78ba1dd6175772d7f7",
+        "before": 25,
+        "after": 20,
+        "removed": [
+          "compensation\traise_allocation\tcosts\tjsonb",
+          "compensation\traise_allocation\tparts\tjsonb",
+          "compensation\traise_cycle\tpolicy\tjsonb",
+          "compensation\traise_line\tbasis\tjsonb",
+          "compensation\traise_receipt\tfact\tjsonb"
+        ],
+        "ledgerBefore": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          91,
+          92,
+          93,
+          94,
+          95,
+          97,
+          98,
+          99,
+          100,
+          101,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111
+        ],
+        "ledgerAfter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          97,
+          98,
+          99,
+          100,
+          101,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111
+        ],
+        "twoUpgrades": true,
+        "rawValuesCompared": true,
+        "checks": [
+          "原调薪工作表及冻结基本月薪修订",
+          "原回执读取",
+          "原职级来源",
+          "新阶梯顺序",
+          "同一阶梯原来源顺序",
+          "按办理日的任用及职级",
+          "试算三笔金额",
+          "原号重送同一回执"
+        ],
+        "responseSHA256": {
+          "0": "3c6ee049c773f0cd5e177f34f33b904d89d38d3d572abc82c2b8b50a50722aad",
+          "1": "b34a6e5658251fd283a1328a8e74ee2c8072152a276883fefaf07fdc4c790aac",
+          "2": "6140d0d549e9ddc7365776db64343b23cfccbeee38d260bc2a55ff855d89fcf8",
+          "3": "2c7a333044587f7e8de8776e930fce6444c86e3653fd9e2f4f5bca6bb631b83b",
+          "4": "e1b0c2f3ead143afad710bd3aa75fc4fa5477e6805c5980b8769d395d4e7c0ff",
+          "5": "aa3141f4ee5c0c82c777143dd57e1da303deea698eb25a9523a49462d9c6a4b9",
+          "preview": "c648e1da181c0c33be0e6ad8dd69b07aca41dd878706bde22ca6f5c85ff80252",
+          "resend": "b34a6e5658251fd283a1328a8e74ee2c8072152a276883fefaf07fdc4c790aac"
+        },
+        "monthlyCents": 1050000,
+        "annualCents": 600000,
+        "fiscalCents": 450000,
+        "seedSHA256": "21ac64b465cbcbb91d4c27af13570208f00f9dc335259e94b04da7ba01c92932"
+      },
+      "C": {
+        "originalProgram": "7ff3973bc34dd185f198b817b0631f82a05731c2",
+        "combinedTree": "75f6e790826d61fe26deae78ba1dd6175772d7f7",
+        "before": 38,
+        "after": 20,
+        "removed": [
+          "staffing\tgrade\thead\tjsonb",
+          "staffing\tgrade_ladder\thead\tjsonb",
+          "staffing\tgrade_ladder_outbox\tevent\tjsonb",
+          "staffing\tgrade_ladder_read\tfact\tjsonb",
+          "staffing\tgrade_ladder_revision\tfact\tjsonb",
+          "staffing\tgrade_ladder_selection\tquery\tjsonb",
+          "staffing\tgrade_ladder_source\toperation\tjsonb",
+          "staffing\tgrade_ladder_source\toperator\tjsonb",
+          "staffing\tgrade_ladder_source\tsnapshot\tjsonb",
+          "staffing\tgrade_ladder_terminal\tresult\tjsonb",
+          "staffing\tgrade_outbox\tevent\tjsonb",
+          "staffing\tgrade_read\tfact\tjsonb",
+          "staffing\tgrade_revision\tfact\tjsonb",
+          "staffing\tgrade_selection\tquery\tjsonb",
+          "staffing\tgrade_source\toperation\tjsonb",
+          "staffing\tgrade_source\toperator\tjsonb",
+          "staffing\tgrade_source\tsnapshot\tjsonb",
+          "staffing\tgrade_terminal\tresult\tjsonb"
+        ],
+        "ledgerBefore": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          98,
+          99,
+          100,
+          101,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111
+        ],
+        "ledgerAfter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          97,
+          98,
+          99,
+          100,
+          101,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111
+        ],
+        "twoUpgrades": true,
+        "rawValuesCompared": true,
+        "checks": [
+          "原调薪工作表及冻结基本月薪修订",
+          "原回执读取",
+          "原职级来源",
+          "新阶梯顺序",
+          "同一阶梯原来源顺序",
+          "按办理日的任用及职级",
+          "试算三笔金额",
+          "原号重送同一回执"
+        ],
+        "responseSHA256": {
+          "0": "5063a2379f1df47003cb78133f43866468ba7270b4bebea9b369f18aa32b5a2c",
+          "1": "99b2d6c54f5385621582ed10563447c86cd54bf0e9e6b7b66c9e8284f33896e6",
+          "2": "81f5de9d9dd0b4b7948b36d839010417715cef24e6f1f3242a7391fc65ef6d94",
+          "3": "43ca56f53250d66d1db8758d672a334cf7cffef4d6c06df80f9dcbdca3155b04",
+          "4": "3ac5dc5425622417924796ee2b576fede9b901040d2a800f82871d0302f0cf0c",
+          "5": "c69155ea834059f1b548487b8af90ea0b1cd0280ec102f84759f8d676486e2ab",
+          "preview": "c648e1da181c0c33be0e6ad8dd69b07aca41dd878706bde22ca6f5c85ff80252",
+          "resend": "99b2d6c54f5385621582ed10563447c86cd54bf0e9e6b7b66c9e8284f33896e6"
+        },
+        "monthlyCents": 1050000,
+        "annualCents": 600000,
+        "fiscalCents": 450000,
+        "seedSHA256": "b8de143c510651ef4788a2745befa4580247ee72cd2c68fa3f2f77094d9f17ca"
+      }
+    }
+  },
+  "raiseGradeCandidateFirstRead": {
+    "stage": "从 D 原程序生成的非空调薪库刚恢复时，以原版本首次读取冻结工作表。",
+    "observed": "旧程序 GET 工作表返回 503。数据库记录授权策略版本查询被请求取消。尚未运行新增调薪迁移。",
+    "retry": "同一份还原库、原程序、原限时和账号再次查回八项原结果，逐值等于造数时响应。随后按原账本升级两次、再次读回。"
+  }
+}

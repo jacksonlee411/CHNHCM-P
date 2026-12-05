@@ -1,0 +1,60 @@
+{
+  "product": "3bab67afd47458ed97de3bb00b18ac9fa14ca75c",
+  "diagnosticHead": "f9ad7419a05e9d5ada9c9b0ca625cde8db77883f",
+  "run": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47512164550",
+  "attempt": 1,
+  "groups": {
+    "G1": {
+      "passed": false,
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47512164550/job/145649731066",
+      "result": "failure",
+      "runner": "GitHub Actions 1000024638",
+      "artifact": 15929705080,
+      "code": 1,
+      "formal": 0,
+      "warmup": 0,
+      "groups": 0,
+      "semantics": 0,
+      "above": [],
+      "restarts": [],
+      "firstFailure": "staffing309_capacity_integration_test.go:52: POST /api/v1/session/login: status 429 want 200; code=AUTH_RATE_LIMITED message=登录尝试过于频繁，请稍后重试"
+    },
+    "G2": {
+      "passed": true,
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47512164550/job/145649731314",
+      "result": "success",
+      "runner": "GitHub Actions 1000024639",
+      "artifact": 15929234690,
+      "code": 0,
+      "formal": 5300,
+      "warmup": 1094,
+      "groups": 53,
+      "semantics": 0,
+      "above": [],
+      "restarts": [
+        {
+          "receipts": 1745,
+          "sources": 1643,
+          "rejected": 102
+        },
+        {
+          "receipts": 1227,
+          "sources": 1227,
+          "rejected": 0
+        },
+        {
+          "receipts": 1885,
+          "sources": 1885,
+          "rejected": 0
+        },
+        {
+          "receipts": 1,
+          "sources": 1,
+          "rejected": 0
+        }
+      ]
+    }
+  },
+  "passed": false,
+  "testedCheckout": "3bab67afd47458ed97de3bb00b18ac9fa14ca75c"
+}

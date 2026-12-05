@@ -2,7 +2,7 @@
 
 ## 1 版本与受评范围
 
-2026-12-05，公共固定工作树 wt-dev-d。升级前产品为 `69c62463d93e08ac13705b5a473643028551549f`。额度实现为 `7e706d1247dab9400f38938cce25b516be09250b`，准入复修后的受测产品为 `d15acb27244d29325a5634324569c8804cb0446c`。迁移 00091 依赖 00028。经办人应能打开原日期的岗位或部门额度，按原提交恢复当次分配中各目标的先后及原修订。对已撤销的对象或字段，原来源和原回执均按查回时权限展示。[逐列设计](../plans/318-staffing-column-remediation.md#2-字段身份及独立预期) · [额度合同](../specs/m03/313-position-capacity-contract.md) · [迁移与对账 SQL](../../db/migrations/00091_staffing_quota_columns.sql)
+2026-12-05，公共固定工作树 wt-dev-d。升级前产品为 `69c62463d93e08ac13705b5a473643028551549f`。额度实现为 `7e706d1247dab9400f38938cce25b516be09250b`，准入复修后的受测产品为 `d15acb27244d29325a5634324569c8804cb0446c`。迁移 00091 依赖 00028。经办人应能打开原日期的岗位或部门额度，按原提交恢复当次分配中各目标的先后及原修订。对已撤销的对象或字段，原来源和原回执均按查回时权限展示。[逐列设计](../archive/plans/318-staffing-column-remediation.md#2-字段身份及独立预期) · [额度合同](../specs/m03/313-position-capacity-contract.md) · [迁移与对账 SQL](../../db/migrations/00091_staffing_quota_columns.sql)
 
 ## 2 实库逐列对账
 
@@ -121,7 +121,7 @@ E 的职务、岗位及汇报层级先随 [PR #91](https://github.com/jacksonlee
 
 ## 12 工资与成本主线上的额度验证
 
-工资、税务、支付及成本的 24 列随 [PR #85](https://github.com/jacksonlee411/CHNHCM-P/pull/85) 合入 main `de7f74563c63abe63d17ed9fe57c4ac7ec81bced`。本轮评审产品为 `32fcd46f52a592fad79eef575e5c9b6242b8b52f`。接入 A 的完整账本与原 00091 的支持条件，在 PostgreSQL 对五组不同起始账本穷举 163840 个组合，A 与 D 各自在已支持路径上的准入差异为零。在固定树复核共用存储入口、按部门和岗位读取的实际索引、分类与职务岗位原回执分派、D 的四条销项及另外五树的原行。已交付迁移逐字节保持。详见[存储准入](../../internal/bootstrap/runtime.go)和[逐列计划](../plans/318-staffing-column-remediation.md)。
+工资、税务、支付及成本的 24 列随 [PR #85](https://github.com/jacksonlee411/CHNHCM-P/pull/85) 合入 main `de7f74563c63abe63d17ed9fe57c4ac7ec81bced`。本轮评审产品为 `32fcd46f52a592fad79eef575e5c9b6242b8b52f`。接入 A 的完整账本与原 00091 的支持条件，在 PostgreSQL 对五组不同起始账本穷举 163840 个组合，A 与 D 各自在已支持路径上的准入差异为零。在固定树复核共用存储入口、按部门和岗位读取的实际索引、分类与职务岗位原回执分派、D 的四条销项及另外五树的原行。已交付迁移逐字节保持。详见[存储准入](../../internal/bootstrap/runtime.go)和[逐列计划](../archive/plans/318-staffing-column-remediation.md)。
 
 在已发布工资库与原额度库分别保留非空业务样本，原程序按角色取回来源与回执，再运行正式 upgrader 两次。工资库 65 → 61，只退出额度四列。原额度库 85 → 61，退出 A 的 24 列。每个方向逐值比对 47 个额度、53 个职务及岗位、39 个分类和原职务、16 个支付等用途响应，并重送原提交。双向实测提交为 `739be99fc0e19686854784e7a3f3b7dd6aa9aee8`，与固定产品的完整 Git 树同为 `793806dd4e8462743f99380693f3972de54fc7fd`。首次尝试直接比较两个工作路径的普通 Go 可执行文件，发现独立检出的文件嵌入了该提交的 VCS 信息。固定树另以其正常构建实跑，新装与同库重跑均为 61 列，五个缺号故障在入口拒绝，固定旧库的脱机副本由 85 到 61。原构建标识、每项非空结果、账本、差集和完整行摘要见[实库对账](data/318-staffing-columns/quota-payroll-position-upgrade.json)及[004 目录](data/318-staffing-columns/after-00091-00111.tsv)。
 
@@ -138,3 +138,7 @@ F 的人员、任用任职及录用原件随 [PR #89](https://github.com/jackson
 上一构建 `278b4d6ba47e3834415916f02831df35456ade53` 的五个额度专项全部通过，原 45317 两角色各六项与两份书签均通过。上一候选预检、当前部门双向对账、原发行备份、浏览器和固定环境按实际版本记录于[额度 PR #90](https://github.com/jacksonlee411/CHNHCM-P/pull/90)。
 
 重新核对主线 `6056557fae630cd0f5f04d50e5ef3a8f3e892406`，变更仅涉及 517 总清单和 F 的验收记录。保留 F 按主线实库核定的 47 个列名，以及各分支的原逐列证据。再以程序 `6a20f32b832fcd9488b1f634b8a40fa3df075590` 在两条非空升级路径运行相同入口，并在部门原库两次逐项比对 104 个响应。两次部门分配的办理回执、候选岗位及授权裁剪一致。[正式程序的分路径结果](data/318-staffing-columns/quota-personnel-payroll-upgrade.json)
+
+## 14 编制额度四列合入主线
+
+[额度 PR #90](https://github.com/jacksonlee411/CHNHCM-P/pull/90) 的 head 为 `f9821bd01a474d29d750e0865cb576b1aac7611c`，base 为 `6056557fae630cd0f5f04d50e5ef3a8f3e892406`，受测树 `f924ad0e8a7412b0aefc8e8d8bf7eb0a7848ae7e` 与合并提交 `d290a6ffc5564d05c51ab0321552cdafc1f855fd` 的树相同。quality、integration、browser 和标题检查均通过。一个前置、九个数据库分片、十六个浏览器分片全部实跑，日志合计 538 个数据库根用例和 890 个浏览器用例通过，23 个有条件的数据库根用例跳过。原 00026、00027 备份在本地提供了对应输入，两次真实恢复均通过。main CI 的范围为 `reuse`，随后公共号簿已将 00091 登记为 merged。[PR 分片结果](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522) · [合并后的 main CI](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47508699386) · [逐作业命中、跳过清单及固定库备份](data/318-staffing-columns/quota-delivery-gates.json)
