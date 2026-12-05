@@ -9,6 +9,9 @@ import (
 
 	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	d "chnhcm.local/chnhcm/internal/contexts/staffing/domain"
+	s "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
@@ -146,9 +149,33 @@ func TestStaffing318OriginalPositionQuota(t *testing.T) {
 	must(t, err)
 	defer tx.Rollback(ctx)
 	insert := func(sql string, args ...any) { t.Helper(); _, err := tx.Exec(ctx, sql, args...); must(t, err) }
-	insert(`INSERT INTO staffing.position VALUES($1,$2,$3,'P318',$4,1,'2020-01-01',$5)`, instance, foundation.NewID(), position, positionSource, map[string]any{"records": []any{}})
+	// The quota adopts a published position. Its original source must still
+	// resolve after both the quota and the position migrations have run.
+	enterprise, name := foundation.NewID(), "原核编岗位"
+	department, job, location := foundation.NewID(), foundation.NewID(), foundation.NewID()
+	data := map[string]string{"name": name, "departmentId": department, "jobId": job, "locationId": location}
+	refs := map[string]d.PositionAdoption{}
+	for _, field := range []string{"departmentId", "jobId", "locationId"} {
+		refs[field] = d.PositionAdoption{
+			ReferenceAdoption: d.ReferenceAdoption{BusinessAt: "2020-01-01", SourceVersion: foundation.NewID(), RecordID: foundation.NewID(), Revision: foundation.NewID()},
+			Name:              d.PositionLabel(field),
+		}
+	}
+	positionRecord := d.Record{ID: foundation.NewID(), Revision: foundation.NewID(), Date: "2020-01-01", Type: "CREATE", Reason: "NEW_POSITION", ReasonLabel: "新建岗位", Data: data, PositionRefs: refs}
+	head := d.Timeline{Kind: d.Position, ID: position, Enterprise: enterprise, Code: "P318", Source: positionSource, Number: 1, Records: []d.Record{positionRecord}}
+	request := s.Command{Kind: s.Position, SubmissionID: foundation.NewID(), Digest: make([]byte, 32),
+		Input: s.Input{Action: "create", Code: head.Code, Name: &name, EffectiveDate: positionRecord.Date, DepartmentID: &department, JobID: &job, LocationID: &location}}
+	insert(`INSERT INTO staffing.position VALUES($1,$2,$3,$4,$5,1,$6,$7)`, instance, enterprise, position, head.Code, positionSource, positionRecord.Date, head)
 	insert(`INSERT INTO staffing.position_source(instance_id,object_id,source_id,source_no,subject_id,submission_id,digest,snapshot,operation,operator)
- VALUES($1,$2,$3,1,$4,gen_random_uuid(),decode(repeat('00',32),'hex'),'{}','{}','{}')`, instance, position, positionSource, subject)
+ VALUES($1,$2,$3,1,$4,$5,$6,$7,$8,$9)`, instance, position, positionSource, subject, request.SubmissionID, request.Digest, head, request, access.OperatorSnapshot{SubjectID: subject, Kind: "local"})
+	insert(`INSERT INTO staffing.position_revision VALUES($1,$2,$3,$4,$5,$6)`, instance, position, positionRecord.ID, positionRecord.Revision, positionSource, positionRecord)
+	insert(`INSERT INTO staffing.position_read(instance_id,enterprise_id,object_id,record_id,source_id,start_date,active,fact)
+ VALUES($1,$2,$3,$4,$5,$6,true,$7)`, instance, enterprise, position, positionRecord.ID, positionSource, positionRecord.Date, positionRecord)
+	insert(`INSERT INTO staffing.position_outbox VALUES($1,$2,$3,$4)`, instance, position, positionSource, map[string]any{
+		"type": "staffing.position.changed", "objectId": position, "sourceVersion": positionSource, "sourceNumber": head.Number, "action": request.Input.Action, "submissionId": request.SubmissionID,
+	})
+	insert(`INSERT INTO staffing.position_terminal(instance_id,subject_id,submission_id,digest,result) VALUES($1,$2,$3,$4,$5)`, instance, subject, request.SubmissionID, request.Digest,
+		s.Result{Kind: s.Position, Outcome: "accepted", Action: request.Input.Action, SubmissionID: request.SubmissionID, ObjectID: position, SourceVersion: positionSource, SelectedRecordID: positionRecord.ID, SelectedRecordRevision: positionRecord.Revision})
 	insert(`INSERT INTO staffing.quota_source VALUES($1,$2,$3,1,NULL,$4,$5,$6,'SET','原核编','原经办',
  '2026-11-20T11:00:00.123456+08:00',$7,'2026-01-01','2026-02-01',NULL,2)`, instance, position, source, key, subject, positionSource, record)
 	insert(`INSERT INTO staffing.quota_record VALUES($1,$2,$3,$4,$5,daterange('2026-02-01',NULL,'[)'),2,'原核编','当时姓名','2026-11-20T11:00:00.123456+08:00')`, instance, position, source, record, version)
@@ -165,8 +192,12 @@ func TestStaffing318OriginalPositionQuota(t *testing.T) {
 	before := values(`SELECT jsonb_build_array(to_jsonb(s),to_jsonb(r),e.event,t.result)::text FROM staffing.quota_source s
  JOIN staffing.quota_record r USING(instance_id,position_id,source_id) JOIN staffing.quota_outbox e USING(instance_id,position_id,source_id)
  JOIN staffing.quota_terminal t USING(instance_id,subject_id,submission_id)`)
+	published := catalogUpgradeRows(t, pool, "position", "_source", false)
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
+		if published != catalogUpgradeRows(t, pool, "position", "_source", true) {
+			t.Fatal("original adopted position, command or operator changed")
+		}
 		actual := values(`SELECT jsonb_build_array((to_jsonb(s)-'recorded_at_original')||jsonb_build_object('recorded_at',s.recorded_at_original),
  (to_jsonb(r)-ARRAY['ordinal','recorded_at_original'])||jsonb_build_object('recorded_at',r.recorded_at_original),
  jsonb_strip_nulls(jsonb_build_object('type',e.event_type,'sourceVersion',e.source_id,'positionId',e.target_id,'submissionId',e.submission_id,'action',e.action,'quotaId',e.quota_id)),
