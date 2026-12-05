@@ -659,7 +659,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND tgname=name AND tgenabled='O' AND tgdeferrable AND tginitdeferred))
           AND (58=ANY(versions) AND NOT 109=ANY(versions))=EXISTS (SELECT FROM pg_attribute
             WHERE attrelid=to_regclass('access.grant_revision') AND attname='command' AND atttypid='jsonb'::regtype AND NOT attisdropped)
-          AND NOT EXISTS (SELECT FROM (VALUES ('access.salary_selection','plan_mode','text'),('access.attribution_selection','payer_id','uuid'),
+          AND NOT EXISTS (SELECT FROM (VALUES ('access.salary_selection','plan_mode','text'),
+            ('access.assignment_input','valid_from_present','boolean'),('access.assignment_input','valid_until_present','boolean'),
+            ('access.assignment_input','salary_selection_present','boolean'),('access.assignment_input','payroll_selection_present','boolean'),('access.attribution_selection','payer_id','uuid'),
             ('access.attribution_group','id','uuid'),('access.assignment_input','expected_revision','bigint'),
             ('access.grant_assignment','attribution_selection_id','uuid'),('access.management_mandate','salary_selection_id','uuid'),
             ('access.management_mandate','attribution_selection_id','uuid'),('access.query_target','salary_selection_id','uuid')) b(rel,col,typ)

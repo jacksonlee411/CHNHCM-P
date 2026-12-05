@@ -128,7 +128,7 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
 		checkLedger(migrations.Files)
 		var legacyGrantsUnscoped bool
-		must(t, pool.QueryRow(ctx, "SELECT NOT EXISTS (SELECT FROM access.grant_assignment WHERE attribution IS NOT NULL)").Scan(&legacyGrantsUnscoped))
+		must(t, pool.QueryRow(ctx, "SELECT NOT EXISTS (SELECT FROM access.grant_assignment WHERE attribution_selection_id IS NOT NULL)").Scan(&legacyGrantsUnscoped))
 		if !legacyGrantsUnscoped {
 			t.Fatal("upgrade assigned a payroll attribution to an original grant")
 		}

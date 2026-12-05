@@ -298,7 +298,7 @@ $$;
 -- +goose StatementEnd
 -- +goose StatementBegin
 CREATE FUNCTION access.salary_selection_value(p_instance_id uuid, p_selection_id uuid) RETURNS jsonb
-LANGUAGE sql STABLE AS $$
+LANGUAGE sql STABLE STRICT AS $$
 SELECT (jsonb_build_object('planMode', a."plan_mode", 'departments', CASE WHEN a."departments_count"=-1 THEN 'null'::jsonb ELSE coalesce((SELECT jsonb_agg(access.salary_scope_department_value(b.instance_id, b.selection_id, b.position1) ORDER BY b.position1) FROM access.salary_scope_department b WHERE b.instance_id=a.instance_id AND b.selection_id=a.selection_id),'[]'::jsonb) END, 'grades', CASE WHEN a."grades_count"=-1 THEN 'null'::jsonb ELSE coalesce((SELECT jsonb_agg(access.salary_scope_grade_value(b.instance_id, b.selection_id, b.position1) ORDER BY b.position1) FROM access.salary_scope_grade b WHERE b.instance_id=a.instance_id AND b.selection_id=a.selection_id),'[]'::jsonb) END, 'plans', CASE WHEN a."plans_count"=-1 THEN 'null'::jsonb ELSE coalesce((SELECT jsonb_agg(access.salary_scope_plan_value(b.instance_id, b.selection_id, b.position1) ORDER BY b.position1) FROM access.salary_scope_plan b WHERE b.instance_id=a.instance_id AND b.selection_id=a.selection_id),'[]'::jsonb) END))
 FROM access.salary_selection a WHERE a.instance_id=p_instance_id AND a.selection_id=p_selection_id
 $$;
@@ -447,7 +447,7 @@ $$;
 -- +goose StatementEnd
 -- +goose StatementBegin
 CREATE FUNCTION access.attribution_selection_value(p_instance_id uuid, p_selection_id uuid) RETURNS jsonb
-LANGUAGE sql STABLE AS $$
+LANGUAGE sql STABLE STRICT AS $$
 SELECT (jsonb_build_object('payer', (jsonb_build_object('id', a."payer_id") ||
         CASE WHEN a."payer_revision" IS NOT NULL THEN jsonb_build_object('revision', a."payer_revision") ELSE '{}'::jsonb END ||
         CASE WHEN a."payer_code" IS NOT NULL THEN jsonb_build_object('code', a."payer_code") ELSE '{}'::jsonb END ||
@@ -686,7 +686,7 @@ $$;
 -- +goose StatementEnd
 -- +goose StatementBegin
 CREATE FUNCTION access.original_command(inst uuid,request uuid) RETURNS jsonb
-LANGUAGE sql STABLE AS $$
+LANGUAGE sql STABLE STRICT AS $$
 SELECT (v-'salarySelection'-'payrollSelection') ||
     CASE WHEN a.valid_from_present THEN jsonb_build_object('ValidFrom',v->'ValidFrom') ELSE '{}'::jsonb END ||
     CASE WHEN a.valid_until_present THEN jsonb_build_object('ValidUntil',v->'ValidUntil') ELSE '{}'::jsonb END ||
