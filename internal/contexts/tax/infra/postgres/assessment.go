@@ -15,6 +15,19 @@ import (
 
 type Store struct{ Instance string }
 
+const originalColumns = `b.revision::text, coalesce(b.previous_revision::text,''), b.person_id::text, b.assignment_id::text,
+    to_char(b.month,'YYYY-MM'), b.authority_id::text,
+    ARRAY(SELECT ref::text FROM tax.assessment_authority_use u CROSS JOIN LATERAL
+        unnest(ARRAY[u.purpose_version,u.declaration_revision]) WITH ORDINALITY refs(ref,n)
+        WHERE (u.instance_id,u.revision)=(b.instance_id,b.revision) ORDER BY u.position,n),
+    b.region, b.evidence, b.basis_kind, b.amount_cents, b.gross_cents, b.operator_name, to_jsonb(b.recorded_at)#>>'{}'`
+
+func scanOriginal(row pgx.Row, v *p.Assessment, extra ...any) error {
+	fields := []any{&v.Revision, &v.Previous, &v.Person, &v.Assignment, &v.Month, &v.Authority, &v.AuthorityRevisions,
+		&v.Region, &v.Evidence, &v.BasisKind, &v.AmountCents, &v.GrossCents, &v.Operator, &v.RecordedAt}
+	return row.Scan(append(fields, extra...)...)
+}
+
 func (s *Store) Current(ctx context.Context, person, month string) (*p.Assessment, error) {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
@@ -24,7 +37,7 @@ func (s *Store) Current(ctx context.Context, person, month string) (*p.Assessmen
 		return nil, e
 	}
 	var out p.Assessment
-	e = tx.QueryRow(ctx, "SELECT fact || jsonb_build_object('recordedAt',recorded_at) FROM tax.assessment WHERE instance_id=$1 AND person_id=$2 AND month=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01").Scan(&out)
+	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01"), &out)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -39,14 +52,14 @@ func (s *Store) Original(ctx context.Context, person, month, revision string) (*
 		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 	}
 	var v p.Assessment
-	e = tx.QueryRow(ctx, "SELECT fact || jsonb_build_object('recordedAt',recorded_at) FROM tax.assessment WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND revision=$4", s.Instance, person, month+"-01", revision).Scan(&v)
+	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND revision=$4", s.Instance, person, month+"-01", revision), &v)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 	}
 	return &v, e
 }
 func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject, operator, key string, refs []string, in p.Confirmation) (out p.Assessment, err error) {
-	if !f.ValidID(key) || !f.ValidID(in.Authority) || len(refs) == 0 || strings.TrimSpace(in.Region) == "" || strings.TrimSpace(in.Evidence) == "" || len(in.Evidence) > 500 || len(in.Region) > 100 || (in.BasisKind != "SYNTHETIC" && in.BasisKind != "APPROVED") {
+	if !f.ValidID(key) || !f.ValidID(in.Authority) || len(refs) == 0 || len(refs)%2 != 0 || strings.TrimSpace(in.Region) == "" || strings.TrimSpace(in.Evidence) == "" || len(in.Evidence) > 500 || len(in.Region) > 100 || (in.BasisKind != "SYNTHETIC" && in.BasisKind != "APPROVED") {
 		return out, f.Fail(422, "STATUTORY_BASIS", "请填写税务评估的主体、地区、期间依据及其性质")
 	}
 	amount, e := f.CNYCents(in.Amount)
@@ -74,7 +87,7 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 	}
 	digest := sha256.Sum256(append([]byte(assignment+"/"+month+"/"), data...))
 	var saved []byte
-	e = tx.QueryRow(ctx, "SELECT digest,fact || jsonb_build_object('recordedAt',recorded_at) FROM tax.assessment WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, subject, key).Scan(&saved, &out)
+	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+",b.digest FROM tax.assessment b WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, subject, key), &out, &saved)
 	if e == nil {
 		if !bytes.Equal(saved, digest[:]) {
 			return p.Assessment{}, f.Fail(409, "STATUTORY_REQUEST", "原申请号已用于其他内容")
@@ -92,7 +105,18 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 		return out, f.Fail(409, "STATUTORY_VERSION", "税务评估已变化，请重读原件")
 	}
 	out = p.Assessment{Revision: f.NewID(), Previous: previous, Person: person, Assignment: assignment, Month: month, Authority: in.Authority, AuthorityRevisions: refs, Region: in.Region, Evidence: in.Evidence, BasisKind: in.BasisKind, AmountCents: amount, GrossCents: other, Operator: operator}
-	e = tx.QueryRow(ctx, "INSERT INTO tax.assessment(instance_id,person_id,month,revision,fact,subject_id,request_id,digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING to_jsonb(recorded_at)#>>'{}'", s.Instance, person, month+"-01", out.Revision, out, subject, key, digest[:]).Scan(&out.RecordedAt)
+	e = tx.QueryRow(ctx, `WITH original AS (
+        INSERT INTO tax.assessment(instance_id,person_id,month,revision,subject_id,request_id,digest,previous_revision,
+            assignment_id,authority_id,region,evidence,basis_kind,operator_name,amount_cents,gross_cents,authority_use_count)
+        VALUES($1,$2,$3,$4,$5,$6,$7,nullif($8,'')::uuid,$9,$10,$11,$12,$13,$14,$15,$16,cardinality($17::uuid[])/2)
+        RETURNING instance_id,revision,recorded_at,authority_use_count
+    ), members AS (
+        INSERT INTO tax.assessment_authority_use(instance_id,revision,position,use_count,purpose_version,declaration_revision)
+        SELECT instance_id,revision,i,authority_use_count,($17::uuid[])[2*i-1],($17::uuid[])[2*i]
+        FROM original CROSS JOIN LATERAL generate_series(1,authority_use_count) i
+    ) SELECT to_jsonb(recorded_at)#>>'{}' FROM original`,
+		s.Instance, person, month+"-01", out.Revision, subject, key, digest[:], previous, assignment, in.Authority,
+		in.Region, in.Evidence, in.BasisKind, operator, amount, other, refs).Scan(&out.RecordedAt)
 	return out, e
 }
 
@@ -147,8 +171,8 @@ func (s *Store) SettlementEvent(ctx context.Context, result string) (id string, 
 	if err != nil {
 		return "", original, err
 	}
-	err = tx.QueryRow(ctx, `SELECT e.event_id::text,b.fact || jsonb_build_object('recordedAt',b.recorded_at) FROM tax.settlement_outbox e
+	err = scanOriginal(tx.QueryRow(ctx, `SELECT `+originalColumns+`,e.event_id::text FROM tax.settlement_outbox e
 		JOIN tax.assessment b ON (b.instance_id,b.revision)=(e.instance_id,e.source_revision)
-		WHERE e.instance_id=$1 AND e.result_id=$2`, s.Instance, result).Scan(&id, &original)
+		WHERE e.instance_id=$1 AND e.result_id=$2`, s.Instance, result), &original, &id)
 	return
 }

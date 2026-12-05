@@ -64,8 +64,8 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				return e
 			}
 		}
-		rows, e := u.tx.Query(ctx, `SELECT c.fact,CASE WHEN x.id IS NOT NULL THEN 'CANCELLED' WHEN r.id IS NOT NULL THEN 'CONFIRMED'
-   WHEN coalesce(c.fact->>'previous','') <> coalesce((SELECT h.id::text FROM payroll.sealed_result h WHERE h.instance_id=c.instance_id AND h.person_id=c.person_id AND h.period_id=c.period_id ORDER BY h.ordinal DESC LIMIT 1),'') THEN 'SUPERSEDED' ELSE 'PENDING' END
+		rows, e := u.tx.Query(ctx, `SELECT payroll.candidate_original_result(c.instance_id,c.id),CASE WHEN x.id IS NOT NULL THEN 'CANCELLED' WHEN r.id IS NOT NULL THEN 'CONFIRMED'
+   WHEN coalesce((SELECT b.previous::text FROM payroll.candidate_original b WHERE b.instance_id=c.instance_id AND b.candidate_id=c.id),'') <> coalesce((SELECT h.id::text FROM payroll.sealed_result h WHERE h.instance_id=c.instance_id AND h.person_id=c.person_id AND h.period_id=c.period_id ORDER BY h.ordinal DESC LIMIT 1),'') THEN 'SUPERSEDED' ELSE 'PENDING' END
    FROM payroll.settlement_candidate c LEFT JOIN payroll.candidate_cancellation x USING(instance_id,id)
    LEFT JOIN payroll.sealed_result r ON (r.instance_id,r.candidate_id)=(c.instance_id,c.id)
    WHERE c.instance_id=$1 AND c.person_id=$2 AND c.period_id=$3 ORDER BY c.created_at DESC`, s.Instance, term.Person, period)
@@ -87,7 +87,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			}
 			out.Candidates = append(out.Candidates, v)
 		}
-		rows, e = u.tx.Query(ctx, `SELECT r.fact,s.fact FROM payroll.sealed_result r LEFT JOIN payroll.payslip s ON (s.instance_id,s.result_id)=(r.instance_id,r.id)
+		rows, e = u.tx.Query(ctx, `SELECT payroll.sealed_original_result(r.instance_id,r.id),payroll.slip_original_value(s.instance_id,s.id) FROM payroll.sealed_result r LEFT JOIN payroll.payslip s ON (s.instance_id,s.result_id)=(r.instance_id,r.id)
   WHERE r.instance_id=$1 AND r.person_id=$2 AND r.period_id=$3 ORDER BY r.ordinal DESC`, s.Instance, term.Person, period)
 		if e != nil {
 			return e
@@ -150,7 +150,7 @@ func (s *Store) authorizedResult(ctx context.Context, u *unit, id, action string
 	if e = u.requireSettlement(ctx, action); e != nil {
 		return v, e
 	}
-	e = u.tx.QueryRow(ctx, "SELECT fact FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&v)
+	e = u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&v)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return v, missing()
 	}
@@ -170,7 +170,7 @@ func (s *Store) PublishPayslip(ctx context.Context, cred f.Credentials, id, key 
 			return e
 		}
 		out, e = receipt(ctx, s, u, key, "publish", id, func() (slip p.Payslip, e error) {
-			e = u.tx.QueryRow(ctx, "SELECT fact FROM payroll.payslip WHERE instance_id=$1 AND result_id=$2", s.Instance, id).Scan(&slip)
+			e = u.tx.QueryRow(ctx, "SELECT payroll.slip_original_value(instance_id,id) FROM payroll.payslip WHERE instance_id=$1 AND result_id=$2", s.Instance, id).Scan(&slip)
 			if e == nil {
 				return slip, nil
 			}
@@ -194,7 +194,7 @@ func (s *Store) PublishPayslip(ctx context.Context, cred f.Credentials, id, key 
 			slip.Operator = u.operator
 			slip.RecordedAt = time.Now().UTC().Format(time.RFC3339Nano)
 			slip.Channel = "INTERNAL"
-			_, e = u.tx.Exec(ctx, "INSERT INTO payroll.payslip(instance_id,id,result_id,previous_slip,fact) VALUES($1,$2,$3,nullif($4,'')::uuid,$5)", s.Instance, slip.ID, id, slip.Replaces, slip)
+			_, e = u.tx.Exec(ctx, insertSlip, s.Instance, slip.ID, id, slip.Replaces, slip)
 			return slip, e
 		})
 		return e
@@ -230,7 +230,7 @@ func (s *Store) SettlementEvents(ctx context.Context, through string) ([]p.Settl
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT e.event_id::text, r.fact FROM payroll.sealed_result head
+	rows, err := tx.Query(ctx, `SELECT e.event_id::text, payroll.sealed_original_result(r.instance_id,r.id) FROM payroll.sealed_result head
 		JOIN payroll.sealed_result r ON (r.instance_id,r.person_id,r.period_id)=(head.instance_id,head.person_id,head.period_id)
 		LEFT JOIN payroll.settlement_outbox e ON (e.instance_id,e.result_id)=(r.instance_id,r.id)
 		WHERE head.instance_id=$1 AND head.id=$2 AND r.ordinal<=head.ordinal ORDER BY r.ordinal`, s.Instance, through)

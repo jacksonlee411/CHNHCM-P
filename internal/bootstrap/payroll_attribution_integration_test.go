@@ -347,16 +347,18 @@ func TestPayrollAttribution036(t *testing.T) {
 		return 0
 	}
 	for _, order := range []string{"revoke-first", "save-first", "proxy-expiry"} {
-		var until time.Time
+		var expiringGrant string
 		if order == "save-first" {
 			sideGrant = issue(manager, cmd(m.account, scope(secondary)))
 		}
 		if order == "proxy-expiry" {
 			c := cmd(m.account, scope(secondary))
 			c.Source = "proxy"
-			until = time.Now().Add(3 * time.Second)
+			var until time.Time
+			// Leave time for the HTTP response after releasing the lock at expiry.
+			must(t, fx.admin.QueryRow(fx.ctx, "SELECT clock_timestamp() + interval '5 seconds'").Scan(&until))
 			c.Until = &until
-			issue(manager, c)
+			expiringGrant = issue(manager, c)
 		}
 		lock, e := fx.admin.Begin(fx.ctx)
 		must(t, e)
@@ -386,7 +388,7 @@ func TestPayrollAttribution036(t *testing.T) {
 			revoke = start(manager, "/api/v1/access/commands", rev, "")
 			second = waiter(first)
 		case "proxy-expiry":
-			time.Sleep(time.Until(until) + 100*time.Millisecond)
+			waitForStoredGrantExpiry(t, fx, lock, expiringGrant)
 		}
 		must(t, lock.Commit(fx.ctx))
 		if revoke != nil {
@@ -397,6 +399,9 @@ func TestPayrollAttribution036(t *testing.T) {
 		}
 		r := <-save
 		after := counts()
+		if r.err != nil {
+			t.Fatalf("%s 工资提交未取得 HTTP 响应，提交前后行数 %v / %v，错误 %v", order, old, after, r.err)
+		}
 		trials, receipts := after["trial"]-old["trial"], after["trial_batch"]-old["trial_batch"]
 		t.Logf("%s 首会话 %d，等待会话 %d；HTTP %d，新增 %d 笔试算、%d 张批回执", order, first, second, r.status, trials, receipts)
 		if order == "save-first" {

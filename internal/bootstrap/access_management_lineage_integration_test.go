@@ -47,7 +47,18 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 	snapshot := func() map[string]string {
 		t.Helper()
 		digests := map[string]string{}
+		var typed bool
+		must(t, pool.QueryRow(ctx, "SELECT to_regprocedure('access.original_command(uuid,uuid)') IS NOT NULL").Scan(&typed))
 		for name, columns := range originalColumns {
+			if name == "grant_revision" && typed {
+				fields := strings.Split(columns, ", ")
+				for i, field := range fields {
+					if field == "command" {
+						fields[i] = "access.original_command(instance_id,request_id) AS command"
+					}
+				}
+				columns = strings.Join(fields, ", ")
+			}
 			var digest string
 			query := "SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t))::text) FROM (SELECT " + columns + " FROM access." + name + ") t"
 			must(t, pool.QueryRow(ctx, query).Scan(&digest))
@@ -117,7 +128,7 @@ func TestAccessManagementUpgradeFromOriginal59(t *testing.T) {
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
 		checkLedger(migrations.Files)
 		var legacyGrantsUnscoped bool
-		must(t, pool.QueryRow(ctx, "SELECT NOT EXISTS (SELECT FROM access.grant_assignment WHERE attribution IS NOT NULL)").Scan(&legacyGrantsUnscoped))
+		must(t, pool.QueryRow(ctx, "SELECT NOT EXISTS (SELECT FROM access.grant_assignment WHERE attribution_selection_id IS NOT NULL)").Scan(&legacyGrantsUnscoped))
 		if !legacyGrantsUnscoped {
 			t.Fatal("upgrade assigned a payroll attribution to an original grant")
 		}

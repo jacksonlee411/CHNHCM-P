@@ -68,7 +68,7 @@ func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month st
 	return required, nil
 }
 func (s *Store) settlementHead(ctx context.Context, u *unit, person, period string) (v p.Settlement, e error) {
-	e = u.tx.QueryRow(ctx, "SELECT fact FROM payroll.sealed_result WHERE instance_id=$1 AND period_id=$2 AND person_id=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, period, person).Scan(&v)
+	e = u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND period_id=$2 AND person_id=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, period, person).Scan(&v)
 	if errors.Is(e, pgx.ErrNoRows) {
 		e = nil
 	}
@@ -79,7 +79,7 @@ func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement
 		// Earnings and net deltas carry the preceding result's amounts even
 		// when that assignment or its group is absent from the new result.
 		var previous p.Settlement
-		err := u.tx.QueryRow(ctx, "SELECT fact FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 AND person_id=$3 AND period_id=$4", s.Instance, v.Previous, v.Person, v.Period).Scan(&previous)
+		err := u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 AND person_id=$3 AND period_id=$4", s.Instance, v.Previous, v.Person, v.Period).Scan(&previous)
 		if err != nil {
 			return err
 		}
@@ -269,7 +269,7 @@ func sameSettlementInputs(a, b p.Settlement) bool {
 	return e == nil && err == nil && bytes.Equal(x, y)
 }
 func receipt[T any](ctx context.Context, s *Store, u *unit, key, path string, body any, write func() (T, error)) (T, error) {
-	return dbtx.CommandReceipt(ctx, pgx.Identifier{"payroll", "settlement_receipt"}, s.Instance, u.subject, key, path, body, write)
+	return dbtx.RecordedCommand(ctx, pgx.Identifier{"payroll", "settlement_receipt"}, s.Instance, u.subject, key, path, body, readSettlementReceipt, saveSettlementReceipt, write)
 }
 
 func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, action, key string, in p.SettlementCommand) (out p.Settlement, err error) {
@@ -319,11 +319,11 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 						return v, conflict("来源、工资及税费均无变化")
 					}
 				}
-				_, e = u.tx.Exec(ctx, "INSERT INTO payroll.settlement_candidate(instance_id,id,period_id,person_id,fact) VALUES($1,$2,$3,$4,$5)", s.Instance, v.ID, v.Period, v.Person, v)
+				_, e = u.tx.Exec(ctx, insertCandidate, s.Instance, v.ID, v.Period, v.Person, v)
 				return v, e
 			}
 			var completed bool
-			e = u.tx.QueryRow(ctx, `SELECT c.fact, EXISTS(SELECT FROM payroll.sealed_result r WHERE r.instance_id=c.instance_id AND r.candidate_id=c.id)
+			e = u.tx.QueryRow(ctx, `SELECT payroll.candidate_original_result(c.instance_id,c.id), EXISTS(SELECT FROM payroll.sealed_result r WHERE r.instance_id=c.instance_id AND r.candidate_id=c.id)
       OR EXISTS(SELECT FROM payroll.candidate_cancellation x WHERE (x.instance_id,x.id)=(c.instance_id,c.id))
       FROM payroll.settlement_candidate c WHERE c.instance_id=$1 AND c.id=$2 AND c.period_id=$3 AND c.person_id=$4`, s.Instance, in.Candidate, in.Period, term.Person).Scan(&v, &completed)
 			if errors.Is(e, pgx.ErrNoRows) {
@@ -385,7 +385,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 	return
 }
 func (s *Store) seal(ctx context.Context, u *unit, v p.Settlement) error {
-	_, e := u.tx.Exec(ctx, "INSERT INTO payroll.sealed_result(instance_id,id,period_id,person_id,candidate_id,previous_result,fact) VALUES($1,$2,$3,$4,$5,nullif($6,'')::uuid,$7)", s.Instance, v.ID, v.Period, v.Person, v.Candidate, v.Previous, v)
+	_, e := u.tx.Exec(ctx, insertSeal, s.Instance, v.ID, v.Period, v.Person, v.Candidate, v.Previous, v)
 	if e != nil {
 		return e
 	}

@@ -180,7 +180,8 @@ func (s *Store) Map(ctx context.Context, cred f.Credentials, key string, in p.Ma
 			}
 		}
 		_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY' AND EXISTS
- (SELECT FROM jsonb_array_elements(result->'lines') AS l WHERE l->>'componentId'=$2 AND daterange((l->>'from')::date,(l->>'until')::date,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))`, s.Instance, in.Component, in.From, until)
+ (SELECT FROM payroll.trial_earning_line l WHERE (l.instance_id,l.trial_id)=(payroll.trial.instance_id,payroll.trial.id)
+    AND l.component_id=$2::uuid AND daterange(l."from",l.until,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))`, s.Instance, in.Component, in.From, until)
 		return out, in.Component, e
 	})
 }
