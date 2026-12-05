@@ -384,6 +384,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},
+		{"publication_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=89`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(89,true)`},
 		{"missing_document_country_revision", `ALTER TABLE personnel.document_payload RENAME COLUMN issuing_country_revision TO missing_revision`, `ALTER TABLE personnel.document_payload RENAME COLUMN missing_revision TO issuing_country_revision`},
 		{"document_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=87`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(87,true)`},
 		{"mutable_management_mandate", `ALTER TABLE access.management_mandate DISABLE TRIGGER immutable_management_mandate`, `ALTER TABLE access.management_mandate ENABLE TRIGGER immutable_management_mandate`},

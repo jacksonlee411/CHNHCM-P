@@ -46,3 +46,9 @@ git diff --check
 两处从用户地址重新执行原书签的 Chromium 脚本，切换前后的账号、授予、试算号、金额、行与焦点结果完全相同。两个固定库均无存量评估或义务，历史税费结论来自第 3 节的保留库及业务用例。两处固定构建均标识 ecb4d4ab，2,263 份产品源文件和各 5 个原址 Web 资源逐一比对。两处 upgrader 的 SHA-256 与独立验收二进制相同，为 `6d0335f11f76a1100dbfa905b3a7b488394e9b32ecc2d4aec360aecb8ae71162`。A 在下次更新或用户结束验收时复查这两处原址。
 
 第四轮在推送前核对 origin/main、源分支和实际差异，复查 00092 依赖、已交付的独立账本、三个 sqlc 模型及四个下游入口。ci-preview 将候选划为全量，选定 9 个 DB/API 分片和 16 个浏览器分片。正式候选头、本地 ci-ready 及远端分片的最终执行记录随本批 PR 登记。本报告的产品结果限于前表的两列。
+
+## 5 与工时发布主线的汇合
+
+第一候选 `f6e2e9cb7a1b7120a386080d8adda446a60e51ba` 以 69c62463 为基线，远端 quality、前置、9 个 DB/API 分片、16 个浏览器分片及两项汇总全部成功。期间 F 的 00089 出勤发布已进入主线。A 将主线 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 合入产品提交 `7699e5441a5de6c2880333fbdf8516e92e27d1f8`，同时保留 F 的具名实物准入、原日序、迁移与逐列登记。[初次远端实跑](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47460680871) · [F 的原记录](518-worktime-publication.md)
+
+将同一份含出勤、工资、税费和重算的 00088 已确认结算备份分别恢复，用实际发布版 upgrader 制作只含 00089 或只含 00092 的原账本。汇合版分别升级并同库重跑。前者原 325 张表 2,690 行，后者原 326 张表 2,685 行，除补入对方的一条账本外，原行及原件哈希全部相等。按 004 系统目录查询，两条路径均为 128 列；相对 F 的 130 列，恰好退出 `tax.assessment.fact`、`contribution.obligation.fact`。相对 A 的 129 列，退出 F 的 `worktime.publication.fact`。本批最终远端结论以 PR 最新 head 和 base 为准。[汇合库目录](data/037-column-remediation/after-00089-00092.tsv) · [F 单支目录](data/518-publication/after-00089.tsv) · [A 单支目录](data/037-column-remediation/after-00092.tsv)
