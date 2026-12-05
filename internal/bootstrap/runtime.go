@@ -938,7 +938,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             ('configuration.plan_scope_version','has_members','boolean',96),('configuration.plan_recommendation_revision','entries','jsonb',74),
             ('configuration.plan_recommendation_revision','has_entries','boolean',96)
             ) col(rel,name,typ,introduced) LEFT JOIN pg_attribute a ON a.attrelid=to_regclass(col.rel) AND a.attname=col.name AND NOT a.attisdropped
-            WHERE CASE WHEN col.introduced=ANY(versions) AND (col.introduced=96 OR NOT 96=ANY(versions))
+            -- The original management-only 59 has no compensation schema.
+            -- Its ledger and management objects are validated below.
+            WHERE CASE WHEN col.introduced=ANY(versions)
+                        AND (col.introduced<>59 OR to_regnamespace('compensation') IS NOT NULL)
+                        AND (col.introduced=96 OR NOT 96=ANY(versions))
                        THEN a.atttypid IS DISTINCT FROM col.typ::regtype ELSE a.attname IS NOT NULL END)
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['compensation.plan_component','compensation.plan_component_rate',
               'compensation.plan_basis_member','compensation.grade_rate_receipt_field','compensation.plan_receipt_field',
