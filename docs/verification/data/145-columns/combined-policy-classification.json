@@ -1,0 +1,57 @@
+{
+  "beforeHead": "81c1253c761d9fa1d12d73be600057d4ed8ca02e",
+  "candidate": "5a3bb4c8889b74e2f2c6bb61f22eb469c51b18ee",
+  "catalogCounts": [
+    128,
+    110
+  ],
+  "physicalDifference": [
+    "staffing.job_family.head",
+    "staffing.job_family_outbox.event",
+    "staffing.job_family_read.fact",
+    "staffing.job_family_revision.fact",
+    "staffing.job_family_selection.query",
+    "staffing.job_family_source.operation",
+    "staffing.job_family_source.operator",
+    "staffing.job_family_source.snapshot",
+    "staffing.job_family_terminal.result",
+    "staffing.job_function.head",
+    "staffing.job_function_outbox.event",
+    "staffing.job_function_read.fact",
+    "staffing.job_function_revision.fact",
+    "staffing.job_function_selection.query",
+    "staffing.job_function_source.operation",
+    "staffing.job_function_source.operator",
+    "staffing.job_function_source.snapshot",
+    "staffing.job_function_terminal.result"
+  ],
+  "rows": 58,
+  "apiResult": "b145maine13b1 36 个当前、历史、日志、原回执、重送及异内容响应 91e31b5f76ea7e16e0574868e13c17e57f5abd3e8a7148c9a78cedfbde206994",
+  "upgrades": [
+    "worktime_policy_and_purpose",
+    "classification_before_policy"
+  ],
+  "migrationRetries": [
+    "00089 加 00093 原账本，两项异常各 1 行，保留原账本和全部 9 个用途值，修复后两次升级一致",
+    "00089、00093、00094 原账本，两对象各报一个异常与 1 个影响行，整批回滚后全 58 个按键原值相同。修复后两次升级一致。"
+  ],
+  "directCases": [
+    "TestHire400AssignmentPolicyColumnUpgrade",
+    "TestClassificationColumnsUpgradeAndRollback",
+    "TestStaffing307PairAndExactAdoption",
+    "TestStaffing314FunctionRaces"
+  ],
+  "browserCases": [
+    "tests/e2e/enterprise304.spec.ts:78:1 › 140 企业首条后移预览跨闰日，取消后保留来源",
+    "tests/e2e/enterprise304.spec.ts:95:1 › 304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+    "tests/e2e/enterprise304.spec.ts:223:1 › 304 草稿取消、冲突重读和丢失响应查回",
+    "tests/e2e/enterprise304.spec.ts:326:1 › 304 查询者在桌面查看唯一企业、记录与历史只读",
+    "tests/e2e/enterprise304.spec.ts:369:1 › 304 企业更名保持部门当前及历史路径独立",
+    "tests/e2e/staffing307.spec.ts:65:1 › Staffing307 正常菜单完整创建职务系列和职务",
+    "tests/e2e/staffing307.spec.ts:127:1 › Staffing307 系列记录维护及取消草稿",
+    "tests/e2e/staffing307.spec.ts:729:3 › Staffing307 admin 原生缩放双对象正常旅程",
+    "tests/e2e/staffing307.spec.ts:895:1 › Staffing307 当前系列名称准确旧采用和撤权标签清理",
+    "tests/e2e/staffing314.spec.ts:9:1 › 314 AC082 从职类菜单建立管理类和专业类，只读者直接提交被拒",
+    "tests/e2e/staffing314.spec.ts:465:1 › 314 T05 AC090 仅308从职类目录到职务双维保存与查询"
+  ]
+}
