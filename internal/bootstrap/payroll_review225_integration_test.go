@@ -148,15 +148,15 @@ func TestReview225AllowanceHandover(t *testing.T) {
 	defer tx.Rollback(ctx)
 	var decision c.AllowanceDecision
 	var event c.Delivery
-	must(t, tx.QueryRow(ctx, "SELECT fact FROM compensation.allowance_revision WHERE instance_id=$1 AND id=$2", x.f.instance, old["revision"]).Scan(&decision))
-	must(t, tx.QueryRow(ctx, "SELECT envelope FROM compensation.allowance_outbox WHERE instance_id=$1 AND source_id=$2 AND version=1", x.f.instance, decision.Source).Scan(&event))
+	must(t, tx.QueryRow(ctx, "SELECT compensation.allowance_decision(r) FROM compensation.allowance_revision r WHERE instance_id=$1 AND id=$2", x.f.instance, old["revision"]).Scan(&decision))
+	must(t, tx.QueryRow(ctx, "SELECT compensation.allowance_delivery_event(r) FROM compensation.allowance_outbox r WHERE instance_id=$1 AND source_id=$2 AND version=1", x.f.instance, decision.Source).Scan(&event))
 	must(t, tx.QueryRow(ctx, "SELECT version+1,delivery_id::text FROM compensation.allowance_outbox WHERE instance_id=$1 AND source_id=$2 ORDER BY version DESC LIMIT 1", x.f.instance, decision.Source).Scan(&event.Version, &event.Previous))
 	decision.Revision, event.ID = f.NewID(), f.NewID()
 	decision.Quote.Revision = decision.Revision
 	event.Original, event.Parts[0].Quote = decision.Quote, decision.Quote
-	_, err = tx.Exec(ctx, "INSERT INTO compensation.allowance_revision(instance_id,source_id,id,from_date,plan_id,pay_assignment,fact) VALUES($1,$2,$3,$4,$5,$6,$7)", x.f.instance, decision.Source, decision.Revision, decision.From, decision.Quote.Plan, decision.PayAssignment, decision)
+	_, err = tx.Exec(ctx, "SELECT compensation.insert_allowance_decision($1,$2,$3,$4,$5,$6,$7)", x.f.instance, decision.Source, decision.Revision, decision.From, decision.Quote.Plan, decision.PayAssignment, decision)
 	must(t, err)
-	_, err = tx.Exec(ctx, "INSERT INTO compensation.allowance_outbox(instance_id,source_id,version,delivery_id,envelope) VALUES($1,$2,$3,$4,$5)", x.f.instance, decision.Source, event.Version, event.ID, event)
+	_, err = tx.Exec(ctx, "SELECT compensation.insert_allowance_delivery_event($1,$2,$3,$4,$5)", x.f.instance, decision.Source, event.Version, event.ID, event)
 	must(t, err)
 	must(t, tx.Commit(ctx))
 	stale := x.b.call("GET", payrollAPI+"/trials/"+mayTrial["id"].(string), nil, "", 200)

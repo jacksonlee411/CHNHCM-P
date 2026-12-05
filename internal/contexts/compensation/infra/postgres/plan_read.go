@@ -5,16 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/jackc/pgx/v5"
-	"slices"
-	"strings"
-	"time"
-
-	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	app "chnhcm.local/chnhcm/internal/contexts/compensation/application"
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
+	"slices"
+	"strings"
+	"time"
 )
 
 func (u *unit) planOptions(ctx context.Context, fields []string) (c.PlanOptions, bool, error) {
@@ -132,7 +130,7 @@ func (s *Store) ListPlans(ctx context.Context, cred foundation.Credentials, q c.
 		if e = u.tx.QueryRow(ctx, "SELECT count(*)"+planSelection, args...).Scan(&out.Total); e != nil {
 			return e
 		}
-		rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.head::text,h.code,r.fact,coalesce(p.until_date::text,'')`+planSelection+" ORDER BY "+planOrder+" LIMIT $8 OFFSET $9", append(args, q.Size, (q.Page-1)*q.Size)...)
+		rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.head::text,h.code,compensation.plan_record(r),coalesce(p.until_date::text,'')`+planSelection+" ORDER BY "+planOrder+" LIMIT $8 OFFSET $9", append(args, q.Size, (q.Page-1)*q.Size)...)
 		if e != nil {
 			return e
 		}
@@ -296,7 +294,7 @@ func (s *Store) PlanHistory(ctx context.Context, cred foundation.Credentials, id
 		if e != nil {
 			return e
 		}
-		rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.action,h.recorded_at,h.operator,p.code,a.fact,b.fact,coalesce(h.until_date::text,''),coalesce(h.previous_until::text,'')
+		rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.action,h.recorded_at,coalesce(h.operator_name,h.operator_login,''),p.code,compensation.plan_record(a),compensation.plan_record(b),coalesce(h.until_date::text,''),coalesce(h.previous_until::text,'')
 		FROM compensation.plan p JOIN compensation.plan_version h ON (p.instance_id,p.id)=(h.instance_id,h.plan_id)
 		JOIN compensation.plan_revision a ON (a.instance_id,a.plan_id,a.record_id,a.revision)=(h.instance_id,h.plan_id,h.record_id,h.revision)
 		LEFT JOIN compensation.plan_revision b ON (b.instance_id,b.plan_id,b.record_id,b.revision)=(h.instance_id,h.plan_id,h.previous_record_id,h.previous_revision)
@@ -313,22 +311,13 @@ func (s *Store) PlanHistory(ctx context.Context, cred foundation.Credentials, id
 		for rows.Next() {
 			var v entry
 			var recorded time.Time
-			var actor []byte
+			var actor string
 			if e = rows.Scan(&v.change.Version, &v.change.Action, &recorded, &actor, &v.change.Code, &v.after, &v.before, &v.until, &v.prevUntil); e != nil {
 				rows.Close()
 				return e
 			}
 			v.change.RecordedAt = recorded.UTC().Format(time.RFC3339Nano)
-			var op access.OperatorSnapshot
-			if err := json.Unmarshal(actor, &op); err != nil {
-				rows.Close()
-				return err
-			}
-			if op.DisplayName != nil {
-				v.change.Operator = *op.DisplayName
-			} else if op.Login != nil {
-				v.change.Operator = *op.Login
-			}
+			v.change.Operator = actor
 			found = append(found, v)
 		}
 		rows.Close()
@@ -407,11 +396,11 @@ func (s *Store) RateCandidates(ctx context.Context, cred foundation.Credentials,
 		if !planRateFields(ref.ReadFields) {
 			return denied()
 		}
-		rows, e := u.tx.Query(ctx, `SELECT r.id::text,r.grade_id::text,v.fact#>>'{data,grade,name}',v.fact#>>'{data,grade,code}',r.currency,r.frequency,r.unit,r.places,p.start_date::text,coalesce(p.until_date::text,'')
+		rows, e := u.tx.Query(ctx, `SELECT r.id::text,r.grade_id::text,v.grade_name,v.grade_code,r.currency,r.frequency,r.unit,r.places,p.start_date::text,coalesce(p.until_date::text,'')
 		FROM compensation.grade_rate r JOIN compensation.grade_rate_period p ON r.instance_id=p.instance_id AND r.id=p.rate_id
 		JOIN compensation.grade_rate_revision v ON (v.instance_id,v.rate_id,v.record_id,v.revision)=(p.instance_id,p.rate_id,p.record_id,p.revision)
-		WHERE r.instance_id=$1 AND r.enterprise_id=$2 AND p.active AND p.valid_period @> $3::date AND ($4='' OR strpos(lower((v.fact#>>'{data,grade,code}')||' '||(v.fact#>>'{data,grade,name}')),lower($4))>0) AND ($5='' OR r.currency=$5) AND ($6='' OR r.frequency=$6)
-		ORDER BY v.fact#>>'{data,grade,code}',r.id LIMIT $7`, s.Instance, u.enterprise.ID, day, strings.TrimSpace(query), currency, frequency, limit)
+		WHERE r.instance_id=$1 AND r.enterprise_id=$2 AND p.active AND p.valid_period @> $3::date AND ($4='' OR strpos(lower((v.grade_code)||' '||(v.grade_name)),lower($4))>0) AND ($5='' OR r.currency=$5) AND ($6='' OR r.frequency=$6)
+		ORDER BY v.grade_code,r.id LIMIT $7`, s.Instance, u.enterprise.ID, day, strings.TrimSpace(query), currency, frequency, limit)
 		if e != nil {
 			return e
 		}

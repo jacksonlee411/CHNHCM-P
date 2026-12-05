@@ -55,6 +55,7 @@ async function save(page: Page, label = '保存') {
   const r = await result;
   expect(r.status(), await r.text()).toBe(200);
   await expect(page.locator('#compensation-plan-form')).toHaveCount(0);
+  return r;
 }
 async function more(page: Page, action: string) {
   await button(page, '更多操作').click();
@@ -255,7 +256,7 @@ test.describe.configure({ timeout: 150000 });
 
 // Create the prerequisite policies through the same authenticated API as the forms.
 // Exercise the switches of date, shared and original references, and withdrawal from the menus.
-test('210 两份月计划与年计划联验共享薪带、独立津贴及撤去后的原采用', async ({ page }) => {
+async function createSharedPlans(page: Page) {
   await open(page);
   const grade = await seed308(page, 'grade', undefined, { date: '2027-01-01' });
   const rateAPI = '/api/v1/compensation/grade-rates';
@@ -308,6 +309,15 @@ test('210 两份月计划与年计划联验共享薪带、独立津贴及撤去�
   const pro = await policy('PRO', '300'),
     ops = await policy('OPS', '200'),
     mgt = await policy('MGT');
+  return { grade, rateAPI, shared, annual, pro, ops, mgt };
+}
+
+const sharedPlanTest = test.extend<{ plans: Awaited<ReturnType<typeof createSharedPlans>> }>({
+  plans: [async ({ page }, use) => { await use(await createSharedPlans(page)); }, { timeout: 120_000 }],
+});
+
+sharedPlanTest('210 两份月计划与年计划联验共享薪带、独立津贴及撤去后的原采用', async ({ page, plans }) => {
+  const { grade, rateAPI, shared, annual, pro, ops, mgt } = plans;
   const table = page.getByRole('table', { name: '薪酬组成', exact: true });
   async function readPlan(code: string, date = '2027-01-01') {
     await menu(page);
@@ -376,13 +386,41 @@ test('210 两份月计划与年计划联验共享薪带、独立津贴及撤去�
   await link.last().click();
   await expect(page.getByText('16,000.00', { exact: true })).toBeVisible();
   await more(page, '删除记录');
+  const ratePath = rateAPI + '/' + shared.objectId;
+  const removed = page.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === ratePath);
+  const applicable = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.request().method() === 'GET' && url.pathname === ratePath &&
+      url.searchParams.get('recordId') === shared.recordId;
+  });
   await button(page, '确认删除').click();
+  const [saved, visible] = await Promise.all([removed, applicable]);
+  expect(saved.status()).toBe(200);
+  expect(visible.status()).toBe(200);
+  const receipt = await saved.json();
+  expect(receipt).toMatchObject({ deleted: true, applicable: { recordId: shared.recordId } });
+  expect(await visible.json()).toMatchObject({
+    id: shared.objectId,
+    record: { recordId: shared.recordId, revision: receipt.applicable.revision, effectiveDate: '2027-01-01', maximum: '15000.00' },
+  });
   await expect(page.getByText('15,000.00', { exact: true })).toBeVisible();
   await readPlan(pro.code, '2027-10-01');
   await expect(table).toContainText('15,000.00');
   await expect(table).toContainText('350.00 人民币元/月');
   await table.getByRole('button', { name: '来源说明' }).click();
-  await table.getByRole('link', { name: /查看保存时依据/ }).click();
+  const originalBasis = table.getByRole('link', { name: /查看保存时依据/ });
+  const sourceVersion = new URL((await originalBasis.getAttribute('href'))!, page.url()).searchParams.get('sourceVersion');
+  expect(sourceVersion).toBeTruthy();
+  const [originalRate] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && url.pathname === ratePath + '/history' &&
+        url.searchParams.get('sourceVersion') === sourceVersion;
+    }, { timeout: 30_000 }),
+    originalBasis.click(),
+  ]);
+  expect(originalRate.status()).toBe(200);
   await expect(page.getByText('16,000.00', { exact: true })).toBeVisible();
   await expect(page.getByText('正在查看只读历史资料', { exact: true })).toBeVisible();
   await readPlan(mgt.code);
@@ -541,15 +579,37 @@ for (const zoomed of [false, true]) {
       await button(page,'新增记录').click();
       await text(page,'生效日期').fill('2027-04-01');
       await text(page,'定额').fill('11000');
+      const rateId = new URL(page.url()).pathname.split('/').at(-1);
+      const ratePath = '/api/v1/compensation/grade-rates/' + rateId;
+      const saved = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === ratePath);
+      const added = page.waitForResponse(async r => {
+        const url = new URL(r.url());
+        if (r.request().method() !== 'GET' || url.pathname !== ratePath || !url.searchParams.has('recordId')) return false;
+        return url.searchParams.get('recordId') === (await (await saved).json()).recordId;
+      });
       await button(page,'保存').press('Enter');
+      const [receipt, visible] = await Promise.all([saved, added]);
+      expect(receipt.status()).toBe(200);
+      expect(visible.status()).toBe(200);
+      expect(await visible.json()).toMatchObject({
+        id: rateId, record: { recordId: (await receipt.json()).recordId, effectiveDate: '2027-04-01', amount: '11000.00' },
+      });
       await expect(page.getByText('11,000.00',{exact:true})).toBeVisible();
+      const readDay = (day: string) => page.waitForResponse(r => {
+        const url = new URL(r.url());
+        return r.request().method() === 'GET' && url.pathname === ratePath + '/on-date' && url.searchParams.get('businessAt') === day;
+      });
       await text(page, '适用日期').fill('2027-03-01');
-      await button(page, '查看该日').press('Enter');
+      const [marchGap] = await Promise.all([readDay('2027-03-01'), button(page, '查看该日').press('Enter')]);
+      expect(marchGap.status()).toBe(404);
       await expect(page.getByText('所查业务日没有适用版本', {exact: true})).toBeVisible();
-      await page.reload();
+      const [reopened] = await Promise.all([readDay('2027-03-01'), page.reload()]);
+      expect(reopened.status()).toBe(404);
       await expect(text(page, '适用日期')).toHaveValue('2027-03-01');
       await text(page, '适用日期').fill('2027-04-01');
-      await button(page, '查看该日').press('Enter');
+      const [applicable] = await Promise.all([readDay('2027-04-01'), button(page, '查看该日').press('Enter')]);
+      expect(applicable.status()).toBe(200);
+      expect(await applicable.json()).toMatchObject({id: rateId, record: {effectiveDate: '2027-04-01', amount: '11000.00'}});
       await expect(page.getByText('11,000.00', {exact: true})).toBeVisible();
 
       await start(page, code210('P408'), '四期空档验证');
@@ -577,7 +637,8 @@ for (const zoomed of [false, true]) {
       await button(page,'新增记录').click();
       await text(page,'生效日期').fill('2027-04-01');
       await text(page,'计划名称').fill('四月后继');
-      await save(page);
+      const aprilPlan = await (await save(page)).json();
+      await expect(page).toHaveURL(url => url.searchParams.get('selectedRecordId') === aprilPlan.recordId);
       await expect(text(page,'适用日期')).toHaveCount(0);
       const selectedApril = page.url();
       const gap = new URL(selectedApril);
@@ -585,7 +646,15 @@ for (const zoomed of [false, true]) {
       await page.goto(gap.toString());
       await expect(page.getByText('所查业务日没有适用版本', {exact:true})).toBeVisible();
       await expect(button(page, '更多操作')).toHaveCount(0);
-      await page.goBack();
+      const [selected] = await Promise.all([
+        page.waitForResponse(response => {
+          const url = new URL(response.url());
+          return response.request().method() === 'GET' && url.pathname === base + '/' + aprilPlan.objectId &&
+            url.searchParams.get('recordId') === aprilPlan.recordId;
+        }, { timeout: 30_000 }),
+        page.goBack(),
+      ]);
+      expect(selected.status()).toBe(200);
       await expect(page.getByRole('heading', {name:'四月后继',exact:true})).toBeVisible();
       await more(page,'更正记录');
       await expect(text(page,'生效日期')).toHaveValue('2027-04-01');
@@ -913,10 +982,11 @@ test('515 组成项原生 200% 连续退出', async () => {
   }
 });
 
-async function paginationJourney(page: Page, operator?: APIRequestContext) {
+type PaginationSamples = { prefix: string; rows: { code: string; name: string; id: string }[] };
+
+async function createPaginationPlans(page: Page): Promise<PaginationSamples> {
   const prefix = code210('L');
-  const names: string[] = [],
-    ids: string[] = [];
+  const rows: PaginationSamples['rows'] = [];
   for (let i = 1; i <= 22; i++) {
     const code = prefix + String(i).padStart(2, '0');
     const name = '分页' + code;
@@ -943,10 +1013,31 @@ async function paginationJourney(page: Page, operator?: APIRequestContext) {
         ],
       },
     });
-    ids.push(receipt.objectId);
-    names.push(name);
-    if (operator) await seed308(page, 'grade', undefined, { code, name });
+    rows.push({ code, name, id: receipt.objectId });
   }
+  return { prefix, rows };
+}
+
+const paginationTest = test.extend<{
+  paginationPlans: PaginationSamples;
+  paginationPlansAndGrades: PaginationSamples;
+}>({
+  paginationPlans: [async ({ page }, use) => {
+    await open(page);
+    await use(await createPaginationPlans(page));
+  }, { timeout: 180_000 }],
+  paginationPlansAndGrades: [async ({ page, paginationPlans }, use) => {
+    for (const { code, name } of paginationPlans.rows) {
+      await seed308(page, 'grade', undefined, { code, name });
+    }
+    await use(paginationPlans);
+  }, { timeout: 180_000 }],
+});
+
+async function paginationJourney(page: Page, samples: PaginationSamples, operator?: APIRequestContext) {
+  const { prefix, rows } = samples;
+  const names = rows.map(row => row.name);
+  const ids = rows.map(row => row.id);
   async function verifyPages(queryLabel: string, refPage: boolean) {
     const search = text(page, queryLabel);
     await search.fill('分页' + prefix);
@@ -1114,17 +1205,16 @@ async function paginationJourney(page: Page, operator?: APIRequestContext) {
     await expect(pager).toContainText('0–0 / 0');
   }
 }
-test('515 薪酬计划与职级第二页往返、页长和真实缩页', async ({ page, request }) => {
-  await open(page);
-  await paginationJourney(page, request);
+paginationTest('515 薪酬计划与职级第二页往返、页长和真实缩页', async ({ page, request, paginationPlansAndGrades }) => {
+  await paginationJourney(page, paginationPlansAndGrades, request);
 });
-test('515 薪酬计划原生 200% 第二页键盘返回', async () => {
+paginationTest('515 薪酬计划原生 200% 第二页键盘返回', async ({ paginationPlans }) => {
   const zoom = await nativeZoomBrowser(true);
   try {
     await open(zoom.page);
     await calibrateDesktopWindow(zoom.page);
     await zoom.setZoom(2);
-    await paginationJourney(zoom.page);
+    await paginationJourney(zoom.page, paginationPlans);
     await zoom.setZoom(1);
   } finally {
     await zoom.close();
@@ -1164,7 +1254,16 @@ for (const zoomed of [false, true]) {
         }
         const row = (n: number) => page.getByRole('link', { name: prefix + n, exact: true });
         await expect(row(1).locator('xpath=ancestor::*[@role="row"][1]')).toContainText('未生效');
-        await row(1).press('Enter');
+        const href = await row(1).getAttribute('href');
+        expect(href).toBeTruthy();
+        const objectId = new URL(href!, page.url()).pathname.split('/').at(-1);
+        const detailPath = (grade ? '/api/v1/grades' : base) + '/' + objectId;
+        const [first] = await Promise.all([
+          page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === detailPath),
+          row(1).press('Enter'),
+        ]);
+        expect(first.status()).toBe(200);
+        expect(await first.json()).toMatchObject({ selectedRecordIsFuture: true });
         await expect(page.getByText('所选记录尚未生效。', { exact: true })).toBeVisible();
         const nav = page.getByRole('navigation', { name: '对象导航' });
         await expect(nav).toContainText('1 / 2');

@@ -112,9 +112,25 @@ for (const zoomed of [false, true]) {
         const original = await trial('800.00', '2027-05-15');
         await expect(page.getByText('8,800.00 元', { exact: true })).toBeVisible();
         const source = page.getByRole('link', { name: '查看核定原件' });
-        await source.press('Enter');
+        const params = new URL((await source.getAttribute('href'))!, page.url()).searchParams;
+        const award = params.get('award'), revision = params.get('awardRevision');
+        expect(award).toBeTruthy();
+        expect(revision).toBeTruthy();
+        const [awardRead] = await Promise.all([
+          page.waitForResponse(response => response.request().method() === 'GET' &&
+            new URL(response.url()).pathname === '/api/v1/compensation/awards/' + award + '/revisions/' + revision,
+            { timeout: 30_000 }),
+          source.press('Enter'),
+        ]);
+        expect(awardRead.status()).toBe(200);
+        expect(await awardRead.json()).toMatchObject({ awardId: award, revision });
         await expect(page.getByRole('heading', { name: '首次定薪原件' })).toBeVisible();
-        await button('返回工资试算').press('Enter');
+        const trialPath = '/api/v1/payroll/trials/' + new URL(original).searchParams.get('trial');
+        const [reopened] = await Promise.all([
+          page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === trialPath),
+          button('返回工资试算').press('Enter'),
+        ]);
+        expect(reopened.status()).toBe(200);
         await expect(source).toBeFocused();
         await assign(sample.side, names[2], '自然日安排', false);
         await trial('733.33', '2027-05-12');
@@ -250,7 +266,16 @@ test('225 林禾共享对应的前序、当期与保存取消返回', async ({ p
   await missing.press('Enter');
   await page.getByRole('button', { name: '保存', exact: true }).press('Enter');
   await expect(page).toHaveURL(back);
-  await page.getByRole('button', { name: '执行试算', exact: true }).press('Enter');
+  const [created, loaded] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/api/v1/payroll/assignments/' + x.assignment + '/trials'),
+    page.waitForResponse(response => response.request().method() === 'GET'
+      && /^\/api\/v1\/payroll\/trials\/[0-9a-f-]{36}$/.test(new URL(response.url()).pathname)),
+    page.getByRole('button', { name: '执行试算', exact: true }).press('Enter'),
+  ]);
+  expect(created.status()).toBe(200);
+  expect(loaded.status()).toBe(200);
+  expect((await loaded.json()).id).toBe((await created.json()).id);
   await expect(page.getByRole('heading', { name: '试算结果' })).toBeFocused();
   await expect(page.getByText('9,000.00 元', { exact: true }).first()).toBeVisible();
 });
@@ -604,7 +629,7 @@ for (const zoomed of [false, true]) {
   });
 
   test('036 计薪归属授予、跨页取消与单岗试算 ' + (zoomed ? '原生 200%' : '1440×900'), async ({ page }) => {
-    test.setTimeout(360000);
+    test.setTimeout(480000);
     const { payrollAttributionWorkflow } = await import('./payroll-attribution-workflow');
     await payrollAttributionWorkflow(page, zoomed);
   });

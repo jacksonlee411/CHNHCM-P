@@ -45,19 +45,19 @@ func (s *Store) recordComparison(ctx context.Context, u *unit, r awardRow, head 
 	if err != nil {
 		return err
 	}
-	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.award_comparison(instance_id,assignment_id,award_id,revision,previous_change,before_award,before_revision,after_award,after_revision,operator_snapshot)
-	VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, s.Instance, r.Assignment, r.ID, r.Revision, optional(head), optional(beforeID), optional(beforeRev), optional(afterID), optional(afterRev), actor)
+	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.award_comparison(instance_id,assignment_id,award_id,revision,previous_change,before_award,before_revision,after_award,after_revision,operator_subject,operator_name,operator_login,operator_kind,operator_evidence)
+	VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, s.Instance, r.Assignment, r.ID, r.Revision, optional(head), optional(beforeID), optional(beforeRev), optional(afterID), optional(afterRev), actor.SubjectID, actor.DisplayName, actor.Login, actor.Kind, actor.IdentityEvidence)
 	return err
 }
 
 // Exact old same-award links survive an upgrade. A legacy adjustment or
 // withdrawal has no evidence of its neighbour at the time of the operation.
 const comparisonSelect = `SELECT r.award_id::text,r.revision::text,r.action,r.effective_date::text,r.recorded_at,
- coalesce(nullif(c.operator_snapshot->>'displayName',''),nullif(c.operator_snapshot->>'login',''),r.operator_id::text),
- coalesce(c.operator_snapshot->>'displayName',c.operator_snapshot->>'login','')<>'',
+ coalesce(nullif(c.operator_name,''),nullif(c.operator_login,''),r.operator_id::text),
+ coalesce(c.operator_name,c.operator_login,'')<>'',
  coalesce(c.previous_change::text,r.previous::text,''),c.revision IS NOT NULL,
- coalesce(b.amount::text,''),coalesce(b.adoption->>'currency',''),coalesce(b.adoption->>'frequency',''),coalesce(b.adoption->>'unit',''),
- coalesce(a.amount::text,''),coalesce(a.adoption->>'currency',''),coalesce(a.adoption->>'frequency',''),coalesce(a.adoption->>'unit',''),
+ coalesce(b.amount::text,''),coalesce(b.currency,''),coalesce(b.frequency,''),coalesce(b.unit,''),
+ coalesce(a.amount::text,''),coalesce(a.currency,''),coalesce(a.frequency,''),coalesce(a.unit,''),
  coalesce(b.reason,''),r.reason,coalesce(b.award_id::text,''),coalesce(b.revision::text,''),coalesce(a.award_id::text,''),coalesce(a.revision::text,'')
  FROM compensation.award_revision r
  LEFT JOIN compensation.award_comparison c USING(instance_id,assignment_id,award_id,revision)

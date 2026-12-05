@@ -29,8 +29,8 @@ func (s *Store) transferBonusPool(ctx context.Context, u *unit, cycle c.BonusCyc
 		return d.Invalid("departmentPool", "请选择本周期部门并填写正数额度与拨付原号")
 	}
 	var known bool
-	err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM compensation.bonus_roster r JOIN compensation.bonus_line l ON (l.instance_id,l.id)=(r.instance_id,r.line_id),
- jsonb_array_elements(r.basis->'posts') post WHERE l.instance_id=$1 AND l.cycle_id=$2 AND post->>'departmentId'=$3)`, s.Instance, cycle.ID, in.Pool).Scan(&known)
+	err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM compensation.bonus_qualifying_post p JOIN compensation.bonus_line l ON (l.instance_id,l.id)=(p.instance_id,p.line_id)
+ WHERE l.instance_id=$1 AND l.cycle_id=$2 AND p.department_id=$3)`, s.Instance, cycle.ID, in.Pool).Scan(&known)
 	if err != nil {
 		return err
 	}

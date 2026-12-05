@@ -74,7 +74,7 @@ func TestBasePayScopeOriginalPlanEnds(t *testing.T) {
 			explain := change("CORRECT", orig["revision"])
 			explain["reason"] = "补记工资决定说明"
 			same := p.clerk.call("POST", path, explain, foundation.NewID(), 200)["award"].(planBody)
-			if same["amount"] != orig["amount"] || p.scalar("SELECT count(*) FROM compensation.award_revision a JOIN compensation.award_revision b ON a.adoption=b.adoption WHERE a.revision=$1 AND b.revision=$2", orig["revision"], same["revision"]) != 1 {
+			if same["amount"] != orig["amount"] || p.scalar("SELECT count(*) FROM compensation.award_revision a JOIN compensation.award_revision b ON compensation.award_adoption(a)=compensation.award_adoption(b) WHERE a.revision=$1 AND b.revision=$2", orig["revision"], same["revision"]) != 1 {
 				t.Fatal("仅改说明未沿用原金额及完整采用")
 			}
 			if tc.unit == "YEAR" {
