@@ -5001,7 +5001,55 @@ type StaffingGrade struct {
 	SourceID     string
 	SourceNo     int64
 	FirstDate    pgtype.Date
+}
+
+type StaffingGradeCommandGrade struct {
+	InstanceID        string
+	ObjectID          string
+	SourceID          string
+	IsChange          bool
+	Ordinal           int32
+	GradeID           string
+	SubmittedSpelling pgtype.Text
+}
+
+type StaffingGradeCommandMember struct {
+	CatalogKind      string
+	InstanceID       string
+	ObjectID         string
+	SourceID         string
+	IsChange         bool
+	GradeID          string
+	SubmittedGradeID pgtype.Text
+	Ordinal          int32
+}
+
+type StaffingGradeCurrent struct {
+	InstanceID   string
+	EnterpriseID string
+	ID           string
+	Code         string
+	SourceID     string
+	SourceNo     int64
+	FirstDate    pgtype.Date
 	Head         []byte
+}
+
+type StaffingGradeCurrentRecord struct {
+	InstanceID    string
+	EnterpriseID  string
+	ObjectID      string
+	SourceID      string
+	RecordID      string
+	Revision      pgtype.UUID
+	StartDate     pgtype.Date
+	EndDate       pgtype.Date
+	Active        bool
+	ValidPeriod   pgtype.Range[pgtype.Date]
+	OperationType pgtype.Text
+	Name          pgtype.Text
+	NameEn        pgtype.Text
+	Description   pgtype.Text
 }
 
 type StaffingGradeLadder struct {
@@ -5012,7 +5060,44 @@ type StaffingGradeLadder struct {
 	SourceID     string
 	SourceNo     int64
 	FirstDate    pgtype.Date
+}
+
+type StaffingGradeLadderCommandGrade struct {
+	InstanceID        string
+	ObjectID          string
+	SourceID          string
+	IsChange          bool
+	Ordinal           int32
+	GradeID           string
+	SubmittedSpelling pgtype.Text
+}
+
+type StaffingGradeLadderCurrent struct {
+	InstanceID   string
+	EnterpriseID string
+	ID           string
+	Code         string
+	SourceID     string
+	SourceNo     int64
+	FirstDate    pgtype.Date
 	Head         []byte
+}
+
+type StaffingGradeLadderCurrentRecord struct {
+	InstanceID    string
+	EnterpriseID  string
+	ObjectID      string
+	SourceID      string
+	RecordID      string
+	Revision      pgtype.UUID
+	StartDate     pgtype.Date
+	EndDate       pgtype.Date
+	Active        bool
+	ValidPeriod   pgtype.Range[pgtype.Date]
+	OperationType pgtype.Text
+	Name          pgtype.Text
+	NameEn        pgtype.Text
+	Description   pgtype.Text
 }
 
 type StaffingGradeLadderGradeManifest struct {
@@ -5041,7 +5126,7 @@ type StaffingGradeLadderOutbox struct {
 	InstanceID string
 	ObjectID   string
 	SourceID   string
-	Event      []byte
+	EventType  string
 }
 
 type StaffingGradeLadderRead struct {
@@ -5053,60 +5138,165 @@ type StaffingGradeLadderRead struct {
 	StartDate    pgtype.Date
 	EndDate      pgtype.Date
 	Active       bool
-	Fact         []byte
 	ValidPeriod  pgtype.Range[pgtype.Date]
+	Revision     string
 }
 
 type StaffingGradeLadderRevision struct {
-	InstanceID string
-	ObjectID   string
-	RecordID   string
-	Revision   string
-	SourceID   string
-	Fact       []byte
+	InstanceID        string
+	ObjectID          string
+	RecordID          string
+	Revision          string
+	SourceID          string
+	EffectiveDate     pgtype.Date
+	UntilDate         pgtype.Date
+	OperationType     string
+	OperationReason   pgtype.Text
+	ReasonLabel       pgtype.Text
+	Name              pgtype.Text
+	NameEn            pgtype.Text
+	Description       pgtype.Text
+	HasAdoption       pgtype.Bool
+	HasSummary        pgtype.Bool
+	AuditSource       pgtype.UUID
+	AuditAction       pgtype.Text
+	AuditTimeOriginal pgtype.Text
+	AuditSubject      pgtype.UUID
+	AuditName         pgtype.Text
+	AuditLogin        pgtype.Text
+	AuditKind         pgtype.Text
 }
 
 type StaffingGradeLadderSelection struct {
-	InstanceID   string
-	SessionID    string
-	ID           string
-	Revision     string
-	BusinessDate pgtype.Date
-	Query        []byte
-	Members      []string
-	Excluded     []string
-	ExpiresAt    pgtype.Timestamptz
-	Cancelled    bool
+	InstanceID     string
+	SessionID      string
+	ID             string
+	Revision       string
+	BusinessDate   pgtype.Date
+	Members        []string
+	Excluded       []string
+	ExpiresAt      pgtype.Timestamptz
+	Cancelled      bool
+	FilterKeyword  pgtype.Text
+	FilterStatus   pgtype.Text
+	FilterField    pgtype.Text
+	FilterOperator pgtype.Text
+	FilterValue    pgtype.Text
+	FilterSort     pgtype.Text
+	FilterPage     pgtype.Int4
+	FilterPageSize pgtype.Int4
 }
 
 type StaffingGradeLadderSource struct {
+	InstanceID                string
+	ObjectID                  string
+	SourceID                  string
+	SourceNo                  int64
+	SubjectID                 string
+	SubmissionID              string
+	Digest                    []byte
+	RecordedAt                pgtype.Timestamptz
+	CreatedXid                pgtype.Uint64
+	CommandObject             pgtype.UUID
+	InputAction               string
+	InputObjectID             pgtype.UUID
+	InputExpectedSource       pgtype.UUID
+	InputRecordID             pgtype.UUID
+	InputExpectedRevision     pgtype.UUID
+	InputAnchorRecord         pgtype.UUID
+	InputCode                 pgtype.Text
+	InputName                 pgtype.Text
+	InputNameEn               pgtype.Text
+	InputDescription          pgtype.Text
+	InputEffectiveDate        pgtype.Date
+	InputNewDate              pgtype.Date
+	InputType                 pgtype.Text
+	InputReason               pgtype.Text
+	InputDeactivationRecord   pgtype.UUID
+	InputDeactivationRevision pgtype.UUID
+	InputReactivationRecord   pgtype.UUID
+	InputReactivationRevision pgtype.UUID
+	InputDeactivationDate     pgtype.Date
+	InputReactivationDate     pgtype.Date
+	InputDeactivationReason   pgtype.Text
+	InputReactivationReason   pgtype.Text
+	InputReferenceQ           pgtype.Text
+	InputReferencePage        pgtype.Int4
+	InputReferencePageSize    pgtype.Int4
+	ChangesName               pgtype.Text
+	HasChangeName             pgtype.Bool
+	ChangesNameEn             pgtype.Text
+	HasChangeNameEn           pgtype.Bool
+	ChangesDescription        pgtype.Text
+	HasChangeDescription      pgtype.Bool
+	HasGrades                 pgtype.Bool
+	HasChanges                pgtype.Bool
+	HasChangedGrades          pgtype.Bool
+	HasClassification         pgtype.Bool
+	ClassificationType        pgtype.Text
+	ClassificationReason      pgtype.Text
+	OperatorSubject           pgtype.UUID
+	OperatorName              pgtype.Text
+	OperatorLogin             pgtype.Text
+	OperatorKind              pgtype.Text
+	OperatorEvidence          pgtype.Text
+	HasOperatorName           pgtype.Bool
+	HasOperatorLogin          pgtype.Bool
+}
+
+type StaffingGradeLadderSourceRecord struct {
+	InstanceID string
+	ObjectID   string
+	SourceID   string
+	Ordinal    int32
+	RecordID   string
+	Revision   string
+}
+
+type StaffingGradeLadderTerminal struct {
+	InstanceID       string
+	SubjectID        string
+	SubmissionID     string
+	Digest           []byte
+	ClosedAt         pgtype.Timestamptz
+	ResultKind       string
+	Outcome          string
+	ResultAction     pgtype.Text
+	ObjectID         pgtype.UUID
+	SourceVersion    pgtype.UUID
+	SelectedRecord   pgtype.UUID
+	SelectedRevision pgtype.UUID
+	DeletedRecord    pgtype.UUID
+	DeletedRevision  pgtype.UUID
+	OriginalSource   pgtype.UUID
+	Replayed         pgtype.Bool
+	FailureStatus    pgtype.Int4
+	FailureCode      pgtype.Text
+	FailureField     pgtype.Text
+	FailureMessage   pgtype.Text
+}
+
+type StaffingGradeLadderTimeline struct {
 	InstanceID   string
 	ObjectID     string
 	SourceID     string
 	SourceNo     int64
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Snapshot     []byte
-	Operation    []byte
-	Operator     []byte
 	RecordedAt   pgtype.Timestamptz
-}
-
-type StaffingGradeLadderTerminal struct {
-	InstanceID   string
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Result       []byte
-	ClosedAt     pgtype.Timestamptz
+	InputAction  pgtype.Text
+	EnterpriseID string
+	Code         string
+	HeadSource   string
+	HeadNumber   int64
+	FirstDate    pgtype.Date
+	Snapshot     []byte
+	Operator     []byte
 }
 
 type StaffingGradeOutbox struct {
 	InstanceID string
 	ObjectID   string
 	SourceID   string
-	Event      []byte
+	EventType  string
 }
 
 type StaffingGradeRead struct {
@@ -5118,53 +5308,333 @@ type StaffingGradeRead struct {
 	StartDate    pgtype.Date
 	EndDate      pgtype.Date
 	Active       bool
-	Fact         []byte
 	ValidPeriod  pgtype.Range[pgtype.Date]
+	Revision     string
+}
+
+type StaffingGradeReceiptField struct {
+	CatalogKind      string
+	InstanceID       string
+	SubjectID        string
+	SubmissionID     string
+	Digest           []byte
+	ClosedAt         pgtype.Timestamptz
+	ResultKind       pgtype.Text
+	Outcome          pgtype.Text
+	ResultAction     pgtype.Text
+	ObjectID         pgtype.UUID
+	SourceVersion    pgtype.UUID
+	SelectedRecord   pgtype.UUID
+	SelectedRevision pgtype.UUID
+	DeletedRecord    pgtype.UUID
+	DeletedRevision  pgtype.UUID
+	OriginalSource   pgtype.UUID
+	Replayed         pgtype.Bool
+	FailureStatus    pgtype.Int4
+	FailureCode      pgtype.Text
+	FailureField     pgtype.Text
+	FailureMessage   pgtype.Text
+}
+
+type StaffingGradeReceiptHistory struct {
+	CatalogKind  string
+	InstanceID   string
+	SubjectID    string
+	SubmissionID string
+	Digest       []byte
+	ClosedAt     pgtype.Timestamptz
+	Result       []byte
 }
 
 type StaffingGradeRevision struct {
-	InstanceID string
-	ObjectID   string
-	RecordID   string
-	Revision   string
-	SourceID   string
-	Fact       []byte
+	InstanceID        string
+	ObjectID          string
+	RecordID          string
+	Revision          string
+	SourceID          string
+	EffectiveDate     pgtype.Date
+	UntilDate         pgtype.Date
+	OperationType     string
+	OperationReason   pgtype.Text
+	ReasonLabel       pgtype.Text
+	Name              pgtype.Text
+	NameEn            pgtype.Text
+	Description       pgtype.Text
+	HasAdoption       pgtype.Bool
+	HasSummary        pgtype.Bool
+	AuditSource       pgtype.UUID
+	AuditAction       pgtype.Text
+	AuditTimeOriginal pgtype.Text
+	AuditSubject      pgtype.UUID
+	AuditName         pgtype.Text
+	AuditLogin        pgtype.Text
+	AuditKind         pgtype.Text
+}
+
+type StaffingGradeRevisionField struct {
+	CatalogKind       string
+	InstanceID        string
+	ObjectID          string
+	RecordID          string
+	Revision          string
+	SourceID          string
+	EffectiveDate     pgtype.Date
+	UntilDate         pgtype.Date
+	OperationType     pgtype.Text
+	OperationReason   pgtype.Text
+	ReasonLabel       pgtype.Text
+	Name              pgtype.Text
+	NameEn            pgtype.Text
+	Description       pgtype.Text
+	HasAdoption       pgtype.Bool
+	HasSummary        pgtype.Bool
+	AuditSource       pgtype.UUID
+	AuditAction       pgtype.Text
+	AuditTimeOriginal pgtype.Text
+	AuditSubject      pgtype.UUID
+	AuditName         pgtype.Text
+	AuditLogin        pgtype.Text
+	AuditKind         pgtype.Text
+}
+
+type StaffingGradeRevisionHistory struct {
+	CatalogKind string
+	InstanceID  string
+	ObjectID    string
+	RecordID    string
+	Revision    string
+	SourceID    string
+	Fact        interface{}
 }
 
 type StaffingGradeSelection struct {
+	InstanceID     string
+	SessionID      string
+	ID             string
+	Revision       string
+	BusinessDate   pgtype.Date
+	Members        []string
+	Excluded       []string
+	ExpiresAt      pgtype.Timestamptz
+	Cancelled      bool
+	FilterKeyword  pgtype.Text
+	FilterStatus   pgtype.Text
+	FilterField    pgtype.Text
+	FilterOperator pgtype.Text
+	FilterValue    pgtype.Text
+	FilterSort     pgtype.Text
+	FilterPage     pgtype.Int4
+	FilterPageSize pgtype.Int4
+}
+
+type StaffingGradeSelectionField struct {
+	CatalogKind    string
+	InstanceID     string
+	SessionID      string
+	ID             string
+	Revision       string
+	BusinessDate   pgtype.Date
+	Members        []string
+	Excluded       []string
+	ExpiresAt      pgtype.Timestamptz
+	Cancelled      bool
+	FilterKeyword  pgtype.Text
+	FilterStatus   pgtype.Text
+	FilterField    pgtype.Text
+	FilterOperator pgtype.Text
+	FilterValue    pgtype.Text
+	FilterSort     pgtype.Text
+	FilterPage     pgtype.Int4
+	FilterPageSize pgtype.Int4
+}
+
+type StaffingGradeSelectionQuery struct {
+	CatalogKind  string
 	InstanceID   string
 	SessionID    string
 	ID           string
 	Revision     string
 	BusinessDate pgtype.Date
-	Query        []byte
 	Members      []string
 	Excluded     []string
 	ExpiresAt    pgtype.Timestamptz
 	Cancelled    bool
+	Query        []byte
 }
 
 type StaffingGradeSource struct {
+	InstanceID                string
+	ObjectID                  string
+	SourceID                  string
+	SourceNo                  int64
+	SubjectID                 string
+	SubmissionID              string
+	Digest                    []byte
+	RecordedAt                pgtype.Timestamptz
+	CreatedXid                pgtype.Uint64
+	CommandObject             pgtype.UUID
+	InputAction               string
+	InputObjectID             pgtype.UUID
+	InputExpectedSource       pgtype.UUID
+	InputRecordID             pgtype.UUID
+	InputExpectedRevision     pgtype.UUID
+	InputAnchorRecord         pgtype.UUID
+	InputCode                 pgtype.Text
+	InputName                 pgtype.Text
+	InputNameEn               pgtype.Text
+	InputDescription          pgtype.Text
+	InputEffectiveDate        pgtype.Date
+	InputNewDate              pgtype.Date
+	InputType                 pgtype.Text
+	InputReason               pgtype.Text
+	InputDeactivationRecord   pgtype.UUID
+	InputDeactivationRevision pgtype.UUID
+	InputReactivationRecord   pgtype.UUID
+	InputReactivationRevision pgtype.UUID
+	InputDeactivationDate     pgtype.Date
+	InputReactivationDate     pgtype.Date
+	InputDeactivationReason   pgtype.Text
+	InputReactivationReason   pgtype.Text
+	InputReferenceQ           pgtype.Text
+	InputReferencePage        pgtype.Int4
+	InputReferencePageSize    pgtype.Int4
+	ChangesName               pgtype.Text
+	HasChangeName             pgtype.Bool
+	ChangesNameEn             pgtype.Text
+	HasChangeNameEn           pgtype.Bool
+	ChangesDescription        pgtype.Text
+	HasChangeDescription      pgtype.Bool
+	HasGrades                 pgtype.Bool
+	HasChanges                pgtype.Bool
+	HasChangedGrades          pgtype.Bool
+	HasClassification         pgtype.Bool
+	ClassificationType        pgtype.Text
+	ClassificationReason      pgtype.Text
+	OperatorSubject           pgtype.UUID
+	OperatorName              pgtype.Text
+	OperatorLogin             pgtype.Text
+	OperatorKind              pgtype.Text
+	OperatorEvidence          pgtype.Text
+	HasOperatorName           pgtype.Bool
+	HasOperatorLogin          pgtype.Bool
+}
+
+type StaffingGradeSourceHistory struct {
+	CatalogKind string
+	InstanceID  string
+	ObjectID    string
+	SourceID    string
+	SourceNo    int64
+	RecordedAt  pgtype.Timestamptz
+	InputAction pgtype.Text
+	Snapshot    []byte
+	Operation   []byte
+	Operator    []byte
+}
+
+type StaffingGradeSourceRecord struct {
+	InstanceID string
+	ObjectID   string
+	SourceID   string
+	Ordinal    int32
+	RecordID   string
+	Revision   string
+}
+
+type StaffingGradeSubmissionField struct {
+	CatalogKind               string
+	InstanceID                string
+	ObjectID                  string
+	SourceID                  string
+	SourceNo                  int64
+	SubjectID                 string
+	SubmissionID              string
+	Digest                    []byte
+	RecordedAt                pgtype.Timestamptz
+	CommandObject             pgtype.UUID
+	InputAction               pgtype.Text
+	InputObjectID             pgtype.UUID
+	InputExpectedSource       pgtype.UUID
+	InputRecordID             pgtype.UUID
+	InputExpectedRevision     pgtype.UUID
+	InputAnchorRecord         pgtype.UUID
+	InputCode                 pgtype.Text
+	InputName                 pgtype.Text
+	InputNameEn               pgtype.Text
+	InputDescription          pgtype.Text
+	InputEffectiveDate        pgtype.Date
+	InputNewDate              pgtype.Date
+	InputType                 pgtype.Text
+	InputReason               pgtype.Text
+	InputDeactivationRecord   pgtype.UUID
+	InputDeactivationRevision pgtype.UUID
+	InputReactivationRecord   pgtype.UUID
+	InputReactivationRevision pgtype.UUID
+	InputDeactivationDate     pgtype.Date
+	InputReactivationDate     pgtype.Date
+	InputDeactivationReason   pgtype.Text
+	InputReactivationReason   pgtype.Text
+	InputReferenceQ           pgtype.Text
+	InputReferencePage        pgtype.Int4
+	InputReferencePageSize    pgtype.Int4
+	ChangesName               pgtype.Text
+	HasChangeName             pgtype.Bool
+	ChangesNameEn             pgtype.Text
+	HasChangeNameEn           pgtype.Bool
+	ChangesDescription        pgtype.Text
+	HasChangeDescription      pgtype.Bool
+	HasGrades                 pgtype.Bool
+	HasChanges                pgtype.Bool
+	HasChangedGrades          pgtype.Bool
+	HasClassification         pgtype.Bool
+	ClassificationType        pgtype.Text
+	ClassificationReason      pgtype.Text
+	OperatorSubject           pgtype.UUID
+	OperatorName              pgtype.Text
+	OperatorLogin             pgtype.Text
+	OperatorKind              pgtype.Text
+	OperatorEvidence          pgtype.Text
+	HasOperatorName           pgtype.Bool
+	HasOperatorLogin          pgtype.Bool
+}
+
+type StaffingGradeTerminal struct {
+	InstanceID       string
+	SubjectID        string
+	SubmissionID     string
+	Digest           []byte
+	ClosedAt         pgtype.Timestamptz
+	ResultKind       string
+	Outcome          string
+	ResultAction     pgtype.Text
+	ObjectID         pgtype.UUID
+	SourceVersion    pgtype.UUID
+	SelectedRecord   pgtype.UUID
+	SelectedRevision pgtype.UUID
+	DeletedRecord    pgtype.UUID
+	DeletedRevision  pgtype.UUID
+	OriginalSource   pgtype.UUID
+	Replayed         pgtype.Bool
+	FailureStatus    pgtype.Int4
+	FailureCode      pgtype.Text
+	FailureField     pgtype.Text
+	FailureMessage   pgtype.Text
+}
+
+type StaffingGradeTimeline struct {
 	InstanceID   string
 	ObjectID     string
 	SourceID     string
 	SourceNo     int64
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Snapshot     []byte
-	Operation    []byte
-	Operator     []byte
 	RecordedAt   pgtype.Timestamptz
-}
-
-type StaffingGradeTerminal struct {
-	InstanceID   string
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Result       []byte
-	ClosedAt     pgtype.Timestamptz
+	InputAction  pgtype.Text
+	EnterpriseID string
+	Code         string
+	HeadSource   string
+	HeadNumber   int64
+	FirstDate    pgtype.Date
+	Snapshot     []byte
+	Operator     []byte
 }
 
 type StaffingHireDecisionUse struct {

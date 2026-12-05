@@ -1,0 +1,205 @@
+{
+  "sharedRevision": true,
+  "independentMemberOrders": [
+    2,
+    2
+  ],
+  "originalAdoptionsEqual": true,
+  "corruptManifestRejected": 1,
+  "rollbackLedger": 91,
+  "missingEnglishFieldLogBefore": 503,
+  "historicalLogAfter": 200,
+  "originalEnglishInputs": 2,
+  "originalSubmittedMemberSpelling": {
+    "originalSources": 2,
+    "submittedMembers": 4,
+    "historyReads": 2,
+    "retries": 2,
+    "originalSpellingSHA256": "9abcc99a1df47461d25a6b5f021356aba39ae2edc547766a6ef6e790e9186047",
+    "invalidatedOldCandidateRows": 2,
+    "rollbackDirectoryCount": 125,
+    "directoryAfter": 107,
+    "twiceUpgraded": true
+  },
+  "sourceSeal": {
+    "operation": "EXPLAIN ANALYZE 单条插入并回滚，两种批大小分别执行七次",
+    "original": {
+      "20": {
+        "samples": [
+          [
+            57.878,
+            20,
+            42.968
+          ],
+          [
+            40.211,
+            20,
+            33.343
+          ],
+          [
+            29.921,
+            20,
+            20.971
+          ],
+          [
+            49.861,
+            20,
+            39.08
+          ],
+          [
+            43.66,
+            20,
+            36.585
+          ],
+          [
+            45.476,
+            20,
+            30.016
+          ],
+          [
+            48.745,
+            20,
+            34.995
+          ]
+        ],
+        "medianExecutionMs": 45.476,
+        "medianTriggerMs": 34.995
+      },
+      "100": {
+        "samples": [
+          [
+            290.896,
+            100,
+            228.088
+          ],
+          [
+            232.494,
+            100,
+            199.421
+          ],
+          [
+            201.34,
+            100,
+            175.863
+          ],
+          [
+            200.974,
+            100,
+            175.187
+          ],
+          [
+            149.747,
+            100,
+            123.572
+          ],
+          [
+            164.984,
+            100,
+            133.169
+          ],
+          [
+            221.521,
+            100,
+            178.76
+          ]
+        ],
+        "medianExecutionMs": 201.34,
+        "medianTriggerMs": 175.863
+      }
+    },
+    "statementLevel": {
+      "20": {
+        "samples": [
+          [
+            57.667,
+            1,
+            30.924
+          ],
+          [
+            18.076,
+            1,
+            5.174
+          ],
+          [
+            8.651,
+            1,
+            2.046
+          ],
+          [
+            15.928,
+            1,
+            5.379
+          ],
+          [
+            11.872,
+            1,
+            3.51
+          ],
+          [
+            12.201,
+            1,
+            3.359
+          ],
+          [
+            12.065,
+            1,
+            4.864
+          ]
+        ],
+        "medianExecutionMs": 12.201,
+        "medianTriggerMs": 4.864
+      },
+      "100": {
+        "samples": [
+          [
+            61.272,
+            1,
+            16.926
+          ],
+          [
+            28.054,
+            1,
+            3.192
+          ],
+          [
+            30.52,
+            1,
+            4.369
+          ],
+          [
+            18.298,
+            1,
+            1.406
+          ],
+          [
+            28.83,
+            1,
+            2.665
+          ],
+          [
+            28.558,
+            1,
+            2.684
+          ],
+          [
+            41.423,
+            1,
+            2.869
+          ]
+        ],
+        "medianExecutionMs": 28.83,
+        "medianTriggerMs": 2.869
+      }
+    },
+    "checks": [
+      "TestStaffing318OriginalLadderMembers 批内含原已发布来源时整笔拒绝，刚发布的来源也不可追加"
+    ]
+  },
+  "rebuildProjection": {
+    "test": "TestStaffing318GradeProjection",
+    "periods": 20,
+    "unchangedRevisions": 19,
+    "recoveredMissingCurrentRows": 1,
+    "previousHistory": "原来源及记录值不变，响应同时带执行读取时的当前头"
+  }
+}

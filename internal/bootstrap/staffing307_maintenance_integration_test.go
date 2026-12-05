@@ -138,7 +138,7 @@ func (s *staffing307) raw(k, id string) map[string]any {
 	query := "SELECT publication FROM staffing.job_published_head WHERE instance_id=$1 AND id=$2"
 	switch k {
 	case "grade":
-		query = "SELECT head FROM staffing.grade WHERE instance_id=$1 AND id=$2"
+		query = "SELECT head FROM staffing.grade_current WHERE instance_id=$1 AND id=$2"
 	case "jobfamily", "jobfunction":
 		query = "SELECT timeline FROM staffing.classification_current WHERE directory_kind=$3 AND instance_id=$1 AND object_id=$2"
 	}

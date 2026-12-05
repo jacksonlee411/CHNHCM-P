@@ -26,8 +26,8 @@ func TestStaffing309OriginalReceiptFieldProjection(t *testing.T) {
 			original, err := json.Marshal(staff.Result{Kind: staff.Grade, SubmissionID: id, Action: "CORRECT", Outcome: "rejected",
 				FailureStatus: 400, Failure: &foundation.Fault{Code: "M03_INVALID_INPUT", Field: field, Message: detail}})
 			must(t, err)
-			f.exec(`INSERT INTO staffing.grade_terminal(instance_id,subject_id,submission_id,digest,result)
-				VALUES($1,$2,$3,decode(repeat('00',32),'hex'),$4::jsonb)`, f.instance, b.subject, id, string(original))
+			f.exec(`INSERT INTO staffing.grade_terminal(instance_id,subject_id,submission_id,digest,result_kind,outcome,result_action,failure_status,failure_code,failure_field,failure_message)
+ VALUES($1,$2,$3,decode(repeat('00',32),'hex'),'grade','rejected','CORRECT',400,'M03_INVALID_INPUT',$4,$5)`, f.instance, b.subject, id, field, detail)
 			for range 2 {
 				got := b.call("POST", "/api/v1/grades/submissions/"+id+"/resolve", nil, "", 200)
 				if got["submissionId"] != id || got["outcome"] != "rejected" || got["action"] != "CORRECT" || got["failureStatus"] != float64(400) || got["replayed"] != true {
@@ -42,7 +42,7 @@ func TestStaffing309OriginalReceiptFieldProjection(t *testing.T) {
 					t.Fatalf("unexpected public failure: %v", failure)
 				}
 			}
-			if f.scalar(`SELECT count(*) FROM staffing.grade_terminal WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3 AND result=$4::jsonb`, f.instance, b.subject, id, string(original)) != 1 {
+			if f.scalar(`SELECT count(*) FROM staffing.grade_receipt_history WHERE catalog_kind='grade' AND instance_id=$1 AND subject_id=$2 AND submission_id=$3 AND result=$4::jsonb`, f.instance, b.subject, id, string(original)) != 1 {
 				t.Fatal("resolving changed the archived terminal")
 			}
 		})

@@ -5377,7 +5377,7 @@
     {
       "id": "CHNHCM-318",
       "title": "职级、职级阶梯及编制额度逐列整改",
-      "path": "docs/plans/318-staffing-column-remediation.md",
+      "path": "docs/archive/plans/318-staffing-column-remediation.md",
       "owner_branch": "wt-dev-d",
       "owner_role": "M03 职级、阶梯与编制额度维护者",
       "owner": null,
@@ -5393,12 +5393,19 @@
         "reviewer": "Codex（本树方案自审）",
         "scope": "按 310、313 和 025 推演办理、历史权限和多个来源共享修订。",
         "result": "accepted",
-        "evidence": "docs/plans/318-staffing-column-remediation.md"
+        "evidence": "docs/archive/plans/318-staffing-column-remediation.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-05",
+        "reason": "D 树 22 个具名字段已通过非空旧库升级、原来源及原回执对账和固定环境复验。"
+      },
+      "archive": {
+        "date": "2026-12-05",
+        "reason": "逐列去向与实库证据已归入 517 和两份 318 验收记录，持续业务合同归 310 和 313。",
+        "previous_path": "docs/plans/318-staffing-column-remediation.md"
+      }
     },
     {
       "id": "CHNHCM-227",
@@ -34830,6 +34837,58 @@
         "limitations": [
           "旧库备份、角色与原始应答留在仓外私有目录。公开附件仅含系统目录、合成示例或摘要。"
         ]
+      },
+      {
+        "path": "docs/verification/318-staffing-grade-columns.md",
+        "related_documents": [
+          "CHNHCM-318",
+          "CHNHCM-517",
+          "CHNHCM-309",
+          "CHNHCM-310",
+          "CHNHCM-313"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "3c5cb27bbbc54c13cc1afb238c4ea6801d0b6b42",
+        "working_tree": "clean",
+        "change_description": "00097 具名字段及逐来源成员、M03 的读写与直接消费者、准确采用和存储准入。",
+        "environment": "公共 wt-dev-d，独立 PostgreSQL 17.10 与 18.6、Go API、桌面 Chromium、45317 固定环境。",
+        "scope": "职级九列、职级阶梯九列，覆盖原操作、历史记录、来源、草稿、原采用和回执。",
+        "results": [
+          {
+            "check": "十八个字段的旧键、类型和空值",
+            "result": "passed",
+            "evidence": "docs/verification/data/318-staffing-columns/grade-shapes.tsv"
+          },
+          {
+            "check": "两类非空原库按实例、来源、提交及序位对账",
+            "result": "passed",
+            "evidence": "docs/verification/data/318-staffing-columns/grade-upgrade.json"
+          },
+          {
+            "check": "同修订的两个来源成员反序及历史英文日志",
+            "result": "passed",
+            "evidence": "docs/verification/data/318-staffing-columns/grade-history.json"
+          },
+          {
+            "check": "非法值、漏回填、修复、重复升级和存储准入",
+            "result": "passed",
+            "evidence": "docs/verification/318-staffing-grade-columns.md"
+          },
+          {
+            "check": "按当前权限重读、下游采用、固定原书签",
+            "result": "passed",
+            "evidence": "docs/verification/318-staffing-grade-columns.md"
+          }
+        ],
+        "limitations": [
+          "固定 45317 的原账号没有三个 M03 入口的获权非空档案。保留这些账号的原权限，非空业务办理在独立数据库及浏览器实测。",
+          "同机较早容量诊断保留其首败和超时记录。正式容量以两台独立托管虚拟机的原始数据核对。"
+        ],
+        "conclusion": "按十八个完整物理列逐项销项。D 树本轮合计 22 列。",
+        "evidence_access": "mixed"
       }
     ]
   },

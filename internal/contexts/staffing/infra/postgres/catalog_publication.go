@@ -15,7 +15,7 @@ func headQuery(k d.Kind) string {
 	if hasPublicationMembers(k) {
 		return "SELECT publication FROM " + table(k) + "_published_head"
 	}
-	return "SELECT head FROM " + table(k)
+	return "SELECT head FROM " + headRelation(k)
 }
 
 func queueCatalogRead(batch *pgx.Batch, instance string, t d.Timeline, r d.Record, end, family any) {

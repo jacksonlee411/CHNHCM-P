@@ -226,15 +226,23 @@ func (u *unit) Terminal(ctx context.Context, k d.Kind, id string) (out app.Store
 		return u.hierarchyTerminal(ctx, id)
 	}
 	var b []byte
-	query := "SELECT digest,result FROM " + table(k) + "_terminal"
-	if k == d.Kind(s.Quota) {
-		query = "SELECT digest,result FROM staffing.quota_receipt"
-	} else if hasPublicationMembers(k) {
-		query = "SELECT digest,receipt FROM " + table(k) + "_receipt"
-	} else if isClassification(k) {
-		query = "SELECT digest,result FROM (SELECT * FROM staffing.classification_receipt WHERE directory_kind=" + classificationTag(k) + ") receipt"
+	args := []any{u.store.Instance, u.guard.Principal().ID, id}
+	where := " WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3"
+	var query string
+	switch {
+	case k == d.Kind(s.Quota):
+		query = "SELECT digest,result FROM staffing.quota_receipt" + where
+	case hasPublicationMembers(k):
+		query = "SELECT digest,receipt FROM " + table(k) + "_receipt" + where
+	case isGradeCatalog(k):
+		query = "SELECT digest,result FROM staffing.grade_receipt_history" + where + " AND catalog_kind=$4"
+		args = append(args, string(k))
+	case isClassification(k):
+		query = "SELECT digest,result FROM staffing.classification_receipt" + where + " AND directory_kind=" + classificationTag(k)
+	default:
+		return out, errors.New("unsupported staffing receipt kind")
 	}
-	e = u.tx.QueryRow(ctx, query+" WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3", u.store.Instance, u.guard.Principal().ID, id).Scan(&out.Digest, &b)
+	e = u.tx.QueryRow(ctx, query, args...).Scan(&out.Digest, &b)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return out, nil
 	}
@@ -260,10 +268,13 @@ func (u *unit) Close(ctx context.Context, k d.Kind, id string, digest []byte, re
 		_, e = u.tx.Exec(ctx, "SELECT "+table(k)+"_close_submission($1,$2,$3,$4,$5)", u.store.Instance, u.guard.Principal().ID, id, digest, b)
 		return e
 	}
-	sql := "INSERT INTO " + table(k) + "_terminal(instance_id,subject_id,submission_id,digest,result) VALUES($1,$2,$3,$4,$5)"
-	if isClassification(k) {
-		sql = "INSERT INTO " + table(k) + "_terminal(instance_id,subject_id,submission_id,digest," + classificationReceiptColumns + ") SELECT $1,$2,$3,$4,r.* FROM staffing.classification_receipt_fields($5::jsonb) r"
+	if isGradeCatalog(k) {
+		return u.closeGrade(ctx, k, id, digest, b)
 	}
+	if !isClassification(k) {
+		return errors.New("unsupported staffing receipt kind")
+	}
+	sql := "INSERT INTO " + table(k) + "_terminal(instance_id,subject_id,submission_id,digest," + classificationReceiptColumns + ") SELECT $1,$2,$3,$4,r.* FROM staffing.classification_receipt_fields($5::jsonb) r"
 	_, e = u.tx.Exec(ctx, sql, u.store.Instance, u.guard.Principal().ID, id, digest, b)
 	return e
 }
@@ -498,15 +509,18 @@ func (u *unit) current(ctx context.Context, k d.Kind, offset, limit int, byCode,
 		outerOrder = " ORDER BY h." + strings.ReplaceAll(order, ",id", ",h.id")
 	}
 	read := table(k) + "_read"
-	value := "r.fact"
-	if hasPublicationMembers(k) {
+	values := `r.fact->>'revision',r.start_date::text,COALESCE(r.end_date::text,''),r.fact->>'type',r.fact->'data',r.fact->'functionEvidence'`
+	if isGradeCatalog(k) {
 		read = table(k) + "_current_record"
-		value = "r.record_value"
+		values = `r.revision::text,r.start_date::text,COALESCE(r.end_date::text,''),r.operation_type,
+  jsonb_strip_nulls(jsonb_build_object('name',r.name,'nameEn',r.name_en,'description',r.description)),NULL::jsonb`
+	} else if hasPublicationMembers(k) {
+		read = table(k) + "_current_record"
+		values = `r.record_value->>'revision',r.start_date::text,COALESCE(r.end_date::text,''),r.record_value->>'type',r.record_value->'data',r.record_value->'functionEvidence'`
 	} else if isClassification(k) {
 		read = "(SELECT * FROM staffing.classification_read WHERE directory_kind=" + classificationTag(k) + ")"
 	}
-	rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.code,h.source_id::text,
- r.record_id::text,`+value+`->>'revision',r.start_date::text,COALESCE(r.end_date::text,''),`+value+`->>'type',`+value+`->'data',`+value+`->'functionEvidence'
+	rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.code,h.source_id::text,r.record_id::text,`+values+`
  FROM `+head+` h JOIN `+read+` r ON r.instance_id=h.instance_id AND r.object_id=h.id AND r.source_id=h.source_id
  WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND ((r.start_date<=$3::date AND (r.end_date IS NULL OR r.end_date>$3::date)) OR (h.first_date>$3::date AND r.start_date=h.first_date))`+outerOrder, u.store.Instance, ent.ID, u.now.In(time.FixedZone("CST", 8*3600)).Format("2006-01-02"))
 	if e != nil {
@@ -699,10 +713,6 @@ func (u *unit) Save(ctx context.Context, p d.Plan, c s.Command, operator access.
 		return u.saveClassification(ctx, t, c, operator)
 	}
 	name := table(t.Kind)
-	b, e := json.Marshal(t)
-	if e != nil {
-		return e
-	}
 	op, e := json.Marshal(c)
 	if e != nil {
 		return e
@@ -712,12 +722,21 @@ func (u *unit) Save(ctx context.Context, p d.Plan, c s.Command, operator access.
 		return e
 	}
 	batch := &pgx.Batch{}
-	if hasPublicationMembers(t.Kind) {
+	var b []byte
+	if isGradeCatalog(t.Kind) {
+		u.queueGradeSource(batch, t, c, op, actor)
+		if t.Kind == d.Grade {
+			return u.saveGrade(ctx, batch, p, c)
+		}
+	} else if hasPublicationMembers(t.Kind) {
+		b, e = json.Marshal(t)
+		if e != nil {
+			return e
+		}
 		batch.Queue("INSERT INTO "+name+"(instance_id,enterprise_id,id,code,source_id,source_no,first_date) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(instance_id,id) DO UPDATE SET source_id=excluded.source_id,source_no=excluded.source_no,first_date=excluded.first_date", u.store.Instance, t.Enterprise, t.ID, t.Code, t.Source, t.Number, t.Records[0].Date)
 		batch.Queue("SELECT "+name+"_write_submission($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", u.store.Instance, t.ID, t.Source, t.Number, u.guard.Principal().ID, c.SubmissionID, c.Digest, op, actor, u.Now())
 	} else {
-		batch.Queue("INSERT INTO "+name+"(instance_id,enterprise_id,id,code,source_id,source_no,first_date,head) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(instance_id,id) DO UPDATE SET source_id=excluded.source_id,source_no=excluded.source_no,first_date=excluded.first_date,head=excluded.head", u.store.Instance, t.Enterprise, t.ID, t.Code, t.Source, t.Number, t.Records[0].Date, b)
-		batch.Queue("INSERT INTO "+name+"_source(instance_id,object_id,source_id,source_no,subject_id,submission_id,digest,snapshot,operation,operator,recorded_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", u.store.Instance, t.ID, t.Source, t.Number, u.guard.Principal().ID, c.SubmissionID, c.Digest, b, op, actor, u.Now())
+		return errors.New("unsupported staffing timeline kind")
 	}
 	if t.Kind == d.Position && len(p.Before.Records) == 0 {
 		batch.Queue("INSERT INTO staffing.position_intake(instance_id,position_id,source_id,period) VALUES($1,$2,$3,daterange($4::date,NULL,'[)'))", u.store.Instance, t.ID, t.Source, t.Records[0].Date)
@@ -745,10 +764,10 @@ func (u *unit) Save(ctx context.Context, p d.Plan, c s.Command, operator access.
 		if e != nil {
 			return e
 		}
-		if hasPublicationMembers(t.Kind) {
-			batch.Queue("SELECT "+name+"_write_revision($1,$2,$3,$4,$5,$6)", u.store.Instance, t.ID, r.ID, r.Revision, t.Source, rb)
+		if isGradeCatalog(t.Kind) {
+			u.queueGradeRevision(batch, t, r, rb)
 		} else {
-			batch.Queue("INSERT INTO "+name+"_revision VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING", u.store.Instance, t.ID, r.ID, r.Revision, t.Source, rb)
+			batch.Queue("SELECT "+name+"_write_revision($1,$2,$3,$4,$5,$6)", u.store.Instance, t.ID, r.ID, r.Revision, t.Source, rb)
 		}
 		var end, family any
 		if r.End != "" {
@@ -757,15 +776,14 @@ func (u *unit) Save(ctx context.Context, p d.Plan, c s.Command, operator access.
 		if r.Data["jobFamilyId"] != "" {
 			family = r.Data["jobFamilyId"]
 		}
-		queueRead(batch, t.Kind, u.store.Instance, t, r, end, family, rb)
+		queueRead(batch, t.Kind, u.store.Instance, t, r, end, family)
 	}
 	memberCopies := u.queueMemberCopies(batch, t, p.Before)
-	if hasPublicationMembers(t.Kind) {
+	if isGradeCatalog(t.Kind) {
+		u.queueGradePublication(batch, t, c)
+	} else {
 		batch.Queue("SELECT "+name+"_write_members($1,$2,$3,$4::jsonb->'records')", u.store.Instance, t.ID, t.Source, b)
 		batch.Queue("INSERT INTO "+name+"_outbox(instance_id,object_id,source_id,event_type,event_action) VALUES($1,$2,$3,$4,$5)", u.store.Instance, t.ID, t.Source, "staffing."+string(t.Kind)+".changed", c.Input.Action)
-	} else {
-		event, _ := json.Marshal(map[string]any{"type": "staffing." + string(t.Kind) + ".changed", "objectId": t.ID, "sourceVersion": t.Source, "sourceNumber": t.Number, "action": c.Input.Action, "submissionId": c.SubmissionID})
-		batch.Queue("INSERT INTO "+name+"_outbox VALUES($1,$2,$3,$4)", u.store.Instance, t.ID, t.Source, event)
 	}
 	if t.Kind == d.Position && p.Before.ID == "" {
 		batch.Queue("INSERT INTO staffing.quota_control VALUES($1,$2,$3,$4)", u.store.Instance, t.ID, t.Source, t.Records[0].Date)
@@ -802,11 +820,15 @@ func (u *unit) Save(ctx context.Context, p d.Plan, c s.Command, operator access.
 }
 func (u *unit) Sources(ctx context.Context, k d.Kind, id string) ([]app.Source, error) {
 	name := table(k)
-	query := "SELECT snapshot,operation,operator,recorded_at FROM " + name + "_source WHERE instance_id=$1 AND object_id=$2 ORDER BY source_no DESC"
-	if hasPublicationMembers(k) {
-		query = "SELECT v.publication,d.command,d.actor,s.recorded_at FROM " + name + "_source s JOIN " + name + "_publication v USING(instance_id,object_id,source_id) JOIN " + name + "_submission_details d USING(instance_id,object_id,source_id) WHERE s.instance_id=$1 AND s.object_id=$2 ORDER BY s.source_no DESC"
+	var query string
+	if isGradeCatalog(k) {
+		query = "SELECT snapshot,input_action,operator,recorded_at FROM " + table(k) + "_timeline WHERE instance_id=$1 AND object_id=$2 ORDER BY source_no DESC"
+	} else if hasPublicationMembers(k) {
+		query = "SELECT v.publication,coalesce(d.command#>>'{Input,action}', ''),d.actor,s.recorded_at FROM " + name + "_source s JOIN " + name + "_publication v USING(instance_id,object_id,source_id) JOIN " + name + "_submission_details d USING(instance_id,object_id,source_id) WHERE s.instance_id=$1 AND s.object_id=$2 ORDER BY s.source_no DESC"
 	} else if isClassification(k) {
-		query = `SELECT t.timeline,s.operation,s.operator,s.recorded_at FROM staffing.classification_source s JOIN staffing.classification_timeline t USING(directory_kind,instance_id,object_id,source_id) WHERE directory_kind=` + classificationTag(k) + ` AND instance_id=$1 AND object_id=$2 ORDER BY s.source_no DESC`
+		query = `SELECT t.timeline,coalesce(s.operation#>>'{Input,action}', ''),s.operator,s.recorded_at FROM staffing.classification_source s JOIN staffing.classification_timeline t USING(directory_kind,instance_id,object_id,source_id) WHERE directory_kind=` + classificationTag(k) + ` AND instance_id=$1 AND object_id=$2 ORDER BY s.source_no DESC`
+	} else {
+		return nil, errors.New("unsupported staffing timeline kind")
 	}
 	rows, e := u.tx.Query(ctx, query, u.store.Instance, id)
 	if e != nil {
@@ -816,14 +838,11 @@ func (u *unit) Sources(ctx context.Context, k d.Kind, id string) ([]app.Source, 
 	out := []app.Source{}
 	for rows.Next() {
 		var v app.Source
-		var b, c, a []byte
-		if e = rows.Scan(&b, &c, &a, &v.RecordedAt); e != nil {
+		var b, a []byte
+		if e = rows.Scan(&b, &v.Action, &a, &v.RecordedAt); e != nil {
 			return nil, e
 		}
 		if v.Timeline, e = decode(b, k); e != nil {
-			return nil, e
-		}
-		if e = json.Unmarshal(c, &v.Command); e != nil {
 			return nil, e
 		}
 		if e = json.Unmarshal(a, &v.Operator); e != nil {
@@ -844,14 +863,18 @@ func (u *unit) Sources(ctx context.Context, k d.Kind, id string) ([]app.Source, 
 }
 func (u *unit) Draft(ctx context.Context, k d.Kind, id string, locking bool) (v app.Draft, found bool, e error) {
 	name := table(k)
-	query := "query"
+	var query string
 	relation := name + "_selection t"
 	if hasPublicationMembers(k) {
 		query = "v.criteria"
 		relation += " JOIN " + name + "_selection_criteria v USING(instance_id,session_id,id)"
+	} else if isGradeCatalog(k) {
+		query = "jsonb_strip_nulls(jsonb_build_object('q',t.filter_keyword,'status',t.filter_status,'filterField',t.filter_field,'filterOperator',t.filter_operator,'filterValue',t.filter_value,'sort',t.filter_sort,'page',t.filter_page,'pageSize',t.filter_page_size))"
 	} else if isClassification(k) {
 		query = "q.query"
 		relation += " JOIN (SELECT * FROM staffing.classification_draft WHERE directory_kind=" + classificationTag(k) + ") q USING(instance_id,session_id,id)"
+	} else {
+		return v, false, errors.New("unsupported staffing draft kind")
 	}
 	sql := "SELECT t.revision::text,t.business_date::text," + query + ",t.members::text[],t.excluded::text[],t.expires_at,t.cancelled FROM " + relation + " WHERE t.instance_id=$1 AND t.session_id=$2 AND t.id=$3"
 	if locking {
@@ -883,9 +906,16 @@ func (u *unit) SaveDraft(ctx context.Context, k d.Kind, v app.Draft) error {
 		_, e = u.tx.Exec(ctx, "SELECT "+table(k)+"_save_selection($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", u.store.Instance, u.guard.Principal().SessionID, v.DraftID, v.Revision, v.BusinessAt, b, v.Members, v.ExcludedIDs, v.Expiry, v.Cancelled)
 		return e
 	}
-	sql := "INSERT INTO " + table(k) + "_selection(instance_id,session_id,id,revision,business_date,query,members,excluded,expires_at,cancelled) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)"
+	var sql string
 	if isClassification(k) {
 		sql = "INSERT INTO " + table(k) + "_selection(instance_id,session_id,id,revision,business_date,members,excluded,expires_at,cancelled," + classificationQueryColumns + ") SELECT $1,$2,$3,$4,$5,$7,$8,$9,$10,q.* FROM staffing.classification_query_fields($6::jsonb) q"
+	} else if isGradeCatalog(k) {
+		sql = "INSERT INTO " + table(k) + `_selection(instance_id,session_id,id,revision,business_date,members,excluded,expires_at,cancelled,
+ filter_keyword, filter_status, filter_field, filter_operator, filter_value, filter_sort, filter_page,
+ filter_page_size)
+ SELECT $1,$2,$3,$4,$5,$7,$8,$9,$10,v.* FROM staffing.grade_filter_values($6::jsonb) v`
+	} else {
+		return errors.New("unsupported staffing draft kind")
 	}
 	sql += " ON CONFLICT(instance_id,session_id,id) DO UPDATE SET revision=excluded.revision,excluded=excluded.excluded,cancelled=excluded.cancelled"
 	_, e = u.tx.Exec(ctx, sql, u.store.Instance, u.guard.Principal().SessionID, v.DraftID, v.Revision, v.BusinessAt, b, v.Members, v.ExcludedIDs, v.Expiry, v.Cancelled)
