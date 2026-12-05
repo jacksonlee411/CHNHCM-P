@@ -30,6 +30,7 @@ func TestStaffing310Capacity(t *testing.T) {
 	}
 	started := time.Now()
 	h := staffingSetup307(t)
+	setupLogin := time.Now()
 	f := h.f
 	grades := []map[string]any{}
 	for i := 0; i < 1000; i++ {
@@ -71,11 +72,7 @@ func TestStaffing310Capacity(t *testing.T) {
 			entry.objects[i] = v
 		}
 	}
-	admins, readers := []*browser{}, []*browser{}
-	for i := 0; i < 20; i++ {
-		admins = append(admins, f.login("admin", f.password))
-		readers = append(readers, f.login("reader", f.readPassword))
-	}
+	admins, readers := gradeCapacitySessions(f, setupLogin)
 	report := []capacity310{}
 	measure := func(name string, sessions int, target float64, operation func(int, int) error) {
 		t.Helper()
