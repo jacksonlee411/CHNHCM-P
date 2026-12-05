@@ -96,3 +96,13 @@ cmp before.tsv after.tsv
 逐请求计时发现，旧容量程序以一个同时活动会话为 20 会话组预热。计时开始时连接池有 1 个连接，并发计时期间扩到 12 个。最慢的 20 次请求全部在首批 0.5 毫秒内发起。修复 `bafdf60351d72075242e2b469476b1d31a486a1e` 按各组的实际并发度完成 20 次预热，单列首次并发成本，随后完整计时 200 次。首次按此口径测得全名录 339.41 毫秒，旧号和保存分别为 766.51 和 779.94 毫秒，均留作首败。同机复验时按组核对预热、实际 HTTP、错误、耗时和分位。[六条人员链路](../../tests/integration/personnel_capacity_test.go) · [九栏档案链路](../../tests/integration/personnel_nine_sections_capacity_test.go)
 
 受测版本为 `bafdf60351d72075242e2b469476b1d31a486a1e`。命令为 `CHNHCM_PERSONNEL_CAPACITY=1 go test -tags=integration -timeout=30m ./tests/integration -run '^(TestPersonnelCapacity|TestPersonnelNineSectionsCapacity)$' -count=1 -v`。Go 1.26.0，Linux amd64，8 个可用 CPU，16 GiB 内存，PostgreSQL 18.6，产品池上限 12。两个根用例的一会话和二十会话均通过。合计 400 次预热、4,000 次计时操作，计时阶段实际发出 7,600 次 HTTP 请求，错误数 0。20 会话全名录首次并发 P95 为 704.63 毫秒，预热后的 200 次为 381.67 毫秒。旧号定位为 288.68 毫秒，更正、回执和详情全链路为 266.08 毫秒，单列保存至回执为 216.91 毫秒。真实授权范围、末页和旧号独立预期、原栏目及其旧修订一并核对。[40 组分项实测](data/518-personnel-employment/directory-capacity.tsv)
+
+<a id="merged-policy-ledger"></a>
+
+## 6 已交付 00093 与人员、任职及录用的合流
+
+E 的 PR #86 合并至 `13d652313d32636c2877066675d13bb580900749`。在 PostgreSQL 18.6 用这版正式 upgrader 对新装和 00089 持久库副本各跑两次，共有 90 个正版本，004 目录有 129 列。与 F 的 00089 主线逐列相比，仅退出 `staffing.assignment_policy_member.fact`。[PR #86](https://github.com/jacksonlee411/CHNHCM-P/pull/86) · [E 合并的主线检查](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47473187469) · [129 列完整目录](data/518-personnel-employment/main-00089-00093.tsv)
+
+合流提交 `3f67ce4699985ed7fbb9747b0eb0c7db0df2d12c` 保留了 00093 的旧列与具名列准入、原来源的不可变约束，以及 F 三个迁移的准入和原件。复查共享的人员办理岗位输入、sqlc 及原分工登记。93 个正版本为 00001–00089 加 00093、00095、00100、00104。新装和带历史旧库各经正式 upgrader 两次后均为 10 个 schema、96 张含 JSON 类列的表、111 列，目录 SHA-256 为 `2c9ae69339c6475ff457053fc56f75b7bb32137f4bcb85df966d00d7caca61b4`。相对 129 列主线仅退出第 2 节列出的 18 列。[111 列完整目录](data/518-personnel-employment/after-f-and-00093.tsv) · [账本准入和分叉复验](../../internal/bootstrap/t07_storage_admission_integration_test.go#L76)
+
+另以两份带相同业务原件的独立备份验证先后次序。一份来自 E 主线的 90 个正版本，另一份来自 F 单独受测的 92 个正版本。第一次并行检查误将尚在新装中的库当作终态对照。改为各路径独立核对预期账本及完整原键，再与已完成的新装库复核。两份库同库重跑后都补齐至 93 个正版本。逐行对照 109 个签发规则成员（实例、规则、签发版、记录和修订）及 452 项人员、任职、录用原件与成员。规则成员 SHA-256 为 `2082d92702ca6dacd1142703bfbbb75c4014c34e4cfe3364b4bd0e7e9257d8af`，452 项摘要与第 2 节一致。[原成员与修订的迁移核对](../../db/migrations/00093_assignment_policy_columns.sql) · [人员、任职和录用的逐键查询](data/518-personnel-employment/original-row-digests.sql)
