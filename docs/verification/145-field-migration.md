@@ -53,6 +53,12 @@ B 固定环境原卷停在 00058，有 4 个法律实体和 4 份历史块，用
 
 产品提交 `f3959c0ddfeb2d2ea90882ad60679189fbf9bccf` 在本次打开的应用菜单末尾加入新获权入口，按当前权限移除失权入口；重新打开时使用当时的标准应用顺序。以原操作连续 4 次在原坐标进入工资工作台。永久浏览器回归使用真实权限响应，还核对了重开菜单时的次序。以 `make smoke SMOKE_PROFILE=smoke-517b-menu-targets SMOKE_FIXED_WEB=1` 在 Chromium 将新回归、工资首次进入及目录四类办理共跑两轮，合计 13 例通过，包括 5 个企业前置及 100%、原生 200% 的目录返回。共用入口、工资和目录外的业务读取沿用第 3 节及 4.2 节证据。[应用菜单](../../packages/ui/src/components/AppNavigation.tsx) · [真实工资入口回归](../../tests/e2e/payroll223.spec.ts)
 
+### 4.4 与 A 的支付主体及税费原件联验
+
+A 的 [00092 候选](https://github.com/jacksonlee411/CHNHCM-P/pull/85) 保存评估、参缴义务确认时的主体用途和声明。以 A 的 `568ce588fe9c27151b4c3813a3bfe3981e2e249f` 和 B 的 `f3959c0ddfeb2d2ea90882ad60679189fbf9bccf` 在私有副本合并存储准入。含 00089、00092 的 A 账本升级后有 127 列，原先为 128 列，差集只有用途成员的 `fact`。4 份来源、9 个成员按原标识和顺序逐行相同。原用途与声明用于当期支付资格，工资组及已经确认的结算按各自的原采用、原修订查回。
+
+在同一产品上实跑 6 个 PostgreSQL 用例，覆盖获权首日的支付主体、旧未支付期间、双支付主体封存、原税费确认时刻、税费旧账本升级，以及原件重送和权限。各用例通过。这里的 128 → 127 以 A 的独立候选为基线。[原账本、摘要、双方版本及用例](data/145-columns/payer-and-statutory-compatibility.json)
+
 ## 5 职务系列与职类的迁移和读写复审
 
 本批受评起点 c60ff2e0，M03 产品提交 d41cc469。两个目录使用各自的原实例、对象和来源。每份来源保存有序成员，即使修订在前一份来源产生，也按本份来源的成员号还原。当前读模的来源和记录受成员外键保护。原提交仍按主体、提交号、摘要处理。目录输出、职务原采用及薪酬计划以原来源和该成员的确切修订取值。具名 SQL 字段装配成现有 Go 传输结构。经办摘要中的原 RFC3339 文本须保留其时区和小数位，登记时刻仍由原来源上的 timestamptz 提供。[迁移 00099](../../db/migrations/00099_staffing_classification_relations.sql) · [正常写入](../../internal/contexts/staffing/infra/postgres/classification.go) · [列表、读模重建与下游](../../db/queries/staffing/queries.sql)
