@@ -113,3 +113,12 @@ go test -tags=integration -count=1 -timeout=35m -v -run '^(TestAccessGrantWorksp
 | 00089、00093 | 325 表 3,159 行，129 个目录列 | 只增加 A 的六条账本。24 个退出列逐项等于 517 分配给 A 的 22 个基线和两个增项，新增列数为零。 |
 
 两条路径和独立新装库均连续运行两次。三份完整目录逐字相同，共 105 列，SHA-256 为 `a9ec9a9b6fb6792f723df4a4c4b3864aa1c356d306bf64a2d76d6201e3e93547`。[汇合后的逐列目录](data/037-column-remediation/after-00089-00093-00109.tsv)
+
+在汇合产品上，任职准入、已采用规则的删除、主体用途起日、工资原件回填、连续封存和履行五个 DB/API 根通过。双岗授权首次运行在初始化国家目录时遇到 SQLSTATE 57014，该次没有进入授权场景。单独重跑时，先撤权和先保存均得到预期结果，代理到期后新增试算与回执为零，但客户端未收到 HTTP 响应。该用例原设的代理期与浏览器客户端超时均为 10 秒。
+
+`a810bd0ae0fcafa244a12fab9569b42519756e86` 将样本代理期设为 5 秒，继续以数据库保存的实际截止时刻放行业务锁，并单独报告传输错误。用原 HTTP 客户端连续运行两次，两次均在库中截止时刻之后放锁，返回 403，新增试算和批回执均为零。先保存均返回 200，新增两份试算和一份回执。两轮合计 164.673 秒。前一批的法律实体删除回执用例在 00093 汇合候选上按原超时独立复验，12.9 秒查回被删原件与接管资料，连同五个浏览器前置全部通过。[双岗并发用例](../../internal/bootstrap/payroll_attribution_integration_test.go) · [删除回执原测试](../../tests/e2e/delete-history-support.ts)
+
+```sh
+go test -tags=integration -v -count=1 -timeout=25m -run '^(TestHire400Readiness|TestAssignmentPolicy408DeleteAdoptedFirstRow|TestPayrollScopeColumnRecovery037|TestPayrollAttribution036|TestContinuousSettlement226|TestPayrollPayerPurposeAtGrantStart036)$' ./internal/bootstrap
+go test -tags=integration -v -count=2 -timeout=20m -run '^TestPayrollAttribution036$' ./internal/bootstrap
+```
