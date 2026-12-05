@@ -45,6 +45,22 @@ func insertLegacyStatutory(t *testing.T, pool *pgxpool.Pool, table, instance str
 	must(t, err)
 }
 
+func originalColumnsUpgrader(t *testing.T, pool *pgxpool.Pool) func() (string, error) {
+	t.Helper()
+	ctx := t.Context()
+	bin := filepath.Join(t.TempDir(), "upgrader")
+	cmd := exec.CommandContext(ctx, "go", "build", "-o", bin, "../../cmd/upgrader")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build upgrader: %v %s", err, out)
+	}
+	return func() (string, error) {
+		cmd := exec.CommandContext(ctx, bin, "-mode", "migrate")
+		cmd.Env = append(os.Environ(), "CHNHCM_ADMIN_DATABASE_URL="+pool.Config().ConnString())
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+}
+
 func TestStatutoryOriginalsUpgrade(t *testing.T) {
 	ctx := t.Context()
 	pool := newStaffingMigrationPool(t)
@@ -72,17 +88,7 @@ func TestStatutoryOriginalsUpgrade(t *testing.T) {
 			expected = append(expected, original{domain.kind, record["revision"].(string), want})
 		}
 	}
-	bin := filepath.Join(t.TempDir(), "upgrader")
-	cmd := exec.CommandContext(ctx, "go", "build", "-o", bin, "../../cmd/upgrader")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build upgrader: %v %s", err, out)
-	}
-	migrate := func() (string, error) {
-		cmd := exec.CommandContext(ctx, bin, "-mode", "migrate")
-		cmd.Env = append(os.Environ(), "CHNHCM_ADMIN_DATABASE_URL="+pool.Config().ConnString())
-		out, err := cmd.CombinedOutput()
-		return string(out), err
-	}
+	migrate := originalColumnsUpgrader(t, pool)
 	// Simulate an unsupported historical field and a source membership that
 	// cannot be paired. Keep the old data until the complete migration succeeds.
 	_, err := pool.Exec(ctx, `ALTER TABLE tax.assessment DISABLE TRIGGER immutable_assessment;

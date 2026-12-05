@@ -950,22 +950,41 @@ type ContributionSettlementOutbox struct {
 }
 
 type CostCommandReceipt struct {
-	InstanceID string
-	SubjectID  string
-	RequestID  string
-	Digest     []byte
-	Fact       []byte
+	InstanceID       string
+	SubjectID        string
+	RequestID        string
+	Digest           []byte
+	JournalID        *string
+	PeriodMonth      pgtype.Date
+	PostingJournalID *string
 }
 
 type CostJournal struct {
-	InstanceID   string
-	ID           string
-	ResultID     string
-	PersonID     string
-	PeriodID     string
-	PostingMonth pgtype.Date
-	Fact         []byte
-	Ordinal      *int64
+	InstanceID    string
+	ID            string
+	ResultID      string
+	PersonID      string
+	PeriodID      string
+	PostingMonth  pgtype.Date
+	Ordinal       *int64
+	EntryCount    int32
+	BusinessMonth pgtype.Date
+	Channel       string
+}
+
+type CostJournalEntry struct {
+	InstanceID      string
+	ID              string
+	Position        int32
+	MemberCount     int32
+	LineID          string
+	AssignmentID    string
+	PayerID         string
+	Item            string
+	Cents           int64
+	DeltaCents      int64
+	PreviousLine    *string
+	PreviousJournal *string
 }
 
 type CostPeriodState struct {
@@ -983,13 +1002,25 @@ type CostPostingReceipt struct {
 	RecordedAt pgtype.Timestamptz
 }
 
+type CostSettlementAmount struct {
+	InstanceID   string
+	Source       string
+	EventID      string
+	Position     int32
+	MemberCount  int32
+	AssignmentID string
+	PayerID      string
+	Item         string
+	Cents        int64
+}
+
 type CostSettlementInbox struct {
 	InstanceID     string
 	Source         string
 	EventID        string
 	ResultID       string
 	SourceRevision string
-	Amounts        []byte
+	AmountCount    *int32
 }
 
 type LiveRoleBinding struct {
@@ -1809,8 +1840,22 @@ type PaymentAttempt struct {
 	ResultID   string
 	PersonID   string
 	PeriodID   string
-	Lines      []byte
 	RecordedAt pgtype.Timestamptz
+	LineCount  int32
+}
+
+type PaymentAttemptLine struct {
+	InstanceID    string
+	ID            string
+	Position      int32
+	MemberCount   int32
+	LineID        string
+	AssignmentID  string
+	PayerID       string
+	PayerName     *string
+	Cents         int64
+	CreditedCents int64
+	ReturnedCents *int64
 }
 
 type PaymentChannelReply struct {
@@ -1826,11 +1871,15 @@ type PaymentChannelReply struct {
 }
 
 type PaymentCommandReceipt struct {
-	InstanceID string
-	SubjectID  string
-	RequestID  string
-	Digest     []byte
-	Fact       []byte
+	InstanceID   string
+	SubjectID    string
+	RequestID    string
+	Digest       []byte
+	AttemptID    string
+	Channel      string
+	Status       string
+	LineCount    int32
+	HistoryCount int32
 }
 
 type PaymentObservation struct {
@@ -1858,11 +1907,45 @@ type PaymentPayrollRecovery struct {
 	RecordedAt pgtype.Timestamptz
 }
 
+type PaymentReceiptLine struct {
+	InstanceID    string
+	SubjectID     string
+	RequestID     string
+	Position      int32
+	MemberCount   int32
+	AttemptID     string
+	LineID        string
+	CreditedCents int64
+	ReturnedCents *int64
+}
+
+type PaymentReceiptObservation struct {
+	InstanceID    string
+	SubjectID     string
+	RequestID     string
+	Position      int32
+	MemberCount   int32
+	AttemptID     string
+	ObservationID *string
+	RecoveryID    *string
+}
+
 type PaymentSettlementInbox struct {
 	InstanceID string
 	EventID    string
 	ResultID   string
-	Payees     []byte
+	PayeeCount *int32
+}
+
+type PaymentSettlementPayee struct {
+	InstanceID   string
+	EventID      string
+	Position     int32
+	MemberCount  int32
+	AssignmentID string
+	PayerID      string
+	PayerName    *string
+	Cents        int64
 }
 
 type PayrollAdoption struct {

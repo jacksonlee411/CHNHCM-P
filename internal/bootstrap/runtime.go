@@ -533,12 +533,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[92::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[92,101]::bigint[]
           OR ($1 AND (
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,92]::bigint[]
+              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,92,101]::bigint[]
               AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
               AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
               AND (NOT (88=ANY(versions)) OR 86=ANY(versions))
@@ -610,6 +610,29 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 ('purpose_version','uuid'),('declaration_revision','uuid')) c(name,typ)
             LEFT JOIN pg_attribute a ON a.attrelid=to_regclass(b.rel) AND a.attname=c.name AND NOT a.attisdropped
             WHERE CASE WHEN 92=ANY(versions) THEN a.atttypid IS DISTINCT FROM c.typ::regtype OR NOT a.attnotnull ELSE a.attname IS NOT NULL END)
+          AND NOT EXISTS (SELECT FROM (VALUES ('payment.attempt','lines',75,'line_count','payment.attempt_line'),
+            ('payment.command_receipt','fact',75,'history_count','payment.receipt_observation'),
+            ('payment.settlement_inbox','payees',77,'payee_count','payment.settlement_payee'),
+            ('cost.journal','fact',75,'entry_count','cost.journal_entry'),
+            ('cost.command_receipt','fact',75,'journal_id','cost.posting_receipt'),
+            ('cost.settlement_inbox','amounts',77,'amount_count','cost.settlement_amount')) b(rel,legacy,origin,col,detail)
+            WHERE (origin=ANY(versions) AND NOT 101=ANY(versions))<>EXISTS(SELECT FROM pg_attribute
+               WHERE attrelid=to_regclass(rel) AND attname=legacy AND NOT attisdropped AND atttypid='jsonb'::regtype)
+               OR (101=ANY(versions))<>EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname=col AND NOT attisdropped
+                  AND atttypid=CASE WHEN col='journal_id' THEN 'uuid'::regtype ELSE 'integer'::regtype END)
+               OR (col<>'journal_id' AND (101=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(detail) AND tgname='immutable_fact' AND tgenabled='O')))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('payment.receipt_line','credited_cents','bigint'),('payment.receipt_line','returned_cents','bigint'),
+            ('payment.receipt_observation','attempt_id','uuid'),('payment.receipt_observation','recovery_id','uuid'),
+            ('payment.attempt_line','line_id','uuid'),('payment.settlement_payee','cents','bigint'),
+            ('cost.settlement_amount','item','text'),('cost.journal_entry','previous_journal','uuid'),
+            ('cost.journal_entry','delta_cents','bigint'),('cost.command_receipt','posting_journal_id','uuid')
+            ) c(rel,col,typ) WHERE (101=ANY(versions))<>EXISTS (SELECT FROM pg_attribute
+                WHERE attrelid=to_regclass(rel) AND attname=col AND atttypid=typ::regtype AND NOT attisdropped))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['payment.attempt','payment.settlement_inbox','payment.command_receipt',
+                'cost.journal','cost.settlement_inbox']) t(rel) WHERE (101=ANY(versions))<>EXISTS
+            (SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='complete_members' AND tgenabled='O'
+              AND tgdeferrable AND tginitdeferred))
           -- tgtype 25 is the AFTER ROW trigger for UPDATE and DELETE.
           AND (88=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate')
             AND tgname='immutable_management_mandate' AND tgtype=25 AND tgenabled='O' AND tgfoid=to_regprocedure('access.protect_management_mandate()'))
