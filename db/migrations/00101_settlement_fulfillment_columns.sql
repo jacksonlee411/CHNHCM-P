@@ -2,7 +2,7 @@
 LOCK TABLE payment.attempt, payment.settlement_inbox, payment.command_receipt,
            cost.journal, cost.settlement_inbox, cost.command_receipt IN ACCESS EXCLUSIVE MODE;
 -- +goose StatementBegin
-CREATE FUNCTION pg_temp.invalid_fulfillment_fields(v jsonb, shape jsonb, path text)
+CREATE OR REPLACE FUNCTION pg_temp.invalid_fulfillment_fields(v jsonb, shape jsonb, path text)
 RETURNS SETOF text LANGUAGE plpgsql AS $$
 DECLARE
     k text;
@@ -411,6 +411,8 @@ END $$;
 -- +goose StatementEnd
 CREATE CONSTRAINT TRIGGER complete_members AFTER INSERT ON payment.command_receipt DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION payment.check_command_receipt_members();
+
+DROP FUNCTION pg_temp.invalid_fulfillment_fields(jsonb,jsonb,text);
 
 -- +goose Down
 SELECT 1/0;
