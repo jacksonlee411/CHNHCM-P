@@ -76,6 +76,8 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"worktime_publication_release", "00089", nil},
+		{"standalone_purpose_columns", "00088", []string{"00094"}},
 		{"main_before_document_columns", "00086", []string{"00088"}},
 		{"personnel_document_release", "00079", []string{"00081", "00083", "00084", "00085", "00087"}},
 		{"merged_before_mandate_revocation", "00086", nil},
@@ -347,6 +349,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},
+		{"publication_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=89`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(89,true)`},
 		{"missing_purpose_target", `ALTER TABLE organization.legal_purpose_member RENAME COLUMN target_id TO missing_target`, `ALTER TABLE organization.legal_purpose_member RENAME COLUMN missing_target TO target_id`},
 		{"purpose_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=94`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(94,true)`},
 		{"missing_document_country_revision", `ALTER TABLE personnel.document_payload RENAME COLUMN issuing_country_revision TO missing_revision`, `ALTER TABLE personnel.document_payload RENAME COLUMN missing_revision TO issuing_country_revision`},

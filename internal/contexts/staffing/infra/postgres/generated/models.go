@@ -3568,15 +3568,32 @@ type TaxSettlementOutbox struct {
 }
 
 type WorktimePublication struct {
-	InstanceID   string
-	Revision     string
-	AssignmentID string
-	Month        pgtype.Date
-	Kind         string
-	Version      int64
-	SubjectID    string
-	RequestID    string
-	Digest       []byte
-	Fact         []byte
-	RecordedAt   pgtype.Timestamptz
+	InstanceID          string
+	Revision            string
+	AssignmentID        string
+	Month               pgtype.Date
+	Kind                string
+	Version             int64
+	SubjectID           string
+	RequestID           string
+	Digest              []byte
+	RecordedAt          pgtype.Timestamptz
+	PreviousRevision    pgtype.UUID
+	AssignmentSource    string
+	PersonID            string
+	Unit                string
+	Days                int32
+	AbsenceRevision     pgtype.UUID
+	OperatorName        string
+	PublishedSecond     pgtype.Timestamptz
+	PublishedNanosecond int32
+	DateCount           pgtype.Int4
+}
+
+type WorktimePublicationDate struct {
+	InstanceID string
+	Revision   string
+	DateCount  int32
+	Ordinal    int32
+	ActualDate pgtype.Date
 }
