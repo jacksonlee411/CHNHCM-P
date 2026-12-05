@@ -74,6 +74,17 @@ func restoreGrantPredecessor(f *fixture) {
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
+	t.Run("assignment_policy_requires_88", func(t *testing.T) {
+		pool := newStaffingMigrationPool(t)
+		prior := hireMigrationSet(t, func(version string) bool {
+			return version <= "00087" || version == "00093"
+		})
+		must(t, bootstrap.Migrate(t.Context(), pool, prior))
+		if err := bootstrap.Migrate(t.Context(), pool, migrations.Files); err == nil || !strings.Contains(err.Error(), "refusing to migrate") {
+			t.Fatalf("upgrading 00093 without its 00088 prerequisite: %v", err)
+		}
+		checkAppliedMigrations(t, pool, prior)
+	})
 	for _, tc := range []struct {
 		name, prefix string
 		extra        []string

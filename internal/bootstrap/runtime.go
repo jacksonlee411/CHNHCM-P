@@ -539,6 +539,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
               AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89,93,95,100,104]::bigint[]
+              AND (NOT (93=ANY(versions)) OR 88=ANY(versions))
               AND (NOT (95=ANY(versions)) OR 87=ANY(versions))
               AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
               AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
