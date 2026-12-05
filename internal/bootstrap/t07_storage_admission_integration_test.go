@@ -76,6 +76,11 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"worktime_publication_release", "00089", nil},
+		{"raise_relations_before_worktime", "00088", []string{"00090"}},
+		{"raise_relations_with_worktime", "00090", nil},
+		{"assignment_policy_before_worktime", "00088", []string{"00093"}},
+		{"assignment_policy_with_worktime", "00089", []string{"00093"}},
 		{"main_before_document_columns", "00086", []string{"00088"}},
 		{"personnel_document_release", "00079", []string{"00081", "00083", "00084", "00085", "00087"}},
 		{"merged_before_mandate_revocation", "00086", nil},

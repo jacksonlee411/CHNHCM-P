@@ -34210,6 +34210,11 @@
             "check": "正式迁移回滚后逐列报告两个原引用，三套旧账本、两种数据库版本及原址回执复核通过。",
             "result": "passed",
             "evidence": "docs/verification/data/227-compensation-relations/raise-final-checks.json"
+          },
+          {
+            "check": "E 的两条占编规则账本和 C 调薪、工时旧库分别带原件升级两次，在最新主线复核 004 差集、两种数据库版本及原址。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-joined-34292f02.json"
           }
         ],
         "limitations": [
