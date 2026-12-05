@@ -533,12 +533,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[92::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[92::bigint]
           OR ($1 AND (
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,92]::bigint[]
+              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89,92]::bigint[]
               AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
               AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
               AND (NOT (88=ANY(versions)) OR 86=ANY(versions))
@@ -627,6 +627,21 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('personnel.document_payload') AND a.attname=col.name AND NOT a.attisdropped
             WHERE CASE WHEN 31=ANY(versions) AND col.legacy<>(87=ANY(versions))
                        THEN a.atttypid IS DISTINCT FROM col.typ::regtype ELSE a.attname IS NOT NULL END)
+          AND (89=ANY(versions))=(to_regclass('worktime.publication_date') IS NOT NULL)
+          AND (89=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('worktime.publication_date')
+            AND tgname='immutable_publication_date' AND tgenabled='O')
+          AND NOT EXISTS (SELECT FROM (VALUES ('instance_id','uuid'),('revision','uuid'),('date_count','integer'),
+            ('ordinal','integer'),('actual_date','date')) col(name,typ)
+            LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('worktime.publication_date') AND a.attname=col.name AND NOT a.attisdropped
+            WHERE 89=ANY(versions) AND a.atttypid IS DISTINCT FROM col.typ::regtype)
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('fact','jsonb',true),('assignment_source','uuid',false),('person_id','uuid',false),
+            ('previous_revision','uuid',false),('absence_revision','uuid',false),('unit','text',false),
+            ('days','integer',false),('operator_name','text',false),('published_second','timestamptz',false),
+            ('published_nanosecond','integer',false),('date_count','integer',false)) col(name,typ,legacy)
+            LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('worktime.publication') AND a.attname=col.name AND NOT a.attisdropped
+            WHERE CASE WHEN 75=ANY(versions) AND col.legacy<>(89=ANY(versions))
+                  THEN a.atttypid IS DISTINCT FROM col.typ::regtype ELSE a.attname IS NOT NULL END)
           AND (82=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.trial') AND attname='save_order' AND atttypid='bigint'::regtype AND NOT attisdropped)
           AND ((76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
             AND (76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.management_mandate') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
