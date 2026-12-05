@@ -1054,5 +1054,7 @@ CREATE VIEW staffing.employment_revision_details AS
     FROM staffing.employment_action_revision r;
 GRANT SELECT ON staffing.assignment_placement_details,staffing.duty_revision_details,staffing.employment_revision_details TO chnhcm_app;
 
+DROP FUNCTION pg_temp.staffing_field_errors(jsonb,jsonb,text);
+
 -- +goose Down
 SELECT 1/0;

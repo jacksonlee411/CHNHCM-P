@@ -469,5 +469,7 @@ CREATE UNIQUE INDEX person_bank_number ON personnel.profile_item_payload(instanc
     (translate(account_number,'abcdefghijklmnopqrstuvwxyz ','ABCDEFGHIJKLMNOPQRSTUVWXYZ'))) WHERE section='bankAccounts';
 CREATE UNIQUE INDEX person_bank_primary ON personnel.profile_item_payload(instance_id,person_id,version) WHERE section='bankAccounts' AND bank_primary;
 
+DROP FUNCTION pg_temp.profile_invalid(jsonb,text[],text[]);
+
 -- +goose Down
 SELECT 1/0;

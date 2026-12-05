@@ -280,5 +280,7 @@ CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON recruiting.offer_legal_
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON recruiting.offer_legal_binding FOR EACH ROW EXECUTE FUNCTION recruiting.immutable_fact();
 GRANT SELECT,INSERT ON recruiting.published_terms,recruiting.offer_legal_period,recruiting.offer_legal_binding TO chnhcm_app;
 
+DROP FUNCTION pg_temp.offer_term_errors(jsonb), pg_temp.offer_legal_errors(jsonb), pg_temp.offer_segment_errors(jsonb);
+
 -- +goose Down
 SELECT 1/0;
