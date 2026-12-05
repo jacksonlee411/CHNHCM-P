@@ -803,18 +803,18 @@ type CompensationPlanVersion struct {
 }
 
 type CompensationRaiseAllocation struct {
-	InstanceID   string
-	LineID       string
-	Version      int32
-	State        string
-	Parts        []byte
-	Costs        []byte
-	BasisToken   string
-	AwardID      pgtype.UUID
-	Revision     pgtype.UUID
-	SubmissionID pgtype.UUID
-	OperatorID   string
-	RecordedAt   pgtype.Timestamptz
+	InstanceID     string
+	LineID         string
+	Version        int32
+	State          string
+	BasisToken     string
+	AwardID        pgtype.UUID
+	Revision       pgtype.UUID
+	SubmissionID   pgtype.UUID
+	OperatorID     string
+	RecordedAt     pgtype.Timestamptz
+	IncrementCount int32
+	PoolCount      int32
 }
 
 type CompensationRaiseBudgetEntry struct {
@@ -827,20 +827,40 @@ type CompensationRaiseBudgetEntry struct {
 }
 
 type CompensationRaiseCycle struct {
+	InstanceID    string
+	ID            string
+	EnterpriseID  string
+	Name          string
+	FiscalFrom    pgtype.Date
+	FiscalThrough pgtype.Date
+	EffectiveDate pgtype.Date
+	OpenDate      pgtype.Date
+	CloseDate     pgtype.Date
+}
+
+type CompensationRaiseIncrement struct {
 	InstanceID   string
-	ID           string
-	EnterpriseID string
-	Policy       []byte
+	LineID       string
+	Version      int32
+	Ordinal      int64
+	Reason       string
+	Reference    string
+	MonthlyCents int64
 }
 
 type CompensationRaiseLine struct {
-	InstanceID   string
-	ID           string
-	CycleID      string
-	AssignmentID string
-	PersonID     string
-	RecordNumber int32
-	Basis        []byte
+	InstanceID       string
+	ID               string
+	CycleID          string
+	AssignmentID     string
+	PersonID         string
+	RecordNumber     int32
+	AssignmentSource string
+	BaseAwardID      pgtype.UUID
+	BaseRevision     pgtype.UUID
+	MonthlyCents     int64
+	PlanID           pgtype.UUID
+	Issue            pgtype.Text
 }
 
 type CompensationRaisePool struct {
@@ -851,12 +871,24 @@ type CompensationRaisePool struct {
 	Funded     int64
 }
 
-type CompensationRaiseReceipt struct {
+type CompensationRaisePoolCharge struct {
 	InstanceID string
-	SubjectID  string
-	RequestID  string
-	Digest     []byte
-	Fact       []byte
+	LineID     string
+	Version    int32
+	Reference  string
+	Cents      int64
+}
+
+type CompensationRaiseReceipt struct {
+	InstanceID        string
+	SubjectID         string
+	RequestID         string
+	Digest            []byte
+	CycleID           string
+	LineID            pgtype.UUID
+	AllocationVersion pgtype.Int4
+	AwardID           pgtype.UUID
+	Revision          pgtype.UUID
 }
 
 type ConfigurationPlanRecommendationPeriod struct {
