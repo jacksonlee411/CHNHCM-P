@@ -1,0 +1,24 @@
+远端跳过根用例	作业	本分支验证范围
+TestBUSliceLoad	integration shard 2/9	本分支本批未单独启用
+TestCompensationConfigurationCapacity	integration shard 2/9	本分支本批未单独启用
+TestCountry200ListCapacity	integration shard 9/9	本分支本批未单独启用
+TestDepartmentR5BusinessDayBrowser	integration shard 8/9	本分支本批未单独启用
+TestHire400PositionBackups	integration shard 2/9	410 后续实跑 00026 和 00027 原发行备份
+TestJointMidnightBrowser	integration shard 3/9	本分支本批未单独启用
+TestLegalEntity206Capacity	integration shard 4/9	本分支本批未单独启用
+TestLocation204Capacity	integration shard 5/9	本分支本批未单独启用
+TestPersonnelCapacity	integration shard 3/9	本分支本批未单独启用
+TestPersonnelNineSectionsCapacity	integration shard 4/9	本分支本批未单独启用
+TestPersonnelPrimaryDocumentUpgrade	integration shard 6/9	本分支本批未单独启用
+TestPersonnelProfileV27Backup	integration shard 7/9	本分支本批未单独启用
+TestPersonnelProfileV31Backup	integration shard 8/9	本分支本批未单独启用
+TestPersonnelProfileV36Backup	integration shard 9/9	本分支本批未单独启用
+TestPersonnelProfileV38Backup	integration shard 1/9	本分支本批未单独启用
+TestPersonnelUpgradeFromBackup	integration shard 2/9	410 后续实跑 00025 原发行备份
+TestStaffing307Capacity	integration shard 3/9	410 后续实跑 3100 个请求和重启恢复
+TestStaffing308ClockBrowser	integration shard 4/9	410 后续实跑浏览器受控业务日及原始时刻
+TestStaffing309Capacity	integration shard 5/9	本分支本批未单独启用
+TestStaffing310Capacity	integration shard 6/9	410 后续实跑 5300 个请求和四次重启恢复
+TestStaffing310WriteDiagnostic	integration shard 7/9	本分支本批未单独启用
+TestT07BusinessDayBoundaryBrowser	integration shard 8/9	本分支本批未单独启用
+TestT07CurrentTimeline20Records	integration shard 1/9	本分支本批未单独启用
