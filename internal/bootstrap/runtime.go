@@ -533,7 +533,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91::bigint,93::bigint,94::bigint,99::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,93,94,99]::bigint[]
           OR ($1 AND (
             (versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint)
              AND versions[89:] <@ ARRAY[89,91,93,94,99]::bigint[])
@@ -541,7 +541,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89,91,93,94,99]::bigint[]
+              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89]::bigint[]
               AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
               AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
               AND (NOT (88=ANY(versions)) OR 86=ANY(versions))

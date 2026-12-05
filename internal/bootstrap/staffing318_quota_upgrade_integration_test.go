@@ -13,6 +13,36 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// Classification shipped on the complete 00088 ledger. Losing the 00081
+// migration and its table does not turn it into a supported earlier release.
+func TestStaffing318QuotaRejectsIncompleteClassificationLedger(t *testing.T) {
+	ctx := t.Context()
+	pool := newStaffingMigrationPool(t)
+	baseline := hireMigrationSet(t, func(v string) bool {
+		return v <= "00089" || v == "00093" || v == "00094" || v == "00099"
+	})
+	must(t, bootstrap.Migrate(ctx, pool, baseline))
+	_, err := pool.Exec(ctx, `DELETE FROM public.goose_db_version WHERE version_id=81; DROP TABLE recruiting.offer_query`)
+	must(t, err)
+
+	ledger := func() string {
+		t.Helper()
+		var rows string
+		must(t, pool.QueryRow(ctx, `SELECT jsonb_agg(to_jsonb(v) ORDER BY id)::text FROM public.goose_db_version v`).Scan(&rows))
+		return rows
+	}
+	before := ledger()
+	err = bootstrap.Migrate(ctx, pool, migrations.Files)
+	if err == nil || !strings.Contains(err.Error(), "refusing to migrate a different development model") {
+		t.Fatalf("expected the upgrader to reject the incomplete ledger at entry, got %v", err)
+	}
+	var tableExists bool
+	must(t, pool.QueryRow(ctx, `SELECT to_regclass('recruiting.offer_query') IS NOT NULL`).Scan(&tableExists))
+	if ledger() != before || tableExists {
+		t.Fatal("rejected upgrade changed the ledger or recreated the missing offer table")
+	}
+}
+
 // The two sources share a record revision. The second adds a zero after an
 // explicitly unset amount. The receipt's target order differs from UUID order.
 func TestStaffing318QuotaUpgrade(t *testing.T) {
