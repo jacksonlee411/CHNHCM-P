@@ -30,8 +30,8 @@ func (u *unit) retainedIdentities(ctx context.Context, report *h.ProbationRepair
 	FROM staffing.assignment_head hd JOIN staffing.assignment_segment seg USING(instance_id,assignment_id,version)
 	JOIN staffing.position_succession p ON (p.instance_id,p.id)=(seg.instance_id,nullif(seg.adoption->>'handoverSource','')::uuid)
 	LEFT JOIN staffing.quota_source qs ON qs.instance_id=seg.instance_id AND qs.source_id=nullif(seg.adoption->>'quotaSource','')::uuid
-	LEFT JOIN LATERAL (SELECT (row->>'quota')::int AS amount FROM jsonb_array_elements(qs.snapshot->'records') row
-	  WHERE row->>'revision'=seg.adoption->>'quotaRevision') adopted ON true
+	LEFT JOIN staffing.quota_source_record adopted ON (adopted.instance_id,adopted.object_id,adopted.source_id)=(qs.instance_id,qs.object_id,qs.source_id)
+	  AND adopted.revision=nullif(seg.adoption->>'quotaRevision','')::uuid
 	WHERE hd.instance_id=$1 AND NOT seg.adoption ? 'successionSource' AND (adopted.amount IS NULL OR adopted.amount>1)
 	UNION ALL SELECT DISTINCT r.action_id,'晋升更正与前版通知、职级及依赖相同，请核对已发布的更正审计'
 	FROM staffing.employment_action_revision r JOIN staffing.employment_action a ON (a.instance_id,a.id)=(r.instance_id,r.action_id)

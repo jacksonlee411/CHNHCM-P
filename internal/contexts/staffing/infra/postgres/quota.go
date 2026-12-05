@@ -121,7 +121,10 @@ func (u *unit) SaveQuota(ctx context.Context, p d.QuotaPlan, c s.QuotaCommand, o
 	if err != nil {
 		return err
 	}
-	_, err = u.tx.Exec(ctx, `INSERT INTO staffing.quota_source(instance_id,object_id,source_id,source_no,submission_id,subject_id,action,record_id,recorded_at,snapshot,operator) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, u.store.Instance, q.ID, q.Source, q.Number, c.SubmissionID, op.SubjectID, c.Action, p.Selected, u.Now(), q, op)
+	_, err = u.tx.Exec(ctx, `INSERT INTO staffing.quota_source(instance_id,object_id,source_id,source_no,submission_id,subject_id,action,record_id,recorded_at,
+ position_source,operator_subject,operator_name,operator_login,operator_kind,operator_evidence,null_records)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$6,$11,$12,$13,$14,$15)`, u.store.Instance, q.ID, q.Source, q.Number, c.SubmissionID, op.SubjectID,
+		c.Action, p.Selected, u.Now(), nullableQueryID(q.PositionSource), op.DisplayName, op.Login, op.Kind, op.IdentityEvidence, q.Records == nil)
 	if err != nil {
 		return err
 	}
@@ -130,6 +133,11 @@ func (u *unit) SaveQuota(ctx context.Context, p d.QuotaPlan, c s.QuotaCommand, o
 	}
 	batch := &pgx.Batch{}
 	for i, r := range q.Records {
+		a := r.Audit
+		batch.Queue(`INSERT INTO staffing.quota_source_record
+ (instance_id,object_id,source_id,ordinal,record_id,revision,effective_date,amount,reason,audit_source,audit_action,audit_subject,
+ audit_time_original,audit_name,audit_login,audit_kind) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+			u.store.Instance, q.ID, q.Source, i+1, r.ID, r.Revision, r.Date, r.Amount, r.Reason, a.SourceVersion, a.Action, a.SubjectID, a.RecordedAt, a.DisplayName, a.Login, a.IdentityKind)
 		var end any
 		if i+1 < len(q.Records) {
 			end = q.Records[i+1].Date
@@ -139,10 +147,35 @@ func (u *unit) SaveQuota(ctx context.Context, p d.QuotaPlan, c s.QuotaCommand, o
 	if err = u.tx.SendBatch(ctx, batch).Close(); err != nil {
 		return err
 	}
-	event := s.View{"type": "staffing.quota.changed", "quotaId": q.ID, "sourceVersion": q.Source, "submissionId": c.SubmissionID, "action": c.Action}
-	event[q.Target().Kind+"Id"] = q.Target().ID
-	_, err = u.tx.Exec(ctx, "INSERT INTO staffing.quota_outbox VALUES($1,$2,$3,$4)", u.store.Instance, q.ID, q.Source, event)
+	target := q.Target()
+	_, err = u.tx.Exec(ctx, `INSERT INTO staffing.quota_outbox(instance_id,object_id,source_id,event_type,submission_id,target_kind,target_id,quota_id,action)
+ VALUES($1,$2,$3,'staffing.quota.changed',$4,$5,$6,$2,$7)`, u.store.Instance, q.ID, q.Source, c.SubmissionID, target.Kind, target.ID, c.Action)
 	return err
+}
+
+func (u *unit) closeQuota(ctx context.Context, id string, digest []byte, result s.Result) error {
+	var code, message, field *string
+	if fault := result.Failure; fault != nil {
+		code, message = &fault.Code, &fault.Message
+		if fault.Field != "" {
+			field = &fault.Field
+		}
+	}
+	batch := &pgx.Batch{}
+	subject := u.guard.Principal().ID
+	for i, ref := range result.QuotaChanges {
+		batch.Queue(`INSERT INTO staffing.quota_terminal_change(instance_id,subject_id,submission_id,ordinal,target_kind,target_id,quota_id,source_version,record_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, u.store.Instance, subject, id, i+1, ref.TargetKind, ref.TargetID, nullableQueryID(ref.QuotaID), nullableQueryID(ref.SourceVersion), nullableQueryID(ref.RecordID))
+	}
+	batch.Queue(`INSERT INTO staffing.quota_terminal(instance_id,subject_id,submission_id,digest,result_kind,outcome,result_action,
+ object_id,source_version,selected_record,selected_revision,deleted_record,deleted_revision,original_source,position_id,department_id,
+ replayed,failure_status,failure_code,failure_field,failure_message,has_changes)
+ VALUES($1,$2,$3,$4,$5,$6,nullif($7,''),$8,$9,$10,$11,$12,$13,$14,$15,$16,nullif($17,false),nullif($18,0),$19,$20,$21,$22)`,
+		u.store.Instance, subject, id, digest, string(result.Kind), result.Outcome, result.Action, nullableQueryID(result.ObjectID),
+		nullableQueryID(result.SourceVersion), nullableQueryID(result.SelectedRecordID), nullableQueryID(result.SelectedRecordRevision),
+		nullableQueryID(result.DeletedRecordID), nullableQueryID(result.DeletedRecordRevision), nullableQueryID(result.OriginalSourceVersion),
+		nullableQueryID(result.PositionID), nullableQueryID(result.DepartmentID), result.Replayed, result.FailureStatus, code, field, message, len(result.QuotaChanges) > 0)
+	return u.tx.SendBatch(ctx, batch).Close()
 }
 
 // PositionUsage reads adopted source evidence in the current physical transaction.

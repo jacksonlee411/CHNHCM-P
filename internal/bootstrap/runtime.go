@@ -533,12 +533,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[91::bigint]
           OR ($1 AND (
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88]::bigint[]
+              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,91]::bigint[]
               AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
               AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
               AND (NOT (88=ANY(versions)) OR 86=ANY(versions))
@@ -592,6 +592,23 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
           -- tgtype 25 is the AFTER ROW trigger for UPDATE and DELETE.
+          AND NOT EXISTS (SELECT FROM (VALUES ('quota_source','snapshot'),('quota_source','operator'),('quota_outbox','event'),('quota_terminal','result')) old(rel,col)
+            WHERE 28=ANY(versions) AND (91=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('staffing.'||rel)
+            AND attname=col AND atttypid='jsonb'::regtype AND NOT attisdropped))
+          AND NOT EXISTS (SELECT FROM (VALUES ('quota_source_record','immutable_record'),('quota_terminal_change','immutable_change'),
+            ('quota_original_record','immutable_original'),('quota_original_source','immutable_original')) required(rel,trig)
+            WHERE (91=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||rel) AND tgname=trig
+            AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.immutable_fact()')))
+          AND NOT EXISTS (SELECT FROM (VALUES ('quota_source_record','sealed_source_record'),('quota_terminal_change','sealed_receipt_change')) required(rel,trig)
+            WHERE (91=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||rel) AND tgname=trig
+            AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.seal_quota_detail()')))
+          AND NOT EXISTS (SELECT FROM (VALUES ('quota_source','position_source','uuid'),('quota_source','operator_subject','uuid'),
+            ('quota_source','operator_name','text'),('quota_source_record','amount','bigint'),('quota_source_record','effective_date','date'),
+            ('quota_original_record','period','daterange'),('quota_outbox','event_type','text'),('quota_outbox','target_id','uuid'),
+            ('quota_terminal','result_kind','text'),('quota_terminal_change','ordinal','integer')) required(rel,col,typ)
+            WHERE 91=ANY(versions) AND NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('staffing.'||rel)
+            AND attname=col AND atttypid=typ::regtype AND NOT attisdropped))
+          AND (91=ANY(versions))=(to_regclass('staffing.quota_source_history') IS NOT NULL AND to_regclass('staffing.quota_receipt') IS NOT NULL)
           AND (88=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate')
             AND tgname='immutable_management_mandate' AND tgtype=25 AND tgenabled='O' AND tgfoid=to_regprocedure('access.protect_management_mandate()'))
           AND (86=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate') AND tgname='population_mandate' AND tgenabled='O')

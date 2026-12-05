@@ -246,7 +246,7 @@ func TestStaffing315DepartmentAllocation(t *testing.T) {
 	payload := input(later, row("", 10, capNow["sourceVersion"]), row(dev, 5, position(dev, later)["sourceVersion"]), row(qa, 5, right["sourceVersion"]))
 	key := foundation.NewID()
 	path := depPath(eng) + "/allocations"
-	f.exec(`CREATE FUNCTION staffing.fail_last315() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF (SELECT count(*) FROM staffing.quota_outbox WHERE event->>'submissionId'=NEW.event->>'submissionId')=2 THEN RAISE EXCEPTION 'third row interrupted'; END IF; RETURN NEW; END $$;
+	f.exec(`CREATE FUNCTION staffing.fail_last315() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF (SELECT count(*) FROM staffing.quota_outbox WHERE submission_id=NEW.submission_id)=2 THEN RAISE EXCEPTION 'third row interrupted'; END IF; RETURN NEW; END $$;
  CREATE TRIGGER fail_last315 BEFORE INSERT ON staffing.quota_outbox FOR EACH ROW EXECUTE FUNCTION staffing.fail_last315()`)
 	b.call("POST", path, payload, key, 503)
 	check(get(b, eng, later)["quota"], float64(8))

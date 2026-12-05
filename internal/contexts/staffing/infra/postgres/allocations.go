@@ -30,7 +30,7 @@ func (u *unit) DepartmentMembers(ctx context.Context, id string) ([]d.AllocatedP
 	rows, err := u.tx.Query(ctx, `SELECT p.id,p.source_id,r.start_date::text,COALESCE(r.end_date::text,''),r.active,r.fact->'data'->>'departmentId',s.snapshot
 FROM staffing.position p JOIN staffing.position_read r ON (p.instance_id,p.id,p.source_id)=(r.instance_id,r.object_id,r.source_id)
 LEFT JOIN staffing.quota q ON (q.instance_id,q.enterprise_id,q.target_id)=(p.instance_id,p.enterprise_id,p.id) AND q.target_kind='position'
-LEFT JOIN staffing.quota_source s ON (s.instance_id,s.object_id,s.source_id)=(q.instance_id,q.id,q.source_id)
+LEFT JOIN staffing.quota_source_history s ON (s.instance_id,s.object_id,s.source_id)=(q.instance_id,q.id,q.source_id)
 WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND EXISTS (SELECT 1 FROM staffing.position_read member
  WHERE (member.instance_id,member.object_id,member.source_id)=(p.instance_id,p.id,p.source_id) AND member.fact->'data'->>'departmentId'=$3)
 ORDER BY p.id,r.start_date`, u.store.Instance, ent.ID, id)

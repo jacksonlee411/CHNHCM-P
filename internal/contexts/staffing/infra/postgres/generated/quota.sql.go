@@ -12,7 +12,7 @@ import (
 )
 
 const loadQuotaSnapshot = `-- name: LoadQuotaSnapshot :one
-SELECT s.snapshot FROM staffing.quota q JOIN staffing.quota_source s
+SELECT s.snapshot::jsonb AS snapshot FROM staffing.quota q JOIN staffing.quota_source_history s
  ON (s.instance_id,s.object_id)=(q.instance_id,q.id)
 WHERE q.instance_id=$1 AND q.enterprise_id=$2 AND q.target_kind=$4 AND q.target_id=$3
  AND s.source_id=COALESCE(NULLIF($5::text,'')::uuid,q.source_id)
@@ -171,7 +171,7 @@ func (q *Queries) QuotaCandidates(ctx context.Context, arg QuotaCandidatesParams
 }
 
 const quotaHistory = `-- name: QuotaHistory :many
-SELECT source_id,action,record_id,recorded_at,operator,snapshot FROM staffing.quota_source
+SELECT source_id,action,record_id,recorded_at,operator::jsonb AS operator,snapshot::jsonb AS snapshot FROM staffing.quota_source_history
 WHERE instance_id=$1 AND object_id=$2 ORDER BY source_no DESC
 `
 
