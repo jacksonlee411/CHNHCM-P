@@ -23,7 +23,7 @@ func (s *Store) history(ctx context.Context, src p.Source, result string) ([]p.J
 	if e != nil {
 		return nil, e
 	}
-	rows, e := tx.Query(ctx, `SELECT j.fact,coalesce(r.reference,''),r.recorded_at FROM cost.journal j LEFT JOIN cost.posting_receipt r ON (r.instance_id,r.journal_id)=(j.instance_id,j.id)
+	rows, e := tx.Query(ctx, `SELECT cost.original_journal(j.instance_id,j.id),coalesce(r.reference,''),r.recorded_at FROM cost.journal j LEFT JOIN cost.posting_receipt r ON (r.instance_id,r.journal_id)=(j.instance_id,j.id)
  WHERE j.instance_id=$1 AND j.person_id=$2 AND j.period_id=$3 AND ($4::text='' OR j.result_id=nullif($4,'')::uuid) ORDER BY j.ordinal`, s.Instance, src.Person, src.Period, result)
 	if e != nil {
 		return nil, e
@@ -39,7 +39,7 @@ func (s *Store) history(ctx context.Context, src p.Source, result string) ([]p.J
 }
 func key(v p.Amount) string { return v.Assignment + "/" + v.Payer + "/" + v.Item }
 func (s *Store) Apply(ctx context.Context, subject, key string, src p.Source, in p.Command) (p.Journal, error) {
-	return dbtx.CommandReceipt(ctx, pgx.Identifier{"cost", "command_receipt"}, s.Instance, subject, key, src.Result, in, func() (p.Journal, error) { return s.apply(ctx, src, in) })
+	return dbtx.RecordedCommand(ctx, pgx.Identifier{"cost", "command_receipt"}, s.Instance, subject, key, src.Result, in, readCommand, saveCommand, func() (p.Journal, error) { return s.apply(ctx, src, in) })
 }
 func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (out p.Journal, err error) {
 	tx, e := dbtx.Require(ctx)
@@ -159,7 +159,7 @@ func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (out p.Jo
 		return out, conflict("本次没有待过账的成本差额")
 	}
 	slices.SortFunc(out.Entries, func(a, b p.Entry) int { return strings.Compare(key(a.Amount), key(b.Amount)) })
-	_, e = tx.Exec(ctx, "INSERT INTO cost.journal(instance_id,id,result_id,person_id,period_id,posting_month,fact) VALUES($1,$2,$3,$4,$5,$6,$7)", s.Instance, out.ID, src.Result, src.Person, src.Period, in.Month+"-01", out)
+	_, e = tx.Exec(ctx, insertJournal, s.Instance, out.ID, src.Result, src.Person, src.Period, in.Month+"-01", out)
 	return out, e
 }
 
@@ -168,14 +168,12 @@ func (s *Store) Adopt(ctx context.Context, in p.SettlementInput) ([]p.Amount, er
 	if err != nil {
 		return nil, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO cost.settlement_inbox(instance_id,source,event_id,result_id,source_revision,amounts)
-		VALUES($1,$2,$3,$4,$5,coalesce($6::jsonb,'[]'::jsonb)) ON CONFLICT(instance_id,source,event_id) DO NOTHING`,
-		s.Instance, in.Source, in.Event, in.Result, in.Revision, in.Amounts)
+	_, err = tx.Exec(ctx, insertSettlementAmounts, s.Instance, in.Source, in.Event, in.Result, in.Revision, in.Amounts)
 	if err != nil {
 		return nil, err
 	}
 	var amounts []p.Amount
-	err = tx.QueryRow(ctx, `SELECT amounts FROM cost.settlement_inbox WHERE instance_id=$1 AND source=$2 AND event_id=$3
+	err = tx.QueryRow(ctx, `SELECT cost.received_amounts(instance_id,source,event_id) FROM cost.settlement_inbox WHERE instance_id=$1 AND source=$2 AND event_id=$3
 		AND result_id=$4 AND source_revision=$5`, s.Instance, in.Source, in.Event, in.Result, in.Revision).Scan(&amounts)
 	return amounts, err
 }

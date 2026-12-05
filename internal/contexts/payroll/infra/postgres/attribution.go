@@ -106,7 +106,7 @@ type membershipWindow struct {
 }
 
 func (s *Store) membershipWindows(ctx context.Context, u *unit, id string, span f.Period) ([]membershipWindow, error) {
-	rows, e := u.tx.Query(ctx, `SELECT details,lower(period * daterange($3,$4,'[)'))::text,upper(period * daterange($3,$4,'[)'))::text
+	rows, e := u.tx.Query(ctx, `SELECT payroll.membership_original_value(instance_id,revision),lower(period * daterange($3,$4,'[)'))::text,upper(period * daterange($3,$4,'[)'))::text
  FROM payroll.membership_period WHERE instance_id=$1 AND assignment_id=$2 AND purpose='REGULAR' AND period && daterange($3,$4,'[)') ORDER BY lower(period)`, s.Instance, id, span.From, span.Until)
 	if e != nil {
 		return nil, e
@@ -117,7 +117,7 @@ func (s *Store) membershipWindows(ctx context.Context, u *unit, id string, span 
 	})
 }
 func (s *Store) groupWindows(ctx context.Context, u *unit, id string, span f.Period) ([]groupWindow, error) {
-	rows, e := u.tx.Query(ctx, `SELECT details,lower(period * daterange($3,$4,'[)'))::text,upper(period * daterange($3,$4,'[)'))::text
+	rows, e := u.tx.Query(ctx, `SELECT payroll.group_original_value(instance_id,revision),lower(period * daterange($3,$4,'[)'))::text,upper(period * daterange($3,$4,'[)'))::text
  FROM payroll.group_period WHERE instance_id=$1 AND group_id=$2 AND period && daterange($3,$4,'[)') ORDER BY lower(period)`, s.Instance, id, span.From, span.Until)
 	if e != nil {
 		return nil, e
@@ -316,8 +316,8 @@ func (s *Store) CanReadTimeSource(ctx context.Context, guard a.Guard, enterprise
 	}
 	u := &unit{guard: guard, tx: tx, subject: guard.Principal().ID, enterprise: enterprise, today: time.Now().In(f.Shanghai).Format(time.DateOnly)}
 	if revision != "" {
-		rows, e := tx.Query(ctx, `SELECT t.result FROM payroll.trial t JOIN payroll.pay_period p ON (p.instance_id,p.id)=(t.instance_id,t.period_id)
- WHERE t.instance_id=$1 AND t.assignment_id=$2 AND p.month=($3||'-01')::date AND t.result->>$4=$5`, s.Instance, id, month, kind+"Revision", revision)
+		rows, e := tx.Query(ctx, `SELECT payroll.trial_original_result(t.instance_id,t.id) FROM payroll.trial t JOIN payroll.trial_original o ON (o.instance_id,o.trial_id)=(t.instance_id,t.id) JOIN payroll.pay_period p ON (p.instance_id,p.id)=(t.instance_id,t.period_id)
+ WHERE t.instance_id=$1 AND t.assignment_id=$2 AND p.month=($3||'-01')::date AND CASE $4 WHEN 'absenceRevision' THEN o.absence_revision WHEN 'attendanceRevision' THEN o.attendance_revision END=$5::uuid`, s.Instance, id, month, kind+"Revision", revision)
 		if e != nil {
 			return false, e
 		}

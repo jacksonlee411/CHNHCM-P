@@ -151,17 +151,20 @@ export function JobInformation({
   const mode: JobPageMode = historical || unavailable ? 'history' : draft || removal || contractDraft ? 'editing' : 'browse';
   useLayoutEffect(() => { onModeChange?.(mode); }, [mode, onModeChange]);
   useLayoutEffect(() => {
-    if (!route.state?.focusJobOriginal || restoredLocation.current === route.key || historical || !data || opened && !original.data && !original.error) return;
+    if (!route.state?.focusJobOriginal || historical || !data) return;
     if (!selectedAction && unavailable) {
       const next = new URLSearchParams(params);
       next.delete('action');
       setParams(next, {replace:true, state:route.state});
       return;
     }
-    const target = document.getElementById(controlId + '-record') ?? document.getElementById(controlId + '-original') ??
+    if (restoredLocation.current === route.key) return;
+    const record = document.getElementById(controlId + '-record');
+    if (!record && opened && !original.data && !original.error) return;
+    const target = record ?? document.getElementById(controlId + '-original') ??
       document.getElementById(controlId + '-add') ?? document.getElementById(controlId + '-insert');
     if (target) {
-      target.focus();
+      if (!document.activeElement || document.activeElement === document.body) target.focus();
       restoredLocation.current = route.key;
     }
   }, [route, historical, data, opened, original.data, original.error, controlId, selectedAction, unavailable, params, setParams]);

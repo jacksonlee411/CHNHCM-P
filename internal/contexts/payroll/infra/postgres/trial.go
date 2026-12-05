@@ -54,7 +54,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		if e != nil {
 			return e
 		}
-		e = u.tx.QueryRow(ctx, "SELECT result,status,period_id::text FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&out, &out.Status, &out.PeriodID)
+		e = u.tx.QueryRow(ctx, "SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&out, &out.Status, &out.PeriodID)
 		if e == nil {
 			if err := s.requireOriginal(ctx, u, out, true); err != nil {
 				return err
@@ -138,7 +138,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			return invalid("工资期内没有有效任职")
 		}
 		rows, e := u.tx.Query(ctx, `SELECT lower(i.period * daterange($3,$4,'[)'))::text,upper(i.period * daterange($3,$4,'[)'))::text,
-    b.envelope,a.id::text,coalesce(i.part_index,-1) FROM payroll.input i JOIN payroll.adoption a USING(instance_id,source_id,version)
+    payroll.received_delivery_value(b.instance_id,b.delivery_id),a.id::text,coalesce(i.part_index,-1) FROM payroll.input i JOIN payroll.adoption a USING(instance_id,source_id,version)
     JOIN payroll.inbox b USING(instance_id,source_id,version) WHERE i.instance_id=$1 AND i.assignment_id=$2 AND i.period && daterange($3,$4,'[)') ORDER BY lower(i.period),i.part_index NULLS FIRST,i.source_id`, s.Instance, id, period.From, period.Until)
 		if e != nil {
 			return e
@@ -402,7 +402,7 @@ func (s *Store) finishTrial(ctx context.Context, u *unit, out *p.Trial, persist 
 	if !persist {
 		return nil
 	}
-	_, e = u.tx.Exec(ctx, "INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,period_id,result,status) VALUES($1,$2,$3,$4,$5,$6,$7,'READY')", s.Instance, out.ID, u.subject, out.Submission, out.Assignment, out.PeriodID, out)
+	_, e = u.tx.Exec(ctx, insertTrial, s.Instance, out.ID, u.subject, out.Submission, out.Assignment, out.PeriodID, out)
 	return e
 }
 
@@ -725,7 +725,7 @@ func (s *Store) ReadTrial(ctx context.Context, cred f.Credentials, key string, l
 		if e != nil {
 			return e
 		}
-		e = u.tx.QueryRow(ctx, "SELECT result,status,period_id::text FROM payroll.trial WHERE "+filter, args...).Scan(&out, &out.Status, &out.PeriodID)
+		e = u.tx.QueryRow(ctx, "SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial WHERE "+filter, args...).Scan(&out, &out.Status, &out.PeriodID)
 		if e != nil {
 			return e
 		}
@@ -762,7 +762,7 @@ func (s *Store) activeWindows(ctx context.Context, u *unit, id string, period f.
 func (s *Store) readBatchTrials(ctx context.Context, u *unit, ids, trials []string, rights map[string]bool) (out []p.Trial, err error) {
 	for i, trial := range trials {
 		var v p.Trial
-		if e := u.tx.QueryRow(ctx, "SELECT result,status,period_id::text FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial).Scan(&v, &v.Status, &v.PeriodID); e != nil {
+		if e := u.tx.QueryRow(ctx, "SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial).Scan(&v, &v.Status, &v.PeriodID); e != nil {
 			return nil, e
 		}
 		if _, seen := rights[ids[i]]; !seen {

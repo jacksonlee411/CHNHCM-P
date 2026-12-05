@@ -273,7 +273,7 @@ export async function verifyPayScopePicker(
     );
     expect(
       sql(
-        `SELECT jsonb_array_length(pay_scope->'departments'),jsonb_array_length(pay_scope->'plans'),pay_scope->>'planMode' FROM access.query_target WHERE grant_id='${other}'`,
+        `SELECT s.departments_count,s.plans_count,s.plan_mode FROM access.query_target t JOIN access.salary_selection s ON (s.instance_id,s.selection_id)=(t.instance_id,t.salary_selection_id) WHERE t.grant_id='${other}'`,
       ),
     ).toBe('120|60|list');
     await p.locator('#detail-' + other).click();

@@ -61,7 +61,7 @@ func setupWrite[T any](ctx context.Context, s *Store, cred f.Credentials, key, o
 		}
 		var prevOp, prevTarget string
 		var hash []byte
-		e = u.tx.QueryRow(ctx, `SELECT operation,target::text,digest,result FROM payroll.setup_receipt
+		e = u.tx.QueryRow(ctx, `SELECT operation,target::text,digest,payroll.setup_result(instance_id,subject_id,request_id) FROM payroll.setup_receipt
  WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, s.Instance, u.subject, key).Scan(&prevOp, &prevTarget, &hash, &out)
 		if e == nil {
 			if op != prevOp || assignment != "" && assignment != prevTarget || !bytes.Equal(hash, digest[:]) {
@@ -78,8 +78,13 @@ func setupWrite[T any](ctx context.Context, s *Store, cred f.Credentials, key, o
 		if e != nil {
 			return e
 		}
-		_, e = u.tx.Exec(ctx, `INSERT INTO payroll.setup_receipt(instance_id,subject_id,request_id,operation,target,revision,digest,result,operator_name)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, s.Instance, u.subject, key, op, target, revision, digest[:], out, u.operator)
+		_, e = u.tx.Exec(ctx, `INSERT INTO payroll.setup_receipt(instance_id,subject_id,request_id,operation,target,revision,digest,operator_name,
+ group_result,membership_result,calendar_result,definition_result,mapping_result,calendar_unchanged,definition_expected,definition_rule_present,mapping_item_present)
+ SELECT $1,$2,$3,$4,$5,$6,$7,$9,
+ CASE WHEN $4='group' THEN rev END, CASE WHEN $4='membership' THEN rev END, CASE WHEN $4='calendar' THEN rev END,
+ CASE WHEN $4='definition' THEN rev END, CASE WHEN $4='mapping' THEN rev END, ($8::jsonb->>'unchanged')::boolean,CASE WHEN $4='definition' THEN ($8::jsonb->>'expectedVersion')::uuid END,
+ CASE WHEN $4='definition' THEN $8::jsonb ? 'rule' END, CASE WHEN $4='mapping' THEN $8::jsonb ? 'item' END
+ FROM (SELECT ($8::jsonb->>'revision')::uuid AS rev) original`, s.Instance, u.subject, key, op, target, revision, digest[:], out, u.operator)
 		return e
 	})
 	return
@@ -95,7 +100,7 @@ func scanCalendar(row pgx.Row) (v p.MemberCalendar, err error) {
 	return
 }
 
-const setupHistory = `SELECT operation,target::text,CASE WHEN operation='calendar' THEN result->>'revision' ELSE revision::text END,operator_name,recorded_at
+const setupHistory = `SELECT operation,target::text,coalesce(calendar_result,revision)::text,operator_name,recorded_at
  FROM payroll.setup_receipt WHERE instance_id=$1`
 
 func scanChange(r pgx.Row) (v p.SetupChange, err error) {
@@ -169,7 +174,7 @@ func (s *Store) Setup(ctx context.Context, cred f.Credentials, assignment string
 				return e
 			}
 			out.AssignmentFrom, out.Employer = term.From, term.Employer
-			rows, e := u.tx.Query(ctx, "SELECT details FROM payroll.membership_revision WHERE instance_id=$1 AND assignment_id=$2 ORDER BY ordinal DESC", s.Instance, assignment)
+			rows, e := u.tx.Query(ctx, "SELECT payroll.membership_original_value(instance_id,revision) FROM payroll.membership_revision WHERE instance_id=$1 AND assignment_id=$2 ORDER BY ordinal DESC", s.Instance, assignment)
 			if e != nil {
 				return e
 			}
@@ -178,7 +183,7 @@ func (s *Store) Setup(ctx context.Context, cred f.Credentials, assignment string
 				return e
 			}
 		}
-		rows, e := u.tx.Query(ctx, "SELECT details FROM payroll.group_revision WHERE instance_id=$1 ORDER BY ordinal DESC", s.Instance)
+		rows, e := u.tx.Query(ctx, "SELECT payroll.group_original_value(instance_id,revision) FROM payroll.group_revision WHERE instance_id=$1 ORDER BY ordinal DESC", s.Instance)
 		if e != nil {
 			return e
 		}
@@ -194,7 +199,7 @@ func (s *Store) Setup(ctx context.Context, cred f.Credentials, assignment string
 		if e != nil {
 			return e
 		}
-		rows, e = u.tx.Query(ctx, setupHistory+" AND NOT coalesce((result->>'unchanged')::boolean,false) AND (operation IN ('calendar','group') OR operation='definition' AND $3 OR operation='membership' AND target=nullif($2,'')::uuid) ORDER BY recorded_at DESC", s.Instance, assignment, u.access.Configure)
+		rows, e = u.tx.Query(ctx, setupHistory+" AND NOT coalesce(calendar_unchanged,false) AND (operation IN ('calendar','group') OR operation='definition' AND $3 OR operation='membership' AND target=nullif($2,'')::uuid) ORDER BY recorded_at DESC", s.Instance, assignment, u.access.Configure)
 		if e != nil {
 			return e
 		}
@@ -254,7 +259,7 @@ func textField(s string, limit int) bool {
 	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= limit
 }
 func (s *Store) groupAt(ctx context.Context, u *unit, id, day string) (v p.Group, err error) {
-	err = u.tx.QueryRow(ctx, "SELECT details FROM payroll.group_period WHERE instance_id=$1 AND group_id=$2 AND period @> $3::date", s.Instance, id, day).Scan(&v)
+	err = u.tx.QueryRow(ctx, "SELECT payroll.group_original_value(instance_id,revision) FROM payroll.group_period WHERE instance_id=$1 AND group_id=$2 AND period @> $3::date", s.Instance, id, day).Scan(&v)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = field("groupId", day+" 起缺少有效工资组")
 	}
@@ -367,7 +372,7 @@ func (s *Store) SaveGroup(ctx context.Context, cred f.Credentials, key string, i
 				return v, "", conflict("请选择实际生效记录")
 			}
 			var used bool
-			e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.membership_period WHERE instance_id=$1 AND period && daterange($3,nullif($4,'')::date,'[)') AND details->'shares' @> jsonb_build_array(jsonb_build_object('groupId',$2::text)))
+			e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.membership_period m JOIN payroll.membership_share s USING(instance_id,revision) WHERE m.instance_id=$1 AND m.period && daterange($3,nullif($4,'')::date,'[)') AND s.group_id=$2::uuid)
  OR EXISTS(SELECT FROM payroll.member_calendar c JOIN payroll.pay_period m ON (m.instance_id,m.id)=(c.instance_id,c.period_id)
  WHERE c.instance_id=$1 AND c.group_id=$2::uuid AND daterange(m.month,(m.month+interval '1 month')::date,'[)') && daterange($3,nullif($4,'')::date,'[)')
  AND NOT (SELECT deleted FROM payroll.calendar_revision r WHERE (r.instance_id,r.calendar_id)=(c.instance_id,c.id) ORDER BY ordinal DESC LIMIT 1))`, s.Instance, id, in.From, until).Scan(&used)
@@ -400,12 +405,14 @@ func (s *Store) SaveGroup(ctx context.Context, cred f.Credentials, key string, i
 
 		}
 		v.ID, v.Revision = id, revision
-		_, e = u.tx.Exec(ctx, `INSERT INTO payroll.group_revision(instance_id,group_id,effective_date,revision,deleted,details,definition_revision,employer_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, s.Instance, id, in.From, revision, in.Delete, v, v.DefinitionRevision, v.Employer)
+		_, e = u.tx.Exec(ctx, `WITH head AS (INSERT INTO payroll.group_revision(instance_id,group_id,effective_date,revision,deleted,definition_revision,employer_id)
+ VALUES($1,$2,$3,$4,$5,$7,$8) RETURNING instance_id,revision) SELECT payroll.group_original_store(instance_id,revision,$6::jsonb) FROM head`, s.Instance, id, in.From, revision, in.Delete, v, v.DefinitionRevision, v.Employer)
 		if e == nil {
 			_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY' AND (
- EXISTS (SELECT FROM jsonb_array_elements(result->'attributions') a WHERE a->>'groupId'=$2 AND daterange((a->>'from')::date,(a->>'until')::date,'[)') && daterange($3,nullif($4,'')::date,'[)'))
- OR EXISTS (SELECT FROM jsonb_array_elements(result->'lines') l WHERE l#>>'{member,group,id}'=$2 AND daterange((l->>'from')::date,(l->>'until')::date,'[)') && daterange($3,nullif($4,'')::date,'[)')))`, s.Instance, id, in.From, until)
+ EXISTS (SELECT FROM payroll.trial_attribution_segment a WHERE (a.instance_id,a.trial_id)=(payroll.trial.instance_id,payroll.trial.id)
+    AND a.group_id=$2::uuid AND daterange(a."from",a.until,'[)') && daterange($3,nullif($4,'')::date,'[)'))
+ OR EXISTS (SELECT FROM payroll.trial_earning_line l JOIN payroll.group_revision g ON (g.instance_id,g.revision)=(l.instance_id,l.member_group_revision)
+    WHERE (l.instance_id,l.trial_id)=(payroll.trial.instance_id,payroll.trial.id) AND g.group_id=$2::uuid AND daterange(l."from",l.until,'[)') && daterange($3,nullif($4,'')::date,'[)')))`, s.Instance, id, in.From, until)
 		}
 		return v, id, e
 	})
@@ -474,10 +481,11 @@ func (s *Store) PublishCalendar(ctx context.Context, cred f.Credentials, key str
  VALUES($1,$2,$3,$4,$5,$6,$7::text[]::date[],$8,$9)`, s.Instance, v.ID, revision, v.GroupRevision, v.Deleted, v.Basis, v.Days, v.PayDate, v.Adjustment)
 		if e == nil && prev.ID != "" {
 			_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND period_id=$2 AND status='READY'
- AND CASE WHEN jsonb_array_length(coalesce(result->'attributions','[]'))>0 THEN
-  EXISTS(SELECT FROM jsonb_array_elements(result->'attributions') a WHERE a->>'groupId'=$4
-    AND (a ? 'bonusGrantId' OR NOT jsonb_path_exists(result,'$.attributions[*].bonusGrantId')))
- ELSE EXISTS(SELECT FROM jsonb_array_elements(result->'lines') l WHERE l#>>'{member,calendar,id}'=$3) END`, s.Instance, period.ID, v.ID, in.Group)
+ AND CASE WHEN EXISTS(SELECT FROM payroll.trial_attribution_segment a WHERE (a.instance_id,a.trial_id)=(payroll.trial.instance_id,payroll.trial.id)) THEN
+  EXISTS(SELECT FROM payroll.trial_attribution_segment a WHERE (a.instance_id,a.trial_id)=(payroll.trial.instance_id,payroll.trial.id) AND a.group_id=$4::uuid
+    AND (a.bonus_grant_id IS NOT NULL OR NOT EXISTS(SELECT FROM payroll.trial_attribution_segment b WHERE (b.instance_id,b.trial_id)=(a.instance_id,a.trial_id) AND b.bonus_grant_id IS NOT NULL)))
+ ELSE EXISTS(SELECT FROM payroll.trial_earning_line l JOIN payroll.calendar_revision c ON (c.instance_id,c.revision)=(l.instance_id,l.member_calendar_revision)
+    WHERE (l.instance_id,l.trial_id)=(payroll.trial.instance_id,payroll.trial.id) AND c.calendar_id=$3::uuid) END`, s.Instance, period.ID, v.ID, in.Group)
 		}
 		return v, v.ID, e
 	})
@@ -559,8 +567,8 @@ func (s *Store) AssignGroup(ctx context.Context, cred f.Credentials, id, key str
 			}
 			v.Shares = append(v.Shares, p.AssignedShare{Share: share, GroupRevision: group.Revision, Employer: group.Employer, Legal: legal})
 		}
-		_, e = u.tx.Exec(ctx, `INSERT INTO payroll.membership_revision(instance_id,assignment_id,purpose,person_id,assignment_source,effective_date,revision,details)
- VALUES($1,$2,'REGULAR',$3,$4,$5,$6,$7)`, s.Instance, id, term.Person, term.Source, in.From, revision, v)
+		_, e = u.tx.Exec(ctx, `WITH head AS (INSERT INTO payroll.membership_revision(instance_id,assignment_id,purpose,person_id,assignment_source,effective_date,revision)
+ VALUES($1,$2,'REGULAR',$3,$4,$5,$6) RETURNING instance_id,revision) SELECT payroll.membership_original_store(instance_id,revision,$7::jsonb) FROM head`, s.Instance, id, term.Person, term.Source, in.From, revision, v)
 		if e == nil {
 			e = s.markAffected(ctx, u, id, span)
 		}
@@ -598,7 +606,7 @@ func (s *Store) calendarPayDayMatches(ctx context.Context, u *unit, cal p.Member
 		return true, nil
 	}
 	var payDay int
-	e := u.tx.QueryRow(ctx, "SELECT (details->>'payDay')::int FROM payroll.group_revision WHERE instance_id=$1 AND revision=$2", s.Instance, cal.GroupRevision).Scan(&payDay)
+	e := u.tx.QueryRow(ctx, "SELECT pay_day FROM payroll.group_original WHERE instance_id=$1 AND revision=$2", s.Instance, cal.GroupRevision).Scan(&payDay)
 	return payDay == group.PayDay, e
 }
 

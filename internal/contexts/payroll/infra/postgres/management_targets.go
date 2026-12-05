@@ -15,10 +15,10 @@ func (s *Store) ManagementTargets(ctx context.Context, ids []string) ([]a.Target
 	if !ok {
 		return nil, errors.New("payroll management directory requires transaction")
 	}
-	rows, e := tx.Query(ctx, `SELECT 'payroll_group',group_id::text,details->>'code',details->>'name' FROM (
- SELECT DISTINCT ON(group_id) group_id,details FROM payroll.group_period WHERE instance_id=$1 AND ($2::uuid[] IS NULL OR group_id=ANY($2)) ORDER BY group_id,lower(period) DESC) g
- UNION ALL SELECT 'payroll_member',assignment_id::text,coalesce(details->>'recordNumber','0')||' 号任职',details->>'basis' FROM (
- SELECT DISTINCT ON(assignment_id) assignment_id,details FROM payroll.membership_period WHERE instance_id=$1 AND ($2::uuid[] IS NULL OR assignment_id=ANY($2)) ORDER BY assignment_id,lower(period) DESC) m`, s.Instance, ids)
+	rows, e := tx.Query(ctx, `SELECT 'payroll_group',group_id::text,code,name FROM (
+ SELECT DISTINCT ON(group_id) group_id,code,name FROM payroll.group_period WHERE instance_id=$1 AND ($2::uuid[] IS NULL OR group_id=ANY($2)) ORDER BY group_id,lower(period) DESC) g
+ UNION ALL SELECT 'payroll_member',assignment_id::text,record_number::text||' 号任职',basis FROM (
+ SELECT DISTINCT ON(assignment_id) assignment_id,record_number,basis FROM payroll.membership_period WHERE instance_id=$1 AND ($2::uuid[] IS NULL OR assignment_id=ANY($2)) ORDER BY assignment_id,lower(period) DESC) m`, s.Instance, ids)
 	if e != nil {
 		return nil, e
 	}
@@ -40,8 +40,8 @@ func (s *Store) AttributionDirectory(ctx context.Context, day, payer string, pro
 		}
 	}
 	rows, err := tx.Query(ctx, `SELECT g.employer_id::text,d.id::text,d.code,d.name,d.revision::text,
- g.group_id::text,g.details->>'code',g.details->>'name',g.revision::text,coalesce(g.details->>'bu',''),coalesce(g.details->>'location','')
- FROM payroll.group_period g JOIN payroll.definition_period d ON d.instance_id=g.instance_id AND d.id=(g.details->>'definitionId')::uuid
+ g.group_id::text,g.code,g.name,g.revision::text,coalesce(g.bu::text,''),coalesce(g.location,'')
+ FROM payroll.group_period g JOIN payroll.definition_period d ON d.instance_id=g.instance_id AND d.id=g.definition_id
  WHERE g.instance_id=$1 AND g.period @> $2::date AND d.period @> $2::date AND ($3='' OR g.employer_id::text=$3)
  ORDER BY g.employer_id,g.group_id`, s.Instance, day, payer)
 	if err != nil {
