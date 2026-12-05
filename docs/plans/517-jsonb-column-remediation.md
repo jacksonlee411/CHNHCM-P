@@ -196,13 +196,13 @@
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 实施分支 | 状态／销项证据 |
 | --- | --- | --- | --- | --- | --- |
-| [tax.assessment.fact](../../db/migrations/00075_payroll_settlement.sql#L43) | 适用税务评估 | 具名列和明细表 | 评估修订单列任职、机构、地区、依据类别、依据、税额和税前额（分）及前序。采用的机构修订逐行保存，核对原税务评估与正式承诺。[依据](../../internal/contexts/tax/public/assessment.go#L17) | `wt-dev-a` | 实施中 · [037 实施计划](037-access-payroll-column-remediation.md) |
+| [tax.assessment.fact](../../db/migrations/00075_payroll_settlement.sql#L43) | 适用税务评估 | 具名列和明细表 | 评估修订单列任职、机构、地区、依据类别、依据、税额和税前额（分）及前序。采用的机构修订逐行保存，核对原税务评估与正式承诺。[依据](../../internal/contexts/tax/public/assessment.go#L17) | `wt-dev-a` | 已整改 · 00092 · `ecb4d4ab` · [逐列实库与原件](../verification/037-statutory-original-columns.md) |
 
 ### 3.10 M12 参缴（1 列）
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 实施分支 | 状态／销项证据 |
 | --- | --- | --- | --- | --- | --- |
-| [contribution.obligation.fact](../../db/migrations/00075_payroll_settlement.sql#L63) | 参缴义务 | 具名列和明细表 | 义务修订单列任职、机构、个人和单位义务额（分）、地区、依据和前序，所用机构修订按版分行。核对原确认的两类金额与原机构。[依据](../../internal/contexts/contribution/public/obligation.go#L17) | `wt-dev-a` | 实施中 · [037 实施计划](037-access-payroll-column-remediation.md) |
+| [contribution.obligation.fact](../../db/migrations/00075_payroll_settlement.sql#L63) | 参缴义务 | 具名列和明细表 | 义务修订单列任职、机构、个人和单位义务额（分）、地区、依据和前序，所用机构修订按版分行。核对原确认的两类金额与原机构。[依据](../../internal/contexts/contribution/public/obligation.go#L17) | `wt-dev-a` | 已整改 · 00092 · `ecb4d4ab` · [逐列实库与原件](../verification/037-statutory-original-columns.md) |
 
 ### 3.11 M14 工资付款（3 列）
 
