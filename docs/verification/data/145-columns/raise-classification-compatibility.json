@@ -1,0 +1,38 @@
+{
+  "B": "3cb439c6ffa50bf2fcf84fca45d9d4fb99536d68",
+  "C": "ccca473ff515fa0dace309c0bc762e574819c2d6",
+  "oldLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90",
+  "newLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,94,99",
+  "before": 125,
+  "after": 106,
+  "dropped": [
+    "organization.legal_purpose_member.fact",
+    "staffing.job_family.head",
+    "staffing.job_family_outbox.event",
+    "staffing.job_family_read.fact",
+    "staffing.job_family_revision.fact",
+    "staffing.job_family_selection.query",
+    "staffing.job_family_source.operation",
+    "staffing.job_family_source.operator",
+    "staffing.job_family_source.snapshot",
+    "staffing.job_family_terminal.result",
+    "staffing.job_function.head",
+    "staffing.job_function_outbox.event",
+    "staffing.job_function_read.fact",
+    "staffing.job_function_revision.fact",
+    "staffing.job_function_selection.query",
+    "staffing.job_function_source.operation",
+    "staffing.job_function_source.operator",
+    "staffing.job_function_source.snapshot",
+    "staffing.job_function_terminal.result"
+  ],
+  "legalRows": 9,
+  "classificationValues": 58,
+  "runtimeSHA256": "a9aaf94fbccf2b08663928b68ddc42d3074485da505a20a7b3e999fb92ea22d4",
+  "cases": [
+    "TestCompensationPlanScopedReferences",
+    "TestCompensationPlanGradeChangeAndOriginalScope",
+    "TestSpringRaiseContinuesIntoSealedPayroll",
+    "TestStaffing307PairAndExactAdoption"
+  ]
+}

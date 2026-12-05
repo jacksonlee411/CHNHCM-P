@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+
 	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	"chnhcm.local/chnhcm/internal/foundation"
@@ -49,7 +52,14 @@ func TestLegalPurposeMemberColumnsPreserveSources(t *testing.T) {
 	must(t, err)
 	must(t, tx.Commit(f.ctx))
 
-	err = bootstrap.Migrate(f.ctx, f.admin, migrations.Files)
+	// Exercise 94 in isolation on this purpose-only fixture. Later independent
+	// schemas are already current here. The supported whole-ledger paths are
+	// covered by TestT07ExactCurrentMigrationSetAdmission and the release fixtures.
+	db := stdlib.OpenDBFromPool(f.admin)
+	defer db.Close()
+	upgrader, err := goose.NewProvider(goose.DialectPostgres, db, migrations.Files)
+	must(t, err)
+	_, err = upgrader.ApplyVersion(f.ctx, 94, true)
 	if err == nil || !strings.Contains(err.Error(), "fact.unmapped=1") || !strings.Contains(err.Error(), "fact.requireLocation=1") {
 		t.Fatalf("expected both legacy fields and their affected row counts, got %v", err)
 	}
@@ -65,6 +75,8 @@ func TestLegalPurposeMemberColumnsPreserveSources(t *testing.T) {
 	must(t, err)
 	defer conn.Release()
 	_, err = conn.Exec(f.ctx, `CREATE TEMP TABLE expected_purpose_members AS SELECT * FROM organization.legal_purpose_member`)
+	must(t, err)
+	_, err = upgrader.ApplyVersion(f.ctx, 94, true)
 	must(t, err)
 	for attempt := 0; attempt < 2; attempt++ {
 		must(t, bootstrap.Migrate(f.ctx, f.admin, migrations.Files))

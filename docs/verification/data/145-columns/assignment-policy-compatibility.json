@@ -1,0 +1,48 @@
+{
+  "purposeOnly": {
+    "ledgerBefore": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93",
+    "ledgerAfter": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,94",
+    "beforeColumns": 129,
+    "afterColumns": 128,
+    "members": 9,
+    "sha256": "88305d8f58ee64d8521b2a89ed8a5e815200603bcd6fc4a08a0b06e737e376b5"
+  },
+  "combined": {
+    "branchB": "8d47f9d0bc77f2a17f99481799a0edfc5bd2911b",
+    "branchE": "47a6c231e81d17f9bbad2582341c3d11178ed90b",
+    "sharedRuntimeSHA": "f21747745cbfba5f541eba6b07daa2924712c6dcd02b69ba9eccedda4d6c1744",
+    "oldLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93",
+    "joinedLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,94,99",
+    "columnsBefore": 129,
+    "columnsAfter": 110,
+    "dropped": [
+      "organization.legal_purpose_member.fact",
+      "staffing.job_family.head",
+      "staffing.job_family_outbox.event",
+      "staffing.job_family_read.fact",
+      "staffing.job_family_revision.fact",
+      "staffing.job_family_selection.query",
+      "staffing.job_family_source.operation",
+      "staffing.job_family_source.operator",
+      "staffing.job_family_source.snapshot",
+      "staffing.job_family_terminal.result",
+      "staffing.job_function.head",
+      "staffing.job_function_outbox.event",
+      "staffing.job_function_read.fact",
+      "staffing.job_function_revision.fact",
+      "staffing.job_function_selection.query",
+      "staffing.job_function_source.operation",
+      "staffing.job_function_source.operator",
+      "staffing.job_function_source.snapshot",
+      "staffing.job_function_terminal.result"
+    ],
+    "purposeRows": 9,
+    "classificationValues": 58
+  },
+  "cases": [
+    "TestHire400AssignmentPolicyColumnUpgrade",
+    "TestClassificationColumnsUpgradeAndRollback",
+    "TestStaffing307PairAndExactAdoption",
+    "TestStaffing314FunctionRaces"
+  ]
+}

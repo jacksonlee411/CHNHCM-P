@@ -35,7 +35,7 @@ func (s *Store) compensationCatalog(ctx context.Context, enterprise, id string, 
 	var raw []byte
 	query := "SELECT head FROM staffing.grade WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3"
 	if kind == d.Family {
-		query = "SELECT head FROM staffing.job_family WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3"
+		query = "SELECT timeline FROM staffing.classification_current WHERE directory_kind='jobfamily' AND instance_id=$1 AND enterprise_id=$2 AND object_id=$3"
 	}
 	err := tx.QueryRow(ctx, query, s.Instance, enterprise, id).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
