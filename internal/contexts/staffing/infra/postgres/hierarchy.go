@@ -64,7 +64,7 @@ func (u *unit) CurrentHierarchyUses(ctx context.Context, enterprise, id string) 
 }
 func (u *unit) HierarchyPositions(ctx context.Context, enterprise, date, root, version string) ([]d.Timeline, error) {
 	if version != "" {
-		rows, err := u.tx.Query(ctx, `SELECT p.snapshot FROM staffing.position_hierarchy_node n JOIN staffing.position_source p ON (p.instance_id,p.object_id,p.source_id)=(n.instance_id,n.position_id,n.position_source) WHERE n.instance_id=$1 AND n.hierarchy_id=$2 AND n.source_id=$3`, u.store.Instance, root, version)
+		rows, err := u.tx.Query(ctx, `SELECT p.publication FROM staffing.position_hierarchy_node n JOIN staffing.position_publication p ON (p.instance_id,p.object_id,p.source_id)=(n.instance_id,n.position_id,n.position_source) WHERE n.instance_id=$1 AND n.hierarchy_id=$2 AND n.source_id=$3`, u.store.Instance, root, version)
 		if err != nil {
 			return nil, err
 		}

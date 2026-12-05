@@ -49,7 +49,13 @@ func (u *unit) PositionCandidateIDs(ctx context.Context, field, date, needle str
 	} else if field != "gradeId" {
 		return nil, errors.New("unknown position source")
 	}
-	query := `SELECT r.object_id::text FROM ` + table(kind) + `_read r JOIN ` + table(kind) + ` h ON (h.instance_id,h.id,h.source_id)=(r.instance_id,r.object_id,r.source_id) WHERE r.instance_id=$1 AND r.enterprise_id=$2 AND daterange(r.start_date,r.end_date,'[)') @> $3::date AND r.active AND ($7::uuid[] IS NULL OR r.object_id=ANY($7)) AND (strpos(lower(r.fact->'data'->>'name'),$4)>0 OR strpos(lower(h.code),$4)>0) ORDER BY (r.fact->'data'->>'name') COLLATE "C",r.object_id OFFSET $5 LIMIT $6`
+	name := "r.fact->'data'->>'name'"
+	revision := ""
+	if kind == d.Job {
+		name = "rev.data_name"
+		revision = " JOIN staffing.job_revision rev ON (rev.instance_id,rev.object_id,rev.record_id,rev.revision)=(r.instance_id,r.object_id,r.record_id,r.revision)"
+	}
+	query := `SELECT r.object_id::text FROM ` + table(kind) + `_read r JOIN ` + table(kind) + ` h ON (h.instance_id,h.id,h.source_id)=(r.instance_id,r.object_id,r.source_id) ` + revision + ` WHERE r.instance_id=$1 AND r.enterprise_id=$2 AND daterange(r.start_date,r.end_date,'[)') @> $3::date AND r.active AND ($7::uuid[] IS NULL OR r.object_id=ANY($7)) AND (strpos(lower(` + name + `),$4)>0 OR strpos(lower(h.code),$4)>0) ORDER BY (` + name + `) COLLATE "C",r.object_id OFFSET $5 LIMIT $6`
 	rows, err := u.tx.Query(ctx, query, u.store.Instance, ent.ID, date, needle, offset, limit, members)
 	if err != nil {
 		return nil, err
@@ -136,7 +142,10 @@ func (s *Store) PositionUses(ctx context.Context, enterprise, field, id string) 
 	if !ok || !slices.Contains(d.PositionFields(), field) {
 		return nil, errors.New("invalid position dependency query")
 	}
-	rows, err := tx.Query(ctx, `SELECT head FROM staffing.position WHERE instance_id=$1 AND enterprise_id=$2 AND head @> jsonb_build_object('records',jsonb_build_array(jsonb_build_object('data',jsonb_build_object($3::text,$4::text))))`, s.Instance, enterprise, field, id)
+	referenceColumn := map[string]string{"departmentId": "data_department_id", "jobId": "data_job_id", "locationId": "data_location_id", "gradeId": "data_grade_id"}[field]
+	rows, err := tx.Query(ctx, `SELECT h.publication FROM staffing.position_published_head h WHERE h.instance_id=$1 AND h.enterprise_id=$2
+		AND EXISTS(SELECT FROM staffing.position_source_member m JOIN staffing.position_revision r USING(instance_id,object_id,record_id,revision)
+			WHERE (m.instance_id,m.object_id,m.source_id)=(h.instance_id,h.id,h.source_id) AND r.`+referenceColumn+`=$3)`, s.Instance, enterprise, id)
 	if err != nil {
 		return nil, err
 	}

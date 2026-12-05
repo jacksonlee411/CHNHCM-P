@@ -307,7 +307,9 @@ func (q *Queries) LoadJobFunctionSource(ctx context.Context, arg LoadJobFunction
 }
 
 const loadJobHead = `-- name: LoadJobHead :one
-SELECT head FROM staffing.job WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3
+SELECT v.publication::jsonb FROM staffing.job h JOIN staffing.job_publication v
+  ON (v.instance_id,v.object_id,v.source_id)=(h.instance_id,h.id,h.source_id)
+WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND h.id=$3
 `
 
 type LoadJobHeadParams struct {
@@ -318,13 +320,13 @@ type LoadJobHeadParams struct {
 
 func (q *Queries) LoadJobHead(ctx context.Context, arg LoadJobHeadParams) ([]byte, error) {
 	row := q.db.QueryRow(ctx, loadJobHead, arg.InstanceID, arg.EnterpriseID, arg.ID)
-	var head []byte
-	err := row.Scan(&head)
-	return head, err
+	var v_publication []byte
+	err := row.Scan(&v_publication)
+	return v_publication, err
 }
 
 const loadJobSource = `-- name: LoadJobSource :one
-SELECT snapshot FROM staffing.job_source WHERE instance_id=$1 AND object_id=$2 AND source_id=$3
+SELECT publication::jsonb FROM staffing.job_publication WHERE instance_id=$1 AND object_id=$2 AND source_id=$3
 `
 
 type LoadJobSourceParams struct {
@@ -335,13 +337,15 @@ type LoadJobSourceParams struct {
 
 func (q *Queries) LoadJobSource(ctx context.Context, arg LoadJobSourceParams) ([]byte, error) {
 	row := q.db.QueryRow(ctx, loadJobSource, arg.InstanceID, arg.ObjectID, arg.SourceID)
-	var snapshot []byte
-	err := row.Scan(&snapshot)
-	return snapshot, err
+	var publication []byte
+	err := row.Scan(&publication)
+	return publication, err
 }
 
 const loadPositionHead = `-- name: LoadPositionHead :one
-SELECT head FROM staffing.position WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3
+SELECT v.publication::jsonb FROM staffing.position h JOIN staffing.position_publication v
+  ON (v.instance_id,v.object_id,v.source_id)=(h.instance_id,h.id,h.source_id)
+WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND h.id=$3
 `
 
 type LoadPositionHeadParams struct {
@@ -352,13 +356,13 @@ type LoadPositionHeadParams struct {
 
 func (q *Queries) LoadPositionHead(ctx context.Context, arg LoadPositionHeadParams) ([]byte, error) {
 	row := q.db.QueryRow(ctx, loadPositionHead, arg.InstanceID, arg.EnterpriseID, arg.ID)
-	var head []byte
-	err := row.Scan(&head)
-	return head, err
+	var v_publication []byte
+	err := row.Scan(&v_publication)
+	return v_publication, err
 }
 
 const loadPositionSource = `-- name: LoadPositionSource :one
-SELECT snapshot FROM staffing.position_source WHERE instance_id=$1 AND object_id=$2 AND source_id=$3
+SELECT publication::jsonb FROM staffing.position_publication WHERE instance_id=$1 AND object_id=$2 AND source_id=$3
 `
 
 type LoadPositionSourceParams struct {
@@ -369,7 +373,7 @@ type LoadPositionSourceParams struct {
 
 func (q *Queries) LoadPositionSource(ctx context.Context, arg LoadPositionSourceParams) ([]byte, error) {
 	row := q.db.QueryRow(ctx, loadPositionSource, arg.InstanceID, arg.ObjectID, arg.SourceID)
-	var snapshot []byte
-	err := row.Scan(&snapshot)
-	return snapshot, err
+	var publication []byte
+	err := row.Scan(&publication)
+	return publication, err
 }
