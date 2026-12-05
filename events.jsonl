@@ -36,3 +36,4 @@
 {"number":"00093","branch":"wt-dev-e","name":"assignment_policy_columns","purpose":"CHNHCM-410 任职与占编规则按原来源和记录修订回填人员类别、任职用途与占岗模式","depends_on":["00088"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00094","branch":"wt-dev-b","name":"legal_purpose_member_columns","purpose":"CHNHCM-145 法律实体用途声明与 BU、地点绑定按原来源修订保存具名字段，核对工资支付主体原采用","depends_on":["00032"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00095","branch":"wt-dev-f","name":"personnel_profile_columns","purpose":"CHNHCM-518 人员八列，原档案来源的身份及栏目、地址采用、改号、查询范围与回执","depends_on":["00087"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
+{"number":"00096","branch":"wt-dev-c","name":"pay_configuration_relations","purpose":"CHNHCM-227 薪标与计划的修订、来源、回执、事件和 X02 范围及推荐共十列","depends_on":["00074"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
