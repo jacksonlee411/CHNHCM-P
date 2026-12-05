@@ -257,9 +257,23 @@ for (const zoomed of [false, true]) {
       } finally {
         await other.close();
       }
-      const awardLink = await page.getByRole('link', { name: '查看调薪核定' }).getAttribute('href');
-      await page.getByRole('link', { name: '查看调薪核定' }).press('Enter');
-      await expect(page.getByRole('heading', { name: '调薪原件', exact: true })).toBeVisible();
+      const award = page.getByRole('link', { name: '查看调薪核定' });
+      const awardLink = await award.getAttribute('href');
+      const location = new URL(awardLink!, page.url());
+      const awardId = location.searchParams.get('award');
+      const revision = location.searchParams.get('awardRevision');
+      expect(awardId).toBeTruthy();
+      expect(revision).toBeTruthy();
+      const original = page.waitForResponse((response) =>
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname === '/api/v1/compensation/awards/' + awardId + '/revisions/' + revision,
+        { timeout: 30_000 },
+      );
+      await award.press('Enter');
+      const response = await original;
+      expect(response.status()).toBe(200);
+      expect(await response.json()).toMatchObject({ awardId, revision });
+      await expect(page.getByRole('heading', { name: '调薪原件', exact: true })).toBeVisible({ timeout: 30_000 });
       await button('返回调薪工作表').press('Enter');
       await expect(page.getByText('已确认', { exact: true })).toBeVisible();
       await expect(page.getByRole('link', { name: '查看调薪核定' })).toBeFocused();
