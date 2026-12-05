@@ -1,0 +1,736 @@
+{
+  "reviewed_previous": "0ac68dd8a9d42bbb0ca6805086fd4f651ff0a726",
+  "product": "f7b4bcbcacb7ccc8738aa7ffd47186e7efaa601a",
+  "main": "5eb1922d3cf00b539850707fb0336229e7a4f449",
+  "pager_test": "91238c798654af8ae8d3e40a205eeb1cebb35c26",
+  "revocation_test": "01125f770574a63a31dcb6163f6453cdc0bce2e6",
+  "first_remote": {
+    "pr": 95,
+    "head": "0ac68dd8a9d42bbb0ca6805086fd4f651ff0a726",
+    "base": "5eb1922d3cf00b539850707fb0336229e7a4f449",
+    "run": 47534424688,
+    "attempt": 1,
+    "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688",
+    "status": "failure",
+    "jobs": {
+      "quality": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145718571211"
+      },
+      "preflight": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145719398900"
+      },
+      "integration shard 1/9": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872362"
+      },
+      "integration shard 7/9": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872364"
+      },
+      "integration shard 4/9": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872374"
+      },
+      "integration shard 6/9": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872377"
+      },
+      "integration shard 5/9": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872382"
+      },
+      "integration shard 9/9": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872385"
+      },
+      "integration shard 3/9": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872388"
+      },
+      "integration shard 2/9": {
+        "conclusion": "failure",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872391"
+      },
+      "integration shard 8/9": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872431"
+      },
+      "browser shard 2/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872553"
+      },
+      "browser shard 11/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872556"
+      },
+      "browser shard 9/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872567"
+      },
+      "browser shard 12/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872572"
+      },
+      "browser shard 3/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872577"
+      },
+      "browser shard 7/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872581"
+      },
+      "browser shard 8/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872584"
+      },
+      "browser shard 1/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872585"
+      },
+      "browser shard 5/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872599"
+      },
+      "browser shard 4/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872605"
+      },
+      "browser shard 10/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872609"
+      },
+      "browser shard 16/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872611"
+      },
+      "browser shard 15/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872617"
+      },
+      "browser shard 13/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872627"
+      },
+      "browser shard 14/16": {
+        "conclusion": "success",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872650"
+      },
+      "browser shard 6/16": {
+        "conclusion": "failure",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872671"
+      },
+      "integration": {
+        "conclusion": "failure",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145729419464"
+      },
+      "browser": {
+        "conclusion": "failure",
+        "url": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145729489037"
+      }
+    },
+    "conclusions": {
+      "success": 25,
+      "failure": 4
+    }
+  },
+  "previous_fixed_original59": {
+    "head": "0ac68dd8a9d42bbb0ca6805086fd4f651ff0a726",
+    "run": 47534424688,
+    "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872385",
+    "test": "TestAccessManagementUpgradeFromOriginal59",
+    "result": "passed",
+    "duration": "9.18s",
+    "sha256": "40ebc69fcb7983f0367fc1f82ad0093e16228ea851bcc39cae7f8d659c876084"
+  },
+  "previous_full_ledger_suite": {
+    "remote": {
+      "run": 47534424688,
+      "head": "0ac68dd8a9d42bbb0ca6805086fd4f651ff0a726",
+      "source_job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872362",
+      "count": 92,
+      "sha256": "02b7c64d015f369cf51dbbe26fd50219301a205d805edb2f52992336a25ab3b6"
+    },
+    "local_initial_started": 82,
+    "local_recovery_groups": [
+      31,
+      31,
+      30
+    ],
+    "local_unique_passed": 92
+  },
+  "nominal_previous_build_missing_git_metadata_before_browser_start": true,
+  "scope_files": [
+    "tests/e2e/catalog-return.ts",
+    "tests/integration/bu_test.go"
+  ],
+  "catalog_browser": {
+    "fixed_full": {
+      "source": "91238c798654af8ae8d3e40a205eeb1cebb35c26",
+      "cases": [
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-ea7982b0154767780b6d",
+          "title": "140 企业首条后移预览跨闰日，取消后保留来源",
+          "status": "passed"
+        },
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-b589180a58863a7bfbd0",
+          "title": "304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+          "status": "passed"
+        },
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-03e138b1b0bd2238158b",
+          "title": "304 草稿取消、冲突重读和丢失响应查回",
+          "status": "passed"
+        },
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-9f94bd2c69c192348cc6",
+          "title": "304 查询者在桌面查看唯一企业、记录与历史只读",
+          "status": "passed"
+        },
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-b5a44610109641458dfb",
+          "title": "304 企业更名保持部门当前及历史路径独立",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-90edc3802bd04ea28e60",
+          "title": "管理员从设置查询类型、筛选及键盘返回；新增工资对象随本版交付",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-a13a3b4c11dc9f21ed1e",
+          "title": "跨环境治理列可在同一张表查看，返回保留列组和选中行",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-e3e63726ec391b064820",
+          "title": "目录列筛选一次应用查询草稿，取消和翻页保留原条件",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-c0c98d94eb5a92cfa59a",
+          "title": "浏览器退回同词的目录页时丢弃未提交输入",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-cc032d7d177fa10ab31d",
+          "title": "目录按页面用词与正式名称查到同一类型",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-549a8c9e8e92268fe69e",
+          "title": "人员路径逐段走查 · M01 个人资料八条",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-ed4e64418a50b304cfb9",
+          "title": "人员路径逐段走查 · M04 任用与任职六条",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-5a7771254bf466d8b750",
+          "title": "人员路径逐段走查 · 薪酬、工时与税费七条",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-8644cbec6a4205850c9d",
+          "title": "原生 200% 从目录逐段走查人员路径",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-8dc9faf5e24e8ac917aa",
+          "title": "四类办理入口后退和真实撤权，返回原页原行及滚动位置",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-e19988e888d843718b68",
+          "title": "原生 200% 四类办理入口后退与失权还焦",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-d9932017b0ae62f1c3c1",
+          "title": "目录详情直达保留原生焦点，后退读取失败时聚焦错误",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-7bb730770d1220c11000",
+          "title": "翻至第二页并从对象详情返回同页原行",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-61508176544b3297fa23",
+          "title": "带筛选的第二页书签切换列组后仍返回同页原行",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-f9fc599394e5946bc557",
+          "title": "查询者从菜单、书签和直接接口均无法读取目录",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-182e08c1b983b1de01ff",
+          "title": "抽屉打开期间刷新权限后可继续进入目录",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-a4fd82f54311759e3e45",
+          "title": "原生 200% 通过设置查找对象并返回原行",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-940d113c33d7d3185a6c",
+          "title": "读取失败可以重试，零匹配可清除并恢复目录",
+          "status": "passed"
+        }
+      ],
+      "record_ranges_and_scroll": [
+        {
+          "key": "component",
+          "page": 2,
+          "size": 20,
+          "grid": 600,
+          "document": 0
+        },
+        {
+          "key": "payCalendar",
+          "page": 3,
+          "size": 20,
+          "grid": 200,
+          "document": 0
+        },
+        {
+          "key": "paymentLine",
+          "page": 2,
+          "size": 50,
+          "grid": 200,
+          "document": 0
+        },
+        {
+          "key": "payrollJournalLine",
+          "page": 2,
+          "size": 50,
+          "grid": 400,
+          "document": 0
+        },
+        {
+          "key": "component",
+          "page": 2,
+          "size": 20,
+          "grid": 0,
+          "document": 1500
+        },
+        {
+          "key": "payCalendar",
+          "page": 3,
+          "size": 20,
+          "grid": 0,
+          "document": 600
+        },
+        {
+          "key": "paymentLine",
+          "page": 2,
+          "size": 50,
+          "grid": 0,
+          "document": 700
+        },
+        {
+          "key": "payrollJournalLine",
+          "page": 2,
+          "size": 50,
+          "grid": 0,
+          "document": 800
+        }
+      ],
+      "raw_log_sha256": "be54e82ef5d180e6fbadfca5427a5c431cb26f7c7183519516270d964aa2aba1",
+      "results_sha256": "dc6888a423b99e3a56a496fc72a1468fed59d39e4038093923618bf9c69d1743"
+    },
+    "fixed_focused": {
+      "source": "91238c798654af8ae8d3e40a205eeb1cebb35c26",
+      "cases": [
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-ea7982b0154767780b6d",
+          "title": "140 企业首条后移预览跨闰日，取消后保留来源",
+          "status": "passed"
+        },
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-b589180a58863a7bfbd0",
+          "title": "304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+          "status": "passed"
+        },
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-03e138b1b0bd2238158b",
+          "title": "304 草稿取消、冲突重读和丢失响应查回",
+          "status": "passed"
+        },
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-9f94bd2c69c192348cc6",
+          "title": "304 查询者在桌面查看唯一企业、记录与历史只读",
+          "status": "passed"
+        },
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-b5a44610109641458dfb",
+          "title": "304 企业更名保持部门当前及历史路径独立",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-8dc9faf5e24e8ac917aa",
+          "title": "四类办理入口后退和真实撤权，返回原页原行及滚动位置",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-e19988e888d843718b68",
+          "title": "原生 200% 四类办理入口后退与失权还焦",
+          "status": "passed"
+        }
+      ],
+      "record_ranges_and_scroll": [
+        {
+          "key": "component",
+          "page": 2,
+          "size": 20,
+          "grid": 600,
+          "document": 0
+        },
+        {
+          "key": "payCalendar",
+          "page": 3,
+          "size": 20,
+          "grid": 200,
+          "document": 0
+        },
+        {
+          "key": "paymentLine",
+          "page": 2,
+          "size": 50,
+          "grid": 200,
+          "document": 0
+        },
+        {
+          "key": "payrollJournalLine",
+          "page": 2,
+          "size": 50,
+          "grid": 400,
+          "document": 0
+        },
+        {
+          "key": "component",
+          "page": 2,
+          "size": 20,
+          "grid": 0,
+          "document": 1500
+        },
+        {
+          "key": "payCalendar",
+          "page": 3,
+          "size": 20,
+          "grid": 0,
+          "document": 600
+        },
+        {
+          "key": "paymentLine",
+          "page": 2,
+          "size": 50,
+          "grid": 0,
+          "document": 700
+        },
+        {
+          "key": "payrollJournalLine",
+          "page": 2,
+          "size": 50,
+          "grid": 0,
+          "document": 800
+        }
+      ],
+      "raw_log_sha256": "c5d3796dd918a1c23c2fd214a29e6019a5d625f8b39c6f7481f4db15f00ba740",
+      "results_sha256": "7ce98e92eb349b9e5c250b15554341263cdce35a219a4724e6ef60bbd5679076"
+    },
+    "prior_unmodified": {
+      "source": "0ac68dd8a9d42bbb0ca6805086fd4f651ff0a726",
+      "cases": [
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-ea7982b0154767780b6d",
+          "title": "140 企业首条后移预览跨闰日，取消后保留来源",
+          "status": "passed"
+        },
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-b589180a58863a7bfbd0",
+          "title": "304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+          "status": "passed"
+        },
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-03e138b1b0bd2238158b",
+          "title": "304 草稿取消、冲突重读和丢失响应查回",
+          "status": "passed"
+        },
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-9f94bd2c69c192348cc6",
+          "title": "304 查询者在桌面查看唯一企业、记录与历史只读",
+          "status": "passed"
+        },
+        {
+          "project": "enterprise-maintenance",
+          "id": "d4fbd184eb35d95decd3-b5a44610109641458dfb",
+          "title": "304 企业更名保持部门当前及历史路径独立",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-8dc9faf5e24e8ac917aa",
+          "title": "四类办理入口后退和真实撤权，返回原页原行及滚动位置",
+          "status": "passed"
+        },
+        {
+          "project": "chromium",
+          "id": "a9d0d301f6513e3a4aa0-e19988e888d843718b68",
+          "title": "原生 200% 四类办理入口后退与失权还焦",
+          "status": "failed"
+        }
+      ],
+      "record_ranges_and_scroll": [
+        {
+          "key": "component",
+          "page": 2,
+          "size": 20,
+          "grid": 600,
+          "document": 0
+        },
+        {
+          "key": "payCalendar",
+          "page": 3,
+          "size": 20,
+          "grid": 200,
+          "document": 0
+        },
+        {
+          "key": "paymentLine",
+          "page": 2,
+          "size": 50,
+          "grid": 200,
+          "document": 0
+        },
+        {
+          "key": "payrollJournalLine",
+          "page": 2,
+          "size": 50,
+          "grid": 400,
+          "document": 0
+        },
+        {
+          "key": "component",
+          "page": 2,
+          "size": 20,
+          "grid": 0,
+          "document": 1500
+        }
+      ],
+      "raw_log_sha256": "519708055d74664c3a0a73073a0fde3684a6656d362761a1e57b486d5ba4470d",
+      "results_sha256": "fc599ddc37f64e54649ae6619c0fe33d79593c9c90f41519312404768bc2a583"
+    }
+  },
+  "old_observed_pager": {
+    "rows": 75,
+    "page_2_window_ms": [
+      277.8,
+      199.7,
+      245.6,
+      172.7,
+      285.0,
+      166.1,
+      164.2
+    ],
+    "controlled_second_click_on_history_update": {
+      "mode": "uninterrupted",
+      "arrived": false,
+      "events": [
+        [
+          "click-next",
+          2031.7999999523163,
+          "?view=maintenance",
+          "1–20 / 75",
+          true
+        ],
+        [
+          "pushState",
+          2034.2000000476837,
+          "?view=maintenance&page=2&size=20",
+          "1–20 / 75",
+          ""
+        ],
+        [
+          "click-next",
+          2034.2999999523163,
+          "?view=maintenance&page=2&size=20",
+          "1–20 / 75",
+          false
+        ],
+        [
+          "visible-range",
+          2312,
+          "?view=maintenance&page=2&size=20",
+          "21–40 / 75",
+          ""
+        ]
+      ]
+    },
+    "ordinary_URL_only_pass": 3,
+    "ordinary_visible_range_pass": 3,
+    "failure_screenshot_sha256": "34462ceb65772f6ce75df94efdc34286ed6f3da196b7ebe40149f55e140e5a18",
+    "remote_failure_location": "tests/e2e/catalog-return.ts:53",
+    "remote_failed_expected_page": 3,
+    "remote_actual_page": 2
+  },
+  "revocation_database": {
+    "previous": "0ac68dd8a9d42bbb0ca6805086fd4f651ff0a726",
+    "current_tests": "01125f770574a63a31dcb6163f6453cdc0bce2e6",
+    "results": {
+      "revocation-prior-unmodified": {
+        "commit": "0ac68dd8a9d42bbb0ca6805086fd4f651ff0a726",
+        "repeat": 2,
+        "tests": [
+          "TestBURevocationOrderingAndStrictInput"
+        ],
+        "steps": [
+          [
+            "FAIL",
+            "TestBURevocationOrderingAndStrictInput",
+            "111.12s"
+          ],
+          [
+            "FAIL",
+            "TestBURevocationOrderingAndStrictInput",
+            "87.58s"
+          ]
+        ],
+        "inject_seconds_before_staging": 0,
+        "sqlstate_55P03": true,
+        "response_503": true,
+        "sha256": "9013bc3d0a9b8fa09d6cbe018c9b8e3c98975cc296b3db60b447e2c69a790f3b"
+      },
+      "revocation-prior-slow-stage": {
+        "commit": "0ac68dd8a9d42bbb0ca6805086fd4f651ff0a726",
+        "repeat": 1,
+        "tests": [
+          "TestBURevocationOrderingAndStrictInput"
+        ],
+        "steps": [
+          [
+            "FAIL",
+            "TestBURevocationOrderingAndStrictInput",
+            "114.59s"
+          ]
+        ],
+        "inject_seconds_before_staging": 2.35,
+        "sqlstate_55P03": true,
+        "response_503": true,
+        "sha256": "ec2f2b64ec8527f0c35c6855f7aeac5092c856f7bd95165f28f90f4e80e2620a"
+      },
+      "revocation-fixed-service": {
+        "commit": "01125f770574a63a31dcb6163f6453cdc0bce2e6",
+        "repeat": 3,
+        "tests": [
+          "TestBURevocationOrderingAndStrictInput"
+        ],
+        "steps": [
+          [
+            "PASS",
+            "TestBURevocationOrderingAndStrictInput",
+            "115.40s"
+          ],
+          [
+            "PASS",
+            "TestBURevocationOrderingAndStrictInput",
+            "96.46s"
+          ],
+          [
+            "PASS",
+            "TestBURevocationOrderingAndStrictInput",
+            "90.77s"
+          ]
+        ],
+        "inject_seconds_before_staging": 0,
+        "sqlstate_55P03": false,
+        "response_503": false,
+        "sha256": "81403e68fc359e6fd886e41d4c3be0e6ef46302e9912578c47ec444cd98e842c"
+      },
+      "revocation-fixed-slow-stage": {
+        "commit": "01125f770574a63a31dcb6163f6453cdc0bce2e6",
+        "repeat": 1,
+        "tests": [
+          "TestBURevocationOrderingAndStrictInput"
+        ],
+        "steps": [
+          [
+            "PASS",
+            "TestBURevocationOrderingAndStrictInput",
+            "94.19s"
+          ]
+        ],
+        "inject_seconds_before_staging": 2.35,
+        "sqlstate_55P03": false,
+        "response_503": false,
+        "sha256": "463566072cf0cc32fbd1f7924883e1390b4eef42f26573e17491366fc72f48c8"
+      },
+      "revocation-other-waiters": {
+        "commit": "01125f770574a63a31dcb6163f6453cdc0bce2e6",
+        "repeat": 1,
+        "tests": [
+          "TestBUCommitVisibilityAndRevocationOrdering",
+          "TestTimelineClientCancellationReleasesLocks"
+        ],
+        "steps": [
+          [
+            "PASS",
+            "TestBUCommitVisibilityAndRevocationOrdering",
+            "82.76s"
+          ],
+          [
+            "PASS",
+            "TestTimelineClientCancellationReleasesLocks",
+            "228.88s"
+          ]
+        ],
+        "inject_seconds_before_staging": 0,
+        "sqlstate_55P03": false,
+        "response_503": false,
+        "sha256": "3b31965e2b8f3dcded2d79e98b9f65aae7c708c6c0fc113f99ea737a104749ba"
+      }
+    }
+  },
+  "local_check_log_sha256": "46a9779e2febfd0fb063100b8e2b645f65ad6f68a01893e19125e0130beb89f3"
+}

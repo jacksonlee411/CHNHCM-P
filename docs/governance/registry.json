@@ -34820,6 +34820,11 @@
             "check": "由原 4627 的安全管理 00059 升级，验证部分结构拒绝、00060 事务回滚、原账本与回执重放，再核对两处固定原址。",
             "result": "passed",
             "evidence": "docs/verification/data/227-compensation-relations/pay-original59-upgrade.json"
+          },
+          {
+            "check": "核对业务目录每页可见范围、双倍率的四类办理与撤权返回，实测事务先提交的403及锁等待超时503。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/pay-catalog-and-revocation-tests.json"
           }
         ],
         "limitations": [
