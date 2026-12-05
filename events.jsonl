@@ -31,3 +31,4 @@
 {"number":"00087","branch":"wt-dev-f","name":"personnel_document_columns","purpose":"CHNHCM-517 首批将 M01 每版证件的资料和签发国家采用迁为具名列","depends_on":["00085"],"status":"merged","main":"69c62463d93e08ac13705b5a473643028551549f","blob":"d345170173994d431ebed4a85b3406da936e331e"}
 {"number":"00089","branch":"wt-dev-f","name":"worktime_publication_columns","purpose":"CHNHCM-518 出勤与缺勤原发布修订具名列及有序实日，保留原采用与回执","depends_on":["00075"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
 {"number":"00090","branch":"wt-dev-c","name":"raise_cycle_relations","purpose":"CHNHCM-517 调薪周期、冻结依据、分配明细和原号回执五列关系化","depends_on":["00085"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
+{"number":"00091","branch":"wt-dev-d","name":"staffing_quota_columns","purpose":"CHNHCM-318 编制额度来源、办理人、事件及分配回执四列关系化，对账并保留 00028 所有原件","depends_on":["00028"],"status":"reserved","main":"69c62463d93e08ac13705b5a473643028551549f"}
