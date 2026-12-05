@@ -53,7 +53,7 @@ git diff --check
 
 将同一份含出勤、工资、税费和重算的 00088 已确认结算备份分别恢复，用实际发布版 upgrader 制作只含 00089 或只含 00092 的原账本。汇合版分别升级并同库重跑。前者原 325 张表 2,690 行，后者原 326 张表 2,685 行，除补入对方的一条账本外，原行及原件哈希全部相等。按 004 系统目录查询，两条路径均为 128 列；相对 F 的 130 列，恰好退出 `tax.assessment.fact`、`contribution.obligation.fact`。相对 A 的 129 列，退出 F 的 `worktime.publication.fact`。本批最终远端结论以 PR 最新 head 和 base 为准。[汇合库目录](data/037-column-remediation/after-00089-00092.tsv) · [F 单支目录](data/518-publication/after-00089.tsv) · [A 单支目录](data/037-column-remediation/after-00092.tsv)
 
-## 5 接入 00093 任职与占编规则
+## 6 接入 00093 任职与占编规则
 
 E 的 00093 随 PR #86 进入主线 `13d652313d32636c2877066675d13bb580900749`。在汇合产品 `9161604618453618129f64e0196c459f4149db4d`，复核了双方的迁移文件、共享准入、sqlc 生成物和用工规则消费者。启动要求 00001–00089、00092、00093。已有 00093 的库须有其依赖 00088，升级器在核对任职原规则和税费原件物理结构后补齐缺号。[任职规则验证](410-assignment-policy-columns.md) · [首批汇合目录](data/037-column-remediation/after-00089-00092-00093.tsv)
 
