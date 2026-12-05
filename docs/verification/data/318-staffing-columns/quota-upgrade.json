@@ -1,0 +1,60 @@
+{
+  "oldallocation": {
+    "rows": {
+      "source": [
+        36,
+        "928c1dc41932e99dbc97e42f666ca611b8ca7504ad6ebdf7b555cc73b051e799"
+      ],
+      "event": [
+        36,
+        "c74d5f08c9bd6851d74bf4002db3965f9c5eaa59d41b7c63925544d7711c1678"
+      ],
+      "receipt": [
+        33,
+        "c30d8bcde463418beaeb02d1df4bc25b49eb3c19ef284c3bda2fa84ef2ba6d0a"
+      ],
+      "current": [
+        36,
+        "2bf817accd651e1f8c9f09cbd08e688400c7571c01757507a56c14aae4ff86ad"
+      ]
+    },
+    "apiResponses": 104,
+    "status": {
+      "receipt": 32,
+      "200": 37,
+      "404": 35
+    },
+    "sourceRecordCount": "60",
+    "receiptItems": "30",
+    "catalogCount": 127
+  },
+  "oldquota": {
+    "rows": {
+      "source": [
+        14,
+        "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+      ],
+      "event": [
+        14,
+        "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+      ],
+      "receipt": [
+        22,
+        "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+      ],
+      "current": [
+        10,
+        "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+      ]
+    },
+    "apiResponses": 47,
+    "status": {
+      "receipt": 19,
+      "200": 14,
+      "404": 14
+    },
+    "sourceRecordCount": "36",
+    "receiptItems": "0",
+    "catalogCount": 127
+  }
+}
