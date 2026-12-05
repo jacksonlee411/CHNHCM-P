@@ -14,29 +14,33 @@ type AccessAppointmentIssuerFixture struct {
 }
 
 type AccessAssignmentInput struct {
-	InstanceID         string
-	RequestID          string
-	Operation          pgtype.Text
-	ID                 pgtype.UUID
-	Subject            pgtype.UUID
-	Actor              pgtype.UUID
-	ExpectedRevision   pgtype.Int8
-	TargetVersion      pgtype.UUID
-	QueryTarget        pgtype.UUID
-	StartsOnIssue      pgtype.Bool
-	BindingRole        pgtype.UUID
-	BindingScope       pgtype.UUID
-	BindingFields      pgtype.UUID
-	Source             pgtype.Text
-	Purpose            pgtype.Text
-	ValidFrom          pgtype.Timestamptz
-	ValidFromFraction  pgtype.Numeric
-	ValidFromZone      pgtype.Text
-	ValidUntil         pgtype.Timestamptz
-	ValidUntilFraction pgtype.Numeric
-	ValidUntilZone     pgtype.Text
-	SalarySelection    pgtype.UUID
-	PayrollSelection   pgtype.UUID
+	InstanceID              string
+	RequestID               string
+	Operation               pgtype.Text
+	ID                      string
+	Subject                 string
+	Actor                   pgtype.UUID
+	ExpectedRevision        pgtype.Int8
+	TargetVersion           pgtype.UUID
+	QueryTarget             pgtype.UUID
+	StartsOnIssue           pgtype.Bool
+	BindingRole             pgtype.UUID
+	BindingScope            pgtype.UUID
+	BindingFields           pgtype.UUID
+	Source                  pgtype.Text
+	Purpose                 pgtype.Text
+	ValidFrom               pgtype.Timestamptz
+	ValidFromFraction       pgtype.Numeric
+	ValidFromZone           pgtype.Text
+	ValidUntil              pgtype.Timestamptz
+	ValidUntilFraction      pgtype.Numeric
+	ValidUntilZone          pgtype.Text
+	ValidFromPresent        bool
+	ValidUntilPresent       bool
+	SalarySelectionPresent  bool
+	PayrollSelectionPresent bool
+	SalarySelection         pgtype.UUID
+	PayrollSelection        pgtype.UUID
 }
 
 type AccessAttributionGroup struct {

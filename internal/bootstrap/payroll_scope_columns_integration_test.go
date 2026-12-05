@@ -56,8 +56,11 @@ func TestPayrollScopeColumnRecovery037(t *testing.T) {
 	exec("INSERT INTO access.policy_version(instance_id,kind,version_id,definition_id,version_no,actions) VALUES($1,'role',$2,$2,1,ARRAY['basepay.first'])", inst, role)
 	exec("INSERT INTO access.policy_version(instance_id,kind,version_id,definition_id,version_no,scope_kind,scope_id) VALUES($1,'scope',$2,$2,1,'enterprise',$3)", inst, scope, payer)
 	exec("INSERT INTO access.policy_version(instance_id,kind,version_id,definition_id,version_no,read_fields,write_fields) VALUES($1,'fields',$2,$2,1,ARRAY['amount'],ARRAY['amount'])", inst, fields)
+	request1, request2 := f.NewID(), f.NewID()
+	var grants []string
 	for i := range 2 {
 		grant := f.NewID()
+		grants = append(grants, grant)
 		deps := []planBody{foreign, local}
 		if i == 1 {
 			deps = []planBody{local, foreign}
@@ -68,7 +71,16 @@ func TestPayrollScopeColumnRecovery037(t *testing.T) {
 		must(t, e)
 		_, e = tx.Exec(ctx, "INSERT INTO access.query_target(instance_id,grant_id,purpose,pay_scope) VALUES($1,$2,'basepay',$3)", inst, grant, planBody{"planMode": "all", "departments": deps, "grades": []string{}, "plans": []string{}})
 		must(t, e)
-		_, e = tx.Exec(ctx, "INSERT INTO access.grant_revision(instance_id,grant_id,revision,role_id,scope_id,fields_id,operation) VALUES($1,$2,1,$3,$4,$5,'issue')", inst, grant, role, scope, fields)
+		request := []string{request1, request2}[i]
+		command := planBody{"Operation": "issue", "ID": grant, "Subject": person, "Actor": "", "RequestID": request, "ExpectedRevision": 0,
+			"Binding": planBody{"Role": role, "Scope": scope, "Fields": fields}, "Source": "duty", "Purpose": "basepay"}
+		if i == 0 {
+			command["ValidFrom"], command["PayScope"], command["Attribution"] = nil, nil, nil
+		} else {
+			command["ValidUntil"] = "2027-04-01T00:00:00.00001000+08:00"
+			command["PayScope"] = planBody{"planMode": "all", "departments": []planBody{foreign}, "grades": []string{}, "plans": []string{}}
+		}
+		_, e = tx.Exec(ctx, "INSERT INTO access.grant_revision(instance_id,grant_id,revision,role_id,scope_id,fields_id,operation,request_id,command) VALUES($1,$2,1,$3,$4,$5,'issue',$6,$7)", inst, grant, role, scope, fields, request, command)
 		must(t, e)
 		must(t, tx.Commit(ctx))
 	}
@@ -104,6 +116,8 @@ func TestPayrollScopeColumnRecovery037(t *testing.T) {
 		}
 		exec(query)
 	}
+	commandCheck := check{table: "access.grant_revision", key: "grant_id,revision"}
+	originalCommands := snapshot(commandCheck, "command")
 	original := make(map[int][]string)
 	for _, c := range checks {
 		original[c.version] = snapshot(c, c.column)
@@ -154,5 +168,20 @@ func TestPayrollScopeColumnRecovery037(t *testing.T) {
 				t.Fatalf("migration %d: original identities, amounts or member order changed", c.version)
 			}
 		}
+	}
+	if !reflect.DeepEqual(snapshot(commandCheck, "access.original_command(instance_id,request_id)"), originalCommands) {
+		t.Fatal("授权原命令丢失显式空值、缺失字段、分秒精度或逐份选择")
+	}
+	tx, err := pool.Begin(ctx)
+	must(t, err)
+	defer tx.Rollback(ctx)
+	request := f.NewID()
+	_, err = tx.Exec(ctx, "INSERT INTO access.grant_revision(instance_id,grant_id,revision,role_id,scope_id,fields_id,operation,request_id) VALUES($1,$2,2,$3,$4,$5,'revoke',$6)", inst, grants[0], role, scope, fields, request)
+	must(t, err)
+	_, err = tx.Exec(ctx, `INSERT INTO access.assignment_input(instance_id,request_id,id,subject,valid_from_present,valid_until_present,salary_selection_present,payroll_selection_present,salary_selection)
+		SELECT instance_id,$2,$3,$4,false,false,true,false,salary_selection_id FROM access.query_target WHERE instance_id=$1 AND grant_id=$5`, inst, request, grants[0], person, grants[1])
+	must(t, err)
+	if _, err = tx.Exec(ctx, "SET CONSTRAINTS access.input_selection_owner IMMEDIATE"); err == nil || !strings.Contains(err.Error(), "scope belongs to a different grant") {
+		t.Fatalf("原命令引用别份授予的选择应被拒绝: %v", err)
 	}
 }

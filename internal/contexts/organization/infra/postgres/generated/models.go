@@ -14,29 +14,33 @@ type AccessAppointmentIssuerFixture struct {
 }
 
 type AccessAssignmentInput struct {
-	InstanceID         string
-	RequestID          string
-	Operation          *string
-	ID                 *string
-	Subject            *string
-	Actor              *string
-	ExpectedRevision   *int64
-	TargetVersion      *string
-	QueryTarget        *string
-	StartsOnIssue      *bool
-	BindingRole        *string
-	BindingScope       *string
-	BindingFields      *string
-	Source             *string
-	Purpose            *string
-	ValidFrom          pgtype.Timestamptz
-	ValidFromFraction  pgtype.Numeric
-	ValidFromZone      *string
-	ValidUntil         pgtype.Timestamptz
-	ValidUntilFraction pgtype.Numeric
-	ValidUntilZone     *string
-	SalarySelection    *string
-	PayrollSelection   *string
+	InstanceID              string
+	RequestID               string
+	Operation               *string
+	ID                      string
+	Subject                 string
+	Actor                   *string
+	ExpectedRevision        *int64
+	TargetVersion           *string
+	QueryTarget             *string
+	StartsOnIssue           *bool
+	BindingRole             *string
+	BindingScope            *string
+	BindingFields           *string
+	Source                  *string
+	Purpose                 *string
+	ValidFrom               pgtype.Timestamptz
+	ValidFromFraction       pgtype.Numeric
+	ValidFromZone           *string
+	ValidUntil              pgtype.Timestamptz
+	ValidUntilFraction      pgtype.Numeric
+	ValidUntilZone          *string
+	ValidFromPresent        bool
+	ValidUntilPresent       bool
+	SalarySelectionPresent  bool
+	PayrollSelectionPresent bool
+	SalarySelection         *string
+	PayrollSelection        *string
 }
 
 type AccessAttributionGroup struct {

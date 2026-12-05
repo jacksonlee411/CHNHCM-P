@@ -36,8 +36,32 @@ func TestAccessManagementUpgradeRetainsRevokedAssignments(t *testing.T) {
 	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(n string) bool { return n <= "00058" })))
 	init := bootstrap.InitInput{Instance: foundation.NewID(), EnterpriseCode: "TEST", EnterpriseName: "升级对账", Login: "old-reader", Password: foundation.NewID(), ReadOnly: true, DevelopmentFixture: true}
 	must(t, bootstrap.Initialize(ctx, pool, init))
-	must(t, bootstrap.ChangeAccess(ctx, pool, bootstrap.AccessChange{Instance: init.Instance, Login: init.Login, Operation: "revoke", Action: "department.read"}))
+	// Create the original using the released 00058 shape before running the current upgrader.
+	tx, err := pool.Begin(ctx)
+	must(t, err)
+	defer tx.Rollback(ctx)
+	var grant, subject string
+	must(t, tx.QueryRow(ctx, `SELECT a.grant_id,a.principal_id FROM access.grant_assignment a
+		JOIN access.grant_revision r USING (instance_id,grant_id,revision)
+		JOIN access.policy_version v ON (v.instance_id,v.kind,v.version_id)=(r.instance_id,'role',r.role_id)
+		WHERE a.instance_id=$1 AND v.actions=ARRAY['department.read']`, init.Instance).Scan(&grant, &subject))
+	request := foundation.NewID()
+	command := access.AssignmentChange{Operation: "revoke", ID: grant, Subject: subject, RequestID: request, ExpectedRevision: 1}
+	_, err = tx.Exec(ctx, `INSERT INTO access.grant_revision(instance_id,grant_id,revision,role_id,scope_id,fields_id,operation,recorded_at,request_id,command)
+		SELECT instance_id,grant_id,2,role_id,scope_id,fields_id,'revoke',clock_timestamp(),$3,$4
+		FROM access.grant_revision WHERE instance_id=$1 AND grant_id=$2 AND revision=1`, init.Instance, grant, request, command)
+	must(t, err)
+	_, err = tx.Exec(ctx, "UPDATE access.grant_assignment SET revision=2 WHERE instance_id=$1 AND grant_id=$2", init.Instance, grant)
+	must(t, err)
+	_, err = tx.Exec(ctx, `INSERT INTO access.security_event(instance_id,event_id,event_kind,occurred_at,action,decision,reason_code,target_subject_id,request_id)
+		VALUES($1,$2,'security_change',clock_timestamp(),'assignment.revoke','allow',$3,$4,$5)`, init.Instance, foundation.NewID(), grant, subject, request)
+	must(t, err)
+	_, err = tx.Exec(ctx, "UPDATE access.policy_guard SET policy_no=policy_no+1 WHERE instance_id=$1 AND principal_id=$2", init.Instance, subject)
+	must(t, err)
+	must(t, tx.Commit(ctx))
 	snapshot := func() map[string]string {
+		var typed bool
+		must(t, pool.QueryRow(ctx, "SELECT to_regprocedure('access.original_command(uuid,uuid)') IS NOT NULL").Scan(&typed))
 		t.Helper()
 		out := map[string]string{}
 		for _, table := range []string{"principal", "credential", "policy_guard", "grant_assignment", "grant_revision", "policy_version", "security_event", "bound_permission"} {
@@ -48,7 +72,11 @@ func TestAccessManagementUpgradeRetainsRevokedAssignments(t *testing.T) {
 			case "principal":
 				row += " - 'management_owner'"
 			case "grant_assignment":
-				row += " - 'attribution'"
+				row += " - ARRAY['attribution','attribution_selection_id']"
+			case "grant_revision":
+				if typed {
+					row += " || jsonb_build_object('command',access.original_command(t.instance_id,t.request_id))"
+				}
 			case "security_event":
 				row += " - ARRAY['session_ref','export_object_type','export_fields','export_rows']"
 			}
@@ -58,7 +86,7 @@ func TestAccessManagementUpgradeRetainsRevokedAssignments(t *testing.T) {
 		return out
 	}
 	before := snapshot()
-	_, err := pool.Exec(ctx, "CREATE VIEW access.management_publication AS SELECT true")
+	_, err = pool.Exec(ctx, "CREATE VIEW access.management_publication AS SELECT true")
 	must(t, err)
 	if bootstrap.Migrate(ctx, pool, migrations.Files) == nil {
 		t.Fatal("expected mid-migration conflict")

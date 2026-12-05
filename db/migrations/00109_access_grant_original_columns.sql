@@ -69,6 +69,14 @@ BEGIN
         UNION ALL
         SELECT ROW(instance_id,id)::text identity,field FROM access.management_mandate
         CROSS JOIN LATERAL pg_temp.original_field_issues(attribution,'{"payer":{"id":"uuid","?revision":"text","?code":"text","?name":"text","?measure":"text","?path":"text","?unit":"text","?unitName":"text","?children":"bool","?mayIncludeChildren":"bool"},"definition":{"id":"uuid","?revision":"text","?code":"text","?name":"text","?measure":"text","?path":"text","?unit":"text","?unitName":"text","?children":"bool","?mayIncludeChildren":"bool"},"groups":[{"id":"uuid","?revision":"text","?code":"text","?name":"text","?measure":"text","?path":"text","?unit":"text","?unitName":"text","?children":"bool","?mayIncludeChildren":"bool"}]}'::jsonb,'access.management_mandate.attribution') field WHERE attribution IS NOT NULL
+        UNION ALL
+        SELECT ROW(instance_id,grant_id,revision)::text identity,field FROM access.grant_revision
+        CROSS JOIN LATERAL pg_temp.original_field_issues(command->'PayScope','{"planMode":"text","departments":[{"id":"uuid","?revision":"text","?code":"text","?name":"text","?measure":"text","?path":"text","?unit":"text","?unitName":"text","?children":"bool","?mayIncludeChildren":"bool"}],"grades":[{"id":"uuid","?revision":"text","?code":"text","?name":"text","?measure":"text","?path":"text","?unit":"text","?unitName":"text","?children":"bool","?mayIncludeChildren":"bool"}],"plans":[{"id":"uuid","?revision":"text","?code":"text","?name":"text","?measure":"text","?path":"text","?unit":"text","?unitName":"text","?children":"bool","?mayIncludeChildren":"bool"}]}'::jsonb,'access.grant_revision.command.PayScope') field
+        WHERE command ? 'PayScope' AND command->'PayScope'<>'null'::jsonb
+        UNION ALL
+        SELECT ROW(instance_id,grant_id,revision)::text identity,field FROM access.grant_revision
+        CROSS JOIN LATERAL pg_temp.original_field_issues(command->'Attribution','{"payer":{"id":"uuid","?revision":"text","?code":"text","?name":"text","?measure":"text","?path":"text","?unit":"text","?unitName":"text","?children":"bool","?mayIncludeChildren":"bool"},"definition":{"id":"uuid","?revision":"text","?code":"text","?name":"text","?measure":"text","?path":"text","?unit":"text","?unitName":"text","?children":"bool","?mayIncludeChildren":"bool"},"groups":[{"id":"uuid","?revision":"text","?code":"text","?name":"text","?measure":"text","?path":"text","?unit":"text","?unitName":"text","?children":"bool","?mayIncludeChildren":"bool"}]}'::jsonb,'access.grant_revision.command.Attribution') field
+        WHERE command ? 'Attribution' AND command->'Attribution'<>'null'::jsonb
     ) SELECT string_agg(field||'='||n,', ' ORDER BY field) INTO issues FROM
         (SELECT field,count(DISTINCT identity) n FROM invalid GROUP BY field) counted;
     IF issues IS NOT NULL THEN RAISE EXCEPTION 'unmapped original fields (rows): %',issues; END IF;
@@ -552,12 +560,13 @@ UPDATE access.management_mandate SET attribution_selection_id=access.capture_att
 ALTER TABLE access.management_mandate ENABLE TRIGGER immutable_management_mandate;
 ALTER TABLE access.management_mandate ADD FOREIGN KEY(instance_id,attribution_selection_id) REFERENCES access.attribution_selection(instance_id,selection_id),
     ADD FOREIGN KEY(instance_id,attribution_selection_id,id) REFERENCES access.authorization_selection(instance_id,selection_id,mandate_id);
+ALTER TABLE access.grant_revision ADD UNIQUE(instance_id,request_id,grant_id);
 CREATE TABLE access.assignment_input (
     instance_id uuid NOT NULL,
     request_id uuid NOT NULL,
     "operation" text,
-    "id" uuid,
-    "subject" uuid,
+    "id" uuid NOT NULL,
+    "subject" uuid NOT NULL,
     "actor" uuid,
     "expected_revision" bigint,
     "target_version" uuid,
@@ -574,10 +583,18 @@ CREATE TABLE access.assignment_input (
     "valid_until" timestamptz,
     "valid_until_fraction" numeric,
     "valid_until_zone" text,
+    valid_from_present boolean NOT NULL,
+    valid_until_present boolean NOT NULL,
+    salary_selection_present boolean NOT NULL,
+    payroll_selection_present boolean NOT NULL,
     "salary_selection" uuid,
     "payroll_selection" uuid,
+    CHECK (valid_from_present OR valid_from IS NULL),
+    CHECK (valid_until_present OR valid_until IS NULL),
+    CHECK (salary_selection_present OR salary_selection IS NULL),
+    CHECK (payroll_selection_present OR payroll_selection IS NULL),
     PRIMARY KEY (instance_id, request_id),
-    FOREIGN KEY (instance_id, request_id) REFERENCES access.grant_revision (instance_id, request_id) DEFERRABLE INITIALLY DEFERRED
+    FOREIGN KEY (instance_id, request_id, id) REFERENCES access.grant_revision (instance_id, request_id, grant_id) DEFERRABLE INITIALLY DEFERRED
 );
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON access.assignment_input FOR EACH ROW EXECUTE FUNCTION access.freeze_scope_original();
 GRANT SELECT,INSERT ON access.assignment_input TO chnhcm_app;
@@ -601,7 +618,7 @@ CREATE FUNCTION access.assignment_input_store(p_instance_id uuid, p_request_id u
 LANGUAGE plpgsql AS $$
 BEGIN
     INSERT INTO access.assignment_input (
-        instance_id, request_id, "operation", "id", "subject", "actor", "expected_revision", "target_version", "query_target", "starts_on_issue", "binding_role", "binding_scope", "binding_fields", "source", "purpose", "valid_from", "valid_from_fraction", "valid_from_zone", "valid_until", "valid_until_fraction", "valid_until_zone", "salary_selection", "payroll_selection")
+        instance_id, request_id, "operation", "id", "subject", "actor", "expected_revision", "target_version", "query_target", "starts_on_issue", "binding_role", "binding_scope", "binding_fields", "source", "purpose", "valid_from", "valid_from_fraction", "valid_from_zone", "valid_until", "valid_until_fraction", "valid_until_zone", valid_from_present, valid_until_present, salary_selection_present, payroll_selection_present, "salary_selection", "payroll_selection")
     VALUES (
         p_instance_id,
         p_request_id,
@@ -624,6 +641,10 @@ BEGIN
         regexp_replace(((v->'ValidUntil') #>> '{}'),'\.[0-9]+','')::timestamptz,
         ('0.'||substring(((v->'ValidUntil') #>> '{}') FROM '\.([0-9]+)'))::numeric,
         substring(((v->'ValidUntil') #>> '{}') FROM '(Z|[+-][0-9]{2}:[0-9]{2})$'),
+        (v->>'validFromPresent')::boolean,
+        (v->>'validUntilPresent')::boolean,
+        (v->>'salarySelectionPresent')::boolean,
+        (v->>'payrollSelectionPresent')::boolean,
         ((v->'salarySelection') #>> '{}')::uuid,
         ((v->'payrollSelection') #>> '{}')::uuid);
 END
@@ -633,8 +654,8 @@ $$;
 CREATE FUNCTION access.command_fields(v jsonb) RETURNS jsonb
 LANGUAGE sql IMMUTABLE AS $$
 SELECT (v-'Attribution'-'PayScope'-'ValidFrom'-'ValidUntil')
-    || CASE WHEN jsonb_typeof(v->'ValidFrom')='string' THEN jsonb_build_object('ValidFrom',v->'ValidFrom') ELSE '{}'::jsonb END
-    || CASE WHEN jsonb_typeof(v->'ValidUntil')='string' THEN jsonb_build_object('ValidUntil',v->'ValidUntil') ELSE '{}'::jsonb END
+    || CASE WHEN v ? 'ValidFrom' AND v->'ValidFrom' <> 'null'::jsonb THEN jsonb_build_object('ValidFrom',v->'ValidFrom') ELSE '{}'::jsonb END
+    || CASE WHEN v ? 'ValidUntil' AND v->'ValidUntil' <> 'null'::jsonb THEN jsonb_build_object('ValidUntil',v->'ValidUntil') ELSE '{}'::jsonb END
 $$;
 -- +goose StatementEnd
 -- +goose StatementBegin
@@ -643,14 +664,16 @@ LANGUAGE plpgsql AS $$
 DECLARE fields jsonb:=access.command_fields(v); salary uuid; payroll uuid;
 BEGIN
     IF v IS NULL THEN RETURN; END IF;
-    IF v ? 'PayScope' THEN
+    fields:=fields||jsonb_build_object('validFromPresent',v ? 'ValidFrom','validUntilPresent',v ? 'ValidUntil',
+        'salarySelectionPresent',v ? 'PayScope','payrollSelectionPresent',v ? 'Attribution');
+    IF v ? 'PayScope' AND v->'PayScope' <> 'null'::jsonb THEN
         SELECT t.salary_selection_id INTO salary FROM access.query_target t WHERE (t.instance_id,t.grant_id)=(inst,grant_owner);
         IF access.salary_selection_value(inst,salary) IS DISTINCT FROM v->'PayScope' THEN
             salary:=access.capture_salary(inst,NULL,NULL,request,v->'PayScope');
         END IF;
         fields:=fields||jsonb_build_object('salarySelection',salary);
     END IF;
-    IF v ? 'Attribution' THEN
+    IF v ? 'Attribution' AND v->'Attribution' <> 'null'::jsonb THEN
         SELECT g.attribution_selection_id INTO payroll FROM access.grant_assignment g WHERE (g.instance_id,g.grant_id)=(inst,grant_owner);
         IF access.attribution_selection_value(inst,payroll) IS DISTINCT FROM v->'Attribution' THEN
             payroll:=access.capture_attribution(inst,NULL,NULL,request,v->'Attribution');
@@ -665,9 +688,10 @@ $$;
 CREATE FUNCTION access.original_command(inst uuid,request uuid) RETURNS jsonb
 LANGUAGE sql STABLE AS $$
 SELECT (v-'salarySelection'-'payrollSelection') ||
-    jsonb_build_object('ValidFrom',v->'ValidFrom','ValidUntil',v->'ValidUntil') ||
-    CASE WHEN a.salary_selection IS NOT NULL THEN jsonb_build_object('PayScope',access.salary_selection_value(inst,a.salary_selection)) ELSE '{}'::jsonb END ||
-    CASE WHEN a.payroll_selection IS NOT NULL THEN jsonb_build_object('Attribution',access.attribution_selection_value(inst,a.payroll_selection)) ELSE '{}'::jsonb END
+    CASE WHEN a.valid_from_present THEN jsonb_build_object('ValidFrom',v->'ValidFrom') ELSE '{}'::jsonb END ||
+    CASE WHEN a.valid_until_present THEN jsonb_build_object('ValidUntil',v->'ValidUntil') ELSE '{}'::jsonb END ||
+    CASE WHEN a.salary_selection_present THEN jsonb_build_object('PayScope',access.salary_selection_value(inst,a.salary_selection)) ELSE '{}'::jsonb END ||
+    CASE WHEN a.payroll_selection_present THEN jsonb_build_object('Attribution',access.attribution_selection_value(inst,a.payroll_selection)) ELSE '{}'::jsonb END
 FROM access.assignment_input a CROSS JOIN LATERAL access.assignment_input_value(inst,request) x(v)
 WHERE (a.instance_id,a.request_id)=(inst,request)
 $$;
@@ -710,7 +734,7 @@ CREATE FUNCTION access.check_input_selection_owners() RETURNS trigger LANGUAGE p
 BEGIN
     IF EXISTS (SELECT FROM access.authorization_selection s WHERE s.instance_id=NEW.instance_id
        AND s.selection_id IN (NEW.salary_selection,NEW.payroll_selection)
-       AND s.grant_id IS DISTINCT FROM NEW.id AND s.command_request IS DISTINCT FROM NEW.request_id) THEN
+       AND NOT (coalesce(s.grant_id=NEW.id,false) OR coalesce(s.command_request=NEW.request_id,false))) THEN
         RAISE EXCEPTION 'scope belongs to a different grant or submission' USING ERRCODE='23514';
     END IF;
     RETURN NULL;
