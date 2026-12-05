@@ -1,0 +1,84 @@
+# CHNHCM-518 人员档案、任用任职及招聘录用原件验证
+
+## 1 版本与实库差集
+
+2026-12-05，固定树 `wt-dev-f`。分工主线为 `69c62463d93e08ac13705b5a473643028551549f`。工时批的产品为 `42ffbe70c17dc3c47c1c27f64ca114a3758ca512`。本批产品提交为 `cc2ae04ef92aef1ae4fd05f8599550ad53e44f9b`，补齐同连接升级重试后的受测版本为 `8b9d209f27dd8442bdd80b141d9cb1b05183e532`。[19 列方案](../archive/plans/518-personnel-employment-publications.md) · [工时发布及工资采用](518-worktime-publication.md) · [全仓逐列登记](../plans/517-jsonb-column-remediation.md#column-register)
+
+| PostgreSQL 18.6 的实际状态 | 正版本数 | 有 JSON 类物理列的 schema / 表 / 列 | 有序目录 TSV 的 SHA-256 |
+| --- | ---: | --- | --- |
+| 4386 开工，连续至 00088 | 88 | 13 / 110 / 131 | [00088 清单](data/517-document-columns/after-00088.tsv) · `5acfa66737259377afca969ca1c1dc2e235c89706e4f74ce2ee8fd128da8275d` |
+| 工时批，连续至 00089 | 89 | 12 / 109 / 130 | [00089 清单](data/518-publication/after-00089.tsv) · `c5215e02c76e34172ca91b9235c1914f696915c97feb8e2905b7a73c62251eb6` |
+| 本批新装及带历史旧库升级，00001–00089 加 00095、00100、00104 | 92 | 10 / 97 / 112 | [本批目录](data/518-personnel-employment/after-f-00104.tsv) · `932a63b1db4b95f794c10a0011a715e739b7be23d3e1f10b6f50174882a7465b` |
+
+前后均运行 004 第 2 节同一条递归查询。00089 至本批的完整列名差集为下表 18 项，新增 0。工时与本批合计 F 19 项。00095 依赖 00087，00100 与 00104 均依赖 00055。直接从空库和 4386 的仓外备份还原库各运行两次正式 `cmd/upgrader -mode migrate`，账本和目录逐行一致。[原 SQL](004-jsonb-column-review.md#2-如何复查物理列) · [完整退出列](data/518-personnel-employment/removed-f-18.tsv) · [迁移依赖](../../db/migrations/README.md)
+
+## 2 按原实例、业务身份、来源和修订对账
+
+独立旧库与已升级副本按原表主键逐行比较全部原字段。任职和预留分段以实例、对象、版本、期间组成业务键。覆盖人员、任职、录用及工时 136 张原表、2,149 条有键原行。另用可重放 SQL 对 18 列和 123 个含确切修订的任职来源成员独立导出 452 组原键及内容摘要，逐行相同，整份输出 SHA-256 为 `03d2d5570ab54594054b3f8f771590be9e458f07f05b9b9ec7b6165578af98da`。原目录没有历史查询，另在带数据的 00089 库构造含共享版本及空集合的来源。[逐键对账 SQL](data/518-personnel-employment/original-row-digests.sql)
+
+下列命令在对应的库连接下运行。登录设置、原始值和备份保存在仓外。SQL 的结果只包含原表名及两个摘要，显式区别可空证据与对象成员缺失，同时核对数组顺序。
+
+```sh
+psql -XqAt -F "$(printf '\t')" -v migrated=off -d service=before518 -f original-row-digests.sql > before.tsv
+psql -XqAt -F "$(printf '\t')" -v migrated=on  -d service=after518  -f original-row-digests.sql > after.tsv
+cmp before.tsv after.tsv
+```
+
+| 原物理列 | 被核对的原身份、历史样本和获权读端 |
+| --- | --- |
+| <a id="history-scope"></a>`personnel.history_query.scope` | 按查询号、主体、会话、人和任职恢复。三个有序来源包含一个空版本集；同一修订在两个来源分别为真和假。日志查询恢复、撤权后的差异与过期按现权核实。 |
+| <a id="identity-basic"></a>`personnel.identity_payload.basic` | 对照 35 份原身份版本；另测空的曾用名、闰日生日、原国名及档案更正后的旧书签。两个非法日期连同未知键按受影响行数拒绝。 |
+| <a id="identity-nationality"></a>`personnel.identity_payload.nationality_adoption` | 固定旧库 35 项均为空；在合成档案核对原国家、来源、记录、修订及采用日，另测原国名和手录值。 |
+| <a id="item-adoptions"></a>`personnel.profile_item_payload.adoptions` | 35 份栏目值；两份来源复用同一地址行修订，逐来源、行、选择位置比较有序祖先。已签发来源不能续加祖先。 |
+| <a id="item-fields"></a>`personnel.profile_item_payload.fields` | 按栏目行、独立修订和原序核对 35 行；家庭与地址整笔更正、最高教育及学位、资格、前导零账户、限期健康字段均经正常入口验证。 |
+| <a id="source-decision"></a>`personnel.source.decision` | 固定库 35 笔为空；实例内另核 `00123` 改为 `00057`、办理理由、原依据及闰日截止，原档案来源可查。 |
+| <a id="source-verification"></a>`personnel.source.verification` | 固定库 35 项为空。00026、00027、00031、00034、00036 和 00038 的带资料旧备份各保留三份非空核验，其中两份未确认且候选摘要为零字节，一份已确认且候选摘要为 32 字节，材料摘要均为 32 字节。按原来源比对三个具名值。显式 JSON null 的两行触发整笔回滚。 |
+| <a id="terminal-fault"></a>`personnel.terminal.fault` | 原主体和提交号下 35 笔为空、1 笔含拒绝。核对原状态、码、字段、文字、请求摘要，覆盖重送原拒绝、异内容冲突和当前读取权限。 |
+| <a id="offer-terms"></a>`recruiting.offer.terms` | 两个原录用号各自的首版。独立样本保留稀疏条款和旧单位原文；签发用途下的两项绑定保留原序。准确首版书签在后续接受、再预留后仍可读取。 |
+| <a id="amended-terms"></a>`recruiting.offer_revised_terms.terms` | 五份后继条款逐确切修订对账；样本依次含顺序相反的绑定、显式空值及空集合。旧回执取当次版本，签发后另行追加旧绑定被拒绝。 |
+| <a id="offer-segment"></a>`recruiting.offer_segment.adoption` | 15 个预留段按录用、版本及期间核对原采用。正常入口核对发出、接受、仅转换自己的预留、撤销、异内容重送和撤权后查回。 |
+| <a id="appointment-members"></a>`staffing.appointment_version.members` | 两份签发版；另造相同人员行在两版颠倒顺序，保留早期名单行修订并兼容无行号单人决定。签发后新增旧名单行被拒。 |
+| <a id="assignment-adoption"></a>`staffing.assignment_segment.adoption` | 99 个原任职段按任职来源和期间对账；采用日期与实际任职段日期分别取值。岗位人数、部门职务名称、原政策及原额度引用随当次分段保存。 |
+| <a id="assignment-grade"></a>`staffing.assignment_segment.grade_ref` | 14 份原实际职级和 85 个空值，核对职级及原职务身份、来源和修订。晋升六条路径、原任职的工资归属和基本工资读取一并检验。 |
+| <a id="assignment-place"></a>`staffing.assignment_segment.location_ref` | 地点 52 个对象、47 个空值；早期只留 ID 的原件与具备原名及修订的原件逐段恢复。调动与更正沿原任职来源查回。 |
+| <a id="duty-fact"></a>`staffing.duty_observation_revision.fact` | 1 份原核实出勤，按核实单和版本还原派令、名单行、岗位、起止和核实截止。原派令及实际履职的期限、岗位占用经真实事务验证。 |
+| <a id="action-adoption"></a>`staffing.employment_action_revision.adoption` | 对账 64 个办理修订及 123 个来源成员。另用首办和后续来源共用同一办理修订，保留各份来源成员、业务日及分段、用途、绑定的原序。办理同日的事实沿 506 规则投影。 |
+| <a id="action-operator"></a>`staffing.employment_action_revision.operator_snapshot` | 64 份原经办；合成旧件另含空经办。按原办理修订核主体、原显示名、登录名、类型和身份证据；获权经办人与普通查询者直接访问同一原件分别核验。 |
+
+人员字段和查询读写见[00095](../../db/migrations/00095_personnel_profile_columns.sql)与[人员存储](../../internal/contexts/personnel/infra/postgres)。录用发行、改发与分段读写见[00100](../../db/migrations/00100_recruiting_offer_columns.sql)及[签发与读取](../../internal/contexts/recruiting/infra/postgres/store.go)。任职原单、分段、办理及原件读取见[00104](../../db/migrations/00104_staffing_employment_evidence.sql)、[任职历史](../../internal/contexts/staffing/infra/postgres/assignment_history.go)和[工资采用的任职读取](../../internal/contexts/staffing/infra/postgres/pay_assignment.go)。
+
+
+| 源域与直接消费 | 固定标识和原采用的联验 |
+| --- | --- |
+| M04 任职 → C 基本工资、A 工资归属 | `PayAssignment` 以实例内任职 ID 和业务日读取相应任职来源、实际职级和当前授权范围。基本工资用调动与再入职，工资归属用一人两岗、两个工资组和不同核算日历；均核旧采用和现权。[任职读端](../../internal/contexts/staffing/infra/postgres/pay_assignment.go) · [双岗归属用例](../../internal/bootstrap/payroll_attribution_integration_test.go) |
+| M07/M08 → A 工资试算 | 以人员、任职、月份和发布修订读取当时的任职来源及确认缺勤修订。餐补逐行核 22 天 × 25.50 与 20 天 × 25.50，并按旧试算号取原有行和旧采用。[发布公共合同](../../internal/contexts/worktime/public/publication.go) · [工资试算取量](../../internal/contexts/payroll/infra/postgres/trial.go) |
+| B 法律实体用途 → M05 录用 → M04 入职 | 来源保存原发布单位、用途修订和各段有序绑定。办理入职取被接受录用的版本，只转换该录用原预留；同提交号查回原结果，失败后整笔恢复。[录用公共合同](../../internal/contexts/recruiting/public/offers.go) · [录用转入职联验](../../internal/bootstrap/offer_hire_integration_test.go) |
+
+## 3 四轮评审与首败
+
+| 受评版本、范围 | 触发与业务影响 | 修复及复验 |
+| --- | --- | --- |
+| 方案 `171f3bf`，人员、任职、录用合同及直接消费入口 | 固定库的登记核验均为空，仅凭该库退役会丢掉早期人员登记核验。录用的登记头与当时首版也可能详略不同。 | `cc2ae04` 按原人员来源保存确认标志和两种摘要，首版与后继条款分别按原身份保留。核对 00026 和 00027 原备份、两份录用及五份后继原件。 |
+| 实现 `cc2ae04`，Go 写入、历史、SQL、索引约束、派生模型、存储准入及读库测试 | 保存点内以行 xmin 核对签发事务会误拒正常入职；一项既有入职测试还直接读已退出的采用列。 | 明细以签发时顶层事务封存；正常入职、派令名单、并发及封存后的追加均实跑。旧账本测试保留旧结构断言，新账本断言改读具名字段。见[入职验证](../../internal/bootstrap/first_hire_integration_test.go)与[旧任职修订](../../internal/bootstrap/employment_record_upgrade_integration_test.go)。 |
+| 实库 `cc2ae04`、`8b9d209`，带数据回填、旧发行账本及准入 | 多次从同连接恢复旧账本时，会话临时形态检查函数仍存在，影响重试。三组各注入未知字段或错值，再拦截一行应迁原件；须能定位字段及数量。 | `8b9d209` 在各迁移完成时释放其临时函数。实际缺行分别报栏目 1、预留 1、履职核实 1，错误场景保留相应旧表、值和账本。恢复后同库两次运行 upgrader 均成功。 |
+| 最终候选 | fetch 后核对主线 `69c62463d93e08ac13705b5a473643028551549f`，确认包含于产品 `8b9d209`。按实际差异复读三个 sqlc 包、启动准入、直接 SQL 测试和工资原采用。 | `make ci-preview` 选择 9 个 DB/API 与 16 个浏览器分片。`make ci-ready` 在已提交的 `8b9d209` 命中 2 个实库前置、10 个浏览器前置且全部通过。精确账本、三个故障回滚根用例和四种并行账本在修复后复验。 |
+
+## 4 正常入口、旧账本和人工环境
+
+旧数据核验读取了 13 份仓外备份、8 种原账本。以每种账本各自的业务原件和表结构确认身份。00026、00027、00031、00034、00036、00038 各版带原材料核验；00031、00036、00038 分别经原登录查回 7、9、11 笔回执。另在隔离库上还原 00034 和 00040，正式 upgrader 各跑两次，逐来源核实 9 笔和 6 笔原值。定号前的临时 00039 已有银行索引并缺少正式任用签发版，4 笔人员来源均无核验。upgrader 在改变其数据前拒绝；先前已按 504 留存该库及其正式后继，正式 00039 的任用原件和 outbox 路径另测通过。[504 旧库交接](504-personal-profile-fourth-batch.md)
+
+以下为实跑根用例的重放命令。重复命中按各次执行分别列出。备份测试以 `CHNHCM_PERSONNEL_V26_DUMP`、`CHNHCM_PERSONNEL_V27_DUMP`、`CHNHCM_PERSONNEL_V31_DUMP`、`CHNHCM_PERSONNEL_V36_DUMP`、`CHNHCM_PERSONNEL_V38_DUMP` 提供相应旧原件。最早的 pre-T01 专用用例 `TestPersonnelUpgradeFromBackup` 缺少配套的 `fixture.json` 与 `before.dump`，本次单独调用实际跳过，未计入通过数。
+
+- 人员与录用业务及旧结构共 17 个根用例通过。命令为 `go test -tags=integration -timeout=70m ./internal/bootstrap ./tests/integration -run '^(TestAcceptedOfferConvertsItsOwnReservationOnce|TestOfferHireWithoutReservedSeatsAndIncompleteIdentity|TestPersonnelAddressTypeUpgrade|TestPersonnelProfileColumnsUpgrade|TestRecruitingPublishedTermsUpgrade|TestRecruitingOfferReservationAndDecision|TestOfferQueryCurrentAccessAndLifetime|TestPersonnelAddressFamily|TestPersonnelFamilyRejectedReceipt|TestPersonnelExpiredPrimaryAddress|TestPersonnelAddressDirectory|TestPersonnelBankHealth|TestPersonnelHealthReadAfterPolicyWait|TestPersonnelWholeProfile|TestPersonnelDocumentCountryAdoption|TestPersonnelEducationCredentials|TestPersonnelRetentionAndFieldAccess)$' -count=1 -v`。
+- 任职及其工资、出勤消费者共 14 个根用例通过。命令为 `go test -tags=integration -timeout=70m ./internal/bootstrap -run '^(TestActualDutyPreservesFullPositionAndThreeDayExcess|TestAppointmentDecisionFirstHire|TestAssignmentPromotionUsesActualGradeAndOneDailySource|TestBasePayScopeTransferAndRehire|TestActualManagersConcurrentAndExit|TestTransferCorrectionAndExitShareExpectedSource|TestEmploymentRecordUpgradePreservesWithdrawnAndReplacementHires|TestFirstHireAndPurposeProtection|TestPayrollAttribution036|TestAttendanceMeal226|TestConfirmationReplaysEarlierTransfer|TestRelationshipProbationSharesOneRealDecision|TestSecondaryReplayChecksOriginalPositionReadFields|TestStaffingEmploymentEvidenceUpgrade)$' -count=1 -v`。
+- 补核人员正常登记、日志、权限和查询寿命共 4 个根用例通过。命令为 `go test -tags=integration -timeout=70m ./tests/integration -run '^(TestPersonnelLogPaginationAndFilters|TestPersonnelLogAuthorizedSourceDifferences|TestPersonnelRegistration|TestPersonnelMaintenanceAndQueryLifetime)$' -count=1 -v`。
+- 三个新迁移的故障、封存及旧任职历史共 4 个根用例通过。命令为 `go test -tags=integration -timeout=70m ./internal/bootstrap -run '^(TestEmploymentRecordUpgradePreservesWithdrawnAndReplacementHires|TestPersonnelProfileColumnsUpgrade|TestRecruitingPublishedTermsUpgrade|TestStaffingEmploymentEvidenceUpgrade)$' -count=1 -v`。
+- 正式 00039 签发版、事件和升级重跑共 1 个根用例通过。命令为 `go test -tags=integration -timeout=70m ./internal/bootstrap -run '^(TestPublic39UpgradeToBankHealth)$' -count=1 -v`。
+- 当前精确账本、残缺结构及准入共 1 个根用例通过。命令为 `go test -tags=integration -timeout=70m ./internal/bootstrap -run '^(TestT07ExactCurrentMigrationSetAdmission)$' -count=1 -v`。
+- 五版仓外原备份和主线前缀共 6 个根用例通过。命令为 `go test -tags=integration -timeout=70m ./internal/bootstrap -run '^(TestPersonnelPrimaryDocumentUpgrade|TestPersonnelProfileV27Backup|TestPersonnelMainlinePrefixes|TestPersonnelProfileV31Backup|TestPersonnelProfileV36Backup|TestPersonnelProfileV38Backup)$' -count=1 -v`。
+- 分叉账本的命令为 `go test -tags=integration ./internal/bootstrap -run '^TestCompensationUpgradeFromReleasedLedgers$/(published_time_89|profile_without_time|recruiting_without_profile|employment_without_recruiting)$' -count=1 -v`。分别由 00089、00088 加 00095、00089 加 00100、00089 加 00095 和 00104 升级；四条路径均通过。
+- 浏览器执行 `make smoke SMOKE_PROFILE=personnel-employment-518-f SMOKE_FIXED_WEB=1 SMOKE_ARGS="tests/e2e/personnel.spec.ts tests/e2e/first-hire.spec.ts --grep 'T01 同名直接登记|T01 变更日志跨页|M04 办理记录查询和原笔更正 (1440x900|原生200%)|M05 录用预留与本人接受 (1440x900|原生200%)|515 录用只读经办人的重试' --workers=1"`。12 项通过，其中 5 项创建企业业务前置、7 项验证已选业务，包含查询跨页、授权收窄、原笔更正及接受后查回。临时 profile 已回收。
+
+固定环境运行 `m01-profile-f`，Web 4386、API 8386、PostgreSQL 54376。按 003 先保留可恢复的 00089 原库转储及原构建，在隔离库实际还原，再执行 `CHNHCM_LOCAL_PROFILE=m01-profile-f python3 scripts/local-bu.py up --first-hire --sensitive-profile --fixed-web`。核对进程所用 API 文件、2,270 个构建源文件与 5 个原 HTTP 地址返回的 Web 文件，均对应 `8b9d209f27dd8442bdd80b141d9cb1b05183e532`。固定库的 004 目录与同版新装库一致。
+
+在更新前和更新后，admin、reader 分别从 4386 正常菜单和旧书签打开人员档案。管理员查看获权的完整号码并查回四笔人员原回执；查询员仅见掩码。管理员从两份旧录用的首版与后续版、聘用与调动两份原件均获 200，再查两份旧录用回执；查询员访问相同六个原件均得 403。两角色的响应内容、确切版本和授权结果摘要前后逐组一致。精确切换时的备份与原址逐行对账，136 张原表的 2,149 个原键原值一致，复查只新增两条目录查询。旧构建及可还原备份留仓外，固定环境由 F 保留至下次更新或用户验收结束。[人员历史书签](http://127.0.0.1:4386/personnel/employees/41740bc8-d671-430e-a39c-c9abc8569a33?source=1e0d2568-da43-4652-910e-d25e33d7dd64) · [录用首版](http://127.0.0.1:4386/recruiting/offers/1968db45-c51f-4755-94ac-e50e3bd49f36?sourceVersion=c1e0ce41-068e-4ccc-8d53-4f15f6c261ca) · [调动原件](http://127.0.0.1:4386/personnel/employees/c9f671e4-35f0-4d0f-bdc1-eda1c9fb86fb?tab=history&logAction=0d576a33-e994-481a-a296-543013642233&logRevision=9a46bfd3-f7c4-43d0-ada9-23baedc8f876&assignment=da4578ea-e5b8-45c5-80a4-f21e467a6563)

@@ -2,7 +2,7 @@
 
 ## 1 原件、消费合同与迁移差集
 
-2026-12-05，固定树 wt-dev-f。受评主线为 `69c62463d93e08ac13705b5a473643028551549f`，方案提交为 `171f3bfe1b8b503309ab684918398d152a1098f2`。产品提交 `5ab9b49dc0319a9c1ffddfcd8094b14bdb9c874a` 实施迁移 00089，依赖原发布迁移 00075。补全派生模型后的实测提交为 `42ffbe70c17dc3c47c1c27f64ca114a3758ca512`。[逐列方案](../plans/518-personnel-employment-publications.md) · [迁移](../../db/migrations/00089_worktime_publication_columns.sql)
+2026-12-05，固定树 wt-dev-f。受评主线为 `69c62463d93e08ac13705b5a473643028551549f`，方案提交为 `171f3bfe1b8b503309ab684918398d152a1098f2`。产品提交 `5ab9b49dc0319a9c1ffddfcd8094b14bdb9c874a` 实施迁移 00089，依赖原发布迁移 00075。补全派生模型后的实测提交为 `42ffbe70c17dc3c47c1c27f64ca114a3758ca512`。[逐列方案](../archive/plans/518-personnel-employment-publications.md) · [迁移](../../db/migrations/00089_worktime_publication_columns.sql)
 
 | PostgreSQL 18.6 实测账本 | schema / 表 / JSON 类物理列 | 004 系统目录结果及 SHA-256 |
 | --- | --- | --- |
