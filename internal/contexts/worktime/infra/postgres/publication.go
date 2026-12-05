@@ -16,6 +16,26 @@ import (
 
 type Store struct{ Instance string }
 
+// The ordered days belong to this exact publication, including on request replay.
+const publicationColumns = `
+ p.revision, coalesce(p.previous_revision::text,''), p.version, p.kind, to_char(p.month,'YYYY-MM'),
+ p.assignment_id, p.assignment_source, p.person_id, p.unit, p.days,
+ ARRAY(SELECT d.actual_date::text FROM worktime.publication_date d
+       WHERE (d.instance_id,d.revision)=(p.instance_id,p.revision) ORDER BY d.ordinal),
+ coalesce(p.absence_revision::text,''), p.operator_name, p.published_second, p.published_nanosecond, p.digest`
+
+func scanPublication(row pgx.Row) (v p.Publication, digest []byte, err error) {
+	var second time.Time
+	var nanos int
+	err = row.Scan(&v.Revision, &v.Previous, &v.Version, &v.Kind, &v.Month, &v.Assignment,
+		&v.AssignmentSource, &v.Person, &v.Unit, &v.Days, &v.Dates, &v.AbsenceCoverage,
+		&v.Operator, &second, &nanos, &digest)
+	if err == nil {
+		v.RecordedAt = second.UTC().Add(time.Duration(nanos)).Format(time.RFC3339Nano)
+	}
+	return v, digest, err
+}
+
 func (s *Store) Current(ctx context.Context, assignment, month, kind string) (*p.Publication, error) {
 	return s.head(ctx, assignment, month, kind, false)
 }
@@ -34,8 +54,7 @@ func (s *Store) head(ctx context.Context, assignment, month, kind string, confir
 	if _, e = tx.Exec(ctx, lock, "worktime/"+s.Instance+"/"+assignment+"/"+month); e != nil {
 		return nil, e
 	}
-	var v p.Publication
-	e = tx.QueryRow(ctx, "SELECT fact FROM worktime.publication WHERE instance_id=$1 AND assignment_id=$2 AND month=$3 AND kind=$4 ORDER BY version DESC LIMIT 1", s.Instance, assignment, month+"-01", kind).Scan(&v)
+	v, _, e := scanPublication(tx.QueryRow(ctx, "SELECT "+publicationColumns+" FROM worktime.publication p WHERE instance_id=$1 AND assignment_id=$2 AND month=$3 AND kind=$4 ORDER BY version DESC LIMIT 1", s.Instance, assignment, month+"-01", kind))
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -50,7 +69,7 @@ func (s *Store) Original(ctx context.Context, assignment, revision string) (p.Pu
 	if e != nil {
 		return v, e
 	}
-	e = tx.QueryRow(ctx, "SELECT fact FROM worktime.publication WHERE instance_id=$1 AND assignment_id=$2 AND revision=$3", s.Instance, assignment, revision).Scan(&v)
+	v, _, e = scanPublication(tx.QueryRow(ctx, "SELECT "+publicationColumns+" FROM worktime.publication p WHERE instance_id=$1 AND assignment_id=$2 AND revision=$3", s.Instance, assignment, revision))
 	if errors.Is(e, pgx.ErrNoRows) {
 		e = f.Fail(404, "TIME_ORIGINAL", "所选工时原件不可用")
 	}
@@ -78,8 +97,7 @@ func (s *Store) Confirm(ctx context.Context, post p.Assignment, month, kind, sub
 	if e = dbtx.Lock(ctx, "worktime/request/"+s.Instance+"/"+subject+"/"+key); e != nil {
 		return v, e
 	}
-	var saved []byte
-	e = tx.QueryRow(ctx, "SELECT digest,fact FROM worktime.publication WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, subject, key).Scan(&saved, &v)
+	v, saved, e := scanPublication(tx.QueryRow(ctx, "SELECT "+publicationColumns+" FROM worktime.publication p WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, subject, key))
 	if e == nil {
 		if !bytes.Equal(digest[:], saved) {
 			return p.Publication{}, f.Fail(409, "TIME_REQUEST", "原申请号已用于其他内容")
@@ -133,7 +151,19 @@ func (s *Store) Confirm(ctx context.Context, post p.Assignment, month, kind, sub
 	if head != nil && head.Days == *in.Days && slices.Equal(head.Dates, in.Dates) && head.AbsenceCoverage == coverage && head.AssignmentSource == post.Source {
 		return v, f.Fail(422, "TIME_UNCHANGED", "未检测到变更")
 	}
-	v = p.Publication{Revision: f.NewID(), Previous: previous, Version: version, Assignment: post.ID, Person: post.Person, AssignmentSource: post.Source, Month: month, Kind: kind, Unit: "DAY", Days: *in.Days, Dates: in.Dates, AbsenceCoverage: coverage, Operator: operator, RecordedAt: time.Now().UTC().Format(time.RFC3339Nano)}
-	_, e = tx.Exec(ctx, "INSERT INTO worktime.publication(instance_id,revision,assignment_id,month,kind,version,subject_id,request_id,digest,fact) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", s.Instance, v.Revision, post.ID, month+"-01", kind, version, subject, key, digest[:], v)
+	published := time.Now().UTC()
+	v = p.Publication{Revision: f.NewID(), Previous: previous, Version: version, Assignment: post.ID, Person: post.Person, AssignmentSource: post.Source, Month: month, Kind: kind, Unit: "DAY", Days: *in.Days, Dates: in.Dates, AbsenceCoverage: coverage, Operator: operator, RecordedAt: published.Format(time.RFC3339Nano)}
+	_, e = tx.Exec(ctx, `WITH publication AS (
+		INSERT INTO worktime.publication(instance_id,revision,assignment_id,month,kind,version,subject_id,request_id,digest,
+			previous_revision,assignment_source,person_id,unit,days,absence_revision,operator_name,published_second,published_nanosecond,date_count)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,nullif($10,'')::uuid,$11,$12,$13,$14,nullif($15,'')::uuid,$16,$17,$18,
+			nullif(cardinality($19::text[]),0))
+		RETURNING instance_id,revision,date_count
+	)
+	INSERT INTO worktime.publication_date(instance_id,revision,date_count,ordinal,actual_date)
+	SELECT instance_id,revision,date_count,ordinal,day::date FROM publication
+	CROSS JOIN unnest($19::text[]) WITH ORDINALITY AS d(day,ordinal)`,
+		s.Instance, v.Revision, post.ID, month+"-01", kind, version, subject, key, digest[:], previous,
+		post.Source, post.Person, v.Unit, v.Days, coverage, operator, published.Truncate(time.Second), published.Nanosecond(), in.Dates)
 	return v, e
 }
