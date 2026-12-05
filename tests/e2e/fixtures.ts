@@ -105,6 +105,8 @@ export async function deferAutomaticConfirmation(page: Page, loseDeleteResponse?
       try {
         const response = await original(request);
         if (release && response.ok) {
+          // Let Chromium finish receiving the body before withholding it from the caller.
+          await response.arrayBuffer();
           await release;
           throw new TypeError('Failed to fetch');
         }
