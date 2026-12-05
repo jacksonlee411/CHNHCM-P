@@ -38,7 +38,7 @@ func (s *Store) ManagementTargets(ctx context.Context, ids []string) ([]access.T
  ON (h.instance_id,h.legal_entity_id)=(d.instance_id,d.object_id) WHERE h.instance_id=$1 AND d.valid_period @> $3::date AND ($2::uuid[] IS NULL OR h.legal_entity_id=ANY($2))
  AND EXISTS(SELECT FROM organization.legal_purpose_member m WHERE m.instance_id=h.instance_id AND m.owner_id=h.legal_entity_id
  AND m.version=(SELECT version FROM organization.legal_purpose_source WHERE instance_id=m.instance_id AND owner_id=m.owner_id ORDER BY sequence DESC LIMIT 1)
- AND m.period @> $3::date AND m.fact->>'kind'='declaration' AND m.fact->>'role'='employer')
+ AND m.period @> $3::date AND m.member_kind='declaration' AND m.purpose_role='employer')
  UNION ALL SELECT 'department',h.department_id::text,h.code,d.q_name FROM organization.department h JOIN organization.department_read_segment d
  ON (h.instance_id,h.department_id,h.head_source_id)=(d.instance_id,d.object_id,d.source_id) WHERE h.instance_id=$1 AND d.span @> $3::date AND ($2::uuid[] IS NULL OR h.department_id=ANY($2))`, s.Instance, ids, day)
 	if e != nil {
