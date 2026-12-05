@@ -102,3 +102,14 @@ make ci-ready
 ```sh
 go test -tags=integration -count=1 -timeout=35m -v -run '^(TestAccessGrantWorkspacePagingAndOriginalReceipt|TestAccessDirectedGrantExpiryDenialAndRoleChanges|TestDirectedQueryUpgradeAndInitializerReplay|TestPayrollPayerPurposeAtGrantStart036|TestPayrollCalendarAcrossEntries036|TestPayrollEffectivePayerAndUnpaidPeriod036|TestPayrollSealedMappingSourceRevision|TestPayrollAllocationCompetition225|TestPayrollPersonalAllowances225|TestPayrollFromSavedAward|TestAttendanceMeal226)$' ./internal/bootstrap
 ```
+
+## 5 主线增加 00093 后的逐列复核
+
+主线 `13d652313d32636c2877066675d13bb580900749` 交付任职与占编规则 00093。在 `5a5ef02f0f838d7dd22904bd99cc91e14e4fb1ea` 保留该规则、工时和工资授权各自的结构检查，按两个方向升级同一份双岗历史结算库。两库都有 11 个任职段、13 份试算、336 次授予和原工时、税务各一份。[E 的原规则](410-assignment-policy-columns.md) · [首批税费与规则的跨库复核](037-statutory-original-columns.md#5-接入-00093-任职与占编规则)
+
+| 开工时已有的 00088 以上版本 | 初次对账 | 两次正式升级的实际结果 |
+| --- | --- | --- |
+| 00089、00092、00101、00106–00109 | 370 表 3,382 行，106 个目录列 | 只增加 00093 一条账本，原行均保留原值。目录只退出 E 的 `staffing.assignment_policy_member.fact`。 |
+| 00089、00093 | 325 表 3,159 行，129 个目录列 | 只增加 A 的六条账本。24 个退出列逐项等于 517 分配给 A 的 22 个基线和两个增项，新增列数为零。 |
+
+两条路径和独立新装库均连续运行两次。三份完整目录逐字相同，共 105 列，SHA-256 为 `a9ec9a9b6fb6792f723df4a4c4b3864aa1c356d306bf64a2d76d6201e3e93547`。[汇合后的逐列目录](data/037-column-remediation/after-00089-00093-00109.tsv)
