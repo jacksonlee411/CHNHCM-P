@@ -3459,6 +3459,8 @@ type StaffingJobSource struct {
 	OperatorLogin                       pgtype.Text
 	OperatorLoginPresent                pgtype.Bool
 	TimelineRecorded                    bool
+	SubmittedNameEn                     pgtype.Text
+	SubmittedNameEnPresent              bool
 }
 
 type StaffingJobSourceMember struct {
@@ -3474,6 +3476,14 @@ type StaffingJobSourceMember struct {
 }
 
 type StaffingJobSubmissionDetail struct {
+	InstanceID string
+	ObjectID   string
+	SourceID   string
+	Command    interface{}
+	Actor      interface{}
+}
+
+type StaffingJobSubmissionField struct {
 	InstanceID string
 	ObjectID   string
 	SourceID   string
@@ -3889,6 +3899,8 @@ type StaffingPositionSource struct {
 	OperatorLogin                       pgtype.Text
 	OperatorLoginPresent                pgtype.Bool
 	TimelineRecorded                    bool
+	SubmittedNameEn                     pgtype.Text
+	SubmittedNameEnPresent              bool
 }
 
 type StaffingPositionSourceMember struct {
@@ -3901,6 +3913,14 @@ type StaffingPositionSourceMember struct {
 }
 
 type StaffingPositionSubmissionDetail struct {
+	InstanceID string
+	ObjectID   string
+	SourceID   string
+	Command    interface{}
+	Actor      interface{}
+}
+
+type StaffingPositionSubmissionField struct {
 	InstanceID string
 	ObjectID   string
 	SourceID   string

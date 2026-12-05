@@ -115,12 +115,18 @@ func TestStaffing312OriginalPositionMembersUpgrade(t *testing.T) {
 		}
 		command, err := json.Marshal(request)
 		must(t, err)
+		// Older releases accepted a separate English name on the original input.
+		// Keep a nonempty value verbatim in one source and an explicit null in the other.
+		originalName := `"  E410 Position  "`
+		if i == 1 {
+			originalName = `null`
+		}
 		_, err = tx.Exec(ctx, `INSERT INTO staffing.position(instance_id,enterprise_id,id,code,source_id,source_no,first_date,head)
 			VALUES($1,$2,$3,'E410',$4,$5,'2020-01-01',$6)
 			ON CONFLICT(instance_id,id) DO UPDATE SET source_id=excluded.source_id,source_no=excluded.source_no,head=excluded.head`, instance, enterprise, object, sources[i], i+1, publication)
 		must(t, err)
 		_, err = tx.Exec(ctx, `INSERT INTO staffing.position_source(instance_id,object_id,source_id,source_no,subject_id,submission_id,digest,snapshot,operation,operator)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'{"displayName":null}')`, instance, object, sources[i], i+1, operator, request.SubmissionID, request.Digest, publication, command)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,jsonb_set($9::jsonb,'{Input,nameEn}',$10::jsonb),'{"displayName":null}')`, instance, object, sources[i], i+1, operator, request.SubmissionID, request.Digest, publication, command, originalName)
 		must(t, err)
 		for _, r := range records {
 			b, err := json.Marshal(r)

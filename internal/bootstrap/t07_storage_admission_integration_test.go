@@ -353,6 +353,9 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
 		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},
+		{"missing_submitted_name_presence", `ALTER TABLE staffing.job_source RENAME COLUMN submitted_name_en_present TO hidden_presence`, `ALTER TABLE staffing.job_source RENAME COLUMN hidden_presence TO submitted_name_en_present`},
+		{"missing_position_submission_fields", `ALTER VIEW staffing.position_submission_fields RENAME TO hidden_submission_fields`, `ALTER VIEW staffing.hidden_submission_fields RENAME TO position_submission_fields`},
+		{"submitted_names_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=110`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(110,true)`},
 		{"publication_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=89`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(89,true)`},
 		{"missing_purpose_target", `ALTER TABLE organization.legal_purpose_member RENAME COLUMN target_id TO missing_target`, `ALTER TABLE organization.legal_purpose_member RENAME COLUMN missing_target TO target_id`},
 		{"purpose_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=94`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(94,true)`},

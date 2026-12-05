@@ -533,12 +533,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[93,94,98,105]::bigint[]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[93,94,98,105,110]::bigint[]
           OR ($1 AND (
             -- Existing catalog release stages may precede the worktime or legal-purpose migration.
             (versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint)
               AND array_remove(array_remove(versions[89:],89::bigint),94::bigint)
-                  IN (ARRAY[]::bigint[],ARRAY[93]::bigint[],ARRAY[93,98]::bigint[],ARRAY[93,98,105]::bigint[]))
+                  IN (ARRAY[]::bigint[],ARRAY[93]::bigint[],ARRAY[93,98]::bigint[],ARRAY[93,98,105]::bigint[],ARRAY[93,98,105,110]::bigint[]))
             OR
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
@@ -627,6 +627,21 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                   ('_outbox','event_action','text'),('_read','revision','uuid')) c(rel,col,kind)
               LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.'||k.name||c.rel) AND a.attname=c.col AND NOT a.attisdropped
               WHERE CASE WHEN 105=ANY(versions) THEN a.attname IS NULL OR a.atttypid<>c.kind::regtype ELSE a.attname IS NOT NULL END)
+          AND NOT EXISTS (
+              SELECT FROM (VALUES ('job'),('position')) k(name)
+              CROSS JOIN (VALUES ('submitted_name_en','text',false),('submitted_name_en_present','boolean',true)) c(col,kind,required)
+              LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.'||k.name||'_source')
+                  AND a.attname=c.col AND NOT a.attisdropped
+              WHERE (110=ANY(versions) AND a.attname IS NULL)
+                 OR ((to_regclass('staffing.'||k.name||'_submission_fields') IS NOT NULL)<>(a.attname IS NOT NULL))
+                 OR (a.attname IS NOT NULL AND (NOT 105=ANY(versions) OR a.atttypid<>c.kind::regtype OR a.attnotnull<>c.required)))
+          AND ((to_regclass('staffing.job_submission_fields') IS NULL)=(to_regclass('staffing.position_submission_fields') IS NULL))
+          AND NOT EXISTS (
+              SELECT FROM (VALUES ('job'),('position')) k(name)
+              WHERE (110=ANY(versions))<>EXISTS(SELECT FROM pg_constraint
+                  WHERE conrelid=to_regclass('staffing.'||k.name||'_source') AND conname=k.name||'_submitted_name_presence'
+                      AND contype='c' AND convalidated)
+                 OR (110=ANY(versions) AND to_regclass('staffing.'||k.name||'_submission_fields') IS NULL))
           AND NOT EXISTS (
               SELECT FROM (VALUES ('job'),('position')) k(name)
               CROSS JOIN (VALUES ('_source_member','immutable_member'),('_source_member','publication_seal'),

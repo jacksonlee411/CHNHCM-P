@@ -68,3 +68,5 @@ E 的独立 PostgreSQL 18.6 由正式 upgrader 安装。账本为 00001 至 0008
 ### 5.1 本分支逐列结果
 
 E 开工认领 22 列，规则 1 列、岗位管理汇报 3 列、职务及岗位各 9 列。三个迁移分别保留独立旧库样本、失败回滚、重复升级及逐行对账。最新合流和两种角色的原址复查见逐列验证。E 增项 0。517 的全仓汇总由 F 维护。[任职与占编规则](../../verification/410-assignment-policy-columns.md) · [岗位管理汇报](../../verification/410-position-hierarchy-columns.md) · [职务及岗位](../../verification/410-job-position-columns.md)
+
+00056 原发行的职务提交还包含已退出当前办理表单的 `Input.nameEn`。本批从公共号簿追加 00110，依赖 00105，补齐已先行升级的固定库。职务与岗位沿用各自原来源独立保存该值及其是否提供。补充迁移同属原先认领的两个 operation 字段，新增认领列为 0。[原提交的复验](../../verification/410-job-position-columns.md)

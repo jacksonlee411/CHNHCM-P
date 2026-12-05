@@ -557,7 +557,10 @@ ALTER TABLE staffing.job_source
     ADD COLUMN operator_login text,
     ADD COLUMN operator_login_present boolean;
 
-ALTER TABLE staffing.job_source ADD COLUMN timeline_recorded boolean;
+ALTER TABLE staffing.job_source
+    ADD COLUMN timeline_recorded boolean,
+    ADD COLUMN submitted_name_en text,
+    ADD COLUMN submitted_name_en_present boolean NOT NULL DEFAULT false;
 
 ALTER TABLE staffing.job_source DISABLE TRIGGER immutable_source;
 
@@ -572,7 +575,10 @@ UPDATE staffing.job_source row SET (operator_subject_id,operator_kind,operator_i
 ALTER TABLE staffing.job_source ENABLE TRIGGER immutable_source;
 
 ALTER TABLE staffing.job_source DISABLE TRIGGER immutable_source;
-UPDATE staffing.job_source SET timeline_recorded=snapshot<>'{}'::jsonb;
+UPDATE staffing.job_source
+SET timeline_recorded=snapshot<>'{}'::jsonb,
+    submitted_name_en=operation#>>'{Input,nameEn}',
+    submitted_name_en_present=coalesce((operation->'Input') ? 'nameEn',false);
 ALTER TABLE staffing.job_source ENABLE TRIGGER immutable_source;
 
 ALTER TABLE staffing.job_source ALTER COLUMN timeline_recorded SET NOT NULL, ALTER COLUMN timeline_recorded SET DEFAULT true;
@@ -616,7 +622,7 @@ SELECT s.instance_id,s.object_id,s.source_id,true,g.ordinal::integer,btrim(g.val
     CASE WHEN g.value#>>'{}'<>(btrim(g.value#>>'{}')::uuid)::text THEN g.value#>>'{}' END FROM staffing.job_source s
 CROSS JOIN LATERAL jsonb_array_elements(s.operation#>'{Input,changes,gradeIds}') WITH ORDINALITY g(value,ordinal);
 
-CREATE VIEW staffing.job_submission_details AS
+CREATE VIEW staffing.job_submission_fields AS
 SELECT t.instance_id,t.object_id,t.source_id,CASE WHEN t.legacy_operation_type IS NOT NULL THEN jsonb_build_object('type',t.legacy_operation_type) ELSE jsonb_build_object('Kind','job',
         'ObjectID',coalesce(t.command_object_spelling,t.command_object_id::text,''),
         'SubmissionID',t.submission_id,
@@ -667,6 +673,15 @@ SELECT t.instance_id,t.object_id,t.source_id,CASE WHEN t.legacy_operation_type I
     jsonb_strip_nulls(jsonb_build_object('subjectId',t.operator_subject_id,
         'kind',t.operator_kind,
         'identityEvidence',t.operator_identity_evidence)) || CASE WHEN t.operator_display_name_present THEN jsonb_build_object('displayName',t.operator_display_name) ELSE '{}'::jsonb END || CASE WHEN t.operator_login_present THEN jsonb_build_object('login',t.operator_login) ELSE '{}'::jsonb END AS actor FROM staffing.job_source t;
+
+CREATE VIEW staffing.job_submission_details AS
+SELECT f.instance_id, f.object_id, f.source_id,
+       CASE WHEN s.submitted_name_en_present THEN
+           jsonb_set(f.command, '{Input,nameEn}', coalesce(to_jsonb(s.submitted_name_en), 'null'::jsonb))
+       ELSE f.command END AS command,
+       f.actor
+FROM staffing.job_submission_fields f
+JOIN staffing.job_source s USING (instance_id, object_id, source_id);
 
 ALTER TABLE staffing.position_source
     ADD COLUMN command_object_id uuid,
@@ -763,7 +778,10 @@ ALTER TABLE staffing.position_source
     ADD COLUMN operator_login text,
     ADD COLUMN operator_login_present boolean;
 
-ALTER TABLE staffing.position_source ADD COLUMN timeline_recorded boolean;
+ALTER TABLE staffing.position_source
+    ADD COLUMN timeline_recorded boolean,
+    ADD COLUMN submitted_name_en text,
+    ADD COLUMN submitted_name_en_present boolean NOT NULL DEFAULT false;
 
 ALTER TABLE staffing.position_source DISABLE TRIGGER immutable_source;
 
@@ -778,7 +796,10 @@ UPDATE staffing.position_source row SET (operator_subject_id,operator_kind,opera
 ALTER TABLE staffing.position_source ENABLE TRIGGER immutable_source;
 
 ALTER TABLE staffing.position_source DISABLE TRIGGER immutable_source;
-UPDATE staffing.position_source SET timeline_recorded=snapshot<>'{}'::jsonb;
+UPDATE staffing.position_source
+SET timeline_recorded=snapshot<>'{}'::jsonb,
+    submitted_name_en=operation#>>'{Input,nameEn}',
+    submitted_name_en_present=coalesce((operation->'Input') ? 'nameEn',false);
 ALTER TABLE staffing.position_source ENABLE TRIGGER immutable_source;
 
 ALTER TABLE staffing.position_source ALTER COLUMN timeline_recorded SET NOT NULL, ALTER COLUMN timeline_recorded SET DEFAULT true;
@@ -822,7 +843,7 @@ SELECT s.instance_id,s.object_id,s.source_id,true,g.ordinal::integer,btrim(g.val
     CASE WHEN g.value#>>'{}'<>(btrim(g.value#>>'{}')::uuid)::text THEN g.value#>>'{}' END FROM staffing.position_source s
 CROSS JOIN LATERAL jsonb_array_elements(s.operation#>'{Input,changes,gradeIds}') WITH ORDINALITY g(value,ordinal);
 
-CREATE VIEW staffing.position_submission_details AS
+CREATE VIEW staffing.position_submission_fields AS
 SELECT t.instance_id,t.object_id,t.source_id,CASE WHEN t.legacy_operation_type IS NOT NULL THEN jsonb_build_object('type',t.legacy_operation_type) ELSE jsonb_build_object('Kind','position',
         'ObjectID',coalesce(t.command_object_spelling,t.command_object_id::text,''),
         'SubmissionID',t.submission_id,
@@ -873,6 +894,15 @@ SELECT t.instance_id,t.object_id,t.source_id,CASE WHEN t.legacy_operation_type I
     jsonb_strip_nulls(jsonb_build_object('subjectId',t.operator_subject_id,
         'kind',t.operator_kind,
         'identityEvidence',t.operator_identity_evidence)) || CASE WHEN t.operator_display_name_present THEN jsonb_build_object('displayName',t.operator_display_name) ELSE '{}'::jsonb END || CASE WHEN t.operator_login_present THEN jsonb_build_object('login',t.operator_login) ELSE '{}'::jsonb END AS actor FROM staffing.position_source t;
+
+CREATE VIEW staffing.position_submission_details AS
+SELECT f.instance_id, f.object_id, f.source_id,
+       CASE WHEN s.submitted_name_en_present THEN
+           jsonb_set(f.command, '{Input,nameEn}', coalesce(to_jsonb(s.submitted_name_en), 'null'::jsonb))
+       ELSE f.command END AS command,
+       f.actor
+FROM staffing.position_submission_fields f
+JOIN staffing.position_source s USING (instance_id, object_id, source_id);
 
 -- +goose StatementBegin
 CREATE FUNCTION staffing.job_revision_fields(doc jsonb)
