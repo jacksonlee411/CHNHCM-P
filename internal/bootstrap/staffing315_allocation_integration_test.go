@@ -8,11 +8,33 @@ import (
 	app "chnhcm.local/chnhcm/internal/contexts/staffing/application"
 	s "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"context"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
 )
+
+type departmentLockObserver315 struct {
+	app.QuotaStore
+	attempt chan []string
+}
+
+func (o departmentLockObserver315) WithinQuota(ctx context.Context, c foundation.Credentials, write bool, fn func(app.QuotaTx) error) error {
+	return o.QuotaStore.WithinQuota(ctx, c, write, func(tx app.QuotaTx) error {
+		return fn(departmentLockTx315{tx, o.attempt})
+	})
+}
+
+type departmentLockTx315 struct {
+	app.QuotaTx
+	attempt chan<- []string
+}
+
+func (tx departmentLockTx315) LockQuotaDepartments(ctx context.Context, departments []string) error {
+	tx.attempt <- departments
+	return tx.QuotaTx.LockQuotaDepartments(ctx, departments)
+}
 
 func TestStaffing315DepartmentAllocation(t *testing.T) {
 	h := staffingSetup307(t)
@@ -246,7 +268,7 @@ func TestStaffing315DepartmentAllocation(t *testing.T) {
 	payload := input(later, row("", 10, capNow["sourceVersion"]), row(dev, 5, position(dev, later)["sourceVersion"]), row(qa, 5, right["sourceVersion"]))
 	key := foundation.NewID()
 	path := depPath(eng) + "/allocations"
-	f.exec(`CREATE FUNCTION staffing.fail_last315() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF (SELECT count(*) FROM staffing.quota_outbox WHERE event->>'submissionId'=NEW.event->>'submissionId')=2 THEN RAISE EXCEPTION 'third row interrupted'; END IF; RETURN NEW; END $$;
+	f.exec(`CREATE FUNCTION staffing.fail_last315() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF (SELECT count(*) FROM staffing.quota_outbox WHERE submission_id=NEW.submission_id)=2 THEN RAISE EXCEPTION 'third row interrupted'; END IF; RETURN NEW; END $$;
  CREATE TRIGGER fail_last315 BEFORE INSERT ON staffing.quota_outbox FOR EACH ROW EXECUTE FUNCTION staffing.fail_last315()`)
 	b.call("POST", path, payload, key, 503)
 	check(get(b, eng, later)["quota"], float64(8))
@@ -416,7 +438,23 @@ func TestStaffing315DepartmentAllocation(t *testing.T) {
 		}
 		go run(app.Service{QuotaStore: gate}, round, ch1)
 		wait307(t, f, gate.ready)
-		go run(svc, 1-round, ch2)
+		// Authentication and position-period discovery precede the actual lock.
+		// Start the observation window when the second writer requests this department.
+		observer := departmentLockObserver315{svc.QuotaStore, make(chan []string, 1)}
+		go run(app.Service{QuotaStore: observer}, 1-round, ch2)
+		select {
+		case ids := <-observer.attempt:
+			if !slices.Contains(ids, dep) {
+				close(gate.release)
+				t.Fatalf("second writer locked different departments: %v", ids)
+			}
+		case early := <-ch2:
+			close(gate.release)
+			t.Fatalf("second writer returned before the department lock: %s, %v", early.r.Outcome, early.e)
+		case <-f.ctx.Done():
+			close(gate.release)
+			t.Fatal(f.ctx.Err())
+		}
 		blocked307(t, f, gate.release)
 		close(gate.release)
 		one, two := <-ch1, <-ch2

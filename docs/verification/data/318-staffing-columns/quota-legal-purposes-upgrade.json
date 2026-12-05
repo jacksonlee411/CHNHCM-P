@@ -1,0 +1,148 @@
+{
+  "product": "09ec6221c957f38d941251c222c8089749326420",
+  "main": "fb3df251b92df62951724e4992fae825471a325a",
+  "database": "PostgreSQL 18.6",
+  "paths": {
+    "quota_b94_from_main": {
+      "catalogBefore": 128,
+      "catalogAfter": 124,
+      "quota": {
+        "rows": {
+          "source": [
+            14,
+            "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+          ],
+          "event": [
+            14,
+            "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+          ],
+          "receipt": [
+            22,
+            "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+          ],
+          "current": [
+            10,
+            "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+          ]
+        },
+        "apiResponses": 47,
+        "status": {
+          "receipt": 19,
+          "200": 14,
+          "404": 14
+        },
+        "sourceRecordCount": "36",
+        "receiptItems": "0",
+        "catalogCount": 124,
+        "oldProgram": "b94",
+        "newProgram": "bed91",
+        "beforeLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,94}",
+        "afterLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94}",
+        "added": [],
+        "removed": [
+          "staffing\tquota_outbox\tevent\tjsonb",
+          "staffing\tquota_source\toperator\tjsonb",
+          "staffing\tquota_source\tsnapshot\tjsonb",
+          "staffing\tquota_terminal\tresult\tjsonb"
+        ]
+      },
+      "assignmentRules": {
+        "database": "quota_b94_from_main",
+        "program": "bed91",
+        "sources": 3,
+        "members": 5,
+        "rowsPerSource": [
+          1,
+          2,
+          2
+        ],
+        "http": 14,
+        "statuses": {
+          "200": 14
+        },
+        "memberSHA256": "d925f044a036762efe9db03771e3a05d448cb0b1d350a96335b80735fe5f7eb1",
+        "httpSHA256": "90d07acd40fad55a252dc48f481f266203a3a742cec330c11daef94ba33b95cc"
+      },
+      "legalPurposes": {
+        "sources": 3,
+        "members": 5,
+        "responses": 16,
+        "replays": 3,
+        "rowsSHA256": "cfa9d8d9a00fb1784eaebfb2f247a6a9f1378f1d5430cb63db2db1a5c90e17f3",
+        "responseSHA256": "49493c753f85389d8324019d2e6751c4e462fa79b41f19ab5cad2d4ad2ec48c9",
+        "status": {
+          "200": 16
+        }
+      }
+    },
+    "quota_b94_from_d": {
+      "catalogBefore": 125,
+      "catalogAfter": 124,
+      "quota": {
+        "rows": {
+          "source": [
+            14,
+            "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+          ],
+          "event": [
+            14,
+            "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+          ],
+          "receipt": [
+            22,
+            "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+          ],
+          "current": [
+            10,
+            "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+          ]
+        },
+        "apiResponses": 47,
+        "status": {
+          "receipt": 19,
+          "200": 14,
+          "404": 14
+        },
+        "sourceRecordCount": "36",
+        "receiptItems": "0",
+        "catalogCount": 124,
+        "oldProgram": "ed91",
+        "newProgram": "bed91",
+        "beforeLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93}",
+        "afterLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94}",
+        "added": [],
+        "removed": [
+          "organization\tlegal_purpose_member\tfact\tjsonb"
+        ]
+      },
+      "assignmentRules": {
+        "database": "quota_b94_from_d",
+        "program": "bed91",
+        "sources": 3,
+        "members": 5,
+        "rowsPerSource": [
+          1,
+          2,
+          2
+        ],
+        "http": 14,
+        "statuses": {
+          "200": 14
+        },
+        "memberSHA256": "d925f044a036762efe9db03771e3a05d448cb0b1d350a96335b80735fe5f7eb1",
+        "httpSHA256": "90d07acd40fad55a252dc48f481f266203a3a742cec330c11daef94ba33b95cc"
+      },
+      "legalPurposes": {
+        "sources": 3,
+        "members": 5,
+        "responses": 16,
+        "replays": 3,
+        "rowsSHA256": "cfa9d8d9a00fb1784eaebfb2f247a6a9f1378f1d5430cb63db2db1a5c90e17f3",
+        "responseSHA256": "49493c753f85389d8324019d2e6751c4e462fa79b41f19ab5cad2d4ad2ec48c9",
+        "status": {
+          "200": 16
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "quotaCandidate": "969ecf68466520a19426e6a2abe095f81eb0d6c8",
+  "unmergedSourcesAtCheck": {
+    "E": {
+      "revision": "4ebdc05380cec5f5d28ece0389a42182dad69800",
+      "evidence": {
+        "quota": {
+          "rows": {
+            "source": [
+              14,
+              "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+            ],
+            "event": [
+              14,
+              "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+            ],
+            "receipt": [
+              22,
+              "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+            ],
+            "current": [
+              10,
+              "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+            ]
+          },
+          "apiResponses": 47,
+          "status": {
+            "receipt": 19,
+            "200": 14,
+            "404": 14
+          },
+          "sourceRecordCount": "36",
+          "receiptItems": "0",
+          "catalogCount": 104,
+          "oldProgram": "ed91",
+          "newProgram": "peer-e91",
+          "beforeLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93}",
+          "afterLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,98,105}",
+          "added": [],
+          "removed": [
+            "staffing\tjob\thead\tjsonb",
+            "staffing\tjob_outbox\tevent\tjsonb",
+            "staffing\tjob_read\tfact\tjsonb",
+            "staffing\tjob_revision\tfact\tjsonb",
+            "staffing\tjob_selection\tquery\tjsonb",
+            "staffing\tjob_source\toperation\tjsonb",
+            "staffing\tjob_source\toperator\tjsonb",
+            "staffing\tjob_source\tsnapshot\tjsonb",
+            "staffing\tjob_terminal\tresult\tjsonb",
+            "staffing\tposition\thead\tjsonb",
+            "staffing\tposition_hierarchy_outbox\tevent\tjsonb",
+            "staffing\tposition_hierarchy_terminal\tresult\tjsonb",
+            "staffing\tposition_hierarchy_version\toperator\tjsonb",
+            "staffing\tposition_outbox\tevent\tjsonb",
+            "staffing\tposition_read\tfact\tjsonb",
+            "staffing\tposition_revision\tfact\tjsonb",
+            "staffing\tposition_selection\tquery\tjsonb",
+            "staffing\tposition_source\toperation\tjsonb",
+            "staffing\tposition_source\toperator\tjsonb",
+            "staffing\tposition_source\tsnapshot\tjsonb",
+            "staffing\tposition_terminal\tresult\tjsonb"
+          ]
+        },
+        "jobAndPosition": {
+          "http": 53,
+          "status": {
+            "200": 53
+          },
+          "objects": {
+            "job": {
+              "objects": 1,
+              "sources": 1
+            },
+            "position": {
+              "objects": 5,
+              "sources": 7
+            }
+          },
+          "rowsSHA256": "21fc07a58fc0306cbfa2ffa6e1e1c0c7495f40a1095ef83ad9fd914e4d2d7c39"
+        }
+      }
+    },
+    "F": {
+      "revision": "9767d242827c411de3eab0b25002f886600d3d37",
+      "evidence": {
+        "rows": {
+          "source": [
+            14,
+            "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+          ],
+          "event": [
+            14,
+            "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+          ],
+          "receipt": [
+            22,
+            "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+          ],
+          "current": [
+            10,
+            "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+          ]
+        },
+        "apiResponses": 47,
+        "status": {
+          "receipt": 19,
+          "200": 14,
+          "404": 14
+        },
+        "sourceRecordCount": "36",
+        "receiptItems": "0",
+        "catalogCount": 107,
+        "oldProgram": "ed91",
+        "newProgram": "peer-f89",
+        "beforeLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93}",
+        "afterLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,95,100,104}",
+        "added": [],
+        "removed": [
+          "personnel\thistory_query\tscope\tjsonb",
+          "personnel\tidentity_payload\tbasic\tjsonb",
+          "personnel\tidentity_payload\tnationality_adoption\tjsonb",
+          "personnel\tprofile_item_payload\tadoptions\tjsonb",
+          "personnel\tprofile_item_payload\tfields\tjsonb",
+          "personnel\tsource\tdecision\tjsonb",
+          "personnel\tsource\tverification\tjsonb",
+          "personnel\tterminal\tfault\tjsonb",
+          "recruiting\toffer\tterms\tjsonb",
+          "recruiting\toffer_revised_terms\tterms\tjsonb",
+          "recruiting\toffer_segment\tadoption\tjsonb",
+          "staffing\tappointment_version\tmembers\tjsonb",
+          "staffing\tassignment_segment\tadoption\tjsonb",
+          "staffing\tassignment_segment\tgrade_ref\tjsonb",
+          "staffing\tassignment_segment\tlocation_ref\tjsonb",
+          "staffing\tduty_observation_revision\tfact\tjsonb",
+          "staffing\temployment_action_revision\tadoption\tjsonb",
+          "staffing\temployment_action_revision\toperator_snapshot\tjsonb"
+        ]
+      }
+    }
+  }
+}
