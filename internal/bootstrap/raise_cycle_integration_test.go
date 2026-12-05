@@ -31,6 +31,10 @@ func TestSpringRaiseWorksheet(t *testing.T) {
 	if retry := x.b.call("POST", raisePath, create, key, 200); !reflect.DeepEqual(rec, retry) {
 		t.Fatal("同号建册", retry, rec)
 	}
+	changed := springRaise(x.id, "FISCAL", "另一次拨付")
+	if conflict := x.b.call("POST", raisePath, changed, key, 409); conflict["code"] != "COMMAND_REUSE" {
+		t.Fatal("原号异内容", conflict)
+	}
 	path := raisePath + "/" + rec["cycleId"].(string)
 	sheet := x.b.call("GET", path, nil, "", 200)
 	lines := sheet["lines"].([]any)

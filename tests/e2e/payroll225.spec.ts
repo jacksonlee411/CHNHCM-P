@@ -428,10 +428,7 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
   }
 });
 
-test('225 工资日历原样保存、删除原件与同月重建', async ({ page }) => {
-  test.setTimeout(300000);
-  await signIn(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+async function verifyCalendarRecreation(page: Page) {
   const sample = await preparePay(page, { deferRateChange: true });
   await declarePayer(page, sample.employerId);
   const code = 'R' + randomUUID().slice(0, 6),
@@ -456,7 +453,17 @@ test('225 工资日历原样保存、删除原件与同月重建', async ({ page
   await button('保存').press('Enter');
   await expect(page.getByText('未检测到变更')).toBeVisible();
   await button('取消编辑').press('Enter');
-  await button('删除记录').press('Enter');
+  await expect(button('更正')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(button('删除记录')).toBeFocused();
+  const [deletedResponse] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/member-calendars')),
+    page.keyboard.press('Enter'),
+  ]);
+  expect(deletedResponse.status(), await deletedResponse.text()).toBe(200);
+  const deleted = await deletedResponse.json();
+  expect(deleted).toMatchObject({ id: original.id, deleted: true });
+  expect(deleted.revision).not.toBe(original.revision);
   await expect(button(name + ' · 2027-06')).toHaveCount(0);
   await page.getByText('变更日志', { exact: true }).click();
   const deletion = page.locator('summary').filter({ hasText: '删除记录' }).last();
@@ -477,9 +484,25 @@ test('225 工资日历原样保存、删除原件与同月重建', async ({ page
   expect(restored.id).toBe(original.id);
   expect(restored.revision).not.toBe(original.revision);
   await expect(button(name + ' · 2027-06')).toBeVisible();
-});
+}
 
 for (const zoomed of [false, true]) {
+  test('225 工资日历原样保存、删除原件与同月重建' + (zoomed ? ' 原生 200%' : ''), async ({ page: desktop }) => {
+    test.setTimeout(300000);
+    const zoom = zoomed ? await nativeZoomBrowser(true, 1440) : undefined;
+    const page = zoom?.page ?? desktop;
+    try {
+      await signIn(page);
+      if (zoom) {
+        await calibrateDesktopWindow(page, 1440);
+        await zoom.setZoom(2);
+      } else await page.setViewportSize({ width: 1440, height: 900 });
+      await verifyCalendarRecreation(page);
+    } finally {
+      await zoom?.close();
+    }
+  });
+
   test(
     '225 计划适用与推荐保存、更正及取消 ' + (zoomed ? '原生 200%' : '1440×900'),
     async ({ page: initial }) => {

@@ -164,19 +164,38 @@ export async function deskRow(page: Page, name: string, id: string, month = '202
   await payrollMenu(page, '工资工作台');
   const period = page.getByRole('combobox', { name: '工资期', exact: true });
   await expect(period).toHaveText(/\d{4}-\d{2}/, { timeout: 30_000 });
-  if (!((await period.textContent()) || '').includes(month)) {
+  await expect(page).toHaveURL(url => !!url.searchParams.get('period'), { timeout: 30_000 });
+  if ((await period.textContent()) !== month) {
     await period.click();
-    await page.getByRole('option', { name: month, exact: true }).click();
+    const option = page.getByRole('option', { name: month, exact: true });
+    const periodId = await option.getAttribute('data-value');
+    expect(periodId).toBeTruthy();
+    const loaded = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && url.pathname === '/api/v1/payroll/workbench' &&
+        url.searchParams.get('period') === periodId && !url.searchParams.has('assignment');
+    }, { timeout: 30_000 });
+    await option.click();
+    const response = await loaded;
+    expect(response.status()).toBe(200);
+    expect((await response.json()).period).toBe(periodId);
+    await expect(page).toHaveURL(url => url.searchParams.get('period') === periodId);
   }
-  await expect(period).toHaveText(month);
-  await expect(page).toHaveURL(url => !!url.searchParams.get('period'));
+  await expect(period).toHaveText(month, { timeout: 30_000 });
   const search = page.getByLabel('姓名或人员编号');
   await search.fill(name);
   await search.press('Enter');
-  await expect(page).toHaveURL(/[?&]ref=/);
   const link = page.locator('a[data-object-link][href*="' + id + '"]');
-  const ref = new URL(page.url()).searchParams.get('ref')!;
-  await expect(link).toHaveAttribute('href', new RegExp('ref=' + ref));
+  await expect(link).toBeVisible({ timeout: 30_000 });
+  await expect(async () => {
+    const href = await link.getAttribute('href');
+    const current = new URL(page.url());
+    const target = new URL(href!, current);
+    expect(current.searchParams.get('ref')).toBeTruthy();
+    expect(target.searchParams.get('ref')).toBe(current.searchParams.get('ref'));
+    expect(target.searchParams.get('period')).toBe(current.searchParams.get('period'));
+    expect(target.searchParams.get('assignment')).toBe(id);
+  }).toPass({ timeout: 30_000 });
   await link.focus();
   await expect(link).toBeFocused();
   await link.press('Enter');

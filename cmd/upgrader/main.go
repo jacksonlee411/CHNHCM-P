@@ -37,7 +37,13 @@ func main() {
 			fail("migration timeout must be a positive duration, e.g. 20m")
 		}
 		budget = limit
-	case *mode == "country-catalog" || *mode == "geoarea-catalog" || reconcile:
+	case *mode == "country-catalog" || *mode == "geoarea-catalog":
+		limit, err := time.ParseDuration(cmp.Or(os.Getenv("CHNHCM_CATALOG_TIMEOUT"), "20m"))
+		if err != nil || limit <= 0 {
+			fail("catalog timeout must be a positive duration, e.g. 20m")
+		}
+		budget = limit
+	case reconcile:
 		budget = 20 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), budget)

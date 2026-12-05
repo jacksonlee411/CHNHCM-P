@@ -1,6 +1,7 @@
 import { deskRow, readySingleCalendar } from './payroll225-support';
 import { request } from './dated-object-support';
 import { randomUUID } from 'node:crypto';
+import type { Locator } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
 import { entry, openPay, preparePay, postAwardFixture } from './compensation214-support';
 import { signIn } from './hire-fixture';
@@ -76,6 +77,27 @@ async function springPayroll(page: Page, sample: Awaited<ReturnType<typeof prepa
     }
   }
 }
+async function openAwardOriginal(page: Page, link: Locator, heading: string) {
+  const href = await link.getAttribute('href');
+  expect(href).toBeTruthy();
+  const params = new URL(href!, page.url()).searchParams;
+  const awardId = params.get('award'), revision = params.get('awardRevision');
+  expect(awardId).toBeTruthy();
+  expect(revision).toBeTruthy();
+  const [original] = await Promise.all([
+    page.waitForResponse((response) =>
+      response.request().method() === 'GET' &&
+      new URL(response.url()).pathname === '/api/v1/compensation/awards/' + awardId + '/revisions/' + revision,
+      { timeout: 30_000 },
+    ),
+    link.press('Enter'),
+  ]);
+  expect(original.status()).toBe(200);
+  expect(await original.json()).toMatchObject({ awardId, revision });
+  await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible({ timeout: 30_000 });
+  return href!;
+}
+
 async function sealMonth(
   page: Page,
   sample: Awaited<ReturnType<typeof preparePay>>,
@@ -97,14 +119,10 @@ async function sealMonth(
   await expect(page.getByText(value.id, { exact: true })).toBeVisible({ timeout: 30000 });
   const link = page.getByRole('link', { name: '查看基本工资核定原件', exact: true });
   await expect(link).toHaveCount(1);
-  const href = await link.getAttribute('href');
-  await link.press('Enter');
-  await expect(
-    page.getByRole('heading', { name: month === '2027-03' ? '首次定薪原件' : '调薪原件', exact: true }),
-  ).toBeVisible();
+  const href = await openAwardOriginal(page, link, month === '2027-03' ? '首次定薪原件' : '调薪原件');
   await page.getByRole('button', { name: '返回工资封存与更正', exact: true }).press('Enter');
   await expect(link).toBeFocused();
-  return { href, id: value.id as string, url: page.url() };
+  return { href, id: value.id as string, periodId: value.periodId as string, url: page.url() };
 }
 async function createWorkbook(page: Page, sample: { name: string; assignment: string }, annual: boolean) {
   const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -257,9 +275,8 @@ for (const zoomed of [false, true]) {
       } finally {
         await other.close();
       }
-      const awardLink = await page.getByRole('link', { name: '查看调薪核定' }).getAttribute('href');
-      await page.getByRole('link', { name: '查看调薪核定' }).press('Enter');
-      await expect(page.getByRole('heading', { name: '调薪原件', exact: true })).toBeVisible();
+      const award = page.getByRole('link', { name: '查看调薪核定' });
+      const awardLink = await openAwardOriginal(page, award, '调薪原件');
       await button('返回调薪工作表').press('Enter');
       await expect(page.getByText('已确认', { exact: true })).toBeVisible();
       await expect(page.getByRole('link', { name: '查看调薪核定' })).toBeFocused();
@@ -269,8 +286,23 @@ for (const zoomed of [false, true]) {
         expect(april.href).toBe(awardLink);
         expect(may.href).toBe(awardLink);
         expect(march.href).not.toBe(awardLink);
-        await page.goto(march.url);
-        await expect(page.getByText(march.id, { exact: true })).toBeVisible();
+        const { periodId } = march;
+        const [statement] = await Promise.all([
+          page.waitForResponse(response => {
+            const url = new URL(response.url());
+            return response.request().method() === 'GET' &&
+              url.pathname === '/api/v1/payroll/assignments/' + sample.assignment + '/settlement' &&
+              url.searchParams.get('periodId') === periodId;
+          }, { timeout: 30_000 }),
+          page.goto(march.url),
+        ]);
+        expect(statement.status()).toBe(200);
+        const archived = await statement.json();
+        expect(archived.month).toBe('2027-03');
+        expect(archived.results).toContainEqual(expect.objectContaining({
+          id: march.id, periodId, month: '2027-03', grossCents: 1_000_000,
+        }));
+        await expect(page.getByText(march.id, { exact: true })).toBeVisible({ timeout: 30_000 });
         await expect(page.getByRole('link', { name: '查看基本工资核定原件' })).toHaveAttribute(
           'href',
           march.href!,
