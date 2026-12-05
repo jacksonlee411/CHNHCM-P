@@ -1,0 +1,130 @@
+{
+  "quota_b99_from_d": {
+    "before": 124,
+    "after": 106,
+    "quota": {
+      "rows": {
+        "source": [
+          14,
+          "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+        ],
+        "event": [
+          14,
+          "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+        ],
+        "receipt": [
+          22,
+          "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+        ],
+        "current": [
+          10,
+          "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+        ]
+      },
+      "apiResponses": 47,
+      "status": {
+        "receipt": 19,
+        "200": 14,
+        "404": 14
+      },
+      "sourceRecordCount": "36",
+      "receiptItems": "0",
+      "catalogCount": 106,
+      "oldProgram": "actual91b",
+      "newProgram": "bd99quota",
+      "beforeLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94}",
+      "afterLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,99}",
+      "added": [],
+      "removed": [
+        "staffing\tjob_family\thead\tjsonb",
+        "staffing\tjob_family_outbox\tevent\tjsonb",
+        "staffing\tjob_family_read\tfact\tjsonb",
+        "staffing\tjob_family_revision\tfact\tjsonb",
+        "staffing\tjob_family_selection\tquery\tjsonb",
+        "staffing\tjob_family_source\toperation\tjsonb",
+        "staffing\tjob_family_source\toperator\tjsonb",
+        "staffing\tjob_family_source\tsnapshot\tjsonb",
+        "staffing\tjob_family_terminal\tresult\tjsonb",
+        "staffing\tjob_function\thead\tjsonb",
+        "staffing\tjob_function_outbox\tevent\tjsonb",
+        "staffing\tjob_function_read\tfact\tjsonb",
+        "staffing\tjob_function_revision\tfact\tjsonb",
+        "staffing\tjob_function_selection\tquery\tjsonb",
+        "staffing\tjob_function_source\toperation\tjsonb",
+        "staffing\tjob_function_source\toperator\tjsonb",
+        "staffing\tjob_function_source\tsnapshot\tjsonb",
+        "staffing\tjob_function_terminal\tresult\tjsonb"
+      ]
+    },
+    "classification": {
+      "sourceCounts": {
+        "job_family": 3,
+        "job_function": 3,
+        "job": 1
+      },
+      "http": 39,
+      "originalSubmissionRetries": 4,
+      "statuses": {
+        "200": 39
+      },
+      "responseSHA256": "39b5d6b7fd4803d771e899d168cae777e2ce3bcad64e1bb5e56b74232e8142e3"
+    }
+  },
+  "quota_b99_from_b": {
+    "before": 110,
+    "after": 106,
+    "quota": {
+      "rows": {
+        "source": [
+          14,
+          "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+        ],
+        "event": [
+          14,
+          "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+        ],
+        "receipt": [
+          22,
+          "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+        ],
+        "current": [
+          10,
+          "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+        ]
+      },
+      "apiResponses": 47,
+      "status": {
+        "receipt": 19,
+        "200": 14,
+        "404": 14
+      },
+      "sourceRecordCount": "36",
+      "receiptItems": "0",
+      "catalogCount": 106,
+      "oldProgram": "b99family",
+      "newProgram": "bd99quota",
+      "beforeLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,94,99}",
+      "afterLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,99}",
+      "added": [],
+      "removed": [
+        "staffing\tquota_outbox\tevent\tjsonb",
+        "staffing\tquota_source\toperator\tjsonb",
+        "staffing\tquota_source\tsnapshot\tjsonb",
+        "staffing\tquota_terminal\tresult\tjsonb"
+      ]
+    },
+    "classification": {
+      "sourceCounts": {
+        "job_family": 3,
+        "job_function": 3,
+        "job": 1
+      },
+      "http": 39,
+      "originalSubmissionRetries": 4,
+      "statuses": {
+        "200": 39
+      },
+      "responseSHA256": "39b5d6b7fd4803d771e899d168cae777e2ce3bcad64e1bb5e56b74232e8142e3"
+    }
+  }
+}

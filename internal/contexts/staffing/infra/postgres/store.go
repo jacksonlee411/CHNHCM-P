@@ -227,7 +227,9 @@ func (u *unit) Terminal(ctx context.Context, k d.Kind, id string) (out app.Store
 	}
 	var b []byte
 	query := "SELECT digest,result FROM " + table(k) + "_terminal"
-	if hasPublicationMembers(k) {
+	if k == d.Kind(s.Quota) {
+		query = "SELECT digest,result FROM staffing.quota_receipt"
+	} else if hasPublicationMembers(k) {
 		query = "SELECT digest,receipt FROM " + table(k) + "_receipt"
 	} else if isClassification(k) {
 		query = "SELECT digest,result FROM (SELECT * FROM staffing.classification_receipt WHERE directory_kind=" + classificationTag(k) + ") receipt"
@@ -244,6 +246,9 @@ func (u *unit) Terminal(ctx context.Context, k d.Kind, id string) (out app.Store
 	return
 }
 func (u *unit) Close(ctx context.Context, k d.Kind, id string, digest []byte, result s.Result) error {
+	if k == d.Kind(s.Quota) {
+		return u.closeQuota(ctx, id, digest, result)
+	}
 	if k == d.Kind(s.Hierarchy) {
 		return u.closeHierarchy(ctx, id, digest, result)
 	}

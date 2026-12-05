@@ -1,0 +1,421 @@
+{
+  "peer": "91d09cb20a74f8ee72c01cdb0290f008d1b5fc11",
+  "sourcePR": "https://github.com/jacksonlee411/CHNHCM-P/pull/85",
+  "previous": "569ccdcf785f2331a0b04e182a3d3a765113f28a",
+  "base": "de7f74563c63abe63d17ed9fe57c4ac7ec81bced",
+  "product": "32fcd46f52a592fad79eef575e5c9b6242b8b52f",
+  "tree": "793806dd4e8462743f99380693f3972de54fc7fd",
+  "preview": "739be99fc0e19686854784e7a3f3b7dd6aa9aee8",
+  "resolved": [
+    "docs/governance/catalog/README.md",
+    "docs/governance/registry.json",
+    "internal/bootstrap/runtime.go"
+  ],
+  "sha256": {
+    "upgrader": "7971d63c9ad51607759c38432cfef69b05235a2a892f2499befd466f14bceacc",
+    "server": "f3bbfb492b298ee1f77e1ddaf8e0b2dae258e807f1950fec1bd0bdb8fc7d5db2"
+  },
+  "buildComparison": {
+    "sameSourceTree": true,
+    "previewEmbeddedVCS": true
+  },
+  "freshRuns": 2,
+  "count": 61,
+  "recentLedger": "{88,89,91,92,93,94,98,99,101,105,106,107,108,109,110,111}",
+  "sparse": [
+    {
+      "ledger": "{88,89,93,94,99}",
+      "unchangedLedgerDigest": "a96b1036718adc5f3f400ce5f0d4cd4b",
+      "physicalColumns": 110,
+      "exit": 1
+    },
+    {
+      "ledger": "{88,89,91,93,94,99}",
+      "unchangedLedgerDigest": "15a6115c8b6ce74566549f20d1a863f5",
+      "physicalColumns": 106,
+      "exit": 1
+    },
+    {
+      "ledger": "{88,89,91,93,94,98,99,105,110}",
+      "unchangedLedgerDigest": "a38c8f63265349101b8e8c028b42ff34",
+      "physicalColumns": 85,
+      "exit": 1
+    },
+    {
+      "ledger": "{88,89,91,93,94,99,105,110}",
+      "unchangedLedgerDigest": "831441af6247d75d025607e5ec5b6f4b",
+      "physicalColumns": 85,
+      "exit": 1
+    },
+    {
+      "ledger": "{88,89,91,93,94,98,99,110}",
+      "unchangedLedgerDigest": "11cbcfcb88e9e43455bda081ffb15370",
+      "physicalColumns": 85,
+      "exit": 1
+    }
+  ],
+  "fixedCopy": {
+    "oldCount": 85,
+    "newCount": 61,
+    "ranTwice": true
+  },
+  "bothOriginals": {
+    "quota": "569ccdcf785f2331a0b04e182a3d3a765113f28a",
+    "peer": "91d09cb20a74f8ee72c01cdb0290f008d1b5fc11",
+    "combined": "739be99fc0e19686854784e7a3f3b7dd6aa9aee8",
+    "paths": {
+      "peer": {
+        "beforeCount": 65,
+        "afterCount": 61,
+        "quota": {
+          "rows": {
+            "source": [
+              14,
+              "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+            ],
+            "event": [
+              14,
+              "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+            ],
+            "receipt": [
+              22,
+              "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+            ],
+            "current": [
+              10,
+              "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+            ]
+          },
+          "apiResponses": 47,
+          "status": {
+            "receipt": 19,
+            "200": 14,
+            "404": 14
+          },
+          "sourceRecordCount": "36",
+          "receiptItems": "0",
+          "catalogCount": 61,
+          "oldProgram": "nextposaprior",
+          "newProgram": "nextposacombined",
+          "beforeLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,92,93,94,98,99,101,105,106,107,108,109,110,111}",
+          "afterLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,92,93,94,98,99,101,105,106,107,108,109,110,111}",
+          "added": [],
+          "removed": [
+            "staffing\tquota_outbox\tevent\tjsonb",
+            "staffing\tquota_source\toperator\tjsonb",
+            "staffing\tquota_source\tsnapshot\tjsonb",
+            "staffing\tquota_terminal\tresult\tjsonb"
+          ]
+        },
+        "positions": {
+          "http": 53,
+          "objects": {
+            "job": {
+              "objects": 1,
+              "sources": 1
+            },
+            "position": {
+              "objects": 5,
+              "sources": 7
+            }
+          },
+          "status": {
+            "200": 53
+          },
+          "digest": "9cf09595fa50d8a5354b437d498c1e511b90db73ca851f6cc90395db3f49e0d0"
+        },
+        "classification": {
+          "sourceCounts": {
+            "job_family": 3,
+            "job_function": 3,
+            "job": 1
+          },
+          "http": 39,
+          "originalSubmissionRetries": 4,
+          "statuses": {
+            "200": 39
+          },
+          "responseSHA256": "39b5d6b7fd4803d771e899d168cae777e2ce3bcad64e1bb5e56b74232e8142e3"
+        },
+        "gradeSubmissions": {
+          "originalRetries": 4,
+          "originalSourcesSHA256": "b4a758265ad20002530b7e1a017db2822018cc1a54f14e9097b7b9e12d0ee354"
+        },
+        "purpose": {
+          "sources": 3,
+          "members": 5,
+          "responses": 16,
+          "replays": 3,
+          "rowsSHA256": "cfa9d8d9a00fb1784eaebfb2f247a6a9f1378f1d5430cb63db2db1a5c90e17f3",
+          "responseSHA256": "49493c753f85389d8324019d2e6751c4e462fa79b41f19ab5cad2d4ad2ec48c9",
+          "status": {
+            "200": 16
+          }
+        }
+      },
+      "quota": {
+        "beforeCount": 85,
+        "afterCount": 61,
+        "quota": {
+          "rows": {
+            "source": [
+              14,
+              "b2cbc48304614845f57276a5e674736f33d90c80760dc4fb21596f7bb305fa8f"
+            ],
+            "event": [
+              14,
+              "73cc5f3b121db4bdbb79a37b64f4259f6ee3b66112946e68caa6f39db1915551"
+            ],
+            "receipt": [
+              22,
+              "d8abfd6780c664a14c177e4e3dec64468639856063fc3b3db946cba26c39e728"
+            ],
+            "current": [
+              10,
+              "63cd5cd5df91e8f414e2103c3ac32172dff8a5286a9777251e217821225cad57"
+            ]
+          },
+          "apiResponses": 47,
+          "status": {
+            "receipt": 19,
+            "200": 14,
+            "404": 14
+          },
+          "sourceRecordCount": "36",
+          "receiptItems": "0",
+          "catalogCount": 61,
+          "oldProgram": "releasepositions91",
+          "newProgram": "nextposacombined",
+          "beforeLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,93,94,98,99,105,110}",
+          "afterLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,92,93,94,98,99,101,105,106,107,108,109,110,111}",
+          "added": [],
+          "removed": [
+            "access\tgrant_assignment\tattribution\tjsonb",
+            "access\tgrant_revision\tcommand\tjsonb",
+            "access\tmanagement_mandate\tattribution\tjsonb",
+            "access\tmanagement_mandate\tpay_scope\tjsonb",
+            "access\tquery_target\tpay_scope\tjsonb",
+            "contribution\tobligation\tfact\tjsonb",
+            "cost\tcommand_receipt\tfact\tjsonb",
+            "cost\tjournal\tfact\tjsonb",
+            "cost\tsettlement_inbox\tamounts\tjsonb",
+            "payment\tattempt\tlines\tjsonb",
+            "payment\tcommand_receipt\tfact\tjsonb",
+            "payment\tsettlement_inbox\tpayees\tjsonb",
+            "payroll\tadoption\tmappings\tjsonb",
+            "payroll\tbonus_adoption\tfact\tjsonb",
+            "payroll\tgroup_revision\tdetails\tjsonb",
+            "payroll\tinbox\tenvelope\tjsonb",
+            "payroll\tmembership_revision\tdetails\tjsonb",
+            "payroll\tpayslip\tfact\tjsonb",
+            "payroll\tsealed_result\tfact\tjsonb",
+            "payroll\tsettlement_candidate\tfact\tjsonb",
+            "payroll\tsettlement_receipt\tfact\tjsonb",
+            "payroll\tsetup_receipt\tresult\tjsonb",
+            "payroll\ttrial\tresult\tjsonb",
+            "tax\tassessment\tfact\tjsonb"
+          ]
+        },
+        "positions": {
+          "http": 53,
+          "objects": {
+            "job": {
+              "objects": 1,
+              "sources": 1
+            },
+            "position": {
+              "objects": 5,
+              "sources": 7
+            }
+          },
+          "status": {
+            "200": 53
+          },
+          "digest": "9cf09595fa50d8a5354b437d498c1e511b90db73ca851f6cc90395db3f49e0d0"
+        },
+        "classification": {
+          "sourceCounts": {
+            "job_family": 3,
+            "job_function": 3,
+            "job": 1
+          },
+          "http": 39,
+          "originalSubmissionRetries": 4,
+          "statuses": {
+            "200": 39
+          },
+          "responseSHA256": "39b5d6b7fd4803d771e899d168cae777e2ce3bcad64e1bb5e56b74232e8142e3"
+        },
+        "gradeSubmissions": {
+          "originalRetries": 4,
+          "originalSourcesSHA256": "b4a758265ad20002530b7e1a017db2822018cc1a54f14e9097b7b9e12d0ee354"
+        },
+        "purpose": {
+          "sources": 3,
+          "members": 5,
+          "responses": 16,
+          "replays": 3,
+          "rowsSHA256": "cfa9d8d9a00fb1784eaebfb2f247a6a9f1378f1d5430cb63db2db1a5c90e17f3",
+          "responseSHA256": "49493c753f85389d8324019d2e6751c4e462fa79b41f19ab5cad2d4ad2ec48c9",
+          "status": {
+            "200": 16
+          }
+        }
+      }
+    }
+  },
+  "admissionPredicate": [
+    {
+      "prefix": "late",
+      "total": 32768,
+      "accepted": 5760,
+      "difference": 0
+    },
+    {
+      "prefix": "offer-missing",
+      "total": 32768,
+      "accepted": 288,
+      "difference": 0
+    },
+    {
+      "prefix": "document-missing",
+      "total": 32768,
+      "accepted": 288,
+      "difference": 0
+    },
+    {
+      "prefix": "department-missing",
+      "total": 32768,
+      "accepted": 0,
+      "difference": 0
+    },
+    {
+      "prefix": "early",
+      "total": 32768,
+      "accepted": 16,
+      "difference": 0
+    }
+  ],
+  "normalInitialComparison": "标准 Go 构建的绝对编译路径及 VCS 元数据与独立检出不同。两份检出的 Git 树完全相同。正常固定树构建的独立双向业务重跑和最终候选验证见 PR #90。",
+  "previousBrowser": {
+    "product": "d184d9abb215eb7eba86ceff78ebddeac7e59313",
+    "passed": 0,
+    "selected": 5,
+    "results": [
+      "313 等待原岗位链接，整例 120 秒到期",
+      "315 部门调剂等待首页导航，整例 180 秒到期",
+      "315 岗位核编等待业务单元标题，5 秒到期",
+      "315 两经办人的第二账户准备请求超时",
+      "315 撤权后等待导航重试响应，整例 90 秒到期"
+    ]
+  },
+  "issuedPositionBackups": {
+    "product": "32fcd46f52a592fad79eef575e5c9b6242b8b52f",
+    "versions": {
+      "26": {
+        "originalRelease": "9c490a97f73ea887331190367506419698b45495",
+        "archiveSHA256": "0573f42b19ec53e29fa6fb6a22e22b387afac98b1f7a231f1d49b15d1f03eda6",
+        "dumpSHA256": "e422c0d670b1d562321ebbb89132368c29d2925869a04a83605d482adbba935d",
+        "image": "docker.m.daocloud.io/library/postgres:18.6-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5",
+        "producer": "TestBackupBeforePersonnel",
+        "producerHelperSHA256": "0b3ee139d7ee6e69dff3d774edee5943bb07985ba813ccf3fd562db6f53d4321"
+      },
+      "27": {
+        "originalRelease": "b647031b8f64abf7447d81888d1dd399354bb4d5",
+        "archiveSHA256": "ff6eba2a6d54355ad508a29f28adbeeee4feca94b617b13a197e49d75eae8d2a",
+        "dumpSHA256": "923fa7af763ec93d979805897ad54e88a0259dbfded658743986f8737c73a3e8",
+        "image": "docker.m.daocloud.io/library/postgres:18.6-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5",
+        "producer": "TestBackupBeforePersonnel",
+        "producerHelperSHA256": "0b3ee139d7ee6e69dff3d774edee5943bb07985ba813ccf3fd562db6f53d4321"
+      }
+    },
+    "restoredTwice": true,
+    "originalPositionAndQuotaReceipts": true,
+    "actualTests": [
+      "TestHire400PositionBackups/26",
+      "TestHire400PositionBackups/27"
+    ],
+    "elapsedSeconds": 650.659
+  },
+  "currentProgramDepartment": {
+    "department": {
+      "beforeCount": 65,
+      "afterCount": 61,
+      "quota": {
+        "rows": {
+          "source": [
+            36,
+            "928c1dc41932e99dbc97e42f666ca611b8ca7504ad6ebdf7b555cc73b051e799"
+          ],
+          "event": [
+            36,
+            "c74d5f08c9bd6851d74bf4002db3965f9c5eaa59d41b7c63925544d7711c1678"
+          ],
+          "receipt": [
+            33,
+            "c30d8bcde463418beaeb02d1df4bc25b49eb3c19ef284c3bda2fa84ef2ba6d0a"
+          ],
+          "current": [
+            36,
+            "2bf817accd651e1f8c9f09cbd08e688400c7571c01757507a56c14aae4ff86ad"
+          ]
+        },
+        "apiResponses": 104,
+        "status": {
+          "receipt": 32,
+          "200": 37,
+          "404": 35
+        },
+        "sourceRecordCount": "60",
+        "receiptItems": "30",
+        "catalogCount": 61,
+        "oldProgram": "nextposaprior",
+        "newProgram": "officialposa",
+        "beforeLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,92,93,94,98,99,101,105,106,107,108,109,110,111}",
+        "afterLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,92,93,94,98,99,101,105,106,107,108,109,110,111}",
+        "added": [],
+        "removed": [
+          "staffing\tquota_outbox\tevent\tjsonb",
+          "staffing\tquota_source\toperator\tjsonb",
+          "staffing\tquota_source\tsnapshot\tjsonb",
+          "staffing\tquota_terminal\tresult\tjsonb"
+        ]
+      }
+    },
+    "departmentRepeat": {
+      "rows": {
+        "source": [
+          36,
+          "928c1dc41932e99dbc97e42f666ca611b8ca7504ad6ebdf7b555cc73b051e799"
+        ],
+        "event": [
+          36,
+          "c74d5f08c9bd6851d74bf4002db3965f9c5eaa59d41b7c63925544d7711c1678"
+        ],
+        "receipt": [
+          33,
+          "c30d8bcde463418beaeb02d1df4bc25b49eb3c19ef284c3bda2fa84ef2ba6d0a"
+        ],
+        "current": [
+          36,
+          "2bf817accd651e1f8c9f09cbd08e688400c7571c01757507a56c14aae4ff86ad"
+        ]
+      },
+      "apiResponses": 104,
+      "status": {
+        "receipt": 32,
+        "200": 37,
+        "404": 35
+      },
+      "sourceRecordCount": "60",
+      "receiptItems": "30",
+      "catalogCount": 61,
+      "oldProgram": "officialposa",
+      "newProgram": "officialposa",
+      "beforeLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,92,93,94,98,99,101,105,106,107,108,109,110,111}",
+      "afterLedger": "{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,91,92,93,94,98,99,101,105,106,107,108,109,110,111}",
+      "added": [],
+      "removed": []
+    }
+  }
+}

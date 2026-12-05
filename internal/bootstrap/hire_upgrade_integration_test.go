@@ -65,11 +65,14 @@ func TestHire400PositionBackups(t *testing.T) {
 					digests["position"+suffix] = catalogUpgradeRows(t, db, "position", suffix, typed)
 				}
 				if version == 27 {
-					for _, table := range []string{"quota_control", "quota_terminal"} {
-						var digest string
-						must(t, db.QueryRow(f.ctx, "SELECT md5(string_agg(to_jsonb(r)::text, '|' ORDER BY to_jsonb(r)::text)) FROM staffing."+table+" r").Scan(&digest))
-						digests[table] = digest
+					var control, receipt string
+					must(t, db.QueryRow(f.ctx, "SELECT md5(string_agg(to_jsonb(r)::text,'|' ORDER BY to_jsonb(r)::text)) FROM staffing.quota_control r").Scan(&control))
+					relation := "staffing.quota_terminal"
+					if typed {
+						relation = "staffing.quota_receipt"
 					}
+					must(t, db.QueryRow(f.ctx, "SELECT md5(string_agg(to_jsonb(r)::text,'|' ORDER BY to_jsonb(r)::text)) FROM (SELECT instance_id,subject_id,submission_id,digest,result,closed_at FROM "+relation+") r").Scan(&receipt))
+					digests["quota_control"], digests["quota_terminal"] = control, receipt
 				}
 				return digests
 			}
@@ -116,7 +119,7 @@ func TestHire400PositionBackups(t *testing.T) {
 			}
 			for _, q := range quotaSources {
 				var preserved bool
-				must(t, db.QueryRow(f.ctx, "SELECT snapshot->'originalSource'=$2::jsonb FROM staffing.quota_source WHERE source_id=$1", q.Version, q.Original).Scan(&preserved))
+				must(t, db.QueryRow(f.ctx, "SELECT ((to_jsonb(s)-'recorded_at_original')||jsonb_build_object('recorded_at',s.recorded_at_original))=$2::jsonb FROM staffing.quota_original_source s WHERE source_id=$1", q.Version, q.Original).Scan(&preserved))
 				got := b.call("POST", "/api/v1/staffing-quotas/submissions/"+q.Submission+"/resolve", nil, "", 200)
 				if !preserved || got["sourceVersion"] != q.Version || got["action"] != q.Action || got["outcome"] != "accepted" ||
 					got["positionId"] != seed.Position || got["selectedRecordId"] != q.Record {

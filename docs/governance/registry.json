@@ -5375,6 +5375,32 @@
       }
     },
     {
+      "id": "CHNHCM-318",
+      "title": "职级、职级阶梯及编制额度逐列整改",
+      "path": "docs/plans/318-staffing-column-remediation.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "M03 职级、阶梯与编制额度维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M03"
+      ],
+      "scope": "517 分给 D 的 22 个存量字段，含确切来源、原修订、回执与原采用。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-05",
+        "reviewer": "Codex（本树方案自审）",
+        "scope": "按 310、313 和 025 推演办理、历史权限和多个来源共享修订。",
+        "result": "accepted",
+        "evidence": "docs/plans/318-staffing-column-remediation.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-227",
       "title": "薪酬与适用配置二十五列关系化实施计划",
       "path": "docs/plans/227-compensation-relations.md",
@@ -34564,6 +34590,52 @@
         ],
         "conclusion": "本批 18 列逐一退出；与工时合计 F 19 列均已整改。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/318-staffing-quota-columns.md",
+        "related_documents": [
+          "CHNHCM-318",
+          "CHNHCM-517",
+          "CHNHCM-313",
+          "CHNHCM-315"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "d15acb27244d29325a5634324569c8804cb0446c",
+        "working_tree": "clean",
+        "change_description": "00091、额度来源和有序回执、读写与存储准入在固定分支两个实现提交中。",
+        "environment": "公共 wt-dev-d，独立 PostgreSQL 17.10 与 18.6，Go API，45317 固定页面及桌面 Chromium。",
+        "scope": "岗位和部门额度的四个物理列、00027 原件、实库重试和原用户书签。",
+        "results": [
+          {
+            "check": "四个物理列的逐名差集",
+            "result": "passed",
+            "evidence": "docs/verification/data/318-staffing-columns/after-00091.tsv"
+          },
+          {
+            "check": "现役旧库 00088 的原主体、原来源、原回执和旧新两版 HTTP",
+            "result": "passed",
+            "evidence": "docs/verification/data/318-staffing-columns/quota-upgrade.json"
+          },
+          {
+            "check": "00027 带入行、故障整笔回滚、修复及同库重跑",
+            "result": "passed",
+            "evidence": "docs/verification/318-staffing-quota-columns.md"
+          },
+          {
+            "check": "45317 原档案和书签",
+            "result": "passed",
+            "evidence": "docs/verification/318-staffing-quota-columns.md"
+          }
+        ],
+        "limitations": [
+          "固定库升级前额度来源为零。原管理员和只读者在三个 M03 入口均为 403。额度原历史由两套独立非空旧库核实。",
+          "原 00088 部门并发样本的最后等锁断言失败，升级后同一业务测试通过。"
+        ],
+        "conclusion": "四个额度字段按完整业务键比对通过，151 次新旧 API 响应相同，004 清单由 131 降至 127。",
+        "evidence_access": "repository"
       },
       {
         "path": "docs/verification/227-raise-relations.md",

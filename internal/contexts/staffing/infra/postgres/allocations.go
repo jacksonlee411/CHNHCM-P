@@ -27,13 +27,26 @@ func (u *unit) DepartmentMembers(ctx context.Context, id string) ([]d.AllocatedP
 	if err != nil {
 		return nil, err
 	}
-	rows, err := u.tx.Query(ctx, `SELECT p.id,p.source_id,r.start_date::text,COALESCE(r.end_date::text,''),r.active,v.data_department_id::text,
- (SELECT s.snapshot FROM staffing.quota_source s WHERE (s.instance_id,s.object_id,s.source_id)=(q.instance_id,q.id,q.source_id))
-FROM staffing.position p JOIN staffing.position_read r ON (p.instance_id,p.id,p.source_id)=(r.instance_id,r.object_id,r.source_id)
+	// A position can belong to the department in only part of its timeline.
+	// Read its current quota source once, then return every definition period.
+	rows, err := u.tx.Query(ctx, `WITH department_positions AS MATERIALIZED (
+ SELECT p.instance_id,p.id,p.source_id,
+   (SELECT h.snapshot FROM staffing.quota_source_history h
+    WHERE (h.instance_id,h.object_id,h.source_id)=(q.instance_id,q.id,q.source_id)) AS quota_snapshot
+ FROM staffing.position p
+ LEFT JOIN staffing.quota q ON (q.instance_id,q.enterprise_id,q.target_id)=(p.instance_id,p.enterprise_id,p.id)
+   AND q.target_kind='position'
+ WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND EXISTS (
+   SELECT 1 FROM staffing.position_read member
+   JOIN staffing.position_revision used USING(instance_id,object_id,record_id,revision)
+   WHERE (member.instance_id,member.object_id,member.source_id)=(p.instance_id,p.id,p.source_id)
+     AND used.data_department_id::text=$3
+ )
+)
+SELECT p.id,p.source_id,r.start_date::text,COALESCE(r.end_date::text,''),r.active,v.data_department_id::text,p.quota_snapshot
+FROM department_positions p
+JOIN staffing.position_read r ON (r.instance_id,r.object_id,r.source_id)=(p.instance_id,p.id,p.source_id)
 JOIN staffing.position_revision v ON (v.instance_id,v.object_id,v.record_id,v.revision)=(r.instance_id,r.object_id,r.record_id,r.revision)
-LEFT JOIN staffing.quota q ON (q.instance_id,q.enterprise_id,q.target_id)=(p.instance_id,p.enterprise_id,p.id) AND q.target_kind='position'
-WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND EXISTS (SELECT 1 FROM staffing.position_read member JOIN staffing.position_revision used USING(instance_id,object_id,record_id,revision)
- WHERE (member.instance_id,member.object_id,member.source_id)=(p.instance_id,p.id,p.source_id) AND used.data_department_id::text=$3)
 ORDER BY p.id,r.start_date`, u.store.Instance, ent.ID, id)
 	if err != nil {
 		return nil, err

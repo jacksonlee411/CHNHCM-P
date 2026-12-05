@@ -5823,11 +5823,61 @@ type StaffingQuotaControl struct {
 	ControlledFrom pgtype.Date
 }
 
+type StaffingQuotaOriginalRecord struct {
+	InstanceID         string
+	PositionID         string
+	SourceID           string
+	Ordinal            int32
+	RecordID           string
+	Revision           string
+	Period             pgtype.Range[pgtype.Date]
+	Quantity           pgtype.Int4
+	Reason             string
+	OperatorName       string
+	RecordedAt         pgtype.Timestamptz
+	RecordedAtOriginal string
+}
+
+type StaffingQuotaOriginalSource struct {
+	InstanceID         string
+	PositionID         string
+	SourceID           string
+	SourceNo           int64
+	PreviousSource     pgtype.UUID
+	SubmissionID       string
+	SubjectID          string
+	PositionSource     string
+	Action             string
+	Reason             string
+	OperatorName       string
+	RecordedAt         pgtype.Timestamptz
+	TargetRecord       string
+	PreviousDate       pgtype.Date
+	EffectiveDate      pgtype.Date
+	PreviousQuantity   pgtype.Int4
+	NewQuantity        pgtype.Int4
+	RecordedAtOriginal string
+}
+
 type StaffingQuotaOutbox struct {
-	InstanceID string
-	ObjectID   string
-	SourceID   string
-	Event      []byte
+	InstanceID   string
+	ObjectID     string
+	SourceID     string
+	EventType    string
+	SubmissionID string
+	TargetKind   string
+	TargetID     string
+	QuotaID      pgtype.UUID
+	Action       pgtype.Text
+}
+
+type StaffingQuotaReceipt struct {
+	InstanceID   string
+	SubjectID    string
+	SubmissionID string
+	Digest       []byte
+	ClosedAt     pgtype.Timestamptz
+	Result       []byte
 }
 
 type StaffingQuotaRecord struct {
@@ -5842,26 +5892,93 @@ type StaffingQuotaRecord struct {
 }
 
 type StaffingQuotaSource struct {
-	InstanceID   string
-	ObjectID     string
-	SourceID     string
-	SourceNo     int64
-	SubmissionID string
-	SubjectID    string
-	Action       string
-	RecordID     string
-	RecordedAt   pgtype.Timestamptz
-	Snapshot     []byte
-	Operator     []byte
+	InstanceID       string
+	ObjectID         string
+	SourceID         string
+	SourceNo         int64
+	SubmissionID     string
+	SubjectID        string
+	Action           string
+	RecordID         string
+	RecordedAt       pgtype.Timestamptz
+	NullRecords      bool
+	PositionSource   pgtype.UUID
+	OperatorSubject  pgtype.UUID
+	OperatorName     pgtype.Text
+	OperatorLogin    pgtype.Text
+	OperatorKind     pgtype.Text
+	OperatorEvidence pgtype.Text
+	HasOperatorName  bool
+	HasOperatorLogin bool
+}
+
+type StaffingQuotaSourceHistory struct {
+	InstanceID string
+	ObjectID   string
+	SourceID   string
+	SourceNo   int64
+	Action     string
+	RecordID   string
+	RecordedAt pgtype.Timestamptz
+	Operator   interface{}
+	Snapshot   interface{}
+}
+
+type StaffingQuotaSourceRecord struct {
+	InstanceID        string
+	ObjectID          string
+	SourceID          string
+	Ordinal           int32
+	RecordID          string
+	Revision          string
+	EffectiveDate     pgtype.Date
+	Amount            pgtype.Int8
+	Reason            string
+	AuditSource       string
+	AuditAction       string
+	AuditSubject      string
+	AuditTimeOriginal string
+	AuditName         string
+	AuditLogin        pgtype.Text
+	AuditKind         pgtype.Text
 }
 
 type StaffingQuotaTerminal struct {
-	InstanceID   string
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Result       []byte
-	ClosedAt     pgtype.Timestamptz
+	InstanceID       string
+	SubjectID        string
+	SubmissionID     string
+	Digest           []byte
+	ClosedAt         pgtype.Timestamptz
+	HasChanges       bool
+	ResultKind       string
+	Outcome          string
+	ResultAction     pgtype.Text
+	ObjectID         pgtype.UUID
+	SourceVersion    pgtype.UUID
+	SelectedRecord   pgtype.UUID
+	SelectedRevision pgtype.UUID
+	DeletedRecord    pgtype.UUID
+	DeletedRevision  pgtype.UUID
+	OriginalSource   pgtype.UUID
+	PositionID       pgtype.UUID
+	DepartmentID     pgtype.UUID
+	Replayed         pgtype.Bool
+	FailureStatus    pgtype.Int4
+	FailureCode      pgtype.Text
+	FailureField     pgtype.Text
+	FailureMessage   pgtype.Text
+}
+
+type StaffingQuotaTerminalChange struct {
+	InstanceID    string
+	SubjectID     string
+	SubmissionID  string
+	Ordinal       int32
+	TargetKind    string
+	TargetID      string
+	QuotaID       pgtype.UUID
+	SourceVersion pgtype.UUID
+	RecordID      pgtype.UUID
 }
 
 type StaffingQuotum struct {
