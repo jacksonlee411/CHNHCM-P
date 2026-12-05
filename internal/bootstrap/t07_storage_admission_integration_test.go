@@ -74,8 +74,28 @@ func restoreGrantPredecessor(f *fixture) {
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
+	cluster := newStaffingMigrationPool(t)
+	clusterContext := t.Context()
+	// Each old ledger starts in an empty database. Only the PostgreSQL server
+	// is shared across cases, so every case installs and upgrades its own files.
+	newLedgerPool := func(t *testing.T) *pgxpool.Pool {
+		t.Helper()
+		name := "ledger_" + strings.ReplaceAll(foundation.NewID(), "-", "")
+		_, err := cluster.Exec(t.Context(), "CREATE DATABASE "+name)
+		must(t, err)
+		t.Cleanup(func() {
+			_, err := cluster.Exec(clusterContext, "DROP DATABASE "+name)
+			must(t, err)
+		})
+		config := cluster.Config()
+		config.ConnConfig.Database = name
+		pool, err := pgxpool.NewWithConfig(t.Context(), config)
+		must(t, err)
+		t.Cleanup(pool.Close)
+		return pool
+	}
 	t.Run("assignment_policy_requires_88", func(t *testing.T) {
-		pool := newStaffingMigrationPool(t)
+		pool := newLedgerPool(t)
 		prior := hireMigrationSet(t, func(version string) bool {
 			return version <= "00087" || version == "00093"
 		})
@@ -169,7 +189,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		{"main_before_role_dates", "00071", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			pool := newStaffingMigrationPool(t)
+			pool := newLedgerPool(t)
 			ctx := t.Context()
 			prior := hireMigrationSet(t, func(version string) bool {
 				return version <= tc.prefix || slices.Contains(tc.extra, version)
