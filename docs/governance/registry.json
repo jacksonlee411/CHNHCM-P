@@ -4490,7 +4490,7 @@
     {
       "id": "CHNHCM-410",
       "title": "职务、岗位、管理汇报与占编规则字段整改",
-      "path": "docs/plans/410-staffing-column-remediation.md",
+      "path": "docs/archive/plans/410-staffing-column-remediation.md",
       "owner_branch": "wt-dev-e",
       "owner_role": "M03 实施与验证",
       "owner": null,
@@ -4506,12 +4506,19 @@
         "reviewer": "Codex（E 工作树方案自审）",
         "scope": "按 308、310、312、313 和 401 核对原来源、复用修订、结果查回及读取权限。",
         "result": "accepted",
-        "evidence": "docs/plans/410-staffing-column-remediation.md"
+        "evidence": "docs/archive/plans/410-staffing-column-remediation.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-05",
+        "reason": "E 负责的 22 列已逐列完成实库迁移、读写等价和固定原址复验。三份验证记录保留各批受测版本与分支合流证据。"
+      },
+      "archive": {
+        "date": "2026-12-05",
+        "reason": "逐列结果由 517 和三份 410 验证记录保留。原采用、权限、修订及重送规则分别由对象合同和 025 继续维护。",
+        "previous_path": "docs/plans/410-staffing-column-remediation.md"
+      }
     },
     {
       "id": "CHNHCM-500",
@@ -34182,6 +34189,86 @@
         ],
         "conclusion": "00093 完成任职与占编规则一列的实库整改，原固定库 36 条成员及原号可查。",
         "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/410-position-hierarchy-columns.md",
+        "related_documents": [
+          "CHNHCM-410",
+          "CHNHCM-517",
+          "CHNHCM-312"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "8b41f160048f1f535d7aa48f27d15d2d32d621af",
+        "working_tree": "clean",
+        "change_description": "00098 与共同候选。独立版本和最新主线上的实库结果分别记录在正文。",
+        "environment": "E 的独立 PostgreSQL 18.6 实库、正式 upgrader、Go DB/API 和 Chromium。details-407-e 原址 4497/8497/54497。",
+        "scope": "管理汇报的经办人、事件及原回执共三列，核对冻结的岗位原来源及当前权限。",
+        "results": [
+          {
+            "check": "支持旧账本、新装、异常整笔回滚、修复重跑和完整目录差集",
+            "result": "passed",
+            "evidence": "docs/verification/data/410-position-hierarchy/after-00098.tsv"
+          },
+          {
+            "check": "完整业务身份逐行、成员及当时顺序",
+            "result": "passed",
+            "evidence": "docs/verification/data/410-position-hierarchy/row-comparison.tsv"
+          },
+          {
+            "check": "真实保存、拒绝、原回执与原址两角色查回",
+            "result": "passed",
+            "evidence": "docs/verification/410-position-hierarchy-columns.md"
+          }
+        ],
+        "limitations": [
+          "写入冲突和故障注入在 E 的独立库运行。用户原址核对既有来源。"
+        ],
+        "conclusion": "00098 的 3 列完成实库和原址复验。",
+        "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/410-job-position-columns.md",
+        "related_documents": [
+          "CHNHCM-410",
+          "CHNHCM-517",
+          "CHNHCM-308",
+          "CHNHCM-312",
+          "CHNHCM-315"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "8b41f160048f1f535d7aa48f27d15d2d32d621af",
+        "working_tree": "clean",
+        "change_description": "00105 与共同候选。独立版本和最新主线上的实库结果分别记录在正文。",
+        "environment": "E 的独立 PostgreSQL 18.6 实库、正式 upgrader、Go DB/API 和 Chromium。details-407-e 原址 4497/8497/54497。",
+        "scope": "职务、岗位各九列，核对每版各自的成员、行序、确切修订、原采用、动作及提交恢复，含层级、额度和入职的直接消费。",
+        "results": [
+          {
+            "check": "支持旧账本、新装、异常整笔回滚、修复重跑和完整目录差集",
+            "result": "passed",
+            "evidence": "docs/verification/data/410-job-position/after-00105.tsv"
+          },
+          {
+            "check": "完整业务身份逐行、成员及当时顺序",
+            "result": "passed",
+            "evidence": "docs/verification/data/410-job-position/row-comparison.tsv"
+          },
+          {
+            "check": "真实保存、拒绝、原回执与原址两角色查回",
+            "result": "passed",
+            "evidence": "docs/verification/410-job-position-columns.md"
+          }
+        ],
+        "limitations": [
+          "写入冲突和故障注入在 E 的独立库运行。用户原址核对既有来源。"
+        ],
+        "conclusion": "00105 的 18 列完成实库和原址复验。",
+        "evidence_access": "mixed"
       }
     ]
   },

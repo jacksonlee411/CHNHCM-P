@@ -357,6 +357,9 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
 		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},
+		{"missing_submitted_name_presence", `ALTER TABLE staffing.job_source RENAME COLUMN submitted_name_en_present TO hidden_presence`, `ALTER TABLE staffing.job_source RENAME COLUMN hidden_presence TO submitted_name_en_present`},
+		{"missing_position_submission_fields", `ALTER VIEW staffing.position_submission_fields RENAME TO hidden_submission_fields`, `ALTER VIEW staffing.hidden_submission_fields RENAME TO position_submission_fields`},
+		{"submitted_names_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=110`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(110,true)`},
 		{"publication_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=89`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(89,true)`},
 		{"missing_classification_login", `ALTER TABLE staffing.job_family_source RENAME COLUMN operator_login TO missing_login`, `ALTER TABLE staffing.job_family_source RENAME COLUMN missing_login TO operator_login`},
 		{"unexpected_repacked_classification_history", `ALTER TABLE staffing.job_function_source ADD COLUMN snapshot text`, `ALTER TABLE staffing.job_function_source DROP COLUMN snapshot`},
@@ -405,6 +408,11 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"quota_terminal", `ALTER TABLE staffing.quota_terminal DISABLE TRIGGER immutable_terminal`, `ALTER TABLE staffing.quota_terminal ENABLE TRIGGER immutable_terminal`},
 		{"member_reference_check", `ALTER TABLE staffing.job_grade_member DISABLE TRIGGER member_references`, `ALTER TABLE staffing.job_grade_member ENABLE TRIGGER member_references`},
 		{"staffing_table", `ALTER TABLE staffing.job RENAME TO t07_hidden_job`, `ALTER TABLE staffing.t07_hidden_job RENAME TO job`},
+		{"job_missing_request_field", `ALTER TABLE staffing.job_source RENAME input_action TO hidden_action`, `ALTER TABLE staffing.job_source RENAME hidden_action TO input_action`},
+		{"position_old_event", `ALTER TABLE staffing.position_outbox ADD COLUMN event text`, `ALTER TABLE staffing.position_outbox DROP COLUMN event`},
+		{"unsealed_job_members", `ALTER TABLE staffing.job_source_member DISABLE TRIGGER publication_seal`, `ALTER TABLE staffing.job_source_member ENABLE TRIGGER publication_seal`},
+		{"hierarchy_legacy_receipt", `ALTER TABLE staffing.position_hierarchy_terminal ADD COLUMN result text`, `ALTER TABLE staffing.position_hierarchy_terminal DROP COLUMN result`},
+		{"hierarchy_missing_actor_presence", `ALTER TABLE staffing.position_hierarchy_version RENAME operator_login_present TO hidden_presence`, `ALTER TABLE staffing.position_hierarchy_version RENAME hidden_presence TO operator_login_present`},
 		{"hierarchy_seal", `ALTER TABLE staffing.position_hierarchy_edge DISABLE TRIGGER sealed_version`, `ALTER TABLE staffing.position_hierarchy_edge ENABLE TRIGGER sealed_version`},
 		{"reporting_enterprise_unique", `ALTER TABLE staffing.position_hierarchy DROP CONSTRAINT position_hierarchy_enterprise_unique;
 		 CREATE INDEX position_hierarchy_enterprise_unique ON staffing.position_hierarchy(instance_id,enterprise_id)`,

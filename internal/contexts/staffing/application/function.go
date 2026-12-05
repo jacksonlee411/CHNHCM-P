@@ -11,7 +11,7 @@ import (
 func prepareFunctions(ctx context.Context, u Unit, p *d.Plan) error {
 	t := p.After
 	if t.Kind == d.JobFunction && d.CoverageChanged(p.Before, t) {
-		jobs, err := u.Dependents(ctx, d.JobFunction, t.ID)
+		jobs, err := u.DependentJobPeriods(ctx, d.JobFunction, t.ID)
 		if err != nil {
 			return err
 		}
