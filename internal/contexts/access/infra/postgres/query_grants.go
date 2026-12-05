@@ -75,17 +75,29 @@ func (g *guard) queryRules(ctx context.Context) ([]queryRule, error) {
 	}
 	// A committed immediate grant has already started. Keep its recorded start
 	// for audit, while explicit schedules and all expirations follow database time.
-	rows, err := g.tx.Query(ctx, `SELECT op.action,s.scope_kind,s.scope_id::text,f.read_fields,t.person_ids::text[],coalesce(t.employer_id::text,''),coalesce(t.department_id::text,''),
- coalesce(t.assignment_id::text,''),coalesce(t.plan_id::text,''),t.denied,coalesce(t.source_version::text,''),coalesce(t.item_id::text,''),
- b.valid_from,b.valid_until,access.salary_selection_value(t.instance_id,t.salary_selection_id),r.actions,f.write_fields,a.source IN ('migration','development')
- FROM access.grant_configuration_period b JOIN access.query_target t USING(instance_id,grant_id)
+	// Resolve this principal's targets and their recorded selections once before expanding role actions.
+	rows, err := g.tx.Query(ctx, `WITH bindings AS MATERIALIZED (
+ SELECT b.instance_id,b.grant_id,b.role_id,b.scope_id,b.fields_id,b.valid_from,b.valid_until,b.purpose
+ FROM access.grant_configuration_period b
+ WHERE b.instance_id=$1 AND b.principal_id=$2 AND b.operation<>'revoke'
+), targets AS MATERIALIZED (
+ SELECT b.instance_id,b.role_id,b.scope_id,b.fields_id,b.valid_from,b.valid_until,
+ t.person_ids,t.employer_id,t.department_id,t.assignment_id,t.plan_id,t.denied,t.source_version,t.item_id,
+ access.salary_selection_value(t.instance_id,t.salary_selection_id) AS pay_scope,
+ coalesce(sc.plan_mode='none',false) AS population,a.source IN ('migration','development') AS imported
+ FROM bindings b JOIN access.query_target t USING(instance_id,grant_id)
  JOIN access.grant_assignment a USING(instance_id,grant_id)
- JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(b.instance_id,'role',b.role_id)
- JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(b.instance_id,'scope',b.scope_id)
- JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(b.instance_id,'fields',b.fields_id)
+ LEFT JOIN access.salary_selection sc ON (sc.instance_id,sc.selection_id)=(t.instance_id,t.salary_selection_id)
+ WHERE b.purpose=t.purpose
+)
+SELECT op.action,s.scope_kind,s.scope_id::text,f.read_fields,t.person_ids::text[],coalesce(t.employer_id::text,''),coalesce(t.department_id::text,''),
+ coalesce(t.assignment_id::text,''),coalesce(t.plan_id::text,''),t.denied,coalesce(t.source_version::text,''),coalesce(t.item_id::text,''),
+ t.valid_from,t.valid_until,t.pay_scope,r.actions,f.write_fields,t.imported
+ FROM targets t JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(t.instance_id,'role',t.role_id)
+ JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(t.instance_id,'scope',t.scope_id)
+ JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(t.instance_id,'fields',t.fields_id)
  CROSS JOIN LATERAL unnest(r.actions) op(action)
- WHERE b.instance_id=$1 AND b.principal_id=$2 AND b.operation<>'revoke' AND b.purpose=t.purpose
- AND (s.scope_kind='assignment_population')=coalesce((SELECT sc.plan_mode FROM access.salary_selection sc WHERE (sc.instance_id,sc.selection_id)=(t.instance_id,t.salary_selection_id))='none',false)
+ WHERE (s.scope_kind='assignment_population')=t.population
  AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, g.p.InstanceID, g.p.ID)
 	if err != nil {
 		return nil, err
