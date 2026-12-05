@@ -20,6 +20,7 @@
 | [143 部门全选、业务单元导出与冷态保存实施方案](../../plans/143-department-selection-bu-export-and-cold-save.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
 | [517 存量 JSONB 字段逐列整改清单](../../plans/517-jsonb-column-remediation.md) | active | in_progress | 原位 |
+| [518 人员、任职、录用及出勤的原件字段整改](../../plans/518-personnel-employment-publications.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
