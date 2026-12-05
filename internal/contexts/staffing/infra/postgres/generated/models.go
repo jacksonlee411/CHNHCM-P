@@ -912,16 +912,34 @@ type ContributionDeduction struct {
 }
 
 type ContributionObligation struct {
-	InstanceID string
-	PersonID   string
-	Month      pgtype.Date
-	Revision   string
-	Ordinal    pgtype.Int8
-	Fact       []byte
-	SubjectID  string
-	RequestID  string
-	Digest     []byte
-	RecordedAt pgtype.Timestamptz
+	InstanceID        string
+	PersonID          string
+	Month             pgtype.Date
+	Revision          string
+	Ordinal           pgtype.Int8
+	SubjectID         string
+	RequestID         string
+	Digest            []byte
+	RecordedAt        pgtype.Timestamptz
+	PreviousRevision  pgtype.UUID
+	AssignmentID      string
+	AuthorityID       string
+	Region            string
+	Evidence          string
+	BasisKind         string
+	OperatorName      string
+	AmountCents       int64
+	EmployerCents     int64
+	AuthorityUseCount int32
+}
+
+type ContributionObligationAuthorityUse struct {
+	InstanceID          string
+	Revision            string
+	Position            int32
+	UseCount            int32
+	PurposeVersion      string
+	DeclarationRevision string
 }
 
 type ContributionSettlementOutbox struct {
@@ -3530,16 +3548,34 @@ type StaffingTransferExchangeRevision struct {
 }
 
 type TaxAssessment struct {
-	InstanceID string
-	PersonID   string
-	Month      pgtype.Date
-	Revision   string
-	Ordinal    pgtype.Int8
-	Fact       []byte
-	SubjectID  string
-	RequestID  string
-	Digest     []byte
-	RecordedAt pgtype.Timestamptz
+	InstanceID        string
+	PersonID          string
+	Month             pgtype.Date
+	Revision          string
+	Ordinal           pgtype.Int8
+	SubjectID         string
+	RequestID         string
+	Digest            []byte
+	RecordedAt        pgtype.Timestamptz
+	PreviousRevision  pgtype.UUID
+	AssignmentID      string
+	AuthorityID       string
+	Region            string
+	Evidence          string
+	BasisKind         string
+	OperatorName      string
+	AmountCents       int64
+	GrossCents        int64
+	AuthorityUseCount int32
+}
+
+type TaxAssessmentAuthorityUse struct {
+	InstanceID          string
+	Revision            string
+	Position            int32
+	UseCount            int32
+	PurposeVersion      string
+	DeclarationRevision string
 }
 
 type TaxCommitment struct {

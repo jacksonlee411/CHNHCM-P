@@ -533,12 +533,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[92::bigint]
           OR ($1 AND (
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88]::bigint[]
+              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,92]::bigint[]
               AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
               AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
               AND (NOT (88=ANY(versions)) OR 86=ANY(versions))
@@ -591,6 +591,25 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          -- Old statutory originals and their typed successors are mutually exclusive.
+          AND NOT EXISTS (SELECT FROM (VALUES ('tax.assessment','gross_cents'),('contribution.obligation','employer_cents')) b(rel,other)
+            CROSS JOIN LATERAL (VALUES ('fact','jsonb',75=ANY(versions) AND NOT 92=ANY(versions)),
+              ('previous_revision','uuid',92=ANY(versions)),('assignment_id','uuid',92=ANY(versions)),
+              ('authority_id','uuid',92=ANY(versions)),('region','text',92=ANY(versions)),('evidence','text',92=ANY(versions)),
+              ('basis_kind','text',92=ANY(versions)),('operator_name','text',92=ANY(versions)),
+              ('amount_cents','bigint',92=ANY(versions)),(b.other,'bigint',92=ANY(versions)),
+              ('authority_use_count','integer',92=ANY(versions))) c(name,typ,required)
+            LEFT JOIN pg_attribute a ON a.attrelid=to_regclass(b.rel) AND a.attname=c.name AND NOT a.attisdropped
+            WHERE CASE WHEN c.required THEN a.atttypid IS DISTINCT FROM c.typ::regtype ELSE a.attname IS NOT NULL END)
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['tax.assessment','contribution.obligation']) b(rel)
+            WHERE (92=ANY(versions)) <> (to_regclass(rel||'_authority_use') IS NOT NULL)
+               OR (92=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='complete_authority_uses' AND tgenabled='O')
+               OR (92=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel||'_authority_use') AND tgname='immutable_authority_use' AND tgenabled='O'))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['tax.assessment_authority_use','contribution.obligation_authority_use']) b(rel)
+            CROSS JOIN (VALUES ('instance_id','uuid'),('revision','uuid'),('position','integer'),('use_count','integer'),
+                ('purpose_version','uuid'),('declaration_revision','uuid')) c(name,typ)
+            LEFT JOIN pg_attribute a ON a.attrelid=to_regclass(b.rel) AND a.attname=c.name AND NOT a.attisdropped
+            WHERE CASE WHEN 92=ANY(versions) THEN a.atttypid IS DISTINCT FROM c.typ::regtype OR NOT a.attnotnull ELSE a.attname IS NOT NULL END)
           -- tgtype 25 is the AFTER ROW trigger for UPDATE and DELETE.
           AND (88=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate')
             AND tgname='immutable_management_mandate' AND tgtype=25 AND tgenabled='O' AND tgfoid=to_regprocedure('access.protect_management_mandate()'))
