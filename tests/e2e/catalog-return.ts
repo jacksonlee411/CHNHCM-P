@@ -42,12 +42,16 @@ export async function nestedReturns(page: Page) {
       await page.getByRole('option', { name: '50', exact: true }).click();
     }
     await page.getByRole('button', { name: '办理与历史', exact: true }).click();
+    await expect(page).toHaveURL(url => url.searchParams.get('view') === 'maintenance');
     const list = await page.request.get('/api/v1/object-catalog');
     expect(list.ok()).toBe(true);
     const rows: {key: string}[] = await list.json();
     const pageNo = Math.floor(rows.findIndex(r => r.key === item.key) / size) + 1;
     expect(pageNo).toBeGreaterThan(1);
-    for (let n = 1; n < pageNo; n++) await page.getByRole('button', { name: '下一页', exact: true }).click();
+    for (let n = 1; n < pageNo; n++) {
+      await page.getByRole('button', { name: '下一页', exact: true }).click();
+      await expect(page).toHaveURL(url => url.searchParams.get('page') === String(n + 1) && url.searchParams.get('view') === 'maintenance');
+    }
     const counter = page.getByRole('status').filter({ hasText: `${(pageNo - 1) * size + 1}–${Math.min(pageNo * size, rows.length)} / ${rows.length}` });
     await expect(counter).toBeVisible();
     const row = await reachRow(page, item.name);

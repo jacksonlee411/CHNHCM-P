@@ -3284,16 +3284,28 @@ test('515 录用只读经办人的重试、草稿、过期及撤权', async ({ p
     const link = screen.getByRole('link', { name: number, exact: true });
     await expect(link).toBeVisible();
     await expect(screen.getByRole('link', { name: '发出录用' })).toHaveCount(0);
-    const apply = async (word: string) => {
-      await box.fill(word);
+    const firstQuery = (url: URL) => url.pathname === path && url.searchParams.has('ref');
+    let releaseRead!: () => void;
+    const holdRead = new Promise<void>(resolve => { releaseRead = resolve; });
+    await screen.route(firstQuery, async route => {
+      const response = await route.fetch();
+      await holdRead;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    const reading = screen.waitForResponse(r => r.ok() && firstQuery(new URL(r.url())));
+    try {
+      await box.fill(sample.name);
       await box.press('Enter');
       await expect(screen).toHaveURL((u) => u.searchParams.has('ref'));
-      await expect(link).toBeVisible();
-      return new URL(screen.url()).searchParams.get('ref')!;
-    };
-    const first = await apply(sample.name);
+      await box.fill(number);
+    } finally {
+      releaseRead();
+    }
+    const firstResponse = await reading;
+    const first = new URL(firstResponse.url()).searchParams.get('ref')!;
+    expect((await firstResponse.json()).keyword).toBe(sample.name);
+    await expect(box).toHaveValue(number);
     const pending = screen.getByRole('status').filter({ hasText: '输入已修改' });
-    await box.fill(number);
     await expect(pending).toContainText(sample.name);
     expect(new URL(screen.url()).searchParams.get('ref')).toBe(first);
     await expect(link).toBeVisible();

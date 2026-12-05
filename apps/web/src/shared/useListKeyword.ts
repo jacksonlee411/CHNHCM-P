@@ -13,7 +13,7 @@ export function useListKeyword(keyword: string | undefined, unavailable: boolean
     if (!unavailable && keyword !== undefined) lastApplied.current = { entry: route.key, value: keyword };
   }, [route.key, keyword, unavailable]);
   const latest = useRef<string | undefined>(undefined);
-  const next = useRef<{ search: string; draft?: string } | undefined>(undefined);
+  const next = useRef<{ search: string; submitted?: string } | undefined>(undefined);
   function edit(value?: string) {
     latest.current = value;
     setDraft(value);
@@ -21,18 +21,20 @@ export function useListKeyword(keyword: string | undefined, unavailable: boolean
   useLayoutEffect(() => {
     const transfer = next.current;
     next.current = undefined;
-    edit(navigation !== 'POP' && transfer?.search === route.search ? transfer.draft : undefined);
+    if (!transfer || navigation === 'POP' || transfer.search !== route.search) {
+      edit(undefined);
+      return;
+    }
+    // The operator can type again after the URL changes and before this visit commits.
+    const value = latest.current;
+    edit(value?.trim() === transfer.submitted ? undefined : value);
   }, [route.key, route.search, navigation]);
   useLayoutEffect(() => {
     if (unavailable) edit(undefined);
   }, [unavailable]);
   function carry(params: URLSearchParams, submitted?: string) {
     const query = params.toString();
-    const value = latest.current;
-    next.current = {
-      search: query ? '?' + query : '',
-      draft: value?.trim() === submitted ? undefined : value,
-    };
+    next.current = { search: query ? '?' + query : '', submitted };
   }
   const applied =
     keyword ?? (!unavailable && lastApplied.current?.entry === route.key ? lastApplied.current.value : '');
