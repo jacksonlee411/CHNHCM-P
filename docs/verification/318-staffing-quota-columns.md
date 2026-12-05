@@ -109,10 +109,12 @@ B 树在 [PR #92](https://github.com/jacksonlee411/CHNHCM-P/pull/92) 合入 main
 
 ## 11 岗位及层级合入后的额度原件
 
-E 的职务、岗位及汇报层级先随 [PR #91](https://github.com/jacksonlee411/CHNHCM-P/pull/91) 合入 main `bcd0bf85e04bf145580d8565d7ac21e5b360a19a`。第四轮在产品 `d184d9abb215eb7eba86ceff78ebddeac7e59313` 合并其 00098、00105、00110，保留 B 的 00099、E 的 00093 及全部已交付脚本。部门额度先按该部门定位岗位及其当前额度来源，再用实例、岗位、记录和不可变修订四键读取真正归属与生效段。M03 按对象读写职务、岗位、汇报层级、职务分类和额度各自的原回执。保留早期稀疏账本的前置条件，00091 只接入 00001 至 00088 已齐全的阶段。[部门及岗位读取](../../db/queries/staffing/queries.sql) · [存储准入](../../internal/bootstrap/runtime.go)
+E 的职务、岗位及汇报层级先随 [PR #91](https://github.com/jacksonlee411/CHNHCM-P/pull/91) 合入 main `bcd0bf85e04bf145580d8565d7ac21e5b360a19a`。第四轮在产品 `d184d9abb215eb7eba86ceff78ebddeac7e59313` 合并其 00098、00105、00110，保留 B 的 00099、E 的 00093 及全部已交付脚本。部门额度先按该部门定位岗位及其当前额度来源，再用实例、岗位、记录和不可变修订四键读取真正归属与生效段。M03 按对象读写职务、岗位、汇报层级、职务分类和额度各自的原回执。保留早期稀疏账本的前置条件，00091 只接入 00001 至 00088 已齐全的阶段。[部门额度读取](../../internal/contexts/staffing/infra/postgres/allocations.go) · [岗位期间读取](../../db/queries/staffing/quota.sql) · [存储准入](../../internal/bootstrap/runtime.go)
 
 两个不同的非空已交付库均经正式 upgrader 升级及同库重跑。以岗位主线为起点，004 目录 89 → 85，退出额度四列。以原额度库为起点，目录 106 → 85，退出岗位、职务与层级的 21 列。两个方向分别对照 47 个额度、53 个职务及岗位、39 个分类及原职务、16 个法律用途响应，并凭原提交号重送。原部门分配库在升级后和同库重跑后分别逐值核对 104 个响应。独立新装连续运行两次，目录同为 85。对原 00099 缺 00081 的两个非空库及 00110 缺 00081、00098 或 00105 的三个库，正式 upgrader 均以 1 退出。每一库的完整账本、物理表存在状态及目录均保持。[逐项响应与完整业务键](data/318-staffing-columns/quota-position-upgrade.json) · [004 完整目录](data/318-staffing-columns/after-00091-00110.tsv)
 
 以 `go test -tags=integration -count=1 -v ./internal/bootstrap` 定向实跑岗位旧成员、层级、职务分类、额度缺号拒绝、额度故障升级和原 00027 岗位额度六项。首轮前五项通过。原 00027 核编样本只给岗位头写了空记录且用空对象占位命令，正式 00105 报出头记录及五个缺失命令字段而拒绝。在 `16b8f5aa298715963f84c8f9604d8cfec6dfda96` 给旧样本补入完整岗位修订、三项原采用、发布、办理人、出站事件和原岗位回执，再在原库连续升级两次，新增原采用岗位来源全文核对，复验通过。[用例及对账](../../internal/bootstrap/staffing318_quota_upgrade_integration_test.go)
+
+部门调剂在同一合流产品的两次实测均停在 `staffing315_allocation_integration_test.go:420`。原测试从第二名经办协程启动时开始观察一秒，连接、鉴权及查询岗位所属期间也占用此时段。测试修复 `730f46d694920803a559004e7aad0acd5b2998c6` 明确核对第二笔实际申请的是同一部门，再在原一秒窗读取 PostgreSQL 未授予锁。两种申请顺序、受理、409 和零余额的断言均保留。该项复验及独立旧库的原提交结果在本批 PR 记录。[真实部门锁观察](../../internal/bootstrap/staffing315_allocation_integration_test.go)
 
 上一候选 `5aadd1fe21e5dedc584bdfc594386b1d3f7aee66` 的本地预检在岗位主线前进时已中止，生成物与两个 DB 前置通过，浏览器前置未完成。固定地址为 45317。额度首轮业务、并发、浏览器、固定档案与最终候选结果按实际受测版本记录于[额度 PR #90](https://github.com/jacksonlee411/CHNHCM-P/pull/90)。

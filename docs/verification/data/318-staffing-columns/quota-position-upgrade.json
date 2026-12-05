@@ -338,5 +338,10 @@
     "migration": 105,
     "message": "岗位样本的头无记录，命令缺 Digest、Input、Kind、ObjectID 和 SubmissionID。实库拒绝升级。",
     "retest": "补足原发布、采用、修订、命令和原岗位回执，保留 00105 的拒绝断言；单独复验通过。"
+  },
+  "departmentConcurrency": {
+    "firstObservation": "同一产品两次未从协程启动的一秒窗口观察到未授予锁",
+    "testFix": "730f46d694920803a559004e7aad0acd5b2998c6",
+    "lockCheck": "同部门请求后由真实 pg_locks 返回非 granted 的 advisory 或 transactionid，保持一秒、两种次序及原 409 和余额断言"
   }
 }
