@@ -29,10 +29,14 @@ func (s *Store) CreateQuery(ctx context.Context, c f.Credentials, keyword string
 	})
 }
 
-const directorySQL = `with visible as (
+// The (instance, number) key identifies at most one owner. Resolve it once so
+// listing all visible people does not probe the number index for every identity.
+const directorySQL = `with matched_number as materialized (
+ select person_id,number from personnel.number where instance_id=$1 and number=$6
+), visible as (
  select b.person_id,n.name,b.number,b.head,(x.number is not null and x.number<>b.number and strpos(n.name,$5)=0) historical
  from personnel.person b join personnel.identity_payload n on (b.instance_id,b.person_id,b.head)=(n.instance_id,n.person_id,n.version)
- left join personnel.number x on x.instance_id=b.instance_id and x.person_id=b.person_id and x.number=$6
+ left join matched_number x on x.person_id=b.person_id
  where b.instance_id=$1 and b.ordinary_until>$7 and ($2 or b.person_id=any($3::uuid[]))
  and not (b.person_id=any(coalesce($4::uuid[],'{}'))) and ($5='' or strpos(n.name,$5)>0 or x.number is not null)
 ) `
