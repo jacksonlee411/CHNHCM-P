@@ -70,3 +70,8 @@ F 的 00089 合入主线 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 后，在固
 两种旧值可以符合 UUID 格式而没有对应的历史原件。复验同时破坏工作表行的原核定及回执的原周期，原候选只返回第一处外键错误 23503。旧值和账本虽已回滚，经办方仍无法获知另一处需要修复的原引用。
 
 正式 upgrader 在原事务持有源表和核定修订锁后执行既有 00090 SQL。外键拒绝时返回到保存点，按实例、任职、核定、原修订及回执所指的周期和分配版统计受影响的旧行。同一回执的多处坏引用只计一行。专项用例核对 `compensation.raise_line.basis=1` 和 `compensation.raise_receipt.fact=1`，核实原表和失败样本都保留，修复两笔原数据后在同库升级并重跑。[正式迁移入口](../../internal/bootstrap/raise_relations_migration.go) · [失败、原件修复与同库重跑](../../internal/bootstrap/raise_relation_upgrade_integration_test.go)
+
+正式修复提交为 `b98d0853445a7bb821b3060ae8718f3ef617ad0e`。核对 00090 的 SQL 文件与首次固定部署的 Git 对象相同。PostgreSQL 17.10 和 18.6 各新装、同库重跑并逐项比较整个迁移账本。用 004 目录 SQL 与主线 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398` 再比仍为 130→125，五个完整列名及候选 TSV 和第 5 节一致。三份已交付旧账本分别来自 F 的工时库、已经关系化的 C 调薪库、尚在旧结构的 C 调薪库。三个副本均按各自原身份、工作表、工时和下游工资采用升级、重跑并逐一对账。第一次比较尚未安装 00082 的旧试算时，核对工具直接比较了整个物理行，误报新增的 `save_order` 字段。按 00082 合同对原试算明确预期 SQL NULL，连同其余旧字段逐行重比，并在同库重跑后再次核对。[原试算顺序迁移](../../db/migrations/00082_payroll_trial_save_order.sql)[最终实测机器记录](data/227-compensation-relations/raise-final-checks.json)
+
+运行 `go test -tags=integration -count=1 -v ./internal/bootstrap -run '^(TestRaiseRelationUpgradeRollbackAndOrder|TestSpringRaiseContinuesIntoSealedPayroll|TestWorktimePublicationColumnsUpgrade)$'`，三个实际用例均通过。本地另用 `make smoke SMOKE_FIXED_WEB=1` 选择工资日历的两个倍率。第一次全新临时库在导入行政地区目录时达到 20 分钟上限，实际命中 0 个浏览器用例。独立的原库恢复副本保有用户原日历，按两个倍率进入正常产品流程复验。再次运行 `make check` 和 `git diff --check`。固定环境保留可恢复的原构建、角色及整库，恢复副本先复演升级，再将原 4380 / 8380 / 54370 更新到上述提交。复查 25 个书签、25 个原回执、18 次配置原件、两角色的拒读及原试算金额。
+原固定库的独占恢复副本分别用桌面和原生 200% 办理。原核算员从正常菜单保存原值、用 Tab 与回车删除，打开日志当时原件，逐项比对所有计薪日期，同月重建沿用日历号并产生新的独立修订。

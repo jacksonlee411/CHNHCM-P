@@ -34133,6 +34133,16 @@
             "check": "测试误用了有事务标记的开发样本；按实际结构拒绝，改用有成员数及延迟封口的已交付 C 副本通过。",
             "result": "failed",
             "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "两列同时有悬空原引用时，原候选只报告第一项外键错误。",
+            "result": "failed",
+            "evidence": "docs/verification/227-raise-relations.md"
+          },
+          {
+            "check": "正式迁移回滚后逐列报告两个原引用，三套旧账本、两种数据库版本及原址回执复核通过。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-final-checks.json"
           }
         ],
         "limitations": [
