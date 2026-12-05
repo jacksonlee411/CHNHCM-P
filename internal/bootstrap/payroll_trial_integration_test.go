@@ -125,12 +125,12 @@ func (x *payrollCase) restart() {
 	x.b = f.login("admin", f.password)
 }
 
-// Compare all durable business tables, including every source Outbox. The trial
-// row itself and technical sessions are the only changes allowed for run/cancel.
-func (x *payrollCase) ledger() map[string]string {
+// Compare every earlier trial and each business table, including source Outboxes.
+// Only the named trial and its own immutable detail rows may be new.
+func (x *payrollCase) ledger(excludeTrial string) map[string]string {
 	f := x.f
 	rows, err := f.admin.Query(f.ctx, `SELECT schemaname,tablename FROM pg_tables
-	WHERE schemaname NOT IN ('pg_catalog','information_schema','public','access') AND (schemaname,tablename) <> ('payroll','trial') ORDER BY 1,2`)
+	WHERE schemaname NOT IN ('pg_catalog','information_schema','public','access') ORDER BY 1,2`)
 	must(x.t, err)
 	names, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pgx.Identifier, error) {
 		var schema, name string
@@ -142,7 +142,19 @@ func (x *payrollCase) ledger() map[string]string {
 	for _, id := range names {
 		var digest string
 		name := id.Sanitize()
-		must(x.t, f.admin.QueryRow(f.ctx, "SELECT md5(coalesce(string_agg(row_to_json(t)::text,',' ORDER BY row_to_json(t)::text),'')) FROM "+name+" t").Scan(&digest))
+		query := "SELECT md5(coalesce(string_agg(row_to_json(t)::text,',' ORDER BY row_to_json(t)::text),'')) FROM " + name + " t"
+		var args []any
+		if id[0] == "payroll" && excludeTrial != "" {
+			switch id[1] {
+			case "trial":
+				query += " WHERE (instance_id,id)<>($1::uuid,$2::uuid)"
+				args = []any{f.instance, excludeTrial}
+			case "trial_original", "trial_earning_line", "trial_applied_step", "trial_line_payer_use", "trial_line_use_binding", "trial_attribution_segment", "trial_allowance_window", "trial_allowance_watermark":
+				query += " WHERE (instance_id,trial_id)<>($1::uuid,$2::uuid)"
+				args = []any{f.instance, excludeTrial}
+			}
+		}
+		must(x.t, f.admin.QueryRow(f.ctx, query, args...).Scan(&digest))
 		result[name] = digest
 	}
 	return result
@@ -190,7 +202,7 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 			if adopted == nil {
 				t.Fatal("未采用")
 			}
-			ledgers := x.ledger()
+			ledgers := x.ledger("")
 			trialKey := foundation.NewID()
 			trial := x.run(period, trialKey)
 			line := trial["lines"].([]any)[0].(planBody)
@@ -210,7 +222,7 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 			if x.b.call("POST", path+"/cancel", planBody{}, "", 200)["status"] != "CANCELLED" || x.b.call("GET", path, nil, "", 200)["gross"] != tc.gross {
 				t.Fatal("取消丢失试算原件")
 			}
-			if after := x.ledger(); !maps.Equal(ledgers, after) {
+			if after := x.ledger(trial["id"].(string)); !maps.Equal(ledgers, after) {
 				for k, v := range after {
 					if ledgers[k] != v {
 						t.Errorf("试算或取消改写了业务账 %s", k)
