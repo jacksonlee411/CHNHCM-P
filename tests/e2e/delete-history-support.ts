@@ -109,16 +109,30 @@ export async function checkCatalogReceipt(
   await select(page, day);
   await openMoreActions(page);
   await page.getByRole('menuitem', { name: '删除记录', exact: true }).click();
-  await page.route('**' + path + '/records/*/delete', async route => {
+  const region = page.getByRole('region', { name: (segment === 'locations' ? '地点' : '法律实体') + '提交结果' });
+  const recover = region.getByRole('button', { name: '查看保存结果', exact: true });
+  let releaseResponse!: () => void;
+  const held = new Promise<void>(resolve => { releaseResponse = resolve; });
+  await page.route('**' + path + '/records/' + stop.targetRecordId + '/delete', async route => {
     const response = await route.fetch();
     expect(response.status()).toBe(200);
+    expect(await response.json()).toMatchObject({
+      targetRecordId: stop.targetRecordId, targetRevision: stop.targetRevision,
+      selectedRecordId: original.selectedRecord.recordId,
+    });
+    await held;
     await route.abort('connectionreset');
   }, { times: 1 });
-  await button('确认删除').click();
-  await expect(button('查看保存结果')).toBeVisible();
+  try {
+    await button('确认删除').click();
+    await expect(recover).toBeVisible();
+    await expect(recover).toBeDisabled();
+  } finally {
+    releaseResponse();
+  }
+  await expect(recover).toBeEnabled();
   await page.reload({ waitUntil: 'domcontentloaded' });
-  const region = page.getByRole('region', { name: (segment === 'locations' ? '地点' : '法律实体') + '提交结果' });
-  await region.getByRole('button', { name: '查看保存结果' }).click();
+  await recover.click();
   const applicable = region.getByRole('link', { name: '查看删除后当日资料' });
   const newTab = await page.context().newPage();
   try {
