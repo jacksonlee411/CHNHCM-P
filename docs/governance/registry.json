@@ -34653,6 +34653,11 @@
             "check": "E 岗位和 A 工资授权主线的独立旧库、逐月调薪与封存、固定原址及原提交。",
             "result": "passed",
             "evidence": "docs/verification/data/227-compensation-relations/raise-joined-6ae442f3.json"
+          },
+          {
+            "check": "人员、任职、出勤与工资均已发布后的五列，八份旧账本、两个发布次序、按任职查薪及原址。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-employment-6708a81e.json"
           }
         ],
         "limitations": [
