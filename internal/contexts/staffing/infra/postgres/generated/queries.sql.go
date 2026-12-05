@@ -118,6 +118,84 @@ func (q *Queries) ListClassificationReferenceFacts(ctx context.Context, arg List
 	return items, nil
 }
 
+const listDependentJobPeriods = `-- name: ListDependentJobPeriods :many
+SELECT j.id::text AS job_id, j.code, j.source_id::text AS source_id, j.source_no,
+       m.record_id::text AS record_id, m.revision::text AS revision,
+       r.record_date::text AS start_date, coalesce(r.record_end::text,'')::text AS end_date,
+       r.record_type, coalesce(r.data_job_family_id::text,'')::text AS family_id,
+       coalesce(r.data_job_function_id::text,'')::text AS function_id
+FROM staffing.job j
+JOIN staffing.job_source_member m ON (m.instance_id,m.object_id,m.source_id)=(j.instance_id,j.id,j.source_id)
+JOIN staffing.job_revision r ON (r.instance_id,r.object_id,r.record_id,r.revision)=(m.instance_id,m.object_id,m.record_id,m.revision)
+WHERE j.instance_id=$1 AND j.enterprise_id=$2
+  AND EXISTS (
+      SELECT FROM staffing.job_source_member hit
+      JOIN staffing.job_revision ref USING (instance_id,object_id,record_id,revision)
+      WHERE (hit.instance_id,hit.object_id,hit.source_id)=(j.instance_id,j.id,j.source_id)
+        AND (($3::boolean AND ref.data_job_function_id=$4::uuid)
+          OR (NOT $3::boolean AND ref.data_job_family_id=$4::uuid
+              AND ref.record_type<>'DEACTIVATE')))
+ORDER BY j.id,m.ordinal
+`
+
+type ListDependentJobPeriodsParams struct {
+	InstanceID   string
+	EnterpriseID string
+	ByFunction   bool
+	ReferenceID  string
+}
+
+type ListDependentJobPeriodsRow struct {
+	JobID      string
+	Code       string
+	SourceID   string
+	SourceNo   int64
+	RecordID   string
+	Revision   string
+	StartDate  string
+	EndDate    string
+	RecordType string
+	FamilyID   string
+	FunctionID string
+}
+
+func (q *Queries) ListDependentJobPeriods(ctx context.Context, arg ListDependentJobPeriodsParams) ([]ListDependentJobPeriodsRow, error) {
+	rows, err := q.db.Query(ctx, listDependentJobPeriods,
+		arg.InstanceID,
+		arg.EnterpriseID,
+		arg.ByFunction,
+		arg.ReferenceID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDependentJobPeriodsRow{}
+	for rows.Next() {
+		var i ListDependentJobPeriodsRow
+		if err := rows.Scan(
+			&i.JobID,
+			&i.Code,
+			&i.SourceID,
+			&i.SourceNo,
+			&i.RecordID,
+			&i.Revision,
+			&i.StartDate,
+			&i.EndDate,
+			&i.RecordType,
+			&i.FamilyID,
+			&i.FunctionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGradeReferenceFacts = `-- name: ListGradeReferenceFacts :many
 SELECT h.id::text AS grade_id,h.code,r.start_date::text AS start_date,
  COALESCE(r.end_date::text,'')::text AS end_date,

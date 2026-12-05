@@ -625,37 +625,34 @@ func (u *unit) LockObject(ctx context.Context, k d.Kind, id string, explicit, ex
 	}
 	return d.Timeline{}, foundation.Fail(409, "M03_CONFLICT", "引用范围正在变化，请重新查询后重试")
 }
-func (u *unit) Dependents(ctx context.Context, kind d.Kind, id string) ([]d.Timeline, error) {
-	ent, e := u.Enterprise(ctx, false)
-	if e != nil {
-		return nil, e
+
+// DependentJobPeriods returns the ordered periods of every current Job publication
+// using the classification. The Go domain checks coverage across the complete timeline.
+func (u *unit) DependentJobPeriods(ctx context.Context, kind d.Kind, id string) ([]d.Timeline, error) {
+	ent, err := u.Enterprise(ctx, false)
+	if err != nil {
+		return nil, err
 	}
-	reference := "r.data_job_family_id=$3 AND r.record_type<>'DEACTIVATE'"
-	if kind == d.JobFunction {
-		reference = "r.data_job_function_id=$3"
+	periods, err := generated.New(u.tx).ListDependentJobPeriods(ctx, generated.ListDependentJobPeriodsParams{
+		InstanceID: u.store.Instance, EnterpriseID: ent.ID, ByFunction: kind == d.JobFunction, ReferenceID: id,
+	})
+	if err != nil {
+		return nil, err
 	}
-	query := `SELECT h.publication FROM staffing.job_published_head h WHERE h.instance_id=$1 AND h.enterprise_id=$2
-		AND EXISTS(SELECT FROM staffing.job_source_member m JOIN staffing.job_revision r USING(instance_id,object_id,record_id,revision)
-			WHERE (m.instance_id,m.object_id,m.source_id)=(h.instance_id,h.id,h.source_id) AND ` + reference + `) ORDER BY h.id`
-	rows, e := u.tx.Query(ctx, query, u.store.Instance, ent.ID, id)
-	if e != nil {
-		return nil, e
-	}
-	defer rows.Close()
-	out := []d.Timeline{}
-	for rows.Next() {
-		var b []byte
-		if e = rows.Scan(&b); e != nil {
-			return nil, e
+	jobs := []d.Timeline{}
+	for _, row := range periods {
+		if len(jobs) == 0 || jobs[len(jobs)-1].ID != row.JobID {
+			jobs = append(jobs, d.Timeline{Kind: d.Job, Enterprise: ent.ID, ID: row.JobID, Code: row.Code, Source: row.SourceID, Number: row.SourceNo})
 		}
-		t, e := decode(b, d.Job)
-		if e != nil {
-			return nil, e
-		}
-		out = append(out, t)
+		job := &jobs[len(jobs)-1]
+		job.Records = append(job.Records, d.Record{
+			ID: row.RecordID, Revision: row.Revision, Date: row.StartDate, End: row.EndDate, Type: row.RecordType,
+			Data: map[string]string{"jobFamilyId": row.FamilyID, "jobFunctionId": row.FunctionID},
+		})
 	}
-	return out, rows.Err()
+	return jobs, nil
 }
+
 func (u *unit) Business(ctx context.Context, fn func() error) (err error) {
 	parent := u.tx
 	sp, e := parent.Begin(ctx)

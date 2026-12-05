@@ -1,5 +1,25 @@
 -- name: LoadFamilyHead :one
 SELECT head FROM staffing.job_family WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3;
+
+-- name: ListDependentJobPeriods :many
+SELECT j.id::text AS job_id, j.code, j.source_id::text AS source_id, j.source_no,
+       m.record_id::text AS record_id, m.revision::text AS revision,
+       r.record_date::text AS start_date, coalesce(r.record_end::text,'')::text AS end_date,
+       r.record_type, coalesce(r.data_job_family_id::text,'')::text AS family_id,
+       coalesce(r.data_job_function_id::text,'')::text AS function_id
+FROM staffing.job j
+JOIN staffing.job_source_member m ON (m.instance_id,m.object_id,m.source_id)=(j.instance_id,j.id,j.source_id)
+JOIN staffing.job_revision r ON (r.instance_id,r.object_id,r.record_id,r.revision)=(m.instance_id,m.object_id,m.record_id,m.revision)
+WHERE j.instance_id=sqlc.arg(instance_id) AND j.enterprise_id=sqlc.arg(enterprise_id)
+  AND EXISTS (
+      SELECT FROM staffing.job_source_member hit
+      JOIN staffing.job_revision ref USING (instance_id,object_id,record_id,revision)
+      WHERE (hit.instance_id,hit.object_id,hit.source_id)=(j.instance_id,j.id,j.source_id)
+        AND ((sqlc.arg(by_function)::boolean AND ref.data_job_function_id=sqlc.arg(reference_id)::uuid)
+          OR (NOT sqlc.arg(by_function)::boolean AND ref.data_job_family_id=sqlc.arg(reference_id)::uuid
+              AND ref.record_type<>'DEACTIVATE')))
+ORDER BY j.id,m.ordinal;
+
 -- name: ListClassificationReferenceFacts :many
 SELECT h.id::text AS object_id,h.code,h.source_id::text AS source_id,
  r.record_id::text AS record_id,r.start_date::text AS start_date,
