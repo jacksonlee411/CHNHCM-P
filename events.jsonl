@@ -28,3 +28,4 @@
 {"number":"00086","branch":"wt-dev-a","name":"assignment_population_read_scope","purpose":"CHNHCM-036 日常薪酬经办按部门范围独立授予任职及个人基本工资查询","depends_on":["00082"],"status":"reserved","main":"a0fac768c6fa10fa23f004638f205ec146c84f13"}
 {"number":"00087","branch":"wt-dev-f","name":"personnel_document_columns","purpose":"CHNHCM-517 首批将 M01 每版证件的资料和签发国家采用迁为具名列","depends_on":["00085"],"status":"reserved","main":"5b51d0d113e73f94624d2bda07e2f22588923f22"}
 {"number":"00088","branch":"wt-dev-a","name":"access_mandate_revocation","purpose":"CHNHCM-036 T04 在完整生成列可见后核验管理委派的单次收回与原条款不变","depends_on":["00086"],"status":"reserved","main":"5b51d0d113e73f94624d2bda07e2f22588923f22"}
+{"number":"00087","branch":"wt-dev-f","name":"personnel_document_columns","purpose":"CHNHCM-517 首批将 M01 每版证件的资料和签发国家采用迁为具名列","depends_on":["00085"],"status":"merged","main":"69c62463d93e08ac13705b5a473643028551549f","blob":"d345170173994d431ebed4a85b3406da936e331e"}
