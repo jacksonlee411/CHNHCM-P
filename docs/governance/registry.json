@@ -34730,6 +34730,11 @@
             "check": "人员、任职、出勤与工资均已发布后的五列，八份旧账本、两个发布次序、按任职查薪及原址。",
             "result": "passed",
             "evidence": "docs/verification/data/227-compensation-relations/raise-employment-6708a81e.json"
+          },
+          {
+            "check": "编制额度、任职和工资合流后五列，十份旧账本、两个相反次序、封存工资和原址。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/raise-quota-a049143c.json"
           }
         ],
         "limitations": [
