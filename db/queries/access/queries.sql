@@ -10,27 +10,13 @@ SELECT policy_no FROM access.policy_guard WHERE instance_id=$1 AND principal_id=
 SELECT policy_no FROM access.policy_guard WHERE instance_id=$1 AND principal_id=$2 FOR UPDATE;
 
 -- name: ReadGrants :many
--- The held subject row fixes the dependency set. Classify using the actual
--- version rows returned by FOR SHARE, including updates committed during a wait.
-WITH bindings AS MATERIALIZED (
- SELECT instance_id,grant_id,purpose,valid_from,valid_until,role_id,scope_id,fields_id
- FROM access.grant_configuration_period c
- WHERE c.instance_id=$1 AND c.principal_id=$2 AND c.operation<>'revoke'
-), locked AS MATERIALIZED (
- SELECT v.kind,v.version_id,v.actions,v.scope_kind,v.scope_id,v.read_fields,v.write_fields,v.disabled_at
- FROM access.policy_version v WHERE v.instance_id=$1 AND (v.kind,v.version_id) IN (
- SELECT 'role',role_id FROM bindings UNION ALL SELECT 'scope',scope_id FROM bindings
- UNION ALL SELECT 'fields',fields_id FROM bindings
- ) ORDER BY v.kind COLLATE "C",v.version_id FOR SHARE OF v
-)
-SELECT b.grant_id,access.attribution_selection_value(a.instance_id,a.attribution_selection_id)::jsonb AS attribution,s.scope_kind::text AS scope_kind,s.scope_id::text AS scope_id,op.action::text AS action,
- f.read_fields,f.write_fields,b.purpose,b.valid_from::timestamptz AS valid_from,b.valid_until::timestamptz AS valid_until
-FROM bindings b JOIN access.grant_assignment a USING(instance_id,grant_id)
-JOIN locked r ON r.kind='role' AND r.version_id=b.role_id AND r.disabled_at IS NULL
-JOIN locked s ON s.kind='scope' AND s.version_id=b.scope_id AND s.disabled_at IS NULL
-JOIN locked f ON f.kind='fields' AND f.version_id=b.fields_id AND f.disabled_at IS NULL
-CROSS JOIN LATERAL unnest(r.actions) op(action)
-ORDER BY b.grant_id,op.action;
+-- The guard holds the subject row before locking the referenced policy versions.
+SELECT g.grant_id::uuid AS grant_id,g.attribution::jsonb AS attribution,g.scope_kind::text AS scope_kind,
+ g.scope_id::text AS scope_id,g.action::text AS action,g.read_fields::text[] AS read_fields,
+ g.write_fields::text[] AS write_fields,g.purpose::text AS purpose,
+ g.valid_from::timestamptz AS valid_from,g.valid_until::timestamptz AS valid_until
+FROM access.read_subject_grants(sqlc.arg(instance_id)::uuid,sqlc.arg(principal_id)::uuid) g
+ORDER BY g.grant_id,g.action;
 
 -- name: FindSessionSubject :one
 SELECT principal_id FROM access.session WHERE instance_id=$1 AND token_digest=$2;

@@ -533,12 +533,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[92,93,94,101,106,107,108,109]::bigint[]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[92,93,94,101,106,107,108,109,111]::bigint[]
           OR ($1 AND (
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89,92,93,94,101,106,107,108,109]::bigint[]
+              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89,92,93,94,101,106,107,108,109,111]::bigint[]
               AND (NOT (94=ANY(versions)) OR versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint))
               AND (NOT (93=ANY(versions)) OR 88=ANY(versions))
               AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
@@ -548,7 +548,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND (NOT (87=ANY(versions)) OR 85=ANY(versions))
               AND (NOT (107=ANY(versions)) OR 88=ANY(versions))
               AND (NOT (108=ANY(versions)) OR 107=ANY(versions))
-              AND (NOT (109=ANY(versions)) OR 88=ANY(versions)))
+              AND (NOT (109=ANY(versions)) OR 88=ANY(versions))
+              AND (NOT (111=ANY(versions)) OR 109=ANY(versions)))
             OR
             -- Released A and C ledgers, including intermediate states of their upgrades.
             versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
@@ -659,6 +660,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             ('access.query_target','complete_query_selection')) safeguard(rel,name)
             WHERE (109=ANY(versions))<>EXISTS (SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel)
               AND tgname=name AND tgenabled='O' AND tgdeferrable AND tginitdeferred))
+          AND (111=ANY(versions))=(to_regprocedure('access.read_subject_grants(uuid,uuid)') IS NOT NULL)
           AND (58=ANY(versions) AND NOT 109=ANY(versions))=EXISTS (SELECT FROM pg_attribute
             WHERE attrelid=to_regclass('access.grant_revision') AND attname='command' AND atttypid='jsonb'::regtype AND NOT attisdropped)
           AND NOT EXISTS (SELECT FROM (VALUES ('access.salary_selection','plan_mode','text'),

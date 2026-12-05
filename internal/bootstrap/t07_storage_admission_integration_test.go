@@ -23,6 +23,7 @@ func restoreGrantPredecessor(f *fixture) {
 	// Restore the original 00057 tables in this test-owned database, removing
 	// later foreign keys before the prior grants are loaded.
 	f.exec(`DROP VIEW IF EXISTS access.fixture_person_grant,access.fixture_employment_grant,access.fixture_base_pay_grant;
+ DROP FUNCTION IF EXISTS access.read_subject_grants(uuid,uuid);
  DROP VIEW access.query_permission;
  CREATE TEMP TABLE original_bound_permission ON COMMIT DROP AS TABLE access.bound_permission;
  DROP VIEW IF EXISTS access.subject_grant;
@@ -389,6 +390,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	before := businessSnapshot(t, f)
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_subject_grant_reader", `ALTER FUNCTION access.read_subject_grants(uuid,uuid) RENAME TO missing_subject_reader`, `ALTER FUNCTION access.missing_subject_reader(uuid,uuid) RENAME TO read_subject_grants`},
+		{"subject_grant_reader_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=111`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(111,true)`},
 		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},
 		{"publication_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=89`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(89,true)`},
 		{"missing_purpose_target", `ALTER TABLE organization.legal_purpose_member RENAME COLUMN target_id TO missing_target`, `ALTER TABLE organization.legal_purpose_member RENAME COLUMN missing_target TO target_id`},

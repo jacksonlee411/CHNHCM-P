@@ -67,9 +67,10 @@ func (m *manager) grants(subject, kind, version string) ([]access.ManagedGrant, 
 func (m *manager) grantRows(subjects []string, kind, version string) ([]access.ManagedGrant, error) {
 	rows, e := m.tx.Query(m.ctx, `SELECT a.grant_id::text,a.principal_id::text,coalesce(live.config_id,b.role_id)::text,(CASE WHEN b.scope_id=issued.scope_id THEN coalesce(pub.scope_id,b.scope_id) ELSE b.scope_id END)::text,coalesce(pub.fields_id,b.fields_id)::text,a.revision,a.source,a.purpose,a.valid_from,a.valid_until,b.operation,coalesce(t.assignment_id::text,CASE WHEN t.purpose='directory' AND cardinality(t.person_ids)=1 THEN t.person_ids[1]::text END,''),coalesce(t.denied,false),access.salary_selection_value(t.instance_id,t.salary_selection_id),access.attribution_selection_value(a.instance_id,a.attribution_selection_id), CASE WHEN t.purpose='directory' AND a.source IN ('migration','development') THEN
  CASE WHEN t.person_ids IS NULL THEN '全部人员' WHEN cardinality(t.person_ids)=0 THEN '无适用人员'
- WHEN cardinality(t.person_ids)>1 THEN '指定 '||cardinality(t.person_ids)||' 名人员' ELSE '' END ELSE '' END,coalesce(access.original_command(original.instance_id,original.request_id)->>'StartsOnIssue'='true',false)
+ WHEN cardinality(t.person_ids)>1 THEN '指定 '||cardinality(t.person_ids)||' 名人员' ELSE '' END ELSE '' END,coalesce(input.starts_on_issue,false)
  FROM access.grant_assignment a JOIN access.grant_revision b USING(instance_id,grant_id,revision) LEFT JOIN access.query_target t USING(instance_id,grant_id)
  JOIN access.grant_revision original ON (original.instance_id,original.grant_id,original.revision)=(a.instance_id,a.grant_id,1)
+ LEFT JOIN access.assignment_input input ON (input.instance_id,input.request_id)=(original.instance_id,original.request_id)
  JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(a.instance_id,'role',b.role_id)
  LEFT JOIN access.management_publication issued ON (issued.instance_id,issued.kind,issued.version_id)=(a.instance_id,'role',b.role_id)
  LEFT JOIN access.role_period live ON (live.instance_id,live.role_id)=(a.instance_id,origin.definition_id)
