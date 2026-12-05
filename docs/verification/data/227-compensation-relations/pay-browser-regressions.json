@@ -4660,5 +4660,484 @@
       }
     ],
     "log_sha256": "a31900c5c639a3734aa43f8d68da3caa117546097172053ee24193ce7587da42"
+  },
+  "latest_formal_on_released_grades": {
+    "source": "5ce8ea7894031fb75bf233b7b5337904a6b8ab7a",
+    "unique_passed": 57,
+    "failed": 0,
+    "skipped": 0,
+    "total_executions": 67,
+    "enterprise_prerequisites_per_instance": 5,
+    "cases": [
+      "chromium|compensation-plans210.spec.ts|210 两份月计划与年计划联验共享薪带、独立津贴及撤去后的原采用",
+      "chromium|compensation-plans210.spec.ts|210 薪酬计划企业通用、十月津贴、取消与原件 900",
+      "chromium|compensation-plans210.spec.ts|210 薪酬计划对照本构建的职级阶梯控制区、正文与键盘维护",
+      "chromium|compensation-plans210.spec.ts|210 计划列表按状态查询、失败重试与保留搜索草稿",
+      "chromium|compensation-plans210.spec.ts|210 计划原生 200% 通过键盘提交组成与保存",
+      "chromium|compensation-plans210.spec.ts|210 计划并发重读和丢失响应查回",
+      "chromium|compensation-plans210.spec.ts|210 计划引用年标准、百分比年目标及保存时的薪标原件",
+      "chromium|compensation-plans210.spec.ts|210 计划撤去金额权后保留可维护的名称与原津贴",
+      "chromium|compensation-plans210.spec.ts|225 具名资格组、交叉排除、缺资料及整版原件",
+      "chromium|compensation-plans210.spec.ts|408 制度期限、跨三月拒绝、范围及删除后空档 原生200%",
+      "chromium|compensation-plans210.spec.ts|408 制度期限、跨三月拒绝、范围及删除后空档 桌面",
+      "chromium|compensation-plans210.spec.ts|408 整版组成改名改序、基准依赖与指定范围取消",
+      "chromium|compensation-plans210.spec.ts|408 未来记录仅更正业务字段，离页回包后查第一笔原件 plan",
+      "chromium|compensation-plans210.spec.ts|408 未来记录仅更正业务字段，离页回包后查第一笔原件 rate",
+      "chromium|compensation-plans210.spec.ts|515 组成项原生 200% 连续退出",
+      "chromium|compensation-plans210.spec.ts|515 组成项本行与整份的退出、归焦和原修订",
+      "chromium|compensation-plans210.spec.ts|515 薪酬计划与职级第二页往返、页长和真实缩页",
+      "chromium|compensation-plans210.spec.ts|515 薪酬计划原生 200% 第二页键盘返回",
+      "chromium|compensation-plans210.spec.ts|516 职级与计划的未来首条、详情位置和相邻返回 原生200%",
+      "chromium|compensation-plans210.spec.ts|516 职级与计划的未来首条、详情位置和相邻返回 桌面",
+      "chromium|compensation210.spec.ts|210 职级薪标原生 200% 菜单与表单保存",
+      "chromium|compensation210.spec.ts|210 职级薪标并发重读保留输入及响应丢失查回",
+      "chromium|compensation210.spec.ts|210 职级薪标正常菜单、未来调整、更正撤去与原件 900",
+      "chromium|compensation210.spec.ts|210 薪标列表独立金额列、组合条件、取消还焦及受限投影",
+      "chromium|compensation210.spec.ts|210 重复建标返回原件、错误取消、仅目录角色及撤权后保存",
+      "chromium|compensation210.spec.ts|513 薪酬配置旧日志书签 plan",
+      "chromium|compensation210.spec.ts|513 薪酬配置旧日志书签 rate",
+      "chromium|compensation214.spec.ts|214 人员名录同级薪酬、断线查回及跨日原件 1440×900",
+      "chromium|compensation214.spec.ts|214 同级薪酬键盘办理及原件返回 原生200%",
+      "chromium|compensation214.spec.ts|219 失效的人员和任职日志书签返回名录标题",
+      "chromium|compensation214.spec.ts|219 无日志列举权的读者可从复制的链接查阅准确职务原件",
+      "chromium|compensation214.spec.ts|408 任职原额与新日制度，另一会话换标使已打开的调薪草稿失效",
+      "chromium|compensation214.spec.ts|513 个人月薪原件复制及返回",
+      "chromium|compensation214.spec.ts|513 残缺及重复来源在业务父页停止读取",
+      "chromium|compensation217.spec.ts|217 原年薪更正时选择同计划的新薪标修订",
+      "chromium|compensation217.spec.ts|217 实际任职年薪、月薪和撤去预览 1440×900",
+      "chromium|compensation217.spec.ts|217 混合单位办理及原件返回 原生200%",
+      "chromium|payroll225.spec.ts|036 计薪归属授予、跨页取消与单岗试算 1440×900",
+      "chromium|payroll225.spec.ts|036 计薪归属授予、跨页取消与单岗试算 原生 200%",
+      "chromium|payroll225.spec.ts|225 C28 主岗只读、主岗办理与提交前撤权",
+      "chromium|payroll225.spec.ts|225 个人待遇从任职薪酬核给、取消及查阅原件",
+      "chromium|payroll225.spec.ts|225 双岗归组、支付日与原件 1440×900",
+      "chromium|payroll225.spec.ts|225 双岗归组、支付日与原件 原生 200%",
+      "chromium|payroll225.spec.ts|225 工资日历原样保存、删除原件与同月重建",
+      "chromium|payroll225.spec.ts|225 工资日历原样保存、删除原件与同月重建 原生 200%",
+      "chromium|payroll225.spec.ts|225 林禾共享对应的前序、当期与保存取消返回",
+      "chromium|payroll225.spec.ts|225 计划适用与推荐保存、更正及取消 1440×900",
+      "chromium|payroll225.spec.ts|225 计划适用与推荐保存、更正及取消 原生 200%",
+      "chromium|payroll225.spec.ts|516 工资组、工资定义和业务单元还原后退出 原生200%",
+      "chromium|payroll225.spec.ts|516 工资组、工资定义和业务单元还原后退出 桌面",
+      "chromium|raise-cycle.spec.ts|222 春季调薪工作表与取消草稿 原生200%",
+      "chromium|raise-cycle.spec.ts|222 春季调薪工作表与取消草稿 桌面",
+      "enterprise-maintenance|enterprise304.spec.ts|140 企业首条后移预览跨闰日，取消后保留来源",
+      "enterprise-maintenance|enterprise304.spec.ts|304 企业更名保持部门当前及历史路径独立",
+      "enterprise-maintenance|enterprise304.spec.ts|304 查询者在桌面查看唯一企业、记录与历史只读",
+      "enterprise-maintenance|enterprise304.spec.ts|304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+      "enterprise-maintenance|enterprise304.spec.ts|304 草稿取消、冲突重读和丢失响应查回"
+    ],
+    "groups": {
+      "plan": {
+        "specs": [
+          "compensation210",
+          "compensation-plans210"
+        ],
+        "passed": 32,
+        "cases": [
+          "chromium|compensation-plans210.spec.ts|210 两份月计划与年计划联验共享薪带、独立津贴及撤去后的原采用",
+          "chromium|compensation-plans210.spec.ts|210 薪酬计划企业通用、十月津贴、取消与原件 900",
+          "chromium|compensation-plans210.spec.ts|210 薪酬计划对照本构建的职级阶梯控制区、正文与键盘维护",
+          "chromium|compensation-plans210.spec.ts|210 计划列表按状态查询、失败重试与保留搜索草稿",
+          "chromium|compensation-plans210.spec.ts|210 计划原生 200% 通过键盘提交组成与保存",
+          "chromium|compensation-plans210.spec.ts|210 计划并发重读和丢失响应查回",
+          "chromium|compensation-plans210.spec.ts|210 计划引用年标准、百分比年目标及保存时的薪标原件",
+          "chromium|compensation-plans210.spec.ts|210 计划撤去金额权后保留可维护的名称与原津贴",
+          "chromium|compensation-plans210.spec.ts|225 具名资格组、交叉排除、缺资料及整版原件",
+          "chromium|compensation-plans210.spec.ts|408 制度期限、跨三月拒绝、范围及删除后空档 原生200%",
+          "chromium|compensation-plans210.spec.ts|408 制度期限、跨三月拒绝、范围及删除后空档 桌面",
+          "chromium|compensation-plans210.spec.ts|408 整版组成改名改序、基准依赖与指定范围取消",
+          "chromium|compensation-plans210.spec.ts|408 未来记录仅更正业务字段，离页回包后查第一笔原件 plan",
+          "chromium|compensation-plans210.spec.ts|408 未来记录仅更正业务字段，离页回包后查第一笔原件 rate",
+          "chromium|compensation-plans210.spec.ts|515 组成项原生 200% 连续退出",
+          "chromium|compensation-plans210.spec.ts|515 组成项本行与整份的退出、归焦和原修订",
+          "chromium|compensation-plans210.spec.ts|515 薪酬计划与职级第二页往返、页长和真实缩页",
+          "chromium|compensation-plans210.spec.ts|515 薪酬计划原生 200% 第二页键盘返回",
+          "chromium|compensation-plans210.spec.ts|516 职级与计划的未来首条、详情位置和相邻返回 原生200%",
+          "chromium|compensation-plans210.spec.ts|516 职级与计划的未来首条、详情位置和相邻返回 桌面",
+          "chromium|compensation210.spec.ts|210 职级薪标原生 200% 菜单与表单保存",
+          "chromium|compensation210.spec.ts|210 职级薪标并发重读保留输入及响应丢失查回",
+          "chromium|compensation210.spec.ts|210 职级薪标正常菜单、未来调整、更正撤去与原件 900",
+          "chromium|compensation210.spec.ts|210 薪标列表独立金额列、组合条件、取消还焦及受限投影",
+          "chromium|compensation210.spec.ts|210 重复建标返回原件、错误取消、仅目录角色及撤权后保存",
+          "chromium|compensation210.spec.ts|513 薪酬配置旧日志书签 plan",
+          "chromium|compensation210.spec.ts|513 薪酬配置旧日志书签 rate",
+          "enterprise-maintenance|enterprise304.spec.ts|140 企业首条后移预览跨闰日，取消后保留来源",
+          "enterprise-maintenance|enterprise304.spec.ts|304 企业更名保持部门当前及历史路径独立",
+          "enterprise-maintenance|enterprise304.spec.ts|304 查询者在桌面查看唯一企业、记录与历史只读",
+          "enterprise-maintenance|enterprise304.spec.ts|304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+          "enterprise-maintenance|enterprise304.spec.ts|304 草稿取消、冲突重读和丢失响应查回"
+        ],
+        "attempts": [
+          {
+            "round": 1,
+            "process_exit": 0,
+            "actual": 32,
+            "statuses": {
+              "passed": 32
+            },
+            "results": {
+              "enterprise-maintenance|enterprise304.spec.ts|140 企业首条后移预览跨闰日，取消后保留来源": {
+                "id": "d4fbd184eb35d95decd3-ea7982b0154767780b6d",
+                "status": "passed"
+              },
+              "enterprise-maintenance|enterprise304.spec.ts|304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史": {
+                "id": "d4fbd184eb35d95decd3-b589180a58863a7bfbd0",
+                "status": "passed"
+              },
+              "enterprise-maintenance|enterprise304.spec.ts|304 草稿取消、冲突重读和丢失响应查回": {
+                "id": "d4fbd184eb35d95decd3-03e138b1b0bd2238158b",
+                "status": "passed"
+              },
+              "enterprise-maintenance|enterprise304.spec.ts|304 查询者在桌面查看唯一企业、记录与历史只读": {
+                "id": "d4fbd184eb35d95decd3-9f94bd2c69c192348cc6",
+                "status": "passed"
+              },
+              "enterprise-maintenance|enterprise304.spec.ts|304 企业更名保持部门当前及历史路径独立": {
+                "id": "d4fbd184eb35d95decd3-b5a44610109641458dfb",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|210 薪酬计划企业通用、十月津贴、取消与原件 900": {
+                "id": "8efda09d12ffdaa59430-6218fba71c86f4b8d31b",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|210 计划引用年标准、百分比年目标及保存时的薪标原件": {
+                "id": "8efda09d12ffdaa59430-d387e465687b39678ffd",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|210 计划并发重读和丢失响应查回": {
+                "id": "8efda09d12ffdaa59430-9c6d50ae65880b9d1b66",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|210 计划原生 200% 通过键盘提交组成与保存": {
+                "id": "8efda09d12ffdaa59430-b1f19c2b0bc7e31b1f92",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|210 两份月计划与年计划联验共享薪带、独立津贴及撤去后的原采用": {
+                "id": "8efda09d12ffdaa59430-21282aa6e86e334eb088",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|210 薪酬计划对照本构建的职级阶梯控制区、正文与键盘维护": {
+                "id": "8efda09d12ffdaa59430-14efd1f1d8b946cb124c",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|210 计划撤去金额权后保留可维护的名称与原津贴": {
+                "id": "8efda09d12ffdaa59430-ce32b8bf5cbe9840a9fb",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|210 计划列表按状态查询、失败重试与保留搜索草稿": {
+                "id": "8efda09d12ffdaa59430-8fb925fff1da863a50c8",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|408 制度期限、跨三月拒绝、范围及删除后空档 桌面": {
+                "id": "8efda09d12ffdaa59430-9865420adc33d168204e",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|408 制度期限、跨三月拒绝、范围及删除后空档 原生200%": {
+                "id": "8efda09d12ffdaa59430-e235544f3fddb3f6719b",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|408 未来记录仅更正业务字段，离页回包后查第一笔原件 rate": {
+                "id": "8efda09d12ffdaa59430-dd5e4b90c8eeb7985794",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|408 未来记录仅更正业务字段，离页回包后查第一笔原件 plan": {
+                "id": "8efda09d12ffdaa59430-9eb509bd47d6637e621f",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|408 整版组成改名改序、基准依赖与指定范围取消": {
+                "id": "8efda09d12ffdaa59430-b66efdd59819ec8d4c30",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|225 具名资格组、交叉排除、缺资料及整版原件": {
+                "id": "8efda09d12ffdaa59430-f3b04c4bc1d420588068",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|515 组成项本行与整份的退出、归焦和原修订": {
+                "id": "8efda09d12ffdaa59430-8b8a4bc5dca8fde9cbed",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|515 组成项原生 200% 连续退出": {
+                "id": "8efda09d12ffdaa59430-469ca10c85052071316c",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|515 薪酬计划与职级第二页往返、页长和真实缩页": {
+                "id": "8efda09d12ffdaa59430-12f1f32788de03e2f4ca",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|515 薪酬计划原生 200% 第二页键盘返回": {
+                "id": "8efda09d12ffdaa59430-473b332494affe68201b",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|516 职级与计划的未来首条、详情位置和相邻返回 桌面": {
+                "id": "8efda09d12ffdaa59430-5e759ebc2072d713972f",
+                "status": "passed"
+              },
+              "chromium|compensation-plans210.spec.ts|516 职级与计划的未来首条、详情位置和相邻返回 原生200%": {
+                "id": "8efda09d12ffdaa59430-40b8de491be7505867ff",
+                "status": "passed"
+              },
+              "chromium|compensation210.spec.ts|210 职级薪标正常菜单、未来调整、更正撤去与原件 900": {
+                "id": "2b7384bf6854ac6b54d1-80b7b66a72fb7bbf5fad",
+                "status": "passed"
+              },
+              "chromium|compensation210.spec.ts|210 职级薪标原生 200% 菜单与表单保存": {
+                "id": "2b7384bf6854ac6b54d1-236130dd43e0bc2a9bac",
+                "status": "passed"
+              },
+              "chromium|compensation210.spec.ts|210 职级薪标并发重读保留输入及响应丢失查回": {
+                "id": "2b7384bf6854ac6b54d1-232af47a32f9d133931b",
+                "status": "passed"
+              },
+              "chromium|compensation210.spec.ts|210 重复建标返回原件、错误取消、仅目录角色及撤权后保存": {
+                "id": "2b7384bf6854ac6b54d1-35b664f92051f1d7b260",
+                "status": "passed"
+              },
+              "chromium|compensation210.spec.ts|210 薪标列表独立金额列、组合条件、取消还焦及受限投影": {
+                "id": "2b7384bf6854ac6b54d1-abfec888c897c3a2b996",
+                "status": "passed"
+              },
+              "chromium|compensation210.spec.ts|513 薪酬配置旧日志书签 rate": {
+                "id": "2b7384bf6854ac6b54d1-3409bd47db75466fbbe0",
+                "status": "passed"
+              },
+              "chromium|compensation210.spec.ts|513 薪酬配置旧日志书签 plan": {
+                "id": "2b7384bf6854ac6b54d1-344d009dca26b6ca69d5",
+                "status": "passed"
+              }
+            },
+            "failures": {},
+            "locations": [],
+            "log_sha256": "afb85f99070a9be3fdd91ec079d7d83e5093a1c8b94da69eda60d29a47a0a2fd"
+          }
+        ],
+        "sha256": "b7fb57406c6eaa2aa0e9ee89b2518221ae4b6d93003929d2341abdf76527c6b0"
+      },
+      "awards": {
+        "specs": [
+          "compensation214",
+          "compensation217"
+        ],
+        "passed": 15,
+        "cases": [
+          "chromium|compensation214.spec.ts|214 人员名录同级薪酬、断线查回及跨日原件 1440×900",
+          "chromium|compensation214.spec.ts|214 同级薪酬键盘办理及原件返回 原生200%",
+          "chromium|compensation214.spec.ts|219 失效的人员和任职日志书签返回名录标题",
+          "chromium|compensation214.spec.ts|219 无日志列举权的读者可从复制的链接查阅准确职务原件",
+          "chromium|compensation214.spec.ts|408 任职原额与新日制度，另一会话换标使已打开的调薪草稿失效",
+          "chromium|compensation214.spec.ts|513 个人月薪原件复制及返回",
+          "chromium|compensation214.spec.ts|513 残缺及重复来源在业务父页停止读取",
+          "chromium|compensation217.spec.ts|217 原年薪更正时选择同计划的新薪标修订",
+          "chromium|compensation217.spec.ts|217 实际任职年薪、月薪和撤去预览 1440×900",
+          "chromium|compensation217.spec.ts|217 混合单位办理及原件返回 原生200%",
+          "enterprise-maintenance|enterprise304.spec.ts|140 企业首条后移预览跨闰日，取消后保留来源",
+          "enterprise-maintenance|enterprise304.spec.ts|304 企业更名保持部门当前及历史路径独立",
+          "enterprise-maintenance|enterprise304.spec.ts|304 查询者在桌面查看唯一企业、记录与历史只读",
+          "enterprise-maintenance|enterprise304.spec.ts|304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+          "enterprise-maintenance|enterprise304.spec.ts|304 草稿取消、冲突重读和丢失响应查回"
+        ],
+        "attempts": [
+          {
+            "round": 1,
+            "process_exit": 0,
+            "actual": 15,
+            "statuses": {
+              "passed": 15
+            },
+            "results": {
+              "enterprise-maintenance|enterprise304.spec.ts|140 企业首条后移预览跨闰日，取消后保留来源": {
+                "id": "d4fbd184eb35d95decd3-ea7982b0154767780b6d",
+                "status": "passed"
+              },
+              "enterprise-maintenance|enterprise304.spec.ts|304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史": {
+                "id": "d4fbd184eb35d95decd3-b589180a58863a7bfbd0",
+                "status": "passed"
+              },
+              "enterprise-maintenance|enterprise304.spec.ts|304 草稿取消、冲突重读和丢失响应查回": {
+                "id": "d4fbd184eb35d95decd3-03e138b1b0bd2238158b",
+                "status": "passed"
+              },
+              "enterprise-maintenance|enterprise304.spec.ts|304 查询者在桌面查看唯一企业、记录与历史只读": {
+                "id": "d4fbd184eb35d95decd3-9f94bd2c69c192348cc6",
+                "status": "passed"
+              },
+              "enterprise-maintenance|enterprise304.spec.ts|304 企业更名保持部门当前及历史路径独立": {
+                "id": "d4fbd184eb35d95decd3-b5a44610109641458dfb",
+                "status": "passed"
+              },
+              "chromium|compensation214.spec.ts|219 失效的人员和任职日志书签返回名录标题": {
+                "id": "22b8b5af9e03916f1ea3-db14ba879b30f6781b37",
+                "status": "passed"
+              },
+              "chromium|compensation214.spec.ts|219 无日志列举权的读者可从复制的链接查阅准确职务原件": {
+                "id": "22b8b5af9e03916f1ea3-5020c8b14b3b7dadceee",
+                "status": "passed"
+              },
+              "chromium|compensation214.spec.ts|214 人员名录同级薪酬、断线查回及跨日原件 1440×900": {
+                "id": "22b8b5af9e03916f1ea3-19509e8eb03eea596dc1",
+                "status": "passed"
+              },
+              "chromium|compensation214.spec.ts|214 同级薪酬键盘办理及原件返回 原生200%": {
+                "id": "22b8b5af9e03916f1ea3-73dbc06967abaa9958b4",
+                "status": "passed"
+              },
+              "chromium|compensation214.spec.ts|408 任职原额与新日制度，另一会话换标使已打开的调薪草稿失效": {
+                "id": "22b8b5af9e03916f1ea3-c6e5fd7d2c0ca1515501",
+                "status": "passed"
+              },
+              "chromium|compensation214.spec.ts|513 个人月薪原件复制及返回": {
+                "id": "22b8b5af9e03916f1ea3-bfe4bcfbfa57b300250e",
+                "status": "passed"
+              },
+              "chromium|compensation214.spec.ts|513 残缺及重复来源在业务父页停止读取": {
+                "id": "22b8b5af9e03916f1ea3-96bd496ca8ae8ab9e176",
+                "status": "passed"
+              },
+              "chromium|compensation217.spec.ts|217 实际任职年薪、月薪和撤去预览 1440×900": {
+                "id": "457138d74b8b0194bde1-446e23f3c7098726b658",
+                "status": "passed"
+              },
+              "chromium|compensation217.spec.ts|217 混合单位办理及原件返回 原生200%": {
+                "id": "457138d74b8b0194bde1-b2cf335d93a7d379c307",
+                "status": "passed"
+              },
+              "chromium|compensation217.spec.ts|217 原年薪更正时选择同计划的新薪标修订": {
+                "id": "457138d74b8b0194bde1-240aa09f77cc43969ef2",
+                "status": "passed"
+              }
+            },
+            "failures": {},
+            "locations": [],
+            "log_sha256": "c48b1a43c4b2442de28f991866e3897dc8857801ef24c9325ed2811a361b207c"
+          }
+        ],
+        "sha256": "8f888f0c57f55ca75b9a58416bcc2835626cb561fad14832e5ca69f2badeb2a7"
+      },
+      "payroll": {
+        "specs": [
+          "payroll225",
+          "raise-cycle"
+        ],
+        "passed": 20,
+        "cases": [
+          "chromium|payroll225.spec.ts|036 计薪归属授予、跨页取消与单岗试算 1440×900",
+          "chromium|payroll225.spec.ts|036 计薪归属授予、跨页取消与单岗试算 原生 200%",
+          "chromium|payroll225.spec.ts|225 C28 主岗只读、主岗办理与提交前撤权",
+          "chromium|payroll225.spec.ts|225 个人待遇从任职薪酬核给、取消及查阅原件",
+          "chromium|payroll225.spec.ts|225 双岗归组、支付日与原件 1440×900",
+          "chromium|payroll225.spec.ts|225 双岗归组、支付日与原件 原生 200%",
+          "chromium|payroll225.spec.ts|225 工资日历原样保存、删除原件与同月重建",
+          "chromium|payroll225.spec.ts|225 工资日历原样保存、删除原件与同月重建 原生 200%",
+          "chromium|payroll225.spec.ts|225 林禾共享对应的前序、当期与保存取消返回",
+          "chromium|payroll225.spec.ts|225 计划适用与推荐保存、更正及取消 1440×900",
+          "chromium|payroll225.spec.ts|225 计划适用与推荐保存、更正及取消 原生 200%",
+          "chromium|payroll225.spec.ts|516 工资组、工资定义和业务单元还原后退出 原生200%",
+          "chromium|payroll225.spec.ts|516 工资组、工资定义和业务单元还原后退出 桌面",
+          "chromium|raise-cycle.spec.ts|222 春季调薪工作表与取消草稿 原生200%",
+          "chromium|raise-cycle.spec.ts|222 春季调薪工作表与取消草稿 桌面",
+          "enterprise-maintenance|enterprise304.spec.ts|140 企业首条后移预览跨闰日，取消后保留来源",
+          "enterprise-maintenance|enterprise304.spec.ts|304 企业更名保持部门当前及历史路径独立",
+          "enterprise-maintenance|enterprise304.spec.ts|304 查询者在桌面查看唯一企业、记录与历史只读",
+          "enterprise-maintenance|enterprise304.spec.ts|304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+          "enterprise-maintenance|enterprise304.spec.ts|304 草稿取消、冲突重读和丢失响应查回"
+        ],
+        "attempts": [
+          {
+            "round": 1,
+            "process_exit": 0,
+            "actual": 20,
+            "statuses": {
+              "passed": 20
+            },
+            "results": {
+              "enterprise-maintenance|enterprise304.spec.ts|140 企业首条后移预览跨闰日，取消后保留来源": {
+                "id": "d4fbd184eb35d95decd3-ea7982b0154767780b6d",
+                "status": "passed"
+              },
+              "enterprise-maintenance|enterprise304.spec.ts|304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史": {
+                "id": "d4fbd184eb35d95decd3-b589180a58863a7bfbd0",
+                "status": "passed"
+              },
+              "enterprise-maintenance|enterprise304.spec.ts|304 草稿取消、冲突重读和丢失响应查回": {
+                "id": "d4fbd184eb35d95decd3-03e138b1b0bd2238158b",
+                "status": "passed"
+              },
+              "enterprise-maintenance|enterprise304.spec.ts|304 查询者在桌面查看唯一企业、记录与历史只读": {
+                "id": "d4fbd184eb35d95decd3-9f94bd2c69c192348cc6",
+                "status": "passed"
+              },
+              "enterprise-maintenance|enterprise304.spec.ts|304 企业更名保持部门当前及历史路径独立": {
+                "id": "d4fbd184eb35d95decd3-b5a44610109641458dfb",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|225 双岗归组、支付日与原件 1440×900": {
+                "id": "374418401b6eccfaa23c-2f4760aeb3349b64d93a",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|225 双岗归组、支付日与原件 原生 200%": {
+                "id": "374418401b6eccfaa23c-0def5e3af5f99e38b12b",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|225 林禾共享对应的前序、当期与保存取消返回": {
+                "id": "374418401b6eccfaa23c-f10af59f033aca39f4ad",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|225 个人待遇从任职薪酬核给、取消及查阅原件": {
+                "id": "374418401b6eccfaa23c-5e52473c026ee37de84f",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|225 C28 主岗只读、主岗办理与提交前撤权": {
+                "id": "374418401b6eccfaa23c-26b335ac8e4ddcc5f2f1",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|225 工资日历原样保存、删除原件与同月重建": {
+                "id": "374418401b6eccfaa23c-bc23fe47df557bb552d7",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|225 计划适用与推荐保存、更正及取消 1440×900": {
+                "id": "374418401b6eccfaa23c-ecc8d71d87d69d3d475c",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|225 工资日历原样保存、删除原件与同月重建 原生 200%": {
+                "id": "374418401b6eccfaa23c-f36f195fd054c2f171ff",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|225 计划适用与推荐保存、更正及取消 原生 200%": {
+                "id": "374418401b6eccfaa23c-d1626777857c4999c9b3",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|516 工资组、工资定义和业务单元还原后退出 桌面": {
+                "id": "374418401b6eccfaa23c-f81b96076eb786059840",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|036 计薪归属授予、跨页取消与单岗试算 1440×900": {
+                "id": "374418401b6eccfaa23c-914656b491eed133e1cc",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|516 工资组、工资定义和业务单元还原后退出 原生200%": {
+                "id": "374418401b6eccfaa23c-f102e7c32af89c75b1eb",
+                "status": "passed"
+              },
+              "chromium|payroll225.spec.ts|036 计薪归属授予、跨页取消与单岗试算 原生 200%": {
+                "id": "374418401b6eccfaa23c-5677f41f249d6ab5a449",
+                "status": "passed"
+              },
+              "chromium|raise-cycle.spec.ts|222 春季调薪工作表与取消草稿 桌面": {
+                "id": "43dc025aa538a522a242-67fc69a5c05f9fd66eb1",
+                "status": "passed"
+              },
+              "chromium|raise-cycle.spec.ts|222 春季调薪工作表与取消草稿 原生200%": {
+                "id": "43dc025aa538a522a242-8819d644d30a62e5b09b",
+                "status": "passed"
+              }
+            },
+            "failures": {},
+            "locations": [],
+            "log_sha256": "5df787577824bc15769f6f94747a3f07818cb07c2ab2f4eace6c5d74b4e50a4e"
+          }
+        ],
+        "sha256": "e9bd15d65e4ea0639da35aa301c037500e936fe9678c0a1efd9398679bfe1c22"
+      }
+    }
   }
 }

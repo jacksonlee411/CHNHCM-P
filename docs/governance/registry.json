@@ -34769,7 +34769,7 @@
         "format": "numbered",
         "status": "final",
         "date": "2026-12-05",
-        "base_commit": "f7b4bcbcacb7ccc8738aa7ffd47186e7efaa601a",
+        "base_commit": "5ce8ea7894031fb75bf233b7b5337904a6b8ab7a",
         "working_tree": "clean",
         "change_description": "薪标与计划及其配置、工资核定及下发、个人待遇与年度奖金的 20 列迁至具名关系，原始引用、顺序及历史查回同步切换。",
         "environment": "C 固定树，独立 PostgreSQL 17.10、18.6 和多个原账本的恢复副本。default（4380/8380/54370）、m09-compensation-c（4521/8521/54521）。",
@@ -34832,6 +34832,11 @@
             "check": "核对业务目录每页可见范围、双倍率的四类办理与撤权返回，实测事务先提交的403及锁等待超时503。",
             "result": "passed",
             "evidence": "docs/verification/data/227-compensation-relations/pay-catalog-and-revocation-tests.json"
+          },
+          {
+            "check": "在已经合入 00097 的实际主线上重验 20→10→5→0、原工资采用、两处固定原址及顺序。",
+            "result": "passed",
+            "evidence": "docs/verification/data/227-compensation-relations/pay-final-checks.json"
           }
         ],
         "limitations": [

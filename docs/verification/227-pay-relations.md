@@ -87,16 +87,16 @@ python3 docs/verification/data/227-compensation-relations/compare-originals.py \
 
 ## 5 最新主线、固定实例与四轮评审
 
-实际主线为 `5eb1922d3cf00b539850707fb0336229e7a4f449`，调薪批次已合入 `5eb1922d3cf00b539850707fb0336229e7a4f449`。余下 20 列的正式产品提交为 `ca2b8690a3838fdc731f2ad64c9184e01e74eb90`。以同一份 004 系统目录 SQL 核对主线与该产品，逐段列数为 38、28、23、18。00096、00102 和 00103 分别退出 10、5、5 个完整列名，新增 0。每一段实际差集均与第 1 节对应列名相等。用于分段记数的工资和奖金原库先经本批之前的完整主线升级，避免把按不同顺序交付的 00105、00110 误计入 C 的迁移。另从其原始稀疏账本独立升级，在两个路径上分别注入坏行、检查整笔回滚和修正后重跑。PostgreSQL 17.10、18.6 分别从空库新装并在同库重跑。各自两次的逐列目录和完整账本（含序号、应用状态和记录时刻）相同。[最新主线目录](data/227-compensation-relations/pay-current-base.tsv) · [00096 后的目录](data/227-compensation-relations/pay-current-before-00102.tsv) · [00102 后的目录](data/227-compensation-relations/pay-current-before-00103.tsv) · [候选目录](data/227-compensation-relations/pay-current-head.tsv) · [账本、实际用例与固定实例](data/227-compensation-relations/pay-final-checks.json)
+实际主线为 `5eb1922d3cf00b539850707fb0336229e7a4f449`，调薪批次已合入 `5eb1922d3cf00b539850707fb0336229e7a4f449`。余下 20 列的正式产品提交为 `ca2b8690a3838fdc731f2ad64c9184e01e74eb90`。以同一份 004 系统目录 SQL 核对主线与该产品，逐段列数为 38、28、23、18。00096、00102 和 00103 分别退出 10、5、5 个完整列名，新增 0。每一段实际差集均与第 1 节对应列名相等。用于分段记数的工资和奖金原库先经本批之前的完整主线升级，避免把按不同顺序交付的 00105、00110 误计入 C 的迁移。另从其原始稀疏账本独立升级，在两个路径上分别注入坏行、检查整笔回滚和修正后重跑。PostgreSQL 17.10、18.6 分别从空库新装并在同库重跑。各自两次的逐列目录和完整账本（含序号、应用状态和记录时刻）相同。[最新主线目录](data/227-compensation-relations/pay-before-grade-main-base.tsv) · [00096 后的目录](data/227-compensation-relations/pay-before-grade-main-before-00102.tsv) · [00102 后的目录](data/227-compensation-relations/pay-before-grade-main-before-00103.tsv) · [候选目录](data/227-compensation-relations/pay-before-grade-main-head.tsv) · [账本、实际用例与固定实例](data/227-compensation-relations/pay-before-grade-main-checks.json)
 
-对已经交付的独立工时、任职占编、法律实体用途、职务系列与职类、调薪账本分别恢复，连续用正式 upgrader 两次升级。按原键和来源比对 C 树 25 项原件、F 域出勤来源及工资域试算、工资采用、工时采用和奖金采用。25 种原账本和各项实有行数按来源留在机器记录中。另在工资、奖金副本重现三次整笔失败、修正和同库重试。逐列完整内容和成员数与第 1 节留存的旧库摘要相同。重新运行 `make generate`、`make check`、`git diff --check`。产品提交上另外精确命中 18 个 DB/API 顶层用例，包含原办理人字段的两个独立撤权子例。[实库业务用例及原账本](data/227-compensation-relations/pay-final-checks.json)
+对已经交付的独立工时、任职占编、法律实体用途、职务系列与职类、调薪账本分别恢复，连续用正式 upgrader 两次升级。按原键和来源比对 C 树 25 项原件、F 域出勤来源及工资域试算、工资采用、工时采用和奖金采用。25 种原账本和各项实有行数按来源留在机器记录中。另在工资、奖金副本重现三次整笔失败、修正和同库重试。逐列完整内容和成员数与第 1 节留存的旧库摘要相同。重新运行 `make generate`、`make check`、`git diff --check`。产品提交上另外精确命中 18 个 DB/API 顶层用例，包含原办理人字段的两个独立撤权子例。[实库业务用例及原账本](data/227-compensation-relations/pay-before-grade-main-checks.json)
 
 | 评审及受评版本 | 触发场景、影响和修复 | 文件与实测 |
 | --- | --- | --- |
 | 方案，`24f85f2b` 至 `ca2b8690` | 同一修订被两份范围以不同顺序采用，以及更正后从原提交复查。按来源修订单独存有序成员和回执，历史读取时重新检查字段权。 | [逐列事实及合同](../archive/plans/227-compensation-relations.md#column-design) · [反序与双角色撤权](../../internal/bootstrap/compensation_relations_upgrade_integration_test.go) |
 | 迁移和所有读写，`ca2b8690` | 原封口条件依赖事务号，恢复后缺成员的版本缺少独立约束。以父版期望数量、子行序位和延迟完整性检查修复。同步修复第 2 节列出的直接读库入口，旧准入与当前准入均用账本、列、约束和明细核对。 | [薪标与计划迁移](../../db/migrations/00096_pay_configuration_relations.sql) · [核定与待遇迁移](../../db/migrations/00102_award_and_allowance_relations.sql) · [年度奖金迁移](../../db/migrations/00103_annual_bonus_relations.sql) · [存储准入](../../internal/bootstrap/compensation_relations.go) |
 | 实库与业务，`ca2b8690` | 旧乱序重放用例从下发旧列读取，修复后正确命中 409。容量脚本先遇旧日期路由 400，复跑发现按展示行误配职级金额，修复后八会话 768 请求及重启原件核对通过。三类旧未知键按实际 18、10、2 行回滚，修复后升级两次。 | [工资重放](../../internal/bootstrap/payroll_trial_integration_test.go) · [容量复验](../../internal/bootstrap/compensation_capacity_integration_test.go) · [按原键结果](data/227-compensation-relations/keyed-comparison.json) |
-| 最新主线候选，`5eb1922d` 至 `ca2b8690` | 核对正式迁移依赖、共享存储准入、全仓 SQL 生成物和工资直接消费。对账涵盖主线全部其他已入列和独立 F/C 账本。第一批远端发现的键盘办理回归及修复另有完整记录。最终文档提交的精确 head、base、远端分片和合并树见当前 PR 的检查记录。 | [调薪键盘首败和复验](227-raise-relations.md#6-工资日历键盘路径的首败) · [当前目录及分片前置证据](data/227-compensation-relations/pay-final-checks.json) |
+| 最新主线候选，`5eb1922d` 至 `ca2b8690` | 核对正式迁移依赖、共享存储准入、全仓 SQL 生成物和工资直接消费。对账涵盖主线全部其他已入列和独立 F/C 账本。第一批远端发现的键盘办理回归及修复另有完整记录。最终文档提交的精确 head、base、远端分片和合并树见当前 PR 的检查记录。 | [调薪键盘首败和复验](227-raise-relations.md#6-工资日历键盘路径的首败) · [当前目录及分片前置证据](data/227-compensation-relations/pay-before-grade-main-checks.json) |
 
 先对两套固定实例分别另存整库、角色、原构建和运行配置，在独立副本实际恢复、正式升级并重跑，再依次更新原地址。4380 的原构建 `a049143cf4b97bfae8e5c857a37747d23c47a097`、4521 的原构建 `4822889148d855cad0adbf6f3e798b1a138620bb` 均可恢复。4380 的核算员从原书签查得毛薪 9,211.00 元、餐补 561.00 元，逐项复查 25 个书签与 25 份原提交回执。admin、reader 的调薪访问均为 403。两个固定实例各自对 admin、reader 的 18 次薪标和计划读取，复核原生效记录、按日身份、历史来源与金额。4521 的旧版把维护操作放在按日查询上，现有 `/on-date` 按合同省去维护操作且保有原有效记录。两套 Web、API、DB 均由 C 树继续维护，用户验收结束或下次更新时复查。[工资验收 4380](http://127.0.0.1:4380) · [薪酬配置验收 4521](http://127.0.0.1:4521)
 
@@ -104,7 +104,7 @@ python3 docs/verification/data/227-compensation-relations/compare-originals.py \
 
 正式产品 `ca2b8690a3838fdc731f2ad64c9184e01e74eb90` 在本树自足的依赖和三个独立临时库上完成六份浏览器规格。先由官方命令在同一新建实例上幂等完成全部 3,630 个行政地区，再复制仅含标准初始化数据的库，执行六份浏览器用例。实跑薪标、计划、基本工资、待遇、工资工作台、调薪及其前置，按真实浏览器报告及 Playwright 清单去重后 57 项全部通过。各组的独立实例均运行五项企业前置。按仓内正式报告逐项保留首次结果、失败位置及在新实例的定向复验，合计 73 次实跑。第一次从空库启动时，地区目录遇 20 分钟上限，实际命中 0 例。第二次使用的早期 C 候选未纳入 F 的 00089，准入拒绝该较新账本，命中 0 例。改用已合流 00089 的独立候选后进入全部 57 项，首次原生组成项用例在登录后等待业务单元标题达到 5 秒，尚未进入薪酬表单。该首败及随后同一正常入口的复验分别保留，最终产品按本节实跑数量记录。用例使用正常登录、菜单和浏览器办理。桌面与原生 200% 的工资日历另有 7 项独立复验，其中包含 5 项必要浏览器前置。[薪标](../../tests/e2e/compensation210.spec.ts) · [薪酬计划](../../tests/e2e/compensation-plans210.spec.ts) · [基本工资](../../tests/e2e/compensation214.spec.ts) · [个人待遇](../../tests/e2e/compensation217.spec.ts) · [工资日历](../../tests/e2e/payroll225.spec.ts) · [调薪](../../tests/e2e/raise-cycle.spec.ts)
 
-`go test -tags=integration -count=1 -v ./internal/bootstrap -run '^(TestCompensationUpgradeFromReleasedLedgers|TestT07ExactCurrentMigrationSetAdmission)$'` 在独立预演库命中 55 个受支持的历史账本场景、67 个当前存储准入正反场景。另把 F 树任职候选 `4842d521ca6738383d97c239d5a1cd83414b8fa0` 和 C 树关系化实现放入独立恢复库，验证 F 的 00095、00100、00104 与已交付 C 调薪库双向升级。两套源账本均连续运行正式 upgrader 两次，保留 7 个工时修订、27 笔试算及其原采用。三个跨域用例 `TestAnnualBonusToPayable`、`TestCompensationAssignmentBasePayThroughHTTP`、`TestPayrollTrialOrderedCorrections` 分别命中年度奖金转应付、按任职工资核定及下发补拉。该组采用的 F 候选、主线正式对账使用的来源账本分别列在各自记录中。[存储准入用例](../../internal/bootstrap/t07_storage_admission_integration_test.go) · [本批主线及原件记录](data/227-compensation-relations/pay-final-checks.json)
+`go test -tags=integration -count=1 -v ./internal/bootstrap -run '^(TestCompensationUpgradeFromReleasedLedgers|TestT07ExactCurrentMigrationSetAdmission)$'` 在独立预演库命中 55 个受支持的历史账本场景、67 个当前存储准入正反场景。另把 F 树任职候选 `4842d521ca6738383d97c239d5a1cd83414b8fa0` 和 C 树关系化实现放入独立恢复库，验证 F 的 00095、00100、00104 与已交付 C 调薪库双向升级。两套源账本均连续运行正式 upgrader 两次，保留 7 个工时修订、27 笔试算及其原采用。三个跨域用例 `TestAnnualBonusToPayable`、`TestCompensationAssignmentBasePayThroughHTTP`、`TestPayrollTrialOrderedCorrections` 分别命中年度奖金转应付、按任职工资核定及下发补拉。该组采用的 F 候选、主线正式对账使用的来源账本分别列在各自记录中。[存储准入用例](../../internal/bootstrap/t07_storage_admission_integration_test.go) · [本批主线及原件记录](data/227-compensation-relations/pay-before-grade-main-checks.json)
 
 首批调薪合并前再次核实 PR 的 head `7ff3973bc34dd185f198b817b0631f82a05731c2`、base `d290a6ffc5564d05c51ab0321552cdafc1f855fd` 和合并树 `3cdd2bb3a2492577f854b313fdfb16744c220b94`。本地 `make ci-ready` 初次在共享 Docker 默认网段耗尽时创建临时库失败，两个实库预检通过，浏览器命中 0 例。重新为该检验分配独占临时实例，再用原命令完成正式复验。不同项目的 Compose 网络各自带有配置哈希，从旧项目沿用该标签会使 Compose 重新分配网络。余批在一次单独建库、核实前后仍为同一 /28 并正常销毁之后使用修正的独占网络。远端逐个核实 9 个 DB/API 分片、16 个浏览器分片和三个汇总。调薪合并提交为 `5eb1922d3cf00b539850707fb0336229e7a4f449`。[调薪 PR #88](https://github.com/jacksonlee411/CHNHCM-P/pull/88) · [调薪 PR 的正式 CI](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47513145093) · [调薪主线 CI](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47516222519)
 
@@ -175,7 +175,7 @@ A 的工资、税务、参缴、付款、成本和逐份授权经 PR #85 合入�
 
 同一笔 F 旧库转储分别由两份 C 构建升级，再用 004 第 2 节查询，目录为 47→42→22。五个调薪和二十个其余薪酬全名分别退出，新增零列。[实际系统目录及迁移账本](data/227-compensation-relations/pay-issuance-consumption.json)
 
-工资与任职主线基准 `6708a81ec1088a55f7ac3eae12e7ffbb8cbdf332` 的两份有数据旧库，在回归构建 `5ed8c86899c1c731d2131d2e3a1e3b0c42eeba84` 独立重走三次未知形态。分别向 18 个计划修订、10 个待遇修订、2 个奖金周期引入未知键，每段核对当前账本、旧列保留及整笔回滚，修正后在原库连续两次升级。目录按迁移依次为 42→32→27→22。[逐列差集、失败字段和正式提交的三个 SQL 指纹](data/227-compensation-relations/pay-final-checks.json)
+工资与任职主线基准 `6708a81ec1088a55f7ac3eae12e7ffbb8cbdf332` 的两份有数据旧库，在回归构建 `5ed8c86899c1c731d2131d2e3a1e3b0c42eeba84` 独立重走三次未知形态。分别向 18 个计划修订、10 个待遇修订、2 个奖金周期引入未知键，每段核对当前账本、旧列保留及整笔回滚，修正后在原库连续两次升级。目录按迁移依次为 42→32→27→22。[逐列差集、失败字段和正式提交的三个 SQL 指纹](data/227-compensation-relations/pay-before-grade-main-checks.json)
 
 任职、工资及授权合流构建 `5ed8c86899c1c731d2131d2e3a1e3b0c42eeba84` 另用正式 HTTP 在实库办理调动复聘、保存时代理到期、年薪核定以及跨空档删除回执。工资试算分别按月薪的 10/20 个工作日和年薪的 20/30 个日历日核对原报价及恢复，期望值分别为 2,500.00 元和 5,555.56 元。五项均已实际通过。[受测提交与所有子用例](data/227-compensation-relations/pay-issuance-consumption.json)
 
@@ -189,23 +189,23 @@ A 的工资、税务、参缴、付款、成本和逐份授权经 PR #85 合入�
 
 职级与阶梯来源构建 `f9ad7419a05e9d5ada9c9b0ca625cde8db77883f` 登记为独立联验来源。同一份非空工资库经该构建升级两次，保留 208 份薪酬原件和 6 份职级来源。该库没有历史阶梯行，另在 00019 的非空阶梯样本核对原成员。以该工资库再分别升级，职级构建、加调薪、再加其余薪酬后的 004 物理目录依次为 25、20、0。分别复现先有职级、先有调薪、先有其余薪酬的已应用账本，按原身份查回当时的职级来源、计划范围和薪标。六份来源库的双升级结果及各项命中已留存。[逐阶段目录、账本和实际用例](data/227-compensation-relations/pay-issuance-consumption.json)
 
-把两份工资和奖金旧库先从各自的原账本升级到职级及调薪组合 `7e6096b07272fb877805e369279c92b491667a36`，再用 `fc6322fb4624806f6c6549541ce8ee74ed57534b` 依次复核 00096、00102、00103。004 系统目录从 20 列依次降至 10、5、0。三个实际失败分别报出 18 个计划修订、10 个待遇修订、2 个奖金周期。对应一笔迁移整体回滚，修复后用同一库再次升级并重跑，按业务键及顺序对账。[三个阶段各退出的全名、原件摘要及失败行数](data/227-compensation-relations/pay-final-checks.json)
+把两份工资和奖金旧库先从各自的原账本升级到职级及调薪组合 `7e6096b07272fb877805e369279c92b491667a36`，再用 `fc6322fb4624806f6c6549541ce8ee74ed57534b` 依次复核 00096、00102、00103。004 系统目录从 20 列依次降至 10、5、0。三个实际失败分别报出 18 个计划修订、10 个待遇修订、2 个奖金周期。对应一笔迁移整体回滚，修复后用同一库再次升级并重跑，按业务键及顺序对账。[三个阶段各退出的全名、原件摘要及失败行数](data/227-compensation-relations/pay-before-grade-main-checks.json)
 
 职级新存储与计划的浏览器联验在独立构建 `fc6322fb4624806f6c6549541ce8ee74ed57534b` 选择了职级阶梯参照与键盘维护、薪酬计划与职级第二页往返、桌面和原生 200% 下未来记录返回。包含企业前置的该次运行实际通过 9 项、失败 0 项、跳过 0 项。每项的项目、标题、执行状态和构建身份见附件。[独立浏览器实测](data/227-compensation-relations/pay-browser-regressions.json)
 
 本组首次用源码行号选择，Playwright 注册清单中的行号不同，命中 0 项。按运行器清单选择后实际通过 9 项。该次报告未留住临时构建清单的摘要，原始逐例结果已保留。另起实例在回收前记录 Web 构建提交与摘要，本页列出最后一轮独立结果。[三次实际状态](data/227-compensation-relations/pay-browser-regressions.json)
 
-在提交 `ca2b8690a3838fdc731f2ad64c9184e01e74eb90` 的正式升级库中，按三个迁移的实际结构复核 18 张具名明细表。逐表查系统目录中的主键、已验证父外键、有效索引、历史不可变及成员插入触发器。另从系统依赖取回三个视图的实际来源和应用角色读权，复核三个业务索引的有效状态与定义。附件同时列出相对主线变更的 Go 读写和存储准入文件及其内容标识。[约束、视图来源、索引及读写入口](data/227-compensation-relations/pay-final-checks.json)
+在提交 `ca2b8690a3838fdc731f2ad64c9184e01e74eb90` 的正式升级库中，按三个迁移的实际结构复核 18 张具名明细表。逐表查系统目录中的主键、已验证父外键、有效索引、历史不可变及成员插入触发器。另从系统依赖取回三个视图的实际来源和应用角色读权，复核三个业务索引的有效状态与定义。附件同时列出相对主线变更的 Go 读写和存储准入文件及其内容标识。[约束、视图来源、索引及读写入口](data/227-compensation-relations/pay-before-grade-main-checks.json)
 
-在远端常规分片中按配置跳过的薪酬容量用例，另在正式产品 `ca2b8690a3838fdc731f2ad64c9184e01e74eb90` 的独立实库启用 `CHNHCM_COMPENSATION_CAPACITY=1`，并以 `-parallel=8` 运行。4 个管理员、4 个查询者核对薪标与计划的列表、按日记录和历史，管理员另核更正保存及原回执。十组操作共 768 次计时 HTTP 请求，错误数为 0，各组 p95 为 564.9 至 1848.3 毫秒。重启后再次按原键核对 52 个对象和修订历史。附件保留运行命令、子用例、十组测量和启动时的本机负载。[独立容量实测](data/227-compensation-relations/pay-final-checks.json)
+在远端常规分片中按配置跳过的薪酬容量用例，另在正式产品 `ca2b8690a3838fdc731f2ad64c9184e01e74eb90` 的独立实库启用 `CHNHCM_COMPENSATION_CAPACITY=1`，并以 `-parallel=8` 运行。4 个管理员、4 个查询者核对薪标与计划的列表、按日记录和历史，管理员另核更正保存及原回执。十组操作共 768 次计时 HTTP 请求，错误数为 0，各组 p95 为 564.9 至 1848.3 毫秒。重启后再次按原键核对 52 个对象和修订历史。附件保留运行命令、子用例、十组测量和启动时的本机负载。[独立容量实测](data/227-compensation-relations/pay-before-grade-main-checks.json)
 
 正式产品 `ca2b8690a3838fdc731f2ad64c9184e01e74eb90` 的工资工作台组首轮 19 项通过，1 项失败。原生 200% 的计薪归属流程返回工作台时，在五秒内未找到一级标题“工资工作台”。首败在 `tests/e2e/payroll225-support.ts:161`。这个倍率使用独立浏览器窗口，该次默认页的附件未记录目标窗口请求，首败原因未能确定。在另一份新库上用相同构建、相同断言和全部五项企业前置，按原题名重新执行，6/6 项通过。三组共实跑 73 次，最终覆盖 57 个不同用例。[首轮失败位置及定向复验](data/227-compensation-relations/pay-browser-regressions.json)
 
 D 树同步首批调薪后的公开提交 `51c11f39450e836bc0c7f89bc75f59cbfc1385e3`，从含调薪的非空旧库独立升级两次，004 实测 38→20。在组合提交 `482ec2f2587e12ca02d2dadb1dfd86173f5a152f`，先有职级再补薪酬为 20→0，先有本批薪酬再补职级为 18→0。按完整列名核对两种次序、四个账本用例、五份旧库的工资与原采用，并用非空阶梯样本核对历史顺序。此段记录两支源码的独立联验，正式合入基准列在第 5 节。[两种交付顺序及实库成员](data/227-compensation-relations/pay-issuance-consumption.json)
 
-在产品提交 `ca2b8690a3838fdc731f2ad64c9184e01e74eb90`，分别用薪标和计划的原提交号查询、重送跨日期空档的删除回执。后续更正及删除后仍返回原结果，用同号更换内容得到 409。另从正式 HTTP 核对采用薪标版本的有效段、年薪核定和具名组内金额，四个顶层用例全部通过。[命中用例、子例及命令](data/227-compensation-relations/pay-final-checks.json)
+在产品提交 `ca2b8690a3838fdc731f2ad64c9184e01e74eb90`，分别用薪标和计划的原提交号查询、重送跨日期空档的删除回执。后续更正及删除后仍返回原结果，用同号更换内容得到 409。另从正式 HTTP 核对采用薪标版本的有效段、年薪核定和具名组内金额，四个顶层用例全部通过。[命中用例、子例及命令](data/227-compensation-relations/pay-before-grade-main-checks.json)
 
-首批主线检查完成后，从原工资地址再次以原角色打开 25 个工资书签和 25 份提交回执，复核 18 项配置读取及两处拒读。当时运行的构建 `a049143cf4b97bfae8e5c857a37747d23c47a097` 与首批合并提交 `5eb1922d3cf00b539850707fb0336229e7a4f449` 的产品文件一致。其后本批再独立备份和更新两套固定地址。[合入后原址实测](data/227-compensation-relations/pay-final-checks.json) · [首批主线 CI](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47516222519)
+首批主线检查完成后，从原工资地址再次以原角色打开 25 个工资书签和 25 份提交回执，复核 18 项配置读取及两处拒读。当时运行的构建 `a049143cf4b97bfae8e5c857a37747d23c47a097` 与首批合并提交 `5eb1922d3cf00b539850707fb0336229e7a4f449` 的产品文件一致。其后本批再独立备份和更新两套固定地址。[合入后原址实测](data/227-compensation-relations/pay-before-grade-main-checks.json) · [首批主线 CI](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47516222519)
 
 ### 5.6 按独立实例复核薪酬浏览器记录
 
@@ -250,3 +250,20 @@ D 树同步首批调薪后的公开提交 `51c11f39450e836bc0c7f89bc75f59cbfc138
 第 2 个 DB 分片的业务单元并发用例在 API 等待权限锁时准备撤权测试数据，出现 SQLSTATE 55P03、HTTP 503。该用例预期撤权事务先提交，排队的创建请求随即读取现行权限，返回 403 且业务单元写入为零。修订 `01125f770574a63a31dcb6163f6453cdc0bce2e6` 将撤权修订及策略号先暂存在持锁事务中，API 真实等待该事务的 PostgreSQL PID 后立即提交。保留业务锁等待上限、请求状态和严格输入断言。在仓外副本将撤权准备人为延长 2.35 秒，旧用例复现同一 503；新用例在相同准备耗时下仍得到 403 和零写入。未注入延时的原版在开发机按原样连续两次复现同一 503。修订后的同一用例连续三次通过 403、零写入和严格输入断言，另外两个使用锁等待助手的真实并发用例也通过。[失败分片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872391) · [撤权事务及阻塞方](../../tests/integration/bu_test.go) · [各次实库结果](data/227-compensation-relations/pay-catalog-and-revocation-tests.json)
 
 本次复审涉及两处测试，已核对最终差异、产品事务的两秒锁等待合同、实际目录范围、两类失败及相关测试调用方。薪酬运行代码和迁移仍为 `f7b4bcbcacb7ccc8738aa7ffd47186e7efaa601a`，131 个清单行与上一候选逐字一致。两处固定原址继续提供该构建。最终预检、分片执行或原证据复用、合并树及主线回查随原 PR 留存。[逐列登记](../plans/517-jsonb-column-remediation.md#column-register) · [PR #95](https://github.com/jacksonlee411/CHNHCM-P/pull/95)
+
+## 8 职级与阶梯正式合入后的最终复验
+
+D 树的职级与阶梯合入后，将实际主线 `a4c6e560e25c80a80da8ca5c43e87d93b989246c` 合入 C 树。薪酬产品为 `5ce8ea7894031fb75bf233b7b5337904a6b8ab7a`。第 1 节的二十个原业务键、所属身份、读写方及对账方法继续适用。第 5 至 7 节分别保留主线合流前的逐列目录、原安全管理 00059 首败以及目录翻页和撤权的修复。[PR #94](https://github.com/jacksonlee411/CHNHCM-P/pull/94) · [上一候选](https://github.com/jacksonlee411/CHNHCM-P/blob/b74a9c2923258ffafafe98767b0ef96fd4d107df/docs/verification/data/227-compensation-relations/pay-final-checks.json) · [本轮实测](data/227-compensation-relations/pay-final-checks.json)
+
+| 评审 | 受评版本、触发及影响 | 处理与复验 |
+| --- | --- | --- |
+| 方案与来源 | D 已发布职级和阶梯原件。相同职级修订供多个来源使用，工资须继续取回当时采用。 | 以 D 实际提交 `f9d40cdb37e9b83d771048b23f6d3373176ac876`、原计划、按序阶梯及封存工资分别检查。四种升级次序均在本轮 96 个旧账本子例中实跑。申请晋升和录用候选职级、计划原适用范围及旧安全管理迁移另用专门用例检查。 |
+| 迁移和读写 | 在原 C 候选 `f7b4bcbcacb7ccc8738aa7ffd47186e7efaa601a` 上接入 D 的 00097。存储准入的当前全集、旧账本及 97 依赖 91 涉及同一段 SQL。 | 合入提交 `5ce8ea7894031fb75bf233b7b5337904a6b8ab7a` 保留完整旧账本、97 的前置及每张表的物理检查，重新生成 sqlc。保留两支的迁移、完整 131 行分工与两个归档计划。 |
+| 实库及业务 | 004 实际目录依次为 **20→10→5→0**，三批退出的完整列名分别为 10、5、5。 | PostgreSQL 17.10、18.6 分别新装和重跑。两份非空旧库分别在原始与主线对齐的账本上注入 18、10、2 条坏值，回滚、修正后同库重跑。208、58 份原件与各自成员相等。 |
+| 最终候选 | 在实际主线上复核 `5ce8ea7894031fb75bf233b7b5337904a6b8ab7a` 的直接消费者、固定实例以及不同安装次序。 | 30 份非空来源含 28 种不同的完整账本，逐份连续升级两次，原始收件、工资采用和待收状态一一核对。18 个原件与权限专项、3 个下游专项通过。六份浏览器规格覆盖 57 个不同用例，共实跑 67 次。 |
+
+按已发布的 D 来源和已完成薪酬迁移的 C 来源分别取回 208 份原件。两个方向均保留工资下发、原采用与顺序。两个历史样本各有 6 份职级来源、6 项修订，按原键内容相等。两库的阶梯样本均为空，另用独立业务样本在两个原来源共享同一修订时验证成员、排列和采用。[阶梯原成员实库用例](../../internal/bootstrap/staffing318_grade_upgrade_integration_test.go)
+
+96 个旧账本子例分三组，以本次产品逐名实跑通过。另在本次产品实测四类目录办理、录用预留、晋升撤销和统一更正，覆盖桌面和原生 200%。其中晋升、录用的两个原生倍率用例首次因本机缺少 `Xvfb` 在进入业务前停止。将 Ubuntu 的虚拟显示和 X11 工具解包到本次独立目录，运行 `python3 scripts/check-x11.py` 通过后，从新建实例按原用例取得业务结果。并发撤权检查连续三次得到 403 且写入为零。[两种交付次序、完整账本及跨域用例](data/227-compensation-relations/pay-grade-joined-checks.json) · [主线目录 20 列](data/227-compensation-relations/pay-current-base.tsv) · [00096 后 10 列](data/227-compensation-relations/pay-current-before-00102.tsv) · [00102 后 5 列](data/227-compensation-relations/pay-current-before-00103.tsv) · [00103 后零列](data/227-compensation-relations/pay-current-head.tsv)
+
+两处固定原址均备份上一构建、角色和数据库，再从备份实际恢复，并用正式 upgrader 连续升级两次。4380、4521 分别按原键核对 208、40 份原件。原地址各自核对 18 次按日与历史读取，4380 另核对 25 个工资书签、25 份原提交回执及两项拒读。记录中的最终候选、远端分片、合并树及主线 CI 随本分支 PR 发布。[工资原址](http://127.0.0.1:4380) · [配置原址](http://127.0.0.1:4521) · [逐笔工资采用](data/227-compensation-relations/pay-issuance-consumption.json) · [逐项浏览器实测](data/227-compensation-relations/pay-browser-regressions.json)
