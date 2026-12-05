@@ -1,6 +1,7 @@
 import { deskRow, readySingleCalendar } from './payroll225-support';
 import { request } from './dated-object-support';
 import { randomUUID } from 'node:crypto';
+import type { Locator } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
 import { entry, openPay, preparePay, postAwardFixture } from './compensation214-support';
 import { signIn } from './hire-fixture';
@@ -76,6 +77,27 @@ async function springPayroll(page: Page, sample: Awaited<ReturnType<typeof prepa
     }
   }
 }
+async function openAwardOriginal(page: Page, link: Locator, heading: string) {
+  const href = await link.getAttribute('href');
+  expect(href).toBeTruthy();
+  const params = new URL(href!, page.url()).searchParams;
+  const awardId = params.get('award'), revision = params.get('awardRevision');
+  expect(awardId).toBeTruthy();
+  expect(revision).toBeTruthy();
+  const [original] = await Promise.all([
+    page.waitForResponse((response) =>
+      response.request().method() === 'GET' &&
+      new URL(response.url()).pathname === '/api/v1/compensation/awards/' + awardId + '/revisions/' + revision,
+      { timeout: 30_000 },
+    ),
+    link.press('Enter'),
+  ]);
+  expect(original.status()).toBe(200);
+  expect(await original.json()).toMatchObject({ awardId, revision });
+  await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible({ timeout: 30_000 });
+  return href!;
+}
+
 async function sealMonth(
   page: Page,
   sample: Awaited<ReturnType<typeof preparePay>>,
@@ -97,11 +119,7 @@ async function sealMonth(
   await expect(page.getByText(value.id, { exact: true })).toBeVisible({ timeout: 30000 });
   const link = page.getByRole('link', { name: '查看基本工资核定原件', exact: true });
   await expect(link).toHaveCount(1);
-  const href = await link.getAttribute('href');
-  await link.press('Enter');
-  await expect(
-    page.getByRole('heading', { name: month === '2027-03' ? '首次定薪原件' : '调薪原件', exact: true }),
-  ).toBeVisible();
+  const href = await openAwardOriginal(page, link, month === '2027-03' ? '首次定薪原件' : '调薪原件');
   await page.getByRole('button', { name: '返回工资封存与更正', exact: true }).press('Enter');
   await expect(link).toBeFocused();
   return { href, id: value.id as string, url: page.url() };
@@ -258,22 +276,7 @@ for (const zoomed of [false, true]) {
         await other.close();
       }
       const award = page.getByRole('link', { name: '查看调薪核定' });
-      const awardLink = await award.getAttribute('href');
-      const location = new URL(awardLink!, page.url());
-      const awardId = location.searchParams.get('award');
-      const revision = location.searchParams.get('awardRevision');
-      expect(awardId).toBeTruthy();
-      expect(revision).toBeTruthy();
-      const original = page.waitForResponse((response) =>
-        response.request().method() === 'GET' &&
-        new URL(response.url()).pathname === '/api/v1/compensation/awards/' + awardId + '/revisions/' + revision,
-        { timeout: 30_000 },
-      );
-      await award.press('Enter');
-      const response = await original;
-      expect(response.status()).toBe(200);
-      expect(await response.json()).toMatchObject({ awardId, revision });
-      await expect(page.getByRole('heading', { name: '调薪原件', exact: true })).toBeVisible({ timeout: 30_000 });
+      const awardLink = await openAwardOriginal(page, award, '调薪原件');
       await button('返回调薪工作表').press('Enter');
       await expect(page.getByText('已确认', { exact: true })).toBeVisible();
       await expect(page.getByRole('link', { name: '查看调薪核定' })).toBeFocused();
