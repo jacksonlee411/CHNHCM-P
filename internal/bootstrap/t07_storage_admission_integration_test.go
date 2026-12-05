@@ -387,6 +387,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"quota_terminal", `ALTER TABLE staffing.quota_terminal DISABLE TRIGGER immutable_terminal`, `ALTER TABLE staffing.quota_terminal ENABLE TRIGGER immutable_terminal`},
 		{"member_reference_check", `ALTER TABLE staffing.job_grade_member DISABLE TRIGGER member_references`, `ALTER TABLE staffing.job_grade_member ENABLE TRIGGER member_references`},
 		{"staffing_table", `ALTER TABLE staffing.job RENAME TO t07_hidden_job`, `ALTER TABLE staffing.t07_hidden_job RENAME TO job`},
+		{"hierarchy_legacy_receipt", `ALTER TABLE staffing.position_hierarchy_terminal ADD COLUMN result text`, `ALTER TABLE staffing.position_hierarchy_terminal DROP COLUMN result`},
+		{"hierarchy_missing_actor_presence", `ALTER TABLE staffing.position_hierarchy_version RENAME operator_login_present TO hidden_presence`, `ALTER TABLE staffing.position_hierarchy_version RENAME hidden_presence TO operator_login_present`},
 		{"hierarchy_seal", `ALTER TABLE staffing.position_hierarchy_edge DISABLE TRIGGER sealed_version`, `ALTER TABLE staffing.position_hierarchy_edge ENABLE TRIGGER sealed_version`},
 		{"reporting_enterprise_unique", `ALTER TABLE staffing.position_hierarchy DROP CONSTRAINT position_hierarchy_enterprise_unique;
 		 CREATE INDEX position_hierarchy_enterprise_unique ON staffing.position_hierarchy(instance_id,enterprise_id)`,

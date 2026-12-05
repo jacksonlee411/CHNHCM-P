@@ -108,7 +108,12 @@ func (u *unit) SaveHierarchy(ctx context.Context, enterprise string, result s.Re
 	for _, edge := range edges {
 		batch.Queue("INSERT INTO staffing.position_hierarchy_edge(instance_id,hierarchy_id,source_id,child_id,parent_id,period) VALUES($1,$2,$3,$4,nullif($5,'')::uuid,daterange($6,nullif($7,'')::date,'[)'))", instance, root, source, edge.Child, edge.Parent, edge.Start, edge.End)
 	}
-	batch.Queue("INSERT INTO staffing.position_hierarchy_version VALUES($1,$2,$3,$4,$5,$6,$7)", instance, root, source, number, operator, u.now, result.SubmissionID)
-	batch.Queue("INSERT INTO staffing.position_hierarchy_outbox VALUES($1,$2,$3,$4)", instance, root, source, s.View{"type": "staffing.positionHierarchy.published", "hierarchyId": root, "sourceVersion": source, "versionNo": number})
+	batch.Queue(`INSERT INTO staffing.position_hierarchy_version
+		(instance_id,hierarchy_id,source_id,version_no,recorded_at,submission_id,operator_subject_id,
+		operator_display_name,operator_login,operator_kind,operator_identity_evidence,operator_display_name_present,operator_login_present)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true,true)`, instance, root, source, number, u.now, result.SubmissionID,
+		operator.SubjectID, operator.DisplayName, operator.Login, operator.Kind, operator.IdentityEvidence)
+	batch.Queue(`INSERT INTO staffing.position_hierarchy_outbox(instance_id,hierarchy_id,source_id,event_type)
+		VALUES($1,$2,$3,'staffing.positionHierarchy.published')`, instance, root, source)
 	return u.tx.SendBatch(ctx, batch).Close()
 }

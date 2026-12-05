@@ -222,6 +222,9 @@ func (u *unit) LockSubmission(ctx context.Context, k d.Kind, id string) error {
 	return u.guardLock(ctx, u.tx, false, "staffing.submission", string(k), u.store.Instance, u.guard.Principal().ID, id)
 }
 func (u *unit) Terminal(ctx context.Context, k d.Kind, id string) (out app.StoredResult, e error) {
+	if k == d.Kind(s.Hierarchy) {
+		return u.hierarchyTerminal(ctx, id)
+	}
 	var b []byte
 	e = u.tx.QueryRow(ctx, "SELECT digest,result FROM "+table(k)+"_terminal WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3", u.store.Instance, u.guard.Principal().ID, id).Scan(&out.Digest, &b)
 	if errors.Is(e, pgx.ErrNoRows) {
@@ -235,6 +238,9 @@ func (u *unit) Terminal(ctx context.Context, k d.Kind, id string) (out app.Store
 	return
 }
 func (u *unit) Close(ctx context.Context, k d.Kind, id string, digest []byte, result s.Result) error {
+	if k == d.Kind(s.Hierarchy) {
+		return u.closeHierarchy(ctx, id, digest, result)
+	}
 	b, e := json.Marshal(result)
 	if e != nil {
 		return e

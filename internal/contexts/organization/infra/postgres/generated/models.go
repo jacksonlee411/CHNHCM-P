@@ -3302,29 +3302,44 @@ type StaffingPositionHierarchyNode struct {
 }
 
 type StaffingPositionHierarchyOutbox struct {
-	InstanceID  string
-	HierarchyID string
-	SourceID    string
-	Event       []byte
+	InstanceID      string
+	HierarchyID     string
+	SourceID        string
+	EventType       *string
+	OriginalPurpose *string
 }
 
 type StaffingPositionHierarchyTerminal struct {
-	InstanceID   string
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Result       []byte
-	ClosedAt     pgtype.Timestamptz
+	InstanceID      string
+	SubjectID       string
+	SubmissionID    string
+	Digest          []byte
+	ClosedAt        pgtype.Timestamptz
+	Outcome         string
+	HierarchyID     *string
+	SourceID        *string
+	Action          *string
+	FailureStatus   *int32
+	FailureCode     *string
+	FailureMessage  *string
+	FailureField    *string
+	OriginalPurpose *string
 }
 
 type StaffingPositionHierarchyVersion struct {
-	InstanceID   string
-	HierarchyID  string
-	SourceID     string
-	VersionNo    int64
-	Operator     []byte
-	RecordedAt   pgtype.Timestamptz
-	SubmissionID string
+	InstanceID                 string
+	HierarchyID                string
+	SourceID                   string
+	VersionNo                  int64
+	RecordedAt                 pgtype.Timestamptz
+	SubmissionID               string
+	OperatorSubjectID          *string
+	OperatorDisplayName        *string
+	OperatorLogin              *string
+	OperatorKind               *string
+	OperatorIdentityEvidence   *string
+	OperatorDisplayNamePresent bool
+	OperatorLoginPresent       bool
 }
 
 type StaffingPositionIntake struct {

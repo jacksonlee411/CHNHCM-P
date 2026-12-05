@@ -533,8 +533,10 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[93::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[93,98]::bigint[]
           OR ($1 AND (
+            versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[93::bigint]
+            OR
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
@@ -591,6 +593,26 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND (32=ANY(versions) OR to_regclass('organization.legal_purpose_source') IS NULL)
                 AND to_regclass('organization.legal_purpose_terminal') IS NULL)
           )))
+          AND NOT EXISTS (
+              SELECT FROM (VALUES
+                ('version','operator','jsonb',true,true),('outbox','event','jsonb',true,true),('terminal','result','jsonb',true,true),
+                ('version','operator_subject_id','uuid',false,false),('version','operator_display_name','text',false,false),
+                ('version','operator_login','text',false,false),('version','operator_kind','text',false,false),
+                ('version','operator_identity_evidence','text',false,false),
+                ('version','operator_display_name_present','boolean',false,true),('version','operator_login_present','boolean',false,true),
+                ('outbox','event_type','text',false,false),('outbox','original_purpose','text',false,false),
+                ('terminal','outcome','text',false,true),('terminal','hierarchy_id','uuid',false,false),
+                ('terminal','source_id','uuid',false,false),('terminal','action','text',false,false),
+                ('terminal','failure_status','integer',false,false),('terminal','failure_code','text',false,false),
+                ('terminal','failure_message','text',false,false),('terminal','failure_field','text',false,false),
+                ('terminal','original_purpose','text',false,false)) col(tbl,name,kind,legacy,required)
+              LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('staffing.position_hierarchy_' || col.tbl)
+                AND a.attname=col.name AND NOT a.attisdropped
+              WHERE CASE WHEN 22=ANY(versions) AND col.legacy<>(98=ANY(versions))
+                         THEN a.attname IS NULL OR a.atttypid<>col.kind::regtype OR a.attnotnull<>col.required
+                         ELSE a.attname IS NOT NULL END)
+          AND (98=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE
+                conrelid=to_regclass('staffing.position_hierarchy_terminal') AND conname='hierarchy_receipt_source' AND convalidated)
           AND NOT EXISTS (
               SELECT FROM (VALUES ('fact','jsonb',true),('person_category','text',false),
                 ('assignment_purpose','text',false),('assignment_mode','text',false)) col(name,kind,legacy)

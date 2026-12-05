@@ -138,7 +138,7 @@ func TestStaffing312Hierarchy(t *testing.T) {
 	h.b.call("GET", base+"reporting?purpose=functional", nil, "", 400)
 	h.b.call("POST", base+"reporting/publish?purpose=functional", body(v3, jan, child, first), foundation.NewID(), 400)
 	original := reader.call("GET", base+"reporting?businessAt="+apr+"&sourceVersion="+v1, nil, "", 200)
-	if _, present := original["purpose"]; present || h.f.scalar("SELECT count(*) FROM staffing.position_hierarchy_outbox WHERE event ? 'purpose'") != 0 {
+	if _, present := original["purpose"]; present || h.f.scalar("SELECT count(*) FROM staffing.position_hierarchy_outbox WHERE original_purpose IS NOT NULL OR event_type IS DISTINCT FROM 'staffing.positionHierarchy.published'") != 0 {
 		t.Fatal("管理汇报读取或新发布事件仍包含用途字段")
 	}
 	if len(original["nodes"].([]any)) != 4 {

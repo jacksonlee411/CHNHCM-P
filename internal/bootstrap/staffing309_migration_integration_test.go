@@ -262,12 +262,7 @@ func TestReportingOnlyMigration(t *testing.T) {
 			must(t, err)
 			_, err = pool.Exec(ctx, "INSERT INTO staffing.position_hierarchy_outbox VALUES($1,$2,$3,jsonb_build_object('purpose',$4::text))", instance, root, source, purpose)
 			must(t, err)
-			snapshot := func() string {
-				var facts string
-				must(t, pool.QueryRow(ctx, `SELECT row_to_json(v)::text||e.event::text FROM staffing.position_hierarchy_version v JOIN staffing.position_hierarchy_outbox e USING(instance_id,hierarchy_id,source_id) WHERE v.source_id=$1`, source).Scan(&facts))
-				return facts
-			}
-			before := snapshot()
+			before := hierarchyPublicationForUpgrade(t, pool, source, true)
 			err = bootstrap.Migrate(ctx, pool, migrationfiles.Files)
 			must(t, err)
 			must(t, bootstrap.CheckCurrentStorage(ctx, pool))
@@ -280,7 +275,7 @@ func TestReportingOnlyMigration(t *testing.T) {
 			}
 			if scenario == "reporting" {
 				wantVersions = 1
-				if before != snapshot() {
+				if before != hierarchyPublicationForUpgrade(t, pool, source, false) {
 					t.Fatal("管理汇报的发布来源或事件变化")
 				}
 			}
