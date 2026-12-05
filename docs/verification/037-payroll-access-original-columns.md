@@ -158,3 +158,20 @@ make smoke SMOKE_PROFILE=purpose-payroll-b94-037-a SMOKE_FIXED_WEB=1 "SMOKE_ARGS
 从两处原址复查后分别备份原程序、配置与实库。两份备份在独立库恢复后连续两次运行正式 upgrader，分别逐行复核 370 张业务和审计表。4627 原有 17,521 行，4631 原有 20,118 行，两份恢复库只增加 00094 一条账本。更新两个原址到 `18949941cba12386eec3af61825686efeae997d2` 后，API 构建摘要同为 `fb09cb4522144948077519445d6271bf139355bf5bae0c738b6aea4aff7b4d86`。原库均保留全部旧行，各增加一条账本、四条登录审计，两份系统目录均与 104 列新装库逐字相同。
 
 管理员从原授权书签查回所属账户。036-both 从原试算号查回四月 733.33 元、六月 8,000.00 元及两组 4,800.00 / 3,200.00 元。更新前后原书签结果逐项相同。A 负责在下一次更新或用户验收结束时复查两份持久环境及其仓外恢复资料。[4627 · x03-manual-a，API 8627、DB 54627](http://127.0.0.1:4627) · [4631 · x03-sample-031-a，API 8631、DB 54631](http://127.0.0.1:4631)
+
+## 7 并发办理的授权读取
+
+候选 `7c7174bbe345dcf772f465784bf9856c6c62fcce` 在 `fb3df251b92df62951724e4992fae825471a325a` 上通过静态检查、旧库与浏览器前置及 16 个浏览器分片。9 个集成分片中 3 个成功、4 个失败，另有 2 个被取消。部门并发读取有请求未能及时进入 12 个事务槽，复制授予后的部门更正预览得到 503，20 名职务目录读者并发办理时导航超时。独立叶节点写入、等待锁时授权到期和固定截止的会话也有首败。部分分片随后到达 Go 包的 20 分钟时限。原分片记录保留，后续复验沿用原业务时限和锁顺序。[首次远端运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47480042150)
+
+在本机用同一组正常 HTTP 请求复现部门并发和部门预览问题，职务并发当次通过。主线原程序对照的三个用例均通过。在刚使用正常办理入口复制授权的 PostgreSQL 18.6 库中，管理员和得到同样授权的经办人各返回 222 条。执行计划显示同一组角色版本被重复扫描 222 次。在其中一次执行中，经办人读取为 175.76 毫秒，函数内对同一组版本作关联后为 7.75 毫秒。此项为同一输入的单次查询测量，完整请求的并发验收另计。
+
+`720ea379ec59353d3c4c621c3729e806f3c8cd64` 随 00111 交付。按主体取回授权的操作继续使用同一条 SQL 在事务中按序锁住角色、范围和字段版本，Go 根据锁到的实际值、时刻及原授权判断。限定查询计划的设置只在该调用内生效。管理页展示原授予的起日类型时直接取原命令的具名布尔字段。逐项复核两份升级库中的 4 个主体、3 类范围、343 行授权投影，其中 10 行含计薪归属。用原查询逐行双向相减，两份资料的新增和缺失均为零，分别传入无对应授权的实例和主体组合，结果均为空。以实际应用角色分别在两组相反的事务设置下调用，返回后的设置均与进入前相等。[00111](../../db/migrations/00111_access_subject_grant_read.sql) · [当前授权查询](../../db/queries/access/queries.sql) · [原授予的读取](../../internal/contexts/access/infra/postgres/management_reads.go)
+
+在 A 先行 00109 的 104 列旧库，370 表 3,384 行原值全部保留，只增加一条账本。在含 00094 的主线 128 列旧库，325 表 3,160 行全部保留，只增加 A 的七条账本。两个老库和独立新装库均两次执行正式 upgrader，结果目录仍为同一份 104 列。00111 只增加授权读取入口，退出的完整列仍是 A 的 22 个基线列和 2 个增项。[004 目录](data/037-column-remediation/after-00089-00093-00094-00109.tsv)
+
+修复提交上实跑 16 个 DB/API 根。首组在两个包分别通过 6 和 3 个，耗时 162.255 秒和 50.800 秒。部门 20 个独立会话经 12 条连接处理，两次 SQL 锁等待和一次连接池等待被取消，另外 17 次读取成功，随后写入在 315 毫秒内恢复。第二组 7 个根通过，耗时 176.986 秒，覆盖其余首败、原 00058 和原 00059 升级、范围原件损坏及准入。删除 00111 账本或移走读取函数的两个反例均拒绝业务接入和迁移。两组合计复验了旧远端日志中实际失败的全部 11 个测试根。[并发边界](../../internal/bootstrap/department_capacity_saturation_integration_test.go) · [授权到期](../../internal/bootstrap/access027_integration_test.go) · [旧账本与损坏反例](../../internal/bootstrap/t07_storage_admission_integration_test.go)
+
+```sh
+go test -tags=integration -timeout=22m -count=1 -v -p=1 -run '^(TestDepartmentCapacitySaturationCancellationAndRecovery|TestStaffing307HTTPAdmissionIdentityAndConcurrentReads|TestDepartmentPreview133ScopedFactsAndReverseQualification|TestAccess027AssignmentOrderAndExpiry|TestDepartmentIndependentLeafWritesProtectNewIncomingEdge|TestDepartmentReadProjectionCurrentScopeWithoutPersistentDecisions|TestDepartmentV07GuardBudgetWithoutDatabaseLockTimer|TestT07SessionTouchDoesNotExtendAbsoluteExpiry|TestPayrollAttribution036)$' ./internal/bootstrap ./tests/integration
+go test -tags=integration -timeout=25m -count=1 -v -run '^(TestIndependentTL207RealSubmissionLockTimeout|TestStaffing307FamilyWriteRaces|TestStaffing309EnterpriseBothLockOrders|TestPayrollScopeColumnRecovery037|TestAccessManagementUpgradeRetainsRevokedAssignments|TestAccessManagementUpgradeFromOriginal59|TestT07ExactCurrentMigrationSetAdmission)$' ./internal/bootstrap
+```
