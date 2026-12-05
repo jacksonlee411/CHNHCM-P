@@ -29,14 +29,14 @@ func (st *Store) assignmentPositionUsage(ctx context.Context, instance, position
 	// The Employee hire, transfer, secondary and recruiting paths consume these
 	// rules. Another category or purpose cannot take over this position's quota.
 	rows, e := tx.Query(ctx, `WITH current_policy AS (
-    SELECT x.version FROM staffing.position p JOIN staffing.assignment_policy_source x ON (x.instance_id,x.owner_id)=(p.instance_id,p.enterprise_id)
+    SELECT x.instance_id,x.owner_id,x.version FROM staffing.position p JOIN staffing.assignment_policy_source x ON (x.instance_id,x.owner_id)=(p.instance_id,p.enterprise_id)
     WHERE p.instance_id=$1 AND p.id=$2 ORDER BY x.sequence DESC LIMIT 1)
  SELECT lower(applicable)::text,coalesce(upper(applicable)::text,'')
- FROM current_policy x JOIN staffing.assignment_policy_member m USING(version)
+ FROM current_policy x JOIN staffing.assignment_policy_member m USING(instance_id,owner_id,version)
  CROSS JOIN LATERAL (SELECT m.period * daterange($3::date,nullif($4,'')::date,'[)') AS applicable) p
  WHERE m.instance_id=$1 AND NOT isempty(applicable)
-   AND m.fact->>'category'='Employee' AND m.fact->>'purpose' IN ('hire','transfer','secondary','recruit')
-   AND m.fact->>'mode' IN ('PositionExempt','PositionCounted')`, instance, position, c.From, c.Until)
+   AND m.person_category='Employee' AND m.assignment_purpose IN ('hire','transfer','secondary','recruit')
+   AND m.assignment_mode IN ('PositionExempt','PositionCounted')`, instance, position, c.From, c.Until)
 	if e != nil {
 		return out, e
 	}
