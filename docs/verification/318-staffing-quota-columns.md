@@ -37,3 +37,11 @@
 按用户指定仅更新公共 D 树 `m01-profile-current-d`，Web [45317](http://127.0.0.1:45317)，API 45318，DB 48317。原环境最高 00077。数据库和原构建备份保留在该 profile 仓外备份目录 `318-45317-MxBFXw`。数据库备份 SHA-256 为 `4af8dc5d17a83e1b5573c6db78d529d1e6ee95a237c74c29fec2d0d15be53483`，已在独立库做恢复和连续两次升级。固定库通过 `CHNHCM_LOCAL_PROFILE=m01-profile-current-d python3 scripts/local-bu.py up --fixed-web` 更新。原管理员和只读者各有六项升级前后 HTTP 对照。两人在 1440×900 的 Chromium 由原入口打开“地址类型验收样本”的同一员工书签，管理员另打开原“宿舍地址（验收）”。员工 ID 为 `04bf4168-4148-4343-8428-59d3c83fb29b`。
 
 固定库原有职级、阶梯和额度来源均为零，两名原用户在三个入口均返回 403。固定库证明原有页面与权限，额度办理和历史由上文两套非空独立库验证。固定服务、数据及恢复备份归 D 树保留，复查节点为下批升级或用户验收。18 个职级及阶梯字段另批验收。
+
+## 5 接入 00089 后的复验
+
+主线合入工时与缺勤原件迁移后，D 树在 `c5ad1615b0a3253a95ecd6dee97620a2d0fcfd3f` 纳入 `75ad6c99f27e06cdf434ac8bc52f9298b8b40398`。复核双方的账本准入、触发器、三个 sqlc 包、逐列登记及原验证记录。重新生成 sqlc 后核对程序差异。上一轮 `03242cad9ceefb4f4b407841cc06fa5fe1dd6b60` 的两个数据库前置已通过，浏览器计划十项，在主线前进后中止并回收了该轮临时环境。
+
+两条升级路径分别使用原岗位样本的副本。路径一从主线 00089 正式程序出发，执行合流 upgrader 两次。004 清单由 130 降为 126，只退出本批的四个额度列。路径二从 00001–00088 加 00091 的正式程序出发，顺序补齐 00089 并同库重跑。004 清单由 127 降为 126，差集只有 `worktime.publication.fact`。两库各对账 14 个原来源、14 个原事件、22 份原回执及 10 条当前记录。两条路径各 47 次原主体和只读者的办理结果及原来源响应全部相同。两库的终态目录完全一致。[双向逐行与 HTTP 摘要](data/318-staffing-columns/quota-worktime-upgrade.json) · [两迁移合流后的目录](data/318-staffing-columns/after-00089-and-00091.tsv) · [额度旧值形态及缺键计数](data/318-staffing-columns/quota-shapes.tsv)
+
+在 `03242ca` 额外运行原到岗、留任占编和接续占编三个 DB/API 消费用例，均已通过。独立 Chromium 的 1440×900 岗位核编、部门同日调剂只读查回及双管理员保存通过。五项用例首轮有两项超时，岗位核编的读者登录停在根路径，记录删除的末段查询达到整例 90 秒。两项均在同一构建、同库、原断言下单独复验通过。所用选择为 `staffing313.spec.ts`、`staffing315.spec.ts` 和 `staffing315-allocation.spec.ts` 中对应的五项中文标题。合流后另以 `go test -tags=integration -timeout=20m -v ./internal/bootstrap -run '^Test(Staffing318(QuotaUpgrade|OriginalPositionQuota)|WorktimePublicationColumns.*)$'` 实测两个额度升级和非空工时原件升级。
