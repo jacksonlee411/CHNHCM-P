@@ -472,7 +472,7 @@ func TestAccessDirectedGrantExpiryDenialAndRoleChanges(t *testing.T) {
 	immediate := m.grant(directory, other, "duty", nil)
 	otherPath := "/api/v1/persons/" + other
 	m.clerk.call("GET", otherPath, nil, "", 200)
-	if m.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1 AND revision=1 AND command->>'StartsOnIssue'='true'", immediate) != 1 {
+	if m.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1 AND revision=1 AND EXISTS(SELECT FROM access.assignment_input i WHERE (i.instance_id,i.request_id)=(access.grant_revision.instance_id,access.grant_revision.request_id) AND i.starts_on_issue)", immediate) != 1 {
 		t.Fatal("management did not retain the immediate start selected at issue")
 	}
 	m.revoke(immediate)

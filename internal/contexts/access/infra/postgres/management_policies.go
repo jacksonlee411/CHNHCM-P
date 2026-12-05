@@ -360,7 +360,7 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 			return "", e
 		}
 		id = foundation.NewID()
-		_, e := m.tx.Exec(m.ctx, `INSERT INTO access.management_mandate(instance_id,id,principal_id,owner_id,rights,role_id,scope_id,fields_id,max_proxy_days,valid_until,pay_scope,attribution) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, m.instance, id, a.ID, l.Owner, l.Rights, l.Role, l.Scope, l.Fields, l.MaxProxyDays, l.Until, l.PayScope, l.Attribution)
+		_, e := m.tx.Exec(m.ctx, `INSERT INTO access.management_mandate(instance_id,id,principal_id,owner_id,rights,role_id,scope_id,fields_id,max_proxy_days,valid_until,salary_selection_id,attribution_selection_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,access.capture_salary($1,NULL,$2,NULL,$11::jsonb),access.capture_attribution($1,NULL,$2,NULL,$12::jsonb))`, m.instance, id, a.ID, l.Owner, l.Rights, l.Role, l.Scope, l.Fields, l.MaxProxyDays, l.Until, l.PayScope, l.Attribution)
 		if e != nil {
 			return "", e
 		}

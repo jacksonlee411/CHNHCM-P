@@ -77,7 +77,7 @@ func (g *guard) queryRules(ctx context.Context) ([]queryRule, error) {
 	// for audit, while explicit schedules and all expirations follow database time.
 	rows, err := g.tx.Query(ctx, `SELECT op.action,s.scope_kind,s.scope_id::text,f.read_fields,t.person_ids::text[],coalesce(t.employer_id::text,''),coalesce(t.department_id::text,''),
  coalesce(t.assignment_id::text,''),coalesce(t.plan_id::text,''),t.denied,coalesce(t.source_version::text,''),coalesce(t.item_id::text,''),
- b.valid_from,b.valid_until,t.pay_scope,r.actions,f.write_fields,a.source IN ('migration','development')
+ b.valid_from,b.valid_until,access.salary_selection_value(t.instance_id,t.salary_selection_id),r.actions,f.write_fields,a.source IN ('migration','development')
  FROM access.grant_configuration_period b JOIN access.query_target t USING(instance_id,grant_id)
  JOIN access.grant_assignment a USING(instance_id,grant_id)
  JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(b.instance_id,'role',b.role_id)
@@ -85,7 +85,7 @@ func (g *guard) queryRules(ctx context.Context) ([]queryRule, error) {
  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(b.instance_id,'fields',b.fields_id)
  CROSS JOIN LATERAL unnest(r.actions) op(action)
  WHERE b.instance_id=$1 AND b.principal_id=$2 AND b.operation<>'revoke' AND b.purpose=t.purpose
- AND (s.scope_kind='assignment_population')=coalesce(t.pay_scope->>'planMode'='none',false)
+ AND (s.scope_kind='assignment_population')=coalesce((SELECT sc.plan_mode FROM access.salary_selection sc WHERE (sc.instance_id,sc.selection_id)=(t.instance_id,t.salary_selection_id))='none',false)
  AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, g.p.InstanceID, g.p.ID)
 	if err != nil {
 		return nil, err

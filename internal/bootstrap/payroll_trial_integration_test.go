@@ -337,9 +337,14 @@ func TestPayrollTrialOrderedCorrections(t *testing.T) {
 	// Use a pending Inbox row to model the transport discrepancy with the real M09 source.
 	fork := x.award("ADJUST", "2027-06-01", "13000", nil)
 	forkRef := src(fork)
-	x.f.exec(`INSERT INTO payroll.inbox(instance_id,source_id,version,delivery_id,envelope)
-	SELECT instance_id,assignment_id,version,delivery_id,jsonb_set(envelope,'{original,amount}','"13001.00"'::jsonb)
-	FROM compensation.award_delivery WHERE instance_id=$1 AND delivery_id=$2`, x.f.instance, forkRef["deliveryId"])
+	x.f.exec(`WITH source AS (
+            SELECT instance_id,assignment_id,version,delivery_id,jsonb_set(envelope,'{original,amount}','"13001.00"'::jsonb) AS content
+            FROM compensation.award_delivery WHERE instance_id=$1 AND delivery_id=$2
+        ), head AS (
+            INSERT INTO payroll.inbox(instance_id,source_id,version,delivery_id)
+            SELECT instance_id,assignment_id,version,delivery_id FROM source RETURNING instance_id,delivery_id
+        ) SELECT payroll.received_delivery_store(s.instance_id,s.delivery_id,s.content)
+        FROM source s JOIN head USING(instance_id,delivery_id)`, x.f.instance, forkRef["deliveryId"])
 	x.b.call("POST", x.term+"/receive", forkRef, "", 409)
 	if x.f.scalar("SELECT adopted FROM payroll.progress") != 5 || x.f.scalar("SELECT count(*) FROM payroll.delivery_conflict") != 2 {
 		t.Fatal("同身份异额的输入未被隔离")

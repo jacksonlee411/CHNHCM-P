@@ -533,17 +533,20 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[92,101]::bigint[]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,88)::bigint) || ARRAY[92,101,106,107,108,109]::bigint[]
           OR ($1 AND (
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,92,101]::bigint[]
+              AND versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,92,101,106,107,108,109]::bigint[]
               AND (NOT (82=ANY(versions)) OR 80=ANY(versions))
               AND (NOT (86=ANY(versions)) OR 82=ANY(versions))
               AND (NOT (88=ANY(versions)) OR 86=ANY(versions))
               AND (NOT (85=ANY(versions)) OR 83=ANY(versions))
-              AND (NOT (87=ANY(versions)) OR 85=ANY(versions)))
+              AND (NOT (87=ANY(versions)) OR 85=ANY(versions))
+              AND (NOT (107=ANY(versions)) OR 88=ANY(versions))
+              AND (NOT (108=ANY(versions)) OR 107=ANY(versions))
+              AND (NOT (109=ANY(versions)) OR 88=ANY(versions)))
             OR
             -- Released A and C ledgers, including intermediate states of their upgrades.
             versions=ARRAY(SELECT generate_series(1,75)::bigint) || ARRAY[77::bigint]
@@ -633,13 +636,41 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 'cost.journal','cost.settlement_inbox']) t(rel) WHERE (101=ANY(versions))<>EXISTS
             (SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel) AND tgname='complete_members' AND tgenabled='O'
               AND tgdeferrable AND tginitdeferred))
+          AND NOT EXISTS (SELECT FROM (VALUES ('payroll.inbox','envelope',70,'payroll.received_delivery'),
+            ('payroll.adoption','mappings',70,'payroll.adoption_basis'),('payroll.bonus_adoption','fact',78,'payroll.adopted_bonus'))
+            r(rel,col,origin,typed) WHERE (origin=ANY(versions) AND NOT 106=ANY(versions))<>EXISTS
+              (SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname=col AND atttypid='jsonb'::regtype AND NOT attisdropped)
+            OR (106=ANY(versions))<>EXISTS (SELECT FROM pg_trigger WHERE tgrelid=to_regclass(typed) AND tgname='immutable_fact' AND tgenabled='O'))
+          AND NOT EXISTS (SELECT FROM (VALUES ('payroll.received_delivery_part','plan_source','uuid'),
+            ('payroll.adopted_mapping','revision','uuid'),('payroll.adopted_bonus','amount_cents','bigint')) c(rel,col,typ)
+            WHERE (106=ANY(versions))<>EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname=col AND atttypid=typ::regtype AND NOT attisdropped))
+          AND NOT EXISTS (SELECT FROM (VALUES ('payroll.group_revision','details','payroll.group_original'),
+            ('payroll.membership_revision','details','payroll.membership_original'),('payroll.setup_receipt','result','payroll.membership_share'))
+            r(rel,col,typed) WHERE (73=ANY(versions) AND NOT 107=ANY(versions))<>EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel)
+              AND attname=col AND atttypid='jsonb'::regtype AND NOT attisdropped) OR (107=ANY(versions))<>(to_regclass(typed) IS NOT NULL))
+          AND NOT EXISTS (SELECT FROM (VALUES ('payroll.trial','result',70,'payroll.trial_original'),
+            ('payroll.settlement_candidate','fact',75,'payroll.candidate_trial'),('payroll.sealed_result','fact',75,'payroll.seal_original'),
+            ('payroll.payslip','fact',75,'payroll.slip_original'),('payroll.settlement_receipt','fact',75,'payroll.candidate_net'))
+            r(rel,col,origin,typed) WHERE (origin=ANY(versions) AND NOT 108=ANY(versions))<>EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel)
+              AND attname=col AND atttypid='jsonb'::regtype AND NOT attisdropped) OR (108=ANY(versions))<>(to_regclass(typed) IS NOT NULL))
+          AND NOT EXISTS (SELECT FROM (VALUES ('access.assignment_input','input_selection_owner'),
+            ('access.query_target','complete_query_selection')) safeguard(rel,name)
+            WHERE (109=ANY(versions))<>EXISTS (SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel)
+              AND tgname=name AND tgenabled='O' AND tgdeferrable AND tginitdeferred))
+          AND (58=ANY(versions) AND NOT 109=ANY(versions))=EXISTS (SELECT FROM pg_attribute
+            WHERE attrelid=to_regclass('access.grant_revision') AND attname='command' AND atttypid='jsonb'::regtype AND NOT attisdropped)
+          AND NOT EXISTS (SELECT FROM (VALUES ('access.salary_selection','plan_mode','text'),('access.attribution_selection','payer_id','uuid'),
+            ('access.attribution_group','id','uuid'),('access.assignment_input','expected_revision','bigint'),
+            ('access.grant_assignment','attribution_selection_id','uuid'),('access.management_mandate','salary_selection_id','uuid'),
+            ('access.management_mandate','attribution_selection_id','uuid'),('access.query_target','salary_selection_id','uuid')) b(rel,col,typ)
+            WHERE (109=ANY(versions))<>EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname=col AND atttypid=typ::regtype AND NOT attisdropped))
           -- tgtype 25 is the AFTER ROW trigger for UPDATE and DELETE.
           AND (88=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate')
             AND tgname='immutable_management_mandate' AND tgtype=25 AND tgenabled='O' AND tgfoid=to_regprocedure('access.protect_management_mandate()'))
           AND (86=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate') AND tgname='population_mandate' AND tgenabled='O')
           AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['access.grant_assignment','access.management_mandate']) rel
-            WHERE (80=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname='attribution' AND atttypid='jsonb'::regtype AND NOT attisdropped))
+            WHERE (80=ANY(versions) AND NOT 109=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname='attribution' AND atttypid='jsonb'::regtype AND NOT attisdropped))
           AND (81=ANY(versions))=(to_regclass('recruiting.offer_query') IS NOT NULL)
           AND NOT EXISTS (
             SELECT FROM (VALUES ('attributes','jsonb',true),('issuing_country_adoption','jsonb',true),
@@ -651,8 +682,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             WHERE CASE WHEN 31=ANY(versions) AND col.legacy<>(87=ANY(versions))
                        THEN a.atttypid IS DISTINCT FROM col.typ::regtype ELSE a.attname IS NOT NULL END)
           AND (82=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.trial') AND attname='save_order' AND atttypid='bigint'::regtype AND NOT attisdropped)
-          AND ((76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
-            AND (76=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.management_mandate') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
+          AND ((76=ANY(versions) AND NOT 109=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.query_target') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
+            AND (76=ANY(versions) AND NOT 109=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.management_mandate') AND attname='pay_scope' AND atttypid='jsonb'::regtype AND NOT attisdropped)
             AND (76=ANY(versions))=(to_regprocedure('access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL))
           AND NOT EXISTS (SELECT FROM (VALUES
             ('worktime.publication','immutable_publication'),('payroll.time_adoption','immutable_time_adoption'),

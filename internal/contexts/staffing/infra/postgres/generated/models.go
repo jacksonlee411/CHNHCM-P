@@ -13,6 +13,84 @@ type AccessAppointmentIssuerFixture struct {
 	PrincipalID string
 }
 
+type AccessAssignmentInput struct {
+	InstanceID         string
+	RequestID          string
+	Operation          pgtype.Text
+	ID                 pgtype.UUID
+	Subject            pgtype.UUID
+	Actor              pgtype.UUID
+	ExpectedRevision   pgtype.Int8
+	TargetVersion      pgtype.UUID
+	QueryTarget        pgtype.UUID
+	StartsOnIssue      pgtype.Bool
+	BindingRole        pgtype.UUID
+	BindingScope       pgtype.UUID
+	BindingFields      pgtype.UUID
+	Source             pgtype.Text
+	Purpose            pgtype.Text
+	ValidFrom          pgtype.Timestamptz
+	ValidFromFraction  pgtype.Numeric
+	ValidFromZone      pgtype.Text
+	ValidUntil         pgtype.Timestamptz
+	ValidUntilFraction pgtype.Numeric
+	ValidUntilZone     pgtype.Text
+	SalarySelection    pgtype.UUID
+	PayrollSelection   pgtype.UUID
+}
+
+type AccessAttributionGroup struct {
+	InstanceID         string
+	SelectionID        string
+	Position1          int32
+	MemberCount        int32
+	ID                 pgtype.UUID
+	Revision           pgtype.Text
+	Code               pgtype.Text
+	Name               pgtype.Text
+	Measure            pgtype.Text
+	Path               pgtype.Text
+	Unit               pgtype.Text
+	UnitName           pgtype.Text
+	Children           pgtype.Bool
+	MayIncludeChildren pgtype.Bool
+}
+
+type AccessAttributionSelection struct {
+	InstanceID                   string
+	SelectionID                  string
+	PayerID                      pgtype.UUID
+	PayerRevision                pgtype.Text
+	PayerCode                    pgtype.Text
+	PayerName                    pgtype.Text
+	PayerMeasure                 pgtype.Text
+	PayerPath                    pgtype.Text
+	PayerUnit                    pgtype.Text
+	PayerUnitName                pgtype.Text
+	PayerChildren                pgtype.Bool
+	PayerMayIncludeChildren      pgtype.Bool
+	DefinitionID                 pgtype.UUID
+	DefinitionRevision           pgtype.Text
+	DefinitionCode               pgtype.Text
+	DefinitionName               pgtype.Text
+	DefinitionMeasure            pgtype.Text
+	DefinitionPath               pgtype.Text
+	DefinitionUnit               pgtype.Text
+	DefinitionUnitName           pgtype.Text
+	DefinitionChildren           pgtype.Bool
+	DefinitionMayIncludeChildren pgtype.Bool
+	GroupsCount                  pgtype.Int4
+}
+
+type AccessAuthorizationSelection struct {
+	InstanceID     string
+	SelectionID    string
+	Kind           string
+	GrantID        pgtype.UUID
+	MandateID      pgtype.UUID
+	CommandRequest pgtype.UUID
+}
+
 type AccessBoundPermission struct {
 	InstanceID  string
 	GrantID     string
@@ -106,15 +184,15 @@ type AccessEmploymentSuccessionFixture struct {
 }
 
 type AccessGrantAssignment struct {
-	InstanceID  string
-	GrantID     string
-	PrincipalID string
-	Source      string
-	Purpose     string
-	ValidFrom   pgtype.Timestamptz
-	ValidUntil  pgtype.Timestamptz
-	Revision    int64
-	Attribution []byte
+	InstanceID             string
+	GrantID                string
+	PrincipalID            string
+	Source                 string
+	Purpose                string
+	ValidFrom              pgtype.Timestamptz
+	ValidUntil             pgtype.Timestamptz
+	Revision               int64
+	AttributionSelectionID pgtype.UUID
 }
 
 type AccessGrantConfigurationPeriod struct {
@@ -145,7 +223,6 @@ type AccessGrantRevision struct {
 	ActorID    pgtype.UUID
 	RecordedAt pgtype.Timestamptz
 	RequestID  pgtype.UUID
-	Command    []byte
 }
 
 type AccessHireIdentityFixture struct {
@@ -154,22 +231,22 @@ type AccessHireIdentityFixture struct {
 }
 
 type AccessManagementMandate struct {
-	InstanceID   string
-	ID           string
-	PrincipalID  string
-	OwnerID      string
-	Rights       []string
-	RoleID       string
-	ScopeID      string
-	FieldsID     string
-	RoleKind     pgtype.Text
-	ScopeKind    pgtype.Text
-	FieldsKind   pgtype.Text
-	MaxProxyDays int32
-	ValidUntil   pgtype.Timestamptz
-	RevokedAt    pgtype.Timestamptz
-	PayScope     []byte
-	Attribution  []byte
+	InstanceID             string
+	ID                     string
+	PrincipalID            string
+	OwnerID                string
+	Rights                 []string
+	RoleID                 string
+	ScopeID                string
+	FieldsID               string
+	RoleKind               pgtype.Text
+	ScopeKind              pgtype.Text
+	FieldsKind             pgtype.Text
+	MaxProxyDays           int32
+	ValidUntil             pgtype.Timestamptz
+	RevokedAt              pgtype.Timestamptz
+	SalarySelectionID      pgtype.UUID
+	AttributionSelectionID pgtype.UUID
 }
 
 type AccessManagementPublication struct {
@@ -341,19 +418,19 @@ type AccessQueryPermission struct {
 }
 
 type AccessQueryTarget struct {
-	InstanceID      string
-	GrantID         string
-	Purpose         string
-	PersonIds       []string
-	EmployerID      pgtype.UUID
-	DepartmentID    pgtype.UUID
-	AssignmentID    pgtype.UUID
-	PlanID          pgtype.UUID
-	Denied          bool
-	SourceVersion   pgtype.UUID
-	ItemID          pgtype.UUID
-	SelectedVersion pgtype.UUID
-	PayScope        []byte
+	InstanceID        string
+	GrantID           string
+	Purpose           string
+	PersonIds         []string
+	EmployerID        pgtype.UUID
+	DepartmentID      pgtype.UUID
+	AssignmentID      pgtype.UUID
+	PlanID            pgtype.UUID
+	Denied            bool
+	SourceVersion     pgtype.UUID
+	ItemID            pgtype.UUID
+	SelectedVersion   pgtype.UUID
+	SalarySelectionID pgtype.UUID
 }
 
 type AccessRoleBindingPeriod struct {
@@ -410,6 +487,66 @@ type AccessRoleRecordHistory struct {
 	ActorID     pgtype.UUID
 	RequestID   pgtype.UUID
 	RecordedAt  pgtype.Timestamptz
+}
+
+type AccessSalaryScopeDepartment struct {
+	InstanceID         string
+	SelectionID        string
+	Position1          int32
+	MemberCount        int32
+	ID                 pgtype.UUID
+	Revision           pgtype.Text
+	Code               pgtype.Text
+	Name               pgtype.Text
+	Measure            pgtype.Text
+	Path               pgtype.Text
+	Unit               pgtype.Text
+	UnitName           pgtype.Text
+	Children           pgtype.Bool
+	MayIncludeChildren pgtype.Bool
+}
+
+type AccessSalaryScopeGrade struct {
+	InstanceID         string
+	SelectionID        string
+	Position1          int32
+	MemberCount        int32
+	ID                 pgtype.UUID
+	Revision           pgtype.Text
+	Code               pgtype.Text
+	Name               pgtype.Text
+	Measure            pgtype.Text
+	Path               pgtype.Text
+	Unit               pgtype.Text
+	UnitName           pgtype.Text
+	Children           pgtype.Bool
+	MayIncludeChildren pgtype.Bool
+}
+
+type AccessSalaryScopePlan struct {
+	InstanceID         string
+	SelectionID        string
+	Position1          int32
+	MemberCount        int32
+	ID                 pgtype.UUID
+	Revision           pgtype.Text
+	Code               pgtype.Text
+	Name               pgtype.Text
+	Measure            pgtype.Text
+	Path               pgtype.Text
+	Unit               pgtype.Text
+	UnitName           pgtype.Text
+	Children           pgtype.Bool
+	MayIncludeChildren pgtype.Bool
+}
+
+type AccessSalarySelection struct {
+	InstanceID       string
+	SelectionID      string
+	PlanMode         pgtype.Text
+	DepartmentsCount pgtype.Int4
+	GradesCount      pgtype.Int4
+	PlansCount       pgtype.Int4
 }
 
 type AccessSecurityEvent struct {
@@ -1948,13 +2085,50 @@ type PaymentSettlementPayee struct {
 	Cents        int64
 }
 
+type PayrollAdoptedBonu struct {
+	InstanceID            string
+	AdoptionID            string
+	GrantID               pgtype.UUID
+	RevisionID            pgtype.UUID
+	Version               pgtype.Int4
+	Withdrawn             pgtype.Bool
+	CycleID               pgtype.UUID
+	LineID                pgtype.UUID
+	RosterVersion         pgtype.Int4
+	AssignmentID          pgtype.UUID
+	PersonID              pgtype.UUID
+	EffectiveDate         pgtype.Date
+	ComponentID           pgtype.UUID
+	Name                  pgtype.Text
+	AmountCents           pgtype.Int8
+	AdoptedSourceRevision pgtype.UUID
+}
+
+type PayrollAdoptedMapping struct {
+	InstanceID  string
+	AdoptionID  string
+	Position1   int32
+	MemberCount int32
+	Revision    pgtype.UUID
+	From        pgtype.Date
+	Item        pgtype.Text
+	Frequency   pgtype.Text
+	Factor      pgtype.Int4
+	Deleted     pgtype.Bool
+}
+
 type PayrollAdoption struct {
 	InstanceID string
 	SourceID   string
 	Version    int64
 	ID         string
-	Mappings   []byte
 	RecordedAt pgtype.Timestamptz
+}
+
+type PayrollAdoptionBasis struct {
+	InstanceID  string
+	AdoptionID  string
+	MemberCount pgtype.Int4
 }
 
 type PayrollAllocation struct {
@@ -1980,7 +2154,6 @@ type PayrollBonusAdoption struct {
 	InstanceID     string
 	GrantID        string
 	ID             string
-	Fact           []byte
 	SourceRevision pgtype.UUID
 }
 
@@ -2021,6 +2194,82 @@ type PayrollCandidateCancellation struct {
 	RecordedAt pgtype.Timestamptz
 }
 
+type PayrollCandidateEarning struct {
+	InstanceID   string
+	CandidateID  string
+	Position1    int32
+	MemberCount  int32
+	AssignmentID pgtype.UUID
+	PayerID      pgtype.UUID
+	Item         pgtype.Text
+	Cents        pgtype.Int8
+	DeltaCents   pgtype.Int8
+}
+
+type PayrollCandidateNet struct {
+	InstanceID   string
+	CandidateID  string
+	Position1    int32
+	MemberCount  int32
+	AssignmentID pgtype.UUID
+	PayerID      pgtype.UUID
+	Item         pgtype.Text
+	Cents        pgtype.Int8
+	DeltaCents   pgtype.Int8
+}
+
+type PayrollCandidateOriginal struct {
+	InstanceID                     string
+	CandidateID                    string
+	BonusOnly                      pgtype.Bool
+	Previous                       pgtype.UUID
+	PersonID                       pgtype.UUID
+	PeriodID                       pgtype.UUID
+	Month                          pgtype.Text
+	State                          pgtype.Text
+	RecordedAt                     pgtype.Timestamptz
+	RecordedAtFraction             pgtype.Numeric
+	RecordedAtZone                 pgtype.Text
+	Operator                       pgtype.Text
+	TrialsCount                    pgtype.Int4
+	TaxRecordedAt                  pgtype.Timestamptz
+	TaxRecordedAtFraction          pgtype.Numeric
+	TaxRecordedAtZone              pgtype.Text
+	TaxRevision                    pgtype.UUID
+	TaxAuthorityID                 pgtype.UUID
+	TaxAssignmentID                pgtype.UUID
+	TaxAmountCents                 pgtype.Int8
+	TaxEmployerCents               pgtype.Int8
+	TaxEvidence                    pgtype.Text
+	TaxBasisKind                   pgtype.Text
+	TaxRegion                      pgtype.Text
+	ContributionRecordedAt         pgtype.Timestamptz
+	ContributionRecordedAtFraction pgtype.Numeric
+	ContributionRecordedAtZone     pgtype.Text
+	ContributionRevision           pgtype.UUID
+	ContributionAuthorityID        pgtype.UUID
+	ContributionAssignmentID       pgtype.UUID
+	ContributionAmountCents        pgtype.Int8
+	ContributionEmployerCents      pgtype.Int8
+	ContributionEvidence           pgtype.Text
+	ContributionBasisKind          pgtype.Text
+	ContributionRegion             pgtype.Text
+	EarningsCount                  pgtype.Int4
+	NetCount                       pgtype.Int4
+	GrossCents                     pgtype.Int8
+	NetCents                       pgtype.Int8
+	GrossDeltaCents                pgtype.Int8
+	NetDeltaCents                  pgtype.Int8
+}
+
+type PayrollCandidateTrial struct {
+	InstanceID  string
+	CandidateID string
+	Position1   int32
+	MemberCount int32
+	TrialID     pgtype.UUID
+}
+
 type PayrollDefinitionPeriod struct {
 	InstanceID  string
 	ID          string
@@ -2055,13 +2304,54 @@ type PayrollFormalAllowance struct {
 	OriginalResult   string
 }
 
+type PayrollGroupOriginal struct {
+	InstanceID         string
+	Revision           string
+	DefinitionID       pgtype.UUID
+	Eligibility        pgtype.Text
+	ID                 pgtype.UUID
+	ExpectedVersion    pgtype.UUID
+	From               pgtype.Date
+	Code               pgtype.Text
+	Name               pgtype.Text
+	EmployerID         pgtype.UUID
+	Bu                 pgtype.UUID
+	Location           pgtype.Text
+	Basis              pgtype.Text
+	PayDay             pgtype.Int4
+	Delete             pgtype.Bool
+	DefinitionName     pgtype.Text
+	DefinitionRevision pgtype.UUID
+	EmployerName       pgtype.Text
+	LegalCount         pgtype.Int4
+}
+
+type PayrollGroupPayerUse struct {
+	InstanceID     string
+	Revision       string
+	Position1      int32
+	MemberCount    int32
+	From           pgtype.Date
+	Until          pgtype.Date
+	EntityName     pgtype.Text
+	EntityVersion  pgtype.UUID
+	EntityRevision pgtype.UUID
+	PurposeVersion pgtype.UUID
+	Declaration    pgtype.UUID
+	BindingsCount  pgtype.Int4
+}
+
 type PayrollGroupPeriod struct {
 	InstanceID         string
 	GroupID            string
 	Revision           string
-	Details            []byte
 	EmployerID         string
 	DefinitionRevision string
+	Code               pgtype.Text
+	Name               pgtype.Text
+	DefinitionID       pgtype.UUID
+	Bu                 pgtype.UUID
+	Location           pgtype.Text
 	Period             pgtype.Range[pgtype.Date]
 }
 
@@ -2072,9 +2362,17 @@ type PayrollGroupRevision struct {
 	Revision           string
 	Ordinal            pgtype.Int8
 	Deleted            bool
-	Details            []byte
 	DefinitionRevision string
 	EmployerID         string
+}
+
+type PayrollGroupUseBinding struct {
+	InstanceID  string
+	Revision    string
+	Position1   int32
+	Position2   int32
+	MemberCount int32
+	Value       pgtype.UUID
 }
 
 type PayrollInbox struct {
@@ -2082,7 +2380,6 @@ type PayrollInbox struct {
 	SourceID   string
 	Version    int64
 	DeliveryID string
-	Envelope   []byte
 	Issue      string
 }
 
@@ -2121,6 +2418,17 @@ type PayrollMemberCalendar struct {
 	RunType    string
 }
 
+type PayrollMembershipOriginal struct {
+	InstanceID       string
+	Revision         string
+	RecordNumber     pgtype.Int4
+	AssignmentID     pgtype.UUID
+	AssignmentSource pgtype.UUID
+	From             pgtype.Date
+	Basis            pgtype.Text
+	SharesCount      pgtype.Int4
+}
+
 type PayrollMembershipPeriod struct {
 	InstanceID       string
 	AssignmentID     string
@@ -2128,7 +2436,8 @@ type PayrollMembershipPeriod struct {
 	Revision         string
 	PersonID         string
 	AssignmentSource string
-	Details          []byte
+	RecordNumber     pgtype.Int4
+	Basis            pgtype.Text
 	Period           pgtype.Range[pgtype.Date]
 }
 
@@ -2141,7 +2450,18 @@ type PayrollMembershipRevision struct {
 	EffectiveDate    pgtype.Date
 	Revision         string
 	Ordinal          pgtype.Int8
-	Details          []byte
+}
+
+type PayrollMembershipShare struct {
+	InstanceID    string
+	Revision      string
+	Position1     int32
+	MemberCount   int32
+	GroupID       pgtype.UUID
+	Percent       pgtype.Numeric
+	GroupRevision pgtype.UUID
+	EmployerID    pgtype.UUID
+	LegalCount    pgtype.Int4
 }
 
 type PayrollPayDefinition struct {
@@ -2185,7 +2505,6 @@ type PayrollPayslip struct {
 	ID           string
 	ResultID     string
 	PreviousSlip pgtype.UUID
-	Fact         []byte
 }
 
 type PayrollProgress struct {
@@ -2195,6 +2514,118 @@ type PayrollProgress struct {
 	Adopted    int64
 }
 
+type PayrollReceivedDelivery struct {
+	InstanceID                 string
+	DeliveryID                 string
+	AssignmentID               pgtype.UUID
+	PersonID                   pgtype.UUID
+	EmployerID                 pgtype.UUID
+	AssignmentSource           pgtype.UUID
+	SourceID                   pgtype.UUID
+	Version                    pgtype.Int8
+	Purpose                    pgtype.Text
+	Predecessor                pgtype.UUID
+	From                       pgtype.Date
+	Until                      pgtype.Date
+	Action                     pgtype.Text
+	Reason                     pgtype.Text
+	DecisionDate               pgtype.Date
+	RecordedAt                 pgtype.Timestamptz
+	RecordedAtFraction         pgtype.Numeric
+	RecordedAtZone             pgtype.Text
+	OriginalAwardID            pgtype.UUID
+	OriginalRevision           pgtype.UUID
+	OriginalCurrency           pgtype.Text
+	OriginalFrequency          pgtype.Text
+	OriginalUnit               pgtype.Text
+	OriginalAmount             pgtype.Numeric
+	OriginalPlanID             pgtype.UUID
+	OriginalPlanRevision       pgtype.UUID
+	OriginalRateRevision       pgtype.UUID
+	OriginalComponentID        pgtype.UUID
+	OriginalComponentName      pgtype.Text
+	OriginalAppliedStepsCount  pgtype.Int4
+	EffectiveAwardID           pgtype.UUID
+	EffectiveRevision          pgtype.UUID
+	EffectiveCurrency          pgtype.Text
+	EffectiveFrequency         pgtype.Text
+	EffectiveUnit              pgtype.Text
+	EffectiveAmount            pgtype.Numeric
+	EffectivePlanID            pgtype.UUID
+	EffectivePlanRevision      pgtype.UUID
+	EffectiveRateRevision      pgtype.UUID
+	EffectiveComponentID       pgtype.UUID
+	EffectiveComponentName     pgtype.Text
+	EffectiveAppliedStepsCount pgtype.Int4
+	EffectivePresent           bool
+	PartsCount                 pgtype.Int4
+	StreamID                   pgtype.UUID
+}
+
+type PayrollReceivedDeliveryPart struct {
+	InstanceID             string
+	DeliveryID             string
+	Position1              int32
+	MemberCount            int32
+	From                   pgtype.Date
+	Until                  pgtype.Date
+	AssignmentID           pgtype.UUID
+	AssignmentSource       pgtype.UUID
+	Entitlement            pgtype.Text
+	Mode                   pgtype.Text
+	ScopeVersion           pgtype.UUID
+	PlanSource             pgtype.UUID
+	QuoteAwardID           pgtype.UUID
+	QuoteRevision          pgtype.UUID
+	QuoteCurrency          pgtype.Text
+	QuoteFrequency         pgtype.Text
+	QuoteUnit              pgtype.Text
+	QuoteAmount            pgtype.Numeric
+	QuotePlanID            pgtype.UUID
+	QuotePlanRevision      pgtype.UUID
+	QuoteRateRevision      pgtype.UUID
+	QuoteComponentID       pgtype.UUID
+	QuoteComponentName     pgtype.Text
+	QuoteAppliedStepsCount pgtype.Int4
+	Issue                  pgtype.Text
+}
+
+type PayrollReceivedEffectiveStep struct {
+	InstanceID  string
+	DeliveryID  string
+	Position1   int32
+	MemberCount int32
+	Value       pgtype.Text
+}
+
+type PayrollReceivedOriginalStep struct {
+	InstanceID  string
+	DeliveryID  string
+	Position1   int32
+	MemberCount int32
+	Value       pgtype.Text
+}
+
+type PayrollReceivedPartStep struct {
+	InstanceID  string
+	DeliveryID  string
+	Position1   int32
+	Position2   int32
+	MemberCount int32
+	Value       pgtype.Text
+}
+
+type PayrollSealOriginal struct {
+	InstanceID         string
+	ResultID           string
+	CandidateID        pgtype.UUID
+	State              pgtype.Text
+	RecordedAt         pgtype.Timestamptz
+	RecordedAtFraction pgtype.Numeric
+	RecordedAtZone     pgtype.Text
+	Operator           pgtype.Text
+}
+
 type PayrollSealedResult struct {
 	InstanceID     string
 	ID             string
@@ -2202,7 +2633,6 @@ type PayrollSealedResult struct {
 	PersonID       string
 	CandidateID    string
 	PreviousResult pgtype.UUID
-	Fact           []byte
 	Ordinal        pgtype.Int8
 }
 
@@ -2211,7 +2641,6 @@ type PayrollSettlementCandidate struct {
 	ID         string
 	PeriodID   string
 	PersonID   string
-	Fact       []byte
 	CreatedAt  pgtype.Timestamptz
 }
 
@@ -2222,24 +2651,73 @@ type PayrollSettlementOutbox struct {
 }
 
 type PayrollSettlementReceipt struct {
-	InstanceID string
-	SubjectID  string
-	RequestID  string
-	Digest     []byte
-	Fact       []byte
+	InstanceID        string
+	SubjectID         string
+	RequestID         string
+	Digest            []byte
+	CandidateResponse pgtype.UUID
+	SealedResponse    pgtype.UUID
+	SlipResponse      pgtype.UUID
+	ResponseState     pgtype.Text
 }
 
 type PayrollSetupReceipt struct {
-	InstanceID   string
-	SubjectID    string
-	RequestID    string
-	Operation    string
-	Target       string
-	Revision     string
-	Digest       []byte
-	Result       []byte
-	RecordedAt   pgtype.Timestamptz
-	OperatorName string
+	InstanceID            string
+	SubjectID             string
+	RequestID             string
+	Operation             string
+	Target                string
+	Revision              string
+	Digest                []byte
+	RecordedAt            pgtype.Timestamptz
+	OperatorName          string
+	GroupResult           pgtype.UUID
+	MembershipResult      pgtype.UUID
+	CalendarResult        pgtype.UUID
+	DefinitionResult      pgtype.UUID
+	MappingResult         pgtype.UUID
+	CalendarUnchanged     pgtype.Bool
+	DefinitionExpected    pgtype.UUID
+	DefinitionRulePresent pgtype.Bool
+	MappingItemPresent    pgtype.Bool
+}
+
+type PayrollSharePayerUse struct {
+	InstanceID     string
+	Revision       string
+	Position1      int32
+	Position2      int32
+	MemberCount    int32
+	From           pgtype.Date
+	Until          pgtype.Date
+	EntityName     pgtype.Text
+	EntityVersion  pgtype.UUID
+	EntityRevision pgtype.UUID
+	PurposeVersion pgtype.UUID
+	Declaration    pgtype.UUID
+	BindingsCount  pgtype.Int4
+}
+
+type PayrollShareUseBinding struct {
+	InstanceID  string
+	Revision    string
+	Position1   int32
+	Position2   int32
+	Position3   int32
+	MemberCount int32
+	Value       pgtype.UUID
+}
+
+type PayrollSlipOriginal struct {
+	InstanceID         string
+	SlipID             string
+	ResultID           pgtype.UUID
+	Replaces           pgtype.UUID
+	RecordedAt         pgtype.Timestamptz
+	RecordedAtFraction pgtype.Numeric
+	RecordedAtZone     pgtype.Text
+	Operator           pgtype.Text
+	Channel            pgtype.Text
 }
 
 type PayrollTimeAdoption struct {
@@ -2258,10 +2736,54 @@ type PayrollTrial struct {
 	RequestID    string
 	AssignmentID string
 	PeriodID     string
-	Result       []byte
 	Status       string
 	RecordedAt   pgtype.Timestamptz
 	SaveOrder    pgtype.Int8
+}
+
+type PayrollTrialAllowanceWatermark struct {
+	InstanceID  string
+	TrialID     string
+	Position1   int32
+	MemberCount int32
+	SourceID    pgtype.UUID
+	Version     pgtype.Int8
+}
+
+type PayrollTrialAllowanceWindow struct {
+	InstanceID  string
+	TrialID     string
+	Position1   int32
+	MemberCount int32
+	From        pgtype.Date
+	Until       pgtype.Date
+}
+
+type PayrollTrialAppliedStep struct {
+	InstanceID  string
+	TrialID     string
+	Position1   int32
+	Position2   int32
+	MemberCount int32
+	Value       pgtype.Text
+}
+
+type PayrollTrialAttributionSegment struct {
+	InstanceID         string
+	TrialID            string
+	Position1          int32
+	MemberCount        int32
+	From               pgtype.Date
+	Until              pgtype.Date
+	BonusGrantID       pgtype.UUID
+	CalendarRevision   pgtype.UUID
+	PayerID            pgtype.UUID
+	DefinitionID       pgtype.UUID
+	GroupID            pgtype.UUID
+	MembershipRevision pgtype.UUID
+	GroupRevision      pgtype.UUID
+	DefinitionRevision pgtype.UUID
+	Percent            pgtype.Numeric
 }
 
 type PayrollTrialBatch struct {
@@ -2271,6 +2793,127 @@ type PayrollTrialBatch struct {
 	PeriodID    string
 	Assignments []string
 	Trials      []string
+}
+
+type PayrollTrialEarningLine struct {
+	InstanceID                string
+	TrialID                   string
+	Position1                 int32
+	MemberCount               int32
+	From                      pgtype.Date
+	Until                     pgtype.Date
+	AwardID                   pgtype.UUID
+	Revision                  pgtype.UUID
+	DeliveryID                pgtype.UUID
+	AdoptionID                pgtype.UUID
+	Version                   pgtype.Int8
+	ComponentID               pgtype.UUID
+	Currency                  pgtype.Text
+	Unit                      pgtype.Text
+	Frequency                 pgtype.Text
+	Amount                    pgtype.Numeric
+	AppliedStepsCount         pgtype.Int4
+	MappingRevision           pgtype.UUID
+	MappingFrom               pgtype.Date
+	MappingItem               pgtype.Text
+	MappingFrequency          pgtype.Text
+	MappingFactor             pgtype.Int4
+	MappingDeleted            pgtype.Bool
+	Covered                   pgtype.Int4
+	ExactNumerator            pgtype.Numeric
+	ExactDenominator          pgtype.Numeric
+	BonusRevisionID           pgtype.UUID
+	BonusWithdrawn            pgtype.Bool
+	BonusAssignmentID         pgtype.UUID
+	BonusGrantID              pgtype.UUID
+	BonusCycleID              pgtype.UUID
+	BonusLineID               pgtype.UUID
+	BonusRosterVersion        pgtype.Int4
+	BonusName                 pgtype.Text
+	BonusAmountCents          pgtype.Int8
+	BonusPresent              bool
+	DisplayAmount             pgtype.Numeric
+	TimeRevision              pgtype.UUID
+	TimeAdoptionID            pgtype.UUID
+	TimeKind                  pgtype.Text
+	TimeDays                  pgtype.Int4
+	TimePresent               bool
+	ResultItem                pgtype.Text
+	AllowanceSourceID         pgtype.UUID
+	AllowanceName             pgtype.Text
+	AllowanceMode             pgtype.Text
+	AllowanceEntitlement      pgtype.Text
+	AllowanceEntitlementMonth pgtype.Text
+	AllowancePlanRevision     pgtype.UUID
+	AllowancePlanSource       pgtype.UUID
+	AllowanceScopeVersion     pgtype.UUID
+	AllowanceAssignmentSource pgtype.UUID
+	AllowancePresent          bool
+	MemberProcessingRevision  pgtype.UUID
+	MemberMembershipRevision  pgtype.UUID
+	MemberSelectionBasis      pgtype.Text
+	MemberAssignmentSource    pgtype.UUID
+	MemberGroupRevision       pgtype.UUID
+	MemberCalendarRevision    pgtype.UUID
+	MemberPercent             pgtype.Numeric
+	MemberLegalCount          pgtype.Int4
+	MemberPresent             bool
+}
+
+type PayrollTrialLinePayerUse struct {
+	InstanceID     string
+	TrialID        string
+	Position1      int32
+	Position2      int32
+	MemberCount    int32
+	From           pgtype.Date
+	Until          pgtype.Date
+	EntityName     pgtype.Text
+	EntityVersion  pgtype.UUID
+	EntityRevision pgtype.UUID
+	PurposeVersion pgtype.UUID
+	Declaration    pgtype.UUID
+	BindingsCount  pgtype.Int4
+}
+
+type PayrollTrialLineUseBinding struct {
+	InstanceID  string
+	TrialID     string
+	Position1   int32
+	Position2   int32
+	Position3   int32
+	MemberCount int32
+	Value       pgtype.UUID
+}
+
+type PayrollTrialOriginal struct {
+	InstanceID             string
+	TrialID                string
+	Status                 pgtype.Text
+	Month                  pgtype.Text
+	PeriodID               pgtype.UUID
+	CalendarID             pgtype.UUID
+	Item                   pgtype.Text
+	SubmissionID           pgtype.UUID
+	Watermark              pgtype.Int8
+	AssignmentID           pgtype.UUID
+	PersonID               pgtype.UUID
+	AllocationID           pgtype.UUID
+	AssignmentSource       pgtype.UUID
+	EmployerID             pgtype.UUID
+	CalendarBasisID        pgtype.UUID
+	CalendarMonth          pgtype.Text
+	CalendarBasis          pgtype.Text
+	CalendarDenominator    pgtype.Int4
+	CalendarName           pgtype.Text
+	Rule                   pgtype.Text
+	LinesCount             pgtype.Int4
+	Gross                  pgtype.Numeric
+	AttributionsCount      pgtype.Int4
+	AttendanceRevision     pgtype.UUID
+	AbsenceRevision        pgtype.UUID
+	AllowanceWindowsCount  pgtype.Int4
+	AllowanceVersionsCount pgtype.Int4
 }
 
 type PersonnelAddressType struct {
