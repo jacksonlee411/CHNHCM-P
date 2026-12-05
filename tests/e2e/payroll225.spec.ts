@@ -489,7 +489,7 @@ async function verifyCalendarRecreation(page: Page) {
 for (const zoomed of [false, true]) {
   test('225 工资日历原样保存、删除原件与同月重建' + (zoomed ? ' 原生 200%' : ''), async ({ page: desktop }) => {
     test.setTimeout(300000);
-    const zoom = zoomed ? await nativeZoomBrowser(true) : undefined;
+    const zoom = zoomed ? await nativeZoomBrowser(true, 1440) : undefined;
     const page = zoom?.page ?? desktop;
     try {
       await signIn(page);
