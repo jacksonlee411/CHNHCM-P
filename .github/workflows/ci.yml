@@ -12,7 +12,7 @@ on:
         description: Diagnostic suite (does not satisfy PR checks)
         type: choice
         default: select-suite
-        options: [select-suite, geography-legal-entity, browser-full, full]
+        options: [select-suite, geography-legal-entity, browser-full, full, grade-capacity]
 
 env:
   CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
@@ -30,6 +30,7 @@ concurrency:
 
 jobs:
   quality:
+    if: github.event_name != 'workflow_dispatch' || inputs.suite != 'grade-capacity'
     name: ${{ github.event_name == 'workflow_dispatch' && 'diagnostic quality' || 'quality' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -189,7 +190,7 @@ jobs:
   integration:
     name: ${{ github.event_name == 'workflow_dispatch' && 'diagnostic integration' || 'integration' }}
     needs: [quality, preflight, integration-shard]
-    if: ${{ always() }}
+    if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.suite != 'grade-capacity') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -232,7 +233,7 @@ jobs:
   browser:
     name: ${{ github.event_name == 'workflow_dispatch' && 'diagnostic browser' || 'browser' }}
     needs: [quality, preflight, integration, browser-shard]
-    if: ${{ always() }}
+    if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.suite != 'grade-capacity') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -254,3 +255,82 @@ jobs:
           path: ${{ runner.temp }}/ci-evidence.json
           if-no-files-found: error
           retention-days: 7
+
+  grade-capacity:
+    name: 318 职级容量 ${{ matrix.series }}
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'grade-capacity'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 250
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - series: G1
+            test: TestStaffing309Capacity
+            switch: CHNHCM_GRADE_CAPACITY
+          - series: G2
+            test: TestStaffing310Capacity
+            switch: CHNHCM_GRADE_G2_CAPACITY
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: f0ed42d330f06b3956e85683d6ad4cfe9348ee75
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+      - name: 编译原测试并准备锁定的 PostgreSQL 镜像
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/grade-results"
+          test "$(git rev-parse HEAD)" = f0ed42d330f06b3956e85683d6ad4cfe9348ee75
+          git merge-base --is-ancestor 3bab67afd47458ed97de3bb00b18ac9fa14ca75c HEAD
+          git diff --name-only 3bab67afd47458ed97de3bb00b18ac9fa14ca75c HEAD > "$RUNNER_TEMP/grade-results/test-file-changes.txt"
+          diff -u <(printf '%s\n' internal/bootstrap/staffing{309,310}_capacity_integration_test.go) "$RUNNER_TEMP/grade-results/test-file-changes.txt"
+          test -z "$(git status --porcelain)"
+          git rev-parse 3bab67afd47458ed97de3bb00b18ac9fa14ca75c > "$RUNNER_TEMP/grade-results/product.txt"
+          git rev-parse HEAD > "$RUNNER_TEMP/grade-results/tested-checkout.txt"
+          image_ref=$(sed 's#^docker.m.daocloud.io/#docker.io/#' deploy/local/postgres-image.txt)
+          docker pull "$image_ref"
+          docker image inspect "$image_ref" --format '{{json .RepoDigests}}' > "$RUNNER_TEMP/grade-results/postgres.txt"
+          go test -c -tags=integration -o "$RUNNER_TEMP/grade-test" ./internal/bootstrap
+          go version -m "$RUNNER_TEMP/grade-test" > "$RUNNER_TEMP/grade-results/compiled-module.txt"
+          test -z "$(git status --porcelain)"
+          sed -i 's#^docker.m.daocloud.io/#docker.io/#' deploy/local/postgres-image.txt
+          git diff -- deploy/local/postgres-image.txt > "$RUNNER_TEMP/grade-results/image-registry.diff"
+          uname -a > "$RUNNER_TEMP/grade-results/kernel.txt"
+          lscpu > "$RUNNER_TEMP/grade-results/cpu.txt"
+          free -b > "$RUNNER_TEMP/grade-results/memory.txt"
+          docker version --format '{{.Server.Version}}' > "$RUNNER_TEMP/grade-results/docker.txt"
+          go version > "$RUNNER_TEMP/grade-results/go.txt"
+          sha256sum "$RUNNER_TEMP/grade-test" > "$RUNNER_TEMP/grade-results/test-sha256.txt"
+      - name: 独占本作业的虚拟机运行完整容量与重启用例
+        working-directory: internal/bootstrap
+        shell: bash
+        env:
+          CAP_SWITCH: ${{ matrix.switch }}
+          CAP_TEST: ${{ matrix.test }}
+        run: |
+          set -euo pipefail
+          export "$CAP_SWITCH=1" "${CAP_SWITCH}_REPORT=$RUNNER_TEMP/grade-results/measurements.json"
+          output="$RUNNER_TEMP/grade-results"
+          uptime > "$output/load-before.txt"
+          set +e
+          "$RUNNER_TEMP/grade-test" -test.v -test.count=1 -test.timeout=4h -test.run "^${CAP_TEST}$" 2>&1 | tee "$output/test.log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          printf '%s\n' "$rc" > "$output/exit-code.txt"
+          uptime > "$output/load-after.txt"
+          exit "$rc"
+      - name: 保留首败、逐组数据和重启证据
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: grade-318-${{ matrix.series }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/grade-results/
+          if-no-files-found: error
+          retention-days: 14
