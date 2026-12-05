@@ -102,11 +102,19 @@ func TestClassificationColumnsUpgradeAndRollback(t *testing.T) {
 	exec := func(q string) { _, err := pool.Exec(ctx, q); must(t, err) }
 	exec(`ALTER TABLE staffing.job_function_source DISABLE TRIGGER immutable_source;
         UPDATE staffing.job_function_source SET operator=operator||'{"unmapped":null}'::jsonb WHERE source_no=1;
-        ALTER TABLE staffing.job_function_source ENABLE TRIGGER immutable_source`)
+        ALTER TABLE staffing.job_function_source ENABLE TRIGGER immutable_source;
+        ALTER TABLE staffing.job_family_source DISABLE TRIGGER immutable_source;
+        UPDATE staffing.job_family_source SET snapshot=jsonb_set(snapshot,'{records,1,revision}',to_jsonb(gen_random_uuid())) WHERE source_no=2;
+        ALTER TABLE staffing.job_family_source ENABLE TRIGGER immutable_source;
+        ALTER TABLE staffing.job_function_outbox DISABLE TRIGGER immutable_event;
+        UPDATE staffing.job_function_outbox SET event=jsonb_set(event,'{action}','"CREATE"') WHERE event->>'action'='CORRECT';
+        ALTER TABLE staffing.job_function_outbox ENABLE TRIGGER immutable_event`)
 	corrupted := snapshot(false)
 	err = bootstrap.Migrate(ctx, pool, migrations.Files)
-	if err == nil || !strings.Contains(err.Error(), "staffing.job_function_source.operator.unmapped=1") {
-		t.Fatalf("missing affected row count: %v", err)
+	for _, path := range []string{"staffing.job_function_source.operator.unmapped=1", "staffing.job_family_source.snapshot.records[]=1", "staffing.job_function_outbox.event.action=1"} {
+		if err == nil || !strings.Contains(err.Error(), path) {
+			t.Fatalf("missing %s: %v", path, err)
+		}
 	}
 	var rollback bool
 	must(t, pool.QueryRow(ctx, `SELECT to_regclass('staffing.classification_member') IS NULL AND
@@ -125,7 +133,16 @@ func TestClassificationColumnsUpgradeAndRollback(t *testing.T) {
 	check(corrupted, snapshot(false))
 	exec(`ALTER TABLE staffing.job_function_source DISABLE TRIGGER immutable_source;
         UPDATE staffing.job_function_source SET operator=operator-'unmapped' WHERE source_no=1;
-        ALTER TABLE staffing.job_function_source ENABLE TRIGGER immutable_source`)
+        ALTER TABLE staffing.job_function_source ENABLE TRIGGER immutable_source;
+        ALTER TABLE staffing.job_family_source DISABLE TRIGGER immutable_source;
+        UPDATE staffing.job_family_source s SET snapshot=jsonb_set(s.snapshot,'{records,1,revision}',to_jsonb(r.revision))
+            FROM staffing.job_family_revision r WHERE (r.instance_id,r.object_id,r.source_id)=(s.instance_id,s.object_id,s.source_id)
+            AND r.record_id::text=s.snapshot#>>'{records,1,id}' AND s.source_no=2;
+        ALTER TABLE staffing.job_family_source ENABLE TRIGGER immutable_source;
+        ALTER TABLE staffing.job_function_outbox DISABLE TRIGGER immutable_event;
+        UPDATE staffing.job_function_outbox o SET event=jsonb_set(o.event,'{action}',s.operation#>'{Input,action}')
+            FROM staffing.job_function_source s WHERE (o.instance_id,o.object_id,o.source_id)=(s.instance_id,s.object_id,s.source_id) AND s.source_no=3;
+        ALTER TABLE staffing.job_function_outbox ENABLE TRIGGER immutable_event`)
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		check(baseline, snapshot(true))
@@ -139,6 +156,12 @@ func TestClassificationColumnsUpgradeAndRollback(t *testing.T) {
 		_, err = pool.Exec(ctx, "INSERT INTO staffing."+l.table+"_source_member SELECT instance_id,object_id,source_id,ordinal+10,record_id,revision FROM staffing."+l.table+"_source_member LIMIT 1")
 		if err == nil || !strings.Contains(err.Error(), "sealed") {
 			t.Fatalf("%s admitted an append after commit: %v", l.table, err)
+		}
+		source := "staffing." + l.table + "_source"
+		_, err = pool.Exec(ctx, `INSERT INTO `+source+` SELECT (jsonb_populate_record(NULL::`+source+`, to_jsonb(s) ||
+            jsonb_build_object('source_no',s.source_no+100,'source_id',gen_random_uuid(),'created_xid',pg_current_xact_id()::text))).* FROM `+source+` s LIMIT 1`)
+		if err == nil || !strings.Contains(err.Error(), "incomplete classification source members") {
+			t.Fatalf("%s committed an incomplete source: %v", l.table, err)
 		}
 	}
 }
