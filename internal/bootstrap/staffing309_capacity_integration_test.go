@@ -181,7 +181,11 @@ func TestStaffing309Capacity(t *testing.T) {
 	// receipt and exact source, and compare all independent immutable facts.
 	for _, k := range []string{"grade"} {
 		table := "grade"
-		rows, e := f.admin.Query(f.ctx, "SELECT submission_id::text FROM staffing."+table+"_terminal WHERE result->>'outcome'='accepted' ORDER BY submission_id")
+		query := "SELECT submission_id::text FROM staffing." + table + "_terminal WHERE result->>'outcome'='accepted' ORDER BY submission_id"
+		if table == "job_family" {
+			query = "SELECT submission_id::text FROM staffing.job_family_terminal WHERE outcome='accepted' ORDER BY submission_id"
+		}
+		rows, e := f.admin.Query(f.ctx, query)
 		must(t, e)
 		ids := []string{}
 		for rows.Next() {

@@ -1,0 +1,155 @@
+{
+  "a": {
+    "B": "93cb37aff59606ee9016cef352d3dadc4390ea06",
+    "peer": "c0d8a36c6d0a747fd08c9f794ce5dfbaadd6d1db",
+    "sharedBase": "13d652313d32636c2877066675d13bb580900749",
+    "postgres": "18.6",
+    "runtimeSHA256": "a6b4623a030c639cce560cf51d88adcc08ef2302c2098a3a41a90a31f27e9d87",
+    "paths": [
+      {
+        "before": 127,
+        "after": 108,
+        "oldLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,92,93",
+        "joinedLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,92,93,94,99",
+        "dropped": [
+          "organization.legal_purpose_member.fact",
+          "staffing.job_family.head",
+          "staffing.job_family_outbox.event",
+          "staffing.job_family_read.fact",
+          "staffing.job_family_revision.fact",
+          "staffing.job_family_selection.query",
+          "staffing.job_family_source.operation",
+          "staffing.job_family_source.operator",
+          "staffing.job_family_source.snapshot",
+          "staffing.job_family_terminal.result",
+          "staffing.job_function.head",
+          "staffing.job_function_outbox.event",
+          "staffing.job_function_read.fact",
+          "staffing.job_function_revision.fact",
+          "staffing.job_function_selection.query",
+          "staffing.job_function_source.operation",
+          "staffing.job_function_source.operator",
+          "staffing.job_function_source.snapshot",
+          "staffing.job_function_terminal.result"
+        ],
+        "purposeRows": 9,
+        "classificationValues": 58
+      },
+      {
+        "before": 110,
+        "after": 108,
+        "oldLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,94,99",
+        "joinedLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,92,93,94,99",
+        "dropped": [
+          "contribution.obligation.fact",
+          "tax.assessment.fact"
+        ],
+        "purposeRows": 9,
+        "classificationValues": 58
+      }
+    ],
+    "cases": [
+      "TestLegalPurposeMemberColumnsPreserveSources",
+      "TestPayrollPayerPurposeAtGrantStart036",
+      "TestPayrollEffectivePayerAndUnpaidPeriod036",
+      "TestDualPayerSeal226",
+      "TestStatutoryOriginalsRetryAndPermissions"
+    ],
+    "command": [
+      "go",
+      "test",
+      "-tags=integration",
+      "-timeout=20m",
+      "-count=1",
+      "-v",
+      "-run",
+      "^(TestDualPayerSeal226|TestPayrollPayerPurposeAtGrantStart036|TestPayrollEffectivePayerAndUnpaidPeriod036|TestStatutoryOriginalsRetryAndPermissions|TestLegalPurposeMemberColumnsPreserveSources)$",
+      "./internal/bootstrap"
+    ]
+  },
+  "f": {
+    "B": "93cb37aff59606ee9016cef352d3dadc4390ea06",
+    "peer": "9767d242827c411de3eab0b25002f886600d3d37",
+    "sharedBase": "13d652313d32636c2877066675d13bb580900749",
+    "postgres": "18.6",
+    "runtimeSHA256": "67f5ea75c669eb30891ec503f09ae6974a20f29f51a6dbeace5652695d28c983",
+    "paths": [
+      {
+        "before": 111,
+        "after": 92,
+        "oldLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,95,100,104",
+        "joinedLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,94,95,99,100,104",
+        "dropped": [
+          "organization.legal_purpose_member.fact",
+          "staffing.job_family.head",
+          "staffing.job_family_outbox.event",
+          "staffing.job_family_read.fact",
+          "staffing.job_family_revision.fact",
+          "staffing.job_family_selection.query",
+          "staffing.job_family_source.operation",
+          "staffing.job_family_source.operator",
+          "staffing.job_family_source.snapshot",
+          "staffing.job_family_terminal.result",
+          "staffing.job_function.head",
+          "staffing.job_function_outbox.event",
+          "staffing.job_function_read.fact",
+          "staffing.job_function_revision.fact",
+          "staffing.job_function_selection.query",
+          "staffing.job_function_source.operation",
+          "staffing.job_function_source.operator",
+          "staffing.job_function_source.snapshot",
+          "staffing.job_function_terminal.result"
+        ],
+        "purposeRows": 9,
+        "classificationValues": 58
+      },
+      {
+        "before": 110,
+        "after": 92,
+        "oldLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,94,99",
+        "joinedLedger": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,93,94,95,99,100,104",
+        "dropped": [
+          "personnel.history_query.scope",
+          "personnel.identity_payload.basic",
+          "personnel.identity_payload.nationality_adoption",
+          "personnel.profile_item_payload.adoptions",
+          "personnel.profile_item_payload.fields",
+          "personnel.source.decision",
+          "personnel.source.verification",
+          "personnel.terminal.fault",
+          "recruiting.offer.terms",
+          "recruiting.offer_revised_terms.terms",
+          "recruiting.offer_segment.adoption",
+          "staffing.appointment_version.members",
+          "staffing.assignment_segment.adoption",
+          "staffing.assignment_segment.grade_ref",
+          "staffing.assignment_segment.location_ref",
+          "staffing.duty_observation_revision.fact",
+          "staffing.employment_action_revision.adoption",
+          "staffing.employment_action_revision.operator_snapshot"
+        ],
+        "purposeRows": 9,
+        "classificationValues": 58
+      }
+    ],
+    "cases": [
+      "TestHire400PurposeRecheckOrdering",
+      "TestLegalPurposeMemberColumnsPreserveSources",
+      "TestAcceptedOfferConvertsItsOwnReservationOnce",
+      "TestPersonnelProfileColumnsUpgrade",
+      "TestRecruitingPublishedTermsUpgrade",
+      "TestStaffingEmploymentEvidenceUpgrade"
+    ],
+    "command": [
+      "go",
+      "test",
+      "-tags=integration",
+      "-timeout=20m",
+      "-count=1",
+      "-v",
+      "-run",
+      "^(TestAcceptedOfferConvertsItsOwnReservationOnce|TestPersonnelProfileColumnsUpgrade|TestRecruitingPublishedTermsUpgrade|TestStaffingEmploymentEvidenceUpgrade|TestHire400PurposeRecheckOrdering|TestLegalPurposeMemberColumnsPreserveSources)$",
+      "./internal/bootstrap"
+    ]
+  }
+}
