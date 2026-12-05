@@ -3760,34 +3760,6 @@
       }
     },
     {
-      "id": "CHNHCM-227",
-      "title": "薪酬与适用配置二十五列关系化实施计划",
-      "path": "docs/plans/227-compensation-relations.md",
-      "owner_branch": "wt-dev-c",
-      "owner_role": "薪酬及适用配置维护者",
-      "owner": null,
-      "status": "active",
-      "type": "plan",
-      "modules": [
-        "M09",
-        "X02",
-        "M10"
-      ],
-      "scope": "按 517 分配给 C 的 25 列保护原修订、顺序、下发、回执与工资原采用，逐列升级验证。",
-      "format": "numbered",
-      "review": {
-        "date": "2026-12-05",
-        "reviewer": "Codex（方案自审）",
-        "scope": "核对逐列目标、来源归属、现权和按原标识查回的方法。",
-        "result": "accepted",
-        "evidence": "docs/plans/227-compensation-relations.md"
-      },
-      "execution_status": "in_progress",
-      "superseded_by": [],
-      "closure": null,
-      "archive": null
-    },
-    {
       "id": "CHNHCM-300",
       "title": "部门列表左侧部门树实施计划",
       "path": "docs/archive/plans/300-department-tree-implementation.md",
@@ -4516,206 +4488,9 @@
       }
     },
     {
-      "id": "CHNHCM-405",
-      "title": "人员名录交互、部门层级与验收样本整改",
-      "path": "docs/archive/plans/405-personnel-directory.md",
-      "owner_branch": "wt-dev-e",
-      "owner_role": "人员与任职名录维护者",
-      "owner": null,
-      "status": "active",
-      "type": "plan",
-      "modules": [
-        "M01",
-        "M04",
-        "M02",
-        "X03"
-      ],
-      "scope": "统一名录的查询恢复、可见任职树、行选择、列展示及4496在任样本。",
-      "format": "numbered",
-      "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 主代理顺序评审",
-        "scope": "七项原问题、查询异常、获权树和全选、原件保留及固定环境样本。",
-        "result": "accepted",
-        "evidence": "docs/verification/405-personnel-directory.md"
-      },
-      "execution_status": "completed",
-      "superseded_by": [],
-      "closure": {
-        "date": "2026-11-27",
-        "reason": "七项整改经定向回归、两套万人容量及4496三种桌面视口核验，原件和新增样本均已复核。"
-      },
-      "archive": {
-        "date": "2026-11-27",
-        "reason": "规则由502、503、507接续，实页验收与环境责任由405验证记录接续。",
-        "previous_path": "docs/plans/405-personnel-directory.md"
-      }
-    },
-    {
-      "id": "CHNHCM-406",
-      "title": "全量详情对象实现情况调查计划",
-      "path": "docs/archive/plans/406-detail-object-survey.md",
-      "owner_branch": "wt-dev-e",
-      "owner_role": "业务对象与详情页维护者",
-      "owner": null,
-      "status": "active",
-      "type": "plan",
-      "modules": [
-        "M01",
-        "M02",
-        "M03",
-        "M04",
-        "M05",
-        "M09",
-        "X02",
-        "X03"
-      ],
-      "scope": "调查全项目具备详情的业务对象、嵌套记录及有独立生命周期的字段，核对日期、动作、引用和更正传播，形成实现差异与建议。",
-      "format": "numbered",
-      "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 主代理",
-        "scope": "逐轮审阅四阶段、八项调查内容及完成标准，核对当前与原件、迁入未知、逐规则取日、按时刻授权及嵌套对象归属。",
-        "result": "accepted",
-        "evidence": "docs/verification/406-detail-object-survey-plan-acceptance.md"
-      },
-      "execution_status": "completed",
-      "superseded_by": [],
-      "closure": {
-        "date": "2026-11-30",
-        "reason": "计划经修订和三轮复评。45 类对象、入口、能力、字段、任务成本、现场与隔离证据及建议已完成，调查结果完整复核。"
-      },
-      "archive": {
-        "date": "2026-11-30",
-        "reason": "调查结果、适用边界和后续建议由 406 实施报告承接，长期规则归 316 和各对象现行合同。",
-        "previous_path": "docs/plans/406-detail-object-survey.md"
-      }
-    },
-    {
-      "id": "CHNHCM-407",
-      "title": "三套详情维护模板实施方案",
-      "path": "docs/archive/plans/407-detail-maintenance-templates.md",
-      "owner_branch": "wt-dev-e",
-      "owner_role": "业务对象与共享页面维护者",
-      "owner": null,
-      "status": "active",
-      "type": "plan",
-      "modules": [
-        "M01",
-        "M02",
-        "M03",
-        "M04",
-        "M05",
-        "M09",
-        "X02",
-        "X03"
-      ],
-      "scope": "把 406 确认的 45 类对象映射到三套维护模板，分阶段统一现行页面、交互操作及组件。",
-      "format": "numbered",
-      "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 主代理",
-        "scope": "三轮核对 45 类分组、六个首期入口、原件和阶段验收边界。",
-        "result": "accepted",
-        "evidence": "docs/verification/407-detail-templates-review.md"
-      },
-      "execution_status": "completed",
-      "superseded_by": [],
-      "closure": {
-        "date": "2026-12-01",
-        "reason": "三阶段 6＋30＋9 类逐项验收，最终产品按 406 全部 45 个类型键复查通过，末轮完整复评无新增主要问题。"
-      },
-      "archive": {
-        "date": "2026-12-01",
-        "reason": "共享体验及模型由 012、316 承接，业务办理归各对象合同。阶段证据见三份验收及第二阶段复验；地址类型多段、区划批量更名和撤销误停由领域目录负责人另行裁定。",
-        "previous_path": "docs/plans/407-detail-maintenance-templates.md"
-      }
-    },
-    {
-      "id": "CHNHCM-408",
-      "title": "后台维护删除记录与目录单区间整改计划",
-      "path": "docs/archive/plans/408-catalog-maintenance.md",
-      "owner_branch": "wt-dev-e",
-      "owner_role": "后台维护与所属领域维护者",
-      "owner": null,
-      "status": "active",
-      "type": "plan",
-      "modules": [
-        "M01",
-        "M02",
-        "M03",
-        "M04",
-        "M05",
-        "M09",
-        "X02",
-        "X03"
-      ],
-      "scope": "分阶段落实 213 后台删除记录及 316 单区间规定，保留真实业务期间、存量采用与审计。",
-      "format": "numbered",
-      "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 按经办与查询、写入与真实消费、日期及反向顺序复评",
-        "scope": "第五阶段逐类判定、三轮评审、最终构建 45/45、实际用户入口和长期承接。",
-        "result": "accepted",
-        "evidence": "docs/verification/408-catalog-maintenance-phase5.md"
-      },
-      "execution_status": "completed",
-      "superseded_by": [],
-      "closure": {
-        "date": "2026-12-01",
-        "reason": "五阶段分别通过 3/3、5/5、2/2、2/2、45/45。末轮完整复查及两处固定用户环境交接完成。"
-      },
-      "archive": {
-        "date": "2026-12-01",
-        "reason": "213、316、012、120/121 与各对象现行合同承接业务、体验及历史保护，313、402 明确规则整版删除；003、014 承接交付与档案。",
-        "previous_path": "docs/plans/408-catalog-maintenance.md"
-      }
-    },
-    {
-      "id": "CHNHCM-409",
-      "title": "业务对象目录与持续登记实施计划",
-      "path": "docs/archive/plans/409-business-object-catalog.md",
-      "owner_branch": "wt-dev-e",
-      "owner_role": "产品目录及各业务模块维护者",
-      "owner": null,
-      "status": "active",
-      "type": "plan",
-      "modules": [
-        "M01",
-        "M02",
-        "M03",
-        "M04",
-        "M05",
-        "M09",
-        "M10",
-        "X02",
-        "X03"
-      ],
-      "scope": "登记产品对象类型，按版本向获权管理员提供目录、详情及办理入口，将增量归属核查纳入交付。",
-      "format": "numbered",
-      "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 按角色及对象归属复评",
-        "scope": "406 与 408 的有效范围、M09 下发与 M10 采用、授权、生命周期、门禁及验收。",
-        "result": "accepted",
-        "evidence": "docs/verification/409-business-object-catalog-review.md"
-      },
-      "execution_status": "completed",
-      "superseded_by": [],
-      "closure": {
-        "date": "2026-12-02",
-        "reason": "51 个对象类型与 33 个切片完成对账，目录、权限和分页经实际地址复验，两处固定环境已交接。"
-      },
-      "archive": {
-        "date": "2026-12-02",
-        "reason": "316 承接持续登记及评审，409 验收记录承接实测范围与固定环境复查。",
-        "previous_path": "docs/plans/409-business-object-catalog.md"
-      }
-    },
-    {
       "id": "CHNHCM-410",
       "title": "职务、岗位、管理汇报与占编规则字段整改",
-      "path": "docs/plans/410-staffing-column-remediation.md",
+      "path": "docs/archive/plans/410-staffing-column-remediation.md",
       "owner_branch": "wt-dev-e",
       "owner_role": "M03 实施与验证",
       "owner": null,
@@ -4731,12 +4506,19 @@
         "reviewer": "Codex（E 工作树方案自审）",
         "scope": "按 308、310、312、313 和 401 核对原来源、复用修订、结果查回及读取权限。",
         "result": "accepted",
-        "evidence": "docs/plans/410-staffing-column-remediation.md"
+        "evidence": "docs/archive/plans/410-staffing-column-remediation.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-05",
+        "reason": "E 负责的 22 列已逐列完成实库迁移、读写等价和固定原址复验。三份验证记录保留各批受测版本与分支合流证据。"
+      },
+      "archive": {
+        "date": "2026-12-05",
+        "reason": "逐列结果由 517 和三份 410 验证记录保留。原采用、权限、修订及重送规则分别由对象合同和 025 继续维护。",
+        "previous_path": "docs/plans/410-staffing-column-remediation.md"
+      }
     },
     {
       "id": "CHNHCM-500",
@@ -5142,6 +4924,203 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-405",
+      "title": "人员名录交互、部门层级与验收样本整改",
+      "path": "docs/archive/plans/405-personnel-directory.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "人员与任职名录维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M04",
+        "M02",
+        "X03"
+      ],
+      "scope": "统一名录的查询恢复、可见任职树、行选择、列展示及4496在任样本。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-11-27",
+        "reviewer": "Codex 主代理顺序评审",
+        "scope": "七项原问题、查询异常、获权树和全选、原件保留及固定环境样本。",
+        "result": "accepted",
+        "evidence": "docs/verification/405-personnel-directory.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-11-27",
+        "reason": "七项整改经定向回归、两套万人容量及4496三种桌面视口核验，原件和新增样本均已复核。"
+      },
+      "archive": {
+        "date": "2026-11-27",
+        "reason": "规则由502、503、507接续，实页验收与环境责任由405验证记录接续。",
+        "previous_path": "docs/plans/405-personnel-directory.md"
+      }
+    },
+    {
+      "id": "CHNHCM-406",
+      "title": "全量详情对象实现情况调查计划",
+      "path": "docs/archive/plans/406-detail-object-survey.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "业务对象与详情页维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M09",
+        "X02",
+        "X03"
+      ],
+      "scope": "调查全项目具备详情的业务对象、嵌套记录及有独立生命周期的字段，核对日期、动作、引用和更正传播，形成实现差异与建议。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-11-30",
+        "reviewer": "Codex 主代理",
+        "scope": "逐轮审阅四阶段、八项调查内容及完成标准，核对当前与原件、迁入未知、逐规则取日、按时刻授权及嵌套对象归属。",
+        "result": "accepted",
+        "evidence": "docs/verification/406-detail-object-survey-plan-acceptance.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-11-30",
+        "reason": "计划经修订和三轮复评。45 类对象、入口、能力、字段、任务成本、现场与隔离证据及建议已完成，调查结果完整复核。"
+      },
+      "archive": {
+        "date": "2026-11-30",
+        "reason": "调查结果、适用边界和后续建议由 406 实施报告承接，长期规则归 316 和各对象现行合同。",
+        "previous_path": "docs/plans/406-detail-object-survey.md"
+      }
+    },
+    {
+      "id": "CHNHCM-407",
+      "title": "三套详情维护模板实施方案",
+      "path": "docs/archive/plans/407-detail-maintenance-templates.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "业务对象与共享页面维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M09",
+        "X02",
+        "X03"
+      ],
+      "scope": "把 406 确认的 45 类对象映射到三套维护模板，分阶段统一现行页面、交互操作及组件。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-11-30",
+        "reviewer": "Codex 主代理",
+        "scope": "三轮核对 45 类分组、六个首期入口、原件和阶段验收边界。",
+        "result": "accepted",
+        "evidence": "docs/verification/407-detail-templates-review.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-12-01",
+        "reason": "三阶段 6＋30＋9 类逐项验收，最终产品按 406 全部 45 个类型键复查通过，末轮完整复评无新增主要问题。"
+      },
+      "archive": {
+        "date": "2026-12-01",
+        "reason": "共享体验及模型由 012、316 承接，业务办理归各对象合同。阶段证据见三份验收及第二阶段复验；地址类型多段、区划批量更名和撤销误停由领域目录负责人另行裁定。",
+        "previous_path": "docs/plans/407-detail-maintenance-templates.md"
+      }
+    },
+    {
+      "id": "CHNHCM-408",
+      "title": "后台维护删除记录与目录单区间整改计划",
+      "path": "docs/archive/plans/408-catalog-maintenance.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "后台维护与所属领域维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M09",
+        "X02",
+        "X03"
+      ],
+      "scope": "分阶段落实 213 后台删除记录及 316 单区间规定，保留真实业务期间、存量采用与审计。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-01",
+        "reviewer": "Codex 按经办与查询、写入与真实消费、日期及反向顺序复评",
+        "scope": "第五阶段逐类判定、三轮评审、最终构建 45/45、实际用户入口和长期承接。",
+        "result": "accepted",
+        "evidence": "docs/verification/408-catalog-maintenance-phase5.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-12-01",
+        "reason": "五阶段分别通过 3/3、5/5、2/2、2/2、45/45。末轮完整复查及两处固定用户环境交接完成。"
+      },
+      "archive": {
+        "date": "2026-12-01",
+        "reason": "213、316、012、120/121 与各对象现行合同承接业务、体验及历史保护，313、402 明确规则整版删除；003、014 承接交付与档案。",
+        "previous_path": "docs/plans/408-catalog-maintenance.md"
+      }
+    },
+    {
+      "id": "CHNHCM-409",
+      "title": "业务对象目录与持续登记实施计划",
+      "path": "docs/archive/plans/409-business-object-catalog.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "产品目录及各业务模块维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M09",
+        "M10",
+        "X02",
+        "X03"
+      ],
+      "scope": "登记产品对象类型，按版本向获权管理员提供目录、详情及办理入口，将增量归属核查纳入交付。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-02",
+        "reviewer": "Codex 按角色及对象归属复评",
+        "scope": "406 与 408 的有效范围、M09 下发与 M10 采用、授权、生命周期、门禁及验收。",
+        "result": "accepted",
+        "evidence": "docs/verification/409-business-object-catalog-review.md"
+      },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-12-02",
+        "reason": "51 个对象类型与 33 个切片完成对账，目录、权限和分页经实际地址复验，两处固定环境已交接。"
+      },
+      "archive": {
+        "date": "2026-12-02",
+        "reason": "316 承接持续登记及评审，409 验收记录承接实测范围与固定环境复查。",
+        "previous_path": "docs/plans/409-business-object-catalog.md"
+      }
+    },
+    {
       "id": "CHNHCM-513",
       "title": "生效日期查询与办理目标修复计划",
       "path": "docs/archive/plans/513-effective-date-selection-remediation.md",
@@ -5344,6 +5323,34 @@
         "scope": "逐列核对主线读写方、来源与修订身份、顺序、直接消费及现权读取。",
         "result": "accepted",
         "evidence": "docs/plans/518-personnel-employment-publications.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-227",
+      "title": "薪酬与适用配置二十五列关系化实施计划",
+      "path": "docs/plans/227-compensation-relations.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "薪酬及适用配置维护者",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M09",
+        "X02",
+        "M10"
+      ],
+      "scope": "按 517 分配给 C 的 25 列保护原修订、顺序、下发、回执与工资原采用，逐列升级验证。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-05",
+        "reviewer": "Codex（方案自审）",
+        "scope": "核对逐列目标、来源归属、现权和按原标识查回的方法。",
+        "result": "accepted",
+        "evidence": "docs/plans/227-compensation-relations.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -34299,6 +34306,86 @@
         "limitations": [
           "真实旧库及原固定构建的备份由本树在仓外私有目录保管。"
         ]
+      },
+      {
+        "path": "docs/verification/410-position-hierarchy-columns.md",
+        "related_documents": [
+          "CHNHCM-410",
+          "CHNHCM-517",
+          "CHNHCM-312"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "8b41f160048f1f535d7aa48f27d15d2d32d621af",
+        "working_tree": "clean",
+        "change_description": "00098 与共同候选。独立版本和最新主线上的实库结果分别记录在正文。",
+        "environment": "E 的独立 PostgreSQL 18.6 实库、正式 upgrader、Go DB/API 和 Chromium。details-407-e 原址 4497/8497/54497。",
+        "scope": "管理汇报的经办人、事件及原回执共三列，核对冻结的岗位原来源及当前权限。",
+        "results": [
+          {
+            "check": "支持旧账本、新装、异常整笔回滚、修复重跑和完整目录差集",
+            "result": "passed",
+            "evidence": "docs/verification/data/410-position-hierarchy/after-00098.tsv"
+          },
+          {
+            "check": "完整业务身份逐行、成员及当时顺序",
+            "result": "passed",
+            "evidence": "docs/verification/data/410-position-hierarchy/row-comparison.tsv"
+          },
+          {
+            "check": "真实保存、拒绝、原回执与原址两角色查回",
+            "result": "passed",
+            "evidence": "docs/verification/410-position-hierarchy-columns.md"
+          }
+        ],
+        "limitations": [
+          "写入冲突和故障注入在 E 的独立库运行。用户原址核对既有来源。"
+        ],
+        "conclusion": "00098 的 3 列完成实库和原址复验。",
+        "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/410-job-position-columns.md",
+        "related_documents": [
+          "CHNHCM-410",
+          "CHNHCM-517",
+          "CHNHCM-308",
+          "CHNHCM-312",
+          "CHNHCM-315"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "8b41f160048f1f535d7aa48f27d15d2d32d621af",
+        "working_tree": "clean",
+        "change_description": "00105 与共同候选。独立版本和最新主线上的实库结果分别记录在正文。",
+        "environment": "E 的独立 PostgreSQL 18.6 实库、正式 upgrader、Go DB/API 和 Chromium。details-407-e 原址 4497/8497/54497。",
+        "scope": "职务、岗位各九列，核对每版各自的成员、行序、确切修订、原采用、动作及提交恢复，含层级、额度和入职的直接消费。",
+        "results": [
+          {
+            "check": "支持旧账本、新装、异常整笔回滚、修复重跑和完整目录差集",
+            "result": "passed",
+            "evidence": "docs/verification/data/410-job-position/after-00105.tsv"
+          },
+          {
+            "check": "完整业务身份逐行、成员及当时顺序",
+            "result": "passed",
+            "evidence": "docs/verification/data/410-job-position/row-comparison.tsv"
+          },
+          {
+            "check": "真实保存、拒绝、原回执与原址两角色查回",
+            "result": "passed",
+            "evidence": "docs/verification/410-job-position-columns.md"
+          }
+        ],
+        "limitations": [
+          "写入冲突和故障注入在 E 的独立库运行。用户原址核对既有来源。"
+        ],
+        "conclusion": "00105 的 18 列完成实库和原址复验。",
+        "evidence_access": "mixed"
       }
     ]
   },

@@ -97,7 +97,7 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 		}
 	}
 	var raw []byte
-	e = tx.QueryRow(ctx, "SELECT head FROM staffing.job WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3", s.Instance, enterprise, out.Job).Scan(&raw)
+	e = tx.QueryRow(ctx, "SELECT publication FROM staffing.job_published_head WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3", s.Instance, enterprise, out.Job).Scan(&raw)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return out, nil
 	}

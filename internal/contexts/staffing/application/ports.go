@@ -58,7 +58,7 @@ type Unit interface {
 	Current(context.Context, d.Kind) ([]d.Timeline, error)
 	CurrentPage(context.Context, d.Kind, int, int, bool, bool) ([]d.Timeline, int, error)
 	Heads(context.Context, d.Kind, []string) ([]d.Timeline, error)
-	Dependents(context.Context, d.Kind, string) ([]d.Timeline, error)
+	DependentJobPeriods(context.Context, d.Kind, string) ([]d.Timeline, error)
 	GradeConsumerHeads(context.Context) ([]d.Timeline, error)
 	Sources(context.Context, d.Kind, string) ([]Source, error)
 	Business(context.Context, func() error) error
