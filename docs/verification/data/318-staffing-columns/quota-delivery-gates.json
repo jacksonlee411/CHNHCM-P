@@ -1,0 +1,441 @@
+{
+  "pr": {
+    "pr": "https://github.com/jacksonlee411/CHNHCM-P/pull/90",
+    "head": "f9821bd01a474d29d750e0865cb576b1aac7611c",
+    "base": "6056557fae630cd0f5f04d50e5ef3a8f3e892406",
+    "tree": "f924ad0e8a7412b0aefc8e8d8bf7eb0a7848ae7e",
+    "run": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522",
+    "attempt": 1,
+    "gates": {
+      "quality": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145628221663",
+      "integration": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145638489995",
+      "browser": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145638551912"
+    },
+    "titleGate": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292532/job/145628084831",
+    "selected": {
+      "integration": 9,
+      "browser": 16
+    },
+    "reused": {}
+  },
+  "main": {
+    "pr": "https://github.com/jacksonlee411/CHNHCM-P/pull/90",
+    "merge": "d290a6ffc5564d05c51ab0321552cdafc1f855fd",
+    "tree": "f924ad0e8a7412b0aefc8e8d8bf7eb0a7848ae7e",
+    "main": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47508699386",
+    "attempt": 1,
+    "scope": "reuse",
+    "gates": {
+      "quality": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47508699386/job/145638766785",
+      "integration": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47508699386/job/145638981826",
+      "browser": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47508699386/job/145639038930"
+    },
+    "source": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522",
+    "actual": []
+  },
+  "registry": {
+    "number": "00091",
+    "branch": "wt-dev-d",
+    "name": "staffing_quota_columns",
+    "purpose": "CHNHCM-318 编制额度来源、办理人、事件及分配回执四列关系化，对账并保留 00028 所有原件",
+    "depends_on": [
+      "00028"
+    ],
+    "status": "merged",
+    "main": "d290a6ffc5564d05c51ab0321552cdafc1f855fd",
+    "blob": "54438408e7eac3ed695ab932b548c2adcc2bdaa5"
+  },
+  "jobs": {
+    "preflight": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145629249853",
+      "runner": "GitHub Actions 1000024576",
+      "steps": [
+        "Check old-database upgrades in PostgreSQL",
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 2,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        10
+      ],
+      "browserSkipped": []
+    },
+    "integration shard 1/9": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290573",
+      "runner": "GitHub Actions 1000024602",
+      "steps": [
+        "PostgreSQL integration suite"
+      ],
+      "dbPassed": 43,
+      "dbSkippedTests": [
+        "TestHire400PositionBackups",
+        "TestPersonnelPrimaryDocumentUpgrade",
+        "TestStaffing310Capacity"
+      ],
+      "browserPassed": [],
+      "browserSkipped": []
+    },
+    "integration shard 2/9": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290639",
+      "runner": "GitHub Actions 1000024582",
+      "steps": [
+        "PostgreSQL integration suite"
+      ],
+      "dbPassed": 60,
+      "dbSkippedTests": [
+        "TestPersonnelProfileV27Backup",
+        "TestStaffing310WriteDiagnostic"
+      ],
+      "browserPassed": [],
+      "browserSkipped": []
+    },
+    "integration shard 3/9": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290598",
+      "runner": "GitHub Actions 1000024601",
+      "steps": [
+        "PostgreSQL integration suite"
+      ],
+      "dbPassed": 61,
+      "dbSkippedTests": [
+        "TestPersonnelProfileV31Backup",
+        "TestT07BusinessDayBoundaryBrowser"
+      ],
+      "browserPassed": [],
+      "browserSkipped": []
+    },
+    "integration shard 4/9": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290554",
+      "runner": "GitHub Actions 1000024588",
+      "steps": [
+        "PostgreSQL integration suite"
+      ],
+      "dbPassed": 62,
+      "dbSkippedTests": [
+        "TestPersonnelProfileV36Backup"
+      ],
+      "browserPassed": [],
+      "browserSkipped": []
+    },
+    "integration shard 5/9": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290588",
+      "runner": "GitHub Actions 1000024603",
+      "steps": [
+        "PostgreSQL integration suite"
+      ],
+      "dbPassed": 62,
+      "dbSkippedTests": [
+        "TestPersonnelProfileV38Backup",
+        "TestT07CurrentTimeline20Records"
+      ],
+      "browserPassed": [],
+      "browserSkipped": []
+    },
+    "integration shard 6/9": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290541",
+      "runner": "GitHub Actions 1000024587",
+      "steps": [
+        "PostgreSQL integration suite"
+      ],
+      "dbPassed": 61,
+      "dbSkippedTests": [
+        "TestCompensationConfigurationCapacity",
+        "TestPersonnelUpgradeFromBackup",
+        "TestBUSliceLoad"
+      ],
+      "browserPassed": [],
+      "browserSkipped": []
+    },
+    "integration shard 7/9": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290515",
+      "runner": "GitHub Actions 1000024580",
+      "steps": [
+        "PostgreSQL integration suite"
+      ],
+      "dbPassed": 63,
+      "dbSkippedTests": [
+        "TestJointMidnightBrowser",
+        "TestStaffing307Capacity",
+        "TestPersonnelCapacity"
+      ],
+      "browserPassed": [],
+      "browserSkipped": []
+    },
+    "integration shard 8/9": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290587",
+      "runner": "GitHub Actions 1000024584",
+      "steps": [
+        "PostgreSQL integration suite"
+      ],
+      "dbPassed": 62,
+      "dbSkippedTests": [
+        "TestCountry200ListCapacity",
+        "TestLegalEntity206Capacity",
+        "TestStaffing308ClockBrowser",
+        "TestPersonnelNineSectionsCapacity"
+      ],
+      "browserPassed": [],
+      "browserSkipped": []
+    },
+    "integration shard 9/9": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290567",
+      "runner": "GitHub Actions 1000024585",
+      "steps": [
+        "PostgreSQL integration suite"
+      ],
+      "dbPassed": 62,
+      "dbSkippedTests": [
+        "TestDepartmentR5BusinessDayBrowser",
+        "TestLocation204Capacity",
+        "TestStaffing309Capacity"
+      ],
+      "browserPassed": [],
+      "browserSkipped": []
+    },
+    "browser shard 1/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290612",
+      "runner": "GitHub Actions 1000024592",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        55
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 2/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290658",
+      "runner": "GitHub Actions 1000024593",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        41
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 3/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290607",
+      "runner": "GitHub Actions 1000024581",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        44
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 4/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290590",
+      "runner": "GitHub Actions 1000024583",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        55
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 5/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290657",
+      "runner": "GitHub Actions 1000024594",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        67
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 6/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290633",
+      "runner": "GitHub Actions 1000024586",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        69
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 7/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290702",
+      "runner": "GitHub Actions 1000024600",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        41
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 8/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290653",
+      "runner": "GitHub Actions 1000024589",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        59
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 9/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290638",
+      "runner": "GitHub Actions 1000024596",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        65
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 10/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290627",
+      "runner": "GitHub Actions 1000024590",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        75
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 11/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290620",
+      "runner": "GitHub Actions 1000024595",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        35
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 12/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290650",
+      "runner": "GitHub Actions 1000024598",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        62
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 13/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290694",
+      "runner": "GitHub Actions 1000024599",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        39
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 14/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290660",
+      "runner": "GitHub Actions 1000024604",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        67
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 15/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290614",
+      "runner": "GitHub Actions 1000024597",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        58
+      ],
+      "browserSkipped": []
+    },
+    "browser shard 16/16": {
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47505292522/job/145631290662",
+      "runner": "GitHub Actions 1000024591",
+      "steps": [
+        "Run ./.github/actions/browser-runtime"
+      ],
+      "dbPassed": 0,
+      "dbSkippedTests": [],
+      "browserPassed": [
+        48
+      ],
+      "browserSkipped": []
+    }
+  },
+  "testedQuotaUpgrades": [
+    "TestStaffing318OriginalPositionQuota",
+    "TestStaffing318QuotaRejectsIncompleteClassificationLedger",
+    "TestStaffing318QuotaUpgrade"
+  ],
+  "dbPassed": 538,
+  "browserPassed": 890,
+  "dbRootSkipped": 23,
+  "fixed": {
+    "profile": "m01-profile-current-d",
+    "ports": {
+      "web": 45317,
+      "api": 45318,
+      "database": 48317
+    },
+    "product": "6a20f32b832fcd9488b1f634b8a40fa3df075590",
+    "fixedBuild": "f9821bd01a474d29d750e0865cb576b1aac7611c",
+    "oldCatalog": 61,
+    "newCatalog": 43,
+    "bookmarksChecked": 2,
+    "backup": "318-before-00091-personnel-m210dq0w",
+    "backupSha256": "5c02467ba81ebfd2fc729779eff45d48a293ca38b6fbc31db5b71f234110a99b"
+  },
+  "fixedDatabase": {
+    "profile": "m01-profile-current-d",
+    "serverVersion": "18.6",
+    "recentLedger": "{88,89,91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111}"
+  },
+  "localCases": {
+    "dbPreflight": 2,
+    "browserPreflight": 10,
+    "quotaBrowser": 5,
+    "directIntegration": 6,
+    "originalBackupSubcases": [
+      "26",
+      "27"
+    ]
+  }
+}

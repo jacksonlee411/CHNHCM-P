@@ -43,19 +43,19 @@ func (u *unit) PositionCandidateIDs(ctx context.Context, field, date, needle str
 		}
 		return u.store.PositionDirectory.PositionCandidateIDs(u.transactionContext(ctx), ent.ID, field, date, needle, offset, limit)
 	}
-	kind := d.Grade
+	kind, name := d.Grade, "rev.name"
 	if field == "jobId" {
-		kind = d.Job
+		kind, name = d.Job, "rev.data_name"
 	} else if field != "gradeId" {
 		return nil, errors.New("unknown position source")
 	}
-	name := "r.fact->'data'->>'name'"
-	revision := ""
-	if kind == d.Job {
-		name = "rev.data_name"
-		revision = " JOIN staffing.job_revision rev ON (rev.instance_id,rev.object_id,rev.record_id,rev.revision)=(r.instance_id,r.object_id,r.record_id,r.revision)"
-	}
-	query := `SELECT r.object_id::text FROM ` + table(kind) + `_read r JOIN ` + table(kind) + ` h ON (h.instance_id,h.id,h.source_id)=(r.instance_id,r.object_id,r.source_id) ` + revision + ` WHERE r.instance_id=$1 AND r.enterprise_id=$2 AND daterange(r.start_date,r.end_date,'[)') @> $3::date AND r.active AND ($7::uuid[] IS NULL OR r.object_id=ANY($7)) AND (strpos(lower(` + name + `),$4)>0 OR strpos(lower(h.code),$4)>0) ORDER BY (` + name + `) COLLATE "C",r.object_id OFFSET $5 LIMIT $6`
+	base := table(kind)
+	query := `SELECT r.object_id::text FROM ` + base + `_read r
+ JOIN ` + base + ` h ON (h.instance_id,h.id,h.source_id)=(r.instance_id,r.object_id,r.source_id)
+ JOIN ` + base + `_revision rev ON (rev.instance_id,rev.object_id,rev.record_id,rev.revision)=(r.instance_id,r.object_id,r.record_id,r.revision)
+ WHERE r.instance_id=$1 AND r.enterprise_id=$2 AND daterange(r.start_date,r.end_date,'[)') @> $3::date AND r.active
+ AND ($7::uuid[] IS NULL OR r.object_id=ANY($7)) AND (strpos(lower(` + name + `),$4)>0 OR strpos(lower(h.code),$4)>0)
+ ORDER BY (` + name + `) COLLATE "C",r.object_id OFFSET $5 LIMIT $6`
 	rows, err := u.tx.Query(ctx, query, u.store.Instance, ent.ID, date, needle, offset, limit, members)
 	if err != nil {
 		return nil, err

@@ -1248,7 +1248,13 @@ async function promotionJourney(page: Page, sample: Awaited<ReturnType<typeof se
   const promotion=page.locator('a[data-object-link]').filter({hasText:'晋升'});
   await expect(promotion).toHaveCount(1);await promotion.focus();await page.keyboard.press('Enter');
   await chooseRecordAction(page, '撤销晋升');await page.getByLabel(/撤销依据/).fill('核对原件，通知仅载调动');
-  await button('保存').click();await expect(page.getByText('已撤销',{exact:true}).first()).toBeVisible();
+  const cancelled = page.waitForResponse(r => r.request().method() === 'POST'
+    && /^\/api\/v1\/employment-actions\/[^/]+\/cancel$/.test(new URL(r.url()).pathname));
+  await button('保存').click();
+  const receipt = await cancelled;
+  expect(receipt.status()).toBe(200);
+  expect(await receipt.json()).toMatchObject({ outcome: 'accepted' });
+  await expect(page.getByText('已撤销',{exact:true}).first()).toBeVisible();
   await button('查看撤销前来源').click();
   await expect(page.getByText(p6.name,{exact:true}).first()).toBeVisible();
   await expect(page).toHaveURL(url=>!!url.searchParams.get('sourceVersion'));
@@ -1648,7 +1654,17 @@ async function recruitingJourney(page:Page,sample:Awaited<ReturnType<typeof seed
 for(const [width,height] of desktopViewports) {
   test(`M05 录用预留与本人接受 ${width}x${height}`,async({page})=>{
     test.setTimeout(160000);await signIn(page);const sample=await seed(page);
+    await ensureJobOnlyPolicy(page, 'hire');
     await page.setViewportSize({width,height});await recruitingJourney(page,sample);
+    const offerPath = new URL(page.url()).pathname;
+    const release = await holdRead(page, url => url.pathname === '/api/v1' + offerPath + '/hire-handoff');
+    await page.reload();
+    await clickWhileReadCompletes(
+      page.getByRole('button', { name: '2027-04-01 · 发出录用', exact: true }),
+      release,
+      page.getByText('仅按职务不能指定岗位', { exact: true }),
+    );
+    await expect(page.getByText('已发出', {exact:true})).toBeVisible();
   });
 }
 test('M05 录用预留与本人接受 原生200%',async()=>{await native200(recruitingJourney)});

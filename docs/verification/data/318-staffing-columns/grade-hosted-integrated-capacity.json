@@ -1,0 +1,65 @@
+{
+  "product": "3c5cb27bbbc54c13cc1afb238c4ea6801d0b6b42",
+  "testedCheckout": "3c5cb27bbbc54c13cc1afb238c4ea6801d0b6b42",
+  "diagnosticHead": "51c11f39450e836bc0c7f89bc75f59cbfc1385e3",
+  "run": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47520728427",
+  "attempt": 1,
+  "groups": {
+    "G1": {
+      "passed": true,
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47520728427/job/145676281331",
+      "result": "success",
+      "runner": "GitHub Actions 1000024677",
+      "artifact": 15933590477,
+      "code": 0,
+      "formal": 1200,
+      "warmup": 252,
+      "groups": 12,
+      "semantics": 0,
+      "above": [],
+      "restarts": [
+        {
+          "receipts": 1643,
+          "sources": 1643,
+          "rejected": 0
+        }
+      ]
+    },
+    "G2": {
+      "passed": true,
+      "job": "https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47520728427/job/145676281583",
+      "result": "success",
+      "runner": "GitHub Actions 1000024678",
+      "artifact": 15932758240,
+      "code": 0,
+      "formal": 5300,
+      "warmup": 1094,
+      "groups": 53,
+      "semantics": 0,
+      "above": [],
+      "restarts": [
+        {
+          "receipts": 1745,
+          "sources": 1643,
+          "rejected": 102
+        },
+        {
+          "receipts": 1227,
+          "sources": 1227,
+          "rejected": 0
+        },
+        {
+          "receipts": 1885,
+          "sources": 1885,
+          "rejected": 0
+        },
+        {
+          "receipts": 1,
+          "sources": 1,
+          "rejected": 0
+        }
+      ]
+    }
+  },
+  "passed": true
+}

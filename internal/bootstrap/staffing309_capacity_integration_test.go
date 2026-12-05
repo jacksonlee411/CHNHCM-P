@@ -29,11 +29,27 @@ type capacity309 struct {
 	Pass     bool      `json:"pass"`
 }
 
+func gradeCapacitySessions(f *fixture, setupLogin time.Time) (admins, readers []*browser) {
+	f.t.Helper()
+	// The fixture signed in as admin to create the data. Allow that login to
+	// leave the one-minute window before signing in 20 new sessions per role.
+	if remaining := time.Until(setupLogin.Add(time.Minute)); remaining > 0 {
+		f.t.Logf("等待创建样本的登录移出限流窗口 %s", remaining)
+		time.Sleep(remaining)
+	}
+	for range 20 {
+		admins = append(admins, f.login("admin", f.password))
+		readers = append(readers, f.login("reader", f.readPassword))
+	}
+	return admins, readers
+}
+
 func TestStaffing309Capacity(t *testing.T) {
 	if os.Getenv("CHNHCM_GRADE_CAPACITY") != "1" {
 		t.Skip("explicit isolated M03 capacity run")
 	}
 	h := staffingSetup307(t)
+	setupLogin := time.Now()
 	f := h.f
 	grades := []map[string]any{}
 	for i := 0; i < 1000; i++ {
@@ -47,11 +63,7 @@ func TestStaffing309Capacity(t *testing.T) {
 		}
 		grades[i] = v
 	}
-	admins, readers := []*browser{}, []*browser{}
-	for i := 0; i < 20; i++ {
-		admins = append(admins, f.login("admin", f.password))
-		readers = append(readers, f.login("reader", f.readPassword))
-	}
+	admins, readers := gradeCapacitySessions(f, setupLogin)
 	report := []capacity309{}
 	measure := func(name string, sessions int, target float64, operation func(int, int) error) {
 		t.Helper()
@@ -180,12 +192,7 @@ func TestStaffing309Capacity(t *testing.T) {
 	// Restart the real owned PostgreSQL container and API, recover every accepted
 	// receipt and exact source, and compare all independent immutable facts.
 	for _, k := range []string{"grade"} {
-		table := "grade"
-		query := "SELECT submission_id::text FROM staffing." + table + "_terminal WHERE result->>'outcome'='accepted' ORDER BY submission_id"
-		if table == "job_family" {
-			query = "SELECT submission_id::text FROM staffing.job_family_terminal WHERE outcome='accepted' ORDER BY submission_id"
-		}
-		rows, e := f.admin.Query(f.ctx, query)
+		rows, e := f.admin.Query(f.ctx, "SELECT submission_id::text FROM staffing.grade_terminal WHERE outcome='accepted' ORDER BY submission_id")
 		must(t, e)
 		ids := []string{}
 		for rows.Next() {

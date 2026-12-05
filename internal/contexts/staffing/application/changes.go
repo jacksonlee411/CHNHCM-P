@@ -210,7 +210,7 @@ func logContext(v s.View) s.View {
 func changeGroup(ctx context.Context, u Unit, source Source, before d.Timeline, fields []string) (s.ChangeGroup, error) {
 	t := source.Timeline
 	op := source.Operator
-	g := s.ChangeGroup{SourceVersion: t.Source, RecordedAt: source.RecordedAt.UTC().Format(time.RFC3339Nano), Action: source.Command.Input.Action, Operator: s.ChangeOperator{SubjectID: op.SubjectID, DisplayName: op.DisplayName, Login: op.Login, Kind: op.Kind, IdentityEvidence: op.IdentityEvidence}, Items: []s.ChangeItem{}}
+	g := s.ChangeGroup{SourceVersion: t.Source, RecordedAt: source.RecordedAt.UTC().Format(time.RFC3339Nano), Action: source.Action, Operator: s.ChangeOperator{SubjectID: op.SubjectID, DisplayName: op.DisplayName, Login: op.Login, Kind: op.Kind, IdentityEvidence: op.IdentityEvidence}, Items: []s.ChangeItem{}}
 	if before.Source != "" {
 		g.PreviousSourceVersion = &before.Source
 	}

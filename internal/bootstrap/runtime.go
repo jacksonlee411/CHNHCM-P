@@ -537,19 +537,20 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,95)::bigint) || ARRAY[98,99,100,101,104,105,106,107,108,109,110,111]::bigint[]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,95)::bigint) || ARRAY[97,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[]
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (pre_raise_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
             -- Keep each released job and position stage with the independently delivered F, classification and purpose migrations.
             (pre_raise_versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint)
-              AND ARRAY(SELECT v FROM unnest(array_remove(pre_raise_versions[89:],91::bigint)) v
+              AND ARRAY(SELECT v FROM unnest(array_remove(array_remove(pre_raise_versions[89:],97::bigint),91::bigint)) v
                         WHERE v <> ALL(ARRAY[89,94,95,99,100,104]::bigint[]) ORDER BY v)
                   IN (ARRAY[]::bigint[],ARRAY[93]::bigint[],ARRAY[93,98]::bigint[],ARRAY[93,98,105]::bigint[],ARRAY[93,98,105,110]::bigint[]))
             OR
             -- Independent releases and their retry states retain the dependency
             -- chains 80 -> 82 -> 86 -> 88 (access/payroll) and 83 -> 85 -> 87 (raises and personnel).
             (pre_raise_versions[1:79]=ARRAY(SELECT generate_series(1,79)::bigint)
-              AND pre_raise_versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89,91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[]
+              AND pre_raise_versions[80:] <@ ARRAY[80,81,82,83,84,85,86,87,88,89,91,92,93,94,95,97,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[]
+              AND (NOT (97=ANY(pre_raise_versions)) OR pre_raise_versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint))
               AND (NOT (91=ANY(pre_raise_versions)) OR pre_raise_versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint))
               AND (NOT (98=ANY(pre_raise_versions)) OR (93=ANY(pre_raise_versions) AND pre_raise_versions[1:88]=ARRAY(SELECT generate_series(1,88)::bigint)))
               AND (NOT (105=ANY(pre_raise_versions)) OR 98=ANY(pre_raise_versions))
@@ -810,6 +811,33 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (93=ANY(versions)) = EXISTS(SELECT FROM pg_constraint
               WHERE conrelid=to_regclass('staffing.assignment_policy_member') AND conname='assignment_policy_values' AND convalidated)
           -- tgtype 25 is the AFTER ROW trigger for UPDATE and DELETE.
+          AND (NOT (97=ANY(versions)) OR 91=ANY(versions))
+          AND NOT EXISTS (SELECT FROM (VALUES ('grade',18),('grade_ladder',19)) base(rel,version)
+           CROSS JOIN (VALUES ('','head'),('_source','snapshot'),('_source','operator'),('_source','operation'),('_revision','fact'),
+                              ('_read','fact'),('_terminal','result'),('_outbox','event'),('_selection','query')) old(suffix,col)
+           WHERE base.version=ANY(versions) AND (97=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('staffing.'||rel||suffix)
+            AND attname=col AND atttypid='jsonb'::regtype AND NOT attisdropped))
+          AND NOT EXISTS (SELECT FROM (VALUES ('grade'),('grade_ladder')) base(rel)
+           CROSS JOIN (VALUES ('_source_record','immutable_member'),('_source_record','sealed_member'),('_command_grade','immutable_operand'),
+                              ('_command_grade','sealed_member')) guard(suffix,trig)
+           WHERE (97=ANY(versions)) <> EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||rel||suffix)
+             AND tgname=trig AND tgenabled='O' AND (trig<>'sealed_member' OR (tgtype=4 AND tgnewtable='inserted_members'))
+             AND tgfoid=CASE WHEN trig='sealed_member' THEN to_regprocedure('staffing.seal_grade_source_member()')
+             ELSE to_regprocedure('staffing.immutable_fact()') END))
+          AND NOT EXISTS (SELECT FROM (VALUES ('grade'),('grade_ladder')) base(rel)
+           CROSS JOIN (VALUES ('_command_grade','submitted_spelling','text'),('_read','revision','uuid'),('_revision','effective_date','date'),('_revision','name','text'),('_source','created_xid','xid8'),
+             ('_terminal','selected_revision','uuid'),('_source','input_action','text'),('_outbox','event_type','text'),('_selection','filter_field','text')) required(suffix,col,typ)
+           WHERE (97=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('staffing.'||rel||suffix)
+             AND attname=col AND atttypid=typ::regtype AND NOT attisdropped))
+          AND NOT EXISTS (SELECT FROM (VALUES ('grade_current'),('grade_ladder_current'),('grade_current_record'),
+             ('grade_ladder_current_record'),('grade_timeline'),('grade_ladder_timeline'),('grade_source_history'),('grade_receipt_history'),('grade_revision_history'),('grade_selection_query')) required(rel)
+             WHERE (97=ANY(versions)) <> EXISTS(SELECT FROM pg_class WHERE oid=to_regclass('staffing.'||rel) AND relkind='v'))
+          AND NOT EXISTS (SELECT FROM (VALUES ('grade_timeline'),('grade_ladder_timeline')) required(rel)
+             WHERE 97=ANY(versions) AND has_table_privilege('chnhcm_app',to_regclass('staffing.'||rel),'SELECT') IS DISTINCT FROM true)
+          AND NOT EXISTS (SELECT FROM (VALUES ('grade'),('grade_ladder')) base(rel)
+             WHERE (97=ANY(versions)) <> EXISTS(SELECT FROM pg_constraint WHERE contype='f' AND convalidated AND condeferrable
+               AND conrelid=to_regclass('staffing.'||rel||'_read') AND confrelid=to_regclass('staffing.'||rel||'_source_record')
+               AND cardinality(conkey)=5))
           AND NOT EXISTS (SELECT FROM (VALUES ('quota_source','snapshot'),('quota_source','operator'),('quota_outbox','event'),('quota_terminal','result')) old(rel,col)
             WHERE 28=ANY(versions) AND (91=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('staffing.'||rel)
             AND attname=col AND atttypid='jsonb'::regtype AND NOT attisdropped))
