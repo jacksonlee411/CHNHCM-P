@@ -204,3 +204,46 @@ make smoke SMOKE_PROFILE=classification-subject-037-a SMOKE_FIXED_WEB=1 "SMOKE_A
 两个固定原址的旧构建、配置和实库已分别保留在仓外并实际恢复。各 370 张表原有的 17,528 行及 20,127 行全部保留，恢复副本连续升级两次后各只增加 00099 和 00111 两条账本。按原身份逐行比较读权限，4627 的 6 个主体共 170 行，4631 的 9 个主体共 339 行，其中 7 行含计薪归属，增减均为零。两个原址均更新到 `ec0d943030a1c2c51cd6bad5cd41d109764aafbc`，API 构建摘要同为 `8ed51b7c23fecb0b15ce3eeddc7ffdf55f7c44d0799e50d476947f9d599ee5a7`。管理员重开原授权书签，036-both 重开原试算号。四月 733.33 元、六月 8,000.00 元与 4,800.00 / 3,200.00 元两行分摊均与更新前相等。[4627 · x03-manual-a，API 8627、DB 54627](http://127.0.0.1:4627) · [4631 · x03-sample-031-a，API 8631、DB 54631](http://127.0.0.1:4631)
 
 第四轮在固定分支核对本次受测产品与主线的完整祖先、两个共享冲突、准入依赖和所有 sqlc 生成物。A 对其他 109 条登记的比对及已发布迁移的差异检查通过。本地 `make check`、`git diff --check` 通过。最终文档提交的 head、base、CI 选择、逐片终态、合并提交及主线等价检查由同一 PR 保留。[交付 PR](https://github.com/jacksonlee411/CHNHCM-P/pull/85)
+
+## 9 定薪双会话与历史任职返回
+
+全量候选 `f1d18dccb0de06edf1c94989af0f6f7ad7d0bdc2` 的 9 个 DB/API 分片通过 8 个，16 个浏览器分片通过 15 个。第 6 个 DB/API 分片在先撤权、先保存和仅代理三种顺序中均观察到第二连接等待守卫，之后保存或原号重送超过原有 10 秒 HTTP 时限。浏览器第 6 分片在 1440×540 返回当前职务信息后选择 4 月 8 日，5 秒后页面仍选中 4 月 6 日。质量检查、旧库及浏览器前置成功。[定薪首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47486766971/job/145573401021) · [任职页面首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47486766971/job/145573401174)
+
+第一轮用同一份定薪核定、同一人两份授予和原修订界定预期。先撤权后保存应拒绝，既有工资修订、采用及成功回执数均不变。先保存后撤权应返回原提交的 8,500.00 元，撤权后的新提交和越权字段按当前权限裁剪。返回当前任职后，经办人还可以选择另一业务日，从 4 月 6 日的实际履职回到 4 月 8 日本岗占编。
+
+第二轮检查 [X03 逐份定向授权](../../internal/contexts/access/infra/postgres/query_grants.go) 的原版本锁、逐人办理目标、全部有效期间、可读写字段和有序工资范围。旧语句在新恢复、尚无统计信息的双会话样本库中取出同一主体 10 行，定制和通用计划分别耗时 2,556.898 和 2,465.336 毫秒。修复 `16ab429b78664281145f9c043ad9c2d4354bc7f1` 先取该主体的有效期绑定和授权目标，再按角色展开动作，同一组分别为 15.474 和 14.537 毫秒。定制计划命中缓存页从 2,675,548 降至 11,924。分别在定薪和工资旧样本的全部 4 个主体上按整行执行双向 EXCEPT ALL，共 31 行及 53 行，相差均为零。保持原有先锁版本后读取的次序，沿用原客户时限。[定薪双会话原断言](../../internal/bootstrap/base_pay_scope_integration_test.go)
+
+第三轮在原候选的独立库用同一 10 秒客户端复测，3 个顺序通过，整项 114.783 秒。对修复产品连续实跑两次，6 次双连接均观测到数据库实际阻塞，恢复后逐笔核定、成功回执、拒绝结果与合同一致。另 8 个实库根覆盖目录、到期、岗位归属变化、原计划结束及核定回执，全部通过，合计 425.705 秒。
+
+```sh
+go test -tags=integration -timeout=14m -count=2 -v -run '^TestBasePayScopeTwoSessions$' ./internal/bootstrap
+go test -tags=integration -timeout=30m -count=1 -v -run '^(TestAccessDirectedGrantExpiryDenialAndRoleChanges|TestDirectedIdentityCandidatePages|TestBasePayScopeAssignmentAndDelegation|TestBasePayScopedProxyExpiresBeforeCommit|TestHistoricalBasePayUsesCurrentDepartment|TestBasePayScopeOriginalPlanEnds|TestBasePayScopeTransferAndRehire|TestCompensationAssignmentBasePayThroughHTTP)$' ./internal/bootstrap
+```
+
+任职短屏从历史返回时，原件响应晚于经办人将焦点移到 4 月 8 日。旧页面在原件到达后重新把焦点移回 4 月 6 日的办理按钮。保持原服务返回内容，仅控制实际原件响应的先后，在短屏先聚焦 4 月 8 日再放行响应，先前取得的焦点随即丢失。按原测场景复跑两遍，两次均命中同一断言，另一次单独复跑也命中。旧页的原生 200% 在一次运行中未能看到本次门店派令。三次首败及原生 200% 记录均保留。修复 `48605b8991efa995afc0ad7424e0ca39066df226` 在当前办理按钮出现时恢复焦点。经办人已经选中其他控件时保留该选择。当前权限拒绝历史原件时仍按原对象处理。[返回与权限读取](../../apps/web/src/features/hire/JobInformation.tsx) · [短屏与键盘复测](../../tests/e2e/first-hire.spec.ts)
+
+接入下节的岗位主线后，另以 `go test -tags=integration -timeout=15m -count=1 -v -run '^TestT07ExactCurrentMigrationSetAdmission$' ./internal/bootstrap` 实测 82 个准入异常，全部通过。覆盖授权读取函数与账本单边缺失、岗位原提交字段缺失、未知版本和账本空洞。每个异常均验证业务连接拒绝准入，恢复形态后再校验既有业务记录。[实际准入反例](../../internal/bootstrap/t07_storage_admission_integration_test.go)
+
+修复后的任职办理、地点原笔、兼岗授权来源及拒读回退按上述实际入口连续两轮，连同 5 个共享前置共 17 例全过。定薪、部门任职查询、逐份撤权和工资试算另有 14 个浏览器用例通过。固定样本恢复副本上，手工环境 6 个主体的 2 行、示例环境 9 个主体的 64 行定向授权也逐行双向相等。下轮合并候选继续验证这些读方。
+
+```sh
+make smoke SMOKE_PROFILE=scope037-current-return SMOKE_FIXED_WEB=1 "SMOKE_ARGS=tests/e2e/first-hire.spec.ts --grep '满编门店的三天实况补录|职务信息地点更改与原笔纠错|从兼岗打开关系转正的获权任职来源并返回原岗' --repeat-each=2"
+make smoke SMOKE_PROFILE=scope037-directed-browser SMOKE_FIXED_WEB=1 "SMOKE_ARGS=tests/e2e/compensation217.spec.ts tests/e2e/access-management.spec.ts tests/e2e/payroll225.spec.ts --grep '工资旧表单与逐份撤权|按部门授予任职查询|多部门和准用计划|实际任职年薪|混合单位办理|计薪归属授予'"
+```
+
+## 10 岗位与汇报层级主线的交付复核
+
+受评主线 `bcd0bf85e04bf145580d8565d7ac21e5b360a19a` 含 E 的岗位、职务及汇报层级 00098、00105、00110。受测产品 `b4ee07ca89fb2004f3c6e66f52554b2089d16253` 同时包含上述定薪及原件返回修复。方案审查覆盖岗位原标识、职务修订的原顺序、汇报树原节点及任职工资的当下读取权限。实施审查对照两侧 SQL、生成模型、存储准入及相关读写，保留 E 的已发布账本、岗位原英文名和按来源的提交资料。A 的 00111 要求先有 00109。517 中其余 109 条现行或历史登记与本次主线逐字相同，治理登记的其他项目和证据逐项相等。[E 的原始交付](https://github.com/jacksonlee411/CHNHCM-P/pull/91) · [存储校验](../../internal/bootstrap/runtime.go)
+
+正式 upgrader 在新库、主线旧库、A 旧库各运行两次。E 主线的 89 列退至 65 列，仅退出 A 的 24 列。A 原来的 86 列退至 65 列，仅退出 E 的 21 列。两个路径均未新增 JSON 物理列。E 旧库逐行核对 331 张表，A 旧库逐行核对 372 张表，两路分别只增加 7 条和 3 条账本。新库与两份旧库最终目录逐字相同，SHA-256 为 `0699e823698a7dd85ef50faa4300f40221bcb9641ca5c52b74fe5a0759448629`。[主线旧库实查](data/037-column-remediation/after-00089-00093-00094-00098-00099-00105-00110.tsv) · [升级与新装目录](data/037-column-remediation/after-00089-00093-00094-00098-00099-00105-00110-00111.tsv)
+
+正常入口实跑 7 个 DB/API 根，覆盖汇报树历史成员与回滚、职务和岗位原采用、双岗计薪、定薪两会话及定向授权到期。14 个浏览器用例通过，包含 5 个企业前置、管理员及查询者的岗位和汇报层级、三天履职的短屏及原生 200%、工资归属及原试算。付款与成本仍使用仓内合成履行渠道。
+
+```sh
+go test -tags=integration -timeout=35m -count=1 -v -run '^(TestStaffing312HierarchyColumnUpgrade|TestStaffing312OriginalPositionMembersUpgrade|TestStaffing307PairAndExactAdoption|TestStaffing312Hierarchy|TestPayrollCorrectionScope036|TestBasePayScopeTwoSessions|TestAccessDirectedGrantExpiryDenialAndRoleChanges)$' ./internal/bootstrap
+make smoke SMOKE_PROFILE=position-pay-authority-037-a SMOKE_FIXED_WEB=1 "SMOKE_ARGS=tests/e2e/staffing312.spec.ts tests/e2e/staffing312-hierarchy.spec.ts tests/e2e/first-hire.spec.ts tests/e2e/payroll225.spec.ts --grep '岗位维护与历史|管理汇报日期与版本|满编门店的三天实况补录|计薪归属授予'"
+```
+
+两处用户原址的旧程序、配置与 PostgreSQL 备份已分别恢复到独立数据库。每份旧库核对 372 张表，原有 17,539 行和 20,141 行全部保留。更新到 `b4ee07ca89fb2004f3c6e66f52554b2089d16253` 后，两处 API 摘要均为 `f855132ff6bf53993c7156f759ff6f3f746dae5809514b66b429ace6d6acf599`，目录均与 65 列新装库相同。管理员查回原账户授予，036-both 查回四月 733.33 元、六月 8,000.00 元及各次 4,800.00 / 3,200.00 元分摊，原书签结果逐项相等。[手工环境 4627，API 8627、DB 54627](http://127.0.0.1:4627) · [示例环境 4631，API 8631、DB 54631](http://127.0.0.1:4631)
+
+第四轮在同一固定分支再次检查主线祖先、共享文件和其他分工行，重跑 make check、git diff --check。最终文档提交的 make ci-preview 和 make ci-ready、远端分片、合并提交及主线检查保存在同一 PR。[合并与 CI 证据](https://github.com/jacksonlee411/CHNHCM-P/pull/85)
