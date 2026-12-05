@@ -118,3 +118,13 @@ E 的职务、岗位及汇报层级先随 [PR #91](https://github.com/jacksonlee
 部门调剂在同一合流产品的两次实测均停在 `staffing315_allocation_integration_test.go:420`。原测试从第二名经办协程启动时开始观察一秒，连接、鉴权及查询岗位所属期间也占用此时段。测试修复 `730f46d694920803a559004e7aad0acd5b2998c6` 明确核对第二笔实际申请的是同一部门，再在原一秒窗读取 PostgreSQL 未授予锁。两种申请顺序、受理、409 和零余额的断言均保留。该项复验及独立旧库的原提交结果在本批 PR 记录。[真实部门锁观察](../../internal/bootstrap/staffing315_allocation_integration_test.go)
 
 上一候选 `5aadd1fe21e5dedc584bdfc594386b1d3f7aee66` 的本地预检在岗位主线前进时已中止，生成物与两个 DB 前置通过，浏览器前置未完成。固定地址为 45317。额度首轮业务、并发、浏览器、固定档案与最终候选结果按实际受测版本记录于[额度 PR #90](https://github.com/jacksonlee411/CHNHCM-P/pull/90)。
+
+## 12 工资与成本主线上的额度验证
+
+工资、税务、支付及成本的 24 列随 [PR #85](https://github.com/jacksonlee411/CHNHCM-P/pull/85) 合入 main `de7f74563c63abe63d17ed9fe57c4ac7ec81bced`。本轮评审产品为 `32fcd46f52a592fad79eef575e5c9b6242b8b52f`。接入 A 的完整账本与原 00091 的支持条件，在 PostgreSQL 对五组不同起始账本穷举 163840 个组合，A 与 D 各自在已支持路径上的准入差异为零。在固定树复核共用存储入口、按部门和岗位读取的实际索引、分类与职务岗位原回执分派、D 的四条销项及另外五树的原行。已交付迁移逐字节保持。详见[存储准入](../../internal/bootstrap/runtime.go)和[逐列计划](../plans/318-staffing-column-remediation.md)。
+
+在已发布工资库与原额度库分别保留非空业务样本，原程序按角色取回来源与回执，再运行正式 upgrader 两次。工资库 65 → 61，只退出额度四列。原额度库 85 → 61，退出 A 的 24 列。每个方向逐值比对 47 个额度、53 个职务及岗位、39 个分类和原职务、16 个支付等用途响应，并重送原提交。双向实测提交为 `739be99fc0e19686854784e7a3f3b7dd6aa9aee8`，与固定产品的完整 Git 树同为 `793806dd4e8462743f99380693f3972de54fc7fd`。首次尝试直接比较两个工作路径的普通 Go 可执行文件，发现独立检出的文件嵌入了该提交的 VCS 信息。固定树另以其正常构建实跑，新装与同库重跑均为 61 列，五个缺号故障在入口拒绝，固定旧库的脱机副本由 85 到 61。原构建标识、每项非空结果、账本、差集和完整行摘要见[实库对账](data/318-staffing-columns/quota-payroll-position-upgrade.json)及[004 目录](data/318-staffing-columns/after-00091-00111.tsv)。
+
+当前产品还从工资主线的非空原部门分配库升级，65 → 61。升级和同库重跑各核对 104 个响应，36 个来源、36 个事件、33 份回执及 36 条当前记录均相同。旧发行备份测试最初缺少输入而跳过。用原 00026、00027 发布的程序从正常 API 分别建岗、核编后提供两份转储，再运行 `CHNHCM_STAFFING_BACKUP_DIR=<独立备份目录> go test -tags=integration -p 1 -count=1 -v -run ^TestHire400PositionBackups$ ./internal/bootstrap`。实际命中 26、27 两个子用例，当前产品复验用时 650.659 秒，两个原库均连续升级两次。转储摘要、原发行提交及真实部门对账见[实库原件记录](data/318-staffing-columns/quota-payroll-position-upgrade.json)。
+
+上一候选 `569ccdcf785f2331a0b04e182a3d3a765113f28a` 的本地预检已通过生成物和两项 DB 前置。浏览器初始化过程中 A 合入主线，该候选中止。用上一岗位合流产品的服务再次运行五个专项时，分别在等待原岗位链接、首页导航、业务单元标题、第二账户准备及撤权重试响应时超时，命中五项、通过零项。工资合流产品的独立浏览器首次启动也超过就绪探测时限，随后用同一库请求两次均返回 200。原部门办理、发行备份、专项复验、45317 旧书签和最终分片各按实际受测版本记录于[额度 PR #90](https://github.com/jacksonlee411/CHNHCM-P/pull/90)。
