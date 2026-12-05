@@ -17,6 +17,43 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+func TestStaffing318HireAndPromotionGradeCandidates(t *testing.T) {
+	type M = map[string]any
+	x := setupAssignment(t)
+	b := x.h.b
+	staff := staffing307{t, x.h.f, b}
+	grade := staff.create("grade", "G318", "")
+	id := grade["id"].(string)
+	staff.correct("job", staff.detail("job", x.job, ""), M{"gradeIds": []string{id}}, nil, 200)
+	job := staff.detail("job", x.job, "")
+	change := staff.add("grade", grade, "ADD", "2027-07-01", M{"name": "七月职级"}, 200)
+	previous := staff.detail("grade", id, rec307(grade)["recordId"].(string))
+	promotionURL := "/api/v1/assignments/" + x.hire["assignment"].(string) + "/grade-options"
+	for _, tc := range []struct{ day, name, revision string }{
+		{"2027-06-30", "资料 G318", rec307(previous)["revision"].(string)},
+		{"2027-07-01", "七月职级", change["selectedRecordRevision"].(string)},
+		{"2027-07-01", "资料 G318", ""},
+	} {
+		hire := rows400(t, b, "/api/v1/hires/targets", M{"kind": "grade", "person": x.person, "job": x.job, "arrival": tc.day, "lastDay": tc.day, "search": tc.name, "page": 1})
+		promotion := rows400(t, b, promotionURL, M{"businessDate": tc.day, "search": tc.name, "page": 1})
+		if tc.revision == "" {
+			if len(hire) != 0 || len(promotion) != 0 {
+				t.Fatalf("%s 的候选仍按旧名称匹配：%v %v", tc.day, hire, promotion)
+			}
+			continue
+		}
+		expected := M{"id": id, "name": tc.name}
+		if !reflect.DeepEqual(hire, []M{expected}) {
+			t.Fatalf("%s 的入职职级候选：%v", tc.day, hire)
+		}
+		expected["sourceVersion"], expected["revision"] = previous["headSourceVersion"], tc.revision
+		expected["job"], expected["jobSource"], expected["jobRevision"] = x.job, job["headSourceVersion"], rec307(job)["revision"]
+		if !reflect.DeepEqual(promotion, []M{expected}) {
+			t.Fatalf("%s 的晋升候选为 %v，预期 %v", tc.day, promotion, expected)
+		}
+	}
+}
+
 // 00097 and 00091 have separate physical tables. The shared storage entry
 // point still requires the released 00091 predecessor before accepting 00097.
 func TestStaffing318GradeRequiresQuotaPredecessor(t *testing.T) {

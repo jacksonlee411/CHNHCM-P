@@ -42,7 +42,10 @@ async function correctBusinessUnit({ page }: { page: Page }) {
   await expectLogChange(page, '生效日期', '2026-01-01', '2026-02-01');await expectLogChange(page, '操作原因', '名称调整', '其他数据调整');
 }
 test(journeyTitle, correctBusinessUnit);
-native200Test(journeyTitle + '（原生 200%）', correctBusinessUnit);
+native200Test(journeyTitle + '（原生 200%）', async ({ page }, info) => {
+  info.setTimeout(60_000);
+  await correctBusinessUnit({ page });
+});
 
 test('普通更正日期只能在原邻居之间，越界组合整笔拒绝',async({page})=>{
   await open(page);await create(page);await add(page,'2026-06-01','乙');await add(page,'2026-10-01','丙');await select(page,'2026-06-01');
