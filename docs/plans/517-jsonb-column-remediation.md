@@ -59,7 +59,7 @@
 
 | 当前物理列 | 业务对象 | 整改去向 | 替代结构与该行核对重点 | 实施分支 | 状态／销项证据 |
 | --- | --- | --- | --- | --- | --- |
-| [staffing.assignment_policy_member.fact](../../db/migrations/00032_hire_readiness.sql#L51) | 任职与占编规则行 | 具名列 | 在规则行单列人员类别、任职用途和占岗模式，沿用原期间和修订。用当日类别及用途核对岗位准入与占编结果。[依据](../../internal/contexts/staffing/infra/postgres/position_intake.go#L38) | `wt-dev-e` | [实施中](410-staffing-column-remediation.md) |
+| [staffing.assignment_policy_member.fact](../../db/migrations/00032_hire_readiness.sql#L51) | 任职与占编规则行 | 具名列 | 在规则行单列人员类别、任职用途和占岗模式，沿用原期间和修订。用当日类别及用途核对岗位准入与占编结果。[依据](../../internal/contexts/staffing/infra/postgres/position_intake.go#L38) | `wt-dev-e` | 已整改，00093，`9609617`，[逐行对账、原址与重送](../verification/410-assignment-policy-columns.md) |
 | [staffing.grade_outbox.event](../../db/migrations/00018_grade.sql#L39) | 职级 | 具名列 | 按原事件保存或由同笔不可变来源还原职级事件种类、对象、来源版本及序号、动作、提交号。按原身份和顺序重送。[依据](../../internal/contexts/staffing/infra/postgres/store.go#L714) | `wt-dev-d` | 待整改 |
 | [staffing.grade_read.fact](../../db/migrations/00018_grade.sql#L27) | 职级 | 原修订或关系投影 | 查询行保留期间、现有索引键并绑定确切记录修订。职级筛选所需属性按需投影为具名列，更正后分别核对当前查询和原件。[依据](../../internal/contexts/staffing/infra/postgres/store.go#L699) | `wt-dev-d` | 待整改 |
 | [staffing.grade_revision.fact](../../db/migrations/00018_grade.sql#L21) | 职级 | 具名列 | 在不可变记录修订保存生效期间、原操作类别、原因和标签，以及名称、说明。用记录 ID 和修订核对原值及当时的办理摘要。[依据](../../internal/contexts/staffing/domain/timeline.go#L78) | `wt-dev-d` | 待整改 |

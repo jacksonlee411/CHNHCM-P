@@ -33995,6 +33995,47 @@
         ],
         "conclusion": "原基线 135 行跨页导出及 4 项并发冷写阶段结论保留。迁移 79 的目标 23 项独占正式实测全部阶段通过，桌面与原生 200% 普通更正日志复验通过。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/410-assignment-policy-columns.md",
+        "related_documents": [
+          "CHNHCM-410",
+          "CHNHCM-517",
+          "CHNHCM-313",
+          "CHNHCM-401"
+        ],
+        "format": "numbered",
+        "purpose": "acceptance",
+        "status": "final",
+        "date": "2026-12-05",
+        "base_commit": "96096176a726e0b33f1cfc36f11ffe124434e236",
+        "working_tree": "clean",
+        "change_description": "产品候选 00093 及准入反例。早期工作区验证与实际候选的覆盖另见正文。",
+        "environment": "E 独立 PostgreSQL 18.6、正式 upgrader、Go DB/API 和 Chromium，details-407-e 原库 4497/8497/54497。",
+        "scope": "任职与占编规则一个物理列。原 00088 库、00077 固定库、按来源修订对账、撤权、删除、冲突、重送和下游占编。",
+        "results": [
+          {
+            "check": "新装、旧库失败回滚、修复、升级及同库重跑",
+            "result": "passed",
+            "evidence": "docs/verification/410-assignment-policy-columns.md"
+          },
+          {
+            "check": "004 完整目录仅退出预定一列",
+            "result": "passed",
+            "evidence": "docs/verification/data/410-assignment-policy/after-00093.tsv"
+          },
+          {
+            "check": "正常入口、原回执及 4497 双角色原来源",
+            "result": "passed",
+            "evidence": "docs/verification/410-assignment-policy-columns.md"
+          }
+        ],
+        "limitations": [
+          "故障注入及写入冲突在 E 自有临时库验证。",
+          "本次只验任职与占编规则，职务、岗位和管理汇报属于后续批次。"
+        ],
+        "conclusion": "00093 完成任职与占编规则一列的实库整改，原固定库 36 条成员及原号可查。",
+        "evidence_access": "repository"
       }
     ]
   },
