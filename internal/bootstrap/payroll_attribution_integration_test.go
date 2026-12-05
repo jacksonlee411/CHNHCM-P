@@ -355,7 +355,8 @@ func TestPayrollAttribution036(t *testing.T) {
 			c := cmd(m.account, scope(secondary))
 			c.Source = "proxy"
 			var until time.Time
-			must(t, fx.admin.QueryRow(fx.ctx, "SELECT clock_timestamp() + interval '10 seconds'").Scan(&until))
+			// Leave time for the HTTP response after releasing the lock at expiry.
+			must(t, fx.admin.QueryRow(fx.ctx, "SELECT clock_timestamp() + interval '5 seconds'").Scan(&until))
 			c.Until = &until
 			expiringGrant = issue(manager, c)
 		}
@@ -398,6 +399,9 @@ func TestPayrollAttribution036(t *testing.T) {
 		}
 		r := <-save
 		after := counts()
+		if r.err != nil {
+			t.Fatalf("%s 工资提交未取得 HTTP 响应，提交前后行数 %v / %v，错误 %v", order, old, after, r.err)
+		}
 		trials, receipts := after["trial"]-old["trial"], after["trial_batch"]-old["trial_batch"]
 		t.Logf("%s 首会话 %d，等待会话 %d；HTTP %d，新增 %d 笔试算、%d 张批回执", order, first, second, r.status, trials, receipts)
 		if order == "save-first" {
