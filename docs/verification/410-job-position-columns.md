@@ -91,3 +91,21 @@ E 自有候选再次实跑同一部门分配用例，85.125 秒通过，`make ch
 ### 5.3 首批合并后的固定分支
 
 规则 PR #86 和对应 main CI 完成后，在主线 `13d652313d32636c2877066675d13bb580900749` 接入余下 21 列。固定产品为 `8b41f160048f1f535d7aa48f27d15d2d32d621af`，其完整文件树 `3990e91e49d4fa88228d44353006fa4498bf1043` 与已实测的 `d403054dd68b55035a9aa2b7415ad85cd0446f91` 相同。重新核对 00098、00105 及各自真实依赖，生成的 SQL、旧表直接读写、运行准入、权限入口、回执和下游岗位采用，运行 `make check` 及 `git diff --check` 通过。固定 4497 的备份恢复、逐行对账及两种角色的业务复查结果在第 4 节。逐列核对 517 第 3 节，E 的 22 个原名均已退出，本分支增项为 0，其余分支行与本轮主线逐项相同。最终文档提交、本地 CI 前置及远端分片的实际结果随同一源分支 PR 登记。
+
+### 5.4 法律实体用途进入主线后的复审
+
+B 的 00094 经 [PR #84](https://github.com/jacksonlee411/CHNHCM-P/pull/84) 合入 `fb3df251b92df62951724e4992fae825471a325a`。E 固定分支接入后的提交为 `659e535794fd0d57760be99b4519ade85654756f`，与事先使用两个分支原头演练的全树 `b9b7c72c46f9efb8beda2466b3e848039001ea50` 相同。按所属分支保留了 517 各行、号簿及不同批准账本的准入条件。独立运行用途来源、已采用规则删除、岗位原成员、管理汇报及任职规则共 5 个 DB/API 根用例，111.593 秒通过。
+
+在同一有历史的 00089、00093 库上，B 先行的 004 目录为 129、128、107，E 先行为 129、108、107。原 20 条法律实体用途成员、36 条任职规则、14 张职务岗位表及 6 类管理汇报原件，在每一步都按身份及修订取回。补充 00110 后又在独立副本以正式 upgrader 实际运行两种顺序及新装，每库重复升级，两条路径和新装的最终目录完全相同。128 到 107 的差集逐名等于本 PR 的 21 列。B 也独立在 E 候选上验证了其 00099 分类后续批次。[B 已合入的 128 列目录](data/145-columns/joined-00089-00093-00094.tsv) · [共同候选 107 列目录](data/410-job-position/main-00094-and-00110.tsv)
+
+### 5.5 旧职务与岗位原提交中的英文名称
+
+PR #91 首次候选 `4ebdc05380cec5f5d28ece0389a42182dad69800` 的 DB/API 第 1、3、6 片分别在 00055 试用修复、00056 首次登记位置和 00056 生命周期恢复中失败。三者均报告 `staffing.job_source.operation.Input.nameEn=1`，00105 整笔回滚。同候选本地以 00056 原版 `39660e70ded3257fe0c3e483e694dbe12f81bc2b` 生成的备份复现，用时 47.042 秒。两份职务原提交中，一份有非空英文名称，另一份缺省。原映射只保留了修订事实与更正项中的英文名称，遗漏创建原提交中独立提供的值。原程序可沿用原库，新程序会在启动时拒绝尚未完成升级的账本。[第 1 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47474933148/job/145535481005) · [第 3 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47474933148/job/145535480889) · [第 6 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47474933148/job/145535480887)
+
+修复提交为 `fbfecb55bd31a3f51deca8bd19a6fbe833a4686d`。重新评审旧版及当前的 Input、Changes、来源读写、当前字段权限和按原号回执。两种对象按实例、对象及发布来源分别保存名字原文和是否提供，在删除原列前逐份还原整个命令。当前办理继续使用现行 Go 字段合同。00110 依赖 00105，为已先行升级的固定库补齐相同字段与视图。首个 00105 核对过完整原命令，该版本成功升级的库中这些原键均缺省。按原库实物或账本缺少字段、视图、约束或 00110 的场景，API 和 upgrader 只接受匹配的布局。[00105 回填](../../db/migrations/00105_job_position_fields.sql) · [00110 补齐](../../db/migrations/00110_staffing_submitted_english_name.sql) · [实物准入反例](../../internal/bootstrap/t07_storage_admission_integration_test.go)
+
+PostgreSQL 18.6 在原 00056 资料上以未修版本报告 1 行，原命令和 00105 账本保持原状。修复后，按原业务键逐行比较两份完整请求，通过后同库再运行一次。另一个副本故意将值改为数字，修复程序准确报 1 行并回滚，补回原文后同库升级和重跑通过。两份库的完整命令摘要均为 `a9e6f2a61d1d0642b96df5da4619d8fde2137eef845c652ccbc154cb864c8fda`。边界样本区分键缺省、显式空值、空串和保留前后空格的原文，另验证同一请求顶层空串与更正项独立文字可以同时保留。[岗位边界样本及整笔回滚](../../internal/bootstrap/catalog_columns_integration_test.go)
+
+实跑 `go test -tags=integration ./internal/bootstrap -run '^(TestStaffing312OriginalPositionMembersUpgrade|TestRetainedRecordModesUseFirstPublishedSource|TestLifecycleRepairFromPreviousRelease)$' -v -count=1`，148.092 秒全部通过。00055 的 `TestProbationRepairFromPreviousRelease` 独立实跑 105.878 秒通过。00055、00056 的原提交、登记位置、修订、权限收回和各自对账均保留原断言。实物准入 `TestT07ExactCurrentMigrationSetAdmission` 包含英文名存在标记、岗位原提交视图及 00110 账本缺失的反例，整根 74.697 秒通过。[首次登记位置与撤权](../../internal/bootstrap/record_modes_restore_integration_test.go) · [00055 试用历史](../../internal/bootstrap/probation_restore_integration_test.go)
+
+固定 4497 于更新前再次保存 8b41f160 的全库和构建，备份 SHA-256 为 `1d241bcec09b094a7cd22464f9e44a581155fb2c043eb54c1c9d7cb661d15062`。在隔离恢复副本连续升级两次，25 张表逐主键保留全部原值，11 份职务、7 份岗位完整原提交与经办人也按原号逐份一致。固定原库随后更新到同一修复提交。004 从 108 到 107，只退出 B 的 `organization.legal_purpose_member.fact`。从 4497 以 admin、reader 各取回 8 份规则历史、3 个冻结节点、1 条上级关系和两份职务岗位书签，当前资料及变更日志均返回 200。管理员取回自己原回执，reader 的回执继续按主体裁剪。profile 为 details-407-e，Web 4497、API 8497、DB 54497。[固定验收原址](http://127.0.0.1:4497)
