@@ -1,0 +1,185 @@
+{
+  "remote": {
+    "run": 47467503580,
+    "shard": "14/16",
+    "job": 145511022546,
+    "artifact": 15910733913,
+    "head": "8b2bd54025fc1f7ea675af81f2796ae6c0cb0842"
+  },
+  "testedProduct": "f3959c0ddfeb2d2ea90882ad60679189fbf9bccf",
+  "realAccess": {
+    "comp": {
+      "status": 200,
+      "bonus": true,
+      "raise": true
+    },
+    "payrollRead": true
+  },
+  "before": {
+    "pressed": {
+      "path": "/settings/organization/business-units",
+      "point": "工资",
+      "apps": [
+        "部门",
+        "工资",
+        "设置"
+      ],
+      "workbench": false
+    },
+    "beforeUp": {
+      "path": "/settings/organization/business-units",
+      "point": "薪酬管理",
+      "apps": [
+        "部门",
+        "薪酬管理",
+        "工资",
+        "设置"
+      ],
+      "workbench": false
+    },
+    "after": {
+      "path": "/settings/organization/business-units",
+      "point": "薪酬管理",
+      "apps": [
+        "部门",
+        "薪酬管理",
+        "工资",
+        "设置"
+      ],
+      "workbench": false
+    }
+  },
+  "after": [
+    {
+      "pressed": {
+        "path": "/settings/organization/business-units",
+        "point": "工资",
+        "apps": [
+          "部门",
+          "工资",
+          "设置"
+        ],
+        "workbench": false
+      },
+      "beforeUp": {
+        "path": "/settings/organization/business-units",
+        "point": "工资",
+        "apps": [
+          "部门",
+          "工资",
+          "设置",
+          "薪酬管理"
+        ],
+        "workbench": false
+      },
+      "after": {
+        "path": "/payroll/workbench",
+        "point": null,
+        "apps": [],
+        "workbench": true
+      }
+    },
+    {
+      "pressed": {
+        "path": "/settings/organization/business-units",
+        "point": "工资",
+        "apps": [
+          "部门",
+          "工资",
+          "设置"
+        ],
+        "workbench": false
+      },
+      "beforeUp": {
+        "path": "/settings/organization/business-units",
+        "point": "工资",
+        "apps": [
+          "部门",
+          "工资",
+          "设置",
+          "薪酬管理"
+        ],
+        "workbench": false
+      },
+      "after": {
+        "path": "/payroll/workbench",
+        "point": null,
+        "apps": [],
+        "workbench": true
+      }
+    },
+    {
+      "pressed": {
+        "path": "/settings/organization/business-units",
+        "point": "工资",
+        "apps": [
+          "部门",
+          "工资",
+          "设置"
+        ],
+        "workbench": false
+      },
+      "beforeUp": {
+        "path": "/settings/organization/business-units",
+        "point": "工资",
+        "apps": [
+          "部门",
+          "工资",
+          "设置",
+          "薪酬管理"
+        ],
+        "workbench": false
+      },
+      "after": {
+        "path": "/payroll/workbench",
+        "point": null,
+        "apps": [],
+        "workbench": true
+      }
+    },
+    {
+      "pressed": {
+        "path": "/settings/organization/business-units",
+        "point": "工资",
+        "apps": [
+          "部门",
+          "工资",
+          "设置"
+        ],
+        "workbench": false
+      },
+      "beforeUp": {
+        "path": "/settings/organization/business-units",
+        "point": "工资",
+        "apps": [
+          "部门",
+          "工资",
+          "设置",
+          "薪酬管理"
+        ],
+        "workbench": false
+      },
+      "after": {
+        "path": "/payroll/workbench",
+        "point": null,
+        "apps": [],
+        "workbench": true
+      }
+    }
+  ],
+  "localChromium": [
+    "tests/e2e/enterprise304.spec.ts:78:1 › 140 企业首条后移预览跨闰日，取消后保留来源",
+    "tests/e2e/enterprise304.spec.ts:95:1 › 304 正常菜单完整维护：首条、插入、更正、删除、固定期间、启停及历史",
+    "tests/e2e/enterprise304.spec.ts:223:1 › 304 草稿取消、冲突重读和丢失响应查回",
+    "tests/e2e/enterprise304.spec.ts:326:1 › 304 查询者在桌面查看唯一企业、记录与历史只读",
+    "tests/e2e/enterprise304.spec.ts:369:1 › 304 企业更名保持部门当前及历史路径独立",
+    "tests/e2e/object-catalog.spec.ts:395:1 › 四类办理入口后退和真实撤权，返回原页原行及滚动位置",
+    "tests/e2e/object-catalog.spec.ts:402:1 › 原生 200% 四类办理入口后退与失权还焦",
+    "tests/e2e/payroll223.spec.ts:169:1 › 223 首次进入工资工作台、取消建期及恢复无效查询",
+    "tests/e2e/payroll223.spec.ts:199:1 › 223 按住工资菜单时补到的薪酬权限保留点击位置",
+    "tests/e2e/object-catalog.spec.ts:395:1 › 四类办理入口后退和真实撤权，返回原页原行及滚动位置",
+    "tests/e2e/object-catalog.spec.ts:402:1 › 原生 200% 四类办理入口后退与失权还焦",
+    "tests/e2e/payroll223.spec.ts:169:1 › 223 首次进入工资工作台、取消建期及恢复无效查询",
+    "tests/e2e/payroll223.spec.ts:199:1 › 223 按住工资菜单时补到的薪酬权限保留点击位置"
+  ]
+}
