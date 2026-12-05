@@ -3957,7 +3957,19 @@ type StaffingJob struct {
 	SourceID     string
 	SourceNo     int64
 	FirstDate    pgtype.Date
-	Head         []byte
+}
+
+type StaffingJobCurrentRecord struct {
+	InstanceID   string
+	EnterpriseID string
+	ObjectID     string
+	SourceID     string
+	RecordID     string
+	StartDate    pgtype.Date
+	EndDate      pgtype.Date
+	Active       bool
+	Revision     *string
+	RecordValue  interface{}
 }
 
 type StaffingJobFamily struct {
@@ -4317,68 +4329,306 @@ type StaffingJobGradeMember struct {
 }
 
 type StaffingJobOutbox struct {
-	InstanceID string
-	ObjectID   string
-	SourceID   string
-	Event      []byte
+	InstanceID  string
+	ObjectID    string
+	SourceID    string
+	EventType   *string
+	EventAction *string
+}
+
+type StaffingJobPublication struct {
+	InstanceID  string
+	ObjectID    string
+	SourceID    string
+	Publication []byte
+}
+
+type StaffingJobPublicationEvent struct {
+	InstanceID     string
+	ObjectID       string
+	SourceID       string
+	PublishedEvent []byte
+}
+
+type StaffingJobPublishedHead struct {
+	InstanceID   string
+	EnterpriseID string
+	ID           string
+	Code         string
+	SourceID     string
+	SourceNo     int64
+	FirstDate    pgtype.Date
+	Publication  []byte
 }
 
 type StaffingJobRead struct {
+	InstanceID             string
+	EnterpriseID           string
+	ObjectID               string
+	RecordID               string
+	SourceID               string
+	StartDate              pgtype.Date
+	EndDate                pgtype.Date
+	Active                 bool
+	FamilyID               *string
+	Revision               string
+	LegacyFunctionSource   *string
+	LegacyFunctionRecord   *string
+	LegacyFunctionRevision *string
+}
+
+type StaffingJobReceipt struct {
 	InstanceID   string
-	EnterpriseID string
-	ObjectID     string
-	RecordID     string
-	SourceID     string
-	StartDate    pgtype.Date
-	EndDate      pgtype.Date
-	Active       bool
-	FamilyID     *string
-	Fact         []byte
+	SubjectID    string
+	SubmissionID string
+	Digest       []byte
+	Receipt      []byte
+}
+
+type StaffingJobRecordDetail struct {
+	InstanceID  string
+	ObjectID    string
+	RecordID    string
+	Revision    string
+	RecordValue interface{}
+}
+
+type StaffingJobRequestedGrade struct {
+	InstanceID       string
+	ObjectID         string
+	SourceID         string
+	IsReplacement    bool
+	Ordinal          int32
+	GradeID          string
+	SubmittedGradeID *string
 }
 
 type StaffingJobRevision struct {
-	InstanceID string
-	ObjectID   string
-	RecordID   string
-	Revision   string
-	SourceID   string
-	Fact       []byte
+	InstanceID               string
+	ObjectID                 string
+	RecordID                 string
+	Revision                 string
+	SourceID                 string
+	RecordDate               pgtype.Date
+	RecordEnd                pgtype.Date
+	RecordType               string
+	RecordReason             string
+	RecordReasonLabel        *string
+	DataName                 *string
+	DataNameEn               *string
+	DataResponsibilities     *string
+	DataRequirements         *string
+	DataJobFamilyID          *string
+	DataJobFamilyIDPresent   *bool
+	DataJobFunctionID        *string
+	DataJobFunctionIDPresent *bool
+	SummarySourceVersion     *string
+	SummaryAction            *string
+	SummaryRecordedAt        *string
+	SummarySubjectID         *string
+	SummaryDisplayName       *string
+	SummaryLogin             *string
+	SummaryIdentityKind      *string
+	SummaryInstant           pgtype.Timestamptz
+	AdoptedFamilyFamilyID    *string
+	AdoptedFamilyDate        pgtype.Date
+	AdoptedFamilySource      *string
+	AdoptedFamilyRecordID    *string
+	AdoptedFamilyRevision    *string
+	FunctionFunctionID       *string
+	FunctionBusinessAt       pgtype.Date
+	FunctionSourceVersion    *string
+	FunctionRecordID         *string
+	FunctionRevision         *string
 }
 
 type StaffingJobSelection struct {
-	InstanceID   string
-	SessionID    string
-	ID           string
-	Revision     string
-	BusinessDate pgtype.Date
-	Query        []byte
-	Members      []string
-	Excluded     []string
-	ExpiresAt    pgtype.Timestamptz
-	Cancelled    bool
+	InstanceID                      string
+	SessionID                       string
+	ID                              string
+	Revision                        string
+	BusinessDate                    pgtype.Date
+	Members                         []string
+	Excluded                        []string
+	ExpiresAt                       pgtype.Timestamptz
+	Cancelled                       bool
+	FilterQ                         *string
+	FilterStatus                    *string
+	FilterJobFamilyID               *string
+	FilterJobFunctionID             *string
+	FilterJobFunctionMissing        *bool
+	FilterScopeDepartmentID         *string
+	FilterIncludeDescendants        *bool
+	FilterFilterField               *string
+	FilterFilterOperator            *string
+	FilterFilterValue               *string
+	FilterSort                      *string
+	FilterPage                      *int32
+	FilterPageSize                  *int32
+	FilterJobFamilyIDSpelling       *string
+	FilterJobFunctionIDSpelling     *string
+	FilterScopeDepartmentIDSpelling *string
+}
+
+type StaffingJobSelectionCriterium struct {
+	InstanceID string
+	SessionID  string
+	ID         string
+	Criteria   []byte
 }
 
 type StaffingJobSource struct {
-	InstanceID   string
-	ObjectID     string
-	SourceID     string
-	SourceNo     int64
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Snapshot     []byte
-	Operation    []byte
-	Operator     []byte
-	RecordedAt   pgtype.Timestamptz
+	InstanceID                          string
+	ObjectID                            string
+	SourceID                            string
+	SourceNo                            int64
+	SubjectID                           string
+	SubmissionID                        string
+	Digest                              []byte
+	RecordedAt                          pgtype.Timestamptz
+	CommandObjectID                     *string
+	LegacyOperationType                 *string
+	GradeListProvided                   *bool
+	GradeReplacementProvided            *bool
+	ChangesProvided                     *bool
+	ClassificationProvided              *bool
+	CommandObjectSpelling               *string
+	InputAction                         *string
+	InputCode                           *string
+	InputName                           *string
+	InputDescription                    *string
+	InputResponsibilities               *string
+	InputRequirements                   *string
+	InputOperationType                  *string
+	InputOperationReason                *string
+	InputDeactivationReason             *string
+	InputReactivationReason             *string
+	InputReferenceQ                     *string
+	InputObjectID                       *string
+	InputExpectedSourceVersion          *string
+	InputRecordID                       *string
+	InputExpectedRecordRevision         *string
+	InputAnchorRecordID                 *string
+	InputJobFamilyID                    *string
+	InputJobFunctionID                  *string
+	InputDepartmentID                   *string
+	InputJobID                          *string
+	InputLocationID                     *string
+	InputGradeID                        *string
+	InputDeactivationRecordID           *string
+	InputDeactivationRevision           *string
+	InputReactivationRecordID           *string
+	InputReactivationRevision           *string
+	InputEffectiveDate                  pgtype.Date
+	InputNewEffectiveDate               pgtype.Date
+	InputDeactivationDate               pgtype.Date
+	InputReactivationDate               pgtype.Date
+	InputReferencePage                  *int32
+	InputReferencePageSize              *int32
+	InputObjectIDSpelling               *string
+	InputExpectedSourceVersionSpelling  *string
+	InputRecordIDSpelling               *string
+	InputExpectedRecordRevisionSpelling *string
+	InputAnchorRecordIDSpelling         *string
+	InputJobFamilyIDSpelling            *string
+	InputJobFunctionIDSpelling          *string
+	InputDepartmentIDSpelling           *string
+	InputJobIDSpelling                  *string
+	InputLocationIDSpelling             *string
+	InputGradeIDSpelling                *string
+	InputDeactivationRecordIDSpelling   *string
+	InputDeactivationRevisionSpelling   *string
+	InputReactivationRecordIDSpelling   *string
+	InputReactivationRevisionSpelling   *string
+	ClassificationOperationType         *string
+	ClassificationOperationReason       *string
+	ChangeName                          *string
+	ChangeNameState                     int16
+	ChangeNameEn                        *string
+	ChangeNameEnState                   int16
+	ChangeDescription                   *string
+	ChangeDescriptionState              int16
+	ChangeResponsibilities              *string
+	ChangeResponsibilitiesState         int16
+	ChangeRequirements                  *string
+	ChangeRequirementsState             int16
+	ChangeJobFamilyID                   *string
+	ChangeJobFamilyIDState              int16
+	ChangeJobFamilyIDSpelling           *string
+	ChangeJobFunctionID                 *string
+	ChangeJobFunctionIDState            int16
+	ChangeJobFunctionIDSpelling         *string
+	ChangeDepartmentID                  *string
+	ChangeDepartmentIDState             int16
+	ChangeDepartmentIDSpelling          *string
+	ChangeJobID                         *string
+	ChangeJobIDState                    int16
+	ChangeJobIDSpelling                 *string
+	ChangeLocationID                    *string
+	ChangeLocationIDState               int16
+	ChangeLocationIDSpelling            *string
+	ChangeGradeID                       *string
+	ChangeGradeIDState                  int16
+	ChangeGradeIDSpelling               *string
+	OperatorSubjectID                   *string
+	OperatorKind                        *string
+	OperatorIdentityEvidence            *string
+	OperatorDisplayName                 *string
+	OperatorDisplayNamePresent          *bool
+	OperatorLogin                       *string
+	OperatorLoginPresent                *bool
+	TimelineRecorded                    bool
+	SubmittedNameEn                     *string
+	SubmittedNameEnPresent              bool
+}
+
+type StaffingJobSourceMember struct {
+	InstanceID             string
+	ObjectID               string
+	SourceID               string
+	Ordinal                int32
+	RecordID               string
+	Revision               string
+	LegacyFunctionSource   *string
+	LegacyFunctionRecord   *string
+	LegacyFunctionRevision *string
+}
+
+type StaffingJobSubmissionDetail struct {
+	InstanceID string
+	ObjectID   string
+	SourceID   string
+	Command    interface{}
+	Actor      interface{}
+}
+
+type StaffingJobSubmissionField struct {
+	InstanceID string
+	ObjectID   string
+	SourceID   string
+	Command    interface{}
+	Actor      interface{}
 }
 
 type StaffingJobTerminal struct {
-	InstanceID   string
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Result       []byte
-	ClosedAt     pgtype.Timestamptz
+	InstanceID             string
+	SubjectID              string
+	SubmissionID           string
+	Digest                 []byte
+	ClosedAt               pgtype.Timestamptz
+	ObjectID               *string
+	SourceVersion          *string
+	OriginalSourceVersion  *string
+	SelectedRecordID       *string
+	SelectedRecordRevision *string
+	DeletedRecordID        *string
+	DeletedRecordRevision  *string
+	Outcome                string
+	Action                 *string
+	FailureStatus          *int32
+	FailureCode            *string
+	FailureMessage         *string
+	FailureField           *string
 }
 
 type StaffingManagerAgreement struct {
@@ -4399,7 +4649,19 @@ type StaffingPosition struct {
 	SourceID     string
 	SourceNo     int64
 	FirstDate    pgtype.Date
-	Head         []byte
+}
+
+type StaffingPositionCurrentRecord struct {
+	InstanceID   string
+	EnterpriseID string
+	ObjectID     string
+	SourceID     string
+	RecordID     string
+	StartDate    pgtype.Date
+	EndDate      pgtype.Date
+	Active       bool
+	Revision     *string
+	RecordValue  interface{}
 }
 
 type StaffingPositionHierarchy struct {
@@ -4426,29 +4688,44 @@ type StaffingPositionHierarchyNode struct {
 }
 
 type StaffingPositionHierarchyOutbox struct {
-	InstanceID  string
-	HierarchyID string
-	SourceID    string
-	Event       []byte
+	InstanceID      string
+	HierarchyID     string
+	SourceID        string
+	EventType       *string
+	OriginalPurpose *string
 }
 
 type StaffingPositionHierarchyTerminal struct {
-	InstanceID   string
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Result       []byte
-	ClosedAt     pgtype.Timestamptz
+	InstanceID      string
+	SubjectID       string
+	SubmissionID    string
+	Digest          []byte
+	ClosedAt        pgtype.Timestamptz
+	Outcome         string
+	HierarchyID     *string
+	SourceID        *string
+	Action          *string
+	FailureStatus   *int32
+	FailureCode     *string
+	FailureMessage  *string
+	FailureField    *string
+	OriginalPurpose *string
 }
 
 type StaffingPositionHierarchyVersion struct {
-	InstanceID   string
-	HierarchyID  string
-	SourceID     string
-	VersionNo    int64
-	Operator     []byte
-	RecordedAt   pgtype.Timestamptz
-	SubmissionID string
+	InstanceID                 string
+	HierarchyID                string
+	SourceID                   string
+	VersionNo                  int64
+	RecordedAt                 pgtype.Timestamptz
+	SubmissionID               string
+	OperatorSubjectID          *string
+	OperatorDisplayName        *string
+	OperatorLogin              *string
+	OperatorKind               *string
+	OperatorIdentityEvidence   *string
+	OperatorDisplayNamePresent bool
+	OperatorLoginPresent       bool
 }
 
 type StaffingPositionIntake struct {
@@ -4459,10 +4736,36 @@ type StaffingPositionIntake struct {
 }
 
 type StaffingPositionOutbox struct {
-	InstanceID string
-	ObjectID   string
-	SourceID   string
-	Event      []byte
+	InstanceID  string
+	ObjectID    string
+	SourceID    string
+	EventType   *string
+	EventAction *string
+}
+
+type StaffingPositionPublication struct {
+	InstanceID  string
+	ObjectID    string
+	SourceID    string
+	Publication []byte
+}
+
+type StaffingPositionPublicationEvent struct {
+	InstanceID     string
+	ObjectID       string
+	SourceID       string
+	PublishedEvent []byte
+}
+
+type StaffingPositionPublishedHead struct {
+	InstanceID   string
+	EnterpriseID string
+	ID           string
+	Code         string
+	SourceID     string
+	SourceNo     int64
+	FirstDate    pgtype.Date
+	Publication  []byte
 }
 
 type StaffingPositionRead struct {
@@ -4474,8 +4777,24 @@ type StaffingPositionRead struct {
 	StartDate    pgtype.Date
 	EndDate      pgtype.Date
 	Active       bool
-	Fact         []byte
 	ValidPeriod  pgtype.Range[pgtype.Date]
+	Revision     string
+}
+
+type StaffingPositionReceipt struct {
+	InstanceID   string
+	SubjectID    string
+	SubmissionID string
+	Digest       []byte
+	Receipt      []byte
+}
+
+type StaffingPositionRecordDetail struct {
+	InstanceID  string
+	ObjectID    string
+	RecordID    string
+	Revision    string
+	RecordValue interface{}
 }
 
 type StaffingPositionReplenishment struct {
@@ -4497,40 +4816,235 @@ type StaffingPositionReplenishmentClosed struct {
 	RecordedAt   pgtype.Timestamptz
 }
 
+type StaffingPositionRequestedGrade struct {
+	InstanceID       string
+	ObjectID         string
+	SourceID         string
+	IsReplacement    bool
+	Ordinal          int32
+	GradeID          string
+	SubmittedGradeID *string
+}
+
 type StaffingPositionRevision struct {
-	InstanceID string
-	ObjectID   string
-	RecordID   string
-	Revision   string
-	SourceID   string
-	Fact       []byte
+	InstanceID                     string
+	ObjectID                       string
+	RecordID                       string
+	Revision                       string
+	SourceID                       string
+	RecordDate                     pgtype.Date
+	RecordEnd                      pgtype.Date
+	RecordType                     string
+	RecordReason                   string
+	RecordReasonLabel              *string
+	DataName                       *string
+	DataNameEn                     *string
+	DataDepartmentID               *string
+	DataDepartmentIDPresent        *bool
+	DataJobID                      *string
+	DataJobIDPresent               *bool
+	DataLocationID                 *string
+	DataLocationIDPresent          *bool
+	DataGradeID                    *string
+	DataGradeIDPresent             *bool
+	SummarySourceVersion           *string
+	SummaryAction                  *string
+	SummaryRecordedAt              *string
+	SummarySubjectID               *string
+	SummaryDisplayName             *string
+	SummaryLogin                   *string
+	SummaryIdentityKind            *string
+	SummaryInstant                 pgtype.Timestamptz
+	AdoptedFamilyFamilyID          *string
+	AdoptedFamilyDate              pgtype.Date
+	AdoptedFamilySource            *string
+	AdoptedFamilyRecordID          *string
+	AdoptedFamilyRevision          *string
+	AdoptedDepartmentName          *string
+	AdoptedDepartmentBusinessAt    pgtype.Date
+	AdoptedDepartmentSourceVersion *string
+	AdoptedDepartmentRecordID      *string
+	AdoptedDepartmentRevision      *string
+	AdoptedJobName                 *string
+	AdoptedJobBusinessAt           pgtype.Date
+	AdoptedJobSourceVersion        *string
+	AdoptedJobRecordID             *string
+	AdoptedJobRevision             *string
+	AdoptedLocationName            *string
+	AdoptedLocationBusinessAt      pgtype.Date
+	AdoptedLocationSourceVersion   *string
+	AdoptedLocationRecordID        *string
+	AdoptedLocationRevision        *string
+	AdoptedGradeName               *string
+	AdoptedGradeBusinessAt         pgtype.Date
+	AdoptedGradeSourceVersion      *string
+	AdoptedGradeRecordID           *string
+	AdoptedGradeRevision           *string
 }
 
 type StaffingPositionSelection struct {
-	InstanceID   string
-	SessionID    string
-	ID           string
-	Revision     string
-	BusinessDate pgtype.Date
-	Query        []byte
-	Members      []string
-	Excluded     []string
-	ExpiresAt    pgtype.Timestamptz
-	Cancelled    bool
+	InstanceID                      string
+	SessionID                       string
+	ID                              string
+	Revision                        string
+	BusinessDate                    pgtype.Date
+	Members                         []string
+	Excluded                        []string
+	ExpiresAt                       pgtype.Timestamptz
+	Cancelled                       bool
+	FilterQ                         *string
+	FilterStatus                    *string
+	FilterJobFamilyID               *string
+	FilterJobFunctionID             *string
+	FilterJobFunctionMissing        *bool
+	FilterScopeDepartmentID         *string
+	FilterIncludeDescendants        *bool
+	FilterFilterField               *string
+	FilterFilterOperator            *string
+	FilterFilterValue               *string
+	FilterSort                      *string
+	FilterPage                      *int32
+	FilterPageSize                  *int32
+	FilterJobFamilyIDSpelling       *string
+	FilterJobFunctionIDSpelling     *string
+	FilterScopeDepartmentIDSpelling *string
+}
+
+type StaffingPositionSelectionCriterium struct {
+	InstanceID string
+	SessionID  string
+	ID         string
+	Criteria   []byte
 }
 
 type StaffingPositionSource struct {
-	InstanceID   string
-	ObjectID     string
-	SourceID     string
-	SourceNo     int64
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Snapshot     []byte
-	Operation    []byte
-	Operator     []byte
-	RecordedAt   pgtype.Timestamptz
+	InstanceID                          string
+	ObjectID                            string
+	SourceID                            string
+	SourceNo                            int64
+	SubjectID                           string
+	SubmissionID                        string
+	Digest                              []byte
+	RecordedAt                          pgtype.Timestamptz
+	CommandObjectID                     *string
+	LegacyOperationType                 *string
+	GradeListProvided                   *bool
+	GradeReplacementProvided            *bool
+	ChangesProvided                     *bool
+	ClassificationProvided              *bool
+	CommandObjectSpelling               *string
+	InputAction                         *string
+	InputCode                           *string
+	InputName                           *string
+	InputDescription                    *string
+	InputResponsibilities               *string
+	InputRequirements                   *string
+	InputOperationType                  *string
+	InputOperationReason                *string
+	InputDeactivationReason             *string
+	InputReactivationReason             *string
+	InputReferenceQ                     *string
+	InputObjectID                       *string
+	InputExpectedSourceVersion          *string
+	InputRecordID                       *string
+	InputExpectedRecordRevision         *string
+	InputAnchorRecordID                 *string
+	InputJobFamilyID                    *string
+	InputJobFunctionID                  *string
+	InputDepartmentID                   *string
+	InputJobID                          *string
+	InputLocationID                     *string
+	InputGradeID                        *string
+	InputDeactivationRecordID           *string
+	InputDeactivationRevision           *string
+	InputReactivationRecordID           *string
+	InputReactivationRevision           *string
+	InputEffectiveDate                  pgtype.Date
+	InputNewEffectiveDate               pgtype.Date
+	InputDeactivationDate               pgtype.Date
+	InputReactivationDate               pgtype.Date
+	InputReferencePage                  *int32
+	InputReferencePageSize              *int32
+	InputObjectIDSpelling               *string
+	InputExpectedSourceVersionSpelling  *string
+	InputRecordIDSpelling               *string
+	InputExpectedRecordRevisionSpelling *string
+	InputAnchorRecordIDSpelling         *string
+	InputJobFamilyIDSpelling            *string
+	InputJobFunctionIDSpelling          *string
+	InputDepartmentIDSpelling           *string
+	InputJobIDSpelling                  *string
+	InputLocationIDSpelling             *string
+	InputGradeIDSpelling                *string
+	InputDeactivationRecordIDSpelling   *string
+	InputDeactivationRevisionSpelling   *string
+	InputReactivationRecordIDSpelling   *string
+	InputReactivationRevisionSpelling   *string
+	ClassificationOperationType         *string
+	ClassificationOperationReason       *string
+	ChangeName                          *string
+	ChangeNameState                     int16
+	ChangeNameEn                        *string
+	ChangeNameEnState                   int16
+	ChangeDescription                   *string
+	ChangeDescriptionState              int16
+	ChangeResponsibilities              *string
+	ChangeResponsibilitiesState         int16
+	ChangeRequirements                  *string
+	ChangeRequirementsState             int16
+	ChangeJobFamilyID                   *string
+	ChangeJobFamilyIDState              int16
+	ChangeJobFamilyIDSpelling           *string
+	ChangeJobFunctionID                 *string
+	ChangeJobFunctionIDState            int16
+	ChangeJobFunctionIDSpelling         *string
+	ChangeDepartmentID                  *string
+	ChangeDepartmentIDState             int16
+	ChangeDepartmentIDSpelling          *string
+	ChangeJobID                         *string
+	ChangeJobIDState                    int16
+	ChangeJobIDSpelling                 *string
+	ChangeLocationID                    *string
+	ChangeLocationIDState               int16
+	ChangeLocationIDSpelling            *string
+	ChangeGradeID                       *string
+	ChangeGradeIDState                  int16
+	ChangeGradeIDSpelling               *string
+	OperatorSubjectID                   *string
+	OperatorKind                        *string
+	OperatorIdentityEvidence            *string
+	OperatorDisplayName                 *string
+	OperatorDisplayNamePresent          *bool
+	OperatorLogin                       *string
+	OperatorLoginPresent                *bool
+	TimelineRecorded                    bool
+	SubmittedNameEn                     *string
+	SubmittedNameEnPresent              bool
+}
+
+type StaffingPositionSourceMember struct {
+	InstanceID string
+	ObjectID   string
+	SourceID   string
+	Ordinal    int32
+	RecordID   string
+	Revision   string
+}
+
+type StaffingPositionSubmissionDetail struct {
+	InstanceID string
+	ObjectID   string
+	SourceID   string
+	Command    interface{}
+	Actor      interface{}
+}
+
+type StaffingPositionSubmissionField struct {
+	InstanceID string
+	ObjectID   string
+	SourceID   string
+	Command    interface{}
+	Actor      interface{}
 }
 
 type StaffingPositionSuccession struct {
@@ -4545,12 +5059,24 @@ type StaffingPositionSuccession struct {
 }
 
 type StaffingPositionTerminal struct {
-	InstanceID   string
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Result       []byte
-	ClosedAt     pgtype.Timestamptz
+	InstanceID             string
+	SubjectID              string
+	SubmissionID           string
+	Digest                 []byte
+	ClosedAt               pgtype.Timestamptz
+	ObjectID               *string
+	SourceVersion          *string
+	OriginalSourceVersion  *string
+	SelectedRecordID       *string
+	SelectedRecordRevision *string
+	DeletedRecordID        *string
+	DeletedRecordRevision  *string
+	Outcome                string
+	Action                 *string
+	FailureStatus          *int32
+	FailureCode            *string
+	FailureMessage         *string
+	FailureField           *string
 }
 
 type StaffingProbationReceiptAssignment struct {

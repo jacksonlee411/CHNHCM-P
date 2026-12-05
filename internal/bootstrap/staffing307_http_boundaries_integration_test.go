@@ -119,7 +119,7 @@ func TestStaffing307EnterpriseDefaultAndForeignIdentity(t *testing.T) {
 	foreign.b.call("POST", "/api/v1/jobs", input, foundation.NewID(), 409)
 	foreign.b.call("GET", "/api/v1/jobs?jobFamilyId="+family["objectId"].(string), nil, "", 403)
 	var action string
-	must(t, f.admin.QueryRow(f.ctx, "SELECT event->>'action' FROM staffing.job_outbox LIMIT 1").Scan(&action))
+	must(t, f.admin.QueryRow(f.ctx, "SELECT event_action FROM staffing.job_outbox LIMIT 1").Scan(&action))
 	if action != "CREATE" {
 		t.Fatal("outbox lacks committed action identity")
 	}

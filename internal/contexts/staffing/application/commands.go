@@ -222,7 +222,7 @@ func prepare(ctx context.Context, u Unit, c s.Command, locked bool) (d.Plan, err
 			}
 		}
 	} else if k == d.Family && d.CoverageChanged(before, p.After) {
-		jobs, e := u.Dependents(ctx, d.Family, p.After.ID)
+		jobs, e := u.DependentJobPeriods(ctx, d.Family, p.After.ID)
 		if e != nil {
 			return p, e
 		}

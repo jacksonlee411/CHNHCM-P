@@ -144,8 +144,9 @@ func (u *unit) positionTargets(ctx context.Context, term f.Period, in h.TargetSe
 	skip := (in.Page - 1) * 20
 	for offset := 0; ; offset += 64 {
 		rs, e := u.tx.Query(ctx, `SELECT p.id FROM staffing.position p JOIN staffing.position_read r ON (p.instance_id,p.id,p.source_id)=(r.instance_id,r.object_id,r.source_id)
+ JOIN staffing.position_revision v ON (v.instance_id,v.object_id,v.record_id,v.revision)=(r.instance_id,r.object_id,r.record_id,r.revision)
    WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND r.active AND daterange(r.start_date,r.end_date,'[)') && daterange($3::date,nullif($4,'')::date,'[)')
-   AND strpos(lower(r.fact->'data'->>'name'),$5)>0 GROUP BY p.id ORDER BY min(r.fact->'data'->>'name') COLLATE "C",p.id LIMIT 64 OFFSET $6`, u.store.Instance, ent, term.From, term.Until, strings.ToLower(strings.TrimSpace(in.Search)), offset)
+   AND strpos(lower(v.data_name),$5)>0 GROUP BY p.id ORDER BY min(v.data_name) COLLATE "C",p.id LIMIT 64 OFFSET $6`, u.store.Instance, ent, term.From, term.Until, strings.ToLower(strings.TrimSpace(in.Search)), offset)
 		if e != nil {
 			return e
 		}

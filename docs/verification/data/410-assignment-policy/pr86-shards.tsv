@@ -1,0 +1,27 @@
+分片	实际作业	尝试次数	结论	Go通过根用例	Go跳过根用例	浏览器通过数	浏览器跳过数
+preflight	145508158175	1	success	2	0	10	0
+integration shard 2/9	145510244788	1	success	56	4	0	0
+integration shard 8/9	145510244813	1	success	59	3	0	0
+integration shard 6/9	145510244823	1	success	58	2	0	0
+integration shard 9/9	145510244844	1	success	61	2	0	0
+integration shard 3/9	145510244853	1	success	57	3	0	0
+integration shard 4/9	145510244859	1	success	58	3	0	0
+browser shard 6/16	145510244863	1	success	0	0	69	0
+browser shard 9/16	145510244866	1	success	0	0	65	0
+browser shard 3/16	145510244867	1	success	0	0	44	0
+integration shard 5/9	145510244873	1	success	58	2	0	0
+integration shard 1/9	145510244876	1	success	57	2	0	0
+browser shard 15/16	145520714276	2	success	0	0	58	0
+browser shard 1/16	145510244885	1	success	0	0	55	0
+browser shard 8/16	145510244890	1	success	0	0	59	0
+integration shard 7/9	145510244904	1	success	58	2	0	0
+browser shard 10/16	145510244908	1	success	0	0	75	0
+browser shard 11/16	145510244909	1	success	0	0	35	0
+browser shard 4/16	145510244917	1	success	0	0	55	0
+browser shard 14/16	145510244920	1	success	0	0	66	0
+browser shard 16/16	145510244924	1	success	0	0	48	0
+browser shard 2/16	145510244926	1	success	0	0	41	0
+browser shard 12/16	145510244936	1	success	0	0	62	0
+browser shard 7/16	145510244937	1	success	0	0	41	0
+browser shard 13/16	145510244954	1	success	0	0	39	0
+browser shard 5/16	145510245229	1	success	0	0	67	0
