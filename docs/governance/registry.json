@@ -34162,10 +34162,10 @@
         "format": "numbered",
         "purpose": "retest",
         "status": "draft",
-        "date": "2026-12-05",
-        "base_commit": "5eb1922d3cf00b539850707fb0336229e7a4f449",
+        "date": "2026-12-06",
+        "base_commit": "65253ad028b58425827a34b0737254fe5b5b1e16",
         "working_tree": "dirty",
-        "change_description": "保留原基线与迁移 78、79 的证据。在 5eb1922d 实测 143 第 7 节首批冷保存，验证驱动增加发送前提交日志和原时间线比对。",
+        "change_description": "保留首批冷保存与历次查询证据，在 B 树执行顺序 2 的 82 组部门完整全选并逐份验证选择草稿。",
         "environment": "wt-dev-b，任务自有 PostgreSQL 18.6、Go API、桌面 Chromium 和仓外容量副本。",
         "scope": "部门全选、业务单元跨页导出及业务单元和部门冷态保存的分批复验。",
         "results": [
@@ -34233,13 +34233,28 @@
             "check": "按原提交查回 3,400 笔并逐条核对完整时间线，两种输入的原来源逐一保留",
             "result": "passed",
             "evidence": "docs/verification/143-selection-export-cold-save.md"
+          },
+          {
+            "check": "82 组完整业务计时、独立登录、全部草稿成员和释放，正式 HTTP 错误 0，语义错误 0",
+            "result": "passed",
+            "evidence": "docs/verification/data/143-selection-export-cold-save/selection-82-65253ad0.json"
+          },
+          {
+            "check": "按单会话 1,000 ms 与 20 会话 5,000 ms 逐组判定 P95，通过 67 组、P95 超标 15 组、其他未通过 0 组",
+            "result": "failed",
+            "evidence": "docs/verification/data/143-selection-export-cold-save/selection-82-65253ad0.json"
+          },
+          {
+            "check": "2,520 个正式冷首波逐卷核验驻留页归零，结束后比回原来源与授权，任务库停机留卷",
+            "result": "passed",
+            "evidence": "docs/verification/data/143-selection-export-cold-save/selection-cold-waves-65253ad0.csv"
           }
         ],
         "limitations": [
-          "迁移 79 的 399 项中有 376 项当时缺正式实测。5eb1922d 实测首批 18 项，其余 381 项在该构建缺正式结果。",
-          "原 338 项跨构建缺项余 320 项。冻结背景的历史暖态路径结果和长期目标仍按原构建记录，125 整体容量 P1 在办。"
+          "迁移 79 的 399 项中有 376 项当时缺正式实测。5eb1922d 首批保存完成时，该批覆盖快照为 18 项通过、381 项缺同构建样本。原冻结背景暖态路径结果和长期目标仍按原构建登记。",
+          "本批补足 82 组完整选择分母。本次 API 摘要累计 85 项通过、15 项超标、299 项缺同构建样本。原 320 个跨构建缺项中，冻结大子树 112 项、宽深合成树 126 项仍缺实测，加上 15 个复验仍超标的单会话冷首组，共 253 项待达标。"
         ],
-        "conclusion": "迁移 79 的 23 项交付证据保留。5eb1922d 完成排程首批 18 组 3,400 笔，逐组阶段 P95、零错误、原回执与准确来源回读全部通过。",
+        "conclusion": "顺序 2 完成 82 组，11,600 次业务操作、17,400 次计时内 HTTP，通过 67 组、P95 超标 15 组、其他未通过 0 组，2,520 个正式冷首波逐波清零。冻结大子树和宽深合成树共 238 项待实测，125 整体容量 P1 在办。",
         "evidence_access": "mixed"
       },
       {

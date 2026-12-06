@@ -37,10 +37,11 @@ def competing():
                 if position+1<len(arguments) and arguments[position+1] in ['dump','migrate','initialize','read-index','compact','maintain','prepare','import','frozen-tree','export','verify','verify-history']:label='fixture-maintenance'
             if executable in ['node','pnpm','corepack'] and any(v in names for v in ['build','typecheck','tsc','generate']):label='javascript-build'
             if 'local-bu.py' in names and 'smoke' in names:label='browser-suite'
-            if cwd!=ROOT and 'CHNHCM-wt-dev-' in str(cwd) and any(v in executable for v in ['node','chromium','python','vite']):
+            peer_tree = any(part.startswith(('CHNHCM-wt-dev-', 'CHNHCM-P-wt-dev-')) or part in ('CHNHCM', 'CHNHCM-P') for part in cwd.parts)
+            if not cwd.is_relative_to(ROOT) and peer_tree and any(v in executable for v in ['node','chromium','python','vite']):
                 # A retained idle server is not a capacity job. Only classify
                 # explicit tests/builds/imports; process presence is not CPU use.
-                if any('playwright' in v or '/capacity/' in v for v in arguments):label='peer-test'
+                if any('playwright' in v or '/capacity/' in v for v in arguments) and 'exclusive.py' not in names:label='peer-test'
             if label:found.append(dict(pid=int(entry.name),worktree=cwd.name,workload=label))
         except (OSError,ValueError):pass
     return found
