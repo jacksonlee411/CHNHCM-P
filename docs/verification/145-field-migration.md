@@ -6,7 +6,7 @@
 
 在 B 专用 PostgreSQL 18.6 独立库以主线构建 `go build ./cmd/upgrader` 并执行 `upgrader -mode migrate`。88 个正版本为连续 00001–00088。004 第 2 节 SQL 以制表符分隔原样导出 131 行，逐字节等于 F 的 00088 清单。按 517 第 3 节完整列名交集核对 B 的 19 行，新增差异 0。[B 实库导出](data/145-columns/before-00088.tsv) · [分工基线](data/517-document-columns/after-00088.tsv)
 
-对上述受评主线，逐列核对了用途声明与绑定、工资组采用、职务分类资料、命令、审计、固定选择与回执。用途来源可复用成员修订，原来源的主键包含版本。M03 修订的产生来源单独存放，查询该来源产生的修订会漏掉从上次沿用的成员，故每份来源须保留成员及位置。当前读模也需连接确切修订。领域仍保留历史英文名；只迁现行可编辑字段会丢失旧值。旧回执按原主体、提交号和摘要读取，历史内容重查当前权限。已将以上三项反例和验证方法纳入[逐列方案](../plans/145-purpose-and-job-classification-columns.md#2-逐列模型与等价预期)。本轮覆盖方案，产品和升级实测按批登记。
+对上述受评主线，逐列核对了用途声明与绑定、工资组采用、职务分类资料、命令、审计、固定选择与回执。用途来源可复用成员修订，原来源的主键包含版本。M03 修订的产生来源单独存放，查询该来源产生的修订会漏掉从上次沿用的成员，故每份来源须保留成员及位置。当前读模也需连接确切修订。领域仍保留历史英文名；只迁现行可编辑字段会丢失旧值。旧回执按原主体、提交号和摘要读取，历史内容重查当前权限。已将以上三项反例和验证方法纳入[逐列方案](../archive/plans/145-purpose-and-job-classification-columns.md#2-逐列模型与等价预期)。本轮覆盖方案，产品和升级实测按批登记。
 
 ## 2 法律实体用途实施复审
 
@@ -159,3 +159,22 @@ A 的 [工资税务及参缴候选](https://github.com/jacksonlee411/CHNHCM-P/pu
 用这两个固定树版本再次运行新装、带全套原历史的 00089、00093、00094 升级及同库重跑，128 → 110，差集逐项等于 18 列。58 份旧值原键、内容和顺序相等，36 份实际完整接口响应摘要仍相同。固定树实跑分类升级回滚、职务原采用、并发改类、薪酬计划原范围 4 个 DB/API 用例和第 6.5 节的 11 个 Chromium 用例，包括原生 200%。[逐列业务键与摘要](data/145-columns/original-classification-rows.json) · [最终目录](data/145-columns/joined-00089-00093-00094-00099.tsv)
 
 更新 B 的固定验收前，原数据库、二进制、Web 和构建清单保存在仓外，备份可单独还原。副本上升级两次，9 张原表的逐行摘要一致。更新后从 4490 原地址，用管理员与查询者查回两个旧实体书签和 2022 删除前原件，复核原授权及目录位置。原固定库拥有 4 个法律实体、4 份历史块，系列与职类均为零，原角色没有这两目录的读权，按原书签得到 403。含有系列与职类的正向结果见上面的独立旧库和正常菜单样本。该固定环境由 B 保留至下次更新或验收结束。[原址及角色实测](data/145-columns/4490-00099.json)
+
+<a id="145-merged-closeout"></a>
+
+## 7 两批合并后的主线复核与结项
+
+2026-12-05，第一批 00094 的最终候选 `477b9a80` 合入 `fb3df251`，第二批 00099 的最终候选 `a593e4b5` 合入 `d1ff9bc5`。两个最终 PR 各自的 9 个 DB/API 分片、16 个浏览器分片及 quality、integration、browser 汇总均成功。[PR #84 的最终检查](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47474908762) · [PR #92 的最终检查](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47480066707)
+
+在包含后续工资、职务、任职和额度迁移的公共主线 `5eb1922d3cf00b539850707fb0336229e7a4f449`，用本提交的正式 upgrader 在独立 PostgreSQL 18.6 空库新装、同库重跑，107 个正版本已应用，最高为 00111，含 00094 和 00099。按 004 第 2 节从系统目录取得完整物理列，和已有 38 列清单逐行相同。相对 00088 的 131 列退出 93、增加 0。B 的法律实体用途 1 列、系列及职类各 9 列全部退出。余 C 20、D 18，交 F 在 517 继续汇总。[00088 实库清单](data/517-document-columns/after-00088.tsv) · [相同的 38 列全名](data/227-compensation-relations/raise-after-a049143c.tsv) · [对账程序](data/518-personnel-employment/compare-catalogs.py)
+
+同一主线用 `go test -tags=integration -count=1 -v ./internal/bootstrap` 定向实跑以下四项，全部通过。受支持旧库的 58 份分类原值、36 份实际 API 响应及 4490 双角色书签仍分别以第 6.6 节的产品和固定构建为实测版本。[主线 CI](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47516222519) · [计划交接](../archive/plans/145-purpose-and-job-classification-columns.md#4-执行关闭与长期规则交接)
+
+| 当前主线实跑用例 | 核对内容 |
+| --- | --- |
+| TestLegalPurposeMemberColumnsPreserveSources | 原用途成员跨来源复用、非法成员回滚、修复和同库重跑 |
+| TestClassificationColumnsUpgradeAndRollback | 两类目录的原成员、顺序、不可变修订、异常回滚及重试 |
+| TestStaffing307PairAndExactAdoption | 职务对原分类的准确采用和成对办理 |
+| TestCompensationPlanGradeChangeAndOriginalScope | 职级调整后薪酬计划的原适用范围 |
+
+归档首轮文档检查指出，验证登记的证据字段带有章节锚点。将登记改为文件路径、正文保留章节链接后，227 项治理用例和仓库文档检查通过。

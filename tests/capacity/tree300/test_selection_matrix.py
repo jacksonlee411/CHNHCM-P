@@ -38,7 +38,11 @@ class SelectionMeasurementTests(unittest.TestCase):
                                       items=[dict(nodes[i], path=dict(departmentPath='范围 / 名称'+i,
                                                   pathMode='active', pathBusinessAt=day, pathVersion='a'*64)) for i in want],
                                       hasMore=True,nextCursor='second' if page==1 else 'third')),1
-        sample,draft=operation(Client(),'resolve-path',query,ids,day,time.perf_counter()-.01,nodes,False)
+        def check_after_responses(*args):
+            self.assertEqual(len(calls), 2, 'verify both pages after the timed responses')
+            return check_page(*args)
+        with patch('selection_matrix.check_page', side_effect=check_after_responses):
+            sample,draft=operation(Client(),'resolve-path',query,ids,day,time.perf_counter()-.01,nodes,False)
         self.assertTrue(sample['ok'])
         self.assertGreaterEqual(sample['ms'],10)
         self.assertEqual(draft,summary)
@@ -70,6 +74,18 @@ class SelectionMeasurementTests(unittest.TestCase):
         self.assertFalse(aggregate([],200,2000)['passed'])
         self.assertFalse(aggregate([sample]*199,200,2000)['passed'])
         self.assertFalse(aggregate([sample]*199+[dict(sample,ok=False)],200,2000)['passed'])
+
+    def test_release_and_membership_counts_are_separate_from_business_http(self):
+        samples = [
+            dict(ok=True, ms=2, steps=[dict(status=200), dict(status=200)],
+                 completeMembershipVerified=True, cancelStatus=204),
+            dict(ok=False, ms=3, steps=[dict(status=200)], completeMembershipVerified=False, cancelStatus=204),
+            dict(ok=False, ms=4, steps=[dict(status=503)]),
+        ]
+        group = aggregate(samples, 3, 1000)
+        self.assertEqual((group['sent'], group['actualHTTP'], group['httpErrors'], group['semanticErrors']), (3, 4, 1, 1))
+        self.assertEqual((group['completeDraftsChecked'], group['completeDraftsVerified']), (2, 1))
+        self.assertEqual((group['cancelHTTP'], group['draftsReleased']), (2, 2))
 
 
 if __name__=='__main__':

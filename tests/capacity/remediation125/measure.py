@@ -327,7 +327,7 @@ class Lane:
         path=self.oracle.path(code,source);check=self.detail_check(code,source)
         return lambda:measured(c,'GET',path,check=check)
 
-    def write_job(self,c,kind,action,round,w,*,expected_records=None):
+    def write_job(self,c,kind,action,round,w,*,expected_records=None,attempt_journal=None):
         code=f'R6_SOLO_{w:02d}' if kind=='bu' and action=='pair' else f'R6_{"B" if kind=="bu" else "D"}_{600+((round*20+w)%1300):05d}'
         path=self.oracle.path(code); before,ms=c.call('GET',path)
         if expected_records is not None:
@@ -342,6 +342,12 @@ class Lane:
             name='125容量核验'+uuid.uuid4().hex
             body=dict(expectedSourceVersion=before['headSourceVersion'],expectedRecordRevision=baseline[0]['revision'],changes=dict(name=name))
             endpoint=path+'/records/'+baseline[0]['recordId']+'/correct'
+        if attempt_journal is not None:
+            # Resolve this identity if the host stops between the POST and its receipt.
+            attempt = dict(submissionId=key, objectPath=path, endpoint=endpoint, body=body, resolve=route)
+            attempt_journal.write(json.dumps(attempt)+'\n')
+            attempt_journal.flush()
+            os.fsync(attempt_journal.fileno())
         def accepted(v):
             assert v['outcome']=='accepted' and v['submissionId']==key and v['sourceVersion']!=body['expectedSourceVersion']
             assert v['departmentId' if kind=='dep' else 'buId']==before['departmentId' if kind=='dep' else 'id']
@@ -352,7 +358,11 @@ class Lane:
                 self.result['cleanup'].append(recovered)
                 if value and value.get('outcome')=='accepted': accepted(value)
                 else: return
-            self.receipts.append(dict(route=route,path=path,receipt=dict(receipt)))
+            entry = dict(route=route, path=path, receipt=dict(receipt))
+            if action == 'save' and expected_records is not None:
+                entry['expectedCorrection'] = dict(originalSource=before['headSourceVersion'],
+                    recordId=baseline[0]['recordId'], name=body['changes']['name'], records=expected_records)
+            self.receipts.append(entry)
             exact,_=c.call('GET',path+'?sourceVersion='+receipt['sourceVersion'])
             assert exact['resolvedSourceVersion']==receipt['sourceVersion'] and exact['readOnly'] is True
             assert len(exact['timeline'])==len(baseline)+(2 if action=='pair' else 0)

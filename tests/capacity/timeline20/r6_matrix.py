@@ -1,6 +1,7 @@
 """Run the 125 write and mixed partitions with the additional 20-record fixture in the read oracle."""
 import argparse
 import json
+import os
 import subprocess
 from pathlib import Path
 import sys
@@ -59,8 +60,8 @@ class PreparedLane(measure.Lane):
         counts = self.result['before']['counts']
         assert counts['BU'] == len(self.codes['bu']) and counts['department'] == len(self.codes['dep'])
 
-    def write_job(self, client, kind, action, wave, worker):
-        return super().write_job(client, kind, action, wave, worker, expected_records=20)
+    def write_job(self, client, kind, action, wave, worker, *, attempt_journal=None):
+        return super().write_job(client, kind, action, wave, worker, expected_records=20, attempt_journal=attempt_journal)
 
     def named_single(self, kind, action):
         clients=self.login()
@@ -68,23 +69,25 @@ class PreparedLane(measure.Lane):
         self.result.update(sessions=1,expectedTimedRequests=100,actualTimedRequests=0,unattemptedRequests=[])
         prepared=time.monotonic()
         group=f'{kind}/{action}/single-cold'
-        for index in range(100):
-            if time.monotonic()-prepared>600:
-                self.clients.clear()
-                clients=self.login()
-                prepared=time.monotonic()
-            client=clients[0]
-            try:
-                job,cleanup=self.write_job(client,kind,action,index,0)
-            except Exception as error:
-                self.result['unattemptedRequests'].append(dict(ordinal=index,reason=type(error).__name__))
-                raise
-            self.cold(f'{group}-{index}')
-            sample,_=job()
-            samples.append(sample)
-            self.result['actualTimedRequests']=len(samples)
-            self.group(group,samples,500)
-            cleanup()
+        journal_path = self.private / ('143-attempts-' + self.output.stem + '.jsonl')
+        with os.fdopen(os.open(journal_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as journal:
+            for index in range(100):
+                if time.monotonic()-prepared>600:
+                    self.clients.clear()
+                    clients=self.login()
+                    prepared=time.monotonic()
+                client=clients[0]
+                try:
+                    job,cleanup=self.write_job(client,kind,action,index,0,attempt_journal=journal)
+                except Exception as error:
+                    self.result['unattemptedRequests'].append(dict(ordinal=index,reason=type(error).__name__))
+                    raise
+                self.cold(f'{group}-{index}')
+                sample,_=job()
+                samples.append(sample)
+                self.result['actualTimedRequests']=len(samples)
+                self.group(group,samples,500)
+                cleanup()
         self.result['completed']=len(samples)==100
 
 

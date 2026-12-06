@@ -87,6 +87,7 @@ def operation(client, name, query, ids, day, released, nodes, can_export):
     started = time.perf_counter()
     sample = dict(ok=False, queueMS=(started-released)*1000, steps=[])
     draft = None
+    finished = None
     def call(method, path, body=None):
         step = dict(method=method, path=path.split('?')[0])
         sample['steps'].append(step)
@@ -116,18 +117,21 @@ def operation(client, name, query, ids, day, released, nodes, can_export):
                 assert draft['selectedCount']==len(ids)
                 assert draft['queryKey'] == reply['page']['queryKey'] and draft['revision'] >= 1
                 assert draft['canExport'] == can_export, 'draft export eligibility differs from the role grant'
-            verify(first, 1)
+            second = None
             if name.startswith('resolve-'):
                 body.update(page=2,draftId=draft['draftId'],expectedRevision=draft['revision'])
                 if path_query:
                     body['cursor'] = first['page']['nextCursor']
+                finished = None
                 second = call('POST',BASE+'/selection/resolve',body)
                 finished = time.perf_counter()
+            verify(first, 1)
+            if second is not None:
                 verify(second, 2)
         sample.update(ok=True, ms=(finished-released)*1000)
     except Exception as error:
         sample.update(error=type(error).__name__, status=getattr(error,'status',None),
-                      code=getattr(error,'code',None), ms=(time.perf_counter()-released)*1000)
+                      code=getattr(error,'code',None), ms=((finished or time.perf_counter())-released)*1000)
         if isinstance(error, AssertionError) and error.args:
             sample['semanticError'] = str(error)
     return sample, draft
@@ -140,7 +144,12 @@ def aggregate(samples, count, target):
     errors = sum(not s['ok'] for s in samples)
     return dict(planned=count, sent=len(samples), errors=errors, errorRate=errors/len(samples) if samples else None,
                 actualHTTP=sum(len(s['steps']) for s in samples),
+                httpErrors=sum(step.get('status') != 200 for s in samples for step in s['steps']),
+                semanticErrors=sum(not s['ok'] and all(step.get('status') == 200 for step in s['steps']) for s in samples),
+                completeDraftsChecked=sum('completeMembershipVerified' in s for s in samples),
                 completeDraftsVerified=sum(s.get('completeMembershipVerified', False) for s in samples),
+                cancelHTTP=sum('cancelStatus' in s for s in samples),
+                draftsReleased=sum(s.get('cancelStatus') == 204 for s in samples),
                 p50MS=percentile(.50), p95MS=percentile(.95),
                 p99MS=percentile(.99), maxMS=values[-1] if values else None, targetMS=target,
                 passed=len(values)==count and not errors and all(math.isfinite(v) and v>=0 for v in values) and percentile(.95)<=target)
@@ -231,17 +240,24 @@ def run(args):
                   visibleScope=len(subtree_ids),visibleEnterprise=len(enterprise_ids),binarySHA256=binary_digest,
                   responsibility=args.responsibility,diagnostic=args.diagnostic,completed=False,passed=False,
                   displayedPathCompared=True,
+                  expectedDrafts=expected_drafts, independentLogins=0,
                   groups={},coldResets=[],cleanupHTTP=0,cleanupErrors=[],warmups=[])
     save(args.output,report)
     server = case.Server(private,private)
     def authenticate():
         clients = []
+        sessions = set()
+        login = 'reader' if args.role=='sparse-reader' else args.role
         for _ in range(args.sessions):
             c = case.Client()
             c.base = server.base
-            session,_ = c.call('POST','/api/v1/session/login',dict(login='reader' if args.role=='sparse-reader' else args.role,password='admin1234567'))
+            session,_ = c.call('POST','/api/v1/session/login',dict(login=login,password='admin1234567'))
+            cookies = tuple((cookie.name, cookie.value) for cookie in c.jar)
+            assert session['login']==login and cookies and cookies not in sessions, 'expected independent login sessions'
+            sessions.add(cookies)
             c.csrf = session['csrf']
             clients.append(c)
+        report['independentLogins'] += len(sessions)
         return clients,session
     samples = {name:[] for name in work}
     def summarize():
@@ -261,20 +277,25 @@ def run(args):
         authenticated = time.monotonic()
         with sparse_reads(private,session,allowed,args.output.stem,container), ThreadPoolExecutor(max_workers=args.sessions) as pool, args.output.with_suffix('.attempts.jsonl').open('x') as journal:
             def wave(names, warmup):
+                if datetime.now(ZoneInfo('Asia/Shanghai')).date().isoformat() != day:
+                    raise RuntimeError('business day changed before dispatch; retain prior samples and rebuild the oracle')
                 released = time.perf_counter()
                 jobs = [pool.submit(operation,c,name,*work[name],day,released,by_id,args.role=='admin')
                         for c,name in zip(clients,names,strict=True)]
                 results = [j.result() for j in jobs]
                 check_captured_members(container, session['instanceId'], results, names, expected_drafts)
-                for c,name,(sample,draft) in zip(clients,names,results,strict=True):
+                for name,(sample,_) in zip(names,results,strict=True):
                     journal.write(json.dumps(dict(case=name,warmup=warmup,sample=sample))+'\n')
-                    journal.flush()
                     (report['warmups'] if warmup else samples[name]).append(sample)
+                journal.flush()
+                for c,name,(sample,draft) in zip(clients,names,results,strict=True):
                     if draft:
                         try:
                             report['cleanupHTTP'] += 1
                             c.call('POST',BASE+'/selection/cancel',dict(draftId=draft['draftId'],expectedRevision=draft['revision']),want=204)
+                            sample['cancelStatus'] = 204
                         except Exception as error:
+                            sample['cancelStatus'] = getattr(error,'status',None)
                             report['cleanupErrors'].append(dict(case=name,status=getattr(error,'status',None),error=type(error).__name__))
                 summarize()
                 if report['cleanupErrors']:

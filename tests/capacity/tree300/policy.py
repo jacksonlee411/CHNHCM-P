@@ -54,6 +54,8 @@ def sparse_reads(private, session, allowed, label, container=None):
     def mutate(statement):sql(f'BEGIN;SELECT principal_id FROM access.policy_guard WHERE {where} FOR UPDATE;{statement};UPDATE access.policy_guard SET policy_no=policy_no+1 WHERE {where};COMMIT;')
     try:
         mutate(f"DELETE FROM access.subject_grant WHERE {where} AND action='department.read'; INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),principal_id,'department',id,action,read_fields,write_fields FROM {original} g CROSS JOIN unnest(ARRAY[{ids}]) id")
+        actual = sql("SELECT scope_id FROM access.subject_grant WHERE "+where+" AND action='department.read' AND scope_kind='department'")
+        assert set(actual.splitlines()) == set(allowed), 'sparse read grants differ from the independent identities'
         yield
     finally:
         mutate(f"DELETE FROM access.subject_grant WHERE {where} AND action='department.read'; INSERT INTO access.subject_grant SELECT * FROM {original}")

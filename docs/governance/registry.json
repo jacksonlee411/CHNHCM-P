@@ -2952,7 +2952,7 @@
     {
       "id": "CHNHCM-145",
       "title": "法律实体用途、职务系列与职类字段整改",
-      "path": "docs/plans/145-purpose-and-job-classification-columns.md",
+      "path": "docs/archive/plans/145-purpose-and-job-classification-columns.md",
       "owner_branch": "wt-dev-b",
       "owner_role": "Organization 与 Staffing 存储维护者",
       "owner": null,
@@ -2971,10 +2971,17 @@
         "result": "accepted",
         "evidence": "docs/verification/145-field-migration.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-05",
+        "reason": "B 认领的 19 列随 00094、00099 合入，主线实库目录及用途、分类、职务和薪酬原采用回归通过。"
+      },
+      "archive": {
+        "date": "2026-12-05",
+        "reason": "逐列结果由 517 保留，用途与分类采用交接 207、308，原件及迁移规则交接 025、004 和迁移号簿。首败、旧库与原址结果保留在 145 验证记录。",
+        "previous_path": "docs/plans/145-purpose-and-job-classification-columns.md"
+      }
     },
     {
       "id": "CHNHCM-200",
@@ -5466,15 +5473,15 @@
           "CHNHCM-004"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-05",
-        "base_commit": "db853db503b137795025b27a51185bed908269e7",
+        "base_commit": "5eb1922d3cf00b539850707fb0336229e7a4f449",
         "working_tree": "clean",
-        "change_description": "以分工主线新装独立数据库。方案、实现以及后续受测版本按轮登记。",
+        "change_description": "00094、00099 分批合入后，以完整主线复核 19 列退出、旧修订和直接消费者。各批历史构建和原始结果见正文。",
         "environment": "公共 B 树、PostgreSQL 18.6、正式 upgrader。",
-        "scope": "19 列的设计复核、分批旧库升级和业务回读。",
+        "scope": "19 列的旧库升级、失败回滚、原采用、回执、原址及合并后复核。",
         "purpose": "technical",
-        "conclusion": "B 已验证 00094 的用途成员 1 列，另 18 列按第二批实施。",
+        "conclusion": "B 的 19 列全部退出，两个 PR 已合入。合并后主线新装、重跑及四项实库回归通过。",
         "evidence_access": "repository",
         "results": [
           {
@@ -5491,10 +5498,31 @@
             "check": "4490 以旧授予核对两角色原件和用途 403",
             "result": "passed",
             "evidence": "docs/verification/data/145-columns/4490-00094.json"
+          },
+          {
+            "check": "00099 的 18 列、58 份分类原值按键及序号对账",
+            "result": "passed",
+            "evidence": "docs/verification/data/145-columns/original-classification-rows.json"
+          },
+          {
+            "check": "两对象当前、历史、原回执及重送 36 份 API 响应、旧库失败回滚和重跑",
+            "result": "passed",
+            "evidence": "docs/verification/data/145-columns/combined-policy-classification.json"
+          },
+          {
+            "check": "4490 两角色原书签、删除前原件和分类目录原授权",
+            "result": "passed",
+            "evidence": "docs/verification/data/145-columns/4490-00099.json"
+          },
+          {
+            "check": "5eb1922d 新装重跑、131→38 完整列名及四项定向实库回归",
+            "result": "passed",
+            "evidence": "docs/verification/145-field-migration.md"
           }
         ],
         "limitations": [
-          "4490 的原卷没有用途成员，两角色均无用途读权。含历史及原采用的正向场景在专属旧库复验。"
+          "4490 原卷的用途成员、职务系列和职类均为空，两角色无相应目录读权。含原分类、用途和正向消费的样本在专属旧库验证。",
+          "固定地址和 Chromium 回归的构建按第 6 节记录，主线复验覆盖数据库与列出的四项用例。"
         ]
       },
       {
@@ -34148,12 +34176,12 @@
         "format": "numbered",
         "purpose": "retest",
         "status": "draft",
-        "date": "2026-12-04",
-        "base_commit": "02b9ecbbf6d887c511e238514f51c1bfdc59f07c",
+        "date": "2026-12-06",
+        "base_commit": "65253ad028b58425827a34b0737254fe5b5b1e16",
         "working_tree": "dirty",
-        "change_description": "迁移 77 原始基线及迁移 78 中间结果保留。交付基线外改动为 143 实施方案、验证驱动、业务单元测试导航及逐组判定。",
+        "change_description": "保留首批冷保存与历次查询证据，在 B 树执行顺序 2 的 82 组部门完整全选并逐份验证选择草稿。",
         "environment": "wt-dev-b，任务自有 PostgreSQL 18.6、Go API、桌面 Chromium 和仓外容量副本。",
-        "scope": "部门全选、业务单元选中 135 行导出及 20 条按日记录冷态保存。",
+        "scope": "部门全选、业务单元跨页导出及业务单元和部门冷态保存的分批复验。",
         "results": [
           {
             "check": "业务单元跨页导出 135 行，逐行四列和成功审计",
@@ -34209,12 +34237,38 @@
             "check": "迁移 79 重启后，900 份原单及 900 份准确历史来源全部查回，未新增来源或终态",
             "result": "passed",
             "evidence": "docs/verification/data/143-selection-export-cold-save/restart-1204.json"
+          },
+          {
+            "check": "两种完整输入在 5eb1922d 的 18 组冷态保存及 2,450 波驻留页归零",
+            "result": "passed",
+            "evidence": "docs/verification/data/143-selection-export-cold-save/cold-save-18-5eb1922d.json"
+          },
+          {
+            "check": "按原提交查回 3,400 笔并逐条核对完整时间线，两种输入的原来源逐一保留",
+            "result": "passed",
+            "evidence": "docs/verification/143-selection-export-cold-save.md"
+          },
+          {
+            "check": "82 组完整业务计时、独立登录、全部草稿成员和释放，正式 HTTP 错误 0，语义错误 0",
+            "result": "passed",
+            "evidence": "docs/verification/data/143-selection-export-cold-save/selection-82-65253ad0.json"
+          },
+          {
+            "check": "按单会话 1,000 ms 与 20 会话 5,000 ms 逐组判定 P95，通过 67 组、P95 超标 15 组、其他未通过 0 组",
+            "result": "failed",
+            "evidence": "docs/verification/data/143-selection-export-cold-save/selection-82-65253ad0.json"
+          },
+          {
+            "check": "2,520 个正式冷首波逐卷核验驻留页归零，结束后比回原来源与授权，任务库停机留卷",
+            "result": "passed",
+            "evidence": "docs/verification/data/143-selection-export-cold-save/selection-cold-waves-65253ad0.csv"
           }
         ],
         "limitations": [
-          "完整 399 项中，本构建还有 376 项缺实测，其中 338 项在原基线也缺实测。冻结背景路径暖态首屏高于 300 ms 长期目标。容量 P1 仍在 125。"
+          "迁移 79 的 399 项中有 376 项当时缺正式实测。5eb1922d 首批保存完成时，该批覆盖快照为 18 项通过、381 项缺同构建样本。原冻结背景暖态路径结果和长期目标仍按原构建登记。",
+          "本批补足 82 组完整选择分母。本次 API 摘要累计 85 项通过、15 项超标、299 项缺同构建样本。原 320 个跨构建缺项中，冻结大子树 112 项、宽深合成树 126 项仍缺实测，加上 15 个复验仍超标的单会话冷首组，共 253 项待达标。"
         ],
-        "conclusion": "原基线 135 行跨页导出及 4 项并发冷写阶段结论保留。迁移 79 的目标 23 项独占正式实测全部阶段通过，桌面与原生 200% 普通更正日志复验通过。",
+        "conclusion": "顺序 2 完成 82 组，11,600 次业务操作、17,400 次计时内 HTTP，通过 67 组、P95 超标 15 组、其他未通过 0 组，2,520 个正式冷首波逐波清零。冻结大子树和宽深合成树共 238 项待实测，125 整体容量 P1 在办。",
         "evidence_access": "mixed"
       },
       {
