@@ -592,12 +592,91 @@ type CompensationAllowance struct {
 	TermID      pgtype.UUID
 }
 
+type CompensationAllowanceEventPart struct {
+	InstanceID         string
+	SourceID           string
+	Version            int64
+	PartOrdinal        int64
+	PartFrom           pgtype.Date
+	PartUntil          pgtype.Date
+	AssignmentID       pgtype.UUID
+	AssignmentSource   pgtype.UUID
+	ScopeVersion       pgtype.UUID
+	PlanSource         pgtype.UUID
+	Entitlement        pgtype.Text
+	Mode               pgtype.Text
+	Issue              pgtype.Text
+	QuoteAwardID       pgtype.UUID
+	QuoteRevision      pgtype.UUID
+	QuotePlanID        pgtype.UUID
+	QuotePlanRevision  pgtype.UUID
+	QuoteRateRevision  pgtype.UUID
+	QuoteComponentID   pgtype.UUID
+	QuoteCurrency      pgtype.Text
+	QuoteFrequency     pgtype.Text
+	QuoteUnit          pgtype.Text
+	QuoteComponentName pgtype.Text
+	QuoteAmount        pgtype.Numeric
+	HasQuoteSteps      pgtype.Bool
+	QuoteStepsCount    int32
+}
+
+type CompensationAllowanceEventQuoteStep struct {
+	InstanceID  string
+	SourceID    string
+	Version     int64
+	StepOrdinal int64
+	Step        string
+}
+
 type CompensationAllowanceOutbox struct {
-	InstanceID string
-	SourceID   string
-	Version    int64
-	DeliveryID string
-	Envelope   []byte
+	InstanceID            string
+	SourceID              string
+	Version               int64
+	DeliveryID            string
+	PersonID              pgtype.UUID
+	EmployerID            pgtype.UUID
+	AssignmentSource      pgtype.UUID
+	PeriodFrom            pgtype.Date
+	PeriodUntil           pgtype.Date
+	DecisionDate          pgtype.Date
+	OccurredAt            pgtype.Timestamptz
+	Action                pgtype.Text
+	Reason                pgtype.Text
+	AssignmentID          pgtype.UUID
+	Purpose               pgtype.Text
+	Predecessor           pgtype.UUID
+	OriginalAwardID       pgtype.UUID
+	OriginalRevision      pgtype.UUID
+	OriginalPlanID        pgtype.UUID
+	OriginalPlanRevision  pgtype.UUID
+	OriginalRateRevision  pgtype.UUID
+	OriginalComponentID   pgtype.UUID
+	OriginalCurrency      pgtype.Text
+	OriginalFrequency     pgtype.Text
+	OriginalUnit          pgtype.Text
+	OriginalComponentName pgtype.Text
+	OriginalAmount        pgtype.Numeric
+	HasOriginalSteps      pgtype.Bool
+	OriginalStepsCount    int32
+	HasParts              pgtype.Bool
+	PartsCount            int32
+}
+
+type CompensationAllowancePartQuoteStep struct {
+	InstanceID  string
+	SourceID    string
+	Version     int64
+	PartOrdinal int64
+	StepOrdinal int64
+	Step        string
+}
+
+type CompensationAllowanceQuoteStep struct {
+	InstanceID  string
+	ID          string
+	StepOrdinal int64
+	Step        string
 }
 
 type CompensationAllowanceReceipt struct {
@@ -609,14 +688,55 @@ type CompensationAllowanceReceipt struct {
 }
 
 type CompensationAllowanceRevision struct {
+	InstanceID         string
+	SourceID           string
+	ID                 string
+	FromDate           pgtype.Date
+	PlanID             string
+	PayAssignment      string
+	Ordinal            pgtype.Int8
+	UntilDate          pgtype.Date
+	Entitlement        pgtype.Text
+	Mode               pgtype.Text
+	AssignmentSource   pgtype.UUID
+	ScopeVersion       pgtype.UUID
+	PlanSource         pgtype.UUID
+	OperatorLogin      pgtype.Text
+	DecisionTime       pgtype.Timestamptz
+	HasSubjects        pgtype.Bool
+	SubjectGrade       pgtype.UUID
+	SubjectFamily      pgtype.UUID
+	SubjectEntity      pgtype.UUID
+	QuotePlanRevision  pgtype.UUID
+	QuoteRateRevision  pgtype.UUID
+	QuoteComponentID   pgtype.UUID
+	QuoteCurrency      pgtype.Text
+	QuoteFrequency     pgtype.Text
+	QuoteUnit          pgtype.Text
+	QuoteComponentName pgtype.Text
+	QuoteAmount        pgtype.Numeric
+	HasQuoteSteps      pgtype.Bool
+	QuoteStepsCount    int32
+	Withdraw           pgtype.Bool
+}
+
+type CompensationAwardAdoptedAllowance struct {
+	InstanceID       string
+	AwardID          string
+	Revision         string
+	AllowanceOrdinal int64
+	Name             string
+	Amount           pgtype.Numeric
+}
+
+type CompensationAwardAdoptedTarget struct {
 	InstanceID    string
-	SourceID      string
-	ID            string
-	FromDate      pgtype.Date
-	PlanID        string
-	PayAssignment string
-	Ordinal       pgtype.Int8
-	Fact          []byte
+	AwardID       string
+	Revision      string
+	TargetOrdinal int64
+	Name          string
+	Percentage    pgtype.Numeric
+	Amount        pgtype.Numeric
 }
 
 type CompensationAwardComparison struct {
@@ -629,19 +749,76 @@ type CompensationAwardComparison struct {
 	BeforeRevision   pgtype.UUID
 	AfterAward       pgtype.UUID
 	AfterRevision    pgtype.UUID
-	OperatorSnapshot []byte
+	OperatorSubject  pgtype.UUID
+	OperatorName     pgtype.Text
+	OperatorLogin    pgtype.Text
+	OperatorKind     pgtype.Text
+	OperatorEvidence pgtype.Text
+	NameProvided     bool
+	LoginProvided    bool
 }
 
 type CompensationAwardDelivery struct {
+	InstanceID             string
+	AssignmentID           string
+	Purpose                string
+	Version                int64
+	DeliveryID             string
+	AwardID                string
+	Revision               string
+	Predecessor            pgtype.UUID
+	PersonID               pgtype.UUID
+	EmployerID             pgtype.UUID
+	AssignmentSource       pgtype.UUID
+	PeriodFrom             pgtype.Date
+	PeriodUntil            pgtype.Date
+	DecisionDate           pgtype.Date
+	OccurredAt             pgtype.Timestamptz
+	Action                 pgtype.Text
+	Reason                 pgtype.Text
+	OriginalPlanID         pgtype.UUID
+	OriginalPlanRevision   pgtype.UUID
+	OriginalRateRevision   pgtype.UUID
+	OriginalComponentID    pgtype.UUID
+	OriginalCurrency       pgtype.Text
+	OriginalFrequency      pgtype.Text
+	OriginalUnit           pgtype.Text
+	OriginalComponentName  pgtype.Text
+	OriginalAmount         pgtype.Numeric
+	HasOriginalSteps       pgtype.Bool
+	OriginalStepsCount     int32
+	HasEffective           pgtype.Bool
+	EffectiveAwardID       pgtype.UUID
+	EffectiveRevision      pgtype.UUID
+	EffectivePlanID        pgtype.UUID
+	EffectivePlanRevision  pgtype.UUID
+	EffectiveRateRevision  pgtype.UUID
+	EffectiveComponentID   pgtype.UUID
+	EffectiveCurrency      pgtype.Text
+	EffectiveFrequency     pgtype.Text
+	EffectiveUnit          pgtype.Text
+	EffectiveComponentName pgtype.Text
+	EffectiveAmount        pgtype.Numeric
+	HasEffectiveSteps      pgtype.Bool
+	EffectiveStepsCount    int32
+}
+
+type CompensationAwardEffectiveQuoteStep struct {
 	InstanceID   string
 	AssignmentID string
 	Purpose      string
 	Version      int64
-	DeliveryID   string
-	AwardID      string
-	Revision     string
-	Predecessor  pgtype.UUID
-	Envelope     []byte
+	StepOrdinal  int64
+	Step         string
+}
+
+type CompensationAwardOriginalQuoteStep struct {
+	InstanceID   string
+	AssignmentID string
+	Purpose      string
+	Version      int64
+	StepOrdinal  int64
+	Step         string
 }
 
 type CompensationAwardOutbox struct {
@@ -679,19 +856,94 @@ type CompensationAwardRecovery struct {
 }
 
 type CompensationAwardRevision struct {
-	InstanceID    string
-	AssignmentID  string
-	AwardID       string
-	Revision      string
-	EffectiveDate pgtype.Date
-	Amount        pgtype.Numeric
-	Previous      pgtype.UUID
-	Action        string
-	Reason        string
-	Note          string
-	Adoption      []byte
-	OperatorID    string
-	RecordedAt    pgtype.Timestamptz
+	InstanceID           string
+	AssignmentID         string
+	AwardID              string
+	Revision             string
+	EffectiveDate        pgtype.Date
+	Amount               pgtype.Numeric
+	Previous             pgtype.UUID
+	Action               string
+	Reason               string
+	Note                 string
+	OperatorID           string
+	RecordedAt           pgtype.Timestamptz
+	FullTimeAmount       pgtype.Numeric
+	FullTimeFactor       pgtype.Numeric
+	Currency             pgtype.Text
+	Frequency            pgtype.Text
+	Unit                 pgtype.Text
+	Places               pgtype.Int2
+	BusinessAt           pgtype.Date
+	OriginalBand         pgtype.Numeric
+	HasTerm              pgtype.Bool
+	TermPersonID         pgtype.UUID
+	TermAssignmentID     pgtype.UUID
+	TermEmploymentID     pgtype.UUID
+	TermEmployerID       pgtype.UUID
+	TermAssignmentSource pgtype.UUID
+	TermDepartmentID     pgtype.UUID
+	TermJobID            pgtype.UUID
+	TermFamilyID         pgtype.UUID
+	TermJobSource        pgtype.UUID
+	TermJobRevision      pgtype.UUID
+	TermGradeID          pgtype.UUID
+	TermJobRecord        pgtype.UUID
+	TermGradeSource      pgtype.UUID
+	TermGradeAdoption    pgtype.UUID
+	TermGradeName        pgtype.Text
+	TermSegmentFrom      pgtype.Date
+	TermSegmentUntil     pgtype.Date
+	TermFrom             pgtype.Date
+	TermUntil            pgtype.Date
+	TermActive           pgtype.Bool
+	HasBasis             pgtype.Bool
+	BasisCurrency        pgtype.Text
+	BasisFrequency       pgtype.Text
+	BasisUnit            pgtype.Text
+	BasisPlanName        pgtype.Text
+	BasisPlanCode        pgtype.Text
+	BasisComponentName   pgtype.Text
+	BasisGrade           pgtype.Text
+	BasisToken           pgtype.Text
+	BasisFixed           pgtype.Numeric
+	BasisMinimum         pgtype.Numeric
+	BasisGuidance        pgtype.Numeric
+	BasisMaximum         pgtype.Numeric
+	BasisPlanID          pgtype.UUID
+	BasisPlanSource      pgtype.UUID
+	BasisPlanRecord      pgtype.UUID
+	BasisPlanRevision    pgtype.UUID
+	BasisScopeVersion    pgtype.UUID
+	BasisComponentID     pgtype.UUID
+	BasisRateID          pgtype.UUID
+	BasisRateSource      pgtype.UUID
+	BasisRateRecord      pgtype.UUID
+	BasisRateRevision    pgtype.UUID
+	RecommendationRank   pgtype.Int4
+	HasTargets           pgtype.Bool
+	TargetsCount         int32
+	HasAllowances        pgtype.Bool
+	AllowancesCount      int32
+	HasSources           pgtype.Bool
+	HasGradeReference    pgtype.Bool
+	GradeOpen            pgtype.Bool
+	GradeBusinessAt      pgtype.Date
+	GradeSourceVersion   pgtype.UUID
+	GradeRecordID        pgtype.UUID
+	GradeRevision        pgtype.UUID
+	HasFamilyReference   pgtype.Bool
+	FamilyOpen           pgtype.Bool
+	FamilyBusinessAt     pgtype.Date
+	FamilySourceVersion  pgtype.UUID
+	FamilyRecordID       pgtype.UUID
+	FamilyRevision       pgtype.UUID
+	HasEntityReference   pgtype.Bool
+	EntityOpen           pgtype.Bool
+	EntityBusinessAt     pgtype.Date
+	EntitySourceVersion  pgtype.UUID
+	EntityRecordID       pgtype.UUID
+	EntityRevision       pgtype.UUID
 }
 
 type CompensationAwardTimeline struct {
@@ -714,10 +966,25 @@ type CompensationBonusAllocation struct {
 }
 
 type CompensationBonusCycle struct {
-	InstanceID   string
-	ID           string
-	EnterpriseID string
-	Policy       []byte
+	InstanceID        string
+	ID                string
+	EnterpriseID      string
+	Name              pgtype.Text
+	Participation     pgtype.Text
+	PlanID            pgtype.UUID
+	ComponentID       pgtype.UUID
+	PeriodFrom        pgtype.Date
+	PeriodThrough     pgtype.Date
+	CensusDate        pgtype.Date
+	QualificationDate pgtype.Date
+	TargetDate        pgtype.Date
+	EffectiveDate     pgtype.Date
+	OpenDate          pgtype.Date
+	CloseDate         pgtype.Date
+	PersonLimitCents  pgtype.Int8
+	CapCents          pgtype.Int8
+	DepartmentPools   pgtype.Bool
+	Synthetic         pgtype.Bool
 }
 
 type CompensationBonusCycleClosure struct {
@@ -741,7 +1008,15 @@ type CompensationBonusGrant struct {
 	AllocationVersion int32
 	AssignmentID      string
 	EffectiveDate     pgtype.Date
-	Fact              []byte
+	RevisionID        pgtype.UUID
+	GrantVersion      pgtype.Int4
+	Withdrawn         pgtype.Bool
+	CycleID           string
+	PersonID          string
+	RosterVersion     int32
+	ComponentID       string
+	Name              string
+	AmountCents       int64
 }
 
 type CompensationBonusGrantRevision struct {
@@ -751,7 +1026,15 @@ type CompensationBonusGrantRevision struct {
 	Version           int32
 	LineID            string
 	AllocationVersion int32
-	Fact              []byte
+	Withdrawn         pgtype.Bool
+	CycleID           string
+	PersonID          string
+	RosterVersion     int32
+	AssignmentID      string
+	EffectiveDate     pgtype.Date
+	ComponentID       string
+	Name              string
+	AmountCents       int64
 }
 
 type CompensationBonusLine struct {
@@ -778,12 +1061,41 @@ type CompensationBonusPoolTransfer struct {
 	RecordedAt   pgtype.Timestamptz
 }
 
+type CompensationBonusPostGroup struct {
+	InstanceID   string
+	LineID       string
+	Version      int32
+	PostOrdinal  int64
+	GroupOrdinal int64
+	GroupName    string
+}
+
+type CompensationBonusQualifyingPost struct {
+	InstanceID          string
+	LineID              string
+	Version             int32
+	PostOrdinal         int64
+	AssignmentID        string
+	RecordNumber        int32
+	QualificationSource pgtype.UUID
+	CensusSource        pgtype.UUID
+	Status              string
+	DepartmentID        pgtype.UUID
+	HasGroups           pgtype.Bool
+	GroupsCount         int32
+}
+
 type CompensationBonusReceipt struct {
-	InstanceID string
-	SubjectID  string
-	RequestID  string
-	Digest     []byte
-	Fact       []byte
+	InstanceID    string
+	SubjectID     string
+	RequestID     string
+	Digest        []byte
+	CycleID       string
+	Action        string
+	LineID        pgtype.UUID
+	GrantID       pgtype.UUID
+	RevisionID    pgtype.UUID
+	RosterVersion pgtype.Int4
 }
 
 type CompensationBonusRevisionOutbox struct {
@@ -792,12 +1104,40 @@ type CompensationBonusRevisionOutbox struct {
 }
 
 type CompensationBonusRoster struct {
-	InstanceID string
-	LineID     string
-	Version    int32
-	Basis      []byte
-	OperatorID string
-	RecordedAt pgtype.Timestamptz
+	InstanceID     string
+	LineID         string
+	Version        int32
+	OperatorID     string
+	RecordedAt     pgtype.Timestamptz
+	HasPosts       pgtype.Bool
+	PostsCount     int32
+	HasService     pgtype.Bool
+	ServiceCount   int32
+	AssignmentID   pgtype.UUID
+	BaseAwardID    pgtype.UUID
+	BaseRevision   pgtype.UUID
+	PlanRevision   pgtype.UUID
+	ScopeVersion   pgtype.UUID
+	TargetRevision pgtype.UUID
+	Base           pgtype.Numeric
+	Coefficient    pgtype.Numeric
+	Percent        pgtype.Numeric
+	PerformanceRef pgtype.Text
+	Issue          pgtype.Text
+	ServiceMonths  pgtype.Int4
+	TotalMonths    pgtype.Int4
+	UncappedCents  pgtype.Int8
+	SuggestedCents pgtype.Int8
+}
+
+type CompensationBonusServiceMonth struct {
+	InstanceID    string
+	LineID        string
+	Version       int32
+	MonthOrdinal  int64
+	ServiceDay    pgtype.Date
+	AssignmentID  string
+	SourceVersion string
 }
 
 type CompensationDeliveryOutbox struct {
@@ -826,11 +1166,18 @@ type CompensationGradeRate struct {
 	Head         string
 }
 
+type CompensationGradeRateEvent struct {
+	InstanceID string
+	RateID     string
+	Version    string
+	RecordID   string
+	EventType  string
+}
+
 type CompensationGradeRateOutbox struct {
 	InstanceID string
 	RateID     string
 	Version    string
-	Event      []byte
 }
 
 type CompensationGradeRatePeriod struct {
@@ -845,19 +1192,65 @@ type CompensationGradeRatePeriod struct {
 }
 
 type CompensationGradeRateReceipt struct {
+	InstanceID         string
+	SubjectID          string
+	SubmissionID       string
+	Digest             []byte
+	Outcome            string
+	Message            pgtype.Text
+	ObjectID           pgtype.UUID
+	SourceVersion      pgtype.UUID
+	RecordID           pgtype.UUID
+	Revision           pgtype.UUID
+	OriginalSource     pgtype.UUID
+	OpenOriginal       pgtype.Bool
+	BusinessAt         pgtype.Date
+	Deleted            pgtype.Bool
+	HasApplicable      pgtype.Bool
+	ApplicableOpen     pgtype.Bool
+	ApplicableDay      pgtype.Date
+	ApplicableSource   pgtype.UUID
+	ApplicableRecord   pgtype.UUID
+	ApplicableRevision pgtype.UUID
+	HasFailure         pgtype.Bool
+	FailureCode        pgtype.Text
+	FailureMessage     pgtype.Text
+	FailureField       pgtype.Text
+	HttpStatus         pgtype.Int4
+	Action             string
+	HasFields          pgtype.Bool
+	FieldsCount        int32
+}
+
+type CompensationGradeRateReceiptField struct {
 	InstanceID   string
 	SubjectID    string
 	SubmissionID string
-	Digest       []byte
-	Result       []byte
+	Ordinal      int64
+	FieldName    string
 }
 
 type CompensationGradeRateRevision struct {
-	InstanceID string
-	RateID     string
-	RecordID   string
-	Revision   string
-	Fact       []byte
+	InstanceID         string
+	RateID             string
+	RecordID           string
+	Revision           string
+	StartDate          pgtype.Date
+	ValidThrough       pgtype.Date
+	Active             bool
+	Operation          string
+	Reason             pgtype.Text
+	Form               string
+	Amount             pgtype.Numeric
+	Minimum            pgtype.Numeric
+	Guidance           pgtype.Numeric
+	Maximum            pgtype.Numeric
+	GradeBusinessAt    pgtype.Date
+	GradeSourceVersion string
+	GradeRecordID      string
+	GradeRevision      string
+	GradeName          string
+	GradeCode          string
 }
 
 type CompensationGradeRateVersion struct {
@@ -872,8 +1265,14 @@ type CompensationGradeRateVersion struct {
 	PreviousRevision pgtype.UUID
 	UntilDate        pgtype.Date
 	PreviousUntil    pgtype.Date
-	Operator         []byte
 	RecordedAt       pgtype.Timestamptz
+	OperatorSubject  pgtype.UUID
+	OperatorName     pgtype.Text
+	OperatorLogin    pgtype.Text
+	OperatorKind     pgtype.Text
+	OperatorEvidence pgtype.Text
+	NameProvided     bool
+	LoginProvided    bool
 }
 
 type CompensationPlan struct {
@@ -884,11 +1283,73 @@ type CompensationPlan struct {
 	Head         string
 }
 
+type CompensationPlanBasisMember struct {
+	InstanceID       string
+	PlanID           string
+	RecordID         string
+	Revision         string
+	ComponentOrdinal int64
+	MemberOrdinal    int64
+	MemberID         string
+}
+
+type CompensationPlanComponent struct {
+	InstanceID       string
+	PlanID           string
+	RecordID         string
+	Revision         string
+	ComponentOrdinal int64
+	ComponentID      string
+	Code             string
+	Name             string
+	Nature           string
+	Currency         string
+	Frequency        string
+	Unit             string
+	Places           int16
+	Method           string
+	Amount           pgtype.Numeric
+	BaseID           pgtype.UUID
+	Percent          pgtype.Numeric
+	Rounding         pgtype.Text
+	Entitlement      pgtype.Text
+	HasRates         pgtype.Bool
+	RatesCount       int32
+	HasBasis         pgtype.Bool
+	BasisID          pgtype.UUID
+	BasisName        pgtype.Text
+	HasMembers       pgtype.Bool
+	MembersCount     int32
+}
+
+type CompensationPlanComponentRate struct {
+	InstanceID       string
+	PlanID           string
+	RecordID         string
+	Revision         string
+	ComponentOrdinal int64
+	RateOrdinal      int64
+	GradeID          string
+	RateID           string
+	BusinessAt       pgtype.Date
+	RateHead         string
+	SourceVersion    string
+	RateRecordID     string
+	AdoptedRevision  string
+}
+
+type CompensationPlanEvent struct {
+	InstanceID string
+	PlanID     string
+	Version    string
+	RecordID   string
+	EventType  string
+}
+
 type CompensationPlanOutbox struct {
 	InstanceID string
 	PlanID     string
 	Version    string
-	Event      []byte
 }
 
 type CompensationPlanPeriod struct {
@@ -912,19 +1373,59 @@ type CompensationPlanRateUse struct {
 }
 
 type CompensationPlanReceipt struct {
+	InstanceID         string
+	SubjectID          string
+	SubmissionID       string
+	Digest             []byte
+	Outcome            string
+	Message            pgtype.Text
+	ObjectID           pgtype.UUID
+	SourceVersion      pgtype.UUID
+	RecordID           pgtype.UUID
+	Revision           pgtype.UUID
+	OriginalSource     pgtype.UUID
+	OpenOriginal       pgtype.Bool
+	BusinessAt         pgtype.Date
+	Deleted            pgtype.Bool
+	HasApplicable      pgtype.Bool
+	ApplicableOpen     pgtype.Bool
+	ApplicableDay      pgtype.Date
+	ApplicableSource   pgtype.UUID
+	ApplicableRecord   pgtype.UUID
+	ApplicableRevision pgtype.UUID
+	HasFailure         pgtype.Bool
+	FailureCode        pgtype.Text
+	FailureMessage     pgtype.Text
+	FailureField       pgtype.Text
+	HttpStatus         pgtype.Int4
+	Action             string
+	HasFields          pgtype.Bool
+	FieldsCount        int32
+}
+
+type CompensationPlanReceiptField struct {
 	InstanceID   string
 	SubjectID    string
 	SubmissionID string
-	Digest       []byte
-	Result       []byte
+	Ordinal      int64
+	FieldName    string
 }
 
 type CompensationPlanRevision struct {
-	InstanceID string
-	PlanID     string
-	RecordID   string
-	Revision   string
-	Fact       []byte
+	InstanceID      string
+	PlanID          string
+	RecordID        string
+	Revision        string
+	StartDate       pgtype.Date
+	ValidThrough    pgtype.Date
+	Active          bool
+	Operation       string
+	Reason          pgtype.Text
+	Name            string
+	Description     pgtype.Text
+	ScopeVersion    string
+	HasComponents   pgtype.Bool
+	ComponentsCount int32
 }
 
 type CompensationPlanVersion struct {
@@ -939,8 +1440,14 @@ type CompensationPlanVersion struct {
 	PreviousRevision pgtype.UUID
 	UntilDate        pgtype.Date
 	PreviousUntil    pgtype.Date
-	Operator         []byte
 	RecordedAt       pgtype.Timestamptz
+	OperatorSubject  pgtype.UUID
+	OperatorName     pgtype.Text
+	OperatorLogin    pgtype.Text
+	OperatorKind     pgtype.Text
+	OperatorEvidence pgtype.Text
+	NameProvided     bool
+	LoginProvided    bool
 }
 
 type CompensationRaiseAllocation struct {
@@ -1032,19 +1539,30 @@ type CompensationRaiseReceipt struct {
 	Revision          pgtype.UUID
 }
 
+type ConfigurationPlanRecommendationEntry struct {
+	InstanceID   string
+	EnterpriseID string
+	Revision     string
+	Ordinal      int64
+	PlanID       string
+	Priority     int32
+	Name         string
+	PlanRevision string
+	ScopeVersion string
+}
+
 type ConfigurationPlanRecommendationPeriod struct {
 	InstanceID    string
 	EnterpriseID  string
 	Revision      string
-	Ordinal       pgtype.Int8
 	EffectiveDate pgtype.Date
 	Deleted       bool
-	Entries       []byte
 	SubjectID     string
 	RequestID     string
 	Digest        []byte
 	OperatorName  string
 	RecordedAt    pgtype.Timestamptz
+	Ordinal       pgtype.Int8
 	Period        pgtype.Range[pgtype.Date]
 }
 
@@ -1055,20 +1573,42 @@ type ConfigurationPlanRecommendationRevision struct {
 	Ordinal       pgtype.Int8
 	EffectiveDate pgtype.Date
 	Deleted       bool
-	Entries       []byte
 	SubjectID     string
 	RequestID     string
 	Digest        []byte
 	OperatorName  string
 	RecordedAt    pgtype.Timestamptz
+	HasEntries    pgtype.Bool
+	EntriesCount  int32
+}
+
+type ConfigurationPlanScopeMember struct {
+	InstanceID      string
+	EnterpriseID    string
+	PlanID          string
+	Version         string
+	Ordinal         int64
+	GroupName       pgtype.Text
+	Dimension       string
+	TargetID        string
+	Excluded        pgtype.Bool
+	Code            pgtype.Text
+	Name            pgtype.Text
+	AdoptedSource   string
+	AdoptedRecord   string
+	AdoptedRevision string
 }
 
 type ConfigurationPlanScopeVersion struct {
-	InstanceID   string
-	EnterpriseID string
-	PlanID       string
-	Version      string
-	Policy       []byte
+	InstanceID    string
+	EnterpriseID  string
+	PlanID        string
+	Version       string
+	Mode          string
+	ObservedFrom  pgtype.Date
+	ObservedUntil pgtype.Date
+	HasMembers    pgtype.Bool
+	MembersCount  int32
 }
 
 type ContributionDeduction struct {
@@ -4461,7 +5001,55 @@ type StaffingGrade struct {
 	SourceID     string
 	SourceNo     int64
 	FirstDate    pgtype.Date
+}
+
+type StaffingGradeCommandGrade struct {
+	InstanceID        string
+	ObjectID          string
+	SourceID          string
+	IsChange          bool
+	Ordinal           int32
+	GradeID           string
+	SubmittedSpelling pgtype.Text
+}
+
+type StaffingGradeCommandMember struct {
+	CatalogKind      string
+	InstanceID       string
+	ObjectID         string
+	SourceID         string
+	IsChange         bool
+	GradeID          string
+	SubmittedGradeID pgtype.Text
+	Ordinal          int32
+}
+
+type StaffingGradeCurrent struct {
+	InstanceID   string
+	EnterpriseID string
+	ID           string
+	Code         string
+	SourceID     string
+	SourceNo     int64
+	FirstDate    pgtype.Date
 	Head         []byte
+}
+
+type StaffingGradeCurrentRecord struct {
+	InstanceID    string
+	EnterpriseID  string
+	ObjectID      string
+	SourceID      string
+	RecordID      string
+	Revision      pgtype.UUID
+	StartDate     pgtype.Date
+	EndDate       pgtype.Date
+	Active        bool
+	ValidPeriod   pgtype.Range[pgtype.Date]
+	OperationType pgtype.Text
+	Name          pgtype.Text
+	NameEn        pgtype.Text
+	Description   pgtype.Text
 }
 
 type StaffingGradeLadder struct {
@@ -4472,7 +5060,44 @@ type StaffingGradeLadder struct {
 	SourceID     string
 	SourceNo     int64
 	FirstDate    pgtype.Date
+}
+
+type StaffingGradeLadderCommandGrade struct {
+	InstanceID        string
+	ObjectID          string
+	SourceID          string
+	IsChange          bool
+	Ordinal           int32
+	GradeID           string
+	SubmittedSpelling pgtype.Text
+}
+
+type StaffingGradeLadderCurrent struct {
+	InstanceID   string
+	EnterpriseID string
+	ID           string
+	Code         string
+	SourceID     string
+	SourceNo     int64
+	FirstDate    pgtype.Date
 	Head         []byte
+}
+
+type StaffingGradeLadderCurrentRecord struct {
+	InstanceID    string
+	EnterpriseID  string
+	ObjectID      string
+	SourceID      string
+	RecordID      string
+	Revision      pgtype.UUID
+	StartDate     pgtype.Date
+	EndDate       pgtype.Date
+	Active        bool
+	ValidPeriod   pgtype.Range[pgtype.Date]
+	OperationType pgtype.Text
+	Name          pgtype.Text
+	NameEn        pgtype.Text
+	Description   pgtype.Text
 }
 
 type StaffingGradeLadderGradeManifest struct {
@@ -4501,7 +5126,7 @@ type StaffingGradeLadderOutbox struct {
 	InstanceID string
 	ObjectID   string
 	SourceID   string
-	Event      []byte
+	EventType  string
 }
 
 type StaffingGradeLadderRead struct {
@@ -4513,60 +5138,165 @@ type StaffingGradeLadderRead struct {
 	StartDate    pgtype.Date
 	EndDate      pgtype.Date
 	Active       bool
-	Fact         []byte
 	ValidPeriod  pgtype.Range[pgtype.Date]
+	Revision     string
 }
 
 type StaffingGradeLadderRevision struct {
-	InstanceID string
-	ObjectID   string
-	RecordID   string
-	Revision   string
-	SourceID   string
-	Fact       []byte
+	InstanceID        string
+	ObjectID          string
+	RecordID          string
+	Revision          string
+	SourceID          string
+	EffectiveDate     pgtype.Date
+	UntilDate         pgtype.Date
+	OperationType     string
+	OperationReason   pgtype.Text
+	ReasonLabel       pgtype.Text
+	Name              pgtype.Text
+	NameEn            pgtype.Text
+	Description       pgtype.Text
+	HasAdoption       pgtype.Bool
+	HasSummary        pgtype.Bool
+	AuditSource       pgtype.UUID
+	AuditAction       pgtype.Text
+	AuditTimeOriginal pgtype.Text
+	AuditSubject      pgtype.UUID
+	AuditName         pgtype.Text
+	AuditLogin        pgtype.Text
+	AuditKind         pgtype.Text
 }
 
 type StaffingGradeLadderSelection struct {
-	InstanceID   string
-	SessionID    string
-	ID           string
-	Revision     string
-	BusinessDate pgtype.Date
-	Query        []byte
-	Members      []string
-	Excluded     []string
-	ExpiresAt    pgtype.Timestamptz
-	Cancelled    bool
+	InstanceID     string
+	SessionID      string
+	ID             string
+	Revision       string
+	BusinessDate   pgtype.Date
+	Members        []string
+	Excluded       []string
+	ExpiresAt      pgtype.Timestamptz
+	Cancelled      bool
+	FilterKeyword  pgtype.Text
+	FilterStatus   pgtype.Text
+	FilterField    pgtype.Text
+	FilterOperator pgtype.Text
+	FilterValue    pgtype.Text
+	FilterSort     pgtype.Text
+	FilterPage     pgtype.Int4
+	FilterPageSize pgtype.Int4
 }
 
 type StaffingGradeLadderSource struct {
+	InstanceID                string
+	ObjectID                  string
+	SourceID                  string
+	SourceNo                  int64
+	SubjectID                 string
+	SubmissionID              string
+	Digest                    []byte
+	RecordedAt                pgtype.Timestamptz
+	CreatedXid                pgtype.Uint64
+	CommandObject             pgtype.UUID
+	InputAction               string
+	InputObjectID             pgtype.UUID
+	InputExpectedSource       pgtype.UUID
+	InputRecordID             pgtype.UUID
+	InputExpectedRevision     pgtype.UUID
+	InputAnchorRecord         pgtype.UUID
+	InputCode                 pgtype.Text
+	InputName                 pgtype.Text
+	InputNameEn               pgtype.Text
+	InputDescription          pgtype.Text
+	InputEffectiveDate        pgtype.Date
+	InputNewDate              pgtype.Date
+	InputType                 pgtype.Text
+	InputReason               pgtype.Text
+	InputDeactivationRecord   pgtype.UUID
+	InputDeactivationRevision pgtype.UUID
+	InputReactivationRecord   pgtype.UUID
+	InputReactivationRevision pgtype.UUID
+	InputDeactivationDate     pgtype.Date
+	InputReactivationDate     pgtype.Date
+	InputDeactivationReason   pgtype.Text
+	InputReactivationReason   pgtype.Text
+	InputReferenceQ           pgtype.Text
+	InputReferencePage        pgtype.Int4
+	InputReferencePageSize    pgtype.Int4
+	ChangesName               pgtype.Text
+	HasChangeName             pgtype.Bool
+	ChangesNameEn             pgtype.Text
+	HasChangeNameEn           pgtype.Bool
+	ChangesDescription        pgtype.Text
+	HasChangeDescription      pgtype.Bool
+	HasGrades                 pgtype.Bool
+	HasChanges                pgtype.Bool
+	HasChangedGrades          pgtype.Bool
+	HasClassification         pgtype.Bool
+	ClassificationType        pgtype.Text
+	ClassificationReason      pgtype.Text
+	OperatorSubject           pgtype.UUID
+	OperatorName              pgtype.Text
+	OperatorLogin             pgtype.Text
+	OperatorKind              pgtype.Text
+	OperatorEvidence          pgtype.Text
+	HasOperatorName           pgtype.Bool
+	HasOperatorLogin          pgtype.Bool
+}
+
+type StaffingGradeLadderSourceRecord struct {
+	InstanceID string
+	ObjectID   string
+	SourceID   string
+	Ordinal    int32
+	RecordID   string
+	Revision   string
+}
+
+type StaffingGradeLadderTerminal struct {
+	InstanceID       string
+	SubjectID        string
+	SubmissionID     string
+	Digest           []byte
+	ClosedAt         pgtype.Timestamptz
+	ResultKind       string
+	Outcome          string
+	ResultAction     pgtype.Text
+	ObjectID         pgtype.UUID
+	SourceVersion    pgtype.UUID
+	SelectedRecord   pgtype.UUID
+	SelectedRevision pgtype.UUID
+	DeletedRecord    pgtype.UUID
+	DeletedRevision  pgtype.UUID
+	OriginalSource   pgtype.UUID
+	Replayed         pgtype.Bool
+	FailureStatus    pgtype.Int4
+	FailureCode      pgtype.Text
+	FailureField     pgtype.Text
+	FailureMessage   pgtype.Text
+}
+
+type StaffingGradeLadderTimeline struct {
 	InstanceID   string
 	ObjectID     string
 	SourceID     string
 	SourceNo     int64
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Snapshot     []byte
-	Operation    []byte
-	Operator     []byte
 	RecordedAt   pgtype.Timestamptz
-}
-
-type StaffingGradeLadderTerminal struct {
-	InstanceID   string
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Result       []byte
-	ClosedAt     pgtype.Timestamptz
+	InputAction  pgtype.Text
+	EnterpriseID string
+	Code         string
+	HeadSource   string
+	HeadNumber   int64
+	FirstDate    pgtype.Date
+	Snapshot     []byte
+	Operator     []byte
 }
 
 type StaffingGradeOutbox struct {
 	InstanceID string
 	ObjectID   string
 	SourceID   string
-	Event      []byte
+	EventType  string
 }
 
 type StaffingGradeRead struct {
@@ -4578,53 +5308,333 @@ type StaffingGradeRead struct {
 	StartDate    pgtype.Date
 	EndDate      pgtype.Date
 	Active       bool
-	Fact         []byte
 	ValidPeriod  pgtype.Range[pgtype.Date]
+	Revision     string
+}
+
+type StaffingGradeReceiptField struct {
+	CatalogKind      string
+	InstanceID       string
+	SubjectID        string
+	SubmissionID     string
+	Digest           []byte
+	ClosedAt         pgtype.Timestamptz
+	ResultKind       pgtype.Text
+	Outcome          pgtype.Text
+	ResultAction     pgtype.Text
+	ObjectID         pgtype.UUID
+	SourceVersion    pgtype.UUID
+	SelectedRecord   pgtype.UUID
+	SelectedRevision pgtype.UUID
+	DeletedRecord    pgtype.UUID
+	DeletedRevision  pgtype.UUID
+	OriginalSource   pgtype.UUID
+	Replayed         pgtype.Bool
+	FailureStatus    pgtype.Int4
+	FailureCode      pgtype.Text
+	FailureField     pgtype.Text
+	FailureMessage   pgtype.Text
+}
+
+type StaffingGradeReceiptHistory struct {
+	CatalogKind  string
+	InstanceID   string
+	SubjectID    string
+	SubmissionID string
+	Digest       []byte
+	ClosedAt     pgtype.Timestamptz
+	Result       []byte
 }
 
 type StaffingGradeRevision struct {
-	InstanceID string
-	ObjectID   string
-	RecordID   string
-	Revision   string
-	SourceID   string
-	Fact       []byte
+	InstanceID        string
+	ObjectID          string
+	RecordID          string
+	Revision          string
+	SourceID          string
+	EffectiveDate     pgtype.Date
+	UntilDate         pgtype.Date
+	OperationType     string
+	OperationReason   pgtype.Text
+	ReasonLabel       pgtype.Text
+	Name              pgtype.Text
+	NameEn            pgtype.Text
+	Description       pgtype.Text
+	HasAdoption       pgtype.Bool
+	HasSummary        pgtype.Bool
+	AuditSource       pgtype.UUID
+	AuditAction       pgtype.Text
+	AuditTimeOriginal pgtype.Text
+	AuditSubject      pgtype.UUID
+	AuditName         pgtype.Text
+	AuditLogin        pgtype.Text
+	AuditKind         pgtype.Text
+}
+
+type StaffingGradeRevisionField struct {
+	CatalogKind       string
+	InstanceID        string
+	ObjectID          string
+	RecordID          string
+	Revision          string
+	SourceID          string
+	EffectiveDate     pgtype.Date
+	UntilDate         pgtype.Date
+	OperationType     pgtype.Text
+	OperationReason   pgtype.Text
+	ReasonLabel       pgtype.Text
+	Name              pgtype.Text
+	NameEn            pgtype.Text
+	Description       pgtype.Text
+	HasAdoption       pgtype.Bool
+	HasSummary        pgtype.Bool
+	AuditSource       pgtype.UUID
+	AuditAction       pgtype.Text
+	AuditTimeOriginal pgtype.Text
+	AuditSubject      pgtype.UUID
+	AuditName         pgtype.Text
+	AuditLogin        pgtype.Text
+	AuditKind         pgtype.Text
+}
+
+type StaffingGradeRevisionHistory struct {
+	CatalogKind string
+	InstanceID  string
+	ObjectID    string
+	RecordID    string
+	Revision    string
+	SourceID    string
+	Fact        interface{}
 }
 
 type StaffingGradeSelection struct {
+	InstanceID     string
+	SessionID      string
+	ID             string
+	Revision       string
+	BusinessDate   pgtype.Date
+	Members        []string
+	Excluded       []string
+	ExpiresAt      pgtype.Timestamptz
+	Cancelled      bool
+	FilterKeyword  pgtype.Text
+	FilterStatus   pgtype.Text
+	FilterField    pgtype.Text
+	FilterOperator pgtype.Text
+	FilterValue    pgtype.Text
+	FilterSort     pgtype.Text
+	FilterPage     pgtype.Int4
+	FilterPageSize pgtype.Int4
+}
+
+type StaffingGradeSelectionField struct {
+	CatalogKind    string
+	InstanceID     string
+	SessionID      string
+	ID             string
+	Revision       string
+	BusinessDate   pgtype.Date
+	Members        []string
+	Excluded       []string
+	ExpiresAt      pgtype.Timestamptz
+	Cancelled      bool
+	FilterKeyword  pgtype.Text
+	FilterStatus   pgtype.Text
+	FilterField    pgtype.Text
+	FilterOperator pgtype.Text
+	FilterValue    pgtype.Text
+	FilterSort     pgtype.Text
+	FilterPage     pgtype.Int4
+	FilterPageSize pgtype.Int4
+}
+
+type StaffingGradeSelectionQuery struct {
+	CatalogKind  string
 	InstanceID   string
 	SessionID    string
 	ID           string
 	Revision     string
 	BusinessDate pgtype.Date
-	Query        []byte
 	Members      []string
 	Excluded     []string
 	ExpiresAt    pgtype.Timestamptz
 	Cancelled    bool
+	Query        []byte
 }
 
 type StaffingGradeSource struct {
+	InstanceID                string
+	ObjectID                  string
+	SourceID                  string
+	SourceNo                  int64
+	SubjectID                 string
+	SubmissionID              string
+	Digest                    []byte
+	RecordedAt                pgtype.Timestamptz
+	CreatedXid                pgtype.Uint64
+	CommandObject             pgtype.UUID
+	InputAction               string
+	InputObjectID             pgtype.UUID
+	InputExpectedSource       pgtype.UUID
+	InputRecordID             pgtype.UUID
+	InputExpectedRevision     pgtype.UUID
+	InputAnchorRecord         pgtype.UUID
+	InputCode                 pgtype.Text
+	InputName                 pgtype.Text
+	InputNameEn               pgtype.Text
+	InputDescription          pgtype.Text
+	InputEffectiveDate        pgtype.Date
+	InputNewDate              pgtype.Date
+	InputType                 pgtype.Text
+	InputReason               pgtype.Text
+	InputDeactivationRecord   pgtype.UUID
+	InputDeactivationRevision pgtype.UUID
+	InputReactivationRecord   pgtype.UUID
+	InputReactivationRevision pgtype.UUID
+	InputDeactivationDate     pgtype.Date
+	InputReactivationDate     pgtype.Date
+	InputDeactivationReason   pgtype.Text
+	InputReactivationReason   pgtype.Text
+	InputReferenceQ           pgtype.Text
+	InputReferencePage        pgtype.Int4
+	InputReferencePageSize    pgtype.Int4
+	ChangesName               pgtype.Text
+	HasChangeName             pgtype.Bool
+	ChangesNameEn             pgtype.Text
+	HasChangeNameEn           pgtype.Bool
+	ChangesDescription        pgtype.Text
+	HasChangeDescription      pgtype.Bool
+	HasGrades                 pgtype.Bool
+	HasChanges                pgtype.Bool
+	HasChangedGrades          pgtype.Bool
+	HasClassification         pgtype.Bool
+	ClassificationType        pgtype.Text
+	ClassificationReason      pgtype.Text
+	OperatorSubject           pgtype.UUID
+	OperatorName              pgtype.Text
+	OperatorLogin             pgtype.Text
+	OperatorKind              pgtype.Text
+	OperatorEvidence          pgtype.Text
+	HasOperatorName           pgtype.Bool
+	HasOperatorLogin          pgtype.Bool
+}
+
+type StaffingGradeSourceHistory struct {
+	CatalogKind string
+	InstanceID  string
+	ObjectID    string
+	SourceID    string
+	SourceNo    int64
+	RecordedAt  pgtype.Timestamptz
+	InputAction pgtype.Text
+	Snapshot    []byte
+	Operation   []byte
+	Operator    []byte
+}
+
+type StaffingGradeSourceRecord struct {
+	InstanceID string
+	ObjectID   string
+	SourceID   string
+	Ordinal    int32
+	RecordID   string
+	Revision   string
+}
+
+type StaffingGradeSubmissionField struct {
+	CatalogKind               string
+	InstanceID                string
+	ObjectID                  string
+	SourceID                  string
+	SourceNo                  int64
+	SubjectID                 string
+	SubmissionID              string
+	Digest                    []byte
+	RecordedAt                pgtype.Timestamptz
+	CommandObject             pgtype.UUID
+	InputAction               pgtype.Text
+	InputObjectID             pgtype.UUID
+	InputExpectedSource       pgtype.UUID
+	InputRecordID             pgtype.UUID
+	InputExpectedRevision     pgtype.UUID
+	InputAnchorRecord         pgtype.UUID
+	InputCode                 pgtype.Text
+	InputName                 pgtype.Text
+	InputNameEn               pgtype.Text
+	InputDescription          pgtype.Text
+	InputEffectiveDate        pgtype.Date
+	InputNewDate              pgtype.Date
+	InputType                 pgtype.Text
+	InputReason               pgtype.Text
+	InputDeactivationRecord   pgtype.UUID
+	InputDeactivationRevision pgtype.UUID
+	InputReactivationRecord   pgtype.UUID
+	InputReactivationRevision pgtype.UUID
+	InputDeactivationDate     pgtype.Date
+	InputReactivationDate     pgtype.Date
+	InputDeactivationReason   pgtype.Text
+	InputReactivationReason   pgtype.Text
+	InputReferenceQ           pgtype.Text
+	InputReferencePage        pgtype.Int4
+	InputReferencePageSize    pgtype.Int4
+	ChangesName               pgtype.Text
+	HasChangeName             pgtype.Bool
+	ChangesNameEn             pgtype.Text
+	HasChangeNameEn           pgtype.Bool
+	ChangesDescription        pgtype.Text
+	HasChangeDescription      pgtype.Bool
+	HasGrades                 pgtype.Bool
+	HasChanges                pgtype.Bool
+	HasChangedGrades          pgtype.Bool
+	HasClassification         pgtype.Bool
+	ClassificationType        pgtype.Text
+	ClassificationReason      pgtype.Text
+	OperatorSubject           pgtype.UUID
+	OperatorName              pgtype.Text
+	OperatorLogin             pgtype.Text
+	OperatorKind              pgtype.Text
+	OperatorEvidence          pgtype.Text
+	HasOperatorName           pgtype.Bool
+	HasOperatorLogin          pgtype.Bool
+}
+
+type StaffingGradeTerminal struct {
+	InstanceID       string
+	SubjectID        string
+	SubmissionID     string
+	Digest           []byte
+	ClosedAt         pgtype.Timestamptz
+	ResultKind       string
+	Outcome          string
+	ResultAction     pgtype.Text
+	ObjectID         pgtype.UUID
+	SourceVersion    pgtype.UUID
+	SelectedRecord   pgtype.UUID
+	SelectedRevision pgtype.UUID
+	DeletedRecord    pgtype.UUID
+	DeletedRevision  pgtype.UUID
+	OriginalSource   pgtype.UUID
+	Replayed         pgtype.Bool
+	FailureStatus    pgtype.Int4
+	FailureCode      pgtype.Text
+	FailureField     pgtype.Text
+	FailureMessage   pgtype.Text
+}
+
+type StaffingGradeTimeline struct {
 	InstanceID   string
 	ObjectID     string
 	SourceID     string
 	SourceNo     int64
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Snapshot     []byte
-	Operation    []byte
-	Operator     []byte
 	RecordedAt   pgtype.Timestamptz
-}
-
-type StaffingGradeTerminal struct {
-	InstanceID   string
-	SubjectID    string
-	SubmissionID string
-	Digest       []byte
-	Result       []byte
-	ClosedAt     pgtype.Timestamptz
+	InputAction  pgtype.Text
+	EnterpriseID string
+	Code         string
+	HeadSource   string
+	HeadNumber   int64
+	FirstDate    pgtype.Date
+	Snapshot     []byte
+	Operator     []byte
 }
 
 type StaffingHireDecisionUse struct {

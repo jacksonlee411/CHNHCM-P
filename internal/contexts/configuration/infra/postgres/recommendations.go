@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const preferenceColumns = "effective_date::text,revision::text,entries,deleted,operator_name,recorded_at"
+const preferenceColumns = "r.effective_date::text,r.revision::text,configuration.recommendation_entries(r),r.deleted,r.operator_name,r.recorded_at"
 
 func readPreference(row pgx.Row) (v cfg.Recommendation, err error) {
 	var at time.Time
@@ -32,7 +32,7 @@ func (s *Store) RecommendationAt(ctx context.Context, enterprise, day string) (c
 	if e != nil {
 		return cfg.Recommendation{}, e
 	}
-	v, e := readPreference(tx.QueryRow(ctx, "SELECT "+preferenceColumns+" FROM configuration.plan_recommendation_period WHERE instance_id=$1 AND enterprise_id=$2 AND period @> $3::date", s.Instance, enterprise, day))
+	v, e := readPreference(tx.QueryRow(ctx, "SELECT "+preferenceColumns+" FROM configuration.plan_recommendation_period p JOIN configuration.plan_recommendation_revision r USING(instance_id,enterprise_id,revision) WHERE instance_id=$1 AND enterprise_id=$2 AND period @> $3::date", s.Instance, enterprise, day))
 	if errors.Is(e, pgx.ErrNoRows) {
 		return cfg.Recommendation{}, nil
 	}
@@ -43,7 +43,7 @@ func (s *Store) RecommendationHistory(ctx context.Context, enterprise string) ([
 	if e != nil {
 		return nil, e
 	}
-	rows, e := tx.Query(ctx, "SELECT "+preferenceColumns+" FROM configuration.plan_recommendation_revision WHERE instance_id=$1 AND enterprise_id=$2 ORDER BY ordinal DESC", s.Instance, enterprise)
+	rows, e := tx.Query(ctx, "SELECT "+preferenceColumns+" FROM configuration.plan_recommendation_revision r WHERE instance_id=$1 AND enterprise_id=$2 ORDER BY ordinal DESC", s.Instance, enterprise)
 	if e != nil {
 		return nil, e
 	}
@@ -55,7 +55,7 @@ func (s *Store) RecommendationReceipt(ctx context.Context, enterprise, subject, 
 		return cfg.Recommendation{}, e
 	}
 	var saved []byte
-	e = tx.QueryRow(ctx, "SELECT digest FROM configuration.plan_recommendation_revision WHERE instance_id=$1 AND enterprise_id=$2 AND subject_id=$3 AND request_id=$4", s.Instance, enterprise, subject, key).Scan(&saved)
+	e = tx.QueryRow(ctx, "SELECT digest FROM configuration.plan_recommendation_revision r WHERE instance_id=$1 AND enterprise_id=$2 AND subject_id=$3 AND request_id=$4", s.Instance, enterprise, subject, key).Scan(&saved)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return cfg.Recommendation{}, nil
 	}
@@ -65,13 +65,18 @@ func (s *Store) RecommendationReceipt(ctx context.Context, enterprise, subject, 
 	if !bytes.Equal(saved, digest) {
 		return cfg.Recommendation{}, f.Fail(409, "X02_REQUEST_CONFLICT", "同一申请号的推荐顺序办理内容已变化")
 	}
-	return readPreference(tx.QueryRow(ctx, "SELECT "+preferenceColumns+" FROM configuration.plan_recommendation_revision WHERE instance_id=$1 AND enterprise_id=$2 AND subject_id=$3 AND request_id=$4", s.Instance, enterprise, subject, key))
+	return readPreference(tx.QueryRow(ctx, "SELECT "+preferenceColumns+" FROM configuration.plan_recommendation_revision r WHERE instance_id=$1 AND enterprise_id=$2 AND subject_id=$3 AND request_id=$4", s.Instance, enterprise, subject, key))
 }
 func (s *Store) AppendRecommendation(ctx context.Context, enterprise, subject, key string, digest []byte, v cfg.Recommendation) (cfg.Recommendation, error) {
 	tx, e := preferenceTx(ctx)
 	if e != nil {
 		return cfg.Recommendation{}, e
 	}
-	return readPreference(tx.QueryRow(ctx, `INSERT INTO configuration.plan_recommendation_revision(instance_id,enterprise_id,revision,effective_date,entries,deleted,subject_id,request_id,digest,operator_name)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING `+preferenceColumns, s.Instance, enterprise, f.NewID(), v.From, v.Entries, v.Deleted, subject, key, digest, v.Operator))
+	revision := f.NewID()
+	_, e = tx.Exec(ctx, `SELECT configuration.insert_plan_recommendation($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		s.Instance, enterprise, revision, v.From, v.Deleted, subject, key, digest, v.Operator, v.Entries)
+	if e != nil {
+		return cfg.Recommendation{}, e
+	}
+	return readPreference(tx.QueryRow(ctx, "SELECT "+preferenceColumns+" FROM configuration.plan_recommendation_revision r WHERE instance_id=$1 AND enterprise_id=$2 AND revision=$3", s.Instance, enterprise, revision))
 }

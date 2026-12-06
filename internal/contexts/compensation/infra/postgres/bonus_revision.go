@@ -81,7 +81,7 @@ func (s *Store) reviseBonusGrant(ctx context.Context, u *unit, cycle c.BonusCycl
 	if err != nil {
 		return out, err
 	}
-	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.bonus_grant_revision(instance_id,grant_id,id,version,line_id,allocation_version,fact) VALUES($1,$2,$3,$4,$5,$6,$7)`, s.Instance, next.ID, next.Revision, next.Version, line.ID, version, next)
+	_, err = u.tx.Exec(ctx, `SELECT compensation.insert_bonus_revised_grant($1,$2,$3,$4,$5,$6,$7)`, s.Instance, next.ID, next.Revision, next.Version, line.ID, version, next)
 	if err != nil {
 		return out, err
 	}
@@ -105,8 +105,8 @@ func (s *Store) bonusChanges(ctx context.Context, u *unit, cycle c.BonusCycle, l
 		return err
 	}
 	rows, err := u.tx.Query(ctx, `SELECT changes.fact,a.reason,a.recorded_at FROM (
- SELECT g.fact,g.instance_id,g.line_id,g.allocation_version FROM compensation.bonus_grant g WHERE g.instance_id=$1 AND g.id=$2
- UNION ALL SELECT r.fact,r.instance_id,r.line_id,r.allocation_version FROM compensation.bonus_grant_revision r WHERE r.instance_id=$1 AND r.grant_id=$2
+ SELECT compensation.bonus_original_grant(g) AS fact,g.instance_id,g.line_id,g.allocation_version FROM compensation.bonus_grant g WHERE g.instance_id=$1 AND g.id=$2
+ UNION ALL SELECT compensation.bonus_revised_grant(r),r.instance_id,r.line_id,r.allocation_version FROM compensation.bonus_grant_revision r WHERE r.instance_id=$1 AND r.grant_id=$2
  ) changes JOIN compensation.bonus_allocation a ON (a.instance_id,a.line_id,a.version)=(changes.instance_id,changes.line_id,changes.allocation_version)
  ORDER BY a.version`, s.Instance, line.Grant)
 	if err != nil {

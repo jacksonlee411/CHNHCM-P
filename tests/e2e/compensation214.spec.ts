@@ -7,7 +7,7 @@ import { desktopViewports } from './desktop-viewports.mjs';
 import { seed, signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { request, writeEvidence } from './dated-object-support';
-import { postAwardFixture, preparePay, openPay, selectPayDate, entry, first, january } from './compensation214-support';
+import { postAwardFixture, preparePay, openPay, selectPayDate, returnToLog, entry, first, january } from './compensation214-support';
 
 test('219 失效的人员和任职日志书签返回名录标题', async ({ page }) => {
   await signIn(page, 'reader');
@@ -40,7 +40,7 @@ test('219 无日志列举权的读者可从复制的链接查阅准确职务原�
   personLink.pathname = '/personnel/employees/' + sample.id;
   personLink.searchParams.set('assignment', saved.body.assignment);
   await original.press('Enter');
-  await page.getByRole('button', {name: '返回变更日志'}).click();
+  await returnToLog(page, sample.id, saved.body.assignment);
   await expect(original).toBeFocused();
 
   const sql = database(), grant = randomUUID(), read = randomUUID(), profileDeny = randomUUID();
@@ -85,20 +85,29 @@ async function payJourney(page: Page) {
   await openPay(page, sample);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const amount = page.getByLabel('个人基本工资（元/月）');
+  const root = '/api/v1/compensation/assignments/' + sample.assignment + '/base-pay';
+  async function readFirstBasis() {
+    const contextRead = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && url.pathname === root + '/context' &&
+        url.searchParams.get('businessAt') === first && url.searchParams.get('action') === 'FIRST';
+    }, { timeout: 30_000 });
+    await button('首次定薪').click();
+    await page.getByLabel('生效日期').fill(first);
+    const context = await contextRead;
+    expect(context.status()).toBe(200);
+    expect((await context.json()).candidates).toContainEqual(expect.objectContaining({ planId: sample.planId }));
+    await expect(page.getByText('生效日制度', { exact: true })).toBeVisible();
+  }
   await expect(page.getByText('尚未定薪', { exact: true })).toBeVisible();
-  await button('首次定薪').click();
-  await page.getByLabel('生效日期').fill(first);
-  await expect(page.getByText('生效日制度', { exact: true })).toBeVisible();
+  await readFirstBasis();
   await amount.fill('999');
   await button('取消').click();
   await button('放弃修改').click();
-  const root = '/api/v1/compensation/assignments/' + sample.assignment + '/base-pay';
   const empty = (await request(page, 'GET', root, undefined, undefined, { 'X-Base-Pay-Format': '4' })).body;
   expect(empty.dates).toHaveLength(0);
   expect(empty).not.toHaveProperty('items');
-  await button('首次定薪').click();
-  await page.getByLabel('生效日期').fill(first);
-  await expect(page.getByText('生效日制度', { exact: true })).toBeVisible();
+  await readFirstBasis();
   await amount.fill('15500');
   const [invalid] = await Promise.all([
     page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === root),
@@ -149,8 +158,15 @@ async function payJourney(page: Page) {
   await expect(page.getByText('350.00 元/月', { exact: true })).toBeVisible();
   await amount.fill('13000');
   await page.getByLabel('业务原因').fill('新年度聘任决定');
-  await button('保存').click();
-  await expect(page.locator('.object-detail-field').filter({hasText:'个人基本工资'})).toContainText('13,000.00');
+  const [savedJanuary] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === root && response.request().postDataJSON().action === 'ADJUST',
+      { timeout: 30_000 }),
+    button('保存').click(),
+  ]);
+  expect(savedJanuary.status()).toBe(200);
+  expect((await savedJanuary.json()).award).toMatchObject({ effectiveDate: january, amount: '13000.00' });
+  await expect(page.locator('.object-detail-field').filter({hasText:'个人基本工资'})).toContainText('13,000.00', { timeout: 30_000 });
   const effectivePeriod = page.locator('.object-detail-field')
     .filter({ has: page.getByText('生效期间', { exact: true }) }).locator('.object-field-value');
   await expect(effectivePeriod).toContainText(january + ' 起');
@@ -161,7 +177,11 @@ async function payJourney(page: Page) {
   await expect(policy.getByRole('region', { name: first })).toContainText('15,000.00');
   const decemberRate = policy.getByRole('region', { name: '2026-12-01 至 2026-12-31' }).getByRole('link', { name: /16,000.00/ });
   await decemberRate.click();
-  await page.getByRole('link', { name: '返回员工薪酬' }).click();
+  const [timeline] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === root),
+    page.getByRole('link', { name: '返回员工薪酬' }).click(),
+  ]);
+  expect(timeline.status()).toBe(200);
   await expect(decemberRate).toBeFocused();
   await expect(page.getByLabel('工资查询日')).toHaveCount(0);
   await expect(page.locator('.object-detail-field').getByText('12,000.00 元/月', { exact: true })).toBeVisible();
@@ -199,11 +219,17 @@ async function payJourney(page: Page) {
     .getByRole('link', { name: '查看当次资料' });
   await original.click();
   await expect(page.locator('.object-detail-field').filter({hasText:'个人基本工资'}).first()).toContainText('12,100.00 元/月');
+  const award = new URL(page.url()).searchParams;
+  const originalPath = '/api/v1/compensation/awards/' + award.get('award') + '/revisions/' + award.get('awardRevision');
   await page.getByRole('link', { name: /15,000.00/ }).click();
   await expect(page.getByText('正在查看只读历史资料', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: '返回员工薪酬' }).click();
+  const [reopened] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === originalPath),
+    page.getByRole('link', { name: '返回员工薪酬' }).click(),
+  ]);
+  expect(reopened.status()).toBe(200);
   await expect(page.getByRole('link', { name: /15,000.00/ })).toBeFocused();
-  await button('返回变更日志').click();
+  await returnToLog(page, sample.id, sample.assignment);
   await expect(original).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.getByRole('link', { name: '返回人员' }).click();
@@ -211,14 +237,14 @@ async function payJourney(page: Page) {
 }
 for (const [width, height] of desktopViewports) {
   test(`214 人员名录同级薪酬、断线查回及跨日原件 ${width}×${height}`, async ({ page }) => {
-    test.setTimeout(120000);
+    test.setTimeout(210000);
     await page.setViewportSize({ width, height });
     await signIn(page);
     await payJourney(page);
   });
 }
 test('214 同级薪酬键盘办理及原件返回 原生200%', async () => {
-  test.setTimeout(150000);
+  test.setTimeout(210000);
   const zoom = await nativeZoomBrowser();
   try {
     await signIn(zoom.page);
@@ -291,13 +317,22 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
  url.searchParams.set('tab','pay');url.searchParams.set('award',b.awardId);url.searchParams.set('awardRevision',b.revision);
  const explicitReturn=new URL(url);
  explicitReturn.searchParams.set('selectedAwardId',a.awardId);
- await page.goto(explicitReturn.toString());
- await expect(page.getByText(/13,000\.00/).first()).toBeVisible();
+ async function openJanuaryOriginal(bookmark: URL) {
+   const [original] = await Promise.all([
+     page.waitForResponse(response => response.request().method() === 'GET' &&
+       new URL(response.url()).pathname === '/api/v1/compensation/awards/' + b.awardId + '/revisions/' + b.revision,
+       { timeout: 30_000 }),
+     page.goto(bookmark.toString()),
+   ]);
+   expect(original.status()).toBe(200);
+   expect(await original.json()).toMatchObject({ awardId: b.awardId, revision: b.revision, amount: '13000.00' });
+   await expect(page.getByText(/13,000\.00/).first()).toBeVisible();
+ }
+ await openJanuaryOriginal(explicitReturn);
  await page.getByRole('button',{name:'返回工资核定',exact:true}).click();
  await expect(page).toHaveURL(u=>u.searchParams.get('selectedAwardId')===a.awardId&&!u.searchParams.has('award'));
  await expect(page.getByRole('button',{name:'更多操作 · '+a.effectiveDate,exact:true})).toBeVisible();
- await page.goto(url.toString());
- await expect(page.getByText(/13,000\.00/).first()).toBeVisible();
+ await openJanuaryOriginal(url);
  await page.getByRole('button',{name:'返回工资核定',exact:true}).click();
  await page.getByRole('button',{name:'更多操作 · 2027-01-01',exact:true}).click();
  await page.getByRole('menuitem',{name:'更正本次核定',exact:true}).click();
@@ -316,7 +351,16 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
  }
  const pay=new URL(url);
  pay.searchParams.delete('award'); pay.searchParams.delete('awardRevision'); pay.searchParams.set('payDay',b.effectiveDate);
- await page.goto(pay.toString());
+ const [resolved] = await Promise.all([
+   page.waitForResponse(response => {
+     const u = new URL(response.url());
+     return response.request().method() === 'GET' && u.pathname === '/api/v1/'+api+'/selection' &&
+       u.searchParams.get('legacyDay') === b.effectiveDate;
+   }, { timeout: 30_000 }),
+   page.goto(pay.toString()),
+ ]);
+ expect(resolved.status()).toBe(200);
+ expect(await resolved.json()).toMatchObject({ resolvedAwardId: b.awardId });
  await expect(page).toHaveURL(u=>u.searchParams.get('selectedAwardId')===b.awardId);
  const byId=new URL(pay);
  byId.searchParams.set('selectedAwardId',a.awardId);
@@ -336,8 +380,7 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
  await missing;
  await expect(page.getByText('请重新选择工资核定。')).toBeVisible();
  await expect(page.locator('#pay-more')).toHaveCount(0);
- await page.goto(url.toString());
- await expect(page.getByText(/13,000\.00/).first()).toBeVisible();
+ await openJanuaryOriginal(url);
  await page.getByRole('button',{name:'返回工资核定',exact:true}).click();
  await expect(page.getByText('请重新选择工资核定。')).toBeVisible();
  for(const replacement of [false,true]){
@@ -357,7 +400,8 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
 });
 
 test('513 残缺及重复来源在业务父页停止读取', async ({page}) => {
-  test.setTimeout(180_000);
+  // Each of the twenty entry points opens two real bookmarks and checks both API rejections.
+  test.setTimeout(360_000);
   await signIn(page);
   const id = randomUUID();
   const routes: [string,string,string][] = [

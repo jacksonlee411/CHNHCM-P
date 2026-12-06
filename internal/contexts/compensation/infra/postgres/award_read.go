@@ -22,7 +22,7 @@ type awardRow struct {
 }
 
 const awardSelect = `SELECT r.award_id::text,r.revision::text,r.assignment_id::text,r.effective_date::text,r.action,r.amount::text,
- r.reason,r.note,r.recorded_at,r.operator_id::text,coalesce(r.previous::text,''),r.adoption,
+ r.reason,r.note,r.recorded_at,r.operator_id::text,coalesce(r.previous::text,''),compensation.award_adoption(r),
  EXISTS(SELECT FROM compensation.award_period p WHERE (p.instance_id,p.award_id,p.revision)=(r.instance_id,r.award_id,r.revision))
  FROM compensation.award_revision r `
 

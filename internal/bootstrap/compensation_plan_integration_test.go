@@ -269,23 +269,28 @@ func TestCompensationPlanLegacyInactiveDates(t *testing.T) {
 	// Old installations wrote independent DEACTIVATE records with a copy of the
 	// former terms. Append that shape without changing the original revision.
 	appendStop := func(table, owner, nameColumn, nameValue string, original planBody, day string) string {
-		stop := foundation.NewID()
-		h.f.exec(fmt.Sprintf(`WITH ids AS (SELECT $2::uuid AS record_id, gen_random_uuid() AS revision), fact AS (
-			INSERT INTO compensation.%[1]s_revision (instance_id,%[2]s,record_id,revision,fact)
-			SELECT r.instance_id,r.%[2]s,i.record_id,i.revision,
-			    r.fact || jsonb_build_object('id',i.record_id,'revision',i.revision,'start',$3::date,'active',false,'operation','DEACTIVATE')
-			FROM compensation.%[1]s_revision r CROSS JOIN ids i WHERE r.revision=$1 RETURNING *
-		), version AS (
-			INSERT INTO compensation.%[1]s_version (instance_id,%[2]s,id,predecessor,action,record_id,revision,operator)
-			SELECT f.instance_id,f.%[2]s,gen_random_uuid(),v.id,'DEACTIVATE',f.record_id,f.revision,v.operator
-			FROM fact f JOIN compensation.%[1]s_version v USING(instance_id,%[2]s) WHERE v.id=$4 RETURNING *
-		), prior AS (
-			UPDATE compensation.%[1]s_period SET until_date=$3 WHERE revision=$1
-		), stopped AS (
-			INSERT INTO compensation.%[1]s_period (instance_id,%[2]s,record_id,revision,start_date,active%[3]s)
-			SELECT instance_id,%[2]s,record_id,revision,$3,false%[4]s FROM fact
-		) UPDATE compensation.%[1]s o SET head=v.id FROM version v WHERE o.instance_id=v.instance_id AND o.id=v.%[2]s`,
-			table, owner, nameColumn, nameValue), original["revision"], stop, day, original["sourceVersion"])
+		stop, revision, version := foundation.NewID(), foundation.NewID(), foundation.NewID()
+		tx, err := h.f.admin.Begin(h.f.ctx)
+		must(t, err)
+		defer tx.Rollback(h.f.ctx)
+		_, err = tx.Exec(h.f.ctx, fmt.Sprintf(`SELECT compensation.insert_%[1]s_record(r.instance_id,r.%[2]s,$2,$3,
+ compensation.%[1]s_record(r) || jsonb_build_object('id',$2::uuid,'revision',$3::uuid,'start',$4::date,'active',false,'operation','DEACTIVATE'))
+ FROM compensation.%[1]s_revision r WHERE r.revision=$1`, table, owner), original["revision"], stop, revision, day)
+		must(t, err)
+		_, err = tx.Exec(h.f.ctx, fmt.Sprintf(`INSERT INTO compensation.%[1]s_version(instance_id,%[2]s,id,predecessor,action,record_id,revision,
+ operator_subject,operator_name,operator_login,operator_kind,operator_evidence,name_provided,login_provided)
+ SELECT instance_id,%[2]s,$2,id,'DEACTIVATE',$3,$4,operator_subject,operator_name,operator_login,operator_kind,operator_evidence,name_provided,login_provided
+ FROM compensation.%[1]s_version WHERE id=$1`, table, owner), original["sourceVersion"], version, stop, revision)
+		must(t, err)
+		_, err = tx.Exec(h.f.ctx, fmt.Sprintf(`UPDATE compensation.%s_period SET until_date=$2 WHERE revision=$1`, table), original["revision"], day)
+		must(t, err)
+		_, err = tx.Exec(h.f.ctx, fmt.Sprintf(`INSERT INTO compensation.%[1]s_period(instance_id,%[2]s,record_id,revision,start_date,active%[3]s)
+ SELECT instance_id,%[2]s,record_id,revision,start_date,active%[4]s FROM compensation.%[1]s_revision WHERE revision=$1`, table, owner, nameColumn, nameValue), revision)
+		must(t, err)
+		_, err = tx.Exec(h.f.ctx, fmt.Sprintf(`UPDATE compensation.%[1]s o SET head=v.id FROM compensation.%[1]s_version v
+ WHERE v.id=$1 AND o.instance_id=v.instance_id AND o.id=v.%[2]s`, table, owner), version)
+		must(t, err)
+		must(t, tx.Commit(h.f.ctx))
 		return stop
 	}
 	stoppedRate := appendStop("grade_rate", "rate_id", "", "", rate, "2027-02-01")
@@ -302,7 +307,7 @@ func TestCompensationPlanLegacyInactiveDates(t *testing.T) {
 		t.Fatal(r)
 	}
 
-	stop := appendStop("plan", "plan_id", ",name", ",fact#>>'{data,name}'", plan, "2027-03-01")
+	stop := appendStop("plan", "plan_id", ",name", ",name", plan, "2027-03-01")
 	dated := func(day string) planBody {
 		return b.call("GET", path+"/on-date?businessAt="+day, nil, "", 200)["record"].(planBody)
 	}

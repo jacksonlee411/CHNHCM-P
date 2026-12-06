@@ -167,6 +167,10 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		{"released_employment_payroll_before_raise", "00089", []string{"00092", "00093", "00094", "00095", "00098", "00099", "00100", "00101", "00104", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
 		{"released_quota_before_raise", "00089", []string{"00091", "00092", "00093", "00094", "00095", "00098", "00099", "00100", "00101", "00104", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
 		{"released_raise_before_quota", "00090", []string{"00092", "00093", "00094", "00095", "00098", "00099", "00100", "00101", "00104", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
+		{"released_grade_before_raise", "00089", []string{"00091", "00092", "00093", "00094", "00095", "00097", "00098", "00099", "00100", "00101", "00104", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
+		{"released_raise_quota_before_grade", "00095", []string{"00098", "00099", "00100", "00101", "00104", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
+		{"released_grade_raise_before_pay_relations", "00095", []string{"00097", "00098", "00099", "00100", "00101", "00104", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
+		{"released_pay_relations_before_grade", "00096", []string{"00098", "00099", "00100", "00101", "00102", "00103", "00104", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
 		{"raise_payroll_before_employment_sources", "00090", []string{"00092", "00093", "00094", "00098", "00099", "00101", "00105", "00106", "00107", "00108", "00109", "00110", "00111"}},
 		{"main_before_document_columns", "00086", []string{"00088"}},
 		{"personnel_document_release", "00079", []string{"00081", "00083", "00084", "00085", "00087"}},
@@ -436,7 +440,7 @@ func TestCompensationUpgradeFromSalary61(t *testing.T) {
 	 INSERT INTO compensation.award_outbox SELECT instance_id,assignment_id,award_id,revision FROM compensation.award_revision;
 	 INSERT INTO compensation.award_receipt SELECT instance_id,operator_id,gen_random_uuid(),decode(repeat('ab',32),'hex'),award_id,revision FROM compensation.award_revision;
 	 CREATE TABLE public.prior_ledger AS TABLE public.goose_db_version;
-	 CREATE TABLE public.prior_award AS SELECT to_jsonb(r) original,r.xmin::text tx FROM compensation.award_revision r;
+	 CREATE TABLE public.prior_award AS SELECT to_jsonb(r) original FROM compensation.award_revision r;
 	 CREATE TABLE public.prior_receipt AS TABLE compensation.award_receipt;
 	 ALTER TABLE compensation.award_receipt DISABLE TRIGGER immutable_receipt`)
 	must(t, err)
@@ -457,7 +461,7 @@ func TestCompensationUpgradeFromSalary61(t *testing.T) {
 		must(t, pool.QueryRow(ctx, `SELECT
 		 NOT EXISTS (TABLE public.prior_ledger EXCEPT ALL TABLE public.goose_db_version)
 		 AND (SELECT count(*) FROM public.goose_db_version) = $1
-		 AND (SELECT to_jsonb(r)=a.original AND r.xmin::text=a.tx FROM compensation.award_revision r CROSS JOIN public.prior_award a)
+		 AND (SELECT to_jsonb(r) @> (a.original-'adoption') AND compensation.award_adoption(r)=a.original->'adoption' FROM compensation.award_revision r CROSS JOIN public.prior_award a)
 		 AND NOT EXISTS(TABLE public.prior_receipt EXCEPT ALL TABLE compensation.award_receipt)
 		 AND (SELECT count(*)=1 FROM compensation.award_receipt)
 		 AND (SELECT count(*)=1 FROM compensation.award_period WHERE valid_period @> '2026-12-01'::date)
@@ -496,6 +500,10 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"classification_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=99`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(99,true)`},
 		{"missing_purpose_target", `ALTER TABLE organization.legal_purpose_member RENAME COLUMN target_id TO missing_target`, `ALTER TABLE organization.legal_purpose_member RENAME COLUMN missing_target TO target_id`},
 		{"purpose_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=94`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(94,true)`},
+		{"plan_component_rate_revision", `ALTER TABLE compensation.plan_component_rate RENAME COLUMN adopted_revision TO old_revision`, `ALTER TABLE compensation.plan_component_rate RENAME COLUMN old_revision TO adopted_revision`},
+		{"scope_version_member_seal", `ALTER TABLE configuration.plan_scope_version DISABLE TRIGGER complete_plan_scope_member`, `ALTER TABLE configuration.plan_scope_version ENABLE TRIGGER complete_plan_scope_member`},
+		{"award_original_quote_order", `ALTER TABLE compensation.award_original_quote_step DISABLE TRIGGER member_insert`, `ALTER TABLE compensation.award_original_quote_step ENABLE TRIGGER member_insert`},
+		{"bonus_roster_source", `ALTER TABLE compensation.bonus_service_month RENAME COLUMN source_version TO missing_source`, `ALTER TABLE compensation.bonus_service_month RENAME COLUMN missing_source TO source_version`},
 		{"missing_document_country_revision", `ALTER TABLE personnel.document_payload RENAME COLUMN issuing_country_revision TO missing_revision`, `ALTER TABLE personnel.document_payload RENAME COLUMN missing_revision TO issuing_country_revision`},
 		{"document_columns_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=87`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(87,true)`},
 		{"mutable_management_mandate", `ALTER TABLE access.management_mandate DISABLE TRIGGER immutable_management_mandate`, `ALTER TABLE access.management_mandate ENABLE TRIGGER immutable_management_mandate`},
@@ -533,6 +541,11 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"immutable_reference_check", `ALTER TABLE staffing.grade_source DISABLE TRIGGER immutable_source`, `ALTER TABLE staffing.grade_source ENABLE TRIGGER immutable_source`},
 		{"quota_source", `ALTER TABLE staffing.quota_source DISABLE TRIGGER immutable_source`, `ALTER TABLE staffing.quota_source ENABLE TRIGGER immutable_source`},
 		{"quota_control", `ALTER TABLE staffing.quota_control DISABLE TRIGGER immutable_control`, `ALTER TABLE staffing.quota_control ENABLE TRIGGER immutable_control`},
+		{"unsealed_grade_timeline", `ALTER TABLE staffing.grade_source_record DISABLE TRIGGER sealed_member`, `ALTER TABLE staffing.grade_source_record ENABLE TRIGGER sealed_member`},
+		{"mutable_ladder_operands", `ALTER TABLE staffing.grade_ladder_command_grade DISABLE TRIGGER immutable_operand`, `ALTER TABLE staffing.grade_ladder_command_grade ENABLE TRIGGER immutable_operand`},
+		{"missing_grade_history", `ALTER VIEW staffing.grade_source_history RENAME TO t07_missing_grade_history`, `ALTER VIEW staffing.t07_missing_grade_history RENAME TO grade_source_history`},
+		{"missing_ladder_timeline", `ALTER VIEW staffing.grade_ladder_timeline RENAME TO t07_missing_ladder_timeline`, `ALTER VIEW staffing.t07_missing_ladder_timeline RENAME TO grade_ladder_timeline`},
+		{"unreadable_grade_timeline", `REVOKE SELECT ON staffing.grade_timeline FROM chnhcm_app`, `GRANT SELECT ON staffing.grade_timeline TO chnhcm_app`},
 		{"unsealed_quota_history", `ALTER TABLE staffing.quota_source_record DISABLE TRIGGER sealed_source_record`, `ALTER TABLE staffing.quota_source_record ENABLE TRIGGER sealed_source_record`},
 		{"mutable_allocation_receipt", `ALTER TABLE staffing.quota_terminal_change DISABLE TRIGGER immutable_change`, `ALTER TABLE staffing.quota_terminal_change ENABLE TRIGGER immutable_change`},
 		{"quota_outbox", `ALTER TABLE staffing.quota_outbox DISABLE TRIGGER immutable_event`, `ALTER TABLE staffing.quota_outbox ENABLE TRIGGER immutable_event`},

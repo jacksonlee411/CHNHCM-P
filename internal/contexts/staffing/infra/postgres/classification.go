@@ -64,7 +64,7 @@ func (u *unit) saveClassification(ctx context.Context, t d.Timeline, c s.Command
 		if r.End != "" {
 			end = r.End
 		}
-		queueRead(batch, t.Kind, u.store.Instance, t, r, end, nil, nil)
+		queueRead(batch, t.Kind, u.store.Instance, t, r, end, nil)
 	}
 	batch.Queue("INSERT INTO "+name+"_outbox(instance_id,object_id,source_id) VALUES($1,$2,$3)", u.store.Instance, t.ID, t.Source)
 	return u.tx.SendBatch(ctx, batch).Close()

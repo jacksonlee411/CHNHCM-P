@@ -231,6 +231,7 @@ test('310 gradeladder 新建时从无权历史日改为有权当日', async ({ p
 });
 
 test('310 gradeladder 同名职级换序按当前编码读取权显示', async ({ page }) => {
+  test.setTimeout(90_000);
   await open(page);
   const name = '同名职级';
   const a = await seed308(page, 'grade', undefined, { date: '1900-01-01', name });

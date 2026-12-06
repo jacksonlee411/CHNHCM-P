@@ -14,10 +14,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-type commandOwner struct{ table, prefix, permission string }
+type commandOwner struct{ table, project, insert, prefix, permission string }
 
-var rateCommands = commandOwner{"compensation.grade_rate_receipt", "compensation.receipt/", "graderate"}
-var planCommands = commandOwner{"compensation.plan_receipt", "compensation.plan.receipt/", "compplan"}
+var rateCommands = commandOwner{"compensation.grade_rate_receipt", "compensation.grade_rate_result", "compensation.insert_grade_rate_result", "compensation.receipt/", "graderate"}
+var planCommands = commandOwner{"compensation.plan_receipt", "compensation.plan_result", "compensation.insert_plan_result", "compensation.plan.receipt/", "compplan"}
 
 type storedReceipt struct {
 	c.Receipt
@@ -29,7 +29,7 @@ type storedReceipt struct {
 
 func (s *Store) receipt(ctx context.Context, u *unit, entity commandOwner, id string) (r storedReceipt, digest []byte, err error) {
 	var raw []byte
-	err = u.tx.QueryRow(ctx, "SELECT digest,result FROM "+entity.table+" WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3", s.Instance, u.guard.Principal().ID, id).Scan(&digest, &raw)
+	err = u.tx.QueryRow(ctx, "SELECT digest,"+entity.project+"(r) FROM "+entity.table+" r WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3", s.Instance, u.guard.Principal().ID, id).Scan(&digest, &raw)
 	if err != nil {
 		return
 	}
@@ -136,7 +136,7 @@ func (s *Store) lookupReceipt(ctx context.Context, cred foundation.Credentials, 
 			if e != nil {
 				return e
 			}
-			_, e = u.tx.Exec(ctx, "INSERT INTO "+entity.table+"(instance_id,subject_id,submission_id,result) VALUES($1,$2,$3,$4)", s.Instance, u.guard.Principal().ID, id, raw)
+			_, e = u.tx.Exec(ctx, "SELECT "+entity.insert+"($1,$2,$3,NULL,$4)", s.Instance, u.guard.Principal().ID, id, raw)
 			return e
 		}
 		if e != nil {
@@ -236,7 +236,7 @@ func saveCommand[T any](ctx context.Context, s *Store, cred foundation.Credentia
 		if e != nil {
 			return e
 		}
-		_, e = u.tx.Exec(ctx, "INSERT INTO "+entity.table+"(instance_id,subject_id,submission_id,digest,result) VALUES($1,$2,$3,$4,$5)", s.Instance, u.guard.Principal().ID, submission, digest[:], raw)
+		_, e = u.tx.Exec(ctx, "SELECT "+entity.insert+"($1,$2,$3,$4,$5)", s.Instance, u.guard.Principal().ID, submission, digest[:], raw)
 		if e == nil && outcomeErr == nil {
 			out, e = receiptResult(ctx, u, entity, r)
 		}

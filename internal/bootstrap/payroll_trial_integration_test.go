@@ -350,8 +350,8 @@ func TestPayrollTrialOrderedCorrections(t *testing.T) {
 	fork := x.award("ADJUST", "2027-06-01", "13000", nil)
 	forkRef := src(fork)
 	x.f.exec(`WITH source AS (
-            SELECT instance_id,assignment_id,version,delivery_id,jsonb_set(envelope,'{original,amount}','"13001.00"'::jsonb) AS content
-            FROM compensation.award_delivery WHERE instance_id=$1 AND delivery_id=$2
+            SELECT instance_id,assignment_id,version,delivery_id,jsonb_set(compensation.award_delivery_event(d),'{original,amount}','"13001.00"'::jsonb) AS content
+            FROM compensation.award_delivery d WHERE instance_id=$1 AND delivery_id=$2
         ), head AS (
             INSERT INTO payroll.inbox(instance_id,source_id,version,delivery_id)
             SELECT instance_id,assignment_id,version,delivery_id FROM source RETURNING instance_id,delivery_id

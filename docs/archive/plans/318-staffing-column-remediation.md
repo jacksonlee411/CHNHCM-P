@@ -2,9 +2,9 @@
 
 ## 1 目标和基线
 
-职务配置经办人保存职级、调整阶梯顺序后，应能从旧日志或旧提交打开原来源和选中修订。编制管理员按部门一次分配多个岗位，后续更正某个额度后，原分配回执仍能逐项打开当时结果。两类历史的可见字段和目标均由查回时的权限决定。[310 职级与阶梯](../specs/m03/310-grade-ladder-contract.md) · [313 编制容量](../specs/m03/313-position-capacity-contract.md) · [025 历史保护](../adr/025-greenfield-implementation-policy.md)
+职务配置经办人保存职级、调整阶梯顺序后，应能从旧日志或旧提交打开原来源和选中修订。编制管理员按部门一次分配多个岗位，后续更正某个额度后，原分配回执仍能逐项打开当时结果。两类历史的可见字段和目标均由查回时的权限决定。[310 职级与阶梯](../../specs/m03/310-grade-ladder-contract.md) · [313 编制容量](../../specs/m03/313-position-capacity-contract.md) · [025 历史保护](../../adr/025-greenfield-implementation-policy.md)
 
-2026-12-05 在公共 D 工作树开工，原 HEAD 和远端同名分支均为 `ccbe4942a582d364013c9ebcbda6324c3cf0990b`。开工时没有工作区修改、未跟踪文件或开放 PR。共享 stash 有 C 树两项，分别来自 8960695 和 050a7f2。快进后 HEAD 与 origin/main 均为 `69c62463d93e08ac13705b5a473643028551549f`，祖先检查通过。基线 upgrader 在独立 PostgreSQL 17.10 安装了 1 至 88 共 88 个正版本；004 目录 SQL 输出的 131 行与[主线 00088 清单](../verification/data/517-document-columns/after-00088.tsv)逐字节相同。D 认领 22，增项 0。[517 分工](517-jsonb-column-remediation.md#parallel-assignment)
+2026-12-05 在公共 D 工作树开工，原 HEAD 和远端同名分支均为 `ccbe4942a582d364013c9ebcbda6324c3cf0990b`。开工时没有工作区修改、未跟踪文件或开放 PR。共享 stash 有 C 树两项，分别来自 8960695 和 050a7f2。快进后 HEAD 与 origin/main 均为 `69c62463d93e08ac13705b5a473643028551549f`，祖先检查通过。基线 upgrader 在独立 PostgreSQL 17.10 安装了 1 至 88 共 88 个正版本；004 目录 SQL 输出的 131 行与[主线 00088 清单](../../verification/data/517-document-columns/after-00088.tsv)逐字节相同。D 认领 22，增项 0。[517 分工](../../plans/517-jsonb-column-remediation.md#parallel-assignment)
 
 ## 2 字段、身份及独立预期
 
@@ -39,7 +39,7 @@
 
 先交付额度四列，再交付职级和阶梯十八列。额度独立依赖 00028，职级和阶梯使用 00020 已交付的逐来源清单及准确职级采用，复用已验收的回执处理时登记前序批次依赖。D 在共用 Store 按对象分派，B 和 E 可在各自对象的实现中接入。准备合并时对照同一最新主线检查共享分派。职务及岗位持有的原职级采用仍通过职级公开读口核对；额度的原采用按岗位、来源和记录修订核对。其他分支的迁移、领域表和清单行由各自维护者负责。
 
-迁移在取得表锁的同一事务中识别旧形态、回填和对账，按实例、对象、原来源、修订和序位还原原值。差异报物理字段及影响行数。独立旧库用错误字段及漏行触发回滚，修复后同库升级两次。新装库另验。用当前和历史入口检查修改、原号重送及异内容冲突、失权裁剪、原采用与事件。目录 SQL 按全列名求差集。逐批记录实测版本、首败、复验、固定地址与最终 CI。[004 目录 SQL](../verification/004-jsonb-column-review.md#2-如何复查物理列) · [数据库迁移](../../db/migrations/README.md)
+迁移在取得表锁的同一事务中识别旧形态、回填和对账，按实例、对象、原来源、修订和序位还原原值。差异报物理字段及影响行数。独立旧库用错误字段及漏行触发回滚，修复后同库升级两次。新装库另验。用当前和历史入口检查修改、原号重送及异内容冲突、失权裁剪、原采用与事件。目录 SQL 按全列名求差集。逐批记录实测版本、首败、复验、固定地址与最终 CI。[004 目录 SQL](../../verification/004-jsonb-column-review.md#2-如何复查物理列) · [数据库迁移](../../../db/migrations/README.md)
 
 ## 4 第一轮方案复核
 
@@ -50,3 +50,7 @@
 00091 依赖 00028。实现自审核对 M03 的 SaveQuota、LoadTargetQuota、QuotaHistory、DepartmentMembers、Terminal、Close、任职交接原占编的诊断读取、sqlc 查询与故障注入测试。00027 的旧事件只有类型、岗位、来源和提交；逐列保留当时实际存在的键。办理时刻有纳秒或原偏移，来源记录保留原文，旧岗位原件保留 timestamptz 及原表示。额度回执的分配项依提交及序位恢复，源历史和分配回执分别在 Outbox 和终态写入后封口。
 
 方案开工后核对本机验收环境归属，用户指定本公共 D 树的 m01-profile-current-d（45317/45318/48317）。原账本最高 00077，职级、阶梯和额度来源均为零行。原构建和数据库备份已保存到该 profile 的仓外备份目录。
+
+## 6 销项与验收
+
+编制额度 4 列随 PR #90 合入 main，职级和职级阶梯各 9 列在含调薪主线 `5eb1922d3cf00b539850707fb0336229e7a4f449` 的提交 `3c5cb27bbbc54c13cc1afb238c4ea6801d0b6b42` 上完成实库与业务验收。517 清单中 D 认领的 22 列全部销项，增项为零。原 45317 地址上的两个角色及两份书签已复查。[编制额度四列](../../verification/318-staffing-quota-columns.md) · [职级与阶梯十八列](../../verification/318-staffing-grade-columns.md) · [517 逐列销项](../../plans/517-jsonb-column-remediation.md#parallel-assignment)

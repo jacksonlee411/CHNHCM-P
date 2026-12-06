@@ -7,7 +7,11 @@ export async function signIn(page: Page, login = 'admin') {
   await page.goto('/');
   await page.getByLabel('登录名').fill(login);
   await page.getByLabel('密码').fill('admin1234567');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
+  const [signedIn] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/session/login'),
+    page.getByRole('button', { name: '登录', exact: true }).click(),
+  ]);
+  expect(signedIn.status()).toBe(200);
   await expect(page.getByRole('button', { name: '退出', exact: true })).toBeVisible();
 }
 export async function ensureEmployeePolicy(page: Page, purpose: 'hire' | 'secondary', day: string) {

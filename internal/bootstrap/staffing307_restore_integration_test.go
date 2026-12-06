@@ -20,6 +20,9 @@ func staffingFacts307(t *testing.T, f *fixture) map[string]string {
 		if kind == "job" || kind == "grade_ladder" {
 			parts = append(parts, "_grade_manifest", "_grade_member")
 		}
+		if kind == "grade" || kind == "grade_ladder" {
+			parts = append(parts, "_source_record", "_command_grade")
+		}
 		for _, part := range parts {
 			table := "staffing." + kind + part
 			var hash string

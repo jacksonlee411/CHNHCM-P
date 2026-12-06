@@ -248,14 +248,21 @@ func (f *fixture) exec(sql string, args ...any) {
 }
 func (f *fixture) waitBlocked(user string) {
 	f.t.Helper()
+	f.waitBlockedBy(user, 0)
+}
+
+func (f *fixture) waitBlockedBy(user string, blockerPID uint32) {
+	f.t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if f.scalar(`SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING(pid) WHERE NOT l.granted AND a.usename=$1`, user) > 0 {
+		if f.scalar(`SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING(pid)
+			WHERE NOT l.granted AND a.datname=current_database() AND a.usename=$1
+			AND ($2::integer=0 OR $2=ANY(pg_blocking_pids(a.pid)))`, user, blockerPID) > 0 {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	f.t.Fatal("expected observable database lock wait")
+	f.t.Fatalf("expected database lock wait for %s (blocker PID %d)", user, blockerPID)
 }
 func TestBUConcurrencyRollbackAndSealedHistory(t *testing.T) {
 	f := fresh(t)
@@ -405,18 +412,21 @@ func TestBURevocationOrderingAndStrictInput(t *testing.T) {
 	today := a.call("GET", "/api/v1/organization/context", nil, "", 200)["currentDate"].(string)
 	tx, e := f.admin.Begin(f.ctx)
 	must(t, e)
+	defer tx.Rollback(f.ctx)
 	_, e = tx.Exec(f.ctx, "SELECT policy_no FROM access.policy_guard WHERE instance_id=$1 AND principal_id=$2 FOR UPDATE", f.instance, a.subject)
+	must(t, e)
+	// Stage the revocation while holding the guard. Once the API is waiting,
+	// only the commit belongs inside its bounded lock wait.
+	_, e = tx.Exec(f.ctx, "DELETE FROM access.subject_grant WHERE instance_id=$1 AND principal_id=$2 AND action='bu.create'", f.instance, a.subject)
+	must(t, e)
+	_, e = tx.Exec(f.ctx, "UPDATE access.policy_guard SET policy_no=policy_no+1 WHERE instance_id=$1 AND principal_id=$2", f.instance, a.subject)
 	must(t, e)
 	ch := make(chan int, 1)
 	go func() {
 		s, _, _ := a.response("POST", "/api/v1/business-units", createBody("REVOKED", today), foundation.NewID())
 		ch <- s
 	}()
-	f.waitBlocked("chnhcm_api")
-	_, e = tx.Exec(f.ctx, "DELETE FROM access.subject_grant WHERE instance_id=$1 AND principal_id=$2 AND action='bu.create'", f.instance, a.subject)
-	must(t, e)
-	_, e = tx.Exec(f.ctx, "UPDATE access.policy_guard SET policy_no=policy_no+1 WHERE instance_id=$1 AND principal_id=$2", f.instance, a.subject)
-	must(t, e)
+	f.waitBlockedBy("chnhcm_api", tx.Conn().PgConn().PID())
 	must(t, tx.Commit(f.ctx))
 	if status := <-ch; status != 403 {
 		t.Fatalf("request after revocation returned %d", status)

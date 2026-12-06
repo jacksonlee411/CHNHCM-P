@@ -30,6 +30,7 @@ func TestStaffing310Capacity(t *testing.T) {
 	}
 	started := time.Now()
 	h := staffingSetup307(t)
+	setupLogin := time.Now()
 	f := h.f
 	grades := []map[string]any{}
 	for i := 0; i < 1000; i++ {
@@ -71,11 +72,7 @@ func TestStaffing310Capacity(t *testing.T) {
 			entry.objects[i] = v
 		}
 	}
-	admins, readers := []*browser{}, []*browser{}
-	for i := 0; i < 20; i++ {
-		admins = append(admins, f.login("admin", f.password))
-		readers = append(readers, f.login("reader", f.readPassword))
-	}
+	admins, readers := gradeCapacitySessions(f, setupLogin)
 	report := []capacity310{}
 	measure := func(name string, sessions int, target float64, operation func(int, int) error) {
 		t.Helper()
@@ -357,7 +354,9 @@ func TestStaffing310Capacity(t *testing.T) {
 	for _, k := range []string{"grade", "gradeladder", "job", "jobfamily"} {
 		table := map[string]string{"grade": "grade", "gradeladder": "grade_ladder", "job": "job", "jobfamily": "job_family"}[k]
 		query := "SELECT submission_id::text,result FROM staffing." + table + "_terminal"
-		if k == "job" {
+		if k == "grade" || k == "gradeladder" {
+			query = "SELECT submission_id::text,result FROM staffing.grade_receipt_history WHERE catalog_kind='" + k + "'"
+		} else if k == "job" {
 			query = "SELECT submission_id::text,receipt FROM staffing.job_receipt"
 		} else if table == "job_family" {
 			query = "SELECT submission_id::text,result FROM staffing.classification_receipt WHERE directory_kind='jobfamily'"

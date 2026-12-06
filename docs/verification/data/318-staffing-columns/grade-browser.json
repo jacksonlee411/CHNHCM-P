@@ -1,0 +1,78 @@
+{
+  "firstPassed": [
+    "tests/e2e/staffing309.spec.ts:11:1 › 309 grade 新建无需输入原因即可一次保存",
+    "tests/e2e/staffing309.spec.ts:138:1 › 309 grade 保存前撤权及历史页撤权清除旧资料",
+    "tests/e2e/staffing310-permissions.spec.ts:386:1 › 310 gradeladder 固定选择跨页、成员CSV与源撤权",
+    "tests/e2e/staffing-zoom-suite.ts:15:69 › 310 gradeladder admin 原生缩放",
+    "tests/e2e/staffing-zoom-suite.ts:15:69 › 310 gradeladder reader 原生缩放"
+  ],
+  "firstFailures": {
+    "丢失保存响应": "登录前验证临时服务未就绪",
+    "同名成员换序": "整例 30 秒，在进入更正操作时超时"
+  },
+  "secondPassed": [
+    "tests/e2e/staffing309.spec.ts:59:1 › 309 grade 丢失保存响应自动查回且只写一份来源"
+  ],
+  "secondIncomplete": "同名成员的原新值及重排已显示，撤去编码权限后等待页面重载时到达整例 30 秒。",
+  "diagnostic": "原断言，90 秒用例预算，48.2 秒完成",
+  "finalPassed": [
+    "tests/e2e/staffing310-permissions.spec.ts:553:1 › 310 gradeladder 同名职级换序按当前编码读取权显示"
+  ],
+  "finalNormalInvocation": "单用例按同文件既有 90 秒端到端预算执行，默认命令、既有字段断言及服务端容量目标保留，38.2 秒完成。",
+  "publishedProduct": "3bab67afd47458ed97de3bb00b18ac9fa14ca75c",
+  "actualAttempts": [
+    {
+      "profile": "smoke-318-grade-3bab67af",
+      "ports": {
+        "web": 57437,
+        "api": 56539,
+        "database": 56941
+      },
+      "sourceDumpSHA256": "63a270c014e86cb6bae4375b2baf6c6d105f74130cf0a65987c498c25431dbec",
+      "oldLedger": "91",
+      "product": "3bab67afd47458ed97de3bb00b18ac9fa14ca75c",
+      "build": "3bab67afd47458ed97de3bb00b18ac9fa14ca75c",
+      "apiSHA256": "64bee90fe05fb7bb9c06a18ea80264e87a2341ca3f3bd7b3b101abce41583b5d",
+      "mode": "test",
+      "tests": {
+        "309 grade 新建无需输入原因即可一次保存": {
+          "passed": true,
+          "file": "tests/e2e/staffing309.spec.ts",
+          "duration": "24.5s"
+        },
+        "309 grade 丢失保存响应自动查回且只写一份来源": {
+          "passed": true,
+          "file": "tests/e2e/staffing309.spec.ts",
+          "duration": "28.6s"
+        },
+        "309 grade 保存前撤权及历史页撤权清除旧资料": {
+          "passed": true,
+          "file": "tests/e2e/staffing309.spec.ts",
+          "duration": "52.4s"
+        },
+        "310 gradeladder 固定选择跨页、成员CSV与源撤权": {
+          "passed": true,
+          "file": "tests/e2e/staffing310-permissions.spec.ts",
+          "duration": "43.8s"
+        },
+        "310 gradeladder 同名职级换序按当前编码读取权显示": {
+          "passed": true,
+          "file": "tests/e2e/staffing310-permissions.spec.ts",
+          "duration": "37.1s"
+        },
+        "310 gradeladder admin 原生缩放": {
+          "passed": true,
+          "file": "tests/e2e/staffing-zoom-suite.ts",
+          "duration": "3.1m"
+        },
+        "310 gradeladder reader 原生缩放": {
+          "passed": true,
+          "file": "tests/e2e/staffing-zoom-suite.ts",
+          "duration": "1.8m"
+        }
+      },
+      "exitCode": 0,
+      "passed": true
+    }
+  ]
+}

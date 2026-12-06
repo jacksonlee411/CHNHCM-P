@@ -231,7 +231,12 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
     const original = sources.getByRole('link', {name:'查看核定原件'});
     await original.press('Enter');
     await expect(page.getByRole('heading', {name:'首次定薪原件'})).toBeVisible();
-    await btn('返回工资工作台').press('Enter');
+    const memberPath = '/api/v1/payroll/assignments/' + sample.assignment;
+    const [sourcesRead] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === memberPath),
+      btn('返回工资工作台').press('Enter'),
+    ]);
+    expect(sourcesRead.status()).toBe(200);
     await expect(original).toBeFocused();
     const done = page.waitForResponse(
       (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/trials'),

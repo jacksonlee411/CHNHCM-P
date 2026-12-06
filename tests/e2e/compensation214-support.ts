@@ -136,13 +136,36 @@ export async function openPay(page: Page, sample: { name: string; assignment: st
     pay = page.getByRole('tab', { name: '薪酬', exact: true });
   await expect(job).toHaveAttribute('aria-selected', 'true');
   await expect(pay).toBeVisible();
+  const timelineRead = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.request().method() === 'GET' &&
+      url.pathname === '/api/v1/compensation/assignments/' + sample.assignment + '/base-pay' &&
+      !url.searchParams.has('selectedAwardId');
+  }, { timeout: 30_000 });
   await job.focus();
   await job.press('ArrowRight');
   await pay.press('Enter');
+  const timeline = await timelineRead;
+  expect(timeline.status()).toBe(200);
+  expect(await timeline.json()).toMatchObject({ assignmentId: sample.assignment });
   await expect(pay).toHaveAttribute('aria-selected', 'true');
   await expect(pay).toBeFocused();
   await expect(page.getByText(expectedSalary, { exact: true }).first()).toBeVisible();
   await expect(page.getByLabel('工资查询日')).toHaveCount(0);
+}
+
+export async function returnToLog(page: Page, person: string, assignment: string) {
+  const path = '/api/v1/persons/' + person + '/changes';
+  const [log] = await Promise.all([
+    page.waitForResponse(response => {
+      const request = response.request();
+      if (request.method() !== 'POST' || new URL(response.url()).pathname !== path) return false;
+      const query = request.postDataJSON();
+      return query.mode === 'unified' && query.assignmentId === assignment;
+    }),
+    page.getByRole('button', { name: '返回变更日志', exact: true }).click(),
+  ]);
+  expect(log.status()).toBe(200);
 }
 
 export async function selectPayDate(page: Page, day: string) {

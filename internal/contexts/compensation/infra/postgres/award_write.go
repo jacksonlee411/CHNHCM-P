@@ -220,8 +220,7 @@ func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string,
 			return d.Invalid("amount", "与前一份核定相比没有变化")
 		}
 	}
-	_, e = u.tx.Exec(ctx, `INSERT INTO compensation.award_revision(instance_id,assignment_id,award_id,revision,effective_date,amount,previous,action,reason,note,adoption,operator_id)
- VALUES($1,$2,$3,$4,$5::date,$6::numeric,nullif($7,'')::uuid,$8,$9,$10,$11,$12)`, s.Instance, assignment, r.ID, r.Revision, r.Day, r.Amount, r.Previous, r.Action, r.Reason, r.Note, r.adoption, subject)
+	_, e = u.tx.Exec(ctx, `SELECT compensation.insert_award_adoption($1,$2,$3,$4,$5::date,$6::numeric,nullif($7,'')::uuid,$8,$9,$10,$12,$11)`, s.Instance, assignment, r.ID, r.Revision, r.Day, r.Amount, r.Previous, r.Action, r.Reason, r.Note, r.adoption, subject)
 	if e != nil {
 		return e
 	}

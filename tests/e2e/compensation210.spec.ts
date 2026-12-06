@@ -34,7 +34,12 @@ async function save(page: Page, label = '保存') {
 }
 async function createRate(page: Page, code: string) {
   await menu(page);
-  await page.getByRole('link', { name: '新建', exact: true }).click();
+  const [createContext] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/compensation/grade-rates/create-context'),
+    page.getByRole('link', { name: '新建', exact: true }).click(),
+  ]);
+  expect(createContext.status()).toBe(200);
+  expect(await createContext.json()).toMatchObject({ defaultEffectiveDate: '1900-01-01' });
   const date = page.getByRole('textbox', { name: '生效日期' });
   await expect(date).toHaveValue('1900-01-01');
   await date.fill('2027-01-01');
@@ -136,13 +141,30 @@ test('210 职级薪标并发重读保留输入及响应丢失查回', async ({ p
   await expect(page.getByText('15,666.00', {exact:true})).toBeVisible();
   await more(page,'更正记录');
   await upper.fill('16000');
+  let submission = '', recordId = '', revision = '';
   await page.route(url=>url.pathname===path, async route=>{
     if (route.request().method()!=='POST') return route.continue();
+    submission = (await route.request().allHeaders())['idempotency-key'];
     const applied=await route.fetch();
     expect(applied.status()).toBe(200);
+    const stored = await applied.json();
+    expect(stored).toMatchObject({submissionId: submission, objectId: object});
+    recordId = stored.recordId;
+    revision = stored.revision;
     await route.abort('failed');
   });
+  const recovered = page.waitForResponse(r => r.request().method() === 'POST' && !!submission &&
+    new URL(r.url()).pathname === '/api/v1/compensation/grade-rate-receipts/' + submission + '/resolve');
+  const reloaded = page.waitForResponse(r => {
+    const url = new URL(r.url());
+    return !!recordId && r.request().method() === 'GET' && url.pathname === path && url.searchParams.get('recordId') === recordId;
+  });
   await page.getByRole('button',{name:'保存',exact:true}).click();
+  const [original, detail] = await Promise.all([recovered, reloaded]);
+  expect(original.status()).toBe(200);
+  expect(await original.json()).toMatchObject({submissionId: submission, objectId: object, recordId, revision});
+  expect(detail.status()).toBe(200);
+  expect(await detail.json()).toMatchObject({id: object, record: {recordId, revision, maximum: '16000.00'}});
   await expect(page.getByText('16,000.00',{exact:true})).toBeVisible();
   const results=await page.request.get(path+'/history');
   expect((await results.json()).items).toHaveLength(4);
@@ -388,10 +410,24 @@ for (const kind of ['rate','plan'] as const) test('513 薪酬配置旧日志书�
   await postAwardFixture(page,path,{action:'DELETE',recordId:after.recordId,expectedRevision:after.revision,expectedVersion:after.sourceVersion});
   const denied=await request(page,'GET','/api/v1/'+path+'?recordId='+after.recordId);
   expect(denied.status).toBe(404);
-  await page.goto(ordinary);
+  const [retired] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && url.pathname === '/api/v1/'+path &&
+        url.searchParams.get('recordId') === after.recordId;
+    }, { timeout: 30_000 }),
+    page.goto(ordinary),
+  ]);
+  expect(retired.status()).toBe(404);
   await expect(page.getByText('请重新选择需要办理的生效记录。')).toBeVisible();
   await expect(page.getByRole('button',{name:'更多操作',exact:true})).toHaveCount(0);
-  await page.goto(old);
+  const [history] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'GET' &&
+      new URL(response.url()).pathname === '/api/v1/'+path+'/history', { timeout: 30_000 }),
+    page.goto(old),
+  ]);
+  expect(history.status()).toBe(200);
+  await expect(page.locator('tbody[data-source-version="'+after.sourceVersion+'"]')).toBeVisible();
   await expect(page).toHaveURL(u=>u.searchParams.get('selectedRecordId')===after.recordId&&u.searchParams.get('tab')==='history');
   await expect(page.getByRole('tab',{name:'变更日志'})).toHaveAttribute('aria-selected','true');
   await expect(page.getByRole('button',{name:'更多操作',exact:true})).toHaveCount(0);

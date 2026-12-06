@@ -5,7 +5,7 @@ import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support
 import { seed308 } from './staffing308-support';
 import { signIn } from './hire-fixture';
 import { openPersonnel } from './app-navigation';
-import { december, entry, january, openPay, selectPayDate, postAwardFixture, preparePay } from './compensation214-support';
+import { december, entry, january, openPay, selectPayDate, returnToLog, postAwardFixture, preparePay } from './compensation214-support';
 
 async function prepareAnnual(page: Page) {
   const family = await seed308(page, 'jobfamily', undefined, { name: '管理系列' + randomUUID().slice(0, 7) });
@@ -46,7 +46,7 @@ async function prepareAnnual(page: Page) {
     percent: '12.50',
     rounding: 'HALF_UP',
   };
-  await postAwardFixture(page, 'compensation/plans', {
+  const plan = await postAwardFixture(page, 'compensation/plans', {
     action: 'CREATE',
     code,
     effectiveDate: entry,
@@ -56,12 +56,24 @@ async function prepareAnnual(page: Page) {
       components: [basic, bonus],
     },
   });
-  return { term, code, rate };
+  return { term, code, rate, annualPlanId: plan.objectId };
 }
 
-async function choosePlan(page: Page, code: string) {
+async function choosePlan(page: Page, planId: string, code: string) {
   await page.getByRole('combobox', { name: '薪酬计划' }).click();
-  await page.getByRole('option', { name: new RegExp(code) }).click();
+  const option = page.getByRole('option', { name: new RegExp(code, 'i') });
+  await expect(option).toHaveAttribute('data-value', planId);
+  const day = await page.getByLabel('生效日期').inputValue();
+  const [response] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && url.pathname.endsWith('/base-pay/context') &&
+        url.searchParams.get('planId') === planId && url.searchParams.get('businessAt') === day;
+    }, { timeout: 30_000 }),
+    option.click(),
+  ]);
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ businessAt: day, selectedBasis: { planId, planCode: code.toUpperCase() } });
   await expect(page.getByText('生效日制度', { exact: true })).toBeVisible();
 }
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -71,17 +83,17 @@ async function savePay(page: Page) {
   await expect(page.locator('#pay-award-form')).toHaveCount(0);
 }
 async function crossUnitJourney(page: Page) {
-  const { term, code } = await prepareAnnual(page);
+  const { term, code, annualPlanId } = await prepareAnnual(page);
   await openPay(page, term);
   const amount = page.getByLabel('个人基本工资（元/月）');
   await button(page, '首次定薪').click();
   await page.getByLabel('生效日期').fill(december);
-  await choosePlan(page, term.monthlyCode);
+  await choosePlan(page, term.planId, term.monthlyCode);
   await amount.fill('12000');
   await savePay(page);
   await button(page, '调薪').click();
   await page.getByLabel('生效日期').fill('2026-12-15');
-  await choosePlan(page, code);
+  await choosePlan(page, annualPlanId, code);
   await expect(fields(page).filter({ hasText: '实际职级' })).toContainText('P5');
   await expect(fields(page).filter({ hasText: '个人基本年薪' })).toContainText('180,000.00 元/年');
   await expect(fields(page).filter({ hasText: '目标奖金' })).toContainText('22,500.00 元/年');
@@ -89,7 +101,7 @@ async function crossUnitJourney(page: Page) {
   await savePay(page);
   await button(page, '调薪').click();
   await page.getByLabel('生效日期').fill(january);
-  await choosePlan(page, term.monthlyCode);
+  await choosePlan(page, term.planId, term.monthlyCode);
   await expect(amount).toHaveValue('15000.00');
   await button(page, '按 12 个等额月比较').click();
   await expect(fields(page).filter({ hasText: '折算参考' })).toContainText('15,000.00 元/月');
@@ -132,11 +144,21 @@ async function crossUnitJourney(page: Page) {
       }
       return confirm.isEnabled();
     }).toBe(true);
-    const [submitted] = await Promise.all([
+    const withdrawn = new URL(page.url()).searchParams.get('selectedAwardId');
+    expect(withdrawn).toBeTruthy();
+    const [submitted, refreshed] = await Promise.all([
       page.waitForResponse((r) => new URL(r.url()).pathname === payPath && r.request().method() === 'POST'),
+      page.waitForResponse(response => {
+        const url = new URL(response.url());
+        const selected = url.searchParams.get('selectedAwardId');
+        return response.request().method() === 'GET' && url.pathname === payPath && !!selected && selected !== withdrawn;
+      }),
       confirm.click(),
     ]);
     expect(submitted.status()).toBe(200);
+    expect(refreshed.status()).toBe(200);
+    const timeline = await refreshed.json();
+    expect(timeline.dates.map((node: { effectiveDate: string }) => node.effectiveDate)).toEqual([december, january]);
     await expect(page.locator('#pay-award-form')).toHaveCount(0);
   } finally {
     await page.unroute(withdrawalContext);
@@ -158,7 +180,7 @@ async function crossUnitJourney(page: Page) {
     .getByRole('link', { name: '查看当次资料' });
   await original.click();
   await expect(fields(page).filter({ hasText: '个人基本工资' })).toContainText('180,000.00 元/年');
-  await button(page, '返回变更日志').click();
+  await returnToLog(page, term.id, term.assignment);
   await expect(original).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 }
@@ -185,11 +207,11 @@ test('217 混合单位办理及原件返回 原生200%', async () => {
 test('217 原年薪更正时选择同计划的新薪标修订', async ({ page }) => {
   test.setTimeout(150000);
   await signIn(page);
-  const { term, code, rate } = await prepareAnnual(page);
+  const { term, code, rate, annualPlanId } = await prepareAnnual(page);
   await openPay(page, term);
   await button(page, '首次定薪').click();
   await page.getByLabel('生效日期').fill(december);
-  await choosePlan(page, code);
+  await choosePlan(page, annualPlanId, code);
   await savePay(page);
   await postAwardFixture(page, 'compensation/grade-rates/' + rate.objectId, {
     action: 'CORRECT',
