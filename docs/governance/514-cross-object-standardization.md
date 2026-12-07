@@ -14,7 +14,7 @@ F 在 `66de375` 正式采纳目录与招聘候选。7 个模块的 21 条人员�
 
 516 已完成 02、06、07、13–17 的交互统一。[八项首败、修复与复验](../verification/516-cross-object-maintenance.md)
 
-下一步按 08、09 分别核对年度奖金拨付和会计期间的目录归属。[交接顺序](../verification/514-cross-object-standardization-rounds.md#4-交接与证据范围)
+F 按 08、09 分别与 M09、M15 核对年度奖金拨付和会计期间的目录归属。[交接顺序](../verification/514-cross-object-standardization-rounds.md#4-交接与证据范围) · [目录调查派工单 #101](https://github.com/jacksonlee411/CHNHCM-P/issues/101)
 
 ## 2 待统一事项与目录候选
 
