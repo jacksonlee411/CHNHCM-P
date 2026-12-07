@@ -18,9 +18,17 @@ V1 为工单送审正文，UTF-8 正文 SHA-256 为 `301bb2084126e15135d4cead004
 
 ## 3 实施后评审
 
-实施后评审从第一轮另计。候选与逐轮原件在[治理工单](https://github.com/jacksonlee411/CHNHCM-P/issues/108)登记，目前为送审稿。
+下表各轮均由 D 原定时会话在独立检出中完成。最初候选为 `888f05f37915c8a27676a888e4f2c421b8e6ff03`，首轮整改候选为 `99815584d89148597ad6a74979b9d82a87b86c34`。[固定候选及送审范围](https://github.com/jacksonlee411/CHNHCM-P/issues/108#issuecomment-7499586928)
+
+| 轮次与版本 | 核查范围与首次发现 | 整改与独立复核 | 闭合时连续无重大轮数 |
+| --- | --- | --- | --- |
+| 1 · `888f05f3` | 从派工入口走查，独立运行文档检查，发现 005 的「开工前」可能将方案采纳条件误用于起草前。重大 0，普通 1。[首次意见](https://github.com/jacksonlee411/CHNHCM-P/issues/108#issuecomment-7499662825) | `99815584` 明确起草、交付方案和据方案开始实施的时点。评审者以 #107、#105 独立复核，原项销清。[修订](https://github.com/jacksonlee411/CHNHCM-P/issues/108#issuecomment-7499671942) · [复核](https://github.com/jacksonlee411/CHNHCM-P/issues/108#issuecomment-7499683614) | 1，未结 0 |
+| 2 · `99815584` | 从验证模板回查 003、014 和计划模板，用 #107 的真实首次发现及整改版本重算连续轮数，并推演第三轮发现重大、普通项未复核及两阶段重置。重大 0，普通 0。[逐轮原件](https://github.com/jacksonlee411/CHNHCM-P/issues/108#issuecomment-7499695290) | 无发现 | 2，未结 0，继续第三轮 |
+| 3 · `99815584` | 对最终候选完整差异复查六个入口、三份编号登记、目录、根约定字节数和在办派工，独立通过文档及差异检查并复核 CI 选测范围。重大 0，普通 0。[评审及阶段结论](https://github.com/jacksonlee411/CHNHCM-P/issues/108#issuecomment-7499708233) | 无发现 | 3，未结 0，实施后评审通过 |
 
 ## 4 适用检查与接续
+
+规范最终受评提交为 `99815584d89148597ad6a74979b9d82a87b86c34`，Git 树为 `3fdf5f92fca05ac181e30a4ba4ebf7850f2f5f13`。在干净检出上，评审者独立通过全范围差异检查和 `make docs`。编写方在两个送审提交分别运行 `make ci-ready`，两次均以 docs 范围通过。评审通过后，定稿补录本报告、登记及生成目录。
 
 起点的 `make docs` 通过 227 项治理回归，检查 700 份 Markdown。送审前在交付工作树再次运行，227 项通过，检查 701 份 Markdown、19,788 个仓内链接、53 张目标图及 233 项保留资产。`git diff --check` 通过。
 

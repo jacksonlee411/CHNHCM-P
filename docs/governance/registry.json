@@ -147,7 +147,7 @@
       "review": {
         "date": "2026-12-08",
         "reviewer": "D 原定时会话 Codex（独立评审）",
-        "scope": "本次送审方案 V2，涉及计划方案与实施后独立评审的适用时点、逐轮修复和退出条件。方案三轮的原件见报告第 2 节，实际交付另评。",
+        "scope": "第 4.4 节两阶段的适用时点、评审独立性、重大问题与逐轮整改、连续轮数及候选变化后的退出条件。方案和实施后各三轮独立评审，实际受评提交与原件见报告。",
         "result": "accepted",
         "evidence": "docs/verification/003-independent-review-rounds.md"
       },
@@ -195,7 +195,7 @@
       "review": {
         "date": "2026-12-08",
         "reviewer": "D 原定时会话 Codex（独立评审）",
-        "scope": "本次送审方案 V2，涉及派工与合并时核对适用阶段的评审与候选。方案三轮的原件见报告第 2 节，实际交付另评。",
+        "scope": "第 5 节的方案起草、交付、据此实施及合并时点，以 #107 和 #105 验证首轮整改。方案和实施后各三轮独立评审，实际受评提交与原件见报告。",
         "result": "accepted",
         "evidence": "docs/verification/003-independent-review-rounds.md"
       },
@@ -560,7 +560,7 @@
       "review": {
         "date": "2026-12-08",
         "reviewer": "D 原定时会话 Codex（独立评审）",
-        "scope": "本次送审方案 V2，涉及编号文档的仓内报告与逐轮评审原件的对应。方案三轮的原件见报告第 2 节，实际交付另评。",
+        "scope": "第 8.1 节的分阶段评审及编号文档证据路径，核对仓内报告对工单或 PR 逐轮原件的索引。方案和实施后各三轮独立评审，实际受评提交与原件见报告。",
         "result": "accepted",
         "evidence": "docs/verification/003-independent-review-rounds.md"
       },
@@ -35004,27 +35004,32 @@
           "CHNHCM-014"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-08",
-        "base_commit": "b71c81838a82f2acbbf646885dd97f38f09bd193",
-        "working_tree": "dirty",
+        "base_commit": "99815584d89148597ad6a74979b9d82a87b86c34",
+        "working_tree": "clean",
         "change_description": "将计划方案与实施后的独立评审、逐轮整改、连续轮数与退出判定写入权威规范和使用入口。",
         "environment": "D 的独立交付工作树，本次编写会话与 D 原定时评审会话分别留证。",
         "scope": "003 规范、005 和 014、根入口、评审技能、计划与验证模板及 D 的在办派工。",
         "results": [
           {
-            "check": "计划方案独立评审",
+            "check": "计划方案独立评审三轮及首轮整改复核",
             "result": "passed",
             "evidence": "docs/verification/003-independent-review-rounds.md"
           },
           {
-            "check": "治理回归、登记链接、根入口限额及差异检查",
+            "check": "实施后独立评审三轮及首轮整改复核",
             "result": "passed",
             "evidence": "docs/verification/003-independent-review-rounds.md"
           },
           {
-            "check": "实施后独立评审",
-            "result": "not_run",
+            "check": "make docs、全范围差异检查、六个入口及三篇编号文档的证据路径、根入口限额",
+            "result": "passed",
+            "evidence": "docs/verification/003-independent-review-rounds.md"
+          },
+          {
+            "check": "两个受评提交分别运行 make ci-ready，范围为 docs",
+            "result": "passed",
             "evidence": "docs/verification/003-independent-review-rounds.md"
           }
         ],
@@ -35032,7 +35037,7 @@
           "纯治理文档交付，各在办产品任务的验证及评审由原单记录。"
         ],
         "purpose": "governance",
-        "conclusion": "V2 方案三轮通过，首轮普通问题已独立复核，实际交付候选待评。",
+        "conclusion": "方案和实施后各完成三轮独立评审，两个阶段各有一项普通问题已整改并独立复核，均连续三轮无重大、未结零项。",
         "evidence_access": "repository"
       }
     ]
