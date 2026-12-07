@@ -2,7 +2,7 @@
 
 ## 1 办理结果和开工基线
 
-薪酬经办人可从薪标、计划、个人授予及工作表查回保存当时的依据、金额和成员。工资经办人以原下发号和序号补拉，取得当时生效的报价和所属任职。原件和提交结果按读取时的权限开放。[分工](../../plans/517-jsonb-column-remediation.md#column-register) · [配置合同](../../specs/m09/211-compensation-configuration.md) · [核定](../../specs/m09/216-assignment-base-pay-contract.md) · [下发采用](../../specs/m10/221-award-delivery-adoption.md) · [周期](../../specs/m09/222-compensation-cycle-allocation.md)
+薪酬经办人可从薪标、计划、个人授予及工作表查回保存当时的依据、金额和成员。工资经办人以原下发号和序号补拉，取得当时生效的报价和所属任职。原件和提交结果按读取时的权限开放。[分工](517-jsonb-column-remediation.md#column-register) · [配置合同](../../specs/m09/211-compensation-configuration.md) · [核定](../../specs/m09/216-assignment-base-pay-contract.md) · [下发采用](../../specs/m10/221-award-delivery-adoption.md) · [周期](../../specs/m09/222-compensation-cycle-allocation.md)
 
 本机固定树为 `/home/jason/projects/CHNHCM-P-wt-dev-c`。开工 HEAD 为 `ca03271eac26f464dc7674c8155ce4ea733b2255`，工作区及未跟踪清单为空，无同源开放 PR。两份原 stash 分别是基于 8960695 的八文件差异及基于 050a7f2 的 208 工作。先快进远端 C 的 25 个提交至 `a0fac768c6fa10fa23f004638f205ec146c84f13`，再快进主线。开工 main 和同步后 C 均为 `69c62463d93e08ac13705b5a473643028551549f`，祖先检查成功。
 

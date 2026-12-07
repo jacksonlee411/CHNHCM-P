@@ -249,7 +249,7 @@ D 树同步首批调薪后的公开提交 `51c11f39450e836bc0c7f89bc75f59cbfc138
 
 第 2 个 DB 分片的业务单元并发用例在 API 等待权限锁时准备撤权测试数据，出现 SQLSTATE 55P03、HTTP 503。该用例预期撤权事务先提交，排队的创建请求随即读取现行权限，返回 403 且业务单元写入为零。修订 `01125f770574a63a31dcb6163f6453cdc0bce2e6` 将撤权修订及策略号先暂存在持锁事务中，API 真实等待该事务的 PostgreSQL PID 后立即提交。保留业务锁等待上限、请求状态和严格输入断言。在仓外副本将撤权准备人为延长 2.35 秒，旧用例复现同一 503；新用例在相同准备耗时下仍得到 403 和零写入。未注入延时的原版在开发机按原样连续两次复现同一 503。修订后的同一用例连续三次通过 403、零写入和严格输入断言，另外两个使用锁等待助手的真实并发用例也通过。[失败分片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47534424688/job/145721872391) · [撤权事务及阻塞方](../../tests/integration/bu_test.go) · [各次实库结果](data/227-compensation-relations/pay-catalog-and-revocation-tests.json)
 
-本次复审涉及两处测试，已核对最终差异、产品事务的两秒锁等待合同、实际目录范围、两类失败及相关测试调用方。薪酬运行代码和迁移仍为 `f7b4bcbcacb7ccc8738aa7ffd47186e7efaa601a`，131 个清单行与上一候选逐字一致。两处固定原址继续提供该构建。最终预检、分片执行或原证据复用、合并树及主线回查随原 PR 留存。[逐列登记](../plans/517-jsonb-column-remediation.md#column-register) · [PR #95](https://github.com/jacksonlee411/CHNHCM-P/pull/95)
+本次复审涉及两处测试，已核对最终差异、产品事务的两秒锁等待合同、实际目录范围、两类失败及相关测试调用方。薪酬运行代码和迁移仍为 `f7b4bcbcacb7ccc8738aa7ffd47186e7efaa601a`，131 个清单行与上一候选逐字一致。两处固定原址继续提供该构建。最终预检、分片执行或原证据复用、合并树及主线回查随原 PR 留存。[逐列登记](../archive/plans/517-jsonb-column-remediation.md#column-register) · [PR #95](https://github.com/jacksonlee411/CHNHCM-P/pull/95)
 
 ## 8 职级与阶梯正式合入后的最终复验
 

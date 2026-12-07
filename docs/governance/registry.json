@@ -5305,7 +5305,7 @@
     {
       "id": "CHNHCM-517",
       "title": "存量 JSONB 字段逐列整改清单",
-      "path": "docs/plans/517-jsonb-column-remediation.md",
+      "path": "docs/archive/plans/517-jsonb-column-remediation.md",
       "owner_branch": "wt-dev-f",
       "owner_role": "F 分支维护清单，各物理表所属领域负责整改与验证",
       "owner": null,
@@ -5331,16 +5331,23 @@
       "scope": "逐列登记 JSONB 物理列的对象、实施分支、整改去向和销项证据。六个固定分支分担 00087 基线的 129 列，另列 036 合流新增的 2 列。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-05",
-        "reviewer": "Codex（F 分支逐列与主线差集复核）",
-        "scope": "复核 F 的 19 个销项、00088 开工目录及同一最终候选已合入的其他批次。",
+        "date": "2026-12-07",
+        "reviewer": "Codex（F 主线逐列复核）",
+        "scope": "133 个原物理列、20 对迁移目录、非空旧库原件、两种合流顺序及 014 归档交接。",
         "result": "accepted",
-        "evidence": "docs/verification/518-personnel-employment-offer.md"
+        "evidence": "docs/verification/517-main-column-closure.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-07",
+        "reason": "主线 00001–00111 新装及重跑均无 JSON 类物理列。按旧库目录、原键和各批验证核回全部 133 项，获准例外 0 项。"
+      },
+      "archive": {
+        "date": "2026-12-07",
+        "reason": "逐列记录与实施证据按原号归档。字段准入和销项由 004 承接，历史与原采用由 025、迁移和合流由迁移号簿及 005 承接。",
+        "previous_path": "docs/plans/517-jsonb-column-remediation.md"
+      }
     },
     {
       "id": "CHNHCM-518",
@@ -34948,6 +34955,46 @@
         ],
         "conclusion": "按十八个完整物理列逐项销项。D 树本轮合计 22 列。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/517-main-column-closure.md",
+        "related_documents": [
+          "CHNHCM-517",
+          "CHNHCM-004",
+          "CHNHCM-014",
+          "CHNHCM-025"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-07",
+        "base_commit": "4ad96c66828197ac1ca5d0f072424c094c533ba3",
+        "working_tree": "clean",
+        "change_description": "按 #99 核对六树逐列交付及早期证件批，补记主线出口与归档交接。",
+        "environment": "公共 P 仓 F 树，两套隔离的一次性 PostgreSQL 18.6，仓内正式 upgrader 及独立集成用例。",
+        "scope": "新装与重跑、旧列全名和前后差集、原件与非空旧库证据，C、D 两种合流次序。",
+        "purpose": "governance",
+        "conclusion": "133 项按名全部退出，实存与例外均为零。两次主线新装均重跑成功，旧库按各域已覆盖的样本核回。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "129 个分配项、2 个计薪归属增项及 2 个证件项逐名对照原迁移和来源记录",
+            "result": "passed",
+            "evidence": "docs/verification/data/517-document-columns/main-00111-audit.tsv"
+          },
+          {
+            "check": "主线连续 111 个正版本，004 实存与 133 个旧名的任意物理列类型均为零，同库重跑账本逐字节相同",
+            "result": "passed",
+            "evidence": "docs/verification/data/517-document-columns/main-00111-ledger.tsv"
+          },
+          {
+            "check": "四个既有账本顺序子例、共享阶梯成员及薪酬适用范围顺序实跑通过",
+            "result": "passed",
+            "evidence": "docs/verification/517-main-column-closure.md"
+          }
+        ],
+        "limitations": [
+          "本轮重跑主线独立库与定向用例。历史备份和固定环境按各域定稿报告追溯，部分原件保存在仓外。"
+        ]
       }
     ]
   },

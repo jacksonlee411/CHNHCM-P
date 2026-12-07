@@ -2,7 +2,7 @@
 
 ## 1 分工与交付次序
 
-B 承接 517 的 19 列。第一批替换法律实体用途成员的 1 列。第二批一起替换职务系列和职类的 18 列，两者共用办理、选择、历史及查询入口。D 负责协调与职级、阶梯、额度及 E 的职务、岗位的共用入口合入顺序。B 的关系和 SQL 限于本树所属对象。合入前对照 D、E 的实际候选复核共同代码、sqlc 和准入。[逐列登记](../../plans/517-jsonb-column-remediation.md#column-register) · [验证记录](../../verification/145-field-migration.md)
+B 承接 517 的 19 列。第一批替换法律实体用途成员的 1 列。第二批一起替换职务系列和职类的 18 列，两者共用办理、选择、历史及查询入口。D 负责协调与职级、阶梯、额度及 E 的职务、岗位的共用入口合入顺序。B 的关系和 SQL 限于本树所属对象。合入前对照 D、E 的实际候选复核共同代码、sqlc 和准入。[逐列登记](517-jsonb-column-remediation.md#column-register) · [验证记录](../../verification/145-field-migration.md)
 
 ## 2 逐列模型与等价预期
 
@@ -63,7 +63,7 @@ B 的 00094 经 PR #84 合入，00099 经 PR #92 合入。2026-12-05 在主线 `
 
 | 本计划条款 | 接收位置及后续责任 |
 | --- | --- |
-| 第 1 节的认领与第 2 节的 19 个列名 | 517 保留每列的分支、迁移和原验证，F 依后续实库更新总数。B 本批认领全部完成。[逐列清单](../../plans/517-jsonb-column-remediation.md#column-register) |
+| 第 1 节的认领与第 2 节的 19 个列名 | 517 保留每列的分支、迁移和原验证，F 依后续实库更新总数。B 本批认领全部完成。[逐列清单](517-jsonb-column-remediation.md#column-register) |
 | 第 2 节用途成员、支付主体与录用采用 | Organization 按 207 第 7 节维护准确的声明与有序绑定，工资和入职按原采用标识查回。[主体用途与真实采用](../../specs/m02/207-legal-entity-design.md#7-主体用途组织绑定与真实采用) |
 | 第 2、2.1 节的分类身份、来源成员、选择及历史 | Staffing 依 308 维护职务采用的系列、职类修订和获权固定选择，依 025 保留来源成员、回执、操作者和必要顺序。[职务分类合同](../../specs/m03/308-job-foundation-contract.md) · [历史与原提交](../../adr/025-greenfield-implementation-policy.md#single-current-implementation) |
 | 第 3 节迁移、失败回滚及等价验证 | 具名字段与明细约束归 004，前向迁移及已交付账本归迁移号簿，首败、实测及 4490 原址数据范围归 145 验证记录。[存储规则](../../architecture/004-repository-layout.md#jsonb) · [迁移号簿](../../../db/migrations/README.md) · [原址验证](../../verification/145-field-migration.md#66-第一批合入后的最终候选与原址) |

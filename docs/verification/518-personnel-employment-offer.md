@@ -2,7 +2,7 @@
 
 ## 1 版本与实库差集
 
-2026-12-05，固定树 `wt-dev-f`。分工主线为 `69c62463d93e08ac13705b5a473643028551549f`。工时批的产品为 `42ffbe70c17dc3c47c1c27f64ca114a3758ca512`。本批产品提交为 `cc2ae04ef92aef1ae4fd05f8599550ad53e44f9b`，补齐同连接升级重试后的受测版本为 `8b9d209f27dd8442bdd80b141d9cb1b05183e532`。[19 列方案](../archive/plans/518-personnel-employment-publications.md) · [工时发布及工资采用](518-worktime-publication.md) · [全仓逐列登记](../plans/517-jsonb-column-remediation.md#column-register)
+2026-12-05，固定树 `wt-dev-f`。分工主线为 `69c62463d93e08ac13705b5a473643028551549f`。工时批的产品为 `42ffbe70c17dc3c47c1c27f64ca114a3758ca512`。本批产品提交为 `cc2ae04ef92aef1ae4fd05f8599550ad53e44f9b`，补齐同连接升级重试后的受测版本为 `8b9d209f27dd8442bdd80b141d9cb1b05183e532`。[19 列方案](../archive/plans/518-personnel-employment-publications.md) · [工时发布及工资采用](518-worktime-publication.md) · [全仓逐列登记](../archive/plans/517-jsonb-column-remediation.md#column-register)
 
 | PostgreSQL 18.6 的实际状态 | 正版本数 | 有 JSON 类物理列的 schema / 表 / 列 | 有序目录 TSV 的 SHA-256 |
 | --- | ---: | --- | --- |

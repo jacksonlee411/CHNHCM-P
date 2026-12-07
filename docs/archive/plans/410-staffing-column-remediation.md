@@ -2,7 +2,7 @@
 
 ## 1 范围与开工基线
 
-本计划承接 517 第 3 节中标为 wt-dev-e 的 22 个物理列。经办人从「职务配置」维护职务、岗位与任职规则，从岗位详情发布管理上级。查询者按当前权限读取相应日期记录、原办理及原引用。[登记](../../governance/registry.json) · [517 完整分工](../../plans/517-jsonb-column-remediation.md#parallel-assignment)
+本计划承接 517 第 3 节中标为 wt-dev-e 的 22 个物理列。经办人从「职务配置」维护职务、岗位与任职规则，从岗位详情发布管理上级。查询者按当前权限读取相应日期记录、原办理及原引用。[登记](../../governance/registry.json) · [517 完整分工](517-jsonb-column-remediation.md#parallel-assignment)
 
 工作树为 `/home/administrator/projects/CHNHCM-P-wt-dev-e`，分支为 `wt-dev-e`。开工时本地及远端 E 均为 `ccbe4942a582d364013c9ebcbda6324c3cf0990b`，工作区干净，无未跟踪文件、stash 或同源开放 PR。先接远端 E，再快进至 `69c62463d93e08ac13705b5a473643028551549f`。此时本分支和 origin/main 的完整 SHA 相同，祖先关系已核实。
 
