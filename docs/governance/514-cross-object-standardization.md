@@ -4,7 +4,7 @@
 
 ## 1 当前进展
 
-2026-12-04，三批累计关闭 **17 项交互差异**。台账余 **2 项待判定目录归属、9 项保留差异**。下表保留各项发现时的操作和读数。[四项验收](../verification/515-priority-cross-object-acceptance.md) · [四项实施方案](../archive/plans/515-priority-cross-object-interactions.md) · [首轮调查](../verification/514-cross-object-ui-assessment.md) · [十一轮检查记录](../verification/514-cross-object-standardization-rounds.md)
+2026-12-04，三批累计关闭 **17 项交互差异**。当时有 2 项目录候选和 9 项保留差异。下表保留各项发现时的操作和读数。[四项验收](../verification/515-priority-cross-object-acceptance.md) · [四项实施方案](../archive/plans/515-priority-cross-object-interactions.md) · [首轮调查](../verification/514-cross-object-ui-assessment.md) · [十一轮检查记录](../verification/514-cross-object-standardization-rounds.md)
 
 首轮及前九轮的产品基线为 `f0215ce`，第十、十一轮为 `c4acae7`。第三轮从正常菜单核过 75 类对象、15 个模块、30 项父类型关系和 32 个办理入口。第八、九轮和同步主线后的第十、十一轮，各自达到连续两轮零新增的停止条件。该条件用于结束当批查找，已有编号按各自行的复验结果关闭。[目录实测](../verification/data/514-standardization-rounds/r3.json) · [第九轮](../verification/data/514-standardization-rounds/r9.json) · [第十一轮](../verification/data/514-standardization-rounds/r11.json)
 
@@ -14,7 +14,7 @@ F 在 `66de375` 正式采纳目录与招聘候选。7 个模块的 21 条人员�
 
 516 已完成 02、06、07、13–17 的交互统一。[八项首败、修复与复验](../verification/516-cross-object-maintenance.md)
 
-F 按 08、09 分别与 M09、M15 核对年度奖金拨付和会计期间的目录归属。[交接顺序](../verification/514-cross-object-standardization-rounds.md#4-交接与证据范围) · [目录调查派工单 #101](https://github.com/jacksonlee411/CHNHCM-P/issues/101)
+2026-12-07，F 已在同一主线构建核回 08、09 的身份、父类型和正常入口，D 已核收。现行目录有 75 类，查询「奖金拨付」和「会计期间」各得 0 项。两项的正式类型键和产品登记待决定。[当批实测](../verification/data/514-standardization-rounds/08-09-ownership.json) · [交接顺序](../verification/514-cross-object-standardization-rounds.md#4-交接与证据范围) · [目录调查派工单 #101](https://github.com/jacksonlee411/CHNHCM-P/issues/101)
 
 ## 2 待统一事项与目录候选
 
@@ -27,8 +27,8 @@ F 按 08、09 分别与 M09、M15 核对年度奖金拨付和会计期间的目�
 | <a id="issue-05"></a>05 | 用页面词「工资日历」「国家/地区」「专业技术职称」查不到对应目录项。 | 目录维护者、相关对象维护者 | 已关闭。页面词与正式名分别命中 `payCalendar`、`country`、`credential`，覆盖全半角斜线，打开详情并返回原行。[五项验收](../verification/514-catalog-and-recruiting-acceptance.md) · [首轮调查](../verification/514-cross-object-ui-assessment.md) |
 | <a id="issue-06"></a>06 | 相同筛选命中两条时，职级详情能前后浏览并显示「1 / 2」，计划要回列表重选。 | M03、M09 | 已关闭。同筛选与现权下切相邻对象，跨页返回当前名称链接。[516 验收](../verification/516-cross-object-maintenance.md#case-06) · [首轮调查](../verification/514-cross-object-ui-assessment.md) |
 | <a id="issue-07"></a>07 | 同一未来生效日，职级写「未生效」，计划写「尚未生效」，详情提示位置也不同。 | M03、M09 | 已关闭。职级与计划未来首条采用同一列表短标签及所选记录提示。[516 验收](../verification/516-cross-object-maintenance.md#case-07) · [首轮调查](../verification/514-cross-object-ui-assessment.md) |
-| 08 | 年度奖金周期中可按原号分别办理多笔拨付。目录已有周期、分配行和个人授予。 | M09、目录维护者 | 待定归属。查明拨付的独立身份、父类型和办理入口，周期可用预算按汇总值处理。[第三轮检查](../verification/514-cross-object-standardization-rounds.md#round-03) |
-| 09 | 会计期间可以按月独立开放、关闭，目录现有工资成本凭证及凭证行。 | M15、目录维护者 | 待定归属。按期间的维护单位、生命周期和凭证引用关系判定。[首轮调查](../verification/514-cross-object-ui-assessment.md) |
+| <a id="issue-08"></a>08 | 年度奖金周期中可按原号分别办理多笔拨付。目录已有周期、分配行和个人授予。 | M09、目录维护者 | 已核，为年度奖金周期（`bonusCycle`）的明细。工作表「登记拨付额度」一次保存一笔，按客户实例和拨付原号唯一定位，并引用所属周期。另一周期重用该号被拒。周期可用预算由实拨、部门净拨和已占用金额计算。[第三轮检查](../verification/514-cross-object-standardization-rounds.md#round-03) |
+| <a id="issue-09"></a>09 | 会计期间可以按月独立开放、关闭，目录现有工资成本凭证及凭证行。 | M15、目录维护者 | 已核，为 M15 独立会计期间，父类型为空。「成本与过账」从获权工资结果进入，按客户实例和月份开关并追加状态。凭证引用过账月。从两份工资结果操作同一月共用一份状态，六月无凭证也能开关。[M15 对象合同](../architecture/target/modules/m15.md)[首轮调查](../verification/514-cross-object-ui-assessment.md) |
 | <a id="issue-10"></a>10 | 招聘录用按姓名查询时，姓名出现在地址和浏览器历史。人员、办理记录可凭会话引用找回条件。 | M05 | 已关闭。姓名及录用号通过会话引用查询，旧地址替换、当前授权及失效均已复核。[验收](../verification/515-priority-cross-object-acceptance.md#cases) · [方案 10](../archive/plans/515-priority-cross-object-interactions.md#plan-10) · [第一轮](../verification/data/514-standardization-rounds/r1.json) |
 | <a id="issue-11"></a>11 | 输入新词尚未提交，四个对照列表会提示条件待生效，招聘录用仍显示旧结果且没有提示。 | M05 | 已关闭。有行与零行时输入新词提示当前已用条件，改回后提示消失，提交后与获权结果一致。只读经办人亦已复核。[五项验收](../verification/514-catalog-and-recruiting-acceptance.md) · [第一轮](../verification/data/514-standardization-rounds/r1.json) |
 | <a id="issue-12"></a>12 | 浏览器从乙退回甲，录用结果为甲、输入框仍写乙。办理记录零命中时，服务端返回甲、输入框为空。 | M05、M04，M01 提供参照 | 已关闭。两个入口分别通过有行、零行、前进后退、刷新、原件返回及慢应答复验。[验收](../verification/515-priority-cross-object-acceptance.md#cases) · [方案 12](../archive/plans/515-priority-cross-object-interactions.md#plan-12) · [第一轮](../verification/data/514-standardization-rounds/r1.json) |
@@ -67,3 +67,4 @@ F 按 08、09 分别与 M09、M15 核对年度奖金拨付和会计期间的目�
 | 2026-12-04 | 515 在 `c93d42c` 逐项复验 01、10、12、19，将四项关闭。 | [产品验收与固定样本](../verification/515-priority-cross-object-acceptance.md) |
 | 2026-12-04 | 正式采纳 03、04、05、11、18，按原号关闭五项。保留五项发现时的观察以及 515 关闭的四项。 | [F 采纳与原址交接](../verification/514-catalog-adoption.md) · [五项逐条路径](../verification/514-catalog-and-recruiting-acceptance.md) |
 | 2026-12-04 | 516 在同一产品构建上连续两轮复验八项，将 02、06、07、13–17 逐项关闭。 | [八项验收与两个原址](../verification/516-cross-object-maintenance.md) |
+| 2026-12-07 | 在 `4ad96c66` 的独立合成实例实核 08、09。两笔拨付 100、250 元保存后余额 350 元，跨周期重用原号返回 409。六月从两份工资结果开关，实有两条状态、零份凭证。D 已核收归属，目录名称、稳定键和产品登记待决定。 | [设置查询、正常菜单及原件读数](../verification/data/514-standardization-rounds/08-09-ownership.json) · [F 的回报](https://github.com/jacksonlee411/CHNHCM-P/issues/101#issuecomment-7485739551) · [D 的核收与登记范围](https://github.com/jacksonlee411/CHNHCM-P/issues/101#issuecomment-7485767176) |

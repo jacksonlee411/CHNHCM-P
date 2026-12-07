@@ -4,7 +4,7 @@
 
 职务配置经办人保存职级、调整阶梯顺序后，应能从旧日志或旧提交打开原来源和选中修订。编制管理员按部门一次分配多个岗位，后续更正某个额度后，原分配回执仍能逐项打开当时结果。两类历史的可见字段和目标均由查回时的权限决定。[310 职级与阶梯](../../specs/m03/310-grade-ladder-contract.md) · [313 编制容量](../../specs/m03/313-position-capacity-contract.md) · [025 历史保护](../../adr/025-greenfield-implementation-policy.md)
 
-2026-12-05 在公共 D 工作树开工，原 HEAD 和远端同名分支均为 `ccbe4942a582d364013c9ebcbda6324c3cf0990b`。开工时没有工作区修改、未跟踪文件或开放 PR。共享 stash 有 C 树两项，分别来自 8960695 和 050a7f2。快进后 HEAD 与 origin/main 均为 `69c62463d93e08ac13705b5a473643028551549f`，祖先检查通过。基线 upgrader 在独立 PostgreSQL 17.10 安装了 1 至 88 共 88 个正版本；004 目录 SQL 输出的 131 行与[主线 00088 清单](../../verification/data/517-document-columns/after-00088.tsv)逐字节相同。D 认领 22，增项 0。[517 分工](../../plans/517-jsonb-column-remediation.md#parallel-assignment)
+2026-12-05 在公共 D 工作树开工，原 HEAD 和远端同名分支均为 `ccbe4942a582d364013c9ebcbda6324c3cf0990b`。开工时没有工作区修改、未跟踪文件或开放 PR。共享 stash 有 C 树两项，分别来自 8960695 和 050a7f2。快进后 HEAD 与 origin/main 均为 `69c62463d93e08ac13705b5a473643028551549f`，祖先检查通过。基线 upgrader 在独立 PostgreSQL 17.10 安装了 1 至 88 共 88 个正版本；004 目录 SQL 输出的 131 行与[主线 00088 清单](../../verification/data/517-document-columns/after-00088.tsv)逐字节相同。D 认领 22，增项 0。[517 分工](517-jsonb-column-remediation.md#parallel-assignment)
 
 ## 2 字段、身份及独立预期
 
@@ -53,4 +53,4 @@
 
 ## 6 销项与验收
 
-编制额度 4 列随 PR #90 合入 main，职级和职级阶梯各 9 列在含调薪主线 `5eb1922d3cf00b539850707fb0336229e7a4f449` 的提交 `3c5cb27bbbc54c13cc1afb238c4ea6801d0b6b42` 上完成实库与业务验收。517 清单中 D 认领的 22 列全部销项，增项为零。原 45317 地址上的两个角色及两份书签已复查。[编制额度四列](../../verification/318-staffing-quota-columns.md) · [职级与阶梯十八列](../../verification/318-staffing-grade-columns.md) · [517 逐列销项](../../plans/517-jsonb-column-remediation.md#parallel-assignment)
+编制额度 4 列随 PR #90 合入 main，职级和职级阶梯各 9 列在含调薪主线 `5eb1922d3cf00b539850707fb0336229e7a4f449` 的提交 `3c5cb27bbbc54c13cc1afb238c4ea6801d0b6b42` 上完成实库与业务验收。517 清单中 D 认领的 22 列全部销项，增项为零。原 45317 地址上的两个角色及两份书签已复查。[编制额度四列](../../verification/318-staffing-quota-columns.md) · [职级与阶梯十八列](../../verification/318-staffing-grade-columns.md) · [517 逐列销项](517-jsonb-column-remediation.md#parallel-assignment)

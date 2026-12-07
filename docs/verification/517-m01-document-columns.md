@@ -16,7 +16,7 @@
 | <a id="document-attributes"></a>`personnel.document_payload.attributes` | `document_name`、`issuing_country`、`issuer` 为 text，`issue_date`、`expiry_date` 为 date | 证载姓名与档案姓名可不同，证号保留前导零。每版的缺日、有限期和明确长期均按原行重现。 |
 | <a id="issuing-country-adoption"></a>`personnel.document_payload.issuing_country_adoption` | `issuing_country_id`、`issuing_country_source_version`、`issuing_country_record_id`、`issuing_country_revision` 为 uuid，`issuing_country_adoption_date` 为 date | 手工原文对应五个 NULL。目录采用保留原名和全部五项依据，撤权后原文及引用同时隐藏。 |
 
-以上两列是 00085 到 00087 的全部差集，新增 JSON 类持久列为 0。原有类型、文本证号、长期、主要及当前占用标志沿用原列。两项已整改，其余 129 项待整改，逐列授权例外为 0。[517 逐列清单](../plans/517-jsonb-column-remediation.md#column-register)
+以上两列是 00085 到 00087 的全部差集，新增 JSON 类持久列为 0。原有类型、文本证号、长期、主要及当前占用标志沿用原列。两项已整改，其余 129 项待整改，逐列授权例外为 0。[517 逐列清单](../archive/plans/517-jsonb-column-remediation.md#column-register)
 
 ## 2 旧键、来源与可重试升级
 
