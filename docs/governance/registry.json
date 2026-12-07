@@ -10,7 +10,7 @@
   "fixed_branches": [
     {
       "branch": "wt-dev-a",
-      "primary_workstream": "牵头 X03 权限管理模块的设计与实施。涉及其他业务模块的授权接入，由双方在对应实施计划中明确分工和联合验收。",
+      "primary_workstream": "牵头 X03 授权，包括权限规则、公共授权接口、撤权和跨模块接入。与所属业务分支共同完成具体对象的接入和验收。",
       "document_range": {
         "start": 1,
         "end": 99,
@@ -21,7 +21,7 @@
     },
     {
       "branch": "wt-dev-b",
-      "primary_workstream": null,
+      "primary_workstream": "牵头性能与容量，包括基线、复现、瓶颈定位、整改和同条件复验。D 协调正式计时窗口，避开同机 A 的构建、测试和导入。",
       "document_range": {
         "start": 100,
         "end": 199,
@@ -32,7 +32,7 @@
     },
     {
       "branch": "wt-dev-c",
-      "primary_workstream": null,
+      "primary_workstream": "牵头薪酬配置、个人待遇、工资试算和结算。保管已接收的固定验收环境，维护跨模块稳定案例的入口、构建和复核方法，各业务分支负责本模块案例的事实、预期和回归。",
       "document_range": {
         "start": 200,
         "end": 299,
@@ -43,7 +43,7 @@
     },
     {
       "branch": "wt-dev-d",
-      "primary_workstream": null,
+      "primary_workstream": "专职统筹、派工和集成。按用户目标与优先级指定唯一牵头分支，协调依赖和阻塞，评审证据、安排 PR 顺序并在授权范围内合入 main，跟踪原址复验。",
       "document_range": {
         "start": 300,
         "end": 399,
@@ -54,7 +54,7 @@
     },
     {
       "branch": "wt-dev-e",
-      "primary_workstream": null,
+      "primary_workstream": "牵头人事事件、员工职务信息和个人资料，包括入职、调动、离职和任职历史。组织、部门、职务目录和岗位主数据改造由 D 在计划中指定牵头方。",
       "document_range": {
         "start": 400,
         "end": 499,
@@ -65,7 +65,7 @@
     },
     {
       "branch": "wt-dev-f",
-      "primary_workstream": "推进业务对象目录的完整性，统筹跨对象列表、详情和表单的页面设计、交互与业务用语标准化，登记确有业务理由保留的差异。",
+      "primary_workstream": "牵头配置化、标准化和共用数据模型改造，包括业务对象目录、共享配置方式、跨对象页面交互和业务用语。各域负责业务事实、Go 规则、表及迁移，跨域事项由 D 指定牵头方，F 协调共用部分。",
       "document_range": {
         "start": 500,
         "end": 599,

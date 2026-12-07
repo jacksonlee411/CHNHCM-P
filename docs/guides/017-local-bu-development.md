@@ -24,13 +24,43 @@
 
 公共仓 `wt-dev-c` 的 `default` 现使用上述默认端口供薪酬配置验收。三份计划、两份职级薪标及办理历史已保存在本树独立的持久库。[4380 样例和重启复查](../verification/210-compensation-default-port.md)。该入口也保存双任职双日历试算、个人待遇、共享项目对应和主岗查询样本。[225 验收账号、菜单和原件](../verification/225-payroll-product-acceptance.md#fixed-handoff)
 
-当前 `wt-dev-d` 日常使用 `m03-current-4486-d`，Web 4486、API 8486、DB 54486。在该工作树运行 `python3 scripts/local-bu.py connection` 可查看实际 profile 和端口，运行 `python3 scripts/local-bu.py verify` 可核实在线服务。指定 `CHNHCM_LOCAL_PROFILE` 始终优先。将一个已登记的持久环境设为本工作树默认值，可运行 `CHNHCM_LOCAL_PROFILE=环境名 python3 scripts/local-bu.py set-default`。选择保存在仓外，其他工作树沿用各自的配置。[4486 切换及原环境恢复](../verification/315-department-quota-allocation.md#6-统一验收环境-4486)
+在原工作树运行 `python3 scripts/local-bu.py connection` 可查看默认 profile 和端口。`CHNHCM_LOCAL_PROFILE` 显式选择该工作树的环境。`set-default` 将已登记的持久环境设为该树默认值，选择保存在仓外。X1 Carbon 的 4486 和 45317 分属两个原树，维护命令见[固定环境清册](#x1-acceptance-environments)。
 
 公共仓 `wt-dev-f` 的人员、招聘和办理记录验收沿用 `m01-profile-f` 的 4386/8386/54376。原账号缺少薪酬计划读权，515 的 22 份合成计划暂留在本树 `task515-f` 的 4545/8545/54545。F 在用户验收结束或下次更新时复查这个专用入口。[515 手工样本与保留责任](../verification/515-priority-cross-object-acceptance.md#fixed-handoff)
 
 日常开发每个工作树通常复用一个当前模型的持久profile；普通代码修改不逐批新建环境。`make smoke`默认新建独占临时profile、自动选择端口、启动当前模型空库和Web/API，验收结束后回收；不使用当前手工验证库。特定故障或容量现场确需留存时才另建持久profile。既有环境保持原分类，临时属性不能用于将已有持久库改成可删除。
 
 128／130 批次按[128决定](../adr/128-authorization-evidence-removal.md)和[130方案](../archive/plans/130-department-storage-optimization.md)安装00001身份及必要认证/安全事件、00002 BU紧凑历史、00003 BU导出授权、00004账号身份、00005部门紧凑历史及关系、00006字典引用侧索引、00007由Go生成的确切来源分段读取索引；00008增加选择草稿。该批 API 要求 m02-compact-5/read-segment-4/query-seal /3 及连续 00001—00008；新开发环境使用当前迁移空库。4390已用00008，但已应用00002未重跑，不能将其原DDL视为新环境当前迁移的逐字副本。同模型完整前缀仅由显式upgrader推进，不同模型、空洞与未知版本拒绝；既有m02-compact-1、m02-department-1、m02-timeline-7等库保留原数据和匹配程序，不自动升级或清空。历史迁移过程保留在原报告与Git；126原结果见[126实施报告](../verification/126-compact-history-implementation.md)，当前删除授权档案和独立候选验证见[128实施记录](../verification/128-implementation.md)。
+
+<a id="x1-acceptance-environments"></a>
+
+### 2.1 X1 Carbon 固定验收环境的原地维护
+
+2026-12-07 核对 X1 Carbon 的两棵 D 树，原 CHNHCM 为 `/home/jason/projects/CHNHCM-wt-dev-d`，公共 P 为 `/home/jason/projects/CHNHCM-P-wt-dev-d`。D 向同机 C 交接下表 12 个持久环境，逐项接收前由 D 保管。C 接收后维护原址、匹配构建及案例复核方法，业务分支提供本模块预期和回归结果。复查点为用户验收结束或下次更新。[交出清册、构建摘要与接收回报](https://github.com/jacksonlee411/CHNHCM-P/issues/97)
+
+| 原树 · profile | Web / API / DB | 清点时状态与复核线索 |
+| --- | --- | --- |
+| 原 CHNHCM · `m03-current-4486-d` | 4486 / 8486 / 54486 | 在用。设置 → 职务配置 → 部门编制分配，查研发部（部门编制）。2027-04-30 总额、已分配、待分配为 10、9、1，2027-05-01 为 10、10、0。[315 原案例](../verification/315-department-quota-allocation.md#6-统一验收环境-4486) |
+| 公共 P · `m01-profile-current-d` | 45317 / 45318 / 48317 | 在用。从人员菜单检索「地址类型验收样本」，在个人资料查看「宿舍地址（验收）」。职务配置中可查合成系列 `AC308-FAMILY`。[317 人员样本](../verification/317-person-address-types.md) · [308 系列样本](../verification/308-job-page-standard-implementation.md) |
+| 原 CHNHCM · `m03-manual-d` | 4380 / 8380 / 54370 | 停机留卷。职务查 `UAT261117-555F-ENG`，2026 的高级软件工程师及 2027-01-01 的架构师各有原记录。同端口在线的是公共 C 的 `default` 薪酬库。 |
+| 原 CHNHCM · `m03-grade-d` | 4381 / 8381 / 54371 | 停机留卷。职级查 `G1-`，可查未来更名及停用、恢复历史。[309 G1](../verification/309-grade-g1-implementation.md) |
+| 原 CHNHCM · `m03-grade-g2-d` | 4382 / 8382 / 54372 | 停机留卷。职级阶梯查 `G2-ACCEPT`，主阶梯有 2030 重排和原成员顺序。[309 G2](../verification/309-grade-g2-implementation.md) |
+| 原 CHNHCM · `primary303-current-d` | 45300 / 45301 / 48275 | 原综合库，停机留卷。与下一代统一库分别保留原办理。 |
+| 原 CHNHCM · `m03-quota-315-d` | 4486 / 8486 / 54486 | 原岗位专项，停机留卷。`Q315-ACCT` 在 2026-09-30 为 2 编、10-01 为 3 编。与在用统一库共用三个端口。 |
+| 原 CHNHCM · `m03-allocation-315-d` | 4487 / 8487 / 54487 | 原部门专项，停机留卷。研发部保留四月底及五月调剂前后两组分配。[两个专项的原预期](../verification/315-department-quota-allocation.md#4-用户验收环境) |
+| 原 CHNHCM · `m03-position-311-d` | 4485 / 8485 / 54485 | 岗位及岗位层级专项，停机留卷。 |
+| 原 CHNHCM · `tree300-synthetic-d` | 45300 / 45301 / 45302 | 303 切换前的合成树，停机留卷。按 DB 端口、profile 和卷与后继综合库区分。 |
+| 公共 P · `m01-address-types-317-d` | 4517 / 8517 / 54517 | 地址类型预演，停机留卷。 |
+| 公共 P · `m03-job-pages-308-d` | 45308 / 45309 / 48308 | 职务页面备用库，停机留卷。 |
+
+从 C 工作目录调用原树脚本可沿用原 Compose 项目、卷、固定程序和进程身份。先用 `list` 对照原树和 profile，再以 `connection` 核对三个端口，在线环境以 `verify` 核对进程和 Web/API 归属。以下两条从公共 C 目录实测通过。业务结果由接收方从原地址登录，经正常菜单复核。
+
+```bash
+CHNHCM_LOCAL_PROFILE=m03-current-4486-d python3 /home/jason/projects/CHNHCM-wt-dev-d/scripts/local-bu.py verify --origin http://127.0.0.1:4486
+CHNHCM_LOCAL_PROFILE=m01-profile-current-d python3 /home/jason/projects/CHNHCM-P-wt-dev-d/scripts/local-bu.py verify --origin http://127.0.0.1:45317
+```
+
+停机项按原容器、原卷和 `.local/bin/<profile>/fixed-build.json` 核对匹配程序。旧综合库及岗位、部门专项另保留了匹配的恢复入口。恢复前核对端口占用、原址新增业务及失败时恢复在用服务的方法。需要停机、改持久库或迁卷时，先在交接单写明原因、影响和恢复方案，按用户授权办理。[315 旧入口恢复](../verification/315-department-quota-allocation.md#6-统一验收环境-4486)
 
 ## 3 启动与操作
 
@@ -538,11 +568,11 @@ CHNHCM_LOCAL_PROFILE=primary303-current-d python3 scripts/local-bu.py status
 
 2026-11-17用户授权本地提交并更新4380：当前profile `m03-manual-d`，Web4380／API8380／DB54370，固定产品提交`1d65ecea`，迁移1—17不变。双角色20个桌面、窄屏及原生缩放单元通过；原66张业务表、账号凭据及授权保持，业务写入0。入口为“设置→职务配置→职务系列／职务”，沿用公开开发账号。构建、备份、首失败和现场范围见[308运行交接](../verification/308-job-page-standard-implementation.md#m03-308-4380-runtime)。
 
-该profile已标记为持久验收并保留运行，由wt-dev-d负责，用户验收结束或下次更新时复查；禁止按自动测试结束回收。仓外私有备份按同一节点复查；原45300、4383、4388、4390等环境未更新。停止使用原profile的`down`保留数据，重启前核对匹配程序、原卷及迁移，不用新空库替换。
+当批由 wt-dev-d 保留运行，仓外私有备份在用户验收结束或下次更新时复查。原 45300、4383、4388、4390 等当时未更新。原职务库现停机留卷，后续恢复须核对匹配程序、原卷及迁移。[4380 现行归属与端口占用](#x1-acceptance-environments)
 
 ## 32 M03职级G1的4381独立验收
 
-2026-11-17按用户授权在wt-dev-d实施G1，独立profile `m03-grade-d` 使用Web4381／API8381／DB54371，固定构建来自f87b7b9f上的309候选，完整迁移1—18。入口为“设置→职务配置→职级”，沿用公开开发账号admin／reader。实际验收、构建摘要及运行交接由[309实施记录](../verification/309-grade-g1-implementation.md)持有，阶梯及Job职级关系留待G2。4380保持原程序和1—17账本。4381保留供用户验收，责任wt-dev-d，用户验收结束或下次更新时复查，不随自动测试回收。
+2026-11-17按用户授权在wt-dev-d实施G1，独立profile `m03-grade-d` 使用Web4381／API8381／DB54371，固定构建来自f87b7b9f上的309候选，完整迁移1—18。入口为“设置→职务配置→职级”，沿用公开开发账号admin／reader。实际验收、构建摘要及运行交接由[309实施记录](../verification/309-grade-g1-implementation.md)持有，阶梯及Job职级关系留待G2。4380当时保持原程序和1—17账本。4381由wt-dev-d保留至用户验收结束或下次更新复查。[现行保管与停机留卷登记](#x1-acceptance-environments)
 
 ## 33 PR19合并后更新原4390
 

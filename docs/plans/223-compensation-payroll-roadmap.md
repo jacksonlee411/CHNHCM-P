@@ -90,6 +90,8 @@
 
 **独立补验。** 招聘与薪酬负责人补验员工接受月薪 4,800 元的录用版本、HR 核定 5,000 元的情形。保留接受的原件、差异确认人、理由及个人核定，工资采用 5,000 元的个人核定。现行录用条款缺结构化薪酬报价。双日历首例可直接使用有效兼岗聘用通知。共享项目映射已从林禾的前序缺口验证覆盖预查及保存、取消后返回原期原岗。[M05 录用与差异确认](../architecture/target/modules/m05.md) · [公开录用条款](../../internal/contexts/recruiting/public/offers.go) · [共享映射办理路径](../specs/m09/224-compensation-payroll-prototypes.md#shared-mapping-path)
 
+E 牵头上述录用原件至个人核定的补验，C 核对个人核定及工资采用。先查现有合同和证据，缺报价等产品前置时，D 单列待决定的改造范围。[录用与工资来源补验 #100](https://github.com/jacksonlee411/CHNHCM-P/issues/100)
+
 完整企业福利、计件及集团报表按业务启用分别排期。M13 提供已确认的福利扣款、待遇或费用，计件启用前先落实已确认件数的来源负责人。集团报表由 X06 按权限读取各域已确认事实。[M13 福利责任](../architecture/target/modules/m13.md) · [C10 计件样例](../assets/experience/224-payroll/screens/C10.png) · [X06 报表追溯](../architecture/target/modules/x06.md)
 
 ## 5 年度奖金工作表实施与 031 联合复验
