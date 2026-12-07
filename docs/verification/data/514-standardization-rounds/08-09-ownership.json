@@ -1,0 +1,222 @@
+{
+  "date": "2026-12-07",
+  "baseCommit": "4ad96c66828197ac1ca5d0f072424c094c533ba3",
+  "apiSHA256": "765f6a2535b3cb3e3e8c445aad413fde699678862fd6f184652e8d27fc510b60",
+  "profile": "f101-bfd17221bc",
+  "ports": {
+    "web": 47399,
+    "api": 46517,
+    "database": 46761
+  },
+  "role": "admin",
+  "sample": "一次性合成实例",
+  "catalog": {
+    "menu": "设置 → 业务对象目录",
+    "total": 75,
+    "queries": [
+      {
+        "q": "奖金拨付",
+        "links": []
+      },
+      {
+        "q": "会计期间",
+        "links": []
+      },
+      {
+        "q": "年度奖金周期",
+        "links": [
+          "年度奖金周期"
+        ]
+      },
+      {
+        "q": "奖金分配行",
+        "links": [
+          "奖金分配行"
+        ]
+      },
+      {
+        "q": "个人年度奖金授予",
+        "links": [
+          "个人年度奖金授予"
+        ]
+      },
+      {
+        "q": "工资成本凭证",
+        "links": [
+          "工资成本凭证",
+          "工资成本凭证行"
+        ]
+      }
+    ],
+    "existingTypes": [
+      {
+        "key": "payrollJournal",
+        "name": "工资成本凭证",
+        "parent": null
+      },
+      {
+        "key": "payrollJournalLine",
+        "name": "工资成本凭证行",
+        "parent": "payrollJournal"
+      },
+      {
+        "key": "bonusCycle",
+        "name": "年度奖金周期",
+        "parent": null
+      },
+      {
+        "key": "bonusLine",
+        "name": "奖金分配行",
+        "parent": "bonusCycle"
+      },
+      {
+        "key": "bonusGrant",
+        "name": "个人年度奖金授予",
+        "parent": "bonusLine"
+      }
+    ]
+  },
+  "browser": {
+    "enterprisePrerequisites": 5,
+    "passedBusinessCases": [
+      "222 年度奖金从菜单建册、冻结、硬预算与逐人授予",
+      "226 连续更正 正常菜单 1440×900"
+    ],
+    "failures": 0
+  },
+  "bonus": {
+    "menu": "薪酬管理 → 调薪与奖金周期 → 选定周期 → 登记拨付额度",
+    "cycle": "617987ff-5c4f-4db6-bebd-537550e40c22",
+    "actions": [
+      {
+        "ref": "F101-A",
+        "amount": "100",
+        "status": 200,
+        "code": null,
+        "balance": "100.00"
+      },
+      {
+        "ref": "F101-B",
+        "amount": "250",
+        "status": 200,
+        "code": null,
+        "balance": "350.00"
+      },
+      {
+        "ref": "年度奖金 08a945d8",
+        "amount": "10",
+        "status": 409,
+        "code": "CYCLE_FUNDING_USED",
+        "balance": "350.00"
+      }
+    ],
+    "physicalFunding": [
+      {
+        "cycle": "617987ff-5c4f-4db6-bebd-537550e40c22",
+        "reference": "F101-A",
+        "cents": 10000
+      },
+      {
+        "cycle": "617987ff-5c4f-4db6-bebd-537550e40c22",
+        "reference": "F101-B",
+        "cents": 25000
+      },
+      {
+        "cycle": "f9018fff-92bf-40cf-b40f-af31e86df6ea",
+        "reference": "年度奖金 08a945d8",
+        "cents": 1900000
+      }
+    ],
+    "departmentPool": {
+      "fundedYuan": 19000,
+      "transferYuan": 1000,
+      "returnYuan": 1000,
+      "allocationYuan": 18000,
+      "cycleBalancesYuan": [
+        19000,
+        18000,
+        19000,
+        1000
+      ]
+    }
+  },
+  "cost": {
+    "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 成本与过账",
+    "crossResultActions": [
+      {
+        "result": "cbc81890-48d3-41b3-bf19-ccb9ddbbd62e",
+        "action": "开放会计期",
+        "month": "2027-06",
+        "status": 200,
+        "responseMonth": "2027-06"
+      },
+      {
+        "result": "55d45efe-0972-4bf7-8ced-406693da7083",
+        "action": "开放会计期",
+        "month": "2027-06",
+        "status": 409,
+        "code": "M15_JOURNAL",
+        "message": "会计期间已处于所选状态"
+      },
+      {
+        "result": "55d45efe-0972-4bf7-8ced-406693da7083",
+        "action": "关闭会计期",
+        "month": "2027-06",
+        "status": 200,
+        "responseMonth": "2027-06"
+      }
+    ],
+    "periodHistory": [
+      {
+        "month": "2027-04",
+        "ordinal": 1,
+        "open": true
+      },
+      {
+        "month": "2027-04",
+        "ordinal": 2,
+        "open": false
+      },
+      {
+        "month": "2027-05",
+        "ordinal": 3,
+        "open": true
+      },
+      {
+        "month": "2027-05",
+        "ordinal": 4,
+        "open": false
+      },
+      {
+        "month": "2027-06",
+        "ordinal": 5,
+        "open": true
+      },
+      {
+        "month": "2027-06",
+        "ordinal": 6,
+        "open": false
+      }
+    ],
+    "journalCountByPostingMonth": {
+      "2027-04": 1,
+      "2027-05": 1
+    },
+    "correctionEntries": [
+      {
+        "journal": "6362374c-dd61-45cd-936e-553962ed6660",
+        "result": "55d45efe-0972-4bf7-8ced-406693da7083",
+        "month": "2027-05",
+        "deltaCents": -20000,
+        "previousJournal": "c1a1a236-a129-4b57-9207-c3c45903f9ab"
+      },
+      {
+        "journal": "6362374c-dd61-45cd-936e-553962ed6660",
+        "result": "55d45efe-0972-4bf7-8ced-406693da7083",
+        "month": "2027-05",
+        "deltaCents": 20000,
+        "previousJournal": "c1a1a236-a129-4b57-9207-c3c45903f9ab"
+      }
+    ]
+  }
+}
