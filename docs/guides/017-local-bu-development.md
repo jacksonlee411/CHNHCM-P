@@ -36,12 +36,12 @@
 
 ### 2.1 X1 Carbon 固定验收环境的原地维护
 
-2026-12-07 核对 X1 Carbon 的两棵 D 树，原 CHNHCM 为 `/home/jason/projects/CHNHCM-wt-dev-d`，公共 P 为 `/home/jason/projects/CHNHCM-P-wt-dev-d`。D 向同机 C 交接下表 12 个持久环境，逐项接收前由 D 保管。C 接收后维护原址、匹配构建及案例复核方法，业务分支提供本模块预期和回归结果。复查点为用户验收结束或下次更新。[交出清册、构建摘要与接收回报](https://github.com/jacksonlee411/CHNHCM-P/issues/97)
+2026-12-07，C 在 X1 Carbon 原地接收下表 12 个持久环境。原 CHNHCM 的运行身份属于 `/home/jason/projects/CHNHCM-wt-dev-d`，公共 P 的运行身份属于 `/home/jason/projects/CHNHCM-P-wt-dev-d`。现由 C 保管原址、卷、匹配构建及案例复核方法，业务分支负责本模块的事实、预期和回归。复查点为用户验收结束、下次更新或获准恢复时。[D 的逐项交出清册](https://github.com/jacksonlee411/CHNHCM-P/issues/97#issuecomment-7485090993) · [C 的逐项接收与实测](https://github.com/jacksonlee411/CHNHCM-P/issues/97#issuecomment-7485291544)
 
 | 原树 · profile | Web / API / DB | 清点时状态与复核线索 |
 | --- | --- | --- |
 | 原 CHNHCM · `m03-current-4486-d` | 4486 / 8486 / 54486 | 在用。设置 → 职务配置 → 部门编制分配，查研发部（部门编制）。2027-04-30 总额、已分配、待分配为 10、9、1，2027-05-01 为 10、10、0。[315 原案例](../verification/315-department-quota-allocation.md#6-统一验收环境-4486) |
-| 公共 P · `m01-profile-current-d` | 45317 / 45318 / 48317 | 在用。从人员菜单检索「地址类型验收样本」，在个人资料查看「宿舍地址（验收）」。职务配置中可查合成系列 `AC308-FAMILY`。[317 人员样本](../verification/317-person-address-types.md) · [308 系列样本](../verification/308-job-page-standard-implementation.md) |
+| 公共 P · `m01-profile-current-d` | 45317 / 45318 / 48317 | 在用。从人员菜单检索「地址类型验收样本」，在个人资料查看「宿舍地址（验收）」。职务配置中查 `AC308-FAMILY`，管理员可读 1 次新建和 4 次更正，查询者可定位同一编码，日志按权隐藏。[317 人员样本](../verification/317-person-address-types.md) · [308 系列样本](../verification/308-job-page-standard-implementation.md) |
 | 原 CHNHCM · `m03-manual-d` | 4380 / 8380 / 54370 | 停机留卷。职务查 `UAT261117-555F-ENG`，2026 的高级软件工程师及 2027-01-01 的架构师各有原记录。同端口在线的是公共 C 的 `default` 薪酬库。 |
 | 原 CHNHCM · `m03-grade-d` | 4381 / 8381 / 54371 | 停机留卷。职级查 `G1-`，可查未来更名及停用、恢复历史。[309 G1](../verification/309-grade-g1-implementation.md) |
 | 原 CHNHCM · `m03-grade-g2-d` | 4382 / 8382 / 54372 | 停机留卷。职级阶梯查 `G2-ACCEPT`，主阶梯有 2030 重排和原成员顺序。[309 G2](../verification/309-grade-g2-implementation.md) |
@@ -53,7 +53,7 @@
 | 公共 P · `m01-address-types-317-d` | 4517 / 8517 / 54517 | 地址类型预演，停机留卷。 |
 | 公共 P · `m03-job-pages-308-d` | 45308 / 45309 / 48308 | 职务页面备用库，停机留卷。 |
 
-从 C 工作目录调用原树脚本可沿用原 Compose 项目、卷、固定程序和进程身份。先用 `list` 对照原树和 profile，再以 `connection` 核对三个端口，在线环境以 `verify` 核对进程和 Web/API 归属。以下两条从公共 C 目录实测通过。业务结果由接收方从原地址登录，经正常菜单复核。
+从 C 工作目录调用原树脚本可沿用原 Compose 项目、卷、固定程序和进程身份。先用 `list` 对照原树和 profile，再以 `connection` 核对三个端口，在线环境以 `verify` 核对进程和 Web/API 归属。C 在原址走查前后均实跑以下两条。当天 admin、reader 经过正常菜单核回上表的三个在用案例，两处原址各 5 份 Web 资源与固定清单逐份相符。停机项逐项核对原卷、匹配程序及恢复条件。
 
 ```bash
 CHNHCM_LOCAL_PROFILE=m03-current-4486-d python3 /home/jason/projects/CHNHCM-wt-dev-d/scripts/local-bu.py verify --origin http://127.0.0.1:4486
