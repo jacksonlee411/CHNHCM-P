@@ -119,6 +119,10 @@ SELECT (SELECT count(*) FROM seals) AS sealed_count,
         JOIN seals s ON s.instance_id = p.instance_id AND s.id = p.result_id) AS payslip_count;
 ```
 
+**准备和取消也核整笔。** 另取同人同月、甲乙分摊且来源齐备的空白样例。经办人有全部相关任职的读权、试算权和甲组封存权。直接请求「准备正式封存」应得到 403，核对人按实例、人员、工资期数 `payroll.settlement_candidate`，按同实例、工资期及两组所涉任职数 `payroll.trial`，按实例、经办人、提交号数 `payroll.settlement_receipt`，三项新增均为 0。由具备两组封存权的准备人建立一份候选后，原经办人直接取消该候选应得到 403。工作台仍显示待确认，按实例与候选号查 `payroll.candidate_cancellation` 为 0，该次请求回执为 0，封存、工资单仍为 (0, 0)。补齐乙组封存权后用新提交号取消，候选转为已取消，取消记录为 1，封存、工资单仍为 (0, 0)。[候选办理事务](../../internal/contexts/payroll/infra/postgres/settlement.go) · [原请求回执](../../internal/platform/dbtx/receipt.go)
+
+**首次发布与旧工资单复读。** 同人同月已有前后两份封存结果 R1、R2，R2 是当前封存头。在第一份样例中 R1 从未发单。即使经办人可读 R1 并有其全组发布权，按 R1 原号首次发布应得 409，R1 的计数保持 (1, 0)。即使 R2 对该人不可见，也由 Go 按实际封存头判定，响应不得披露 R2 的受限内容。在另一份样例中先发布 R1，再封存 R2。经办人仍具 R1 原件及所需前版读权、完整发布权时，以 R1 的成功提交号重试须返回原工资单号，R1 的计数保持 (1, 1)。上述两例均按各自 R1 的原候选号独立计数。[发布及原工资单复读](../../internal/contexts/payroll/infra/postgres/settlement_read.go)
+
 **撤权、更正和历史。** 另备同样的双组候选，在打开确认页后撤去乙组封存权，提交预期 403、(0, 0)。在已封存、尚未发布的结果打开发布页后，令乙组发布代理到期，提交预期 403、(1, 0)。并发撤权与保存按锁序核对，先撤权则整笔拒绝，先完成办理则只产生一份原件。撤去动作后，具备完整当前读权的人仍可读原件。撤去必要组的读权后，列表、金额合计、原号和旧请求回执都不能披露受限工资。[034 历史与事务边界](../adr/034-business-role-and-data-scope.md#policy-execution)
 
 更正时按版本区分前置。假设直接前版全归甲、本版全归乙，差额会显露甲组原工资，两次办理均须满足本版整笔和直接前版相关任职、原工资的当前读权。**确认更正**还会以当前封存头的原试算重新核算。确认人有乙组读、试算、封存及甲组历史读权，缺甲组原试算的 `payroll.run` 时，新请求应拒绝、更正候选的计数保持 (0, 0)。补齐甲组试算权后，凭乙组封存权可确认到 (1, 0)。**发布更正工资单**按已封存原号读取，只有甲乙完整读权和乙组发布权的发布员即可办理到 (1, 1)。两项动作均按**本版实际采用**的组判定。如果本版仍采用甲乙两组，则两组都要覆盖对应动作。按原号读取始终保留当时的修订与份额。[确认时复核结果头及原试算](../../internal/contexts/payroll/infra/postgres/settlement.go) · [按封存原号发布](../../internal/contexts/payroll/infra/postgres/settlement_read.go) · [D 对读取与动作的评审意见](https://github.com/jacksonlee411/CHNHCM-P/issues/107#issuecomment-7499349410)
