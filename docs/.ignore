@@ -32,6 +32,7 @@
 !/adr/117-m02-dated-maintenance-and-department-boundary.md
 !/adr/123-current-maintenance-and-dated-query-boundary.md
 !/adr/128-authorization-evidence-removal.md
+!/adr/146-department-management-unit-inheritance.md
 !/adr/202-master-data-default-effective-date.md
 !/adr/213-administrator-maintenance-and-effectivity.md
 !/architecture/004-repository-layout.md

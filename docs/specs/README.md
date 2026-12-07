@@ -28,7 +28,9 @@
 
 ## M02当前规格
 
-[业务单元规则、场景及验收](m02/011-m02-business-requirements.md) · [共享体验、表单与布局](m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) · [桌面视口与缩放](m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix) · [技术设计](m02/013-m02-technical-design.md) · [时间轴案例](m02/023-m02-timeline-test-cases.md)
+[业务管理单元与HR管理范围业务规则](m02/144-business-unit-and-hr-management-area.md)规定产品术语、可选子范围、工作关系与任职的归属及移交，并评估两种管理维度的完整性和唯一性。查公司 ID、工资组、制度资格、授权或统计口径，见[与部门并行的逻辑集合](m02/144-business-unit-and-hr-management-area.md#logical-sets)。部门沿用上级的管理单元或另行指定的规则，见[146 部门管理单元](../adr/146-department-management-unit-inheritance.md#department-bu-inheritance)。业务管理单元与 SAP 公司代码的职责、财务核算单位的引入条件，见[公司代码评估](m02/144-business-unit-and-hr-management-area.md#company-code)。
+
+[业务管理单元规则、场景及验收](m02/011-m02-business-requirements.md) · [共享体验、表单与布局](m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) · [桌面视口与缩放](m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix) · [技术设计](m02/013-m02-technical-design.md) · [时间轴案例](m02/023-m02-timeline-test-cases.md)
 
 ## M02部门及共用接入合同
 

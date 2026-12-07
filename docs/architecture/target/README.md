@@ -20,4 +20,4 @@
 - [命令验收问题](16-command-acceptance-index.md) · [术语表](17-terminology-glossary.md)
 - [首个模块 M02](modules/m02.md)
 
-53 张图、20 个 M 模块、6 个 X 能力、17 个上下文是目标范围；154 组对象和 131 项概念不是产品实现完成数。源图及 SVG 均在本仓，无需启动原项目即可阅读。
+本蓝图覆盖 53 张图、20 个业务模块、6 项横向能力和 17 个上下文。156 组目标对象及 131 项参考概念的对应关系见[聚合目录](14-aggregate-catalog.md)和[术语表](17-terminology-glossary.md)。源图及 SVG 均在本仓，无需启动原项目即可阅读。

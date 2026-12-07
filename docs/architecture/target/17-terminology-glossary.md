@@ -4,7 +4,7 @@
 
 本表是 China HCM 当前目标设计的统一术语入口，按20个业务模块和6项横向能力分组。中文名称为本项目首选用语；定义说明业务含义及相邻概念边界，详细规则、生命周期和事务约束以模块说明及[DDD契约](10-ddd-and-state-contracts.md)为准。
 
-当前共 **450 个独立词条**，逐项关联[概念映射](07-concept-mapping.md)的 **131 条参考条目**及[聚合目录](14-aggregate-catalog.md)的 **155 组对象**。组合对象分别链接各词条，同一来源概念被多模块使用时不按使用方重复定义。词条数不是聚合根数或功能完成率。
+当前共 **452 个独立词条**，逐项关联[概念映射](07-concept-mapping.md)的 **131 条参考条目**及[聚合目录](14-aggregate-catalog.md)的 **156 组对象**。组合对象分别链接各词条，同一来源概念被多模块使用时不按使用方重复定义。词条数不是聚合根数或功能完成率。
 
 范围包含当前参考概念、模块对象及理解设计所需的关键术语；不把每个命令名、字段名和状态码都当作业务概念，命令导航见[16](16-command-acceptance-index.md)。标记“参考概念”的条目用于解释对标来源，采纳、替代或不采纳以07的逐项处置为准，不能据词条存在推定目标实现。
 
@@ -15,7 +15,7 @@
 | 领域 | 词条数 |
 | --- | --- |
 | [M01 人员身份与个人资料](#domain-m01) | 8 |
-| [M02 企业、组织与地点](#domain-m02) | 20 |
+| [M02 企业、组织与地点](#domain-m02) | 22 |
 | [M03 职务、职级、岗位与编制](#domain-m03) | 14 |
 | [M04 用工、任职与劳动合同](#domain-m04) | 21 |
 | [M05 招聘、录用与入职协同](#domain-m05) | 12 |
@@ -69,10 +69,12 @@
 | <a id="term-m02-enterprise"></a>Enterprise | 企业 | 本设计中客户实例及其企业总体上下文，容纳多个组织和法律实体。 |
 | <a id="term-m02-legal-entity"></a>Legal Entity | 法律实体 | 具有可识别法律身份并承担相应权利义务的组织实体；本项目不将其一概限定为独立法人公司，分支机构按登记、资格与适用依据建模。用人、用工、薪资、付款等允许用途分别声明。 |
 | <a id="term-m02-legal-employer"></a>Legal Employer<br>别名／原称：法定雇主、合法雇主 | 用人单位 | 在中国劳动关系语境中，与劳动者建立劳动关系并承担相应用人责任的组织主体。劳务派遣中的派遣单位与接受派遣的用工单位分别识别；符合条件的分支机构也可作为用人单位。<br>来源说明：首选中文是本项目大陆劳动关系语境的选词；保留 Legal Employer 英文映射和原词条 ID。Oracle 在工作关系层记录此字段，但其人员类型还包括非员工及非工作关联，不能仅凭该字段认定中国劳动关系中的用人单位；非劳动关联使用对应角色。 依据：[cn-labor-contract-law-009](#source-cn-labor-contract-law-009)、[cn-labor-contract-regulations-009](#source-cn-labor-contract-regulations-009)、[oracle-legal-employer-009](#source-oracle-legal-employer-009)、[oracle-work-relationships-009](#source-oracle-work-relationships-009)、[oracle-assignments-zh-009](#source-oracle-assignments-zh-009)。 |
-| <a id="term-m02-business-unit"></a>Business Unit<br>别名／原称：业务单位、业务部门 | 业务单元 | 业务处理和参考数据适用范围的组织上下文，可与法律实体、部门采用不同划分。 |
-| <a id="term-m02-department"></a>Department | 部门 | 用于组织管理和人员归属的日期有效组织单位，与业务单元和法律实体分别建模。 |
+| <a id="term-m02-business-unit"></a>Business Unit<br>别名／原称：业务单元、业务单位、业务部门 | 业务管理单元 | 业务处理和参考数据适用范围的组织上下文，可与法律实体、部门采用不同划分。<br>来源说明：本产品使用“业务管理单元”以区分企业自称的“业务单元”。原对象含义、身份及引用沿用。 依据：[chnhcm-144](#source-chnhcm-144)。 |
+| <a id="term-m02-hr-management-area"></a>HR Management Area<br>别名／原称：人事管辖范围 | HR管理范围 | 可跨部门、业务管理单元或用人单位组织 HR 服务的责任范围。目录由 M02 维护，M04 在工作关系记录基础归属、在具体任职记录按日例外。<br>来源说明：SAP 对标名称保留在业务合同中。首选中文按本产品完整 HR 服务职责命名。 依据：[chnhcm-144](#source-chnhcm-144)。 |
+| <a id="term-m02-hr-management-subarea"></a>HR Management Subarea<br>别名／原称：人事管辖子范围 | HR管理子范围 | 一个HR管理范围内可独立分配、授权或统计的服务范围。可直接归上层，有下级分工时才设置。<br>来源说明：SAP 对标名称保留在业务合同中。首选中文按本产品完整 HR 服务职责命名。 依据：[chnhcm-144](#source-chnhcm-144)。 |
+| <a id="term-m02-department"></a>Department | 部门 | 用于组织管理和人员归属的日期有效组织单位，与业务管理单元和法律实体分别建模。 |
 | <a id="term-m02-location"></a>Location | 地点 | 带地址和适用范围的实际工作或组织地点；地点本身不自动决定税务或参缴责任。 |
-| <a id="term-m02-organizationobject"></a>OrganizationObject | 组织对象 | 组织域统一管理企业、业务单元、部门、地点及法律实体身份的目标对象，具体职责由对象类型确定。 |
+| <a id="term-m02-organizationobject"></a>OrganizationObject | 组织对象 | 组织域统一管理企业、业务管理单元、部门、地点及法律实体身份的目标对象，具体职责由对象类型确定。 |
 | <a id="term-m02-legalentityuse"></a>LegalEntityUse | 法律实体用途 | 声明组织法律身份在给定期间可承担的用人、派遣接收用工、薪资、扣缴、参缴、付款等用途及资格；不同用途分别核定。允许用途不等于与具体人员已建立劳动关系，运营登记和账户归消费域。 |
 | <a id="term-m02-organizationhierarchy"></a>OrganizationHierarchy<br>别名／原称：组织用途树 | 组织架构 | 按管理或报告等用途组织节点的层级结构，拥有独立身份和有效版本；可有多套用途，不限于行政组织架构。 |
 | <a id="term-m02-hierarchyversion"></a>HierarchyVersion<br>别名／原称：Tree Version、组织树版本 | 组织架构版本 | 某一用途的组织架构在指定期间采用的节点和父子关系版本；历史引用保留当时版本。 |
@@ -818,6 +820,10 @@
 <a id="source-chnhcm-m02-dated-maintenance-117"></a>
 
 - [CHNHCM-117 M02共用按日维护与部门边界](../../adr/117-m02-dated-maintenance-and-department-boundary.md)：R0将M02显示称谓统一为状态，含义不变；新数据更改/原因目录为R1切换目标，部门独立表及最小路径由后续阶段实现。 核对日期：2026-11-04。
+
+<a id="source-chnhcm-144"></a>
+
+- [CHNHCM-144 业务管理单元与HR管理范围业务规则](../../specs/m02/144-business-unit-and-hr-management-area.md)：本产品正式中文名及服务归属的业务规则。 核对日期：2026-12-04。
 
 ## 中文命名建议的取舍
 

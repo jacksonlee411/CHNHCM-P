@@ -11,7 +11,7 @@
 | 对象及所属域 | 同源聚合/写端口 |
 | --- | --- |
 | [M20](modules/m20.md) [JourneyInstance（员工历程实例）](17-terminology-glossary.md#term-m20-journeyinstance) / [StepInstance（历程步骤实例）](17-terminology-glossary.md#term-m20-stepinstance) | JourneyInstance根含StepInstance / StartJourney、ConfirmStepByEvidence、ReassessStep、CancelJourney |
-| [M04](modules/m04.md) [Assignment（任职）](17-terminology-glossary.md#term-m04-assignment) / [AssignmentRecord（任职有效期记录）](17-terminology-glossary.md#term-m04-assignmentrecord) | Assignment根含Record及经理关系 / Transfer、EndAssignment |
+| [M04](modules/m04.md) [Assignment（任职）](17-terminology-glossary.md#term-m04-assignment) / [AssignmentRecord（任职有效期记录）](17-terminology-glossary.md#term-m04-assignmentrecord) | Assignment根含Record及经理关系 / Transfer、EndAssignment、设置及结束本任职的 HR 服务例外 |
 | [M09](modules/m09.md) [CompensationAward（个人薪酬核定）](17-terminology-glossary.md#term-m09-compensationaward) | Award根 / ConfirmAward |
 | [M10](modules/m10.md) [RetroCase（工资追溯事项）](17-terminology-glossary.md#term-m10-retrocase) | RetroCase根 / OpenRetroCase |
 
@@ -25,7 +25,7 @@
 | --- | --- |
 | [M04](modules/m04.md) [PrimarySelection（主要关系与任职选择）](17-terminology-glossary.md#term-m04-primaryselection) / [ManagementHome（主要管理归属）](17-terminology-glossary.md#term-m04-managementhome) | PrimarySelection根 / SelectPrimary |
 | [M04](modules/m04.md) [PrimarySelectionPolicy（主要关系与任职选择规则）](17-terminology-glossary.md#term-m04-primaryselectionpolicy) | PrimarySelectionPolicy配置根 / PublishPrimaryPolicy、ActivatePrimaryPolicy |
-| [M04](modules/m04.md) [Employment（工作关系记录）](17-terminology-glossary.md#term-m04-employment) | Employment根 / Hire、RegisterAssociation、EndEmployment |
+| [M04](modules/m04.md) [Employment（工作关系记录）](17-terminology-glossary.md#term-m04-employment) | Employment根 / Hire、RegisterAssociation、EndEmployment、首次登记及移交关系基础 HR 服务归属 |
 
 提交点、守卫或查询能力：[规范合同](10-ddd-and-state-contracts.md#210-人员编号与主选择覆盖)；恢复：[更正/恢复合同](10-ddd-and-state-contracts.md#22-核心人事的配置层级与完整生命周期)；验收：[AC02](10-ddd-and-state-contracts.md#ac02)。
 
@@ -75,7 +75,7 @@
 | 对象及所属域 | 同源聚合/写端口 |
 | --- | --- |
 | [X01](modules/x01.md) [Revision（修订版本）](17-terminology-glossary.md#term-x01-revision) / [Adoption（版本采用）](17-terminology-glossary.md#term-x01-adoption) / [Event Envelope（事件信封）](17-terminology-glossary.md#term-x01-event-envelope) | 共享协议 无业务写者 |
-| [M04](modules/m04.md) [Assignment（任职）](17-terminology-glossary.md#term-m04-assignment) / [AssignmentRecord（任职有效期记录）](17-terminology-glossary.md#term-m04-assignmentrecord) | Assignment根含Record及经理关系 / Transfer、EndAssignment |
+| [M04](modules/m04.md) [Assignment（任职）](17-terminology-glossary.md#term-m04-assignment) / [AssignmentRecord（任职有效期记录）](17-terminology-glossary.md#term-m04-assignmentrecord) | Assignment根含Record及经理关系 / Transfer、EndAssignment、设置及结束本任职的 HR 服务例外 |
 | [M10](modules/m10.md) [PayrollRun（工资核算批次）](17-terminology-glossary.md#term-m10-payrollrun) / [Result（工资核算结果）](17-terminology-glossary.md#term-m10-payrollresult) / [Balance（工资累计）](17-terminology-glossary.md#term-m10-payrollbalance) | PayrollRun只持结果引用；PayrollResult与PayrollBalance独立根 / SealResult |
 
 提交点、守卫或查询能力：[规范合同](10-ddd-and-state-contracts.md#61-历史查询能力与计算依赖)；恢复：[更正/恢复合同](10-ddd-and-state-contracts.md#61-历史查询能力与计算依赖)；验收：[AC06](10-ddd-and-state-contracts.md#ac06)。

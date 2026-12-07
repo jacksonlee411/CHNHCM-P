@@ -26,6 +26,8 @@ flowchart TB
     SCOPE -->|绑定范围及字段版本| GRANT
     GRANT -->|完整许可合并 拒绝优先| ALLOW
   end
+  HR["M04 关系或任职的实际 HR 服务归属<br/>关系基础值或本任职例外 · 目标"]
+  PAY["M10 任职在工资期内的计薪归属<br/>薪资责任主体、工资定义、工资组"]
   PERSON["Person · M01<br/>账号关联不等同人员身份"]
   TARGET["目标领域对象及版本<br/>任职 工资 休假 录用 资格等"]
   REQ["DecisionRequirement / Record · 目标域<br/>所需证据 核准人 结果 有效期及撤销"]
@@ -35,6 +37,9 @@ flowchart TB
   PERSON -.->|按需关联 身份用途独立| USER
   OBJ -->|维护权留在所属域| REF
   CTX -->|日期与上下文| RESOLVE
+  HR -->|启用服务分工时按对象核当前许可| ALLOW
+  HR -->|制度明定使用时按业务日评估| RESOLVE
+  PAY -->|工资查询和试算按期或原件取全段| ALLOW
   TARGET -->|具体对象及动作| ALLOW
   TARGET -->|按业务政策决定是否核准| REQ
   REQ -->|待办及证据请求| TASK

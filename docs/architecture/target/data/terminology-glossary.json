@@ -424,6 +424,14 @@
       "url": "../../adr/117-m02-dated-maintenance-and-department-boundary.md",
       "note": "R0将M02显示称谓统一为状态，含义不变；新数据更改/原因目录为R1切换目标，部门独立表及最小路径由后续阶段实现。",
       "checked_on": "2026-11-04"
+    },
+    {
+      "id": "chnhcm-144",
+      "title": "CHNHCM-144 业务管理单元与HR管理范围业务规则",
+      "url": "../../specs/m02/144-business-unit-and-hr-management-area.md",
+      "kind": "project",
+      "note": "本产品正式中文名及服务归属的业务规则。",
+      "checked_on": "2026-12-04"
     }
   ],
   "entries": [
@@ -581,23 +589,56 @@
       "id": "m02-business-unit",
       "scope": "M02",
       "term": "Business Unit",
-      "zh": "业务单元",
+      "zh": "业务管理单元",
       "definition": "业务处理和参考数据适用范围的组织上下文，可与法律实体、部门采用不同划分。",
       "aliases": [
+        "业务单元",
         "业务单位",
         "业务部门"
       ],
       "kind": "project",
       "sources": [
-        "local-m02"
-      ]
+        "local-m02",
+        "chnhcm-144"
+      ],
+      "source_note": "本产品使用“业务管理单元”以区分企业自称的“业务单元”。原对象含义、身份及引用沿用。"
+    },
+    {
+      "id": "m02-hr-management-area",
+      "scope": "M02",
+      "term": "HR Management Area",
+      "zh": "HR管理范围",
+      "definition": "可跨部门、业务管理单元或用人单位组织 HR 服务的责任范围。目录由 M02 维护，M04 在工作关系记录基础归属、在具体任职记录按日例外。",
+      "aliases": [
+        "人事管辖范围"
+      ],
+      "kind": "project",
+      "sources": [
+        "chnhcm-144"
+      ],
+      "source_note": "SAP 对标名称保留在业务合同中。首选中文按本产品完整 HR 服务职责命名。"
+    },
+    {
+      "id": "m02-hr-management-subarea",
+      "scope": "M02",
+      "term": "HR Management Subarea",
+      "zh": "HR管理子范围",
+      "definition": "一个HR管理范围内可独立分配、授权或统计的服务范围。可直接归上层，有下级分工时才设置。",
+      "aliases": [
+        "人事管辖子范围"
+      ],
+      "kind": "project",
+      "sources": [
+        "chnhcm-144"
+      ],
+      "source_note": "SAP 对标名称保留在业务合同中。首选中文按本产品完整 HR 服务职责命名。"
     },
     {
       "id": "m02-department",
       "scope": "M02",
       "term": "Department",
       "zh": "部门",
-      "definition": "用于组织管理和人员归属的日期有效组织单位，与业务单元和法律实体分别建模。",
+      "definition": "用于组织管理和人员归属的日期有效组织单位，与业务管理单元和法律实体分别建模。",
       "aliases": [],
       "kind": "project",
       "sources": [
@@ -621,7 +662,7 @@
       "scope": "M02",
       "term": "OrganizationObject",
       "zh": "组织对象",
-      "definition": "组织域统一管理企业、业务单元、部门、地点及法律实体身份的目标对象，具体职责由对象类型确定。",
+      "definition": "组织域统一管理企业、业务管理单元、部门、地点及法律实体身份的目标对象，具体职责由对象类型确定。",
       "aliases": [],
       "kind": "project",
       "sources": [
@@ -6641,6 +6682,14 @@
       "object_group": "ContextBinding",
       "terms": [
         "m02-contextbinding"
+      ]
+    },
+    {
+      "module": "M02",
+      "object_group": "HR Management Area / HR Management Subarea",
+      "terms": [
+        "m02-hr-management-area",
+        "m02-hr-management-subarea"
       ]
     },
     {

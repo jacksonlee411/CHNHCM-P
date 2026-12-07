@@ -1631,6 +1631,245 @@
           "after_sha256": "3be44c5f1863fc0e6929446b889df6d38859d6383f22d671e5c95c2dd19a12f7"
         }
       ]
+    },
+    {
+      "id": "CHNHCM-144",
+      "decision": "docs/specs/m02/144-business-unit-and-hr-management-area.md",
+      "base_commit": "f8314a430612cb9bb7d49bde2068a05fe18b4cad",
+      "scope": "业务管理单元首选中文及原称、HR管理范围和HR管理子范围词条、组织域规则指引及对应生成文档。",
+      "verification": "docs/verification/144-hr-management-scope-review.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/02-target-architecture.md",
+          "before_sha256": "54755c09c4bdaee69531d1b7a6df62ae7643566ef5b536c8ace5f10dd7080223",
+          "after_sha256": "1d7819c91242b3c89ec620721ec9f913f0364d06c38c93da4e6c8e8b9e29c7f0"
+        },
+        {
+          "path": "docs/architecture/target/07-concept-mapping.md",
+          "before_sha256": "dfedc9fa07f710200977044fff40c1e53636cdaea4586281986eac2cbcfa1ac4",
+          "after_sha256": "1740c7748911e628c81c01d4ea9b16717a9745669e072ad35b96a72f287593a9"
+        },
+        {
+          "path": "docs/architecture/target/17-terminology-glossary.md",
+          "before_sha256": "f60ca91ac39cc6af63484d584e8a53cbfecd6711777b3499ac7649bc21dd80d1",
+          "after_sha256": "5ed3d600cff1a80b63c8051595bd486f0e5e5bc4954071d4426231e357da6bdc"
+        },
+        {
+          "path": "docs/architecture/target/data/business-modules.json",
+          "before_sha256": "d2e830484d89f3e4e7f31fd44fdaadcd7fb4bdfa211016efa8c1388f6c004072",
+          "after_sha256": "471dc2f77ad6e3552266184900bbbfc09fbf97abeeb16b1cd71e60b46c299e6b"
+        },
+        {
+          "path": "docs/architecture/target/data/terminology-glossary.json",
+          "before_sha256": "5b220d9bf9d5b1d732cfd926f5a213fec3ee490e7ed020989645282da347116e",
+          "after_sha256": "8eef4545d8858bcb8ca2ec5f57fb3bb0e87d9d9e8f76557470034ad153f016d2"
+        },
+        {
+          "path": "docs/architecture/target/modules/m02.md",
+          "before_sha256": "d097e7ab3a5a8edb7dfa1516b549ba24083985b0853051dacffa8ca9a93ba6bb",
+          "after_sha256": "f6768dec03938461e196234a76ddaf79cf113bbaa72efac7feae3dc63f4d0086"
+        }
+      ]
+    },
+    {
+      "id": "CHNHCM-144",
+      "revision": 2,
+      "decision": "docs/specs/m02/144-business-unit-and-hr-management-area.md",
+      "base_commit": "ae9611564536b5fbca74c1db4e90b21bb6295e68",
+      "scope": "对齐 118、403、506、035、036 与工资采用合同。C01、E01、C05 及对象目录标出 HR 服务目录、关系基础归属、任职例外、制度、权限、工资与财务的独立职责。",
+      "verification": "docs/verification/144-current-contract-alignment.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/02-target-architecture.md",
+          "before_sha256": "1d7819c91242b3c89ec620721ec9f913f0364d06c38c93da4e6c8e8b9e29c7f0",
+          "after_sha256": "90835ea6f79485ea0b1f121818ad0d7d55a0b5e7a2ea8c9b392df8e760625cab"
+        },
+        {
+          "path": "docs/architecture/target/10-ddd-and-state-contracts.md",
+          "before_sha256": "c6d0c32cb381ecc60cca1f5956c3d57c31433caa80f55be9637c07400d517661",
+          "after_sha256": "f6463e58e6c75e95ec05a631956aa53d4912cd82698f7ddee8009b357b8c167d"
+        },
+        {
+          "path": "docs/architecture/target/14-aggregate-catalog.md",
+          "before_sha256": "a918687b1014405f4ab27344f7f1c2ec33f62e38bd69c2b8efa9f3384d04ef4c",
+          "after_sha256": "545575fa5b91fbd7fd786a0c01b25590647bbe42e1cfda7d3ae7fae3e3944a1f"
+        },
+        {
+          "path": "docs/architecture/target/16-command-acceptance-index.md",
+          "before_sha256": "8cee808535649d4ffd741c375d91bf4b888cfb24527394780d482922084ac4e0",
+          "after_sha256": "250afe8fe5eae44d31e64c669461264002d6b7c5a4bd599c7929d9e5078c893b"
+        },
+        {
+          "path": "docs/architecture/target/17-terminology-glossary.md",
+          "before_sha256": "5ed3d600cff1a80b63c8051595bd486f0e5e5bc4954071d4426231e357da6bdc",
+          "after_sha256": "4ebb311c9161b27c26e129a29500a8b707a372e0577ee1f28cbf0f2d58b07a1c"
+        },
+        {
+          "path": "docs/architecture/target/data/business-modules.json",
+          "before_sha256": "471dc2f77ad6e3552266184900bbbfc09fbf97abeeb16b1cd71e60b46c299e6b",
+          "after_sha256": "dec9a1a28c904ca2afffa26427e8b95f1887dd5af5dd438c0b02a551d18c9cde"
+        },
+        {
+          "path": "docs/architecture/target/data/crosscutting-modules.json",
+          "before_sha256": "f5dfac567eaef86da64018d90d893cdc49bd0b4f840d44082a85139bc1e62ae1",
+          "after_sha256": "bcff7e64661e54601e17956be0681c6a202f650a7dd8259849a02f65afa85b02"
+        },
+        {
+          "path": "docs/architecture/target/data/terminology-glossary.json",
+          "before_sha256": "8eef4545d8858bcb8ca2ec5f57fb3bb0e87d9d9e8f76557470034ad153f016d2",
+          "after_sha256": "91aa236a1704c30a8d7f16cc04c0f1baf028b5e17414961896321836e60490e1"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/c01-core-hcm-concepts.mmd",
+          "before_sha256": "ed2fc374bb7b5d2e1510be16707a8799499a71e9a1396277e7f0800bec922706",
+          "after_sha256": "9920019762cee6816b9cbb2bd59fcb8efa4cd183857d98951aae84715b4b4e17"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/c01-core-hcm-concepts.svg",
+          "before_sha256": "af9f4c80c8ebb1ad7e1e74a576f64928cd5303e1f7527563aa4ba693ce9c6a21",
+          "after_sha256": "795d1965927718317959a7c353a09154a923acba0494a94b02390133510a77ef"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/c05-reference-access-concepts.mmd",
+          "before_sha256": "363de7c09be5e60fa82d40245161e73021cb3ed5b04b13174fde524ebf5de652",
+          "after_sha256": "e04836804c6c1697e6c7ea50ad74a9b62ee9956e97fb97d73814fb838bf0d73e"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/c05-reference-access-concepts.svg",
+          "before_sha256": "936bec1a975af990aca33fddba711d7cfc4442597f8feca152ecad2b451abf51",
+          "after_sha256": "303e4cfe934ad13a10bdf326a1b963b9e546a97118324da89afab6fc8ab1832b"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/e01-person-employment.mmd",
+          "before_sha256": "2e01b338b23005c1ffc8f0f3d78ad6fe363f24a8141729ba5d80948b5f49cfd0",
+          "after_sha256": "13ddd0dfdca5d8bdaea78ddc4903d19827b71f0f1ed792e2c56d9a993d9e2a3e"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/e01-person-employment.svg",
+          "before_sha256": "194d95fa05f461cafa963e3531f95edce3b349e0a49f85749b026dbbf2a8b47c",
+          "after_sha256": "df5da5f4ac0b70bc9f2a036f9a6bf9c1d57bc05c759fed836f9e38309238499d"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/m02.mmd",
+          "before_sha256": "1cd968feaa81d398cb2ce4b808b5fbb2a50dadbcce32b58872c34b0c402496d1",
+          "after_sha256": "8fc7506cd71f20b681b31e6273c90b7bb7652eaa0a524a53d5a8e2752b2f310d"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/m02.svg",
+          "before_sha256": "cd10511767aff553e55a8a8fcb68a2c8884e6facfee6dd4ee578554f4cc660c0",
+          "after_sha256": "0f0c0664fcf3211f299700f84941d0842c7ae407f136562981b47ae742ede4eb"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/m04.mmd",
+          "before_sha256": "037ac970d5d2ea8bdbdd414f5da2805b3a9f7fd9326cc3ca64cac12b16635173",
+          "after_sha256": "a48326f72cae658cf1e132942f6df27a624e32e64a6d7fe51749f6cb51e0923f"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/m04.svg",
+          "before_sha256": "f2132d7ca54373018164541ac8561d4337693275a5465a332439f1acec65fc5f",
+          "after_sha256": "3d15552404e348f0c41783438db59698ad7a921dcea8a45bd7ebd5951a565c64"
+        },
+        {
+          "path": "docs/architecture/target/modules/m02.md",
+          "before_sha256": "f6768dec03938461e196234a76ddaf79cf113bbaa72efac7feae3dc63f4d0086",
+          "after_sha256": "3406a3607d8791de4152344e31e3f8b2808efc08c3a40683e534f24a135177ef"
+        },
+        {
+          "path": "docs/architecture/target/modules/m04.md",
+          "before_sha256": "d1ec69fda494c9e72a448a36c378e58d976ee27361088c3412933c925f2059e4",
+          "after_sha256": "e5131805754c3102cd1bfeeb7cff42b1794c650e797d44e73daeee97ae381d95"
+        },
+        {
+          "path": "docs/architecture/target/modules/m15.md",
+          "before_sha256": "9668eae3f6fdbd1e2e36361a680886317587239f2eefff1d6ce9c7199ac17f1b",
+          "after_sha256": "9d226d8ae4dd074c0505d625b234a55d5ebe8c72c81dedc91d57b91d18f25c83"
+        },
+        {
+          "path": "docs/architecture/target/modules/x02.md",
+          "before_sha256": "d47978193ed08e70f93a5e2b573a04c2421934df820bed02f79c2563e46e6386",
+          "after_sha256": "195c4995ee1d14577306bce10e7b12fc28df57b4f722c50834b3b7b892960cba"
+        },
+        {
+          "path": "docs/architecture/target/modules/x03.md",
+          "before_sha256": "3be44c5f1863fc0e6929446b889df6d38859d6383f22d671e5c95c2dd19a12f7",
+          "after_sha256": "80786df64db9671db08b617f33fb60466b5a8220dc198b3f7fb8cd852bfe8f5d"
+        },
+        {
+          "path": "docs/architecture/target/modules/x06.md",
+          "before_sha256": "bbda92431e48f940bbb1319f67004796ce0eeb8d24d312dff71d9f1057da7cef",
+          "after_sha256": "a94a836b377e8080167a3316f440d5af39c401bbd1d156223d87bc0524ae5fc9"
+        }
+      ]
+    },
+    {
+      "id": "CHNHCM-144",
+      "revision": 3,
+      "decision": "docs/specs/m02/144-business-unit-and-hr-management-area.md",
+      "base_commit": "ae9611564536b5fbca74c1db4e90b21bb6295e68",
+      "scope": "依 146 调整部门管理单元的动态继承、独立指定和全祖先校验。修订 HR 子范围固定上级、目录删除、任职例外到期及历史统计的取日和动作权限。",
+      "verification": "docs/verification/146-department-and-hr-scope-review.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/10-ddd-and-state-contracts.md",
+          "before_sha256": "f6463e58e6c75e95ec05a631956aa53d4912cd82698f7ddee8009b357b8c167d",
+          "after_sha256": "5ac675e0b531f3fb67d75a3d789ebada5be34fff624b20aae1c543ce6f122275"
+        },
+        {
+          "path": "docs/architecture/target/14-aggregate-catalog.md",
+          "before_sha256": "545575fa5b91fbd7fd786a0c01b25590647bbe42e1cfda7d3ae7fae3e3944a1f",
+          "after_sha256": "5bddde63ea9187d9465df43b797d5763da39226dee0d524ab0c0af7baa179105"
+        },
+        {
+          "path": "docs/architecture/target/data/business-modules.json",
+          "before_sha256": "dec9a1a28c904ca2afffa26427e8b95f1887dd5af5dd438c0b02a551d18c9cde",
+          "after_sha256": "db8b52d9c335c4ec7ccd3ba72ad7bada7c47c9a0e3734a6ff11fdb1a4b467512"
+        },
+        {
+          "path": "docs/architecture/target/data/crosscutting-modules.json",
+          "before_sha256": "bcff7e64661e54601e17956be0681c6a202f650a7dd8259849a02f65afa85b02",
+          "after_sha256": "c4e05f66965e3c6f02b820376609ce253c88a0c69c13ab3f5846351c612963b5"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/c01-core-hcm-concepts.mmd",
+          "before_sha256": "9920019762cee6816b9cbb2bd59fcb8efa4cd183857d98951aae84715b4b4e17",
+          "after_sha256": "8833369bebf53dd98bf6a52a1c4fccbd36e300462f822762ad2ed335e39920da"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/c01-core-hcm-concepts.svg",
+          "before_sha256": "795d1965927718317959a7c353a09154a923acba0494a94b02390133510a77ef",
+          "after_sha256": "0bd488088d6defc2b6e1dfdd3a33ab3059677fe35e2b563ca5064310ee247003"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/e01-person-employment.mmd",
+          "before_sha256": "13ddd0dfdca5d8bdaea78ddc4903d19827b71f0f1ed792e2c56d9a993d9e2a3e",
+          "after_sha256": "186086de566e3c0b57b29310f146f7288c77cc226c86e22e30bccef8bb47996c"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/e01-person-employment.svg",
+          "before_sha256": "df5da5f4ac0b70bc9f2a036f9a6bf9c1d57bc05c759fed836f9e38309238499d",
+          "after_sha256": "4ae14abd82344eb559a26b3eb6787e7b7e8b113041eb16d12bbc388462df82b4"
+        },
+        {
+          "path": "docs/architecture/target/modules/m02.md",
+          "before_sha256": "3406a3607d8791de4152344e31e3f8b2808efc08c3a40683e534f24a135177ef",
+          "after_sha256": "83cb9d2695d485507e5bbdd85fb37ba268c66d20ea2721e6ae6c1f933eac7bd8"
+        },
+        {
+          "path": "docs/architecture/target/modules/m04.md",
+          "before_sha256": "e5131805754c3102cd1bfeeb7cff42b1794c650e797d44e73daeee97ae381d95",
+          "after_sha256": "76087dde766599f917f502b598aa142bd79d58e7164bbf69641666cc9c2064dc"
+        },
+        {
+          "path": "docs/architecture/target/modules/x03.md",
+          "before_sha256": "80786df64db9671db08b617f33fb60466b5a8220dc198b3f7fb8cd852bfe8f5d",
+          "after_sha256": "2d2c8c5d1fbe23cf3ffbbe55f449693813b1c5e293e00c957968ca70aee0fb62"
+        },
+        {
+          "path": "docs/architecture/target/modules/x06.md",
+          "before_sha256": "a94a836b377e8080167a3316f440d5af39c401bbd1d156223d87bc0524ae5fc9",
+          "after_sha256": "aab7c35d5ee4fa14acc289866f5ba0adad562c305373cd7411b9fc260fff17ee"
+        }
+      ]
     }
   ]
 }
