@@ -141,15 +141,15 @@
       "status": "active",
       "type": "decision",
       "modules": [],
-      "scope": "建仓、规格、垂直实现、验收及交付能力的阶段口径，含手工验收样本与环境更新、资源收尾与持久数据保留。",
+      "scope": "建仓、规格、垂直实现、验收及交付能力的阶段口径，含方案与实施后的独立评审、手工验收样本与环境更新、资源收尾与持久数据保留。",
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-27",
-        "reviewer": "Codex 主代理（合同与实测复评）",
-        "scope": "第 4.3 节手工验收样本的业务日、角色、预期及到期复查，含当前与未来首聘及推荐五级部门分支。",
+        "date": "2026-12-08",
+        "reviewer": "D 原定时会话 Codex（独立评审）",
+        "scope": "本次送审方案 V2，涉及计划方案与实施后独立评审的适用时点、逐轮修复和退出条件。方案三轮的原件见报告第 2 节，实际交付另评。",
         "result": "accepted",
-        "evidence": "docs/verification/405-list-standards-review.md"
+        "evidence": "docs/verification/003-independent-review-rounds.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -193,11 +193,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-04",
-        "reviewer": "Codex（本次自审）",
-        "scope": "复核第 2.1 节六个固定分支长期主线的登记与调整，并按用户指定分工、316、012、015 和两份跨对象调查复核第 2.2 节及 F 的机器登记。",
+        "date": "2026-12-08",
+        "reviewer": "D 原定时会话 Codex（独立评审）",
+        "scope": "本次送审方案 V2，涉及派工与合并时核对适用阶段的评审与候选。方案三轮的原件见报告第 2 节，实际交付另评。",
         "result": "accepted",
-        "evidence": "docs/verification/514-cross-object-standardization-rounds.md"
+        "evidence": "docs/verification/003-independent-review-rounds.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -558,11 +558,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex（本次自审）",
-        "scope": "第 9 节受限报告可定位的标题及真实 id，核对注释、代码示例和历史原件链接。",
+        "date": "2026-12-08",
+        "reviewer": "D 原定时会话 Codex（独立评审）",
+        "scope": "本次送审方案 V2，涉及编号文档的仓内报告与逐轮评审原件的对应。方案三轮的原件见报告第 2 节，实际交付另评。",
         "result": "accepted",
-        "evidence": "docs/verification/137-candidate-multiround-review.md"
+        "evidence": "docs/verification/003-independent-review-rounds.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -34995,6 +34995,45 @@
         "limitations": [
           "本轮重跑主线独立库与定向用例。历史备份和固定环境按各域定稿报告追溯，部分原件保存在仓外。"
         ]
+      },
+      {
+        "path": "docs/verification/003-independent-review-rounds.md",
+        "related_documents": [
+          "CHNHCM-003",
+          "CHNHCM-005",
+          "CHNHCM-014"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-08",
+        "base_commit": "b71c81838a82f2acbbf646885dd97f38f09bd193",
+        "working_tree": "dirty",
+        "change_description": "将计划方案与实施后的独立评审、逐轮整改、连续轮数与退出判定写入权威规范和使用入口。",
+        "environment": "D 的独立交付工作树，本次编写会话与 D 原定时评审会话分别留证。",
+        "scope": "003 规范、005 和 014、根入口、评审技能、计划与验证模板及 D 的在办派工。",
+        "results": [
+          {
+            "check": "计划方案独立评审",
+            "result": "passed",
+            "evidence": "docs/verification/003-independent-review-rounds.md"
+          },
+          {
+            "check": "治理回归、登记链接、根入口限额及差异检查",
+            "result": "passed",
+            "evidence": "docs/verification/003-independent-review-rounds.md"
+          },
+          {
+            "check": "实施后独立评审",
+            "result": "not_run",
+            "evidence": "docs/verification/003-independent-review-rounds.md"
+          }
+        ],
+        "limitations": [
+          "纯治理文档交付，各在办产品任务的验证及评审由原单记录。"
+        ],
+        "purpose": "governance",
+        "conclusion": "V2 方案三轮通过，首轮普通问题已独立复核，实际交付候选待评。",
+        "evidence_access": "repository"
       }
     ]
   },
