@@ -2356,6 +2356,44 @@
       ]
     },
     {
+      "key": "accountingPeriod",
+      "module": "M15",
+      "name": "会计期间",
+      "model": "业务对象／业务记录",
+      "entry": "payroll",
+      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 成本与过账",
+      "unit": "客户实例内的一个会计月，每次开放或关闭追加一条状态",
+      "identity": "客户实例与会计月",
+      "dates": "按会计月开关。工资成本凭证分别保留工资所属月和实际过账月。",
+      "state": "delivered",
+      "contract": "docs/architecture/target/modules/m15.md",
+      "evidence": [
+        "docs/verification/226-payroll-settlement.md",
+        "docs/verification/514-catalog-adoption.md"
+      ],
+      "slices": [
+        "成本调整与过账回执"
+      ],
+      "verifiedScope": "按月开放、关闭期间，核对原工资凭证与后继调整凭证各自引用的过账月。",
+      "roles": "获成本过账权限的经办人从可见的工资结果办理期间开关。",
+      "entrySummary": "在工资工作台选择任职和工资期，进入「工资封存与更正」，由已确认的工资结果打开「成本与过账」。",
+      "lifecycle": "每次开关追加该月的状态。同一客户实例的工资结果共用该月状态，成本凭证引用过账月。",
+      "selection": "选一份已确认工资和一个会计月，按月核对开关及相应的成本凭证。",
+      "reviewConditions": "原期关闭后，核对调整所用的开放月份，以及原凭证保留的过账月。",
+      "pageSource": "apps/web/src/features/payroll/Fulfillment.tsx",
+      "serverSource": "internal/contexts/cost/infra/postgres/journal.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_settlement_integration_test.go",
+          "name": "TestContinuousSettlement226"
+        },
+        {
+          "file": "tests/e2e/object-catalog.spec.ts",
+          "name": "目录按中文名定位年度奖金拨付与会计期间"
+        }
+      ]
+    },
+    {
       "key": "payrollJournal",
       "module": "M15",
       "name": "工资成本凭证",
@@ -2758,6 +2796,45 @@
         {
           "file": "internal/bootstrap/annual_bonus_integration_test.go",
           "name": "TestAnnualBonusToPayable"
+        }
+      ]
+    },
+    {
+      "key": "bonusFunding",
+      "module": "M09",
+      "name": "年度奖金拨付",
+      "model": "业务对象／业务记录",
+      "entry": "bonusCycle",
+      "menu": "薪酬管理 → 调薪与奖金周期 → 选定年度奖金周期 → 登记拨付额度",
+      "unit": "在选定的年度奖金周期登记一笔拨付原号及金额",
+      "identity": "客户实例与拨付原号",
+      "dates": "拨付归入所选年度奖金周期，可用预算按该周期的实拨、部门调拨和已占用金额计算。",
+      "parent": "bonusCycle",
+      "state": "delivered",
+      "contract": "docs/specs/m09/222-compensation-cycle-allocation.md",
+      "evidence": [
+        "docs/verification/223-annual-bonus.md",
+        "docs/verification/514-catalog-adoption.md"
+      ],
+      "slices": [
+        "年度奖金名单、硬预算及逐人授予"
+      ],
+      "verifiedScope": "按原号登记拨付，核对所属周期、拨付金额与占用后的可用预算。",
+      "roles": "获授权的奖金预算经办人登记拨付，按当前权限查阅周期预算。",
+      "entrySummary": "打开年度奖金工作表，选择「登记拨付额度」，填写拨付原号和本次拨付金额。",
+      "lifecycle": "一个周期可分多笔拨付，同一客户实例内的拨付原号只能使用一次。",
+      "selection": "选择仍可办理预算的年度奖金周期，核对拨付原号和金额。",
+      "reviewConditions": "多笔拨付分别保留原号。核对部门调拨和奖金占用后的周期余额。",
+      "pageSource": "apps/web/src/features/compensation/BonusCycles.tsx",
+      "serverSource": "internal/contexts/compensation/infra/postgres/bonus_cycle.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/annual_bonus_integration_test.go",
+          "name": "TestAnnualBonusToPayable"
+        },
+        {
+          "file": "tests/e2e/object-catalog.spec.ts",
+          "name": "目录按中文名定位年度奖金拨付与会计期间"
         }
       ]
     },

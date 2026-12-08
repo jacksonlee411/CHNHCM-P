@@ -3639,11 +3639,11 @@
       "scope": "规定奖金与调薪周期的日期、名单、预算预占、逐行授予、修订及失败重办。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 按用户确定的四项设计复验",
-        "scope": "名单换版至首次授予、目标组成项与个人基薪原采用、两种增资预算及同日一份后继基本工资。",
+        "date": "2026-12-08",
+        "reviewer": "E（wt-dev-e，独立评审）",
+        "scope": "年度奖金拨付的客户实例与拨付原号、所属周期、正常菜单及预算现权，核对实拨和授予占用。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-core-decisions.md"
+        "evidence": "docs/verification/514-funding-period-catalog.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4320,11 +4320,11 @@
       "scope": "跨模块选择业务对象、受控参考对象、轻量词表、规则配置与产品枚举，区分事实登记、辅助资料与业务决定，按单项要求确定发生日或持续期间，约定轻量配置的维护、采用、成本验证及演进。普通目录按单个选用区间与资料修订分别维护。产品类型登记涵盖可跨部署复用的业务、实现和验证列。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-01",
-        "reviewer": "Codex 按用户决定复核现行合同与实现基线",
-        "scope": "当前及按日目录的单个选用区间、资料版本、原采用和真实空档，以及 406 全部 45 类的适用性。",
+        "date": "2026-12-08",
+        "reviewer": "E（wt-dev-e，独立评审）",
+        "scope": "年度奖金拨付的父键及唯一身份、会计期间的独立身份、同月共享状态及凭证过账月引用。",
         "result": "accepted",
-        "evidence": "docs/verification/213-backoffice-maintenance-design-review.md"
+        "evidence": "docs/verification/514-funding-period-catalog.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5217,11 +5217,11 @@
       "scope": "长期追踪业务对象目录、页面设计、交互与用语的跨对象调查。维护稳定问题编号、保留差异、对象归属、实施计划与复验依据。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-04",
-        "reviewer": "Codex（方案及实施自审）",
-        "scope": "02、06、07、13–17 按原编号复验及关闭。",
+        "date": "2026-12-08",
+        "reviewer": "E（wt-dev-e，独立评审）",
+        "scope": "第 08、09 项产品登记、现权与正常办理，独立奖金和跨月凭证样本、4386 原址及逐轮复核。",
         "result": "accepted",
-        "evidence": "docs/verification/516-cross-object-maintenance.md"
+        "evidence": "docs/verification/514-funding-period-catalog.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -34098,6 +34098,56 @@
         ],
         "limitations": [
           "独占环境使用合成样本，故障与延迟用可控应答。持久环境按既有角色和既有样本复查。"
+        ]
+      },
+      {
+        "path": "docs/verification/514-funding-period-catalog.md",
+        "related_documents": [
+          "CHNHCM-514",
+          "CHNHCM-316",
+          "CHNHCM-222",
+          "CHNHCM-226"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-08",
+        "base_commit": "076f99abd4aa735e8c11af061b4e3d27a5d57aed",
+        "working_tree": "clean",
+        "change_description": "按 #106 方案 V2 登记年度奖金拨付与会计期间，核对现权、历史原件、合成样本与 4386 原址。",
+        "environment": "F 独占 PostgreSQL 与 Chromium，桌面 100%、原生 200%；F 固定手工环境 4386。",
+        "scope": "514 第 08、09 项的产品登记、办理权限、拨付与关期、原址和两阶段独立评审。",
+        "purpose": "acceptance",
+        "conclusion": "方案首轮两项发现均已复核销项。两类登记、现权、业务样本及 4386 原址通过验收。E 在固定候选完成三轮实施后独评，各轮重大 0、普通 0，未结 0。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "方案三轮独立评审及首轮整改复核",
+            "result": "passed",
+            "evidence": "docs/verification/514-funding-period-catalog.md"
+          },
+          {
+            "check": "同构建的两类目录、五种资格、独立奖金样本、关期拒绝及调整凭证的原行引用",
+            "result": "passed",
+            "evidence": "docs/verification/data/514-standardization-rounds/08-09-product.json"
+          },
+          {
+            "check": "4386 原址、两种角色、原人员书签和十表内容摘要",
+            "result": "passed",
+            "evidence": "docs/verification/514-funding-period-catalog.md"
+          },
+          {
+            "check": "实施后三轮独立评审及逐轮结论，覆盖三个新库、菜单、键盘返回、跨月凭证、原角色与既存书签",
+            "result": "passed",
+            "evidence": "docs/verification/514-funding-period-catalog.md"
+          },
+          {
+            "check": "受评候选本地正式预检，生成物、两个数据库升级和十个浏览器前置用例",
+            "result": "passed",
+            "evidence": "docs/verification/514-funding-period-catalog.md"
+          }
+        ],
+        "limitations": [
+          "4420 使用 C 已留存的历史原件。4386 按 D 核定的原库兼容版本核查，完整办理在独占实例验证。"
         ]
       },
       {
