@@ -1,5 +1,7 @@
 # CHNHCM-223 具名工资组封存与工资单发布职责的授权验证
 
+## 1 授予与旧库实测
+
 [#117](https://github.com/jacksonlee411/CHNHCM-P/issues/117) 以 `main@4c177ec1` 为基线。A 验证「设置 → 安全管理」发布角色、选择薪资责任主体与工资定义、按具名组授予职责和 X03 事务内的当前判定。C 接续工作台和两端联验，按候选及原封存号核对无金额段、奖金、多任职、更正和重送。[C 的原件基线](https://github.com/jacksonlee411/CHNHCM-P/issues/117#issuecomment-7521931702) · [两端调用合同](https://github.com/jacksonlee411/CHNHCM-P/issues/117#issuecomment-7522161079)
 
 | 一次性 PostgreSQL 中的办理 | 预期和实际 |
@@ -10,7 +12,7 @@
 
 X03 实库用例和正常菜单用例使用独立的临时库。固定验收库沿用原有版本，本批次的样本原号仅存在于一次性验证期间。[角色、授予与原号](../../internal/bootstrap/payroll_group_settlement_access_integration_test.go) · [旧账本与修订对账](../../internal/bootstrap/payroll_group_settlement_upgrade_integration_test.go) · [正常菜单](../../tests/e2e/payroll-attribution-workflow.ts)
 
-## 交付交界和首次失败
+## 2 工资端接入前的行为和首次失败
 
 C 接入前，使用同时具备纯甲整笔读权、试算权及相应甲组动作的经办人。A 的 X03 在具体三元组上允许动作，现有 M10 确认候选返回 403、(0,0)，经企业职责封存后按同一原号发布仍为 403、(1,0)。第 1 轮独立复验还从工资工作台查到确认和发布标志均关闭，准备、确认、取消及发布四项均得 403。独立样例的候选为 `ebe10e3a-e3d0-443d-96fd-dcc9a993abae`，企业封存原号为 `cb84d597-e952-4b4c-81ca-f688a6bf23d4`。
 
@@ -18,8 +20,8 @@ PostgreSQL 执行了首版 00114，sqlc 生成阶段仍报 `valid_permission` �
 
 两个固定入口的原页面请求均返回 HTTP 200，4627 为「角色」、4631 为「授权」。#117 的授权范围将持久库更新留待另行授权。上述工单样本、升级与办理计数均来自一次性库。[原 036 固定验收与原件](036-payroll-group-authorization.md#t04-acceptance)
 
-## 实施后独立评审
+## 3 实施后独立评审
 
 第 1 轮受评 `d91d17c4`。评审者未参与本次实施，重新核对原职责绑定、旧库迁移和中间版本工资入口。重大 1 项，两项动作的 SQL 可在 PostgreSQL 安装，但 sqlc 无法重新生成产物，已在 `8f388fcc` 独立复核。普通 2 项，双组详情的浏览器断言按真实字段累核，实质合同修订在 028、032 登记中引用本报告，旧 036 记录按原基线保存。本轮连续无重大计数为 0。
 
-独立评审另从安全管理 API 尝试按计薪归属发放发布成员日历，返回 400，角色版本数保持 288。原提交号 `dc88837d-2096-40d5-841a-fbab303830d8`。前次 028、032 语义审阅按原报告查回。[028 先前审阅](033-grant-form-keyboard.md) · [032 先前审阅](035-authorization-scope-design-review.md)
+独立评审另从安全管理 API 尝试发布按计薪归属的成员日历角色，返回 400，角色版本数保持 288。原提交号 `dc88837d-2096-40d5-841a-fbab303830d8`。前次 028、032 语义审阅按原报告查回。[028 先前审阅](033-grant-form-keyboard.md) · [032 先前审阅](035-authorization-scope-design-review.md)
