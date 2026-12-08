@@ -5491,6 +5491,24 @@
       }
     },
     {
+      "id": "CHNHCM-319",
+      "title": "跨业务管理单元的 HR 服务移交、定薪与统计实施计划",
+      "path": "docs/plans/319-hr-service-transfer-and-pay.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 统筹与集成",
+      "owner": null,
+      "status": "in_review",
+      "type": "plan",
+      "modules": ["M02", "M04", "M09", "M10", "X02", "X03", "X06"],
+      "scope": "六分支分批实施部门管理归属继承、HR 服务目录、关系及任职移交、范围授权、薪酬计划适用及工资原采用，以及首份获权服务范围报告。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": "not_started",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-227",
       "title": "薪酬与适用配置二十五列关系化实施计划",
       "path": "docs/archive/plans/227-compensation-relations.md",
