@@ -26,7 +26,7 @@
 
 | 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
 | --- | --- | --- | --- |
-| [319 跨业务管理单元的 HR 服务移交、定薪与统计实施计划](../../plans/319-hr-service-transfer-and-pay.md) | in_review | not_started | 原位 |
+| [319 跨业务管理单元的 HR 服务移交、定薪与统计实施计划](../../plans/319-hr-service-transfer-and-pay.md) | active | not_started | 原位 |
 
 <a id="catalog-review"></a>
 
@@ -47,7 +47,6 @@
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
 | [144 业务管理单元与HR管理范围业务规则](../../specs/m02/144-business-unit-and-hr-management-area.md) | in_review | — | 原位 | [§1 业务管理单元、HR管理范围和HR管理子范围的产品名称 → 015](../015-terminology-naming.md#m02-management-scope-names) |
 | [224 薪酬与工资全流程页面原型图册](../../specs/m09/224-compensation-payroll-prototypes.md) | in_review | — | 原位 | — |
-| [319 跨业务管理单元的 HR 服务移交、定薪与统计实施计划](../../plans/319-hr-service-transfer-and-pay.md) | in_review | not_started | 原位 | — |
 
 <a id="catalog-closed"></a>
 
@@ -159,7 +158,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（126）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（135）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（27）](#evidence-governance)
+[业务验收（126）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（136）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（27）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -396,6 +395,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 319、144、146、223 | [CHNHCM-319 HR 服务移交、定薪与统计方案独立评审](../../verification/319-hr-service-transfer-plan-review.md) | 2026-12-09 定稿 | 三轮方案独评，首次发现重大一项、普通四项，全部经修复和独立复核关闭，最后连续两轮无重大。产品实施待启动。 | 本仓报告 |
 | 144、146、118、120、121、223、507、512 | [CHNHCM-144 业务管理单元与HR管理范围规范交付核对](../../verification/144-hr-management-area-delivery.md) | 2026-12-08 定稿 | 规范文档交付通过四轮独立评审。两项重大和五项普通问题已闭环。末两轮连续无重大。HR 服务与部门继承按目标规则另行实施。 | 本仓报告 |
 | 316、015、118、506、035、221 | [CHNHCM-316 部门、业务管理单元与HR管理范围的规范及架构评估](../../verification/316-management-scope-architecture-assessment.md) | 2026-12-07 定稿 | 建议把归属建模准则归入 316，HR 服务目录和实际归属分别归 M02、M04。144 尚属独立候选，工资按组查询、试算已有证据，按组封存与发布另属建议。 [后续记录](../../verification/144-current-contract-alignment.md) | 本仓报告，部分原件需权限 |
 | 146、144、117、118、119、120、121、035、506 | [CHNHCM-146 部门管理归属与 144 整改核对](../../verification/146-department-and-hr-scope-review.md) | 2026-12-07 定稿 | 动态沿用上级或独立指定且排除全部祖先，分别核对传播与冲突；144 四项审查问题已有明确合同预期。此次为文档修订。 [后续记录](../../verification/144-hr-management-area-delivery.md) | 本仓报告 |
