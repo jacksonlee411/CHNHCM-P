@@ -1662,15 +1662,64 @@ for(const [width,height] of desktopViewports) {
     test.setTimeout(160000);await signIn(page);const sample=await seed(page);
     await ensureJobOnlyPolicy(page, 'hire');
     await page.setViewportSize({width,height});await recruitingJourney(page,sample);
-    const offerPath = new URL(page.url()).pathname;
-    const release = await holdRead(page, url => url.pathname === '/api/v1' + offerPath + '/hire-handoff');
+    const offerPath = '/api/v1' + new URL(page.url()).pathname;
+    const current = await request(page, 'GET', offerPath);
+    expect(current.status).toBe(200);
+    expect(current.body.status).toBe('accepted');
+    const issued = current.body.revisions.find((r: {operation: string}) => r.operation === 'issue');
+    expect(issued.businessDate).toBe('2027-04-01');
+    expect(issued.version).not.toBe(current.body.version);
+    const history = page.getByRole('button', { name: '2027-04-01 · 发出录用', exact: true });
+    const acceptedHandoff = (url: URL) => url.pathname === offerPath + '/hire-handoff' &&
+      url.searchParams.get('sourceVersion') === current.body.version;
+    async function openIssued(click: () => Promise<void>) {
+      const [detail] = await Promise.all([
+        page.waitForResponse(r => {
+          const url = new URL(r.url());
+          return url.pathname === offerPath && url.searchParams.get('sourceVersion') === issued.version;
+        }, {timeout: 10_000}),
+        click(),
+      ]);
+      expect(detail.status()).toBe(200);
+      expect(await detail.json()).toMatchObject({id: current.body.id, version: issued.version, status: 'issued'});
+      await expect(page.getByText('已发出', {exact: true})).toBeVisible();
+    }
+    const release = await holdRead(page, acceptedHandoff);
     await page.reload();
-    await clickWhileReadCompletes(
-      page.getByRole('button', { name: '2027-04-01 · 发出录用', exact: true }),
-      release,
+    await openIssued(() => clickWhileReadCompletes(
+      history, release,
       page.getByText('仅按职务不能指定岗位', { exact: true }),
-    );
-    await expect(page.getByText('已发出', {exact:true})).toBeVisible();
+    ));
+
+    // Deliver the accepted version's actual handoff response after the issued version is open.
+    let fetched!: () => void, deliver!: () => void;
+    const captured = new Promise<void>(resolve => { fetched = resolve; });
+    const gate = new Promise<void>(resolve => { deliver = resolve; });
+    await page.route(acceptedHandoff, async route => {
+      const response = await route.fetch();
+      fetched();
+      await gate;
+      await route.fulfill({response});
+    });
+    try {
+      await page.getByRole('status').getByRole('button', {name: '返回当前录用'}).click();
+      await expect(page.getByText('已接受', {exact: true})).toBeVisible();
+      await captured;
+      await openIssued(() => history.click());
+      const late = page.waitForResponse(r => acceptedHandoff(new URL(r.url())));
+      deliver();
+      const response = await late;
+      expect(response.status()).toBe(409);
+      expect(await response.json()).toMatchObject({code: 'M03_POLICY_CONFLICT'});
+      await expect(page).toHaveURL(url => url.searchParams.get('sourceVersion') === issued.version);
+      await expect(history).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByText('已发出', {exact: true})).toBeVisible();
+      await expect(page.locator('.record-control-actions').getByRole('button')).toHaveCount(0);
+      await test.info().attach('录用历史与迟到交接', {contentType:'application/json',
+        body:JSON.stringify({offer:current.body.id, accepted:current.body.version, issued:issued.version, handoffStatus:response.status()})});
+    } finally {
+      deliver();
+    }
   });
 }
 test('M05 录用预留与本人接受 原生200%',async()=>{await native200(recruitingJourney)});

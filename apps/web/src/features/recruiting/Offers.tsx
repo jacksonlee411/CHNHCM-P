@@ -638,16 +638,6 @@ export function OfferDetail({
                 </ObjectDetailSection>
               )}
               {!op && (
-                <OfferHireHandoff
-                  key={JSON.stringify([session.subjectId, item.id, item.version, !!revision])}
-                  item={item}
-                  session={session}
-                  historical={!!revision}
-                  actionSlot={handoffActions}
-                  refresh={view.refresh}
-                />
-              )}
-              {!op && (
                 <ObjectDetailSection title="办理历史">
                   {item.revisions?.map((r) => (
                     <Button
@@ -667,6 +657,16 @@ export function OfferDetail({
                     </Button>
                   ))}
                 </ObjectDetailSection>
+              )}
+              {!op && (
+                <OfferHireHandoff
+                  key={JSON.stringify([session.subjectId, item.id, item.version, !!revision])}
+                  item={item}
+                  session={session}
+                  historical={!!revision}
+                  actionSlot={handoffActions}
+                  refresh={view.refresh}
+                />
               )}
             </ObjectForm>
           )}
