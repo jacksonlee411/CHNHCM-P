@@ -65,3 +65,18 @@ E 另从非空旧库副本选一份曾按原合同正常办理、尚无服务归
 各批从正常菜单核对 1440×900、100% 桌面和键盘操作，关键移交、授撤、定薪及报表路径另测原生 200%。新增按日对象验证首次日期、原值更正、取消与返回原行，已有执行者可按当前历史权查回原修订。涉及模型迁移的分支用隔离的非空旧库验证升级、重入和数据对账。B 对受影响的查询、选择、写入按原批准场景记录分母、首败、P95 和同条件复验。既有容量超标在 125/143 续办，新功能的权限、历史和数据正确性逐项核验。[共享页面](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix) · [按日接入矩阵](../specs/m02/121-dated-object-admission-matrix.md) · [容量与协作](../governance/005-branches-and-documents.md#6-并行开发与跨主机协作)
 
 方案交付与各批实施后分别按 003 逐轮独评，每阶段至少三轮，最后连续两轮无重大，所有发现均经修复和独立复核。实施分支回报基线、实际入口、首败、修版与复验，按影响运行本地检查。D 在各源分支直达 main 的最终 PR 核对标题、quality、integration、browser 及所选分片。C 和其他原环境保管分支按各自原址交回旧书签与本批新样本，临时资源由建立分支收尾。合成资料足以验收本阶段产品行为。本计划的执行状态与产品实测分别登记。[003 独立评审](../adr/003-implementation-stages.md#independent-review-rounds) · [137 检查](../governance/137-actions-and-validation.md) · [017 环境保管](../guides/017-local-bu-development.md)
+
+## 6 启动与原单
+
+2026-12-09 用户授权启动本批，由 D 发布任务并通知各固定分支。方案阶段受评版本及当时的工作状态见第 2 节和[逐轮评审记录](../verification/319-hr-service-transfer-plan-review.md)。开工基线为 `main@071f3247570be0119daa4bba1127f6863a5ac45f`，该主线已通过检查。#117 已完成 4380 原址升级和工资组办理复验，C 从已验原件开展本批工资回归。B 的容量原单 #98 继续按原排程执行。[启动通知及 D 领单](https://github.com/jacksonlee411/CHNHCM-P/issues/103#issuecomment-7534948616) · [开工基线检查](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/48186371687) · [C 原址回执](https://github.com/jacksonlee411/CHNHCM-P/issues/117#issuecomment-7534156045) · [A、B 用机通知](https://github.com/jacksonlee411/CHNHCM-P/issues/98#issuecomment-7534949273)
+
+| 责任分支 | 领单、实施和交付入口 | 首次交接 |
+| --- | --- | --- |
+| A | [#124 服务目录与服务归属报告](https://github.com/jacksonlee411/CHNHCM-P/issues/124) | 向 F、E 交真实目录身份、期间和原修订，报告从 E、F 取实际归属和授权。 |
+| B | [#125 部门跨 BU 继承及存量转换](https://github.com/jacksonlee411/CHNHCM-P/issues/125) | 向 A、E 交部门与任职 BU 可不同的原号，容量实绩另回 [#98](https://github.com/jacksonlee411/CHNHCM-P/issues/98)。 |
+| C | [#126 计划适用、定薪与工资采用](https://github.com/jacksonlee411/CHNHCM-P/issues/126) | 先备旧工资与显式条件，接同一任期的事实、权限及实际工资原行。 |
+| D | [#103 派工、依赖、PR 及原址核收](https://github.com/jacksonlee411/CHNHCM-P/issues/103#issuecomment-7534948616) | 协调 A、F → E，再由 C 和 A 分别办理工资与统计，B 独立交付。 |
+| E | [#127 工作关系及任职的服务移交](https://github.com/jacksonlee411/CHNHCM-P/issues/127) | 与 A、F 接通目录引用和授撤权，向 C、A 交可重读的任期与归属。 |
+| F | [#128 X03 服务范围授撤权](https://github.com/jacksonlee411/CHNHCM-P/issues/128) | 先接目录职责，再用具体的关系、任期、工资和报表原件与消费域联验。 |
+
+第 2 节所列 144 第 3 至 5 节条款按本批场景执行。A、E、F、C 分别在本域维护位置登记实际采纳条款、边界和证据，D 在对应工单核收。B 的部门职责按已采纳的 146 执行。各树以原会话回复记录实收时间和第一项工作，集成与产品实测以各自的候选、门禁和原号为准。[144 文稿交付](../verification/144-hr-management-area-delivery.md) · [各分支最新回报](https://github.com/jacksonlee411/CHNHCM-P/issues/103#issuecomment-7485841842)
