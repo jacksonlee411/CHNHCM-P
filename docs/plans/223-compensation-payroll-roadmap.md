@@ -79,7 +79,7 @@
 
 **按工资组封存与独立发布工资单。** 2026-12-08 批次 `D-20261208-223-514` 授权 A 牵头方案与验收样例，C 协评 M10。派单基线 `b71c8183` 已支持按计薪归属查询和试算，封存与发布分别使用企业范围动作。036 已验证分别撤去动作时相应新增记录为零。本节给出按组办理的接入条件和独立预期。D 在 C 完成录用报价至工资原采用的联验后另排产品接入。[方案原单 #107](https://github.com/jacksonlee411/CHNHCM-P/issues/107) · [报价链联验 #105](https://github.com/jacksonlee411/CHNHCM-P/issues/105) · [036 已验范围](../verification/036-payroll-group-authorization.md#t04-acceptance)
 
-#105 合入后，D 在 [#117](https://github.com/jacksonlee411/CHNHCM-P/issues/117) 派 A 牵头 X03、C 接入 M10。A 已交付供 C 接线的 [事务调用约定](https://github.com/jacksonlee411/CHNHCM-P/issues/117#issuecomment-7522161079)。本节保留两端联验的预期，授权端的迁移和实测见 [X03 实测](../verification/223-payroll-group-settlement-access.md)。
+#105 合入后，D 在 [#117](https://github.com/jacksonlee411/CHNHCM-P/issues/117) 派 A 牵头 X03、C 接入 M10。A 已交付供 C 接线的 [事务调用约定](https://github.com/jacksonlee411/CHNHCM-P/issues/117#issuecomment-7522161079)。本节保留两端联验的预期，授权端的迁移和实测见 [X03 实测](../verification/223-payroll-group-settlement-access.md)。 12 月 9 日起，F 从 A 接手 X03 合同，C 继续负责 M10 工资原件和事务接入。两端按同一候选和封存原号联验。[交接与分工](https://github.com/jacksonlee411/CHNHCM-P/issues/120) · [同笔工资的联验](https://github.com/jacksonlee411/CHNHCM-P/issues/117#issuecomment-7526673031)
 
 **两域怎样核同一笔工资。**
 
