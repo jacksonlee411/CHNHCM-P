@@ -6624,13 +6624,13 @@
         "format": "numbered",
         "status": "draft",
         "date": "2026-12-09",
-        "base_commit": "deaea2bcd0edb901837badd8e42df54ab0d450ff",
+        "base_commit": "14b282b9f61507dd4024201381bca4c438e77b2d",
         "working_tree": "clean",
-        "change_description": "M10 工资事务与工作台取原件核整笔，两端联验等待提供方合入。企业用例先在实施工作区运行，版本及范围见正文。",
+        "change_description": "C 在含 #118 的主线接入 M10，工资工作台按所选原号办理，Go 写事务取全部任职及原归属判定。保留原版联验与逐轮修订记录。",
         "environment": "wt-dev-c，一次性 PostgreSQL 18.6、Go HTTP 与 Chromium。4380 default、4420 annual-bonus-fixtures-c 从原工资书签复查。",
         "scope": "准备、确认、取消、独立发布，当前职责与整笔读取，存量原采用、重送和更正。",
         "purpose": "acceptance",
-        "conclusion": "旧 X03 拒绝按组封存角色，既有企业职责的四项实库和两档菜单回归通过。4380 与 4420 均可按原号查工资。按组正式写入待在含提供方的主线上验证。",
+        "conclusion": "F、C 和 D 按同一笔跨组工资的五个原号核实拒绝、封存、独立发布和重送计数。两档正常菜单与企业职责回归通过。4380 与 4420 均可按原号查工资。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6650,7 +6650,7 @@
           },
           {
             "check": "从含 X03 合同的主线按组授予后对回同一候选的拒绝、封存及发单计数。",
-            "result": "not_run",
+            "result": "passed",
             "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
           }
         ],
