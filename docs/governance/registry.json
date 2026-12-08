@@ -2975,11 +2975,11 @@
       "scope": "统一业务管理单元、HR管理范围、HR管理子范围的产品中文名，界定管理归属、服务移交、多任职、制度适用、授权与统计的唯一事实及验收场景。跨域对照按成员、日期和用途辨明公司主体角色、工资组、制度人群、办理名单及实施边界，评估 SAP 公司代码与 BU 的职责，以及财务核算单位映射或独立目录的引入条件。 对齐部门行政层级、关系基础归属与任职例外、按日授权、工资组分动作授权和外部总账映射，并标明产品现状。 部门继承按 146；明确 HR 子范围固定上层、目录删除、例外结束和历史披露。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-07",
-        "reviewer": "Codex 主代理按用户确认的业务决定核对",
-        "scope": "四项 HR 规则整改，及部门继承与服务归属各自的办理边界。",
+        "date": "2026-12-08",
+        "reviewer": "独立项目评审代理，未参与原稿、集成或整改",
+        "scope": "工单 #115 的规范文稿、跨文档授权反例、引用及登记。三项名称的单独采纳见 015。",
         "result": "accepted",
-        "evidence": "docs/verification/146-department-and-hr-scope-review.md"
+        "evidence": "docs/verification/144-hr-management-area-delivery.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -35503,16 +35503,26 @@
         ],
         "format": "numbered",
         "purpose": "review",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-08",
         "base_commit": "7e7e832efca3b70f9460e00d171b5bf7fbac8ae9",
-        "working_tree": "dirty",
-        "change_description": "以整合原稿与派单主线后的文稿为基线，登记本次校对、权限反例及独立复核。",
+        "working_tree": "clean",
+        "change_description": "分别核对原稿集成 7e7e832e、两轮整改 c0aaca5e 与 82d97128、术语登记 8dc9b13f，逐轮保存发现与复核结果。",
         "environment": "Vivobook，公共仓 wt-dev-b。",
         "scope": "144 规范、146 关联约束、现行与目标口径及必要的引用和索引。",
         "results": [
           {
             "check": "原稿集成、文档登记和链接、蓝图生成结果。",
+            "result": "passed",
+            "evidence": "docs/verification/144-hr-management-area-delivery.md"
+          },
+          {
+            "check": "第 1、2 轮首次评审，分别发现沿用上级后的部门读权冲突、关系有合同权时首份合同缺入口。",
+            "result": "failed",
+            "evidence": "docs/verification/144-hr-management-area-delivery.md"
+          },
+          {
+            "check": "前两轮整改独立复核及第三轮命名条款补登记。第 3、4 轮连续无重大问题，普通问题均已复核。",
             "result": "passed",
             "evidence": "docs/verification/144-hr-management-area-delivery.md"
           },
@@ -35525,7 +35535,7 @@
         "limitations": [
           "本次交付规范及其文档引用。HR 服务经办和部门继承的目标行为留待实施验证。"
         ],
-        "conclusion": "已核对原稿和主线集成，记录部门及关系合同的授权反例。文稿交付评审接续中。",
+        "conclusion": "规范文档交付通过四轮独立评审。两项重大和五项普通问题已闭环。末两轮连续无重大。HR 服务与部门继承按目标规则另行实施。",
         "evidence_access": "repository"
       }
     ]
