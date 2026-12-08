@@ -103,13 +103,21 @@ func Discover(s Snapshot, target string, buSeeds, parentSeeds []string) Dependen
 type QualificationError struct{ Code, DepartmentID, DependencyID, Start string }
 
 func (e *QualificationError) Error() string { return e.Code }
-func invalidRelation(code, id, dependency, date string) error {
+func invalidRelation(code, id, dependency, date string) *QualificationError {
 	return &QualificationError{code, id, dependency, date}
 }
 
 // Validate checks all boundary dates in the affected component. The database
 // supplies facts and locks; it does not decide dates, state, coverage or cycles.
 func Validate(ctx context.Context, s Snapshot, deps Dependencies) error {
+	return checkLegacyHierarchy(ctx, s, deps, "", func(conflict *QualificationError, _ string) error {
+		return conflict
+	})
+}
+
+// A cutover checks the same legacy qualification as a save, starting on the
+// adoption day. Its caller collects conflicting intervals before any write.
+func checkLegacyHierarchy(ctx context.Context, s Snapshot, deps Dependencies, from string, report func(*QualificationError, string) error) error {
 	// Resolve immutable identities once. All dated boundaries are still checked,
 	// in their original order, against this request's locked snapshot. Dense
 	// positions avoid rebuilding string maps for every date in a large closure.
@@ -152,8 +160,15 @@ func Validate(ctx context.Context, s Snapshot, deps Dependencies) error {
 			}
 		}
 	}
+	if from != "" {
+		dates = append(dates, from)
+	}
 	slices.Sort(dates)
 	dates = slices.Compact(dates)
+	if from != "" {
+		start, _ := slices.BinarySearch(dates, from)
+		dates = dates[start:]
+	}
 	active := make([]*linkedRecord, len(rows))
 	cursors := make([]int, len(rows))
 	for i := range cursors {
@@ -161,9 +176,13 @@ func Validate(ctx context.Context, s Snapshot, deps Dependencies) error {
 	}
 	covered := make([]bool, len(bus))
 	visited := make([]uint8, len(rows))
-	for _, date := range dates {
+	for day, date := range dates {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		end := ""
+		if day+1 < len(dates) {
+			end = dates[day+1]
 		}
 		for i, records := range rows {
 			for cursors[i]+1 < len(records) && records[cursors[i]+1].record.Date <= date {
@@ -184,11 +203,15 @@ func Validate(ctx context.Context, s Snapshot, deps Dependencies) error {
 			}
 			r := link.record
 			if !covered[link.bu] {
-				return invalidRelation("M02_DEPARTMENT_BU_CONFLICT", id, r.Data.BU, date)
+				if err := report(invalidRelation("M02_DEPARTMENT_BU_CONFLICT", id, r.Data.BU, date), end); err != nil {
+					return err
+				}
 			}
 			if r.Data.Parent != "" {
 				if link.parent < 0 || active[link.parent] == nil || active[link.parent].record.Data.BU != r.Data.BU {
-					return invalidRelation("M02_DEPARTMENT_PARENT_INVALID", id, r.Data.Parent, date)
+					if err := report(invalidRelation("M02_DEPARTMENT_PARENT_INVALID", id, r.Data.Parent, date), end); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -198,9 +221,12 @@ func Validate(ctx context.Context, s Snapshot, deps Dependencies) error {
 				continue
 			}
 			next := i
-			for next >= 0 && visited[next] != 2 {
+			for next >= 0 && active[next] != nil && visited[next] != 2 {
 				if visited[next] == 1 {
-					return invalidRelation("M02_DEPARTMENT_HIERARCHY_CYCLE", id, deps.Departments[next], date)
+					if err := report(invalidRelation("M02_DEPARTMENT_HIERARCHY_CYCLE", id, deps.Departments[next], date), end); err != nil {
+						return err
+					}
+					break
 				}
 				visited[next] = 1
 				next = active[next].parent
