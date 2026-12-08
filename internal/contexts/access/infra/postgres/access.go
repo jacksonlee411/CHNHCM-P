@@ -268,14 +268,21 @@ func matchesValidatedIntent(grant access.Grant, in access.Intent) bool {
 	}
 	if grant.ScopeKind == "payroll_attribution" {
 		v := grant.Attribution
-		if v == nil || v.Payer.ID == "" || v.Definition.ID == "" || len(v.Groups) == 0 || (in.Action != "payroll.read" && in.Action != "payroll.run") {
+		if v == nil || v.Payer.ID == "" || v.Definition.ID == "" || len(v.Groups) == 0 {
 			return false
 		}
-		if in.Kind == "payroll-entry" || in.Kind == "payroll-attribution-entry" {
-			return true
+		switch in.Action {
+		case "payroll.read", "payroll.run":
+			if in.Kind == "payroll-entry" || in.Kind == "payroll-attribution-entry" {
+				return true
+			}
+		case "payroll.seal", "payroll.publish":
+			// These duties apply only to the attribution supplied by the payroll original.
+		default:
+			return false
 		}
 		t := in.Attribution
-		return in.Kind == "payroll-target" && t != nil && t.Payer == v.Payer.ID && t.Definition == v.Definition.ID && slices.ContainsFunc(v.Groups, func(g access.ScopeValue) bool { return g.ID == t.Group })
+		return in.Kind == "payroll-target" && t != nil && t.Group != "" && t.Payer == v.Payer.ID && t.Definition == v.Definition.ID && slices.ContainsFunc(v.Groups, func(g access.ScopeValue) bool { return g.ID == t.Group })
 	}
 	if in.Kind == "payroll-attribution-entry" {
 		return false

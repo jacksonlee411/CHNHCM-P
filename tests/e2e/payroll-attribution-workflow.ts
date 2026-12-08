@@ -85,31 +85,36 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
     db(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields) VALUES('${session.instanceId}','${subject}','read','${sample.id}',ARRAY['arrangement','basis']);
  INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields) VALUES('${session.instanceId}','${subject}',gen_random_uuid(),'read','directory',ARRAY['${sample.id}'::uuid],ARRAY['name','number']);
  INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),'${subject}',scope_kind,scope_id,action,read_fields,write_fields FROM access.subject_grant WHERE principal_id='${session.subjectId}' AND action IN ('legalentity.read','legalpurpose.check')`);
-    await namedMenu308(page, '角色', '安全管理', '/settings/security/roles');
-    await btn('新建角色').click();
+    const publishRole = async (role: string, actions: string[]) => {
+      await namedMenu308(page, '角色', '安全管理', '/settings/security/roles');
+      await btn('新建角色').click();
+      await page.getByLabel('角色名称').fill(role);
+      for (const action of actions)
+        await page.getByRole('checkbox', { name: new RegExp(action + '$') }).check();
+      await page
+        .getByLabel('范围策略', { exact: false })
+        .first()
+        .selectOption({ label: '新建范围策略' });
+      await page.getByLabel('业务目标').selectOption({ label: '按计薪归属' });
+      await page
+        .getByLabel('字段策略', { exact: false })
+        .first()
+        .selectOption({ label: '新建字段策略' });
+      await page
+        .getByRole('group', { name: '可读字段', exact: true })
+        .getByRole('checkbox', { name: '工资金额', exact: true })
+        .check();
+      const published = page.waitForResponse(
+        (r) => r.url().endsWith('/access/commands') && r.request().method() === 'POST',
+      );
+      await page.locator('button[form=security-command-form]').click();
+      const response = await published;
+      expect(response.status(), await response.text()).toBe(200);
+      await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible();
+      return (await response.json()).target as string;
+    };
     const role = '036 工资核算员 ' + tag;
-    await page.getByLabel('角色名称').fill(role);
-    for (const action of ['查看工资试算', '办理工资试算'])
-      await page.getByRole('checkbox', { name: new RegExp(action + '$') }).check();
-    await page
-      .getByLabel('范围策略', { exact: false })
-      .first()
-      .selectOption({ label: '新建范围策略' });
-    await page.getByLabel('业务目标').selectOption({ label: '按计薪归属' });
-    await page
-      .getByLabel('字段策略', { exact: false })
-      .first()
-      .selectOption({ label: '新建字段策略' });
-    await page
-      .getByRole('group', { name: '可读字段', exact: true })
-      .getByRole('checkbox', { name: '工资金额', exact: true })
-      .check();
-    const published = page.waitForResponse(
-      (r) => r.url().endsWith('/access/commands') && r.request().method() === 'POST',
-    );
-    await page.locator('button[form=security-command-form]').click();
-    const roleId = (await (await published).json()).target;
-    await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible();
+    const roleId = await publishRole(role, ['查看工资试算', '办理工资试算']);
     await namedMenu308(page, '授权', '安全管理', '/settings/security/grants');
     await page.getByLabel('搜索登录名或显示名').fill(login);
     await btn('查询').click();
@@ -185,7 +190,7 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
       await actor.getByRole('button', { name: '查询', exact: true }).click();
       await actor.getByRole('link', { name: account, exact: true }).click();
     };
-    const secondaryScope = async () => {
+    const chooseScope = async (codes: string[]) => {
       for (const [label, text] of [
         ['薪资责任主体', sample.employer],
         ['工资定义', groups[0].definitionName],
@@ -195,9 +200,9 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
         await dlg.getByRole('button', { name: '应用选择' }).click();
       }
       const dlg = await open('工资组');
-      for (const group of [groups[1], groups[20]]) {
-        await dlg.getByLabel('名称或编码').fill(group.code);
-        await dlg.getByRole('checkbox', { name: new RegExp(group.code) }).check();
+      for (const code of codes) {
+        await dlg.getByLabel('名称或编码').fill(code);
+        await dlg.getByRole('checkbox', { name: new RegExp(code) }).check();
       }
       await dlg.getByRole('button', { name: '应用选择' }).click();
     };
@@ -210,6 +215,35 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
       expect(result.status(), await result.text()).toBe(200);
       return (await result.json()).target as string;
     };
+    const publisherLogin = '117-publish-' + tag;
+    const publisher = (await command('account.create', {
+      login: publisherLogin, owner: session.instanceId, displayName: '117 发布员', password: 'admin1234567',
+    })).target;
+    const dutyGrants = [];
+    for (const duty of [
+      { name: '117 封存员 ' + tag, label: '正式封存及确认更正', action: 'payroll.seal', login, subject, groups: [groups[0]] },
+      { name: '117 发布员 ' + tag, label: '发布工资单', action: 'payroll.publish', login: publisherLogin, subject: publisher, groups: [groups[0], groups[20]] },
+    ]) {
+      await publishRole(duty.name, [duty.label]);
+      await enterAccount(page, duty.login);
+      await btn('授予权限').click();
+      await page.getByRole('combobox', { name: /^角色\s*\*?$/ }).selectOption({ label: duty.name });
+      await chooseScope(duty.groups.map(g => g.code));
+      const grant = await saveScope();
+      const row = page.locator('.access-grant').filter({ hasText: duty.name });
+      await expect(row).toContainText('生效中');
+      await row.getByRole('link').first().press('Enter');
+      for (const g of duty.groups) {
+        await expect(page.getByText(g.code + ' · ' + g.name, { exact: true })).toBeVisible();
+      }
+      const issued = JSON.parse(db(`select json_build_object('action',action,'kind',scope_kind,'read',read_fields,'write',write_fields,'binding',attribution)
+        from access.read_subject_grants('${session.instanceId}','${duty.subject}') where grant_id='${grant}'`));
+      expect(issued).toMatchObject({ action: duty.action, kind: 'payroll_attribution', read: ['amount'], write: [],
+        binding: { payer: { id: sample.employerId }, definition: { id: definition.id } } });
+      expect(issued.binding.groups.map((g: { id: string }) => g.id).sort()).toEqual(duty.groups.map(g => g.id).sort());
+      dutyGrants.push({ grant, recipient: duty.subject, ...issued });
+    }
+    await test.info().attach('117-安全管理授予', { body: JSON.stringify(dutyGrants, null, 2), contentType: 'application/json' });
     await enterAccount(page, managerLogin);
     await page.getByRole('tab', { name: '管理职责' }).click();
     await btn('委派管理职责').click();
@@ -217,7 +251,7 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
     await page.getByRole('checkbox', { name: '业务授权', exact: true }).check();
     await page.getByLabel('可委派业务的角色上限').selectOption(roleId);
     await page.getByLabel('代理期限上限', { exact: false }).fill('2');
-    await secondaryScope();
+    await chooseScope([groups[1].code, groups[20].code]);
     await saveScope();
     const switchUser = async (account: string) => {
       await btn('退出').click();
@@ -265,7 +299,7 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
       await page
         .getByLabel('代理到期')
         .fill(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16));
-      await secondaryScope();
+      await chooseScope([groups[1].code, groups[20].code]);
       const proxyGrant = await saveScope();
       await expect(page.locator('#row-' + proxyGrant)).toContainText('限期代理');
       await switchUser(login);
