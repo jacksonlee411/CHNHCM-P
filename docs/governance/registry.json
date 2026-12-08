@@ -3680,7 +3680,7 @@
       "review": {
         "date": "2026-12-08",
         "reviewer": "A（wt-dev-a）独立评审三轮，D 核收方案",
-        "scope": "#105 的 V3 方案。录用接受月薪、核定差异和按核定计薪的同人同任职补验及两端交付顺序。",
+        "scope": "#105 的 V3 录用、核定及工资联验和交付顺序。提供方含 A 三轮补评、D 核收的 M04 入职职级 V2。",
         "result": "accepted",
         "evidence": "docs/verification/223-accepted-offer-quote.md"
       },
@@ -4423,11 +4423,11 @@
       "scope": "直接及未来入职的材料、主体、岗位模式、主选择、同日动作，以及从已接受录用转入职、撤销和重送的跨域验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-29",
-        "reviewer": "Codex（按正常菜单及对象合同复核）",
-        "scope": "直接入职的正常菜单、同次核对已有任用依据、未来首聘撤销及后继、按当前权限查回原办理。录用转入职的原交接另见 500 关闭记录。",
+        "date": "2026-12-08",
+        "reviewer": "A（wt-dev-a）独立补评三轮，D 核收方案",
+        "scope": "#105 从已接受录用选用个人职级的按段资格、竞争办理及撤销守卫。",
         "result": "accepted",
-        "evidence": "docs/verification/213-business-rules-and-terminology-review.md"
+        "evidence": "docs/verification/223-accepted-offer-quote.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4484,8 +4484,8 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-08",
-        "reviewer": "A（wt-dev-a）独立评审三轮，D 核收方案",
-        "scope": "#105 的 V3 入职来源条款。用建立任职的原办理和修订定位接受录用，在当前权限下向定薪提供出处。",
+        "reviewer": "A（wt-dev-a）分别独评原方案 V3 和职级补充 V2，D 核收两项方案",
+        "scope": "#105 的入职来源、实际职级与初始修订。按实际任期采用职级，按当前权限提供建立任职的录用出处。",
         "result": "accepted",
         "evidence": "docs/verification/223-accepted-offer-quote.md"
       },
@@ -35094,18 +35094,19 @@
         "path": "docs/verification/223-accepted-offer-quote.md",
         "related_documents": [
           "CHNHCM-223",
+          "CHNHCM-401",
           "CHNHCM-403"
         ],
         "format": "numbered",
         "status": "draft",
         "date": "2026-12-08",
-        "base_commit": "f795a7190e80e4f129e7a52086c37a66552ce2a7",
+        "base_commit": "6be83add3e565653a10129188dc3a33b39eb6257",
         "working_tree": "dirty",
-        "change_description": "在 f795a719 的提供方产品上补三条可独立失败的交接断言，另用一次性浏览器用例核实后补实际职级的影响。",
+        "change_description": "固定产品 6be83add 基于 a1730456 与原 E 提供方。已验证首笔职级、按段采用、并发及旧程序同库重送。最后一项跨段菜单在同一产品上新增浏览器用例后实测。",
         "environment": "隔离 PostgreSQL 18.6、Go API、Chromium 桌面及原生 200%。",
-        "scope": "录用报价发出、接受、改期、份额变更、转入职、未来撤销与原件复读。",
+        "scope": "录用报价与入职原件、已接受录用的实际职级、按段保存与拒绝、未来撤销及旧版原号重送。",
         "purpose": "acceptance",
-        "conclusion": "报价现权、准确接受版、独立缺件及错修订反例通过。原办理后补职级导致未来撤销被拒，已回 #105 按 D 定界补评。",
+        "conclusion": "提供方的原件、授权、实库并发和旧程序同库重送通过。实际职级可随首笔入职采用，未来撤销和真实后办依赖均已从菜单复验。",
         "evidence_access": "repository",
         "results": [
           {
@@ -35129,9 +35130,34 @@
             "evidence": "internal/bootstrap/accepted_quote_integration_test.go"
           },
           {
-            "check": "转入职后补录实际职级，再从未来入职原件撤销。",
+            "check": "首轮用旧提供方后补实际职级，再尝试办理同一未来任职的撤销反例。",
             "result": "failed",
             "evidence": "docs/verification/223-accepted-offer-quote.md"
+          },
+          {
+            "check": "按实际任职段筛选、搜索和分页，校验岗位指定职级、按段两组准确来源、末段修订及撤权后的零写入。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/offer_hire_grade_integration_test.go"
+          },
+          {
+            "check": "两位登记员竞争同一交接，同值复用唯一入职，异值和空选按原件裁决。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/offer_hire_grade_integration_test.go"
+          },
+          {
+            "check": "从 1440×900 与原生 200% 的接受录用办理含职级入职及未来撤销，真实后办职级仍阻止撤销。",
+            "result": "passed",
+            "evidence": "tests/e2e/first-hire.spec.ts"
+          },
+          {
+            "check": "b6d88399 真实空职级原请求和原提交号，在同库换用 6be83add 后重送查回；同号改职级得 409。",
+            "result": "passed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
+          },
+          {
+            "check": "从两份原录用的菜单核实第二段岗位指定值与第二段职务排除值，按日期读回实际职务修订。",
+            "result": "passed",
+            "evidence": "tests/e2e/first-hire.spec.ts"
           }
         ],
         "limitations": [

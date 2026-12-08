@@ -144,7 +144,7 @@ SELECT (SELECT count(*) FROM seals) AS sealed_count,
 
 **独立补验。** 本批使用同一合成人及同一任职。员工接受 4,800 元月薪报价，HR 核定 5,000 元并记录 200 元差额的确认人及理由，工资按 10/20 取 2,500 元。由工资行查回当次核定、入职交接和准确的接受修订。双日历首例可直接使用有效兼岗聘用通知。共享项目映射已从林禾的前序缺口验证覆盖预查及保存、取消后返回原期原岗。[M05 录用与差异确认](../architecture/target/modules/m05.md) · [公开录用条款](../../internal/contexts/recruiting/public/offers.go) · [共享映射办理路径](../specs/m09/224-compensation-payroll-prototypes.md#shared-mapping-path)
 
-2026-12-08，D 已在 #105 授权 E 交 M05 接受报价、M04 建立原件及迁移 00112。C 交 M09 核定及差异确认、M10 工资采用和迁移 00113，在包含提供方的主线上做同人同任职联验。旧录用保留缺报价事实；按现权裁剪报价及可反推的依据。4380 保留为既有工资原件的独立对照。E 的提供方已核实准确接受版、来源和报价现权；实际职级后补会阻止原未来入职撤销，D 已派 E 修正并由 A 补评。[提供方结果与原号](../verification/223-accepted-offer-quote.md) · [本批分工及顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/105#issuecomment-7500782895) · [历史补验 #100](https://github.com/jacksonlee411/CHNHCM-P/issues/100)
+2026-12-08，D 已在 #105 授权 E 交 M05 接受报价、M04 建立原件及迁移 00112。C 交 M09 核定及差异确认、M10 工资采用和迁移 00113，在包含提供方的主线上做同人同任职联验。旧录用保留缺报价事实；按现权裁剪报价及可反推的依据。4380 保留为既有工资原件的独立对照。E 的提供方已核实接受版、入职来源和报价现权。A 完成首笔入职采用职级的三轮方案补评，D 核收。E 在固定版 6be83add 验证人事可在接受录用上按实际任期选择个人职级，无后办的未来入职可撤销；真实后办仍受保护。C 依此版本核算同一人的旧工资书签及新定薪。[提供方结果与原号](../verification/223-accepted-offer-quote.md) · [本批分工及顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/105#issuecomment-7500782895) · [历史补验 #100](https://github.com/jacksonlee411/CHNHCM-P/issues/100)
 
 完整企业福利、计件及集团报表按业务启用分别排期。M13 提供已确认的福利扣款、待遇或费用，计件启用前先落实已确认件数的来源负责人。集团报表由 X06 按权限读取各域已确认事实。[M13 福利责任](../architecture/target/modules/m13.md) · [C10 计件样例](../assets/experience/224-payroll/screens/C10.png) · [X06 报表追溯](../architecture/target/modules/x06.md)
 

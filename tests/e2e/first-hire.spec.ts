@@ -2148,6 +2148,74 @@ for(const [width,height] of desktopViewports){
 }
 test('T06 已接受录用转入职与未来撤销 原生200%',async()=>{await native200(offerHireJourney)});
 
+test('T06 跨任职段的录用只列实际可用职级', async ({page}) => {
+  test.setTimeout(170000);
+  await signIn(page);
+  const people = [await seed(page), await seed(page)];
+  await withCountedPolicies(page, async () => {
+    for (const [i, person] of people.entries()) {
+      const pin = i === 0;
+      const position = await offerPosition(page);
+      const target = position.grade, other = await seed308(page, 'grade');
+      const family = await seed308(page, 'jobfamily');
+      const second = await seed308(page, 'job', family.id, {gradeIds:pin ? [target.id, other.id] : [other.id]});
+      const jobPath = '/api/v1/jobs/' + position.job.id;
+      const job = (await request(page, 'GET', jobPath)).body;
+      const allowed = await request(page, 'POST', jobPath + '/records/' + job.selectedRecord.recordId + '/correct', {
+        expectedSourceVersion:job.headSourceVersion, expectedRecordRevision:job.selectedRecord.revision,
+        changes:{gradeIds:[target.id, other.id]},
+      }, randomUUID());
+      expect(allowed.status, allowed.body.message).toBe(200);
+      const future = async (path: string, changes: object) => {
+        const detail = (await request(page, 'GET', path)).body;
+        const result = await request(page, 'POST', path + '/records', {
+          expectedSourceVersion:detail.headSourceVersion, anchorRecordId:detail.selectedRecord.recordId,
+          effectiveDate:'2027-06-01', operationType:'CHANGE', operationReason:'NAME_ADJUSTMENT', changes,
+        }, randomUUID());
+        expect(result.status, result.body.message).toBe(200);
+      };
+      await future('/api/v1/positions/' + position.id, {jobId:second.id, departmentId:person.departmentId, ...(pin ? {gradeId:target.id} : {})});
+      await future(jobPath, {gradeIds:[other.id]});
+      const number = '跨段录用' + person.name;
+      const issued = await request(page,'POST','/api/v1/recruiting/offers', {
+        operation:'issue', businessDate:'2027-04-01', basis:'按实际任期跨部门安排',
+        terms:{number, person:person.id, employer:person.employerId, position:position.id, arrival:'2027-05-01', lastDay:'2027-06-30', reserveFrom:'2027-04-01'},
+      }, randomUUID());
+      expect(issued.status, issued.body.message).toBe(200);
+      const accept = await request(page, 'POST', '/api/v1/recruiting/offers/' + issued.body.id + '/changes', {
+        operation:'accept', businessDate:'2027-04-02', basis:'本人签收', expected:issued.body.version,
+      }, randomUUID());
+      expect(accept.status, accept.body.message).toBe(200);
+      await openPerson(page, person.name);
+      await page.getByRole('link', {name:'招聘录用', exact:true}).click();
+      await page.getByRole('link', {name:number, exact:true}).click();
+      const grade = page.getByRole('combobox', {name:'个人职级'});
+      const hire = page.getByRole('button', {name:'按录用办理入职'});
+      if (pin) await expect(hire).toBeDisabled();
+      await grade.fill(target.name);
+      if (!pin) {
+        await expect(page.getByText('没有匹配的可用职级', {exact:true})).toBeVisible();
+        await expect(page.getByRole('option', {name:target.name, exact:true})).toHaveCount(0);
+        await grade.fill(other.name);
+        await expect(page.getByRole('option', {name:other.name, exact:true})).toBeVisible();
+        continue;
+      }
+      await page.getByRole('option', {name:target.name, exact:true}).click();
+      const response = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/hire'));
+      await hire.click();
+      const received = await response;
+      expect(received.status()).toBe(200);
+      const result = await received.json();
+      const at = async (day: string) => (await request(page,'GET','/api/v1/assignments/'+result.assignment+'?businessAt='+day)).body.state.grade;
+      const may = await at('2027-05-01'), june = await at('2027-06-01');
+      expect([may.id, june.id]).toEqual([target.id, target.id]);
+      expect([may.job, june.job]).toEqual([position.job.id, second.id]);
+      expect(may.jobRevision).not.toBe(june.jobRevision);
+      console.log('跨段菜单采用', JSON.stringify({offer:issued.body.id, accept:accept.body.version, action:result.action, assignment:result.assignment, may:may.jobRevision, june:june.jobRevision}));
+    }
+  }, ['hire']);
+});
+
 test('T06 空职级入职后真实补录阻止撤销原入职', async ({page}) => {
   test.setTimeout(170000);
   await signIn(page);
