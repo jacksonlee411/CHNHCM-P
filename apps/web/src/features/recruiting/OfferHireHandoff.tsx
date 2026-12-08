@@ -13,6 +13,12 @@ const missingNames: Record<string, string> = {
   inspection: '原件查验结论',
 };
 
+type GradeOption = Models['OfferGradeOption'];
+function gradeLabel(option: GradeOption) {
+  if (!option.duplicateName) return option.name;
+  return option.code ? option.name + ' · ' + option.code : option.name + '（同名，缺少可见的区分信息）';
+}
+
 export function OfferHireHandoff({
   item,
   session,
@@ -39,7 +45,7 @@ export function OfferHireHandoff({
         })
         .then(unwrap),
   );
-  const [grade, setGrade] = useState<Models['EligibleEntity'] | null>(null);
+  const [grade, setGrade] = useState<GradeOption | null>(null);
   const [input, setInput] = useState('');
   const query = grade ? '' : input;
   const [page, setPage] = useState(1);
@@ -102,7 +108,13 @@ export function OfferHireHandoff({
   }, [error]);
   const state = view.data;
   const preparation = grade ? preview.data : state;
-  const binding = !historical && state && !query && (!grade || editable) && preparation?.canHire
+  const confirmed = preview.data?.selectedGrade;
+  const changed = !!grade && !!confirmed &&
+    (grade.name !== confirmed.name || (grade.duplicateName && grade.code !== confirmed.code));
+  useEffect(() => {
+    if (changed) options.refresh();
+  }, [changed, options.refresh]);
+  const binding = !historical && state && !query && (!grade || (editable && confirmed?.id === grade.id && !changed)) && preparation?.canHire
     && (preparation.binding?.grade ?? '') === (grade?.id ?? '') ? preparation.binding : undefined;
   return (
     <Stack spacing={1} sx={{ '& > a, & > button': { alignSelf: 'flex-start' } }}>
@@ -130,9 +142,11 @@ export function OfferHireHandoff({
               disabled={send.busy}
               options={options.data?.items ?? []}
               value={grade}
-              inputValue={input}
+              inputValue={grade ? (confirmed ? gradeLabel({...confirmed, duplicateName:grade.duplicateName}) : grade.name) : input}
               filterOptions={(items) => items}
-              getOptionLabel={(item) => item.name}
+              getOptionKey={(item) => item.id}
+              getOptionLabel={gradeLabel}
+              getOptionDisabled={(item) => !!item.duplicateName && !item.code}
               isOptionEqualToValue={(a, b) => a.id === b.id}
               onInputChange={(_, text, reason) => {
                 if (reason === 'input' || reason === 'clear') {
@@ -148,7 +162,8 @@ export function OfferHireHandoff({
                 setError('');
               }}
               noOptionsText={options.error || (options.data ? '没有匹配的可用职级' : '正在读取职级…')}
-              renderInput={(props) => <TextField {...props} variant="standard" error={!!options.error} helperText={options.error} />}
+              renderInput={(props) => <TextField {...props} variant="standard" error={!!options.error || changed}
+                helperText={options.error || (changed && '职级资料已更新，请重新选择。')} />}
             />
             {(page > 1 || options.data?.hasMore) && (
               <Stack direction="row" spacing={1}>

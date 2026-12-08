@@ -11,6 +11,7 @@ import { request, writeEvidence, apiBU, apiDepartment } from './dated-object-sup
 import { database } from './community-list-support.mjs';
 import { action308, namedMenu308, seed308 } from './staffing308-support';
 import { seedPosition } from './staffing312-support';
+import { withPolicy } from './grants';
 
 import { signIn, seed, issueAppointment } from './hire-fixture';
 async function openPerson(page: Page, name: string) {
@@ -1796,8 +1797,10 @@ async function withCountedPolicies(page:Page,run:()=>Promise<void>,purposes=['hi
   try {
     for(const purpose of purposes){
       const current=await request(page,'GET',policy);
-      const old=current.body.rows.find((r:{category:string;purpose:string;from:string})=>r.category==='Employee'&&r.purpose===purpose&&r.from===from);
-      const rule=old??{id:randomUUID(),purpose,category:'Employee',from};
+      const rules=current.body.rows.filter((r:{category:string;purpose:string})=>r.category==='Employee'&&r.purpose===purpose);
+      const old=rules.find((r:{from:string;until?:string})=>r.from<=from&&(!r.until||from<r.until));
+      const next=rules.map((r:{from:string})=>r.from).filter((day:string)=>day>from).sort()[0];
+      const rule=old??{id:randomUUID(),purpose,category:'Employee',from,until:next};
       if(rule.mode==='PositionCounted')continue;
       const applied=await request(page,'POST',policy,{expectedVersion:current.body.version,row:{...rule,mode:'PositionCounted'}},randomUUID());
       expect(applied.status,applied.body.message).toBe(200);
@@ -2263,6 +2266,136 @@ test('T06 跨任职段的录用只列实际可用职级', async ({page}) => {
       console.log('跨段菜单采用', JSON.stringify({offer:issued.body.id, accept:accept.body.version, action:result.action, assignment:result.assignment, may:may.jobRevision, june:june.jobRevision}));
     }
   }, ['hire']);
+});
+
+async function correctGradeMenuSource(page: Page, path: string, changes: object) {
+  const old = (await request(page, 'GET', path)).body;
+  const saved = await request(page, 'POST', path + '/records/' + old.selectedRecord.recordId + '/correct', {
+    expectedSourceVersion:old.headSourceVersion, expectedRecordRevision:old.selectedRecord.revision, changes,
+  }, randomUUID());
+  expect(saved.status, saved.body.message).toBe(200);
+  return (await request(page, 'GET', path)).body.selectedRecord.revision as string;
+}
+
+async function renameMenuGrade(page: Page, path: string, name: string) {
+  const context = await page.context().browser()!.newContext({baseURL:localConnection().webOrigin});
+  const grant = randomUUID();
+  let revision = '';
+  try {
+    const editor = await context.newPage();
+    await signIn(editor, 'reader');
+    const owner = (await request(page, 'GET', '/api/v1/session')).body.subjectId;
+    const subject = (await request(editor, 'GET', '/api/v1/session')).body.subjectId;
+    for (const id of [owner, subject]) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(subject).not.toBe(owner);
+    await withPolicy(editor, async (where, mutate) => {
+      mutate(`INSERT INTO access.subject_grant SELECT instance_id,'${grant}','${subject}',scope_kind,scope_id,
+        action,read_fields,write_fields FROM access.subject_grant WHERE principal_id='${owner}' AND action='grade.record.correct' LIMIT 1`);
+      try {
+        revision = await correctGradeMenuSource(editor, path, {name});
+      } finally {
+        mutate(`DELETE FROM access.subject_grant WHERE ${where} AND grant_id='${grant}'`);
+      }
+    }, 'grade.record.correct');
+  } finally {
+    await context.close();
+  }
+  return revision;
+}
+
+async function identifyOfferGrade(page: Page, person: Awaited<ReturnType<typeof seed>>, rename: boolean) {
+  await withCountedPolicies(page, async () => {
+    const suffix = randomUUID().slice(0, 8).toUpperCase();
+    const name = '资料 PG末' + suffix;
+    const p4 = await seed308(page, 'grade', undefined, {code:'P4-'+suffix, name});
+    const p5 = await seed308(page, 'grade', undefined, {code:'P5-'+suffix, name});
+    const position = await offerPosition(page);
+    await correctGradeMenuSource(page, '/api/v1/jobs/'+position.job.id, {gradeIds:[p4.id, p5.id]});
+    const number = '选职级'+suffix;
+    const offer = await request(page, 'POST', '/api/v1/recruiting/offers', {
+      operation:'issue', businessDate:'2027-04-01', basis:'首笔任职选用个人职级',
+      terms:{number, person:person.id, employer:person.employerId, position:position.id, arrival:'2027-05-01', reserveFrom:'2027-04-01'},
+    }, randomUUID());
+    expect(offer.status, offer.body.message).toBe(200);
+    const apiPath = '/api/v1/recruiting/offers/'+offer.body.id;
+    const accepted = await request(page, 'POST', apiPath+'/changes', {
+      operation:'accept', businessDate:'2027-04-02', basis:'本人签收', expected:offer.body.version,
+    }, randomUUID());
+    expect(accepted.status).toBe(200);
+    await openPerson(page, person.name);
+    await page.getByRole('link', {name:'招聘录用', exact:true}).click();
+    await page.getByRole('link', {name:number, exact:true}).click();
+    const input = page.getByRole('combobox', {name:'个人职级'});
+    const hire = page.getByRole('button', {name:'按录用办理入职', exact:true});
+    if (!rename) {
+      await withPolicy(page, async (where, mutate) => {
+        mutate(`UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'code') WHERE ${where}`);
+        await page.reload();
+        await input.fill(name);
+        const hidden = page.getByRole('option', {name:name+'（同名，缺少可见的区分信息）', exact:true});
+        await expect(hidden).toHaveCount(2);
+        for (const option of await hidden.all()) await expect(option).toHaveAttribute('aria-disabled','true');
+        await expect(page.getByRole('listbox')).not.toContainText(p5.code);
+        await expect(hire).toBeDisabled();
+      }, 'grade.history.read');
+      await page.reload();
+    }
+    await input.fill(name);
+    const label = name+' · '+p5.code;
+    const option = page.getByRole('option', {name:label, exact:true});
+    await expect(page.getByRole('option', {name:name+' · '+p4.code, exact:true})).toBeVisible();
+    await expect(option).toBeVisible();
+    const gradePath = '/api/v1/grades/'+p5.id;
+    const firstRevision = (await request(page, 'GET', gradePath)).body.selectedRecord.revision;
+    const finalName = rename ? '更正职级'+suffix : name;
+    const revision = rename ? await renameMenuGrade(page, gradePath, finalName) : firstRevision;
+    if (rename) expect(revision).not.toBe(firstRevision);
+    const [preview] = await Promise.all([
+      page.waitForResponse(r => {
+        const u = new URL(r.url());
+        return u.pathname === apiPath+'/hire-handoff' && u.searchParams.get('grade') === p5.id;
+      }),
+      option.click(),
+    ]);
+    expect(preview.status()).toBe(200);
+    const projected = await preview.json();
+    expect(projected.selectedGrade).toMatchObject({id:p5.id, name:finalName, code:p5.code});
+    const reference = projected.binding.gradePeriods[0].grade;
+    expect(reference).toMatchObject({id:p5.id, name:finalName, revision});
+    if (rename) {
+      await expect(input).toHaveValue(finalName+' · '+p5.code);
+      await expect(page.getByText('职级资料已更新，请重新选择。', {exact:true})).toBeVisible();
+      await expect(hire).toBeDisabled();
+      await input.fill(finalName);
+      await page.getByRole('option', {name:finalName, exact:true}).click();
+    }
+    await expect(input).toHaveValue(rename ? finalName : label);
+    const [saved] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === apiPath+'/hire'),
+      hire.click(),
+    ]);
+    expect(saved.status()).toBe(200);
+    expect(saved.request().postDataJSON().gradePeriods[0].grade).toEqual(reference);
+    const receipt = await saved.json();
+    const original = await request(page, 'GET', '/api/v1/employment-actions/'+receipt.action+'?adoptedRef='+receipt.revision);
+    expect(original.status).toBe(200);
+    expect(original.body.sources.grade).toEqual(reference);
+    await test.info().attach('候选与首笔采用职级', {contentType:'application/json', body:JSON.stringify({
+      offer:offer.body.id, grade:p5.id, code:p5.code, firstRevision, revision, displayed:rename ? finalName : label,
+      action:receipt.action, hireRevision:receipt.revision,
+    })});
+  }, ['hire']);
+}
+
+for (const rename of [false, true]) {
+  test('T06 录用入职'+(rename ? '候选更名' : '同名职级')+' 1440x900', async ({page}) => {
+    test.setTimeout(150000);
+    await signIn(page);
+    await identifyOfferGrade(page, await seed(page), rename);
+  });
+}
+test('T06 录用入职候选更名 原生200%', async () => {
+  await native200((page, person) => identifyOfferGrade(page, person, true));
 });
 
 test('T06 空职级入职后真实补录阻止撤销原入职', async ({page}) => {

@@ -183,12 +183,12 @@ func (x offerGradeFixture) checkGradePagination(t *testing.T, family string) {
 		code := fmt.Sprintf("PG%02d", i)
 		g := s.create("grade", code, "")["id"].(string)
 		all = append(all, g)
-		if i%6 != 0 {
+		if i%6 != 0 && i != 23 {
 			allowed = append(allowed, g)
 		}
 	}
 	first := create310(&s, "job", "PAGE-MAY", all, family)["id"].(string)
-	// Twenty eligible grades are followed by two grades with the same visible name.
+	// The identically named pair spans the end of page one and the start of page two.
 	tied := []string{x.p4, x.p5}
 	slices.Sort(tied)
 	for _, id := range tied {
@@ -201,16 +201,40 @@ func (x offerGradeFixture) checkGradePagination(t *testing.T, family string) {
 	s.correct("position", s.detail("position", pos, ""), M{"jobId": first}, nil, 200)
 	s.add("position", s.detail("position", pos, ""), "ADD", "2027-06-01", M{"jobId": last}, 200)
 	v := x.accepted(pos)
+	wantCodes := map[string]string{x.p4: "P4", x.p5: "P5"}
 	for page := 1; page <= 2; page++ {
 		result := b.call("POST", v.path+"/hire-grade-options", M{"version": v.version, "page": page, "search": "PG"}, "", 200)
 		var ids []string
 		for _, val := range result["items"].([]any) {
-			ids = append(ids, val.(M)["id"].(string))
+			row := val.(M)
+			id := row["id"].(string)
+			ids = append(ids, id)
+			if code, tied := wantCodes[id]; tied && (row["duplicateName"] != true || row["code"] != code) {
+				t.Fatalf("跨页同名职级应由获权编码区分：%v", row)
+			}
 		}
 		start := (page - 1) * 20
 		if !slices.Equal(ids, allowed[start:min(start+20, len(allowed))]) || result["hasMore"] != (page == 1) {
 			t.Fatalf("按可见名称、稳定 ID 及跨段资格分页，第 %d 页 %v", page, result)
 		}
+	}
+	for _, action := range []string{"grade.read", "grade.history.read"} {
+		x.h.f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'code') WHERE action=$1 AND principal_id=$2", action, b.subject)
+		options := b.call("POST", v.path+"/hire-grade-options", M{"version": v.version, "page": 1, "search": "资料 PG末"}, "", 200)["items"].([]any)
+		if len(options) != 2 {
+			t.Fatal("撤去编码权后，仍可看到两笔获权名称", options)
+		}
+		for _, value := range options {
+			row := value.(M)
+			if _, disclosed := row["code"]; disclosed || row["duplicateName"] != true {
+				t.Fatal("同名选项披露受限编码或未标出重名", row)
+			}
+		}
+		preview := b.call("GET", v.path+"/hire-handoff?sourceVersion="+v.version+"&grade="+x.p5, nil, "", 200)["selectedGrade"].(M)
+		if _, disclosed := preview["code"]; disclosed || preview["id"] != x.p5 || preview["name"] != "资料 PG末" {
+			t.Fatal("预览未按同一字段权返回职级", preview)
+		}
+		x.h.f.exec("UPDATE access.subject_grant SET read_fields=array_append(read_fields,'code') WHERE action=$1 AND principal_id=$2", action, b.subject)
 	}
 }
 

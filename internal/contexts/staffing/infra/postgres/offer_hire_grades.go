@@ -7,7 +7,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	recruit "chnhcm.local/chnhcm/internal/contexts/recruiting/public"
 	app "chnhcm.local/chnhcm/internal/contexts/staffing/application"
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
@@ -52,23 +51,27 @@ func (rule offerGradeRule) allows(id string) bool {
 
 // Preserve the grade revision in effect in each placement, including a grade
 // revision boundary within a single M03 arrangement segment.
-func (u *unit) offerGradePlacements(ctx context.Context, rules []offerGradeRule, grade app.PositionSource) ([]hirePlacement, error) {
+func (u *unit) offerGradePlacements(ctx context.Context, rules []offerGradeRule, grade app.PositionSource) ([]hirePlacement, *h.OfferGradeOption, error) {
 	var result []hirePlacement
+	var option *h.OfferGradeOption
 	var boundaries []string
 	for _, record := range grade.Records {
 		boundaries = append(boundaries, record.Date, record.End)
 	}
 	for _, rule := range rules {
 		if !rule.allows(grade.ID) {
-			return nil, gradeUnavailable()
+			return nil, nil, gradeUnavailable()
 		}
 		for _, term := range rule.segment.Split(boundaries) {
-			name, err := app.HireTargetLabel(ctx, u, "gradeId", grade, term)
+			name, code, err := app.HireTargetDisplay(ctx, u, "gradeId", grade, term)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if name == "" {
-				return nil, gradeUnavailable()
+				return nil, nil, gradeUnavailable()
+			}
+			if option == nil {
+				option = &h.OfferGradeOption{ID: grade.ID, Name: name, Code: code}
 			}
 			seg := rule.segment
 			seg.Period = term
@@ -77,9 +80,9 @@ func (u *unit) offerGradePlacements(ctx context.Context, rules []offerGradeRule,
 		}
 	}
 	if len(result) == 0 {
-		return nil, gradeUnavailable()
+		return nil, nil, gradeUnavailable()
 	}
-	return result, nil
+	return result, option, nil
 }
 
 func (u *unit) prepareOfferArrangement(ctx context.Context, v recruit.Offer, cmd h.OfferHireCommand) (hirePlan, error) {
@@ -91,37 +94,38 @@ func (u *unit) prepareOfferArrangement(ctx context.Context, v recruit.Offer, cmd
 	return p, err
 }
 
-func (u *unit) adoptOfferGrade(ctx context.Context, p *hirePlan, rules []offerGradeRule, id string) ([]h.OfferGradePeriod, error) {
+func (u *unit) adoptOfferGrade(ctx context.Context, p *hirePlan, rules []offerGradeRule, id string) ([]h.OfferGradePeriod, *h.OfferGradeOption, error) {
 	if id == "" {
 		for _, seg := range p.Adoption.Segments {
 			if err := u.checkPlacementGrade(ctx, seg, ""); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 		p.placements = uniformHirePlacements(p.Adoption.Segments, nil)
-		return nil, nil
+		return nil, nil, nil
 	}
 	grades, err := u.PositionSources(ctx, "gradeId", []string{id}, true)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(grades) != 1 {
-		return nil, gradeUnavailable()
+		return nil, nil, gradeUnavailable()
 	}
-	p.placements, err = u.offerGradePlacements(ctx, rules, grades[0])
+	var selected *h.OfferGradeOption
+	p.placements, selected, err = u.offerGradePlacements(ctx, rules, grades[0])
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	p.Adoption.Grade = p.placements[0].grade
 	periods := make([]h.OfferGradePeriod, 0, len(p.placements))
 	for _, row := range p.placements {
 		periods = append(periods, h.OfferGradePeriod{Period: row.segment.Period, Grade: *row.grade})
 	}
-	return periods, nil
+	return periods, selected, nil
 }
 
 func (st *Store) OfferHireGrades(ctx context.Context, c f.Credentials, id string, in h.OfferGradeSearch) (out h.OfferGradePage, err error) {
-	out.Items = []org.EligibleEntity{}
+	out.Items = []h.OfferGradeOption{}
 	if !f.ValidID(id) || !f.ValidID(in.Version) || in.Page < 1 || in.Page > 1000000 || utf8.RuneCountInString(in.Search) > 400 {
 		return out, f.Fail(400, "OFFER_INPUT", "请核对原录用、版本和职级查询条件")
 	}
@@ -163,6 +167,7 @@ func (st *Store) OfferHireGrades(ctx context.Context, c f.Credentials, id string
 		const pageSize = 20
 		skip := (in.Page - 1) * pageSize
 		needle := strings.ToLower(strings.TrimSpace(in.Search))
+		var previousName string
 		for offset := 0; ; offset += batch {
 			ids, e := u.PositionCandidateIDs(ctx, "gradeId", v.Arrival, needle, members, offset, batch)
 			if e != nil {
@@ -181,7 +186,7 @@ func (st *Store) OfferHireGrades(ctx context.Context, c f.Credentials, id string
 				if !ok {
 					continue
 				}
-				placements, e := u.offerGradePlacements(ctx, rules, grade)
+				_, option, e := u.offerGradePlacements(ctx, rules, grade)
 				var fault *f.Fault
 				if errors.As(e, &fault) && fault.Code == "ASSIGNMENT_GRADE" {
 					continue
@@ -189,10 +194,15 @@ func (st *Store) OfferHireGrades(ctx context.Context, c f.Credentials, id string
 				if e != nil {
 					return e
 				}
-				name := placements[0].grade.Name
-				if !strings.Contains(strings.ToLower(name), needle) {
+				if !strings.Contains(strings.ToLower(option.Name), needle) {
 					continue
 				}
+				// Eligible rows are ordered by arrival name and ID. Check both page edges.
+				option.DuplicateName = option.Name == previousName
+				if last := len(out.Items) - 1; option.DuplicateName && last >= 0 {
+					out.Items[last].DuplicateName = true
+				}
+				previousName = option.Name
 				if skip > 0 {
 					skip--
 					continue
@@ -201,7 +211,7 @@ func (st *Store) OfferHireGrades(ctx context.Context, c f.Credentials, id string
 					out.HasMore = true
 					return nil
 				}
-				out.Items = append(out.Items, org.EligibleEntity{ID: key, Name: name})
+				out.Items = append(out.Items, *option)
 			}
 			if len(ids) < batch {
 				return nil

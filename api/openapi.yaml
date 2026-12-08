@@ -13339,7 +13339,7 @@ paths:
                 type: object
                 required: [items, hasMore]
                 properties:
-                  items: {type: array, items: {$ref: '#/components/schemas/EligibleEntity'}}
+                  items: {type: array, items: {$ref: '#/components/schemas/OfferGradeOption'}}
                   hasMore: {type: boolean}
         default:
           description: Unavailable
@@ -18521,12 +18521,21 @@ components:
               until: {type: string, format: date}
               grade: {$ref: '#/components/schemas/AssignmentGrade'}
         expected: {$ref: '#/components/schemas/HireAdoption'}
+    OfferGradeOption:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        code: {type: string, description: Grade code when authorized for current and history reads}
+        duplicateName: {type: boolean, description: Another eligible grade has the same displayed arrival name}
     OfferHireState:
       type: object
       required: [canHire]
       properties:
         canChooseGrade: {type: boolean}
         gradeIssue: {type: string}
+        selectedGrade: {$ref: '#/components/schemas/OfferGradeOption'}
         canHire: {type: boolean}
         binding: {$ref: '#/components/schemas/OfferHireCommand'}
         missing: {type: array, items: {type: string}}

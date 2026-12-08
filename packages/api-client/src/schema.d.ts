@@ -9510,9 +9510,19 @@ export interface components {
             }[];
             expected?: components["schemas"]["HireAdoption"];
         };
+        OfferGradeOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Grade code when authorized for current and history reads */
+            code?: string;
+            /** @description Another eligible grade has the same displayed arrival name */
+            duplicateName?: boolean;
+        };
         OfferHireState: {
             canChooseGrade?: boolean;
             gradeIssue?: string;
+            selectedGrade?: components["schemas"]["OfferGradeOption"];
             canHire: boolean;
             binding?: components["schemas"]["OfferHireCommand"];
             missing?: string[];
@@ -30168,7 +30178,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        items: components["schemas"]["EligibleEntity"][];
+                        items: components["schemas"]["OfferGradeOption"][];
                         hasMore: boolean;
                     };
                 };

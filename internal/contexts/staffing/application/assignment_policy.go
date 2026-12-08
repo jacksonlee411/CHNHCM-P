@@ -159,14 +159,23 @@ func AssignmentTargets(ctx context.Context, u Unit, in s.AssignmentCheck, head, 
 // HireTargetLabel uses the same reference read permissions and dated timeline
 // as submission. Return an empty label for a hidden or ineligible candidate.
 func HireTargetLabel(ctx context.Context, u Unit, field string, source PositionSource, term f.Period) (string, error) {
-	visible, err := positionRead(ctx, u, field, source, term.From, true, false)
+	name, _, err := HireTargetDisplay(ctx, u, field, source, term)
+	return name, err
+}
+
+// HireTargetDisplay projects the business code only when both current and history reads allow it.
+func HireTargetDisplay(ctx context.Context, u Unit, field string, source PositionSource, term f.Period) (name, code string, err error) {
+	visible, showCode, err := positionDisplay(ctx, u, field, source, term.From, true, false)
 	if err != nil || !visible {
-		return "", err
+		return "", "", err
 	}
 	if d.PositionConflict(source.Timeline, term.From, term.Until, "") != "" {
-		return "", nil
+		return "", "", nil
 	}
-	return source.Records[d.At(source.Timeline, term.From)].Data["name"], nil
+	if showCode {
+		code = source.Code
+	}
+	return source.Records[d.At(source.Timeline, term.From)].Data["name"], code, nil
 }
 
 // JobGradeVisible checks the job membership fields required to adopt a grade.

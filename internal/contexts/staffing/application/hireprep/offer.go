@@ -1,9 +1,6 @@
 package hireprep
 
-import (
-	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
-	f "chnhcm.local/chnhcm/internal/foundation"
-)
+import f "chnhcm.local/chnhcm/internal/foundation"
 
 type OfferGradePeriod struct {
 	f.Period `json:",inline"`
@@ -17,8 +14,15 @@ type OfferGradeSearch struct {
 }
 
 type OfferGradePage struct {
-	Items   []org.EligibleEntity `json:"items"`
-	HasMore bool                 `json:"hasMore"`
+	Items   []OfferGradeOption `json:"items"`
+	HasMore bool               `json:"hasMore"`
+}
+
+type OfferGradeOption struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Code          string `json:"code,omitempty"`
+	DuplicateName bool   `json:"duplicateName,omitempty"`
 }
 
 type OfferHireCommand struct {
@@ -35,6 +39,7 @@ type OfferHireCommand struct {
 	GradePeriods []OfferGradePeriod `json:"gradePeriods,omitempty"`
 }
 type OfferHireState struct {
+	SelectedGrade  *OfferGradeOption `json:"selectedGrade,omitempty"`
 	Missing        []string          `json:"missing,omitempty"`
 	CanChooseGrade bool              `json:"canChooseGrade,omitempty"`
 	GradeIssue     string            `json:"gradeIssue,omitempty"`
