@@ -35753,6 +35753,35 @@
         "limitations": [
           "本批 E 未预约重型作业。工资产品的后续整改、候选及原址验证在 #117 跟踪。"
         ]
+      },
+      {
+        "path": "docs/verification/003-local-acceptance-upgrades.md",
+        "related_documents": [
+          "CHNHCM-003",
+          "CHNHCM-005",
+          "CHNHCM-017"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-09",
+        "base_commit": "9c268bbafefb545cc089e6d06badc6c49bdf4ab4",
+        "working_tree": "clean",
+        "change_description": "将未上线阶段开发和手工验收环境原址升级的持续授权、简化备份和复验责任写入现行入口。",
+        "environment": "X1 Carbon，wt-dev-d。核对已提交的条款、GitHub 原单和文档预检。",
+        "scope": "003 第 4.2 节、005 第 5 节、017 固定环境交接段和根入口。",
+        "purpose": "governance",
+        "conclusion": "同类升级由保管分支按需执行，备份可复用。首版文档预检通过，实施后独立评审在 #103 办理。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首版条款文件树的 make ci-ready 和 git diff --check。",
+            "result": "passed",
+            "evidence": "docs/verification/003-local-acceptance-upgrades.md"
+          }
+        ],
+        "limitations": [
+          "4380 原址的实际升级、旧工资单及新功能复验由 C 在 #117 留下原号。"
+        ]
       }
     ]
   },
