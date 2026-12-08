@@ -34101,6 +34101,46 @@
         ]
       },
       {
+        "path": "docs/verification/514-funding-period-catalog.md",
+        "related_documents": [
+          "CHNHCM-514",
+          "CHNHCM-316",
+          "CHNHCM-222",
+          "CHNHCM-226"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-08",
+        "base_commit": "076f99abd4aa735e8c11af061b4e3d27a5d57aed",
+        "working_tree": "clean",
+        "change_description": "按 #106 方案 V2 登记年度奖金拨付与会计期间，核对现权、历史原件、合成样本与 4386 原址。",
+        "environment": "F 独占 PostgreSQL 与 Chromium，桌面 100%、原生 200%；F 固定手工环境 4386。",
+        "scope": "514 第 08、09 项的产品登记、办理权限、拨付与关期、原址和两阶段独立评审。",
+        "purpose": "acceptance",
+        "conclusion": "主线候选及原址业务复验通过，实施后逐轮评审见 #106。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "方案三轮独立评审及首轮整改复核",
+            "result": "passed",
+            "evidence": "docs/verification/514-funding-period-catalog.md"
+          },
+          {
+            "check": "同构建的两类目录、五种资格、独立奖金样本、关期拒绝及调整凭证的原行引用",
+            "result": "passed",
+            "evidence": "docs/verification/data/514-standardization-rounds/08-09-product.json"
+          },
+          {
+            "check": "4386 原址、两种角色、原人员书签和十表内容摘要",
+            "result": "passed",
+            "evidence": "docs/verification/514-funding-period-catalog.md"
+          }
+        ],
+        "limitations": [
+          "4420 使用 C 已留存的历史原件。4386 按 D 核定的原库兼容版本核查，完整办理在独占实例验证。"
+        ]
+      },
+      {
         "path": "docs/verification/516-cross-object-maintenance.md",
         "related_documents": [
           "CHNHCM-516",
