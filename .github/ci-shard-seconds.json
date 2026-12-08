@@ -131,7 +131,7 @@
     "TestCompensationPlanReferenceOnlyAndGradeMapping": 4,
     "TestCompensationPlanScopedReferences": 24,
     "TestCompensationPlanSharedRatesAndAdoptions": 5,
-    "TestCompensationUpgradeFromReleasedLedgers": 309,
+    "TestCompensationUpgradeFromReleasedLedgers": 683,
     "TestCompensationUpgradeFromSalary61": 5,
     "TestConfirmationFromSecondaryTracksPrimaryAndHonorsNotice": 6,
     "TestConfirmationInsertedBeforeExistingPromotion": 6,

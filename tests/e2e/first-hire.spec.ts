@@ -1793,7 +1793,7 @@ test('M04 占编岗位晋升与调动 原生200%',async()=>{await native200(coun
 
 async function withCountedPolicies(page:Page,run:()=>Promise<void>,purposes=['hire','transfer']){
   const policy='/api/v1/assignment-policies', from='2027-04-01';
-  const altered:{id:string; prior:string;revision:string}[]=[];
+  const altered:{id:string; prior?:string;revision:string}[]=[];
   try {
     for(const purpose of purposes){
       const current=await request(page,'GET',policy);
@@ -1805,7 +1805,7 @@ async function withCountedPolicies(page:Page,run:()=>Promise<void>,purposes=['hi
       const applied=await request(page,'POST',policy,{expectedVersion:current.body.version,row:{...rule,mode:'PositionCounted'}},randomUUID());
       expect(applied.status,applied.body.message).toBe(200);
       const read=await request(page,'GET',policy);
-      altered.push({id:rule.id,prior:old?.mode??'JobOnly',revision:read.body.rows.find((v:{id:string})=>v.id===rule.id).revision});
+      altered.push({id:rule.id,prior:old?.mode,revision:read.body.rows.find((v:{id:string})=>v.id===rule.id).revision});
     }
     await run();
   } finally {
@@ -1813,7 +1813,10 @@ async function withCountedPolicies(page:Page,run:()=>Promise<void>,purposes=['hi
       const current=await request(page,'GET',policy);
       const r=current.body.rows.find((v:{id:string})=>v.id===prev.id);
       if(r?.revision!==prev.revision)continue;
-      const saved=await request(page,'POST',policy,{expectedVersion:current.body.version,row:{...r,mode:prev.prior}},randomUUID());
+      const expectedVersion = current.body.version;
+      const saved = prev.prior === undefined
+        ? await request(page, 'POST', policy + '/delete', {expectedVersion, recordId:r.id, revision:r.revision}, randomUUID())
+        : await request(page, 'POST', policy, {expectedVersion, row:{...r, mode:prev.prior}}, randomUUID());
       expect(saved.status,saved.body.message).toBe(200);
     }
   }
@@ -2684,20 +2687,19 @@ async function openAdditionalAssignment(page: Page, sample: Awaited<ReturnType<t
 }
 
 async function secondaryPositionJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>) {
-  const first='2027-04-01', policy='/api/v1/assignment-policies';
-  const previous:{id:string;mode:string;revision:string}[]=[];
-  const setMode=async(purpose:string,mode:string)=>{
-    const current=(await request(page,'GET',policy)).body;
-    const before=current.rows.find((r:{category:string;purpose:string;from:string})=>r.category==='Employee'&&r.purpose===purpose&&r.from===first);
-    if(before?.mode===mode)return;
-    const row=before??{id:randomUUID(),category:'Employee',purpose,from:first};
-    const saved=await request(page,'POST',policy,{expectedVersion:current.version,row:{...row,mode}},randomUUID());
-    expect(saved.status,saved.body.message).toBe(200);
-    const after=(await request(page,'GET',policy)).body.rows.find((r:{id:string})=>r.id===row.id);
-    previous.push({id:row.id,mode:before?.mode??'JobOnly',revision:after.revision});
+  const first = '2027-04-01', purposes = ['hire', 'secondary'];
+  type Setting = {id:string; category:string; purpose:string; from:string; until?:string; mode:string};
+  const readSettings = async () => {
+    const response = await request(page, 'GET', '/api/v1/assignment-policies');
+    expect(response.status, response.body.message).toBe(200);
+    return (response.body.rows as Setting[])
+      .filter(row => row.category === 'Employee' && purposes.includes(row.purpose))
+      .map(({id, category, purpose, from, until, mode}) => ({id, category, purpose, from, until, mode}))
+      .sort((left, right) => left.id.localeCompare(right.id));
   };
-  try{
-    await setMode('hire','PositionCounted');await setMode('secondary','PositionCounted');
+  const initial = await readSettings();
+  const originals: {action:string; revision:string; assignment:string; position:string; recordNumber:number}[] = [];
+  await withCountedPolicies(page, async () => {
     const family=await seed308(page,'jobfamily');
     const main=await seedPosition(page,'position',family.id),second=await seedPosition(page,'position',family.id);
     for(const p of [main,second]) {
@@ -2712,24 +2714,40 @@ async function secondaryPositionJourney(page:Page,sample:Awaited<ReturnType<type
     await expect(page.getByText(second.department,{exact:true})).toBeVisible();await expect(page.getByText(second.job.name,{exact:true})).toBeVisible();
     const end=page.getByRole('textbox',{name:/^最后任职日/});await end.fill('2027-04-30');await end.press('Tab');
     await page.getByLabel(/任用依据/).fill('兼任第二岗位至四月底');
-    const save=page.getByRole('button',{name:'保存',exact:true});await expect(save).toBeEnabled();await save.focus();await expect(save).toBeFocused();await page.keyboard.press('Enter');
+    const save=page.getByRole('button',{name:'保存',exact:true});await expect(save).toBeEnabled();await save.focus();await expect(save).toBeFocused();
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' &&
+        new URL(r.url()).pathname === '/api/v1/assignments/' + hire.body.assignment + '/additional-assignments'),
+      page.keyboard.press('Enter'),
+    ]);
+    expect(response.status()).toBe(200);
+    const secondary = await response.json();
     await expect(page.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
     await expect(page.getByText(second.name+' · 占编',{exact:true})).toBeVisible();
-    for(const [p,day,n] of [[main,first,1],[second,first,1],[second,'2027-05-01',0]] as const) {
-      const usage=await request(page,'GET','/api/v1/positions/'+p.id+'/replenishment?businessAt='+day);expect(usage.body.occupied).toBe(n);
+    for (const [day, secondarySeats] of [[first, 1], ['2027-04-30', 1], ['2027-05-01', 0]] as const) {
+      for (const [position, occupied] of [[main, 1], [second, secondarySeats]] as const) {
+        const usage = await request(page, 'GET', '/api/v1/positions/' + position.id + '/replenishment?businessAt=' + day);
+        expect(usage.status, usage.body.message).toBe(200);
+        expect(usage.body.occupied).toBe(occupied);
+      }
     }
     await page.getByRole('button',{name:'新增兼岗 · '+first,exact:true}).click();
     await expect(page.getByText([second.department,second.job.name,second.name].join(' · '),{exact:true})).toBeVisible();
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-  } finally {
-    for(const p of previous.reverse()){
-      const current=(await request(page,'GET',policy)).body,row=current.rows.find((r:{id:string})=>r.id===p.id);
-      if(row.revision===p.revision){
-        const saved=await request(page,'POST',policy,{expectedVersion:current.version,row:{...row,mode:p.mode}},randomUUID());
-        expect(saved.status,saved.body.message).toBe(200);
-      }
+    for (const [receipt, position, recordNumber] of [[hire.body, main, 0], [secondary, second, 1]] as const) {
+      originals.push({action:receipt.action, revision:receipt.revision, assignment:receipt.assignment, position:position.id, recordNumber});
     }
+  }, purposes);
+  const restored = await readSettings();
+  expect(restored).toEqual(initial);
+  for (const {action, revision, assignment, position, recordNumber} of originals) {
+    const original = await request(page, 'GET', '/api/v1/employment-actions/' + action + '?adoptedRef=' + revision);
+    expect(original.status, original.body.message).toBe(200);
+    expect(original.body.action).toMatchObject({id:action, revision, assignment, person:sample.id, recordNumber, from:first});
+    const adoption = recordNumber === 0 ? original.body.sources : original.body.secondary;
+    expect(adoption.segments).toContainEqual(expect.objectContaining({from:first, position, seats:1}));
   }
+  await test.info().attach('主兼岗占编与规则还原', {contentType:'application/json', body:JSON.stringify({initial, restored, originals})});
 }
 for(const [width,height] of desktopViewports) {
   test(`M04 一人两个占编岗位 ${width}x${height}`,async({page})=>{
