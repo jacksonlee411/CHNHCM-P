@@ -2938,9 +2938,9 @@
       "scope": "承接 125 本批部门子树查询与全选、业务单元按当前授权导出，以及模型 5 下两对象的冷态更正、固定期间、混合负载与原提交恢复。分组结果回交 125。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-03",
-        "reviewer": "Codex 主代理本地逐项复核",
-        "scope": "输入身份、完整选择、导出授权、冷缓存、恢复和逐组交接。",
+        "date": "2026-12-08",
+        "reviewer": "Codex 独立评审者 independent_review",
+        "scope": "原方案评审见报告第 1–3 节。续办方案核查冻结七组、首发回执及冷首定位，四轮通过，见第 4 节。",
         "result": "accepted",
         "evidence": "docs/verification/143-capacity-plan-review.md"
       },
