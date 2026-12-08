@@ -2371,10 +2371,13 @@ async function identifyOfferGrade(page: Page, person: Awaited<ReturnType<typeof 
       await expect(input).toHaveValue(finalName);
       await expect(page.getByText('职级资料已更新，请重新选择。', {exact:true})).toBeVisible();
       await expect(hire).toBeDisabled();
-      await input.fill(finalName);
-      await page.getByRole('option', {name:finalName, exact:true}).click();
+      await input.press('ArrowDown');
+      const updated = page.getByRole('option', {name:finalName, exact:true});
+      await expect(updated).toBeVisible();
+      await updated.click();
     }
     await expect(input).toHaveValue(rename ? finalName : label);
+    await expect(hire).toBeEnabled();
     const [saved] = await Promise.all([
       page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === apiPath+'/hire'),
       hire.click(),

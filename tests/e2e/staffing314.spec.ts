@@ -198,16 +198,37 @@ test('314 T04 系列先选、单维更正及新增记录换日后候选迟到响
   await save.click();
   await expect(page.getByRole('heading',{level:1,name:'职务'+tag})).toBeVisible();
   const path = base308.job + '/' + new URL(page.url()).pathname.split('/').at(-1);
-  const view = async (source?: string) => (await request(page,'GET',path + (source ? '?sourceVersion='+source : ''))).body;
+  const view = async (source?: string) => {
+    const result = await request(page,'GET',path + (source ? '?sourceVersion='+source : ''));
+    expect(result.status, result.body.message).toBe(200);
+    return result.body;
+  };
   const original = await view();
   const historical = (await view(original.headSourceVersion)).selectedRecord;
   await action308(page,'更正记录');
   await withPolicy(page, async (where, mutate) => {
     mutate(`DELETE FROM access.subject_grant WHERE ${where} AND action='jobfamily.read'`);
     await chooseClassification308(page,'jobFunctionId',second.name);
-    await save.click();
-    await expect(page.locator('.object-form')).toHaveCount(0);
-  });
+    // Keep the single-field grant fixture stable through the page's own current-detail read.
+    const [saved, refreshed] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path+'/records/'+historical.recordId+'/correct'),
+      page.waitForResponse(r => {
+        const url = new URL(r.url());
+        return r.request().method() === 'GET' && url.pathname === path &&
+          url.searchParams.get('selectedRecordId') === historical.recordId && !url.searchParams.has('sourceVersion');
+      }),
+      save.click(),
+    ]);
+    expect(saved.status()).toBe(200);
+    const receipt = await saved.json();
+    expect(refreshed.status()).toBe(200);
+    const detail = await refreshed.json();
+    expect(detail.headSourceVersion).toBe(receipt.sourceVersion);
+    expect(detail.selectedRecord).toMatchObject({recordId:receipt.selectedRecordId, jobFunctionId:second.id});
+    expect(detail.readOnly).toBe(false);
+    expect(detail.capabilities.actions.CORRECT).toBe(true);
+    await expect(page.getByRole('button',{name:'更多操作',exact:true})).toBeVisible();
+  }, 'jobfamily.read');
   const changed = await view();
   const adopted = (await view(changed.headSourceVersion)).selectedRecord;
   expect(adopted.jobFunctionId).toBe(second.id);
@@ -218,7 +239,9 @@ test('314 T04 系列先选、单维更正及新增记录换日后候选迟到响
   await save.click();
   await expect(page.locator('.object-form')).toHaveCount(0);
   const beforeAdd = await view();
-  expect((await view(beforeAdd.headSourceVersion)).selectedRecord.jobFunctionAdoption).toEqual(adopted.jobFunctionAdoption);
+  const secondAdoption = (await view(beforeAdd.headSourceVersion)).selectedRecord;
+  expect(secondAdoption.jobFamilyId).toBe(nextFamily.id);
+  expect(secondAdoption.jobFunctionAdoption).toEqual(adopted.jobFunctionAdoption);
   await action308(page,'新增记录');
   const effectiveDate = page.getByLabel('生效日期').and(page.locator('input'));
   await effectiveDate.fill('2032-01-01');
@@ -257,6 +280,12 @@ test('314 T04 系列先选、单维更正及新增记录换日后候选迟到响
   await page.getByRole('button',{name:'取消编辑',exact:true}).click();
   await page.getByRole('button',{name:'放弃修改',exact:true}).click();
   expect((await view()).headSourceVersion).toBe(beforeAdd.headSourceVersion);
+  await test.info().attach('职务两次单维更正与换日', {contentType:'application/json', body:JSON.stringify({
+    job:path.split('/').at(-1), original:original.headSourceVersion, record:historical.recordId,
+    firstSource:changed.headSourceVersion, firstRevision:adopted.revision, firstFamily:adopted.jobFamilyId, firstFunction:adopted.jobFunctionId,
+    secondSource:beforeAdd.headSourceVersion, secondRevision:secondAdoption.revision, secondFamily:secondAdoption.jobFamilyId,
+    secondFunction:secondAdoption.jobFunctionId, lateFunction:future.id, receivedLate:held,
+  })});
   await page.getByRole('tab',{name:'变更日志',exact:true}).click();
   await page.getByRole('link',{name:'查看当次资料',exact:true}).last().click();
   await expect(page.getByText('正在查看只读历史资料',{exact:true})).toBeVisible();
