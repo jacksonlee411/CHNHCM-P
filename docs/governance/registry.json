@@ -3679,8 +3679,8 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-08",
-        "reviewer": "A（wt-dev-a）独立评审三轮，D 核收方案",
-        "scope": "#105 的 V3 录用、核定及工资联验和交付顺序。提供方含 A 三轮补评、D 核收的 M04 入职职级 V2。",
+        "reviewer": "A（wt-dev-a）独评原方案 V3、职级补充 V2 及提供方实施候选。D 核收两项方案及三轮实施后结论。",
+        "scope": "#105 的录用、核定及工资联验顺序，M05 接受报价、M04 建立任职的原件与现权。含首笔职级与未来撤销的提供方实施后独评，消费方正式主线联验由 C 续办。",
         "result": "accepted",
         "evidence": "docs/verification/223-accepted-offer-quote.md"
       },
@@ -4424,8 +4424,8 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-08",
-        "reviewer": "A（wt-dev-a）独立补评三轮，D 核收方案",
-        "scope": "#105 从已接受录用选用个人职级的按段资格、竞争办理及撤销守卫。",
+        "reviewer": "A（wt-dev-a）独评原方案 V3、职级补充 V2 及提供方实施候选。D 核收两项方案及三轮实施后结论。",
+        "scope": "#105 从已接受录用选择个人职级的按段资格、竞争办理与未来撤销。同名、选定后更名及另一候选改成同名时的提交前辨认。",
         "result": "accepted",
         "evidence": "docs/verification/223-accepted-offer-quote.md"
       },
@@ -4484,8 +4484,8 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-08",
-        "reviewer": "A（wt-dev-a）分别独评原方案 V3 和职级补充 V2，D 核收两项方案",
-        "scope": "#105 的入职来源、实际职级与初始修订。按实际任期采用职级，按当前权限提供建立任职的录用出处。",
+        "reviewer": "A（wt-dev-a）独评原方案 V3、职级补充 V2 及提供方实施候选。D 核收两项方案及三轮实施后结论。",
+        "scope": "#105 入职采用、分段职级与职务修订、旧提交号和历史来源。含候选及预览按实际合格集合判重、现权裁剪及旧预览的保存守卫。",
         "result": "accepted",
         "evidence": "docs/verification/223-accepted-offer-quote.md"
       },
@@ -35098,15 +35098,15 @@
           "CHNHCM-403"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-08",
-        "base_commit": "6be83add3e565653a10129188dc3a33b39eb6257",
-        "working_tree": "dirty",
-        "change_description": "固定产品 6be83add 基于 a1730456 与原 E 提供方。已验证首笔职级、按段采用、并发及旧程序同库重送。最后一项跨段菜单在同一产品上新增浏览器用例后实测。",
+        "base_commit": "c6917a7310c97f3b50ce1f838fff391006e3fac6",
+        "working_tree": "clean",
+        "change_description": "在含 #113 的主线上保留 00112 提供方，按预览时的实际任期判重及执行保存守卫。记录 E/C 隔离联验、A 逐轮独评、正式首败与回归。校正主兼岗规则夹具及旧账本的分片权重。",
         "environment": "隔离 PostgreSQL 18.6、Go API、Chromium 桌面及原生 200%。",
-        "scope": "录用报价与入职原件、已接受录用的实际职级、按段保存与拒绝、未来撤销及旧版原号重送。",
+        "scope": "M05 录用报价与 M04 入职原件、按段选职级、同名及更名、现权、并发、未来撤销和旧号重送。含正式候选中录用历史、工资返回、职务更正、主兼岗规则及旧账本升级的首败与复验。",
         "purpose": "acceptance",
-        "conclusion": "提供方的原件、授权、实库并发和旧程序同库重送通过。实际职级可随首笔入职采用，未来撤销和真实后办依赖均已从菜单复验。",
+        "conclusion": "A 在 ba887e19 完成提供方实施后三轮独评，最后连续两轮无重大，全部发现已销项，D 已核收。主兼岗两种视口和旧账本 96 个子例通过。C 续在包含该提供方的主线上正式联验。",
         "evidence_access": "repository",
         "results": [
           {
@@ -35158,10 +35158,95 @@
             "check": "从两份原录用的菜单核实第二段岗位指定值与第二段职务排除值，按日期读回实际职务修订。",
             "result": "passed",
             "evidence": "tests/e2e/first-hire.spec.ts"
+          },
+          {
+            "check": "C 在联合检出按两种缩放复读撤销任职的旧工资书签，复用有效输入发起新定薪得 422，六类业务记录零增量。",
+            "result": "passed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
+          },
+          {
+            "check": "原远程候选 d6a15c38 在录用历史及旧日期工资核定两项未通过。",
+            "result": "failed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
+          },
+          {
+            "check": "实际点开签发修订并处理迟到交接，旧日期核定在撤去后按号读取 404，并查回准确原件及返回目标。",
+            "result": "passed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
+          },
+          {
+            "check": "跨页同名 P4/P5、编码权独立收窄、候选与预览间更名，核对菜单、提交和首笔职级修订。",
+            "result": "passed",
+            "evidence": "tests/e2e/first-hire.spec.ts"
+          },
+          {
+            "check": "第三轮在 c9e92354 将另一职级改为同名，所选 P5 的编码未显示。",
+            "result": "failed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
+          },
+          {
+            "check": "仅 P4 更名、P5 不变，两种缩放显示 P5 编码并保存准确职级。仅名称可读时同名选项禁用，原预览拒绝且未建任职。",
+            "result": "passed",
+            "evidence": "tests/e2e/first-hire.spec.ts"
+          },
+          {
+            "check": "现行或历史编码任一读权失效后按旧预览保存，原件及占用计数不变。六月任期已不合格的同名 P4 不影响 P5。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/offer_hire_grade_integration_test.go"
+          },
+          {
+            "check": "合并候选 47e7e941 的 314 T04 在首次更正后未取得详情菜单。",
+            "result": "failed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
+          },
+          {
+            "check": "职务首次更正后的页面回读取得同一来源及更正权，第二次仅改系列，换日后的迟到候选得到核验。",
+            "result": "passed",
+            "evidence": "tests/e2e/staffing314.spec.ts"
+          },
+          {
+            "check": "候选 4acd54e1 的主兼岗桌面和原生 200% 均在准备 2027-04-01 规则时收到 409。",
+            "result": "failed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
+          },
+          {
+            "check": "两种视口按当日有效规则办理，按日核对主兼岗占用、期满释放、清理后原设置及按初始修订读取的两笔原件。",
+            "result": "passed",
+            "evidence": "tests/e2e/first-hire.spec.ts"
+          },
+          {
+            "check": "本地开发构建的第 6 片全组 59/63，四项超时。固定构建全组 62/63，原生 200% 合同续订返回时未取得焦点。",
+            "result": "failed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
+          },
+          {
+            "check": "另一构建同序实跑上述各例通过。清洁实例另跑 5 个前置及其中 4 个业务用例，9/9 通过。",
+            "result": "passed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
+          },
+          {
+            "check": "候选 4acd54e1 的 DB/API 第 1 片达到整包 20 分钟时中断，旧账本根在第 93 个子例运行。",
+            "result": "failed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
+          },
+          {
+            "check": "在一次性 PostgreSQL 复核完整旧账本根及原片随后一项时间线竞争。第 93–96 子例另从新库升版并重放。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/t07_storage_admission_integration_test.go"
+          },
+          {
+            "check": "将旧账本根的排程权重按上次实际运行校准为 683 秒。571 个编译出的根逐项核对，2 根进前置，其后 569 根分至 9 片。",
+            "result": "passed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
+          },
+          {
+            "check": "A 在 #105 对提供方的实施后各轮发现逐项复核，最终受评版本及结论见报告第 4 节。",
+            "result": "passed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
           }
         ],
         "limitations": [
-          "提供方样本在可丢弃实例生成。M09 核定与 M10 工资行的同任职联验由 C 在含提供方的主线候选执行。"
+          "提供方样本在可丢弃隔离实例生成。C 的同任职撤销联验已在联合检出实测。消费方 M09/M10 在包含提供方的主线上另行正式交付。"
         ]
       }
     ]
