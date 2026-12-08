@@ -6,6 +6,29 @@ import (
 	"time"
 )
 
+func TestPayrollSettlementPublication(t *testing.T) {
+	for _, action := range []string{"payroll.seal", "payroll.publish"} {
+		role := access.Definition{Actions: []string{action}}
+		for _, tc := range []struct {
+			scope       string
+			read, write []string
+			allowed     bool
+		}{
+			{"enterprise", []string{"amount"}, nil, true},
+			{"payroll_attribution", []string{"amount"}, nil, true},
+			{"payroll_member", []string{"amount"}, nil, false},
+			{"payroll_group", []string{"amount"}, nil, false},
+			{"payroll_attribution", nil, nil, false},
+			{"payroll_attribution", []string{"amount", "name"}, nil, false},
+			{"payroll_attribution", []string{"amount"}, []string{"amount"}, false},
+		} {
+			if got := ValidPublication(role, access.Definition{TargetKind: tc.scope}, access.Definition{Read: tc.read, Write: tc.write}); got != tc.allowed {
+				t.Errorf("%s %s read=%v write=%v: got %t", action, tc.scope, tc.read, tc.write, got)
+			}
+		}
+	}
+}
+
 func TestManagementCeilingCompletePermission(t *testing.T) {
 	now := time.Now().UTC()
 	until := now.Add(24 * time.Hour)
