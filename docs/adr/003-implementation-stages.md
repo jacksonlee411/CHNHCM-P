@@ -73,7 +73,7 @@ CubeBox 的 217/U1/U2 属于来源项目阶段治理。本仓不继承它们作�
 
 固定前端使用独立目录生成本次构建，成功后整体替换服务目录。构建清单只登记该版本实际生成的资源。
 
-此规则适用于本地手工验收环境。远程合并及正式发布继续遵循现行交付规定。[本地运行指南](../guides/017-local-bu-development.md#local-runtime-cleanup) · [验证与发布](../governance/137-actions-and-validation.md)
+本节适用于本地开发环境和手工验收环境的原址更新。远程合并及正式发布按现行交付规定办理。[本地运行指南](../guides/017-local-bu-development.md#local-runtime-cleanup) · [验证与发布](../governance/137-actions-and-validation.md)
 
 <a id="acceptance-sample-coverage"></a>
 ### 4.3 手工验收的业务样本
