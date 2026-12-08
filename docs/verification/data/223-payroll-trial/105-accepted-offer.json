@@ -255,5 +255,288 @@
     }
   },
   "consumerTests": "3447ebf26486efd8b188efaa6bcb53866f720328",
-  "localCombinedCandidate": "70f5340219ccd08af5fc0c335f391694be11d273"
+  "localCombinedCandidate": "70f5340219ccd08af5fc0c335f391694be11d273",
+  "firstHireGrade": {
+    "providerProduct": "6be83add3e565653a10129188dc3a33b39eb6257",
+    "providerCandidate": "eec523cf077e292ab00697a67e46d750c5e606b4",
+    "base": "a1730456de963c77b5a4ddb1d4455b228544dba2",
+    "consumerProduct": "d7d744066c78551867e80d695ac269927a3e4b0a",
+    "providerHandoff": "https://github.com/jacksonlee411/CHNHCM-P/issues/105#issuecomment-7503300770",
+    "http": {
+      "test": "TestAcceptedOfferInAwardAndPayroll",
+      "seconds": 111.0,
+      "originals": {
+        "offer": "48371019-6a52-4efa-bf95-849263ef3d8b",
+        "acceptance": "f84c7b30-825b-42f8-96ee-15fe7f7cd662",
+        "hireAction": "45ad9521-11eb-42a8-9f76-270d1e52cd44",
+        "hireRevision": "e33f02b9-c563-41d9-9f41-187bda04124a",
+        "assignment": "0ad28c57-1883-4ce2-8463-9b5afe2f96a5",
+        "award": "8bf04429-2374-49c3-9574-3643d9762d7b",
+        "revision": "244aae81-dfc7-4960-ab02-84f0d77e1104",
+        "submissionId": "45cd8f3e-26d1-4031-b363-8d815dbcb526",
+        "delivery": "2d3ec5eb-8535-41f1-be24-bf3c24988db9",
+        "adoption": "3dbf71b4-2db0-4a10-b58c-1e1edd2f91d0",
+        "trial": "1bdeaf76-2782-48f9-a6f9-0c48e2c26de9"
+      },
+      "quote": "4800.00",
+      "awardPay": "5000.00",
+      "difference": "200.00",
+      "gross": "2500.00",
+      "covered": 10,
+      "denominator": 20,
+      "cancellation": {
+        "action": "3df1bf0e-2132-429e-9722-cdf9a8bebe5a",
+        "revision": "4a8158cc-b0b5-4cb1-8d93-cf472ee88ad8",
+        "rejectedFirstKey": "aa1502ff-b116-4cf6-a143-f10d8b55004a"
+      },
+      "rejectedFirst": {
+        "status": 422,
+        "code": "M09_INVALID_CONFIGURATION",
+        "field": "effectiveDate",
+        "receipt": 404,
+        "countsInOrder": [
+          "awardRevision",
+          "offerAdoption",
+          "confirmation",
+          "receipt",
+          "delivery",
+          "payrollAdoption"
+        ],
+        "before": [
+          3,
+          3,
+          1,
+          3,
+          3,
+          1
+        ],
+        "after": [
+          3,
+          3,
+          1,
+          3,
+          3,
+          1
+        ]
+      },
+      "rehire": {
+        "assignment": "e0a0a63f-bf71-46f3-892e-c234f4f9a35d",
+        "hireAction": "b09b8593-f617-40c1-83c4-5be59d2c8388",
+        "hireRevision": "417820c8-3668-4786-ad0f-22c670c4ad2b",
+        "acceptance": "b79d421c-08b5-4e55-9623-043aad0488e3",
+        "award": "a181a566-9451-4f06-a2eb-4707885b2e48",
+        "revision": "19c2de2d-4982-4113-bf5b-a8a2707201d3",
+        "trial": "0b3aceb0-8b55-456b-8edf-f0b90734f4b9",
+        "arrival": "2027-02-02",
+        "fullTimeAmount": "6000.00",
+        "factor": "0.8",
+        "pay": "4800.00",
+        "gross": "2400.00",
+        "newAwardAndTrial": [
+          200,
+          200
+        ],
+        "priorAwardAndTrialForNewScope": [
+          404,
+          404
+        ]
+      },
+      "firstRun": "撤销及原工资复读通过。未重新约定到岗安排便再次接受时，M05 返回 409 OFFER_RESERVATION。改由正常改期办理建立新安排后完整复验通过。"
+    },
+    "regression": {
+      "test": "TestPayAwardOfferMeasuresAndLegacy",
+      "seconds": 90.32,
+      "cases": 5,
+      "result": "passed"
+    },
+    "consumerTests": "6086581fb5bcb1b3c24d7bc85a7980a167006dec",
+    "jointCandidate": "214b19b190d4ec0c8f7acea271bdb9a8d9540460",
+    "tree": "3b219e30f4200b54baa683e40232ec1f49e8474d",
+    "browser": {
+      "profile": "smoke-c105-grade",
+      "ports": {
+        "web": 59259,
+        "api": 58389,
+        "db": 57857
+      },
+      "desktop": {
+        "viewport": {
+          "width": 1440,
+          "height": 900,
+          "scale": 1,
+          "scrollWidth": 1440
+        },
+        "name": "试算月薪715189",
+        "person": "492727fd-f7d3-48d6-8169-69efbc9c3d4a",
+        "assignment": "3a7b9a74-dae6-411f-9eee-c25daa00ddbe",
+        "initialGrade": {
+          "id": "8cd21ed7-1788-43c6-a86f-eb6d1c8f2a1e",
+          "name": "P308-7d8d7076",
+          "sourceVersion": "0137f990-93a3-48a9-a328-731d413cfec9",
+          "revision": "e17aa9c2-b0ea-4e7e-83a7-c20f05827f17",
+          "job": "6d144705-fa2a-425f-b930-952c6bd9f44c",
+          "jobSource": "e1ef2af3-5d30-48de-8591-ecde5d4a8709",
+          "jobRevision": "c4c7c080-51ec-4094-9702-41786c786eb2"
+        },
+        "source": {
+          "offerId": "b4dae92c-f89a-4d63-80e4-f51742c338f3",
+          "handoffVersion": "c271e9f9-91ed-4fdd-993f-1876c3bac455",
+          "hireAction": "dabe53d9-5f9f-4004-a216-65d1538d8359",
+          "hireRevision": "99a544a5-eb1b-4594-9500-d6797fcca874",
+          "acceptedRevision": "c271e9f9-91ed-4fdd-993f-1876c3bac455"
+        },
+        "quote": {
+          "amount": "4800.00",
+          "currency": "CNY",
+          "frequency": "MONTH"
+        },
+        "confirmation": {
+          "revision": "2b9414f6-d1d6-4931-bb37-668f6717c05e",
+          "operator": "admin",
+          "reason": "本人接受四千八元月薪，定薪时核准专业职责增加二百元",
+          "difference": "200.00"
+        },
+        "award": "b584d309-0f39-46e2-8f33-774ec07c1704",
+        "revision": "2b9414f6-d1d6-4931-bb37-668f6717c05e",
+        "submissionId": "b468a0f3-f35d-44dd-9dc2-70be0dd357dc",
+        "delivery": "a6c5d129-f2ad-4bf7-8fed-d97708ef83e7",
+        "adoption": "9fbe084f-9297-48cd-a0af-587689ce6e65",
+        "trial": "85c34fec-7b19-494e-9395-4ecfe25ef59a",
+        "withdrawal": "5266a0ed-45fe-4def-a7af-e4ca4053d578",
+        "cancellation": {
+          "action": "59e4bfd8-2ece-4319-9697-a22e9b7b8367",
+          "revision": "16482378-c67e-470c-9fc7-bbc3cacd998b",
+          "submissionId": "db70e3d7-548a-4daf-9805-e5554b568a98"
+        },
+        "rejectedFirst": {
+          "submissionId": "2483e54c-97b2-4f66-97a5-859323c81151",
+          "status": 422,
+          "code": "M09_INVALID_CONFIGURATION",
+          "field": "effectiveDate",
+          "receipt": 404,
+          "before": [
+            2,
+            2,
+            1,
+            2,
+            2,
+            1
+          ],
+          "after": [
+            2,
+            2,
+            1,
+            2,
+            2,
+            1
+          ]
+        },
+        "bookmarks": {
+          "trial": "http://127.0.0.1:59259/payroll/workbench?period=941c9fa7-ffb9-4207-8b42-80f35facd7b4&ref=a2b76463-0923-4336-bb79-1eee3bc356f6&page=1&assignment=3a7b9a74-dae6-411f-9eee-c25daa00ddbe&trial=85c34fec-7b19-494e-9395-4ecfe25ef59a",
+          "award": "http://127.0.0.1:59259/personnel/employees/492727fd-f7d3-48d6-8169-69efbc9c3d4a/assignments/3a7b9a74-dae6-411f-9eee-c25daa00ddbe?tab=pay&award=b584d309-0f39-46e2-8f33-774ec07c1704&awardRevision=2b9414f6-d1d6-4931-bb37-668f6717c05e",
+          "offer": "http://127.0.0.1:59259/recruiting/offers/b4dae92c-f89a-4d63-80e4-f51742c338f3?sourceVersion=c271e9f9-91ed-4fdd-993f-1876c3bac455&returnTo=%2Fpersonnel%2Femployees%2F492727fd-f7d3-48d6-8169-69efbc9c3d4a%2Fassignments%2F3a7b9a74-dae6-411f-9eee-c25daa00ddbe%3Ftab%3Dpay%26award%3Db584d309-0f39-46e2-8f33-774ec07c1704%26awardRevision%3D2b9414f6-d1d6-4931-bb37-668f6717c05e"
+        },
+        "pay": "5000.00",
+        "covered": 10,
+        "denominator": 20,
+        "gross": "2500.00",
+        "verifiedAt": "2026-12-08T11:03:49+08:00"
+      },
+      "native200": {
+        "viewport": {
+          "width": 720,
+          "height": 450,
+          "scale": 2,
+          "scrollWidth": 720
+        },
+        "name": "试算月薪68efbf",
+        "person": "ab24f94f-00fb-437b-ba01-9fcef40be650",
+        "assignment": "7cd48ae7-4efe-4323-9295-4cc8a3996a13",
+        "initialGrade": {
+          "id": "aa9e5e6d-e477-42c2-a78b-7d13e6a88cab",
+          "name": "P308-415b881f",
+          "sourceVersion": "d8b1eef8-5c55-47f6-b998-54957d65d55d",
+          "revision": "9da3b62c-90e2-4e22-8b2c-dfee77cf5778",
+          "job": "a635711d-3d2d-42e1-bf0a-514b41040e7d",
+          "jobSource": "b7d2ff7a-199c-4edd-8481-15df3abb6576",
+          "jobRevision": "a20842c8-10ec-45eb-940b-51e708a57997"
+        },
+        "source": {
+          "offerId": "53480f0c-a841-4645-82cc-c171315af680",
+          "handoffVersion": "58fd75cd-7b0b-4b78-87a5-777a00755cfc",
+          "hireAction": "fb77b8f6-f19f-45ae-9f7c-37ae5f77a820",
+          "hireRevision": "9e812c29-c2d3-4af4-ac0e-c50d4ef901d2",
+          "acceptedRevision": "58fd75cd-7b0b-4b78-87a5-777a00755cfc"
+        },
+        "quote": {
+          "amount": "4800.00",
+          "currency": "CNY",
+          "frequency": "MONTH"
+        },
+        "confirmation": {
+          "revision": "3e965f82-6931-4346-b715-6ff47e480ba3",
+          "operator": "admin",
+          "reason": "本人接受四千八元月薪，定薪时核准专业职责增加二百元",
+          "difference": "200.00"
+        },
+        "award": "060925d7-25c7-489b-9dd6-aae522683b07",
+        "revision": "3e965f82-6931-4346-b715-6ff47e480ba3",
+        "submissionId": "783258d7-8ecb-49c8-bfa4-8b6a348da664",
+        "delivery": "d87a923d-fc75-46f2-9554-86a034db5aa5",
+        "adoption": "f5284e46-4527-4dbb-a82d-8ac1622a4ad4",
+        "trial": "e21e04f9-8325-4fb4-96bf-4fa38b94d923",
+        "withdrawal": "9795c894-cfc2-49ed-a7e9-f737534ba85d",
+        "cancellation": {
+          "action": "acb48451-a7fa-40b3-a2fd-905fd881ef05",
+          "revision": "eda57347-1242-430e-933d-f44a83db290a",
+          "submissionId": "71c079a4-a930-45b8-9d08-ca30927d36ea"
+        },
+        "rejectedFirst": {
+          "submissionId": "e2f2605a-55a6-4de7-9a9b-cb12de0b20a9",
+          "status": 422,
+          "code": "M09_INVALID_CONFIGURATION",
+          "field": "effectiveDate",
+          "receipt": 404,
+          "before": [
+            2,
+            2,
+            1,
+            2,
+            2,
+            1
+          ],
+          "after": [
+            2,
+            2,
+            1,
+            2,
+            2,
+            1
+          ]
+        },
+        "bookmarks": {
+          "trial": "http://127.0.0.1:59259/payroll/workbench?period=941c9fa7-ffb9-4207-8b42-80f35facd7b4&ref=fe15f250-2160-4113-816b-a57bc7764c9a&page=1&assignment=7cd48ae7-4efe-4323-9295-4cc8a3996a13&trial=e21e04f9-8325-4fb4-96bf-4fa38b94d923",
+          "award": "http://127.0.0.1:59259/personnel/employees/ab24f94f-00fb-437b-ba01-9fcef40be650/assignments/7cd48ae7-4efe-4323-9295-4cc8a3996a13?tab=pay&award=060925d7-25c7-489b-9dd6-aae522683b07&awardRevision=3e965f82-6931-4346-b715-6ff47e480ba3",
+          "offer": "http://127.0.0.1:59259/recruiting/offers/53480f0c-a841-4645-82cc-c171315af680?sourceVersion=58fd75cd-7b0b-4b78-87a5-777a00755cfc&returnTo=%2Fpersonnel%2Femployees%2Fab24f94f-00fb-437b-ba01-9fcef40be650%2Fassignments%2F7cd48ae7-4efe-4323-9295-4cc8a3996a13%3Ftab%3Dpay%26award%3D060925d7-25c7-489b-9dd6-aae522683b07%26awardRevision%3D3e965f82-6931-4346-b715-6ff47e480ba3"
+        },
+        "pay": "5000.00",
+        "covered": 10,
+        "denominator": 20,
+        "gross": "2500.00",
+        "verifiedAt": "2026-12-08T11:06:52+08:00"
+      },
+      "profileState": "destroyed",
+      "countsInOrder": [
+        "awardRevision",
+        "offerAdoption",
+        "confirmation",
+        "receipt",
+        "delivery",
+        "payrollAdoption"
+      ],
+      "firstRun": "浏览器计数按旧列名读取工资采用，改用现行 source_id 对应任职。",
+      "secondRun": "撤销后从原页保存得到 422，随后测试直接查回执时遗漏读取协议头，返回 400。按产品读取协议重跑两个完整场景通过。"
+    },
+    "issueReceipt": "https://github.com/jacksonlee411/CHNHCM-P/issues/105#issuecomment-7504353696"
+  }
 }

@@ -6554,7 +6554,7 @@
         "format": "numbered",
         "status": "draft",
         "date": "2026-12-08",
-        "base_commit": "f795a7190e80e4f129e7a52086c37a66552ce2a7",
+        "base_commit": "eec523cf077e292ab00697a67e46d750c5e606b4",
         "working_tree": "dirty",
         "change_description": "E 的提供方候选叠加 C 的 00113、个人核定采用、差异确认及两端联调代码。",
         "environment": "wt-dev-c，Go、一次性 PostgreSQL 18.6、Chromium 1440×900 的 100%/原生 200%，以及 4380 只读历史书签。",
@@ -6579,8 +6579,18 @@
             "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
           },
           {
-            "check": "完整现权下撤销已补记职级的未来入职，重读原工资并拒绝首次定薪。",
+            "check": "旧提供方 f795a719 入职后须补录职级，撤销未来入职时得到 HIRE_DEPENDENCIES。",
             "result": "failed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "提供方修版上在首笔采用职级，撤去唯一核定和未来入职。实库复读同一笔旧工资，原先备好的首次定薪被拒，六表零增量。改期再接受后按新旧任职分别核权。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "正常菜单的 100% 与原生 200% 分别撤销未来入职、从旧工资书签逐级查到原接受报价，并按当前报价读权复查。在原页保存事先备好的首次申请，确认拒绝、无成功回执及六项零增量。",
+            "result": "passed",
             "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
           },
           {
@@ -6590,7 +6600,7 @@
           }
         ],
         "limitations": [
-          "当前为提供方候选上的联调，未来入职撤销及含 E 合入的 main 上的整链复验仍待完成。"
+          "当前为 E 送审候选上的联调，含提供方合入的 main 上仍待正式整链复验。"
         ]
       },
       {
