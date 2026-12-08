@@ -35481,6 +35481,46 @@
           "新产品行为尚待实现与实测。旧版本报告保留原口径。"
         ],
         "conclusion": "动态沿用上级或独立指定且排除全部祖先，分别核对传播与冲突；144 四项审查问题已有明确合同预期。此次为文档修订。",
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/144-hr-management-area-delivery.md"
+      },
+      {
+        "path": "docs/verification/144-hr-management-area-delivery.md",
+        "related_documents": [
+          "CHNHCM-144",
+          "CHNHCM-146",
+          "CHNHCM-118",
+          "CHNHCM-120",
+          "CHNHCM-121",
+          "CHNHCM-223",
+          "CHNHCM-507",
+          "CHNHCM-512"
+        ],
+        "format": "numbered",
+        "purpose": "review",
+        "status": "draft",
+        "date": "2026-12-08",
+        "base_commit": "7e7e832efca3b70f9460e00d171b5bf7fbac8ae9",
+        "working_tree": "dirty",
+        "change_description": "以整合原稿与派单主线后的文稿为基线，登记本次校对、权限反例及独立复核。",
+        "environment": "Vivobook，公共仓 wt-dev-b。",
+        "scope": "144 规范、146 关联约束、现行与目标口径及必要的引用和索引。",
+        "results": [
+          {
+            "check": "原稿集成、文档登记和链接、蓝图生成结果。",
+            "result": "passed",
+            "evidence": "docs/verification/144-hr-management-area-delivery.md"
+          },
+          {
+            "check": "146 动态继承和 HR 关系合同的实际产品接入。",
+            "result": "not_run",
+            "evidence": "docs/verification/144-hr-management-area-delivery.md"
+          }
+        ],
+        "limitations": [
+          "本次交付规范及其文档引用。HR 服务经办和部门继承的目标行为留待实施验证。"
+        ],
+        "conclusion": "已核对原稿和主线集成，记录部门及关系合同的授权反例。文稿交付评审接续中。",
         "evidence_access": "repository"
       }
     ]

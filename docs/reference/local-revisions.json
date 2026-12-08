@@ -1901,7 +1901,7 @@
       "decision": "docs/specs/m02/144-business-unit-and-hr-management-area.md",
       "base_commit": "7e7e832efca3b70f9460e00d171b5bf7fbac8ae9",
       "scope": "按 144 的条件性建议校正 M15 和领域状态合同中外部总账映射的引用。",
-      "verification": "docs/verification/146-department-and-hr-scope-review.md",
+      "verification": "docs/verification/144-hr-management-area-delivery.md",
       "files": [
         {
           "path": "docs/architecture/target/10-ddd-and-state-contracts.md",
