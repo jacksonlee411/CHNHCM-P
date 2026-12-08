@@ -42,6 +42,15 @@ type PayAssignments interface {
 	PayAssignment(ctx context.Context, enterprise, subject, assignment, businessDay, currentDay string, writing bool) (PayAssignment, error)
 }
 
+// HireOfferRef identifies the two immutable originals recorded for this hire.
+type HireOfferRef struct {
+	OfferID, HandoffVersion, HireAction, HireRevision string
+}
+
+type HireOfferSources interface {
+	HireOfferForPay(ctx context.Context, enterprise, subject, person, assignment, businessAt, currentDay string) (*HireOfferRef, error)
+}
+
 // ActivePayPeriods resolves the paid portions of an actual assignment at its dated
 // boundaries. Both payroll valuation and time confirmations use the same M04 facts.
 func ActivePayPeriods(ctx context.Context, posts PayAssignments, enterprise, subject, assignment, today string, period foundation.Period) ([]foundation.Period, error) {

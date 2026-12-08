@@ -6,15 +6,32 @@ import (
 )
 
 type Terms struct {
-	Number      string `json:"number"`
-	Person      string `json:"person"`
-	Employer    string `json:"employer"`
-	Department  string `json:"department,omitempty"`
-	Job         string `json:"job,omitempty"`
-	Position    string `json:"position,omitempty"`
-	Arrival     string `json:"arrival"`
-	ReserveFrom string `json:"reserveFrom"`
-	LastDay     string `json:"lastDay,omitempty"`
+	Number      string    `json:"number"`
+	Person      string    `json:"person"`
+	Employer    string    `json:"employer"`
+	Department  string    `json:"department,omitempty"`
+	Job         string    `json:"job,omitempty"`
+	Position    string    `json:"position,omitempty"`
+	Arrival     string    `json:"arrival"`
+	ReserveFrom string    `json:"reserveFrom"`
+	LastDay     string    `json:"lastDay,omitempty"`
+	Quote       *PayQuote `json:"quote,omitempty"`
+}
+
+// PayQuote retains the agreed major-unit amount at its original currency and frequency.
+type PayQuote struct {
+	Amount    string `json:"amount"`
+	Currency  string `json:"currency"`
+	Frequency string `json:"frequency"`
+}
+
+type AcceptedOfferQuote struct {
+	OfferID, AcceptedRevision string
+	Quote                     *PayQuote
+}
+
+type AcceptedQuoteSources interface {
+	AcceptedQuoteForHire(ctx context.Context, c f.Credentials, person, assignment, offerID, handoffVersion, hireAction, hireRevision string) (AcceptedOfferQuote, error)
 }
 
 // The offer owns the immutable arrangement and employer evidence it adopted.
@@ -79,10 +96,11 @@ type Revision struct {
 	Operation    string `json:"operation"`
 	Status       string `json:"status"`
 	BusinessDate string `json:"businessDate"`
-	Basis        string `json:"basis"`
+	Basis        string `json:"basis,omitempty"`
 	RecordedAt   string `json:"recordedAt"`
 }
 type Offer struct {
+	CanReadQuote    bool   `json:"canReadQuote"`
 	RevisedTerms    bool   `json:"-"`
 	Current         bool   `json:"-"`
 	AcceptedVersion string `json:"-"`

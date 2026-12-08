@@ -1629,12 +1629,17 @@ async function recruitingJourney(page:Page,sample:Awaited<ReturnType<typeof seed
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   const pick=async(label:string,value:string)=>{await page.getByRole('combobox',{name:new RegExp('^'+label)}).fill(value);await page.getByRole('option',{name:value,exact:true}).click()};
   await text('录用编号').fill(number);await expect(text('录用编号')).toHaveValue(number);
+  await text('报价金额').fill('4800.00');
+  await text('报价币种').fill('CNY');
+  await page.getByRole('combobox', {name:'计付频率'}).click();
+  await page.getByRole('option', {name:'按月',exact:true}).click();
   await day('约定到岗日','2027-05-01');await day('安排起日','2027-04-01');
   await pick('用人单位',sample.employer);await pick('岗位',position.name);
   await expect(page.getByText(position.department,{exact:true})).toBeVisible();
   await day('业务日期','2027-04-01');await text('办理依据').fill('四月发出一份已签录用通知');
   await expect(button('保存')).toBeEnabled();await button('保存').focus();await page.keyboard.press('Enter');
   await expect(page.getByRole('heading',{name:number,exact:true})).toBeVisible();
+  await expect(page.getByText('4800.00 · CNY · 按月',{exact:true})).toBeVisible();
   await expect(page.getByText(new RegExp(position.name+' · 预留 1 编'))).toBeVisible();
   const controls=page.locator('.record-control-actions');
   const body=page.getByRole('region',{name:'录用详情'});
@@ -1645,6 +1650,7 @@ async function recruitingJourney(page:Page,sample:Awaited<ReturnType<typeof seed
   await controls.getByRole('button',{name:'取消',exact:true}).click();await expect(accept).toBeFocused();
   await accept.click();await day('业务日期','2027-04-03');await text('办理依据').fill('候选人本人已签收接受');
   await button('保存').click();await expect(page.getByText('已接受',{exact:true})).toBeVisible();
+  await expect(page.getByText('4800.00 · CNY · 按月',{exact:true})).toBeVisible();
   await button('2027-04-01 · 发出录用').click();await expect(page.getByText('已发出',{exact:true})).toBeVisible();
   await expect(controls.getByRole('button')).toHaveCount(0);
   await page.getByRole('status').getByRole('button',{name:'返回当前录用'}).click();await expect(page.getByText('已接受',{exact:true})).toBeVisible();
@@ -2123,7 +2129,7 @@ test('M04 采用录用的跨页返回按招聘和人事原件的现权读取', a
     await page.getByRole('button', {name:'按录用办理入职'}).click();
     await expect(page.getByText('已入职', {exact:true})).toBeVisible();
     const reader = await browser.newContext({baseURL:localConnection().webOrigin});
-    const sql = database(), offerGrant = randomUUID();
+    const sql = database(), offerGrant = randomUUID(), quoteGrant = randomUUID();
     const jobs = ['directory','register.read','read','history'].map(action => ({id:randomUUID(),action}));
     function grantOffer() {
       sql(`INSERT INTO access.offer_grant(instance_id,principal_id,grant_id,action,person_id)
@@ -2149,6 +2155,19 @@ test('M04 采用录用的跨页返回按招聘和人事原件的现权读取', a
       const offerPath = '/api/v1/recruiting/offers/'+new URL(adopted).pathname.split('/').pop();
       const actionPath = '/api/v1/employment-actions/'+new URL(original).pathname.split('/').pop();
 
+      const visibleQuote = screen.getByText('4800.00 · CNY · 按月', {exact:true});
+      await expect(visibleQuote).toHaveCount(0);
+      await expect(screen.getByText('候选人本人已签收接受', {exact:true})).toHaveCount(0);
+      sql(`INSERT INTO access.offer_grant(instance_id,principal_id,grant_id,action,person_id)
+        SELECT instance_id,principal_id,'${quoteGrant}','read_quote','${sample.id}' FROM access.principal WHERE login='reader'`);
+      await screen.reload();
+      await expect(visibleQuote).toBeVisible();
+      await expect(screen.getByText('候选人本人已签收接受', {exact:true})).toBeVisible();
+      sql(`DELETE FROM access.offer_grant WHERE grant_id='${quoteGrant}'`);
+      await screen.reload();
+      await expect(screen.getByText('已接受',{exact:true})).toBeVisible();
+      await expect(visibleQuote).toHaveCount(0);
+      await expect(screen.getByText('候选人本人已签收接受', {exact:true})).toHaveCount(0);
       sql(`DELETE FROM access.offer_grant WHERE grant_id='${offerGrant}'`);
       const deniedOffer = screen.waitForResponse(r => new URL(r.url()).pathname === offerPath);
       await screen.reload();
@@ -2173,7 +2192,7 @@ test('M04 采用录用的跨页返回按招聘和人事原件的现权读取', a
       await screen.getByRole('link',{name:'返回办理记录'}).click();
       await expect(screen.getByRole('heading',{name:'办理记录',exact:true})).toBeVisible();
     } finally {
-      sql(`DELETE FROM access.offer_grant WHERE grant_id='${offerGrant}'`);
+      sql(`DELETE FROM access.offer_grant WHERE grant_id IN ('${offerGrant}','${quoteGrant}')`);
       for (const g of jobs) sql(`DELETE FROM access.fixture_employment_grant WHERE grant_id='${g.id}'`);
       await reader.close();
     }

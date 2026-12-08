@@ -144,6 +144,20 @@ func (u *unit) visible(ctx context.Context, v r.Offer, action string) (bool, err
 	}
 	return true, nil
 }
+
+// Apply to each revision after its ordinary read scope has been checked.
+func (u *unit) discloseQuote(ctx context.Context, v *r.Offer) error {
+	allowed, err := u.visible(ctx, *v, "read_quote")
+	if err != nil {
+		return err
+	}
+	v.CanReadQuote = allowed
+	if !allowed {
+		v.Quote = nil
+		v.Basis = ""
+	}
+	return nil
+}
 func held(v r.Offer, day string) bool {
 	return slices.ContainsFunc(v.Segments, func(s r.AssignmentSegment) bool { return s.Seats > 0 && (s.Until == "" || s.Until > day) })
 }
@@ -200,11 +214,17 @@ func (s *Store) List(ctx context.Context, c f.Credentials, person, ref string) (
 				return e
 			}
 			if ok && (out.Keyword == "" || strings.Contains(f.NFC(v.Number), out.Keyword) || strings.Contains(f.NFC(v.PersonName), out.Keyword)) {
+				if e = u.discloseQuote(ctx, &v); e != nil {
+					return e
+				}
 				out.Offers = append(out.Offers, v)
 			}
 		}
 		return nil
 	})
+	if err != nil {
+		return r.Directory{}, err
+	}
 	return
 }
 func (s *Store) Get(ctx context.Context, c f.Credentials, id, version string) (out r.Offer, err error) {
@@ -224,16 +244,19 @@ func (s *Store) Get(ctx context.Context, c f.Credentials, id, version string) (o
 		if !ok {
 			return f.Fail(403, "OFFER_DENIED", "当前权限无法读取该录用")
 		}
-		rows, e := u.tx.Query(ctx, `SELECT version,operation,status,business_date::text,basis,to_char(recorded_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') FROM recruiting.offer_revision WHERE instance_id=$1 AND offer_id=$2 ORDER BY recorded_at DESC`, s.Instance, id)
+		if e = u.discloseQuote(ctx, &out); e != nil {
+			return e
+		}
+		rows, e := u.tx.Query(ctx, `SELECT version FROM recruiting.offer_revision WHERE instance_id=$1 AND offer_id=$2 ORDER BY recorded_at DESC`, s.Instance, id)
 		if e != nil {
 			return e
 		}
-		revisions, e := pgx.CollectRows(rows, pgx.RowToStructByPos[r.Revision])
+		revisions, e := pgx.CollectRows(rows, pgx.RowTo[string])
 		if e != nil {
 			return e
 		}
-		for _, v := range revisions {
-			item, e := u.load(ctx, id, v.Version)
+		for _, rev := range revisions {
+			item, e := u.load(ctx, id, rev)
 			if e != nil {
 				return e
 			}
@@ -242,7 +265,10 @@ func (s *Store) Get(ctx context.Context, c f.Credentials, id, version string) (o
 				return e
 			}
 			if ok {
-				out.Revisions = append(out.Revisions, v)
+				if e = u.discloseQuote(ctx, &item); e != nil {
+					return e
+				}
+				out.Revisions = append(out.Revisions, item.Revision)
 			}
 		}
 		if version != "" {
@@ -269,6 +295,9 @@ func (s *Store) Get(ctx context.Context, c f.Credentials, id, version string) (o
 		}
 		return nil
 	})
+	if err != nil {
+		return r.Offer{}, err
+	}
 	return
 }
 func (u *unit) submission(ctx context.Context, key string) (r.Receipt, string, error) {
@@ -385,6 +414,11 @@ func (u *unit) change(ctx context.Context, id string, in r.Change) (out r.Receip
 			return out, f.Fail(400, "OFFER_INPUT", "请核对新录用安排")
 		}
 		v.Terms = *in.Terms
+		if q := v.Quote; q != nil {
+			if err := domain.ValidateQuote(q.Amount, q.Currency, q.Frequency); err != nil {
+				return out, err
+			}
+		}
 		v.Number = strings.TrimSpace(v.Number)
 		v.ID = f.NewID()
 	} else {
@@ -422,7 +456,8 @@ func (u *unit) change(ctx context.Context, id string, in r.Change) (out r.Receip
 		v.Arrival, v.ReserveFrom, v.LastDay = dates.Arrival, dates.ReserveFrom, dates.LastDay
 		v.RevisedTerms = true
 	}
-	span, e := domain.ValidateTerms(domain.Terms(v.Terms))
+	span, e := domain.ValidateTerms(domain.Terms{Number: v.Number, Person: v.Person, Employer: v.Employer,
+		Department: v.Department, Job: v.Job, Position: v.Position, Arrival: v.Arrival, ReserveFrom: v.ReserveFrom, LastDay: v.LastDay})
 	if e != nil {
 		return out, e
 	}

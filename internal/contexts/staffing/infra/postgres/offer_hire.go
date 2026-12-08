@@ -7,7 +7,9 @@ import (
 
 	recruit "chnhcm.local/chnhcm/internal/contexts/recruiting/public"
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
+	staff "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -15,6 +17,54 @@ type offerContext struct{}
 type offerAdmission struct {
 	offer recruit.Offer
 	ref   recruit.HandoffRef
+}
+
+// Resolve the first published revision that established this assignment, including
+// one subsequently cancelled. The current assignment controls who can read it.
+func (s *Store) HireOfferForPay(ctx context.Context, enterprise, subject, person, assignment, businessAt, currentDay string) (*staff.HireOfferRef, error) {
+	post, err := s.PayAssignment(ctx, enterprise, subject, assignment, businessAt, currentDay, false)
+	if err != nil {
+		return nil, err
+	}
+	if person != post.Person {
+		return nil, unknownAssignment()
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ref staff.HireOfferRef
+	var direct, adopted bool
+	err = tx.QueryRow(ctx, `SELECT a.id,r.revision,coalesce(o.offer_id::text,''),coalesce(o.accepted_version::text,''),
+		o.action_id IS NULL AND h.fact_offer_is_object IS NOT TRUE AND h.fact_offer_offer IS NULL
+		  AND h.fact_offer_version IS NULL AND h.fact_offer_number IS NULL AS direct,
+		coalesce(h.fact_offer_is_object AND h.fact_offer_offer=o.offer_id AND h.fact_offer_version=o.accepted_version::text
+		  AND o.revision=r.revision,false) AS adopted
+		FROM staffing.assignment_source src
+		JOIN staffing.assignment_publication p USING (instance_id,assignment_id,version)
+		JOIN staffing.employment_action a ON (a.instance_id,a.assignment_id,a.id)=(src.instance_id,src.assignment_id,src.action_id)
+		JOIN staffing.employment_action_revision r ON (r.instance_id,r.assignment_id,r.action_id,r.revision)=
+			(src.instance_id,src.assignment_id,src.action_id,src.revision)
+		LEFT JOIN staffing.action_hire_evidence h ON (h.instance_id,h.action_id,h.revision)=(r.instance_id,r.action_id,r.revision)
+		LEFT JOIN staffing.action_secondary_evidence sec ON (sec.instance_id,sec.action_id,sec.revision)=(r.instance_id,r.action_id,r.revision)
+		LEFT JOIN staffing.hired_offer o ON (o.instance_id,o.action_id)=(a.instance_id,a.id)
+		WHERE src.instance_id=$1 AND src.assignment_id=$2 AND src.previous IS NULL AND r.previous_revision IS NULL
+		  AND r.operation='Add' AND (
+			(a.kind IN ('Hire','Rehire') AND h.is_object AND h.fact_identity_person_id=$3 AND h.fact_rule IS NOT NULL
+			 AND h.fact_legal_is_list AND h.fact_segments_is_list AND sec.action_id IS NULL)
+			OR (a.kind IN ('AdditionalAssignment','ParallelEmployment') AND sec.is_object AND sec.fact_legal_is_list
+			 AND sec.fact_segments_is_list AND h.action_id IS NULL))`, s.Instance, assignment, person).
+		Scan(&ref.HireAction, &ref.HireRevision, &ref.OfferID, &ref.HandoffVersion, &direct, &adopted)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if err == nil && direct {
+		return nil, nil
+	}
+	if err == nil && adopted {
+		return &ref, nil
+	}
+	return nil, f.Fail(409, "HIRE_OFFER_SOURCE", "无法核对该任职的入职来源")
 }
 
 func offerBinding(v recruit.Offer) h.OfferHireCommand {

@@ -18156,10 +18156,19 @@ components:
             $ref: '#/components/schemas/CompensationRateChange'
       required:
       - items
+    OfferPayQuote:
+      type: object
+      required: [amount, currency, frequency]
+      additionalProperties: false
+      properties:
+        amount: {type: string, pattern: '^(0|[1-9][0-9]*)(\.[0-9]+)?$'}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        frequency: {type: string, enum: [MONTH, YEAR, DAY, HOUR, ONCE]}
     OfferTerms:
       type: object
       required: [number, person, employer, arrival, reserveFrom]
       properties:
+        quote: {$ref: '#/components/schemas/OfferPayQuote'}
         number: {type: string}
         person: {type: string, format: uuid}
         employer: {type: string, format: uuid}
@@ -18187,7 +18196,7 @@ components:
         terms: {$ref: '#/components/schemas/OfferTerms'}
     OfferRevision:
       type: object
-      required: [version, operation, status, businessDate, basis, recordedAt]
+      required: [version, operation, status, businessDate, recordedAt]
       properties:
         version: {type: string, format: uuid}
         operation: {type: string}
@@ -18197,8 +18206,10 @@ components:
         recordedAt: {type: string, format: date-time}
     RecruitingOffer:
       type: object
-      required: [id, number, person, employer, arrival, reserveFrom, version, operation, status, businessDate, basis, recordedAt]
+      required: [id, number, person, employer, arrival, reserveFrom, version, operation, status, businessDate, recordedAt, canReadQuote]
       properties:
+        canReadQuote: {type: boolean}
+        quote: {$ref: '#/components/schemas/OfferPayQuote'}
         id: {type: string, format: uuid}
         number: {type: string}
         person: {type: string, format: uuid}

@@ -9117,7 +9117,14 @@ export interface components {
         CompensationRateChanges: {
             items: components["schemas"]["CompensationRateChange"][];
         };
+        OfferPayQuote: {
+            amount: string;
+            currency: string;
+            /** @enum {string} */
+            frequency: "MONTH" | "YEAR" | "DAY" | "HOUR" | "ONCE";
+        };
         OfferTerms: {
+            quote?: components["schemas"]["OfferPayQuote"];
             number: string;
             /** Format: uuid */
             person: string;
@@ -9161,11 +9168,13 @@ export interface components {
             status: string;
             /** Format: date */
             businessDate: string;
-            basis: string;
+            basis?: string;
             /** Format: date-time */
             recordedAt: string;
         };
         RecruitingOffer: {
+            canReadQuote: boolean;
+            quote?: components["schemas"]["OfferPayQuote"];
             /** Format: uuid */
             id: string;
             number: string;
@@ -9195,7 +9204,7 @@ export interface components {
             status: string;
             /** Format: date */
             businessDate: string;
-            basis: string;
+            basis?: string;
             /** Format: date-time */
             recordedAt: string;
             segments?: components["schemas"]["AssignmentSegment"][];
