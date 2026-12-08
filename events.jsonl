@@ -81,3 +81,4 @@
 {"number":"00114","branch":"wt-dev-a","name":"payroll_group_settlement_permissions","purpose":"工单 117：X03 按薪资责任主体、工资定义与具名工资组分别发放工资封存和工资单发布职责","depends_on":["00080","00086","00109"],"status":"merged","main":"7d846dd7bdafa94d1065b255b1dab02540eae10f","blob":"9b55d4bed983e2962c1e280da0be1eab30430c0e"}
 {"number":"00115","branch":"wt-dev-b","name":"department_management_unit_inheritance","purpose":"CHNHCM-319 #125 部门业务管理单元沿用或指定，保存既有部门切换来源","depends_on":["00114"],"status":"reserved","main":"071f3247570be0119daa4bba1127f6863a5ac45f"}
 {"number":"00116","branch":"wt-dev-a","name":"hr_management_areas","purpose":"CHNHCM-319 A1 HR管理范围和HR管理子范围目录、按日原修订及引用保护","depends_on":["00002"],"status":"reserved","main":"071f3247570be0119daa4bba1127f6863a5ac45f"}
+{"number":"00117","branch":"wt-dev-f","name":"access_hr_service_scope","purpose":"CHNHCM-319 X03 服务目录职责、逐份范围授权及服务归属现权判定","depends_on":["00114"],"status":"reserved","main":"e21faf353e8957021a88738f15f2f218e49cb4d3"}
