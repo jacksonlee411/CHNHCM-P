@@ -23,6 +23,7 @@
 | [HierarchyVersion（组织架构版本）](17-terminology-glossary.md#term-m02-hierarchyversion) | Hierarchy根含版本及成员边 / PublishHierarchy |
 | [OrganizationPublication（组织发布记录）](17-terminology-glossary.md#term-m02-organizationpublication) / [AdoptionReceiptIndex（组织采用回执索引）](17-terminology-glossary.md#term-m02-organizationadoptionreceiptindex) | 发布归源根；回执索引为派生投影 / RebuildIndex |
 | [ContextBinding（组织上下文绑定）](17-terminology-glossary.md#term-m02-contextbinding) | ContextBinding根 / BindLegalPurpose |
+| [HR Management Area（HR管理范围）](17-terminology-glossary.md#term-m02-hr-management-area) / [HR Management Subarea（HR管理子范围）](17-terminology-glossary.md#term-m02-hr-management-subarea) | HR管理范围及其子范围目录由 M02 维护 / 新建、变更、更正、停用、删除误增记录 |
 
 ## M03 职务、职级、职位与编制
 
@@ -40,8 +41,8 @@
 
 | 目标对象 | 聚合归属及唯一写端口 |
 | --- | --- |
-| [Employment（工作关系记录）](17-terminology-glossary.md#term-m04-employment) | Employment根 / Hire、RegisterAssociation、EndEmployment |
-| [Assignment（任职）](17-terminology-glossary.md#term-m04-assignment) / [AssignmentRecord（任职有效期记录）](17-terminology-glossary.md#term-m04-assignmentrecord) | Assignment根含Record及经理关系 / Transfer、EndAssignment |
+| [Employment（工作关系记录）](17-terminology-glossary.md#term-m04-employment) | Employment根 / Hire、RegisterAssociation、EndEmployment、首次登记及移交关系基础 HR 服务归属 |
+| [Assignment（任职）](17-terminology-glossary.md#term-m04-assignment) / [AssignmentRecord（任职有效期记录）](17-terminology-glossary.md#term-m04-assignmentrecord) | Assignment根含Record及经理关系 / Transfer、EndAssignment、设置及结束本任职的 HR 服务例外 |
 | [PersonContract（人员合同）](17-terminology-glossary.md#term-m04-personcontract) / [Process（合同办理记录）](17-terminology-glossary.md#term-m04-contractprocess) | Contract根含过程及后继 / RenewContract |
 | [PrimarySelection（主要关系与任职选择）](17-terminology-glossary.md#term-m04-primaryselection) / [ManagementHome（主要管理归属）](17-terminology-glossary.md#term-m04-managementhome) | PrimarySelection根 / SelectPrimary |
 | [BusinessActionRecord（人事业务办理记录）](17-terminology-glossary.md#term-m04-businessactionrecord) | 目标根内不可变动作记录及更正链 / ExecuteEmploymentAction、CorrectActionRecord、CancelAction |

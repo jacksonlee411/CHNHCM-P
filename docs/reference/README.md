@@ -29,13 +29,15 @@ Fusion 允许同一职级出现在多份费率中。PeopleSoft 将预算矩阵�
 
 China HCM 采用上述提交包含的命名增量，状态为**待整合验证**。R25 冻结摘要 `ceff0834ac7bb7ead53b3b4b7171aa4a2c0cf953c6810353955d71e0ba87743e` 已通过范围评审，d88 的 26 项源输入与该冻结版本不同；该评审没有被扩展为 d88 输入或后续本仓 HEAD 全量通过。此决定保留用户建仓时的采用范围。
 
-术语数区分来源口径：R25 冻结 JSON 为 405 项，d88 来源 JSON 及初始采用文件实际为 437 项；CHNHCM-009 增加三个角色术语后为 440 项，CHNHCM-011 首次补登记五个记录/查询公共用语后为 445 项；后续登记操作类型、操作原因、记录处理三个公共用语，本仓现行 [17 术语表](../architecture/target/17-terminology-glossary.md)为 448 项。新增仅说明业务分类和记录处理的区别；M02 固定目录仍归 M02，M04 人事目录职责保留，未增加共享聚合或通用配置平台。`baselines.json` 的 `counts` 保留源完成报告统计，`observed_terminology_counts` 保留各次直接核对结果；本次变化另记修订链，不改写来源数量、冻结摘要或旧评审范围。
+术语数区分来源口径：R25 冻结 JSON 为 405 项，d88 来源 JSON 及初始采用文件实际为 437 项；CHNHCM-009 增加三个角色术语后为 440 项，CHNHCM-011 首次补登记五个记录/查询公共用语后为 445 项；后续登记操作类型、操作原因、记录处理三个公共用语，该批 [17 术语表](../architecture/target/17-terminology-glossary.md)为 448 项。新增仅说明业务分类和记录处理的区别；M02 固定目录仍归 M02，M04 人事目录职责保留，未增加共享聚合或通用配置平台。`baselines.json` 的 `counts` 保留源完成报告统计，`observed_terminology_counts` 保留各次直接核对结果；本次变化另记修订链，不改写来源数量、冻结摘要或旧评审范围。
 
 M02 后续按用户决定统一为“删除记录”；17 中“删除未来记录”保留原稳定词条 ID 和英文映射，旧中文仅供历史检索，不构成另一入口或功能。术语总数仍为 448；修订范围、历史保护及检查见[删除用语修订验证](../verification/011-delete-record-terminology.md)。
 
 按后续采纳的 B&B 设计，M02 新业务选择操作原因，更正/删除继承目标分类并自动留痕，不另填处理原因；此前删除用语报告保留其当时输入与结论，现行分类合同及本轮静态来源核对见[分类简化验证](../verification/011-record-classification-simplification.md)。448 项词条身份和来源冻结范围保持。
 
 [CHNHCM-018](../adr/018-effective-records-and-source-history.md)取消 knownAt，保留 448 个词条身份；Known-at Time 仅供历史定位，现行查询使用业务日期、确切来源与采用引用。DDD、M01/X01/X02/X06 及 E04 图的修订另记本仓修订链，不改写来源包、初始采用摘要或旧验证结论。
+
+[144 业务规则](../specs/m02/144-business-unit-and-hr-management-area.md)将原 BU 词条的首选中文改为“业务管理单元”，新增“HR管理范围”“HR管理子范围”两项；本批术语由 450 项增至 452 项。旧图、来源样例和验收原件中的旧称按当时版本解释。 其后按现行分支补入 M02 目录、M04 归属和跨域读取规则，并同步 C01、E01、C05。[现行合同对齐记录](../verification/144-current-contract-alignment.md)
 
 - [基线及逐项摘要](baselines.json)
 - [本仓设计修订链](local-revisions.json)：从初始采用摘要逐项衔接后续变更；不覆盖来源包或把新设计字节归入旧评审。
