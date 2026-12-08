@@ -16,7 +16,7 @@ F 在 `66de375` 正式采纳目录与招聘候选。7 个模块的 21 条人员�
 
 2026-12-07，F 已在同一主线构建核回 08、09 的身份、父类型和正常入口，D 已核收。当时目录有 75 类，查询「奖金拨付」和「会计期间」各得 0 项。该次调查将两项交 D 排定产品登记。[当批实测](../verification/data/514-standardization-rounds/08-09-ownership.json) · [交接顺序](../verification/514-cross-object-standardization-rounds.md#4-交接与证据范围) · [目录调查派工单 #101](https://github.com/jacksonlee411/CHNHCM-P/issues/101)
 
-2026-12-08，F 在主线产品候选正式登记 08「年度奖金拨付」和 09「会计期间」。管理员从设置按中文名各查到一行，目录共 77 类。候选及 4386 原址均已实测，实施后独立评审由 E 在原单接续。[两项验收及评审](../verification/514-funding-period-catalog.md)
+2026-12-08，F 在主线产品候选正式登记 08「年度奖金拨付」和 09「会计期间」。管理员从设置按中文名各查到一行，目录共 77 类。D 已核收 4386 原址。E 在同一候选完成实施后三轮独评，每轮重大、普通均为 0，08、09 的产品登记通过验收。[两项验收及评审](../verification/514-funding-period-catalog.md)
 
 ## 2 待统一事项与目录候选
 
@@ -70,4 +70,4 @@ F 在 `66de375` 正式采纳目录与招聘候选。7 个模块的 21 条人员�
 | 2026-12-04 | 正式采纳 03、04、05、11、18，按原号关闭五项。保留五项发现时的观察以及 515 关闭的四项。 | [F 采纳与原址交接](../verification/514-catalog-adoption.md) · [五项逐条路径](../verification/514-catalog-and-recruiting-acceptance.md) |
 | 2026-12-04 | 516 在同一产品构建上连续两轮复验八项，将 02、06、07、13–17 逐项关闭。 | [八项验收与两个原址](../verification/516-cross-object-maintenance.md) |
 | 2026-12-07 | 在 `4ad96c66` 的独立合成实例实核 08、09。两笔拨付 100、250 元保存后余额 350 元，跨周期重用原号返回 409。六月从两份工资结果开关，实有两条状态、零份凭证。D 已核收归属，目录名称、稳定键和产品登记待决定。 | [设置查询、正常菜单及原件读数](../verification/data/514-standardization-rounds/08-09-ownership.json) · [F 的回报](https://github.com/jacksonlee411/CHNHCM-P/issues/101#issuecomment-7485739551) · [D 的核收与登记范围](https://github.com/jacksonlee411/CHNHCM-P/issues/101#issuecomment-7485767176) |
-| 2026-12-08 | 08、09 正式登记。独占候选实测权限组合、硬预算与共有会计月，4386 实查原人员书签和两份新说明。 | [产品原件](../verification/514-funding-period-catalog.md) · [派工及评审 #106](https://github.com/jacksonlee411/CHNHCM-P/issues/106) |
+| 2026-12-08 | 08、09 正式登记。独占候选实测权限组合、硬预算与共有会计月，4386 实查原人员书签和两份新说明。E 三轮独评通过。 | [产品原件](../verification/514-funding-period-catalog.md) · [派工及评审 #106](https://github.com/jacksonlee411/CHNHCM-P/issues/106) |

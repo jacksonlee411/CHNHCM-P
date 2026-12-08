@@ -35,13 +35,22 @@ F 将原程序与全库备份到仓外私有目录 `~/.local/state/chnhcm-f106-m
 
 从原地址用 `admin` 经设置查询，目录从 75 类到 77 类，两个中文名从各 0 行到各 1 行，键和父关系均正确。此实例的管理员无奖金周期、工资工作台的业务菜单读权，两份说明均无办理链接。原 `reader` 的列表及两份详情均为 403。两种角色均可打开同一份既存人员书签。原容器、卷及十张表的行数与内容摘要逐项相同，六张交接表依次为人员 26、录用 2、录用修订 9、人事办理 50、薪酬计划 0、授权修订 230。4386 由 F 保留至用户验收结束或下次更新。[原址目录](http://127.0.0.1:4386/settings/business-objects) · [原人员书签](http://127.0.0.1:4386/personnel/employees/83a17482-1dee-48bb-af6f-280c40023fef)
 
+D 于北京时间 08:33 核收 4386 原址，核对了原 75 行、新增两行、原授权和人员书签，也区分了原址兼容构建与独占实例的产品构建。[D 的核收原件](https://github.com/jacksonlee411/CHNHCM-P/issues/106#issuecomment-7500812478)
+
 ## 4 检查与独立评审
 
 `make check` 通过。独占 PostgreSQL 执行 `TestAccessManagementBusinessObjectCatalog`、`TestAnnualBonusToPayable`、`TestContinuousSettlement226`，三项均通过。浏览器先跑 5 项企业前置，再跑 7 项定向用例，覆盖中文及页面别名、两种视口的目录键盘返回、查询者书签和底层业务操作。首次原生缩放在临时 X 显示启动时超时，改用本机已验证的 X 显示，用同一部署复跑 7/7 通过。补入待回执数的独立计数后，两个连续更正用例再次通过。权限走查首次在查询刷新前读取多行，随后改为等待唯一命中，并在发放权限后以新会话重新走菜单，五种资格全部通过。[业务检查范围](../../.agents/skills/chnhcm-p-testing/SKILL.md)
+
+受评提交 `9287ad1d2146abb74688a2c70b0023dfb15bdb3a` 与主线 `7472a593` 的本地 `make ci-ready` 通过。生成物一致，两个数据库升级和十个浏览器前置用例全部通过。[PR #111](https://github.com/jacksonlee411/CHNHCM-P/pull/111)
+
+本次审阅范围为 222 的拨付条款、316 的两类身份及父关系、514 的第 08、09 项。前次审阅分别保存在[222 薪酬合同复验](224-payroll-core-decisions.md)、[316 建模规范审阅](213-backoffice-maintenance-design-review.md)和[514 前八项整改](516-cross-object-maintenance.md)。
 
 | 阶段与受评版本 | 独立评审、整改复核及结论 |
 | --- | --- |
 | 方案第 1 轮，F 的 V1 `a981ef369972` | E 独立发现权限组合遗漏（重大）和关期回执前置缺失（普通）。F 交回 V2 `3267daa3e4ae`，E 逐项复核销项，连续无重大 0 轮。[V1](https://github.com/jacksonlee411/CHNHCM-P/issues/106#issuecomment-7499553305) · [首轮](https://github.com/jacksonlee411/CHNHCM-P/issues/106#issuecomment-7499693522) · [修版](https://github.com/jacksonlee411/CHNHCM-P/issues/106#issuecomment-7499951693) · [复核](https://github.com/jacksonlee411/CHNHCM-P/issues/106#issuecomment-7500028492) |
 | 方案第 2、3 轮，完整 V2 | E 未参与编写或整改。先核两类事实的身份、稳定键与现权，再对照基线实库、书签和跨环境原号。两轮各重大 0、普通 0，连续无重大 2 轮，未结 0。D 核收并授权实施。[第 2 轮](https://github.com/jacksonlee411/CHNHCM-P/issues/106#issuecomment-7500047757) · [第 3 轮](https://github.com/jacksonlee411/CHNHCM-P/issues/106#issuecomment-7500081474) · [D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/106#issuecomment-7500161140) |
+| 实施后第 1 轮，`9287ad1d` | E 独立检出候选，核对登记差异、身份及父类型，并在三个新建 PostgreSQL 环境重跑目录、拨付、连续结算用例。目录角色可读说明，受限角色提交相同的 19,000 元拨付、开月均为 403，获权人成功。重大 0、普通 0，连续无重大 1 轮。[第 1 轮](https://github.com/jacksonlee411/CHNHCM-P/issues/106#issuecomment-7501025193) |
+| 实施后第 2 轮，`9287ad1d` | E 在另建的独占实例运行 1440×900 Chromium。两个中文名各命中 1 行，从详情分别进入调薪与奖金周期、工资工作台。后退时焦点依次回到办理链接和原行，查询保留。目录用例与五项企业前置均通过。重大 0、普通 0，连续无重大 2 轮。[第 2 轮](https://github.com/jacksonlee411/CHNHCM-P/issues/106#issuecomment-7501156456) |
+| 实施后第 3 轮，`9287ad1d` | E 用两个实例的原角色复读。独占实例的授予原号及撤回后余额、4 月原凭证与 5 月两条调整的原行均可查回。在 4386 查得 77 类，目录及办理链接符合两角色现权，原人员书签均可读。重大 0、普通 0，连续无重大 3 轮，未结 0，E 通过实施后独评。[第 3 轮及结论](https://github.com/jacksonlee411/CHNHCM-P/issues/106#issuecomment-7501203573) |
 
-实施后独立评审由 E 对固定交付候选从第 1 轮开始，F 负责整改。逐轮原件在[产品派工单 #106](https://github.com/jacksonlee411/CHNHCM-P/issues/106)。
+E 以独立工作树和现有角色复核，F 负责实施。方案首轮的两项发现已在 V2 销项，实施后三轮均无整改项。北京时间 08:54，F 在 E 结束原址复读后回收独占实例，按项目标识复查容器、网络、卷均为 0。固定 4386 再次通过 Web/API 归属与就绪检查。[原单分工及登记要求](https://github.com/jacksonlee411/CHNHCM-P/issues/106#issuecomment-7501111174)
