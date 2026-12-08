@@ -118,7 +118,9 @@ B 树 `65253ad0` 实测 82 个原缺组，通过 67 组、P95 超标 15 组、�
 <a id="143-frozen-dec09-wave"></a>
 ### 7.3 冻结大子树首波与原冷首缺口
 
-B 提议 2026-12-09 北京时间 08:00–09:00 准备、09:00–12:00 独占计时。A 已确认避让，D 在 #98 定窗后 B 才启动。首波取[原覆盖表](../verification/data/143-selection-export-cold-save/coverage-65253ad0.csv)中 `C125-11 / frozen / warm / 1 / admin` 的七组。下表行号从表头为第 1 行起算。每组从实际入口独立发出 200 次业务操作，用两次暖机另账，业务耗时从发起计到该入口最后一个 HTTP 返回。选择后的成员核查与取消另账。[D 派工及 A 避让](https://github.com/jacksonlee411/CHNHCM-P/issues/98#issuecomment-7504527177)
+D 已于 12 月 8 日北京时间 12:01:51 确认，2026-12-09 北京时间 08:00–09:00 由 B 准备，09:00–12:00 由 B 独占计时。A 已确认全程避让。[D 定窗原件](https://github.com/jacksonlee411/CHNHCM-P/issues/98#issuecomment-7505417286)
+
+首波取[原覆盖表](../verification/data/143-selection-export-cold-save/coverage-65253ad0.csv)中 `C125-11 / frozen / warm / 1 / admin` 的七组。下表行号从表头为第 1 行起算。每组从实际入口独立发出 200 次业务操作，用两次暖机另账，业务耗时从发起计到该入口最后一个 HTTP 返回。选择后的成员核查与取消另账。[D 派工及 A 避让](https://github.com/jacksonlee411/CHNHCM-P/issues/98#issuecomment-7504527177)
 
 | 原表行 | 操作 | 独立预期 | 正式 HTTP | P95 上限（ms） | 组预算（分钟） |
 | ---: | --- | --- | ---: | ---: | ---: |
