@@ -10,7 +10,7 @@
   "fixed_branches": [
     {
       "branch": "wt-dev-a",
-      "primary_workstream": "牵头 X03 授权，包括权限规则、公共授权接口、撤权和跨模块接入。与所属业务分支共同完成具体对象的接入和验收。",
+      "primary_workstream": "牵头业务对象目录与跨对象标准化，维护目录登记、共用页面交互和业务用语，与各对象维护者核对差异。",
       "document_range": {
         "start": 1,
         "end": 99,
@@ -43,7 +43,7 @@
     },
     {
       "branch": "wt-dev-d",
-      "primary_workstream": "专职统筹、派工和集成。按用户目标与优先级指定唯一牵头分支，协调依赖和阻塞，评审证据、安排 PR 顺序并在授权范围内合入 main，跟踪原址复验。",
+      "primary_workstream": "专职统筹、派工和集成。按用户目标与优先级指定唯一牵头分支。共享配置方式或共用数据模型需要改造时，按涉及的领域事实派工。协调依赖和阻塞，评审证据、安排 PR 顺序并在授权范围内合入 main，跟踪原址复验。",
       "document_range": {
         "start": 300,
         "end": 399,
@@ -65,7 +65,7 @@
     },
     {
       "branch": "wt-dev-f",
-      "primary_workstream": "牵头配置化、标准化和共用数据模型改造，包括业务对象目录、共享配置方式、跨对象页面交互和业务用语。各域负责业务事实、Go 规则、表及迁移，跨域事项由 D 指定牵头方，F 协调共用部分。",
+      "primary_workstream": "唯一牵头 X03 权限规则、授予与撤回、公共 Go 接口和跨模块接入约定。所属业务域在本域写事务中按办理原件调用 X03，与 F 联验。",
       "document_range": {
         "start": 500,
         "end": 599,
@@ -189,7 +189,7 @@
       "status": "active",
       "type": "governance",
       "modules": [],
-      "scope": "固定分支的工作树、主线分工和文档号段，以及开放 PR 和跨分支公共变更的协作与交付，含 F 分支的目录及跨对象标准化分工。",
+      "scope": "固定分支的工作树、主线分工和文档号段，以及开放 PR 和跨分支公共变更的协作与交付，含目录与跨对象标准化、公共授权与业务域接入的分工。",
       "owner": null,
       "format": "numbered",
       "review": {
@@ -5278,7 +5278,7 @@
       "title": "业务对象目录与跨对象标准化长期跟踪台账",
       "path": "docs/governance/514-cross-object-standardization.md",
       "owner_branch": "wt-dev-f",
-      "owner_role": "F 分支及各业务对象维护者",
+      "owner_role": "A 分支及各业务对象维护者",
       "owner": null,
       "status": "active",
       "type": "governance",
