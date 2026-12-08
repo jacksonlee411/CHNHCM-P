@@ -1894,6 +1894,31 @@
           "after_sha256": "aab7c35d5ee4fa14acc289866f5ba0adad562c305373cd7411b9fc260fff17ee"
         }
       ]
+    },
+    {
+      "id": "CHNHCM-144",
+      "revision": 4,
+      "decision": "docs/specs/m02/144-business-unit-and-hr-management-area.md",
+      "base_commit": "7e7e832efca3b70f9460e00d171b5bf7fbac8ae9",
+      "scope": "按 144 的条件性建议校正 M15 和领域状态合同中外部总账映射的引用。",
+      "verification": "docs/verification/146-department-and-hr-scope-review.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/10-ddd-and-state-contracts.md",
+          "before_sha256": "5ac675e0b531f3fb67d75a3d789ebada5be34fff624b20aae1c543ce6f122275",
+          "after_sha256": "b84844d622e0f5ad4078081621f6e704fcf6d34de250feb171c64b2a09a7735c"
+        },
+        {
+          "path": "docs/architecture/target/data/business-modules.json",
+          "before_sha256": "df37f4a9c53458f35b2be51c32567168c023f0934d0f0d851ae8866d91eff4f1",
+          "after_sha256": "141a05604c975450ff40b0cbbc69b57a6bb74f8f025f59b22e67a4bd6642ad19"
+        },
+        {
+          "path": "docs/architecture/target/modules/m15.md",
+          "before_sha256": "9d226d8ae4dd074c0505d625b234a55d5ebe8c72c81dedc91d57b91d18f25c83",
+          "after_sha256": "48446abb6fd9098f0cb998704830735bd39cbee0e76e745dd1562ea4b38ecde5"
+        }
+      ]
     }
   ]
 }

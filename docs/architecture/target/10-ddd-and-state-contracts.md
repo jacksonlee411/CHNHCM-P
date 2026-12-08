@@ -142,7 +142,7 @@ SealResult/CorrectResult在现有T2共同事务中，按统一锁序锁相关Tax
 
 ### 2.5 成本分摊、会计交换与关账
 
-对接外部总账时，M15 按目标系统、会计用途及业务日为每条成本分摊行解析一个核算单位并固定账簿和映射版本。缺失或多解时暂停相关凭证，保留已封存工资。当前本地凭证渠道与真实总账对接条件见 [144 财务核算单位](../../specs/m02/144-business-unit-and-hr-management-area.md#company-code)。
+客户需要向外部总账输出凭证时，可查阅 144 对核算单位、成本承担方与 BU 的区分，以及会计映射的适用条件。[144 外部总账对接建议](../../specs/m02/144-business-unit-and-hr-management-area.md#company-code)
 
 M15以不可变CostFact接纳来源唯一的成本变动；CostAllocation是完整分摊集合根，以costId＋账簿＋会计用途＋币种为唯一业务键，各allocationLine不是独立余额。新建、更正按集合revision共同守卫来源与全部行，草稿可以不完整，但PrepareJournal前行合计必须精确等于来源的有符号成本，计量和舍入规则一致，禁止两个80分摊争用同一100来源。不同账簿/管理用途保留范围，报表不能把它们相加重复确认成本。
 
