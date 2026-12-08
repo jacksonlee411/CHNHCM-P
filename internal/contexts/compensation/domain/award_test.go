@@ -14,6 +14,8 @@ func TestAcceptedOfferComparedWithActualPay(t *testing.T) {
 		{"5000.00", "4800", "CNY", "MONTH", "200.00", true},
 		{partTime, "4800", "CNY", "MONTH", "0.00", false},
 		{"4800", "5000.01", "CNY", "MONTH", "-200.01", true},
+		{"4800", "4800.0001", "CNY", "MONTH", "-0.0001", true},
+		{partTime, "4800.0000", "CNY", "MONTH", "0.00", false},
 		{"5000", "5000", "USD", "MONTH", "", true},
 		{"5000", "60000", "CNY", "YEAR", "", true},
 	} {

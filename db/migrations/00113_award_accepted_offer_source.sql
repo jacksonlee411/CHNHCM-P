@@ -19,12 +19,12 @@ CREATE TABLE compensation.award_offer_confirmation (
     assignment_id uuid NOT NULL,
     award_id uuid NOT NULL,
     revision uuid NOT NULL,
-    difference numeric,
+    difference text,
     reason text NOT NULL CHECK (btrim(reason) <> '' AND char_length(reason) <= 1000),
     PRIMARY KEY (instance_id, award_id, revision),
     FOREIGN KEY (instance_id, assignment_id, award_id, revision)
         REFERENCES compensation.award_comparison (instance_id, assignment_id, award_id, revision),
-    CHECK (difference IS NULL OR (difference <> 0 AND scale(difference) <= 2))
+    CHECK (difference IS NULL OR (difference ~ '^-?(0|[1-9][0-9]*)[.][0-9]{2,}$' AND difference ~ '[1-9]'))
 );
 
 CREATE TABLE compensation.award_accepted_offer_source (

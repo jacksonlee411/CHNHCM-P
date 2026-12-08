@@ -11,16 +11,22 @@ func OfferDifference(amount, currency, frequency, quoted, quoteCurrency, quoteFr
 	if currency != quoteCurrency || frequency != quoteFrequency {
 		return "", true, nil
 	}
-	_, actual, err := Decimal("amount", amount, 2)
+	normalized, _, err := Decimal("amount", amount, 2)
 	if err != nil {
 		return "", false, err
 	}
-	_, offered, err := Decimal("quote", quoted, 2)
-	if err != nil {
-		return "", false, err
+	if strings.Trim(quoted, "0123456789.") != "" {
+		return "", false, Invalid("quote", "无法核对接受修订的报价金额")
 	}
-	cents := new(big.Int).Sub(actual, offered)
-	return new(big.Rat).SetFrac(cents, big.NewInt(100)).FloatString(2), cents.Sign() != 0, nil
+	offered, ok := new(big.Rat).SetString(quoted)
+	if !ok {
+		return "", false, Invalid("quote", "无法核对接受修订的报价金额")
+	}
+	actual, _ := new(big.Rat).SetString(normalized)
+	gap := actual.Sub(actual, offered)
+	_, fraction, _ := strings.Cut(quoted, ".")
+	places := max(2, len(strings.TrimRight(fraction, "0")))
+	return gap.FloatString(places), gap.Sign() != 0, nil
 }
 
 // PartTimeAmount applies the contractual FTE once, at the award. Salary bands

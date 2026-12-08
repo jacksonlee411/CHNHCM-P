@@ -539,6 +539,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
      (SELECT (versions=ARRAY(SELECT generate_series(1,113)::bigint)
+          OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
             -- Keep each released job and position stage with the independently delivered F, classification and purpose migrations.
@@ -681,6 +682,17 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND tgname=name AND tgenabled='O' AND tgdeferrable AND tginitdeferred))
           AND (111=ANY(versions))=(to_regprocedure('access.read_subject_grants(uuid,uuid)') IS NOT NULL)
           AND (NOT (113=ANY(versions)) OR (102=ANY(versions) AND 112=ANY(versions)))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('compensation.award_accepted_offer_source','offer_id','uuid'),
+            ('compensation.award_accepted_offer_source','handoff_version','uuid'),
+            ('compensation.award_accepted_offer_source','hire_action','uuid'),
+            ('compensation.award_accepted_offer_source','hire_revision','uuid'),
+            ('compensation.award_accepted_offer_source','accepted_revision','uuid'),
+            ('compensation.award_accepted_offer_source','confirmation_revision','uuid'),
+            ('compensation.award_offer_confirmation','difference','text'),
+            ('compensation.award_offer_confirmation','reason','text')) source(rel,col,typ)
+            WHERE (113=ANY(versions))<>EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel)
+              AND attname=col AND atttypid=typ::regtype AND NOT attisdropped))
           AND NOT EXISTS (
             SELECT FROM (VALUES ('compensation.award_accepted_offer_source','immutable_offer_source'),
                                 ('compensation.award_offer_confirmation','immutable_offer_confirmation')) fact(rel,guard)

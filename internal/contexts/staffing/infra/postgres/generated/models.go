@@ -720,6 +720,19 @@ type CompensationAllowanceRevision struct {
 	Withdraw           pgtype.Bool
 }
 
+type CompensationAwardAcceptedOfferSource struct {
+	InstanceID           string
+	AssignmentID         string
+	AwardID              string
+	Revision             string
+	OfferID              string
+	HandoffVersion       string
+	HireAction           string
+	HireRevision         string
+	AcceptedRevision     string
+	ConfirmationRevision pgtype.UUID
+}
+
 type CompensationAwardAdoptedAllowance struct {
 	InstanceID       string
 	AwardID          string
@@ -810,6 +823,15 @@ type CompensationAwardEffectiveQuoteStep struct {
 	Version      int64
 	StepOrdinal  int64
 	Step         string
+}
+
+type CompensationAwardOfferConfirmation struct {
+	InstanceID   string
+	AssignmentID string
+	AwardID      string
+	Revision     string
+	Difference   pgtype.Text
+	Reason       string
 }
 
 type CompensationAwardOriginalQuoteStep struct {
