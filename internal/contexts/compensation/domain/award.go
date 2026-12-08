@@ -5,6 +5,24 @@ import (
 	"strings"
 )
 
+// OfferDifference compares an accepted quote with the actual individual award.
+// Different currencies or frequencies require a decision without a numeric gap.
+func OfferDifference(amount, currency, frequency, quoted, quoteCurrency, quoteFrequency string) (difference string, needsConfirmation bool, err error) {
+	if currency != quoteCurrency || frequency != quoteFrequency {
+		return "", true, nil
+	}
+	_, actual, err := Decimal("amount", amount, 2)
+	if err != nil {
+		return "", false, err
+	}
+	_, offered, err := Decimal("quote", quoted, 2)
+	if err != nil {
+		return "", false, err
+	}
+	cents := new(big.Int).Sub(actual, offered)
+	return new(big.Rat).SetFrac(cents, big.NewInt(100)).FloatString(2), cents.Sign() != 0, nil
+}
+
 // PartTimeAmount applies the contractual FTE once, at the award. Salary bands
 // apply to the full-time monthly amount before this multiplication.
 func PartTimeAmount(full, factor string) (string, string, error) {

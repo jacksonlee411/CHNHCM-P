@@ -92,6 +92,15 @@ func (a *API) compensationAwardRoutes(mux *http.ServeMux) {
 		v, e := a.Runtime.Compensation.BasePay(r.Context(), credentials(r), r.PathValue("assignmentId"), c.PayQuery{Action: q.Get("action"), Award: q.Get("selectedAwardId"), Revision: q.Get("expectedRevision"), Day: q.Get("businessAt"), Page: page, Plan: q.Get("planId"), CompareTwelveMonths: q.Get("comparisonMonths") == "12"})
 		respond(w, 200, v, e)
 	})
+	handleAward("POST "+base+"/offer-comparison", "4", func(w http.ResponseWriter, r *http.Request) {
+		var in c.ConfirmAward
+		if e := decodeAward(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Compensation.PreviewAwardOffer(r.Context(), credentials(r), r.PathValue("assignmentId"), in)
+		respond(w, 200, v, e)
+	})
 	handleAward("POST "+base, "4", func(w http.ResponseWriter, r *http.Request) {
 		var in c.ConfirmAward
 		if e := decodeAward(r, &in); e != nil {

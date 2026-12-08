@@ -19,6 +19,7 @@ import {
   awardLabels,
   payContext,
   payMoney,
+  previewAwardOffer,
   recoverAward,
   releaseAward,
   submitAward,
@@ -28,6 +29,7 @@ import {
   type SavedAward,
 } from './basePay';
 import { PayBasisFacts } from './BasePayFacts';
+import { AwardOfferFacts, quoteMoney } from './AwardOfferFacts';
 import { money } from './rates';
 
 type Props = {
@@ -73,6 +75,7 @@ export function BasePayEditor({
   const originalReason = correction ? (original.data?.reason ?? '') : '';
   const reason = editedReason ?? originalReason;
   const [note, setNote] = useState('');
+  const [differenceReason, setDifferenceReason] = useState('');
   const [plan, setPlan] = useState<string>();
   const [version, setVersion] = useState(detail.version);
   const [issue, setIssue] = useState<{ text: string; field?: string }>();
@@ -111,12 +114,41 @@ export function BasePayEditor({
   const factor = editedFactor ?? (keepOriginal ? award?.fullTimeFactor ?? '' : '');
   const defaultAmount = keepOriginal ? (award?.fullTimeAmount ?? award?.amount) : annual ? candidate?.fixed : suggestedMonthly;
   const amount = annual ? (defaultAmount ?? '') : (editedAmount ?? defaultAmount ?? '');
+  const changesPay = !withdrawing && (!correction || !keepOriginal || editedFactor !== undefined ||
+    (editedAmount !== undefined && amount !== (award?.fullTimeAmount ?? award?.amount)));
+  const offer = correction ? original.data?.offer : basis.data?.offer;
+  const salaryInput: Command = { action, effectiveDate: day, expectedVersion: version };
+  if (award) {
+    salaryInput.awardId = award.awardId;
+    salaryInput.expectedRevision = award.revision;
+  }
+  if (changesPay && candidate) {
+    salaryInput.planId = candidate.planId;
+    salaryInput.componentId = candidate.componentId;
+    salaryInput.basisToken = candidate.token;
+    if (candidate.frequency === 'MONTH') {
+      salaryInput.amount = amount;
+      if (factor) salaryInput.fullTimeFactor = factor;
+    }
+    if (offer) salaryInput.expectedOffer = offer.source;
+  }
+  const comparisonKey = offer?.quote && salaryInput.expectedOffer && (annual || amount) ?
+    JSON.stringify([session.subjectId, detail.assignmentId, salaryInput]) : undefined;
+  const [settledComparison, setSettledComparison] = useState<string>();
+  useEffect(() => {
+    if (!comparisonKey) return;
+    const timer = window.setTimeout(() => setSettledComparison(comparisonKey), 200);
+    return () => window.clearTimeout(timer);
+  }, [comparisonKey]);
+  const comparison = useRead(comparisonKey === settledComparison ? comparisonKey : undefined,
+    () => previewAwardOffer(session, detail.assignmentId, salaryInput), 'fresh');
   const dirty =
     day !== initialDay ||
     (editedFactor !== undefined && editedFactor !== (target?.fullTimeFactor ?? '')) ||
     (editedAmount !== undefined && editedAmount !== (target?.amount ?? '')) ||
     rateRevision !== undefined ||
     reason !== originalReason ||
+    differenceReason !== '' ||
     note !== '' ||
     plan !== undefined;
   const sent = useRef<{ key: string; body: Command } | undefined>(undefined);
@@ -188,9 +220,9 @@ export function BasePayEditor({
     snapshot.current = { day, plan: candidate.planId, token: candidate.token };
   }, [day, candidate?.planId, candidate?.token, reloading, basis.data]);
   useEffect(() => {
-    if (basis.status === 403 || basis.status === 404 || original.status === 403 || original.status === 404)
+    if ([basis.status, original.status, comparison.status].some(status => status === 403 || status === 404))
       onDenied();
-  }, [basis.status, original.status]);
+  }, [basis.status, original.status, comparison.status]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (
@@ -206,15 +238,11 @@ export function BasePayEditor({
       version !== detail.version
     )
       return;
-    const command: Command = { action, effectiveDate: day, expectedVersion: version };
-    if (award) {
-      command.awardId = award.awardId;
-      command.expectedRevision = award.revision;
-      command.note = note;
-    }
+    const command: Command = { ...salaryInput };
+    if (award) command.note = note;
     if (!withdrawing) {
       if (correction ? reason !== originalReason : action === 'ADJUST' || reason !== '') command.reason = reason;
-      if (!correction || !keepOriginal || editedFactor !== undefined || (editedAmount !== undefined && amount !== award?.amount)) {
+      if (changesPay) {
         if (!day) {
           setIssue({ text: '请填写决定生效日期', field: 'effectiveDate' });
           return;
@@ -223,11 +251,9 @@ export function BasePayEditor({
           setIssue({ text: '请选择此生效日的基本工资计划', field: 'planId' });
           return;
         }
-        command.planId = candidate.planId;
-        command.componentId = candidate.componentId;
-        command.basisToken = candidate.token;
-        if (candidate.frequency === 'MONTH') { command.amount = amount; if (factor) command.fullTimeFactor = factor; }
       }
+      if (comparisonKey && !comparison.data) return;
+      if (comparison.data?.requiresConfirmation) command.differenceReason = differenceReason;
     }
     setIssue(undefined);
     const result =
@@ -257,6 +283,7 @@ export function BasePayEditor({
     setDay(d);
     setCompare(false);
     setEditedAmount(undefined);
+    setDifferenceReason('');
     setFactor(undefined);
     setAutoPlan(undefined);
     setCandidatePage(1);
@@ -277,7 +304,7 @@ export function BasePayEditor({
         color={withdrawing ? 'error' : 'primary'}
         disabled={
           disabled ||
-          readingBasis || (!!award && !preparedTarget) ||
+          readingBasis || (!!comparisonKey && !comparison.data) || (!!award && !preparedTarget) ||
           !!basis.error ||
           conflict ||
           reloading ||
@@ -417,6 +444,26 @@ export function BasePayEditor({
                     <ObjectTextField id="pay-fullTimeFactor" label="按全职报价核定的全职当量" value={factor} onChange={e => setFactor(e.target.value)} error={issue?.field === 'fullTimeFactor'} helperText={issue?.field === 'fullTimeFactor' ? issue.text : undefined} />
                     </>
                   )
+                )}
+                {offer && (
+                  <>
+                    <AwardOfferFacts offer={offer} />
+                    {comparison.data && (
+                      <>
+                        <ObjectDetailField label="本次实际核定">{payMoney(comparison.data)}</ObjectDetailField>
+                        <ObjectDetailField label="核定与报价差额">
+                          {comparison.data.difference === undefined ? '币种或频率不同，分别按原口径确认' :
+                            quoteMoney(comparison.data.difference, comparison.data.currency, comparison.data.frequency, true)}
+                        </ObjectDetailField>
+                      </>
+                    )}
+                    {comparison.data?.requiresConfirmation && (
+                      <ObjectTextField id="pay-differenceReason" label="差异确认理由" required
+                        value={differenceReason} onChange={e => setDifferenceReason(e.target.value)}
+                        error={issue?.field === 'differenceReason'} helperText={issue?.field === 'differenceReason' ? issue.text : undefined} />
+                    )}
+                    {comparison.error && <Alert severity="error">{comparison.error}</Alert>}
+                  </>
                 )}
                 <ObjectTextField
                   id="pay-reason"

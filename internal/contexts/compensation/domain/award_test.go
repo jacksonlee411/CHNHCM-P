@@ -2,6 +2,28 @@ package domain
 
 import "testing"
 
+func TestAcceptedOfferComparedWithActualPay(t *testing.T) {
+	partTime, _, err := PartTimeAmount("6000.00", "0.8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		amount, quote, currency, frequency, difference string
+		confirm                                        bool
+	}{
+		{"5000.00", "4800", "CNY", "MONTH", "200.00", true},
+		{partTime, "4800", "CNY", "MONTH", "0.00", false},
+		{"4800", "5000.01", "CNY", "MONTH", "-200.01", true},
+		{"5000", "5000", "USD", "MONTH", "", true},
+		{"5000", "60000", "CNY", "YEAR", "", true},
+	} {
+		got, confirm, err := OfferDifference(tc.amount, "CNY", "MONTH", tc.quote, tc.currency, tc.frequency)
+		if err != nil || got != tc.difference || confirm != tc.confirm {
+			t.Errorf("compare %s with %s %s/%s: got %q, %t, %v", tc.amount, tc.quote, tc.currency, tc.frequency, got, confirm, err)
+		}
+	}
+}
+
 func TestAnnualReferenceAndAgreedAward(t *testing.T) {
 	for input, want := range map[string]string{"180000.00": "15000.00", "10.02": "0.84", "0.00": "0.00"} {
 		if got := MonthlyEquivalent(input); got != want {

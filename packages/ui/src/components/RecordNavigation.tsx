@@ -3,11 +3,11 @@ import { Box, Button, IconButton, useMediaQuery } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import type { ElementType } from 'react';
+import type { ElementType, MouseEventHandler } from 'react';
 
-export function RecordBackButton({ to, component, label = '返回列表', state }: { to: string; component: ElementType; label?: string; state?: unknown }) {
+export function RecordBackButton({ to, component, label = '返回列表', state, onClick }: { to: string; component: ElementType; label?: string; state?: unknown; onClick?: MouseEventHandler<HTMLElement> }) {
   const narrow = useMediaQuery('(max-width:899px)');
-  return <Button component={component} to={to} state={state} aria-label={label} title={label} size="small" startIcon={<ArrowBackIcon />} sx={{ minWidth: 0, '& .MuiButton-startIcon': { mr: narrow ? 0 : 1 } }}>{narrow ? null : label}</Button>;
+  return <Button component={component} to={to} state={state} onClick={onClick} aria-label={label} title={label} size="small" startIcon={<ArrowBackIcon />} sx={{ minWidth: 0, '& .MuiButton-startIcon': { mr: narrow ? 0 : 1 } }}>{narrow ? null : label}</Button>;
 }
 export function RecordPager({ previous, next, counter, onChange, disabled = false, focusOnMount }: {
   counter?: { position: number; count: number }; previous: boolean; next: boolean; onChange: (direction: 'previous' | 'next') => void; disabled?: boolean; focusOnMount?: string;

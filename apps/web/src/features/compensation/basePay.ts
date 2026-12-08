@@ -115,6 +115,11 @@ export const awardOriginal = (awardId: string, revision: string) =>
       params: { path: { awardId, revision }, header: formatHeader },
     })
     .then((result) => unwrapPay(result, validAward));
+export const previewAwardOffer = (session: Models['Principal'], assignmentId: string, body: Command) =>
+  api.POST('/api/v1/compensation/assignments/{assignmentId}/base-pay/offer-comparison', {
+    params: { path: { assignmentId }, header: { ...writeFormat, 'X-CSRF-Token': session.csrf } },
+    body,
+  }).then((result) => unwrapPay(result, measured, '4'));
 const accepted = (r: Models['AwardReceipt']): AwardResult => ({ ...r, outcome: 'accepted' });
 // Only the mounted form keeps the original payload. Persistent recovery stores identities only.
 const payloads = new WeakMap<Command, string>();

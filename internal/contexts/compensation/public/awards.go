@@ -19,6 +19,42 @@ type PayTarget struct {
 	Percentage string `json:"percentage"`
 	Amount     string `json:"amount"`
 }
+
+// AwardOfferRef pins the conversion used for this assignment and the earlier
+// acceptance that supplied its pay terms. Reservation changes can separate them.
+type AwardOfferRef struct {
+	OfferID          string `json:"offerId"`
+	HandoffVersion   string `json:"handoffVersion"`
+	HireAction       string `json:"hireAction"`
+	HireRevision     string `json:"hireRevision"`
+	AcceptedRevision string `json:"acceptedRevision"`
+}
+
+type AwardOfferQuote struct {
+	Amount    string `json:"amount"`
+	Currency  string `json:"currency"`
+	Frequency string `json:"frequency"`
+}
+
+type AwardOfferConfirmation struct {
+	Revision   string `json:"revision"`
+	Operator   string `json:"operator"`
+	Reason     string `json:"reason"`
+	Difference string `json:"difference,omitempty"`
+}
+
+type AwardOffer struct {
+	Source       AwardOfferRef           `json:"source"`
+	Quote        *AwardOfferQuote        `json:"quote,omitempty"`
+	Confirmation *AwardOfferConfirmation `json:"confirmation,omitempty"`
+}
+
+type AwardOfferComparison struct {
+	Amount string `json:"amount"`
+	PayMeasure
+	Difference           string `json:"difference,omitempty"`
+	RequiresConfirmation bool   `json:"requiresConfirmation"`
+}
 type PayBasis struct {
 	RecommendationRank int `json:"recommendationRank,omitempty"`
 	PayMeasure
@@ -45,8 +81,10 @@ type PayBasis struct {
 	Token         string         `json:"token,omitempty"`
 }
 type PayAward struct {
-	FullTimeAmount string `json:"fullTimeAmount,omitempty"`
-	FullTimeFactor string `json:"fullTimeFactor,omitempty"`
+	Offer            *AwardOffer `json:"offer,omitempty"`
+	OfferSourceIssue string      `json:"offerSourceIssue,omitempty"`
+	FullTimeAmount   string      `json:"fullTimeAmount,omitempty"`
+	FullTimeFactor   string      `json:"fullTimeFactor,omitempty"`
 	PayMeasure
 	ID                 string            `json:"awardId"`
 	Revision           string            `json:"revision"`
@@ -89,21 +127,22 @@ type PayQuery struct {
 	CompareTwelveMonths bool
 }
 type PayDetail struct {
-	Target            *PayAward  `json:"target,omitempty"`
-	MonthlyEquivalent string     `json:"monthlyEquivalent,omitempty"`
-	CandidateCount    int        `json:"candidateCount"`
-	CandidatePage     int        `json:"candidatePage"`
-	CandidatePageSize int        `json:"candidatePageSize"`
-	SelectedBasis     *PayBasis  `json:"selectedBasis,omitempty"`
-	Assignment        string     `json:"assignmentId"`
-	BusinessAt        string     `json:"businessAt"`
-	Active            bool       `json:"active"`
-	Version           string     `json:"version"`
-	Actions           []string   `json:"actions"`
-	Current           *PayAward  `json:"current,omitempty"`
-	Policy            *PayBasis  `json:"policy,omitempty"`
-	Message           string     `json:"message,omitempty"`
-	Candidates        []PayBasis `json:"candidates"`
+	Offer             *AwardOffer `json:"offer,omitempty"`
+	Target            *PayAward   `json:"target,omitempty"`
+	MonthlyEquivalent string      `json:"monthlyEquivalent,omitempty"`
+	CandidateCount    int         `json:"candidateCount"`
+	CandidatePage     int         `json:"candidatePage"`
+	CandidatePageSize int         `json:"candidatePageSize"`
+	SelectedBasis     *PayBasis   `json:"selectedBasis,omitempty"`
+	Assignment        string      `json:"assignmentId"`
+	BusinessAt        string      `json:"businessAt"`
+	Active            bool        `json:"active"`
+	Version           string      `json:"version"`
+	Actions           []string    `json:"actions"`
+	Current           *PayAward   `json:"current,omitempty"`
+	Policy            *PayBasis   `json:"policy,omitempty"`
+	Message           string      `json:"message,omitempty"`
+	Candidates        []PayBasis  `json:"candidates"`
 }
 type AwardSelection struct {
 	ResolvedAwardID string      `json:"resolvedAwardId,omitempty"`
@@ -132,18 +171,20 @@ type PayTimeline struct {
 	Message       string            `json:"message,omitempty"`
 }
 type ConfirmAward struct {
-	FullTimeFactor  string  `json:"fullTimeFactor,omitempty"`
-	Action          string  `json:"action"`
-	EffectiveDate   string  `json:"effectiveDate"`
-	ExpectedVersion string  `json:"expectedVersion"`
-	ID              string  `json:"awardId,omitempty"`
-	Revision        string  `json:"expectedRevision,omitempty"`
-	Plan            string  `json:"planId,omitempty"`
-	Component       string  `json:"componentId,omitempty"`
-	BasisToken      string  `json:"basisToken,omitempty"`
-	Amount          *string `json:"amount,omitempty"`
-	Reason          *string `json:"reason,omitempty"`
-	Note            string  `json:"note,omitempty"`
+	FullTimeFactor   string         `json:"fullTimeFactor,omitempty"`
+	Action           string         `json:"action"`
+	EffectiveDate    string         `json:"effectiveDate"`
+	ExpectedVersion  string         `json:"expectedVersion"`
+	ID               string         `json:"awardId,omitempty"`
+	Revision         string         `json:"expectedRevision,omitempty"`
+	Plan             string         `json:"planId,omitempty"`
+	Component        string         `json:"componentId,omitempty"`
+	BasisToken       string         `json:"basisToken,omitempty"`
+	Amount           *string        `json:"amount,omitempty"`
+	Reason           *string        `json:"reason,omitempty"`
+	Note             string         `json:"note,omitempty"`
+	ExpectedOffer    *AwardOfferRef `json:"expectedOffer,omitempty"`
+	DifferenceReason string         `json:"differenceReason,omitempty"`
 }
 type AwardReceipt struct {
 	Submission string   `json:"submissionId"`
@@ -160,6 +201,7 @@ type AwardResolution struct {
 	Confirmation string    `json:"confirmation,omitempty"`
 }
 type AwardService interface {
+	PreviewAwardOffer(context.Context, foundation.Credentials, string, ConfirmAward) (AwardOfferComparison, error)
 	PayHistoryAccess(context.Context, foundation.Credentials, string) (bool, error)
 	PayHistory(context.Context, foundation.Credentials, string) ([]foundation.HistoryEntry, error)
 	PayAccess(context.Context, foundation.Credentials, string, string) (bool, error)

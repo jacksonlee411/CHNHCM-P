@@ -14941,6 +14941,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/compensation/assignments/{assignmentId}/base-pay/offer-comparison:
+    post:
+      operationId: previewAwardOffer
+      security:
+      - session: []
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-Base-Pay-Format, required: true, schema: {type: string, enum: ["4"]}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConfirmAward'}
+      responses:
+        '200':
+          description: Current authorized comparison before saving the decision
+          headers:
+            X-Base-Pay-Format: {required: true, schema: {type: string, enum: ["4"]}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AwardOfferComparison'}
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
   /api/v1/compensation/awards/{awardId}/revisions/{revision}:
     get:
       operationId: getAwardOriginal
@@ -16621,10 +16648,56 @@ components:
       properties:
         awardId: {type: string, format: uuid}
         revision: {type: string, format: uuid}
+    AwardOfferRef:
+      type: object
+      additionalProperties: false
+      required: [offerId, handoffVersion, hireAction, hireRevision, acceptedRevision]
+      properties:
+        offerId: {type: string, format: uuid}
+        handoffVersion: {type: string, format: uuid}
+        hireAction: {type: string, format: uuid}
+        hireRevision: {type: string, format: uuid}
+        acceptedRevision: {type: string, format: uuid}
+    AwardOffer:
+      type: object
+      additionalProperties: false
+      required: [source]
+      properties:
+        source: {$ref: '#/components/schemas/AwardOfferRef'}
+        quote:
+          type: object
+          additionalProperties: false
+          required: [amount, currency, frequency]
+          properties:
+            amount: {type: string}
+            currency: {type: string}
+            frequency: {type: string}
+        confirmation:
+          type: object
+          additionalProperties: false
+          required: [revision, operator, reason]
+          properties:
+            revision: {type: string, format: uuid}
+            operator: {type: string}
+            reason: {type: string}
+            difference: {type: string}
+    AwardOfferComparison:
+      type: object
+      additionalProperties: false
+      required: [amount, currency, frequency, unit, requiresConfirmation]
+      properties:
+        amount: {type: string}
+        currency: {type: string, enum: [CNY]}
+        frequency: {type: string, enum: [MONTH, YEAR]}
+        unit: {type: string, enum: [PER_MONTH, PER_YEAR]}
+        difference: {type: string}
+        requiresConfirmation: {type: boolean}
     PayAward:
       type: object
       additionalProperties: false
       properties:
+        offer: {$ref: '#/components/schemas/AwardOffer'}
+        offerSourceIssue: {type: string}
         fullTimeAmount: {type: string}
         fullTimeFactor: {type: string}
         currency: {type: string, enum: [CNY]}
@@ -16729,6 +16802,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        offer: {$ref: '#/components/schemas/AwardOffer'}
         target: {$ref: '#/components/schemas/PayAward'}
         monthlyEquivalent: {type: string, description: Previous annual base divided across twelve equal months}
         candidateCount: {type: integer}
@@ -16771,6 +16845,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        expectedOffer: {$ref: '#/components/schemas/AwardOfferRef'}
+        differenceReason: {type: string, maxLength: 1000}
         fullTimeFactor: {type: string}
         action:
           type: string

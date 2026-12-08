@@ -286,6 +286,7 @@ export function OfferDetail({
   const { id = '' } = useParams(),
     [params,setParams] = useSearchParams(),
     navigate = useNavigate();
+  const location = useLocation();
   const person = params.get('person') ?? '',
     header = { 'X-CSRF-Token': session.csrf };
   const revision = params.get('sourceVersion') ?? '';
@@ -440,6 +441,7 @@ export function OfferDetail({
   const fromPersonnel = personnelReturn(backParams.get('returnTo'));
   backParams.delete('returnTo');
   const back = fromPersonnel ?? offerPath + '?' + backParams.toString();
+  const fromAward = fromPersonnel && new URL(fromPersonnel, window.location.origin).searchParams.has('awardRevision');
   const ready =
     !!op && !deniedDraft &&
     !!day &&
@@ -526,7 +528,13 @@ export function OfferDetail({
       bodyLabel="录用详情"
       identity={
           <>
-            <RecordBackButton component={Link} to={back} label={fromPersonnel ? (fromPersonnel.startsWith('/personnel/actions/') ? '返回办理明细' : '返回任职') : undefined} />
+            <RecordBackButton component={Link} to={back}
+              label={fromAward ? '返回核定原件' : fromPersonnel ? (fromPersonnel.startsWith('/personnel/actions/') ? '返回办理明细' : '返回任职') : undefined}
+              onClick={fromAward && location.state?.fromAward ? event => {
+                if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+                event.preventDefault();
+                navigate(-1);
+              } : undefined} />
             招聘录用
           </>
         }

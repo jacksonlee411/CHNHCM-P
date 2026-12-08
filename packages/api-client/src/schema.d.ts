@@ -6761,6 +6761,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compensation/assignments/{assignmentId}/base-pay/offer-comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewAwardOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/compensation/awards/{awardId}/revisions/{revision}": {
         parameters: {
             query?: never;
@@ -8194,7 +8210,47 @@ export interface components {
             /** Format: uuid */
             revision: string;
         };
+        AwardOfferRef: {
+            /** Format: uuid */
+            offerId: string;
+            /** Format: uuid */
+            handoffVersion: string;
+            /** Format: uuid */
+            hireAction: string;
+            /** Format: uuid */
+            hireRevision: string;
+            /** Format: uuid */
+            acceptedRevision: string;
+        };
+        AwardOffer: {
+            source: components["schemas"]["AwardOfferRef"];
+            quote?: {
+                amount: string;
+                currency: string;
+                frequency: string;
+            };
+            confirmation?: {
+                /** Format: uuid */
+                revision: string;
+                operator: string;
+                reason: string;
+                difference?: string;
+            };
+        };
+        AwardOfferComparison: {
+            amount: string;
+            /** @enum {string} */
+            currency: "CNY";
+            /** @enum {string} */
+            frequency: "MONTH" | "YEAR";
+            /** @enum {string} */
+            unit: "PER_MONTH" | "PER_YEAR";
+            difference?: string;
+            requiresConfirmation: boolean;
+        };
         PayAward: {
+            offer?: components["schemas"]["AwardOffer"];
+            offerSourceIssue?: string;
             fullTimeAmount?: string;
             fullTimeFactor?: string;
             /** @enum {string} */
@@ -8270,6 +8326,7 @@ export interface components {
             message?: string;
         };
         PayDetail: {
+            offer?: components["schemas"]["AwardOffer"];
             target?: components["schemas"]["PayAward"];
             /** @description Previous annual base divided across twelve equal months */
             monthlyEquivalent?: string;
@@ -8288,6 +8345,8 @@ export interface components {
             candidates: components["schemas"]["PayBasis"][];
         };
         ConfirmAward: {
+            expectedOffer?: components["schemas"]["AwardOfferRef"];
+            differenceReason?: string;
             fullTimeFactor?: string;
             action: string;
             effectiveDate: string;
@@ -32614,6 +32673,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AwardReceipt"];
+                };
+            };
+            /** @description Request rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewAwardOffer: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Base-Pay-Format": "4";
+                "X-CSRF-Token": string;
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmAward"];
+            };
+        };
+        responses: {
+            /** @description Current authorized comparison before saving the decision */
+            200: {
+                headers: {
+                    "X-Base-Pay-Format": "4";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwardOfferComparison"];
                 };
             };
             /** @description Request rejected or unavailable */

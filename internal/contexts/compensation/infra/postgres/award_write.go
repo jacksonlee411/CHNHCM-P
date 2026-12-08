@@ -20,14 +20,7 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 	if !foundation.ValidID(key) || !foundation.ValidID(assignment) {
 		return out, d.Invalid("submissionId", "提交号或任职身份无效")
 	}
-	original := in.Action == "CORRECT" || in.Action == "WITHDRAW"
-	if (!original && in.Action != "FIRST" && in.Action != "ADJUST") || !foundation.ValidDate(in.EffectiveDate) {
-		return out, d.Invalid("effectiveDate", "请选择办理动作和合法生效日")
-	}
-	if original && (!foundation.ValidID(in.ID) || !foundation.ValidID(in.Revision)) || !original && (in.ID != "" || in.Revision != "") {
-		return out, d.Invalid("awardId", "请选定准确的核定原笔")
-	}
-	digest, e := normalizedAward(assignment, &in)
+	digest, e := validateAward(assignment, &in)
 	if e != nil {
 		return out, e
 	}
@@ -65,14 +58,14 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 		} else if confirmation != "" {
 			return d.Conflict()
 		}
-		return s.writeAward(ctx, u, assignment, key, digest, in, &out)
+		return s.writeAward(ctx, u, assignment, key, digest, in, &out, nil)
 	})
 	return
 }
 
 // writeAward is the single writer for a personal base-pay decision, including
 // its 031 authorization, source validation, effective period, receipt and delivery.
-func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string, digest []byte, in c.ConfirmAward, out *c.AwardReceipt) error {
+func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string, digest []byte, in c.ConfirmAward, out *c.AwardReceipt, preview *c.AwardOfferComparison) error {
 	subject := u.guard.Principal().ID
 	original := in.Action == "CORRECT" || in.Action == "WITHDRAW"
 	var e error
@@ -113,7 +106,7 @@ func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string,
 		if !rights.Write(action, r.adoption.Basis.PlanID, false, fields...) {
 			return denied()
 		}
-		if in.Note == "" {
+		if in.Note == "" && preview == nil {
 			return d.Invalid("note", "请说明本次更正或撤去的缘由")
 		}
 		r.Previous = r.Revision
@@ -208,7 +201,7 @@ func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string,
 		}
 		r.adoption = *adopted
 	}
-	if in.Action == "CORRECT" && old.Amount == r.Amount && old.adoption.FullTimeAmount == r.adoption.FullTimeAmount && old.adoption.FullTimeFactor == r.adoption.FullTimeFactor && old.Reason == r.Reason && old.adoption.Basis.PlanID == r.adoption.Basis.PlanID && old.adoption.Basis.ComponentID == r.adoption.Basis.ComponentID && old.adoption.Basis.RateRevision == r.adoption.Basis.RateRevision {
+	if preview == nil && in.Action == "CORRECT" && old.Amount == r.Amount && old.adoption.FullTimeAmount == r.adoption.FullTimeAmount && old.adoption.FullTimeFactor == r.adoption.FullTimeFactor && old.Reason == r.Reason && old.adoption.Basis.PlanID == r.adoption.Basis.PlanID && old.adoption.Basis.ComponentID == r.adoption.Basis.ComponentID && old.adoption.Basis.RateRevision == r.adoption.Basis.RateRevision {
 		return d.Invalid("amount", "核定内容没有变化")
 	}
 	if in.Action == "ADJUST" {
@@ -220,11 +213,18 @@ func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string,
 			return d.Invalid("amount", "与前一份核定相比没有变化")
 		}
 	}
+	offer, e := s.awardOfferDecision(ctx, u, term.Person, r, old, in, preview)
+	if e != nil || preview != nil {
+		return e
+	}
 	_, e = u.tx.Exec(ctx, `SELECT compensation.insert_award_adoption($1,$2,$3,$4,$5::date,$6::numeric,nullif($7,'')::uuid,$8,$9,$10,$12,$11)`, s.Instance, assignment, r.ID, r.Revision, r.Day, r.Amount, r.Previous, r.Action, r.Reason, r.Note, r.adoption, subject)
 	if e != nil {
 		return e
 	}
 	if e = s.recordComparison(ctx, u, r, head); e != nil {
+		return e
+	}
+	if e = s.recordAwardOffer(ctx, u, r, offer); e != nil {
 		return e
 	}
 	if e = s.applyAwardPeriod(ctx, u, r); e != nil {
@@ -277,12 +277,31 @@ func (s *Store) applyAwardPeriod(ctx context.Context, u *unit, r awardRow) error
 	return e
 }
 
+func validateAward(assignment string, in *c.ConfirmAward) ([]byte, error) {
+	original := in.Action == "CORRECT" || in.Action == "WITHDRAW"
+	if (!original && in.Action != "FIRST" && in.Action != "ADJUST") || !foundation.ValidDate(in.EffectiveDate) {
+		return nil, d.Invalid("effectiveDate", "请选择办理动作和合法生效日")
+	}
+	if original && (!foundation.ValidID(in.ID) || !foundation.ValidID(in.Revision)) || !original && (in.ID != "" || in.Revision != "") {
+		return nil, d.Invalid("awardId", "请选定准确的核定原笔")
+	}
+	return normalizedAward(assignment, in)
+}
+
 func normalizedAward(assignment string, in *c.ConfirmAward) ([]byte, error) {
 	if in.Reason != nil {
 		v := strings.TrimSpace(*in.Reason)
 		in.Reason = &v
 	}
 	in.Note = strings.TrimSpace(in.Note)
+	in.DifferenceReason = strings.TrimSpace(in.DifferenceReason)
+	if utf8.RuneCountInString(in.DifferenceReason) > 1000 {
+		return nil, d.Invalid("differenceReason", "差异确认理由限一千字")
+	}
+	if r := in.ExpectedOffer; r != nil && (!foundation.ValidID(r.OfferID) || !foundation.ValidID(r.HandoffVersion) ||
+		!foundation.ValidID(r.HireAction) || !foundation.ValidID(r.HireRevision) || !foundation.ValidID(r.AcceptedRevision)) {
+		return nil, d.Invalid("expectedOffer", "请重新读取所选任职的录用来源")
+	}
 	if utf8.RuneCountInString(in.Note) > 1000 || in.Reason != nil && utf8.RuneCountInString(*in.Reason) > 1000 {
 		return nil, d.Invalid("reason", "原因说明限一千字")
 	}
