@@ -12,10 +12,12 @@
 
 | 主线已有的结果 | 本批接续点 |
 | --- | --- |
-| M02 已有业务管理单元、部门、按日树及历史。#116 合入 144、146 两份规则。现行 Go 对上级候选和保存仍校验父子同 BU。 | 实现跨 BU 的按日继承和显式指定。M02 新增 HR管理范围、HR管理子范围两个目录，两个维度可交叉。[144 现状与目标](../specs/m02/144-business-unit-and-hr-management-area.md#logical-sets) · [146 存量衔接](../adr/146-department-management-unit-inheritance.md) · [现有保存校验](../../internal/contexts/organization/domain/department/hierarchy.go) |
+| M02 已有业务管理单元、部门、按日树及历史。#116 收录了仍在审的 144 和已采纳的 146 决定。015 已单独采纳三个产品名称。现行 Go 对上级候选和保存仍校验父子同 BU。 | 实现跨 BU 的按日继承和显式指定。M02 新增 HR管理范围、HR管理子范围两个目录，两个维度可交叉。[144 现状与目标](../specs/m02/144-business-unit-and-hr-management-area.md#logical-sets) · [146 存量衔接](../adr/146-department-management-unit-inheritance.md) · [现有保存校验](../../internal/contexts/organization/domain/department/hierarchy.go) |
 | 人员登记、主兼岗、调动、离职再聘及关系合同有菜单与实库证据。#112、#114 已接通录用接受版、入职、定薪和工资原行。 | 在已有工作关系和具体任期登记服务责任，验证只有关系权的人仍能办理首份合同。原录用、合同、任期和工资用于回归。[人事路线交接](../verification/500-personnel-roadmap-closeout.md) · [录用到工资联验](../verification/223-accepted-offer-pay.md) |
 | 基本工资、双岗试算、合成结算、年度奖金建册至结案和周期调薪有分项验证。#118、#122 已交付按工资组封存与独立发布。C 已在 #117 接手公共 4380 从 00111 到 00114 的原址升级。 | 增量是薪酬计划显式使用 HR 服务范围后的一次真实定薪和工资采用。4380 的旧工资、原工资单及新功能原址实绩归 #117，4420 保留奖金原件。[年度奖金及调薪](../verification/223-annual-bonus.md) · [#122 合并结果](https://github.com/jacksonlee411/CHNHCM-P/pull/122) · [#117 原址接手回执](https://github.com/jacksonlee411/CHNHCM-P/issues/117#issuecomment-7534156045) |
 | B 的 125、143 仍在办。#98 已回交 15 个冷首组的实发及超标，12 月 9 日冻结大子树首波七组已安排独占时段。 | 分开记录原基线、既有冷首整改和新树规则候选的结果。D 可并行推进新功能，B 按受影响入口补测并交回原计划。[143 排程及复验条件](143-department-selection-bu-export-and-cold-save.md) · [125 容量计划](125-r6-capacity-remediation.md) · [#98 原单](https://github.com/jacksonlee411/CHNHCM-P/issues/98) |
+
+146 的部门规则可以直接作为 B 的实施依据。本计划建议采用 144 第 3 至 5 节中与服务目录、关系基础归属和任职例外、按用途授权、薪酬制度和报告有关的条款及合成场景。获得本批实施授权后，由 D 组织 A、E、F、C 对照各自对象合同，按 014 将实采条款、适用边界和评审证据登记后进入相应实现。各分支可同步准备，B 的部门工作可独立推进。144 的其他建议仍按各自文稿状态处理。[命名依据](../governance/015-terminology-naming.md) · [144 文稿交付复核](../verification/144-hr-management-area-delivery.md) · [014 条款采纳](../governance/014-document-management.md#81-新建及修订)
 
 ## 3 六个分支的交付
 
@@ -51,6 +53,8 @@
 | **薪酬配置、人员定薪与工资工作台** | 同一任期旧计划未引用服务范围，已按完整期 20/20 天核给并试算 5,000.00 元。移交后原额、原采用、工资组及已有封存原号可按现权核回。另一计划显式限新服务范围及该任职的职级，两项同时满足才可办；不能借兼岗的职级凑足。经办人另行核给 5,500.00 元，下一完整期试算基本工资 5,500.00 元，同号重送只产生一份采用。无金额权者从人员、工资书签或报告均取不到该金额。复用 #117 单组、跨组、独立发布的实证保护既有工资链。[核定及采用](../specs/m10/221-award-delivery-adoption.md) · [工资组实测](../verification/223-payroll-group-settlement-wages.md) |
 | **HR 服务归属报告** | 限同一合成人时，关系和主岗直接归华东，兼岗归上海子范围。获权查看华东含下级的结果为两份任职、一人；只授上层为一份任职、一人。未登记单列。办理日旧中心已移出一人时，日常报表先裁掉这人再汇总；获“按报告日服务范围统计”职责者可按旧报告日计入。单授汇总者查不到名单或文件。撤权后按旧快照号、明细号或下载号重开再次判权，合计也随授权裁剪或拒读。[X06 报表和下载](../architecture/target/modules/x06.md) · [144 统计口径](../specs/m02/144-business-unit-and-hr-management-area.md#m02-br-146) |
 
+E 另从非空旧库副本选一份曾按原合同正常办理、尚无服务归属来源的工作关系和任职。即使其 BU、部门与新服务范围同名，升级并重跑后两者仍显示“未登记”。未启用服务维度的客户沿原授权办理合同及原制度业务；新的服务范围授权及明确要求该范围的计划均不能命中。由有原对象登记和目标指派权的经办人首次显式登记后，从指定业务日起才命中，旧业务原件和回执按原号复读。对照只给目标读权或重复使用同一请求的结果。[144 存量与首次登记](../specs/m02/144-business-unit-and-hr-management-area.md#m02-br-145)
+
 两组交叉样例用于约束不同模块对同一数据的解释。
 
 | 同一业务事实 | 必须同时成立的结果 |
@@ -58,6 +62,6 @@
 | 对照员工只有一份任职，在报告日仍采用 BU 甲，直接归总部服务。其部门从当日起随上级转入 BU 乙。给核对人两侧完整查询及报告权限，将报告限定这位合成人。 | M02 部门列表按乙查到该部门，按甲查不到。X06 员工报告按「甲 × 总部」为一份任职、一人，按「乙 × 总部」为零份、零人。M04 若在另一日期办理任职 BU 转乙，再从该日起在乙统计。已发布的旧报告仍以原日期和已采用版本解释。[部门变更及原采用](../adr/146-department-management-unit-inheritance.md) · [两种 BU 来源](../specs/m02/144-business-unit-and-hr-management-area.md#logical-sets) |
 | 同一人的主岗直接归华东、职级 P4，兼岗归上海子范围、职级 P5。计划要求华东且 P5。 | 两岗均不合格。把上海显式加入该条件组后，只有兼岗合格。将上海列为排除后，即使另一允许组命中该岗也应排除。未登记归属不能满足需要服务归属的条件。若制度未使用此维度，沿用已有规则。候选与保存均由 X02、M09 取制度业务日的同一份任职核对，安全管理员的授予只影响经办权。[具名组与排除](../architecture/220-compensation-payroll-architecture.md#applicability) · [X02 适用规则](../architecture/target/modules/x02.md) |
 
-各批从正常菜单核对 1440×900、100% 桌面和键盘操作，关键移交、授撤、定薪及报表路径另测原生 200%。新增按日对象验证首次日期、原值更正、取消与返回原行，已有执行者可按当前历史权查回原修订。旧库先用隔离副本验证升级、重入与数据对账。B 对受影响的查询、选择、写入按原批准场景记录分母、首败、P95 和同条件复验。既有容量超标在 125/143 续办，新功能的权限、历史和数据正确性逐项核验。[共享页面](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix) · [按日接入矩阵](../specs/m02/121-dated-object-admission-matrix.md) · [容量与协作](../governance/005-branches-and-documents.md#6-并行开发与跨主机协作)
+各批从正常菜单核对 1440×900、100% 桌面和键盘操作，关键移交、授撤、定薪及报表路径另测原生 200%。新增按日对象验证首次日期、原值更正、取消与返回原行，已有执行者可按当前历史权查回原修订。涉及模型迁移的分支用隔离的非空旧库验证升级、重入和数据对账。B 对受影响的查询、选择、写入按原批准场景记录分母、首败、P95 和同条件复验。既有容量超标在 125/143 续办，新功能的权限、历史和数据正确性逐项核验。[共享页面](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix) · [按日接入矩阵](../specs/m02/121-dated-object-admission-matrix.md) · [容量与协作](../governance/005-branches-and-documents.md#6-并行开发与跨主机协作)
 
 方案交付与各批实施后分别按 003 逐轮独评，每阶段至少三轮，最后连续两轮无重大，所有发现均经修复和独立复核。实施分支回报基线、实际入口、首败、修版与复验，按影响运行本地检查。D 在各源分支直达 main 的最终 PR 核对标题、quality、integration、browser 及所选分片。C 和其他原环境保管分支按各自原址交回旧书签与本批新样本，临时资源由建立分支收尾。合成资料足以验收本阶段产品行为。本计划的执行状态与产品实测分别登记。[003 独立评审](../adr/003-implementation-stages.md#independent-review-rounds) · [137 检查](../governance/137-actions-and-validation.md) · [017 环境保管](../guides/017-local-bu-development.md)
