@@ -9,6 +9,9 @@ type PayrollScope struct {
 	Groups     []ScopeValue `json:"groups"`
 }
 
+// PayrollAttribution identifies one payer, payroll definition and named group by
+// stable ID. For payroll.seal and payroll.publish, the caller checks the action
+// and amount field on every attribution from the original in the write transaction.
 type PayrollAttribution struct{ Payer, Definition, Group string }
 type PayrollChoice struct{ Payer, Definition, Group ScopeValue }
 type PayrollDirectory func(ctx context.Context, day, payer string, protect bool) ([]PayrollChoice, error)

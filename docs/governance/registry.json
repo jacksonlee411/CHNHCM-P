@@ -1114,11 +1114,11 @@
       "scope": "内置及客户指定管理员、管理归属与委派上限、按日角色及逐份授撤。规定按记录对象分配个人责任范围的目标表单，以及首批部门、单岗和定向查询的现有边界。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-03",
-        "reviewer": "Codex 按用户授权评审",
-        "scope": "工资角色现行范围与逐份授权的边界，换选用途、期限后的键盘提交和取消。",
+        "date": "2026-12-09",
+        "reviewer": "A 分支组织三位未参与实施的独立代理逐轮评审，逐项复核，最后连续两轮无重大。",
+        "scope": "具名组封存与发布职责的角色、管理委派、授予、稳定身份、原件全组判定及企业对照。",
         "result": "accepted",
-        "evidence": "docs/verification/033-grant-form-keyboard.md"
+        "evidence": "docs/verification/223-payroll-group-settlement-access.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -1255,11 +1255,11 @@
       "scope": "按员工、经理、HR、人事、薪酬、核算和安全职责列明业务动作与对象，按 035 分配实际数据范围，用同角色不同范围、主兼岗与计划限制验证。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
-        "scope": "行业业务角色目录、职责对应对象、个人改派与角色生效、跨任职和跨授予的反例。",
+        "date": "2026-12-09",
+        "reviewer": "A 分支组织三位未参与实施的独立代理逐轮评审，逐项复核，最后连续两轮无重大。",
+        "scope": "工资试算、整笔读权、正式封存和独立发布的分工及原件计薪归属。",
         "result": "accepted",
-        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+        "evidence": "docs/verification/223-payroll-group-settlement-access.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5663,7 +5663,8 @@
         "limitations": [
           "A 的两处固定原址保留既有样本。新增跨修订、无金额段与奖金样本在隔离环境办理。",
           "主线样本库由相应提交办理合成工资生成。固定原址限 A 的 4627 和 4631。按组封存及发布留待后续立项。"
-        ]
+        ],
+        "follow_up": "docs/verification/223-payroll-group-settlement-access.md"
       },
       {
         "path": "docs/verification/036-payroll-group-authorization-plan-review.md",
@@ -35645,6 +35646,59 @@
         ],
         "conclusion": "规范文档交付通过四轮独立评审。两项重大和五项普通问题已闭环。末两轮连续无重大。HR 服务与部门继承按目标规则另行实施。",
         "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/223-payroll-group-settlement-access.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-028",
+          "CHNHCM-032",
+          "CHNHCM-034",
+          "CHNHCM-036",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "72b9a04760716b52e7a2e41bff3a795eefa20833",
+        "working_tree": "clean",
+        "change_description": "从 4c177ec1 实施；正文列明各轮受测提交、首败与独立复核。最后一位独立评审者在本提交验证。",
+        "environment": "Vivobook WSL 上一次性 PostgreSQL、Go HTTP 和 Chromium。",
+        "scope": "管理委派与具名组发放、两项独立动作、旧库升级及企业办理对照。",
+        "purpose": "acceptance",
+        "conclusion": "X03 实际发放、原件动作判定、旧库升级和两档正常菜单均已验证。三轮问题已销项，A 单独合入期间的工资写入边界已实测。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "00113→00114 原授予、修订、回执及选组逐行对账",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-access.md"
+          },
+          {
+            "check": "具名组判定、代理到期、企业办理与重送",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-access.md"
+          },
+          {
+            "check": "首轮双组授予详情的两档浏览器断言",
+            "result": "failed",
+            "evidence": "docs/verification/223-payroll-group-settlement-access.md"
+          },
+          {
+            "check": "从安全管理菜单分别发放组职责，1440×900 及原生 200%，连同前置 7/7",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-access.md"
+          },
+          {
+            "check": "三个评审者的实施后独评及保留原受评版本的各轮复核，最后两轮无重大",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-access.md"
+          }
+        ],
+        "limitations": [
+          "工资工作台接入与按组整笔写入由 C 在含 A 合同的主线上联验。",
+          "持久库更新与正式发布另行授权。"
+        ]
       }
     ]
   },

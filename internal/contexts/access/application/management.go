@@ -244,7 +244,11 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 			if scope.TargetKind != "enterprise" || !slices.Equal(fields.Read, []string{"quantity"}) || len(fields.Write) != 0 {
 				return false
 			}
-		case slices.Contains([]string{"tax.assess", "contribution.assess", "payroll.seal", "payroll.publish", "payment.reconcile", "cost.post", "raise.allocate", "raise.confirm", "raise.read", "raise.manage", "raise.budget", "bonus.read", "bonus.manage", "bonus.allocate", "bonus.grant", "bonus.budget", "bonus.performance"}, a):
+		case a == "payroll.seal" || a == "payroll.publish":
+			if (scope.TargetKind != "enterprise" && scope.TargetKind != "payroll_attribution") || !slices.Equal(fields.Read, []string{"amount"}) || len(fields.Write) != 0 {
+				return false
+			}
+		case slices.Contains([]string{"tax.assess", "contribution.assess", "payment.reconcile", "cost.post", "raise.allocate", "raise.confirm", "raise.read", "raise.manage", "raise.budget", "bonus.read", "bonus.manage", "bonus.allocate", "bonus.grant", "bonus.budget", "bonus.performance"}, a):
 			if scope.TargetKind != "enterprise" || !slices.Equal(fields.Read, []string{"amount"}) || len(fields.Write) != 0 {
 				return false
 			}
