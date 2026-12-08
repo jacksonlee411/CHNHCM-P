@@ -1,0 +1,147 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"slices"
+	"testing"
+
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+)
+
+// Import the historical wire shape under new identities in this test database.
+// Candidate membership and every original earning line still point to real trials.
+func (x *payrollCase) legacyCandidate(source string, drop func(p.AttributionSegment) bool) p.Settlement {
+	x.t.Helper()
+	tx, err := x.f.admin.Begin(x.f.ctx)
+	must(x.t, err)
+	defer tx.Rollback(x.f.ctx)
+	var v p.Settlement
+	must(x.t, tx.QueryRow(x.f.ctx, "SELECT payroll.candidate_original_result($1,$2)", x.f.instance, source).Scan(&v))
+	for i := range v.Trials {
+		trial := &v.Trials[i]
+		trial.Attributions = slices.DeleteFunc(trial.Attributions, drop)
+		trial.ID, trial.Submission = f.NewID(), f.NewID()
+		_, err = tx.Exec(x.f.ctx, `WITH h AS (
+            INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,period_id,status)
+            VALUES($1,$2,$3,$4,$5,$6,'READY') RETURNING instance_id,id)
+            SELECT payroll.trial_original_store(instance_id,id,payroll.trial_allowance_inputs($7::jsonb)) FROM h`,
+			x.f.instance, trial.ID, x.b.subject, trial.Submission, trial.Assignment, v.Period, trial)
+		must(x.t, err)
+	}
+	v.ID = f.NewID()
+	v.Candidate = v.ID
+	_, err = tx.Exec(x.f.ctx, `WITH h AS (
+        INSERT INTO payroll.settlement_candidate(instance_id,id,period_id,person_id) VALUES($1,$2,$3,$4) RETURNING instance_id,id)
+        SELECT payroll.candidate_original_store(instance_id,id,payroll.candidate_members($5::jsonb)) FROM h`,
+		x.f.instance, v.ID, v.Period, v.Person, v)
+	must(x.t, err)
+	must(x.t, tx.Commit(x.f.ctx))
+	return v
+}
+
+func TestGroupSettlementLegacyUnpaid223(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "旧件无金额段")
+	x.award("FIRST", "2027-04-16", "8000", nil)
+	x.mapping(1, "")
+	period := x.period("2027-04", "CALENDAR")
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226("2027-04", "4000", "0")
+	base := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period}, f.NewID(), 200)
+	v := x.legacyCandidate(base["id"].(string), func(p.AttributionSegment) bool { return true })
+	m := x.newPeriodClerk("payroll.read", "payroll.run")
+	m.groupDuty(m.payrollRole("按组封存旧件", "payroll.seal"), nil, x.group)
+	m.groupDuty(m.payrollRole("按组发布旧件", "payroll.publish"), nil, x.group)
+	view := x.term + "/settlement?periodId=" + period
+	row := settlementRow(m.clerk, view, "candidates", v.ID)
+	if row["canConfirm"] == true || row["canCancel"] == true {
+		t.Fatal("有整笔读权但旧件无法证明全期归属")
+	}
+	cmd := planBody{"periodId": period, "candidateId": v.ID}
+	m.clerk.call("POST", x.term+"/settlement/confirm", cmd, f.NewID(), 403)
+	m.clerk.call("POST", x.term+"/settlement/cancel", cmd, f.NewID(), 403)
+	if x.settlementCounts(period, v.ID) != [2]int{} {
+		t.Fatal("拒绝后旧候选计数变动")
+	}
+	sealed := x.b.call("POST", x.term+"/settlement/confirm", cmd, f.NewID(), 200)["id"].(string)
+	path := payrollAPI + "/results/" + sealed + "/publish"
+	m.clerk.call("POST", path, planBody{}, f.NewID(), 403)
+	if x.settlementCounts(period, v.ID) != [2]int{1, 0} {
+		t.Fatal("按组拒绝后旧件产生工资单")
+	}
+	slip := x.b.call("POST", path, planBody{}, f.NewID(), 200)
+	t.Logf("旧候选=%s 试算=%s 封存=%s 工资单=%v 缺半月归属：按组封存/发布 403，企业两项各 200", v.ID, v.Trials[0].ID, sealed, slip["id"])
+}
+
+func TestGroupSettlementLegacyBonus223(t *testing.T) {
+	x := newPayrollPlan(t, "YEAR", "旧件单发奖金", "180000", true)
+	x.award("FIRST", "2026-11-01", "", nil)
+	x.mapping(12, "")
+	period := x.period("2027-08", "CALENDAR")
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226("2027-08", "15000", "0")
+	cmd := planBody{"periodId": period}
+	prefix := x.term + "/settlement/"
+	regular := x.b.call("POST", prefix+"prepare", cmd, f.NewID(), 200)
+	first := x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": regular["id"]}, f.NewID(), 200)
+	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt=2027-04-01", nil, "", 200)
+	component := component210(plan["record"].(planBody), "BONUS")["id"]
+	x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": component, "purpose": "ONE_TIME_BONUS", "from": "2026-11-01", "frequency": "ONCE", "factor": 1, "item": "BONUS", "expectedRevision": ""}, f.NewID(), 200)
+	book := x.bonusWorkbook(planBody{"name": "单发旧件样本", "planId": x.plan, "componentId": component, "periodFrom": "2026-08-01", "periodThrough": "2027-07-31", "censusDate": "2027-04-02", "qualificationDate": "2027-04-01", "targetDate": "2027-04-01", "effectiveDate": "2027-08-01", "openDate": "1900-01-01", "closeDate": "9999-12-31", "capCents": 2000000, "synthetic": true})
+	line := book.sheet()["lines"].([]any)[0].(planBody)
+	book.freeze(line, x.id)
+	book.call(planBody{"action": "FUND", "amountCents": 2000000, "reference": "合成拨付"}, 200)
+	book.call(planBody{"action": "RESERVE", "lineId": line["id"], "expectedRoster": 2, "amountCents": 2000000, "reason": "合成分配"}, 200)
+	grant := book.call(planBody{"action": "GRANT", "lineId": line["id"], "expectedRoster": 2, "expectedAllocation": 1}, 200)
+	b := x.payGroup("BONUS-223", "CALENDAR", 10)
+	x.memberCalendar(b, "2027-08", "", "", "")
+	previous := first["trials"].([]any)[0].(planBody)["attributions"].([]any)[0].(planBody)["membershipRevision"].(string)
+	x.membership(b, "2027-08-01", "单发奖金归乙", previous)
+	x.assess226("2027-08", "35000", "0")
+	m := x.newPeriodClerk("payroll.read", "payroll.run", "bonus.read")
+	seal := m.payrollRole("单发封存", "payroll.seal")
+	publish := m.payrollRole("单发工资单", "payroll.publish")
+	aGrant := m.groupDuty(seal, nil, x.group)
+	m.groupDuty(publish, nil, x.group)
+	view := x.term + "/settlement?periodId=" + period
+	onlyBonus := planBody{"periodId": period, "bonusOnly": true}
+	m.clerk.call("POST", prefix+"prepare", onlyBonus, f.NewID(), 403)
+	bGrant := m.groupDuty(seal, nil, b)
+	m.revoke(aGrant)
+	if v := m.clerk.call("GET", view, nil, "", 200); v["canPrepareBonus"] != false || v["canSeal"] != true {
+		t.Fatal("本期常规全乙，奖金单发仍含甲的原工资")
+	}
+	m.clerk.call("POST", prefix+"prepare", onlyBonus, f.NewID(), 403)
+	m.groupDuty(seal, nil, x.group)
+	modern := m.clerk.call("POST", prefix+"prepare", onlyBonus, f.NewID(), 200)
+	legacy := x.legacyCandidate(modern["id"].(string), func(part p.AttributionSegment) bool { return part.BonusGrant != "" })
+	trial := legacy.Trials[0]
+	if legacy.GrossCents != 3500000 || len(trial.Attributions) == 0 || slices.ContainsFunc(trial.Attributions, func(part p.AttributionSegment) bool { return part.Group != x.group["id"] }) ||
+		!slices.ContainsFunc(trial.Lines, func(l p.Line) bool {
+			return l.Bonus != nil && l.Bonus.ID == grant["grantId"] && l.Bonus.Cents == 2000000 && l.Member != nil && l.Member.Group.ID == b["id"]
+		}) {
+		t.Fatal("旧件应完整保留甲的常规归属与乙的 20,000 元奖金原行")
+	}
+	m.revoke(bGrant)
+	target := planBody{"periodId": period, "candidateId": legacy.ID}
+	m.clerk.call("POST", prefix+"confirm", target, f.NewID(), 403)
+	if x.settlementCounts(period, legacy.ID) != [2]int{} {
+		t.Fatal("漏授权的奖金候选被封存")
+	}
+	m.groupDuty(seal, nil, b)
+	result := m.clerk.call("POST", prefix+"confirm", target, f.NewID(), 200)["id"].(string)
+	path := payrollAPI + "/results/" + result + "/publish"
+	m.clerk.call("POST", path, planBody{}, f.NewID(), 403)
+	if x.settlementCounts(period, legacy.ID) != [2]int{1, 0} {
+		t.Fatal("奖金发布被拒后新增工资单")
+	}
+	m.groupDuty(publish, nil, b)
+	slip := m.clerk.call("POST", path, planBody{}, f.NewID(), 200)
+	if x.settlementCounts(period, legacy.ID) != [2]int{1, 1} {
+		t.Fatal("补齐奖金发布权后计数不符")
+	}
+	t.Logf("35,000 元旧型奖金：候选=%s 试算=%s 原奖金=%v 封存=%s 工资单=%v", legacy.ID, trial.ID, grant["grantId"], result, slip["id"])
+}

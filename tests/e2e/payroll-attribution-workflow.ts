@@ -9,6 +9,59 @@ import { database } from './community-list-support.mjs';
 import { signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 
+export async function publishPayrollGroupRole(page: Page, role: string, actions: string[]) {
+  await namedMenu308(page, '角色', '安全管理', '/settings/security/roles');
+  await page.getByRole('button', { name: '新建角色', exact: true }).click();
+  await page.getByLabel('角色名称').fill(role);
+  for (const action of actions)
+    await page.getByRole('checkbox', { name: new RegExp(action + '$') }).check();
+  await page
+    .getByLabel('范围策略', { exact: false })
+    .first()
+    .selectOption({ label: '新建范围策略' });
+  await page.getByLabel('业务目标').selectOption({ label: '按计薪归属' });
+  await page
+    .getByLabel('字段策略', { exact: false })
+    .first()
+    .selectOption({ label: '新建字段策略' });
+  await page
+    .getByRole('group', { name: '可读字段', exact: true })
+    .getByRole('checkbox', { name: '工资金额', exact: true })
+    .check();
+  const published = page.waitForResponse(
+    (r) => r.url().endsWith('/access/commands') && r.request().method() === 'POST',
+  );
+  await page.locator('button[form=security-command-form]').click();
+  const response = await published;
+  expect(response.status(), await response.text()).toBe(200);
+  const roleId = (await response.json()).target as string;
+  await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible();
+  return roleId;
+}
+
+export async function grantPayrollGroup(page: Page, login: string, role: string,
+  group: { employerName: string; definitionName: string; code: string }) {
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await namedMenu308(page, '授权', '安全管理', '/settings/security/grants');
+  await page.getByLabel('搜索登录名或显示名').fill(login);
+  await button('查询').click();
+  await page.getByRole('link', { name: login, exact: true }).click();
+  await button('授予权限').click();
+  await page.getByRole('combobox', { name: /^角色\s*\*?$/ }).selectOption({ label: role });
+  for (const [label, value] of [['薪资责任主体', group.employerName], ['工资定义', group.definitionName], ['工资组', group.code]]) {
+    await button('选择' + label).click();
+    const dialog = page.getByRole('dialog', { name: '选择' + label, exact: true });
+    await dialog.getByLabel('名称或编码').fill(value);
+    await dialog.getByRole(label === '工资组' ? 'checkbox' : 'radio', { name: new RegExp(value) }).check();
+    await dialog.getByRole('button', { name: '应用选择' }).click();
+  }
+  const saved = page.waitForResponse(r => r.url().endsWith('/access/commands') && r.request().method() === 'POST');
+  await page.locator('button[form=security-command-form]').press('Enter');
+  const response = await saved;
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()).target as string;
+}
+
 export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean) {
   const zoom = zoomed ? await nativeZoomBrowser(true, 1440) : undefined;
   const page = zoom?.page ?? initial;
@@ -85,31 +138,8 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
     db(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields) VALUES('${session.instanceId}','${subject}','read','${sample.id}',ARRAY['arrangement','basis']);
  INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields) VALUES('${session.instanceId}','${subject}',gen_random_uuid(),'read','directory',ARRAY['${sample.id}'::uuid],ARRAY['name','number']);
  INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),'${subject}',scope_kind,scope_id,action,read_fields,write_fields FROM access.subject_grant WHERE principal_id='${session.subjectId}' AND action IN ('legalentity.read','legalpurpose.check')`);
-    await namedMenu308(page, '角色', '安全管理', '/settings/security/roles');
-    await btn('新建角色').click();
     const role = '036 工资核算员 ' + tag;
-    await page.getByLabel('角色名称').fill(role);
-    for (const action of ['查看工资试算', '办理工资试算'])
-      await page.getByRole('checkbox', { name: new RegExp(action + '$') }).check();
-    await page
-      .getByLabel('范围策略', { exact: false })
-      .first()
-      .selectOption({ label: '新建范围策略' });
-    await page.getByLabel('业务目标').selectOption({ label: '按计薪归属' });
-    await page
-      .getByLabel('字段策略', { exact: false })
-      .first()
-      .selectOption({ label: '新建字段策略' });
-    await page
-      .getByRole('group', { name: '可读字段', exact: true })
-      .getByRole('checkbox', { name: '工资金额', exact: true })
-      .check();
-    const published = page.waitForResponse(
-      (r) => r.url().endsWith('/access/commands') && r.request().method() === 'POST',
-    );
-    await page.locator('button[form=security-command-form]').click();
-    const roleId = (await (await published).json()).target;
-    await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible();
+    const roleId = await publishPayrollGroupRole(page, role, ['查看工资试算', '办理工资试算']);
     await namedMenu308(page, '授权', '安全管理', '/settings/security/grants');
     await page.getByLabel('搜索登录名或显示名').fill(login);
     await btn('查询').click();

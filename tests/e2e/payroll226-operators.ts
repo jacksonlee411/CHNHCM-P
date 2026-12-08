@@ -3,7 +3,7 @@ import { expect, type Page } from './fixtures';
 import { request } from './dated-object-support';
 import { database } from './community-list-support.mjs';
 
-export type Duty = 'time' | 'tax' | 'payroll' | 'bank' | 'cost';
+export type Duty = 'time' | 'tax' | 'payroll' | 'bank' | 'cost' | 'sealer' | 'publisher';
 type Post = { id: string; name: string; assignment: string; side?: string };
 type Binding = { role: string; scope: string; fields: string };
 type Keep = <T>(key: string, work: () => Promise<T>) => Promise<T>;
@@ -11,6 +11,8 @@ const labels: Record<Duty, string> = {
   time: '工时经办人',
   tax: '税费经办人',
   payroll: '核算及工资单发布人',
+  sealer: '按组封存员',
+  publisher: '独立工资单发布员',
   bank: '资金经办人',
   cost: '成本会计',
 };
@@ -85,19 +87,21 @@ export async function settlementOperators(
         return command({ ...body, queryTarget: target, targetVersion: selected.version });
       });
     }
-    const wage = ['payroll', 'bank', 'cost'].includes(duty);
+    const wage = ['payroll', 'bank', 'cost', 'sealer', 'publisher'].includes(duty);
     await give(await role(['directory.read'], ['name', 'number']), post.id);
     for (const id of [post.assignment, post.side].filter((id): id is string => !!id)) {
       await give(await role(['employment.read', 'employment.directory'], ['arrangement', 'basis']), id);
       if (!wage) continue;
       await give(await role(['basepay.read', 'basepay.history'], ['amount', 'awardHistory']), id);
       await give(await role(['payroll.read'], ['amount'], 'payroll_member', id));
-      if (duty === 'payroll') await give(await role(['payroll.run'], [], 'payroll_member', id));
+      if (duty === 'payroll' || duty === 'sealer') await give(await role(['payroll.run'], [], 'payroll_member', id));
     }
-    if (['tax', 'payroll'].includes(duty)) {
+    if (['tax', 'payroll', 'sealer'].includes(duty)) {
       await give(await role(['legalpurpose.check'], ['rule']));
       await give(await role(['legalentity.read'], ['name']));
     }
+    // The group duties are issued separately from the security-management menu.
+    if (duty === 'sealer' || duty === 'publisher') continue;
     const actions = {
       time: ['worktime.attendance', 'worktime.absence'],
       tax: ['tax.assess'],
