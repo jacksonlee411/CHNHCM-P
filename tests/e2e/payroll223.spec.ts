@@ -2,9 +2,9 @@ import { addSecondaryPost, deskRow, readySingleCalendar } from './payroll225-sup
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
-import { ensureEmployeePolicy, signIn } from './hire-fixture';
-import { openPersonnel } from './app-navigation';
-import { grantPay, postAwardFixture, prepareTerm, entry } from './compensation214-support';
+import { ensureEmployeePolicy, seed, signIn } from './hire-fixture';
+import { openPersonnel, openRegister } from './app-navigation';
+import { grantPay, openPay, postAwardFixture, prepareTerm, entry } from './compensation214-support';
 import { seed308 } from './staffing308-support';
 import { request } from './dated-object-support';
 import { database } from './community-list-support.mjs';
@@ -61,10 +61,11 @@ async function delayRead(page: Page, matches: (url: URL) => boolean) {
   );
   return { started, release, response: page.waitForResponse((response) => matches(new URL(response.url()))) };
 }
-async function fixture(page: Page, annual: boolean, bonus = false) {
+async function fixture(page: Page, annual: boolean, bonus = false,
+  makeTerm?: (page: Page, grade: Awaited<ReturnType<typeof seed308>>, name: string) => ReturnType<typeof prepareTerm>) {
   const name = (annual ? '试算年薪' : '试算月薪') + randomUUID().slice(0, 6);
   const grade = await seed308(page, 'grade');
-  const term = await prepareTerm(page, grade.id, name);
+  const term = makeTerm ? await makeTerm(page, grade, name) : await prepareTerm(page, grade.id, name);
   const who = (await request(page, 'GET', '/api/v1/session')).body;
   grantPay(who.instanceId, who.subjectId, term.assignment, [
     'read',
@@ -124,7 +125,7 @@ async function fixture(page: Page, annual: boolean, bonus = false) {
       components: bonus ? [basic, target] : [basic],
     },
   });
-  return { ...term, who, gradeId: grade.id, planId: plan.objectId, basicComponent: basic.id, bonusComponent: target.id };
+  return { ...term, who, gradeId: grade.id, rate, planId: plan.objectId, basicComponent: basic.id, bonusComponent: target.id };
 }
 test('223 首次进入工资工作台、取消建期及恢复无效查询', async ({ page }) => {
   await signIn(page);
@@ -349,6 +350,494 @@ for (const annual of [false, true]) {
       }
       if (zoom) await zoom.setZoom(1);
     } finally {
+      await zoom?.close();
+    }
+  });
+}
+
+// Limit the disposable administrator's quote permission to the synthetic person.
+// The ordinary employment, pay and payroll permissions are exercised throughout.
+async function scopeQuoteToPerson(page: Page, person: string) {
+  const { instanceId, subjectId } = (await request(page, 'GET', '/api/v1/session')).body;
+  for (const id of [instanceId, subjectId, person]) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+  const sql = database(), grantId = randomUUID();
+  const actor = `instance_id='${instanceId}' AND principal_id='${subjectId}'`;
+  const quotes = `${actor} AND action='read_quote'`;
+  const prior = sql(`SELECT coalesce(json_agg(g), '[]') FROM access.offer_grant g WHERE ${quotes}`);
+  const change = (statement: string) => sql(`BEGIN;
+    SELECT principal_id FROM access.policy_guard WHERE ${actor} FOR UPDATE;
+    ${statement};
+    UPDATE access.policy_guard SET policy_no=policy_no+1 WHERE ${actor};
+    COMMIT`);
+  const drop = `DELETE FROM access.offer_grant WHERE grant_id='${grantId}' AND ${quotes}`;
+  const insert = `INSERT INTO access.offer_grant(instance_id,principal_id,grant_id,action,person_id)
+    VALUES('${instanceId}','${subjectId}','${grantId}','read_quote','${person}')`;
+  change(`DELETE FROM access.offer_grant WHERE ${quotes}; ${insert}`);
+  return {
+    revoke: () => change(drop),
+    grant: () => change(insert),
+    restore: () => change(`${drop}; INSERT INTO access.offer_grant
+      SELECT * FROM json_populate_recordset(NULL::access.offer_grant,'${prior.replaceAll("'", "''")}')`),
+  };
+}
+
+function offerPayCounts(instance: string, assignment: string): number[] {
+  for (const id of [instance, assignment]) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+  const tables = [
+    'compensation.award_revision', 'compensation.award_accepted_offer_source',
+    'compensation.award_offer_confirmation',
+    'compensation.award_receipt JOIN compensation.award_revision USING (instance_id, award_id, revision)',
+    'compensation.award_delivery',
+  ];
+  const where = `instance_id='${instance}' AND assignment_id='${assignment}'`;
+  const counts = tables.map(table => `(SELECT count(*) FROM ${table} WHERE ${where})`);
+  counts.push(`(SELECT count(*) FROM payroll.adoption WHERE instance_id='${instance}' AND source_id='${assignment}')`);
+  return JSON.parse(database()(`SELECT json_build_array(${counts.join(',')})`));
+}
+
+async function acceptedOfferHire(page: Page, day: string) {
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const path = (tail: string) => page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(tail));
+  let offer = '', acceptance = '', hireAction = '', hireRevision = '';
+  let quoteAccess!: Awaited<ReturnType<typeof scopeQuoteToPerson>>;
+  try {
+    const term = await fixture(page, false, false, async (p, grade, name) => {
+      const sample = await seed(p, true, entry, { gradeId: grade.id, name, arrival: day });
+      quoteAccess = await scopeQuoteToPerson(p, sample.id);
+      await ensureEmployeePolicy(p, 'recruit', '2027-01-01');
+      await openPersonnel(p);
+      const search = p.getByLabel('姓名或人员编号');
+      await search.fill(sample.name);
+      await search.press('Enter');
+      await p.locator('a[data-object-link]').filter({ hasText: sample.name }).first().press('Enter');
+      await p.getByRole('link', { name: '招聘录用', exact: true }).press('Enter');
+      await p.getByRole('link', { name: '发出录用', exact: true }).press('Enter');
+      await expect(p.getByRole('heading', { name: '发出录用', exact: true })).toBeVisible();
+      const text = (label: string) => p.getByRole('textbox', { name: new RegExp('^' + label) });
+      const date = async (label: string, value: string) => {
+        const input = text(label);
+        await input.fill(value);
+        await input.press('Tab');
+      };
+      await text('录用编号').fill('薪酬联验-' + sample.name);
+      await date('约定到岗日', day);
+      await date('安排起日', '2027-01-01');
+      for (const [label, value] of [['用人单位', sample.employer], ['部门', sample.department], ['职务', sample.job]]) {
+        await p.getByRole('combobox', { name: new RegExp('^' + label) }).fill(value);
+        await p.getByRole('option', { name: value, exact: true }).click();
+      }
+      await text('报价金额').fill('4800.00');
+      await text('报价币种').fill('CNY');
+      await p.getByRole('combobox', { name: /计付频率/ }).click();
+      await p.getByRole('option', { name: '按月', exact: true }).click();
+      await date('业务日期', '2027-01-01');
+      await text('办理依据').fill('合成书面月薪录用通知');
+      await expect(button('保存')).toBeEnabled();
+      const [issued] = await Promise.all([path('/recruiting/offers'), button('保存').press('Enter')]);
+      expect(issued.status()).toBe(200);
+      offer = (await issued.json()).id;
+      await button('登记接受').press('Enter');
+      await date('业务日期', '2027-01-03');
+      await text('办理依据').fill('本人接受本录用及月薪约定');
+      const [accepted] = await Promise.all([path('/offers/' + offer + '/changes'), button('保存').press('Enter')]);
+      expect(accepted.status()).toBe(200);
+      acceptance = (await accepted.json()).version;
+      await expect(p.getByText('已接受', { exact: true })).toBeVisible();
+      const gradeInput = p.getByRole('combobox', { name: '个人职级' });
+      await gradeInput.fill(grade.name);
+      const [handoff] = await Promise.all([
+        p.waitForResponse(r => {
+          const url = new URL(r.url());
+          return url.pathname.endsWith('/hire-handoff') && url.searchParams.get('grade') === grade.id;
+        }),
+        p.getByRole('option', { name: grade.name, exact: true }).click(),
+      ]);
+      expect(handoff.status()).toBe(200);
+      expect(await handoff.json()).toMatchObject({ canHire: true, binding: { grade: grade.id } });
+      await expect(button('按录用办理入职')).toBeEnabled();
+      const [response] = await Promise.all([path('/offers/' + offer + '/hire'), button('按录用办理入职').press('Enter')]);
+      expect(response.status()).toBe(200);
+      const hire = await response.json();
+      hireAction = hire.action;
+      hireRevision = hire.revision;
+      await p.getByRole('link', { name: '查看入职任职' }).press('Enter');
+      await expect(p).toHaveURL(url => url.pathname.endsWith('/assignments/' + hire.assignment));
+      await expect(p.getByText(grade.name, { exact: true })).toBeVisible();
+      return { ...sample, assignment: hire.assignment as string };
+    });
+    return { term, offer, acceptance, hireAction, hireRevision, quoteAccess };
+  } catch (error) {
+    quoteAccess?.restore();
+    throw error;
+  }
+}
+
+for (const scale of [1, 2]) {
+  test('105 接受录用、实际定薪及工资原件 ' + scale * 100 + '%', async ({ page: initial }, info) => {
+    test.setTimeout(240000);
+    const zoom = scale === 2 ? await nativeZoomBrowser(true, 1440) : undefined;
+    const page = zoom?.page ?? initial;
+    page.setDefaultTimeout(30_000);
+    const day = '2027-02-01', payDay = '2027-02-15';
+    const reason = '本人接受四千八元月薪，定薪时核准专业职责增加二百元';
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const field = (name: string, screen: Page = page) => screen.locator('.object-detail-field').filter({ has: screen.getByText(name, { exact: true }) });
+    const path = (tail: string) => page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(tail));
+    let quoteAccess: Awaited<ReturnType<typeof scopeQuoteToPerson>> | undefined;
+    try {
+      await signIn(page);
+      if (zoom) {
+        await calibrateDesktopWindow(page, 1440);
+        await zoom.setZoom(2);
+      }
+      const hire = await acceptedOfferHire(page, day);
+      quoteAccess = hire.quoteAccess;
+      const { term, offer, acceptance, hireAction, hireRevision } = hire;
+      await openPay(page, term);
+      await button('首次定薪').press('Enter');
+      await page.getByLabel('生效日期').fill(payDay);
+      await choose(page, '薪酬计划', term.name);
+      await expect(field('已接受录用报价')).toContainText('4,800.00');
+      const payAmount = page.getByLabel('个人基本工资（元/月）');
+      const retryComparison = button('重试报价比较');
+      const [invalidAmount] = await Promise.all([path('/offer-comparison'), payAmount.fill('5000.001')]);
+      expect(invalidAmount.status()).toBe(422);
+      const diagnostic = await invalidAmount.json();
+      expect(diagnostic).toMatchObject({ field: 'amount', message: '请输入符合本制度精度的非负数' });
+      await expect(payAmount).toHaveAttribute('aria-invalid', 'true');
+      await expect(payAmount).toHaveAccessibleDescription(diagnostic.message);
+      await expect(button('保存')).toBeDisabled();
+      await expect(retryComparison).toHaveCount(0);
+
+      await payAmount.fill('5100');
+      await expect(field('核定与报价差额')).toContainText('+300.00');
+      await expect(payAmount).toHaveAttribute('aria-invalid', 'false');
+      const explanation = page.getByLabel('差异确认理由');
+      await button('保存').press('Enter');
+      await expect(explanation).toBeFocused();
+      await explanation.fill(reason);
+
+      let saveRequests = 0;
+      page.on('request', request => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/base-pay')) saveRequests++;
+      });
+      await page.route('**/base-pay/offer-comparison', route => route.fulfill({
+        status: 503, json: { code: 'SERVICE_ERROR', message: '报价比较暂时不可用' },
+      }), { times: 1 });
+      const [unavailable] = await Promise.all([path('/offer-comparison'), payAmount.fill('5000')]);
+      expect(unavailable.status()).toBe(503);
+      await expect(retryComparison).toBeEnabled();
+      await expect(button('保存')).toBeDisabled();
+      await expect(payAmount).toHaveValue('5000');
+      await expect(explanation).toHaveValue(reason);
+      const businessReason = page.getByLabel('业务原因');
+      await businessReason.fill('到岗后按实际职责核定');
+      await businessReason.press('Tab');
+      await expect(retryComparison).toBeEnabled();
+      const [recovered] = await Promise.all([path('/offer-comparison'), retryComparison.press('Enter')]);
+      expect(recovered.status()).toBe(200);
+      expect(recovered.request().postDataJSON()).toEqual(unavailable.request().postDataJSON());
+      await expect(field('核定与报价差额')).toContainText('+200.00');
+      await expect(field('本次实际核定')).toContainText('5,000.00');
+      await expect(explanation).toHaveValue(reason);
+      await expect(businessReason).toHaveValue('到岗后按实际职责核定');
+      await expect(button('保存')).toBeEnabled();
+      expect(saveRequests).toBe(0);
+      const beforeSave = offerPayCounts(term.who.instanceId, term.assignment);
+      expect(beforeSave).toEqual([0, 0, 0, 0, 0, 0]);
+      const [posted] = await Promise.all([path('/base-pay'), button('保存').press('Enter')]);
+      expect(posted.status()).toBe(200);
+      expect(saveRequests).toBe(1);
+      const { award, submissionId } = await posted.json();
+      expect(award.offer.source).toMatchObject({offerId:offer, acceptedRevision:acceptance, hireAction, hireRevision});
+      expect(award.offer.confirmation).toMatchObject({revision:award.revision, reason, difference:'200.00', operator:award.operator});
+      await expect(page.getByText('已保存', { exact: true })).toBeVisible();
+      await readySingleCalendar(page, term, '2027-02', false, day);
+      await deskRow(page, term.name, term.assignment, '2027-02');
+      await page.getByRole('link', { name: '建立项目映射' }).press('Enter');
+      await page.getByLabel('原报价折算期数').fill('1');
+      await button('保存').press('Enter');
+      const [ran] = await Promise.all([path('/trials'), button('执行试算').press('Enter')]);
+      expect(ran.status()).toBe(200);
+      const trial = await ran.json(), line = trial.lines[0];
+      expect(line).toMatchObject({awardId:award.awardId, revision:award.revision, amount:'5000.00', covered:10});
+      expect(trial.calendar.denominator).toBe(20);
+      expect(trial.gross).toBe('2500.00');
+      await expect(page.getByText(/10 \/ 20/)).toBeVisible();
+      await expect(page).toHaveURL(url => url.searchParams.get('trial') === trial.id);
+      const trialBookmark = page.url();
+      const original = page.getByRole('link', { name: '查看核定原件' });
+      await original.press('Enter');
+      await expect(field('个人基本工资')).toContainText('5,000.00');
+      await expect(field('已接受录用报价')).toContainText('4,800.00');
+      await expect(field('核定与报价差额')).toContainText('+200.00');
+      await expect(field('差异确认人')).toContainText(award.operator);
+      await expect(field('差异确认理由')).toContainText(reason);
+      const awardBookmark = page.url();
+      const acceptedLink = page.getByRole('link', { name: '查看接受时的录用' });
+      await acceptedLink.press('Enter');
+      await expect(page).toHaveURL(url => url.pathname.endsWith(offer) && url.searchParams.get('sourceVersion') === acceptance);
+      await expect(page.getByText('已接受', { exact: true })).toBeVisible();
+      await expect(field('录用报价')).toContainText('4800.00 · CNY · 按月');
+      const offerBookmark = page.url();
+      await page.getByRole('link', { name: '返回核定原件' }).press('Enter');
+      await expect(page).toHaveURL(url => url.searchParams.get('awardRevision') === award.revision);
+      await button('返回工资试算').press('Enter');
+      await expect(original).toBeFocused();
+      await expect(page).toHaveURL(url => url.searchParams.get('trial') === trial.id);
+      quoteAccess.revoke();
+      await original.press('Enter');
+      await expect(field('个人基本工资')).toContainText('5,000.00');
+      for (const label of ['已接受录用报价', '录用原件', '核定与报价差额', '差异确认人', '差异确认理由']) {
+        await expect(field(label)).toHaveCount(0);
+      }
+      await expect(acceptedLink).toHaveCount(0);
+      await expect(page.getByText(reason, {exact:true})).toHaveCount(0);
+      await button('返回工资试算').press('Enter');
+      await expect(page.getByText('2,500.00 元', { exact: true }).first()).toBeVisible();
+      const bookmark = await page.context().newPage();
+      try {
+        await bookmark.goto(trialBookmark);
+        await expect(bookmark.getByText('2,500.00 元', { exact: true }).first()).toBeVisible();
+        await expect(bookmark.getByRole('link', { name: '查看核定原件' })).toHaveAttribute('href', new RegExp(award.revision));
+        await bookmark.goto(awardBookmark);
+        await expect(field('个人基本工资', bookmark)).toContainText('5,000.00');
+        await expect(field('差异确认理由', bookmark)).toHaveCount(0);
+        await expect(bookmark.getByRole('link', { name: '查看接受时的录用' })).toHaveCount(0);
+        await bookmark.goto(offerBookmark);
+        await expect(bookmark.getByText('已接受', {exact:true})).toBeVisible();
+        await expect(bookmark.getByText('录用报价', {exact:true})).toHaveCount(0);
+        await expect(bookmark.getByText('本人接受本录用及月薪约定', {exact:true})).toHaveCount(0);
+        quoteAccess.grant();
+        await bookmark.reload();
+        await expect(bookmark.getByText('4800.00 · CNY · 按月', {exact:true})).toBeVisible();
+      } finally {
+        await bookmark.close();
+      }
+      await original.press('Enter');
+      await expect(field('差异确认理由')).toContainText(reason);
+      await expect(acceptedLink).toHaveAttribute('href', new RegExp(acceptance));
+      await button('返回工资试算').press('Enter');
+      await expect(original).toBeFocused();
+      const viewport = await page.evaluate(() => ({
+        width: innerWidth, height: innerHeight, scale: devicePixelRatio, scrollWidth: document.documentElement.scrollWidth,
+      }));
+      expect(viewport).toEqual({ width: 1440 / scale, height: 900 / scale, scale, scrollWidth: 1440 / scale });
+      await openPay(page, term, '5,000.00 元/月');
+      await button('更多操作 · ' + payDay).press('Enter');
+      await page.getByRole('menuitem', { name: '撤去本次核定', exact: true }).press('Enter');
+      await page.getByLabel('撤去缘由').fill('到岗前撤回本次定薪');
+      const confirmWithdrawal = button('确认撤去');
+      await expect(confirmWithdrawal).toBeEnabled();
+      await confirmWithdrawal.focus();
+      await expect(confirmWithdrawal).toBeFocused();
+      const [withdrawal] = await Promise.all([path('/base-pay'), page.keyboard.press('Enter')]);
+      expect(withdrawal.status()).toBe(200);
+      const withdrawn = (await withdrawal.json()).award;
+      expect(withdrawn).toMatchObject({ action: 'WITHDRAW', awardId: award.awardId, previous: award.revision });
+      await expect(page.getByText('尚未定薪', { exact: true })).toBeVisible();
+      await button('首次定薪').press('Enter');
+      await page.getByLabel('生效日期').fill(payDay);
+      await choose(page, '薪酬计划', term.name);
+      const [newPreview] = await Promise.all([path('/offer-comparison'), page.getByLabel('个人基本工资（元/月）').fill('5000')]);
+      expect(newPreview.status()).toBe(200);
+      expect(await newPreview.json()).toMatchObject({ amount: '5000.00', difference: '200.00', requiresConfirmation: true });
+      await page.getByLabel('差异确认理由').fill(reason);
+      await expect(button('保存')).toBeEnabled();
+      const prepared = { ...newPreview.request().postDataJSON(), differenceReason: reason };
+      expect(prepared).toMatchObject({ action: 'FIRST', effectiveDate: payDay, expectedOffer: award.offer.source });
+      const history = await page.context().newPage();
+      await history.goto(offerBookmark);
+      await expect(history.getByText('已接受', { exact: true })).toBeVisible();
+      await openRegister(history);
+      const people = history.getByRole('textbox', { name: '姓名或人员编号' });
+      await people.fill(term.name);
+      await people.press('Enter');
+      await expect(history.getByText('1 笔办理', { exact: true })).toBeVisible();
+      await history.locator('a[data-object-link]').filter({ hasText: '入职' }).click();
+      await history.getByRole('link', { name: '撤销未来入职' }).click();
+      await history.getByRole('textbox', { name: /^撤销说明/ }).fill('到岗前撤回本次录用入职');
+      const [cancel] = await Promise.all([
+        history.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/employment-actions/' + hireAction + '/cancel')),
+        history.getByRole('button', { name: '保存', exact: true }).click(),
+      ]);
+      expect(cancel.status()).toBe(200);
+      const cancellation = await cancel.json();
+      expect(cancellation).toMatchObject({ assignment: term.assignment });
+      await history.getByRole('button', { name: '查看撤销依据' }).click();
+      await expect(history.getByText('到岗前撤回本次录用入职', { exact: true })).toBeVisible();
+      const hireOriginal = await request(history, 'GET', '/api/v1/employment-actions/' + hireAction + '?adoptedRef=' + hireRevision);
+      expect(hireOriginal.status).toBe(200);
+      const initialGrade = hireOriginal.body.sources.grade;
+      expect(initialGrade).toMatchObject({ id: term.gradeId, revision: expect.any(String) });
+
+      await history.goto(trialBookmark);
+      await expect(history.getByText('2,500.00 元', { exact: true }).first()).toBeVisible();
+      await expect(history.getByText(/10 \/ 20/)).toBeVisible();
+      await history.getByRole('link', { name: '查看核定原件' }).press('Enter');
+      await expect(history).toHaveURL(awardBookmark);
+      await expect(field('个人基本工资', history)).toContainText('5,000.00');
+      await expect(field('核定与报价差额', history)).toContainText('+200.00');
+      await expect(field('差异确认人', history)).toContainText(award.operator);
+      await expect(field('差异确认理由', history)).toContainText(reason);
+      await history.getByRole('link', { name: '查看接受时的录用' }).press('Enter');
+      await expect(history).toHaveURL(offerBookmark);
+      await expect(history.getByText('已接受', { exact: true })).toBeVisible();
+      await expect(field('录用报价', history)).toContainText('4800.00 · CNY · 按月');
+      quoteAccess.revoke();
+      await history.goto(trialBookmark);
+      await expect(history.getByText('2,500.00 元', { exact: true }).first()).toBeVisible();
+      await history.getByRole('link', { name: '查看核定原件' }).press('Enter');
+      await expect(field('个人基本工资', history)).toContainText('5,000.00');
+      await expect(field('差异确认理由', history)).toHaveCount(0);
+      await expect(history.getByRole('link', { name: '查看接受时的录用' })).toHaveCount(0);
+      await history.goto(offerBookmark);
+      await expect(history.getByText('已接受', { exact: true })).toBeVisible();
+      await expect(field('录用报价', history)).toHaveCount(0);
+      quoteAccess.grant();
+      await history.reload();
+      await expect(field('录用报价', history)).toContainText('4800.00 · CNY · 按月');
+      await history.close();
+
+      const before = offerPayCounts(term.who.instanceId, term.assignment);
+      const [rejected] = await Promise.all([path('/base-pay'), button('保存').press('Enter')]);
+      expect(rejected.request().postDataJSON()).toEqual(prepared);
+      expect(rejected.status()).toBe(422);
+      const rejection = await rejected.json();
+      expect(rejection).toMatchObject({ field: 'effectiveDate', message: '所选日无有效任职' });
+      const rejectedKey = await rejected.request().headerValue('Idempotency-Key');
+      expect(rejectedKey).toBeTruthy();
+      const receipt = await page.request.get('/api/v1/compensation/award-receipts/' + rejectedKey, {
+        headers: { 'X-Base-Pay-Format': '2' },
+      });
+      expect(receipt.status()).toBe(404);
+      expect(receipt.headers()['x-base-pay-format']).toBe('2');
+      const after = offerPayCounts(term.who.instanceId, term.assignment);
+      expect(after).toEqual(before);
+      const proof = info.outputPath('accepted-offer-pay.json');
+      writeFileSync(proof, JSON.stringify({
+        viewport, name: term.name, person: term.id, assignment: term.assignment, initialGrade,
+        comparisonRecovery: { field: diagnostic.field, invalid: invalidAmount.status(), unavailable: unavailable.status(),
+          retry: recovered.status(), amount: recovered.request().postDataJSON().amount, beforeSave },
+        source: award.offer.source, quote: award.offer.quote, confirmation: award.offer.confirmation,
+        award: award.awardId, revision: award.revision, submissionId,
+        delivery: line.deliveryId, adoption: line.adoptionId, trial: trial.id,
+        withdrawal: withdrawn.revision,
+        cancellation: { action: cancellation.action, revision: cancellation.revision, submissionId: cancellation.submissionId },
+        rejectedFirst: { submissionId: rejectedKey, status: rejected.status(), code: rejection.code, field: rejection.field, receipt: receipt.status(), before, after },
+        bookmarks: { trial: trialBookmark, award: awardBookmark, offer: offerBookmark },
+        pay: line.amount, covered: line.covered, denominator: trial.calendar.denominator, gross: trial.gross,
+      }, null, 2));
+      await info.attach('录用到工资的原件', { contentType: 'application/json', path: proof });
+    } finally {
+      quoteAccess?.restore();
+      await zoom?.close();
+    }
+  });
+
+  test('105 首次定薪在另一会话换标后按原日重读 ' + scale * 100 + '%', async ({ page: initial, browser, baseURL }, info) => {
+    test.setTimeout(240000);
+    const zoom = scale === 2 ? await nativeZoomBrowser(true, 1440) : undefined;
+    const page = zoom?.page ?? initial;
+    const other = await browser.newContext({ baseURL });
+    let quoteAccess: Awaited<ReturnType<typeof scopeQuoteToPerson>> | undefined;
+    try {
+      const operator = await other.newPage();
+      await signIn(operator);
+      await signIn(page);
+      if (zoom) {
+        await calibrateDesktopWindow(page, 1440);
+        await zoom.setZoom(2);
+      }
+      const day = '2027-02-01', payDay = '2027-02-15';
+      const hire = await acceptedOfferHire(page, day);
+      const { term, acceptance } = hire;
+      quoteAccess = hire.quoteAccess;
+      await openPay(page, term);
+      const button = (name: string) => page.getByRole('button', { name, exact: true });
+      const root = '/api/v1/compensation/assignments/' + term.assignment + '/base-pay';
+      const nextComparison = () => page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === root + '/offer-comparison');
+      let saves = 0;
+      page.on('request', r => { if (r.method() === 'POST' && new URL(r.url()).pathname === root) saves++; });
+      await button('首次定薪').press('Enter');
+      await page.getByLabel('生效日期').fill(payDay);
+      await choose(page, '薪酬计划', term.name);
+      const amount = page.getByLabel('个人基本工资（元/月）');
+      const explanation = page.getByLabel('差异确认理由');
+      const reason = '按到岗岗位职责核定月薪';
+      const [original] = await Promise.all([nextComparison(), amount.fill('5000')]);
+      expect(original.status()).toBe(200);
+      await explanation.fill(reason);
+
+      const rate = term.rate;
+      const published = await postAwardFixture(operator, 'compensation/grade-rates/' + rate.objectId, {
+        action: 'ADD', recordId: rate.recordId, expectedRevision: rate.revision, expectedVersion: rate.sourceVersion,
+        effectiveDate: day, changes: { minimum: '5050', maximum: '10500' },
+      });
+      expect(published.revision).not.toBe(rate.revision);
+      const [stale] = await Promise.all([nextComparison(), amount.fill('5100')]);
+      expect(stale.status()).toBe(409);
+      expect(await stale.json()).toMatchObject({ code: 'M09_VERSION_CONFLICT' });
+      const requestBefore = stale.request().postDataJSON();
+      expect(requestBefore.basisToken).toBe(original.request().postDataJSON().basisToken);
+      const reload = button('重读依据');
+      await expect(reload).toBeEnabled();
+      await expect(button('重试报价比较')).toHaveCount(0);
+      await expect(button('保存')).toBeDisabled();
+      await expect(amount).toHaveValue('5100');
+      await expect(explanation).toHaveValue(reason);
+      const businessReason = page.getByLabel('业务原因');
+      await businessReason.fill('到岗后核定');
+      await businessReason.press('Tab');
+      const beforeReload = { saves, counts: offerPayCounts(term.who.instanceId, term.assignment) };
+      expect(beforeReload).toEqual({ saves: 0, counts: [0, 0, 0, 0, 0, 0] });
+
+      const [context, compared] = await Promise.all([
+        page.waitForResponse(r => {
+          const url = new URL(r.url());
+          return r.request().method() === 'GET' && url.pathname === root + '/context' && url.searchParams.get('businessAt') === payDay;
+        }),
+        nextComparison(),
+        reload.press('Enter'),
+      ]);
+      expect(context.status()).toBe(200);
+      const fresh = await context.json();
+      const basis = fresh.selectedBasis ?? fresh.candidates.find((c: { planId: string }) => c.planId === term.planId);
+      expect(basis).toMatchObject({ planId: term.planId, rateRevision: published.revision, minimum: '5050.00', maximum: '10500.00' });
+      const requestAfter = compared.request().postDataJSON();
+      expect(requestAfter.basisToken).not.toBe(requestBefore.basisToken);
+      expect(requestAfter).toMatchObject({ amount: '5100', effectiveDate: payDay, planId: term.planId,
+        basisToken: basis.token, expectedOffer: requestBefore.expectedOffer });
+      expect(compared.status()).toBe(200);
+      expect(await compared.json()).toMatchObject({ amount: '5100.00', difference: '300.00', requiresConfirmation: true });
+      await expect(page.locator('.object-detail-field').filter({ has: page.getByText('核定与报价差额', { exact: true }) })).toContainText('+300.00');
+      await expect(amount).toHaveValue('5100');
+      await expect(explanation).toHaveValue(reason);
+      await expect(businessReason).toHaveValue('到岗后核定');
+      await expect(button('保存')).toBeEnabled();
+      const afterReload = { saves, counts: offerPayCounts(term.who.instanceId, term.assignment) };
+      expect(afterReload).toEqual(beforeReload);
+      const [posted] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === root),
+        button('保存').press('Enter'),
+      ]);
+      expect(posted.status()).toBe(200);
+      const { award, submissionId } = await posted.json();
+      expect(award).toMatchObject({ amount: '5100.00', effectiveDate: payDay, basis: { planId: term.planId, rateRevision: published.revision },
+        offer: { source: { acceptedRevision: acceptance }, confirmation: { difference: '300.00', reason } } });
+      const afterSave = { saves, counts: offerPayCounts(term.who.instanceId, term.assignment) };
+      expect(afterSave).toEqual({ saves: 1, counts: [1, 1, 1, 1, 1, 0] });
+      const proof = info.outputPath('offer-basis-reload.json');
+      writeFileSync(proof, JSON.stringify({
+        at: new Date().toISOString(), scale, assignment: term.assignment, plan: term.planId, payDay, acceptance,
+        oldRate: rate.revision, newRate: published.revision, adoptedRate: award.basis.rateRevision,
+        conflict: stale.status(), comparison: compared.status(), amount: award.amount, confirmation: award.offer.confirmation,
+        award: award.awardId, revision: award.revision, submissionId, beforeReload, afterReload, afterSave,
+      }, null, 2));
+      await info.attach('薪标换版后首次定薪的原件', { contentType: 'application/json', path: proof });
+    } finally {
+      quoteAccess?.restore();
+      await other.close();
       await zoom?.close();
     }
   });

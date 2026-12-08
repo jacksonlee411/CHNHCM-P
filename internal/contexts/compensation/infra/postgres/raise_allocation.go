@@ -84,7 +84,7 @@ func (s *Store) confirmRaiseAward(ctx context.Context, u *unit, cycle c.RaiseCyc
 		return e
 	}
 	var receipt c.AwardReceipt
-	e = s.writeAward(ctx, u, line.Assignment, f.NewID(), digest, in, &receipt)
+	e = s.writeAward(ctx, u, line.Assignment, f.NewID(), digest, in, &receipt, nil)
 	if e == nil {
 		allocation.Award, allocation.Revision, allocation.Submission = receipt.Award.ID, receipt.Award.Revision, receipt.Submission
 	}

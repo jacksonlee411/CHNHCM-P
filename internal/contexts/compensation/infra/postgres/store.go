@@ -12,6 +12,7 @@ import (
 	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	person "chnhcm.local/chnhcm/internal/contexts/personnel/public"
+	recruiting "chnhcm.local/chnhcm/internal/contexts/recruiting/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -30,6 +31,8 @@ type Store struct {
 	Enterprise          org.EnterpriseFloor
 	Grades              st.CompensationGrades
 	Assignments         st.PayAssignments
+	HireOffers          st.HireOfferSources
+	AcceptedQuotes      recruiting.AcceptedQuoteSources
 	PayAccessControl    access.BasePayAuthorizer
 	LegalEntities       org.CompensationLegalEntities
 	Scopes              cfg.Applicability
@@ -37,10 +40,11 @@ type Store struct {
 }
 
 type unit struct {
-	tx         pgx.Tx
-	guard      access.Guard
-	enterprise org.Enterprise
-	today      string
+	tx          pgx.Tx
+	credentials foundation.Credentials
+	guard       access.Guard
+	enterprise  org.Enterprise
+	today       string
 }
 
 func (s *Store) within(ctx context.Context, credentials foundation.Credentials, write bool, fn func(context.Context, *unit) error) error {
@@ -85,7 +89,7 @@ func (s *Store) withActivity(ctx context.Context, credentials foundation.Credent
 		} else if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
 			return err
 		}
-		if err = fn(bound, &unit{tx: tx, guard: g, enterprise: ent, today: now.In(foundation.Shanghai).Format(time.DateOnly)}); err != nil {
+		if err = fn(bound, &unit{tx: tx, credentials: credentials, guard: g, enterprise: ent, today: now.In(foundation.Shanghai).Format(time.DateOnly)}); err != nil {
 			return err
 		}
 		if write {

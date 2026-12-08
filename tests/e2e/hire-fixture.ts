@@ -14,7 +14,7 @@ export async function signIn(page: Page, login = 'admin') {
   expect(signedIn.status()).toBe(200);
   await expect(page.getByRole('button', { name: '退出', exact: true })).toBeVisible();
 }
-export async function ensureEmployeePolicy(page: Page, purpose: 'hire' | 'secondary', day: string) {
+export async function ensureEmployeePolicy(page: Page, purpose: 'hire' | 'secondary' | 'recruit', day: string) {
   const path = '/api/v1/assignment-policies';
   const policy = await request(page, 'GET', path);
   expect(policy.status, policy.body.message).toBe(200);

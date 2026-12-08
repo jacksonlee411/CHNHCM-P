@@ -124,7 +124,7 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 	if e != nil {
 		return c.PayAward{}, e
 	}
-	_, rights, e := s.awardTerm(ctx, u, r.Assignment, r.Day, false)
+	term, rights, e := s.awardTerm(ctx, u, r.Assignment, r.Day, false)
 	if e != nil {
 		return c.PayAward{}, e
 	}
@@ -137,6 +137,9 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 	history := rights.CanRead("history")
 	out, e := s.awardDetails(ctx, u, r, history)
 	if e != nil || !history {
+		return out, e
+	}
+	if _, e = s.projectAwardOffer(ctx, u, term.Person, &out); e != nil {
 		return out, e
 	}
 	op, e := scanOperation(u.tx.QueryRow(ctx, comparisonSelect+"WHERE r.instance_id=$1 AND r.award_id=$2 AND r.revision=$3", s.Instance, id, rev))
@@ -217,6 +220,9 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			if e != nil {
 				return e
 			}
+			if _, e = s.projectAwardOffer(ctx, u, term.Person, &target); e != nil {
+				return e
+			}
 			if canWithdraw {
 				prior, e := s.previousAward(ctx, u, id, day)
 				if e != nil {
@@ -270,6 +276,12 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			originalPlan = policyID
 		}
 		out.Actions = awardActions(rights, live, term.Active, originalPlan)
+		if query.Action == "FIRST" && has(out.Actions, "FIRST") {
+			out.Offer, e = s.acceptedOffer(ctx, u, term.Person, id, day, nil)
+			if e != nil {
+				return e
+			}
+		}
 		if action == "withdraw" {
 			// Disposal uses the selected original and its restoration. It never adopts a new plan.
 			out.CandidatePage = 1

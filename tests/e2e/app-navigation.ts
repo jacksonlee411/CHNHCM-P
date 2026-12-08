@@ -1,4 +1,4 @@
-import type { Page } from './fixtures';
+import { expect, type Page } from './fixtures';
 
 // Click the real application entry without waiting for navigation: callers
 // exercising an unsaved-draft dialog must be able to answer it first.
@@ -57,4 +57,38 @@ export async function openPersonnel(page: Page) {
     await page.getByRole('menuitem',{name:'人员',exact:true}).click();
   }
   await page.getByRole('heading',{name:'人员',level:1,exact:true}).waitFor();
+}
+
+export async function openRegister(page: Page) {
+  const heading = page.getByRole('heading', {name:'办理记录', exact:true});
+  if (new URL(page.url()).pathname === '/personnel/actions') {
+    await expect(heading).toBeVisible();
+    return;
+  }
+  const desktop = page.getByRole('button', { name: '切换应用', exact: true });
+  if (await desktop.isVisible()) {
+    const transactions = page.getByRole('button', { name: '人事事务', exact: true });
+    if (!(await transactions.isVisible())) {
+      await desktop.click();
+      await page.getByRole('menuitem', { name: '人员', exact: true }).click();
+      await expect(page.getByRole('heading', { name: /^(人员|办理记录)$/ }).first()).toBeVisible();
+      if (new URL(page.url()).pathname === '/personnel/actions') {
+        await expect(heading).toBeVisible();
+        return;
+      }
+    }
+    await transactions.focus();
+    await page.keyboard.press('Enter');
+    const register = page.getByRole('menuitem', { name: '办理记录', exact: true });
+    await register.focus();
+    await page.keyboard.press('Enter');
+  } else {
+    await page.getByRole('button', { name: '打开导航', exact: true }).click();
+    const personnel = page.locator('#navigation-drawer').getByRole('button', { name: '人员', exact: true }).first();
+    if ((await personnel.getAttribute('aria-expanded')) !== 'true') await personnel.click();
+    const transactions = page.getByRole('button', { name: '人事事务', exact: true });
+    if ((await transactions.getAttribute('aria-expanded')) !== 'true') await transactions.click();
+    await page.getByRole('button', { name: '办理记录', exact: true }).click();
+  }
+  await expect(heading).toBeVisible();
 }

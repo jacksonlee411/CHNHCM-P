@@ -22,6 +22,7 @@ import type { Models } from '@chnhcm/api-client';
 import { useRead } from '../../shared/useRead';
 import { awardLabels, awardOriginal, payDetail, paySelection, payMoney, type Award } from './basePay';
 import { PayBasisFacts } from './BasePayFacts';
+import { AwardOfferFacts } from './AwardOfferFacts';
 import { logPositions } from '../personnel/historyVisits';
 import { AllowancePanel } from './AllowancePanel';
 import { BasePayEditor } from './BasePayEditor';
@@ -224,6 +225,8 @@ export function BasePayPanel({
             <ObjectDetailSection title={awardLabels[record.action] + '原件'}>
               <ObjectDetailField label="生效日期">{record.effectiveDate}</ObjectDetailField>
               <ObjectDetailField label="个人基本工资">{payMoney(record)}</ObjectDetailField>
+              {record.offer && <AwardOfferFacts offer={record.offer} returnTo={route.pathname + route.search} />}
+              {record.offerSourceIssue && <Typography>{record.offerSourceIssue}</Typography>}
               {record.fullTimeFactor && <ObjectDetailField label="已采用全职报价">{record.fullTimeAmount} 元/月 × {record.fullTimeFactor}</ObjectDetailField>}
               {record.comparison && <ObjectDetailField label="办理前后工资">{salarySource(record.comparison.before,record.comparison.beforeOriginal,'查看办理前的工资原件')} → {salarySource(record.comparison.after,record.comparison.afterOriginal,'查看办理后的工资原件')}</ObjectDetailField>}
               {record.reason && <ObjectDetailField label="业务原因">{record.reason}</ObjectDetailField>}

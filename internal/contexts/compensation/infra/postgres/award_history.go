@@ -132,7 +132,7 @@ func (s *Store) PayHistoryAccess(ctx context.Context, cred f.Credentials, id str
 func (s *Store) PayHistory(ctx context.Context, cred f.Credentials, id string) (items []f.HistoryEntry, err error) {
 	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
 		items = nil
-		_, rights, e := s.awardTerm(ctx, u, id, u.today, false)
+		term, rights, e := s.awardTerm(ctx, u, id, u.today, false)
 		if e != nil {
 			return e
 		}
@@ -143,12 +143,11 @@ func (s *Store) PayHistory(ctx context.Context, cred f.Credentials, id string) (
 		if e != nil {
 			return e
 		}
-		defer rows.Close()
-		for rows.Next() {
-			o, e := scanOperation(rows)
-			if e != nil {
-				return e
-			}
+		ops, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (payOperation, error) { return scanOperation(row) })
+		if e != nil {
+			return e
+		}
+		for _, o := range ops {
 			label := historyActions[o.action]
 			actor := o.actor
 			if !o.identified {
@@ -160,11 +159,28 @@ func (s *Store) PayHistory(ctx context.Context, cred f.Credentials, id string) (
 				item.Diffs = append(item.Diffs, f.HistoryDifference{FieldKey: "salary", Field: "个人基本工资", Before: v.Before, After: v.After})
 			}
 			if o.action == "CORRECT" && o.oldReason != o.reason {
-				item.Diffs = append(item.Diffs, f.HistoryDifference{FieldKey: "reason", Field: "业务原因", Before: o.oldReason, After: o.reason})
+				visible := true
+				for _, side := range []c.AwardRevisionRef{{ID: o.before.ID, Revision: o.before.Revision}, {ID: o.id, Revision: o.revision}} {
+					if side.Revision == "" {
+						visible = false
+						break
+					}
+					award := c.PayAward{ID: side.ID, Revision: side.Revision, Assignment: id, Day: o.day}
+					visible, e = s.projectAwardOffer(ctx, u, term.Person, &award)
+					if e != nil {
+						return e
+					}
+					if !visible {
+						break
+					}
+				}
+				if visible {
+					item.Diffs = append(item.Diffs, f.HistoryDifference{FieldKey: "reason", Field: "业务原因", Before: o.oldReason, After: o.reason})
+				}
 			}
 			items = append(items, item)
 		}
-		return rows.Err()
+		return nil
 	})
 	return
 }

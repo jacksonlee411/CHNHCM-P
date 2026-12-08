@@ -6614,6 +6614,70 @@
         ]
       },
       {
+        "path": "docs/verification/223-accepted-offer-pay.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-216",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-08",
+        "base_commit": "33fa48128dcb3a1b7ce654a93d0791d940edc532",
+        "working_tree": "clean",
+        "change_description": "固定树已同步提供方主线合并 c32eb8fd，消费方受测提交 33fa4812 含 00113 及菜单用例。",
+        "environment": "wt-dev-c，Go、一次性 PostgreSQL 18.6、Chromium 固定构建 1440×900 的 100% 与原生 200%。4380 default 用 reader 只读回查。",
+        "scope": "录用接受版到个人核定和工资原行、报价读权、原号重试、旧录用、撤销未来入职。",
+        "purpose": "acceptance",
+        "conclusion": "在提供方合入后的主线上，两种浏览器缩放均由 2,500 元工资查回 5,000 元核定、+200 元确认及 4,800 元接受报价。撤销后旧原件依现权可读，新定薪被拒且六项零增量。4380 旧样本已独立复核。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "在隔离库按同一任职办成报价、个人工资及二月试算，核对核定原号及撤权重送。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "缺报价、全职当量等额、负差额及两种不可比口径。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "从正常浏览器菜单追到 4,800.00 元的接受修订，再按键盘返回工资原行。仅撤本人报价权并复授，分别复读原书签。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "旧提供方 f795a719 入职后须补录职级，撤销未来入职时得到 HIRE_DEPENDENCIES。",
+            "result": "failed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "提供方修版上在首笔采用职级，撤去唯一核定和未来入职。实库复读同一笔旧工资，原先备好的首次定薪被拒，六表零增量。改期再接受后按新旧任职分别核权。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "正常菜单的 100% 与原生 200% 分别撤销未来入职、从旧工资书签逐级查到原接受报价，并按当前报价读权复查。在原页保存事先备好的首次申请，确认拒绝、无成功回执及六项零增量。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "从 4380 原工资行以读者身份查回既有核定修订。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "在同步提供方后的 33fa4812 应用 00113，检查正式升级、旧条款及当前存储准入。从正常菜单到工资核定、差异和接受版查回，分别实测两种缩放及撤销后的读写。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          }
+        ],
+        "limitations": [
+          "报价权限的授予、收窄及恢复使用一次性权限夹具。4380 仅复查原工资。A 的消费方实施后独评在固定候选上另行登记。"
+        ]
+      },
+      {
         "path": "docs/verification/223-payroll-milestone-review.md",
         "related_documents": [
           "CHNHCM-223",

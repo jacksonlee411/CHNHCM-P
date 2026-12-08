@@ -17,6 +17,7 @@ export async function readySingleCalendar(
   sample: { employerId: string; assignment: string },
   month: string,
   annual: boolean,
+  memberFrom = entry,
 ): Promise<{ id: string; definitionId: string }> {
   await declarePayer(page, sample.employerId);
   const group = await postAwardFixture(page, 'payroll/groups', {
@@ -28,7 +29,7 @@ export async function readySingleCalendar(
     payDay: 10,
   });
   await postAwardFixture(page, 'payroll/assignments/' + sample.assignment + '/membership', {
-    from: entry,
+    from: memberFrom,
     basis: '聘任通知',
     shares: [{ groupId: group.id, percent: '100' }],
   });

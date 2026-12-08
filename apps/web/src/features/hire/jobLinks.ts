@@ -78,6 +78,16 @@ export function personnelReturn(target?: string | null) {
   url.searchParams.forEach((value, name) => {
     if (allowed.includes(name)) query.set(name, value);
   });
+  if (assignmentDetail.test(url.pathname) && url.searchParams.get('tab') === 'pay') {
+    const award = url.searchParams.get('award') || '';
+    const revision = url.searchParams.get('awardRevision') || '';
+    const uuid = new RegExp('^' + id + '$', 'i');
+    if (uuid.test(award) && uuid.test(revision)) {
+      query.set('tab', 'pay');
+      query.set('award', award);
+      query.set('awardRevision', revision);
+    }
+  }
   const parent = url.searchParams.get('returnTo');
   if (assignmentDetail.test(url.pathname) && parent?.startsWith('/personnel/actions/')) {
     const action = new URL(parent, location.origin);
