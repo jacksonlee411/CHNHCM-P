@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"github.com/jackc/pgx/v5"
+	"slices"
 	"time"
 )
 
@@ -30,6 +31,29 @@ func (s *Store) statutoryTimes(ctx context.Context, v *p.Settlement) error {
 }
 
 func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settlement) (bool, error) {
+	if !v.BonusOnly {
+		current, err := s.settlementMembers(ctx, u, v.Person, v.Month, false)
+		if err != nil {
+			return false, err
+		}
+		original := make([]string, len(v.Trials))
+		for i, trial := range v.Trials {
+			original[i] = trial.Assignment
+		}
+		slices.Sort(original)
+		if !slices.Equal(original, current) {
+			for _, id := range current {
+				canRead, err := s.periodPermit(ctx, u, "read", id, monthPeriod(v.Month))
+				if err != nil {
+					return false, err
+				}
+				if !canRead {
+					return false, forbidden()
+				}
+			}
+			return true, nil
+		}
+	}
 	for _, trial := range v.Trials {
 		if err := u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial.ID).Scan(&trial.Status); err != nil {
 			return false, err
@@ -63,11 +87,20 @@ func (s *Store) candidateNeedsRecalculation(ctx context.Context, u *unit, v, hea
 		return s.settlementSourcesChanged(ctx, u, v)
 	}
 	checked, err := s.snapshot(ctx, u, v.Person, v.Month, v.Period, head, false, true)
-	available, err := settlementActionAvailable(err)
-	if err != nil || !available {
-		return !available, err
+	if err != nil {
+		return false, err
 	}
 	return !sameSettlementInputs(v, checked), nil
+}
+
+// A reader may still see the original after losing access to a current
+// source. Its current state can only be reported when those facts are visible.
+func visibleSourceChange(changed bool, err error) (needsReview, sourcesVisible bool, failure error) {
+	if hidden(err) {
+		return false, false, nil
+	}
+	available, err := settlementActionAvailable(err)
+	return changed || !available, true, err
 }
 
 func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, period string) (out p.SettlementView, err error) {
@@ -139,21 +172,19 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				return e
 			}
 			if v.State == "PENDING" {
+				var sourcesVisible bool
+				v.NeedsRecalculation, sourcesVisible, e = visibleSourceChange(s.candidateNeedsRecalculation(ctx, u, v, head))
+				if e != nil {
+					return e
+				}
 				v.CanCancel, e = settlementActionAvailable(s.authorizeSettlementCommand(ctx, u, v, "cancel"))
 				if e != nil {
 					return e
 				}
-				if v.CanCancel && head.ID == v.Previous {
+				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous {
 					v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, true))
 					if e != nil {
 						return e
-					}
-					if v.CanConfirm {
-						v.NeedsRecalculation, e = s.candidateNeedsRecalculation(ctx, u, v, head)
-						if e != nil {
-							return e
-						}
-						v.CanConfirm = !v.NeedsRecalculation
 					}
 				}
 			}
@@ -186,7 +217,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					}
 					out.CanPublish = row.result.CanPublish
 				}
-				out.NeedsReview, e = s.settlementSourcesChanged(ctx, u, row.result)
+				out.NeedsReview, _, e = visibleSourceChange(s.settlementSourcesChanged(ctx, u, row.result))
 				if e != nil {
 					return e
 				}

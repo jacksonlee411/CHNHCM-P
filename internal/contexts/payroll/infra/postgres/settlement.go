@@ -165,9 +165,10 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 	out.BonusOnly = bonusOnly
 	hasNewBonus := false
 	for _, id := range ids {
-		e := s.requirePeriodRun(ctx, u, id, month)
-		if e != nil {
-			return out, e
+		if u.action != "read" {
+			if err := s.requirePeriodRun(ctx, u, id, month); err != nil {
+				return out, err
+			}
 		}
 		var trial p.Trial
 		if bonusOnly {
@@ -192,7 +193,7 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 	if bonusOnly && !hasNewBonus {
 		return out, conflict(noPendingBonus)
 	}
-	if e = s.authorizeSettlement(ctx, u, out, true, false); e != nil {
+	if e = s.authorizeSettlement(ctx, u, out, u.action != "read", false); e != nil {
 		return out, e
 	}
 	if persist {

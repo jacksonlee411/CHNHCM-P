@@ -197,6 +197,15 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 		}
 		day, _ := time.Parse(time.DateOnly, grant.Effective)
 		span := f.Period{From: grant.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
+		if u.action == "read" {
+			allowed, err := s.periodPermit(ctx, u, "read", id, span)
+			if err != nil {
+				return out, false, err
+			}
+			if !allowed {
+				return out, false, forbidden()
+			}
+		}
 		active, e := s.activeWindows(ctx, u, id, span)
 		if e != nil {
 			return out, false, e

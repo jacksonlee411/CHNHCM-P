@@ -418,6 +418,43 @@ func settlementRow(b *browser, path, collection, id string) planBody {
 	return nil
 }
 
+func TestPendingSettlementMemberChange223(t *testing.T) {
+	const month, day = "2027-04", "2027-04-01"
+	x := newPayrollNamed(t, "MONTH", "待确认工资新增兼岗")
+	side := x.secondPost(day)
+	x.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	period := x.period(month, "CALENDAR")
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226(month, "8000", "0")
+	m := x.newPeriodClerk()
+	m.grant(m.role("employment", "enterprise", m.enterprise), side.id, "duty", nil)
+	m.grant(m.role("basepay.history", "enterprise", m.enterprise), side.id, "duty", nil)
+	m.groupDuty(m.payrollRole("工资原件核对", "payroll.read"), nil, x.group)
+	cmd := planBody{"periodId": period}
+	prefix := x.term + "/settlement/"
+	view := x.term + "/settlement?periodId=" + period
+	candidate := x.b.call("POST", prefix+"prepare", cmd, f.NewID(), 200)["id"].(string)
+	before := settlementRow(m.clerk, view, "candidates", candidate)
+	if before["needsRecalculation"] == true || before["canConfirm"] == true || before["canCancel"] == true {
+		t.Fatal("只读核对人应能查看当前有效的单岗工资")
+	}
+	side.membership(x.group, day, "本期同组兼岗", "")
+	side.award("FIRST", day, "2000", nil)
+	for _, actor := range []*browser{x.b, m.clerk} {
+		row := settlementRow(actor, view, "candidates", candidate)
+		if row["grossCents"] != 800000.0 || len(row["trials"].([]any)) != 1 ||
+			row["needsRecalculation"] != true || row["canConfirm"] == true || (row["canCancel"] == true) != (actor == x.b) {
+			t.Fatal("新增有工资的任职后，原候选须保留原金额和任职，两名经办人均应看到需重新计算")
+		}
+	}
+	x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": candidate}, f.NewID(), 409)
+	if x.settlementCounts(period, candidate) != [2]int{} {
+		t.Fatal("核对或拒绝确认原候选后新增了封存或工资单")
+	}
+}
+
 func TestPayrollGroupCorrection223(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "合成跨组更正")
 	first := x.award("FIRST", "2027-04-01", "8000", nil)

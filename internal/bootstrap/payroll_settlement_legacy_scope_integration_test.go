@@ -169,9 +169,14 @@ func TestGroupSettlementLegacyFirstBonus223(t *testing.T) {
 		t.Fatal("按授予日的一份完整奖金原行核对旧件", old.ID)
 	}
 	m := x.newPeriodClerk("bonus.read")
-	m.groupDuty(m.payrollRole("本组奖金查阅试算", "payroll.read", "payroll.run"), nil, x.group)
-	m.groupDuty(m.payrollRole("本组奖金封存", "payroll.seal"), nil, x.group)
 	view := x.term + "/settlement?periodId=" + period
+	m.groupDuty(m.payrollRole("本组奖金原件", "payroll.read"), nil, x.group)
+	read := settlementRow(m.clerk, view, "candidates", old.ID)
+	if read["needsRecalculation"] == true || read["canConfirm"] == true || read["canCancel"] == true || read["grossCents"] != 2000000.0 {
+		t.Fatal("只有原件读权时，完整且现行的首笔奖金应保持原额和有效状态")
+	}
+	m.groupDuty(m.payrollRole("本组奖金试算", "payroll.run"), nil, x.group)
+	m.groupDuty(m.payrollRole("本组奖金封存", "payroll.seal"), nil, x.group)
 	if settlementRow(m.clerk, view, "candidates", old.ID)["canConfirm"] != true {
 		t.Fatal("应能凭奖金原行确认这笔首发旧件", old.ID)
 	}

@@ -283,7 +283,7 @@ function Settlements({ session }: { session: Operator }) {
                   </select>
                 </label>
               )}
-              {candidate?.needsRecalculation && <Typography role="status">此候选需重新计算，请重新准备工资候选。</Typography>}
+              {candidate?.needsRecalculation && <Typography role="status">此候选需重新计算。</Typography>}
               {candidate && <SettlementAmounts v={candidate} selection="candidate" />}
               {candidate && (candidate.canConfirm || candidate.canCancel) && (
                 <Stack direction="row" flexWrap="wrap">
