@@ -2,7 +2,7 @@
 
 2026-11-13首次新建默认日期按用户确定的[202项目规则](../../adr/202-master-data-default-effective-date.md)统一为1900-01-01，由Go创建上下文提供defaultEffectiveDate；currentDate仍表示今日，明确输入、原日期、后续位置/启停规则及依赖资格保持。默认非法时准确拒绝并允许用户明确改日，不静默换今天或改写父对象。本轮合同已接入现有BU/部门，产品适配及受影响分批回归见[200 G1报告](../../verification/200-g1-default-date.md)，原实施报告不改写。
 
-登记信息：[registry.json](../../governance/registry.json)。适用范围：M02 首批业务单元（BU）后台直接维护，承接 [010 范围](../../archive/plans/010-m02-scope-and-plan.md)、[011 业务需求](011-m02-business-requirements.md)、[012 功能交互](012-m02-functional-and-interaction-design.md)、[018 历史决策](../../adr/018-effective-records-and-source-history.md)和[020记录维护决定](../../adr/020-effective-record-delete-and-redate.md)。本文持有实施合同；创建/查询及共同约束已采纳并落到真实代码，范围、检查及未完成项见[首批验证](../../verification/010-first-vertical-slice.md)和[运行指南](../../guides/017-local-bu-development.md)。
+登记信息：[registry.json](../../governance/registry.json)。适用范围：M02 首批业务管理单元（BU）后台直接维护，承接 [010 范围](../../archive/plans/010-m02-scope-and-plan.md)、[011 业务需求](011-m02-business-requirements.md)、[012 功能交互](012-m02-functional-and-interaction-design.md)、[018 历史决策](../../adr/018-effective-records-and-source-history.md)和[020记录维护决定](../../adr/020-effective-record-delete-and-redate.md)。本文持有实施合同；创建/查询及共同约束已采纳并落到真实代码，范围、检查及未完成项见[首批验证](../../verification/010-first-vertical-slice.md)和[运行指南](../../guides/017-local-bu-development.md)。
 
 当前普通维护查询按[123决定](../../adr/123-current-maintenance-and-dated-query-boundary.md)执行：取消通用查看日期；列表按服务端D，详情按所选记录，明确来源仍只读。原修订日志及旧验证报告保留其时点；当前合同以下述正文为准。
 
@@ -27,7 +27,7 @@
 
 ### 1.1 交付范围和当前事实
 
-正常入口保持“设置 → 组织配置 → 业务单元”。本批交付目标为单客户独立实例、一个已初始化企业、多个 BU，连接真实 Go、PostgreSQL、接口与页面。新建、过去/当天/未来新增、更正、改日、删除、停用、重新启用和来源历史沿用011/012/018/020/021/022；更正记录可按权限显式修改业务分类，未修改时不提交；改日/删除不另填处理原因；109仅保留两个固定启停操作；多目标分类纠错、日期交换等退出，首条按107两步维护。已生效删除及改日包含停用和重新启用记录，首条禁止删除但允许改日；多次启停按完整候选时间线验证，普通字段不能直接改状态。
+正常入口保持“设置 → 组织配置 → 业务管理单元”。本批交付目标为单客户独立实例、一个已初始化企业、多个 BU，连接真实 Go、PostgreSQL、接口与页面。新建、过去/当天/未来新增、更正、改日、删除、停用、重新启用和来源历史沿用011/012/018/020/021/022；更正记录可按权限显式修改业务分类，未修改时不提交；改日/删除不另填处理原因；109仅保留两个固定启停操作；多目标分类纠错、日期交换等退出，首条按107两步维护。已生效删除及改日包含停用和重新启用记录，首条禁止删除但允许改日；多次启停按完整候选时间线验证，普通字段不能直接改状态。
 
 2026-10-31，以 `wt-dev-a` 的 `4a9844498b9a51330d6011ab4a5efe7556616709` 为编写基线，开始时工作区干净。该提交包含前轮删除用语和分类输入简化。编写时只有导航壳、健康服务和目录说明，API 尚无 BU 数据库、命令或鉴权实现。后续已实现创建/查询及共有约束，当前合同见[API 源](../../../api/openapi.yaml)，创建/查询历史修正见[018记录](../../verification/018-source-history-simplification.md)；当前T01—T03新增候选与失败边界、受控升级及资料新增/普通更正，见[010验证](../../verification/010-record-maintenance.md)。其余动作继续按后续批次实施。
 

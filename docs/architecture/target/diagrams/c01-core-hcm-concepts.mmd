@@ -28,15 +28,17 @@ flowchart TB
     ENT["Enterprise 企业上下文"]
     ORG["OrganizationObject 关联组织身份<br/>关联单位不自动代表用人单位"]
     LE["LegalEntity / LegalEntityUse<br/>法律身份及用人等允许用途"]
-    BU["BusinessUnit 业务单元"]
+    BU["BusinessUnit 业务管理单元"]
     DEP["Department 部门"]
+    HR["HR管理范围及可选子范围<br/>服务目录 · M02"]
     LOC["Location 地点"]
     TREE["Hierarchy / Version<br/>按用途的树及有效版本"]
     ENT -->|企业内独立对象| LE
     ORG -->|法律身份及资格视图| LE
     ENT -->|企业内独立对象| BU
     ENT -->|企业内独立对象| DEP
-    TREE -->|成员引用 不合并对象身份| DEP
+    BU -->|同日唯一管理归属| DEP
+    TREE -->|沿用上级或指定祖先未用的 BU| DEP
   end
   subgraph work["工作定义与资源 · Staffing M03"]
     JOB["Job / JobFamily 职务与分类"]
@@ -58,6 +60,8 @@ flowchart TB
   A -->|岗位模式必选 无岗位模式为空| POS
   MODE -->|明确采用模式及计入规则| A
   A -->|任职组织引用| DEP
+  HR -->|基础服务归属| E
+  HR -->|有独立分工时登记例外| A
   A -->|工作地点引用| LOC
   A -->|业务上下文引用| BU
   A -->|级别引用| GR

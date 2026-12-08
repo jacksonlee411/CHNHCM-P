@@ -29,7 +29,7 @@
 | C012 | Enterprise<br>[Enterprise（企业）](17-terminology-glossary.md#term-m02-enterprise) | 语义替代 | [M02](modules/m02.md) | 客户实例及企业总体上下文，不等同一个部门 | [m02](diagrams/m02.svg)：E |
 | C013 | Legal Entity<br>[Legal Entity（法律实体）](17-terminology-glossary.md#term-m02-legal-entity) | 采纳 | [M02](modules/m02.md) | 法律实体稳定身份 | [m02](diagrams/m02.svg)：L, B |
 | C014 | Legal Employer<br>[Legal Employer（用人单位）](17-terminology-glossary.md#term-m02-legal-employer) | 大陆语境映射 | [M02](modules/m02.md)、[M04](modules/m04.md) | 劳动关系语境首选用人单位，保留Legal Employer对照与检索别名；法律身份、允许用途与具体人员关系分别确定 | [m02](diagrams/m02.svg)：L, B |
-| C015 | Business Unit<br>[Business Unit（业务单元）](17-terminology-glossary.md#term-m02-business-unit) | 语义替代 | [M02](modules/m02.md) | 业务处理及允许值上下文；不默认等同法人 | [m02](diagrams/m02.svg)：BU |
+| C015 | Business Unit<br>[Business Unit（业务管理单元）](17-terminology-glossary.md#term-m02-business-unit) | 语义替代 | [M02](modules/m02.md) | 业务处理及允许值上下文；不默认等同法人 | [m02](diagrams/m02.svg)：BU |
 | C016 | Department<br>[Department（部门）](17-terminology-glossary.md#term-m02-department) | 采纳 | [M02](modules/m02.md) | 按日有效的管理部门 | [m02](diagrams/m02.svg)：D |
 | C017 | Job<br>[Job（职务）](17-terminology-glossary.md#term-m03-job) | 采纳 | [M03](modules/m03.md) | 工作类型，不是人员占用席位 | [m03](diagrams/m03.svg)：JF, J |
 | C018 | Job Family<br>[JobFamily（职务系列）](17-terminology-glossary.md#term-m03-jobfamily) | 采纳 | [M03](modules/m03.md) | 职务分类及有效关系 | [m03](diagrams/m03.svg)：JF, J |

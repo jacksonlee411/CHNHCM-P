@@ -43,6 +43,7 @@
 | [035 HCM 受保护数据对象与访问范围合同](../../architecture/035-hcm-protected-data-and-access-scope.md) | in_review | — | 原位 | — |
 | [132 交互查询与必要校验边界纠正决定](../../adr/132-query-and-validation-boundary.md) | in_review | — | 原位 | [§7.2 部门选择与固定身份草稿 → 120 §4.6](../../specs/m02/120-dated-maintenance-technical-contract.md#46-r133-m1部门选择游标与锚点协议) · [§7.3 单请求游标与读取一致性 → 120 §11](../../specs/m02/120-dated-maintenance-technical-contract.md#11-r133主线读取协议的实施输入) · [§10 BU 完整预览的削减期间检查 → 120 §12](../../specs/m02/120-dated-maintenance-technical-contract.md#12-r129共用边界与日志按页装配) · [§15 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) · [§16 部门大范围写入的阶段目标 → 120](../../specs/m02/120-dated-maintenance-technical-contract.md#department-broad-write-stage-target) |
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
+| [144 业务管理单元与HR管理范围业务规则](../../specs/m02/144-business-unit-and-hr-management-area.md) | in_review | — | 原位 | [§1 业务管理单元、HR管理范围和HR管理子范围的产品名称 → 015](../015-terminology-naming.md#m02-management-scope-names) |
 | [224 薪酬与工资全流程页面原型图册](../../specs/m09/224-compensation-payroll-prototypes.md) | in_review | — | 原位 | — |
 
 <a id="catalog-closed"></a>
@@ -155,7 +156,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（124）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（26）](#evidence-governance)
+[业务验收（124）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（135）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（26）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -390,7 +391,12 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 144、146、118、120、121、223、507、512 | [CHNHCM-144 业务管理单元与HR管理范围规范交付核对](../../verification/144-hr-management-area-delivery.md) | 2026-12-08 定稿 | 规范文档交付通过四轮独立评审。两项重大和五项普通问题已闭环。末两轮连续无重大。HR 服务与部门继承按目标规则另行实施。 | 本仓报告 |
+| 316、015、118、506、035、221 | [CHNHCM-316 部门、业务管理单元与HR管理范围的规范及架构评估](../../verification/316-management-scope-architecture-assessment.md) | 2026-12-07 定稿 | 建议把归属建模准则归入 316，HR 服务目录和实际归属分别归 M02、M04。144 尚属独立候选，工资按组查询、试算已有证据，按组封存与发布另属建议。 [后续记录](../../verification/144-current-contract-alignment.md) | 本仓报告，部分原件需权限 |
+| 146、144、117、118、119、120、121、035、506 | [CHNHCM-146 部门管理归属与 144 整改核对](../../verification/146-department-and-hr-scope-review.md) | 2026-12-07 定稿 | 动态沿用上级或独立指定且排除全部祖先，分别核对传播与冲突；144 四项审查问题已有明确合同预期。此次为文档修订。 [后续记录](../../verification/144-hr-management-area-delivery.md) | 本仓报告 |
+| 144、316、015、118、403、506、028、032、035、036、221、223 | [CHNHCM-144 管理归属业务规则与现行合同对齐记录](../../verification/144-current-contract-alignment.md) | 2026-12-07 定稿 | 144 与现行分域合同对齐。目录、工作关系、任职例外、制度采用和当前授权各有唯一责任方。 [后续记录](../../verification/146-department-and-hr-scope-review.md) | 本仓报告 |
 | 004、517 | [CHNHCM-517 同步主线后的 JSONB 整改方案评审](../../verification/517-jsonb-post-main-review.md) | 2026-12-04 定稿 | 已补齐 5 个调薪字段，修正证件姓名、档案来源以及授权范围的升级及启动条件。131 列均待整改，逐列授权为零。 | 本仓报告 |
+| 144、015、011、118、035、506 | [CHNHCM-144 业务术语与管理归属规则核对](../../verification/144-hr-management-scope-review.md) | 2026-12-04 定稿 | 两种管理维度能独立变更。目录、实际归属和经办授予有各自的唯一事实来源。 [后续记录](../../verification/144-current-contract-alignment.md) | 本仓报告 |
 | 036、028、032、034、035、221、225 | [CHNHCM-036 工资核算员按组授权实施方案评审](../../verification/036-payroll-group-authorization-plan-review.md) | 2026-12-04 定稿 | 六轮方案评审通过，产品实施尚未启动。既有 225 全权合计首跑缺失，同版本两次复验通过，原因待定位。 | 本仓报告 |
 | 143、125、120、114 | [CHNHCM-143 实施方案评审](../../verification/143-capacity-plan-review.md) | 2026-12-03 定稿 | 两轮复核后方案通过，转实施，125 容量 P1 继续计入。 | 本仓报告 |
 | 513、123、212、215、313 | [CHNHCM-513 生效日期与办理目标整改实施方案评审](../../verification/513-implementation-plan-review.md) | 2026-12-02 定稿 | 前三轮退回项已修订，第四轮未发现新增方案问题。十项实施方案通过，产品整改待启动。 | 本仓报告 |

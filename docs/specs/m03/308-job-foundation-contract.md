@@ -242,7 +242,7 @@ X03动作前缀jobfamily／job，覆盖read、history.read、export、create、r
 
 JobFamily与Job采用同一通用对象页面标准；第11节只豁免明确列出的业务内容。判定依据为[012共享体验](../m02/012-m02-functional-and-interaction-design.md#m02-ui-expression)、[表单](../m02/012-m02-functional-and-interaction-design.md#m02-ui-object-form)、[查询](../m02/012-m02-functional-and-interaction-design.md#m02-ui-query-state)、[操作](../m02/012-m02-functional-and-interaction-design.md#m02-ui-actions)、[日志](../m02/012-m02-functional-and-interaction-design.md#m02-ui-change-log-table)、[保护](../m02/012-m02-functional-and-interaction-design.md#m02-ui-protection)及[026日期格式](../../adr/026-date-display-and-input-format.md)。026已明确替代旧中文完整日期显示；301／302已经纳入012的反馈和导航条款继续适用。
 
-主要实现参照为“设置 → 组织配置 → 业务单元”的列表、新建、详情、维护和变更日志，路由前缀`/settings/organization/business-units`。M03正常入口为第1节菜单，路由分别是`/settings/staffing/job-families`、`/settings/staffing/jobs`。参照用于核对同形体验；判定仍来自上述合同。后续验收须在同一构建、浏览器、主题、字体和视口下先核对参照页面，不把参照缺陷复制成M03标准，也不把M02历史通过当本轮M03证据。
+主要实现参照为“设置 → 组织配置 → 业务管理单元”的列表、新建、详情、维护和变更日志，路由前缀`/settings/organization/business-units`。M03正常入口为第1节菜单，路由分别是`/settings/staffing/job-families`、`/settings/staffing/jobs`。参照用于核对同形体验；判定仍来自上述合同。后续验收须在同一构建、浏览器、主题、字体和视口下先核对参照页面，不把参照缺陷复制成M03标准，也不把M02历史通过当本轮M03证据。
 
 ### 10.2 逐页继承表
 

@@ -1,5 +1,7 @@
 # CHNHCM-121 M02双对象接入验证矩阵
 
+**146 新规则的验收入口。** [归属决定](../../adr/146-department-management-unit-inheritance.md#department-bu-inheritance)部分替代原部门组中因父子不同 BU 即拒绝的预期。新样例覆盖动态继承、指定值与任一祖先重复、跨 BU 的合格上级、隔着独立分支的后代冲突和旧资料切换。候选、直接保存、并发、带权限的树和列表、原日期及原采用分别验收。对沿用上级的部门，分别以原 BU 和新 BU 的经办身份从列表、原号和历史入口核对权限切换。未来首条和停用段分别检验首日及停用前一日的实际归属。独立预期见[146 部门归属样例](../../verification/146-department-and-hr-scope-review.md)和[本次三种状态的权限样例](../../verification/144-hr-management-area-delivery.md#2-沿用上级后的部门读权)。下表原执行结果保留原构建口径。
+
 2026-11-16新增[306验收](../../archive/plans/306-department-path-simplification.md#6-验收与关闭条件)：V306-01—06覆盖纯部门路径、真实集团、查询导出、旧源及案例补全；旧历史夹具保留原证据，当前测试预期按新显示规则更新。
 
 2026-11-15企业按[304方案](../../archive/plans/304-enterprise-maintenance.md)的V01—V14接入完整维护，实际验证由[本批记录](../../verification/304-enterprise-maintenance.md)持有；不得以BU/部门既有结果直接替代企业验收。

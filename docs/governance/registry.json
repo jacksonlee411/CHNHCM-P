@@ -2080,7 +2080,8 @@
       },
       "execution_status": null,
       "superseded_by": [
-        "CHNHCM-123"
+        "CHNHCM-123",
+        "CHNHCM-146"
       ],
       "closure": null,
       "archive": null,
@@ -2093,6 +2094,9 @@
           "普通维护列表的业务日": "#21-普通列表与未来资料",
           "详情按所选记录定位": "#22-详情及办理定位",
           "部门当前及历史路径按何日读取": "#24-部门路径"
+        },
+        "CHNHCM-146": {
+          "行政上下级允许各归不同 BU，管理归属按日继承或指定": "#department-bu-inheritance"
         }
       }
     },
@@ -2950,6 +2954,44 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-144",
+      "title": "业务管理单元与HR管理范围业务规则",
+      "path": "docs/specs/m02/144-business-unit-and-hr-management-area.md",
+      "owner_branch": "wt-dev-b",
+      "owner_role": "组织域维护范围目录，用工与任职域维护实际归属，授权、制度与报表域维护各自采用规则",
+      "owner": null,
+      "status": "in_review",
+      "type": "business_spec",
+      "modules": [
+        "M02",
+        "M04",
+        "M09",
+        "M10",
+        "M15",
+        "X02",
+        "X03",
+        "X06"
+      ],
+      "scope": "统一业务管理单元、HR管理范围、HR管理子范围的产品中文名，界定管理归属、服务移交、多任职、制度适用、授权与统计的唯一事实及验收场景。跨域对照按成员、日期和用途辨明公司主体角色、工资组、制度人群、办理名单及实施边界，评估 SAP 公司代码与 BU 的职责，以及财务核算单位映射或独立目录的引入条件。 对齐部门行政层级、关系基础归属与任职例外、按日授权、工资组分动作授权和外部总账映射，并标明产品现状。 部门继承按 146；明确 HR 子范围固定上层、目录删除、例外结束和历史披露。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-08",
+        "reviewer": "独立项目评审代理，未参与原稿、集成或整改",
+        "scope": "工单 #115 的规范文稿、跨文档授权反例、引用及登记。三项名称的单独采纳见 015。",
+        "result": "accepted",
+        "evidence": "docs/verification/144-hr-management-area-delivery.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null,
+      "clause_routes": {
+        "1-产品术语及对标边界": {
+          "业务管理单元、HR管理范围和HR管理子范围的产品名称": "CHNHCM-015#m02-management-scope-names"
+        }
+      }
+    },
+    {
       "id": "CHNHCM-145",
       "title": "法律实体用途、职务系列与职类字段整改",
       "path": "docs/archive/plans/145-purpose-and-job-classification-columns.md",
@@ -2982,6 +3024,33 @@
         "reason": "逐列结果由 517 保留，用途与分类采用交接 207、308，原件及迁移规则交接 025、004 和迁移号簿。首败、旧库与原址结果保留在 145 验证记录。",
         "previous_path": "docs/plans/145-purpose-and-job-classification-columns.md"
       }
+    },
+    {
+      "id": "CHNHCM-146",
+      "title": "部门业务管理单元的继承与独立指定",
+      "path": "docs/adr/146-department-management-unit-inheritance.md",
+      "owner_branch": "wt-dev-b",
+      "owner_role": "组织域部门归属维护者",
+      "owner": null,
+      "status": "active",
+      "type": "decision",
+      "modules": [
+        "M02",
+        "X03"
+      ],
+      "scope": "同企业行政层级允许跨业务管理单元；子部门默认随上级按日继承，显式指定须与同日全部行政祖先的实际单元不同。部分替代 117，同步界定历史和授权。此次交付决策与验收预期。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-07",
+        "reviewer": "Codex 主代理按用户确认的业务决定核对",
+        "scope": "部门管理单元动态继承、独立指定、旧资料及权限边界。",
+        "result": "accepted",
+        "evidence": "docs/verification/146-department-and-hr-scope-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     },
     {
       "id": "CHNHCM-200",
@@ -35312,6 +35381,226 @@
         "limitations": [
           "提供方样本在可丢弃隔离实例生成。C 的同任职撤销联验已在联合检出实测。消费方 M09/M10 在包含提供方的主线上另行正式交付。"
         ]
+      },
+      {
+        "path": "docs/verification/316-management-scope-architecture-assessment.md",
+        "related_documents": [
+          "CHNHCM-316",
+          "CHNHCM-015",
+          "CHNHCM-118",
+          "CHNHCM-506",
+          "CHNHCM-035",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "purpose": "review",
+        "status": "final",
+        "date": "2026-12-07",
+        "base_commit": "ae9611564536b5fbca74c1db4e90b21bb6295e68",
+        "working_tree": "clean",
+        "change_description": "现行基线与独立本地候选 c3fe2738 分别只读取证。核对完成后登记本评估记录。",
+        "environment": "公共仓 wt-dev-b，Git 候选快照、仓内蓝图、业务合同、Go 入口及已有验证记录。",
+        "scope": "评估业务管理单元、HR管理范围、主体用途、工资组及规则人群的规范归属，核对 M02、M04 与各消费者的蓝图影响和实施先后。",
+        "results": [
+          {
+            "check": "用跨 BU 共享服务、同人两份任职及财务分摊区分组织、服务、制度、计薪、授权和成本事实。",
+            "result": "passed",
+            "evidence": "docs/verification/316-management-scope-architecture-assessment.md"
+          },
+          {
+            "check": "候选稿与当前工资按组授权进度、目标对象目录和核心人事图的一致性。候选仍需更新。",
+            "result": "failed",
+            "evidence": "docs/verification/316-management-scope-architecture-assessment.md"
+          },
+          {
+            "check": "HR 服务范围目录、任职例外、移交和按其判权的产品办理。",
+            "result": "not_run",
+            "evidence": "docs/verification/316-management-scope-architecture-assessment.md"
+          }
+        ],
+        "limitations": [
+          "评估提出规范修订与接入建议。候选 144 原件在本地 Git 引用，报告保留完整版本及可复核结论。实施状态取所引分项证据，本次未运行新的业务验收。"
+        ],
+        "conclusion": "建议把归属建模准则归入 316，HR 服务目录和实际归属分别归 M02、M04。144 尚属独立候选，工资按组查询、试算已有证据，按组封存与发布另属建议。",
+        "evidence_access": "mixed",
+        "follow_up": "docs/verification/144-current-contract-alignment.md"
+      },
+      {
+        "path": "docs/verification/144-hr-management-scope-review.md",
+        "related_documents": [
+          "CHNHCM-144",
+          "CHNHCM-015",
+          "CHNHCM-011",
+          "CHNHCM-118",
+          "CHNHCM-035",
+          "CHNHCM-506"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-04",
+        "base_commit": "f8314a430612cb9bb7d49bde2068a05fe18b4cad",
+        "working_tree": "dirty",
+        "change_description": "新增业务规则，修订术语源、现行规格入口和设计修订链。",
+        "environment": "wt-dev-b 本地规则和术语源走读。",
+        "scope": "限定于产品中文名称、HR 服务归属、业务管理归属、权限、制度和报表的事实边界。",
+        "purpose": "review",
+        "conclusion": "两种管理维度能独立变更。目录、实际归属和经办授予有各自的唯一事实来源。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "同 BU 移交、跨 BU 共享和主兼岗例外的业务规则走读",
+            "result": "passed",
+            "evidence": "docs/verification/144-hr-management-scope-review.md"
+          },
+          {
+            "check": "HR 服务移交产品流程",
+            "result": "not_run",
+            "evidence": "docs/verification/144-hr-management-scope-review.md"
+          }
+        ],
+        "limitations": [
+          "文档和术语交付，未实施或验收产品流程。"
+        ],
+        "follow_up": "docs/verification/144-current-contract-alignment.md"
+      },
+      {
+        "path": "docs/verification/144-current-contract-alignment.md",
+        "related_documents": [
+          "CHNHCM-144",
+          "CHNHCM-316",
+          "CHNHCM-015",
+          "CHNHCM-118",
+          "CHNHCM-403",
+          "CHNHCM-506",
+          "CHNHCM-028",
+          "CHNHCM-032",
+          "CHNHCM-035",
+          "CHNHCM-036",
+          "CHNHCM-221",
+          "CHNHCM-223"
+        ],
+        "format": "numbered",
+        "purpose": "review",
+        "status": "final",
+        "date": "2026-12-07",
+        "base_commit": "ae9611564536b5fbca74c1db4e90b21bb6295e68",
+        "working_tree": "dirty",
+        "change_description": "保留先前登记的 316 评估，从独立候选选取规则并与本分支现行合同及目标图对齐。",
+        "environment": "公共仓 wt-dev-b，本地合同、蓝图源、生成文档、图件与已登记的分项证据。",
+        "scope": "术语、有效行政关系、HR 服务目录与实际归属、制度资格、当前授权、工资组、报表与成本分摊。",
+        "results": [
+          {
+            "check": "现行合同与 144 目标规则、目录及概念图的交叉核查。",
+            "result": "passed",
+            "evidence": "docs/verification/144-current-contract-alignment.md"
+          },
+          {
+            "check": "HR 服务首次指派、移交和按其判权的产品流程。",
+            "result": "not_run",
+            "evidence": "docs/verification/144-current-contract-alignment.md"
+          }
+        ],
+        "limitations": [
+          "本轮为合同对齐。HR 服务办理与综合报表属于目标能力；既有工资授权沿用 036 的分项实证。"
+        ],
+        "conclusion": "144 与现行分域合同对齐。目录、工作关系、任职例外、制度采用和当前授权各有唯一责任方。",
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/146-department-and-hr-scope-review.md"
+      },
+      {
+        "path": "docs/verification/146-department-and-hr-scope-review.md",
+        "related_documents": [
+          "CHNHCM-146",
+          "CHNHCM-144",
+          "CHNHCM-117",
+          "CHNHCM-118",
+          "CHNHCM-119",
+          "CHNHCM-120",
+          "CHNHCM-121",
+          "CHNHCM-035",
+          "CHNHCM-506"
+        ],
+        "format": "numbered",
+        "purpose": "review",
+        "status": "final",
+        "date": "2026-12-07",
+        "base_commit": "ae9611564536b5fbca74c1db4e90b21bb6295e68",
+        "working_tree": "dirty",
+        "change_description": "在原 144 评审稿及其修订链之上修订，新增部门继承决策和独立预期。",
+        "environment": "公共仓 wt-dev-b，本地文档、设计源及现有 Go 实现。",
+        "scope": "部门跨 BU、继承来源、影响分支与四项 HR 服务规则。",
+        "results": [
+          {
+            "check": "继承、显式指定排除全部祖先、跨分支复用及 144 四项整改的合同反例。",
+            "result": "passed",
+            "evidence": "docs/verification/146-department-and-hr-scope-review.md"
+          },
+          {
+            "check": "make docs、文档与图件、修订链及旧版本跨 BU 拒绝的定向 Go 用例。",
+            "result": "passed",
+            "evidence": "docs/verification/146-department-and-hr-scope-review.md"
+          },
+          {
+            "check": "新规则真实产品办理",
+            "result": "not_run",
+            "evidence": "docs/verification/146-department-and-hr-scope-review.md"
+          }
+        ],
+        "limitations": [
+          "新产品行为尚待实现与实测。旧版本报告保留原口径。"
+        ],
+        "conclusion": "动态沿用上级或独立指定且排除全部祖先，分别核对传播与冲突；144 四项审查问题已有明确合同预期。此次为文档修订。",
+        "evidence_access": "repository",
+        "follow_up": "docs/verification/144-hr-management-area-delivery.md"
+      },
+      {
+        "path": "docs/verification/144-hr-management-area-delivery.md",
+        "related_documents": [
+          "CHNHCM-144",
+          "CHNHCM-146",
+          "CHNHCM-118",
+          "CHNHCM-120",
+          "CHNHCM-121",
+          "CHNHCM-223",
+          "CHNHCM-507",
+          "CHNHCM-512"
+        ],
+        "format": "numbered",
+        "purpose": "review",
+        "status": "final",
+        "date": "2026-12-08",
+        "base_commit": "7e7e832efca3b70f9460e00d171b5bf7fbac8ae9",
+        "working_tree": "clean",
+        "change_description": "分别核对原稿集成 7e7e832e、两轮整改 c0aaca5e 与 82d97128、术语登记 8dc9b13f，逐轮保存发现与复核结果。",
+        "environment": "Vivobook，公共仓 wt-dev-b。",
+        "scope": "144 规范、146 关联约束、现行与目标口径及必要的引用和索引。",
+        "results": [
+          {
+            "check": "原稿集成、文档登记和链接、蓝图生成结果。",
+            "result": "passed",
+            "evidence": "docs/verification/144-hr-management-area-delivery.md"
+          },
+          {
+            "check": "第 1、2 轮首次评审，分别发现沿用上级后的部门读权冲突、关系有合同权时首份合同缺入口。",
+            "result": "failed",
+            "evidence": "docs/verification/144-hr-management-area-delivery.md"
+          },
+          {
+            "check": "前两轮整改独立复核及第三轮命名条款补登记。第 3、4 轮连续无重大问题，普通问题均已复核。",
+            "result": "passed",
+            "evidence": "docs/verification/144-hr-management-area-delivery.md"
+          },
+          {
+            "check": "146 动态继承和 HR 关系合同的实际产品接入。",
+            "result": "not_run",
+            "evidence": "docs/verification/144-hr-management-area-delivery.md"
+          }
+        ],
+        "limitations": [
+          "本次交付规范及其文档引用。HR 服务经办和部门继承的目标行为留待实施验证。"
+        ],
+        "conclusion": "规范文档交付通过四轮独立评审。两项重大和五项普通问题已闭环。末两轮连续无重大。HR 服务与部门继承按目标规则另行实施。",
+        "evidence_access": "repository"
       }
     ]
   },
