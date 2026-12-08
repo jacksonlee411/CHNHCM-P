@@ -14,4 +14,6 @@
 
 D 在条款提交 `1851b0a6` 对齐 005 第 2.1、2.2 节、三条分支主线、514 的维护角色和入口。A 维护目录与跨对象标准化，F 负责 X03 公共授权，各域维护原件并在本域写事务接入。共享配置方式或共用数据模型改造由 D 就涉及的领域指派唯一牵头。223 保留了 A 交付公共合同的原记录，并补入本批 F、C 的接续。[005 分工](../governance/005-branches-and-documents.md#21-固定分支主线分工) · [514 台账](../governance/514-cross-object-standardization.md) · [223 工资接入](../plans/223-compensation-payroll-roadmap.md#payroll-group-settlement-proposal)
 
-对照 `main@7d846dd7`，该提交保留了六个分支的编号范围、514 的原编号分支和旧书签。005 第 5 节的上一轮规范评审、514 第 08、09 项的产品评审，可按各自原报告查回。[原 005 条款评审](003-independent-review-rounds.md) · [原 514 产品评审](514-funding-period-catalog.md)
+对照 `main@7d846dd7`，该提交保留了六个分支的编号范围、514 的原编号分支和旧验证报告所用的显式书签。005 第 5 节的上一轮规范评审、514 第 08、09 项的产品评审，可按各自原报告查回。[原 005 条款评审](003-independent-review-rounds.md) · [原 514 产品评审](514-funding-period-catalog.md)
+
+D 用仓库的章节解析器比较主线与首个送审版 `877b1b6e`，旧显式锚点仍可达，旧 2.2 标题生成的书签 `22-wt-dev-f-分支分工` 已从章节集合消失。补上同名锚点后，主线的 9 个可定位章节及锚点全部可达，新增两个入口。此项由编写方自查。
