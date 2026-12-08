@@ -155,7 +155,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（122）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（26）](#evidence-governance)
+[业务验收（123）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（26）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -163,6 +163,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 514、316、222、226 | [CHNHCM-514 年度奖金拨付与会计期间产品验收](../../verification/514-funding-period-catalog.md) | 2026-12-08 定稿 | 方案首轮两项发现均已复核销项。两类登记、现权、业务样本及 4386 原址通过验收。E 在固定候选完成三轮实施后独评，各轮重大 0、普通 0，未结 0。 | 本仓报告 |
 | 223、403 | [CHNHCM-223 接受报价与入职原件提供方验收](../../verification/223-accepted-offer-quote.md) | 2026-12-08 草稿 | 报价现权、准确接受版、独立缺件及错修订反例通过。原办理后补职级导致未来撤销被拒，已回 #105 按 D 定界补评。 | 本仓报告 |
 | 518、517、226、004 | [CHNHCM-518 工时与缺勤发布原件验证](../../verification/518-worktime-publication.md) | 2026-12-05 定稿 | 00089 只退出 worktime.publication.fact；本轮 F 余 18 列。 | 本仓报告，部分原件需权限 |
 | 518、517、004、505、403、506、226 | [CHNHCM-518 人员档案、任用任职及招聘录用原件验证](../../verification/518-personnel-employment-offer.md) | 2026-12-05 定稿 | 本批 18 列逐一退出；与工时合计 F 19 列均已整改。 | 本仓报告，部分原件需权限 |

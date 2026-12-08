@@ -98,6 +98,8 @@ func TestAnnualBonusToPayable(t *testing.T) {
 		return planBody{"action": action, "lineId": l["id"], "expectedRoster": 2, "expectedAllocation": 0, "amountCents": amount, "reference": ref}
 	}
 	fund := func(n int, ref string) { x.b.call("POST", path, op("FUND", n, ref), f.NewID(), 200) }
+	reader := x.f.login("reader", x.f.readPassword)
+	reader.call("POST", path, op("FUND", 1900000, "合成拨付 A"), f.NewID(), 403)
 	fund(1900000, "合成拨付 A")
 	reserve := op("RESERVE", 2000000, "")
 	denied := x.b.call("POST", path, reserve, f.NewID(), 409)

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
+import { calibrateDesktopWindow, native200Test, nativeZoomBrowser } from './native-zoom-support';
 import { personalProfilePaths, staffingPaths, payAndTimePaths } from './catalog-personnel-journeys';
 import { nestedReturns } from './catalog-return';
 
@@ -196,6 +196,52 @@ test('目录按页面用词与正式名称查到同一类型', async ({ page }) 
   await findByPageTerms(page);
 });
 
+async function checkFundingAndPeriod(page: Page) {
+  await login(page, 'admin');
+  await openCatalog(page);
+  const search = page.getByRole('textbox', { name: '查询对象名称' });
+  const hits = page.getByRole('grid').getByRole('link');
+  for (const item of [
+    { key: 'bonusFunding', name: '年度奖金拨付', parent: '年度奖金周期', path: '/compensation/bonus-cycles',
+      menu: '薪酬管理 → 调薪与奖金周期 → 选定年度奖金周期 → 登记拨付额度', heading: '调薪与奖金周期' },
+    { key: 'accountingPeriod', name: '会计期间', parent: '', path: '/payroll/workbench',
+      menu: '工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 成本与过账', heading: '工资工作台' },
+  ]) {
+    await search.fill(item.name);
+    await search.press('Enter');
+    await expect(page).toHaveURL(url => url.searchParams.get('q') === item.name);
+    await expect(hits).toHaveCount(1);
+    await expect(hits).toHaveText(item.name);
+    await expect(hits).toHaveAttribute('href', new RegExp('/' + item.key + '\\?'));
+    await hits.press('Enter');
+    await expect(page.getByRole('heading', { name: item.name, exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByText(item.key, { exact: true })).toBeVisible();
+    await expect(page.getByText(item.menu, { exact: true })).toBeVisible();
+    if (item.parent) {
+      await expect(page.getByText(item.parent, { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByText('父对象', { exact: true })).toHaveCount(0);
+    }
+    const entry = page.getByRole('link', { name: '前往办理入口' });
+    await expect(entry).toHaveAttribute('href', item.path);
+    await entry.press('Enter');
+    await expect(page.getByRole('heading', { name: item.heading, exact: true, level: 1 })).toBeVisible();
+    await page.goBack();
+    await expect(entry).toBeFocused();
+    await page.getByRole('link', { name: '返回目录' }).press('Enter');
+    await expect(hits).toBeFocused();
+    await expect(search).toHaveValue(item.name);
+  }
+}
+
+test('目录按中文名定位年度奖金拨付与会计期间', async ({ page }) => {
+  await checkFundingAndPeriod(page);
+});
+
+native200Test('原生 200% 从目录查询年度奖金拨付与会计期间', async ({ page }) => {
+  await checkFundingAndPeriod(page);
+});
+
 for (const [area, journey] of [
   ['M01 个人资料八条', personalProfilePaths],
   ['M04 任用与任职六条', staffingPaths],
@@ -334,7 +380,7 @@ test('查询者从菜单、书签和直接接口均无法读取目录', async ({
   await login(page, 'reader');
   await expect(page.getByRole('button', { name: '组织配置' })).toBeVisible();
   await expect(page.getByRole('button', { name: '业务对象目录' })).toHaveCount(0);
-  for (const path of [catalog, catalog + '/bank']) {
+  for (const path of [catalog, catalog + '/bank', catalog + '/bonusFunding', catalog + '/accountingPeriod']) {
     await page.goto(path);
     await expect(page.getByRole('alert').filter({ hasText: '无权查看业务对象目录' })).toBeVisible();
     await expect(page.getByText('人员银行账户', { exact: true })).toHaveCount(0);

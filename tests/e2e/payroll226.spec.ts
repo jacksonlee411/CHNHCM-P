@@ -5,6 +5,7 @@ import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support
 import { declarePayer, twoPosts, deskRow, readySingleCalendar, seedAward } from './payroll225-support';
 import { entry, preparePay, postAwardFixture } from './compensation214-support';
 import { request } from './dated-object-support';
+import { database } from './community-list-support.mjs';
 
 test.use({ actionTimeout: 15000 });
 const nameOf = (page: Page, label: string) => page.getByRole('button', { name: label, exact: true });
@@ -404,8 +405,33 @@ for (const zoomed of [false, true]) {
             await page.locator('form').getByLabel('会计期间').fill(baselineMonth);
             const baseline = await submit(page, '生成成本凭证', path);
             expect(baseline.postingMonth).toBe(baselineMonth);
+            const sql = database();
+            const { instanceId } = (await request(page, 'GET', '/api/v1/session')).body;
+            const closeCount = () => Number(sql(
+              `SELECT count(*) FROM cost.period_state WHERE instance_id='${instanceId}' AND month='${baselineMonth}-01' AND NOT open`,
+            ));
+            const pendingCount = () => Number(sql(
+              `SELECT count(*) FROM cost.journal j
+               LEFT JOIN cost.posting_receipt r ON (r.instance_id,r.journal_id)=(j.instance_id,j.id)
+               WHERE j.instance_id='${instanceId}' AND j.posting_month='${baselineMonth}-01' AND r.journal_id IS NULL`,
+            ));
+            const beforeClose = closeCount();
+            expect(pendingCount()).toBe(1);
+            await nameOf(page, '关闭会计期').press('Enter');
+            const closeForm = page.locator('form');
+            await closeForm.getByLabel('会计期间').fill(baselineMonth);
+            const [pendingClose] = await Promise.all([
+              page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(path)),
+              closeForm.getByRole('button', { name: '关闭会计期', exact: true }).press('Enter'),
+            ]);
+            expect(pendingClose.status()).toBe(409);
+            expect((await pendingClose.json()).message).toContain('待查过账凭证');
+            expect(closeCount()).toBe(beforeClose);
+            await nameOf(page, '取消办理').press('Enter');
             await action(page, '登记过账回执', path, { 渠道回执号: 'GL-' + prior.id });
+            expect(pendingCount()).toBe(0);
             await action(page, '关闭会计期', path, { 会计期间: baselineMonth });
+            expect(closeCount()).toBe(beforeClose + 1);
             await nameOf(page, '返回工资封存与更正').press('Enter');
             await seedAward(page, x.assignment, x.planId, '2027-04-16', '3400', 'ADJUST');
             await postAwardFixture(page, extra.path, {

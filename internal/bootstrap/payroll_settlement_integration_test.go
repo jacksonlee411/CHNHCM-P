@@ -523,8 +523,11 @@ func TestContinuousSettlement226(t *testing.T) {
 			if slip2["replaces"] != slip["id"] {
 				t.Fatal(slip2)
 			}
-			costs(final, planBody{"action": "open", "postingMonth": "2027-04"}, 200)
 			costURL := "/api/v1/cost/results/" + final["id"].(string)
+			openApril := planBody{"action": "open", "postingMonth": "2027-04"}
+			reader := x.f.login("reader", x.f.readPassword)
+			reader.call("POST", costURL, openApril, f.NewID(), 403)
+			costs(final, openApril, 200)
 			prepareCost := planBody{"action": "prepare", "postingMonth": "2027-04"}
 			costKey := f.NewID()
 			oldJournal := x.b.call("POST", costURL, prepareCost, costKey, 200)
