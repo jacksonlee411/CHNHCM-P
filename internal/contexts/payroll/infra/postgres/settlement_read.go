@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"github.com/jackc/pgx/v5"
+	"slices"
 	"time"
 )
 
@@ -27,6 +28,79 @@ func (s *Store) statutoryTimes(ctx context.Context, v *p.Settlement) error {
 		v.Contribution.RecordedAt = original.RecordedAt
 	}
 	return nil
+}
+
+func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settlement) (bool, error) {
+	if !v.BonusOnly {
+		current, err := s.settlementMembers(ctx, u, v.Person, v.Month, false)
+		if err != nil {
+			return false, err
+		}
+		original := make([]string, len(v.Trials))
+		for i, trial := range v.Trials {
+			original[i] = trial.Assignment
+		}
+		slices.Sort(original)
+		if !slices.Equal(original, current) {
+			for _, id := range current {
+				canRead, err := s.periodPermit(ctx, u, "read", id, monthPeriod(v.Month))
+				if err != nil {
+					return false, err
+				}
+				if !canRead {
+					return false, forbidden()
+				}
+			}
+			return true, nil
+		}
+	}
+	for _, trial := range v.Trials {
+		if err := u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial.ID).Scan(&trial.Status); err != nil {
+			return false, err
+		}
+		if err := s.currentStatus(ctx, u, trial.Assignment, &trial); err != nil {
+			return false, err
+		}
+		if trial.Status == "STALE" {
+			return true, nil
+		}
+	}
+	tax, err := s.Tax.Current(ctx, v.Person, v.Month)
+	if err != nil {
+		return false, err
+	}
+	contribution, err := s.Contributions.Current(ctx, v.Person, v.Month)
+	if err != nil {
+		return false, err
+	}
+	return tax == nil || tax.Revision != v.Tax.Revision || contribution == nil || contribution.Revision != v.Contribution.Revision, nil
+}
+
+// Separate bonus candidates preserve earlier regular wages. Project only the
+// changed bonuses and their retained original, as confirmation itself does.
+func (s *Store) candidateNeedsRecalculation(ctx context.Context, u *unit, v, head p.Settlement) (bool, error) {
+	ready, err := s.candidateTrialsReady(ctx, u, v, false)
+	if err != nil || !ready {
+		return !ready, err
+	}
+	if !v.BonusOnly {
+		return s.settlementSourcesChanged(ctx, u, v)
+	}
+	checked, err := s.snapshot(ctx, u, v.Person, v.Month, v.Period, head, false, true)
+	if err != nil {
+		return false, err
+	}
+	return !sameSettlementInputs(v, checked), nil
+}
+
+// A reader may still see the original after losing access to a current
+// source. Its current state can only be reported when those facts are visible.
+func visibleSourceChange(changed bool, err error) (needsReview, sourcesVisible bool, failure error) {
+	if hidden(err) {
+		return false, false, nil
+	}
+	available, err := settlementActionAvailable(err)
+	return changed || !available, true, err
 }
 
 func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, period string) (out p.SettlementView, err error) {
@@ -58,11 +132,23 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				return missing()
 			}
 		}
-		for op, flag := range map[string]*bool{"tax.assess": &out.CanTax, "contribution.assess": &out.CanContribute, "payroll.seal": &out.CanSeal, "payroll.publish": &out.CanPublish, "payment.reconcile": &out.CanPay, "cost.post": &out.CanPost} {
+		for op, flag := range map[string]*bool{"tax.assess": &out.CanTax, "contribution.assess": &out.CanContribute, "payment.reconcile": &out.CanPay, "cost.post": &out.CanPost} {
 			*flag, e = u.statutoryPermission(ctx, op)
 			if e != nil {
 				return e
 			}
+		}
+		head, e := s.settlementHead(ctx, u, term.Person, period)
+		if e != nil {
+			return e
+		}
+		out.CanSeal, e = s.canPrepareSettlement(ctx, u, term.Person, out.Month, head, false)
+		if e != nil {
+			return e
+		}
+		out.CanPrepareBonus, e = s.canPrepareSettlement(ctx, u, term.Person, out.Month, head, true)
+		if e != nil {
+			return e
 		}
 		rows, e := u.tx.Query(ctx, `SELECT payroll.candidate_original_result(c.instance_id,c.id),CASE WHEN x.id IS NOT NULL THEN 'CANCELLED' WHEN r.id IS NOT NULL THEN 'CONFIRMED'
    WHEN coalesce((SELECT b.previous::text FROM payroll.candidate_original b WHERE b.instance_id=c.instance_id AND b.candidate_id=c.id),'') <> coalesce((SELECT h.id::text FROM payroll.sealed_result h WHERE h.instance_id=c.instance_id AND h.person_id=c.person_id AND h.period_id=c.period_id ORDER BY h.ordinal DESC LIMIT 1),'') THEN 'SUPERSEDED' ELSE 'PENDING' END
@@ -77,13 +163,30 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			return e
 		}
 		for _, v := range candidates {
-			if e = s.authorizeSettlement(ctx, u, v, false); hidden(e) {
+			if e = s.authorizeSettlement(ctx, u, v, false, false); hidden(e) {
 				continue
 			} else if e != nil {
 				return e
 			}
 			if e = s.statutoryTimes(ctx, &v); e != nil {
 				return e
+			}
+			if v.State == "PENDING" {
+				var sourcesVisible bool
+				v.NeedsRecalculation, sourcesVisible, e = visibleSourceChange(s.candidateNeedsRecalculation(ctx, u, v, head))
+				if e != nil {
+					return e
+				}
+				v.CanCancel, e = settlementActionAvailable(s.authorizeSettlementCommand(ctx, u, v, "cancel"))
+				if e != nil {
+					return e
+				}
+				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous {
+					v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, true))
+					if e != nil {
+						return e
+					}
+				}
 			}
 			out.Candidates = append(out.Candidates, v)
 		}
@@ -101,34 +204,23 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			return e
 		}
 		for i, row := range results {
-			if e = s.authorizeSettlement(ctx, u, row.result, false); hidden(e) {
+			if e = s.authorizeSettlement(ctx, u, row.result, false, false); hidden(e) {
 				continue
 			} else if e != nil {
 				return e
 			}
 			if i == 0 {
-				for _, trial := range row.result.Trials {
-					if e = u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial.ID).Scan(&trial.Status); e != nil {
+				if row.slip == nil {
+					row.result.CanPublish, e = settlementActionAvailable(s.requireSettlementScope(ctx, u, "publish", row.result))
+					if e != nil {
 						return e
 					}
-					if e = s.currentStatus(ctx, u, trial.Assignment, &trial); e != nil {
-						return e
-					}
-					if trial.Status == "STALE" {
-						out.NeedsReview = true
-						break
-					}
+					out.CanPublish = row.result.CanPublish
 				}
-				tax, e := s.Tax.Current(ctx, row.result.Person, row.result.Month)
+				out.NeedsReview, _, e = visibleSourceChange(s.settlementSourcesChanged(ctx, u, row.result))
 				if e != nil {
 					return e
 				}
-				obligation, e := s.Contributions.Current(ctx, row.result.Person, row.result.Month)
-				if e != nil {
-					return e
-				}
-				out.NeedsReview = out.NeedsReview || tax == nil || tax.Revision != row.result.Tax.Revision ||
-					obligation == nil || obligation.Revision != row.result.Contribution.Revision
 			}
 			if e = s.statutoryTimes(ctx, &row.result); e != nil {
 				return e
@@ -147,8 +239,10 @@ func (s *Store) authorizedResult(ctx context.Context, u *unit, id, action string
 	if !f.ValidID(id) {
 		return v, missing()
 	}
-	if e = u.requireSettlement(ctx, action); e != nil {
-		return v, e
+	if action != "payroll.publish" {
+		if e = u.requireSettlement(ctx, action); e != nil {
+			return v, e
+		}
 	}
 	e = u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&v)
 	if errors.Is(e, pgx.ErrNoRows) {
@@ -157,8 +251,13 @@ func (s *Store) authorizedResult(ctx context.Context, u *unit, id, action string
 	if e != nil {
 		return v, e
 	}
-	if e = s.authorizeSettlement(ctx, u, v, false); e != nil {
+	if e = s.authorizeSettlement(ctx, u, v, false, false); e != nil {
 		return v, e
+	}
+	if action == "payroll.publish" {
+		if e = s.requireSettlementScope(ctx, u, "publish", v); e != nil {
+			return v, e
+		}
 	}
 	e = dbtx.Lock(ctx, "payroll/settle/"+s.Instance+"/"+v.Person+"/"+v.Period)
 	return v, e

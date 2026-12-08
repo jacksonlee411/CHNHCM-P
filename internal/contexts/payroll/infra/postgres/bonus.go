@@ -14,6 +14,8 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
+const noPendingBonus = "本期没有待单发的奖金授予"
+
 func bonusBasis(g c.BonusGrant) p.BonusBasis {
 	return p.BonusBasis{Revision: g.Revision, Withdrawn: g.Withdrawn, Assignment: g.Assignment, ID: g.ID, Cycle: g.Cycle, Line: g.Line, RosterVersion: g.RosterVersion, Name: g.Name, Cents: g.Cents}
 }
@@ -61,12 +63,19 @@ func (s *Store) bonusLines(ctx context.Context, u *unit, grants []c.BonusGrant, 
 		amount := big.NewRat(g.Cents, 100)
 		day, _ := time.Parse(time.DateOnly, g.Effective)
 		period := f.Period{From: g.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
-		_, e = u.tx.Exec(ctx, insertBonus, s.Instance, g.ID, f.NewID(), g)
-		if e != nil {
-			return nil, e
+		// Viewing a candidate can compare an existing adoption. Only a wage
+		// command records a new grant revision as adopted.
+		if u.action != "read" {
+			if _, e = u.tx.Exec(ctx, insertBonus, s.Instance, g.ID, f.NewID(), g); e != nil {
+				return nil, e
+			}
 		}
 		var adoption string
-		if e = u.tx.QueryRow(ctx, "SELECT id::text FROM payroll.bonus_adoption WHERE instance_id=$1 AND grant_id=$2 AND source_revision=$3 AND payroll.adopted_bonus_value(instance_id,id)=$4::jsonb", s.Instance, g.ID, revision, g).Scan(&adoption); e != nil {
+		e = u.tx.QueryRow(ctx, "SELECT id::text FROM payroll.bonus_adoption WHERE instance_id=$1 AND grant_id=$2 AND source_revision=$3 AND payroll.adopted_bonus_value(instance_id,id)=$4::jsonb", s.Instance, g.ID, revision, g).Scan(&adoption)
+		if errors.Is(e, pgx.ErrNoRows) && u.action == "read" {
+			return nil, conflict("奖金授予已变化，请重新计算")
+		}
+		if e != nil {
 			return nil, e
 		}
 		shares := new(big.Rat)
@@ -132,26 +141,22 @@ func bonusRevisions(lines []p.Line) map[string]string {
 
 // A separate candidate retains the previously sealed lines and values only new
 // grants. Unrelated regular earnings and attendance can be prepared independently.
-func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, period, month string, prior p.Settlement, grants []c.BonusGrant, persist bool) (out p.Trial, added bool, err error) {
-	scopeKnown := true
+func (s *Store) retainedBonusTrial(ctx context.Context, u *unit, id string, prior p.Settlement, grants []c.BonusGrant) (out p.Trial, scopeKnown, changed bool, err error) {
+	scopeKnown = true
 	for _, t := range prior.Trials {
 		if t.Assignment == id {
 			out = t
 			out.Attributions = slices.DeleteFunc(slices.Clone(t.Attributions), func(part p.AttributionSegment) bool { return part.BonusGrant != "" })
 			if len(t.Attributions) == 0 {
-				out.Attributions, err = s.legacyTrialSegments(ctx, t)
+				out.Attributions, scopeKnown, err = s.legacyTrialSegments(ctx, u, prior, t)
 				if err != nil {
-					return out, false, err
+					return out, false, false, err
 				}
-				scopeKnown = len(out.Attributions) > 0
 			}
 			out.Lines = slices.Clone(t.Lines)
 			break
 		}
 	}
-	out.Person, out.Assignment, out.PeriodID = person, id, period
-	out.TrialRef = p.TrialRef{ID: f.NewID(), Status: "READY", Month: month}
-	out.Submission = f.NewID()
 	// Keep unrelated original wages. A changed or reassigned bonus is replaced
 	// within the same wage series, including the outgoing assignment's lines.
 	current := map[string]c.BonusGrant{}
@@ -165,22 +170,42 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 		g, ok := current[l.Bonus.ID]
 		replace := ok && (g.Assignment != id || g.Revision != l.Bonus.Revision)
 		if replace {
-			added = true
+			changed = true
 		}
 		return replace
 	})
+	return out, scopeKnown, changed, nil
+}
+
+func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, period, month string, prior p.Settlement, grants []c.BonusGrant, persist bool) (out p.Trial, added bool, err error) {
+	out, scopeKnown, added, err := s.retainedBonusTrial(ctx, u, id, prior, grants)
+	if err != nil {
+		return out, false, err
+	}
+	out.Person, out.Assignment, out.PeriodID = person, id, period
+	out.TrialRef = p.TrialRef{ID: f.NewID(), Status: "READY", Month: month}
+	out.Submission = f.NewID()
 	seen := bonusRevisions(out.Lines)
 	for _, grant := range grants {
 		_, retained := seen[grant.ID]
 		if grant.Assignment != id || retained {
 			continue
 		}
-		term, rights, e := s.assignmentRights(ctx, u, id, true)
+		term, rights, e := s.assignmentRights(ctx, u, id, u.action != "read")
 		if e != nil {
 			return out, false, e
 		}
 		day, _ := time.Parse(time.DateOnly, grant.Effective)
 		span := f.Period{From: grant.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
+		if u.action == "read" {
+			allowed, err := s.periodPermit(ctx, u, "read", id, span)
+			if err != nil {
+				return out, false, err
+			}
+			if !allowed {
+				return out, false, forbidden()
+			}
+		}
 		active, e := s.activeWindows(ctx, u, id, span)
 		if e != nil {
 			return out, false, e
@@ -225,15 +250,8 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 		return out, false, conflict("原正式工资缺少可追溯的发薪归属")
 	}
 	if scopeKnown {
-		for _, line := range out.Lines {
-			if line.Bonus != nil {
-				if line.Member == nil || line.Member.Processing == nil {
-					return out, false, conflict("原奖金缺少可追溯的发薪归属")
-				}
-				part := memberSegment(line.Period, line.Member)
-				part.BonusGrant = line.Bonus.ID
-				out.Attributions = append(out.Attributions, part)
-			}
+		if err := includeBonusAttributions(&out); err != nil {
+			return out, false, err
 		}
 	}
 	err = s.finishTrial(ctx, u, &out, persist)
@@ -281,4 +299,21 @@ func (s *Store) PayableBonusCurrent(ctx context.Context, v p.Settlement) (bool, 
 		}
 	}
 	return len(expected) == 0, nil
+}
+
+// Retained earnings and newly adopted grants carry their own attribution.
+// Older bonus originals only pinned the group on the earning line.
+func includeBonusAttributions(trial *p.Trial) error {
+	for _, line := range trial.Lines {
+		if line.Bonus == nil {
+			continue
+		}
+		if line.Member == nil || line.Member.Processing == nil {
+			return conflict("原奖金缺少可追溯的发薪归属")
+		}
+		part := memberSegment(line.Period, line.Member)
+		part.BonusGrant = line.Bonus.ID
+		trial.Attributions = append(trial.Attributions, part)
+	}
+	return nil
 }

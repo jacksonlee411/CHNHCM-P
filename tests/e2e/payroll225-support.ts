@@ -18,7 +18,7 @@ export async function readySingleCalendar(
   month: string,
   annual: boolean,
   memberFrom = entry,
-): Promise<{ id: string; definitionId: string }> {
+): Promise<{ id: string; definitionId: string; employerName: string; definitionName: string; code: string }> {
   await declarePayer(page, sample.employerId);
   const group = await postAwardFixture(page, 'payroll/groups', {
     code: 'T' + randomUUID().slice(0, 8),

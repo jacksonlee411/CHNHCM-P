@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { grantPayrollGroup, publishPayrollGroupRole } from './payroll-attribution-workflow';
 import { expect, test, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
@@ -37,7 +39,7 @@ async function submit(page: Page, label: string, suffix: string, trigger = nameO
 async function prepareSingle(page: Page, name: string, month: string, basic: string) {
   const x = await preparePay(page, { name, minimum: '2000', guidance: '8000', deferRateChange: true });
   await seedAward(page, x.assignment, x.planId, month + '-01', basic);
-  await readySingleCalendar(page, x, month, true);
+  const group = await readySingleCalendar(page, x, month, true);
   await postAwardFixture(page, 'payroll/mappings', {
     componentId: x.componentId,
     purpose: 'BASE_PAY',
@@ -47,7 +49,7 @@ async function prepareSingle(page: Page, name: string, month: string, basic: str
     factor: 1,
     expectedRevision: '',
   });
-  return x;
+  return { ...x, group };
 }
 async function allowance(page: Page, id: string, from: string, daily: boolean) {
   const item = daily ? 'MEAL' : 'ALLOWANCE',
@@ -612,3 +614,144 @@ for (const zoomed of [false, true])
       }
     },
   );
+
+for (const zoomed of [false, true]) {
+  test('223 按组封存与独立发布工资单 ' + (zoomed ? '原生 200%' : '1440×900'), async ({ page, browser }, info) => {
+    test.setTimeout(900000);
+    const month = '2027-08';
+    const tag = randomUUID().slice(0, 7);
+    await signIn(page);
+    const x = await prepareSingle(page, '按组核薪 ' + tag, month, '8000');
+    const session = (await request(page, 'GET', '/api/v1/session')).body;
+    const api = '/api/v1/payroll/assignments/' + x.assignment + '/settlement';
+    const sql = database();
+    const counts = (candidate: string) => sql(
+      'SELECT count(r.id),count(s.id) FROM payroll.sealed_result r LEFT JOIN payroll.payslip s ' +
+      "ON (s.instance_id,s.result_id)=(r.instance_id,r.id) WHERE r.instance_id='" + session.instanceId + "' AND r.candidate_id='" + candidate + "'",
+    );
+    await roles(page, x.employerId);
+    await deskRow(page, x.name, x.assignment, month);
+    await openSettlement(page);
+    await assess(page, 'tax', x.employer, '8000', '0');
+    await assess(page, 'contribution', x.employer, '0', '0');
+    const initial = await submit(page, '准备正式封存', '/prepare');
+    const periodId = initial.periodId;
+    const ga = x.group;
+    const gb = await postAwardFixture(page, 'payroll/groups', {
+      code: 'B' + tag, name: '乙组 ' + tag, definitionId: ga.definitionId, employerId: x.employerId,
+      from: entry, basis: 'CALENDAR', payDay: 10,
+    });
+    await postAwardFixture(page, 'payroll/member-calendars', { groupId: gb.id, month, payDate: '' });
+    const users = await settlementOperators(page, x, tag, ['sealer', 'publisher'], (_, work) => work());
+    const sealRole = '工资封存 ' + tag, publishRole = '工资单发布 ' + tag;
+    await publishPayrollGroupRole(page, sealRole, ['正式封存及确认更正']);
+    await publishPayrollGroupRole(page, publishRole, ['发布工资单']);
+    const sealA = await grantPayrollGroup(page, users.sealer!, sealRole, ga);
+    const publishA = await grantPayrollGroup(page, users.publisher!, publishRole, ga);
+    const zoom = zoomed ? await nativeZoomBrowser(true, 1440) : undefined;
+    const ctx = zoom?.context ?? await browser.newContext({ baseURL: new URL(page.url()).origin, viewport: { width: 1440, height: 900 } });
+    const actor = zoom?.page ?? await ctx.newPage();
+    const openWages = async (who: string) => {
+      await ctx.clearCookies();
+      await signIn(actor, who);
+      await deskRow(actor, x.name, x.assignment, month);
+      await openSettlement(actor);
+    };
+    try {
+      await openWages(users.sealer!);
+      if (zoom) {
+        await calibrateDesktopWindow(actor, 1440);
+        await zoom.setZoom(2);
+      }
+      expect(counts(initial.id)).toBe('0|0');
+      const firstResult = await submit(actor, '确认封存', '/confirm');
+      expect(firstResult.candidateId).toBe(initial.id);
+      expect(counts(initial.id)).toBe('1|0');
+      await expect(nameOf(actor, '发布工资单')).toHaveCount(0);
+
+      await postAwardFixture(page, 'payroll/assignments/' + x.assignment + '/membership', {
+        expectedVersion: initial.trials[0].lines[0].member.membershipRevision, from: month + '-01',
+        basis: '合成六四分摊', shares: [{groupId: ga.id, percent: '60'},{groupId: gb.id, percent: '40'}],
+      });
+      const full = await request(page, 'POST', api + '/prepare', {periodId}, randomUUID());
+      expect(full.status, full.body.message).toBe(200);
+      const candidateId = full.body.id;
+      await actor.reload();
+      const pending = actor.locator('section').filter({ has: actor.getByRole('heading', { name: '待确认工资', exact: true }) });
+      await expect(pending).toBeVisible();
+      await pending.locator('summary').press('Enter');
+      const trialSource = actor.locator('#wage-trial-' + candidateId + '-' + full.body.trials[0].id);
+      await trialSource.press('Enter');
+      await expect(actor).toHaveURL(new RegExp('trial=' + full.body.trials[0].id));
+      const other = await request(page, 'POST', api + '/prepare', {periodId}, randomUUID());
+      expect(other.status, other.body.message).toBe(200);
+      expect(other.body.id).not.toBe(candidateId);
+      if (zoomed) await actor.goBack();
+      else await nameOf(actor, '返回工资封存与更正').press('Enter');
+      const choice = actor.getByRole('combobox', { name: '选择候选' });
+      await expect(choice).toHaveValue(candidateId);
+      await expect(trialSource).toBeVisible();
+      await expect(trialSource).toBeFocused();
+      await choice.selectOption(candidateId);
+      const original = actor.locator('[id^="wage-base-' + candidateId + '-"]').first();
+      await original.press('Enter');
+      await nameOf(actor, '返回工资封存与更正').press('Enter');
+      await expect(choice).toHaveValue(candidateId);
+      await expect(original).toBeFocused();
+      await expect(nameOf(actor, '确认封存')).toHaveCount(0);
+      expect((await request(actor, 'POST', api + '/confirm', {periodId, candidateId}, randomUUID())).status).toBe(403);
+      expect(counts(candidateId)).toBe('0|0');
+      const sealB = await grantPayrollGroup(page, users.sealer!, sealRole, gb);
+      await actor.reload();
+      await choice.selectOption(other.body.id);
+      const cancelled = await request(page, 'POST', api + '/cancel', {periodId, candidateId: other.body.id}, randomUUID());
+      expect(cancelled.status, cancelled.body.message).toBe(200);
+      await actor.reload();
+      await expect(choice).toHaveValue('');
+      await expect(nameOf(actor, '确认封存')).toHaveCount(0);
+      await choice.selectOption(candidateId);
+      const selectedResult = actor.getByRole('combobox', { name: '选择确认记录' });
+      await expect(selectedResult).toHaveValue(firstResult.id);
+      const sealed = await submit(actor, '确认封存', '/confirm');
+      expect(sealed.candidateId).toBe(candidateId);
+      await expect(selectedResult).toHaveValue(sealed.id);
+      expect(new URL(actor.url()).searchParams.get('result')).toBe(sealed.id);
+      const publish = '/api/v1/payroll/results/' + sealed.id + '/publish';
+      expect((await request(actor, 'POST', publish, {}, randomUUID())).status).toBe(403);
+      expect(counts(candidateId)).toBe('1|0');
+
+      await openWages(users.publisher!);
+      await expect(actor.getByText(sealed.id, { exact: true })).toBeVisible();
+      await expect(nameOf(actor, '建立更正候选')).toHaveCount(0);
+      await expect(nameOf(actor, '发布工资单')).toHaveCount(0);
+      expect((await request(actor, 'POST', publish, {}, randomUUID())).status).toBe(403);
+      expect(counts(candidateId)).toBe('1|0');
+      const publishB = await grantPayrollGroup(page, users.publisher!, publishRole, gb);
+      await actor.reload();
+      const sent = actor.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname === publish);
+      const slip = await submit(actor, '发布工资单', '/publish');
+      expect(slip.resultId).toBe(sealed.id);
+      const key = (await (await sent).allHeaders())['idempotency-key'];
+      expect(key).toBeTruthy();
+      const replay = await request(actor, 'POST', publish, {}, key);
+      expect(replay.status, replay.body.message).toBe(200);
+      expect(replay.body.id).toBe(slip.id);
+      expect(counts(candidateId)).toBe('1|1');
+      await expect(actor.getByText(new RegExp(slip.id))).toBeVisible();
+      expect(await actor.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      const proof = info.outputPath('group-settlement.json');
+      writeFileSync(proof, JSON.stringify({
+        month, periodId, instance: session.instanceId, person: x.id, assignment: x.assignment,
+        single: initial.id, singleSealed: firstResult.id, groupA: ga.id, groupB: gb.id,
+        trials: full.body.trials.map((trial: { id: string }) => trial.id), otherCandidate: other.body.id,
+        sealA, sealB, publishA, publishB, submission: key,
+        candidateId, sealed: sealed.id, slip: slip.id, counts: counts(candidateId),
+        viewport: await actor.evaluate(() => ({width: innerWidth, height: innerHeight, dpr: devicePixelRatio})),
+      }, null, 2));
+      await info.attach('两项职责和原号', {path: proof, contentType: 'application/json'});
+    } finally {
+      if (zoom) await zoom.close();
+      else await ctx.close();
+    }
+  });
+}

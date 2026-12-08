@@ -3677,11 +3677,11 @@
       "scope": "规定来源顺序、原口径、映射、幂等采用、分段试算、封存与连续更正的职责及验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 按用户确定的四项设计复验",
-        "scope": "按待遇所属月守卫正式采用，跨任职、跨日历、跨月改派及原采用的纠正。",
+        "date": "2026-12-09",
+        "reviewer": "三名未参与本批工资端实施或整改的独立项目评审者，分别承担实施后第一、二、三轮。",
+        "scope": "按整笔工资的原归属领取封存和独立发布职责，核实按组读取、存量奖金、连续更正、需重算提示及工资原件办理和回程。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-core-decisions.md"
+        "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -6612,6 +6612,60 @@
         ],
         "limitations": [
           "本次采用人民币、单日历及基本工资试算，正式封存、税费、支付与奖金周期按后续阶段实施。用户人工签收单列。"
+        ]
+      },
+      {
+        "path": "docs/verification/223-payroll-group-settlement-wages.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-221",
+          "CHNHCM-028"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "a8945d3dea785946dde528eee297dbfb9cd5da0a",
+        "working_tree": "dirty",
+        "change_description": "最终实测时工作树正在增补工资验证报告、登记表及生成目录。产品、测试和构建输入均来自 a8945d3d。报告保留 #118 接入、治理主线接入及逐轮修订的各版原件。",
+        "environment": "wt-dev-c，一次性 PostgreSQL 18.6、Go HTTP 与 Chromium。4380 default、4420 annual-bonus-fixtures-c 从原工资书签复查。",
+        "scope": "准备、确认、取消、独立发布，当前职责与整笔读取，存量原采用、重送和更正。",
+        "purpose": "acceptance",
+        "conclusion": "F、C 和 D 按同一笔工资的五个原号核实按组封存、独立发布和重送计数。三轮独评逐项销项，最近两轮无重大。最终工资版本十项实库及两档菜单连同前置九项首跑全部通过。4380、4420 原书签均查回原封存和工资单数。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "对照四名合成人的企业职责办理、原试算和独立工资单，以及旧型奖金和无金额段。",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
+          },
+          {
+            "check": "旧 X03 尝试建立按组封存职责，记录阻断位置。",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
+          },
+          {
+            "check": "以原书签复读 4380 的 10,300 元与 4420 的 18,000 元。",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
+          },
+          {
+            "check": "从含 X03 合同的主线按组授予后对回同一候选的拒绝、封存及发单计数。",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
+          },
+          {
+            "check": "在原额、原号码和原采用上复核过期税务、兼岗新增、只读核对人、首笔纯奖金及更正后工资单直接前版，逐轮复核三轮问题。",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
+          },
+          {
+            "check": "在 a8945d3d 以十项 PostgreSQL 回归复验工资原件，按固定构建在桌面和原生 200% 运行菜单，两档均以原请求重送查回同一张工资单。",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
+          }
+        ],
+        "limitations": [
+          "合成人与隔离数据库的办理只代表受测版本。固定原址只读对照，持久库升级与发布另行授权。"
         ]
       },
       {

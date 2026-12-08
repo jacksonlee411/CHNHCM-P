@@ -1,8 +1,8 @@
 import { basePayOriginalPath } from '../compensation/basePay';
 import { bonusRosterPath } from '../compensation/BonusCycles';
-import { useState } from 'react';
+import { type MouseEvent, useLayoutEffect, useRef } from 'react';
 import { Button, Stack, Typography } from '@mui/material';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectForm, recordedTime } from '@chnhcm/ui';
 import { rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
@@ -21,7 +21,7 @@ import { Fulfillment } from './Fulfillment';
 
 export function WageOperations({ session }: { session: Operator }) {
   const { task, assignmentId, periodId, month, revision, resultId, invalidOriginal } = useSettlementLocation();
-  const key = [task, assignmentId, periodId, month, revision, resultId, invalidOriginal].join('/');
+  const key = [task, assignmentId, periodId, month, revision, task === 'results' ? '' : resultId, invalidOriginal].join('/');
   if (task === 'attendance' || task === 'absence') return <TimeRecord key={key} session={session} />;
   if (task === 'tax' || task === 'contribution') return <Assessment key={key} session={session} />;
   if (task === 'payment' || task === 'cost') return <Fulfillment key={key} session={session} />;
@@ -44,7 +44,22 @@ const names: Record<string, string> = {
   ABSENCE: '无薪缺勤',
   MEAL: '出勤餐补',
 };
-function amounts(v: Models['WageSettlement']) {
+function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; selection: 'candidate' | 'result' }) {
+  const details = useRef<HTMLDetailsElement>(null);
+  const route = useLocation(), navigation = useNavigationType();
+  useLayoutEffect(() => {
+    const opener = route.state?.detailReturn || (navigation === 'POP' && window.history.state?.detailOpener);
+    if (opener && details.current?.contains(document.getElementById(opener))) details.current.open = true;
+  }, [navigation, route.key, route.state, v.id]);
+  function rememberSource(event: MouseEvent<HTMLElement>) {
+    rememberDetailOpener(event);
+    if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get(selection) !== v.id) {
+      url.searchParams.set(selection, v.id);
+      window.history.replaceState(window.history.state, '', url);
+    }
+  }
   return (
     <>
       <ObjectDetailField label="应计毛薪">{cents(v.grossCents)} 元</ObjectDetailField>
@@ -72,7 +87,7 @@ function amounts(v: Models['WageSettlement']) {
                   ].join('-')}
                   to={basePayOriginalPath(t.personId, t.assignmentId, line.awardId, line.revision)}
                   state={{ payrollSource: true, returnLabel: '返回工资封存与更正' }}
-                  onClick={rememberDetailOpener}
+                  onClick={rememberSource}
                 >
                   查看基本工资核定原件
                 </Link>
@@ -85,7 +100,7 @@ function amounts(v: Models['WageSettlement']) {
                 id={'wage-bonus-' + v.id + '-' + line.adoptionId + '-' + line.member?.group.id}
                 to={bonusRosterPath(line.bonus!)}
                 state={{ payrollSource: true, returnLabel: '返回工资封存与更正' }}
-                onClick={rememberDetailOpener}
+                onClick={rememberSource}
               >
                 查看奖金授予原件
               </Link>
@@ -106,7 +121,7 @@ function amounts(v: Models['WageSettlement']) {
           {cents(n.cents)} 元 · 本次变动 {cents(n.deltaCents)} 元
         </ObjectDetailField>
       ))}
-      <details>
+      <details ref={details}>
         <summary>项目明细及采用原件</summary>
         {v.earnings.map((e) => (
           <ObjectDetailField key={e.assignmentId + e.payerId + e.item} label={names[e.item] || e.item}>
@@ -116,6 +131,9 @@ function amounts(v: Models['WageSettlement']) {
         {v.trials.map((t) => (
           <Link
             key={t.id}
+            id={'wage-trial-' + v.id + '-' + t.id}
+            onClick={rememberSource}
+            state={{ fromSettlement: true }}
             to={
               '/payroll/workbench?' +
               new URLSearchParams({ period: t.periodId, assignment: t.assignmentId, trial: t.id })
@@ -128,7 +146,7 @@ function amounts(v: Models['WageSettlement']) {
           {v.tax.region} · {v.tax.evidence} · {v.tax.revision}
           <Link
             id={'tax-' + v.id}
-            onClick={rememberDetailOpener}
+            onClick={rememberSource}
             to={settlementLink(
               {
                 assignment: v.tax.assignmentId,
@@ -147,7 +165,7 @@ function amounts(v: Models['WageSettlement']) {
           {v.contribution.region} · {v.contribution.evidence} · {v.contribution.revision}
           <Link
             id={'contribution-' + v.id}
-            onClick={rememberDetailOpener}
+            onClick={rememberSource}
             to={settlementLink(
               {
                 assignment: v.contribution.assignmentId,
@@ -176,7 +194,17 @@ function Settlements({ session }: { session: Operator }) {
   );
   const cmd = useSettlementCommand(session, view.invalidate),
     v = view.data;
-  const [selected, setSelected] = useState('');
+  const location = useLocation();
+  const selected = params.get('candidate');
+  function selectCandidate(id: string, confirmedResult?: string) {
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      if (id) next.set('candidate', id);
+      else next.delete('candidate');
+      if (confirmedResult) next.set('result', confirmedResult);
+      return next;
+    }, { replace: true, state: location.state });
+  }
   useDetailOpener(!!v);
   function change(action: keyof typeof operations, candidateId = '', bonusOnly = false) {
     const body = { periodId, ...(bonusOnly ? {bonusOnly} : {}), ...(candidateId ? { candidateId } : {}) };
@@ -186,7 +214,9 @@ function Settlements({ session }: { session: Operator }) {
         const result = unwrap(
           await api.POST(operations[action], { params: { path: { assignmentId }, header }, body }),
         );
-        if (action === 'prepare') setSelected(result.id);
+        if (action === 'prepare') selectCandidate(result.id);
+        else if (action === 'confirm') selectCandidate('', result.id);
+        else if (selected === candidateId) selectCandidate('');
       },
       { prepare: '已形成待确认的工资候选', confirm: '工资已正式封存', cancel: '候选已取消' }[action],
     );
@@ -194,7 +224,7 @@ function Settlements({ session }: { session: Operator }) {
   const result =
     (v?.results || []).find((r) => r.id === resultId) || (resultId ? undefined : v?.results?.[0]);
   const pending = (v?.candidates || []).filter((c) => c.state === 'PENDING');
-  const candidate = pending.find((c) => c.id === selected) || pending[0];
+  const candidate = selected === null ? pending[0] : pending.find((c) => c.id === selected);
   const base = { assignment: assignmentId, period: periodId, month: v?.month ?? '' };
   const link = (task: string, label: string, extra: Record<string, string> = {}) => (
     <Link
@@ -213,11 +243,18 @@ function Settlements({ session }: { session: Operator }) {
       readError={view.error}
       feedback={cmd}
       actions={
-        v?.canSeal && (
-          <><Button variant="contained" disabled={cmd.busy} onClick={() => change('prepare')}>
-            {v.results?.length ? '建立更正候选' : '准备正式封存'}
-          </Button><Button disabled={cmd.busy} onClick={() => change('prepare', '', true)}>准备奖金单发</Button></>
-        )
+        <>
+          {v?.canSeal && (
+            <Button variant="contained" disabled={cmd.busy} onClick={() => change('prepare')}>
+              {v.results?.length ? '建立更正候选' : '准备正式封存'}
+            </Button>
+          )}
+          {v?.canPrepareBonus && (
+            <Button disabled={cmd.busy} onClick={() => change('prepare', '', true)}>
+              准备奖金单发
+            </Button>
+          )}
+        </>
       }
     >
       {v && (
@@ -231,12 +268,13 @@ function Settlements({ session }: { session: Operator }) {
             </Stack>
           </ObjectDetailSection>
           {v.needsReview && <Typography role="status">已确认来源发生变化，请核对封存后影响。</Typography>}
-          {!!candidate && (
+          {pending.length > 0 && (
             <ObjectDetailSection title="待确认工资">
-              {pending.length > 1 && (
+              {(pending.length > 1 || !candidate) && (
                 <label>
                   选择候选{' '}
-                  <select value={candidate.id} onChange={(e) => setSelected(e.target.value)}>
+                  <select value={candidate?.id || ''} onChange={(e) => selectCandidate(e.target.value)}>
+                    {!candidate && <option value="" disabled>请选择待确认的工资</option>}
                     {pending.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.bonusOnly ? '奖金单发' : '常规工资'} · {recordedTime(c.recordedAt)} · {cents(c.grossCents)} 元
@@ -245,15 +283,20 @@ function Settlements({ session }: { session: Operator }) {
                   </select>
                 </label>
               )}
-              {amounts(candidate)}
-              {v.canSeal && (
+              {candidate?.needsRecalculation && <Typography role="status">此候选需重新计算。</Typography>}
+              {candidate && <SettlementAmounts v={candidate} selection="candidate" />}
+              {candidate && (candidate.canConfirm || candidate.canCancel) && (
                 <Stack direction="row" flexWrap="wrap">
-                  <Button disabled={cmd.busy} onClick={() => change('confirm', candidate.id)}>
-                    确认封存
-                  </Button>
-                  <Button disabled={cmd.busy} onClick={() => change('cancel', candidate.id)}>
-                    取消候选
-                  </Button>
+                  {candidate.canConfirm && (
+                    <Button disabled={cmd.busy} onClick={() => change('confirm', candidate.id)}>
+                      确认封存
+                    </Button>
+                  )}
+                  {candidate.canCancel && (
+                    <Button disabled={cmd.busy} onClick={() => change('cancel', candidate.id)}>
+                      取消候选
+                    </Button>
+                  )}
                 </Stack>
               )}
             </ObjectDetailSection>
@@ -267,9 +310,10 @@ function Settlements({ session }: { session: Operator }) {
                   onChange={(e) => {
                     const next = new URLSearchParams(params);
                     next.set('result', e.target.value);
-                    setParams(next);
+                    setParams(next, { replace: true, state: location.state });
                   }}
                 >
+                  {!result && <option value="" disabled>请选择可查看的确认记录</option>}
                   {v.results.map((r) => (
                     <option value={r.id} key={r.id}>
                       {recordedTime(r.recordedAt)} · {cents(r.grossCents)} 元
@@ -282,31 +326,29 @@ function Settlements({ session }: { session: Operator }) {
             )}
             {result && (
               <>
-                {amounts(result)}
+                <SettlementAmounts v={result} selection="result" />
                 <ObjectDetailField label="封存原号">{result.id}</ObjectDetailField>
                 {result.previous && <ObjectDetailField label="上一确认">{result.previous}</ObjectDetailField>}
-                {v.canPublish &&
-                  result.id === v.results?.[0].id &&
-                  !v.slips?.some((s) => s.resultId === result.id) && (
-                    <Button
-                      disabled={cmd.busy}
-                      onClick={() =>
-                        void cmd.run(
-                          'publish' + result.id,
-                          (header) =>
-                            api
-                              .POST('/api/v1/payroll/results/{resultId}/publish', {
-                                params: { path: { resultId: result.id }, header },
-                                body: {},
-                              })
-                              .then(unwrap),
-                          '工资单已发布',
-                        )
-                      }
-                    >
-                      发布{v.slips?.length ? '替代' : ''}工资单
-                    </Button>
-                  )}
+                {result.canPublish && (
+                  <Button
+                    disabled={cmd.busy}
+                    onClick={() =>
+                      void cmd.run(
+                        'publish' + result.id,
+                        (header) =>
+                          api
+                            .POST('/api/v1/payroll/results/{resultId}/publish', {
+                              params: { path: { resultId: result.id }, header },
+                              body: {},
+                            })
+                            .then(unwrap),
+                        '工资单已发布',
+                      )
+                    }
+                  >
+                    发布{v.slips?.length ? '替代' : ''}工资单
+                  </Button>
+                )}
                 {v.slips
                   ?.filter((s) => s.resultId === result.id)
                   .map((s) => (

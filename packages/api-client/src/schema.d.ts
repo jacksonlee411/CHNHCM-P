@@ -7835,6 +7835,14 @@ export interface components {
             region: string;
         };
         WageSettlement: {
+            /** @description 具备所需职责且此候选的原试算和依据仍可确认 */
+            canConfirm?: boolean;
+            /** @description 从工作台取消此候选时的当前权限 */
+            canCancel?: boolean;
+            /** @description 从工作台为此封存原号首次发布工资单的当前权限 */
+            canPublish?: boolean;
+            /** @description 待确认工资的原试算已取消或采用依据已变化 */
+            needsRecalculation?: boolean;
             bonusOnly?: boolean;
             /** Format: uuid */
             id: string;
@@ -7880,7 +7888,11 @@ export interface components {
         };
         SettlementView: {
             month: string;
+            /** @description 准备本次常规候选的当前权限 */
             canSeal: boolean;
+            /** @description 准备本次奖金单发候选的当前权限 */
+            canPrepareBonus: boolean;
+            /** @description 当前正式封存头可首次发布工资单 */
             canPublish: boolean;
             canPay: boolean;
             canPost: boolean;

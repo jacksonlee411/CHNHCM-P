@@ -31,7 +31,7 @@ func (u *unit) requireSettlement(ctx context.Context, action string) error {
 	}
 	return nil
 }
-func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month string) ([]string, error) {
+func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month string, lock bool) ([]string, error) {
 	inputs, e := s.Feed.PeriodDeliveries(ctx, monthPeriod(month), "")
 	if e != nil {
 		return nil, e
@@ -54,7 +54,7 @@ func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month st
 	ids = slices.Compact(ids)
 	var required []string
 	for _, id := range ids {
-		term, _, err := s.assignmentRights(ctx, u, id, true)
+		term, _, err := s.assignmentRights(ctx, u, id, lock)
 		if err != nil {
 			return nil, err
 		}
@@ -74,16 +74,32 @@ func (s *Store) settlementHead(ctx context.Context, u *unit, person, period stri
 	}
 	return
 }
-func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement, write bool) error {
+func (s *Store) previousSettlement(ctx context.Context, u *unit, v p.Settlement) (previous p.Settlement, err error) {
+	err = u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 AND person_id=$3 AND period_id=$4", s.Instance, v.Previous, v.Person, v.Period).Scan(&previous)
+	return previous, err
+}
+
+func (s *Store) candidateTrialsReady(ctx context.Context, u *unit, candidate p.Settlement, forConfirmation bool) (bool, error) {
+	query := `SELECT t.status FROM payroll.candidate_trial ct
+		JOIN payroll.trial t ON (t.instance_id,t.id)=(ct.instance_id,ct.trial_id)
+		WHERE ct.instance_id=$1 AND ct.candidate_id=$2 ORDER BY t.id`
+	if forConfirmation {
+		query += " FOR SHARE OF t"
+	}
+	var ready bool
+	err := u.tx.QueryRow(ctx, "SELECT count(*)=$3 AND COALESCE(bool_and(status='READY'),false) FROM ("+query+") AS originals", s.Instance, candidate.ID, len(candidate.Trials)).Scan(&ready)
+	return ready, err
+}
+
+func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement, write, runPrevious bool) error {
 	if v.Previous != "" {
 		// Earnings and net deltas carry the preceding result's amounts even
 		// when that assignment or its group is absent from the new result.
-		var previous p.Settlement
-		err := u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 AND person_id=$3 AND period_id=$4", s.Instance, v.Previous, v.Person, v.Period).Scan(&previous)
+		previous, err := s.previousSettlement(ctx, u, v)
 		if err != nil {
 			return err
 		}
-		if err := s.authorizeSettlementTrials(ctx, u, previous.Trials, false); err != nil {
+		if err := s.authorizeSettlementTrials(ctx, u, previous.Trials, runPrevious); err != nil {
 			return err
 		}
 	}
@@ -92,7 +108,7 @@ func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement
 
 func (s *Store) authorizeSettlementTrials(ctx context.Context, u *unit, trials []p.Trial, write bool) error {
 	for _, t := range trials {
-		_, rights, e := s.assignmentRights(ctx, u, t.Assignment, write)
+		_, rights, e := s.assignmentRights(ctx, u, t.Assignment, write && u.action == "settlement")
 		if e != nil {
 			return e
 		}
@@ -105,14 +121,14 @@ func (s *Store) authorizeSettlementTrials(ctx context.Context, u *unit, trials [
 	}
 	return nil
 }
-func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period string, prior p.Settlement, persist, bonusOnly bool) (out p.Settlement, err error) {
+func (s *Store) settlementInputs(ctx context.Context, u *unit, person, month string, prior p.Settlement, bonusOnly bool) ([]string, []c.BonusGrant, error) {
 	var ids []string
 	var grants []c.BonusGrant
 	var e error
 	if bonusOnly {
 		all, err := s.Feed.BonusGrants(ctx, "", monthPeriod(month))
 		if err != nil {
-			return out, err
+			return nil, nil, err
 		}
 		for _, g := range all {
 			if g.Person == person {
@@ -126,8 +142,21 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 		slices.Sort(ids)
 		ids = slices.Compact(ids)
 	} else {
-		ids, e = s.settlementMembers(ctx, u, person, month)
+		ids, e = s.settlementMembers(ctx, u, person, month, u.action == "settlement")
 		if e != nil {
+			return nil, nil, e
+		}
+	}
+	return ids, grants, nil
+}
+
+func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period string, prior p.Settlement, persist, bonusOnly bool) (out p.Settlement, err error) {
+	ids, grants, e := s.settlementInputs(ctx, u, person, month, prior, bonusOnly)
+	if e != nil {
+		return out, e
+	}
+	if persist {
+		if e := s.requirePreparation(ctx, u, month, prior, ids, grants, bonusOnly); e != nil {
 			return out, e
 		}
 	}
@@ -136,9 +165,10 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 	out.BonusOnly = bonusOnly
 	hasNewBonus := false
 	for _, id := range ids {
-		e := s.requirePeriodRun(ctx, u, id, month)
-		if e != nil {
-			return out, e
+		if u.action != "read" {
+			if err := s.requirePeriodRun(ctx, u, id, month); err != nil {
+				return out, err
+			}
 		}
 		var trial p.Trial
 		if bonusOnly {
@@ -161,10 +191,15 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 		out.Trials = append(out.Trials, trial)
 	}
 	if bonusOnly && !hasNewBonus {
-		return out, conflict("本期没有待单发的奖金授予")
+		return out, conflict(noPendingBonus)
 	}
-	if e = s.authorizeSettlement(ctx, u, out, true); e != nil {
+	if e = s.authorizeSettlement(ctx, u, out, u.action != "read", false); e != nil {
 		return out, e
+	}
+	if persist {
+		if e = s.requireSettlementScope(ctx, u, "seal", out); e != nil {
+			return out, e
+		}
 	}
 	tax, e := s.Tax.Current(ctx, person, month)
 	if e != nil {
@@ -231,6 +266,7 @@ func sameSettlementInputs(a, b p.Settlement) bool {
 		v.Operator = ""
 		v.Time = ""
 		v.State = ""
+		v.CanConfirm, v.CanCancel, v.CanPublish, v.NeedsRecalculation = false, false, false, false
 		v.Trials = slices.Clone(v.Trials)
 		for i := range v.Trials {
 			v.Trials[i].ID = ""
@@ -277,9 +313,6 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		return out, invalid("请选择工资期及所办候选")
 	}
 	err = s.within(ctx, cred, "settlement", func(ctx context.Context, u *unit) error {
-		if e := u.requireSettlement(ctx, "payroll.seal"); e != nil {
-			return e
-		}
 		term, _, e := s.assignmentRights(ctx, u, id, false)
 		if e != nil {
 			return e
@@ -295,12 +328,6 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			head, e := s.settlementHead(ctx, u, term.Person, in.Period)
 			if e != nil {
 				return v, e
-			}
-			if head.ID != "" {
-				// This command uses the head's wages, not its delta against an older result.
-				if e = s.authorizeSettlementTrials(ctx, u, head.Trials, true); e != nil {
-					return v, e
-				}
 			}
 			if action == "prepare" {
 				v, e = s.snapshot(ctx, u, term.Person, month, in.Period, head, true, in.BonusOnly)
@@ -332,7 +359,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			if e != nil {
 				return v, e
 			}
-			if e = s.authorizeSettlement(ctx, u, v, true); e != nil {
+			if e = s.authorizeSettlementCommand(ctx, u, v, action); e != nil {
 				return v, e
 			}
 			if completed {
@@ -359,14 +386,12 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			if !sameSettlementInputs(v, checked) {
 				return v, conflict("工资、日历或来源已变化，请重新核算")
 			}
-			for _, t := range v.Trials {
-				var status string
-				if e = u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2 FOR SHARE", s.Instance, t.ID).Scan(&status); e != nil {
-					return v, e
-				}
-				if status != "READY" {
-					return v, conflict("原试算已取消或需重新计算")
-				}
+			ready, e := s.candidateTrialsReady(ctx, u, v, true)
+			if e != nil {
+				return v, e
+			}
+			if !ready {
+				return v, conflict("原试算已取消或需重新计算")
 			}
 			v.ID = f.NewID()
 			v.State = "SEALED"
@@ -377,7 +402,8 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e != nil {
 			return e
 		}
-		if e = s.authorizeSettlement(ctx, u, out, true); e != nil {
+		// RecordedCommand returns the saved original without running the write on replay.
+		if e = s.authorizeSettlementCommand(ctx, u, out, action); e != nil {
 			return e
 		}
 		return s.statutoryTimes(ctx, &out)
