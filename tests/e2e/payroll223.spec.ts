@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
 import { ensureEmployeePolicy, seed, signIn } from './hire-fixture';
-import { openPersonnel } from './app-navigation';
+import { openPersonnel, openRegister } from './app-navigation';
 import { grantPay, openPay, postAwardFixture, prepareTerm, entry } from './compensation214-support';
 import { seed308 } from './staffing308-support';
 import { request } from './dated-object-support';
@@ -61,10 +61,11 @@ async function delayRead(page: Page, matches: (url: URL) => boolean) {
   );
   return { started, release, response: page.waitForResponse((response) => matches(new URL(response.url()))) };
 }
-async function fixture(page: Page, annual: boolean, bonus = false, makeTerm = prepareTerm) {
+async function fixture(page: Page, annual: boolean, bonus = false,
+  makeTerm?: (page: Page, grade: Awaited<ReturnType<typeof seed308>>, name: string) => ReturnType<typeof prepareTerm>) {
   const name = (annual ? '试算年薪' : '试算月薪') + randomUUID().slice(0, 6);
   const grade = await seed308(page, 'grade');
-  const term = await makeTerm(page, grade.id, name);
+  const term = makeTerm ? await makeTerm(page, grade, name) : await prepareTerm(page, grade.id, name);
   const who = (await request(page, 'GET', '/api/v1/session')).body;
   grantPay(who.instanceId, who.subjectId, term.assignment, [
     'read',
@@ -380,6 +381,20 @@ async function scopeQuoteToPerson(page: Page, person: string) {
   };
 }
 
+function offerPayCounts(instance: string, assignment: string): number[] {
+  for (const id of [instance, assignment]) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+  const tables = [
+    'compensation.award_revision', 'compensation.award_accepted_offer_source',
+    'compensation.award_offer_confirmation',
+    'compensation.award_receipt JOIN compensation.award_revision USING (instance_id, award_id, revision)',
+    'compensation.award_delivery',
+  ];
+  const where = `instance_id='${instance}' AND assignment_id='${assignment}'`;
+  const counts = tables.map(table => `(SELECT count(*) FROM ${table} WHERE ${where})`);
+  counts.push(`(SELECT count(*) FROM payroll.adoption WHERE instance_id='${instance}' AND source_id='${assignment}')`);
+  return JSON.parse(database()(`SELECT json_build_array(${counts.join(',')})`));
+}
+
 for (const scale of [1, 2]) {
   test('105 接受录用、实际定薪及工资原件 ' + scale * 100 + '%', async ({ page: initial }, info) => {
     test.setTimeout(240000);
@@ -399,8 +414,8 @@ for (const scale of [1, 2]) {
         await calibrateDesktopWindow(page, 1440);
         await zoom.setZoom(2);
       }
-      const term = await fixture(page, false, false, async (p, gradeId, name) => {
-        const sample = await seed(p, true, entry, { gradeId, name, arrival: day });
+      const term = await fixture(page, false, false, async (p, grade, name) => {
+        const sample = await seed(p, true, entry, { gradeId: grade.id, name, arrival: day });
         quoteAccess = await scopeQuoteToPerson(p, sample.id);
         await ensureEmployeePolicy(p, 'recruit', '2027-01-01');
         await openPersonnel(p);
@@ -441,6 +456,17 @@ for (const scale of [1, 2]) {
         expect(accepted.status()).toBe(200);
         acceptance = (await accepted.json()).version;
         await expect(p.getByText('已接受', { exact: true })).toBeVisible();
+        const gradeInput = p.getByRole('combobox', { name: '个人职级' });
+        await gradeInput.fill(grade.name);
+        const [handoff] = await Promise.all([
+          p.waitForResponse(r => {
+            const url = new URL(r.url());
+            return url.pathname.endsWith('/hire-handoff') && url.searchParams.get('grade') === grade.id;
+          }),
+          p.getByRole('option', { name: grade.name, exact: true }).click(),
+        ]);
+        expect(handoff.status()).toBe(200);
+        expect(await handoff.json()).toMatchObject({ canHire: true, binding: { grade: grade.id } });
         await expect(button('按录用办理入职')).toBeEnabled();
         const [response] = await Promise.all([path('/offers/' + offer + '/hire'), button('按录用办理入职').press('Enter')]);
         expect(response.status()).toBe(200);
@@ -449,12 +475,7 @@ for (const scale of [1, 2]) {
         hireRevision = hire.revision;
         await p.getByRole('link', { name: '查看入职任职' }).press('Enter');
         await expect(p).toHaveURL(url => url.pathname.endsWith('/assignments/' + hire.assignment));
-        const root = 'assignments/' + hire.assignment;
-        const detail = await request(p, 'GET', '/api/v1/' + root + '?businessAt=' + day);
-        expect(detail.status).toBe(200);
-        await postAwardFixture(p, root + '/grade-records', {
-          businessDate: day, grade: gradeId, expectedSourceVersion: detail.body.sourceVersion, notice: '薪酬联验任职职级',
-        });
+        await expect(p.getByText(grade.name, { exact: true })).toBeVisible();
         return { ...sample, assignment: hire.assignment as string };
       });
       await openPay(page, term);
@@ -567,13 +588,85 @@ for (const scale of [1, 2]) {
       expect(await newPreview.json()).toMatchObject({ amount: '5000.00', difference: '200.00', requiresConfirmation: true });
       await page.getByLabel('差异确认理由').fill(reason);
       await expect(button('保存')).toBeEnabled();
+      const prepared = { ...newPreview.request().postDataJSON(), differenceReason: reason };
+      expect(prepared).toMatchObject({ action: 'FIRST', effectiveDate: payDay, expectedOffer: award.offer.source });
+      const history = await page.context().newPage();
+      await history.goto(offerBookmark);
+      await expect(history.getByText('已接受', { exact: true })).toBeVisible();
+      await openRegister(history);
+      const people = history.getByRole('textbox', { name: '姓名或人员编号' });
+      await people.fill(term.name);
+      await people.press('Enter');
+      await expect(history.getByText('1 笔办理', { exact: true })).toBeVisible();
+      await history.locator('a[data-object-link]').filter({ hasText: '入职' }).click();
+      await history.getByRole('link', { name: '撤销未来入职' }).click();
+      await history.getByRole('textbox', { name: /^撤销说明/ }).fill('到岗前撤回本次录用入职');
+      const [cancel] = await Promise.all([
+        history.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/employment-actions/' + hireAction + '/cancel')),
+        history.getByRole('button', { name: '保存', exact: true }).click(),
+      ]);
+      expect(cancel.status()).toBe(200);
+      const cancellation = await cancel.json();
+      expect(cancellation).toMatchObject({ assignment: term.assignment });
+      await history.getByRole('button', { name: '查看撤销依据' }).click();
+      await expect(history.getByText('到岗前撤回本次录用入职', { exact: true })).toBeVisible();
+      const hireOriginal = await request(history, 'GET', '/api/v1/employment-actions/' + hireAction + '?adoptedRef=' + hireRevision);
+      expect(hireOriginal.status).toBe(200);
+      const initialGrade = hireOriginal.body.sources.grade;
+      expect(initialGrade).toMatchObject({ id: term.gradeId, revision: expect.any(String) });
+
+      await history.goto(trialBookmark);
+      await expect(history.getByText('2,500.00 元', { exact: true }).first()).toBeVisible();
+      await expect(history.getByText(/10 \/ 20/)).toBeVisible();
+      await history.getByRole('link', { name: '查看核定原件' }).press('Enter');
+      await expect(history).toHaveURL(awardBookmark);
+      await expect(field('个人基本工资', history)).toContainText('5,000.00');
+      await expect(field('核定与报价差额', history)).toContainText('+200.00');
+      await expect(field('差异确认人', history)).toContainText(award.operator);
+      await expect(field('差异确认理由', history)).toContainText(reason);
+      await history.getByRole('link', { name: '查看接受时的录用' }).press('Enter');
+      await expect(history).toHaveURL(offerBookmark);
+      await expect(history.getByText('已接受', { exact: true })).toBeVisible();
+      await expect(field('录用报价', history)).toContainText('4800.00 · CNY · 按月');
+      quoteAccess.revoke();
+      await history.goto(trialBookmark);
+      await expect(history.getByText('2,500.00 元', { exact: true }).first()).toBeVisible();
+      await history.getByRole('link', { name: '查看核定原件' }).press('Enter');
+      await expect(field('个人基本工资', history)).toContainText('5,000.00');
+      await expect(field('差异确认理由', history)).toHaveCount(0);
+      await expect(history.getByRole('link', { name: '查看接受时的录用' })).toHaveCount(0);
+      await history.goto(offerBookmark);
+      await expect(history.getByText('已接受', { exact: true })).toBeVisible();
+      await expect(field('录用报价', history)).toHaveCount(0);
+      quoteAccess.grant();
+      await history.reload();
+      await expect(field('录用报价', history)).toContainText('4800.00 · CNY · 按月');
+      await history.close();
+
+      const before = offerPayCounts(term.who.instanceId, term.assignment);
+      const [rejected] = await Promise.all([path('/base-pay'), button('保存').press('Enter')]);
+      expect(rejected.request().postDataJSON()).toEqual(prepared);
+      expect(rejected.status()).toBe(422);
+      const rejection = await rejected.json();
+      expect(rejection).toMatchObject({ field: 'effectiveDate', message: '所选日无有效任职' });
+      const rejectedKey = await rejected.request().headerValue('Idempotency-Key');
+      expect(rejectedKey).toBeTruthy();
+      const receipt = await page.request.get('/api/v1/compensation/award-receipts/' + rejectedKey, {
+        headers: { 'X-Base-Pay-Format': '2' },
+      });
+      expect(receipt.status()).toBe(404);
+      expect(receipt.headers()['x-base-pay-format']).toBe('2');
+      const after = offerPayCounts(term.who.instanceId, term.assignment);
+      expect(after).toEqual(before);
       const proof = info.outputPath('accepted-offer-pay.json');
       writeFileSync(proof, JSON.stringify({
-        viewport, name: term.name, person: term.id, assignment: term.assignment,
+        viewport, name: term.name, person: term.id, assignment: term.assignment, initialGrade,
         source: award.offer.source, quote: award.offer.quote, confirmation: award.offer.confirmation,
         award: award.awardId, revision: award.revision, submissionId,
         delivery: line.deliveryId, adoption: line.adoptionId, trial: trial.id,
         withdrawal: withdrawn.revision,
+        cancellation: { action: cancellation.action, revision: cancellation.revision, submissionId: cancellation.submissionId },
+        rejectedFirst: { submissionId: rejectedKey, status: rejected.status(), code: rejection.code, field: rejection.field, receipt: receipt.status(), before, after },
         bookmarks: { trial: trialBookmark, award: awardBookmark, offer: offerBookmark },
         pay: line.amount, covered: line.covered, denominator: trial.calendar.denominator, gross: trial.gross,
       }, null, 2));

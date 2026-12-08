@@ -1,6 +1,6 @@
 import { legal408, location408 } from "./catalog408-journeys";
 import { desktopViewports } from './desktop-viewports.mjs';
-import {openPersonnel} from './app-navigation';
+import { openPersonnel, openRegister } from './app-navigation';
 import { chromium, type Locator } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -625,39 +625,6 @@ test('M04 地点补录与原笔改日遇到真实并发后采用最新来源', a
   await other.close();
 });
 
-async function openRegister(page: Page) {
-  const heading = page.getByRole('heading', {name:'办理记录', exact:true});
-  if (new URL(page.url()).pathname === '/personnel/actions') {
-    await expect(heading).toBeVisible();
-    return;
-  }
-  const desktop = page.getByRole('button', { name: '切换应用', exact: true });
-  if (await desktop.isVisible()) {
-    const transactions = page.getByRole('button', { name: '人事事务', exact: true });
-    if (!(await transactions.isVisible())) {
-      await desktop.click();
-      await page.getByRole('menuitem', { name: '人员', exact: true }).click();
-      await expect(page.getByRole('heading', { name: /^(人员|办理记录)$/ }).first()).toBeVisible();
-      if (new URL(page.url()).pathname === '/personnel/actions') {
-        await expect(heading).toBeVisible();
-        return;
-      }
-    }
-    await transactions.focus();
-    await page.keyboard.press('Enter');
-    const register = page.getByRole('menuitem', { name: '办理记录', exact: true });
-    await register.focus();
-    await page.keyboard.press('Enter');
-  } else {
-    await page.getByRole('button', { name: '打开导航', exact: true }).click();
-    const personnel = page.locator('#navigation-drawer').getByRole('button', { name: '人员', exact: true }).first();
-    if ((await personnel.getAttribute('aria-expanded')) !== 'true') await personnel.click();
-    const transactions = page.getByRole('button', { name: '人事事务', exact: true });
-    if ((await transactions.getAttribute('aria-expanded')) !== 'true') await transactions.click();
-    await page.getByRole('button', { name: '办理记录', exact: true }).click();
-  }
-  await expect(heading).toBeVisible();
-}
 async function registerJourney(page: Page, sample: Awaited<ReturnType<typeof seed>>) {
   const { locations, hire } = await hireAtLocation(page, sample);
   const view = await request(

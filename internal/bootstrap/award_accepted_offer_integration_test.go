@@ -31,7 +31,7 @@ func issuePayOffer(x *payrollCase, quote planBody) *offeredPay {
 	issued := x.b.call("POST", "/api/v1/recruiting/offers", planBody{"operation": "issue", "businessDate": "2027-01-01", "basis": "原通知写有四千八元", "terms": terms}, foundation.NewID(), 200)
 	hired := &offeredPay{payrollCase: x, person: person, offer: issued["id"].(string), quoteGrant: foundation.NewID()}
 	hired.grantQuote()
-	hired.acceptAndHire(issued["version"].(string))
+	hired.acceptAndHire(issued["version"].(string), "2027-01-03")
 	return hired
 }
 
@@ -43,22 +43,22 @@ func (h *offeredPay) revokeQuote() {
 	h.sample.h.policy("DELETE FROM access.offer_grant WHERE instance_id=$1 AND grant_id=$2", h.f.instance, h.quoteGrant)
 }
 
-func (h *offeredPay) acceptAndHire(version string) {
+func (h *offeredPay) acceptAndHire(version, day string) {
 	h.t.Helper()
 	path := "/api/v1/recruiting/offers/" + h.offer
-	accepted := h.b.call("POST", path+"/changes", planBody{"operation": "accept", "businessDate": "2027-01-03", "basis": "本人确认原录用通知", "expected": version}, foundation.NewID(), 200)
+	accepted := h.b.call("POST", path+"/changes", planBody{"operation": "accept", "businessDate": day, "basis": "本人确认原录用通知", "expected": version}, foundation.NewID(), 200)
 	h.acceptance = accepted["version"].(string)
-	binding := h.b.call("GET", path+"/hire-handoff?sourceVersion="+h.acceptance, nil, "", 200)["binding"]
-	h.hire = h.b.call("POST", path+"/hire", binding, foundation.NewID(), 200)
+	preview := h.b.call("GET", path+"/hire-handoff?sourceVersion="+h.acceptance+"&grade="+h.grade, nil, "", 200)
+	if preview["canHire"] != true || preview["binding"] == nil {
+		h.t.Fatal("所选职级未得到可提交的入职安排", preview)
+	}
+	h.hire = h.b.call("POST", path+"/hire", preview["binding"], foundation.NewID(), 200)
 	x := *h.payrollCase
 	x.id = h.hire["assignment"].(string)
 	x.pay = "/api/v1/compensation/assignments/" + x.id + "/base-pay"
 	x.term = payrollAPI + "/assignments/" + x.id
 	x.sample.person = h.person
 	h.payrollCase = &x
-	root := "/api/v1/assignments/" + x.id
-	view := h.b.call("GET", root+"?businessAt="+offerArrival, nil, "", 200)
-	h.b.call("POST", root+"/grade-records", planBody{"businessDate": offerArrival, "expectedSourceVersion": view["sourceVersion"], "grade": x.grade, "notice": "录用联验任职职级"}, foundation.NewID(), 200)
 	h.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", h.f.instance, h.b.subject, x.id)
 }
 
@@ -238,11 +238,18 @@ func TestAcceptedOfferInAwardAndPayroll(t *testing.T) {
 		t.Fatal("首次保存前撤去报价权仍产生新事实")
 	}
 	h.grantQuote()
-	b.call("POST", "/api/v1/employment-actions/"+h.hire["action"].(string)+"/cancel", planBody{"revision": h.hire["revision"], "reason": "合成人取消未来入职"}, foundation.NewID(), 200)
+	cancelled := b.call("POST", "/api/v1/employment-actions/"+h.hire["action"].(string)+"/cancel", planBody{"revision": h.hire["revision"], "reason": "合成人取消未来入职"}, foundation.NewID(), 200)
 	afterCancel := h.counts()
-	if denied := b.call("POST", h.pay, draft, unsavedKey, 422); denied["field"] != "effectiveDate" {
+	denied := b.call("POST", h.pay, draft, unsavedKey, 422)
+	if denied["field"] != "effectiveDate" {
 		t.Fatal("已撤销的任职仍可办理首次定薪", denied)
 	}
+	afterRejection := h.counts()
+	if afterRejection != afterCancel {
+		t.Fatal("撤销后拒绝首次定薪产生了新事实", afterCancel, afterRejection)
+	}
+	b.call("GET", "/api/v1/compensation/award-receipts/"+unsavedKey, nil, "", 404)
+	t.Logf("撤销办理 %v/%v，定薪新号 %s，422 %v/%v；核定、录用采用、确认、回执、下发、工资采用：拒绝前 %v，拒绝后 %v", cancelled["action"], cancelled["revision"], unsavedKey, denied["code"], denied["field"], afterCancel, afterRejection)
 	checkSource(b.call("GET", original, nil, "", 200))
 	checkTrial()
 	h.revokeQuote()
@@ -254,8 +261,12 @@ func TestAcceptedOfferInAwardAndPayroll(t *testing.T) {
 		t.Fatal("撤销后拒绝新办或读取原件产生新事实")
 	}
 	other := *h
-	latest := b.call("GET", "/api/v1/recruiting/offers/"+h.offer, nil, "", 200)
-	other.acceptAndHire(latest["version"].(string))
+	offerPath := "/api/v1/recruiting/offers/" + h.offer
+	latest := b.call("GET", offerPath, nil, "", 200)
+	const nextArrival = "2027-02-02"
+	rescheduled := b.call("POST", offerPath+"/changes", planBody{"operation": "reschedule", "expected": latest["version"], "businessDate": "2027-01-04",
+		"basis": "双方重新约定二月二日到岗", "dates": planBody{"arrival": nextArrival, "reserveFrom": "2027-01-01"}}, foundation.NewID(), 200)
+	other.acceptAndHire(rescheduled["version"].(string), "2027-01-05")
 	if other.id == h.id || other.hire["action"] == h.hire["action"] || other.acceptance == h.acceptance {
 		t.Fatal("再次接受和入职未产生独立的原件")
 	}
@@ -269,7 +280,7 @@ func TestAcceptedOfferInAwardAndPayroll(t *testing.T) {
 	if paid["amount"] != "4800.00" || paid["offer"].(planBody)["confirmation"] != nil {
 		t.Fatal("折算后等额误记了差异", paid)
 	}
-	other.membership(group, offerArrival, "再次入职按本岗计薪", "")
+	other.membership(group, nextArrival, "再次入职按本岗计薪", "")
 	other.recover()
 	nextTrial := other.run(period, foundation.NewID())
 	if nextTrial["gross"] != "2400.00" {
