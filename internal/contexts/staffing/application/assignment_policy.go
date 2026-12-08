@@ -173,3 +173,9 @@ func HireTargetLabel(ctx context.Context, u Unit, field string, source PositionS
 func JobGradeVisible(ctx context.Context, u Unit, source PositionSource, day string) (bool, error) {
 	return positionRead(ctx, u, "jobId", source, day, true, true)
 }
+
+// HireGradeSourceVisible checks current disclosure rights without reapplying current
+// eligibility rules to a previously recorded selection.
+func HireGradeSourceVisible(ctx context.Context, u Unit, field string, source PositionSource, day string) (bool, error) {
+	return positionRead(ctx, u, field, source, day, true, field == "jobId")
+}

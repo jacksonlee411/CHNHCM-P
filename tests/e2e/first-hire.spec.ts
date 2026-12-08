@@ -2066,15 +2066,39 @@ async function offerHireJourney(page:Page,sample:Awaited<ReturnType<typeof seed>
     await page.getByLabel(/办理依据/).fill('本人接受新的到岗日');await button('保存').click();
     await expect(page.getByText('已接受',{exact:true})).toBeVisible();
     expect(await usage(arrival)).toEqual([1,0]);
-    await page.locator('.record-control-actions').getByRole('button',{name:'按录用办理入职',exact:true}).focus();await page.keyboard.press('Enter');
+    const grade = page.getByRole('combobox', { name: '个人职级' });
+    const hire = page.locator('.record-control-actions').getByRole('button', { name: '按录用办理入职', exact: true });
+    const releaseGrade = await holdRead(page, u => u.pathname.endsWith('/hire-handoff') && u.searchParams.get('grade') === position.grade.id);
+    try {
+      await grade.fill(position.grade.name);
+      await expect(hire).toBeDisabled();
+      await expect(page.getByRole('option', { name: position.grade.name, exact: true })).toBeVisible();
+      await grade.press('ArrowDown');
+      await grade.press('Enter');
+      await expect(grade).toHaveValue(position.grade.name);
+      await expect(hire).toBeDisabled();
+    } finally {
+      releaseGrade();
+    }
+    await expect(hire).toBeEnabled();
+    const saved = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/hire'));
+    await hire.focus(); await page.keyboard.press('Enter');
+    const response = await saved;
+    expect(response.status()).toBe(200);
+    const receipt = await response.json();
+    const original = await request(page, 'GET', '/api/v1/employment-actions/' + receipt.action);
+    expect(original.body.sources.grade.id).toBe(position.grade.id);
+    expect(original.body.sources.offer.number).toBe(number);
     await expect(page.getByText('已入职',{exact:true})).toBeVisible();
     await page.getByRole('link',{name:'查看入职任职'}).click();
     await expect(page.getByText(position.name+' · 占编',{exact:true})).toBeVisible();
+    await expect(page.getByText(position.grade.name, {exact:true})).toBeVisible();
     expect(await usage('2027-04-30')).toEqual([1,0]);expect(await usage(arrival)).toEqual([0,1]);
     await button('入职 · '+arrival).click();
     await page.getByRole('link',{name:number,exact:true}).click();
     await expect(page.getByText('已接受',{exact:true})).toBeVisible();
     await expect(button('按录用办理入职')).toHaveCount(0);
+    await expect(grade).toHaveCount(0);
     await openRegister(page);
     const oldLinks = page.locator('a[data-object-link]');
     await expect(oldLinks.first()).toBeVisible();
@@ -2105,6 +2129,10 @@ async function offerHireJourney(page:Page,sample:Awaited<ReturnType<typeof seed>
     await button('保存').click();
     await button('查看撤销依据').click();await expect(page.getByText('本人已在到岗前撤回',{exact:true})).toBeVisible();
     expect(await usage(arrival)).toEqual([0,0]);
+    const adopted = await request(page, 'GET', '/api/v1/employment-actions/' + receipt.action + '?adoptedRef=' + receipt.revision);
+    expect(adopted.body.sources.grade).toEqual(original.body.sources.grade);
+    expect(adopted.body.sources.offer).toEqual(original.body.sources.offer);
+    console.log('录用入职及撤销原件', JSON.stringify({ offer: number, action: receipt.action, revision: receipt.revision, assignment: receipt.assignment, grade: position.grade.id }));
     await page.goto(currentOffer);await expect(page.getByText('已发出',{exact:true})).toBeVisible();
     await button('重新预留').click();
     await date('业务日期','2027-04-15');
@@ -2119,6 +2147,49 @@ for(const [width,height] of desktopViewports){
   });
 }
 test('T06 已接受录用转入职与未来撤销 原生200%',async()=>{await native200(offerHireJourney)});
+
+test('T06 空职级入职后真实补录阻止撤销原入职', async ({page}) => {
+  test.setTimeout(170000);
+  await signIn(page);
+  const sample = await seed(page);
+  const button = (name: string) => page.getByRole('button', {name, exact:true});
+  await withCountedPolicies(page, async () => {
+    const {position} = await recruitingJourney(page, sample);
+    await expect(page.getByRole('combobox', {name:'个人职级'})).toHaveValue('');
+    const hired = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/hire'));
+    await button('按录用办理入职').click();
+    const receipt = await (await hired).json();
+    await page.getByRole('link', {name:'查看入职任职'}).click();
+    await expect(page.getByText(position.name + ' · 占编', {exact:true})).toBeVisible();
+    await button('新增记录').click();
+    await page.getByRole('combobox', {name:/办理类型/}).click();
+    await page.getByRole('option', {name:'补录实际职级', exact:true}).click();
+    const date = page.getByRole('textbox', {name:/^生效日期/});
+    await date.fill('2027-05-01'); await date.press('Tab');
+    await page.getByRole('combobox', {name:/^实际任职级/}).fill(position.grade.name);
+    await page.getByRole('option', {name:position.grade.name, exact:true}).click();
+    await page.getByLabel(/原职级任用依据/).fill('该人员另有一份实际职级任用通知');
+    const later = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/grade-records'));
+    await button('保存').click();
+    const posted = await later;
+    expect(posted.status()).toBe(200);
+    await expect(page.getByText(position.grade.name, {exact:true})).toBeVisible();
+    await openRegister(page);
+    const person = page.getByRole('textbox', {name:'姓名或人员编号'});
+    await person.fill(sample.name); await person.press('Enter');
+    await page.locator('a[data-object-link]').filter({hasText:'入职'}).click();
+    await page.getByRole('link', {name:'撤销未来入职'}).click();
+    await page.getByRole('textbox', {name:/^撤销说明/}).fill('核对已有后续原件的未来入职');
+    const refused = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/' + receipt.action + '/cancel'));
+    await button('保存').click();
+    const response = await refused;
+    expect(response.status()).toBe(409);
+    expect((await response.json()).code).toBe('HIRE_DEPENDENCIES');
+    const original = await request(page, 'GET', '/api/v1/employment-actions/' + receipt.action);
+    expect(original.body.sources.grade).toBeUndefined();
+    console.log('真实后续办理保留', JSON.stringify({hire:receipt.action, later:(await posted.json()).action, result:409}));
+  }, ['hire']);
+});
 
 test('M04 采用录用的跨页返回按招聘和人事原件的现权读取', async ({page, browser}) => {
   test.setTimeout(180000);
@@ -2151,6 +2222,7 @@ test('M04 采用录用的跨页返回按招聘和人事原件的现权读取', a
       const source = screen.getByRole('link',{name:number,exact:true});
       await source.click();
       await expect(screen.getByText('已接受',{exact:true})).toBeVisible();
+      await expect(screen.getByRole('combobox', {name:'个人职级'})).toHaveCount(0);
       const adopted = screen.url();
       const offerPath = '/api/v1/recruiting/offers/'+new URL(adopted).pathname.split('/').pop();
       const actionPath = '/api/v1/employment-actions/'+new URL(original).pathname.split('/').pop();

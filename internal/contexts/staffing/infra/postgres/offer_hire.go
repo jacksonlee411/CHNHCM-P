@@ -3,9 +3,11 @@ package postgres
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 
 	recruit "chnhcm.local/chnhcm/internal/contexts/recruiting/public"
+	app "chnhcm.local/chnhcm/internal/contexts/staffing/application"
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
 	staff "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -78,7 +80,7 @@ func offerBinding(v recruit.Offer) h.OfferHireCommand {
 	return cmd
 }
 func offerHireInput(in h.OfferHireCommand) h.Hire {
-	return h.Hire{Person: in.Person, Employer: in.Employer, Arrival: in.Arrival, LastDay: in.LastDay, Position: in.Position, Department: in.Department, Job: in.Job, Notice: "已接受的招聘录用", Expected: in.Expected}
+	return h.Hire{Person: in.Person, Employer: in.Employer, Arrival: in.Arrival, LastDay: in.LastDay, Position: in.Position, Department: in.Department, Job: in.Job, Notice: "已接受的招聘录用", Grade: in.Grade, Expected: in.Expected}
 }
 func offerWork(ctx context.Context, v recruit.Offer) context.Context {
 	return context.WithValue(ctx, offerContext{}, offerAdmission{v, recruit.HandoffRef{Offer: v.ID, Version: v.Version, Number: v.Number}})
@@ -150,8 +152,8 @@ func (u *unit) visibleHandoff(ctx context.Context, v recruit.Offer) (out h.Offer
 	}
 	return
 }
-func (st *Store) OfferHireState(ctx context.Context, c f.Credentials, id, version string) (out h.OfferHireState, err error) {
-	if !f.ValidID(id) || !f.ValidID(version) {
+func (st *Store) OfferHireState(ctx context.Context, c f.Credentials, id, version, grade string) (out h.OfferHireState, err error) {
+	if !f.ValidID(id) || !f.ValidID(version) || (grade != "" && !f.ValidID(grade)) {
 		return out, f.Fail(400, "OFFER_INPUT", "请核对原录用及版本")
 	}
 	err = st.within(ctx, c, false, true, func(u *unit) error {
@@ -163,8 +165,8 @@ func (st *Store) OfferHireState(ctx context.Context, c f.Credentials, id, versio
 		if e != nil || !out.CanHire {
 			return e
 		}
-		input := offerHireInput(*out.Binding)
-		p, e := u.prepareHire(offerWork(ctx, v), input, true)
+		out.Binding.Grade = grade
+		p, e := u.prepareOfferArrangement(ctx, v, *out.Binding)
 		if e != nil {
 			return e
 		}
@@ -174,9 +176,23 @@ func (st *Store) OfferHireState(ctx context.Context, c f.Credentials, id, versio
 			out.Binding = nil
 			return nil
 		}
-		if e = checkOfferHire(v, input, p); e != nil {
+		rules, e := u.offerGradeRules(ctx, p, false)
+		var fault *f.Fault
+		if e != nil && !(errors.As(e, &fault) && fault.Status == 403 && grade == "") {
 			return e
 		}
+		out.CanChooseGrade = e == nil
+		periods, e := u.adoptOfferGrade(ctx, &p, rules, grade)
+		if errors.As(e, &fault) && fault.Code == "ASSIGNMENT_GRADE" {
+			out.CanHire = false
+			out.GradeIssue = fault.Message
+			out.Binding = nil
+			return nil
+		}
+		if e != nil {
+			return e
+		}
+		out.Binding.GradePeriods = periods
 		out.Binding.Expected = p.Adoption
 		return nil
 	})
@@ -184,7 +200,7 @@ func (st *Store) OfferHireState(ctx context.Context, c f.Credentials, id, versio
 }
 func (st *Store) HireFromOffer(ctx context.Context, c f.Credentials, id, key string, in h.OfferHireCommand) (h.Receipt, error) {
 	return st.employmentCommand(ctx, c, key, []any{"offer-hire", id, in}, func(u *unit) (employmentResult, error) {
-		if !f.ValidID(id) || !f.ValidID(in.Version) || !f.ValidID(in.Person) {
+		if !f.ValidID(id) || !f.ValidID(in.Version) || !f.ValidID(in.Person) || (in.Grade != "" && !f.ValidID(in.Grade)) {
 			return employmentResult{}, f.Fail(400, "OFFER_INPUT", "请核对原录用及人员")
 		}
 		if e := lock(ctx, u.tx, false, "staffing.hire.person", st.Instance, in.Person); e != nil {
@@ -196,8 +212,8 @@ func (st *Store) HireFromOffer(ctx context.Context, c f.Credentials, id, key str
 			return employmentResult{}, e
 		}
 		binding := in
-		binding.Expected = nil
-		if v.Status != "accepted" || binding != offerBinding(v) {
+		binding.Expected, binding.Grade, binding.GradePeriods = nil, "", nil
+		if v.Status != "accepted" || !reflect.DeepEqual(binding, offerBinding(v)) {
 			return employmentResult{}, f.Fail(409, "OFFER_HANDOFF", "人员、用人单位、到岗日或任用安排与已接受录用不符")
 		}
 		if e = u.requireEmployment(ctx, "hire", v.Person, v.Employer, in.Department); e != nil {
@@ -208,13 +224,36 @@ func (st *Store) HireFromOffer(ctx context.Context, c f.Credentials, id, key str
 			return employmentResult{}, e
 		}
 		if state.Result != nil {
-			return employmentResult{action: state.Result.Action, revision: state.Result.Revision, reused: true}, nil
+			return u.reuseOfferHire(ctx, v, *state.Result, in)
 		}
 		if !state.CanHire {
 			return employmentResult{}, f.Fail(409, "OFFER_HANDOFF", "原录用或预留已变化，请先核实当前交接")
 		}
-		hire := offerHireInput(in)
-		result, e := u.createHire(offerWork(ctx, v), hire)
+		p, e := u.prepareOfferArrangement(ctx, v, in)
+		if e != nil {
+			return employmentResult{}, e
+		}
+		if len(p.Missing) > 0 {
+			return employmentResult{}, f.Fail(409, "HIRE_IDENTITY", "请先补齐入职所需资料")
+		}
+		var rules []offerGradeRule
+		if in.Grade != "" {
+			if in.Expected == nil || in.Expected.Grade == nil || len(in.GradePeriods) == 0 {
+				return employmentResult{}, f.Fail(409, "ASSIGNMENT_CHANGED", "请重新核对所选职级及适用期间")
+			}
+			rules, e = u.offerGradeRules(ctx, p, true)
+			if e != nil {
+				return employmentResult{}, e
+			}
+		}
+		periods, e := u.adoptOfferGrade(ctx, &p, rules, in.Grade)
+		if e != nil {
+			return employmentResult{}, e
+		}
+		if !slices.Equal(in.GradePeriods, periods) || (in.Expected != nil && !reflect.DeepEqual(in.Expected.Grade, p.Adoption.Grade)) {
+			return employmentResult{}, assignmentConflict()
+		}
+		result, e := u.savePreparedHire(offerWork(ctx, v), offerHireInput(in), p)
 		if e != nil {
 			return employmentResult{}, e
 		}
@@ -229,6 +268,67 @@ func (st *Store) HireFromOffer(ctx context.Context, c f.Credentials, id, key str
 		_, e = u.tx.Exec(ctx, `INSERT INTO staffing.hired_offer VALUES($1,$2,$3,$4,$5,$6)`, st.Instance, id, v.Version, converted, result.action, result.revision)
 		return result, e
 	})
+}
+
+func (u *unit) requireOfferGradeSource(ctx context.Context, field, id, day string) error {
+	sources, err := u.PositionSources(ctx, field, []string{id}, false)
+	if err != nil {
+		return err
+	}
+	if len(sources) != 1 {
+		return gradeUnavailable()
+	}
+	visible, err := app.HireGradeSourceVisible(ctx, u, field, sources[0], day)
+	if err == nil && !visible {
+		return f.Fail(403, "ASSIGNMENT_GRADE_READ", "无权读取本笔入职的职级来源")
+	}
+	return err
+}
+
+// Competing submissions compare the immutable hire revision even after later grade changes.
+func (u *unit) reuseOfferHire(ctx context.Context, v recruit.Offer, original h.ActionRef, in h.OfferHireCommand) (employmentResult, error) {
+	term, err := hireDates(in.Arrival, in.LastDay)
+	if err != nil {
+		return employmentResult{}, err
+	}
+	if in.Grade != "" {
+		if err := u.requireOfferGradeSource(ctx, "gradeId", in.Grade, in.Arrival); err != nil {
+			return employmentResult{}, err
+		}
+	}
+	for _, seg := range v.Segments {
+		if !seg.Overlaps(term) {
+			continue
+		}
+		department := seg.DepartmentID
+		if department == "" {
+			department = in.Department
+		}
+		if err = u.requireEmployment(ctx, "hire", v.Person, v.Employer, department); err != nil {
+			return employmentResult{}, err
+		}
+		if in.Grade != "" {
+			job := seg.JobID
+			if job == "" {
+				job = in.Job
+			}
+			if err := u.requireOfferGradeSource(ctx, "jobId", job, max(seg.From, term.From)); err != nil {
+				return employmentResult{}, err
+			}
+		}
+	}
+	var grade string
+	err = u.tx.QueryRow(ctx, `SELECT coalesce(fact_grade_id::text,'') FROM staffing.action_hire_evidence WHERE instance_id=$1 AND action_id=$2 AND revision=$3 AND is_object`, u.store.Instance, original.Action, original.Revision).Scan(&grade)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return employmentResult{}, assignmentConflict()
+	}
+	if err != nil {
+		return employmentResult{}, err
+	}
+	if in.Grade != grade {
+		return employmentResult{}, f.Fail(409, "OFFER_HANDOFF", "该录用已按另一份入职选择办理，请核对原入职")
+	}
+	return employmentResult{action: original.Action, revision: original.Revision, reused: true}, nil
 }
 func (u *unit) cancelAdoptedOffer(ctx context.Context, original, action, revision, day string) error {
 	var ref recruit.HandoffRef
