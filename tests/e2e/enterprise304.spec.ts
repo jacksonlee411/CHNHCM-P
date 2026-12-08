@@ -40,6 +40,8 @@ async function reset(page: Page) {
   d = (await request(page, 'GET', path)).body;
   const result = await request(page, 'POST', path + '/records/' + d.timeline[0].recordId + '/correct', { expectedSourceVersion: d.headSourceVersion, expectedRecordRevision: d.timeline[0].revision, newEffectiveDate: '1900-01-01', changes: { name: '本地验证企业' } }, randomUUID());
   expect(result.status).toBe(200);
+  // Leave the old document before listening for the new entry's context response.
+  await page.goto('about:blank');
   const [entry] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/enterprise/context'),
     page.goto(base),

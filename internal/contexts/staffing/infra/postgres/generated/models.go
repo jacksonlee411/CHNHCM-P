@@ -4004,6 +4004,9 @@ type RecruitingPublishedTerm struct {
 	ReservationRequired    pgtype.Bool
 	PersonName             pgtype.Text
 	EmployerName           pgtype.Text
+	QuoteAmount            pgtype.Text
+	QuoteCurrency          pgtype.Text
+	QuoteFrequency         pgtype.Text
 }
 
 type StaffingActionExitEvidence struct {

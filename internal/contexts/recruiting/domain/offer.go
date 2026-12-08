@@ -2,6 +2,7 @@ package domain
 
 import (
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -9,6 +10,19 @@ import (
 
 type Terms struct {
 	Number, Person, Employer, Department, Job, Position, Arrival, ReserveFrom, LastDay string
+}
+
+var quoteAmount = regexp.MustCompile(`^(0|[1-9][0-9]*)(\.[0-9]+)?$`)
+var quoteCurrency = regexp.MustCompile(`^[A-Z]{3}$`)
+
+func ValidateQuote(amount, currency, frequency string) error {
+	if quoteAmount.MatchString(amount) && quoteCurrency.MatchString(currency) {
+		switch frequency {
+		case "MONTH", "YEAR", "DAY", "HOUR", "ONCE":
+			return nil
+		}
+	}
+	return f.Fail(400, "OFFER_QUOTE", "请核对录用报价的金额、三位币种代码和计付频率")
 }
 
 func ValidateTerms(t Terms) (f.Period, error) {

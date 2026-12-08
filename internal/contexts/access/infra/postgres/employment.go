@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"github.com/jackc/pgx/v5"
+	"time"
 )
 
 // EmploymentAllowed evaluates one complete scoped grant. A blank organization
@@ -114,18 +115,28 @@ func InitializeEmployment(ctx context.Context, tx pgx.Tx, instance, actor string
 	if err = tx.QueryRow(ctx, "SELECT to_regclass('access.offer_fixture') IS NOT NULL").Scan(&ready); err != nil || !ready {
 		return err
 	}
+	// Only a newly provisioned development registrar receives the explicit field grant.
+	// Initializer replay preserves the actual grants of an existing principal.
 	_, err = tx.Exec(ctx, `WITH seeded AS (INSERT INTO access.offer_fixture VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING *)
         INSERT INTO access.offer_grant(instance_id,principal_id,action)
-        SELECT instance_id,principal_id,x FROM seeded CROSS JOIN unnest(ARRAY['read','issue','accept','reserve','release']) x`, instance, actor)
+        SELECT instance_id,principal_id,x FROM seeded CROSS JOIN unnest(ARRAY['read','issue','accept','reserve','release','read_quote']) x
+        WHERE x<>'read_quote' OR EXISTS (SELECT FROM pg_constraint WHERE conrelid='access.offer_grant'::regclass AND conname='offer_grant_scoped_action')`, instance, actor)
 	return err
 }
 
 func (s *Store) OfferAllowed(ctx context.Context, tx pgx.Tx, actor, action, person, employer, department string, candidate bool) (bool, error) {
 	var ok bool
-	e := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM access.offer_grant WHERE instance_id=$1 AND principal_id=$2 AND action=$3
+	var expires *time.Time
+	e := tx.QueryRow(ctx, `SELECT count(*)>0,CASE WHEN bool_or(expires_at IS NULL) THEN NULL ELSE max(expires_at) END
+        FROM access.offer_grant WHERE instance_id=$1 AND principal_id=$2 AND action=$3
         AND (($7 AND $4='') OR person_id IS NULL OR person_id=nullif($4,'')::uuid)
         AND (($7 AND $5='') OR employer_id IS NULL OR employer_id=nullif($5,'')::uuid)
         AND (($7 AND $6='') OR department_id IS NULL OR department_id=nullif($6,'')::uuid)
-        AND (expires_at IS NULL OR expires_at>clock_timestamp()))`, s.Instance, actor, action, person, employer, department, candidate).Scan(&ok)
+        AND (expires_at IS NULL OR expires_at>clock_timestamp())`, s.Instance, actor, action, person, employer, department, candidate).Scan(&ok, &expires)
+	if e == nil && ok && expires != nil {
+		if g, bound := ctx.Value(guardContextKey{}).(*guard); bound && g.p.ID == actor && g.tx.Conn() == tx.Conn() {
+			g.queryChecks = append(g.queryChecks, func(now time.Time) bool { return now.Before(*expires) })
+		}
+	}
 	return ok, e
 }

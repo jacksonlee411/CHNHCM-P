@@ -27,6 +27,15 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 	path := "/api/v1/recruiting/offers"
 	key := f.NewID()
 	db := x.h.f
+	for _, invalid := range []M{{"amount": "4800.00", "currency": "CNY"}, {"amount": "-1", "currency": "CNY", "frequency": "MONTH"},
+		{"amount": "4.8e3", "currency": "CNY", "frequency": "MONTH"}, {"amount": "4800.00", "currency": "元", "frequency": "MONTH"}} {
+		terms["quote"] = invalid
+		b.call("POST", path, doc, key, 400)
+	}
+	delete(terms, "quote")
+	if db.scalar("SELECT count(*) FROM recruiting.offer_submission") != 0 || db.scalar("SELECT count(*) FROM recruiting.offer_revision") != 0 {
+		t.Fatal("不完整或无效报价留下成功回执或录用修订")
+	}
 	usage := func(day string) M {
 		return b.call("GET", "/api/v1/positions/"+position+"/replenishment?businessAt="+day, nil, "", 200)
 	}

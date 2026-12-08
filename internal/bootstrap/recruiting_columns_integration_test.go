@@ -83,9 +83,29 @@ func TestRecruitingPublishedTermsUpgrade(t *testing.T) {
 			WHEN(OLD.adoption ? 'from') EXECUTE FUNCTION recruiting.skip_old_reservation()`)
 	refuse("offer_segment.adoption=1")
 	exec("DROP TRIGGER skip_old_reservation ON recruiting.offer_segment; DROP FUNCTION recruiting.skip_old_reservation()")
+	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(version string) bool { return version <= "00111" })))
+	init := bootstrap.InitInput{Instance: instance, EnterpriseCode: "QUOTE", EnterpriseName: "录用升级对照", Start: "2020-01-01",
+		Login: "admin", Password: f.NewID(), EmploymentFixture: true, PersonalProfileFixture: true, HireIdentityFixture: true, PersonnelProfile: "registrar"}
+	must(t, bootstrap.Initialize(ctx, pool, init))
+	type grantInventory struct{ general, quote int }
+	grants := func() grantInventory {
+		t.Helper()
+		var counts grantInventory
+		must(t, pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE action='read'),count(*) FILTER (WHERE action='read_quote')
+			FROM access.offer_grant WHERE instance_id=$1`, instance).Scan(&counts.general, &counts.quote))
+		return counts
+	}
+	before := grants()
+	if before.general == 0 || before.quote != 0 {
+		t.Fatal("旧库录用权限前置不符", before)
+	}
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
+		must(t, bootstrap.Initialize(ctx, pool, init))
+		if grants() != before {
+			t.Fatal("升级或初始化重放改变既有报价读权")
+		}
 		if !reflect.DeepEqual(original, read(true)) {
 			t.Fatal("issued form, amended form or original reservation differs")
 		}

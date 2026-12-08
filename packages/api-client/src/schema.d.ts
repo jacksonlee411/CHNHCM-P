@@ -5813,6 +5813,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recruiting/offers/{id}/hire-grade-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["offerHireGradeOptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recruiting/offers/{id}/hire": {
         parameters: {
             query?: never;
@@ -9117,7 +9133,14 @@ export interface components {
         CompensationRateChanges: {
             items: components["schemas"]["CompensationRateChange"][];
         };
+        OfferPayQuote: {
+            amount: string;
+            currency: string;
+            /** @enum {string} */
+            frequency: "MONTH" | "YEAR" | "DAY" | "HOUR" | "ONCE";
+        };
         OfferTerms: {
+            quote?: components["schemas"]["OfferPayQuote"];
             number: string;
             /** Format: uuid */
             person: string;
@@ -9161,11 +9184,13 @@ export interface components {
             status: string;
             /** Format: date */
             businessDate: string;
-            basis: string;
+            basis?: string;
             /** Format: date-time */
             recordedAt: string;
         };
         RecruitingOffer: {
+            canReadQuote: boolean;
+            quote?: components["schemas"]["OfferPayQuote"];
             /** Format: uuid */
             id: string;
             number: string;
@@ -9195,7 +9220,7 @@ export interface components {
             status: string;
             /** Format: date */
             businessDate: string;
-            basis: string;
+            basis?: string;
             /** Format: date-time */
             recordedAt: string;
             segments?: components["schemas"]["AssignmentSegment"][];
@@ -9474,9 +9499,30 @@ export interface components {
             job: string;
             /** Format: uuid */
             position?: string;
+            /** Format: uuid */
+            grade?: string;
+            gradePeriods?: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                until?: string;
+                grade: components["schemas"]["AssignmentGrade"];
+            }[];
             expected?: components["schemas"]["HireAdoption"];
         };
+        OfferGradeOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Grade code when authorized for current and history reads */
+            code?: string;
+            /** @description Another eligible grade has the same displayed arrival name */
+            duplicateName?: boolean;
+        };
         OfferHireState: {
+            canChooseGrade?: boolean;
+            gradeIssue?: string;
+            selectedGrade?: components["schemas"]["OfferGradeOption"];
             canHire: boolean;
             binding?: components["schemas"]["OfferHireCommand"];
             missing?: string[];
@@ -30073,6 +30119,7 @@ export interface operations {
         parameters: {
             query: {
                 sourceVersion: string;
+                grade?: string;
             };
             header?: never;
             path: {
@@ -30089,6 +30136,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfferHireState"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    offerHireGradeOptions: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    version: string;
+                    search?: string;
+                    page: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Eligible personal grades for this accepted offer and term */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["OfferGradeOption"][];
+                        hasMore: boolean;
+                    };
                 };
             };
             /** @description Unavailable */

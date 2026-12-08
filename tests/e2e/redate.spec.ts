@@ -53,7 +53,13 @@ test('唯一首条后移到未来显示未生效，原来源仍启用',async({pa
 test('停用和恢复改日保留独立快照，非法后继拒绝并定位新日期',async({page})=>{
  await open(page);await create(page);await life(page,'DEACTIVATE','2026-04-01');await life(page,'REACTIVATE','2026-08-01');const old=await read(page);
  await select(page,'2026-04-01');await enter(page);await page.getByLabel('生效日期').and(page.locator('input')).fill('2026-03-01');await readyToSave(page);await save(page);expect((await read(page,'2026-03-15')).selectedRecord.state).toBe('inactive');
- await select(page,'2026-08-01');await enter(page);await page.getByLabel('生效日期').and(page.locator('input')).fill('2026-09-01');await readyToSave(page);await save(page);expect((await read(page,'2026-08-15')).selectedRecord.state).toBe('inactive');expect((await read(page,'2026-09-01')).selectedRecord.name).toBe('乙');expect((await read(page,'2026-08-15',old.headSourceVersion)).selectedRecord.name).toBe('乙');
+ await select(page,'2026-08-01');
+ const recoveryDay = page.getByRole('button', { name: '2026-08-01', exact: true });
+ await expect(recoveryDay).toHaveAttribute('aria-current', 'date');
+ const recordInfo = page.locator('.object-detail-section').filter({ has: page.getByRole('heading', { name: '记录信息', exact: true }) });
+ await expect(recordInfo.getByText('2026-08-01', { exact: true })).toBeVisible();
+ await expect(recordInfo.getByText('重新启用', { exact: true })).toBeVisible();
+ await enter(page);await page.getByLabel('生效日期').and(page.locator('input')).fill('2026-09-01');await readyToSave(page);await save(page);expect((await read(page,'2026-08-15')).selectedRecord.state).toBe('inactive');expect((await read(page,'2026-09-01')).selectedRecord.name).toBe('乙');expect((await read(page,'2026-08-15',old.headSourceVersion)).selectedRecord.name).toBe('乙');
  await enter(page);await page.getByLabel('生效日期').and(page.locator('input')).fill('2026-02-01');await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.getByLabel('生效日期').and(page.locator('input'))).toBeFocused();await expect(page.getByRole('button',{name:'保存',exact:true})).toBeEnabled();await expect(page.getByLabel('生效日期').and(page.locator('input'))).toHaveValue('2026-02-01');
 });
 

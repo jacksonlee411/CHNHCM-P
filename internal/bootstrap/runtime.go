@@ -537,7 +537,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,111)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,112)::bigint)
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,111)::bigint))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
             -- Keep each released job and position stage with the independently delivered F, classification and purpose migrations.
@@ -679,6 +680,13 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             WHERE (109=ANY(versions))<>EXISTS (SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel)
               AND tgname=name AND tgenabled='O' AND tgdeferrable AND tginitdeferred))
           AND (111=ANY(versions))=(to_regprocedure('access.read_subject_grants(uuid,uuid)') IS NOT NULL)
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['quote_amount','quote_currency','quote_frequency']) col
+            WHERE (112=ANY(versions))<>EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('recruiting.published_terms')
+                AND attname=col AND atttypid='text'::regtype AND NOT attisdropped))
+          AND NOT EXISTS (SELECT FROM (VALUES ('recruiting.published_terms','complete_offer_quote'),
+                ('access.offer_grant','offer_grant_scoped_action')) c(rel,name)
+            WHERE (112=ANY(versions))<>EXISTS(SELECT FROM pg_constraint
+                WHERE conrelid=to_regclass(rel) AND conname=name AND contype='c' AND convalidated))
           AND (58=ANY(versions) AND NOT 109=ANY(versions))=EXISTS (SELECT FROM pg_attribute
             WHERE attrelid=to_regclass('access.grant_revision') AND attname='command' AND atttypid='jsonb'::regtype AND NOT attisdropped)
           AND NOT EXISTS (SELECT FROM (VALUES ('access.salary_selection','plan_mode','text'),
