@@ -35845,6 +35845,42 @@
         ],
         "limitations": [
           "本次仅交付实施建议与工程评审。新增业务与容量读数需在实际候选及相应原单另验。"
+        ],
+        "follow_up": "docs/verification/319-branch-dispatch.md"
+      },
+      {
+        "path": "docs/verification/319-branch-dispatch.md",
+        "related_documents": ["CHNHCM-319", "CHNHCM-005", "CHNHCM-003"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "1f361c9beef6b55a37b40aef0db3629d719f8634",
+        "working_tree": "clean",
+        "change_description": "启动 319，将计划登记为在办，在 #103 及 #124–128 发布和核对分工。治理实施后独评在固定工作树提交和真实工单上另行计轮。",
+        "environment": "X1 Carbon 的 D 独立交付树及公共 GitHub。D 的既有巡检按实际原单取数。",
+        "scope": "六分支正式派工、真实通知、执行进度、公共合同与三机交接，以及治理候选的文档检查。",
+        "purpose": "handoff",
+        "conclusion": "已发布五张产品工单并在 #103 落实 D 的责任。治理实施后三轮独评发现普通问题一项，M09 下发与 M10 采用的工单措辞已修正并复核，连续三轮无重大。各产品单分别收集实收与交付。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "正式工单逐项比对计划与工资源域的下发职责。",
+            "result": "failed",
+            "evidence": "docs/verification/319-branch-dispatch.md"
+          },
+          {
+            "check": "复核 #126 修订正文、同号下发与采用的通知，三轮检查治理候选和真实原单。",
+            "result": "passed",
+            "evidence": "docs/verification/319-branch-dispatch.md"
+          },
+          {
+            "check": "在办登记和生成目录、1f361c9b 的本地 ci-ready 文档范围及完整差异检查。",
+            "result": "passed",
+            "evidence": "docs/verification/319-branch-dispatch.md"
+          }
+        ],
+        "limitations": [
+          "本报告记录启动和正式派工。各分支的领单以本人原会话回执为准，产品验证、合并和固定环境原址另在实施单核收。"
         ]
       }
     ]
