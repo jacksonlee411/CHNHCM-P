@@ -79,6 +79,9 @@ func TestAccessManagementBusinessObjectCatalog(t *testing.T) {
 	if names["payTrial"] != "工资试算" || names["contract"] != "工作关系合同" || names["payDelivery"] != "基本工资核定下发" {
 		t.Fatal("missing shipped object types")
 	}
+	if names["bonusFunding"] != "年度奖金拨付" || names["accountingPeriod"] != "会计期间" {
+		t.Fatal("工资和奖金目录缺少正式登记")
+	}
 	admin.call("GET", path+"/unknown", nil, "", 404)
 	bu := admin.call("GET", path+"/bu", nil, "", 200)
 	if bu["entryPath"] != "/settings/organization/business-units" {
@@ -93,6 +96,8 @@ func TestAccessManagementBusinessObjectCatalog(t *testing.T) {
 		{"payCalendar", "工资组", "/payroll/config/calendars"},
 		{"paymentLine", "工资付款请求", "/payroll/workbench"},
 		{"payrollJournalLine", "工资成本凭证", "/payroll/workbench"},
+		{"bonusFunding", "年度奖金周期", "/compensation/bonus-cycles"},
+		{"accountingPeriod", "", "/payroll/workbench"},
 	} {
 		detail := path + "/" + pair.key
 		reader.call("GET", detail, nil, "", 403)
@@ -100,7 +105,8 @@ func TestAccessManagementBusinessObjectCatalog(t *testing.T) {
 			t.Fatalf("%s 的管理员办理入口为 %v", pair.key, got)
 		}
 		item := governor.call("GET", detail, nil, "", 200)
-		if item["parentName"] != pair.parent || item["entryPath"] != nil || item["entryUnavailable"] != nil {
+		parentName, _ := item["parentName"].(string)
+		if parentName != pair.parent || item["entryPath"] != nil || item["entryUnavailable"] != nil {
 			t.Fatalf("%s 的目录和办理权限未独立裁决", pair.key)
 		}
 	}
