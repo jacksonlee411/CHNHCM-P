@@ -156,6 +156,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		}
 	}
 	compensation := &compdb.Store{DepartmentDirectory: o.PayDepartments, RosterPeople: st.PayRosterPeople, People: people.RecognizedPeople, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, Grades: st, Assignments: st, PayAccessControl: a, LegalEntities: o, Scopes: &configdb.Store{Instance: instance}}
+	compensation.HireOffers, compensation.AcceptedQuotes = st, recruitment
 	a.PayDirectories = map[string]access.ScopeDirectory{"departments": o.PayDepartments, "grades": st.PayGrades, "plans": compensation.PayPlans}
 	a.DepartmentLineage = o.PayDepartmentLineage
 	taxes := &taxdb.Store{Instance: instance}
@@ -537,8 +538,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,112)::bigint)
-          OR ($1 AND versions=ARRAY(SELECT generate_series(1,111)::bigint))
+     (SELECT (versions=ARRAY(SELECT generate_series(1,113)::bigint)
+          OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
             -- Keep each released job and position stage with the independently delivered F, classification and purpose migrations.
@@ -687,6 +688,24 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 ('access.offer_grant','offer_grant_scoped_action')) c(rel,name)
             WHERE (112=ANY(versions))<>EXISTS(SELECT FROM pg_constraint
                 WHERE conrelid=to_regclass(rel) AND conname=name AND contype='c' AND convalidated))
+          AND (NOT (113=ANY(versions)) OR (102=ANY(versions) AND 112=ANY(versions)))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('compensation.award_accepted_offer_source','offer_id','uuid'),
+            ('compensation.award_accepted_offer_source','handoff_version','uuid'),
+            ('compensation.award_accepted_offer_source','hire_action','uuid'),
+            ('compensation.award_accepted_offer_source','hire_revision','uuid'),
+            ('compensation.award_accepted_offer_source','accepted_revision','uuid'),
+            ('compensation.award_accepted_offer_source','confirmation_revision','uuid'),
+            ('compensation.award_offer_confirmation','difference','text'),
+            ('compensation.award_offer_confirmation','reason','text')) source(rel,col,typ)
+            WHERE (113=ANY(versions))<>EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel)
+              AND attname=col AND atttypid=typ::regtype AND NOT attisdropped))
+          AND NOT EXISTS (
+            SELECT FROM (VALUES ('compensation.award_accepted_offer_source','immutable_offer_source'),
+                                ('compensation.award_offer_confirmation','immutable_offer_confirmation')) fact(rel,guard)
+            WHERE (113=ANY(versions))<>(to_regclass(rel) IS NOT NULL)
+               OR (113=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel)
+                  AND tgname=guard AND tgenabled='O' AND tgfoid=to_regprocedure('compensation.immutable_fact()')))
           AND (58=ANY(versions) AND NOT 109=ANY(versions))=EXISTS (SELECT FROM pg_attribute
             WHERE attrelid=to_regclass('access.grant_revision') AND attname='command' AND atttypid='jsonb'::regtype AND NOT attisdropped)
           AND NOT EXISTS (SELECT FROM (VALUES ('access.salary_selection','plan_mode','text'),
@@ -1144,8 +1163,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
              WHEN cardinality(versions)=17 THEN $2='staffing-job-foundation-1'
              ELSE $2='' END
          FROM (SELECT array_agg(version_id ORDER BY version_id) versions,
-            array_agg(version_id ORDER BY version_id) FILTER (WHERE version_id NOT IN (90,96,102,103)) other_versions,
-            max(version_id) FILTER (WHERE version_id NOT IN (90,96,102,103)) other_last,
+            array_agg(version_id ORDER BY version_id) FILTER (WHERE version_id NOT IN (90,96,102,103,113)) other_versions,
+            max(version_id) FILTER (WHERE version_id NOT IN (90,96,102,103,113)) other_last,
                     max(version_id) FILTER (WHERE version_id<=31) person_prefix FROM
        (SELECT DISTINCT ON (version_id) version_id,is_applied FROM public.goose_db_version ORDER BY version_id,id DESC) latest
        WHERE is_applied AND version_id>0) ledger)
