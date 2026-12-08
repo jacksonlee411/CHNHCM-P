@@ -25,28 +25,29 @@ type StatutoryBasis struct {
 }
 type Settlement struct {
 	// Current capabilities on the workbench projection. Originals omit them.
-	CanConfirm   bool           `json:"canConfirm,omitempty"`
-	CanCancel    bool           `json:"canCancel,omitempty"`
-	CanPublish   bool           `json:"canPublish,omitempty"`
-	BonusOnly    bool           `json:"bonusOnly,omitempty"`
-	ID           string         `json:"id"`
-	Candidate    string         `json:"candidateId"`
-	Previous     string         `json:"previous,omitempty"`
-	Person       string         `json:"personId"`
-	Period       string         `json:"periodId"`
-	Month        string         `json:"month"`
-	State        string         `json:"state"`
-	Time         string         `json:"recordedAt"`
-	Operator     string         `json:"operator"`
-	Trials       []Trial        `json:"trials"`
-	Tax          StatutoryBasis `json:"tax"`
-	Contribution StatutoryBasis `json:"contribution"`
-	Earnings     []ItemBalance  `json:"earnings"`
-	Net          []ItemBalance  `json:"net"`
-	GrossCents   int64          `json:"grossCents"`
-	NetCents     int64          `json:"netCents"`
-	GrossDelta   int64          `json:"grossDeltaCents"`
-	NetDelta     int64          `json:"netDeltaCents"`
+	CanConfirm         bool           `json:"canConfirm,omitempty"`
+	CanCancel          bool           `json:"canCancel,omitempty"`
+	CanPublish         bool           `json:"canPublish,omitempty"`
+	NeedsRecalculation bool           `json:"needsRecalculation,omitempty"`
+	BonusOnly          bool           `json:"bonusOnly,omitempty"`
+	ID                 string         `json:"id"`
+	Candidate          string         `json:"candidateId"`
+	Previous           string         `json:"previous,omitempty"`
+	Person             string         `json:"personId"`
+	Period             string         `json:"periodId"`
+	Month              string         `json:"month"`
+	State              string         `json:"state"`
+	Time               string         `json:"recordedAt"`
+	Operator           string         `json:"operator"`
+	Trials             []Trial        `json:"trials"`
+	Tax                StatutoryBasis `json:"tax"`
+	Contribution       StatutoryBasis `json:"contribution"`
+	Earnings           []ItemBalance  `json:"earnings"`
+	Net                []ItemBalance  `json:"net"`
+	GrossCents         int64          `json:"grossCents"`
+	NetCents           int64          `json:"netCents"`
+	GrossDelta         int64          `json:"grossDeltaCents"`
+	NetDelta           int64          `json:"netDeltaCents"`
 }
 type SettlementCommand struct {
 	BonusOnly bool   `json:"bonusOnly,omitempty"`

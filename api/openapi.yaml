@@ -16271,9 +16271,10 @@ components:
       additionalProperties: false
       required: [id, candidateId, personId, periodId, month, state, recordedAt, operator, trials, tax, contribution, earnings, net, grossCents, netCents, grossDeltaCents, netDeltaCents]
       properties:
-        canConfirm: {type: boolean, description: 从工作台确认此候选时的当前权限}
+        canConfirm: {type: boolean, description: 具备所需职责且此候选的原试算和依据仍可确认}
         canCancel: {type: boolean, description: 从工作台取消此候选时的当前权限}
         canPublish: {type: boolean, description: 从工作台为此封存原号首次发布工资单的当前权限}
+        needsRecalculation: {type: boolean, description: 待确认工资的原试算已取消或采用依据已变化}
         bonusOnly: {type: boolean}
         id: {type: string, format: uuid}
         candidateId: {type: string, format: uuid}

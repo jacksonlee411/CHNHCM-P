@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   recordedTime,
   ObjectDetailField,
@@ -34,6 +34,7 @@ type Draft = { month: string };
 
 export function Workbench({ session }: { session: Session }) {
   usePageTitle(payrollTitle);
+  const route = useLocation(), navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const appliedParams = useRef(params);
   useLayoutEffect(() => {
@@ -430,16 +431,20 @@ export function Workbench({ session }: { session: Session }) {
         navigation={
           !draft && (
             <Button
-              onClick={() =>
+              onClick={() => {
+                if (route.state?.fromSettlement) {
+                  navigate(-1);
+                  return;
+                }
                 select({
                   assignment: '',
                   trial: '',
                   period: period || params.get('period') || '',
                   selected: term,
-                })
-              }
+                });
+              }}
             >
-              返回工资工作台
+              {route.state?.fromSettlement ? '返回工资封存与更正' : '返回工资工作台'}
             </Button>
           )
         }

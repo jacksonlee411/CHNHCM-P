@@ -7835,12 +7835,14 @@ export interface components {
             region: string;
         };
         WageSettlement: {
-            /** @description 从工作台确认此候选时的当前权限 */
+            /** @description 具备所需职责且此候选的原试算和依据仍可确认 */
             canConfirm?: boolean;
             /** @description 从工作台取消此候选时的当前权限 */
             canCancel?: boolean;
             /** @description 从工作台为此封存原号首次发布工资单的当前权限 */
             canPublish?: boolean;
+            /** @description 待确认工资的原试算已取消或采用依据已变化 */
+            needsRecalculation?: boolean;
             bonusOnly?: boolean;
             /** Format: uuid */
             id: string;

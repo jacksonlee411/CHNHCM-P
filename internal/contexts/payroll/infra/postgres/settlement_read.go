@@ -29,6 +29,47 @@ func (s *Store) statutoryTimes(ctx context.Context, v *p.Settlement) error {
 	return nil
 }
 
+func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settlement) (bool, error) {
+	for _, trial := range v.Trials {
+		if err := u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial.ID).Scan(&trial.Status); err != nil {
+			return false, err
+		}
+		if err := s.currentStatus(ctx, u, trial.Assignment, &trial); err != nil {
+			return false, err
+		}
+		if trial.Status == "STALE" {
+			return true, nil
+		}
+	}
+	tax, err := s.Tax.Current(ctx, v.Person, v.Month)
+	if err != nil {
+		return false, err
+	}
+	contribution, err := s.Contributions.Current(ctx, v.Person, v.Month)
+	if err != nil {
+		return false, err
+	}
+	return tax == nil || tax.Revision != v.Tax.Revision || contribution == nil || contribution.Revision != v.Contribution.Revision, nil
+}
+
+// Separate bonus candidates preserve earlier regular wages. Project only the
+// changed bonuses and their retained original, as confirmation itself does.
+func (s *Store) candidateNeedsRecalculation(ctx context.Context, u *unit, v, head p.Settlement) (bool, error) {
+	ready, err := s.candidateTrialsReady(ctx, u, v, false)
+	if err != nil || !ready {
+		return !ready, err
+	}
+	if !v.BonusOnly {
+		return s.settlementSourcesChanged(ctx, u, v)
+	}
+	checked, err := s.snapshot(ctx, u, v.Person, v.Month, v.Period, head, false, true)
+	available, err := settlementActionAvailable(err)
+	if err != nil || !available {
+		return !available, err
+	}
+	return !sameSettlementInputs(v, checked), nil
+}
+
 func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, period string) (out p.SettlementView, err error) {
 	if !f.ValidID(period) {
 		return out, invalid("请选择工资期")
@@ -108,10 +149,11 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 						return e
 					}
 					if v.CanConfirm {
-						v.CanConfirm, e = s.candidateTrialsReady(ctx, u, v, false)
+						v.NeedsRecalculation, e = s.candidateNeedsRecalculation(ctx, u, v, head)
 						if e != nil {
 							return e
 						}
+						v.CanConfirm = !v.NeedsRecalculation
 					}
 				}
 			}
@@ -144,28 +186,10 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					}
 					out.CanPublish = row.result.CanPublish
 				}
-				for _, trial := range row.result.Trials {
-					if e = u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial.ID).Scan(&trial.Status); e != nil {
-						return e
-					}
-					if e = s.currentStatus(ctx, u, trial.Assignment, &trial); e != nil {
-						return e
-					}
-					if trial.Status == "STALE" {
-						out.NeedsReview = true
-						break
-					}
-				}
-				tax, e := s.Tax.Current(ctx, row.result.Person, row.result.Month)
+				out.NeedsReview, e = s.settlementSourcesChanged(ctx, u, row.result)
 				if e != nil {
 					return e
 				}
-				obligation, e := s.Contributions.Current(ctx, row.result.Person, row.result.Month)
-				if e != nil {
-					return e
-				}
-				out.NeedsReview = out.NeedsReview || tax == nil || tax.Revision != row.result.Tax.Revision ||
-					obligation == nil || obligation.Revision != row.result.Contribution.Revision
 			}
 			if e = s.statutoryTimes(ctx, &row.result); e != nil {
 				return e

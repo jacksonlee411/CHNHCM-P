@@ -121,7 +121,7 @@ func TestPayrollGroupSettlement223(t *testing.T) {
 			trialID := stale["trials"].([]any)[0].(planBody)["id"].(string)
 			x.b.call("POST", payrollAPI+"/trials/"+trialID+"/cancel", planBody{}, "", 200)
 			row := settlementRow(preparer, viewPath, "candidates", staleID)
-			if row["canConfirm"] == true || row["canCancel"] != true {
+			if row["canConfirm"] == true || row["canCancel"] != true || row["needsRecalculation"] != true {
 				t.Fatal("原试算已取消的候选只应允许取消", staleID)
 			}
 			target := planBody{"periodId": period, "candidateId": staleID}
@@ -429,8 +429,26 @@ func TestPayrollGroupCorrection223(t *testing.T) {
 	prefix := x.term + "/settlement/"
 	view := x.term + "/settlement?periodId=" + period
 	prepare := planBody{"periodId": period}
-	initial := x.b.call("POST", prefix+"prepare", prepare, f.NewID(), 200)
 	confirm := func(v planBody) planBody { return planBody{"periodId": period, "candidateId": v["id"]} }
+	stale := x.b.call("POST", prefix+"prepare", prepare, f.NewID(), 200)
+	staleID := stale["id"].(string)
+	originalTax := stale["tax"].(planBody)["revision"]
+	x.b.call("POST", "/api/v1/tax/assignments/"+x.id+"/assessment?month=2027-04", planBody{
+		"expectedRevision": originalTax, "authorityId": x.sample.entity, "region": "上海合成样本",
+		"basisKind": "SYNTHETIC", "evidence": "更正本期税额", "amount": "125", "gross": "8000",
+	}, f.NewID(), 200)
+	row := settlementRow(x.b, view, "candidates", staleID)
+	if row["needsRecalculation"] != true || row["canConfirm"] == true || row["canCancel"] != true ||
+		row["tax"].(planBody)["revision"] != originalTax || row["netCents"] != 800000.0 {
+		t.Fatal("税务依据更正后应保留原工资、提示重新计算并仅允许取消")
+	}
+	x.b.call("POST", prefix+"confirm", confirm(stale), f.NewID(), 409)
+	if x.settlementCounts(period, staleID) != [2]int{} {
+		t.Fatal("过期候选不得新增封存或工资单")
+	}
+	x.b.call("POST", prefix+"cancel", confirm(stale), f.NewID(), 200)
+	x.assess226("2027-04", "8000", "0")
+	initial := x.b.call("POST", prefix+"prepare", prepare, f.NewID(), 200)
 	old := x.b.call("POST", prefix+"confirm", confirm(initial), f.NewID(), 200)
 	membership := old["trials"].([]any)[0].(planBody)["attributions"].([]any)[0].(planBody)["membershipRevision"].(string)
 	b := x.payGroup("NEXT-223", "CALENDAR", 10)

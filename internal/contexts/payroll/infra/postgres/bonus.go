@@ -63,12 +63,19 @@ func (s *Store) bonusLines(ctx context.Context, u *unit, grants []c.BonusGrant, 
 		amount := big.NewRat(g.Cents, 100)
 		day, _ := time.Parse(time.DateOnly, g.Effective)
 		period := f.Period{From: g.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
-		_, e = u.tx.Exec(ctx, insertBonus, s.Instance, g.ID, f.NewID(), g)
-		if e != nil {
-			return nil, e
+		// Viewing a candidate can compare an existing adoption. Only a wage
+		// command records a new grant revision as adopted.
+		if u.action != "read" {
+			if _, e = u.tx.Exec(ctx, insertBonus, s.Instance, g.ID, f.NewID(), g); e != nil {
+				return nil, e
+			}
 		}
 		var adoption string
-		if e = u.tx.QueryRow(ctx, "SELECT id::text FROM payroll.bonus_adoption WHERE instance_id=$1 AND grant_id=$2 AND source_revision=$3 AND payroll.adopted_bonus_value(instance_id,id)=$4::jsonb", s.Instance, g.ID, revision, g).Scan(&adoption); e != nil {
+		e = u.tx.QueryRow(ctx, "SELECT id::text FROM payroll.bonus_adoption WHERE instance_id=$1 AND grant_id=$2 AND source_revision=$3 AND payroll.adopted_bonus_value(instance_id,id)=$4::jsonb", s.Instance, g.ID, revision, g).Scan(&adoption)
+		if errors.Is(e, pgx.ErrNoRows) && u.action == "read" {
+			return nil, conflict("奖金授予已变化，请重新计算")
+		}
+		if e != nil {
 			return nil, e
 		}
 		shares := new(big.Rat)
@@ -184,7 +191,7 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 		if grant.Assignment != id || retained {
 			continue
 		}
-		term, rights, e := s.assignmentRights(ctx, u, id, true)
+		term, rights, e := s.assignmentRights(ctx, u, id, u.action != "read")
 		if e != nil {
 			return out, false, e
 		}

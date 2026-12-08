@@ -265,6 +265,7 @@ func sameSettlementInputs(a, b p.Settlement) bool {
 		v.Operator = ""
 		v.Time = ""
 		v.State = ""
+		v.CanConfirm, v.CanCancel, v.CanPublish, v.NeedsRecalculation = false, false, false, false
 		v.Trials = slices.Clone(v.Trials)
 		for i := range v.Trials {
 			v.Trials[i].ID = ""
