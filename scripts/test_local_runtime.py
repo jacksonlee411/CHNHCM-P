@@ -1,6 +1,8 @@
 """Exercise isolation boundaries with task-owned sockets/processes and external state."""
-import os
+import errno
+import io
 import json
+import os
 from pathlib import Path
 import socket
 import subprocess
@@ -8,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 
 import local_runtime as runtime
 
@@ -144,6 +147,43 @@ class LocalRuntimeTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "recorded process"):
                 runtime.verify_api(conn)
             request.assert_not_called()
+
+    def test_verify_reports_http_status_or_errno_without_request_details(self):
+        sentinel = "private-test-value"
+        refused = URLError(ConnectionRefusedError(errno.ECONNREFUSED, sentinel))
+        failures = (
+            (HTTPError("http://localhost/" + sentinel, 503, sentinel, {}, None), "type=HTTPError, http=503"),
+            (refused, f"type=URLError, errno={errno.ECONNREFUSED}"),
+        )
+        for error, fields in failures:
+            with self.subTest(fields=fields), patch.object(runtime.urllib.request, "build_opener") as opener:
+                opener.return_value.open.side_effect = error
+                with self.assertRaises(RuntimeError) as failure, runtime.verify_step("api-ready") as probe:
+                    runtime.http_json("http://localhost/" + sentinel, probe)
+                self.assertEqual(str(failure.exception), f"Local runtime verify failed (stage=api-ready, {fields})")
+                self.assertTrue(failure.exception.__suppress_context__)
+                opener.return_value.open.assert_called_once()
+
+    def test_verify_rejects_invalid_web_marker_before_proxy_probe(self):
+        conn = runtime.connection()
+        response = io.BytesIO(b"private-test-response")
+        response.status = 200
+        with (patch.object(runtime, "verify_api") as api, patch.object(runtime, "listener_pids", return_value={42}),
+              patch.object(runtime, "vite_process", return_value=True),
+              patch.object(runtime.urllib.request, "build_opener") as opener):
+            opener.return_value.open.return_value = response
+            with self.assertRaises(RuntimeError) as failure:
+                runtime.verify_target(conn, conn["webOrigin"], diagnostics=True)
+            self.assertEqual(str(failure.exception),
+                             "Local runtime verify failed (stage=web-marker, type=JSONDecodeError, http=200)")
+            api.assert_called_once_with(conn, diagnostics=True)
+            opener.return_value.open.assert_called_once_with(conn["webOrigin"] + "/__chnhcm_local_runtime", timeout=2)
+
+    def test_verify_rejects_wrong_origin_without_displaying_it(self):
+        with patch.object(runtime, "verify_api") as api, self.assertRaises(RuntimeError) as failure:
+            runtime.verify_target(runtime.connection(), "http://private-test-value.invalid", diagnostics=True)
+        self.assertEqual(str(failure.exception), "Local runtime verify failed (stage=target-origin, type=RuntimeError)")
+        api.assert_not_called()
 
     def test_listener_ownership_ignores_same_port_on_another_ipv4_address(self):
         port = self.listener()
