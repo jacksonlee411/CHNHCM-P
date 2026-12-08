@@ -6545,6 +6545,55 @@
         ]
       },
       {
+        "path": "docs/verification/223-accepted-offer-pay.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-216",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-08",
+        "base_commit": "f795a7190e80e4f129e7a52086c37a66552ce2a7",
+        "working_tree": "dirty",
+        "change_description": "E 的提供方候选叠加 C 的 00113、个人核定采用、差异确认及两端联调代码。",
+        "environment": "wt-dev-c，Go、一次性 PostgreSQL 18.6、Chromium 1440×900 的 100%/原生 200%，以及 4380 只读历史书签。",
+        "scope": "录用接受版到个人核定和工资原行、报价读权、原号重试、旧录用、撤销未来入职。",
+        "purpose": "acceptance",
+        "conclusion": "两种浏览器缩放均从 2,500.00 元工资查回接受报价与差异确认，五项报价比较及撤权重送已通过。补记职级后的入职撤销实得 409，待首笔可选职级后复验。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "在隔离库按同一任职办成报价、个人工资及二月试算，核对核定原号及撤权重送。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "缺报价、全职当量等额、负差额及两种不可比口径。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "从正常浏览器菜单追到 4,800.00 元的接受修订，再按键盘返回工资原行。仅撤本人报价权并复授，分别复读原书签。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "完整现权下撤销已补记职级的未来入职，重读原工资并拒绝首次定薪。",
+            "result": "failed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "从 4380 原工资行以读者身份查回既有核定修订。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          }
+        ],
+        "limitations": [
+          "当前为提供方候选上的联调，未来入职撤销及含 E 合入的 main 上的整链复验仍待完成。"
+        ]
+      },
+      {
         "path": "docs/verification/223-payroll-milestone-review.md",
         "related_documents": [
           "CHNHCM-223",
