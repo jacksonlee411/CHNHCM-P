@@ -385,7 +385,13 @@ def verify_step(stage, diagnostics=True):
 
 def http_json(address, probe=None):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(address, timeout=2) as result:
+    try:
+        result = opener.open(address, timeout=2)
+    except HTTPError as error:
+        # The opener transfers the error response to the caller before the with block is entered.
+        error.close()
+        raise
+    with result:
         if probe is not None:
             probe["status"] = result.status
         if result.status != 200:

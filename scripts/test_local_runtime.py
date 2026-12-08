@@ -150,9 +150,11 @@ class LocalRuntimeTest(unittest.TestCase):
 
     def test_verify_reports_http_status_or_errno_without_request_details(self):
         sentinel = "private-test-value"
+        body = io.BytesIO(b"private-test-response")
+        unavailable = HTTPError("http://localhost/" + sentinel, 503, sentinel, {}, body)
         refused = URLError(ConnectionRefusedError(errno.ECONNREFUSED, sentinel))
         failures = (
-            (HTTPError("http://localhost/" + sentinel, 503, sentinel, {}, None), "type=HTTPError, http=503"),
+            (unavailable, "type=HTTPError, http=503"),
             (refused, f"type=URLError, errno={errno.ECONNREFUSED}"),
         )
         for error, fields in failures:
@@ -163,6 +165,8 @@ class LocalRuntimeTest(unittest.TestCase):
                 self.assertEqual(str(failure.exception), f"Local runtime verify failed (stage=api-ready, {fields})")
                 self.assertTrue(failure.exception.__suppress_context__)
                 opener.return_value.open.assert_called_once()
+        self.assertTrue(unavailable.closed)
+        self.assertTrue(body.closed)
 
     def test_verify_rejects_invalid_web_marker_before_proxy_probe(self):
         conn = runtime.connection()
