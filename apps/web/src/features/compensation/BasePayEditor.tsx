@@ -80,6 +80,7 @@ export function BasePayEditor({
   const [version, setVersion] = useState(detail.version);
   const [issue, setIssue] = useState<{ text: string; field?: string }>();
   const [conflict, setConflict] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const [candidatePage, setCandidatePage] = useState(1);
   const originalPlan = original.data?.basis?.planId;
   const [autoPlan, setAutoPlan] = useState<string>();
@@ -140,13 +141,13 @@ export function BasePayEditor({
     const timer = window.setTimeout(() => setSettledComparison(comparisonKey), 200);
     return () => window.clearTimeout(timer);
   }, [comparisonKey]);
-  const comparison = useRead(comparisonKey === settledComparison ? comparisonKey : undefined,
+  const comparison = useRead(!conflict && !reloading && comparisonKey === settledComparison ? comparisonKey : undefined,
     () => previewAwardOffer(session, detail.assignmentId, salaryInput), 'fresh');
   const comparisonField = comparison.status === 422 ? comparison.field : undefined;
   const retryableComparison = !!comparison.error && (comparison.status === undefined ||
     comparison.status === 408 || comparison.status === 429 || comparison.status >= 500);
   const keepDraftReason = comparisonKey && !comparison.data && differenceReason !== '' &&
-    (!comparison.error || retryableComparison);
+    (!comparison.error || retryableComparison || comparison.status === 409);
   function fieldFeedback(field: string, hint?: string) {
     const error = comparisonField === field ? comparison.error : issue?.field === field ? issue.text : undefined;
     return { error: Boolean(error), helperText: error ?? hint };
@@ -203,7 +204,6 @@ export function BasePayEditor({
       flow.clearPayload();
     },
   );
-  const [reloading, setReloading] = useState(false);
   const targetChanged =
     !!award && (detail.current?.awardId !== award.awardId || detail.current.revision !== award.revision || (withdrawing ? basis.status : original.status) === 409);
   const refreshSource = () => {
@@ -231,6 +231,7 @@ export function BasePayEditor({
   useEffect(() => {
     if ([basis.status, original.status, comparison.status].some(status => status === 403 || status === 404))
       onDenied();
+    else if (comparison.status === 409) setConflict(true);
   }, [basis.status, original.status, comparison.status]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -336,7 +337,7 @@ export function BasePayEditor({
         {original.error && !targetChanged && <Alert severity="error" action={<Button onClick={original.refresh}>重试</Button>}>{original.error}</Alert>}
         {targetChanged && <Alert severity="warning">原笔已更正或撤去，请返回核定记录选择最新修订。</Alert>}
         {!targetChanged && (conflict || version !== detail.version) && (
-          <Alert severity="warning" action={<Button id="pay-refresh-basis" onClick={refreshSource}>重读依据</Button>}>
+          <Alert severity="warning" action={<Button type="button" id="pay-refresh-basis" disabled={reloading && !basis.error} onClick={refreshSource}>重读依据</Button>}>
             核定或依据已变化，请核对最新资料。
           </Alert>
         )}
@@ -468,7 +469,7 @@ export function BasePayEditor({
                         value={differenceReason} onChange={e => setDifferenceReason(e.target.value)}
                         error={issue?.field === 'differenceReason'} helperText={issue?.field === 'differenceReason' ? issue.text : undefined} />
                     )}
-                    {comparison.error && (
+                    {comparison.error && comparison.status !== 409 && (
                       <Alert severity="error" action={retryableComparison &&
                         <Button type="button" onClick={comparison.refresh}>重试报价比较</Button>}>
                         {comparison.error}
