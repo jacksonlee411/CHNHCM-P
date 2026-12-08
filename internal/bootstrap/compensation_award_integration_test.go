@@ -260,22 +260,7 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	rejectOld(retryInput, retryID)
 	b.call("POST", path, retryInput, retryID, 409)
 	resend := func(body planBody, want int) {
-		raw, e := json.Marshal(body)
-		must(t, e)
-		r, e := http.NewRequest("POST", f.server.URL+path, bytes.NewReader(raw))
-		must(t, e)
-		r.Header.Set("X-Base-Pay-Format", "4")
-		r.Header.Set("Origin", f.server.URL)
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("X-CSRF-Token", b.csrf)
-		r.Header.Set("Idempotency-Key", retryID)
-		r.Header.Set("X-Award-Confirmation", resolution["confirmation"].(string))
-		reply, e := b.client.Do(r)
-		must(t, e)
-		defer reply.Body.Close()
-		if reply.StatusCode != want {
-			t.Fatalf("confirmed retry %d want %d", reply.StatusCode, want)
-		}
+		b.call("POST", path, body, retryID, want, map[string]string{"X-Award-Confirmation": resolution["confirmation"].(string)})
 	}
 	different := draft("ADJUST", "2026-12-15", "13500")
 	resend(different, 409)

@@ -140,7 +140,7 @@ func (f *fixture) login(name, password string) *browser {
 	b.subject = r["subjectId"].(string)
 	return b
 }
-func (b *browser) response(method, path string, body any, key string) (int, map[string]any, error) {
+func (b *browser) response(method, path string, body any, key string, headers ...map[string]string) (int, map[string]any, error) {
 	var data []byte
 	var e error
 	if body != nil {
@@ -166,6 +166,11 @@ func (b *browser) response(method, path string, body any, key string) (int, map[
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}
+	for _, fields := range headers {
+		for name, value := range fields {
+			req.Header.Set(name, value)
+		}
+	}
 	res, e := b.client.Do(req)
 	if e != nil {
 		return 0, nil, e
@@ -181,9 +186,9 @@ func (b *browser) response(method, path string, body any, key string) (int, map[
 	}
 	return res.StatusCode, v, e
 }
-func (b *browser) call(method, path string, body any, key string, status int) map[string]any {
+func (b *browser) call(method, path string, body any, key string, status int, headers ...map[string]string) map[string]any {
 	b.f.t.Helper()
-	s, v, e := b.response(method, path, body, key)
+	s, v, e := b.response(method, path, body, key, headers...)
 	must(b.f.t, e)
 	if s != status {
 		b.f.t.Fatalf("%s %s: status %d want %d; code=%v message=%v", method, path, s, status, v["code"], v["message"])
