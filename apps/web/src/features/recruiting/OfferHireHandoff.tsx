@@ -110,7 +110,9 @@ export function OfferHireHandoff({
   const preparation = grade ? preview.data : state;
   const confirmed = preview.data?.selectedGrade;
   const changed = !!grade && !!confirmed &&
-    (grade.name !== confirmed.name || (grade.duplicateName && grade.code !== confirmed.code));
+    (grade.name !== confirmed.name ||
+      (grade.duplicateName && grade.code !== confirmed.code) ||
+      (confirmed.duplicateName && !confirmed.code));
   useEffect(() => {
     if (changed) options.refresh();
   }, [changed, options.refresh]);
@@ -142,7 +144,7 @@ export function OfferHireHandoff({
               disabled={send.busy}
               options={options.data?.items ?? []}
               value={grade}
-              inputValue={grade ? (confirmed ? gradeLabel({...confirmed, duplicateName:grade.duplicateName}) : grade.name) : input}
+              inputValue={grade ? (confirmed ? gradeLabel(confirmed) : grade.name) : input}
               filterOptions={(items) => items}
               getOptionKey={(item) => item.id}
               getOptionLabel={gradeLabel}
@@ -174,7 +176,7 @@ export function OfferHireHandoff({
           </ObjectDetailField>
         </ObjectDetailSection>
       )}
-      {preparation?.gradeIssue && <Alert severity="info">{preparation.gradeIssue}</Alert>}
+      {preparation?.gradeIssue && !changed && <Alert severity="info">{preparation.gradeIssue}</Alert>}
       {!historical && (state?.canHire || editable) && actionSlot && createPortal(
         <Button
           variant="contained"

@@ -218,6 +218,11 @@ func (x offerGradeFixture) checkGradePagination(t *testing.T, family string) {
 			t.Fatalf("按可见名称、稳定 ID 及跨段资格分页，第 %d 页 %v", page, result)
 		}
 	}
+	authorized := v.state(b, x.p5, 200)
+	if row := authorized["selectedGrade"].(M); row["duplicateName"] != true || row["code"] != "P5" {
+		t.Fatal("按号预览应认出符合本录用任期的另一笔同名职级", row)
+	}
+	before := x.totals(pos)
 	for _, action := range []string{"grade.read", "grade.history.read"} {
 		x.h.f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'code') WHERE action=$1 AND principal_id=$2", action, b.subject)
 		options := b.call("POST", v.path+"/hire-grade-options", M{"version": v.version, "page": 1, "search": "资料 PG末"}, "", 200)["items"].([]any)
@@ -230,11 +235,26 @@ func (x offerGradeFixture) checkGradePagination(t *testing.T, family string) {
 				t.Fatal("同名选项披露受限编码或未标出重名", row)
 			}
 		}
-		preview := b.call("GET", v.path+"/hire-handoff?sourceVersion="+v.version+"&grade="+x.p5, nil, "", 200)["selectedGrade"].(M)
-		if _, disclosed := preview["code"]; disclosed || preview["id"] != x.p5 || preview["name"] != "资料 PG末" {
-			t.Fatal("预览未按同一字段权返回职级", preview)
+		state := v.state(b, x.p5, 200)
+		preview := state["selectedGrade"].(M)
+		if _, disclosed := preview["code"]; disclosed || preview["duplicateName"] != true || preview["id"] != x.p5 || preview["name"] != "资料 PG末" {
+			t.Fatal("预览未按同一字段权返回同名职级", preview)
+		}
+		if state["canHire"] != false || state["binding"] != nil || state["gradeIssue"] == nil {
+			t.Fatal("无法辨认同名职级时仍提供了保存参数", state)
+		}
+		denied := b.call("POST", v.path+"/hire", authorized["binding"], f.NewID(), 409)
+		if denied["code"] != "ASSIGNMENT_GRADE" || x.totals(pos) != before {
+			t.Fatal("旧预览保存应拒绝，任职、办理、两域交接、回执和占用应保持原数", denied)
 		}
 		x.h.f.exec("UPDATE access.subject_grant SET read_fields=array_append(read_fields,'code') WHERE action=$1 AND principal_id=$2", action, b.subject)
+	}
+	// P4 keeps its name but no longer qualifies for the June job.
+	juneGrades := slices.DeleteFunc(allowed, func(id string) bool { return id == x.p4 })
+	s.correct("job", s.detail("job", last, ""), M{"gradeIds": juneGrades}, nil, 200)
+	unique := v.state(b, x.p5, 200)
+	if unique["canHire"] != true || unique["selectedGrade"].(M)["duplicateName"] == true {
+		t.Fatal("另一任期不合格的同名记录不应影响选中职级", unique)
 	}
 }
 

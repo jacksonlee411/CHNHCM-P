@@ -183,6 +183,7 @@ func (st *Store) OfferHireState(ctx context.Context, c f.Credentials, id, versio
 		}
 		out.CanChooseGrade = e == nil
 		periods, selected, e := u.adoptOfferGrade(ctx, &p, rules, grade)
+		out.SelectedGrade = selected
 		if errors.As(e, &fault) && fault.Code == "ASSIGNMENT_GRADE" {
 			out.CanHire = false
 			out.GradeIssue = fault.Message
@@ -193,7 +194,6 @@ func (st *Store) OfferHireState(ctx context.Context, c f.Credentials, id, versio
 			return e
 		}
 		out.Binding.GradePeriods = periods
-		out.SelectedGrade = selected
 		out.Binding.Expected = p.Adoption
 		return nil
 	})

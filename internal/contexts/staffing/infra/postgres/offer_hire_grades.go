@@ -116,6 +116,17 @@ func (u *unit) adoptOfferGrade(ctx context.Context, p *hirePlan, rules []offerGr
 	if err != nil {
 		return nil, nil, err
 	}
+	// The selected row can keep its revision while another eligible grade takes its name.
+	err = u.eachOfferGrade(ctx, rules, p.term.From, strings.ToLower(selected.Name), func(option h.OfferGradeOption) bool {
+		selected.DuplicateName = option.ID != selected.ID && option.Name == selected.Name
+		return !selected.DuplicateName
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	if selected.DuplicateName && selected.Code == "" {
+		return nil, selected, f.Fail(409, "ASSIGNMENT_GRADE", "所选职级与其他候选同名，缺少可见的区分信息，请重新选择。")
+	}
 	p.Adoption.Grade = p.placements[0].grade
 	periods := make([]h.OfferGradePeriod, 0, len(p.placements))
 	for _, row := range p.placements {
@@ -152,71 +163,80 @@ func (st *Store) OfferHireGrades(ctx context.Context, c f.Credentials, id string
 		if e != nil {
 			return e
 		}
-		if len(rules) == 0 {
-			return nil
-		}
-		first := rules[0]
-		members := first.job.Records[d.At(first.job.Timeline, first.segment.From)].Grades.IDs()
-		members = slices.DeleteFunc(members, func(id string) bool {
-			return slices.ContainsFunc(rules, func(r offerGradeRule) bool { return !r.allows(id) })
-		})
-		if len(members) == 0 {
-			return nil
-		}
-		const batch = 64
 		const pageSize = 20
 		skip := (in.Page - 1) * pageSize
-		needle := strings.ToLower(strings.TrimSpace(in.Search))
 		var previousName string
-		for offset := 0; ; offset += batch {
-			ids, e := u.PositionCandidateIDs(ctx, "gradeId", v.Arrival, needle, members, offset, batch)
+		return u.eachOfferGrade(ctx, rules, v.Arrival, strings.ToLower(strings.TrimSpace(in.Search)), func(option h.OfferGradeOption) bool {
+			// Eligible rows are ordered by arrival name and ID. Check both page edges.
+			option.DuplicateName = option.Name == previousName
+			if last := len(out.Items) - 1; option.DuplicateName && last >= 0 {
+				out.Items[last].DuplicateName = true
+			}
+			previousName = option.Name
+			if skip > 0 {
+				skip--
+				return true
+			}
+			if len(out.Items) == pageSize {
+				out.HasMore = true
+				return false
+			}
+			out.Items = append(out.Items, option)
+			return true
+		})
+	})
+	return
+}
+
+// Visit the visible, eligible arrival options in list order until visit returns false.
+func (u *unit) eachOfferGrade(ctx context.Context, rules []offerGradeRule, arrival, needle string, visit func(h.OfferGradeOption) bool) error {
+	if len(rules) == 0 {
+		return nil
+	}
+	first := rules[0]
+	members := first.job.Records[d.At(first.job.Timeline, first.segment.From)].Grades.IDs()
+	members = slices.DeleteFunc(members, func(id string) bool {
+		return slices.ContainsFunc(rules, func(r offerGradeRule) bool { return !r.allows(id) })
+	})
+	if len(members) == 0 {
+		return nil
+	}
+	const batch = 64
+	for offset := 0; ; offset += batch {
+		ids, e := u.PositionCandidateIDs(ctx, "gradeId", arrival, needle, members, offset, batch)
+		if e != nil {
+			return e
+		}
+		grades, e := u.PositionSources(ctx, "gradeId", ids, false)
+		if e != nil {
+			return e
+		}
+		byID := make(map[string]app.PositionSource, len(grades))
+		for _, grade := range grades {
+			byID[grade.ID] = grade
+		}
+		for _, key := range ids {
+			grade, ok := byID[key]
+			if !ok {
+				continue
+			}
+			_, option, e := u.offerGradePlacements(ctx, rules, grade)
+			var fault *f.Fault
+			if errors.As(e, &fault) && fault.Code == "ASSIGNMENT_GRADE" {
+				continue
+			}
 			if e != nil {
 				return e
 			}
-			grades, e := u.PositionSources(ctx, "gradeId", ids, false)
-			if e != nil {
-				return e
+			if !strings.Contains(strings.ToLower(option.Name), needle) {
+				continue
 			}
-			byID := make(map[string]app.PositionSource, len(grades))
-			for _, grade := range grades {
-				byID[grade.ID] = grade
-			}
-			for _, key := range ids {
-				grade, ok := byID[key]
-				if !ok {
-					continue
-				}
-				_, option, e := u.offerGradePlacements(ctx, rules, grade)
-				var fault *f.Fault
-				if errors.As(e, &fault) && fault.Code == "ASSIGNMENT_GRADE" {
-					continue
-				}
-				if e != nil {
-					return e
-				}
-				if !strings.Contains(strings.ToLower(option.Name), needle) {
-					continue
-				}
-				// Eligible rows are ordered by arrival name and ID. Check both page edges.
-				option.DuplicateName = option.Name == previousName
-				if last := len(out.Items) - 1; option.DuplicateName && last >= 0 {
-					out.Items[last].DuplicateName = true
-				}
-				previousName = option.Name
-				if skip > 0 {
-					skip--
-					continue
-				}
-				if len(out.Items) == pageSize {
-					out.HasMore = true
-					return nil
-				}
-				out.Items = append(out.Items, *option)
-			}
-			if len(ids) < batch {
+			if !visit(*option) {
 				return nil
 			}
 		}
-	})
-	return
+		if len(ids) < batch {
+			return nil
+		}
+	}
 }
