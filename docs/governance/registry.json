@@ -145,11 +145,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-08",
-        "reviewer": "D 原定时会话 Codex（独立评审）",
-        "scope": "第 4.4 节两阶段的适用时点、评审独立性、重大问题与逐轮整改、连续轮数及候选变化后的退出条件。方案和实施后各三轮独立评审，实际受评提交与原件见报告。",
+        "date": "2026-12-09",
+        "reviewer": "E（wt-dev-e，实施后独立评审）",
+        "scope": "第 4.2 节未上线阶段原库升级、可复用备份、按需恢复演练及原址复验。首轮首尾适用范围已修复并独立复核。",
         "result": "accepted",
-        "evidence": "docs/verification/003-independent-review-rounds.md"
+        "evidence": "docs/verification/003-local-acceptance-upgrades.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -195,9 +195,9 @@
       "review": {
         "date": "2026-12-09",
         "reviewer": "E（wt-dev-e，实施后独立评审）",
-        "scope": "第 2.1、2.2 节的责任分工、三类事项的办理入口、旧书签与在办消费者。以首批工资联验、合同等待和实排时段核实交接，三轮独立评审后原普通项已复核关闭。",
+        "scope": "第 5 节固定分支办理开发及验收原址升级的权限分工，以及原库升级与其他持久库变更、数据卷迁移和正式发布的适用边界。",
         "result": "accepted",
-        "evidence": "docs/verification/005-x03-and-standardization-handoff.md"
+        "evidence": "docs/verification/003-local-acceptance-upgrades.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -645,11 +645,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex（本次自审）",
-        "scope": "第 3.1 节公共工作树中的 4490 只读复查与独立 T07 启动，以及 307、308 两次 4380 运行交接。",
+        "date": "2026-12-09",
+        "reviewer": "E（wt-dev-e，实施后独立评审）",
+        "scope": "固定环境清册后的操作说明，含在用原库升级、指定旧版本、历史环境恢复占用在用入口及原书签复核。",
         "result": "accepted",
-        "evidence": "docs/verification/137-candidate-multiround-review.md"
+        "evidence": "docs/verification/003-local-acceptance-upgrades.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -35762,19 +35762,24 @@
           "CHNHCM-017"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-09",
-        "base_commit": "9c268bbafefb545cc089e6d06badc6c49bdf4ab4",
+        "base_commit": "85f104378aba6d80ceedb5eb1aaba08c8bc5fadc",
         "working_tree": "clean",
         "change_description": "将未上线阶段开发和手工验收环境原址升级的持续授权、简化备份和复验责任写入现行入口。",
         "environment": "X1 Carbon，wt-dev-d。核对已提交的条款、GitHub 原单和文档预检。",
         "scope": "003 第 4.2 节、005 第 5 节、017 固定环境交接段和根入口。",
         "purpose": "governance",
-        "conclusion": "同类升级由保管分支按需执行，备份可复用。首版文档预检通过，实施后独立评审在 #103 办理。",
+        "conclusion": "保管分支可按需升级原库，备份可复用、恢复演练按需。E 三轮独评通过，首轮开发环境适用范围已对齐并复核，未结零项。",
         "evidence_access": "repository",
         "results": [
           {
-            "check": "首版条款文件树的 make ci-ready 和 git diff --check。",
+            "check": "首版和受评修版的 make ci-ready、230 项脚本测试、仓库检查及 git diff --check。",
+            "result": "passed",
+            "evidence": "docs/verification/003-local-acceptance-upgrades.md"
+          },
+          {
+            "check": "E 对两类环境、三种备份情形、两组共用端口和六处引用方进行三轮独立评审，首轮一项普通问题已销项。",
             "result": "passed",
             "evidence": "docs/verification/003-local-acceptance-upgrades.md"
           }
