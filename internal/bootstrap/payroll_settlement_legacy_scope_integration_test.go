@@ -87,15 +87,7 @@ func TestGroupSettlementLegacyBonus223(t *testing.T) {
 	prefix := x.term + "/settlement/"
 	regular := x.b.call("POST", prefix+"prepare", cmd, f.NewID(), 200)
 	first := x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": regular["id"]}, f.NewID(), 200)
-	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt=2027-04-01", nil, "", 200)
-	component := component210(plan["record"].(planBody), "BONUS")["id"]
-	x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": component, "purpose": "ONE_TIME_BONUS", "from": "2026-11-01", "frequency": "ONCE", "factor": 1, "item": "BONUS", "expectedRevision": ""}, f.NewID(), 200)
-	book := x.bonusWorkbook(planBody{"name": "单发旧件样本", "planId": x.plan, "componentId": component, "periodFrom": "2026-08-01", "periodThrough": "2027-07-31", "censusDate": "2027-04-02", "qualificationDate": "2027-04-01", "targetDate": "2027-04-01", "effectiveDate": "2027-08-01", "openDate": "1900-01-01", "closeDate": "9999-12-31", "capCents": 2000000, "synthetic": true})
-	line := book.sheet()["lines"].([]any)[0].(planBody)
-	book.freeze(line, x.id)
-	book.call(planBody{"action": "FUND", "amountCents": 2000000, "reference": "合成拨付"}, 200)
-	book.call(planBody{"action": "RESERVE", "lineId": line["id"], "expectedRoster": 2, "amountCents": 2000000, "reason": "合成分配"}, 200)
-	grant := book.call(planBody{"action": "GRANT", "lineId": line["id"], "expectedRoster": 2, "expectedAllocation": 1}, 200)
+	grant := x.settlementBonus223()
 	b := x.payGroup("BONUS-223", "CALENDAR", 10)
 	x.memberCalendar(b, "2027-08", "", "", "")
 	previous := first["trials"].([]any)[0].(planBody)["attributions"].([]any)[0].(planBody)["membershipRevision"].(string)
@@ -144,4 +136,53 @@ func TestGroupSettlementLegacyBonus223(t *testing.T) {
 		t.Fatal("补齐奖金发布权后计数不符")
 	}
 	t.Logf("35,000 元旧型奖金：候选=%s 试算=%s 原奖金=%v 封存=%s 工资单=%v", legacy.ID, trial.ID, grant["grantId"], result, slip["id"])
+}
+
+func (x *payrollCase) settlementBonus223() planBody {
+	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt=2027-04-01", nil, "", 200)
+	component := component210(plan["record"].(planBody), "BONUS")["id"]
+	x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": component, "purpose": "ONE_TIME_BONUS", "from": "2026-11-01", "frequency": "ONCE", "factor": 1, "item": "BONUS", "expectedRevision": ""}, f.NewID(), 200)
+	book := x.bonusWorkbook(planBody{"name": "单发旧件样本", "planId": x.plan, "componentId": component, "periodFrom": "2026-08-01", "periodThrough": "2027-07-31", "censusDate": "2027-04-02", "qualificationDate": "2027-04-01", "targetDate": "2027-04-01", "effectiveDate": "2027-08-01", "openDate": "1900-01-01", "closeDate": "9999-12-31", "capCents": 2000000, "synthetic": true})
+	line := book.sheet()["lines"].([]any)[0].(planBody)
+	book.freeze(line, x.id)
+	book.call(planBody{"action": "FUND", "amountCents": 2000000, "reference": "合成拨付"}, 200)
+	book.call(planBody{"action": "RESERVE", "lineId": line["id"], "expectedRoster": 2, "amountCents": 2000000, "reason": "合成分配"}, 200)
+	return book.call(planBody{"action": "GRANT", "lineId": line["id"], "expectedRoster": 2, "expectedAllocation": 1}, 200)
+}
+
+func TestGroupSettlementLegacyFirstBonus223(t *testing.T) {
+	x := newPayrollPlan(t, "YEAR", "旧件首笔纯奖金", "180000", true)
+	x.award("FIRST", "2026-11-01", "", nil)
+	period := x.period("2027-08", "CALENDAR")
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	grant := x.settlementBonus223()
+	x.assess226("2027-08", "20000", "0")
+	prefix := x.term + "/settlement/"
+	current := x.b.call("POST", prefix+"prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
+	old := x.legacyCandidate(current["id"].(string), func(p.AttributionSegment) bool { return true })
+	if !old.BonusOnly || old.Previous != "" || len(old.Trials) != 1 || len(old.Trials[0].Attributions) != 0 {
+		t.Fatal("需没有常规前版和独立归属段的首笔单发奖金", old.ID)
+	}
+	lines := old.Trials[0].Lines
+	if len(lines) != 1 || lines[0].Bonus == nil || lines[0].Bonus.ID != grant["grantId"] || lines[0].Member == nil || lines[0].Member.Percent != "100" {
+		t.Fatal("按授予日的一份完整奖金原行核对旧件", old.ID)
+	}
+	m := x.newPeriodClerk("bonus.read")
+	m.groupDuty(m.payrollRole("本组奖金查阅试算", "payroll.read", "payroll.run"), nil, x.group)
+	m.groupDuty(m.payrollRole("本组奖金封存", "payroll.seal"), nil, x.group)
+	view := x.term + "/settlement?periodId=" + period
+	if settlementRow(m.clerk, view, "candidates", old.ID)["canConfirm"] != true {
+		t.Fatal("应能凭奖金原行确认这笔首发旧件", old.ID)
+	}
+	sealed := m.clerk.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": old.ID}, f.NewID(), 200)["id"].(string)
+	if x.settlementCounts(period, old.ID) != [2]int{1, 0} {
+		t.Fatal("旧奖金应有一份封存", old.ID)
+	}
+	m.groupDuty(m.payrollRole("本组奖金独立发布", "payroll.publish"), nil, x.group)
+	slip := m.clerk.call("POST", payrollAPI+"/results/"+sealed+"/publish", planBody{}, f.NewID(), 200)
+	if slip["resultId"] != sealed || x.settlementCounts(period, old.ID) != [2]int{1, 1} {
+		t.Fatal("工资单应引用本笔旧奖金封存", sealed)
+	}
+	t.Logf("纯奖金旧件 grant=%v trial=%s candidate=%s sealed=%s slip=%v", grant["grantId"], old.Trials[0].ID, old.ID, sealed, slip["id"])
 }

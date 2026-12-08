@@ -22,7 +22,7 @@ func (s *Store) requireSettlementScope(ctx context.Context, u *unit, action stri
 		return forbidden()
 	}
 	for _, trial := range v.Trials {
-		ok, err := s.settlementTrialPermit(ctx, u, action, v, trial)
+		ok, err := s.originalGroupPermit(ctx, u, action, v, trial)
 		if err != nil {
 			return err
 		}
@@ -33,7 +33,8 @@ func (s *Store) requireSettlementScope(ctx context.Context, u *unit, action stri
 	return nil
 }
 
-func (s *Store) settlementTrialPermit(ctx context.Context, u *unit, action string, v p.Settlement, t p.Trial) (bool, error) {
+// Reading and processing a wage by group both require a complete original.
+func (s *Store) originalGroupPermit(ctx context.Context, u *unit, action string, v p.Settlement, t p.Trial) (bool, error) {
 	regular := slices.DeleteFunc(slices.Clone(t.Attributions), func(p p.AttributionSegment) bool { return p.BonusGrant != "" })
 	evidence := slices.Clone(regular)
 	bonuses := map[string][]p.AttributionSegment{}
@@ -55,9 +56,14 @@ func (s *Store) settlementTrialPermit(ctx context.Context, u *unit, action strin
 		}
 	}
 	if len(evidence) == 0 {
-		// A supplement with only bonus wages must identify them as such in its original.
-		if len(bonuses) == 0 || len(t.Attributions) == 0 {
+		if len(bonuses) == 0 {
 			return false, nil
+		}
+		if len(t.Attributions) == 0 {
+			_, hasRegular, err := s.regularTrialOrigin(ctx, u, v, t)
+			if err != nil || hasRegular {
+				return false, err
+			}
 		}
 	} else {
 		month := monthPeriod(t.Month)
@@ -65,23 +71,9 @@ func (s *Store) settlementTrialPermit(ctx context.Context, u *unit, action strin
 			return len(completeOriginalShares(regular, w)) != 0 || len(completeOriginalShares(evidence, w)) != 0
 		}
 		if !covers(month) {
-			source := t.AssignmentSource
-			// A bonus supplement can replace the trial's assignment version with
-			// the grant-day version. Only the original regular trial can shorten
-			// the month for regular wages, including days without monetary lines.
-			for v.BonusOnly && v.Previous != "" {
-				previous, err := s.previousSettlement(ctx, u, v)
-				if err != nil {
-					return false, err
-				}
-				i := slices.IndexFunc(previous.Trials, func(original p.Trial) bool { return original.Assignment == t.Assignment })
-				if i == -1 {
-					return false, nil
-				}
-				source, v = previous.Trials[i].AssignmentSource, previous
-			}
-			if !f.ValidID(source) {
-				return false, nil
+			source, _, err := s.regularTrialOrigin(ctx, u, v, t)
+			if err != nil || !f.ValidID(source) {
+				return false, err
 			}
 			active, err := s.Assignments.OriginalPayPeriods(ctx, t.Assignment, source, month)
 			if err != nil || len(active) == 0 {
@@ -95,6 +87,41 @@ func (s *Store) settlementTrialPermit(ctx context.Context, u *unit, action strin
 		}
 	}
 	return u.permitsOriginalFacts(ctx, action, t, t.Attributions)
+}
+
+// Separate bonus payments can carry forward regular wages while recording a
+// new assignment version on the bonus day. Use the original regular version
+// to establish a shorter pay period, including on a standalone trial read.
+func (s *Store) regularTrialOrigin(ctx context.Context, u *unit, v p.Settlement, t p.Trial) (source string, hasRegular bool, err error) {
+	if v.ID == "" && f.ValidID(t.ID) && slices.ContainsFunc(t.Lines, func(l p.Line) bool { return l.Bonus != nil }) {
+		var predecessors []string
+		var regular bool
+		err = u.tx.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT COALESCE(o.previous::text,'')) FILTER (WHERE o.bonus_only), ARRAY[]::text[]),
+			COALESCE(bool_or(NOT COALESCE(o.bonus_only,false)),false)
+			FROM payroll.candidate_trial ct JOIN payroll.candidate_original o USING (instance_id,candidate_id)
+			WHERE ct.instance_id=$1 AND ct.trial_id=$2`, s.Instance, t.ID).Scan(&predecessors, &regular)
+		if err != nil || len(predecessors) > 1 || regular && len(predecessors) != 0 {
+			return "", true, err
+		}
+		if len(predecessors) == 1 {
+			v = p.Settlement{BonusOnly: true, Previous: predecessors[0], Person: t.Person, Period: t.PeriodID}
+		}
+	}
+	for v.BonusOnly {
+		if v.Previous == "" {
+			return "", false, nil
+		}
+		previous, err := s.previousSettlement(ctx, u, v)
+		if err != nil {
+			return "", true, err
+		}
+		i := slices.IndexFunc(previous.Trials, func(original p.Trial) bool { return original.Assignment == t.Assignment })
+		if i < 0 {
+			return "", false, nil
+		}
+		t, v = previous.Trials[i], previous
+	}
+	return t.AssignmentSource, true, nil
 }
 
 func (s *Store) authorizeSettlementCommand(ctx context.Context, u *unit, v p.Settlement, action string) error {
@@ -114,7 +141,7 @@ func (s *Store) requirePreparation(ctx context.Context, u *unit, month string, p
 	if err := s.authorizeSettlementTrials(ctx, u, prior.Trials, true); err != nil {
 		return err
 	}
-	covered := false
+	covered, bonusChanged := false, false
 	for _, id := range ids {
 		_, rights, err := s.assignmentRights(ctx, u, id, false)
 		if err != nil {
@@ -126,24 +153,27 @@ func (s *Store) requirePreparation(ctx context.Context, u *unit, month string, p
 		if err := s.requirePeriodRun(ctx, u, id, month); err != nil {
 			return err
 		}
-		if enterprise {
-			continue
-		}
 		if bonusOnly {
-			hasWages, err := s.checkBonusPreparation(ctx, u, id, prior, grants)
+			hasWages, changed, err := s.checkBonusPreparation(ctx, u, id, prior, grants, enterprise)
 			if err != nil {
 				return err
 			}
 			covered = covered || hasWages
+			bonusChanged = bonusChanged || changed
 			continue
 		}
-		if err := s.requireSealPeriod(ctx, u, id, monthPeriod(month)); err != nil {
-			return err
+		if !enterprise {
+			if err := s.requireSealPeriod(ctx, u, id, monthPeriod(month)); err != nil {
+				return err
+			}
 		}
 		covered = true
 	}
 	if !enterprise && !covered {
 		return forbidden()
+	}
+	if bonusOnly && !bonusChanged {
+		return conflict(noPendingBonus)
 	}
 	return nil
 }
@@ -165,25 +195,25 @@ func (s *Store) requireSealPeriod(ctx context.Context, u *unit, id string, span 
 
 // A supplement keeps the untouched original wages. Only new or changed
 // grants take the attribution in force on their award day.
-func (s *Store) checkBonusPreparation(ctx context.Context, u *unit, id string, prior p.Settlement, grants []c.BonusGrant) (bool, error) {
-	retained, known, _, err := s.retainedBonusTrial(ctx, id, prior, grants)
+func (s *Store) checkBonusPreparation(ctx context.Context, u *unit, id string, prior p.Settlement, grants []c.BonusGrant, enterprise bool) (hasWages, changed bool, err error) {
+	retained, known, changed, err := s.retainedBonusTrial(ctx, u, id, prior, grants)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	hasWages := len(retained.Lines) != 0
-	if hasWages {
+	hasWages = len(retained.Lines) != 0
+	if hasWages && !enterprise {
 		if !known {
-			return false, forbidden()
+			return false, false, forbidden()
 		}
 		if err := includeBonusAttributions(&retained); err != nil {
-			return false, forbidden()
+			return false, false, forbidden()
 		}
-		ok, err := s.settlementTrialPermit(ctx, u, "seal", prior, retained)
+		ok, err := s.originalGroupPermit(ctx, u, "seal", prior, retained)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		if !ok {
-			return false, forbidden()
+			return false, false, forbidden()
 		}
 	}
 	kept := bonusRevisions(retained.Lines)
@@ -193,22 +223,24 @@ func (s *Store) checkBonusPreparation(ctx context.Context, u *unit, id string, p
 		}
 		include, err := s.payableBonus(ctx, u, grant)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		if !include {
 			continue
 		}
-		day, err := time.Parse(time.DateOnly, grant.Effective)
-		if err != nil {
-			return false, err
+		if !enterprise {
+			day, err := time.Parse(time.DateOnly, grant.Effective)
+			if err != nil {
+				return false, false, err
+			}
+			span := f.Period{From: grant.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
+			if err := s.requireSealPeriod(ctx, u, id, span); err != nil {
+				return false, false, err
+			}
 		}
-		span := f.Period{From: grant.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
-		if err := s.requireSealPeriod(ctx, u, id, span); err != nil {
-			return false, err
-		}
-		hasWages = true
+		hasWages, changed = true, true
 	}
-	return hasWages, nil
+	return hasWages, changed, nil
 }
 
 func settlementActionAvailable(err error) (bool, error) {

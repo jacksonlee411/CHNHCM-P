@@ -79,6 +79,18 @@ func (s *Store) previousSettlement(ctx context.Context, u *unit, v p.Settlement)
 	return previous, err
 }
 
+func (s *Store) candidateTrialsReady(ctx context.Context, u *unit, candidate p.Settlement, forConfirmation bool) (bool, error) {
+	query := `SELECT t.status FROM payroll.candidate_trial ct
+		JOIN payroll.trial t ON (t.instance_id,t.id)=(ct.instance_id,ct.trial_id)
+		WHERE ct.instance_id=$1 AND ct.candidate_id=$2 ORDER BY t.id`
+	if forConfirmation {
+		query += " FOR SHARE OF t"
+	}
+	var ready bool
+	err := u.tx.QueryRow(ctx, "SELECT count(*)=$3 AND COALESCE(bool_and(status='READY'),false) FROM ("+query+") AS originals", s.Instance, candidate.ID, len(candidate.Trials)).Scan(&ready)
+	return ready, err
+}
+
 func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement, write, runPrevious bool) error {
 	if v.Previous != "" {
 		// Earnings and net deltas carry the preceding result's amounts even
@@ -178,7 +190,7 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 		out.Trials = append(out.Trials, trial)
 	}
 	if bonusOnly && !hasNewBonus {
-		return out, conflict("本期没有待单发的奖金授予")
+		return out, conflict(noPendingBonus)
 	}
 	if e = s.authorizeSettlement(ctx, u, out, true, false); e != nil {
 		return out, e
@@ -372,14 +384,12 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			if !sameSettlementInputs(v, checked) {
 				return v, conflict("工资、日历或来源已变化，请重新核算")
 			}
-			for _, t := range v.Trials {
-				var status string
-				if e = u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2 FOR SHARE", s.Instance, t.ID).Scan(&status); e != nil {
-					return v, e
-				}
-				if status != "READY" {
-					return v, conflict("原试算已取消或需重新计算")
-				}
+			ready, e := s.candidateTrialsReady(ctx, u, v, true)
+			if e != nil {
+				return v, e
+			}
+			if !ready {
+				return v, conflict("原试算已取消或需重新计算")
 			}
 			v.ID = f.NewID()
 			v.State = "SEALED"

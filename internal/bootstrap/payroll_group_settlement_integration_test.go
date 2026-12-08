@@ -116,6 +116,17 @@ func TestPayrollGroupSettlement223(t *testing.T) {
 		preparer := x.b
 		if single {
 			preparer = m.clerk
+			stale := preparer.call("POST", x.term+"/settlement/prepare", cmd, f.NewID(), 200)
+			staleID := stale["id"].(string)
+			trialID := stale["trials"].([]any)[0].(planBody)["id"].(string)
+			x.b.call("POST", payrollAPI+"/trials/"+trialID+"/cancel", planBody{}, "", 200)
+			row := settlementRow(preparer, viewPath, "candidates", staleID)
+			if row["canConfirm"] == true || row["canCancel"] != true {
+				t.Fatal("原试算已取消的候选只应允许取消", staleID)
+			}
+			target := planBody{"periodId": period, "candidateId": staleID}
+			preparer.call("POST", x.term+"/settlement/confirm", target, f.NewID(), 409)
+			preparer.call("POST", x.term+"/settlement/cancel", target, f.NewID(), 200)
 		}
 		c := preparer.call("POST", x.term+"/settlement/prepare", cmd, f.NewID(), 200)["id"].(string)
 		var original p.Settlement
@@ -202,12 +213,14 @@ func TestPayrollGroupSettlement223(t *testing.T) {
 			if x == unpaid {
 				partial := x.legacyCandidate(c, func(part p.AttributionSegment) bool { return part.Group == gb["id"] })
 				cmd := planBody{"periodId": period, "candidateId": partial.ID}
-				m.clerk.call("POST", x.term+"/settlement/cancel", cmd, f.NewID(), 403)
-				m.clerk.call("POST", x.term+"/settlement/confirm", cmd, f.NewID(), 403)
-				if x.settlementCounts(period, partial.ID) != [2]int{} || settlementRow(m.clerk, viewPath, "candidates", partial.ID)["canCancel"] == true {
-					t.Fatal("有两组职责也不能用局部原件补证前半月", partial.ID)
+				m.clerk.call("POST", x.term+"/settlement/cancel", cmd, f.NewID(), 404)
+				m.clerk.call("POST", x.term+"/settlement/confirm", cmd, f.NewID(), 404)
+				rows, _ := m.clerk.call("GET", viewPath, nil, "", 200)["candidates"].([]any)
+				if slices.ContainsFunc(rows, func(row any) bool { return row.(planBody)["id"] == partial.ID }) || x.settlementCounts(period, partial.ID) != [2]int{} {
+					t.Fatal("按组经办需有完整的原归属才能查到或办理候选", partial.ID)
 				}
-				t.Logf("旧候选=%s 仅后半月有归属及金额行，整笔读权与两组封存权下仍为 403、(0,0)", partial.ID)
+				settlementRow(x.b, viewPath, "candidates", partial.ID)
+				t.Logf("旧候选=%s 仅后半月有归属及金额行，按组经办 404、(0,0)，企业经办可查原号", partial.ID)
 			}
 			t.Logf("%s 取消同一 candidate=%s 拒绝 request=%s 取消/回执=0/0；补权 request=%s 取消/回执=1/1，两次封存/工资单=0/0", sample.name, cancelled, key, cancelKey)
 			if x == split {
@@ -227,6 +240,13 @@ func TestPayrollGroupSettlement223(t *testing.T) {
 		sealKey := f.NewID()
 		sealed := m.clerk.call("POST", x.term+"/settlement/confirm", confirm, sealKey, 200)["id"].(string)
 		check([2]int{1, 0})
+		if single {
+			for _, actor := range []*browser{m.clerk, x.b} {
+				if view := actor.call("GET", viewPath, nil, "", 200); view["canPrepareBonus"] == true {
+					t.Fatal("仅封存了常规工资且无奖金变动时不应显示准备奖金单发", sealed)
+				}
+			}
+		}
 		if !single {
 			m.revoke(sealB)
 			m.clerk.call("POST", x.term+"/settlement/confirm", confirm, sealKey, 403)

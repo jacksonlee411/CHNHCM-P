@@ -14,6 +14,8 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
+const noPendingBonus = "本期没有待单发的奖金授予"
+
 func bonusBasis(g c.BonusGrant) p.BonusBasis {
 	return p.BonusBasis{Revision: g.Revision, Withdrawn: g.Withdrawn, Assignment: g.Assignment, ID: g.ID, Cycle: g.Cycle, Line: g.Line, RosterVersion: g.RosterVersion, Name: g.Name, Cents: g.Cents}
 }
@@ -132,18 +134,17 @@ func bonusRevisions(lines []p.Line) map[string]string {
 
 // A separate candidate retains the previously sealed lines and values only new
 // grants. Unrelated regular earnings and attendance can be prepared independently.
-func (s *Store) retainedBonusTrial(ctx context.Context, id string, prior p.Settlement, grants []c.BonusGrant) (out p.Trial, scopeKnown, changed bool, err error) {
+func (s *Store) retainedBonusTrial(ctx context.Context, u *unit, id string, prior p.Settlement, grants []c.BonusGrant) (out p.Trial, scopeKnown, changed bool, err error) {
 	scopeKnown = true
 	for _, t := range prior.Trials {
 		if t.Assignment == id {
 			out = t
 			out.Attributions = slices.DeleteFunc(slices.Clone(t.Attributions), func(part p.AttributionSegment) bool { return part.BonusGrant != "" })
 			if len(t.Attributions) == 0 {
-				out.Attributions, err = s.legacyTrialSegments(ctx, t)
+				out.Attributions, scopeKnown, err = s.legacyTrialSegments(ctx, u, prior, t)
 				if err != nil {
 					return out, false, false, err
 				}
-				scopeKnown = len(out.Attributions) > 0
 			}
 			out.Lines = slices.Clone(t.Lines)
 			break
@@ -170,7 +171,7 @@ func (s *Store) retainedBonusTrial(ctx context.Context, id string, prior p.Settl
 }
 
 func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, period, month string, prior p.Settlement, grants []c.BonusGrant, persist bool) (out p.Trial, added bool, err error) {
-	out, scopeKnown, added, err := s.retainedBonusTrial(ctx, id, prior, grants)
+	out, scopeKnown, added, err := s.retainedBonusTrial(ctx, u, id, prior, grants)
 	if err != nil {
 		return out, false, err
 	}

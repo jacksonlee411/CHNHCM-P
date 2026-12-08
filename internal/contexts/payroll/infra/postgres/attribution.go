@@ -164,27 +164,29 @@ func (s *Store) periodPermit(ctx context.Context, u *unit, action, id string, sp
 	return u.permitsAttributions(ctx, action, id, facts)
 }
 
-func (s *Store) legacyTrialSegments(ctx context.Context, t p.Trial) ([]p.AttributionSegment, error) {
+func (s *Store) legacyTrialSegments(ctx context.Context, u *unit, v p.Settlement, t p.Trial) ([]p.AttributionSegment, bool, error) {
 	month := monthPeriod(t.Month)
-	active := []f.Period{month}
-	// A historical bonus supplement could replace the regular assignment
-	// source with the bonus day's source. It cannot narrow the regular term.
-	if f.ValidID(t.AssignmentSource) && !slices.ContainsFunc(t.Lines, func(l p.Line) bool { return l.Bonus != nil }) {
-		var err error
-		active, err = s.Assignments.OriginalPayPeriods(ctx, t.Assignment, t.AssignmentSource, month)
-		if err != nil {
-			return nil, err
-		}
+	if full := reconstructLegacySegments(t.Lines, month); len(full) > 0 {
+		return full, true, nil
+	}
+	source, hasRegular, err := s.regularTrialOrigin(ctx, u, v, t)
+	if err != nil || !f.ValidID(source) {
+		pureBonus := !hasRegular && len(t.Lines) > 0 && !slices.ContainsFunc(t.Lines, func(l p.Line) bool { return l.Bonus == nil })
+		return nil, pureBonus, err
+	}
+	active, err := s.Assignments.OriginalPayPeriods(ctx, t.Assignment, source, month)
+	if err != nil {
+		return nil, false, err
 	}
 	var out []p.AttributionSegment
 	for _, window := range active {
 		parts := reconstructLegacySegments(t.Lines, window)
 		if len(parts) == 0 {
-			return nil, nil
+			return nil, false, nil
 		}
 		out = append(out, parts...)
 	}
-	return out, nil
+	return out, len(out) > 0, nil
 }
 
 // reconstructLegacySegments uses only immutable monetary line evidence. A missing
@@ -264,22 +266,7 @@ func (s *Store) originalPermit(ctx context.Context, u *unit, action string, t p.
 	if err != nil || ok {
 		return ok, err
 	}
-	return s.originalAttributionPermit(ctx, u, action, t)
-}
-
-func (s *Store) originalAttributionPermit(ctx context.Context, u *unit, action string, t p.Trial) (bool, error) {
-	segments := t.Attributions
-	if len(segments) == 0 {
-		var err error
-		segments, err = s.legacyTrialSegments(ctx, t)
-		if err != nil {
-			return false, err
-		}
-		if len(segments) == 0 {
-			return false, nil
-		}
-	}
-	return u.permitsOriginalFacts(ctx, action, t, segments)
+	return s.originalGroupPermit(ctx, u, action, p.Settlement{}, t)
 }
 
 func (u *unit) permitsOriginalFacts(ctx context.Context, action string, t p.Trial, segments []p.AttributionSegment) (bool, error) {

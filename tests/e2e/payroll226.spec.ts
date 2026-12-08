@@ -676,13 +676,30 @@ for (const zoomed of [false, true]) {
       const full = await request(page, 'POST', api + '/prepare', {periodId}, randomUUID());
       expect(full.status, full.body.message).toBe(200);
       const candidateId = full.body.id;
+      const other = await request(page, 'POST', api + '/prepare', {periodId}, randomUUID());
+      expect(other.status, other.body.message).toBe(200);
+      expect(other.body.id).not.toBe(candidateId);
       await actor.reload();
       await expect(actor.getByRole('heading', { name: '待确认工资' })).toBeVisible();
+      const choice = actor.getByRole('combobox', { name: '选择候选' });
+      await choice.selectOption(candidateId);
+      const original = actor.locator('[id^="wage-base-' + candidateId + '-"]').first();
+      await original.press('Enter');
+      await nameOf(actor, '返回工资封存与更正').press('Enter');
+      await expect(choice).toHaveValue(candidateId);
+      await expect(original).toBeFocused();
       await expect(nameOf(actor, '确认封存')).toHaveCount(0);
       expect((await request(actor, 'POST', api + '/confirm', {periodId, candidateId}, randomUUID())).status).toBe(403);
       expect(counts(candidateId)).toBe('0|0');
       const sealB = await grantPayrollGroup(page, users.sealer!, sealRole, gb);
       await actor.reload();
+      await choice.selectOption(other.body.id);
+      const cancelled = await request(page, 'POST', api + '/cancel', {periodId, candidateId: other.body.id}, randomUUID());
+      expect(cancelled.status, cancelled.body.message).toBe(200);
+      await actor.reload();
+      await expect(choice).toHaveValue('');
+      await expect(nameOf(actor, '确认封存')).toHaveCount(0);
+      await choice.selectOption(candidateId);
       const sealed = await submit(actor, '确认封存', '/confirm');
       expect(sealed.candidateId).toBe(candidateId);
       const publish = '/api/v1/payroll/results/' + sealed.id + '/publish';
@@ -712,6 +729,7 @@ for (const zoomed of [false, true]) {
       writeFileSync(proof, JSON.stringify({
         month, periodId, instance: session.instanceId, person: x.id, assignment: x.assignment,
         single: initial.id, singleSealed: firstResult.id, groupA: ga.id, groupB: gb.id,
+        trials: full.body.trials.map((trial: { id: string }) => trial.id), otherCandidate: other.body.id,
         sealA, sealB, publishA, publishB, submission: key,
         candidateId, sealed: sealed.id, slip: slip.id, counts: counts(candidateId),
         viewport: await actor.evaluate(() => ({width: innerWidth, height: innerHeight, dpr: devicePixelRatio})),

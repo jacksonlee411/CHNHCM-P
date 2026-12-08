@@ -107,6 +107,12 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					if e != nil {
 						return e
 					}
+					if v.CanConfirm {
+						v.CanConfirm, e = s.candidateTrialsReady(ctx, u, v, false)
+						if e != nil {
+							return e
+						}
+					}
 				}
 			}
 			out.Candidates = append(out.Candidates, v)
