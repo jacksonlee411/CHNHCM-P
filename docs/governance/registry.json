@@ -6554,13 +6554,13 @@
         "format": "numbered",
         "status": "draft",
         "date": "2026-12-08",
-        "base_commit": "eec523cf077e292ab00697a67e46d750c5e606b4",
-        "working_tree": "dirty",
-        "change_description": "E 的提供方候选叠加 C 的 00113、个人核定采用、差异确认及两端联调代码。",
-        "environment": "wt-dev-c，Go、一次性 PostgreSQL 18.6、Chromium 1440×900 的 100%/原生 200%，以及 4380 只读历史书签。",
+        "base_commit": "33fa48128dcb3a1b7ce654a93d0791d940edc532",
+        "working_tree": "clean",
+        "change_description": "固定树已同步提供方主线合并 c32eb8fd，消费方受测提交 33fa4812 含 00113 及菜单用例。",
+        "environment": "wt-dev-c，Go、一次性 PostgreSQL 18.6、Chromium 固定构建 1440×900 的 100% 与原生 200%。4380 default 用 reader 只读回查。",
         "scope": "录用接受版到个人核定和工资原行、报价读权、原号重试、旧录用、撤销未来入职。",
         "purpose": "acceptance",
-        "conclusion": "两种浏览器缩放均从 2,500.00 元工资查回接受报价与差异确认，五项报价比较及撤权重送已通过。补记职级后的入职撤销实得 409，待首笔可选职级后复验。",
+        "conclusion": "在提供方合入后的主线上，两种浏览器缩放均由 2,500 元工资查回 5,000 元核定、+200 元确认及 4,800 元接受报价。撤销后旧原件依现权可读，新定薪被拒且六项零增量。4380 旧样本已独立复核。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6597,10 +6597,15 @@
             "check": "从 4380 原工资行以读者身份查回既有核定修订。",
             "result": "passed",
             "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
+          },
+          {
+            "check": "在同步提供方后的 33fa4812 应用 00113，检查正式升级、旧条款及当前存储准入。从正常菜单到工资核定、差异和接受版查回，分别实测两种缩放及撤销后的读写。",
+            "result": "passed",
+            "evidence": "docs/verification/data/223-payroll-trial/105-accepted-offer.json"
           }
         ],
         "limitations": [
-          "当前为 E 送审候选上的联调，含提供方合入的 main 上仍待正式整链复验。"
+          "报价权限的授予、收窄及恢复使用一次性权限夹具。4380 仅复查原工资。A 的消费方实施后独评在固定候选上另行登记。"
         ]
       },
       {

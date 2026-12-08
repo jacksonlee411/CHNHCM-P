@@ -146,6 +146,8 @@ SELECT (SELECT count(*) FROM seals) AS sealed_count,
 
 2026-12-08，D 已在 #105 授权 E 交 M05 接受报价、M04 建立原件及迁移 00112。C 交 M09 核定及差异确认、M10 工资采用和迁移 00113，在包含提供方的主线上做同人同任职联验。旧录用保留缺报价事实；按现权裁剪报价及可反推的依据。4380 保留为既有工资原件的独立对照。E 的提供方已核实接受版、入职来源和报价现权。A 完成首笔入职采用职级的三轮方案补评，D 核收。E 在固定版 6be83add 验证人事可在接受录用上按实际任期选择个人职级，无后办的未来入职可撤销；真实后办仍受保护。C 依此版本核算同一人的旧工资书签及新定薪。[提供方结果与原号](../verification/223-accepted-offer-quote.md) · [本批分工及顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/105#issuecomment-7500782895) · [历史补验 #100](https://github.com/jacksonlee411/CHNHCM-P/issues/100)
 
+提供方 #112 合入后，C 在主线 c32eb8fd 上从桌面及原生 200% 的两笔 2,500 元工资查回核定、差异确认及接受报价，复核入职撤销后的原件、新办拒绝和 4380 旧书签。[消费方正式联验及办理原号](../verification/223-accepted-offer-pay.md#formal-00113)
+
 完整企业福利、计件及集团报表按业务启用分别排期。M13 提供已确认的福利扣款、待遇或费用，计件启用前先落实已确认件数的来源负责人。集团报表由 X06 按权限读取各域已确认事实。[M13 福利责任](../architecture/target/modules/m13.md) · [C10 计件样例](../assets/experience/224-payroll/screens/C10.png) · [X06 报表追溯](../architecture/target/modules/x06.md)
 
 ## 5 年度奖金工作表实施与 031 联合复验
