@@ -16271,6 +16271,9 @@ components:
       additionalProperties: false
       required: [id, candidateId, personId, periodId, month, state, recordedAt, operator, trials, tax, contribution, earnings, net, grossCents, netCents, grossDeltaCents, netDeltaCents]
       properties:
+        canConfirm: {type: boolean, description: 从工作台确认此候选时的当前权限}
+        canCancel: {type: boolean, description: 从工作台取消此候选时的当前权限}
+        canPublish: {type: boolean, description: 从工作台为此封存原号首次发布工资单的当前权限}
         bonusOnly: {type: boolean}
         id: {type: string, format: uuid}
         candidateId: {type: string, format: uuid}
@@ -16312,11 +16315,12 @@ components:
     SettlementView:
       type: object
       additionalProperties: false
-      required: [month, canSeal, canPublish, canPay, canPost, canTax, canContribute, needsReview, candidates, results, slips]
+      required: [month, canSeal, canPrepareBonus, canPublish, canPay, canPost, canTax, canContribute, needsReview, candidates, results, slips]
       properties:
         month: {type: string}
-        canSeal: {type: boolean}
-        canPublish: {type: boolean}
+        canSeal: {type: boolean, description: 准备本次常规候选的当前权限}
+        canPrepareBonus: {type: boolean, description: 准备本次奖金单发候选的当前权限}
+        canPublish: {type: boolean, description: 当前正式封存头可首次发布工资单}
         canPay: {type: boolean}
         canPost: {type: boolean}
         canTax: {type: boolean}

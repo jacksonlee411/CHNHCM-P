@@ -132,8 +132,8 @@ func bonusRevisions(lines []p.Line) map[string]string {
 
 // A separate candidate retains the previously sealed lines and values only new
 // grants. Unrelated regular earnings and attendance can be prepared independently.
-func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, period, month string, prior p.Settlement, grants []c.BonusGrant, persist bool) (out p.Trial, added bool, err error) {
-	scopeKnown := true
+func (s *Store) retainedBonusTrial(ctx context.Context, id string, prior p.Settlement, grants []c.BonusGrant) (out p.Trial, scopeKnown, changed bool, err error) {
+	scopeKnown = true
 	for _, t := range prior.Trials {
 		if t.Assignment == id {
 			out = t
@@ -141,7 +141,7 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 			if len(t.Attributions) == 0 {
 				out.Attributions, err = s.legacyTrialSegments(ctx, t)
 				if err != nil {
-					return out, false, err
+					return out, false, false, err
 				}
 				scopeKnown = len(out.Attributions) > 0
 			}
@@ -149,9 +149,6 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 			break
 		}
 	}
-	out.Person, out.Assignment, out.PeriodID = person, id, period
-	out.TrialRef = p.TrialRef{ID: f.NewID(), Status: "READY", Month: month}
-	out.Submission = f.NewID()
 	// Keep unrelated original wages. A changed or reassigned bonus is replaced
 	// within the same wage series, including the outgoing assignment's lines.
 	current := map[string]c.BonusGrant{}
@@ -165,10 +162,21 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 		g, ok := current[l.Bonus.ID]
 		replace := ok && (g.Assignment != id || g.Revision != l.Bonus.Revision)
 		if replace {
-			added = true
+			changed = true
 		}
 		return replace
 	})
+	return out, scopeKnown, changed, nil
+}
+
+func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, period, month string, prior p.Settlement, grants []c.BonusGrant, persist bool) (out p.Trial, added bool, err error) {
+	out, scopeKnown, added, err := s.retainedBonusTrial(ctx, id, prior, grants)
+	if err != nil {
+		return out, false, err
+	}
+	out.Person, out.Assignment, out.PeriodID = person, id, period
+	out.TrialRef = p.TrialRef{ID: f.NewID(), Status: "READY", Month: month}
+	out.Submission = f.NewID()
 	seen := bonusRevisions(out.Lines)
 	for _, grant := range grants {
 		_, retained := seen[grant.ID]
@@ -225,15 +233,8 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 		return out, false, conflict("原正式工资缺少可追溯的发薪归属")
 	}
 	if scopeKnown {
-		for _, line := range out.Lines {
-			if line.Bonus != nil {
-				if line.Member == nil || line.Member.Processing == nil {
-					return out, false, conflict("原奖金缺少可追溯的发薪归属")
-				}
-				part := memberSegment(line.Period, line.Member)
-				part.BonusGrant = line.Bonus.ID
-				out.Attributions = append(out.Attributions, part)
-			}
+		if err := includeBonusAttributions(&out); err != nil {
+			return out, false, err
 		}
 	}
 	err = s.finishTrial(ctx, u, &out, persist)
@@ -281,4 +282,21 @@ func (s *Store) PayableBonusCurrent(ctx context.Context, v p.Settlement) (bool, 
 		}
 	}
 	return len(expected) == 0, nil
+}
+
+// Retained earnings and newly adopted grants carry their own attribution.
+// Older bonus originals only pinned the group on the earning line.
+func includeBonusAttributions(trial *p.Trial) error {
+	for _, line := range trial.Lines {
+		if line.Bonus == nil {
+			continue
+		}
+		if line.Member == nil || line.Member.Processing == nil {
+			return conflict("原奖金缺少可追溯的发薪归属")
+		}
+		part := memberSegment(line.Period, line.Member)
+		part.BonusGrant = line.Bonus.ID
+		trial.Attributions = append(trial.Attributions, part)
+	}
+	return nil
 }

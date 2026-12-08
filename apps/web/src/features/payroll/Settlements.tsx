@@ -213,11 +213,18 @@ function Settlements({ session }: { session: Operator }) {
       readError={view.error}
       feedback={cmd}
       actions={
-        v?.canSeal && (
-          <><Button variant="contained" disabled={cmd.busy} onClick={() => change('prepare')}>
-            {v.results?.length ? '建立更正候选' : '准备正式封存'}
-          </Button><Button disabled={cmd.busy} onClick={() => change('prepare', '', true)}>准备奖金单发</Button></>
-        )
+        <>
+          {v?.canSeal && (
+            <Button variant="contained" disabled={cmd.busy} onClick={() => change('prepare')}>
+              {v.results?.length ? '建立更正候选' : '准备正式封存'}
+            </Button>
+          )}
+          {v?.canPrepareBonus && (
+            <Button disabled={cmd.busy} onClick={() => change('prepare', '', true)}>
+              准备奖金单发
+            </Button>
+          )}
+        </>
       }
     >
       {v && (
@@ -246,14 +253,18 @@ function Settlements({ session }: { session: Operator }) {
                 </label>
               )}
               {amounts(candidate)}
-              {v.canSeal && (
+              {(candidate.canConfirm || candidate.canCancel) && (
                 <Stack direction="row" flexWrap="wrap">
-                  <Button disabled={cmd.busy} onClick={() => change('confirm', candidate.id)}>
-                    确认封存
-                  </Button>
-                  <Button disabled={cmd.busy} onClick={() => change('cancel', candidate.id)}>
-                    取消候选
-                  </Button>
+                  {candidate.canConfirm && (
+                    <Button disabled={cmd.busy} onClick={() => change('confirm', candidate.id)}>
+                      确认封存
+                    </Button>
+                  )}
+                  {candidate.canCancel && (
+                    <Button disabled={cmd.busy} onClick={() => change('cancel', candidate.id)}>
+                      取消候选
+                    </Button>
+                  )}
                 </Stack>
               )}
             </ObjectDetailSection>
@@ -285,28 +296,26 @@ function Settlements({ session }: { session: Operator }) {
                 {amounts(result)}
                 <ObjectDetailField label="封存原号">{result.id}</ObjectDetailField>
                 {result.previous && <ObjectDetailField label="上一确认">{result.previous}</ObjectDetailField>}
-                {v.canPublish &&
-                  result.id === v.results?.[0].id &&
-                  !v.slips?.some((s) => s.resultId === result.id) && (
-                    <Button
-                      disabled={cmd.busy}
-                      onClick={() =>
-                        void cmd.run(
-                          'publish' + result.id,
-                          (header) =>
-                            api
-                              .POST('/api/v1/payroll/results/{resultId}/publish', {
-                                params: { path: { resultId: result.id }, header },
-                                body: {},
-                              })
-                              .then(unwrap),
-                          '工资单已发布',
-                        )
-                      }
-                    >
-                      发布{v.slips?.length ? '替代' : ''}工资单
-                    </Button>
-                  )}
+                {result.canPublish && (
+                  <Button
+                    disabled={cmd.busy}
+                    onClick={() =>
+                      void cmd.run(
+                        'publish' + result.id,
+                        (header) =>
+                          api
+                            .POST('/api/v1/payroll/results/{resultId}/publish', {
+                              params: { path: { resultId: result.id }, header },
+                              body: {},
+                            })
+                            .then(unwrap),
+                        '工资单已发布',
+                      )
+                    }
+                  >
+                    发布{v.slips?.length ? '替代' : ''}工资单
+                  </Button>
+                )}
                 {v.slips
                   ?.filter((s) => s.resultId === result.id)
                   .map((s) => (

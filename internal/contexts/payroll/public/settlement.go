@@ -24,6 +24,10 @@ type StatutoryBasis struct {
 	Region     string `json:"region"`
 }
 type Settlement struct {
+	// Current capabilities on the workbench projection. Originals omit them.
+	CanConfirm   bool           `json:"canConfirm,omitempty"`
+	CanCancel    bool           `json:"canCancel,omitempty"`
+	CanPublish   bool           `json:"canPublish,omitempty"`
 	BonusOnly    bool           `json:"bonusOnly,omitempty"`
 	ID           string         `json:"id"`
 	Candidate    string         `json:"candidateId"`
@@ -58,17 +62,18 @@ type Payslip struct {
 	Channel    string `json:"channel"`
 }
 type SettlementView struct {
-	Month         string       `json:"month"`
-	CanTax        bool         `json:"canTax"`
-	CanContribute bool         `json:"canContribute"`
-	NeedsReview   bool         `json:"needsReview"`
-	CanSeal       bool         `json:"canSeal"`
-	CanPublish    bool         `json:"canPublish"`
-	CanPay        bool         `json:"canPay"`
-	CanPost       bool         `json:"canPost"`
-	Candidates    []Settlement `json:"candidates"`
-	Results       []Settlement `json:"results"`
-	Slips         []Payslip    `json:"slips"`
+	Month           string       `json:"month"`
+	CanTax          bool         `json:"canTax"`
+	CanContribute   bool         `json:"canContribute"`
+	NeedsReview     bool         `json:"needsReview"`
+	CanSeal         bool         `json:"canSeal"`
+	CanPrepareBonus bool         `json:"canPrepareBonus"`
+	CanPublish      bool         `json:"canPublish"`
+	CanPay          bool         `json:"canPay"`
+	CanPost         bool         `json:"canPost"`
+	Candidates      []Settlement `json:"candidates"`
+	Results         []Settlement `json:"results"`
+	Slips           []Payslip    `json:"slips"`
 }
 type SettlementEvent struct {
 	ID                string

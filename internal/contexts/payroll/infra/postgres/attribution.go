@@ -134,12 +134,15 @@ func (u *unit) permitsAttributions(ctx context.Context, action, id string, facts
 	}
 	seen := make(map[a.PayrollAttribution]bool)
 	for _, fact := range facts {
+		if fact.Payer == "" || fact.Definition == "" || fact.Group == "" {
+			return false, nil
+		}
 		if seen[fact] {
 			continue
 		}
 		seen[fact] = true
 		d, e := u.guard.Decide(ctx, a.Intent{Kind: "payroll-target", EnterpriseID: u.enterprise, Action: "payroll." + action, PayrollAssignment: id, Attribution: &fact})
-		if e != nil || !d.Allowed || action == "read" && !slices.Contains(d.ReadFields, "amount") {
+		if e != nil || !d.Allowed || action != "run" && !slices.Contains(d.ReadFields, "amount") {
 			return false, e
 		}
 	}
@@ -187,25 +190,40 @@ func (s *Store) legacyTrialSegments(ctx context.Context, t p.Trial) ([]p.Attribu
 // reconstructLegacySegments uses only immutable monetary line evidence. A missing
 // day cannot be assumed inactive, and two earnings for one share count only once.
 func reconstructLegacySegments(lines []p.Line, window f.Period) []p.AttributionSegment {
-	var cuts []string
+	var parts []p.AttributionSegment
 	for _, line := range lines {
-		cuts = append(cuts, line.From, line.Until)
+		if line.Bonus == nil && line.Period.Overlaps(window) {
+			if line.Member == nil {
+				return nil
+			}
+			parts = append(parts, memberSegment(line.Period, line.Member))
+		}
+	}
+	return completeOriginalShares(parts, window)
+}
+
+func completeOriginalShares(parts []p.AttributionSegment, window f.Period) []p.AttributionSegment {
+	var cuts []string
+	for _, part := range parts {
+		if !part.Period.Valid() || part.Until == "" {
+			return nil
+		}
+		cuts = append(cuts, part.From, part.Until)
 	}
 	var segments []p.AttributionSegment
 	for _, span := range window.Split(cuts) {
 		shares := make(map[string]p.AttributionSegment)
 		var membership string
 		total := new(big.Rat)
-		for _, line := range lines {
-			if line.Bonus != nil || !line.Period.Includes(span.From) {
+		for _, part := range parts {
+			if !part.Period.Includes(span.From) {
 				continue
 			}
-			m := line.Member
-			if m == nil || m.Membership == "" || membership != "" && membership != m.Membership {
+			if part.Membership == "" || membership != "" && membership != part.Membership {
 				return nil
 			}
-			membership = m.Membership
-			part := memberSegment(span, m)
+			membership = part.Membership
+			part.Period = span
 			if part.Payer == "" || part.Definition == "" || part.Group == "" || part.GroupRevision == "" || part.DefinitionRevision == "" {
 				return nil
 			}
@@ -246,8 +264,13 @@ func (s *Store) originalPermit(ctx context.Context, u *unit, action string, t p.
 	if err != nil || ok {
 		return ok, err
 	}
+	return s.originalAttributionPermit(ctx, u, action, t)
+}
+
+func (s *Store) originalAttributionPermit(ctx context.Context, u *unit, action string, t p.Trial) (bool, error) {
 	segments := t.Attributions
 	if len(segments) == 0 {
+		var err error
 		segments, err = s.legacyTrialSegments(ctx, t)
 		if err != nil {
 			return false, err
@@ -256,6 +279,10 @@ func (s *Store) originalPermit(ctx context.Context, u *unit, action string, t p.
 			return false, nil
 		}
 	}
+	return u.permitsOriginalFacts(ctx, action, t, segments)
+}
+
+func (u *unit) permitsOriginalFacts(ctx context.Context, action string, t p.Trial, segments []p.AttributionSegment) (bool, error) {
 	var facts []a.PayrollAttribution
 	for _, part := range segments {
 		facts = append(facts, a.PayrollAttribution{Payer: part.Payer, Definition: part.Definition, Group: part.Group})

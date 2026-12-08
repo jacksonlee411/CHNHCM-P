@@ -58,11 +58,23 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				return missing()
 			}
 		}
-		for op, flag := range map[string]*bool{"tax.assess": &out.CanTax, "contribution.assess": &out.CanContribute, "payroll.seal": &out.CanSeal, "payroll.publish": &out.CanPublish, "payment.reconcile": &out.CanPay, "cost.post": &out.CanPost} {
+		for op, flag := range map[string]*bool{"tax.assess": &out.CanTax, "contribution.assess": &out.CanContribute, "payment.reconcile": &out.CanPay, "cost.post": &out.CanPost} {
 			*flag, e = u.statutoryPermission(ctx, op)
 			if e != nil {
 				return e
 			}
+		}
+		head, e := s.settlementHead(ctx, u, term.Person, period)
+		if e != nil {
+			return e
+		}
+		out.CanSeal, e = s.canPrepareSettlement(ctx, u, term.Person, out.Month, head, false)
+		if e != nil {
+			return e
+		}
+		out.CanPrepareBonus, e = s.canPrepareSettlement(ctx, u, term.Person, out.Month, head, true)
+		if e != nil {
+			return e
 		}
 		rows, e := u.tx.Query(ctx, `SELECT payroll.candidate_original_result(c.instance_id,c.id),CASE WHEN x.id IS NOT NULL THEN 'CANCELLED' WHEN r.id IS NOT NULL THEN 'CONFIRMED'
    WHEN coalesce((SELECT b.previous::text FROM payroll.candidate_original b WHERE b.instance_id=c.instance_id AND b.candidate_id=c.id),'') <> coalesce((SELECT h.id::text FROM payroll.sealed_result h WHERE h.instance_id=c.instance_id AND h.person_id=c.person_id AND h.period_id=c.period_id ORDER BY h.ordinal DESC LIMIT 1),'') THEN 'SUPERSEDED' ELSE 'PENDING' END
@@ -77,13 +89,25 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			return e
 		}
 		for _, v := range candidates {
-			if e = s.authorizeSettlement(ctx, u, v, false); hidden(e) {
+			if e = s.authorizeSettlement(ctx, u, v, false, false); hidden(e) {
 				continue
 			} else if e != nil {
 				return e
 			}
 			if e = s.statutoryTimes(ctx, &v); e != nil {
 				return e
+			}
+			if v.State == "PENDING" {
+				v.CanCancel, e = settlementActionAvailable(s.authorizeSettlementCommand(ctx, u, v, "cancel"))
+				if e != nil {
+					return e
+				}
+				if v.CanCancel && head.ID == v.Previous {
+					v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, true))
+					if e != nil {
+						return e
+					}
+				}
 			}
 			out.Candidates = append(out.Candidates, v)
 		}
@@ -101,12 +125,19 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			return e
 		}
 		for i, row := range results {
-			if e = s.authorizeSettlement(ctx, u, row.result, false); hidden(e) {
+			if e = s.authorizeSettlement(ctx, u, row.result, false, false); hidden(e) {
 				continue
 			} else if e != nil {
 				return e
 			}
 			if i == 0 {
+				if row.slip == nil {
+					row.result.CanPublish, e = settlementActionAvailable(s.requireSettlementScope(ctx, u, "publish", row.result))
+					if e != nil {
+						return e
+					}
+					out.CanPublish = row.result.CanPublish
+				}
 				for _, trial := range row.result.Trials {
 					if e = u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial.ID).Scan(&trial.Status); e != nil {
 						return e
@@ -147,8 +178,10 @@ func (s *Store) authorizedResult(ctx context.Context, u *unit, id, action string
 	if !f.ValidID(id) {
 		return v, missing()
 	}
-	if e = u.requireSettlement(ctx, action); e != nil {
-		return v, e
+	if action != "payroll.publish" {
+		if e = u.requireSettlement(ctx, action); e != nil {
+			return v, e
+		}
 	}
 	e = u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&v)
 	if errors.Is(e, pgx.ErrNoRows) {
@@ -157,8 +190,13 @@ func (s *Store) authorizedResult(ctx context.Context, u *unit, id, action string
 	if e != nil {
 		return v, e
 	}
-	if e = s.authorizeSettlement(ctx, u, v, false); e != nil {
+	if e = s.authorizeSettlement(ctx, u, v, false, false); e != nil {
 		return v, e
+	}
+	if action == "payroll.publish" {
+		if e = s.requireSettlementScope(ctx, u, "publish", v); e != nil {
+			return v, e
+		}
 	}
 	e = dbtx.Lock(ctx, "payroll/settle/"+s.Instance+"/"+v.Person+"/"+v.Period)
 	return v, e
