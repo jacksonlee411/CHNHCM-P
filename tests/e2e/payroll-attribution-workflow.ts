@@ -244,7 +244,9 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
       expect(issued.binding.groups.map((g: { id: string }) => g.id).sort()).toEqual(duty.groups.map(g => g.id).sort());
       dutyGrants.push({ grant, recipient: duty.subject, ...issued });
     }
-    await test.info().attach('117-安全管理授予', { body: JSON.stringify(dutyGrants, null, 2), contentType: 'application/json' });
+    const dutyEvidence = test.info().outputPath('117-安全管理授予.json');
+    writeFileSync(dutyEvidence, JSON.stringify(dutyGrants, null, 2));
+    await test.info().attach('117-安全管理授予', { path: dutyEvidence, contentType: 'application/json' });
     await enterAccount(page, managerLogin);
     await page.getByRole('tab', { name: '管理职责' }).click();
     await btn('委派管理职责').click();
