@@ -1,6 +1,6 @@
 import { personnelReturn } from '../hire/jobLinks';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Alert, Box, Button, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, MenuItem, Stack, Typography } from '@mui/material';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import { useGridApiRef, type GridColDef, type GridSortModel } from '@mui/x-data-grid';
 import {
@@ -39,6 +39,8 @@ import { OfferHireHandoff } from './OfferHireHandoff';
 import { issueOfferQuery, offerPath } from './OfferQuery';
 import { useListKeyword } from '../../shared/useListKeyword';
 const sortModel: GridSortModel = [];
+type Frequency = Models['OfferPayQuote']['frequency'];
+const frequencies: Record<Frequency, string> = { MONTH: '按月', YEAR: '按年', DAY: '按日', HOUR: '按小时', ONCE: '一次性' };
 type Session = Models['Principal'];
 type Offer = Models['RecruitingOffer'];
 type Change = Models['OfferChange'];
@@ -305,6 +307,9 @@ export function OfferDetail({
   const [day, setDay] = useState(''),
     [basis, setBasis] = useState(''),
     [number, setNumber] = useState(''),
+    [amount, setAmount] = useState(''),
+    [currency, setCurrency] = useState(''),
+    [frequency, setFrequency] = useState<Frequency | ''>(''),
     [arrival, setArrival] = useState(''),
     [start, setStart] = useState(''),
     [last, setLast] = useState('');
@@ -346,6 +351,7 @@ export function OfferDetail({
     () => readMode(),
   );
   const m = mode.data;
+  const hasQuote = !!(amount || currency || frequency);
   const derived = useRead(
     creating && m?.positionRequired && !m.jobRequired && options.position
       ? JSON.stringify([options.position.id, start, last])
@@ -362,12 +368,15 @@ export function OfferDetail({
     (op === 'reschedule'
       ? scheduleChanged
       : creating &&
-        (number || arrival || start || last || Object.keys(options).length))
+        (number || amount || currency || frequency || arrival || start || last || Object.keys(options).length))
   );
   const close = () => {
     setOp(undefined);
     setDay('');
     setBasis('');
+    setAmount('');
+    setCurrency('');
+    setFrequency('');
     if (!creating) requestAnimationFrame(() => opener.current?.focus());
   };
   const leave = useDraftExit(!!op && dirty, () => saved.current, close);
@@ -450,6 +459,7 @@ export function OfferDetail({
     (!creating ||
       (entry.data?.canIssue &&
         !!number.trim() &&
+        (!hasQuote || (!!amount && !!currency && !!frequency)) &&
         !!arrival &&
         !!start &&
         !!options.employer &&
@@ -519,6 +529,7 @@ export function OfferDetail({
             arrival,
             reserveFrom: start,
             lastDay: last || undefined,
+            quote: frequency ? { amount, currency, frequency } : undefined,
           }
         : undefined,
     });
@@ -608,9 +619,10 @@ export function OfferDetail({
               <ObjectDetailField label="录用状态">
                 {statuses[item.status]}
               </ObjectDetailField>
-              <ObjectDetailField label="办理依据">
-                {item.basis}
-              </ObjectDetailField>
+              {item.canReadQuote && <ObjectDetailField label="录用报价">
+                {item.quote ? [item.quote.amount, item.quote.currency, frequencies[item.quote.frequency]].join(' · ') : '未记录结构化报价'}
+              </ObjectDetailField>}
+              {item.basis && <ObjectDetailField label="办理依据">{item.basis}</ObjectDetailField>}
               <ObjectDetailField label="登记时间">
                 <time dateTime={item.recordedAt}>
                   {recordedTime(item.recordedAt)}
@@ -656,6 +668,7 @@ export function OfferDetail({
               )}
               {!op && (
                 <OfferHireHandoff
+                  key={JSON.stringify([session.subjectId, item.id, item.version, !!revision])}
                   item={item}
                   session={session}
                   historical={!!revision}
@@ -689,6 +702,15 @@ export function OfferDetail({
                       value={number}
                       onChange={(e) => setNumber(e.target.value)}
                     />
+                    <ObjectTextField required={hasQuote} label="报价金额" value={amount}
+                      onChange={(e) => setAmount(e.target.value)} slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
+                    <ObjectTextField required={hasQuote} label="报价币种" value={currency} placeholder="CNY"
+                      onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
+                    <ObjectTextField select required={hasQuote} label="计付频率" value={frequency}
+                      onChange={(e) => setFrequency(e.target.value as Frequency | '')}>
+                      <MenuItem value="">未选择</MenuItem>
+                      {Object.entries(frequencies).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+                    </ObjectTextField>
                   </>
                 )}
                 {(creating || op === 'reschedule') && (

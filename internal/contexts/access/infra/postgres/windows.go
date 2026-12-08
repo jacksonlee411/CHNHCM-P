@@ -66,7 +66,7 @@ func (g *guard) ValidateUse() error {
 }
 
 func (g *guard) hasQueryUse() bool {
-	return g.queryLoaded || slices.ContainsFunc(g.dependents, (*guard).hasQueryUse)
+	return g.queryLoaded || len(g.queryChecks) > 0 || slices.ContainsFunc(g.dependents, (*guard).hasQueryUse)
 }
 
 func (g *guard) validateUseAt(now time.Time) error {
@@ -75,14 +75,12 @@ func (g *guard) validateUseAt(now time.Time) error {
 			return err
 		}
 	}
-	if g.queryLoaded {
-		if !now.Before(g.sessionUntil) {
-			return denied()
-		}
-		for _, check := range g.queryChecks {
-			if !check(now) {
-				return foundation.Fail(403, "ACCESS_DENIED", "查询授权已变化，请重新查询")
-			}
+	if g.queryLoaded && !now.Before(g.sessionUntil) {
+		return denied()
+	}
+	for _, check := range g.queryChecks {
+		if !check(now) {
+			return foundation.Fail(403, "ACCESS_DENIED", "查询授权已变化，请重新查询")
 		}
 	}
 	g.refresh()

@@ -3,9 +3,13 @@
 package bootstrap_test
 
 import (
+	"encoding/json"
 	"maps"
+	"strings"
 	"testing"
 
+	recruit "chnhcm.local/chnhcm/internal/contexts/recruiting/public"
+	staff "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -27,7 +31,14 @@ func TestAcceptedOfferConvertsItsOwnReservationOnce(t *testing.T) {
 	position := b.call("POST", "/api/v1/positions", M{"code": "HT55", "name": "核编录用岗位", "effectiveDate": start, "operationType": "CREATE", "operationReason": "NEW_POSITION", "departmentId": x.dep, "jobId": x.job, "locationId": x.locations[0]}, f.NewID(), 201)["objectId"].(string)
 	b.call("POST", "/api/v1/staffing-quotas", M{"positionId": position, "effectiveDate": start, "quota": 1, "reason": "核一编"}, f.NewID(), 200)
 	person := b.call("POST", "/api/v1/persons", M{"submissionId": f.NewID(), "name": "转入职人选", "primaryDocument": M{"kind": "passport", "number": "T06-055"}}, "", 200)["id"].(string)
-	issued := b.call("POST", "/api/v1/recruiting/offers", M{"operation": "issue", "businessDate": start, "basis": "正式录用", "terms": M{"number": "OFFER-55", "person": person, "employer": x.entity, "position": position, "arrival": "2027-05-01", "reserveFrom": start}}, f.NewID(), 200)
+	quote := recruit.PayQuote{Amount: "4800.00", Currency: "CNY", Frequency: "MONTH"}
+	issued := b.call("POST", "/api/v1/recruiting/offers", M{"operation": "issue", "businessDate": start, "basis": "正式录用按月 4800.00", "terms": M{"number": "OFFER-55", "person": person, "employer": x.entity, "position": position, "arrival": "2027-05-01", "reserveFrom": start, "quote": quote}}, f.NewID(), 200)
+	reader := newOfferPayReader(t, x)
+	direct, _, err := reader.read(t, x.person, x.hire["assignment"].(string), nil)
+	must(t, err)
+	if direct != nil {
+		t.Fatal("直接入职出现其他录用来源")
+	}
 	path := "/api/v1/recruiting/offers/" + issued["id"].(string)
 	state := func(v M) M {
 		return b.call("GET", path+"/hire-handoff?sourceVersion="+v["version"].(string), nil, "", 200)
@@ -43,6 +54,9 @@ func TestAcceptedOfferConvertsItsOwnReservationOnce(t *testing.T) {
 	}
 	b.call("POST", path+"/hire", old, f.NewID(), 409)
 	accepted = b.call("POST", path+"/changes", M{"operation": "accept", "businessDate": "2027-04-05", "basis": "本人接受调整后的到岗日", "expected": changed["version"]}, f.NewID(), 200)
+	acceptedRevision := accepted["version"].(string)
+	released := b.call("POST", path+"/changes", M{"operation": "release", "businessDate": "2027-04-06", "basis": "临时释放", "expected": acceptedRevision}, f.NewID(), 200)
+	accepted = b.call("POST", path+"/changes", M{"operation": "reserve", "businessDate": "2027-04-07", "basis": "恢复原安排", "expected": released["version"]}, f.NewID(), 200)
 	bind := state(accepted)["binding"].(M)
 	if bind["arrival"] != arrival {
 		t.Fatal("交接沿用了改期前的日期", bind)
@@ -93,6 +107,38 @@ func TestAcceptedOfferConvertsItsOwnReservationOnce(t *testing.T) {
 		t.Fatal(one, two)
 	}
 	result := one.body
+	assignment := result["assignment"].(string)
+	want := staff.HireOfferRef{OfferID: issued["id"].(string), HandoffVersion: accepted["version"].(string), HireAction: result["action"].(string), HireRevision: result["revision"].(string)}
+	verify := func() {
+		t.Helper()
+		ref, q, err := reader.read(t, person, assignment, nil)
+		must(t, err)
+		if ref == nil || *ref != want || q.OfferID != want.OfferID || q.AcceptedRevision != acceptedRevision || q.Quote == nil || *q.Quote != quote {
+			t.Fatalf("原交接与接受报价不符 %v %+v", ref, q)
+		}
+	}
+	verify()
+	reader.checkMissingHandoffs(t, person, assignment, want)
+	t.Logf("首次入职 person=%s assignment=%s offer=%s accept=%s handoff=%s action=%s revision=%s amount=%s %s %s",
+		person, assignment, want.OfferID, acceptedRevision, want.HandoffVersion, want.HireAction, want.HireRevision, quote.Amount, quote.Currency, quote.Frequency)
+	_, _, err = reader.read(t, x.person, assignment, nil)
+	expectQuoteFault(t, err, 404)
+	x.h.policy("DELETE FROM access.offer_grant WHERE principal_id=$1 AND action='read_quote'", b.subject)
+	_, restricted, err := reader.read(t, person, assignment, nil)
+	expectQuoteFault(t, err, 403)
+	if restricted != (recruit.AcceptedOfferQuote{}) {
+		t.Fatal("受限报价返回了来源")
+	}
+	for _, url := range []string{"/api/v1/recruiting/offers?person=" + person, path, path + "?sourceVersion=" + issued["version"].(string), path + "?sourceVersion=" + acceptedRevision} {
+		raw, e := json.Marshal(b.call("GET", url, nil, "", 200))
+		must(t, e)
+		if strings.Contains(string(raw), `"quote"`) || strings.Contains(string(raw), `"basis"`) || strings.Contains(string(raw), "4800") || !strings.Contains(string(raw), `"canReadQuote":false`) {
+			t.Fatalf("受限录用仍披露条款或依据 %s", url)
+		}
+	}
+	x.h.policy("INSERT INTO access.offer_grant(instance_id,principal_id,action,person_id) VALUES($1,$2,'read_quote',$3)", db.instance, b.subject, person)
+	reader.verifyExpiry(t, person)
+	verify()
 	usage("2027-04-30", 1, 0)
 	usage(arrival, 0, 1)
 	action := "/api/v1/employment-actions/" + result["action"].(string)
@@ -107,6 +153,7 @@ func TestAcceptedOfferConvertsItsOwnReservationOnce(t *testing.T) {
 	db.exec("ALTER TABLE recruiting.handoff_cancellation DROP CONSTRAINT fail_cancel_handoff")
 	usage(arrival, 0, 1)
 	ended := b.call("POST", action+"/cancel", cancelCmd, cancelKey, 200)
+	verify()
 	current := b.call("GET", path, nil, "", 200)
 	if current["status"] != "issued" || state(current)["assignment"] != result["assignment"] {
 		t.Fatal(current)
@@ -127,6 +174,29 @@ func TestAcceptedOfferConvertsItsOwnReservationOnce(t *testing.T) {
 		t.Fatal("重送产生新撤销")
 	}
 	usage(arrival, 1, 0)
+	latest := b.call("GET", path, nil, "", 200)
+	second := b.call("POST", path+"/changes", M{"operation": "accept", "businessDate": arrival, "expected": latest["version"], "basis": "重新接受原条款"}, f.NewID(), 200)
+	next := b.call("POST", path+"/hire", state(second)["binding"], f.NewID(), 200)
+	ref, q, err := reader.read(t, person, next["assignment"].(string), nil)
+	must(t, err)
+	if ref == nil || ref.HireAction == want.HireAction || next["assignment"] == assignment || q.AcceptedRevision != second["version"] || q.Quote == nil || *q.Quote != quote {
+		t.Fatal("再次入职未引用自己的原件")
+	}
+	mixed := want
+	mixed.HireAction = ref.HireAction
+	_, _, err = reader.read(t, person, assignment, &mixed)
+	expectQuoteFault(t, err, 409)
+	t.Run("only_hire_revision", func(t *testing.T) {
+		otherRevision := want
+		otherRevision.HireRevision = ref.HireRevision
+		_, empty, err := reader.read(t, person, assignment, &otherRevision)
+		expectQuoteFault(t, err, 409)
+		if empty != (recruit.AcceptedOfferQuote{}) {
+			t.Fatal("只更换入职修订时返回了接受报价原件")
+		}
+	})
+	verify()
+	t.Logf("再次入职 assignment=%s accept=%s handoff=%s action=%s revision=%s", next["assignment"], q.AcceptedRevision, ref.HandoffVersion, ref.HireAction, ref.HireRevision)
 	x.h.policy("DELETE FROM access.offer_grant WHERE principal_id=$1 AND action='read'", b.subject)
 	b.call("GET", path+"/hire-handoff?sourceVersion="+accepted["version"].(string), nil, "", 403)
 	if original()["offer"] != nil {
@@ -179,6 +249,11 @@ func TestOfferHireWithoutReservedSeatsAndIncompleteIdentity(t *testing.T) {
 				continue
 			}
 			result := b.call("POST", path+"/hire", view["binding"], f.NewID(), 200)
+			ref, source, err := newOfferPayReader(t, x).read(t, person.(string), result["assignment"].(string), nil)
+			must(t, err)
+			if ref == nil || source.AcceptedRevision != accepted["version"] || source.Quote != nil {
+				t.Fatal("无报价接受原件查回错误", source)
+			}
 			original := b.call("GET", "/api/v1/employment-actions/"+result["action"].(string), nil, "", 200)
 			for _, v := range original["sources"].(M)["segments"].([]any) {
 				if v.(M)["seats"] != 0.0 {

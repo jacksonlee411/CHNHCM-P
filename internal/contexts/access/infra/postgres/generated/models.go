@@ -4026,6 +4026,9 @@ type RecruitingPublishedTerm struct {
 	ReservationRequired    *bool
 	PersonName             *string
 	EmployerName           *string
+	QuoteAmount            *string
+	QuoteCurrency          *string
+	QuoteFrequency         *string
 }
 
 type StaffingActionExitEvidence struct {

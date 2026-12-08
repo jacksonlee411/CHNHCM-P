@@ -681,6 +681,13 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             WHERE (109=ANY(versions))<>EXISTS (SELECT FROM pg_trigger WHERE tgrelid=to_regclass(rel)
               AND tgname=name AND tgenabled='O' AND tgdeferrable AND tginitdeferred))
           AND (111=ANY(versions))=(to_regprocedure('access.read_subject_grants(uuid,uuid)') IS NOT NULL)
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['quote_amount','quote_currency','quote_frequency']) col
+            WHERE (112=ANY(versions))<>EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('recruiting.published_terms')
+                AND attname=col AND atttypid='text'::regtype AND NOT attisdropped))
+          AND NOT EXISTS (SELECT FROM (VALUES ('recruiting.published_terms','complete_offer_quote'),
+                ('access.offer_grant','offer_grant_scoped_action')) c(rel,name)
+            WHERE (112=ANY(versions))<>EXISTS(SELECT FROM pg_constraint
+                WHERE conrelid=to_regclass(rel) AND conname=name AND contype='c' AND convalidated))
           AND (NOT (113=ANY(versions)) OR (102=ANY(versions) AND 112=ANY(versions)))
           AND NOT EXISTS (SELECT FROM (VALUES
             ('compensation.award_accepted_offer_source','offer_id','uuid'),

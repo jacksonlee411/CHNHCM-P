@@ -1,0 +1,537 @@
+{
+  "date": "2026-12-08",
+  "branch": "wt-dev-f",
+  "dispatchBase": "b71c81838a82f2acbbf646885dd97f38f09bd193",
+  "productBase": "7472a593f14713812edee48464b17e8d3e0eb324",
+  "productCommit": "076f99abd4aa735e8c11af061b4e3d27a5d57aed",
+  "candidate": {
+    "profile": "f106-v2-076f99ab",
+    "ports": {
+      "web": 48495,
+      "api": 48619,
+      "database": 47223
+    },
+    "apiSHA256": "734044d2b673426a66f3c3850a16b32c28862ed431982ce97cfd90c5c6f0b2d3",
+    "webSHA256": {
+      "THIRD-PARTY-NOTICES.txt": "97177ea99eb459280f916f681cbcbb055f67f1ce364f7996c9c9be5e5c701493",
+      "assets/NotoSansSC-Regular-1QBZ4P5s.otf": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+      "assets/index-7rD4lhIh.js": "5d4b321b706c2c35f87c8e2fe0849c7c6cacdc93c91881fcccbba1a3a4b7a458",
+      "assets/index-SnfxsHxW.css": "09801a717b14171b23ed6491cd5c78824bd04c11bc284cf7949e83b82f65d7ee",
+      "index.html": "6a26a7c4f17b99a8dc647a184a0e101cf33e0bf3f60474891f6603920518f655"
+    },
+    "sourceCount": 2311,
+    "registerSHA256": "98a0c756bf72087b4d66c384561e002e341e9343f96b200a6b6890173e5a5f60"
+  },
+  "catalog": [
+    {
+      "query": "年度奖金拨付",
+      "hits": 1,
+      "key": "bonusFunding",
+      "parent": "bonusCycle",
+      "entry": "/compensation/bonus-cycles"
+    },
+    {
+      "query": "会计期间",
+      "hits": 1,
+      "key": "accountingPeriod",
+      "parent": null,
+      "entry": "/payroll/workbench"
+    }
+  ],
+  "actualViewports": [
+    {
+      "scale": 1,
+      "css": [
+        1440,
+        900
+      ]
+    },
+    {
+      "scale": 2,
+      "css": [
+        640,
+        450
+      ]
+    }
+  ],
+  "bonus": {
+    "historical4420": {
+      "reference": "年度奖金 af30d425",
+      "cycle": "d47c9630-b0f1-4ba0-8c81-379cf55b0ab7",
+      "grant": "b9a8f8d0-47c7-45b2-af8d-1dd06394d500",
+      "fundedCents": 1900000,
+      "grantedCents": 1800000,
+      "availableAtGrantCents": 100000,
+      "source": "https://github.com/jacksonlee411/CHNHCM-P/issues/101#issuecomment-7487170587"
+    },
+    "candidateAtGrant": {
+      "cycle_id": "d5db1072-bbac-4f77-ab0a-2417ce7b30a2",
+      "reference": "年度奖金 d967d78f",
+      "cents": 1900000,
+      "grant": {
+        "id": "b05f3623-63de-4d0f-8df3-2c094fec3aa5",
+        "line_id": "48e71c41-069d-410d-9022-5f15bf2b6b59",
+        "assignment_id": "85a185fa-0697-4a43-893b-0848fc3c77f1",
+        "amount_cents": 1800000
+      },
+      "availableAtGrantCents": 100000,
+      "availableAfterWithdrawalCents": 1900000
+    }
+  },
+  "accounting": {
+    "journals": [
+      {
+        "id": "9e53a290-b49e-4470-a4db-4fd9739655d9",
+        "result_id": "290ded53-e1fb-44a8-a5f6-1f4f5374afb0",
+        "business_month": "2027-04",
+        "posting_month": "2027-04",
+        "reference": "GL-290ded53-e1fb-44a8-a5f6-1f4f5374afb0",
+        "lines": [
+          {
+            "item": "ABSENCE",
+            "line_id": "f2499e77-cde1-4a61-a186-639bc024bd59",
+            "delta_cents": -30000,
+            "previous_line": null,
+            "previous_journal": null
+          },
+          {
+            "item": "ALLOWANCE",
+            "line_id": "71c7630f-dd2f-446c-86db-830a47396916",
+            "delta_cents": 760000,
+            "previous_line": null,
+            "previous_journal": null
+          },
+          {
+            "item": "BASIC",
+            "line_id": "95f8699a-28c5-4661-8b3e-bfafd2cbf423",
+            "delta_cents": 300000,
+            "previous_line": null,
+            "previous_journal": null
+          }
+        ]
+      },
+      {
+        "id": "1d69abc7-df79-4509-90d4-31c122308568",
+        "result_id": "61d070a4-846b-427e-b2f6-a2e485c1bd1c",
+        "business_month": "2027-04",
+        "posting_month": "2027-05",
+        "reference": "GL-61d070a4-846b-427e-b2f6-a2e485c1bd1c",
+        "lines": [
+          {
+            "item": "ALLOWANCE",
+            "line_id": "e3500d53-3103-4ae7-8866-8499539fba28",
+            "delta_cents": -20000,
+            "previous_line": "71c7630f-dd2f-446c-86db-830a47396916",
+            "previous_journal": "9e53a290-b49e-4470-a4db-4fd9739655d9"
+          },
+          {
+            "item": "BASIC",
+            "line_id": "215d790d-e470-469a-b045-941d97d8b86f",
+            "delta_cents": 20000,
+            "previous_line": "95f8699a-28c5-4661-8b3e-bfafd2cbf423",
+            "previous_journal": "9e53a290-b49e-4470-a4db-4fd9739655d9"
+          }
+        ]
+      },
+      {
+        "id": "fd8c9263-a5d5-466b-b432-a9daef6ffcf4",
+        "result_id": "919aafa3-4c24-412a-bd0a-44d41c9cbdcb",
+        "business_month": "2027-04",
+        "posting_month": "2027-06",
+        "reference": "GL-919aafa3-4c24-412a-bd0a-44d41c9cbdcb",
+        "lines": [
+          {
+            "item": "ABSENCE",
+            "line_id": "8036a61e-2500-4329-a5b6-2f6a2d781dbf",
+            "delta_cents": -30000,
+            "previous_line": null,
+            "previous_journal": null
+          },
+          {
+            "item": "ALLOWANCE",
+            "line_id": "86d6b24a-8bc5-4b59-b052-e966ec357217",
+            "delta_cents": 760000,
+            "previous_line": null,
+            "previous_journal": null
+          },
+          {
+            "item": "BASIC",
+            "line_id": "a9ffcd97-e5c8-4aa9-91ce-ca217f447ea1",
+            "delta_cents": 300000,
+            "previous_line": null,
+            "previous_journal": null
+          }
+        ]
+      },
+      {
+        "id": "2195ddad-0940-487a-855f-48b89d65bddb",
+        "result_id": "03237d2a-359c-4cd3-a813-6d0c367534f5",
+        "business_month": "2027-04",
+        "posting_month": "2027-07",
+        "reference": "GL-03237d2a-359c-4cd3-a813-6d0c367534f5",
+        "lines": [
+          {
+            "item": "ALLOWANCE",
+            "line_id": "0150696b-254e-4d2c-b8c6-7d11c6d38199",
+            "delta_cents": -20000,
+            "previous_line": "86d6b24a-8bc5-4b59-b052-e966ec357217",
+            "previous_journal": "fd8c9263-a5d5-466b-b432-a9daef6ffcf4"
+          },
+          {
+            "item": "BASIC",
+            "line_id": "b4d14f60-7e5f-44df-a3fb-0626cd80d688",
+            "delta_cents": 20000,
+            "previous_line": "a9ffcd97-e5c8-4aa9-91ce-ca217f447ea1",
+            "previous_journal": "fd8c9263-a5d5-466b-b432-a9daef6ffcf4"
+          }
+        ]
+      }
+    ],
+    "closeWithPending": {
+      "expectedStatus": 409,
+      "status": 409,
+      "pendingBefore": 1,
+      "newClosedStates": 0
+    },
+    "closeAfterReceipt": {
+      "expectedStatus": 200,
+      "status": 200,
+      "pendingBefore": 0,
+      "newClosedStates": 1
+    }
+  },
+  "roleSamples": {
+    "fundingCycle": "b87226ff-2181-4804-9604-5692c91614a5",
+    "reference": "F106-8684adf3-A",
+    "costResult": "61d070a4-846b-427e-b2f6-a2e485c1bd1c",
+    "otherResult": "290ded53-e1fb-44a8-a5f6-1f4f5374afb0",
+    "accountingMonth": "2030-01",
+    "observations": {
+      "reader": {
+        "catalog": [
+          403,
+          403,
+          403
+        ],
+        "funding": {
+          "status": 403,
+          "before": 0,
+          "after": 0,
+          "prior": null,
+          "state": null
+        },
+        "period": {
+          "status": 403,
+          "before": 0,
+          "after": 0,
+          "prior": "未登记",
+          "state": "未登记"
+        }
+      },
+      "admin": {
+        "types": [
+          {
+            "key": "bonusFunding",
+            "parent": "bonusCycle",
+            "link": "/compensation/bonus-cycles"
+          },
+          {
+            "key": "accountingPeriod",
+            "parent": null,
+            "link": "/payroll/workbench"
+          }
+        ]
+      },
+      "catalogOnly": {
+        "types": [
+          {
+            "key": "bonusFunding",
+            "parent": "bonusCycle",
+            "link": null
+          },
+          {
+            "key": "accountingPeriod",
+            "parent": null,
+            "link": null
+          }
+        ]
+      },
+      "menuWithoutWrite": {
+        "bonus.budget": {
+          "type": {
+            "key": "bonusFunding",
+            "parent": "bonusCycle",
+            "link": "/compensation/bonus-cycles"
+          },
+          "actionVisible": false,
+          "status": 403,
+          "before": 0,
+          "after": 0,
+          "prior": null,
+          "state": null
+        },
+        "cost.post": {
+          "type": {
+            "key": "accountingPeriod",
+            "parent": null,
+            "link": "/payroll/workbench"
+          },
+          "actionVisible": false,
+          "status": 403,
+          "before": 0,
+          "after": 0,
+          "prior": "未登记",
+          "state": "未登记"
+        }
+      },
+      "businessOnly": {
+        "catalog": [
+          403,
+          403,
+          403
+        ],
+        "funding": [
+          {
+            "reference": "F106-8684adf3-A",
+            "amount": "100",
+            "cycle": "b87226ff-2181-4804-9604-5692c91614a5",
+            "before": 0,
+            "after": 1,
+            "status": 200,
+            "availableYuan": "100.00"
+          },
+          {
+            "reference": "F106-8684adf3-B",
+            "amount": "250",
+            "cycle": "b87226ff-2181-4804-9604-5692c91614a5",
+            "before": 0,
+            "after": 1,
+            "status": 200,
+            "availableYuan": "350.00"
+          },
+          {
+            "reference": "年度奖金 d967d78f",
+            "amount": "10",
+            "cycle": "b87226ff-2181-4804-9604-5692c91614a5",
+            "before": 1,
+            "after": 1,
+            "status": 409,
+            "availableYuan": "350.00"
+          }
+        ],
+        "period": [
+          {
+            "result": "61d070a4-846b-427e-b2f6-a2e485c1bd1c",
+            "action": "开放会计期",
+            "month": "2030-01",
+            "before": 0,
+            "after": 1,
+            "prior": "未登记",
+            "state": "true",
+            "status": 200
+          },
+          {
+            "result": "290ded53-e1fb-44a8-a5f6-1f4f5374afb0",
+            "action": "开放会计期",
+            "month": "2030-01",
+            "before": 1,
+            "after": 1,
+            "prior": "true",
+            "state": "true",
+            "status": 409
+          },
+          {
+            "result": "290ded53-e1fb-44a8-a5f6-1f4f5374afb0",
+            "action": "关闭会计期",
+            "month": "2030-01",
+            "before": 1,
+            "after": 2,
+            "prior": "true",
+            "state": "false",
+            "status": 200
+          }
+        ],
+        "monthJournals": 0
+      }
+    },
+    "completedAtBeijing": "2026-12-08 08:23:37"
+  },
+  "fixed4386": {
+    "inventory": {
+      "base": "40e7286da5ad8618d5b08ba8a4521e067a8367b4",
+      "productRows": "076f99abd4aa735e8c11af061b4e3d27a5d57aed",
+      "changedSources": [
+        "internal/bootstrap/objectcatalog/register.json"
+      ],
+      "sourceCount": 2298,
+      "oldAPI": "d8125ce46af625af31151c183309e588f4b25b226594eb7974f9aacf0619c445",
+      "webSHA256": {
+        "THIRD-PARTY-NOTICES.txt": "97177ea99eb459280f916f681cbcbb055f67f1ce364f7996c9c9be5e5c701493",
+        "assets/NotoSansSC-Regular-1QBZ4P5s.otf": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+        "assets/index-DJbf2360.js": "910b85b91cb9293b4ab2f72c0fea7a0825a9528ee48566d1a0fdcd0f3a6188e6",
+        "assets/index-SnfxsHxW.css": "09801a717b14171b23ed6491cd5c78824bd04c11bc284cf7949e83b82f65d7ee",
+        "index.html": "2cd70d417f26952bbccb830990b5edcb1c9b9d26a240d87a6825feeca9647cb5"
+      },
+      "runningAPI": "3e8de240bbeb6ca2eacda20d3cc1270532df93a229562558a551041a08b99c21",
+      "sourceSHA256": "98a0c756bf72087b4d66c384561e002e341e9343f96b200a6b6890173e5a5f60",
+      "fixedManifestSHA256": "133a2afb309bb299c4cda91bc648d4b4d507d62e4cd660cb0d7f53a9e8f50c4b"
+    },
+    "before": {
+      "base": "http://127.0.0.1:4386",
+      "roles": {
+        "admin": {
+          "person": {
+            "path": "/personnel/employees/83a17482-1dee-48bb-af6f-280c40023fef",
+            "title": "实况履职验收56088a9c"
+          },
+          "list": 200,
+          "rows": 75,
+          "catalog": [
+            {
+              "name": "年度奖金拨付",
+              "hits": 0
+            },
+            {
+              "name": "会计期间",
+              "hits": 0
+            }
+          ]
+        },
+        "reader": {
+          "person": {
+            "path": "/personnel/employees/83a17482-1dee-48bb-af6f-280c40023fef",
+            "title": "实况履职验收56088a9c"
+          },
+          "list": 403,
+          "deniedDetails": [
+            403,
+            403
+          ]
+        }
+      }
+    },
+    "after": {
+      "base": "http://127.0.0.1:4386",
+      "roles": {
+        "admin": {
+          "person": {
+            "path": "/personnel/employees/83a17482-1dee-48bb-af6f-280c40023fef",
+            "title": "实况履职验收56088a9c"
+          },
+          "list": 200,
+          "rows": 77,
+          "catalog": [
+            {
+              "name": "年度奖金拨付",
+              "hits": 1,
+              "key": "bonusFunding",
+              "parent": "bonusCycle",
+              "entryPath": null
+            },
+            {
+              "name": "会计期间",
+              "hits": 1,
+              "key": "accountingPeriod",
+              "parent": null,
+              "entryPath": null
+            }
+          ]
+        },
+        "reader": {
+          "person": {
+            "path": "/personnel/employees/83a17482-1dee-48bb-af6f-280c40023fef",
+            "title": "实况履职验收56088a9c"
+          },
+          "list": 403,
+          "deniedDetails": [
+            403,
+            403
+          ]
+        }
+      }
+    },
+    "checkedAtBeijing": "2026-12-08 08:23:58",
+    "databaseVolume": "chnhcm-bu-28ffd89f87d5_database",
+    "sameContainerAndVolume": true,
+    "tableCountsAndHashesBeforeAndAfter": {
+      "personnel.person": {
+        "count": 26,
+        "md5": "499352f39de4aea2463ba420796a5691"
+      },
+      "recruiting.offer": {
+        "count": 2,
+        "md5": "b6941f4c63b9bb87b007432b5877d5ff"
+      },
+      "recruiting.offer_revision": {
+        "count": 9,
+        "md5": "08c742960472f078960a1f4bb0a0e7aa"
+      },
+      "staffing.employment_action": {
+        "count": 50,
+        "md5": "380a4a60cf894abe5d217627691ff10c"
+      },
+      "compensation.plan": {
+        "count": 0,
+        "md5": "d41d8cd98f00b204e9800998ecf8427e"
+      },
+      "access.grant_revision": {
+        "count": 230,
+        "md5": "5bfa2f49793342595e89aa39699affb0"
+      },
+      "compensation.bonus_funding": {
+        "count": 0,
+        "md5": "d41d8cd98f00b204e9800998ecf8427e"
+      },
+      "cost.period_state": {
+        "count": 0,
+        "md5": "d41d8cd98f00b204e9800998ecf8427e"
+      },
+      "cost.journal": {
+        "count": 0,
+        "md5": "d41d8cd98f00b204e9800998ecf8427e"
+      },
+      "public.goose_db_version": {
+        "count": 106,
+        "md5": "2a0f68c33a8fc9c7b694edb6bd878c68"
+      }
+    },
+    "migrationsAppliedPositive": 105,
+    "missingRelativeToMain": [
+      90,
+      91,
+      96,
+      97,
+      102,
+      103
+    ],
+    "restoredCopy": {
+      "admin": {
+        "codes": [
+          200,
+          200,
+          200
+        ],
+        "types": [
+          [
+            "bonusFunding",
+            "bonusCycle",
+            null
+          ],
+          [
+            "accountingPeriod",
+            null,
+            null
+          ]
+        ]
+      },
+      "reader": {
+        "codes": [
+          403,
+          403,
+          403
+        ],
+        "types": []
+      }
+    }
+  }
+}

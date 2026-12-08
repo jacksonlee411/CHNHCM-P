@@ -263,16 +263,18 @@ def execute(args):
         runtime.register_profile(purpose=args.purpose)
         print("Saved checkout ports:", json.dumps(runtime.connection()["ports"]))
         return
+    if args.command == "verify":
+        with runtime.verify_step("configuration"):
+            conn = runtime.connection()
+        if args.api_only:
+            runtime.verify_api(conn, diagnostics=True)
+        else:
+            runtime.verify_target(conn, args.origin, diagnostics=True)
+        print("Verified this checkout's " + ("API" if args.api_only else "Web/API") + " ownership and readiness.")
+        return
     conn = runtime.connection()
     if args.command == "connection":
         print(json.dumps(conn))
-        return
-    if args.command == "verify":
-        if args.api_only:
-            runtime.verify_api(conn)
-        else:
-            runtime.verify_target(conn, args.origin)
-        print("Verified this checkout's " + ("API" if args.api_only else "Web/API") + " ownership and readiness.")
         return
     if args.command == "credentials-path":
         configuration()

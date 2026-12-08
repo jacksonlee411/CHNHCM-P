@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import fcntl
 import hashlib
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.error import HTTPError, URLError
 import urllib.request
 from urllib.parse import urlparse
 
@@ -357,34 +359,69 @@ def configure(selected):
     write_private(PORTS, selected)
 
 
-def http_json(address):
+@contextmanager
+def verify_step(stage, diagnostics=True):
+    if not diagnostics:
+        yield None
+        return
+    response = {}
+    try:
+        yield response
+    except Exception as error:
+        # Exception messages, URLs, response bodies and process environments can contain credentials.
+        cause = error.__cause__ if isinstance(error, RuntimeError) and error.__cause__ else error
+        categories = (HTTPError, URLError, json.JSONDecodeError, UnicodeError, TimeoutError,
+                      ConnectionError, OSError, HTTPException, KeyError, IndexError, TypeError, ValueError, RuntimeError)
+        category = next((kind.__name__ for kind in categories if isinstance(cause, kind)), "Exception")
+        status = cause.code if isinstance(cause, HTTPError) else response.get("status")
+        system_error = cause.reason if isinstance(cause, URLError) else cause
+        errno = system_error.errno if isinstance(system_error, OSError) else None
+        fields = [f"stage={stage}", f"type={category}"]
+        for name, value in (("http", status), ("errno", errno)):
+            if isinstance(value, int) and not isinstance(value, bool):
+                fields.append(f"{name}={int(value)}")
+        raise RuntimeError("Local runtime verify failed (" + ", ".join(fields) + ")") from None
+
+
+def http_json(address, probe=None):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(address, timeout=2) as result:
+    try:
+        result = opener.open(address, timeout=2)
+    except HTTPError as error:
+        # The opener transfers the error response to the caller before the with block is entered.
+        error.close()
+        raise
+    with result:
+        if probe is not None:
+            probe["status"] = result.status
         if result.status != 200:
             raise RuntimeError("Local runtime readiness check failed")
         return json.load(result)
 
 
-def verify_api(conn):
-    proc = processes().get("api")
-    if not proc or not owned_process(proc) or listener_pids(conn["ports"]["api"]) != {proc["pid"]}:
-        raise RuntimeError("API listener is not the recorded process for this checkout")
-    if Path(f"/proc/{proc['pid']}/exe").resolve() != BIN / "server":
-        raise RuntimeError("API executable is not this checkout's build")
-    # Inspect in memory only; /proc environment includes credentials and is never
-    # copied to diagnostics. Readiness alone cannot identify the intended instance.
-    env = dict(value.split("=", 1) for value in Path(f"/proc/{proc['pid']}/environ").read_text().split("\0") if "=" in value)
-    config = read_private(CONFIG)
-    database = urlparse(env.get("CHNHCM_DATABASE_URL", ""))
-    if (not config or env.get("CHNHCM_INSTANCE_ID") != config["instance"]
-            or env.get("CHNHCM_ORIGIN") != conn["webOrigin"]
-            or env.get("CHNHCM_HTTP_ADDR") != f"127.0.0.1:{conn['ports']['api']}"
-            or database.hostname != "127.0.0.1" or database.port != conn["ports"]["database"]
-            or database.path != "/chnhcm" or database.username != "chnhcm_api"
-            or database.password != config["api_password"]):
-        raise RuntimeError("Owned API instance, Origin or database connection differs from this checkout")
-    if http_json(conn["apiOrigin"] + "/readyz") != {"status": "ready"}:
-        raise RuntimeError("Owned API is not ready")
+def verify_api(conn, *, diagnostics=False):
+    with verify_step("api-process", diagnostics):
+        proc = processes().get("api")
+        if not proc or not owned_process(proc) or listener_pids(conn["ports"]["api"]) != {proc["pid"]}:
+            raise RuntimeError("API listener is not the recorded process for this checkout")
+        if Path(f"/proc/{proc['pid']}/exe").resolve() != BIN / "server":
+            raise RuntimeError("API executable is not this checkout's build")
+    with verify_step("api-instance", diagnostics):
+        # Inspect in memory only; /proc environment includes credentials and is never
+        # copied to diagnostics. Readiness alone cannot identify the intended instance.
+        env = dict(value.split("=", 1) for value in Path(f"/proc/{proc['pid']}/environ").read_text().split("\0") if "=" in value)
+        config = read_private(CONFIG)
+        database = urlparse(env.get("CHNHCM_DATABASE_URL", ""))
+        if (not config or env.get("CHNHCM_INSTANCE_ID") != config["instance"]
+                or env.get("CHNHCM_ORIGIN") != conn["webOrigin"]
+                or env.get("CHNHCM_HTTP_ADDR") != f"127.0.0.1:{conn['ports']['api']}"
+                or database.hostname != "127.0.0.1" or database.port != conn["ports"]["database"]
+                or database.path != "/chnhcm" or database.username != "chnhcm_api"
+                or database.password != config["api_password"]):
+            raise RuntimeError("Owned API instance, Origin or database connection differs from this checkout")
+    with verify_step("api-ready", diagnostics) as probe:
+        if http_json(conn["apiOrigin"] + "/readyz", probe) != {"status": "ready"}:
+            raise RuntimeError("Owned API is not ready")
 
 
 def vite_process(pid):
@@ -404,14 +441,20 @@ def vite_process(pid):
     return False
 
 
-def verify_target(conn, origin=None):
-    if origin is not None and origin != conn["webOrigin"]:
-        raise RuntimeError("Target origin differs from this checkout's saved Web origin")
-    verify_api(conn)
-    owners = listener_pids(conn["ports"]["web"])
-    if not owners or not all(vite_process(pid) for pid in owners):
-        raise RuntimeError("Web listener is not this checkout's Vite process")
-    marker = http_json(conn["webOrigin"] + "/__chnhcm_local_runtime")
-    expected = {key: conn[key] for key in ("key", "webOrigin", "apiOrigin")}
-    if marker != expected or http_json(conn["webOrigin"] + "/readyz") != {"status": "ready"}:
-        raise RuntimeError("Web/API identity or proxy readiness mismatch")
+def verify_target(conn, origin=None, *, diagnostics=False):
+    with verify_step("target-origin", diagnostics):
+        if origin is not None and origin != conn["webOrigin"]:
+            raise RuntimeError("Target origin differs from this checkout's saved Web origin")
+    verify_api(conn, diagnostics=diagnostics)
+    with verify_step("web-process", diagnostics):
+        owners = listener_pids(conn["ports"]["web"])
+        if not owners or not all(vite_process(pid) for pid in owners):
+            raise RuntimeError("Web listener is not this checkout's Vite process")
+    with verify_step("web-marker", diagnostics) as probe:
+        marker = http_json(conn["webOrigin"] + "/__chnhcm_local_runtime", probe)
+        expected = {key: conn[key] for key in ("key", "webOrigin", "apiOrigin")}
+        if marker != expected:
+            raise RuntimeError("Web/API identity or proxy readiness mismatch")
+    with verify_step("proxy-ready", diagnostics) as probe:
+        if http_json(conn["webOrigin"] + "/readyz", probe) != {"status": "ready"}:
+            raise RuntimeError("Web/API identity or proxy readiness mismatch")

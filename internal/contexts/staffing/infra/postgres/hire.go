@@ -71,9 +71,10 @@ type hirePlan struct {
 	department, job        string
 	original               employmentResult
 	location               *h.LocationRef
+	placements             []hirePlacement
 }
 
-func (u *unit) prepareHire(ctx context.Context, in h.Hire, showOriginalSources bool) (hirePlan, error) {
+func (u *unit) prepareHireArrangement(ctx context.Context, in h.Hire, showOriginalSources bool) (hirePlan, error) {
 	var plan hirePlan
 	term, err := hireTerm(in)
 	if err != nil {
@@ -200,6 +201,16 @@ func (u *unit) prepareHire(ctx context.Context, in h.Hire, showOriginalSources b
 	if err != nil {
 		return plan, err
 	}
+	plan.Adoption = &adopt
+	return plan, nil
+}
+
+func (u *unit) prepareHire(ctx context.Context, in h.Hire, showOriginalSources bool) (hirePlan, error) {
+	plan, err := u.prepareHireArrangement(ctx, in, showOriginalSources)
+	if err != nil || plan.original.reused || plan.Adoption == nil {
+		return plan, err
+	}
+	adopt := plan.Adoption
 	for _, seg := range adopt.Segments {
 		if err = u.checkPlacementGrade(ctx, seg, in.Grade); err != nil {
 			return plan, err
@@ -209,7 +220,7 @@ func (u *unit) prepareHire(ctx context.Context, in h.Hire, showOriginalSources b
 		for i, seg := range adopt.Segments {
 			id := seg.JobID
 			if id == "" {
-				id = in.Job
+				id = plan.job
 			}
 			grade, e := u.gradeForJob(ctx, id, in.Grade, seg.Period)
 			if e != nil {
@@ -219,14 +230,11 @@ func (u *unit) prepareHire(ctx context.Context, in h.Hire, showOriginalSources b
 				adopt.Grade = grade
 			}
 		}
-		if err != nil {
-			return plan, err
-		}
 	}
 	if in.Expected != nil && !reflect.DeepEqual(in.Expected.Grade, adopt.Grade) {
 		return plan, assignmentConflict()
 	}
-	plan.Adoption = &adopt
+	plan.placements = uniformHirePlacements(adopt.Segments, adopt.Grade)
 	return plan, nil
 }
 
@@ -246,6 +254,11 @@ func (u *unit) createHire(ctx context.Context, in h.Hire) (employmentResult, err
 	if err != nil || p.original.reused {
 		return p.original, err
 	}
+	return u.savePreparedHire(ctx, in, p)
+}
+
+func (u *unit) savePreparedHire(ctx context.Context, in h.Hire, p hirePlan) (employmentResult, error) {
+	var err error
 	in.Department, in.Job = p.department, p.job
 	if proof, ok := ctx.Value(offerContext{}).(offerAdmission); ok && len(p.Missing) == 0 {
 		if err = checkOfferHire(proof.offer, in, p); err != nil {
@@ -285,7 +298,7 @@ func (u *unit) createHire(ctx context.Context, in h.Hire) (employmentResult, err
 		adoption["reason"] = "rehire"
 	}
 	item := employmentEntry{id: id, revision: revision, employment: p.employment, assignment: p.assignment, kind: kind, date: in.Arrival, notice: p.prepared.Basis.Notice, adoption: adoption}
-	if err = u.openAssignment(ctx, item, in, 0, p.term, p.Adoption.Segments, p.location, p.Adoption.Grade); err != nil {
+	if err = u.openAssignment(ctx, item, in, 0, p.term, p.placements, p.location); err != nil {
 		return employmentResult{}, err
 	}
 	if in.Decision != nil {
@@ -300,7 +313,20 @@ func (u *unit) createHire(ctx context.Context, in h.Hire) (employmentResult, err
 	return employmentResult{action: id, revision: revision}, err
 }
 
-func (u *unit) openAssignment(ctx context.Context, item employmentEntry, in h.Hire, number int, term f.Period, segments []staff.AssignmentSegment, location *h.LocationRef, grade *h.GradeRef) error {
+type hirePlacement struct {
+	segment staff.AssignmentSegment
+	grade   *h.GradeRef
+}
+
+func uniformHirePlacements(segments []staff.AssignmentSegment, grade *h.GradeRef) []hirePlacement {
+	result := make([]hirePlacement, 0, len(segments))
+	for _, seg := range segments {
+		result = append(result, hirePlacement{seg, grade})
+	}
+	return result
+}
+
+func (u *unit) openAssignment(ctx context.Context, item employmentEntry, in h.Hire, number int, term f.Period, placements []hirePlacement, location *h.LocationRef) error {
 	instance := u.store.Instance
 	version := f.NewID()
 	_, err := u.tx.Exec(ctx, `INSERT INTO staffing.assignment(instance_id,id,employment_id,department_id,job_id,bu_id,location_id,person_id,record_number,period)
@@ -314,12 +340,13 @@ func (u *unit) openAssignment(ctx context.Context, item employmentEntry, in h.Hi
 	if err = u.startAssignmentSource(ctx, item.assignment, "", version, item.id, item.revision); err != nil {
 		return err
 	}
-	for _, segment := range segments {
+	for _, placement := range placements {
+		segment := placement.segment
 		dept, job := in.Department, in.Job
 		if segment.DepartmentID != "" {
 			dept, job = segment.DepartmentID, segment.JobID
 		}
-		_, err = u.tx.Exec(ctx, `SELECT staffing.record_assignment_segment($1,$2,$3,daterange($4::date,nullif($5,'')::date,'[)'),$9,$10,nullif($6,'')::uuid,$7,$8,$11)`, instance, item.assignment, version, segment.From, segment.Until, in.Location, segment, location, dept, job, grade)
+		_, err = u.tx.Exec(ctx, `SELECT staffing.record_assignment_segment($1,$2,$3,daterange($4::date,nullif($5,'')::date,'[)'),$9,$10,nullif($6,'')::uuid,$7,$8,$11)`, instance, item.assignment, version, segment.From, segment.Until, in.Location, segment, location, dept, job, placement.grade)
 		if err != nil {
 			return err
 		}
