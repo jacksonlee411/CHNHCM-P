@@ -116,6 +116,7 @@
     "TestBUNameSortUsesCombinedVisibleFields": 3,
     "TestBURevocationOrderingAndStrictInput": 3,
     "TestBUSliceLoad": 1,
+    "TestBasePayScopeOriginalPlanEnds": 70,
     "TestBodyDeadlineEndsBeforeApplicationAndKeepAlive": 11,
     "TestBuiltinAdminKeepsManagementAcrossAppointmentAndRecovery": 5,
     "TestBuiltinAdminUpgradeRequiresDeploymentIdentity": 7,
