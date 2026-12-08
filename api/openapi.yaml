@@ -13304,10 +13304,43 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: sourceVersion, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: grade, schema: {type: string, format: uuid}}
       responses:
         '200':
           description: Authorized result
           content: {application/json: {schema: {$ref: '#/components/schemas/OfferHireState'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/recruiting/offers/{id}/hire-grade-options:
+    post:
+      operationId: offerHireGradeOptions
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, page]
+              properties:
+                version: {type: string, format: uuid}
+                search: {type: string}
+                page: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Eligible personal grades for this accepted offer and term
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasMore]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/OfferGradeOption'}}
+                  hasMore: {type: boolean}
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -18156,10 +18189,19 @@ components:
             $ref: '#/components/schemas/CompensationRateChange'
       required:
       - items
+    OfferPayQuote:
+      type: object
+      required: [amount, currency, frequency]
+      additionalProperties: false
+      properties:
+        amount: {type: string, pattern: '^(0|[1-9][0-9]*)(\.[0-9]+)?$'}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        frequency: {type: string, enum: [MONTH, YEAR, DAY, HOUR, ONCE]}
     OfferTerms:
       type: object
       required: [number, person, employer, arrival, reserveFrom]
       properties:
+        quote: {$ref: '#/components/schemas/OfferPayQuote'}
         number: {type: string}
         person: {type: string, format: uuid}
         employer: {type: string, format: uuid}
@@ -18187,7 +18229,7 @@ components:
         terms: {$ref: '#/components/schemas/OfferTerms'}
     OfferRevision:
       type: object
-      required: [version, operation, status, businessDate, basis, recordedAt]
+      required: [version, operation, status, businessDate, recordedAt]
       properties:
         version: {type: string, format: uuid}
         operation: {type: string}
@@ -18197,8 +18239,10 @@ components:
         recordedAt: {type: string, format: date-time}
     RecruitingOffer:
       type: object
-      required: [id, number, person, employer, arrival, reserveFrom, version, operation, status, businessDate, basis, recordedAt]
+      required: [id, number, person, employer, arrival, reserveFrom, version, operation, status, businessDate, recordedAt, canReadQuote]
       properties:
+        canReadQuote: {type: boolean}
+        quote: {$ref: '#/components/schemas/OfferPayQuote'}
         id: {type: string, format: uuid}
         number: {type: string}
         person: {type: string, format: uuid}
@@ -18466,11 +18510,32 @@ components:
         department: {type: string, format: uuid}
         job: {type: string, format: uuid}
         position: {type: string, format: uuid}
+        grade: {type: string, format: uuid}
+        gradePeriods:
+          type: array
+          items:
+            type: object
+            required: [from, grade]
+            properties:
+              from: {type: string, format: date}
+              until: {type: string, format: date}
+              grade: {$ref: '#/components/schemas/AssignmentGrade'}
         expected: {$ref: '#/components/schemas/HireAdoption'}
+    OfferGradeOption:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        code: {type: string, description: Grade code when authorized for current and history reads}
+        duplicateName: {type: boolean, description: Another eligible grade has the same displayed arrival name}
     OfferHireState:
       type: object
       required: [canHire]
       properties:
+        canChooseGrade: {type: boolean}
+        gradeIssue: {type: string}
+        selectedGrade: {$ref: '#/components/schemas/OfferGradeOption'}
         canHire: {type: boolean}
         binding: {$ref: '#/components/schemas/OfferHireCommand'}
         missing: {type: array, items: {type: string}}

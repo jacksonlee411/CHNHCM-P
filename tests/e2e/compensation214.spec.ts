@@ -367,21 +367,43 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
  await page.goto(byId.toString());
  await expect(page.getByRole('button',{name:'更多操作 · '+a.effectiveDate,exact:true})).toBeVisible();
  const current=await request(opener,'GET','/api/v1/'+api+'?selectedAwardId='+b.awardId,undefined,undefined,{'X-Base-Pay-Format':'4'});
- // Deliver the real resolver response after a competing withdrawal commits.
- const resolving='**/base-pay/selection?legacyDay='+b.effectiveDate;
- await page.route(resolving,async route=>{
-   const response=await route.fetch();
-   expect((await response.json()).resolvedAwardId).toBe(b.awardId);
-   await postAwardFixture(opener,api,{action:'WITHDRAW',effectiveDate:b.effectiveDate,awardId:b.awardId,expectedRevision:corrected.revision,expectedVersion:current.body.version,note:'核定误增'});
-   await route.fulfill({response});
- },{times:1});
- const missing=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/'+api && new URL(r.url()).searchParams.get('selectedAwardId')===b.awardId && r.status()===404);
- await page.goto(pay.toString());
- await missing;
+ expect(current.status).toBe(200);
+ const byJanuaryId = (url: URL) => url.pathname === '/api/v1/'+api && url.searchParams.get('selectedAwardId') === b.awardId;
+ const oldJanuaryDate = (url: URL) => url.pathname === '/api/v1/'+api+'/selection' && url.searchParams.get('legacyDay') === b.effectiveDate;
+ let release!: () => void;
+ const committed = new Promise<void>(resolve => { release = resolve; });
+ // The legacy date resolves normally. Every detail read for that ID reaches the server after the withdrawal.
+ await page.route(byJanuaryId, async route => {
+   await committed;
+   await route.continue();
+ });
+ let withdrawalRevision: string;
+ try {
+   const [selection] = await Promise.all([
+     page.waitForResponse(r => oldJanuaryDate(new URL(r.url()))),
+     page.waitForRequest(r => byJanuaryId(new URL(r.url()))),
+     page.goto(pay.toString()),
+   ]);
+   expect(selection.status()).toBe(200);
+   expect(await selection.json()).toMatchObject({resolvedAwardId: b.awardId});
+   const withdrawal = await postAwardFixture(opener, api, {action:'WITHDRAW', effectiveDate:b.effectiveDate,
+     awardId:b.awardId, expectedRevision:corrected.revision, expectedVersion:current.body.version, note:'核定误增'});
+   expect(withdrawal.award).toMatchObject({awardId:b.awardId, action:'WITHDRAW'});
+   withdrawalRevision = withdrawal.award.revision;
+   const detail = page.waitForResponse(r => byJanuaryId(new URL(r.url())), {timeout:30_000});
+   release();
+   const withdrawnDetail = await detail;
+   expect(withdrawnDetail.status()).toBe(404);
+   expect(await withdrawnDetail.json()).toMatchObject({code:'M09_UNAVAILABLE'});
+ } finally {
+   release();
+   await page.unroute(byJanuaryId);
+ }
  await expect(page.getByText('请重新选择工资核定。')).toBeVisible();
  await expect(page.locator('#pay-more')).toHaveCount(0);
  await openJanuaryOriginal(url);
  await page.getByRole('button',{name:'返回工资核定',exact:true}).click();
+ await expect(page).toHaveURL(u=>u.searchParams.get('selectedAwardId')===b.awardId && !u.searchParams.has('award'));
  await expect(page.getByText('请重新选择工资核定。')).toBeVisible();
  for(const replacement of [false,true]){
    if(replacement)await make('ADJUST',b.effectiveDate,'13500');
@@ -391,7 +413,7 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
    await page.getByRole('button',{name:a.effectiveDate,exact:true}).click();
    await expect(page).toHaveURL(u=>u.searchParams.get('selectedAwardId')===a.awardId);
  }
- await test.info().attach('核定原件与更正目标',{contentType:'application/json',body:JSON.stringify({assignment:sample.assignment,november:a.awardId,novemberRevision:a.revision,january:b.awardId,januaryRevision:b.revision,correctedRevision:corrected.revision,...evidence})});
+ await test.info().attach('核定原件与更正目标',{contentType:'application/json',body:JSON.stringify({assignment:sample.assignment,november:a.awardId,novemberRevision:a.revision,january:b.awardId,januaryRevision:b.revision,correctedRevision:corrected.revision,withdrawalRevision,...evidence})});
  for(const key of ['award','awardRevision']){
    const partial=new URL(url);partial.searchParams.delete(key);partial.searchParams.set('selectedAwardId',a.awardId);
    await page.goto(partial.toString()); await expect(page.getByText(/资料链接无效/)).toBeVisible();

@@ -4,7 +4,7 @@
 
 2026-12-05 在固定工作树 `/home/administrator/projects/CHNHCM-P-wt-dev-f` 开工。原 HEAD 和同名远端都是 `7a308b38d55cfdbe1f7e95f9ec0a03ba095a6357`。工作区、未跟踪文件和 stash 为空。上一个同源 PR #83 已合并。fetch 后快进到 `69c62463d93e08ac13705b5a473643028551549f`。此时 HEAD 和 origin/main 相同，祖先检查通过。
 
-按 517 第 3 节实施分支和完整列名认领 19 列。原址 4386 的 PostgreSQL 18.6 实际账本连续 00001–00088。004 的递归目录 SQL 与 00088 的 131 行 TSV 逐字节相同。此前证件两列已销项。A 的两项新增随 00088 计入，F 本次新增为零。[分工及全库列名](../../plans/517-jsonb-column-remediation.md#parallel-assignment) · [目录 SQL](../../verification/004-jsonb-column-review.md#2-如何复查物理列)
+按 517 第 3 节实施分支和完整列名认领 19 列。原址 4386 的 PostgreSQL 18.6 实际账本连续 00001–00088。004 的递归目录 SQL 与 00088 的 131 行 TSV 逐字节相同。此前证件两列已销项。A 的两项新增随 00088 计入，F 本次新增为零。[分工及全库列名](517-jsonb-column-remediation.md#parallel-assignment) · [目录 SQL](../../verification/004-jsonb-column-review.md#2-如何复查物理列)
 
 先交付独立的 M07/M08 发布链，使 A、C 可按任职、发布修订和工资采用验证。人员资料、录用及任职按下表各自的表组交付。有依赖的原件先于消费读路径切换。同一事务内回填和核对完整业务键，旧账本缺失并行迁移时由正式 upgrader 依赖顺序补齐。
 

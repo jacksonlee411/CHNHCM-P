@@ -107,4 +107,4 @@ B 树的法律实体支付用途 00094 随 [PR #84](https://github.com/jacksonle
 
 ## 5 交付范围
 
-D 树本次负责职级九列、职级阶梯九列和编制额度四列，共 22 列。验证按归属登记到 517 的逐列行。工作树的固定档案、历次数据库备份和原构建按本机交接记录保留，持续运行用途为原地址用户验收。[额度批](318-staffing-quota-columns.md) · [全仓分工](../plans/517-jsonb-column-remediation.md#parallel-assignment)
+D 树本次负责职级九列、职级阶梯九列和编制额度四列，共 22 列。验证按归属登记到 517 的逐列行。工作树的固定档案、历次数据库备份和原构建按本机交接记录保留，持续运行用途为原地址用户验收。[额度批](318-staffing-quota-columns.md) · [全仓分工](../archive/plans/517-jsonb-column-remediation.md#parallel-assignment)

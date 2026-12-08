@@ -19,7 +19,6 @@
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [143 部门全选、业务单元导出与冷态保存实施方案](../../plans/143-department-selection-bu-export-and-cold-save.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
-| [517 存量 JSONB 字段逐列整改清单](../../plans/517-jsonb-column-remediation.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
@@ -131,6 +130,7 @@
 | [513 生效日期查询与办理目标修复计划](../../archive/plans/513-effective-date-selection-remediation.md) | active | completed | 物理归档 |
 | [515 四项优先跨对象交互问题实施方案](../../archive/plans/515-priority-cross-object-interactions.md) | active | completed | 物理归档 |
 | [516 八项跨对象维护交互实施方案](../../archive/plans/516-cross-object-maintenance.md) | active | completed | 物理归档 |
+| [517 存量 JSONB 字段逐列整改清单](../../archive/plans/517-jsonb-column-remediation.md) | active | completed | 物理归档 |
 | [518 人员、任职、录用及出勤的原件字段整改](../../archive/plans/518-personnel-employment-publications.md) | active | completed | 物理归档 |
 
 <a id="catalog-history"></a>
@@ -156,7 +156,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（121）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（134）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（24）](#evidence-governance)
+[业务验收（123）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（134）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（26）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -164,6 +164,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 514、316、222、226 | [CHNHCM-514 年度奖金拨付与会计期间产品验收](../../verification/514-funding-period-catalog.md) | 2026-12-08 定稿 | 方案首轮两项发现均已复核销项。两类登记、现权、业务样本及 4386 原址通过验收。E 在固定候选完成三轮实施后独评，各轮重大 0、普通 0，未结 0。 | 本仓报告 |
+| 223、401、403 | [CHNHCM-223 接受报价与入职原件提供方验收](../../verification/223-accepted-offer-quote.md) | 2026-12-08 定稿 | A 在 ba887e19 完成提供方实施后三轮独评，最后连续两轮无重大，全部发现已销项，D 已核收。主兼岗两种视口和旧账本 96 个子例通过。C 续在包含该提供方的主线上正式联验。 | 本仓报告 |
 | 518、517、226、004 | [CHNHCM-518 工时与缺勤发布原件验证](../../verification/518-worktime-publication.md) | 2026-12-05 定稿 | 00089 只退出 worktime.publication.fact；本轮 F 余 18 列。 | 本仓报告，部分原件需权限 |
 | 518、517、004、505、403、506、226 | [CHNHCM-518 人员档案、任用任职及招聘录用原件验证](../../verification/518-personnel-employment-offer.md) | 2026-12-05 定稿 | 本批 18 列逐一退出；与工时合计 F 19 列均已整改。 | 本仓报告，部分原件需权限 |
 | 410、517、312 | [CHNHCM-410 岗位管理汇报字段整改实测](../../verification/410-position-hierarchy-columns.md) | 2026-12-05 定稿 | 00098 的 3 列完成实库和原址复验。 | 本仓报告，部分原件需权限 |
@@ -642,6 +644,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 003、005、014 | [CHNHCM-003 计划方案与实施后独立评审规范验证](../../verification/003-independent-review-rounds.md) | 2026-12-08 定稿 | 方案和实施后各完成三轮独立评审，两个阶段各有一项普通问题已整改并独立复核，均连续三轮无重大、未结零项。 | 本仓报告 |
+| 517、004、014、025 | [CHNHCM-517 合并主线 133 项字段销项核对](../../verification/517-main-column-closure.md) | 2026-12-07 定稿 | 133 项按名全部退出，实存与例外均为零。两次主线新装均重跑成功，旧库按各域已覆盖的样本核回。 | 本仓报告，部分原件需权限 |
 | 004、517 | [CHNHCM-517 存量 JSONB 整改清单复核](../../verification/517-jsonb-remediation-register-review.md) | 2026-12-04 定稿 | 126 个完整列名与基线实库逐一相符，全部待整改，已整改和逐列授权均为零。数据库迁移尚未启动。 [后续记录](../../verification/517-jsonb-post-main-review.md) | 本仓报告 |
 | 004、013、025、316 | [CHNHCM-004 JSONB 字段选型与存量核对](../../verification/004-jsonb-column-review.md) | 2026-12-04 定稿 | 基线有 126 个 JSONB 物理列。004 本次授权清单为空，存量按所属对象逐步迁出。 [后续记录](../../verification/517-jsonb-remediation-register-review.md) | 本仓报告 |
 | 005 | [CHNHCM-005 固定分支主线分工登记复核](../../verification/005-fixed-branch-workstreams.md) | 2026-12-03 定稿 | 已登记 A 的 X03 主线，B 至 F 的长期分工待确认。 | 本仓报告 |

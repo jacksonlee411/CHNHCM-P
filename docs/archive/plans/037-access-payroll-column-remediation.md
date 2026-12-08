@@ -2,13 +2,13 @@
 
 ## 1 范围与开工基线
 
-本计划承接 [517 第 3 节](../../plans/517-jsonb-column-remediation.md#column-register) 的 A 树 22 列，另按两列计入 036 的计薪归属。字段整改须让经办人继续凭原标识办理和读取，按当前职责裁剪。工资核算采用来源当时交付的原版，各域各自持有收件与办理回执。[004 存储规则](../../architecture/004-repository-layout.md#jsonb) · [025 历史保留](../../adr/025-greenfield-implementation-policy.md) · [计划登记](../../governance/registry.json)
+本计划承接 [517 第 3 节](517-jsonb-column-remediation.md#column-register) 的 A 树 22 列，另按两列计入 036 的计薪归属。字段整改须让经办人继续凭原标识办理和读取，按当前职责裁剪。工资核算采用来源当时交付的原版，各域各自持有收件与办理回执。[004 存储规则](../../architecture/004-repository-layout.md#jsonb) · [025 历史保留](../../adr/025-greenfield-implementation-policy.md) · [计划登记](../../governance/registry.json)
 
 2026-12-05 在固定树 `/home/vivobook/projects/CHNHCM-P-wt-dev-a` 开工。分支与远端同名分支均在 `96ca32a431e21d8d5ae3e99bcec6ae16aa37dd3b`，工作区、未跟踪文件、stash 为空，A 最近的 PR #82 已合并。fetch 后先核对同名分支，随后快进。此时 HEAD 与 origin/main 均为 `69c62463d93e08ac13705b5a473643028551549f`，祖先检查成功。用该提交编译的正式 upgrader 在 A 的独立 PostgreSQL 18.6 空库安装，账本 00001–00088 共 88 个正版本。执行 [004 的递归类型查询](../../verification/004-jsonb-column-review.md#2-如何复查物理列)，131 行逐项等于 F 的 00088 清单，A 原列 22、增项 2，已退出 0。两列已销项的人员证件归 F。[开工实库导出](../../verification/data/037-column-remediation/before-00088.tsv)
 
 ## 2 逐列业务预期与目标
 
-下列每个父键均含客户实例。明细的次序属于收件、采用、业务修订或回执自身。多个来源引用同一修订分别保存各自的成员关系和行序。能逐项核对原件时才使用不可变引用。合同要求保存的当时名称、状态或值随其原版保留。表中原列、业务身份及等价条件与 [517 清单](../../plans/517-jsonb-column-remediation.md#column-register) 逐行相配。
+下列每个父键均含客户实例。明细的次序属于收件、采用、业务修订或回执自身。多个来源引用同一修订分别保存各自的成员关系和行序。能逐项核对原件时才使用不可变引用。合同要求保存的当时名称、状态或值随其原版保留。表中原列、业务身份及等价条件与 [517 清单](517-jsonb-column-remediation.md#column-register) 逐行相配。
 
 | 原物理列 | 写方、旧形态和业务身份 | 具名列、明细或原版关联 | 直接读取方及验收结果 |
 | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ F 的任职按原任期与任职修订、出勤按原发布身份与版本对账
 
 ## 5 执行关闭与条款承接
 
-A 认领的 22 个基线列和两列计薪归属增项均按第 2 节的完整列名销项。原标识、采用修订、金额、顺序和按现有权限回读的长期口径由下列现行合同承接。六个迁移的依赖和回填入口见[迁移说明](../../../db/migrations/README.md)，全仓各分支数量继续由 [517](../../plans/517-jsonb-column-remediation.md#column-register) 汇总。
+A 认领的 22 个基线列和两列计薪归属增项均按第 2 节的完整列名销项。原标识、采用修订、金额、顺序和按现有权限回读的长期口径由下列现行合同承接。六个迁移的依赖和回填入口见[迁移说明](../../../db/migrations/README.md)，全仓各分支数量继续由 [517](517-jsonb-column-remediation.md#column-register) 汇总。
 
 | 第 2 节对应范围 | 长期合同与可重复验证 |
 | --- | --- |

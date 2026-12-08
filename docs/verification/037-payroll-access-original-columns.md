@@ -137,7 +137,7 @@ make smoke SMOKE_PROFILE=joined-payroll-e93-037-a SMOKE_FIXED_WEB=1 "SMOKE_ARGS=
 
 B 的 00094 随 PR #84 进入主线 `fb3df251b92df62951724e4992fae825471a325a`。支付主体的用途及绑定按来源修订逐行保存。工资组和税费确认仍各自持有当时采用的实体、用途和声明。受评产品为 `7af5cce4acaf2d4f17484b53e8f8039ed83c81ef`。逐项核对原用途行、工资历史采用、带缺号账本、共享准入和 517 登记。运行时同时核对 A、B 两方的具名结构和原件保护，升级器保留 B 既有的完整 00088 基线要求。[B 源域证据](145-field-migration.md) · [工资组采用合同](../specs/m10/221-award-delivery-adoption.md#pay-groups)
 
-两份双岗旧库各有 11 行法律实体用途成员、11 行任职段、13 份试算和 336 次授予。自 A 先前的 105 列旧库升级，370 张旧表 3,383 行均保留原值，只增加 00094 一条账本，目录只退出 `organization.legal_purpose_member.fact`。自主线 00089、00093、00094 的 128 列旧库升级，325 张旧表 3,160 行均保留原值，只增加 A 的六条账本。实库退出的 24 个完整列名逐项等于 517 的 A 行，其中 2 个为另列增项。两库均在同库重跑，新装后也重跑。三条路径的 104 列导出一致，SHA-256 为 `e8b886dca0529fa7ede735a53a6a43f870c374c36c89f6139f2e474cffc833ad`，新增列数为零。[104 列逐项导出](data/037-column-remediation/after-00089-00093-00094-00109.tsv) · [A 的 24 行](../plans/517-jsonb-column-remediation.md#column-register)
+两份双岗旧库各有 11 行法律实体用途成员、11 行任职段、13 份试算和 336 次授予。自 A 先前的 105 列旧库升级，370 张旧表 3,383 行均保留原值，只增加 00094 一条账本，目录只退出 `organization.legal_purpose_member.fact`。自主线 00089、00093、00094 的 128 列旧库升级，325 张旧表 3,160 行均保留原值，只增加 A 的六条账本。实库退出的 24 个完整列名逐项等于 517 的 A 行，其中 2 个为另列增项。两库均在同库重跑，新装后也重跑。三条路径的 104 列导出一致，SHA-256 为 `e8b886dca0529fa7ede735a53a6a43f870c374c36c89f6139f2e474cffc833ad`，新增列数为零。[104 列逐项导出](data/037-column-remediation/after-00089-00093-00094-00109.tsv) · [A 的 24 行](../archive/plans/517-jsonb-column-remediation.md#column-register)
 
 税费先行候选在 F 的工时与 E 的任职规则主线分别有实库对账和远端运行。B 的用途主线进入时，另两组的逐列实施和验收均已完成。六笔独立迁移在原 PR #85 联验后交付，迁移账本、首败、受测版本和各字段的计数按原批次留存。[税费](037-statutory-original-columns.md) · [付款与成本](037-fulfillment-original-columns.md) · [交付 PR](https://github.com/jacksonlee411/CHNHCM-P/pull/85)
 

@@ -34,7 +34,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("current", type=Path)
-    parser.add_argument("--plan", type=Path, default=Path("docs/plans/517-jsonb-column-remediation.md"))
+    parser.add_argument("--plan", type=Path, default=Path("docs/archive/plans/517-jsonb-column-remediation.md"))
     args = parser.parse_args()
     before, after = catalog(args.baseline), catalog(args.current)
     owner = assignments(args.plan)

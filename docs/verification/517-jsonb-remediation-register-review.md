@@ -2,7 +2,7 @@
 
 ## 1 范围与结果
 
-2026-12-04 在 `wt-dev-f` 的 `5e4ef69fe7e5d7ff803aa36ec2f49a971ecd1ace` 基线上，按用户确定的范围复核规则与逐列清单。先前的规则限制存量列扩大用途，未要求所有不合规列逐项销项。004 本次增加强制整改和关闭条件，517 登记每个物理列的所属对象、整改去向、验收重点及当前状态。本次未实施数据库迁移。[现行规则](../architecture/004-repository-layout.md#jsonb) · [逐列清单](../plans/517-jsonb-column-remediation.md#column-register)
+2026-12-04 在 `wt-dev-f` 的 `5e4ef69fe7e5d7ff803aa36ec2f49a971ecd1ace` 基线上，按用户确定的范围复核规则与逐列清单。先前的规则限制存量列扩大用途，未要求所有不合规列逐项销项。004 本次增加强制整改和关闭条件，517 登记每个物理列的所属对象、整改去向、验收重点及当前状态。本次未实施数据库迁移。[现行规则](../architecture/004-repository-layout.md#jsonb) · [逐列清单](../archive/plans/517-jsonb-column-remediation.md#column-register)
 
 ## 2 清单完整性
 
@@ -17,7 +17,7 @@
 | 工资组的原发薪日及支付主体绑定 | 原发薪日由整数列承接，支付主体的逐项绑定归工资组修订。按旧日历所用的工资组版本核对，不能用今天的发薪日解释旧日历。[发薪日及原修订读取](../../internal/contexts/payroll/infra/postgres/groups.go#L604) |
 | 六类选择草稿共用查询类型 | 各自仅保存适用的筛选。职务有职务系列、职类与职类缺失条件，岗位有部门及下级范围。恢复时核对固定成员及当前权限，排序和分页不参与查询身份比较。[条件适用范围](../../internal/contexts/staffing/application/reads.go#L500) · [查询身份](../../internal/contexts/staffing/application/selection.go#L17) |
 | 人员来源的核验列目前为空 | 当前写入传空，此次只读查询也只确认该固定库无非空值。其他应保留的旧来源仍须核实，发现历史值须先迁存。该列继续待整改。[写入点](../../internal/contexts/personnel/infra/postgres/write.go#L209) |
-| 受理计划、增加替代列或冻结旧写入 | 三者均不足以销项。每行须记录迁移编号及原值、历史和相关消费路径的实库验证。004 的有效授权为 0 列。[销项条件](../plans/517-jsonb-column-remediation.md#2-逐列销项条件) |
+| 受理计划、增加替代列或冻结旧写入 | 三者均不足以销项。每行须记录迁移编号及原值、历史和相关消费路径的实库验证。004 的有效授权为 0 列。[销项条件](../archive/plans/517-jsonb-column-remediation.md#2-逐列销项条件) |
 
 ## 4 文档检查
 

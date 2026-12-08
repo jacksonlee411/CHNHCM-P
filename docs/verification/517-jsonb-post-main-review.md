@@ -4,7 +4,7 @@
 
 2026-12-04 在 `wt-dev-f` 提交规则及 126 列清单（`5de9f4e`），随后合入 `origin/main` 的 `5b51d0d`。受评代码为合并提交 `c81c093c7cf8bd7f1d59569a4ddee4569c93d714`。首次比对使用该提交中的原清单。复审使用同一代码及本次对 517 的文档修订。[原清单核对](517-jsonb-remediation-register-review.md) · [004 逐列授权规则](../architecture/004-repository-layout.md#jsonb)
 
-原方案漏列同步主线带入的 5 个调薪字段，证件姓名的定义有误，授权范围整改也缺少数据库版本准入的验收条件。三项已在 517 修正。修订后的清单可作为分批实施依据，131 列仍全部待整改，现有逐列授权为零。[现行清单及批次条件](../plans/517-jsonb-column-remediation.md)
+原方案漏列同步主线带入的 5 个调薪字段，证件姓名的定义有误，授权范围整改也缺少数据库版本准入的验收条件。三项已在 517 修正。修订后的清单可作为分批实施依据，131 列仍全部待整改，现有逐列授权为零。[现行清单及批次条件](../archive/plans/517-jsonb-column-remediation.md)
 
 ## 2 系统目录复核
 
@@ -24,7 +24,7 @@
 | --- | --- |
 | **M09 漏列调薪周期、工作表、回执及分配的 5 个字段。** 周期管理员冻结原薪，分配人可以把同一池的增资分成多条原因，之后再释放或确认。只迁最终金额会丢失原理由、逐池占用和原号结果。[周期与工作表](../../db/migrations/00083_raise_cycle_worksheet.sql#L2) · [分配版本](../../db/migrations/00085_raise_cycle_allocation.sql#L2) | `raise_cycle.policy`、`raise_line.basis`、`raise_receipt.fact` 改具名列。`raise_allocation.parts` 按分配版本和序位保存每条增资，`raise_allocation.costs` 按该版及拨付原号保存当时入池的分值。两种预算池分别按本财年与年化口径对账，已确认行按提交号复核唯一后继核定。[预算口径合同](../specs/m09/222-compensation-cycle-allocation.md#raise-budget) · [入账与流水](../../internal/contexts/compensation/infra/postgres/raise_allocation.go#L92) |
 | **M01 把证件上的姓名写成了“证件名称”，也未写明档案来源这一层。** 护照姓名可与人员档案姓名不同。修改其他资料时，同一证件行和修订可随新的档案来源再次写入。把修订单独当作唯一行会丢掉档案版本与证件的归属。[字段合同](../specs/m01/505-personal-profile-contract.md#profile-nine-sections) · [原主键](../../db/migrations/00031_person_profile.sql#L9) · [逐个来源写入证件](../../internal/contexts/personnel/infra/postgres/write.go#L234) | 证件两列按原档案来源和行回填，并保留证件修订、顺序、原显示值和目录采用。对照手工国家原文、目录原版、空到期日和明确长期。另核对入职读取的四个标识及撤权后的字段可见性。[入职取证](../../internal/contexts/personnel/infra/postgres/hire.go#L97) · [字段权限](../../internal/contexts/personnel/infra/postgres/personal_profile.go#L267) |
-| **X03 替换任一授权范围列都会触发现有数据库准入检查。** 在同版临时库先确认 upgrader 可重跑，再分别只改 `access.query_target.pay_scope` 或 `access.management_mandate.pay_scope` 的列名。两次重跑均以退出码 1 拒绝，分别恢复原名后均成功。两列的类型检查也用于启动时的存储校验。[升级前校验](../../internal/bootstrap/runtime.go#L277) · [版本与列类型](../../internal/bootstrap/runtime.go#L590) · [启动校验](../../internal/bootstrap/runtime.go#L111) | 两行销项均须覆盖迁移账本识别、新装、旧库升级、二次运行和服务启动，并按原授权检查委派上限及授予结果。旧版账本继续依其当时的结构接受校验。[517 批次条件](../plans/517-jsonb-column-remediation.md#4-执行与关闭) |
+| **X03 替换任一授权范围列都会触发现有数据库准入检查。** 在同版临时库先确认 upgrader 可重跑，再分别只改 `access.query_target.pay_scope` 或 `access.management_mandate.pay_scope` 的列名。两次重跑均以退出码 1 拒绝，分别恢复原名后均成功。两列的类型检查也用于启动时的存储校验。[升级前校验](../../internal/bootstrap/runtime.go#L277) · [版本与列类型](../../internal/bootstrap/runtime.go#L590) · [启动校验](../../internal/bootstrap/runtime.go#L111) | 两行销项均须覆盖迁移账本识别、新装、旧库升级、二次运行和服务启动，并按原授权检查委派上限及授予结果。旧版账本继续依其当时的结构接受校验。[517 批次条件](../archive/plans/517-jsonb-column-remediation.md#4-执行与关闭) |
 
 ## 4 相邻业务与复验范围
 

@@ -77,7 +77,61 @@
 
 <a id="payroll-group-settlement-proposal"></a>
 
-**后续立项建议。** 036 已按组验收工资查询和试算。现行封存、工资单发布分别按企业范围授予。X03 与 M10 后续可用一笔工资验证两项动作的边界。工资全部归甲组时，持甲组封存权的经办人可以封存。工资由甲乙两组分摊时，封存须覆盖两组。即使两组封存权齐备，发布工资单仍须独立的发布授权。待多个独立部署的服务确需执行同一策略时，再依 034 评估 Casbin。[036 验收](../verification/036-payroll-group-authorization.md#t04-acceptance) · [当前动作与范围](../../internal/contexts/access/application/management.go) · [034 工具选型](../adr/034-business-role-and-data-scope.md#policy-execution)
+**按工资组封存与独立发布工资单。** 2026-12-08 批次 `D-20261208-223-514` 授权 A 牵头方案与验收样例，C 协评 M10。派单基线 `b71c8183` 已支持按计薪归属查询和试算，封存与发布分别使用企业范围动作。036 已验证分别撤去动作时相应新增记录为零。本节给出按组办理的接入条件和独立预期。D 在 C 完成录用报价至工资原采用的联验后另排产品接入。[方案原单 #107](https://github.com/jacksonlee411/CHNHCM-P/issues/107) · [报价链联验 #105](https://github.com/jacksonlee411/CHNHCM-P/issues/105) · [036 已验范围](../verification/036-payroll-group-authorization.md#t04-acceptance)
+
+**两域怎样核同一笔工资。**
+
+| 责任与时点 | 方案 |
+| --- | --- |
+| X03 发放职责 | 安全管理员在「设置 → 安全管理」分别为「正式封存及确认更正」和「发布工资单」选择「按计薪归属」。每份本职或限时代理绑定一个薪资责任主体、一份工资定义、至少一个具名工资组，沿用 028 的管理委派上限、起止日及原号撤销。现有企业范围的两项独立授予继续各按原动作生效。[028 发放职责](../specs/x03/028-local-account-and-authorization.md#8-发放工资核算职责) · [现行角色发布校验](../../internal/contexts/access/application/management.go) |
+| M10 取原采用 | 确认按本人、工资期和候选号读 `candidate_original_result`，发布按封存原号读 `sealed_original_result`。遍历 `Settlement.Trials` 内**全部任职的原试算**，从 `Trial.Attributions` 取各有效段的责任主体身份、工资定义和组的身份与修订、归组修订及份额，含无金额有效段，并核奖金明细实际采用的组。同一任职内相同三元组可去重。存量试算缺归属段时，以原任职和原金额行证明每个在岗日及完整分摊，证据不足则拒绝按组办理。后来的调组、更名或页面选中的任职均不能补写历史。[工资期及原件](../specs/m10/221-award-delivery-adoption.md#pay-groups) · [原归属字段](../../internal/contexts/payroll/public/trial.go) · [M10 旧件处理](../../internal/contexts/payroll/infra/postgres/attribution.go) |
+| 调用 X03 及写入 | M10 将本实例、动作及每份原采用的「薪资责任主体、工资定义、组」稳定身份交给同一业务事务内的 X03 `Guard.Decide`。每个三元组均须有覆盖该动作、范围及金额字段的当前有效授权。甲乙可分别由两份授予覆盖，另一主体或定义下的同名组无效。封存用 `payroll.seal`，发布用 `payroll.publish`。M10 保有原件、份额及是否可办的业务判定，X03 保有授权判定。沿用 Go 公开端口及现有事务顺序。[X03 归属值](../../internal/contexts/access/public/payroll_scope.go) · [X03 事务接口](../../internal/contexts/access/public/contracts.go) · [034 事务内核权](../adr/034-business-role-and-data-scope.md#policy-execution) |
+| 正常办理与直接请求 | 工资经办人在「工资 → 工资核算 → 工资工作台 → 工资封存与更正」办理。准备候选按服务端完整输入核范围，确认和取消按所选候选核，确认再校验来源与试算状态。发布按所选已封存结果核。Go 按目标返回可用动作，切换候选或结果时更新。提交时再次核权，继续满足任职、工资原件读权及各动作已有的业务前置。仅有发布职责的经办人具备整笔读权即可发布符合条件的结果。[准备、确认与取消](../../internal/contexts/payroll/infra/postgres/settlement.go) · [结果与独立发布](../../internal/contexts/payroll/infra/postgres/settlement_read.go) |
+
+**验收样例及读数。** 在隔离实例给两名合成人各准备一个同月、同定义的待确认候选，采用的有效日历、工资输入、税费及参缴依据齐备。一份工资全归甲组，另一份分摊为甲 60%、乙 40%。由有完整权限的准备人建立候选。测试经办人均可读本笔全部任职、原采用和金额，封存员另具备所需试算权。按下表单独授予封存或发布动作，各账号均无企业范围的同动作兜底。
+
+| 同一候选上的操作 | 提交前（封存份数，工资单张数） | 预期响应与提交后读数 |
+| --- | --- | --- |
+| 单组，甲组封存员确认 | (0, 0) | 200，(1, 0)。返回的封存原号引用该候选。 |
+| 双组，仅有甲组封存权，直接请求确认 | (0, 0) | 403，(0, 0)。候选仍待确认，乙组份额完整保留。 |
+| 双组，补齐乙组封存权，用新提交号确认同一候选 | (0, 0) | 200，(1, 0)。甲乙归属同在这一份封存结果。按成功提交号重试仍为 (1, 0)。 |
+| 双组，封存员持两组封存权，没有发布权，按上一行封存原号发布 | (1, 0) | 403，(1, 0)。 |
+| 双组，仅给该封存员甲组发布权，再次发布 | (1, 0) | 403，(1, 0)。 |
+| 双组，另一经办人有甲乙发布权、无封存权，发布同一原号 | (1, 0) | 200，(1, 1)。工资单引用该封存原号，按原请求重试返回同一工资单。 |
+
+另用下列三份双组候选逐个排查漏取归属。每例保持经办人对两组的读取与试算前置齐全，只给甲组封存权时确认应为 403、(0, 0) → (0, 0)。补齐乙组封存权后确认同一候选，应为 (1, 0)。对该结果仅给甲组发布权时应为 403、(1, 0) → (1, 0)，补齐两组发布权后才得 (1, 1)。
+
+| 乙组只出现在哪里 | 独立输入 |
+| --- | --- |
+| 同人另一任职 | 页面选中的主岗全归甲，结果内兼岗全归乙。从主岗进入办理同一人、同一期的整笔工资。 |
+| 无金额有效段 | 同一任职在工资期前段归乙、后段归甲。前段有效但尚未起薪，只有后段产生金额行。 |
+| 奖金原行 | 常规工资 15,000 元归甲，奖金单发 20,000 元的原行归乙。用常规归属段只记甲、奖金原行仍完整的旧型样本复核这份 35,000 元原件。[036 已发现的旧件差异](../verification/036-payroll-group-authorization.md#6-t01-至-t04-实施评审整改) |
+
+每步提交前、响应后，由具有整笔读权的独立核对人从工作台按同一原号复读。实库在已提交状态下绑定同一实例（`$1`）和候选号（`$2`）执行下列查询。封存成功时记下正式结果号，以此原号提交发布并逐张核对工资单的 `result_id`。确认写入封存及其原采用，发布单独写入工资单。拒绝时核对前后两列及候选状态，整笔回滚。[M10 两处写入](../../internal/contexts/payroll/infra/postgres/settlement_originals.go) · [C 的同笔计数协评](https://github.com/jacksonlee411/CHNHCM-P/issues/107#issuecomment-7499331733)
+
+```sql
+WITH seals AS (
+    SELECT instance_id, id FROM payroll.sealed_result
+    WHERE instance_id = $1 AND candidate_id = $2
+)
+SELECT (SELECT count(*) FROM seals) AS sealed_count,
+       (SELECT count(*) FROM payroll.payslip p
+        JOIN seals s ON s.instance_id = p.instance_id AND s.id = p.result_id) AS payslip_count;
+```
+
+**准备和取消也核整笔。** 另取同人同月、甲乙分摊且来源齐备的空白样例。经办人有全部相关任职的读权、试算权和甲组封存权。直接请求「准备正式封存」应得到 403，核对人按实例、人员、工资期数 `payroll.settlement_candidate`，按同实例、工资期及两组所涉任职数 `payroll.trial`，按实例、经办人、提交号数 `payroll.settlement_receipt`，三项新增均为 0。由具备两组封存权的准备人建立一份候选后，原经办人直接取消该候选应得到 403。工作台仍显示待确认，按实例与候选号查 `payroll.candidate_cancellation` 为 0，该次请求回执为 0，封存、工资单仍为 (0, 0)。补齐乙组封存权后用新提交号取消，候选转为已取消，取消记录为 1，封存、工资单仍为 (0, 0)。[候选办理事务](../../internal/contexts/payroll/infra/postgres/settlement.go) · [原请求回执](../../internal/platform/dbtx/receipt.go)
+
+**首次发布与旧工资单复读。** 同人同月已有前后两份封存结果 R1、R2，R2 是当前封存头。在第一份样例中 R1 从未发单。即使经办人可读 R1 并有其全组发布权，按 R1 原号首次发布应得 409，R1 的计数保持 (1, 0)。即使 R2 对该人不可见，也由 Go 按实际封存头判定，响应不得披露 R2 的受限内容。在另一份样例中先发布 R1，再封存 R2。经办人仍具 R1 原件及所需前版读权、完整发布权时，以 R1 的成功提交号重试须返回原工资单号，R1 的计数保持 (1, 1)。上述两例均按各自 R1 的原候选号独立计数。[发布及原工资单复读](../../internal/contexts/payroll/infra/postgres/settlement_read.go)
+
+**撤权、更正和历史。** 另备同样的双组候选，在打开确认页后撤去乙组封存权，提交预期 403、(0, 0)。在已封存、尚未发布的结果打开发布页后，令乙组发布代理到期，提交预期 403、(1, 0)。并发撤权与保存按锁序核对，先撤权则整笔拒绝，先完成办理则只产生一份原件。撤去动作后，具备完整当前读权的人仍可读原件。撤去必要组的读权后，列表、金额合计、原号和旧请求回执都不能披露受限工资。[034 历史与事务边界](../adr/034-business-role-and-data-scope.md#policy-execution)
+
+**已成功的写请求再提交。** M10 命中幂等回执时会跳过首次写入。两条写入口都须在同一事务核本次动作对原目标的完整覆盖，包括返回原成功回执的路径。分别用两份已办的双组工资，让原提交人保留完整读权和原试算权。第一份已确认、尚未发布，收回最后一份乙组封存权，以成功时相同的提交人、提交号、候选号和请求重送确认，预期 403，仍为 (1, 0)。第二份已发布，单独收回最后一份乙组发布权，按原成功提交号、封存原号和请求重送发布，预期 403，仍为 (1, 1)。两名经办人仍可从只读工作台凭原号查回各自原件。原成功回执和原件均保留，重新授足对应动作后重送，分别返回原封存号、原工资单号，两笔计数不变。[幂等命中分支](../../internal/platform/dbtx/receipt.go) · [036 撤权后查询与写请求](../verification/036-payroll-group-authorization.md#3-提交次序及其他整改)
+
+更正时按版本区分前置。假设直接前版全归甲、本版全归乙，差额会显露甲组原工资，两次办理均须满足本版整笔和直接前版相关任职、原工资的当前读权。**确认更正**还会以当前封存头的原试算重新核算。确认人有乙组读、试算、封存及甲组历史读权，缺甲组原试算的 `payroll.run` 时，新请求应拒绝、更正候选的计数保持 (0, 0)。补齐甲组试算权后，凭乙组封存权可确认到 (1, 0)。**发布更正工资单**按已封存原号读取，只有甲乙完整读权和乙组发布权的发布员即可办理到 (1, 1)。两项动作均按**本版实际采用**的组判定。如果本版仍采用甲乙两组，则两组都要覆盖对应动作。按原号读取始终保留当时的修订与份额。[确认时复核结果头及原试算](../../internal/contexts/payroll/infra/postgres/settlement.go) · [按封存原号发布](../../internal/contexts/payroll/infra/postgres/settlement_read.go) · [D 对读取与动作的评审意见](https://github.com/jacksonlee411/CHNHCM-P/issues/107#issuecomment-7499349410)
+
+**产品接入次序与升级验收。** D 排定后，X03 同步扩展 Go 角色发布校验、运行时精确匹配和 PostgreSQL 授予绑定。`grant_revision` 的写入触发器会调用 `access.valid_permission`，现有计薪归属分支只接受查询与试算。取得实施授权后按号簿用新迁移为 `payroll_attribution` 增加 `payroll.seal`、`payroll.publish` 两项，均需本实例范围、读取金额且无写字段。沿用原授予、修订与回执。[发放绑定触发器](../../db/migrations/00058_access_grant_versions.sql) · [现行归属约束](../../db/migrations/00080_payroll_attribution_scope.sql) · [迁移号簿](../../db/migrations/README.md)
+
+在一次性旧库保留一份现行按组查询授予和企业封存授予，用正式 upgrader 升级并核两份原授予号、修订、原回执与用权。在「设置 → 安全管理 → 角色」发布两项独立的按组职责，从「授权」分别发放到经办人，逐份读回授予、具名组、修订及提交回执。用同一计薪归属范围尝试发布「发布成员日历」职责，应拒绝、新增角色修订为零。M10 随后在候选、封存及工资单入口接入整笔判定，缺少具体归属的调用不得凭按组动作放行。两端就绪后再启用该范围的办理，并从正常菜单、Go API 与 PostgreSQL 登记样例实得。既有企业范围的验收原件保留在 036。[X03 现行匹配](../../internal/contexts/access/infra/postgres/access.go) · [A、C 原单协评](https://github.com/jacksonlee411/CHNHCM-P/issues/107)
 
 | 复查点 | 责任方和处理 | 进度及证据 |
 | --- | --- | --- |
@@ -88,7 +142,9 @@
 
 阶段完成时记录覆盖样本、失败及修复、未完成项的负责人和复查条件。全部产品出口通过后关闭并归档本路线图，长期合同由 220、221、222 及对应领域规范持有。
 
-**独立补验。** 招聘与薪酬负责人补验员工接受月薪 4,800 元的录用版本、HR 核定 5,000 元的情形。保留接受的原件、差异确认人、理由及个人核定，工资采用 5,000 元的个人核定。现行录用条款缺结构化薪酬报价。双日历首例可直接使用有效兼岗聘用通知。共享项目映射已从林禾的前序缺口验证覆盖预查及保存、取消后返回原期原岗。[M05 录用与差异确认](../architecture/target/modules/m05.md) · [公开录用条款](../../internal/contexts/recruiting/public/offers.go) · [共享映射办理路径](../specs/m09/224-compensation-payroll-prototypes.md#shared-mapping-path)
+**独立补验。** 本批使用同一合成人及同一任职。员工接受 4,800 元月薪报价，HR 核定 5,000 元并记录 200 元差额的确认人及理由，工资按 10/20 取 2,500 元。由工资行查回当次核定、入职交接和准确的接受修订。双日历首例可直接使用有效兼岗聘用通知。共享项目映射已从林禾的前序缺口验证覆盖预查及保存、取消后返回原期原岗。[M05 录用与差异确认](../architecture/target/modules/m05.md) · [公开录用条款](../../internal/contexts/recruiting/public/offers.go) · [共享映射办理路径](../specs/m09/224-compensation-payroll-prototypes.md#shared-mapping-path)
+
+2026-12-08，D 已在 #105 授权 E 交 M05 接受报价、M04 建立原件及迁移 00112。C 交 M09 核定及差异确认、M10 工资采用和迁移 00113，在包含提供方的主线上做同人同任职联验。旧录用保留缺报价事实；按现权裁剪报价及可反推的依据。4380 保留为既有工资原件的独立对照。E 的提供方已核实接受版、入职来源和报价现权。A 完成首笔入职采用职级的三轮方案补评，D 核收。E 在固定版 6be83add 验证人事可在接受录用上按实际任期选择个人职级，无后办的未来入职可撤销；真实后办仍受保护。C 依此版本核算同一人的旧工资书签及新定薪。[提供方结果与原号](../verification/223-accepted-offer-quote.md) · [本批分工及顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/105#issuecomment-7500782895) · [历史补验 #100](https://github.com/jacksonlee411/CHNHCM-P/issues/100)
 
 完整企业福利、计件及集团报表按业务启用分别排期。M13 提供已确认的福利扣款、待遇或费用，计件启用前先落实已确认件数的来源负责人。集团报表由 X06 按权限读取各域已确认事实。[M13 福利责任](../architecture/target/modules/m13.md) · [C10 计件样例](../assets/experience/224-payroll/screens/C10.png) · [X06 报表追溯](../architecture/target/modules/x06.md)
 

@@ -1633,6 +1633,30 @@
       ]
     },
     {
+      "id": "CHNHCM-403",
+      "decision": "docs/specs/m04/403-hire-technical-contract.md",
+      "base_commit": "f795a7190e80e4f129e7a52086c37a66552ce2a7",
+      "scope": "M04 的入职建立原件、M05 的接受报价修订及当前字段读权。",
+      "verification": "docs/verification/223-accepted-offer-quote.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/data/business-modules.json",
+          "before_sha256": "d2e830484d89f3e4e7f31fd44fdaadcd7fb4bdfa211016efa8c1388f6c004072",
+          "after_sha256": "61a38b33b29f6d6b9e60c482c7dca61df2b8e3729261f51a9f7964f0d1e010ba"
+        },
+        {
+          "path": "docs/architecture/target/modules/m04.md",
+          "before_sha256": "d1ec69fda494c9e72a448a36c378e58d976ee27361088c3412933c925f2059e4",
+          "after_sha256": "3da52b4dbef923921537f23331b5fd3ed8f930b0f60688e7805759ed284c8507"
+        },
+        {
+          "path": "docs/architecture/target/modules/m05.md",
+          "before_sha256": "04a6ee184af28f31153333051f387d0814d4fa0e1254e194006c70e11521843f",
+          "after_sha256": "af6037c68d79867124b00810970dc793061f1239721e429a85e5aa3affbc6829"
+        }
+      ]
+    },
+    {
       "id": "CHNHCM-144",
       "decision": "docs/specs/m02/144-business-unit-and-hr-management-area.md",
       "base_commit": "f8314a430612cb9bb7d49bde2068a05fe18b4cad",
@@ -1656,8 +1680,8 @@
         },
         {
           "path": "docs/architecture/target/data/business-modules.json",
-          "before_sha256": "d2e830484d89f3e4e7f31fd44fdaadcd7fb4bdfa211016efa8c1388f6c004072",
-          "after_sha256": "471dc2f77ad6e3552266184900bbbfc09fbf97abeeb16b1cd71e60b46c299e6b"
+          "before_sha256": "61a38b33b29f6d6b9e60c482c7dca61df2b8e3729261f51a9f7964f0d1e010ba",
+          "after_sha256": "fde76312db0cc5a99843f38bb5abeca25079bc73f375403742314a7099932b02"
         },
         {
           "path": "docs/architecture/target/data/terminology-glossary.json",
@@ -1706,8 +1730,8 @@
         },
         {
           "path": "docs/architecture/target/data/business-modules.json",
-          "before_sha256": "471dc2f77ad6e3552266184900bbbfc09fbf97abeeb16b1cd71e60b46c299e6b",
-          "after_sha256": "dec9a1a28c904ca2afffa26427e8b95f1887dd5af5dd438c0b02a551d18c9cde"
+          "before_sha256": "fde76312db0cc5a99843f38bb5abeca25079bc73f375403742314a7099932b02",
+          "after_sha256": "fcc0c3c86e775ead2d7519cdd561509cd64a76e8babf3c2f1ee46f0d401ca44c"
         },
         {
           "path": "docs/architecture/target/data/crosscutting-modules.json",
@@ -1776,8 +1800,8 @@
         },
         {
           "path": "docs/architecture/target/modules/m04.md",
-          "before_sha256": "d1ec69fda494c9e72a448a36c378e58d976ee27361088c3412933c925f2059e4",
-          "after_sha256": "e5131805754c3102cd1bfeeb7cff42b1794c650e797d44e73daeee97ae381d95"
+          "before_sha256": "3da52b4dbef923921537f23331b5fd3ed8f930b0f60688e7805759ed284c8507",
+          "after_sha256": "dc8426e5579b3a2599292aa43ccf00dc5d19cd1669e345ea627600c78b0924f9"
         },
         {
           "path": "docs/architecture/target/modules/m15.md",
@@ -1821,8 +1845,8 @@
         },
         {
           "path": "docs/architecture/target/data/business-modules.json",
-          "before_sha256": "dec9a1a28c904ca2afffa26427e8b95f1887dd5af5dd438c0b02a551d18c9cde",
-          "after_sha256": "db8b52d9c335c4ec7ccd3ba72ad7bada7c47c9a0e3734a6ff11fdb1a4b467512"
+          "before_sha256": "fcc0c3c86e775ead2d7519cdd561509cd64a76e8babf3c2f1ee46f0d401ca44c",
+          "after_sha256": "df37f4a9c53458f35b2be51c32567168c023f0934d0f0d851ae8866d91eff4f1"
         },
         {
           "path": "docs/architecture/target/data/crosscutting-modules.json",
@@ -1856,8 +1880,8 @@
         },
         {
           "path": "docs/architecture/target/modules/m04.md",
-          "before_sha256": "e5131805754c3102cd1bfeeb7cff42b1794c650e797d44e73daeee97ae381d95",
-          "after_sha256": "76087dde766599f917f502b598aa142bd79d58e7164bbf69641666cc9c2064dc"
+          "before_sha256": "dc8426e5579b3a2599292aa43ccf00dc5d19cd1669e345ea627600c78b0924f9",
+          "after_sha256": "2e59139143b1099ed9d3ff9c2a0a977f400ea577fe9a1433ec47e72e55554fc9"
         },
         {
           "path": "docs/architecture/target/modules/x03.md",
