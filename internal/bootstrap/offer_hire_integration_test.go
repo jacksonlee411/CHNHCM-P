@@ -118,6 +118,7 @@ func TestAcceptedOfferConvertsItsOwnReservationOnce(t *testing.T) {
 		}
 	}
 	verify()
+	reader.checkMissingHandoffs(t, person, assignment, want)
 	t.Logf("首次入职 person=%s assignment=%s offer=%s accept=%s handoff=%s action=%s revision=%s amount=%s %s %s",
 		person, assignment, want.OfferID, acceptedRevision, want.HandoffVersion, want.HireAction, want.HireRevision, quote.Amount, quote.Currency, quote.Frequency)
 	_, _, err = reader.read(t, x.person, assignment, nil)
@@ -185,6 +186,15 @@ func TestAcceptedOfferConvertsItsOwnReservationOnce(t *testing.T) {
 	mixed.HireAction = ref.HireAction
 	_, _, err = reader.read(t, person, assignment, &mixed)
 	expectQuoteFault(t, err, 409)
+	t.Run("only_hire_revision", func(t *testing.T) {
+		otherRevision := want
+		otherRevision.HireRevision = ref.HireRevision
+		_, empty, err := reader.read(t, person, assignment, &otherRevision)
+		expectQuoteFault(t, err, 409)
+		if empty != (recruit.AcceptedOfferQuote{}) {
+			t.Fatal("只更换入职修订时返回了接受报价原件")
+		}
+	})
 	verify()
 	t.Logf("再次入职 assignment=%s accept=%s handoff=%s action=%s revision=%s", next["assignment"], q.AcceptedRevision, ref.HandoffVersion, ref.HireAction, ref.HireRevision)
 	x.h.policy("DELETE FROM access.offer_grant WHERE principal_id=$1 AND action='read'", b.subject)

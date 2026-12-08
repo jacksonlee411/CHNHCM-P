@@ -36,6 +36,12 @@ M02 的 DeclareUse 在法律实体下保存资格依据，需要限定 BU／地�
 拟接入的 M04 HTTP 路径以 `/api/v1` 为前缀。保存使用 `POST /hires`，查回使用 `POST /hires/submissions/{id}/resolve`。交互需要预览时可调 `POST /hires/preview`。从原办理更正与撤销分别使用 `POST /employment-actions/{id}/correct`、`POST /employment-actions/{id}/cancel`。读取采用 `GET /employments/{id}`、`GET /assignments/{id}` 或 `GET /employment-actions/{id}`，支持按业务日或准确来源定位。实施时同步 OpenAPI、Go 与生成客户端。
 
 <a id="hire-transaction"></a>
+<a id="hire-offer-for-pay"></a>
+
+**首次定薪的入职来源。** `HireOfferForPay` 接受调用方当前企业、主体、人员、任职、业务日及当前日，共用核定的守卫和事务。先以任职当前公布范围核读取权，再找建立该任职的首次发布、建立办理与原始修订。首聘、再聘按入职依据核对，增任职与平行任职按自己的建立依据核对。录用采用须与同一办理在 `staffing.hired_offer` 留下的录用号、采用版和原始修订一致。交接完整时返回四键，直接办理返回空来源，缺件、错配、错人及失权均返回错误。[M04 公开口](../../../internal/contexts/staffing/public/pay_assignment.go) · [建立原件查证](../../../internal/contexts/staffing/infra/postgres/offer_hire.go)
+
+撤销未来入职后，获准读该任职的人仍可查回当次交接。M05 按此交接定位接受版，逐版核当前录用读权与报价字段权。重新接受并再次入职形成另一组办理、任职及接受修订。首次定薪的新申请由消费方按当前任职资格判断。[M05 报价合同](../../architecture/target/modules/m05.md)
+
 ## 3 一笔办理的事务
 
 1. 核当前会话，以同客户、主体、命令和提交号核对显式输入与原终态。返回结果按当前读权裁剪。可定位的任用决定或原单人员行另按第 5 节防重。

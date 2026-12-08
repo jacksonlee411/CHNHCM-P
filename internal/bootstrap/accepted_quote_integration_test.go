@@ -12,6 +12,7 @@ import (
 	staff "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
 )
 
 // Exercise the same authenticated transaction and public ports used by a salary consumer.
@@ -35,6 +36,12 @@ func (r offerPayReader) read(t *testing.T, person, assignment string, supplied *
 	tx, err := db.runtime.Pool.Begin(db.ctx)
 	must(t, err)
 	defer tx.Rollback(db.ctx)
+	return r.readIn(t, tx, person, assignment, supplied)
+}
+
+func (r offerPayReader) readIn(t *testing.T, tx pgx.Tx, person, assignment string, supplied *staff.HireOfferRef) (*staff.HireOfferRef, recruit.AcceptedOfferQuote, error) {
+	t.Helper()
+	db := r.x.h.f
 	g, err := db.runtime.Management.(*accessdb.Store).Guard(db.ctx, tx, r.c)
 	must(t, err)
 	ctx := dbtx.With(g.Bind(db.ctx), tx)
@@ -47,6 +54,38 @@ func (r offerPayReader) read(t *testing.T, person, assignment string, supplied *
 	}
 	q, err := db.runtime.Offers.(recruit.AcceptedQuoteSources).AcceptedQuoteForHire(ctx, r.c, person, assignment, ref.OfferID, ref.HandoffVersion, ref.HireAction, ref.HireRevision)
 	return ref, q, err
+}
+
+// An owner transaction in this disposable fixture hides one handoff at a time.
+// Rollback restores the original table, its permissions and all its rows.
+func (r offerPayReader) checkMissingHandoffs(t *testing.T, person, assignment string, want staff.HireOfferRef) {
+	t.Helper()
+	for _, part := range []struct{ schema, table string }{
+		{"staffing", "hired_offer"}, {"recruiting", "hire_handoff"},
+	} {
+		t.Run(part.table, func(t *testing.T) {
+			db := r.x.h.f
+			tx, err := db.admin.Begin(db.ctx)
+			must(t, err)
+			defer tx.Rollback(db.ctx)
+			table := pgx.Identifier{part.schema, part.table}.Sanitize()
+			var count int
+			must(t, tx.QueryRow(db.ctx, "SELECT count(*) FROM "+table).Scan(&count))
+			if count != 1 {
+				t.Fatalf("期望隔离样本只有一笔交接，实际 %d", count)
+			}
+			_, err = tx.Exec(db.ctx, "ALTER TABLE "+table+" RENAME TO original_handoff_for_test")
+			must(t, err)
+			original := pgx.Identifier{part.schema, "original_handoff_for_test"}.Sanitize()
+			_, err = tx.Exec(db.ctx, "CREATE VIEW "+table+" AS SELECT * FROM "+original+" WHERE false")
+			must(t, err)
+			ref, q, err := r.readIn(t, tx, person, assignment, nil)
+			expectQuoteFault(t, err, 409)
+			if q != (recruit.AcceptedOfferQuote{}) || (part.schema == "staffing" && ref != nil) || (part.schema == "recruiting" && (ref == nil || *ref != want)) {
+				t.Fatalf("单侧缺交接时来源裁决不符 %v %+v", ref, q)
+			}
+		})
+	}
 }
 
 func expectQuoteFault(t *testing.T, err error, status int) {

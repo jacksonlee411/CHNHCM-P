@@ -1631,6 +1631,30 @@
           "after_sha256": "3be44c5f1863fc0e6929446b889df6d38859d6383f22d671e5c95c2dd19a12f7"
         }
       ]
+    },
+    {
+      "id": "CHNHCM-403",
+      "decision": "docs/specs/m04/403-hire-technical-contract.md",
+      "base_commit": "f795a7190e80e4f129e7a52086c37a66552ce2a7",
+      "scope": "M04 的入职建立原件、M05 的接受报价修订及当前字段读权。",
+      "verification": "docs/verification/223-accepted-offer-quote.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/data/business-modules.json",
+          "before_sha256": "d2e830484d89f3e4e7f31fd44fdaadcd7fb4bdfa211016efa8c1388f6c004072",
+          "after_sha256": "61a38b33b29f6d6b9e60c482c7dca61df2b8e3729261f51a9f7964f0d1e010ba"
+        },
+        {
+          "path": "docs/architecture/target/modules/m04.md",
+          "before_sha256": "d1ec69fda494c9e72a448a36c378e58d976ee27361088c3412933c925f2059e4",
+          "after_sha256": "3da52b4dbef923921537f23331b5fd3ed8f930b0f60688e7805759ed284c8507"
+        },
+        {
+          "path": "docs/architecture/target/modules/m05.md",
+          "before_sha256": "04a6ee184af28f31153333051f387d0814d4fa0e1254e194006c70e11521843f",
+          "after_sha256": "af6037c68d79867124b00810970dc793061f1239721e429a85e5aa3affbc6829"
+        }
+      ]
     }
   ]
 }

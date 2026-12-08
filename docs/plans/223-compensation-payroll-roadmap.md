@@ -142,9 +142,9 @@ SELECT (SELECT count(*) FROM seals) AS sealed_count,
 
 阶段完成时记录覆盖样本、失败及修复、未完成项的负责人和复查条件。全部产品出口通过后关闭并归档本路线图，长期合同由 220、221、222 及对应领域规范持有。
 
-**独立补验。** 招聘与薪酬负责人补验员工接受月薪 4,800 元的录用版本、HR 核定 5,000 元的情形。保留接受的原件、差异确认人、理由及个人核定，工资采用 5,000 元的个人核定。现行录用条款缺结构化薪酬报价。双日历首例可直接使用有效兼岗聘用通知。共享项目映射已从林禾的前序缺口验证覆盖预查及保存、取消后返回原期原岗。[M05 录用与差异确认](../architecture/target/modules/m05.md) · [公开录用条款](../../internal/contexts/recruiting/public/offers.go) · [共享映射办理路径](../specs/m09/224-compensation-payroll-prototypes.md#shared-mapping-path)
+**独立补验。** 本批使用同一合成人及同一任职。员工接受 4,800 元月薪报价，HR 核定 5,000 元并记录 200 元差额的确认人及理由，工资按 10/20 取 2,500 元。由工资行查回当次核定、入职交接和准确的接受修订。双日历首例可直接使用有效兼岗聘用通知。共享项目映射已从林禾的前序缺口验证覆盖预查及保存、取消后返回原期原岗。[M05 录用与差异确认](../architecture/target/modules/m05.md) · [公开录用条款](../../internal/contexts/recruiting/public/offers.go) · [共享映射办理路径](../specs/m09/224-compensation-payroll-prototypes.md#shared-mapping-path)
 
-E 牵头上述录用原件至个人核定的补验，C 核对个人核定及工资采用。先查现有合同和证据，缺报价等产品前置时，D 单列待决定的改造范围。[录用与工资来源补验 #100](https://github.com/jacksonlee411/CHNHCM-P/issues/100)
+2026-12-08，D 已在 #105 授权 E 交 M05 接受报价、M04 建立原件及迁移 00112。C 交 M09 核定及差异确认、M10 工资采用和迁移 00113，在包含提供方的主线上做同人同任职联验。旧录用保留缺报价事实；按现权裁剪报价及可反推的依据。4380 保留为既有工资原件的独立对照。E 的提供方已核实准确接受版、来源和报价现权；实际职级后补会阻止原未来入职撤销，D 已派 E 修正并由 A 补评。[提供方结果与原号](../verification/223-accepted-offer-quote.md) · [本批分工及顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/105#issuecomment-7500782895) · [历史补验 #100](https://github.com/jacksonlee411/CHNHCM-P/issues/100)
 
 完整企业福利、计件及集团报表按业务启用分别排期。M13 提供已确认的福利扣款、待遇或费用，计件启用前先落实已确认件数的来源负责人。集团报表由 X06 按权限读取各域已确认事实。[M13 福利责任](../architecture/target/modules/m13.md) · [C10 计件样例](../assets/experience/224-payroll/screens/C10.png) · [X06 报表追溯](../architecture/target/modules/x06.md)
 

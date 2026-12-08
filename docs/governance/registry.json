@@ -3678,11 +3678,11 @@
       "scope": "将五项设计按基本工资试算、复杂待遇与结算、完整奖金周期安排依赖、责任、交付物及验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 按用户确定的四项设计复验",
-        "scope": "持续津贴归既有二期待遇和正式封存分项，周期调薪预算归既有三期授予分项。",
+        "date": "2026-12-08",
+        "reviewer": "A（wt-dev-a）独立评审三轮，D 核收方案",
+        "scope": "#105 的 V3 方案。录用接受月薪、核定差异和按核定计薪的同人同任职补验及两端交付顺序。",
         "result": "accepted",
-        "evidence": "docs/verification/224-payroll-core-decisions.md"
+        "evidence": "docs/verification/223-accepted-offer-quote.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -4483,11 +4483,11 @@
       "scope": "入职来源、分段采用、业务唯一性、主选择、动作修订与恢复、首单升级、跨人员办理查询及同日共同提交。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 按用户实施授权与合成实库复核",
-        "scope": "按办理发布和修订重建操作组及逐侧投影。",
+        "date": "2026-12-08",
+        "reviewer": "A（wt-dev-a）独立评审三轮，D 核收方案",
+        "scope": "#105 的 V3 入职来源条款。用建立任职的原办理和修订定位接受录用，在当前权限下向定薪提供出处。",
         "result": "accepted",
-        "evidence": "docs/verification/219-personnel-change-log-implementation.md"
+        "evidence": "docs/verification/223-accepted-offer-quote.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -35039,6 +35039,54 @@
         "purpose": "governance",
         "conclusion": "方案和实施后各完成三轮独立评审，两个阶段各有一项普通问题已整改并独立复核，均连续三轮无重大、未结零项。",
         "evidence_access": "repository"
+      },
+      {
+        "path": "docs/verification/223-accepted-offer-quote.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-403"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-08",
+        "base_commit": "f795a7190e80e4f129e7a52086c37a66552ce2a7",
+        "working_tree": "dirty",
+        "change_description": "在 f795a719 的提供方产品上补三条可独立失败的交接断言，另用一次性浏览器用例核实后补实际职级的影响。",
+        "environment": "隔离 PostgreSQL 18.6、Go API、Chromium 桌面及原生 200%。",
+        "scope": "录用报价发出、接受、改期、份额变更、转入职、未来撤销与原件复读。",
+        "purpose": "acceptance",
+        "conclusion": "报价现权、准确接受版、独立缺件及错修订反例通过。原办理后补职级导致未来撤销被拒，已回 #105 按 D 定界补评。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "实库按本人任职查回接受版，区分直接入职、缺报价、撤销后的两次交接和失权。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/offer_hire_integration_test.go"
+          },
+          {
+            "check": "旧账本经 00111、00112 升级和重放，保留录用原件及既有字段授权。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/recruiting_columns_integration_test.go"
+          },
+          {
+            "check": "通过正常菜单发出、接受、转入职，复读书签并单撤单授报价权。",
+            "result": "passed",
+            "evidence": "tests/e2e/first-hire.spec.ts"
+          },
+          {
+            "check": "只换原办理修订、只缺 M04 或 M05 交接分别拒绝并返回空原件。",
+            "result": "passed",
+            "evidence": "internal/bootstrap/accepted_quote_integration_test.go"
+          },
+          {
+            "check": "转入职后补录实际职级，再从未来入职原件撤销。",
+            "result": "failed",
+            "evidence": "docs/verification/223-accepted-offer-quote.md"
+          }
+        ],
+        "limitations": [
+          "提供方样本在可丢弃实例生成。M09 核定与 M10 工资行的同任职联验由 C 在含提供方的主线候选执行。"
+        ]
       }
     ]
   },
