@@ -35655,6 +35655,40 @@
           "工资工作台接入与按组整笔写入由 C 在含 A 合同的主线上联验。",
           "持久库更新与正式发布另行授权。"
         ]
+      },
+      {
+        "path": "docs/verification/005-x03-and-standardization-handoff.md",
+        "related_documents": [
+          "CHNHCM-005",
+          "CHNHCM-514",
+          "CHNHCM-223"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-09",
+        "base_commit": "1851b0a682da5ad74d43f1a7c4c37f7bc5ce6ca4",
+        "working_tree": "clean",
+        "change_description": "按首批工资组联验结果，登记 A 的目录和跨对象标准化、F 的 X03 及各域的接入分工。",
+        "environment": "X1 Carbon 的 wt-dev-d，核对 Git 提交、GitHub 原单、机器登记及现行导航。",
+        "scope": "005、514 的现行维护责任、分支登记、223 阶段交接和原有链接。",
+        "purpose": "governance",
+        "conclusion": "五个执行分支已领单，A、F 已双向交接。F、C 核对了同一笔工资，三台主机的排期均有原单。现行治理条款送独立评审。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "按原号核对 F 的独立裁定、C 的合同等待和 E/F 的共机时段。",
+            "result": "passed",
+            "evidence": "docs/verification/005-x03-and-standardization-handoff.md"
+          },
+          {
+            "check": "核对 A、D、F 的长期分工、514 的维护角色、固定号段与原有报告。",
+            "result": "passed",
+            "evidence": "docs/verification/005-x03-and-standardization-handoff.md"
+          }
+        ],
+        "limitations": [
+          "本批 E 未预约重型作业。工资产品的后续整改、候选及原址验证在 #117 跟踪。"
+        ]
       }
     ]
   },
