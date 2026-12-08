@@ -1,6 +1,6 @@
 # CHNHCM-514 业务对象目录与跨对象标准化长期跟踪台账
 
-经办人在不同对象上完成同一任务时，应当能凭相同的文字和控件预判结果。F 分支用本台账跟踪目录候选、待统一的页面差异，以及有业务理由保留的差异。对象维护者确认本域的对象边界、授权和保存规则。[分支分工](005-branches-and-documents.md#wt-dev-f-business-objects) · [目录登记规则](../architecture/316-object-and-configuration-models.md#business-object-register) · [共享页面合同](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) · [文档登记](registry.json)
+经办人在不同对象上完成同一任务时，应当能凭相同的文字和控件预判结果。A 分支用本台账跟踪目录候选、待统一的页面差异，以及有业务理由保留的差异。对象维护者确认本域的对象边界、授权和保存规则。[分支分工](005-branches-and-documents.md#cross-object-standardization) · [目录登记规则](../architecture/316-object-and-configuration-models.md#business-object-register) · [共享页面合同](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) · [文档登记](registry.json)
 
 ## 1 当前进展
 
@@ -58,7 +58,7 @@ F 在 `66de375` 正式采纳目录与招聘候选。7 个模块的 21 条人员�
 
 ## 4 后续如何登记与关闭
 
-1. F 分支从正常菜单选取至少两个可比对象，记录角色、构建、记录状态、操作和可见结果。复现已有事项时在原号追加对象、轮次及证据。新的操作后果或验收条件可独立判断时，续编调查号或「保」字号。保留原号，便于从旧证据查回历次决定。
+1. A 分支从正常菜单选取至少两个可比对象，记录角色、构建、记录状态、操作和可见结果。复现已有事项时在原号追加对象、轮次及证据。新的操作后果或验收条件可独立判断时，续编调查号或「保」字号。保留原号，便于从旧证据查回历次决定。
 2. 对象维护者确认拟统一的行为或应保留的业务理由。目录候选逐项记录保存单位、身份、父类型及办理入口，再登记入目录或记明归入现有类型的依据。跨对象的通用做法回到共享合同，特有的权限、日期或保存范围回到对象合同。[目录登记口径](../architecture/316-object-and-configuration-models.md#business-object-register) · [术语规则](015-terminology-naming.md)
 3. 进入实施时，在原号记录方案和负责角色。进入复验时补上候选提交、对照对象、角色和正常入口。实际结果满足该项条件后，才更新为「已关闭」并链接定稿证据。复验失败保留观察值、责任方和下一步。用户任务、授权或对象边界改变时，按同号重新核对保留理由。
 4. 新一批检查逐轮记录新增、复现和保留理由，连续两轮零新增后将该批证据定稿。后续在本页续写状态，原观测保留当时的读数和结论。[十一轮检查方法与交接](../verification/514-cross-object-standardization-rounds.md)

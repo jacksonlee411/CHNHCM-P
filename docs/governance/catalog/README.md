@@ -156,7 +156,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（125）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（135）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（26）](#evidence-governance)
+[业务验收（125）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（135）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（27）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -647,6 +647,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 005、514、223 | [CHNHCM-005 授权与跨对象标准化分工复核](../../verification/005-x03-and-standardization-handoff.md) | 2026-12-09 定稿 | A、F 完成双向交接。E 独立评审三轮，旧标题书签的一个普通问题已复核关闭，连续三轮无重大。005 和 514 登记长期分工。 | 本仓报告 |
 | 003、005、014 | [CHNHCM-003 计划方案与实施后独立评审规范验证](../../verification/003-independent-review-rounds.md) | 2026-12-08 定稿 | 方案和实施后各完成三轮独立评审，两个阶段各有一项普通问题已整改并独立复核，均连续三轮无重大、未结零项。 | 本仓报告 |
 | 517、004、014、025 | [CHNHCM-517 合并主线 133 项字段销项核对](../../verification/517-main-column-closure.md) | 2026-12-07 定稿 | 133 项按名全部退出，实存与例外均为零。两次主线新装均重跑成功，旧库按各域已覆盖的样本核回。 | 本仓报告，部分原件需权限 |
 | 004、517 | [CHNHCM-517 存量 JSONB 整改清单复核](../../verification/517-jsonb-remediation-register-review.md) | 2026-12-04 定稿 | 126 个完整列名与基线实库逐一相符，全部待整改，已整改和逐列授权均为零。数据库迁移尚未启动。 [后续记录](../../verification/517-jsonb-post-main-review.md) | 本仓报告 |
