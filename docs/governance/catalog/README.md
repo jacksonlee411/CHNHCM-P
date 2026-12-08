@@ -155,7 +155,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（124）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（26）](#evidence-governance)
+[业务验收（125）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（130）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（26）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -163,6 +163,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 223、221、028 | [CHNHCM-223 按工资组封存与独立发布工资单](../../verification/223-payroll-group-settlement-wages.md) | 2026-12-09 草稿 | 旧 X03 拒绝按组封存角色，既有企业职责的四项实库和两档菜单回归通过。4380 与 4420 均可按原号查工资。按组正式写入待在含提供方的主线上验证。 | 本仓报告 |
 | 514、316、222、226 | [CHNHCM-514 年度奖金拨付与会计期间产品验收](../../verification/514-funding-period-catalog.md) | 2026-12-08 定稿 | 方案首轮两项发现均已复核销项。两类登记、现权、业务样本及 4386 原址通过验收。E 在固定候选完成三轮实施后独评，各轮重大 0、普通 0，未结 0。 | 本仓报告 |
 | 223、401、403 | [CHNHCM-223 接受报价与入职原件提供方验收](../../verification/223-accepted-offer-quote.md) | 2026-12-08 定稿 | A 在 ba887e19 完成提供方实施后三轮独评，最后连续两轮无重大，全部发现已销项，D 已核收。主兼岗两种视口和旧账本 96 个子例通过。C 续在包含该提供方的主线上正式联验。 | 本仓报告 |
 | 223、216、221 | [CHNHCM-223 从接受录用到个人工资原行](../../verification/223-accepted-offer-pay.md) | 2026-12-08 草稿 | 在提供方合入后的主线上，两种浏览器缩放均由 2,500 元工资查回 5,000 元核定、+200 元确认及 4,800 元接受报价。撤销后旧原件依现权可读，新定薪被拒且六项零增量。4380 旧样本已独立复核。 | 本仓报告 |

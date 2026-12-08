@@ -6545,6 +6545,50 @@
         ]
       },
       {
+        "path": "docs/verification/223-payroll-group-settlement-wages.md",
+        "related_documents": [
+          "CHNHCM-223",
+          "CHNHCM-221",
+          "CHNHCM-028"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-09",
+        "base_commit": "deaea2bcd0edb901837badd8e42df54ab0d450ff",
+        "working_tree": "clean",
+        "change_description": "M10 工资事务与工作台取原件核整笔，两端联验等待提供方合入。企业用例先在实施工作区运行，版本及范围见正文。",
+        "environment": "wt-dev-c，一次性 PostgreSQL 18.6、Go HTTP 与 Chromium。4380 default、4420 annual-bonus-fixtures-c 从原工资书签复查。",
+        "scope": "准备、确认、取消、独立发布，当前职责与整笔读取，存量原采用、重送和更正。",
+        "purpose": "acceptance",
+        "conclusion": "旧 X03 拒绝按组封存角色，既有企业职责的四项实库和两档菜单回归通过。4380 与 4420 均可按原号查工资。按组正式写入待在含提供方的主线上验证。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "对照四名合成人的企业职责办理、原试算和独立工资单，以及旧型奖金和无金额段。",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
+          },
+          {
+            "check": "旧 X03 尝试建立按组封存职责，记录阻断位置。",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
+          },
+          {
+            "check": "以原书签复读 4380 的 10,300 元与 4420 的 18,000 元。",
+            "result": "passed",
+            "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
+          },
+          {
+            "check": "从含 X03 合同的主线按组授予后对回同一候选的拒绝、封存及发单计数。",
+            "result": "not_run",
+            "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
+          }
+        ],
+        "limitations": [
+          "合成人与隔离数据库的办理只代表受测版本。固定原址只读对照，持久库升级与发布另行授权。"
+        ]
+      },
+      {
         "path": "docs/verification/223-accepted-offer-pay.md",
         "related_documents": [
           "CHNHCM-223",

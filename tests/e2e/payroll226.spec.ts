@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { grantPayrollGroup, publishPayrollGroupRole } from './payroll-attribution-workflow';
 import { expect, test, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
@@ -645,9 +646,9 @@ for (const zoomed of [false, true]) {
     const sealRole = '工资封存 ' + tag, publishRole = '工资单发布 ' + tag;
     await publishPayrollGroupRole(page, sealRole, ['正式封存及确认更正']);
     await publishPayrollGroupRole(page, publishRole, ['发布工资单']);
-    await grantPayrollGroup(page, users.sealer!, sealRole, ga);
-    await grantPayrollGroup(page, users.publisher!, publishRole, ga);
-    const zoom = zoomed ? await nativeZoomBrowser(true) : undefined;
+    const sealA = await grantPayrollGroup(page, users.sealer!, sealRole, ga);
+    const publishA = await grantPayrollGroup(page, users.publisher!, publishRole, ga);
+    const zoom = zoomed ? await nativeZoomBrowser(true, 1440) : undefined;
     const ctx = zoom?.context ?? await browser.newContext({ baseURL: new URL(page.url()).origin, viewport: { width: 1440, height: 900 } });
     const actor = zoom?.page ?? await ctx.newPage();
     const openWages = async (who: string) => {
@@ -658,7 +659,10 @@ for (const zoomed of [false, true]) {
     };
     try {
       await openWages(users.sealer!);
-      if (zoom) { await calibrateDesktopWindow(actor); await zoom.setZoom(2); }
+      if (zoom) {
+        await calibrateDesktopWindow(actor, 1440);
+        await zoom.setZoom(2);
+      }
       expect(counts(initial.id)).toBe('0|0');
       const firstResult = await submit(actor, '确认封存', '/confirm');
       expect(firstResult.candidateId).toBe(initial.id);
@@ -677,7 +681,7 @@ for (const zoomed of [false, true]) {
       await expect(nameOf(actor, '确认封存')).toHaveCount(0);
       expect((await request(actor, 'POST', api + '/confirm', {periodId, candidateId}, randomUUID())).status).toBe(403);
       expect(counts(candidateId)).toBe('0|0');
-      await grantPayrollGroup(page, users.sealer!, sealRole, gb);
+      const sealB = await grantPayrollGroup(page, users.sealer!, sealRole, gb);
       await actor.reload();
       const sealed = await submit(actor, '确认封存', '/confirm');
       expect(sealed.candidateId).toBe(candidateId);
@@ -691,7 +695,7 @@ for (const zoomed of [false, true]) {
       await expect(nameOf(actor, '发布工资单')).toHaveCount(0);
       expect((await request(actor, 'POST', publish, {}, randomUUID())).status).toBe(403);
       expect(counts(candidateId)).toBe('1|0');
-      await grantPayrollGroup(page, users.publisher!, publishRole, gb);
+      const publishB = await grantPayrollGroup(page, users.publisher!, publishRole, gb);
       await actor.reload();
       const sent = actor.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname === publish);
       const slip = await submit(actor, '发布工资单', '/publish');
@@ -704,11 +708,15 @@ for (const zoomed of [false, true]) {
       expect(counts(candidateId)).toBe('1|1');
       await expect(actor.getByText(new RegExp(slip.id))).toBeVisible();
       expect(await actor.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-      await info.attach('两项职责和原号', {body: JSON.stringify({
-        month, periodId, person: x.id, single: initial.id, singleSealed: firstResult.id,
+      const proof = info.outputPath('group-settlement.json');
+      writeFileSync(proof, JSON.stringify({
+        month, periodId, instance: session.instanceId, person: x.id, assignment: x.assignment,
+        single: initial.id, singleSealed: firstResult.id, groupA: ga.id, groupB: gb.id,
+        sealA, sealB, publishA, publishB, submission: key,
         candidateId, sealed: sealed.id, slip: slip.id, counts: counts(candidateId),
         viewport: await actor.evaluate(() => ({width: innerWidth, height: innerHeight, dpr: devicePixelRatio})),
-      }), contentType:'application/json'});
+      }, null, 2));
+      await info.attach('两项职责和原号', {path: proof, contentType: 'application/json'});
     } finally {
       if (zoom) await zoom.close();
       else await ctx.close();
