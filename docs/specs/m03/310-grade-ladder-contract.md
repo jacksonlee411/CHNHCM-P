@@ -168,7 +168,7 @@ Job写入取得原／新全时间线涉及的Family及Grade共享守卫，Ladder
 <a id="m03-br-023"></a>
 ### 8.1 M03-BR-023 逐页继承
 
-主要参考为当前HEAD已完成308整改的“职务系列／职务”，交叉参考“设置 → 组织配置 → 业务单元”。判定来自[012表单与外框](../m02/012-m02-functional-and-interaction-design.md#m02-ui-expression)、[列表](../m02/012-m02-functional-and-interaction-design.md#m02-ui-list)、[动作](../m02/012-m02-functional-and-interaction-design.md#m02-ui-actions)、[历史](../m02/012-m02-functional-and-interaction-design.md#m02-ui-history)及[026](../../adr/026-date-display-and-input-format.md)。参照与候选须在同构建、同主题、同浏览器和视口实测；旧页面若偏离合同，登记实际偏差，不复制为新标准。
+主要参考为当前HEAD已完成308整改的“职务系列／职务”，交叉参考“设置 → 组织配置 → 业务管理单元”。判定来自[012表单与外框](../m02/012-m02-functional-and-interaction-design.md#m02-ui-expression)、[列表](../m02/012-m02-functional-and-interaction-design.md#m02-ui-list)、[动作](../m02/012-m02-functional-and-interaction-design.md#m02-ui-actions)、[历史](../m02/012-m02-functional-and-interaction-design.md#m02-ui-history)及[026](../../adr/026-date-display-and-input-format.md)。参照与候选须在同构建、同主题、同浏览器和视口实测；旧页面若偏离合同，登记实际偏差，不复制为新标准。
 
 | 页面／流程 | 标准与参考流程 | 公共实现及本对象接线 | 差异／验收 |
 | --- | --- | --- | --- |

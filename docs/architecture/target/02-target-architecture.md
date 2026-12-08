@@ -45,9 +45,9 @@ G02用实线表示事实、候选建议及外部交换，虚线表示办理访�
 | 事实 | 唯一业务主责 | 主要消费者 | 容易混淆的邻近对象 |
 | --- | --- | --- | --- |
 | Person、个人资料、账户身份 | M01 | M04/M05/M11/M13/M14 | 员工视图、Candidate、登录账号 |
-| 组织、地点、法律实体及允许用途 | M02 | M03/M04/M11/M12/M14 | 扣缴登记/参缴账户的业务生命周期 |
+| 组织、地点、法律实体及允许用途、HR管理范围及子范围目录 | M02 | M03/M04/M11/M12/M14 | 扣缴登记/参缴账户的业务生命周期 |
 | 职务、职级身份、阶梯、岗位和编制额度 | M03 | M04/M05/M09/M19 | 个人任职、薪级金额、人才候选 |
-| 工作关系、任职及占编、合同和主选择 | M04 | 各人员业务域 | Person身份、PayrollMembership |
+| 工作关系、任职及占编、合同和主选择、关系基础 HR 服务归属与任职例外 | M04 | 各人员业务域 | Person身份、PayrollMembership |
 | 招聘申请、录用、预留及交接 | M05 | M01/M03/M04/M09 | 人员、实际工资条款 |
 | 发布班表 | M06 | M07/M08 | 实际工时、法定日历 |
 | 实际工时及月结发布引用 | M07 | M08/M10 | 原始打卡、工资金额输入 |
@@ -77,11 +77,13 @@ Person可有零到多工作关系，服务独立身份核对和分阶段用工�
 
 Oracle当前Person说明要求有关联的工作或联系人关系；China HCM选择允许独立登记Person，这是明确的产品差异，而非宣称Oracle也允许同样操作。[Oracle Person Records](https://docs.oracle.com/en/cloud/saas/human-resources/fawhr/person-records.html)
 
+在同一部门工作的两份任职可以由不同 HR 服务范围负责。M02 定义范围及子范围。M04 记录工作关系基础归属与具体任职例外。X03 以该事实判经办人的当前授权，X02 仅在制度明确采用该条件时评估资格。工资期仍按 M10 计薪归属分段。目标设计及现有分项的边界见 [144 业务规则](../../specs/m02/144-business-unit-and-hr-management-area.md#m02-br-146)。
+
 ![法律主体用途](diagrams/e02-legal-contexts.svg)
 
 [图源](diagrams/e02-legal-contexts.mmd)
 
-LDG、PSU、TRU帮助识别法规、薪资法定责任及报告边界；中国目标以法规上下文、责任主体、扣缴登记和参缴账户等对象表达，不要求照搬这些Oracle对象名称或一对一层级。业务单元、用人单位、扣缴单位和付款主体不能因常见组织形态而默认相同。[Oracle法律主体及薪资用途](https://docs.oracle.com/en/cloud/saas/human-resources/faigh/how-legal-employers-work-with-payroll-statutory-units-and-tax.html)
+LDG、PSU、TRU帮助识别法规、薪资法定责任及报告边界；中国目标以法规上下文、责任主体、扣缴登记和参缴账户等对象表达，不要求照搬这些Oracle对象名称或一对一层级。业务管理单元、用人单位、扣缴单位和付款主体不能因常见组织形态而默认相同。[Oracle法律主体及薪资用途](https://docs.oracle.com/en/cloud/saas/human-resources/faigh/how-legal-employers-work-with-payroll-statutory-units-and-tax.html)
 
 ## 4. 正式应用与部署方向
 

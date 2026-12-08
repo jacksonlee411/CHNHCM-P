@@ -20,9 +20,9 @@
 
 | 页面部位 | 参考页面与共用实现 | 薪酬页面需要处理的差异 |
 | --- | --- | --- |
-| 主题、顶栏、列表控制区、正文滚动 | 设置内的职级列表与业务单元。复用 [AppShell](../../../packages/ui/src/AppShell.tsx)、[主题及布局](../../../packages/ui/src/layout.css)、[列表](../../../apps/web/src/features/staffing/List.tsx)。 | 计划按编码或名称查找。标准按职级、币种、频率、形式和状态过滤。金额列按当前权限投影，筛选与总数遵从同一范围。 |
+| 主题、顶栏、列表控制区、正文滚动 | 设置内的职级列表与业务管理单元。复用 [AppShell](../../../packages/ui/src/AppShell.tsx)、[主题及布局](../../../packages/ui/src/layout.css)、[列表](../../../apps/web/src/features/staffing/List.tsx)。 | 计划按编码或名称查找。标准按职级、币种、频率、形式和状态过滤。金额列按当前权限投影，筛选与总数遵从同一范围。 |
 | 详情、表单、组成项 | 职级阶梯成员维护、职务详情。[详情](../../../apps/web/src/features/staffing/Detail.tsx) · [对象表单](../../../packages/ui/src/components/ObjectForm.tsx) · [字段及页签](../m02/012-m02-functional-and-interaction-design.md#m02-ui-tabs) | 计划正文含组成项表格，每行显示名称、性质和约定。输入随取值方式显示，获权且适用的可选项直接列出。一次保存整份草稿。职级标准用紧凑两列承载定额与薪带相应字段。 |
-| 日期、动作、原件及返回 | [日期轴](../../../packages/ui/src/components/EffectiveDates.tsx)、[记录控制](../../../packages/ui/src/components/RecordControl.tsx)、[职级变更日志](../../../apps/web/src/features/staffing/ChangeLog.tsx)及业务单元的未保存保护。 | 区分未来调整、原笔更正及原计划引用。链接文字显示职级、币种、单位、日期，按权限可展开依据。离开编辑先处理真实改动。 |
+| 日期、动作、原件及返回 | [日期轴](../../../packages/ui/src/components/EffectiveDates.tsx)、[记录控制](../../../packages/ui/src/components/RecordControl.tsx)、[职级变更日志](../../../apps/web/src/features/staffing/ChangeLog.tsx)及业务管理单元的未保存保护。 | 区分未来调整、原笔更正及原计划引用。链接文字显示职级、币种、单位、日期，按权限可展开依据。离开编辑先处理真实改动。 |
 
 普通列表按服务端今日展示每个对象一行。未来首条提示首次生效日，已有对象的未来调整在详情日期轴选择。查询草稿在应用后更新列表，详情后退重新读取原条件并定位对象。列表、详情、表单和变更日志均有独立的加载、空结果和局部读取失败状态。失败时可就地重试并保留仍有权读取的资料。[日常维护边界](../../adr/123-current-maintenance-and-dated-query-boundary.md) · [按日对象准入](../m02/121-dated-object-admission-matrix.md)
 

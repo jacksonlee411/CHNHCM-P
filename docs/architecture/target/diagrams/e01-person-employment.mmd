@@ -6,6 +6,13 @@ erDiagram
   PERSON ||--o{ PERSON_NUMBER_ALIAS : "旧号永久归原人"
   ORGANIZATION_OBJECT ||--o{ EMPLOYMENT : "关联组织 不自动认定用人角色"
   EMPLOYMENT ||--o{ ASSIGNMENT : "按关系类型 实际入职须有首任职"
+  HR_MANAGEMENT_AREA ||--o{ HR_MANAGEMENT_SUBAREA : "M02 创建时固定上层"
+  HR_MANAGEMENT_AREA |o--o{ EMPLOYMENT_HR_PERIOD : "直接选上层时"
+  HR_MANAGEMENT_SUBAREA |o--o{ EMPLOYMENT_HR_PERIOD : "直接选子范围时"
+  HR_MANAGEMENT_AREA |o--o{ ASSIGNMENT_HR_EXCEPTION : "例外直接选上层时"
+  HR_MANAGEMENT_SUBAREA |o--o{ ASSIGNMENT_HR_EXCEPTION : "例外直接选子范围时"
+  EMPLOYMENT ||--o{ EMPLOYMENT_HR_PERIOD : "M04 按期登记基础服务归属"
+  ASSIGNMENT ||--o{ ASSIGNMENT_HR_EXCEPTION : "M04 有效例外优先 结束后沿用关系"
   EMPLOYMENT ||--o{ CONTRACT : "独立合同链"
   ASSIGNMENT ||--|{ ASSIGNMENT_SLICE : "按日生效"
   POSITION |o--o{ ASSIGNMENT_SLICE : "可选席位引用"
@@ -57,6 +64,23 @@ erDiagram
     string assignmentId FK
     date effectiveDate "同日一份业务切片"
     string revision "审计修订不是EFFSEQ"
+  }
+  HR_MANAGEMENT_AREA {
+    string areaId PK "M02 范围身份"
+  }
+  HR_MANAGEMENT_SUBAREA {
+    string subareaId PK "M02 子范围身份"
+    string parentAreaId FK "创建时固定的上层范围"
+  }
+  EMPLOYMENT_HR_PERIOD {
+    string serviceTargetRef "直接选范围或子范围"
+    string effectivePeriod "同日最多一个直接目标"
+    string sourceVersion "所选目录修订"
+  }
+  ASSIGNMENT_HR_EXCEPTION {
+    string serviceTargetRef "直接选范围或子范围"
+    string effectivePeriod "本任职例外期间"
+    string sourceVersion "所选目录修订"
   }
   CONTRACT {
     string contractId PK
