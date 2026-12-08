@@ -193,11 +193,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-08",
-        "reviewer": "D 原定时会话 Codex（独立评审）",
-        "scope": "第 5 节的方案起草、交付、据此实施及合并时点，以 #107 和 #105 验证首轮整改。方案和实施后各三轮独立评审，实际受评提交与原件见报告。",
+        "date": "2026-12-09",
+        "reviewer": "E（wt-dev-e，实施后独立评审）",
+        "scope": "第 2.1、2.2 节的责任分工、三类事项的办理入口、旧书签与在办消费者。以首批工资联验、合同等待和实排时段核实交接，三轮独立评审后原普通项已复核关闭。",
         "result": "accepted",
-        "evidence": "docs/verification/003-independent-review-rounds.md"
+        "evidence": "docs/verification/005-x03-and-standardization-handoff.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5286,11 +5286,11 @@
       "scope": "长期追踪业务对象目录、页面设计、交互与用语的跨对象调查。维护稳定问题编号、保留差异、对象归属、实施计划与复验依据。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-08",
-        "reviewer": "E（wt-dev-e，独立评审）",
-        "scope": "第 08、09 项产品登记、现权与正常办理，独立奖金和跨月凭证样本、4386 原址及逐轮复核。",
+        "date": "2026-12-09",
+        "reviewer": "E（wt-dev-e，实施后独立评审）",
+        "scope": "A 接续目录和跨对象标准化、514 原号段及当前维护入口。按会计期间与年度奖金拨付的实际归属、办理入口和原 08、09 产品评审核对本次交接。",
         "result": "accepted",
-        "evidence": "docs/verification/514-funding-period-catalog.md"
+        "evidence": "docs/verification/005-x03-and-standardization-handoff.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -35664,15 +35664,15 @@
           "CHNHCM-223"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-09",
-        "base_commit": "1851b0a682da5ad74d43f1a7c4c37f7bc5ce6ca4",
+        "base_commit": "6a026fd7d71daba7a60802321ea6ef03cc92d9d8",
         "working_tree": "clean",
         "change_description": "按首批工资组联验结果，登记 A 的目录和跨对象标准化、F 的 X03 及各域的接入分工。",
         "environment": "X1 Carbon 的 wt-dev-d，核对 Git 提交、GitHub 原单、机器登记及现行导航。",
         "scope": "005、514 的现行维护责任、分支登记、223 阶段交接和原有链接。",
         "purpose": "governance",
-        "conclusion": "五个执行分支已领单，A、F 已双向交接。F、C 核对了同一笔工资，三台主机的排期均有原单。现行治理条款送独立评审。",
+        "conclusion": "A、F 完成双向交接。E 独立评审三轮，旧标题书签的一个普通问题已复核关闭，连续三轮无重大。005 和 514 登记长期分工。",
         "evidence_access": "repository",
         "results": [
           {
@@ -35682,6 +35682,16 @@
           },
           {
             "check": "核对 A、D、F 的长期分工、514 的维护角色、固定号段与原有报告。",
+            "result": "passed",
+            "evidence": "docs/verification/005-x03-and-standardization-handoff.md"
+          },
+          {
+            "check": "E 在 877b1b6e 和修版 6a026fd7 核验旧书签、办理入口、工资原号、合同等待与共机排期。三轮重大 0，普通 1 项已复核关闭。",
+            "result": "passed",
+            "evidence": "docs/verification/005-x03-and-standardization-handoff.md"
+          },
+          {
+            "check": "D 在受评修版运行 make ci-ready 和 git diff --check。文档范围 230 项测试及仓库检查通过。",
             "result": "passed",
             "evidence": "docs/verification/005-x03-and-standardization-handoff.md"
           }
