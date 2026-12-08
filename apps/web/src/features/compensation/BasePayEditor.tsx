@@ -142,6 +142,15 @@ export function BasePayEditor({
   }, [comparisonKey]);
   const comparison = useRead(comparisonKey === settledComparison ? comparisonKey : undefined,
     () => previewAwardOffer(session, detail.assignmentId, salaryInput), 'fresh');
+  const comparisonField = comparison.status === 422 ? comparison.field : undefined;
+  const retryableComparison = !!comparison.error && (comparison.status === undefined ||
+    comparison.status === 408 || comparison.status === 429 || comparison.status >= 500);
+  const keepDraftReason = comparisonKey && !comparison.data && differenceReason !== '' &&
+    (!comparison.error || retryableComparison);
+  function fieldFeedback(field: string, hint?: string) {
+    const error = comparisonField === field ? comparison.error : issue?.field === field ? issue.text : undefined;
+    return { error: Boolean(error), helperText: error ?? hint };
+  }
   const dirty =
     day !== initialDay ||
     (editedFactor !== undefined && editedFactor !== (target?.fullTimeFactor ?? '')) ||
@@ -343,6 +352,7 @@ export function BasePayEditor({
                 label="生效日期"
                 value={day}
                 onChange={(e) => selectDay(e.target.value)}
+                {...fieldFeedback('effectiveDate')}
               />
             )}
             {withdrawing ? (
@@ -362,6 +372,7 @@ export function BasePayEditor({
                   id="pay-planId"
                   label="薪酬计划"
                   value={selected && options.some((b) => b.planId === selected) ? selected : ''}
+                  {...fieldFeedback('planId')}
                   onChange={(e) => {
                     setPlan(e.target.value || undefined);
                     setEditedAmount(undefined);
@@ -431,17 +442,12 @@ export function BasePayEditor({
                       label={factor ? "全职基本工资（元/月）" : "个人基本工资（元/月）"}
                       value={amount}
                       onChange={(e) => setEditedAmount(e.target.value)}
-                      error={issue?.field === 'amount'}
-                      helperText={
-                        issue?.field === 'amount'
-                          ? issue.text
-                          : yearToMonth && candidate?.guidance
-                            ? '建议值来自生效日薪带指导值，请按个人决定核定。'
-                            : undefined
-                      }
+                      {...fieldFeedback('amount', yearToMonth && candidate?.guidance
+                        ? '建议值来自生效日薪带指导值，请按个人决定核定。' : undefined)}
                       slotProps={{ htmlInput: { inputMode: 'decimal' } }}
                     />
-                    <ObjectTextField id="pay-fullTimeFactor" label="按全职报价核定的全职当量" value={factor} onChange={e => setFactor(e.target.value)} error={issue?.field === 'fullTimeFactor'} helperText={issue?.field === 'fullTimeFactor' ? issue.text : undefined} />
+                    <ObjectTextField id="pay-fullTimeFactor" label="按全职报价核定的全职当量" value={factor}
+                      onChange={e => setFactor(e.target.value)} {...fieldFeedback('fullTimeFactor')} />
                     </>
                   )
                 )}
@@ -457,12 +463,17 @@ export function BasePayEditor({
                         </ObjectDetailField>
                       </>
                     )}
-                    {comparison.data?.requiresConfirmation && (
+                    {(comparison.data?.requiresConfirmation || keepDraftReason) && (
                       <ObjectTextField id="pay-differenceReason" label="差异确认理由" required
                         value={differenceReason} onChange={e => setDifferenceReason(e.target.value)}
                         error={issue?.field === 'differenceReason'} helperText={issue?.field === 'differenceReason' ? issue.text : undefined} />
                     )}
-                    {comparison.error && <Alert severity="error">{comparison.error}</Alert>}
+                    {comparison.error && (
+                      <Alert severity="error" action={retryableComparison &&
+                        <Button type="button" onClick={comparison.refresh}>重试报价比较</Button>}>
+                        {comparison.error}
+                      </Alert>
+                    )}
                   </>
                 )}
                 <ObjectTextField

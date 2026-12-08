@@ -483,15 +483,56 @@ for (const scale of [1, 2]) {
       await page.getByLabel('生效日期').fill(payDay);
       await choose(page, '薪酬计划', term.name);
       await expect(field('已接受录用报价')).toContainText('4,800.00');
-      await page.getByLabel('个人基本工资（元/月）').fill('5000');
-      await expect(field('核定与报价差额')).toContainText('+200.00');
-      await expect(field('本次实际核定')).toContainText('5,000.00');
+      const payAmount = page.getByLabel('个人基本工资（元/月）');
+      const retryComparison = button('重试报价比较');
+      const [invalidAmount] = await Promise.all([path('/offer-comparison'), payAmount.fill('5000.001')]);
+      expect(invalidAmount.status()).toBe(422);
+      const diagnostic = await invalidAmount.json();
+      expect(diagnostic).toMatchObject({ field: 'amount', message: '请输入符合本制度精度的非负数' });
+      await expect(payAmount).toHaveAttribute('aria-invalid', 'true');
+      await expect(payAmount).toHaveAccessibleDescription(diagnostic.message);
+      await expect(button('保存')).toBeDisabled();
+      await expect(retryComparison).toHaveCount(0);
+
+      await payAmount.fill('5100');
+      await expect(field('核定与报价差额')).toContainText('+300.00');
+      await expect(payAmount).toHaveAttribute('aria-invalid', 'false');
       const explanation = page.getByLabel('差异确认理由');
       await button('保存').press('Enter');
       await expect(explanation).toBeFocused();
       await explanation.fill(reason);
+
+      let saveRequests = 0;
+      page.on('request', request => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/base-pay')) saveRequests++;
+      });
+      await page.route('**/base-pay/offer-comparison', route => route.fulfill({
+        status: 503, json: { code: 'SERVICE_ERROR', message: '报价比较暂时不可用' },
+      }), { times: 1 });
+      const [unavailable] = await Promise.all([path('/offer-comparison'), payAmount.fill('5000')]);
+      expect(unavailable.status()).toBe(503);
+      await expect(retryComparison).toBeEnabled();
+      await expect(button('保存')).toBeDisabled();
+      await expect(payAmount).toHaveValue('5000');
+      await expect(explanation).toHaveValue(reason);
+      const businessReason = page.getByLabel('业务原因');
+      await businessReason.fill('到岗后按实际职责核定');
+      await businessReason.press('Tab');
+      await expect(retryComparison).toBeEnabled();
+      const [recovered] = await Promise.all([path('/offer-comparison'), retryComparison.press('Enter')]);
+      expect(recovered.status()).toBe(200);
+      expect(recovered.request().postDataJSON()).toEqual(unavailable.request().postDataJSON());
+      await expect(field('核定与报价差额')).toContainText('+200.00');
+      await expect(field('本次实际核定')).toContainText('5,000.00');
+      await expect(explanation).toHaveValue(reason);
+      await expect(businessReason).toHaveValue('到岗后按实际职责核定');
+      await expect(button('保存')).toBeEnabled();
+      expect(saveRequests).toBe(0);
+      const beforeSave = offerPayCounts(term.who.instanceId, term.assignment);
+      expect(beforeSave).toEqual([0, 0, 0, 0, 0, 0]);
       const [posted] = await Promise.all([path('/base-pay'), button('保存').press('Enter')]);
       expect(posted.status()).toBe(200);
+      expect(saveRequests).toBe(1);
       const { award, submissionId } = await posted.json();
       expect(award.offer.source).toMatchObject({offerId:offer, acceptedRevision:acceptance, hireAction, hireRevision});
       expect(award.offer.confirmation).toMatchObject({revision:award.revision, reason, difference:'200.00', operator:award.operator});
@@ -661,6 +702,8 @@ for (const scale of [1, 2]) {
       const proof = info.outputPath('accepted-offer-pay.json');
       writeFileSync(proof, JSON.stringify({
         viewport, name: term.name, person: term.id, assignment: term.assignment, initialGrade,
+        comparisonRecovery: { field: diagnostic.field, invalid: invalidAmount.status(), unavailable: unavailable.status(),
+          retry: recovered.status(), amount: recovered.request().postDataJSON().amount, beforeSave },
         source: award.offer.source, quote: award.offer.quote, confirmation: award.offer.confirmation,
         award: award.awardId, revision: award.revision, submissionId,
         delivery: line.deliveryId, adoption: line.adoptionId, trial: trial.id,
