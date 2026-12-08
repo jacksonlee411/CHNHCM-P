@@ -60,7 +60,7 @@ CHNHCM_LOCAL_PROFILE=m03-current-4486-d python3 /home/jason/projects/CHNHCM-wt-d
 CHNHCM_LOCAL_PROFILE=m01-profile-current-d python3 /home/jason/projects/CHNHCM-P-wt-dev-d/scripts/local-bu.py verify --origin http://127.0.0.1:45317
 ```
 
-停机项按原容器、原卷和 `.local/bin/<profile>/fixed-build.json` 核对匹配程序。旧综合库及岗位、部门专项另保留了匹配的恢复入口。恢复前核对端口占用、原址新增业务及失败时恢复在用服务的方法。需要停机、改持久库或迁卷时，先在交接单写明原因、影响和恢复方案，按用户授权办理。[315 旧入口恢复](../verification/315-department-quota-allocation.md#6-统一验收环境-4486)
+停机项按原容器、原卷和 `.local/bin/<profile>/fixed-build.json` 核对匹配程序。旧综合库及岗位、部门专项另保留了匹配的恢复入口。恢复前核对端口占用、原址新增业务及失败时恢复在用服务的方法。未上线阶段，保管分支可按需在原址短暂停机、升级原库和匹配程序，备份及原址复核按 [003 手工环境更新](../adr/003-implementation-stages.md#acceptance-environment-update) 办理。为恢复历史环境而需占用在用入口、另改持久库或迁卷时，在交接单写明影响和恢复方案，按用户授权办理。[315 旧入口恢复](../verification/315-department-quota-allocation.md#6-统一验收环境-4486)
 
 ## 3 启动与操作
 
