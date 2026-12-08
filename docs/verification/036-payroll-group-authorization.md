@@ -181,17 +181,3 @@ A 在仓外保留两个原库的物理集群、逻辑备份、角色、运行配
 产品 PR #81 的最终提交 `4d4c9be7` 通过 quality、升级与浏览器前置、integration 及 browser。9/9 个 DB/API 分片和 16/16 个浏览器分片均实际运行。工资组及撤权在浏览器第 5 片，年度奖金在第 14 片。首轮超时的满编门店原生 200% 和地点删除回执在第 6、4 片沿用原时限，分别用 17.9 秒和 16.2 秒通过。旧库升级、委派及其旧表单也在原分片通过。各片作业编号及关键测试归属可按清单查回。[产品候选全量运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47344703764) · [产品 PR 最终检查](https://github.com/jacksonlee411/CHNHCM-P/pull/81/checks)
 
 北京时间 22:17，维护者将该产品候选合入主线 `c3f7a2ca`。其 Git 树与已验候选相同，主线的三项汇总成功。A 同步这次合并后，以 PR #82 归档计划和验收记录。该 PR 相对主线的变动全部在文档目录。[主线合并](https://github.com/jacksonlee411/CHNHCM-P/pull/81) · [主线运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/47352393763) · [归档 PR 检查](https://github.com/jacksonlee411/CHNHCM-P/pull/82/checks)
-
-<a id="group-settlement-117"></a>
-
-## 10 具名组封存与工资单发布职责
-
-[#117](https://github.com/jacksonlee411/CHNHCM-P/issues/117) 以 `main@4c177ec1` 为基线。A 验证「设置 → 安全管理」发布角色、选择薪资责任主体与工资定义、按具名组授予职责和 X03 事务内的当前判定。C 接续工作台和两端联验，按候选及原封存号核对无金额段、奖金、多任职、更正和重送。[C 的原件基线](https://github.com/jacksonlee411/CHNHCM-P/issues/117#issuecomment-7521931702) · [两端调用合同](https://github.com/jacksonlee411/CHNHCM-P/issues/117#issuecomment-7522161079)
-
-| 一次性 PostgreSQL 中的办理 | 预期和实际 |
-| --- | --- |
-| 甲组封存委派 | 委派管理员发甲组成功，发甲乙或改发发布权均得 403。封存员甲、乙各有一份有效授予时，两组分别返回封存动作和金额字段；撤甲后仅乙组仍获准。发布代理在写事务内到期，提交前复核拒绝。 |
-| 按同一候选与封存号数原件 | 对四月纯甲、8,000 元的候选 `e7d9df75-9d81-4f20-a4af-fe1b29be1ab7`，只持乙组封存权的经办人有该任职的完整读权和试算权，确认返回 403，计数 (0,0)。企业职责确认后得封存 `13d83d79-d3bc-42ad-9652-fbfcd3be55c1`。受限经办人发布返回 403，计数 (1,0)；企业发布并同号重送，均返回工资单 `a6144996-21ed-4717-ad82-751be13db020`，计数 (1,1)。 |
-| 旧库升级 | 从连续 00113 的空库初始化，先实际发放具名组读权和企业封存权，原授予分别为 `14e309e4-5e2e-447f-92cb-ade94bc8b445`、`642143a5-b772-40d7-9ac4-644011ff0e8b`。正式 upgrader 运行 [00114](../../db/migrations/00114_payroll_group_settlement_permissions.sql) 后，两项原授予、修订、策略版本、回执和选组两表逐行一致，两次原提交可查，按原身份核权结果一致。旧库的工资主数据目录使用合成值。首次演练的测试装配漏接企业身份目录，在发放前中止；补接后重新建旧库完成复验。 |
-
-X03 实库用例和正常菜单用例使用独立的临时库。固定验收库沿用原有版本，本批次的样本原号仅存在于一次性验证期间。[角色、授予与原号](../../internal/bootstrap/payroll_group_settlement_access_integration_test.go) · [旧账本与修订对账](../../internal/bootstrap/payroll_group_settlement_upgrade_integration_test.go) · [正常菜单](../../tests/e2e/payroll-attribution-workflow.ts)

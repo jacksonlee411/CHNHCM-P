@@ -233,9 +233,10 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
       const row = page.locator('.access-grant').filter({ hasText: duty.name });
       await expect(row).toContainText('生效中');
       await row.getByRole('link').first().press('Enter');
-      for (const g of duty.groups) {
-        await expect(page.getByText(g.code + ' · ' + g.name, { exact: true })).toBeVisible();
-      }
+      const groupField = page.locator('.object-detail-field')
+        .filter({ has: page.getByText('工资组', { exact: true }) }).locator('.object-field-value');
+      const expectedGroups = duty.groups.map(g => g.code + ' · ' + g.name).sort();
+      await expect.poll(async () => (await groupField.innerText()).split('、').sort()).toEqual(expectedGroups);
       const issued = JSON.parse(db(`select json_build_object('action',action,'kind',scope_kind,'read',read_fields,'write',write_fields,'binding',attribution)
         from access.read_subject_grants('${session.instanceId}','${duty.subject}') where grant_id='${grant}'`));
       expect(issued).toMatchObject({ action: duty.action, kind: 'payroll_attribution', read: ['amount'], write: [],

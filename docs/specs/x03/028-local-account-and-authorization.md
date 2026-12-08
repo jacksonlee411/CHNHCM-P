@@ -173,7 +173,7 @@
 
 封存及确认更正用 `payroll.seal`，发布工资单用 `payroll.publish`。两项动作分别授予，每项要求「工资金额」可读，字段写权为空。原有企业范围授予仍按所授动作生效。按组办理时，M10 在同一写事务内把每个任职原采用的责任主体、工资定义、具名工资组的稳定 ID 作为 `PayrollAttribution`，逐项调用 X03 的 `Guard.Decide`。目标类型为 `payroll-target`，企业身份取办理所属企业。每项都须允许该动作并返回 `amount` 读权。一人名下不同现行授予可分别覆盖各组。原件查询另核 `payroll.read` 及相应任职读权，发布员可独立于封存员。[Go 公开端口](../../../internal/contexts/access/public/contracts.go) · [计薪归属](../../../internal/contexts/access/public/payroll_scope.go)
 
-封存以候选中各任职的原试算为据，发布以所选封存号内各原试算为据。无金额有效段和奖金原行均纳入覆盖。组名或归组后继修订不改变原件的组身份。空范围、部分覆盖、原件依据不足时，按组职责无法办理；可读原件上的动作拒绝返回 403，封存和工资单数量保持原数。企业动作可凭对应企业范围授权办理。写入和成功请求重送都按当前授权核对，提交前复核代理期限。工资端的准备、取消、更正、原件可见性和工作台接入由 M10 按 223 实施。[整笔办理样例](../../plans/223-compensation-payroll-roadmap.md#payroll-group-settlement-proposal) · [X03 验证](../../verification/036-payroll-group-authorization.md#group-settlement-117)
+封存以候选中各任职的原试算为据，发布以所选封存号内各原试算为据。无金额有效段和奖金原行均纳入覆盖。组名或归组后继修订不改变原件的组身份。空范围、部分覆盖、原件依据不足时，按组职责无法办理；可读原件上的动作拒绝返回 403，封存和工资单数量保持原数。企业动作可凭对应企业范围授权办理。写入和成功请求重送都按当前授权核对，提交前复核代理期限。工资端的准备、取消、更正、原件可见性和工作台接入由 M10 按 223 实施。[整笔办理样例](../../plans/223-compensation-payroll-roadmap.md#payroll-group-settlement-proposal) · [X03 验证](../../verification/223-payroll-group-settlement-access.md)
 
 <a id="assignment-population"></a>
 
