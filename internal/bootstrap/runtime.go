@@ -915,7 +915,10 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (120=ANY(versions))=(to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (NOT (120=ANY(versions)) OR EXISTS (SELECT FROM pg_constraint
             WHERE conrelid=to_regclass('access.policy_version') AND conname='policy_version_scope_kind_check' AND contype='c' AND convalidated
-              AND pg_get_constraintdef(oid) LIKE 'CHECK ((scope_kind = ANY (ARRAY[%''compplan''%''graderate''%''grade''%])))'))
+              AND replace(pg_get_expr(conbin,conrelid),'::text','') =
+                '(scope_kind = ANY (ARRAY[''instance'', ''enterprise'', ''bu'', ''department'', ''position'', ''defined_position'', '
+                || '''position_catalog'', ''person'', ''employer'', ''payroll_member'', ''payroll_group'', '
+                || '''payroll_attribution'', ''assignment_population'', ''hr_service'', ''compplan'', ''graderate'', ''grade'']))'))
           AND (117=ANY(versions))=(to_regclass('access.hr_service_selection') IS NOT NULL)
           AND (117=ANY(versions))=(to_regprocedure('access.hr_service_selection_value(uuid,uuid,boolean)') IS NOT NULL)
           AND (117=ANY(versions))=(to_regprocedure('access.valid_pre_hr_service_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)

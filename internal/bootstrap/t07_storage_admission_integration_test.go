@@ -515,6 +515,13 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 			 ALTER TABLE access.policy_version ADD CONSTRAINT policy_version_scope_kind_check CHECK (scope_kind NOT IN ('compplan','graderate','grade'))`,
 			`ALTER TABLE access.policy_version DROP CONSTRAINT policy_version_scope_kind_check;
 			 ALTER TABLE access.policy_version RENAME CONSTRAINT hidden_scope_kind TO policy_version_scope_kind_check`},
+		{"pay_source_policy_without_hr_service",
+			`ALTER TABLE access.policy_version RENAME CONSTRAINT policy_version_scope_kind_check TO hidden_scope_kind;
+			 ALTER TABLE access.policy_version ADD CONSTRAINT policy_version_scope_kind_check CHECK (scope_kind IN
+			  ('instance','enterprise','bu','department','position','defined_position','position_catalog','person','employer',
+			   'payroll_member','payroll_group','payroll_attribution','assignment_population','compplan','graderate','grade'))`,
+			`ALTER TABLE access.policy_version DROP CONSTRAINT policy_version_scope_kind_check;
+			 ALTER TABLE access.policy_version RENAME CONSTRAINT hidden_scope_kind TO policy_version_scope_kind_check`},
 		{"missing_group_settlement_predecessor", `ALTER FUNCTION access.valid_pre_group_settlement_permission(uuid,text,uuid,text,text[],text[]) RENAME TO hidden_predecessor`, `ALTER FUNCTION access.hidden_predecessor(uuid,text,uuid,text,text[],text[]) RENAME TO valid_pre_group_settlement_permission`},
 		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},
 		{"missing_submitted_name_presence", `ALTER TABLE staffing.job_source RENAME COLUMN submitted_name_en_present TO hidden_presence`, `ALTER TABLE staffing.job_source RENAME COLUMN hidden_presence TO submitted_name_en_present`},

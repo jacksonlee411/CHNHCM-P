@@ -600,6 +600,7 @@ func testHRServiceUpgrade319(t *testing.T, first, last string) {
 	runtime, err := bootstrap.Open(ctx, pool.Config().ConnString(), instance)
 	must(t, err)
 	defer runtime.Close()
+	verifyReleaseOriginals()
 	store := runtime.Management.(*postgres.Store)
 	signed, err = store.Login(ctx, a.LoginInput{Login: admin.Login, Password: password}, f.NewID())
 	must(t, err)
@@ -647,11 +648,22 @@ func seedHRManagementRelease319(t *testing.T, catalog *orgdb.Store, access *post
 	t.Logf("A1 原华东 %s/%s、原上海 %s/%s、未提交请求 %s", area.ID, area.Revision, child.ID, child.Revision, closed)
 	return func() {
 		t.Helper()
-		for _, original := range []org.HRManagementReceipt{area, child} {
-			actual, err := catalog.HRManagementReceipt(ctx, credentials, original.RequestID)
+		for _, original := range []struct {
+			receipt      org.HRManagementReceipt
+			parent, name string
+		}{{area, "", "原华东"}, {child, area.ID, "原上海"}} {
+			want := original.receipt
+			actual, err := catalog.HRManagementReceipt(ctx, credentials, want.RequestID)
 			must(t, err)
-			if actual != original {
+			if actual != want {
 				t.Fatalf("目录原件不一致：%+v", actual)
+			}
+			detail, err := catalog.HRManagementDetail(ctx, credentials, want.ID, want.Version, "1900-01-01")
+			must(t, err)
+			if detail.ID != want.ID || detail.Version != want.Version || detail.ParentID != original.parent ||
+				detail.Name != original.name || detail.SelectedRecordID != want.RecordID ||
+				len(detail.Rows) != 1 || detail.Rows[0].RecordID != want.RecordID || detail.Rows[0].Revision != want.Revision {
+				t.Fatalf("目录详情不一致：%+v", detail)
 			}
 		}
 		_, err := catalog.HRManagementSave(ctx, credentials, false, org.HRManagementCommand{RequestID: closed, Action: "create", Day: "1900-01-01", Code: "CLOSED", Name: "原封口"})
