@@ -1616,6 +1616,17 @@ for(const order of ['revoke-first','save-first','proxy-only'] as const){
 test('仅有目录资格的客户管理员查看四个类型及父对象', async ({ page }) => {
   bootstrap();
   await login(page, loginName);
+  const hrCatalog = '/api/v1/hr-management-catalog';
+  const serviceAccess = await request(page, 'GET', hrCatalog + '/context');
+  expect(serviceAccess.status).toBe(200);
+  expect(serviceAccess.body).toMatchObject({ canRead: false, canMaintain: false });
+  await page.getByRole('button', { name: '组织配置', exact: true }).click();
+  await expect(page.locator('#navigation-section-menu').getByRole('menuitem')).toHaveText(['业务单元', '企业', '法律实体', '地点']);
+  await page.keyboard.press('Escape');
+  for (const kind of ['areas', 'subareas']) {
+    const denied = await request(page, 'GET', `${hrCatalog}/${kind}`);
+    expect(denied.status).toBe(403);
+  }
   await openCatalog(page);
   const search = page.getByRole('textbox', { name: '查询对象名称' });
   for (const item of nestedTypes) {
