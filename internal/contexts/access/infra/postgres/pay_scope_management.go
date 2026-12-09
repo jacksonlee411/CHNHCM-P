@@ -77,7 +77,9 @@ func (m *manager) resolvePayScope(s *access.PayScope, until *time.Time, populati
 func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q access.ScopeSearch) (out access.ScopePage, err error) {
 	out.Rows = []access.ScopeValue{}
 	payroll := slices.Contains([]string{"payers", "definitions", "groups", "selection"}, q.Dimension)
-	if !foundation.ValidID(q.Subject) || !foundation.ValidID(q.Role) || payroll == (q.Draft != nil) || payroll != (q.PayrollDraft != nil) || !payroll && scopeValues(q.Draft, q.Dimension) == nil || q.Page < 1 || q.Page > 100000 || utf8.RuneCountInString(q.Search) > 200 {
+	service := slices.Contains([]string{"hr_service_area", "hr_service_tree", "hr_service_subarea"}, q.Dimension)
+	pay := !payroll && !service
+	if !foundation.ValidID(q.Subject) || !foundation.ValidID(q.Role) || pay != (q.Draft != nil) || payroll != (q.PayrollDraft != nil) || pay && scopeValues(q.Draft, q.Dimension) == nil || q.Page < 1 || q.Page > 100000 || utf8.RuneCountInString(q.Search) > 200 {
 		return out, invalidManagement("请核对角色、维度和页码")
 	}
 	tx, e := s.Pool.Begin(ctx)
@@ -115,13 +117,13 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 			return out, managementDenied()
 		}
 	}
-	r, e := m.issueRole(q.Role, q.Scope, q.Fields, q.ConfigID)
+	r, e := m.issueRole(right, a.Owner, q.Role, q.Scope, q.Fields, q.ConfigID)
 	if e != nil {
 		return out, e
 	}
 	_, scope, fields := m.binding(r.ID, r.Scope, r.Fields)
 	population := scope.TargetKind == "assignment_population"
-	if (payroll != (scope.TargetKind == "payroll_attribution")) || (!payroll && !population && !app.PayDuty(r.Actions)) || !app.ValidPublication(r, scope, fields) || scope.Disabled || fields.Disabled || !m.definitionVisible(r, right) {
+	if payroll != (scope.TargetKind == "payroll_attribution") || service != (scope.TargetKind == access.HRServiceScopeKind) || (pay && !population && !app.PayDuty(r.Actions)) || !app.ValidPublication(r, scope, fields) || scope.Disabled || fields.Disabled || !m.definitionVisible(r, right) {
 		return out, managementDenied()
 	}
 	if population && (q.ConfigID != r.ID || q.Dimension == "plans" || q.Draft.PlanMode != "none" || len(q.Draft.Plans) != 0) {
@@ -141,11 +143,15 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 	}
 	grant := access.ManagedGrant{Role: r.ID, Scope: r.Scope, Fields: r.Fields, Purpose: app.QueryPurpose(r.Actions), Source: source, From: from, Until: q.Until}
 	terms := m.terms(grant, owner)
-	if payroll {
+	if payroll || service {
 		if q.ConfigID != r.ID {
 			return out, changedManagement()
 		}
-		out, e = m.payrollCandidates(q, right, terms)
+		if service {
+			out, e = m.hrServiceCandidates(q, right, terms)
+		} else {
+			out, e = m.payrollCandidates(q, right, terms)
+		}
 		if e != nil {
 			return out, e
 		}

@@ -166,6 +166,14 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	times := &workdb.Store{Instance: instance}
 	payroll := &paydb.Store{Tax: taxes, Contributions: contributions, Times: times, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, Feed: compensation, People: people.RecognizedPeople}
 	a.PayrollDirectory = payroll.AttributionDirectory
+	a.PaySourceTargets = func(ctx context.Context, enterprise string, ids []string, day string) ([]access.Target, error) {
+		items, err := compensation.ManagementTargets(ctx, enterprise, ids, day)
+		if err != nil {
+			return nil, err
+		}
+		grades, err := st.GradeManagementTargets(ctx, enterprise, ids, day)
+		return append(items, grades...), err
+	}
 	a.Targets = func(ctx context.Context, ids []string) ([]access.Target, error) {
 		objects, err := o.ManagementTargets(ctx, ids)
 		if err != nil {
@@ -543,16 +551,16 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,116)::bigint) || ARRAY[119]::bigint[]
-          OR ($1 AND versions IN (
-              ARRAY(SELECT generate_series(1,116)::bigint),
-              ARRAY(SELECT generate_series(1,115)::bigint),
-              ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[116,119]::bigint[],
-              ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[116]::bigint[],
-              ARRAY(SELECT generate_series(1,114)::bigint),
-              ARRAY(SELECT generate_series(1,113)::bigint),
-              ARRAY(SELECT generate_series(1,112)::bigint),
-              ARRAY(SELECT generate_series(1,111)::bigint)))
+     (SELECT ((versions[1:114]=ARRAY(SELECT generate_series(1,114)::bigint)
+            AND (versions[115:]=ARRAY[115,116,117,119,120]::bigint[]
+              -- Only the upgrader accepts released predecessors and their retries.
+              -- 00115 can be inserted ahead of already applied 00116-00120.
+              OR ($1 AND array_remove(versions[115:],115::bigint) IN (ARRAY[]::bigint[],
+                ARRAY[116]::bigint[], ARRAY[116,119]::bigint[],
+                ARRAY[117]::bigint[], ARRAY[117,120]::bigint[],
+                ARRAY[116,117]::bigint[], ARRAY[116,117,119]::bigint[], ARRAY[116,117,120]::bigint[],
+                ARRAY[116,117,119,120]::bigint[]))))
+          OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
             -- Keep each released job and position stage with the independently delivered F, classification and purpose migrations.
@@ -907,10 +915,33 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                      AND tgname='immutable_fact' AND tgfoid=to_regprocedure('organization.immutable_history()') AND tgenabled='O'))
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_management_item','hr_management_revision','hr_management_publication','hr_management_member','hr_management_head']) rel
             WHERE (116=ANY(versions)) <> (to_regclass('organization.' || rel) IS NOT NULL))
+          AND (NOT (116=ANY(versions)) OR NOT EXISTS (
+            SELECT FROM unnest(ARRAY['hr_management_item','hr_management_revision','hr_management_publication','hr_management_member']) rel
+            WHERE NOT EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.' || rel)
+              AND tgname='immutable_' || rel AND tgtype=27 AND tgenabled='O' AND tgfoid=to_regprocedure('organization.immutable_history()'))))
           AND (119=ANY(versions))=(to_regclass('organization.hr_management_request_closure') IS NOT NULL)
           AND (119=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_request_closure') AND tgname='immutable_hr_management_request_closure' AND tgenabled='O')
           AND (116=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_member') AND tgname='seal_hr_management_member' AND tgenabled='O')
           AND (114=ANY(versions))=(to_regprocedure('access.valid_pre_group_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (120=ANY(versions))=(to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (NOT (120=ANY(versions)) OR EXISTS (SELECT FROM pg_constraint
+            WHERE conrelid=to_regclass('access.policy_version') AND conname='policy_version_scope_kind_check' AND contype='c' AND convalidated
+              AND replace(pg_get_expr(conbin,conrelid),'::text','') =
+                '(scope_kind = ANY (ARRAY[''instance'', ''enterprise'', ''bu'', ''department'', ''position'', ''defined_position'', '
+                || '''position_catalog'', ''person'', ''employer'', ''payroll_member'', ''payroll_group'', '
+                || '''payroll_attribution'', ''assignment_population'', ''hr_service'', ''compplan'', ''graderate'', ''grade'']))'))
+          AND (117=ANY(versions))=(to_regclass('access.hr_service_selection') IS NOT NULL)
+          AND (117=ANY(versions))=(to_regprocedure('access.hr_service_selection_value(uuid,uuid,boolean)') IS NOT NULL)
+          AND (117=ANY(versions))=(to_regprocedure('access.valid_pre_hr_service_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (117=ANY(versions))=(to_regprocedure('access.original_pre_hr_service_command(uuid,uuid)') IS NOT NULL)
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['access.grant_revision','access.management_mandate','access.hr_service_selection']) r
+            WHERE (117=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(r) AND tgname='hr_service_binding'
+              AND tgfoid=to_regprocedure('access.check_hr_service_selection()') AND tgenabled='O' AND tgdeferrable AND tginitdeferred))
+          AND (117=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.hr_service_selection')
+            AND tgname='immutable_fact' AND tgfoid=to_regprocedure('access.freeze_scope_original()') AND tgenabled='O')
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['area_id','area_record_id','area_revision','area_source_version',
+            'subarea_id','subarea_record_id','subarea_revision','subarea_source_version']) n WHERE (117=ANY(versions))<>
+            EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.hr_service_selection') AND attname=n AND atttypid='uuid'::regtype AND NOT attisdropped))
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['access.grant_assignment','access.management_mandate']) rel
             WHERE (80=ANY(versions) AND NOT 109=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname='attribution' AND atttypid='jsonb'::regtype AND NOT attisdropped))
           AND NOT EXISTS (
