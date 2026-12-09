@@ -47,32 +47,36 @@ export function HRManagementRecord({menu,session}:Props) {
   const [q]=useSearchParams();
   const location=useLocation();
   const source=q.get('sourceVersion')||undefined;
-  const read=useRead(creating?undefined:JSON.stringify([session.subjectId,id,source]),()=>catalogDetail(id,source),'fresh');
+  const read=useRead(creating?undefined:JSON.stringify([session.subjectId,id,source]),()=>catalogDetail(id,source));
   const context=useRead(session.subjectId,hrCatalogContext);
   const item=read.data;
-  const [chosen,setChosen]=useState('');
-  const [action,setAction]=useState<CatalogAction>();
-  const selected=item?.rows.find(r=>r.recordId===chosen)||item?.rows.find(r=>r.recordId===item.selectedRecordId)||item?.rows[0];
+  const requested=q.get('selectedRecordId')||'';
+  const [chosen,setChosen]=useState(requested);
+  const [draft,setDraft]=useState<{action:CatalogAction; item:Models['HRManagementDetail'];row:Models['HRManagementRow']}>();
+  const selected=chosen ? item?.rows.find(r=>r.recordId===chosen) : item?.rows.find(r=>r.recordId===item.selectedRecordId)||item?.rows[0];
   const [history,setHistory]=useState(false);
   const back=q.get('back');
   const list=menu.path+(back?'?'+new URLSearchParams(back):'');
   const title=creating?'新建'+menu.label:(selected?.name || item?.code || menu.label);
   usePageTitle(title);
   const feedback=context.error||read.error;
-  if(feedback || context.data&&!context.data.canRead || (creating&&context.data&&!context.data.canMaintain) || item&&(menu.kind==='subareas')!==!!item.parentId)
+  if(feedback || context.data&&!context.data.canRead || ((creating||draft)&&context.data&&!context.data.canMaintain) || item&&(menu.kind==='subareas')!==!!item.parentId)
     return <Alert severity="error">{feedback || '当前无法办理此目录项'}</Alert>;
   if(!context.data || (!creating&&!item))return <div role="status">正在读取目录…</div>;
-  if(creating||action) return <HRManagementEditor key={[id,action,selected?.revision].join('/')} menu={menu} session={session}
-    action={action||'create'} item={item} row={selected} context={context.data} back={list}
-    onClose={()=>setAction(undefined)} afterSave={()=>{setAction(undefined);read.refresh();}}/>;
+  if(!draft && item && chosen && !selected)return <Alert severity="warning" action={<Button component={Link} to={list}>返回列表</Button>}>该版本没有所选生效记录。</Alert>;
+  if(creating||draft) return <HRManagementEditor key={[id,draft?.action,draft?.row.revision].join('/')} menu={menu} session={session}
+    action={draft?.action||'create'} item={draft?.item} row={draft?.row} context={context.data} back={list}
+    onClose={()=>setDraft(undefined)} afterSave={()=>{setDraft(undefined);read.refresh();}}/>;
   if(!item)return null;
-  const versionLink=(version:string)=>{
-    const v=new URLSearchParams(q);v.set('sourceVersion',version);return location.pathname+'?'+v;
+  const versionLink=(version:string,record?:string)=>{
+    const v=new URLSearchParams(q);v.set('sourceVersion',version);
+    if(record)v.set('selectedRecordId',record);else v.delete('selectedRecordId');
+    return location.pathname+'?'+v;
   };
   const operations: CatalogAction[]=selected?['add','correct',selected.active?'deactivate':'reactivate','delete']:[];
   return <RecordPage identity={<Typography component="span">{menu.label}</Typography>} bodyLabel={menu.label+'详情'} ready
     navigation={<Button component={Link} to={list}>返回列表</Button>}
-    actions={<>{item.canMaintain&&operations.map(a=><Button key={a} onClick={()=>setAction(a)}>{actionNames[a]}</Button>)}
+    actions={<>{item.canMaintain&&operations.map(a=><Button key={a} onClick={()=>{if(selected)setDraft({action:a,item,row:selected});}}>{actionNames[a]}</Button>)}
       {source&&<Button component={Link} to={location.pathname+(back?'?back='+encodeURIComponent(back):'')}>查看当前记录</Button>}</>}>
     <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<AccountTreeOutlinedIcon/>} title={title} summary={item.code}/>}
       timeline={item.rows.length>0&&<EffectiveDates dates={item.rows.map(r=>r.from)} selected={selected?.from} onSelect={d=>setChosen(item.rows.find(r=>r.from===d)?.recordId||'')}/>}>
@@ -85,8 +89,13 @@ export function HRManagementRecord({menu,session}:Props) {
       </ObjectDetailSection>
       <Button onClick={()=>setHistory(!history)} aria-expanded={history}>变更日志</Button>
       {history&&<ObjectDetailSection title="变更日志">{item.history.map(h=><div key={h.sourceVersion}>
-        <Link to={versionLink(h.sourceVersion)}>{actionNames[h.action]} · {recordedTime(h.recordedAt)}</Link>
-        {h.action==='delete'&&h.previousVersion&&<Button component={Link} to={versionLink(h.previousVersion)}>查看删除前记录</Button>}
+        <Link to={versionLink(h.sourceVersion,h.action==='delete'?undefined:h.recordId)}>{actionNames[h.action]} · {recordedTime(h.recordedAt)}</Link>
+        <details><summary>办理依据</summary>
+          <ObjectDetailField label="操作者">{h.subjectId}</ObjectDetailField>
+          <ObjectDetailField label="生效记录">{h.recordId}</ObjectDetailField>
+          <ObjectDetailField label="原修订">{h.revision}</ObjectDetailField>
+        </details>
+        {h.action==='delete'&&h.previousVersion&&<Button component={Link} to={versionLink(h.previousVersion,h.recordId)}>查看删除前记录</Button>}
       </div>)}</ObjectDetailSection>}
     </ObjectDetailSheet>
   </RecordPage>;

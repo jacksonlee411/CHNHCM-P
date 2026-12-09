@@ -13,6 +13,9 @@ func TestHRManagementTimelineAndOriginals(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	if _, _, err := ChangeHRManagement(old, HRManagementChange{Action: "add", Day: "2030-01-01", Name: "华东"}); err == nil {
+		t.Fatal("无变化不应发布新记录")
+	}
 	closed, stop, e := ChangeHRManagement(old, HRManagementChange{Action: "deactivate", Day: "2027-03-01"})
 	if e != nil {
 		t.Fatal(e)

@@ -26,6 +26,14 @@ func HRManagementConflict() error {
 }
 func HRManagementInvalid(message string) error { return f.Fail(422, "HR_CATALOG_INVALID", message) }
 
+func catalogName(value string) (string, error) {
+	name, err := f.NormalizeName(value, true)
+	if err != nil {
+		return "", &f.Fault{Status: 400, Code: "M02_INVALID_INPUT", Field: "name", Message: err.Error()}
+	}
+	return name, nil
+}
+
 func HRManagementAt(rows []HRManagementRow, day string) (HRManagementRow, bool) {
 	for _, row := range rows {
 		if row.Includes(day) {
@@ -72,9 +80,12 @@ func ChangeHRManagement(old []HRManagementRow, cmd HRManagementChange) ([]HRMana
 				name = current.Name
 			}
 		}
-		normalized, err := f.NormalizeName(name, true)
+		normalized, err := catalogName(name)
 		if err != nil {
 			return nil, changed, err
+		}
+		if cmd.Action == "add" && sameName(normalized, current.Name) {
+			return nil, changed, HRManagementInvalid("名称没有变化")
 		}
 		changed = HRManagementRow{Period: f.Period{From: day}, RecordID: f.NewID(), Revision: f.NewID(), Name: normalized, Active: active}
 		rows = append(rows, changed)
@@ -89,11 +100,11 @@ func ChangeHRManagement(old []HRManagementRow, cmd HRManagementChange) ([]HRMana
 			}
 			rows = slices.Delete(rows, i, i+1)
 		} else {
-			name, err := f.NormalizeName(cmd.Name, true)
+			name, err := catalogName(cmd.Name)
 			if err != nil {
 				return nil, changed, err
 			}
-			if day == changed.From && name == changed.Name {
+			if day == changed.From && sameName(name, changed.Name) {
 				return nil, changed, HRManagementInvalid("请修改名称或生效日期")
 			}
 			changed.From = day

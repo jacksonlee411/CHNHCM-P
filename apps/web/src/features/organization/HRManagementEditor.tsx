@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { Alert, Autocomplete, Button, Stack, TextField, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
-import { RecordPage, UnsavedChangesDialog } from '@chnhcm/ui';
+import { RecordPage, UnsavedChangesDialog, DateField } from '@chnhcm/ui';
+import { hrCatalogSubmissions } from './HRManagementRecovery';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { message, useRead } from '../../shared/useRead';
 import { actionNames, catalogReceipt, catalogSave, listCatalog, type CatalogMenu, type CatalogAction, type CatalogCommand, type CatalogRow } from './hrManagementApi';
@@ -41,6 +42,7 @@ export function HRManagementEditor({menu,session,action,item,row,context,back,on
   const [parent,setParent]=useState<CatalogRow|null>(null);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [unknown,setUnknown]=useState(false);
+  const [errorField,setErrorField]=useState<string>();
   const request=useRef<CatalogCommand|null>(null),sending=useRef(false),saved=useRef(false);
   const cancel=()=>{if(creating)void navigate(back);else onClose();};
   const dirty=code!==''||name!==originalName||day!==originalDay||!!parent||busy||unknown;
@@ -48,8 +50,11 @@ export function HRManagementEditor({menu,session,action,item,row,context,back,on
   const success=(receipt:Models['HRManagementReceipt'])=>{
     saved.current=true;
     afterSave();
-    const [_,backQuery]=back.split('?');
-    void navigate(menu.path+'/'+receipt.id+(backQuery?'?back='+encodeURIComponent(backQuery):''),{replace:creating});
+    const backQuery=back.split('?')[1];
+    const query=new URLSearchParams();
+    if(backQuery)query.set('back',backQuery);
+    if(!deleting)query.set('selectedRecordId',receipt.recordId);
+    void navigate(menu.path+'/'+receipt.id+(query.size?'?'+query:''),{replace:creating});
   };
   const makeCommand=():CatalogCommand=>({
     requestId:crypto.randomUUID(),action,
@@ -59,25 +64,31 @@ export function HRManagementEditor({menu,session,action,item,row,context,back,on
   });
   const save=async()=>{
     if(sending.current)return;
-    sending.current=true;setBusy(true);setError('');
+    sending.current=true;setBusy(true);setError('');setErrorField(undefined);
     const current=sessionGuard(),body=request.current||makeCommand();
     request.current=body;
+    const reference={instanceRef:session.instanceId,subjectRef:session.subjectId,submissionId:body.requestId};
+    let dispatched=false;
     try{
+      if(!hrCatalogSubmissions.lock(reference,'saving'))return;
+      hrCatalogSubmissions.remember(reference);
+      dispatched=true;
       let receipt:Models['HRManagementReceipt']|undefined;
       if(unknown) {
         try{receipt=await catalogReceipt(body.requestId);}
         catch(e){if(!(e instanceof ApiError&&e.status===404))throw e;}
       }
       if(!receipt&&current())receipt=await catalogSave(menu.kind,body,session.csrf);
-      if(current()&&receipt)success(receipt);
+      if(current()&&receipt){hrCatalogSubmissions.forget(reference);success(receipt);}
     }catch(e){
       if(current()){
-        const uncertain=!(e instanceof ApiError)||e.status>=500;
+        const uncertain=dispatched&&(!(e instanceof ApiError)||e.status>=500);
         setUnknown(uncertain);
-        if(!uncertain)request.current=null;
+        setErrorField(e instanceof ApiError?e.field:undefined);
+        if(!uncertain){request.current=null;hrCatalogSubmissions.forget(reference);}
         setError(uncertain?'保存结果尚未确认，请核对原请求。':message(e));
       }
-    }finally{sending.current=false;if(current())setBusy(false);}
+    }finally{hrCatalogSubmissions.unlock(reference);sending.current=false;if(current())setBusy(false);}
   };
   const title=actionNames[action]+(creating?menu.label:'');
   return <RecordPage identity={<Typography component="h1" variant="h6">{title}</Typography>}
@@ -88,8 +99,8 @@ export function HRManagementEditor({menu,session,action,item,row,context,back,on
     <Stack component="form" id="hr-catalog-form" spacing={2} sx={{maxWidth:640,p:3}}
       onSubmit={e=>{e.preventDefault();void save();}}>
       <TextField label="编码" value={creating?code:item?.code||''} required disabled={!creating||unknown||busy} onChange={e=>setCode(e.target.value)}/>
-      {showName?<TextField label="名称" value={name} required disabled={unknown||busy} onChange={e=>setName(e.target.value)}/>:<Typography>{row?.name}</Typography>}
-      {!deleting&&<TextField label="生效日期" type="date" slotProps={{inputLabel:{shrink:true}}} value={day} required disabled={unknown||busy}
+      {showName?<TextField label="名称" error={errorField==='name'} helperText={errorField==='name'?error:undefined} value={name} required disabled={unknown||busy} onChange={e=>setName(e.target.value)}/>:<Typography>{row?.name}</Typography>}
+      {!deleting&&<DateField label="生效日期" value={day} required disabled={unknown||busy}
         onChange={e=>{setDay(e.target.value);setParent(null);}}/>}
       {menu.kind==='subareas'&&(creating&&!busy&&!unknown?<ParentField day={day} selected={parent} onSelect={setParent}/>:<Typography>所属范围　{item?.parentCode||parent?.code}</Typography>)}
       {deleting&&<Typography>删除 {row?.from} 生效的「{row?.name}」记录</Typography>}
