@@ -46,6 +46,26 @@
       "slices": [
         {
           "module": "M02",
+          "capability": "HR管理范围",
+          "state": "verified_slice",
+          "scope": "稳定身份、有效期间、维护原件及目录依赖，实际服务指派另由 M04 接线",
+          "entry": "/settings/organization/hr-management-areas",
+          "source": "internal/contexts/organization/infra/postgres/hr_management_write.go",
+          "evidence": "docs/verification/038-hr-management-catalog.md",
+          "entry_source": "apps/web/src/features/organization/hrManagementApi.ts"
+        },
+        {
+          "module": "M02",
+          "capability": "HR管理子范围",
+          "state": "verified_slice",
+          "scope": "稳定身份、有效期间、维护原件及目录依赖，实际服务指派另由 M04 接线",
+          "entry": "/settings/organization/hr-management-subareas",
+          "source": "internal/contexts/organization/infra/postgres/hr_management_write.go",
+          "evidence": "docs/verification/038-hr-management-catalog.md",
+          "entry_source": "apps/web/src/features/organization/hrManagementApi.ts"
+        },
+        {
+          "module": "M02",
           "capability": "业务单元",
           "state": "verified_slice",
           "scope": "T07 按日维护、删除与历史查回",

@@ -1,5 +1,7 @@
 {
   "entries": {
+    "hrManagementArea": "/settings/organization/hr-management-areas",
+    "hrManagementSubarea": "/settings/organization/hr-management-subareas",
     "person": "/personnel/employees",
     "addrtype": "/settings/personnel/address-types",
     "enterprise": "/settings/organization/enterprise",
@@ -34,6 +36,73 @@
     "bonusCycle": "/compensation/bonus-cycles"
   },
   "objects": [
+    {
+      "key": "hrManagementArea",
+      "module": "M02",
+      "name": "HR管理范围",
+      "model": "业务对象／业务记录",
+      "entry": "hrManagementArea",
+      "menu": "设置 → 组织配置 → HR管理范围",
+      "unit": "一个服务范围的生效记录",
+      "identity": "客户实例内稳定身份和唯一编码",
+      "dates": "名称和启停按日生效，每次办理保留当时来源及原修订",
+      "state": "delivered",
+      "contract": "docs/specs/m02/038-hr-management-area-catalog.md",
+      "evidence": [
+        "docs/verification/038-hr-management-catalog.md"
+      ],
+      "slices": [
+        "HR管理范围"
+      ],
+      "verifiedScope": "核对按日来源、启用子项依赖和所选生效记录",
+      "roles": "获权组织维护人员维护，授权管理员和人事经办人按办理目的选用。",
+      "entrySummary": "设置 → 组织配置 → HR管理范围。从列表打开目录项，按生效记录查看及办理。",
+      "lifecycle": "名称与启停分别发布，删除误增记录保留旧来源，仍有服务依赖的期间受保护。",
+      "selection": "选择含启用子范围的上层",
+      "reviewConditions": "核对使用期间的每段目录依据，删除后按原修订复读。",
+      "pageSource": "apps/web/src/features/organization/HRManagementCatalog.tsx",
+      "serverSource": "internal/contexts/organization/infra/postgres/hr_management_write.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/hr_management_integration_test.go",
+          "name": "TestHRManagementCatalogOriginalsAndUsage"
+        }
+      ]
+    },
+    {
+      "key": "hrManagementSubarea",
+      "module": "M02",
+      "name": "HR管理子范围",
+      "model": "业务对象／业务记录",
+      "entry": "hrManagementSubarea",
+      "menu": "设置 → 组织配置 → HR管理子范围",
+      "unit": "一个子范围在固定上层中的生效记录",
+      "identity": "客户实例内稳定身份，编码在固定上层内唯一",
+      "dates": "名称和启停按日生效，每次办理保留当时来源及原修订",
+      "state": "delivered",
+      "contract": "docs/specs/m02/038-hr-management-area-catalog.md",
+      "evidence": [
+        "docs/verification/038-hr-management-catalog.md"
+      ],
+      "slices": [
+        "HR管理子范围"
+      ],
+      "verifiedScope": "核对固定上层、完整使用期及删除前原件",
+      "roles": "获权组织维护人员维护，授权管理员和人事经办人按办理目的选用。",
+      "entrySummary": "设置 → 组织配置 → HR管理子范围。从列表打开目录项，按生效记录查看及办理。",
+      "lifecycle": "名称与启停分别发布，删除误增记录保留旧来源，仍有服务依赖的期间受保护。",
+      "selection": "选择有上层和未来使用安排的子范围",
+      "reviewConditions": "核对使用期间的每段目录依据，删除后按原修订复读。",
+      "pageSource": "apps/web/src/features/organization/HRManagementCatalog.tsx",
+      "serverSource": "internal/contexts/organization/infra/postgres/hr_management_write.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/hr_management_integration_test.go",
+          "name": "TestHRManagementCatalogOriginalsAndUsage"
+        }
+      ],
+      "parent": "hrManagementArea"
+    },
     {
       "key": "person",
       "module": "M01",
