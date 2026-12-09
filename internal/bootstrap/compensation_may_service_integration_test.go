@@ -20,9 +20,8 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	operator := *p.queryManager
 	operator.account = admin.subject
 	historicalPay := operator.role("basepay.history", "enterprise", p.enterprise)
-	for _, assignment := range []string{p.main, p.secondary} {
-		operator.grant(historicalPay, assignment, "duty", nil)
-	}
+	operator.grant(historicalPay, p.main, "duty", nil)
+	sidePayHistory := operator.grant(historicalPay, p.secondary, "duty", nil)
 	var today string
 	must(t, p.admin.QueryRow(p.ctx, "SELECT (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text").Scan(&today))
 	p.today(today)
@@ -172,6 +171,11 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	if n := p.scalar("SELECT count(*) FROM compensation.allowance_hr_service_subject WHERE allowance_revision=$1 AND assignment_id=$2 AND subarea_revision=$3 AND revision=$4", av["revision"], p.secondary, city.Revision, exception["revision"]); n != 1 {
 		t.Fatal("未冻结发薪任职的上海归属", n)
 	}
+	p.cmd(p.root, access.ManagementCommand{Operation: "grant.revoke", Subject: admin.subject, ID: sidePayHistory, Revision: 1}, 200)
+	p.today("2028-05-15")
+	checkBackdatedAllowance(t, p, allowURL, acmd, av)
+	p.today(today)
+	operator.grant(historicalPay, p.secondary, "duty", nil)
 	input := payInput(admin, p.secondary, may, "ADJUST", plan, "5500")
 	award := admin.call("POST", payPath(p.secondary), input, f.NewID(), 200)["award"].(planBody)
 	staleInput := payInput(admin, p.secondary, "2028-05-02", "ADJUST", plan, "5500")
@@ -244,6 +248,35 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 		p.cmd(p.root, access.ManagementCommand{Operation: "grant.revoke", Subject: admin.subject, ID: historyGrant, Revision: 1}, 200)
 		checkAllowanceSource(false)
 	})
+}
+
+// The current reader sees the decision effective on the selected business day
+// even if the operator entered a correction for an earlier period afterwards.
+func checkBackdatedAllowance(t *testing.T, p *payScopeScenario, path string, command, first planBody) {
+	t.Helper()
+	admin := p.x.h.b
+	change := maps.Clone(command)
+	change["allowanceId"], change["expectedVersion"] = first["allowanceId"], first["revision"]
+	change["from"], change["mode"], change["amount"] = "2028-05-10", "FIXED", "330"
+	key := f.NewID()
+	current := admin.call("POST", path, change, key, 200)
+	backdated := maps.Clone(change)
+	backdated["from"], backdated["amount"], backdated["expectedVersion"] = "2028-05-01", "300", current["revision"]
+	olderKey := f.NewID()
+	admin.call("POST", path, backdated, olderKey, 200)
+	admin.call("POST", path, backdated, olderKey, 404)
+	replay := admin.call("POST", path, change, key, 200)
+	if !reflect.DeepEqual(current, replay) || replay["hrService"] != nil {
+		t.Fatal("现行回执应可重送，归属原件仍须历史权", replay)
+	}
+	records := admin.call("GET", path+"?businessAt=2028-05-15", nil, "", 200)["records"].([]any)
+	if len(records) != 1 {
+		t.Fatal("同一现行津贴应只有一笔", records)
+	}
+	visible := records[0].(planBody)
+	if visible["revision"] != current["revision"] || visible["quote"].(planBody)["amount"] != "330.00" {
+		t.Fatal("补录前段后应按生效日显示金额", visible)
+	}
 }
 
 // Only the May month end falls within the side assignment's Shanghai exception.
