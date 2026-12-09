@@ -1755,6 +1755,28 @@ for (const zoom of [1, 2]) {
         await page.getByRole('link',{name:user,exact:true}).click();
         await click(page,'授予权限');
         await page.getByRole('combobox',{name:/^角色\s*\*?$/}).selectOption({label:role});
+        if (zoom === 1 && item.kind === 'compplan') {
+          const selector = page.getByRole('combobox',{name:/^角色\s*\*?$/});
+          const roleId = await selector.inputValue();
+          const before = await request(page, 'GET', '/api/v1/access/roles?object=' + roleId);
+          expect(before.status).toBe(200);
+          const d = before.body.roleRecords[0];
+          const changed = await request(page, 'POST', '/api/v1/access/commands', {
+            instanceId, requestId: randomUUID(), operation:'role.correct', id:d.id, revision:d.number,
+            version: {kind:'role',name:d.name,id:d.id,definitionId:d.definitionId,recordId:d.recordId,
+              effectiveOn:d.effectiveOn,scope:d.scope,fields:d.fields,actions:[...d.actions,'compplan.history.read']},
+          });
+          expect(changed.status).toBe(200);
+          const [stale] = await Promise.all([
+            page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/access/commands'),
+            save(page),
+          ]);
+          expect(stale.status()).toBe(409);
+          await expect(page.getByText('角色配置或授权已变化，请重新选择角色并核对业务动作')).toBeVisible();
+          await expect(selector).toHaveValue('');
+          await selector.selectOption({label:role});
+          await expect(page.getByText(/查看指定薪酬计划历史/)).toBeVisible();
+        }
         await save(page);
         await expect(page.getByRole('row').filter({hasText:role}).filter({hasText:'本职'})).toContainText('生效中');
       }

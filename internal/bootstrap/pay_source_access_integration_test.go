@@ -117,11 +117,25 @@ func TestPaySourceAccess319(t *testing.T) {
 	first := samples[1].role
 	m.cmd(m.root, a.ManagementCommand{Operation: "mandate.issue", Subject: managerID, Limit: &a.ManagementLimit{MaxProxyDays: 1, Owner: m.instance, Rights: []string{"assign", "delegate"}, Role: first, ConfigID: first}}, 200)
 	choices := viewMgmt(t, manager, "grants?choices=1&subject="+subject)
+	if !slices.ContainsFunc(choices.Versions, func(d a.Definition) bool { return d.ID == first && slices.Contains(d.Options, "assign") }) {
+		t.Fatal("委派目录缺少原角色")
+	}
 	if slices.ContainsFunc(choices.Versions, func(d a.Definition) bool { return d.ID == otherRole && slices.Contains(d.Options, "assign") }) {
 		t.Fatal("委派候选含另一个角色")
 	}
 	m.cmd(manager, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: otherRole, ConfigID: otherRole, Source: "duty"}, 403)
 	m.cmd(manager, a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{MaxProxyDays: 1, Owner: m.instance, Rights: []string{"assign"}, Role: otherRole, ConfigID: otherRole}}, 403)
+	delegated := m.cmd(manager, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: first, ConfigID: first, Source: "duty"}, 200)
+	sublimit := m.cmd(manager, a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{Owner: m.instance, Rights: []string{"assign"}, Role: first, ConfigID: first, MaxProxyDays: 1}}, 200)
+	for _, receipt := range []map[string]any{delegated, sublimit} {
+		got := manager.call("GET", "/api/v1/access/submissions/"+receipt["requestId"].(string), nil, "", 200)
+		if got["target"] != receipt["target"] {
+			t.Fatal("受委派人按请求号查回的原件不同")
+		}
+	}
+	m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: subject, ID: delegated["target"].(string), Revision: 1}, 200)
+	check(clerk, samples[1].fact, false, samples[1].fields, true)
+
 	m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: subject, ID: spareGrant, Revision: 1}, 200)
 	_, hist := issue("计划历史", "compplan.history.read", samples[0].fact, []string{"code", "name"})
 	check(clerk, samples[0].fact, true, []string{"code"}, true)
@@ -130,6 +144,36 @@ func TestPaySourceAccess319(t *testing.T) {
 	}
 	revoke(hist)
 	check(clerk, samples[0].fact, true, nil, true)
+	// A concurrent actions-only correction keeps the same object and fields.
+	// Each form must pin the role revision that the manager actually reviewed.
+	changedRole, initialGrant := issue("仅动作更正", "grade.read", samples[2].fact, []string{"name"})
+	current := viewMgmt(t, m.root, "roles?object="+changedRole).RoleRecords[0]
+	current.Actions = append(current.Actions, "grade.history.read")
+	m.cmd(m.root, a.ManagementCommand{Operation: "role.correct", ID: current.ID, Revision: current.Number, Version: &current}, 200)
+	corrected := viewMgmt(t, m.root, "roles?object="+changedRole).RoleRecords[0]
+	for _, config := range []string{"", current.ID, corrected.ID} {
+		status := 409
+		if config == corrected.ID {
+			status = 200
+		}
+		for _, cmd := range []a.ManagementCommand{
+			{Operation: "grant.issue", Subject: subject, Role: changedRole, Scope: current.Scope, Fields: current.Fields, ConfigID: config, Source: "duty"},
+			{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{MaxProxyDays: 1, Owner: m.instance, Rights: []string{"assign"}, Role: changedRole, Scope: current.Scope, Fields: current.Fields, ConfigID: config}},
+		} {
+			cmd.Request = f.NewID()
+			result := m.cmd(m.root, cmd, status)
+			if status == 409 {
+				if m.scalar("SELECT count(*) FROM access.management_receipt WHERE request_id=$1", cmd.Request) != 0 {
+					t.Fatal("失效角色配置产生了成功回执")
+				}
+			} else if cmd.Operation == "grant.issue" {
+				revoke(result["target"].(string))
+			}
+		}
+	}
+	revoke(initialGrant)
+	check(clerk, samples[2].fact, false, samples[2].fields, true)
+
 	// Check both orders: change the published target with an outstanding duty,
 	// then try issuing a duty and a mandate over an already scheduled change.
 	midnight, err := time.ParseInLocation(time.DateOnly, view.Today, f.Shanghai)

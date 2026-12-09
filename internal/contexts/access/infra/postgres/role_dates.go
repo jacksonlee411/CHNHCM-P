@@ -91,6 +91,9 @@ func (m *manager) issueRole(role, scope, fields, config string) (access.Definiti
 	if !ok || d.Disabled || d.Inactive {
 		return d, invalidManagement("该角色今天没有可授予的配置")
 	}
+	if access.IsPaySourceKind(m.versions[definitionKey{"scope", d.Scope}].TargetKind) && config == "" {
+		return d, changedManagement()
+	}
 	if (config != "" && config != d.ID) || (scope != "" && scope != d.Scope) || (fields != "" && fields != d.Fields) {
 		return d, changedManagement()
 	}

@@ -68,6 +68,7 @@ import {
   targetName,
   areaNames,
   availableGrantBinding,
+  isPaySourceScope,
   accessPath,
   type Area,
   type Session,
@@ -724,6 +725,15 @@ function ManagementDetail({
     },
     failed: (e) => {
       setError(e instanceof Error ? e.message : '暂时无法确认办理结果');
+      const bound = draft?.limit ?? draft;
+      if (e instanceof ApiError && (e.status === 403 || e.status === 409) && draft && v && bound &&
+          ['grant.issue', 'mandate.issue'].includes(draft.operation) && isPaySourceScope(version(v,'scope',bound.scope)?.targetKind)) {
+        const cleared = {role:'', scope:'', fields:'', configId:undefined};
+        setDraft(draft.limit ? {...draft,limit:{...draft.limit,...cleared}} : {...draft,...cleared,purpose:undefined});
+        setError('角色配置或授权已变化，请重新选择角色并核对业务动作');
+        data.invalidate();
+        return;
+      }
       if (e instanceof ApiError && e.status === 403 && e.code === 'ACCESS_DENIED' &&
           draft && (draft.operation === 'mandate.issue' && draft.limit?.hrService ||
                     draft.operation === 'grant.issue' && draft.hrService)) {
@@ -804,7 +814,9 @@ function ManagementDetail({
     )
       return true;
     const binding = d.limit ?? d;
-    const serviceMandate = d.operation === 'mandate.issue' && (binding.hrService ||
+    const boundKind = version(current, 'scope', binding.scope)?.targetKind;
+    const pinnedRoleMissing = binding.configId && !binding.payScope && !binding.attribution && !boundKind;
+    const serviceMandate = d.operation === 'mandate.issue' && (isPaySourceScope(boundKind) || pinnedRoleMissing || binding.hrService ||
       version(current, 'scope', binding.scope)?.targetKind === 'hr_service' ||
       version(current, 'scope', version(current, 'role', binding.role)?.scope)?.targetKind === 'hr_service');
     if (
@@ -857,6 +869,18 @@ function ManagementDetail({
     if (!v || lost || !draft || !['grant.issue', 'mandate.issue'].includes(draft.operation)) return;
     const bound = draft.limit ?? draft;
     const role = version(v, 'role', bound.role);
+    const currentKind = version(v, 'scope', role?.scope)?.targetKind;
+    const boundKind = version(v, 'scope', bound.scope)?.targetKind;
+    const pinnedRoleMissing = bound.configId && !bound.payScope && !bound.attribution && !bound.hrService && !boundKind && !currentKind;
+    if (bound.role && (isPaySourceScope(currentKind) || isPaySourceScope(boundKind) || pinnedRoleMissing)) {
+      if (!role || !isPaySourceScope(currentKind) || !availableGrantBinding(v, role, draft.limit ? 'delegate' : 'assign') ||
+          role.configId !== bound.configId || role.scope !== bound.scope || role.fields !== bound.fields) {
+        const cleared = {role:'', scope:'', fields:'', configId:undefined};
+        setDraft(draft.limit ? {...draft,limit:{...draft.limit,...cleared}} : {...draft,...cleared,purpose:undefined});
+        setError('角色配置或授权已变化，请重新选择角色并核对业务动作');
+      }
+      return;
+    }
     const currentService = version(v, 'scope', role?.scope)?.targetKind === 'hr_service';
     if (bound.role && (bound.hrService || currentService || version(v, 'scope', bound.scope)?.targetKind === 'hr_service')) {
       const right = draft.limit ? 'delegate' : 'assign';

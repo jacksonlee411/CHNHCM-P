@@ -448,5 +448,27 @@ func TestHRServiceUpgrade319(t *testing.T) {
 	if selected != 0 || catalog != 0 {
 		t.Fatal("旧账号或原授权出现了未经授予的服务范围权限")
 	}
+	// Exercise the upgraded enterprise grant through the new public read contract.
+	var enterprise string
+	must(t, pool.QueryRow(ctx, "SELECT enterprise_id::text FROM organization.enterprise WHERE instance_id=$1", instance).Scan(&enterprise))
+	store := &postgres.Store{Instance: instance, Pool: pool}
+	signed, err := store.Login(ctx, a.LoginInput{Login: admin.Login, Password: password}, f.NewID())
+	must(t, err)
+	tx, err := pool.Begin(ctx)
+	must(t, err)
+	defer tx.Rollback(ctx)
+	guard, err := store.Guard(ctx, tx, a.Credentials{Token: signed.Token})
+	must(t, err)
+	for _, kind := range []string{"compplan", "graderate", "grade"} {
+		fact := a.PaySourceFact{InstanceID: instance, EnterpriseID: enterprise, Kind: kind, ObjectID: f.NewID(), BusinessAt: "2028-04-01", SourceVersion: f.NewID(), RecordID: f.NewID(), Revision: f.NewID()}
+		got, err := a.PaySourceRead(ctx, guard, fact, false)
+		must(t, err)
+		if !got.Allowed || len(got.ReadFields) == 0 || len(got.WriteFields) > 0 {
+			t.Fatalf("迁移来的企业读权 %s 未按原权读取：%+v", kind, got)
+		}
+	}
+	must(t, guard.ValidateUse())
+	must(t, tx.Commit(ctx))
+
 	t.Logf("00114→00117→00120：%d 份旧授予，原修订、策略、命令和回执一致；补发目录权 %d，服务范围 %d。", grants, catalog, selected)
 }

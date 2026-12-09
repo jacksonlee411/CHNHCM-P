@@ -116,6 +116,7 @@ export const pages = (rights: string[] = []) =>
       grants: ['assign', 'delegate'],
     })[area].some((r) => rights.includes(r)),
   );
+export const isPaySourceScope = (kind?: string) => kind === 'compplan' || kind === 'graderate' || kind === 'grade';
 export const isSelectionScope = (kind?: string) =>
   kind === 'assignment_population' || kind === 'payroll_attribution' || kind === 'hr_service';
 export const targetName = (v: View, id: string, kind?: string) =>
