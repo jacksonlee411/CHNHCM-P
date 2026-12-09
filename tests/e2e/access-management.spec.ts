@@ -1761,11 +1761,11 @@ for (const zoom of [1, 2]) {
           const planLabel = '薪酬计划查阅 ' + tag;
           if (retirePlan) await selector.selectOption({label:planLabel});
           const deadline = page.getByLabel('到期，留空为长期');
-          await deadline.fill('2030-04-30T18:00');
-          const expectedDeadline = await deadline.inputValue();
           const roleId = await selector.inputValue();
           const before = await request(page, 'GET', '/api/v1/access/roles?object=' + roleId);
           expect(before.status).toBe(200);
+          await deadline.fill((Number(before.body.today.slice(0,4)) + 1) + '-04-30T18:00');
+          const expectedDeadline = await deadline.inputValue();
           const d = before.body.roleRecords[0];
           const changed = await request(page, 'POST', '/api/v1/access/commands', {
             instanceId, requestId: randomUUID(), operation:'role.correct', id:d.id, revision:d.number,
@@ -1798,6 +1798,18 @@ for (const zoom of [1, 2]) {
       }
       const original = await request(page,'GET','/api/v1/access/grants?subject=' + account.body.target);
       expect(original.body.grants.filter((g:{state:string}) => g.state === 'revoked')).toHaveLength(3);
+      for (const item of roles) {
+        const d = original.body.roleRecords.find((r:{name:string}) => r.name === item.name + '查阅 ' + tag);
+        expect(d?.definitionId).toBeTruthy();
+        const grant = original.body.grants.find((g:{configId:string}) => g.configId === d.id);
+        expect(grant).toMatchObject({role:d.id, state:'revoked', revision:2, source:'duty'});
+        expect(d.actions).toContain(item.kind + '.read');
+        if (zoom === 1 && item.kind === 'compplan') {
+          expect(d.id).not.toBe(d.definitionId);
+          expect(d.actions).toContain('compplan.history.read');
+        }
+        console.log('319 撤回读回',zoom * 100,item.kind,'原角色',d.definitionId,'配置',d.id,'授予',grant.id,'修订',grant.revision);
+      }
     } finally {
       await session.close();
     }
