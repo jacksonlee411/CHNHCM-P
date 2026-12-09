@@ -355,13 +355,15 @@ export function AllowancePanel({
               value={form.from}
               onChange={(e) => update({ from: e.target.value })}
             />
-            <ObjectTextField
-              id="benefit-validThrough"
-              label="有效至"
-              type="date"
-              value={form.validThrough || ''}
-              onChange={(e) => update({ validThrough: e.target.value })}
-            />
+            {!form.withdraw && (
+              <ObjectTextField
+                id="benefit-validThrough"
+                label="有效至"
+                type="date"
+                value={form.validThrough || ''}
+                onChange={(e) => update({ validThrough: e.target.value })}
+              />
+            )}
             <ObjectTextField
               id="benefit-componentId"
               label="计划及待遇"

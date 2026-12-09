@@ -193,6 +193,9 @@ func TestPayrollPersonalAllowances225(t *testing.T) {
 	stopCommand := planBody{"planId": plan["objectId"], "componentId": transport["id"], "planRevision": active["quote"].(planBody)["planRevision"], "allowanceId": stream, "expectedVersion": active["editVersion"], "payAssignment": x.id, "from": stop, "mode": active["mode"], "withdraw": true}
 	x.b.call("POST", path(x), stopCommand, f.NewID(), 422)
 	stopCommand["payAssignment"] = active["payAssignment"]
+	stopCommand["validThrough"] = "2027-05-16"
+	x.b.call("POST", path(x), stopCommand, f.NewID(), 422)
+	delete(stopCommand, "validThrough")
 	stopped := x.b.call("POST", path(x), stopCommand, f.NewID(), 200)
 	if stopped["payAssignment"] != side.id || stopped["withdraw"] != true || stopped["quote"].(planBody)["amount"] != "300.00" {
 		t.Fatal("撤回原件须保留实际发薪的五月兼岗", stopped)
