@@ -159,7 +159,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 			slog.Warn("revoked staffing selection cleanup failed")
 		}
 	}
-	compensation := &compdb.Store{DepartmentDirectory: o.PayDepartments, RosterPeople: st.PayRosterPeople, People: people.RecognizedPeople, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, Grades: st, Assignments: st, PayAccessControl: a, LegalEntities: o, ServiceDirectory: o, ServiceSources: st, Scopes: &configdb.Store{Instance: instance}}
+	compensation := &compdb.Store{DepartmentDirectory: o.PayDepartments, RosterPeople: st.PayRosterPeople, People: people.RecognizedPeople, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, Grades: st, Assignments: st, ServicePayAssignment: st.ServicePayAssignment, PayAccessControl: a, LegalEntities: o, ServiceDirectory: o, ServiceSources: st, Scopes: &configdb.Store{Instance: instance}}
 	compensation.HireOffers, compensation.AcceptedQuotes = st, recruitment
 	a.PayDirectories = map[string]access.ScopeDirectory{"departments": o.PayDepartments, "grades": st.PayGrades, "plans": compensation.PayPlans}
 	a.DepartmentLineage = o.PayDepartmentLineage

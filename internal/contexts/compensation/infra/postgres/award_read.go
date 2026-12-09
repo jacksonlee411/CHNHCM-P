@@ -45,14 +45,6 @@ func (s *Store) lookupAward(ctx context.Context, u *unit, id, rev string) (award
 	return v, e
 }
 func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, err error) {
-	return s.payTermRights(ctx, u, id, day, write, false)
-}
-
-func (s *Store) basePayTerm(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, err error) {
-	return s.payTermRights(ctx, u, id, day, write, true)
-}
-
-func (s *Store) payTermRights(ctx context.Context, u *unit, id, day string, write, personalBasePay bool) (term st.PayAssignment, rights access.BasePayRights, err error) {
 	if !foundation.ValidDate(day) {
 		err = d.Invalid("effectiveDate", "请输入有效日期")
 		return
@@ -64,28 +56,43 @@ func (s *Store) payTermRights(ctx context.Context, u *unit, id, day string, writ
 		}
 		return
 	}
-	query := access.QueryTerm{Assignment: id, Person: term.Person, Employer: term.Employer, Department: term.CurrentDepartment, CurrentDepartment: term.CurrentDepartment, CurrentGrade: term.CurrentGrade, CurrentDay: u.today}
-	subject := u.guard.Principal().ID
-	rights, err = s.PayAccessControl.BasePayRights(ctx, subject, query)
-	if err != nil || rights.CanRead("read") {
+	rights, err = s.PayAccessControl.BasePayRights(ctx, u.guard.Principal().ID, payQueryTerm(term, u.today))
+	if err != nil {
 		return
 	}
-	// The original amount duty retains its complete action and plan rules.
-	// Only a personal base-pay request can use the operating-day service duty.
-	if personalBasePay {
-		var fact access.HRServiceFact
-		fact, err = u.currentAssignmentService(ctx, term)
-		if err != nil {
-			return
-		}
-		if fact.AreaID != "" {
-			rights, err = s.PayAccessControl.HRServiceBasePayRights(ctx, subject, u.enterprise.ID, query, fact)
-			if err != nil || rights.CanRead("read") {
-				return
-			}
-		}
+	if !rights.CanRead("read") {
+		err = unavailable()
+		return
 	}
-	err = unavailable()
+	return
+}
+
+func payQueryTerm(term st.PayAssignment, today string) access.QueryTerm {
+	return access.QueryTerm{Assignment: term.Assignment, Person: term.Person, Employer: term.Employer, Department: term.CurrentDepartment, CurrentDepartment: term.CurrentDepartment, CurrentGrade: term.CurrentGrade, CurrentDay: today}
+}
+
+// Personal base pay accepts either complete route. Service admission obtains the
+// named term and today's original together under the existing transaction guard.
+func (s *Store) basePayTerm(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, err error) {
+	term, rights, err = s.awardTerm(ctx, u, id, day, write)
+	if err == nil {
+		return
+	}
+	if problem, ok := fault(err); !ok || problem.Status != 404 {
+		return
+	}
+	var fact access.HRServiceFact
+	term, fact, err = s.ServicePayAssignment(ctx, u.guard, u.enterprise.ID, id, day, u.today, write)
+	if err != nil {
+		if problem, ok := fault(err); ok && (problem.Status == 403 || problem.Status == 404) {
+			err = unavailable()
+		}
+		return
+	}
+	rights, err = s.PayAccessControl.HRServiceBasePayRights(ctx, u.guard.Principal().ID, u.enterprise.ID, payQueryTerm(term, u.today), fact)
+	if err == nil && !rights.CanRead("read") {
+		err = unavailable()
+	}
 	return
 }
 

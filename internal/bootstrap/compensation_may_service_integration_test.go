@@ -239,11 +239,12 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	})
 }
 
-// The employment and plan-source reads already held by this clerk stay in place.
+// The service clerk keeps plan-source rights but loses the original named employment and salary grants.
 func checkServiceSalary319(t *testing.T, p *payScopeScenario, day, plan string, grant func(string, string, bool) string, activate func()) planBody {
 	t.Helper()
 	p.revoke(p.mainReadGrant)
 	p.revoke(p.secondaryReadGrant)
+	p.revoke(p.secondaryEmploymentGrant)
 	p.revoke(p.wangGrant)
 	clerk := p.clerk
 	available := func(term string, want bool) {
@@ -272,6 +273,10 @@ func checkServiceSalary319(t *testing.T, p *payScopeScenario, day, plan string, 
 	}
 	v := inspect(0)
 	original := v["current"].(planBody)
+	timeline := clerk.call("GET", path+"?selectedAwardId="+original["awardId"].(string), nil, "", 200)
+	if timeline["current"].(planBody)["amount"] != "5000.00" {
+		t.Fatal("正常工资页面未返回所选任职的四月金额", timeline)
+	}
 	clerk.call("GET", "/api/v1/compensation/awards/"+original["awardId"].(string)+"/revisions/"+original["revision"].(string), nil, "", 404)
 	clerk.call("GET", "/api/v1/compensation/assignments/"+p.secondary+"/allowances?businessAt="+day, nil, "", 404)
 	grant(access.HRServicePayMaintain, "amount", true)

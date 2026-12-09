@@ -10,28 +10,22 @@ import (
 // The adoption belongs to the decision day. Permission to open it follows
 // the selected assignment's service responsibility on the operating day.
 func (u *unit) mayReadServiceOriginal(ctx context.Context, term st.PayAssignment, day string, history bool) (bool, error) {
-	fact, err := u.currentAssignmentService(ctx, term)
-	if err != nil || fact.AreaID == "" {
+	current, err := u.store.ServiceSources.HRServiceAt(ctx, term.Employment, term.Assignment, u.today)
+	if err != nil {
+		if problem, ok := fault(err); ok && (problem.Code == "HR_SERVICE_OBJECT" || problem.Code == "HR_SERVICE_DATE") {
+			return false, nil
+		}
 		return false, err
 	}
-	use := access.HRServiceUse{Fact: fact}
+	if current.Area == "" {
+		return false, nil
+	}
+	use := access.HRServiceUse{Fact: access.HRServiceFact{InstanceID: u.store.Instance, EnterpriseID: u.enterprise.ID, ObjectKind: "assignment", ObjectID: term.Assignment, Day: u.today, Revision: current.Revision, AreaID: current.Area, SubareaID: current.Subarea}}
 	allowed, err := access.HRServiceAllowed(ctx, u.guard, access.HRServiceAssignmentSourceRead, use)
 	if err != nil || !allowed || (!history && day >= u.today) {
 		return allowed, err
 	}
 	return access.HRServiceAllowed(ctx, u.guard, access.HRServiceAssignmentSourceHistory, use)
-}
-
-// Use the guarded M04 original of this specific term on the operating day.
-func (u *unit) currentAssignmentService(ctx context.Context, term st.PayAssignment) (access.HRServiceFact, error) {
-	current, err := u.store.ServiceSources.HRServiceAt(ctx, term.Employment, term.Assignment, u.today)
-	if err != nil {
-		if problem, ok := fault(err); ok && (problem.Code == "HR_SERVICE_OBJECT" || problem.Code == "HR_SERVICE_DATE") {
-			return access.HRServiceFact{}, nil
-		}
-		return access.HRServiceFact{}, err
-	}
-	return access.HRServiceFact{InstanceID: u.store.Instance, EnterpriseID: u.enterprise.ID, ObjectKind: "assignment", ObjectID: term.Assignment, Day: u.today, Revision: current.Revision, AreaID: current.Area, SubareaID: current.Subarea}, nil
 }
 
 // An as-yet unregistered term has no service area on which to grant source

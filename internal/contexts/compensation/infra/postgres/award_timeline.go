@@ -178,7 +178,7 @@ type policyWindow struct {
 func (s *Store) awardPolicyPeriods(ctx context.Context, u *unit, assignment st.PayAssignment, period foundation.Period, plan string, v awardVisibility) ([]c.PayPolicyPeriod, error) {
 	segments := []c.PayPolicyPeriod{}
 	for day := period.From; day != ""; {
-		term, e := s.Assignments.PayAssignment(ctx, u.enterprise.ID, u.guard.Principal().ID, assignment.Assignment, day, u.today, false)
+		term, _, e := s.basePayTerm(ctx, u, assignment.Assignment, day, false)
 		if e != nil {
 			return nil, e
 		}

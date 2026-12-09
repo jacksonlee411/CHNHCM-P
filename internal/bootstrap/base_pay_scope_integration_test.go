@@ -16,11 +16,11 @@ import (
 
 type payScopeScenario struct {
 	*queryManager
-	x                                                         assignmentFixture
-	xu                                                        *queryManager
-	main, secondary, operations, grade, a, b, role, wangGrant string
-	mainReadGrant, secondaryReadGrant                         string
-	clock                                                     *compdb.Store
+	x                                                           assignmentFixture
+	xu                                                          *queryManager
+	main, secondary, operations, grade, a, b, role, wangGrant   string
+	mainReadGrant, secondaryReadGrant, secondaryEmploymentGrant string
+	clock                                                       *compdb.Store
 }
 
 func scopeOf(department, grade, plan string) *access.PayScope {
@@ -121,13 +121,13 @@ func payScopeForPosts(t *testing.T, enterpriseSources, mayTransfer bool) *paySco
 			admin.call("POST", payPath(term), payInput(admin, term, "2026-11-30", "FIRST", p.a, "8000"), foundation.NewID(), 200)
 		}
 		for _, who := range []*queryManager{m, &xu} {
-			who.grant(ep, term, "duty", nil)
+			employment := who.grant(ep, term, "duty", nil)
 			readID := who.grant(read, term, "duty", nil)
 			if who == m {
 				if term == main {
 					p.mainReadGrant = readID
 				} else {
-					p.secondaryReadGrant = readID
+					p.secondaryReadGrant, p.secondaryEmploymentGrant = readID, employment
 				}
 			}
 		}

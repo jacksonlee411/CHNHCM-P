@@ -21,21 +21,22 @@ import (
 )
 
 type Store struct {
-	DepartmentDirectory access.ScopeDirectory
-	BonusImpact         func(context.Context, string, bool) (public.BonusImpact, error)
-	RosterPeople        func(context.Context) ([]string, error)
-	People              func(context.Context, foundation.Credentials, []string, string) ([]person.Summary, string, error)
-	Pool                *pgxpool.Pool
-	Instance            string
-	Guard               func(context.Context, pgx.Tx, foundation.Credentials) (access.Guard, error)
-	Enterprise          org.EnterpriseFloor
-	Grades              st.CompensationGrades
-	Assignments         st.PayAssignments
-	HireOffers          st.HireOfferSources
-	AcceptedQuotes      recruiting.AcceptedQuoteSources
-	PayAccessControl    access.BasePayAuthorizer
-	LegalEntities       org.CompensationLegalEntities
-	ServiceDirectory    interface {
+	DepartmentDirectory  access.ScopeDirectory
+	BonusImpact          func(context.Context, string, bool) (public.BonusImpact, error)
+	RosterPeople         func(context.Context) ([]string, error)
+	People               func(context.Context, foundation.Credentials, []string, string) ([]person.Summary, string, error)
+	Pool                 *pgxpool.Pool
+	Instance             string
+	Guard                func(context.Context, pgx.Tx, foundation.Credentials) (access.Guard, error)
+	Enterprise           org.EnterpriseFloor
+	Grades               st.CompensationGrades
+	Assignments          st.PayAssignments
+	ServicePayAssignment func(ctx context.Context, guard access.Guard, enterprise, assignment, businessDay, currentDay string, writing bool) (st.PayAssignment, access.HRServiceFact, error)
+	HireOffers           st.HireOfferSources
+	AcceptedQuotes       recruiting.AcceptedQuoteSources
+	PayAccessControl     access.BasePayAuthorizer
+	LegalEntities        org.CompensationLegalEntities
+	ServiceDirectory     interface {
 		org.HRManagementDirectory
 		org.HRManagementChoiceDirectory
 	}
