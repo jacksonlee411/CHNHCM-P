@@ -9213,6 +9213,20 @@
   ],
   "experience_templates": [
     {
+      "id": "EXPERIENCE-E320-MAINLAND-PAYROLL",
+      "document": "CHNHCM-320",
+      "source_record": "docs/verification/320-mainland-payroll-gap-assessment.md",
+      "source_repository": "本机 PeopleSoft HRMS 9.1、CubeBox 固定提交、Oracle PeopleBooks 及中国大陆政策原文",
+      "scope": "合成的奖金计税、原期调基、扣款不足与第三方划转交互原型。",
+      "registered": true,
+      "extracted": false,
+      "implemented": false,
+      "verified": false,
+      "complete_asset_verified": false,
+      "design_evidence": "docs/specs/m09/prototype/320-mainland-payroll.html",
+      "adoption_scope": "仅供设计走查；产品核算及外部渠道实测分别归领域验收。"
+    },
+    {
       "document": "CHNHCM-221",
       "source_record": "docs/reference/113-department-list-template.json",
       "source_repository": "CubeBox，经本仓人员名录及共享列表接入",
@@ -9381,6 +9395,97 @@
     }
   ],
   "external_verification_sources": [
+    {
+      "id": "EXTERNAL-V320-MAINLAND-PAYROLL",
+      "category": "verification",
+      "source": {
+        "repository": "CubeBox",
+        "commit": "2deaf9276086f68e07aaa0c2cf7f35025046a9ee",
+        "path": "docs/reference/peoplesoft-payroll-008-capabilities.json",
+        "sha256": "143cebf6de7d5f616476a979c7187c5ad4b7422069a06f6af577c8f61429d378",
+        "tracked_by_git": true,
+        "related_files": [
+          {
+            "path": "docs/reference/peoplesoft-payroll-008-local-evidence.json",
+            "sha256": "9240ebba27bcb1d912efdeaa18364bf1d9c7ae6aaee0795fb41066e5ff08bddc"
+          },
+          {
+            "path": "docs/reference/payroll-108-peoplesoft-evidence.json",
+            "sha256": "14064683fb1163233828b321e714128e16d5661e107c21dbf7afd2cf45d32040"
+          },
+          {
+            "path": "docs/reference/payroll-125-priorities.json",
+            "sha256": "1497c2be997497e85b672c0679ba2f1ea27843b72bf693649468f657ab3d2c83"
+          },
+          {
+            "path": "docs/dev-plans/tooling/212-peoplesoft-wage-bonus-verification.md",
+            "sha256": "58716337f729cab602ad6c74cc8db4854c49e41d670cee9928efb7768cc4ea67"
+          },
+          {
+            "path": "apps/prototype/src/operations/payroll-input-batch-page.tsx",
+            "sha256": "a01e4b9d325dddadcf3a149b647498c26556f9e255bd6a9df0156090c2289523"
+          },
+          {
+            "path": "apps/prototype/src/operations/payroll-debt-evidence.tsx",
+            "sha256": "c9178f8ec4402586469e76b6458b70e224347117cb24e3e9096c56489342e680"
+          },
+          {
+            "path": "apps/prototype/src/operations/payroll-net-gross-page.tsx",
+            "sha256": "c4409a68ea47473aec0511d58ca8c7d7c0e3954e1309b936f0a67491d1812973"
+          },
+          {
+            "path": "apps/prototype/src/operations/payroll-china-bonus-method-page.tsx",
+            "sha256": "9adfdd43fb5a3924af616c1e3917c6a9b305d027ad337d4dbe2a5ba5ea6ce514"
+          },
+          {
+            "path": "apps/prototype/src/operations/payroll-china-contribution-adjustments.tsx",
+            "sha256": "30b4d29ec533096ef91abb69f2318a584cb617382e776429764bf38ef792664f"
+          },
+          {
+            "path": "apps/prototype/src/operations/payroll-banking-reissue.tsx",
+            "sha256": "19a9cc061c1582af32a89d904c6556e7d41d492e451e11c6b1443fce5eb0962e"
+          },
+          {
+            "path": "apps/prototype/src/operations/payroll-gl-corrective-summary.tsx",
+            "sha256": "430cec6e2297d24cd74e126ddc0fd8c133efdacd8d5e54e4e0f8acef3280f794"
+          },
+          {
+            "path": "apps/prototype/src/domain/payroll-debt.test.ts",
+            "sha256": "c639db742f99cf9ca2e256bd1701c40367799e26fc6e74992ee7a5cd86661ce1"
+          },
+          {
+            "path": "apps/prototype/src/domain/payroll-net-gross.test.ts",
+            "sha256": "0b162aa05d85524ee71c6d28a9348b16bd8e3d0f9c809379c2715150ed4b9bfb"
+          },
+          {
+            "path": "apps/prototype/src/domain/payroll-china-contribution-layers.test.ts",
+            "sha256": "4e4267fe41c1ff34e8fa68dc146dd1c14a4b4e45d50f04ef9a4b366fd221b2dc"
+          },
+          {
+            "path": "apps/prototype/src/domain/payroll-china-bonus-method.test.ts",
+            "sha256": "a1bd821dacfd50a6ad5eaab84c705c4d27c041a0e42aba210aeec93897fa0a4c"
+          },
+          {
+            "path": "apps/prototype/src/domain/payroll-banking-reissue.test.ts",
+            "sha256": "2ab2fa415c24f04771201472e1b63d3fa39a8c84ead74122cbd4fccc9e037bdd"
+          }
+        ]
+      },
+      "source_record": "docs/verification/320-mainland-payroll-gap-assessment.md",
+      "preservation": "固定来源保存目录、调查记录、客户实验及原型文件。本仓保存逐项对照、合成原型与复核摘要，原系统截图在授权环境保管。",
+      "target_owner": "M09、M10 及大陆薪酬下游责任域",
+      "disposition": "采用能力索引和扣款、计税、调基及资金回执反例，用于核对本项目规划。",
+      "state": {
+        "registered": true,
+        "extracted": false,
+        "implemented": false,
+        "verified": false
+      },
+      "new_evidence": [
+        "docs/verification/320-mainland-payroll-gap-assessment.md",
+        "docs/verification/320-mainland-payroll-review.md"
+      ]
+    },
     {
       "id": "EXTERNAL-E220-RULE-TRIAL",
       "category": "experience",
