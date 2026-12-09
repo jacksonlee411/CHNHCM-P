@@ -156,8 +156,10 @@ func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day stri
 			}
 			slices.SortStableFunc(out.Choices, func(a, b c.AllowanceChoice) int { return compareRank(a.RecommendationRank, b.RecommendationRank) })
 		}
+		history := rights.CanRead("history")
 		rows, e := u.tx.Query(ctx, `SELECT compensation.allowance_decision(r) FROM compensation.allowance_revision r JOIN compensation.allowance a ON (r.instance_id,r.source_id)=(a.instance_id,a.id)
-WHERE a.instance_id=$1 AND a.person_id=$2 AND (a.term_id IS NULL OR a.term_id=$3) ORDER BY r.ordinal DESC`, s.Instance, term.Person, id)
+WHERE a.instance_id=$1 AND a.person_id=$2 AND (a.term_id IS NULL OR a.term_id=$3)
+ORDER BY CASE WHEN NOT $4::boolean THEN r.from_date END DESC,r.ordinal DESC`, s.Instance, term.Person, id, history)
 		if e != nil {
 			return e
 		}
@@ -165,7 +167,6 @@ WHERE a.instance_id=$1 AND a.person_id=$2 AND (a.term_id IS NULL OR a.term_id=$3
 		if e != nil {
 			return e
 		}
-		history := rights.CanRead("history")
 		current := map[string]bool{}
 		for _, v := range records {
 			if !history {
@@ -272,7 +273,8 @@ func (s *Store) SaveAllowance(ctx context.Context, cred f.Credentials, id, key s
 		    r.withdraw OR coalesce(r.until_date <= $4::date,false) OR EXISTS (
 		        SELECT FROM compensation.allowance_revision newer
 		        WHERE newer.instance_id=r.instance_id AND newer.source_id=r.source_id
-		          AND newer.ordinal>r.ordinal AND newer.from_date<=greatest(r.from_date,$4::date))
+		          AND (newer.from_date,newer.ordinal)>(r.from_date,r.ordinal)
+		          AND newer.from_date<=greatest(r.from_date,$4::date))
 		    FROM compensation.allowance_receipt t JOIN compensation.allowance_revision r
 		    ON (t.instance_id,t.revision)=(r.instance_id,r.id)
 		    WHERE t.instance_id=$1 AND t.subject_id=$2 AND t.request_id=$3`, s.Instance, subject, key, u.today).Scan(&saved, &sid, &rid, &needsHistory)
