@@ -101,6 +101,9 @@ func inheritedReference(ctx context.Context, u Unit, ent org.Enterprise, now tim
 			return nil, err
 		}
 	}
+	if _, err = reference(ctx, u, r.Snapshot, ent.ID, bu, "bu", now); err != nil {
+		return nil, err
+	}
 	p := newProjector(ctx, u, r.Snapshot, ent, now).ref(bu, "bu")
 	return p.value, p.err
 }
@@ -194,6 +197,18 @@ func bindInheritedManagement(ctx context.Context, u Unit, s d.Snapshot, before d
 		if r.Date == previous.Date && r.Data.Parent == previous.Data.Parent && r.Data.ManagementMode == previous.Data.ManagementMode {
 			continue
 		}
+		if previous.ID == "" && r.Data.ManagementMode == d.ManagementInherited {
+			baseline := d.At(before.Records, r.Date)
+			if baseline != nil && baseline.State == "active" && baseline.Data.BU == r.Data.BU &&
+				baseline.Data.Parent == r.Data.Parent && baseline.Data.ManagementMode == r.Data.ManagementMode &&
+				baseline.Data.ManagementFrom == r.Data.ManagementFrom {
+				// An ordinary new record does not re-author the parent edge.
+				// Record its own actual BU for original-source readback, without
+				// requiring a new reference to the already adopted parent.
+				r.Data.BU = before.ManagementAt(r.Date).BU
+				continue
+			}
+		}
 		if r.Data.ManagementFrom == "" {
 			cutover, err := u.ManagementCutover(ctx)
 			if err != nil {
@@ -207,6 +222,9 @@ func bindInheritedManagement(ctx context.Context, u Unit, s d.Snapshot, before d
 		}
 		bu, err := inheritedBU(ctx, u, s, ent.ID, r.Data.Parent, r.Date, now)
 		if err != nil {
+			return err
+		}
+		if _, err = reference(ctx, u, s, ent.ID, bu, "bu", now); err != nil {
 			return err
 		}
 		r.Data.BU = bu

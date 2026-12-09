@@ -66,7 +66,9 @@ export const department: Definition = {
     return undefined;
   },
   createReferenceContext: (date, values) => ({
-    mode: 'create', effectiveDate: date, ...managementInput(values.managementBuId), parentDepartmentId: values.parentDepartmentId || undefined,
+    mode: 'create', effectiveDate: date, ...managementInput(values.managementBuId || undefined),
+    ...(values.managementBuId !== 'inherit' ? { managementMode: 'designated' } : {}),
+    parentDepartmentId: values.parentDepartmentId || undefined,
   }),
   Relations: DepartmentRelations,
   submissions: submissionChannel<string, Result>('organization.department', 'chnhcm-pending-department-submissions'),

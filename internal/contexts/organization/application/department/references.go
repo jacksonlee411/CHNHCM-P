@@ -48,7 +48,7 @@ func referenceRows(ctx context.Context, t d.Timeline, in org.DepartmentReference
 	if in.Mode == "create" {
 		bu, parent := in.ManagementBUID, ""
 		if kind == "bu" {
-			bu = choice
+			bu, parent = choice, in.ParentDepartmentID
 		} else {
 			parent = choice
 		}
@@ -176,8 +176,29 @@ func (s Service) References(ctx context.Context, c access.Credentials, kind stri
 			}
 		}
 		bu := q.ManagementBUID
+		parent := q.ParentDepartmentID
 		if q.Mode == "maintain" {
-			bu, _, _, _, _ = explicitTargets(referenceCommand(q), t)
+			bu, parent, _, _, _ = explicitTargets(referenceCommand(q), t)
+		}
+		var managedFacts d.Snapshot
+		managed := (q.Mode == "create" && parent != "" && q.ManagementMode == string(d.ManagementDesignated)) ||
+			(q.Mode == "maintain" && len(t.Management) != 0)
+		cutover := ""
+		if managed {
+			x, e := u.PreviewSnapshot(ctx, id, nil, []string{parent}, q.Mode == "maintain")
+			if e != nil {
+				return e
+			}
+			if q.Mode == "create" {
+				if _, e = reference(ctx, u, x.Snapshot, ent.ID, parent, "department", now); e != nil {
+					return submission.RejectRead(e)
+				}
+			}
+			cutover, e = u.ManagementCutover(ctx)
+			if e != nil {
+				return e
+			}
+			managedFacts = combinedReferenceFacts(x.Snapshot, read.Snapshot)
 		}
 		projector := newProjector(ctx, u, read.Snapshot, ent, now)
 		if in.SelectedID != "" {
@@ -228,7 +249,11 @@ func (s Service) References(ctx context.Context, c access.Credentials, kind stri
 			}
 			if q.Mode == "create" {
 				target := fact(t, now, b.ID)
-				dec, e := u.Access().Decide(ctx, requirements(org.DepartmentCommand{Action: "CREATE", Fields: CreateFields}, t, target))
+				fields := CreateFields
+				if managed {
+					fields = append(slices.Clone(fields), "parentDepartmentId")
+				}
+				dec, e := u.Access().Decide(ctx, requirements(org.DepartmentCommand{Action: "CREATE", Fields: fields}, t, target))
 				if e != nil {
 					return e
 				}
@@ -250,6 +275,19 @@ func (s Service) References(ctx context.Context, c access.Credentials, kind stri
 						continue
 					}
 					return e
+				}
+				if managed {
+					if q.Mode == "create" {
+						candidate.Records[0].Data.ManagementMode = d.ManagementDesignated
+						candidate.Records[0].Data.ManagementFrom = max(candidate.Records[0].Date, cutover)
+					}
+					ok, e := managedReferenceEligible(ctx, managedFacts, candidate)
+					if e != nil {
+						return e
+					}
+					if !ok {
+						continue
+					}
 				}
 				eligibility = "eligible"
 			}

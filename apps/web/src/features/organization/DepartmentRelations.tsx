@@ -9,7 +9,7 @@ type Choice = { id: string; code?: string | null; name?: string | null };
 export const referenceLabel = (v?: Choice | null) => v ? [v.code, v.name].filter(Boolean).join(' · ') || '名称无读取权限' : '';
 function ReferenceField({ kind, props }: { kind: 'bu' | 'parent'; props: DataEditorProps }) {
   const draft = props.context && !('kind' in props.context) ? props.context : undefined;
-  const requestContext = kind === 'parent' && draft?.mode === 'create'
+  const requestContext = kind === 'parent' && draft?.mode === 'create' && !draft.managementBuId
     ? { mode: draft.mode, effectiveDate: draft.effectiveDate }
     : draft;
   const key = kind === 'bu' ? 'managementBuId' : 'parentDepartmentId';
@@ -95,7 +95,7 @@ export function DepartmentRelations(props: DataEditorProps) {
   return <>
     <ReferenceField kind="parent" props={{ ...props, onChange: (key, parent) => {
       props.onChange(key, parent);
-      if (canChoose && (newDepartment || !parent && inherited)) {
+      if (canChoose && (newDepartment && (!props.values.managementBuId || inherited) || !parent && inherited)) {
         props.onChange('managementBuId', parent ? 'inherit' : '');
       }
     } }} />
@@ -116,19 +116,20 @@ function InheritedManagementBU({ props }: { props: DataEditorProps }) {
   const context: Models['DepartmentReferenceContext'] | undefined = draft?.mode === 'maintain'
     ? { ...draft, changes: { ...draft.changes, managementMode: 'inherit', managementBuId: undefined } }
     : draft;
-  const [label, setLabel] = useState('');
-  useOwnedRead(context ? JSON.stringify([props.session.instanceId, props.session.subjectId, context]) : null, {
+  const key = context ? JSON.stringify([props.session.instanceId, props.session.subjectId, context]) : null;
+  const [label, setLabel] = useState<{ key: string | null; value: string }>();
+  useOwnedRead(key, {
     request: signal => api.POST('/api/v1/departments/references/business-units', {
       params: { header: { 'X-CSRF-Token': props.session.csrf } },
       body: { context: context!, page: 1, pageSize: 20 },
       signal,
     }),
-    start: () => setLabel('正在读取…'),
-    accept: result => setLabel(referenceLabel(result.selectedReference) || '无可用管理业务单元'),
-    reject: error => setLabel(error instanceof ApiError ? error.message : '管理业务单元暂时无法读取'),
+    start: () => setLabel({ key, value: '正在读取…' }),
+    accept: result => setLabel({ key, value: referenceLabel(result.selectedReference) || '无可用管理业务单元' }),
+    reject: error => setLabel({ key, value: error instanceof ApiError ? error.message : '管理业务单元暂时无法读取' }),
   });
   return <ObjectDetailField label="管理业务单元" inputId={`${props.prefix}-managementBuId`}>
-    <Typography component="span" id={`${props.prefix}-managementBuId`} tabIndex={-1}>{label}</Typography>
+    <Typography component="span" id={`${props.prefix}-managementBuId`} tabIndex={-1}>{label?.key === key ? label.value : '正在读取…'}</Typography>
   </ObjectDetailField>;
 }
 function Reference({ value }: { value?: Models['DepartmentReference'] | null }) {

@@ -34,7 +34,7 @@ func WalkDepartmentParents(ctx context.Context, tx pgx.Tx, guard access.Guard, q
 			bus = append(bus, r.Data.BU)
 		}
 	}
-	input, _ := json.Marshal(map[string]any{"target": q.Target, "source": q.Source, "bu": q.BU, "selected": q.Selected, "search": strings.ToLower(strings.TrimSpace(q.Search)), "windows": q.Windows, "parents": parents, "bus": bus, "afterCode": q.AfterCode, "afterId": q.AfterID})
+	input, _ := json.Marshal(map[string]any{"target": q.Target, "source": q.Source, "bu": q.BU, "selected": q.Selected, "search": strings.ToLower(strings.TrimSpace(q.Search)), "windows": q.Windows, "parents": parents, "bus": bus, "afterCode": q.AfterCode, "afterId": q.AfterID, "managed": q.Managed})
 	plan, _ := json.Marshal(queryPlan(p))
 	if _, err = tx.Exec(ctx, "SET LOCAL plan_cache_mode='force_custom_plan'"); err != nil {
 		return err
@@ -120,9 +120,9 @@ func decodeParentFrame(ctx context.Context, enterprise string, raw []byte) (out 
 		Missing, Conflict, ContextMissing bool
 		InheritedBU                       string
 		Departments                       []struct {
-			Purpose      int
-			Fields       []*string
-			ManagementBU string
+			Purpose                                  int
+			Fields                                   []*string
+			ManagementBU, ManagementMode, PolicyFrom string
 		}
 		BUs []struct {
 			Fields   []*string
@@ -150,6 +150,14 @@ func decodeParentFrame(ctx context.Context, enterprise string, raw []byte) (out 
 		t, e := parentDepartment(enterprise, fields)
 		if e != nil {
 			return out, e
+		}
+		if item.ManagementMode != "" {
+			if item.ManagementMode != string(d.ManagementDesignated) && item.ManagementMode != string(d.ManagementInherited) ||
+				!foundation.ValidDate(item.PolicyFrom) {
+				return out, queryUnavailable()
+			}
+			t.Records[0].Data.ManagementMode = d.ManagementMode(item.ManagementMode)
+			t.Records[0].Data.ManagementFrom = item.PolicyFrom
 		}
 		s := d.Snapshot{Departments: []d.Timeline{t}}
 		if item.Purpose == 3 || item.Purpose == 4 {

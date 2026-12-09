@@ -272,9 +272,24 @@ func explicitTargets(cmd org.DepartmentCommand, t d.Timeline) (bu, parent string
 }
 func preauthorizeRelations(ctx context.Context, u Unit, s d.Snapshot, t d.Timeline, cmd org.DepartmentCommand, target access.DepartmentTarget, now time.Time) error {
 	bu, parent, buDeclared, parentDeclared, base := explicitTargets(cmd, t)
-	if base != nil && (buDeclared || parentDeclared) && (bu != base.Data.BU || parent != base.Data.Parent) {
-		if e := authorizeDelta(ctx, u, target, []d.RelationDelta{{OldBU: base.Data.BU, NewBU: bu, BUChanged: base.Data.BU != bu, ParentChanged: base.Data.Parent != parent}}); e != nil {
-			return e
+	if base != nil && (buDeclared || parentDeclared) {
+		oldBU := base.Data.BU
+		if len(t.Management) != 0 {
+			day := base.Date
+			if cmd.Add.EffectiveDate != "" {
+				day = cmd.Add.EffectiveDate
+			} else if cmd.Correct.NewEffectiveDate != "" {
+				day = cmd.Correct.NewEffectiveDate
+			}
+			oldBU = t.ManagementAt(day).BU
+			if !buDeclared {
+				bu = oldBU
+			}
+		}
+		if bu != oldBU || parent != base.Data.Parent {
+			if e := authorizeDelta(ctx, u, target, []d.RelationDelta{{OldBU: oldBU, NewBU: bu, BUChanged: oldBU != bu, ParentChanged: base.Data.Parent != parent}}); e != nil {
+				return e
+			}
 		}
 	}
 	if buDeclared {
@@ -289,8 +304,30 @@ func preauthorizeRelations(ctx context.Context, u Unit, s d.Snapshot, t d.Timeli
 	}
 	return nil
 }
+
+func interveningRelationDeltas(t d.Timeline, rows []d.Record) []d.RelationDelta {
+	out := []d.RelationDelta{}
+	for _, delta := range d.Deltas(t.Records, rows) {
+		r := d.At(rows, delta.Start)
+		if len(t.Management) != 0 && r != nil {
+			delta.OldBU = t.ManagementAt(delta.Start).BU
+			if r.Data.ManagementMode == d.ManagementInherited && delta.Start >= r.Data.ManagementFrom {
+				// The recorded concrete BU is evidence for the new revision.
+				// ManagementMoves checks the real transfer across the full
+				// inherited component, including implicit changes and children.
+				delta.NewBU = delta.OldBU
+			}
+			delta.BUChanged = delta.OldBU != delta.NewBU
+		}
+		if delta.ParentChanged || delta.BUChanged {
+			out = append(out, delta)
+		}
+	}
+	return out
+}
+
 func authorizeIntroduced(ctx context.Context, u Unit, s d.Snapshot, t d.Timeline, rows []d.Record, target access.DepartmentTarget, now time.Time) error {
-	deltas := d.Deltas(t.Records, rows)
+	deltas := interveningRelationDeltas(t, rows)
 	if e := authorizeDelta(ctx, u, target, deltas); e != nil {
 		return e
 	}

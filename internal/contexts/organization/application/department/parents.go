@@ -2,6 +2,7 @@ package department
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -51,6 +52,10 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 			target = t.ID
 		}
 		chooseParentFirst := q.Mode == "create" && bu == ""
+		managed := q.ManagementMode != "" || q.Changes["managementMode"] != nil || len(t.Management) != 0
+		for _, row := range t.Records {
+			managed = managed || row.Data.ManagementMode != ""
+		}
 		if !chooseParentFirst && !foundation.ValidID(bu) {
 			return foundation.Fail(400, "M02_INVALID_INPUT", "请先选择管理业务单元")
 		}
@@ -68,6 +73,19 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 			return e
 		}
 		out.Applicable = applicable
+		cutover := ""
+		if managed && !chooseParentFirst {
+			cutover, e = u.ManagementCutover(ctx)
+			if e != nil {
+				return e
+			}
+			if q.Mode == "create" {
+				for i := range base.Records {
+					base.Records[i].Data.ManagementMode = d.ManagementMode(q.ManagementMode)
+					base.Records[i].Data.ManagementFrom = max(base.Records[i].Date, cutover)
+				}
+			}
+		}
 		plan, e := parentPlan(ctx, u, ent.ID, now)
 		if e != nil {
 			return e
@@ -75,7 +93,11 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 		allowed := true
 		windows := d.ParentWindows(base, variable)
 		if q.Mode == "create" && !chooseParentFirst {
-			decision, e := u.Access().Decide(ctx, requirements(org.DepartmentCommand{Action: "CREATE", Fields: CreateFields}, t, fact(t, now, bu)))
+			fields := CreateFields
+			if managed {
+				fields = append(slices.Clone(fields), "parentDepartmentId")
+			}
+			decision, e := u.Access().Decide(ctx, requirements(org.DepartmentCommand{Action: "CREATE", Fields: fields}, t, fact(t, now, bu)))
 			if e != nil {
 				return e
 			}
@@ -85,7 +107,7 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 			}
 		}
 		binding := queryCursor{Kind: "department-parent", Instance: plan.Instance, Enterprise: plan.Enterprise, Subject: plan.Subject, Session: plan.Session, Day: plan.Day, Source: t.Source, Query: fingerprint([]any{strings.ToLower(strings.TrimSpace(in.Q)), q, in.PageSize})}
-		request := ParentRequest{Plan: plan, Target: target, Source: t.Source, BU: bu, Selected: in.SelectedID, Search: in.Q, Base: base, Windows: windows}
+		request := ParentRequest{Plan: plan, Target: target, Source: t.Source, BU: bu, Selected: in.SelectedID, Search: in.Q, Base: base, Windows: windows, Managed: managed && !chooseParentFirst}
 		if in.Cursor != "" {
 			request.AfterCode, request.AfterID, e = binding.decode(in.Cursor)
 			if e != nil {
@@ -93,6 +115,7 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 			}
 		}
 		var choices *d.ParentChoices
+		var common d.Snapshot
 		lastCode, lastID := "", ""
 		e = u.WalkParents(ctx, request, func(frame ParentFrame) (bool, error) {
 			if frame.Common {
@@ -124,6 +147,10 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 				if chooseParentFirst {
 					return true, nil
 				}
+				if managed {
+					common = frame.Capture.Facts
+					return true, nil
+				}
 				var e error
 				choices, e = d.NewCapturedParentChoices(ctx, frame.Capture.Facts, base, variable)
 				if e != nil {
@@ -144,6 +171,19 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 			var e error
 			if chooseParentFirst {
 				eligible, e = canInheritFromCandidate(ctx, u, t, now, q.EffectiveDate, frame)
+			} else if managed {
+				candidate := base
+				candidate.Records = d.Kernel.CloneRecords(base.Records)
+				for i := range candidate.Records {
+					r := &candidate.Records[i]
+					if variable[r.ID] {
+						r.Data.Parent = frame.ID
+						if r.Data.ManagementMode != "" {
+							r.Data.ManagementFrom = max(r.Date, cutover)
+						}
+					}
+				}
+				eligible, e = managedReferenceEligible(ctx, combinedReferenceFacts(common, frame.Capture.Facts), candidate)
 			} else {
 				if choices == nil {
 					done()

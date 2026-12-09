@@ -494,10 +494,6 @@ func qualifyPreparedCandidate(ctx context.Context, u Unit, locked ReadSnapshot, 
 	if e = authorizeIntroduced(ctx, u, locked.Snapshot, before, work.Records, target, now); e != nil {
 		return d.Candidate{}, d.RelationPlan{}, nil, e
 	}
-	if cmd.Action == "ADD" && (len(d.Deltas(before.Records, work.Records)) > 0 || cmd.Add.Changes["managementMode"] != nil) &&
-		cmd.Add.OperationReason != "ORGANIZATION_REASSIGNMENT" {
-		return d.Candidate{}, d.RelationPlan{}, nil, d.Fault("M02_INVALID_INPUT", "operationReason", "变更归属组织须选择对应原因")
-	}
 	over := before
 	over.Records = work.Records
 	facts := locked.Snapshot.With(over)
@@ -508,6 +504,10 @@ func qualifyPreparedCandidate(ctx context.Context, u Unit, locked ReadSnapshot, 
 	moves, e := d.ManagementMoves(ctx, locked.Snapshot, before, over)
 	if e != nil {
 		return d.Candidate{}, d.RelationPlan{}, nil, safeQualification(ctx, u, facts, ent.ID, before.ID, now, e)
+	}
+	if cmd.Action == "ADD" && cmd.Add.OperationReason != "ORGANIZATION_REASSIGNMENT" &&
+		(len(moves) > 0 || len(interveningRelationDeltas(before, work.Records)) > 0 || cmd.Add.Changes["managementMode"] != nil) {
+		return d.Candidate{}, d.RelationPlan{}, nil, d.Fault("M02_INVALID_INPUT", "operationReason", "变更归属组织须选择对应原因")
 	}
 	for _, move := range moves {
 		// Check the actual department at each end. A grant on the edited
