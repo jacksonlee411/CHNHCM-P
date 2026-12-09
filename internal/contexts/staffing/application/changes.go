@@ -239,7 +239,7 @@ func changeGroup(ctx context.Context, u Unit, source Source, before d.Timeline, 
 					continue
 				}
 				r := side.timeline.Records[side.index]
-				read, err := gradeRead(ctx, u, side.timeline, r, r.Date, true)
+				read, err := gradeSourceDecision(ctx, u, side.timeline, r, r.Date, true)
 				if err != nil {
 					return g, err
 				}

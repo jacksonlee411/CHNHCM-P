@@ -33,7 +33,7 @@ func gradeReadDenied() error {
 	return foundation.Fail(403, "M03_FORBIDDEN", "当前没有执行此操作的权限")
 }
 
-func gradeRead(ctx context.Context, u Unit, t d.Timeline, r d.Record, date string, history bool) (access.Decision, error) {
+func gradeSourceDecision(ctx context.Context, u Unit, t d.Timeline, r d.Record, date string, history bool) (access.Decision, error) {
 	guard := u.Access()
 	fact := access.PaySourceFact{
 		InstanceID: guard.Principal().InstanceID, EnterpriseID: t.Enterprise, Kind: string(d.Grade), ObjectID: t.ID,
@@ -51,7 +51,7 @@ func currentGradeRead(ctx context.Context, u Unit, t d.Timeline, history bool) (
 	if status == "not_effective" {
 		day = t.Records[i].Date
 	}
-	return gradeRead(ctx, u, t, t.Records[i], day, history)
+	return gradeSourceDecision(ctx, u, t, t.Records[i], day, history)
 }
 
 func gradeNotVisible() error {
@@ -95,7 +95,7 @@ func gradeDetail(ctx context.Context, u Unit, t d.Timeline, record string, exact
 	if exact || i != current || status == "not_effective" {
 		day = t.Records[i].Date
 	}
-	read, err := gradeRead(ctx, u, t, t.Records[i], day, exact)
+	read, err := gradeSourceDecision(ctx, u, t, t.Records[i], day, exact)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func gradeDetail(ctx context.Context, u Unit, t d.Timeline, record string, exact
 	}
 	history := read
 	if !exact {
-		history, err = gradeRead(ctx, u, t, t.Records[i], day, true)
+		history, err = gradeSourceDecision(ctx, u, t, t.Records[i], day, true)
 		if err != nil {
 			return nil, err
 		}
@@ -127,7 +127,7 @@ func gradeDetail(ctx context.Context, u Unit, t d.Timeline, record string, exact
 		if len(t.Records) == 1 {
 			continue
 		}
-		part, err := gradeRead(ctx, u, t, r, r.Date, exact)
+		part, err := gradeSourceDecision(ctx, u, t, r, r.Date, exact)
 		if err != nil {
 			return nil, err
 		}
