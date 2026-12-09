@@ -23,7 +23,12 @@ export function HRManagementRecovery({session}:{session:Models['Principal']}) {
       const item=await catalogDetail(receipt.id,receipt.sourceVersion);
       if(current()){
         const menu=hrCatalogItems[item.parentId?1:0];
-        setOriginal(menu.path+'/'+item.id+'?sourceVersion='+receipt.sourceVersion);
+        const event=item.history.find(e=>e.sourceVersion===receipt.sourceVersion&&e.recordId===receipt.recordId&&e.revision===receipt.revision);
+        if(!event)throw new Error('尚未查回这笔办理的对应修订');
+        const version=event.action==='delete'?event.previousVersion:event.sourceVersion;
+        if(!version)throw new Error('尚未查回删除前的原版本');
+        const query=new URLSearchParams({sourceVersion:version,selectedRecordId:event.recordId});
+        setOriginal(menu.path+'/'+item.id+'?'+query);
         hrCatalogSubmissions.forget(p);
       }
     }catch(e){

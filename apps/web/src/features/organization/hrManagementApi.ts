@@ -14,8 +14,8 @@ export const actionNames: Record<CatalogAction,string> = {
 export const hrCatalogContext = () => api.GET('/api/v1/hr-management-catalog/context').then(unwrap);
 export const listCatalog = (kind: CatalogMenu['kind'], query: {page:number; pageSize:number; search?:string; businessAt?:string}) =>
   api.GET('/api/v1/hr-management-catalog/{kind}', { params: { path: {kind}, query } }).then(unwrap);
-export const catalogDetail = (id:string, sourceVersion?:string) =>
-  api.GET('/api/v1/hr-management-catalog/items/{id}',{params:{path:{id},query:{sourceVersion}}}).then(unwrap);
+export const catalogDetail = (id:string, sourceVersion?:string, businessAt?:string) =>
+  api.GET('/api/v1/hr-management-catalog/items/{id}',{params:{path:{id},query:{sourceVersion,businessAt}}}).then(unwrap);
 export const catalogSave = (kind:CatalogMenu['kind'],body:CatalogCommand,csrf:string) =>
   api.POST('/api/v1/hr-management-catalog/{kind}',{params:{path:{kind},header:{'X-CSRF-Token':csrf}},body}).then(unwrap);
 export const catalogReceipt = (requestId:string) =>

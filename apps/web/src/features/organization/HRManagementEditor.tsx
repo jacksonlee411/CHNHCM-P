@@ -10,7 +10,7 @@ import { actionNames, catalogReceipt, catalogSave, listCatalog, type CatalogMenu
 
 type Props = {
   menu:CatalogMenu; session:Models['Principal']; action:CatalogAction; item?:Models['HRManagementDetail'];
-  row?:Models['HRManagementRow']; context:Models['HRManagementContext']; back:string; onClose:()=>void; afterSave:()=>void;
+  row?:Models['HRManagementRow']; context:Models['HRManagementContext']; back:string; refreshError?:string; onClose:()=>void; afterSave:()=>void;
 };
 
 function ParentField({day,selected,onSelect}:{day:string;selected:CatalogRow|null;onSelect:(v:CatalogRow|null)=>void}) {
@@ -32,7 +32,7 @@ function ParentField({day,selected,onSelect}:{day:string;selected:CatalogRow|nul
     {read.error&&<Alert severity="error">{read.error}</Alert>}</>;
 }
 
-export function HRManagementEditor({menu,session,action,item,row,context,back,onClose,afterSave}:Props) {
+export function HRManagementEditor({menu,session,action,item,row,context,back,refreshError,onClose,afterSave}:Props) {
   const creating=action==='create',correcting=action==='correct',deleting=action==='delete';
   const showName=creating||correcting||action==='add';
   const navigate=useNavigate();
@@ -53,7 +53,8 @@ export function HRManagementEditor({menu,session,action,item,row,context,back,on
     const backQuery=back.split('?')[1];
     const query=new URLSearchParams();
     if(backQuery)query.set('back',backQuery);
-    if(!deleting)query.set('selectedRecordId',receipt.recordId);
+    if(deleting&&row)query.set('businessAt',row.from);
+    else query.set('selectedRecordId',receipt.recordId);
     void navigate(menu.path+'/'+receipt.id+(query.size?'?'+query:''),{replace:creating});
   };
   const makeCommand=():CatalogCommand=>({
@@ -95,7 +96,7 @@ export function HRManagementEditor({menu,session,action,item,row,context,back,on
     bodyLabel={title} ready busy={busy} formActionsAfterBody
     actions={<><Button variant="contained" type="submit" form="hr-catalog-form" disabled={busy}>
       {unknown?'核对原请求':deleting?'删除此记录':'保存'}</Button><Button disabled={busy} onClick={()=>exit.request(cancel)}>取消</Button></>}
-    notices={error&&<Alert severity="error">{error}</Alert>}>
+    notices={<>{refreshError&&<Alert severity="warning">暂时无法刷新目录，已保留本页输入。{refreshError}</Alert>}{error&&<Alert severity="error">{error}</Alert>}</>}>
     <Stack component="form" id="hr-catalog-form" spacing={2} sx={{maxWidth:640,p:3}}
       onSubmit={e=>{e.preventDefault();void save();}}>
       <TextField label="编码" value={creating?code:item?.code||''} required disabled={!creating||unknown||busy} onChange={e=>setCode(e.target.value)}/>

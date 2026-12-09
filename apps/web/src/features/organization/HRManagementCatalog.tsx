@@ -47,8 +47,9 @@ export function HRManagementRecord({menu,session}:Props) {
   const [q]=useSearchParams();
   const location=useLocation();
   const source=q.get('sourceVersion')||undefined;
-  const read=useRead(creating?undefined:JSON.stringify([session.subjectId,id,source]),()=>catalogDetail(id,source));
-  const context=useRead(session.subjectId,hrCatalogContext);
+  const day=q.get('businessAt')||undefined;
+  const read=useRead(creating?undefined:JSON.stringify([session.subjectId,id,source,day]),()=>catalogDetail(id,source,day),'preserve-on-unavailable');
+  const context=useRead(session.subjectId,hrCatalogContext,'preserve-on-unavailable');
   const item=read.data;
   const requested=q.get('selectedRecordId')||'';
   const [chosen,setChosen]=useState(requested);
@@ -60,13 +61,13 @@ export function HRManagementRecord({menu,session}:Props) {
   const title=creating?'新建'+menu.label:(selected?.name || item?.code || menu.label);
   usePageTitle(title);
   const feedback=context.error||read.error;
-  if(feedback || context.data&&!context.data.canRead || ((creating||draft)&&context.data&&!context.data.canMaintain) || item&&(menu.kind==='subareas')!==!!item.parentId)
+  if((feedback&&!(context.data&&(creating||item)&&(draft||creating))) || context.data&&!context.data.canRead || ((creating||draft)&&context.data&&!context.data.canMaintain) || item&&(menu.kind==='subareas')!==!!item.parentId)
     return <Alert severity="error">{feedback || '当前无法办理此目录项'}</Alert>;
   if(!context.data || (!creating&&!item))return <div role="status">正在读取目录…</div>;
   if(!draft && item && chosen && !selected)return <Alert severity="warning" action={<Button component={Link} to={list}>返回列表</Button>}>该版本没有所选生效记录。</Alert>;
   if(creating||draft) return <HRManagementEditor key={[id,draft?.action,draft?.row.revision].join('/')} menu={menu} session={session}
-    action={draft?.action||'create'} item={draft?.item} row={draft?.row} context={context.data} back={list}
-    onClose={()=>setDraft(undefined)} afterSave={()=>{setDraft(undefined);read.refresh();}}/>;
+    action={draft?.action||'create'} item={draft?.item} row={draft?.row} context={context.data} refreshError={feedback} back={list}
+    onClose={()=>setDraft(undefined)} afterSave={()=>{setChosen('');setDraft(undefined);read.refresh();}}/>;
   if(!item)return null;
   const versionLink=(version:string,record?:string)=>{
     const v=new URLSearchParams(q);v.set('sourceVersion',version);
