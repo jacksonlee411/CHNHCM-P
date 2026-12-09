@@ -261,7 +261,7 @@ func checkBackdatedAllowance(t *testing.T, p *payScopeScenario, path string, com
 	key := f.NewID()
 	current := admin.call("POST", path, change, key, 200)
 	backdated := maps.Clone(change)
-	backdated["from"], backdated["amount"], backdated["expectedVersion"] = "2028-05-01", "300", current["revision"]
+	backdated["from"], backdated["amount"], backdated["expectedVersion"] = "2028-05-02", "300", current["revision"]
 	olderKey := f.NewID()
 	admin.call("POST", path, backdated, olderKey, 200)
 	admin.call("POST", path, backdated, olderKey, 404)
