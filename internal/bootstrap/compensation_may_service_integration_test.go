@@ -391,6 +391,18 @@ func checkBackdatedAllowance(t *testing.T, p *payScopeScenario, path string, com
 	if visible["revision"] != current["revision"] || visible["quote"].(planBody)["amount"] != "330.00" {
 		t.Fatal("补录前段后应按生效日显示金额", visible)
 	}
+	editVersion, ok := visible["editVersion"].(string)
+	if !ok || editVersion == "" || editVersion == visible["revision"] {
+		t.Fatal("获权办理人需要独立于显示修订的待遇版本", visible)
+	}
+	next := maps.Clone(change)
+	next["from"], next["amount"], next["expectedVersion"] = "2028-05-20", "350", editVersion
+	saved := admin.call("POST", path, next, f.NewID(), 200)
+	if saved["quote"].(planBody)["amount"] != "350.00" {
+		t.Fatal("从当前行继续核给后段未保存", saved)
+	}
+	next["from"] = "2028-05-25"
+	admin.call("POST", path, next, f.NewID(), 409)
 }
 
 // Only the May month end falls within the side assignment's Shanghai exception.
