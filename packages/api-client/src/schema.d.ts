@@ -8653,6 +8653,7 @@ export interface components {
             dates: components["schemas"]["AwardDate"][];
         };
         PayTimeline: {
+            canReadAllowances: boolean;
             /** Format: uuid */
             assignmentId: string;
             version: string;

@@ -242,11 +242,25 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 // The service clerk keeps plan-source rights but loses the original named employment and salary grants.
 func checkServiceSalary319(t *testing.T, p *payScopeScenario, day, plan string, grant func(string, string, bool) string, activate func()) planBody {
 	t.Helper()
+	clerk := p.clerk
+	path := payPath(p.secondary)
+	const partDay = "2028-03-01"
+	directed := p.duty(p.role, scopeOf(p.operations, "", p.a), false)
+	partInput := payInput(clerk, p.secondary, partDay, "ADJUST", p.a, "8000.25")
+	partInput["fullTimeFactor"] = "0.58"
+	partKey := f.NewID()
+	part := clerk.call("POST", path, partInput, partKey, 200)["award"].(planBody)
+	if part["amount"] != "4640.15" || part["fullTimeAmount"] != "8000.25" || part["fullTimeFactor"] != "0.58" {
+		t.Fatal("原任期经办权下的部分工时原核定", part)
+	}
+	p.revoke(directed)
+	if legacy := p.clerk.call("GET", payPath(p.secondary), nil, "", 200); legacy["canReadAllowances"] != true {
+		t.Fatal("原指定经办人未获得待遇查阅入口", legacy)
+	}
 	p.revoke(p.mainReadGrant)
 	p.revoke(p.secondaryReadGrant)
 	p.revoke(p.secondaryEmploymentGrant)
 	p.revoke(p.wangGrant)
-	clerk := p.clerk
 	available := func(term string, want bool) {
 		t.Helper()
 		got := clerk.call("GET", payPath(term)+"/access?businessAt="+day, nil, "", 200)["available"]
@@ -261,7 +275,16 @@ func checkServiceSalary319(t *testing.T, p *payScopeScenario, day, plan string, 
 	available(p.secondary, true)
 	available(p.main, false)
 	clerk.call("GET", payPath(p.main)+"/context?businessAt="+day, nil, "", 404)
-	path := payPath(p.secondary)
+	partialViews := []planBody{
+		clerk.call("GET", path+"?selectedAwardId="+part["awardId"].(string), nil, "", 200)["current"].(planBody),
+		clerk.call("GET", path+"/context?businessAt="+partDay, nil, "", 200)["current"].(planBody),
+		clerk.call("GET", "/api/v1/compensation/award-receipts/"+partKey, nil, "", 200)["award"].(planBody),
+	}
+	for _, v := range partialViews {
+		if v["amount"] != "4640.15" || v["fullTimeAmount"] != nil || v["fullTimeFactor"] != nil {
+			t.Fatal("服务金额职责仅能查回折算后的个人工资", v)
+		}
+	}
 	context := path + "/context?businessAt=" + day + "&action=ADJUST&planId=" + plan
 	inspect := func(wantCandidates int) planBody {
 		t.Helper()
@@ -274,7 +297,7 @@ func checkServiceSalary319(t *testing.T, p *payScopeScenario, day, plan string, 
 	v := inspect(0)
 	original := v["current"].(planBody)
 	timeline := clerk.call("GET", path+"?selectedAwardId="+original["awardId"].(string), nil, "", 200)
-	if timeline["current"].(planBody)["amount"] != "5000.00" {
+	if timeline["current"].(planBody)["amount"] != "5000.00" || timeline["canReadAllowances"] != false {
 		t.Fatal("正常工资页面未返回所选任职的四月金额", timeline)
 	}
 	clerk.call("GET", "/api/v1/compensation/awards/"+original["awardId"].(string)+"/revisions/"+original["revision"].(string), nil, "", 404)
@@ -295,6 +318,9 @@ func checkServiceSalary319(t *testing.T, p *payScopeScenario, day, plan string, 
 			t.Fatal("拒绝调薪后仍有成功回执或原件变动")
 		}
 	}
+	input["fullTimeFactor"] = "0.50"
+	reject(403)
+	delete(input, "fullTimeFactor")
 	p.revoke(duty)
 	reject(403)
 	p.duty(p.role, scopeOf(p.operations, "", plan), false)

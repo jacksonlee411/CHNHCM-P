@@ -182,16 +182,17 @@ type PayPolicyPeriod struct {
 	Basis           *PayBasis `json:"basis,omitempty"`
 }
 type PayTimeline struct {
-	Future        bool              `json:"future,omitempty"`
-	Assignment    string            `json:"assignmentId"`
-	Version       string            `json:"version"`
-	Dates         []AwardDate       `json:"dates"`
-	Current       *PayAward         `json:"current,omitempty"`
-	From          string            `json:"from,omitempty"`
-	EndInclusive  string            `json:"endInclusive,omitempty"`
-	PolicyPeriods []PayPolicyPeriod `json:"policyPeriods"`
-	Actions       []string          `json:"actions"`
-	Message       string            `json:"message,omitempty"`
+	CanReadAllowances bool              `json:"canReadAllowances"`
+	Future            bool              `json:"future,omitempty"`
+	Assignment        string            `json:"assignmentId"`
+	Version           string            `json:"version"`
+	Dates             []AwardDate       `json:"dates"`
+	Current           *PayAward         `json:"current,omitempty"`
+	From              string            `json:"from,omitempty"`
+	EndInclusive      string            `json:"endInclusive,omitempty"`
+	PolicyPeriods     []PayPolicyPeriod `json:"policyPeriods"`
+	Actions           []string          `json:"actions"`
+	Message           string            `json:"message,omitempty"`
 }
 type ConfirmAward struct {
 	FullTimeFactor   string         `json:"fullTimeFactor,omitempty"`

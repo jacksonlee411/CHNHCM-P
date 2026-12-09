@@ -72,12 +72,15 @@ func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string,
 	if e = u.lock(ctx, "base-pay/term/"+s.Instance+"/"+assignment); e != nil {
 		return e
 	}
-	term, rights, e := s.basePayTerm(ctx, u, assignment, in.EffectiveDate, true)
+	term, rights, salaryDuty, e := s.basePayTerm(ctx, u, assignment, in.EffectiveDate, true)
 	if e != nil {
 		return e
 	}
 	action := strings.ToLower(in.Action)
 	fields := awardWriteFields(action, in)
+	if !salaryDuty && in.FullTimeFactor != "" {
+		fields = append(fields, "fullTimeFactor")
+	}
 	if original && !rights.CanRead("history") {
 		return denied()
 	}

@@ -73,9 +73,10 @@ func payQueryTerm(term st.PayAssignment, today string) access.QueryTerm {
 
 // Personal base pay accepts either complete route. Service admission obtains the
 // named term and today's original together under the existing transaction guard.
-func (s *Store) basePayTerm(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, err error) {
+func (s *Store) basePayTerm(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, salaryDuty bool, err error) {
 	term, rights, err = s.awardTerm(ctx, u, id, day, write)
 	if err == nil {
+		salaryDuty = true
 		return
 	}
 	if problem, ok := fault(err); !ok || problem.Status != 404 {
@@ -122,7 +123,7 @@ func (s *Store) PayAccess(ctx context.Context, cred foundation.Credentials, id, 
 		if queryDay == "" {
 			queryDay = u.today
 		}
-		_, _, e := s.basePayTerm(ctx, u, id, queryDay, false)
+		_, _, _, e := s.basePayTerm(ctx, u, id, queryDay, false)
 		if f, yes := fault(e); yes && (f.Status == 404 || f.Status == 403) {
 			return nil
 		}
@@ -135,8 +136,11 @@ func (s *Store) payHead(ctx context.Context, u *unit, id string) (version string
 	err = u.tx.QueryRow(ctx, "SELECT coalesce((SELECT head::text FROM compensation.award_timeline WHERE instance_id=$1 AND assignment_id=$2),'')", s.Instance, id).Scan(&version)
 	return
 }
-func (s *Store) awardDetails(ctx context.Context, u *unit, r awardRow, history bool) (c.PayAward, error) {
+func (s *Store) awardDetails(ctx context.Context, u *unit, r awardRow, history, salaryDuty bool) (c.PayAward, error) {
 	out := r.PayAward
+	if !salaryDuty {
+		out.FullTimeAmount, out.FullTimeFactor = "", ""
+	}
 	if history {
 		v, e := u.awardVisibility(ctx, &r.adoption, true)
 		if e != nil {
@@ -153,7 +157,7 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 	if e != nil {
 		return c.PayAward{}, e
 	}
-	term, rights, e := s.basePayTerm(ctx, u, r.Assignment, r.Day, false)
+	term, rights, salaryDuty, e := s.basePayTerm(ctx, u, r.Assignment, r.Day, false)
 	if e != nil {
 		return c.PayAward{}, e
 	}
@@ -164,7 +168,7 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 		return c.PayAward{}, unavailable()
 	}
 	history := rights.CanRead("history")
-	out, e := s.awardDetails(ctx, u, r, history)
+	out, e := s.awardDetails(ctx, u, r, history, salaryDuty)
 	if e != nil || !history {
 		return out, e
 	}
@@ -219,7 +223,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			day = u.today
 		}
 		out.BusinessAt = day
-		term, rights, e := s.basePayTerm(ctx, u, id, day, false)
+		term, rights, salaryDuty, e := s.basePayTerm(ctx, u, id, day, false)
 		if e != nil {
 			return e
 		}
@@ -245,7 +249,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			if !canCorrect && !canWithdraw || query.Action == "CORRECT" && !canCorrect || query.Action == "WITHDRAW" && !canWithdraw {
 				return unavailable()
 			}
-			target, e := s.awardDetails(ctx, u, row, true)
+			target, e := s.awardDetails(ctx, u, row, true, salaryDuty)
 			if e != nil {
 				return e
 			}
@@ -288,7 +292,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		if term.Active {
 			r, e := scanAward(u.tx.QueryRow(ctx, awardSelect+`JOIN compensation.award_period p ON (r.instance_id,r.award_id,r.revision)=(p.instance_id,p.award_id,p.revision) WHERE p.instance_id=$1 AND p.assignment_id=$2 AND p.valid_period @> $3::date`, s.Instance, id, day))
 			if e == nil {
-				current, e := s.awardDetails(ctx, u, r, false)
+				current, e := s.awardDetails(ctx, u, r, false, salaryDuty)
 				if e != nil {
 					return e
 				}
@@ -403,7 +407,7 @@ func (s *Store) ResolveAward(ctx context.Context, cred foundation.Credentials, k
 		}
 		var digest []byte
 		if input.Command != nil {
-			if _, _, e := s.basePayTerm(ctx, u, input.Assignment, input.Command.EffectiveDate, false); e != nil {
+			if _, _, _, e := s.basePayTerm(ctx, u, input.Assignment, input.Command.EffectiveDate, false); e != nil {
 				return e
 			}
 			var e error

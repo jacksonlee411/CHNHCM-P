@@ -56,7 +56,7 @@ func (s *Store) AwardSelection(ctx context.Context, cred foundation.Credentials,
 		return out, foundation.Fail(400, "M09_INVALID_INPUT", "请选择有效的核定日期")
 	}
 	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
-		term, rights, e := s.basePayTerm(ctx, u, id, u.today, false)
+		term, rights, _, e := s.basePayTerm(ctx, u, id, u.today, false)
 		if e != nil {
 			return e
 		}
@@ -93,10 +93,11 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 	}
 	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
 		out = c.PayTimeline{Assignment: id, Dates: []c.AwardDate{}, PolicyPeriods: []c.PayPolicyPeriod{}, Actions: []string{}}
-		term, rights, e := s.basePayTerm(ctx, u, id, u.today, false)
+		term, rights, salaryDuty, e := s.basePayTerm(ctx, u, id, u.today, false)
 		if e != nil {
 			return e
 		}
+		out.CanReadAllowances = salaryDuty
 		if out.Version, e = s.payHead(ctx, u, id); e != nil {
 			return e
 		}
@@ -132,7 +133,7 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 			return e
 		}
 		out.Actions = awardActions(rights, len(nodes), !term.Cancelled, award.adoption.Basis.PlanID)
-		current, e := s.awardDetails(ctx, u, award, false)
+		current, e := s.awardDetails(ctx, u, award, false, salaryDuty)
 		if e != nil {
 			return e
 		}
@@ -178,7 +179,7 @@ type policyWindow struct {
 func (s *Store) awardPolicyPeriods(ctx context.Context, u *unit, assignment st.PayAssignment, period foundation.Period, plan string, v awardVisibility) ([]c.PayPolicyPeriod, error) {
 	segments := []c.PayPolicyPeriod{}
 	for day := period.From; day != ""; {
-		term, _, e := s.basePayTerm(ctx, u, assignment.Assignment, day, false)
+		term, _, _, e := s.basePayTerm(ctx, u, assignment.Assignment, day, false)
 		if e != nil {
 			return nil, e
 		}

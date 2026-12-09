@@ -17169,8 +17169,9 @@ components:
     PayTimeline:
       type: object
       additionalProperties: false
-      required: [assignmentId, version, dates, actions, policyPeriods]
+      required: [assignmentId, version, dates, actions, policyPeriods, canReadAllowances]
       properties:
+        canReadAllowances: {type: boolean}
         assignmentId: {type: string, format: uuid}
         version: {type: string}
         dates: {type: array, items: {$ref: '#/components/schemas/AwardDate'}}
