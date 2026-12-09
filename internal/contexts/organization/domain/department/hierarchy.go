@@ -110,6 +110,15 @@ func invalidRelation(code, id, dependency, date string) *QualificationError {
 // Validate checks all boundary dates in the affected component. The database
 // supplies facts and locks; it does not decide dates, state, coverage or cycles.
 func Validate(ctx context.Context, s Snapshot, deps Dependencies) error {
+	for _, id := range deps.Departments {
+		if t := s.Department(id); t != nil {
+			for _, r := range t.Records {
+				if r.Data.ManagementMode != "" {
+					return validateManagementPeriods(ctx, s, deps)
+				}
+			}
+		}
+	}
 	return checkLegacyHierarchy(ctx, s, deps, "", func(conflict *QualificationError, _ string) error {
 		return conflict
 	})

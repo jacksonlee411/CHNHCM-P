@@ -36,6 +36,7 @@ type Store struct {
 	Guard          func(context.Context, pgx.Tx, access.Credentials) (access.Guard, error)
 }
 type unit struct {
+	legacyDepartmentCutover   bool
 	staffing                  staffing.OrganizationDependencies
 	catalog                   *history.Catalog
 	buHistory                 map[string]*buSource

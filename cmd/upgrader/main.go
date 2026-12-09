@@ -23,14 +23,14 @@ func main() {
 	apply := flag.Bool("apply", false, "apply the selected reconciliation; defaults to preview")
 	optionalCatalog := flag.Bool("skip-unauthorized-catalog", false, "during local startup, skip a catalog when the account lacks current access")
 	roleCutover := flag.String("role-cutover", "", "JSON file of reviewed conflicting role choices for migration 00072")
-	departmentDate := flag.String("department-cutover-date", "", "business date for department-cutover-review (YYYY-MM-DD)")
+	departmentDate := flag.String("department-cutover-date", "", "business date for department-cutover-review or migration 00115 (YYYY-MM-DD)")
 	migrationTimeout := flag.String("migration-timeout", cmp.Or(os.Getenv("CHNHCM_MIGRATION_TIMEOUT"), "20m"), "time limit for migrate, also set by CHNHCM_MIGRATION_TIMEOUT")
 	flag.Parse()
 	if *mode == "department-cutover-review" && !foundation.ValidDate(*departmentDate) {
 		fail("department-cutover-review requires a valid -department-cutover-date")
 	}
-	if *mode != "department-cutover-review" && *departmentDate != "" {
-		fail("-department-cutover-date requires department-cutover-review")
+	if *departmentDate != "" && (*mode != "department-cutover-review" && *mode != "migrate" || !foundation.ValidDate(*departmentDate)) {
+		fail("-department-cutover-date requires migrate or review and a valid business date")
 	}
 	reconcile := *mode == "probation-reconcile" || *mode == "t04-reconcile"
 	if *apply && !reconcile {
@@ -134,6 +134,9 @@ func main() {
 			_, err := conn.Exec(ctx, "SELECT set_config('chnhcm.role_cutover',$1,false)", string(data))
 			return err
 		}
+	}
+	if *departmentDate != "" && *mode == "migrate" {
+		cfg.ConnConfig.RuntimeParams["chnhcm.department_cutover_date"] = *departmentDate
 	}
 	p, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

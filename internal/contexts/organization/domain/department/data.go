@@ -21,6 +21,9 @@ type Data struct {
 	ShortName  *string
 	BU, Parent string
 	Member     MemberRef
+	// Loaded with the immutable policy for this revision. Historic compact rows retain their original encoding.
+	ManagementMode ManagementMode `json:"-"`
+	ManagementFrom string         `json:"-"`
 }
 type Patch map[string]*string
 type Policy struct{ historicalName bool }
@@ -127,7 +130,7 @@ func (p Policy) Apply(d Data, patch *Patch) (Data, error) {
 	return p.normalize(p.Clone(d), suppliedName, suppliedShort)
 }
 func (Policy) EqualData(a, b Data) bool {
-	return a.Name == b.Name && reflect.DeepEqual(a.ShortName, b.ShortName) && a.BU == b.BU && a.Parent == b.Parent
+	return a.Name == b.Name && reflect.DeepEqual(a.ShortName, b.ShortName) && a.BU == b.BU && a.Parent == b.Parent && a.ManagementMode == b.ManagementMode
 }
 func (Policy) EqualRevision(a, b Data) bool {
 	return a.Member.DepartmentID == b.Member.DepartmentID && a.Member.Source == b.Member.Source && a.Member.MemberID == b.Member.MemberID && a.Member.BU == b.Member.BU
@@ -144,6 +147,7 @@ type Edge struct {
 	Ref                    MemberRef
 }
 type Timeline struct {
+	Management                          []ManagementPeriod `json:"-"`
 	ID, Code, Enterprise, First, Source string
 	SourceNo                            int64
 	RecordedAt                          string

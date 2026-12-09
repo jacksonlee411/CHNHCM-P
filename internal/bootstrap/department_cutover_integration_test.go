@@ -6,6 +6,9 @@ import (
 	"reflect"
 	"testing"
 
+	"chnhcm.local/chnhcm/db/migrations"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	"chnhcm.local/chnhcm/internal/foundation"
 )
@@ -42,5 +45,38 @@ func TestDepartmentCutoverReviewFromCreationReceipts(t *testing.T) {
 	}
 	if after := departmentFacts(f); !reflect.DeepEqual(after, before) {
 		t.Fatalf("read-only cutover review changed business history: %v -> %v", before, after)
+	}
+
+	// Recreate the preceding schema in this test's private container, keeping
+	// all business compact sources and actual API receipts from above.
+	f.exec("DROP TABLE organization.department_management_period, organization.department_management_policy, organization.department_management_cutover")
+	f.exec("DELETE FROM public.goose_db_version WHERE version_id=115")
+	cfg := f.admin.Config()
+	cfg.ConnConfig.RuntimeParams["chnhcm.department_cutover_date"] = "2026-07-01"
+	upgrader, err := pgxpool.NewWithConfig(f.ctx, cfg)
+	must(t, err)
+	defer upgrader.Close()
+	for attempt := 0; attempt < 2; attempt++ {
+		must(t, bootstrap.Migrate(f.ctx, upgrader, migrations.Files))
+		if after := departmentFacts(f); !reflect.DeepEqual(after, before) {
+			t.Fatalf("conversion changed compact business history: %v -> %v", before, after)
+		}
+		if f.scalar("SELECT count(*) FROM organization.department_management_policy") != 2 ||
+			f.scalar("SELECT count(*) FROM organization.department_management_cutover WHERE business_date='2026-07-01'") != 1 {
+			t.Fatal("expected one cutover and one policy for each original revision")
+		}
+		for _, tc := range []struct {
+			day, owner string
+			receipt    map[string]any
+		}{{"2026-06-30", child["departmentId"].(string), child}, {"2026-07-01", root["departmentId"].(string), root}} {
+			var actual, owner, record, revision string
+			err := upgrader.QueryRow(f.ctx, `SELECT actual_bu::text, specifying_department::text, specifying_record::text, specifying_revision::text
+				FROM organization.department_management_period WHERE instance_id=$1 AND department_id=$2
+				AND daterange(start_on,end_before,'[)') @> $3::date`, f.instance, child["departmentId"], tc.day).Scan(&actual, &owner, &record, &revision)
+			must(t, err)
+			if actual != bu || owner != tc.owner || record != tc.receipt["targetRecordId"] || revision != tc.receipt["targetRevision"] {
+				t.Fatalf("date %s original attribution %s/%s/%s/%s", tc.day, actual, owner, record, revision)
+			}
+		}
 	}
 }
