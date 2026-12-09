@@ -303,6 +303,9 @@ func (s *Store) SaveAllowance(ctx context.Context, cred f.Credentials, id, key s
 		if !errors.Is(e, pgx.ErrNoRows) {
 			return e
 		}
+		if in.Withdraw && in.Through != "" {
+			return d.Invalid("validThrough", "撤回从生效日起停发，如需恢复请新增生效记录")
+		}
 		plan, e := s.loadPlan(ctx, u, in.Plan, true)
 		if e != nil {
 			return e
