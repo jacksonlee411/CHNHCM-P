@@ -66,6 +66,7 @@ import {
   versionName,
   targetName,
   areaNames,
+  availableGrantBinding,
   accessPath,
   type Area,
   type Session,
@@ -851,7 +852,7 @@ function ManagementDetail({
     const currentService = version(v, 'scope', role?.scope)?.targetKind === 'hr_service';
     if (bound.role && (bound.hrService || currentService || version(v, 'scope', bound.scope)?.targetKind === 'hr_service')) {
       const right = draft.limit ? 'delegate' : 'assign';
-      const current = role && currentService && !role.disabled && role.options?.includes(right) ? role : undefined;
+      const current = role && currentService && availableGrantBinding(v, role, right) ? role : undefined;
       if (!current || bound.configId !== current.configId || bound.scope !== current.scope || bound.fields !== current.fields) {
         const binding = { role: current?.id ?? '', scope: current?.scope ?? '', fields: current?.fields ?? '',
           configId: current?.configId, hrService: undefined };

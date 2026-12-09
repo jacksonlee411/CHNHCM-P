@@ -209,10 +209,13 @@ func RequireHRServiceChange(ctx context.Context, guard Guard, op, day string, ob
 			return denied()
 		}
 	case "correct":
-		if before.Unregistered || after.Unregistered {
+		if before.Unregistered && after.Unregistered {
 			return denied()
 		}
 		objectAction = HRServiceObjectCorrect
+		if before.Unregistered {
+			incoming = "hrservice.assign"
+		}
 	case "end-exception":
 		if before.Unregistered || object.AssignmentID == "" {
 			return denied()

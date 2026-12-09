@@ -16,6 +16,7 @@ import {
   managementRightName,
   versionName,
   version,
+  availableGrantBinding,
   isSelectionScope,
   type View,
   type Command,
@@ -115,6 +116,8 @@ export function versionOptions(
         !d.disabled &&
         d.id &&
         d.options?.includes(right) &&
+        (d.kind !== 'role' || !['assign', 'delegate'].includes(right) ||
+          version(v, 'scope', d.scope)?.targetKind !== 'hr_service' || availableGrantBinding(v, d, right)) &&
         (!definition || d.definitionId === definition),
     )
     .map((d) => ({ id: d.id!, name: versionName(d) }));

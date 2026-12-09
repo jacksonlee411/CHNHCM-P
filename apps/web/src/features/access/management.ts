@@ -121,6 +121,10 @@ export const targetName = (v: View, id: string, kind?: string) =>
 export const versionName = (v: Definition) => v.kind === 'role' ? v.name : v.name + ' · V' + v.number;
 export const version = (v: View, kind: string, id?: string) =>
   v.versions?.find((d) => d.id === id && d.kind === kind);
+export function availableGrantBinding(v: View, role: Definition, right: string) {
+  const policies = [role, version(v, 'scope', role.scope), version(v, 'fields', role.fields)];
+  return policies.every(p => p && !p.disabled && p.options?.includes(right));
+}
 export const read = (
   area: Area | 'context',
   query: Record<string, string | number> = {},

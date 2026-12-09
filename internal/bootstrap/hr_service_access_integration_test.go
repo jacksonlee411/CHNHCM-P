@@ -276,6 +276,9 @@ func TestHRServiceGrants319(t *testing.T) {
 	corrector := role("更正服务归属原件", "enterprise", enterprise, a.HRServiceAssignmentField, true, a.HRServiceObjectCorrect)
 	m.cmd(m.root, grant(actorID, corrector, nil), 200)
 	must(t, change("correct", from, to))
+	must(t, change("correct", from, none))
+	must(t, change("correct", none, from))
+	assertDenied(change("correct", none, to))
 	must(t, change("end-exception", from, none))
 	revoke(actorID, receive)
 	assertDenied(change("correct", from, to))
@@ -303,6 +306,37 @@ func TestHRServiceGrants319(t *testing.T) {
 	scheduledGrant.Until, scheduledLimit.Limit.Until = &boundary, &boundary
 	m.cmd(m.root, scheduledGrant, 200)
 	m.cmd(m.root, scheduledLimit, 200)
+	// Repeat in the opposite order. Moving the new record into the last day
+	// of the proxy and the mandate must fail; changing it after expiry may pass.
+	reverse := role("先授后排的汇总", a.HRServiceScopeKind, m.instance, "serviceCount", false, "hrservice.report.summary")
+	reverseGrant := grant(actorID, reverse, &child)
+	reverseGrant.Source, reverseGrant.Until = "proxy", &boundary
+	m.cmd(m.root, reverseGrant, 200)
+	scheduledLimit.Limit.Role, scheduledLimit.Limit.ConfigID = reverse, reverse
+	m.cmd(m.root, scheduledLimit, 200)
+	for _, d := range viewMgmt(t, m.root, "roles?object="+reverse).Versions {
+		if d.ID != reverse {
+			continue
+		}
+		d.RecordID, d.EffectiveOn = "", boundary.AddDate(0, 0, -1).Format(time.DateOnly)
+		next := a.ManagementCommand{Operation: "role.add", Version: &d, Revision: d.Number,
+			NewScope: &a.Definition{Kind: "scope", Name: "后续企业汇总", TargetKind: "enterprise", TargetID: enterprise}}
+		m.cmd(m.root, next, 400)
+		d.EffectiveOn = boundary.Format(time.DateOnly)
+		m.cmd(m.root, next, 200)
+	}
+	reverseView := viewMgmt(t, m.root, "roles?object="+reverse)
+	if len(reverseView.RoleRecords) != 2 {
+		t.Fatal("恰在换类时刻到期的本职或委派应容许该项排期")
+	}
+	d := reverseView.RoleRecords[1]
+	d.EffectiveOn = boundary.AddDate(0, 0, -1).Format(time.DateOnly)
+	edit := a.ManagementCommand{Operation: "role.correct", ID: d.ID, Version: &d, Revision: d.Number}
+	m.cmd(m.root, edit, 400)
+	d.EffectiveOn = boundary.AddDate(0, 0, 1).Format(time.DateOnly)
+	m.cmd(m.root, edit, 200)
+	d = viewMgmt(t, m.root, "roles?object="+reverse).RoleRecords[1]
+	m.cmd(m.root, a.ManagementCommand{Operation: "role.delete", ID: d.ID, Version: &d, Revision: d.Number}, 200)
 	// Queue the mandate revocation before a previously opened grant request.
 	// A still-authorized security administrator reads the original and checks
 	// the rejected request produced no revision, success event or receipt.

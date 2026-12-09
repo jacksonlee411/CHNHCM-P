@@ -83,17 +83,13 @@ func (m *manager) serviceDirectory(query access.HRServiceDirectoryQuery) ([]acce
 func (m *manager) resolveHRService(role access.Definition, proposed *access.HRServiceSelection, from, until *time.Time) error {
 	scoped := m.versions[definitionKey{"scope", role.Scope}].TargetKind == access.HRServiceScopeKind
 	if m.hasServiceSelection {
-		start := m.payrollDay(from)
-		var last string
-		if until != nil {
-			last = until.Add(-time.Nanosecond).In(foundation.Shanghai).Format(time.DateOnly)
-		}
 		dates := m.schedules[role.DefinitionID]
 		for i, d := range dates {
-			if last != "" && d.EffectiveOn > last {
-				break
+			var end string
+			if i+1 < len(dates) {
+				end = dates[i+1].EffectiveOn
 			}
-			if d.Inactive || d.Disabled || i+1 < len(dates) && dates[i+1].EffectiveOn <= start {
+			if d.Inactive || d.Disabled || !m.rolePeriodOverlaps(d.EffectiveOn, end, from, until) {
 				continue
 			}
 			if (m.versions[definitionKey{"scope", d.Scope}].TargetKind == access.HRServiceScopeKind) != scoped {

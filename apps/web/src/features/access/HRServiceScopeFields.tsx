@@ -73,7 +73,7 @@ function HRServicePicker({ csrf, binding, original, close, apply, refreshRole }:
   const { data, error, status, refresh } = useRead(JSON.stringify(body), () =>
     api.POST('/api/v1/access/scope-candidates', { body, params: { header: { 'X-CSRF-Token': csrf } } }).then(unwrap), 'fresh');
   useEffect(() => {
-    if (status === 409) refreshRole();
+    if (status === 403 || status === 409) refreshRole();
   }, [status, refreshRole]);
   const rows = data?.hrServices ?? [];
   const current = rows.find((row) => chosen && row.area.id === chosen.area.id && row.area.revision === chosen.area.revision &&
@@ -93,7 +93,7 @@ function HRServicePicker({ csrf, binding, original, close, apply, refreshRole }:
           setQuery(e.target.value); setPage(1); setChosen(undefined);
         }}/>
         {error && <Alert severity="error" action={<Button onClick={() => {
-          if (status === 409) refreshRole();
+          if (status === 403 || status === 409) refreshRole();
           refresh();
         }}>重试</Button>}>{error}</Alert>}
         <ul className="scope-values">
