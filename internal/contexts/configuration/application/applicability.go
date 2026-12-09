@@ -119,10 +119,12 @@ func Evaluate(p config.Policy, subjects map[string]string) config.Decision {
 	}
 	groups := map[string]map[string][]scopeValue{}
 	unknownExclusion := map[string]bool{}
+	excluded := map[scopeValue]bool{}
 	for _, m := range p.Members {
 		dimension := conditionDimension(m.Dimension)
 		value := scopeValue{m.Dimension, m.ID}
 		if m.Exclude {
+			excluded[value] = true
 			actual := actualValue(subjects, dimension)
 			switch {
 			case actual == value:
@@ -148,6 +150,10 @@ func Evaluate(p config.Policy, subjects map[string]string) config.Decision {
 		for dimension, allowed := range groups[name] {
 			value := actualValue(subjects, dimension)
 			if value.id == "" {
+				if !slices.ContainsFunc(allowed, func(candidate scopeValue) bool { return !excluded[candidate] }) {
+					mismatch = true
+					break
+				}
 				unknown = append(unknown, dimension)
 			} else if !slices.Contains(allowed, value) {
 				mismatch = true

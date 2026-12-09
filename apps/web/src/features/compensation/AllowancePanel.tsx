@@ -1,3 +1,4 @@
+import { PayServiceFact } from './BasePayFacts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, MenuItem, Stack, Typography } from '@mui/material';
 import {
@@ -49,6 +50,7 @@ function DecisionFacts({ record, payer }: { record: Decision; payer?: number }) 
         <summary>查看核给依据</summary>
         {record.planSource && <ObjectDetailField label="计划原版">{record.planSource}</ObjectDetailField>}
         {record.scopeVersion && <ObjectDetailField label="资格原版">{record.scopeVersion}</ObjectDetailField>}
+        {record.hrService && <PayServiceFact service={record.hrService} original />}
         <ObjectDetailField label="任职来源">{record.assignmentSource}</ObjectDetailField>
         <ObjectDetailField label="记录人及时刻">
           {record.operator} · <time dateTime={record.recordedAt}>{recordedTime(record.recordedAt)}</time>
