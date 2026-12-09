@@ -55,7 +55,8 @@ export const department: Definition = {
   summaryFields: [{ key: 'name', label: '部门名称' }, { key: 'shortName', label: '简称' }, { key: 'managementBuId', label: '管理业务单元', render: r => referenceLabel(r.references?.managementBuId) || (r.values?.managementBuId ? '名称无读取权限' : '未提供') }, { key: 'parentDepartmentId', label: '行政上级', render: r => r.values?.parentDepartmentId ? referenceLabel(r.references?.parentDepartmentId) || '名称无读取权限' : '企业根部门' }],
   referenceContext: (id, body) => {
     const relationChanges = {
-      ...(body.changes?.managementBuId !== undefined ? managementInput(body.changes.managementBuId) : {}),
+      // A newly empty picker still needs to read valid candidates.
+      ...(body.changes?.managementBuId ? managementInput(body.changes.managementBuId) : {}),
       ...(body.changes?.parentDepartmentId !== undefined ? { parentDepartmentId: body.changes.parentDepartmentId } : {}),
     };
     const changes = Object.keys(relationChanges).length ? relationChanges : undefined;

@@ -93,12 +93,6 @@ export function DepartmentRelations(props: DataEditorProps) {
   const canChoose = props.fields.includes('managementBuId') && props.writes.includes('managementBuId');
   const newDepartment = props.context && !('kind' in props.context) && props.context.mode === 'create';
   return <>
-    <ReferenceField kind="parent" props={{ ...props, onChange: (key, parent) => {
-      props.onChange(key, parent);
-      if (canChoose && (newDepartment && (!props.values.managementBuId || inherited) || !parent && inherited)) {
-        props.onChange('managementBuId', parent ? 'inherit' : '');
-      }
-    } }} />
     {props.values.parentDepartmentId && canChoose && <ObjectTextField id={`${props.prefix}-managementMode`}
       label="归属方式" select value={inherited ? 'inherit' : 'designated'} disabled={props.disabled}
       onChange={e => props.onChange('managementBuId', e.target.value === 'inherit' ? 'inherit' : '')}>
@@ -108,6 +102,12 @@ export function DepartmentRelations(props: DataEditorProps) {
     {inherited && props.fields.includes('managementBuId')
       ? <InheritedManagementBU props={props} />
       : <ReferenceField kind="bu" props={props} />}
+    <ReferenceField kind="parent" props={{ ...props, onChange: (key, parent) => {
+      props.onChange(key, parent);
+      if (canChoose && (newDepartment && (!props.values.managementBuId || inherited) || !parent && inherited)) {
+        props.onChange('managementBuId', parent ? 'inherit' : '');
+      }
+    } }} />
   </>;
 }
 
