@@ -96,6 +96,9 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.DepartmentDetail
 		if e != nil {
 			return e
 		}
+		if window.Anchor.Data.ManagementMode != "" && window.Default >= window.Anchor.Data.ManagementFrom && slices.Contains(read, "managementBuId") {
+			defaults.ManagementMode = ptr(string(window.Anchor.Data.ManagementMode))
+		}
 		out.Capabilities.Add = true
 		out.AdditionContext = &org.DepartmentAdditionContext{AnchorRecordID: r.ID, Mode: window.Mode, NextRecordID: window.Next, Available: true, MinEffectiveDate: window.Min, MaxEffectiveDate: window.Max, DefaultEffectiveDate: window.Default, Defaults: &defaults}
 	}
@@ -122,6 +125,9 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.DepartmentDetail
 			defaults, e := p.record(w.Anchor, read, nil)
 			if e != nil {
 				return e
+			}
+			if w.Anchor.Data.ManagementMode != "" && w.Default >= w.Anchor.Data.ManagementFrom && slices.Contains(read, "managementBuId") {
+				defaults.ManagementMode = ptr(string(w.Anchor.Data.ManagementMode))
 			}
 			out.LifecycleContext = &org.DepartmentLifecycleContext{AnchorRecordID: r.ID, OperationType: kind, MinEffectiveDate: w.Min, MaxEffectiveDate: w.Max, DefaultEffectiveDate: w.Default, Defaults: &defaults}
 			if kind == "DEACTIVATE" {

@@ -50,15 +50,18 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 			bu, _, _, _, _ = explicitTargets(referenceCommand(q), t)
 			target = t.ID
 		}
-		if !foundation.ValidID(bu) {
+		chooseParentFirst := q.Mode == "create" && bu == ""
+		if !chooseParentFirst && !foundation.ValidID(bu) {
 			return foundation.Fail(400, "M02_INVALID_INPUT", "请先选择管理业务单元")
 		}
-		scope, e := u.Access().Decide(ctx, access.Intent{Action: "bu.reference.read", EnterpriseID: ent.ID, BUID: bu, Kind: "reference", Fields: []string{}})
-		if e != nil {
-			return e
-		}
-		if !scope.Allowed {
-			return missingReference()
+		if !chooseParentFirst {
+			scope, e := u.Access().Decide(ctx, access.Intent{Action: "bu.reference.read", EnterpriseID: ent.ID, BUID: bu, Kind: "reference", Fields: []string{}})
+			if e != nil {
+				return e
+			}
+			if !scope.Allowed {
+				return missingReference()
+			}
 		}
 		base, variable, applicable, e := prepareParent(ctx, t, q, ent.ValidFrom)
 		if e != nil {
@@ -71,7 +74,7 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 		}
 		allowed := true
 		windows := d.ParentWindows(base, variable)
-		if q.Mode == "create" {
+		if q.Mode == "create" && !chooseParentFirst {
 			decision, e := u.Access().Decide(ctx, requirements(org.DepartmentCommand{Action: "CREATE", Fields: CreateFields}, t, fact(t, now, bu)))
 			if e != nil {
 				return e
@@ -93,8 +96,10 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 		lastCode, lastID := "", ""
 		e = u.WalkParents(ctx, request, func(frame ParentFrame) (bool, error) {
 			if frame.Common {
-				if _, e := reference(ctx, u, frame.Capture.Labels, ent.ID, bu, "bu", now); e != nil {
-					return false, e
+				if !chooseParentFirst {
+					if _, e := reference(ctx, u, frame.Capture.Labels, ent.ID, bu, "bu", now); e != nil {
+						return false, e
+					}
 				}
 				projector := newProjector(ctx, u, frame.Capture.Labels, ent, now)
 				if in.SelectedID != "" {
@@ -116,18 +121,15 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 				if !applicable || !allowed {
 					return false, nil
 				}
+				if chooseParentFirst {
+					return true, nil
+				}
 				var e error
 				choices, e = d.NewCapturedParentChoices(ctx, frame.Capture.Facts, base, variable)
 				if e != nil {
 					return false, safeQualification(ctx, u, frame.Capture.Labels, ent.ID, t.ID, now, e)
 				}
 				return true, nil
-			}
-			if choices == nil {
-				return false, foundation.Fail(503, "M02_DEPENDENCY_UNAVAILABLE", "选项暂时无法加载")
-			}
-			if e := choices.AddCaptured(frame.Capture.Facts); e != nil {
-				return false, e
 			}
 			projector := newProjector(ctx, u, frame.Capture.Labels, ent, now)
 			ref := projector.ref(frame.ID, "department")
@@ -138,7 +140,21 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 				return true, nil
 			}
 			done := foundation.BeginStage(ctx, "references.qualify")
-			eligible, e := choices.Eligible(ctx, frame.ID)
+			var eligible bool
+			var e error
+			if chooseParentFirst {
+				eligible, e = canInheritFromCandidate(ctx, u, t, now, q.EffectiveDate, frame)
+			} else {
+				if choices == nil {
+					done()
+					return false, foundation.Fail(503, "M02_DEPENDENCY_UNAVAILABLE", "选项暂时无法加载")
+				}
+				if e := choices.AddCaptured(frame.Capture.Facts); e != nil {
+					done()
+					return false, e
+				}
+				eligible, e = choices.Eligible(ctx, frame.ID)
+			}
 			done()
 			if e != nil {
 				return false, e

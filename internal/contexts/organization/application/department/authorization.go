@@ -109,10 +109,13 @@ func intersection(a, b []string) []string {
 func patchFields(p org.DepartmentChangesInput) []string {
 	out := []string{}
 	for f := range p {
+		if f == "managementMode" {
+			f = "managementBuId"
+		}
 		out = append(out, f)
 	}
 	slices.Sort(out)
-	return out
+	return slices.Compact(out)
 }
 func categoryAction(typ, suffix string) string {
 	prefix := map[string]string{"CREATE": "first", "CHANGE": "record", "DEACTIVATE": "deactivation", "REACTIVATE": "reactivation"}[typ]

@@ -23,8 +23,12 @@ func commandMetadata(cmd org.DepartmentCommand) (Terminal, error) {
 	t := Terminal{ID: cmd.SubmissionID, DepartmentID: cmd.DepartmentID, RecordID: cmd.RecordID, Action: cmd.Action, Digest: cmd.Digest, Fields: []string{}}
 	switch cmd.Action {
 	case "CREATE":
-		if !foundation.ValidID(cmd.Create.ManagementBUID) || cmd.Create.ParentDepartmentID != nil && !foundation.ValidID(*cmd.Create.ParentDepartmentID) {
+		if cmd.Create.ManagementBUID != "" && !foundation.ValidID(cmd.Create.ManagementBUID) ||
+			cmd.Create.ParentDepartmentID != nil && !foundation.ValidID(*cmd.Create.ParentDepartmentID) {
 			return t, d.Fault("M02_INVALID_INPUT", "", "引用标识无效")
+		}
+		if err := validateCreateManagement(cmd.Create); err != nil {
+			return t, err
 		}
 		if cmd.Create.OperationType != "CREATE" {
 			return t, d.Fault("M02_INVALID_INPUT", "operationType", "新建类型无效")
@@ -87,7 +91,7 @@ func commandMetadata(cmd org.DepartmentCommand) (Terminal, error) {
 			return t, d.Fault("M02_INVALID_INPUT", "changes", "没有修改内容")
 		}
 		for key, v := range patch {
-			if !slices.Contains([]string{"name", "shortName", "managementBuId", "parentDepartmentId"}, key) {
+			if !slices.Contains([]string{"name", "shortName", "managementBuId", "managementMode", "parentDepartmentId"}, key) {
 				return t, d.Fault("M02_FORBIDDEN_INPUT", "changes", "字段不可修改")
 			}
 			if (key == "name" || key == "managementBuId") && v == nil {
@@ -96,6 +100,9 @@ func commandMetadata(cmd org.DepartmentCommand) (Terminal, error) {
 			if (key == "managementBuId" || key == "parentDepartmentId") && v != nil && !foundation.ValidID(*v) {
 				return t, d.Fault("M02_INVALID_INPUT", "changes."+key, "引用标识无效")
 			}
+		}
+		if err := validateManagementPatch(patch); err != nil {
+			return t, err
 		}
 	}
 	slices.Sort(t.Fields)
@@ -111,7 +118,10 @@ func localCandidate(ctx context.Context, cmd org.DepartmentCommand, t d.Timeline
 		if cmd.Create.ParentDepartmentID != nil {
 			parent = *cmd.Create.ParentDepartmentID
 		}
-		w, e := kernel.PrepareCreate(ctx, t.First, cmd.Create.EffectiveDate, enterpriseStart, cmd.Create.OperationReason, d.Data{Name: cmd.Create.Name, ShortName: cmd.Create.ShortName, BU: cmd.Create.ManagementBUID, Parent: parent})
+		w, e := kernel.PrepareCreate(ctx, t.First, cmd.Create.EffectiveDate, enterpriseStart, cmd.Create.OperationReason, d.Data{
+			Name: cmd.Create.Name, ShortName: cmd.Create.ShortName, BU: cmd.Create.ManagementBUID, Parent: parent,
+			ManagementMode: d.ManagementMode(cmd.Create.ManagementMode), ManagementFrom: cmd.CreateManagementFrom,
+		})
 		return w, nil, e
 	}
 	item := d.Item{ID: "candidate", RecordID: cmd.RecordID}
@@ -263,7 +273,11 @@ func (s Service) execute(ctx context.Context, c access.Credentials, cmd org.Depa
 			u.Confirm()
 			return nil
 		}
-		if cmd.Action != "CREATE" {
+		if cmd.Action == "CREATE" {
+			if e = prepareCreateManagement(ctx, u, locked.Snapshot, ent, now, &cmd); e != nil {
+				return deny(e)
+			}
+		} else {
 			t := locked.Snapshot.Department(id)
 			if t == nil {
 				return deny(missing())
@@ -474,10 +488,14 @@ func qualifiedCandidate(ctx context.Context, u Unit, locked ReadSnapshot, before
 func qualifyPreparedCandidate(ctx context.Context, u Unit, locked ReadSnapshot, before d.Timeline, cmd org.DepartmentCommand, target access.DepartmentTarget, now time.Time, ent org.Enterprise, work dated.WorkingCandidate[d.Data, d.Patch], items []d.Item) (d.Candidate, d.RelationPlan, []d.Item, error) {
 	defer foundation.BeginStage(ctx, "department.qualify")()
 	var e error
+	if e = bindInheritedManagement(ctx, u, locked.Snapshot, before, ent, now, work.Records); e != nil {
+		return d.Candidate{}, d.RelationPlan{}, nil, e
+	}
 	if e = authorizeIntroduced(ctx, u, locked.Snapshot, before, work.Records, target, now); e != nil {
 		return d.Candidate{}, d.RelationPlan{}, nil, e
 	}
-	if cmd.Action == "ADD" && len(d.Deltas(before.Records, work.Records)) > 0 && cmd.Add.OperationReason != "ORGANIZATION_REASSIGNMENT" {
+	if cmd.Action == "ADD" && (len(d.Deltas(before.Records, work.Records)) > 0 || cmd.Add.Changes["managementMode"] != nil) &&
+		cmd.Add.OperationReason != "ORGANIZATION_REASSIGNMENT" {
 		return d.Candidate{}, d.RelationPlan{}, nil, d.Fault("M02_INVALID_INPUT", "operationReason", "变更归属组织须选择对应原因")
 	}
 	over := before

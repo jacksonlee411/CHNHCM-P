@@ -151,6 +151,11 @@ func (s Service) References(ctx context.Context, c access.Credentials, kind stri
 		if e != nil {
 			return e
 		}
+		if q.Mode == "create" && d.ManagementMode(q.ManagementMode) == d.ManagementInherited ||
+			q.Mode == "maintain" && q.Changes["managementMode"] != nil && d.ManagementMode(*q.Changes["managementMode"]) == d.ManagementInherited {
+			out.SelectedReference, e = inheritedReference(ctx, u, ent, now, q)
+			return submission.RejectRead(e)
+		}
 		id := ""
 		if q.Mode == "maintain" {
 			id = q.DepartmentID
@@ -285,10 +290,16 @@ func validateReferenceInput(in org.DepartmentReferenceQuery, kind string) error 
 		return foundation.Fail(400, "M02_INVALID_INPUT", "筛选仅支持管理业务单元")
 	}
 	for key, v := range q.Changes {
+		if key == "managementMode" {
+			continue
+		}
 		if !slices.Contains([]string{"managementBuId", "parentDepartmentId"}, key) || v == nil && key == "managementBuId" || v != nil && !foundation.ValidID(*v) {
 			return foundation.Fail(400, "M02_INVALID_INPUT", "关系字段无效")
 		}
 	}
-
-	return nil
+	if q.ParentDepartmentID != "" && !foundation.ValidID(q.ParentDepartmentID) ||
+		q.ManagementMode != "" && d.ManagementMode(q.ManagementMode) != d.ManagementInherited && d.ManagementMode(q.ManagementMode) != d.ManagementDesignated {
+		return foundation.Fail(400, "M02_INVALID_INPUT", "关系字段无效")
+	}
+	return validateManagementPatch(q.Changes)
 }

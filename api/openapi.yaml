@@ -24338,6 +24338,9 @@ components:
         managementBuId:
           type: string
           format: uuid
+        managementMode:
+          type: string
+          enum: [inherit, designated]
         parentDepartmentId:
           type:
           - string
@@ -24402,6 +24405,14 @@ components:
       type: object
     DepartmentCreateInput:
       additionalProperties: false
+      allOf:
+      - anyOf:
+        - properties:
+            managementBuId: {type: string, format: uuid}
+          required: [managementBuId]
+        - properties:
+            parentDepartmentId: {type: string, format: uuid}
+          required: [parentDepartmentId]
       properties:
         code:
           type: string
@@ -24413,6 +24424,10 @@ components:
         managementBuId:
           type: string
           format: uuid
+        managementMode:
+          type: string
+          enum: [inherit, designated]
+          description: 有上级且未传具体业务单元时默认沿用。指定时提供管理业务单元。
         name:
           type: string
         operationReason:
@@ -24432,7 +24447,6 @@ components:
       required:
       - code
       - name
-      - managementBuId
       - effectiveDate
       - operationType
       - operationReason
@@ -25186,6 +25200,12 @@ components:
           managementBuId:
             type: string
             format: uuid
+          managementMode:
+            type: string
+            enum: [inherit, designated]
+          parentDepartmentId:
+            type: string
+            format: uuid
         required:
         - mode
         - effectiveDate
@@ -25624,6 +25644,9 @@ components:
         managementBuId:
           type: string
           format: uuid
+        managementMode:
+          type: string
+          enum: [inherit, designated]
         parentDepartmentId:
           type:
           - string

@@ -28,6 +28,7 @@ type ParentFrame struct {
 type ParentCapture struct {
 	Facts, Labels d.Snapshot
 	Stats         QueryStats
+	InheritedBU   string
 }
 
 func prepareParent(ctx context.Context, t d.Timeline, q org.DepartmentReferenceContext, start string) (d.Timeline, map[string]bool, bool, error) {

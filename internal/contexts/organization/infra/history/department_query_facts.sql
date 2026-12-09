@@ -1,7 +1,7 @@
 -- Query only the facts needed by this read. Go's transactional writer and
 -- storage constraints own index consistency; this is not an enterprise audit.
 WITH RECURSIVE uses_management_periods AS MATERIALIZED (
- SELECT EXISTS(SELECT 1 FROM organization.department_management_cutover WHERE instance_id=$1) enabled
+ SELECT EXISTS(SELECT 1 FROM organization.department_management_period WHERE instance_id=$1) enabled
 ), checked AS NOT MATERIALIZED (
  SELECT d.instance_id,d.enterprise_id,d.department_id,d.code,d.first_record_id,
         d.head_source_id,h.head_source_id AS relation_head,s AS segment,

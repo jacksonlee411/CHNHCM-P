@@ -30,7 +30,9 @@ func WalkDepartmentParents(ctx context.Context, tx pgx.Tx, guard access.Guard, q
 		if r.Data.Parent != "" {
 			parents = append(parents, r.Data.Parent)
 		}
-		bus = append(bus, r.Data.BU)
+		if r.Data.BU != "" {
+			bus = append(bus, r.Data.BU)
+		}
 	}
 	input, _ := json.Marshal(map[string]any{"target": q.Target, "source": q.Source, "bu": q.BU, "selected": q.Selected, "search": strings.ToLower(strings.TrimSpace(q.Search)), "windows": q.Windows, "parents": parents, "bus": bus, "afterCode": q.AfterCode, "afterId": q.AfterID})
 	plan, _ := json.Marshal(queryPlan(p))
@@ -116,6 +118,7 @@ func WalkDepartmentParents(ctx context.Context, tx pgx.Tx, guard access.Guard, q
 func decodeParentFrame(ctx context.Context, enterprise string, raw []byte) (out app.ParentCapture, err error) {
 	var payload struct {
 		Missing, Conflict, ContextMissing bool
+		InheritedBU                       string
 		Departments                       []struct {
 			Purpose      int
 			Fields       []*string
@@ -190,6 +193,7 @@ func decodeParentFrame(ctx context.Context, enterprise string, raw []byte) (out 
 		labels.add(s)
 	}
 	out.Facts, out.Labels = facts.snapshot(), labels.snapshot()
+	out.InheritedBU = payload.InheritedBU
 	out.Stats.MaterialBytes = len(raw)
 	out.Stats.DecodedBUs = len(payload.BUs)
 	out.Stats.Objects = int64(len(out.Facts.Departments))

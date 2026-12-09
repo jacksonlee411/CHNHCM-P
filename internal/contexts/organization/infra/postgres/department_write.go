@@ -196,7 +196,7 @@ func (u *departmentUnit) Persist(ctx context.Context, w app.Write) (org.Departme
 	}); e != nil {
 		return org.DepartmentResult{}, e
 	}
-	if len(w.Before.Management) != 0 {
+	if len(w.Before.Management) != 0 || slices.ContainsFunc(w.NewRecords, func(r d.Record) bool { return r.Data.ManagementMode != "" }) {
 		if err := u.publishDepartmentManagement(ctx, w); err != nil {
 			return org.DepartmentResult{}, err
 		}

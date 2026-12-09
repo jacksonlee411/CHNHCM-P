@@ -9,6 +9,13 @@ import (
 	"chnhcm.local/chnhcm/internal/platform/compact"
 )
 
+func (u *departmentUnit) ManagementCutover(ctx context.Context) (string, error) {
+	var day string
+	err := u.tx.QueryRow(ctx, `SELECT coalesce((SELECT business_date::text
+		FROM organization.department_management_cutover WHERE instance_id=$1),'')`, u.instance).Scan(&day)
+	return day, err
+}
+
 // publishDepartmentManagement stores the new immutable policy revisions and
 // updates the derived dates in the same transaction as the department receipt.
 // It uses the full relation closure already locked by the write planner.

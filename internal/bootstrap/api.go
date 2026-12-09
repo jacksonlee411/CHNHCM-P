@@ -530,10 +530,10 @@ func strictShape(raw []byte, t reflect.Type) bool {
 			if t.Name() == "CountryChangesInput" && !slices.Contains([]string{"name", "nameEn", "phoneCode"}, key) {
 				return false
 			}
-			if t.Name() == "DepartmentChangesInput" && !slices.Contains([]string{"name", "shortName", "managementBuId", "parentDepartmentId"}, key) {
+			if t.Name() == "DepartmentChangesInput" && !slices.Contains([]string{"name", "shortName", "managementBuId", "managementMode", "parentDepartmentId"}, key) {
 				return false
 			}
-			if (key == "name" || t.Name() == "DepartmentChangesInput" && key == "managementBuId") && string(v) == "null" {
+			if (key == "name" || t.Name() == "DepartmentChangesInput" && (key == "managementBuId" || key == "managementMode")) && string(v) == "null" {
 				return false
 			}
 			if !strictShape(v, t.Elem()) {

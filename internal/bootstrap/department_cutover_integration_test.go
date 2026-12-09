@@ -202,3 +202,73 @@ func TestDepartmentAdoptedTransferPublishesInheritedPeriods(t *testing.T) {
 	}
 	reader.call("GET", path(child)+"?sourceVersion="+child["sourceVersion"].(string), nil, "", 404)
 }
+
+func TestDepartmentCreateInheritsAndReturnsToParentManagement(t *testing.T) {
+	f := fresh(t)
+	admin := f.login("admin", f.password)
+	makeBU := func(code string) string {
+		return admin.call("POST", "/api/v1/business-units", createBody(code, "2020-01-01"), foundation.NewID(), 201)["buId"].(string)
+	}
+	a, b, c := makeBU("INHERIT_A"), makeBU("INHERIT_B"), makeBU("INHERIT_C")
+	rootBody := departmentCreateBody("INHERIT_ROOT", a)
+	rootBody["managementMode"] = "designated"
+	root := admin.call("POST", "/api/v1/departments", rootBody, foundation.NewID(), 201)
+	path := func(receipt map[string]any) string { return "/api/v1/departments/" + receipt["departmentId"].(string) }
+	change := func(receipt map[string]any, day string, fields map[string]any) map[string]any {
+		return map[string]any{
+			"expectedSourceVersion": receipt["sourceVersion"], "anchorRecordId": receipt["targetRecordId"],
+			"effectiveDate": day, "operationType": "CHANGE", "operationReason": "ORGANIZATION_REASSIGNMENT", "changes": fields,
+		}
+	}
+	admin.call("POST", path(root)+"/records", change(root, "2026-06-01", map[string]any{"managementBuId": b}), foundation.NewID(), 201)
+	parentLookup := map[string]any{"context": map[string]any{"mode": "create", "effectiveDate": "2026-07-01"}, "q": "INHERIT_ROOT", "pageSize": 20}
+	p := admin.call("POST", "/api/v1/departments/references/parents", parentLookup, "", 200)
+	if items := p["items"].([]any); len(items) != 1 || items[0].(map[string]any)["id"] != root["departmentId"] {
+		t.Fatalf("parent-first lookup: %v", p)
+	}
+	buLookup := map[string]any{
+		"context": map[string]any{"mode": "create", "effectiveDate": "2026-07-01", "managementMode": "inherit", "parentDepartmentId": root["departmentId"]},
+		"page":    1, "pageSize": 20,
+	}
+	buLabel := admin.call("POST", "/api/v1/departments/references/business-units", buLookup, "", 200)
+	if ref, ok := buLabel["selectedReference"].(map[string]any); !ok || ref["id"] != b {
+		t.Fatalf("expected the parent's BU at the proposed date: %v", buLabel)
+	}
+	childBody := departmentCreateBody("INHERIT_DEFAULT", "")
+	delete(childBody, "managementBuId")
+	childBody["parentDepartmentId"] = root["departmentId"]
+	childBody["effectiveDate"] = "2026-07-01"
+	child := admin.call("POST", "/api/v1/departments", childBody, foundation.NewID(), 201)
+	check := func(url, want string, mode string) {
+		t.Helper()
+		record := admin.call("GET", url, nil, "", 200)["selectedRecord"].(map[string]any)
+		if record["managementBuId"] != want || record["managementMode"] != mode {
+			t.Fatalf("wrong actual BU or mode at %s: %v", url, record)
+		}
+	}
+	check(path(child), b, "inherit")
+
+	explicitBody := departmentCreateBody("INHERIT_EXPLICIT", c)
+	explicitBody["managementMode"] = "designated"
+	explicitBody["parentDepartmentId"] = root["departmentId"]
+	explicitBody["effectiveDate"] = "2026-07-01"
+	explicit := admin.call("POST", "/api/v1/departments", explicitBody, foundation.NewID(), 201)
+	check(path(explicit), c, "designated")
+	input := change(explicit, "2026-08-01", map[string]any{"managementMode": "inherit"})
+	input["action"] = "ADD"
+	admin.call("POST", path(explicit)+"/preview", input, "", 200)
+	delete(input, "action")
+	result := admin.call("POST", path(explicit)+"/records", input, foundation.NewID(), 201)
+	check(path(explicit), b, "inherit")
+	check(path(explicit)+"?sourceVersion="+explicit["sourceVersion"].(string), c, "designated")
+	for day, want := range map[string]string{"2026-07-31": c, "2026-08-01": b} {
+		var actual, owner string
+		err := f.admin.QueryRow(f.ctx, `SELECT actual_bu::text,specifying_department::text
+			FROM organization.department_management_period WHERE instance_id=$1 AND department_id=$2
+			AND daterange(start_on,end_before,'[)') @> $3::date`, f.instance, result["departmentId"], day).Scan(&actual, &owner)
+		must(t, err)
+		if actual != want || day == "2026-08-01" && owner != root["departmentId"] {
+			t.Fatalf("wrong inherited management on %s: %s/%s", day, actual, owner)
+		}
+	}
+}

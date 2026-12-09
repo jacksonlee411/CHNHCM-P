@@ -24,6 +24,11 @@ func (p ReferencePolicy) Apply(v Data, patch *Patch) (Data, error) {
 				return v, Fault("M02_INVALID_INPUT", key, "管理业务单元必填")
 			}
 			v.specifyBU(*x)
+		case "managementMode":
+			if x == nil || ManagementMode(*x) != ManagementInherited && ManagementMode(*x) != ManagementDesignated {
+				return v, Fault("M02_INVALID_INPUT", "managementBuId", "请选择管理归属方式")
+			}
+			v.ManagementMode = ManagementMode(*x)
 		case "parentDepartmentId":
 			v.Parent = ""
 			if x != nil {

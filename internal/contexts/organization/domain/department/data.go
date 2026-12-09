@@ -126,6 +126,13 @@ func (p Policy) Apply(d Data, patch *Patch) (Data, error) {
 				return d, Fault("M02_INVALID_INPUT", "changes.managementBuId", "管理业务单元不能为空")
 			}
 			d.specifyBU(s)
+		case "managementMode":
+			switch ManagementMode(s) {
+			case ManagementInherited, ManagementDesignated:
+				d.ManagementMode = ManagementMode(s)
+			default:
+				return d, Fault("M02_INVALID_INPUT", "changes.managementBuId", "请选择管理业务单元的归属方式")
+			}
 		case "parentDepartmentId":
 			d.Parent = s
 		default:
