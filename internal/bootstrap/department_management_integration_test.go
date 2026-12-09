@@ -92,7 +92,7 @@ func TestDepartmentManagementCandidateAndActualHistory(t *testing.T) {
 		}
 	})
 	t.Run("create-right-belongs-to-the-bu-the-department-will-use", func(t *testing.T) {
-		clerk := f.login("reader", f.password)
+		clerk := f.login("reader", f.readPassword)
 		_, e := f.admin.Exec(f.ctx, `INSERT INTO access.subject_grant
 			(instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields)
 			VALUES($1,$2,$3,'bu',$4,'department.create',ARRAY[]::text[],
