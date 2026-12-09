@@ -17,6 +17,7 @@ type Principal struct {
 }
 type Grant struct {
 	ID          string
+	HRService   *HRServiceSelection
 	Attribution *PayrollScope
 	ScopeKind   string
 	ScopeID     string
@@ -28,6 +29,10 @@ type Intent struct {
 	// PermissionOnly asks for the allow/deny outcome and no field projection.
 	// A command can then survive expiry of rights it never used in its result.
 	Attribution                     *PayrollAttribution
+	HRService                       *HRServiceUse
+	HRServiceObject                 *HRServiceObject
+	UnregisteredService             *HRServiceUnregisteredReport
+	ReportDay                       string
 	PermissionOnly                  bool
 	PayrollAssignment, PayrollGroup string
 	PositionID                      string

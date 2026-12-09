@@ -1,3 +1,5 @@
+import { HRManagementList, HRManagementRecord } from '../features/organization/HRManagementCatalog';
+import { hrCatalogContext, hrCatalogItems } from '../features/organization/hrManagementApi';
 import { RaiseCreate, RaiseSheet, raisePath } from '../features/compensation/RaiseCycles';
 import { BonusList, BonusSheet, bonusTitle, bonusPath } from '../features/compensation/BonusCycles';
 import { SharedMappings, mappingItem } from '../features/payroll/SharedMappings';
@@ -118,7 +120,9 @@ export function App() {
   if(recruiting.data?.canRead)sections.push({label:'招聘',items:[{label:'招聘录用',path:offerPath}]});
   const personnelApp:NavigationApp={id:'personnel',label:'人员',path:sections.length?undefined:person.path,sections};
   const onAddressTypes = location.pathname === person.addressTypePath || location.pathname.startsWith(person.addressTypePath + '/');
-  const settingsSections = [...baseSettingsApp.sections];
+  const hrCatalog = person.useRead(session ? session.instanceId+session.subjectId+securitySection : undefined,hrCatalogContext,'fresh');
+  const settingsSections = baseSettingsApp.sections.map(section => section.label === '组织配置' && hrCatalog.data?.canRead
+    ? {...section, items: [...section.items, ...hrCatalogItems.map(({label,path})=>({label,path}))]} : section);
   if (personAccess.data?.canReadAddressTypes) {
     settingsSections.push({label: '人员配置', items: [{label: '地址类型', path: person.addressTypePath}]});
   }
@@ -141,7 +145,7 @@ export function App() {
   if(payroll.data?.read || payrollSetup.length)apps.splice(apps.length-1,0,payrollApp);
   useEffect(() => {
     if (!session) document.title = "登录 · CHNHCM";
-    else if (!catalogPage && !bonusPage && !payrollPage && !securityPage && !onAddressTypes && !personPage && !compensationPage && !location.pathname.startsWith("/settings/staffing/") && !location.pathname.startsWith(LEGAL_ENTITY_PATH) && !location.pathname.startsWith(LOCATION_PATH) && !location.pathname.startsWith(BU_PATH) && !location.pathname.startsWith(DEPARTMENT_PATH) && !location.pathname.startsWith(COUNTRY_PATH) && !location.pathname.startsWith(GEOAREA_PATH) && !location.pathname.startsWith(ENTERPRISE_PATH) && location.pathname !== "/") document.title = "页面不存在 · CHNHCM";
+    else if (!hrCatalogItems.some(item => location.pathname === item.path || location.pathname.startsWith(item.path + '/')) && !catalogPage && !bonusPage && !payrollPage && !securityPage && !onAddressTypes && !personPage && !compensationPage && !location.pathname.startsWith("/settings/staffing/") && !location.pathname.startsWith(LEGAL_ENTITY_PATH) && !location.pathname.startsWith(LOCATION_PATH) && !location.pathname.startsWith(BU_PATH) && !location.pathname.startsWith(DEPARTMENT_PATH) && !location.pathname.startsWith(COUNTRY_PATH) && !location.pathname.startsWith(GEOAREA_PATH) && !location.pathname.startsWith(ENTERPRISE_PATH) && location.pathname !== "/") document.title = "页面不存在 · CHNHCM";
   }, [session, location.pathname]);
   const sessionRef = useRef(session); sessionRef.current = session;
   const [loading, setLoading] = useState(true);
@@ -337,6 +341,8 @@ export function App() {
             {staffingKinds.map(kind=><Route key={`${kind}-detail`} path={`${staffingPaths[kind]}/:id`} element={kind === "position" && invalidHierarchyLink ? missingPage : <SourceRoute allow={kind === "position" ? ["sourceVersion","structureVersion"] : ["sourceVersion"]}><StaffingDetail key={kind} kind={kind} session={session}/></SourceRoute>}/>)}
             <Route path="/" element={<Navigate to={BU_PATH} replace />} />
             <Route path={person.addressTypePath + "/:typeId?"} element={<AddressTypes key={session.instanceId+session.subjectId} session={session}/>} />
+            {hrCatalogItems.map(menu=><Route key={menu.kind} path={menu.path} element={<HRManagementList key={menu.kind} menu={menu} session={session}/>}/>)}
+            {hrCatalogItems.map(menu=><Route key={menu.kind+'-record'} path={menu.path+'/:id'} element={<SourceRoute allow={['sourceVersion']}><HRManagementRecord key={location.pathname+location.search} menu={menu} session={session}/></SourceRoute>}/>)}
             <Route path={BU_PATH} element={<BusinessUnitList />} />
             <Route path={GEOAREA_PATH} element={<GeoAreaList />} /><Route path={`${GEOAREA_PATH}/:id`} element={<GeoAreaDetail session={session} />} /><Route path={ENTERPRISE_PATH} element={<EnterpriseEntry />} /><Route path={`${ENTERPRISE_PATH}/:id`} element={<EnterpriseDetail session={session} />} /><Route path={COUNTRY_PATH} element={<CountryList />} />
             <Route path={`${COUNTRY_PATH}/:id`} element={<CountryDetail session={session} />} />

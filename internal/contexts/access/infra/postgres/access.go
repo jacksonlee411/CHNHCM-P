@@ -24,16 +24,17 @@ import (
 )
 
 type Store struct {
-	PayrollDirectory  access.PayrollDirectory
-	PayDirectories    map[string]access.ScopeDirectory
-	DepartmentLineage func(context.Context, string, string) ([]string, error)
-	GrantPeople       access.GrantPeople
-	GrantTerms        access.GrantTerms
-	Targets           access.TargetDirectory
-	EnterpriseID      func(context.Context) (string, error)
-	Pool              *pgxpool.Pool
-	Instance          string
-	AfterLogout       func(context.Context, access.Principal)
+	HRServiceDirectory access.HRServiceDirectory
+	PayrollDirectory   access.PayrollDirectory
+	PayDirectories     map[string]access.ScopeDirectory
+	DepartmentLineage  func(context.Context, string, string) ([]string, error)
+	GrantPeople        access.GrantPeople
+	GrantTerms         access.GrantTerms
+	Targets            access.TargetDirectory
+	EnterpriseID       func(context.Context) (string, error)
+	Pool               *pgxpool.Pool
+	Instance           string
+	AfterLogout        func(context.Context, access.Principal)
 }
 type guard struct {
 	requestContext       context.Context

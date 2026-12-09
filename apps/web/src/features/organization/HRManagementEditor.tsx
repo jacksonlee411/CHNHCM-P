@@ -1,0 +1,99 @@
+import { useRef, useState } from 'react';
+import { Alert, Autocomplete, Button, Stack, TextField, Typography } from '@mui/material';
+import { useNavigate } from 'react-router-dom';
+import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
+import { RecordPage, UnsavedChangesDialog } from '@chnhcm/ui';
+import { useDraftExit } from '../../shared/dated/useDraftExit';
+import { message, useRead } from '../../shared/useRead';
+import { actionNames, catalogReceipt, catalogSave, listCatalog, type CatalogMenu, type CatalogAction, type CatalogCommand, type CatalogRow } from './hrManagementApi';
+
+type Props = {
+  menu:CatalogMenu; session:Models['Principal']; action:CatalogAction; item?:Models['HRManagementDetail'];
+  row?:Models['HRManagementRow']; context:Models['HRManagementContext']; back:string; onClose:()=>void; afterSave:()=>void;
+};
+
+function ParentField({day,selected,onSelect}:{day:string;selected:CatalogRow|null;onSelect:(v:CatalogRow|null)=>void}) {
+  const [query,setQuery]=useState('');
+  const read=useRead(day&&day+'|'+query,async()=>{
+    const choices:CatalogRow[]=[];
+    for(let page=1;;page++){
+      const list=await listCatalog('areas',{businessAt:day,search:query,page,pageSize:100});
+      choices.push(...list.items.filter(v=>v.active));
+      if(page*100>=list.total) return choices;
+    }
+  },'fresh');
+  return <><Autocomplete options={read.data || []} value={selected} filterOptions={v=>v}
+    loading={!!day&&!read.data&&!read.error} noOptionsText="没有可选的所属范围"
+    onChange={(_,value)=>onSelect(value)} isOptionEqualToValue={(a,b)=>a.id===b.id}
+    onInputChange={(_,text,reason)=>{if(reason==='input'||reason==='clear')setQuery(text);}}
+    getOptionLabel={v=>v.code+' · '+v.name}
+    renderInput={p=><TextField {...p} label="所属范围" required/>}/>
+    {read.error&&<Alert severity="error">{read.error}</Alert>}</>;
+}
+
+export function HRManagementEditor({menu,session,action,item,row,context,back,onClose,afterSave}:Props) {
+  const creating=action==='create',correcting=action==='correct',deleting=action==='delete';
+  const showName=creating||correcting||action==='add';
+  const navigate=useNavigate();
+  const originalDay=creating?context.defaultFirstDay:correcting?row?.from||'':context.businessAt;
+  const originalName=creating?'':row?.name||'';
+  const [day,setDay]=useState(originalDay),[code,setCode]=useState(''),[name,setName]=useState(originalName);
+  const [parent,setParent]=useState<CatalogRow|null>(null);
+  const [error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [unknown,setUnknown]=useState(false);
+  const request=useRef<CatalogCommand|null>(null),sending=useRef(false),saved=useRef(false);
+  const cancel=()=>{if(creating)void navigate(back);else onClose();};
+  const dirty=code!==''||name!==originalName||day!==originalDay||!!parent||busy||unknown;
+  const exit=useDraftExit(dirty,()=>saved.current,()=>{saved.current=true;});
+  const success=(receipt:Models['HRManagementReceipt'])=>{
+    saved.current=true;
+    afterSave();
+    const [_,backQuery]=back.split('?');
+    void navigate(menu.path+'/'+receipt.id+(backQuery?'?back='+encodeURIComponent(backQuery):''),{replace:creating});
+  };
+  const makeCommand=():CatalogCommand=>({
+    requestId:crypto.randomUUID(),action,
+    ...(creating?{code,parentId:parent?.id}:{id:item?.id,expectedVersion:item?.sourceVersion}),
+    ...((correcting||deleting)&&{recordId:row?.recordId,revision:row?.revision}),
+    ...(!deleting&&{effectiveDate:day}),...(showName&&{name}),
+  });
+  const save=async()=>{
+    if(sending.current)return;
+    sending.current=true;setBusy(true);setError('');
+    const current=sessionGuard(),body=request.current||makeCommand();
+    request.current=body;
+    try{
+      let receipt:Models['HRManagementReceipt']|undefined;
+      if(unknown) {
+        try{receipt=await catalogReceipt(body.requestId);}
+        catch(e){if(!(e instanceof ApiError&&e.status===404))throw e;}
+      }
+      if(!receipt&&current())receipt=await catalogSave(menu.kind,body,session.csrf);
+      if(current()&&receipt)success(receipt);
+    }catch(e){
+      if(current()){
+        const uncertain=!(e instanceof ApiError)||e.status>=500;
+        setUnknown(uncertain);
+        if(!uncertain)request.current=null;
+        setError(uncertain?'保存结果尚未确认，请核对原请求。':message(e));
+      }
+    }finally{sending.current=false;if(current())setBusy(false);}
+  };
+  const title=actionNames[action]+(creating?menu.label:'');
+  return <RecordPage identity={<Typography component="h1" variant="h6">{title}</Typography>}
+    bodyLabel={title} ready busy={busy} formActionsAfterBody
+    actions={<><Button variant="contained" type="submit" form="hr-catalog-form" disabled={busy}>
+      {unknown?'核对原请求':deleting?'删除此记录':'保存'}</Button><Button disabled={busy} onClick={()=>exit.request(cancel)}>取消</Button></>}
+    notices={error&&<Alert severity="error">{error}</Alert>}>
+    <Stack component="form" id="hr-catalog-form" spacing={2} sx={{maxWidth:640,p:3}}
+      onSubmit={e=>{e.preventDefault();void save();}}>
+      <TextField label="编码" value={creating?code:item?.code||''} required disabled={!creating||unknown||busy} onChange={e=>setCode(e.target.value)}/>
+      {showName?<TextField label="名称" value={name} required disabled={unknown||busy} onChange={e=>setName(e.target.value)}/>:<Typography>{row?.name}</Typography>}
+      {!deleting&&<TextField label="生效日期" type="date" slotProps={{inputLabel:{shrink:true}}} value={day} required disabled={unknown||busy}
+        onChange={e=>{setDay(e.target.value);setParent(null);}}/>}
+      {menu.kind==='subareas'&&(creating&&!busy&&!unknown?<ParentField day={day} selected={parent} onSelect={setParent}/>:<Typography>所属范围　{item?.parentCode||parent?.code}</Typography>)}
+      {deleting&&<Typography>删除 {row?.from} 生效的「{row?.name}」记录</Typography>}
+    </Stack>
+    <UnsavedChangesDialog {...exit.dialog} pending={busy||unknown}/>
+  </RecordPage>;
+}

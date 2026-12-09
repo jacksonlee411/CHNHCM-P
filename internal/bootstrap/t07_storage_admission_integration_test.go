@@ -133,6 +133,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"released_offer_114", "00114", nil},
 		{"released_offer_113", "00113", nil},
 		{"released_offer_112", "00112", nil},
 		{"assignment_policy_on_worktime", "00089", []string{"00093"}},
@@ -495,6 +496,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"mutable_award_offer_confirmation", `ALTER TABLE compensation.award_offer_confirmation DISABLE TRIGGER immutable_offer_confirmation`, `ALTER TABLE compensation.award_offer_confirmation ENABLE TRIGGER immutable_offer_confirmation`},
 		{"missing_accepted_revision", `ALTER TABLE compensation.award_accepted_offer_source RENAME COLUMN accepted_revision TO hidden_revision`, `ALTER TABLE compensation.award_accepted_offer_source RENAME COLUMN hidden_revision TO accepted_revision`},
 		{"award_offer_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=113`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(113,true)`},
+		{"hr_management_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=116`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(116,true)`},
+		{"unsealed_hr_management_members", `ALTER TABLE organization.hr_management_member DISABLE TRIGGER seal_hr_management_member`, `ALTER TABLE organization.hr_management_member ENABLE TRIGGER seal_hr_management_member`},
 		{"group_settlement_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=114`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(114,true)`},
 		{"missing_group_settlement_predecessor", `ALTER FUNCTION access.valid_pre_group_settlement_permission(uuid,text,uuid,text,text[],text[]) RENAME TO hidden_predecessor`, `ALTER FUNCTION access.hidden_predecessor(uuid,text,uuid,text,text[],text[]) RENAME TO valid_pre_group_settlement_permission`},
 		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},

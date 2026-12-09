@@ -25,6 +25,7 @@ import (
 )
 
 type Store struct {
+	HRServiceUsage org.HRManagementUsage
 	EmploymentUses func(context.Context, string, string) ([]staffing.PurposeUse, error)
 	Staffing       staffing.OrganizationDependencies
 	historyCatalog history.Catalog
