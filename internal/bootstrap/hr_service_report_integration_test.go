@@ -259,6 +259,60 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	if wide.call("GET", base+"/requests/"+empty, nil, "", 200)["snapshotId"] != zero || wide.call("GET", base+"/snapshots/"+zero, nil, "", 200)["assignments"] != float64(0) {
 		t.Fatal("空发布原件未保存")
 	}
+	// A different reader must cover every original extent. The filter text and
+	// the empty member set grant no authorization of their own.
+	peerID := m.create("report-saved-reader", db.instance, pass)
+	grant(peerID, sumRole, &tree)
+	grant(peerID, origRole, &hq)
+	peer := m.login("report-saved-reader", pass)
+	readZero := func(user *browser, id string, status int) {
+		t.Helper()
+		v := user.call("GET", base+"/snapshots/"+id, nil, "", status)
+		if status == 200 && (v["assignments"] != float64(0) || v["people"] != float64(0) || v["filter"].(M)["person"] != "无匹配合成人员") {
+			t.Fatalf("零行原件或原筛选未恢复 %v", v)
+		}
+	}
+	readZero(peer, zero, 403)
+	grant(peerID, origRole, &east)
+	readZero(peer, zero, 403)
+	grant(directID, pubRole, &east)
+	directZero := direct.call("POST", base+"/snapshots", q, f.NewID(), 200)["snapshotId"].(string)
+	readZero(peer, directZero, 200)
+	childPublisher := m.create("report-child-publisher", db.instance, pass)
+	grant(childPublisher, sumRole, &child)
+	grant(childPublisher, pubRole, &child)
+	childZero := m.login("report-child-publisher", pass).call("POST", base+"/snapshots", q, f.NewID(), 200)["snapshotId"].(string)
+	readZero(peer, childZero, 403)
+	grant(peerID, origRole, &child)
+	readZero(peer, childZero, 200)
+	readZero(peer, zero, 403)
+	grant(peerID, origRole, &tree)
+	readZero(peer, zero, 200)
+	genGrant := grant(peerID, expRole, &tree)
+	emptyExportKey := f.NewID()
+	emptyExport := peer.call("POST", base+"/snapshots/"+zero+"/exports", M{"purpose": "核对零任职报告"}, emptyExportKey, 200)["exportId"].(string)
+	readEmptyFile := func(want int) {
+		t.Helper()
+		res, err := peer.client.Get(db.server.URL + base + "/exports/" + emptyExport + "/file")
+		must(t, err)
+		defer res.Body.Close()
+		data, err := io.ReadAll(res.Body)
+		must(t, err)
+		if res.StatusCode != want || want == 200 && (strings.Count(string(data), "\r\n") != 1 || !strings.HasPrefix(string(data), "人员编号,")) {
+			t.Fatalf("空快照原文件 HTTP %d，期望 %d", res.StatusCode, want)
+		}
+	}
+	readEmptyFile(403)
+	dlGrant := grant(peerID, dlRole, &tree)
+	revoke(peerID, genGrant)
+	peer.call("POST", base+"/snapshots/"+zero+"/exports", M{"purpose": "再次导出"}, f.NewID(), 403)
+	if peer.call("GET", base+"/export-requests/"+emptyExportKey, nil, "", 200)["exportId"] != emptyExport {
+		t.Fatal("零行导出在撤生成权后无法按原请求找回")
+	}
+	readEmptyFile(200)
+	revoke(peerID, dlGrant)
+	readEmptyFile(403)
+	t.Logf("具名零快照：整棵 %s、本级 %s、上海 %s；他人按各自现权重开，导出 %s 请求 %s 按独立下载权复验", zero, directZero, childZero, emptyExport, emptyExportKey)
 	// A genuine unregistered term must simultaneously meet the original read and the
 	// object-scoped duties. A named service grant by itself must never count it.
 	unreg := b.call("POST", "/api/v1/persons", M{"submissionId": f.NewID(), "name": "报表未登记合成人", "primaryDocument": M{"kind": "passport", "number": "TEST-REPORT-UNREGISTERED"}}, "", 200)["id"].(string)
@@ -298,6 +352,9 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	if crossed == nil || cross.call("GET", base+"/requests/"+emptyKey, nil, "", 200)["snapshotId"] != crossed {
 		t.Fatal("同份未登记任期交集未支持空发布")
 	}
+	put(newHire["employment"].(string), "", "assign", day(0), "", east)
+	cross.call("GET", base+"/requests/"+emptyKey, nil, "", 403)
+	t.Logf("日常原范围的同份未登记任期 %s，零行原件 %s，实际指派后原请求 %s 复核为 403", unregTerm, crossed, emptyKey)
 	revoke(wideID, granted[pubRole])
 	if wide.call("GET", base+"/requests/"+key, nil, "", 200)["snapshotId"] != rid {
 		t.Fatal("仅撤发布权后未按原件读权找回")

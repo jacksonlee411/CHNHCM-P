@@ -5,13 +5,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/csv"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	app "chnhcm.local/chnhcm/internal/contexts/analytics/application"
 	r "chnhcm.local/chnhcm/internal/contexts/analytics/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -21,15 +21,14 @@ import (
 
 type header struct {
 	r.Receipt
-	q                 r.Filter
-	publisher, metric string
-	size              int
-	scope             []byte
+	q                r.Filter
+	metric           string
+	size, scopeCount int
 }
 
 func (u *inquiry) load(key string, byRequest bool) (h header, err error) {
-	stmt := `SELECT h.report_id,receipt.request_id,h.published_at,h.publisher,h.reported_on::text,h.use_mode,h.person_filter,
-		h.bu_filter,h.area_filter,h.subarea_filter,h.scope_filter,h.metric_version,h.member_count,h.scope_digest
+	stmt := `SELECT h.report_id,receipt.request_id,h.published_at,h.reported_on::text,h.use_mode,h.person_filter,
+		h.bu_filter,h.area_filter,h.subarea_filter,h.scope_filter,h.metric_version,h.member_count,h.scope_count
 		FROM analytics.hr_report h JOIN analytics.hr_report_receipt receipt USING(instance_id,report_id)
 		WHERE h.instance_id=$1`
 	args := []any{u.instance, key}
@@ -39,7 +38,7 @@ func (u *inquiry) load(key string, byRequest bool) (h header, err error) {
 	} else {
 		stmt += " AND h.report_id=$2"
 	}
-	err = u.tx.QueryRow(u.ctx, stmt, args...).Scan(&h.ID, &h.Request, &h.At, &h.publisher, &h.q.ReportDay, &h.q.Mode, &h.q.Person, &h.q.BU, &h.q.Area, &h.q.Subarea, &h.q.Scope, &h.metric, &h.size, &h.scope)
+	err = u.tx.QueryRow(u.ctx, stmt, args...).Scan(&h.ID, &h.Request, &h.At, &h.q.ReportDay, &h.q.Mode, &h.q.Person, &h.q.BU, &h.q.Area, &h.q.Subarea, &h.q.Scope, &h.metric, &h.size, &h.scopeCount)
 	return
 }
 func missingOriginal(err error) error {
@@ -47,31 +46,6 @@ func missingOriginal(err error) error {
 		return missing()
 	}
 	return err
-}
-
-// An empty report has no saved row against which to recheck the original scope.
-// Only its publisher can reopen these filters, while retaining the publication's scoped duties.
-func (u *inquiry) emptyScope() []byte {
-	var grants []string
-	for _, g := range u.guard.Grants() {
-		if g.Action != summary && g.Action != publish && g.Action != "hrservice.report.bydate" && g.Action != "employment.read" {
-			continue
-		}
-		b, _ := json.Marshal(g)
-		grants = append(grants, string(b))
-	}
-	slices.Sort(grants)
-	sum := sha256.Sum256([]byte(strings.Join(grants, "\n")))
-	return sum[:]
-}
-func (u *inquiry) guardSaved(h header, action string) error {
-	if err := u.require(action, reference(h.q)); err != nil {
-		return err
-	}
-	if h.size == 0 && (h.publisher != u.guard.Principal().ID || !bytes.Equal(h.scope, u.emptyScope())) {
-		return denied()
-	}
-	return nil
 }
 
 func null(value string) any {
@@ -107,14 +81,30 @@ func (u *inquiry) publish(key string, q r.Filter) (r.Receipt, error) {
 	if err != nil {
 		return r.Receipt{}, err
 	}
+	var scopes []a.HRServiceReportScope
+	if len(members) == 0 {
+		scopes, err = u.publicationScopes(q)
+		if err != nil {
+			return r.Receipt{}, err
+		}
+	}
 	out := r.Receipt{ID: f.NewID(), Request: key}
 	actor := u.guard.Principal().ID
 	err = u.tx.QueryRow(u.ctx, `INSERT INTO analytics.hr_report
-		(instance_id,report_id,publisher,reported_on,use_mode,person_filter,bu_filter,area_filter,subarea_filter,scope_filter,metric_version,member_count,scope_digest)
+		(instance_id,report_id,publisher,reported_on,use_mode,person_filter,bu_filter,area_filter,subarea_filter,scope_filter,metric_version,member_count,scope_count)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING published_at`,
-		u.instance, out.ID, actor, q.ReportDay, q.Mode, q.Person, q.BU, q.Area, q.Subarea, q.Scope, r.MetricVersion, len(members), u.emptyScope()).Scan(&out.At)
+		u.instance, out.ID, actor, q.ReportDay, q.Mode, q.Person, q.BU, q.Area, q.Subarea, q.Scope, r.MetricVersion, len(members), len(scopes)).Scan(&out.At)
 	if err != nil {
 		return r.Receipt{}, err
+	}
+	for i, scope := range scopes {
+		_, err = u.tx.Exec(u.ctx, `INSERT INTO analytics.hr_report_scope
+			(instance_id,report_id,scope_count,ordinal,enterprise_id,scope_kind,scope_id,subarea_id,include_subareas,person_id,employer_id)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, u.instance, out.ID, len(scopes), i+1, scope.EnterpriseID, scope.Kind, scope.ScopeID,
+			null(scope.SubareaID), scope.IncludeSubareas, null(scope.PersonID), null(scope.EmployerID))
+		if err != nil {
+			return r.Receipt{}, err
+		}
 	}
 	for i, m := range members {
 		_, err = u.tx.Exec(u.ctx, `INSERT INTO analytics.hr_report_member
@@ -166,9 +156,12 @@ func (u *inquiry) checkReceipt(h header, handling, read string) error {
 
 func (u *inquiry) checkedRows(h header, actions ...string) ([]r.Member, error) {
 	for _, action := range actions {
-		if err := u.guardSaved(h, action); err != nil {
+		if err := u.require(action, reference(h.q)); err != nil {
 			return nil, err
 		}
+	}
+	if h.size == 0 {
+		return nil, u.checkEmptyScopes(h, actions)
 	}
 	rows, err := u.tx.Query(u.ctx, `SELECT person_id,person_name,person_number,employment_id,assignment_id,coalesce(adopted_bu::text,''),bu_code,
 		term_version,founding_action,founding_revision,source_kind,coalesce(service_record::text,''),coalesce(service_revision::text,''),coalesce(service_version::text,''),

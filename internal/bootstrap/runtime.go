@@ -908,7 +908,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_management_item','hr_management_revision','hr_management_publication','hr_management_member','hr_management_head']) rel
             WHERE (116=ANY(versions)) <> (to_regclass('organization.' || rel) IS NOT NULL))
-          AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_report','hr_report_member','hr_report_receipt','hr_report_export']) AS tbl(name)
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_report','hr_report_member','hr_report_receipt','hr_report_export','hr_report_scope']) AS tbl(name)
             WHERE (122=ANY(versions))<>(to_regclass('analytics.'||tbl.name) IS NOT NULL)
                OR (122=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('analytics.'||tbl.name)
                   AND tgname='immutable_original' AND tgenabled='O' AND tgfoid=to_regprocedure('analytics.protect_report_original()')))

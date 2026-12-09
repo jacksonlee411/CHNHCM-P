@@ -28,6 +28,8 @@ X06 在枚举报告行前调用 `HRServiceReportEntryAllowed` 核当前企业及
 
 发布快照使用 `hrservice.report.publish`。即使筛选结果为空，入口也要能证明 `servicePublication` 的发布读写权与 `serviceCount` 的汇总读权覆盖共同范围。日常模式下，若发布限某人、汇总限某用人单位，可在写事务内用 `HRServiceReportTermAt` 和 `HRServiceAt` 取同一份办理日有效且明确未登记的任期，经 `HRServiceReportEntryAllowed(..., terms...)` 交 X03 核原任职读权及两项职责。该任期须同时属于获授的人员和用人单位。分别取自两份任期的人员、用人单位不能证明交集。[X03 发布入口](https://github.com/jacksonlee411/CHNHCM-P/blob/ce8acdaaf02f8f98d31aaf1e3026268bdce54543/internal/contexts/access/public/hr_service.go) · [M04 指定日任期原件](https://github.com/jacksonlee411/CHNHCM-P/issues/127#issuecomment-7536408046)
 
+零任职快照在同一发布事务内保存 X03 返回的全部原范围和查询条件。具名范围分别保存直归上层、上层含子范围或指定子范围的身份；日常的人员与用人单位交集保留同一份任期、人员和用人单位号。按号重开、读名单、生成导出和下载时，分别用本次动作复核全部原范围。交叉职责重新从 M04 读取同一任期的办理日原件，依赖失效时拒绝办理并保留原回执。另一位经办人有相同范围的相应用途时可以读原件。[X03 原范围合同](../x03/028-local-account-and-authorization.md) · [F 的接口与实库对照](https://github.com/jacksonlee411/CHNHCM-P/issues/124#issuecomment-7545438238)
+
 用于证明交集的任期不自动计入报告。每份纳入的任期均须命中报告筛选，并通过同一发布动作的逐份判权。专门按报告日服务范围发布时，发布、汇总及按报告日统计三项职责须在报告日的服务范围相交，办理日的未登记任期不能替代这项检查。发布检查、快照及成功回执在同一写事务完成。授权通过但筛选结果为空时，按成功请求号应查到一份零任职、零人的快照和一份成功回执。无交集或无法证明交集时拒绝发布，两者均为零份。[F 的修订与用例](https://github.com/jacksonlee411/CHNHCM-P/issues/128#issuecomment-7536451338)
 
 发布时固定报告日期、指标版本、筛选条件、任职采用的 BU 及服务归属的来源身份与修订。报告回看和下钻按该次采用的原件及当前授权办理。权利收窄后，按原来源重新计算可见合计，或拒绝读取。仅获汇总者可以读取获准的合计，不能取名单或文件。导出记录绑定报告及导出用途；凭旧快照号、明细号、导出号或下载号重新进入均重新判权。旧文件含已撤权数据时拒绝下载。[X06 快照、导出和原件](../../architecture/target/modules/x06.md)
