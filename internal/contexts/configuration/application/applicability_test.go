@@ -1,6 +1,7 @@
 package application
 
 import (
+	"slices"
 	"testing"
 
 	config "chnhcm.local/chnhcm/internal/contexts/configuration/public"
@@ -81,6 +82,50 @@ func TestPlanHRServiceApplicability319(t *testing.T) {
 			}
 			if got := Evaluate(policy, tc.facts); got.Status != tc.want {
 				t.Fatalf("got %+v, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// A missing fact is useful only if changing it can change plan eligibility.
+func TestOnlyDecisiveMissingFacts319(t *testing.T) {
+	const (
+		east     = "00000000-0000-4000-8000-000000000319"
+		shanghai = "00000000-0000-4000-8000-000000000320"
+		p4       = "00000000-0000-4000-8000-000000000004"
+		p5       = "00000000-0000-4000-8000-000000000005"
+	)
+	grade := func(group, id string) config.Choice { return config.Choice{Group: group, Dimension: "grade", ID: id} }
+	area := func(group string) config.Choice {
+		return config.Choice{Group: group, Dimension: config.HRServiceArea, ID: east}
+	}
+	city := func(group string) config.Choice {
+		return config.Choice{Group: group, Dimension: config.HRServiceSubarea, ID: shanghai}
+	}
+	excludeCity := city("")
+	excludeCity.Exclude = true
+	for _, tc := range []struct {
+		name    string
+		choices []config.Choice
+		want    []string
+	}{
+		{"上层归属被任意归属的职级组覆盖", []config.Choice{grade("A", p5), grade("B", p5), area("B")}, []string{"grade"}},
+		{"两个职级组的并集覆盖地域组", []config.Choice{grade("A", p4), grade("B", p5), grade("C", p4), grade("C", p5), area("C")}, []string{"grade"}},
+		{"不同地区与职级可以各自决定结果", []config.Choice{grade("A", p4), area("A"), grade("B", p5), city("B")}, []string{"grade", config.HRServiceArea}},
+		{"全局排除独立于允许组", []config.Choice{grade("A", p5), grade("B", p5), area("B"), excludeCity}, []string{"grade", config.HRServiceArea}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scope, err := Normalize(config.Scope{Mode: "SELECTED", Choices: tc.choices})
+			if err != nil {
+				t.Fatal(err)
+			}
+			policy := config.Policy{Mode: scope.Mode}
+			for _, choice := range scope.Choices {
+				policy.Members = append(policy.Members, config.Member{Choice: choice})
+			}
+			got := Evaluate(policy, nil)
+			if got.Status != "NEEDS_INFO" || !slices.Equal(got.Missing, tc.want) {
+				t.Fatalf("got %+v, want NEEDS_INFO %v", got, tc.want)
 			}
 		})
 	}

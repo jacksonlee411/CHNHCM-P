@@ -107,6 +107,78 @@ func actualValue(subjects map[string]string, dimension string) scopeValue {
 	return scopeValue{dimension, subjects[dimension]}
 }
 
+// Each remaining dimension must take one of its allowed, non-excluded values.
+type remainingGroup map[string]map[scopeValue]bool
+
+// coversGroup reports whether the union of the alternatives covers every way
+// to match target. A dimension absent from target can take an unlisted value,
+// so alternatives that require that dimension cannot ensure coverage.
+func coversGroup(target remainingGroup, alternatives []remainingGroup) bool {
+	var overlapping []remainingGroup
+	var split string
+	for _, alternative := range alternatives {
+		possible := true
+		var partial string
+		for dimension, allowed := range alternative {
+			values := target[dimension]
+			matches := 0
+			for value := range values {
+				if allowed[value] {
+					matches++
+				}
+			}
+			if matches == 0 {
+				possible = false
+				break
+			}
+			if matches < len(values) {
+				partial = dimension
+			}
+		}
+		if possible {
+			if partial == "" {
+				return true
+			}
+			overlapping = append(overlapping, alternative)
+			split = partial
+		}
+	}
+	if len(overlapping) == 0 {
+		return false
+	}
+	// Several alternatives can cover different values of the same dimension.
+	// Each recursive step fixes one dimension with at least two possible values.
+	subset := maps.Clone(target)
+	for value := range target[split] {
+		subset[split] = map[scopeValue]bool{value: true}
+		if !coversGroup(subset, overlapping) {
+			return false
+		}
+	}
+	return true
+}
+
+func addDecisiveDimensions(missing map[string]bool, groups []remainingGroup) {
+	for _, group := range groups {
+		for dimension := range group {
+			if missing[dimension] {
+				continue
+			}
+			// Varying this fact can break every group that requires it. It
+			// matters if another group cannot always admit the same subjects.
+			var alternatives []remainingGroup
+			for _, other := range groups {
+				if other[dimension] == nil {
+					alternatives = append(alternatives, other)
+				}
+			}
+			if !coversGroup(group, alternatives) {
+				missing[dimension] = true
+			}
+		}
+	}
+}
+
 // A missing fact matters only if resolving it could change the result.
 func Evaluate(p config.Policy, subjects map[string]string) config.Decision {
 	out := config.Decision{Status: "EXCLUDED"}
@@ -118,7 +190,7 @@ func Evaluate(p config.Policy, subjects map[string]string) config.Decision {
 		return out
 	}
 	groups := map[string]map[string][]scopeValue{}
-	unknownExclusion := map[string]bool{}
+	missing := map[string]bool{}
 	excluded := map[scopeValue]bool{}
 	for _, m := range p.Members {
 		dimension := conditionDimension(m.Dimension)
@@ -132,7 +204,7 @@ func Evaluate(p config.Policy, subjects map[string]string) config.Decision {
 				out.Exclusion = &c
 				return out
 			case actual.id == "":
-				unknownExclusion[dimension] = true
+				missing[dimension] = true
 			}
 			continue
 		}
@@ -143,18 +215,24 @@ func Evaluate(p config.Policy, subjects map[string]string) config.Decision {
 	}
 	// Historic exclusion-only scopes allow all subjects except the excluded members.
 	qualified := len(groups) == 0
-	unresolved := map[string]bool{}
+	var possible []remainingGroup
 	for _, name := range slices.Sorted(maps.Keys(groups)) {
 		mismatch := false
-		var unknown []string
+		unknown := remainingGroup{}
 		for dimension, allowed := range groups[name] {
 			value := actualValue(subjects, dimension)
 			if value.id == "" {
-				if !slices.ContainsFunc(allowed, func(candidate scopeValue) bool { return !excluded[candidate] }) {
+				options := map[scopeValue]bool{}
+				for _, candidate := range allowed {
+					if !excluded[candidate] {
+						options[candidate] = true
+					}
+				}
+				if len(options) == 0 {
 					mismatch = true
 					break
 				}
-				unknown = append(unknown, dimension)
+				unknown[dimension] = options
 			} else if !slices.Contains(allowed, value) {
 				mismatch = true
 				break
@@ -167,18 +245,16 @@ func Evaluate(p config.Policy, subjects map[string]string) config.Decision {
 			qualified = true
 			out.MatchedGroups = append(out.MatchedGroups, name)
 		} else {
-			for _, dim := range unknown {
-				unresolved[dim] = true
-			}
+			possible = append(possible, unknown)
 		}
 	}
-	if qualified {
-		unresolved = map[string]bool{}
-	} else if len(unresolved) == 0 {
-		return out
+	if !qualified {
+		if len(possible) == 0 {
+			return out
+		}
+		addDecisiveDimensions(missing, possible)
 	}
-	maps.Copy(unresolved, unknownExclusion)
-	out.Missing = slices.Sorted(maps.Keys(unresolved))
+	out.Missing = slices.Sorted(maps.Keys(missing))
 	out.Status = "ELIGIBLE"
 	if len(out.Missing) > 0 {
 		out.Status = "NEEDS_INFO"
