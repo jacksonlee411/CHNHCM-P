@@ -69,6 +69,7 @@ type Runtime struct {
 	LegalEntity        org.LegalEntityService
 	Enterprise         org.EnterpriseService
 	Location           org.LocationService
+	HRCatalog          org.HRManagementCatalog
 	GeoArea            org.GeoAreaService
 	Instance           string
 	draftCleanupCancel context.CancelFunc
@@ -115,10 +116,13 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	a := &accessdb.Store{Pool: p, Instance: instance}
 	o := &orgdb.Store{Pool: p, Instance: instance, Guard: a.Guard}
 	a.EnterpriseID = o.ManagementEnterpriseID
+	a.HRServiceDirectory = o.HRServiceGrantDirectory
 	st := &staffingdb.Store{Pool: p, Instance: instance, Guard: a.Guard, Organization: o, PositionDirectory: o}
 	st.QuotaPolicies = st.PublishedQuotaPolicies
 
 	o.Staffing = st
+	st.HRServiceDirectory = o
+	o.HRServiceUsage = st
 	people := &persondb.Store{Pool: p, Authorize: a.Personnel, AuthorizeDirectory: a.PersonnelDirectory, ProfileCatalog: o}
 	a.GrantPeople = people.GrantPeople
 	a.GrantTerms = st.GrantTerms
@@ -198,7 +202,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		out.Status, err = payments.SettlementPaymentStatus(ctx, use.Person, use.Period, use.Results, lock)
 		return out, err
 	}
-	runtime := &Runtime{settlement: settlementServices{payrollTimeRead: payroll.CanReadTimeSource, payments: payments, costs: &costdb.Store{Instance: instance}, tax: taxes, contribution: contributions, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
+	runtime := &Runtime{HRCatalog: o, settlement: settlementServices{payrollTimeRead: payroll.CanReadTimeSource, payments: payments, costs: &costdb.Store{Instance: instance}, tax: taxes, contribution: contributions, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
 	if e = runtime.Ready(ctx); e != nil {
 		p.Close()
 		return nil, e
@@ -546,8 +550,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[117,118,120]::bigint[]
-          OR ($1 AND ARRAY(SELECT v FROM unnest(versions) v WHERE v<>ALL(ARRAY[117,118,120]::bigint[]) ORDER BY v)=ARRAY(SELECT generate_series(1,114)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[116,117,118,119,120]::bigint[]
+          OR ($1 AND ARRAY(SELECT v FROM unnest(versions) v WHERE v<>ALL(ARRAY[116,117,118,119,120]::bigint[]) ORDER BY v)=ARRAY(SELECT generate_series(1,114)::bigint)
+              AND (NOT 119=ANY(versions) OR 116=ANY(versions))
               AND (NOT 120=ANY(versions) OR 117=ANY(versions)))
           OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint), ARRAY(SELECT generate_series(1,114)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
@@ -896,6 +901,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             AND tgname='immutable_management_mandate' AND tgtype=25 AND tgenabled='O' AND tgfoid=to_regprocedure('access.protect_management_mandate()'))
           AND (86=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate') AND tgname='population_mandate' AND tgenabled='O')
           AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_management_item','hr_management_revision','hr_management_publication','hr_management_member','hr_management_head']) rel
+            WHERE (116=ANY(versions)) <> (to_regclass('organization.' || rel) IS NOT NULL))
+          AND (119=ANY(versions))=(to_regclass('organization.hr_management_request_closure') IS NOT NULL)
+          AND (119=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_request_closure') AND tgname='immutable_hr_management_request_closure' AND tgenabled='O')
+          AND (116=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_member') AND tgname='seal_hr_management_member' AND tgenabled='O')
           AND (114=ANY(versions))=(to_regprocedure('access.valid_pre_group_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (120=ANY(versions))=(to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (117=ANY(versions))=(to_regclass('access.hr_service_selection') IS NOT NULL)

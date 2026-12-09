@@ -54,6 +54,95 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/hr-management-catalog/context:
+    get:
+      operationId: hrManagementContext
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRManagementContext'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/hr-management-catalog/{kind}:
+    get:
+      operationId: listHRManagementItems
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: kind, required: true, schema: {type: string, enum: [areas, subareas]}}
+      - {in: query, name: businessAt, schema: {type: string, format: date}}
+      - {in: query, name: search, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer}}
+      - {in: query, name: pageSize, schema: {type: integer}}
+      responses:
+        '200':
+          description: 办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRManagementList'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: saveHRManagementItem
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: kind, required: true, schema: {type: string, enum: [areas, subareas]}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/HRManagementCommand'}}}
+      responses:
+        '200':
+          description: 办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRManagementReceipt'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/hr-management-catalog/items/{id}:
+    get:
+      operationId: readHRManagementItem
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: sourceVersion, schema: {type: string, format: uuid}}
+      - {in: query, name: businessAt, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: 办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRManagementDetail'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/hr-management-catalog/submissions/{requestId}/confirm:
+    post:
+      operationId: confirmHRManagementRequest
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, additionalProperties: false}}}
+      responses:
+        '200':
+          description: 原请求确认结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRManagementResolution'}}}
+        default:
+          description: 请求被拒绝或不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/hr-management-catalog/submissions/{requestId}:
+    get:
+      operationId: readHRManagementReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 办理结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRManagementReceipt'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/object-catalog:
     get:
       operationId: listBusinessObjectTypes
@@ -15875,6 +15964,111 @@ components:
       in: cookie
       name: chnhcm_session
   schemas:
+    HRManagementResolution:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome: {type: string, enum: [accepted, not_applied]}
+        receipt: {$ref: '#/components/schemas/HRManagementReceipt'}
+    HRManagementContext:
+      type: object
+      additionalProperties: false
+      required: [canRead, canMaintain, defaultFirstDay, businessAt]
+      properties:
+        canRead: {type: boolean}
+        canMaintain: {type: boolean}
+        defaultFirstDay: {type: string}
+        businessAt: {type: string}
+    HRManagementItem:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, active, effective, sourceVersion]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        parentId: {type: string, format: uuid}
+        parentCode: {type: string}
+        active: {type: boolean}
+        effective: {type: boolean}
+        sourceVersion: {type: string, format: uuid}
+    HRManagementRow:
+      type: object
+      additionalProperties: false
+      required: [from, recordId, revision, name, active]
+      properties:
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        lastDay: {type: string, format: date}
+        recordId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        name: {type: string}
+        active: {type: boolean}
+    HRManagementEvent:
+      type: object
+      additionalProperties: false
+      required: [sourceVersion, action, recordId, revision, subjectId, recordedAt]
+      properties:
+        sourceVersion: {type: string, format: uuid}
+        previousVersion: {type: string, format: uuid}
+        action: {type: string, enum: [create, add, correct, deactivate, reactivate, delete]}
+        recordId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        subjectId: {type: string, format: uuid}
+        recordedAt: {type: string, format: date-time}
+    HRManagementDetail:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, active, effective, sourceVersion, canMaintain, rows, history]
+      properties:
+        selectedRecordId: {type: string, format: uuid}
+        id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        parentId: {type: string, format: uuid}
+        parentCode: {type: string}
+        active: {type: boolean}
+        effective: {type: boolean}
+        sourceVersion: {type: string, format: uuid}
+        canMaintain: {type: boolean}
+        rows: {type: array, items: {$ref: '#/components/schemas/HRManagementRow'}}
+        history: {type: array, items: {$ref: '#/components/schemas/HRManagementEvent'}}
+    HRManagementList:
+      type: object
+      additionalProperties: false
+      required: [items, total, businessAt, defaultFirstDay, canMaintain]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/HRManagementItem'}}
+        total: {type: integer}
+        businessAt: {type: string, format: date}
+        defaultFirstDay: {type: string, format: date}
+        canMaintain: {type: boolean}
+    HRManagementCommand:
+      type: object
+      additionalProperties: false
+      required: [requestId, action]
+      properties:
+        requestId: {type: string, format: uuid}
+        id: {type: string, format: uuid}
+        parentId: {type: string, format: uuid}
+        expectedVersion: {type: string, format: uuid}
+        action: {type: string, enum: [create, add, correct, deactivate, reactivate, delete]}
+        recordId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        effectiveDate: {type: string, format: date}
+    HRManagementReceipt:
+      type: object
+      additionalProperties: false
+      required: [id, requestId, sourceVersion, recordId, revision]
+      properties:
+        id: {type: string, format: uuid}
+        requestId: {type: string, format: uuid}
+        sourceVersion: {type: string, format: uuid}
+        recordId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
     PayrollPayPeriod:
       type: object
       additionalProperties: false

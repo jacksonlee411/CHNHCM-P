@@ -7,7 +7,7 @@ export function message(e: unknown) {
 export function useRead<T>(
   key: string | undefined,
   read: () => Promise<T>,
-  mode: 'retain' | 'fresh' = 'retain',
+  mode: 'retain' | 'fresh' | 'preserve-on-unavailable' = 'retain',
 ) {
   const [epoch, setEpoch] = useState(0);
   const refresh = useCallback(() => setEpoch((i) => i + 1), []);
@@ -41,11 +41,12 @@ export function useRead<T>(
       })
       .catch((e) => {
         if (active && issued === generation.current && current())
-          set({
+          set(previous => ({
             key: resultKey,
+            ...(mode === 'preserve-on-unavailable' && previous?.key === resultKey && e instanceof ApiError && e.status >= 500 && {data:previous.data}),
             error: message(e),
             ...(e instanceof ApiError && { status: e.status, code: e.code, field: e.field }),
-          });
+          }));
       });
     return () => {
       active = false;
