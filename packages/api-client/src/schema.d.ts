@@ -8677,7 +8677,7 @@ export interface components {
             message?: string;
         };
         PayDetail: {
-            canSetFullTimeFactor?: boolean;
+            canSetFullTimeFactor: boolean;
             offer?: components["schemas"]["AwardOffer"];
             target?: components["schemas"]["PayAward"];
             /** @description Previous annual base divided across twelve equal months */

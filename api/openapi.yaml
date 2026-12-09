@@ -17227,6 +17227,7 @@ components:
           items:
             $ref: '#/components/schemas/PayBasis'
       required:
+      - canSetFullTimeFactor
       - candidateCount
       - candidatePage
       - candidatePageSize
