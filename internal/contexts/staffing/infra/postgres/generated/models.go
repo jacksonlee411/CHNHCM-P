@@ -234,6 +234,26 @@ type AccessHireIdentityFixture struct {
 	PrincipalID string
 }
 
+type AccessHrServiceSelection struct {
+	InstanceID           string
+	SelectionID          string
+	GrantID              pgtype.UUID
+	MandateID            pgtype.UUID
+	AreaID               string
+	AreaSourceVersion    string
+	AreaRecordID         string
+	AreaRevision         string
+	AreaCode             string
+	AreaName             string
+	IncludeSubareas      bool
+	SubareaID            pgtype.UUID
+	SubareaSourceVersion pgtype.UUID
+	SubareaRecordID      pgtype.UUID
+	SubareaRevision      pgtype.UUID
+	SubareaCode          pgtype.Text
+	SubareaName          pgtype.Text
+}
+
 type AccessManagementMandate struct {
 	InstanceID             string
 	ID                     string
@@ -2278,6 +2298,60 @@ type OrganizationGeoareaTerminal struct {
 	Operation       int32
 	Envelope        []byte
 	ClosedAt        pgtype.Timestamptz
+}
+
+type OrganizationHrManagementHead struct {
+	InstanceID string
+	ItemID     string
+	Version    string
+}
+
+type OrganizationHrManagementItem struct {
+	InstanceID string
+	ID         string
+	ParentID   pgtype.UUID
+	Code       string
+}
+
+type OrganizationHrManagementMember struct {
+	InstanceID string
+	ItemID     string
+	Version    string
+	RecordID   string
+	Revision   string
+	Period     pgtype.Range[pgtype.Date]
+}
+
+type OrganizationHrManagementPublication struct {
+	InstanceID      string
+	ItemID          string
+	Version         string
+	PreviousVersion pgtype.UUID
+	Action          string
+	RecordID        string
+	Revision        string
+	SubjectID       string
+	RequestID       string
+	Digest          []byte
+	RecordedAt      pgtype.Timestamptz
+	Writer          pgtype.Uint64
+}
+
+type OrganizationHrManagementRequestClosure struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	ClosedAt   pgtype.Timestamptz
+}
+
+type OrganizationHrManagementRevision struct {
+	InstanceID  string
+	ItemID      string
+	RecordID    string
+	Revision    string
+	EffectiveOn pgtype.Date
+	Name        string
+	Active      bool
 }
 
 type OrganizationLegalEntity struct {

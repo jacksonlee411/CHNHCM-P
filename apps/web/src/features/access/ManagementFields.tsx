@@ -1,4 +1,5 @@
 import { PayrollScopeFields, emptyPayrollScope } from './PayrollScopeFields';
+import { HRServiceScopeFields } from './HRServiceScopeFields';
 import {PayScopeFields,emptyPayScope} from './PayScopeFields';
 import QueryTargetPicker from './QueryTargetPicker';
 import {
@@ -10,12 +11,15 @@ import {
 } from '@mui/material';
 import { DateField, ObjectDetailField, ObjectTextField, recordedTime } from '@chnhcm/ui';
 import {
+  fieldName,
   label,
   targetName,
   managementRightName,
   versionName,
   version,
+  availableGrantBinding,
   isSelectionScope,
+  isPaySourceScope,
   type View,
   type Command,
   type Definition,
@@ -114,11 +118,13 @@ export function versionOptions(
         !d.disabled &&
         d.id &&
         d.options?.includes(right) &&
+        (d.kind !== 'role' || !['assign', 'delegate'].includes(right) ||
+          (version(v, 'scope', d.scope)?.targetKind !== 'hr_service' && !isPaySourceScope(version(v, 'scope', d.scope)?.targetKind)) || availableGrantBinding(v, d, right)) &&
         (!definition || d.definitionId === definition),
     )
     .map((d) => ({ id: d.id!, name: versionName(d) }));
 }
-const choices = (ids: string[]) => ids.map((id) => ({ id, name: label(id) }));
+const choices = (ids: string[], name = label) => ids.map((id) => ({ id, name: name(id) }));
 function TargetField({
   view,
   d,
@@ -129,14 +135,20 @@ function TargetField({
   change: (v: Definition) => void;
 }) {
   const [selectPerson, setSelectPerson] = useState(d.targetKind === 'person');
+  const targets = (view.targets ?? []).filter(t => t.kind !== 'person');
+  const optionId = (kind?: string, id?: string) => {
+    if (isSelectionScope(kind)) return kind;
+    if (isPaySourceScope(kind)) return kind + '/' + id;
+    return id;
+  };
   return (<>
-    <Pick title="业务目标" required value={selectPerson ? 'person-search' : isSelectionScope(d.targetKind) ? d.targetKind : d.targetId}
-      options={[...(view.targets ?? []).filter(t => t.kind !== 'person').map(t => ({
-        id: isSelectionScope(t.kind) ? t.kind : t.id, name: isSelectionScope(t.kind) ? t.name : label(t.kind) + ' · ' + targetName(view,t.id),
+    <Pick title="业务目标" required value={selectPerson ? 'person-search' : optionId(d.targetKind, d.targetId)}
+      options={[...targets.map(t => ({
+        id: optionId(t.kind, t.id)!, name: isSelectionScope(t.kind) ? t.name : label(t.kind) + ' · ' + targetName(view, t.id, t.kind),
       })), {id: 'person-search', name: '指定人员'}]}
       change={id => {
         setSelectPerson(id === 'person-search');
-        const target = isSelectionScope(id) ? view.targets?.find(t => t.kind === id) : view.targets?.find(t => t.id === id && !isSelectionScope(t.kind));
+        const target = targets.find(t => optionId(t.kind, t.id) === id);
         change({...d, targetId: target?.id, targetKind: id === 'person-search' ? 'person' : target?.kind});
       }}/>
     {selectPerson && <QueryTargetPicker role="person-scope" value={d.targetId} title="范围内人员"
@@ -157,13 +169,13 @@ function FieldPolicy({
       <CheckList
         title="可读字段"
         values={d.readFields}
-        options={choices(view.readFields ?? [])}
+        options={choices(view.readFields ?? [], fieldName)}
         change={(readFields) => change({ ...d, readFields })}
       />
       <CheckList
         title="可写字段"
         values={d.writeFields}
-        options={choices(view.writeFields ?? [])}
+        options={choices(view.writeFields ?? [], fieldName)}
         change={(writeFields) => change({ ...d, writeFields })}
       />
     </>
@@ -248,6 +260,7 @@ function MomentInput({
 }
 export function ManagementFields({
   csrf,
+  refreshRole,
   v,
   d,
   set,
@@ -256,6 +269,7 @@ export function ManagementFields({
   d: Command;
   set: (d: Command) => void;
   csrf: string;
+  refreshRole: () => void;
 }) {
   const patch = (part: Partial<Command>) => set({ ...d, ...part });
   const op = d.operation;
@@ -375,7 +389,7 @@ export function ManagementFields({
       const kind = version(v,'scope',role?.scope)?.targetKind;
       const attributed = kind === 'payroll_attribution';
       const population = kind === 'assignment_population';
-      const binding={attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || isSelectionScope(kind) ? role?.configId : undefined,payScope: role?.payDuty || population ? emptyPayScope(population) : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
+      const binding={hrService:undefined, attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || isSelectionScope(kind) || isPaySourceScope(kind) ? role?.configId : undefined,payScope: role?.payDuty || population ? emptyPayScope(population) : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
       if(mandate && l) patch({limit:{...l,...binding}});
       else patch({...binding,purpose:undefined,queryTarget:undefined,targetVersion:undefined});
     };
@@ -414,6 +428,10 @@ export function ManagementFields({
               options={versionOptions(v,'role',right)}
               change={chooseRole}
             />
+        {d.subject && bound?.role && version(v,'scope',bound.scope)?.targetKind === 'hr_service' &&
+          <HRServiceScopeFields key={bound.configId ?? bound.role} csrf={csrf} selection={bound.hrService} refreshRole={refreshRole}
+            binding={{subject:d.subject,role:bound.role,configId:bound.configId,scope:bound.scope,fields:bound.fields,...(mandate?{owner:l?.owner,until:l?.until,rights:l?.rights,maxProxyDays:l?.maxProxyDays}:{source:d.source,from:d.from,until:d.until})}}
+            change={hrService=>mandate && l ? patch({limit:{...l,hrService}}) : patch({hrService})}/>}
         {bound?.attribution && d.subject && bound?.role && <PayrollScopeFields key={bound.role} csrf={csrf} scope={bound.attribution}
           binding={{subject:d.subject,role:bound.role,configId:bound.configId,scope:bound.scope,fields:bound.fields,...(mandate?{owner:l?.owner,until:l?.until,rights:l?.rights,maxProxyDays:l?.maxProxyDays}:{source:d.source,from:d.from,until:d.until})}}
           change={attribution=>mandate&&l?patch({limit:{...l,attribution}}):patch({attribution})}/>}
@@ -437,12 +455,12 @@ export function ManagementFields({
                 )}
                 <ObjectDetailField label="可读字段">
                   {version(v, 'fields', bound?.fields)
-                    ?.readFields?.map(label)
+                    ?.readFields?.map(fieldName)
                     .join('、') || '无'}
                 </ObjectDetailField>
                 <ObjectDetailField label="可写字段">
                   {version(v, 'fields', bound?.fields)
-                    ?.writeFields?.map(label)
+                    ?.writeFields?.map(fieldName)
                     .join('、') || '无'}
                 </ObjectDetailField>
               </>

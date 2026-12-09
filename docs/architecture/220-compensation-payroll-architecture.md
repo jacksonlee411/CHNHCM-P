@@ -66,6 +66,8 @@ M09 下发原核定及已应用步骤，M10 持有工资项目映射及按用途
 
 ## 4 参考产品的采用范围
 
+2026-12-09 起，薪酬功能按用户决定以 PeopleSoft 对标，适用地区为中国大陆。下表记载 2026-11-30 设计时各来源的采用情况。新增功能的对标边界及现有差距分别查 [320 决定](../adr/320-mainland-payroll-peoplesoft-benchmark.md)和[大陆薪酬缺口分析](../verification/320-mainland-payroll-gap-assessment.md)。
+
 2026-11-30 核对 Oracle PeopleBooks 9.1、PeopleSoft HCM 9.2.055、Fusion Cloud HCM 在线文档及 CubeBox 固定提交 `2deaf9276086f68e07aaa0c2cf7f35025046a9ee`。下列来源用于设计与合成案例。客户法定参数及本项目产品验收由各自责任方另行核验。
 
 | 来源 | 采纳内容及本项目取舍 |

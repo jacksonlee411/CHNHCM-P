@@ -1,0 +1,78 @@
+package postgres
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/foundation"
+)
+
+func (g *guard) paySourceDecision(in access.Intent) access.Decision {
+	kind, verb, _ := strings.Cut(in.Action, ".")
+	entry := in.Kind == "pay-source-entry"
+	if !access.IsPaySourceKind(kind) || !foundation.ValidID(in.EnterpriseID) ||
+		in.Attribution != nil || in.HRService != nil || in.HRServiceObject != nil || in.UnregisteredService != nil ||
+		in.DepartmentTarget != nil || in.AffectedScope != nil || in.BUID != "" || in.ReportDay != "" ||
+		in.PayrollAssignment != "" || in.PayrollGroup != "" || in.PositionID != "" || len(in.Fields) != 0 || len(in.Requirements) != 0 {
+		return access.Decision{}
+	}
+	if entry {
+		if in.PaySource != nil || verb != "read" || !in.PermissionOnly {
+			return access.Decision{}
+		}
+	} else if in.Kind != "pay-source" || (verb != "read" && verb != "history.read") ||
+		in.PaySource == nil || !in.PaySource.Valid(g.p.InstanceID) || in.PaySource.Kind != kind || in.PaySource.EnterpriseID != in.EnterpriseID {
+		return access.Decision{}
+	}
+	var fields, historyFields []string
+	for _, grant := range g.grants {
+		if grant.Action != kind+".read" && (verb != "history.read" || grant.Action != in.Action) || len(grant.ReadFields) == 0 {
+			continue
+		}
+		enterprise := grant.ScopeKind == "enterprise" && grant.ScopeID == in.EnterpriseID
+		object := grant.ScopeKind == kind && g.sourceEnterprise == in.EnterpriseID && (entry || grant.ScopeID == in.PaySource.ObjectID)
+		if enterprise || object {
+			if entry {
+				return access.Decision{Allowed: true}
+			}
+			if grant.Action == kind+".read" {
+				fields = append(fields, grant.ReadFields...)
+			} else {
+				historyFields = append(historyFields, grant.ReadFields...)
+			}
+		}
+	}
+	// Remember only fields actually disclosed in a historical projection.
+	if verb == "history.read" {
+		fields = slices.DeleteFunc(fields, func(field string) bool { return !slices.Contains(historyFields, field) })
+	}
+	// Follow the existing staffing field projection for retired field names.
+	fields = slices.DeleteFunc(fields, func(f string) bool { return f == "englishName" || f == "nameEn" })
+	slices.Sort(fields)
+	return access.Decision{Allowed: len(fields) > 0, ReadFields: slices.Compact(fields)}
+}
+
+func samePaySourceScope(a, b access.Definition) bool {
+	if !access.IsPaySourceKind(a.TargetKind) && !access.IsPaySourceKind(b.TargetKind) {
+		return true
+	}
+	return a.TargetKind == b.TargetKind && a.TargetID == b.TargetID
+}
+
+func (m *manager) checkPaySourceSchedule(role access.Definition, from, until *time.Time) error {
+	scope := m.versions[definitionKey{"scope", role.Scope}]
+	dates := m.schedules[role.DefinitionID]
+	for i, d := range dates {
+		end := ""
+		if i+1 < len(dates) {
+			end = dates[i+1].EffectiveOn
+		}
+		if m.rolePeriodOverlaps(d.EffectiveOn, end, from, until) &&
+			!samePaySourceScope(scope, m.versions[definitionKey{"scope", d.Scope}]) {
+			return invalidManagement("所选期限内角色的制度原件有变化，请调整期限或选择其他角色")
+		}
+	}
+	return nil
+}

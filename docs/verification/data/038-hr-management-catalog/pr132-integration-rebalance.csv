@@ -1,0 +1,581 @@
+包,测试根,原分片,第一轮秒,第二轮秒,第三轮秒,配重秒,新分片,新第1片bootstrap本机,第4片缺终值补跑本机,原登记秒或默认,第二次配重秒,第二次新片,第二次第2片bootstrap本机,第二次配重托管终态
+chnhcm.local/chnhcm/internal/bootstrap,TestAcceptedOfferConvertsItsOwnReservationOnce,4,35.32,34.64,37.68,35,2,,,6,6,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAcceptedOfferInAwardAndPayroll,6,36.28,34.96,33.23,36,7,,,default 3,36,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAccess027AssignmentOrderAndExpiry,9,15.70,24.09,17.50,20,6,,,14,14,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAccess027PublicPrefixUpgrade,2,42.53,41.31,24.77,42,5,,,21,21,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAccessDirectedGrantExpiryDenialAndRoleChanges,7,28.77,34.01,28.37,32,6,,,default 3,32,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAccessGrantWorkspacePagingAndOriginalReceipt,5,7.64,13.08,10.31,11,7,,,4,4,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAccessManagementAccountsAndRecovery,4,13.21,15.47,19.47,15,3,,,5,5,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAccessManagementBusinessObjectCatalog,8,13.14,7.33,7.37,11,8,,,default 3,11,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAccessManagementCountryNameFieldInOriginalGrants,9,9.64,13.87,9.66,12,9,,,default 3,12,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAccessManagementDelegationAndSharedVersions,6,19.11,16.12,11.26,18,6,,,4,4,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAccessManagementScopedCredentialAndExpiry,4,9.98,9.89,15.79,10,9,,,7,7,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAccessManagementUpgradeFromOriginal59,5,6.49,11.32,8.96,9,7,,,5,5,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAccessManagementUpgradeRetainsRevokedAssignments,9,7.90,12.57,8.28,11,4,,,11,11,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestActualDutyPreservesFullPositionAndThreeDayExcess,8,36.42,33.28,33.15,35,5,,,10,10,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestActualDutyWithDispatchAlone,2,34.00,34.59,32.35,35,4,,,26,26,2,pass 42.71,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestActualDutyWithoutAttendance,4,32.66,32.94,35.19,33,9,,,28,28,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestActualManagersConcurrentAndExit,5,31.88,34.31,33.18,34,3,,,6,6,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAddressType408DeleteSelectedStop,2,26.56,33.45,19.64,31,3,,,default 3,31,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAnnualBonusToPayable,3,45.14,53.22,43.11,50,7,,,default 3,50,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAppointmentDecisionFirstHire,6,34.46,36.93,32.39,36,9,,,6,6,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAssignmentAddAndInsertUseTheirBusinessPosition,7,32.44,33.87,32.32,34,8,,,6,6,2,pass 39.63,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAssignmentChangeLogComparesIssuedRevisions,4,32.82,32.86,35.48,33,4,,,default 3,33,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAssignmentDefaultDayUsesActualTerm,2,33.27,33.70,26.59,34,2,,,6,6,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAssignmentLocationChangesPreserveBusinessAndRevisionIdentity,3,33.00,34.44,33.11,34,5,,,7,7,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAssignmentPolicy408DeleteAdoptedFirstRow,6,33.65,28.22,20.23,31,8,,,default 3,31,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAssignmentPopulationReadScope,7,33.19,35.38,33.09,35,3,,,default 3,35,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAssignmentPromotionUsesActualGradeAndOneDailySource,2,205.83,207.97,196.64,207,3,,,161,161,2,pass 253.37,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestAttendanceMeal226,8,35.27,32.50,32.42,34,6,,,default 3,34,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestBUCoveragePreview133CapturedReferenceIntegrity,9,6.34,11.60,6.46,9,8,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestBUExportAndLogoutOperationAudit,3,6.62,9.45,6.57,9,4,,,6,6,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestBUExportExpiryTracksOnlyUsedGrants,2,29.66,31.96,26.68,31,6,,,13,13,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestBasePayScopeAssignmentAndDelegation,2,34.82,35.87,33.02,36,2,,,default 3,36,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestBasePayScopeOriginalPlanEnds,9,63.93,69.64,64.13,67,6,,,70,70,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestBasePayScopeTransferAndRehire,3,32.67,33.86,32.51,34,7,,,default 3,34,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestBasePayScopeTwoSessions,4,96.62,96.92,107.88,97,7,,,default 3,97,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestBasePayScopedProxyExpiresBeforeCommit,5,36.33,39.28,37.37,38,2,,,default 3,38,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestBodyDeadlineEndsBeforeApplicationAndKeepAlive,2,10.41,10.41,10.41,11,1,pass 10.42,,11,11,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestBuiltinAdminKeepsManagementAcrossAppointmentAndRecovery,6,31.68,33.42,20.42,33,3,,,5,5,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestBuiltinAdminUpgradeRequiresDeploymentIdentity,8,18.42,14.42,11.80,17,9,,,7,7,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCanonicalFixedPairDigest,7,0.00,0.00,0.00,1,4,,,1,1,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestClassificationColumnsUpgradeAndRollback,6,10.86,9.33,6.06,11,7,,,default 3,11,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensation408DeleteReceiptAcrossGap,7,6.75,10.95,6.67,9,1,pass 17.72,,default 3,9,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensation408VersionCoverage,8,12.62,6.87,6.90,10,2,,,default 3,10,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationAnnualBasePayThroughHTTP,9,32.47,34.70,32.46,34,9,,,default 3,34,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationAssignmentBasePayThroughHTTP,9,42.14,45.37,42.23,44,4,,,33,33,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationConfigurationCapacity,2,0.00,0.00,0.00,1,5,,,default 3,1,4,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationEffectiveDateAndCurrentGrants,7,6.95,12.23,6.93,10,3,,,4,4,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationGradeCoverageAndOrigins,8,12.28,6.80,6.80,10,5,,,4,4,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationGradeRateLifecycle,9,6.66,10.09,6.66,9,7,,,4,4,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationNamedGroupsAndBases225,3,10.30,14.19,10.42,13,7,,,default 3,13,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationOriginalOperatorsFollowCurrentFieldAccess,4,6.81,6.75,11.89,7,7,,,default 3,7,2,pass 21.92,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationPlanFixedAndPermissions,7,6.80,10.53,6.78,9,8,,,5,5,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationPlanGradeChangeAndOriginalScope,9,6.57,10.40,6.60,9,9,,,7,7,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationPlanLegacyInactiveDates,5,6.70,11.45,9.21,10,6,,,default 3,10,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationPlanQueryNavigation516,6,11.69,9.93,6.55,11,8,,,default 3,11,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationPlanReferenceOnlyAndGradeMapping,2,9.67,12.10,6.84,11,9,,,4,4,2,pass 21.73,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationPlanScopedReferences,7,10.53,15.62,10.39,14,8,,,24,24,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationPlanSharedRatesAndAdoptions,8,12.97,7.15,7.16,11,2,,,5,5,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationScopeRelationUpgradeAndOrder,7,6.10,9.47,6.04,8,8,,,default 3,8,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationUpgradeFromReleasedLedgers,1,764.97,713.62,748.38,740,1,interrupted,,683,1179,1,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCompensationUpgradeFromSalary61,9,5.87,9.01,6.09,8,9,,,5,5,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestConfirmationFromSecondaryTracksPrimaryAndHonorsNotice,4,32.66,32.57,34.44,33,8,,,6,6,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestConfirmationInsertedBeforeExistingPromotion,5,32.36,34.59,33.19,34,4,,,6,6,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestConfirmationRepeatFromOtherAssignment,6,33.97,33.43,32.19,34,3,,,6,6,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestConfirmationReplaysEarlierTransfer,7,32.35,33.36,32.12,33,9,,,6,6,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestConfirmationRetainsDocumentedSameDepartmentTransfer,8,33.09,32.28,31.60,33,2,,,6,6,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestConfirmationSurvivesDeletingPrecedingTransfer,9,31.88,33.06,32.15,33,5,,,6,6,2,interrupted,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestConfirmationUsesPrimaryAssignmentDecisionAndItsAdoptedDepartment,2,33.93,33.48,31.65,34,8,,,6,6,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestContinuousSettlement226,8,70.99,65.90,65.71,69,7,,,default 3,69,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCountedPositionAdmissionAndPromotion,3,31.58,33.10,32.32,33,6,,,6,6,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCountry200CatalogRestartAndMaintenance,2,15.07,19.35,10.94,18,7,,,5,5,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCountry200FixedCatalog,4,11.13,11.28,19.92,12,2,,,6,6,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCountry200ListCapacity,8,0.00,0.00,0.00,1,6,,,1,1,4,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestCountry200SubmissionFaultsAndConcurrency,9,6.59,10.02,6.63,9,2,,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCurrentMaintenanceFutureRecordsAndMidnightSelection,2,9.70,12.02,6.69,11,3,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestCurrentMaintenanceKeepsDateWhenRequestCrossesMidnight,3,6.42,9.33,6.49,8,2,,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDeleteOriginalDayAcrossMidnight,5,19.78,34.32,27.46,28,7,,,8,8,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDeleteWholeWriteRollbackAndRecoveryRaces,5,7.66,13.31,10.54,11,5,,,4,4,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartment133HTTPCancellationReleasesSQLAndGuard,4,6.98,7.02,12.27,7,1,pass 18.20,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentCapacitySaturationCancellationAndRecovery,3,8.46,11.62,8.49,11,6,,,5,5,2,pass 24.04,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentCoverIndexValidMaximumNames,5,6.50,11.58,9.16,10,4,,,3,3,2,pass 21.43,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentDraft133ExpiryCannotEraseInFlightPage,4,8.54,8.56,13.72,9,3,,,5,5,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentFactLoadSQLFailureReleasesOwnership,5,8.49,13.42,11.01,11,4,,,5,5,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentIndependentCreationsShareRangeButBlockMaintenance,5,13.34,23.64,19.24,19,1,pass 34.99,,6,6,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentIndependentLeafWritesProtectNewIncomingEdge,6,11.94,10.35,6.76,12,3,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentListPinsFactsAcrossConcurrentParentCorrection,7,6.78,10.49,6.70,9,4,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentNavigation302BeyondOrdinaryPage,6,12.74,10.97,7.14,12,5,,,4,4,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentParent133CursorQualifiedBoundaryAndOwnership,8,12.58,6.99,6.95,10,1,pass 18.47,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentParent133MissingRequiredAncestorFails,9,6.43,10.24,6.36,9,5,,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentParent133SparseFetchUsesOneSnapshotAndFutureCoverage,7,7.89,12.44,7.74,11,1,pass 21.43,,4,4,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentPath133CursorAndCompleteSelection,8,12.71,7.15,7.13,10,9,,,4,4,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentPreparationSeparatesFactReadsFromLockBudget,8,45.30,29.16,29.15,38,4,,,18,18,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentR5BusinessDayBrowser,9,0.00,0.00,0.00,1,4,,,1,1,5,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentReadAndResolvePoolBudgets,4,16.53,16.51,21.68,17,2,,,13,13,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentReadIndexMissingCorruptAndAtomicWrite,2,9.88,11.80,6.69,11,7,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentRealCommitCommunicationLoss,3,6.85,9.81,6.92,9,6,,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentScope125SparseAncestorsAndReferenceDenial,4,11.89,11.99,19.79,12,6,,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentSelection131AtomicCaptureAndExport,5,26.28,46.88,36.81,37,8,,,11,11,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentSelection131CancelledHTTPHasNoCSV,5,6.42,11.52,9.29,9,1,pass 18.13,,3,3,2,pass 21.84,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentSelection131ExportPolicyBoundary,6,11.63,10.81,6.54,12,4,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentSelection131HTTPBudgetHasNoCSV,3,16.51,19.52,16.51,19,6,,,13,13,2,pass 31.24,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentSelection131PartialRevocationNeverExportsRemainder,6,23.28,20.63,13.01,22,6,,,6,6,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentSelection131ResolveBudgetHasNoPartialPage,8,21.72,16.50,16.51,20,7,,,13,13,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentSelectionDraft133ConcurrentEditsAndAdmission,7,6.90,10.28,6.75,9,7,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentSelectionDraft133ExplicitScopeAndExpiry,8,12.03,6.60,6.58,10,2,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentSelectionDraft133FixedIdentityEditsAndCurrentExport,9,6.75,10.23,6.72,9,8,,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentSnapshotAndUncommittedCancellation,2,9.48,11.85,6.65,11,8,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentTree300AuthorizationAndFixedDraft,9,27.41,33.13,27.39,31,7,,,4,4,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentTree300FutureMoveAndFixedMembers,3,6.83,9.55,6.80,9,9,,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentTree300LifecycleAndCrossBU,4,6.73,6.69,12.03,7,7,,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentTree300NarrowReadPrototype,6,14.58,12.81,8.30,14,9,,,5,5,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentV07GuardBudgetWithoutDatabaseLockTimer,6,27.14,25.91,17.06,27,1,pass 39.11,,10,10,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDiagnostic133SinglePoolWithConcurrentCleanup,5,6.64,11.70,9.73,10,3,,,3,3,2,pass 27.44,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDirectedIdentityCandidatePages,6,33.97,33.04,31.86,34,2,,,default 3,34,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDirectedQueryUpgradeAndInitializerReplay,7,7.63,11.32,7.45,10,5,,,default 3,10,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestDualPayerSeal226,8,38.79,35.09,35.22,37,6,,,default 3,37,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEarlierAssignmentEditRetainsRealLaterTransfer,6,35.29,35.67,32.87,36,4,,,36,36,2,pass 43.41,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEmploymentRecordUpgradePreservesWithdrawnAndReplacementHires,9,6.13,9.20,6.08,8,3,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEnterprise304AtomicPublicationFailure,2,9.50,11.77,6.52,11,9,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEnterprise304AuthorizationAndValidation,3,6.66,9.31,6.55,8,4,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEnterprise304ClassificationAndDateFacets,4,6.66,6.59,11.95,7,8,,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEnterprise304ConcurrentCoverage,5,6.47,11.58,9.15,10,6,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEnterprise304FutureFirstAndClock,6,11.69,10.57,6.43,12,1,pass 21.67,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEnterprise304LegalEntityFirstDateLocks,6,36.14,30.83,20.01,34,5,,,47,47,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEnterprise304LocationFirstDateLocks,7,20.84,32.22,20.57,27,3,,,52,52,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEnterprise304MaintenanceAndRecovery,2,11.04,13.62,7.72,13,4,,,4,4,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEnterprise304OrderedCoverageLocks,7,13.39,20.36,13.19,17,3,,,6,6,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEnterprise304References,7,6.98,10.81,6.87,9,2,,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestEnterprise304TwentyRecords,8,12.23,6.88,6.82,10,7,,,3,3,2,pass 22.73,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestExemptPositionFirstHireAndReplenishment,8,34.54,30.40,30.48,33,7,,,6,6,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestExemptPositionTransferAndRestore,9,32.02,33.18,32.39,33,4,,,6,6,2,pass 41.95,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestExitDepartmentReplayRetainsBoundariesAndIndependentRelationFacts,2,33.84,36.06,33.12,35,8,,,6,6,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestExpiredPrimaryRequiresRehireFromLeave,3,29.26,33.87,29.27,32,7,,,6,6,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestFeedback301BUSelectionTransportPreservesLargeExplicitSet,2,0.06,0.10,0.06,1,5,,,1,1,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestFeedback301ExportFileBoundaryHasDistinctHTTPReasons,3,0.01,0.02,0.01,1,6,,,1,1,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestFeedback301SelectionBodyFailureIsNotSizeLimit,4,0.00,0.00,0.00,1,4,,,1,1,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestFirstHireAndPurposeProtection,4,33.93,33.90,36.36,34,6,,,6,6,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestFirstHireKeepsActualTrialStartAndConcurrentConfirmation,5,26.28,33.97,31.25,31,9,,,6,6,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestFixedTermDecisionRecoversOriginalCountedHire,6,33.87,33.70,32.24,34,7,,,6,6,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestFulfillmentOriginalsUpgrade,9,7.32,10.99,7.23,10,8,,,default 3,10,2,pass 28.27,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestFullPositionsExchangeTogether,7,32.69,35.49,33.35,35,2,,,6,6,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestFutureHireCancellationAfterWithdrawnPromotion,8,34.62,29.37,29.40,32,4,,,6,6,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestGeoArea203Catalog,7,79.62,129.08,76.72,105,5,,,89,89,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestGeoArea203HongKongFocused,3,13.31,17.85,13.12,16,7,,,37,37,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestGradeOnlyPredecessorPreservesUnknownTransferOrder,9,30.84,33.02,30.97,32,3,,,6,6,2,pass 42.43,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestGroupSettlementLegacyBonus223,2,35.99,35.18,32.85,36,3,,,default 3,36,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestGroupSettlementLegacyFirstBonus223,3,32.61,34.65,32.83,34,9,,,default 3,34,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestGroupSettlementLegacyUnpaid223,4,31.49,31.56,34.52,32,8,,,default 3,32,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHRManagementCatalogOriginalsAndUsage,5,6.56,11.59,9.25,10,4,,,default 3,10,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHealthAndUnimplementedRoutes,5,0.00,0.00,0.00,1,5,,,1,1,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHire400AssignmentPolicyColumnUpgrade,6,10.57,8.93,5.94,10,1,pass 16.69,,default 3,10,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHire400ConcurrentRecovery,7,10.62,16.12,10.32,14,2,,,5,5,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHire400CustomerRule,8,12.76,7.51,7.48,11,2,,,5,5,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHire400PositionBackups,7,0.00,0.00,0.00,1,6,,,1,1,2,skip 0.00,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestHire400PurposeRecheckOrdering,9,10.14,14.91,10.12,13,1,pass 34.19,,5,5,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHire400Readiness,2,16.25,19.98,11.04,19,7,,,6,6,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHire400RuleRecovery,2,14.79,19.12,10.70,17,5,,,5,5,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHire400RuleUpgradeFrom34,7,6.21,11.36,6.18,9,3,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHire400UpgradeFrom28,8,11.14,6.35,6.35,9,4,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHire400UpgradeFromPersonnel34,4,18.28,17.92,32.06,19,8,,,7,7,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHistoricalBasePayUsesCurrentDepartment,3,32.14,34.37,32.04,34,4,,,26,26,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHistory133AppendChecksNewReferencesAndProtectsPrefix,9,6.35,10.13,6.41,9,5,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHistory133BUStableAndChangedReadSpansAreAtomic,2,9.84,12.31,6.89,12,9,,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHistory133ConcurrentAbsentShapePublication,3,6.61,9.61,6.56,9,6,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHistory133SQLHashesPreserveExactFraming,4,6.44,6.28,11.33,7,9,,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHistory133SQLPartBoundsAndSinglePartFraming,5,6.21,11.21,9.06,9,1,pass 21.47,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHistory140DeleteAndRecover,8,20.60,11.07,11.07,16,8,,,25,25,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHistoryMaintenanceCancellationAndLateConnection,3,7.54,10.26,7.42,9,7,,,4,4,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHistoryMaintenanceCrossInstanceReferencesAndLockingClient,4,7.35,7.21,12.87,8,5,,,4,4,2,pass 23.17,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestHistoryMaintenanceOfflineScopeRollbackAndReadback,6,12.19,10.67,7.00,12,2,,,3,3,2,pass 22.82,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestIndependentTL207ControlledAdvisoryCollisionKeepsFullIdentities,7,6.80,11.53,6.74,10,9,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestIndependentTL207RealDeadlock,5,7.53,12.59,10.41,11,3,,,4,4,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestIndependentTL207RealSubmissionLockTimeout,6,12.20,12.47,7.10,13,7,,,4,4,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestInitialDate202Contexts,8,12.08,6.62,6.57,10,2,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestInitialDate202Dependencies,9,6.45,9.77,6.35,9,8,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestInitialDate202Enterprise,9,19.27,29.52,19.15,25,8,,,9,9,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestInitialDate202Writes,2,29.17,36.19,20.50,33,3,,,9,9,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestInternalSuccessionUsesDedicatedThenRegularSeat,3,32.29,33.62,32.26,33,8,,,6,6,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestJointCommittedButAcknowledgementLostRecoversAccepted,2,9.57,11.75,6.59,11,5,,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestJointMidnightBrowser,8,0.00,0.00,0.00,1,4,,,1,1,3,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestJointOriginalBusinessDayAcrossRecordedMidnight,3,6.54,9.52,6.56,9,9,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestJointThreeRequestDeterministicTerminalOrders,8,72.82,51.83,51.82,63,5,,,37,37,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLateHireUsesArrivalRuleAndWholeTermQuota,5,28.20,34.06,32.50,32,6,,,35,35,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLeaveImpactContractsFollowNoticeBoundaryAndDepartment,4,25.41,25.52,33.54,26,4,,,6,6,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLeaveRegisterUsesLastActiveDepartmentAndFieldGrant,5,30.07,33.73,33.36,32,7,,,6,6,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLegal408HireTermsAndOriginal,4,32.23,32.20,34.03,33,9,,,default 3,33,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLegalEntity206Boundaries,3,10.40,15.10,10.49,13,8,,,5,5,2,pass 34.71,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLegalEntity206Capacity,9,0.00,0.00,0.00,1,5,,,1,1,4,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestLegalEntity206Core,6,18.78,18.44,10.51,19,9,,,6,6,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLegalEntity206CountryRaces,4,10.54,10.49,18.33,11,6,,,5,5,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLegalEntity206ExactCountry,5,10.32,18.60,14.24,15,5,,,5,5,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLegalEntity206PairsAndPermissions,6,34.97,36.60,33.43,36,8,,,5,5,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLegalEntity206Recovery,7,10.94,19.70,10.66,16,4,,,6,6,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLegalEntity206SelectionNavigation,7,10.92,17.95,10.65,15,6,,,5,5,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLegalPurposeMemberColumnsPreserveSources,5,10.17,18.56,14.08,15,4,,,default 3,15,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLifecycleRepairFromPreviousRelease,9,28.94,41.88,29.12,36,6,,,22,22,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLifecycleWholeWriteRollbackAndRecovery,6,12.44,10.74,6.95,12,3,,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLocalDevelopmentPasswordChange,7,7.84,12.14,7.74,10,3,,,4,4,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLocation204Acceptance,4,88.24,87.72,145.78,88,8,,,121,121,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLocation204BoundariesAndCapturedReads,8,37.13,29.13,29.03,34,3,,,81,81,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLocation204Capacity,2,0.00,0.00,0.00,1,6,,,1,1,5,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestLocation204EnterpriseDate,5,19.83,35.73,26.98,28,9,,,46,46,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLocation204HongKong,8,19.95,10.93,10.93,16,1,pass 37.92,,6,6,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLocation204ReferenceRaces,9,10.93,17.08,11.10,15,1,pass 35.88,,6,6,2,pass 37.35,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLocation205NavigationConsumers,7,11.70,18.92,11.69,16,7,,,36,36,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLocation408PositionTerms,7,10.77,16.16,10.55,14,4,,,default 3,14,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLocationAddressMigration,5,14.43,16.96,21.38,16,8,,,7,7,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestLocationRegionPickerCandidates,9,69.47,102.30,70.29,86,9,,,80,80,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestManagedAccountRetainsPayCeiling,8,13.12,7.32,7.35,11,4,,,4,4,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestManagerSuccessionBeforeAfterAndOnExitBoundary,2,34.68,35.50,32.58,36,7,,,6,6,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestMergedReadIndexAndCoveringPrimaryKeys,8,11.51,6.53,6.47,10,5,,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestModel5Timeline20Maintenance,6,25.76,22.66,14.49,25,7,,,7,7,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestNavigation133CurrentAnchorBothObjects,9,10.31,14.70,10.35,13,9,,,4,4,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestNavigation302CatalogConsumers,7,11.95,19.95,11.87,16,9,,,7,7,2,pass 37.86,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestOfferHireGradeCompetingPrincipals,9,21.31,28.53,21.48,25,9,,,default 3,25,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestOfferHireGradeUsesEachActualArrangement,2,36.17,36.66,33.61,37,5,,,default 3,37,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestOfferHireWithoutReservedSeatsAndIncompleteIdentity,3,32.41,34.10,32.67,34,8,,,6,6,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestOfferQueryCurrentAccessAndLifetime,3,19.19,24.83,19.22,23,4,,,default 3,23,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestOperationAuditUpgradeFillsAddressRevisionGap,4,6.18,6.19,,7,1,not reached,pass 20.89,3,3,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPartialExitAndRehireKeepPermanentRecordNumbers,4,32.40,32.29,34.90,33,2,,,6,6,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayAwardOfferMeasuresAndLegacy,5,33.72,36.72,35.42,36,9,,,default 3,36,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollAllocationCompetition225,6,34.85,32.85,30.37,34,2,,,default 3,34,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollAttribution036,7,42.12,45.70,41.66,44,3,,,default 3,44,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollCalendarAcrossEntries036,8,34.16,31.86,31.86,34,5,,,default 3,34,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollCorrectionScope036,9,32.49,34.50,32.56,34,6,,,default 3,34,2,pass 43.85,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollEffectivePayerAndUnpaidPeriod036,2,33.30,34.60,31.82,34,7,,,default 3,34,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollFromSavedAward,3,32.47,34.47,32.54,34,9,,,default 3,34,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollGroupCorrection223,4,33.29,33.48,36.51,34,4,,,default 3,34,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollGroupSettlement223,5,42.99,47.62,44.65,46,5,,,default 3,46,2,pass 62.32,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollGroupSettlementDuties117,6,41.14,38.24,35.19,40,7,,,default 3,40,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollGroupSettlementUpgrade117,7,6.52,10.37,6.38,9,2,,,default 3,9,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollPayerPurposeAtGrantStart036,8,31.87,18.17,18.10,26,1,pass 40.94,,default 3,26,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollPersonalAllowances225,9,32.44,34.90,32.92,34,3,,,default 3,34,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollProcessing226,2,33.62,33.79,30.73,34,8,,,default 3,34,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollScopeColumnRecovery037,3,7.85,11.37,7.73,10,6,,,default 3,10,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollSealedMappingSourceRevision,4,32.26,32.47,35.03,33,5,,,default 3,33,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollSettlementUpgrade226,5,5.91,10.49,8.30,9,3,,,default 3,9,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollSharedMapping225,6,34.81,33.53,31.62,35,5,,,default 3,35,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollStatutoryChanges226,7,32.89,35.66,32.58,35,6,,,default 3,35,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollStatutorySourceConfirmationTime,8,33.40,30.40,30.50,32,9,,,default 3,32,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollTrialOrderedCorrections,9,32.98,34.08,32.50,34,2,,,default 3,34,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollTrialQuotesAndRecovery,2,69.00,70.61,64.83,70,8,,,default 3,70,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollTwoCalendarTrial225,3,33.71,36.03,33.57,35,7,,,default 3,35,2,pass 44.92,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPendingSettlementMemberChange223,4,32.90,33.13,35.49,34,5,,,default 3,34,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonOwnsConcurrentAssignmentNumbersAcrossRelationships,5,31.90,34.21,33.62,34,6,,,6,6,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelAddressTypePeriodUpgrade,8,11.36,6.34,6.31,9,4,,,5,5,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelAddressTypeUpgrade,5,6.30,11.11,8.87,9,5,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelDirectoryRetentionBoundary,6,27.18,26.34,15.59,27,8,,,6,6,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelDirectorySelectionMembership,6,33.95,34.68,31.95,35,9,,,25,25,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelDocumentColumnsUpgrade,6,10.73,9.71,6.08,11,1,pass 20.52,,default 3,11,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelDocumentUpgraderTimeout,7,10.47,15.46,9.98,13,2,,,default 3,13,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelMainlinePrefixes,2,26.12,31.84,17.99,29,3,,,7,7,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelPrimaryDocumentUpgrade,3,0.00,0.00,0.00,1,3,,,1,1,6,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelProfileColumnsUpgrade,8,16.79,9.92,10.00,14,1,pass 27.02,,default 3,14,2,pass 27.40,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelProfileV27Backup,4,0.00,0.00,0.00,1,4,,,1,1,7,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelProfileV31Backup,5,0.00,0.00,0.00,1,5,,,1,1,8,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelProfileV36Backup,7,0.00,0.00,0.00,1,6,,,1,1,9,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelProfileV38Backup,8,0.00,0.00,0.00,1,2,,,1,1,2,skip 0.00,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestPersonnelUpgradeFromBackup,9,0.00,0.00,0.00,1,3,,,1,1,3,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestPositionHireAcrossJobModeAndFutureDepartment,7,31.51,33.30,31.19,33,6,,,6,6,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPositionPauseAndHireCommitOrders,8,33.97,20.26,20.28,28,2,,,6,6,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestProbationRepairFromPreviousRelease,4,29.40,29.20,48.11,30,5,,,21,21,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPublic37UpgradeToEducationCredentials,9,5.90,9.04,5.82,8,6,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPublic38UpgradeToAppointmentDecisions,2,9.91,10.75,5.94,11,7,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestPublic39UpgradeToBankHealth,3,5.99,8.67,5.96,8,1,pass 20.32,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestQuerySelectionAuthorizationAndSnapshots,2,11.77,15.00,8.34,14,8,,,4,4,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestQuerySelectionComplete2021Rows,3,31.69,43.14,31.84,38,3,,,21,21,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestQuerySelectionSourceFieldsAndCancellation,4,6.59,6.69,11.92,7,2,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestR2BUAdapterUsesOriginalLockAndIsolatesObjectNamespace,5,6.30,11.42,9.01,9,6,,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestRaiseRelationUpgradeRollbackAndOrder,6,10.69,10.11,6.07,11,8,,,default 3,11,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestReadCommitCommunicationLossDoesNotSuggestSubmissionRecovery,7,7.01,10.32,6.92,9,1,pass 22.21,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestReadFailure133PreservesSQLCauseAndReleasesTransaction,8,11.52,6.29,6.34,9,7,,,3,3,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestRecruitingOfferReservationAndDecision,9,24.10,32.65,24.32,29,8,,,6,6,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestRecruitingPublishedTermsUpgrade,9,7.08,10.17,7.18,9,8,,,default 3,9,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestRedateOriginalDayAcrossMidnight,4,26.25,26.14,47.34,27,7,,,11,11,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestRejectedCommandCommitBoundary,4,11.91,11.94,18.03,12,5,,,8,8,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestRelationshipContractsRenewAndCloseOnlyTheSelectedRelationship,2,33.60,34.44,32.48,35,4,,,6,6,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestRelationshipProbationSharesOneRealDecision,5,96.04,103.14,100.80,100,6,,,104,104,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestReportingBranch24JobClassificationUpgrade,2,8.83,11.05,5.99,10,7,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestReportingOnlyMigration,3,17.88,27.14,17.91,23,1,pass 65.34,,7,7,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestRetainedRecordModesUseFirstPublishedSource,5,29.87,50.20,40.53,41,6,,,22,22,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestReview225AllowanceHandover,3,32.67,33.76,32.57,34,7,,,default 3,34,2,pass 43.03,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestReview225CalendarsAndEmployment,4,31.78,31.92,33.99,32,2,,,default 3,32,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestReview225Recommendation,5,26.72,33.05,30.59,30,4,,,default 3,30,2,pass 40.75,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestRoleCutoverRequiresAllLiveBindings,6,10.94,9.31,6.11,11,9,,,default 3,11,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestRoleEffectiveDatesFollowExistingGrants,7,19.83,27.38,18.42,24,6,,,default 3,24,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestSameSessionRequestsProceedWhileBusinessReadIsOpen,8,12.09,6.53,6.61,10,8,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestSecondaryPositionUsesOnlyItsOwnDatedSeat,3,32.44,33.79,31.79,34,9,,,6,6,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestSecondaryReplayChecksOriginalPositionReadFields,4,32.29,31.74,34.62,33,7,,,6,6,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestSessionActivityFailureRollsBackBusinessAndWithholdsResponse,9,6.36,10.93,6.58,9,9,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestSpringRaiseAllocation,2,33.86,34.14,32.35,34,4,,,default 3,34,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestSpringRaiseConflictsAndTwoPools,3,31.81,33.52,32.01,33,4,,,default 3,33,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestSpringRaiseContinuesIntoSealedPayroll,4,33.06,33.11,35.97,34,3,,,default 3,34,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestSpringRaiseWorksheet,5,32.81,34.60,33.12,34,8,,,default 3,34,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing139DepartmentRange,5,21.59,33.19,26.69,28,4,,,6,6,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307CandidatePeriodsAndExactLabels,6,12.80,10.76,7.30,12,6,,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307Capacity,2,0.00,0.00,0.00,1,4,,,1,1,4,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307CumulativeBudgetCancellationAndResolveRace,9,8.56,12.91,8.79,11,2,,,5,5,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307DatedMaintenance,7,7.28,12.64,7.13,10,4,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307EnterpriseBothLockOrders,6,23.26,20.10,13.18,22,7,,,6,6,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307EnterpriseDefaultAndForeignIdentity,7,12.98,20.10,12.87,17,4,,,6,6,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307EnterpriseFloorAndPhysicalTransaction,8,12.13,6.51,6.64,10,1,pass 21.42,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307FamilyWriteRaces,9,6.64,10.23,6.92,9,2,,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307Foundation,2,9.58,11.93,6.76,11,3,,,3,3,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307HTTPAdmissionIdentityAndConcurrentReads,3,7.83,11.59,7.82,10,9,,,4,4,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307ImmutableRebuildAndRestart,3,7.09,10.38,7.10,9,3,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307IndexedListPagesAndPermissions,2,16.97,22.04,12.37,20,8,,,5,5,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307InverseCoverageAndArchivedSources,4,7.99,8.11,14.36,9,4,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307PairAndExactAdoption,5,6.49,11.73,9.48,10,2,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307PermissionsAndIntervals,6,15.94,12.88,9.29,15,3,,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307ReassignmentAndStopDeletionBothLockOrders,7,7.07,12.11,6.98,10,3,,,default 3,10,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307ReferencePermissionAndDayRollover,8,14.22,7.82,7.95,12,7,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307ReplanAfterUnlockedDependencyChange,9,6.53,10.49,6.75,9,5,,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307RollbackAndOriginalResolution,2,9.66,11.87,6.67,11,5,,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing307SelectionCSVAndNavigation,3,10.98,14.58,11.06,13,3,,,3,3,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing308ClockBrowser,3,0.00,0.00,0.00,1,5,,,1,1,5,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing308InitialSingleSelection,4,6.68,6.69,12.10,7,3,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing308LogCurrentGrantsAndDeletedOriginal,5,14.58,24.65,17.82,20,9,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing308LogSourcesPagingAndFilters,4,8.67,8.67,15.40,9,6,,,4,4,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing308ServerMaintenanceAvailability,6,11.80,9.76,6.61,11,6,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309Capacity,4,0.00,0.00,0.00,1,6,,,1,1,6,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309DatedMaintenance,7,6.82,11.43,6.58,10,5,,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309DefaultFloorAndInstanceIsolation,8,13.02,7.14,7.38,11,4,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309EnterpriseBothLockOrders,8,24.19,13.09,13.40,19,2,,,6,6,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309EnterpriseFloorAndPhysicalTransaction,9,6.41,9.79,6.70,9,1,pass 21.84,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309FieldRightsSortAndCSV,2,10.46,12.66,7.15,12,8,,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309IdentityShapeAndRecovery,3,7.12,10.16,7.06,9,7,,,3,3,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309MigrationPreservesPriorFacts,4,5.98,6.03,,7,4,,pass 20.67,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309ObjectLockBudgetAndResolve,3,8.67,11.75,8.72,11,1,pass 23.50,,5,5,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309OriginalReceiptFieldProjection,5,6.37,11.45,9.10,9,8,,,default 3,9,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309PairAndFuture,6,11.53,9.84,6.49,11,7,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309RollbackAndOriginalResolution,7,6.68,10.77,6.50,9,9,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing309UnknownCommitRecoversOriginal,8,11.90,6.48,6.67,10,6,,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310CandidateAndDigest,9,6.92,10.19,7.28,9,2,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310Capacity,5,0.00,0.00,0.00,1,2,,,1,1,7,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310CollectionsAndSeals,2,9.92,12.08,6.81,11,8,,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310GradeGuardsWithoutReadProjection,3,6.78,10.06,6.72,9,3,,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310GradeReplanAndSwaps,4,6.95,6.92,,7,5,,pass 22.09,3,3,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310GradeWriteRaces,5,7.23,12.91,10.13,11,9,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310LadderExportAndLog,6,11.68,9.96,6.58,11,2,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310LifecycleCoverageAndAdoption,7,7.39,11.06,7.27,10,7,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310MemberPermissionsAndCorruption,8,13.89,7.70,7.92,11,3,,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310MemberReferenceIntegrity,9,6.46,9.80,6.75,9,4,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310MemberWritesAtomic,2,9.66,11.87,6.70,11,5,,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310MigrationPreservesPriorFacts,3,6.04,9.18,6.03,8,8,,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310RecoveryAndLockBudget,3,11.29,14.51,11.22,13,5,,,8,8,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310RedateMemberAuthority,4,6.90,6.96,,7,6,,pass 22.32,3,3,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310SelectedPermissionAndMissingSeals,8,36.24,19.98,20.55,29,5,,,8,8,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310WholePeriodReverseAndEvidence,5,6.99,12.36,10.10,10,8,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing310WriteDiagnostic,6,0.00,0.00,0.00,1,3,,,1,1,8,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing312Hierarchy,9,11.58,16.51,12.14,15,5,,,6,6,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing312HierarchyColumnUpgrade,6,10.53,9.56,5.89,11,6,,,default 3,11,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing312HierarchyMigration,7,6.13,9.82,6.02,8,9,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing312MigrationPreservesPriorFacts,8,11.07,5.96,6.12,9,5,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing312OriginalPositionMembersUpgrade,9,5.94,10.84,6.02,9,6,,,default 3,9,2,pass 20.81,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing312Position,2,16.16,20.82,11.68,19,3,,,6,6,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing313Quota,4,10.47,10.52,,11,4,,pass 34.39,5,5,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing314ClassificationQueryAndSelection,2,9.84,12.05,6.71,11,1,pass 21.79,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing314Directory,3,6.78,10.07,6.81,9,1,pass 21.79,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing314EnterpriseFloor,4,6.47,6.47,,7,7,,pass 21.36,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing314EnterpriseRace,3,26.44,39.47,26.58,33,3,,,11,11,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing314FixedPeriod,5,6.40,11.66,9.29,10,4,,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing314FunctionRaces,6,12.26,10.51,6.92,12,4,,,3,3,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing314IndependentJobCandidates,7,6.80,11.08,6.69,9,7,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing315AllocationPredecessor,8,10.91,5.94,6.12,9,8,,,3,3,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing315DepartmentAllocation,8,25.33,14.16,14.79,20,2,,,7,7,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing315Quota,3,12.22,17.44,12.41,15,6,,,6,6,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing318GradeProjection,9,6.69,9.90,6.99,9,9,,,default 3,9,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing318GradeRequiresQuotaPredecessor,2,4.60,5.36,2.67,5,2,,,default 3,5,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing318GradeUpgrade,3,6.31,9.53,6.31,8,2,,,default 3,8,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing318HireAndPromotionGradeCandidates,4,16.72,16.81,,17,1,pass 39.44,pass 40.10,default 3,17,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing318OriginalLadderMembers,5,6.51,11.82,9.63,10,1,pass 21.41,,default 3,10,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing318OriginalPositionQuota,6,10.80,9.13,5.85,10,9,,,default 3,10,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing318QuotaRejectsIncompleteClassificationLedger,7,2.65,4.86,2.65,4,3,,,default 3,4,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing318QuotaUpgrade,8,11.89,6.56,6.87,10,2,,,default 3,10,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing408JobOnlyAssignmentProtectsGradeAndJob,9,22.64,31.32,23.21,27,9,,,default 3,27,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffing408LegacyStopDeletion,2,9.76,,6.72,10,3,,,default 3,10,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStaffingEmploymentEvidenceUpgrade,3,6.16,9.55,6.18,8,3,,,default 3,8,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStatutoryOriginalsRetryAndPermissions,4,31.47,31.56,,32,5,,pass 39.98,default 3,32,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestStatutoryOriginalsUpgrade,5,7.56,13.32,10.61,11,7,,,default 3,11,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestSubmissionBudgetWithoutDatabaseLockTimer,7,16.98,23.58,16.88,21,5,,,10,10,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestSuccessionChoosesRegularQuotaPerSegment,4,32.11,32.21,,33,8,,pass 40.71,6,6,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestT07BUConcurrencyMatrixRealSeparateSessions,5,7.71,13.89,11.21,11,8,,,4,4,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestT07BlockedRollbackReplyUsesOneCleanupDeadline,5,8.46,13.80,11.56,12,1,pass 23.66,,5,5,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestT07BusinessCommitDoesNotWriteAuthorizationEvents,6,11.55,10.77,6.43,12,9,,,3,3,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestT07BusinessDayBoundaryBrowser,7,0.00,0.00,0.00,1,4,,,1,1,9,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestT07BusinessDayNaturalTransitionsAndOldPreview,7,6.79,10.00,6.70,9,2,,,3,3,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestT07CancellationAtActualCalculationStages,8,0.74,0.51,0.54,1,5,,,1,1,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestT07CurrentTimeline20Records,9,0.00,0.00,0.00,1,6,,,1,1,3,,SKIP
+chnhcm.local/chnhcm/internal/bootstrap,TestT07FreshInstallMidMigrationFailureClosesBusiness,6,20.40,18.67,11.29,20,3,,,4,4,5,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestT07PanicCancellationAndFailedSavepointCleanup,8,12.04,6.68,6.97,10,5,,,3,3,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestT07PoolWaitThenAuthorizationLockUsesOriginalDeadline,7,16.61,20.47,16.47,19,5,,,13,13,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestT07PreviewAndResolveFiveSecondPoolBudgets,7,23.01,30.80,22.88,27,2,,,16,16,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestT07ReadsPinOneSourceDuringConcurrentCorrection,9,6.56,10.31,6.72,9,3,,,3,3,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestT07RealCommitCommunicationLossPreservesIdentity,2,9.75,,6.77,10,6,,,3,3,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestTimelineOriginalBusinessDateAcrossMidnight,9,19.05,29.21,19.59,25,2,,,8,8,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestTimelineWholeSavepointAndResolveRaces,3,6.50,9.89,6.54,9,4,,,3,3,2,not reached,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestTransferCorrectionAndExitShareExpectedSource,5,26.38,34.18,29.64,31,2,,,6,6,6,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestTransferCorrectionRecordsOnlyChangedOrder,6,34.36,33.57,31.90,34,2,,,6,6,7,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestUnchangedPromotionRetainsPredecessorAndSuccessor,7,31.97,33.88,32.38,33,9,,,6,6,8,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestUnchangedStandalonePromotionAndWithdrawnPredecessors,8,33.30,32.28,32.41,33,2,,,6,6,9,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestUncommittedResultsNeverEscapeApplication,4,6.61,6.48,11.63,7,8,,,3,3,3,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestWorktimePublicationColumnsUpgrade,5,6.81,12.07,9.91,10,7,,,default 3,10,4,,PASS
+chnhcm.local/chnhcm/internal/bootstrap,TestZhouNingAndChenHeFourTransactions,9,32.36,33.75,32.41,34,5,,,6,6,2,pass 42.56,PASS
+chnhcm.local/chnhcm/tests/integration,TestBU129QueuedSameSourceRechecksAfterLock,6,11.68,10.00,6.51,11,9,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBU129UnchangedCoverageAvoidsDepartmentHeadsAndFacts,7,6.80,11.60,6.68,10,8,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUCommitVisibilityAndRevocationOrdering,8,11.91,6.55,6.76,10,4,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUConcurrencyRollbackAndSealedHistory,9,6.49,10.35,6.70,9,5,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUCoveragePreview133FiniteReferencesAndExpansion,2,9.92,11.96,6.74,11,2,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUCoveragePreview133FirstDateAndCrossingWindow,3,6.59,10.08,6.60,9,6,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUCoveragePreview133FutureReferenceAndRequiredIntegrity,4,8.90,8.94,15.74,9,1,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUCoveragePreview133NewReferenceBeforeSave,5,6.65,11.75,9.63,10,1,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUCreateQuerySourceHistory,6,11.65,10.21,6.54,11,3,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUCurrentAuthorizationAndSession,7,8.20,12.17,8.14,11,5,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUCurrentInitializationPreservesHistory,8,11.69,6.56,6.77,10,9,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUExactHistoryIgnoresAuditClockOrder,9,6.48,10.65,6.63,9,7,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUFullUnicodeNameSearch,2,9.62,11.56,6.34,11,6,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUNamePolicyAcrossCreateAddCorrect,7,6.93,10.59,6.94,9,8,,,4,4,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUNameSortUsesCombinedVisibleFields,3,6.70,9.75,6.71,9,9,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBURevocationOrderingAndStrictInput,4,7.70,7.73,13.49,8,4,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestBUSliceLoad,2,0.00,0.00,0.00,1,7,,,1,1,4,,SKIP
+chnhcm.local/chnhcm/tests/integration,TestChangeLogPaginationFiltersPrivacyAndBudget,6,46.77,38.95,25.32,43,8,,,17,17,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestCompactSameObjectSubmissionRemainsSubjectScoped,8,12.63,6.96,7.21,10,2,,,4,4,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestCurrentStorageMismatchFailsClosed,5,6.50,11.62,9.07,10,3,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDeleteDedicatedCategoryRightsAndCurrentReadRecovery,6,22.94,18.50,13.50,21,4,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDeleteJourneyExactOriginalResultAndSameDayNewIdentity,7,6.68,11.14,6.61,9,2,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDeleteSameValuePredecessorExactInheritanceAndPureStructure,8,11.79,6.56,6.72,10,5,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDeleteStrictInputsDependenciesAndConcurrentSave,9,8.00,12.07,8.27,11,4,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartment133PublicationCommitAndLateFailure,2,19.68,24.29,13.55,22,9,,,6,6,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartment133QueuedRenameRechecksSource,2,9.65,11.93,6.71,11,1,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartment133RenameAndIncomingChildBothOrders,3,13.47,20.45,13.68,17,9,,,6,6,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartment133RenameKeepsHistoryAndRequiredQualification,3,7.25,10.89,7.29,10,6,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentAssistanceHistoryAndSelection,4,6.64,6.61,12.08,7,9,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentBroadDependenciesRetainDeepGuardAndFrozenPath,9,10.42,15.02,10.79,13,6,,,7,7,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentBroadMoveLoadsNewAncestorsWithoutLockingTheirSiblings,6,15.15,12.80,8.54,14,9,,,5,5,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentContextDoesNotLoadDepartmentForest,5,6.58,11.79,9.39,10,7,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentD14EmptySetBothLockOrders,4,13.25,13.27,24.20,14,2,,,6,6,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentD19FullQueryCSVAndPathVersion,5,10.69,18.39,14.12,15,7,,,6,6,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentD28RootReactivation,6,11.68,9.84,6.63,11,7,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentD39AllPersistenceFailurePoints,7,6.79,10.48,6.79,9,3,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentFixedContractsD01D18,6,199.52,173.54,114.12,187,4,,,93,93,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentFixedContractsD20D39,8,279.49,158.27,160.95,219,2,,,55,55,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentH45PaginationAndPrivacy,9,8.78,12.97,9.10,11,8,,,4,4,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentHistoricalNameRetainsOriginAndOrdinaryBoundary,8,12.14,6.75,6.89,10,8,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentMaintenanceAndReverseChecks,9,6.64,10.10,6.86,9,4,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentManagementBUStableFilter,2,10.16,12.31,7.02,12,2,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentNameValidationLocationAndRevokedRecovery,3,6.66,10.04,6.71,9,5,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentPairDeletionFieldProjection,6,26.07,22.87,15.23,25,5,,,6,6,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentPairFutureAndNoChangeSummaryOracles,4,7.65,7.56,13.55,8,5,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentParent131CandidateSaveBothOrders,6,47.17,41.76,27.69,45,9,,,12,12,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentParent131CurrentContextAndCandidateSave,5,33.56,58.71,46.11,47,6,,,14,14,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentParent131ExtremeFirstDates,5,6.94,12.07,9.56,10,4,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentParent131VisibleSearchAndReadOnlyMaintain,6,11.67,11.61,6.82,12,3,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentParent131WindowsAndInvariantFailure,7,6.73,10.09,6.76,9,6,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentPath306RealGroupAndOriginalDates,8,12.32,6.88,7.06,10,1,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentPreview133ScopedFactsAndReverseQualification,9,7.04,11.57,7.30,10,9,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentQueryProtocolSelectionAndNavigation,2,9.60,11.90,6.69,11,9,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentR5FilterReferenceReadBoundary,3,6.63,10.19,6.66,9,1,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentR5PathTextPeriodAndReferenceRights,4,6.75,6.72,12.23,7,1,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentReadProjectionCurrentScopeWithoutPersistentDecisions,5,7.57,13.27,10.06,11,2,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentRootChildFirstChain,6,11.90,10.51,6.80,12,5,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentS1S7SummaryOracles,7,10.14,15.61,10.23,13,4,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentScopedReadRetainsInactiveHistoricalReference,8,12.00,6.65,6.84,10,2,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentSelectedBUReferenceUsesCurrentAuthorityAndStrictInput,9,6.52,9.80,6.74,9,7,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentSelectedReferenceIsIndependentOfEligibilityAndSearch,2,9.77,11.94,6.71,11,3,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentSelection131EstablishmentAndSafeErrors,3,6.85,9.96,6.85,9,8,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentSelection131SelectedReferenceAcrossRealPages,4,6.83,6.87,12.47,7,2,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentSelection131SevenPagesAndIndependentCSV,5,12.57,20.47,16.19,17,2,,,8,8,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentSelection133CurrentProjectionAndDayExpiry,5,8.19,14.05,11.10,12,6,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV01StorageConstraintsAndSeals,2,10.75,13.36,7.53,13,1,,,4,4,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV05MinimumReferenceAndCompleteGrant,6,11.59,9.78,6.77,11,5,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV06DayChosenAfterLocks,7,7.21,10.82,7.23,10,3,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV07V20GuardOrderBudgetAndReplan,7,8.75,12.81,8.68,11,6,,,5,5,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV08V11OperationHistoryAttribution,8,13.23,7.45,7.62,11,4,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV09HumanWithoutDisplayName,9,6.44,9.89,6.69,9,9,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV12CorruptEvidenceFailsClosed,2,9.66,11.89,6.68,11,1,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV14RecoveryAuthorizationAndV17Locality,3,7.70,11.18,7.73,10,5,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV15CreationAndHeadFailurePoints,4,6.69,6.69,12.13,7,3,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV16BUAndParentFinalCandidateReverseGuards,8,16.90,9.58,9.87,14,3,,,5,5,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV19ExactAdoptionAndIndependentSources,5,6.77,11.90,9.64,10,6,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV20OppositeParents,6,11.84,10.05,6.71,11,7,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV21ReferenceClassificationOracles,3,7.43,11.08,7.48,10,7,,,4,4,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV22V23AuthorizationBeforeDiagnostics,7,17.50,22.71,17.62,21,1,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV23AuthorizationGuardBothOrders,7,14.19,23.20,14.19,19,4,,,6,6,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV23DamagedDiagnosticsAfterAuthorization,8,13.81,7.87,8.20,11,8,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestDepartmentV24ImplicitRollbackBeforeQualification,8,27.87,15.71,16.08,22,2,,,6,6,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestFirstRecordIndependentCorrectionAndAddition,9,11.83,15.80,12.17,14,5,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestHireIdentityArchiveAndGuards,4,32.29,31.58,33.46,32,4,,,4,4,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestHistory133DictionaryShapeFailureAtomic,2,9.83,12.28,6.85,12,7,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestHistory133LoadedChunkRolloverAndRollback,9,9.14,14.53,9.50,12,8,,,5,5,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestInitialAccountCanAuthenticate,3,11.31,14.68,11.10,13,7,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestLifecycleAppendPositionDefaultsFutureStateAndHistory,4,6.54,6.50,11.83,7,4,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestLifecycleConcurrentSubmissionAndStrictInputs,5,6.73,11.77,9.41,10,8,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestLifecycleDedicatedPermissionsFieldsAndReadableOriginalResult,6,21.15,18.85,12.62,20,4,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestLifecycleDependencyDiagnosticsRespectDateReadPermission,7,7.76,11.40,7.97,10,4,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestLifecycleFullJourneySourcesAndExactInheritance,8,12.15,6.69,6.89,10,1,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestLifecyclePairInsertDeleteSourcesAndRecovery,9,6.47,10.51,6.63,9,2,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestLifecyclePairProjectedDeletionAndBothPermissions,2,10.00,12.36,6.94,12,4,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestLifecyclePairResumeSnapshotAndDigestBinding,3,6.58,9.45,6.57,9,3,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestLifecyclePairSealedSourceAndDirectItemRelations,4,6.50,6.46,11.83,7,5,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestLifecyclePairStrictScopeAndAtomicRefusal,5,6.83,11.92,9.49,10,9,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestLifecyclePreviewAndCommitInheritanceImpact,6,11.57,11.04,6.64,12,1,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestLifecycleTargetDateTodayFutureAndRejections,7,6.61,10.31,6.59,9,4,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestOperationIdentityLegacyServiceAndAtomicFailure,8,12.30,6.80,7.01,10,2,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestOperationSummaryPairAndFutureOracles,9,6.78,10.15,6.95,9,5,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestOperationSummaryRevisionAndDeletionOracle,2,10.64,12.08,6.84,12,9,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelAddressDirectory,3,72.16,98.41,72.56,86,9,,,130,130,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelAddressFamily,5,31.84,33.60,33.08,33,5,,,4,4,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelAddressTypeAuthorizationDependencies,9,7.41,10.72,7.59,10,3,,,6,6,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelAddressTypePeriods,3,24.89,29.06,24.76,27,5,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelAddressTypeRevisionAndRowAdoption,4,20.09,20.31,33.16,21,5,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelAddressTypes,6,34.16,33.78,32.43,34,6,,,4,4,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelBankHealth,7,32.06,33.14,32.16,33,6,,,4,4,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelCapacity,3,0.00,0.00,0.00,1,8,,,1,1,5,,SKIP
+chnhcm.local/chnhcm/tests/integration,TestPersonnelCustomerIsolation,8,28.73,16.39,16.56,23,8,,,4,4,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelDocumentCountryAdoption,5,19.02,32.13,22.70,26,3,,,default 3,26,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelEducationCredentials,9,31.68,33.58,31.92,33,7,,,4,4,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelExpiredPrimaryAddress,6,18.40,16.66,10.90,18,8,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelFamilyRejectedReceipt,7,13.26,20.33,13.30,17,3,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelHealthReadAfterPolicyWait,2,15.13,17.94,11.22,17,5,,,5,5,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelLogAuthorizedSourceDifferences,2,33.05,32.72,27.39,33,4,,,4,4,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelLogPaginationAndFilters,3,31.69,33.10,31.55,33,3,,,4,4,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelMaintenanceAndQueryLifetime,4,28.56,28.68,32.48,29,6,,,4,4,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelNameOnlyRegistrationGrant,8,17.22,9.90,10.13,14,6,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelNineSectionsCapacity,4,0.00,0.00,0.00,1,9,,,1,1,6,,SKIP
+chnhcm.local/chnhcm/tests/integration,TestPersonnelPrimaryDocumentLifecycle,5,31.74,33.33,32.88,33,8,,,4,4,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelRaces,6,33.82,33.06,31.87,34,7,,,4,4,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelRegistration,7,31.80,33.97,31.88,33,9,,,4,4,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelRetentionAndFieldAccess,8,28.41,16.52,16.75,23,3,,,4,4,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPersonnelWholeProfile,9,31.30,33.22,31.69,33,2,,,4,4,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPositionedAdditionPartialReadDefaultsAndFinalAuthorization,9,6.67,10.16,6.77,9,6,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPositionedAdditionRealBoundaryDatesAndScope,2,9.88,12.31,6.78,12,2,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestPositionedAdditionStrictGapSameDataAndOriginalRecovery,3,6.64,9.69,6.75,9,1,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestR1DirectoryPreservesOldSnapshotsAndAllStoredOutcomes,4,6.67,6.65,11.85,7,6,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestRedateCategoryRightsMatrixNoChangeAndReadRecovery,2,11.17,14.07,7.99,13,8,,,4,4,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestRedateJourneyOriginalSourcesAndExactResults,5,6.71,11.76,9.16,10,5,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestRedateMissingClassificationFailsClosed,3,7.03,10.23,7.11,9,7,,,4,4,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestRedateStrictInputsConcurrencyAndInheritance,6,12.04,11.05,6.81,12,3,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestSingleColumnFilter,7,7.18,11.24,7.08,10,6,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07AuthenticationAndRevocationLockOrdering,2,16.34,19.78,11.88,19,1,,,6,6,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07CodeDisplayCaseAndNormalizedUniqueness,8,11.68,6.52,6.71,10,7,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07CorruptDiagnosticsKeepOriginalIdentity,9,6.51,10.47,6.64,9,8,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07CreateClassificationAndServerOwnedFields,2,9.74,11.76,6.45,11,9,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07CreateFactFailureAndReadWithoutSecurityEventDependency,3,6.41,9.26,6.50,8,6,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07DateExtremesPersistWithOpenUpperBound,4,6.85,6.82,12.13,7,7,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07DeleteCurrentClassificationAndCrossCategoryGrants,5,7.51,13.16,9.98,11,2,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07EveryTerminalReadRevocationAndRestoration,6,40.29,36.30,34.73,39,9,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07ExactBodyLimitAndRealStalledSocket,6,16.55,15.21,11.46,16,2,,,8,8,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07ExactReadonlyScopeAndJointFieldPermissions,7,6.75,12.70,6.82,10,8,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07FirstLoginRequiresSameOriginWithoutCSRF,8,11.45,6.34,6.53,9,9,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07FutureFirstAndFourExactHistoricalAnswers,9,6.46,11.08,6.61,9,2,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07InitializationAtomicityAndNoGrantExpansion,2,9.63,11.86,6.57,11,3,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07InstanceOnlyMemberMismatchAndImmutablePrivileges,3,6.96,10.17,6.94,9,3,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07InstanceSubjectAndReadonlyBoundaries,4,8.10,8.10,14.21,9,4,,,4,4,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07LifecycleDedicatedDTOAndCreateEvent,4,6.49,6.50,11.52,7,8,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07LiteralSearchStablePaginationAndFields,5,7.02,12.37,9.71,10,4,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07NoChangeOriginalSourceAfterLaterAcceptedWrite,6,11.50,10.62,6.59,12,5,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07OriginalStopRedateAfterClassificationOrReplacement,3,13.23,19.29,13.25,17,6,,,6,6,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07RetiredReasonRetainsExactStoredSnapshot,7,6.52,11.91,6.61,10,1,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07SessionTouchDoesNotExtendAbsoluteExpiry,3,8.63,11.41,8.64,11,5,,,5,5,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07SharedStrictWriteParserAndRetiredEnglish,8,11.87,6.55,6.74,10,9,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07StorageCompositeRangesAndSourceChains,9,6.65,10.41,6.77,9,5,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07TerminalAndEventStorageShapes,2,9.81,12.10,6.70,11,6,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07UnsupportedBusinessEntrypointsRemainClosed,3,6.48,9.56,6.46,9,6,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestT07WriteGrantsCannotComposeAcrossObjectsAndMissingGuardFailsClosed,4,6.55,6.51,11.64,7,9,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestTemporaryAuthStorageFailureKeepsSession,4,8.80,8.80,13.88,9,1,,,5,5,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestTimelineAggregateTimeoutAndBoundedCleanup,4,50.65,50.42,67.20,51,8,,,39,39,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestTimelineClientCancellationReleasesLocks,7,19.46,32.81,19.60,27,6,,,8,8,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestTimelineConcurrentVersionAndResolve,5,6.67,11.70,9.16,10,2,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestTimelineDamagedResultKeepsIdentityAndCurrentReadPriority,6,11.48,9.76,6.52,11,4,,,3,3,3,,PASS
+chnhcm.local/chnhcm/tests/integration,TestTimelineJourneyAndRecovery,7,6.76,11.48,6.78,10,3,,,3,3,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestTimelineReadRejectionsWithoutPersistentDecisions,8,11.71,6.58,6.74,10,5,,,3,3,5,,PASS
+chnhcm.local/chnhcm/tests/integration,TestTimelineRejectionsAndCurrentPermissions,9,9.88,14.09,10.07,12,6,,,3,3,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestTimelineStrictProtocolAndCurrentFormat,2,9.44,11.72,6.52,11,1,,,3,3,7,,PASS
+chnhcm.local/chnhcm/tests/integration,TestUnifiedCorrectionAtomicHistoryAndRecovery,3,6.59,9.82,6.60,9,7,,,3,3,8,,PASS
+chnhcm.local/chnhcm/tests/integration,TestUnifiedCorrectionCompleteFacetMatrixAndDeclaredSameValues,5,7.52,13.47,10.79,11,7,,,4,4,4,,PASS
+chnhcm.local/chnhcm/tests/integration,TestUnifiedCorrectionFacetPermissionsWithoutJointEntry,2,28.75,35.72,20.17,33,5,,,8,8,6,,PASS
+chnhcm.local/chnhcm/tests/integration,TestUnifiedCorrectionRejectsWholeInvalidCombination,4,6.62,6.52,11.61,7,1,,,3,3,9,,PASS
+chnhcm.local/chnhcm/tests/integration,TestUnifiedCorrectionRequiresBothCategoriesForDateAndClassification,5,6.95,12.26,9.64,10,6,,,3,3,2,,PASS
+chnhcm.local/chnhcm/tests/integration,TestUnifiedCorrectionStrictNewModifierProtocol,6,11.41,10.05,6.36,11,8,,,3,3,3,,PASS
