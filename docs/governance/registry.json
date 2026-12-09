@@ -21,7 +21,7 @@
     },
     {
       "branch": "wt-dev-b",
-      "primary_workstream": "牵头性能与容量，包括基线、复现、瓶颈定位、整改和同条件复验。D 协调正式计时窗口，避开同机 A 的构建、测试和导入。",
+      "primary_workstream": "负责性能与容量专项。仅在 D 确认 A 无任务时启动；A 有在办、等检查或联验的任务时，B 待命。A 接到新任务时，B 安全收尾并让机。其他分支所需的业务实现、验证和交接由 D 派给相应责任方。",
       "document_range": {
         "start": 100,
         "end": 199,
@@ -194,10 +194,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-09",
-        "reviewer": "E（wt-dev-e，实施后独立评审）",
-        "scope": "第 5 节固定分支办理开发及验收原址升级的权限分工，以及原库升级与其他持久库变更、数据卷迁移和正式发布的适用边界。",
+        "reviewer": "独立项目评审代理 dispatch_review，未参与实施与整改",
+        "scope": "第 2.1 节 Vivobook 的启动条件、让机和跨分支责任。",
         "result": "accepted",
-        "evidence": "docs/verification/003-local-acceptance-upgrades.md"
+        "evidence": "docs/verification/319-branch-dispatch.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5504,10 +5504,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-09",
-        "reviewer": "独立项目评审代理 plan_review，未参与编写或整改",
-        "scope": "截至 494ec459 的阶段提议、六分支分工、公共依赖、存量和现权、组织与任职 BU、薪酬及报告的联合预期。",
+        "reviewer": "独立项目评审代理 dispatch_review，未参与实施与整改",
+        "scope": "第 3 至 6 节部门改派、原号衔接、容量待命与部门和任职 BU 的联验。",
         "result": "accepted",
-        "evidence": "docs/verification/319-hr-service-transfer-plan-review.md"
+        "evidence": "docs/verification/319-branch-dispatch.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
