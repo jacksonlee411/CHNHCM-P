@@ -121,6 +121,9 @@ export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }
     if (!api?.scroll) { fallback(); return; }
     const documentScroll = document.scrollingElement as HTMLElement;
     const natural = matchMedia('(max-width:640px)').matches;
+    const gridScroll = node.querySelector<HTMLElement>('.MuiDataGrid-virtualScroller');
+    const container = natural ? documentScroll : gridScroll;
+    const originalTop = natural ? saved?.documentTop : saved?.gridTop;
     const restoreTop = () => {
       if (natural) documentScroll.scrollTop = Math.max(0, saved?.documentTop ?? 0);
       else api.scroll({ top: Math.max(0, saved?.gridTop ?? 0) });
@@ -156,17 +159,18 @@ export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }
           finally { focusing.current = false; }
         }
         const rect = link.getBoundingClientRect();
-        // Auto-height rows can finish measuring after focus. Restore the saved
-        // document offset once it can show the original link in full.
-        if (natural && saved?.rowId === targetId && saved?.documentTop != null) {
-          const delta = saved.documentTop - documentScroll.scrollTop;
-          if (delta && rect.top - delta >= 0 && rect.bottom - delta <= innerHeight) {
-            documentScroll.scrollTop = saved.documentTop;
+        const bounds = natural ? null : gridScroll?.getBoundingClientRect();
+        const top = Math.max(0, bounds?.top ?? 0);
+        const bottom = Math.min(innerHeight, bounds?.bottom ?? innerHeight);
+        // Measured rows can extend the scroll range after the link receives focus.
+        if (container && saved?.rowId === targetId && originalTop != null) {
+          const delta = originalTop - container.scrollTop;
+          if (delta && rect.top - delta >= top && rect.bottom - delta <= bottom) {
+            restoreTop();
             return;
           }
         }
-        const bounds = natural ? { top: 0, bottom: innerHeight } : node.querySelector('.MuiDataGrid-virtualScroller')?.getBoundingClientRect();
-        if (rect.top < Math.max(0, bounds?.top ?? 0) || rect.bottom > Math.min(innerHeight, bounds?.bottom ?? innerHeight)) link.scrollIntoView({ block: 'nearest' });
+        if (rect.top < top || rect.bottom > bottom) link.scrollIntoView({ block: 'nearest' });
         return;
       }
       if (row) { stop(); fallback(); return; }
@@ -181,6 +185,10 @@ export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }
     observer.observe(node, { childList: true, subtree: true });
     const resize = new ResizeObserver(schedule);
     if (natural) resize.observe(node);
+    else {
+      const content = gridScroll?.querySelector('.MuiDataGrid-virtualScrollerContent');
+      if (content) resize.observe(content);
+    }
     // Auto row measurements can shift the target after its link first receives focus.
     unsubscribe = api.subscribeEvent('stateChange', schedule);
     cancelRestore.current = stop;
