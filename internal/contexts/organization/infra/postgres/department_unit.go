@@ -131,6 +131,9 @@ func (u *unit) departmentSnapshotScope(ctx context.Context, id, source string, a
 		}
 		out.Snapshot.Departments = append(out.Snapshot.Departments, v.Timeline)
 	}
+	if err := u.departmentManagement(ctx, out.Snapshot.Departments, false); err != nil {
+		return out, err
+	}
 	for _, v := range busFacts.BUs {
 		out.Snapshot.BusinessUnits = append(out.Snapshot.BusinessUnits, departmentBU(v.Timeline))
 	}
@@ -140,14 +143,17 @@ func (u *unit) departmentSnapshotScope(ctx context.Context, id, source string, a
 	if !writeDependencies && id != "" {
 		if selected == nil {
 			if current, ok := deps.Departments[id]; ok {
-				t := current.Timeline
-				out.Selected = &t
+				out.Selected = out.Snapshot.Department(id)
 				for _, s := range current.Summaries {
 					out.Summaries[s.Revision] = s
 				}
 			}
 		} else {
-			t := selected.State.Timeline
+			original := []d.Timeline{selected.State.Timeline}
+			if err := u.departmentManagement(ctx, original, true); err != nil {
+				return out, err
+			}
+			t := original[0]
 			if current := out.Snapshot.Department(id); current != nil {
 				t.Edges = current.Edges
 				t.RelationSource = current.RelationSource

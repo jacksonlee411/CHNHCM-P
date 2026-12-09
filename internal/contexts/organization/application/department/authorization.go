@@ -49,7 +49,7 @@ func factOnDay(t d.Timeline, now time.Time, day, createBU string) access.Departm
 		if f.BusinessDate < t.Records[0].Date {
 			f.Mode = "future_first"
 		}
-		f.ManagementBUID = r.Data.BU
+		f.ManagementBUID = t.ManagementAt(day).BU
 		f.CurrentSourceVersion = t.Source
 		f.RecordID = r.ID
 		f.Revision = r.Revision
