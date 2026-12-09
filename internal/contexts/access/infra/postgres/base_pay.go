@@ -20,6 +20,7 @@ type salaryUse struct {
 	action, plan string
 	adopt        bool
 	fields       []string
+	service      bool // Current amount already authorized by the HR service duties.
 }
 
 // Only imported salary permissions have the historical action-plus-plan
@@ -50,7 +51,8 @@ func salaryAllowed(rules []queryRule, u salaryUse, now time.Time) bool {
 }
 
 func salaryPlanAllowed(rules []queryRule, u salaryUse, now time.Time) bool {
-	var legacyAction, legacyUse, complete bool
+	var legacyAction, legacyUse bool
+	complete := u.service && u.action == "read"
 	for _, r := range rules {
 		if !r.live(now) {
 			continue
@@ -91,10 +93,18 @@ func salaryPlanAllowed(rules []queryRule, u salaryUse, now time.Time) bool {
 			complete = true
 		}
 	}
-	return complete || legacyAction && (!u.adopt || legacyUse)
+	return complete || !u.service && legacyAction && (!u.adopt || legacyUse)
 }
 
 func (s *Store) BasePayRights(ctx context.Context, subject string, t access.QueryTerm) (out access.BasePayRights, err error) {
+	return s.basePayRights(ctx, subject, t, "", nil)
+}
+
+func (s *Store) HRServiceBasePayRights(ctx context.Context, subject, enterprise string, t access.QueryTerm, fact access.HRServiceFact) (access.BasePayRights, error) {
+	return s.basePayRights(ctx, subject, t, enterprise, &fact)
+}
+
+func (s *Store) basePayRights(ctx context.Context, subject string, t access.QueryTerm, enterprise string, service *access.HRServiceFact) (out access.BasePayRights, err error) {
 	tx, ok := dbtx.From(ctx)
 	if !ok {
 		return out, errors.New("salary authorization requires guarded transaction")
@@ -138,6 +148,12 @@ func (s *Store) BasePayRights(ctx context.Context, subject string, t access.Quer
 	assess := func(rules []queryRule, u salaryUse) bool {
 		return retain(rules, func(now time.Time) bool { return salaryAllowed(rules, u, now) })
 	}
+	if service != nil {
+		return servicePayRights(ctx, g, enterprise, t, *service, func(use salaryUse) bool {
+			use.service = true
+			return assess(matched, use)
+		})
+	}
 	out.ReadAccess = func(action string) bool {
 		allowed := (action == "read" || action == "history") && assess(matched, salaryUse{action: action})
 		if allowed && loaded {
@@ -173,5 +189,40 @@ func (s *Store) BasePayRights(ctx context.Context, subject string, t access.Quer
 		return foundation.ValidID(plan) && slices.Contains(salaryWriteActions, action) &&
 			assess(directed, salaryUse{action: action, plan: plan, adopt: adopt})
 	}
+	return out, nil
+}
+
+func servicePayRights(ctx context.Context, g access.Guard, enterprise string, term access.QueryTerm, fact access.HRServiceFact, assess func(salaryUse) bool) (out access.BasePayRights, err error) {
+	readable, err := access.HRServiceAssignmentReadable(ctx, g, enterprise, term, fact)
+	if err != nil {
+		return out, err
+	}
+	use := access.HRServiceUse{Fact: fact}
+	if readable {
+		readable, err = access.HRServiceAllowed(ctx, g, access.HRServicePayRead, use)
+		if err != nil {
+			return out, err
+		}
+	}
+	read := func(action string) bool {
+		return readable && action == "read" && assess(salaryUse{action: action})
+	}
+	out.ReadAccess = read
+	adjust := func(action, plan string, adopt bool, fields []string) bool {
+		if action != "adjust" || !adopt || !slices.Contains(fields, "amount") || !read("read") ||
+			!assess(salaryUse{action: action, plan: plan, adopt: true, fields: fields}) {
+			return false
+		}
+		allowed, err := access.HRServiceAllowed(ctx, g, access.HRServicePayMaintain, use)
+		return err == nil && allowed
+	}
+	out.MayWrite = func(action string, adopt bool, fields ...string) bool {
+		return adjust(action, "", adopt, fields)
+	}
+	out.Write = func(action, plan string, adopt bool, fields ...string) bool {
+		return foundation.ValidID(plan) && adjust(action, plan, adopt, fields)
+	}
+	out.MayWriteAllowance = func(string) bool { return false }
+	out.WriteAllowance = func(string, string, bool) bool { return false }
 	return out, nil
 }
