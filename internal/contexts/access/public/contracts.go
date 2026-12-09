@@ -31,6 +31,8 @@ type Intent struct {
 	Attribution                     *PayrollAttribution
 	HRService                       *HRServiceUse
 	HRServiceObject                 *HRServiceObject
+	UnregisteredService             *HRServiceUnregisteredReport
+	ReportDay                       string
 	PermissionOnly                  bool
 	PayrollAssignment, PayrollGroup string
 	PositionID                      string

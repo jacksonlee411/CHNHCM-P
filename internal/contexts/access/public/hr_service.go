@@ -20,6 +20,8 @@ const (
 	HRServiceAssignmentSourceRead      = "hrservice.assignment.service.read"
 	HRServiceAssignmentSourceHistory   = "hrservice.assignment.service.history"
 	HRServiceResponsibilityField       = "serviceResponsibility"
+	HRServiceReportPublish             = "hrservice.report.publish"
+	HRServicePublicationField          = "servicePublication"
 )
 
 // HRServiceCatalogAllowed checks an M02 directory operation in the caller's guarded
@@ -90,6 +92,32 @@ type HRServiceFact struct {
 type HRServiceUse struct {
 	Fact         HRServiceFact
 	ReferenceDay string
+}
+
+// HRServiceUnregisteredReport carries the *current* M04 result and the real
+// assignment original used by the ordinary employment read guard. The service
+// directory has no original in this case.
+type HRServiceUnregisteredReport struct {
+	SourceKind string
+	Object     HRServiceObject
+	Term       QueryTerm
+}
+
+// HRServiceReportEntryAllowed gates a report operation before enumerating
+// any rows, including when a query is empty. Every included row and any saved
+// file are checked separately before the transaction or response completes.
+func HRServiceReportEntryAllowed(ctx context.Context, guard Guard, enterprise, action, reportDay string) (bool, error) {
+	d, err := guard.Decide(ctx, Intent{Kind: "hr-service-report-entry", Action: action, EnterpriseID: enterprise, ReportDay: reportDay})
+	return d.Allowed, err
+}
+
+// UnregisteredHRServiceReportAllowed is only for daily visibility. It requires
+// an employment read on this term and a separate object-scoped report duty.
+// A grant for a named HR service area cannot authorize an unregistered row.
+func UnregisteredHRServiceReportAllowed(ctx context.Context, guard Guard, action string, source HRServiceUnregisteredReport) (bool, error) {
+	d, err := guard.Decide(ctx, Intent{Kind: "hr-service-unregistered-report", Action: action,
+		EnterpriseID: source.Object.EnterpriseID, UnregisteredService: &source})
+	return d.Allowed, err
 }
 
 // HRServiceAllowed checks a single action including all its required fields.
