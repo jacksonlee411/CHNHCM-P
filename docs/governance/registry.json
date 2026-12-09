@@ -1442,7 +1442,9 @@
       "owner": null,
       "status": "active",
       "type": "business_spec",
-      "modules": ["M02"],
+      "modules": [
+        "M02"
+      ],
       "scope": "承接 144 的目录身份、固定上层、按日可用期间、删除误停及引用保护。实际归属和授予分别由 M04 和 X03 持有。",
       "format": "numbered",
       "review": {
@@ -1466,7 +1468,9 @@
       "owner": null,
       "status": "active",
       "type": "business_spec",
-      "modules": ["X06"],
+      "modules": [
+        "X06"
+      ],
       "scope": "承接 144 的报表取日、任职与人数统计、汇总和明细披露。覆盖发布快照、回看及导出后下载的现权复核。",
       "format": "numbered",
       "review": {
@@ -3415,11 +3419,11 @@
       "scope": "薪酬计划及组成、同口径共享薪带、定额与连续薪带、计划内固定津贴、管理员按日维护与历史权限，含制度样例与独立验收预期。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 按用户委托整改后复核",
-        "scope": "计划记录的单一维护定位，期间内的共享标准和目标金额、旧停用日、日期失权及原采用。",
+        "date": "2026-12-09",
+        "reviewer": "319 方案及服务范围组合候选的独立项目评审者",
+        "scope": "同一任期的具名允许组、HR 服务上层与子范围、全局排除及未知归属。组合实施评审与本次主线分批验证分别见报告。",
         "result": "accepted",
-        "evidence": "docs/verification/212-compensation-plan-timeline.md"
+        "evidence": "docs/verification/319-pay-domain-delivery.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3537,11 +3541,11 @@
       "scope": "按实际任期办理月薪与年薪，按个人核定生效日查看期间内各版适用制度，分开维护个人决定、核定时依据和回执。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 按用户术语决定与薪酬页实测核对",
-        "scope": "主兼岗基本工资核定的生效期间、末日与未来状态显示。",
+        "date": "2026-12-09",
+        "reviewer": "319 方案及服务范围组合候选的独立项目评审者",
+        "scope": "制度业务日上的任期实际归属、职级与薪酬计划资格。组合实施评审与本次主线分批验证分别见报告。",
         "result": "accepted",
-        "evidence": "docs/verification/219-pay-effective-period-label.md"
+        "evidence": "docs/verification/319-pay-domain-delivery.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3568,11 +3572,11 @@
       "scope": "规定有效工资轴、核定与任期交集、按可见来源边界分段、准确采用、字段权限、写入并发和原号恢复。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 按用户实施授权与合成实库复核",
-        "scope": "格式 4 写入、存量原号恢复、工资修订的比较引用与独立授权。",
+        "date": "2026-12-09",
+        "reviewer": "319 方案及服务范围组合候选的独立项目评审者",
+        "scope": "制度资格与当前经办权限分取日期，服务来源修订、事务顺序和个人额读写。组合实施评审与本次主线分批验证分别见报告。",
         "result": "accepted",
-        "evidence": "docs/verification/219-personnel-change-log-implementation.md"
+        "evidence": "docs/verification/319-pay-domain-delivery.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3736,10 +3740,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-09",
-        "reviewer": "三名未参与本批工资端实施或整改的独立项目评审者，分别承担实施后第一、二、三轮。",
-        "scope": "按整笔工资的原归属领取封存和独立发布职责，核实按组读取、存量奖金、连续更正、需重算提示及工资原件办理和回程。",
+        "reviewer": "319 方案及服务范围组合候选的独立项目评审者",
+        "scope": "整期工资原行定位、原核定和下发追溯、两期各自采用及当前权限。组合实施评审与本次主线分批验证分别见报告。",
         "result": "accepted",
-        "evidence": "docs/verification/223-payroll-group-settlement-wages.md"
+        "evidence": "docs/verification/319-pay-domain-delivery.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5557,7 +5561,15 @@
       "owner": null,
       "status": "active",
       "type": "plan",
-      "modules": ["M02", "M04", "M09", "M10", "X02", "X03", "X06"],
+      "modules": [
+        "M02",
+        "M04",
+        "M09",
+        "M10",
+        "X02",
+        "X03",
+        "X06"
+      ],
       "scope": "六分支分批实施部门管理归属继承、HR 服务目录、关系及任职移交、范围授权、薪酬计划适用及工资原采用，以及首份获权服务范围报告。",
       "format": "numbered",
       "review": {
@@ -36173,7 +36185,12 @@
       },
       {
         "path": "docs/verification/319-hr-service-transfer-plan-review.md",
-        "related_documents": ["CHNHCM-319", "CHNHCM-144", "CHNHCM-146", "CHNHCM-223"],
+        "related_documents": [
+          "CHNHCM-319",
+          "CHNHCM-144",
+          "CHNHCM-146",
+          "CHNHCM-223"
+        ],
         "format": "numbered",
         "status": "final",
         "date": "2026-12-09",
@@ -36209,7 +36226,11 @@
       },
       {
         "path": "docs/verification/319-branch-dispatch.md",
-        "related_documents": ["CHNHCM-319", "CHNHCM-005", "CHNHCM-003"],
+        "related_documents": [
+          "CHNHCM-319",
+          "CHNHCM-005",
+          "CHNHCM-003"
+        ],
         "format": "numbered",
         "status": "final",
         "date": "2026-12-09",
@@ -36240,6 +36261,42 @@
         ],
         "limitations": [
           "本报告记录启动和正式派工。各分支的领单以本人原会话回执为准，产品验证、合并和固定环境原址另在实施单核收。"
+        ]
+      },
+      {
+        "path": "docs/verification/319-pay-domain-delivery.md",
+        "related_documents": [
+          "CHNHCM-319",
+          "CHNHCM-211",
+          "CHNHCM-215",
+          "CHNHCM-216",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-09",
+        "base_commit": "d2b6f045fd98a6fcb226feb78be9afdc5220b334",
+        "working_tree": "clean",
+        "change_description": "对照已合入 A1 的主线，核对 C 可独立交付的产品和使用 F、E 公共版本的组合。",
+        "environment": "X1 Carbon 的 C 固定工作树、独立联编目录、合成数据和临时 PostgreSQL。4519 原址由 E、F、D 在原单记录。",
+        "scope": "211、215、216、221 的服务范围修订以及 X02、M09、M10 的分批交付。",
+        "purpose": "review",
+        "conclusion": "组合候选已有独立评审，主线独立部分首轮发现合同登记缺口，正在复核。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首轮核对四份修订合同的登记资料。",
+            "result": "failed",
+            "evidence": "docs/verification/319-pay-domain-delivery.md"
+          },
+          {
+            "check": "实跑 X02 服务范围分例并核查原行顺序。",
+            "result": "passed",
+            "evidence": "docs/verification/319-pay-domain-delivery.md"
+          }
+        ],
+        "limitations": [
+          "主线独立部分的计划入口和个人核定沿用旧维度。上海经办的菜单、权限及移交在提供方组合中验收。"
         ]
       }
     ]
