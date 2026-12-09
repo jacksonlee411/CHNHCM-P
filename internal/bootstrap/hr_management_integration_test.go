@@ -100,6 +100,24 @@ func TestHRManagementCatalogOriginalsAndUsage(t *testing.T) {
 	hq := save(false, makeCmd("HQ", "总部", ""))
 	cmd := makeCmd("SH", "上海", east.ID)
 	city := save(true, cmd)
+	confirmed, e := service.HRManagementConfirm(fx.ctx, credential(operator, true), cmd.RequestID)
+	must(t, e)
+	if confirmed.Outcome != "accepted" || confirmed.Receipt == nil || *confirmed.Receipt != city {
+		t.Fatal(confirmed)
+	}
+	late := makeCmd("LATE", "迟到请求", "")
+	closed, e := service.HRManagementConfirm(fx.ctx, credential(operator, true), late.RequestID)
+	must(t, e)
+	if closed.Outcome != "not_applied" || closed.Receipt != nil {
+		t.Fatal(closed)
+	}
+	_, e = service.HRManagementSave(fx.ctx, credential(operator, true), false, late)
+	rejected(e, 409)
+	confirmed, e = service.HRManagementConfirm(fx.ctx, credential(operator, true), late.RequestID)
+	must(t, e)
+	if confirmed.Outcome != "not_applied" {
+		t.Fatal(confirmed)
+	}
 	if replay := save(true, cmd); replay != city {
 		t.Fatal("重试改变了原回执")
 	}
@@ -160,7 +178,7 @@ func TestHRManagementCatalogOriginalsAndUsage(t *testing.T) {
 	}
 	prior, e := service.HRManagementDetail(fx.ctx, credential(operator, false), city.ID, stopped.Version, "2028-04-01")
 	must(t, e)
-	if prior.Active || len(prior.Rows) != 2 || prior.Rows[0].LastDay != "2027-03-31" || prior.Rows[1].Revision != stopped.Revision {
+	if len(prior.History) != 2 || prior.Active || len(prior.Rows) != 2 || prior.Rows[0].LastDay != "2027-03-31" || prior.Rows[1].Revision != stopped.Revision {
 		t.Fatal(prior)
 	}
 }

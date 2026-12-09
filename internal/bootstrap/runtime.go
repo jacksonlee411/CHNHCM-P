@@ -540,8 +540,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[116]::bigint[]
-          OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,114)::bigint), ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint)))
+     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[116,119]::bigint[]
+          OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[116]::bigint[], ARRAY(SELECT generate_series(1,114)::bigint), ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
             -- Keep each released job and position stage with the independently delivered F, classification and purpose migrations.
@@ -890,6 +890,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_management_item','hr_management_revision','hr_management_publication','hr_management_member','hr_management_head']) rel
             WHERE (116=ANY(versions)) <> (to_regclass('organization.' || rel) IS NOT NULL))
+          AND (119=ANY(versions))=(to_regclass('organization.hr_management_request_closure') IS NOT NULL)
+          AND (119=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_request_closure') AND tgname='immutable_hr_management_request_closure' AND tgenabled='O')
           AND (116=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_member') AND tgname='seal_hr_management_member' AND tgenabled='O')
           AND (114=ANY(versions))=(to_regprocedure('access.valid_pre_group_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['access.grant_assignment','access.management_mandate']) rel

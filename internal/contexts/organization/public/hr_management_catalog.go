@@ -75,6 +75,11 @@ type HRManagementListQuery struct {
 	Children    bool
 	Page, Size  int
 }
+type HRManagementResolution struct {
+	Outcome string               `json:"outcome"`
+	Receipt *HRManagementReceipt `json:"receipt,omitempty"`
+}
+
 type HRManagementContext struct {
 	CanRead         bool   `json:"canRead"`
 	CanMaintain     bool   `json:"canMaintain"`
@@ -88,4 +93,5 @@ type HRManagementCatalog interface {
 	HRManagementDetail(context.Context, foundation.Credentials, string, string, string) (HRManagementDetail, error)
 	HRManagementSave(context.Context, foundation.Credentials, bool, HRManagementCommand) (HRManagementReceipt, error)
 	HRManagementReceipt(context.Context, foundation.Credentials, string) (HRManagementReceipt, error)
+	HRManagementConfirm(context.Context, foundation.Credentials, string) (HRManagementResolution, error)
 }

@@ -4,9 +4,10 @@ import { useNavigate } from 'react-router-dom';
 import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
 import { RecordPage, UnsavedChangesDialog, DateField } from '@chnhcm/ui';
 import { hrCatalogSubmissions } from './HRManagementRecovery';
+import { ownedReference } from '../../shared/dated/submission';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { message, useRead } from '../../shared/useRead';
-import { actionNames, catalogReceipt, catalogSave, listCatalog, type CatalogMenu, type CatalogAction, type CatalogCommand, type CatalogRow } from './hrManagementApi';
+import { actionNames, confirmCatalogRequest, catalogSave, listCatalog, type CatalogMenu, type CatalogAction, type CatalogCommand, type CatalogRow } from './hrManagementApi';
 
 type Props = {
   menu:CatalogMenu; session:Models['Principal']; action:CatalogAction; item?:Models['HRManagementDetail'];
@@ -71,19 +72,26 @@ export function HRManagementEditor({menu,session,action,item,row,context,back,re
     const reference={instanceRef:session.instanceId,subjectRef:session.subjectId,submissionId:body.requestId};
     let dispatched=false;
     try{
+      if(hrCatalogSubmissions.read().some(p=>ownedReference(p,session)&&p.submissionId!==body.requestId)){
+        setError('请先核对上次目录办理的原请求。');request.current=null;return;
+      }
       if(!hrCatalogSubmissions.lock(reference,'saving'))return;
       hrCatalogSubmissions.remember(reference);
       dispatched=true;
       let receipt:Models['HRManagementReceipt']|undefined;
-      if(unknown) {
-        try{receipt=await catalogReceipt(body.requestId);}
-        catch(e){if(!(e instanceof ApiError&&e.status===404))throw e;}
-      }
-      if(!receipt&&current())receipt=await catalogSave(menu.kind,body,session.csrf);
+      if(unknown){
+        const result=await confirmCatalogRequest(body.requestId,session.csrf);
+        if(!current())return;
+        if(result.outcome==='not_applied'){
+          hrCatalogSubmissions.forget(reference);setUnknown(false);request.current=null;setError('原请求已确认为未提交，可以重新保存。');return;
+        }
+        receipt=result.receipt;
+        if(!receipt)throw new Error('暂未取得原请求的办理回执');
+      }else{receipt=await catalogSave(menu.kind,body,session.csrf);}
       if(current()&&receipt){hrCatalogSubmissions.forget(reference);success(receipt);}
     }catch(e){
       if(current()){
-        const uncertain=dispatched&&(!(e instanceof ApiError)||e.status>=500);
+        const uncertain=dispatched&&(unknown||!(e instanceof ApiError)||e.status>=500);
         setUnknown(uncertain);
         setErrorField(e instanceof ApiError?e.field:undefined);
         if(!uncertain){request.current=null;hrCatalogSubmissions.forget(reference);}

@@ -35,13 +35,45 @@ func (s *Store) HRManagementReceipt(ctx context.Context, c f.Credentials, key st
 	})
 	return
 }
+func (s *Store) lockHRManagementRequest(ctx context.Context, u *unit, key string) error {
+	if !f.ValidID(key) {
+		return d.HRManagementInvalid("办理请求号无效")
+	}
+	return dbtx.Lock(ctx, "hr-catalog/request/"+s.Instance+"/"+u.guard.Principal().ID+"/"+key)
+}
+
+// Confirmation and late delivery serialize on the original subject/request key.
+func (s *Store) HRManagementConfirm(ctx context.Context, c f.Credentials, key string) (out org.HRManagementResolution, err error) {
+	err = s.catalogTransaction(ctx, c, true, func(ctx context.Context, u *unit, ent string) error {
+		if e := s.lockHRManagementRequest(ctx, u, key); e != nil {
+			return e
+		}
+		r, _, e := s.catalogReceipt(ctx, u, key)
+		if e == nil {
+			out = org.HRManagementResolution{Outcome: "accepted", Receipt: &r}
+			return nil
+		}
+		if !errors.Is(e, pgx.ErrNoRows) {
+			return e
+		}
+		_, e = u.tx.Exec(ctx, `INSERT INTO organization.hr_management_request_closure(instance_id,subject_id,request_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, s.Instance, u.guard.Principal().ID, key)
+		out.Outcome = "not_applied"
+		return e
+	})
+	return
+}
+
 func (s *Store) HRManagementSave(ctx context.Context, c f.Credentials, child bool, in org.HRManagementCommand) (out org.HRManagementReceipt, err error) {
 	err = s.catalogTransaction(ctx, c, true, func(ctx context.Context, u *unit, ent string) error {
-		if !f.ValidID(in.RequestID) {
-			return d.HRManagementInvalid("办理请求号无效")
-		}
-		if e := dbtx.Lock(ctx, "hr-catalog/request/"+s.Instance+"/"+u.guard.Principal().ID+"/"+in.RequestID); e != nil {
+		if e := s.lockHRManagementRequest(ctx, u, in.RequestID); e != nil {
 			return e
+		}
+		var closed bool
+		if e := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.hr_management_request_closure WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)`, s.Instance, u.guard.Principal().ID, in.RequestID).Scan(&closed); e != nil {
+			return e
+		}
+		if closed {
+			return f.Fail(409, "HR_CATALOG_NOT_APPLIED", "这笔目录请求已确认为未提交")
 		}
 		raw, e := json.Marshal(struct {
 			Child   bool
