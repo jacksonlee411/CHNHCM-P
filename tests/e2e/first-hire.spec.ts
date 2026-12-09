@@ -2067,6 +2067,56 @@ for(const [width,height] of desktopViewports){
 }
 test('M04 工作关系合同续订与离职 原生200%',async()=>{await native200(contractJourney)});
 
+async function firstRelationshipContract(page: Page, sample: Awaited<ReturnType<typeof seed>>) {
+  const { hire } = await hireAtLocation(page, sample);
+  await openPerson(page, sample.name);
+  const relationship = page.getByRole('link', { name: '工作关系合同', exact: true });
+  await expect(relationship).toHaveAttribute('href', new RegExp('/relationships/' + hire.employment + '/contracts$'));
+  await relationship.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: '工作关系合同', level: 1 })).toBeVisible();
+  await expect(page.getByText(hire.employment, { exact: true })).toBeVisible();
+  const start = page.getByRole('button', { name: '订立合同', exact: true });
+  await start.click();
+  const number = '关系首份-' + sample.name;
+  await page.getByLabel(/合同编号/).fill(number);
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '放弃修改' }).click();
+  await expect(start).toBeFocused();
+  await start.press('Enter');
+  await page.getByLabel(/合同编号/).fill(number);
+  for (const [name,value] of [['签订日','2027-04-01'], ['合同起日','2027-04-01']]) {
+    const field = page.getByRole('textbox', { name: new RegExp('^' + name) });
+    await field.fill(value);
+    await field.press('Tab');
+  }
+  const saved = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/employments/' + hire.employment + '/contracts');
+  await page.getByRole('button', { name: '保存合同', exact: true }).press('Enter');
+  const response = await saved;
+  expect(response.status()).toBe(200);
+  const receipt = await response.json();
+  await expect(page.getByRole('button', { name: number, exact: true }).first()).toBeFocused();
+  const original = await request(page, 'GET', '/api/v1/employment-contracts/' + receipt.id);
+  expect(original.status).toBe(200);
+  expect(original.body.number).toBe(number);
+  expect(original.body.employment).toBe(hire.employment);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await page.getByRole('link', { name: '返回本人', exact: true }).press('Enter');
+  await expect(relationship).toBeVisible();
+}
+
+test('319 从本人选择工作关系并办理首份合同 1440x900', async ({ page }) => {
+  test.setTimeout(140000);
+  await signIn(page);
+  const sample = await seed(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await firstRelationshipContract(page, sample);
+});
+
+test('319 从本人选择工作关系并办理首份合同 原生200%', async () => {
+  await native200(firstRelationshipContract);
+});
+
 async function offerHireJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>) {
   await withCountedPolicies(page,async()=>{
     const {number,position}=await recruitingJourney(page,sample);

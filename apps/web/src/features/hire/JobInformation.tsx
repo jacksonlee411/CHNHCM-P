@@ -663,6 +663,9 @@ export function JobInformation({
         </Alert>
       )}
       {notice && <Alert severity="success">{notice}</Alert>}
+      {data?.canReadHrService && !draft && !contractDraft && !removal && !selectedAction && !historical && !unavailable &&
+        <Button component={Link} to={'/personnel/employees/'+data.person+'/relationships/'+data.employment+'/service?assignmentId='+data.assignment+'&businessAt='+data.businessAt}
+          state={{returnSearch:location.search}}>任期 HR 服务归属</Button>}
       {data?.canReadContracts && !draft && !removal && !selectedAction && !historical && !unavailable && <RelationshipContracts actionSlot={actionSlot} view={data} session={session} draft={contractDraft} update={setContractDraft}
         begin={(cmd,b)=>{focusTarget.current=b.id;saved.current=false;contractInitial.current=cmd;setContractDraft(cmd)}} cancel={()=>exit.request(close)} finish={()=>{saved.current=true;setContractDraft(undefined)}}/>}
       {!historical && submit.pending.map((ref) => (

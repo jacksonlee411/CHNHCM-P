@@ -211,6 +211,11 @@ type ArrangementMode struct {
 	PositionRequired bool                `json:"positionRequired"`
 }
 type Hires interface {
+	HRServiceOperations
+	ContractRelationships(context.Context, f.Credentials, string) ([]ContractRelationship, error)
+	RelationshipContracts(context.Context, f.Credentials, string, string) (ContractList, error)
+	RecordRelationshipContract(context.Context, f.Credentials, string, string, ContractCommand) (ContractReceipt, error)
+	OriginalContract(context.Context, f.Credentials, string) (Contract, error)
 	AssignmentHistoryAccess(context.Context, f.Credentials, string, string) (primary, history bool, err error)
 	AssignmentChanges(context.Context, f.Credentials, string, string, map[string]bool) ([]f.HistoryEntry, error)
 	ExchangeOptions(context.Context, f.Credentials, string, ExchangeSearch) ([]ExchangeOption, error)

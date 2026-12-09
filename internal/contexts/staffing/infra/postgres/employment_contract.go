@@ -3,31 +3,91 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
 	f "chnhcm.local/chnhcm/internal/foundation"
-	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
-func (u *unit) contractScope(ctx context.Context, id, day string, manage bool) (h.Action, error) {
-	a, e := u.assignmentAt(ctx, id, day, "")
+func (u *unit) contractAnchor(ctx context.Context, id string, relation bool) (h.Action, error) {
+	if !relation {
+		return u.assignmentIdentity(ctx, id)
+	}
+	if !f.ValidID(id) {
+		return h.Action{}, unavailableServiceOwner()
+	}
+	var term string
+	err := u.tx.QueryRow(ctx, `SELECT assignment_id FROM staffing.employment_action WHERE instance_id=$1 AND employment_id=$2
+		AND kind IN ('Hire','ParallelEmployment','Rehire')`, u.store.Instance, id).Scan(&term)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return h.Action{}, unavailableServiceOwner()
+	}
+	if err != nil {
+		return h.Action{}, err
+	}
+	return u.assignmentIdentity(ctx, term)
+}
+
+func (u *unit) contractAllowed(ctx context.Context, a h.Action, action, day string) (bool, error) {
+	p, e := u.serviceSchedules(ctx, a.Employment, "", false)
+	if e != nil {
+		return false, e
+	}
+	granted, e := u.serviceAllowed(ctx, p, action)
+	if e != nil || granted || p.base.Version != "" {
+		return granted, e
+	}
+	// A legacy contract continues through its pre-existing object and term
+	// permissions while the relationship has no service registration.
+	if action == "contract.history" {
+		action = "contract.read"
+	}
+	return u.employmentAllowed(ctx, action, a.Person, a.Employer, a.Department, false)
+}
+
+func (u *unit) contractScope(ctx context.Context, id, day string, relation, manage bool) (h.Action, error) {
+	a, e := u.contractAnchor(ctx, id, relation)
 	if e != nil {
 		return a, e
 	}
-	people, _, e := u.store.HirePeople.RecognizedPeople(dbtx.With(ctx, u.tx), u.credentials, []string{a.Person}, "")
+	people, _, e := u.store.HirePeople.RecognizedPeople(u.transactionContext(ctx), u.credentials, []string{a.Person}, "")
 	if e != nil {
 		return a, e
 	}
 	if len(people) != 1 {
 		return a, unknownAssignment()
 	}
-	if e = u.requireEmployment(ctx, "contract.read", a.Person, a.Employer, a.Department); e != nil {
+	p, e := u.serviceSchedules(ctx, a.Employment, "", false)
+	if e != nil {
 		return a, e
 	}
+	scoped, e := u.serviceAllowed(ctx, p, "contract.read")
+	if e != nil {
+		return a, e
+	}
+	if !scoped {
+		if p.base.Version != "" {
+			return a, serviceDenied()
+		}
+		a, e = u.assignmentAt(ctx, a.Assignment, day, "")
+		if e != nil {
+			return a, e
+		}
+		if e = u.requireEmployment(ctx, "contract.read", a.Person, a.Employer, a.Department); e != nil {
+			return a, e
+		}
+	}
+	if relation {
+		a.SourceVersion = p.owner.ObjectVersion
+	}
 	if manage {
-		e = u.requireEmployment(ctx, "contract.manage", a.Person, a.Employer, a.Department)
+		var allowed bool
+		allowed, e = u.contractAllowed(ctx, a, "contract.manage", day)
+		if e == nil && !allowed {
+			e = serviceDenied()
+		}
 	}
 	return a, e
 }
@@ -35,7 +95,14 @@ func (u *unit) contractScope(ctx context.Context, id, day string, manage bool) (
 func (u *unit) contractRows(ctx context.Context, employment string) ([]h.Contract, error) {
 	rows, e := u.tx.Query(ctx, `SELECT c.id,coalesce(ended.version,origin.version),c.employment_id,c.number,c.signed::text,
       lower(c.period)::text,coalesce(upper(c.period)::text,''),coalesce(c.predecessor::text,''),coalesce(next.id::text,''),coalesce(ended.business_date::text,''),
-      (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('version',p.version,'operation',p.operation,'businessDate',p.business_date,'operator',p.operator_name,'recordedAt',p.recorded_at,'basis',p.basis,'leaveAction',p.leave_action)) ORDER BY (p.operation='end')) FROM staffing.contract_process p WHERE (p.instance_id,p.contract_id)=(c.instance_id,c.id))
+      (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('version',p.version,'operation',p.operation,'businessDate',p.business_date,'operator',p.operator_name,'recordedAt',p.recorded_at,'basis',p.basis,'leaveAction',p.leave_action,
+        'hrService',CASE WHEN r.revision IS NOT NULL THEN jsonb_build_object('employmentId',c.employment_id,'sourceKind','employment','sourceVersion',ad.service_publication,'recordId',r.record_id,'revision',r.revision,
+          'areaId',r.area_id,'subareaId',r.subarea_id,'areaName',g.area_name,'subareaName',g.subarea_name,'areaSource',g.area_source,'areaRecord',g.area_record,'areaRevision',g.area_revision,'subareaSource',g.subarea_source,'subareaRecord',g.subarea_record,'subareaRevision',g.subarea_revision,
+          'from',lower(g.period),'until',upper(g.period)) END)) ORDER BY (p.operation='end')) FROM staffing.contract_process p
+        LEFT JOIN staffing.contract_hr_service ad ON (ad.instance_id,ad.contract_id,ad.version)=(p.instance_id,p.contract_id,p.version)
+        LEFT JOIN staffing.hr_service_revision r ON (r.instance_id,r.revision)=(ad.instance_id,ad.service_revision)
+        LEFT JOIN staffing.hr_service_catalog_adoption g ON (g.instance_id,g.publication,g.record_revision)=(ad.instance_id,ad.service_publication,ad.service_revision) AND g.period @> p.business_date
+        WHERE (p.instance_id,p.contract_id)=(c.instance_id,c.id))
       FROM staffing.employment_contract c JOIN staffing.contract_process origin ON (c.instance_id,c.id)=(origin.instance_id,origin.contract_id) AND origin.operation IN ('sign','renew')
       LEFT JOIN staffing.contract_process ended ON (c.instance_id,c.id)=(ended.instance_id,ended.contract_id) AND ended.operation='end'
       LEFT JOIN staffing.employment_contract next ON (next.instance_id,next.predecessor)=(c.instance_id,c.id)
@@ -49,21 +116,52 @@ func (u *unit) contractRows(ctx context.Context, employment string) ([]h.Contrac
 	})
 }
 func (st *Store) Contracts(ctx context.Context, c f.Credentials, id, day, exitDate, meaning string) (out h.ContractList, err error) {
+	return st.contracts(ctx, c, id, day, exitDate, meaning, false)
+}
+func (st *Store) RelationshipContracts(ctx context.Context, c f.Credentials, id, day string) (h.ContractList, error) {
+	return st.contracts(ctx, c, id, day, "", "", true)
+}
+func (st *Store) contracts(ctx context.Context, c f.Credentials, id, day, exitDate, meaning string, relation bool) (out h.ContractList, err error) {
 	err = st.within(ctx, c, false, true, func(u *unit) error {
 		if day != "" && !f.ValidDate(day) {
 			return f.Fail(400, "CONTRACT_DATE", "查看日期无效")
 		}
-		a, e := u.contractScope(ctx, id, day, false)
+		a, e := u.contractScope(ctx, id, day, relation, false)
 		if e != nil {
 			return e
 		}
-		out.CanManage, e = u.employmentAllowed(ctx, "contract.manage", a.Person, a.Employer, a.Department, false)
+		p, e := u.serviceSchedules(ctx, a.Employment, "", false)
+		if e != nil {
+			return e
+		}
+		out.SourceVersion, out.ServiceVersion = a.SourceVersion, p.base.Version
+		out.BusinessAt = day
+		if out.BusinessAt == "" {
+			out.BusinessAt = p.today
+		}
+		out.CanManage, e = u.contractAllowed(ctx, a, "contract.manage", day)
 		if e != nil {
 			return e
 		}
 		out.Items, e = u.contractRows(ctx, a.Employment)
 		if e != nil {
 			return e
+		}
+		if p.base.Version != "" {
+			history, e := u.contractAllowed(ctx, a, "contract.history", day)
+			if e != nil {
+				return e
+			}
+			if !history {
+				if day != "" && day < p.today {
+					return serviceDenied()
+				}
+				out.Items = slices.DeleteFunc(out.Items, func(c h.Contract) bool { return !c.RemainsAt(p.today) })
+				for i := range out.Items {
+					out.Items[i].Processes = []h.ContractProcess{}
+					out.Items[i].Previous = ""
+				}
+			}
 		}
 		for i := range out.Items {
 			row := &out.Items[i]
@@ -93,6 +191,27 @@ func (u *unit) contractProcess(ctx context.Context, id, op, day, basis, leave st
 		return "", e
 	}
 	_, e := u.tx.Exec(ctx, `INSERT INTO staffing.contract_outbox VALUES($1,$2,$3)`, u.store.Instance, id, version)
+	if e == nil {
+		var employment string
+		e = u.tx.QueryRow(ctx, `SELECT employment_id FROM staffing.employment_contract WHERE instance_id=$1 AND id=$2`, u.store.Instance, id).Scan(&employment)
+		if e != nil {
+			return "", e
+		}
+		p, err := u.serviceSchedules(ctx, employment, "", false)
+		if err != nil {
+			return "", err
+		}
+		if p.base.Version != "" && !p.owner.Cancelled && p.owner.Lifetime.Includes(day) {
+			fact, err := u.store.HRServiceAt(u.transactionContext(ctx), employment, "", day)
+			if err != nil {
+				return "", err
+			}
+			if fact.Revision != "" {
+				_, e = u.tx.Exec(ctx, `INSERT INTO staffing.contract_hr_service(instance_id,contract_id,version,employment_id,service_revision,service_publication)
+					VALUES($1,$2,$3,$4,$5,$6)`, u.store.Instance, id, version, employment, fact.Revision, fact.Publication)
+			}
+		}
+	}
 	return version, e
 }
 func (u *unit) contractReceipt(ctx context.Context, key string) (v h.ContractReceipt, digest string, found bool, err error) {
@@ -111,7 +230,14 @@ func (u *unit) contractReceipt(ctx context.Context, key string) (v h.ContractRec
 		return
 	}
 	v.Outcome = "accepted"
-	_, err = u.contractScope(ctx, anchor, "", false)
+	a, err := u.contractScope(ctx, anchor, "", false, false)
+	if err == nil {
+		var granted bool
+		granted, err = u.contractAllowed(ctx, a, "contract.history", "")
+		if err == nil && !granted {
+			err = serviceDenied()
+		}
+	}
 	if err != nil {
 		var fault *f.Fault
 		if errors.As(err, &fault) && (fault.Status == 403 || fault.Status == 404) {
@@ -141,6 +267,12 @@ func (st *Store) ResolveContract(ctx context.Context, c f.Credentials, key strin
 	return
 }
 func (st *Store) RecordContract(ctx context.Context, c f.Credentials, id, key string, in h.ContractCommand) (out h.ContractReceipt, err error) {
+	return st.recordContract(ctx, c, id, key, in, false)
+}
+func (st *Store) RecordRelationshipContract(ctx context.Context, c f.Credentials, id, key string, in h.ContractCommand) (h.ContractReceipt, error) {
+	return st.recordContract(ctx, c, id, key, in, true)
+}
+func (st *Store) recordContract(ctx context.Context, c f.Credentials, id, key string, in h.ContractCommand, relation bool) (out h.ContractReceipt, err error) {
 	err = st.within(ctx, c, true, false, func(u *unit) error {
 		if !f.ValidID(key) || !f.ValidID(id) {
 			return f.Fail(400, "SUBMISSION_INPUT", "提交号或任职无效")
@@ -151,7 +283,11 @@ func (st *Store) RecordContract(ctx context.Context, c f.Credentials, id, key st
 		if e := lock(ctx, u.tx, false, "staffing.contract.submission", st.Instance, u.guard.Principal().ID, key); e != nil {
 			return e
 		}
-		digest, e := hireDigest([]any{id, in})
+		resource := id
+		if relation {
+			resource = "employment/" + id
+		}
+		digest, e := hireDigest([]any{resource, in})
 		if e != nil {
 			return e
 		}
@@ -167,7 +303,7 @@ func (st *Store) RecordContract(ctx context.Context, c f.Credentials, id, key st
 			}
 			return nil
 		}
-		a, e := u.assignmentIdentity(ctx, id)
+		a, e := u.contractAnchor(ctx, id, relation)
 		if e != nil {
 			return e
 		}
@@ -178,12 +314,19 @@ func (st *Store) RecordContract(ctx context.Context, c f.Credentials, id, key st
 		if in.Operation == "end" {
 			day = in.End
 		}
-		a, e = u.contractScope(ctx, id, max(a.From, day), true)
+		a, e = u.contractScope(ctx, id, max(a.From, day), relation, true)
 		if e != nil {
 			return e
 		}
 		if a.SourceVersion != in.Expected || a.Cancelled {
 			return assignmentConflict()
+		}
+		p, e := u.serviceSchedules(ctx, a.Employment, "", false)
+		if e != nil {
+			return e
+		}
+		if p.base.Version != in.ExpectedService {
+			return serviceConflict()
 		}
 		contracts, e := u.contractRows(ctx, a.Employment)
 		if e != nil {
@@ -236,7 +379,7 @@ func (st *Store) RecordContract(ctx context.Context, c f.Credentials, id, key st
 		if e != nil {
 			return e
 		}
-		_, e = u.tx.Exec(ctx, `INSERT INTO staffing.contract_submission(instance_id,actor,submission_id,digest,assignment_id,contract_id,version) VALUES($1,$2,$3,$4,$5,$6,$7)`, st.Instance, u.guard.Principal().ID, key, digest, id, contract, version)
+		_, e = u.tx.Exec(ctx, `INSERT INTO staffing.contract_submission(instance_id,actor,submission_id,digest,assignment_id,contract_id,version) VALUES($1,$2,$3,$4,$5,$6,$7)`, st.Instance, u.guard.Principal().ID, key, digest, a.Assignment, contract, version)
 		out = h.ContractReceipt{SubmissionID: key, Outcome: "accepted", ID: contract, Version: version}
 		return e
 	})
@@ -262,8 +405,12 @@ func (u *unit) closeContracts(ctx context.Context, a h.Action, at, basis, leave 
 	}
 	if len(selected) > 0 {
 		for _, grant := range []string{"contract.read", "contract.manage"} {
-			if e = u.requireEmployment(ctx, grant, a.Person, a.Employer, a.Department); e != nil {
+			allowed, e := u.contractAllowed(ctx, a, grant, at)
+			if e != nil {
 				return e
+			}
+			if !allowed {
+				return serviceDenied()
 			}
 		}
 	}

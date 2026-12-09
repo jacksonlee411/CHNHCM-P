@@ -19,6 +19,7 @@ import {
 import {payAccess} from '../compensation/basePay';
 import {PersonTabs} from './PersonTabs';
 import { employment } from "../hire/HirePage";
+import {contractRelationships, RelationshipLinks} from '../hire/HRServicePages';
 import { OperationSummary } from '../../shared/dated/OperationLog';
 import { usePageTitle, rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
 import * as person from './api';
@@ -94,6 +95,7 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
   );
   const offers=person.useRead(record.data && !creating && !version && !mode ? id:undefined,()=>offerAccess(id));
   const hire = person.useRead(record.data && !creating && !version && !mode ? id : undefined, () => employment(id));
+  const relationships=person.useRead(!creating && !version && !mode ? id:undefined,()=>contractRelationships(id));
   const terms = hire.data?.terms || [];
   const requestedTerm=params.get('assignment');
   const assignment=requestedTerm || (terms.length===1?terms[0].assignment:undefined);
@@ -368,7 +370,7 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
         )}
         {mode && !permitted && (data || access.data) && <Alert severity="warning">没有本次办理权限</Alert>}
         {missingTerm && <Alert severity="info">所选任职不可用</Alert>}
-        {(data || hasTabs) && (
+        {(data || hasTabs || !!relationships.data?.length) && (
           <ObjectDetailSheet
             identity={
               <div ref={identity}>
@@ -412,6 +414,8 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
                 </Button>)}</ObjectDetailSection>}
             </ObjectTabPanel>}
             <ObjectTabPanel prefix="person" value="profile" selected={selected} tabbed={hasTabs}>
+              {selected==='profile' && !!relationships.data?.length && <RelationshipLinks person={id} items={relationships.data}/>}
+              {selected==='profile' && relationships.error && relationships.status!==403 && relationships.status!==404 && <Alert severity="error" action={<Button onClick={relationships.refresh}>重试</Button>}>{relationships.error}</Alert>}
               {selected === 'profile' && data && (
                 <>
                   {!version && (

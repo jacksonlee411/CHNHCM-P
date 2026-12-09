@@ -15,9 +15,16 @@ type HRServiceFact struct {
 	SourceKind    string `json:"sourceKind"` // employment, assignment, or unregistered
 	Area          string `json:"areaId,omitempty"`
 	Subarea       string `json:"subareaId,omitempty"`
+	AreaName      string `json:"areaName,omitempty"`
+	SubareaName   string `json:"subareaName,omitempty"`
 	Record        string `json:"recordId,omitempty"`
 	Revision      string `json:"revision,omitempty"`
+	Publication   string `json:"sourceVersion,omitempty"`
+	AreaSource    string `json:"areaSource,omitempty"`
+	AreaRecord    string `json:"areaRecord,omitempty"`
 	AreaRevision  string `json:"areaRevision,omitempty"`
+	ChildSource   string `json:"subareaSource,omitempty"`
+	ChildRecord   string `json:"subareaRecord,omitempty"`
 	ChildRevision string `json:"subareaRevision,omitempty"`
 }
 
