@@ -52,12 +52,54 @@ func TestActualManagementAcrossBranchesAndFutureChanges(t *testing.T) {
 			t.Fatalf("指定分支未保留原归属: %+v", got)
 		}
 	}
+	beforeRoot := root
+	initial := root.Records[0]
+	initial.End = ""
+	beforeRoot.Records = []Record{initial}
+	transfers, err := ManagementMoves(ctx, s.With(beforeRoot), beforeRoot, root)
+	if err != nil || len(transfers) != 3 {
+		t.Fatalf("实际转移应仅有根和两个沿用后代: %v, %v", transfers, err)
+	}
+	ids := map[string]bool{}
+	for _, move := range transfers {
+		ids[move.DepartmentID] = true
+		if move.OldBU != testBU || move.NewBU != otherBU || move.Start != change || move.End != "" {
+			t.Fatalf("转出、转入或生效日期不符: %+v", move)
+		}
+	}
+	if !ids["root"] || !ids["child"] || !ids["grandchild"] {
+		t.Fatalf("转入转出范围误纳独立指定丙或遗漏沿用子孙: %v", ids)
+	}
 	futureLeaf := row("future-exception", future, "", "leaf", "exception")
 	futureLeaf.Data.ManagementMode, futureLeaf.Data.BU = ManagementDesignated, otherBU
 	leaf.Records[0].End = future
 	leaf.Records = append(leaf.Records, futureLeaf)
 	var conflict *QualificationError
-	if err := Validate(ctx, s.With(leaf), deps); !errors.As(err, &conflict) || conflict.Code != "M02_DEPARTMENT_BU_ANCESTOR_CONFLICT" || conflict.DepartmentID != "leaf" || conflict.Start != future {
+	if err := Validate(ctx, s.With(leaf), deps); !errors.As(err, &conflict) || conflict.Code != "M02_DEPARTMENT_BU_ANCESTOR_CONFLICT" || conflict.DepartmentID != "leaf" || conflict.AncestorID != "root" || conflict.DependencyID != otherBU || conflict.Start != future {
 		t.Fatalf("跨过独立分支的未来冲突: %+v", err)
+	}
+}
+
+func TestManagementModeChangesRequireDescendantLocks(t *testing.T) {
+	const firstDay, adoption, change = "2026-01-01", "2026-05-01", "2026-08-01"
+	r := first("c-first", firstDay, "", "子部门", "parent")
+	r.Data.BU, r.Data.ManagementMode, r.Data.ManagementFrom = testBU, ManagementInherited, adoption
+	original := Timeline{ID: "c", Records: []Record{r}, Edges: []Edge{{ID: "edge", Start: firstDay, BU: testBU, Parent: "parent"}}}
+	before := r
+	before.End = change
+	later := r
+	later.ID, later.Date, later.Data.Name = "c-next", change, "新名称"
+	candidate := []Record{before, later}
+	if Plan(original, candidate).Changed || RequiresRelationClosure(original, candidate) {
+		t.Fatal("仅更名且同一归属方式不能扩大后代锁")
+	}
+	candidate[1].Data.ManagementMode = ManagementDesignated
+	if Plan(original, candidate).Changed || !RequiresRelationClosure(original, candidate) {
+		t.Fatal("具体 BU 和行政边相同的未来归属方式切换仍须核后代")
+	}
+	candidate[1].Data.ManagementMode = ManagementInherited
+	candidate[0].Data.ManagementFrom = change
+	if !RequiresRelationClosure(original, candidate) {
+		t.Fatal("改期漏掉了切换日前后的继承区间")
 	}
 }

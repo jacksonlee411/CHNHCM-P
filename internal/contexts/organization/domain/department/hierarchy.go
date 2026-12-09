@@ -100,11 +100,11 @@ func Discover(s Snapshot, target string, buSeeds, parentSeeds []string) Dependen
 }
 
 // QualificationError is internal. Application projects only authorized facts.
-type QualificationError struct{ Code, DepartmentID, DependencyID, Start string }
+type QualificationError struct{ Code, DepartmentID, DependencyID, AncestorID, Start string }
 
 func (e *QualificationError) Error() string { return e.Code }
 func invalidRelation(code, id, dependency, date string) *QualificationError {
-	return &QualificationError{code, id, dependency, date}
+	return &QualificationError{Code: code, DepartmentID: id, DependencyID: dependency, Start: date}
 }
 
 // Validate checks all boundary dates in the affected component. The database

@@ -405,7 +405,7 @@ func lockCommand(ctx context.Context, u Unit, in LockRequest, cmd org.Department
 		}
 		if before := read.Snapshot.Department(in.DepartmentID); before != nil && before.Source == expected {
 			work, _, err := localCandidate(ctx, cmd, *before, enterpriseStart, kernel)
-			if err == nil && !d.Plan(*before, work.Records).Changed {
+			if err == nil && !d.RequiresRelationClosure(*before, work.Records) {
 				return u.LockUnchangedRelations(ctx, in, *before, work.Records)
 			}
 		}
@@ -486,6 +486,20 @@ func qualifyPreparedCandidate(ctx context.Context, u Unit, locked ReadSnapshot, 
 	deps := d.Discover(facts, before.ID, nil, nil)
 	if e = d.Validate(ctx, facts, deps); e != nil {
 		return d.Candidate{}, d.RelationPlan{}, nil, safeQualification(ctx, u, facts, ent.ID, before.ID, now, e)
+	}
+	moves, e := d.ManagementMoves(ctx, locked.Snapshot, before, over)
+	if e != nil {
+		return d.Candidate{}, d.RelationPlan{}, nil, safeQualification(ctx, u, facts, ent.ID, before.ID, now, e)
+	}
+	for _, move := range moves {
+		// Check the actual department at each end. A grant on the edited
+		// ancestor alone cannot confer the right to move its children.
+		department := locked.Snapshot.Department(move.DepartmentID)
+		affected := fact(*department, now, "")
+		delta := d.RelationDelta{OldBU: move.OldBU, NewBU: move.NewBU, BUChanged: true, Start: move.Start, End: move.End}
+		if e = authorizeDelta(ctx, u, affected, []d.RelationDelta{delta}); e != nil {
+			return d.Candidate{}, d.RelationPlan{}, nil, e
+		}
 	}
 	qualifiedRows := d.Kernel.CloneRecords(work.Records)
 	var plan d.RelationPlan

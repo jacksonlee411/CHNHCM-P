@@ -318,11 +318,16 @@ func safeQualification(ctx context.Context, u Unit, s d.Snapshot, enterprise, ta
 	}
 	kind := "department"
 	field := "parentDepartmentId"
-	if q.Code == "M02_DEPARTMENT_BU_CONFLICT" {
+	if q.Code == "M02_DEPARTMENT_BU_CONFLICT" || q.Code == "M02_DEPARTMENT_BU_ANCESTOR_CONFLICT" {
 		kind = "bu"
 		field = "managementBuId"
 	}
-	for _, ref := range []struct{ id, kind string }{{q.DepartmentID, "department"}, {q.DependencyID, kind}} {
+	type conflictReference struct{ id, kind string }
+	references := []conflictReference{{q.DepartmentID, "department"}, {q.DependencyID, kind}}
+	if q.AncestorID != "" {
+		references = append(references, conflictReference{q.AncestorID, "department"})
+	}
+	for _, ref := range references {
 		if ref.kind == "department" && ref.id == targetID {
 			continue
 		}
@@ -338,6 +343,11 @@ func safeQualification(ctx context.Context, u Unit, s d.Snapshot, enterprise, ta
 			return genericRelation()
 		}
 	}
-	message := map[string]string{"M02_DEPARTMENT_BU_CONFLICT": "管理业务单元不能覆盖部门的全部启用期间", "M02_DEPARTMENT_PARENT_INVALID": "上级部门须在全部启用期间属于同一业务单元并保持启用", "M02_DEPARTMENT_HIERARCHY_CYCLE": "所选上级会形成部门循环"}[q.Code]
+	message := map[string]string{
+		"M02_DEPARTMENT_BU_CONFLICT":          "管理业务单元不能覆盖部门的全部启用期间",
+		"M02_DEPARTMENT_BU_ANCESTOR_CONFLICT": "指定的管理业务单元与行政祖先重复，请调整指定值或先调整冲突期间的归属",
+		"M02_DEPARTMENT_PARENT_INVALID":       "上级部门须在全部启用期间有效并满足当日的归属规则",
+		"M02_DEPARTMENT_HIERARCHY_CYCLE":      "所选上级会形成部门循环",
+	}[q.Code]
 	return &foundation.Fault{Status: 409, Code: q.Code, Field: field, Message: message}
 }

@@ -204,7 +204,7 @@ func (u *departmentUnit) Lock(ctx context.Context, in app.LockRequest) (app.Read
 }
 
 func (u *departmentUnit) LockUnchangedRelations(ctx context.Context, in app.LockRequest, before d.Timeline, rows []d.Record) (app.ReadSnapshot, error) {
-	if in.Creating || in.DepartmentID != before.ID || before.Source == "" || d.Plan(before, rows).Changed {
+	if in.Creating || in.DepartmentID != before.ID || before.Source == "" || d.RequiresRelationClosure(before, rows) {
 		return app.ReadSnapshot{}, fmt.Errorf("unchanged department relations require a complete original candidate")
 	}
 	// Reuse this request's exact preliminary snapshot only to plan the initial

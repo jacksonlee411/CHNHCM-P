@@ -18,6 +18,38 @@ func managementModeAt(r *Record, day string) ManagementMode {
 	return r.Data.ManagementMode
 }
 
+type managementInterval struct {
+	start, end string
+	mode       ManagementMode
+}
+
+func recordedManagementIntervals(rows []Record) []managementInterval {
+	var result []managementInterval
+	for _, row := range rows {
+		if row.State != "active" || row.Data.ManagementMode == "" {
+			continue
+		}
+		start := max(row.Date, row.Data.ManagementFrom)
+		if row.End != "" && start >= row.End {
+			continue
+		}
+		if n := len(result); n > 0 && result[n-1].end == start && result[n-1].mode == row.Data.ManagementMode {
+			result[n-1].end = row.End
+			continue
+		}
+		result = append(result, managementInterval{start, row.End, row.Data.ManagementMode})
+	}
+	return result
+}
+
+// A recorded parent and concrete BU can stay identical while a department
+// starts or stops inheriting later changes. Only identical effective policies
+// and identical relation edges permit a write to omit reverse dependencies.
+func RequiresRelationClosure(before Timeline, rows []Record) bool {
+	return Plan(before, rows).Changed ||
+		!slices.Equal(recordedManagementIntervals(before.Records), recordedManagementIntervals(rows))
+}
+
 // ManagementOn resolves an entire locked component once for the business day.
 // Each path maintains its own ancestor BUs. An explicit branch stops inherited
 // ownership from propagating, while deeper explicit values are still checked.
@@ -45,7 +77,7 @@ func ManagementOn(ctx context.Context, s Snapshot, deps Dependencies, day string
 		}
 	}
 	actual := make(map[string]ManagementSource, len(records))
-	ancestors := make(map[string]int)
+	ancestors := make(map[string]string)
 	var walk func(string, ManagementSource) error
 	walk = func(id string, parent ManagementSource) error {
 		if err := ctx.Err(); err != nil {
@@ -60,8 +92,8 @@ func ManagementOn(ctx context.Context, s Snapshot, deps Dependencies, day string
 			}
 			selected = parent
 		case ManagementDesignated:
-			if ancestors[selected.BU] != 0 {
-				return invalidRelation("M02_DEPARTMENT_BU_ANCESTOR_CONFLICT", id, selected.BU, day)
+			if ancestor := ancestors[selected.BU]; ancestor != "" {
+				return &QualificationError{Code: "M02_DEPARTMENT_BU_ANCESTOR_CONFLICT", DepartmentID: id, DependencyID: selected.BU, AncestorID: ancestor, Start: day}
 			}
 		case "":
 			// Before adoption the recorded BU is the fact. Equal values on
@@ -77,13 +109,14 @@ func ManagementOn(ctx context.Context, s Snapshot, deps Dependencies, day string
 			return invalidRelation("M02_DEPARTMENT_BU_CONFLICT", id, selected.BU, day)
 		}
 		actual[id] = selected
-		ancestors[selected.BU]++
+		previous := ancestors[selected.BU]
+		ancestors[selected.BU] = selected.DepartmentID
 		for _, child := range children[id] {
 			if err := walk(child, selected); err != nil {
 				return err
 			}
 		}
-		ancestors[selected.BU]--
+		ancestors[selected.BU] = previous
 		return nil
 	}
 	for _, root := range children[""] {
@@ -128,6 +161,56 @@ func validateManagementPeriods(ctx context.Context, s Snapshot, deps Dependencie
 		}
 	}
 	return nil
+}
+
+// ManagementMove is an actual transfer between two active BUs. Source record
+// changes and independently managed branches whose BU stays the same are not
+// transfers. Every interval is half open, including an open-ended last one.
+type ManagementMove struct {
+	DepartmentID, OldBU, NewBU, Start, End string
+}
+
+func ManagementMoves(ctx context.Context, snapshot Snapshot, before, after Timeline) ([]ManagementMove, error) {
+	oldPolicies := recordedManagementIntervals(before.Records)
+	newPolicies := recordedManagementIntervals(after.Records)
+	if len(oldPolicies) == 0 && len(newPolicies) == 0 || slices.Equal(oldPolicies, newPolicies) && !Plan(before, after.Records).Changed {
+		return nil, nil
+	}
+	proposed := snapshot.With(after)
+	oldDeps := Discover(snapshot, before.ID, nil, nil)
+	newDeps := Discover(proposed, after.ID, nil, nil)
+	dates := append(managementBoundaries(snapshot, oldDeps), managementBoundaries(proposed, newDeps)...)
+	slices.Sort(dates)
+	dates = slices.Compact(dates)
+	var moves []ManagementMove
+	last := map[string]int{}
+	for i, day := range dates {
+		original, err := ManagementOn(ctx, snapshot, oldDeps, day)
+		if err != nil {
+			return nil, err
+		}
+		current, err := ManagementOn(ctx, proposed, newDeps, day)
+		if err != nil {
+			return nil, err
+		}
+		end := ""
+		if i+1 < len(dates) {
+			end = dates[i+1]
+		}
+		for _, id := range newDeps.Departments {
+			oldBU, newBU := original[id].BU, current[id].BU
+			if oldBU == "" || newBU == "" || oldBU == newBU {
+				continue
+			}
+			if j, ok := last[id]; ok && moves[j].End == day && moves[j].OldBU == oldBU && moves[j].NewBU == newBU {
+				moves[j].End = end
+				continue
+			}
+			last[id] = len(moves)
+			moves = append(moves, ManagementMove{DepartmentID: id, OldBU: oldBU, NewBU: newBU, Start: day, End: end})
+		}
+	}
+	return moves, nil
 }
 
 type ManagementPeriod struct {
