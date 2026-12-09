@@ -197,7 +197,7 @@ func TestPaySourceAccess319(t *testing.T) {
 			t.Fatal("今天没有生效配置的两份授予应各按其原动作显示")
 		}
 	}
-	options := viewMgmt(t, m.root, "grants?subject="+subject+"&filters=1")
+	options := viewMgmt(t, m.root, "grants?subject="+subject+"&choices=filters")
 	if !slices.ContainsFunc(options.Versions, func(d a.Definition) bool { return d.Kind == "role" && d.ID == changedRole }) ||
 		slices.ContainsFunc(options.Versions, func(d a.Definition) bool { return d.Kind == "role" && d.ID == corrected.ID }) {
 		t.Fatal("筛选应为同一角色提供一个选项")

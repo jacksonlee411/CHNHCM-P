@@ -45,12 +45,12 @@ func pageManagementEvents(q access.ManagementQuery, events []access.ManagementEv
 	return nil
 }
 
-func (m *manager) mandateState(d access.Mandate) string {
+func (m *manager) mandateState(d access.Mandate, now time.Time) string {
 	r, s, f := m.binding(d.Limit.Role, d.Limit.Scope, d.Limit.Fields)
 	switch {
 	case d.Revoked:
 		return "revoked"
-	case d.Limit.Until != nil && !time.Now().Before(*d.Limit.Until):
+	case d.Limit.Until != nil && !now.Before(*d.Limit.Until):
 		return "expired"
 	case r.Disabled || r.Inactive || m.roleUnavailable(r) || s.Disabled || f.Disabled:
 		return "disabled"
