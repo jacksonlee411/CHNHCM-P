@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"maps"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -261,6 +262,69 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 		})
 	}
 }
+func TestPayrollFullPeriodAwardOriginals319(t *testing.T) {
+	// Baseline before the service handoff. The plan has no service condition.
+	x := newPayrollCase(t, "MONTH")
+	x.mapping(1, "")
+	february := x.period("2027-02", "WEEKDAYS")
+	march := x.period("2027-03", "WEEKDAYS")
+	run := func(action, day, amount, period string, days int) planBody {
+		t.Helper()
+		award := x.award(action, day, amount, nil)
+		event := x.source(award)
+		claim := planBody{"deliveryId": event["deliveryId"], "version": event["version"]}
+		x.b.call("POST", x.term+"/receive", claim, "", 200)
+		adoption := x.source(award)["adoptionId"]
+		x.b.call("POST", x.term+"/receive", claim, "", 200)
+		if adoption == nil || x.source(award)["adoptionId"] != adoption {
+			t.Fatal("重复接收未返回原采用")
+		}
+		trial := x.run(period, foundation.NewID())
+		lines := trial["lines"].([]any)
+		if len(lines) != 1 || trial["gross"] != amount || trial["calendar"].(planBody)["denominator"] != float64(days) {
+			t.Fatalf("完整期预期 %s 元、%d 天，实际 %+v", amount, days, trial)
+		}
+		line := lines[0].(planBody)
+		if line["covered"] != float64(days) || line["awardId"] != award["awardId"] || line["revision"] != award["revision"] ||
+			line["deliveryId"] != event["deliveryId"] || line["adoptionId"] != adoption {
+			t.Fatal("工资原行未采用对应的个人核定及下发", line)
+		}
+		original := x.b.call("GET", "/api/v1/compensation/awards/"+line["awardId"].(string)+"/revisions/"+line["revision"].(string), nil, "", 200)
+		if original["assignmentId"] != x.id || original["amount"] != amount {
+			t.Fatal("核定原件与当期工资行不符", original)
+		}
+		var stored int
+		must(t, x.f.admin.QueryRow(x.f.ctx, `SELECT count(*) FROM payroll.trial_earning_line
+ WHERE instance_id=$1 AND trial_id=$2 AND position1=1 AND award_id=$3 AND revision=$4 AND delivery_id=$5 AND adoption_id=$6`,
+			x.f.instance, trial["id"], award["awardId"], award["revision"], event["deliveryId"], adoption).Scan(&stored))
+		if stored != 1 {
+			t.Fatal("未按试算号和原行号读到同一份工资采用")
+		}
+		t.Logf("%s 元 %d/%d 天，核定 %s，修订 %s，下发 %s，采用 %s，工资原行 %s/1", amount, days, days,
+			award["awardId"], award["revision"], event["deliveryId"], adoption, trial["id"])
+		return trial
+	}
+	first := run("FIRST", "2027-02-01", "5000.00", february, 20)
+	next := run("ADJUST", "2027-03-01", "5500.00", march, 23)
+	x.restart()
+	original := x.b.call("GET", payrollAPI+"/trials/"+first["id"].(string), nil, "", 200)
+	if original["gross"] != "5000.00" || !reflect.DeepEqual(original["lines"], first["lines"]) ||
+		x.f.scalar("SELECT count(*) FROM payroll.adoption") != 2 {
+		t.Fatal("另行核给及重启后旧工资原行或采用发生变化")
+	}
+	reader := x.f.login("reader", x.f.readPassword)
+	reader.call("GET", x.pay, nil, "", 404)
+	for _, trial := range []planBody{first, next} {
+		line := trial["lines"].([]any)[0].(planBody)
+		reader.call("GET", "/api/v1/compensation/awards/"+line["awardId"].(string)+"/revisions/"+line["revision"].(string), nil, "", 404)
+		status, data, err := reader.response("GET", payrollAPI+"/trials/"+trial["id"].(string), nil, "")
+		must(t, err)
+		if status != 403 && status != 404 || data["gross"] != nil || data["lines"] != nil {
+			t.Fatalf("无个人金额权限仍可读工资原件，HTTP %d", status)
+		}
+	}
+}
+
 func TestPayrollTrialOrderedCorrections(t *testing.T) {
 	x := newPayrollCase(t, "MONTH")
 	original := x.award("FIRST", "2027-01-01", "10000", nil)
