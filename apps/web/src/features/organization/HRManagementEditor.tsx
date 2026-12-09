@@ -51,7 +51,7 @@ export function HRManagementEditor({menu,session,action,item,row,context,back,re
     saved.current=true;
     afterSave();
     const backQuery=back.split('?')[1];
-    const query=new URLSearchParams();
+    const query=new URLSearchParams({sourceVersion:receipt.sourceVersion});
     if(backQuery)query.set('back',backQuery);
     if(deleting&&row)query.set('businessAt',row.from);
     else query.set('selectedRecordId',receipt.recordId);

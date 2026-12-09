@@ -54,7 +54,7 @@ export function HRManagementRecord({menu,session}:Props) {
   const requested=q.get('selectedRecordId')||'';
   const [chosen,setChosen]=useState(requested);
   const [draft,setDraft]=useState<{action:CatalogAction; item:Models['HRManagementDetail'];row:Models['HRManagementRow']}>();
-  const selected=chosen ? item?.rows.find(r=>r.recordId===chosen) : item?.rows.find(r=>r.recordId===item.selectedRecordId)||item?.rows[0];
+  const selected=chosen ? item?.rows.find(r=>r.recordId===chosen) : item?.rows.find(r=>r.recordId===item.selectedRecordId)||(day?undefined:item?.rows[0]);
   const [history,setHistory]=useState(false);
   const back=q.get('back');
   const list=menu.path+(back?'?'+new URLSearchParams(back):'');
@@ -86,7 +86,7 @@ export function HRManagementRecord({menu,session}:Props) {
         {item.parentId&&<ObjectDetailField label="所属范围"><Link to={hrCatalogItems[0].path+'/'+item.parentId}>{item.parentCode}</Link></ObjectDetailField>}
         {selected?<><ObjectDetailField label="名称">{selected.name}</ObjectDetailField>
           <ObjectDetailField label="有效期间">{businessPeriod(selected.from,selected.until||null,selected.lastDay)}</ObjectDetailField>
-          <ObjectDetailField label="状态">{selected.active?'启用':'停用'}</ObjectDetailField></>:<Typography>该版本没有生效记录</Typography>}
+          <ObjectDetailField label="状态">{selected.active?'启用':'停用'}</ObjectDetailField></>:<Typography>{item.rows.length&&day?day+' 当日没有适用记录':'该版本没有生效记录'}</Typography>}
       </ObjectDetailSection>
       <Button onClick={()=>setHistory(!history)} aria-expanded={history}>变更日志</Button>
       {history&&<ObjectDetailSection title="变更日志">{item.history.map(h=><div key={h.sourceVersion}>
