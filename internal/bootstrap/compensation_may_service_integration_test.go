@@ -210,7 +210,8 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	if v := original(award); v["amount"] != "5500.00" || v["basis"].(planBody)["hrService"] != nil {
 		t.Fatal("撤归属读权后应只裁去归属原件", v)
 	}
-	newTraceGrant := issue("再次查阅任职归属", access.HRServiceResponsibilityField, false, tree, access.HRServiceAssignmentSourceRead, access.HRServiceAssignmentSourceHistory)
+	issue("再次查阅任职现归属", access.HRServiceResponsibilityField, false, tree, access.HRServiceAssignmentSourceRead)
+	historyGrant := issue("再次查阅任职归属历史", access.HRServiceResponsibilityField, false, tree, access.HRServiceAssignmentSourceHistory)
 	suzhou := directory("subareas", "MAY-SZ", "苏州", east.ID)
 	checkMayBonusService(t, p, city, suzhou, func() {
 		view := admin.call("GET", url+"?assignmentId="+p.secondary+"&businessAt="+today, nil, "", 200)
@@ -218,13 +219,17 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 			"objectVersion": view["objectVersion"], "employmentVersion": view["employmentVersion"], "termVersion": view["termVersion"], "areaId": east.ID, "areaSource": east.SourceVersion, "areaRevision": east.Revision,
 			"subareaId": suzhou.ID, "subareaSource": suzhou.SourceVersion, "subareaRevision": suzhou.Revision}
 		admin.call("POST", url, change, f.NewID(), 200)
-	}, func() {
-		p.cmd(p.root, access.ManagementCommand{Operation: "grant.revoke", Subject: admin.subject, ID: newTraceGrant, Revision: 1}, 200)
+	}, func(allow bool) {
+		if allow {
+			historyGrant = issue("本任职历史读回", access.HRServiceResponsibilityField, false, tree, access.HRServiceAssignmentSourceHistory)
+			return
+		}
+		p.cmd(p.root, access.ManagementCommand{Operation: "grant.revoke", Subject: admin.subject, ID: historyGrant, Revision: 1}, 200)
 	})
 }
 
 // Only the May month end falls within the side assignment's Shanghai exception.
-func checkMayBonusService(t *testing.T, p *payScopeScenario, city, suzhou access.HRServiceUnit, replaceService, revokeSourceRead func()) {
+func checkMayBonusService(t *testing.T, p *payScopeScenario, city, suzhou access.HRServiceUnit, replaceService func(), allowHistory func(bool)) {
 	t.Helper()
 	admin := p.x.h.b
 	const day = "2028-05-02"
@@ -238,7 +243,7 @@ func checkMayBonusService(t *testing.T, p *payScopeScenario, city, suzhou access
 	award := payInput(admin, p.secondary, day, "ADJUST", plan, "")
 	delete(award, "amount")
 	admin.call("POST", payPath(p.secondary), award, f.NewID(), 200)
-	policy := planBody{"name": "上海年度奖", "planId": plan, "componentId": bonus["id"], "periodFrom": "2027-06-01", "periodThrough": "2028-05-31", "censusDate": day, "qualificationDate": day, "targetDate": day, "effectiveDate": "2028-06-01", "openDate": "1900-01-01", "closeDate": "9999-12-31", "synthetic": true}
+	policy := planBody{"name": "上海年度奖", "capCents": 2000000, "planId": plan, "componentId": bonus["id"], "periodFrom": "2027-06-01", "periodThrough": "2028-05-31", "censusDate": day, "qualificationDate": day, "targetDate": day, "effectiveDate": "2028-06-01", "openDate": "1900-01-01", "closeDate": "9999-12-31", "synthetic": true}
 	cycle := admin.call("POST", bonusPath, planBody{"action": "CREATE", "policy": policy}, f.NewID(), 200)["cycleId"].(string)
 	path := bonusPath + "/" + cycle
 	lines := admin.call("GET", path, nil, "", 200)["lines"].([]any)
@@ -256,6 +261,16 @@ func checkMayBonusService(t *testing.T, p *payScopeScenario, city, suzhou access
 	}
 	cmd := planBody{"action": "FREEZE", "personId": line["personId"], "expectedRoster": 1, "lineId": line["id"], "coefficient": "1", "performanceRef": "合成样本", "preview": preview}
 	replaceService()
+	allowHistory(false)
+	staleLine := admin.call("GET", path, nil, "", 200)["lines"].([]any)[0].(planBody)
+	if staleLine["basis"].(planBody)["hrServiceSources"] != nil {
+		t.Fatal("仅有当前归属读权时泄露了尚未替换的上海旧原件", staleLine)
+	}
+	currentPreview := admin.call("POST", path+"/preview", cmd, f.NewID(), 200)
+	if len(currentPreview["hrServiceSources"].([]any)) == 0 {
+		t.Fatal("仅有当前读权时应可查未来核对日的当前归属")
+	}
+	allowHistory(true)
 	failed := admin.call("POST", path, cmd, f.NewID(), 409)
 	if failed["code"] != "BONUS_PREVIEW_CHANGED" {
 		t.Fatal("陈旧预览应被拒绝", failed)
@@ -301,7 +316,7 @@ func checkMayBonusService(t *testing.T, p *payScopeScenario, city, suzhou access
 			t.Fatal("名单历史未显示各自采用的子范围及资格日、月末原件", i+1, versions[i])
 		}
 	}
-	revokeSourceRead()
+	allowHistory(false)
 	for _, v := range histories() {
 		if v["hrServiceSources"] != nil {
 			t.Fatal("撤回归属读权后历史仍暴露归属原件", v)

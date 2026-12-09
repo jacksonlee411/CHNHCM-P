@@ -180,7 +180,7 @@ func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, p
 					return err
 				}
 			}
-			if err = s.rosterServiceSources(ctx, u, line.ID, line.Version, &line.Basis, false); err != nil {
+			if err = s.rosterServiceSources(ctx, u, line.ID, line.Version, &line.Basis); err != nil {
 				return err
 			}
 			v.Lines = append(v.Lines, line)
@@ -266,7 +266,7 @@ func (s *Store) BonusHistory(ctx context.Context, cred f.Credentials, id, line s
 			if err = s.readBonusBasis(ctx, u, cycle, basis, true); err != nil {
 				return err
 			}
-			if err = s.rosterServiceSources(ctx, u, line, i+1, &v[i], true); err != nil {
+			if err = s.rosterServiceSources(ctx, u, line, i+1, &v[i]); err != nil {
 				return err
 			}
 		}

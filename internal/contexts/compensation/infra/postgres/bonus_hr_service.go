@@ -64,7 +64,7 @@ func (s *Store) storeBonusRoster(ctx context.Context, u *unit, line string, vers
 	return nil
 }
 
-func (s *Store) rosterServiceSources(ctx context.Context, u *unit, line string, version int, b *c.BonusBasis, history bool) error {
+func (s *Store) rosterServiceSources(ctx context.Context, u *unit, line string, version int, b *c.BonusBasis) error {
 	if b.ServiceBasisToken == "" {
 		return nil
 	}
@@ -87,7 +87,7 @@ func (s *Store) rosterServiceSources(ctx context.Context, u *unit, line string, 
 	if err != nil {
 		return err
 	}
-	return s.projectBonusService(ctx, u, b, sources, history)
+	return s.projectBonusService(ctx, u, b, sources, true)
 }
 
 func (s *Store) projectBonusService(ctx context.Context, u *unit, b *c.BonusBasis, sources bonusServiceSources, history bool) error {
