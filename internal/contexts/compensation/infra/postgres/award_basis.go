@@ -31,43 +31,25 @@ type awardVisibility struct {
 	grade, rateReference bool
 }
 
-func (u *unit) awardVisibility(ctx context.Context, history bool) (v awardVisibility, err error) {
-	fields := func(action string) ([]string, error) {
-		g, e := u.decision(ctx, action+".read", nil)
-		if e != nil || !g.Allowed {
-			return nil, e
-		}
-		if !history {
-			return g.ReadFields, nil
-		}
-		h, e := u.decision(ctx, action+".history.read", nil)
-		if e != nil || !h.Allowed {
-			return nil, e
-		}
-		return slices.DeleteFunc(slices.Clone(g.ReadFields), func(f string) bool { return !has(h.ReadFields, f) }), nil
+func (u *unit) awardVisibility(ctx context.Context, a *awardAdoption, history bool) (v awardVisibility, err error) {
+	b := a.Basis
+	plan, err := u.sourceRead(ctx, u.sourceFact("compplan", b.PlanID, a.Day, b.PlanSource, b.PlanRecord, b.PlanRevision), history)
+	if err != nil {
+		return v, err
 	}
-	if v.plans, err = fields("compplan"); err != nil {
-		return
+	rate, err := u.sourceRead(ctx, u.sourceFact("graderate", b.RateID, a.Day, b.RateSource, b.RateRecord, b.RateRevision), history)
+	if err != nil {
+		return v, err
 	}
-	if v.rates, err = fields("graderate"); err != nil {
-		return
+	ref := a.Sources["grade"]
+	grade, err := u.sourceRead(ctx, u.sourceFact("grade", a.Term.Grade, ref.BusinessAt, ref.SourceVersion, ref.RecordID, ref.Revision), history)
+	if err != nil {
+		return v, err
 	}
-	reference, e := u.decision(ctx, "graderate.reference", nil)
-	if e != nil {
-		return v, e
-	}
-	v.rateReference = reference.Allowed && has(reference.ReadFields, "gradeId")
-	grade, e := u.decision(ctx, "grade.read", nil)
-	v.grade = grade.Allowed && has(grade.ReadFields, "name")
-	if e == nil && history && v.grade {
-		h, err := u.decision(ctx, "grade.history.read", nil)
-		if err != nil {
-			return v, err
-		}
-		v.grade = h.Allowed && has(h.ReadFields, "name")
-	}
-	return v, e
+	reference, err := u.decision(ctx, "graderate.reference", nil)
+	return awardVisibility{plans: plan.ReadFields, rates: rate.ReadFields, grade: grade.Allowed && has(grade.ReadFields, "name"), rateReference: reference.Allowed && has(reference.ReadFields, "gradeId")}, err
 }
+
 func (v awardVisibility) canChoose(frequency string) bool {
 	return has(v.plans, "components") && has(v.plans, "rates") && has(v.plans, "scope") && v.grade &&
 		((frequency == "MONTH" && has(v.rates, "minimum") && has(v.rates, "maximum")) || (frequency == "YEAR" && has(v.rates, "amount")))
@@ -166,11 +148,19 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 		return nil, nil
 	}
 	var rr d.Record[d.RateTerms]
-	if next == nil || next.showRate {
-		rate, e := s.loadRate(ctx, u, rateID, write)
+	rate, e := s.loadRate(ctx, u, rateID, write)
+	if e != nil {
+		return nil, e
+	}
+	if next != nil {
+		r := rate.Records[rate.Records.MaintenanceIndex(day)]
+		fields, e := u.recordFields(ctx, "graderate", rateID, r.Start, r.ID, r.Revision, false)
 		if e != nil {
 			return nil, e
 		}
+		next.showRate = next.showRate && has(fields.ReadFields, "effectiveDate")
+	}
+	if next == nil || next.showRate {
 		ri := rate.Records.ApplicableAt(day)
 		if next != nil {
 			cutPeriod(&next.Period, rate.Records.NextBoundary(day))
@@ -193,16 +183,6 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 		if !used[dim] {
 			continue
 		}
-		g, err := u.decision(ctx, sourcePermission(dim), nil)
-		if err != nil {
-			return nil, err
-		}
-		if !g.Allowed || !has(g.ReadFields, "name") || next != nil && !has(g.ReadFields, "effectiveDate") {
-			if next != nil {
-				next.restricted = true
-			}
-			return nil, nil
-		}
 		var src foundation.CatalogSource
 		switch dim {
 		case "legalEntity":
@@ -223,9 +203,31 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 		}
 		ix := slices.IndexFunc(src.Segments, func(seg foundation.CatalogSegment) bool { return seg.Active && seg.Includes(day) })
 		if ix < 0 {
+			if next != nil && dim == "grade" {
+				next.restricted = true
+			}
 			return nil, nil
 		}
 		seg := src.Segments[ix]
+		var g access.Decision
+		var err error
+		if dim == "grade" {
+			g, err = u.sourceRead(ctx, u.sourceFact("grade", term.Grade, day, src.Source, seg.RecordID, seg.Revision), false)
+		} else {
+			g, err = u.decision(ctx, sourcePermission(dim), nil)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !g.Allowed || !has(g.ReadFields, "name") || next != nil && !has(g.ReadFields, "effectiveDate") {
+			if write && dim == "grade" {
+				return nil, denied()
+			}
+			if next != nil {
+				next.restricted = true
+			}
+			return nil, nil
+		}
 		adoption.Sources[dim] = c.Reference{BusinessAt: day, SourceVersion: src.Source, RecordID: seg.RecordID, Revision: seg.Revision}
 		if dim == "grade" {
 			adoption.Basis.Grade = seg.Name
@@ -290,9 +292,9 @@ const activePlanIDsAt = `SELECT p.plan_id::text
  WHERE p.instance_id=$1 AND h.enterprise_id=$2 AND p.active AND p.valid_period @> $3::date
  ORDER BY h.code,h.id`
 
-func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignment, day, action string, rights access.BasePayRights, v awardVisibility) ([]c.PayBasis, error) {
+func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignment, day, action string, rights access.BasePayRights) ([]c.PayBasis, error) {
 	out := []c.PayBasis{}
-	if !term.Active || term.Grade == "" || (!v.canChoose("MONTH") && !v.canChoose("YEAR")) || !rights.MayWrite(action, true, awardCandidateFields(action)...) {
+	if !term.Active || term.Grade == "" || !rights.MayWrite(action, true, awardCandidateFields(action)...) {
 		return out, nil
 	}
 	rows, e := u.tx.Query(ctx, activePlanIDsAt, s.Instance, u.enterprise.ID, day)
@@ -323,7 +325,14 @@ func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignm
 		if e != nil {
 			return nil, e
 		}
-		if adopt != nil && v.canChoose(adopt.Frequency) {
+		if adopt == nil {
+			continue
+		}
+		v, err := u.awardVisibility(ctx, adopt, false)
+		if err != nil {
+			return nil, err
+		}
+		if v.canChoose(adopt.Frequency) {
 			b := v.project(adopt)
 			b.RecommendationRank = ranks[id]
 			b.Token = adopt.Basis.Token

@@ -150,19 +150,16 @@ func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string,
 		if !rights.Write(action, plan, true, fields...) {
 			return denied()
 		}
-		v, e := u.awardVisibility(ctx, false)
-		if e != nil {
-			return e
-		}
-		if !v.canChoose("MONTH") && !v.canChoose("YEAR") {
-			return denied()
-		}
 		adopted, e := s.resolveAward(ctx, u, term, in.EffectiveDate, plan, true)
 		if e != nil {
 			return e
 		}
 		if adopted == nil {
 			return d.Invalid("planId", "该计划在生效日无法用于本任期的基本工资")
+		}
+		v, e := u.awardVisibility(ctx, adopted, false)
+		if e != nil {
+			return e
 		}
 		if !v.canChoose(adopted.Frequency) {
 			return denied()

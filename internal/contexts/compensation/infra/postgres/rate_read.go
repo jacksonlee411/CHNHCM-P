@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	app "chnhcm.local/chnhcm/internal/contexts/compensation/application"
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
@@ -47,6 +48,27 @@ func (u *unit) visibility(ctx context.Context, history bool) (visibility, error)
 			}
 			v.gradeHistory = source.Allowed && has(source.ReadFields, "name")
 		}
+	}
+	return v, nil
+}
+func (u *unit) rateView(ctx context.Context, fields []string, grade string, original d.GradeTerms, history bool) (visibility, error) {
+	v := visibility{fields: fields}
+	if !has(fields, "gradeId") {
+		return v, nil
+	}
+	fact := u.sourceFact("grade", grade, original.BusinessAt, original.Source, original.Record, original.Revision)
+	g, e := u.sourceRead(ctx, fact, history)
+	if e != nil {
+		return v, e
+	}
+	v.gradeName = has(g.ReadFields, "name")
+	v.gradeCode = has(g.ReadFields, "code")
+	if v.gradeName {
+		h, e := u.sourceRead(ctx, fact, true)
+		if e != nil {
+			return v, e
+		}
+		v.gradeHistory = has(h.ReadFields, "name")
 	}
 	return v, nil
 }
@@ -160,7 +182,14 @@ func (s *Store) ListRates(ctx context.Context, cred foundation.Credentials, q c.
 		return out, d.Invalid("page", "页码或每页条数无效")
 	}
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
-		v, e := u.visibility(ctx, false)
+		if e := u.sourceEntry(ctx, "graderate"); e != nil {
+			return e
+		}
+		base, e := u.decision(ctx, "graderate.read", nil)
+		if e != nil {
+			return e
+		}
+		grade, e := u.decision(ctx, "grade.read", nil)
 		if e != nil {
 			return e
 		}
@@ -168,74 +197,88 @@ func (s *Store) ListRates(ctx context.Context, cred foundation.Credentials, q c.
 		if e != nil {
 			return e
 		}
-		out.Create, out.Today = create.Allowed && v.gradeName, u.today
-		out.Readable = slices.Clone(v.fields)
-		if !v.gradeName {
+		out.Create, out.Today = create.Allowed && has(base.ReadFields, "gradeId") && has(grade.ReadFields, "name"), u.today
+		out.Readable = slices.Clone(base.ReadFields)
+		if !has(grade.ReadFields, "name") {
 			out.Readable = slices.DeleteFunc(out.Readable, func(key string) bool { return key == "gradeId" })
 		}
-		if q.GradeID != "" {
-			if !v.gradeName {
-				return denied()
-			}
-			if !foundation.ValidID(q.GradeID) {
-				return d.Invalid("gradeId", "请选择有效职级")
-			}
+		if q.GradeID != "" && !foundation.ValidID(q.GradeID) {
+			return d.Invalid("gradeId", "请选择有效职级")
 		}
-		for _, filter := range []struct{ key, value string }{{"currency", q.Currency}, {"frequency", q.Frequency}, {"form", q.Form}, {"status", q.Status}} {
-			if filter.value != "" && !has(v.fields, filter.key) {
-				return denied()
-			}
-		}
-		// Select today's period; before the first day show the first future
-		// period. All filtering and counting use the same authorized columns.
-		const selection = ` FROM compensation.grade_rate r
-		JOIN LATERAL (SELECT p.* FROM compensation.grade_rate_period p
-		  WHERE p.instance_id=r.instance_id AND p.rate_id=r.id
-		  ORDER BY (p.start_date <= $3::date) DESC, CASE WHEN p.start_date <= $3::date THEN p.start_date END DESC, p.start_date LIMIT 1) p ON true
+		rows, e := u.tx.Query(ctx, `SELECT r.id::text,r.head::text,r.grade_id::text,r.currency,r.frequency,r.unit,r.places,pub.id::text,compensation.grade_rate_record(v),coalesce(p.until_date::text,''),
+		CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active AND p.valid_period @> $3::date THEN 'ACTIVE' ELSE 'INACTIVE' END
+		FROM compensation.grade_rate r JOIN LATERAL (SELECT p.* FROM compensation.grade_rate_period p WHERE p.instance_id=r.instance_id AND p.rate_id=r.id ORDER BY (p.start_date <= $3::date) DESC, CASE WHEN p.start_date <= $3::date THEN p.start_date END DESC, p.start_date LIMIT 1) p ON true
 		JOIN compensation.grade_rate_revision v ON (v.instance_id,v.rate_id,v.record_id,v.revision)=(p.instance_id,p.rate_id,p.record_id,p.revision)
-		WHERE r.instance_id=$1 AND r.enterprise_id=$2 AND
-		($4='' OR ($5 AND strpos(lower(v.grade_name),lower($4))>0) OR ($6 AND strpos(lower(v.grade_code),lower($4))>0))
-		AND ($7='' OR r.currency=$7) AND ($8='' OR r.frequency=$8)
-		AND ($9='' OR v.form=$9)
-		AND ($10='' OR (CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active AND p.valid_period @> $3::date THEN 'ACTIVE' ELSE 'INACTIVE' END)=$10) AND ($11::uuid IS NULL OR r.grade_id=$11::uuid)`
-		args := []any{s.Instance, u.enterprise.ID, u.today, strings.TrimSpace(q.Q), v.gradeName, v.gradeCode, q.Currency, q.Frequency, q.Form, q.Status, optional(q.GradeID)}
-		if e = u.tx.QueryRow(ctx, "SELECT count(*)"+selection, args...).Scan(&out.Total); e != nil {
-			return e
-		}
-		rows, e := u.tx.Query(ctx, `SELECT r.id::text,r.head::text,r.grade_id::text,r.currency,r.frequency,r.unit,r.places,compensation.grade_rate_record(v),coalesce(p.until_date::text,'')`+selection+" ORDER BY r.id LIMIT $12 OFFSET $13", append(args, q.Size, (q.Page-1)*q.Size)...)
+		JOIN compensation.grade_rate_version pub ON (pub.instance_id,pub.rate_id,pub.record_id,pub.revision)=(p.instance_id,p.rate_id,p.record_id,p.revision) AND pub.action<>'DELETE'
+		WHERE r.instance_id=$1 AND r.enterprise_id=$2 ORDER BY r.id`, s.Instance, u.enterprise.ID, u.today)
 		if e != nil {
 			return e
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var state app.RateState
-			var rec d.Record[d.RateTerms]
-			var raw []byte
-			var until string
-			if e = rows.Scan(&state.ID, &state.Version, &state.Key.GradeID, &state.Key.Currency, &state.Key.Frequency, &state.Key.Unit, &state.Places, &raw, &until); e != nil {
-				return e
-			}
-			if e = json.Unmarshal(raw, &rec); e != nil {
-				return e
-			}
-			rate := v.rate(state, rec, until)
-			if rec.Start > u.today && has(v.fields, "status") {
-				rate.Record.Status = "FUTURE"
-			}
-			if until != "" && until <= u.today && has(v.fields, "status") {
-				rate.Record.Status = "INACTIVE"
-			}
-			out.Items = append(out.Items, rate)
+		type entry struct {
+			state                 app.RateState
+			rec                   d.Record[d.RateTerms]
+			source, until, status string
 		}
-		return rows.Err()
+		entries, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (x entry, err error) {
+			var raw []byte
+			k := &x.state.Key
+			if err = r.Scan(&x.state.ID, &x.state.Version, &k.GradeID, &k.Currency, &k.Frequency, &k.Unit, &x.state.Places, &x.source, &raw, &x.until, &x.status); err == nil {
+				err = json.Unmarshal(raw, &x.rec)
+			}
+			return
+		})
+		if e != nil {
+			return e
+		}
+		query := strings.ToLower(strings.TrimSpace(q.Q))
+		for _, x := range entries {
+			g, e := u.sourceRead(ctx, u.sourceFact("graderate", x.state.ID, x.rec.Start, x.source, x.rec.ID, x.rec.Revision), false)
+			if e != nil {
+				return e
+			}
+			if !g.Allowed {
+				continue
+			}
+			v, e := u.rateView(ctx, g.ReadFields, x.state.Key.GradeID, x.rec.Data.Grade, false)
+			if e != nil {
+				return e
+			}
+			fields := slices.Clone(v.fields)
+			if !v.gradeName {
+				fields = slices.DeleteFunc(fields, func(key string) bool { return key == "gradeId" })
+			}
+			out.Readable = includeFields(out.Readable, fields)
+			rate := v.rate(x.state, x.rec, x.until)
+			if has(fields, "status") {
+				rate.Record.Status = x.status
+			}
+			if q.Status != "" && rate.Record.Status != q.Status || q.Currency != "" && rate.Currency != q.Currency || q.Frequency != "" && rate.Frequency != q.Frequency || q.Form != "" && rate.Record.Form != q.Form {
+				continue
+			}
+			if q.GradeID != "" && (!v.gradeName || q.GradeID != x.state.Key.GradeID) {
+				continue
+			}
+			if query != "" && !(v.gradeName && strings.Contains(strings.ToLower(x.rec.Data.Grade.Name), query) || v.gradeCode && strings.Contains(strings.ToLower(x.rec.Data.Grade.Code), query)) {
+				continue
+			}
+			out.Total++
+			if out.Total > (q.Page-1)*q.Size && out.Total <= q.Page*q.Size {
+				out.Items = append(out.Items, rate)
+			}
+		}
+		for _, filter := range []struct{ key, value string }{{"gradeId", q.GradeID}, {"currency", q.Currency}, {"frequency", q.Frequency}, {"form", q.Form}, {"status", q.Status}} {
+			if filter.value != "" && !has(out.Readable, filter.key) {
+				return denied()
+			}
+		}
+		return nil
 	})
 	return
 }
 
 func (s *Store) ReadRate(ctx context.Context, cred foundation.Credentials, id, record string) (out c.RateDetail, err error) {
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
-		v, e := u.visibility(ctx, false)
-		if e != nil {
+		if e := u.sourceEntry(ctx, "graderate"); e != nil {
 			return e
 		}
 		state, e := s.loadRate(ctx, u, id, false)
@@ -250,6 +293,14 @@ func (s *Store) ReadRate(ctx context.Context, cred foundation.Credentials, id, r
 			return unavailable()
 		}
 		r := state.Records[pos]
+		read, e := u.requireRecord(ctx, "graderate", id, r.Start, r.ID, r.Revision, false)
+		if e != nil {
+			return e
+		}
+		v, e := u.rateView(ctx, read.ReadFields, state.Key.GradeID, r.Data.Grade, false)
+		if e != nil {
+			return e
+		}
 		out.Rate = v.rate(state, r, state.Records.Period(pos).Until)
 		out.Today = u.today
 		out.Dates = []c.DateNode{}
@@ -258,7 +309,7 @@ func (s *Store) ReadRate(ctx context.Context, cred foundation.Credentials, id, r
 				out.Dates = append(out.Dates, c.DateNode{ID: item.ID, Start: item.Start, Active: has(v.fields, "status") && item.Active})
 			}
 		}
-		h, e := u.decision(ctx, "graderate.history.read", nil)
+		h, e := u.recordFields(ctx, "graderate", id, r.Start, r.ID, r.Revision, true)
 		if e != nil {
 			return e
 		}
@@ -292,12 +343,8 @@ func (s *Store) ReadRate(ctx context.Context, cred foundation.Credentials, id, r
 
 func (s *Store) RateOnDate(ctx context.Context, cred foundation.Credentials, id, day string) (out c.Rate, err error) {
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
-		v, e := u.visibility(ctx, false)
-		if e != nil {
+		if e := u.sourceEntry(ctx, "graderate"); e != nil {
 			return e
-		}
-		if !has(v.fields, "effectiveDate") {
-			return denied()
 		}
 		if !foundation.ValidDate(day) {
 			return d.Invalid("businessAt", "请提供有效的制度业务日")
@@ -307,6 +354,22 @@ func (s *Store) RateOnDate(ctx context.Context, cred foundation.Credentials, id,
 			return e
 		}
 		i := state.Records.ApplicableAt(day)
+		probe := i
+		if probe < 0 {
+			probe = state.Records.MaintenanceIndex(day)
+		}
+		r := state.Records[probe]
+		read, e := u.requireRecord(ctx, "graderate", id, day, r.ID, r.Revision, false)
+		if e != nil {
+			return e
+		}
+		if !has(read.ReadFields, "effectiveDate") {
+			return denied()
+		}
+		v, e := u.rateView(ctx, read.ReadFields, state.Key.GradeID, r.Data.Grade, false)
+		if e != nil {
+			return e
+		}
 		if i < 0 {
 			return foundation.Fail(404, "M09_NO_APPLICABLE_VERSION", "所查业务日没有适用版本")
 		}
@@ -319,8 +382,7 @@ func (s *Store) RateOnDate(ctx context.Context, cred foundation.Credentials, id,
 func (s *Store) RateHistory(ctx context.Context, cred foundation.Credentials, id, version string) (out []c.Change, err error) {
 	out = []c.Change{}
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
-		v, e := u.visibility(ctx, true)
-		if e != nil {
+		if e := u.sourceEntry(ctx, "graderate"); e != nil {
 			return e
 		}
 		if !foundation.ValidID(id) || version != "" && !foundation.ValidID(version) {
@@ -335,25 +397,39 @@ func (s *Store) RateHistory(ctx context.Context, cred foundation.Credentials, id
 		if e != nil {
 			return e
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var change c.Change
-			var key d.RateKey
-			var recorded time.Time
-			var op string
-			var after, before []byte
-			var end, prevEnd string
-			var places int
-			if e = rows.Scan(&change.Version, &change.Previous, &change.Action, &recorded, &op, &key.GradeID, &key.Currency, &key.Frequency, &key.Unit, &places, &after, &before, &end, &prevEnd); e != nil {
+		type entry struct {
+			change           c.Change
+			key              d.RateKey
+			recorded         time.Time
+			op, end, prevEnd string
+			places           int
+			after, before    []byte
+		}
+		entries, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (x entry, err error) {
+			err = r.Scan(&x.change.Version, &x.change.Previous, &x.change.Action, &x.recorded, &x.op, &x.key.GradeID, &x.key.Currency, &x.key.Frequency, &x.key.Unit, &x.places, &x.after, &x.before, &x.end, &x.prevEnd)
+			return
+		})
+		if e != nil {
+			return e
+		}
+		for _, x := range entries {
+			change, key := x.change, x.key
+			var selected d.Record[d.RateTerms]
+			if e = json.Unmarshal(x.after, &selected); e != nil {
 				return e
 			}
+			read, e := u.requireRecord(ctx, "graderate", id, selected.Start, selected.ID, selected.Revision, true)
+			if e != nil {
+				return e
+			}
+			v := visibility{fields: read.ReadFields}
 			change.Currency, change.Frequency, change.Unit = v.value("currency", key.Currency), v.value("frequency", key.Frequency), v.value("unit", key.Unit)
 			if has(v.fields, "precision") {
-				change.Precision = &places
+				change.Precision = &x.places
 			}
-			change.RecordedAt = recorded.UTC().Format(time.RFC3339Nano)
+			change.RecordedAt = x.recorded.UTC().Format(time.RFC3339Nano)
 			if has(v.fields, "operator") {
-				change.Operator = op
+				change.Operator = x.op
 			}
 			project := func(raw []byte, until string) (*c.RateRecord, error) {
 				if raw == nil {
@@ -363,21 +439,26 @@ func (s *Store) RateHistory(ctx context.Context, cred foundation.Credentials, id
 				if e := json.Unmarshal(raw, &fact); e != nil {
 					return nil, e
 				}
-				rec := v.record(key, fact, until)
+				read, e := u.requireRecord(ctx, "graderate", id, fact.Start, fact.ID, fact.Revision, true)
+				if e != nil {
+					return nil, e
+				}
+				view, e := u.rateView(ctx, read.ReadFields, key.GradeID, fact.Data.Grade, true)
+				if e != nil {
+					return nil, e
+				}
+				rec := view.record(key, fact, until)
 				return &rec, nil
 			}
 			if change.Action != "DELETE" {
-				if change.After, e = project(after, end); e != nil {
+				if change.After, e = project(x.after, x.end); e != nil {
 					return e
 				}
 			}
-			if change.Before, e = project(before, prevEnd); e != nil {
+			if change.Before, e = project(x.before, x.prevEnd); e != nil {
 				return e
 			}
 			out = append(out, change)
-		}
-		if e = rows.Err(); e != nil {
-			return e
 		}
 		if len(out) == 0 {
 			return unavailable()
@@ -389,11 +470,15 @@ func (s *Store) RateHistory(ctx context.Context, cred foundation.Credentials, id
 
 func (s *Store) Menu(ctx context.Context, cred foundation.Credentials) (out c.MenuAccess, err error) {
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
-		grant, e := u.decision(ctx, "graderate.read", nil)
+		var e error
+		out.GradeRates, e = access.PaySourceEntry(ctx, u.guard, u.enterprise.ID, "graderate")
 		if e != nil {
 			return e
 		}
-		out.GradeRates = grant.Allowed
+		out.Plans, e = access.PaySourceEntry(ctx, u.guard, u.enterprise.ID, "compplan")
+		if e != nil {
+			return e
+		}
 		out.Raise, e = u.raiseAllowed(ctx, "read")
 		if e != nil {
 			return e
@@ -416,7 +501,7 @@ func (s *Store) Menu(ctx context.Context, cred foundation.Credentials) (out c.Me
 			return e
 		}
 		plan, e := u.decision(ctx, "compplan.read", nil)
-		out.Plans = plan.Allowed
+
 		out.Recommendations = plan.Allowed && has(plan.ReadFields, "name") && has(plan.ReadFields, "scope")
 		return e
 	})

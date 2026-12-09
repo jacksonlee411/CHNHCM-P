@@ -141,7 +141,7 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 		cutPeriod(&period, term.Until)
 		out.From, out.EndInclusive = period.From, endInclusive(period.Until)
 		out.Future = period.From > u.today
-		visibility, e := u.awardVisibility(ctx, false)
+		visibility, e := u.awardVisibility(ctx, &award.adoption, false)
 		if e != nil || !has(visibility.plans, "effectiveDate") {
 			return e
 		}
@@ -182,7 +182,7 @@ func (s *Store) awardPolicyPeriods(ctx context.Context, u *unit, assignment st.P
 		if e != nil {
 			return nil, e
 		}
-		next := policyWindow{Period: foundation.Period{From: day, Until: period.Until}, showRate: has(v.plans, "rates") && has(v.rates, "effectiveDate")}
+		next := policyWindow{Period: foundation.Period{From: day, Until: period.Until}, showRate: has(v.plans, "rates")}
 		cutPeriod(&next.Period, term.NextChange)
 		source, e := s.awardBasisAt(ctx, u, term, day, plan, false, &next)
 		if e != nil {
@@ -194,7 +194,14 @@ func (s *Store) awardPolicyPeriods(ctx context.Context, u *unit, assignment st.P
 		}
 		part := c.PayPolicyPeriod{From: day, EndInclusive: endInclusive(next.Until), RateUnavailable: source != nil && next.rateUnavailable}
 		if source != nil {
-			part.Basis = v.project(source)
+			visible, err := u.awardVisibility(ctx, source, false)
+			if err != nil {
+				return nil, err
+			}
+			if !has(visible.plans, "effectiveDate") {
+				return []c.PayPolicyPeriod{}, nil
+			}
+			part.Basis = visible.project(source)
 		}
 		if n := len(segments); n > 0 && segments[n-1].RateUnavailable == part.RateUnavailable && reflect.DeepEqual(segments[n-1].Basis, part.Basis) {
 			segments[n-1].EndInclusive = part.EndInclusive

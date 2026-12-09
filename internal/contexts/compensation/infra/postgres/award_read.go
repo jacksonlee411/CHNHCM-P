@@ -109,7 +109,7 @@ func (s *Store) payHead(ctx context.Context, u *unit, id string) (version string
 func (s *Store) awardDetails(ctx context.Context, u *unit, r awardRow, history bool) (c.PayAward, error) {
 	out := r.PayAward
 	if history {
-		v, e := u.awardVisibility(ctx, true)
+		v, e := u.awardVisibility(ctx, &r.adoption, true)
 		if e != nil {
 			return out, e
 		}
@@ -287,11 +287,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			out.CandidatePage = 1
 			return nil
 		}
-		v, e := u.awardVisibility(ctx, false)
-		if e != nil {
-			return e
-		}
-		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, action, rights, v); e != nil {
+		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, action, rights); e != nil {
 			return e
 		}
 		out.CandidateCount = len(out.Candidates)
@@ -309,13 +305,19 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			out.Message = "该日无有效任职"
 		case term.Grade == "":
 			out.Message = "该任期缺少实际职级，请按任用依据补记后重读"
-		case policyID != "" && len(v.plans) > 0:
+		case policyID != "":
 			current, e := s.resolveAward(ctx, u, term, day, policyID, false)
 			if e != nil {
 				return e
 			}
 			if current != nil {
-				out.Policy = v.project(current)
+				v, err := u.awardVisibility(ctx, current, false)
+				if err != nil {
+					return err
+				}
+				if len(v.plans) > 0 {
+					out.Policy = v.project(current)
+				}
 			} else {
 				out.Message = "原计划或薪标在拟生效日已不适用"
 			}

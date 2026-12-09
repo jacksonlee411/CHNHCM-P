@@ -56,6 +56,10 @@ func payInput(w *browser, term, day, action, plan, amount string) planBody {
 	return planBody{"action": action, "effectiveDate": day, "expectedVersion": v["version"], "amount": amount, "reason": "年度调薪", "planId": plan, "componentId": basis["componentId"], "basisToken": basis["token"]}
 }
 func newPayScopeScenario(t *testing.T) *payScopeScenario {
+	return payScopeWithSources(t, true)
+}
+
+func payScopeWithSources(t *testing.T, enterpriseSources bool) *payScopeScenario {
 	t.Helper()
 	const entry = "2026-11-01"
 	x := setupDatedAssignment(t, entry, "陈禾")
@@ -113,9 +117,11 @@ func newPayScopeScenario(t *testing.T) *payScopeScenario {
 			}
 		}
 	}
-	for _, who := range []*queryManager{m, &xu} {
-		f.exec(`INSERT INTO access.subject_grant(instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields)
+	if enterpriseSources {
+		for _, who := range []*queryManager{m, &xu} {
+			f.exec(`INSERT INTO access.subject_grant(instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields)
  SELECT instance_id,gen_random_uuid(),$2,scope_kind,scope_id,action,read_fields,write_fields FROM access.subject_grant WHERE principal_id=$1 AND action IN ('compplan.read','graderate.read','graderate.reference','grade.read')`, admin.subject, who.account)
+		}
 	}
 	p.wangGrant = m.duty(role, scopeOf(dept, grade, p.a), false)
 	xu.duty(role, scopeOf(x.dep, "", p.b), false)
