@@ -35979,6 +35979,44 @@
         ]
       },
       {
+        "path": "docs/verification/321-payroll-naming-review.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-015",
+          "CHNHCM-003",
+          "CHNHCM-014",
+          "CHNHCM-144",
+          "CHNHCM-221"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-09",
+        "base_commit": "dc42e96320c8469722adddc64b16957300f06515",
+        "working_tree": "clean",
+        "change_description": "修改已决定的 PayrollGroup 中文首选名，同步当前术语源与派生合同，向十批路线图补充其他名称的对照与办理出口。",
+        "environment": "X1 Carbon 固定 D 树，中文 9.1 原留存与固定 CubeBox 108/008 对照、Oracle HCM 9.2.056 在线手册和本地生成工具。",
+        "scope": "薪资组稳定身份、备选名称与原名、按实际组件区分配置/动作/结果、批次归属及关联文档与图。",
+        "purpose": "review",
+        "conclusion": "首轮八项已复核，第二轮预发和一次输入的三项修订待复核。其余批次仍为待启动。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "第一次对照后修订资格默认、任职实际采用与七项命名边界",
+            "result": "passed",
+            "evidence": "docs/verification/321-payroll-naming-review.md"
+          },
+          {
+            "check": "第二轮定位预发原期重复计薪与两项实际输入判例",
+            "result": "failed",
+            "evidence": "docs/verification/321-payroll-naming-review.md"
+          }
+        ],
+        "limitations": [
+          "此次以原保存页面核中文，图片、既有验收及机构实际回执保留原版本。运行产品标签和其余候选由相应批次实施、实测。"
+        ]
+      },
+      {
         "path": "docs/verification/321-payroll-batch-specifications-review.md",
         "related_documents": [
           "CHNHCM-321",
@@ -36029,7 +36067,8 @@
         ],
         "limitations": [
           "两份实际规格由各批承接分支随派工建立或修订。生产渠道、适用期间和产品用例按未来实际交付验证。"
-        ]
+        ],
+        "follow_up": "docs/verification/321-payroll-naming-review.md"
       },
       {
         "path": "docs/verification/321-mainland-payroll-roadmap-review.md",
