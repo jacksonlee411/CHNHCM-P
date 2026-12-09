@@ -474,7 +474,24 @@ for (const factor of [1, 2]) {
         const published: { requestId: string; snapshotId: string }[] = [];
         const publishing = '**/api/v1/reports/hr-service/snapshots';
         if (factor === 1) {
-          // Deliver the real write to the local service, lose only its HTTP response.
+          // The first write commits. The one automatic receipt read is also interrupted.
+          await reportDay.fill('2028-05-30');
+          await expect(
+            page.getByRole('button', { name: '发布快照' }),
+          ).toBeEnabled();
+          let publicationPosts = 0;
+          page.on('request', (req) => {
+            if (
+              req.method() === 'POST' &&
+              new URL(req.url()).pathname.endsWith('/hr-service/snapshots')
+            )
+              publicationPosts++;
+          });
+          await page.route(
+            '**/hr-service/requests/*',
+            (route) => route.abort('failed'),
+            { times: 1 },
+          );
           await page.route(
             publishing,
             async (route) => {
@@ -487,24 +504,57 @@ for (const factor of [1, 2]) {
           );
           await page.getByRole('button', { name: '发布快照' }).press('Enter');
           await expect(
-            page.getByRole('alert').filter({ hasText: '网络连接失败' }),
+            page.getByRole('alert').filter({ hasText: '暂时无法确认保存结果' }),
           ).toBeVisible();
+          await reportDay.fill('2028-05-31');
+          await page.getByRole('button', { name: '发布快照' }).press('Enter');
+          await expect(
+            page.getByRole('alert').filter({ hasText: '请先查看上次保存结果' }),
+          ).toBeVisible();
+          expect(publicationPosts).toBe(1);
           await page.reload();
           await expect(page.getByLabel('人员编号或姓名')).toHaveValue(
             data.sample.name,
           );
+          await page
+            .getByRole('button', { name: '查看上次保存结果' })
+            .press('Enter');
+          await expect(
+            page.getByText('快照已发布。', { exact: false }),
+          ).toContainText(published[0].snapshotId);
+          expect(publicationPosts).toBe(1);
+          await reportDay.fill('2028-05-31');
         }
-        const posting = page.waitForResponse(
-          (r) =>
-            new URL(r.url()).pathname ===
-              '/api/v1/reports/hr-service/snapshots' &&
-            r.request().method() === 'POST',
-        );
+        // With the confirmation endpoint available, a lost success is recovered automatically.
+        if (factor === 1) {
+          await page.route(
+            publishing,
+            async (route) => {
+              const response = await route.fetch();
+              expect(response.status()).toBe(200);
+              published.push(await response.json());
+              await route.abort('failed');
+            },
+            { times: 1 },
+          );
+        }
+        const posting = page.waitForResponse((r) => {
+          const path = new URL(r.url()).pathname;
+          return factor === 1
+            ? path.includes('/reports/hr-service/requests/') &&
+                r.status() === 200
+            : path === '/api/v1/reports/hr-service/snapshots' &&
+                r.request().method() === 'POST';
+        });
         await page.getByRole('button', { name: '发布快照' }).press('Enter');
         const publication = await posting;
         expect(publication.status()).toBe(200);
         const publishedAgain = await publication.json();
-        if (factor === 1) expect(published).toEqual([publishedAgain]);
+        if (factor === 1) {
+          expect(publishedAgain).toEqual(published[1]);
+          expect(publishedAgain.snapshotId).not.toBe(published[0].snapshotId);
+          expect(publishedAgain.requestId).not.toBe(published[0].requestId);
+        }
         const originalEvidence = test
           .info()
           .outputPath('report-originals.json');
@@ -525,12 +575,10 @@ for (const factor of [1, 2]) {
             2,
           ),
         );
-        await test
-          .info()
-          .attach('实际报告', {
-            path: originalEvidence,
-            contentType: 'application/json',
-          });
+        await test.info().attach('实际报告', {
+          path: originalEvidence,
+          contentType: 'application/json',
+        });
         await page.getByRole('button', { name: '打开快照' }).press('Enter');
         await expect(
           page.getByRole('heading', { level: 1, name: '报告快照' }),
@@ -551,12 +599,10 @@ for (const factor of [1, 2]) {
           .toBe(true);
         const reportImage = test.info().outputPath('report-snapshot.png');
         await captureDesktopWindow(page, reportImage, width, 900);
-        await test
-          .info()
-          .attach('报告快照及任职名单', {
-            path: reportImage,
-            contentType: 'image/png',
-          });
+        await test.info().attach('报告快照及任职名单', {
+          path: reportImage,
+          contentType: 'image/png',
+        });
         await page.getByRole('link', { name: data.term }).press('Enter');
         await expect(
           page.getByRole('heading', { level: 1, name: '报告任职原件' }),
@@ -593,17 +639,15 @@ for (const factor of [1, 2]) {
         await page.getByRole('button', { name: '打开快照' }).press('Enter');
         if (factor === 1) {
           const snapshotPath = '/api/v1' + new URL(snapshotURL).pathname;
-          await page.route(
-            '**' + snapshotPath,
-            (route) =>
-              route.fulfill({
-                status: 503,
-                contentType: 'application/json',
-                body: JSON.stringify({
-                  code: 'UNAVAILABLE',
-                  message: '汇总暂时无法读取',
-                }),
+          await page.route('**' + snapshotPath, (route) =>
+            route.fulfill({
+              status: 503,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                code: 'UNAVAILABLE',
+                message: '汇总暂时无法读取',
               }),
+            }),
           );
           await page.reload();
           await expect(
@@ -636,12 +680,24 @@ for (const factor of [1, 2]) {
             },
             { times: 1 },
           );
+          await page.route(
+            '**/hr-service/export-requests/*',
+            (route) => route.abort('failed'),
+            { times: 1 },
+          );
           await page.getByLabel('导出用途').fill('按实际任期复核');
           await page
             .getByRole('button', { name: '生成导出文件' })
             .press('Enter');
           await expect(
-            page.getByRole('alert').filter({ hasText: '网络连接失败' }),
+            page.getByRole('alert').filter({ hasText: '暂时无法确认保存结果' }),
+          ).toBeVisible();
+          await page.getByLabel('导出用途').fill('另一用途');
+          await page
+            .getByRole('button', { name: '生成导出文件' })
+            .press('Enter');
+          await expect(
+            page.getByRole('alert').filter({ hasText: '请先查看上次保存结果' }),
           ).toBeVisible();
           await page.reload();
           await page.getByLabel('导出用途').fill('按实际任期复核');
@@ -654,6 +710,19 @@ for (const factor of [1, 2]) {
             .getByRole('button', { name: '生成导出文件' })
             .press('Enter');
           expect(await (await posting).json()).toEqual(exported[0]);
+          const downloadLink = page.getByRole('link', { name: '打开下载' });
+          await downloadLink.press('Enter');
+          await page
+            .getByRole('button', { name: '返回报告快照' })
+            .press('Enter');
+          await expect(downloadLink).toBeFocused();
+          await downloadLink.press('Enter');
+          await expect(
+            page.getByRole('heading', { level: 1, name: '下载报告' }),
+          ).toBeVisible();
+          await page.goBack();
+          await expect(downloadLink).toBeFocused();
+
           await page
             .getByRole('button', { name: '查看快照名单' })
             .press('Enter');
@@ -687,12 +756,17 @@ for (const factor of [1, 2]) {
             },
             { times: 1 },
           );
+          await page.route(
+            '**/hr-service/export-requests/*',
+            (route) => route.abort('failed'),
+            { times: 1 },
+          );
           await page.getByLabel('导出用途').fill('下载原件核对');
           await page
             .getByRole('button', { name: '生成导出文件' })
             .press('Enter');
           await expect(
-            page.getByRole('alert').filter({ hasText: '网络连接失败' }),
+            page.getByRole('alert').filter({ hasText: '暂时无法确认保存结果' }),
           ).toBeVisible();
           await data.revoke('导出');
           await page.reload();

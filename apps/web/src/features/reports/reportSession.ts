@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { Models } from '@chnhcm/api-client';
+import { ApiError, type Models } from '@chnhcm/api-client';
 import type { Filter } from './hrServiceApi';
 
 export function reportActor(session: Models['Principal']) {
@@ -34,12 +34,64 @@ export function useReportSessionBoundary() {
   }, []);
 }
 
-// Keep opaque IDs across an interrupted response. Browser storage holds no filter, name or export purpose.
-export async function submitReportRequest<T>(
+type Operation = 'publish' | 'export';
+type PendingReport = { key: string; digest: string };
+
+function pendingSlot(actor: string, operation: Operation) {
+  return actor + '/pending/' + operation;
+}
+
+// A single outstanding operation per actor survives navigation and a new tab.
+// Only its opaque request identity and a digest of the input leave the form.
+export function pendingReport(
   actor: string,
-  operation: 'publish' | 'export',
+  operation: Operation,
+): PendingReport | undefined {
+  const stored = localStorage.getItem(pendingSlot(actor, operation));
+  if (stored) return JSON.parse(stored) as PendingReport;
+  // Recover requests sent by the earlier content-keyed client in this tab.
+  const prefix = actor + '/' + operation + '/';
+  for (let i = 0; i < sessionStorage.length; i++) {
+    const slot = sessionStorage.key(i);
+    if (slot?.startsWith(prefix)) {
+      const key = sessionStorage.getItem(slot);
+      if (key) return { key, digest: slot.slice(prefix.length) };
+    }
+  }
+}
+
+export function acknowledgeReport(
+  actor: string,
+  operation: Operation,
+  key: string,
+) {
+  const prior = pendingReport(actor, operation);
+  if (prior?.key !== key) return;
+  sessionStorage.removeItem(actor + '/' + operation + '/' + prior.digest);
+  localStorage.removeItem(pendingSlot(actor, operation));
+}
+
+const unknownResult = '暂时无法确认保存结果，请查看上次保存结果。';
+
+export async function confirmReport<T extends { requestId: string }>(
+  actor: string,
+  operation: Operation,
+  key: string,
+  lookup: (key: string) => Promise<T>,
+) {
+  return navigator.locks.request(pendingSlot(actor, operation), async () => {
+    const value = await lookup(key);
+    if (value.requestId !== key) throw new Error(unknownResult);
+    return value;
+  });
+}
+
+export async function submitReportRequest<T extends { requestId: string }>(
+  actor: string,
+  operation: Operation,
   input: string[],
   submit: (key: string) => Promise<T>,
+  lookup: (key: string) => Promise<T>,
 ) {
   const hash = await crypto.subtle.digest(
     'SHA-256',
@@ -48,21 +100,41 @@ export async function submitReportRequest<T>(
   const digest = Array.from(new Uint8Array(hash), (byte) =>
     byte.toString(16).padStart(2, '0'),
   ).join('');
-  const slot = actor + '/' + operation + '/' + digest;
-  const key = sessionStorage.getItem(slot) || crypto.randomUUID();
-  sessionStorage.setItem(slot, key);
-  sessionStorage.setItem(
-    actor + (operation === 'publish' ? '/last-publication' : '/last-export'),
-    key,
-  );
-  const value = await submit(key);
-  return {
-    value,
-    acknowledge() {
-      // A response discarded by an obsolete page must stay recoverable.
-      if (sessionStorage.getItem(slot) === key) sessionStorage.removeItem(slot);
-    },
-  };
+  const slot = pendingSlot(actor, operation);
+  return navigator.locks.request(slot, async () => {
+    const pending = pendingReport(actor, operation);
+    if (pending && digest !== pending.digest)
+      throw new Error('请先查看上次保存结果，再按新条件办理。');
+    const key = pending?.key ?? crypto.randomUUID();
+    localStorage.setItem(slot, JSON.stringify({ key, digest }));
+    sessionStorage.setItem(
+      actor + (operation === 'publish' ? '/last-publication' : '/last-export'),
+      key,
+    );
+    let value: T;
+    try {
+      value = await submit(key);
+    } catch (error) {
+      if (
+        !pending &&
+        error instanceof ApiError &&
+        [400, 403, 404, 409, 422].includes(error.status)
+      ) {
+        acknowledgeReport(actor, operation, key);
+        throw error;
+      }
+      try {
+        value = await lookup(key);
+      } catch {
+        throw new Error(unknownResult);
+      }
+    }
+    if (value.requestId !== key) throw new Error(unknownResult);
+    return {
+      value,
+      acknowledge: () => acknowledgeReport(actor, operation, key),
+    };
+  });
 }
 
 export type LiveReportView = 'summary' | 'detail' | 'receipt';
@@ -77,6 +149,8 @@ export type ReportReturn = {
   parent?: string;
   member?: string;
   membersOpen?: boolean;
+  exportRequest?: string;
+  sourceSnapshot?: string;
   detailReturn?: string;
 };
 

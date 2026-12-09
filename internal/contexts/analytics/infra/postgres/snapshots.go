@@ -48,6 +48,15 @@ func missingOriginal(err error) error {
 	return err
 }
 
+// An opaque original ID carries no authority to learn whether the object exists.
+// Actor-scoped request lookups retain their separate not-found behavior.
+func unreadableOriginal(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return denied()
+	}
+	return err
+}
+
 func null(value string) any {
 	if value == "" {
 		return nil
@@ -197,13 +206,19 @@ func (s *Store) Original(ctx context.Context, c f.Credentials, id string, withDe
 		return r.Snapshot{}, missing()
 	}
 	return run(ctx, s, c, false, func(u *inquiry) (r.Snapshot, error) {
-		h, err := u.load(id, false)
-		if err != nil {
-			return r.Snapshot{}, missingOriginal(err)
-		}
 		action := summary
 		if withDetails {
 			action = detail
+		}
+		// Opening an original requires both purposes, before resolving an identifier.
+		for _, purpose := range []string{original, action} {
+			if err := u.require(purpose, ""); err != nil {
+				return r.Snapshot{}, err
+			}
+		}
+		h, err := u.load(id, false)
+		if err != nil {
+			return r.Snapshot{}, unreadableOriginal(err)
 		}
 		rows, err := u.checkedRows(h, original, action)
 		if err != nil {
@@ -301,9 +316,12 @@ func (s *Store) Export(ctx context.Context, c f.Credentials, id, key string, in 
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return out, err
 		}
+		if err := u.require(export, ""); err != nil {
+			return r.Export{}, err
+		}
 		h, err := u.load(id, false)
 		if err != nil {
-			return r.Export{}, missingOriginal(err)
+			return r.Export{}, unreadableOriginal(err)
 		}
 		rows, err := u.checkedRows(h, export)
 		if err != nil {
@@ -327,15 +345,18 @@ func (s *Store) Download(ctx context.Context, c f.Credentials, id string) ([]byt
 		return nil, missing()
 	}
 	return run(ctx, s, c, false, func(u *inquiry) ([]byte, error) {
+		if err := u.require(download, ""); err != nil {
+			return nil, err
+		}
 		var snapshot, format string
 		var digest []byte
 		err := u.tx.QueryRow(u.ctx, `SELECT report_id,format_version,content_digest FROM analytics.hr_report_export WHERE instance_id=$1 AND export_id=$2`, u.instance, id).Scan(&snapshot, &format, &digest)
 		if err != nil {
-			return nil, missingOriginal(err)
+			return nil, unreadableOriginal(err)
 		}
 		h, err := u.load(snapshot, false)
 		if err != nil {
-			return nil, missingOriginal(err)
+			return nil, unreadableOriginal(err)
 		}
 		rows, err := u.checkedRows(h, download)
 		if err != nil {

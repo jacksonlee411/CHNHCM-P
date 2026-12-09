@@ -164,6 +164,18 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 			t.Fatalf("零行华东原范围 %s 未被保留: %v", route, got)
 		}
 	}
+	// Direct access can return the main job but cannot restore a former full-tree filter.
+	for _, person := range []string{x.person, "未匹配的合成人员"} {
+		filter := M{"reportDay": day(10), "scope": "subtree", "area": "华东", "mode": "bydate", "person": person}
+		result := direct.call("POST", base+"/query", filter, "", 200)
+		want := float64(0)
+		if person == x.person {
+			want = 1
+		}
+		if result["assignments"] != want || result["filterCovered"] == true {
+			t.Fatalf("本级可见任职或整棵范围判定不符: %v", result)
+		}
+	}
 	emptyEast["scope"], emptyEast["subarea"] = "child", child.Subarea.Name
 	if got := wide.call("POST", base+"/query", emptyEast, "", 200); got["filterCovered"] != true {
 		t.Fatalf("含子范围授权未覆盖原子范围: %v", got)
@@ -242,6 +254,14 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	}
 	file(wide, 200)
 	file(direct, 403)
+	// A summary-only clerk sees the same denial for both original identifiers.
+	for _, object := range []string{rid, f.NewID()} {
+		direct.call("GET", base+"/snapshots/"+object, nil, "", 403)
+		direct.call("GET", base+"/snapshots/"+object+"/members", nil, "", 403)
+	}
+	for _, object := range []string{exp, f.NewID()} {
+		direct.call("GET", base+"/exports/"+object+"/file", nil, "", 403)
+	}
 	wide.call("GET", base+"/export-requests/"+expKey, nil, "", 200)
 	direct.call("GET", base+"/export-requests/"+expKey, nil, "", 404)
 	revoke(wideID, granted[expRole])

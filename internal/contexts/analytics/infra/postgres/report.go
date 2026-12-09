@@ -356,7 +356,7 @@ func (s *Store) Query(ctx context.Context, c f.Credentials, q r.Filter, withDeta
 			return r.Result{}, err
 		}
 		out := app.Summarize(q, rows, withDetails)
-		if len(rows) == 0 && q.Area != "" {
+		if q.Area != "" {
 			out.FilterCovered, err = u.namedFilterCovered(q, action)
 		}
 		return out, err
