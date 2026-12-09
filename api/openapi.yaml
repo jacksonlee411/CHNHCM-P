@@ -16918,6 +16918,7 @@ components:
       additionalProperties: false
       required: [allowanceId, revision, from, entitlement, mode, payAssignment, assignmentSource, planSource, scopeVersion, subjects, quote, operator, recordedAt]
       properties:
+        hrService: {$ref: '#/components/schemas/HRServiceFact'}
         allowanceId: {type: string, format: uuid}
         revision: {type: string, format: uuid}
         from: {type: string, format: date}

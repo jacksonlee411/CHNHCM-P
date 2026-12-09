@@ -4,6 +4,20 @@ import type { Basis } from './basePay';
 import { money, ratePath } from './rates';
 import { planPath } from './plans';
 
+export function PayServiceFact({ service, original }: { service: NonNullable<Basis['hrService']>; original: boolean }) {
+  return (
+    <ObjectDetailField label="实际 HR 服务归属">
+        {[service.areaName,service.subareaName].filter(Boolean).join(' / ') || '未登记'}
+        {original && <details><summary>归属原件</summary>
+          <p>{service.sourceKind === 'assignment' ? '任期例外' : service.sourceKind === 'employment' ? '工作关系' : '未登记'} · 自 {service.from} 起{service.until && '，至 '+service.until+' 前'}</p>
+          {service.revision && <p>归属修订 {service.revision}</p>}
+          {service.areaRevision && <p>范围目录修订 {service.areaRevision}</p>}
+          {service.subareaRevision && <p>子范围目录修订 {service.subareaRevision}</p>}
+        </details>}
+      </ObjectDetailField>
+  );
+}
+
 export function PayBasisFacts({
   basis,
   title,
@@ -56,15 +70,7 @@ export function PayBasisFacts({
         </ObjectDetailField>
       )}
       {basis.grade && <ObjectDetailField label="实际职级">{basis.grade}</ObjectDetailField>}
-      {basis.hrService && <ObjectDetailField label="实际 HR 服务归属">
-        {[basis.hrService.areaName,basis.hrService.subareaName].filter(Boolean).join(' / ') || '未登记'}
-        {original && <details><summary>归属原件</summary>
-          <p>{basis.hrService.sourceKind === 'assignment' ? '任期例外' : basis.hrService.sourceKind === 'employment' ? '工作关系' : '未登记'} · 自 {basis.hrService.from} 起{basis.hrService.until && '，至 '+basis.hrService.until+' 前'}</p>
-          {basis.hrService.revision && <p>归属修订 {basis.hrService.revision}</p>}
-          {basis.hrService.areaRevision && <p>范围目录修订 {basis.hrService.areaRevision}</p>}
-          {basis.hrService.subareaRevision && <p>子范围目录修订 {basis.hrService.subareaRevision}</p>}
-        </details>}
-      </ObjectDetailField>}
+      {basis.hrService && <PayServiceFact service={basis.hrService} original={original} />}
       {basis.componentName && <ObjectDetailField label="基本工资项">{basis.componentName}</ObjectDetailField>}
       {basis.fixed && (
         <ObjectDetailField label="职级年定额">

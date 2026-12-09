@@ -177,7 +177,7 @@ WHERE a.instance_id=$1 AND a.person_id=$2 AND (a.term_id IS NULL OR a.term_id=$3
 					continue
 				}
 			}
-			_, other, e := s.awardTerm(ctx, u, v.PayAssignment, day, false)
+			payer, other, e := s.awardTerm(ctx, u, v.PayAssignment, day, false)
 			if f, ok := fault(e); ok && f.Status == 404 {
 				continue
 			}
@@ -194,6 +194,11 @@ WHERE a.instance_id=$1 AND a.person_id=$2 AND (a.term_id IS NULL OR a.term_id=$3
 				v.Quote.Plan = ""
 				v.Quote.PlanRevision = ""
 				v.Quote.ComponentName = ""
+			}
+			if fields && history {
+				if err := s.projectAllowanceService(ctx, u, payer, &v); err != nil {
+					return err
+				}
 			}
 			out.Records = append(out.Records, v)
 		}
@@ -213,7 +218,7 @@ func (s *Store) allowanceOriginal(ctx context.Context, u *unit, source, rev stri
 	if err != nil {
 		return out, err
 	}
-	_, r, err := s.awardTerm(ctx, u, out.PayAssignment, out.From, false)
+	payer, r, err := s.awardTerm(ctx, u, out.PayAssignment, out.From, false)
 	if err == nil && history && !r.CanRead("history") {
 		return out, unavailable()
 	}
@@ -228,6 +233,8 @@ func (s *Store) allowanceOriginal(ctx context.Context, u *unit, source, rev stri
 		out.Quote.Plan = ""
 		out.Quote.PlanRevision = ""
 		out.Quote.ComponentName = ""
+	} else if err == nil && r.CanRead("history") {
+		err = s.projectAllowanceService(ctx, u, payer, &out)
 	}
 	return out, err
 }
@@ -455,9 +462,31 @@ WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND 
 func (s *Store) recordAllowanceService(ctx context.Context, u *unit, revision string, a st.HRServiceFact) error {
 	_, err := u.tx.Exec(ctx, `INSERT INTO compensation.allowance_hr_service_subject
         (instance_id,allowance_revision,employment_id,assignment_id,source_kind,period,publication,record_id,revision,
-         area_id,area_source,area_record,area_revision,subarea_id,subarea_source,subarea_record,subarea_revision)
-        VALUES($1,$2,$3,$4,$5,daterange($6::date,$7::date,'[)'),$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+         area_id,area_source,area_record,area_revision,subarea_id,subarea_source,subarea_record,subarea_revision,area_name,subarea_name)
+        VALUES($1,$2,$3,$4,$5,daterange($6::date,$7::date,'[)'),$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
 		s.Instance, revision, a.Employment, a.Assignment, a.SourceKind, a.From, optional(a.Until), optional(a.Publication), optional(a.Record), optional(a.Revision),
-		optional(a.Area), optional(a.AreaSource), optional(a.AreaRecord), optional(a.AreaRevision), optional(a.Subarea), optional(a.ChildSource), optional(a.ChildRecord), optional(a.ChildRevision))
+		optional(a.Area), optional(a.AreaSource), optional(a.AreaRecord), optional(a.AreaRevision), optional(a.Subarea), optional(a.ChildSource), optional(a.ChildRecord), optional(a.ChildRevision), optional(a.AreaName), optional(a.SubareaName))
+	return err
+}
+
+func (s *Store) projectAllowanceService(ctx context.Context, u *unit, payer st.PayAssignment, out *c.AllowanceDecision) error {
+	var a c.AwardServiceOriginal
+	err := u.tx.QueryRow(ctx, `SELECT employment_id::text, assignment_id::text, source_kind, lower(period)::text, coalesce(upper(period)::text,''),
+	    coalesce(publication::text,''), coalesce(record_id::text,''), coalesce(revision::text,''),
+	    coalesce(area_id::text,''), coalesce(area_name,''), coalesce(area_source::text,''), coalesce(area_record::text,''), coalesce(area_revision::text,''),
+	    coalesce(subarea_id::text,''), coalesce(subarea_name,''), coalesce(subarea_source::text,''), coalesce(subarea_record::text,''), coalesce(subarea_revision::text,'')
+	    FROM compensation.allowance_hr_service_subject WHERE instance_id=$1 AND allowance_revision=$2 AND assignment_id=$3`, s.Instance, out.Revision, payer.Assignment).Scan(
+		&a.Employment, &a.Assignment, &a.SourceKind, &a.From, &a.Until, &a.Publication, &a.Record, &a.Revision,
+		&a.Area, &a.AreaName, &a.AreaSource, &a.AreaRecord, &a.AreaRevision, &a.Subarea, &a.SubareaName, &a.ChildSource, &a.ChildRecord, &a.ChildRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	visible, err := u.mayReadServiceOriginal(ctx, payer, out.From, true)
+	if visible {
+		out.HRService = &a
+	}
 	return err
 }

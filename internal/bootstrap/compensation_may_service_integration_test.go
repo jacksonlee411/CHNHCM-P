@@ -8,6 +8,7 @@ import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 )
@@ -119,7 +120,8 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	if missing["selectedBasis"] != nil || !strings.Contains(message, "待补") {
 		t.Fatal("未登记归属时应提示待补", missing)
 	}
-	assign("", "assign", "2026-11-01", "", false)
+	assign("", "assign", "2026-12-01", "", false)
+	assign(p.secondary, "transfer", "2027-04-01", "2027-04-30", true)
 	exception := assign(p.secondary, "transfer", may, end, true)
 	v1 := observe(false, false)
 	choices = append(choices, planBody{"group": "服务与职级", "dimension": "hrServiceSubarea", "id": city.ID})
@@ -156,6 +158,16 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	acmd := planBody{"planId": plan, "componentId": allowance["id"], "planRevision": option["planRevision"], "payAssignment": p.secondary, "from": may, "mode": "FOLLOW"}
 	akey := f.NewID()
 	av := admin.call("POST", allowURL, acmd, akey, 200)
+	allowanceOriginal := "/api/v1/compensation/allowances/" + av["allowanceId"].(string) + "/revisions/" + av["revision"].(string)
+	checkAllowanceSource := func(want bool) {
+		t.Helper()
+		v := admin.call("GET", allowanceOriginal, nil, "", 200)
+		a, present := v["hrService"].(planBody)
+		if present != want || present && (a["assignmentId"] != p.secondary || a["revision"] != exception["revision"] || a["subareaName"] != city.Name || a["subareaRevision"] != city.Revision) {
+			t.Fatal("待遇未按现权读回原发薪兼岗所用的上海归属", v)
+		}
+	}
+	checkAllowanceSource(true)
 	if r := admin.call("POST", allowURL, acmd, akey, 200); r["revision"] != av["revision"] {
 		t.Fatal("津贴重送改变原决定", r)
 	}
@@ -230,12 +242,14 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 			"objectVersion": view["objectVersion"], "employmentVersion": view["employmentVersion"], "termVersion": view["termVersion"], "areaId": east.ID, "areaSource": east.SourceVersion, "areaRevision": east.Revision,
 			"subareaId": suzhou.ID, "subareaSource": suzhou.SourceVersion, "subareaRevision": suzhou.Revision}
 		admin.call("POST", url, change, f.NewID(), 200)
+		checkAllowanceSource(true)
 	}, func(allow bool) {
 		if allow {
 			historyGrant = issue("本任职历史读回", access.HRServiceResponsibilityField, false, tree, access.HRServiceAssignmentSourceHistory)
 			return
 		}
 		p.cmd(p.root, access.ManagementCommand{Operation: "grant.revoke", Subject: admin.subject, ID: historyGrant, Revision: 1}, 200)
+		checkAllowanceSource(false)
 	})
 }
 
@@ -371,6 +385,28 @@ func checkMayBonusService(t *testing.T, p *payScopeScenario, city, suzhou access
 	preview := admin.call("POST", path+"/preview", planBody{"action": "FREEZE", "personId": line["personId"], "expectedRoster": 1, "lineId": line["id"], "coefficient": "1", "performanceRef": "合成样本"}, f.NewID(), 200)
 	if preview["assignmentId"] != p.secondary || preview["serviceMonths"] != 1.0 || preview["uncappedCents"] != 120000.0 {
 		t.Fatal("上海兼岗仅五月月末合格，120000×12%÷12=1200元", preview)
+	}
+	// November has two unregistered terms, while April contributes a definite service month.
+	priorPolicy := maps.Clone(policy)
+	priorPolicy["name"], priorPolicy["periodFrom"], priorPolicy["periodThrough"] = "往年服务期核对", "2026-11-01", "2027-10-31"
+	priorCycle := admin.call("POST", bonusPath, planBody{"action": "CREATE", "policy": priorPolicy}, f.NewID(), 200)["cycleId"].(string)
+	priorPath := bonusPath + "/" + priorCycle
+	prior := admin.call("GET", priorPath, nil, "", 200)["lines"].([]any)[0].(planBody)
+	assess := planBody{"action": "FREEZE", "personId": prior["personId"], "expectedRoster": 1, "lineId": prior["id"], "coefficient": "1", "performanceRef": "合成样本"}
+	incomplete := admin.call("POST", priorPath+"/preview", assess, f.NewID(), 200)
+	if incomplete["issue"] != "待补月末任职适用条件，服务月数尚未确定" || incomplete["serviceMonths"] != 1.0 || incomplete["suggestedCents"] != 0.0 {
+		t.Fatalf("一个已知合格月、一个待补月，不能形成建议额：%v", incomplete)
+	}
+	if missing := p.scalar("SELECT count(*) FROM compensation.bonus_roster_hr_service_source WHERE line_id=$1 AND business_day='2026-11-30' AND source_kind='unregistered'", prior["id"]); missing != 2 {
+		t.Fatalf("十一月待补任期数 %d", missing)
+	}
+	assess["preview"] = incomplete
+	held := admin.call("POST", priorPath, assess, f.NewID(), 200)
+	admin.call("POST", priorPath, planBody{"action": "FUND", "amountCents": 1000000, "reference": "独立预算"}, f.NewID(), 200)
+	key := f.NewID()
+	blocked := admin.call("POST", priorPath, planBody{"action": "RESERVE", "lineId": prior["id"], "expectedRoster": held["rosterVersion"], "amountCents": 120000}, key, 422)
+	if blocked["message"] != incomplete["issue"] || p.scalar("SELECT count(*) FROM compensation.bonus_receipt WHERE request_id=$1", key) != 0 {
+		t.Fatal("服务月待补时应拒绝预占且不留成功回执", blocked)
 	}
 	token, ok := preview["serviceBasisToken"].(string)
 	if !ok || token == "" || p.scalar("SELECT count(*) FROM compensation.bonus_roster_hr_service_source WHERE line_id=$1 AND version=1 AND subarea_revision=$2", line["id"], city.Revision) != 2 {

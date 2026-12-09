@@ -20,6 +20,8 @@ CREATE TABLE compensation.allowance_hr_service_subject (
     publication uuid,
     record_id uuid,
     revision uuid,
+    area_name text,
+    subarea_name text,
     area_id uuid,
     area_source uuid,
     area_record uuid,
