@@ -454,6 +454,10 @@ WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND 
 			return e
 		}
 		_, e = u.tx.Exec(ctx, "INSERT INTO compensation.allowance_receipt(instance_id,subject_id,request_id,digest,revision) VALUES($1,$2,$3,$4,$5)", s.Instance, subject, key, digest[:], rev)
+		if e != nil {
+			return e
+		}
+		out, e = s.allowanceOriginal(ctx, u, sid, rev, false)
 		return e
 	})
 	return
