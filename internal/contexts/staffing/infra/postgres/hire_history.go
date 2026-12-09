@@ -119,6 +119,17 @@ func (st *Store) PersonEmployment(ctx context.Context, c f.Credentials, person, 
 				if e != nil {
 					return e
 				}
+				if !visible && active && day == today {
+					term, e := u.currentServiceTerm(ctx, c, a, today)
+					if e != nil {
+						return e
+					}
+					if term != nil {
+						out.Terms = append(out.Terms, *term)
+						out.People = 1
+						out.Assignments++
+					}
+				}
 				if visible {
 					summary, err := u.relationshipSummary(ctx, a, a, false)
 					if err != nil {

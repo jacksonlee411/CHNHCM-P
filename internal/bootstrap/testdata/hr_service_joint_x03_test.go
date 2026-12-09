@@ -6,6 +6,8 @@ package bootstrap_test
 
 import (
 	"context"
+	"errors"
+	"net/url"
 	"testing"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 )
 
 func TestHRServiceJointEFSameTransfer(t *testing.T) {
@@ -138,4 +141,57 @@ func TestHRServiceJointEFSameTransfer(t *testing.T) {
 	}
 	t.Logf("普通移交用户更正 403、收回移入权后更正 403、各权齐备 200；新增更正 1 笔，原记录 %s，从 %s 至 %s", recordOriginal["recordId"], recordOriginal["revision"], accepted["revision"])
 	t.Logf("实际关系 %s，任期 %s，首笔指派 %s，移交 %d/%d，缺转入权和撤权先行各新增 0 成功回执", x.hire["employment"], x.hire["assignment"], first["revision"], one, two)
+
+	t.Run("办理日服务范围准入单一工资任期", func(t *testing.T) {
+		assignment := x.hire["assignment"].(string)
+		store := db.runtime.Hires.(*st.Store)
+		origin, err := url.Parse(db.server.URL)
+		must(t, err)
+		credentials := a.Credentials{Token: clerk.client.Jar.Cookies(origin)[0].Value, CSRF: clerk.csrf}
+		check := func(want, canReadAmount bool) {
+			t.Helper()
+			tx, err := db.runtime.Pool.Begin(db.ctx)
+			must(t, err)
+			defer tx.Rollback(db.ctx)
+			guard, err := store.Guard(db.ctx, tx, credentials)
+			must(t, err)
+			ctx := dbtx.With(guard.Bind(db.ctx), tx)
+			post, fact, err := store.ServicePayAssignment(ctx, guard, enterprise, assignment, yesterday, today, false)
+			if want {
+				must(t, err)
+				if !post.Active || post.Assignment != assignment || fact.ObjectID != assignment || fact.Day != today || fact.AreaID != west.Area.ID || fact.Revision != accepted["revision"] {
+					t.Fatalf("工资业务日取实际任职，服务准入取今日修订，得到 %+v / %+v", post, fact)
+				}
+				target := a.QueryTerm{Assignment: post.Assignment, Person: post.Person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment, CurrentGrade: post.CurrentGrade, CurrentDay: today}
+				rights, err := db.runtime.Management.(*accessdb.Store).HRServiceBasePayRights(ctx, clerkID, enterprise, target, fact)
+				must(t, err)
+				if rights.CanRead("read") != canReadAmount || rights.CanRead("history") || rights.Write("adjust", f.NewID(), true, "amount") {
+					t.Fatalf("任职归属、金额、历史及准用计划的职责不符，预期金额读权 %t", canReadAmount)
+				}
+			} else {
+				var denial *f.Fault
+				if !errors.As(err, &denial) || denial.Status != 404 || post.Assignment != "" || fact.ObjectID != "" {
+					t.Fatalf("范围外或撤权后，任期=%s 归属=%s 错误=%v", post.Assignment, fact.ObjectID, err)
+				}
+			}
+			_, err = store.PayAssignment(ctx, enterprise, guard.Principal().ID, assignment, yesterday, today, false)
+			var denial *f.Fault
+			if !errors.As(err, &denial) || denial.Status != 404 {
+				t.Fatalf("独立的任职查询授权发生变化 %v", err)
+			}
+			must(t, guard.ValidateUse())
+		}
+		arrangement := role("查阅具名范围内的任职安排", a.HRServiceScopeKind, db.instance, "arrangement", false, a.HRServiceAssignmentRead)
+		grant(arrangement, &hsel)
+		check(false, false)
+		current := grant(arrangement, &wsel)
+		check(true, false)
+		amount := role("查阅服务范围个人基本工资", a.HRServiceScopeKind, db.instance, "amount", false, a.HRServicePayRead)
+		amountGrant := grant(amount, &wsel)
+		check(true, true)
+		m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: clerkID, ID: amountGrant, Revision: 1}, 200)
+		check(true, false)
+		m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: clerkID, ID: current, Revision: 1}, 200)
+		check(false, false)
+	})
 }
