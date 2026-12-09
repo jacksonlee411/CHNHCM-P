@@ -463,7 +463,7 @@ export function HRServicePage({ session }: { session: Session }) {
                     if (e.target.value) {
                       const q = new URLSearchParams(params);
                       q.set('businessAt', e.target.value);
-                      setParams(q);
+                      setParams(q, { state: route.state });
                       setSelected('');
                     }
                   }}
