@@ -16153,8 +16153,8 @@ components:
         businessDay: {type: string, format: date}
         daily: {$ref: '#/components/schemas/HRReportActions'}
         bydate: {$ref: '#/components/schemas/HRReportActions'}
-        policyVersion: {type: integer, format: int64}
-      required: [businessDay, daily, bydate, policyVersion]
+        filterVersion: {type: string}
+      required: [businessDay, daily, bydate, filterVersion]
     HRReportGroup:
       type: object
       additionalProperties: false

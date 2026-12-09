@@ -58,15 +58,12 @@ func null(value string) any {
 // All ordinal slots 1..member_count are filled in the publication transaction.
 // The foreign key, bounds and unique ordinal then prevent appending to this original.
 func (u *inquiry) publish(key string, q r.Filter) (r.Receipt, error) {
-	if err := u.require(publish, reference(q)); err != nil {
-		return r.Receipt{}, err
-	}
 	if err := dbtx.Lock(u.ctx, "hr-report/"+u.instance+"/"+u.guard.Principal().ID+"/"+key); err != nil {
 		return r.Receipt{}, err
 	}
 	h, err := u.load(key, true)
 	if err == nil {
-		if _, err = u.checkedRows(h, publish); err != nil {
+		if err = u.checkReceipt(h, publish, original); err != nil {
 			return r.Receipt{}, err
 		}
 		if h.q != q {

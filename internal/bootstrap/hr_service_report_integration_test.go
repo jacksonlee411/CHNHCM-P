@@ -356,9 +356,12 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	cross.call("GET", base+"/requests/"+emptyKey, nil, "", 403)
 	t.Logf("日常原范围的同份未登记任期 %s，零行原件 %s，实际指派后原请求 %s 复核为 403", unregTerm, crossed, emptyKey)
 	revoke(wideID, granted[pubRole])
-	if wide.call("GET", base+"/requests/"+key, nil, "", 200)["snapshotId"] != rid {
-		t.Fatal("仅撤发布权后未按原件读权找回")
+	originalFilter := M{"reportDay": day(10), "mode": "bydate", "scope": "subtree", "area": "华东", "person": x.person}
+	if wide.call("GET", base+"/requests/"+key, nil, "", 200)["snapshotId"] != rid ||
+		wide.call("POST", base+"/snapshots", originalFilter, key, 200)["snapshotId"] != rid {
+		t.Fatal("仅撤发布权后按原请求查回或重送未返回同一快照")
 	}
+	wide.call("POST", base+"/snapshots", originalFilter, f.NewID(), 403)
 	revoke(wideID, treeGrant)
 	grant(wideID, sumRole, &east)
 	wide.call("GET", base+"/snapshots/"+rid, nil, "", 403)

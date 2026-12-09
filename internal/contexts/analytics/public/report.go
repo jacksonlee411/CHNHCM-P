@@ -74,7 +74,7 @@ type Actions struct {
 }
 type Entry struct {
 	BusinessDay   string  `json:"businessDay"`
-	PolicyVersion int64   `json:"policyVersion"`
+	FilterVersion string  `json:"filterVersion"`
 	Daily         Actions `json:"daily"`
 	ByDate        Actions `json:"bydate"`
 }

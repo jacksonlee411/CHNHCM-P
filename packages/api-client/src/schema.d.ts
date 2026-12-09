@@ -7766,8 +7766,7 @@ export interface components {
             businessDay: string;
             daily: components["schemas"]["HRReportActions"];
             bydate: components["schemas"]["HRReportActions"];
-            /** Format: int64 */
-            policyVersion: number;
+            filterVersion: string;
         };
         HRReportGroup: {
             /** Format: uuid */

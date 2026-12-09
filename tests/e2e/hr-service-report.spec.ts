@@ -8,6 +8,7 @@ import {
 } from './native-zoom-support';
 
 test.describe.configure({ timeout: 210_000 });
+test.use({ actionTimeout: 15_000 });
 type Unit = {
   id: string;
   name: string;
@@ -261,13 +262,25 @@ async function prepare(admin: Page, steward: Page) {
     primary,
     baseRevision,
     childRevision,
+    addUnrelatedDuty: async () =>
+      grant(
+        who,
+        await role(
+          '目录查询补授',
+          'enterprise',
+          enterprise,
+          'serviceCatalog',
+          false,
+          ['hrservicecatalog.read'],
+        ),
+      ),
     revoke: (name: string) =>
       command('grant.revoke', { subject: who, id: granted[name], revision: 1 }),
   };
 }
 
 async function select(page: Page, label: string, option: string) {
-  await page.getByRole('combobox', { name: label, exact: true }).click();
+  await page.getByRole('combobox', { name: new RegExp('^' + label) }).click();
   await page.getByRole('option', { name: option, exact: true }).press('Enter');
 }
 for (const factor of [1, 2]) {
@@ -286,7 +299,21 @@ for (const factor of [1, 2]) {
         width = factor === 1 ? 1440 : 1280;
       const browser = await nativeZoomBrowser(true, width);
       const page = browser.page;
+      page.setDefaultTimeout(12_000);
+      const reportDay = page.getByRole('textbox', { name: /^报告日期/ });
+      const reportTraffic: { method: string; route: string; status: number }[] =
+        [];
+      page.on('response', (v) => {
+        const path = new URL(v.url()).pathname;
+        if (path.startsWith('/api/v1/reports/hr-service'))
+          reportTraffic.push({
+            method: v.request().method(),
+            route: path,
+            status: v.status(),
+          });
+      });
       try {
+        await page.bringToFront();
         await signIn(page, data.user);
         await calibrateDesktopWindow(page, width);
         await browser.setZoom(factor);
@@ -317,7 +344,7 @@ for (const factor of [1, 2]) {
         await expect(
           page.getByRole('heading', { name: 'HR 服务归属', level: 1 }),
         ).toBeVisible();
-        await page.getByLabel('报告日期', { exact: true }).fill('2028-05-01');
+        await reportDay.fill('2028-05-01');
         await select(page, '统计方式', '按报告日服务范围');
         await page.getByLabel('人员编号或姓名').fill(data.sample.name);
         await select(page, '服务归属', '仅上层本级');
@@ -327,17 +354,43 @@ for (const factor of [1, 2]) {
         await expect(
           page.getByText('1 份任职，1 人', { exact: true }),
         ).toBeVisible();
-        await page.getByLabel('报告日期', { exact: true }).fill('2028-06-01');
+        await reportDay.fill('2028-06-01');
         await query.press('Enter');
         await expect(
           page.getByText('2 份任职，1 人', { exact: true }),
         ).toBeVisible();
-        await page.getByLabel('报告日期', { exact: true }).fill('2028-05-31');
+        await reportDay.fill('2028-05-31');
         await select(page, '服务归属', '上层及子范围');
         await query.press('Enter');
         await expect(
           page.getByText('2 份任职，1 人', { exact: true }),
         ).toBeVisible();
+        if (factor === 1) {
+          const elsewhere = await page.context().newPage();
+          await elsewhere.bringToFront();
+          await data.addUnrelatedDuty();
+          await page.bringToFront();
+          await expect(page.getByLabel('人员编号或姓名')).toHaveValue(
+            data.sample.name,
+          );
+          await expect(
+            page.getByText('2 份任职，1 人', { exact: true }),
+          ).toBeVisible();
+          await reportDay.fill('2028-05-');
+          await elsewhere.bringToFront();
+          await page.bringToFront();
+          await expect(reportDay).toHaveValue('2028-05-');
+          await reportDay.fill('2028-02-31');
+          await expect(
+            page.getByRole('alert').filter({ hasText: '请填写有效的报告日期' }),
+          ).toBeVisible();
+          await reportDay.fill('2028-05-31');
+          await query.press('Enter');
+          await expect(
+            page.getByText('2 份任职，1 人', { exact: true }),
+          ).toBeVisible();
+          await elsewhere.close();
+        }
         const published: { requestId: string; snapshotId: string }[] = [];
         const publishing = '**/api/v1/reports/hr-service/snapshots';
         if (factor === 1) {
@@ -368,8 +421,23 @@ for (const factor of [1, 2]) {
             r.request().method() === 'POST',
         );
         await page.getByRole('button', { name: '发布快照' }).press('Enter');
-        const publishedAgain = await (await posting).json();
+        const publication = await posting;
+        expect(publication.status()).toBe(200);
+        const publishedAgain = await publication.json();
         if (factor === 1) expect(published).toEqual([publishedAgain]);
+        await test.info().attach('实际报告', {
+          contentType: 'application/json',
+          body: JSON.stringify({
+            factor,
+            url: page.url(),
+            snapshot: publishedAgain.snapshotId,
+            request: publishedAgain.requestId,
+            primary: data.primary,
+            term: data.term,
+            base: data.baseRevision,
+            exception: data.childRevision,
+          }),
+        });
         await page.getByRole('button', { name: '打开快照' }).press('Enter');
         await expect(
           page.getByRole('heading', { level: 1, name: '报告快照' }),
@@ -391,20 +459,20 @@ for (const factor of [1, 2]) {
           page.getByText('2 份任职，1 人', { exact: true }),
         ).toBeVisible();
         await expect(page.getByRole('link', { name: data.term })).toBeFocused();
-        await page.getByRole('link', { name: data.term }).press('Enter');
+        await page.getByRole('link', { name: data.primary }).press('Enter');
         await expect(
           page.getByRole('heading', { level: 1, name: '报告任职原件' }),
         ).toBeVisible();
         await page.goBack();
-        await expect(page.getByRole('link', { name: data.term })).toBeFocused();
+        await expect(
+          page.getByRole('link', { name: data.primary }),
+        ).toBeFocused();
         const snapshotURL = page.url();
         await page.getByRole('button', { name: '返回报告查询' }).press('Enter');
         await expect(page.getByLabel('人员编号或姓名')).toHaveValue(
           data.sample.name,
         );
-        await expect(page.getByLabel('报告日期', { exact: true })).toHaveValue(
-          '2028-05-31',
-        );
+        await expect(reportDay).toHaveValue('2028-05-31');
         await expect(
           page.getByRole('button', { name: '打开快照' }),
         ).toBeFocused();
@@ -519,6 +587,12 @@ for (const factor of [1, 2]) {
           await page
             .getByRole('button', { name: '返回报告查询' })
             .press('Enter');
+          await expect(page.getByLabel('人员编号或姓名')).toHaveValue(
+            data.sample.name,
+          );
+          await expect(page.getByLabel('上层范围名称或原号')).toHaveValue(
+            data.east.name,
+          );
           await select(page, '查回方式', '导出请求号');
           await expect(
             page.getByLabel('导出请求号', { exact: true }),
@@ -535,6 +609,25 @@ for (const factor of [1, 2]) {
           await page
             .getByRole('button', { name: '返回报告查询' })
             .press('Enter');
+          await select(page, '统计方式', '按报告日服务范围');
+          await page.getByLabel('人员编号或姓名').fill(data.sample.name);
+          await select(page, '服务归属', '上层及子范围');
+          await page.getByLabel('上层范围名称或原号').fill(data.east.name);
+          await page.context().clearCookies();
+          await page.getByRole('button', { name: '查询汇总' }).press('Enter');
+          await expect(page.getByLabel('登录名')).toBeVisible();
+          expect(
+            await page.evaluate(() => history.state?.usr?.reportFilter),
+          ).toBeUndefined();
+          await page.reload();
+          await signIn(page, data.user);
+          await page
+            .getByRole('button', { name: '切换应用', exact: true })
+            .press('Enter');
+          await page
+            .getByRole('menuitem', { name: '报表', exact: true })
+            .press('Enter');
+          await expect(page.getByLabel('人员编号或姓名')).toHaveValue('');
           await select(page, '统计方式', '按报告日服务范围');
           await page.getByLabel('人员编号或姓名').fill(data.sample.name);
           await select(page, '服务归属', '上层及子范围');
@@ -556,22 +649,35 @@ for (const factor of [1, 2]) {
             .toEqual(['', '']);
           await other.close();
         }
-        test.info().annotations.push({
-          type: '实际报告',
-          description: JSON.stringify({
-            factor,
-            url: page.url(),
-            snapshot: publishedAgain.snapshotId,
-            request: publishedAgain.requestId,
-            primary: data.primary,
-            term: data.term,
-            base: data.baseRevision,
-            exception: data.childRevision,
-          }),
-        });
+
+      } catch (error) {
+        if (!page.isClosed()) {
+          const state = await page.evaluate(() => ({
+            path: location.pathname,
+            visibility: document.visibilityState,
+            heading: document.querySelector('main h1')?.textContent,
+            fields: [...document.querySelectorAll('main label')].map(
+              (label) => label.textContent,
+            ),
+          }));
+          await test
+            .info()
+            .attach('报告页面定位', {
+              contentType: 'application/json',
+              body: JSON.stringify(state),
+            });
+        }
+        throw error;
       } finally {
-        await browser.setZoom(1);
-        await browser.close();
+        await test.info().attach('报告请求状态', {
+          contentType: 'application/json',
+          body: JSON.stringify(reportTraffic),
+        });
+        try {
+          await browser.setZoom(1);
+        } finally {
+          await browser.close();
+        }
       }
     },
   );

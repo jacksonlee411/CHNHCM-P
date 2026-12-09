@@ -34,6 +34,7 @@ import {
 import { rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
 import {
   reportActor,
+  reportNavigationSession,
   submitReportRequest,
   useReportVisibility,
   type LiveReportView,
@@ -136,6 +137,7 @@ function MemberView({
                         ...back,
                         member: m.assignmentId,
                         membersOpen: true,
+                        detailReturn: 'report-term-' + m.assignmentId,
                       },
                     },
                     '',
@@ -333,7 +335,10 @@ export function HRServiceReport({ session }: { session: Session }) {
     w = useReportWork();
   const actor = reportActor(session);
   const previous: ReportReturn | undefined =
-    location.state?.actor === actor ? location.state : undefined;
+    location.state?.actor === actor &&
+    location.state?.navigationSession === reportNavigationSession()
+      ? location.state
+      : undefined;
   const last = useRef<{ view?: LiveReportView; request?: string }>({
     view: previous?.view,
     request: previous?.request,
@@ -351,7 +356,7 @@ export function HRServiceReport({ session }: { session: Session }) {
   const lastPublication = actor + '/last-publication';
   const accessGeneration = useRef(0);
   const authorized = useRef({
-    version: previous?.policyVersion,
+    version: previous?.filterVersion,
     day: previous?.policyDay,
   });
   function discardRestricted(day: string) {
@@ -365,10 +370,6 @@ export function HRServiceReport({ session }: { session: Session }) {
     window.history.replaceState({ ...current, usr: undefined }, '');
   }
   useEffect(() => {
-    if (q.reportDay && !/^\d{4}-\d{2}-\d{2}$/.test(q.reportDay)) {
-      setEntry(undefined);
-      return;
-    }
     const version = ++accessGeneration.current,
       same = sessionGuard();
     const live = () =>
@@ -377,39 +378,73 @@ export function HRServiceReport({ session }: { session: Session }) {
       document.visibilityState !== 'hidden';
     setEntry(undefined);
     setEntryError('');
-    void reportEntry(q.reportDay || undefined)
-      .then((v) => {
-        if (live()) {
-          const prior = authorized.current;
-          const granted = v[q.mode];
-          const hasLive = granted.summary || granted.detail || granted.publish;
-          if (
-            (prior.version !== undefined &&
-              (prior.version !== v.policyVersion ||
-                prior.day !== v.businessDay)) ||
-            (!hasLive &&
-              (q.person || q.bu || q.area || q.subarea || q.scope !== 'all'))
-          ) {
-            discardRestricted(v.businessDay);
-          }
-          authorized.current = { version: v.policyVersion, day: v.businessDay };
-          setEntry(v);
-          setAllowDateEdit(
-            [v.daily, v.bydate].some((r) => r.summary || r.detail || r.publish),
-          );
-          if (!q.reportDay)
-            setQ((old) => ({ ...old, reportDay: v.businessDay }));
-        }
-      })
-      .catch((e) => {
-        if (live()) {
-          if (e instanceof ApiError && [401, 403].includes(e.status)) {
-            discardRestricted('');
-            setAllowDateEdit(false);
-          }
-          setEntryError(e.message);
-        }
-      });
+    const refreshAccess = async () => {
+      const completeDate = /^\d{4}-\d{2}-\d{2}$/.test(q.reportDay);
+      let next: Models['HRReportEntry'],
+        invalid = false;
+      try {
+        next = await reportEntry(completeDate ? q.reportDay : undefined);
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 422 || !completeDate)
+          throw e;
+        invalid = true;
+        next = await reportEntry();
+      }
+      if (!live()) return;
+      setAllowDateEdit(
+        [next.daily, next.bydate].some(
+          (r) => r.summary || r.detail || r.publish,
+        ),
+      );
+      if (invalid || (q.reportDay && !completeDate)) {
+        if (invalid) setEntryError('请填写有效的报告日期');
+        return;
+      }
+      const granted = next[q.mode],
+        prior = authorized.current;
+      const hasLive = granted.summary || granted.detail || granted.publish;
+      const restricted = !!(
+        q.person ||
+        q.bu ||
+        q.area ||
+        q.subarea ||
+        q.scope !== 'all'
+      );
+      let retain = hasLive;
+      if (
+        retain &&
+        restricted &&
+        prior.version !== undefined &&
+        (prior.version !== next.filterVersion || prior.day !== next.businessDay)
+      ) {
+        // Another grant may have changed. Ask the actual query before restoring
+        // its input. A positive population proves that these criteria are still usable.
+        if (granted.summary)
+          retain =
+            (await queryReport(reportFilter, session.csrf)).assignments > 0;
+        else if (granted.detail)
+          retain =
+            (await queryMembers(reportFilter, session.csrf)).rows.length > 0;
+        else retain = false;
+      }
+      if (!live()) return;
+      if (!retain && restricted) discardRestricted(next.businessDay);
+      authorized.current = {
+        version: next.filterVersion,
+        day: next.businessDay,
+      };
+      setEntry(next);
+      if (!q.reportDay)
+        setQ((old) => ({ ...old, reportDay: next.businessDay }));
+    };
+    void refreshAccess().catch((e) => {
+      if (!live()) return;
+      if (e instanceof ApiError && [401, 403].includes(e.status)) {
+        discardRestricted('');
+        setAllowDateEdit(false);
+      }
+      setEntryError(e.message);
+    });
     return () => {
       accessGeneration.current++;
     };
@@ -446,7 +481,8 @@ export function HRServiceReport({ session }: { session: Session }) {
     if (!entry) return;
     const state: ReportReturn = {
       actor,
-      policyVersion: entry.policyVersion,
+      navigationSession: reportNavigationSession(),
+      filterVersion: entry.filterVersion,
       policyDay: entry.businessDay,
       reportFilter: q,
       ...last.current,
@@ -490,7 +526,6 @@ export function HRServiceReport({ session }: { session: Session }) {
       w.invalidate();
       clear();
       setEntry(undefined);
-      setAllowDateEdit(false);
     },
     () => setRefresh((n) => n + 1),
   );
@@ -509,7 +544,8 @@ export function HRServiceReport({ session }: { session: Session }) {
   function open(path: string, parent: string) {
     const state: ReportReturn = {
       actor,
-      policyVersion: entry?.policyVersion,
+      navigationSession: reportNavigationSession(),
+      filterVersion: entry?.filterVersion,
       policyDay: entry?.businessDay,
       reportFilter,
       ...last.current,
@@ -729,7 +765,10 @@ export function SavedHRReport({
     [exported, setExported] = useState<Models['HRReportExport']>();
   const actor = reportActor(session);
   const backState: ReportReturn | undefined =
-    location.state?.actor === actor ? location.state : undefined;
+    location.state?.actor === actor &&
+    location.state?.navigationSession === reportNavigationSession()
+      ? location.state
+      : undefined;
   const membersOpen = useRef(!!backState?.membersOpen);
   useEffect(() => {
     membersOpen.current = !!backState?.membersOpen;
@@ -970,6 +1009,7 @@ export function SavedHRReport({
               back={
                 backState ?? {
                   actor,
+                  navigationSession: reportNavigationSession(),
                   reportFilter: { reportDay: '', mode: 'daily', scope: 'all' },
                 }
               }

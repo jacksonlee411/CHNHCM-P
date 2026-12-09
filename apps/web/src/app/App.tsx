@@ -1,3 +1,4 @@
+import { useReportSessionBoundary } from '../features/reports/reportSession';
 import { HRServiceReport, SavedHRReport } from '../features/reports/HRServiceReport';
 import { reportEntry, reportPath, reportTitle } from '../features/reports/hrServiceApi';
 import { HRManagementRecovery } from '../features/organization/HRManagementRecovery';
@@ -91,6 +92,7 @@ const baseSettingsApp: NavigationApp = { id: "settings", label: "设置", sectio
 
 
 export function App() {
+  useReportSessionBoundary();
   usePageScrollRestoration();
   const navigate = useNavigate();
   const location = useLocation();

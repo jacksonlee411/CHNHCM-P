@@ -6,6 +6,34 @@ export function reportActor(session: Models['Principal']) {
   return 'hr-report/' + session.instanceId + '/' + session.subjectId;
 }
 
+const navigationSlot = 'hr-report/navigation-session';
+export function reportNavigationSession() {
+  let tag = sessionStorage.getItem(navigationSlot);
+  if (!tag) {
+    tag = crypto.randomUUID();
+    sessionStorage.setItem(navigationSlot, tag);
+  }
+  return tag;
+}
+
+// A later login can still resolve its own durable request IDs. Query conditions
+// and return positions, including older browser history entries, belong to one login.
+export function useReportSessionBoundary() {
+  useEffect(() => {
+    const reset = () => {
+      sessionStorage.setItem(navigationSlot, crypto.randomUUID());
+      const current = window.history.state;
+      if (current?.usr?.reportFilter) {
+        const { usr, detailOpener, ...router } = current;
+        window.history.replaceState(router, '');
+      }
+    };
+    window.addEventListener('chnhcm-session-invalidated', reset);
+    return () =>
+      window.removeEventListener('chnhcm-session-invalidated', reset);
+  }, []);
+}
+
 // Keep opaque IDs across an interrupted response. Browser storage holds no filter, name or export purpose.
 export async function submitReportRequest<T>(
   actor: string,
@@ -41,7 +69,8 @@ export type LiveReportView = 'summary' | 'detail' | 'receipt';
 export type ReportReturn = {
   actor: string;
   reportFilter: Filter;
-  policyVersion?: number;
+  navigationSession?: string;
+  filterVersion?: string;
   policyDay?: string;
   view?: LiveReportView;
   request?: string;

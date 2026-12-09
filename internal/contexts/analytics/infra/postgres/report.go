@@ -2,7 +2,12 @@ package postgres
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -192,10 +197,27 @@ func reference(q r.Filter) string {
 	return ""
 }
 
+// The browser uses this fingerprint only to decide whether a saved query needs
+// to be rechecked before restoring its input. Authorization stays in X03.
+func (u *inquiry) filterVersion() string {
+	var parts []string
+	for _, grant := range u.guard.Grants() {
+		switch grant.Action {
+		case summary, detail, publish, "hrservice.report.bydate", "employment.read":
+			grant.ID = ""
+			token, _ := json.Marshal(grant)
+			parts = append(parts, string(token))
+		}
+	}
+	slices.Sort(parts)
+	hash := sha256.Sum256([]byte(strings.Join(slices.Compact(parts), "\n")))
+	return hex.EncodeToString(hash[:])
+}
+
 func (s *Store) Entry(ctx context.Context, c f.Credentials, day string) (r.Entry, error) {
 	return run(ctx, s, c, false, func(u *inquiry) (out r.Entry, err error) {
 		out.BusinessDay = u.today
-		out.PolicyVersion = u.guard.PolicyVersion()
+		out.FilterVersion = u.filterVersion()
 		if day == "" {
 			day = u.today
 		}
