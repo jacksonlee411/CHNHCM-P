@@ -197,21 +197,44 @@ func reference(q r.Filter) string {
 	return ""
 }
 
-// A saved query may survive an additional or unrelated grant. Return only
-// fingerprints of the relevant effective grants, grouped by the query's purpose.
+// A restoration proof refers to one effective grant and, for a named
+// subdivision or a direct area, the same action and fields on its whole area.
+// Only the first hash denotes an actual grant held by this principal.
+func filterGrantProof(grant a.Grant) string {
+	grant.ID = ""
+	grant.ReadFields = slices.Clone(grant.ReadFields)
+	grant.WriteFields = slices.Clone(grant.WriteFields)
+	slices.Sort(grant.ReadFields)
+	slices.Sort(grant.WriteFields)
+	hash := func() string {
+		encoded, _ := json.Marshal(grant)
+		digest := sha256.Sum256(encoded)
+		return hex.EncodeToString(digest[:])
+	}
+	if grant.ScopeKind != a.HRServiceScopeKind || grant.HRService == nil {
+		return hash()
+	}
+	// Scope identities determine coverage. An independently issued equivalent
+	// duty may have captured a different catalog name or revision.
+	selected := a.HRServiceSelection{Area: a.HRServiceUnit{ID: grant.HRService.Area.ID}, IncludeSubareas: grant.HRService.IncludeSubareas}
+	if child := grant.HRService.Subarea; child != nil {
+		selected.Subarea = &a.HRServiceUnit{ID: child.ID}
+	}
+	grant.HRService = &selected
+	exact := hash()
+	if selected.IncludeSubareas {
+		return exact
+	}
+	selected.Subarea, selected.IncludeSubareas = nil, true
+	return exact + "." + hash()
+}
+
 func (u *inquiry) filterAccess(daily, byDate r.Actions) r.FilterAccess {
 	byAction := make(map[string][]string)
 	for _, grant := range u.guard.Grants() {
 		switch grant.Action {
 		case summary, detail, publish, "hrservice.report.bydate", "employment.read":
-			grant.ID = ""
-			grant.ReadFields = slices.Clone(grant.ReadFields)
-			grant.WriteFields = slices.Clone(grant.WriteFields)
-			slices.Sort(grant.ReadFields)
-			slices.Sort(grant.WriteFields)
-			encoded, _ := json.Marshal(grant)
-			digest := sha256.Sum256(encoded)
-			byAction[grant.Action] = append(byAction[grant.Action], hex.EncodeToString(digest[:]))
+			byAction[grant.Action] = append(byAction[grant.Action], filterGrantProof(grant))
 		}
 	}
 	versions := func(available bool, actions ...string) []string {

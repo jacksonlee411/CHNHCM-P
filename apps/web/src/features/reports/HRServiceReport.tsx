@@ -371,8 +371,8 @@ export function HRServiceReport({ session }: { session: Session }) {
     grants: previous?.filterAccess,
     day: previous?.policyDay,
   });
-  function discardRestricted(day: string) {
-    last.current = {};
+  function discardRestricted(day: string, keepReceipt = false) {
+    if (!keepReceipt) last.current = {};
     setQ((old) => ({
       reportDay: old.reportDay || day,
       mode: old.mode,
@@ -422,26 +422,30 @@ export function HRServiceReport({ session }: { session: Session }) {
       );
       if (restricted) {
         const view = last.current.view;
-        const actions = (['summary', 'detail', 'publish'] as const).filter(
-          (a) => granted[a],
-        );
         const priorAction = view === 'receipt' ? 'publish' : view;
-        const candidates: (keyof Models['HRReportFilterGrants'])[] =
-          priorAction && actions.includes(priorAction)
-            ? [priorAction]
-            : actions;
+        const candidates = (['summary', 'detail', 'publish'] as const).filter(
+          (action) =>
+            granted[action] && (!priorAction || action === priorAction),
+        );
         let retain = candidates.some((action) => {
-          if (priorAction && priorAction !== action) return false;
           const earlier = prior.grants?.[q.mode][action];
           if (
             !earlier?.length ||
             (q.mode === 'daily' && prior.day !== next.businessDay)
           )
             return false;
-          const now = new Set(next.filterAccess[q.mode][action]);
-          return earlier.every((token) => now.has(token));
+          // Go returns the original extent first, followed by any single
+          // grant which could cover it. Only currently held extents count.
+          const now = new Set(
+            next.filterAccess[q.mode][action].map(
+              (proof) => proof.split('.', 1)[0],
+            ),
+          );
+          return earlier.every((proof) =>
+            proof.split('.').some((extent) => now.has(extent)),
+          );
         });
-        if (!retain && usableDate) {
+        if (!retain && usableDate && priorAction) {
           // When an original scope was withdrawn, re-read the user's own view.
           // A legitimate zero result needs no row proof when its original scope still exists.
           for (const action of candidates) {
@@ -460,7 +464,11 @@ export function HRServiceReport({ session }: { session: Session }) {
           }
         }
         if (!live()) return;
-        if (!retain) discardRestricted(next.businessDay);
+        if (!retain)
+          discardRestricted(
+            next.businessDay,
+            view === 'receipt' && (granted.publish || granted.original),
+          );
       }
       const view = last.current.view;
       if (

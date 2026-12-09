@@ -7777,6 +7777,7 @@ export interface components {
             export: boolean;
             download: boolean;
         };
+        /** @description 每项为本次用途获授范围的不可读摘要。首段表示实际持有的范围，后续段表示 Go 认可的单份覆盖范围，各段以点分隔。 */
         HRReportFilterGrants: {
             summary: string[];
             detail: string[];

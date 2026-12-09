@@ -411,6 +411,67 @@ for (const factor of [1, 2]) {
         await select(page, '服务归属', '仅上层本级');
         await page.getByLabel('上层范围名称或原号').fill(data.east.name);
         const query = page.getByRole('button', { name: '查询汇总' });
+        const liveURL = page.url();
+        async function withdrawLiveView(
+          other: Page,
+          view: 'summary' | 'detail',
+          revoke: () => Promise<unknown>,
+        ) {
+          await useNativeFocus(other);
+          await other.goto(liveURL);
+          await select(other, '统计方式', '按报告日服务范围');
+          await other
+            .getByRole('textbox', { name: /^报告日期/ })
+            .fill('2028-05-31');
+          const person = other.getByLabel('人员编号或姓名');
+          await person.fill(data.sample.name);
+          const route = view === 'summary' ? '/query' : '/members';
+          const response = other.waitForResponse(
+            (r) =>
+              r.request().method() === 'POST' &&
+              new URL(r.url()).pathname ===
+                '/api/v1/reports/hr-service' + route,
+          );
+          await other
+            .getByRole('button', {
+              name: view === 'summary' ? '查询汇总' : '查看任职名单',
+            })
+            .press('Enter');
+          expect((await response).status()).toBe(200);
+          await expect
+            .poll(() => other.evaluate(() => history.state?.usr?.view))
+            .toBe(view);
+          await foreground(page, other);
+          await revoke();
+          const requests: string[] = [];
+          other.on('request', (r) => {
+            if (
+              r.method() === 'POST' &&
+              /\/reports\/hr-service\/(query|members)$/.test(
+                new URL(r.url()).pathname,
+              )
+            )
+              requests.push(r.url());
+          });
+          await foreground(other, page);
+          await expect(person).toHaveValue('');
+          await expect
+            .poll(() =>
+              other.evaluate(() => [
+                history.state?.usr?.view ?? '',
+                history.state?.usr?.reportFilter?.person ?? '',
+              ]),
+            )
+            .toEqual(['', '']);
+          await expect(
+            other.getByRole('button', {
+              name: view === 'summary' ? '查看任职名单' : '查询汇总',
+            }),
+          ).toBeVisible();
+          expect(requests).toEqual([]);
+          await foreground(page, other);
+        }
+
         await query.press('Enter');
         await expect(
           page.getByText('1 份任职，1 人', { exact: true }),
@@ -468,6 +529,26 @@ for (const factor of [1, 2]) {
           await expect(
             page.getByText('2 份任职，1 人', { exact: true }),
           ).toBeVisible();
+          await foreground(elsewhere, page);
+          await data.addDirectSummary();
+          await foreground(page, elsewhere);
+          await page.getByLabel('人员编号或姓名').fill(noMatch);
+          await query.press('Enter');
+          await expect(
+            page.getByText('0 份任职，0 人', { exact: true }),
+          ).toBeVisible();
+          await foreground(elsewhere, page);
+          await data.revoke('本级汇总');
+          await foreground(page, elsewhere);
+          await expect(page.getByLabel('人员编号或姓名')).toHaveValue(noMatch);
+          await expect(
+            page.getByText('0 份任职，0 人', { exact: true }),
+          ).toBeVisible();
+          await expect
+            .poll(() =>
+              page.evaluate(() => history.state?.usr?.reportFilter?.person),
+            )
+            .toBe(noMatch);
           await data.addDirectSummary();
           await select(page, '服务归属', '仅上层本级');
           await page.getByLabel('上层范围名称或原号').fill(data.east.name);
@@ -798,10 +879,7 @@ for (const factor of [1, 2]) {
             page.getByRole('link', { name: data.term }),
           ).toBeVisible();
           const next = await page.context().newPage();
-          await useNativeFocus(next);
-          await foreground(next, page);
-          await data.revoke('名单');
-          await foreground(page, next);
+          await withdrawLiveView(next, 'detail', () => data.revoke('名单'));
           await expect(page.getByRole('link', { name: data.term })).toHaveCount(
             0,
           );
@@ -913,7 +991,9 @@ for (const factor of [1, 2]) {
           await other.close();
         } else {
           // Roster and original duties retain a snapshot's report date independently of summary.
-          await data.keepDatedRoster();
+          const other = await page.context().newPage();
+          await withdrawLiveView(other, 'summary', data.keepDatedRoster);
+          await other.close();
           await page.reload();
           await expect(
             page.getByText('2 份任职，1 人', { exact: true }),

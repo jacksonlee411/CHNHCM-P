@@ -157,8 +157,34 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	// The effective East tree still covers a direct zero-row query after a duplicate
 	// direct duty is removed. It never covers a different area for a direct-only actor.
 	emptyEast := M{"reportDay": day(10), "scope": "direct", "area": "华东", "mode": "bydate", "person": "未匹配的合成人员"}
+	filterProofs := func(user *browser) []any {
+		t.Helper()
+		entry := user.call("GET", base+"/context?reportDay="+day(10), nil, "", 200)
+		return entry["filterAccess"].(M)["bydate"].(M)["summary"].([]any)
+	}
 	extra := grant(wideID, sumRole, &east)
+	originalProofs := filterProofs(wide)
 	revoke(wideID, extra)
+	currentProofs := filterProofs(wide)
+	held := map[string]bool{}
+	for _, value := range currentProofs {
+		exact, _, _ := strings.Cut(value.(string), ".")
+		held[exact] = true
+	}
+	usedBroaderProof := false
+	for _, value := range originalProofs {
+		exact, broader, _ := strings.Cut(value.(string), ".")
+		if held[exact] {
+			continue
+		}
+		if !held[broader] {
+			t.Fatal("本级重复职责撤销后，同用途的整棵范围没有覆盖原筛选")
+		}
+		usedBroaderProof = true
+	}
+	if !usedBroaderProof {
+		t.Fatal("用例没有经过撤去本级、保留整棵的判定")
+	}
 	for _, route := range []string{"/query", "/members"} {
 		if got := wide.call("POST", base+route, emptyEast, "", 200); got["filterCovered"] != true {
 			t.Fatalf("零行华东原范围 %s 未被保留: %v", route, got)
