@@ -6,6 +6,7 @@ import (
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	r "chnhcm.local/chnhcm/internal/contexts/analytics/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -19,6 +20,64 @@ func (u *inquiry) currentUnregistered(assignment string) (a.HRServiceUnregistere
 		return a.HRServiceUnregisteredReport{}, false, err
 	}
 	return u.unregistered(t), true, nil
+}
+
+// An authorized zero-row query can survive revocation of a different catalog
+// scope. Resolve only the requested display filters and ask X03 for the same
+// output purpose. This live proof does not change saved publication extents.
+func (u *inquiry) namedFilterCovered(q r.Filter, action string) (bool, error) {
+	areas, err := u.filterUnits(q.ReportDay, "", q.Area)
+	if err != nil {
+		return false, err
+	}
+	matched := false
+	for _, area := range areas {
+		scope := a.HRServiceReportScope{InstanceID: u.instance, EnterpriseID: u.enterprise, ReportDay: reference(q), Kind: a.HRServiceScopeKind, ScopeID: area, IncludeSubareas: q.Scope == "subtree"}
+		var children = []string{""}
+		if q.Scope == "child" {
+			children, err = u.filterUnits(q.ReportDay, area, q.Subarea)
+			if err != nil {
+				return false, err
+			}
+		}
+		for _, child := range children {
+			matched = true
+			scope.SubareaID = child
+			ok, err := a.HRServiceReportScopeAllowed(u.ctx, u.guard, action, scope)
+			if err != nil || !ok {
+				return false, err
+			}
+		}
+	}
+	return matched, nil
+}
+
+func (u *inquiry) filterUnits(day, parent, value string) ([]string, error) {
+	q := a.HRServiceDirectoryQuery{Day: day, Children: parent != "", AreaID: parent}
+	if f.ValidID(value) {
+		if q.Children {
+			q.SubareaID = value
+		} else {
+			q.AreaID = value
+		}
+	} else {
+		q.Search = value
+	}
+	choices, err := u.store.Directory(u.ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, choice := range choices {
+		unit := &choice.Area
+		if q.Children {
+			unit = choice.Subarea
+		}
+		if unit != nil && (value == unit.ID || value == unit.Name) {
+			ids = append(ids, unit.ID)
+		}
+	}
+	return ids, nil
 }
 
 func (u *inquiry) publicationScopes(q r.Filter) ([]a.HRServiceReportScope, error) {

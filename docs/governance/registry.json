@@ -5637,15 +5637,15 @@
           "CHNHCM-514"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-09",
-        "base_commit": "63789eb74993864ba5e6e9758fec675ce7761bbe",
+        "base_commit": "510f98ef9a6734ac0b5b7c3ddd2ab38becf63794",
         "working_tree": "dirty",
         "change_description": "按报告日期和今日职责查询、发布、原号回看、按用途导出。",
-        "environment": "Vivobook 独立组合候选，PostgreSQL 18.6。",
+        "environment": "Vivobook 独立库 PostgreSQL 18.6；E 在 P53 的 4519 原实例复核 510f98ef。",
         "scope": "报告的计数、日期来源、权限和快照原件。",
         "purpose": "acceptance",
-        "conclusion": "同一人两岗及部门转乙的对照已通过本机实库，4519 同号联验待办。",
+        "conclusion": "Vivobook 两档正常菜单及实库通过，包括中断查回、未提交封存、原文件复核和非空升级。4519 两名具名账号在两档缩放下读回三日报告计数及五月快照。",
         "evidence_access": "repository",
         "results": [
           {
@@ -5655,7 +5655,7 @@
           }
         ],
         "limitations": [
-          "P53 原号与用户入口读数另由 E、F 同机核回。"
+          "P53 原号由 E 实测，版本为 510f98ef。后续浏览器调整的验证另见本机记录。"
         ]
       },
       {

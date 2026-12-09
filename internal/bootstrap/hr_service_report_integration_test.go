@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -126,6 +127,14 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	dlRole := role("报告下载", a.HRServiceScopeKind, db.instance, "serviceDownload", false, "hrservice.report.download")
 	directID := m.create("report-direct", db.instance, pass)
 	wideID := m.create("report-tree", db.instance, pass)
+	multiID := m.create("report-tree-combined", db.instance, pass)
+	multiRole := m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
+		Version:   &a.Definition{Kind: "role", Name: "整棵汇总和名单", EffectiveOn: "1900-01-01", Actions: []string{"hrservice.report.summary", "hrservice.report.bydate", "hrservice.report.detail"}},
+		NewScope:  &a.Definition{Kind: "scope", Name: "整棵汇总名单范围", TargetKind: a.HRServiceScopeKind, TargetID: db.instance},
+		NewFields: &a.Definition{Kind: "fields", Name: "汇总与名单字段", Read: []string{"serviceCount", "serviceDetail"}}}, 200)["target"].(string)
+	grant(multiID, multiRole, &tree)
+	multi := m.login("report-tree-combined", pass)
+
 	grant(directID, sumRole, &east)
 	treeGrant := grant(wideID, sumRole, &tree)
 	grant(wideID, sumRole, &hq)
@@ -143,6 +152,34 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 			t.Fatalf("汇总 %v want %d/%d", v, n, people)
 		}
 	}
+	t.Run("complete scope for duplicate names", func(t *testing.T) {
+		const areaName, childName = "同名报告范围", "同名报告小组"
+		left, right := create("R5L", areaName, ""), create("R5R", areaName, "")
+		leftChild, rightChild := create("R5LC", childName, left.ID), create("R5RC", childName, right.ID)
+		grant(multiID, multiRole, &a.HRServiceSelection{Area: left, IncludeSubareas: true})
+		second := grant(multiID, multiRole, &a.HRServiceSelection{Area: right, IncludeSubareas: true})
+		covered := func(scope, area, child string, want bool) {
+			t.Helper()
+			filter := M{"reportDay": day(10), "mode": "bydate", "scope": scope, "area": area, "subarea": child, "person": "零任期对照人员"}
+			for _, action := range []string{"query", "members"} {
+				result := multi.call("POST", base+"/"+action, filter, "", 200)
+				if (result["filterCovered"] == true) != want {
+					t.Errorf("%s %s/%s %s 期望完整覆盖 %v，实得 %v", action, area, child, scope, want, result["filterCovered"])
+				}
+			}
+		}
+		covered("direct", areaName, "", true)
+		covered("subtree", areaName, "", true)
+		covered("child", areaName, childName, true)
+		revoke(multiID, second)
+		covered("direct", areaName, "", false)
+		covered("subtree", areaName, "", false)
+		covered("child", areaName, childName, false)
+		covered("direct", left.ID, "", true)
+		covered("direct", right.ID, "", false)
+		covered("child", areaName, leftChild.ID, true)
+		covered("child", areaName, rightChild.ID, false)
+	})
 	for _, d := range []int{10, 40} {
 		q["reportDay"] = day(d)
 		check(direct, 1, 1)
@@ -154,6 +191,67 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	check(wide, 1, 1)
 	q["bu"] = "BU43"
 	check(wide, 0, 0)
+	// The effective East tree still covers a direct zero-row query after a duplicate
+	// direct duty is removed. It never covers a different area for a direct-only actor.
+	emptyEast := M{"reportDay": day(10), "scope": "direct", "area": "华东", "mode": "bydate", "person": "未匹配的合成人员"}
+	filterProofs := func(user *browser) []any {
+		t.Helper()
+		entry := user.call("GET", base+"/context?reportDay="+day(10), nil, "", 200)
+		return entry["filterAccess"].(M)["bydate"].(M)["summary"].([]any)
+	}
+	for _, clerk := range []struct {
+		id   string
+		user *browser
+	}{{wideID, wide}, {multiID, multi}} {
+		extra := grant(clerk.id, sumRole, &east)
+		originalProofs := filterProofs(clerk.user)
+		revoke(clerk.id, extra)
+		currentProofs := filterProofs(clerk.user)
+		held := map[string]bool{}
+		for _, value := range currentProofs {
+			exact, _, _ := strings.Cut(value.(string), ".")
+			held[exact] = true
+		}
+		usedBroaderProof := false
+		for _, value := range originalProofs {
+			exact, broader, _ := strings.Cut(value.(string), ".")
+			if held[exact] {
+				continue
+			}
+			if !held[broader] {
+				t.Fatal("本级重复职责撤销后，同用途的整棵范围没有覆盖原筛选")
+			}
+			usedBroaderProof = true
+		}
+		if !usedBroaderProof {
+			t.Fatal("用例没有经过撤去本级、保留整棵的判定")
+		}
+	}
+	for _, route := range []string{"/query", "/members"} {
+		if got := wide.call("POST", base+route, emptyEast, "", 200); got["filterCovered"] != true {
+			t.Fatalf("零行华东原范围 %s 未被保留: %v", route, got)
+		}
+	}
+	// Direct access can return the main job but cannot restore a former full-tree filter.
+	for _, person := range []string{x.person, "未匹配的合成人员"} {
+		filter := M{"reportDay": day(10), "scope": "subtree", "area": "华东", "mode": "bydate", "person": person}
+		result := direct.call("POST", base+"/query", filter, "", 200)
+		want := float64(0)
+		if person == x.person {
+			want = 1
+		}
+		if result["assignments"] != want || result["filterCovered"] == true {
+			t.Fatalf("本级可见任职或整棵范围判定不符: %v", result)
+		}
+	}
+	emptyEast["scope"], emptyEast["subarea"] = "child", child.Subarea.Name
+	if got := wide.call("POST", base+"/query", emptyEast, "", 200); got["filterCovered"] != true {
+		t.Fatalf("含子范围授权未覆盖原子范围: %v", got)
+	}
+	if got := direct.call("POST", base+"/query", emptyEast, "", 200); got["filterCovered"] == true {
+		t.Fatal("本级授权覆盖了子范围")
+	}
+
 	q = M{"reportDay": day(-4), "mode": "bydate", "scope": "direct", "area": "总部", "person": x.person}
 	check(wide, 2, 1)
 	hqOnlyID := m.create("report-hq", db.instance, pass)
@@ -206,6 +304,24 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 			t.Fatal("任职来源与实际原件不一致", v)
 		}
 	}
+	rosterID := m.create("report-roster", db.instance, pass)
+	grant(rosterID, role("仅按日起算", a.HRServiceScopeKind, db.instance, "serviceCount", false, "hrservice.report.bydate"), &tree)
+	grant(rosterID, origRole, &tree)
+	grant(rosterID, detailRole, &tree)
+	roster := m.login("report-roster", pass)
+	roster.call("GET", base+"/snapshots/"+rid, nil, "", 403)
+	laterDay := day(41)
+	laterFilter := M{"reportDay": laterDay, "mode": "bydate", "scope": "subtree", "area": "华东", "person": x.person}
+	later := wide.call("POST", base+"/snapshots", laterFilter, f.NewID(), 200)["snapshotId"].(string)
+	for _, sample := range []struct{ id, date string }{{rid, day(10)}, {later, laterDay}} {
+		roster.call("GET", base+"/snapshots/"+sample.id, nil, "", 403)
+		for _, route := range []string{"/members", "/members/" + primary} {
+			got := roster.call("GET", base+"/snapshots/"+sample.id+route, nil, "", 200)
+			if got["reportDay"] != sample.date || got["groups"] != nil || got["filter"] != nil {
+				t.Fatalf("仅名单原件的报告日或可读内容不符: %v", got)
+			}
+		}
+	}
 	expKey := f.NewID()
 	exp := wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "核对服务归属"}, expKey, 200)["exportId"].(string)
 	if wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "核对服务归属"}, expKey, 200)["exportId"] != exp {
@@ -224,9 +340,68 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	}
 	file(wide, 200)
 	file(direct, 403)
+	// A summary-only clerk sees the same denial for both original identifiers.
+	for _, object := range []string{rid, f.NewID()} {
+		direct.call("GET", base+"/snapshots/"+object, nil, "", 403)
+		direct.call("GET", base+"/snapshots/"+object+"/members", nil, "", 403)
+	}
+	for _, object := range []string{exp, f.NewID()} {
+		direct.call("GET", base+"/exports/"+object+"/file", nil, "", 403)
+	}
 	wide.call("GET", base+"/export-requests/"+expKey, nil, "", 200)
 	direct.call("GET", base+"/export-requests/"+expKey, nil, "", 404)
+	confirm := func(user *browser, kind, key string, want bool) {
+		t.Helper()
+		got := user.call("POST", base+"/requests/"+key+"/confirm", M{"kind": kind}, "", 200)
+		if got["requestId"] != key || got["applied"] != want {
+			t.Fatalf("确认%v，预期应用 %v", got, want)
+		}
+	}
+	confirm(wide, "export", expKey, true)
+	confirm(wide, "publish", key, true)
+	never := f.NewID()
+	confirm(wide, "export", never, false)
+	wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "未送达后迟到的导出"}, never, 409)
+	confirm(wide, "export", never, false)
+	for _, kind := range []string{"publish", "export"} {
+		prior := db.scalar("SELECT count(*) FROM analytics.hr_report_request_outcome")
+		direct.call("POST", base+"/requests/"+key+"/confirm", M{"kind": kind}, "", 403)
+		if db.scalar("SELECT count(*) FROM analytics.hr_report_request_outcome") != prior {
+			t.Fatal("仅汇总账号封存了新号")
+		}
+	}
+	confirm(wide, "publish", key, true)
+	raced := f.NewID()
+	type raceReply struct {
+		op     string
+		status int
+		body   M
+		err    error
+	}
+	race := make(chan raceReply, 2)
+	go func() {
+		status, body, err := wide.response("POST", base+"/snapshots", q, raced)
+		race <- raceReply{"post", status, body, err}
+	}()
+	second := m.login("report-tree", pass)
+	go func() {
+		status, body, err := second.response("POST", base+"/requests/"+raced+"/confirm", M{"kind": "publish"}, "")
+		race <- raceReply{"confirm", status, body, err}
+	}()
+	seen := map[string]raceReply{}
+	for range 2 {
+		v := <-race
+		must(t, v.err)
+		seen[v.op] = v
+	}
+	if seen["confirm"].status != 200 || (seen["confirm"].body["applied"] == true && seen["post"].status != 200) || (seen["confirm"].body["applied"] == false && seen["post"].status != 409) {
+		t.Fatalf("确认和提交的终态不一致：%v", seen)
+	}
 	revoke(wideID, granted[expRole])
+	confirm(wide, "export", expKey, true)
+	confirm(wide, "export", never, false)
+	newWithoutDuty := f.NewID()
+	wide.call("POST", base+"/requests/"+newWithoutDuty+"/confirm", M{"kind": "export"}, "", 403)
 	recovered := wide.call("GET", base+"/export-requests/"+expKey, nil, "", 200)
 	replayed := wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "核对服务归属"}, expKey, 200)
 	if recovered["exportId"] != exp || replayed["exportId"] != exp || db.scalar("SELECT count(*) FROM analytics.hr_report_export") != 1 {
@@ -252,6 +427,9 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 		t.Fatal("中断读取产生了部分快照或成功回执")
 	}
 	wide.call("GET", base+"/requests/"+failedKey, nil, "", 404)
+	confirm(wide, "publish", failedKey, false)
+	wide.call("POST", base+"/snapshots", q, failedKey, 409)
+	confirm(wide, "publish", failedKey, false)
 
 	q["person"] = "无匹配合成人员"
 	empty := f.NewID()
@@ -320,8 +498,10 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	unregTerm := newHire["assignment"].(string)
 	crossID := m.create("report-common-term", db.instance, pass)
 	// Job-specific imported rights are the preserved employment-read contract.
-	readTerm := func(term string) {
-		db.exec("SELECT access.import_query_grant($1,$2,$3,'migration','employment.read',ARRAY['arrangement','basis'],NULL,NULL,NULL,$4,NULL,false,NULL,NULL,NULL)", db.instance, crossID, f.NewID(), term)
+	readTerm := func(term string) string {
+		id := f.NewID()
+		db.exec("SELECT access.import_query_grant($1,$2,$3,'migration','employment.read',ARRAY['arrangement','basis'],NULL,NULL,NULL,$4,NULL,false,NULL,NULL,NULL)", db.instance, crossID, id, term)
+		return id
 	}
 	dailySum := role("用人单位日常汇总", "employer", x.entity, "serviceCount", false, "hrservice.report.summary")
 	grant(crossID, dailySum, nil)
@@ -340,11 +520,38 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	if db.scalar("SELECT count(*) FROM analytics.hr_report") != beforeReports {
 		t.Fatal("没有同份未登记任期却写入快照")
 	}
-	readTerm(unregTerm)
+	unregisteredRead := readTerm(unregTerm)
 	check(cross, 1, 1)
 	counted := cross.call("POST", base+"/snapshots", q, f.NewID(), 200)["snapshotId"]
 	if counted == nil {
 		t.Fatal("真实同份任期未发布")
+	}
+	dailyProofs := func() []any {
+		result := cross.call("GET", base+"/context?reportDay="+day(0), nil, "", 200)
+		return result["filterAccess"].(M)["daily"].(M)["summary"].([]any)
+	}
+	originalProofs := dailyProofs()
+	combinedRole := m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
+		Version:   &a.Definition{Kind: "role", Name: "同一用人单位汇总和名单", EffectiveOn: "1900-01-01", Actions: []string{"hrservice.report.summary", "hrservice.report.detail"}},
+		NewScope:  &a.Definition{Kind: "scope", Name: "汇总名单用人单位", TargetKind: "employer", TargetID: x.entity},
+		NewFields: &a.Definition{Kind: "fields", Name: "用人单位汇总和名单字段", Read: []string{"serviceCount", "serviceDetail"}}}, 200)["target"].(string)
+	extra := grant(crossID, combinedRole, nil)
+	if !slices.Equal(dailyProofs(), originalProofs) {
+		t.Fatal("增授同一用人单位的重复汇总和附加名单改变了原汇总范围")
+	}
+	revoke(crossID, extra)
+	if !slices.Equal(dailyProofs(), originalProofs) {
+		t.Fatal("撤销重复角色失去原用人单位汇总范围")
+	}
+	revoke(crossID, unregisteredRead)
+	check(cross, 0, 0)
+	if reduced := dailyProofs(); len(reduced) >= len(originalProofs) {
+		t.Fatal("撤去唯一可读任期后仍保留原汇总范围凭据")
+	}
+	readTerm(unregTerm)
+	check(cross, 1, 1)
+	if !slices.Equal(dailyProofs(), originalProofs) {
+		t.Fatal("重新授予同一任期未恢复原用人单位汇总范围")
 	}
 	q["person"] = "无匹配合成人员"
 	emptyKey := f.NewID()
@@ -362,6 +569,10 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 		t.Fatal("仅撤发布权后按原请求查回或重送未返回同一快照")
 	}
 	wide.call("POST", base+"/snapshots", originalFilter, f.NewID(), 403)
+	revoke(wideID, granted[dlRole])
+	wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "撤权后重送封存原号"}, never, 403)
+	wide.call("POST", base+"/requests/"+never+"/confirm", M{"kind": "export"}, "", 403)
+	wide.call("POST", base+"/requests/"+expKey+"/confirm", M{"kind": "export"}, "", 403)
 	revoke(wideID, treeGrant)
 	grant(wideID, sumRole, &east)
 	wide.call("GET", base+"/snapshots/"+rid, nil, "", 403)
@@ -398,16 +609,32 @@ func TestHRServiceReportUpgradeKeepsPriorDirectory(t *testing.T) {
 	must(t, err)
 	_, err = pool.Exec(ctx, "INSERT INTO organization.hr_management_revision(instance_id,item_id,record_id,revision,effective_on,name,active) VALUES($1,$2,$3,$4,'1900-01-01','报告升级华东',true)", instance, item, record, revision)
 	must(t, err)
+	// Exercise the immutable originals already present on a database running 00122.
+	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v < "00125" })))
+	actor, report, pubRequest, file, fileRequest, enterprise := f.NewID(), f.NewID(), f.NewID(), f.NewID(), f.NewID(), f.NewID()
+	_, err = pool.Exec(ctx, `INSERT INTO analytics.hr_report(instance_id,report_id,publisher,reported_on,use_mode,person_filter,bu_filter,area_filter,subarea_filter,scope_filter,metric_version,member_count,scope_count) VALUES ($1,$2,$3,'2028-05-31','bydate','','','','','all','hr-service-terms-and-people-v1',0,1)`, instance, report, actor)
+	must(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO analytics.hr_report_scope(instance_id,report_id,scope_count,ordinal,enterprise_id,scope_kind,scope_id,include_subareas) VALUES ($1,$2,1,1,$3,'enterprise',$3,false)`, instance, report, enterprise)
+	must(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO analytics.hr_report_receipt(instance_id,actor,request_id,report_id) VALUES ($1,$2,$3,$4)`, instance, actor, pubRequest, report)
+	must(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO analytics.hr_report_export(instance_id,export_id,actor,request_id,report_id,purpose,format_version,content_digest) VALUES($1,$2,$3,$4,$5,'原号复核','hr-service-csv-v1',decode(repeat('01',32),'hex'))`, instance, file, actor, fileRequest, report)
+	must(t, err)
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
+	}
+	var recorded int
+	must(t, pool.QueryRow(ctx, `SELECT count(*) FROM analytics.hr_report_request_outcome WHERE instance_id=$1 AND actor=$2 AND applied AND ((request_kind='publish' AND request_id=$3) OR (request_kind='export' AND request_id=$4))`, instance, actor, pubRequest, fileRequest).Scan(&recorded))
+	if recorded != 2 {
+		t.Fatal("原发布与导出请求未逐笔接续")
 	}
 	var rows, receipts int
 	var name, day string
 	var active bool
 	must(t, pool.QueryRow(ctx, "SELECT name,effective_on::text,active FROM organization.hr_management_revision WHERE instance_id=$1 AND item_id=$2 AND record_id=$3 AND revision=$4", instance, item, record, revision).Scan(&name, &day, &active))
 	must(t, pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM analytics.hr_report),(SELECT count(*) FROM analytics.hr_report_receipt)").Scan(&rows, &receipts))
-	if name != "报告升级华东" || day != "1900-01-01" || !active || rows != 0 || receipts != 0 {
+	if name != "报告升级华东" || day != "1900-01-01" || !active || rows != 1 || receipts != 1 {
 		t.Fatal("升级未保留旧范围原件或误发报告")
 	}
-	t.Logf("00122 及重跑后旧目录 %s 修订 %s 仍为 %s，报告与回执 %d/%d", item, revision, name, rows, receipts)
+	t.Logf("00125 及重跑后旧目录 %s 修订 %s 仍为 %s，报告与回执 %d/%d", item, revision, name, rows, receipts)
 }

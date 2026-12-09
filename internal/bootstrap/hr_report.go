@@ -23,10 +23,15 @@ func (a *API) hrReportRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST "+base+"/members", ruleBody(func(req *http.Request, in report.Filter) (any, error) {
 		v, err := s.Query(req.Context(), credentials(req), in, true)
-		return memberList(v.Rows), err
+		list := memberList(v.Rows, v.Filter.ReportDay)
+		list.FilterCovered = v.FilterCovered
+		return list, err
 	}))
 	mux.HandleFunc("POST "+base+"/snapshots", ruleBody(func(req *http.Request, in report.Filter) (any, error) {
 		return s.Publish(req.Context(), credentials(req), req.Header.Get("Idempotency-Key"), in)
+	}))
+	mux.HandleFunc("POST "+base+"/requests/{requestId}/confirm", ruleBody(func(req *http.Request, in report.ConfirmInput) (any, error) {
+		return s.Confirm(req.Context(), credentials(req), req.PathValue("requestId"), in)
 	}))
 	get := func(path string, read func(*http.Request) (any, error)) {
 		mux.HandleFunc("GET "+base+path, func(w http.ResponseWriter, req *http.Request) {
@@ -49,7 +54,7 @@ func (a *API) hrReportRoutes(mux *http.ServeMux) {
 	})
 	get("/snapshots/{id}/members", func(req *http.Request) (any, error) {
 		v, err := s.Original(req.Context(), credentials(req), req.PathValue("id"), true, "")
-		return memberList(v.Rows), err
+		return memberList(v.Rows, v.Filter.ReportDay), err
 	})
 	get("/snapshots/{id}/members/{assignmentId}", func(req *http.Request) (any, error) {
 		v, err := s.Original(req.Context(), credentials(req), req.PathValue("id"), true, req.PathValue("assignmentId"))
@@ -77,9 +82,16 @@ func (a *API) hrReportRoutes(mux *http.ServeMux) {
 		_, _ = w.Write(b)
 	})
 }
-func memberList(rows []report.Member) map[string][]report.Member {
+
+type reportMemberList struct {
+	ReportDay     string          `json:"reportDay"`
+	Rows          []report.Member `json:"rows"`
+	FilterCovered bool            `json:"filterCovered,omitempty"`
+}
+
+func memberList(rows []report.Member, day string) reportMemberList {
 	if rows == nil {
 		rows = []report.Member{}
 	}
-	return map[string][]report.Member{"rows": rows}
+	return reportMemberList{Rows: rows, ReportDay: day}
 }

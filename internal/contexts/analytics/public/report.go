@@ -21,6 +21,7 @@ type Filter struct {
 }
 
 type Member struct {
+	ReportDay     string `json:"reportDay,omitempty"`
 	Person        string `json:"personId"`
 	Name          string `json:"personName,omitempty"`
 	Number        string `json:"personNumber,omitempty"`
@@ -58,8 +59,9 @@ type Group struct {
 	Counts
 }
 type Result struct {
-	Filter Filter `json:"filter"`
-	Metric string `json:"metricVersion"`
+	FilterCovered bool   `json:"filterCovered,omitempty"` // Live named filter is covered by the current query purpose.
+	Filter        Filter `json:"filter"`
+	Metric        string `json:"metricVersion"`
 	Counts
 	Groups []Group  `json:"groups"`
 	Rows   []Member `json:"rows,omitempty"` // supplied only by the detail operation
@@ -114,7 +116,15 @@ type Export struct {
 	Request  string `json:"requestId"`
 	Purpose  string `json:"purpose"`
 }
+type Confirmation struct {
+	RequestID string `json:"requestId"`
+	Applied   bool   `json:"applied"`
+}
+type ConfirmInput struct {
+	Kind string `json:"kind"`
+}
 type Reports interface {
+	Confirm(context.Context, f.Credentials, string, ConfirmInput) (Confirmation, error)
 	Entry(context.Context, f.Credentials, string) (Entry, error)
 	Query(context.Context, f.Credentials, Filter, bool) (Result, error)
 	Publish(context.Context, f.Credentials, string, Filter) (Receipt, error)

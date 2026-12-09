@@ -116,6 +116,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/hr-service/requests/{requestId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmHRReportRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/hr-service/export-requests/{requestId}": {
         parameters: {
             query?: never;
@@ -7777,6 +7793,7 @@ export interface components {
             export: boolean;
             download: boolean;
         };
+        /** @description 每项为本次用途获授范围的不可读摘要。首段表示实际持有的范围，后续段表示 Go 认可的单份覆盖范围，各段以点分隔。 */
         HRReportFilterGrants: {
             summary: string[];
             detail: string[];
@@ -7804,6 +7821,8 @@ export interface components {
             people: number;
         };
         HRReportSummary: {
+            /** @description 当前查询用途覆盖输入的具名筛选范围。 */
+            filterCovered?: boolean;
             filter: components["schemas"]["HRReportFilter"];
             metricVersion: string;
             assignments: number;
@@ -7811,6 +7830,8 @@ export interface components {
             groups: components["schemas"]["HRReportGroup"][];
         };
         HRReportMember: {
+            /** Format: date */
+            reportDay?: string;
             /** Format: uuid */
             personId: string;
             /** Format: uuid */
@@ -7856,6 +7877,10 @@ export interface components {
             sourceKind: "employment" | "assignment" | "unregistered";
         };
         HRReportMembers: {
+            /** Format: date */
+            reportDay: string;
+            /** @description 当前查询用途覆盖输入的具名筛选范围。 */
+            filterCovered?: boolean;
             rows: components["schemas"]["HRReportMember"][];
         };
         HRReportReceipt: {
@@ -17001,6 +17026,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HRReportReceipt"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmHRReportRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "publish" | "export";
+                };
+            };
+        };
+        responses: {
+            /** @description 本人的发布或导出请求已成功或已封存为未提交 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        requestId: string;
+                        applied: boolean;
+                    };
                 };
             };
             /** @description 请求被拒绝或服务暂不可用 */

@@ -23,6 +23,7 @@ import (
 )
 
 type Store struct {
+	Directory  a.HRServiceDirectory
 	Pool       *pgxpool.Pool
 	Guard      func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
 	Session    func(context.Context, f.Credentials) (a.Principal, error)
@@ -196,38 +197,118 @@ func reference(q r.Filter) string {
 	return ""
 }
 
-// A saved query may survive an additional or unrelated grant. Return only
-// fingerprints of the relevant effective grants, grouped by the query's purpose.
-func (u *inquiry) filterAccess(daily, byDate r.Actions) r.FilterAccess {
-	byAction := make(map[string][]string)
+func filterHash(value any) string {
+	encoded, _ := json.Marshal(value)
+	digest := sha256.Sum256(encoded)
+	return hex.EncodeToString(digest[:])
+}
+
+// Each proof is an extent X03 has authorized for this output. An enterprise
+// can cover a person or employer duty, and a whole area can cover its parts.
+func reportExtentProof(scope a.HRServiceReportScope) string {
+	scope.ReportDay = ""
+	exact := filterHash(scope)
+	switch {
+	case scope.Kind == a.HRServiceScopeKind && !scope.IncludeSubareas:
+		scope.SubareaID, scope.IncludeSubareas = "", true
+	case scope.Kind == "employer" || scope.Kind == "person":
+		scope.Kind, scope.ScopeID = "enterprise", scope.EnterpriseID
+	default:
+		return exact
+	}
+	return exact + "." + filterHash(scope)
+}
+
+type filterPurpose struct {
+	action    string
+	available bool
+	proofs    *[]string
+}
+
+func (u *inquiry) filterAccess(day string, rights r.Actions) (r.FilterGrants, error) {
+	var out r.FilterGrants
+	uses := []filterPurpose{{summary, rights.Summary, &out.Summary}, {detail, rights.Detail, &out.Detail}, {publish, rights.Publish, &out.Publish}}
+	scopes := map[a.HRServiceReportScope]bool{}
+	objects := map[string]map[string]bool{}
 	for _, grant := range u.guard.Grants() {
 		switch grant.Action {
-		case summary, detail, publish, "hrservice.report.bydate", "employment.read":
-			grant.ID = ""
-			grant.ReadFields = slices.Clone(grant.ReadFields)
-			grant.WriteFields = slices.Clone(grant.WriteFields)
-			slices.Sort(grant.ReadFields)
-			slices.Sort(grant.WriteFields)
-			encoded, _ := json.Marshal(grant)
-			digest := sha256.Sum256(encoded)
-			byAction[grant.Action] = append(byAction[grant.Action], hex.EncodeToString(digest[:]))
+		case summary, detail, publish, "hrservice.report.bydate":
+		default:
+			continue
+		}
+		scope := a.HRServiceReportScope{InstanceID: u.instance, EnterpriseID: u.enterprise, ReportDay: day,
+			Kind: grant.ScopeKind, ScopeID: grant.ScopeID}
+		if scope.Kind == a.HRServiceScopeKind && grant.HRService != nil {
+			scope.ScopeID, scope.IncludeSubareas = grant.HRService.Area.ID, grant.HRService.IncludeSubareas
+			if grant.HRService.Subarea != nil {
+				scope.SubareaID = grant.HRService.Subarea.ID
+			}
+		}
+		if !scope.Valid(u.instance) {
+			continue
+		}
+		scopes[scope] = true
+		if scope.Kind != a.HRServiceScopeKind {
+			if objects[scope.Kind] == nil {
+				objects[scope.Kind] = map[string]bool{}
+			}
+			objects[scope.Kind][scope.ScopeID] = true
 		}
 	}
-	versions := func(available bool, actions ...string) []string {
-		out := []string{}
-		if !available {
-			return out
+	for _, use := range uses {
+		*use.proofs = []string{}
+		if !use.available {
+			continue
 		}
-		for _, action := range actions {
-			out = append(out, byAction[action]...)
+		for scope := range scopes {
+			ok, err := a.HRServiceReportScopeAllowed(u.ctx, u.guard, use.action, scope)
+			if err != nil {
+				return out, err
+			}
+			if ok {
+				*use.proofs = append(*use.proofs, reportExtentProof(scope))
+			}
 		}
-		slices.Sort(out)
-		return slices.Compact(out)
 	}
-	mode := func(basis string, rights r.Actions) r.FilterGrants {
-		return r.FilterGrants{Summary: versions(rights.Summary, basis, summary), Detail: versions(rights.Detail, basis, detail), Publish: versions(rights.Publish, basis, publish, summary)}
+	if len(objects) != 0 && (rights.Summary || rights.Detail || rights.Publish) {
+		if err := u.addUnregisteredFilterProofs(objects, uses); err != nil {
+			return out, err
+		}
 	}
-	return r.FilterAccess{Daily: mode("employment.read", daily), ByDate: mode("hrservice.report.bydate", byDate)}
+	for _, use := range uses {
+		slices.Sort(*use.proofs)
+		*use.proofs = slices.Compact(*use.proofs)
+	}
+	return out, nil
+}
+
+// A daily unregistered term also needs its own live employment read. X03
+// resolves directed grants in this transaction. A session-bound witness lets
+// the page distinguish additional and withdrawn terms without exposing IDs.
+func (u *inquiry) addUnregisteredFilterProofs(objects map[string]map[string]bool, uses []filterPurpose) error {
+	return u.eachTerm(u.today, func(t st.HRServiceReportTerm) (bool, error) {
+		if !objects["enterprise"][u.enterprise] && !objects["employer"][t.Employer] && !objects["person"][t.Person] {
+			return false, nil
+		}
+		fact, err := u.store.Staffing.HRServiceAt(u.ctx, t.Employment, t.Assignment, u.today)
+		if err != nil || fact.SourceKind != "unregistered" {
+			return false, err
+		}
+		for _, use := range uses {
+			if !use.available {
+				continue
+			}
+			allowed, err := a.UnregisteredHRServiceReportAllowed(u.ctx, u.guard, use.action, u.unregistered(t))
+			if err != nil {
+				return false, err
+			}
+			if allowed {
+				proof := filterHash([4]string{"unregistered", u.guard.Principal().SessionID, use.action, t.Assignment})
+				*use.proofs = append(*use.proofs, proof)
+			}
+		}
+		return false, nil
+	})
 }
 
 func (s *Store) Entry(ctx context.Context, c f.Credentials, day string) (r.Entry, error) {
@@ -254,8 +335,11 @@ func (s *Store) Entry(ctx context.Context, c f.Credentials, day string) (r.Entry
 				}
 			}
 		}
-		out.FilterAccess = u.filterAccess(out.Daily, out.ByDate)
-		return out, nil
+		out.FilterAccess.Daily, err = u.filterAccess("", out.Daily)
+		if err == nil {
+			out.FilterAccess.ByDate, err = u.filterAccess(day, out.ByDate)
+		}
+		return out, err
 	})
 }
 
@@ -354,6 +438,10 @@ func (s *Store) Query(ctx context.Context, c f.Credentials, q r.Filter, withDeta
 		if err != nil {
 			return r.Result{}, err
 		}
-		return app.Summarize(q, rows, withDetails), nil
+		out := app.Summarize(q, rows, withDetails)
+		if q.Area != "" {
+			out.FilterCovered, err = u.namedFilterCovered(q, action)
+		}
+		return out, err
 	})
 }

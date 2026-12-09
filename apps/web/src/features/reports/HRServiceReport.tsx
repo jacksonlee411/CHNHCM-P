@@ -33,6 +33,9 @@ import {
 
 import { rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
 import {
+  acknowledgeReport,
+  confirmReport,
+  pendingReport,
   reportActor,
   reportNavigationSession,
   submitReportRequest,
@@ -231,6 +234,8 @@ function useReportWork() {
 }
 
 function OriginalLookup({
+  actor,
+  csrf,
   canSnapshot,
   canResolve,
   canDownload,
@@ -239,6 +244,8 @@ function OriginalLookup({
   canResolveExport,
   open,
 }: {
+  actor: string;
+  csrf: string;
   canSnapshot: boolean;
   canResolve: boolean;
   canDownload: boolean;
@@ -262,16 +269,20 @@ function OriginalLookup({
         setRecovered('');
         if (kind === 'exportRequest') {
           void w.act(
-            () => readExportRequest(key),
+            () => confirmReport(actor, 'export', key, csrf, readExportRequest),
             (result) => {
+              acknowledgeReport(actor, 'export', key);
               if (canDownload) open(reportPath + '/exports/' + result.exportId);
               else setRecovered(result.exportId);
             },
           );
         } else if (kind === 'request') {
           void w.act(
-            () => readRequest(key),
-            (r) => open(reportPath + '/snapshots/' + r.snapshotId),
+            () => confirmReport(actor, 'publish', key, csrf, readRequest),
+            (r) => {
+              acknowledgeReport(actor, 'publish', key);
+              open(reportPath + '/snapshots/' + r.snapshotId);
+            },
           );
         } else
           open(
@@ -360,8 +371,8 @@ export function HRServiceReport({ session }: { session: Session }) {
     grants: previous?.filterAccess,
     day: previous?.policyDay,
   });
-  function discardRestricted(day: string) {
-    last.current = {};
+  function discardRestricted(day: string, keepReceipt = false) {
+    if (!keepReceipt) last.current = {};
     setQ((old) => ({
       reportDay: old.reportDay || day,
       mode: old.mode,
@@ -411,42 +422,61 @@ export function HRServiceReport({ session }: { session: Session }) {
       );
       if (restricted) {
         const view = last.current.view;
-        const actions = (['summary', 'detail', 'publish'] as const).filter(
-          (a) => granted[a],
-        );
         const priorAction = view === 'receipt' ? 'publish' : view;
-        const candidates: (keyof Models['HRReportFilterGrants'])[] =
-          priorAction && actions.includes(priorAction)
-            ? [priorAction]
-            : actions;
+        const candidates = (['summary', 'detail', 'publish'] as const).filter(
+          (action) =>
+            granted[action] && (!priorAction || action === priorAction),
+        );
         let retain = candidates.some((action) => {
-          if (priorAction && priorAction !== action) return false;
           const earlier = prior.grants?.[q.mode][action];
           if (
             !earlier?.length ||
             (q.mode === 'daily' && prior.day !== next.businessDay)
           )
             return false;
-          const now = new Set(next.filterAccess[q.mode][action]);
-          return earlier.every((token) => now.has(token));
+          // Go returns the original extent first, followed by any single
+          // grant which could cover it. Only currently held extents count.
+          const now = new Set(
+            next.filterAccess[q.mode][action].map(
+              (proof) => proof.split('.', 1)[0],
+            ),
+          );
+          return earlier.every((proof) =>
+            proof.split('.').some((extent) => now.has(extent)),
+          );
         });
-        if (!retain && usableDate) {
+        if (!retain && usableDate && priorAction) {
           // When an original scope was withdrawn, re-read the user's own view.
           // A legitimate zero result needs no row proof when its original scope still exists.
           for (const action of candidates) {
-            if (action === 'summary')
-              retain =
-                (await queryReport(reportFilter, session.csrf)).assignments > 0;
-            if (action === 'detail')
-              retain =
-                (await queryMembers(reportFilter, session.csrf)).rows.length >
-                0;
+            if (action === 'summary') {
+              const result = await queryReport(reportFilter, session.csrf);
+              retain = reportFilter.area
+                ? !!result.filterCovered
+                : result.assignments > 0;
+            } else if (action === 'detail') {
+              const result = await queryMembers(reportFilter, session.csrf);
+              retain = reportFilter.area
+                ? !!result.filterCovered
+                : result.rows.length > 0;
+            }
             if (retain) break;
           }
         }
         if (!live()) return;
-        if (!retain) discardRestricted(next.businessDay);
+        if (!retain)
+          discardRestricted(
+            next.businessDay,
+            view === 'receipt' && (granted.publish || granted.original),
+          );
       }
+      const view = last.current.view;
+      if (
+        (view === 'summary' && !granted.summary) ||
+        (view === 'detail' && !granted.detail) ||
+        (view === 'receipt' && !granted.publish && !granted.original)
+      )
+        last.current = {};
       authorized.current = { grants: next.filterAccess, day: next.businessDay };
       setEntry(next);
       if (!q.reportDay)
@@ -514,6 +544,7 @@ export function HRServiceReport({ session }: { session: Session }) {
     }
   }
   function readLive(view: LiveReportView, request?: string) {
+    if (view !== 'receipt' && !dateReady) return;
     clear();
     last.current = { view, request };
     if (view === 'summary' && rights?.summary)
@@ -573,7 +604,21 @@ export function HRServiceReport({ session }: { session: Session }) {
     );
     navigate(path, { state });
   }
+  const pendingPublication = pendingReport(actor, 'publish')?.key;
+  function restorePublication(key: string) {
+    clear();
+    void w.act(
+      () => confirmReport(actor, 'publish', key, session.csrf, readRequest),
+      (result) => {
+        last.current = { view: 'receipt', request: result.requestId };
+        setReceipt(result);
+        acknowledgeReport(actor, 'publish', key);
+      },
+      clearRejected,
+    );
+  }
   function publish() {
+    if (!dateReady) return;
     clear();
     last.current = {};
     const content = [
@@ -587,8 +632,13 @@ export function HRServiceReport({ session }: { session: Session }) {
     ].map((value) => value?.trim() ?? '');
     void w.act(
       () =>
-        submitReportRequest(actor, 'publish', content, (key) =>
-          publishReport(reportFilter, session.csrf, key),
+        submitReportRequest(
+          actor,
+          'publish',
+          content,
+          session.csrf,
+          (key) => publishReport(reportFilter, session.csrf, key),
+          readRequest,
         ),
       (response) => {
         last.current = { view: 'receipt', request: response.value.requestId };
@@ -668,7 +718,16 @@ export function HRServiceReport({ session }: { session: Session }) {
                   select
                   value={q.scope}
                   onChange={(e) =>
-                    edit({ scope: e.target.value as Filter['scope'] })
+                    edit({
+                      scope: e.target.value as Filter['scope'],
+                      area: ['direct', 'subtree', 'child'].includes(
+                        e.target.value,
+                      )
+                        ? q.area
+                        : undefined,
+                      subarea:
+                        e.target.value === 'child' ? q.subarea : undefined,
+                    })
                   }
                 >
                   {Object.entries(scopeNames).map(([k, v]) => (
@@ -697,17 +756,24 @@ export function HRServiceReport({ session }: { session: Session }) {
             )}
             <Box sx={fieldRow}>
               {rights?.summary && (
-                <Button type="submit" variant="contained" disabled={w.busy}>
+                <Button
+                  type="submit"
+                  variant="contained"
+                  disabled={w.busy || !dateReady}
+                >
                   查询汇总
                 </Button>
               )}
               {rights?.detail && (
-                <Button disabled={w.busy} onClick={() => readLive('detail')}>
+                <Button
+                  disabled={w.busy || !dateReady}
+                  onClick={() => readLive('detail')}
+                >
                   查看任职名单
                 </Button>
               )}
               {rights?.publish && (
-                <Button disabled={w.busy} onClick={publish}>
+                <Button disabled={w.busy || !dateReady} onClick={publish}>
                   发布快照
                 </Button>
               )}
@@ -716,6 +782,23 @@ export function HRServiceReport({ session }: { session: Session }) {
         </Paper>
       ) : null}
       {w.error && <Alert severity="error">{w.error}</Alert>}
+      {pendingPublication &&
+        entry &&
+        [entry.daily, entry.bydate].some((r) => r.publish || r.original) && (
+          <Alert
+            severity="info"
+            action={
+              <Button
+                disabled={w.busy}
+                onClick={() => restorePublication(pendingPublication)}
+              >
+                查看上次保存结果
+              </Button>
+            }
+          >
+            待确认的发布请求 {pendingPublication}
+          </Alert>
+        )}
       {summary && <SummaryView value={summary} />}{' '}
       {rows && <MemberView rows={rows} />}
       {receipt && (
@@ -741,6 +824,8 @@ export function HRServiceReport({ session }: { session: Session }) {
           (r) => r.original || r.export || r.publish || r.download,
         ) && (
           <OriginalLookup
+            actor={actor}
+            csrf={session.csrf}
             canSnapshot={[entry.daily, entry.bydate].some(
               (r) => r.original || r.export,
             )}
@@ -773,6 +858,7 @@ export function SavedHRReport({
     location = useLocation(),
     navigate = useNavigate(),
     w = useReportWork();
+  const [memberDay, setMemberDay] = useState('');
   const [saved, setSaved] = useState<Models['HRReportSnapshot']>(),
     [members, setMembers] = useState<Member[]>();
   const [permission, setPermission] = useState<Models['HRReportEntry']>(),
@@ -785,14 +871,22 @@ export function SavedHRReport({
       ? location.state
       : undefined;
   const membersOpen = useRef(!!backState?.membersOpen);
+  const exportRequest = useRef(backState?.exportRequest);
+  const originState: ReportReturn = backState ?? {
+    actor,
+    navigationSession: reportNavigationSession(),
+    reportFilter: { reportDay: '', mode: 'daily', scope: 'all' },
+  };
   useEffect(() => {
     membersOpen.current = !!backState?.membersOpen;
+    exportRequest.current = backState?.exportRequest;
   }, [id, assignmentId, location.key]);
   const [summaryDenied, setSummaryDenied] = useState(false);
   const [sectionError, setSectionError] = useState('');
   const [version, setVersion] = useState(0);
   const clean = () => {
     setSaved(undefined);
+    setMemberDay('');
     setMembers(undefined);
     setExported(undefined);
   };
@@ -827,26 +921,52 @@ export function SavedHRReport({
           ? await reportEntry(value.filter.reportDay)
           : entry;
         let rows: Member[] | undefined;
+        let rosterDay: string | undefined;
         if (
           membersOpen.current &&
           [current.daily, current.bydate].some((a) => a.original && a.detail)
         ) {
           try {
-            rows = (await readMembers(id)).rows;
+            const list = await readMembers(id);
+            rows = list.rows;
+            rosterDay = list.reportDay;
           } catch (e) {
             if (!(e instanceof ApiError) || e.status !== 403) {
               issue = e instanceof Error ? e.message : '名单读取失败';
             }
           }
         }
-        return { entry: current, value, rows, denied, issue };
+        let priorExport: Models['HRReportExport'] | undefined;
+        if (
+          exportRequest.current &&
+          [current.daily, current.bydate].some((a) => a.export || a.download)
+        ) {
+          try {
+            const result = await readExportRequest(exportRequest.current);
+            if (result.snapshotId === id) priorExport = result;
+          } catch (e) {
+            if (!(e instanceof ApiError) || ![403, 404].includes(e.status))
+              issue = e instanceof Error ? e.message : '导出回执读取失败';
+          }
+        }
+        return {
+          entry: current,
+          value,
+          rows,
+          rosterDay,
+          denied,
+          issue,
+          priorExport,
+        };
       },
       (result) => {
         setPermission(result.entry);
         setSummaryDenied(!!result.denied);
         setSectionError(result.issue ?? '');
         setSaved(result.value);
+        setExported(result.priorExport);
         setMembers(result.member ? [result.member] : result.rows);
+        setMemberDay(result.member?.reportDay ?? result.rosterDay ?? '');
       },
       clean,
     );
@@ -871,7 +991,15 @@ export function SavedHRReport({
   const any = (action: keyof Models['HRReportActions']) =>
     modes.some((right) => right[action]);
   function back() {
-    if (assignmentId) {
+    if (file && backState?.sourceSnapshot) {
+      navigate(reportPath + '/snapshots/' + backState.sourceSnapshot, {
+        state: {
+          ...backState,
+          sourceSnapshot: undefined,
+          detailReturn: 'report-download-open',
+        },
+      });
+    } else if (assignmentId) {
       navigate(reportPath + '/snapshots/' + id, {
         state: backState && {
           ...backState,
@@ -885,15 +1013,39 @@ export function SavedHRReport({
       });
     }
   }
+  const pendingExport = pendingReport(actor, 'export')?.key;
+  function acceptExport(result: Models['HRReportExport']) {
+    const sameSnapshot = result.snapshotId === id;
+    if (sameSnapshot) {
+      exportRequest.current = result.requestId;
+      window.history.replaceState(
+        {
+          ...window.history.state,
+          usr: { ...originState, exportRequest: result.requestId },
+        },
+        '',
+      );
+      setExported(result);
+    } else {
+      navigate(reportPath + '/snapshots/' + result.snapshotId, {
+        state: { ...originState, exportRequest: result.requestId },
+      });
+    }
+  }
   const generate = () => {
     const normalized = purpose.trim();
     void w.act(
       () =>
-        submitReportRequest(actor, 'export', [id, normalized], (key) =>
-          exportReport(id, normalized, session.csrf, key),
+        submitReportRequest(
+          actor,
+          'export',
+          [id, normalized],
+          session.csrf,
+          (key) => exportReport(id, normalized, session.csrf, key),
+          readExportRequest,
         ),
       (response) => {
-        setExported(response.value);
+        acceptExport(response.value);
         response.acknowledge();
       },
       () => setExported(undefined),
@@ -929,7 +1081,9 @@ export function SavedHRReport({
       </Typography>
       <Box>
         <Button id="report-saved-back" onClick={back}>
-          {assignmentId ? '返回报告快照' : '返回报告查询'}
+          {assignmentId || (file && backState?.sourceSnapshot)
+            ? '返回报告快照'
+            : '返回报告查询'}
         </Button>
       </Box>
       {w.error && (
@@ -1008,14 +1162,23 @@ export function SavedHRReport({
                   membersOpen.current = true;
                   void w.act(
                     () => readMembers(id),
-                    (v) => setMembers(v.rows),
-                    () => setMembers(undefined),
+                    (v) => {
+                      setMembers(v.rows);
+                      setMemberDay(v.reportDay);
+                    },
+                    () => {
+                      setMembers(undefined);
+                      setMemberDay('');
+                    },
                   );
                 }}
               >
                 查看快照名单
               </Button>
             </Box>
+          )}
+          {members && memberDay && !saved && (
+            <Typography>报告日期 {memberDay}</Typography>
           )}
           {members && (
             <MemberView
@@ -1053,13 +1216,77 @@ export function SavedHRReport({
               </Button>
             </Box>
           )}
+          {pendingExport &&
+            !assignmentId &&
+            permission &&
+            (any('download') || any('export')) && (
+              <Alert
+                severity="info"
+                action={
+                  <Button
+                    disabled={w.busy}
+                    onClick={() =>
+                      void w.act(
+                        () =>
+                          confirmReport(
+                            actor,
+                            'export',
+                            pendingExport,
+                            session.csrf,
+                            readExportRequest,
+                          ),
+                        (result) => {
+                          acceptExport(result);
+                          acknowledgeReport(actor, 'export', pendingExport);
+                        },
+                      )
+                    }
+                  >
+                    查看上次保存结果
+                  </Button>
+                }
+              >
+                待确认的导出请求 {pendingExport}
+              </Alert>
+            )}
           {exported && (
             <Alert severity="success">
               导出号 {exported.exportId}。
               {any('download') && (
                 <MuiLink
                   component={Link}
-                  state={backState}
+                  id="report-download-open"
+                  onClick={(event) => {
+                    rememberDetailOpener(event);
+                    if (
+                      !(
+                        event.button ||
+                        event.ctrlKey ||
+                        event.metaKey ||
+                        event.altKey ||
+                        event.shiftKey
+                      )
+                    ) {
+                      window.history.replaceState(
+                        {
+                          ...window.history.state,
+                          usr: {
+                            ...originState,
+                            exportRequest: exported.requestId,
+                            membersOpen: membersOpen.current,
+                            detailReturn: 'report-download-open',
+                          },
+                        },
+                        '',
+                      );
+                    }
+                  }}
+                  state={{
+                    ...originState,
+                    sourceSnapshot: id,
+                    exportRequest: exported.requestId,
+                    membersOpen: membersOpen.current,
+                  }}
                   to={reportPath + '/exports/' + exported.exportId}
                 >
                   打开下载
