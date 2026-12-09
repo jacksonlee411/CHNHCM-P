@@ -4,6 +4,7 @@ package bootstrap_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"net/url"
 	"reflect"
@@ -15,8 +16,14 @@ import (
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	"chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	orgdb "chnhcm.local/chnhcm/internal/contexts/organization/infra/postgres"
+	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
+	staffapp "chnhcm.local/chnhcm/internal/contexts/staffing/application"
+	staffdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
+	staff "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
 )
 
 func TestHRServiceGrants319(t *testing.T) {
@@ -511,8 +518,15 @@ func TestHRServiceGrants319(t *testing.T) {
 }
 
 func TestHRServiceUpgrade319(t *testing.T) {
+	t.Run("catalog_release", func(t *testing.T) { testHRServiceUpgrade319(t, "00116", "00119") })
+	t.Run("access_release", func(t *testing.T) { testHRServiceUpgrade319(t, "00117", "00120") })
+}
+
+func testHRServiceUpgrade319(t *testing.T, first, last string) {
+	t.Helper()
 	ctx, pool := t.Context(), newStaffingMigrationPool(t)
-	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v <= "00114" })))
+	prior := hireMigrationSet(t, func(v string) bool { return v <= "00114" })
+	must(t, bootstrap.Migrate(ctx, pool, prior))
 	instance, password := f.NewID(), f.NewID()
 	admin := bootstrap.InitInput{Instance: instance, EnterpriseCode: "OLD319", EnterpriseName: "319原授权企业", Login: "admin", Password: password, DevelopmentFixture: true}
 	must(t, bootstrap.Initialize(ctx, pool, admin))
@@ -530,30 +544,65 @@ func TestHRServiceUpgrade319(t *testing.T) {
 	if grants == 0 {
 		t.Fatal("旧实例无业务授予")
 	}
-	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v <= "00117" })))
+	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v <= "00114" || v == first })))
+	released := hireMigrationSet(t, func(v string) bool { return v <= "00114" || v == first || v == last })
+	must(t, bootstrap.Migrate(ctx, pool, released))
+	checkAppliedMigrations(t, pool, released)
 	must(t, pool.QueryRow(ctx, snapshot, instance).Scan(&after))
 	if before != after {
-		t.Fatal("00117 改变了已有权限原件")
+		t.Fatal("分支迁移改动了基础账本上的原授予")
 	}
-	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
-	must(t, bootstrap.CheckCurrentStorage(ctx, pool))
-	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
+
+	access := &postgres.Store{Instance: instance, Pool: pool}
+	catalog := &orgdb.Store{Instance: instance, Pool: pool, Guard: access.Guard}
+	access.EnterpriseID, access.Targets = catalog.ManagementEnterpriseID, catalog.ManagementTargets
+	signed, err := access.Login(ctx, a.LoginInput{Login: admin.Login, Password: password}, f.NewID())
+	must(t, err)
+	credentials := f.Credentials{Token: signed.Token, CSRF: signed.Principal.CSRF, Write: true}
+	var verifyReleaseOriginals func()
+	if first == "00116" {
+		verifyReleaseOriginals = seedHRManagementRelease319(t, catalog, access, credentials, signed.Principal.ID)
+	} else {
+		verifyReleaseOriginals = seedPaySourceRelease319(t, catalog, access, credentials)
+	}
+	verifyReleaseOriginals()
+	must(t, pool.QueryRow(ctx, snapshot, instance).Scan(&before))
+	if r, err := bootstrap.Open(ctx, pool.Config().ConnString(), instance); err == nil {
+		r.Close()
+		t.Fatal("合并版在缺少另一侧迁移时启动")
+	}
+	_, err = pool.Exec(ctx, "CREATE TABLE public.f319_release_ledger AS TABLE public.goose_db_version")
+	must(t, err)
+	for range 2 {
+		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
+		checkAppliedMigrations(t, pool, migrations.Files)
+		var sameLedger, sameGrants bool
+		must(t, pool.QueryRow(ctx, `SELECT NOT EXISTS(TABLE public.f319_release_ledger EXCEPT ALL TABLE public.goose_db_version), (`+snapshot+`)=$2`, instance, before).Scan(&sameLedger, &sameGrants))
+		if !sameLedger || !sameGrants {
+			t.Fatal("升级或重入改动了原账本、授予、策略、原命令或回执")
+		}
+		verifyReleaseOriginals()
+	}
 	must(t, bootstrap.Initialize(ctx, pool, admin))
 	must(t, pool.QueryRow(ctx, snapshot, instance).Scan(&after))
 	if before != after {
 		t.Fatal("升级、重送或旧账号重新初始化改变了原授予、原配置、原命令或回执")
 	}
-	var selected, catalog int
+	var selected, catalogGrants int
 	must(t, pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM access.hr_service_selection WHERE instance_id=$1),
-		(SELECT count(*) FROM access.policy_version WHERE instance_id=$1 AND 'hrservicecatalog.read'=ANY(actions))`, instance).Scan(&selected, &catalog))
-	if selected != 0 || catalog != 0 {
+		(SELECT count(*) FROM access.policy_version WHERE instance_id=$1 AND 'hrservicecatalog.read'=ANY(actions))`, instance).Scan(&selected, &catalogGrants))
+	if selected != 0 || catalogGrants != 0 {
 		t.Fatal("旧账号或原授权出现了未经授予的服务范围权限")
 	}
 	// Exercise the upgraded enterprise grant through the new public read contract.
 	var enterprise string
 	must(t, pool.QueryRow(ctx, "SELECT enterprise_id::text FROM organization.enterprise WHERE instance_id=$1", instance).Scan(&enterprise))
-	store := &postgres.Store{Instance: instance, Pool: pool}
-	signed, err := store.Login(ctx, a.LoginInput{Login: admin.Login, Password: password}, f.NewID())
+	runtime, err := bootstrap.Open(ctx, pool.Config().ConnString(), instance)
+	must(t, err)
+	defer runtime.Close()
+	verifyReleaseOriginals()
+	store := runtime.Management.(*postgres.Store)
+	signed, err = store.Login(ctx, a.LoginInput{Login: admin.Login, Password: password}, f.NewID())
 	must(t, err)
 	tx, err := pool.Begin(ctx)
 	must(t, err)
@@ -571,7 +620,116 @@ func TestHRServiceUpgrade319(t *testing.T) {
 	must(t, guard.ValidateUse())
 	must(t, tx.Commit(ctx))
 
-	t.Logf("00114→00117→00120：%d 份旧授予，原修订、策略、命令和回执一致；补发目录权 %d，服务范围 %d。", grants, catalog, selected)
+	t.Logf("00114 + %s/%s → 00116/00117/00119/00120：%d 份旧授予，原账本、修订、策略、命令和回执一致；补发目录权 %d，服务范围 %d。", first, last, grants, catalogGrants, selected)
+}
+
+func seedHRManagementRelease319(t *testing.T, catalog *orgdb.Store, access *postgres.Store, credentials f.Credentials, subject string) func() {
+	t.Helper()
+	ctx := t.Context()
+	// The A1 fixture supplies the X03 catalog decision. M02 writes the actual
+	// parent, child and request closure with its released schema and operations.
+	catalog.Guard = func(ctx context.Context, tx pgx.Tx, c a.Credentials) (a.Guard, error) {
+		g, err := access.Guard(ctx, tx, c)
+		if err != nil {
+			return nil, err
+		}
+		return catalogTestGuard{g, subject, false}, nil
+	}
+	area, err := catalog.HRManagementSave(ctx, credentials, false, org.HRManagementCommand{RequestID: f.NewID(), Action: "create", Day: "1900-01-01", Code: "OLD-EAST", Name: "原华东"})
+	must(t, err)
+	child, err := catalog.HRManagementSave(ctx, credentials, true, org.HRManagementCommand{RequestID: f.NewID(), Action: "create", Day: "1900-01-01", ParentID: area.ID, Code: "OLD-SH", Name: "原上海"})
+	must(t, err)
+	closed := f.NewID()
+	closure, err := catalog.HRManagementConfirm(ctx, credentials, closed)
+	must(t, err)
+	if closure.Outcome != "not_applied" {
+		t.Fatal("目录封口未建立", closure)
+	}
+	t.Logf("A1 原华东 %s/%s、原上海 %s/%s、未提交请求 %s", area.ID, area.Revision, child.ID, child.Revision, closed)
+	return func() {
+		t.Helper()
+		for _, original := range []struct {
+			receipt      org.HRManagementReceipt
+			parent, name string
+		}{{area, "", "原华东"}, {child, area.ID, "原上海"}} {
+			want := original.receipt
+			actual, err := catalog.HRManagementReceipt(ctx, credentials, want.RequestID)
+			must(t, err)
+			if actual != want {
+				t.Fatalf("目录原件不一致：%+v", actual)
+			}
+			detail, err := catalog.HRManagementDetail(ctx, credentials, want.ID, want.Version, "1900-01-01")
+			must(t, err)
+			if detail.ID != want.ID || detail.Version != want.Version || detail.ParentID != original.parent ||
+				detail.Name != original.name || detail.SelectedRecordID != want.RecordID ||
+				len(detail.Rows) != 1 || detail.Rows[0].RecordID != want.RecordID || detail.Rows[0].Revision != want.Revision {
+				t.Fatalf("目录详情不一致：%+v", detail)
+			}
+		}
+		_, err := catalog.HRManagementSave(ctx, credentials, false, org.HRManagementCommand{RequestID: closed, Action: "create", Day: "1900-01-01", Code: "CLOSED", Name: "原封口"})
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Code != "HR_CATALOG_NOT_APPLIED" {
+			t.Fatal("原未提交封口未按原号拒绝保存", err)
+		}
+	}
+}
+
+func seedPaySourceRelease319(t *testing.T, catalog *orgdb.Store, access *postgres.Store, credentials f.Credentials) func() {
+	t.Helper()
+	ctx := t.Context()
+	store := &staffdb.Store{Instance: access.Instance, Pool: access.Pool, Guard: access.Guard, Organization: catalog}
+	access.PaySourceTargets = store.GradeManagementTargets
+	request := f.NewID()
+	digest := sha256.Sum256([]byte(request))
+	name, day := "原五级", "1900-01-01"
+	grade, err := (staffapp.Service{Store: store}).Execute(ctx, credentials, staff.Command{
+		Kind: staff.Grade, SubmissionID: request, Digest: digest[:],
+		Input: staff.Input{Action: "CREATE", Code: "OLD-P5", Name: &name, EffectiveDate: day, OperationType: "CREATE", OperationReason: "NEW_GRADE"},
+	})
+	must(t, err)
+	manage := func(cmd a.ManagementCommand) a.ManagementResult {
+		t.Helper()
+		cmd.Request, cmd.Instance = f.NewID(), access.Instance
+		result, err := access.Manage(ctx, credentials, cmd)
+		if err != nil {
+			t.Fatalf("%s: %v", cmd.Operation, err)
+		}
+		return result
+	}
+	secret := f.NewID()
+	reader := manage(a.ManagementCommand{Operation: "account.create", Owner: access.Instance, Login: "old-pay-reader", Password: secret})
+	role := manage(a.ManagementCommand{Operation: "role.add",
+		Version:   &a.Definition{Kind: "role", Name: "原职级职责", EffectiveOn: day, Actions: []string{"grade.read"}},
+		NewScope:  &a.Definition{Kind: "scope", Name: "原职级原号", TargetKind: "grade", TargetID: grade.ObjectID},
+		NewFields: &a.Definition{Kind: "fields", Name: "原职级名称", Read: []string{"name"}},
+	})
+	issued := manage(a.ManagementCommand{Operation: "grant.issue", Subject: reader.Target, Role: role.Target, ConfigID: role.Target, Source: "duty"})
+	t.Logf("F1 原职级 %s/%s，指定授予 %s，原请求 %s", grade.ObjectID, grade.SelectedRecordRevision, issued.Target, issued.Request)
+	return func() {
+		t.Helper()
+		receipt, err := access.ManagementResult(ctx, credentials, issued.Request)
+		must(t, err)
+		if receipt != issued {
+			t.Fatal("指定原件授予回执不一致", receipt)
+		}
+		signed, err := access.Login(ctx, a.LoginInput{Login: "old-pay-reader", Password: secret}, f.NewID())
+		must(t, err)
+		tx, err := access.Pool.Begin(ctx)
+		must(t, err)
+		defer tx.Rollback(ctx)
+		g, err := access.Guard(ctx, tx, a.Credentials{Token: signed.Token})
+		must(t, err)
+		enterprise, err := catalog.ManagementEnterpriseID(dbtx.With(ctx, tx))
+		must(t, err)
+		fact := a.PaySourceFact{InstanceID: access.Instance, EnterpriseID: enterprise, Kind: "grade", ObjectID: grade.ObjectID, BusinessAt: day, SourceVersion: grade.SourceVersion, RecordID: grade.SelectedRecordID, Revision: grade.SelectedRecordRevision}
+		decision, err := a.PaySourceRead(ctx, g, fact, false)
+		must(t, err)
+		if !decision.Allowed || !slices.Equal(decision.ReadFields, []string{"name"}) || len(decision.WriteFields) != 0 {
+			t.Fatalf("原职级职责不一致：%+v", decision)
+		}
+		must(t, g.ValidateUse())
+		must(t, tx.Commit(ctx))
+	}
 }
 
 func TestHRServiceEmptyReportTermIntersection319(t *testing.T) {
