@@ -51,4 +51,19 @@ func TestRequireHRServiceChange319(t *testing.T) {
 			t.Errorf("%s denied %q: got %v, %v; want allowed %v, %v", tc.op, tc.deny, err, g.calls, tc.ok, tc.calls)
 		}
 	}
+
+	o.AssignmentID = ""
+	for _, tc := range []struct {
+		op    string
+		after HRServicePoint
+		deny  string
+		ok    bool
+	}{{"delete-entry", empty, "", true}, {"delete-entry", east, "hrservice.transfer.in", false},
+		{"delete-entry", empty, "hrservice.transfer.out", false}, {"end-exception", empty, "", false}} {
+		g := &serviceChangeGuard{instance: o.InstanceID, deny: tc.deny}
+		err := RequireHRServiceChange(t.Context(), g, tc.op, "2027-01-01", o, shanghai, tc.after)
+		if (err == nil) != tc.ok {
+			t.Errorf("relationship %s: %v", tc.op, err)
+		}
+	}
 }

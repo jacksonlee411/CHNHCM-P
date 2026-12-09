@@ -8,13 +8,18 @@ import (
 )
 
 const (
-	HRServiceCatalogRead     = "hrservicecatalog.read"
-	HRServiceCatalogMaintain = "hrservicecatalog.maintain"
-	HRServiceCatalogField    = "serviceCatalog"
-	HRServiceScopeKind       = "hr_service"
-	HRServiceObjectRegister  = "hrserviceobject.register"
-	HRServiceObjectTransfer  = "hrserviceobject.transfer"
-	HRServiceAssignmentField = "serviceAssignment"
+	HRServiceCatalogRead               = "hrservicecatalog.read"
+	HRServiceCatalogMaintain           = "hrservicecatalog.maintain"
+	HRServiceCatalogField              = "serviceCatalog"
+	HRServiceScopeKind                 = "hr_service"
+	HRServiceObjectRegister            = "hrserviceobject.register"
+	HRServiceObjectTransfer            = "hrserviceobject.transfer"
+	HRServiceAssignmentField           = "serviceAssignment"
+	HRServiceRelationshipSourceRead    = "hrservice.relationship.service.read"
+	HRServiceRelationshipSourceHistory = "hrservice.relationship.service.history"
+	HRServiceAssignmentSourceRead      = "hrservice.assignment.service.read"
+	HRServiceAssignmentSourceHistory   = "hrservice.assignment.service.history"
+	HRServiceResponsibilityField       = "serviceResponsibility"
 )
 
 // HRServiceCatalogAllowed checks an M02 directory operation in the caller's guarded
@@ -140,8 +145,8 @@ func (p HRServicePoint) valid() bool {
 // RequireHRServiceChange checks the original object and every actual party on
 // one guard. M04 supplies its locked before/after facts for each affected
 // effective segment, including the receiver after an exception is ended early.
-// Operations are first, transfer and end-exception. Successful writes use the
-// same guard until commit.
+// For delete-entry M04 has established the exact erroneous original and the
+// successor after removal, including a confirmed unregistered outcome.
 func RequireHRServiceChange(ctx context.Context, guard Guard, op, day string, object HRServiceObject, before, after HRServicePoint) error {
 	denied := func() error {
 		return foundation.Fail(403, "ACCESS_DENIED", "当前职责未覆盖该对象和本次 HR 服务指派或移交")
@@ -162,6 +167,10 @@ func RequireHRServiceChange(ctx context.Context, guard Guard, op, day string, ob
 		}
 	case "end-exception":
 		if before.Unregistered || object.AssignmentID == "" {
+			return denied()
+		}
+	case "delete-entry":
+		if before.Unregistered {
 			return denied()
 		}
 	default:
