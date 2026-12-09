@@ -174,10 +174,45 @@ func TestPaySourceAccess319(t *testing.T) {
 					t.Fatal("失效角色配置产生了成功回执")
 				}
 			} else if cmd.Operation == "grant.issue" {
-				revoke(result["target"].(string))
+				id := result["target"].(string)
+				revoke(id)
+				archived := viewMgmt(t, m.root, "grants?subject="+subject+"&record="+id)
+				if !slices.ContainsFunc(archived.RoleRecords, func(d a.Definition) bool {
+					return d.ID == corrected.ID && d.Name == current.Name && slices.Contains(d.Actions, "grade.history.read")
+				}) {
+					t.Fatal("撤回后无法按原配置读取授予时的角色和动作")
+				}
 			}
 		}
 	}
+	otherGrant := m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: changedRole, ConfigID: corrected.ID, Source: "duty"}, 200)["target"].(string)
+	corrected.EffectiveOn = dayStart.AddDate(0, 0, 1).Format(time.DateOnly)
+	m.cmd(m.root, a.ManagementCommand{Operation: "role.correct", ID: corrected.ID, Revision: corrected.Number, Version: &corrected}, 200)
+	page := viewMgmt(t, m.root, "grants?subject="+subject)
+	for grantID, config := range map[string]string{initialGrant: current.ID, otherGrant: corrected.ID} {
+		if !slices.ContainsFunc(page.Grants, func(g a.ManagedGrant) bool { return g.ID == grantID && g.ConfigID == config && g.State == "disabled" }) ||
+			!slices.ContainsFunc(page.RoleRecords, func(d a.Definition) bool {
+				return d.ID == config && slices.Contains(d.Actions, "grade.history.read") == (config == corrected.ID)
+			}) {
+			t.Fatal("今天没有生效配置的两份授予应各按其原动作显示")
+		}
+	}
+	options := viewMgmt(t, m.root, "grants?subject="+subject+"&choices=filters")
+	if !slices.ContainsFunc(options.Versions, func(d a.Definition) bool { return d.Kind == "role" && d.ID == changedRole }) ||
+		slices.ContainsFunc(options.Versions, func(d a.Definition) bool { return d.Kind == "role" && d.ID == corrected.ID }) {
+		t.Fatal("筛选应为同一角色提供一个选项")
+	}
+	filtered := viewMgmt(t, m.root, "grants?subject="+subject+"&version="+changedRole)
+	for _, id := range []string{initialGrant, otherGrant} {
+		if !slices.ContainsFunc(filtered.Grants, func(g a.ManagedGrant) bool { return g.ID == id }) {
+			t.Fatal("按角色筛选漏掉另一配置的原授予")
+		}
+	}
+
+	corrected = viewMgmt(t, m.root, "roles?object="+changedRole).RoleRecords[0]
+	corrected.EffectiveOn = current.EffectiveOn
+	revoke(otherGrant)
+
 	revoke(initialGrant)
 	corrected.Inactive = true
 	m.cmd(m.root, a.ManagementCommand{Operation: "role.correct", ID: corrected.ID, Revision: corrected.Number, Version: &corrected}, 200)

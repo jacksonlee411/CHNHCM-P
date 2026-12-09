@@ -45,14 +45,14 @@ func pageManagementEvents(q access.ManagementQuery, events []access.ManagementEv
 	return nil
 }
 
-func (m *manager) mandateState(d access.Mandate) string {
+func (m *manager) mandateState(d access.Mandate, now time.Time) string {
 	r, s, f := m.binding(d.Limit.Role, d.Limit.Scope, d.Limit.Fields)
 	switch {
 	case d.Revoked:
 		return "revoked"
-	case d.Limit.Until != nil && !time.Now().Before(*d.Limit.Until):
+	case d.Limit.Until != nil && !now.Before(*d.Limit.Until):
 		return "expired"
-	case r.Disabled || r.Inactive || m.roleUnavailable(r) || s.Disabled || f.Disabled:
+	case r.Disabled || r.Inactive || m.roleUnavailable(r, now.In(foundation.Shanghai).Format(time.DateOnly)) || s.Disabled || f.Disabled:
 		return "disabled"
 	default:
 		return "active"
@@ -260,6 +260,18 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		needed[definitionKey{"scope", s}] = true
 		needed[definitionKey{"fields", f}] = true
 	}
+	displayRole := func(configID, state string) (string, string) {
+		role := m.versions[definitionKey{"role", configID}]
+		// The first configuration shares its ID with the role identity. Keep
+		// each visible row's resolved configuration apart from today's choices.
+		if !slices.ContainsFunc(v.RoleRecords, func(d access.Definition) bool { return d.ID == configID }) {
+			v.RoleRecords = append(v.RoleRecords, role)
+		}
+		if _, managed := m.schedules[role.DefinitionID]; managed && state != "revoked" && state != "expired" {
+			return role.DefinitionID, configID
+		}
+		return configID, configID
+	}
 	grants := []access.ManagedGrant{}
 	mandates := []access.Mandate{}
 	if canAssign && v.Panel != "mandates" {
@@ -290,9 +302,20 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		}
 	}
 	if q.Filters {
+		// Filters select a whole role, while scope and field policies select one version.
+		// Label each role with the latest configuration among the caller's visible rows.
+		options := map[definitionKey]access.Definition{}
 		for k := range needed {
 			d := m.versions[k]
-			v.Versions = append(v.Versions, access.Definition{ID: d.ID, Kind: d.Kind, Number: d.Number, Name: d.Name})
+			if d.Kind == "role" && d.DefinitionID != "" {
+				k.id = d.DefinitionID
+			}
+			if previous, found := options[k]; !found || previous.Number < d.Number {
+				options[k] = access.Definition{ID: k.id, Kind: d.Kind, Number: d.Number, Name: d.Name}
+			}
+		}
+		for _, option := range options {
+			v.Versions = append(v.Versions, option)
 		}
 		v.Owners, v.Targets, v.Actions = nil, nil, nil
 		return nil
@@ -332,10 +355,7 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 			d := &v.Mandates[i]
 			l := &d.Limit
 			addBinding(l.Role, l.Scope, l.Fields)
-			r := m.versions[definitionKey{"role", l.Role}]
-			if _, managed := m.schedules[r.DefinitionID]; managed && d.State != "revoked" && d.State != "expired" {
-				l.Role = r.DefinitionID
-			}
+			l.Role, l.ConfigID = displayRole(l.Role, d.State)
 		}
 	case "grants":
 		labels := map[string]int{}
@@ -354,10 +374,7 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		for i := range v.Grants {
 			g := &v.Grants[i]
 			addBinding(g.Role, g.Scope, g.Fields)
-			origin := m.versions[definitionKey{"role", g.Role}]
-			if _, managed := m.schedules[origin.DefinitionID]; managed && g.State != "expired" && g.State != "revoked" {
-				g.Role = origin.DefinitionID
-			}
+			g.Role, g.ConfigID = displayRole(g.Role, g.State)
 			if slices.Contains(v.Accounts[0].Options, "assign") && g.State != "expired" && g.State != "revoked" {
 				g.CanRevoke = true
 			}

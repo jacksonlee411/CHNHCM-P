@@ -67,33 +67,33 @@ func (m *manager) grants(subject, kind, version string) ([]access.ManagedGrant, 
 func (m *manager) grantRows(subjects []string, kind, version string) ([]access.ManagedGrant, error) {
 	rows, e := m.tx.Query(m.ctx, `SELECT a.grant_id::text,a.principal_id::text,coalesce(live.config_id,b.role_id)::text,(CASE WHEN b.scope_id=issued.scope_id THEN coalesce(pub.scope_id,b.scope_id) ELSE b.scope_id END)::text,coalesce(pub.fields_id,b.fields_id)::text,a.revision,a.source,a.purpose,a.valid_from,a.valid_until,b.operation,coalesce(t.assignment_id::text,CASE WHEN t.purpose='directory' AND cardinality(t.person_ids)=1 THEN t.person_ids[1]::text END,''),coalesce(t.denied,false),access.salary_selection_value(t.instance_id,t.salary_selection_id),access.attribution_selection_value(a.instance_id,a.attribution_selection_id),`+m.serviceOriginalSQL(true)+`, CASE WHEN t.purpose='directory' AND a.source IN ('migration','development') THEN
  CASE WHEN t.person_ids IS NULL THEN '全部人员' WHEN cardinality(t.person_ids)=0 THEN '无适用人员'
- WHEN cardinality(t.person_ids)>1 THEN '指定 '||cardinality(t.person_ids)||' 名人员' ELSE '' END ELSE '' END,coalesce(input.starts_on_issue,false)
+ WHEN cardinality(t.person_ids)>1 THEN '指定 '||cardinality(t.person_ids)||' 名人员' ELSE '' END ELSE '' END,coalesce(input.starts_on_issue,false),statement_timestamp()
  FROM access.grant_assignment a JOIN access.grant_revision b USING(instance_id,grant_id,revision) LEFT JOIN access.query_target t USING(instance_id,grant_id)
  JOIN access.grant_revision original ON (original.instance_id,original.grant_id,original.revision)=(a.instance_id,a.grant_id,1)
  LEFT JOIN access.assignment_input input ON (input.instance_id,input.request_id)=(original.instance_id,original.request_id)
  JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(a.instance_id,'role',b.role_id)
  LEFT JOIN access.management_publication issued ON (issued.instance_id,issued.kind,issued.version_id)=(a.instance_id,'role',b.role_id)
  LEFT JOIN access.role_period live ON (live.instance_id,live.role_id)=(a.instance_id,origin.definition_id)
- AND live.period @> (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date AND b.operation<>'revoke' AND (a.valid_until IS NULL OR a.valid_until>clock_timestamp())
+ AND live.period @> (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date AND b.operation<>'revoke' AND (a.valid_until IS NULL OR a.valid_until>statement_timestamp())
  LEFT JOIN access.management_publication pub ON (pub.instance_id,pub.kind,pub.version_id)=(a.instance_id,'role',live.config_id)
  WHERE a.instance_id=$1 AND ($2::uuid[] IS NULL OR a.principal_id=ANY($2)) AND ($3='' OR (CASE $3 WHEN 'role' THEN origin.definition_id WHEN 'scope' THEN CASE WHEN b.scope_id=issued.scope_id THEN coalesce(pub.scope_id,b.scope_id) ELSE b.scope_id END WHEN 'fields' THEN coalesce(pub.fields_id,b.fields_id) END)=$4::uuid)
  ORDER BY a.grant_id`, m.instance, subjects, kind, nullable(version))
 	if e != nil {
 		return nil, e
 	}
-	now := time.Now()
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (access.ManagedGrant, error) {
 		var g access.ManagedGrant
 		var op string
 		var startsOnIssue bool
-		e := row.Scan(&g.ID, &g.Subject, &g.Role, &g.Scope, &g.Fields, &g.Revision, &g.Source, &g.Purpose, &g.From, &g.Until, &op, &g.BoundTarget, &g.Denied, &g.PayScope, &g.Attribution, &g.HRService, &g.TargetLabel, &startsOnIssue)
+		var now time.Time
+		e := row.Scan(&g.ID, &g.Subject, &g.Role, &g.Scope, &g.Fields, &g.Revision, &g.Source, &g.Purpose, &g.From, &g.Until, &op, &g.BoundTarget, &g.Denied, &g.PayScope, &g.Attribution, &g.HRService, &g.TargetLabel, &startsOnIssue, &now)
 		r, s, f := m.binding(g.Role, g.Scope, g.Fields)
 		switch {
 		case op == "revoke":
 			g.State = "revoked"
 		case g.Until != nil && !now.Before(*g.Until):
 			g.State = "expired"
-		case r.Disabled || r.Inactive || s.Disabled || f.Disabled || m.roleUnavailable(r):
+		case r.Disabled || r.Inactive || s.Disabled || f.Disabled || m.roleUnavailable(r, now.In(foundation.Shanghai).Format(time.DateOnly)):
 			g.State = "disabled"
 		case !startsOnIssue && g.From != nil && now.Before(*g.From):
 			g.State = "future"
@@ -105,11 +105,11 @@ func (m *manager) grantRows(subjects []string, kind, version string) ([]access.M
 }
 func (m *manager) mandates(subject string) ([]access.Mandate, error) {
 	rows, e := m.tx.Query(m.ctx, `SELECT m.id::text,m.owner_id::text,m.rights,coalesce(live.config_id,m.role_id)::text,(CASE WHEN m.scope_id=issued.scope_id THEN coalesce(pub.scope_id,m.scope_id) ELSE m.scope_id END)::text,coalesce(pub.fields_id,m.fields_id)::text,m.max_proxy_days,m.valid_until,access.salary_selection_value(m.instance_id,m.salary_selection_id),access.attribution_selection_value(m.instance_id,m.attribution_selection_id),`+m.serviceOriginalSQL(false)+`,m.revoked_at IS NOT NULL,
- (SELECT r.recorded_at FROM access.management_receipt r WHERE r.instance_id=m.instance_id AND r.target_id=m.id AND r.subject_id=m.principal_id AND r.operation='mandate.issue')
+ (SELECT r.recorded_at FROM access.management_receipt r WHERE r.instance_id=m.instance_id AND r.target_id=m.id AND r.subject_id=m.principal_id AND r.operation='mandate.issue'),statement_timestamp()
  FROM access.management_mandate m JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(m.instance_id,'role',m.role_id)
  LEFT JOIN access.management_publication issued ON (issued.instance_id,issued.kind,issued.version_id)=(m.instance_id,'role',m.role_id)
  LEFT JOIN access.role_period live ON (live.instance_id,live.role_id)=(m.instance_id,origin.definition_id)
- AND live.period @> (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp())
+ AND live.period @> (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>statement_timestamp())
  LEFT JOIN access.management_publication pub ON (pub.instance_id,pub.kind,pub.version_id)=(m.instance_id,'role',live.config_id)
  WHERE m.instance_id=$1 AND m.principal_id=$2 ORDER BY m.id`, m.instance, subject)
 	if e != nil {
@@ -117,9 +117,10 @@ func (m *manager) mandates(subject string) ([]access.Mandate, error) {
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (access.Mandate, error) {
 		var v access.Mandate
+		var now time.Time
 		l := &v.Limit
-		e := r.Scan(&v.ID, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until, &l.PayScope, &l.Attribution, &l.HRService, &v.Revoked, &v.IssuedAt)
-		v.State = m.mandateState(v)
+		e := r.Scan(&v.ID, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until, &l.PayScope, &l.Attribution, &l.HRService, &v.Revoked, &v.IssuedAt, &now)
+		v.State = m.mandateState(v, now)
 		return v, e
 	})
 }
@@ -521,16 +522,12 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 	}
 	for i := range v.Grants {
 		grant := &v.Grants[i]
-		role := grant.Role
-		if current, ok := m.roleAt(role, m.today); ok && grant.State != "expired" && grant.State != "revoked" {
-			role = current.ID
-		}
-		country := registerBinding(role, grant.Fields)
+		country := registerBinding(grant.ConfigID, grant.Fields)
 		def := m.versions[definitionKey{"fields", grant.Fields}]
 		grant.Read, grant.Write = publicPolicyFields(def.Read, country), publicPolicyFields(def.Write, country)
 	}
 	for _, mandate := range v.Mandates {
-		registerBinding(mandate.Limit.Role, mandate.Limit.Fields)
+		registerBinding(mandate.Limit.ConfigID, mandate.Limit.Fields)
 	}
 	for i := range v.Versions {
 		def := &v.Versions[i]

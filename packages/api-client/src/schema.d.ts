@@ -11859,6 +11859,8 @@ export interface components {
             token?: string;
         };
         AccessManagedGrant: {
+            /** @description 本行当前适用或按原授予查回的实际角色配置号 */
+            configId?: string;
             attribution?: components["schemas"]["AccessPayrollScope"];
             hrService?: components["schemas"]["AccessHRServiceSelection"];
             payScope?: components["schemas"]["AccessPayScope"];
