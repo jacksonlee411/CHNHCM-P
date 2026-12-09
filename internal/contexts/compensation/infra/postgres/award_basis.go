@@ -293,7 +293,14 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 				return nil, err
 			}
 			if !view.Restricted {
-				*pending = true
+				visible := true
+				if slices.Contains(decision.Missing, cfg.HRServiceArea) && !v.service {
+					visible, err = u.mayReadUnregisteredService(ctx, term, day)
+					if err != nil {
+						return nil, err
+					}
+				}
+				*pending = *pending || visible
 			}
 		}
 		return nil, nil

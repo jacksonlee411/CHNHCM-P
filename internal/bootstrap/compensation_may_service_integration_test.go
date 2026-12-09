@@ -47,7 +47,7 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	west := directory("areas", "MAY-WEST", "华西", "")
 	otherCity := directory("subareas", "MAY-SH", "上海", west.ID)
 	tree := &access.HRServiceSelection{Area: east, IncludeSubareas: true}
-	issue("原对象指派移交", access.HRServiceAssignmentField, true, nil, access.HRServiceObjectRegister, access.HRServiceObjectTransfer)
+	issue("原对象指派移交", access.HRServiceAssignmentField, true, nil, access.HRServiceObjectRegister, access.HRServiceObjectTransfer, access.HRServiceObjectCorrect)
 	issue("指派移交到华东", access.HRServiceAssignmentField, true, tree, "hrservice.assign", "hrservice.transfer.in", "hrservice.transfer.out")
 	issue("关系归属查阅", access.HRServiceResponsibilityField, false, tree, access.HRServiceRelationshipSourceRead, access.HRServiceRelationshipSourceHistory)
 	traceGrant := issue("任职归属查阅", access.HRServiceResponsibilityField, false, tree, access.HRServiceAssignmentSourceRead, access.HRServiceAssignmentSourceHistory)
@@ -209,18 +209,26 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	if v := original(award); v["amount"] != "5500.00" || v["basis"].(planBody)["hrService"] != nil {
 		t.Fatal("撤归属读权后应只裁去归属原件", v)
 	}
-	checkMayBonusService(t, p, city.ID)
+	issue("再次查阅任职归属", access.HRServiceResponsibilityField, false, tree, access.HRServiceAssignmentSourceRead, access.HRServiceAssignmentSourceHistory)
+	suzhou := directory("subareas", "MAY-SZ", "苏州", east.ID)
+	checkMayBonusService(t, p, city, suzhou, func() {
+		view := admin.call("GET", url+"?assignmentId="+p.secondary+"&businessAt="+today, nil, "", 200)
+		change := planBody{"operation": "correct", "assignmentId": p.secondary, "from": may, "lastDay": end, "recordId": exception["recordId"], "originalRevision": exception["revision"],
+			"objectVersion": view["objectVersion"], "employmentVersion": view["employmentVersion"], "termVersion": view["termVersion"], "areaId": east.ID, "areaSource": east.SourceVersion, "areaRevision": east.Revision,
+			"subareaId": suzhou.ID, "subareaSource": suzhou.SourceVersion, "subareaRevision": suzhou.Revision}
+		admin.call("POST", url, change, f.NewID(), 200)
+	})
 }
 
 // Only the May month end falls within the side assignment's Shanghai exception.
-func checkMayBonusService(t *testing.T, p *payScopeScenario, city string) {
+func checkMayBonusService(t *testing.T, p *payScopeScenario, city, suzhou access.HRServiceUnit, replaceService func()) {
 	t.Helper()
 	admin := p.x.h.b
 	const day = "2028-05-02"
 	rate := admin.call("POST", rates210, planBody{"action": "CREATE", "gradeId": p.grade, "currency": "CNY", "frequency": "YEAR", "unit": "PER_YEAR", "effectiveDate": day, "changes": planBody{"form": "FIXED", "amount": "120000"}}, f.NewID(), 200)
 	base := sourceRow210(p.grade, rate, "YEAR")
 	bonus := target210(base["id"].(string), "12", "YEAR")
-	rule := planBody{"mode": "SELECTED", "choices": []planBody{{"dimension": "hrServiceSubarea", "id": city, "group": "上海兼岗"}}}
+	rule := planBody{"mode": "SELECTED", "choices": []planBody{{"dimension": "hrServiceSubarea", "id": city.ID, "group": "华东兼岗"}, {"dimension": "hrServiceSubarea", "id": suzhou.ID, "group": "华东兼岗"}}}
 	in := newPlan210("MAY-ANNUAL-319", rule, base, bonus)
 	in["effectiveDate"] = day
 	plan := admin.call("POST", plans210, in, f.NewID(), 200)["objectId"].(string)
@@ -238,6 +246,27 @@ func checkMayBonusService(t *testing.T, p *payScopeScenario, city string) {
 	preview := admin.call("POST", path+"/preview", planBody{"action": "FREEZE", "personId": line["personId"], "expectedRoster": 1, "lineId": line["id"], "coefficient": "1", "performanceRef": "合成样本"}, f.NewID(), 200)
 	if preview["assignmentId"] != p.secondary || preview["serviceMonths"] != 1.0 || preview["uncappedCents"] != 120000.0 {
 		t.Fatal("上海兼岗仅五月月末合格，120000×12%÷12=1200元", preview)
+	}
+	token, ok := preview["serviceBasisToken"].(string)
+	if !ok || token == "" || p.scalar("SELECT count(*) FROM compensation.bonus_roster_hr_service_source WHERE line_id=$1 AND version=1 AND subarea_revision=$2", line["id"], city.Revision) != 2 {
+		t.Fatal("名单未保存资格日、月末两份上海原件", preview)
+	}
+	cmd := planBody{"action": "FREEZE", "personId": line["personId"], "expectedRoster": 1, "lineId": line["id"], "coefficient": "1", "performanceRef": "合成样本", "preview": preview}
+	replaceService()
+	failed := admin.call("POST", path, cmd, f.NewID(), 409)
+	if failed["code"] != "BONUS_PREVIEW_CHANGED" {
+		t.Fatal("陈旧预览应被拒绝", failed)
+	}
+	fresh := admin.call("POST", path+"/preview", cmd, f.NewID(), 200)
+	if fresh["serviceBasisToken"] == token || fresh["uncappedCents"] != preview["uncappedCents"] || fresh["serviceMonths"] != preview["serviceMonths"] {
+		t.Fatal("同组内改归属应保留金额并标出新的原件", fresh)
+	}
+	cmd["preview"] = fresh
+	admin.call("POST", path, cmd, f.NewID(), 200)
+	for i, rev := range []string{city.Revision, suzhou.Revision} {
+		if p.scalar("SELECT count(*) FROM compensation.bonus_roster_hr_service_source WHERE line_id=$1 AND version=$2 AND subarea_revision=$3", line["id"], i+1, rev) != 2 {
+			t.Fatal("原版与后继名单应按各自采用查回", i+1, rev)
+		}
 	}
 }
 

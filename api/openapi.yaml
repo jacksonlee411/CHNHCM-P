@@ -18121,6 +18121,7 @@ components:
       additionalProperties: false
       required: [posts, planRevision, scopeVersion, targetRevision, percent, serviceMonths, totalMonths, uncappedCents, suggestedCents]
       properties:
+        serviceBasisToken: {type: string}
         service: {type: array, items: {$ref: '#/components/schemas/BonusServiceMonth'}}
         posts: {type: array, items: {$ref: '#/components/schemas/BonusPost'}}
         assignmentId: {type: string}

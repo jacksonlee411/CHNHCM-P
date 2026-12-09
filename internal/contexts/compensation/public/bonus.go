@@ -39,23 +39,24 @@ type BonusServiceMonth struct {
 	Source     string `json:"sourceVersion"`
 }
 type BonusBasis struct {
-	Service        []BonusServiceMonth `json:"service,omitempty"`
-	Posts          []BonusPost         `json:"posts"`
-	Selected       string              `json:"assignmentId,omitempty"`
-	PlanRevision   string              `json:"planRevision"`
-	ScopeVersion   string              `json:"scopeVersion"`
-	TargetRevision string              `json:"targetRevision"`
-	BaseAward      string              `json:"baseAwardId,omitempty"`
-	BaseRevision   string              `json:"baseRevision,omitempty"`
-	Base           string              `json:"base,omitempty"`
-	Percent        string              `json:"percent"`
-	Coefficient    string              `json:"coefficient,omitempty"`
-	PerformanceRef string              `json:"performanceRef,omitempty"`
-	Months         int                 `json:"serviceMonths"`
-	Total          int                 `json:"totalMonths"`
-	Uncapped       int64               `json:"uncappedCents"`
-	Suggested      int64               `json:"suggestedCents"`
-	Issue          string              `json:"issue,omitempty"`
+	ServiceBasisToken string              `json:"serviceBasisToken,omitempty"`
+	Service           []BonusServiceMonth `json:"service,omitempty"`
+	Posts             []BonusPost         `json:"posts"`
+	Selected          string              `json:"assignmentId,omitempty"`
+	PlanRevision      string              `json:"planRevision"`
+	ScopeVersion      string              `json:"scopeVersion"`
+	TargetRevision    string              `json:"targetRevision"`
+	BaseAward         string              `json:"baseAwardId,omitempty"`
+	BaseRevision      string              `json:"baseRevision,omitempty"`
+	Base              string              `json:"base,omitempty"`
+	Percent           string              `json:"percent"`
+	Coefficient       string              `json:"coefficient,omitempty"`
+	PerformanceRef    string              `json:"performanceRef,omitempty"`
+	Months            int                 `json:"serviceMonths"`
+	Total             int                 `json:"totalMonths"`
+	Uncapped          int64               `json:"uncappedCents"`
+	Suggested         int64               `json:"suggestedCents"`
+	Issue             string              `json:"issue,omitempty"`
 }
 
 // WorksheetGrant adds the employment record number from the authorized assignment

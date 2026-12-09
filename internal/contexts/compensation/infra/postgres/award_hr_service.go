@@ -4,6 +4,7 @@ import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"context"
+	"slices"
 )
 
 // The adoption belongs to the decision day. Permission to open it follows
@@ -25,6 +26,35 @@ func (u *unit) mayReadServiceOriginal(ctx context.Context, term st.PayAssignment
 		return allowed, err
 	}
 	return access.HRServiceAllowed(ctx, u.guard, access.HRServiceAssignmentSourceHistory, use)
+}
+
+// An as-yet unregistered term has no service area on which to grant source
+// access. M04 lets a holder of a duty on the original object see that vacancy.
+func (u *unit) mayReadUnregisteredService(ctx context.Context, term st.PayAssignment, day string) (bool, error) {
+	if day < u.today {
+		return false, nil
+	}
+	current, err := u.store.ServiceSources.HRServiceAt(ctx, term.Employment, term.Assignment, u.today)
+	if err != nil {
+		if issue, ok := fault(err); ok && (issue.Code == "HR_SERVICE_OBJECT" || issue.Code == "HR_SERVICE_DATE") {
+			return false, nil
+		}
+		return false, err
+	}
+	if current.SourceKind != "unregistered" {
+		return false, nil
+	}
+	obj := access.HRServiceObject{InstanceID: u.store.Instance, EnterpriseID: u.enterprise.ID, EmploymentID: term.Employment, AssignmentID: term.Assignment, PersonID: term.Person, EmployerID: term.Employer, Revision: term.Source}
+	for _, action := range []string{access.HRServiceObjectRegister, access.HRServiceObjectTransfer, access.HRServiceObjectCorrect} {
+		d, err := u.guard.Decide(ctx, access.Intent{Kind: "hr-service-object", Action: action, EnterpriseID: u.enterprise.ID, HRServiceObject: &obj, Fields: []string{access.HRServiceAssignmentField}})
+		if err != nil {
+			return false, err
+		}
+		if d.Allowed && slices.Contains(d.ReadFields, access.HRServiceAssignmentField) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *Store) recordAwardService(ctx context.Context, u *unit, r awardRow) error {

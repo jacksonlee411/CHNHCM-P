@@ -9209,6 +9209,7 @@ export interface components {
             sourceVersion: string;
         };
         BonusBasis: {
+            serviceBasisToken?: string;
             service?: components["schemas"]["BonusServiceMonth"][];
             posts: components["schemas"]["BonusPost"][];
             assignmentId?: string;

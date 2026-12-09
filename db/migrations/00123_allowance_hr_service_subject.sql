@@ -39,5 +39,35 @@ CREATE TRIGGER immutable_allowance_hr_service BEFORE UPDATE OR DELETE ON compens
     FOR EACH ROW EXECUTE FUNCTION compensation.immutable_fact();
 GRANT SELECT,INSERT ON compensation.allowance_hr_service_subject TO chnhcm_app;
 
+-- A repriced FOLLOW part can retain its reason while its standard and sources are unavailable.
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION compensation.allowance_outbox_members(p_instance_id uuid, p_source_id uuid, p_version bigint, doc jsonb) RETURNS void
+LANGUAGE plpgsql  AS $$
+BEGIN
+ INSERT INTO compensation.allowance_event_quote_step (instance_id, source_id, version, step_ordinal, step)
+ SELECT p_instance_id, p_source_id, p_version, e3.pos, (e3.doc #>> '{}')
+ FROM jsonb_array_elements(nullif((doc#>'{original,appliedSteps}'),'null'::jsonb)) WITH ORDINALITY AS e3(doc,pos);
+ INSERT INTO compensation.allowance_event_part (instance_id, source_id, version, part_ordinal, part_from, part_until, assignment_id,
+   assignment_source, scope_version, plan_source, entitlement, mode, issue, quote_award_id, quote_revision, quote_plan_id,
+   quote_plan_revision, quote_rate_revision, quote_component_id, quote_currency, quote_frequency, quote_unit, quote_component_name,
+   quote_amount, has_quote_steps, quote_steps_count)
+ SELECT p_instance_id, p_source_id, p_version, e3.pos, (e3.doc#>>'{from}')::date, (e3.doc#>>'{until}')::date,
+   (e3.doc#>>'{assignmentId}')::uuid, (e3.doc#>>'{assignmentSource}')::uuid, nullif((e3.doc#>>'{scopeVersion}'),'')::uuid,
+   nullif((e3.doc#>>'{planSource}'),'')::uuid, (e3.doc#>>'{entitlement}'), (e3.doc#>>'{mode}'), (e3.doc#>>'{issue}'),
+   nullif((e3.doc#>>'{quote,awardId}'),'')::uuid, nullif((e3.doc#>>'{quote,revision}'),'')::uuid, nullif((e3.doc#>>'{quote,planId}'),
+   '')::uuid, nullif((e3.doc#>>'{quote,planRevision}'),'')::uuid, nullif((e3.doc#>>'{quote,rateRevision}'),'')::uuid,
+   nullif((e3.doc#>>'{quote,componentId}'),'')::uuid, (e3.doc#>>'{quote,currency}'), (e3.doc#>>'{quote,frequency}'),
+   (e3.doc#>>'{quote,unit}'), (e3.doc#>>'{quote,componentName}'), nullif((e3.doc#>>'{quote,amount}'),'')::numeric, CASE
+   WHEN (e3.doc#>'{quote,appliedSteps}') IS NULL THEN NULL WHEN jsonb_typeof((e3.doc#>'{quote,appliedSteps}'))='null' THEN false
+   ELSE true END, coalesce(jsonb_array_length(nullif((e3.doc#>'{quote,appliedSteps}'),'null'::jsonb)),0)
+ FROM jsonb_array_elements(nullif((doc#>'{parts}'),'null'::jsonb)) WITH ORDINALITY AS e3(doc,pos);
+ INSERT INTO compensation.allowance_part_quote_step (instance_id, source_id, version, part_ordinal, step_ordinal, step)
+ SELECT p_instance_id, p_source_id, p_version, e3.pos, e4.pos, (e4.doc #>> '{}')
+ FROM jsonb_array_elements(nullif((doc#>'{parts}'),'null'::jsonb)) WITH ORDINALITY AS e3(doc,pos)
+ CROSS JOIN LATERAL jsonb_array_elements(nullif((e3.doc#>'{quote,appliedSteps}'),'null'::jsonb)) WITH ORDINALITY AS e4(doc,pos);
+END
+$$;
+-- +goose StatementEnd
+
 -- +goose Down
 SELECT 1/0;

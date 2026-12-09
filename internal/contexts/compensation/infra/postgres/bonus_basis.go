@@ -95,7 +95,16 @@ func (s *Store) bonusRules(ctx context.Context, u *unit, p c.BonusPolicy) (r bon
 	return r, e
 }
 
-func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in c.BonusCommand) (b c.BonusBasis, e error) {
+func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in c.BonusCommand, adopted *bonusServiceSources) (b c.BonusBasis, e error) {
+	var sources bonusServiceSources
+	defer func() {
+		if e == nil && len(sources) > 0 {
+			b.ServiceBasisToken = sources.token()
+		}
+		if adopted != nil {
+			*adopted = sources
+		}
+	}()
 	if !f.ValidID(in.Person) {
 		return b, d.Invalid("personId", "请选择参评员工")
 	}
@@ -124,7 +133,7 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 		if err != nil {
 			return b, err
 		}
-		decision, err := s.planDecisionAt(ctx, rules.scope, post, cycle.Qualification)
+		decision, err := sources.evaluate(ctx, s, rules.scope, post, cycle.Qualification, "qualification")
 		if err != nil {
 			return b, err
 		}
@@ -202,7 +211,7 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 					return b, authErr
 				}
 			}
-			decision, err := s.planDecisionAt(ctx, rules.scope, post, day)
+			decision, err := sources.evaluate(ctx, s, rules.scope, post, day, "month_end")
 			if err != nil {
 				return b, err
 			}
