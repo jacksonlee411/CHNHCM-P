@@ -25,7 +25,9 @@
 
 ## 待启动计划
 
-当前登记为零。
+| 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
+| --- | --- | --- | --- |
+| [321 中国大陆薪酬 PeopleSoft 对标实施路线图](../../plans/321-mainland-payroll-peoplesoft-roadmap.md) | draft | not_started | 原位 |
 
 <a id="catalog-review"></a>
 
@@ -46,6 +48,7 @@
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
 | [144 业务管理单元与HR管理范围业务规则](../../specs/m02/144-business-unit-and-hr-management-area.md) | in_review | — | 原位 | [§1 业务管理单元、HR管理范围和HR管理子范围的产品名称 → 015](../015-terminology-naming.md#m02-management-scope-names) |
 | [224 薪酬与工资全流程页面原型图册](../../specs/m09/224-compensation-payroll-prototypes.md) | in_review | — | 原位 | — |
+| [321 中国大陆薪酬 PeopleSoft 对标实施路线图](../../plans/321-mainland-payroll-peoplesoft-roadmap.md) | draft | not_started | 原位 | — |
 
 <a id="catalog-closed"></a>
 

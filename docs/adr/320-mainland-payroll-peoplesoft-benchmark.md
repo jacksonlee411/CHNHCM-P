@@ -19,3 +19,23 @@
 M09 持有制度、个人核定及预算授予，M10 持有计薪采用、核算、工资累计、封存及工资单。M11 持有扣缴评估和所得确认，M12 持有参缴义务和工资实扣，M14 持有资金履行，M15 持有成本及过账。保留 Go 权威、显式适用范围、当前授权、准确原采用和不可变修订。PeopleSoft 的 SetID、维护审批、页面名称及客户扩展示例各按本项目已有合同判断。[领域合同](../architecture/220-compensation-payroll-architecture.md) · [后台维护](213-administrator-maintenance-and-effectivity.md) · [中国大陆责任与账本](../architecture/target/04-china-localization.md)
 
 每项差距记录对照对象、项目已有行为、缺少的办理结果、后果、主责及可复查的样例。优先级用于讨论投入顺序；实施范围、迁移和派工仍按现行路线图与各批授权办理。对照清单将核算与相邻系统、按需能力分别定位，便于以后按原编号复查。[缺口分析与复验条件](../verification/320-mainland-payroll-gap-assessment.md#priorities) · [逐项来源索引](../reference/320-mainland-payroll-coverage.csv) · [三阶段进度](../plans/223-compensation-payroll-roadmap.md#milestone-evidence)
+
+<a id="before-design"></a>
+
+## 4 每批在设计前对照实物
+
+每个批次在**画原型、确定项目字段、编写 Go 逻辑之前**，先从本地 PeopleSoft 的正常菜单追到本次涉及的组件、页面、字段及选项。用同一个样本查明谁可办、对象身份和所属范围、默认与生效条件、保存或运行改变了哪条事实、取消或更正后谁能查到原件。项目域维护者在现有对象合同的相应条款留以下四列，原型、实现及回归引用同一条款。跨域交接各自列出提供和采用的原件。[各批次及首批示例](../plans/321-mainland-payroll-peoplesoft-roadmap.md) · [业务对象与保存单位](../architecture/316-object-and-configuration-models.md#business-object-register)
+
+| PeopleSoft 原件 | 实际办理 | 项目采用 | 差异与辨别样例 |
+| --- | --- | --- | --- |
+| 版本、菜单、组件/页面、原字段和选项的中英文名、合成样本键、来源位置 | 角色、前置、单位或粒度、取值日、动作、结果与证据层级 | 已有词条或拟用首选名、领域及正常入口、沿用的对象关系和行为 | 逐项说明沿用什么、改变什么、为什么，给出能区别两种做法的预期结果及复验去向 |
+
+实机只见搜索或运行控制页时，先补查有权限的合成样本，分别记录页面所见、实际保存和运行结果。版本没有该能力或本机不能复现时，写明已查的最近组件、具体缺项、对应版本的 PeopleBooks 章节及可证明的范围。未取得的原文字样标待查。CubeBox 提供既有对照和反例，地区和期间的税费口径取自相应主管部门。评审者据此逐项检查设计，实施后再从项目正常入口查实际结果。[本机实查授权](../guides/134-parallel-development-baseline.md#local-peoplesoft-validation) · [已有实物证据](../verification/320-mainland-payroll-review.md#native)
+
+<a id="source-names"></a>
+
+## 5 首选名称与来源原名
+
+**业务含义一致、原名符合项目规范且项目尚无首选名时，优先沿用 PeopleSoft 原名。已有首选名时统一使用项目名称，并保留 PeopleSoft 中英文原名供检索。** 首选中文名称依 015 维护。英文名、官方中文原名、组件标识和别名各留其位；同一个词若指向不同对象、金额或动作，在各自对象合同写明定义、单位、保存者和办理后果。一项源功能由多个域承接时逐项映射，现有词条改名保留稳定 ID、历史别名及原引用。[015 命名规则](../governance/015-terminology-naming.md) · [17 术语表](../architecture/target/17-terminology-glossary.md)
+
+例如本机任职页的「薪资组」及英文 `Pay Group` 已登记为「工资组」的别名，目录、页面和合同统一用首选名。扣款的「按本期实扣额转」与「按应扣额转，付款方垫付差额」须分别解释当期和次期应转。菜单、按钮及提示按 012/514 对齐同一动作的后果，字段与对象的特有差异写回所属合同。产品金额、日期、状态和权限由 Go 按本项目合同判断。[工资组词条](../architecture/target/17-terminology-glossary.md#term-m10-payrollgroup) · [扣款样例](../specs/m09/prototype/320-mainland-payroll.html#deduction) · [共享动作](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-actions) · [跨对象差异](../governance/514-cross-object-standardization.md)
