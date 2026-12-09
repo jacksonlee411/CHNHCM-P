@@ -48,6 +48,8 @@
 
 ## M09 薪酬体系配置设计
 
+中国大陆薪酬以 PeopleSoft 为功能基准。查[对标决定](../adr/320-mainland-payroll-peoplesoft-benchmark.md)、[分项缺口与核算样例](../verification/320-mainland-payroll-gap-assessment.md)和[缺口场景交互原型](m09/prototype/320-mainland-payroll.html)。
+
 [薪酬体系配置业务方案与制度样例](m09/211-compensation-configuration.md) · [后台页面与交互设计](m09/212-compensation-configuration-pages.md) · [可点击桌面原型](m09/prototype/compensation-configuration.html) · [设计及实施路线图](../archive/plans/210-compensation-configuration-roadmap.md)
 
 ## M09 员工首次定薪与按日调薪

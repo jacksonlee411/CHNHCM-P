@@ -5573,6 +5573,37 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-320",
+      "title": "中国大陆薪酬与 PeopleSoft 的功能对标",
+      "path": "docs/adr/320-mainland-payroll-peoplesoft-benchmark.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "薪酬领域与集成维护者",
+      "owner": null,
+      "status": "active",
+      "type": "decision",
+      "modules": [
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M14",
+        "M15"
+      ],
+      "scope": "中国大陆薪酬功能以 PeopleSoft 为比较基准，界定产品取舍、差距和对标证据的适用范围。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-09",
+        "reviewer": "独立项目评审代理 review320（未参与编写与整改）",
+        "scope": "本地 PeopleSoft、CubeBox 对标和大陆规则口径，以及逐项差距、责任、优先次序和合成原型的复验条件。",
+        "result": "accepted",
+        "evidence": "docs/verification/320-mainland-payroll-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-227",
       "title": "薪酬与适用配置二十五列关系化实施计划",
       "path": "docs/archive/plans/227-compensation-relations.md",
@@ -35902,6 +35933,86 @@
         ],
         "limitations": [
           "4380 原址的实际升级、旧工资单及新功能复验由 C 在 #117 留下原号。"
+        ]
+      },
+      {
+        "path": "docs/verification/320-mainland-payroll-gap-assessment.md",
+        "related_documents": [
+          "CHNHCM-320",
+          "CHNHCM-220",
+          "CHNHCM-221",
+          "CHNHCM-222",
+          "CHNHCM-223",
+          "CHNHCM-224"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "e21faf353e8957021a88738f15f2f218e49cb4d3",
+        "working_tree": "dirty",
+        "change_description": "依据用户的大陆薪酬对标决定，沿三类来源复核工资与薪酬制度，按大陆办理任务比对现行切片、目标和合同差距。",
+        "environment": "X1 Carbon 的 P 主线、HR91DMO 9.1、固定 CubeBox 离线原型、Oracle PeopleBooks 和大陆发文机关正文。",
+        "scope": "对照薪标及个人核定、周期激励、核算规则、输入、追溯、税费、工资单、支付、过账、预算与相邻接口。",
+        "purpose": "assessment",
+        "conclusion": "9 个组件现场复核并映射 217 项源目录条目。现有定薪、工资归组及封存有分项实证，优先补大陆税费自动计算、整组运行和逐笔履行对账。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "将 CubeBox 008 原目录的 217 个能力 ID、名称、关联观察层级与 20 组项目对照复核。",
+            "result": "passed",
+            "evidence": "docs/reference/320-mainland-payroll-coverage.csv"
+          },
+          {
+            "check": "核对本机职务、规则、登记与工资的历史结果，以及 CubeBox 原型和两种奖金计税方法的适用条件。",
+            "result": "passed",
+            "evidence": "docs/verification/320-mainland-payroll-review.md"
+          }
+        ],
+        "limitations": [
+          "9.1 的历史工资仅证明该实例的配置和结果。地区参数与客户化实验在报告内限定期间和适用条件。"
+        ]
+      },
+      {
+        "path": "docs/verification/320-mainland-payroll-review.md",
+        "related_documents": [
+          "CHNHCM-320",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "e21faf353e8957021a88738f15f2f218e49cb4d3",
+        "working_tree": "dirty",
+        "change_description": "登记本轮实机读取、来源原件核查、离线原型浏览器验证和独立评审。",
+        "environment": "X1 Carbon 的本地 HRMS 9.1、Edge、离线 CubeBox 固定提交、P 仓和 Chromium。",
+        "scope": "实机取证条件、三个合成场景、两种第三方划转、源码与原型的证据层级以及独立审阅。",
+        "purpose": "review",
+        "conclusion": "三轮方案独评，首发重大 1、普通 8，全部经独立复核关闭，末两轮无重大。九个本机组件为只读观察，三场景原型已复查。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "首轮独立评审指出按应扣额转款时垫付与后续回收缺失。",
+            "result": "failed",
+            "evidence": "docs/verification/320-mainland-payroll-review.md"
+          },
+          {
+            "check": "在 1440×900 常规视口及 1280×900 窗口原生 200% 核对固定样例、键盘切换与历史返回。",
+            "result": "passed",
+            "evidence": "docs/verification/320-mainland-payroll-review.md"
+          },
+          {
+            "check": "独立复核本机九个组件、108 的 96 份原件、008 的 217 条，以及 CubeBox 五组 24 个用例。",
+            "result": "passed",
+            "evidence": "docs/verification/320-mainland-payroll-review.md"
+          },
+          {
+            "check": "第三轮重审四份冻结候选及二轮整改，末两轮无重大。",
+            "result": "passed",
+            "evidence": "docs/verification/320-mainland-payroll-review.md"
+          }
+        ],
+        "limitations": [
+          "本轮交付对标文档与合成原型，P 仓产品运行状态引用其各自实测记录。"
         ]
       },
       {
