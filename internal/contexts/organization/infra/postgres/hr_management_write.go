@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/organization/domain"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -44,7 +45,7 @@ func (s *Store) lockHRManagementRequest(ctx context.Context, u *unit, key string
 
 // Confirmation and late delivery serialize on the original subject/request key.
 func (s *Store) HRManagementConfirm(ctx context.Context, c f.Credentials, key string) (out org.HRManagementResolution, err error) {
-	err = s.catalogTransaction(ctx, c, true, func(ctx context.Context, u *unit, ent string) error {
+	err = s.catalogWithPurpose(ctx, c, true, access.HRServiceCatalogRead, func(ctx context.Context, u *unit, ent string) error {
 		if e := s.lockHRManagementRequest(ctx, u, key); e != nil {
 			return e
 		}
@@ -54,6 +55,17 @@ func (s *Store) HRManagementConfirm(ctx context.Context, c f.Credentials, key st
 			return nil
 		}
 		if !errors.Is(e, pgx.ErrNoRows) {
+			return e
+		}
+		var closed bool
+		if e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.hr_management_request_closure WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)`, s.Instance, u.guard.Principal().ID, key).Scan(&closed); e != nil {
+			return e
+		}
+		if closed {
+			out.Outcome = "not_applied"
+			return nil
+		}
+		if e = access.RequireHRServiceCatalog(ctx, u.guard, ent, access.HRServiceCatalogMaintain); e != nil {
 			return e
 		}
 		_, e = u.tx.Exec(ctx, `INSERT INTO organization.hr_management_request_closure(instance_id,subject_id,request_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, s.Instance, u.guard.Principal().ID, key)

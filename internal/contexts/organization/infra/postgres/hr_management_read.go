@@ -28,15 +28,18 @@ func catalogUnavailable() error {
 }
 
 func (s *Store) catalogTransaction(ctx context.Context, c f.Credentials, write bool, fn func(context.Context, *unit, string) error) error {
+	action := access.HRServiceCatalogRead
+	if write {
+		action = access.HRServiceCatalogMaintain
+	}
+	return s.catalogWithPurpose(ctx, c, write, action, fn)
+}
+func (s *Store) catalogWithPurpose(ctx context.Context, c f.Credentials, write bool, action string, fn func(context.Context, *unit, string) error) error {
 	return s.withUnit(ctx, c, write, func(u *unit) error {
 		ctx = dbtx.With(u.guard.Bind(ctx), u.tx)
 		ent, err := s.ManagementEnterpriseID(ctx)
 		if err != nil {
 			return err
-		}
-		action := access.HRServiceCatalogRead
-		if write {
-			action = access.HRServiceCatalogMaintain
 		}
 		if err = access.RequireHRServiceCatalog(ctx, u.guard, ent, action); err != nil {
 			return err
