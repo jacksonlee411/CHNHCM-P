@@ -8427,7 +8427,6 @@ export interface components {
         AllowanceCommand: {
             /** Format: uuid */
             allowanceId?: string;
-            /** Format: uuid */
             expectedVersion?: string;
             /** Format: uuid */
             planId: string;
@@ -8463,6 +8462,7 @@ export interface components {
             appliedSteps: string[];
         };
         AllowanceDecision: {
+            editVersion?: string;
             hrService?: components["schemas"]["HRServiceFact"];
             /** Format: uuid */
             allowanceId: string;

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -55,6 +56,13 @@ func (s *Store) allowanceChoices(ctx context.Context, u *unit, plan app.PlanStat
 func (s *Store) allowancePlanFields(ctx context.Context, u *unit) (bool, error) {
 	g, e := u.decision(ctx, "compplan.read", nil)
 	return g.Allowed && has(g.ReadFields, "scope") && has(g.ReadFields, "components") && has(g.ReadFields, "amount") && has(g.ReadFields, "name"), e
+}
+
+// This token tracks changes to the whole allowance without exposing the
+// revision ID of a period that the operator may not have permission to read.
+func allowanceEditVersion(lastRevision string) string {
+	digest := sha256.Sum256([]byte(lastRevision))
+	return hex.EncodeToString(digest[:])
 }
 
 func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day string) (out c.AllowanceView, err error) {
@@ -157,13 +165,21 @@ func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day stri
 			slices.SortStableFunc(out.Choices, func(a, b c.AllowanceChoice) int { return compareRank(a.RecommendationRank, b.RecommendationRank) })
 		}
 		history := rights.CanRead("history")
-		rows, e := u.tx.Query(ctx, `SELECT compensation.allowance_decision(r) FROM compensation.allowance_revision r JOIN compensation.allowance a ON (r.instance_id,r.source_id)=(a.instance_id,a.id)
+		rows, e := u.tx.Query(ctx, `SELECT compensation.allowance_decision(r),
+first_value(r.id) OVER (PARTITION BY r.source_id ORDER BY r.ordinal DESC)::text
+FROM compensation.allowance_revision r JOIN compensation.allowance a ON (r.instance_id,r.source_id)=(a.instance_id,a.id)
 WHERE a.instance_id=$1 AND a.person_id=$2 AND (a.term_id IS NULL OR a.term_id=$3)
 ORDER BY CASE WHEN NOT $4::boolean THEN r.from_date END DESC,r.ordinal DESC`, s.Instance, term.Person, id, history)
 		if e != nil {
 			return e
 		}
-		records, e := pgx.CollectRows(rows, pgx.RowTo[c.AllowanceDecision])
+		records, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (c.AllowanceDecision, error) {
+			var v c.AllowanceDecision
+			var lastRevision string
+			err := row.Scan(&v, &lastRevision)
+			v.EditVersion = allowanceEditVersion(lastRevision)
+			return v, err
+		})
 		if e != nil {
 			return e
 		}
@@ -187,6 +203,9 @@ ORDER BY CASE WHEN NOT $4::boolean THEN r.from_date END DESC,r.ordinal DESC`, s.
 			}
 			if history && !other.CanRead("history") {
 				continue
+			}
+			if !out.CanWrite || !rights.MayWriteAllowance(v.Quote.Plan) || !other.MayWriteAllowance(v.Quote.Plan) {
+				v.EditVersion = ""
 			}
 			if !fields {
 				v.Subjects = nil
@@ -325,17 +344,28 @@ func (s *Store) SaveAllowance(ctx context.Context, cred f.Credentials, id, key s
 				return d.Conflict()
 			}
 		}
+		if e := u.lock(ctx, "allowance/entitlement/"+s.Instance+"/"+term.Person+"/"+in.Component); e != nil {
+			return e
+		}
 		var previous c.AllowanceDecision
 		if in.Source != "" {
-			e = u.tx.QueryRow(ctx, `SELECT compensation.allowance_decision(r) FROM compensation.allowance a JOIN compensation.allowance_revision r ON (a.instance_id,a.id)=(r.instance_id,r.source_id)
-WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND (a.term_id IS NULL OR a.term_id=$5) ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, in.Source, term.Person, in.Component, id).Scan(&previous)
+			var lastRevision string
+			// Use the segment in effect on the requested date for the original
+			// payer and amount. A first backfill uses the earliest known segment.
+			e = u.tx.QueryRow(ctx, `SELECT compensation.allowance_decision(r),
+first_value(r.id) OVER (ORDER BY r.ordinal DESC)::text
+FROM compensation.allowance a JOIN compensation.allowance_revision r ON (a.instance_id,a.id)=(r.instance_id,r.source_id)
+WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND (a.term_id IS NULL OR a.term_id=$5)
+ORDER BY (r.from_date<=$6::date) DESC,
+CASE WHEN r.from_date<=$6::date THEN r.from_date END DESC,
+r.from_date ASC,r.ordinal DESC LIMIT 1`, s.Instance, in.Source, term.Person, in.Component, id, in.From).Scan(&previous, &lastRevision)
 			if errors.Is(e, pgx.ErrNoRows) {
 				return unavailable()
 			}
 			if e != nil {
 				return e
 			}
-			if previous.Revision != in.Expected {
+			if in.Expected != lastRevision && in.Expected != allowanceEditVersion(lastRevision) {
 				return d.Conflict()
 			}
 			if i < 0 || in.Withdraw {
@@ -391,9 +421,6 @@ WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND 
 			if s.Scopes.Evaluate(scope, facts).Status != "ELIGIBLE" {
 				return d.Invalid("payAssignment", "发薪任职不符合所选日期的计划适用条件")
 			}
-		}
-		if e := u.lock(ctx, "allowance/entitlement/"+s.Instance+"/"+term.Person+"/"+in.Component); e != nil {
-			return e
 		}
 		amount := choice.Standard
 		switch {

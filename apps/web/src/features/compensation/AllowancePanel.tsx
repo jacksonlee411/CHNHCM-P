@@ -155,7 +155,7 @@ export function AllowancePanel({
       componentId: prior?.quote.componentId || '',
       planRevision: prior?.quote.planRevision || '',
       allowanceId: prior?.allowanceId,
-      expectedVersion: prior ? head?.revision : undefined,
+      expectedVersion: prior?.editVersion ?? (prior ? head?.revision : undefined),
       from: action === 'correct' ? prior!.from : day,
       validThrough: prior?.until ? dayBefore(prior.until) : undefined,
       mode: prior?.mode || 'FIXED',

@@ -16886,7 +16886,7 @@ components:
       required: [planId, componentId, planRevision, payAssignment, from, mode]
       properties:
         allowanceId: {type: string, format: uuid}
-        expectedVersion: {type: string, format: uuid}
+        expectedVersion: {type: string}
         planId: {type: string, format: uuid}
         componentId: {type: string, format: uuid}
         planRevision: {type: string, format: uuid}
@@ -16918,6 +16918,7 @@ components:
       additionalProperties: false
       required: [allowanceId, revision, from, entitlement, mode, payAssignment, assignmentSource, planSource, scopeVersion, subjects, quote, operator, recordedAt]
       properties:
+        editVersion: {type: string}
         hrService: {$ref: '#/components/schemas/HRServiceFact'}
         allowanceId: {type: string, format: uuid}
         revision: {type: string, format: uuid}
