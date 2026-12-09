@@ -250,8 +250,12 @@ export async function returnBelowHeader(page: Page) {
   await page.goBack();
   await expect(row).toBeFocused();
   console.log(JSON.stringify({ key: 'quota', before, firstReturn: await scrollPosition(page), start, firstGeometry: await geometry() }));
-  await expect.poll(geometry).toMatchObject({ hit: true });
-  await expect.poll(async () => (await geometry()).gap).toBeGreaterThanOrEqual(0);
+  // The former offset now hides the name. Restoring the closest clickable
+  // position puts it at the header edge, within one rounded CSS pixel.
+  await expect.poll(async () => {
+    const { hit, gap } = await geometry();
+    return hit && gap >= 0 && gap <= 1;
+  }, { message: '原行应紧贴固定表头下沿且能点击' }).toBe(true);
   const after = await scrollPosition(page);
   expect(after.grid).toBeLessThan(before.grid);
   const returned = await geometry();
