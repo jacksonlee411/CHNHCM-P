@@ -93,7 +93,7 @@ func (m *manager) grantRows(subjects []string, kind, version string) ([]access.M
 			g.State = "revoked"
 		case g.Until != nil && !now.Before(*g.Until):
 			g.State = "expired"
-		case r.Disabled || r.Inactive || s.Disabled || f.Disabled || m.roleUnavailable(r):
+		case r.Disabled || r.Inactive || s.Disabled || f.Disabled || m.roleUnavailable(r, now.In(foundation.Shanghai).Format(time.DateOnly)):
 			g.State = "disabled"
 		case !startsOnIssue && g.From != nil && now.Before(*g.From):
 			g.State = "future"

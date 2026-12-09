@@ -185,7 +185,7 @@ func (m *manager) versionImpact(d access.Definition, q access.ManagementQuery) (
 		if visible {
 			l := x.limit
 			state := "active"
-			if x.inactive || m.roleUnavailable(m.versions[definitionKey{"role", l.Role}]) {
+			if x.inactive || m.roleUnavailable(m.versions[definitionKey{"role", l.Role}], m.today) {
 				state = "disabled"
 			}
 			impact.Mandates++

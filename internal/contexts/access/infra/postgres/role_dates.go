@@ -291,11 +291,11 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 	return role, err
 }
 
-func (m *manager) roleUnavailable(d access.Definition) bool {
+func (m *manager) roleUnavailable(d access.Definition, day string) bool {
 	if _, ok := m.schedules[d.DefinitionID]; !ok {
 		return false
 	}
-	current, ok := m.roleAt(d.DefinitionID, m.today)
+	current, ok := m.roleAt(d.DefinitionID, day)
 	return !ok || current.Inactive || current.Disabled
 }
 

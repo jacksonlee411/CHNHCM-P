@@ -52,7 +52,7 @@ func (m *manager) mandateState(d access.Mandate, now time.Time) string {
 		return "revoked"
 	case d.Limit.Until != nil && !now.Before(*d.Limit.Until):
 		return "expired"
-	case r.Disabled || r.Inactive || m.roleUnavailable(r) || s.Disabled || f.Disabled:
+	case r.Disabled || r.Inactive || m.roleUnavailable(r, now.In(foundation.Shanghai).Format(time.DateOnly)) || s.Disabled || f.Disabled:
 		return "disabled"
 	default:
 		return "active"
