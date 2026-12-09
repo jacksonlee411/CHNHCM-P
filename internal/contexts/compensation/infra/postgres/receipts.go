@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	"chnhcm.local/chnhcm/internal/foundation"
@@ -82,25 +83,54 @@ func finishReceipt[T any](ctx context.Context, u *unit, instance string, owner c
 }
 
 func receiptResult(ctx context.Context, u *unit, entity commandOwner, r storedReceipt) (c.Receipt, error) {
-	grant, err := u.requireObjectRead(ctx, entity)
-	if err != nil {
-		return c.Receipt{}, err
-	}
-	if r.OriginalSource != "" {
-		history, e := u.decision(ctx, entity.permission+".history.read", nil)
-		if e != nil {
-			return c.Receipt{}, e
+	var grant access.Decision
+	var err error
+	if r.ObjectID == "" || r.Failure != nil {
+		grant, err = u.requireObjectRead(ctx, entity)
+	} else {
+		fact := u.sourceFact(entity.permission, r.ObjectID, r.BusinessAt, r.Version, r.RecordID, r.Revision)
+		if r.OriginalSource != "" {
+			fact.SourceVersion = r.OriginalSource
 		}
-		r.OpenOriginal = history.Allowed
-		if !history.Allowed {
-			r.OriginalSource = ""
-		}
-		if r.Applicable != nil {
-			r.Applicable.Open = history.Allowed
-			if !history.Allowed {
-				r.Applicable.SourceVersion = ""
+		if !fact.Valid(u.guard.Principal().InstanceID) {
+			// Older receipts can omit the business date. Recover it from their own revision.
+			table, owner := "plan", "plan_id"
+			if entity == rateCommands {
+				table, owner = "grade_rate", "rate_id"
+			}
+			err = u.tx.QueryRow(ctx, "SELECT start_date::text FROM compensation."+table+"_revision WHERE instance_id=$1 AND "+owner+"=$2 AND record_id=$3 AND revision=$4", u.guard.Principal().InstanceID, r.ObjectID, r.RecordID, r.Revision).Scan(&fact.BusinessAt)
+			if err != nil {
+				return c.Receipt{}, err
 			}
 		}
+		grant, err = u.sourceRead(ctx, fact, false)
+		if err == nil && !grant.Allowed {
+			err = unavailable()
+		}
+		if err == nil && r.OriginalSource != "" {
+			h, e := u.sourceRead(ctx, fact, true)
+			if e != nil {
+				return c.Receipt{}, e
+			}
+			r.OpenOriginal = h.Allowed
+			if !h.Allowed {
+				r.OriginalSource = ""
+			}
+			if r.Applicable != nil {
+				a := r.Applicable
+				h, e = u.sourceRead(ctx, u.sourceFact(entity.permission, r.ObjectID, a.BusinessAt, a.SourceVersion, a.RecordID, a.Revision), true)
+				if e != nil {
+					return c.Receipt{}, e
+				}
+				a.Open = h.Allowed
+				if !a.Open {
+					a.SourceVersion = ""
+				}
+			}
+		}
+	}
+	if err != nil {
+		return c.Receipt{}, err
 	}
 	if !has(grant.ReadFields, "effectiveDate") {
 		r.BusinessAt, r.Applicable = "", nil
@@ -118,7 +148,7 @@ func (s *Store) lookupReceipt(ctx context.Context, cred foundation.Credentials, 
 		return out, unavailable()
 	}
 	err = s.within(ctx, cred, resolve, func(ctx context.Context, u *unit) error {
-		if _, e := u.requireObjectRead(ctx, entity); e != nil {
+		if e := u.sourceEntry(ctx, entity.permission); e != nil {
 			return e
 		}
 		if resolve {
@@ -130,6 +160,9 @@ func (s *Store) lookupReceipt(ctx context.Context, cred foundation.Credentials, 
 		if errors.Is(e, pgx.ErrNoRows) {
 			if !resolve {
 				return unavailable()
+			}
+			if _, e := u.requireObjectRead(ctx, entity); e != nil {
+				return e
 			}
 			out = c.Receipt{SubmissionID: id, Outcome: "not_applied"}
 			raw, e := json.Marshal(storedReceipt{Receipt: out})

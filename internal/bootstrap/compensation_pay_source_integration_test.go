@@ -15,13 +15,16 @@ func TestCompensationPaySourceConsumer319(t *testing.T) {
 	const day = "2026-12-16"
 	admin, clerk := p.x.h.b, p.clerk
 	get := func(path string, status int) planBody { t.Helper(); return clerk.call("GET", path, nil, "", status) }
-	grant := func(kind, id, action string, fields ...string) string {
+	issue := func(subject, kind, id, action string, fields ...string) string {
 		t.Helper()
 		name := action + " " + fields[0]
 		role := p.cmd(p.root, access.ManagementCommand{Operation: "role.add", Version: &access.Definition{Kind: "role", EffectiveOn: "1900-01-01", Name: name, Actions: []string{action}},
 			NewScope:  &access.Definition{Kind: "scope", Name: name, TargetKind: kind, TargetID: id},
 			NewFields: &access.Definition{Kind: "fields", Name: name, Read: fields}}, 200)["target"].(string)
-		return p.cmd(p.root, access.ManagementCommand{Operation: "grant.issue", Role: role, ConfigID: role, Subject: p.account, Source: "duty"}, 200)["target"].(string)
+		return p.cmd(p.root, access.ManagementCommand{Operation: "grant.issue", Role: role, ConfigID: role, Subject: subject, Source: "duty"}, 200)["target"].(string)
+	}
+	grant := func(kind, id, action string, fields ...string) string {
+		return issue(p.account, kind, id, action, fields...)
 	}
 	revoke := func(id string) {
 		t.Helper()
@@ -72,6 +75,26 @@ func TestCompensationPaySourceConsumer319(t *testing.T) {
 	if rr["minimum"] != "7000.00" || rr["maximum"] != "12000.00" || rr["guidance"] != nil || rr["grade"] != nil {
 		t.Fatal(rr)
 	}
+	labelGrant := grant("graderate", rate, "graderate.read", "gradeId")
+	labelled := get(rates210+"/"+rate, 200)["record"].(planBody)
+	if labelled["grade"].(planBody)["name"] == nil || labelled["adopted"] != nil {
+		t.Fatal("仅获职级现名时须保留名称并裁去原采用", labelled)
+	}
+	revoke(labelGrant)
+	nameGrant := grant("compplan", p.b, "compplan.read", "name")
+	page := get(plans210+"?page=1&pageSize=1", 200)
+	if page["total"] != float64(2) || page["items"].([]any)[0].(planBody)["id"] != p.b {
+		t.Fatal("未授编码参与排序", page)
+	}
+	matches := get(plans210+"?q=制度", 200)
+	if matches["total"] != float64(1) || matches["items"].([]any)[0].(planBody)["id"] != p.b {
+		t.Fatal("混用了两份计划的字段", matches)
+	}
+	next := get(plans210+"/"+p.b+"/navigation?direction=next", 200)
+	if next["targetId"] != p.a {
+		t.Fatal("相邻项与裁剪后列表不一致", next)
+	}
+	revoke(nameGrant)
 	path := payPath(p.secondary)
 	ctx := path + "/context?businessAt=" + day + "&action=ADJUST&planId="
 	if v := get(ctx+p.b, 200); v["candidateCount"] != float64(1) || v["selectedBasis"] != nil {
@@ -110,4 +133,15 @@ func TestCompensationPaySourceConsumer319(t *testing.T) {
 		}
 	}
 	get(planPath, 404)
+	// The author keeps this one plan's original receipt after losing enterprise-wide reads.
+	request := foundation.NewID()
+	owned := admin.call("POST", plans210, newPlan210("OWNED-319", planBody{"mode": "ENTERPRISE"}, fixed210("FIX", "津贴", "300", "MONTH")), request, 200)
+	p.x.h.f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND scope_kind='enterprise' AND action IN ('compplan.read','compplan.history.read')", admin.subject)
+	issue(admin.subject, "compplan", owned["objectId"].(string), "compplan.read", "code")
+	issue(admin.subject, "compplan", owned["objectId"].(string), "compplan.history.read", "code")
+	got := admin.call("GET", "/api/v1/compensation/plan-receipts/"+request, nil, "", 200)
+	if got["objectId"] != owned["objectId"] || got["openOriginal"] != true || got["businessAt"] != nil {
+		t.Fatal("原提交人的逐计划回执不符", got)
+	}
+
 }

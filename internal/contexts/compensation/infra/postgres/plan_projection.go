@@ -56,6 +56,7 @@ func (s *Store) scopeView(ctx context.Context, u *unit, policy cfg.Policy, histo
 			grant, e = u.sourceRead(ctx, fact, false)
 			if e == nil && historical {
 				ha, e = u.sourceRead(ctx, fact, true)
+				grant = ha
 			}
 		} else {
 			grant, e = u.decision(ctx, sourcePermission(member.Dimension), nil)
@@ -280,14 +281,17 @@ func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d
 		fields = hist.ReadFields
 	}
 	dated := planDates && has(fields, "effectiveDate")
-	visible := visibility{fields: fields}
-	if !has(v.fields, "amount") {
-		visible.fields = nil
-		if dated {
-			visible.fields = []string{"effectiveDate"}
+	visible := func(fields []string) visibility {
+		if !has(v.fields, "amount") {
+			if planDates && has(fields, "effectiveDate") {
+				return visibility{fields: []string{"effectiveDate"}}
+			}
+			return visibility{}
 		}
-	} else if !planDates {
-		visible.fields = slices.DeleteFunc(slices.Clone(fields), func(k string) bool { return k == "effectiveDate" })
+		if !planDates {
+			fields = slices.DeleteFunc(slices.Clone(fields), func(k string) bool { return k == "effectiveDate" })
+		}
+		return visibility{fields: fields}
 	}
 	if mode == planOriginal || !read.Allowed || !dated {
 		// The saved reference identifies the grade even when its changing rate
@@ -312,7 +316,7 @@ func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d
 		}
 		if mode == planOriginal && hist.Allowed {
 			out.Open, out.BusinessAt = true, out.Adopted.BusinessAt
-			record := visible.record(d.RateKey{GradeID: link.GradeID}, rec, until)
+			record := visible(fields).record(d.RateKey{GradeID: link.GradeID}, rec, until)
 			out.Record = &record
 		}
 		return out, nil
@@ -324,7 +328,16 @@ func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d
 	}
 	out.Open = true
 	periodAt := func(from string) (c.PlanRatePeriod, error) {
-		part := c.PlanRatePeriod{From: from}
+		r := state.Records[state.Records.MaintenanceIndex(from)]
+		g, e := u.recordFields(ctx, "graderate", link.RateID, from, r.ID, r.Revision, false)
+		if e != nil {
+			return c.PlanRatePeriod{}, e
+		}
+		part := c.PlanRatePeriod{}
+		if !has(g.ReadFields, "effectiveDate") {
+			return part, nil
+		}
+		part.From = from
 		if pos := state.Records.ApplicableAt(from); pos >= 0 {
 			r := state.Records[pos]
 			var e error
@@ -332,7 +345,7 @@ func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d
 			if e != nil {
 				return part, e
 			}
-			record := visible.record(state.Key, r, state.Records.Period(pos).Until)
+			record := visible(g.ReadFields).record(state.Key, r, state.Records.Period(pos).Until)
 			part.Record = &record
 		}
 		return part, nil
@@ -342,7 +355,7 @@ func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d
 		if e != nil {
 			return out, e
 		}
-		out.BusinessAt, out.Name, out.Code, out.Record = day, part.Name, part.Code, part.Record
+		out.BusinessAt, out.Name, out.Code, out.Record = part.From, part.Name, part.Code, part.Record
 		return out, nil
 	}
 	for from := day; from != ""; {
@@ -353,6 +366,10 @@ func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d
 		part, e := periodAt(from)
 		if e != nil {
 			return out, e
+		}
+		if part.From == "" {
+			out.Periods = nil
+			return out, nil
 		}
 		part.EndInclusive = lastApplicableDay(next, declaredEnd)
 		out.Periods = append(out.Periods, part)

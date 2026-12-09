@@ -16,8 +16,8 @@ import (
 )
 
 type visibility struct {
-	fields                             []string
-	gradeName, gradeCode, gradeHistory bool
+	fields                                        []string
+	gradeName, gradeCode, gradeHistory, gradeDate bool
 }
 
 func (u *unit) visibility(ctx context.Context, history bool) (visibility, error) {
@@ -69,6 +69,7 @@ func (u *unit) rateView(ctx context.Context, fields []string, grade string, orig
 			return v, e
 		}
 		v.gradeHistory = has(h.ReadFields, "name")
+		v.gradeDate = has(h.ReadFields, "effectiveDate") && has(fields, "effectiveDate")
 	}
 	return v, nil
 }
@@ -101,7 +102,12 @@ func (v visibility) record(key d.RateKey, r d.Record[d.RateTerms], until string)
 		if v.gradeCode {
 			result.Grade.Code = g.Code
 		}
-		result.Adopted = &c.Reference{Open: v.gradeHistory, BusinessAt: g.BusinessAt, SourceVersion: g.Source, RecordID: g.Record, Revision: g.Revision}
+		if v.gradeHistory {
+			result.Adopted = &c.Reference{Open: true, SourceVersion: g.Source, RecordID: g.Record, Revision: g.Revision}
+			if v.gradeDate {
+				result.Adopted.BusinessAt = g.BusinessAt
+			}
+		}
 	}
 	return result
 }
@@ -205,11 +211,12 @@ func (s *Store) ListRates(ctx context.Context, cred foundation.Credentials, q c.
 		if q.GradeID != "" && !foundation.ValidID(q.GradeID) {
 			return d.Invalid("gradeId", "请选择有效职级")
 		}
-		rows, e := u.tx.Query(ctx, `SELECT r.id::text,r.head::text,r.grade_id::text,r.currency,r.frequency,r.unit,r.places,pub.id::text,compensation.grade_rate_record(v),coalesce(p.until_date::text,''),
+		rows, e := u.tx.Query(ctx, `SELECT r.id::text,r.head::text,r.grade_id::text,r.currency,r.frequency,r.unit,r.places,coalesce(pub.id,CASE WHEN NOT p.active THEN r.head END)::text,p.record_id::text,p.revision::text,p.start_date::text,
+		v.form,v.grade_business_at::text,v.grade_source_version::text,v.grade_record_id::text,v.grade_revision::text,v.grade_name,v.grade_code,coalesce(p.until_date::text,''),
 		CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active AND p.valid_period @> $3::date THEN 'ACTIVE' ELSE 'INACTIVE' END
 		FROM compensation.grade_rate r JOIN LATERAL (SELECT p.* FROM compensation.grade_rate_period p WHERE p.instance_id=r.instance_id AND p.rate_id=r.id ORDER BY (p.start_date <= $3::date) DESC, CASE WHEN p.start_date <= $3::date THEN p.start_date END DESC, p.start_date LIMIT 1) p ON true
 		JOIN compensation.grade_rate_revision v ON (v.instance_id,v.rate_id,v.record_id,v.revision)=(p.instance_id,p.rate_id,p.record_id,p.revision)
-		JOIN compensation.grade_rate_version pub ON (pub.instance_id,pub.rate_id,pub.record_id,pub.revision)=(p.instance_id,p.rate_id,p.record_id,p.revision) AND pub.action<>'DELETE'
+		LEFT JOIN compensation.grade_rate_version pub ON (pub.instance_id,pub.rate_id,pub.record_id,pub.revision)=(p.instance_id,p.rate_id,p.record_id,p.revision) AND pub.action<>'DELETE'
 		WHERE r.instance_id=$1 AND r.enterprise_id=$2 ORDER BY r.id`, s.Instance, u.enterprise.ID, u.today)
 		if e != nil {
 			return e
@@ -220,11 +227,8 @@ func (s *Store) ListRates(ctx context.Context, cred foundation.Credentials, q c.
 			source, until, status string
 		}
 		entries, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (x entry, err error) {
-			var raw []byte
-			k := &x.state.Key
-			if err = r.Scan(&x.state.ID, &x.state.Version, &k.GradeID, &k.Currency, &k.Frequency, &k.Unit, &x.state.Places, &x.source, &raw, &x.until, &x.status); err == nil {
-				err = json.Unmarshal(raw, &x.rec)
-			}
+			k, g := &x.state.Key, &x.rec.Data.Grade
+			err = r.Scan(&x.state.ID, &x.state.Version, &k.GradeID, &k.Currency, &k.Frequency, &k.Unit, &x.state.Places, &x.source, &x.rec.ID, &x.rec.Revision, &x.rec.Start, &x.rec.Data.Amounts.Form, &g.BusinessAt, &g.Source, &g.Record, &g.Revision, &g.Name, &g.Code, &x.until, &x.status)
 			return
 		})
 		if e != nil {
@@ -263,6 +267,18 @@ func (s *Store) ListRates(ctx context.Context, cred foundation.Credentials, q c.
 			}
 			out.Total++
 			if out.Total > (q.Page-1)*q.Size && out.Total <= q.Page*q.Size {
+				var raw []byte
+				e = u.tx.QueryRow(ctx, `SELECT compensation.grade_rate_record(r) FROM compensation.grade_rate_revision r WHERE instance_id=$1 AND rate_id=$2 AND record_id=$3 AND revision=$4`, s.Instance, x.state.ID, x.rec.ID, x.rec.Revision).Scan(&raw)
+				if e != nil {
+					return e
+				}
+				if e = json.Unmarshal(raw, &x.rec); e != nil {
+					return e
+				}
+				rate = v.rate(x.state, x.rec, x.until)
+				if has(fields, "status") {
+					rate.Record.Status = x.status
+				}
 				out.Items = append(out.Items, rate)
 			}
 		}

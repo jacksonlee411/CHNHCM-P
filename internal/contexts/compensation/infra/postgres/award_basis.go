@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
@@ -290,7 +291,7 @@ const activePlanIDsAt = `SELECT p.plan_id::text
  FROM compensation.plan_period p
  JOIN compensation.plan h ON (h.instance_id,h.id)=(p.instance_id,p.plan_id)
  WHERE p.instance_id=$1 AND h.enterprise_id=$2 AND p.active AND p.valid_period @> $3::date
- ORDER BY h.code,h.id`
+ ORDER BY h.id`
 
 func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignment, day, action string, rights access.BasePayRights) ([]c.PayBasis, error) {
 	out := []c.PayBasis{}
@@ -339,6 +340,14 @@ func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignm
 			out = append(out, *b)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b c.PayBasis) int { return compareRank(a.RecommendationRank, b.RecommendationRank) })
+	slices.SortFunc(out, func(a, b c.PayBasis) int {
+		if diff := compareRank(a.RecommendationRank, b.RecommendationRank); diff != 0 {
+			return diff
+		}
+		if diff := strings.Compare(a.PlanCode, b.PlanCode); diff != 0 {
+			return diff
+		}
+		return strings.Compare(a.PlanID, b.PlanID)
+	})
 	return out, nil
 }

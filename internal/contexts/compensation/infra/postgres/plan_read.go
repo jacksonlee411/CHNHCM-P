@@ -81,21 +81,17 @@ func (s *Store) visiblePlans(ctx context.Context, u *unit, q c.RateQuery) ([]pla
 	if e != nil {
 		return nil, nil, e
 	}
-	rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.head::text,h.code,pub.id::text,compensation.plan_record(r),coalesce(p.until_date::text,''),
+	rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.head::text,h.code,coalesce(pub.id,CASE WHEN NOT p.active THEN h.head END)::text,p.record_id::text,p.revision::text,p.start_date::text,p.name,coalesce(p.until_date::text,''),
 	CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active AND p.valid_period @> $3::date THEN 'ACTIVE' ELSE 'INACTIVE' END
 	FROM compensation.plan h JOIN LATERAL (SELECT p.* FROM compensation.plan_period p WHERE p.instance_id=h.instance_id AND p.plan_id=h.id
 	ORDER BY (p.start_date <= $3::date) DESC, CASE WHEN p.start_date <= $3::date THEN p.start_date END DESC, p.start_date LIMIT 1) p ON true
-	JOIN compensation.plan_revision r ON (r.instance_id,r.plan_id,r.record_id,r.revision)=(p.instance_id,p.plan_id,p.record_id,p.revision)
-	JOIN compensation.plan_version pub ON (pub.instance_id,pub.plan_id,pub.record_id,pub.revision)=(p.instance_id,p.plan_id,p.record_id,p.revision) AND pub.action<>'DELETE'
+	LEFT JOIN compensation.plan_version pub ON (pub.instance_id,pub.plan_id,pub.record_id,pub.revision)=(p.instance_id,p.plan_id,p.record_id,p.revision) AND pub.action<>'DELETE'
 	WHERE h.instance_id=$1 AND h.enterprise_id=$2`, s.Instance, u.enterprise.ID, u.today)
 	if e != nil {
 		return nil, nil, e
 	}
 	found, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (x planListRow, err error) {
-		var raw []byte
-		if err = row.Scan(&x.id, &x.head, &x.code, &x.source, &raw, &x.until, &x.status); err == nil {
-			err = json.Unmarshal(raw, &x.record)
-		}
+		err = row.Scan(&x.id, &x.head, &x.code, &x.source, &x.record.ID, &x.record.Revision, &x.record.Start, &x.record.Data.Name, &x.until, &x.status)
 		return
 	})
 	if e != nil {
@@ -182,6 +178,14 @@ func (s *Store) ListPlans(ctx context.Context, cred foundation.Credentials, q c.
 		}
 		out.Today, out.Create, out.Readable, out.Total = u.today, create.Allowed, fields, len(found)
 		for _, x := range found[min((q.Page-1)*q.Size, len(found)):min(q.Page*q.Size, len(found))] {
+			var raw []byte
+			e = u.tx.QueryRow(ctx, `SELECT compensation.plan_record(r) FROM compensation.plan_revision r WHERE instance_id=$1 AND plan_id=$2 AND record_id=$3 AND revision=$4`, s.Instance, x.id, x.record.ID, x.record.Revision).Scan(&raw)
+			if e != nil {
+				return e
+			}
+			if e = json.Unmarshal(raw, &x.record); e != nil {
+				return e
+			}
 			record, e := s.projectPlan(ctx, u, x.id, planView{fields: x.fields}, x.record, x.until, u.today, planList)
 			if e != nil {
 				return e

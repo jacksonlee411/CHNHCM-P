@@ -2,6 +2,9 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"github.com/jackc/pgx/v5"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 )
@@ -22,12 +25,26 @@ func (u *unit) sourceEntry(ctx context.Context, kind string) error {
 // A newer publication on the same object may already exist. Resolve the
 // publication of the selected revision, just as the award adoption does.
 func (u *unit) recordFact(ctx context.Context, kind, id, day, record, revision string) (access.PaySourceFact, error) {
-	query := "SELECT id::text FROM compensation.plan_version WHERE instance_id=$1 AND plan_id=$2 AND record_id=$3 AND revision=$4 AND action<>'DELETE'"
+	table, owner := "plan", "plan_id"
 	if kind == "graderate" {
-		query = "SELECT id::text FROM compensation.grade_rate_version WHERE instance_id=$1 AND rate_id=$2 AND record_id=$3 AND revision=$4 AND action<>'DELETE'"
+		table, owner = "grade_rate", "rate_id"
 	}
+	lookup := fmt.Sprintf(`SELECT id::text FROM compensation.%[1]s_version
+		WHERE instance_id=$1 AND %[2]s=$2 AND record_id=$3 AND revision=$4 AND action<>'DELETE'`, table, owner)
+	args := []any{u.guard.Principal().InstanceID, id, record, revision}
 	var source string
-	err := u.tx.QueryRow(ctx, query, u.guard.Principal().InstanceID, id, record, revision).Scan(&source)
+	err := u.tx.QueryRow(ctx, lookup, args...).Scan(&source)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// A propagated inactive revision has no separate publication. The current
+		// snapshot, or a later change recording its exact predecessor, attests it.
+		witness := fmt.Sprintf(`SELECT h.head::text FROM compensation.%[1]s h
+			JOIN compensation.%[1]s_period p ON (h.instance_id,h.id)=(p.instance_id,p.%[2]s)
+			WHERE h.instance_id=$1 AND h.id=$2 AND p.record_id=$3 AND p.revision=$4 AND NOT p.active
+			UNION ALL SELECT v.predecessor::text FROM compensation.%[1]s_version v
+			JOIN compensation.%[1]s_revision r ON (v.instance_id,v.%[2]s,v.previous_record_id,v.previous_revision)=(r.instance_id,r.%[2]s,r.record_id,r.revision)
+			WHERE v.instance_id=$1 AND v.%[2]s=$2 AND r.record_id=$3 AND r.revision=$4 AND NOT r.active AND v.predecessor IS NOT NULL LIMIT 1`, table, owner)
+		err = u.tx.QueryRow(ctx, witness, args...).Scan(&source)
+	}
 	return u.sourceFact(kind, id, day, source, record, revision), err
 }
 
