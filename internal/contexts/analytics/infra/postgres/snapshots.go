@@ -150,6 +150,10 @@ func (s *Store) Resolve(ctx context.Context, c f.Credentials, key string) (r.Rec
 			return r.Receipt{}, missingOriginal(err)
 		}
 		_, err = u.checkedRows(h, publish)
+		var fault *f.Fault
+		if errors.As(err, &fault) && fault.Code == "REPORT_DENIED" {
+			_, err = u.checkedRows(h, original)
+		}
 		return h.Receipt, err
 	})
 }

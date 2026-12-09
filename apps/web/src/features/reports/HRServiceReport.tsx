@@ -12,7 +12,7 @@ import {
 } from '@mui/material';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { DateField, recordedTime } from '@chnhcm/ui';
-import { sessionGuard, type Models } from '@chnhcm/api-client';
+import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
 import {
   downloadReport,
   exportReport,
@@ -29,6 +29,15 @@ import {
   type Filter,
   type Member,
 } from './hrServiceApi';
+
+import { rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
+import {
+  reportActor,
+  submitReportRequest,
+  useReportVisibility,
+  type LiveReportView,
+  type ReportReturn,
+} from './reportSession';
 
 const scopeNames: Record<Filter['scope'], string> = {
   all: '全部获权范围',
@@ -73,7 +82,15 @@ function SummaryView({ value }: { value: Summary }) {
   );
 }
 
-function MemberView({ rows, snapshot }: { rows: Member[]; snapshot?: string }) {
+function MemberView({
+  rows,
+  snapshot,
+  back,
+}: {
+  rows: Member[];
+  snapshot?: string;
+  back?: ReportReturn;
+}) {
   return (
     <Stack spacing={1} aria-label="获权任职名单">
       <Typography variant="h6">任职名单</Typography>
@@ -99,6 +116,9 @@ function MemberView({ rows, snapshot }: { rows: Member[]; snapshot?: string }) {
             {snapshot ? (
               <MuiLink
                 component={Link}
+                id={'report-term-' + m.assignmentId}
+                onClick={rememberDetailOpener}
+                state={{ ...back, member: m.assignmentId, membersOpen: true }}
                 to={
                   reportPath +
                   '/snapshots/' +
@@ -186,16 +206,17 @@ function useReportWork() {
 }
 
 function OriginalLookup({
-  canPublish,
+  canResolve,
   canDownload,
   defaultRequest,
+  open,
 }: {
-  canPublish: boolean;
+  canResolve: boolean;
   canDownload: boolean;
   defaultRequest: string;
+  open: (path: string) => void;
 }) {
-  const navigate = useNavigate(),
-    w = useReportWork();
+  const w = useReportWork();
   const [kind, setKind] = useState('snapshot'),
     [id, setID] = useState('');
   return (
@@ -208,10 +229,10 @@ function OriginalLookup({
         if (kind === 'request') {
           void w.act(
             () => readRequest(key),
-            (r) => navigate(reportPath + '/snapshots/' + r.snapshotId),
+            (r) => open(reportPath + '/snapshots/' + r.snapshotId),
           );
         } else
-          navigate(
+          open(
             reportPath +
               (kind === 'file' ? '/exports/' : '/snapshots/') +
               encodeURIComponent(key),
@@ -228,7 +249,7 @@ function OriginalLookup({
         }}
       >
         <MenuItem value="snapshot">快照号</MenuItem>
-        {canPublish && <MenuItem value="request">发布请求号</MenuItem>}
+        {canResolve && <MenuItem value="request">发布请求号</MenuItem>}
         {canDownload && <MenuItem value="file">导出号</MenuItem>}
       </TextField>
       <TextField
@@ -244,7 +265,7 @@ function OriginalLookup({
         onChange={(e) => setID(e.target.value)}
         sx={{ minWidth: 200, flex: '1 1 260px' }}
       />
-      <Button type="submit" disabled={w.busy}>
+      <Button id="report-lookup" type="submit" disabled={w.busy}>
         查回原件
       </Button>
       {w.error && <Alert severity="error">{w.error}</Alert>}
@@ -256,9 +277,15 @@ export function HRServiceReport({ session }: { session: Session }) {
   const location = useLocation(),
     navigate = useNavigate(),
     w = useReportWork();
-  const previous = location.state?.reportFilter as Filter | undefined;
+  const actor = reportActor(session);
+  const previous: ReportReturn | undefined =
+    location.state?.actor === actor ? location.state : undefined;
+  const last = useRef<{ view?: LiveReportView; request?: string }>({
+    view: previous?.view,
+    request: previous?.request,
+  });
   const [q, setQ] = useState<Filter>(
-    previous ?? { reportDay: '', mode: 'daily', scope: 'all' },
+    previous?.reportFilter ?? { reportDay: '', mode: 'daily', scope: 'all' },
   );
   const [entry, setEntry] = useState<Models['HRReportEntry']>(),
     [entryError, setEntryError] = useState('');
@@ -266,34 +293,36 @@ export function HRServiceReport({ session }: { session: Session }) {
     [rows, setRows] = useState<Member[]>(),
     [receipt, setReceipt] = useState<Models['HRReportReceipt']>();
   const [refresh, setRefresh] = useState(0);
-  const pendingKey =
-    'hr-report-publication/' + session.instanceId + '/' + session.subjectId;
-  const pending = useRef<{ filter: string; key: string } | undefined>(
-    undefined,
-  );
+  const lastPublication = actor + '/last-publication';
+  const accessGeneration = useRef(0);
   useEffect(() => {
     if (q.reportDay && !/^\d{4}-\d{2}-\d{2}$/.test(q.reportDay)) {
       setEntry(undefined);
       return;
     }
-    let live = true;
+    const version = ++accessGeneration.current,
+      same = sessionGuard();
+    const live = () =>
+      version === accessGeneration.current &&
+      same() &&
+      document.visibilityState !== 'hidden';
     setEntry(undefined);
     setEntryError('');
     void reportEntry(q.reportDay || undefined)
       .then((v) => {
-        if (live) {
+        if (live()) {
           setEntry(v);
           if (!q.reportDay)
             setQ((old) => ({ ...old, reportDay: v.businessDay }));
         }
       })
       .catch((e) => {
-        if (live) setEntryError(e.message);
+        if (live()) setEntryError(e.message);
       });
     return () => {
-      live = false;
+      accessGeneration.current++;
     };
-  }, [q.reportDay, refresh]);
+  }, [actor, q.reportDay, refresh]);
   useEffect(() => {
     document.title = reportTitle + ' · CHNHCM';
   }, []);
@@ -311,6 +340,7 @@ export function HRServiceReport({ session }: { session: Session }) {
   function edit(patch: Partial<Filter>) {
     w.invalidate();
     clear();
+    last.current = {};
     setQ((v) => ({ ...v, ...patch }));
   }
   const reportFilter: Filter = {
@@ -318,20 +348,94 @@ export function HRServiceReport({ session }: { session: Session }) {
     area: ['direct', 'subtree', 'child'].includes(q.scope) ? q.area : undefined,
     subarea: q.scope === 'child' ? q.subarea : undefined,
   };
-  const snapshot = (id: string) =>
-    navigate(reportPath + '/snapshots/' + id, { state: { reportFilter } });
+  useEffect(() => {
+    const current = window.history.state;
+    const state: ReportReturn = {
+      ...previous,
+      actor,
+      reportFilter: q,
+      ...last.current,
+    };
+    window.history.replaceState({ ...current, usr: state }, '');
+  }, [actor, q, receipt, summary, rows]);
+  function readLive(view: LiveReportView, request?: string) {
+    clear();
+    last.current = { view, request };
+    if (view === 'summary' && rights?.summary)
+      void w.act(
+        () => queryReport(reportFilter, session.csrf),
+        setSummary,
+        clear,
+      );
+    if (view === 'detail' && rights?.detail)
+      void w.act(
+        () => queryMembers(reportFilter, session.csrf),
+        (v) => setRows(v.rows),
+        clear,
+      );
+    if (view === 'receipt' && request && (rights?.publish || rights?.original))
+      void w.act(() => readRequest(request), setReceipt, clear);
+  }
+  useEffect(() => {
+    if (entry && last.current.view)
+      readLive(last.current.view, last.current.request);
+  }, [entry]);
+  useReportVisibility(
+    () => {
+      accessGeneration.current++;
+      w.invalidate();
+      clear();
+      setEntry(undefined);
+    },
+    () => setRefresh((n) => n + 1),
+  );
+  useDetailOpener(
+    !!entry &&
+      (!last.current.view ||
+        !!summary ||
+        !!rows ||
+        !!receipt ||
+        !!w.error ||
+        (last.current.view === 'receipt' &&
+          !rights?.original &&
+          !rights?.publish)),
+    'report-title',
+  );
+  function open(path: string, parent: string) {
+    const state: ReportReturn = {
+      actor,
+      reportFilter,
+      ...last.current,
+      parent,
+    };
+    // The explicit return and the browser Back entry must both retain the original filters.
+    window.history.replaceState(
+      { ...window.history.state, usr: state, detailOpener: parent },
+      '',
+    );
+    navigate(path, { state });
+  }
   function publish() {
     clear();
-    const filter = JSON.stringify(reportFilter);
-    if (pending.current?.filter !== filter)
-      pending.current = { filter, key: crypto.randomUUID() };
-    const key = pending.current.key;
-    sessionStorage.setItem(pendingKey, key);
+    last.current = {};
+    const content = [
+      reportFilter.reportDay,
+      reportFilter.mode,
+      reportFilter.scope,
+      reportFilter.person,
+      reportFilter.bu,
+      reportFilter.area,
+      reportFilter.subarea,
+    ].map((value) => value?.trim() ?? '');
     void w.act(
-      () => publishReport(reportFilter, session.csrf, key),
-      (r) => {
-        setReceipt(r);
-        pending.current = undefined;
+      () =>
+        submitReportRequest(actor, 'publish', content, (key) =>
+          publishReport(reportFilter, session.csrf, key),
+        ),
+      (response) => {
+        last.current = { view: 'receipt', request: response.value.requestId };
+        setReceipt(response.value);
+        response.acknowledge();
       },
       clear,
     );
@@ -341,7 +445,7 @@ export function HRServiceReport({ session }: { session: Session }) {
       spacing={2}
       sx={{ maxWidth: 1120, mx: 'auto', px: { xs: 1, md: 3 }, py: 2 }}
     >
-      <Typography variant="h4" component="h1">
+      <Typography id="report-title" variant="h4" component="h1" tabIndex={-1}>
         {reportTitle}
       </Typography>
       {entryError && (
@@ -363,13 +467,7 @@ export function HRServiceReport({ session }: { session: Session }) {
             spacing={2}
             onSubmit={(e) => {
               e.preventDefault();
-              clear();
-              if (rights?.summary)
-                void w.act(
-                  () => queryReport(reportFilter, session.csrf),
-                  setSummary,
-                  clear,
-                );
+              readLive('summary');
             }}
           >
             <Box sx={fieldRow}>
@@ -440,17 +538,7 @@ export function HRServiceReport({ session }: { session: Session }) {
                 </Button>
               )}
               {rights?.detail && (
-                <Button
-                  disabled={w.busy}
-                  onClick={() => {
-                    clear();
-                    void w.act(
-                      () => queryMembers(reportFilter, session.csrf),
-                      (v) => setRows(v.rows),
-                      clear,
-                    );
-                  }}
-                >
+                <Button disabled={w.busy} onClick={() => readLive('detail')}>
                   查看任职名单
                 </Button>
               )}
@@ -470,7 +558,15 @@ export function HRServiceReport({ session }: { session: Session }) {
         <Alert severity="success" sx={{ overflowWrap: 'anywhere' }}>
           快照已发布。请求号 {receipt.requestId}，快照号 {receipt.snapshotId}。
           {rights?.original && (
-            <Button onClick={() => snapshot(receipt.snapshotId)}>
+            <Button
+              id="report-snapshot-open"
+              onClick={() =>
+                open(
+                  reportPath + '/snapshots/' + receipt.snapshotId,
+                  'report-snapshot-open',
+                )
+              }
+            >
               打开快照
             </Button>
           )}
@@ -478,9 +574,15 @@ export function HRServiceReport({ session }: { session: Session }) {
       )}
       {canAny && (
         <OriginalLookup
-          canPublish={!!(entry?.daily.publish || entry?.bydate.publish)}
+          canResolve={
+            !!(
+              entry &&
+              [entry.daily, entry.bydate].some((r) => r.publish || r.original)
+            )
+          }
+          open={(path) => open(path, 'report-lookup')}
           canDownload={!!(entry?.daily.download || entry?.bydate.download)}
-          defaultRequest={sessionStorage.getItem(pendingKey) ?? ''}
+          defaultRequest={sessionStorage.getItem(lastPublication) ?? ''}
         />
       )}
     </Stack>
@@ -503,9 +605,14 @@ export function SavedHRReport({
   const [permission, setPermission] = useState<Models['HRReportEntry']>(),
     [purpose, setPurpose] = useState(''),
     [exported, setExported] = useState<Models['HRReportExport']>();
-  const exportKey = useRef<{ purpose: string; key: string } | undefined>(
-    undefined,
-  );
+  const actor = reportActor(session);
+  const backState: ReportReturn | undefined =
+    location.state?.actor === actor ? location.state : undefined;
+  const membersOpen = useRef(!!backState?.membersOpen);
+  useEffect(() => {
+    membersOpen.current = !!backState?.membersOpen;
+  }, [id, assignmentId, location.key]);
+  const [summaryDenied, setSummaryDenied] = useState(false);
   const [version, setVersion] = useState(0);
   const clean = () => {
     setSaved(undefined);
@@ -518,6 +625,7 @@ export function SavedHRReport({
       ' · CHNHCM';
     clean();
     setPermission(undefined);
+    setSummaryDenied(false);
     void w.act(
       async () => {
         const entry = await reportEntry();
@@ -526,21 +634,52 @@ export function SavedHRReport({
           const member = await readMember(id, assignmentId);
           return { entry, member };
         }
-        // An export-only role can operate on a known original without reading its contents.
-        if (![entry.daily, entry.bydate].some((a) => a.original && a.summary))
-          return { entry };
-        const value = await readSnapshot(id);
-        return { entry: await reportEntry(value.filter.reportDay), value };
+        let value: Models['HRReportSnapshot'] | undefined,
+          denied = false;
+        if ([entry.daily, entry.bydate].some((a) => a.original && a.summary)) {
+          try {
+            value = await readSnapshot(id);
+          } catch (e) {
+            if (!(e instanceof ApiError) || e.status !== 403) throw e;
+            denied = true;
+          }
+        }
+        const current = value
+          ? await reportEntry(value.filter.reportDay)
+          : entry;
+        let rows: Member[] | undefined;
+        if (
+          membersOpen.current &&
+          [current.daily, current.bydate].some((a) => a.original && a.detail)
+        ) {
+          try {
+            rows = (await readMembers(id)).rows;
+          } catch (e) {
+            if (!(e instanceof ApiError) || e.status !== 403) throw e;
+          }
+        }
+        return { entry: current, value, rows, denied };
       },
       (result) => {
         setPermission(result.entry);
-        if (result.value) setSaved(result.value);
-        if (result.member) setMembers([result.member]);
+        setSummaryDenied(!!result.denied);
+        setSaved(result.value);
+        setMembers(result.member ? [result.member] : result.rows);
       },
       clean,
     );
     return () => w.invalidate();
-  }, [id, assignmentId, file, version]);
+  }, [actor, id, assignmentId, file, version]);
+  useReportVisibility(
+    () => {
+      w.invalidate();
+      clean();
+      setPermission(undefined);
+      setSummaryDenied(false);
+    },
+    () => setVersion((n) => n + 1),
+  );
+  useDetailOpener(!!permission || !!w.error, 'report-saved-back');
   const modes = permission
     ? saved
       ? [permission[saved.filter.mode]]
@@ -548,21 +687,33 @@ export function SavedHRReport({
     : [];
   const any = (action: keyof Models['HRReportActions']) =>
     modes.some((right) => right[action]);
-  const back = () =>
-    assignmentId
-      ? navigate(reportPath + '/snapshots/' + id, { state: location.state })
-      : navigate(reportPath, { state: location.state });
+  function back() {
+    if (assignmentId) {
+      navigate(reportPath + '/snapshots/' + id, {
+        state: backState && {
+          ...backState,
+          membersOpen: true,
+          detailReturn: 'report-term-' + assignmentId,
+        },
+      });
+    } else {
+      navigate(reportPath, {
+        state: backState && { ...backState, detailReturn: backState.parent },
+      });
+    }
+  }
   const generate = () => {
-    if (exportKey.current?.purpose !== purpose)
-      exportKey.current = { purpose, key: crypto.randomUUID() };
-    const key = exportKey.current.key;
+    const normalized = purpose.trim();
     void w.act(
-      () => exportReport(id, purpose, session.csrf, key),
-      (result) => {
-        setExported(result);
-        exportKey.current = undefined;
+      () =>
+        submitReportRequest(actor, 'export', [id, normalized], (key) =>
+          exportReport(id, normalized, session.csrf, key),
+        ),
+      (response) => {
+        setExported(response.value);
+        response.acknowledge();
       },
-      clean,
+      () => setExported(undefined),
     );
   };
   function download(id: string) {
@@ -594,7 +745,7 @@ export function SavedHRReport({
         {file ? '下载报告' : assignmentId ? '报告任职原件' : '报告快照'}
       </Typography>
       <Box>
-        <Button onClick={back}>
+        <Button id="report-saved-back" onClick={back}>
           {assignmentId ? '返回报告快照' : '返回报告查询'}
         </Button>
       </Box>
@@ -630,6 +781,9 @@ export function SavedHRReport({
       ) : (
         <>
           <Typography>快照号 {id}</Typography>
+          {summaryDenied && (
+            <Alert severity="info">当前职责不允许读取这份报告的汇总。</Alert>
+          )}
           {saved && (
             <>
               <Typography>
@@ -657,13 +811,14 @@ export function SavedHRReport({
             <Box>
               <Button
                 disabled={w.busy}
-                onClick={() =>
+                onClick={() => {
+                  membersOpen.current = true;
                   void w.act(
                     () => readMembers(id),
                     (v) => setMembers(v.rows),
-                    clean,
-                  )
-                }
+                    () => setMembers(undefined),
+                  );
+                }}
               >
                 查看快照名单
               </Button>
@@ -673,6 +828,12 @@ export function SavedHRReport({
             <MemberView
               rows={members}
               snapshot={assignmentId ? undefined : id}
+              back={
+                backState ?? {
+                  actor,
+                  reportFilter: { reportDay: '', mode: 'daily', scope: 'all' },
+                }
+              }
             />
           )}
           {!assignmentId && any('export') && (
@@ -704,6 +865,7 @@ export function SavedHRReport({
               {any('download') && (
                 <MuiLink
                   component={Link}
+                  state={backState}
                   to={reportPath + '/exports/' + exported.exportId}
                 >
                   打开下载

@@ -77,6 +77,12 @@ type Entry struct {
 	Daily       Actions `json:"daily"`
 	ByDate      Actions `json:"bydate"`
 }
+
+// Available reports whether the actor can open any report operation.
+func (v Entry) Available() bool {
+	return v.Daily != (Actions{}) || v.ByDate != (Actions{})
+}
+
 type Receipt struct {
 	ID      string    `json:"snapshotId"`
 	Request string    `json:"requestId"`

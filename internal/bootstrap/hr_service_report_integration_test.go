@@ -3,6 +3,10 @@
 package bootstrap_test
 
 import (
+	"chnhcm.local/chnhcm/db/migrations"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -160,8 +164,35 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	q = M{"reportDay": day(10), "mode": "bydate", "scope": "subtree", "area": "华东", "person": x.person}
 	direct.call("POST", base+"/members", q, "", 403)
 	key := f.NewID()
-	s := wide.call("POST", base+"/snapshots", q, key, 200)
-	rid := s["snapshotId"].(string)
+	// Independent HTTP callers race the same actor, parameters and request ID.
+	type response struct {
+		status int
+		body   M
+		err    error
+	}
+	replies := make(chan response, 2)
+	for _, client := range []*browser{wide, m.login("report-tree", pass)} {
+		go func(c *browser) {
+			status, body, err := c.response("POST", base+"/snapshots", q, key)
+			replies <- response{status, body, err}
+		}(client)
+	}
+	var rid string
+	for range 2 {
+		item := <-replies
+		must(t, item.err)
+		if item.status != 200 || item.body["snapshotId"] == nil {
+			t.Fatalf("并发发布 %d %v", item.status, item.body)
+		}
+		actual := item.body["snapshotId"].(string)
+		if rid != "" && rid != actual {
+			t.Fatal("同号并发发布了两份报告")
+		}
+		rid = actual
+	}
+	if db.scalar("SELECT count(*) FROM analytics.hr_report_receipt") != 1 || db.scalar("SELECT count(*) FROM analytics.hr_report") != 1 {
+		t.Fatal("并发发布后原件或回执数量不符")
+	}
 	if wide.call("POST", base+"/snapshots", q, key, 200)["snapshotId"] != rid || wide.call("GET", base+"/requests/"+key, nil, "", 200)["snapshotId"] != rid {
 		t.Fatal("同一请求改变快照")
 	}
@@ -193,11 +224,67 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	file(wide, 200)
 	file(direct, 403)
 	direct.call("GET", base+"/snapshots/"+rid+"/members/"+primary, nil, "", 403)
+	originalService := db.runtime.HRReports.(*rdb.Store)
+	source := originalService.Staffing
+	broken := &interruptedReportPopulation{reportSources: source}
+	originalService.Staffing = broken
+	beforeReports := db.scalar("SELECT count(*) FROM analytics.hr_report")
+	failedKey := f.NewID()
+	status, _, queryErr := wide.response("POST", base+"/snapshots", q, failedKey)
+	originalService.Staffing = source
+	must(t, queryErr)
+	if status != 500 || !broken.failed {
+		t.Fatalf("后续源页失败应终止发布，实得 %d", status)
+	}
+	if db.scalar("SELECT count(*) FROM analytics.hr_report") != beforeReports || db.scalar("SELECT count(*) FROM analytics.hr_report_receipt") != beforeReports {
+		t.Fatal("中断读取产生了部分快照或成功回执")
+	}
+	wide.call("GET", base+"/requests/"+failedKey, nil, "", 404)
+
 	q["person"] = "无匹配合成人员"
 	empty := f.NewID()
 	zero := wide.call("POST", base+"/snapshots", q, empty, 200)["snapshotId"].(string)
 	if wide.call("GET", base+"/requests/"+empty, nil, "", 200)["snapshotId"] != zero || wide.call("GET", base+"/snapshots/"+zero, nil, "", 200)["assignments"] != float64(0) {
 		t.Fatal("空发布原件未保存")
+	}
+	// A genuine unregistered term must simultaneously meet the original read and the
+	// object-scoped duties. A named service grant by itself must never count it.
+	unreg := b.call("POST", "/api/v1/persons", M{"submissionId": f.NewID(), "name": "报表未登记合成人", "primaryDocument": M{"kind": "passport", "number": "TEST-REPORT-UNREGISTERED"}}, "", 200)["id"].(string)
+	newHire := b.call("POST", "/api/v1/hires", M{"person": unreg, "employer": x.entity, "bu": x.bu, "department": x.dep, "job": x.job, "arrival": day(-4), "notice": "同任期交叉职责样本"}, f.NewID(), 200)
+	unregTerm := newHire["assignment"].(string)
+	crossID := m.create("report-common-term", db.instance, pass)
+	// Job-specific imported rights are the preserved employment-read contract.
+	readTerm := func(term string) {
+		db.exec("SELECT access.import_query_grant($1,$2,$3,'migration','employment.read',ARRAY['arrangement','basis'],NULL,NULL,NULL,$4,NULL,false,NULL,NULL,NULL)", db.instance, crossID, f.NewID(), term)
+	}
+	dailySum := role("用人单位日常汇总", "employer", x.entity, "serviceCount", false, "hrservice.report.summary")
+	grant(crossID, dailySum, nil)
+	samePersonPublish := role("本人报告发布", "person", unreg, "servicePublication", true, a.HRServiceReportPublish)
+	grant(crossID, samePersonPublish, nil)
+	cross := m.login("report-common-term", pass)
+	q = M{"mode": "daily", "reportDay": day(0), "scope": "unregistered", "person": unreg}
+	check(cross, 0, 0)
+	check(wide, 0, 0)
+	beforeReports = db.scalar("SELECT count(*) FROM analytics.hr_report")
+	deniedKey := f.NewID()
+	cross.call("POST", base+"/snapshots", q, deniedKey, 403)
+	readTerm(primary)
+	cross.call("POST", base+"/snapshots", q, deniedKey, 403)
+	cross.call("GET", base+"/requests/"+deniedKey, nil, "", 404)
+	if db.scalar("SELECT count(*) FROM analytics.hr_report") != beforeReports {
+		t.Fatal("没有同份未登记任期却写入快照")
+	}
+	readTerm(unregTerm)
+	check(cross, 1, 1)
+	counted := cross.call("POST", base+"/snapshots", q, f.NewID(), 200)["snapshotId"]
+	if counted == nil {
+		t.Fatal("真实同份任期未发布")
+	}
+	q["person"] = "无匹配合成人员"
+	emptyKey := f.NewID()
+	crossed := cross.call("POST", base+"/snapshots", q, emptyKey, 200)["snapshotId"]
+	if crossed == nil || cross.call("GET", base+"/requests/"+emptyKey, nil, "", 200)["snapshotId"] != crossed {
+		t.Fatal("同份未登记任期交集未支持空发布")
 	}
 	revoke(wideID, treeGrant)
 	grant(wideID, sumRole, &east)
@@ -205,4 +292,45 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	wide.call("GET", base+"/snapshots/"+rid+"/members/"+secondary, nil, "", 403)
 	file(wide, 403)
 	t.Logf("快照 %s 请求 %s；主岗 %s 原归属 %s，兼岗 %s 例外 %s；零快照 %s；旧导出 %s 撤权后403", rid, key, primary, eastRev, secondary, childRev, zero, exp)
+}
+
+// Use the real M04 source for all reads up to the next page, then return a storage error.
+type reportSources interface {
+	st.HRServiceSources
+	st.HRServiceReportLookup
+	st.HRServiceReportPopulation
+}
+type interruptedReportPopulation struct {
+	reportSources
+	failed bool
+}
+
+func (p *interruptedReportPopulation) HRServiceReportTerms(ctx context.Context, day, after string, limit int) ([]st.HRServiceReportTerm, error) {
+	if after != "" {
+		p.failed = true
+		return nil, errors.New("report source interrupted after a real page")
+	}
+	return p.reportSources.HRServiceReportTerms(ctx, day, after, limit)
+}
+
+func TestHRServiceReportUpgradeKeepsPriorDirectory(t *testing.T) {
+	ctx, pool := t.Context(), newStaffingMigrationPool(t)
+	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v < "00122" })))
+	instance, item, record, revision := f.NewID(), f.NewID(), f.NewID(), f.NewID()
+	_, err := pool.Exec(ctx, "INSERT INTO organization.hr_management_item(instance_id,id,code) VALUES ($1,$2,'REPORT-UPGRADE')", instance, item)
+	must(t, err)
+	_, err = pool.Exec(ctx, "INSERT INTO organization.hr_management_revision(instance_id,item_id,record_id,revision,effective_on,name,active) VALUES($1,$2,$3,$4,'1900-01-01','报告升级华东',true)", instance, item, record, revision)
+	must(t, err)
+	for range 2 {
+		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
+	}
+	var rows, receipts int
+	var name, day string
+	var active bool
+	must(t, pool.QueryRow(ctx, "SELECT name,effective_on::text,active FROM organization.hr_management_revision WHERE instance_id=$1 AND item_id=$2 AND record_id=$3 AND revision=$4", instance, item, record, revision).Scan(&name, &day, &active))
+	must(t, pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM analytics.hr_report),(SELECT count(*) FROM analytics.hr_report_receipt)").Scan(&rows, &receipts))
+	if name != "报告升级华东" || day != "1900-01-01" || !active || rows != 0 || receipts != 0 {
+		t.Fatal("升级未保留旧范围原件或误发报告")
+	}
+	t.Logf("00122 及重跑后旧目录 %s 修订 %s 仍为 %s，报告与回执 %d/%d", item, revision, name, rows, receipts)
 }

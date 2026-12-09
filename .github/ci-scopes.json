@@ -34,6 +34,16 @@
     "enterprise-maintenance"
   ],
   "domains": {
+    "analytics": {
+      "frontend": [
+        "apps/web/src/features/reports/HRServiceReport.tsx",
+        "apps/web/src/features/reports/hrServiceApi.ts",
+        "apps/web/src/features/reports/reportSession.ts"
+      ],
+      "browser_files": ["hr-service-report.spec.ts"],
+      "backend_prefixes": ["internal/contexts/analytics/"],
+      "backend_consumers": ["analytics"]
+    },
     "access_management": {
       "frontend": ["apps/web/src/features/object-catalog/Catalog.tsx", "apps/web/src/features/object-catalog/columns.ts", "apps/web/src/features/access/management.ts", "apps/web/src/features/access/ManagementFields.tsx", "apps/web/src/features/access/SecurityManagement.tsx", "apps/web/src/features/access/security.css"],
       "browser_files": ["access-management.spec.ts", "object-catalog.spec.ts"],
@@ -380,6 +390,7 @@
     }
   },
   "integration_prefixes": {
+    "analytics": ["HRServiceReport"],
     "access_management": ["AccessManagement"],
     "compensation": ["Compensation", "AssignmentBasePay", "Payroll", "Review225", "AttendanceMeal226", "DualPayerSeal226", "ContinuousSettlement226"],
     "recruiting": ["Recruiting"],
