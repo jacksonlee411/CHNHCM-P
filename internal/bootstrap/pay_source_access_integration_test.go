@@ -50,6 +50,43 @@ func TestPaySourceAccess319(t *testing.T) {
 		return sample{fact: fact, fields: fields}
 	}
 	samples := []sample{source("compplan", plan, "code", "components", "rates", "scope"), source("graderate", rate, "minimum", "maximum"), source("grade", grade, "name")}
+	t.Run("普通配置经办人创建并重开具名计划", func(t *testing.T) {
+		password := f.NewID()
+		subject := m.create("plan-config319", m.instance, password)
+		clerk := m.login("plan-config319", password)
+		setup := []string{"code", "name", "effectiveDate", "scope", "components", "rates"}
+		issue := func(action string, read, write []string) {
+			t.Helper()
+			role := m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
+				Version:   &a.Definition{Kind: "role", Name: action, EffectiveOn: "1900-01-01", Actions: []string{action}},
+				NewScope:  &a.Definition{Kind: "scope", Name: action + "企业", TargetKind: "enterprise", TargetID: enterprise},
+				NewFields: &a.Definition{Kind: "fields", Name: action + "字段", Read: read, Write: write}}, 200)["target"].(string)
+			request := f.NewID()
+			receipt := m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Request: request, Subject: subject, Role: role, Source: "duty"}, 200)
+			if m.root.call("GET", "/api/v1/access/submissions/"+request, nil, "", 200)["target"] != receipt["target"] {
+				t.Fatal("授权未能按请求号读回")
+			}
+			t.Logf("%s 授予 %s 请求 %s", action, receipt["target"], request)
+		}
+		issue("compplan.read", append(slices.Clone(setup), "status"), nil)
+		issue("compplan.create", setup, setup)
+		issue("grade.read", []string{"name", "code"}, nil)
+		issue(a.HRServiceCatalogRead, []string{a.HRServiceCatalogField}, nil)
+		issue("graderate.reference", []string{"gradeId", "currency", "frequency", "unit", "precision"}, nil)
+		context := clerk.call("GET", plans210+"/create-context", nil, "", 200)
+		candidates := clerk.call("GET", plans210+"/rate-candidates?businessAt="+day+"&currency=CNY&frequency=MONTH", nil, "", 200)
+		if len(candidates["items"].([]any)) != 1 || candidates["items"].([]any)[0].(planBody)["rateId"] != rate["objectId"] {
+			t.Fatalf("P5 月薪标候选不符: %v", candidates)
+		}
+		input := newPlan210("CONFIG-P5", planBody{"mode": "SELECTED", "choices": []planBody{{"dimension": "grade", "id": grade["objectId"]}}}, sourceRow210(grade["objectId"].(string), rate, "MONTH"))
+		input["effectiveDate"] = day
+		created := clerk.call("POST", plans210, input, f.NewID(), 200)
+		opened := clerk.call("GET", resultPath210(plans210, created)+"/on-date?businessAt="+day, nil, "", 200)
+		if opened["record"].(planBody)["revision"] != created["revision"] {
+			t.Fatal("重开计划未对应原修订")
+		}
+		t.Logf("计划 %s 修订 %s 新建可写 %v", created["objectId"], created["revision"], context["writable"])
+	})
 	control := source("compplan", other, "code").fact
 	pass := f.NewID()
 	subject := m.create("sources319", m.instance, pass)
