@@ -10739,6 +10739,56 @@
         "evidence_access": "mixed"
       },
       {
+        "path": "docs/verification/319-staffing-service.md",
+        "related_documents": [
+          "CHNHCM-319",
+          "CHNHCM-144",
+          "CHNHCM-506",
+          "CHNHCM-512"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-09",
+        "base_commit": "486df00a11035cf8be0af69796d0093ceb53ebec",
+        "working_tree": "dirty",
+        "change_description": "工作关系和实际任期登记服务归属，按关系签订及复读首份合同，采用 00118。",
+        "environment": "ThinkPad P53，PostgreSQL 18.6，Chromium 1440×900 和原生 200%。F 联验使用实际授撤权、独立会话及 M04 实库。",
+        "scope": "首次指派、移交、更正、提前结束、删除、按日读、实体关系合同、两次旧库升级与同组合成人员。",
+        "purpose": "acceptance",
+        "conclusion": "M04 定向及 F 实际授撤权联验通过。A 的真实目录双向并发、跨域同号和实施后独评待办。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "同部门独立关系，实际兼岗按日服务，结束、删除和不可越权。",
+            "result": "passed",
+            "evidence": "docs/verification/319-staffing-service.md"
+          },
+          {
+            "check": "真实 X03 授撤与独立更正，双会话同版仅一笔成功。",
+            "result": "passed",
+            "evidence": "docs/verification/319-staffing-service.md"
+          },
+          {
+            "check": "00110 和 00114 非空副本，两次升级，合同回执按原号重送。",
+            "result": "passed",
+            "evidence": "docs/verification/319-staffing-service.md"
+          },
+          {
+            "check": "从人员菜单选择工作关系并签约，普通视口及原生 200%。",
+            "result": "passed",
+            "evidence": "docs/verification/319-staffing-service.md"
+          },
+          {
+            "check": "真实 M02 目录双向保护、X06／薪酬同号、固定原址及实施后独评。",
+            "result": "not_run",
+            "evidence": "docs/verification/319-staffing-service.md"
+          }
+        ],
+        "limitations": [
+          "本轮目录输入为合成数据。实际 M02、X06 和薪酬采用由相应分支接入后复验，原验收环境保留。"
+        ]
+      },
+      {
         "path": "docs/verification/400-first-hire-integration.md",
         "related_documents": [
           "CHNHCM-400",
