@@ -66,6 +66,9 @@ func (a *API) objectCatalogRoutes(mux *http.ServeMux) {
 // Ask the same owning service as the destination menu. No instance data is projected.
 func (rt *Runtime) catalogEntry(ctx context.Context, c foundation.Credentials, entry string) (bool, error) {
 	switch entry {
+	case "hrManagementArea", "hrManagementSubarea":
+		v, e := rt.HRCatalog.HRManagementContext(ctx, c)
+		return v.CanRead, e
 	case "person", "addrtype":
 		v, e := rt.Personnel.Entry(ctx, c)
 		if entry == "addrtype" {

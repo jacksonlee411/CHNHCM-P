@@ -22,7 +22,10 @@ func restoreGrantPredecessor(f *fixture) {
 	}
 	// Restore the original 00057 tables in this test-owned database, removing
 	// later foreign keys before the prior grants are loaded.
-	f.exec(`DROP VIEW IF EXISTS access.fixture_person_grant,access.fixture_employment_grant,access.fixture_base_pay_grant;
+	f.exec(`DROP TABLE organization.hr_management_request_closure,organization.hr_management_member,
+    organization.hr_management_head,organization.hr_management_publication,organization.hr_management_revision,organization.hr_management_item;
+ DROP FUNCTION organization.seal_hr_management_member();
+ DROP VIEW IF EXISTS access.fixture_person_grant,access.fixture_employment_grant,access.fixture_base_pay_grant;
  DROP FUNCTION IF EXISTS access.read_subject_grants(uuid,uuid);
  DROP VIEW access.query_permission;
  CREATE TEMP TABLE original_bound_permission ON COMMIT DROP AS TABLE access.bound_permission;
@@ -85,6 +88,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.check_attribution_binding(),access.valid_attribution(jsonb),access.valid_pre_attribution_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_hr_service_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_raise_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_bonus_permission(uuid,text,uuid,text,text[],text[]);
@@ -135,6 +139,8 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"hr_catalog_116", "00114", []string{"00116"}},
+		{"released_offer_114", "00114", nil},
 		{"released_offer_113", "00113", nil},
 		{"released_offer_112", "00112", nil},
 		{"assignment_policy_on_worktime", "00089", []string{"00093"}},
@@ -497,9 +503,18 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"mutable_award_offer_confirmation", `ALTER TABLE compensation.award_offer_confirmation DISABLE TRIGGER immutable_offer_confirmation`, `ALTER TABLE compensation.award_offer_confirmation ENABLE TRIGGER immutable_offer_confirmation`},
 		{"missing_accepted_revision", `ALTER TABLE compensation.award_accepted_offer_source RENAME COLUMN accepted_revision TO hidden_revision`, `ALTER TABLE compensation.award_accepted_offer_source RENAME COLUMN hidden_revision TO accepted_revision`},
 		{"award_offer_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=113`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(113,true)`},
+		{"hr_request_closure_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=119`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(119,true)`},
+		{"hr_management_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=116`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(116,true)`},
+		{"unsealed_hr_management_members", `ALTER TABLE organization.hr_management_member DISABLE TRIGGER seal_hr_management_member`, `ALTER TABLE organization.hr_management_member ENABLE TRIGGER seal_hr_management_member`},
+		{"mutable_hr_management_revision", `ALTER TABLE organization.hr_management_revision DISABLE TRIGGER immutable_hr_management_revision`, `ALTER TABLE organization.hr_management_revision ENABLE TRIGGER immutable_hr_management_revision`},
 		{"group_settlement_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=114`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(114,true)`},
 		{"service_selection_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=117`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(117,true)`},
 		{"mutable_service_selection", `ALTER TABLE access.hr_service_selection DISABLE TRIGGER immutable_fact`, `ALTER TABLE access.hr_service_selection ENABLE TRIGGER immutable_fact`},
+		{"missing_pay_source_scope_constraint",
+			`ALTER TABLE access.policy_version RENAME CONSTRAINT policy_version_scope_kind_check TO hidden_scope_kind;
+			 ALTER TABLE access.policy_version ADD CONSTRAINT policy_version_scope_kind_check CHECK (scope_kind NOT IN ('compplan','graderate','grade'))`,
+			`ALTER TABLE access.policy_version DROP CONSTRAINT policy_version_scope_kind_check;
+			 ALTER TABLE access.policy_version RENAME CONSTRAINT hidden_scope_kind TO policy_version_scope_kind_check`},
 		{"missing_group_settlement_predecessor", `ALTER FUNCTION access.valid_pre_group_settlement_permission(uuid,text,uuid,text,text[],text[]) RENAME TO hidden_predecessor`, `ALTER FUNCTION access.hidden_predecessor(uuid,text,uuid,text,text[],text[]) RENAME TO valid_pre_group_settlement_permission`},
 		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},
 		{"missing_submitted_name_presence", `ALTER TABLE staffing.job_source RENAME COLUMN submitted_name_en_present TO hidden_presence`, `ALTER TABLE staffing.job_source RENAME COLUMN hidden_presence TO submitted_name_en_present`},
