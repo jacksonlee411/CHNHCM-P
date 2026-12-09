@@ -11,7 +11,7 @@ function scrollPosition(page: Page) {
 }
 
 // Sample at the link activation. Auto-height rows can move between keyboard actions.
-async function openRow(row: Locator) {
+async function openRow(row: Locator, activate = () => row.press('Enter')) {
   const click = await row.evaluateHandle(() => {
     const reading: { position?: { grid: number; document: number } } = {};
     document.addEventListener('click', event => {
@@ -24,7 +24,7 @@ async function openRow(row: Locator) {
     return reading;
   });
   try {
-    await row.press('Enter');
+    await activate();
     const position = await click.evaluate(reading => reading.position);
     if (!position) throw new Error('未采到目录行实际打开时的滚动位置');
     return position;
@@ -198,6 +198,8 @@ export async function returnBelowHeader(page: Page) {
   await openCatalog(page);
   await page.getByRole('button', { name: '办理与历史', exact: true }).click();
   await page.getByRole('button', { name: '下一页', exact: true }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get('page') === '2' && url.searchParams.get('view') === 'maintenance');
+  await expect(page.getByRole('status').filter({ hasText: /21–40 \/ \d+/ })).toBeVisible();
   const grid = page.getByRole('grid', { name: '业务对象目录' });
   const row = grid.getByRole('link', { name: '编制额度', exact: true });
   const previous = grid.locator('[data-id="hierarchy"]');
@@ -211,20 +213,38 @@ export async function returnBelowHeader(page: Page) {
     const grid = link.closest('[role=grid]')!;
     const header = grid.querySelector('.MuiDataGrid-topContainer')!.getBoundingClientRect();
     const rect = link.getBoundingClientRect();
-    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-    return { gap: rect.top - header.bottom, hit: link.contains(hit) };
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    const hit = document.elementFromPoint(x, y);
+    const scroller = grid.querySelector('.MuiDataGrid-virtualScroller')!;
+    const bounds = link.closest('[data-id]')!.getBoundingClientRect();
+    return {
+      x, y, headerBottom: header.bottom, rowTop: bounds.top, rowBottom: bounds.bottom,
+      linkTop: rect.top, linkBottom: rect.bottom, gap: rect.top - header.bottom,
+      gridTop: scroller.scrollTop, documentTop: document.scrollingElement!.scrollTop,
+      hit: link.contains(hit), hitTag: hit?.tagName, hitHeader: !!hit?.closest('[role=columnheader]'), hitField: hit?.closest('[data-field]')?.getAttribute('data-field'),
+      hitRow: hit?.closest('[data-id]')?.getAttribute('data-id'), hitRole: hit?.closest('[role]')?.getAttribute('role'),
+    };
   });
-  await row.evaluate(link => {
-    const grid = link.closest('[role=grid]')!;
-    const header = grid.querySelector('.MuiDataGrid-topContainer')!.getBoundingClientRect();
-    grid.querySelector('.MuiDataGrid-virtualScroller')!.scrollTop += link.getBoundingClientRect().top - header.bottom - 5;
-  });
-  await nextLayout(page);
-  const start = await geometry();
-  expect(start.hit).toBe(true);
-  expect(start.gap).toBeGreaterThanOrEqual(0);
-  expect(start.gap).toBeLessThan(10);
-  const before = await openRow(row);
+  // Only prepare the departure here. Scrolling can remeasure virtual rows after
+  // the initial offset is applied. Recheck the actual link before opening it.
+  let start = await geometry();
+  await expect(async () => {
+    await row.evaluate(link => {
+      const grid = link.closest('[role=grid]')!;
+      const header = grid.querySelector('.MuiDataGrid-topContainer')!.getBoundingClientRect();
+      grid.querySelector('.MuiDataGrid-virtualScroller')!.scrollTop += link.getBoundingClientRect().top - header.bottom - 5;
+    });
+    await nextLayout(page);
+    const initial = await geometry();
+    console.log(JSON.stringify({ key: 'quota', stage: 'before opening', initial }));
+    expect(initial.hit).toBe(true);
+    expect(initial.gap).toBeGreaterThanOrEqual(0);
+    expect(initial.gap).toBeLessThan(10);
+    await nextLayout(page);
+    start = await geometry();
+    expect(start).toEqual(initial);
+  }).toPass({ timeout: 5000 });
+  const before = await openRow(row, () => page.mouse.click(start.x, start.y));
   await expect(page.getByRole('heading', { name: '编制额度', exact: true, level: 1 })).toBeVisible();
   await taller.evaluate(style => style.remove());
   await page.goBack();
@@ -234,5 +254,25 @@ export async function returnBelowHeader(page: Page) {
   await expect.poll(async () => (await geometry()).gap).toBeGreaterThanOrEqual(0);
   const after = await scrollPosition(page);
   expect(after.grid).toBeLessThan(before.grid);
-  console.log(JSON.stringify({ key: 'quota', before, after, start, returned: await geometry() }));
+  const returned = await geometry();
+  console.log(JSON.stringify({ key: 'quota', before, after, start, returned }));
+  await page.mouse.click(returned.x, returned.y);
+  await expect(page.getByRole('heading', { name: '编制额度', exact: true, level: 1 })).toBeVisible();
+}
+
+export async function returnQuotaInDocument(page: Page) {
+  await openCatalog(page);
+  await page.getByRole('button', { name: '办理与历史', exact: true }).click();
+  await page.getByRole('button', { name: '下一页', exact: true }).click();
+  const range = page.getByRole('status').filter({ hasText: /21–40 \/ \d+/ });
+  await expect(range).toBeVisible();
+  const row = await reachRow(page, '编制额度');
+  const before = await openRow(row);
+  expect(before.grid).toBe(0);
+  expect(before.document).toBeGreaterThan(0);
+  await expect(page.getByRole('heading', { name: '编制额度', exact: true, level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(range).toBeVisible();
+  await checkReturn(page, row, before);
+  console.log(JSON.stringify({ key: 'quota', before, after: await scrollPosition(page) }));
 }

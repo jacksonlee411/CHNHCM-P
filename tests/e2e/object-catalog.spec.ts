@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './fixtures';
 import { calibrateDesktopWindow, native200Test, nativeZoomBrowser } from './native-zoom-support';
 import { personalProfilePaths, staffingPaths, payAndTimePaths } from './catalog-personnel-journeys';
-import { hrCatalogReturns, nestedReturns, returnBelowHeader } from './catalog-return';
+import { hrCatalogReturns, nestedReturns, returnBelowHeader, returnQuotaInDocument } from './catalog-return';
 
 import { catalog, openCatalog } from './catalog-support';
 import { signIn as login } from './hire-fixture';
@@ -294,6 +294,7 @@ test('原生 200% 四类办理入口后退与失权还焦', async () => {
     await expect(browser.page.locator('[data-navigation-mode]')).toHaveAttribute('data-navigation-mode', 'drawer');
     await nestedReturns(browser.page);
     await hrCatalogReturns(browser.page);
+    await returnQuotaInDocument(browser.page);
     await browser.setZoom(1);
   } finally {
     await browser.close();
