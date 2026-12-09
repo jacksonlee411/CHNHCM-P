@@ -203,7 +203,7 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		if a.State != "active" {
 			return "", managementDenied()
 		}
-		role, err := m.issueRole(g.Role, g.Scope, g.Fields, in.ConfigID)
+		role, err := m.issueRole("assign", a.Owner, g.Role, g.Scope, g.Fields, in.ConfigID)
 		if err != nil {
 			return "", err
 		}
@@ -335,7 +335,7 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 			return "", invalidManagement("请填写管理职责")
 		}
 		l := *in.Limit
-		role, err := m.issueRole(l.Role, l.Scope, l.Fields, l.ConfigID)
+		role, err := m.issueRole("delegate", a.Owner, l.Role, l.Scope, l.Fields, l.ConfigID)
 		if err != nil {
 			return "", err
 		}

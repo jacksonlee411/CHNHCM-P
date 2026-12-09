@@ -86,7 +86,11 @@ func (m *manager) roleRepresentative(role string) access.Definition {
 
 // Input identifies the role. The personal issue receipt keeps the exact source;
 // the runtime subsequently resolves all still-effective grants by role identity.
-func (m *manager) issueRole(role, scope, fields, config string) (access.Definition, error) {
+func (m *manager) issueRole(right, owner, role, scope, fields, config string) (access.Definition, error) {
+	// Check the subject owner's ceiling before returning information about the schedule.
+	if !m.root && !m.definitionVisibleForOwner(m.roleRepresentative(role), right, owner) {
+		return access.Definition{}, managementDenied()
+	}
 	d, ok := m.roleAt(role, m.today)
 	if !ok || d.Disabled || d.Inactive {
 		original := m.versions[definitionKey{"role", config}]

@@ -125,6 +125,13 @@ func TestPaySourceAccess319(t *testing.T) {
 	}
 	m.cmd(manager, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: otherRole, ConfigID: otherRole, Source: "duty"}, 403)
 	m.cmd(manager, a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{MaxProxyDays: 1, Owner: m.instance, Rights: []string{"assign"}, Role: otherRole, ConfigID: otherRole}}, 403)
+	// A stale form for an unavailable role has the same ordinary denial as an absent role.
+	// Only a manager who can still select that role may receive a version conflict.
+	for _, unavailable := range []string{otherRole, f.NewID()} {
+		m.cmd(manager, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: unavailable, Source: "duty"}, 403)
+		m.cmd(manager, a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{Owner: m.instance, Rights: []string{"assign"}, Role: unavailable, MaxProxyDays: 1}}, 403)
+	}
+
 	delegated := m.cmd(manager, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: first, ConfigID: first, Source: "duty"}, 200)
 	sublimit := m.cmd(manager, a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{Owner: m.instance, Rights: []string{"assign"}, Role: first, ConfigID: first, MaxProxyDays: 1}}, 200)
 	for _, receipt := range []map[string]any{delegated, sublimit} {

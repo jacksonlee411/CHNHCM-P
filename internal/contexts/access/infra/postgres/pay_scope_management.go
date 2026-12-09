@@ -117,7 +117,7 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 			return out, managementDenied()
 		}
 	}
-	r, e := m.issueRole(q.Role, q.Scope, q.Fields, q.ConfigID)
+	r, e := m.issueRole(right, a.Owner, q.Role, q.Scope, q.Fields, q.ConfigID)
 	if e != nil {
 		return out, e
 	}

@@ -361,10 +361,13 @@ func (m *manager) terms(g access.ManagedGrant, owner string) app.PermissionTerms
 	return app.PermissionTerms{RoleDefinition: r.DefinitionID, Attribution: g.Attribution, HRService: g.HRService, PayScope: g.PayScope, Departments: m.payDepartments, Owner: owner, Actions: r.Actions, Read: f.Read, Write: f.Write, TargetKind: s.TargetKind, TargetID: s.TargetID, Purpose: g.Purpose, Source: g.Source, From: g.From, Until: g.Until}
 }
 func (m *manager) definitionVisible(v access.Definition, right string) bool {
+	return m.definitionVisibleForOwner(v, right, "")
+}
+func (m *manager) definitionVisibleForOwner(v access.Definition, right, owner string) bool {
 	if !m.published[definitionKey{v.Kind, v.ID}] {
 		return false
 	}
-	return m.permits(right, "", func(c app.ManagementCeiling) bool {
+	return m.permits(right, owner, func(c app.ManagementCeiling) bool {
 		switch v.Kind {
 		case "role":
 			_, s, f := m.binding(v.ID, v.Scope, v.Fields)
