@@ -18,8 +18,12 @@ X06 调用 M04 的 `HRServiceReportTerms` 读取报告日有效的人员、工�
 
 ## 2 日常与历史统计授权
 
-日常查询先根据办理人今日能读取的实际任职裁剪样本，再计算报告日的归属。专门获授「按报告日服务范围统计」时，按报告日归属匹配当前仍有效的统计职责。旧中心今天已移出一人时，该人退出其日常查询、明细与总数；获专门历史统计汇总权者按旧报告日可计入该人。每次分别核验汇总、下钻、发布、导出和下载所需的动作、范围及字段。[144 移交与披露用例](../m02/144-business-unit-and-hr-management-area.md#m02-ac-144)
+X06 在枚举任期前调用 `HRServiceReportEntryAllowed` 核当前企业及本次输出动作。日常模式将该接口的 `reportDay` 留空，专门按报告日统计时传报告日，同时核 `hrservice.report.bydate`。报告没有匹配行也要先核入口。汇总、明细、旧快照回看、导出和下载各自使用 `hrservice.report.` 下对应的 `summary`、`detail`、`original`、`export` 和 `download`。[X03 报表职责合同](https://github.com/jacksonlee411/CHNHCM-P/blob/5998368c2ef2a715d4180f49d79c9eeedc1f520a/docs/specs/x03/028-local-account-and-authorization.md#hr-service-access)
 
-X06 将同一任期的实际归属交 X03 判定。日常模式传办理日事实并将 `ReferenceDay` 留空，按报告日统计时填写报告日，传该日事实。在 `hrservice.report.` 动作下，汇总、明细、旧快照原件、导出和下载分别对应 `summary`、`detail`、`original`、`export` 和 `download`。新快照在发布事务内核验发布权及所含数据范围。[F 的调用约定](https://github.com/jacksonlee411/CHNHCM-P/issues/128#issuecomment-7535677169)
+日常报表按服务端办理日用 `HRServiceReportTermAt` 复核同一任期，再取该任期今日的 `HRServiceAt`。今日已登记时，用 `HRServiceAllowed` 核今日归属和本次动作，`ReferenceDay` 留空。获准后按报告日原件分组，报告日尚未登记的可计入「未登记」。今日无有效任期时，旧归属不能充当今日的可见依据。专门按报告日统计时，对报告日实际匹配获授范围的任期核相应输出权，`ReferenceDay` 填报告日。移交出旧中心的员工由此退出旧中心的日常合计，获专门职责的统计员仍可按旧报告日统计。[M04 办理日任期查询](https://github.com/jacksonlee411/CHNHCM-P/blob/7c3b1d32c8fe0c1b16eaefaef418deed472529e7/internal/contexts/staffing/public/hr_service_report.go) · [144 移交与披露用例](../m02/144-business-unit-and-hr-management-area.md#m02-ac-144)
+
+今日有效且 M04 明确返回 `unregistered` 时，日常模式调用 `UnregisteredHRServiceReportAllowed`。传同一工作关系、任期及原修订，连同 M04 的人员、用人单位、办理日部门和职级构造当日 `QueryTerm`。X03 同时核该任期的 `employment.read`、任职安排及任职依据字段，以及覆盖该人员、用人单位或企业的本次报告职责。获准后仍按报告日原件分组。仅获授具名 HR 服务范围时，这一行不进入结果。M04 取数失败应中止查询。[F 的未登记任期调用约定](https://github.com/jacksonlee411/CHNHCM-P/issues/128#issuecomment-7536125986)
+
+发布快照使用 `hrservice.report.publish`。除入口判权外，对每份纳入的真实任期按同一发布动作核验，要求同一可见范围同时具备 `servicePublication` 读写权及 `serviceCount` 汇总读权。仅有汇总或旧快照回看权的经办人即使发布空结果也应被拒绝。发布检查、快照及成功回执在同一写事务完成，被拒提交按请求号查回的快照和成功回执均为零份。[X03 发布接口](https://github.com/jacksonlee411/CHNHCM-P/blob/febfb552026bbcda59f6d32f0a2fdb66abe56372/internal/contexts/access/public/hr_service.go)
 
 发布时固定报告日期、指标版本、筛选条件、任职采用的 BU 及服务归属的来源身份与修订。报告回看和下钻按该次采用的原件及当前授权办理。权利收窄后，按原来源重新计算可见合计，或拒绝读取。仅获汇总者可以读取获准的合计，不能取名单或文件。导出记录绑定报告及导出用途；凭旧快照号、明细号、导出号或下载号重新进入均重新判权。旧文件含已撤权数据时拒绝下载。[X06 快照、导出和原件](../../architecture/target/modules/x06.md)
