@@ -262,6 +262,17 @@ async function prepare(admin: Page, steward: Page) {
     primary,
     baseRevision,
     childRevision,
+    addDirectDetail: async () => {
+      const id = await role(
+        '本级名单补授',
+        'hr_service',
+        instanceId,
+        'serviceDetail',
+        false,
+        ['hrservice.report.detail'],
+      );
+      granted['本级名单'] = await grant(who, id, { area: east });
+    },
     addUnrelatedDuty: async () =>
       grant(
         who,
@@ -376,6 +387,21 @@ for (const factor of [1, 2]) {
           await expect(
             page.getByText('2 份任职，1 人', { exact: true }),
           ).toBeVisible();
+          const noMatch = data.sample.name + '无匹配';
+          await page.getByLabel('人员编号或姓名').fill(noMatch);
+          await query.press('Enter');
+          await expect(
+            page.getByText('0 份任职，0 人', { exact: true }),
+          ).toBeVisible();
+          await elsewhere.bringToFront();
+          await data.addDirectDetail();
+          await page.bringToFront();
+          await expect(page.getByLabel('人员编号或姓名')).toHaveValue(noMatch);
+          await expect(
+            page.getByText('0 份任职，0 人', { exact: true }),
+          ).toBeVisible();
+          await data.revoke('本级名单');
+          await page.getByLabel('人员编号或姓名').fill(data.sample.name);
           await reportDay.fill('2028-05-');
           await elsewhere.bringToFront();
           await page.bringToFront();
@@ -632,6 +658,7 @@ for (const factor of [1, 2]) {
           await page.getByLabel('人员编号或姓名').fill(data.sample.name);
           await select(page, '服务归属', '上层及子范围');
           await page.getByLabel('上层范围名称或原号').fill(data.east.name);
+          await reportDay.fill('2028-05-');
           const other = await page.context().newPage();
           await other.bringToFront();
           for (const duty of ['按日汇总', '发布', '原件'])
@@ -647,9 +674,12 @@ for (const factor of [1, 2]) {
               }),
             )
             .toEqual(['', '']);
+          await select(page, '查回方式', '导出请求号');
+          await expect(
+            page.getByRole('textbox', { name: /^导出请求号/ }),
+          ).toHaveValue(exported[1].requestId);
           await other.close();
         }
-
       } catch (error) {
         if (!page.isClosed()) {
           const state = await page.evaluate(() => ({
@@ -660,12 +690,10 @@ for (const factor of [1, 2]) {
               (label) => label.textContent,
             ),
           }));
-          await test
-            .info()
-            .attach('报告页面定位', {
-              contentType: 'application/json',
-              body: JSON.stringify(state),
-            });
+          await test.info().attach('报告页面定位', {
+            contentType: 'application/json',
+            body: JSON.stringify(state),
+          });
         }
         throw error;
       } finally {

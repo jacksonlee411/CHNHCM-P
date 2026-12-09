@@ -70,7 +70,7 @@ export type ReportReturn = {
   actor: string;
   reportFilter: Filter;
   navigationSession?: string;
-  filterVersion?: string;
+  filterAccess?: Models['HRReportFilterAccess'];
   policyDay?: string;
   view?: LiveReportView;
   request?: string;

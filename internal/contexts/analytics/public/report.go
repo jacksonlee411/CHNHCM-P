@@ -72,11 +72,23 @@ type Actions struct {
 	Export   bool `json:"export"`
 	Download bool `json:"download"`
 }
+
+// FilterGrants contains opaque versions of the grants relevant to each saved query.
+// It authorizes no read or operation. Each request still goes through the current guard.
+type FilterGrants struct {
+	Summary []string `json:"summary"`
+	Detail  []string `json:"detail"`
+	Publish []string `json:"publish"`
+}
+type FilterAccess struct {
+	Daily  FilterGrants `json:"daily"`
+	ByDate FilterGrants `json:"bydate"`
+}
 type Entry struct {
-	BusinessDay   string  `json:"businessDay"`
-	FilterVersion string  `json:"filterVersion"`
-	Daily         Actions `json:"daily"`
-	ByDate        Actions `json:"bydate"`
+	BusinessDay  string       `json:"businessDay"`
+	FilterAccess FilterAccess `json:"filterAccess"`
+	Daily        Actions      `json:"daily"`
+	ByDate       Actions      `json:"bydate"`
 }
 
 // Available reports whether the actor can open any report operation.

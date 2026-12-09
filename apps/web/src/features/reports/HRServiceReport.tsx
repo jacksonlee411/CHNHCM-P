@@ -353,10 +353,11 @@ export function HRServiceReport({ session }: { session: Session }) {
     [receipt, setReceipt] = useState<Models['HRReportReceipt']>();
   const [refresh, setRefresh] = useState(0);
   const [allowDateEdit, setAllowDateEdit] = useState(false);
+  const [dateReady, setDateReady] = useState(false);
   const lastPublication = actor + '/last-publication';
   const accessGeneration = useRef(0);
   const authorized = useRef({
-    version: previous?.filterVersion,
+    grants: previous?.filterAccess,
     day: previous?.policyDay,
   });
   function discardRestricted(day: string) {
@@ -396,13 +397,11 @@ export function HRServiceReport({ session }: { session: Session }) {
           (r) => r.summary || r.detail || r.publish,
         ),
       );
-      if (invalid || (q.reportDay && !completeDate)) {
-        if (invalid) setEntryError('请填写有效的报告日期');
-        return;
-      }
+      const usableDate = !invalid && (!q.reportDay || completeDate);
+      setDateReady(usableDate);
+      if (invalid) setEntryError('请填写有效的报告日期');
       const granted = next[q.mode],
         prior = authorized.current;
-      const hasLive = granted.summary || granted.detail || granted.publish;
       const restricted = !!(
         q.person ||
         q.bu ||
@@ -410,29 +409,45 @@ export function HRServiceReport({ session }: { session: Session }) {
         q.subarea ||
         q.scope !== 'all'
       );
-      let retain = hasLive;
-      if (
-        retain &&
-        restricted &&
-        prior.version !== undefined &&
-        (prior.version !== next.filterVersion || prior.day !== next.businessDay)
-      ) {
-        // Another grant may have changed. Ask the actual query before restoring
-        // its input. A positive population proves that these criteria are still usable.
-        if (granted.summary)
-          retain =
-            (await queryReport(reportFilter, session.csrf)).assignments > 0;
-        else if (granted.detail)
-          retain =
-            (await queryMembers(reportFilter, session.csrf)).rows.length > 0;
-        else retain = false;
+      if (restricted) {
+        const view = last.current.view;
+        const actions = (['summary', 'detail', 'publish'] as const).filter(
+          (a) => granted[a],
+        );
+        const priorAction = view === 'receipt' ? 'publish' : view;
+        const candidates: (keyof Models['HRReportFilterGrants'])[] =
+          priorAction && actions.includes(priorAction)
+            ? [priorAction]
+            : actions;
+        let retain = candidates.some((action) => {
+          if (priorAction && priorAction !== action) return false;
+          const earlier = prior.grants?.[q.mode][action];
+          if (
+            !earlier?.length ||
+            (q.mode === 'daily' && prior.day !== next.businessDay)
+          )
+            return false;
+          const now = new Set(next.filterAccess[q.mode][action]);
+          return earlier.every((token) => now.has(token));
+        });
+        if (!retain && usableDate) {
+          // When an original scope was withdrawn, re-read the user's own view.
+          // A legitimate zero result needs no row proof when its original scope still exists.
+          for (const action of candidates) {
+            if (action === 'summary')
+              retain =
+                (await queryReport(reportFilter, session.csrf)).assignments > 0;
+            if (action === 'detail')
+              retain =
+                (await queryMembers(reportFilter, session.csrf)).rows.length >
+                0;
+            if (retain) break;
+          }
+        }
+        if (!live()) return;
+        if (!retain) discardRestricted(next.businessDay);
       }
-      if (!live()) return;
-      if (!retain && restricted) discardRestricted(next.businessDay);
-      authorized.current = {
-        version: next.filterVersion,
-        day: next.businessDay,
-      };
+      authorized.current = { grants: next.filterAccess, day: next.businessDay };
       setEntry(next);
       if (!q.reportDay)
         setQ((old) => ({ ...old, reportDay: next.businessDay }));
@@ -464,7 +479,7 @@ export function HRServiceReport({ session }: { session: Session }) {
     setReceipt(undefined);
   };
   const canFilter =
-    rights && (rights.summary || rights.detail || rights.publish);
+    dateReady && rights && (rights.summary || rights.detail || rights.publish);
   function edit(patch: Partial<Filter>) {
     w.invalidate();
     clear();
@@ -482,7 +497,7 @@ export function HRServiceReport({ session }: { session: Session }) {
     const state: ReportReturn = {
       actor,
       navigationSession: reportNavigationSession(),
-      filterVersion: entry.filterVersion,
+      filterAccess: entry.filterAccess,
       policyDay: entry.businessDay,
       reportFilter: q,
       ...last.current,
@@ -517,9 +532,9 @@ export function HRServiceReport({ session }: { session: Session }) {
       void w.act(() => readRequest(request), setReceipt, clearRejected);
   }
   useEffect(() => {
-    if (entry && last.current.view)
+    if (entry && dateReady && last.current.view)
       readLive(last.current.view, last.current.request);
-  }, [entry]);
+  }, [entry, dateReady]);
   useReportVisibility(
     () => {
       accessGeneration.current++;
@@ -545,7 +560,7 @@ export function HRServiceReport({ session }: { session: Session }) {
     const state: ReportReturn = {
       actor,
       navigationSession: reportNavigationSession(),
-      filterVersion: entry?.filterVersion,
+      filterAccess: entry?.filterAccess,
       policyDay: entry?.businessDay,
       reportFilter,
       ...last.current,

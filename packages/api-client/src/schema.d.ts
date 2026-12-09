@@ -7761,12 +7761,21 @@ export interface components {
             export: boolean;
             download: boolean;
         };
+        HRReportFilterGrants: {
+            summary: string[];
+            detail: string[];
+            publish: string[];
+        };
+        HRReportFilterAccess: {
+            daily: components["schemas"]["HRReportFilterGrants"];
+            bydate: components["schemas"]["HRReportFilterGrants"];
+        };
         HRReportEntry: {
             /** Format: date */
             businessDay: string;
             daily: components["schemas"]["HRReportActions"];
             bydate: components["schemas"]["HRReportActions"];
-            filterVersion: string;
+            filterAccess: components["schemas"]["HRReportFilterAccess"];
         };
         HRReportGroup: {
             /** Format: uuid */

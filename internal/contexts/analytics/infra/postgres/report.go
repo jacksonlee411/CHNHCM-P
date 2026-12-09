@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -197,27 +196,43 @@ func reference(q r.Filter) string {
 	return ""
 }
 
-// The browser uses this fingerprint only to decide whether a saved query needs
-// to be rechecked before restoring its input. Authorization stays in X03.
-func (u *inquiry) filterVersion() string {
-	var parts []string
+// A saved query may survive an additional or unrelated grant. Return only
+// fingerprints of the relevant effective grants, grouped by the query's purpose.
+func (u *inquiry) filterAccess(daily, byDate r.Actions) r.FilterAccess {
+	byAction := make(map[string][]string)
 	for _, grant := range u.guard.Grants() {
 		switch grant.Action {
 		case summary, detail, publish, "hrservice.report.bydate", "employment.read":
 			grant.ID = ""
-			token, _ := json.Marshal(grant)
-			parts = append(parts, string(token))
+			grant.ReadFields = slices.Clone(grant.ReadFields)
+			grant.WriteFields = slices.Clone(grant.WriteFields)
+			slices.Sort(grant.ReadFields)
+			slices.Sort(grant.WriteFields)
+			encoded, _ := json.Marshal(grant)
+			digest := sha256.Sum256(encoded)
+			byAction[grant.Action] = append(byAction[grant.Action], hex.EncodeToString(digest[:]))
 		}
 	}
-	slices.Sort(parts)
-	hash := sha256.Sum256([]byte(strings.Join(slices.Compact(parts), "\n")))
-	return hex.EncodeToString(hash[:])
+	versions := func(available bool, actions ...string) []string {
+		out := []string{}
+		if !available {
+			return out
+		}
+		for _, action := range actions {
+			out = append(out, byAction[action]...)
+		}
+		slices.Sort(out)
+		return slices.Compact(out)
+	}
+	mode := func(basis string, rights r.Actions) r.FilterGrants {
+		return r.FilterGrants{Summary: versions(rights.Summary, basis, summary), Detail: versions(rights.Detail, basis, detail), Publish: versions(rights.Publish, basis, publish, summary)}
+	}
+	return r.FilterAccess{Daily: mode("employment.read", daily), ByDate: mode("hrservice.report.bydate", byDate)}
 }
 
 func (s *Store) Entry(ctx context.Context, c f.Credentials, day string) (r.Entry, error) {
 	return run(ctx, s, c, false, func(u *inquiry) (out r.Entry, err error) {
 		out.BusinessDay = u.today
-		out.FilterVersion = u.filterVersion()
 		if day == "" {
 			day = u.today
 		}
@@ -239,6 +254,7 @@ func (s *Store) Entry(ctx context.Context, c f.Credentials, day string) (r.Entry
 				}
 			}
 		}
+		out.FilterAccess = u.filterAccess(out.Daily, out.ByDate)
 		return out, nil
 	})
 }

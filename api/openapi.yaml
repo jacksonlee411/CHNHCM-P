@@ -16146,6 +16146,21 @@ components:
         export: {type: boolean}
         download: {type: boolean}
       required: [summary, detail, publish, original, export, download]
+    HRReportFilterGrants:
+      type: object
+      additionalProperties: false
+      properties:
+        summary: {type: array, items: {type: string}}
+        detail: {type: array, items: {type: string}}
+        publish: {type: array, items: {type: string}}
+      required: [summary, detail, publish]
+    HRReportFilterAccess:
+      type: object
+      additionalProperties: false
+      properties:
+        daily: {$ref: '#/components/schemas/HRReportFilterGrants'}
+        bydate: {$ref: '#/components/schemas/HRReportFilterGrants'}
+      required: [daily, bydate]
     HRReportEntry:
       type: object
       additionalProperties: false
@@ -16153,8 +16168,8 @@ components:
         businessDay: {type: string, format: date}
         daily: {$ref: '#/components/schemas/HRReportActions'}
         bydate: {$ref: '#/components/schemas/HRReportActions'}
-        filterVersion: {type: string}
-      required: [businessDay, daily, bydate, filterVersion]
+        filterAccess: {$ref: '#/components/schemas/HRReportFilterAccess'}
+      required: [businessDay, daily, bydate, filterAccess]
     HRReportGroup:
       type: object
       additionalProperties: false
