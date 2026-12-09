@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -355,6 +356,13 @@ func TestHRServiceGrants319(t *testing.T) {
 	if m.scalar("SELECT count(*) FROM access.management_receipt WHERE request_id=$1", deniedSchedule) != 0 {
 		t.Fatal("与现有授权重叠的换类取得成功回执")
 	}
+	for _, issued := range []map[string]any{proxyReceipt, limitReceipt} {
+		read := m.root.call("GET", "/api/v1/access/submissions/"+issued["requestId"].(string), nil, "", 200)
+		if !reflect.DeepEqual(issued, read) {
+			t.Fatalf("管理回执按原请求重读不一致，原回执 %+v，重读 %+v", issued, read)
+		}
+	}
+	m.root.call("GET", "/api/v1/access/submissions/"+deniedSchedule, nil, "", 404)
 	t.Logf("更正授权 %s，上海归属改回未登记与提前至上海均获准；无目标指派权时拒绝。到期 %s 的代理 %s、回执 %s，委派 %s、回执 %s 原样读回；重叠更正 %s 成功回执零份。",
 		correctionGrant, boundary.Format(time.RFC3339), proxyID, proxyReceipt["requestId"], mandateID, limitReceipt["requestId"], deniedSchedule)
 	// Queue the mandate revocation before a previously opened grant request.
