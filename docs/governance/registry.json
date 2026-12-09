@@ -2988,6 +2988,18 @@
       "clause_routes": {
         "1-产品术语及对标边界": {
           "业务管理单元、HR管理范围和HR管理子范围的产品名称": "CHNHCM-015#m02-management-scope-names"
+        },
+        "m02-br-145": {
+          "工作关系基础归属、具体任期限期例外、首次登记与移交": "CHNHCM-506#hr-service-responsibility"
+        },
+        "hr-relationship-contract-access": {
+          "从本人和工作关系定位首份或既有合同": "CHNHCM-512#hr-service-contract"
+        },
+        "m02-br-146": {
+          "人事日常办理与按日交接的 M04 源事实": "CHNHCM-506#hr-service-responsibility"
+        },
+        "m02-ac-144": {
+          "同部门单人移交、限期例外恢复、同版冲突、历史披露与存量未登记": "CHNHCM-506#hr-service-responsibility"
         }
       }
     },
