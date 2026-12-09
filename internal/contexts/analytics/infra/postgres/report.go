@@ -203,72 +203,112 @@ func filterHash(value any) string {
 	return hex.EncodeToString(digest[:])
 }
 
-// X03 decides whether the complete purpose is available on each named extent.
-// Hash only that authorized extent; another field or duty on the granting role
-// does not alter the extent. Subdivisions name their whole area as a cover.
+// Each proof is an extent X03 has authorized for this output. An enterprise
+// can cover a person or employer duty, and a whole area can cover its parts.
+func reportExtentProof(scope a.HRServiceReportScope) string {
+	scope.ReportDay = ""
+	exact := filterHash(scope)
+	switch {
+	case scope.Kind == a.HRServiceScopeKind && !scope.IncludeSubareas:
+		scope.SubareaID, scope.IncludeSubareas = "", true
+	case scope.Kind == "employer" || scope.Kind == "person":
+		scope.Kind, scope.ScopeID = "enterprise", scope.EnterpriseID
+	default:
+		return exact
+	}
+	return exact + "." + filterHash(scope)
+}
+
+type filterPurpose struct {
+	action    string
+	available bool
+	proofs    *[]string
+}
+
 func (u *inquiry) filterAccess(day string, rights r.Actions) (r.FilterGrants, error) {
-	named := make(map[a.HRServiceReportScope]bool)
-	other := make(map[string][]string)
-	for _, g := range u.guard.Grants() {
-		switch g.Action {
-		case summary, detail, publish, "hrservice.report.bydate", "employment.read":
+	var out r.FilterGrants
+	uses := []filterPurpose{{summary, rights.Summary, &out.Summary}, {detail, rights.Detail, &out.Detail}, {publish, rights.Publish, &out.Publish}}
+	scopes := map[a.HRServiceReportScope]bool{}
+	objects := map[string]map[string]bool{}
+	for _, grant := range u.guard.Grants() {
+		switch grant.Action {
+		case summary, detail, publish, "hrservice.report.bydate":
 		default:
 			continue
 		}
-		if g.ScopeKind == a.HRServiceScopeKind && g.HRService != nil {
-			scope := a.HRServiceReportScope{InstanceID: u.instance, EnterpriseID: u.enterprise, ReportDay: day,
-				Kind: a.HRServiceScopeKind, ScopeID: g.HRService.Area.ID, IncludeSubareas: g.HRService.IncludeSubareas}
-			if g.HRService.Subarea != nil {
-				scope.SubareaID = g.HRService.Subarea.ID
+		scope := a.HRServiceReportScope{InstanceID: u.instance, EnterpriseID: u.enterprise, ReportDay: day,
+			Kind: grant.ScopeKind, ScopeID: grant.ScopeID}
+		if scope.Kind == a.HRServiceScopeKind && grant.HRService != nil {
+			scope.ScopeID, scope.IncludeSubareas = grant.HRService.Area.ID, grant.HRService.IncludeSubareas
+			if grant.HRService.Subarea != nil {
+				scope.SubareaID = grant.HRService.Subarea.ID
 			}
-			named[scope] = true
+		}
+		if !scope.Valid(u.instance) {
 			continue
 		}
-		g.ID = ""
-		g.ReadFields = slices.Sorted(slices.Values(g.ReadFields))
-		g.WriteFields = slices.Sorted(slices.Values(g.WriteFields))
-		other[g.Action] = append(other[g.Action], filterHash(g))
-	}
-	var out r.FilterGrants
-	for _, use := range []struct {
-		action    string
-		available bool
-		result    *[]string
-	}{
-		{summary, rights.Summary, &out.Summary}, {detail, rights.Detail, &out.Detail}, {publish, rights.Publish, &out.Publish},
-	} {
-		proofs := []string{}
-		if use.available {
-			if day == "" {
-				proofs = append(proofs, other["employment.read"]...)
-				proofs = append(proofs, other[use.action]...)
-				if use.action == publish {
-					proofs = append(proofs, other[summary]...)
-				}
+		scopes[scope] = true
+		if scope.Kind != a.HRServiceScopeKind {
+			if objects[scope.Kind] == nil {
+				objects[scope.Kind] = map[string]bool{}
 			}
-			for scope := range named {
-				ok, err := a.HRServiceReportScopeAllowed(u.ctx, u.guard, use.action, scope)
-				if err != nil {
-					return out, err
-				}
-				if !ok {
-					continue
-				}
-				// The scope has just been authorized for this mode and requested
-				// day. A date edit can retain the same still-authorized extent.
-				scope.ReportDay = ""
-				exact := filterHash(scope)
-				if !scope.IncludeSubareas {
-					scope.SubareaID, scope.IncludeSubareas = "", true
-					exact += "." + filterHash(scope)
-				}
-				proofs = append(proofs, exact)
+			objects[scope.Kind][scope.ScopeID] = true
+		}
+	}
+	for _, use := range uses {
+		*use.proofs = []string{}
+		if !use.available {
+			continue
+		}
+		for scope := range scopes {
+			ok, err := a.HRServiceReportScopeAllowed(u.ctx, u.guard, use.action, scope)
+			if err != nil {
+				return out, err
+			}
+			if ok {
+				*use.proofs = append(*use.proofs, reportExtentProof(scope))
 			}
 		}
-		slices.Sort(proofs)
-		*use.result = slices.Compact(proofs)
+	}
+	if len(objects) != 0 && (rights.Summary || rights.Detail || rights.Publish) {
+		if err := u.addUnregisteredFilterProofs(objects, uses); err != nil {
+			return out, err
+		}
+	}
+	for _, use := range uses {
+		slices.Sort(*use.proofs)
+		*use.proofs = slices.Compact(*use.proofs)
 	}
 	return out, nil
+}
+
+// A daily unregistered term also needs its own live employment read. X03
+// resolves directed grants in this transaction. A session-bound witness lets
+// the page distinguish additional and withdrawn terms without exposing IDs.
+func (u *inquiry) addUnregisteredFilterProofs(objects map[string]map[string]bool, uses []filterPurpose) error {
+	return u.eachTerm(u.today, func(t st.HRServiceReportTerm) (bool, error) {
+		if !objects["enterprise"][u.enterprise] && !objects["employer"][t.Employer] && !objects["person"][t.Person] {
+			return false, nil
+		}
+		fact, err := u.store.Staffing.HRServiceAt(u.ctx, t.Employment, t.Assignment, u.today)
+		if err != nil || fact.SourceKind != "unregistered" {
+			return false, err
+		}
+		for _, use := range uses {
+			if !use.available {
+				continue
+			}
+			allowed, err := a.UnregisteredHRServiceReportAllowed(u.ctx, u.guard, use.action, u.unregistered(t))
+			if err != nil {
+				return false, err
+			}
+			if allowed {
+				proof := filterHash([4]string{"unregistered", u.guard.Principal().SessionID, use.action, t.Assignment})
+				*use.proofs = append(*use.proofs, proof)
+			}
+		}
+		return false, nil
+	})
 }
 
 func (s *Store) Entry(ctx context.Context, c f.Credentials, day string) (r.Entry, error) {

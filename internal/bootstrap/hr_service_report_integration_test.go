@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -151,6 +152,34 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 			t.Fatalf("汇总 %v want %d/%d", v, n, people)
 		}
 	}
+	t.Run("complete scope for duplicate names", func(t *testing.T) {
+		const areaName, childName = "同名报告范围", "同名报告小组"
+		left, right := create("R5L", areaName, ""), create("R5R", areaName, "")
+		leftChild, rightChild := create("R5LC", childName, left.ID), create("R5RC", childName, right.ID)
+		grant(multiID, multiRole, &a.HRServiceSelection{Area: left, IncludeSubareas: true})
+		second := grant(multiID, multiRole, &a.HRServiceSelection{Area: right, IncludeSubareas: true})
+		covered := func(scope, area, child string, want bool) {
+			t.Helper()
+			filter := M{"reportDay": day(10), "mode": "bydate", "scope": scope, "area": area, "subarea": child, "person": "零任期对照人员"}
+			for _, action := range []string{"query", "members"} {
+				result := multi.call("POST", base+"/"+action, filter, "", 200)
+				if (result["filterCovered"] == true) != want {
+					t.Errorf("%s %s/%s %s 期望完整覆盖 %v，实得 %v", action, area, child, scope, want, result["filterCovered"])
+				}
+			}
+		}
+		covered("direct", areaName, "", true)
+		covered("subtree", areaName, "", true)
+		covered("child", areaName, childName, true)
+		revoke(multiID, second)
+		covered("direct", areaName, "", false)
+		covered("subtree", areaName, "", false)
+		covered("child", areaName, childName, false)
+		covered("direct", left.ID, "", true)
+		covered("direct", right.ID, "", false)
+		covered("child", areaName, leftChild.ID, true)
+		covered("child", areaName, rightChild.ID, false)
+	})
 	for _, d := range []int{10, 40} {
 		q["reportDay"] = day(d)
 		check(direct, 1, 1)
@@ -469,8 +498,10 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	unregTerm := newHire["assignment"].(string)
 	crossID := m.create("report-common-term", db.instance, pass)
 	// Job-specific imported rights are the preserved employment-read contract.
-	readTerm := func(term string) {
-		db.exec("SELECT access.import_query_grant($1,$2,$3,'migration','employment.read',ARRAY['arrangement','basis'],NULL,NULL,NULL,$4,NULL,false,NULL,NULL,NULL)", db.instance, crossID, f.NewID(), term)
+	readTerm := func(term string) string {
+		id := f.NewID()
+		db.exec("SELECT access.import_query_grant($1,$2,$3,'migration','employment.read',ARRAY['arrangement','basis'],NULL,NULL,NULL,$4,NULL,false,NULL,NULL,NULL)", db.instance, crossID, id, term)
+		return id
 	}
 	dailySum := role("用人单位日常汇总", "employer", x.entity, "serviceCount", false, "hrservice.report.summary")
 	grant(crossID, dailySum, nil)
@@ -489,11 +520,38 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	if db.scalar("SELECT count(*) FROM analytics.hr_report") != beforeReports {
 		t.Fatal("没有同份未登记任期却写入快照")
 	}
-	readTerm(unregTerm)
+	unregisteredRead := readTerm(unregTerm)
 	check(cross, 1, 1)
 	counted := cross.call("POST", base+"/snapshots", q, f.NewID(), 200)["snapshotId"]
 	if counted == nil {
 		t.Fatal("真实同份任期未发布")
+	}
+	dailyProofs := func() []any {
+		result := cross.call("GET", base+"/context?reportDay="+day(0), nil, "", 200)
+		return result["filterAccess"].(M)["daily"].(M)["summary"].([]any)
+	}
+	originalProofs := dailyProofs()
+	combinedRole := m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
+		Version:   &a.Definition{Kind: "role", Name: "同一用人单位汇总和名单", EffectiveOn: "1900-01-01", Actions: []string{"hrservice.report.summary", "hrservice.report.detail"}},
+		NewScope:  &a.Definition{Kind: "scope", Name: "汇总名单用人单位", TargetKind: "employer", TargetID: x.entity},
+		NewFields: &a.Definition{Kind: "fields", Name: "用人单位汇总和名单字段", Read: []string{"serviceCount", "serviceDetail"}}}, 200)["target"].(string)
+	extra := grant(crossID, combinedRole, nil)
+	if !slices.Equal(dailyProofs(), originalProofs) {
+		t.Fatal("增授同一用人单位的重复汇总和附加名单改变了原汇总范围")
+	}
+	revoke(crossID, extra)
+	if !slices.Equal(dailyProofs(), originalProofs) {
+		t.Fatal("撤销重复角色失去原用人单位汇总范围")
+	}
+	revoke(crossID, unregisteredRead)
+	check(cross, 0, 0)
+	if reduced := dailyProofs(); len(reduced) >= len(originalProofs) {
+		t.Fatal("撤去唯一可读任期后仍保留原汇总范围凭据")
+	}
+	readTerm(unregTerm)
+	check(cross, 1, 1)
+	if !slices.Equal(dailyProofs(), originalProofs) {
+		t.Fatal("重新授予同一任期未恢复原用人单位汇总范围")
 	}
 	q["person"] = "无匹配合成人员"
 	emptyKey := f.NewID()

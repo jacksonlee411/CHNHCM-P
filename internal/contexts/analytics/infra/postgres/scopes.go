@@ -30,6 +30,7 @@ func (u *inquiry) namedFilterCovered(q r.Filter, action string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	matched := false
 	for _, area := range areas {
 		scope := a.HRServiceReportScope{InstanceID: u.instance, EnterpriseID: u.enterprise, ReportDay: reference(q), Kind: a.HRServiceScopeKind, ScopeID: area, IncludeSubareas: q.Scope == "subtree"}
 		var children = []string{""}
@@ -40,14 +41,15 @@ func (u *inquiry) namedFilterCovered(q r.Filter, action string) (bool, error) {
 			}
 		}
 		for _, child := range children {
+			matched = true
 			scope.SubareaID = child
 			ok, err := a.HRServiceReportScopeAllowed(u.ctx, u.guard, action, scope)
-			if err != nil || ok {
-				return ok, err
+			if err != nil || !ok {
+				return false, err
 			}
 		}
 	}
-	return false, nil
+	return matched, nil
 }
 
 func (u *inquiry) filterUnits(day, parent, value string) ([]string, error) {
