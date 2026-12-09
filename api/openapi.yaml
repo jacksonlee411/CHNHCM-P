@@ -16919,6 +16919,7 @@ components:
       required: [allowanceId, revision, from, entitlement, mode, payAssignment, assignmentSource, planSource, scopeVersion, subjects, quote, operator, recordedAt]
       properties:
         editVersion: {type: string}
+        effectiveOnDate: {type: boolean}
         hrService: {$ref: '#/components/schemas/HRServiceFact'}
         allowanceId: {type: string, format: uuid}
         revision: {type: string, format: uuid}

@@ -34,8 +34,9 @@ type AllowanceCommand struct {
 	Withdraw      bool   `json:"withdraw,omitempty"`
 }
 type AllowanceDecision struct {
-	EditVersion string                `json:"editVersion,omitempty"`
-	HRService   *AwardServiceOriginal `json:"hrService,omitempty"`
+	EffectiveOnDate bool                  `json:"effectiveOnDate,omitempty"`
+	EditVersion     string                `json:"editVersion,omitempty"`
+	HRService       *AwardServiceOriginal `json:"hrService,omitempty"`
 	f.Period
 	Source        string            `json:"allowanceId"`
 	Revision      string            `json:"revision"`

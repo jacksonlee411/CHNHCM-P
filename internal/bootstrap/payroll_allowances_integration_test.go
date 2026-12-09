@@ -173,5 +173,29 @@ func TestPayrollPersonalAllowances225(t *testing.T) {
 	if x.f.scalar("SELECT count(*) FROM payroll.trial") != before {
 		t.Fatal("缺数量仍产生试算")
 	}
+	// The April record belongs to the main post. Withdrawal in May must
+	// retain the side post to which this personal allowance was reassigned.
+	const stop = "2027-05-15"
+	records := x.b.call("GET", path(x)+"?businessAt="+stop, nil, "", 200)["records"].([]any)
+	var active planBody
+	for _, raw := range records {
+		r := raw.(planBody)
+		if r["allowanceId"] == stream && r["effectiveOnDate"] == true {
+			if active != nil {
+				t.Fatal("同一待遇同日只能有一个有效修订")
+			}
+			active = r
+		}
+	}
+	if active == nil || active["revision"] != final["revision"] || active["payAssignment"] != side.id {
+		t.Fatal("按撤回生效日应取五月改派后的原件", active)
+	}
+	stopCommand := planBody{"planId": plan["objectId"], "componentId": transport["id"], "planRevision": active["quote"].(planBody)["planRevision"], "allowanceId": stream, "expectedVersion": active["editVersion"], "payAssignment": x.id, "from": stop, "mode": active["mode"], "withdraw": true}
+	x.b.call("POST", path(x), stopCommand, f.NewID(), 422)
+	stopCommand["payAssignment"] = active["payAssignment"]
+	stopped := x.b.call("POST", path(x), stopCommand, f.NewID(), 200)
+	if stopped["payAssignment"] != side.id || stopped["withdraw"] != true || stopped["quote"].(planBody)["amount"] != "300.00" {
+		t.Fatal("撤回原件须保留实际发薪的五月兼岗", stopped)
+	}
 	t.Logf("四月原试算 %s，按人待遇 %s，五月改派 %s，按任职主兼岗 %s/%s，随标 %s，餐补单价 %s", first["id"], id(person), final["revision"], id(mainPost), id(sidePost), id(floating), id(daily))
 }
