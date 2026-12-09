@@ -411,7 +411,7 @@
         },
         {
           "module": "M10",
-          "capability": "工资组、成员日历与多来源试算",
+          "capability": "薪资组、成员日历与多来源试算",
           "state": "verified_slice",
           "scope": "按任职有效归组、成员日历及当前金额办理权试算，同期分别采用基本工资和已核给月津贴。查询共享工资项目对应、历史试算与原件。",
           "entry": "/payroll/workbench",
