@@ -234,3 +234,102 @@ func TestDepartmentManagedParentCandidateUsesDatedScope(t *testing.T) {
 		}
 	})
 }
+func TestDepartmentManagementPolicyFollowsRetimedRecord(t *testing.T) {
+	f := fresh(t)
+	admin := f.login("admin", f.password)
+	mkBU := func(code string) string {
+		return admin.call("POST", "/api/v1/business-units", createBody(code, "2020-01-01"), foundation.NewID(), 201)["buId"].(string)
+	}
+	b, c, d := mkBU("R3_B"), mkBU("R3_C"), mkBU("R3_D")
+	dep := func(code, bu string, parent map[string]any) map[string]any {
+		body := departmentCreateBody(code, bu)
+		body["managementMode"] = "designated"
+		if parent != nil {
+			body["parentDepartmentId"] = parent["departmentId"]
+		}
+		if bu == "" {
+			delete(body, "managementBuId")
+			body["managementMode"] = "inherit"
+		}
+		return admin.call("POST", "/api/v1/departments", body, foundation.NewID(), 201)
+	}
+	folder := func(v map[string]any) string { return "/api/v1/departments/" + v["departmentId"].(string) }
+	cmd := func(v map[string]any, day, typ, reason string) map[string]any {
+		return map[string]any{"expectedSourceVersion": v["sourceVersion"], "anchorRecordId": v["targetRecordId"], "effectiveDate": day, "operationType": typ, "operationReason": reason}
+	}
+	add := func(v map[string]any, day string, change map[string]any) map[string]any {
+		body := cmd(v, day, "CHANGE", "ORGANIZATION_REASSIGNMENT")
+		body["changes"] = change
+		return admin.call("POST", folder(v)+"/records", body, foundation.NewID(), 201)
+	}
+	actual := func(t *testing.T, v map[string]any, day, bu string) {
+		t.Helper()
+		var m string
+		e := f.admin.QueryRow(f.ctx, `SELECT actual_bu::text FROM organization.department_management_period
+        WHERE instance_id=$1 AND department_id=$2 AND daterange(start_on,end_before,'[)') @> $3::date`,
+			f.instance, v["departmentId"], day).Scan(&m)
+		if e != nil || m != bu {
+			t.Fatalf("wrong actual BU at %s: got %s expected %s, err %v", day, m, bu, e)
+		}
+	}
+	source := func(t *testing.T, v map[string]any, day, mode, bu string) {
+		t.Helper()
+		read := admin.call("GET", folder(v)+"?sourceVersion="+v["sourceVersion"].(string)+"&selectedRecordId="+v["targetRecordId"].(string), nil, "", 200)["selectedRecord"].(map[string]any)
+		if read["managementBuId"] != bu || read["managementMode"] != mode || read["effectiveDate"] != day || read["revision"] != v["targetRevision"] {
+			t.Fatalf("original-source view off contract: %v", read)
+		}
+	}
+	root := dep("R3_ROOT", b, nil)
+	for _, kind := range []string{"REDATE", "CORRECT"} {
+		t.Run("advance-inheritance-through-parent-change-"+kind, func(t *testing.T) {
+			// The parent will transfer midway through the interval newly brought into inheritance.
+			child := dep("R3_"+kind, c, root)
+			if kind == "REDATE" {
+				add(root, "2026-08-15", map[string]any{"managementBuId": d})
+			}
+			switchReceipt := add(child, "2026-09-01", map[string]any{"managementMode": "inherit"})
+			actual(t, child, "2026-08-14", c)
+			actual(t, child, "2026-08-15", c)
+			actual(t, child, "2026-09-01", d)
+			source(t, child, "2026-01-01", "designated", c)
+			source(t, switchReceipt, "2026-09-01", "inherit", d)
+			input := map[string]any{"expectedSourceVersion": switchReceipt["sourceVersion"], "expectedRecordRevision": switchReceipt["targetRevision"], "newEffectiveDate": "2026-08-01"}
+			if kind == "CORRECT" {
+				input["changes"] = map[string]any{"name": "独立核对的继承更正"}
+			}
+			input["action"], input["recordId"] = kind, switchReceipt["targetRecordId"]
+			preview, r, e := admin.response("POST", folder(child)+"/preview", input, "")
+			must(t, e)
+			delete(input, "action")
+			delete(input, "recordId")
+			actionPath := map[string]string{"REDATE": "redate", "CORRECT": "correct"}[kind]
+			save, w, e := admin.response("POST", folder(child)+"/records/"+switchReceipt["targetRecordId"].(string)+"/"+actionPath, input, foundation.NewID())
+			must(t, e)
+			t.Logf("%s expected pv=200 save=200, actual pv=%d %v save=%d %v", kind, preview, r["code"], save, w["code"])
+			source(t, child, "2026-01-01", "designated", c)
+			source(t, switchReceipt, "2026-09-01", "inherit", d)
+			if preview != 200 || save != 200 {
+				actual(t, child, "2026-08-14", c)
+				actual(t, child, "2026-08-15", c)
+				t.Fatalf("advancing inherited record before parent transfer was refused %v / %v", r["message"], w["message"])
+			}
+			source(t, w, "2026-08-01", "inherit", b)
+			actual(t, child, "2026-08-14", b)
+			actual(t, child, "2026-08-15", d)
+		})
+	}
+	t.Run("inactive-scope-original-then-reactivation-follows-new-actual", func(t *testing.T) {
+		child := dep("R3_RETURN", "", root)
+		stop := admin.call("POST", folder(child)+"/deactivate", cmd(child, "2026-07-01", "DEACTIVATE", "ORG_RESTRUCTURING"), foundation.NewID(), 201)
+		inactive := admin.call("GET", folder(child), nil, "", 200)["selectedRecord"].(map[string]any)
+		if inactive["managementBuId"] != b {
+			t.Fatalf("inactive scope did not retain its real last BU B: %v", inactive)
+		}
+		resume := admin.call("POST", folder(child)+"/reactivate", cmd(stop, "2026-10-01", "REACTIVATE", "BUSINESS_RESUMPTION"), foundation.NewID(), 201)
+		actual(t, child, "2026-06-30", b)
+		actual(t, child, "2026-10-01", d)
+		source(t, child, "2026-01-01", "inherit", b)
+		source(t, resume, "2026-10-01", "inherit", d)
+		t.Log("inactive read held B and real reactivation used D, old adopted source B preserved")
+	})
+}

@@ -209,7 +209,9 @@ func bindInheritedManagement(ctx context.Context, u Unit, s d.Snapshot, before d
 				continue
 			}
 		}
-		if r.Data.ManagementFrom == "" {
+		// For a retimed record, the old record date is not a policy floor.
+		// Only a predecessor conversion can delay the mode past its new date.
+		if r.Data.ManagementFrom == "" || previous.ID != "" && r.Date != previous.Date {
 			cutover, err := u.ManagementCutover(ctx)
 			if err != nil {
 				return err
