@@ -36,6 +36,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr-management-catalog/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["hrManagementContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr-management-catalog/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHRManagementItems"];
+        put?: never;
+        post: operations["saveHRManagementItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr-management-catalog/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readHRManagementItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr-management-catalog/submissions/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readHRManagementReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/object-catalog": {
         parameters: {
             query?: never;
@@ -7485,6 +7549,114 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        HRManagementContext: {
+            canRead: boolean;
+            canMaintain: boolean;
+            defaultFirstDay: string;
+            businessAt: string;
+        };
+        HRManagementItem: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            /** Format: uuid */
+            parentId?: string;
+            parentCode?: string;
+            active: boolean;
+            effective: boolean;
+            /** Format: uuid */
+            sourceVersion: string;
+        };
+        HRManagementRow: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until?: string;
+            /** Format: date */
+            lastDay?: string;
+            /** Format: uuid */
+            recordId: string;
+            /** Format: uuid */
+            revision: string;
+            name: string;
+            active: boolean;
+        };
+        HRManagementEvent: {
+            /** Format: uuid */
+            sourceVersion: string;
+            /** Format: uuid */
+            previousVersion?: string;
+            /** @enum {string} */
+            action: "create" | "add" | "correct" | "deactivate" | "reactivate" | "delete";
+            /** Format: uuid */
+            recordId: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            subjectId: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        HRManagementDetail: {
+            /** Format: uuid */
+            selectedRecordId?: string;
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            /** Format: uuid */
+            parentId?: string;
+            parentCode?: string;
+            active: boolean;
+            effective: boolean;
+            /** Format: uuid */
+            sourceVersion: string;
+            canMaintain: boolean;
+            rows: components["schemas"]["HRManagementRow"][];
+            history: components["schemas"]["HRManagementEvent"][];
+        };
+        HRManagementList: {
+            items: components["schemas"]["HRManagementItem"][];
+            total: number;
+            /** Format: date */
+            businessAt: string;
+            /** Format: date */
+            defaultFirstDay: string;
+            canMaintain: boolean;
+        };
+        HRManagementCommand: {
+            /** Format: uuid */
+            requestId: string;
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            parentId?: string;
+            /** Format: uuid */
+            expectedVersion?: string;
+            /** @enum {string} */
+            action: "create" | "add" | "correct" | "deactivate" | "reactivate" | "delete";
+            /** Format: uuid */
+            recordId?: string;
+            /** Format: uuid */
+            revision?: string;
+            code?: string;
+            name?: string;
+            /** Format: date */
+            effectiveDate?: string;
+        };
+        HRManagementReceipt: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            requestId: string;
+            /** Format: uuid */
+            sourceVersion: string;
+            /** Format: uuid */
+            recordId: string;
+            /** Format: uuid */
+            revision: string;
+        };
         PayrollPayPeriod: {
             id: string;
             month: string;
@@ -16276,6 +16448,173 @@ export interface operations {
                 };
             };
             /** @description Rejected or unavailable; unknown writes must resolve their original identity. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    hrManagementContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRManagementContext"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listHRManagementItems: {
+        parameters: {
+            query?: {
+                businessAt?: string;
+                search?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                kind: "areas" | "subareas";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRManagementList"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    saveHRManagementItem: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                kind: "areas" | "subareas";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HRManagementCommand"];
+            };
+        };
+        responses: {
+            /** @description 办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRManagementReceipt"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readHRManagementItem: {
+        parameters: {
+            query?: {
+                sourceVersion?: string;
+                businessAt?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRManagementDetail"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readHRManagementReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 办理结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRManagementReceipt"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
             default: {
                 headers: {
                     [name: string]: unknown;

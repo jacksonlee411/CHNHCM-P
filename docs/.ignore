@@ -12,6 +12,7 @@
 !/specs/m04/
 !/specs/m09/
 !/specs/m10/
+!/specs/x06/
 !/adr/002-technology-stack.md
 !/adr/003-implementation-stages.md
 !/adr/009-mainland-organization-terms.md
@@ -56,6 +57,7 @@
 !/specs/m02/012-m02-functional-and-interaction-design.md
 !/specs/m02/013-m02-technical-design.md
 !/specs/m02/023-m02-timeline-test-cases.md
+!/specs/m02/038-hr-management-area-catalog.md
 !/specs/m02/118-department-business-requirements.md
 !/specs/m02/119-department-functional-design.md
 !/specs/m02/120-dated-maintenance-technical-contract.md
@@ -78,3 +80,4 @@
 !/specs/m09/216-assignment-base-pay-contract.md
 !/specs/m09/222-compensation-cycle-allocation.md
 !/specs/m10/221-award-delivery-adoption.md
+!/specs/x06/039-hr-service-attribution-report.md
