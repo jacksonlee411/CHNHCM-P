@@ -1,4 +1,5 @@
 import { PayrollScopeDetail, payrollScopeSummary } from './PayrollScopeFields';
+import { HRServiceOriginal, hrServiceSummary } from './HRServiceScopeFields';
 import { PayScopeDetail, payScopeSummary } from './PayScopeFields';
 import { Fragment, useEffect, useState } from 'react';
 import {
@@ -22,6 +23,7 @@ import {
 import { rememberDetailOpener } from '../../shared/navigation';
 import { useRead } from '../personnel/api';
 import {
+  fieldName,
   accessPath,
   read,
   label,
@@ -47,6 +49,10 @@ export const grantState = (state: string) =>
     : state === 'disabled'
       ? '当前配置不可用'
       : label(state);
+function displayedRole(v: View, role: string, configId: string | undefined, archived: boolean) {
+  const exact = configId ?? (archived ? role : undefined);
+  return v.roleRecords?.find(record => record.id === exact) ?? version(v, 'role', role);
+}
 export const revokeGrantLabel = (g?: Grant) =>
   g?.denied ? '移除此条拒绝' : '撤销此份授予';
 const term = (g: Grant) =>
@@ -92,6 +98,7 @@ export function GrantTabs({ v, change }: { v: View; change: Change }) {
   );
 }
 function GrantScope({ v, g }: { v: View; g: Grant }) {
+  if (g.hrService) return hrServiceSummary(g.hrService);
   if (g.attribution) return payrollScopeSummary(g.attribution);
   if (g.payScope) {
     const summary = payScopeSummary(g.payScope);
@@ -116,7 +123,7 @@ export function GrantFacts({
   g: Grant;
   compact?: boolean;
 }) {
-  const r = version(v, 'role', g.role),
+  const r = displayedRole(v, g.role, g.configId, g.state === 'revoked' || g.state === 'expired'),
     s = version(v, 'scope', g.scope),
     f = version(v, 'fields', g.fields);
   return (
@@ -140,9 +147,10 @@ export function GrantFacts({
       </ObjectDetailField>
       <ObjectDetailField label="授予编号">{g.id}</ObjectDetailField>
       {g.denied && <ObjectDetailField label="拒绝读取的字段">
-        {g.readFields?.map(label).join('、') || '全部名录字段'}
+        {g.readFields?.map(fieldName).join('、') || '全部名录字段'}
       </ObjectDetailField>}
       {g.attribution && <PayrollScopeDetail scope={g.attribution}/>}
+      {g.hrService && !compact && <HRServiceOriginal selection={g.hrService}/>}
       {g.payScope && <PayScopeDetail scope={g.payScope}/>}
       {!compact && (
         <>
@@ -158,10 +166,10 @@ export function GrantFacts({
             {r?.actions?.join('、')}
           </details>
           {!g.denied && <ObjectDetailField label="可读字段">
-            {g.readFields?.map(label).join('、') || '无'}
+            {g.readFields?.map(fieldName).join('、') || '无'}
           </ObjectDetailField>}
           <ObjectDetailField label="可写字段">
-            {g.writeFields?.map(label).join('、') || '无'}
+            {g.writeFields?.map(fieldName).join('、') || '无'}
           </ObjectDetailField>
         </>
       )}
@@ -471,7 +479,7 @@ export function BusinessGrants({
           </thead>
           <tbody>
             {rows.map((g) => {
-              const r = version(v, 'role', g.role);
+              const r = displayedRole(v, g.role, g.configId, g.state === 'revoked' || g.state === 'expired');
               return (
                 <tr
                   key={g.id}
@@ -538,7 +546,7 @@ export function MandateFacts({
         {targetName(v, l.owner)}
       </ObjectDetailField>
       {(['role', 'scope', 'fields'] as const).map((k) => {
-        const d = version(v, k, l[k]);
+        const d = k === 'role' ? displayedRole(v, l.role, l.configId, m.revoked || m.state === 'revoked' || m.state === 'expired') : version(v, k, l[k]);
         return (
           d && (
             <ObjectDetailField key={k} label={label(k)}>
@@ -548,6 +556,8 @@ export function MandateFacts({
         );
       })}
       {l.attribution && <PayrollScopeDetail scope={l.attribution}/>}
+      {l.hrService && <><ObjectDetailField label="HR 服务范围">{hrServiceSummary(l.hrService)}</ObjectDetailField>
+        <HRServiceOriginal selection={l.hrService}/></>}
       {l.payScope && <PayScopeDetail scope={l.payScope}/>}
       {m.issuedAt && <ObjectDetailField label="委派生效时刻"><time dateTime={m.issuedAt}>{recordedTime(m.issuedAt)}</time></ObjectDetailField>}
       <ObjectDetailField label="职责到期">

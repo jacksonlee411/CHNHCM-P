@@ -20,6 +20,9 @@ type BasePayRights struct {
 
 type BasePayAuthorizer interface {
 	BasePayRights(context.Context, string, QueryTerm) (BasePayRights, error)
+	// HRServiceBasePayRights covers the current basic salary and a separately
+	// authorized adjustment. Both sources refer to the same guarded M04 term.
+	HRServiceBasePayRights(ctx context.Context, subject, enterprise string, term QueryTerm, fact HRServiceFact) (BasePayRights, error)
 }
 
 func (r BasePayRights) CanRead(action string) bool {

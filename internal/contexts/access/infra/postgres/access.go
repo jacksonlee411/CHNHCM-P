@@ -14,10 +14,12 @@ import (
 	"strings"
 	"time"
 
+	app "chnhcm.local/chnhcm/internal/contexts/access/application"
 	"chnhcm.local/chnhcm/internal/contexts/access/domain"
 	"chnhcm.local/chnhcm/internal/contexts/access/infra/postgres/generated"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,6 +32,7 @@ type Store struct {
 	DepartmentLineage  func(context.Context, string, string) ([]string, error)
 	GrantPeople        access.GrantPeople
 	GrantTerms         access.GrantTerms
+	PaySourceTargets   func(context.Context, string, []string, string) ([]access.Target, error)
 	Targets            access.TargetDirectory
 	EnterpriseID       func(context.Context) (string, error)
 	Pool               *pgxpool.Pool
@@ -37,6 +40,8 @@ type Store struct {
 	AfterLogout        func(context.Context, access.Principal)
 }
 type guard struct {
+	sourceEnterprise     string
+	store                *Store
 	requestContext       context.Context
 	queryLoaded          bool
 	query                []queryRule
@@ -183,15 +188,25 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	if err != nil {
 		return nil, err
 	}
-	g := &guard{requestContext: ctx, policyVersion: version, tx: tx, p: access.Principal{ID: id, SessionID: session.SessionID, Login: session.Login, CSRF: csrf, InstanceID: s.Instance}, now: now, sessionUntil: session.AbsoluteExpiresAt.Time}
+	g := &guard{store: s, requestContext: ctx, policyVersion: version, tx: tx, p: access.Principal{ID: id, SessionID: session.SessionID, Login: session.Login, CSRF: csrf, InstanceID: s.Instance}, now: now, sessionUntil: session.AbsoluteExpiresAt.Time}
 	if session.IdleExpiresAt.Time.Before(g.sessionUntil) {
 		g.sessionUntil = session.IdleExpiresAt.Time
+	}
+	serviceScopes, err := hrServiceGrants(ctx, tx, s.Instance, rows)
+	if err != nil {
+		return nil, err
 	}
 	for _, r := range rows {
 		if r.Purpose != purposeFor(r.Action) || directedFamily(r.Purpose) {
 			continue
 		}
 		v := access.Grant{ID: r.GrantID, ScopeKind: r.ScopeKind, ScopeID: r.ScopeID, Action: r.Action, ReadFields: r.ReadFields, WriteFields: r.WriteFields}
+		if r.ScopeKind == access.HRServiceScopeKind {
+			v.HRService = serviceScopes[r.GrantID]
+			if v.HRService == nil {
+				continue
+			}
+		}
 		if len(r.Attribution) > 0 {
 			if r.ScopeKind != "payroll_attribution" {
 				continue
@@ -203,6 +218,13 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 			continue
 		}
 		g.windows = append(g.windows, timedGrant{v, r.ValidFrom.Time, r.ValidUntil.Time})
+	}
+	// Named objects come from the single initialized enterprise of this instance.
+	if slices.ContainsFunc(g.windows, func(w timedGrant) bool { return access.IsPaySourceKind(w.permission.ScopeKind) }) {
+		g.sourceEnterprise, err = s.EnterpriseID(dbtx.With(ctx, tx))
+		if err != nil {
+			return nil, err
+		}
 	}
 	g.selectAt(time.Now())
 	// A nested call may run inside a pgx savepoint. Authenticate it separately
@@ -225,6 +247,23 @@ func matchesIntent(grant access.Grant, in access.Intent) bool {
 // The same scope validation is used by commands and batched reads. A batch may
 // reuse the formatted day and validation of an identical adjacent scope fact.
 func validIntentScope(in access.Intent, day string) bool {
+	if in.PaySource != nil || in.Kind == "pay-source" || in.Kind == "pay-source-entry" || in.UnregisteredService != nil {
+		return false
+	}
+	if in.HRServiceObject != nil || strings.HasPrefix(in.Action, "hrserviceobject.") {
+		o := in.HRServiceObject
+		return o != nil && o.Valid(o.InstanceID) && in.EnterpriseID == o.EnterpriseID && in.Kind == "hr-service-object" &&
+			(in.Action == access.HRServiceObjectRegister || in.Action == access.HRServiceObjectTransfer || in.Action == access.HRServiceObjectCorrect) &&
+			slices.Equal(in.Fields, []string{access.HRServiceAssignmentField}) && in.HRService == nil && in.BUID == "" &&
+			in.DepartmentTarget == nil && in.AffectedScope == nil && in.Attribution == nil && len(in.Requirements) == 0
+	}
+	if in.HRService != nil || strings.HasPrefix(in.Action, "hrservice.") {
+		return false
+	}
+	if in.Action == access.HRServiceCatalogRead || in.Action == access.HRServiceCatalogMaintain {
+		return in.Kind == "hr-service-catalog" && foundation.ValidID(in.EnterpriseID) &&
+			in.BUID == "" && in.DepartmentTarget == nil && in.AffectedScope == nil
+	}
 	if in.DepartmentTarget == nil {
 		if in.Kind == "department-entry" {
 			return (in.Action == "department.read" || in.Action == "department.create" || in.Action == "department.history.read") &&
@@ -265,6 +304,17 @@ func validIntentScope(in access.Intent, day string) bool {
 
 func matchesValidatedIntent(grant access.Grant, in access.Intent) bool {
 	if grant.Action != in.Action {
+		return false
+	}
+	if o := in.HRServiceObject; o != nil {
+		switch grant.ScopeKind {
+		case "enterprise":
+			return grant.ScopeID == o.EnterpriseID
+		case "person":
+			return grant.ScopeID == o.PersonID
+		case "employer":
+			return grant.ScopeID == o.EmployerID
+		}
 		return false
 	}
 	if grant.ScopeKind == "payroll_attribution" {
@@ -349,6 +399,46 @@ func (g *guard) quotaCatalogGrant(grant access.Grant, in access.Intent) (access.
 // evaluate checks each complete grant independently. Fields from partial grants
 // cannot be combined to authorize a command.
 func (g *guard) evaluate(in access.Intent) access.Decision {
+	if s := in.ReportScope; s != nil || in.Kind == "hr-service-report-scope" {
+		if s == nil || in.Kind != "hr-service-report-scope" || s.EnterpriseID != in.EnterpriseID || in.PaySource != nil ||
+			in.HRService != nil || in.HRServiceObject != nil || in.UnregisteredService != nil ||
+			in.ReportDay != "" || in.Attribution != nil || in.DepartmentTarget != nil || in.AffectedScope != nil ||
+			in.ItemID != "" || in.BUID != "" || in.PositionID != "" || in.PayrollAssignment != "" || in.PayrollGroup != "" || len(in.Requirements) != 0 || len(in.Fields) != 0 {
+			return access.Decision{}
+		}
+		return access.Decision{Allowed: app.ServiceReportScopeAllowed(g.grants, g.p.InstanceID, in.Action, *s)}
+	}
+	if in.PaySource != nil || in.Kind == "pay-source" || in.Kind == "pay-source-entry" {
+		return g.paySourceDecision(in)
+	}
+	if in.Kind == "hr-service-report-entry" {
+		if in.HRService != nil || in.HRServiceObject != nil || in.UnregisteredService != nil || in.BUID != "" || in.DepartmentTarget != nil ||
+			in.AffectedScope != nil || in.Attribution != nil || len(in.Requirements) != 0 || len(in.Fields) != 0 {
+			return access.Decision{}
+		}
+		return access.Decision{Allowed: app.ServiceReportEntryAllowed(g.grants, g.p.InstanceID, in.EnterpriseID, in.Action, in.ReportDay)}
+	}
+	if in.ReportDay != "" {
+		return access.Decision{}
+	}
+	if u := in.UnregisteredService; u != nil {
+		if in.Kind != "hr-service-unregistered-report" || in.EnterpriseID != u.Object.EnterpriseID || in.HRService != nil ||
+			in.HRServiceObject != nil || in.BUID != "" || in.DepartmentTarget != nil || in.AffectedScope != nil || in.Attribution != nil || len(in.Requirements) != 0 || len(in.Fields) != 0 {
+			return access.Decision{}
+		}
+		return access.Decision{Allowed: app.UnregisteredReportDutyAllowed(g.grants, g.p.InstanceID, g.now.In(foundation.Shanghai).Format(time.DateOnly), in.Action, *u)}
+	}
+	if o := in.HRServiceObject; o != nil && o.InstanceID != g.p.InstanceID {
+		return access.Decision{}
+	}
+	if in.HRService != nil {
+		if in.HRServiceObject != nil || in.Kind != "hr-service" || in.EnterpriseID != in.HRService.Fact.EnterpriseID || in.BUID != "" || in.DepartmentTarget != nil ||
+			in.AffectedScope != nil || in.Attribution != nil || len(in.Requirements) != 0 || len(in.Fields) != 0 {
+			return access.Decision{}
+		}
+		today := g.now.In(foundation.Shanghai).Format(time.DateOnly)
+		return access.Decision{Allowed: app.ServiceFactAllowed(g.grants, g.p.InstanceID, today, in.Action, *in.HRService)}
+	}
 	d := access.Decision{ReadFields: []string{}, WriteFields: []string{}}
 	read, write := map[string]bool{}, map[string]bool{}
 	scopeValid := validIntentScope(in, "")
@@ -411,7 +501,52 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 		return access.Decision{}, err
 	}
 	g.refresh()
+	if in.ReportScope != nil || in.UnregisteredService != nil {
+		if g.sourceEnterprise == "" {
+			if g.store.EnterpriseID == nil {
+				return access.Decision{}, nil
+			}
+			id, err := g.store.EnterpriseID(dbtx.With(ctx, g.tx))
+			if err != nil {
+				return access.Decision{}, err
+			}
+			g.sourceEnterprise = id
+		}
+		if g.sourceEnterprise != in.EnterpriseID {
+			return access.Decision{}, nil
+		}
+	}
+	if in.ReportScope != nil {
+		scope := *in.ReportScope
+		in.ReportScope = &scope
+	}
+	if in.PaySource != nil {
+		fact := *in.PaySource
+		in.PaySource = &fact
+	}
+	if in.UnregisteredService != nil {
+		original := *in.UnregisteredService
+		in.UnregisteredService = &original
+	}
+	if o := in.HRServiceObject; o != nil {
+		object := *o
+		in.HRServiceObject = &object
+	}
+	if in.HRService != nil {
+		use := *in.HRService
+		in.HRService = &use
+	}
 	d := g.evaluate(in)
+	if d.Allowed && in.UnregisteredService != nil {
+		allowed, err := g.store.EmploymentQuery(g.Bind(ctx), g.tx, g.p.ID, "read", in.UnregisteredService.Term, false)
+		if err != nil || !allowed {
+			return access.Decision{}, err
+		}
+		g.rememberManagementDay()
+	}
+	if d.Allowed && in.HRService != nil && in.HRService.ReferenceDay == "" {
+		g.rememberManagementDay()
+	}
 	if in.PermissionOnly {
 		d.ReadFields, d.WriteFields = nil, nil
 	}
@@ -767,6 +902,17 @@ func InitializePrincipal(ctx context.Context, tx pgx.Tx, instance, enterprise, i
 		return id, nil
 	}
 	var batch pgx.Batch
+	var hasServiceCatalog bool
+	if err := tx.QueryRow(ctx, "SELECT to_regclass('access.hr_service_selection') IS NOT NULL").Scan(&hasServiceCatalog); err != nil {
+		return "", err
+	}
+	if hasServiceCatalog {
+		catalog := []string{access.HRServiceCatalogField}
+		queueDevelopmentGrant(&batch, instance, id, "enterprise", enterprise, access.HRServiceCatalogRead, catalog, []string{})
+		if !readOnly {
+			queueDevelopmentGrant(&batch, instance, id, "enterprise", enterprise, access.HRServiceCatalogMaintain, catalog, catalog)
+		}
+	}
 	fields := []string{"code", "name", "effectiveDate", "operationType", "operationReason"}
 	actions := []string{"bu.read", "bu.history.read"}
 	if !readOnly {

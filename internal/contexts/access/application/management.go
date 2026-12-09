@@ -15,13 +15,23 @@ var DepartmentWrite = strings.Fields("code name shortName managementBuId parentD
 var QuotaFields = strings.Fields("code name departmentId status effectiveDate quota reason audit usageState sourceVersion")
 
 func DelegableReadFields() []string {
-	return append(append(append(slices.Clone(DepartmentFields), QuotaFields...), QueryFields...), "rule", "quantity")
+	fields := append(append(append(slices.Clone(DepartmentFields), QuotaFields...), QueryFields...), "rule", "quantity", access.HRServiceCatalogField)
+	for _, duty := range paySourceDuties {
+		for _, field := range duty.fields {
+			if !slices.Contains(fields, field) {
+				fields = append(fields, field)
+			}
+		}
+	}
+	return appendServiceFields(fields, false)
 }
 
 var PayWrite = strings.Fields("amount planId componentId effectiveDate reason note")
 
 func DelegableWriteFields() []string {
-	return append(append(slices.Clone(DepartmentWrite), QuotaWrite...), PayWrite...)
+	fields := append(append(append(slices.Clone(DepartmentWrite), QuotaWrite...), PayWrite...), access.HRServiceCatalogField)
+	fields = append(fields, "scope", "components", "rates")
+	return appendServiceFields(fields, true)
 }
 
 func PayDuty(actions []string) bool {
@@ -41,6 +51,29 @@ func ManagementCatalog() []access.CatalogAction {
 		items = append(items, access.CatalogAction{Key: key, Name: name, Menu: menu, API: operation})
 	}
 	add("bu.reference.read", "选择管理业务单元", dept, "departmentDepartmentReferences")
+	for _, duty := range paySourceDuties {
+		add(duty.kind+".read", "查看指定"+duty.name, duty.menu, "PaySourceRead")
+		add(duty.kind+".history.read", "查看指定"+duty.name+"历史", duty.menu, "PaySourceRead")
+	}
+	const planMenu = "设置 → 薪酬配置 → 薪酬计划"
+	add("compplan.create", "新建薪酬计划", planMenu, "createCompensationPlan")
+	add("compplan.correct", "更正薪酬计划适用范围", planMenu, "maintainCompensationPlan")
+	add("graderate.reference", "选择计划引用的职级薪标", planMenu, "compensationPlanRateCandidates")
+	const hrCatalogMenu = "设置 → 组织配置 → HR管理范围、HR管理子范围"
+	add(access.HRServiceCatalogRead, "查看 HR 服务目录", hrCatalogMenu, "HRServiceCatalogAllowed")
+	add(access.HRServiceCatalogMaintain, "维护 HR 服务目录", hrCatalogMenu, "RequireHRServiceCatalog")
+	add(access.HRServiceObjectRegister, "登记工作关系或任职的服务归属", "人员 → 工作关系与任职", "RequireHRServiceChange")
+	add(access.HRServiceObjectTransfer, "经办工作关系或任职的服务移交", "人员 → 工作关系与任职", "RequireHRServiceChange")
+	add(access.HRServiceObjectCorrect, "更正工作关系或任职的服务归属", "人员 → 工作关系与任职", "RequireHRServiceChange")
+	for _, duty := range hrServiceDuties {
+		menu := "人员"
+		if strings.HasPrefix(duty.Action, "hrservice.report.") {
+			menu = "报表 → HR 服务归属"
+		} else if strings.HasPrefix(duty.Action, "hrservice.pay.") {
+			menu = "人员 → 薪酬"
+		}
+		add(duty.Action, duty.Name, menu, "HRServiceAllowed")
+	}
 	for _, v := range [][3]string{
 		{"read", "查看部门", "departmentDepartments, departmentDepartment, departmentTreeNodes, departmentNavigate"},
 		{"history.read", "查看部门历史", "departmentDepartmentChanges"}, {"export", "导出部门", "departmentExportSelection"},
@@ -147,6 +180,7 @@ type ManagementCeiling struct {
 	TargetKind, TargetID, RoleDefinition string
 }
 type PermissionTerms struct {
+	HRService                            *access.HRServiceSelection
 	Attribution                          *access.PayrollScope
 	PayScope                             *access.PayScope
 	Partial                              bool
@@ -161,11 +195,17 @@ func (c ManagementCeiling) AllowsDelegation(rights []string, days int) bool {
 	return domain.ContainsAll(c.Rights, rights) && (c.MaxProxyDays == 0 || days > 0 && days <= c.MaxProxyDays)
 }
 
+// A mandate for these duties follows the scheduled configuration of its own
+// role. Another role with identical fields today can widen independently tomorrow.
+func RoleBoundScope(kind string) bool {
+	return kind == "payroll_attribution" || kind == "assignment_population" || kind == access.HRServiceScopeKind || access.IsPaySourceKind(kind)
+}
+
 func (c ManagementCeiling) Covers(p PermissionTerms) bool {
-	if (c.TargetKind == "payroll_attribution" || c.TargetKind == "assignment_population") && c.RoleDefinition != p.RoleDefinition {
+	if RoleBoundScope(c.TargetKind) && c.RoleDefinition != p.RoleDefinition {
 		return false
 	}
-	if !CoversPayrollScope(c.Attribution, p.Attribution) || !CoversPayScope(c.PayScope, p.PayScope, p.Departments, p.Partial) || c.Owner != p.Owner || c.TargetKind != p.TargetKind || c.TargetID != p.TargetID || !domain.ContainsAll(c.Actions, p.Actions) || !domain.ContainsAll(c.Read, p.Read) || !domain.ContainsAll(c.Write, p.Write) {
+	if !CoversHRService(c.HRService, p.HRService) || !CoversPayrollScope(c.Attribution, p.Attribution) || !CoversPayScope(c.PayScope, p.PayScope, p.Departments, p.Partial) || c.Owner != p.Owner || c.TargetKind != p.TargetKind || c.TargetID != p.TargetID || !domain.ContainsAll(c.Actions, p.Actions) || !domain.ContainsAll(c.Read, p.Read) || !domain.ContainsAll(c.Write, p.Write) {
 		return false
 	}
 	if c.Until != nil && (p.Until == nil || p.Until.After(*c.Until)) {
@@ -198,6 +238,22 @@ func QueryPurpose(actions []string) string {
 func ValidPublication(role, scope, fields access.Definition) bool {
 	if len(role.Actions) == 0 {
 		return false
+	}
+	if access.IsPaySourceKind(scope.TargetKind) || paySourceActions(role.Actions) {
+		return validPaySourceRole(role, scope, fields)
+	}
+	objectDuties := []string{access.HRServiceObjectRegister, access.HRServiceObjectTransfer, access.HRServiceObjectCorrect}
+	if slices.ContainsFunc(role.Actions, func(action string) bool { return slices.Contains(objectDuties, action) }) {
+		return domain.ContainsAll(objectDuties, role.Actions) &&
+			slices.Contains([]string{"enterprise", "person", "employer"}, scope.TargetKind) &&
+			slices.Equal(fields.Read, []string{access.HRServiceAssignmentField}) && slices.Equal(fields.Write, fields.Read)
+	}
+	if scope.TargetKind == access.HRServiceScopeKind || slices.ContainsFunc(role.Actions, func(a string) bool { return strings.HasPrefix(a, "hrservice.") }) {
+		if scope.TargetKind != access.HRServiceScopeKind && (!slices.Contains([]string{"enterprise", "person", "employer"}, scope.TargetKind) ||
+			slices.ContainsFunc(role.Actions, func(a string) bool { return !ServiceReportOutput(a) })) {
+			return false
+		}
+		return validHRServiceRole(role.Actions, fields.Read, fields.Write)
 	}
 	if PayDuty(role.Actions) {
 		return scope.TargetKind == "enterprise" && domain.ContainsAll(strings.Fields("basepay.first basepay.adjust basepay.correct basepay.withdraw basepay.use"), role.Actions) &&
@@ -232,6 +288,18 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 			return false
 		}
 		switch {
+		case a == access.HRServiceCatalogRead || a == access.HRServiceCatalogMaintain:
+			field := []string{access.HRServiceCatalogField}
+			if scope.TargetKind != "enterprise" || !slices.Equal(fields.Read, field) {
+				return false
+			}
+			if slices.Contains(role.Actions, access.HRServiceCatalogMaintain) {
+				if !slices.Equal(fields.Write, field) {
+					return false
+				}
+			} else if len(fields.Write) != 0 {
+				return false
+			}
 		case a == "legalentity.read":
 			if scope.TargetKind != "enterprise" || !slices.Contains(fields.Read, "name") || !domain.ContainsAll([]string{"name", "code"}, fields.Read) || len(fields.Write) != 0 {
 				return false
