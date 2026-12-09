@@ -1,0 +1,354 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from './fixtures';
+import { request } from './dated-object-support';
+import { ensureEmployeePolicy, seed, signIn } from './hire-fixture';
+import {
+  calibrateDesktopWindow,
+  nativeZoomBrowser,
+} from './native-zoom-support';
+
+test.describe.configure({ timeout: 210_000 });
+type Unit = {
+  id: string;
+  name: string;
+  code: string;
+  recordId: string;
+  revision: string;
+  sourceVersion: string;
+};
+type Scope = { area: Unit; subarea?: Unit; includeSubareas?: boolean };
+
+async function prepare(admin: Page) {
+  const suffix = randomUUID().slice(0, 7);
+  const { instanceId, subjectId } = (
+    await request(admin, 'GET', '/api/v1/session')
+  ).body;
+  const enterprise = (
+    await request(admin, 'GET', '/api/v1/access/roles')
+  ).body.targets.find((x: { kind: string }) => x.kind === 'enterprise').id;
+  async function command(operation: string, body: object) {
+    const r = await request(admin, 'POST', '/api/v1/access/commands', {
+      operation,
+      instanceId,
+      requestId: randomUUID(),
+      ...body,
+    });
+    expect(r.status, r.body.message).toBe(200);
+    return r.body.target as string;
+  }
+  async function role(
+    title: string,
+    kind: string,
+    targetId: string,
+    field: string,
+    write: boolean,
+    actions: string[],
+  ) {
+    const name = title + suffix;
+    return command('role.add', {
+      version: { kind: 'role', name, effectiveOn: '1900-01-01', actions },
+      newScope: {
+        kind: 'scope',
+        name: name + '范围',
+        targetKind: kind,
+        targetId,
+      },
+      newFields: {
+        kind: 'fields',
+        name: name + '字段',
+        read: [field],
+        write: write ? [field] : [],
+      },
+    });
+  }
+  const grant = (subject: string, id: string, hrService?: Scope) =>
+    command('grant.issue', {
+      source: 'duty',
+      subject,
+      role: id,
+      configId: id,
+      hrService,
+    });
+  for (const [label, act, write] of [
+    ['查目录', 'hrservicecatalog.read', false],
+    ['办目录', 'hrservicecatalog.maintain', true],
+  ] as const)
+    await grant(
+      subjectId,
+      await role(label, 'enterprise', enterprise, 'serviceCatalog', write, [
+        act,
+      ]),
+    );
+  async function catalog(
+    code: string,
+    name: string,
+    parentId?: string,
+  ): Promise<Unit> {
+    const r = await request(
+      admin,
+      'POST',
+      '/api/v1/hr-management-catalog/' + (parentId ? 'subareas' : 'areas'),
+      {
+        requestId: randomUUID(),
+        action: 'create',
+        effectiveDate: '1900-01-01',
+        code: code + suffix,
+        name,
+        parentId,
+      },
+    );
+    expect(r.status, r.body.message).toBe(200);
+    return {
+      id: r.body.id,
+      sourceVersion: r.body.sourceVersion,
+      recordId: r.body.recordId,
+      revision: r.body.revision,
+      code: code + suffix,
+      name,
+    };
+  }
+  const east = await catalog('E', '华东' + suffix),
+    child = await catalog('S', '上海' + suffix, east.id),
+    tree = { area: east, includeSubareas: true };
+  await grant(
+    subjectId,
+    await role(
+      '办原对象',
+      'enterprise',
+      enterprise,
+      'serviceAssignment',
+      true,
+      ['hrserviceobject.register', 'hrserviceobject.transfer'],
+    ),
+  );
+  await grant(
+    subjectId,
+    await role(
+      '办服务移交',
+      'hr_service',
+      instanceId,
+      'serviceAssignment',
+      true,
+      ['hrservice.assign', 'hrservice.transfer.out', 'hrservice.transfer.in'],
+    ),
+    tree,
+  );
+  await grant(
+    subjectId,
+    await role(
+      '查服务来源',
+      'hr_service',
+      instanceId,
+      'serviceResponsibility',
+      false,
+      [
+        'hrservice.relationship.service.read',
+        'hrservice.assignment.service.read',
+      ],
+    ),
+    tree,
+  );
+  const sample = await seed(admin, true, '2027-04-01', {
+    name: '报告林禾' + suffix,
+  });
+  const hired = await request(
+    admin,
+    'POST',
+    '/api/v1/hires',
+    {
+      person: sample.id,
+      employer: sample.employerId,
+      department: sample.departmentId,
+      job: sample.jobId,
+      arrival: '2027-04-01',
+      notice: '报告合成首任',
+    },
+    randomUUID(),
+  );
+  expect(hired.status, hired.body.message).toBe(200);
+  const primary = hired.body.assignment as string,
+    employment = hired.body.employment as string;
+  await ensureEmployeePolicy(admin, 'secondary', '2027-04-01');
+  const head = (
+    await request(
+      admin,
+      'GET',
+      '/api/v1/assignments/' + primary + '?businessAt=2028-04-01',
+    )
+  ).body.sourceVersion;
+  const added = await request(
+    admin,
+    'POST',
+    '/api/v1/assignments/' + primary + '/additional-assignments',
+    {
+      expectedSourceVersion: head,
+      from: '2028-04-01',
+      parallel: false,
+      department: sample.departmentId,
+      job: sample.jobId,
+      notice: '报告兼岗',
+    },
+    randomUUID(),
+  );
+  expect(added.status, added.body.message).toBe(200);
+  const term = added.body.assignment as string;
+  const path = '/api/v1/employments/' + employment + '/hr-service';
+  async function save(assignmentId: string, scope: Scope) {
+    const view = await request(
+      admin,
+      'GET',
+      path + '?assignmentId=' + assignmentId + '&businessAt=2028-05-01',
+    );
+    expect(view.status, view.body.message).toBe(200);
+    const cmd = {
+      operation: assignmentId ? 'transfer' : 'assign',
+      objectVersion: view.body.objectVersion,
+      employmentVersion: view.body.employmentVersion,
+      termVersion: view.body.termVersion,
+      from: '2028-05-01',
+      assignmentId: assignmentId || undefined,
+      lastDay: assignmentId ? '2028-05-31' : undefined,
+      areaId: east.id,
+      areaRevision: east.revision,
+      areaSource: east.sourceVersion,
+      subareaId: scope.subarea?.id,
+      subareaRevision: scope.subarea?.revision,
+      subareaSource: scope.subarea?.sourceVersion,
+    };
+    const r = await request(admin, 'POST', path, cmd, randomUUID());
+    expect(r.status, r.body.message).toBe(200);
+    return r.body.revision as string;
+  }
+  const baseRevision = await save('', { area: east }),
+    childRevision = await save(term, { area: east, subarea: child });
+  const user = 'report-' + suffix;
+  const who = await command('account.create', {
+    login: user,
+    owner: instanceId,
+    password: 'admin1234567',
+  });
+  for (const [label, field, write, actions] of [
+    [
+      '按日汇总',
+      'serviceCount',
+      false,
+      ['hrservice.report.summary', 'hrservice.report.bydate'],
+    ],
+    ['名单', 'serviceDetail', false, ['hrservice.report.detail']],
+    ['发布', 'servicePublication', true, ['hrservice.report.publish']],
+    ['原件', 'serviceOriginal', false, ['hrservice.report.original']],
+  ] as [string, string, boolean, string[]][])
+    await grant(
+      who,
+      await role(label, 'hr_service', instanceId, field, write, actions),
+      tree,
+    );
+  return { user, sample, east, term, primary, baseRevision, childRevision };
+}
+
+async function select(page: Page, label: string, option: string) {
+  await page.getByRole('combobox', { name: label, exact: true }).click();
+  await page.getByRole('option', { name: option, exact: true }).press('Enter');
+}
+for (const factor of [1, 2]) {
+  test(
+    '039 从报表菜单查两岗一人并读回原快照 ' + factor * 100 + '%',
+    async ({ page: admin }) => {
+      await signIn(admin);
+      const data = await prepare(admin),
+        width = factor === 1 ? 1440 : 1280;
+      const browser = await nativeZoomBrowser(true, width);
+      const page = browser.page;
+      try {
+        await signIn(page, data.user);
+        await calibrateDesktopWindow(page, width);
+        await browser.setZoom(factor);
+        await expect
+          .poll(() =>
+            page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]),
+          )
+          .toEqual([width / factor, 900 / factor, factor]);
+        if (factor === 2) {
+          await page
+            .getByRole('button', { name: '打开导航', exact: true })
+            .press('Enter');
+          const drawer = page.locator('#navigation-drawer');
+          await drawer
+            .getByRole('button', { name: '报表', exact: true })
+            .press('Enter');
+          await drawer
+            .getByRole('button', { name: 'HR 服务归属', exact: true })
+            .press('Enter');
+        } else {
+          await page
+            .getByRole('button', { name: '切换应用', exact: true })
+            .press('Enter');
+          await page
+            .getByRole('menuitem', { name: '报表', exact: true })
+            .press('Enter');
+        }
+        await expect(
+          page.getByRole('heading', { name: 'HR 服务归属', level: 1 }),
+        ).toBeVisible();
+        await page.getByLabel('报告日期', { exact: true }).fill('2028-05-01');
+        await select(page, '统计方式', '按报告日服务范围');
+        await page.getByLabel('人员编号或姓名').fill(data.sample.name);
+        await select(page, '服务归属', '仅上层本级');
+        await page.getByLabel('上层范围名称或原号').fill(data.east.name);
+        const query = page.getByRole('button', { name: '查询汇总' });
+        await query.press('Enter');
+        await expect(
+          page.getByText('1 份任职，1 人', { exact: true }),
+        ).toBeVisible();
+        await page.getByLabel('报告日期', { exact: true }).fill('2028-06-01');
+        await query.press('Enter');
+        await expect(
+          page.getByText('2 份任职，1 人', { exact: true }),
+        ).toBeVisible();
+        await page.getByLabel('报告日期', { exact: true }).fill('2028-05-31');
+        await select(page, '服务归属', '上层及子范围');
+        await query.press('Enter');
+        await expect(
+          page.getByText('2 份任职，1 人', { exact: true }),
+        ).toBeVisible();
+        await page.getByRole('button', { name: '发布快照' }).press('Enter');
+        await page.getByRole('button', { name: '打开快照' }).press('Enter');
+        await expect(
+          page.getByRole('heading', { level: 1, name: '报告快照' }),
+        ).toBeVisible();
+        await expect(
+          page.getByText('2 份任职，1 人', { exact: true }),
+        ).toBeVisible();
+        await page.getByRole('button', { name: '查看快照名单' }).press('Enter');
+        await expect(
+          page.getByRole('link', { name: data.primary }),
+        ).toBeVisible();
+        await page.getByRole('link', { name: data.term }).press('Enter');
+        await page.getByText('查看来源依据', { exact: true }).press('Enter');
+        await expect(
+          page.getByText(data.childRevision, { exact: true }),
+        ).toBeVisible();
+        await page.getByRole('button', { name: '返回报告快照' }).press('Enter');
+        await expect(
+          page.getByText('2 份任职，1 人', { exact: true }),
+        ).toBeVisible();
+        test
+          .info()
+          .annotations.push({
+            type: '实际报告',
+            description: JSON.stringify({
+              factor,
+              url: page.url(),
+              primary: data.primary,
+              term: data.term,
+              base: data.baseRevision,
+              exception: data.childRevision,
+            }),
+          });
+      } finally {
+        await browser.setZoom(1);
+        await browser.close();
+      }
+    },
+  );
+}
