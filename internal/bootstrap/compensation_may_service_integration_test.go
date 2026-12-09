@@ -17,7 +17,10 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	admin := p.x.h.b
 	operator := *p.queryManager
 	operator.account = admin.subject
-	operator.grant(operator.role("basepay.history", "enterprise", p.enterprise), p.secondary, "duty", nil)
+	historicalPay := operator.role("basepay.history", "enterprise", p.enterprise)
+	for _, assignment := range []string{p.main, p.secondary} {
+		operator.grant(historicalPay, assignment, "duty", nil)
+	}
 	var today string
 	must(t, p.admin.QueryRow(p.ctx, "SELECT (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text").Scan(&today))
 	p.today(today)
