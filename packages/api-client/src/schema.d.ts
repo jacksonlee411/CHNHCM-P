@@ -9208,7 +9208,15 @@ export interface components {
             assignmentId: string;
             sourceVersion: string;
         };
+        BonusServiceOriginal: {
+            purpose: string;
+            /** Format: date */
+            day: string;
+            recordNumber: number;
+            fact: components["schemas"]["HRServiceFact"];
+        };
         BonusBasis: {
+            hrServiceSources?: components["schemas"]["BonusServiceOriginal"][];
             serviceBasisToken?: string;
             service?: components["schemas"]["BonusServiceMonth"][];
             posts: components["schemas"]["BonusPost"][];

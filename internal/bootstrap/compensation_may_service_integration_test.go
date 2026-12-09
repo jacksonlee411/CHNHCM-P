@@ -7,6 +7,7 @@ import (
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -195,7 +196,7 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	if len(periods) < 2 || periods[0].(planBody)["endInclusive"] != "2028-05-31" {
 		t.Fatal("未反映任期例外的终点", periods)
 	}
-	operator.duty(operator.dutyRole("五月核定更正", "correct"), scopeOf(p.operations, p.grade, plan), false)
+	operator.duty(operator.dutyRole("五月核定更正", "correct"), scopeOf(p.operations, "", plan), false)
 	cmd := planBody{"action": "CORRECT", "effectiveDate": may, "awardId": award["awardId"], "expectedRevision": award["revision"], "expectedVersion": admin.call("GET", timeline, nil, "", 200)["version"], "reason": "补记原决定说明", "note": "核对原采用"}
 	amended := admin.call("POST", payPath(p.secondary), cmd, f.NewID(), 200)["award"].(planBody)
 	amendedBasis := original(amended)["basis"].(planBody)
@@ -209,7 +210,7 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	if v := original(award); v["amount"] != "5500.00" || v["basis"].(planBody)["hrService"] != nil {
 		t.Fatal("撤归属读权后应只裁去归属原件", v)
 	}
-	issue("再次查阅任职归属", access.HRServiceResponsibilityField, false, tree, access.HRServiceAssignmentSourceRead, access.HRServiceAssignmentSourceHistory)
+	newTraceGrant := issue("再次查阅任职归属", access.HRServiceResponsibilityField, false, tree, access.HRServiceAssignmentSourceRead, access.HRServiceAssignmentSourceHistory)
 	suzhou := directory("subareas", "MAY-SZ", "苏州", east.ID)
 	checkMayBonusService(t, p, city, suzhou, func() {
 		view := admin.call("GET", url+"?assignmentId="+p.secondary+"&businessAt="+today, nil, "", 200)
@@ -217,11 +218,13 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 			"objectVersion": view["objectVersion"], "employmentVersion": view["employmentVersion"], "termVersion": view["termVersion"], "areaId": east.ID, "areaSource": east.SourceVersion, "areaRevision": east.Revision,
 			"subareaId": suzhou.ID, "subareaSource": suzhou.SourceVersion, "subareaRevision": suzhou.Revision}
 		admin.call("POST", url, change, f.NewID(), 200)
+	}, func() {
+		p.cmd(p.root, access.ManagementCommand{Operation: "grant.revoke", Subject: admin.subject, ID: newTraceGrant, Revision: 1}, 200)
 	})
 }
 
 // Only the May month end falls within the side assignment's Shanghai exception.
-func checkMayBonusService(t *testing.T, p *payScopeScenario, city, suzhou access.HRServiceUnit, replaceService func()) {
+func checkMayBonusService(t *testing.T, p *payScopeScenario, city, suzhou access.HRServiceUnit, replaceService, revokeSourceRead func()) {
 	t.Helper()
 	admin := p.x.h.b
 	const day = "2028-05-02"
@@ -268,6 +271,43 @@ func checkMayBonusService(t *testing.T, p *payScopeScenario, city, suzhou access
 			t.Fatal("原版与后继名单应按各自采用查回", i+1, rev)
 		}
 	}
+	historyURL := path + "/lines/" + line["id"].(string) + "/history"
+	histories := func() []planBody {
+		t.Helper()
+		resp, err := admin.client.Get(p.server.URL + historyURL)
+		must(t, err)
+		defer resp.Body.Close()
+		if resp.StatusCode != 200 {
+			t.Fatalf("名单历史返回 %d", resp.StatusCode)
+		}
+		var out []planBody
+		must(t, json.NewDecoder(resp.Body).Decode(&out))
+		return out
+	}
+	versions := histories()
+	if len(versions) != 2 {
+		t.Fatal("名单历史版本", versions)
+	}
+	for i, area := range []access.HRServiceUnit{city, suzhou} {
+		matches := 0
+		for _, raw := range versions[i]["hrServiceSources"].([]any) {
+			v := raw.(planBody)
+			fact := v["fact"].(planBody)
+			if fact["subareaId"] == area.ID && fact["subareaRevision"] == area.Revision && fact["subareaName"] == area.Name {
+				matches++
+			}
+		}
+		if matches != 2 {
+			t.Fatal("名单历史未显示各自采用的子范围及资格日、月末原件", i+1, versions[i])
+		}
+	}
+	revokeSourceRead()
+	for _, v := range histories() {
+		if v["hrServiceSources"] != nil {
+			t.Fatal("撤回归属读权后历史仍暴露归属原件", v)
+		}
+	}
+
 }
 
 func TestMayServiceUpgradeFrom120(t *testing.T) {

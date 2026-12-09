@@ -18116,11 +18116,21 @@ components:
         day: {type: string}
         assignmentId: {type: string}
         sourceVersion: {type: string}
+    BonusServiceOriginal:
+      type: object
+      additionalProperties: false
+      required: [purpose, day, recordNumber, fact]
+      properties:
+        purpose: {type: string}
+        day: {type: string, format: date}
+        recordNumber: {type: integer}
+        fact: {$ref: '#/components/schemas/HRServiceFact'}
     BonusBasis:
       type: object
       additionalProperties: false
       required: [posts, planRevision, scopeVersion, targetRevision, percent, serviceMonths, totalMonths, uncappedCents, suggestedCents]
       properties:
+        hrServiceSources: {type: array, items: {$ref: '#/components/schemas/BonusServiceOriginal'}}
         serviceBasisToken: {type: string}
         service: {type: array, items: {$ref: '#/components/schemas/BonusServiceMonth'}}
         posts: {type: array, items: {$ref: '#/components/schemas/BonusPost'}}

@@ -180,6 +180,9 @@ func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, p
 					return err
 				}
 			}
+			if err = s.rosterServiceSources(ctx, u, line.ID, line.Version, &line.Basis, false); err != nil {
+				return err
+			}
 			v.Lines = append(v.Lines, line)
 		}
 		ids := make([]string, 0, len(v.Lines))
@@ -259,8 +262,11 @@ func (s *Store) BonusHistory(ctx context.Context, cred f.Credentials, id, line s
 		if err != nil {
 			return err
 		}
-		for _, basis := range v {
+		for i, basis := range v {
 			if err = s.readBonusBasis(ctx, u, cycle, basis, true); err != nil {
+				return err
+			}
+			if err = s.rosterServiceSources(ctx, u, line, i+1, &v[i], true); err != nil {
 				return err
 			}
 		}
@@ -283,8 +289,12 @@ func (s *Store) BonusPreview(ctx context.Context, cred f.Credentials, id string,
 		if cycle.ClosedAt != nil {
 			return f.Fail(409, "BONUS_CYCLE_CLOSED", "该周期已关闭")
 		}
-		v, err = s.bonusBasis(ctx, u, cycle, in, nil)
-		return err
+		var sources bonusServiceSources
+		v, err = s.bonusBasis(ctx, u, cycle, in, &sources)
+		if err != nil {
+			return err
+		}
+		return s.projectBonusService(ctx, u, &v, sources, false)
 	})
 	return
 }
@@ -446,6 +456,9 @@ func (s *Store) freezeBonus(ctx context.Context, u *unit, cycle c.BonusCycle, in
 	if err != nil {
 		return out, err
 	}
+	if in.Preview != nil {
+		in.Preview.HRSources = nil
+	} // Read-time projections have their own authorization.
 	if in.Preview == nil || !reflect.DeepEqual(*in.Preview, b) {
 		return out, f.Fail(409, "BONUS_PREVIEW_CHANGED", "名单依据已变化，请重新试算后采用")
 	}
