@@ -302,9 +302,20 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		}
 	}
 	if q.Filters {
+		// Filters select a whole role, while scope and field policies select one version.
+		// Label each role with the latest configuration among the caller's visible rows.
+		options := map[definitionKey]access.Definition{}
 		for k := range needed {
 			d := m.versions[k]
-			v.Versions = append(v.Versions, access.Definition{ID: d.ID, Kind: d.Kind, Number: d.Number, Name: d.Name})
+			if d.Kind == "role" && d.DefinitionID != "" {
+				k.id = d.DefinitionID
+			}
+			if previous, found := options[k]; !found || previous.Number < d.Number {
+				options[k] = access.Definition{ID: k.id, Kind: d.Kind, Number: d.Number, Name: d.Name}
+			}
+		}
+		for _, option := range options {
+			v.Versions = append(v.Versions, option)
 		}
 		v.Owners, v.Targets, v.Actions = nil, nil, nil
 		return nil

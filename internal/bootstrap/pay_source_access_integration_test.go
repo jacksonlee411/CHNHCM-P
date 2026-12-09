@@ -197,6 +197,18 @@ func TestPaySourceAccess319(t *testing.T) {
 			t.Fatal("今天没有生效配置的两份授予应各按其原动作显示")
 		}
 	}
+	options := viewMgmt(t, m.root, "grants?subject="+subject+"&filters=1")
+	if !slices.ContainsFunc(options.Versions, func(d a.Definition) bool { return d.Kind == "role" && d.ID == changedRole }) ||
+		slices.ContainsFunc(options.Versions, func(d a.Definition) bool { return d.Kind == "role" && d.ID == corrected.ID }) {
+		t.Fatal("筛选应为同一角色提供一个选项")
+	}
+	filtered := viewMgmt(t, m.root, "grants?subject="+subject+"&version="+changedRole)
+	for _, id := range []string{initialGrant, otherGrant} {
+		if !slices.ContainsFunc(filtered.Grants, func(g a.ManagedGrant) bool { return g.ID == id }) {
+			t.Fatal("按角色筛选漏掉另一配置的原授予")
+		}
+	}
+
 	corrected = viewMgmt(t, m.root, "roles?object="+changedRole).RoleRecords[0]
 	corrected.EffectiveOn = current.EffectiveOn
 	revoke(otherGrant)
