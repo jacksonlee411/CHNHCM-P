@@ -85,6 +85,14 @@ for (const zoom of [1, 2]) {
       await expect(page.getByText('5,500.00', { exact: false }).first()).toBeVisible();
       await expect(page.getByText('5,250.00', { exact: false })).toHaveCount(0);
       await expect(page.getByLabel('适用日期', { exact: true })).toHaveCount(0);
+      const datedURL = new URL(page.url());
+      datedURL.searchParams.set('referenceDate', day);
+      const refused = page.waitForResponse(r =>
+        r.url().includes('/on-date?') && r.request().method() === 'GET' && r.status() === 403);
+      await page.goto(datedURL.toString());
+      await refused;
+      await expect(page.getByRole('alert').first()).toBeVisible();
+      await expect(page.getByLabel('适用日期', { exact: true })).toHaveCount(0);
       await command('grant.revoke', { subject, id: planGrant, revision: 1 });
       await page.goto(planURL);
       await expect(page.getByText('基本工资', { exact: true })).toHaveCount(0);
