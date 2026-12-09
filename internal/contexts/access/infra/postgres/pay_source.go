@@ -26,9 +26,9 @@ func (g *guard) paySourceDecision(in access.Intent) access.Decision {
 		in.PaySource == nil || !in.PaySource.Valid(g.p.InstanceID) || in.PaySource.Kind != kind || in.PaySource.EnterpriseID != in.EnterpriseID {
 		return access.Decision{}
 	}
-	var fields []string
+	var fields, historyFields []string
 	for _, grant := range g.grants {
-		if grant.Action != in.Action || len(grant.ReadFields) == 0 {
+		if grant.Action != kind+".read" && (verb != "history.read" || grant.Action != in.Action) || len(grant.ReadFields) == 0 {
 			continue
 		}
 		enterprise := grant.ScopeKind == "enterprise" && grant.ScopeID == in.EnterpriseID
@@ -37,8 +37,16 @@ func (g *guard) paySourceDecision(in access.Intent) access.Decision {
 			if entry {
 				return access.Decision{Allowed: true}
 			}
-			fields = append(fields, grant.ReadFields...)
+			if grant.Action == kind+".read" {
+				fields = append(fields, grant.ReadFields...)
+			} else {
+				historyFields = append(historyFields, grant.ReadFields...)
+			}
 		}
+	}
+	// Remember only fields actually disclosed in a historical projection.
+	if verb == "history.read" {
+		fields = slices.DeleteFunc(fields, func(field string) bool { return !slices.Contains(historyFields, field) })
 	}
 	// Follow the existing staffing field projection for retired field names.
 	fields = slices.DeleteFunc(fields, func(f string) bool { return f == "englishName" || f == "nameEn" })

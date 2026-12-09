@@ -3,6 +3,7 @@ package postgres
 import (
 	"slices"
 	"testing"
+	"time"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
@@ -45,6 +46,29 @@ func TestPaySourceFieldsFollowObjectAndCurrentRights(t *testing.T) {
 	g.grants = []access.Grant{company, history}
 	check(fact, false, "minimum")
 	check(fact, true)
+	// Revalidate only the historical fields that were returned. An unrelated
+	// current-read maximum can expire while the historical minimum stays live.
+	for _, usedExpires := range []bool{false, true} {
+		h := &guard{p: g.p, sourceEnterprise: enterprise}
+		minimum := grant("graderate", fact.ObjectID, "graderate.read", "minimum")
+		maximum := grant("graderate", fact.ObjectID, "graderate.read", "maximum")
+		past := grant("graderate", fact.ObjectID, "graderate.history.read", "minimum")
+		end := time.Now().Add(time.Hour)
+		h.windows = []timedGrant{{permission: minimum}, {permission: maximum, until: end}, {permission: past}}
+		if usedExpires {
+			h.windows[0].until = end
+		}
+		h.selectAt(time.Now())
+		d, err := access.PaySourceRead(t.Context(), h, fact, true)
+		if err != nil || !slices.Equal(d.ReadFields, []string{"minimum"}) {
+			t.Fatal(d, err)
+		}
+		h.selectAt(end)
+		h.changedWindow = true
+		if err := h.ValidateUse(); (err != nil) != usedExpires {
+			t.Fatalf("usedExpires=%t: %v", usedExpires, err)
+		}
+	}
 	g.grants = []access.Grant{band}
 	for _, in := range []access.Intent{{Kind: "object", Action: "graderate.read", EnterpriseID: enterprise},
 		{Kind: "pay-source-entry", Action: "graderate.read", EnterpriseID: enterprise},

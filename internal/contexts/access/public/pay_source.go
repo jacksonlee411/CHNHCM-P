@@ -2,7 +2,6 @@ package public
 
 import (
 	"context"
-	"slices"
 
 	"chnhcm.local/chnhcm/internal/foundation"
 )
@@ -29,17 +28,10 @@ func PaySourceRead(ctx context.Context, guard Guard, fact PaySourceFact, history
 		return Decision{}, nil
 	}
 	in := Intent{Kind: "pay-source", Action: fact.Kind + ".read", EnterpriseID: fact.EnterpriseID, PaySource: &fact}
-	current, err := guard.Decide(ctx, in)
-	if err != nil || !current.Allowed || !history {
-		return current, err
+	if history {
+		in.Action = fact.Kind + ".history.read"
 	}
-	in.Action = fact.Kind + ".history.read"
-	past, err := guard.Decide(ctx, in)
-	if err != nil || !past.Allowed {
-		return Decision{}, err
-	}
-	fields := slices.DeleteFunc(slices.Clone(current.ReadFields), func(s string) bool { return !slices.Contains(past.ReadFields, s) })
-	return Decision{Allowed: len(fields) > 0, ReadFields: fields}, nil
+	return guard.Decide(ctx, in)
 }
 
 // PaySourceEntry grants navigation only. Each row requires PaySourceRead.
