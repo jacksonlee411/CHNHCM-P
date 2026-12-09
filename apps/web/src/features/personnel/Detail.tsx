@@ -103,7 +103,7 @@ function PersonDetailView({ session, creating = false }: DetailProps) {
   const logTerm = missingTerm ? undefined : assignment;
   const payTerms = person.useRead(terms.length && !version && !mode ? JSON.stringify([id,terms.map(t=>t.assignment),assignment,params.get('assignmentDay')]) : undefined, async () => {
     const choices = assignment ? terms.filter(t=>t.assignment===assignment) : terms;
-    const rights = await Promise.all(choices.map(t=>payAccess(t.assignment, assignment ? params.get('assignmentDay') || t.from : t.from)));
+    const rights = await Promise.all(choices.map(t=>payAccess(t.assignment, (assignment && params.get('assignmentDay')) || t.currentArrangement?.day || t.from)));
     return choices.filter((_,i)=>rights[i].available);
   });
   const historyAccess=person.useRead(record.data && !creating && !version && !mode ? JSON.stringify([id,logTerm,terms.map(t=>t.assignment)]) : undefined, async()=>{

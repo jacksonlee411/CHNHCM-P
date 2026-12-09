@@ -20153,6 +20153,15 @@ components:
             type: object
             required: [assignment, recordNumber, from]
             properties:
+              currentArrangement:
+                type: object
+                required: [day, name, number, department, job]
+                properties:
+                  day: {type: string, format: date}
+                  name: {type: string}
+                  number: {type: string}
+                  department: {type: string}
+                  job: {type: string}
               employerName: {type: string}
               until: {type: string, format: date}
               assignment: {type: string, format: uuid}

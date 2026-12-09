@@ -11060,6 +11060,14 @@ export interface components {
         EmploymentOverview: {
             rehireFrom?: components["schemas"]["EmploymentActionRef"];
             terms: {
+                currentArrangement?: {
+                    /** Format: date */
+                    day: string;
+                    name: string;
+                    number: string;
+                    department: string;
+                    job: string;
+                };
                 employerName?: string;
                 /** Format: date */
                 until?: string;
