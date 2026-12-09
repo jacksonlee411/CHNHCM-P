@@ -723,6 +723,13 @@ function ManagementDetail({
     },
     failed: (e) => {
       setError(e instanceof Error ? e.message : '暂时无法确认办理结果');
+      if (e instanceof ApiError && e.status === 403 && e.code === 'ACCESS_DENIED' &&
+          draft && (draft.operation === 'mandate.issue' && draft.limit?.hrService ||
+                    draft.operation === 'grant.issue' && draft.hrService)) {
+        setDraft(draft.limit ? {...draft, limit: {...draft.limit, hrService: undefined}} : {...draft, hrService: undefined});
+        data.invalidate();
+        return;
+      }
       if (e instanceof ApiError && draft?.operation === 'grant.issue' &&
           (e.status === 403 || e.code === 'ACCESS_QUERY_TARGET_CHANGED')) {
         setDraft({ ...draft, queryTarget: undefined, targetVersion: undefined });

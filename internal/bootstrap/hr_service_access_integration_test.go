@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -274,7 +275,7 @@ func TestHRServiceGrants319(t *testing.T) {
 	must(t, change("transfer", from, to))
 	assertDenied(change("correct", from, to))
 	corrector := role("更正服务归属原件", "enterprise", enterprise, a.HRServiceAssignmentField, true, a.HRServiceObjectCorrect)
-	m.cmd(m.root, grant(actorID, corrector, nil), 200)
+	correctionGrant := m.cmd(m.root, grant(actorID, corrector, nil), 200)["target"].(string)
 	must(t, change("correct", from, to))
 	must(t, change("correct", from, none))
 	must(t, change("correct", none, from))
@@ -311,9 +312,9 @@ func TestHRServiceGrants319(t *testing.T) {
 	reverse := role("先授后排的汇总", a.HRServiceScopeKind, m.instance, "serviceCount", false, "hrservice.report.summary")
 	reverseGrant := grant(actorID, reverse, &child)
 	reverseGrant.Source, reverseGrant.Until = "proxy", &boundary
-	m.cmd(m.root, reverseGrant, 200)
+	proxyReceipt := m.cmd(m.root, reverseGrant, 200)
 	scheduledLimit.Limit.Role, scheduledLimit.Limit.ConfigID = reverse, reverse
-	m.cmd(m.root, scheduledLimit, 200)
+	limitReceipt := m.cmd(m.root, scheduledLimit, 200)
 	for _, d := range viewMgmt(t, m.root, "roles?object="+reverse).Versions {
 		if d.ID != reverse {
 			continue
@@ -331,12 +332,31 @@ func TestHRServiceGrants319(t *testing.T) {
 	}
 	d := reverseView.RoleRecords[1]
 	d.EffectiveOn = boundary.AddDate(0, 0, -1).Format(time.DateOnly)
-	edit := a.ManagementCommand{Operation: "role.correct", ID: d.ID, Version: &d, Revision: d.Number}
+	edit := a.ManagementCommand{Operation: "role.correct", ID: d.ID, Version: &d, Revision: d.Number, Request: id()}
 	m.cmd(m.root, edit, 400)
+	deniedSchedule := edit.Request
+	edit.Request = id()
 	d.EffectiveOn = boundary.AddDate(0, 0, 1).Format(time.DateOnly)
 	m.cmd(m.root, edit, 200)
 	d = viewMgmt(t, m.root, "roles?object="+reverse).RoleRecords[1]
 	m.cmd(m.root, a.ManagementCommand{Operation: "role.delete", ID: d.ID, Version: &d, Revision: d.Number}, 200)
+	proxyID, mandateID := proxyReceipt["target"].(string), limitReceipt["target"].(string)
+	grants := viewMgmt(t, m.root, "grants?subject="+actorID+"&record="+proxyID).Grants
+	mandates := viewMgmt(t, m.root, "grants?subject="+managerID+"&panel=mandates&record="+mandateID).Mandates
+	if !slices.ContainsFunc(grants, func(g a.ManagedGrant) bool {
+		return g.ID == proxyID && g.Revision == 1 && g.Source == "proxy" && g.Until != nil && g.Until.Equal(boundary) &&
+			g.HRService != nil && g.HRService.Subarea != nil && *g.HRService.Subarea == city
+	}) || !slices.ContainsFunc(mandates, func(v a.Mandate) bool {
+		return v.ID == mandateID && !v.Revoked && v.Limit.Until != nil && v.Limit.Until.Equal(boundary) &&
+			v.Limit.HRService != nil && v.Limit.HRService.Subarea != nil && *v.Limit.HRService.Subarea == city
+	}) {
+		t.Fatal("按原号重读时，限期代理或管理委派的到期时刻、上海来源或修订发生变化")
+	}
+	if m.scalar("SELECT count(*) FROM access.management_receipt WHERE request_id=$1", deniedSchedule) != 0 {
+		t.Fatal("与现有授权重叠的换类取得成功回执")
+	}
+	t.Logf("更正授权 %s，上海归属改回未登记与提前至上海均获准；无目标指派权时拒绝。到期 %s 的代理 %s、回执 %s，委派 %s、回执 %s 原样读回；重叠更正 %s 成功回执零份。",
+		correctionGrant, boundary.Format(time.RFC3339), proxyID, proxyReceipt["requestId"], mandateID, limitReceipt["requestId"], deniedSchedule)
 	// Queue the mandate revocation before a previously opened grant request.
 	// A still-authorized security administrator reads the original and checks
 	// the rejected request produced no revision, success event or receipt.
