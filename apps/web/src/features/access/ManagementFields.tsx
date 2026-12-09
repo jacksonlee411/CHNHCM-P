@@ -11,6 +11,7 @@ import {
 } from '@mui/material';
 import { DateField, ObjectDetailField, ObjectTextField, recordedTime } from '@chnhcm/ui';
 import {
+  fieldName,
   label,
   targetName,
   managementRightName,
@@ -122,7 +123,7 @@ export function versionOptions(
     )
     .map((d) => ({ id: d.id!, name: versionName(d) }));
 }
-const choices = (ids: string[]) => ids.map((id) => ({ id, name: label(id) }));
+const choices = (ids: string[], name = label) => ids.map((id) => ({ id, name: name(id) }));
 function TargetField({
   view,
   d,
@@ -133,14 +134,20 @@ function TargetField({
   change: (v: Definition) => void;
 }) {
   const [selectPerson, setSelectPerson] = useState(d.targetKind === 'person');
+  const targets = (view.targets ?? []).filter(t => t.kind !== 'person');
+  const optionId = (kind?: string, id?: string) => {
+    if (isSelectionScope(kind)) return kind;
+    if (kind && ['compplan', 'graderate', 'grade'].includes(kind)) return kind + '/' + id;
+    return id;
+  };
   return (<>
-    <Pick title="业务目标" required value={selectPerson ? 'person-search' : isSelectionScope(d.targetKind) ? d.targetKind : d.targetId}
-      options={[...(view.targets ?? []).filter(t => t.kind !== 'person').map(t => ({
-        id: isSelectionScope(t.kind) ? t.kind : t.id, name: isSelectionScope(t.kind) ? t.name : label(t.kind) + ' · ' + targetName(view,t.id),
+    <Pick title="业务目标" required value={selectPerson ? 'person-search' : optionId(d.targetKind, d.targetId)}
+      options={[...targets.map(t => ({
+        id: optionId(t.kind, t.id)!, name: isSelectionScope(t.kind) ? t.name : label(t.kind) + ' · ' + targetName(view, t.id, t.kind),
       })), {id: 'person-search', name: '指定人员'}]}
       change={id => {
         setSelectPerson(id === 'person-search');
-        const target = isSelectionScope(id) ? view.targets?.find(t => t.kind === id) : view.targets?.find(t => t.id === id && !isSelectionScope(t.kind));
+        const target = targets.find(t => optionId(t.kind, t.id) === id);
         change({...d, targetId: target?.id, targetKind: id === 'person-search' ? 'person' : target?.kind});
       }}/>
     {selectPerson && <QueryTargetPicker role="person-scope" value={d.targetId} title="范围内人员"
@@ -161,13 +168,13 @@ function FieldPolicy({
       <CheckList
         title="可读字段"
         values={d.readFields}
-        options={choices(view.readFields ?? [])}
+        options={choices(view.readFields ?? [], fieldName)}
         change={(readFields) => change({ ...d, readFields })}
       />
       <CheckList
         title="可写字段"
         values={d.writeFields}
-        options={choices(view.writeFields ?? [])}
+        options={choices(view.writeFields ?? [], fieldName)}
         change={(writeFields) => change({ ...d, writeFields })}
       />
     </>
@@ -447,12 +454,12 @@ export function ManagementFields({
                 )}
                 <ObjectDetailField label="可读字段">
                   {version(v, 'fields', bound?.fields)
-                    ?.readFields?.map(label)
+                    ?.readFields?.map(fieldName)
                     .join('、') || '无'}
                 </ObjectDetailField>
                 <ObjectDetailField label="可写字段">
                   {version(v, 'fields', bound?.fields)
-                    ?.writeFields?.map(label)
+                    ?.writeFields?.map(fieldName)
                     .join('、') || '无'}
                 </ObjectDetailField>
               </>

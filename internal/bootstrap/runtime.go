@@ -164,6 +164,14 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	times := &workdb.Store{Instance: instance}
 	payroll := &paydb.Store{Tax: taxes, Contributions: contributions, Times: times, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, Feed: compensation, People: people.RecognizedPeople}
 	a.PayrollDirectory = payroll.AttributionDirectory
+	a.PaySourceTargets = func(ctx context.Context, enterprise string, ids []string, day string) ([]access.Target, error) {
+		items, err := compensation.ManagementTargets(ctx, enterprise, ids, day)
+		if err != nil {
+			return nil, err
+		}
+		grades, err := st.GradeManagementTargets(ctx, enterprise, ids, day)
+		return append(items, grades...), err
+	}
 	a.Targets = func(ctx context.Context, ids []string) ([]access.Target, error) {
 		objects, err := o.ManagementTargets(ctx, ids)
 		if err != nil {
@@ -538,7 +546,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[117]::bigint[]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[117,120]::bigint[]
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[117]::bigint[])
           OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint), ARRAY(SELECT generate_series(1,114)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
@@ -887,6 +896,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (86=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate') AND tgname='population_mandate' AND tgenabled='O')
           AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (114=ANY(versions))=(to_regprocedure('access.valid_pre_group_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (120=ANY(versions))=(to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (117=ANY(versions))=(to_regclass('access.hr_service_selection') IS NOT NULL)
           AND (117=ANY(versions))=(to_regprocedure('access.hr_service_selection_value(uuid,uuid,boolean)') IS NOT NULL)
           AND (117=ANY(versions))=(to_regprocedure('access.valid_pre_hr_service_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)

@@ -58,6 +58,7 @@ import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { useRuleSubmission } from '../readiness/useRuleSubmission';
 import { ManagementFields, Pick } from './ManagementFields';
 import {
+  fieldName,
   read,
   send,
   resolve,
@@ -1379,8 +1380,8 @@ function ManagementDetail({
                                 <ObjectDetailField label="业务范围">{roleScope?.targetId ? targetName(v, roleScope.targetId, roleScope.targetKind) : '无'}</ObjectDetailField>
                               </div>
                               <div>
-                                <ObjectDetailField label="可读字段">{roleFields?.readFields?.map(label).join('、') || '无'}</ObjectDetailField>
-                                <ObjectDetailField label="可写字段">{roleFields?.writeFields?.map(label).join('、') || '无'}</ObjectDetailField>
+                                <ObjectDetailField label="可读字段">{roleFields?.readFields?.map(fieldName).join('、') || '无'}</ObjectDetailField>
+                                <ObjectDetailField label="可写字段">{roleFields?.writeFields?.map(fieldName).join('、') || '无'}</ObjectDetailField>
                                 <ObjectDetailField label="范围策略">{roleScope?.name ?? '无'}</ObjectDetailField>
                                 <ObjectDetailField label="字段策略">{roleFields?.name ?? '无'}</ObjectDetailField>
                               </div>
@@ -1395,10 +1396,10 @@ function ManagementDetail({
                         {def.kind === 'fields' && (
                           <>
                             <ObjectDetailField label="可读字段">
-                              {def.readFields?.map(label).join('、') || '无'}
+                              {def.readFields?.map(fieldName).join('、') || '无'}
                             </ObjectDetailField>
                             <ObjectDetailField label="可写字段">
-                              {def.writeFields?.map(label).join('、') || '无'}
+                              {def.writeFields?.map(fieldName).join('、') || '无'}
                             </ObjectDetailField>
                           </>
                         )}

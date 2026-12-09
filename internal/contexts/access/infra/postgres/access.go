@@ -19,6 +19,7 @@ import (
 	"chnhcm.local/chnhcm/internal/contexts/access/infra/postgres/generated"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,6 +32,7 @@ type Store struct {
 	DepartmentLineage  func(context.Context, string, string) ([]string, error)
 	GrantPeople        access.GrantPeople
 	GrantTerms         access.GrantTerms
+	PaySourceTargets   func(context.Context, string, []string, string) ([]access.Target, error)
 	Targets            access.TargetDirectory
 	EnterpriseID       func(context.Context) (string, error)
 	Pool               *pgxpool.Pool
@@ -38,6 +40,7 @@ type Store struct {
 	AfterLogout        func(context.Context, access.Principal)
 }
 type guard struct {
+	sourceEnterprise     string
 	store                *Store
 	requestContext       context.Context
 	queryLoaded          bool
@@ -216,6 +219,13 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 		}
 		g.windows = append(g.windows, timedGrant{v, r.ValidFrom.Time, r.ValidUntil.Time})
 	}
+	// Named objects come from the single initialized enterprise of this instance.
+	if slices.ContainsFunc(g.windows, func(w timedGrant) bool { return access.IsPaySourceKind(w.permission.ScopeKind) }) {
+		g.sourceEnterprise, err = s.EnterpriseID(dbtx.With(ctx, tx))
+		if err != nil {
+			return nil, err
+		}
+	}
 	g.selectAt(time.Now())
 	// A nested call may run inside a pgx savepoint. Authenticate it separately
 	// and retain its time-sensitive decisions until the physical transaction commits.
@@ -237,7 +247,7 @@ func matchesIntent(grant access.Grant, in access.Intent) bool {
 // The same scope validation is used by commands and batched reads. A batch may
 // reuse the formatted day and validation of an identical adjacent scope fact.
 func validIntentScope(in access.Intent, day string) bool {
-	if in.UnregisteredService != nil {
+	if in.PaySource != nil || in.Kind == "pay-source" || in.Kind == "pay-source-entry" || in.UnregisteredService != nil {
 		return false
 	}
 	if in.HRServiceObject != nil || strings.HasPrefix(in.Action, "hrserviceobject.") {
@@ -389,6 +399,9 @@ func (g *guard) quotaCatalogGrant(grant access.Grant, in access.Intent) (access.
 // evaluate checks each complete grant independently. Fields from partial grants
 // cannot be combined to authorize a command.
 func (g *guard) evaluate(in access.Intent) access.Decision {
+	if in.PaySource != nil || in.Kind == "pay-source" || in.Kind == "pay-source-entry" {
+		return g.paySourceDecision(in)
+	}
 	if in.Kind == "hr-service-report-entry" {
 		if in.HRService != nil || in.HRServiceObject != nil || in.UnregisteredService != nil || in.BUID != "" || in.DepartmentTarget != nil ||
 			in.AffectedScope != nil || in.Attribution != nil || len(in.Requirements) != 0 || len(in.Fields) != 0 {
@@ -479,6 +492,10 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 		return access.Decision{}, err
 	}
 	g.refresh()
+	if in.PaySource != nil {
+		fact := *in.PaySource
+		in.PaySource = &fact
+	}
 	if in.UnregisteredService != nil {
 		original := *in.UnregisteredService
 		in.UnregisteredService = &original

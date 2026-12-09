@@ -29,6 +29,27 @@ func (s *Store) ManagementTargets(ctx context.Context, ids []string) ([]access.T
 	})
 }
 
+// GradeManagementTargets includes the stable identity before its first business day.
+func (s *Store) GradeManagementTargets(ctx context.Context, enterprise string, ids []string, day string) ([]access.Target, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT h.id::text,h.code,r.name FROM staffing.grade h
+ JOIN LATERAL (SELECT v.name FROM staffing.grade_current_record v
+ WHERE (v.instance_id,v.object_id,v.source_id)=(h.instance_id,h.id,h.source_id)
+ ORDER BY (v.start_date <= $4::date) DESC, abs(v.start_date-$4::date) LIMIT 1) r ON true
+ WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND ($3::uuid[] IS NULL OR h.id=ANY($3))`, s.Instance, enterprise, ids, day)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (access.Target, error) {
+		t := access.Target{Kind: "grade"}
+		err := r.Scan(&t.ID, &t.Code, &t.Name)
+		return t, err
+	})
+}
+
 func (s *Store) PayGrades(ctx context.Context, day string, protect bool) ([]access.ScopeValue, error) {
 	tx, ok := dbtx.From(ctx)
 	if !ok {

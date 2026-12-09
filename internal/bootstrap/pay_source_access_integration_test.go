@@ -1,0 +1,140 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"net/url"
+	"slices"
+	"testing"
+	"time"
+
+	accessdb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+)
+
+func TestPaySourceAccess319(t *testing.T) {
+	m := managed(t)
+	operator := m.login("admin", m.fixture.password)
+	svc := m.runtime.Management.(*accessdb.Store)
+	const day = "2028-04-01"
+	grade := operator.call("POST", "/api/v1/grades", planBody{"code": "P5", "name": "五级", "effectiveDate": day, "operationType": "CREATE", "operationReason": "NEW_GRADE"}, f.NewID(), 201)
+	rate := operator.call("POST", rates210, planBody{"action": "CREATE", "gradeId": grade["objectId"], "currency": "CNY", "frequency": "MONTH", "unit": "PER_MONTH", "effectiveDate": day, "changes": planBody{"form": "RANGE", "minimum": "5000", "guidance": "5250", "maximum": "5500"}}, f.NewID(), 200)
+	planInput := newPlan210("SOURCE-PAY", planBody{"mode": "ENTERPRISE"}, sourceRow210(grade["objectId"].(string), rate, "MONTH"))
+	planInput["effectiveDate"] = day
+	plan := operator.call("POST", plans210, planInput, f.NewID(), 200)
+	other := operator.call("POST", plans210, newPlan210("SOURCE-OTHER", planBody{"mode": "ENTERPRISE"}, fixed210("FIX", "津贴", "10", "MONTH")), f.NewID(), 200)
+	view := viewMgmt(t, m.root, "roles?choices=1")
+	var enterprise string
+	for _, row := range view.Targets {
+		if row.Kind == "enterprise" {
+			enterprise = row.ID
+		}
+	}
+	type sample struct {
+		fact        a.PaySourceFact
+		fields      []string
+		role, grant string
+	}
+	source := func(kind string, row planBody, fields ...string) sample {
+		t.Helper()
+		record, rev := "recordId", "revision"
+		if kind == "grade" {
+			record, rev = "selectedRecordId", "selectedRecordRevision"
+		}
+		fact := a.PaySourceFact{InstanceID: m.instance, EnterpriseID: enterprise, Kind: kind, ObjectID: row["objectId"].(string), BusinessAt: day, SourceVersion: row["sourceVersion"].(string), RecordID: row[record].(string), Revision: row[rev].(string)}
+		if !fact.Valid(m.instance) || !slices.ContainsFunc(view.Targets, func(t a.Target) bool { return t.Kind == kind && t.ID == fact.ObjectID && t.Name != "" }) {
+			t.Fatalf("未能从目录核对 %s %s", kind, fact.ObjectID)
+		}
+		slices.Sort(fields)
+		return sample{fact: fact, fields: fields}
+	}
+	samples := []sample{source("compplan", plan, "code", "components", "rates", "scope"), source("graderate", rate, "minimum", "maximum"), source("grade", grade, "name")}
+	control := source("compplan", other, "code").fact
+	pass := f.NewID()
+	subject := m.create("sources319", m.instance, pass)
+	clerk := m.login("sources319", pass)
+	origin, err := url.Parse(m.server.URL)
+	must(t, err)
+	check := func(b *browser, fact a.PaySourceFact, history bool, want []string, wantEntry bool) {
+		t.Helper()
+		tx, err := svc.Pool.Begin(m.ctx)
+		must(t, err)
+		defer tx.Rollback(m.ctx)
+		g, err := svc.Guard(m.ctx, tx, a.Credentials{Token: b.client.Jar.Cookies(origin)[0].Value})
+		must(t, err)
+		entry, err := a.PaySourceEntry(m.ctx, g, fact.EnterpriseID, fact.Kind)
+		must(t, err)
+		d, err := a.PaySourceRead(m.ctx, g, fact, history)
+		must(t, err)
+		if entry != wantEntry || d.Allowed != (len(want) > 0) || !slices.Equal(d.ReadFields, want) || len(d.WriteFields) > 0 {
+			t.Fatalf("%s %s history=%t entry=%t decision=%+v want %v", fact.Kind, fact.ObjectID, history, entry, d, want)
+		}
+		must(t, g.ValidateUse())
+		must(t, tx.Commit(m.ctx))
+	}
+	issue := func(name, action string, fact a.PaySourceFact, fields []string) (string, string) {
+		t.Helper()
+		role := m.cmd(m.root, a.ManagementCommand{Operation: "role.add", Version: &a.Definition{Kind: "role", EffectiveOn: "1900-01-01", Name: name, Actions: []string{action}}, NewScope: &a.Definition{Kind: "scope", Name: name + "范围", TargetKind: fact.Kind, TargetID: fact.ObjectID}, NewFields: &a.Definition{Kind: "fields", Name: name + "字段", Read: fields}}, 200)["target"].(string)
+		request := f.NewID()
+		grant := m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Request: request, Subject: subject, Role: role, ConfigID: role, Source: "duty"}, 200)["target"].(string)
+		if m.root.call("GET", "/api/v1/access/submissions/"+request, nil, "", 200)["target"] != grant {
+			t.Fatal("授予回执原号不符")
+		}
+		t.Logf("%s 角色 %s 授予 %s 请求 %s", name, role, grant, request)
+		return role, grant
+	}
+	for i := range samples {
+		s := &samples[i]
+		check(clerk, s.fact, false, nil, false)
+		s.role, s.grant = issue(s.fact.Kind, s.fact.Kind+".read", s.fact, s.fields)
+		check(clerk, s.fact, false, s.fields, true)
+		check(clerk, s.fact, true, nil, true)
+	}
+	check(clerk, control, false, nil, true)
+	wrong := samples[0].fact
+	wrong.EnterpriseID = f.NewID()
+	check(clerk, wrong, false, nil, false)
+	bad := samples[0].fact
+	bad.RecordID = ""
+	check(clerk, bad, false, nil, true)
+	_, hist := issue("计划历史", "compplan.history.read", samples[0].fact, []string{"code", "name"})
+	check(clerk, samples[0].fact, true, []string{"code"}, true)
+	revoke := func(id string) {
+		m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: subject, ID: id, Revision: 1}, 200)
+	}
+	revoke(hist)
+	check(clerk, samples[0].fact, true, nil, true)
+	// Check both orders: change the published target with an outstanding duty,
+	// then try issuing a duty and a mandate over an already scheduled change.
+	midnight, err := time.ParseInLocation(time.DateOnly, view.Today, f.Shanghai)
+	must(t, err)
+	boundary := midnight.AddDate(0, 0, 2)
+	var base a.Definition
+	for _, d := range viewMgmt(t, m.root, "roles?object="+samples[0].role).Versions {
+		if d.ID == samples[0].role {
+			base = d
+			break
+		}
+	}
+	base.EffectiveOn, base.RecordID = boundary.Format(time.DateOnly), ""
+	change := a.ManagementCommand{Operation: "role.add", Version: &base, Revision: base.Number, NewScope: &a.Definition{Kind: "scope", Name: "另一份计划", TargetKind: "compplan", TargetID: control.ObjectID}}
+	m.cmd(m.root, change, 400)
+	for i, s := range samples {
+		revoke(s.grant)
+		check(clerk, s.fact, false, nil, false)
+		if i+1 < len(samples) {
+			next := samples[i+1]
+			check(clerk, next.fact, false, next.fields, true)
+		}
+	}
+	m.cmd(m.root, change, 200)
+	issueScheduled := a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: samples[0].role, ConfigID: samples[0].role, Source: "duty"}
+	mandate := a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{Rights: []string{"assign"}, Owner: m.instance, Role: samples[0].role, ConfigID: samples[0].role}}
+	m.cmd(m.root, issueScheduled, 400)
+	m.cmd(m.root, mandate, 400)
+	issueScheduled.Until, mandate.Limit.Until = &boundary, &boundary
+	m.cmd(m.root, issueScheduled, 200)
+	m.cmd(m.root, mandate, 200)
+	check(clerk, control, false, nil, true)
+}

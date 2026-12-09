@@ -33,6 +33,7 @@ type manager struct {
 	instance, actor, protected, builtin string
 	root                                bool
 	hasServiceSelection                 bool
+	hasPaySource                        bool
 	proxyDays                           int
 	checking                            bool
 	authorityUntil                      time.Time
@@ -120,7 +121,7 @@ func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cm
 		return nil, nil, e
 	}
 	m := &manager{store: s, ctx: dbtx.With(ctx, tx), tx: tx, instance: s.Instance, actor: g.Principal().ID}
-	e = tx.QueryRow(ctx, "SELECT principal_id::text,max_proxy_days,to_regclass('access.hr_service_selection') IS NOT NULL FROM access.management_root WHERE instance_id=$1", s.Instance).Scan(&m.protected, &m.proxyDays, &m.hasServiceSelection)
+	e = tx.QueryRow(ctx, "SELECT principal_id::text,max_proxy_days,to_regclass('access.hr_service_selection') IS NOT NULL, to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL FROM access.management_root WHERE instance_id=$1", s.Instance).Scan(&m.protected, &m.proxyDays, &m.hasServiceSelection, &m.hasPaySource)
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 		return nil, nil, e
 	}
@@ -154,6 +155,9 @@ const mandateFrom = ` FROM access.management_mandate m
  AND rb.period @> (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
  JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(m.instance_id,'role',rb.config_id)
  JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(m.instance_id,'scope',CASE WHEN m.scope_id=rb.original_scope THEN rb.scope_id ELSE m.scope_id END)
+ JOIN access.policy_version issued_scope ON (issued_scope.instance_id,issued_scope.kind,issued_scope.version_id)=(m.instance_id,'scope',m.scope_id)
+ AND ((issued_scope.scope_kind NOT IN ('compplan','graderate','grade') AND s.scope_kind NOT IN ('compplan','graderate','grade'))
+ OR (issued_scope.scope_kind=s.scope_kind AND issued_scope.scope_id=s.scope_id))
  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(m.instance_id,'fields',coalesce(rb.fields_id,m.fields_id)) `
 
 func (m *manager) ceilings(subject string) ([]app.ManagementCeiling, error) {
@@ -284,6 +288,28 @@ func (m *manager) directory() error {
 	targets, e := m.store.Targets(m.ctx, ids)
 	if e != nil {
 		return e
+	}
+	if m.hasPaySource && m.store.PaySourceTargets != nil {
+		var sourceIDs []string
+		if !m.root {
+			sourceIDs = []string{}
+			for _, c := range m.caps {
+				if access.IsPaySourceKind(c.TargetKind) {
+					sourceIDs = append(sourceIDs, c.TargetID)
+				}
+			}
+		}
+		if m.root || len(sourceIDs) > 0 {
+			enterprise, err := m.store.EnterpriseID(m.ctx)
+			if err != nil {
+				return err
+			}
+			rows, err := m.store.PaySourceTargets(m.ctx, enterprise, sourceIDs, m.today)
+			if err != nil {
+				return err
+			}
+			targets = append(targets, rows...)
+		}
 	}
 	personIDs := []string{}
 	for _, d := range m.versions {

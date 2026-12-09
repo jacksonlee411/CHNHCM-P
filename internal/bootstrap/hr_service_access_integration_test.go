@@ -429,6 +429,11 @@ func TestHRServiceUpgrade319(t *testing.T) {
 	if grants == 0 {
 		t.Fatal("旧实例无业务授予")
 	}
+	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v <= "00117" })))
+	must(t, pool.QueryRow(ctx, snapshot, instance).Scan(&after))
+	if before != after {
+		t.Fatal("00117 改变了已有权限原件")
+	}
 	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 	must(t, bootstrap.CheckCurrentStorage(ctx, pool))
 	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
@@ -443,5 +448,5 @@ func TestHRServiceUpgrade319(t *testing.T) {
 	if selected != 0 || catalog != 0 {
 		t.Fatal("旧账号或原授权出现了未经授予的服务范围权限")
 	}
-	t.Logf("00114→00117：%d 份旧授予，原修订、策略、命令和回执一致；补发目录权 %d，服务范围 %d。", grants, catalog, selected)
+	t.Logf("00114→00117→00120：%d 份旧授予，原修订、策略、命令和回执一致；补发目录权 %d，服务范围 %d。", grants, catalog, selected)
 }

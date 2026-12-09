@@ -16,6 +16,13 @@ var QuotaFields = strings.Fields("code name departmentId status effectiveDate qu
 
 func DelegableReadFields() []string {
 	fields := append(append(append(slices.Clone(DepartmentFields), QuotaFields...), QueryFields...), "rule", "quantity", access.HRServiceCatalogField)
+	for _, duty := range paySourceDuties {
+		for _, field := range duty.fields {
+			if !slices.Contains(fields, field) {
+				fields = append(fields, field)
+			}
+		}
+	}
 	return appendServiceFields(fields, false)
 }
 
@@ -43,6 +50,10 @@ func ManagementCatalog() []access.CatalogAction {
 		items = append(items, access.CatalogAction{Key: key, Name: name, Menu: menu, API: operation})
 	}
 	add("bu.reference.read", "选择管理业务单元", dept, "departmentDepartmentReferences")
+	for _, duty := range paySourceDuties {
+		add(duty.kind+".read", "查看指定"+duty.name, duty.menu, "PaySourceRead")
+		add(duty.kind+".history.read", "查看指定"+duty.name+"历史", duty.menu, "PaySourceRead")
+	}
 	const hrCatalogMenu = "设置 → 组织配置 → HR管理范围、HR管理子范围"
 	add(access.HRServiceCatalogRead, "查看 HR 服务目录", hrCatalogMenu, "HRServiceCatalogAllowed")
 	add(access.HRServiceCatalogMaintain, "维护 HR 服务目录", hrCatalogMenu, "RequireHRServiceCatalog")
@@ -216,6 +227,9 @@ func QueryPurpose(actions []string) string {
 func ValidPublication(role, scope, fields access.Definition) bool {
 	if len(role.Actions) == 0 {
 		return false
+	}
+	if access.IsPaySourceKind(scope.TargetKind) || paySourceActions(role.Actions) {
+		return validPaySourceRole(role, scope, fields)
 	}
 	objectDuties := []string{access.HRServiceObjectRegister, access.HRServiceObjectTransfer, access.HRServiceObjectCorrect}
 	if slices.ContainsFunc(role.Actions, func(action string) bool { return slices.Contains(objectDuties, action) }) {

@@ -139,6 +139,9 @@ func (m *manager) checkRoleHolders(d access.Definition, start, end string) error
 			continue
 		}
 		s := m.versions[definitionKey{"scope", scope}]
+		if !samePaySourceScope(intended, s) {
+			return invalidManagement("已有授予或委派指向另一制度原件，请另建角色")
+		}
 		if (intended.TargetKind == access.HRServiceScopeKind) != (hrService != nil) {
 			return invalidManagement("已有分配使用不同的 HR 服务范围，请另建角色")
 		}

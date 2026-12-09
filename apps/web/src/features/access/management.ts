@@ -41,6 +41,10 @@ export const captions: Record<string, string> = {
   quantity: '工时数量',
   position: '岗位',
   enterprise: '企业',
+  compplan: '薪酬计划', graderate: '职级薪标', grade: '职级',
+  components: '计划组成项', rates: '薪标关联', minimum: '薪标下限', guidance: '薪标指导额', maximum: '薪标上限',
+  percentage: '比例', description: '说明', operator: '经办人', gradeId: '适用职级', currency: '币种',
+  frequency: '频率', unit: '单位', precision: '小数位数', form: '金额形式',
   hrservicecatalog: 'HR 服务目录',
   hrserviceobject: '服务归属登记与移交',
   hrservice: 'HR 服务分工',
@@ -101,6 +105,7 @@ export const captions: Record<string, string> = {
   'admin.handover.end': '结束原管理资格',
 };
 export const label = (value: string) => captions[value] ?? value;
+export const fieldName = (field: string) => field === 'scope' ? '计划适用范围' : label(field);
 export const managementRightName = (right: string) =>
   right === 'role' ? '角色管理' : label(right);
 export const pages = (rights: string[] = []) =>

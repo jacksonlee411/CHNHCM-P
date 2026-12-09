@@ -108,6 +108,14 @@ func (m *manager) scopeLabel(s access.Definition) string {
 	if s.TargetKind == "assignment_population" {
 		return "按部门匹配任职"
 	}
+	if access.IsPaySourceKind(s.TargetKind) {
+		for _, t := range m.targets {
+			if t.Kind == s.TargetKind && t.ID == s.TargetID {
+				return strings.TrimSpace(t.Code + " " + t.Name)
+			}
+		}
+		return "原范围 " + s.TargetID
+	}
 	return m.targetLabel(s.TargetID)
 }
 func (m *manager) bindingLabel(role, scope, fields string) string {
