@@ -229,6 +229,26 @@ func changeGroup(ctx context.Context, u Unit, source Source, before d.Timeline, 
 		}
 		item := s.ChangeItem{RecordID: id, ChangeKind: "direct", Diffs: []s.ChangeDiff{}}
 		var bv, av s.View
+		itemFields := fields
+		if t.Kind == d.Grade {
+			for _, side := range []struct {
+				timeline d.Timeline
+				index    int
+			}{{before, bi}, {t, ai}} {
+				if side.index < 0 {
+					continue
+				}
+				r := side.timeline.Records[side.index]
+				read, err := gradeRead(ctx, u, side.timeline, r, r.Date, true)
+				if err != nil {
+					return g, err
+				}
+				if !read.Allowed {
+					return g, gradeReadDenied()
+				}
+				itemFields = intersection(itemFields, read.ReadFields)
+			}
+		}
 		for _, side := range []struct {
 			index    int
 			timeline d.Timeline
@@ -243,11 +263,11 @@ func changeGroup(ctx context.Context, u Unit, source Source, before d.Timeline, 
 			if !r.Active() {
 				date = dayBefore(date)
 			}
-			v, e := recordView(ctx, u, side.timeline, r, fields, date, true)
+			v, e := recordView(ctx, u, side.timeline, r, itemFields, date, true)
 			if e != nil {
 				return g, e
 			}
-			if has(fields, "code") {
+			if has(itemFields, "code") {
 				v["code"] = side.timeline.Code
 			}
 			*side.view = v
@@ -261,7 +281,7 @@ func changeGroup(ctx context.Context, u Unit, source Source, before d.Timeline, 
 		}
 		item.BeforeContext, item.AfterContext = logContext(bv), logContext(av)
 		for _, field := range append(d.Fields(t.Kind), "period") {
-			if !logFieldAllowed(field, fields) {
+			if !logFieldAllowed(field, itemFields) {
 				continue
 			}
 			// Reference identities and labels require the referenced family's current
@@ -297,17 +317,16 @@ func (svc Service) Changes(ctx context.Context, c foundation.Credentials, k s.Ki
 		if e != nil {
 			return e
 		}
-		read, e := decide(ctx, u, d.Kind(k), ent.ID, "read", nil)
+		read, e := directoryRead(ctx, u, d.Kind(k), ent.ID)
 		if e != nil {
 			return e
 		}
-		history, e := decide(ctx, u, d.Kind(k), ent.ID, "history.read", nil)
-		if e != nil {
-			return e
-		}
-		fields := intersection(read.ReadFields, history.ReadFields)
-		if e = checkLogQuery(q, fields, d.Kind(k)); e != nil {
-			return e
+		history := read
+		if k != s.Grade {
+			history, e = decide(ctx, u, d.Kind(k), ent.ID, "history.read", nil)
+			if e != nil {
+				return e
+			}
 		}
 		head, e := u.Load(ctx, d.Kind(k), id, "")
 		if e != nil {
@@ -315,6 +334,16 @@ func (svc Service) Changes(ctx context.Context, c foundation.Credentials, k s.Ki
 		}
 		if head.ID == "" {
 			return foundation.Fail(404, "M03_OBJECT_NOT_FOUND", "资料不存在或当前不可见")
+		}
+		if k == s.Grade {
+			read, history, e = gradeHistoryAccess(ctx, u, head)
+			if e != nil {
+				return e
+			}
+		}
+		fields := intersection(read.ReadFields, history.ReadFields)
+		if e = checkLogQuery(q, fields, d.Kind(k)); e != nil {
+			return e
 		}
 		sources, e := u.Sources(ctx, d.Kind(k), id)
 		if e != nil {
