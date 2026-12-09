@@ -17,7 +17,27 @@ var paySourceDuties = []struct {
 	{"grade", "职级", "设置 → 职务配置 → 职级", strings.Fields("code name effectiveDate operationType operationReason description status")},
 }
 
+var planSetupFields = strings.Fields("code name effectiveDate scope components rates")
+var rateReferenceFields = strings.Fields("gradeId currency frequency unit precision")
+
 func validPaySourceRole(role, scope, fields access.Definition) bool {
+	if scope.TargetKind == "enterprise" && len(role.Actions) == 1 {
+		switch role.Actions[0] {
+		case "compplan.read":
+			return len(fields.Write) == 0 && len(fields.Read) > 0 &&
+				domain.ContainsAll(append(slices.Clone(planSetupFields), "status"), fields.Read)
+		case "compplan.create":
+			return len(fields.Write) > 0 && domain.ContainsAll(planSetupFields, fields.Write) &&
+				domain.ContainsAll(planSetupFields, fields.Read)
+		case "compplan.correct":
+			return slices.Equal(fields.Write, []string{"scope"}) && domain.ContainsAll([]string{"scope"}, fields.Read)
+		case "grade.read":
+			return len(fields.Write) == 0 && slices.Contains(fields.Read, "name") &&
+				domain.ContainsAll([]string{"name", "code"}, fields.Read)
+		case "graderate.reference":
+			return len(fields.Write) == 0 && sameFieldSet(rateReferenceFields, fields.Read)
+		}
+	}
 	for _, duty := range paySourceDuties {
 		if scope.TargetKind == duty.kind {
 			return len(role.Actions) > 0 && len(fields.Read) > 0 && len(fields.Write) == 0 &&

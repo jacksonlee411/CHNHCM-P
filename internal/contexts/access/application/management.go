@@ -30,6 +30,7 @@ var PayWrite = strings.Fields("amount planId componentId effectiveDate reason no
 
 func DelegableWriteFields() []string {
 	fields := append(append(append(slices.Clone(DepartmentWrite), QuotaWrite...), PayWrite...), access.HRServiceCatalogField)
+	fields = append(fields, "scope", "components", "rates")
 	return appendServiceFields(fields, true)
 }
 
@@ -54,6 +55,10 @@ func ManagementCatalog() []access.CatalogAction {
 		add(duty.kind+".read", "查看指定"+duty.name, duty.menu, "PaySourceRead")
 		add(duty.kind+".history.read", "查看指定"+duty.name+"历史", duty.menu, "PaySourceRead")
 	}
+	const planMenu = "设置 → 薪酬配置 → 薪酬计划"
+	add("compplan.create", "新建薪酬计划", planMenu, "createCompensationPlan")
+	add("compplan.correct", "更正薪酬计划适用范围", planMenu, "maintainCompensationPlan")
+	add("graderate.reference", "选择计划引用的职级薪标", planMenu, "compensationPlanRateCandidates")
 	const hrCatalogMenu = "设置 → 组织配置 → HR管理范围、HR管理子范围"
 	add(access.HRServiceCatalogRead, "查看 HR 服务目录", hrCatalogMenu, "HRServiceCatalogAllowed")
 	add(access.HRServiceCatalogMaintain, "维护 HR 服务目录", hrCatalogMenu, "RequireHRServiceCatalog")
