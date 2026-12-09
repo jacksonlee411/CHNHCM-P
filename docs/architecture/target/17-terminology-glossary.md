@@ -272,7 +272,7 @@
 | <a id="term-m10-payroll-relationship"></a>Payroll Relationship | 薪资关系 | **参考概念。** Oracle 参考概念，将人员与薪资法定单位及相关任职关联；本设计用计薪上下文和计薪归属承接，不据此合并税务累计。 依据：[reference-model](#source-reference-model)。 |
 | <a id="term-m10-payrollcontext"></a>PayrollContext | 计薪上下文 | 连接人员与薪资责任主体的目标对象，可容纳多份计薪归属；不直接作为税务或社保累计键。 |
 | <a id="term-m10-payrollmembership"></a>PayrollMembership<br>别名／原称：计薪成员 | 计薪归属 | 按日期连接实际任职、计薪上下文、薪资组和工资定义的记录，保存有效分配和归组依据。 |
-| <a id="term-m10-payrollgroup"></a>PayrollGroup<br>别名／原称：Pay Group、工资组 | 薪资组 | 同一支付主体下采用相同发薪安排的分组。不同组可共用工资定义，每份实际任职按日期归组并取本组工资日历。<br>来源说明：本地中文 PeopleSoft 的薪资组组件与任职薪资页使用「薪资组」，本项目依用户决定采用该名称。工资组为旧称，Pay Group 为来源英文。 依据：[chnhcm-320-pay-group](#source-chnhcm-320-pay-group)。 |
+| <a id="term-m10-payrollgroup"></a>PayrollGroup<br>别名／原称：Pay Group、工资组 | 薪资组 | 同一薪资责任主体下采用相同发薪安排的分组。不同组可共用工资定义，每份实际任职按日期归组并取本组工资日历。<br>来源说明：本地中文 PeopleSoft 的薪资组组件与任职薪资页使用「薪资组」，本项目依用户决定采用该名称。工资组为旧称，Pay Group 为来源英文。 依据：[chnhcm-320-pay-group](#source-chnhcm-320-pay-group)。 |
 | <a id="term-m10-payrollallocation"></a>PayrollAllocation<br>别名／原称：Allocation | 计薪分配 | 一份计薪归属中对任职计薪用途、比例或金额等的分配事实，总量由共同集合校验。 |
 | <a id="term-m10-payrolldefinition"></a>PayrollDefinition<br>别名／原称：Payroll Definition、工资定义 | 工资核算配置 | 规定工资处理周期、期间、核算类型和相关日期规则的配置，不等同于整个薪酬体系。 |
 | <a id="term-m10-payrollcalendar"></a>PayrollCalendar<br>别名／原称：Calendar、Payroll Calendar | 工资日历 | 一个薪资组在某所属期和运行类型的计薪、折算和支付安排，与实际工时分别管理。工资行保存采用的日历版本。 |

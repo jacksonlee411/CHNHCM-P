@@ -1,48 +1,32 @@
 {
   "renderer": "@mermaid-js/mermaid-cli",
   "version": "12.0.0",
-  "browser": "Chrome/149.0.7827.102",
-  "generatedAt": "2026-12-07T12:40:35.121Z",
+  "browser": "Chrome/140.0.7339.186",
+  "generatedAt": "2026-12-09T15:34:36.579Z",
   "partial": true,
   "diagrams": [
     {
-      "file": "c01-core-hcm-concepts.mmd",
+      "file": "c02-payroll-concepts.mmd",
       "title": null,
-      "sourceSha256": "8833369bebf53dd98bf6a52a1c4fccbd36e300462f822762ad2ed335e39920da",
-      "svgSha256": "0bd488088d6defc2b6e1dfdd3a33ab3059677fe35e2b563ca5064310ee247003",
-      "bytes": 102352,
+      "sourceSha256": "95e88a77d291b98f03ac8fced325d9f862b54833e2b07b28c0c2061b644aba8a",
+      "svgSha256": "29e58f5fff8594eef58b86922c7fd925aae14026392b4fae805da7cc4eef0c96",
+      "bytes": 131209,
       "status": "rendered"
     },
     {
       "file": "c05-reference-access-concepts.mmd",
       "title": null,
-      "sourceSha256": "e04836804c6c1697e6c7ea50ad74a9b62ee9956e97fb97d73814fb838bf0d73e",
-      "svgSha256": "303e4cfe934ad13a10bdf326a1b963b9e546a97118324da89afab6fc8ab1832b",
+      "sourceSha256": "c3bc9a160e052e1f1df7cef17bec4d1d95195f140eab8dfd44d73fd36d4c0886",
+      "svgSha256": "f2794401ca2b220f77ff10d67baf6d0321c3f6bc6e2e597deecc85336343e419",
       "bytes": 75760,
       "status": "rendered"
     },
     {
-      "file": "e01-person-employment.mmd",
+      "file": "m10.mmd",
       "title": null,
-      "sourceSha256": "186086de566e3c0b57b29310f146f7288c77cc226c86e22e30bccef8bb47996c",
-      "svgSha256": "4ae14abd82344eb559a26b3eb6787e7b7e8b113041eb16d12bbc388462df82b4",
-      "bytes": 325000,
-      "status": "rendered"
-    },
-    {
-      "file": "m02.mmd",
-      "title": null,
-      "sourceSha256": "8fc7506cd71f20b681b31e6273c90b7bb7652eaa0a524a53d5a8e2752b2f310d",
-      "svgSha256": "0f0c0664fcf3211f299700f84941d0842c7ae407f136562981b47ae742ede4eb",
-      "bytes": 42928,
-      "status": "rendered"
-    },
-    {
-      "file": "m04.mmd",
-      "title": null,
-      "sourceSha256": "a48326f72cae658cf1e132942f6df27a624e32e64a6d7fe51749f6cb51e0923f",
-      "svgSha256": "3d15552404e348f0c41783438db59698ad7a921dcea8a45bd7ebd5951a565c64",
-      "bytes": 56768,
+      "sourceSha256": "345c49a84d5cfdb98f586fa88987d6c9171945e64cf64134c4d0b4dcf6cefe69",
+      "svgSha256": "e080e897313fa5a336ded6f20a84a6e56b77e5944c20c5de912194df3dba2378",
+      "bytes": 77579,
       "status": "rendered"
     }
   ]
