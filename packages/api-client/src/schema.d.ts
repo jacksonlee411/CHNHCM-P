@@ -12999,6 +12999,11 @@ export interface components {
             effectiveDate?: string | null;
             endExclusive?: string | null;
             endInclusive?: string | null;
+            /**
+             * @description 当日有效的管理归属方式。转换前的部门原件仅保留办理时写入的具体管理单元。
+             * @enum {string}
+             */
+            managementMode?: "designated" | "inherit";
             managementBu?: components["schemas"]["DepartmentReference"] | null;
             managementBuId?: string | null;
             name?: string | null;

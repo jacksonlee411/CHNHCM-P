@@ -65,6 +65,14 @@ func TestDepartmentCutoverReviewFromCreationReceipts(t *testing.T) {
 			f.scalar("SELECT count(*) FROM organization.department_management_cutover WHERE business_date='2026-07-01'") != 1 {
 			t.Fatal("expected one cutover and one policy for each original revision")
 		}
+		detailPath := "/api/v1/departments/" + child["departmentId"].(string)
+		current := admin.call("GET", detailPath, nil, "", 200)
+		original := admin.call("GET", detailPath+"?sourceVersion="+child["sourceVersion"].(string), nil, "", 200)
+		nowRow := current["timeline"].([]any)[0].(map[string]any)
+		oldRow := original["timeline"].([]any)[0].(map[string]any)
+		if nowRow["managementMode"] != "inherit" || nowRow["managementBuId"] != bu || oldRow["managementMode"] != nil || oldRow["managementBuId"] != bu || oldRow["revision"] != child["targetRevision"] {
+			t.Fatalf("current and original department policy differ from the adopted facts: current %v, original %v", nowRow, oldRow)
+		}
 		for _, tc := range []struct {
 			day, owner string
 			receipt    map[string]any

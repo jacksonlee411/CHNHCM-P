@@ -116,6 +116,7 @@ type DepartmentRecord struct {
 	EndInclusive       **string             `json:"endInclusive,omitempty"`
 	Name               *string              `json:"name,omitempty"`
 	ShortName          **string             `json:"shortName,omitempty"`
+	ManagementMode     *string              `json:"managementMode,omitempty"`
 	ManagementBUID     *string              `json:"managementBuId,omitempty"`
 	ManagementBU       *DepartmentReference `json:"managementBu,omitempty"`
 	ParentDepartmentID *string              `json:"parentDepartmentId,omitempty"`
