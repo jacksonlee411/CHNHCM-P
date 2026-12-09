@@ -115,13 +115,13 @@ func TestPaySourceAccess319(t *testing.T) {
 	managerID := m.create("source-manager319", m.instance, pass)
 	manager := m.login("source-manager319", pass)
 	first := samples[1].role
-	m.cmd(m.root, a.ManagementCommand{Operation: "mandate.issue", Subject: managerID, Limit: &a.ManagementLimit{Owner: m.instance, Rights: []string{"assign", "delegate"}, Role: first, ConfigID: first}}, 200)
+	m.cmd(m.root, a.ManagementCommand{Operation: "mandate.issue", Subject: managerID, Limit: &a.ManagementLimit{MaxProxyDays: 1, Owner: m.instance, Rights: []string{"assign", "delegate"}, Role: first, ConfigID: first}}, 200)
 	choices := viewMgmt(t, manager, "grants?choices=1&subject="+subject)
 	if slices.ContainsFunc(choices.Versions, func(d a.Definition) bool { return d.ID == otherRole && slices.Contains(d.Options, "assign") }) {
 		t.Fatal("委派候选含另一个角色")
 	}
 	m.cmd(manager, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: otherRole, ConfigID: otherRole, Source: "duty"}, 403)
-	m.cmd(manager, a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{Owner: m.instance, Rights: []string{"assign"}, Role: otherRole, ConfigID: otherRole}}, 403)
+	m.cmd(manager, a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{MaxProxyDays: 1, Owner: m.instance, Rights: []string{"assign"}, Role: otherRole, ConfigID: otherRole}}, 403)
 	m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: subject, ID: spareGrant, Revision: 1}, 200)
 	_, hist := issue("计划历史", "compplan.history.read", samples[0].fact, []string{"code", "name"})
 	check(clerk, samples[0].fact, true, []string{"code"}, true)
@@ -157,7 +157,7 @@ func TestPaySourceAccess319(t *testing.T) {
 	}
 	m.cmd(m.root, change, 200)
 	issueScheduled := a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: samples[0].role, ConfigID: samples[0].role, Source: "duty"}
-	mandate := a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{Rights: []string{"assign"}, Owner: m.instance, Role: samples[0].role, ConfigID: samples[0].role}}
+	mandate := a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{MaxProxyDays: 1, Rights: []string{"assign"}, Owner: m.instance, Role: samples[0].role, ConfigID: samples[0].role}}
 	m.cmd(m.root, issueScheduled, 400)
 	m.cmd(m.root, mandate, 400)
 	issueScheduled.Until, mandate.Limit.Until = &boundary, &boundary
