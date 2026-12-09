@@ -154,6 +154,24 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	check(wide, 1, 1)
 	q["bu"] = "BU43"
 	check(wide, 0, 0)
+	// The effective East tree still covers a direct zero-row query after a duplicate
+	// direct duty is removed. It never covers a different area for a direct-only actor.
+	emptyEast := M{"reportDay": day(10), "scope": "direct", "area": "华东", "mode": "bydate", "person": "未匹配的合成人员"}
+	extra := grant(wideID, sumRole, &east)
+	revoke(wideID, extra)
+	for _, route := range []string{"/query", "/members"} {
+		if got := wide.call("POST", base+route, emptyEast, "", 200); got["filterCovered"] != true {
+			t.Fatalf("零行华东原范围 %s 未被保留: %v", route, got)
+		}
+	}
+	emptyEast["scope"], emptyEast["subarea"] = "child", child.Subarea.Name
+	if got := wide.call("POST", base+"/query", emptyEast, "", 200); got["filterCovered"] != true {
+		t.Fatalf("含子范围授权未覆盖原子范围: %v", got)
+	}
+	if got := direct.call("POST", base+"/query", emptyEast, "", 200); got["filterCovered"] == true {
+		t.Fatal("本级授权覆盖了子范围")
+	}
+
 	q = M{"reportDay": day(-4), "mode": "bydate", "scope": "direct", "area": "总部", "person": x.person}
 	check(wide, 2, 1)
 	hqOnlyID := m.create("report-hq", db.instance, pass)

@@ -58,8 +58,9 @@ type Group struct {
 	Counts
 }
 type Result struct {
-	Filter Filter `json:"filter"`
-	Metric string `json:"metricVersion"`
+	FilterCovered bool   `json:"filterCovered,omitempty"` // Live named filter is covered by the current query purpose.
+	Filter        Filter `json:"filter"`
+	Metric        string `json:"metricVersion"`
 	Counts
 	Groups []Group  `json:"groups"`
 	Rows   []Member `json:"rows,omitempty"` // supplied only by the detail operation

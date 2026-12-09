@@ -205,7 +205,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		out.Status, err = payments.SettlementPaymentStatus(ctx, use.Person, use.Period, use.Results, lock)
 		return out, err
 	}
-	reports := &reportdb.Store{Pool: p, Guard: a.Guard, Session: a.Session, Enterprise: o.ManagementEnterpriseID, Staffing: st, People: people, Units: o}
+	reports := &reportdb.Store{Directory: o.HRServiceGrantDirectory, Pool: p, Guard: a.Guard, Session: a.Session, Enterprise: o.ManagementEnterpriseID, Staffing: st, People: people, Units: o}
 	runtime := &Runtime{HRReports: reports, HRCatalog: o, settlement: settlementServices{payrollTimeRead: payroll.CanReadTimeSource, payments: payments, costs: &costdb.Store{Instance: instance}, tax: taxes, contribution: contributions, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
 	if e = runtime.Ready(ctx); e != nil {
 		p.Close()

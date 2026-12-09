@@ -23,6 +23,7 @@ import (
 )
 
 type Store struct {
+	Directory  a.HRServiceDirectory
 	Pool       *pgxpool.Pool
 	Guard      func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
 	Session    func(context.Context, f.Credentials) (a.Principal, error)
@@ -354,6 +355,10 @@ func (s *Store) Query(ctx context.Context, c f.Credentials, q r.Filter, withDeta
 		if err != nil {
 			return r.Result{}, err
 		}
-		return app.Summarize(q, rows, withDetails), nil
+		out := app.Summarize(q, rows, withDetails)
+		if len(rows) == 0 && q.Area != "" {
+			out.FilterCovered, err = u.namedFilterCovered(q, action)
+		}
+		return out, err
 	})
 }

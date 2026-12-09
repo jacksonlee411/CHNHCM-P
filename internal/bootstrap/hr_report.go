@@ -23,7 +23,9 @@ func (a *API) hrReportRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST "+base+"/members", ruleBody(func(req *http.Request, in report.Filter) (any, error) {
 		v, err := s.Query(req.Context(), credentials(req), in, true)
-		return memberList(v.Rows), err
+		list := memberList(v.Rows)
+		list.FilterCovered = v.FilterCovered
+		return list, err
 	}))
 	mux.HandleFunc("POST "+base+"/snapshots", ruleBody(func(req *http.Request, in report.Filter) (any, error) {
 		return s.Publish(req.Context(), credentials(req), req.Header.Get("Idempotency-Key"), in)
@@ -77,9 +79,15 @@ func (a *API) hrReportRoutes(mux *http.ServeMux) {
 		_, _ = w.Write(b)
 	})
 }
-func memberList(rows []report.Member) map[string][]report.Member {
+
+type reportMemberList struct {
+	Rows          []report.Member `json:"rows"`
+	FilterCovered bool            `json:"filterCovered,omitempty"`
+}
+
+func memberList(rows []report.Member) reportMemberList {
 	if rows == nil {
 		rows = []report.Member{}
 	}
-	return map[string][]report.Member{"rows": rows}
+	return reportMemberList{Rows: rows}
 }

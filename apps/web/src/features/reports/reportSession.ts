@@ -97,12 +97,14 @@ export function useReportVisibility(clear: () => void, refresh: () => void) {
     };
     const visibility = () =>
       document.visibilityState === 'visible' ? resume() : hide();
+    window.addEventListener('blur', hide);
     window.addEventListener('pagehide', hide);
     window.addEventListener('pageshow', resume);
     window.addEventListener('focus', resume);
     document.addEventListener('visibilitychange', visibility);
     return () => {
       cancelAnimationFrame(frame);
+      window.removeEventListener('blur', hide);
       window.removeEventListener('pagehide', hide);
       window.removeEventListener('pageshow', resume);
       window.removeEventListener('focus', resume);

@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import { expect, test, type Page } from './fixtures';
 import { request } from './dated-object-support';
 import { ensureEmployeePolicy, seed, signIn } from './hire-fixture';
 import {
   calibrateDesktopWindow,
+  captureDesktopWindow,
   nativeZoomBrowser,
 } from './native-zoom-support';
 
@@ -262,6 +264,17 @@ async function prepare(admin: Page, steward: Page) {
     primary,
     baseRevision,
     childRevision,
+    addDirectSummary: async () => {
+      const id = await role(
+        '本级汇总补授',
+        'hr_service',
+        instanceId,
+        'serviceCount',
+        false,
+        ['hrservice.report.summary'],
+      );
+      granted['本级汇总'] = await grant(who, id, { area: east });
+    },
     addDirectDetail: async () => {
       const id = await role(
         '本级名单补授',
@@ -290,6 +303,22 @@ async function prepare(admin: Page, steward: Page) {
   };
 }
 
+// Playwright forces all Chromium targets to stay focused. Release that override
+// so switching native pages sends a real window blur and focus to the application.
+async function useNativeFocus(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+}
+async function foreground(target: Page, previous: Page) {
+  await target.bringToFront();
+  await expect
+    .poll(() => target.evaluate(() => document.hasFocus()))
+    .toBe(true);
+  await expect
+    .poll(() => previous.evaluate(() => document.hasFocus()))
+    .toBe(false);
+}
 async function select(page: Page, label: string, option: string) {
   await page.getByRole('combobox', { name: new RegExp('^' + label) }).click();
   await page.getByRole('option', { name: option, exact: true }).press('Enter');
@@ -324,6 +353,7 @@ for (const factor of [1, 2]) {
           });
       });
       try {
+        await useNativeFocus(page);
         await page.bringToFront();
         await signIn(page, data.user);
         await calibrateDesktopWindow(page, width);
@@ -378,9 +408,10 @@ for (const factor of [1, 2]) {
         ).toBeVisible();
         if (factor === 1) {
           const elsewhere = await page.context().newPage();
-          await elsewhere.bringToFront();
+          await useNativeFocus(elsewhere);
+          await foreground(elsewhere, page);
           await data.addUnrelatedDuty();
-          await page.bringToFront();
+          await foreground(page, elsewhere);
           await expect(page.getByLabel('人员编号或姓名')).toHaveValue(
             data.sample.name,
           );
@@ -393,19 +424,42 @@ for (const factor of [1, 2]) {
           await expect(
             page.getByText('0 份任职，0 人', { exact: true }),
           ).toBeVisible();
-          await elsewhere.bringToFront();
+          await foreground(elsewhere, page);
           await data.addDirectDetail();
-          await page.bringToFront();
+          await foreground(page, elsewhere);
           await expect(page.getByLabel('人员编号或姓名')).toHaveValue(noMatch);
           await expect(
             page.getByText('0 份任职，0 人', { exact: true }),
           ).toBeVisible();
+          await data.addDirectSummary();
+          await select(page, '服务归属', '仅上层本级');
+          await query.press('Enter');
+          await expect(
+            page.getByText('0 份任职，0 人', { exact: true }),
+          ).toBeVisible();
+          await foreground(elsewhere, page);
+          await data.revoke('本级汇总');
+          await foreground(page, elsewhere);
+          await expect(page.getByLabel('人员编号或姓名')).toHaveValue(noMatch);
+          await expect(page.getByLabel('上层范围名称或原号')).toHaveValue(
+            data.east.name,
+          );
+          await expect(
+            page.getByText('0 份任职，0 人', { exact: true }),
+          ).toBeVisible();
+          await select(page, '服务归属', '上层及子范围');
           await data.revoke('本级名单');
           await page.getByLabel('人员编号或姓名').fill(data.sample.name);
           await reportDay.fill('2028-05-');
-          await elsewhere.bringToFront();
-          await page.bringToFront();
+          await foreground(elsewhere, page);
+          await foreground(page, elsewhere);
           await expect(reportDay).toHaveValue('2028-05-');
+          await expect(
+            page.getByRole('button', { name: '发布快照' }),
+          ).toBeDisabled();
+          await expect(
+            page.getByRole('button', { name: '查看任职名单' }),
+          ).toBeDisabled();
           await reportDay.fill('2028-02-31');
           await expect(
             page.getByRole('alert').filter({ hasText: '请填写有效的报告日期' }),
@@ -451,19 +505,32 @@ for (const factor of [1, 2]) {
         expect(publication.status()).toBe(200);
         const publishedAgain = await publication.json();
         if (factor === 1) expect(published).toEqual([publishedAgain]);
-        await test.info().attach('实际报告', {
-          contentType: 'application/json',
-          body: JSON.stringify({
-            factor,
-            url: page.url(),
-            snapshot: publishedAgain.snapshotId,
-            request: publishedAgain.requestId,
-            primary: data.primary,
-            term: data.term,
-            base: data.baseRevision,
-            exception: data.childRevision,
-          }),
-        });
+        const originalEvidence = test
+          .info()
+          .outputPath('report-originals.json');
+        await writeFile(
+          originalEvidence,
+          JSON.stringify(
+            {
+              factor,
+              reportDay: '2028-05-31',
+              snapshot: publishedAgain.snapshotId,
+              request: publishedAgain.requestId,
+              primary: data.primary,
+              term: data.term,
+              base: data.baseRevision,
+              exception: data.childRevision,
+            },
+            null,
+            2,
+          ),
+        );
+        await test
+          .info()
+          .attach('实际报告', {
+            path: originalEvidence,
+            contentType: 'application/json',
+          });
         await page.getByRole('button', { name: '打开快照' }).press('Enter');
         await expect(
           page.getByRole('heading', { level: 1, name: '报告快照' }),
@@ -475,11 +542,32 @@ for (const factor of [1, 2]) {
         await expect(
           page.getByRole('link', { name: data.primary }),
         ).toBeVisible();
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth + 1,
+            ),
+          )
+          .toBe(true);
+        const reportImage = test.info().outputPath('report-snapshot.png');
+        await captureDesktopWindow(page, reportImage, width, 900);
+        await test
+          .info()
+          .attach('报告快照及任职名单', {
+            path: reportImage,
+            contentType: 'image/png',
+          });
         await page.getByRole('link', { name: data.term }).press('Enter');
-        await page.getByText('查看来源依据', { exact: true }).press('Enter');
         await expect(
-          page.getByText(data.childRevision, { exact: true }),
+          page.getByRole('heading', { level: 1, name: '报告任职原件' }),
         ).toBeVisible();
+        await page.getByText('查看来源依据', { exact: true }).press('Enter');
+        const revision = page
+          .getByText('归属修订', { exact: true })
+          .locator('..')
+          .getByRole('definition');
+        await expect(revision).toBeVisible();
+        await expect(revision).toHaveText(data.childRevision);
         await page.getByRole('button', { name: '返回报告快照' }).press('Enter');
         await expect(
           page.getByText('2 份任职，1 人', { exact: true }),
@@ -516,7 +604,6 @@ for (const factor of [1, 2]) {
                   message: '汇总暂时无法读取',
                 }),
               }),
-            { times: 1 },
           );
           await page.reload();
           await expect(
@@ -531,6 +618,7 @@ for (const factor of [1, 2]) {
           await expect(
             page.getByRole('button', { name: '生成导出文件' }),
           ).toBeVisible();
+          await page.unroute('**' + snapshotPath);
           await page.getByRole('button', { name: '重试' }).press('Enter');
           await expect(
             page.getByText('2 份任职，1 人', { exact: true }),
@@ -573,9 +661,10 @@ for (const factor of [1, 2]) {
             page.getByRole('link', { name: data.term }),
           ).toBeVisible();
           const next = await page.context().newPage();
-          await next.bringToFront();
+          await useNativeFocus(next);
+          await foreground(next, page);
           await data.revoke('名单');
-          await page.bringToFront();
+          await foreground(page, next);
           await expect(page.getByRole('link', { name: data.term })).toHaveCount(
             0,
           );
@@ -621,7 +710,7 @@ for (const factor of [1, 2]) {
           );
           await select(page, '查回方式', '导出请求号');
           await expect(
-            page.getByLabel('导出请求号', { exact: true }),
+            page.getByRole('textbox', { name: /^导出请求号/ }),
           ).toHaveValue(exported[1].requestId);
           await page.getByRole('button', { name: '查回原件' }).press('Enter');
           await expect(page).toHaveURL((u) =>
@@ -660,10 +749,11 @@ for (const factor of [1, 2]) {
           await page.getByLabel('上层范围名称或原号').fill(data.east.name);
           await reportDay.fill('2028-05-');
           const other = await page.context().newPage();
-          await other.bringToFront();
+          await useNativeFocus(other);
+          await foreground(other, page);
           for (const duty of ['按日汇总', '发布', '原件'])
             await data.revoke(duty);
-          await page.bringToFront();
+          await foreground(page, other);
           await expect(page.getByLabel('人员编号或姓名')).toHaveCount(0);
           await expect(page.getByLabel('上层范围名称或原号')).toHaveCount(0);
           await expect

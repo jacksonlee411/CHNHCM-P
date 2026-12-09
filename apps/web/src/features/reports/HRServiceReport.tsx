@@ -434,19 +434,26 @@ export function HRServiceReport({ session }: { session: Session }) {
           // When an original scope was withdrawn, re-read the user's own view.
           // A legitimate zero result needs no row proof when its original scope still exists.
           for (const action of candidates) {
-            if (action === 'summary')
-              retain =
-                (await queryReport(reportFilter, session.csrf)).assignments > 0;
-            if (action === 'detail')
-              retain =
-                (await queryMembers(reportFilter, session.csrf)).rows.length >
-                0;
+            if (action === 'summary') {
+              const result = await queryReport(reportFilter, session.csrf);
+              retain = result.assignments > 0 || !!result.filterCovered;
+            } else if (action === 'detail') {
+              const result = await queryMembers(reportFilter, session.csrf);
+              retain = result.rows.length > 0 || !!result.filterCovered;
+            }
             if (retain) break;
           }
         }
         if (!live()) return;
         if (!retain) discardRestricted(next.businessDay);
       }
+      const view = last.current.view;
+      if (
+        (view === 'summary' && !granted.summary) ||
+        (view === 'detail' && !granted.detail) ||
+        (view === 'receipt' && !granted.publish && !granted.original)
+      )
+        last.current = {};
       authorized.current = { grants: next.filterAccess, day: next.businessDay };
       setEntry(next);
       if (!q.reportDay)
@@ -514,6 +521,7 @@ export function HRServiceReport({ session }: { session: Session }) {
     }
   }
   function readLive(view: LiveReportView, request?: string) {
+    if (view !== 'receipt' && !dateReady) return;
     clear();
     last.current = { view, request };
     if (view === 'summary' && rights?.summary)
@@ -574,6 +582,7 @@ export function HRServiceReport({ session }: { session: Session }) {
     navigate(path, { state });
   }
   function publish() {
+    if (!dateReady) return;
     clear();
     last.current = {};
     const content = [
@@ -697,17 +706,24 @@ export function HRServiceReport({ session }: { session: Session }) {
             )}
             <Box sx={fieldRow}>
               {rights?.summary && (
-                <Button type="submit" variant="contained" disabled={w.busy}>
+                <Button
+                  type="submit"
+                  variant="contained"
+                  disabled={w.busy || !dateReady}
+                >
                   查询汇总
                 </Button>
               )}
               {rights?.detail && (
-                <Button disabled={w.busy} onClick={() => readLive('detail')}>
+                <Button
+                  disabled={w.busy || !dateReady}
+                  onClick={() => readLive('detail')}
+                >
                   查看任职名单
                 </Button>
               )}
               {rights?.publish && (
-                <Button disabled={w.busy} onClick={publish}>
+                <Button disabled={w.busy || !dateReady} onClick={publish}>
                   发布快照
                 </Button>
               )}

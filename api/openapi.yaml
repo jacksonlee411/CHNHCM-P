@@ -16185,6 +16185,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        filterCovered: {type: boolean, description: 当前查询用途覆盖输入的具名筛选范围。}
         filter: {$ref: '#/components/schemas/HRReportFilter'}
         metricVersion: {type: string}
         assignments: {type: integer, minimum: 0}
@@ -16224,6 +16225,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        filterCovered: {type: boolean, description: 当前查询用途覆盖输入的具名筛选范围。}
         rows: {type: array, items: {$ref: '#/components/schemas/HRReportMember'}}
       required: [rows]
     HRReportReceipt:

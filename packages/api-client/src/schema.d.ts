@@ -7788,6 +7788,8 @@ export interface components {
             people: number;
         };
         HRReportSummary: {
+            /** @description 当前查询用途覆盖输入的具名筛选范围。 */
+            filterCovered?: boolean;
             filter: components["schemas"]["HRReportFilter"];
             metricVersion: string;
             assignments: number;
@@ -7840,6 +7842,8 @@ export interface components {
             sourceKind: "employment" | "assignment" | "unregistered";
         };
         HRReportMembers: {
+            /** @description 当前查询用途覆盖输入的具名筛选范围。 */
+            filterCovered?: boolean;
             rows: components["schemas"]["HRReportMember"][];
         };
         HRReportReceipt: {
