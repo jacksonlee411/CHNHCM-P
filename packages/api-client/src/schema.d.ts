@@ -8463,6 +8463,7 @@ export interface components {
         };
         AllowanceDecision: {
             editVersion?: string;
+            effectiveOnDate?: boolean;
             hrService?: components["schemas"]["HRServiceFact"];
             /** Format: uuid */
             allowanceId: string;

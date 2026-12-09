@@ -166,33 +166,29 @@ func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day stri
 		}
 		history := rights.CanRead("history")
 		rows, e := u.tx.Query(ctx, `SELECT compensation.allowance_decision(r),
-first_value(r.id) OVER (PARTITION BY r.source_id ORDER BY r.ordinal DESC)::text
+first_value(r.id) OVER (PARTITION BY r.source_id ORDER BY r.ordinal DESC)::text,
+row_number() OVER (PARTITION BY r.source_id ORDER BY (r.from_date<=$4::date) DESC,r.from_date DESC,r.ordinal DESC)=1
 FROM compensation.allowance_revision r JOIN compensation.allowance a ON (r.instance_id,r.source_id)=(a.instance_id,a.id)
 WHERE a.instance_id=$1 AND a.person_id=$2 AND (a.term_id IS NULL OR a.term_id=$3)
-ORDER BY CASE WHEN NOT $4::boolean THEN r.from_date END DESC,r.ordinal DESC`, s.Instance, term.Person, id, history)
+ORDER BY r.ordinal DESC`, s.Instance, term.Person, id, day)
 		if e != nil {
 			return e
 		}
 		records, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (c.AllowanceDecision, error) {
 			var v c.AllowanceDecision
 			var lastRevision string
-			err := row.Scan(&v, &lastRevision)
+			var selected bool
+			err := row.Scan(&v, &lastRevision, &selected)
+			v.EffectiveOnDate = selected && !v.Withdraw && v.Includes(day)
 			v.EditVersion = allowanceEditVersion(lastRevision)
 			return v, err
 		})
 		if e != nil {
 			return e
 		}
-		current := map[string]bool{}
 		for _, v := range records {
-			if !history {
-				if current[v.Source] || v.From > day {
-					continue
-				}
-				current[v.Source] = true
-				if !v.Includes(day) || v.Withdraw {
-					continue
-				}
+			if !history && !v.EffectiveOnDate {
+				continue
 			}
 			payer, other, e := s.awardTerm(ctx, u, v.PayAssignment, day, false)
 			if f, ok := fault(e); ok && f.Status == 404 {
@@ -367,6 +363,9 @@ r.from_date ASC,r.ordinal DESC LIMIT 1`, s.Instance, in.Source, term.Person, in.
 			}
 			if in.Expected != lastRevision && in.Expected != allowanceEditVersion(lastRevision) {
 				return d.Conflict()
+			}
+			if in.Withdraw && (previous.Withdraw || !previous.Includes(in.From) || previous.PayAssignment != in.PayAssignment) {
+				return d.Invalid("payAssignment", "请按撤回生效日核对原待遇及发薪任职")
 			}
 			if i < 0 || in.Withdraw {
 				choice = c.AllowanceChoice{Entitlement: previous.Entitlement, Component: in.Component, Plan: previous.Quote.Plan, PayMeasure: previous.Quote.PayMeasure, Name: previous.Quote.ComponentName, PlanRevision: previous.Quote.PlanRevision, ScopeVersion: previous.ScopeVersion}
