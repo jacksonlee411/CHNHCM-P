@@ -135,6 +135,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		name, prefix string
 		extra        []string
 	}{
+		{"hr_catalog_116", "00114", []string{"00116"}},
 		{"released_offer_114", "00114", nil},
 		{"released_offer_113", "00113", nil},
 		{"released_offer_112", "00112", nil},
@@ -501,6 +502,7 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"missing_hr_service_ledger", `DELETE FROM public.goose_db_version WHERE version_id=118`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(118,true)`},
 		{"mutable_contract_service_original", `ALTER TABLE staffing.contract_hr_service DISABLE TRIGGER immutable_fact`, `ALTER TABLE staffing.contract_hr_service ENABLE TRIGGER immutable_fact`},
 		{"missing_service_term_head_trigger", `ALTER TABLE staffing.assignment DISABLE TRIGGER initialize_hr_service_head`, `ALTER TABLE staffing.assignment ENABLE TRIGGER initialize_hr_service_head`},
+		{"hr_request_closure_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=119`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(119,true)`},
 		{"hr_management_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=116`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(116,true)`},
 		{"unsealed_hr_management_members", `ALTER TABLE organization.hr_management_member DISABLE TRIGGER seal_hr_management_member`, `ALTER TABLE organization.hr_management_member ENABLE TRIGGER seal_hr_management_member`},
 		{"group_settlement_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=114`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(114,true)`},
@@ -627,6 +629,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	}
 	// The first prefix keeps the 00011 catalog, including its original code constraints.
 	removeLaterExtensions := func() {
+		f.exec(`DROP TABLE organization.hr_management_request_closure,organization.hr_management_member,organization.hr_management_head,organization.hr_management_publication,organization.hr_management_revision,organization.hr_management_item;
+ DROP FUNCTION organization.seal_hr_management_member();`)
 		restoreGrantPredecessor(f)
 		if f.scalar("SELECT (SELECT count(*) FROM organization.geoarea WHERE country_code='MO') + (SELECT count(*) FROM organization.geoarea_package WHERE country_code='MO')") != 0 {
 			t.Fatal("prefix fixture contains Macau catalog data")

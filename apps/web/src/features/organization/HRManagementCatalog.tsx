@@ -44,15 +44,14 @@ export function HRManagementList({menu,session}:Props) {
 
 export function HRManagementRecord({menu,session}:Props) {
   const {id='new'}=useParams(), creating=id==='new';
-  const [q]=useSearchParams();
+  const [q,setQuery]=useSearchParams();
   const location=useLocation();
   const source=q.get('sourceVersion')||undefined;
   const day=q.get('businessAt')||undefined;
   const read=useRead(creating?undefined:JSON.stringify([session.subjectId,id,source,day]),()=>catalogDetail(id,source,day),'preserve-on-unavailable');
   const context=useRead(session.subjectId,hrCatalogContext,'preserve-on-unavailable');
   const item=read.data;
-  const requested=q.get('selectedRecordId')||'';
-  const [chosen,setChosen]=useState(requested);
+  const chosen=q.get('selectedRecordId')||'';
   const [draft,setDraft]=useState<{action:CatalogAction; item:Models['HRManagementDetail'];row:Models['HRManagementRow']}>();
   const selected=chosen ? item?.rows.find(r=>r.recordId===chosen) : item?.rows.find(r=>r.recordId===item.selectedRecordId)||(day?undefined:item?.rows[0]);
   const [history,setHistory]=useState(false);
@@ -64,23 +63,26 @@ export function HRManagementRecord({menu,session}:Props) {
   if((feedback&&!(context.data&&(creating||item)&&(draft||creating))) || context.data&&!context.data.canRead || ((creating||draft)&&context.data&&!context.data.canMaintain) || item&&(menu.kind==='subareas')!==!!item.parentId)
     return <Alert severity="error">{feedback || '当前无法办理此目录项'}</Alert>;
   if(!context.data || (!creating&&!item))return <div role="status">正在读取目录…</div>;
-  if(!draft && item && chosen && !selected)return <Alert severity="warning" action={<Button component={Link} to={list}>返回列表</Button>}>该版本没有所选生效记录。</Alert>;
+  if(!draft && item && chosen && !selected)return <Alert severity="warning" action={<Button onClick={()=>{const next=new URLSearchParams(q);next.delete('selectedRecordId');setQuery(next);}}>重新选择记录</Button>}>该版本没有所选生效记录。</Alert>;
   if(creating||draft) return <HRManagementEditor key={[id,draft?.action,draft?.row.revision].join('/')} menu={menu} session={session}
     action={draft?.action||'create'} item={draft?.item} row={draft?.row} context={context.data} refreshError={feedback} back={list}
-    onClose={()=>setDraft(undefined)} afterSave={()=>{setChosen('');setDraft(undefined);read.refresh();}}/>;
+    onClose={()=>setDraft(undefined)} afterSave={()=>{setDraft(undefined);read.refresh();}}/>;
   if(!item)return null;
   const versionLink=(version:string,record?:string)=>{
     const v=new URLSearchParams(q);v.set('sourceVersion',version);
     if(record)v.set('selectedRecordId',record);else v.delete('selectedRecordId');
     return location.pathname+'?'+v;
   };
+  const currentQuery=new URLSearchParams(q);currentQuery.delete('sourceVersion');
+  if(selected)currentQuery.set('selectedRecordId',selected.recordId);
+  const currentHref=location.pathname+(currentQuery.size?'?'+currentQuery:'');
   const operations: CatalogAction[]=selected?['add','correct',selected.active?'deactivate':'reactivate','delete']:[];
   return <RecordPage identity={<Typography component="span">{menu.label}</Typography>} bodyLabel={menu.label+'详情'} ready
     navigation={<Button component={Link} to={list}>返回列表</Button>}
     actions={<>{item.canMaintain&&operations.map(a=><Button key={a} onClick={()=>{if(selected)setDraft({action:a,item,row:selected});}}>{actionNames[a]}</Button>)}
-      {source&&<Button component={Link} to={location.pathname+(back?'?back='+encodeURIComponent(back):'')}>查看当前记录</Button>}</>}>
+      {source&&<Button component={Link} to={currentHref}>查看当前记录</Button>}</>}>
     <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<AccountTreeOutlinedIcon/>} title={title} summary={item.code}/>}
-      timeline={item.rows.length>0&&<EffectiveDates dates={item.rows.map(r=>r.from)} selected={selected?.from} onSelect={d=>setChosen(item.rows.find(r=>r.from===d)?.recordId||'')}/>}>
+      timeline={item.rows.length>0&&<EffectiveDates dates={item.rows.map(r=>r.from)} selected={selected?.from} onSelect={d=>{const row=item.rows.find(r=>r.from===d);if(row){const next=new URLSearchParams(q);next.set('selectedRecordId',row.recordId);setQuery(next);}}}/>}>
       <ObjectDetailSection title="基本信息">
         <ObjectDetailField label="编码">{item.code}</ObjectDetailField>
         {item.parentId&&<ObjectDetailField label="所属范围"><Link to={hrCatalogItems[0].path+'/'+item.parentId}>{item.parentCode}</Link></ObjectDetailField>}

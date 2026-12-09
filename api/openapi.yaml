@@ -113,6 +113,23 @@ paths:
         default:
           description: 请求被拒绝或服务暂不可用
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/hr-management-catalog/submissions/{requestId}/confirm:
+    post:
+      operationId: confirmHRManagementRequest
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, additionalProperties: false}}}
+      responses:
+        '200':
+          description: 原请求确认结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRManagementResolution'}}}
+        default:
+          description: 请求被拒绝或不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/hr-management-catalog/submissions/{requestId}:
     get:
       operationId: readHRManagementReceipt
@@ -15947,6 +15964,13 @@ components:
       in: cookie
       name: chnhcm_session
   schemas:
+    HRManagementResolution:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome: {type: string, enum: [accepted, not_applied]}
+        receipt: {$ref: '#/components/schemas/HRManagementReceipt'}
     HRManagementContext:
       type: object
       additionalProperties: false

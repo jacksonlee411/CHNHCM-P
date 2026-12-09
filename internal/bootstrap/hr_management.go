@@ -68,6 +68,19 @@ func (a *API) hrManagementRoutes(mux *http.ServeMux) {
 		v, err := a.Runtime.HRCatalog.HRManagementSave(r.Context(), credentials(r), child, cmd)
 		respond(w, 200, v, err)
 	})
+	mux.HandleFunc("POST "+root+"/submissions/{requestId}/confirm", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := queryValues(r); err != nil {
+			writeError(w, err)
+			return
+		}
+		var empty struct{}
+		if _, err := decode(r, &empty); err != nil {
+			writeError(w, err)
+			return
+		}
+		result, err := a.Runtime.HRCatalog.HRManagementConfirm(r.Context(), credentials(r), r.PathValue("requestId"))
+		respond(w, 200, result, err)
+	})
 	mux.HandleFunc("GET "+root+"/submissions/{requestId}", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := queryValues(r); err != nil {
 			writeError(w, err)

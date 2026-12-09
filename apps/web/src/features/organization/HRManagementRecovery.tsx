@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Button } from '@mui/material';
-import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
+import { sessionGuard, type Models } from '@chnhcm/api-client';
 import { ownedReference, submissionChannel, type Pending } from '../../shared/dated/submission';
-import { catalogDetail, catalogReceipt, hrCatalogItems } from './hrManagementApi';
+import { catalogDetail, confirmCatalogRequest, hrCatalogItems } from './hrManagementApi';
 
 export const hrCatalogSubmissions=submissionChannel('hr-management-catalog','chnhcm-hr-management-submissions');
 export function HRManagementRecovery({session}:{session:Models['Principal']}) {
@@ -19,7 +19,13 @@ export function HRManagementRecovery({session}:{session:Models['Principal']}) {
     if(!hrCatalogSubmissions.lock(p))return;
     const current=sessionGuard();setError('');
     try{
-      const receipt=await catalogReceipt(p.submissionId);
+      const result=await confirmCatalogRequest(p.submissionId,session.csrf);
+      if(!current())return;
+      if(result.outcome==='not_applied'){
+        hrCatalogSubmissions.forget(p);setError('本次目录办理已确认为未提交。');return;
+      }
+      const receipt=result.receipt;
+      if(!receipt)throw new Error('暂未取得原请求的办理回执');
       const item=await catalogDetail(receipt.id,receipt.sourceVersion);
       if(current()){
         const menu=hrCatalogItems[item.parentId?1:0];
@@ -32,7 +38,7 @@ export function HRManagementRecovery({session}:{session:Models['Principal']}) {
         hrCatalogSubmissions.forget(p);
       }
     }catch(e){
-      if(current())setError(e instanceof ApiError&&e.status===404?'尚未查到这笔目录请求的回执。':e instanceof Error?e.message:'核对失败，请重试');
+      if(current())setError(e instanceof Error?e.message:'核对失败，请重试');
     }finally{hrCatalogSubmissions.unlock(p);}
   };
   return <>{entries.map(p=><Alert key={p.submissionId} severity="warning" action={<Button onClick={()=>void check(p)}>核对原请求</Button>}>目录保存结果待核对　{p.submissionId}</Alert>)}

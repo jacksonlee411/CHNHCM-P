@@ -20,3 +20,6 @@ export const catalogSave = (kind:CatalogMenu['kind'],body:CatalogCommand,csrf:st
   api.POST('/api/v1/hr-management-catalog/{kind}',{params:{path:{kind},header:{'X-CSRF-Token':csrf}},body}).then(unwrap);
 export const catalogReceipt = (requestId:string) =>
   api.GET('/api/v1/hr-management-catalog/submissions/{requestId}',{params:{path:{requestId}}}).then(unwrap);
+
+export const confirmCatalogRequest = (requestId:string,csrf:string) =>
+  api.POST('/api/v1/hr-management-catalog/submissions/{requestId}/confirm',{params:{path:{requestId},header:{'X-CSRF-Token':csrf}},body:{}}).then(unwrap);

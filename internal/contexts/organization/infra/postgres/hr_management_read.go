@@ -28,15 +28,18 @@ func catalogUnavailable() error {
 }
 
 func (s *Store) catalogTransaction(ctx context.Context, c f.Credentials, write bool, fn func(context.Context, *unit, string) error) error {
+	action := access.HRServiceCatalogRead
+	if write {
+		action = access.HRServiceCatalogMaintain
+	}
+	return s.catalogWithPurpose(ctx, c, write, action, fn)
+}
+func (s *Store) catalogWithPurpose(ctx context.Context, c f.Credentials, write bool, action string, fn func(context.Context, *unit, string) error) error {
 	return s.withUnit(ctx, c, write, func(u *unit) error {
 		ctx = dbtx.With(u.guard.Bind(ctx), u.tx)
 		ent, err := s.ManagementEnterpriseID(ctx)
 		if err != nil {
 			return err
-		}
-		action := access.HRServiceCatalogRead
-		if write {
-			action = access.HRServiceCatalogMaintain
 		}
 		if err = access.RequireHRServiceCatalog(ctx, u.guard, ent, action); err != nil {
 			return err
@@ -145,8 +148,11 @@ func (s *Store) HRManagementDetail(ctx context.Context, c f.Credentials, id, ver
 			out.Active = row.Active
 			out.Effective = true
 		}
-		rows, e := u.tx.Query(ctx, `SELECT version,coalesce(previous_version::text,''),action,record_id,revision,subject_id,recorded_at
-			FROM organization.hr_management_publication WHERE instance_id=$1 AND item_id=$2 ORDER BY recorded_at DESC,version`, s.Instance, id)
+		rows, e := u.tx.Query(ctx, `WITH RECURSIVE lineage AS (
+ SELECT p.*,0 AS depth FROM organization.hr_management_publication p WHERE instance_id=$1 AND item_id=$2 AND version=$3
+ UNION ALL SELECT p.*,child.depth+1 FROM lineage child JOIN organization.hr_management_publication p
+ ON (p.instance_id,p.item_id,p.version)=(child.instance_id,child.item_id,child.previous_version))
+ SELECT version,coalesce(previous_version::text,''),action,record_id,revision,subject_id,recorded_at FROM lineage ORDER BY depth`, s.Instance, id, out.Version)
 		if e != nil {
 			return e
 		}

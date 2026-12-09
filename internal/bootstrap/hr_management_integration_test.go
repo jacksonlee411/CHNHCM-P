@@ -21,14 +21,15 @@ import (
 // catalogue decisions normally provided by the independently delivered X03.
 type catalogTestGuard struct {
 	access.Guard
-	writer string
+	writer   string
+	readOnly bool
 }
 
 func (g catalogTestGuard) Decide(ctx context.Context, intent access.Intent) (access.Decision, error) {
 	if intent.Kind != "hr-service-catalog" {
 		return g.Guard.Decide(ctx, intent)
 	}
-	if g.Principal().ID != g.writer {
+	if g.Principal().ID != g.writer || intent.Action == access.HRServiceCatalogMaintain && g.readOnly {
 		return access.Decision{}, nil
 	}
 	return access.Decision{Allowed: true, ReadFields: []string{access.HRServiceCatalogField}, WriteFields: []string{access.HRServiceCatalogField}}, nil
@@ -56,13 +57,14 @@ func TestHRManagementCatalogOriginalsAndUsage(t *testing.T) {
 	operator := fx.login("admin", fx.password)
 	reader := fx.login("reader", fx.readPassword)
 	service := fx.runtime.HRCatalog.(*opg.Store)
+	readOnly := false
 	authenticate := service.Guard
 	service.Guard = func(ctx context.Context, tx pgx.Tx, c access.Credentials) (access.Guard, error) {
 		g, e := authenticate(ctx, tx, c)
 		if e != nil {
 			return nil, e
 		}
-		return catalogTestGuard{g, operator.subject}, nil
+		return catalogTestGuard{g, operator.subject, readOnly}, nil
 	}
 	origin, e := url.Parse(fx.server.URL)
 	must(t, e)
@@ -100,6 +102,33 @@ func TestHRManagementCatalogOriginalsAndUsage(t *testing.T) {
 	hq := save(false, makeCmd("HQ", "总部", ""))
 	cmd := makeCmd("SH", "上海", east.ID)
 	city := save(true, cmd)
+	confirmed, e := service.HRManagementConfirm(fx.ctx, credential(operator, true), cmd.RequestID)
+	must(t, e)
+	if confirmed.Outcome != "accepted" || confirmed.Receipt == nil || *confirmed.Receipt != city {
+		t.Fatal(confirmed)
+	}
+	readOnly = true
+	confirmed, e = service.HRManagementConfirm(fx.ctx, credential(operator, true), cmd.RequestID)
+	must(t, e)
+	if confirmed.Receipt == nil || *confirmed.Receipt != city {
+		t.Fatal("撤维护权后仍应读到自己的成功原件")
+	}
+	_, e = service.HRManagementConfirm(fx.ctx, credential(reader, true), cmd.RequestID)
+	rejected(e, 403)
+	readOnly = false
+	late := makeCmd("LATE", "迟到请求", "")
+	closed, e := service.HRManagementConfirm(fx.ctx, credential(operator, true), late.RequestID)
+	must(t, e)
+	if closed.Outcome != "not_applied" || closed.Receipt != nil {
+		t.Fatal(closed)
+	}
+	_, e = service.HRManagementSave(fx.ctx, credential(operator, true), false, late)
+	rejected(e, 409)
+	confirmed, e = service.HRManagementConfirm(fx.ctx, credential(operator, true), late.RequestID)
+	must(t, e)
+	if confirmed.Outcome != "not_applied" {
+		t.Fatal(confirmed)
+	}
 	if replay := save(true, cmd); replay != city {
 		t.Fatal("重试改变了原回执")
 	}
@@ -160,7 +189,7 @@ func TestHRManagementCatalogOriginalsAndUsage(t *testing.T) {
 	}
 	prior, e := service.HRManagementDetail(fx.ctx, credential(operator, false), city.ID, stopped.Version, "2028-04-01")
 	must(t, e)
-	if prior.Active || len(prior.Rows) != 2 || prior.Rows[0].LastDay != "2027-03-31" || prior.Rows[1].Revision != stopped.Revision {
+	if len(prior.History) != 2 || prior.Active || len(prior.Rows) != 2 || prior.Rows[0].LastDay != "2027-03-31" || prior.Rows[1].Revision != stopped.Revision {
 		t.Fatal(prior)
 	}
 }
