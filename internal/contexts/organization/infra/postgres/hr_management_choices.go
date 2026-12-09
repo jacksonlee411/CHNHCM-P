@@ -14,12 +14,12 @@ import (
 const catalogChoiceSize = 50
 
 func (s *Store) HRManagementChoices(ctx context.Context, q org.HRManagementChoiceQuery) ([]org.HRManagementChoice, bool, error) {
-	return s.catalogChoices(ctx, q, q.AreaID != "")
+	return s.catalogChoices(ctx, q, q.AreaID != "", false)
 }
 
 // Both the selected child and its parent must have a covering active row on
 // the same day. Names and original identities come from those very rows.
-func (s *Store) catalogChoices(ctx context.Context, q org.HRManagementChoiceQuery, children bool) ([]org.HRManagementChoice, bool, error) {
+func (s *Store) catalogChoices(ctx context.Context, q org.HRManagementChoiceQuery, children, searchGrantLabel bool) ([]org.HRManagementChoice, bool, error) {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return nil, false, err
@@ -42,8 +42,9 @@ func (s *Store) catalogChoices(ctx context.Context, q org.HRManagementChoiceQuer
 	 coalesce(p.version::text,''),coalesce(p.record_id::text,''),coalesce(p.revision::text,'') FROM active x LEFT JOIN active p ON p.id=x.parent_id
 	 WHERE (x.parent_id IS NOT NULL)=$3 AND (x.parent_id IS NULL OR p.id IS NOT NULL)
 	 AND ($4::uuid IS NULL OR x.parent_id=$4) AND ($5::uuid[] IS NULL OR x.id=ANY($5))
-	 AND (strpos(lower(x.code),lower($6))>0 OR strpos(lower(x.name),lower($6))>0)
-	 ORDER BY coalesce(p.code,''),x.code,x.id LIMIT $7 OFFSET $8`, s.Instance, q.BusinessAt, children, nullableCatalogID(q.AreaID), q.IDs, strings.TrimSpace(q.Search), catalogChoiceSize+1, (q.Page-1)*catalogChoiceSize)
+	 AND (strpos(lower(x.code),lower($6))>0 OR strpos(lower(x.name),lower($6))>0
+	      OR ($9 AND strpos(lower(concat_ws(' ',p.code,p.name,x.code,x.name)),lower($6))>0))
+	 ORDER BY coalesce(p.code,''),x.code,x.id LIMIT $7 OFFSET $8`, s.Instance, q.BusinessAt, children, nullableCatalogID(q.AreaID), q.IDs, strings.TrimSpace(q.Search), catalogChoiceSize+1, (q.Page-1)*catalogChoiceSize, searchGrantLabel)
 	if err != nil {
 		return nil, false, err
 	}
@@ -100,7 +101,7 @@ func (s *Store) HRServiceGrantDirectory(ctx context.Context, q access.HRServiceD
 	}
 	out := []access.HRServiceSelection{}
 	for query.Page = 1; ; query.Page++ {
-		page, more, err := s.catalogChoices(ctx, query, q.Children)
+		page, more, err := s.catalogChoices(ctx, query, q.Children, true)
 		if err != nil {
 			return nil, err
 		}

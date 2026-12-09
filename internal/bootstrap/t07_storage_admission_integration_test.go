@@ -22,7 +22,10 @@ func restoreGrantPredecessor(f *fixture) {
 	}
 	// Restore the original 00057 tables in this test-owned database, removing
 	// later foreign keys before the prior grants are loaded.
-	f.exec(`DROP VIEW IF EXISTS access.fixture_person_grant,access.fixture_employment_grant,access.fixture_base_pay_grant;
+	f.exec(`DROP TABLE organization.hr_management_request_closure,organization.hr_management_member,
+    organization.hr_management_head,organization.hr_management_publication,organization.hr_management_revision,organization.hr_management_item;
+ DROP FUNCTION organization.seal_hr_management_member();
+ DROP VIEW IF EXISTS access.fixture_person_grant,access.fixture_employment_grant,access.fixture_base_pay_grant;
  DROP FUNCTION IF EXISTS access.read_subject_grants(uuid,uuid);
  DROP VIEW access.query_permission;
  CREATE TEMP TABLE original_bound_permission ON COMMIT DROP AS TABLE access.bound_permission;
@@ -629,8 +632,6 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 	}
 	// The first prefix keeps the 00011 catalog, including its original code constraints.
 	removeLaterExtensions := func() {
-		f.exec(`DROP TABLE organization.hr_management_request_closure,organization.hr_management_member,organization.hr_management_head,organization.hr_management_publication,organization.hr_management_revision,organization.hr_management_item;
- DROP FUNCTION organization.seal_hr_management_member();`)
 		restoreGrantPredecessor(f)
 		if f.scalar("SELECT (SELECT count(*) FROM organization.geoarea WHERE country_code='MO') + (SELECT count(*) FROM organization.geoarea_package WHERE country_code='MO')") != 0 {
 			t.Fatal("prefix fixture contains Macau catalog data")

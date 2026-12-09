@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Alert, Button, Typography } from '@mui/material';
 import { useGridApiRef, type GridColDef } from '@mui/x-data-grid';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
@@ -7,7 +7,8 @@ import { DataGridPage, ListControl, ListPager, SearchControl, RecordPage, Object
   ObjectDetailSection, ObjectDetailField, EffectiveDates, businessPeriod, recordedTime } from '@chnhcm/ui';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import { useRead } from '../../shared/useRead';
-import { usePageTitle } from '../../shared/navigation';
+import { useListKeyword } from '../../shared/useListKeyword';
+import { useListReturn, usePageTitle } from '../../shared/navigation';
 import { HRManagementEditor } from './HRManagementEditor';
 import { actionNames, catalogDetail, hrCatalogContext, hrCatalogItems, listCatalog, type CatalogMenu, type CatalogRow, type CatalogAction } from './hrManagementApi';
 
@@ -17,15 +18,37 @@ const stateLabel = (row:CatalogRow) => row.effective ? (row.active ? '启用' : 
 export function HRManagementList({menu,session}:Props) {
   usePageTitle(menu.label);
   const [params,setParams]=useSearchParams();
+  const entry=useLocation().key;
   const search=params.get('q') || '';
-  const [draft,setDraft]=useState(search);
   const page=Math.max(0,parseInt(params.get('page') || '1')-1 || 0);
   const size=Number(params.get('size')) || 20;
   const grid=useGridApiRef();
-  const read=useRead(JSON.stringify([session.subjectId,menu.kind,search,page,size]),()=>listCatalog(menu.kind,{search,page:page+1,pageSize:size}),'fresh');
-  const back=params.toString();
-  const href=(id:string)=>menu.path+'/'+id+(back?'?back='+encodeURIComponent(back):'');
-  const name=(row:CatalogRow)=><Link data-object-link className="object-name-link" to={href(row.id)}>{row.name}</Link>;
+  const read=useRead(JSON.stringify([session.instanceId,session.subjectId,menu.kind,search,page,size]),()=>listCatalog(menu.kind,{search,page:page+1,pageSize:size}),'fresh');
+  const denied=read.status===401||read.status===403;
+  const keyword=useListKeyword(denied?undefined:search,denied);
+  const returned=useListReturn({key:'hr-management/'+session.instanceId+'/'+session.subjectId+'/'+menu.kind,ready:!!read.data,apiRef:grid,selected:denied?null:params.get('selected'),rows:read.data?.items||[],pageOffset:page*size});
+  useLayoutEffect(() => {
+    const clear = () => {
+      keyword.edit(undefined);
+      returned.clearReturn();
+      const clean = new URLSearchParams(params);
+      clean.delete('q');
+      clean.delete('selected');
+      clean.delete('page');
+      if (clean.toString() !== params.toString()) setParams(clean, {replace: true});
+    };
+    if (denied) clear();
+    // A current 401 invalidates the shell before this list can receive its response.
+    window.addEventListener('chnhcm-session-invalidated', clear);
+    return () => window.removeEventListener('chnhcm-session-invalidated', clear);
+  }, [denied, entry, params, setParams, session.instanceId, session.subjectId, menu.kind]);
+  if(denied)return <Alert severity="error" action={<Button onClick={read.refresh}>重试</Button>}>{read.error}</Alert>;
+  const href=(id:string)=>{
+    const back=new URLSearchParams(params);
+    if(id!=='new')back.set('selected',id);
+    return menu.path+'/'+id+(back.size?'?back='+encodeURIComponent(back.toString()):'');
+  };
+  const name=(row:CatalogRow)=><Link data-object-link className="object-name-link" to={href(row.id)} onClick={()=>returned.rememberRow(row.id)}>{row.name}</Link>;
   const columns:GridColDef<CatalogRow>[]=[
     {field:'name',headerName:'名称',flex:1,minWidth:160,renderCell:({row})=>name(row)},
     {field:'code',headerName:'编码',minWidth:140,flex:1},
@@ -34,11 +57,11 @@ export function HRManagementList({menu,session}:Props) {
   ];
   return <DataGridPage rows={read.data?.items || []} columns={columns.map(c=>({...c,sortable:false,filterable:false}))}
     summaryColumn={{field:'summary',headerName:'目录项',renderCell:({row})=><div>{name(row)}<div>{row.code} · {stateLabel(row)}</div></div>}}
-    apiRef={grid} label={menu.label} empty="没有符合条件的目录项" loading={!read.data&&!read.error} ready={!!read.data}
+    apiRef={grid} selected={returned.selected} scrollerRef={returned.scroller} label={menu.label} empty="没有符合条件的目录项" loading={!read.data&&!read.error} ready={!!read.data}
     sortModel={[]} onSortModelChange={()=>{}} rowCount={read.data?.total || 0}
-    paginationModel={{page,pageSize:size}} onPaginationModelChange={m=>{const q=new URLSearchParams(params);q.set('page',String(m.page+1));q.set('size',String(m.pageSize));setParams(q);}}
-    toolbar={<ListControl title={menu.label} pager={<ListPager/>} action={read.data?.canMaintain&&<Button component={Link} to={href('new')} variant="contained">新建</Button>}
-      search={<SearchControl value={draft} onChange={setDraft} label="搜索编码或名称" onSearch={()=>setParams(draft?{q:draft}:{})}/>}/>}
+    paginationModel={{page,pageSize:size}} onPaginationModelChange={m=>{const q=new URLSearchParams(params);q.set('page',String(m.page+1));q.set('size',String(m.pageSize));q.delete('selected');keyword.carry(q);returned.clearReturn();setParams(q);}}
+    toolbar={<ListControl title={menu.label} pager={<ListPager/>} action={read.data?.canMaintain&&<Button component={Link} to={href('new')} onClick={returned.remember} variant="contained">新建</Button>}
+      search={<SearchControl value={keyword.text} onChange={keyword.edit} label="搜索编码或名称" onSearch={()=>{const q=new URLSearchParams(params);q.delete('selected');q.delete('page');const term=keyword.text.trim();if(term)q.set('q',term);else q.delete('q');keyword.carry(q,term);returned.clearReturn();setParams(q);}}/>}/>}
     messages={read.error&&<Alert severity="error" action={<Button onClick={read.refresh}>重试</Button>}>{read.error}</Alert>}/>;
 }
 
@@ -78,7 +101,7 @@ export function HRManagementRecord({menu,session}:Props) {
   const currentHref=location.pathname+(currentQuery.size?'?'+currentQuery:'');
   const operations: CatalogAction[]=selected?['add','correct',selected.active?'deactivate':'reactivate','delete']:[];
   return <RecordPage identity={<Typography component="span">{menu.label}</Typography>} bodyLabel={menu.label+'详情'} ready
-    navigation={<Button component={Link} to={list}>返回列表</Button>}
+    navigation={<Button component={Link} state={{restoreChildLink:true}} to={list}>返回列表</Button>}
     actions={<>{item.canMaintain&&operations.map(a=><Button key={a} onClick={()=>{if(selected)setDraft({action:a,item,row:selected});}}>{actionNames[a]}</Button>)}
       {source&&<Button component={Link} to={currentHref}>查看当前记录</Button>}</>}>
     <ObjectDetailSheet identity={<ObjectDetailIdentity icon={<AccountTreeOutlinedIcon/>} title={title} summary={item.code}/>}

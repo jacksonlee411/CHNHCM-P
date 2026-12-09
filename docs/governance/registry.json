@@ -5629,6 +5629,40 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/038-hr-management-catalog.md",
+        "related_documents": [
+          "CHNHCM-038",
+          "CHNHCM-319",
+          "CHNHCM-144"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "9f57caeca4f65d0a0eac929ba80395d60272b8a7",
+        "working_tree": "clean",
+        "change_description": "目录及终态迁移、按日原件、组织维护菜单与恢复入口。",
+        "environment": "Vivobook；专属保留环境 hr319-a，F 的真实授权候选与 A 的目录代码组合，另有临时 PostgreSQL。",
+        "scope": "首批 M02 目录的三份正常菜单原件、授权用途、按日维护和重试。",
+        "purpose": "acceptance",
+        "conclusion": "总部、华东和上海三项已从正常菜单创建；父项、来源、记录、修订及可用期间已按原版读回。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "三份菜单回执与不可变原版逐项对照，上海固定父项与华东稳定身份相同。",
+            "result": "passed",
+            "evidence": "docs/verification/038-hr-management-catalog.md"
+          },
+          {
+            "check": "临时数据库中验证父项约束、未来引用、误停恢复及同号重放。",
+            "result": "passed",
+            "evidence": "docs/verification/038-hr-management-catalog.md"
+          }
+        ],
+        "limitations": [
+          "M04 的实际指派及并发联验、X06 报告快照另随各自原件交付。"
+        ]
+      },
+      {
         "path": "docs/verification/145-field-migration.md",
         "related_documents": [
           "CHNHCM-145",

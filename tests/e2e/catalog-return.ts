@@ -1,5 +1,6 @@
+import type { Locator } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
-import { nestedTypes, openCatalog } from './catalog-support';
+import { catalog, nestedTypes, openCatalog } from './catalog-support';
 import { withPolicy } from './grants';
 
 function scrollPosition(page: Page) {
@@ -7,6 +8,48 @@ function scrollPosition(page: Page) {
     grid: document.querySelector('.MuiDataGrid-virtualScroller')!.scrollTop,
     document: document.scrollingElement!.scrollTop,
   }));
+}
+
+// Sample at the link activation. Auto-height rows can move between keyboard actions.
+async function openRow(row: Locator) {
+  const click = await row.evaluateHandle(() => {
+    const reading: { position?: { grid: number; document: number } } = {};
+    document.addEventListener('click', event => {
+      const link = event.target instanceof Element && event.target.closest('a[data-object-link]');
+      if (link) reading.position = {
+        grid: link.closest('[role=grid]')!.querySelector('.MuiDataGrid-virtualScroller')!.scrollTop,
+        document: document.scrollingElement!.scrollTop,
+      };
+    }, { capture: true, once: true });
+    return reading;
+  });
+  try {
+    await row.press('Enter');
+    const position = await click.evaluate(reading => reading.position);
+    if (!position) throw new Error('未采到目录行实际打开时的滚动位置');
+    return position;
+  } finally {
+    await click.dispose();
+  }
+}
+
+function nextLayout(page: Page) {
+  return page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+
+async function checkReturn(page: Page, row: Locator, before: { grid: number; document: number }) {
+  await expect(row).toBeFocused();
+  await expect(row).toBeInViewport();
+  await expect.poll(() => row.evaluate(link => {
+    const rect = link.getBoundingClientRect();
+    return link.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  })).toBe(true);
+  // A transient match before the virtual rows are measured is insufficient.
+  await expect.poll(async () => {
+    const first = await scrollPosition(page);
+    await nextLayout(page);
+    return [first, await scrollPosition(page)];
+  }).toEqual([before, before]);
 }
 
 // Wheel through virtual rows, including the document-scrolling summary at native 200%.
@@ -27,7 +70,7 @@ async function reachRow(page: Page, name: string) {
     const direction = rect && rect.y < top + 54 ? -1 : 1;
     await page.mouse.move(viewport.width / 2, Math.max(1, Math.min(viewport.height - 5, (top + bottom) / 2)));
     await page.mouse.wheel(0, direction * 200);
-    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await nextLayout(page);
   }
   throw new Error('滚轮未到达目录行 ' + name);
 }
@@ -62,13 +105,12 @@ export async function nestedReturns(page: Page) {
     const row = await reachRow(page, item.name);
     await expect(row).toBeInViewport();
     await row.focus();
-    const before = await scrollPosition(page);
-    expect(before.document + before.grid).toBeGreaterThan(0);
     const entry = page.getByRole('link', { name: '前往办理入口' });
     const menu = item.key === 'component' ? '/api/v1/compensation/access' : '/api/v1/payroll/access';
     const capability = item.key === 'component' ? 'plans' : item.key === 'payCalendar' ? 'calendar' : 'read';
-    for (const revoke of [false, true]) {
-      await row.press('Enter');
+    for (const revoke of [false, true]) await test.step(revoke ? '撤权后返回' : '普通后退', async () => {
+      const before = await openRow(row);
+      expect(before.document + before.grid).toBeGreaterThan(0);
       await expect(page.getByRole('heading', { name: item.name, exact: true, level: 1 })).toBeVisible();
       await expect(page.getByText(item.parent, { exact: true })).toBeVisible();
       await expect(entry).toHaveAttribute('href', item.path);
@@ -100,13 +142,97 @@ export async function nestedReturns(page: Page) {
         await expect(entry).toBeInViewport();
         await page.goBack();
       }
-      await expect(row).toBeFocused();
-      await expect(row).toBeInViewport();
       await expect(counter).toBeVisible();
       await expect(page.getByRole('button', { name: '办理与历史', exact: true })).toHaveAttribute('aria-pressed', 'true');
       expect(new URL(page.url()).searchParams.get('page')).toBe(String(pageNo));
-      await expect.poll(() => scrollPosition(page)).toEqual(before);
+      await checkReturn(page, row, before);
+      console.log(JSON.stringify({ key: item.key, page: pageNo, size, revoke, before, after: await scrollPosition(page) }));
+    });
+    if (item.key === 'component') {
+      await row.hover();
+      const offset = async () => {
+        const { grid, document } = await scrollPosition(page);
+        return grid + document;
+      };
+      const restored = await offset();
+      await page.mouse.wheel(0, -200);
+      await expect.poll(offset).toBeLessThan(restored);
+      await nextLayout(page);
+      expect(await offset()).toBeLessThan(restored);
     }
-    console.log(JSON.stringify({ key: item.key, page: pageNo, size, ...before }));
   });
+}
+
+export async function hrCatalogReturns(page: Page) {
+  await openCatalog(page);
+  const view = page.getByRole('button', { name: '办理与历史', exact: true });
+  await view.click();
+  const search = page.getByRole('textbox', { name: '查询对象名称' });
+  await search.fill('HR管理');
+  await search.press('Enter');
+  await expect(page).toHaveURL(url => url.searchParams.get('q') === 'HR管理');
+  const response = await page.request.get('/api/v1/object-catalog');
+  expect(response.ok()).toBe(true);
+  const entries: { name: string; aliases?: string[] }[] = await response.json();
+  const count = entries.filter(item => [item.name, ...(item.aliases ?? [])].some(name => name.includes('HR管理'))).length;
+  const range = page.getByRole('status').filter({ hasText: `1–${Math.min(20, count)} / ${count}` });
+  await expect(range).toBeVisible();
+  for (const [key, name] of [['hrManagementArea', 'HR管理范围'], ['hrManagementSubarea', 'HR管理子范围']]) {
+    await test.step(name, async () => {
+      const row = page.getByRole('grid').getByRole('link', { name, exact: true });
+      await expect(row).toHaveAttribute('href', new RegExp(catalog + '/' + key + '[?]'));
+      const before = await openRow(row);
+      await expect(page.getByRole('heading', { name, exact: true, level: 1 })).toBeVisible();
+      if (key === 'hrManagementArea') await page.goBack();
+      else await page.getByRole('link', { name: '返回目录' }).press('Enter');
+      await expect(search).toHaveValue('HR管理');
+      await expect(range).toBeVisible();
+      await expect(view).toHaveAttribute('aria-pressed', 'true');
+      await checkReturn(page, row, before);
+      console.log(JSON.stringify({ key, page: 1, before, after: await scrollPosition(page) }));
+    });
+  }
+}
+
+export async function returnBelowHeader(page: Page) {
+  await openCatalog(page);
+  await page.getByRole('button', { name: '办理与历史', exact: true }).click();
+  await page.getByRole('button', { name: '下一页', exact: true }).click();
+  const grid = page.getByRole('grid', { name: '业务对象目录' });
+  const row = grid.getByRole('link', { name: '编制额度', exact: true });
+  const previous = grid.locator('[data-id="hierarchy"]');
+  await expect(previous).toBeVisible();
+  const height = await previous.evaluate(el => el.getBoundingClientRect().height);
+  // Reproduce a preceding row losing a line on the return read, without changing catalog facts.
+  const taller = await page.addStyleTag({ content:
+    `.MuiDataGrid-row[data-id="hierarchy"] { min-height: ${height + 28}px !important; }` });
+  await expect.poll(() => previous.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThan(height + 20);
+  const geometry = () => row.evaluate(link => {
+    const grid = link.closest('[role=grid]')!;
+    const header = grid.querySelector('.MuiDataGrid-topContainer')!.getBoundingClientRect();
+    const rect = link.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return { gap: rect.top - header.bottom, hit: link.contains(hit) };
+  });
+  await row.evaluate(link => {
+    const grid = link.closest('[role=grid]')!;
+    const header = grid.querySelector('.MuiDataGrid-topContainer')!.getBoundingClientRect();
+    grid.querySelector('.MuiDataGrid-virtualScroller')!.scrollTop += link.getBoundingClientRect().top - header.bottom - 5;
+  });
+  await nextLayout(page);
+  const start = await geometry();
+  expect(start.hit).toBe(true);
+  expect(start.gap).toBeGreaterThanOrEqual(0);
+  expect(start.gap).toBeLessThan(10);
+  const before = await openRow(row);
+  await expect(page.getByRole('heading', { name: '编制额度', exact: true, level: 1 })).toBeVisible();
+  await taller.evaluate(style => style.remove());
+  await page.goBack();
+  await expect(row).toBeFocused();
+  console.log(JSON.stringify({ key: 'quota', before, firstReturn: await scrollPosition(page), start, firstGeometry: await geometry() }));
+  await expect.poll(geometry).toMatchObject({ hit: true });
+  await expect.poll(async () => (await geometry()).gap).toBeGreaterThanOrEqual(0);
+  const after = await scrollPosition(page);
+  expect(after.grid).toBeLessThan(before.grid);
+  console.log(JSON.stringify({ key: 'quota', before, after, start, returned: await geometry() }));
 }
