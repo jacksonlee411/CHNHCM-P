@@ -218,6 +218,9 @@ func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string,
 	if e != nil {
 		return e
 	}
+	if e = s.recordAwardService(ctx, u, r); e != nil {
+		return e
+	}
 	if e = s.recordComparison(ctx, u, r, head); e != nil {
 		return e
 	}

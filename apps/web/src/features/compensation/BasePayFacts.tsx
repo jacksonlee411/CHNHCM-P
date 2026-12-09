@@ -56,6 +56,15 @@ export function PayBasisFacts({
         </ObjectDetailField>
       )}
       {basis.grade && <ObjectDetailField label="实际职级">{basis.grade}</ObjectDetailField>}
+      {basis.hrService && <ObjectDetailField label="实际 HR 服务归属">
+        {[basis.hrService.areaName,basis.hrService.subareaName].filter(Boolean).join(' / ') || '未登记'}
+        {original && <details><summary>归属原件</summary>
+          <p>{basis.hrService.sourceKind === 'assignment' ? '任期例外' : basis.hrService.sourceKind === 'employment' ? '工作关系' : '未登记'} · 自 {basis.hrService.from} 起{basis.hrService.until && '，至 '+basis.hrService.until+' 前'}</p>
+          {basis.hrService.revision && <p>归属修订 {basis.hrService.revision}</p>}
+          {basis.hrService.areaRevision && <p>范围目录修订 {basis.hrService.areaRevision}</p>}
+          {basis.hrService.subareaRevision && <p>子范围目录修订 {basis.hrService.subareaRevision}</p>}
+        </details>}
+      </ObjectDetailField>}
       {basis.componentName && <ObjectDetailField label="基本工资项">{basis.componentName}</ObjectDetailField>}
       {basis.fixed && (
         <ObjectDetailField label="职级年定额">

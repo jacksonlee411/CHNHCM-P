@@ -35,11 +35,17 @@ type Store struct {
 	AcceptedQuotes      recruiting.AcceptedQuoteSources
 	PayAccessControl    access.BasePayAuthorizer
 	LegalEntities       org.CompensationLegalEntities
-	Scopes              cfg.Applicability
-	Clock               func() time.Time
+	ServiceDirectory    interface {
+		org.HRManagementDirectory
+		org.HRManagementChoiceDirectory
+	}
+	ServiceSources st.HRServiceSources
+	Scopes         cfg.Applicability
+	Clock          func() time.Time
 }
 
 type unit struct {
+	store       *Store
 	tx          pgx.Tx
 	credentials foundation.Credentials
 	guard       access.Guard
@@ -89,7 +95,7 @@ func (s *Store) withActivity(ctx context.Context, credentials foundation.Credent
 		} else if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
 			return err
 		}
-		if err = fn(bound, &unit{tx: tx, credentials: credentials, guard: g, enterprise: ent, today: now.In(foundation.Shanghai).Format(time.DateOnly)}); err != nil {
+		if err = fn(bound, &unit{store: s, tx: tx, credentials: credentials, guard: g, enterprise: ent, today: now.In(foundation.Shanghai).Format(time.DateOnly)}); err != nil {
 			return err
 		}
 		if write {

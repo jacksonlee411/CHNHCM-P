@@ -34,6 +34,7 @@ type ScopeMember struct {
 	Revision  string `json:"revision,omitempty"`
 }
 type Eligibility struct {
+	UsesHRService bool         `json:"usesHRService,omitempty"`
 	Applicable    bool         `json:"applicable"`
 	Status        string       `json:"status"`
 	BusinessAt    string       `json:"businessAt"`
@@ -188,6 +189,7 @@ type PlanService interface {
 	PlanReceipt(context.Context, foundation.Credentials, string) (Receipt, error)
 	ResolvePlan(context.Context, foundation.Credentials, string) (Receipt, error)
 	RateCandidates(context.Context, foundation.Credentials, string, string, string, string, int) ([]RateCandidate, error)
+	PlanServiceChoices(context.Context, foundation.Credentials, string, string, string, int) ([]ScopeMember, bool, error)
 	PlanApplicable(context.Context, foundation.Credentials, string, string, map[string]string) (Eligibility, error)
 }
 type ConfigurationService interface {

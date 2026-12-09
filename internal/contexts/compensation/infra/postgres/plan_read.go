@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	app "chnhcm.local/chnhcm/internal/contexts/compensation/application"
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 	"slices"
@@ -28,6 +30,13 @@ func (u *unit) planOptions(ctx context.Context, fields []string) (c.PlanOptions,
 			if g.Allowed && has(g.ReadFields, "name") {
 				out.ScopeDimensions = append(out.ScopeDimensions, dim)
 			}
+		}
+		ok, err := access.HRServiceCatalogAllowed(ctx, u.guard, u.enterprise.ID, access.HRServiceCatalogRead)
+		if err != nil {
+			return out, false, err
+		}
+		if ok {
+			out.ScopeDimensions = append(out.ScopeDimensions, cfg.HRServiceArea, cfg.HRServiceSubarea)
 		}
 	}
 	if !has(fields, "rates") {
@@ -512,6 +521,7 @@ func (s *Store) PlanApplicable(ctx context.Context, cred foundation.Credentials,
 		if view.Restricted {
 			return denied()
 		}
+		result.UsesHRService = slices.ContainsFunc(p.Members, func(m cfg.Member) bool { return serviceDimension(m.Dimension) })
 		decision := s.Scopes.Evaluate(p, values)
 		result.Status, result.Applicable = decision.Status, decision.Status == "ELIGIBLE"
 		result.ScopeVersion, result.MatchedGroups, result.Missing = p.Version, decision.MatchedGroups, decision.Missing

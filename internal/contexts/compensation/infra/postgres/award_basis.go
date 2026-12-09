@@ -11,11 +11,13 @@ import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 )
 
 type awardAdoption struct {
+	service        *st.HRServiceFact
 	FullTimeAmount string                 `json:"fullTimeAmount,omitempty"`
 	FullTimeFactor string                 `json:"fullTimeFactor,omitempty"`
 	Currency       string                 `json:"currency"`
@@ -30,6 +32,7 @@ type awardAdoption struct {
 type awardVisibility struct {
 	plans, rates         []string
 	grade, rateReference bool
+	service              bool
 }
 
 func (u *unit) awardVisibility(ctx context.Context, a *awardAdoption, history bool) (v awardVisibility, err error) {
@@ -48,7 +51,14 @@ func (u *unit) awardVisibility(ctx context.Context, a *awardAdoption, history bo
 		return v, err
 	}
 	reference, err := u.decision(ctx, "graderate.reference", nil)
-	return awardVisibility{plans: plan.ReadFields, rates: rate.ReadFields, grade: grade.Allowed && has(grade.ReadFields, "name"), rateReference: reference.Allowed && has(reference.ReadFields, "gradeId")}, err
+	if err != nil {
+		return v, err
+	}
+	serviceVisible := false
+	if a.service != nil && has(plan.ReadFields, "scope") {
+		serviceVisible, err = u.mayReadServiceOriginal(ctx, a, history)
+	}
+	return awardVisibility{service: serviceVisible, plans: plan.ReadFields, rates: rate.ReadFields, grade: grade.Allowed && has(grade.ReadFields, "name"), rateReference: reference.Allowed && has(reference.ReadFields, "gradeId")}, err
 }
 
 func (v awardVisibility) canChoose(frequency string) bool {
@@ -61,6 +71,10 @@ func (a awardAdoption) measure() c.PayMeasure {
 
 func (v awardVisibility) project(adoption *awardAdoption) *c.PayBasis {
 	b := adoption.Basis
+	if v.service {
+		original := c.AwardServiceOriginal(*adoption.service)
+		b.HRService = &original
+	}
 	b.PayMeasure = adoption.measure()
 	if len(v.plans) == 0 && len(v.rates) == 0 {
 		return nil
@@ -139,6 +153,18 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 		return nil, e
 	}
 	values := map[string]string{"legalEntity": term.Employer, "jobFamily": term.Family, "grade": term.Grade}
+	var service *st.HRServiceFact
+	if slices.ContainsFunc(policy.Members, func(m cfg.Member) bool { return serviceDimension(m.Dimension) }) {
+		fact, err := s.ServiceSources.HRServiceAt(ctx, term.Employment, term.Assignment, day)
+		if err != nil {
+			return nil, err
+		}
+		service = &fact
+		values[cfg.HRServiceArea], values[cfg.HRServiceSubarea] = fact.Area, fact.Subarea
+		if next != nil {
+			cutPeriod(&next.Period, fact.Until)
+		}
+	}
 	used := map[string]bool{"grade": true}
 	for _, m := range policy.Members {
 		if values[m.Dimension] != "" {
@@ -179,7 +205,7 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 			next.rateUnavailable = true
 		}
 	}
-	adoption := awardAdoption{Day: day, Term: term, Currency: basic.Currency, Frequency: basic.Frequency, Unit: basic.Unit, Precision: 2, Sources: map[string]c.Reference{}}
+	adoption := awardAdoption{service: service, Day: day, Term: term, Currency: basic.Currency, Frequency: basic.Frequency, Unit: basic.Unit, Precision: 2, Sources: map[string]c.Reference{}}
 	for _, dim := range []string{"legalEntity", "jobFamily", "grade"} {
 		if !used[dim] {
 			continue
@@ -273,6 +299,11 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 	selected := map[string]chosenSource{}
 	for dim, src := range adoption.Sources {
 		selected[dim] = chosenSource{values[dim], src.RecordID, src.Revision}
+	}
+	if service != nil {
+		selected["hrService"] = chosenSource{service.SourceKind, service.Record, service.Revision}
+		selected[cfg.HRServiceArea] = chosenSource{service.Area, service.AreaRecord, service.AreaRevision}
+		selected[cfg.HRServiceSubarea] = chosenSource{service.Subarea, service.ChildRecord, service.ChildRevision}
 	}
 	raw, e := json.Marshal(struct {
 		Day, Assignment, Employment string

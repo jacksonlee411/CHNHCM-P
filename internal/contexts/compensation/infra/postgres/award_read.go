@@ -22,13 +22,13 @@ type awardRow struct {
 }
 
 const awardSelect = `SELECT r.award_id::text,r.revision::text,r.assignment_id::text,r.effective_date::text,r.action,r.amount::text,
- r.reason,r.note,r.recorded_at,r.operator_id::text,coalesce(r.previous::text,''),compensation.award_adoption(r),
+ r.reason,r.note,r.recorded_at,r.operator_id::text,coalesce(r.previous::text,''),compensation.award_adoption(r),compensation.award_hr_service_original(r),
  EXISTS(SELECT FROM compensation.award_period p WHERE (p.instance_id,p.award_id,p.revision)=(r.instance_id,r.award_id,r.revision))
  FROM compensation.award_revision r `
 
 func scanAward(row pgx.Row) (v awardRow, err error) {
 	var stamp time.Time
-	err = row.Scan(&v.ID, &v.Revision, &v.Assignment, &v.Day, &v.Action, &v.Amount, &v.Reason, &v.Note, &stamp, &v.Operator, &v.Previous, &v.adoption, &v.Current)
+	err = row.Scan(&v.ID, &v.Revision, &v.Assignment, &v.Day, &v.Action, &v.Amount, &v.Reason, &v.Note, &stamp, &v.Operator, &v.Previous, &v.adoption, &v.adoption.service, &v.Current)
 	v.PayMeasure = v.adoption.measure()
 	v.FullTimeAmount, v.FullTimeFactor = v.adoption.FullTimeAmount, v.adoption.FullTimeFactor
 	v.RecordedAt = stamp.UTC().Format(time.RFC3339Nano)

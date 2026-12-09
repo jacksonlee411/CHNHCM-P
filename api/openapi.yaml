@@ -14872,6 +14872,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/compensation/plans/service-choices:
+    get:
+      operationId: compensationPlanServiceChoices
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: dimension, required: true, schema: {type: string, enum: [hrServiceArea, hrServiceSubarea]}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 生效日可选的 HR 管理目录项
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasMore]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/CompensationScopeMember'}}
+                  hasMore: {type: boolean}
+        default:
+          description: 请求被拒绝或目录不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/compensation/plans/rate-candidates:
     get:
       operationId: compensationPlanRateCandidates
@@ -14953,6 +14976,8 @@ paths:
         schema:
           type: string
           format: uuid
+      - {in: query, name: hrServiceAreaId, schema: {type: string, format: uuid}}
+      - {in: query, name: hrServiceSubareaId, schema: {type: string, format: uuid}}
       responses:
         '200':
           description: Authorized compensation result
@@ -14967,6 +14992,7 @@ paths:
                   status: {type: string, enum: [ELIGIBLE, EXCLUDED, NEEDS_INFO]}
                   businessAt: {type: string, format: date}
                   scopeVersion: {type: string, format: uuid}
+                  usesHRService: {type: boolean}
                   matchedGroups: {type: array, items: {type: string}}
                   missing: {type: array, items: {type: string}}
                   exclusion: {$ref: '#/components/schemas/CompensationScopeMember'}
@@ -16953,6 +16979,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        hrService: {$ref: '#/components/schemas/HRServiceFact'}
         recommendationRank: {type: integer}
         currency: {type: string, enum: [CNY]}
         frequency: {type: string, enum: [MONTH, YEAR]}
@@ -17291,6 +17318,8 @@ components:
           - legalEntity
           - jobFamily
           - grade
+          - hrServiceArea
+          - hrServiceSubarea
         id:
           type: string
           format: uuid
@@ -17326,6 +17355,8 @@ components:
           - legalEntity
           - jobFamily
           - grade
+          - hrServiceArea
+          - hrServiceSubarea
         id:
           type: string
           format: uuid
@@ -17665,7 +17696,7 @@ components:
           type: array
           items:
             type: string
-            enum: [legalEntity, jobFamily, grade]
+            enum: [legalEntity, jobFamily, grade, hrServiceArea, hrServiceSubarea]
         units:
           type: object
           additionalProperties:
@@ -17685,7 +17716,7 @@ components:
           type: array
           items:
             type: string
-            enum: [legalEntity, jobFamily, grade]
+            enum: [legalEntity, jobFamily, grade, hrServiceArea, hrServiceSubarea]
         units:
           type: object
           additionalProperties:
