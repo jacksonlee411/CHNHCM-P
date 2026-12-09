@@ -41,11 +41,22 @@
 
 ## 5 评审与实库复验
 
-第一轮受评版本 `5998368c`。发现三项重大问题，分别是先排角色换类再发长期授权、空报告的发布与汇总范围无法证明相交、正常移交与原件更正无法分开授予。另有一项普通问题，角色更正后授予或委派草稿保留旧配置。修订 `ce8acdaa` 后，08:52:10–08:53:45 三个实库回归通过。覆盖跨期代理的拒绝、恰在零时到期的授予与委派、单有移交权时更正被拒，以及补齐更正权和双方权限后更正成功。撤回先提交的拒绝请求 `4ab149d0-ad19-486c-a0cb-0ab527ee5408` 没有新增成功事件、授予修订或回执。[整改交接](https://github.com/jacksonlee411/CHNHCM-P/issues/128#issuecomment-7536451338)
+<a id="x03-319-review-rounds"></a>
 
-第二轮复核发现一项重大问题，改错首条归属的生效日时，某一段实际回到未登记或由未登记改为指定范围，原更正路径误拒。另有两项普通问题，先发限期授予再排角色换类会误拒，以及共享范围或字段策略停用后草稿仍保留旧选择。后续复验在原单登记。
+### 5.1 四轮实施独评
 
-第三轮对 `d3c31889` 整审，新增重大 0 项、普通 1 项。前两项时间边界已按半开期间修正。共享策略停用时，已打开选择器的草稿可以重选，已选好范围的委派在直接保存被拒时仍丢失草稿。第四轮对 `bff9a7ab` 复核并整审，通过授权和委派两种保存回调检查拒绝后的原输入保留与重新核权，新增重大 0 项、普通 0 项。F 的 X03 实施满足 003 独评轮数。跨域联合验收另见下节。[四轮整改候选](https://github.com/jacksonlee411/CHNHCM-P/commit/bff9a7ab10ff6896716478c6424fd18d5d4bb884) · [003 独评规则](../adr/003-implementation-stages.md)
+F 的 `wt-dev-f` 主会话编写 X03 实现和用例，负责每轮整改及 P53 实库、浏览器复验。四轮评审者均为该会话的独立代理 `x03_review`。该代理未参与编写或整改，以 `main@e21faf35` 为基线，每轮在表列提交上重新评审，并逐项复核 F 的修订。下表据原会话的四份结论登记。评审者 `x03_review` 已逐轮核对本次补录，并确认首轮四个原场景均在第二轮关闭，第三轮的草稿问题在第四轮关闭。[D 的补录请求](https://github.com/jacksonlee411/CHNHCM-P/issues/128#issuecomment-7536559840) · [003 独评规则](../adr/003-implementation-stages.md#independent-review-rounds)
+
+| 轮次与受评版本 | 首次发现 | 评审者的复核落点 | 连续无重大轮数 |
+| --- | --- | --- | --- |
+| 1 · [5998368c](https://github.com/jacksonlee411/CHNHCM-P/commit/5998368c2ef2a715d4180f49d79c9eeedc1f520a) | 重大 3 项。先排角色换类再发长期授予会扩大范围，空快照可拼用无交集的发布与汇总权，正常移交与更正缺少独立职责。普通 1 项。角色被更正后草稿反复使用旧配置。 | 在 `ce8acdaa` 复核跨期发放和管理上限、快照同范围判权、已登记范围间的独立更正权及草稿重选。更正日期涉及未登记的边界转入第 2 轮。[跨期授予](https://github.com/jacksonlee411/CHNHCM-P/blob/ce8acdaaf02f8f98d31aaf1e3026268bdce54543/internal/contexts/access/infra/postgres/hr_service.go#L83) · [快照交集](https://github.com/jacksonlee411/CHNHCM-P/blob/ce8acdaaf02f8f98d31aaf1e3026268bdce54543/internal/contexts/access/application/hr_service.go#L60) · [独立更正权](https://github.com/jacksonlee411/CHNHCM-P/blob/ce8acdaaf02f8f98d31aaf1e3026268bdce54543/internal/contexts/access/public/hr_service.go#L211) · [草稿换配置](https://github.com/jacksonlee411/CHNHCM-P/blob/ce8acdaaf02f8f98d31aaf1e3026268bdce54543/apps/web/src/features/access/SecurityManagement.tsx#L851) | 0 |
+| 2 · [ce8acdaa](https://github.com/jacksonlee411/CHNHCM-P/commit/ce8acdaaf02f8f98d31aaf1e3026268bdce54543) | 重大 1 项。改错首条归属的日期时，明确未登记的一端导致更正被拒。普通 2 项。先发限期授予再排换类会误拒；所引范围或字段策略停用后仍能保留失效选择。 | 在 `d3c31889` 复核更正日期的双向判权、换类零时与到期时刻的半开期间，以及候选被拒后重新核角色、范围和字段策略。已选委派直接保存的情形转入第 3 轮。[更正端点](https://github.com/jacksonlee411/CHNHCM-P/blob/d3c318899e38c10c9c048957b59ddb4fb8cd09ba/internal/contexts/access/public/hr_service.go#L211) · [换类期间](https://github.com/jacksonlee411/CHNHCM-P/blob/d3c318899e38c10c9c048957b59ddb4fb8cd09ba/internal/contexts/access/infra/postgres/role_dates.go#L102) · [三项策略](https://github.com/jacksonlee411/CHNHCM-P/blob/d3c318899e38c10c9c048957b59ddb4fb8cd09ba/apps/web/src/features/access/management.ts#L124) | 0 |
+| 3 · [d3c31889](https://github.com/jacksonlee411/CHNHCM-P/commit/d3c318899e38c10c9c048957b59ddb4fb8cd09ba) | 重大 0 项、普通 1 项。委派已选范围后直接保存，关联策略被另一管理员停用，403 会关闭整份草稿。 | 在 `bff9a7ab` 复核保存被拒和重读权限，确认保留账号、归属、期限及委派事项，清除失效选择。经办人确已失权时关闭草稿。[保存拒绝](https://github.com/jacksonlee411/CHNHCM-P/blob/bff9a7ab10ff6896716478c6424fd18d5d4bb884/apps/web/src/features/access/SecurityManagement.tsx#L726) · [重新核权](https://github.com/jacksonlee411/CHNHCM-P/blob/bff9a7ab10ff6896716478c6424fd18d5d4bb884/apps/web/src/features/access/SecurityManagement.tsx#L839) | 1 |
+| 4 · [bff9a7ab](https://github.com/jacksonlee411/CHNHCM-P/commit/bff9a7ab10ff6896716478c6424fd18d5d4bb884) | 重大 0 项、普通 0 项。 | 整审核对三种范围、委派上限、到期零时、归属更正、报告日及未登记任期、空快照、撤回后保存和迁移留存。复核授予、委派两种保存回调；三个 X03 Go 测试包、集成用例编译及差异空白检查通过。四轮实施独评达到 003 的退出条件。[候选与用例](https://github.com/jacksonlee411/CHNHCM-P/commit/bff9a7ab10ff6896716478c6424fd18d5d4bb884) · [两种排期与原授权读回](https://github.com/jacksonlee411/CHNHCM-P/blob/bff9a7ab10ff6896716478c6424fd18d5d4bb884/internal/bootstrap/hr_service_access_integration_test.go#L286) | 2 |
+
+### 5.2 F 的实库与浏览器复验
+
+修订 `ce8acdaa` 后，08:52:10–08:53:45 三个实库回归通过。覆盖跨期代理的拒绝、恰在零时到期的授予与委派、单有移交权时更正被拒，以及补齐更正权和双方权限后更正成功。撤回先提交的拒绝请求 `4ab149d0-ad19-486c-a0cb-0ab527ee5408` 没有新增成功事件、授予修订或回执。[整改交接](https://github.com/jacksonlee411/CHNHCM-P/issues/128#issuecomment-7536451338)
 
 第二场使用 `c456edc3`。09:30:00–09:32:07 在隔离 PostgreSQL 完成五个实库回归。M02 目录和 M04 的前后归属为合成输入，X03 授权、期限和原回执均按真实事务检查。[补验排期](https://github.com/jacksonlee411/CHNHCM-P/issues/128#issuecomment-7536559840) · [用例](../../internal/bootstrap/hr_service_access_integration_test.go)
 
