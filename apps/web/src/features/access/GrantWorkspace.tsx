@@ -549,7 +549,7 @@ export function MandateFacts({
         {targetName(v, l.owner)}
       </ObjectDetailField>
       {(['role', 'scope', 'fields'] as const).map((k) => {
-        const d = k === 'role' ? displayedRole(v, l.role, m.state) : version(v, k, l[k]);
+        const d = k === 'role' ? displayedRole(v, l.role, m.revoked ? 'revoked' : (m.state ?? '')) : version(v, k, l[k]);
         return (
           d && (
             <ObjectDetailField key={k} label={label(k)}>
