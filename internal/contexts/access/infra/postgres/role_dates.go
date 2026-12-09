@@ -89,6 +89,10 @@ func (m *manager) roleRepresentative(role string) access.Definition {
 func (m *manager) issueRole(role, scope, fields, config string) (access.Definition, error) {
 	d, ok := m.roleAt(role, m.today)
 	if !ok || d.Disabled || d.Inactive {
+		original := m.versions[definitionKey{"role", config}]
+		if original.DefinitionID == role && access.IsPaySourceKind(m.versions[definitionKey{"scope", original.Scope}].TargetKind) {
+			return d, changedManagement()
+		}
 		return d, invalidManagement("该角色今天没有可授予的配置")
 	}
 	if access.IsPaySourceKind(m.versions[definitionKey{"scope", d.Scope}].TargetKind) && config == "" {

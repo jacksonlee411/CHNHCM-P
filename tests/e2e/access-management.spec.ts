@@ -1755,8 +1755,14 @@ for (const zoom of [1, 2]) {
         await page.getByRole('link',{name:user,exact:true}).click();
         await click(page,'授予权限');
         await page.getByRole('combobox',{name:/^角色\s*\*?$/}).selectOption({label:role});
-        if (zoom === 1 && item.kind === 'compplan') {
+        const retirePlan = zoom === 2 && item.kind === 'graderate';
+        if (zoom === 1 && item.kind === 'compplan' || retirePlan) {
           const selector = page.getByRole('combobox',{name:/^角色\s*\*?$/});
+          const planLabel = '薪酬计划查阅 ' + tag;
+          if (retirePlan) await selector.selectOption({label:planLabel});
+          const deadline = page.getByLabel('到期，留空为长期');
+          await deadline.fill('2030-04-30T18:00');
+          const expectedDeadline = await deadline.inputValue();
           const roleId = await selector.inputValue();
           const before = await request(page, 'GET', '/api/v1/access/roles?object=' + roleId);
           expect(before.status).toBe(200);
@@ -1764,7 +1770,8 @@ for (const zoom of [1, 2]) {
           const changed = await request(page, 'POST', '/api/v1/access/commands', {
             instanceId, requestId: randomUUID(), operation:'role.correct', id:d.id, revision:d.number,
             version: {kind:'role',name:d.name,id:d.id,definitionId:d.definitionId,recordId:d.recordId,
-              effectiveOn:d.effectiveOn,scope:d.scope,fields:d.fields,actions:[...d.actions,'compplan.history.read']},
+              effectiveOn:d.effectiveOn,scope:d.scope,fields:d.fields,inactive:retirePlan,
+              actions:retirePlan ? d.actions : [...d.actions,'compplan.history.read']},
           });
           expect(changed.status).toBe(200);
           const [stale] = await Promise.all([
@@ -1774,8 +1781,11 @@ for (const zoom of [1, 2]) {
           expect(stale.status()).toBe(409);
           await expect(page.getByText('角色配置或授权已变化，请重新选择角色并核对业务动作')).toBeVisible();
           await expect(selector).toHaveValue('');
+          await expect(page.getByLabel('授予来源')).toHaveValue('duty');
+          await expect(deadline).toHaveValue(expectedDeadline);
+          if (retirePlan) await expect(selector.getByRole('option',{name:planLabel,exact:true})).toHaveCount(0);
           await selector.selectOption({label:role});
-          await expect(page.getByText(/查看指定薪酬计划历史/)).toBeVisible();
+          if (!retirePlan) await expect(page.getByText(/查看指定薪酬计划历史/)).toBeVisible();
         }
         await save(page);
         await expect(page.getByRole('row').filter({hasText:role}).filter({hasText:'本职'})).toContainText('生效中');

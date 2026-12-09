@@ -172,6 +172,10 @@ func TestPaySourceAccess319(t *testing.T) {
 		}
 	}
 	revoke(initialGrant)
+	corrected.Inactive = true
+	m.cmd(m.root, a.ManagementCommand{Operation: "role.correct", ID: corrected.ID, Revision: corrected.Number, Version: &corrected}, 200)
+	m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: changedRole, ConfigID: corrected.ID, Source: "duty"}, 409)
+	m.cmd(m.root, a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{MaxProxyDays: 1, Owner: m.instance, Rights: []string{"assign"}, Role: changedRole, ConfigID: corrected.ID}}, 409)
 	check(clerk, samples[2].fact, false, samples[2].fields, true)
 
 	// Check both orders: change the published target with an outstanding duty,
