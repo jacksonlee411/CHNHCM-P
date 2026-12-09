@@ -41,6 +41,25 @@ export const captions: Record<string, string> = {
   quantity: '工时数量',
   position: '岗位',
   enterprise: '企业',
+  compplan: '薪酬计划', graderate: '职级薪标', grade: '职级',
+  components: '计划组成项', rates: '薪标关联', minimum: '薪标下限', guidance: '薪标指导额', maximum: '薪标上限',
+  percentage: '比例', description: '说明', operator: '经办人', gradeId: '适用职级', currency: '币种',
+  frequency: '频率', unit: '单位', precision: '小数位数', form: '金额形式',
+  hrservicecatalog: 'HR 服务目录',
+  hrserviceobject: '服务归属登记与移交',
+  hrservice: 'HR 服务分工',
+  hr_service: '按 HR 服务范围',
+  serviceAssignment: '服务归属指派与移交',
+  serviceRelationship: '服务范围的工作关系',
+  serviceContract: '关系合同资料',
+  serviceCount: '报告汇总',
+  serviceDetail: '报告名单',
+  serviceOriginal: '报告原件',
+  servicePublication: '报告快照发布',
+  serviceExport: '报告导出',
+  serviceDownload: '报告下载',
+  serviceCatalog: 'HR 服务目录资料',
+  serviceResponsibility: '服务归属资料',
   instance: '实例直管',
   code: '编码',
   name: '名称',
@@ -86,6 +105,7 @@ export const captions: Record<string, string> = {
   'admin.handover.end': '结束原管理资格',
 };
 export const label = (value: string) => captions[value] ?? value;
+export const fieldName = (field: string) => field === 'scope' ? '计划适用范围' : label(field);
 export const managementRightName = (right: string) =>
   right === 'role' ? '角色管理' : label(right);
 export const pages = (rights: string[] = []) =>
@@ -96,8 +116,9 @@ export const pages = (rights: string[] = []) =>
       grants: ['assign', 'delegate'],
     })[area].some((r) => rights.includes(r)),
   );
+export const isPaySourceScope = (kind?: string) => kind === 'compplan' || kind === 'graderate' || kind === 'grade';
 export const isSelectionScope = (kind?: string) =>
-  kind === 'assignment_population' || kind === 'payroll_attribution';
+  kind === 'assignment_population' || kind === 'payroll_attribution' || kind === 'hr_service';
 export const targetName = (v: View, id: string, kind?: string) =>
   [...(v.targets ?? []), ...(v.owners ?? [])]
     .filter((t) => t.id === id && (kind ? t.kind === kind : !isSelectionScope(t.kind)))
@@ -106,6 +127,10 @@ export const targetName = (v: View, id: string, kind?: string) =>
 export const versionName = (v: Definition) => v.kind === 'role' ? v.name : v.name + ' · V' + v.number;
 export const version = (v: View, kind: string, id?: string) =>
   v.versions?.find((d) => d.id === id && d.kind === kind);
+export function availableGrantBinding(v: View, role: Definition, right: string) {
+  const policies = [role, version(v, 'scope', role.scope), version(v, 'fields', role.fields)];
+  return policies.every(p => p && !p.disabled && p.options?.includes(right));
+}
 export const read = (
   area: Area | 'context',
   query: Record<string, string | number> = {},

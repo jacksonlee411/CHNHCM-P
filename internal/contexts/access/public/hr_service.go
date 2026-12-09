@@ -21,6 +21,9 @@ const (
 	HRServiceAssignmentSourceRead      = "hrservice.assignment.service.read"
 	HRServiceAssignmentSourceHistory   = "hrservice.assignment.service.history"
 	HRServiceResponsibilityField       = "serviceResponsibility"
+	HRServiceAssignmentRead            = "hrservice.assignment.read"
+	HRServicePayRead                   = "hrservice.pay.read"
+	HRServicePayMaintain               = "hrservice.pay.maintain"
 	HRServiceReportPublish             = "hrservice.report.publish"
 	HRServicePublicationField          = "servicePublication"
 )
@@ -144,6 +147,17 @@ func HRServiceAllowed(ctx context.Context, guard Guard, action string, use HRSer
 		Action: action, HRService: &use,
 	})
 	return d.Allowed, err
+}
+
+// HRServiceAssignmentReadable authorizes the arrangement of one actual M04 term.
+// M04 supplies the server's current day and the registered service original for
+// that day, including an inherited employment target resolved for this assignment.
+func HRServiceAssignmentReadable(ctx context.Context, guard Guard, enterprise string, term QueryTerm, fact HRServiceFact) (bool, error) {
+	if fact.InstanceID != guard.Principal().InstanceID || fact.EnterpriseID != enterprise ||
+		fact.ObjectKind != "assignment" || fact.ObjectID != term.Assignment || fact.Day != term.CurrentDay {
+		return false, nil
+	}
+	return HRServiceAllowed(ctx, guard, HRServiceAssignmentRead, HRServiceUse{Fact: fact})
 }
 
 func RequireHRService(ctx context.Context, guard Guard, action string, use HRServiceUse) error {

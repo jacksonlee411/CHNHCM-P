@@ -36264,6 +36264,51 @@
         ]
       },
       {
+        "path": "docs/verification/319-hr-service-access.md",
+        "related_documents": [
+          "CHNHCM-319",
+          "CHNHCM-028",
+          "CHNHCM-035",
+          "CHNHCM-144"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-09",
+        "base_commit": "3a5475b0dc85bc8ea42c2ad8b65ec041bb332995",
+        "working_tree": "dirty",
+        "change_description": "在 319 派工基线上接入 X03 目录职责、逐份 HR 服务授权、委派、即期与按报告日判定，以及迁移 00117。",
+        "environment": "ThinkPad P53，在隔离 PostgreSQL 18.6 实库使用普通安全管理入口和真实账号。跨域目录及实际归属在本轮 X03 用例中为合成来源。",
+        "scope": "三种服务范围、对象指派及双方移交权限、历史与报告、撤回和限期代理、非空旧库升级。",
+        "purpose": "acceptance",
+        "conclusion": "三种范围和委派上限按预期匹配，撤回在先时拒绝保存，222 份存量授予升级后保留。跨域原件及固定 4386 待联验。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "在真实授权服务办理三种范围、撤权竞争、到期和报告日反例。",
+            "result": "passed",
+            "evidence": "docs/verification/319-hr-service-access.md"
+          },
+          {
+            "check": "00114 非空数据库迁移、重送、恢复既有账号及旧工资授权回归。",
+            "result": "passed",
+            "evidence": "docs/verification/319-hr-service-access.md"
+          },
+          {
+            "check": "安全管理员从正常菜单在 1440×900 的 100% 和原生 200% 授予及撤回目录维护。",
+            "result": "passed",
+            "evidence": "docs/verification/319-hr-service-access.md"
+          },
+          {
+            "check": "A、E、C 同一笔目录、移交、报告与 4380 工资原行，以及产品通过后 F 的 4386 原址。",
+            "result": "not_run",
+            "evidence": "docs/verification/319-hr-service-access.md"
+          }
+        ],
+        "limitations": [
+          "X03 实库中的 M02 目录回调和 M04 任职来源为合成样本。独立核对人已验授权委派竞争，真实 M04 移交竞争留待按原号联验。"
+        ]
+      },
+      {
         "path": "docs/verification/319-pay-domain-delivery.md",
         "related_documents": [
           "CHNHCM-319",

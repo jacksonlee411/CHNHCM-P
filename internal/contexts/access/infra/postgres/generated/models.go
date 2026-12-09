@@ -234,6 +234,26 @@ type AccessHireIdentityFixture struct {
 	PrincipalID string
 }
 
+type AccessHrServiceSelection struct {
+	InstanceID           string
+	SelectionID          string
+	GrantID              *string
+	MandateID            *string
+	AreaID               string
+	AreaSourceVersion    string
+	AreaRecordID         string
+	AreaRevision         string
+	AreaCode             string
+	AreaName             string
+	IncludeSubareas      bool
+	SubareaID            *string
+	SubareaSourceVersion *string
+	SubareaRecordID      *string
+	SubareaRevision      *string
+	SubareaCode          *string
+	SubareaName          *string
+}
+
 type AccessManagementMandate struct {
 	InstanceID             string
 	ID                     string
