@@ -121,6 +121,8 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	st.QuotaPolicies = st.PublishedQuotaPolicies
 
 	o.Staffing = st
+	st.HRServiceDirectory = o
+	o.HRServiceUsage = st
 	people := &persondb.Store{Pool: p, Authorize: a.Personnel, AuthorizeDirectory: a.PersonnelDirectory, ProfileCatalog: o}
 	a.GrantPeople = people.GrantPeople
 	a.GrantTerms = st.GrantTerms
@@ -901,6 +903,18 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['employment','assignment']) rel
             WHERE (118=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||rel)
               AND tgname='initialize_hr_service_head' AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.initialize_hr_service_head()')))
+          AND (117=ANY(versions))=(to_regclass('access.hr_service_selection') IS NOT NULL)
+          AND (117=ANY(versions))=(to_regprocedure('access.hr_service_selection_value(uuid,uuid,boolean)') IS NOT NULL)
+          AND (117=ANY(versions))=(to_regprocedure('access.valid_pre_hr_service_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (117=ANY(versions))=(to_regprocedure('access.original_pre_hr_service_command(uuid,uuid)') IS NOT NULL)
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['access.grant_revision','access.management_mandate','access.hr_service_selection']) r
+            WHERE (117=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(r) AND tgname='hr_service_binding'
+              AND tgfoid=to_regprocedure('access.check_hr_service_selection()') AND tgenabled='O' AND tgdeferrable AND tginitdeferred))
+          AND (117=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.hr_service_selection')
+            AND tgname='immutable_fact' AND tgfoid=to_regprocedure('access.freeze_scope_original()') AND tgenabled='O')
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['area_id','area_record_id','area_revision','area_source_version',
+            'subarea_id','subarea_record_id','subarea_revision','subarea_source_version']) n WHERE (117=ANY(versions))<>
+            EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.hr_service_selection') AND attname=n AND atttypid='uuid'::regtype AND NOT attisdropped))
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['access.grant_assignment','access.management_mandate']) rel
             WHERE (80=ANY(versions) AND NOT 109=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname='attribution' AND atttypid='jsonb'::regtype AND NOT attisdropped))
           AND NOT EXISTS (

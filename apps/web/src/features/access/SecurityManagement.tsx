@@ -66,6 +66,7 @@ import {
   versionName,
   targetName,
   areaNames,
+  availableGrantBinding,
   accessPath,
   type Area,
   type Session,
@@ -722,6 +723,13 @@ function ManagementDetail({
     },
     failed: (e) => {
       setError(e instanceof Error ? e.message : '暂时无法确认办理结果');
+      if (e instanceof ApiError && e.status === 403 && e.code === 'ACCESS_DENIED' &&
+          draft && (draft.operation === 'mandate.issue' && draft.limit?.hrService ||
+                    draft.operation === 'grant.issue' && draft.hrService)) {
+        setDraft(draft.limit ? {...draft, limit: {...draft.limit, hrService: undefined}} : {...draft, hrService: undefined});
+        data.invalidate();
+        return;
+      }
       if (e instanceof ApiError && draft?.operation === 'grant.issue' &&
           (e.status === 403 || e.code === 'ACCESS_QUERY_TARGET_CHANGED')) {
         setDraft({ ...draft, queryTarget: undefined, targetVersion: undefined });
@@ -795,8 +803,11 @@ function ManagementDetail({
     )
       return true;
     const binding = d.limit ?? d;
+    const serviceMandate = d.operation === 'mandate.issue' && (binding.hrService ||
+      version(current, 'scope', binding.scope)?.targetKind === 'hr_service' ||
+      version(current, 'scope', version(current, 'role', binding.role)?.scope)?.targetKind === 'hr_service');
     if (
-      d.operation !== 'grant.issue' && (['role', 'scope', 'fields'] as const).some(
+      d.operation !== 'grant.issue' && !serviceMandate && (['role', 'scope', 'fields'] as const).some(
         (k) =>
           binding[k] &&
           !version(current, k, binding[k])?.options?.includes(right),
@@ -817,7 +828,7 @@ function ManagementDetail({
     );
     return policies.some(
       (p) =>
-        (p.targetId && p.targetKind !== 'person' && !current.targets?.some((t) => t.id === p.targetId)) ||
+        (p.targetId && p.targetKind !== 'person' && !current.targets?.some((t) => t.kind === p.targetKind && t.id === p.targetId)) ||
         p.actions?.some(
           (a) => !current.actions?.some((allowed) => allowed.key === a),
         ) ||
@@ -842,7 +853,22 @@ function ManagementDetail({
     }
   }, [lost, data.status]);
   useEffect(() => {
-    if (!v || lost || draft?.operation !== 'grant.issue') return;
+    if (!v || lost || !draft || !['grant.issue', 'mandate.issue'].includes(draft.operation)) return;
+    const bound = draft.limit ?? draft;
+    const role = version(v, 'role', bound.role);
+    const currentService = version(v, 'scope', role?.scope)?.targetKind === 'hr_service';
+    if (bound.role && (bound.hrService || currentService || version(v, 'scope', bound.scope)?.targetKind === 'hr_service')) {
+      const right = draft.limit ? 'delegate' : 'assign';
+      const current = role && currentService && availableGrantBinding(v, role, right) ? role : undefined;
+      if (!current || bound.configId !== current.configId || bound.scope !== current.scope || bound.fields !== current.fields) {
+        const binding = { role: current?.id ?? '', scope: current?.scope ?? '', fields: current?.fields ?? '',
+          configId: current?.configId, hrService: undefined };
+        setDraft(draft.limit ? {...draft, limit: {...draft.limit, ...binding}} : {...draft, ...binding});
+        setError(current ? '角色配置已更新，请重新选择服务范围' : '该角色已不可用，请重新选择角色');
+      }
+      return;
+    }
+    if (draft.operation !== 'grant.issue') return;
     const unavailable = (['role', 'scope', 'fields'] as const).filter((kind) => {
       if (!draft[kind]) return false;
       const versionChoice = version(v, kind, draft[kind]);
@@ -850,8 +876,9 @@ function ManagementDetail({
     });
     const previous = version(v, 'role', draft.role);
     if (draft.attribution && previous?.definitionId) {
+      const scopeKind = 'payroll_attribution';
       const current = v.versions?.find(row => row.kind === 'role' && row.definitionId === previous.definitionId &&
-        !row.disabled && row.options?.includes('assign') && version(v, 'scope', row.scope)?.targetKind === 'payroll_attribution');
+        !row.disabled && row.options?.includes('assign') && version(v, 'scope', row.scope)?.targetKind === scopeKind);
       if (current && (draft.configId !== current.configId || draft.role !== current.id || draft.scope !== current.scope || draft.fields !== current.fields)) {
         setDraft({...draft, role:current.id, scope:current.scope, fields:current.fields, configId:current.configId});
         setError('角色配置已更新，请核对起授日及已选工资组');
@@ -859,7 +886,7 @@ function ManagementDetail({
       }
     }
     if (!unavailable.length) return;
-    const next = { ...draft, attribution:undefined, payScope: undefined, queryTarget: undefined, targetVersion: undefined };
+    const next = { ...draft, hrService:undefined, attribution:undefined, payScope: undefined, queryTarget: undefined, targetVersion: undefined };
     for (const kind of unavailable) delete next[kind];
     setDraft(next);
     setError('所选版本已不可用，请重新选择');
@@ -1298,7 +1325,7 @@ function ManagementDetail({
                         策略可在维护角色配置时选用。
                       </Typography>
                     )}
-                    <ManagementFields csrf={session.csrf}
+                    <ManagementFields csrf={session.csrf} refreshRole={data.refresh}
                       d={draft}
                       v={v}
                       set={(d) => {

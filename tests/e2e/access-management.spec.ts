@@ -1637,3 +1637,63 @@ test('仅有目录资格的客户管理员查看四个类型及父对象', async
     await expect(search).toHaveValue(item.name);
   }
 });
+
+for (const zoom of [1, 2]) {
+  test(`319 安全管理员从菜单授予并撤回目录维护 ${zoom * 100}%`, async () => {
+    requireTemporaryProfile();
+    const session = await nativeZoomBrowser(true, 1440);
+    const page = session.page;
+    try {
+      await login(page, 'admin');
+      await calibrateDesktopWindow(page, 1440);
+      await session.setZoom(zoom);
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
+        .toEqual([1440 / zoom, 900 / zoom, zoom]);
+      const { instanceId } = (await request(page, 'GET', '/api/v1/session')).body;
+      const tag = randomUUID().slice(0, 8);
+      const user = 'hr-directory-' + tag;
+      const role = '服务目录维护 ' + tag;
+      const account = await request(page, 'POST', '/api/v1/access/commands', {
+        operation: 'account.create', instanceId, requestId: randomUUID(), owner: instanceId, login: user, password: devPassword,
+      });
+      expect(account.status).toBe(200);
+
+      await menu(page, '角色', 'roles');
+      await click(page, '新建角色');
+      await page.getByLabel('角色名称').fill(role);
+      await page.getByRole('checkbox', { name: /查看 HR 服务目录$/ }).check();
+      await page.getByRole('checkbox', { name: /维护 HR 服务目录$/ }).check();
+      await page.getByLabel('范围策略', { exact: false }).first().selectOption({ label: '新建范围策略' });
+      await page.getByLabel('业务目标').selectOption({ label: '企业 · LOCAL · 本地学习企业' });
+      await page.getByLabel('字段策略', { exact: false }).first().selectOption({ label: '新建字段策略' });
+      for (const group of ['可读字段', '可写字段']) {
+        await page.getByRole('group', { name: group, exact: true }).getByRole('checkbox', { name: 'HR 服务目录资料', exact: true }).check();
+      }
+      await save(page);
+      await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible();
+      await menu(page, '授权', 'grants');
+      await page.getByLabel('搜索登录名或显示名').fill(user);
+      await click(page, '查询');
+      await page.getByRole('link', {name: user, exact:true}).click();
+      await click(page, '授予权限');
+      await page.getByRole('combobox', {name: /^角色\s*\*?$/}).selectOption({label:role});
+      await save(page);
+      const grant = page.getByRole('row').filter({hasText:role}).filter({hasText:'本职'});
+      await expect(grant).toContainText('生效中');
+      const undo = grant.getByRole('button', { name: '撤销此份授予' });
+      await undo.press('Enter');
+      await click(page, '取消');
+      await expect(undo).toBeFocused();
+      await undo.press('Enter');
+      await save(page);
+      await expect(grant).toContainText('已撤销');
+      const check = await request(page, 'GET', '/api/v1/access/grants?subject=' + account.body.target);
+      expect(check.status).toBe(200);
+      const original = check.body.grants.find((g: {state:string; source:string})=>g.state==='revoked' && g.source==='duty');
+      expect(original?.id).toBeTruthy();
+      console.log('319 目录维护', zoom * 100, '主体', account.body.target, '原授予', original.id);
+    } finally {
+      await session.close();
+    }
+  });
+}

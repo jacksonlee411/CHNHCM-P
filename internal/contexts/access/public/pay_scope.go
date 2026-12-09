@@ -50,13 +50,14 @@ type ScopeSearch struct {
 	Owner string `json:"owner,omitempty"`
 }
 type ScopePage struct {
-	InvalidSelections []string     `json:"invalidSelections,omitempty"`
-	SelectionIssue    string       `json:"selectionIssue,omitempty"`
-	Snapshot          string       `json:"snapshot"`
-	Rows              []ScopeValue `json:"rows"`
-	Units             []Target     `json:"units,omitempty"`
-	Total             int          `json:"total"`
-	Page              int          `json:"page"`
-	AllPlans          bool         `json:"allPlans"`
+	HRServices        []HRServiceSelection `json:"hrServices,omitempty"`
+	InvalidSelections []string             `json:"invalidSelections,omitempty"`
+	SelectionIssue    string               `json:"selectionIssue,omitempty"`
+	Snapshot          string               `json:"snapshot"`
+	Rows              []ScopeValue         `json:"rows"`
+	Units             []Target             `json:"units,omitempty"`
+	Total             int                  `json:"total"`
+	Page              int                  `json:"page"`
+	AllPlans          bool                 `json:"allPlans"`
 }
 type ScopeDirectory func(ctx context.Context, day string, protect bool) ([]ScopeValue, error)

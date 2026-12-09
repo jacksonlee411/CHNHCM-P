@@ -97,15 +97,25 @@ func (m *manager) issueRole(role, scope, fields, config string) (access.Definiti
 	return d, nil
 }
 
-func (m *manager) checkRoleHolders(d access.Definition) error {
-	rows, err := m.tx.Query(m.ctx, `SELECT a.principal_id::text,coalesce(p.management_owner::text,''),b.scope_id::text,a.purpose,a.source,a.valid_from,a.valid_until,false,b.scope_id<>pub.scope_id,access.salary_selection_value(t.instance_id,t.salary_selection_id),access.attribution_selection_value(a.instance_id,a.attribution_selection_id)
+// Role records change at Shanghai midnight. The last covered day of an
+// exclusive grant expiry at midnight belongs to the preceding role record.
+func (m *manager) rolePeriodOverlaps(start, end string, from, until *time.Time) bool {
+	first := max(m.today, m.payrollDay(from))
+	if end != "" && end <= first {
+		return false
+	}
+	return until == nil || until.Add(-time.Nanosecond).In(foundation.Shanghai).Format(time.DateOnly) >= start
+}
+
+func (m *manager) checkRoleHolders(d access.Definition, start, end string) error {
+	rows, err := m.tx.Query(m.ctx, `SELECT a.principal_id::text,coalesce(p.management_owner::text,''),b.scope_id::text,a.purpose,a.source,a.valid_from,a.valid_until,false,b.scope_id<>pub.scope_id,access.salary_selection_value(t.instance_id,t.salary_selection_id),access.attribution_selection_value(a.instance_id,a.attribution_selection_id),`+m.serviceOriginalSQL(true)+`
  FROM access.grant_assignment a JOIN access.grant_revision b USING(instance_id,grant_id,revision)
  LEFT JOIN access.query_target t USING(instance_id,grant_id)
  JOIN access.principal p USING(instance_id,principal_id)
  JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(a.instance_id,'role',b.role_id)
  JOIN access.management_publication pub ON (pub.instance_id,pub.kind,pub.version_id)=(a.instance_id,'role',b.role_id)
  WHERE a.instance_id=$1 AND origin.definition_id=$2 AND b.operation<>'revoke' AND (a.valid_until IS NULL OR a.valid_until>clock_timestamp())
- UNION ALL SELECT m.principal_id::text,m.owner_id::text,m.scope_id::text,'','',NULL,m.valid_until,true,m.scope_id<>pub.scope_id,access.salary_selection_value(m.instance_id,m.salary_selection_id),access.attribution_selection_value(m.instance_id,m.attribution_selection_id)
+ UNION ALL SELECT m.principal_id::text,m.owner_id::text,m.scope_id::text,'','',NULL,m.valid_until,true,m.scope_id<>pub.scope_id,access.salary_selection_value(m.instance_id,m.salary_selection_id),access.attribution_selection_value(m.instance_id,m.attribution_selection_id),`+m.serviceOriginalSQL(false)+`
  FROM access.management_mandate m JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(m.instance_id,'role',m.role_id)
  JOIN access.management_publication pub ON (pub.instance_id,pub.kind,pub.version_id)=(m.instance_id,'role',m.role_id)
  WHERE m.instance_id=$1 AND origin.definition_id=$2 AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp())`, m.instance, d.DefinitionID)
@@ -119,12 +129,19 @@ func (m *manager) checkRoleHolders(d access.Definition) error {
 		var subject, owner, scope, purpose, source string
 		var from, until *time.Time
 		var mandate, personalScope bool
+		var hrService *access.HRServiceSelection
 		var attribution *access.PayrollScope
 		var payScope *access.PayScope
-		if err := rows.Scan(&subject, &owner, &scope, &purpose, &source, &from, &until, &mandate, &personalScope, &payScope, &attribution); err != nil {
+		if err := rows.Scan(&subject, &owner, &scope, &purpose, &source, &from, &until, &mandate, &personalScope, &payScope, &attribution, &hrService); err != nil {
 			return err
 		}
+		if !m.rolePeriodOverlaps(start, end, from, until) {
+			continue
+		}
 		s := m.versions[definitionKey{"scope", scope}]
+		if (intended.TargetKind == access.HRServiceScopeKind) != (hrService != nil) {
+			return invalidManagement("已有分配使用不同的 HR 服务范围，请另建角色")
+		}
 		if (intended.TargetKind == "payroll_attribution") != (attribution != nil) {
 			return invalidManagement("已有分配使用不同的计薪范围，请另建角色")
 		}
@@ -132,7 +149,7 @@ func (m *manager) checkRoleHolders(d access.Definition) error {
 		if (payScope != nil) != (app.PayDuty(d.Actions) || population) || population != (payScope != nil && payScope.PlanMode == "none") {
 			return invalidManagement("已有分配使用不同的范围方式，请另建角色")
 		}
-		terms := app.PermissionTerms{RoleDefinition: d.DefinitionID, Attribution: attribution, PayScope: payScope, Departments: m.payDepartments, Owner: owner, Actions: d.Actions, Read: field.Read, Write: field.Write, TargetKind: intended.TargetKind, TargetID: intended.TargetID, Purpose: purpose, Source: source, From: from, Until: until}
+		terms := app.PermissionTerms{RoleDefinition: d.DefinitionID, Attribution: attribution, HRService: hrService, PayScope: payScope, Departments: m.payDepartments, Owner: owner, Actions: d.Actions, Read: field.Read, Write: field.Write, TargetKind: intended.TargetKind, TargetID: intended.TargetID, Purpose: purpose, Source: source, From: from, Until: until}
 		right := "assign"
 		if mandate {
 			right = "delegate"
@@ -168,11 +185,23 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 		if in.Revision != m.roleHeads[d.DefinitionID] {
 			return "", changedManagement()
 		}
-		if err := m.checkRoleHolders(old); err != nil {
-			return "", err
-		}
 	}
 	i := slices.IndexFunc(dates, func(v access.Definition) bool { return v.RecordID == record })
+	if op == "role.delete" && i >= 0 {
+		d = dates[i]
+	}
+	var end string
+	for _, v := range dates {
+		if v.RecordID == record {
+			continue
+		}
+		if v.EffectiveOn == d.EffectiveOn {
+			return "", invalidManagement("同一角色在该日期已有记录，可更正原记录")
+		}
+		if end == "" && v.EffectiveOn > d.EffectiveOn {
+			end = v.EffectiveOn
+		}
+	}
 	if op == "role.add" {
 		if record != "" {
 			return "", invalidManagement("新增记录不接收已有记录编号")
@@ -181,7 +210,7 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 			if !m.definitionVisible(prior, "role") {
 				return "", managementDenied()
 			}
-			if err := m.checkRoleHolders(prior); err != nil {
+			if err := m.checkRoleHolders(prior, d.EffectiveOn, end); err != nil {
 				return "", err
 			}
 		}
@@ -197,23 +226,26 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 			(i+1 < len(dates) && d.EffectiveOn > dates[i+1].EffectiveOn)) {
 			return "", invalidManagement("更正后的生效日期必须在前后相邻记录之间")
 		}
+		if err := m.checkRoleHolders(dates[i], dates[i].EffectiveOn, end); err != nil {
+			return "", err
+		}
+		if op == "role.correct" && i > 0 && dates[i].EffectiveOn != d.EffectiveOn {
+			oldDay, newDay := dates[i].EffectiveOn, d.EffectiveOn
+			if err := m.checkRoleHolders(dates[i-1], min(oldDay, newDay), max(oldDay, newDay)); err != nil {
+				return "", err
+			}
+		}
 		if op == "role.delete" {
 			if i == 0 {
 				return "", invalidManagement("首条角色记录不能删除")
 			}
-			d = dates[i]
-			if err := m.checkRoleHolders(dates[i-1]); err != nil {
+			if err := m.checkRoleHolders(dates[i-1], d.EffectiveOn, end); err != nil {
 				return "", err
 			}
 		}
 	}
-	for _, v := range dates {
-		if v.RecordID != record && v.EffectiveOn == d.EffectiveOn {
-			return "", invalidManagement("同一角色在该日期已有记录，可更正原记录")
-		}
-	}
-	if d.DefinitionID != "" {
-		if err := m.checkRoleHolders(d); err != nil {
+	if d.DefinitionID != "" && op != "role.delete" {
+		if err := m.checkRoleHolders(d, d.EffectiveOn, end); err != nil {
 			return "", err
 		}
 	}

@@ -1,4 +1,5 @@
 import { PayrollScopeDetail, payrollScopeSummary } from './PayrollScopeFields';
+import { HRServiceOriginal, hrServiceSummary } from './HRServiceScopeFields';
 import { PayScopeDetail, payScopeSummary } from './PayScopeFields';
 import { Fragment, useEffect, useState } from 'react';
 import {
@@ -92,6 +93,7 @@ export function GrantTabs({ v, change }: { v: View; change: Change }) {
   );
 }
 function GrantScope({ v, g }: { v: View; g: Grant }) {
+  if (g.hrService) return hrServiceSummary(g.hrService);
   if (g.attribution) return payrollScopeSummary(g.attribution);
   if (g.payScope) {
     const summary = payScopeSummary(g.payScope);
@@ -143,6 +145,7 @@ export function GrantFacts({
         {g.readFields?.map(label).join('、') || '全部名录字段'}
       </ObjectDetailField>}
       {g.attribution && <PayrollScopeDetail scope={g.attribution}/>}
+      {g.hrService && !compact && <HRServiceOriginal selection={g.hrService}/>}
       {g.payScope && <PayScopeDetail scope={g.payScope}/>}
       {!compact && (
         <>
@@ -548,6 +551,8 @@ export function MandateFacts({
         );
       })}
       {l.attribution && <PayrollScopeDetail scope={l.attribution}/>}
+      {l.hrService && <><ObjectDetailField label="HR 服务范围">{hrServiceSummary(l.hrService)}</ObjectDetailField>
+        <HRServiceOriginal selection={l.hrService}/></>}
       {l.payScope && <PayScopeDetail scope={l.payScope}/>}
       {m.issuedAt && <ObjectDetailField label="委派生效时刻"><time dateTime={m.issuedAt}>{recordedTime(m.issuedAt)}</time></ObjectDetailField>}
       <ObjectDetailField label="职责到期">
