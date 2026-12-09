@@ -35,8 +35,11 @@ func TestHRServiceAssignmentAndDirectoryLockBothOrders(t *testing.T) {
 	if !f.ValidID(enterprise) {
 		t.Fatal("未取得本实例原企业")
 	}
-	role := func(name, kind, target, field string, actions ...string) string {
-		fields := a.Definition{Kind: "fields", Name: name + "字段", Read: []string{field}, Write: []string{field}}
+	role := func(name, kind, target, field string, write bool, actions ...string) string {
+		fields := a.Definition{Kind: "fields", Name: name + "字段", Read: []string{field}}
+		if write {
+			fields.Write = []string{field}
+		}
 		return m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
 			Version:   &a.Definition{Kind: "role", Name: name, EffectiveOn: "1900-01-01", Actions: actions},
 			NewScope:  &a.Definition{Kind: "scope", Name: name + "范围", TargetKind: kind, TargetID: target},
@@ -49,10 +52,15 @@ func TestHRServiceAssignmentAndDirectoryLockBothOrders(t *testing.T) {
 	}
 	catalogID := m.create("catalog-writer", db.instance, pass)
 	clerkID := m.create("service-clerk", db.instance, pass)
+	observerID := m.create("registration-only", db.instance, pass)
+	readerID := m.create("service-source-reader", db.instance, pass)
 	catalog, clerk := m.login("catalog-writer", pass), m.login("service-clerk", pass)
-	grant(catalogID, role("目录管理员", "enterprise", enterprise, a.HRServiceCatalogField, a.HRServiceCatalogRead, a.HRServiceCatalogMaintain), nil)
-	grant(clerkID, role("关系首次登记", "enterprise", enterprise, a.HRServiceAssignmentField, a.HRServiceObjectRegister), nil)
-	destination := role("指派指定子范围", a.HRServiceScopeKind, db.instance, a.HRServiceAssignmentField, "hrservice.assign")
+	grant(catalogID, role("目录管理员", "enterprise", enterprise, a.HRServiceCatalogField, true, a.HRServiceCatalogRead, a.HRServiceCatalogMaintain), nil)
+	registration := role("关系首次登记", "enterprise", enterprise, a.HRServiceAssignmentField, true, a.HRServiceObjectRegister)
+	grant(clerkID, registration, nil)
+	grant(observerID, registration, nil)
+	observer, reader := m.login("registration-only", pass), m.login("service-source-reader", pass)
+	destination := role("指派指定子范围", a.HRServiceScopeKind, db.instance, a.HRServiceAssignmentField, true, "hrservice.assign")
 
 	const root = "/api/v1/hr-management-catalog"
 	area := catalog.call("POST", root+"/areas", org.HRManagementCommand{
@@ -187,10 +195,58 @@ func TestHRServiceAssignmentAndDirectoryLockBothOrders(t *testing.T) {
 	if item["active"] != true || item["sourceVersion"] != assignedFirst.SourceVersion {
 		t.Fatal("被挡的目录办理改变了采用原件", item)
 	}
-	termPath := path + "?businessAt=" + day + "&assignmentId=" + x.hire["assignment"].(string)
-	fact := clerk.call("GET", termPath, nil, "", 200)["fact"].(M)
+	term := x.hire["assignment"].(string)
+	termPath := path + "?businessAt=" + day + "&assignmentId=" + term
+	for _, limited := range []*browser{observer, clerk} {
+		limited.call("GET", path+"?businessAt="+day, nil, "", 403)
+		limited.call("GET", termPath, nil, "", 403)
+		for _, entry := range []string{path, path + "?assignmentId=" + term} {
+			beforeDay := limited.call("GET", entry, nil, "", 200)
+			fact := beforeDay["fact"].(M)
+			if entry != path && len(beforeDay["termVersion"].(string)) != 64 {
+				t.Fatal("未登记任期没有独立并发令牌")
+			}
+			if fact["sourceKind"] != "unregistered" || len(beforeDay["direct"].([]any)) != 0 ||
+				beforeDay["employmentVersion"] == assigned["revision"] || len(beforeDay["employmentVersion"].(string)) != 64 {
+				t.Fatalf("仅持登记权的经办人可办理未登记对象，但不得读取已排原件或原版号：%+v", beforeDay)
+			}
+		}
+	}
+	if db.scalar("SELECT count(*) FROM staffing.hr_service_revision WHERE employment_id=$1", x.hire["employment"]) != 1 {
+		t.Fatal("成功指派与竞争重送应只留一份原件")
+	}
+
+	// Filling the still-unregistered earlier period remains possible. The
+	// first version from before the later publication is now stale.
+	today := time.Now().In(f.Shanghai).Format(time.DateOnly)
+	options := rows400(t, clerk, path+"/choices", h.HRServiceSearch{Operation: "assign", BusinessAt: today, Area: parent.ID, Page: 1})
+	hz := slices.IndexFunc(options, func(row M) bool { return row["target"].(M)["subareaId"] == closedFirst.ID })
+	if hz < 0 {
+		t.Fatal("将在未来停用的杭州今日仍应可选", options)
+	}
+	earlierTarget := options[hz]["subarea"].(M)
+	closedFirst.SourceVersion = earlierTarget["sourceVersion"].(string)
+	if earlierTarget["revision"] != closedFirst.Revision || earlierTarget["recordId"] != closedFirst.RecordID {
+		t.Fatal("安排未来停用改写了今日目录记录", earlierTarget)
+	}
+	earlier := newAssignment(closedFirst)
+	earlier.From = today
+	clerk.call("POST", path, earlier, f.NewID(), 409)
+	preparation := clerk.call("GET", path+"?businessAt="+today, nil, "", 200)
+	earlier.EmploymentVersion = preparation["employmentVersion"].(string)
+	basis := clerk.call("POST", path, earlier, f.NewID(), 200)
+	if assigned["revision"] == basis["revision"] {
+		t.Fatal("补齐较早期间覆盖了未来原件")
+	}
+	grant(readerID, role("归属资料读取", a.HRServiceScopeKind, db.instance, a.HRServiceResponsibilityField, false,
+		a.HRServiceRelationshipSourceRead, a.HRServiceAssignmentSourceRead), &a.HRServiceSelection{Area: parent, Subarea: &closedFirst})
+	fact := reader.call("GET", path+"?businessAt="+today, nil, "", 200)["fact"].(M)
+	if fact["revision"] != basis["revision"] {
+		t.Fatal("获权读者未看到今日实际采用", fact)
+	}
+	fact = reader.call("GET", termPath, nil, "", 200)["fact"].(M)
 	if fact["sourceKind"] != "employment" || fact["revision"] != assigned["revision"] || fact["subareaRevision"] != assignedFirst.Revision ||
-		db.scalar("SELECT count(*) FROM staffing.hr_service_revision WHERE employment_id=$1", x.hire["employment"]) != 1 {
-		t.Fatal("任期未沿用该唯一关系归属及目录原修订", fact)
+		db.scalar("SELECT count(*) FROM staffing.hr_service_revision WHERE employment_id=$1", x.hire["employment"]) != 2 {
+		t.Fatal("任期未按所选日沿用保留的未来归属及目录原修订", fact)
 	}
 }

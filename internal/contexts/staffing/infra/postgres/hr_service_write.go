@@ -90,11 +90,8 @@ func (s *Store) ChangeHRService(ctx context.Context, c f.Credentials, employment
 		if e = u.requireService(ctx, p, "maintain"); e != nil {
 			return e
 		}
-		expectedTerm := ""
-		if in.Assignment != "" {
-			expectedTerm = p.direct.Version
-		}
-		if p.owner.Cancelled || in.ObjectVersion != p.owner.ObjectVersion || in.EmploymentVersion != p.base.Version || in.TermVersion != expectedTerm {
+		expectedEmployment, expectedTerm := u.serviceEditVersions(p)
+		if p.owner.Cancelled || in.ObjectVersion != p.owner.ObjectVersion || in.EmploymentVersion != expectedEmployment || in.TermVersion != expectedTerm {
 			return serviceConflict()
 		}
 		change, e := directServiceCommand(in)

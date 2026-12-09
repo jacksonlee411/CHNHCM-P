@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"time"
@@ -253,6 +255,29 @@ func visitServiceChoices(ctx context.Context, dir org.HRManagementChoiceDirector
 	}
 }
 
+// An object's registration authority may prepare the currently unregistered
+// object. It may not read the publication (possibly already planned) used
+// internally for optimistic locking. Return matched, object-bound tokens for
+// empty and nonempty timelines alike, without making either original readable.
+func (u *unit) serviceEditVersions(p serviceSchedules) (employment, term string) {
+	token := func(assignment, version string) string {
+		sum := sha256.Sum256([]byte("hr-service-edit/v1/" + u.store.Instance + "/" +
+			u.guard.Principal().ID + "/" + p.owner.Employment + "/" + assignment + "/" + version))
+		return hex.EncodeToString(sum[:])
+	}
+	employment = p.base.Version
+	if p.owner.Assignment != "" {
+		term = p.direct.Version
+	}
+	if p.current.Area == "" {
+		employment = token("", employment)
+		if p.owner.Assignment != "" {
+			term = token(p.owner.Assignment, term)
+		}
+	}
+	return
+}
+
 func (u *unit) requireService(ctx context.Context, p serviceSchedules, action string) error {
 	allowed, err := u.serviceAllowed(ctx, p, action)
 	if err != nil {
@@ -294,11 +319,15 @@ func (s *Store) ViewHRService(ctx context.Context, c f.Credentials, employment, 
 		if e != nil {
 			return e
 		}
-		out.Person, out.BusinessAt = p.owner.Person, day
-		out.ObjectVersion, out.EmploymentVersion = p.owner.ObjectVersion, p.base.Version
-		if assignment != "" {
-			out.TermVersion = p.direct.Version
+		// With no current service scope, object authority only opens the
+		// unregistered preparation. A future date must not turn that authority
+		// into access to a planned record and its adopted catalog originals.
+		if p.current.Area == "" && out.Fact.SourceKind != string(d.ServiceUnregistered) {
+			return serviceDenied()
 		}
+		out.Person, out.BusinessAt = p.owner.Person, day
+		out.ObjectVersion = p.owner.ObjectVersion
+		out.EmploymentVersion, out.TermVersion = u.serviceEditVersions(p)
 		out.Direct = []st.HRServiceFact{}
 		out.Actions = []string{}
 		for _, span := range p.direct.Spans {
