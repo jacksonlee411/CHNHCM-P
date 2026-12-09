@@ -56,7 +56,7 @@ func (u *unit) awardVisibility(ctx context.Context, a *awardAdoption, history bo
 	}
 	serviceVisible := false
 	if a.service != nil && has(plan.ReadFields, "scope") {
-		serviceVisible, err = u.mayReadServiceOriginal(ctx, a, history)
+		serviceVisible, err = u.mayReadServiceOriginal(ctx, a.Term, a.Day, history)
 	}
 	return awardVisibility{service: serviceVisible, plans: plan.ReadFields, rates: rate.ReadFields, grade: grade.Allowed && has(grade.ReadFields, "name"), rateReference: reference.Allowed && has(reference.ReadFields, "gradeId")}, err
 }
@@ -155,6 +155,16 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 	values := map[string]string{"legalEntity": term.Employer, "jobFamily": term.Family, "grade": term.Grade}
 	var service *st.HRServiceFact
 	if slices.ContainsFunc(policy.Members, func(m cfg.Member) bool { return serviceDimension(m.Dimension) }) {
+		if next != nil {
+			allowed, err := u.mayReadServiceOriginal(ctx, term, day, false)
+			if err != nil {
+				return nil, err
+			}
+			if !allowed {
+				next.restricted = true
+				return nil, nil
+			}
+		}
 		fact, err := s.ServiceSources.HRServiceAt(ctx, term.Employment, term.Assignment, day)
 		if err != nil {
 			return nil, err

@@ -16,6 +16,13 @@ func serviceDimension(kind string) bool {
 	return kind == cfg.HRServiceArea || kind == cfg.HRServiceSubarea
 }
 
+func serviceChoiceName(row org.HRManagementChoice) string {
+	if row.Subarea == nil {
+		return row.Name
+	}
+	return row.ParentCode + " " + row.ParentName + " / " + row.Name
+}
+
 func (s *Store) serviceScopeMembers(ctx context.Context, u *unit, spec cfg.Scope, period f.Period) (map[cfg.Choice]cfg.Member, error) {
 	selected := make(map[cfg.Choice]org.HRManagementChoice)
 	var areas []string
@@ -49,7 +56,7 @@ func (s *Store) serviceScopeMembers(ctx context.Context, u *unit, spec cfg.Scope
 	for choice, row := range selected {
 		parts, err := s.ServiceDirectory.HRManagementCoverage(ctx, row.Target, period)
 		if err != nil {
-			if problem, ok := fault(err); ok && problem.Status == 404 {
+			if problem, ok := fault(err); ok && problem.Code == "HR_CATALOG_COVERAGE" {
 				return nil, d.Invalid("scope", "所选 HR 管理范围未覆盖完整计划期间")
 			}
 			return nil, err
@@ -66,7 +73,7 @@ func (s *Store) serviceScopeMembers(ctx context.Context, u *unit, spec cfg.Scope
 		if parts[0].Area != row.Area || (row.Subarea != nil && (parts[0].Subarea == nil || *parts[0].Subarea != original)) {
 			return nil, d.Conflict()
 		}
-		members[choice] = cfg.Member{Choice: choice, Code: row.Code, Name: row.Name, Source: original.SourceVersion, Record: original.RecordID, Revision: original.Revision}
+		members[choice] = cfg.Member{Choice: choice, Code: row.Code, Name: serviceChoiceName(row), Source: original.SourceVersion, Record: original.RecordID, Revision: original.Revision}
 	}
 	return members, nil
 }
@@ -85,11 +92,11 @@ func (s *Store) PlanServiceChoices(ctx context.Context, cred f.Credentials, day,
 		}
 		items = make([]c.ScopeMember, 0, len(rows))
 		for _, row := range rows {
-			id, name := row.Area.ID, row.Name
+			id := row.Area.ID
 			if row.Subarea != nil {
-				id, name = row.Subarea.ID, row.ParentName+" / "+row.Name
+				id = row.Subarea.ID
 			}
-			items = append(items, c.ScopeMember{Dimension: dim, ID: id, Code: row.Code, Name: name})
+			items = append(items, c.ScopeMember{Dimension: dim, ID: id, Code: row.Code, Name: serviceChoiceName(row)})
 		}
 		more = next
 		return nil

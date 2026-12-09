@@ -2,13 +2,14 @@ package postgres
 
 import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"context"
 )
 
 // The adoption belongs to the decision day. Permission to open it follows
 // the selected assignment's service responsibility on the operating day.
-func (u *unit) mayReadServiceOriginal(ctx context.Context, a *awardAdoption, history bool) (bool, error) {
-	current, err := u.store.ServiceSources.HRServiceAt(ctx, a.Term.Employment, a.Term.Assignment, u.today)
+func (u *unit) mayReadServiceOriginal(ctx context.Context, term st.PayAssignment, day string, history bool) (bool, error) {
+	current, err := u.store.ServiceSources.HRServiceAt(ctx, term.Employment, term.Assignment, u.today)
 	if err != nil {
 		if problem, ok := fault(err); ok && (problem.Code == "HR_SERVICE_OBJECT" || problem.Code == "HR_SERVICE_DATE") {
 			return false, nil
@@ -18,9 +19,9 @@ func (u *unit) mayReadServiceOriginal(ctx context.Context, a *awardAdoption, his
 	if current.Area == "" {
 		return false, nil
 	}
-	use := access.HRServiceUse{Fact: access.HRServiceFact{InstanceID: u.store.Instance, EnterpriseID: u.enterprise.ID, ObjectKind: "assignment", ObjectID: a.Term.Assignment, Day: u.today, Revision: current.Revision, AreaID: current.Area, SubareaID: current.Subarea}}
+	use := access.HRServiceUse{Fact: access.HRServiceFact{InstanceID: u.store.Instance, EnterpriseID: u.enterprise.ID, ObjectKind: "assignment", ObjectID: term.Assignment, Day: u.today, Revision: current.Revision, AreaID: current.Area, SubareaID: current.Subarea}}
 	allowed, err := access.HRServiceAllowed(ctx, u.guard, access.HRServiceAssignmentSourceRead, use)
-	if err != nil || !allowed || (!history && a.Day >= u.today) {
+	if err != nil || !allowed || (!history && day >= u.today) {
 		return allowed, err
 	}
 	return access.HRServiceAllowed(ctx, u.guard, access.HRServiceAssignmentSourceHistory, use)

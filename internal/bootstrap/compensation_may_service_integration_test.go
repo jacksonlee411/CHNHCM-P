@@ -7,6 +7,7 @@ import (
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"strings"
 	"testing"
 )
 
@@ -43,6 +44,8 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	}
 	east := directory("areas", "MAY-EAST", "华东", "")
 	city := directory("subareas", "MAY-SH", "上海", east.ID)
+	west := directory("areas", "MAY-WEST", "华西", "")
+	otherCity := directory("subareas", "MAY-SH", "上海", west.ID)
 	tree := &access.HRServiceSelection{Area: east, IncludeSubareas: true}
 	issue("原对象指派移交", access.HRServiceAssignmentField, true, nil, access.HRServiceObjectRegister, access.HRServiceObjectTransfer)
 	issue("指派移交到华东", access.HRServiceAssignmentField, true, tree, "hrservice.assign", "hrservice.transfer.in", "hrservice.transfer.out")
@@ -69,7 +72,7 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	april := admin.call("POST", payPath(p.secondary), payInput(admin, p.secondary, "2028-04-01", "ADJUST", p.a, "5000"), f.NewID(), 200)["award"].(planBody)
 	exception := assign(p.secondary, "transfer", may, end, true)
 	rows := admin.call("GET", plans210+"/service-choices?dimension=hrServiceSubarea&businessAt="+may+"&q=MAY-SH", nil, "", 200)["items"].([]any)
-	if len(rows) != 1 || rows[0].(planBody)["id"] != city.ID {
+	if len(rows) != 2 || rows[0].(planBody)["id"] != city.ID || rows[1].(planBody)["id"] != otherCity.ID || rows[0].(planBody)["name"] == rows[1].(planBody)["name"] {
 		t.Fatal(rows)
 	}
 	p.clerk.call("GET", plans210+"/service-choices?dimension=hrServiceSubarea&businessAt="+may, nil, "", 403)
@@ -112,6 +115,17 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 		receipt = admin.call("POST", plans210+"/"+plan, command210("CORRECT", receipt, "", planBody{"scope": scope()}), f.NewID(), 200)
 	}
 	correct()
+	saved := admin.call("GET", plans210+"/"+plan+"/on-date?businessAt="+may, nil, "", 200)["record"].(planBody)["scope"].(planBody)["members"].([]any)
+	childLabel := ""
+	for _, row := range saved {
+		v := row.(planBody)
+		if v["id"] == city.ID {
+			childLabel = v["name"].(string)
+		}
+	}
+	if !strings.Contains(childLabel, east.Code) || !strings.Contains(childLabel, city.Name) {
+		t.Fatal("保存的子范围缺少父范围", saved)
+	}
 	v2 := observe(false, true)
 	input := payInput(admin, p.secondary, may, "ADJUST", plan, "5500")
 	award := admin.call("POST", payPath(p.secondary), input, f.NewID(), 200)["award"].(planBody)
@@ -139,7 +153,15 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	if v := original(april); v["amount"] != "5000.00" || v["basis"].(planBody)["hrService"] != nil {
 		t.Fatal(v)
 	}
+	timeline := payPath(p.secondary) + "?selectedAwardId=" + award["awardId"].(string)
+	periods := admin.call("GET", timeline, nil, "", 200)["policyPeriods"].([]any)
+	if len(periods) < 2 || periods[0].(planBody)["endInclusive"] != "2028-05-31" {
+		t.Fatal("未反映任期例外的终点", periods)
+	}
 	p.cmd(p.root, access.ManagementCommand{Operation: "grant.revoke", Subject: admin.subject, ID: traceGrant, Revision: 1}, 200)
+	if periods = admin.call("GET", timeline, nil, "", 200)["policyPeriods"].([]any); len(periods) != 0 {
+		t.Fatal("撤归属读权后暴露了归属变动日", periods)
+	}
 	if v := original(award); v["amount"] != "5500.00" || v["basis"].(planBody)["hrService"] != nil {
 		t.Fatal("撤归属读权后应只裁去归属原件", v)
 	}
