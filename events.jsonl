@@ -92,3 +92,4 @@
 {"number":"00123","branch":"wt-dev-c","name":"allowance_hr_service_subject","purpose":"319 薪酬计划允许项与排除项在津贴发薪任期的原采用身份，随标准重算沿用原件","depends_on":["00102","00118","00121"],"status":"reserved","main":"e21faf353e8957021a88738f15f2f218e49cb4d3"}
 {"number":"00124","branch":"wt-dev-c","name":"bonus_roster_hr_service_sources","purpose":"319 按名单版本保存年度奖资格、月末逐任期的服务归属原件并重核预览","depends_on":["00103","00118","00123"],"status":"reserved","main":"e21faf353e8957021a88738f15f2f218e49cb4d3"}
 {"number":"00125","branch":"wt-dev-a","name":"analytics_hr_report_request_outcome","purpose":"CHNHCM-039 归属报告发布和导出的本人请求终态与未送达封存","depends_on":["00122"],"status":"reserved","main":"017cfdd1fca0206bd02ea8edd5716812deebeb2c"}
+{"number":"00117","branch":"wt-dev-f","name":"access_hr_service_scope","purpose":"CHNHCM-319 X03 服务目录职责、逐份范围授权及服务归属现权判定","depends_on":["00114"],"status":"merged","main":"d1ece0c0fd8b224e147a60b81e77a768a18e4399","blob":"32ce45f39d121d1e3e3d8b264f1f138165ee3f94"}
