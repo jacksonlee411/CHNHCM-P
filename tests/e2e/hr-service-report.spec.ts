@@ -41,7 +41,7 @@ async function prepare(admin: Page, steward: Page) {
     title: string,
     kind: string,
     targetId: string,
-    field: string,
+    field: string | string[],
     write: boolean,
     actions: string[],
   ) {
@@ -57,8 +57,8 @@ async function prepare(admin: Page, steward: Page) {
       newFields: {
         kind: 'fields',
         name: name + '字段',
-        readFields: [field],
-        writeFields: write ? [field] : [],
+        readFields: Array.isArray(field) ? field : [field],
+        writeFields: write ? (Array.isArray(field) ? field : [field]) : [],
       },
     });
   }
@@ -283,6 +283,42 @@ async function prepare(admin: Page, steward: Page) {
         id: granted['按日汇总'],
         revision: 1,
       });
+    },
+    useCombinedSummary: async () => {
+      const both = await role(
+        '整棵复合职责',
+        'hr_service',
+        instanceId,
+        ['serviceCount', 'serviceDetail'],
+        false,
+        [
+          'hrservice.report.summary',
+          'hrservice.report.detail',
+          'hrservice.report.bydate',
+        ],
+      );
+      await command('grant.revoke', {
+        subject: who,
+        id: granted['按日汇总'],
+        revision: 1,
+      });
+      granted['按日汇总'] = await grant(who, both, tree);
+    },
+    useSummaryAlone: async () => {
+      const counts = await role(
+        '恢复汇总职责',
+        'hr_service',
+        instanceId,
+        'serviceCount',
+        false,
+        ['hrservice.report.summary', 'hrservice.report.bydate'],
+      );
+      await command('grant.revoke', {
+        subject: who,
+        id: granted['按日汇总'],
+        revision: 1,
+      });
+      granted['按日汇总'] = await grant(who, counts, tree);
     },
     addDirectSummary: async () => {
       directSummaryRole ??= await role(
@@ -530,6 +566,7 @@ for (const factor of [1, 2]) {
             page.getByText('2 份任职，1 人', { exact: true }),
           ).toBeVisible();
           await foreground(elsewhere, page);
+          await data.useCombinedSummary();
           await data.addDirectSummary();
           await foreground(page, elsewhere);
           await page.getByLabel('人员编号或姓名').fill(noMatch);
@@ -568,6 +605,7 @@ for (const factor of [1, 2]) {
             page.getByText('0 份任职，0 人', { exact: true }),
           ).toBeVisible();
           await select(page, '服务归属', '上层及子范围');
+          await data.useSummaryAlone();
           await data.revoke('本级名单');
           await page.getByLabel('人员编号或姓名').fill(data.sample.name);
           await reportDay.fill('2028-05-');

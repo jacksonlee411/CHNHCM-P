@@ -197,61 +197,78 @@ func reference(q r.Filter) string {
 	return ""
 }
 
-// A restoration proof refers to one effective grant and, for a named
-// subdivision or a direct area, the same action and fields on its whole area.
-// Only the first hash denotes an actual grant held by this principal.
-func filterGrantProof(grant a.Grant) string {
-	grant.ID = ""
-	grant.ReadFields = slices.Clone(grant.ReadFields)
-	grant.WriteFields = slices.Clone(grant.WriteFields)
-	slices.Sort(grant.ReadFields)
-	slices.Sort(grant.WriteFields)
-	hash := func() string {
-		encoded, _ := json.Marshal(grant)
-		digest := sha256.Sum256(encoded)
-		return hex.EncodeToString(digest[:])
-	}
-	if grant.ScopeKind != a.HRServiceScopeKind || grant.HRService == nil {
-		return hash()
-	}
-	// Scope identities determine coverage. An independently issued equivalent
-	// duty may have captured a different catalog name or revision.
-	selected := a.HRServiceSelection{Area: a.HRServiceUnit{ID: grant.HRService.Area.ID}, IncludeSubareas: grant.HRService.IncludeSubareas}
-	if child := grant.HRService.Subarea; child != nil {
-		selected.Subarea = &a.HRServiceUnit{ID: child.ID}
-	}
-	grant.HRService = &selected
-	exact := hash()
-	if selected.IncludeSubareas {
-		return exact
-	}
-	selected.Subarea, selected.IncludeSubareas = nil, true
-	return exact + "." + hash()
+func filterHash(value any) string {
+	encoded, _ := json.Marshal(value)
+	digest := sha256.Sum256(encoded)
+	return hex.EncodeToString(digest[:])
 }
 
-func (u *inquiry) filterAccess(daily, byDate r.Actions) r.FilterAccess {
-	byAction := make(map[string][]string)
-	for _, grant := range u.guard.Grants() {
-		switch grant.Action {
+// X03 decides whether the complete purpose is available on each named extent.
+// Hash only that authorized extent; another field or duty on the granting role
+// does not alter the extent. Subdivisions name their whole area as a cover.
+func (u *inquiry) filterAccess(day string, rights r.Actions) (r.FilterGrants, error) {
+	named := make(map[a.HRServiceReportScope]bool)
+	other := make(map[string][]string)
+	for _, g := range u.guard.Grants() {
+		switch g.Action {
 		case summary, detail, publish, "hrservice.report.bydate", "employment.read":
-			byAction[grant.Action] = append(byAction[grant.Action], filterGrantProof(grant))
+		default:
+			continue
 		}
-	}
-	versions := func(available bool, actions ...string) []string {
-		out := []string{}
-		if !available {
-			return out
+		if g.ScopeKind == a.HRServiceScopeKind && g.HRService != nil {
+			scope := a.HRServiceReportScope{InstanceID: u.instance, EnterpriseID: u.enterprise, ReportDay: day,
+				Kind: a.HRServiceScopeKind, ScopeID: g.HRService.Area.ID, IncludeSubareas: g.HRService.IncludeSubareas}
+			if g.HRService.Subarea != nil {
+				scope.SubareaID = g.HRService.Subarea.ID
+			}
+			named[scope] = true
+			continue
 		}
-		for _, action := range actions {
-			out = append(out, byAction[action]...)
+		g.ID = ""
+		g.ReadFields = slices.Sorted(slices.Values(g.ReadFields))
+		g.WriteFields = slices.Sorted(slices.Values(g.WriteFields))
+		other[g.Action] = append(other[g.Action], filterHash(g))
+	}
+	var out r.FilterGrants
+	for _, use := range []struct {
+		action    string
+		available bool
+		result    *[]string
+	}{
+		{summary, rights.Summary, &out.Summary}, {detail, rights.Detail, &out.Detail}, {publish, rights.Publish, &out.Publish},
+	} {
+		proofs := []string{}
+		if use.available {
+			if day == "" {
+				proofs = append(proofs, other["employment.read"]...)
+				proofs = append(proofs, other[use.action]...)
+				if use.action == publish {
+					proofs = append(proofs, other[summary]...)
+				}
+			}
+			for scope := range named {
+				ok, err := a.HRServiceReportScopeAllowed(u.ctx, u.guard, use.action, scope)
+				if err != nil {
+					return out, err
+				}
+				if !ok {
+					continue
+				}
+				// The scope has just been authorized for this mode and requested
+				// day. A date edit can retain the same still-authorized extent.
+				scope.ReportDay = ""
+				exact := filterHash(scope)
+				if !scope.IncludeSubareas {
+					scope.SubareaID, scope.IncludeSubareas = "", true
+					exact += "." + filterHash(scope)
+				}
+				proofs = append(proofs, exact)
+			}
 		}
-		slices.Sort(out)
-		return slices.Compact(out)
+		slices.Sort(proofs)
+		*use.result = slices.Compact(proofs)
 	}
-	mode := func(basis string, rights r.Actions) r.FilterGrants {
-		return r.FilterGrants{Summary: versions(rights.Summary, basis, summary), Detail: versions(rights.Detail, basis, detail), Publish: versions(rights.Publish, basis, publish, summary)}
-	}
-	return r.FilterAccess{Daily: mode("employment.read", daily), ByDate: mode("hrservice.report.bydate", byDate)}
+	return out, nil
 }
 
 func (s *Store) Entry(ctx context.Context, c f.Credentials, day string) (r.Entry, error) {
@@ -278,8 +295,11 @@ func (s *Store) Entry(ctx context.Context, c f.Credentials, day string) (r.Entry
 				}
 			}
 		}
-		out.FilterAccess = u.filterAccess(out.Daily, out.ByDate)
-		return out, nil
+		out.FilterAccess.Daily, err = u.filterAccess("", out.Daily)
+		if err == nil {
+			out.FilterAccess.ByDate, err = u.filterAccess(day, out.ByDate)
+		}
+		return out, err
 	})
 }
 

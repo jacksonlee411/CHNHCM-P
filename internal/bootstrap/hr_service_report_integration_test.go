@@ -126,6 +126,14 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	dlRole := role("报告下载", a.HRServiceScopeKind, db.instance, "serviceDownload", false, "hrservice.report.download")
 	directID := m.create("report-direct", db.instance, pass)
 	wideID := m.create("report-tree", db.instance, pass)
+	multiID := m.create("report-tree-combined", db.instance, pass)
+	multiRole := m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
+		Version:   &a.Definition{Kind: "role", Name: "整棵汇总和名单", EffectiveOn: "1900-01-01", Actions: []string{"hrservice.report.summary", "hrservice.report.bydate", "hrservice.report.detail"}},
+		NewScope:  &a.Definition{Kind: "scope", Name: "整棵汇总名单范围", TargetKind: a.HRServiceScopeKind, TargetID: db.instance},
+		NewFields: &a.Definition{Kind: "fields", Name: "汇总与名单字段", Read: []string{"serviceCount", "serviceDetail"}}}, 200)["target"].(string)
+	grant(multiID, multiRole, &tree)
+	multi := m.login("report-tree-combined", pass)
+
 	grant(directID, sumRole, &east)
 	treeGrant := grant(wideID, sumRole, &tree)
 	grant(wideID, sumRole, &hq)
@@ -162,28 +170,33 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 		entry := user.call("GET", base+"/context?reportDay="+day(10), nil, "", 200)
 		return entry["filterAccess"].(M)["bydate"].(M)["summary"].([]any)
 	}
-	extra := grant(wideID, sumRole, &east)
-	originalProofs := filterProofs(wide)
-	revoke(wideID, extra)
-	currentProofs := filterProofs(wide)
-	held := map[string]bool{}
-	for _, value := range currentProofs {
-		exact, _, _ := strings.Cut(value.(string), ".")
-		held[exact] = true
-	}
-	usedBroaderProof := false
-	for _, value := range originalProofs {
-		exact, broader, _ := strings.Cut(value.(string), ".")
-		if held[exact] {
-			continue
+	for _, clerk := range []struct {
+		id   string
+		user *browser
+	}{{wideID, wide}, {multiID, multi}} {
+		extra := grant(clerk.id, sumRole, &east)
+		originalProofs := filterProofs(clerk.user)
+		revoke(clerk.id, extra)
+		currentProofs := filterProofs(clerk.user)
+		held := map[string]bool{}
+		for _, value := range currentProofs {
+			exact, _, _ := strings.Cut(value.(string), ".")
+			held[exact] = true
 		}
-		if !held[broader] {
-			t.Fatal("本级重复职责撤销后，同用途的整棵范围没有覆盖原筛选")
+		usedBroaderProof := false
+		for _, value := range originalProofs {
+			exact, broader, _ := strings.Cut(value.(string), ".")
+			if held[exact] {
+				continue
+			}
+			if !held[broader] {
+				t.Fatal("本级重复职责撤销后，同用途的整棵范围没有覆盖原筛选")
+			}
+			usedBroaderProof = true
 		}
-		usedBroaderProof = true
-	}
-	if !usedBroaderProof {
-		t.Fatal("用例没有经过撤去本级、保留整棵的判定")
+		if !usedBroaderProof {
+			t.Fatal("用例没有经过撤去本级、保留整棵的判定")
+		}
 	}
 	for _, route := range []string{"/query", "/members"} {
 		if got := wide.call("POST", base+route, emptyEast, "", 200); got["filterCovered"] != true {
