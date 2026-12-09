@@ -35884,6 +35884,46 @@
         ]
       },
       {
+        "path": "docs/verification/319-m09-pay-source-reads.md",
+        "related_documents": [
+          "CHNHCM-319",
+          "CHNHCM-216",
+          "CHNHCM-211",
+          "CHNHCM-028"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-09",
+        "base_commit": "cc7505af382e052b9fde3938b89e2a94d454c1b1",
+        "working_tree": "clean",
+        "change_description": "M09 在 F 的公开制度原件判权上接入计划、薪标、定薪和回执。",
+        "environment": "X1 Carbon；独立工作树、临时 PostgreSQL 18.6 和合成具名账号。",
+        "scope": "逐计划、薪标与职级字段授权，任期内核定、撤回与原回执。",
+        "purpose": "acceptance",
+        "conclusion": "具名来源、旧停用修订及办理回执实库通过，两视口正常菜单通过。4519 的四月原行沿 #126 接续。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "隔离 PostgreSQL 核对 FIRST、ADJUST、撤回、历史和同键重送。",
+            "result": "passed",
+            "evidence": "docs/verification/319-m09-pay-source-reads.md"
+          },
+          {
+            "check": "桌面 100% 与原生 200% 从正常菜单打开指定计划与薪标，撤权后复读原书签。",
+            "result": "passed",
+            "evidence": "docs/verification/319-m09-pay-source-reads.md"
+          },
+          {
+            "check": "4519 同一兼岗的四月原工资行及下发、采用的独立原号。",
+            "result": "not_run",
+            "evidence": "docs/verification/319-m09-pay-source-reads.md"
+          }
+        ],
+        "limitations": [
+          "隔离用例的 8,000.00 和 8,500.00 元属于合成兼岗，4519 原址使用 #126 的工资样本。"
+        ]
+      },
+      {
         "path": "docs/verification/319-hr-service-access.md",
         "related_documents": [
           "CHNHCM-319",
