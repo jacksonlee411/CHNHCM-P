@@ -175,7 +175,7 @@ func TestHRServiceTransferAtomicityAndOriginalReads(t *testing.T) {
 	}
 	// Remove the ordinary term read. A relationship clerk can still reach a
 	// recognized person and sign the first contract on the relationship.
-	x.h.policy("UPDATE access.employment_grant SET person_id=$2 WHERE principal_id=$1 AND action='read'", b.subject, f.NewID())
+	x.h.policy("DELETE FROM access.fixture_employment_grant WHERE principal_id=$1 AND action='read'", b.subject)
 	b.call("GET", "/api/v1/assignments/"+term+"?businessAt="+today, nil, "", 403)
 	contracts := "/api/v1/employments/" + relation + "/contracts"
 	v := b.call("GET", contracts, nil, "", 200)

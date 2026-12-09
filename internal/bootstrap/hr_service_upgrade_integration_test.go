@@ -33,6 +33,9 @@ func TestHRServiceUpgradeKeepsUnregisteredOriginals(t *testing.T) {
 	db := restoreStaffingRelease(t, dir, "hr_service_legacy", old.Instance, 114)
 	ctx := t.Context()
 	must(t, bootstrap.Migrate(ctx, db.admin, migrations.Files))
+	// pg_restore creates fresh tables. Rebuild the optimizer statistics on the
+	// restored copy before timing the ordinary authorization and contract reads.
+	db.exec("ANALYZE")
 	b := db.login("admin", old.Password)
 	endpoint := "/api/v1/assignments/" + old.Term + "/contracts"
 	v := b.call("GET", endpoint+"?businessAt=2027-05-01", nil, "", 200)

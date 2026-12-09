@@ -19,11 +19,12 @@ type HRServiceCommand struct {
 	From              string `json:"from,omitempty"`
 	LastDay           string `json:"lastDay,omitempty"`
 	FirstInherited    string `json:"firstInherited,omitempty"`
-	org.HRManagementTarget
-	AreaSource      string `json:"areaSource,omitempty"`
-	SubareaSource   string `json:"subareaSource,omitempty"`
-	AreaRevision    string `json:"areaRevision,omitempty"`
-	SubareaRevision string `json:"subareaRevision,omitempty"`
+	AreaID            string `json:"areaId,omitempty"`
+	SubareaID         string `json:"subareaId,omitempty"`
+	AreaSource        string `json:"areaSource,omitempty"`
+	SubareaSource     string `json:"subareaSource,omitempty"`
+	AreaRevision      string `json:"areaRevision,omitempty"`
+	SubareaRevision   string `json:"subareaRevision,omitempty"`
 }
 
 type HRServiceReceipt struct {
