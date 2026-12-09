@@ -900,6 +900,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (86=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate') AND tgname='population_mandate' AND tgenabled='O')
           AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (115=ANY(versions))=(to_regclass('organization.department_management_period') IS NOT NULL)
+          AND (115=ANY(versions))=(to_regprocedure('organization.department_management_bu_at(uuid,uuid,date,uuid)') IS NOT NULL)
           AND NOT EXISTS(SELECT FROM unnest(ARRAY['department_management_cutover','department_management_policy']) name
               WHERE (115=ANY(versions))<>(to_regclass('organization.'||name) IS NOT NULL)
                  OR (115=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.'||name)

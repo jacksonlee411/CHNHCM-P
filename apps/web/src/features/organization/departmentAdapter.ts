@@ -13,8 +13,8 @@ export const DEPARTMENT_PATH = '/settings/organization/departments';
 const changes = (c?: DataFields): Models['DepartmentChangesInput'] | undefined => c && ({ name: c.name ?? undefined, shortName: c.shortName, managementBuId: c.managementBuId ?? undefined, parentDepartmentId: c.parentDepartmentId });
 const result = (r: Models['DepartmentResult']): Result => ({ ...r, objectId: r.departmentId });
 const record = <T extends Partial<Models['DepartmentRecord']>>(r: T) => {
-  const { shortName, managementBuId, parentDepartmentId, managementBu, parentDepartment, ...metadata } = r;
-  return { ...metadata, values: { name: r.name, shortName, managementBuId, parentDepartmentId }, references: { managementBuId: managementBu, parentDepartmentId: parentDepartment } };
+  const { shortName, managementBuId, managementMode, parentDepartmentId, managementBu, parentDepartment, ...metadata } = r;
+  return { ...metadata, values: { name: r.name, shortName, managementBuId, managementMode, parentDepartmentId }, references: { managementBuId: managementBu, parentDepartmentId: parentDepartment } };
 };
 const list = (v: Models['DepartmentList']) => ({ ...v, items: v.items.map(r => ({ ...r, values: { shortName: r.shortName }, references: { managementBuId: r.managementBu }, secondary: createElement(DepartmentPath, { path: r.path }) })) });
 const detail = (d: Models['DepartmentDetail']) => ({ ...d, id: d.departmentId,

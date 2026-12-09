@@ -1,12 +1,12 @@
 , scoped AS NOT MATERIALIZED (
  SELECT department_id,code,(segment).q_name,(segment).q_name_key,(segment).q_short_key,
-  (segment).q_bu,(segment).q_date,(segment).q_state,(segment).q_code_key,(segment).q_path_date,
-   organization.q131_set(($4::jsonb)->'allowed',(segment).q_bu,department_id) AS allowed,
-   organization.q131_set(($4::jsonb)->'fields'->'code',(segment).q_bu,department_id) AS code_ok,
-   organization.q131_set(($4::jsonb)->'fields'->'name',(segment).q_bu,department_id) AS name_ok,
-   organization.q131_set(($4::jsonb)->'fields'->'departmentPath',(segment).q_bu,department_id)
-    AND organization.q131_set(($4::jsonb)->'fields'->'effectiveDate',(segment).q_bu,department_id)
-    AND organization.q131_set(($4::jsonb)->'fields'->'status',(segment).q_bu,department_id) AS path_ok
+  management_bu AS q_bu,(segment).q_date,(segment).q_state,(segment).q_code_key,(segment).q_path_date,
+   organization.q131_set(($4::jsonb)->'allowed',management_bu,department_id) AS allowed,
+   organization.q131_set(($4::jsonb)->'fields'->'code',management_bu,department_id) AS code_ok,
+   organization.q131_set(($4::jsonb)->'fields'->'name',management_bu,department_id) AS name_ok,
+   organization.q131_set(($4::jsonb)->'fields'->'departmentPath',management_bu,department_id)
+    AND organization.q131_set(($4::jsonb)->'fields'->'effectiveDate',management_bu,department_id)
+    AND organization.q131_set(($4::jsonb)->'fields'->'status',management_bu,department_id) AS path_ok
  FROM checked c
  WHERE (segment).span @> $3::date
  AND (NOT coalesce((($5::jsonb)->>'scopeSparse')::boolean,false) OR c.department_id=ANY(ARRAY(SELECT jsonb_array_elements_text(($5::jsonb)->'scopeCandidates')::uuid)))

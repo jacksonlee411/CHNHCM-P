@@ -46,7 +46,9 @@ func recordedManagementIntervals(rows []Record) []managementInterval {
 // starts or stops inheriting later changes. Only identical effective policies
 // and identical relation edges permit a write to omit reverse dependencies.
 func RequiresRelationClosure(before Timeline, rows []Record) bool {
-	return Plan(before, rows).Changed ||
+	// The inherited projection can acquire a new specifying revision even
+	// when the edited record keeps both its parent and its BU.
+	return len(before.Management) != 0 || Plan(before, rows).Changed ||
 		!slices.Equal(recordedManagementIntervals(before.Records), recordedManagementIntervals(rows))
 }
 

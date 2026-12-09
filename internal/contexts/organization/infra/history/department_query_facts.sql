@@ -1,8 +1,13 @@
 -- Query only the facts needed by this read. Go's transactional writer and
 -- storage constraints own index consistency; this is not an enterprise audit.
-WITH RECURSIVE checked AS NOT MATERIALIZED (
+WITH RECURSIVE uses_management_periods AS MATERIALIZED (
+ SELECT EXISTS(SELECT 1 FROM organization.department_management_cutover WHERE instance_id=$1) enabled
+), checked AS NOT MATERIALIZED (
  SELECT d.instance_id,d.enterprise_id,d.department_id,d.code,d.first_record_id,
-        d.head_source_id,h.head_source_id AS relation_head,s AS segment
+        d.head_source_id,h.head_source_id AS relation_head,s AS segment,
+        CASE WHEN (SELECT enabled FROM uses_management_periods) THEN
+          organization.department_management_bu_at(d.instance_id,d.department_id,coalesce(s.q_path_date,$3::date),s.q_bu)
+          ELSE s.q_bu END AS management_bu
  FROM organization.department d
  LEFT JOIN organization.department_hierarchy_relation h
   ON (h.instance_id,h.enterprise_id,h.department_id)=(d.instance_id,d.enterprise_id,d.department_id)
@@ -11,7 +16,7 @@ WITH RECURSIVE checked AS NOT MATERIALIZED (
  WHERE d.instance_id=$1 AND d.enterprise_id=$2
 )
 , tree_scope_root AS MATERIALIZED (
- SELECT department_id,(segment).q_parent AS parent,(segment).q_bu AS bu,(segment).q_path_date AS path_day,code FROM checked
+ SELECT department_id,(segment).q_parent AS parent,management_bu AS bu,(segment).q_path_date AS path_day,code FROM checked
  WHERE department_id=nullif(($5::jsonb)->>'scope','')::uuid
  AND (segment).span @> $3::date AND (segment).q_state='active'
 ), tree_scope_current AS MATERIALIZED (
@@ -46,7 +51,7 @@ WITH RECURSIVE checked AS NOT MATERIALIZED (
  SELECT b.id FROM tree_scope_branch b JOIN checked c ON c.department_id=b.id
  AND (c.segment).span @> $3::date AND (c.segment).q_state='active'
  WHERE NOT (($5::jsonb)->>'scopeReferencesComplete')::boolean
- AND organization.q131_set(($4::jsonb)->'allowed',(c.segment).q_bu,b.id))
+ AND organization.q131_set(($4::jsonb)->'allowed',c.management_bu,b.id))
  UNION
  SELECT (c.segment).q_parent FROM tree_scope_required p JOIN checked c ON c.department_id=p.id
  AND (c.segment).span @> $3::date AND (c.segment).q_state='active'
@@ -61,8 +66,8 @@ WITH RECURSIVE checked AS NOT MATERIALIZED (
  AND (c.segment).span @> $3::date AND (c.segment).q_state='active' WHERE c.department_id IS NULL) THEN -2
  WHEN EXISTS(SELECT 1 FROM tree_scope_required r JOIN checked c ON c.department_id=r.id
  AND (c.segment).span @> $3::date AND (c.segment).q_state='active' WHERE
- NOT organization.q131_set(($5::jsonb)->'scopeReference'->'allowed',(c.segment).q_bu,c.department_id)
- OR NOT organization.q131_set(($5::jsonb)->'scopeReference'->'fields'->'code',(c.segment).q_bu,c.department_id)
- OR NOT organization.q131_set(($5::jsonb)->'scopeReference'->'fields'->'name',(c.segment).q_bu,c.department_id)) THEN 1
+ NOT organization.q131_set(($5::jsonb)->'scopeReference'->'allowed',c.management_bu,c.department_id)
+ OR NOT organization.q131_set(($5::jsonb)->'scopeReference'->'fields'->'code',c.management_bu,c.department_id)
+ OR NOT organization.q131_set(($5::jsonb)->'scopeReference'->'fields'->'name',c.management_bu,c.department_id)) THEN 1
  ELSE 0 END AS problem
 )

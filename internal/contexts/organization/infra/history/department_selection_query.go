@@ -301,7 +301,7 @@ func (decoder *selectionDecoder) material(m *selectionMaterial) ([]byte, error) 
 // A narrow source segment contains the relation identities needed by path
 // versions. Decode it once; do not rebuild query columns or storage seals.
 func (decoder *selectionDecoder) boundDepartment(ctx context.Context, p access.ReadPlan, m selectionMaterial, out *app.QueryCapture) error {
-	if len(m.meta) != 7 {
+	if len(m.meta) != 8 {
 		return queryUnavailable()
 	}
 	for _, value := range m.meta {
@@ -326,6 +326,9 @@ func (decoder *selectionDecoder) boundDepartment(ctx context.Context, p access.R
 		return queryUnavailable()
 	}
 	t.Code = code
+	if err := setCapturedDepartmentManagement(&t, day, m.meta[7].String); err != nil {
+		return errors.Join(queryUnavailable(), err)
+	}
 	snapshot := out.ByDay[day]
 	snapshot.Departments = append(snapshot.Departments, t)
 	out.ByDay[day] = snapshot

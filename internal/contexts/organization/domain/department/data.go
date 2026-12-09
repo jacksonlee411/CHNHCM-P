@@ -28,6 +28,15 @@ type Data struct {
 type Patch map[string]*string
 type Policy struct{ historicalName bool }
 
+// Choosing a BU on a converted record is an explicit designation. Legacy
+// records continue to interpret the field as the originally recorded BU.
+func (v *Data) specifyBU(id string) {
+	v.BU = id
+	if v.ManagementMode != "" {
+		v.ManagementMode = ManagementDesignated
+	}
+}
+
 var Kernel = dated.Kernel[Data, Patch]{Policy: Policy{}}
 
 // HistoricalNameKernel is only for an independently verified historical input.
@@ -116,7 +125,7 @@ func (p Policy) Apply(d Data, patch *Patch) (Data, error) {
 			if v == nil {
 				return d, Fault("M02_INVALID_INPUT", "changes.managementBuId", "管理业务单元不能为空")
 			}
-			d.BU = s
+			d.specifyBU(s)
 		case "parentDepartmentId":
 			d.Parent = s
 		default:

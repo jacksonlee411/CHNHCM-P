@@ -196,6 +196,12 @@ func (u *departmentUnit) Persist(ctx context.Context, w app.Write) (org.Departme
 	}); e != nil {
 		return org.DepartmentResult{}, e
 	}
+	if len(w.Before.Management) != 0 {
+		if err := u.publishDepartmentManagement(ctx, w); err != nil {
+			return org.DepartmentResult{}, err
+		}
+		return w.Terminal.Result, nil
+	}
 	// Only this exact newly published source can reuse the already validated
 	// write facts and locked dependencies for response projection. The policy
 	// guard and dependency locks remain held through COMMIT; a failed savepoint
