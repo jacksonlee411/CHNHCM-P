@@ -40,10 +40,13 @@ type HRManagementChoiceQuery struct {
 	Page       int
 }
 
+// Code and Name describe the selected entry. A child also carries its
+// parent's code and name from the same business day as the Area original.
 type HRManagementChoice struct {
 	Target     HRManagementTarget    `json:"target"`
 	Code       string                `json:"code"`
 	Name       string                `json:"name"`
+	ParentCode string                `json:"parentCode,omitempty"`
 	ParentName string                `json:"parentName,omitempty"`
 	Area       HRManagementOriginal  `json:"area"`
 	Subarea    *HRManagementOriginal `json:"subarea,omitempty"`
