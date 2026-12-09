@@ -123,12 +123,12 @@ func (v awardVisibility) project(adoption *awardAdoption) *c.PayBasis {
 }
 
 func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment, day, id string, write bool) (*awardAdoption, error) {
-	return s.awardBasisAt(ctx, u, term, day, id, write, nil)
+	return s.awardBasisAt(ctx, u, term, day, id, write, nil, nil)
 }
 
 // next collects the first future boundary of the sources actually consulted, including
 // an inactive source's next start. The write path only resolves its decision day.
-func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment, day, id string, write bool, next *policyWindow) (*awardAdoption, error) {
+func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment, day, id string, write bool, next *policyWindow, pending *bool) (*awardAdoption, error) {
 	if !term.Active || term.Grade == "" {
 		return nil, nil
 	}
@@ -152,28 +152,20 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 	if e != nil {
 		return nil, e
 	}
-	values := map[string]string{"legalEntity": term.Employer, "jobFamily": term.Family, "grade": term.Grade}
-	var service *st.HRServiceFact
-	if slices.ContainsFunc(policy.Members, func(m cfg.Member) bool { return serviceDimension(m.Dimension) }) {
-		if next != nil {
-			allowed, err := u.mayReadServiceOriginal(ctx, term, day, false)
-			if err != nil {
-				return nil, err
-			}
-			if !allowed {
-				next.restricted = true
-				return nil, nil
-			}
+	values, service, e := s.planFactsAt(ctx, policy, term, day)
+	if e != nil {
+		return nil, e
+	}
+	if service != nil && next != nil {
+		allowed, e := u.mayReadServiceOriginal(ctx, term, day, false)
+		if e != nil {
+			return nil, e
 		}
-		fact, err := s.ServiceSources.HRServiceAt(ctx, term.Employment, term.Assignment, day)
-		if err != nil {
-			return nil, err
+		if !allowed {
+			next.restricted = true
+			return nil, nil
 		}
-		service = &fact
-		values[cfg.HRServiceArea], values[cfg.HRServiceSubarea] = fact.Area, fact.Subarea
-		if next != nil {
-			cutPeriod(&next.Period, fact.Until)
-		}
+		cutPeriod(&next.Period, service.Until)
 	}
 	used := map[string]bool{"grade": true}
 	for _, m := range policy.Members {
@@ -181,7 +173,9 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 			used[m.Dimension] = true
 		}
 	}
-	if s.Scopes.Evaluate(policy, values).Status != "ELIGIBLE" {
+	decision := s.Scopes.Evaluate(policy, values)
+	needsInfo := decision.Status == "NEEDS_INFO" && pending != nil
+	if decision.Status != "ELIGIBLE" && !needsInfo {
 		return nil, nil
 	}
 	var rr d.Record[d.RateTerms]
@@ -287,6 +281,23 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 	if e != nil {
 		return nil, e
 	}
+	if needsInfo {
+		// An unavailable source must not reveal even that this plan was close to matching.
+		v, err := u.awardVisibility(ctx, &adoption, false)
+		if err != nil {
+			return nil, err
+		}
+		if v.canChoose(adoption.Frequency) {
+			view, err := s.scopeView(ctx, u, policy, false)
+			if err != nil {
+				return nil, err
+			}
+			if !view.Restricted {
+				*pending = true
+			}
+		}
+		return nil, nil
+	}
 	for _, row := range pr.Data.Components {
 		if rr.ID != "" && (row.Nature == "BONUS" || row.Nature == "PERFORMANCE") && row.Method == "PERCENT" && row.Currency == basic.Currency && row.Frequency == "YEAR" && basic.Frequency == "YEAR" {
 			amount, ok := d.TargetQuote(pr.Data.Components, row.ID, term.Grade, func(link d.RateLink) (string, bool) {
@@ -334,7 +345,7 @@ const activePlanIDsAt = `SELECT p.plan_id::text
  WHERE p.instance_id=$1 AND h.enterprise_id=$2 AND p.active AND p.valid_period @> $3::date
  ORDER BY h.id`
 
-func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignment, day, action string, rights access.BasePayRights) ([]c.PayBasis, error) {
+func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignment, day, action, requestedPlan string, rights access.BasePayRights, pending *bool) ([]c.PayBasis, error) {
 	out := []c.PayBasis{}
 	if !term.Active || term.Grade == "" || !rights.MayWrite(action, true, awardCandidateFields(action)...) {
 		return out, nil
@@ -363,7 +374,11 @@ func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignm
 		return nil, e
 	}
 	for _, id := range ids {
-		adopt, e := s.resolveAward(ctx, u, term, day, id, false)
+		var missing *bool
+		if requestedPlan == "" || id == requestedPlan {
+			missing = pending
+		}
+		adopt, e := s.awardBasisAt(ctx, u, term, day, id, false, nil, missing)
 		if e != nil {
 			return nil, e
 		}

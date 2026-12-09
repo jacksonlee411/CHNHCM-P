@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Frame } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
 import { open } from './bu-support';
+import { bootstrap, login, loginName } from './access-manager-support';
 import { lazyCredentials } from './credentials.mjs';
 import { withPolicy } from './grants';
 import { enter308, namedMenu308, seed308 } from './staffing308-support';
@@ -1281,7 +1282,7 @@ for (const zoomed of [false, true]) {
 }
 
 for (const scale of [1, 2]) {
-  test(`319 五月计划按生效日选择直接范围和子范围 ${scale * 100}%`, async () => {
+  test(`319 五月计划按生效日选择直接范围和子范围 ${scale * 100}%`, async ({ page: manager }) => {
     test.setTimeout(150_000);
     const browser = await nativeZoomBrowser(true, 1440);
     const page = browser.page;
@@ -1291,12 +1292,14 @@ for (const scale of [1, 2]) {
       await browser.setZoom(scale);
       await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
         .toEqual([1440 / scale, 900 / scale, scale]);
+      bootstrap();
+      await login(manager, loginName);
       const session = await (await page.request.get('/api/v1/session')).json();
-      const roles = await (await page.request.get('/api/v1/access/roles')).json();
+      const roles = await (await manager.request.get('/api/v1/access/roles')).json();
       const enterprise = roles.targets.find((v: {kind: string}) => v.kind === 'enterprise');
       const tag = randomUUID().slice(0, 8).toUpperCase();
       async function command(operation: string, input: object) {
-        return post(page, '/api/v1/access/commands', { instanceId: session.instanceId, requestId: randomUUID(), operation, ...input });
+        return post(manager, '/api/v1/access/commands', { instanceId: session.instanceId, requestId: randomUUID(), operation, ...input });
       }
       for (const [action, write] of [['read', false], ['maintain', true]] as const) {
         const name = '目录 ' + action + tag;
@@ -1336,6 +1339,7 @@ for (const scale of [1, 2]) {
       const details = await (await page.request.get(base+'/'+receipt.objectId+'/history?sourceVersion='+receipt.sourceVersion)).json();
       expect(JSON.stringify(details)).toContain(parent.revision);
       await button(page,'核对资格').click();
+      await page.getByLabel('资格核对日期').fill(day);
       await choose('HR管理子范围',childCode);
       await expect(page.locator('section[aria-label="核对资格"]').getByRole('status')).toContainText('不符合资格');
       await expect(page.locator('section[aria-label="核对资格"]').getByRole('status')).toContainText('上海'+tag);

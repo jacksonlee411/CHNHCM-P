@@ -287,7 +287,8 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			out.CandidatePage = 1
 			return nil
 		}
-		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, action, rights); e != nil {
+		var pending bool
+		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, action, query.Plan, rights, &pending); e != nil {
 			return e
 		}
 		out.CandidateCount = len(out.Candidates)
@@ -305,6 +306,8 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			out.Message = "该日无有效任职"
 		case term.Grade == "":
 			out.Message = "该任期缺少实际职级，请按任用依据补记后重读"
+		case pending && (out.CandidateCount == 0 || query.Plan != ""):
+			out.Message = "该任期的计划资格资料待补，请补齐后重读"
 		case policyID != "":
 			current, e := s.resolveAward(ctx, u, term, day, policyID, false)
 			if e != nil {

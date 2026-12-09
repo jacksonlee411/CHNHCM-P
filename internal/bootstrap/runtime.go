@@ -550,11 +550,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[116,117,118,119,120,121]::bigint[]
-          OR ($1 AND ARRAY(SELECT v FROM unnest(versions) v WHERE v<>ALL(ARRAY[116,117,118,119,120,121]::bigint[]) ORDER BY v)=ARRAY(SELECT generate_series(1,114)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[116,117,118,119,120,121,123]::bigint[]
+          OR ($1 AND ARRAY(SELECT v FROM unnest(versions) v WHERE v<>ALL(ARRAY[116,117,118,119,120,121,123]::bigint[]) ORDER BY v)=ARRAY(SELECT generate_series(1,114)::bigint)
               AND (NOT 119=ANY(versions) OR 116=ANY(versions))
               AND (NOT 120=ANY(versions) OR 117=ANY(versions))
-              AND (NOT 121=ANY(versions) OR 118=ANY(versions)))
+              AND (NOT 121=ANY(versions) OR 118=ANY(versions))
+              AND (NOT 123=ANY(versions) OR 121=ANY(versions)))
           OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint), ARRAY(SELECT generate_series(1,114)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
@@ -908,6 +909,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (119=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_request_closure') AND tgname='immutable_hr_management_request_closure' AND tgenabled='O')
           AND (116=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_member') AND tgname='seal_hr_management_member' AND tgenabled='O')
           AND (114=ANY(versions))=(to_regprocedure('access.valid_pre_group_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (123=ANY(versions))=(to_regclass('compensation.allowance_hr_service_subject') IS NOT NULL)
+          AND (123=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('compensation.allowance_hr_service_subject')
+            AND tgname='immutable_allowance_hr_service' AND tgtype=27 AND tgenabled='O')
           AND (121=ANY(versions))=(to_regclass('compensation.award_hr_service_adoption') IS NOT NULL)
           AND (121=ANY(versions))=EXISTS(SELECT FROM pg_proc WHERE pronamespace=to_regnamespace('compensation') AND proname='award_hr_service_original')
           AND (121=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('compensation.award_hr_service_adoption')

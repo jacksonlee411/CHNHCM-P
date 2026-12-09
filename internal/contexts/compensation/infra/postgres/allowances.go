@@ -18,11 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func allowanceSubjects(term st.PayAssignment) map[string]string {
-	return map[string]string{"legalEntity": term.Employer, "jobFamily": term.Family, "grade": term.Grade}
-}
-
-func (s *Store) allowanceChoices(ctx context.Context, u *unit, plan app.PlanState, day string, subjects map[string]string) ([]c.AllowanceChoice, error) {
+func (s *Store) allowanceChoices(ctx context.Context, u *unit, plan app.PlanState, day string, subjects map[string]string, term *st.PayAssignment) ([]c.AllowanceChoice, error) {
 	i := plan.Records.At(day)
 	if i < 0 || !plan.Records[i].Active {
 		return nil, nil
@@ -31,6 +27,12 @@ func (s *Store) allowanceChoices(ctx context.Context, u *unit, plan app.PlanStat
 	scope, e := s.Scopes.ReadPlanScope(ctx, u.enterprise.ID, plan.ID, r.Data.ScopeVersion)
 	if e != nil {
 		return nil, e
+	}
+	if term != nil {
+		subjects, _, e = s.planFactsAt(ctx, scope, *term, day)
+		if e != nil {
+			return nil, e
+		}
 	}
 	if s.Scopes.Evaluate(scope, subjects).Status != "ELIGIBLE" {
 		return nil, nil
@@ -108,7 +110,7 @@ func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day stri
 				if e != nil {
 					return e
 				}
-				options, e := s.allowanceChoices(ctx, u, plan, day, allowanceSubjects(term))
+				options, e := s.allowanceChoices(ctx, u, plan, day, nil, &term)
 				if e != nil {
 					return e
 				}
@@ -122,16 +124,32 @@ func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day stri
 				for i := range options {
 					options[i].RecommendationRank = ranks[planID]
 					options[i].Payers = []c.BenefitPost{}
-					for _, post := range posts {
-						pr, ok := postRights[post.Assignment]
-						if !ok || !pr.MayWriteAllowance(planID) || options[i].Entitlement == "ASSIGNMENT" && post.Assignment != id || s.Scopes.Evaluate(scope, allowanceSubjects(post)).Status != "ELIGIBLE" {
+				}
+				for _, post := range posts {
+					pr, ok := postRights[post.Assignment]
+					if !ok || !pr.MayWriteAllowance(planID) {
+						continue
+					}
+					if post.Assignment != id {
+						if !slices.ContainsFunc(options, func(v c.AllowanceChoice) bool { return v.Entitlement == "PERSON" }) {
 							continue
 						}
-						payer := c.BenefitPost{ID: post.Assignment, RecordNumber: post.RecordNumber}
-						options[i].Payers = append(options[i].Payers, payer)
-						if !slices.Contains(out.Payers, payer) {
-							out.Payers = append(out.Payers, payer)
+						decision, err := s.planDecisionAt(ctx, scope, post, day)
+						if err != nil {
+							return err
 						}
+						if decision.Status != "ELIGIBLE" {
+							continue
+						}
+					}
+					payer := c.BenefitPost{ID: post.Assignment, RecordNumber: post.RecordNumber}
+					for i := range options {
+						if options[i].Entitlement == "PERSON" || post.Assignment == id {
+							options[i].Payers = append(options[i].Payers, payer)
+						}
+					}
+					if !slices.Contains(out.Payers, payer) {
+						out.Payers = append(out.Payers, payer)
 					}
 				}
 				out.Choices = append(out.Choices, options...)
@@ -274,7 +292,7 @@ WHERE t.instance_id=$1 AND t.subject_id=$2 AND t.request_id=$3`, s.Instance, sub
 		if !fields || !rights.MayWriteAllowance(in.Plan) || !pr.MayWriteAllowance(in.Plan) {
 			return denied()
 		}
-		options, e := s.allowanceChoices(ctx, u, plan, in.From, allowanceSubjects(term))
+		options, e := s.allowanceChoices(ctx, u, plan, in.From, nil, &term)
 		if e != nil {
 			return e
 		}
@@ -341,12 +359,18 @@ WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND 
 		if choice.Entitlement == "ASSIGNMENT" && payer.Assignment != term.Assignment {
 			return d.Invalid("payAssignment", "按任职享受的待遇由本任职发薪")
 		}
-		if !in.Withdraw && payer.Assignment != term.Assignment {
+		var adoptedService *st.HRServiceFact
+		if !in.Withdraw {
 			scope, e := s.Scopes.ReadPlanScope(ctx, u.enterprise.ID, in.Plan, choice.ScopeVersion)
 			if e != nil {
 				return e
 			}
-			if s.Scopes.Evaluate(scope, allowanceSubjects(payer)).Status != "ELIGIBLE" {
+			var facts map[string]string
+			facts, adoptedService, e = s.planFactsAt(ctx, scope, payer, in.From)
+			if e != nil {
+				return e
+			}
+			if s.Scopes.Evaluate(scope, facts).Status != "ELIGIBLE" {
 				return d.Invalid("payAssignment", "发薪任职不符合所选日期的计划适用条件")
 			}
 		}
@@ -396,7 +420,7 @@ WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND 
 		}
 		rev := f.NewID()
 		out = c.AllowanceDecision{Period: span, Source: sid, Revision: rev, Entitlement: choice.Entitlement, Mode: in.Mode, PayAssignment: in.PayAssignment, TermSource: payer.Source, ScopeVersion: choice.ScopeVersion,
-			Subjects: allowanceSubjects(payer), Quote: c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: sid, Revision: rev}, PayMeasure: choice.PayMeasure, Amount: amount, Plan: in.Plan, PlanRevision: choice.PlanRevision, Component: in.Component, ComponentName: choice.Name, Applied: []string{}}, Withdraw: in.Withdraw, Operator: u.guard.Principal().Login}
+			Subjects: payPlanSubjects(payer), Quote: c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: sid, Revision: rev}, PayMeasure: choice.PayMeasure, Amount: amount, Plan: in.Plan, PlanRevision: choice.PlanRevision, Component: in.Component, ComponentName: choice.Name, Applied: []string{}}, Withdraw: in.Withdraw, Operator: u.guard.Principal().Login}
 		var stamp time.Time
 		if e = u.tx.QueryRow(ctx, "SELECT id::text,transaction_timestamp() FROM compensation.plan_version WHERE instance_id=$1 AND plan_id=$2 AND revision=$3 AND action<>'DELETE' ORDER BY recorded_at DESC LIMIT 1", s.Instance, in.Plan, choice.PlanRevision).Scan(&out.PlanSource, &stamp); e != nil {
 			return e
@@ -404,6 +428,11 @@ WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND 
 		out.RecordedAt = stamp.UTC().Format(time.RFC3339Nano)
 		if _, e = u.tx.Exec(ctx, "SELECT compensation.insert_allowance_decision($1,$2,$3,$4,$5,$6,$7)", s.Instance, sid, rev, in.From, in.Plan, in.PayAssignment, out); e != nil {
 			return e
+		}
+		if adoptedService != nil {
+			if e = s.recordAllowanceService(ctx, u, rev, *adoptedService); e != nil {
+				return e
+			}
 		}
 		if !in.Withdraw {
 			overlaps, e := s.allowanceOverlap(ctx, sid, in.PayAssignment, span, in.From)
@@ -421,4 +450,14 @@ WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND 
 		return e
 	})
 	return
+}
+
+func (s *Store) recordAllowanceService(ctx context.Context, u *unit, revision string, a st.HRServiceFact) error {
+	_, err := u.tx.Exec(ctx, `INSERT INTO compensation.allowance_hr_service_subject
+        (instance_id,allowance_revision,employment_id,assignment_id,source_kind,period,publication,record_id,revision,
+         area_id,area_source,area_record,area_revision,subarea_id,subarea_source,subarea_record,subarea_revision)
+        VALUES($1,$2,$3,$4,$5,daterange($6::date,$7::date,'[)'),$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+		s.Instance, revision, a.Employment, a.Assignment, a.SourceKind, a.From, optional(a.Until), optional(a.Publication), optional(a.Record), optional(a.Revision),
+		optional(a.Area), optional(a.AreaSource), optional(a.AreaRecord), optional(a.AreaRevision), optional(a.Subarea), optional(a.ChildSource), optional(a.ChildRecord), optional(a.ChildRevision))
+	return err
 }

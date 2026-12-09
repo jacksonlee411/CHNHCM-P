@@ -124,7 +124,10 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 		if err != nil {
 			return b, err
 		}
-		decision := s.Scopes.Evaluate(rules.scope, allowanceSubjects(post))
+		decision, err := s.planDecisionAt(ctx, rules.scope, post, cycle.Qualification)
+		if err != nil {
+			return b, err
+		}
 		var department string
 		if cycle.DepartmentPools {
 			department = post.Department
@@ -199,7 +202,11 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 					return b, authErr
 				}
 			}
-			if s.Scopes.Evaluate(rules.scope, allowanceSubjects(post)).Status == "ELIGIBLE" {
+			decision, err := s.planDecisionAt(ctx, rules.scope, post, day)
+			if err != nil {
+				return b, err
+			}
+			if decision.Status == "ELIGIBLE" {
 				b.Months++
 				b.Service = append(b.Service, c.BonusServiceMonth{Day: day, Assignment: post.Assignment, Source: post.Source})
 				break

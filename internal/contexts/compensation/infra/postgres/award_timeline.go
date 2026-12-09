@@ -184,7 +184,7 @@ func (s *Store) awardPolicyPeriods(ctx context.Context, u *unit, assignment st.P
 		}
 		next := policyWindow{Period: foundation.Period{From: day, Until: period.Until}, showRate: has(v.plans, "rates")}
 		cutPeriod(&next.Period, term.NextChange)
-		source, e := s.awardBasisAt(ctx, u, term, day, plan, false, &next)
+		source, e := s.awardBasisAt(ctx, u, term, day, plan, false, &next, nil)
 		if e != nil {
 			return nil, e
 		}

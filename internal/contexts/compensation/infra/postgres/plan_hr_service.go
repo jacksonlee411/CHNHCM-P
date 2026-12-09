@@ -9,6 +9,7 @@ import (
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -102,4 +103,29 @@ func (s *Store) PlanServiceChoices(ctx context.Context, cred f.Credentials, day,
 		return nil
 	})
 	return
+}
+
+func payPlanSubjects(term st.PayAssignment) map[string]string {
+	return map[string]string{"legalEntity": term.Employer, "jobFamily": term.Family, "grade": term.Grade}
+}
+
+func (s *Store) planFactsAt(ctx context.Context, scope cfg.Policy, term st.PayAssignment, day string) (map[string]string, *st.HRServiceFact, error) {
+	values := payPlanSubjects(term)
+	if !slices.ContainsFunc(scope.Members, func(m cfg.Member) bool { return serviceDimension(m.Dimension) }) {
+		return values, nil, nil
+	}
+	fact, e := s.ServiceSources.HRServiceAt(ctx, term.Employment, term.Assignment, day)
+	if e != nil {
+		return nil, nil, e
+	}
+	values[cfg.HRServiceArea], values[cfg.HRServiceSubarea] = fact.Area, fact.Subarea
+	return values, &fact, nil
+}
+
+func (s *Store) planDecisionAt(ctx context.Context, scope cfg.Policy, term st.PayAssignment, day string) (cfg.Decision, error) {
+	values, _, err := s.planFactsAt(ctx, scope, term, day)
+	if err != nil {
+		return cfg.Decision{}, err
+	}
+	return s.Scopes.Evaluate(scope, values), nil
 }

@@ -68,9 +68,7 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	}
 	// Register an already-effective relationship so current source rights
 	// and May's assignment exception refer to different dated originals.
-	assign("", "assign", "2026-11-01", "", false)
 	april := admin.call("POST", payPath(p.secondary), payInput(admin, p.secondary, "2028-04-01", "ADJUST", p.a, "5000"), f.NewID(), 200)["award"].(planBody)
-	exception := assign(p.secondary, "transfer", may, end, true)
 	rows := admin.call("GET", plans210+"/service-choices?dimension=hrServiceSubarea&businessAt="+may+"&q=MAY-SH", nil, "", 200)["items"].([]any)
 	if len(rows) != 2 || rows[0].(planBody)["id"] != city.ID || rows[1].(planBody)["id"] != otherCity.ID || rows[0].(planBody)["name"] == rows[1].(planBody)["name"] {
 		t.Fatal(rows)
@@ -87,7 +85,8 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	}
 	choices := []planBody{{"group": "服务与职级", "dimension": "hrServiceArea", "id": east.ID}, {"group": "服务与职级", "dimension": "grade", "id": p.grade}}
 	scope := func() planBody { return planBody{"mode": "SELECTED", "choices": choices} }
-	in := newPlan210("MAY-319", scope(), sourceRow210(p.grade, planBody{"objectId": rate}, "MONTH"))
+	allowance := fixed210("MAY-ALLOW", "五月任职津贴", "300", "MONTH")
+	in := newPlan210("MAY-319", scope(), sourceRow210(p.grade, planBody{"objectId": rate}, "MONTH"), allowance)
 	in["effectiveDate"] = may
 	receipt := admin.call("POST", plans210, in, f.NewID(), 200)
 	plan := receipt["objectId"].(string)
@@ -108,6 +107,13 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 		}
 		return version
 	}
+	missing := admin.call("GET", payPath(p.secondary)+"/context?businessAt="+may+"&action=ADJUST&planId="+plan, nil, "", 200)
+	message, _ := missing["message"].(string)
+	if missing["selectedBasis"] != nil || !strings.Contains(message, "待补") {
+		t.Fatal("未登记归属时应提示待补", missing)
+	}
+	assign("", "assign", "2026-11-01", "", false)
+	exception := assign(p.secondary, "transfer", may, end, true)
 	v1 := observe(false, false)
 	choices = append(choices, planBody{"group": "服务与职级", "dimension": "hrServiceSubarea", "id": city.ID})
 	correct := func() {
@@ -127,17 +133,48 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 		t.Fatal("保存的子范围缺少父范围", saved)
 	}
 	v2 := observe(false, true)
+	allowURL := "/api/v1/compensation/assignments/" + p.secondary + "/allowances"
+	opts := admin.call("GET", allowURL+"?businessAt="+may, nil, "", 200)["choices"].([]any)
+	var option planBody
+	for _, item := range opts {
+		v := item.(planBody)
+		if v["planId"] == plan {
+			option = v
+			break
+		}
+	}
+	if option == nil || len(option["payers"].([]any)) != 1 || option["payers"].([]any)[0].(planBody)["id"] != p.secondary {
+		t.Fatal("上海兼岗的津贴及发薪任职", opts)
+	}
+	acmd := planBody{"planId": plan, "componentId": allowance["id"], "planRevision": option["planRevision"], "payAssignment": p.secondary, "from": may, "mode": "FOLLOW"}
+	akey := f.NewID()
+	av := admin.call("POST", allowURL, acmd, akey, 200)
+	if r := admin.call("POST", allowURL, acmd, akey, 200); r["revision"] != av["revision"] {
+		t.Fatal("津贴重送改变原决定", r)
+	}
+	if n := p.scalar("SELECT count(*) FROM compensation.allowance_hr_service_subject WHERE allowance_revision=$1 AND assignment_id=$2 AND subarea_revision=$3 AND revision=$4", av["revision"], p.secondary, city.Revision, exception["revision"]); n != 1 {
+		t.Fatal("未冻结发薪任职的上海归属", n)
+	}
 	input := payInput(admin, p.secondary, may, "ADJUST", plan, "5500")
 	award := admin.call("POST", payPath(p.secondary), input, f.NewID(), 200)["award"].(planBody)
+	staleInput := payInput(admin, p.secondary, "2028-05-02", "ADJUST", plan, "5500")
 	choices = append(choices, planBody{"dimension": "hrServiceSubarea", "id": city.ID, "exclude": true}, planBody{"group": "另一允许组", "dimension": "grade", "id": p.grade})
 	correct()
 	v3 := observe(false, false)
+	var allowanceIssue string
+	must(t, p.admin.QueryRow(p.ctx, `SELECT compensation.allowance_delivery_event(o)->'parts'->0->>'issue'
+        FROM compensation.allowance_outbox o WHERE source_id=$1 ORDER BY version DESC LIMIT 1`, av["allowanceId"]).Scan(&allowanceIssue))
+	if allowanceIssue == "" {
+		t.Fatal("排除上海后津贴重计仍列为可用")
+	}
 	if v1 == v2 || v2 == v3 || v1 == v3 {
 		t.Fatal("条件版本必须独立", v1, v2, v3)
 	}
 	stale := f.NewID()
-	input["expectedVersion"] = award["revision"]
-	admin.call("POST", payPath(p.secondary), input, stale, 422)
+	failure := admin.call("POST", payPath(p.secondary), staleInput, stale, 422)
+	if failure["message"] != "该计划在生效日无法用于本任期的基本工资" {
+		t.Fatal("未按失效计划拒绝原候选", failure)
+	}
 	if _, n := p.count(p.secondary, stale); n != 0 {
 		t.Fatal("失效候选留下回执")
 	}
@@ -158,12 +195,49 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	if len(periods) < 2 || periods[0].(planBody)["endInclusive"] != "2028-05-31" {
 		t.Fatal("未反映任期例外的终点", periods)
 	}
+	operator.duty(operator.dutyRole("五月核定更正", "correct"), scopeOf(p.operations, p.grade, plan), false)
+	cmd := planBody{"action": "CORRECT", "effectiveDate": may, "awardId": award["awardId"], "expectedRevision": award["revision"], "expectedVersion": admin.call("GET", timeline, nil, "", 200)["version"], "reason": "补记原决定说明", "note": "核对原采用"}
+	amended := admin.call("POST", payPath(p.secondary), cmd, f.NewID(), 200)["award"].(planBody)
+	amendedBasis := original(amended)["basis"].(planBody)
+	if amendedBasis["scopeVersion"] != v2 || amendedBasis["hrService"].(planBody)["revision"] != exception["revision"] {
+		t.Fatal("说明更正替换了原采用", amendedBasis)
+	}
 	p.cmd(p.root, access.ManagementCommand{Operation: "grant.revoke", Subject: admin.subject, ID: traceGrant, Revision: 1}, 200)
 	if periods = admin.call("GET", timeline, nil, "", 200)["policyPeriods"].([]any); len(periods) != 0 {
 		t.Fatal("撤归属读权后暴露了归属变动日", periods)
 	}
 	if v := original(award); v["amount"] != "5500.00" || v["basis"].(planBody)["hrService"] != nil {
 		t.Fatal("撤归属读权后应只裁去归属原件", v)
+	}
+	checkMayBonusService(t, p, city.ID)
+}
+
+// Only the May month end falls within the side assignment's Shanghai exception.
+func checkMayBonusService(t *testing.T, p *payScopeScenario, city string) {
+	t.Helper()
+	admin := p.x.h.b
+	const day = "2028-05-02"
+	rate := admin.call("POST", rates210, planBody{"action": "CREATE", "gradeId": p.grade, "currency": "CNY", "frequency": "YEAR", "unit": "PER_YEAR", "effectiveDate": day, "changes": planBody{"form": "FIXED", "amount": "120000"}}, f.NewID(), 200)
+	base := sourceRow210(p.grade, rate, "YEAR")
+	bonus := target210(base["id"].(string), "12", "YEAR")
+	rule := planBody{"mode": "SELECTED", "choices": []planBody{{"dimension": "hrServiceSubarea", "id": city, "group": "上海兼岗"}}}
+	in := newPlan210("MAY-ANNUAL-319", rule, base, bonus)
+	in["effectiveDate"] = day
+	plan := admin.call("POST", plans210, in, f.NewID(), 200)["objectId"].(string)
+	award := payInput(admin, p.secondary, day, "ADJUST", plan, "")
+	delete(award, "amount")
+	admin.call("POST", payPath(p.secondary), award, f.NewID(), 200)
+	policy := planBody{"name": "上海年度奖", "planId": plan, "componentId": bonus["id"], "periodFrom": "2027-06-01", "periodThrough": "2028-05-31", "censusDate": day, "qualificationDate": day, "targetDate": day, "effectiveDate": "2028-06-01", "openDate": "1900-01-01", "closeDate": "9999-12-31", "synthetic": true}
+	cycle := admin.call("POST", bonusPath, planBody{"action": "CREATE", "policy": policy}, f.NewID(), 200)["cycleId"].(string)
+	path := bonusPath + "/" + cycle
+	lines := admin.call("GET", path, nil, "", 200)["lines"].([]any)
+	if len(lines) != 1 {
+		t.Fatal("年度奖参评人", lines)
+	}
+	line := lines[0].(planBody)
+	preview := admin.call("POST", path+"/preview", planBody{"action": "FREEZE", "personId": line["personId"], "expectedRoster": 1, "lineId": line["id"], "coefficient": "1", "performanceRef": "合成样本"}, f.NewID(), 200)
+	if preview["assignmentId"] != p.secondary || preview["serviceMonths"] != 1.0 || preview["uncappedCents"] != 120000.0 {
+		t.Fatal("上海兼岗仅五月月末合格，120000×12%÷12=1200元", preview)
 	}
 }
 
