@@ -252,15 +252,20 @@ export async function returnBelowHeader(page: Page) {
   console.log(JSON.stringify({ key: 'quota', before, firstReturn: await scrollPosition(page), start, firstGeometry: await geometry() }));
   // The former offset now hides the name. Restoring the closest clickable
   // position puts it at the header edge, within one rounded CSS pixel.
-  await expect.poll(async () => {
-    const { hit, gap } = await geometry();
-    return hit && gap >= 0 && gap <= 1;
-  }, { message: '原行应紧贴固定表头下沿且能点击' }).toBe(true);
-  const after = await scrollPosition(page);
-  expect(after.grid).toBeLessThan(before.grid);
-  const returned = await geometry();
-  console.log(JSON.stringify({ key: 'quota', before, after, start, returned }));
-  await page.mouse.click(returned.x, returned.y);
+  let returned = await geometry();
+  await expect(async () => {
+    const initial = await geometry();
+    expect(initial.hit).toBe(true);
+    expect(initial.gap).toBeGreaterThanOrEqual(0);
+    expect(initial.gap).toBeLessThanOrEqual(1);
+    expect(initial.gridTop).toBeLessThan(before.grid);
+    await nextLayout(page);
+    returned = await geometry();
+    expect(returned).toEqual(initial);
+  }, '原行应稳定地紧贴固定表头下沿且能点击').toPass({ timeout: 5000 });
+  const reopened = await openRow(row, () => page.mouse.click(returned.x, returned.y));
+  expect(reopened).toEqual({ grid: returned.gridTop, document: returned.documentTop });
+  console.log(JSON.stringify({ key: 'quota', before, start, returned, reopened }));
   await expect(page.getByRole('heading', { name: '编制额度', exact: true, level: 1 })).toBeVisible();
 }
 
