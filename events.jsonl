@@ -87,3 +87,4 @@
 {"number":"00113","branch":"wt-dev-c","name":"award_accepted_offer_source","purpose":"工单 105：M09 按个人核定修订保留准确接受报价采用、入职关联和差异确认依据，供 M10 工资原行按现权查回","depends_on":["00102","00112"],"status":"merged","main":"e21faf353e8957021a88738f15f2f218e49cb4d3","blob":"09eb4060d10c45d3c37437af8aae95de6e8f6d58"}
 {"number":"00119","branch":"wt-dev-a","name":"hr_management_request_closure","purpose":"CHNHCM-038 目录未知结果按原提交锁确认未提交，阻止延迟写入，保留三份目录历史原件","depends_on":["00116"],"status":"reserved","main":"e21faf353e8957021a88738f15f2f218e49cb4d3"}
 {"number":"00120","branch":"wt-dev-f","name":"access_pay_source_object_scope","purpose":"CHNHCM-319 #128 X03 按企业内指定计划、薪标、职级原件发布来源字段查阅职责并保留旧授予","depends_on":["00117"],"status":"reserved","main":"e21faf353e8957021a88738f15f2f218e49cb4d3"}
+{"number":"00121","branch":"wt-dev-c","name":"award_hr_service_adoption","purpose":"319 五月定薪按任期采用的 HR 服务归属与目录原修订","depends_on":["00102","00118"],"status":"reserved","main":"e21faf353e8957021a88738f15f2f218e49cb4d3"}
