@@ -3,126 +3,194 @@
 package bootstrap_test
 
 import (
-	"context"
+	"slices"
 	"testing"
 	"time"
 
-	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/bootstrap"
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
-	staffdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
+	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
 	f "chnhcm.local/chnhcm/internal/foundation"
-	"chnhcm.local/chnhcm/internal/platform/dbtx"
-	"github.com/jackc/pgx/v5"
 )
-
-// Only the M02 catalog is simulated. The candidate assignment, membership,
-// usage query, locks and competing transactions run in the real database.
-type closingDirectory319 struct {
-	serviceDirectory319
-	atCoverage chan uint32
-	release    chan struct{}
-}
-
-func (d closingDirectory319) HRManagementCoverage(ctx context.Context, target org.HRManagementTarget, span f.Period) ([]org.HRManagementSegment, error) {
-	tx, err := dbtx.Require(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if d.atCoverage != nil {
-		select {
-		case d.atCoverage <- tx.Conn().PgConn().PID():
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-		select {
-		case <-d.release:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
-	var closed bool
-	if err = tx.QueryRow(ctx, "SELECT closed FROM public.hr319_fixture_area WHERE id=$1", target.AreaID).Scan(&closed); err != nil {
-		return nil, err
-	}
-	if closed {
-		return nil, f.Fail(409, "DIRECTORY", "该目录已结束")
-	}
-	return d.serviceDirectory319.HRManagementCoverage(ctx, target, span)
-}
 
 func TestHRServiceAssignmentAndDirectoryLockBothOrders(t *testing.T) {
 	type M = map[string]any
-	x := setupDatedAssignment(t, "2026-12-01", "目录并发合成人员")
-	db, b := x.h.f, x.h.b
-	st := db.runtime.Hires.(*staffdb.Store)
-	st.Clock = func() time.Time { return time.Date(2026, 12, 9, 9, 0, 0, 0, f.Shanghai) }
-	origGuard := st.Guard
-	st.Guard = func(ctx context.Context, tx pgx.Tx, creds access.Credentials) (access.Guard, error) {
-		guard, err := origGuard(ctx, tx, creds)
-		return serviceGuard319{guard, func(access.Intent) bool { return true }}, err
+	now := time.Now().In(f.Shanghai)
+	day := now.AddDate(0, 1, 0).Format(time.DateOnly)
+	x := setupDatedAssignment(t, now.AddDate(0, 0, -1).Format(time.DateOnly), "目录并发合成人员")
+	db := x.h.f
+	pass := f.NewID()
+	_, err := bootstrap.RecoverManagement(db.ctx, db.admin, db.instance, a.RecoveryCommand{Instance: db.instance, Request: f.NewID(),
+		Operation: "bootstrap", Login: "security", Password: pass, Reason: "隔离目录指派交叉验证", Operator: "隔离实例维护员", MaxProxyDays: new(7)})
+	must(t, err)
+	m := &managementFixture{db, db.login("security", pass), pass}
+	enterprise := ""
+	for _, target := range viewMgmt(t, m.root, "roles").Targets {
+		if target.Kind == "enterprise" {
+			enterprise = target.ID
+			break
+		}
 	}
-	area := newServiceArea319("HQ", "总部")
-	dir := closingDirectory319{serviceDirectory319: serviceDirectory319{area}}
-	st.HRServiceDirectory = dir
-	db.exec("CREATE TABLE public.hr319_fixture_area(id uuid PRIMARY KEY,closed boolean NOT NULL)")
-	db.exec("GRANT SELECT ON public.hr319_fixture_area TO " + pgx.Identifier{db.runtime.Pool.Config().ConnConfig.User}.Sanitize())
-	db.exec("INSERT INTO public.hr319_fixture_area VALUES($1,false)", area.Area.ID)
+	if !f.ValidID(enterprise) {
+		t.Fatal("未取得本实例原企业")
+	}
+	role := func(name, kind, target, field string, actions ...string) string {
+		fields := a.Definition{Kind: "fields", Name: name + "字段", Read: []string{field}, Write: []string{field}}
+		return m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
+			Version:   &a.Definition{Kind: "role", Name: name, EffectiveOn: "1900-01-01", Actions: actions},
+			NewScope:  &a.Definition{Kind: "scope", Name: name + "范围", TargetKind: kind, TargetID: target},
+			NewFields: &fields}, 200)["target"].(string)
+	}
+	grant := func(subject, role string, selection *a.HRServiceSelection) {
+		t.Helper()
+		m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: role, ConfigID: role,
+			Source: "duty", HRService: selection}, 200)
+	}
+	catalogID := m.create("catalog-writer", db.instance, pass)
+	clerkID := m.create("service-clerk", db.instance, pass)
+	catalog, clerk := m.login("catalog-writer", pass), m.login("service-clerk", pass)
+	grant(catalogID, role("目录管理员", "enterprise", enterprise, a.HRServiceCatalogField, a.HRServiceCatalogRead, a.HRServiceCatalogMaintain), nil)
+	grant(clerkID, role("关系首次登记", "enterprise", enterprise, a.HRServiceAssignmentField, a.HRServiceObjectRegister), nil)
+	destination := role("指派指定子范围", a.HRServiceScopeKind, db.instance, a.HRServiceAssignmentField, "hrservice.assign")
+
+	const root = "/api/v1/hr-management-catalog"
+	area := catalog.call("POST", root+"/areas", org.HRManagementCommand{
+		Action: "create", Day: "1900-01-01", Code: "EAST", Name: "华东", RequestID: f.NewID()}, "", 200)
+	asUnit := func(item M, code, name string) a.HRServiceUnit {
+		return a.HRServiceUnit{ID: item["id"].(string), RecordID: item["recordId"].(string),
+			Revision: item["revision"].(string), SourceVersion: item["sourceVersion"].(string), Code: code, Name: name}
+	}
+	parent := asUnit(area, "EAST", "华东")
+	makeTarget := func(code, name string) a.HRServiceUnit {
+		item := catalog.call("POST", root+"/subareas", org.HRManagementCommand{Action: "create", Day: "1900-01-01",
+			ParentID: parent.ID, Code: code, Name: name, RequestID: f.NewID()}, "", 200)
+		unit := asUnit(item, code, name)
+		grant(clerkID, destination, &a.HRServiceSelection{Area: parent, Subarea: &unit})
+		return unit
+	}
+	closedFirst := makeTarget("HZ", "杭州")
+	assignedFirst := makeTarget("SH", "上海")
+
 	path := "/api/v1/employments/" + x.hire["employment"].(string) + "/hr-service"
-	initial := b.call("GET", path, nil, "", 200)
-	cmd := M{"operation": "assign", "from": "2027-01-01", "areaId": area.Area.ID, "areaRevision": area.Area.Revision, "areaSource": area.Area.SourceVersion, "objectVersion": initial["objectVersion"], "employmentVersion": initial["employmentVersion"], "termVersion": ""}
-	post := func() <-chan int {
-		done := make(chan int, 1)
-		go func() { code, _, _ := b.response("POST", path, cmd, f.NewID()); done <- code }()
-		return done
+	initial := clerk.call("GET", path+"?businessAt="+day, nil, "", 200)
+	find := func(target a.HRServiceUnit) {
+		t.Helper()
+		choices := rows400(t, clerk, path+"/choices", h.HRServiceSearch{Operation: "assign", BusinessAt: day, Page: 1})
+		if !slices.ContainsFunc(choices, func(row M) bool {
+			chosen, _ := row["subarea"].(M)
+			return row["target"].(M)["subareaId"] == target.ID && chosen["revision"] == target.Revision
+		}) {
+			t.Fatalf("真实获权目录未返回 %s 的原修订：%v", target.Name, choices)
+		}
 	}
-	// The catalog writer holds its area lock before checking the M04 usage.
-	tx, e := db.admin.Begin(db.ctx)
-	must(t, e)
-	defer tx.Rollback(db.ctx)
-	bound := dbtx.With(db.ctx, tx)
-	must(t, dir.LockHRManagementAreas(bound, []string{area.Area.ID}))
-	removed := []f.Period{{From: "2027-01-01"}}
-	used, e := st.HRManagementUsed(bound, area.Target, removed)
-	must(t, e)
-	if used {
-		t.Fatal("目录使用出现不存在的指派")
+	find(closedFirst)
+	find(assignedFirst)
+	newAssignment := func(target a.HRServiceUnit) h.HRServiceCommand {
+		return h.HRServiceCommand{Operation: "assign", From: day, AreaID: parent.ID, AreaRevision: parent.Revision, AreaSource: parent.SourceVersion,
+			SubareaID: target.ID, SubareaRevision: target.Revision, SubareaSource: target.SourceVersion,
+			ObjectVersion: initial["objectVersion"].(string), EmploymentVersion: initial["employmentVersion"].(string)}
 	}
-	done := post()
-	waitForBlockedTransaction(t, db, tx.Conn().PgConn().PID())
-	_, e = tx.Exec(db.ctx, "UPDATE public.hr319_fixture_area SET closed=true WHERE id=$1", area.Area.ID)
-	must(t, e)
-	must(t, tx.Commit(db.ctx))
-	if code := <-done; code != 409 || db.scalar("SELECT count(*) FROM staffing.hr_service_revision") != 0 {
-		t.Fatalf("目录先停用后仍留有指派：%d", code)
+	retire := func(target a.HRServiceUnit, action string) org.HRManagementCommand {
+		cmd := org.HRManagementCommand{Action: action, ID: target.ID, Expected: target.SourceVersion, Day: day, RequestID: f.NewID()}
+		if action == "delete" {
+			cmd.Day, cmd.RecordID, cmd.Revision = "", target.RecordID, target.Revision
+		}
+		return cmd
 	}
-	// Reverse the order. The directory guard must observe the future assignment
-	// after it obtains the lock, without requiring a write to the employment.
-	db.exec("UPDATE public.hr319_fixture_area SET closed=false WHERE id=$1", area.Area.ID)
-	dir.atCoverage, dir.release = make(chan uint32, 1), make(chan struct{})
-	st.HRServiceDirectory = dir
-	done = post()
-	var holder uint32
-	select {
-	case holder = <-dir.atCoverage:
-	case <-time.After(4 * time.Second):
-		t.Fatal("指派未进入已锁定的目录覆盖检查")
+	post := func(who *browser, endpoint string, command any, key string) <-chan jointReply {
+		replies := make(chan jointReply, 1)
+		go func() {
+			status, result, err := who.response("POST", endpoint, command, key)
+			replies <- jointReply{status, result, err}
+		}()
+		return replies
 	}
-	retire, e := db.admin.Begin(db.ctx)
-	must(t, e)
-	defer retire.Rollback(db.ctx)
-	check := dbtx.With(db.ctx, retire)
-	checked := make(chan error, 1)
-	go func() { checked <- dir.LockHRManagementAreas(check, []string{area.Area.ID}) }()
-	waitForBlockedTransaction(t, db, holder)
-	close(dir.release)
-	if code := <-done; code != 200 {
-		t.Fatalf("先指派失败：%d", code)
+	want := func(reply jointReply, status int, code string) M {
+		t.Helper()
+		if reply.err != nil || reply.status != status || code != "" && reply.body["code"] != code {
+			t.Fatalf("要求 HTTP %d %s，实际 HTTP %d、%v、错误 %v", status, code, reply.status, reply.body, reply.err)
+		}
+		return reply.body
 	}
-	must(t, <-checked)
-	used, e = st.HRManagementUsed(check, area.Target, removed)
-	must(t, e)
-	if !used || db.scalar("SELECT count(*) FROM staffing.hr_service_revision") != 1 {
-		t.Fatal("后检查的目录事务未见已排指派")
+	const blockedPID = `SELECT coalesce((SELECT pid FROM pg_stat_activity
+		WHERE $1::int=ANY(pg_blocking_pids(pid)) AND wait_event_type='Lock' AND wait_event=$2 ORDER BY pid LIMIT 1),0)`
+	wait := func(replies <-chan jointReply, blocker uint32, event string) uint32 {
+		t.Helper()
+		for end := time.Now().Add(1500 * time.Millisecond); time.Now().Before(end); {
+			select {
+			case reply := <-replies:
+				t.Fatalf("请求未等待 %s 锁即返回：HTTP %d %v %v", event, reply.status, reply.body, reply.err)
+			default:
+			}
+			var waiter int32
+			must(t, db.admin.QueryRow(db.ctx, blockedPID, blocker, event).Scan(&waiter))
+			if waiter != 0 {
+				return uint32(waiter)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatalf("未见请求在后端 %d 持有的 %s 锁等待", blocker, event)
+		return 0
 	}
-	must(t, retire.Rollback(db.ctx))
+	// The fixture parks the first real HTTP writer after it has the catalog
+	// advisory lock. SHARE permits the other writer's reads until it reaches
+	// that advisory lock. Neither product port nor authorization is replaced.
+	order := func(table string, first, second func() <-chan jointReply) (jointReply, jointReply) {
+		t.Helper()
+		hold, err := db.admin.Begin(db.ctx)
+		must(t, err)
+		defer hold.Rollback(db.ctx)
+		_, err = hold.Exec(db.ctx, "LOCK TABLE "+table+" IN SHARE MODE")
+		must(t, err)
+		firstReply := first()
+		writer := wait(firstReply, hold.Conn().PgConn().PID(), "relation")
+		secondReply := second()
+		wait(secondReply, writer, "advisory")
+		must(t, hold.Commit(db.ctx))
+		return <-firstReply, <-secondReply
+	}
+
+	aKey := f.NewID()
+	stop := retire(closedFirst, "deactivate")
+	first, second := order("organization.hr_management_revision",
+		func() <-chan jointReply { return post(catalog, root+"/subareas", stop, "") },
+		func() <-chan jointReply { return post(clerk, path, newAssignment(closedFirst), aKey) })
+	want(first, 200, "")
+	want(second, 409, "HR_SERVICE_SOURCE")
+	catalog.call("GET", root+"/submissions/"+stop.RequestID, nil, "", 200)
+	if db.scalar("SELECT count(*) FROM staffing.hr_service_revision WHERE employment_id=$1", x.hire["employment"]) != 0 {
+		t.Fatal("目录先停用仍留下归属修订或提交回执")
+	}
+	v := clerk.call("GET", path+"?businessAt="+day, nil, "", 200)
+	if v["fact"].(M)["sourceKind"] != "unregistered" {
+		t.Fatal("被挡的首次指派改变了关系归属", v)
+	}
+
+	bKey := f.NewID()
+	late := retire(assignedFirst, "deactivate")
+	assign := newAssignment(assignedFirst)
+	first, second = order("staffing.hr_service_revision",
+		func() <-chan jointReply { return post(clerk, path, assign, bKey) },
+		func() <-chan jointReply { return post(catalog, root+"/subareas", late, "") })
+	assigned := want(first, 200, "")
+	want(second, 409, "HR_CATALOG_IN_USE")
+	if replay := clerk.call("POST", path, assign, bKey, 200); replay["outcome"] != "accepted" || replay["submissionId"] != bKey || replay["revision"] != nil || replay["recordId"] != nil {
+		t.Fatal("仅有首次登记权的回执重送未保留原终态或泄露了历史标识", replay)
+	}
+	catalog.call("GET", root+"/submissions/"+late.RequestID, nil, "", 404)
+	del := retire(assignedFirst, "delete")
+	replyStatus, replyBody, replyError := catalog.response("POST", root+"/subareas", del, "")
+	want(jointReply{replyStatus, replyBody, replyError}, 409, "HR_CATALOG_IN_USE")
+	catalog.call("GET", root+"/submissions/"+del.RequestID, nil, "", 404)
+	item := catalog.call("GET", root+"/items/"+assignedFirst.ID+"?businessAt="+day, nil, "", 200)
+	if item["active"] != true || item["sourceVersion"] != assignedFirst.SourceVersion {
+		t.Fatal("被挡的目录办理改变了采用原件", item)
+	}
+	termPath := path + "?businessAt=" + day + "&assignmentId=" + x.hire["assignment"].(string)
+	fact := clerk.call("GET", termPath, nil, "", 200)["fact"].(M)
+	if fact["sourceKind"] != "employment" || fact["revision"] != assigned["revision"] || fact["subareaRevision"] != assignedFirst.Revision ||
+		db.scalar("SELECT count(*) FROM staffing.hr_service_revision WHERE employment_id=$1", x.hire["employment"]) != 1 {
+		t.Fatal("任期未沿用该唯一关系归属及目录原修订", fact)
+	}
 }

@@ -140,6 +140,7 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		extra        []string
 	}{
 		{"hr_catalog_116", "00114", []string{"00116"}},
+		{"hr_service_118", "00114", []string{"00118"}},
 		{"released_offer_114", "00114", nil},
 		{"released_offer_113", "00113", nil},
 		{"released_offer_112", "00112", nil},
@@ -616,6 +617,7 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"collision_enterprise14", `ALTER TABLE organization.enterprise_profile RENAME TO t07_hidden_enterprise`, `ALTER TABLE organization.t07_hidden_enterprise RENAME TO enterprise_profile`},
 		{"collision_legalentity15", `ALTER TABLE organization.legal_entity RENAME TO t07_hidden_legalentity`, `ALTER TABLE organization.t07_hidden_legalentity RENAME TO legal_entity`},
 		{"assignment_policy_legacy_column", `ALTER TABLE staffing.assignment_policy_member ADD COLUMN fact text`, `ALTER TABLE staffing.assignment_policy_member DROP COLUMN fact`},
+		{"service_head_without_version", `ALTER TABLE staffing.hr_service_head RENAME version TO hidden_version`, `ALTER TABLE staffing.hr_service_head RENAME hidden_version TO version`},
 		{"assignment_policy_missing_mode", `ALTER TABLE staffing.assignment_policy_member RENAME assignment_mode TO hidden_mode`, `ALTER TABLE staffing.assignment_policy_member RENAME hidden_mode TO assignment_mode`},
 		{"missing_ledger", `ALTER TABLE public.goose_db_version RENAME TO t07_hidden_versions`, `ALTER TABLE public.t07_hidden_versions RENAME TO goose_db_version`},
 		{"previous_layout", `UPDATE organization.storage_contract SET contract='m02-compact-1'`, `UPDATE organization.storage_contract SET contract='m02-compact-5'`},

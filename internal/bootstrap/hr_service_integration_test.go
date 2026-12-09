@@ -5,10 +5,13 @@ package bootstrap_test
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"chnhcm.local/chnhcm/db/migrations"
+	"chnhcm.local/chnhcm/internal/bootstrap"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	staffdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
@@ -229,6 +232,28 @@ func TestHRServiceTransferAtomicityAndOriginalReads(t *testing.T) {
 	if got["number"] != "319-关系首合同" || proc["hrService"].(M)["revision"] != receipt["revision"] {
 		t.Fatal("新中心看到的不是原合同采用", got)
 	}
+	// Run the current upgrader twice on the nonempty 00118 state, checking
+	// the old ledger row, all originals and the original contract link.
+	const receiptSnapshot = `SELECT jsonb_build_array(
+		(SELECT jsonb_agg(to_jsonb(l) ORDER BY id) FROM public.goose_db_version l WHERE version_id=118),
+		(SELECT jsonb_agg(to_jsonb(r) ORDER BY revision) FROM staffing.hr_service_revision r),
+		(SELECT jsonb_agg(to_jsonb(c) ORDER BY publication,record_revision,period) FROM staffing.hr_service_catalog_adoption c),
+		(SELECT jsonb_agg(to_jsonb(a) ORDER BY contract_id,version) FROM staffing.contract_hr_service a),
+		(SELECT jsonb_agg(to_jsonb(s) ORDER BY actor,submission_id) FROM staffing.contract_submission s))::text`
+	var before string
+	must(t, db.admin.QueryRow(db.ctx, receiptSnapshot).Scan(&before))
+	if db.scalar("SELECT count(*) FROM staffing.contract_hr_service WHERE contract_id=$1 AND service_revision=$2", signed["id"], receipt["revision"]) != 1 {
+		t.Fatal("重入用例没有合成合同原采用")
+	}
+	for range 2 {
+		must(t, bootstrap.Migrate(db.ctx, db.admin, migrations.Files))
+		var after string
+		must(t, db.admin.QueryRow(db.ctx, receiptSnapshot).Scan(&after))
+		if before != after || !reflect.DeepEqual(got, b.call("GET", original, nil, "", 200)) {
+			t.Fatal("00118 重入改变原迁移行、归属、目录采用、原合同或办理回执")
+		}
+	}
+
 	// A clerk may read this actual secondary term without holding any daily
 	// relationship rights. The contract number and relationship list both hide it.
 	onlyArea, onlyTerm, today = "", term, "2027-07-10"
