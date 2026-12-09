@@ -35,6 +35,7 @@
 !/adr/146-department-management-unit-inheritance.md
 !/adr/202-master-data-default-effective-date.md
 !/adr/213-administrator-maintenance-and-effectivity.md
+!/adr/320-mainland-payroll-peoplesoft-benchmark.md
 !/architecture/004-repository-layout.md
 !/architecture/007-m02-entry.md
 !/architecture/220-compensation-payroll-architecture.md
