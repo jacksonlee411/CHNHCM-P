@@ -178,6 +178,23 @@ func TestHRManagementCatalogOriginalsAndUsage(t *testing.T) {
 	if next || len(choices) != 1 || choices[0].Area.ID != east.ID || choices[0].Subarea.ID != city.ID {
 		t.Fatal(choices)
 	}
+	for _, term := range []string{"east", "华东", "华东 sh", "上海"} {
+		rows, err := service.HRServiceGrantDirectory(bound, access.HRServiceDirectoryQuery{Day: "2027-03-31", Children: true, Search: term})
+		must(t, err)
+		if len(rows) != 1 || rows[0].Area.ID != east.ID || rows[0].Subarea == nil || rows[0].Subarea.Revision != city.Revision {
+			t.Fatalf("grant search %q: %v", term, rows)
+		}
+	}
+	for _, query := range []access.HRServiceDirectoryQuery{
+		{Day: "2027-03-31", Children: true, Search: "总部"},
+		{Day: "2027-04-01", Children: true, Search: "华东"},
+	} {
+		rows, err := service.HRServiceGrantDirectory(bound, query)
+		must(t, err)
+		if len(rows) != 0 {
+			t.Fatalf("unexpected grant candidates for %v: %v", query, rows)
+		}
+	}
 	must(t, tx.Rollback(fx.ctx))
 	undo := directive(stopped, "delete", "")
 	undo.RecordID, undo.Revision = stopped.RecordID, stopped.Revision

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Alert, Button, Typography } from '@mui/material';
 import { useGridApiRef, type GridColDef } from '@mui/x-data-grid';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
@@ -19,12 +19,23 @@ export function HRManagementList({menu,session}:Props) {
   usePageTitle(menu.label);
   const [params,setParams]=useSearchParams();
   const search=params.get('q') || '';
-  const keyword=useListKeyword(search,false);
   const page=Math.max(0,parseInt(params.get('page') || '1')-1 || 0);
   const size=Number(params.get('size')) || 20;
   const grid=useGridApiRef();
-  const read=useRead(JSON.stringify([session.subjectId,menu.kind,search,page,size]),()=>listCatalog(menu.kind,{search,page:page+1,pageSize:size}),'fresh');
-  const returned=useListReturn({key:'hr-management/'+session.instanceId+'/'+session.subjectId+'/'+menu.kind,ready:!!read.data,apiRef:grid,selected:params.get('selected'),rows:read.data?.items||[],pageOffset:page*size});
+  const read=useRead(JSON.stringify([session.instanceId,session.subjectId,menu.kind,search,page,size]),()=>listCatalog(menu.kind,{search,page:page+1,pageSize:size}),'fresh');
+  const denied=read.status===401||read.status===403;
+  const keyword=useListKeyword(denied?undefined:search,denied);
+  const returned=useListReturn({key:'hr-management/'+session.instanceId+'/'+session.subjectId+'/'+menu.kind,ready:!!read.data,apiRef:grid,selected:denied?null:params.get('selected'),rows:read.data?.items||[],pageOffset:page*size});
+  useLayoutEffect(()=>{
+    if(!denied)return;
+    returned.clearReturn();
+    const clean=new URLSearchParams(params);
+    clean.delete('q');
+    clean.delete('selected');
+    clean.delete('page');
+    if(clean.toString()!==params.toString())setParams(clean,{replace:true});
+  },[denied,params,setParams]);
+  if(denied)return <Alert severity="error" action={<Button onClick={read.refresh}>重试</Button>}>{read.error}</Alert>;
   const href=(id:string)=>{
     const back=new URLSearchParams(params);
     if(id!=='new')back.set('selected',id);
