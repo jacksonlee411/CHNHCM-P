@@ -32,6 +32,7 @@ type Intent struct {
 	Attribution                     *PayrollAttribution
 	HRService                       *HRServiceUse
 	HRServiceObject                 *HRServiceObject
+	ReportScope                     *HRServiceReportScope
 	UnregisteredService             *HRServiceUnregisteredReport
 	ReportDay                       string
 	PermissionOnly                  bool
@@ -106,6 +107,8 @@ type Guard interface {
 	PolicyVersion() int64
 	Principal() Principal
 	Grants() []Grant
+	// Resolve the publish, summary and dated-statistics intersection in this transaction.
+	HRServiceReportPublishScopes(context.Context, string, string, ...HRServiceUnregisteredReport) ([]HRServiceReportScope, error)
 	// PlanBUQuery revalidates a change in effective read rights against the original query facts.
 	PlanBUQuery(ctx context.Context, enterprise string, at time.Time, sameResult func(ReadPlan) bool) (ReadPlan, error)
 	RecordExport(ctx context.Context, requestID, action, objectType string, fields []string, rows int) error

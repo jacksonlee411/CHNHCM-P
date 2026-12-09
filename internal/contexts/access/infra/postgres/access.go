@@ -399,6 +399,15 @@ func (g *guard) quotaCatalogGrant(grant access.Grant, in access.Intent) (access.
 // evaluate checks each complete grant independently. Fields from partial grants
 // cannot be combined to authorize a command.
 func (g *guard) evaluate(in access.Intent) access.Decision {
+	if s := in.ReportScope; s != nil || in.Kind == "hr-service-report-scope" {
+		if s == nil || in.Kind != "hr-service-report-scope" || s.EnterpriseID != in.EnterpriseID || in.PaySource != nil ||
+			in.HRService != nil || in.HRServiceObject != nil || in.UnregisteredService != nil ||
+			in.ReportDay != "" || in.Attribution != nil || in.DepartmentTarget != nil || in.AffectedScope != nil ||
+			in.ItemID != "" || in.BUID != "" || in.PositionID != "" || in.PayrollAssignment != "" || in.PayrollGroup != "" || len(in.Requirements) != 0 || len(in.Fields) != 0 {
+			return access.Decision{}
+		}
+		return access.Decision{Allowed: app.ServiceReportScopeAllowed(g.grants, g.p.InstanceID, in.Action, *s)}
+	}
 	if in.PaySource != nil || in.Kind == "pay-source" || in.Kind == "pay-source-entry" {
 		return g.paySourceDecision(in)
 	}
@@ -492,6 +501,25 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 		return access.Decision{}, err
 	}
 	g.refresh()
+	if in.ReportScope != nil || in.UnregisteredService != nil {
+		if g.sourceEnterprise == "" {
+			if g.store.EnterpriseID == nil {
+				return access.Decision{}, nil
+			}
+			id, err := g.store.EnterpriseID(dbtx.With(ctx, g.tx))
+			if err != nil {
+				return access.Decision{}, err
+			}
+			g.sourceEnterprise = id
+		}
+		if g.sourceEnterprise != in.EnterpriseID {
+			return access.Decision{}, nil
+		}
+	}
+	if in.ReportScope != nil {
+		scope := *in.ReportScope
+		in.ReportScope = &scope
+	}
 	if in.PaySource != nil {
 		fact := *in.PaySource
 		in.PaySource = &fact

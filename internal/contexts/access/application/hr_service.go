@@ -58,43 +58,57 @@ func ServiceReportOutput(action string) bool {
 // overlap at a common area or child. A real row, especially an employment-
 // scoped row, still needs its full object and field checks.
 func ServiceReportEntryAllowed(grants []access.Grant, instance, enterprise, action, reportDay string) bool {
-	if !foundation.ValidID(enterprise) || !ServiceReportOutput(action) || reportDay != "" && !foundation.ValidDate(reportDay) {
-		return false
-	}
-	duty, _ := ServiceDuty(action)
-	for _, witness := range grants {
-		if !ServiceReportOutput(witness.Action) && witness.Action != "hrservice.report.bydate" {
-			continue
-		}
-		named := witness.ScopeKind == access.HRServiceScopeKind
-		if named {
-			if witness.ScopeID != instance || !validHRServiceSelection(witness.HRService) {
-				continue
-			}
-		} else if reportDay != "" || !foundation.ValidID(witness.ScopeID) || !slices.Contains([]string{"enterprise", "person", "employer"}, witness.ScopeKind) ||
-			witness.ScopeKind == "enterprise" && witness.ScopeID != enterprise {
-			continue
-		}
-		covered := func(d HRServiceDuty) bool {
-			return slices.ContainsFunc(grants, func(g access.Grant) bool {
-				if g.Action != d.Action || !slices.Contains(g.ReadFields, d.Field) || d.Write && !slices.Contains(g.WriteFields, d.Field) {
-					return false
-				}
-				if named {
-					point := *witness.HRService
-					point.IncludeSubareas = false
-					return g.ScopeKind == access.HRServiceScopeKind && g.ScopeID == instance && CoversHRService(g.HRService, &point)
-				}
-				return g.ScopeKind == "enterprise" && g.ScopeID == enterprise ||
-					g.ScopeKind == witness.ScopeKind && g.ScopeID == witness.ScopeID
-			})
-		}
-		dating, _ := ServiceDuty("hrservice.report.bydate")
-		if reportOutputCovered(duty, covered) && (reportDay == "" || covered(dating)) {
+	for _, grant := range grants {
+		scope, ok := ReportGrantScope(grant, instance, enterprise, reportDay)
+		if ok && ServiceReportScopeAllowed(grants, instance, action, scope) {
 			return true
 		}
 	}
 	return false
+}
+
+// ReportGrantScope proposes one extent. Access is checked against every duty
+// required for the operation, including when two grants intersect at a child.
+func ReportGrantScope(g access.Grant, instance, enterprise, day string) (access.HRServiceReportScope, bool) {
+	scope := access.HRServiceReportScope{InstanceID: instance, EnterpriseID: enterprise, ReportDay: day, Kind: g.ScopeKind, ScopeID: g.ScopeID}
+	if !ServiceReportOutput(g.Action) && g.Action != "hrservice.report.bydate" {
+		return scope, false
+	}
+	if g.ScopeKind == access.HRServiceScopeKind {
+		if g.ScopeID != instance || !validHRServiceSelection(g.HRService) {
+			return scope, false
+		}
+		scope.ScopeID, scope.IncludeSubareas = g.HRService.Area.ID, g.HRService.IncludeSubareas
+		if g.HRService.Subarea != nil {
+			scope.SubareaID = g.HRService.Subarea.ID
+		}
+	}
+	return scope, scope.Valid(instance)
+}
+
+func ServiceReportScopeAllowed(grants []access.Grant, instance, action string, scope access.HRServiceReportScope) bool {
+	if !scope.Valid(instance) || scope.Kind == "assignment" || !ServiceReportOutput(action) {
+		return false
+	}
+	point := access.HRServiceSelection{Area: access.HRServiceUnit{ID: scope.ScopeID}, IncludeSubareas: scope.IncludeSubareas}
+	if scope.SubareaID != "" {
+		point.Subarea = &access.HRServiceUnit{ID: scope.SubareaID}
+	}
+	covered := func(d HRServiceDuty) bool {
+		return slices.ContainsFunc(grants, func(g access.Grant) bool {
+			if g.Action != d.Action || !slices.Contains(g.ReadFields, d.Field) || d.Write && !slices.Contains(g.WriteFields, d.Field) {
+				return false
+			}
+			if scope.Kind == access.HRServiceScopeKind {
+				return g.ScopeKind == scope.Kind && g.ScopeID == instance && CoversHRService(g.HRService, &point)
+			}
+			return g.ScopeKind == "enterprise" && g.ScopeID == scope.EnterpriseID ||
+				g.ScopeKind == scope.Kind && g.ScopeID == scope.ScopeID
+		})
+	}
+	duty, _ := ServiceDuty(action)
+	dating, _ := ServiceDuty("hrservice.report.bydate")
+	return reportOutputCovered(duty, covered) && (scope.ReportDay == "" || covered(dating))
 }
 
 func reportOutputCovered(duty HRServiceDuty, covered func(HRServiceDuty) bool) bool {

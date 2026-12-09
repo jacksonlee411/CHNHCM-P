@@ -225,6 +225,71 @@ func TestHRServiceGrants319(t *testing.T) {
 	assertDenied(business(actor, "hrservice.report.summary", yesterday, yesterday.Day))
 	m.cmd(m.root, grant(actorID, byDate, &child), 200)
 	must(t, business(actor, "hrservice.report.summary", yesterday, yesterday.Day))
+	t.Run("空快照按同一原范围逐项复核现权", func(t *testing.T) {
+		scope := a.HRServiceReportScope{InstanceID: m.instance, EnterpriseID: enterprise, ReportDay: yesterday.Day,
+			Kind: a.HRServiceScopeKind, ScopeID: east.ID, SubareaID: city.ID}
+		resolve := func(want a.HRServiceReportScope) {
+			t.Helper()
+			must(t, withGuard(actor, func(g a.Guard) error {
+				got, err := g.HRServiceReportPublishScopes(m.ctx, enterprise, yesterday.Day)
+				if err == nil && !slices.Equal(got, []a.HRServiceReportScope{want}) {
+					t.Fatalf("发布原范围 %+v，预期 %+v", got, want)
+				}
+				return err
+			}))
+		}
+		resolve(scope)
+		assertOutput := func(who *browser, saved a.HRServiceReportScope, action string, want bool) {
+			t.Helper()
+			must(t, withGuard(who, func(g a.Guard) error {
+				got, err := a.HRServiceReportScopeAllowed(m.ctx, g, action, saved)
+				if err == nil && got != want {
+					t.Fatalf("原范围 %+v 的 %s 得 %t，应为 %t", saved, action, got, want)
+				}
+				return err
+			}))
+		}
+		const original = "hrservice.report.original"
+		const export, download = "hrservice.report.export", "hrservice.report.download"
+		m.cmd(m.root, grant(auditID, originalReader, &a.HRServiceSelection{Area: west}), 200)
+		m.cmd(m.root, grant(auditID, byDate, &tree), 200)
+		assertOutput(auditor, scope, original, false)
+		m.cmd(m.root, grant(auditID, originalReader, &area), 200)
+		assertOutput(auditor, scope, original, false)
+		head := scope
+		head.SubareaID = ""
+		assertOutput(auditor, head, original, true)
+		whole := head
+		whole.IncludeSubareas = true
+		assertOutput(auditor, whole, original, false)
+		m.cmd(m.root, grant(auditID, originalReader, &tree), 200)
+		assertOutput(auditor, scope, original, true)
+		assertOutput(auditor, whole, original, true)
+		foreign := scope
+		foreign.EnterpriseID = id()
+		assertOutput(auditor, foreign, original, false)
+		assertOutput(auditor, scope, export, false)
+		assertOutput(auditor, scope, download, false)
+		exporter := role("导出原筛选", a.HRServiceScopeKind, m.instance, "serviceExport", false, export)
+		downloader := role("下载原文件", a.HRServiceScopeKind, m.instance, "serviceDownload", false, download)
+		exGrant := m.cmd(m.root, grant(auditID, exporter, &child), 200)["target"].(string)
+		assertOutput(auditor, scope, export, true)
+		assertOutput(auditor, scope, download, false)
+		m.cmd(m.root, grant(auditID, downloader, &child), 200)
+		revoke(auditID, exGrant)
+		assertOutput(auditor, scope, export, false)
+		assertOutput(auditor, scope, download, true)
+		fullPublish := m.cmd(m.root, grant(actorID, publisher, &tree), 200)["target"].(string)
+		fullSummary := m.cmd(m.root, grant(actorID, summary, &tree), 200)["target"].(string)
+		resolve(scope) // 按日职责仍只覆盖上海。
+		fullDate := m.cmd(m.root, grant(actorID, byDate, &tree), 200)["target"].(string)
+		resolve(whole)
+		revoke(actorID, fullDate)
+		revoke(actorID, fullSummary)
+		revoke(actorID, fullPublish)
+		resolve(scope)
+		t.Logf("报告日 %s 上层 %s 上海 %s，异范围拒绝，同范围另人回看，导出撤回后独立下载仍可办理", yesterday.Day, east.ID, city.ID)
+	})
 	revoke(actorID, sumGrant)
 	assertDenied(business(actor, "hrservice.report.summary", yesterday, yesterday.Day))
 	assertDenied(business(actor, a.HRServiceReportPublish, side, ""))
@@ -471,4 +536,74 @@ func TestHRServiceUpgrade319(t *testing.T) {
 	must(t, tx.Commit(ctx))
 
 	t.Logf("00114→00117→00120：%d 份旧授予，原修订、策略、命令和回执一致；补发目录权 %d，服务范围 %d。", grants, catalog, selected)
+}
+
+func TestHRServiceEmptyReportTermIntersection319(t *testing.T) {
+	today := time.Now().In(f.Shanghai).Format(time.DateOnly)
+	x := setupDatedAssignment(t, today, "空快照交集经办样本")
+	m := newQueryManager(x.h.f, x.bu)
+	term := x.hire["assignment"].(string)
+	source := a.HRServiceUnregisteredReport{SourceKind: "unregistered", Object: a.HRServiceObject{
+		InstanceID: m.instance, EnterpriseID: m.enterprise, EmploymentID: x.hire["employment"].(string), AssignmentID: term,
+		Revision: x.hire["revision"].(string), PersonID: x.person, EmployerID: x.entity},
+		Term: a.QueryTerm{Assignment: term, Person: x.person, Employer: x.entity, CurrentDepartment: x.dep, Department: x.dep, CurrentDay: today}}
+	issue := func(action, kind, target, field string, write bool) {
+		t.Helper()
+		fields := a.Definition{Kind: "fields", Name: field, Read: []string{field}}
+		if write {
+			fields.Write = []string{field}
+		}
+		r := m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
+			Version:  &a.Definition{Kind: "role", Name: action, EffectiveOn: "1900-01-01", Actions: []string{action}},
+			NewScope: &a.Definition{Kind: "scope", Name: kind, TargetKind: kind, TargetID: target}, NewFields: &fields}, 200)["target"].(string)
+		m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: r, ConfigID: r, Source: "duty"}, 200)
+	}
+	issue(a.HRServiceReportPublish, "person", x.person, a.HRServicePublicationField, true)
+	issue("hrservice.report.summary", "employer", x.entity, "serviceCount", false)
+	issue("hrservice.report.original", "person", x.person, "serviceOriginal", false)
+	expected := a.HRServiceReportScope{InstanceID: m.instance, EnterpriseID: m.enterprise, Kind: "assignment", ScopeID: term, PersonID: x.person, EmployerID: x.entity}
+	origin, err := url.Parse(m.server.URL)
+	must(t, err)
+	credentials := a.Credentials{Token: m.clerk.client.Jar.Cookies(origin)[0].Value, CSRF: m.clerk.csrf, Write: true}
+	store := m.runtime.Management.(*postgres.Store)
+	check := func(want bool, terms ...a.HRServiceUnregisteredReport) {
+		t.Helper()
+		tx, err := store.Pool.Begin(m.ctx)
+		must(t, err)
+		defer tx.Rollback(m.ctx)
+		g, err := store.Guard(m.ctx, tx, credentials)
+		must(t, err)
+		scopes, err := g.HRServiceReportPublishScopes(m.ctx, m.enterprise, "", terms...)
+		must(t, err)
+		if want && !slices.Equal(scopes, []a.HRServiceReportScope{expected}) || !want && len(scopes) != 0 {
+			t.Fatalf("发布交集 %+v，预期可用 %t", scopes, want)
+		}
+		for _, action := range []string{"hrservice.report.original", "hrservice.report.download"} {
+			ok, err := a.HRServiceReportScopeAllowed(m.ctx, g, action, expected, terms...)
+			must(t, err)
+			if ok != (want && action == "hrservice.report.original") {
+				t.Fatalf("交集 %s 权限 %t", action, ok)
+			}
+		}
+		dated, err := g.HRServiceReportPublishScopes(m.ctx, m.enterprise, today, terms...)
+		must(t, err)
+		if len(dated) != 0 {
+			t.Fatalf("日常交集进入按日报告 %+v", dated)
+		}
+		must(t, g.ValidateUse())
+		must(t, tx.Commit(m.ctx))
+	}
+	check(false, source)
+	grant := m.grant(m.role("employment", "enterprise", m.enterprise), term, "duty", nil)
+	check(false)
+	stale := source
+	stale.Term.CurrentDay = time.Now().In(f.Shanghai).AddDate(0, 0, -1).Format(time.DateOnly)
+	check(false, stale)
+	registered := source
+	registered.SourceKind = "registered"
+	check(false, registered)
+	check(true, stale, source)
+	m.revoke(grant)
+	check(false, source)
+	t.Logf("本日入职任期 %s，人员 %s，用人单位 %s，读权授予 %s 已撤后复核", term, x.person, x.entity, grant)
 }
