@@ -5593,10 +5593,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-09",
-        "reviewer": "独立项目评审代理 review320，未参与编写或整改",
-        "scope": "第 6 节各批分支两份规格、最新 HCM 核对、评审与办理边界，以及和 320 前五节、003/014/213 的关系。",
+        "reviewer": "独立项目评审代理 review320，未参与本次编写或整改",
+        "scope": "第 5 节薪资组首选中文、原别名及项目规范关系，原第 1–6 节的验收沿既有记录查回。",
         "result": "accepted",
-        "evidence": "docs/verification/321-payroll-batch-specifications-review.md"
+        "evidence": "docs/verification/321-payroll-naming-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5636,10 +5636,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-09",
-        "reviewer": "独立项目评审代理 review320，未参与编写或整改",
-        "scope": "十批实施路径及六分支交接见原评审。本次覆盖各分支两份规格、最新版本核对、独立评审、事实归属和按实际功能限定材料及办理步骤。",
+        "reviewer": "独立项目评审代理 review320，未参与本次编写或整改",
+        "scope": "第 2.2 节逐项术语建议、分批、分支责任、原名检索、同名异义及原授权与历史保护。前期十批、分支两份规格及多轮评审见原记录。",
         "result": "accepted",
-        "evidence": "docs/verification/321-payroll-batch-specifications-review.md"
+        "evidence": "docs/verification/321-payroll-naming-review.md"
       },
       "execution_status": "not_started",
       "superseded_by": [],
@@ -35990,25 +35990,40 @@
           "CHNHCM-221"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-09",
-        "base_commit": "dc42e96320c8469722adddc64b16957300f06515",
+        "base_commit": "76cecd45c8028a795d919a7d44881e277499b100",
         "working_tree": "clean",
         "change_description": "修改已决定的 PayrollGroup 中文首选名，同步当前术语源与派生合同，向十批路线图补充其他名称的对照与办理出口。",
         "environment": "X1 Carbon 固定 D 树，中文 9.1 原留存与固定 CubeBox 108/008 对照、Oracle HCM 9.2.056 在线手册和本地生成工具。",
         "scope": "薪资组稳定身份、备选名称与原名、按实际组件区分配置/动作/结果、批次归属及关联文档与图。",
         "purpose": "review",
-        "conclusion": "首轮八项已复核，第二轮预发和一次输入的三项修订待复核。其余批次仍为待启动。",
+        "conclusion": "方案通过四轮独立评审。首次重大 2 项、普通 10 项均已关闭，最后连续两轮无重大。薪资组为现行首选名，其余候选随所在批次双规格评审。",
         "evidence_access": "repository",
         "results": [
           {
-            "check": "第一次对照后修订资格默认、任职实际采用与七项命名边界",
+            "check": "方案第一轮发现组上默认与任职覆盖及七项用语边界；第二轮发现预发与单次输入问题",
+            "result": "failed",
+            "evidence": "docs/verification/321-payroll-naming-review.md"
+          },
+          {
+            "check": "两轮合计十一项在修订后逐项独立复核关闭",
             "result": "passed",
             "evidence": "docs/verification/321-payroll-naming-review.md"
           },
           {
-            "check": "第二轮定位预发原期重复计薪与两项实际输入判例",
-            "result": "failed",
+            "check": "第三轮发现 G08 缺少后继勘误，原处与 321 双向链接复核关闭",
+            "result": "passed",
+            "evidence": "docs/verification/321-payroll-naming-review.md"
+          },
+          {
+            "check": "第四轮从五项候选、十批出口及跨域使用重新审查，零重大零普通",
+            "result": "passed",
+            "evidence": "docs/verification/321-payroll-naming-review.md"
+          },
+          {
+            "check": "四种名称命中同一词条、原八个目录对象仍关联同一已验证切片、三幅 SVG 实际浏览器显示",
+            "result": "passed",
             "evidence": "docs/verification/321-payroll-naming-review.md"
           }
         ],
