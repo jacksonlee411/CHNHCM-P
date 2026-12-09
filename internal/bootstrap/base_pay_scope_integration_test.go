@@ -19,7 +19,7 @@ type payScopeScenario struct {
 	x                                                         assignmentFixture
 	xu                                                        *queryManager
 	main, secondary, operations, grade, a, b, role, wangGrant string
-	secondaryReadGrant                                        string
+	mainReadGrant, secondaryReadGrant                         string
 	clock                                                     *compdb.Store
 }
 
@@ -123,8 +123,12 @@ func payScopeForPosts(t *testing.T, enterpriseSources, mayTransfer bool) *paySco
 		for _, who := range []*queryManager{m, &xu} {
 			who.grant(ep, term, "duty", nil)
 			readID := who.grant(read, term, "duty", nil)
-			if who == m && term == second {
-				p.secondaryReadGrant = readID
+			if who == m {
+				if term == main {
+					p.mainReadGrant = readID
+				} else {
+					p.secondaryReadGrant = readID
+				}
 			}
 		}
 	}

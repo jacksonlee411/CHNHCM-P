@@ -45,6 +45,14 @@ func (s *Store) lookupAward(ctx context.Context, u *unit, id, rev string) (award
 	return v, e
 }
 func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, err error) {
+	return s.payTermRights(ctx, u, id, day, write, false)
+}
+
+func (s *Store) basePayTerm(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, err error) {
+	return s.payTermRights(ctx, u, id, day, write, true)
+}
+
+func (s *Store) payTermRights(ctx context.Context, u *unit, id, day string, write, personalBasePay bool) (term st.PayAssignment, rights access.BasePayRights, err error) {
 	if !foundation.ValidDate(day) {
 		err = d.Invalid("effectiveDate", "请输入有效日期")
 		return
@@ -56,14 +64,28 @@ func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bo
 		}
 		return
 	}
-	rights, err = s.PayAccessControl.BasePayRights(ctx, u.guard.Principal().ID, access.QueryTerm{Assignment: id, Person: term.Person, Employer: term.Employer, Department: term.CurrentDepartment, CurrentDepartment: term.CurrentDepartment, CurrentGrade: term.CurrentGrade, CurrentDay: u.today})
-	if err != nil {
+	query := access.QueryTerm{Assignment: id, Person: term.Person, Employer: term.Employer, Department: term.CurrentDepartment, CurrentDepartment: term.CurrentDepartment, CurrentGrade: term.CurrentGrade, CurrentDay: u.today}
+	subject := u.guard.Principal().ID
+	rights, err = s.PayAccessControl.BasePayRights(ctx, subject, query)
+	if err != nil || rights.CanRead("read") {
 		return
 	}
-	if !rights.CanRead("read") {
-		err = unavailable()
-		return
+	// The original amount duty retains its complete action and plan rules.
+	// Only a personal base-pay request can use the operating-day service duty.
+	if personalBasePay {
+		var fact access.HRServiceFact
+		fact, err = u.currentAssignmentService(ctx, term)
+		if err != nil {
+			return
+		}
+		if fact.AreaID != "" {
+			rights, err = s.PayAccessControl.HRServiceBasePayRights(ctx, subject, u.enterprise.ID, query, fact)
+			if err != nil || rights.CanRead("read") {
+				return
+			}
+		}
 	}
+	err = unavailable()
 	return
 }
 
@@ -93,7 +115,7 @@ func (s *Store) PayAccess(ctx context.Context, cred foundation.Credentials, id, 
 		if queryDay == "" {
 			queryDay = u.today
 		}
-		_, _, e := s.awardTerm(ctx, u, id, queryDay, false)
+		_, _, e := s.basePayTerm(ctx, u, id, queryDay, false)
 		if f, yes := fault(e); yes && (f.Status == 404 || f.Status == 403) {
 			return nil
 		}
@@ -124,7 +146,7 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 	if e != nil {
 		return c.PayAward{}, e
 	}
-	term, rights, e := s.awardTerm(ctx, u, r.Assignment, r.Day, false)
+	term, rights, e := s.basePayTerm(ctx, u, r.Assignment, r.Day, false)
 	if e != nil {
 		return c.PayAward{}, e
 	}
@@ -190,7 +212,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			day = u.today
 		}
 		out.BusinessAt = day
-		term, rights, e := s.awardTerm(ctx, u, id, day, false)
+		term, rights, e := s.basePayTerm(ctx, u, id, day, false)
 		if e != nil {
 			return e
 		}
@@ -374,7 +396,7 @@ func (s *Store) ResolveAward(ctx context.Context, cred foundation.Credentials, k
 		}
 		var digest []byte
 		if input.Command != nil {
-			if _, _, e := s.awardTerm(ctx, u, input.Assignment, input.Command.EffectiveDate, false); e != nil {
+			if _, _, e := s.basePayTerm(ctx, u, input.Assignment, input.Command.EffectiveDate, false); e != nil {
 				return e
 			}
 			var e error

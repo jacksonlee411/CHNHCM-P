@@ -72,7 +72,7 @@ func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string,
 	if e = u.lock(ctx, "base-pay/term/"+s.Instance+"/"+assignment); e != nil {
 		return e
 	}
-	term, rights, e := s.awardTerm(ctx, u, assignment, in.EffectiveDate, true)
+	term, rights, e := s.basePayTerm(ctx, u, assignment, in.EffectiveDate, true)
 	if e != nil {
 		return e
 	}

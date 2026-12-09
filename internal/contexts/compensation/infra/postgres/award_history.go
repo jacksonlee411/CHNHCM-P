@@ -120,7 +120,7 @@ var historyActions = map[string]string{"FIRST": "首次定薪", "ADJUST": "调�
 func (s *Store) PayHistoryAccess(ctx context.Context, cred f.Credentials, id string) (yes bool, err error) {
 	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
 		yes = false
-		_, rights, e := s.awardTerm(ctx, u, id, u.today, false)
+		_, rights, e := s.basePayTerm(ctx, u, id, u.today, false)
 		if fault, ok := fault(e); ok && (fault.Status == 403 || fault.Status == 404) {
 			return nil
 		}
@@ -132,7 +132,7 @@ func (s *Store) PayHistoryAccess(ctx context.Context, cred f.Credentials, id str
 func (s *Store) PayHistory(ctx context.Context, cred f.Credentials, id string) (items []f.HistoryEntry, err error) {
 	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
 		items = nil
-		term, rights, e := s.awardTerm(ctx, u, id, u.today, false)
+		term, rights, e := s.basePayTerm(ctx, u, id, u.today, false)
 		if e != nil {
 			return e
 		}

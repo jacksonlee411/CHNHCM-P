@@ -23,7 +23,7 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	p.today(today)
 	// The plan, catalog, responsibility and salary commands use product HTTP
 	// routes. The existing fixture seeds the two assignments and salary duties.
-	issue := func(name, field string, write bool, scope *access.HRServiceSelection, actions ...string) string {
+	issueFor := func(subject, name, field string, write bool, scope *access.HRServiceSelection, actions ...string) string {
 		t.Helper()
 		kind, target := "enterprise", p.enterprise
 		if scope != nil {
@@ -34,7 +34,10 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 			fields.Write = []string{field}
 		}
 		role := p.cmd(p.root, access.ManagementCommand{Operation: "role.add", Version: &access.Definition{Kind: "role", Name: name, EffectiveOn: "1900-01-01", Actions: actions}, NewScope: &access.Definition{Kind: "scope", Name: name, TargetKind: kind, TargetID: target}, NewFields: fields}, 200)["target"].(string)
-		return p.cmd(p.root, access.ManagementCommand{Operation: "grant.issue", Role: role, ConfigID: role, Subject: admin.subject, Source: "duty", HRService: scope}, 200)["target"].(string)
+		return p.cmd(p.root, access.ManagementCommand{Operation: "grant.issue", Role: role, ConfigID: role, Subject: subject, Source: "duty", HRService: scope}, 200)["target"].(string)
+	}
+	issue := func(name, field string, write bool, scope *access.HRServiceSelection, actions ...string) string {
+		return issueFor(admin.subject, name, field, write, scope, actions...)
 	}
 	issue("目录查阅", access.HRServiceCatalogField, false, nil, access.HRServiceCatalogRead)
 	issue("目录维护", access.HRServiceCatalogField, true, nil, access.HRServiceCatalogMaintain)
@@ -156,8 +159,13 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	if n := p.scalar("SELECT count(*) FROM compensation.allowance_hr_service_subject WHERE allowance_revision=$1 AND assignment_id=$2 AND subarea_revision=$3 AND revision=$4", av["revision"], p.secondary, city.Revision, exception["revision"]); n != 1 {
 		t.Fatal("未冻结发薪任职的上海归属", n)
 	}
-	input := payInput(admin, p.secondary, may, "ADJUST", plan, "5500")
-	award := admin.call("POST", payPath(p.secondary), input, f.NewID(), 200)["award"].(planBody)
+	child := &access.HRServiceSelection{Area: east, Subarea: &city}
+	grant := func(action, field string, write bool) string {
+		return issueFor(p.account, "上海兼岗"+action, field, write, child, action)
+	}
+	award := checkServiceSalary319(t, p, may, plan, grant, func() {
+		assign(p.secondary, "transfer", today, today, true)
+	})
 	staleInput := payInput(admin, p.secondary, "2028-05-02", "ADJUST", plan, "5500")
 	choices = append(choices, planBody{"dimension": "hrServiceSubarea", "id": city.ID, "exclude": true}, planBody{"group": "另一允许组", "dimension": "grade", "id": p.grade})
 	correct()
@@ -226,6 +234,78 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 		}
 		p.cmd(p.root, access.ManagementCommand{Operation: "grant.revoke", Subject: admin.subject, ID: historyGrant, Revision: 1}, 200)
 	})
+}
+
+// The employment and plan-source reads already held by this clerk stay in place.
+func checkServiceSalary319(t *testing.T, p *payScopeScenario, day, plan string, grant func(string, string, bool) string, activate func()) planBody {
+	t.Helper()
+	p.revoke(p.mainReadGrant)
+	p.revoke(p.secondaryReadGrant)
+	p.revoke(p.wangGrant)
+	clerk := p.clerk
+	available := func(term string, want bool) {
+		t.Helper()
+		got := clerk.call("GET", payPath(term)+"/access?businessAt="+day, nil, "", 200)["available"]
+		if got != want {
+			t.Fatalf("任期 %s 的基本工资可见性 %v，期望 %t", term, got, want)
+		}
+	}
+	grant(access.HRServiceAssignmentRead, "arrangement", false)
+	amountGrant := grant(access.HRServicePayRead, "amount", false)
+	available(p.secondary, false) // The May assignment is already Shanghai, today is still East.
+	activate()
+	available(p.secondary, true)
+	available(p.main, false)
+	clerk.call("GET", payPath(p.main)+"/context?businessAt="+day, nil, "", 404)
+	path := payPath(p.secondary)
+	context := path + "/context?businessAt=" + day + "&action=ADJUST&planId=" + plan
+	inspect := func(wantCandidates int) planBody {
+		t.Helper()
+		v := clerk.call("GET", context, nil, "", 200)
+		if v["current"].(planBody)["amount"] != "5000.00" || v["candidateCount"] != float64(wantCandidates) {
+			t.Fatal("四月原额或五月候选异常", v)
+		}
+		return v
+	}
+	v := inspect(0)
+	original := v["current"].(planBody)
+	clerk.call("GET", "/api/v1/compensation/awards/"+original["awardId"].(string)+"/revisions/"+original["revision"].(string), nil, "", 404)
+	clerk.call("GET", "/api/v1/compensation/assignments/"+p.secondary+"/allowances?businessAt="+day, nil, "", 404)
+	grant(access.HRServicePayMaintain, "amount", true)
+	inspect(0)
+	duty := p.duty(p.role, scopeOf(p.operations, "", plan), false)
+	if v := inspect(1); v["selectedBasis"].(planBody)["planId"] != plan {
+		t.Fatal("未返回获准采用的那一份计划", v)
+	}
+	input := payInput(clerk, p.secondary, day, "ADJUST", plan, "5500")
+	before := p.salaryFacts(p.secondary)
+	reject := func(status int) {
+		t.Helper()
+		key := f.NewID()
+		clerk.call("POST", path, input, key, status)
+		if _, n := p.count(p.secondary, key); n != 0 || before != p.salaryFacts(p.secondary) {
+			t.Fatal("拒绝调薪后仍有成功回执或原件变动")
+		}
+	}
+	p.revoke(duty)
+	reject(403)
+	p.duty(p.role, scopeOf(p.operations, "", plan), false)
+	p.revoke(amountGrant)
+	available(p.secondary, false)
+	reject(404)
+	grant(access.HRServicePayRead, "amount", false)
+	available(p.secondary, true)
+	key := f.NewID()
+	result := clerk.call("POST", path, input, key, 200)["award"].(planBody)
+	retry := clerk.call("POST", path, input, key, 200)["award"].(planBody)
+	if _, receipts := p.count(p.secondary, key); receipts != 1 || retry["revision"] != result["revision"] {
+		t.Fatal("成功回执或同键重送的修订错误", receipts, retry)
+	}
+	if result["amount"] != "5500.00" || result["assignmentId"] != p.secondary {
+		t.Fatal("上海兼岗的调薪回执", result)
+	}
+	t.Logf("办理日上海兼岗 %s，五月计划 %s，读四月原额 5000.00；缺计划、撤金额读权均零写入；获准调薪 %s 元，核定修订 %s，同键重送一份回执", p.secondary, plan, result["amount"], result["revision"])
+	return result
 }
 
 // Only the May month end falls within the side assignment's Shanghai exception.

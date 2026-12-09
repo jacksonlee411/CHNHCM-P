@@ -56,7 +56,7 @@ func (s *Store) AwardSelection(ctx context.Context, cred foundation.Credentials,
 		return out, foundation.Fail(400, "M09_INVALID_INPUT", "请选择有效的核定日期")
 	}
 	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
-		term, rights, e := s.awardTerm(ctx, u, id, u.today, false)
+		term, rights, e := s.basePayTerm(ctx, u, id, u.today, false)
 		if e != nil {
 			return e
 		}
@@ -93,7 +93,7 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 	}
 	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
 		out = c.PayTimeline{Assignment: id, Dates: []c.AwardDate{}, PolicyPeriods: []c.PayPolicyPeriod{}, Actions: []string{}}
-		term, rights, e := s.awardTerm(ctx, u, id, u.today, false)
+		term, rights, e := s.basePayTerm(ctx, u, id, u.today, false)
 		if e != nil {
 			return e
 		}

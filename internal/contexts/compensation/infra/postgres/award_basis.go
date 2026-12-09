@@ -14,6 +14,7 @@ import (
 	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
 )
 
 type awardAdoption struct {
@@ -361,19 +362,8 @@ func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignm
 	if e != nil {
 		return nil, e
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if e = rows.Scan(&id); e != nil {
-			rows.Close()
-			return nil, e
-		}
-		if rights.Write(action, id, true, awardCandidateFields(action)...) {
-			ids = append(ids, id)
-		}
-	}
-	rows.Close()
-	if e = rows.Err(); e != nil {
+	ids, e := pgx.CollectRows(rows, pgx.RowTo[string])
+	if e != nil {
 		return nil, e
 	}
 	ranks, e := s.recommendationRanks(ctx, u, day)
@@ -381,6 +371,9 @@ func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignm
 		return nil, e
 	}
 	for _, id := range ids {
+		if !rights.Write(action, id, true, awardCandidateFields(action)...) {
+			continue
+		}
 		var missing *bool
 		if requestedPlan == "" || id == requestedPlan {
 			missing = pending
