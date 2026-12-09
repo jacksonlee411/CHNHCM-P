@@ -78,7 +78,7 @@ E 在另一隔离库组合 #131 的 M04 与 F 的 `d3c31889`，使用真实关�
 
 C 在 4380 复核的 2027 年二月工资行属于任期 `894cb7f0-72e1-4ff0-8bd6-7ff31085d7c3`，月薪 5,000.00 元按 10/20 天得到 2,500.00 元。C 已选林禾兼岗作 319 两期工资样本。待 A 交总部、华东和上海的正式目录与报告快照、E 在共享样本登记移交、C 交同一兼岗的工资原件后，F 从正常入口核对移交和撤权前后可见性，产品验证通过后复查固定 4386。[A 的目录与报告原单](https://github.com/jacksonlee411/CHNHCM-P/issues/124) · [C 选用的同一任期](https://github.com/jacksonlee411/CHNHCM-P/issues/126#issuecomment-7537033858) · [4380 原工资行](223-basic-pay-trial.md)
 
-### 5.2 指定制度来源的补项方案
+## 7 指定制度来源的补项方案
 
 D 核定指定计划、薪标、职级的职责后，F 主会话负责 §10 合同及整改，独立代理 `x03_review` 对照同一基线 `2991f8cc` 逐轮重新评审。受评号为工作区 §10 所在文件的 Git blob。原有服务范围的实施评审另见上表。[D 的本次范围](https://github.com/jacksonlee411/CHNHCM-P/issues/128#issuecomment-7539796986) · [指定原件合同](../specs/x03/028-local-account-and-authorization.md#10-指定薪酬制度原件的查阅)
 

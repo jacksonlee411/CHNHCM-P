@@ -120,6 +120,8 @@ func TestPaySourceAccess319(t *testing.T) {
 	base.EffectiveOn, base.RecordID = boundary.Format(time.DateOnly), ""
 	change := a.ManagementCommand{Operation: "role.add", Version: &base, Revision: base.Number, NewScope: &a.Definition{Kind: "scope", Name: "另一份计划", TargetKind: "compplan", TargetID: control.ObjectID}}
 	m.cmd(m.root, change, 400)
+	base.Inactive = true
+	m.cmd(m.root, change, 400)
 	for i, s := range samples {
 		revoke(s.grant)
 		check(clerk, s.fact, false, nil, false)

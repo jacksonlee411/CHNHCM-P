@@ -61,7 +61,7 @@ func (m *manager) checkPaySourceSchedule(role access.Definition, from, until *ti
 		if i+1 < len(dates) {
 			end = dates[i+1].EffectiveOn
 		}
-		if !d.Inactive && !d.Disabled && m.rolePeriodOverlaps(d.EffectiveOn, end, from, until) &&
+		if m.rolePeriodOverlaps(d.EffectiveOn, end, from, until) &&
 			!samePaySourceScope(scope, m.versions[definitionKey{"scope", d.Scope}]) {
 			return invalidManagement("所选期限内角色的制度原件有变化，请调整期限或选择其他角色")
 		}
