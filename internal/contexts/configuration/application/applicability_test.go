@@ -45,6 +45,8 @@ func TestPlanHRServiceApplicability319(t *testing.T) {
 	child := config.Choice{Group: area.Group, Dimension: "hrServiceSubarea", ID: shanghai}
 	grade := config.Choice{Group: area.Group, Dimension: "grade", ID: p5}
 	other := config.Choice{Group: "其他允许组", Dimension: "grade", ID: p5}
+	p4Area := config.Choice{Group: "本级 P4", Dimension: area.Dimension, ID: east}
+	p4Grade := config.Choice{Group: p4Area.Group, Dimension: "grade", ID: p4}
 	exclude := config.Choice{Dimension: child.Dimension, ID: shanghai, Exclude: true}
 	mainPost := map[string]string{area.Dimension: east, "grade": p4}
 	sidePost := map[string]string{area.Dimension: east, child.Dimension: shanghai, "grade": p5}
@@ -64,6 +66,8 @@ func TestPlanHRServiceApplicability319(t *testing.T) {
 		{"归属未知不能判明排除", []config.Choice{other, exclude}, map[string]string{"grade": p5}, "NEEDS_INFO"},
 		{"另一个已知子范围", []config.Choice{other, exclude}, map[string]string{child.Dimension: east, "grade": p5}, "ELIGIBLE"},
 		{"同号不同类的目录项", []config.Choice{area}, map[string]string{child.Dimension: east}, "EXCLUDED"},
+		{"P5 唯一可能子范围已全局排除", []config.Choice{child, grade, p4Area, p4Grade, exclude}, map[string]string{"grade": p5}, "EXCLUDED"},
+		{"P4 仍可能属于未排除的本级", []config.Choice{child, grade, p4Area, p4Grade, exclude}, map[string]string{"grade": p4}, "NEEDS_INFO"},
 		{"既有制度只按职级", []config.Choice{grade}, map[string]string{"grade": p5}, "ELIGIBLE"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
