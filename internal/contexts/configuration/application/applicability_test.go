@@ -33,3 +33,51 @@ func TestPlanScopeRequiresEveryDimensionAndHonorsExclusions(t *testing.T) {
 		t.Fatal("explicit enterprise scope rejected")
 	}
 }
+
+func TestPlanHRServiceApplicability319(t *testing.T) {
+	const (
+		east     = "00000000-0000-4000-8000-000000000319"
+		shanghai = "00000000-0000-4000-8000-000000000320"
+		p4       = "00000000-0000-4000-8000-000000000004"
+		p5       = "00000000-0000-4000-8000-000000000005"
+	)
+	area := config.Choice{Group: "服务与职级", Dimension: "hrServiceArea", ID: east}
+	child := config.Choice{Group: area.Group, Dimension: "hrServiceSubarea", ID: shanghai}
+	grade := config.Choice{Group: area.Group, Dimension: "grade", ID: p5}
+	other := config.Choice{Group: "其他允许组", Dimension: "grade", ID: p5}
+	exclude := config.Choice{Dimension: child.Dimension, ID: shanghai, Exclude: true}
+	mainPost := map[string]string{area.Dimension: east, "grade": p4}
+	sidePost := map[string]string{area.Dimension: east, child.Dimension: shanghai, "grade": p5}
+
+	for _, tc := range []struct {
+		name    string
+		choices []config.Choice
+		facts   map[string]string
+		want    string
+	}{
+		{"主岗须满足本岗职级", []config.Choice{area, grade}, mainPost, "EXCLUDED"},
+		{"子范围不匹配其上层", []config.Choice{area, grade}, sidePost, "EXCLUDED"},
+		{"制度明列子范围", []config.Choice{area, child, grade}, sidePost, "ELIGIBLE"},
+		{"直接归上层", []config.Choice{area, child, grade}, map[string]string{area.Dimension: east, "grade": p5}, "ELIGIBLE"},
+		{"子范围全局排除", []config.Choice{area, child, grade, other, exclude}, sidePost, "EXCLUDED"},
+		{"服务归属未登记", []config.Choice{child, grade}, map[string]string{"grade": p5}, "NEEDS_INFO"},
+		{"归属未知不能判明排除", []config.Choice{other, exclude}, map[string]string{"grade": p5}, "NEEDS_INFO"},
+		{"另一个已知子范围", []config.Choice{other, exclude}, map[string]string{child.Dimension: east, "grade": p5}, "ELIGIBLE"},
+		{"同号不同类的目录项", []config.Choice{area}, map[string]string{child.Dimension: east}, "EXCLUDED"},
+		{"既有制度只按职级", []config.Choice{grade}, map[string]string{"grade": p5}, "ELIGIBLE"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scope, err := Normalize(config.Scope{Mode: "SELECTED", Choices: tc.choices})
+			if err != nil {
+				t.Fatal(err)
+			}
+			policy := config.Policy{Mode: scope.Mode}
+			for _, c := range scope.Choices {
+				policy.Members = append(policy.Members, config.Member{Choice: c})
+			}
+			if got := Evaluate(policy, tc.facts); got.Status != tc.want {
+				t.Fatalf("got %+v, want %s", got, tc.want)
+			}
+		})
+	}
+}

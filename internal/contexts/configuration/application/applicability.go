@@ -31,8 +31,8 @@ func Normalize(scope config.Scope) (config.Scope, error) {
 		if utf8.RuneCountInString(c.Group) > 80 || c.Exclude && c.Group != "" {
 			return scope, Invalid("允许组名称最多 80 字，排除条件适用于全部组")
 		}
-		if !slices.Contains([]string{"legalEntity", "jobFamily", "grade"}, c.Dimension) || !foundation.ValidID(c.ID) {
-			return scope, Invalid("请选择有效的法律实体、职务系列或职级")
+		if !slices.Contains([]string{"legalEntity", "jobFamily", "grade", config.HRServiceArea, config.HRServiceSubarea}, c.Dimension) || !foundation.ValidID(c.ID) {
+			return scope, Invalid("请选择有效的法律实体、职务系列、职级、HR管理范围或HR管理子范围")
 		}
 		if seen[*c] {
 			return scope, Invalid("适用条件中包含重复选择")
@@ -90,6 +90,23 @@ func Matches(p config.Policy, subjects map[string]string) bool {
 	return Evaluate(p, subjects).Status == "ELIGIBLE"
 }
 
+type scopeValue struct{ kind, id string }
+
+func conditionDimension(kind string) string {
+	if kind == config.HRServiceSubarea {
+		return config.HRServiceArea
+	}
+	return kind
+}
+
+func actualValue(subjects map[string]string, dimension string) scopeValue {
+	// For an assignment in a subarea, its parent is only hierarchy context.
+	if dimension == config.HRServiceArea && subjects[config.HRServiceSubarea] != "" {
+		return scopeValue{config.HRServiceSubarea, subjects[config.HRServiceSubarea]}
+	}
+	return scopeValue{dimension, subjects[dimension]}
+}
+
 // A missing fact matters only if resolving it could change the result.
 func Evaluate(p config.Policy, subjects map[string]string) config.Decision {
 	out := config.Decision{Status: "EXCLUDED"}
@@ -100,24 +117,27 @@ func Evaluate(p config.Policy, subjects map[string]string) config.Decision {
 	if p.Mode != "SELECTED" || len(p.Members) == 0 {
 		return out
 	}
-	groups := map[string]map[string][]string{}
+	groups := map[string]map[string][]scopeValue{}
 	unknownExclusion := map[string]bool{}
 	for _, m := range p.Members {
+		dimension := conditionDimension(m.Dimension)
+		value := scopeValue{m.Dimension, m.ID}
 		if m.Exclude {
-			switch subjects[m.Dimension] {
-			case m.ID:
+			actual := actualValue(subjects, dimension)
+			switch {
+			case actual == value:
 				c := m.Choice
 				out.Exclusion = &c
 				return out
-			case "":
-				unknownExclusion[m.Dimension] = true
+			case actual.id == "":
+				unknownExclusion[dimension] = true
 			}
 			continue
 		}
 		if groups[m.Group] == nil {
-			groups[m.Group] = map[string][]string{}
+			groups[m.Group] = map[string][]scopeValue{}
 		}
-		groups[m.Group][m.Dimension] = append(groups[m.Group][m.Dimension], m.ID)
+		groups[m.Group][dimension] = append(groups[m.Group][dimension], value)
 	}
 	// Historic exclusion-only scopes allow all subjects except the excluded members.
 	qualified := len(groups) == 0
@@ -126,8 +146,8 @@ func Evaluate(p config.Policy, subjects map[string]string) config.Decision {
 		mismatch := false
 		var unknown []string
 		for dimension, allowed := range groups[name] {
-			value := subjects[dimension]
-			if value == "" {
+			value := actualValue(subjects, dimension)
+			if value.id == "" {
 				unknown = append(unknown, dimension)
 			} else if !slices.Contains(allowed, value) {
 				mismatch = true
