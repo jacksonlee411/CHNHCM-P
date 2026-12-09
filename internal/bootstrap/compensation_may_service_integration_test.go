@@ -246,6 +246,9 @@ func checkServiceSalary319(t *testing.T, p *payScopeScenario, day, plan string, 
 	path := payPath(p.secondary)
 	const partDay = "2028-03-01"
 	directed := p.duty(p.role, scopeOf(p.operations, "", p.a), false)
+	if v := clerk.call("GET", path+"/context?businessAt="+partDay+"&action=ADJUST&planId="+p.a, nil, "", 200); v["canSetFullTimeFactor"] != true {
+		t.Fatal("原职责应可办理部分工时核定", v)
+	}
 	partInput := payInput(clerk, p.secondary, partDay, "ADJUST", p.a, "8000.25")
 	partInput["fullTimeFactor"] = "0.58"
 	partKey := f.NewID()
@@ -289,7 +292,7 @@ func checkServiceSalary319(t *testing.T, p *payScopeScenario, day, plan string, 
 	inspect := func(wantCandidates int) planBody {
 		t.Helper()
 		v := clerk.call("GET", context, nil, "", 200)
-		if v["current"].(planBody)["amount"] != "5000.00" || v["candidateCount"] != float64(wantCandidates) {
+		if v["canSetFullTimeFactor"] != false || v["current"].(planBody)["amount"] != "5000.00" || v["candidateCount"] != float64(wantCandidates) {
 			t.Fatal("四月原额或五月候选异常", v)
 		}
 		return v

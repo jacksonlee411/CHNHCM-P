@@ -228,6 +228,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			return e
 		}
 		out.Active = term.Active
+		out.CanSetFullTimeFactor = salaryDuty
 		if out.Version, e = s.payHead(ctx, u, id); e != nil {
 			return e
 		}

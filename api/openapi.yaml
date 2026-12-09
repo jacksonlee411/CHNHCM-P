@@ -17196,6 +17196,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        canSetFullTimeFactor: {type: boolean}
         offer: {$ref: '#/components/schemas/AwardOffer'}
         target: {$ref: '#/components/schemas/PayAward'}
         monthlyEquivalent: {type: string, description: Previous annual base divided across twelve equal months}

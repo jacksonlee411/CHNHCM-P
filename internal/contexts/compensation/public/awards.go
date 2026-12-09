@@ -150,22 +150,23 @@ type PayQuery struct {
 	CompareTwelveMonths bool
 }
 type PayDetail struct {
-	Offer             *AwardOffer `json:"offer,omitempty"`
-	Target            *PayAward   `json:"target,omitempty"`
-	MonthlyEquivalent string      `json:"monthlyEquivalent,omitempty"`
-	CandidateCount    int         `json:"candidateCount"`
-	CandidatePage     int         `json:"candidatePage"`
-	CandidatePageSize int         `json:"candidatePageSize"`
-	SelectedBasis     *PayBasis   `json:"selectedBasis,omitempty"`
-	Assignment        string      `json:"assignmentId"`
-	BusinessAt        string      `json:"businessAt"`
-	Active            bool        `json:"active"`
-	Version           string      `json:"version"`
-	Actions           []string    `json:"actions"`
-	Current           *PayAward   `json:"current,omitempty"`
-	Policy            *PayBasis   `json:"policy,omitempty"`
-	Message           string      `json:"message,omitempty"`
-	Candidates        []PayBasis  `json:"candidates"`
+	CanSetFullTimeFactor bool        `json:"canSetFullTimeFactor"`
+	Offer                *AwardOffer `json:"offer,omitempty"`
+	Target               *PayAward   `json:"target,omitempty"`
+	MonthlyEquivalent    string      `json:"monthlyEquivalent,omitempty"`
+	CandidateCount       int         `json:"candidateCount"`
+	CandidatePage        int         `json:"candidatePage"`
+	CandidatePageSize    int         `json:"candidatePageSize"`
+	SelectedBasis        *PayBasis   `json:"selectedBasis,omitempty"`
+	Assignment           string      `json:"assignmentId"`
+	BusinessAt           string      `json:"businessAt"`
+	Active               bool        `json:"active"`
+	Version              string      `json:"version"`
+	Actions              []string    `json:"actions"`
+	Current              *PayAward   `json:"current,omitempty"`
+	Policy               *PayBasis   `json:"policy,omitempty"`
+	Message              string      `json:"message,omitempty"`
+	Candidates           []PayBasis  `json:"candidates"`
 }
 type AwardSelection struct {
 	ResolvedAwardID string      `json:"resolvedAwardId,omitempty"`

@@ -79,7 +79,7 @@ func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string,
 	action := strings.ToLower(in.Action)
 	fields := awardWriteFields(action, in)
 	if !salaryDuty && in.FullTimeFactor != "" {
-		fields = append(fields, "fullTimeFactor")
+		return denied()
 	}
 	if original && !rights.CanRead("history") {
 		return denied()
