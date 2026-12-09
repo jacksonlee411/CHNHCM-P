@@ -9,6 +9,7 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"encoding/json"
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -168,8 +169,8 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 		}
 	}
 	checkAllowanceSource(true)
-	if r := admin.call("POST", allowURL, acmd, akey, 200); r["revision"] != av["revision"] {
-		t.Fatal("津贴重送改变原决定", r)
+	if r := admin.call("POST", allowURL, acmd, akey, 200); !reflect.DeepEqual(r, av) || av["hrService"].(planBody)["revision"] != exception["revision"] {
+		t.Fatal("首次核给和同号重送均应按现权返回同一份原件", av, r)
 	}
 	if n := p.scalar("SELECT count(*) FROM compensation.allowance_hr_service_subject WHERE allowance_revision=$1 AND assignment_id=$2 AND subarea_revision=$3 AND revision=$4", av["revision"], p.secondary, city.Revision, exception["revision"]); n != 1 {
 		t.Fatal("未冻结发薪任职的上海归属", n)

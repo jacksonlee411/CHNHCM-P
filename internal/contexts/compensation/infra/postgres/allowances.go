@@ -265,13 +265,22 @@ func (s *Store) SaveAllowance(ctx context.Context, cred f.Credentials, id, key s
 		}
 		var saved []byte
 		var sid, rid string
-		e := u.tx.QueryRow(ctx, `SELECT t.digest,r.source_id::text,r.id::text FROM compensation.allowance_receipt t JOIN compensation.allowance_revision r ON (t.instance_id,t.revision)=(r.instance_id,r.id)
-WHERE t.instance_id=$1 AND t.subject_id=$2 AND t.request_id=$3`, s.Instance, subject, key).Scan(&saved, &sid, &rid)
+		var needsHistory bool
+		// Only the submitting subject can recover a receipt. A superseded,
+		// expired or withdrawn decision additionally requires salary history.
+		e := u.tx.QueryRow(ctx, `SELECT t.digest,r.source_id::text,r.id::text,
+		    r.withdraw OR coalesce(r.until_date <= $4::date,false) OR EXISTS (
+		        SELECT FROM compensation.allowance_revision newer
+		        WHERE newer.instance_id=r.instance_id AND newer.source_id=r.source_id
+		          AND newer.ordinal>r.ordinal AND newer.from_date<=greatest(r.from_date,$4::date))
+		    FROM compensation.allowance_receipt t JOIN compensation.allowance_revision r
+		    ON (t.instance_id,t.revision)=(r.instance_id,r.id)
+		    WHERE t.instance_id=$1 AND t.subject_id=$2 AND t.request_id=$3`, s.Instance, subject, key, u.today).Scan(&saved, &sid, &rid, &needsHistory)
 		if e == nil {
 			if !bytes.Equal(saved, digest[:]) {
 				return d.Conflict()
 			}
-			out, e = s.allowanceOriginal(ctx, u, sid, rid, true)
+			out, e = s.allowanceOriginal(ctx, u, sid, rid, needsHistory)
 			return e
 		}
 		if !errors.Is(e, pgx.ErrNoRows) {
@@ -454,6 +463,10 @@ WHERE a.instance_id=$1 AND a.id=$2 AND a.person_id=$3 AND a.component_id=$4 AND 
 			return e
 		}
 		_, e = u.tx.Exec(ctx, "INSERT INTO compensation.allowance_receipt(instance_id,subject_id,request_id,digest,revision) VALUES($1,$2,$3,$4,$5)", s.Instance, subject, key, digest[:], rev)
+		if e != nil {
+			return e
+		}
+		out, e = s.allowanceOriginal(ctx, u, sid, rev, false)
 		return e
 	})
 	return
