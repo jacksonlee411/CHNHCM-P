@@ -321,9 +321,15 @@ func TestDepartmentManagementPolicyFollowsRetimedRecord(t *testing.T) {
 	t.Run("inactive-scope-original-then-reactivation-follows-new-actual", func(t *testing.T) {
 		child := dep("R3_RETURN", "", root)
 		stop := admin.call("POST", folder(child)+"/deactivate", cmd(child, "2026-07-01", "DEACTIVATE", "ORG_RESTRUCTURING"), foundation.NewID(), 201)
-		inactive := admin.call("GET", folder(child), nil, "", 200)["selectedRecord"].(map[string]any)
+		detail := admin.call("GET", folder(child), nil, "", 200)
+		inactive := detail["selectedRecord"].(map[string]any)
 		if inactive["managementBuId"] != b {
 			t.Fatalf("inactive scope did not retain its real last BU B: %v", inactive)
+		}
+		lifecycle := detail["lifecycleContext"].(map[string]any)
+		defaults := lifecycle["defaults"].(map[string]any)
+		if lifecycle["operationType"] != "REACTIVATE" || defaults["managementMode"] != "inherit" || defaults["parentDepartmentId"] != root["departmentId"] {
+			t.Fatalf("reactivation defaults lost the last active policy: %v", lifecycle)
 		}
 		resume := admin.call("POST", folder(child)+"/reactivate", cmd(stop, "2026-10-01", "REACTIVATE", "BUSINESS_RESUMPTION"), foundation.NewID(), 201)
 		actual(t, child, "2026-06-30", b)
