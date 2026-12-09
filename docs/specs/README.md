@@ -34,13 +34,21 @@
 
 ## M02部门及共用接入合同
 
+组织管理员办理 HR 服务目录的对象身份、使用期间与删除规则见 [HR管理范围与HR管理子范围目录](m02/038-hr-management-area-catalog.md)。
+
 [部门规则](m02/118-department-business-requirements.md) · [部门交互](m02/119-department-functional-design.md) · [共用日期、历史、选择和权限](m02/120-dated-maintenance-technical-contract.md) · [按日对象接入](m02/121-dated-object-admission-matrix.md) · [异常恢复逐项验收](m02/121-dated-object-admission-matrix.md#21-用户反馈与异常恢复验收) · [国家/地区目录、行政区划目录与企业地点维护技术合同](m02/201-country-region-geo-area-and-location-maintenance-contract.md) · [法律实体基础验收](m02/207-legal-entity-design.md#legal-entity-l1-acceptance) · [主体用途与真实采用](m02/207-legal-entity-design.md#legal-entity-purpose-handoff)
 
 ## M04 入职、任职与人事事务
 
 [直接入职与未来撤销](m04/401-direct-hire-requirements.md#m04-scn-001) · [已接受录用转入职](m04/401-direct-hire-requirements.md#m04-scn-005) · [工作关系合同](m04/512-employment-contracts.md) · [准备与办理页面](m04/402-hire-interactions.md) · [来源采用、权限与事务](m04/403-hire-technical-contract.md) · [职务记录、主兼岗及再聘](m04/506-job-information-records.md) · [任职入口与页签](m04/507-job-information-tab.md#job-tab-layout)
 
+## X06 报表
+
+按报告日统计任职和人数、发布并按现权查回原件，见 [HR 服务归属报表](x06/039-hr-service-attribution-report.md)。
+
 ## M09 薪酬体系配置设计
+
+中国大陆薪酬以 PeopleSoft 为功能基准，每批各分支建立业务规则与实施技术规格，两份的编写、最新版本核对及评审要求见[分支规格交付](../plans/321-mainland-payroll-peoplesoft-roadmap.md#branch-specs)。十批的接入条件及六分支分工见[实施路线图](../plans/321-mainland-payroll-peoplesoft-roadmap.md#batches)。查[对标决定](../adr/320-mainland-payroll-peoplesoft-benchmark.md)、[分项缺口与核算样例](../verification/320-mainland-payroll-gap-assessment.md)和[缺口场景交互原型](m09/prototype/320-mainland-payroll.html)。
 
 [薪酬体系配置业务方案与制度样例](m09/211-compensation-configuration.md) · [后台页面与交互设计](m09/212-compensation-configuration-pages.md) · [可点击桌面原型](m09/prototype/compensation-configuration.html) · [设计及实施路线图](../archive/plans/210-compensation-configuration-roadmap.md)
 
