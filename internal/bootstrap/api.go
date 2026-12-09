@@ -45,6 +45,7 @@ func (a *API) Handler() http.Handler {
 	a.enterpriseRoutes(mux)
 	a.countryRoutes(mux)
 	a.geoareaRoutes(mux)
+	a.hrManagementRoutes(mux)
 	a.locationRoutes(mux)
 	a.legalentityRoutes(mux)
 	a.readinessRoutes(mux)

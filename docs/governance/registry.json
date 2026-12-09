@@ -1434,6 +1434,54 @@
       }
     },
     {
+      "id": "CHNHCM-038",
+      "title": "HR管理范围与HR管理子范围目录",
+      "path": "docs/specs/m02/038-hr-management-area-catalog.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "M02 HR 服务目录维护者",
+      "owner": null,
+      "status": "active",
+      "type": "business_spec",
+      "modules": ["M02"],
+      "scope": "承接 144 的目录身份、固定上层、按日可用期间、删除误停及引用保护。实际归属和授予分别由 M04 和 X03 持有。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-09",
+        "reviewer": "wt-dev-a 对照 319 三轮方案评审和 D 在 #124 的授权逐条核对",
+        "scope": "目录身份、未来依赖、误停恢复和同事务交接的已采纳规则，产品实测续记 #124。",
+        "result": "accepted",
+        "evidence": "docs/specs/m02/038-hr-management-area-catalog.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-039",
+      "title": "HR 服务归属报表",
+      "path": "docs/specs/x06/039-hr-service-attribution-report.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "X06 HR 服务归属报告维护者",
+      "owner": null,
+      "status": "active",
+      "type": "business_spec",
+      "modules": ["X06"],
+      "scope": "承接 144 的报表取日、任职与人数统计、汇总和明细披露。覆盖发布快照、回看及导出后下载的现权复核。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-09",
+        "reviewer": "wt-dev-a 对照 319 三轮方案评审和 D 在 #124 的授权逐条核对",
+        "scope": "报告采用的 BU 和服务来源、两种读权、去重、发布及下载的已采纳口径，产品实测续记 #124。",
+        "result": "accepted",
+        "evidence": "docs/specs/x06/039-hr-service-attribution-report.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-100",
       "title": "页面体验优化实施计划",
       "path": "docs/archive/plans/100-ui-experience-improvement.md",
@@ -2988,6 +3036,16 @@
       "clause_routes": {
         "1-产品术语及对标边界": {
           "业务管理单元、HR管理范围和HR管理子范围的产品名称": "CHNHCM-015#m02-management-scope-names"
+        },
+        "m02-br-144": {
+          "范围身份、子范围固定上层、全期间可用与引用守卫": "CHNHCM-038#catalog-identity"
+        },
+        "m02-br-146": {
+          "任职按报告日服务归属、办理日权限和去重人数统计": "CHNHCM-039#report-population"
+        },
+        "m02-ac-144": {
+          "删除误停、保留原修订及保护未来指派": "CHNHCM-038#catalog-maintenance",
+          "主兼岗、移交前历史、汇总和下载撤权": "CHNHCM-039#report-access"
         }
       }
     },
@@ -5593,6 +5651,40 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/038-hr-management-catalog.md",
+        "related_documents": [
+          "CHNHCM-038",
+          "CHNHCM-319",
+          "CHNHCM-144"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "9f57caeca4f65d0a0eac929ba80395d60272b8a7",
+        "working_tree": "clean",
+        "change_description": "目录及终态迁移、按日原件、组织维护菜单与恢复入口。",
+        "environment": "Vivobook；专属保留环境 hr319-a，F 的真实授权候选与 A 的目录代码组合，另有临时 PostgreSQL。",
+        "scope": "首批 M02 目录的三份正常菜单原件、授权用途、按日维护和重试。",
+        "purpose": "acceptance",
+        "conclusion": "总部、华东和上海三项已从正常菜单创建；父项、来源、记录、修订及可用期间已按原版读回。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "三份菜单回执与不可变原版逐项对照，上海固定父项与华东稳定身份相同。",
+            "result": "passed",
+            "evidence": "docs/verification/038-hr-management-catalog.md"
+          },
+          {
+            "check": "临时数据库中验证父项约束、未来引用、误停恢复及同号重放。",
+            "result": "passed",
+            "evidence": "docs/verification/038-hr-management-catalog.md"
+          }
+        ],
+        "limitations": [
+          "M04 的实际指派及并发联验、X06 报告快照另随各自原件交付。"
+        ]
+      },
       {
         "path": "docs/verification/145-field-migration.md",
         "related_documents": [
