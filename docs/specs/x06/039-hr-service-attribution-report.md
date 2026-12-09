@@ -10,7 +10,9 @@
 
 X06 调用 M04 的 `HRServiceReportTerms` 读取报告日有效的人员、工作关系和任期，包含尚未指派服务范围的任期。逐份保留任职采用的 BU、当日任职来源版本、创设动作号及该动作修订。原采用的 BU 为空时保留空值，该任期不命中指定 BU 的筛选。[M04 任期清单合同](https://github.com/jacksonlee411/CHNHCM-P/blob/bab3688283ead44d82bb54b43909ee38fad68564/internal/contexts/staffing/public/hr_service_report.go)
 
-全部源页和逐份 `HRServiceAt` 读取使用同一事务快照。清单每页请求 1–200 份，首个游标为空，下一页用上一源页最后一份任期号。整页均无权时仍按此游标继续，直到源页短于请求页长。用清单上的关系号、任期号和同一报告日读取实际归属，`employment` 和 `assignment` 保留归属原记录、修订及目录修订，只有 `unregistered` 可将获权任职计入「未登记」。任一源页或归属查询失败时报告取数失败，已读取的部分不发布。[按日归属合同](https://github.com/jacksonlee411/CHNHCM-P/blob/bab3688283ead44d82bb54b43909ee38fad68564/internal/contexts/staffing/public/hr_service.go) · [任期分页实现](https://github.com/jacksonlee411/CHNHCM-P/blob/bab3688283ead44d82bb54b43909ee38fad68564/internal/contexts/staffing/infra/postgres/hr_service_report.go)
+全部源页和逐份 `HRServiceAt` 读取使用同一事务快照。清单每页请求 1–200 份，首个游标为空，下一页用上一源页最后一份任期号。整页均无权时仍按此游标继续，直到源页短于请求页长。用清单上的关系号、任期号和同一报告日读取实际归属。只有 M04 明确返回 `unregistered` 才可将获权任职计入「未登记」。任一源页、归属或其目录采用查询失败时报告取数失败，已读取的部分不发布。[按日归属取数](https://github.com/jacksonlee411/CHNHCM-P/blob/3b6d2f2781ef153093668a93d31f92387b940e49/internal/contexts/staffing/infra/postgres/hr_service_sources.go) · [任期分页实现](https://github.com/jacksonlee411/CHNHCM-P/blob/bab3688283ead44d82bb54b43909ee38fad68564/internal/contexts/staffing/infra/postgres/hr_service_report.go)
+
+对已登记的任期，快照保留 M04 归属的发布版本（`sourceVersion`）、原记录号（`recordId`）及修订（`revision`）。`employment` 取工作关系基础归属的版本，`assignment` 取任期例外的版本。上层及实际采用的子范围分别保留报告日采用的目录身份、名称、来源版本、记录号和修订。直接归上层时子范围留空。[M04 归属及目录原件字段](https://github.com/jacksonlee411/CHNHCM-P/blob/3b6d2f2781ef153093668a93d31f92387b940e49/internal/contexts/staffing/public/hr_service.go)
 
 先按获权范围和查询条件选任职，再跨全部源页分别按任期号和人员号去重。验收可将源页长设为一份，第一页为无权任期，随后两页分别为同一合成人直归华东的主岗和归上海子范围的兼岗。华东含子范围应得两份任职、一人，仅含上层直归应得一份任职、一人。另一位对照人员只有一岗，部门转乙、任职仍采用甲且直归总部。同一报告日有权查看两边时，将报告限定为此人，「甲 × 总部」应得一份任职、一人，「乙 × 总部」应得零份、零人。[M04 同日状态与统计](../../adr/106-same-day-personnel-actions-and-daily-state.md) · [M02 目录身份](../m02/038-hr-management-area-catalog.md#catalog-identity)
 
@@ -29,3 +31,5 @@ X06 在枚举报告行前调用 `HRServiceReportEntryAllowed` 核当前企业及
 用于证明交集的任期不自动计入报告。每份纳入的任期均须命中报告筛选，并通过同一发布动作的逐份判权。专门按报告日服务范围发布时，发布、汇总及按报告日统计三项职责须在报告日的服务范围相交，办理日的未登记任期不能替代这项检查。发布检查、快照及成功回执在同一写事务完成。授权通过但筛选结果为空时，按成功请求号应查到一份零任职、零人的快照和一份成功回执。无交集或无法证明交集时拒绝发布，两者均为零份。[F 的修订与用例](https://github.com/jacksonlee411/CHNHCM-P/issues/128#issuecomment-7536451338)
 
 发布时固定报告日期、指标版本、筛选条件、任职采用的 BU 及服务归属的来源身份与修订。报告回看和下钻按该次采用的原件及当前授权办理。权利收窄后，按原来源重新计算可见合计，或拒绝读取。仅获汇总者可以读取获准的合计，不能取名单或文件。导出记录绑定报告及导出用途；凭旧快照号、明细号、导出号或下载号重新进入均重新判权。旧文件含已撤权数据时拒绝下载。[X06 快照、导出和原件](../../architecture/target/modules/x06.md)
+
+与薪酬核定、工资原行联验时，先核对同一工作关系和具体任期。报告侧按发布请求号查回快照号，再查该任期实际入选的报告日及所用归属修订。薪酬侧按其制度业务日及工资期读原行。报告仍按自身报告日取数，并核本次报告用途的权限。[同一任期的报告与工资联验约定](https://github.com/jacksonlee411/CHNHCM-P/issues/124#issuecomment-7535431726)
