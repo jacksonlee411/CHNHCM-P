@@ -157,7 +157,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（126）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（136）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（25）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
+[业务验收（126）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（137）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（25）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -394,6 +394,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 320、003 | [CHNHCM-320 大陆薪酬对标的实物复核与独立评审](../../verification/320-mainland-payroll-review.md) | 2026-12-09 定稿 | 三轮方案独评，首发重大 1、普通 8，全部经独立复核关闭，末两轮无重大。九个本机组件为只读观察，三场景原型已复查。 | 本仓报告，部分原件需权限 |
 | 319、144、146、223 | [CHNHCM-319 HR 服务移交、定薪与统计方案独立评审](../../verification/319-hr-service-transfer-plan-review.md) | 2026-12-09 定稿 | 三轮方案独评，首次发现重大一项、普通四项，全部经修复和独立复核关闭，最后连续两轮无重大。产品实施待启动。 [后续记录](../../verification/319-branch-dispatch.md) | 本仓报告 |
 | 144、146、118、120、121、223、507、512 | [CHNHCM-144 业务管理单元与HR管理范围规范交付核对](../../verification/144-hr-management-area-delivery.md) | 2026-12-08 定稿 | 规范文档交付通过四轮独立评审。两项重大和五项普通问题已闭环。末两轮连续无重大。HR 服务与部门继承按目标规则另行实施。 | 本仓报告 |
 | 316、015、118、506、035、221 | [CHNHCM-316 部门、业务管理单元与HR管理范围的规范及架构评估](../../verification/316-management-scope-architecture-assessment.md) | 2026-12-07 定稿 | 建议把归属建模准则归入 316，HR 服务目录和实际归属分别归 M02、M04。144 尚属独立候选，工资按组查询、试算已有证据，按组封存与发布另属建议。 [后续记录](../../verification/144-current-contract-alignment.md) | 本仓报告，部分原件需权限 |
@@ -537,6 +538,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 320、220、221、222、223、224 | [CHNHCM-320 中国大陆薪酬与 PeopleSoft 功能缺口分析](../../verification/320-mainland-payroll-gap-assessment.md) | 2026-12-09 定稿 | 9 个组件现场复核并映射 217 项源目录条目。现有定薪、工资归组及封存有分项实证，优先补大陆税费自动计算、整组运行和逐笔履行对账。 | 本仓报告，部分原件需权限 |
 | 514、012、015、316 | [CHNHCM-514 业务对象标准化十一轮检查记录](../../verification/514-cross-object-standardization-rounds.md) | 2026-12-04 定稿 | 十一轮新增 10 项待统一和 5 项保留差异。累计 17 项待统一、2 项目录归属候选、9 项应保留。合入最新主线后，第十、十一轮连续零新增。 | 本仓报告 |
 | 514、316、012、015 | [CHNHCM-514 业务对象目录与跨对象页面标准化首轮调查](../../verification/514-cross-object-ui-assessment.md) | 2026-12-03 定稿 | 75 类登记中有 21 条沿用旧人员入口。复现明细弹窗退出保护、列筛选应用和详情连续浏览的差异，另有两项可独立办理的事实需确认目录归属。 [后续记录](../../verification/514-cross-object-standardization-rounds.md) | 本仓报告 |
 | 513、316、221、225、226 | [CHNHCM-513 工资对象的业务日期与历史原件续查](../../verification/513-payroll-date-history-assessment.md) | 2026-12-03 定稿 | 26 类逐项核查，既有 16 项实库及 25 项浏览器回归通过，专项复现六项待处理问题。优先处理五月页面可确认四月工资。 [后续记录](../../verification/223-annual-bonus.md) | 本仓报告 |
