@@ -1,0 +1,101 @@
+旧账本子项	正式一秒	正式二秒	正式三秒	首轮新片本机秒	单根本机秒	第二次配重托管秒
+assignment_policy_requires_88	2.68	2.63	2.62	4.46	4.54	3.02
+hr_catalog_116	7.84	7.09	7.49	11.24	12.58	8.50
+released_offer_114	7.84	7.09	7.56	11.37	11.6	8.54
+released_offer_113	7.85	6.97	7.48	11.34	11.48	8.52
+released_offer_112	7.94	7.02	7.48	11.28	11.58	8.57
+assignment_policy_on_worktime	7.81	7.02	7.32	11.11	11.38	8.41
+purpose_on_worktime	7.79	6.98	7.46	11.21	11.36	8.41
+standalone_policy_columns	7.71	8.27	7.39	11.39	11.38	8.43
+worktime_publication_release	7.74	7.69	7.39	11.29	11.21	8.45
+standalone_purpose_columns	7.80	7.15	7.40	11.47	11.46	8.49
+published_time_89	7.71	7.29	7.43	11.34	12.03	8.46
+assignment_policy_without_time	7.71	7.39	7.44	11.24	12.28	8.39
+released_assignment_policy	7.80	7.07	7.47	11.15	12.51	8.38
+personnel_employment_without_policy	7.84	7.01	7.44	11.45	11.75	8.39
+profile_without_time	7.83	7.25	7.34	11.25	11.6	8.36
+recruiting_without_profile	7.72	6.88	7.37	11.37	11.75	8.31
+employment_without_recruiting	7.74	7.25	7.33	11.38	11.67	8.46
+legal_purpose_and_policy_release	7.73	7.04	7.27	11.29	11.54	8.34
+personnel_employment_before_legal_purpose	7.79	6.97	7.43	11.46	12.24	8.41
+worktime_policy_and_purpose	7.92	7.05	7.33	11.49	13.71	8.35
+classification_before_policy	7.78	6.94	7.36	11.4	13.66	8.39
+combined_worktime_and_purpose	7.78	7.00	7.33	11.29	12.36	8.39
+standalone_classification_with_purpose	7.80	6.92	7.35	11.25	11.81	8.33
+raise_relations_before_worktime	7.86	6.89	7.31	12.12	11.99	8.39
+raise_relations_with_worktime	7.72	7.02	7.28	12.19	11.59	8.36
+raise_with_assignment_policy	7.71	7.19	7.33	12.9	11.85	8.43
+assignment_policy_and_purpose_on_worktime	7.65	6.97	7.28	12.98	11.67	8.32
+raise_with_purpose_and_classification	7.61	6.82	7.31	12.41	11.68	8.41
+raise_with_position_sources	7.78	7.03	7.32	11.57	11.97	8.46
+raise_and_job_position_before_payroll_originals	7.70	6.89	7.22	13.32	11.68	8.46
+released_payroll_access_originals_before_raise	7.71	7.06	7.31	13.9	11.77	8.55
+job_originals_with_raise_and_classification	7.72	6.84	7.37	11.31	11.72	8.48
+classification_on_complete_base_without_purpose	7.65	6.77	7.32	11.24	11.66	8.39
+released_job_position_before_personnel	7.67	6.90	7.38	14.49	11.79	8.43
+released_personnel_before_job_position	7.72	7.08	7.36	11.98	11.76	8.45
+released_classification_before_personnel	7.74	6.97	7.42	11.41	11.82	8.35
+released_personnel_before_classification	7.71	6.81	7.39	11.38	11.69	8.36
+released_employment_payroll_before_raise	7.73	6.99	7.37	11.25	11.9	8.44
+released_quota_before_raise	7.77	7.68	7.41	11.51	11.93	8.52
+released_raise_before_quota	7.79	7.64	7.37	interrupted	11.97	8.50
+released_grade_before_raise	7.74	7.29	7.38	not reached	11.58	8.44
+released_raise_quota_before_grade	7.64	6.90	7.41	not reached	11.57	8.50
+released_grade_raise_before_pay_relations	7.69	6.89	7.38	not reached	11.88	8.48
+released_pay_relations_before_grade	7.79	7.38	7.43	not reached	11.96	8.44
+raise_payroll_before_employment_sources	7.63	6.93	7.37	not reached	11.74	8.46
+main_before_document_columns	7.65	7.10	7.38	not reached	12.09	8.40
+personnel_document_release	7.60	6.89	7.32	not reached	11.45	8.40
+merged_before_mandate_revocation	7.62	8.30	7.29	not reached	11.67	8.35
+department_grants_release	7.52	7.01	7.31	not reached	11.76	8.39
+before_population_reads	7.63	6.95	7.43	not reached	11.76	8.28
+before_trial_save_order	7.57	6.96	7.34	not reached	11.98	8.34
+last_pre_attribution_release	7.77	7.06	7.33	not reached	12	8.32
+main_before_department_grants	7.49	7.25	7.34	not reached	12.09	8.39
+offer_query_release	7.62	7.45	7.35	not reached	11.74	8.35
+offer_query_with_worksheet	7.69	6.77	7.35	not reached	11.72	8.34
+offer_query_with_closure	7.70	6.88	7.35	not reached	11.73	8.34
+offer_query_with_worksheet_and_closure	7.56	6.80	7.30	not reached	11.91	8.32
+offer_query_with_allocation	7.54	6.89	7.38	not reached	11.62	8.31
+raise_and_close_before_offer_query	7.54	6.85	7.33	not reached	11.68	8.37
+raise_worksheet_release	7.53	6.95	7.43	not reached	11.85	8.36
+bonus_revisions_release	7.41	6.86	7.37	not reached	11.58	8.31
+bonus_close_release	7.52	6.96	7.44	not reached	11.81	8.29
+raise_allocation_release	7.44	6.82	7.27	not reached	11.65	8.35
+worksheet_with_closure	7.49	7.07	7.34	not reached	11.45	8.28
+annual_bonus_release	7.50	6.97	7.30	not reached	11.48	8.27
+main_before_bonus	7.58	6.94	7.38	not reached	11.63	8.45
+pay_scope_release	7.55	6.80	7.28	not reached	11.89	8.40
+pay_scope_after_member_calendar	7.65	6.87	7.34	not reached	11.68	8.44
+pay_scope_after_recommendations	7.51	7.01	7.35	not reached	11.71	8.43
+main_77_before_pay_scope	7.50	6.85	7.39	not reached	11.59	8.41
+product_225_release	7.55	6.79	7.31	not reached	11.84	8.39
+settlement_release	7.47	6.85	7.33	not reached	11.81	8.42
+settlement_before_role_dates	7.55	6.71	7.31	not reached	11.87	8.41
+reconciliation_before_role_dates	7.46	6.89	7.31	not reached	11.62	8.38
+member_calendar_release	7.47	6.84	7.30	not reached	11.69	8.30
+recommendation_release_before_role_dates	7.56	7.01	7.29	not reached	11.92	8.50
+role_dates_release	7.36	6.98	7.50	not reached	11.74	8.45
+role_dates_and_member_calendar	7.54	7.13	7.37	not reached	11.64	8.48
+single_calendar_release	7.48	6.93	7.40	not reached	12.04	8.38
+address_types_release	7.52	7.51	7.37	not reached	11.7	8.42
+address_types_retry_after_grade_rates	7.53	6.92	7.34	not reached	12.05	8.40
+compensation_plans_release	7.33	6.94	7.31	not reached	11.61	8.38
+address_periods_release	7.32	6.97	7.36	not reached	11.8	8.38
+address_periods_retry_after_grade_rates	7.45	6.98	7.31	not reached	11.82	8.38
+combined_release_before_periods	7.35	6.91	7.36	not reached	11.74	8.49
+combined_address_periods	7.34	6.93	7.31	not reached	11.76	8.42
+main_before_security_management	7.34	7.20	7.41	not reached	11.85	8.38
+main_before_address_revision_links	7.35	7.22	7.30	not reached	11.81	8.38
+main_before_operation_audit	7.40	6.89	7.36	not reached	11.79	8.38
+before_salary_history	7.36	6.86	7.39	not reached	11.99	8.41
+before_unified_log_query	7.31	7.23	7.35	not reached	12.06	8.47
+before_payroll_trial	7.47	6.83	7.31	not reached	11.99	8.40
+directed_query_release	7.76	7.09	7.59	not reached	12.3	8.65
+directed_query_retry_after_salary_history	7.63	7.10	7.59	not reached	11.99	8.65
+payroll_trial_release	7.50	6.81	7.33	not reached	12.03	8.43
+main_before_catalog_deletion	7.34	6.83	7.36	not reached	11.53	8.38
+catalog_deletion_release	7.60	7.01	7.53	not reached	11.59	8.75
+catalog_deletion_retry_after_salary_history	7.65	7.11	7.61	not reached	11.77	8.66
+catalog_deletion_retry_after_query	7.63	7.01	7.61	not reached	11.61	8.77
+main_before_role_dates	7.36	6.72	7.41	not reached	11.48	8.39

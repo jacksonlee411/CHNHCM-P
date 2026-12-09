@@ -111,3 +111,53 @@ A 在独占临时库使用相同的 79 个目录类型、「办理与历史」�
 16:17:19–16:25:26，A 另行在相同提交和 PostgreSQL 镜像上运行缺终值的 19 根，仍按每包 20 分钟、`-count=1`。Go 记录 521.629 秒，18 根通过，`TestStaffing307Capacity` 按其显式开关跳过。本机原片中断的地址类型删除用例完整通过，用时 41.60 秒。正式片中断的 Staffing408 用时 21.75 秒，随后的 T07 用时 22.13 秒。补跑的 19 个临时 PostgreSQL 全部正常终止，容器、卷及网络较补跑前新增 0。
 
 逐根表分别列出两次正式作业、本机原片及本机补跑。数字为 Go 报告的通过秒数。`skip` 表示容量用例按原开关跳过，`interrupted` 表示受包级超时中断，`not reached` 表示该次执行还未启动该根，`not selected` 表示该根在原片已有终值。[第 2/9 片 72 根逐项用时](data/038-hr-management-catalog/pr132-integration-shard-2.tsv)
+
+## 6 第 4 片超时后的集成配重
+
+### 6.1 正式结果与分配依据
+
+`59c36ad0` 的受测合并引用为 `72fa1b01`。16/16 浏览器片和集成第 2 片通过。集成第 4 片的 `internal/bootstrap` 在 1,200.032 秒触发包级超时，其中 40 根通过、2 根按原容量开关跳过。已开始的 `TestStaffing309MigrationPreservesPriorFacts` 执行约 7 秒，其后 8 根尚未开始。另一包通过，耗时 392.709 秒。正式 integration 和 browser 两项汇总失败。[原分片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/48266172317/job/148177027878) · [D 的补验单](https://github.com/jacksonlee411/CHNHCM-P/issues/124#issuecomment-7546835592)
+
+逐项核对三轮正式运行的 27 个作业。每轮先运行两项旧库前置，随后九片各含不同的包名与测试根组合，合计 580 项。三轮的完整清单及原片号相同。首轮 580 项有终态、第二轮 578 项有终态。初次配重对每根取前两轮已有终态的秒数均值，向上取整且最低为 1。第 2 片两根仅首轮有终态，分别取 9.76、9.75 秒。历史权重中的旧测试名未进入实际选择。[首轮](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/48222564469) · [第二轮](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/48231889579)
+
+第三轮用于独立对照，571 项有终态。缺终值的 9 项仅在估算中使用前两轮均值，合计 123.460 秒。按现行最长优先算法，初次配重的九片分别有 47、64、65、69、70、70、65、65、65 根。第三轮逐根用时换组后，估算最重的 bootstrap 包从 1,316.860 秒降到新第 1 片的 1,036.280 秒，新第 8 片的两包合计最长，为 1,209.100 秒。每个包分别计 20 分钟。原算法、发现清单、测试实现和三项汇总沿用。[项目分片规则](../governance/137-actions-and-validation.md#7-分片缓存与运行资源)
+
+### 6.2 首次本机计时与九根补验
+
+12 月 9 日北京时间 17:50:01 启动新第 1 片的 30 个 bootstrap 根，使用 Go 1.26.0、锁定的 PostgreSQL 18.6、原包级时限及 `-count=1`。Go 在 1,200.051 秒终止该包。前 28 根全部通过，根用时合计 737.49 秒，同组按第三轮正式数据与缺项估计合计 281.715 秒。随后单根 `TestCompensationUpgradeFromReleasedLedgers` 运行 7 分 43 秒，在它的 100 个旧账本子项中已通过 39 个，超时发生在第 40 个。最后的操作审计升级根尚未开始。新第 1 片的本机实跑仍失败。
+
+本轮创建的 32 个临时 PostgreSQL 容器中，31 个由用例终止。核对余下容器的 Testcontainers 标记、实际镜像与独占匿名卷后回收。收尾及九根补跑前后均逐项比对容器、卷、网络，三个集合新增及减少各为零。
+
+18:09:23 启动原第 4 片的 9 个缺终值根，18:13:28 全部通过，Go 包用时 262.524 秒。正式超时中断的 `TestStaffing309MigrationPreservesPriorFacts` 用时 20.67 秒，本机首轮未启动的 `TestOperationAuditUpgradeFillsAddressRevisionGap` 用时 20.89 秒。九个临时数据库均由用例正常终止。逐根表保留三轮远程根耗时、第一次配重、新片号和两组本机终态；远程秒数留空表示该轮没有终态。[580 根独立对照及本机补验](data/038-hr-management-catalog/pr132-integration-rebalance.csv) · [本机首败原单](https://github.com/jacksonlee411/CHNHCM-P/issues/124#issuecomment-7547589190)
+
+
+### 6.3 单独运行 100 个旧账本子项
+
+同一测试根在前三轮正式第 1 片分别为 764.97、713.62、748.38 秒。北京时间 18:20 启动的独立本机实跑保留每包 20 分钟及 `-count=1`。100 项全部通过，根用时 1,178.49 秒，Go 包 1,178.528 秒，距原时限 21.472 秒。运行前后的容器、卷、网络集合分别相同。每个旧账本子项均列出了三轮正式时间、与其他 29 根同包时的本机结果，以及单独成包的实际通过时间。[100 个旧账本子项](data/038-hr-management-catalog/pr132-ledger-subcases.tsv)
+
+第二份配重优先修正仍按默认 3 秒分配的 97 根，取前两轮正式根的已完成均值向上取整，最低 1 秒。单独实测的大根取 1,179 秒，其余根沿用原登记。原始 580 根、两次配重和分配可逐项对照。重新编译发现的两项前置及九片均与计算结果一致，九片根数依次为 1、71、72、74、73、73、72、72、72。1,179 秒的大根单独成片。其余分片按三轮数据对照时，最重的 bootstrap 包均在第 2 片，51 根分别合计 992.26、1,094.06、971.26 秒；第三轮缺终值处沿用前两次已完成的均值。[第二份配重及实际清单](data/038-hr-management-catalog/pr132-integration-rebalance.csv)
+
+
+### 6.4 第二次第 2 片的 51 根同包实跑
+
+北京时间 18:56:37 启动，19:14:58 结束。仍使用同一 PostgreSQL 镜像、单包 `go test -tags=integration -timeout=20m -count=1` 与分配得到的 51 个 bootstrap 根。Go 在 1,200.044 秒触及 20 分钟时限。28 根通过，`TestHire400PositionBackups` 与 `TestPersonnelProfileV38Backup` 两根按原开关跳过。`TestConfirmationSurvivesDeletingPrecedingTransfer` 运行 34 秒时中断，20 根尚未启动。30 个有终态的根合计 1,165.69 秒，同组在三轮正式数据中分别为 727.47、790.44、719.20 秒。启动和结束时间为本机时钟，包耗时采用 Go 的经过时间。
+
+临时数据库容器共 34 个，其中 33 个由用例终止。核对剩余容器的精确 ID、Testcontainers 标记、锁定镜像及独占匿名卷后，回收该容器和卷。容器、卷和网络均已逐项恢复运行前集合。逐根表最后一列标明全部 51 项的终态、中断或未启动。本轮未取得该包的本机通过余量，正式候选仍为 `59c36ad0`。[逐根对照](data/038-hr-management-catalog/pr132-integration-rebalance.csv) · [容量补验原单](https://github.com/jacksonlee411/CHNHCM-P/issues/124#issuecomment-7546835592)
+
+### 6.5 GitHub 托管机上的第二次配重
+
+D 以 `suite=full` 派发一次手动诊断。受测提交为 `1c47bec124c040ecfdc1fb21d8a69d9dac04b34f`，父提交为 `59c36ad0`。两根旧库前置通过，九片其余 580 根各出现一次，557 根通过，23 根按原开关跳过。17 个 Go 包全部通过。第 1 片中旧账本的 100 个子项全部通过，根用时 843.39 秒。包级 20 分钟内余量最小的是第 5 片的 bootstrap，余 91.965 秒。[托管诊断原件](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/48293753417) · [逐根终态](data/038-hr-management-catalog/pr132-integration-rebalance.csv) · [旧账本子项秒数](data/038-hr-management-catalog/pr132-ledger-subcases.tsv)
+
+| 分片 | 作业历时（秒） | bootstrap（秒） | integration（秒） | 通过 | 条件跳过 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 881 | 843.420 | 无此包 | 1 | 0 |
+| 2 | 1,158 | 935.830 | 183.861 | 69 | 2 |
+| 3 | 1,378 | 907.995 | 435.861 | 69 | 3 |
+| 4 | 1,112 | 817.522 | 263.012 | 69 | 5 |
+| 5 | 1,679 | 1,108.035 | 535.722 | 69 | 4 |
+| 6 | 1,178 | 839.997 | 298.666 | 70 | 3 |
+| 7 | 1,522 | 1,050.188 | 439.710 | 70 | 2 |
+| 8 | 1,114 | 859.410 | 214.307 | 70 | 2 |
+| 9 | 1,110 | 842.121 | 227.749 | 70 | 2 |
+
+北京时间 19:40:23–20:18:36，并行总历时 38 分 13 秒，29 个作业累计 26,447 秒。quality、preflight 与 integration 汇总通过。浏览器 15/16 片通过，第 6 片 62 项通过、1 项失败。个人月薪核定撤回后详情请求如期返回 404，页面在断言的 5 秒内未显示重新选择提示。browser 汇总和整次诊断为失败。D 将该项交 C 在 #126 定位，A 在原 PR #132 衔接对应验证。[第 6 片首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/48293753417/job/148273404008) · [C 的复核单](https://github.com/jacksonlee411/CHNHCM-P/issues/126#issuecomment-7550736823) · [D 的正式候选安排](https://github.com/jacksonlee411/CHNHCM-P/issues/124#issuecomment-7549622743)
