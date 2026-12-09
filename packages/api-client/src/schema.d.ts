@@ -9654,7 +9654,7 @@ export interface components {
             employmentVersion: string;
             termVersion: string;
             direct: components["schemas"]["HRServiceFact"][];
-            actions: ("history" | "maintain")[];
+            actions: ("history" | "assign" | "transfer" | "correct")[];
         };
         HRServiceCommand: {
             /** @enum {string} */
@@ -9699,6 +9699,8 @@ export interface components {
             revision?: string;
         };
         HRServiceSearch: {
+            /** @enum {string} */
+            operation?: "assign" | "transfer" | "correct";
             /** Format: uuid */
             assignmentId?: string;
             /** Format: date */

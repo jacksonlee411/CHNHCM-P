@@ -18702,7 +18702,7 @@ components:
         employmentVersion: {type: string}
         termVersion: {type: string}
         direct: {type: array, items: {$ref: '#/components/schemas/HRServiceFact'}}
-        actions: {type: array, items: {type: string, enum: [history, maintain]}}
+        actions: {type: array, items: {type: string, enum: [history, assign, transfer, correct]}}
     HRServiceCommand:
       type: object
       required: [operation, objectVersion, employmentVersion, termVersion]
@@ -18735,6 +18735,7 @@ components:
       type: object
       required: [businessAt, page]
       properties:
+        operation: {type: string, enum: [assign, transfer, correct]}
         assignmentId: {type: string, format: uuid}
         businessAt: {type: string, format: date}
         areaId: {type: string, format: uuid}

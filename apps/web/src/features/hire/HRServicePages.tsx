@@ -117,13 +117,13 @@ export function RelationshipContractPage({ session }: { session: Session }) {
   const [draft, setDraft] = useState<Models['EmploymentContractCommand']>();
   const original = useRef(draft);
   const saved = useRef(false);
-  const opener = useRef<HTMLButtonElement | null>(null);
+  const opener = useRef('');
   const rows = useRead(id, () => contractRelationships(id));
   const visible = rows.data?.find((r) => r.employmentId === employment && r.contracts);
   const finish = () => {
     saved.current = true;
     setDraft(undefined);
-    requestAnimationFrame(() => opener.current?.focus());
+    requestAnimationFrame(() => document.getElementById(opener.current)?.focus());
   };
   const exit = useDraftExit(
     !!draft && JSON.stringify(draft) !== JSON.stringify(original.current),
@@ -156,7 +156,7 @@ export function RelationshipContractPage({ session }: { session: Session }) {
             draft={draft}
             update={setDraft}
             begin={(cmd, button) => {
-              opener.current = button;
+              opener.current = button.id;
               saved.current = false;
               original.current = cmd;
               setDraft(cmd);
@@ -188,7 +188,7 @@ export function HRServicePage({ session }: { session: Session }) {
   const [selected, setSelected] = useState('');
   const [draft, setDraft] = useState<Command>();
   const initial = useRef(draft);
-  const opener = useRef<HTMLButtonElement | null>(null);
+  const opener = useRef('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [showHistory, setShowHistory] = useState(false);
@@ -199,7 +199,7 @@ export function HRServicePage({ session }: { session: Session }) {
     saved.current = true;
     setDraft(undefined);
     setSearch('');
-    requestAnimationFrame(() => opener.current?.focus());
+    requestAnimationFrame(() => document.getElementById(opener.current)?.focus());
   };
   const exit = useDraftExit(
     !!draft && JSON.stringify(draft) !== JSON.stringify(initial.current),
@@ -220,7 +220,7 @@ export function HRServicePage({ session }: { session: Session }) {
   const picksTarget = !!draft && ['assign', 'transfer', 'correct'].includes(draft.operation);
   const header = { 'X-CSRF-Token': session.csrf };
   const options = useRead(
-    picksTarget && draft?.from ? JSON.stringify([employment, assignment, draft.from, search, page]) : undefined,
+    picksTarget && draft?.from ? JSON.stringify([employment, assignment, draft.operation, draft.from, search, page]) : undefined,
     async () =>
       unwrap(
         await api.POST('/api/v1/employments/{id}/hr-service/choices', {
@@ -228,6 +228,7 @@ export function HRServicePage({ session }: { session: Session }) {
           body: {
             assignmentId: assignment,
             businessAt: draft!.from!,
+            operation: draft!.operation === 'correct' ? 'correct' : undefined,
             search,
             page,
           },
@@ -297,7 +298,7 @@ export function HRServicePage({ session }: { session: Session }) {
       });
     }
     if (operation === 'end') cmd.firstInherited = view.businessAt;
-    opener.current = button;
+    opener.current = button.id;
     saved.current = false;
     initial.current = cmd;
     setDraft(cmd);
@@ -483,8 +484,9 @@ export function HRServicePage({ session }: { session: Session }) {
                     {view.fact.recordId} · {view.fact.revision}
                   </details>
                 )}
-                {view.actions.includes('maintain') && (
+                {view.actions.includes(view.fact.sourceKind === 'unregistered' ? 'assign' : 'transfer') && (
                   <Button
+                    id="hr-service-new"
                     onClick={(e) =>
                       begin(view.fact.sourceKind === 'unregistered' ? 'assign' : 'transfer', e.currentTarget)
                     }
@@ -504,11 +506,11 @@ export function HRServicePage({ session }: { session: Session }) {
                       {r.from} 至 {lastDutyDay(r.until) || '长期'} · {label(r)}
                     </Button>
                   ))}
-                  {row && view.actions.includes('maintain') && (
+                  {row && (view.actions.includes('correct') || view.actions.includes('transfer')) && (
                     <Stack direction="row" flexWrap="wrap" gap={1}>
-                      <Button onClick={(e) => begin('correct', e.currentTarget)}>更正</Button>
-                      {assignment && <Button onClick={(e) => begin('end', e.currentTarget)}>提前结束例外</Button>}
-                      <Button onClick={(e) => begin('delete', e.currentTarget)}>删除误增记录</Button>
+                      {view.actions.includes('correct') && <Button id="hr-service-correct" onClick={(e) => begin('correct', e.currentTarget)}>更正</Button>}
+                      {assignment && view.actions.includes('transfer') && <Button id="hr-service-end" onClick={(e) => begin('end', e.currentTarget)}>提前结束例外</Button>}
+                      {view.actions.includes('transfer') && <Button id="hr-service-delete" onClick={(e) => begin('delete', e.currentTarget)}>删除误增记录</Button>}
                     </Stack>
                   )}
                 </ObjectDetailSection>

@@ -62,6 +62,7 @@ type HRServiceOperations interface {
 }
 
 type HRServiceSearch struct {
+	Operation  string `json:"operation,omitempty"`
 	Assignment string `json:"assignmentId,omitempty"`
 	BusinessAt string `json:"businessAt"`
 	Search     string `json:"search,omitempty"`

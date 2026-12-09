@@ -14,12 +14,15 @@ const (
 	HRServiceScopeKind                 = "hr_service"
 	HRServiceObjectRegister            = "hrserviceobject.register"
 	HRServiceObjectTransfer            = "hrserviceobject.transfer"
+	HRServiceObjectCorrect             = "hrserviceobject.correct"
 	HRServiceAssignmentField           = "serviceAssignment"
 	HRServiceRelationshipSourceRead    = "hrservice.relationship.service.read"
 	HRServiceRelationshipSourceHistory = "hrservice.relationship.service.history"
 	HRServiceAssignmentSourceRead      = "hrservice.assignment.service.read"
 	HRServiceAssignmentSourceHistory   = "hrservice.assignment.service.history"
 	HRServiceResponsibilityField       = "serviceResponsibility"
+	HRServiceReportPublish             = "hrservice.report.publish"
+	HRServicePublicationField          = "servicePublication"
 )
 
 // HRServiceCatalogAllowed checks an M02 directory operation in the caller's guarded
@@ -92,6 +95,46 @@ type HRServiceUse struct {
 	ReferenceDay string
 }
 
+// HRServiceUnregisteredReport carries the *current* M04 result and the real
+// assignment original used by the ordinary employment read guard. The service
+// directory has no original in this case.
+type HRServiceUnregisteredReport struct {
+	SourceKind string
+	Object     HRServiceObject
+	Term       QueryTerm
+}
+
+// HRServiceReportEntryAllowed gates a report operation before enumerating
+// any rows, including when a query is empty. Every included row and any saved
+// file are checked separately before the transaction or response completes.
+// A current unregistered term may establish an intersection between a person
+// and an employer when neither original grant contains the other.
+func HRServiceReportEntryAllowed(ctx context.Context, guard Guard, enterprise, action, reportDay string, terms ...HRServiceUnregisteredReport) (bool, error) {
+	d, err := guard.Decide(ctx, Intent{Kind: "hr-service-report-entry", Action: action, EnterpriseID: enterprise, ReportDay: reportDay})
+	if err != nil || d.Allowed || reportDay != "" {
+		return d.Allowed, err
+	}
+	for _, term := range terms {
+		if term.Object.EnterpriseID != enterprise {
+			continue
+		}
+		ok, err := UnregisteredHRServiceReportAllowed(ctx, guard, action, term)
+		if err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
+}
+
+// UnregisteredHRServiceReportAllowed is only for daily visibility. It requires
+// an employment read on this term and a separate object-scoped report duty.
+// A grant for a named HR service area cannot authorize an unregistered row.
+func UnregisteredHRServiceReportAllowed(ctx context.Context, guard Guard, action string, source HRServiceUnregisteredReport) (bool, error) {
+	d, err := guard.Decide(ctx, Intent{Kind: "hr-service-unregistered-report", Action: action,
+		EnterpriseID: source.Object.EnterpriseID, UnregisteredService: &source})
+	return d.Allowed, err
+}
+
 // HRServiceAllowed checks a single action including all its required fields.
 // The domain locks the source facts before writes and validates the guard at
 // commit. A report-day check also needs the dated reporting duty on this record.
@@ -124,7 +167,7 @@ type HRServiceObject struct {
 func (o HRServiceObject) Valid(instance string) bool {
 	return foundation.ValidID(instance) && o.InstanceID == instance && foundation.ValidID(o.EnterpriseID) &&
 		foundation.ValidID(o.EmploymentID) && (o.AssignmentID == "" || foundation.ValidID(o.AssignmentID)) &&
-		foundation.ValidID(o.PersonID) && foundation.ValidID(o.EmployerID) && foundation.ValidID(o.Revision)
+		foundation.ValidID(o.PersonID) && (o.EmployerID == "" || foundation.ValidID(o.EmployerID)) && foundation.ValidID(o.Revision)
 }
 
 // A registered point comes from the dated original. Unregistered is explicit:
@@ -164,6 +207,14 @@ func RequireHRServiceChange(ctx context.Context, guard Guard, op, day string, ob
 	case "transfer":
 		if before.Unregistered || after.Unregistered {
 			return denied()
+		}
+	case "correct":
+		if before.Unregistered && after.Unregistered {
+			return denied()
+		}
+		objectAction = HRServiceObjectCorrect
+		if before.Unregistered {
+			incoming = "hrservice.assign"
 		}
 	case "end-exception":
 		if before.Unregistered || object.AssignmentID == "" {

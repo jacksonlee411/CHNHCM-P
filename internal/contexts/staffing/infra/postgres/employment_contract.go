@@ -30,13 +30,20 @@ func (u *unit) contractAnchor(ctx context.Context, id string, relation bool) (h.
 	return u.assignmentIdentity(ctx, term)
 }
 
+// A scheduled future registration does not change the permissions of a
+// relationship that is still genuinely unregistered today. Once a registered
+// relationship has ended, an old ordinary grant cannot reopen its originals.
+func (p serviceSchedules) legacyContractAccess() bool {
+	return p.base.Version == "" || !p.owner.Cancelled && p.owner.Lifetime.Includes(p.today) && p.current.Area == ""
+}
+
 func (u *unit) contractAllowed(ctx context.Context, a h.Action, action, day string) (bool, error) {
 	p, e := u.serviceSchedules(ctx, a.Employment, "", false)
 	if e != nil {
 		return false, e
 	}
 	granted, e := u.serviceAllowed(ctx, p, action)
-	if e != nil || granted || p.base.Version != "" {
+	if e != nil || granted || !p.legacyContractAccess() {
 		return granted, e
 	}
 	// A legacy contract continues through its pre-existing object and term
@@ -68,7 +75,7 @@ func (u *unit) contractScope(ctx context.Context, id, day string, relation, mana
 		return a, e
 	}
 	if !scoped {
-		if p.base.Version != "" {
+		if !p.legacyContractAccess() {
 			return a, serviceDenied()
 		}
 		a, e = u.assignmentAt(ctx, a.Assignment, day, "")
@@ -147,7 +154,7 @@ func (st *Store) contracts(ctx context.Context, c f.Credentials, id, day, exitDa
 		if e != nil {
 			return e
 		}
-		if p.base.Version != "" {
+		if !p.legacyContractAccess() {
 			history, e := u.contractAllowed(ctx, a, "contract.history", day)
 			if e != nil {
 				return e

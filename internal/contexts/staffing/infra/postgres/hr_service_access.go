@@ -86,18 +86,23 @@ func (u *unit) serviceObject(ctx context.Context, p serviceSchedules) (access.HR
 		AssignmentID: p.owner.Assignment, PersonID: p.owner.Person, EmployerID: p.owner.Employer, Revision: p.owner.ObjectVersion}, err
 }
 
+func (u *unit) serviceObjectAllowed(ctx context.Context, obj access.HRServiceObject, action string) (bool, error) {
+	decision, err := u.guard.Decide(u.transactionContext(ctx), access.Intent{Kind: "hr-service-object", Action: action, EnterpriseID: obj.EnterpriseID, HRServiceObject: &obj, Fields: []string{access.HRServiceAssignmentField}})
+	return decision.Allowed && slices.Contains(decision.ReadFields, access.HRServiceAssignmentField), err
+}
+
 func (u *unit) serviceAllowed(ctx context.Context, p serviceSchedules, action string) (bool, error) {
 	obj, err := u.serviceObject(ctx, p)
 	if err != nil {
 		return false, err
 	}
 	if action == "maintain" || (action == "read" && p.current.Area == "") {
-		for _, op := range []string{access.HRServiceObjectRegister, access.HRServiceObjectTransfer} {
-			decision, e := u.guard.Decide(u.transactionContext(ctx), access.Intent{Kind: "hr-service-object", Action: op, EnterpriseID: obj.EnterpriseID, HRServiceObject: &obj, Fields: []string{access.HRServiceAssignmentField}})
+		for _, op := range []string{access.HRServiceObjectRegister, access.HRServiceObjectTransfer, access.HRServiceObjectCorrect} {
+			allowed, e := u.serviceObjectAllowed(ctx, obj, op)
 			if e != nil {
 				return false, e
 			}
-			if decision.Allowed && slices.Contains(decision.ReadFields, access.HRServiceAssignmentField) {
+			if allowed {
 				return true, nil
 			}
 		}
@@ -138,19 +143,19 @@ func (u *unit) checkServiceChange(ctx context.Context, p serviceSchedules, op, d
 	if e != nil {
 		return e
 	}
-	switch {
-	case before.Unregistered:
-		op = "first"
-	case op == "delete":
-		op = "delete-entry"
-	case op == "end":
+	switch op {
+	case "correct":
+		// Corrections require their own object permission, including the
+		// segments that become registered or unregistered when dates move.
+	case "end":
 		op = "end-exception"
-	case op == "correct" && after.Unregistered:
-		// Withdrawing an erroneous interval has a verified original and an
-		// explicitly unregistered result, just like deleting the whole entry.
+	case "delete":
 		op = "delete-entry"
 	default:
 		op = "transfer"
+		if before.Unregistered {
+			op = "first"
+		}
 	}
 	return access.RequireHRServiceChange(u.transactionContext(ctx), u.guard, op, day, object, before, after)
 }
@@ -160,7 +165,7 @@ func serviceDenied() error {
 }
 
 func (s *Store) HRServiceChoices(ctx context.Context, c f.Credentials, employment string, in h.HRServiceSearch) (out []org.HRManagementChoice, err error) {
-	if !f.ValidDate(in.BusinessAt) || in.Page < 1 || in.Page > 10000 || in.Area != "" && !f.ValidID(in.Area) || len(in.Search) > 400 {
+	if in.Operation != "" && !slices.Contains([]string{"assign", "transfer", "correct"}, in.Operation) || !f.ValidDate(in.BusinessAt) || in.Page < 1 || in.Page > 10000 || in.Area != "" && !f.ValidID(in.Area) || len(in.Search) > 400 {
 		return nil, f.Fail(422, "HR_SERVICE_SEARCH", "请核对业务日期、范围和候选页")
 	}
 	err = s.within(ctx, c, false, true, func(u *unit) error {
@@ -181,6 +186,12 @@ func (s *Store) HRServiceChoices(ctx context.Context, c f.Credentials, employmen
 		op := "transfer"
 		if actual.Kind == d.ServiceUnregistered {
 			op = "assign"
+		}
+		if in.Operation == "correct" {
+			op = "correct"
+		} else if in.Operation != "" && op != in.Operation {
+			out = []org.HRManagementChoice{}
+			return nil
 		}
 		out = []org.HRManagementChoice{}
 		skip := (in.Page - 1) * 25
@@ -308,12 +319,20 @@ func (s *Store) ViewHRService(ctx context.Context, c f.Credentials, employment, 
 			out.Actions = append(out.Actions, "history")
 		}
 		if s.HRServiceDirectory != nil {
-			ok, e := u.serviceAllowed(ctx, p, "maintain")
+			obj, e := u.serviceObject(ctx, p)
 			if e != nil {
 				return e
 			}
-			if ok {
-				out.Actions = append(out.Actions, "maintain")
+			for _, candidate := range []struct{ name, action string }{
+				{"assign", access.HRServiceObjectRegister}, {"transfer", access.HRServiceObjectTransfer}, {"correct", access.HRServiceObjectCorrect},
+			} {
+				ok, e := u.serviceObjectAllowed(ctx, obj, candidate.action)
+				if e != nil {
+					return e
+				}
+				if ok {
+					out.Actions = append(out.Actions, candidate.name)
+				}
 			}
 		}
 		return nil
